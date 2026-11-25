@@ -20,6 +20,7 @@ alone makes them wrong, so they are updated in the same commit as the change.
 | [pitfalls.md](pitfalls.md)                         | Counter-intuitive behaviour and the incident context behind rules      |
 | [agent-control/](agent-control/)                   | Agent Control contract; `generated/` is produced by tooling            |
 | [ffmpeg-sidecar-build.md](ffmpeg-sidecar-build.md) | How the bundled FFmpeg sidecar is built and fetched                    |
+| [device-protocol.md](device-protocol.md)           | Experimental hardware display: USB framing, messages and behaviour     |
 
 Keep this group small. Every file added here is one more thing that can go stale.
 

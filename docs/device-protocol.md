@@ -1,0 +1,220 @@
+# Device protocol
+
+How PLVS drives a hardware metering display: an 800×480 ESP32-S3 touch screen connected over
+USB. PLVS measures and prepares every value that carries meaning; the display lays them out,
+animates its bars and sends Header button presses back. The display receives numbers, not pixels.
+
+**Status** · Protocol version 1. Experimental: PLVS speaks it only when started with
+`PLVS_DEVICE_LINK` set, as described in
+[Desktop development](desktop-development.md#experimental-hardware-display-link). The host side
+is `src-tauri/src/device_link/` (port, framing, CBOR, handshake, heartbeats) and
+`src/deviceLink/` (content and actions). The display firmware lives in the separate
+PLVS-Hardware project.
+
+Readings, statuses and colours come from the same functions as the desktop panels:
+`buildStatsValues`, `loudnessProfileEvaluate`, `levelMeterFillStops` and the Theme's CSS colours.
+The display never reimplements PLVS display logic, so the two surfaces cannot disagree about a
+reading.
+
+## Transport
+
+```
+frame   = 0x00 ‖ COBS(message ‖ crc32_le(message)) ‖ 0x00
+message = one CBOR data item, the envelope below
+```
+
+- CRC-32 is the zlib/IEEE 802.3 variant (reflected; initial value and final XOR `0xFFFFFFFF`),
+  appended little-endian. The ESP32-S3 ROM's `esp_rom_crc32_le(0, …)` computes the same value.
+- COBS removes every `0x00` from the frame body, so `0x00` only ever separates frames. After any
+  loss the receiver is back in step at the next delimiter, and loses at most the damaged frame.
+  The device's USB receive path drops data silently when it overflows, which makes this matter.
+- Senders write a delimiter before each frame as well as after it, so stray bytes (a boot log
+  line, for example) form a damaged frame of their own instead of corrupting the next one.
+  Receivers ignore empty frames and count damaged ones.
+- The decoded `message ‖ crc` is at most 4096 bytes.
+- The codec tests in `src-tauri/src/device_link/codec.rs` pin reference vectors shared with the
+  firmware and its host simulator.
+
+### Finding and opening the display
+
+The display presents Espressif's USB Serial/JTAG identity (VID `303a`, PID `1001`), which every
+ESP32-S3 with native USB shares, and its USB serial number is the chip MAC. **Opening its port
+resets the board.** PLVS therefore never opens a port to find out what is behind it: it selects
+by USB serial number, which it reads without opening the port, or takes the only such device.
+
+After opening, PLVS discards everything received for 300 ms. Those bytes were sent before the
+port opened: Hellos queued while nobody was reading, from a device instance the open has usually
+just reset. Answering them sends Welcomes to nobody and delays the connection by seconds. With
+this rule a connection takes one Hello and one Welcome, about 0.7 s after opening, almost all of
+it the reboot.
+
+## Envelope
+
+Every message is a CBOR map with integer keys. Receivers ignore unknown keys at every level and
+unknown message types, so adding a field does not need a new protocol version.
+
+| Key | Name | Type | Meaning                                                    |
+| --- | ---- | ---- | ---------------------------------------------------------- |
+| 0   | type | uint | Message type                                               |
+| 1   | seq  | uint | Per sender and connection; +1 per message                  |
+| 2   | conn | uint | Connection id from Welcome; on every message after Welcome |
+| 3   | body | map  | Type-specific body                                         |
+
+A receiver drops any message whose `conn` is not the current connection's, so nothing sent before
+a reconnect can act after it. An unavailable reading is CBOR `null`, shown as a dash. Readings
+are float32 values, encoded in the shortest lossless width.
+
+## Messages
+
+| Type | Name         | Direction      | When                                                                                 |
+| ---- | ------------ | -------------- | ------------------------------------------------------------------------------------ |
+| 1    | Hello        | display → PLVS | Every 500 ms until a Welcome arrives, and only once the previous Hello has been read |
+| 2    | Welcome      | PLVS → display | Reply to a Hello of a supported protocol version                                     |
+| 3    | Incompatible | PLVS → display | Reply to a Hello of another version                                                  |
+| 4    | Config       | PLVS → display | After Welcome, and when the configuration changes                                    |
+| 5    | State        | PLVS → display | After Welcome, and when the transport or view changes                                |
+| 6    | Measure      | PLVS → display | Once per displayed frame, at most about 60 a second                                  |
+| 7    | KeepAlive    | PLVS → display | After 200 ms without another message                                                 |
+| 8    | Action       | display → PLVS | A Header button press                                                                |
+| 9    | ActionResult | PLVS → display | The outcome of an Action                                                             |
+| 10   | DeviceStatus | display → PLVS | Once a second; also the display's heartbeat                                          |
+
+The display shows Disconnected after 1 s without a valid message and starts sending Hello again.
+PLVS treats the display as disconnected after 3 s without one, or at once on a port error, and
+reopens the port. A reconnect is a full handshake followed by the full Config and State; neither
+side resumes a previous connection.
+
+### Hello
+
+| Key | Name        | Type         | Example                                                 |
+| --- | ----------- | ------------ | ------------------------------------------------------- |
+| 0   | protocol    | uint         | `1`                                                     |
+| 1   | firmware    | text         | `"0.3.0"`                                               |
+| 2   | model       | text         | `"waveshare-esp32-s3-touch-lcd-5"`                      |
+| 3   | deviceId    | text         | `"94:A9:90:F3:F7:78"`, the USB serial number            |
+| 4   | resolution  | [uint, uint] | `[800, 480]`                                            |
+| 5   | modules     | [text]       | `["levelMeter", "stats"]`                               |
+| 6   | maxChannels | uint         | `16`                                                    |
+| 7   | maxPanels   | uint         | `8`                                                     |
+| 8   | frames      | [uint, uint] | Optional: frames received intact and damaged since boot |
+
+### Welcome and Incompatible
+
+Welcome: `0` protocol PLVS will speak, `1` a random non-zero 32-bit connection id, `2` host name
+for display (`"PLVS 0.27.0"`).
+
+Incompatible: `0` protocol PLVS speaks, `1` `"device"` or `"host"`, naming the side to update.
+The display shows that instead of stale readings. Only an incompatible change increments the
+protocol version; it is independent of the PLVS and firmware versions.
+
+### Config
+
+Config is sent rarely and its inner maps use text keys, named after PLVS's public panel controls
+where one exists.
+
+| Key | Name     | Type    | Meaning                                        |
+| --- | -------- | ------- | ---------------------------------------------- |
+| 0   | revision | uint    | Increments on every configuration sent         |
+| 1   | theme    | map     | Colour role → `0xRRGGBB`                       |
+| 2   | layout   | node    | Split tree filling the canvas below the Header |
+| 3   | panels   | [panel] | Panel instances                                |
+| 4   | channels | [text]  | Channel labels in order                        |
+| 5   | notice   | text    | Optional short Header notice                   |
+
+Theme roles and the desktop colour PLVS resolves for each: `background` (`--background`), `panel`
+(`--card`), `text` (`--foreground`), `mutedText` (`--muted-foreground`), `accent` (`--primary`),
+`activityLive` and `activitySnapshot` (the Live and Snapshot Indicators), `statusOk`
+(`--foreground`), `statusWarn` (`--ui-stats-warning-value`) and `statusFail`
+(`--ui-stats-critical-value`). The status roles follow the Stats value colours: an ok reading stays
+at the foreground colour, and a pending one shares the warning colour. The display has built-in
+defaults for missing roles.
+
+Layout node: `{"panel": <id>}` or `{"split": "row" | "column", "ratios": [float…], "children":
+[node…]}`. Panel: `{"id": uint, "module": "levelMeter" | "stats", "controls": map}`.
+
+Level Meter controls:
+
+| Name                                          | Type          | Meaning                                                                       |
+| --------------------------------------------- | ------------- | ----------------------------------------------------------------------------- |
+| `orientation`                                 | text          | As the public control; the display draws `bottom-to-top` only                 |
+| `mode`                                        | text          | `peak`, `rms`, `momentary` or `shortTerm`                                     |
+| `range`                                       | {min, max}    | The active mode's range                                                       |
+| `fillKind`                                    | text          | `gradient` (interpolated) or `zones` (hard steps)                             |
+| `fill`                                        | [{db, color}] | Bar colours from `levelMeterFillStops`; `db: null` is the bottom of the range |
+| `playbackMax`, `floatingValue`, `tpMaxMarker` | bool          | As the public controls; not drawn yet                                         |
+
+Stats controls: `metrics`, the visible stat ids in display order, and `columns`, a column count
+or `null` for automatic. Labels, units and decimals come from the stat table, which the display
+embeds.
+
+PLVS currently sends one fixed layout: the Level Meter (36 %) beside Stats, both with the desktop's
+default controls.
+
+### State
+
+| Key | Name       | Type | Meaning                                                                                |
+| --- | ---------- | ---- | -------------------------------------------------------------------------------------- |
+| 0   | generation | uint | Increments on Clear, on entering, moving or leaving a Snapshot, and on a source change |
+| 1   | running    | bool | Transport running                                                                      |
+| 2   | elapsedMs  | uint | Transport duration when sent; while running the display adds its own elapsed time      |
+| 3   | view       | uint | 0 Live, 1 Snapshot                                                                     |
+| 5   | snapshotMs | uint | The Snapshot's position, shown in place of the running clock                           |
+
+The display shows the clock as `HH:MM:SS`, like the desktop, and `Ready` while stopped. A new
+generation blanks every reading until a Measure of that generation arrives, so readings from
+before a Clear never reappear, even when a frame was already on its way.
+
+### Measure
+
+| Key | Name       | Type                     | Meaning                                                                       |
+| --- | ---------- | ------------------------ | ----------------------------------------------------------------------------- |
+| 0   | generation | uint                     | The display drops a Measure of any other generation                           |
+| 1   | peak       | [float or null]          | Per-channel Peak, dBFS                                                        |
+| 2   | rms        | [float or null]          | Per-channel RMS, dBFS                                                         |
+| 3   | stats      | map uint → float or null | Every stat by id                                                              |
+| 4   | status     | map uint → uint          | Loudness Profile status of judged stats only: 0 pending, 1 ok, 2 warn, 3 fail |
+| 5   | panels     | map uint → map           | Per-panel values by panel id; empty for now                                   |
+
+PLVS sends what this Workbench displays, so a Snapshot sends the Snapshot's readings. While
+stopped PLVS sends no Measure and the display keeps the last one. A 2-channel Measure is about
+120 bytes, roughly 7 KiB/s at 60 a second.
+
+### KeepAlive
+
+`0` generation. Keeps the connection alive while nothing else is sent.
+
+### Action and ActionResult
+
+Action: `0` request id, `1` action: 1 start Live, 2 stop Live, 3 Clear, 4 return to Live.
+
+The display's Header follows the desktop transport: one primary button whose action follows the
+state (START, STOP, or LIVE in a Snapshot) plus CLEAR. The desktop enters a Snapshot from a
+history chart, and the display has none yet, so it shows a Snapshot entered on the computer and
+offers LIVE to leave it.
+
+PLVS runs actions through the same transport functions as the desktop Header. Each button does
+only what it means in the current state and is otherwise refused with a reason: the desktop's
+start and stop share a toggle, and a late Start must never stop a running capture.
+
+ActionResult: `0` request id, `1` outcome (0 done, 1 refused, 2 failed), `2` reason or `null`.
+The effect itself arrives as State. The display keeps one request pending, never resends it after
+a reconnect, and gives up after 5 s without a result.
+
+### DeviceStatus
+
+`0` uptime in ms, `1` frames received intact, `2` frames damaged, `3` redraws per second, and
+optionally `4` Measures dropped for an old generation.
+
+## Stat ids
+
+Fixed for good; a new stat takes a new number.
+
+| Id  | PLVS id        | Id  | PLVS id              | Id  | PLVS id                   |
+| --- | -------------- | --- | -------------------- | --- | ------------------------- |
+| 1   | `momentary`    | 6   | `lra`                | 11  | `dialogueRange`           |
+| 2   | `shortTerm`    | 7   | `psr`                | 12  | `loudnessToDialogueRatio` |
+| 3   | `integrated`   | 8   | `plr`                | 13  | `truePeak`                |
+| 4   | `momentaryMax` | 9   | `dialogueCoverage`   | 14  | `correlation`             |
+| 5   | `shortTermMax` | 10  | `dialogueIntegrated` | 15  | `sideToMid`               |
+
+Values are those of `buildStatsValues`; non-finite values are sent as `null`.

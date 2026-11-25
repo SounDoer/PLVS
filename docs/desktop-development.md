@@ -197,8 +197,8 @@ Header buttons run through the same transport functions as the desktop Header, w
 refused where it does not apply rather than toggled. A serial port opens in one process only, so
 with several Workbenches the first to start the link holds it.
 
-The protocol is still a draft kept with the hardware project; this section describes the
-experiment, not a supported feature.
+The wire protocol is specified in [Device protocol](device-protocol.md). This section describes
+an experiment, not a supported feature.
 
 ## Ubuntu Preview package
 
