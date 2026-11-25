@@ -3,6 +3,7 @@ import {
   LEVEL_METER_COLORS,
   LEVEL_METER_GRADIENT_COLORS,
   levelMeterBackground,
+  levelMeterFillStops,
   levelMeterMarkerStatus,
   profileZones,
   thresholdZones,
@@ -201,6 +202,40 @@ describe("levelMeterBackground", () => {
         viewMax: 0,
       })
     ).toBe(zonesToGradient(profileZones(judging, "momentary"), -64, 0, "to top"));
+  });
+});
+
+describe("levelMeterFillStops", () => {
+  it("places the Gradient's mid colour where levelMeterBackground does, at 60 % of the view", () => {
+    expect(levelMeterFillStops({ mode: "peak", controls: {}, viewMin: -60, viewMax: 3 })).toEqual({
+      kind: "gradient",
+      stops: [
+        { db: -Infinity, color: bottom },
+        { db: -60 + 0.6 * 63, color: mid },
+        { db: 3, color: top },
+      ],
+    });
+  });
+
+  it("returns the same Level Zones that levelMeterBackground draws", () => {
+    const controls = {
+      levelMeterBarColors: "levelZones",
+      levelMeterPeakWarningDb: -12,
+      levelMeterPeakCriticalDb: -3,
+    };
+    expect(levelMeterFillStops({ mode: "peak", controls, viewMin: -60, viewMax: 3 }).stops).toEqual(
+      thresholdZones(-12, -3)
+    );
+    const judging = profile([{ metricId: "momentaryMax", op: ">", value: -18, severity: "fail" }]);
+    expect(
+      levelMeterFillStops({
+        mode: "momentary",
+        controls,
+        profileDocument: judging,
+        viewMin: -64,
+        viewMax: 0,
+      })
+    ).toEqual({ kind: "zones", stops: profileZones(judging, "momentary") });
   });
 });
 

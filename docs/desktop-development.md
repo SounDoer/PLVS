@@ -175,6 +175,31 @@ default output. Missing tools, unsupported module loading, or stale harness bina
 errors (exit 2); metric disagreement is exit 1. Passing in WSLg verifies the protocol path only;
 native Linux desktop, device-switching, multichannel, and long-running soak checks are still needed.
 
+## Experimental hardware display link
+
+PLVS can drive a desk-top metering display over USB (the private PLVS-Hardware project: an
+ESP32-S3 touch screen). It is off unless PLVS starts with `PLVS_DEVICE_LINK` set:
+
+```sh
+PLVS_DEVICE_LINK=1 npm run desktop:dev
+```
+
+`1` connects to the only Espressif USB Serial/JTAG device (VID `303a`, PID `1001`) present; any
+other value is the USB serial number of the display to use, which PLVS reads without opening the
+port. Opening the port resets the board, so PLVS never opens a port to find out what is behind
+it, and it discards input received in the first 300 ms after opening.
+
+`src-tauri/src/device_link/` owns the port, COBS framing with CRC-32, CBOR, the handshake and
+heartbeats. `src/deviceLink/DeviceLinkBridge.jsx` decides what the display shows: this
+Workbench's displayed readings, Profile statuses and Theme colours in a fixed Level Meter + Stats
+layout, built by the same functions as the desktop panels (`deviceLinkContent.js`). The display's
+Header buttons run through the same transport functions as the desktop Header, with each button
+refused where it does not apply rather than toggled. A serial port opens in one process only, so
+with several Workbenches the first to start the link holds it.
+
+The protocol is still a draft kept with the hardware project; this section describes the
+experiment, not a supported feature.
+
 ## Ubuntu Preview package
 
 On Ubuntu 24.04 x86_64, run `npm run desktop:preview-deb`. It builds the optimized application and

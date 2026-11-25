@@ -59,6 +59,11 @@ serde_json = { version = "1.0", features = ["float_roundtrip"] }
 serde = { version = "1.0", features = ["derive"] }
 semver = "1"
 log = "0.4"
+# Device link (experimental hardware display). Default features off: they add libudev on Linux,
+# a system library the build machines would need; see device_link for how Linux enumerates.
+serialport = { version = "4.10.1", default-features = false }
+ciborium = "0.2.2"
+crc32fast = "1.5"
 tauri = { version = "2.12.1", features = ["tray-icon", "image-png", "macos-private-api"] }
 tauri-plugin-store = "2.4.3"
 tauri-plugin-log = "2"

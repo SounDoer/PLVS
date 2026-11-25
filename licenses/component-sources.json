@@ -255,6 +255,18 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "cc2c7f027fae3d2cfa0b72dc10b46e0c3a9ef8e1154f1505c7055c8e0d0776e0"
     },
+    "rust:ciborium-io@0.2.2": {
+      "license": "Apache-2.0",
+      "noticeSha256": "efb89dbc2d3e77d49f43d8104b337f051467534b62f8024d525bf09b21c361c8"
+    },
+    "rust:ciborium-ll@0.2.2": {
+      "license": "Apache-2.0",
+      "noticeSha256": "efb89dbc2d3e77d49f43d8104b337f051467534b62f8024d525bf09b21c361c8"
+    },
+    "rust:ciborium@0.2.2": {
+      "license": "Apache-2.0",
+      "noticeSha256": "efb89dbc2d3e77d49f43d8104b337f051467534b62f8024d525bf09b21c361c8"
+    },
     "rust:clipboard-win@5.4.3": {
       "license": "BSL-1.0",
       "supplements": [
@@ -939,6 +951,10 @@
       "license": "ISC",
       "noticeSha256": "4bb94c2fc4f0bbece1072be1a5bc49da1b4652b47173ba9f41b7392c2e52f099"
     },
+    "rust:io-kit-sys@0.4.1": {
+      "license": "MIT / Apache-2.0",
+      "noticeSha256": "63e0babff5ea1519339691cd2f8da91edee295e9df4b764ed73369c529722849"
+    },
     "rust:ipnet@2.12.1": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "3ad1cb801ff0bcb37b7c57196eb60c765e00594610c546219d5a3cf8452f2c61"
@@ -1135,6 +1151,10 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "56d52ca9aec8d9a059065c8164280520d727ef192db4b9e37259e119307263e0"
     },
+    "rust:mach2@0.4.3": {
+      "license": "BSD-2-Clause OR MIT OR Apache-2.0",
+      "noticeSha256": "7f04dc246f088586d8874a7fb9adfc5bc6fd797b7800bcfa80d027a2e7a38cde"
+    },
     "rust:mach2@0.6.0": {
       "license": "BSD-2-Clause OR MIT OR Apache-2.0",
       "noticeSha256": "7f04dc246f088586d8874a7fb9adfc5bc6fd797b7800bcfa80d027a2e7a38cde"
@@ -1242,6 +1262,10 @@
     "rust:new_debug_unreachable@1.0.6": {
       "license": "MIT",
       "noticeSha256": "ec8f60672f23050e74f59a788a3520c061c928689dc5c0a29ca117cc08b95b83"
+    },
+    "rust:nix@0.26.4": {
+      "license": "MIT",
+      "noticeSha256": "114c03e4739eec6ab6cda4520b13cc0ef935051d3de789c1b3eae7817ab081cc"
     },
     "rust:nix@0.31.3": {
       "license": "MIT",
@@ -1976,6 +2000,10 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "09fe25ea2dcd2904a332accb025781b01c23214daaf8e025e5e5ff7ccb043310"
     },
+    "rust:serialport@4.10.1": {
+      "license": "MPL-2.0",
+      "noticeSha256": "c14706604fdcea3b1acb75781651d50aa93dfa94244c53f5cac8b16581b0abbf"
+    },
     "rust:servo_arc@0.4.3": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "a3b7109568db99f59a1a6d87c884feb555d3dfdaac4597b63d909b19efaf389d"
@@ -2335,6 +2363,10 @@
     "rust:uds_windows@1.2.1": {
       "license": "MIT",
       "noticeSha256": "9440a5854f2a34d88cb984b6728313ea1159d5255acdc1fe518357848c95053b"
+    },
+    "rust:unescaper@0.1.10": {
+      "license": "MIT OR GPL-3.0-only",
+      "noticeSha256": "36b7575f55d4a5125417252120f0b89e8fc6eeb606d54b628dcde48cfac83db3"
     },
     "rust:unicode-general-category@1.1.0": {
       "license": "Apache-2.0",
@@ -3603,9 +3635,6 @@
     "rust:cc@1.12.0": "MIT OR Apache-2.0",
     "rust:cfg_aliases@0.2.2": "MIT",
     "rust:cfg-expr@0.15.8": "MIT OR Apache-2.0",
-    "rust:ciborium-io@0.2.2": "Apache-2.0",
-    "rust:ciborium-ll@0.2.2": "Apache-2.0",
-    "rust:ciborium@0.2.2": "Apache-2.0",
     "rust:clap_builder@4.6.6": "MIT OR Apache-2.0",
     "rust:clap_lex@1.1.0": "MIT OR Apache-2.0",
     "rust:clap@4.6.6": "MIT OR Apache-2.0",

@@ -118,6 +118,24 @@ export function zonesToGradient(zones, viewMin, viewMax, direction) {
   return `linear-gradient(${direction}, ${stops.join(", ")})`;
 }
 
+/// Level Zones for `mode`: the panel's own thresholds in the level modes, the Loudness Profile's
+/// ceilings in the loudness modes, or one neutral zone when nothing judges the metric.
+function levelZones(mode, controls, profileDocument) {
+  const keys = THRESHOLD_KEYS[mode];
+  if (keys) {
+    const [warningDb, criticalDb] = keys.map(
+      (key) => controls?.[key] ?? DEFAULT_PANEL_CONTROLS[key]
+    );
+    return thresholdZones(warningDb, criticalDb);
+  }
+  return profileZones(profileDocument, mode) ?? [{ db: -Infinity, color: NEUTRAL_COLORS[mode] }];
+}
+
+function usesLevelZones(controls) {
+  const barColors = controls?.levelMeterBarColors ?? DEFAULT_PANEL_CONTROLS.levelMeterBarColors;
+  return barColors === "levelZones";
+}
+
 export function levelMeterBackground({
   mode,
   controls,
@@ -126,20 +144,32 @@ export function levelMeterBackground({
   viewMax,
   direction = "to top",
 }) {
-  const barColors = controls?.levelMeterBarColors ?? DEFAULT_PANEL_CONTROLS.levelMeterBarColors;
-  if (barColors !== "levelZones") return gradient(direction);
+  if (!usesLevelZones(controls)) return gradient(direction);
+  return zonesToGradient(levelZones(mode, controls, profileDocument), viewMin, viewMax, direction);
+}
 
-  const keys = THRESHOLD_KEYS[mode];
-  if (keys) {
-    const [warningDb, criticalDb] = keys.map(
-      (key) => controls?.[key] ?? DEFAULT_PANEL_CONTROLS[key]
-    );
-    return zonesToGradient(thresholdZones(warningDb, criticalDb), viewMin, viewMax, direction);
+/// The same bar colours as `levelMeterBackground`, as stops in dB for surfaces that draw the bar
+/// themselves (the hardware display). `gradient` stops interpolate between neighbours; `zones`
+/// stops are hard steps that hold up to the next stop. A stop at -Infinity is the bottom of the
+/// view. Colours are the CSS values the desktop uses, for the caller to resolve.
+/**
+ * @param {{ mode: string, controls: object, profileDocument?: object | null, viewMin: number, viewMax: number }} options
+ * @returns {{ kind: "gradient" | "zones", stops: { db: number, color: string }[] }}
+ */
+export function levelMeterFillStops({ mode, controls, profileDocument = null, viewMin, viewMax }) {
+  if (!usesLevelZones(controls)) {
+    const { bottom, mid, top } = LEVEL_METER_GRADIENT_COLORS;
+    const midDb = viewMin + ((100 - GRADIENT_WARNING_FROM_TOP_PERCENT) / 100) * (viewMax - viewMin);
+    return {
+      kind: "gradient",
+      stops: [
+        { db: -Infinity, color: bottom },
+        { db: midDb, color: mid },
+        { db: viewMax, color: top },
+      ],
+    };
   }
-  const zones = profileZones(profileDocument, mode) ?? [
-    { db: -Infinity, color: NEUTRAL_COLORS[mode] },
-  ];
-  return zonesToGradient(zones, viewMin, viewMax, direction);
+  return { kind: "zones", stops: levelZones(mode, controls, profileDocument) };
 }
 
 /// The Floating Value marker's status: the metric's own rules, as its Stats row judges them, and

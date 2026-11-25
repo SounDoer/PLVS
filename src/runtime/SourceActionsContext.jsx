@@ -39,6 +39,7 @@ const EMPTY_FILE_SESSION = Object.freeze({ state: "empty" });
  *   } },
  *   exportFileAnalysisReport: (...args: any[]) => any,
  *   copyFileAnalysisReportMarkdown: (...args: any[]) => any,
+ *   measurementResetEpoch: number,
  *   vectorscopeResetEpoch: number,
  *   stereoMapResetEpoch: number,
  *   fileImport: ReturnType<typeof useFileImport>,
@@ -94,6 +95,9 @@ export function SourceActionsProvider({ children }) {
   const fileDialogueDetection = settings.fileDialogueDetection === true;
   const loudnessProfile = useLoudnessProfile();
 
+  // Advances whenever the live measurement starts over (Clear, or a reset of the live display), so
+  // a consumer outside the panels can tell readings before it from readings after it.
+  const [measurementResetEpoch, setMeasurementResetEpoch] = useState(0);
   const [vectorscopeResetEpoch, setVectorscopeResetEpoch] = useState(0);
   const [stereoMapResetEpoch, setStereoMapResetEpoch] = useState(0);
   const fileSession = activeFileSession ?? EMPTY_FILE_SESSION;
@@ -196,6 +200,7 @@ export function SourceActionsProvider({ children }) {
     getFileAnalysisSettings: currentFileAnalysisSettings,
     raiseNotice,
     onClearSucceeded: () => {
+      setMeasurementResetEpoch((epoch) => epoch + 1);
       setVectorscopeResetEpoch((epoch) => epoch + 1);
       setStereoMapResetEpoch((epoch) => epoch + 1);
     },
@@ -211,6 +216,7 @@ export function SourceActionsProvider({ children }) {
       if (current.selection !== target.selection || current.meter !== target.meter) return;
       setHistoryOffsetSec(0);
       setHistoryWindowSec(UI_PREFERENCES.modules.loudness.history.defaultWindowSec);
+      setMeasurementResetEpoch((epoch) => epoch + 1);
       setVectorscopeResetEpoch((epoch) => epoch + 1);
       setStereoMapResetEpoch((epoch) => epoch + 1);
     },
@@ -252,6 +258,7 @@ export function SourceActionsProvider({ children }) {
         currentFileAnalysisSettings,
         exportFileAnalysisReport,
         copyFileAnalysisReportMarkdown,
+        measurementResetEpoch,
         vectorscopeResetEpoch,
         stereoMapResetEpoch,
       }}

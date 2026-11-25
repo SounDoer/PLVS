@@ -17,6 +17,7 @@ pub mod cli_probe;
 pub mod cli_report;
 pub mod coordinator;
 mod crash_report;
+mod device_link;
 #[cfg(feature = "capture-harness")]
 pub mod dialogue_benchmark;
 mod dock;
@@ -266,6 +267,7 @@ pub fn run() {
         .build(),
     )
     .manage(AppState::default())
+    .manage(device_link::DeviceLinkState::default())
     .manage(file_analysis::probe::FileProbes::default())
     .manage(persistence::commands::PersistenceRuntime::default())
     .manage(agent_control::broker::AgentControlState::default())
@@ -287,6 +289,10 @@ pub fn run() {
       isolated_app_data: startup_test_root.clone(),
     })
     .invoke_handler(tauri::generate_handler![
+      device_link::device_link_info,
+      device_link::device_link_start,
+      device_link::device_link_stop,
+      device_link::device_link_send,
       ipc::commands::list_audio_devices,
       ipc::commands::list_capture_applications,
       ipc::commands::preview_audio_device,
