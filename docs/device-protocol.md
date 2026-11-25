@@ -89,14 +89,20 @@ side resumes a previous connection.
 | Key | Name        | Type         | Example                                                 |
 | --- | ----------- | ------------ | ------------------------------------------------------- |
 | 0   | protocol    | uint         | `1`                                                     |
-| 1   | firmware    | text         | `"0.3.0"`                                               |
+| 1   | firmware    | text         | `"0.4.0"`                                               |
 | 2   | model       | text         | `"waveshare-esp32-s3-touch-lcd-5"`                      |
 | 3   | deviceId    | text         | `"94:A9:90:F3:F7:78"`, the USB serial number            |
 | 4   | resolution  | [uint, uint] | `[800, 480]`                                            |
 | 5   | modules     | [text]       | `["levelMeter", "stats"]`                               |
 | 6   | maxChannels | uint         | `16`                                                    |
-| 7   | maxPanels   | uint         | `8`                                                     |
+| 7   | maxPanels   | uint         | `32`                                                    |
 | 8   | frames      | [uint, uint] | Optional: frames received intact and damaged since boot |
+| 9   | maxNodes    | uint         | `64`, layout nodes, panels and splits together          |
+| 10  | maxChildren | uint         | `8`, children of one split                              |
+
+The display reports its own resolution and layout limits, and PLVS checks its layout against them
+rather than assuming any one display. A display that omits keys 7, 9 or 10 is taken to allow 8
+panels, 16 nodes and 4 children per split.
 
 ### Welcome and Incompatible
 
@@ -112,14 +118,15 @@ protocol version; it is independent of the PLVS and firmware versions.
 Config is sent rarely and its inner maps use text keys, named after PLVS's public panel controls
 where one exists.
 
-| Key | Name     | Type    | Meaning                                        |
-| --- | -------- | ------- | ---------------------------------------------- |
-| 0   | revision | uint    | Increments on every configuration sent         |
-| 1   | theme    | map     | Colour role → `0xRRGGBB`                       |
-| 2   | layout   | node    | Split tree filling the canvas below the Header |
-| 3   | panels   | [panel] | Panel instances                                |
-| 4   | channels | [text]  | Channel labels in order                        |
-| 5   | notice   | text    | Optional short Header notice                   |
+| Key | Name        | Type    | Meaning                                                                                    |
+| --- | ----------- | ------- | ------------------------------------------------------------------------------------------ |
+| 0   | revision    | uint    | Increments on every configuration sent                                                     |
+| 1   | theme       | map     | Colour role → `0xRRGGBB`                                                                   |
+| 2   | layout      | node    | Split tree filling the canvas below the Header                                             |
+| 3   | panels      | [panel] | Panel instances                                                                            |
+| 4   | channels    | [text]  | Channel labels in order                                                                    |
+| 5   | notice      | text    | Optional short Header notice                                                               |
+| 6   | layoutError | text    | Sent instead of a layout the display cannot show; the display explains it below the Header |
 
 Theme roles and the desktop colour PLVS resolves for each: `background` (`--background`), `panel`
 (`--card`), `text` (`--foreground`), `mutedText` (`--muted-foreground`), `accent` (`--primary`),
@@ -130,13 +137,16 @@ at the foreground colour, and a pending one shares the warning colour. The displ
 defaults for missing roles.
 
 Layout node: `{"panel": <id>}` or `{"split": "row" | "column", "ratios": [float…], "children":
-[node…]}`. Panel: `{"id": uint, "module": "levelMeter" | "stats", "controls": map}`.
+[node…]}`. Panel: `{"id": uint, "module": text, "title": text, "controls": map}`. `module` is the
+PLVS module id. A panel of a module the display does not draw keeps its place and shows its title
+with "Not available on this display yet", so the proportions still match the desktop. A panel too
+small for its content shows only its title, as the desktop clips a small panel.
 
 Level Meter controls:
 
 | Name                                          | Type          | Meaning                                                                       |
 | --------------------------------------------- | ------------- | ----------------------------------------------------------------------------- |
-| `orientation`                                 | text          | As the public control; the display draws `bottom-to-top` only                 |
+| `orientation`                                 | text          | As the public control, in all four directions                                 |
 | `mode`                                        | text          | `peak`, `rms`, `momentary` or `shortTerm`                                     |
 | `range`                                       | {min, max}    | The active mode's range                                                       |
 | `fillKind`                                    | text          | `gradient` (interpolated) or `zones` (hard steps)                             |
@@ -147,8 +157,12 @@ Stats controls: `metrics`, the visible stat ids in display order, and `columns`,
 or `null` for automatic. Labels, units and decimals come from the stat table, which the display
 embeds.
 
-PLVS currently sends one fixed layout: the Level Meter (36 %) beside Stats, both with the desktop's
-default controls.
+PLVS mirrors this Workbench's main workspace layout (`src/deviceLink/deviceLayout.js`), not the
+Dock layout: each leaf's active tab, the fullscreen panel alone when there is one, each panel's own
+controls and title, and the split proportions the desktop renders, computed with the desktop's
+sizing rules in the window's pixel space so that pinned panels keep their share. Config is resent
+about 0.25 s after the layout, a panel's settings, the Theme or the Profile changes, so a divider
+drag becomes one update.
 
 ### State
 

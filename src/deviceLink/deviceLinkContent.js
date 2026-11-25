@@ -49,26 +49,19 @@ export const THEME_ROLE_COLORS = Object.freeze({
   statusFail: "var(--ui-stats-critical-value)",
 });
 
-const LEVEL_METER_PANEL_ID = 1;
-const STATS_PANEL_ID = 2;
-
 function reading(value) {
   return Number.isFinite(value) ? value : null;
 }
 
+/** Modules the display draws. Others keep their place and show as not available yet. */
+export const DEVICE_MODULES = Object.freeze(new Set(["levelMeter", "stats"]));
+
 /**
- * The first increment's fixed layout: Level Meter and Stats side by side, with the default
- * Level Meter and Stats controls. Colours are resolved by `resolveColor` (CSS value → 0xRRGGBB).
- * @param {{ revision: number, resolveColor: (css: string) => number, channelLabels: string[], profileDocument?: object | null, notice?: string | null }} input
+ * A Level Meter panel's controls for the display, prepared from its PLVS controls: the active
+ * mode's range and the bar colours exactly as the desktop draws them.
  */
-export function buildDeviceConfig({
-  revision,
-  resolveColor,
-  channelLabels,
-  profileDocument = null,
-  notice = null,
-}) {
-  const controls = normalizePanelControls(DEFAULT_PANEL_CONTROLS);
+export function levelMeterDeviceControls(panelControls, profileDocument, resolveColor) {
+  const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
   const mode = controls.levelMeterMode;
   const loudness = mode === "momentary" || mode === "shortTerm";
   const range = loudness
@@ -81,50 +74,72 @@ export function buildDeviceConfig({
     viewMin: range.min,
     viewMax: range.max,
   });
+  return {
+    orientation: controls.levelMeterOrientation,
+    mode,
+    range,
+    fillKind: fill.kind,
+    fill: fill.stops.map(({ db, color }) => ({
+      db: Number.isFinite(db) ? db : null,
+      color: resolveColor(color),
+    })),
+    playbackMax: Boolean(controls.levelMeterPlaybackMax),
+    floatingValue: Boolean(controls.levelMeterValueMarker),
+    tpMaxMarker: Boolean(controls.levelMeterTpMaxMarker),
+  };
+}
+
+/** A Stats panel's visible metrics, in its order, as stat ids. */
+export function statsDeviceControls(panelControls) {
+  const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
   const visible = new Set(controls.statsVisibleIds ?? []);
   const order = Array.isArray(controls.statsOrder) ? controls.statsOrder : STATS_CANONICAL_ORDER;
+  return {
+    metrics: order.filter((id) => visible.has(id) && STAT_IDS[id]).map((id) => STAT_IDS[id]),
+    columns: null,
+  };
+}
+
+/**
+ * Config for the display from a translated layout (`buildDeviceLayout`). Each panel carries its
+ * own PLVS controls; panels of modules the display does not draw carry only their title. A layout
+ * the display cannot show is sent as `layoutError` with no panels.
+ * @param {{
+ *   revision: number,
+ *   resolveColor: (css: string) => number,
+ *   channelLabels: string[],
+ *   layout: { layout: object, panels: { id: number, panelId: string, moduleId: string, title: string }[] } | { error: string },
+ *   getControls: (panelId: string) => object,
+ *   profileDocument?: object | null,
+ *   notice?: string | null,
+ * }} input
+ */
+export function buildDeviceConfig({
+  revision,
+  resolveColor,
+  channelLabels,
+  layout,
+  getControls,
+  profileDocument = null,
+  notice = null,
+}) {
   const theme = Object.fromEntries(
     Object.entries(THEME_ROLE_COLORS).map(([role, css]) => [role, resolveColor(css)])
   );
-  return {
-    type: "config",
-    revision,
-    theme,
-    layout: {
-      split: "row",
-      ratios: [0.36, 0.64],
-      children: [{ panel: LEVEL_METER_PANEL_ID }, { panel: STATS_PANEL_ID }],
-    },
-    panels: [
-      {
-        id: LEVEL_METER_PANEL_ID,
-        module: "levelMeter",
-        controls: {
-          orientation: controls.levelMeterOrientation,
-          mode,
-          range,
-          fillKind: fill.kind,
-          fill: fill.stops.map(({ db, color }) => ({
-            db: Number.isFinite(db) ? db : null,
-            color: resolveColor(color),
-          })),
-          playbackMax: Boolean(controls.levelMeterPlaybackMax),
-          floatingValue: Boolean(controls.levelMeterValueMarker),
-          tpMaxMarker: Boolean(controls.levelMeterTpMaxMarker),
-        },
-      },
-      {
-        id: STATS_PANEL_ID,
-        module: "stats",
-        controls: {
-          metrics: order.filter((id) => visible.has(id) && STAT_IDS[id]).map((id) => STAT_IDS[id]),
-          columns: null,
-        },
-      },
-    ],
-    channels: channelLabels.slice(0, 16),
-    notice,
-  };
+  const base = { type: "config", revision, theme, channels: channelLabels.slice(0, 16), notice };
+  if ("error" in layout) {
+    return { ...base, layout: null, panels: [], layoutError: layout.error };
+  }
+  const panels = layout.panels.map(({ id, panelId, moduleId, title }) => {
+    let controls = {};
+    if (moduleId === "levelMeter") {
+      controls = levelMeterDeviceControls(getControls(panelId), profileDocument, resolveColor);
+    } else if (moduleId === "stats") {
+      controls = statsDeviceControls(getControls(panelId));
+    }
+    return { id, module: moduleId, title, controls };
+  });
+  return { ...base, layout: layout.layout, panels, layoutError: null };
 }
 
 /**

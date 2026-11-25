@@ -191,8 +191,9 @@ it, and it discards input received in the first 300 ms after opening.
 
 `src-tauri/src/device_link/` owns the port, COBS framing with CRC-32, CBOR, the handshake and
 heartbeats. `src/deviceLink/DeviceLinkBridge.jsx` decides what the display shows: this
-Workbench's displayed readings, Profile statuses and Theme colours in a fixed Level Meter + Stats
-layout, built by the same functions as the desktop panels (`deviceLinkContent.js`). The display's
+Workbench's displayed readings, Profile statuses and Theme colours, in a mirror of its main
+workspace layout (`deviceLayout.js`), built by the same functions as the desktop panels
+(`deviceLinkContent.js`). The display's
 Header buttons run through the same transport functions as the desktop Header, with each button
 refused where it does not apply rather than toggled. A serial port opens in one process only, so
 with several Workbenches the first to start the link holds it.

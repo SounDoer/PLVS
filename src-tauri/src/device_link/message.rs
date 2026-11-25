@@ -43,7 +43,13 @@ pub struct Hello {
   pub firmware: String,
   pub model: String,
   pub device_id: String,
+  pub resolution: Option<[u64; 2]>,
   pub modules: Vec<String>,
+  pub max_channels: Option<u64>,
+  /// Layout limits the display reports; absent from older firmware.
+  pub max_panels: Option<u64>,
+  pub max_nodes: Option<u64>,
+  pub max_children: Option<u64>,
 }
 
 /// The device's once-a-second DeviceStatus, passed to the frontend for diagnostics.
@@ -81,6 +87,9 @@ pub enum Outgoing {
     panels: Json,
     channels: Vec<String>,
     notice: Option<String>,
+    /// Set instead of a layout when the display cannot show this one.
+    #[serde(default)]
+    layout_error: Option<String>,
   },
   State {
     generation: u32,
@@ -153,6 +162,7 @@ impl Outgoing {
         panels,
         channels,
         notice,
+        layout_error,
       } => {
         let theme = Value::Map(
           theme
@@ -170,6 +180,9 @@ impl Outgoing {
         ];
         if let Some(notice) = notice {
           body.push((5, Value::Text(notice.clone())));
+        }
+        if let Some(error) = layout_error {
+          body.push((6, Value::Text(error.clone())));
         }
         (kind::CONFIG, int_map(body))
       }
@@ -290,6 +303,9 @@ pub fn parse_hello(body: &Value) -> Hello {
     firmware: text(field(body, 1)),
     model: text(field(body, 2)),
     device_id: text(field(body, 3)),
+    resolution: field(body, 4)
+      .and_then(Value::as_array)
+      .and_then(|items| Some([uint(items.first())?, uint(items.get(1))?])),
     modules: field(body, 5)
       .and_then(Value::as_array)
       .map(|items| {
@@ -300,6 +316,10 @@ pub fn parse_hello(body: &Value) -> Hello {
           .collect()
       })
       .unwrap_or_default(),
+    max_channels: uint(field(body, 6)),
+    max_panels: uint(field(body, 7)),
+    max_nodes: uint(field(body, 9)),
+    max_children: uint(field(body, 10)),
   }
 }
 
@@ -414,11 +434,21 @@ mod tests {
       (1, Value::Text("0.3.0".into())),
       (2, Value::Text("waveshare-esp32-s3-touch-lcd-5".into())),
       (3, Value::Text("94:A9:90:F3:F7:78".into())),
+      (4, Value::Array(vec![int(800), int(480)])),
       (5, Value::Array(vec![Value::Text("levelMeter".into())])),
+      (7, int(32)),
+      (9, int(64)),
+      (10, int(8)),
     ]);
     let parsed = parse_hello(&hello);
     assert_eq!(parsed.device_id, "94:A9:90:F3:F7:78");
     assert_eq!(parsed.modules, vec!["levelMeter"]);
+    assert_eq!(parsed.resolution, Some([800, 480]));
+    assert_eq!(
+      (parsed.max_panels, parsed.max_nodes, parsed.max_children),
+      (Some(32), Some(64), Some(8))
+    );
+    assert_eq!(parsed.max_channels, None);
     let action = parse_action(&int_map(vec![(0, int(5)), (1, int(3))])).unwrap();
     assert_eq!(action.action, Some("liveClear"));
     assert_eq!(

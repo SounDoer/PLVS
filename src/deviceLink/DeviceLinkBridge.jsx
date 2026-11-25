@@ -1,5 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLoudnessProfile } from "../hooks/LoudnessProfileContext.jsx";
+import { UI_PREFERENCES } from "../uiPreferences.js";
+import { MODULE_CATALOG } from "../workspace/moduleCatalog.js";
+import { getPanelControls } from "../workspace/panelControlInstances.js";
+import { useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
+import { buildDeviceLayout } from "./deviceLayout.js";
 import {
   getDeviceLinkInfo,
   onDeviceLinkEvent,
@@ -26,6 +31,22 @@ import { createThemeColorResolver } from "./themeColor.js";
 
 /** Rounds below 60 Measures a second; the device redraws at about 30 fps anyway. */
 const MIN_MEASURE_INTERVAL_MS = 14;
+/** Coalesces a divider drag or a burst of setting changes into one Config. */
+const CONFIG_DELAY_MS = 250;
+
+const moduleTitle = (moduleId) => MODULE_CATALOG[moduleId]?.title ?? moduleId;
+
+/** Bumps whenever the Theme's CSS variables change; they are written on the root element. */
+function useThemeVersion() {
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    if (typeof MutationObserver === "undefined") return undefined;
+    const observer = new MutationObserver(() => setVersion((v) => v + 1));
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+    return () => observer.disconnect();
+  }, []);
+  return version;
+}
 
 /**
  * Experimental hardware display (PLVS-Hardware). Renders nothing: it mirrors what this Workbench
@@ -40,7 +61,10 @@ export function DeviceLinkBridge() {
   const { onSourceTransportAction, clearAll, canClear, measurementResetEpoch } = useSourceActions();
   const { document: profileDocument } = useLoudnessProfile();
   const { peakLabelContext } = useAnalysisSession();
+  const { state: workspace } = useWorkspaceStore();
+  const themeVersion = useThemeVersion();
 
+  const limitsRef = useRef({});
   const enabledRef = useRef(false);
   const connectedRef = useRef(false);
   const configRevisionRef = useRef(0);
@@ -69,6 +93,7 @@ export function DeviceLinkBridge() {
     displayAudio,
     profileDocument,
     channelLabels,
+    workspace,
     running,
     sourceMode,
     liveLifecycle,
@@ -91,11 +116,23 @@ export function DeviceLinkBridge() {
     if (!live()) return;
     const now = latest.current;
     configRevisionRef.current += 1;
+    const remPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    // Proportions are computed in the current window's pixel space, where pinned panels live.
+    const layout = buildDeviceLayout({
+      state: now.workspace,
+      width: window.innerWidth,
+      height: window.innerHeight,
+      dividerPx: UI_PREFERENCES.layout.shell.gapRem.base * remPx,
+      limits: limitsRef.current,
+      moduleTitle,
+    });
     send(
       buildDeviceConfig({
         revision: configRevisionRef.current,
         resolveColor: createThemeColorResolver(),
         channelLabels: now.channelLabels,
+        layout,
+        getControls: (panelId) => getPanelControls(now.workspace, panelId),
         profileDocument: now.profileDocument,
       })
     );
@@ -158,6 +195,13 @@ export function DeviceLinkBridge() {
       unlisten = await onDeviceLinkEvent((event) => {
         if (event.state === "connected") {
           connectedRef.current = true;
+          // The display reports its own limits; PLVS does not assume this test board's.
+          const hello = event.hello ?? {};
+          limitsRef.current = {
+            ...(hello.maxPanels ? { maxPanels: hello.maxPanels } : {}),
+            ...(hello.maxNodes ? { maxNodes: hello.maxNodes } : {}),
+            ...(hello.maxChildren ? { maxChildren: hello.maxChildren } : {}),
+          };
           // A new connection starts from the full configuration and state (decision 6).
           sendConfig();
           sendState();
@@ -197,12 +241,24 @@ export function DeviceLinkBridge() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sendState` reads `latest`.
   }, [generation, running, snapshotMs]);
 
-  // Configuration when what it is built from changes.
+  // Configuration when what it is built from changes: layout, panel settings, Theme, Profile or
+  // channel labels. A drag or a burst of edits becomes one Config.
   const labelsKey = channelLabels.join("|");
   useEffect(() => {
-    sendConfig();
+    if (!live()) return undefined;
+    const timer = setTimeout(sendConfig, CONFIG_DELAY_MS);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sendConfig` reads `latest`.
-  }, [profileDocument, labelsKey]);
+  }, [
+    workspace.tree,
+    workspace.panelsById,
+    workspace.panelControlsById,
+    workspace.pinnedPanelsById,
+    workspace.fullscreenId,
+    themeVersion,
+    profileDocument,
+    labelsKey,
+  ]);
 
   // One Measure per displayed frame, at most about 60 a second.
   useEffect(() => {

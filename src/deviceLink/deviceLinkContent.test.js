@@ -17,25 +17,80 @@ function resolveColor(css) {
 }
 
 describe("buildDeviceConfig", () => {
+  const layout = {
+    layout: {
+      split: "row",
+      ratios: [0.3, 0.4, 0.3],
+      children: [{ panel: 1 }, { panel: 2 }, { panel: 3 }],
+    },
+    panels: [
+      { id: 1, panelId: "m", moduleId: "levelMeter", title: "Level Meter" },
+      { id: 2, panelId: "s", moduleId: "stats", title: "Stats" },
+      { id: 3, panelId: "sp", moduleId: "spectrum", title: "Spectrum" },
+    ],
+  };
+  const controlsById = {
+    m: {},
+    s: { statsVisibleIds: ["truePeak", "integrated"], statsOrder: ["truePeak", "integrated"] },
+  };
   const config = buildDeviceConfig({
     revision: 4,
     resolveColor,
     channelLabels: ["L", "R"],
+    layout,
+    getControls: (panelId) => controlsById[panelId] ?? {},
   });
 
-  it("lays out the Level Meter and Stats with the desktop's default controls", () => {
-    expect(config.layout).toEqual({
-      split: "row",
-      ratios: [0.36, 0.64],
-      children: [{ panel: 1 }, { panel: 2 }],
-    });
-    const [meter, stats] = config.panels;
-    expect(meter.module).toBe("levelMeter");
+  it("sends the translated layout with each panel's own controls", () => {
+    expect(config.layout).toBe(layout.layout);
+    expect(config.layoutError).toBeNull();
+    const [meter, stats, spectrum] = config.panels;
+    expect(meter).toMatchObject({ id: 1, module: "levelMeter", title: "Level Meter" });
     expect(meter.controls.mode).toBe("peak");
     expect(meter.controls.range).toEqual({ min: -60, max: 3 });
-    // The default visible stats, in their default order.
-    expect(stats.controls.metrics).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    // The panel's own visible stats, in its own order.
+    expect(stats.controls.metrics).toEqual([13, 3]);
+    // Modules the display does not draw keep their place, with only a title.
+    expect(spectrum).toEqual({ id: 3, module: "spectrum", title: "Spectrum", controls: {} });
     expect(config.channels).toEqual(["L", "R"]);
+  });
+
+  it("follows a Level Meter's mode, range and Level Zones", () => {
+    const zoned = buildDeviceConfig({
+      revision: 1,
+      resolveColor,
+      channelLabels: [],
+      layout: { layout: { panel: 1 }, panels: [layout.panels[0]] },
+      getControls: () => ({
+        levelMeterMode: "rms",
+        levelMeterOrientation: "left-to-right",
+        levelMeterBarColors: "levelZones",
+        levelMeterYMinDb: -48,
+        levelMeterYMaxDb: 0,
+      }),
+    }).panels[0].controls;
+    expect(zoned).toMatchObject({
+      mode: "rms",
+      orientation: "left-to-right",
+      range: { min: -48, max: 0 },
+      fillKind: "zones",
+    });
+    expect(zoned.fill[0].db).toBeNull();
+  });
+
+  it("sends a layout the display cannot show as an explanation", () => {
+    const refused = buildDeviceConfig({
+      revision: 2,
+      resolveColor,
+      channelLabels: [],
+      layout: { error: "This layout is too complex for this display" },
+      getControls: () => ({}),
+    });
+    expect(refused).toMatchObject({
+      layout: null,
+      panels: [],
+      layoutError: "This layout is too complex for this display",
+    });
   });
 
   it("sends the desktop's Gradient as resolved colour stops in dB", () => {
