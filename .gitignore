@@ -33,6 +33,7 @@ coverage/
 soak-*.jsonl
 
 # Agents
+/CLAUDE.md
 .claude/
 .codex/
 .superpowers/
