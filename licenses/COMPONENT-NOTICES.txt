@@ -900,9 +900,9 @@ SOFTWARE.
 
 
 ========================================================================
-npm:@tauri-apps/api@2.12.4
+npm:@tauri-apps/api@2.12.5
 Declared license: Apache-2.0 OR MIT
-Source: https://registry.npmjs.org/@tauri-apps/api/-/api-2.12.4.tgz
+Source: https://registry.npmjs.org/@tauri-apps/api/-/api-2.12.5.tgz
 
 --- LICENSE-APACHE-2.0 ---
 
@@ -1108,7 +1108,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
---- LICENSE.spdx ---
+--- licenses/upstream/5e834fe9788c524210deda859c46a550ffa5aa0cba9ea0572f0d81120e97c008.txt (https://registry.npmjs.org/@tauri-apps/api/-/api-2.12.4.tgz) ---
 SPDXVersion: SPDX-2.1
 DataLicense: CC0-1.0
 PackageName: tauri
@@ -1323,9 +1323,9 @@ Source: https://registry.npmjs.org/@types/react-dom/-/react-dom-19.3.0.tgz
 
 
 ========================================================================
-npm:@types/react@19.3.0
+npm:@types/react@19.3.2
 Declared license: MIT
-Source: https://registry.npmjs.org/@types/react/-/react-19.3.0.tgz
+Source: https://registry.npmjs.org/@types/react/-/react-19.3.2.tgz
 
 --- LICENSE ---
     MIT License
