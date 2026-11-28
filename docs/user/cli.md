@@ -177,6 +177,8 @@ importing the configuration, clearing measurements, installing an update, quitti
 standard input and output. The client starts it. See
 [Connect an AI Client with MCP](agent-control.md#connect-an-ai-client-with-mcp) for setup.
 The date-based MCP protocol version is negotiated with the client during initialization.
+The server advertises only the `tools` capability. Listing resources or prompts returns JSON-RPC
+`-32601` (method not found).
 The `protocolVersion` field in `plvs_capabilities` reports the PLVS Agent Control protocol
 used between the adapter and the running app.
 

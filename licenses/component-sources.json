@@ -1832,7 +1832,7 @@
       "license": "Apache-2.0 AND ISC",
       "noticeSha256": "d11955c9e79e9cda95dabe905d7a2de8f65befc65525213341cce4cb3c2c83e4"
     },
-    "rust:rmcp@3.9.0": {
+    "rust:rmcp@3.11.0": {
       "license": "Apache-2.0",
       "noticeSha256": "b30a5c582feffc8e00b143e6ec069305e7fc3b536de1f201e5c47a1db5e8e82e"
     },
@@ -2340,9 +2340,29 @@
       "license": "MIT",
       "noticeSha256": "9440a5854f2a34d88cb984b6728313ea1159d5255acdc1fe518357848c95053b"
     },
+    "rust:unicode-general-category@1.1.0": {
+      "license": "Apache-2.0",
+      "supplements": [
+        {
+          "file": "licenses/upstream/14cafa23788d3a20dd21d6b0cdcb8d6dab520781fcd9ad9392f3b88ea607e633.txt",
+          "url": "https://www.unicode.org/Public/16.0.0/ucd/ReadMe.txt",
+          "sha256": "14cafa23788d3a20dd21d6b0cdcb8d6dab520781fcd9ad9392f3b88ea607e633"
+        },
+        {
+          "file": "licenses/upstream/fe5c62b543e287981db198f2acfa0ca732d12591a1024536dc8fd85dacd77104.txt",
+          "url": "https://raw.githubusercontent.com/unicode-org/unicodetools/addf0c992050b10a0bfe8647f90fcc8fdbfe71fc/LICENSE",
+          "sha256": "fe5c62b543e287981db198f2acfa0ca732d12591a1024536dc8fd85dacd77104"
+        }
+      ],
+      "noticeSha256": "63815c231f186b70403002e83850e30021e6a87343e21426c1f35a3b565ac4cf"
+    },
     "rust:unicode-ident@1.0.24": {
       "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
       "noticeSha256": "9d77391983d3cbee0674792c4bce6d04e2084ca719789a66691b306d0499b2a7"
+    },
+    "rust:unicode-normalization@0.1.26": {
+      "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
+      "noticeSha256": "016d6d1abe0c62e7a089e03da62efe3ca700fb4e903a9da18d13a89089ecfc5e"
     },
     "rust:unicode-segmentation@1.13.3": {
       "license": "MIT OR Apache-2.0",
