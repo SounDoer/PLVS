@@ -32,6 +32,7 @@
     "sharesets:update:check": "node scripts/sharesets-catalogue-update.mjs",
     "website:review": "node scripts/website-publication.mjs review",
     "check:changes": "node scripts/check-changes.mjs --run",
+    "review:change": "node scripts/review/run.mjs",
     "check:contracts": "npm run version:check && npm run licenses:check && npm run sharesets:source:check && node scripts/privacy-review.mjs check && npm test",
     "check:frontend": "npm run check:contracts && npm run format:check && npm run lint && npm run typecheck && npm run build",
     "agent:generate": "node scripts/generate-agent-discovery.mjs",

@@ -37,6 +37,7 @@ contributors do not have to read low-frequency release and review procedures:
 | [website-and-sharesets.md](website-and-sharesets.md)                 | Website, Catalogue and privacy-policy maintenance         |
 | [release-operations.md](release-operations.md)                       | Release reviews, acceptance runners, recovery and signing |
 | [dependency-license-review.md](dependency-license-review.md)         | Dependency and native-component licence review            |
+| [Independent change review](../scripts/review/README.md)             | Evidence handoff and reusable reviewer interface          |
 
 Each fact has one owner. Other documents may give a short routing summary, but must link here
 instead of copying the procedure.

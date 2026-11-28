@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "properties": {
+    "head": { "type": "string" },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string" },
+          "line": { "type": "integer" },
+          "title": { "type": "string" },
+          "trigger": { "type": "string" },
+          "impact": { "type": "string" },
+          "reasoning": { "type": "string" }
+        },
+        "required": ["path", "line", "title", "trigger", "impact", "reasoning"],
+        "additionalProperties": false
+      }
+    },
+    "unverified": { "type": "array", "items": { "type": "string" } }
+  },
+  "required": ["head", "findings", "unverified"],
+  "additionalProperties": false
+}

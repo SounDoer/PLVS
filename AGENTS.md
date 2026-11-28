@@ -132,6 +132,12 @@ bump and group the CHANGELOG, so an unprefixed commit silently drops out of the 
   coherent and reviewable, but do not rerun the complete repository suite solely because a commit
   is being created. The pre-commit hook selects staged formatting, Rust formatting, and Cargo lock
   consistency checks without running unrelated toolchains.
+- After behavior validation and before pushing or merging, request independent review when a
+  regression could lose or corrupt user data, break compatibility across components or versions,
+  or make a core workflow fail on a supported platform, hardware configuration, or app state.
+  Use `npm run review:change` with the outgoing commit range, expected behavior, and available
+  acceptance evidence. Verify findings, request review of fixes that change the reviewed behavior,
+  and report unavailable review or unverified scenarios. See [independent change review](scripts/review/README.md).
 - Before each push or merge, run `npm run check:changes` once after the final intended commit. Its
   shared classifier examines every pending commit plus staged, unstaged, and untracked files.
   Contracts, frontend, and native changes select progressively broader gates; mixed or
