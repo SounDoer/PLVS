@@ -31,14 +31,18 @@ vi.mock("../../math/spectralWaveformMath.js", async (importOriginal) => {
 });
 
 const { sliceWaveformSubHistoryMock, sliceWaveformSubHistoryFromIndexMock } = vi.hoisted(() => ({
-  sliceWaveformSubHistoryMock: vi.fn(() => ({
-    mins: [[], []],
-    maxes: [[], []],
-    bucketCount: 1,
-    fracPhase: 0,
-    firstBucket: -1,
-    lastBucket: -1,
-  })),
+  sliceWaveformSubHistoryMock: vi.fn(
+    /** @type {(...args: Parameters<typeof import("../../math/waveformMath.js").sliceWaveformSubHistory>) => ReturnType<typeof import("../../math/waveformMath.js").sliceWaveformSubHistory>} */ (
+      () => ({
+        mins: [[], []],
+        maxes: [[], []],
+        bucketCount: 1,
+        fracPhase: 0,
+        firstBucket: -1,
+        lastBucket: -1,
+      })
+    )
+  ),
   sliceWaveformSubHistoryFromIndexMock: vi.fn(() => ({
     mins: [[], []],
     maxes: [[], []],

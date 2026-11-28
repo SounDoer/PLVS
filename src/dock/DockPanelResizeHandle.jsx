@@ -37,7 +37,8 @@ export function DockPanelResizeHandle({
     };
   };
 
-  const emit = (/** @type {number} */ delta, /** @type {boolean} */ persist, base) => {
+  /** @param {number} delta @param {boolean} persist @param {ReturnType<typeof preferredWidths>} [base] */
+  const emit = (delta, persist, base) => {
     if (disabled || !onResize) return;
     const widths = base ?? preferredWidths();
     onResize({

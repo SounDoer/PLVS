@@ -295,13 +295,13 @@ describe("runtime coordination", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.clearAllMocks();
-    mocks.flush.mockResolvedValue();
+    mocks.flush.mockResolvedValue(undefined);
   });
 
   afterEach(() => vi.useRealTimers());
 
   it("prepares a participant by stopping and flushing before acknowledgement", async () => {
-    const stop = vi.fn().mockResolvedValue();
+    const stop = vi.fn().mockResolvedValue(undefined);
     const command = {
       commandId: "command-a",
       operationId: "operation-a",
@@ -335,8 +335,8 @@ describe("runtime coordination", () => {
   });
 
   it("restores capture when the coordinator disappears after prepare", async () => {
-    const stop = vi.fn().mockResolvedValue();
-    const start = vi.fn().mockResolvedValue();
+    const stop = vi.fn().mockResolvedValue(undefined);
+    const start = vi.fn().mockResolvedValue(undefined);
     const command = {
       commandId: "command-a",
       operationId: "operation-a",
@@ -512,7 +512,7 @@ describe("runtime coordination", () => {
   );
 
   it("refuses a new prepare while recovery from an abandoned operation is pending", async () => {
-    const stop = vi.fn().mockResolvedValue();
+    const stop = vi.fn().mockResolvedValue(undefined);
     const commands = [
       {
         commandId: "command-a",
@@ -555,8 +555,8 @@ describe("runtime coordination", () => {
   });
 
   it("shows a workbench whose open editor refuses a quit request", async () => {
-    const stop = vi.fn().mockResolvedValue();
-    const show = vi.fn().mockResolvedValue();
+    const stop = vi.fn().mockResolvedValue(undefined);
+    const show = vi.fn().mockResolvedValue(undefined);
     const command = {
       commandId: "command-a",
       operationId: "quit-a",
@@ -591,8 +591,8 @@ describe("runtime coordination", () => {
   });
 
   it("restores capture when retiring a quitting workbench fails", async () => {
-    const stop = vi.fn().mockResolvedValue();
-    const start = vi.fn().mockResolvedValue();
+    const stop = vi.fn().mockResolvedValue(undefined);
+    const start = vi.fn().mockResolvedValue(undefined);
     const command = {
       commandId: "command-a",
       operationId: "quit-a",
@@ -646,8 +646,8 @@ describe("runtime coordination", () => {
   });
 
   it("restores local capture without preparing peers when the local flush fails", async () => {
-    const stop = vi.fn().mockResolvedValue();
-    const start = vi.fn().mockResolvedValue();
+    const stop = vi.fn().mockResolvedValue(undefined);
+    const start = vi.fn().mockResolvedValue(undefined);
     mocks.flush.mockRejectedValueOnce(new Error("disk full"));
     mocks.invoke.mockImplementation((name) => {
       if (name === "runtime_poll_command") return Promise.resolve(null);
@@ -672,8 +672,8 @@ describe("runtime coordination", () => {
   });
 
   it("restores local capture when peer preparation cannot be issued", async () => {
-    const stop = vi.fn().mockResolvedValue();
-    const start = vi.fn().mockResolvedValue();
+    const stop = vi.fn().mockResolvedValue(undefined);
+    const start = vi.fn().mockResolvedValue(undefined);
     mocks.invoke.mockImplementation((name) => {
       if (name === "runtime_poll_command") return Promise.resolve(null);
       if (name === "runtime_issue_commands") return Promise.reject(new Error("coordinator lost"));

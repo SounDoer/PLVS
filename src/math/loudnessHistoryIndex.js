@@ -13,7 +13,7 @@ function emptyBatchStats() {
 
 export class LoudnessHistoryIndex {
   /**
-   * @param {number | object} capacityOrIndex a capacity, or the frozen index `freeze()` hands over
+   * @param {number | ReturnType<PowerOfTwoMinMaxIndex["freeze"]>} capacityOrIndex a capacity, or the frozen index `freeze()` hands over
    */
   constructor(capacityOrIndex, frozen = false) {
     this._index =
@@ -28,7 +28,7 @@ export class LoudnessHistoryIndex {
     if (this._frozen) throw new TypeError("cannot append to a frozen LoudnessHistoryIndex");
     const sequence = this._index.retainedEndSequence;
     const values = [row.m, row.st];
-    this._index.append(sequence, values, values);
+    /** @type {PowerOfTwoMinMaxIndex} */ (this._index).append(sequence, values, values);
   }
 
   /**
@@ -76,7 +76,10 @@ export class LoudnessHistoryIndex {
   }
 
   freeze() {
-    return new LoudnessHistoryIndex(this._index.freeze(), true);
+    return new LoudnessHistoryIndex(
+      /** @type {PowerOfTwoMinMaxIndex} */ (this._index).freeze(),
+      true
+    );
   }
 
   storageStats() {
@@ -85,13 +88,13 @@ export class LoudnessHistoryIndex {
 
   release() {
     if (!this._frozen) throw new TypeError("release requires a frozen history index");
-    this._index.release();
+    /** @type {ReturnType<PowerOfTwoMinMaxIndex["freeze"]>} */ (this._index).release();
     this.beginQueryBatch();
   }
 
   clear() {
     if (this._frozen) throw new TypeError("cannot clear a frozen LoudnessHistoryIndex");
-    this._index.clear();
+    /** @type {PowerOfTwoMinMaxIndex} */ (this._index).clear();
     this.beginQueryBatch();
   }
 

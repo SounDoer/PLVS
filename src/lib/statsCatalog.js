@@ -178,7 +178,7 @@ function fmtSideToMid(displayAudio) {
  * strings. Keeping one mapping from engine fields to stat ids is the point: a second copy would
  * be free to drift from what the panel actually shows.
  *
- * @param {object} displayAudio
+ * @param {Partial<ReturnType<typeof import("./tauriFrameApply.js").reduceMeterAudioFrame>>} displayAudio
  * @returns {Record<string, number>} non-finite where the metric has no usable value
  */
 export function buildStatsValues(displayAudio) {
@@ -220,7 +220,7 @@ export function buildStatsValues(displayAudio) {
 
 /**
  * Assemble the full ordered list of stat readouts from the live/display audio object.
- * @param {object} displayAudio
+ * @param {Partial<ReturnType<typeof import("./tauriFrameApply.js").reduceMeterAudioFrame>>} displayAudio
  * @returns {{ id: string, label: string, value: string, unit: string, hint: string }[]}
  */
 export function buildStatsMetrics(displayAudio) {

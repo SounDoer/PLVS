@@ -63,7 +63,8 @@ function collectDescriptors(node, found) {
 
 /**
  * @param {ArrayBuffer} buffer one channel message
- * @returns {object} the frame, with every band row as a typed array view over `buffer`
+ * @template {object} [T=import("./types.js").AudioFramePayload<Float32Array>]
+ * @returns {T} the frame, with every band row as a typed array view over `buffer`
  */
 export function decodeFrameWire(buffer) {
   if (!(buffer instanceof ArrayBuffer)) {

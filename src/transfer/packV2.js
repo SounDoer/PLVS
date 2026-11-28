@@ -9,6 +9,7 @@ const PACK_V2_FIELDS = new Set(["app", "kind", "version", "createdWith", "items"
 const PORTABLE_ITEM_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const RESERVED_ITEM_IDS = new Set(["__proto__", "prototype", "constructor"]);
 
+/** @returns {value is Record<string, any>} */
 export function isObjectRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -17,6 +18,7 @@ export function isObjectRecord(value) {
  * @param {string} code
  * @param {string} path
  * @param {string} message
+ * @param {Record<string, unknown>} [details]
  */
 export function packIssue(code, path, message, details) {
   return {
@@ -40,7 +42,7 @@ export function prefixPackIssues(issues, prefix) {
 }
 
 /**
- * @param {string} value
+ * @param {unknown} value
  */
 export function normalizePortableItemId(value) {
   if (typeof value !== "string" || !PORTABLE_ITEM_ID.test(value)) return null;

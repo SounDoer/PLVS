@@ -82,6 +82,7 @@ describe("decodeFrameWire", () => {
       [first, second]
     );
 
+    /** @type {{earlier: Float32Array, later: Int16Array}} */
     const frame = decodeFrameWire(buffer);
 
     expect(Array.from(frame.earlier)).toEqual([0.5]);
@@ -110,6 +111,7 @@ describe("decodeFrameWire", () => {
       [narrow, wide]
     );
 
+    /** @type {{a: Int16Array, b: Float64Array}} */
     const frame = decodeFrameWire(buffer);
 
     expect(Array.from(frame.a)).toEqual([1, 2, 3]);
@@ -161,6 +163,7 @@ describe("the Rust encoder's golden message", () => {
   ]);
 
   it("decodes to the frame Rust described", () => {
+    /** @type {{seq: number, wireVersion: number, spectrumResultsByKey: {k: {smoothDb: Float32Array, peakDb: Int16Array}}}} */
     const frame = decodeFrameWire(GOLDEN.buffer);
     const result = frame.spectrumResultsByKey.k;
 

@@ -4,7 +4,7 @@ import { CHANNEL_ROLES } from "../math/channelLayoutTable.js";
 import { RaggedFloatColumn } from "./RaggedFloatColumn.js";
 
 /** Plain numeric fields of one audio snap, one Float32 column each. */
-const SCALAR_FIELDS = [
+const SCALAR_FIELDS = /** @type {const} */ ([
   "momentary",
   "shortTerm",
   "mMax",
@@ -27,9 +27,9 @@ const SCALAR_FIELDS = [
   "sideToMidDb",
   "vectorscopePairX",
   "vectorscopePairY",
-];
+]);
 /** Per-channel fields, whose length follows the device and so is stored ragged. */
-const CHANNEL_FIELDS = ["peakDb", "rmsDb"];
+const CHANNEL_FIELDS = /** @type {const} */ (["peakDb", "rmsDb"]);
 const ROLE_INDEX = new Map(CHANNEL_ROLES.map((role, index) => [role.id, index]));
 
 function createChunk(sequenceStart) {
@@ -127,7 +127,7 @@ export class AudioSnapHistorySlab extends ChunkedHistorySlab {
     this.appendRow(
       timestampMs,
       (
-        /** @type {{ [x: string]: { append: (arg0: any) => void; }; dialoguePercent: { [x: string]: any; }; dialogueActiveNow: { [x: string]: number; }; loudnessLayoutKnown: { [x: string]: number; }; }} */ chunk,
+        /** @type {Record<(typeof SCALAR_FIELDS)[number], Float32Array> & Record<(typeof CHANNEL_FIELDS)[number] | "autoChannelRoles", RaggedFloatColumn> & {dialoguePercent: Float32Array, dialogueActiveNow: Uint8Array, loudnessLayoutKnown: Uint8Array}} */ chunk,
         row
       ) => {
         for (const field of SCALAR_FIELDS) {

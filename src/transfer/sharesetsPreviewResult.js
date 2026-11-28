@@ -28,6 +28,7 @@ export class SharesetsPreviewResultError extends Error {
   }
 }
 
+/** @returns {value is Record<string, unknown>} */
 function isPlainObject(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
   const prototype = Object.getPrototypeOf(value);
@@ -38,6 +39,7 @@ function isPlainObject(value) {
  * @param {string} code
  * @param {string} path
  * @param {string} message
+ * @param {Record<string, unknown>} [details]
  */
 function issue(code, path, message, details) {
   return { severity: "error", code, path, message, ...(details ? { details } : {}) };

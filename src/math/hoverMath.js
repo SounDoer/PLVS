@@ -216,7 +216,7 @@ export function findMarkerNoteAtX(xFrac, markers, hitFrac = 0.015) {
  *
  * @param {number} xFrac - normalized X (0=left/oldest, 1=right/newest)
  * @param {number} yFrac - normalized Y (0=top=20kHz, 1=bottom=20Hz)
- * @param {{ length: number, timestampAt: (i: number) => number, rowAt: (i: number) => object }} snaps
+ * @param {{ length: number, timestampAt: (i: number) => number, rowAt: (i: number) => ReturnType<typeof import("../lib/FrameIntake.js").buildSpectrumDataSnapshot> }} snaps
  * @param {number} oldestMs - visible window start
  * @param {number} newestMs - visible window end
  * @param {number} sampleMs - nominal visual sample period (ms); also the hover tolerance

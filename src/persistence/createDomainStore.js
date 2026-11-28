@@ -6,6 +6,8 @@
  */
 const COALESCE_DELAY_MS = 250;
 
+/** @typedef {Record<string, any>} DomainDocument A stored document whose fields are owned by its domain. */
+
 /**
  * Factory for one persistence domain. Owns the mechanics only — safe read,
  * read-merge-write, lazy version resolution, and cross-context subscription.
@@ -18,13 +20,13 @@ const COALESCE_DELAY_MS = 250;
  * @param {{
  *   name: string,
  *   backend: {
- *     get: (key: string) => object | null,
- *     set: (key: string, value: object) => void,
+ *     get: (key: string) => DomainDocument | null,
+ *     set: (key: string, value: DomainDocument) => void,
  *     remove: (key: string) => void,
  *     subscribe: (key: string, fn: () => void) => () => void,
  *     flush?: (name: string) => Promise<void> | void,
  *   },
- *   migrate?: (raw: object, version: number) => object,
+ *   migrate?: (raw: DomainDocument, version: number) => DomainDocument,
  *   writeVersion?: number,
  *   notifySameContext?: boolean,
  * }} opts

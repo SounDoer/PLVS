@@ -435,7 +435,7 @@ export function createSurfaceRenderer(canvas) {
    *
    * @param {object} frame
    * @param {{ positions: Float32Array, indices: Uint32Array }} frame.mesh from `buildSurfaceMesh`
-   * @param {object} frame.uniforms from `buildGlUniforms`
+   * @param {ReturnType<typeof import("../math/spectrogram3dGlUniforms.js").buildGlUniforms>} frame.uniforms from `buildGlUniforms`
    * @param {Uint32Array} frame.lut packed ARGB, 256 * SHADE_LEVELS
    * @param {*} frame.lutToken identity of that table; it is re-uploaded only when this changes
    * @param {boolean} frame.floor whether the floor grid is drawn at all

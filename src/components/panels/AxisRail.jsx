@@ -87,15 +87,15 @@ function useAxisLabels(axis, ticks, policy, referenceKey) {
  * @param {Array<{key: string|number, label: import("react").ReactNode, frac: number, className?: string, opacity?: number}>} props.ticks
  *   `frac` runs 0 at the rail's start (top for y, left for x) to 1 at its end. `opacity` fades a
  *   label that something drawn over the rail would otherwise collide with.
- * @param {object} [props.interaction] Result of useAxisInteraction. Omit for a passive rail.
+ * @param {{axisRef?: import("react").Ref<HTMLDivElement>, axisHandlers?: import("react").DOMAttributes<HTMLDivElement>, isActive?: boolean, cursorStyle?: string}} [props.interaction] Result of useAxisInteraction. Omit for a passive rail.
  * @param {boolean} [props.active] Highlight driven from the plot area, ORed with the rail's own.
  * @param {boolean} [props.inset] Apply the chart's vertical inset. Y rails only.
- * @param {object} [props.railRef] Ref for a passive rail that still has to be measured. Ignored
+ * @param {import("react").Ref<HTMLDivElement>} [props.railRef] Ref for a passive rail that still has to be measured. Ignored
  *   when `interaction` is given, which brings its own.
  * @param {string} [props.className]
  * @param {import("react").CSSProperties} [props.style]
  * @param {import("react").ReactNode} [props.children]
- * @param {object} [props.scaleProps] Extra props for the tick track, for panels that hang test or
+ * @param {Record<string, unknown> & {ref?: import("react").Ref<HTMLDivElement>}} [props.scaleProps] Extra props for the tick track, for panels that hang test or
  *   layout hooks off it.
  * @param {"range"|"time"|"fixed"} [props.labelPolicy] Semantic label-selection policy.
  * @param {string|number} [props.referenceKey] Optional reference tick that outranks endpoints.

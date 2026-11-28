@@ -9,7 +9,7 @@ import { referencedProfileIds } from "./packShape.js";
 /**
  * @param {"loudness" | "presets" | "themes"} type
  * @param {string[] | null} ids selected ids, or null for the whole library
- * @returns {{ items: object[], options: object, missingIds: string[] }}
+ * @returns {{ items: {id: string, name: string}[], options: {loudnessProfiles?: {id: string, name: string}[]}, missingIds: string[] }}
  *   `missingIds` is non-empty when a requested id is not in the library. The caller decides whether
  *   that is an error; this function never silently drops one.
  */

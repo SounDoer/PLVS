@@ -199,6 +199,7 @@ export const EMPTY_SPECTRAL_WAVEFORM_METRICS = Object.freeze({
 /**
  * @param {number} bucketCount
  * @param {number} channelCount
+ * @param {{newestVisibleTimestampMs?: number, visibleSamples?: number, pixelWidth?: number, fracPhase?: number, waveformRows?: ArrayLike<any>, nominalIntervalMs?: number, effectiveOffsetSamples?: number}} [waveformGrid]
  */
 export function sliceSpectralWaveformMetrics(
   rows,

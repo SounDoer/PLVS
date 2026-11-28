@@ -26,7 +26,7 @@ const EPS = 1e-9;
  * the viewer, so the near end is the one at the larger line parameter.
  *
  * @param {number} x screen column, device pixels. Must be finite (a loop index always is).
- * @param {object} proj from `buildProjection`
+ * @param {ReturnType<typeof import("./spectrogram3dProjection.js").buildProjection>} proj from `buildProjection`
  * @param {number} maxSteps upper bound on the returned `steps`. Must be finite (a canvas dimension
  *        always is).
  * @returns {{ u0: number, v0: number, du: number, dv: number, steps: number } | null}
@@ -648,7 +648,7 @@ export function fadeGridFrequencyEdges(heights, count, pointCount, fadeFrac) {
  * @param {Uint32Array} args.out ARGB words, `width * height`, zero-filled
  * @param {number} args.width
  * @param {number} args.height
- * @param {object} args.proj from `buildProjection`
+ * @param {ReturnType<typeof import("./spectrogram3dProjection.js").buildProjection>} args.proj from `buildProjection`
  * @param {{ heights: Float32Array, tFracs: Float64Array, count: number, pointCount: number }} args.grid
  *        from `sampleWaterfallGrid`, smoothed by `smoothGridFrequency`. `heights` are
  *        floor-relative fractions in 0..1. `count` should stay at or below the `steps` a column

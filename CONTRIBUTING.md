@@ -28,6 +28,12 @@ Rust. A plain `npm ci` in a linked worktree also restores the sidecars automatic
 requirements such as Playwright Chromium, VLC, virtual audio devices and active desktop sessions
 remain with the commands that use them; they are not installed into every worktree.
 
+`npm run typecheck` uses TypeScript to check the frontend's JavaScript and JSDoc. The config
+explicitly keeps `strict: false` to preserve the TypeScript 5 baseline when using TypeScript 7.
+Declare optional arguments and the shape of consumed data in JSDoc so the checker can validate
+call sites. TypeScript 7 installs its platform compiler as an optional npm dependency. If your npm
+configuration omits optional dependencies, use `npm ci --include=optional`. Vite builds the frontend bundle.
+
 ## Focused workflows
 
 The contributor path stays short; use the dedicated living guide when a change reaches one of these

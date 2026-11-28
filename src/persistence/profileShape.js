@@ -28,6 +28,7 @@ export class ProfileValidationError extends Error {
   }
 }
 
+/** @returns {value is Record<string, any>} */
 function isPlainObject(value) {
   return value != null && typeof value === "object" && !Array.isArray(value);
 }

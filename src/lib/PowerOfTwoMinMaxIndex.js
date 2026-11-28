@@ -283,29 +283,24 @@ class MinMaxIndexView {
     return { levels, sharedSealedChunks, copiedTailRows, copiedReferences };
   }
 
-  /** @this {MinMaxIndexView & MinMaxIndexState} */
   get capacity() {
-    return this._capacity;
+    return /** @type {typeof this & MinMaxIndexState} */ (this)._capacity;
   }
 
-  /** @this {MinMaxIndexView & MinMaxIndexState} */
   get retainedStartSequence() {
-    return this._retainedStartSequence;
+    return /** @type {typeof this & MinMaxIndexState} */ (this)._retainedStartSequence;
   }
 
-  /** @this {MinMaxIndexView & MinMaxIndexState} */
   get retainedEndSequence() {
-    return this._retainedEndSequence;
+    return /** @type {typeof this & MinMaxIndexState} */ (this)._retainedEndSequence;
   }
 
-  /** @this {MinMaxIndexView & MinMaxIndexState} */
   get valueCount() {
-    return this._valueCount;
+    return /** @type {typeof this & MinMaxIndexState} */ (this)._valueCount;
   }
 
-  /** @this {MinMaxIndexView & MinMaxIndexState} */
   get version() {
-    return this._version;
+    return /** @type {typeof this & MinMaxIndexState} */ (this)._version;
   }
 }
 

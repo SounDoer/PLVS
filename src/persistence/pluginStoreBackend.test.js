@@ -5,7 +5,7 @@ const saved = [];
 const storeSet = vi.fn(async (k, v) => saved.push([k, v]));
 const storeSave = vi.fn(async () => {});
 const storeDelete = vi.fn(async (k) => saved.push(["__delete__", k]));
-const storeGet = vi.fn(async () => null);
+const storeGet = vi.fn(/** @type {(key: string) => Promise<unknown>} */ (async () => null));
 vi.mock("@tauri-apps/plugin-store", () => ({
   Store: {
     load: vi.fn(async () => ({

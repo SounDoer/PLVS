@@ -42,7 +42,7 @@ export function migrateCaptureDeviceId(deviceId) {
 /**
  * `continueSession` resumes the statistics of the last stopped Live session (Stop then Start of
  * the same Source); otherwise the engine starts a fresh measurement.
- * @param {{ deviceId: string; endpointKey?: string; recoveryAttempt?: number; onStreamId?: (id: number) => void; processId?: number | null; applicationId?: string | null; mixApplicationIds?: string[]; mixOutputId?: string; mixInputs?: { id: string, channels: number[] }[]; mixRouting?: { roles: string[], routes: Record<string, any>, outputRoles?: string[] }; mixInput?: { id: string, channels: number[] }; continueSession?: boolean; onFrame: (payload: object) => void }} opts
+ * @param {{ deviceId: string; endpointKey?: string; recoveryAttempt?: number; onStreamId?: (id: number) => void; processId?: number | null; applicationId?: string | null; mixApplicationIds?: string[]; mixOutputId?: string; mixInputs?: { id: string, channels: number[] }[]; mixRouting?: { roles: string[], routes: Record<string, any>, outputRoles?: string[] }; mixInput?: { id: string, channels: number[] }; continueSession?: boolean; onFrame: (payload: Partial<import("./types.js").AudioFramePayload>) => void }} opts
  */
 export async function startAudioCapture({
   deviceId,
@@ -453,7 +453,7 @@ export function startFileProbe(path, { signal } = {}) {
   };
 }
 
-/** @param {{ path: string; probe: object; runId?: string; settings?: object; onFrame: (payload: object) => void }} opts */
+/** @param {{ path: string; probe: object; runId?: string; settings?: {requests?: import("./types.js").AnalysisRequests} & Record<string, unknown>; onFrame: (payload: Partial<import("./types.js").AudioFramePayload>) => void }} opts */
 export async function startFileAnalysis({ path, probe, runId, settings, onFrame }) {
   const onAudio = new Channel();
   onAudio.onmessage = (msg) => {

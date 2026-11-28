@@ -5,12 +5,14 @@ import { themeRuntime } from "../theme/themeRuntime.js";
 import { applyPalettePreset } from "../theme/palettePresets.js";
 import { normalizeThemeDocumentShape, normalizeThemeName } from "../theme/themeSchema.js";
 
+/** @typedef {import("../theme/themeSchema.js").ThemeDocument} ThemeDocument */
+
 const noop = () => {};
 /**
  * @param {{
- *   activeTheme: object,
- *   onSave: (theme: object, options: {isNew: boolean, stale?: boolean, forControl?: boolean, baseline?: object}) => any,
- *   publish?: (theme: object) => void,
+ *   activeTheme: ThemeDocument,
+ *   onSave: (theme: ThemeDocument, options: {isNew: boolean, stale?: boolean, forControl?: boolean, baseline?: ThemeDocument}) => any,
+ *   publish?: (theme: ThemeDocument) => void,
  *   makeId?: () => string,
  *   onChange?: (...args: any[]) => void,
  *   onFinish?: (...args: any[]) => void,
@@ -20,20 +22,20 @@ export function useThemeEditor(opts) {
   const { activeTheme, onSave, publish: publishOverride, makeId, onChange, onFinish = noop } = opts;
   const publish = publishOverride ?? themeRuntime.publishAuthoring;
   const notify = onChange ?? noop;
-  const [draft, setDraft] = useState(/** @type {object|null} */ (null));
+  const [draft, setDraft] = useState(/** @type {ThemeDocument|null} */ (null));
   const [dirty, setDirty] = useState(false);
   const [stale, setStale] = useState(false);
   const [authoring, setAuthoring] = useState(null);
   const [page, setPageState] = useState(/** @type {"core"|"palettes"|"advanced"} */ ("core"));
   const [discardOpen, setDiscardOpen] = useState(false);
   const [draftGeneration, setDraftGeneration] = useState(0);
-  const draftRef = useRef(/** @type {object|null} */ (null));
+  const draftRef = useRef(/** @type {ThemeDocument|null} */ (null));
   const draftGenerationRef = useRef(0);
   const dirtyRef = useRef(false);
   const staleRef = useRef(false);
   const wasNewRef = useRef(false);
   const restoreThemeRef = useRef(activeTheme);
-  const baselineRef = useRef(/** @type {object|null} */ (null));
+  const baselineRef = useRef(/** @type {ThemeDocument|null} */ (null));
   const historyRef = useRef({ past: [], future: [], lastKey: null, lastAt: 0 });
   const pendingPublicationRef = useRef(null);
   const publicationFrameRef = useRef(null);

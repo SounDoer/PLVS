@@ -255,6 +255,7 @@ export function useAudioDevices({
   );
 
   const refreshInventory = useCallback(
+    /** @param {Awaited<ReturnType<typeof listAudioDevices>>} [providedDevices] */
     async (providedDevices) => {
       if (!isTauri()) return snapshotRef.current;
       const sequence = ++refreshSequenceRef.current;

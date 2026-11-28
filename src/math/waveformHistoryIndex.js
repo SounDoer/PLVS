@@ -52,7 +52,7 @@ function lowerBound(sequences, target) {
 
 export class WaveformHistoryIndex {
   /**
-   * @param {number | object} capacityOrIndex a capacity, or the frozen index `freeze()` hands over
+   * @param {number | ReturnType<PowerOfTwoMinMaxIndex["freeze"]>} capacityOrIndex a capacity, or the frozen index `freeze()` hands over
    */
   constructor(capacityOrIndex, frozen = false, rawRows = null, nanSequences = null) {
     this._index =
@@ -72,7 +72,7 @@ export class WaveformHistoryIndex {
     if (this._frozen) throw new TypeError("cannot append to a frozen WaveformHistoryIndex");
     const sequence = this._index.retainedEndSequence;
     const { mins, maxes } = valuesFromRow(row);
-    this._index.append(sequence, mins, maxes);
+    /** @type {PowerOfTwoMinMaxIndex} */ (this._index).append(sequence, mins, maxes);
     this._rawRows.push({ mins, maxes });
     if (rowHasNaN(row)) this._nanSequences.push(sequence);
   }
@@ -122,7 +122,7 @@ export class WaveformHistoryIndex {
 
   freeze() {
     return new WaveformHistoryIndex(
-      this._index.freeze(),
+      /** @type {PowerOfTwoMinMaxIndex} */ (this._index).freeze(),
       true,
       this._rawRows.freeze(),
       this._nanSequences.freeze()
@@ -139,7 +139,7 @@ export class WaveformHistoryIndex {
 
   release() {
     if (!this._frozen) throw new TypeError("release requires a frozen history index");
-    this._index.release();
+    /** @type {ReturnType<PowerOfTwoMinMaxIndex["freeze"]>} */ (this._index).release();
     this._rawRows.release();
     this._nanSequences.release();
     this.beginQueryBatch();
@@ -147,7 +147,7 @@ export class WaveformHistoryIndex {
 
   clear() {
     if (this._frozen) throw new TypeError("cannot clear a frozen WaveformHistoryIndex");
-    this._index.clear();
+    /** @type {PowerOfTwoMinMaxIndex} */ (this._index).clear();
     this._rawRows.clear();
     this._nanSequences.clear();
     this.beginQueryBatch();

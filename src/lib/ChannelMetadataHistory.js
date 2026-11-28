@@ -60,9 +60,8 @@ class MetadataView {
     return Array.from(this);
   }
 
-  /** @this {MetadataView & MetadataState} */
   get changeCount() {
-    return this._changes.length;
+    return /** @type {typeof this & MetadataState} */ (this)._changes.length;
   }
 
   /** @this {MetadataView & MetadataState} */

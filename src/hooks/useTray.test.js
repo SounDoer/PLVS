@@ -134,8 +134,8 @@ describe("useTray", () => {
     invoke.mockResolvedValue([]);
     listen.mockResolvedValue(vi.fn());
     emitTo.mockResolvedValue(undefined);
-    coordination.issue.mockResolvedValue();
-    coordination.quitAll.mockResolvedValue();
+    coordination.issue.mockResolvedValue(undefined);
+    coordination.quitAll.mockResolvedValue(undefined);
     vi.mocked(isMacOS).mockReturnValue(false);
     vi.mocked(useTaskbarColorScheme).mockReturnValue(null);
     vi.mocked(resolveResource).mockImplementation(async (name) => `/fake/${name}`);

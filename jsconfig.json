@@ -8,6 +8,7 @@
       "@/*": ["./src/*"]
     },
     "checkJs": true,
+    "strict": false,
     "allowJs": true,
     "noEmit": true,
     "skipLibCheck": true,

@@ -66,6 +66,7 @@ const DOCK_ENABLED_FIELDS = new Set([
 ]);
 const DOCK_PANEL_FIELDS = new Set(["key", "moduleId", "title", "preferredWidthCssPx", "controls"]);
 
+/** @returns {value is Record<string, any>} */
 function isPlainObject(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
   const prototype = Object.getPrototypeOf(value);

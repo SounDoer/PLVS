@@ -1,19 +1,21 @@
 function nextPaint(signal) {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(new DOMException("Visual settlement was cancelled.", "AbortError"));
-      return;
-    }
-    const onAbort = () => {
-      cancelAnimationFrame(frame);
-      reject(new DOMException("Visual settlement was cancelled.", "AbortError"));
-    };
-    const frame = requestAnimationFrame(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    });
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
+  return /** @type {Promise<void>} */ (
+    new Promise((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(new DOMException("Visual settlement was cancelled.", "AbortError"));
+        return;
+      }
+      const onAbort = () => {
+        cancelAnimationFrame(frame);
+        reject(new DOMException("Visual settlement was cancelled.", "AbortError"));
+      };
+      const frame = requestAnimationFrame(() => {
+        signal?.removeEventListener("abort", onAbort);
+        resolve();
+      });
+      signal?.addEventListener("abort", onAbort, { once: true });
+    })
+  );
 }
 
 export async function settleDockAccessory(target, runtime, options) {

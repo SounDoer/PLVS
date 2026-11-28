@@ -49,7 +49,9 @@ describe("useRuntimeBackendSync", () => {
 
   it("sends requests before Live starts so File can use them and retries a failed send", async () => {
     const analysisRequests = { spectrum: [{ key: "s1" }], vectorscope: [] };
-    mocks.setAnalysisRequests.mockRejectedValueOnce(new Error("ipc failed")).mockResolvedValue();
+    mocks.setAnalysisRequests
+      .mockRejectedValueOnce(new Error("ipc failed"))
+      .mockResolvedValue(undefined);
     const { props, rerender } = renderSync({ analysisRequests, running: false });
     await Promise.resolve();
     rerender({ ...props, analysisRequests: { ...analysisRequests } });

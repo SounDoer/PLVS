@@ -8,7 +8,7 @@ import { HoverTip } from "@/components/HoverTip";
  *   icon: import("react").ReactNode,
  *   tip: string,
  *   disabled?: boolean,
- *   onClick?: () => void,
+ *   onClick?: (event: import("react").MouseEvent<HTMLButtonElement>) => void,
  *   onMouseDown?: (event: import("react").MouseEvent) => void,
  *   className?: string,
  *   tipSide?: "bottom" | "top" | "left" | "right",

@@ -3,6 +3,7 @@
  * @param {string} path
  * @param {string} message
  * @param {number} code
+ * @param {Record<string, unknown>} [details]
  */
 export function semanticFailure(reason, path, message, code, details) {
   return { reason, path, message, code, ...(details ? { details } : {}) };

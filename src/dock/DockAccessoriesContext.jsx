@@ -444,6 +444,7 @@ export function DockAccessoriesProvider({ children }) {
   const normalSourcesOpenerRef = useRef(null);
   useUiStatusReport(statusItems);
   const runStatusAction = useCallback(
+    /** @param {string} action @param {string} [topic] */
     async (action, topic) => {
       if (action === "update") openUpdateDetails();
       else if (action === "check-update") await updateControls.refreshUpdateCheck();

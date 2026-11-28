@@ -209,29 +209,25 @@ function payloadBytes(chunk) {
  */
 
 class StereoMapModeHistoryView {
-  /** @this {StereoMapModeHistoryView & StereoMapModeHistoryState} */
   get length() {
-    return this._endSequence - this._startSequence;
+    const state = /** @type {typeof this & StereoMapModeHistoryState} */ (this);
+    return state._endSequence - state._startSequence;
   }
 
-  /** @this {StereoMapModeHistoryView & StereoMapModeHistoryState} */
   get version() {
-    return this._version ?? 0;
+    return /** @type {typeof this & StereoMapModeHistoryState} */ (this)._version ?? 0;
   }
 
-  /** @this {StereoMapModeHistoryView & StereoMapModeHistoryState} */
   get epoch() {
-    return this._epoch;
+    return /** @type {typeof this & StereoMapModeHistoryState} */ (this)._epoch;
   }
 
-  /** @this {StereoMapModeHistoryView & StereoMapModeHistoryState} */
   get sampleRateHz() {
-    return this._sampleRateHz;
+    return /** @type {typeof this & StereoMapModeHistoryState} */ (this)._sampleRateHz;
   }
 
-  /** @this {StereoMapModeHistoryView & StereoMapModeHistoryState} */
   get retainedModes() {
-    return new Set(this._modes);
+    return new Set(/** @type {typeof this & StereoMapModeHistoryState} */ (this)._modes);
   }
 
   /** @this {StereoMapModeHistoryView & StereoMapModeHistoryState} */
@@ -310,10 +306,7 @@ class StereoMapModeHistoryView {
    * @this {StereoMapModeHistoryView & StereoMapModeHistoryState}
    * @param {number} index
    */
-  holdAt(
-    index,
-    epoch = /** @type {StereoMapModeHistoryState} */ (/** @type {unknown} */ (this))._epoch
-  ) {
+  holdAt(index, epoch = /** @type {typeof this & StereoMapModeHistoryState} */ (this)._epoch) {
     const target = this._sequenceAt(index);
     if (target == null || epoch !== this._epoch) return null;
     const summaries = {};
@@ -365,7 +358,7 @@ class StereoMapModeHistoryView {
    */
   holdAtOrBeforeTimestamp(
     timestampMs,
-    epoch = /** @type {StereoMapModeHistoryState} */ (/** @type {unknown} */ (this))._epoch
+    epoch = /** @type {typeof this & StereoMapModeHistoryState} */ (this)._epoch
   ) {
     let low = 0;
     let high = this.length - 1;

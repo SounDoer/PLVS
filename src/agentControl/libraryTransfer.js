@@ -44,7 +44,7 @@ export function buildLibraryList(family) {
 /**
  * @param {string} family
  * @param {string[] | null} ids null exports the whole library
- * @returns {{ pack: object | null, missingIds: string[] }} `pack` is null when any id is missing:
+ * @returns {{ pack: ReturnType<typeof buildPack> | null, missingIds: string[] }} `pack` is null when any id is missing:
  *   the caller must fail rather than export the subset that matched.
  */
 export function planLibraryExport(family, ids) {
@@ -59,8 +59,8 @@ export function planLibraryExport(family, ids) {
  * is not a valid pack for this family; its message is written for a person who received a shared
  * file and is passed through verbatim.
  *
- * @returns {{ changed: boolean, writes: string[], warnings: object[], plan: { items: object[],
- *   loudnessProfiles: object[] }, commit: () => Promise<void> }} `commit` performs the append; a dry run
+ * @returns {{ changed: boolean, writes: string[], warnings: object[], plan: { items: ReturnType<typeof import("../transfer/mergeIntoLibrary.js").planPackImport>["itemPlan"],
+ *   loudnessProfiles: ReturnType<typeof import("../transfer/mergeIntoLibrary.js").planPackImport>["profilePlan"] }, commit: () => Promise<void> }} `commit` performs the append; a dry run
  *   simply never calls it. `writes` names the families `commit` will actually write.
  * @param {string} family
  */

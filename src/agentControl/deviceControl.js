@@ -92,6 +92,7 @@ export function buildDeviceInspection(snapshot, live = {}) {
  * @param {string} code
  * @param {string} path
  * @param {string} message
+ * @param {Record<string, unknown>} [details]
  */
 function issue(code, path, message, details) {
   return { code, path, message, ...(details ? { details } : {}) };

@@ -160,6 +160,7 @@ export function spectrogramStripRange(view, stripOldestMs, newestMs) {
  * @param {number} span
  * @param {number} sampleMs
  * @param {number} dbFloor
+ * @param {ArrayLike<number>} [yTiltDb]
  */
 export function paintSpectrogramImageData(
   imageData,

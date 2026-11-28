@@ -749,30 +749,32 @@ export function useTray({
     [isMac, publishPanel]
   );
 
-  /** @param {string} key @param {(() => Promise<void>) | undefined} [guard] */
-  const activatePanelItem = useCallback((key, guard) => {
-    const next = panelActionQueue.current.then(async () => {
-      await guard?.();
-      const item = findTrayAction(panelDefinitions.current(), key);
-      if (!item) throw new Error("This Tray action is no longer available.");
-      const holdFocus =
-        isTrayLocateAction(key) || (/^workbench:[^:]+:window$/.test(key) && item.text === "Show");
-      if (holdFocus) await invoke("set_tray_workbench_focus_hold", { active: true });
-      try {
-        if (guard && trayActionDismisses(key, window.__PLVS_INITIAL_STATE__?.instanceId)) {
-          await (await Window.getByLabel(TRAY_WORKBENCH_LABEL))?.hide();
+  const activatePanelItem = useCallback(
+    /** @param {string} key @param {() => Promise<void>} [guard] */ (key, guard) => {
+      const next = panelActionQueue.current.then(async () => {
+        await guard?.();
+        const item = findTrayAction(panelDefinitions.current(), key);
+        if (!item) throw new Error("This Tray action is no longer available.");
+        const holdFocus =
+          isTrayLocateAction(key) || (/^workbench:[^:]+:window$/.test(key) && item.text === "Show");
+        if (holdFocus) await invoke("set_tray_workbench_focus_hold", { active: true });
+        try {
+          if (guard && trayActionDismisses(key, window.__PLVS_INITIAL_STATE__?.instanceId)) {
+            await (await Window.getByLabel(TRAY_WORKBENCH_LABEL))?.hide();
+          }
+          if ((await item.action()) === false)
+            throw new Error("The Workbench refused this Tray action.");
+        } finally {
+          if (holdFocus) await invoke("set_tray_workbench_focus_hold", { active: false });
+          await refreshInstancesRef.current();
         }
-        if ((await item.action()) === false)
-          throw new Error("The Workbench refused this Tray action.");
-      } finally {
-        if (holdFocus) await invoke("set_tray_workbench_focus_hold", { active: false });
-        await refreshInstancesRef.current();
-      }
-    });
-    // The peer mailbox accepts one pending command while the panel stays open.
-    panelActionQueue.current = next.catch(() => {});
-    return next;
-  }, []);
+      });
+      // The peer mailbox accepts one pending command while the panel stays open.
+      panelActionQueue.current = next.catch(() => {});
+      return next;
+    },
+    []
+  );
 
   useEffect(() => {
     if (!useWorkbenchPanel || !isTauri() || !isCoordinator) return;

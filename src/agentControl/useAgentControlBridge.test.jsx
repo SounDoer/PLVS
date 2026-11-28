@@ -5565,7 +5565,7 @@ describe("useAgentControlBridge", () => {
   });
 
   it("serializes requests and never sends a late response after unmount", async () => {
-    /** @type {(value: any) => void} */
+    /** @type {(value?: unknown) => void} */
     let releaseFlush;
     const flush = vi.fn(() => new Promise((resolve) => (releaseFlush = resolve)));
     const view = mount({ flush });

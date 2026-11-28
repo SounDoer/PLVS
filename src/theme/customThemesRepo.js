@@ -1,6 +1,8 @@
 import { themesStore } from "../persistence/index.js";
 import { normalizeThemeDocument } from "./migrations/migrateV1Theme.js";
 
+/** @typedef {import("./themeSchema.js").ThemeDocument} ThemeDocument */
+
 function readState() {
   const raw = themesStore.read();
   const themes = raw && typeof raw.themes === "object" && raw.themes ? raw.themes : {};
@@ -8,9 +10,9 @@ function readState() {
   return { themes, order };
 }
 
-/** @returns {Record<string, object>} normalized current Theme documents keyed by id */
+/** @returns {Record<string, ThemeDocument>} normalized current Theme documents keyed by id */
 function normalizeThemes(themes) {
-  /** @type {Record<string, object>} */
+  /** @type {Record<string, ThemeDocument>} */
   const out = {};
   for (const [id, t] of Object.entries(themes)) {
     const normalized = normalizeThemeDocument(t);
@@ -21,12 +23,12 @@ function normalizeThemes(themes) {
   return out;
 }
 
-/** @returns {Record<string, object>} normalized current Theme documents keyed by id */
+/** @returns {Record<string, ThemeDocument>} normalized current Theme documents keyed by id */
 export function listCustomThemes() {
   return normalizeThemes(readState().themes);
 }
 
-/** @returns {object[]} valid custom themes in display order */
+/** @returns {ThemeDocument[]} valid custom themes in display order */
 export function listCustomThemesOrdered() {
   const { themes, order } = readState();
   const valid = normalizeThemes(themes);

@@ -51,7 +51,7 @@ function freeName(name, taken) {
 /**
  * @param {Array<{id: string, name: string}>} existing normalized items already in the library
  * @param {Array<{id: string, name: string}>} incoming normalized items from the pack
- * @returns {{ additions: object[], plan: Array<{sourceId: string, finalId: string, name: string,
+ * @returns {{ additions: {id: string, name: string}[], plan: Array<{sourceId: string, finalId: string, name: string,
  *   disposition: "added" | "skipped" | "duplicated"}> }}
  */
 export function planMerge(existing, incoming, { makeId = defaultMakeId, equal = deepEqual } = {}) {
@@ -198,10 +198,8 @@ function collisionWarnings(plan, incoming, basePath) {
  * The whole import decision for one pack, without writing anything.
  *
  * @param {"loudness" | "presets" | "themes"} type
- * @param {object} pack a `parsePack` result
- * @param {{existingItems: object[], existingProfiles?: object[], makeId?: () => string}} context
- * @returns {{ profileAdditions: object[], profilePlan: object[], itemAdditions: object[],
- *   itemPlan: object[], warnings: object[] }}
+ * @param {Pick<ReturnType<typeof import("./packShape.js").parsePack>, "kind" | "version" | "items"> & {app: string, exportedAt?: string, identity?: string, loudnessProfiles?: {id: string, name: string}[]}} pack
+ * @param {{existingItems: {id: string, name: string}[], existingProfiles?: ({id: string, name: string} & Record<string, unknown>)[], makeId?: () => string}} context
  */
 export function planPackImport(
   type,

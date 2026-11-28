@@ -81,7 +81,7 @@ export function reduceMeterAudioFrame(previous, frame) {
  * are removed rather than plotted, and the next resend restores them. Panels already treat a
  * missing per-key result as "no frame yet", which is exactly the right reading.
  *
- * @param {object} frame the deserialised payload, mutated in place
+ * @param {Partial<import("../ipc/types.js").AudioFramePayload>} frame the deserialised payload, mutated in place
  * @param {{ id: number, centers: number[] | null }} cache
  */
 export function applyBandGrid(frame, cache) {
@@ -130,7 +130,7 @@ export function applyBandGrid(frame, cache) {
  * @param {(...args: any[]) => any} opts.ackFrames
  * @param {() => boolean} [opts.shouldDriveDisplay]
  * @param {() => boolean} [opts.shouldPublishDisplay]
- * @param {(frame: object, audio: object) => void} [opts.onReducedFrame]
+ * @param {(frame: Partial<import("../ipc/types.js").AudioFramePayload>, audio: ReturnType<typeof reduceMeterAudioFrame>) => void} [opts.onReducedFrame]
  * @param {(code: string, message: string) => void} [opts.onDialogueDetectionError]
  */
 export function buildTauriFrameApply({

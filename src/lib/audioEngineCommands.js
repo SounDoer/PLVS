@@ -3,13 +3,16 @@
  * Extracted from useAudioEngine so they can be tested without React or Tauri.
  */
 
+/** @typedef {{id: string, isSystemOutputMonitor?: boolean, isLoopback?: boolean, endpointKey?: string, defaultSampleRate?: number}} CaptureDevice */
+
 /**
  * Given the device list from the native engine and a persisted captureDeviceId preference,
  * returns the device that should actually be used for capture.
  *
- * @param {Array<{id: string, isSystemOutputMonitor?: boolean, isLoopback?: boolean}>} devices
+ * @template {CaptureDevice} Device
+ * @param {Device[]} devices
  * @param {string} captureDeviceId
- * @returns {{ device: object | null, isAutomatic: boolean }}
+ * @returns {{ device: Device | null, isAutomatic: boolean }}
  */
 export function resolveDevice(devices, captureDeviceId) {
   const isAutomatic = !captureDeviceId || captureDeviceId === "default";

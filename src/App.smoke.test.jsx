@@ -840,7 +840,7 @@ describe("App smoke", () => {
     window.__PLVS_INITIAL_STATE__ = {
       dockState: { enabled: true, edge: "bottom", reserveSpace: false },
     };
-    /** @type {(value: any) => void} */
+    /** @type {(value?: unknown) => void} */
     let releaseFirst;
     vi.mocked(setDockReserveSpace).mockImplementationOnce(
       () => new Promise((resolve) => (releaseFirst = resolve))

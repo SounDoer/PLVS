@@ -1,8 +1,10 @@
 import { BUILTIN_THEMES_V2, DEFAULT_THEME_ID } from "./builtinThemesV2.js";
 
+/** @typedef {import("./themeSchema.js").ThemeDocument} ThemeDocument */
+
 /**
  * @param {unknown} id
- * @param {Record<string, object>} [customThemes]
+ * @param {Record<string, ThemeDocument>} [customThemes]
  */
 export function isKnownThemeId(id, customThemes = {}) {
   if (typeof id !== "string") return false;
@@ -11,8 +13,8 @@ export function isKnownThemeId(id, customThemes = {}) {
 
 /**
  * @param {unknown} id
- * @param {Record<string, object>} [customThemes]
- * @returns {object} a builtin or custom theme; falls back to plvs-dark
+ * @param {Record<string, ThemeDocument>} [customThemes]
+ * @returns {ThemeDocument} a builtin or custom theme; falls back to plvs-dark
  */
 export function getTheme(id, customThemes = {}) {
   if (typeof id === "string") {

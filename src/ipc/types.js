@@ -2,6 +2,8 @@
  * @typedef {object} MeterHistoryEntry
  * @property {number} timestampMs
  * @property {number[]} rmsDb
+ * @property {number[]} [peakDb]
+ * @property {string[]} [autoChannelRoles]
  * @property {number} lufsMomentary
  * @property {number} lufsShortTerm
  * @property {number} lufsMMax
@@ -32,6 +34,7 @@
  */
 
 /**
+ * @template {ArrayLike<number>} [BandRow=number[] | Float32Array]
  * @typedef {object} AudioFramePayload
  * @property {number[]} peakDb
  * @property {number[]} rmsDb
@@ -50,22 +53,34 @@
  * @property {number} sideToMidDb
  * @property {number} vectorscopePairX
  * @property {number} vectorscopePairY
- * @property {Record<string, SpectrumFrameResult>} spectrumResultsByKey
+ * @property {Record<string, SpectrumFrameResult<BandRow>>} spectrumResultsByKey
  * @property {Record<string, VectorscopeFrameResult>} vectorscopeResultsByKey
- * @property {Record<string, StereoMapFrameResult>} stereoMapResultsByKey
+ * @property {Record<string, StereoMapFrameResult<BandRow>>} stereoMapResultsByKey
  * @property {string} loudnessLayout
  * @property {boolean} loudnessLayoutKnown
  * @property {number} timestampMs
- * @property {MeterHistoryEntry|null|undefined} loudnessHistTick
- * @property {VisualHistEntry|null|undefined} visualHistTick
+ * @property {number} [seq]
+ * @property {number} [wireVersion]
+ * @property {number} [dialogueIntegrated]
+ * @property {number} [dialogueLra]
+ * @property {number} [dialoguePercent]
+ * @property {boolean} [dialogueActiveNow]
+ * @property {string[]} [autoChannelRoles]
+ * @property {number} [bandGridId]
+ * @property {number[]} [bandGridCentersHz]
+ * @property {MeterHistoryEntry[]} [loudnessHistBatch]
+ * @property {VisualHistEntry<BandRow>[]} [visualHistBatch]
+ * @property {MeterHistoryEntry|null} [loudnessHistTick]
+ * @property {VisualHistEntry<BandRow>|null} [visualHistTick]
  * @property {"initializationFailed"|"runtimeFailed"|"detectorOverloaded"|null|undefined} dialogueDetectionError
  */
 
 /**
+ * @template {ArrayLike<number>} [BandRow=number[] | Float32Array]
  * @typedef {object} SpectrumVisualEntry
- * @property {number[]} bandCentersHz
- * @property {number[]} smoothDb
- * @property {number[]} smoothDbB
+ * @property {number[]} [bandCentersHz] stamped from the frame band grid after decoding
+ * @property {BandRow} smoothDb
+ * @property {BandRow} smoothDbB
  */
 
 /**
@@ -78,14 +93,16 @@
  */
 
 /**
+ * @template {ArrayLike<number>} [BandRow=number[] | Float32Array]
  * @typedef {object} StereoMapVisualEntry
- * @property {number[]} bandCentersHz
- * @property {number[]} pl
- * @property {number[]} pr
- * @property {number[]} c
+ * @property {number[]} [bandCentersHz] stamped from the frame band grid after decoding
+ * @property {BandRow} pl
+ * @property {BandRow} pr
+ * @property {BandRow} c
  */
 
 /**
+ * @template {ArrayLike<number>} [BandRow=number[] | Float32Array]
  * @typedef {object} VisualHistEntry
  * @property {number} timestampMs
  * @property {number[]} waveformMin
@@ -95,18 +112,19 @@
  * @property {number[]} tonality
  * @property {number} correlation
  * @property {number} sideToMidDb
- * @property {Record<string, SpectrumVisualEntry>} spectrumByKey
+ * @property {Record<string, SpectrumVisualEntry<BandRow>>} spectrumByKey
  * @property {Record<string, VectorscopeVisualEntry>} vectorscopeByKey
- * @property {Record<string, StereoMapVisualEntry>} stereoMapByKey
+ * @property {Record<string, StereoMapVisualEntry<BandRow>>} stereoMapByKey
  */
 
 /**
+ * @template {ArrayLike<number>} [BandRow=number[] | Float32Array]
  * @typedef {object} SpectrumFrameResult
- * @property {number[]} bandCentersHz
- * @property {number[]} smoothDb
- * @property {number[]} peakDb
- * @property {number[]} smoothDbB
- * @property {number[]} peakDbB
+ * @property {number[]} [bandCentersHz] stamped from the frame band grid after decoding
+ * @property {BandRow} smoothDb
+ * @property {BandRow} peakDb
+ * @property {BandRow} smoothDbB
+ * @property {BandRow} peakDbB
  */
 
 /**
@@ -121,11 +139,12 @@
  */
 
 /**
+ * @template {ArrayLike<number>} [BandRow=number[] | Float32Array]
  * @typedef {object} StereoMapFrameResult
- * @property {number[]} bandCentersHz stamped from the frame's band grid, not sent per row
- * @property {number[]} pl
- * @property {number[]} pr
- * @property {number[]} c
+ * @property {number[]} [bandCentersHz] stamped from the frame band grid after decoding
+ * @property {BandRow} pl
+ * @property {BandRow} pr
+ * @property {BandRow} c
  */
 
 /**

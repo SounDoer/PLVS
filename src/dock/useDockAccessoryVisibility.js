@@ -237,19 +237,23 @@ export function useDockAccessoryVisibility({
     [snapshotSession]
   );
 
-  const openEditor = useCallback((view, anchorX) => {
-    const hasVisibleEditor =
-      editorViewRef.current !== null && measuredEditorViewRef.current === editorViewRef.current;
-    if (!hasVisibleEditor) {
-      setEditorSize(initialEditorSize(view));
-      measuredEditorViewRef.current = null;
-      setMeasuredEditorView(null);
-    }
-    editorViewRef.current = view;
-    if (Number.isFinite(anchorX)) setEditorAnchorX(anchorX);
-    setEditorView(view);
-  }, []);
+  const openEditor = useCallback(
+    /** @param {string} view @param {number} [anchorX] */ (view, anchorX) => {
+      const hasVisibleEditor =
+        editorViewRef.current !== null && measuredEditorViewRef.current === editorViewRef.current;
+      if (!hasVisibleEditor) {
+        setEditorSize(initialEditorSize(view));
+        measuredEditorViewRef.current = null;
+        setMeasuredEditorView(null);
+      }
+      editorViewRef.current = view;
+      if (Number.isFinite(anchorX)) setEditorAnchorX(anchorX);
+      setEditorView(view);
+    },
+    []
+  );
   const closeEditor = useCallback(
+    /** @param {typeof editorViewRef.current} [expectedView] @param {string} [reason] */
     (expectedView, reason) => {
       if (reason === "blur" && preserveOnBlur) return;
       if (expectedView && editorViewRef.current !== expectedView) return;

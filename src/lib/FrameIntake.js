@@ -81,7 +81,7 @@ function peakDbFromWaveformExtents(minValues, maxValues) {
 
 /**
  * Compute spectrum display data from a frame or history row.
- * @param {object} row
+ * @param {{spectrumBandCentersHz?: ArrayLike<number>, spectrumSmoothDb?: ArrayLike<number>, spectrumSmoothDbB?: ArrayLike<number>}} row
  */
 export function buildSpectrumDataSnapshot(row) {
   const centers = row.spectrumBandCentersHz || [];
@@ -215,9 +215,9 @@ export class FrameIntake {
 
   /**
    * Process a live audio frame.
-   * @param {object} frame AudioFramePayload from Tauri
+   * @param {Partial<import("../ipc/types.js").AudioFramePayload>} frame AudioFramePayload from Tauri
    * @param {number} histMaxSamples ring capacity
-   * @param {number} defaultSampleRate capture/file sample rate; stamped onto Stereo Map history rows
+   * @param {number} [defaultSampleRate] capture/file sample rate; stamped onto Stereo Map history rows
    * @param {boolean} [_freezeSpectrum] retained for call-site compatibility
    * @param {number} [visualMaxSamples] when >0, also ingest visual history ticks/batches
    */
@@ -248,7 +248,7 @@ export class FrameIntake {
    * Push one history row into the hist-rate snap rings.
    * Spectrum/vectorscope data is stored per request key in the visual rings (see
    * pushVisualHistRow); only shared numeric/audio snaps are kept here.
-   * @param {object} row MeterHistoryEntry
+   * @param {Partial<import("../ipc/types.js").MeterHistoryEntry>} row MeterHistoryEntry
    * @param {number} histMaxSamples
    */
   pushHistRow(row, histMaxSamples) {
@@ -283,6 +283,7 @@ export class FrameIntake {
 
   /**
    * @param {number} visualMaxSamples
+   * @param {number} [defaultSampleRate]
    */
   pushVisualHistRow(row, visualMaxSamples, defaultSampleRate) {
     const timestampMs = this._normalizeTimestampMs(row.timestampMs, this._visualTimestamp);

@@ -22,7 +22,7 @@ export function makeCustomThemeV2FromBase(base, name, makeId = defaultMakeId) {
 
 /**
  * Snapshot a builtin or custom theme into a new editable CustomTheme.
- * @param {{colorScheme:string, seeds:object, semantic:object, colormap:unknown}} base
+ * @param {{colorScheme:string, seeds: {accent: string, accentSecondary: string, signal: {good: string, warn: string, bad: string}}, semantic:object, colormap:unknown}} base
  * @param {string} name
  * @param {() => string} [makeId]
  */

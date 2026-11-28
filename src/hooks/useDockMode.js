@@ -168,8 +168,14 @@ export function useDockMode({ assertSceneOperationAllowed = () => {} } = {}) {
   }, [applySnapshot]);
 
   const enterDockMode = useCallback(
+    /**
+     * @param {string} edge
+     * @param {boolean} [reserveSpaceOverride]
+     * @param {string} [monitorOverride]
+     * @param {number} [heightOverride]
+     */
     (
-      /** @type {string} */ edge,
+      edge,
       reserveSpaceOverride,
       monitorOverride,
       heightOverride,
@@ -245,7 +251,8 @@ export function useDockMode({ assertSceneOperationAllowed = () => {} } = {}) {
   );
 
   const applyReserveSpace = useCallback(
-    async (/** @type {boolean} */ enabled, edgeOverride, origin = undefined) => {
+    /** @param {boolean} enabled @param {string} [edgeOverride] */
+    async (enabled, edgeOverride, origin = undefined) => {
       const current = dockRef.current;
       const edge =
         edgeOverride === "top" || edgeOverride === "bottom" ? edgeOverride : current.edge;
@@ -262,6 +269,7 @@ export function useDockMode({ assertSceneOperationAllowed = () => {} } = {}) {
   );
 
   const setReserveSpace = useCallback(
+    /** @param {boolean} enabled @param {string} [edgeOverride] */
     (enabled, edgeOverride, origin = undefined) => {
       if (!isTauri()) return Promise.resolve();
       return enqueueTransition(() => applyReserveSpace(enabled, edgeOverride, origin));

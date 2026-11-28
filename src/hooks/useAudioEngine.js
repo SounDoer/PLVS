@@ -339,6 +339,7 @@ export function useAudioEngine({
           const devices = mixApplicationIds ? [] : await listAudioDevices();
           listing = false;
           if (!mounted) return;
+          /** @type {{ device: import("../lib/audioEngineCommands.js").CaptureDevice | null, isAutomatic: boolean }} */
           const resolved =
             applicationId || mixApplicationIds
               ? { device: { id: captureDeviceId, defaultSampleRate: 48_000 }, isAutomatic: false }

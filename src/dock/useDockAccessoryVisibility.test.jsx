@@ -672,7 +672,7 @@ describe("useDockAccessoryVisibility", () => {
   });
 
   it("coalesces rapid accessory updates to the latest state", async () => {
-    /** @type {(value: any) => void} */
+    /** @type {(value?: unknown) => void} */
     let resolveFirst;
     const command = vi
       .fn()

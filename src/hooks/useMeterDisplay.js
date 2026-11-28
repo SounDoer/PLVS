@@ -145,8 +145,9 @@ export function useMeterDisplay() {
   }, [clearGuardTimer]);
 
   const raiseNotice = useCallback(
+    /** @param {string} kind @param {string} text @param {string} [details] */
     (
-      /** @type {string} */ kind,
+      kind,
       text,
       details,
       options = /** @type {{requiresAttention?: boolean, helpTopic?: string}} */ ({})

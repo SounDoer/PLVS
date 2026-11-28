@@ -186,7 +186,7 @@ export function WorkspacePreviewProvider({ state: initialState, children }) {
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }
 
-/** @returns {{ state: import('./types.js').WorkspaceState } & ReturnType<import('./reducer.js').bindWorkspaceActions>} */
+/** @returns {{ state: import('./types.js').WorkspaceState } & ReturnType<typeof bindWorkspaceActions>} */
 export function useWorkspaceStore() {
   const ctx = useContext(WorkspaceContext);
   if (!ctx) throw new Error("useWorkspaceStore must be used inside WorkspaceProvider");
