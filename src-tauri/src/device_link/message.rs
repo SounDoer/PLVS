@@ -24,7 +24,13 @@ pub mod kind {
   pub const ACTION: u64 = 8;
   pub const ACTION_RESULT: u64 = 9;
   pub const DEVICE_STATUS: u64 = 10;
+  pub const HISTORY: u64 = 11;
 }
+
+/// Rows per History message: 3.2 KB of values, within the 4 KB frame limit.
+pub const HISTORY_CHUNK_ROWS: usize = 800;
+/// An unavailable history value.
+pub const HISTORY_MISSING: i16 = i16::MIN;
 
 /// A decoded message from the device.
 #[derive(Debug, Clone, PartialEq)]
@@ -112,6 +118,56 @@ pub enum Outgoing {
     outcome: u8,
     message: Option<String>,
   },
+  /// Loudness history rows from sequence number `start`, any number of them; the link splits
+  /// them into History messages and paces those (see `history_chunks`).
+  History {
+    generation: u32,
+    start: u64,
+    momentary: Vec<Option<f64>>,
+    short_term: Vec<Option<f64>>,
+  },
+}
+
+/// A history value in hundredths of an LU; unavailable and non-finite values are `HISTORY_MISSING`.
+pub fn history_value(value: Option<f64>) -> i16 {
+  match value {
+    Some(v) if v.is_finite() => (v * 100.0).round().clamp(-32767.0, 32767.0) as i16,
+    _ => HISTORY_MISSING,
+  }
+}
+
+fn packed(values: &[i16]) -> Value {
+  Value::Bytes(values.iter().flat_map(|v| v.to_le_bytes()).collect())
+}
+
+/// Splits history rows into History message bodies of at most `HISTORY_CHUNK_ROWS` rows.
+pub fn history_chunks(
+  generation: u32,
+  start: u64,
+  momentary: &[Option<f64>],
+  short_term: &[Option<f64>],
+) -> Vec<Value> {
+  let rows = momentary.len().min(short_term.len());
+  (0..rows)
+    .step_by(HISTORY_CHUNK_ROWS)
+    .map(|from| {
+      let to = (from + HISTORY_CHUNK_ROWS).min(rows);
+      let m: Vec<i16> = momentary[from..to]
+        .iter()
+        .map(|v| history_value(*v))
+        .collect();
+      let st: Vec<i16> = short_term[from..to]
+        .iter()
+        .map(|v| history_value(*v))
+        .collect();
+      int_map(vec![
+        (0, int(u64::from(generation))),
+        (1, int(start + from as u64)),
+        (2, packed(&m)),
+        (3, packed(&st)),
+      ])
+    })
+    .collect()
 }
 
 fn int(n: u64) -> Value {
@@ -235,6 +291,19 @@ impl Outgoing {
           (5, int_map(vec![])),
         ];
         (kind::MEASURE, int_map(body))
+      }
+      Outgoing::History {
+        generation,
+        start,
+        momentary,
+        short_term,
+      } => {
+        // Callers send History through `history_chunks`; this is the single-message form.
+        let body = history_chunks(*generation, *start, momentary, short_term)
+          .into_iter()
+          .next()
+          .unwrap_or_else(|| int_map(vec![(0, int(u64::from(*generation))), (1, int(*start))]));
+        (kind::HISTORY, body)
       }
       Outgoing::ActionResult {
         request,
@@ -405,6 +474,39 @@ mod tests {
       one.len() <= 3,
       "floats are not encoded in their shortest form: {one:?}"
     );
+  }
+
+  #[test]
+  fn history_packs_hundredths_and_splits_into_chunks() {
+    let rows = HISTORY_CHUNK_ROWS + 2;
+    let mut momentary = vec![Some(-23.456); rows];
+    momentary[1] = None;
+    momentary[2] = Some(f64::NEG_INFINITY);
+    let short_term = vec![Some(-18.0); rows];
+    let chunks = history_chunks(4, 1000, &momentary, &short_term);
+    assert_eq!(chunks.len(), 2);
+    assert_eq!(uint(field(&chunks[0], 0)), Some(4));
+    assert_eq!(uint(field(&chunks[0], 1)), Some(1000));
+    assert_eq!(
+      uint(field(&chunks[1], 1)),
+      Some(1000 + HISTORY_CHUNK_ROWS as u64)
+    );
+    let m = field(&chunks[0], 2).unwrap().as_bytes().unwrap();
+    assert_eq!(m.len(), HISTORY_CHUNK_ROWS * 2);
+    assert_eq!(i16::from_le_bytes([m[0], m[1]]), -2346);
+    assert_eq!(i16::from_le_bytes([m[2], m[3]]), HISTORY_MISSING);
+    assert_eq!(i16::from_le_bytes([m[4], m[5]]), HISTORY_MISSING);
+    let st = field(&chunks[1], 3).unwrap().as_bytes().unwrap();
+    assert_eq!(st.len(), 4);
+    assert_eq!(i16::from_le_bytes([st[0], st[1]]), -1800);
+    // The whole envelope stays within the 4 KB frame limit (with the 4-byte CRC).
+    let bytes = encode(
+      kind::HISTORY,
+      u64::from(u32::MAX),
+      Some(u64::from(u32::MAX)),
+      chunks[0].clone(),
+    );
+    assert!(bytes.len() + 4 <= 4096, "{} bytes", bytes.len());
   }
 
   #[test]

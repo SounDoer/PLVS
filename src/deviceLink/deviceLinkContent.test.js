@@ -3,6 +3,7 @@ import {
   STAT_IDS,
   THEME_ROLE_COLORS,
   buildDeviceConfig,
+  buildDeviceHistory,
   buildDeviceMeasure,
   buildDeviceState,
   planDeviceAction,
@@ -107,6 +108,85 @@ describe("buildDeviceConfig", () => {
     expect(Object.keys(config.theme)).toEqual(Object.keys(THEME_ROLE_COLORS));
     // Profile ok stays at the foreground colour, as in the desktop Stats panel.
     expect(config.theme.statusOk).toBe(config.theme.text);
+  });
+});
+
+describe("Loudness panel", () => {
+  const layout = {
+    layout: { panel: 1 },
+    panels: [{ id: 1, panelId: "l", moduleId: "loudness", title: "Loudness" }],
+  };
+  const build = ({ viewport = null, snapshot = false, referenceLufs = -23 } = {}) =>
+    buildDeviceConfig({
+      revision: 1,
+      resolveColor,
+      channelLabels: ["L", "R"],
+      layout,
+      getControls: () => ({
+        loudnessYMinDb: -48,
+        loudnessYMaxDb: -6,
+        loudnessHistoryVisibleLayerIds: ["shortTerm", "ref"],
+        loudnessOrientation: "left-to-right",
+        historyWindowSec: 30,
+      }),
+      getTimeViewport: () => viewport,
+      profileDocument: referenceLufs === null ? null : { referenceLufs },
+      snapshot,
+    }).panels[0].controls;
+
+  it("sends what its history chart shows", () => {
+    const controls = build();
+    expect(controls).toMatchObject({
+      orientation: "left-to-right",
+      range: { min: -48, max: -6 },
+      layers: ["shortTerm", "ref"],
+      windowSec: 30,
+      reference: -23,
+    });
+    expect(controls.colors.momentary).toBe(resolveColor("var(--ui-loudness-momentary)"));
+    expect(controls.colors.reference).toBe(resolveColor("var(--ui-loudness-reference)"));
+  });
+
+  it("follows the linked time viewport, the Snapshot colours and a Profile that is Off", () => {
+    const controls = build({ viewport: { windowSec: 600 }, snapshot: true, referenceLufs: null });
+    expect(controls.windowSec).toBe(600);
+    expect(controls.reference).toBeNull();
+    expect(controls.colors.shortTerm).toBe(resolveColor("var(--ui-loudness-shortterm-snap)"));
+  });
+});
+
+describe("buildDeviceHistory", () => {
+  // A history whose oldest retained row is lifetime row 40.
+  const rows = [
+    { m: -20.5, st: -22 },
+    { m: -Infinity, st: -21.5 },
+    { m: -19, st: Number.NaN },
+  ];
+  const history = {
+    length: rows.length,
+    retainedStartSequence: 40,
+    valueAt: (index, key) => rows[index][key],
+  };
+
+  it("sends every retained row numbered by lifetime sequence, null where unavailable", () => {
+    const sent = buildDeviceHistory({ generation: 3, history, fromSequence: 0 });
+    expect(sent.message).toEqual({
+      type: "history",
+      generation: 3,
+      start: 40,
+      momentary: [-20.5, null, -19],
+      shortTerm: [-22, -21.5, null],
+    });
+    expect(sent.nextSequence).toBe(43);
+  });
+
+  it("sends only rows not sent yet, and nothing when up to date", () => {
+    expect(buildDeviceHistory({ generation: 3, history, fromSequence: 42 }).message).toMatchObject({
+      start: 42,
+      momentary: [-19],
+    });
+    expect(buildDeviceHistory({ generation: 3, history, fromSequence: 43 })).toBeNull();
+    expect(buildDeviceHistory({ generation: 3, history: null, fromSequence: 0 })).toBeNull();
   });
 });
 

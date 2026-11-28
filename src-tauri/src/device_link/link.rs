@@ -6,6 +6,7 @@
 //! has usually just reset), send KeepAlive after 200 ms without other traffic, and treat 3 s of
 //! silence from the device as a lost connection.
 
+use std::collections::VecDeque;
 use std::io::{ErrorKind, Read, Write};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
@@ -27,6 +28,9 @@ const KEEP_ALIVE_AFTER: Duration = Duration::from_millis(200);
 const DEVICE_TIMEOUT: Duration = Duration::from_secs(3);
 const RETRY_AFTER: Duration = Duration::from_secs(1);
 const READ_TIMEOUT: Duration = Duration::from_millis(5);
+/// Between History messages: about 210 KiB/s, below what the display reliably receives
+/// (PLVS-Hardware experiment 04). Its USB receive path drops overflow silently.
+const HISTORY_PACE: Duration = Duration::from_millis(15);
 
 pub enum Command {
   Send(Outgoing),
@@ -116,6 +120,9 @@ struct Session {
   last_sent: Instant,
   last_received: Instant,
   host: String,
+  /// History message bodies waiting for their turn, with their generation.
+  history: VecDeque<(u32, ciborium::Value)>,
+  last_history: Instant,
 }
 
 enum End {
@@ -155,6 +162,8 @@ impl Session {
       let conn = connection_id();
       self.conn = Some(conn);
       self.seq = 0;
+      // The frontend sends the history again on `connected`.
+      self.history.clear();
       self.last_received = Instant::now();
       self.write(kind::WELCOME, None, message::welcome(conn, &self.host))?;
       sink.emit(LinkEvent::Connected {
@@ -192,9 +201,39 @@ impl Session {
     };
     if let Outgoing::State { generation, .. } = &outgoing {
       self.generation = u64::from(*generation);
+      // Rows of an earlier generation would only be dropped by the display.
+      let current = *generation;
+      self.history.retain(|(g, _)| *g == current);
+    }
+    if let Outgoing::History {
+      generation,
+      start,
+      momentary,
+      short_term,
+    } = &outgoing
+    {
+      for body in message::history_chunks(*generation, *start, momentary, short_term) {
+        self.history.push_back((*generation, body));
+      }
+      return Ok(());
     }
     let (kind, body) = outgoing.to_message();
     self.write(kind, Some(conn), body)
+  }
+
+  /// Sends the next waiting History message once the pace allows.
+  fn send_history(&mut self) -> Result<(), String> {
+    let Some(conn) = self.conn else {
+      return Ok(());
+    };
+    if self.history.is_empty() || self.last_history.elapsed() < HISTORY_PACE {
+      return Ok(());
+    }
+    if let Some((_, body)) = self.history.pop_front() {
+      self.write(kind::HISTORY, Some(conn), body)?;
+      self.last_history = Instant::now();
+    }
+    Ok(())
   }
 
   fn run(&mut self, commands: &Receiver<Command>, sink: &dyn Sink) -> End {
@@ -222,6 +261,9 @@ impl Session {
           Ok(Command::Stop) | Err(std::sync::mpsc::TryRecvError::Disconnected) => return End::Stop,
           Err(std::sync::mpsc::TryRecvError::Empty) => break,
         }
+      }
+      if let Err(error) = self.send_history() {
+        return End::PortLost(error);
       }
       if let Some(conn) = self.conn {
         if self.last_received.elapsed() > DEVICE_TIMEOUT {
@@ -306,6 +348,8 @@ pub fn run(serial: Option<String>, host: String, commands: Receiver<Command>, si
       last_sent: Instant::now(),
       last_received: Instant::now(),
       host: host.clone(),
+      history: VecDeque::new(),
+      last_history: Instant::now(),
     };
     match session.run(&commands, sink.as_ref()) {
       End::Stop => return,

@@ -78,6 +78,7 @@ are float32 values, encoded in the shortest lossless width.
 | 8    | Action       | display → PLVS | A Header button press                                                                |
 | 9    | ActionResult | PLVS → display | The outcome of an Action                                                             |
 | 10   | DeviceStatus | display → PLVS | Once a second; also the display's heartbeat                                          |
+| 11   | History      | PLVS → display | After Welcome and each new generation (every retained row), then each new row        |
 
 The display shows Disconnected after 1 s without a valid message and starts sending Hello again.
 PLVS treats the display as disconnected after 3 s without one, or at once on a port error, and
@@ -93,7 +94,7 @@ side resumes a previous connection.
 | 2   | model       | text         | `"waveshare-esp32-s3-touch-lcd-5"`                      |
 | 3   | deviceId    | text         | `"94:A9:90:F3:F7:78"`, the USB serial number            |
 | 4   | resolution  | [uint, uint] | `[800, 480]`                                            |
-| 5   | modules     | [text]       | `["levelMeter", "stats"]`                               |
+| 5   | modules     | [text]       | `["levelMeter", "stats", "loudness"]`                   |
 | 6   | maxChannels | uint         | `16`                                                    |
 | 7   | maxPanels   | uint         | `32`                                                    |
 | 8   | frames      | [uint, uint] | Optional: frames received intact and damaged since boot |
@@ -157,6 +158,17 @@ Stats controls: `metrics`, the visible stat ids in display order, and `columns`,
 or `null` for automatic. Labels, units and decimals come from the stat table, which the display
 embeds.
 
+Loudness controls:
+
+| Name          | Type                              | Meaning                                                                                    |
+| ------------- | --------------------------------- | ------------------------------------------------------------------------------------------ |
+| `orientation` | text                              | As the public control; the display draws `right-to-left` and `left-to-right` so far        |
+| `range`       | {min, max}                        | The y range, LUFS                                                                          |
+| `layers`      | [text]                            | Visible layers: `momentary`, `shortTerm`, `ref`                                            |
+| `windowSec`   | float                             | The window the desktop panel shows, after its linked time viewport (`resolveAxisViewport`) |
+| `reference`   | float or null                     | The active Loudness Profile's reference, LUFS; `null` when the Profile is Off              |
+| `colors`      | {momentary, shortTerm, reference} | Trace and reference colours, resolved from the panel's Theme tokens                        |
+
 PLVS mirrors this Workbench's main workspace layout (`src/deviceLink/deviceLayout.js`), not the
 Dock layout: each leaf's active tab, the fullscreen panel alone when there is one, each panel's own
 controls and title, and the split proportions the desktop renders, computed with the desktop's
@@ -192,6 +204,28 @@ before a Clear never reappear, even when a frame was already on its way.
 PLVS sends what this Workbench displays, so a Snapshot sends the Snapshot's readings. While
 stopped PLVS sends no Measure and the display keeps the last one. A 2-channel Measure is about
 120 bytes, roughly 7 KiB/s at 60 a second.
+
+### History
+
+Loudness history rows, the same 10 Hz rows the desktop Loudness panel draws (`HIST_SAMPLE_SEC`).
+
+| Key | Name       | Type  | Meaning                                                                       |
+| --- | ---------- | ----- | ----------------------------------------------------------------------------- |
+| 0   | generation | uint  | The display drops History of any other generation                             |
+| 1   | start      | uint  | Sequence number of the first row                                              |
+| 2   | momentary  | bytes | One little-endian int16 per row: hundredths of an LU; `-32768` is unavailable |
+| 3   | shortTerm  | bytes | The same for Short-term; as many rows as `momentary`                          |
+
+Sequence numbers are the history's lifetime row numbers (`retainedStartSequence`), which keep
+counting as old rows expire, so the display anchors its drawing to rows rather than to the
+window's edge and its picture moves by whole pixels without re-sampling. After Welcome, and
+whenever the generation changes, PLVS sends every retained row of what this Workbench displays,
+then each new row as it arrives. The link splits rows into messages of at most 800 and paces
+them about 15 ms apart (about 210 KiB/s), below what the display reliably receives, because its
+USB receive path drops overflow silently. Four hours of history arrive in about three seconds.
+
+The display keeps four hours of rows, the desktop's longest retention, and forgets them on a new
+generation. Rows between the ones it holds and new ones are stored as unavailable.
 
 ### KeepAlive
 

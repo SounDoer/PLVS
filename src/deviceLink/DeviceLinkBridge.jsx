@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLoudnessProfile } from "../hooks/LoudnessProfileContext.jsx";
 import { UI_PREFERENCES } from "../uiPreferences.js";
+import { resolveAxisViewport } from "../workspace/axisViewports.js";
 import { MODULE_CATALOG } from "../workspace/moduleCatalog.js";
 import { getPanelControls } from "../workspace/panelControlInstances.js";
 import { useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
@@ -23,6 +24,7 @@ import {
 import { useSourceActions } from "../runtime/SourceActionsContext.jsx";
 import {
   buildDeviceConfig,
+  buildDeviceHistory,
   buildDeviceMeasure,
   buildDeviceState,
   planDeviceAction,
@@ -35,6 +37,15 @@ const MIN_MEASURE_INTERVAL_MS = 14;
 const CONFIG_DELAY_MS = 250;
 
 const moduleTitle = (moduleId) => MODULE_CATALOG[moduleId]?.title ?? moduleId;
+
+/** A stable number per history object, so replacing it (a retention change) starts a generation. */
+const historyIds = new WeakMap();
+let nextHistoryId = 1;
+function historyId(history) {
+  if (!history || typeof history !== "object") return 0;
+  if (!historyIds.has(history)) historyIds.set(history, nextHistoryId++);
+  return historyIds.get(history);
+}
 
 /** Bumps whenever the Theme's CSS variables change; they are written on the root element. */
 function useThemeVersion() {
@@ -54,7 +65,7 @@ function useThemeVersion() {
  * as the desktop Header. Inert unless PLVS started with `PLVS_DEVICE_LINK` set.
  */
 export function DeviceLinkBridge() {
-  const { displayAudio } = useDisplaySnapshot();
+  const { displayAudio, histSourceList } = useDisplaySnapshot();
   const { display } = useMeterRuntimeAssembly();
   const { running, sourceMode, liveLifecycle } = useMeterRuntime();
   const { selectedOffset, selectedSnapshotTimeMs } = useMeterDisplayState();
@@ -70,11 +81,14 @@ export function DeviceLinkBridge() {
   const configRevisionRef = useRef(0);
   const lastMeasureAtRef = useRef(0);
   const generationRef = useRef({ key: null, value: 1 });
+  // Loudness history sent so far: which history object, of which generation, up to which row.
+  const historySentRef = useRef({ history: null, generation: 0, next: 0 });
 
   // A new generation whenever earlier readings stop being valid: Clear, entering, moving or
-  // leaving a Snapshot, or a source change (decision 6). The device drops Measures of any other.
+  // leaving a Snapshot, a source change (decision 6), or a new history object. The device drops
+  // Measures and History of any other, and forgets its history.
   const snapshotActive = selectedOffset >= 0;
-  const generationKey = `${measurementResetEpoch}|${snapshotActive ? selectedOffset : -1}|${sourceMode}`;
+  const generationKey = `${measurementResetEpoch}|${snapshotActive ? selectedOffset : -1}|${sourceMode}|${historyId(histSourceList)}`;
   if (generationRef.current.key !== generationKey) {
     generationRef.current = {
       key: generationKey,
@@ -91,6 +105,7 @@ export function DeviceLinkBridge() {
   latest.current = {
     generation,
     displayAudio,
+    histSourceList,
     profileDocument,
     channelLabels,
     workspace,
@@ -133,7 +148,9 @@ export function DeviceLinkBridge() {
         channelLabels: now.channelLabels,
         layout,
         getControls: (panelId) => getPanelControls(now.workspace, panelId),
+        getTimeViewport: (panelId) => resolveAxisViewport(now.workspace, panelId, "time"),
         profileDocument: now.profileDocument,
+        snapshot: now.snapshotActive,
       })
     );
   };
@@ -162,6 +179,26 @@ export function DeviceLinkBridge() {
         profileDocument: now.profileDocument,
       })
     );
+  };
+
+  // History rows not sent yet: everything retained after a connect or a new generation, then each
+  // new row. Sent after State, whose generation the display checks History against; the link
+  // splits and paces large backfills.
+  const sendHistory = () => {
+    if (!live()) return;
+    const now = latest.current;
+    const sent = historySentRef.current;
+    if (sent.history !== now.histSourceList || sent.generation !== now.generation) {
+      historySentRef.current = { history: now.histSourceList, generation: now.generation, next: 0 };
+    }
+    const next = buildDeviceHistory({
+      generation: now.generation,
+      history: now.histSourceList,
+      fromSequence: historySentRef.current.next,
+    });
+    if (!next) return;
+    historySentRef.current.next = next.nextSequence;
+    send(next.message);
   };
 
   const runAction = async ({ request, action }) => {
@@ -206,6 +243,8 @@ export function DeviceLinkBridge() {
           sendConfig();
           sendState();
           sendMeasure();
+          historySentRef.current = { history: null, generation: 0, next: 0 };
+          sendHistory();
         } else if (["disconnected", "searching", "opened", "incompatible"].includes(event.state)) {
           connectedRef.current = false;
         } else if (event.state === "action") {
@@ -255,13 +294,16 @@ export function DeviceLinkBridge() {
     workspace.panelControlsById,
     workspace.pinnedPanelsById,
     workspace.fullscreenId,
+    workspace.axisViewports,
+    snapshotActive,
     themeVersion,
     profileDocument,
     labelsKey,
   ]);
 
-  // One Measure per displayed frame, at most about 60 a second.
+  // One Measure per displayed frame, at most about 60 a second, and any new history rows.
   useEffect(() => {
+    sendHistory();
     if (performance.now() - lastMeasureAtRef.current < MIN_MEASURE_INTERVAL_MS) return;
     sendMeasure();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sendMeasure` reads `latest`.

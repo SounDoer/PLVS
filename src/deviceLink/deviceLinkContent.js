@@ -54,7 +54,7 @@ function reading(value) {
 }
 
 /** Modules the display draws. Others keep their place and show as not available yet. */
-export const DEVICE_MODULES = Object.freeze(new Set(["levelMeter", "stats"]));
+export const DEVICE_MODULES = Object.freeze(new Set(["levelMeter", "stats", "loudness"]));
 
 /**
  * A Level Meter panel's controls for the display, prepared from its PLVS controls: the active
@@ -101,6 +101,41 @@ export function statsDeviceControls(panelControls) {
 }
 
 /**
+ * A Loudness panel's controls for the display: what its history chart shows, with the window the
+ * desktop panel actually renders (its linked time viewport when linked) and the colours its Theme
+ * gives the traces, the Snapshot variants while a Snapshot is shown.
+ * @param {object} panelControls
+ * @param {Record<string, any> | null} timeViewport from `resolveAxisViewport(state, id, "time")`
+ * @param {number | null} referenceLufs the active Loudness Profile's reference; null when Off
+ * @param {(css: string) => number} resolveColor
+ * @param {boolean} snapshot
+ */
+export function loudnessDeviceControls(
+  panelControls,
+  timeViewport,
+  referenceLufs,
+  resolveColor,
+  snapshot = false
+) {
+  const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
+  const suffix = snapshot ? "-snap" : "";
+  return {
+    orientation: controls.loudnessOrientation,
+    range: { min: controls.loudnessYMinDb, max: controls.loudnessYMaxDb },
+    layers: [...(controls.loudnessHistoryVisibleLayerIds ?? [])],
+    windowSec: Number.isFinite(timeViewport?.windowSec)
+      ? timeViewport.windowSec
+      : controls.historyWindowSec,
+    reference: Number.isFinite(referenceLufs) ? referenceLufs : null,
+    colors: {
+      momentary: resolveColor(`var(--ui-loudness-momentary${suffix})`),
+      shortTerm: resolveColor(`var(--ui-loudness-shortterm${suffix})`),
+      reference: resolveColor("var(--ui-loudness-reference)"),
+    },
+  };
+}
+
+/**
  * Config for the display from a translated layout (`buildDeviceLayout`). Each panel carries its
  * own PLVS controls; panels of modules the display does not draw carry only their title. A layout
  * the display cannot show is sent as `layoutError` with no panels.
@@ -110,7 +145,9 @@ export function statsDeviceControls(panelControls) {
  *   channelLabels: string[],
  *   layout: { layout: object, panels: { id: number, panelId: string, moduleId: string, title: string }[] } | { error: string },
  *   getControls: (panelId: string) => object,
+ *   getTimeViewport?: (panelId: string) => Record<string, any> | null,
  *   profileDocument?: object | null,
+ *   snapshot?: boolean,
  *   notice?: string | null,
  * }} input
  */
@@ -120,7 +157,9 @@ export function buildDeviceConfig({
   channelLabels,
   layout,
   getControls,
+  getTimeViewport = () => null,
   profileDocument = null,
+  snapshot = false,
   notice = null,
 }) {
   const theme = Object.fromEntries(
@@ -136,6 +175,14 @@ export function buildDeviceConfig({
       controls = levelMeterDeviceControls(getControls(panelId), profileDocument, resolveColor);
     } else if (moduleId === "stats") {
       controls = statsDeviceControls(getControls(panelId));
+    } else if (moduleId === "loudness") {
+      controls = loudnessDeviceControls(
+        getControls(panelId),
+        getTimeViewport(panelId),
+        profileDocument?.referenceLufs ?? null,
+        resolveColor,
+        snapshot
+      );
     }
     return { id, module: moduleId, title, controls };
   });
@@ -193,6 +240,32 @@ export function buildDeviceMeasure({ generation, displayAudio, profileDocument =
     rms: channelSeries(displayAudio, "rmsDb", []),
     stats,
     status,
+  };
+}
+
+/**
+ * Loudness history rows not yet sent, as one `history` message, or null when there are none.
+ * Rows are numbered by the history's lifetime sequence (`retainedStartSequence`), which keeps
+ * counting as old rows expire, so the display anchors its drawing to rows.
+ * @param {{ generation: number, history: { length: number, retainedStartSequence?: number,
+ *   valueAt: (index: number, key: string) => number } | null, fromSequence: number }} input
+ * @returns {{ message: object, nextSequence: number } | null}
+ */
+export function buildDeviceHistory({ generation, history, fromSequence }) {
+  if (!history || !(history.length > 0)) return null;
+  const first = history.retainedStartSequence ?? 0;
+  const end = first + history.length;
+  const start = Math.max(fromSequence, first);
+  if (start >= end) return null;
+  const momentary = [];
+  const shortTerm = [];
+  for (let sequence = start; sequence < end; sequence++) {
+    momentary.push(reading(history.valueAt(sequence - first, "m")));
+    shortTerm.push(reading(history.valueAt(sequence - first, "st")));
+  }
+  return {
+    message: { type: "history", generation, start, momentary, shortTerm },
+    nextSequence: end,
   };
 }
 

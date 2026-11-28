@@ -24,8 +24,9 @@ export function stopDeviceLink() {
 }
 
 /**
- * Queues content for the display: `{ type: "config" | "state" | "measure" | "actionResult", ... }`.
- * Dropped by Rust while no display is connected.
+ * Queues content for the display: `{ type: "config" | "state" | "measure" | "history" |
+ * "actionResult", ... }`. Dropped by Rust while no display is connected; Rust splits and paces
+ * History.
  * @param {object} message
  */
 export function sendDeviceLink(message) {
