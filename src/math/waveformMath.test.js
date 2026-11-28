@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { sliceWaveformSubHistory, sliceWaveformSubHistoryFromIndex } from "./waveformMath.js";
 import { WaveformHistoryIndex } from "./waveformHistoryIndex.js";
+import { LoudnessHistorySlab } from "../lib/LoudnessHistorySlab.js";
 
 const SUBS = 19;
 function flatEntry(amp) {
@@ -375,4 +376,98 @@ describe("sliceWaveformSubHistoryFromIndex", () => {
     expect(frozen.hasNaNInRange(0, 5)).toBe(true);
     expect(index.hasNaNInRange(0, 5)).toBe(false);
   });
+});
+
+describe("waveform bucket anchoring", () => {
+  const CHANNELS = 2;
+  const SUB_COUNT = 4;
+
+  function slabRow(random, sequence) {
+    const pairs = new Float32Array(SUB_COUNT * CHANNELS * 2);
+    const waveformMin = [0, 0];
+    const waveformMax = [0, 0];
+    for (let s = 0; s < SUB_COUNT; s += 1) {
+      for (let ch = 0; ch < CHANNELS; ch += 1) {
+        const amp = Math.fround(0.05 + random() * 0.9);
+        pairs[(s * CHANNELS + ch) * 2] = -amp;
+        pairs[(s * CHANNELS + ch) * 2 + 1] = amp;
+        waveformMin[ch] = Math.min(waveformMin[ch], -amp);
+        waveformMax[ch] = Math.max(waveformMax[ch], amp);
+      }
+    }
+    return { timestampMs: sequence * 100, waveformMin, waveformMax, waveformSubPairs: pairs };
+  }
+
+  // Absolute bucket number -> per-channel [min, max], for the buckets that are whole on screen.
+  function interiorBuckets(slice, source, visibleSamples, offset, pixelWidth) {
+    const coordsPerBucket = visibleSamples / pixelWidth;
+    const newestVisible = source.length - 1 - offset;
+    const oldestVisible = newestVisible - visibleSamples + 1;
+    const kStart = Math.floor((source.retainedStartSequence + oldestVisible) / coordsPerBucket);
+    const out = new Map();
+    for (let j = Math.max(1, slice.firstBucket + 1); j < slice.lastBucket; j += 1) {
+      out.set(
+        kStart + j,
+        slice.mins.map((mins, ch) => [mins[j], slice.maxes[ch][j]])
+      );
+    }
+    return out;
+  }
+
+  function expectAppendOnlyTranslates(before, after) {
+    let shared = 0;
+    for (const [bucket, envelope] of before) {
+      if (!after.has(bucket)) continue; // left the window at the oldest edge
+      expect(after.get(bucket)).toEqual(envelope);
+      shared += 1;
+    }
+    expect(shared).toBeGreaterThanOrEqual(before.size - 4);
+  }
+
+  for (const { label, capacity, visibleSamples, pixelWidth, withIndex } of [
+    { label: "sub-block buckets", capacity: 120, visibleSamples: 40, pixelWidth: 100 },
+    { label: "whole-tick buckets", capacity: 400, visibleSamples: 300, pixelWidth: 70 },
+    {
+      label: "indexed whole-tick buckets",
+      capacity: 400,
+      visibleSamples: 300,
+      pixelWidth: 70,
+      withIndex: true,
+    },
+  ]) {
+    it(`keeps translating ${label} after the ring is full`, () => {
+      const random = makeRandom(capacity + pixelWidth);
+      const slab = new LoudnessHistorySlab(capacity);
+      const index = new WaveformHistoryIndex(capacity);
+      const push = (sequence) => {
+        const row = slabRow(random, sequence);
+        slab.push(row);
+        index.append(row);
+      };
+      const slice = () =>
+        withIndex
+          ? sliceWaveformSubHistoryFromIndex(slab, index, visibleSamples, 0, CHANNELS, pixelWidth)
+          : sliceWaveformSubHistory(slab, visibleSamples, 0, CHANNELS, pixelWidth);
+
+      let sequence = 0;
+      for (; sequence < capacity - 20; sequence += 1) push(sequence);
+      let previous = slice();
+      let before = interiorBuckets(previous, slab, visibleSamples, 0, pixelWidth);
+      const phases = new Set();
+      for (; sequence < capacity + 60; sequence += 1) {
+        push(sequence);
+        const current = slice();
+        const after = interiorBuckets(current, slab, visibleSamples, 0, pixelWidth);
+        expectAppendOnlyTranslates(before, after);
+        if (slab.length === capacity) phases.add(current.fracPhase);
+        before = after;
+        previous = current;
+      }
+      expect(slab.length).toBe(capacity);
+      expect(slab.retainedStartSequence).toBeGreaterThan(0);
+      // A frozen grid would hold one phase forever once the ring stopped growing.
+      expect(phases.size).toBeGreaterThan(1);
+      expect(previous.bucketCount).toBeGreaterThan(0);
+    });
+  }
 });

@@ -1,4 +1,4 @@
-import { rowAt } from "../lib/historyRow.js";
+import { historyStartSequence, rowAt } from "../lib/historyRow.js";
 import { historyTimestampAt } from "../lib/historyTimestamps.js";
 
 export const HISTORY_MIN_WINDOW_SEC = 5;
@@ -162,6 +162,40 @@ export function buildLoudnessYAxisTicks(targetLufs, baseTicks) {
 }
 
 /**
+ * Decimation grid for a visible window, anchored to absolute row sequence numbers rather than to the
+ * window start or the ring index. Absolute row `a` falls in column `floor(a * cols / winSamples)`,
+ * so appending a row (or the ring dropping its oldest) only translates the existing columns: their
+ * membership, and so their min/max, is unchanged apart from the two partial columns at the edges.
+ * @param {number} base lifetime sequence number of index 0 (`historyStartSequence`)
+ * @param {number} start first visible index
+ * @param {number} end last visible index
+ * @param {number} winSamples window width in rows (zoom); fixed while the history scrolls
+ * @param {number} cols column budget
+ */
+function anchoredColumnGrid(base, start, end, winSamples, cols) {
+  const firstColumn = Math.floor(((base + start) * cols) / winSamples);
+  const lastColumn = Math.floor(((base + end) * cols) / winSamples);
+  /** First absolute row of a column; integer arithmetic keeps it consistent with `firstColumn`. */
+  const columnStartRow = (/** @type {number} */ column) => Math.ceil((column * winSamples) / cols);
+  return {
+    firstColumn,
+    lastColumn,
+    columnOf: (/** @type {number} */ index) => Math.floor(((base + index) * cols) / winSamples),
+    /** Visible index range of a column, clipped to the window. */
+    rangeOf: (/** @type {number} */ column) => ({
+      first: Math.max(start, columnStartRow(column) - base),
+      last: Math.min(end, columnStartRow(column + 1) - 1 - base),
+    }),
+    /** Index-space x of a column: the centre of its full row span, clamped to the window edges. */
+    centerOf: (/** @type {number} */ column) =>
+      Math.min(
+        end,
+        Math.max(start, (columnStartRow(column) + columnStartRow(column + 1) - 1) / 2 - base)
+      ),
+  };
+}
+
+/**
  * @param {string} key
  * @param {number} visibleSamples
  * @param {number} effectiveOffsetSamples
@@ -201,13 +235,22 @@ export function buildHistoryPath(
     return d;
   }
 
-  // Decimated path: bucket visible samples into <= cols columns and draw a per-column min/max
+  // Decimated path: bucket visible samples into ~cols columns and draw a per-column min/max
   // envelope (screen-space Y) so peaks and troughs survive. Node count is bounded by the pixel
   // budget instead of the retained sample count, so zoom-out cost stays flat over long sessions.
-  const minY = new Array(cols).fill(Infinity);
-  const maxY = new Array(cols).fill(-Infinity);
+  // Columns are anchored to absolute rows so a scrolling history translates instead of shimmering.
+  const grid = anchoredColumnGrid(
+    historyStartSequence(histSourceList),
+    start,
+    end,
+    winSamples,
+    cols
+  );
+  const columnCount = grid.lastColumn - grid.firstColumn + 1;
+  const minY = new Array(columnCount).fill(Infinity);
+  const maxY = new Array(columnCount).fill(-Infinity);
   for (let i = start; i <= end; i++) {
-    const b = Math.min(cols - 1, Math.floor(((i - start) / count) * cols));
+    const b = grid.columnOf(i) - grid.firstColumn;
     const y = toY(valueAt(histSourceList, i, key));
     if (y < minY[b]) minY[b] = y;
     if (y > maxY[b]) maxY[b] = y;
@@ -215,9 +258,9 @@ export function buildHistoryPath(
 
   let d = "";
   let first = true;
-  for (let b = 0; b < cols; b++) {
+  for (let b = 0; b < columnCount; b++) {
     if (minY[b] === Infinity) continue;
-    const x = xOf(start + ((b + 0.5) * count) / cols);
+    const x = xOf(grid.centerOf(grid.firstColumn + b));
     d += `${first ? "M" : " L"} ${x} ${maxY[b]} L ${x} ${minY[b]}`;
     first = false;
   }
@@ -270,11 +313,17 @@ export function buildHistoryPathFromIndex(
   const retainedStartSequence = displayIndex.retainedStartSequence;
   const rawRowAt = (/** @type {number} */ sequence) =>
     rowAt(histSourceList, sequence - retainedStartSequence);
+  const grid = anchoredColumnGrid(
+    historyStartSequence(histSourceList),
+    start,
+    end,
+    winSamples,
+    cols
+  );
   let d = "";
   let first = true;
-  for (let bucket = 0; bucket < cols; bucket += 1) {
-    const bucketStart = start + Math.ceil((bucket * count) / cols);
-    const bucketEnd = start + Math.ceil(((bucket + 1) * count) / cols) - 1;
+  for (let column = grid.firstColumn; column <= grid.lastColumn; column += 1) {
+    const { first: bucketStart, last: bucketEnd } = grid.rangeOf(column);
     if (bucketEnd < bucketStart) continue;
     const range = displayIndex.queryRange(
       key,
@@ -290,7 +339,7 @@ export function buildHistoryPathFromIndex(
     const secondY = toY(range.max);
     const minY = Math.min(firstY, secondY);
     const maxY = Math.max(firstY, secondY);
-    const x = xOf(start + ((bucket + 0.5) * count) / cols);
+    const x = xOf(grid.centerOf(column));
     d += `${first ? "M" : " L"} ${x} ${maxY} L ${x} ${minY}`;
     first = false;
   }
@@ -353,11 +402,17 @@ export function buildLoudnessHistoryPathsFromIndex(
   const retainedStartSequence = displayIndex.retainedStartSequence;
   const rawRowAt = (/** @type {number} */ sequence) =>
     rowAt(histSourceList, sequence - retainedStartSequence);
+  const grid = anchoredColumnGrid(
+    historyStartSequence(histSourceList),
+    start,
+    end,
+    winSamples,
+    cols
+  );
   const paths = { m: "", st: "" };
   let first = true;
-  for (let bucket = 0; bucket < cols; bucket += 1) {
-    const bucketStart = start + Math.ceil((bucket * count) / cols);
-    const bucketEnd = start + Math.ceil(((bucket + 1) * count) / cols) - 1;
+  for (let column = grid.firstColumn; column <= grid.lastColumn; column += 1) {
+    const { first: bucketStart, last: bucketEnd } = grid.rangeOf(column);
     if (bucketEnd < bucketStart) continue;
     const range = displayIndex.queryRangeValues(
       retainedStartSequence + bucketStart,
@@ -366,7 +421,7 @@ export function buildLoudnessHistoryPathsFromIndex(
     );
     if (!range) continue;
 
-    const x = xOf(start + ((bucket + 0.5) * count) / cols);
+    const x = xOf(grid.centerOf(column));
     // toY must be monotonic; sort transformed source extrema in screen space.
     const mFirstY = toY(range.mins[0]);
     const mSecondY = toY(range.maxes[0]);

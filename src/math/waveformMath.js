@@ -1,16 +1,21 @@
-import { rowAt } from "../lib/historyRow.js";
+import { historyStartSequence, rowAt } from "../lib/historyRow.js";
 
 const MAX_WAVEFORM_SUB_SAMPLES_PER_BUCKET = 16;
 
 /**
  * Decimate the visible sub-block history to one min/max bucket per device pixel,
- * with bucket boundaries anchored to absolute entry-index position so that
- * scrolling translates the envelope (sub-pixel) instead of re-bucketing.
+ * with bucket boundaries anchored to the absolute (lifetime) row sequence so that
+ * scrolling translates the envelope (sub-pixel) instead of re-bucketing. The ring
+ * index alone is not enough: once the ring is full it stops growing while rows
+ * keep arriving, which would freeze the grid and re-bucket the data every row.
  *
- * Coordinate basis is entry-index space (matches the shared Loudness History axis):
- *   absPos(e, s) = e + (s + 0.5) / subCount
+ * Coordinate basis is absolute row space, where `sequenceBase` is the history's
+ * `retainedStartSequence` (0 for plain arrays):
+ *   absPos(e, s) = sequenceBase + e + (s + 0.5) / subCount
  *
- * @param {{waveformSubPairs?: Float32Array|number[], waveformSubCount?: number, waveformMin?: number[], waveformMax?: number[]}[]} histSourceList
+ * @typedef {{waveformSubPairs?: Float32Array|number[], waveformSubCount?: number, waveformMin?: number[], waveformMax?: number[]}} WaveformHistoryRow
+ * @param {WaveformHistoryRow[] | { length: number, rowAt: (index: number) => WaveformHistoryRow | undefined, retainedStartSequence?: number }} histSourceList
+ *   rows as an array, or a ring-backed history such as LoudnessHistorySlab
  * @param {number} visibleSamples         window width in history entries (zoom)
  * @param {number} effectiveOffsetSamples entries from the live edge (may be fractional)
  * @param {number} channelCount
@@ -32,11 +37,12 @@ export function sliceWaveformSubHistory(
   const off = Math.max(0, Math.min(Math.max(0, total - 1), effectiveOffsetSamples));
   const newestVisible = total - 1 - off;
   const oldestVisible = newestVisible - windowSamples + 1; // may be negative at startup
+  const sequenceBase = historyStartSequence(histSourceList);
 
-  const kStart = Math.floor(oldestVisible / coordsPerBucket);
-  const kEnd = Math.floor((newestVisible + 1) / coordsPerBucket);
+  const kStart = Math.floor((sequenceBase + oldestVisible) / coordsPerBucket);
+  const kEnd = Math.floor((sequenceBase + newestVisible + 1) / coordsPerBucket);
   const bucketCount = Math.max(1, kEnd - kStart + 1);
-  const fracPhase = oldestVisible / coordsPerBucket - kStart;
+  const fracPhase = (sequenceBase + oldestVisible) / coordsPerBucket - kStart;
 
   const mins = Array.from({ length: channelCount }, () => new Array(bucketCount).fill(0));
   const maxes = Array.from({ length: channelCount }, () => new Array(bucketCount).fill(0));
@@ -79,7 +85,7 @@ export function sliceWaveformSubHistory(
 
     if (!useWholeTickBounds && pairs && subCount > 0 && pairs.length >= subCount * stride) {
       for (let s = 0; s < subCount; s++) {
-        const absPos = e + (s + 0.5) / subCount;
+        const absPos = sequenceBase + e + (s + 0.5) / subCount;
         const j = Math.floor(absPos / coordsPerBucket) - kStart;
         if (j < 0 || j >= bucketCount) continue;
         const base = s * stride;
@@ -89,7 +95,7 @@ export function sliceWaveformSubHistory(
         hasData[j] = true;
       }
     } else {
-      const absPos = e + 0.5;
+      const absPos = sequenceBase + e + 0.5;
       const j = Math.floor(absPos / coordsPerBucket) - kStart;
       if (j < 0 || j >= bucketCount) continue;
       for (let ch = 0; ch < channelCount; ch++) {
@@ -163,11 +169,12 @@ export function sliceWaveformSubHistoryFromIndex(
   const off = Math.max(0, Math.min(Math.max(0, total - 1), effectiveOffsetSamples));
   const newestVisible = total - 1 - off;
   const oldestVisible = newestVisible - windowSamples + 1;
+  const sequenceBase = historyStartSequence(histSourceList);
 
-  const kStart = Math.floor(oldestVisible / coordsPerBucket);
-  const kEnd = Math.floor((newestVisible + 1) / coordsPerBucket);
+  const kStart = Math.floor((sequenceBase + oldestVisible) / coordsPerBucket);
+  const kEnd = Math.floor((sequenceBase + newestVisible + 1) / coordsPerBucket);
   const bucketCount = Math.max(1, kEnd - kStart + 1);
-  const fracPhase = oldestVisible / coordsPerBucket - kStart;
+  const fracPhase = (sequenceBase + oldestVisible) / coordsPerBucket - kStart;
 
   const mins = Array.from({ length: channelCount }, () => new Array(bucketCount).fill(0));
   const maxes = Array.from({ length: channelCount }, () => new Array(bucketCount).fill(0));
@@ -196,13 +203,14 @@ export function sliceWaveformSubHistoryFromIndex(
   const hasData = new Array(bucketCount).fill(false);
 
   for (let bucket = 0; bucket < bucketCount; bucket += 1) {
+    // firstEntryForWholeTickBucket works in absolute rows; convert back to ring indices.
     const firstEntry = Math.max(
       start,
-      firstEntryForWholeTickBucket(bucket, kStart, coordsPerBucket)
+      firstEntryForWholeTickBucket(bucket, kStart, coordsPerBucket) - sequenceBase
     );
     const lastEntry = Math.min(
       end,
-      firstEntryForWholeTickBucket(bucket + 1, kStart, coordsPerBucket) - 1
+      firstEntryForWholeTickBucket(bucket + 1, kStart, coordsPerBucket) - 1 - sequenceBase
     );
     const firstSequence = Math.max(retainedStart, retainedStart + firstEntry);
     const lastSequence = Math.min(retainedEnd, retainedStart + lastEntry);

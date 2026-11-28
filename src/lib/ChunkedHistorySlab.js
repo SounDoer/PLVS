@@ -42,6 +42,11 @@ export class ChunkedHistorySlab {
     return this._nextSequence - this._startSequence;
   }
 
+  /** Lifetime sequence number of row 0; it keeps advancing after the ring is full. */
+  get retainedStartSequence() {
+    return this._startSequence;
+  }
+
   /** Bumped on every appended row, so a consumer can tell "unchanged" from "same length". */
   get version() {
     return this._version;
@@ -201,6 +206,11 @@ export class FrozenChunkedHistory {
 
   get length() {
     return this._endSequence - this._startSequence;
+  }
+
+  /** Lifetime sequence number of row 0; it keeps advancing after the ring is full. */
+  get retainedStartSequence() {
+    return this._startSequence;
   }
 
   /** A snapshot never changes, so its version is a constant. */

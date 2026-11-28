@@ -619,7 +619,12 @@ pointer interpretation. Each panel mount supplies its own direction to history i
 linked viewports share quantities and timestamps, never screen coordinates or direction.
 
 Loudness decimation and Waveform bucket budgets follow the time-axis extent. Waveform caps backing
-resolution along time, retaining full resolution across amplitude. Spectrogram keeps an incremental
+resolution along time, retaining full resolution across amplitude. Both anchor their min/max
+buckets to absolute history rows (`retainedStartSequence + index`, see `historyStartSequence`),
+never to the window start or the ring index. A new 10 Hz row then only translates existing columns
+and adds one at the live edge. Anchoring to the window start re-buckets every column on every row,
+and anchoring to the ring index freezes the grid once the ring is full; both make a scrolling
+history shimmer. Spectrogram keeps an incremental
 cache in chronological coordinates and transforms its presentation to the chosen direction. The
 3D renderer keeps its own floor unprojection and does not consume Heatmap orientation.
 

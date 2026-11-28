@@ -13,6 +13,7 @@ import {
   mediaTimeAxisRangeSec,
 } from "./historyMath";
 import { LoudnessHistoryIndex } from "./loudnessHistoryIndex.js";
+import { LoudnessHistorySlab } from "../lib/LoudnessHistorySlab.js";
 
 function makeRandom(seed) {
   let state = seed >>> 0;
@@ -271,8 +272,11 @@ describe("buildHistoryPath", () => {
       m: buildHistoryPath(rows, "m", capacity - 137, 43, toY, 600, columns),
       st: buildHistoryPath(rows, "st", capacity - 137, 43, toY, 600, columns),
     });
-    expect(vectorQuery).toHaveBeenCalledTimes(columns);
-    expect(index.batchQueryStats().queries).toBe(columns);
+    // Columns are anchored to absolute rows, so the window can straddle one extra partial column.
+    const queries = vectorQuery.mock.calls.length;
+    expect(queries).toBeGreaterThanOrEqual(columns);
+    expect(queries).toBeLessThanOrEqual(columns + 1);
+    expect(index.batchQueryStats().queries).toBe(queries);
   });
 
   it("keeps the combined raw path exact when samples fit within columns", () => {
@@ -360,5 +364,97 @@ describe("buildHistoryPath value access", () => {
   it("still reads a plain array of row objects", () => {
     const entries = [{ m: -20 }, { m: -21 }, { m: -22 }];
     expect(buildHistoryPath(entries, "m", 3, 0, (value) => value, 600, 600)).not.toBe("");
+  });
+});
+
+describe("anchored history decimation", () => {
+  // Parse a decimated min/max path into columns: each column is "x maxY L x minY".
+  function columnsOf(path) {
+    const numbers = path.match(/-?\d+(\.\d+)?(e-?\d+)?/g).map(Number);
+    const columns = [];
+    for (let i = 0; i < numbers.length; i += 4) {
+      columns.push({ x: numbers[i], maxY: numbers[i + 1], minY: numbers[i + 3] });
+    }
+    return columns;
+  }
+
+  // A row appended to the live edge must only translate the existing columns by one row's width:
+  // every column that is still whole on both frames keeps exactly the same envelope.
+  function expectTranslatedOnly(before, after, rowWidth) {
+    let matched = 0;
+    for (const column of before.slice(1, -1)) {
+      const shifted = after.find(
+        (candidate) => Math.abs(candidate.x - (column.x - rowWidth)) < 1e-6
+      );
+      if (!shifted) continue; // only the column leaving at the oldest edge may disappear
+      expect(shifted.maxY).toBe(column.maxY);
+      expect(shifted.minY).toBe(column.minY);
+      matched += 1;
+    }
+    expect(matched).toBeGreaterThanOrEqual(before.length - 4);
+  }
+
+  function loudnessRow(sequence, random) {
+    return {
+      m: -40 + Math.round(random() * 300) / 10,
+      st: -45 + Math.round(random() * 300) / 10,
+      timestampMs: sequence * 100,
+    };
+  }
+
+  it("translates existing columns on append, before and after the ring is full", () => {
+    const capacity = 500;
+    const visibleSamples = 400;
+    const columns = 70; // 400 / 70 rows per column is deliberately not an integer
+    const viewWidth = 600;
+    const rowWidth = viewWidth / (visibleSamples - 1);
+    const toY = (value) => 220 - value * 2;
+    const random = makeRandom(7);
+    const slab = new LoudnessHistorySlab(capacity);
+    const index = new LoudnessHistoryIndex(capacity);
+    const push = (sequence) => {
+      const row = loudnessRow(sequence, random);
+      slab.push(row);
+      index.append(row);
+    };
+    let sequence = 0;
+    for (; sequence < 450; sequence += 1) push(sequence);
+
+    const render = () => ({
+      raw: columnsOf(buildHistoryPath(slab, "m", visibleSamples, 0, toY, viewWidth, columns)),
+      indexed: columnsOf(
+        buildLoudnessHistoryPathsFromIndex(slab, index, visibleSamples, 0, toY, viewWidth, columns)
+          .st
+      ),
+      single: columnsOf(
+        buildHistoryPathFromIndex(slab, index, "m", visibleSamples, 0, toY, viewWidth, columns)
+      ),
+    });
+
+    let before = render();
+    // Crosses capacity at 500, after which slab.length stops growing but rows keep arriving.
+    for (; sequence < 640; sequence += 1) {
+      push(sequence);
+      const after = render();
+      expectTranslatedOnly(before.raw, after.raw, rowWidth);
+      expectTranslatedOnly(before.indexed, after.indexed, rowWidth);
+      expectTranslatedOnly(before.single, after.single, rowWidth);
+      expect(after.single).toEqual(after.raw);
+      before = after;
+    }
+    expect(slab.length).toBe(capacity);
+    expect(slab.retainedStartSequence).toBe(640 - capacity);
+  });
+
+  it("keeps the anchor while scrolled back from the live edge", () => {
+    const capacity = 600;
+    const random = makeRandom(11);
+    const slab = new LoudnessHistorySlab(capacity);
+    for (let sequence = 0; sequence < 900; sequence += 1) slab.push(loudnessRow(sequence, random));
+    const toY = (value) => 220 - value * 2;
+    const rowWidth = 600 / (300 - 1);
+    // Scrolling back one more row moves the window one row older: content shifts right one row.
+    const at = (offset) => columnsOf(buildHistoryPath(slab, "m", 300, offset, toY, 600, 64));
+    expectTranslatedOnly(at(41), at(40), rowWidth);
   });
 });

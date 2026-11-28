@@ -1,4 +1,4 @@
-import { rowAt } from "../lib/historyRow.js";
+import { historyStartSequence, rowAt } from "../lib/historyRow.js";
 
 const MIN_FREQUENCY_HZ = 20;
 const MAX_FREQUENCY_HZ = 20000;
@@ -258,11 +258,13 @@ export function sliceSpectralWaveformMetrics(
         );
         const newestVisible = total - 1 - offset;
         const oldestVisible = newestVisible - Math.max(1, waveformGrid.visibleSamples) + 1;
-        const firstAbsoluteBucket = Math.floor(oldestVisible / coordsPerBucket);
+        // Same absolute-row anchor as sliceWaveformSubHistory, converted back to ring indices.
+        const base = historyStartSequence(waveformRows);
+        const firstAbsoluteBucket = Math.floor((base + oldestVisible) / coordsPerBucket);
         return (/** @type {number} */ bucket) =>
           timestampAtWaveformCoordinate(
             waveformRows,
-            (firstAbsoluteBucket + bucket + 1) * coordsPerBucket,
+            (firstAbsoluteBucket + bucket + 1) * coordsPerBucket - base,
             nominalIntervalMs
           );
       })()
