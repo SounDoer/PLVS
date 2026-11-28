@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLoudnessProfile } from "../hooks/LoudnessProfileContext.jsx";
 import { UI_PREFERENCES } from "../uiPreferences.js";
+import { resolveEffectiveChannelControls } from "../analysis/effectiveChannels.js";
 import { resolveAxisViewport } from "../workspace/axisViewports.js";
 import { MODULE_CATALOG } from "../workspace/moduleCatalog.js";
 import { getPanelControls } from "../workspace/panelControlInstances.js";
@@ -29,10 +30,13 @@ import {
   buildDeviceState,
   planDeviceAction,
 } from "./deviceLinkContent.js";
+import { buildDeviceSpectrum, createSpectrumHolds } from "./deviceSpectrum.js";
 import { createThemeColorResolver } from "./themeColor.js";
 
 /** Rounds below 60 Measures a second; the device redraws at about 30 fps anyway. */
 const MIN_MEASURE_INTERVAL_MS = 14;
+/** Heavy panels' frames (PanelData): about the display's useful redraw rate. */
+const MIN_PANEL_DATA_INTERVAL_MS = 33;
 /** Coalesces a divider drag or a burst of setting changes into one Config. */
 const CONFIG_DELAY_MS = 250;
 
@@ -65,13 +69,13 @@ function useThemeVersion() {
  * as the desktop Header. Inert unless PLVS started with `PLVS_DEVICE_LINK` set.
  */
 export function DeviceLinkBridge() {
-  const { displayAudio, histSourceList } = useDisplaySnapshot();
+  const { displayAudio, histSourceList, channelCount: topologyChannelCount } = useDisplaySnapshot();
   const { display } = useMeterRuntimeAssembly();
   const { running, sourceMode, liveLifecycle } = useMeterRuntime();
   const { selectedOffset, selectedSnapshotTimeMs } = useMeterDisplayState();
   const { onSourceTransportAction, clearAll, canClear, measurementResetEpoch } = useSourceActions();
   const { document: profileDocument } = useLoudnessProfile();
-  const { peakLabelContext } = useAnalysisSession();
+  const { peakLabelContext, spectrumChannelOptions } = useAnalysisSession();
   const { state: workspace } = useWorkspaceStore();
   const themeVersion = useThemeVersion();
 
@@ -83,6 +87,11 @@ export function DeviceLinkBridge() {
   const generationRef = useRef({ key: null, value: 1 });
   // Loudness history sent so far: which history object, of which generation, up to which row.
   const historySentRef = useRef({ history: null, generation: 0, next: 0 });
+  // Panels in the layout last sent, and when heavy panels last sent a frame.
+  const layoutPanelsRef = useRef([]);
+  const lastPanelDataAtRef = useRef(0);
+  const spectrumHoldsRef = useRef(null);
+  if (spectrumHoldsRef.current === null) spectrumHoldsRef.current = createSpectrumHolds();
 
   // A new generation whenever earlier readings stop being valid: Clear, entering, moving or
   // leaving a Snapshot, a source change (decision 6), or a new history object. The device drops
@@ -106,6 +115,12 @@ export function DeviceLinkBridge() {
     generation,
     displayAudio,
     histSourceList,
+    // What the panels resolve their channels against (useEffectiveChannelControls).
+    channelTopology: {
+      channelCount: topologyChannelCount,
+      spectrumChannelOptions,
+      peakLabelContext,
+    },
     profileDocument,
     channelLabels,
     workspace,
@@ -141,6 +156,7 @@ export function DeviceLinkBridge() {
       limits: limitsRef.current,
       moduleTitle,
     });
+    layoutPanelsRef.current = "error" in layout ? [] : layout.panels;
     send(
       buildDeviceConfig({
         revision: configRevisionRef.current,
@@ -149,6 +165,7 @@ export function DeviceLinkBridge() {
         layout,
         getControls: (panelId) => getPanelControls(now.workspace, panelId),
         getTimeViewport: (panelId) => resolveAxisViewport(now.workspace, panelId, "time"),
+        getFrequencyViewport: (panelId) => resolveAxisViewport(now.workspace, panelId, "frequency"),
         profileDocument: now.profileDocument,
         snapshot: now.snapshotActive,
       })
@@ -199,6 +216,33 @@ export function DeviceLinkBridge() {
     if (!next) return;
     historySentRef.current.next = next.nextSequence;
     send(next.message);
+  };
+
+  // Heavy panels' frames, live only for now: a Snapshot's frame is panel state the link does not
+  // resolve yet, and the display blanks on the Snapshot's new generation.
+  const sendPanelData = () => {
+    if (!live()) return;
+    const now = latest.current;
+    if (now.snapshotActive) return;
+    const at = performance.now();
+    if (at - lastPanelDataAtRef.current < MIN_PANEL_DATA_INTERVAL_MS) return;
+    lastPanelDataAtRef.current = at;
+    for (const { id, panelId, moduleId } of layoutPanelsRef.current) {
+      if (moduleId !== "spectrum") continue;
+      const message = buildDeviceSpectrum({
+        generation: now.generation,
+        panel: id,
+        effectivePanelControls: resolveEffectiveChannelControls(
+          "spectrum",
+          getPanelControls(now.workspace, panelId),
+          now.channelTopology
+        ).controls,
+        frequencyViewport: resolveAxisViewport(now.workspace, panelId, "frequency"),
+        spectrumResultsByKey: now.displayAudio?.spectrumResultsByKey,
+        holds: spectrumHoldsRef.current,
+      });
+      if (message) send(message);
+    }
   };
 
   const runAction = async ({ request, action }) => {
@@ -304,6 +348,7 @@ export function DeviceLinkBridge() {
   // One Measure per displayed frame, at most about 60 a second, and any new history rows.
   useEffect(() => {
     sendHistory();
+    sendPanelData();
     if (performance.now() - lastMeasureAtRef.current < MIN_MEASURE_INTERVAL_MS) return;
     sendMeasure();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sendMeasure` reads `latest`.

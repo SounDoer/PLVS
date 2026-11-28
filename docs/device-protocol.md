@@ -79,6 +79,7 @@ are float32 values, encoded in the shortest lossless width.
 | 9    | ActionResult | PLVS → display | The outcome of an Action                                                             |
 | 10   | DeviceStatus | display → PLVS | Once a second; also the display's heartbeat                                          |
 | 11   | History      | PLVS → display | After Welcome and each new generation (every retained row), then each new row        |
+| 12   | PanelData    | PLVS → display | One heavy panel's frame, at most about 30 a second per panel                         |
 
 The display shows Disconnected after 1 s without a valid message and starts sending Hello again.
 PLVS treats the display as disconnected after 3 s without one, or at once on a port error, and
@@ -94,7 +95,7 @@ side resumes a previous connection.
 | 2   | model       | text         | `"waveshare-esp32-s3-touch-lcd-5"`                      |
 | 3   | deviceId    | text         | `"94:A9:90:F3:F7:78"`, the USB serial number            |
 | 4   | resolution  | [uint, uint] | `[800, 480]`                                            |
-| 5   | modules     | [text]       | `["levelMeter", "stats", "loudness"]`                   |
+| 5   | modules     | [text]       | `["levelMeter", "stats", "loudness", "spectrum"]`       |
 | 6   | maxChannels | uint         | `16`                                                    |
 | 7   | maxPanels   | uint         | `32`                                                    |
 | 8   | frames      | [uint, uint] | Optional: frames received intact and damaged since boot |
@@ -169,6 +170,14 @@ Loudness controls:
 | `reference`   | float or null                     | The active Loudness Profile's reference, LUFS; `null` when the Profile is Off              |
 | `colors`      | {momentary, shortTerm, reference} | Trace and reference colours, resolved from the panel's Theme tokens                        |
 
+Spectrum controls; the curves themselves travel as PanelData:
+
+| Name        | Type                 | Meaning                                                                                  |
+| ----------- | -------------------- | ---------------------------------------------------------------------------------------- |
+| `range`     | {min, max}           | The level range, dB                                                                      |
+| `freqRange` | {min, max}           | The frequency range, Hz, after the panel's linked frequency viewport                     |
+| `colors`    | {primary, secondary} | Line and fill colours from the panel's Theme tokens, the Snapshot variants in a Snapshot |
+
 PLVS mirrors this Workbench's main workspace layout (`src/deviceLink/deviceLayout.js`), not the
 Dock layout: each leaf's active tab, the fullscreen panel alone when there is one, each panel's own
 controls and title, and the split proportions the desktop renders, computed with the desktop's
@@ -199,7 +208,7 @@ before a Clear never reappear, even when a frame was already on its way.
 | 2   | rms        | [float or null]          | Per-channel RMS, dBFS                                                         |
 | 3   | stats      | map uint → float or null | Every stat by id                                                              |
 | 4   | status     | map uint → uint          | Loudness Profile status of judged stats only: 0 pending, 1 ok, 2 warn, 3 fail |
-| 5   | panels     | map uint → map           | Per-panel values by panel id; empty for now                                   |
+| 5   | panels     | map uint → map           | Reserved, empty: per-panel values travel as PanelData                         |
 
 PLVS sends what this Workbench displays, so a Snapshot sends the Snapshot's readings. While
 stopped PLVS sends no Measure and the display keeps the last one. A 2-channel Measure is about
@@ -226,6 +235,42 @@ USB receive path drops overflow silently. Four hours of history arrive in about 
 
 The display keeps four hours of rows, the desktop's longest retention, and forgets them on a new
 generation. Rows between the ones it holds and new ones are stored as unavailable.
+
+### PanelData
+
+What one panel draws for one frame, for panels whose frames are too large to share a Measure.
+PLVS sends at most about 30 a second per panel, the display's useful redraw rate, and the display
+keeps the latest per panel.
+
+| Key | Name       | Type | Meaning                                                    |
+| --- | ---------- | ---- | ---------------------------------------------------------- |
+| 0   | generation | uint | The display drops PanelData of any other generation        |
+| 1   | panel      | uint | The panel id from Config                                   |
+| 2   | data       | map  | Text keys, by module; an absent map leaves the panel empty |
+
+Values are one byte each over the panel's visible range: `0` is the range's minimum, `254` its
+maximum, so that a frame is about half the size of int16 values and several heavy panels fit the
+link together (PLVS-Hardware experiment 04, "Heavy panels").
+
+Spectrum data, prepared by the desktop Spectrum panel's own functions: the band grid's rows after
+tilt, with Max mode's fill edges.
+
+| Name    | Type           | Meaning                                                                           |
+| ------- | -------------- | --------------------------------------------------------------------------------- |
+| `x`     | [float, float] | Horizontal position of the first and last band as a fraction of the plot          |
+| `range` | [float, float] | The level range the values are scaled to                                          |
+| `line`  | bytes          | The primary curve, one value per band                                             |
+| `lineB` | bytes          | The secondary curve (L/R or M/S view); absent otherwise                           |
+| `fill`  | bytes          | Upper edge of the primary fill: peak (Decay) or hold (Hold); absent means `line`  |
+| `fillB` | bytes          | Upper edge of the secondary fill; absent means no secondary fill, as with Max Off |
+
+The band grid is log-uniform, so the display places band `i` of `n` at
+`x[0] + (x[1] − x[0]) · i / (n − 1)`, clamped to the plot, as the desktop clamps bands outside the
+frequency range to its edges. Levels map into the plot between the desktop's pads (10 of 260 at
+the top, 4 at the bottom). A frame whose curve lies wholly below the range is sent without
+`line`, as the desktop draws nothing then. Hold accumulates on the link's side from the same
+function as the panel (`accumulateSpectrumMaxHold`) and resets with the panel's analysis key and
+each generation; clearing the hold by clicking the desktop chart does not reach the display.
 
 ### KeepAlive
 

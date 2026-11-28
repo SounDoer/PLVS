@@ -25,6 +25,7 @@ pub mod kind {
   pub const ACTION_RESULT: u64 = 9;
   pub const DEVICE_STATUS: u64 = 10;
   pub const HISTORY: u64 = 11;
+  pub const PANEL_DATA: u64 = 12;
 }
 
 /// Rows per History message: 3.2 KB of values, within the 4 KB frame limit.
@@ -125,6 +126,15 @@ pub enum Outgoing {
     start: u64,
     momentary: Vec<Option<f64>>,
     short_term: Vec<Option<f64>>,
+  },
+  /// One heavy panel's frame: `data` keeps its text-keyed shape, and each of `curves` (one byte
+  /// per value) becomes a CBOR byte string in the same map.
+  PanelData {
+    generation: u32,
+    panel: u64,
+    data: BTreeMap<String, Json>,
+    #[serde(default)]
+    curves: BTreeMap<String, Vec<u8>>,
   },
 }
 
@@ -304,6 +314,30 @@ impl Outgoing {
           .next()
           .unwrap_or_else(|| int_map(vec![(0, int(u64::from(*generation))), (1, int(*start))]));
         (kind::HISTORY, body)
+      }
+      Outgoing::PanelData {
+        generation,
+        panel,
+        data,
+        curves,
+      } => {
+        let mut entries: Vec<(Value, Value)> = data
+          .iter()
+          .map(|(k, v)| (Value::Text(k.clone()), json_to_cbor(v)))
+          .collect();
+        entries.extend(
+          curves
+            .iter()
+            .map(|(k, bytes)| (Value::Text(k.clone()), Value::Bytes(bytes.clone()))),
+        );
+        (
+          kind::PANEL_DATA,
+          int_map(vec![
+            (0, int(u64::from(*generation))),
+            (1, int(*panel)),
+            (2, Value::Map(entries)),
+          ]),
+        )
       }
       Outgoing::ActionResult {
         request,
@@ -507,6 +541,30 @@ mod tests {
       chunks[0].clone(),
     );
     assert!(bytes.len() + 4 <= 4096, "{} bytes", bytes.len());
+  }
+
+  #[test]
+  fn panel_data_sends_curves_as_byte_strings_beside_its_fields() {
+    let frame: Outgoing = serde_json::from_value(serde_json::json!({
+      "type": "panelData",
+      "generation": 2,
+      "panel": 4,
+      "data": { "x": [0.0, 1.0], "range": [-96, -12] },
+      "curves": { "line": [0, 127, 254] }
+    }))
+    .unwrap();
+    let (kind, body) = frame.to_message();
+    assert_eq!(kind, kind::PANEL_DATA);
+    assert_eq!(uint(field(&body, 1)), Some(4));
+    let data = field(&body, 2).unwrap().as_map().unwrap();
+    let get = |name: &str| {
+      data
+        .iter()
+        .find(|(k, _)| k == &Value::Text(name.into()))
+        .map(|(_, v)| v.clone())
+    };
+    assert_eq!(get("line"), Some(Value::Bytes(vec![0, 127, 254])));
+    assert!(get("x").unwrap().as_array().is_some());
   }
 
   #[test]

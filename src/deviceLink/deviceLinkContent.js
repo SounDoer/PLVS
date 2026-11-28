@@ -10,6 +10,7 @@ import { buildStatsValues, STATS_CANONICAL_ORDER } from "../lib/statsCatalog.js"
 import { loudnessProfileEvaluate } from "../lib/loudnessProfileEvaluate.js";
 import { levelMeterFillStops } from "../lib/levelMeterColors.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
+import { spectrumDeviceControls } from "./deviceSpectrum.js";
 
 /** Fixed stat ids (protocol draft, section 4); new stats take new numbers. */
 export const STAT_IDS = Object.freeze({
@@ -54,7 +55,9 @@ function reading(value) {
 }
 
 /** Modules the display draws. Others keep their place and show as not available yet. */
-export const DEVICE_MODULES = Object.freeze(new Set(["levelMeter", "stats", "loudness"]));
+export const DEVICE_MODULES = Object.freeze(
+  new Set(["levelMeter", "stats", "loudness", "spectrum"])
+);
 
 /**
  * A Level Meter panel's controls for the display, prepared from its PLVS controls: the active
@@ -146,6 +149,7 @@ export function loudnessDeviceControls(
  *   layout: { layout: object, panels: { id: number, panelId: string, moduleId: string, title: string }[] } | { error: string },
  *   getControls: (panelId: string) => object,
  *   getTimeViewport?: (panelId: string) => Record<string, any> | null,
+ *   getFrequencyViewport?: (panelId: string) => Record<string, any> | null,
  *   profileDocument?: object | null,
  *   snapshot?: boolean,
  *   notice?: string | null,
@@ -158,6 +162,7 @@ export function buildDeviceConfig({
   layout,
   getControls,
   getTimeViewport = () => null,
+  getFrequencyViewport = () => null,
   profileDocument = null,
   snapshot = false,
   notice = null,
@@ -180,6 +185,13 @@ export function buildDeviceConfig({
         getControls(panelId),
         getTimeViewport(panelId),
         profileDocument?.referenceLufs ?? null,
+        resolveColor,
+        snapshot
+      );
+    } else if (moduleId === "spectrum") {
+      controls = spectrumDeviceControls(
+        getControls(panelId),
+        getFrequencyViewport(panelId),
         resolveColor,
         snapshot
       );

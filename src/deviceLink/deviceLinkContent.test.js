@@ -27,7 +27,7 @@ describe("buildDeviceConfig", () => {
     panels: [
       { id: 1, panelId: "m", moduleId: "levelMeter", title: "Level Meter" },
       { id: 2, panelId: "s", moduleId: "stats", title: "Stats" },
-      { id: 3, panelId: "sp", moduleId: "spectrum", title: "Spectrum" },
+      { id: 3, panelId: "vs", moduleId: "vectorscope", title: "Vectorscope" },
     ],
   };
   const controlsById = {
@@ -45,14 +45,19 @@ describe("buildDeviceConfig", () => {
   it("sends the translated layout with each panel's own controls", () => {
     expect(config.layout).toBe(layout.layout);
     expect(config.layoutError).toBeNull();
-    const [meter, stats, spectrum] = config.panels;
+    const [meter, stats, vectorscope] = config.panels;
     expect(meter).toMatchObject({ id: 1, module: "levelMeter", title: "Level Meter" });
     expect(meter.controls.mode).toBe("peak");
     expect(meter.controls.range).toEqual({ min: -60, max: 3 });
     // The panel's own visible stats, in its own order.
     expect(stats.controls.metrics).toEqual([13, 3]);
     // Modules the display does not draw keep their place, with only a title.
-    expect(spectrum).toEqual({ id: 3, module: "spectrum", title: "Spectrum", controls: {} });
+    expect(vectorscope).toEqual({
+      id: 3,
+      module: "vectorscope",
+      title: "Vectorscope",
+      controls: {},
+    });
     expect(config.channels).toEqual(["L", "R"]);
   });
 
