@@ -199,6 +199,6 @@
   ],
   "rustVersion": "1.100.0",
   "npmVersions": {
-    "@tauri-apps/cli": "2.12.4"
+    "@tauri-apps/cli": "2.12.6"
   }
 }
