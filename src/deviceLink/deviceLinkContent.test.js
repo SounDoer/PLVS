@@ -30,6 +30,16 @@ describe("buildDeviceConfig", () => {
       { id: 3, panelId: "wf", moduleId: "waveform", title: "Waveform" },
     ],
   };
+  const unknown = buildDeviceConfig({
+    revision: 4,
+    resolveColor,
+    channelLabels: [],
+    layout: {
+      layout: { panel: 1 },
+      panels: [{ id: 1, panelId: "x", moduleId: "future", title: "Future" }],
+    },
+    getControls: () => ({}),
+  });
   const controlsById = {
     m: {},
     s: { statsVisibleIds: ["truePeak", "integrated"], statsOrder: ["truePeak", "integrated"] },
@@ -51,13 +61,10 @@ describe("buildDeviceConfig", () => {
     expect(meter.controls.range).toEqual({ min: -60, max: 3 });
     // The panel's own visible stats, in its own order.
     expect(stats.controls.metrics).toEqual([13, 3]);
+    expect(waveform).toMatchObject({ id: 3, module: "waveform", title: "Waveform" });
+    expect(waveform.controls).toMatchObject({ orientation: "right-to-left", windowSec: 60 });
     // Modules the display does not draw keep their place, with only a title.
-    expect(waveform).toEqual({
-      id: 3,
-      module: "waveform",
-      title: "Waveform",
-      controls: {},
-    });
+    expect(unknown.panels[0]).toEqual({ id: 1, module: "future", title: "Future", controls: {} });
     expect(config.channels).toEqual(["L", "R"]);
   });
 

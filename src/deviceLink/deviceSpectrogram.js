@@ -21,9 +21,10 @@
 import { spectrumRequestKeyFromControls } from "../analysis/analysisRequests.js";
 import { VISUAL_HIST_SAMPLE_SEC } from "../hooks/useLoudnessHistory.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
-import { buildHistoryTimeAxisLabels } from "../math/historyMath.js";
 import { buildYTiltDb, buildYToBand } from "../math/spectrogramMath.js";
 import { buildSpectrogramLut, spectrogramColorFrac } from "../theme/spectrogramColormap.js";
+import { rowAt } from "../lib/historyRow.js";
+import { deviceHistoryWindow } from "./deviceHistoryWindow.js";
 
 /** Vertical bins per row. */
 export const SPECTROGRAM_BINS = 256;
@@ -40,21 +41,15 @@ const PLOT_INSET_X = 40 + 12;
  */
 export function spectrogramDeviceControls(panelControls, timeViewport, frequencyViewport) {
   const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
-  const windowSec = spectrogramWindowSec(controls, timeViewport);
+  const { windowSec, offsetSec, timeTicks } = deviceHistoryWindow(panelControls, timeViewport);
   return {
     mode: controls.spectrogramMode,
     orientation: controls.spectrogramOrientation,
     windowSec,
+    offsetSec,
     freqRange: spectrogramFrequencyRange(controls, frequencyViewport),
-    // The desktop's time axis, oldest first; the display shows the live end (no scroll-back).
-    timeTicks: buildHistoryTimeAxisLabels(0, windowSec),
+    timeTicks,
   };
-}
-
-function spectrogramWindowSec(controls, timeViewport) {
-  return Number.isFinite(timeViewport?.windowSec)
-    ? timeViewport.windowSec
-    : controls.historyWindowSec;
 }
 
 function spectrogramFrequencyRange(controls, frequencyViewport) {
@@ -94,6 +89,18 @@ export function createSpectrogramStreams() {
   };
 }
 
+/** How many of the history's rows have a timestamp at or before `ms` (rows are in time order). */
+function rowsUpTo(history, ms) {
+  let lo = 0;
+  let hi = history.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (history.timestampAt(mid) <= ms) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
 /** The 256 colour steps of one row. */
 function encodeRow(row, lookup, floor) {
   const out = new Array(SPECTROGRAM_BINS);
@@ -115,6 +122,7 @@ function encodeRow(row, lookup, floor) {
  *   timeViewport?: Record<string, any> | null,
  *   frequencyViewport?: Record<string, any> | null,
  *   getHistory: (key: string) => any,
+ *   masterHistory?: any,
  *   paletteStops?: any,
  *   streams: ReturnType<typeof createSpectrogramStreams>,
  *   layoutRevision?: number,
@@ -128,6 +136,7 @@ export function buildDeviceSpectrogramRows({
   timeViewport = null,
   frequencyViewport = null,
   getHistory,
+  masterHistory = null,
   paletteStops = null,
   streams,
   layoutRevision = 0,
@@ -142,7 +151,7 @@ export function buildDeviceSpectrogramRows({
   const floor = controls.spectrogramDbFloor;
   const tilt = controls.spectrumTiltDbPerOctave;
   const range = spectrogramFrequencyRange(controls, frequencyViewport);
-  const windowSec = spectrogramWindowSec(controls, timeViewport);
+  const { windowSec, offsetSamples } = deviceHistoryWindow(effectivePanelControls, timeViewport);
   // Each Config rebuilds the display's charts, and a layout change can give this panel another
   // id with a stale queue on the display, so every layout revision starts a new epoch: the window
   // is backfilled whole (at most about 800 rows) instead of replayed from what the display kept.
@@ -155,6 +164,7 @@ export function buildDeviceSpectrogramRows({
     range.min,
     range.max,
     windowSec,
+    offsetSamples,
     bands.length,
   ].join("|");
   const stream = streams.get(panel, identity);
@@ -164,7 +174,16 @@ export function buildDeviceSpectrogramRows({
   }
 
   const first = history.retainedStartSequence ?? 0;
-  const end = first + history.length;
+  // Scrolled back, the desktop ends the window at the meter-history row that many rows before the
+  // newest (`spectrogramTimeWindow`); rows after it wait until the window reaches them.
+  let end = first + history.length;
+  if (offsetSamples > 0) {
+    const masterTotal = masterHistory?.length ?? 0;
+    const newestMs = Number(rowAt(masterHistory, masterTotal - 1 - offsetSamples)?.timestampMs);
+    if (!Number.isFinite(newestMs)) return [];
+    end = first + rowsUpTo(history, newestMs);
+    if (end === first) return [];
+  }
   // The engine emits rows about every 48 ms rather than the nominal 40 ms: measure the period from
   // the history, so the backfill covers the window and no more.
   const span =

@@ -10,11 +10,12 @@ import { buildStatsValues, STATS_CANONICAL_ORDER } from "../lib/statsCatalog.js"
 import { loudnessProfileEvaluate } from "../lib/loudnessProfileEvaluate.js";
 import { levelMeterFillStops } from "../lib/levelMeterColors.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
-import { buildHistoryTimeAxisLabels } from "../math/historyMath.js";
+import { deviceHistoryWindow } from "./deviceHistoryWindow.js";
 import { spectrogramDeviceControls } from "./deviceSpectrogram.js";
 import { spectrumDeviceControls } from "./deviceSpectrum.js";
 import { stereoMapDeviceControls } from "./deviceStereoMap.js";
 import { vectorscopeDeviceControls } from "./deviceVectorscope.js";
+import { waveformDeviceControls } from "./deviceWaveform.js";
 
 /** Fixed stat ids (protocol draft, section 4); new stats take new numbers. */
 export const STAT_IDS = Object.freeze({
@@ -68,6 +69,7 @@ export const DEVICE_MODULES = Object.freeze(
     "stereo-map",
     "vectorscope",
     "spectrogram",
+    "waveform",
   ])
 );
 
@@ -134,16 +136,15 @@ export function loudnessDeviceControls(
 ) {
   const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
   const suffix = snapshot ? "-snap" : "";
-  const windowSec = Number.isFinite(timeViewport?.windowSec)
-    ? timeViewport.windowSec
-    : controls.historyWindowSec;
+  const { windowSec, offsetSec, timeTicks } = deviceHistoryWindow(panelControls, timeViewport);
   return {
     orientation: controls.loudnessOrientation,
     range: { min: controls.loudnessYMinDb, max: controls.loudnessYMaxDb },
     layers: [...(controls.loudnessHistoryVisibleLayerIds ?? [])],
     windowSec,
-    // The desktop's time axis, oldest first; the display shows the live end (no scroll-back).
-    timeTicks: buildHistoryTimeAxisLabels(0, windowSec),
+    // How far the desktop is scrolled back from the live end; the display ends its window there.
+    offsetSec,
+    timeTicks,
     reference: Number.isFinite(referenceLufs) ? referenceLufs : null,
     colors: {
       momentary: resolveColor(`var(--ui-loudness-momentary${suffix})`),
@@ -208,6 +209,13 @@ export function buildDeviceConfig({
         getControls(panelId),
         getTimeViewport(panelId),
         getFrequencyViewport(panelId)
+      );
+    } else if (moduleId === "waveform") {
+      controls = waveformDeviceControls(
+        getControls(panelId),
+        getTimeViewport(panelId),
+        resolveColor,
+        snapshot
       );
     } else if (moduleId === "vectorscope") {
       controls = vectorscopeDeviceControls(getControls(panelId), resolveColor, snapshot);

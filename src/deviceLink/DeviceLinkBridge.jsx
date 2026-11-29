@@ -31,6 +31,7 @@ import {
   planDeviceAction,
 } from "./deviceLinkContent.js";
 import { buildDeviceSpectrogramRows, createSpectrogramStreams } from "./deviceSpectrogram.js";
+import { buildDeviceWaveformRows, createWaveformStreams } from "./deviceWaveform.js";
 import { buildDeviceSpectrum, createSpectrumHolds } from "./deviceSpectrum.js";
 import { buildDeviceStereoMap } from "./deviceStereoMap.js";
 import {
@@ -112,6 +113,7 @@ export function DeviceLinkBridge() {
   if (spectrumHoldsRef.current === null) spectrumHoldsRef.current = createSpectrumHolds();
   // Spectrogram streams: recreated on every connection, so a fresh display gets a full backfill.
   const spectrogramStreamsRef = useRef(createSpectrogramStreams());
+  const waveformStreamsRef = useRef(createWaveformStreams());
   const polarStatesRef = useRef(null);
   if (polarStatesRef.current === null) polarStatesRef.current = createPolarStates();
   const correlationFiltersRef = useRef(null);
@@ -270,8 +272,26 @@ export function DeviceLinkBridge() {
           frequencyViewport: resolveAxisViewport(now.workspace, panelId, "frequency"),
           // The panel's 40 ms rows, as the panel reads them (getSpectrogramSnapsForKey).
           getHistory: (key) => routing.intakeRef.current?.getSpectrogramSnapsForKey?.(key),
+          // The meter history whose rows end the window when scrolled back.
+          masterHistory: now.histSourceList,
           paletteStops: now.spectrogramPaletteStops,
           streams: spectrogramStreamsRef.current,
+          layoutRevision: configRevisionRef.current,
+          frameWidth: frameWidthsRef.current.get(id),
+        });
+        for (const message of messages) send(message);
+        continue;
+      }
+      if (moduleId === "waveform") {
+        // The meter history the panel buckets (histSourceList), at the panel's own window.
+        const messages = buildDeviceWaveformRows({
+          generation: now.generation,
+          panel: id,
+          panelControls: getPanelControls(now.workspace, panelId),
+          timeViewport: resolveAxisViewport(now.workspace, panelId, "time"),
+          history: now.histSourceList,
+          channelCount: now.channelLabels.length,
+          streams: waveformStreamsRef.current,
           layoutRevision: configRevisionRef.current,
           frameWidth: frameWidthsRef.current.get(id),
         });
@@ -376,6 +396,7 @@ export function DeviceLinkBridge() {
           sendMeasure();
           historySentRef.current = { history: null, generation: 0, next: 0 };
           spectrogramStreamsRef.current = createSpectrogramStreams();
+          waveformStreamsRef.current = createWaveformStreams();
           sendHistory();
         } else if (["disconnected", "searching", "opened", "incompatible"].includes(event.state)) {
           connectedRef.current = false;

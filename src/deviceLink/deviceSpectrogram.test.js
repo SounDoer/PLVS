@@ -126,6 +126,24 @@ describe("buildDeviceSpectrogramRows", () => {
   });
 });
 
+describe("buildDeviceSpectrogramRows scrolled back", () => {
+  it("sends rows only up to the meter-history row the window ends at", () => {
+    // Meter rows every 100 ms from 5000 ms; scrolled back 1 s, the window ends at 5000 + 100·(29 − 10).
+    const master = Array.from({ length: 30 }, (_, i) => ({ timestampMs: 5000 + 100 * i }));
+    const messages = buildDeviceSpectrogramRows({
+      generation: 1,
+      panel: 6,
+      effectivePanelControls: controls(),
+      timeViewport: { windowSec: 5, offsetSec: 1 },
+      getHistory: () => history(70),
+      masterHistory: master,
+      streams: createSpectrogramStreams(),
+    });
+    // Spectrogram rows every 48 ms from 5000 ms: rows 0–39 are at or before 6900 ms.
+    expect(backfillOf(messages).seqs[0]).toBe(39);
+  });
+});
+
 describe("spectrogramDeviceControls", () => {
   it("follows the linked time and frequency viewports", () => {
     const sent = spectrogramDeviceControls(controls(), { windowSec: 30 }, { min: 50, max: 8000 });

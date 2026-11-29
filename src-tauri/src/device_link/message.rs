@@ -31,6 +31,9 @@ pub mod kind {
 
 /// Bytes of rows (and palette) per PanelRows message, within the 4 KB frame limit.
 const PANEL_ROWS_BUDGET: usize = 3200;
+/// Rows per PanelRows message at most: the display reads up to 32 sequence numbers (small rows,
+/// such as the Waveform's, would otherwise fill a message with hundreds).
+const PANEL_ROWS_MAX: usize = 32;
 
 /// Rows per History message: 3.2 KB of values, within the 4 KB frame limit.
 pub const HISTORY_CHUNK_ROWS: usize = 800;
@@ -182,7 +185,9 @@ pub fn panel_rows_chunks(
   let mut palette = palette;
   while from < count || (chunks.is_empty() && palette.is_some()) {
     let budget = PANEL_ROWS_BUDGET - palette.map_or(0, |p| p.len().min(PANEL_ROWS_BUDGET / 2));
-    let take = (budget / row_bytes).max(1).min(count - from);
+    let take = (budget / row_bytes)
+      .clamp(1, PANEL_ROWS_MAX)
+      .min(count - from);
     let to = from + take;
     let mut body = vec![
       (0, int(u64::from(generation))),
@@ -726,6 +731,13 @@ mod tests {
     assert_eq!(
       panel_rows_chunks(3, 4, 5, &[], &[], row_bytes, &[], Some(&palette)).len(),
       1
+    );
+    // Small rows (a Waveform's, 4 bytes) stop at the 32 sequence numbers the display reads.
+    let small: Vec<u64> = (0..100).collect();
+    let small_chunks = panel_rows_chunks(3, 4, 5, &small, &[], 4, &vec![0u8; 400], None);
+    assert_eq!(
+      small_chunks.iter().map(rows_in).collect::<Vec<_>>(),
+      [32, 32, 32, 4]
     );
   }
 

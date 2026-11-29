@@ -89,19 +89,19 @@ side resumes a previous connection.
 
 ### Hello
 
-| Key | Name        | Type         | Example                                                                                       |
-| --- | ----------- | ------------ | --------------------------------------------------------------------------------------------- |
-| 0   | protocol    | uint         | `1`                                                                                           |
-| 1   | firmware    | text         | `"0.4.0"`                                                                                     |
-| 2   | model       | text         | `"waveshare-esp32-s3-touch-lcd-5"`                                                            |
-| 3   | deviceId    | text         | `"94:A9:90:F3:F7:78"`, the USB serial number                                                  |
-| 4   | resolution  | [uint, uint] | `[800, 480]`                                                                                  |
-| 5   | modules     | [text]       | `["levelMeter", "stats", "loudness", "spectrum", "stereo-map", "vectorscope", "spectrogram"]` |
-| 6   | maxChannels | uint         | `16`                                                                                          |
-| 7   | maxPanels   | uint         | `32`                                                                                          |
-| 8   | frames      | [uint, uint] | Optional: frames received intact and damaged since boot                                       |
-| 9   | maxNodes    | uint         | `64`, layout nodes, panels and splits together                                                |
-| 10  | maxChildren | uint         | `8`, children of one split                                                                    |
+| Key | Name        | Type         | Example                                                                                                   |
+| --- | ----------- | ------------ | --------------------------------------------------------------------------------------------------------- |
+| 0   | protocol    | uint         | `1`                                                                                                       |
+| 1   | firmware    | text         | `"0.4.0"`                                                                                                 |
+| 2   | model       | text         | `"waveshare-esp32-s3-touch-lcd-5"`                                                                        |
+| 3   | deviceId    | text         | `"94:A9:90:F3:F7:78"`, the USB serial number                                                              |
+| 4   | resolution  | [uint, uint] | `[800, 480]`                                                                                              |
+| 5   | modules     | [text]       | `["levelMeter", "stats", "loudness", "spectrum", "stereo-map", "vectorscope", "spectrogram", "waveform"]` |
+| 6   | maxChannels | uint         | `16`                                                                                                      |
+| 7   | maxPanels   | uint         | `32`                                                                                                      |
+| 8   | frames      | [uint, uint] | Optional: frames received intact and damaged since boot                                                   |
+| 9   | maxNodes    | uint         | `64`, layout nodes, panels and splits together                                                            |
+| 10  | maxChildren | uint         | `8`, children of one split                                                                                |
 
 The display reports its own resolution and layout limits, and PLVS checks its layout against them
 rather than assuming any one display. A display that omits keys 7, 9 or 10 is taken to allow 8
@@ -168,6 +168,8 @@ Loudness controls:
 | `range`       | {min, max}                        | The y range, LUFS                                                                          |
 | `layers`      | [text]                            | Visible layers: `momentary`, `shortTerm`, `ref`                                            |
 | `windowSec`   | float                             | The window the desktop panel shows, after its linked time viewport (`resolveAxisViewport`) |
+| `offsetSec`   | float                             | How far that window is scrolled back from the live end; the display ends its window there  |
+| `timeTicks`   | [text]                            | The desktop's time-axis labels for that window, oldest first                               |
 | `reference`   | float or null                     | The active Loudness Profile's reference, LUFS; `null` when the Profile is Off              |
 | `colors`      | {momentary, shortTerm, reference} | Trace and reference colours, resolved from the panel's Theme tokens                        |
 
@@ -193,9 +195,24 @@ Vectorscope controls: `mode` (`lissajous`, `polarSample` or `polarLevel`) and `c
 variant in a Snapshot.
 
 Spectrogram controls: `mode` (`heatmap`, `lines` or `surface`; the display draws the heatmap so
-far), `orientation` (the display draws `right-to-left` and `left-to-right` so far), `windowSec`
-after the linked time viewport, and `freqRange` after the linked frequency viewport. The rows
+far), `orientation` (the display draws `right-to-left` and `left-to-right` so far), `windowSec`,
+`offsetSec` and `timeTicks` as the Loudness panel's, and `freqRange` after the linked frequency
+viewport. The rows
 themselves travel as PanelRows.
+
+Waveform controls: `orientation` (the display draws `right-to-left` and `left-to-right` so far),
+`windowSec`, `offsetSec` and `timeTicks` as the Loudness panel's, and `colors` {`trace`}, the Snapshot
+variant in a Snapshot. Lanes follow the Config's `channels`. Frequency Color and Centroid are not
+drawn yet. The envelope travels as PanelRows.
+
+History panels (Loudness, Spectrogram, Waveform) follow the desktop's window, including a
+scroll-back from the live end (`src/deviceLink/deviceHistoryWindow.js`). The window and offset are
+whole history rows (100 ms), as `getHistoryViewport` takes them. The desktop also clamps the
+offset so its window never starts before the oldest row; the display takes the offset as set, so
+after a Clear while scrolled back it shows an empty stretch until the history is long enough. The
+Loudness chart ends its window `offsetSec` before the newest History row. Spectrogram and Waveform
+rows are chosen by PLVS for that window: Spectrogram rows up to the meter-history row the window
+ends at (`spectrogramTimeWindow`), Waveform buckets from `sliceWaveformSubHistory` with the offset.
 
 PLVS mirrors this Workbench's main workspace layout (`src/deviceLink/deviceLayout.js`), not the
 Dock layout: each leaf's active tab, the fullscreen panel alone when there is one, each panel's own
@@ -335,8 +352,8 @@ dots at `1 − age / persistenceMs` opacity, age measured from the newest row, a
 
 ### PanelRows
 
-History rows of one panel, for panels that draw a history of large rows. Only the Spectrogram
-uses it so far.
+History rows of one panel, for panels that draw a scrolling history: the Spectrogram and the
+Waveform. A message carries at most 32 rows.
 
 | Key | Name       | Type   | Meaning                                                                                |
 | --- | ---------- | ------ | -------------------------------------------------------------------------------------- |
@@ -378,6 +395,17 @@ back to the previous row unless the two are more than 2.5 periods apart (48 ms, 
 that is longer); those columns stay blank, as the desktop leaves gaps transparent. A backfill row
 older than everything placed extends the left end the same way: the row it precedes fills the
 columns between them.
+
+Waveform rows are the panel's own buckets (`sliceWaveformSubHistory` over the meter history at the
+panel's window): one row per pixel column of the panel's plot on the display (its frame width less
+52 px), holding each channel's min and max as signed bytes, ±127 being full scale, so `rowBytes`
+is twice the channel count (at most 8 channels). A row's sequence number is the bucket's absolute
+index: bucket `k` always covers the same history, so the display puts it in column `k mod width`
+and the envelope scrolls by whole columns. Rows carry no `times`. The newest bucket is usually
+still filling, so PLVS sends it again with each new history row until a later bucket starts; the
+display overwrites a bucket it already has and blanks any it skips. A new epoch (connect,
+generation, Config, window, channel count or plot width) backfills the window newest first, like
+the Spectrogram's.
 
 ### KeepAlive
 
