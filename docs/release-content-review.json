@@ -3,8 +3,8 @@
   "version": "0.27.2",
   "baselineTag": "v0.27.1",
   "baselineRevision": "0417154784f977a8a511ca319ca3d2bac169da2e",
-  "candidateRevision": "fc0a13e1d26c12dc85aeee85d23108bb999c9599",
-  "contentSha256": "9e34f6b894bc9e68414faec7eaf6ef817c1086928e9fb88b0f083513bca00d9d",
+  "candidateRevision": "9ba3d7002741d89ae26c8ba1b52b66ca53e901da",
+  "contentSha256": "6192fede857e3a566362acd64f91b492c0f113b3d4b3efbf88d935c3d193853d",
   "websiteSourceSha": "ba26b80053552f98162330c136e969c1246adfd1",
   "reviews": {
     "userGuide": {
@@ -14,7 +14,8 @@
         "Compared docs/user/system-settings.md, workspace.md, and cli.md with useTray.js, TrayWorkbenchPanel.jsx, tray_workbench_panel.rs, and the tray command manifest. Windows and macOS have themed panels; Linux uses its native tray host.",
         "Compared getting-started.md, file-mode.md, signal-source.md, and troubleshooting.md with UpdatePreferencesControls.jsx, FileAnalysisSummary.jsx, and the Live retry and Sources navigation changes.",
         "Compared the post-review tray fixes with system-settings.md and docs/agent-control/tray.md. Geometry tests cover positioning beside both taskbar edges. Frontend regression tests cover pending and themed layouts, refusing outgoing picker clicks, and reporting the actual main-menu bounds when a picker cannot fit.",
-        "The isolated macOS Tray acceptance passed twice at 60898af1 and again at fc0a13e1 on macOS 15.6.1, including picker navigation, screenshots, stale guard rejection, Locate, and peer Workbench ownership. See artifacts/agent-control-tray/v0.27.2-group-guard/tray-platform-contract.json. Native Windows side-taskbar placement was checked with synthetic geometry."
+        "The isolated macOS Tray acceptance passed twice at 60898af1 and again at fc0a13e1 on macOS 15.6.1, including picker navigation, screenshots, stale guard rejection, Locate, and peer Workbench ownership. See artifacts/agent-control-tray/v0.27.2-group-guard/tray-platform-contract.json. Native Windows side-taskbar placement was checked with synthetic geometry.",
+        "Final follow-up 9ba3d700 restores the last displayed navigation after a native layout error. The regression test retries the same Source group after that error."
       ]
     },
     "readme": {
@@ -29,9 +30,9 @@
       "rationale": "Homepage feature claims still apply. The release publishes the updated Guide and download links. The privacy review found no change requiring policy edits or a new effective date.",
       "evidence": [
         "Compared the live publication marker and PLVS-Website homepage at ba26b80053552f98162330c136e969c1246adfd1. Exported the candidate Guide, Catalogue, and policy. All 51 website tests passed, 38 HTML pages built, and the candidate homepage points to the v0.27.2 downloads.",
-        "Reviewed data handling from v0.27.1 (0417154784f977a8a511ca319ca3d2bac169da2e) through fc0a13e1d26c12dc85aeee85d23108bb999c9599. Compared Cargo.toml, update_runtime.rs, update_worker.rs, the Linux installer, and tauri.conf.json. The registry plugin replaces local cache restoration and package verification; the existing GitHub endpoint, consent, request data, local retention, and staged package deletion still match the policy.",
+        "Reviewed data handling from v0.27.1 (0417154784f977a8a511ca319ca3d2bac169da2e) through 9ba3d7002741d89ae26c8ba1b52b66ca53e901da. Compared Cargo.toml, update_runtime.rs, update_worker.rs, the Linux installer, and tauri.conf.json. The registry plugin replaces local cache restoration and package verification; the existing GitHub endpoint, consent, request data, local retention, and staged package deletion still match the policy.",
         "Reviewed CrashReportDialog.jsx and its existing Send, Later, and discard handlers. The dialog layout and default focus change while explicit consent, payload, recipient, queue retention, and deletion remain as disclosed. Tray control adds local Workbench commands. The release adds no feedback, crash-report, or newsletter service changes. The privacy record check passed for the policy effective 2026-11-25.",
-        "Rebuilt the site after the final change to the Guide at 257654e7. All 51 tests passed and 38 pages built. Reviewed the remaining delta to fc0a13e1 through the native tray code, local Tray command handler, and acceptance harness. The files in that delta do not change website inputs, data flows, or policy."
+        "Rebuilt the site after the final change to the Guide at 257654e7. All 51 tests passed and 38 pages built. Reviewed the remaining delta to 9ba3d700 through the native tray code, local Tray command handler, and acceptance harness. The files in that delta do not change website inputs, data flows, or policy."
       ]
     },
     "screenshots": {
