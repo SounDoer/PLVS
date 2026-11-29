@@ -87,6 +87,25 @@ it("reports a new render when a theme changes without resizing the tray", async 
   );
 });
 
+it("reports the visible main menu when a picker cannot fit", async () => {
+  const { publish } = await openTray();
+  await publish([source("Automatic")]);
+  vi.mocked(invoke).mockResolvedValueOnce({ main: mainBounds, side: null });
+  fireEvent.click(screen.getByRole("button", { name: "Source" }));
+  await waitFor(() =>
+    expect(vi.mocked(emitTo).mock.calls.at(-1)?.[2]).toMatchObject({
+      kind: "rendered",
+      navigation: {},
+      rect: { width: mainBounds.width, height: mainBounds.height },
+    })
+  );
+  const navigation = /** @type {{ navigation: { pickerKey?: string } }} */ (
+    vi.mocked(emitTo).mock.calls.at(-1)?.[2]
+  ).navigation;
+  expect(navigation.pickerKey).toBeUndefined();
+  expect(screen.queryByRole("region", { name: "Source" })).toBeNull();
+});
+
 function source(checked) {
   const choice = (text) => ({
     kind: "check",
@@ -316,6 +335,11 @@ it("keeps the visible picker and group unchanged until their replacement layout 
   fireEvent.click(screen.getByRole("button", { name: "Preset" }));
   expect(screen.getByRole("region", { name: "Source" })).toBe(side);
   expect(screen.queryByRole("region", { name: "Preset" })).toBeNull();
+  fireEvent.click(within(side).getByRole("button", { name: "Speakers" }));
+  expect(emitTo).not.toHaveBeenCalledWith("main", TRAY_WORKBENCH_ACTION, {
+    kind: "activate",
+    key: "Speakers",
+  });
   await finishPickerLayout();
   expect(screen.getByRole("region", { name: "Preset" })).toBe(side);
   expect(screen.queryByRole("region", { name: "Source" })).toBeNull();

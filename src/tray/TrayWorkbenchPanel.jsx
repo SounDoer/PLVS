@@ -477,7 +477,7 @@ export function TrayWorkbenchPanel() {
   ]);
 
   useEffect(() => {
-    if (!layoutReady || (placement.pickerKey && !placement.layout.side)) return;
+    if (!layoutReady) return;
     let active = true;
     async function reportLayout() {
       const { layout, presentation, branchKey, pickerKey, groupKeys } = placement;
@@ -490,7 +490,7 @@ export function TrayWorkbenchPanel() {
           kind: "rendered",
           presentation,
           layoutRevision: placement.layoutRevision,
-          navigation: { branchKey, pickerKey, groupKeys },
+          navigation: layout.side ? { branchKey, pickerKey, groupKeys } : { branchKey },
           rect: trayCaptureRect(layout),
           viewport: layout.viewport ?? { width: window.innerWidth, height: window.innerHeight },
           devicePixelRatio: window.devicePixelRatio,
@@ -622,7 +622,9 @@ export function TrayWorkbenchPanel() {
                   };
                 })
               }
-              onAction={request}
+              onAction={(item) => {
+                if (layoutReady) void request(item);
+              }}
             />
           </div>
         </section>
