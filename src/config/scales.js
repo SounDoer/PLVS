@@ -68,19 +68,18 @@ export function rangedHistY(v, viewH = 220, min, max) {
   return viewH * rangedFromTopFrac(v, min, max);
 }
 
-/** Spectrum viewBox height 260; dB→y uses top/bottom padding so max dB does not hug the SVG edge */
+/**
+ * Spectrum viewBox height 260. The dB range maps onto the full height, as every other panel maps
+ * its range: the top of the range is the plot's top edge. Padding it inward once kept a curve at
+ * the maximum off the edge, but it put the end ticks inside the plot while the axis pins their
+ * labels to the edges, so the top label and its grid line stood apart.
+ */
 export const SPEC_VIEW_H = 260;
-/** Top padding inside viewBox (px); max dB maps to this y, not 0 */
-export const SPEC_VIEW_TOP_PAD = 10;
-/** Bottom padding inside viewBox (px) */
-export const SPEC_VIEW_BOTTOM_PAD = 4;
 export const SPEC_DB_MAX = -12;
 export const SPEC_DB_RANGE = 84;
 export const SPEC_DB_MIN = SPEC_DB_MAX - SPEC_DB_RANGE;
 export const SPECTROGRAM_DB_MAX = 0;
 export const SPECTROGRAM_DB_MIN = -84;
-/** Plot height for dB→y (viewBox height minus vertical padding) */
-export const SPEC_PLOT_H = SPEC_VIEW_H - SPEC_VIEW_TOP_PAD - SPEC_VIEW_BOTTOM_PAD;
 
 /** React Spectrum: default FFT→RTA display params (not theme tokens; see App tick) */
 export const SPECTRUM_SETTINGS = {
@@ -108,7 +107,7 @@ function normalizeSpectrumRange(range = {}) {
  */
 function projectDb(d, yMinDb, yMaxDb, yRangeDb) {
   const dd = Math.max(yMinDb, Math.min(yMaxDb, Number.isFinite(d) ? d : yMinDb));
-  return SPEC_VIEW_H - SPEC_VIEW_BOTTOM_PAD - ((dd - yMinDb) / yRangeDb) * SPEC_PLOT_H;
+  return SPEC_VIEW_H - ((dd - yMinDb) / yRangeDb) * SPEC_VIEW_H;
 }
 
 /**

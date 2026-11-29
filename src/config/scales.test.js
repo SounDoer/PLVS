@@ -12,8 +12,6 @@ import {
   spectrumDbToTopFrac,
   buildSpectrumYTicks,
   SPEC_VIEW_H,
-  SPEC_VIEW_TOP_PAD,
-  SPEC_VIEW_BOTTOM_PAD,
   freqToXFrac,
   rangedFreqToXFrac,
   rangedFreqToYFrac,
@@ -53,24 +51,21 @@ describe("loudnessFromTopFrac", () => {
 });
 
 describe("spectrumDbToYViewBox", () => {
-  it("-12 dB maps below viewBox top by SPEC_VIEW_TOP_PAD", () =>
-    expect(spectrumDbToYViewBox(-12)).toBe(SPEC_VIEW_TOP_PAD));
-  it("-96 dB maps above viewBox bottom by SPEC_VIEW_BOTTOM_PAD", () => {
-    expect(spectrumDbToYViewBox(-96)).toBe(SPEC_VIEW_H - SPEC_VIEW_BOTTOM_PAD);
+  // The range maps onto the full height, edge to edge, as every other panel's range does.
+  it("-12 dB maps to the viewBox top", () => expect(spectrumDbToYViewBox(-12)).toBe(0));
+  it("-96 dB maps to the viewBox bottom", () => {
+    expect(spectrumDbToYViewBox(-96)).toBe(SPEC_VIEW_H);
   });
-  it("clamps values above -12 dB", () => expect(spectrumDbToYViewBox(10)).toBe(SPEC_VIEW_TOP_PAD));
+  it("clamps values above -12 dB", () => expect(spectrumDbToYViewBox(10)).toBe(0));
   it("clamps values below -96 dB", () => {
-    expect(spectrumDbToYViewBox(-200)).toBe(SPEC_VIEW_H - SPEC_VIEW_BOTTOM_PAD);
+    expect(spectrumDbToYViewBox(-200)).toBe(SPEC_VIEW_H);
   });
-  it("-54 dB maps to vertical midpoint of plot band", () => {
-    const midY = SPEC_VIEW_TOP_PAD + (SPEC_VIEW_H - SPEC_VIEW_TOP_PAD - SPEC_VIEW_BOTTOM_PAD) / 2;
-    expect(spectrumDbToYViewBox(-54)).toBeCloseTo(midY);
+  it("-54 dB maps to the vertical midpoint", () => {
+    expect(spectrumDbToYViewBox(-54)).toBeCloseTo(SPEC_VIEW_H / 2);
   });
   it("supports a custom display range", () => {
-    expect(spectrumDbToYViewBox(-24, { yMaxDb: -24, yRangeDb: 60 })).toBe(SPEC_VIEW_TOP_PAD);
-    expect(spectrumDbToYViewBox(-84, { yMaxDb: -24, yRangeDb: 60 })).toBe(
-      SPEC_VIEW_H - SPEC_VIEW_BOTTOM_PAD
-    );
+    expect(spectrumDbToYViewBox(-24, { yMaxDb: -24, yRangeDb: 60 })).toBe(0);
+    expect(spectrumDbToYViewBox(-84, { yMaxDb: -24, yRangeDb: 60 })).toBe(SPEC_VIEW_H);
   });
 });
 
@@ -87,13 +82,11 @@ describe("spectrumDbToYProjector", () => {
 });
 
 describe("spectrumDbToTopFrac", () => {
-  it("-12 dB maps to fraction of viewBox height at top pad", () => {
-    expect(spectrumDbToTopFrac(-12)).toBeCloseTo(SPEC_VIEW_TOP_PAD / SPEC_VIEW_H);
+  it("-12 dB maps to the top edge", () => {
+    expect(spectrumDbToTopFrac(-12)).toBeCloseTo(0);
   });
-  it("-96 dB maps to fraction just below full height", () => {
-    expect(spectrumDbToTopFrac(-96)).toBeCloseTo(
-      (SPEC_VIEW_H - SPEC_VIEW_BOTTOM_PAD) / SPEC_VIEW_H
-    );
+  it("-96 dB maps to the bottom edge", () => {
+    expect(spectrumDbToTopFrac(-96)).toBeCloseTo(1);
   });
   it("consistent with spectrumDbToYViewBox", () => {
     expect(spectrumDbToTopFrac(-40)).toBeCloseTo(spectrumDbToYViewBox(-40) / SPEC_VIEW_H);

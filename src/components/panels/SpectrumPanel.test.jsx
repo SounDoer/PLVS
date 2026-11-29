@@ -311,7 +311,7 @@ describe("SpectrumPanel", () => {
     );
 
     const primary = container.querySelector('path[stroke="var(--ui-spectrum-primary)"]');
-    expect(primary?.getAttribute("d")).toBe("M 0.00 10.00 L 1000.00 256.00");
+    expect(primary?.getAttribute("d")).toBe("M 0.00 0.00 L 1000.00 260.00");
   });
 
   it("uses the panel Y-axis controls when rebuilding the live curve", () => {
@@ -326,7 +326,7 @@ describe("SpectrumPanel", () => {
     );
 
     const primary = container.querySelector('path[stroke="var(--ui-spectrum-primary)"]');
-    expect(primary?.getAttribute("d")).toBe("M 0.00 10.00 L 1000.00 256.00");
+    expect(primary?.getAttribute("d")).toBe("M 0.00 0.00 L 1000.00 260.00");
   });
 
   it("rebuilds peak-hold fill with the selected Y range when peak dB data is present", () => {
@@ -342,7 +342,7 @@ describe("SpectrumPanel", () => {
     );
 
     const fill = container.querySelector('[data-spectrum-max-fill="primary"]');
-    expect(fill?.getAttribute("d")).toBe("M 0.00 10.00 L 1000.00 256.00 L 1000 260 L 0 260 Z");
+    expect(fill?.getAttribute("d")).toBe("M 0.00 0.00 L 1000.00 260.00 L 1000 260 L 0 260 Z");
   });
 
   it("does not render the curve legend inside the chart area", () => {
@@ -714,7 +714,7 @@ describe("SpectrumPanel", () => {
       )
     );
 
-    expect(primaryPath(container)).toBe("M 0.00 10.00 L 1000.00 10.00");
+    expect(primaryPath(container)).toBe("M 0.00 0.00 L 1000.00 0.00");
   });
 
   it("cancels pending hold smoothing when the pointer moves before the hold delay", () => {
