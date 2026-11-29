@@ -142,6 +142,8 @@ guides mark the edges of the displayed dB range.
 Spectrum area fills use a fixed opacity gradient from 20% at the top to 2% at the bottom. The same
 pair applies to Primary, Secondary, and Snapshot fills in Workspace and Dock.
 When the maximum trace lies on the lower limit, a thin line marks it at the edge.
+Click the visible **Max Hold** contour to clear the held peaks. Clicking the plot away from the
+contour uses the panel's normal Snapshot action when available.
 
 ## Spectrogram
 

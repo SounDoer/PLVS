@@ -831,10 +831,14 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
       peak: buildSpectrumContour(panelSpectrumCenters, panelSpectrumPeakDb, spectrumRange),
       peakB: buildSpectrumContour(panelSpectrumCenters, panelSpectrumPeakDbB, spectrumRange),
       maxHold: maxHoldEnabled
-        ? buildSpectrumContour(panelSpectrumCenters, maxHoldDb ?? [], spectrumRange)
+        ? buildSpectrumContour(panelSpectrumCenters, maxHoldDb ?? [], spectrumRange, {
+            includeHitEdge: clearMaxHoldOnClick,
+          })
         : null,
       maxHoldB: maxHoldEnabled
-        ? buildSpectrumContour(panelSpectrumCenters, maxHoldDbB ?? [], spectrumRange)
+        ? buildSpectrumContour(panelSpectrumCenters, maxHoldDbB ?? [], spectrumRange, {
+            includeHitEdge: clearMaxHoldOnClick,
+          })
         : null,
     };
     finishPanelCpuSample("spectrum", "buildPaths", startedAt);
@@ -844,6 +848,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
     panelSpectrumData,
     panelSpectrumPeakDb,
     panelSpectrumPeakDbB,
+    clearMaxHoldOnClick,
     maxHoldEnabled,
     maxHoldDb,
     maxHoldDbB,
@@ -851,8 +856,8 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
   ]);
   const displayPanelSpectrumPath = displayPaths.curve;
   const displayPanelSpectrumPathB = displayPaths.curveB;
-  const displaySpectrumMaxHoldPath = displayPaths.maxHold?.fillEdge;
-  const displaySpectrumMaxHoldPathB = displayPaths.maxHoldB?.fillEdge;
+  const maxHoldHitEdge = displayPaths.maxHold?.hitEdge;
+  const maxHoldHitEdgeB = displayPaths.maxHoldB?.hitEdge;
   // One fill, and the Max mode decides what its upper edge is: the engine's decaying peak, the
   // cumulative hold, or the live curve itself when Max is off. Drawing a hold as its own line
   // beside the fill put three shapes per curve on the chart -- six in L/R and M/S -- and the
@@ -1073,10 +1078,10 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
                       {/* The clear gesture rides the fill's upper edge. Stroke only: a
                             clickable fill would turn most of the chart into a reset button and
                             swallow the click that captures a snapshot. */}
-                      {clearMaxHoldOnClick && displaySpectrumMaxHoldPath ? (
+                      {maxHoldHitEdge ? (
                         <path
                           data-spectrum-max-hold-hit="primary"
-                          d={displaySpectrumMaxHoldPath}
+                          d={maxHoldHitEdge}
                           fill="none"
                           stroke="transparent"
                           strokeWidth="10"
@@ -1085,10 +1090,10 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
                           onClick={onMaxHoldClearClick}
                         />
                       ) : null}
-                      {clearMaxHoldOnClick && displaySpectrumMaxHoldPathB ? (
+                      {maxHoldHitEdgeB ? (
                         <path
                           data-spectrum-max-hold-hit="secondary"
-                          d={displaySpectrumMaxHoldPathB}
+                          d={maxHoldHitEdgeB}
                           fill="none"
                           stroke="transparent"
                           strokeWidth="10"

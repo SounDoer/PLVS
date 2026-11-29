@@ -973,6 +973,41 @@ describe("SpectrumPanel Max", () => {
     expect(clear?.getAttribute("d")).toBe(hold?.getAttribute("d"));
   });
 
+  it("keeps the Max Hold clear target on the visible contour after frequency zoom", () => {
+    const captureCurrentSnapshot = vi.fn();
+    const bandCentersHz = [100, 500, 1000, 2500, 4000, 10000, 15000, 20000];
+    const frame = (smoothDb) =>
+      liveAudioData(liveResult({ bandCentersHz, smoothDb }), {
+        captureCurrentSnapshot,
+        historyChartInteractive: true,
+        totalSamples: 10,
+        panelControls: {
+          spectrumMaxMode: "hold",
+          spectrumXMinFreq: 1000,
+          spectrumXMaxFreq: 10000,
+        },
+      });
+    const { container, rerender } = renderPanel(frame([-96, -40, -96, -30, -96, -96, -55, -96]));
+    rerender(spectrumPanelTree(frame(bandCentersHz.map(() => -97))));
+
+    // The fill still uses the original contour. Its retraced segments at x=0 and x=1000
+    // enclose no fill and must not contribute to the clickable stroke.
+    expect(fillEdge(container)).toContain("M 0.00 260.00 L 0.00 86.67 L 0.00 260.00");
+    expect(fillEdge(container)).toContain("L 1000.00 260.00 L 1000.00 133.10 L 1000.00 260.00");
+    const clear = container.querySelector('[data-spectrum-max-hold-hit="primary"]');
+    expect(clear?.getAttribute("d")).toBe(
+      "M 0.00 260.00 L 397.94 55.71 L 602.06 260.00 L 1000.00 260.00"
+    );
+
+    fireEvent.click(screen.getByTestId("spectrum-chart"));
+    expect(captureCurrentSnapshot).toHaveBeenCalledOnce();
+    expect(fillEdge(container)).toBeDefined();
+
+    fireEvent.click(clear);
+    expect(captureCurrentSnapshot).toHaveBeenCalledOnce();
+    expect(fillEdge(container)).toBeUndefined();
+  });
+
   it("does not carry Max Hold into a replacement file result", () => {
     const { container, rerender } = twoFrames("hold", "combined", { fileDisplayIntake: {} });
     expect(fillEdge(container)).toContain(contourFor([-30, -20]));

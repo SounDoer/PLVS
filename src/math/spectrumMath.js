@@ -45,7 +45,26 @@ export function buildSpectrumSvgFromBandsAndDb(centers, db, range = {}) {
   return buildSpectrumContour(centers, db, range)?.path ?? "";
 }
 
-export function buildSpectrumContour(centers, db, range = {}) {
+function buildSpectrumHitEdge(xs, points, path) {
+  if (!xs.some((x, index) => x === xs[index - 1])) return path;
+
+  const visible = [];
+  for (let first = 0; first < xs.length;) {
+    let last = first;
+    while (xs[last + 1] === xs[first]) last += 1;
+
+    // At an edge only the point that joins the visible span matters. Inside the plot, keep the
+    // two ends of a vertical step and omit excursions that retrace it without adding fill.
+    if (first === last || first > 0) visible.push(points[first]);
+    if (last > first && last < xs.length - 1 && (first === 0 || points[last] !== points[first])) {
+      visible.push(points[last]);
+    }
+    first = last + 1;
+  }
+  return `M ${visible.join(" L ")}`;
+}
+
+export function buildSpectrumContour(centers, db, range = {}, { includeHitEdge = false } = {}) {
   if (!centers.length || centers.length !== db?.length) return null;
   // Silence arrives as the bank's numerical floor (about -187 dB); drawn, it would clamp into a
   // flat line along the bottom edge that reads as a measurement. A row wholly off the chart is
@@ -68,7 +87,8 @@ export function buildSpectrumContour(centers, db, range = {}) {
   const lastX = xs.at(-1);
   const floorPath =
     !hasArea && xs[0] !== lastX ? `M ${xs[0]} ${FLOOR_Y} L ${lastX} ${FLOOR_Y}` : "";
-  return { path, hasArea, fillEdge: hasArea ? path : floorPath };
+  const hitEdge = includeHitEdge ? (hasArea ? buildSpectrumHitEdge(xs, pts, path) : floorPath) : "";
+  return { path, hasArea, fillEdge: hasArea ? path : floorPath, hitEdge };
 }
 
 /**
