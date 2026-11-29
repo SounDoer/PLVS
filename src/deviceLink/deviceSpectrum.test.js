@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { spectrumRequestKeyFromControls } from "../analysis/analysisRequests.js";
-import { normalizePanelControls } from "../lib/panelControls.js";
 import {
   buildDeviceSpectrum,
   createSpectrumHolds,
@@ -20,7 +19,7 @@ const controls = (overrides = {}) => ({
   ...overrides,
 });
 const results = (panelControls, result) => ({
-  [spectrumRequestKeyFromControls(normalizePanelControls(panelControls))]: {
+  [spectrumRequestKeyFromControls(panelControls)]: {
     bandCentersHz: centers,
     ...result,
   },

@@ -11,7 +11,11 @@ import {
 } from "../../workspace/AudioDataContext.jsx";
 import { stereoMapRequestKeyFromControls } from "../../analysis/analysisRequests.js";
 import { normalizePanelControls } from "../../lib/panelControls.js";
-import { deriveStereoMapRow, STEREO_MAP_MODES } from "../../math/stereoMapMath.js";
+import {
+  deriveStereoMapRow,
+  stereoMapRangeForMode,
+  STEREO_MAP_MODES,
+} from "../../math/stereoMapMath.js";
 import { getPeakMeterChannelLabels } from "../../math/peakMeterChannelLabels.js";
 import { AxisRail } from "./AxisRail.jsx";
 import { ChartCrosshair } from "./ChartCrosshair.jsx";
@@ -76,23 +80,6 @@ const Y_VIEWPORT_BY_MODE = {
     keys: { min: "stereoMapMsRatioYMinDb", max: "stereoMapMsRatioYMaxDb" },
   },
 };
-
-/**
- * @param {string} mode
- */
-function rangeForMode(mode, controls) {
-  if (mode === STEREO_MAP_MODES.MONO_LOSS_DB) {
-    return { lowerBound: controls.stereoMapMonoLossYMinDb, upperBound: 0 };
-  }
-  if (mode === STEREO_MAP_MODES.MS_RATIO_DB) {
-    return {
-      lowerBound: controls.stereoMapMsRatioYMinDb,
-      upperBound: controls.stereoMapMsRatioYMaxDb,
-    };
-  }
-  // Position and Correlation always show their complete normalized range; zooming is disabled.
-  return { lowerBound: -1, upperBound: 1 };
-}
 
 /**
  * @param {string} mode
@@ -182,7 +169,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
   const isMono = Number.isFinite(channelCount) && channelCount > 0 && channelCount < 2;
 
   const range = useMemo(
-    () => rangeForMode(mode, normalizedPanelControls),
+    () => stereoMapRangeForMode(mode, normalizedPanelControls),
     [mode, normalizedPanelControls]
   );
 

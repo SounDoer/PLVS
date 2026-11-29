@@ -11,6 +11,25 @@ export const STEREO_MAP_MODES = Object.freeze({
 
 /** @type {Set<string>} */
 const MODES = new Set(Object.values(STEREO_MAP_MODES));
+
+/**
+ * The value range a Stereo Map panel shows in `mode`, from its normalized controls.
+ * @param {string} mode
+ * @param {Record<string, any>} controls
+ */
+export function stereoMapRangeForMode(mode, controls) {
+  if (mode === STEREO_MAP_MODES.MONO_LOSS_DB) {
+    return { lowerBound: controls.stereoMapMonoLossYMinDb, upperBound: 0 };
+  }
+  if (mode === STEREO_MAP_MODES.MS_RATIO_DB) {
+    return {
+      lowerBound: controls.stereoMapMsRatioYMinDb,
+      upperBound: controls.stereoMapMsRatioYMaxDb,
+    };
+  }
+  // Position and Correlation always show their complete normalized range; zooming is disabled.
+  return { lowerBound: -1, upperBound: 1 };
+}
 const MODE_LIST = Object.freeze(Object.values(STEREO_MAP_MODES));
 const ENERGY_FLOOR_LOG10 = -20;
 const GATE_FLOOR_DB = -96;

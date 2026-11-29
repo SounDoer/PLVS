@@ -31,6 +31,9 @@ import {
   planDeviceAction,
 } from "./deviceLinkContent.js";
 import { buildDeviceSpectrum, createSpectrumHolds } from "./deviceSpectrum.js";
+import { buildDeviceStereoMap } from "./deviceStereoMap.js";
+import { selectStereoMapCanvasColors } from "../theme/themeCanvasSelectors.js";
+import { useResolvedTheme } from "../theme/useResolvedTheme.js";
 import { createThemeColorResolver } from "./themeColor.js";
 
 /** Rounds below 60 Measures a second; the device redraws at about 30 fps anyway. */
@@ -78,6 +81,8 @@ export function DeviceLinkBridge() {
   const { peakLabelContext, spectrumChannelOptions } = useAnalysisSession();
   const { state: workspace } = useWorkspaceStore();
   const themeVersion = useThemeVersion();
+  // The Stereo Map's canvas colours, resolved as its panel resolves them.
+  const stereoMapThemeColors = useResolvedTheme(selectStereoMapCanvasColors);
 
   const limitsRef = useRef({});
   const enabledRef = useRef(false);
@@ -116,6 +121,7 @@ export function DeviceLinkBridge() {
     displayAudio,
     histSourceList,
     // What the panels resolve their channels against (useEffectiveChannelControls).
+    stereoMapThemeColors,
     channelTopology: {
       channelCount: topologyChannelCount,
       spectrumChannelOptions,
@@ -228,6 +234,22 @@ export function DeviceLinkBridge() {
     if (at - lastPanelDataAtRef.current < MIN_PANEL_DATA_INTERVAL_MS) return;
     lastPanelDataAtRef.current = at;
     for (const { id, panelId, moduleId } of layoutPanelsRef.current) {
+      if (moduleId === "stereo-map") {
+        const message = buildDeviceStereoMap({
+          generation: now.generation,
+          panel: id,
+          effectivePanelControls: resolveEffectiveChannelControls(
+            "stereo-map",
+            getPanelControls(now.workspace, panelId),
+            now.channelTopology
+          ).controls,
+          frequencyViewport: resolveAxisViewport(now.workspace, panelId, "frequency"),
+          stereoMapResultsByKey: now.displayAudio?.stereoMapResultsByKey,
+          themeColors: now.stereoMapThemeColors,
+        });
+        if (message) send(message);
+        continue;
+      }
       if (moduleId !== "spectrum") continue;
       const message = buildDeviceSpectrum({
         generation: now.generation,

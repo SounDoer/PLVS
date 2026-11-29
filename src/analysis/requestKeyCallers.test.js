@@ -35,6 +35,7 @@ describe("analysis request key callers", () => {
       "components/panels/StereoMapPanel.jsx",
       "components/panels/useVectorscopeDisplay.js",
       "deviceLink/deviceSpectrum.js",
+      "deviceLink/deviceStereoMap.js",
       "dock/dockAnalysisRequest.js",
     ]);
   });

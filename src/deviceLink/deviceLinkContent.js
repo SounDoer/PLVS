@@ -11,6 +11,7 @@ import { loudnessProfileEvaluate } from "../lib/loudnessProfileEvaluate.js";
 import { levelMeterFillStops } from "../lib/levelMeterColors.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import { spectrumDeviceControls } from "./deviceSpectrum.js";
+import { stereoMapDeviceControls } from "./deviceStereoMap.js";
 
 /** Fixed stat ids (protocol draft, section 4); new stats take new numbers. */
 export const STAT_IDS = Object.freeze({
@@ -56,7 +57,7 @@ function reading(value) {
 
 /** Modules the display draws. Others keep their place and show as not available yet. */
 export const DEVICE_MODULES = Object.freeze(
-  new Set(["levelMeter", "stats", "loudness", "spectrum"])
+  new Set(["levelMeter", "stats", "loudness", "spectrum", "stereo-map"])
 );
 
 /**
@@ -188,6 +189,8 @@ export function buildDeviceConfig({
         resolveColor,
         snapshot
       );
+    } else if (moduleId === "stereo-map") {
+      controls = stereoMapDeviceControls(getControls(panelId), getFrequencyViewport(panelId));
     } else if (moduleId === "spectrum") {
       controls = spectrumDeviceControls(
         getControls(panelId),

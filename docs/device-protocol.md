@@ -88,19 +88,19 @@ side resumes a previous connection.
 
 ### Hello
 
-| Key | Name        | Type         | Example                                                 |
-| --- | ----------- | ------------ | ------------------------------------------------------- |
-| 0   | protocol    | uint         | `1`                                                     |
-| 1   | firmware    | text         | `"0.4.0"`                                               |
-| 2   | model       | text         | `"waveshare-esp32-s3-touch-lcd-5"`                      |
-| 3   | deviceId    | text         | `"94:A9:90:F3:F7:78"`, the USB serial number            |
-| 4   | resolution  | [uint, uint] | `[800, 480]`                                            |
-| 5   | modules     | [text]       | `["levelMeter", "stats", "loudness", "spectrum"]`       |
-| 6   | maxChannels | uint         | `16`                                                    |
-| 7   | maxPanels   | uint         | `32`                                                    |
-| 8   | frames      | [uint, uint] | Optional: frames received intact and damaged since boot |
-| 9   | maxNodes    | uint         | `64`, layout nodes, panels and splits together          |
-| 10  | maxChildren | uint         | `8`, children of one split                              |
+| Key | Name        | Type         | Example                                                         |
+| --- | ----------- | ------------ | --------------------------------------------------------------- |
+| 0   | protocol    | uint         | `1`                                                             |
+| 1   | firmware    | text         | `"0.4.0"`                                                       |
+| 2   | model       | text         | `"waveshare-esp32-s3-touch-lcd-5"`                              |
+| 3   | deviceId    | text         | `"94:A9:90:F3:F7:78"`, the USB serial number                    |
+| 4   | resolution  | [uint, uint] | `[800, 480]`                                                    |
+| 5   | modules     | [text]       | `["levelMeter", "stats", "loudness", "spectrum", "stereo-map"]` |
+| 6   | maxChannels | uint         | `16`                                                            |
+| 7   | maxPanels   | uint         | `32`                                                            |
+| 8   | frames      | [uint, uint] | Optional: frames received intact and damaged since boot         |
+| 9   | maxNodes    | uint         | `64`, layout nodes, panels and splits together                  |
+| 10  | maxChildren | uint         | `8`, children of one split                                      |
 
 The display reports its own resolution and layout limits, and PLVS checks its layout against them
 rather than assuming any one display. A display that omits keys 7, 9 or 10 is taken to allow 8
@@ -177,6 +177,15 @@ Spectrum controls; the curves themselves travel as PanelData:
 | `range`     | {min, max}           | The level range, dB                                                                      |
 | `freqRange` | {min, max}           | The frequency range, Hz, after the panel's linked frequency viewport                     |
 | `colors`    | {primary, secondary} | Line and fill colours from the panel's Theme tokens, the Snapshot variants in a Snapshot |
+
+Stereo Map controls; each band's value and colour travel as PanelData:
+
+| Name          | Type       | Meaning                                                                       |
+| ------------- | ---------- | ----------------------------------------------------------------------------- |
+| `mode`        | text       | `position`, `correlation`, `monoLossDb` or `msRatioDb`                        |
+| `range`       | {min, max} | The mode's value range (`stereoMapRangeForMode`): ±1, or dB from the settings |
+| `freqRange`   | {min, max} | The frequency range, Hz, after the panel's linked frequency viewport          |
+| `fillOpacity` | float      | The fill's opacity relative to the line's (`STEREO_MAP_FILL_OPACITY`, 0.2)    |
 
 PLVS mirrors this Workbench's main workspace layout (`src/deviceLink/deviceLayout.js`), not the
 Dock layout: each leaf's active tab, the fullscreen panel alone when there is one, each panel's own
@@ -271,6 +280,22 @@ the top, 4 at the bottom). A frame whose curve lies wholly below the range is se
 `line`, as the desktop draws nothing then. Hold accumulates on the link's side from the same
 function as the panel (`accumulateSpectrumMaxHold`) and resets with the panel's analysis key and
 each generation; clearing the hold by clicking the desktop chart does not reach the display.
+
+Stereo Map data, prepared by the desktop Stereo Map's own functions from the engine's PL, PR and
+C rows: the mode's value per band (`deriveStereoMapRow`), its colour (`segmentColor`, with the
+panel's Color Blend) and its energy fade (`energyFadeOpacity`).
+
+| Name    | Type           | Meaning                                                                          |
+| ------- | -------------- | -------------------------------------------------------------------------------- |
+| `x`     | [float, float] | As for Spectrum                                                                  |
+| `range` | [float, float] | The mode's range the values are scaled to                                        |
+| `value` | bytes          | One per band over the range; `255` is a band the desktop does not draw (a break) |
+| `alpha` | bytes          | One per band: the line's opacity, `255` opaque                                   |
+| `color` | bytes          | Two per band: RGB565, little-endian                                              |
+
+The display draws the range over the plot's full height, a line in each band's colour at its
+opacity, and a fill from the line to the zero baseline at that opacity times `fillOpacity`. Hold
+comes later.
 
 ### KeepAlive
 
