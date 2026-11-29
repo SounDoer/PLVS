@@ -132,7 +132,14 @@ export async function runTrayContract({
   if (supportsPanel) {
     assert.equal(action("open", branchKey).navigation.branchKey, branchKey);
     assert.equal(action("activate", `${branchKey}:locate`).visible, true);
-    assert.equal(action("close").visible, false);
+    await until(() => {
+      const state = inspect();
+      assert.equal(state.visible, true);
+      if (!state.navigation.branchKey) return false;
+      assert.equal(state.navigation.branchKey, branchKey);
+      const closed = action("close", null, state, { allowUiGenerationConflict: true });
+      return closed?.visible === false;
+    }, "the located Workbench's Tray panel closes");
   }
   const peerWindow = await until(
     () => invoke(["window", "inspect"], { instance: peer.instanceId, allowUnavailable: true }),

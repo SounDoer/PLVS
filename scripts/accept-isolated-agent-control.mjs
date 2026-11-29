@@ -115,7 +115,12 @@ export async function runIsolatedAgentControl({
 
   function invoke(
     args,
-    { allowUnavailable = false, expectedError, instance: selected = instance } = {}
+    {
+      allowUnavailable = false,
+      allowUiGenerationConflict = false,
+      expectedError,
+      instance: selected = instance,
+    } = {}
   ) {
     const selector = selected ? ["--instance", selected] : [];
     const child = spawnSync(executable, [...selector, ...args, "--json"], {
@@ -141,6 +146,7 @@ export async function runIsolatedAgentControl({
     )
       return null;
     cliLog.push({ args: [...selector, ...args], status: child.status, response });
+    if (allowUiGenerationConflict && response.error?.code === "uiGenerationConflict") return null;
     if (expectedError) {
       assert.notEqual(child.status, 0);
       assert.equal(response.ok, false);
