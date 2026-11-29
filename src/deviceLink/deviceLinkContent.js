@@ -167,6 +167,7 @@ export function loudnessDeviceControls(
  *   getTimeViewport?: (panelId: string) => Record<string, any> | null,
  *   getFrequencyViewport?: (panelId: string) => Record<string, any> | null,
  *   profileDocument?: object | null,
+ *   spectrogramInks?: { lines?: string, surface?: string } | null,
  *   snapshot?: boolean,
  *   notice?: string | null,
  * }} input
@@ -180,6 +181,7 @@ export function buildDeviceConfig({
   getTimeViewport = () => null,
   getFrequencyViewport = () => null,
   profileDocument = null,
+  spectrogramInks = null,
   snapshot = false,
   notice = null,
 }) {
@@ -208,7 +210,9 @@ export function buildDeviceConfig({
       controls = spectrogramDeviceControls(
         getControls(panelId),
         getTimeViewport(panelId),
-        getFrequencyViewport(panelId)
+        getFrequencyViewport(panelId),
+        resolveColor,
+        spectrogramInks
       );
     } else if (moduleId === "waveform") {
       controls = waveformDeviceControls(

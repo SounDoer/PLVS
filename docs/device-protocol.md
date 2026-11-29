@@ -194,11 +194,28 @@ Vectorscope controls: `mode` (`lissajous`, `polarSample` or `polarLevel`) and `c
 `guides`, `correlationCritical`, `correlationWarning`, `correlationSafe`}, the trace's Snapshot
 variant in a Snapshot.
 
-Spectrogram controls: `mode` (`heatmap`, `lines` or `surface`; the display draws the heatmap so
-far), `orientation` (the display draws `right-to-left` and `left-to-right` so far), `windowSec`,
-`offsetSec` and `timeTicks` as the Loudness panel's, and `freqRange` after the linked frequency
-viewport. The rows
-themselves travel as PanelRows.
+Spectrogram controls; the rows themselves travel as PanelRows, the same rows in every mode:
+
+| Name                                       | Type              | Meaning                                                                    |
+| ------------------------------------------ | ----------------- | -------------------------------------------------------------------------- |
+| `mode`                                     | text              | `heatmap`, `lines` or `surface`                                            |
+| `orientation`                              | text              | 2D only; the display draws `right-to-left` and `left-to-right` so far      |
+| `windowSec`, `offsetSec`, `timeTicks`      |                   | As the Loudness panel's                                                    |
+| `freqRange`                                | {min, max}        | After the linked frequency viewport                                        |
+| `dbFloor`                                  | float             | The panel's dB floor: a 3D height is `(dB − floor) / (max − floor)`        |
+| `dbScale`                                  | {min, max}        | The rows' colour-step scale, `SPECTROGRAM_DB_MIN` and `SPECTROGRAM_DB_MAX` |
+| `colorize`                                 | bool              | 3D: the colour ramp, or the monochrome inks                                |
+| `heightGain`, `azimuthDeg`, `elevationDeg` | float             | The 3D view, as the panel's controls                                       |
+| `colors`                                   | {ink, surfaceInk} | The Theme's monochrome Lines and Surface inks                              |
+
+The display draws the 3D modes as the desktop's waterfall (`useSpectrogram3dCanvas`): rows kept one
+per absolute-time bucket (whole 40 ms periods, at most one bucket per ridge), plus the newest row,
+each ridge at its own time; heights converted from the rows' colour steps; Surface smoothed along
+frequency and time as the desktop's Surface and sunk into the floor at the oldest end, closed down
+to the floor line at its edges. It draws Lines without anti-aliasing and Surface behind a floating
+horizon rather than as a mesh, and does not draw the 3D grid or axis labels yet. A full-screen 3D
+scene redraws at about 7–8 frames a second: building it on the other core made the panel lose
+sync (PSRAM bandwidth), so it is built between redraws.
 
 Waveform controls: `orientation` (the display draws `right-to-left` and `left-to-right` so far),
 `windowSec`, `offsetSec` and `timeTicks` as the Loudness panel's, and `colors` {`trace`}, the Snapshot

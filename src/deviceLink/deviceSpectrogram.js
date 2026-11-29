@@ -19,6 +19,7 @@
  * leftward as fast as the link allows.
  */
 import { spectrumRequestKeyFromControls } from "../analysis/analysisRequests.js";
+import { SPECTROGRAM_DB_MAX, SPECTROGRAM_DB_MIN } from "../config/scales.js";
 import { VISUAL_HIST_SAMPLE_SEC } from "../hooks/useLoudnessHistory.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import { buildYTiltDb, buildYToBand } from "../math/spectrogramMath.js";
@@ -38,8 +39,17 @@ const PLOT_INSET_X = 40 + 12;
  * @param {object} panelControls
  * @param {Record<string, any> | null} timeViewport `resolveAxisViewport(state, id, "time")`
  * @param {Record<string, any> | null} frequencyViewport `resolveAxisViewport(state, id, "frequency")`
+ * @param {(css: string) => number} [resolveColor]
+ * @param {{ lines?: string, surface?: string } | null} [inks] the Theme's monochrome 3D inks
+ *   (`selectSpectrogramCanvasTheme`: `ink`, `surfaceInk`), which have no CSS variable
  */
-export function spectrogramDeviceControls(panelControls, timeViewport, frequencyViewport) {
+export function spectrogramDeviceControls(
+  panelControls,
+  timeViewport,
+  frequencyViewport,
+  resolveColor = null,
+  inks = null
+) {
   const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
   const { windowSec, offsetSec, timeTicks } = deviceHistoryWindow(panelControls, timeViewport);
   return {
@@ -49,6 +59,19 @@ export function spectrogramDeviceControls(panelControls, timeViewport, frequency
     offsetSec,
     freqRange: spectrogramFrequencyRange(controls, frequencyViewport),
     timeTicks,
+    // The 3D modes: rows carry colour steps, `(dB - min) / (max - min)` of `dbScale` and 0 below
+    // the floor; the display turns them into heights, `(dB - floor) / (max - floor)`, as the desktop
+    // waterfall does (`sampleWaterfallGrid`).
+    dbFloor: controls.spectrogramDbFloor,
+    dbScale: { min: SPECTROGRAM_DB_MIN, max: SPECTROGRAM_DB_MAX },
+    colorize: controls.spectrogram3dColorize,
+    heightGain: controls.spectrogram3dHeightGain,
+    azimuthDeg: controls.spectrogram3dAzimuthDeg,
+    elevationDeg: controls.spectrogram3dElevationDeg,
+    colors: {
+      ink: inks?.lines && resolveColor ? resolveColor(inks.lines) : null,
+      surfaceInk: inks?.surface && resolveColor ? resolveColor(inks.surface) : null,
+    },
   };
 }
 

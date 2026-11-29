@@ -150,4 +150,24 @@ describe("spectrogramDeviceControls", () => {
     expect(sent).toMatchObject({ windowSec: 30, freqRange: { min: 50, max: 8000 } });
     expect(sent.timeTicks).toEqual(["30s", "23s", "15s", "8s", "0s"]);
   });
+
+  it("sends what the 3D modes need to turn colour steps into heights and to draw them", () => {
+    const sent = spectrogramDeviceControls(
+      controls({ spectrogramMode: "lines", spectrogram3dAzimuthDeg: 100 }),
+      null,
+      null,
+      (css) => (css === "#abcdef" ? 0xabcdef : 0x123456),
+      { lines: "#abcdef", surface: "#654321" }
+    );
+    expect(sent).toMatchObject({
+      mode: "lines",
+      dbFloor: -84,
+      dbScale: { min: -84, max: 0 },
+      colorize: true,
+      heightGain: 1,
+      azimuthDeg: 100,
+      elevationDeg: 60,
+      colors: { ink: 0xabcdef, surfaceInk: 0x123456 },
+    });
+  });
 });

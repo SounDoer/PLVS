@@ -146,6 +146,7 @@ export function DeviceLinkBridge() {
     // What the panels resolve their channels against (useEffectiveChannelControls).
     stereoMapThemeColors,
     spectrogramPaletteStops: spectrogramTheme?.intensityStops ?? null,
+    spectrogramInks: { lines: spectrogramTheme?.ink, surface: spectrogramTheme?.surfaceInk },
     channelTopology: {
       channelCount: topologyChannelCount,
       spectrumChannelOptions,
@@ -198,6 +199,7 @@ export function DeviceLinkBridge() {
         getTimeViewport: (panelId) => resolveAxisViewport(now.workspace, panelId, "time"),
         getFrequencyViewport: (panelId) => resolveAxisViewport(now.workspace, panelId, "frequency"),
         profileDocument: now.profileDocument,
+        spectrogramInks: now.spectrogramInks,
         snapshot: now.snapshotActive,
       })
     );
