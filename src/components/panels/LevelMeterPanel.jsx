@@ -1,4 +1,5 @@
 import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
+import { usePublishPanelAxisTicks } from "../../hooks/usePublishPanelAxisTicks.js";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useFrameData, usePanelInstanceData } from "../../workspace/AudioDataContext.jsx";
 import { motion, useReducedMotion, useSpring, useTransform } from "framer-motion";
@@ -523,6 +524,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     levelMeterYRange.max,
     levelMeterYAxis.axisPx
   );
+  usePublishPanelAxisTicks({ value: levelMeterTicks });
   const liveLevelValue = displayAudio?.[modeMeta.field];
   const playbackMaxValue = useLevelMeterPlaybackMax({
     enabled: !isPeakFamily && showPlaybackMax,

@@ -147,32 +147,43 @@ export function buildDeviceLayout({ state, width, height, dividerPx, limits = {}
   return { layout, panels };
 }
 
-/** The display's body width and gaps (firmware `ui.cpp`: 800 px screen, 4 px gaps, 8 px margins). */
+/** The display's body and gaps (firmware `ui.cpp`: 800×480 screen, 56 px header, 4 px gaps, 8 px margins). */
 const DEVICE_BODY_WIDTH = 800 - 4 * 4;
+const DEVICE_BODY_HEIGHT = 480 - 56 - 4 * 2;
 const DEVICE_GAP = 4;
 
 /**
- * Each panel's frame width on the display, by the display's own layout rule (`layoutNode`): a
- * row shares its width minus the gaps by ratio, a column passes its width to every child.
+ * Each panel's frame on the display, by the display's own layout rule (`layoutNode`): a split
+ * shares its length along its direction, less the gaps, by ratio, and passes its other length to
+ * every child.
+ * @param {DeviceNode} layout
+ * @returns {Map<number, { width: number, height: number }>} panel id → size in display pixels
+ */
+export function deviceFrameSizes(layout) {
+  const sizes = new Map();
+  const walk = (node, width, height) => {
+    if ("panel" in node) {
+      sizes.set(node.panel, { width, height });
+      return;
+    }
+    const row = node.split === "row";
+    const span = (row ? width : height) - DEVICE_GAP * (node.children.length - 1);
+    const shares = node.children.map((_, i) => (node.ratios[i] > 0 ? node.ratios[i] : 1));
+    const total = shares.reduce((sum, s) => sum + s, 0);
+    node.children.forEach((child, i) => {
+      const length = (span * shares[i]) / total;
+      walk(child, row ? length : width, row ? height : length);
+    });
+  };
+  walk(layout, DEVICE_BODY_WIDTH, DEVICE_BODY_HEIGHT);
+  return sizes;
+}
+
+/**
+ * Each panel's frame width on the display (`deviceFrameSizes`).
  * @param {DeviceNode} layout
  * @returns {Map<number, number>} panel id → width in display pixels
  */
 export function deviceFrameWidths(layout) {
-  const widths = new Map();
-  const walk = (node, width) => {
-    if ("panel" in node) {
-      widths.set(node.panel, width);
-      return;
-    }
-    if (node.split !== "row") {
-      node.children.forEach((child) => walk(child, width));
-      return;
-    }
-    const span = width - DEVICE_GAP * (node.children.length - 1);
-    const shares = node.children.map((_, i) => (node.ratios[i] > 0 ? node.ratios[i] : 1));
-    const total = shares.reduce((sum, s) => sum + s, 0);
-    node.children.forEach((child, i) => walk(child, (span * shares[i]) / total));
-  };
-  walk(layout, DEVICE_BODY_WIDTH);
-  return widths;
+  return new Map([...deviceFrameSizes(layout)].map(([id, size]) => [id, size.width]));
 }

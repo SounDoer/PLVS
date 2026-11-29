@@ -1,4 +1,5 @@
 import { ChartHoverHud } from "./ChartHoverHud.jsx";
+import { usePublishPanelAxisTicks } from "../../hooks/usePublishPanelAxisTicks.js";
 import { resolveColors, segmentColor } from "../../lib/stereoMapColors.js";
 import { selectStereoMapCanvasColors } from "../../theme/themeCanvasSelectors.js";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
@@ -15,6 +16,7 @@ import {
   deriveStereoMapRow,
   stereoMapRangeForMode,
   STEREO_MAP_MODES,
+  stereoMapYTicks,
 } from "../../math/stereoMapMath.js";
 import { getPeakMeterChannelLabels } from "../../math/peakMeterChannelLabels.js";
 import { AxisRail } from "./AxisRail.jsx";
@@ -34,12 +36,7 @@ import {
 } from "../../math/hoverMath";
 import { cn } from "@/lib/utils";
 import { PANEL_MIN_SPECTRUM, W_SPECTRUM_Y_AXIS } from "@/lib/shellLayout";
-import {
-  buildAdaptiveDbTicks,
-  buildAdaptiveFreqTicks,
-  rangedFreqToXFrac,
-  rangedFromTopFrac,
-} from "../../config/scales";
+import { buildAdaptiveFreqTicks, rangedFreqToXFrac, rangedFromTopFrac } from "../../config/scales";
 import {
   anchorFromPointer,
   panRange,
@@ -80,29 +77,6 @@ const Y_VIEWPORT_BY_MODE = {
     keys: { min: "stereoMapMsRatioYMinDb", max: "stereoMapMsRatioYMaxDb" },
   },
 };
-
-/**
- * @param {string} mode
- * @param {string} firstLabel
- * @param {string} secondLabel
- * @param {number} yAxisPx
- */
-function yTicksForMode(mode, range, firstLabel, secondLabel, yAxisPx) {
-  if (mode === STEREO_MAP_MODES.POSITION) {
-    return [
-      { v: 1, lb: firstLabel },
-      { v: -1, lb: secondLabel },
-    ];
-  }
-  if (mode === STEREO_MAP_MODES.CORRELATION) {
-    return [
-      { v: 1, lb: "+1" },
-      { v: 0, lb: "0" },
-      { v: -1, lb: "-1" },
-    ];
-  }
-  return buildAdaptiveDbTicks(range.lowerBound, range.upperBound, yAxisPx);
-}
 
 /**
  * @param {number} index
@@ -239,13 +213,14 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
   const firstLabel = channelLabels[firstIndex] ?? `Ch ${firstIndex + 1}`;
   const secondLabel = channelLabels[secondIndex] ?? `Ch ${secondIndex + 1}`;
 
-  const yTicks = yTicksForMode(
+  const yTicks = stereoMapYTicks(
     mode,
     range,
     firstLabel,
     secondLabel,
     (yViewport ? editableYAxis : passiveYAxis).axisPx
   );
+  usePublishPanelAxisTicks({ value: yTicks, freq: freqTicks });
   const yAxisTicks = useMemo(
     () =>
       yTicks.map(({ v, lb }) => ({

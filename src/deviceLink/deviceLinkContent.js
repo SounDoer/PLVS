@@ -10,6 +10,7 @@ import { buildStatsValues, STATS_CANONICAL_ORDER } from "../lib/statsCatalog.js"
 import { loudnessProfileEvaluate } from "../lib/loudnessProfileEvaluate.js";
 import { levelMeterFillStops } from "../lib/levelMeterColors.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
+import { deviceAxisTicks } from "./deviceAxisTicks.js";
 import { deviceHistoryWindow } from "./deviceHistoryWindow.js";
 import { spectrogramDeviceControls } from "./deviceSpectrogram.js";
 import { spectrumDeviceControls } from "./deviceSpectrum.js";
@@ -168,6 +169,8 @@ export function loudnessDeviceControls(
  *   getFrequencyViewport?: (panelId: string) => Record<string, any> | null,
  *   profileDocument?: object | null,
  *   spectrogramInks?: { lines?: string, surface?: string } | null,
+ *   frameSizes?: Map<number, { width: number, height: number }> | null,
+ *   getPublishedTicks?: (panelId: string) => import("../lib/panelAxisTicks.js").PanelAxisTicks | null,
  *   snapshot?: boolean,
  *   notice?: string | null,
  * }} input
@@ -182,6 +185,8 @@ export function buildDeviceConfig({
   getFrequencyViewport = () => null,
   profileDocument = null,
   spectrogramInks = null,
+  frameSizes = null,
+  getPublishedTicks = () => null,
   snapshot = false,
   notice = null,
 }) {
@@ -233,6 +238,18 @@ export function buildDeviceConfig({
         snapshot
       );
     }
+    // Axis ticks for the length each axis has on the display, by the desktop's rules.
+    controls = {
+      ...controls,
+      ...deviceAxisTicks(
+        moduleId,
+        controls,
+        frameSizes?.get(id),
+        getControls(panelId),
+        channelLabels,
+        getPublishedTicks(panelId)
+      ),
+    };
     return { id, module: moduleId, title, controls };
   });
   return { ...base, layout: layout.layout, panels, layoutError: null };

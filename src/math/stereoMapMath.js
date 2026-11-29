@@ -1,3 +1,5 @@
+import { buildAdaptiveDbTicks } from "../config/scales.js";
+
 // Keep this aligned with src-tauri/src/dsp/spectrum_bank.rs. It is the frontend's single
 // calibration source until build-time constants are shared across the Rust/JavaScript boundary.
 export const CAL_OFFSET_DB = 16.5;
@@ -368,4 +370,30 @@ export function deriveStereoMapRow(mode, row, range) {
     values,
     points,
   };
+}
+
+/**
+ * The value-axis ticks a Stereo Map panel shows in `mode`: the channel pair's labels at the ends
+ * (Position), +1, 0 and −1 (Correlation), or adaptive dB ticks for the axis length.
+ * @param {string} mode
+ * @param {{ lowerBound: number, upperBound: number }} range `stereoMapRangeForMode`
+ * @param {string} firstLabel
+ * @param {string} secondLabel
+ * @param {number} yAxisPx
+ */
+export function stereoMapYTicks(mode, range, firstLabel, secondLabel, yAxisPx) {
+  if (mode === STEREO_MAP_MODES.POSITION) {
+    return [
+      { v: 1, lb: firstLabel },
+      { v: -1, lb: secondLabel },
+    ];
+  }
+  if (mode === STEREO_MAP_MODES.CORRELATION) {
+    return [
+      { v: 1, lb: "+1" },
+      { v: 0, lb: "0" },
+      { v: -1, lb: "-1" },
+    ];
+  }
+  return buildAdaptiveDbTicks(range.lowerBound, range.upperBound, yAxisPx);
 }

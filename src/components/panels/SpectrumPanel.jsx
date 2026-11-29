@@ -1,4 +1,5 @@
 import { ChartHoverHud } from "./ChartHoverHud.jsx";
+import { usePublishPanelAxisTicks } from "../../hooks/usePublishPanelAxisTicks.js";
 import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
 import { SPECTRUM_FILL_TOP, SPECTRUM_FILL_BOTTOM } from "@/lib/chartFill.js";
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -241,6 +242,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
     spectrumYAxis.axisPx
   );
   const spectrumFreqTicks = buildAdaptiveFreqTicks(xMinFreq, xMaxFreq, spectrumXAxis.axisPx);
+  usePublishPanelAxisTicks({ value: spectrumYTicks, freq: spectrumFreqTicks });
   const spectrumYAxisTicks = useMemo(
     () =>
       spectrumYTicks.map(({ v, lb }) => ({

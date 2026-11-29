@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import { buildAdaptiveDbTicks, buildAdaptiveFreqTicks } from "../config/scales.js";
+import { deviceAxisTicks } from "./deviceAxisTicks.js";
+
+const labels = (ticks) => ticks.map((t) => t.label);
+
+describe("deviceAxisTicks", () => {
+  it("thins a short Spectrum's dB labels to what fits, as the desktop does for that length", () => {
+    const controls = { range: { min: -84, max: -12 }, freqRange: { min: 20, max: 20000 } };
+    // A 100 px frame leaves a 44 px plot: room for the two ends only.
+    const short = deviceAxisTicks("spectrum", controls, { width: 700, height: 100 }, {}, []);
+    expect(labels(short.valueTicks)).toEqual(["-12", "-84"]);
+    // A tall one gets the desktop's interior ticks for its 344 px plot.
+    const tall = deviceAxisTicks("spectrum", controls, { width: 700, height: 400 }, {}, []);
+    expect(tall.valueTicks).toEqual(
+      buildAdaptiveDbTicks(-84, -12, 344).map(({ v, lb }) => ({ v, label: lb }))
+    );
+    expect(tall.freqTicks).toEqual(
+      buildAdaptiveFreqTicks(20, 20000, 648).map(({ v, lb }) => ({ v, label: lb }))
+    );
+  });
+
+  it("labels a Stereo Map in Position mode with its channel pair", () => {
+    const ticks = deviceAxisTicks(
+      "stereo-map",
+      { mode: "position", range: { min: -1, max: 1 }, freqRange: { min: 20, max: 20000 } },
+      { width: 600, height: 120 },
+      { stereoMapPair: { x: 2, y: 3 } },
+      ["L", "R", "C", "LFE"]
+    );
+    expect(ticks.valueTicks).toEqual([
+      { v: 1, label: "C" },
+      { v: -1, label: "LFE" },
+    ]);
+  });
+
+  it("measures a Level Meter along its bars", () => {
+    const controls = { orientation: "bottom-to-top", range: { min: -60, max: 0 } };
+    const ticks = deviceAxisTicks("levelMeter", controls, { width: 120, height: 400 }, {}, []);
+    expect(ticks.valueTicks).toEqual(
+      buildAdaptiveDbTicks(-60, 0, 338).map(({ v, lb }) => ({ v, label: lb }))
+    );
+  });
+
+  it("shows the ticks the desktop panel shows, dropping only those that collide here", () => {
+    const controls = { range: { min: -84, max: -12 }, freqRange: { min: 20, max: 20000 } };
+    const tick = (v) => ({ v, lb: String(v) });
+    // The default layout's Spectrum: the desktop shows -12, -50 and -84, and a 44 px plot here
+    // still has room for all three.
+    const shown = deviceAxisTicks("spectrum", controls, { width: 700, height: 100 }, {}, [], {
+      value: [tick(-12), tick(-50), tick(-84)],
+    });
+    expect(labels(shown.valueTicks)).toEqual(["-12", "-50", "-84"]);
+    // Every 12 dB on a 44 px plot is 7 px apart: every other label, about 15 px apart, stays.
+    const crowded = deviceAxisTicks("spectrum", controls, { width: 700, height: 100 }, {}, [], {
+      value: [-12, -24, -36, -48, -60, -72, -84].map(tick),
+    });
+    expect(labels(crowded.valueTicks)).toEqual(["-12", "-36", "-60", "-84"]);
+  });
+
+  it("keeps 0 dB, as the desktop's own thinning does", () => {
+    const controls = { range: { min: -60, max: 6 }, freqRange: { min: 20, max: 20000 } };
+    const ticks = deviceAxisTicks("loudness", controls, { width: 400, height: 80 }, {}, [], {
+      value: [6, 0, -12, -60].map((v) => ({ v, lb: String(v) })),
+    });
+    expect(labels(ticks.valueTicks)).toContain("0");
+  });
+
+  it("sends nothing when the panel's frame is unknown", () => {
+    expect(deviceAxisTicks("loudness", { range: { min: -48, max: 0 } }, undefined, {}, [])).toEqual(
+      {}
+    );
+  });
+});

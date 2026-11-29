@@ -1,4 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  getPanelAxisTicks,
+  panelAxisTicksVersion,
+  subscribePanelAxisTicks,
+} from "../lib/panelAxisTicks.js";
 import { useLoudnessProfile } from "../hooks/LoudnessProfileContext.jsx";
 import { UI_PREFERENCES } from "../uiPreferences.js";
 import { resolveEffectiveChannelControls } from "../analysis/effectiveChannels.js";
@@ -6,7 +11,7 @@ import { resolveAxisViewport } from "../workspace/axisViewports.js";
 import { MODULE_CATALOG } from "../workspace/moduleCatalog.js";
 import { getPanelControls } from "../workspace/panelControlInstances.js";
 import { useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
-import { buildDeviceLayout, deviceFrameWidths } from "./deviceLayout.js";
+import { buildDeviceLayout, deviceFrameSizes } from "./deviceLayout.js";
 import {
   getDeviceLinkInfo,
   onDeviceLinkEvent,
@@ -188,7 +193,8 @@ export function DeviceLinkBridge() {
       moduleTitle,
     });
     layoutPanelsRef.current = "error" in layout ? [] : layout.panels;
-    frameWidthsRef.current = "error" in layout ? new Map() : deviceFrameWidths(layout.layout);
+    const frameSizes = "error" in layout ? new Map() : deviceFrameSizes(layout.layout);
+    frameWidthsRef.current = new Map([...frameSizes].map(([id, size]) => [id, size.width]));
     send(
       buildDeviceConfig({
         revision: configRevisionRef.current,
@@ -200,6 +206,9 @@ export function DeviceLinkBridge() {
         getFrequencyViewport: (panelId) => resolveAxisViewport(now.workspace, panelId, "frequency"),
         profileDocument: now.profileDocument,
         spectrogramInks: now.spectrogramInks,
+        frameSizes,
+        // The ticks each desktop panel shows, for the display to show the same ones.
+        getPublishedTicks: getPanelAxisTicks,
         snapshot: now.snapshotActive,
       })
     );
@@ -438,6 +447,8 @@ export function DeviceLinkBridge() {
   // Configuration when what it is built from changes: layout, panel settings, Theme, Profile or
   // channel labels. A drag or a burst of edits becomes one Config.
   const labelsKey = channelLabels.join("|");
+  // A panel's ticks change with its size (a window resize), which changes no workspace state.
+  const axisTicksVersion = useSyncExternalStore(subscribePanelAxisTicks, panelAxisTicksVersion);
   useEffect(() => {
     if (!live()) return undefined;
     const timer = setTimeout(sendConfig, CONFIG_DELAY_MS);
@@ -454,6 +465,7 @@ export function DeviceLinkBridge() {
     themeVersion,
     profileDocument,
     labelsKey,
+    axisTicksVersion,
   ]);
 
   // One Measure per displayed frame, at most about 60 a second, and any new history rows.

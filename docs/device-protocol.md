@@ -222,6 +222,14 @@ Waveform controls: `orientation` (the display draws `right-to-left` and `left-to
 variant in a Snapshot. Lanes follow the Config's `channels`. Frequency Color and Centroid are not
 drawn yet. The envelope travels as PanelRows.
 
+Axis ticks: panels with a value or frequency axis (Level Meter, Loudness, Spectrum, Stereo Map,
+Spectrogram) carry `valueTicks` and `freqTicks`, each `[{v, label}]`, the ticks the desktop panel
+shows (`src/lib/panelAxisTicks.js`, published by the panels). PLVS drops a tick only where its
+label would overlap a neighbour on the display's shorter axis, keeping both ends and 0 dB, and
+resends Config when a panel's ticks change (a window resize changes them without changing the
+workspace). Before a panel has rendered, the desktop's rules choose for the display's axis length
+(`src/deviceLink/deviceAxisTicks.js`). Without ticks, the display falls back to fixed steps.
+
 History panels (Loudness, Spectrogram, Waveform) follow the desktop's window, including a
 scroll-back from the live end (`src/deviceLink/deviceHistoryWindow.js`). The window and offset are
 whole history rows (100 ms), as `getHistoryViewport` takes them. The desktop also clamps the
