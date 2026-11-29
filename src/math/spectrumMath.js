@@ -1,6 +1,12 @@
-import { rangedFreqToXFrac, spectrumDbToYProjector, spectrumFloorDb } from "../config/scales.js";
+import {
+  SPEC_VIEW_H,
+  rangedFreqToXFrac,
+  spectrumDbToYProjector,
+  spectrumFloorDb,
+} from "../config/scales.js";
 
 const SPECTRUM_VIEW_W = 1000.0;
+const FLOOR_Y = SPEC_VIEW_H.toFixed(2);
 
 /**
  * Reconstruct spectrum SVG path from band centers and dB values.
@@ -36,19 +42,33 @@ function spectrumXStrings(centers, range) {
 }
 
 export function buildSpectrumSvgFromBandsAndDb(centers, db, range = {}) {
-  if (!centers.length || centers.length !== db.length) return "";
+  return buildSpectrumContour(centers, db, range)?.path ?? "";
+}
+
+export function buildSpectrumContour(centers, db, range = {}) {
+  if (!centers.length || centers.length !== db?.length) return null;
   // Silence arrives as the bank's numerical floor (about -187 dB); drawn, it would clamp into a
   // flat line along the bottom edge that reads as a measurement. A row wholly off the chart is
   // not drawn at all.
   const floorDb = spectrumFloorDb(range);
-  if (!db.some((value) => value >= floorDb)) return "";
+  if (!db.some((value) => value >= floorDb)) return null;
   const xs = spectrumXStrings(centers, range);
   const projectY = spectrumDbToYProjector(range);
   const pts = new Array(centers.length);
+  let hasArea = false;
+  let previousY = FLOOR_Y;
   for (let i = 0; i < centers.length; i += 1) {
-    pts[i] = `${xs[i]} ${projectY(db[i]).toFixed(2)}`;
+    const y = projectY(db[i]).toFixed(2);
+    // Clamping and rounding can collapse a segment to a single x coordinate or to the floor.
+    hasArea ||= i > 0 && xs[i] !== xs[i - 1] && (y !== FLOOR_Y || previousY !== FLOOR_Y);
+    pts[i] = `${xs[i]} ${y}`;
+    previousY = y;
   }
-  return `M ${pts.join(" L ")}`;
+  const path = `M ${pts.join(" L ")}`;
+  const lastX = xs.at(-1);
+  const floorPath =
+    !hasArea && xs[0] !== lastX ? `M ${xs[0]} ${FLOOR_Y} L ${lastX} ${FLOOR_Y}` : "";
+  return { path, hasArea, fillEdge: hasArea ? path : floorPath };
 }
 
 /**

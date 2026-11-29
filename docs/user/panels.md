@@ -136,10 +136,12 @@ as **L / R**, or as **M / S**; add a maximum trace that **Decays** or **Holds**;
 smoothing, and speed. Hover to read frequency and musical note.
 
 **Grid** adds horizontal level guides and vertical frequency guides at the visible axis ticks. It
-is off by default and follows the same pan and zoom ranges as the axes.
+is off by default and follows the same pan and zoom ranges as the axes. The upper and lower level
+guides mark the edges of the displayed dB range.
 
 Spectrum area fills use a fixed opacity gradient from 20% at the top to 2% at the bottom. The same
 pair applies to Primary, Secondary, and Snapshot fills in Workspace and Dock.
+When the maximum trace lies on the lower limit, a thin line marks it at the edge.
 
 ## Spectrogram
 

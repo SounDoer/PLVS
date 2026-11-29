@@ -124,7 +124,10 @@ describe("SpectrumPanel", () => {
     const lines = [...(grid?.querySelectorAll("line") ?? [])];
     expect(lines.length).toBeGreaterThan(1);
     expect(lines.some((line) => line.getAttribute("x1") === line.getAttribute("x2"))).toBe(true);
-    expect(lines.some((line) => line.getAttribute("y1") === line.getAttribute("y2"))).toBe(true);
+    const levelGuides = lines.filter((line) => line.getAttribute("y1") === line.getAttribute("y2"));
+    expect(levelGuides.map((line) => line.getAttribute("y1"))).toEqual(
+      expect.arrayContaining(["0", "260"])
+    );
     expect(lines.every((line) => line.getAttribute("stroke") === "var(--ui-spectrum-grid)")).toBe(
       true
     );
@@ -923,6 +926,51 @@ describe("SpectrumPanel Max", () => {
 
     // The maximum of the two frames, which is neither frame on its own.
     expect(fillEdge(container)).toContain(contourFor([-30, -20]));
+  });
+
+  it.each([0, 0.001])(
+    "keeps a Max Hold contour %s dB above the floor until cleared",
+    (offsetDb) => {
+      const frame = (smoothDb) =>
+        liveAudioData(liveResult({ bandCentersHz: BANDS, smoothDb }), {
+          panelControls: { spectrumMaxMode: "hold" },
+        });
+      const { container, rerender } = renderPanel(frame([RANGE.yMinDb - 1, RANGE.yMinDb - 2]));
+      expect(fillEdge(container)).toBeUndefined();
+
+      const floorLevels = [RANGE.yMinDb + offsetDb, RANGE.yMinDb - 1];
+      rerender(spectrumPanelTree(frame(floorLevels)));
+      const contour = container.querySelector('[data-spectrum-max-fill="primary"]');
+      expect(contour?.getAttribute("d")).toBe(contourFor(floorLevels));
+      expect(contour?.getAttribute("fill")).toBe("none");
+      expect(contour?.getAttribute("stroke")).toBe("var(--ui-spectrum-primary)");
+
+      rerender(spectrumPanelTree(frame([RANGE.yMinDb - 1, RANGE.yMinDb - 2])));
+      expect(container.querySelector('[data-spectrum-live="primary"]')).toBeNull();
+      expect(fillEdge(container)).toBe(contourFor(floorLevels));
+
+      fireEvent.click(container.querySelector('[data-spectrum-max-hold-hit="primary"]'));
+      expect(fillEdge(container)).toBeUndefined();
+    }
+  );
+
+  it("uses the visible floor for the Max Hold stroke and clear target after frequency zoom", () => {
+    const frame = (smoothDb) =>
+      liveAudioData(liveResult({ bandCentersHz: [100, 500, 1000, 10000], smoothDb }), {
+        panelControls: {
+          spectrumMaxMode: "hold",
+          spectrumXMinFreq: 1000,
+          spectrumXMaxFreq: 10000,
+        },
+      });
+    const { container, rerender } = renderPanel(frame([-40, -97, -96, -97]));
+    rerender(spectrumPanelTree(frame([-97, -97, -97, -97])));
+
+    const hold = container.querySelector('[data-spectrum-max-fill="primary"]');
+    const clear = container.querySelector('[data-spectrum-max-hold-hit="primary"]');
+    expect(hold?.getAttribute("d")).toBe("M 0.00 260.00 L 1000.00 260.00");
+    expect(hold?.getAttribute("stroke")).toBe("var(--ui-spectrum-primary)");
+    expect(clear?.getAttribute("d")).toBe(hold?.getAttribute("d"));
   });
 
   it("does not carry Max Hold into a replacement file result", () => {

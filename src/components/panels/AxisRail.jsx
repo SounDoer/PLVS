@@ -13,9 +13,8 @@ const RAIL_HOVER = "hover:bg-ui-hover";
 const SCALE_INSET = "top-[var(--ui-chart-inset-top)] bottom-[var(--ui-chart-inset-bottom)]";
 
 // The first and last labels are tucked against their edges instead of being centred on their
-// value, so that neither overhangs the plot -- the spectrum's dB scale, whose extreme ticks sit a
-// little inside the viewBox, would otherwise put half a label outside the panel. Which edge a
-// pinned tick belongs to comes from its fraction, not its index: frequency ticks run low to high,
+// value, so that neither overhangs the plot. Which edge a pinned tick belongs to comes from its
+// fraction, not its index: frequency ticks run low to high,
 // so their first entry is the bottom one, while dB ticks run the other way.
 /**
  * @param {number} index

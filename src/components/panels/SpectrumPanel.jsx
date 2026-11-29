@@ -13,6 +13,7 @@ import { normalizePanelControls } from "../../lib/panelControls.js";
 import { accumulateSpectrumMaxHold } from "../../math/spectrumMaxHold.js";
 import {
   applySpectrumTilt,
+  buildSpectrumContour,
   buildSpectrumSvgFromBandsAndDb,
   findSpectrumPeakCandidates,
   spectrumTiltOffsets,
@@ -79,6 +80,19 @@ const PEAK_LABEL_DETECT_SMOOTHING_ALPHA = 0.06;
 function buildSpectrumAreaPath(path) {
   if (!path) return "";
   return `${path} L 1000 260 L 0 260 Z`;
+}
+
+function spectrumPeakFill(contour, ink) {
+  if (!contour?.fillEdge) return null;
+  if (contour.hasArea) return { d: buildSpectrumAreaPath(contour.fillEdge) };
+  return {
+    d: contour.fillEdge,
+    fill: "none",
+    stroke: ink,
+    strokeOpacity: SPECTRUM_FILL_TOP,
+    strokeWidth: 1,
+    vectorEffect: "non-scaling-stroke",
+  };
 }
 
 function buildSpectrumPathFromData(centers, dbList, range) {
@@ -814,16 +828,14 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
         panelSpectrumData?.dbListB,
         spectrumRange
       ),
-      peak: buildSpectrumPathFromData(panelSpectrumCenters, panelSpectrumPeakDb, spectrumRange),
-      peakB: buildSpectrumPathFromData(panelSpectrumCenters, panelSpectrumPeakDbB, spectrumRange),
-      maxHold:
-        maxHoldEnabled && maxHoldDb?.length
-          ? buildSpectrumPathFromData(panelSpectrumCenters, maxHoldDb, spectrumRange)
-          : "",
-      maxHoldB:
-        maxHoldEnabled && maxHoldDbB?.length
-          ? buildSpectrumPathFromData(panelSpectrumCenters, maxHoldDbB, spectrumRange)
-          : "",
+      peak: buildSpectrumContour(panelSpectrumCenters, panelSpectrumPeakDb, spectrumRange),
+      peakB: buildSpectrumContour(panelSpectrumCenters, panelSpectrumPeakDbB, spectrumRange),
+      maxHold: maxHoldEnabled
+        ? buildSpectrumContour(panelSpectrumCenters, maxHoldDb ?? [], spectrumRange)
+        : null,
+      maxHoldB: maxHoldEnabled
+        ? buildSpectrumContour(panelSpectrumCenters, maxHoldDbB ?? [], spectrumRange)
+        : null,
     };
     finishPanelCpuSample("spectrum", "buildPaths", startedAt);
     return paths;
@@ -839,24 +851,27 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
   ]);
   const displayPanelSpectrumPath = displayPaths.curve;
   const displayPanelSpectrumPathB = displayPaths.curveB;
-  const displayPanelSpectrumPeakPath = displayPaths.peak;
-  const displayPanelSpectrumPeakPathB = displayPaths.peakB;
-  const displaySpectrumMaxHoldPath = displayPaths.maxHold;
-  const displaySpectrumMaxHoldPathB = displayPaths.maxHoldB;
+  const displaySpectrumMaxHoldPath = displayPaths.maxHold?.fillEdge;
+  const displaySpectrumMaxHoldPathB = displayPaths.maxHoldB?.fillEdge;
   // One fill, and the Max mode decides what its upper edge is: the engine's decaying peak, the
   // cumulative hold, or the live curve itself when Max is off. Drawing a hold as its own line
   // beside the fill put three shapes per curve on the chart -- six in L/R and M/S -- and the
   // reading got lost among them.
-  const maxContourPath = maxHoldEnabled ? displaySpectrumMaxHoldPath : displayPanelSpectrumPeakPath;
-  const maxContourPathB = maxHoldEnabled
-    ? displaySpectrumMaxHoldPathB
-    : displayPanelSpectrumPeakPathB;
-  const peakFillActive = spectrumMaxMode !== "off" && !!maxContourPath;
-  const displaySpectrumAreaPath = buildSpectrumAreaPath(
-    peakFillActive ? maxContourPath : displayPanelSpectrumPath
-  );
-  const displaySpectrumAreaPathB =
-    spectrumMaxMode !== "off" && maxContourPathB ? buildSpectrumAreaPath(maxContourPathB) : "";
+  const primaryInk =
+    selectedOffset >= 0 ? "var(--ui-spectrum-primary-snap)" : "var(--ui-spectrum-primary)";
+  const secondaryInk =
+    selectedOffset >= 0 ? "var(--ui-spectrum-secondary-snap)" : "var(--ui-spectrum-secondary)";
+  const primaryPeakFill =
+    spectrumMaxMode !== "off"
+      ? spectrumPeakFill(maxHoldEnabled ? displayPaths.maxHold : displayPaths.peak, primaryInk)
+      : null;
+  const primaryFill =
+    primaryPeakFill ??
+    (displayPanelSpectrumPath ? { d: buildSpectrumAreaPath(displayPanelSpectrumPath) } : null);
+  const secondaryFill =
+    spectrumMaxMode !== "off"
+      ? spectrumPeakFill(maxHoldEnabled ? displayPaths.maxHoldB : displayPaths.peakB, secondaryInk)
+      : null;
   const canCaptureCurrentSnapshot = historyChartInteractive && totalSamples > 0;
 
   if (snapshotMissing) {
@@ -940,11 +955,12 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
               onPointerCancel={onSpectrumChartPointerUp}
             >
               <div className="absolute inset-0 min-h-0 min-w-0 pt-[var(--ui-chart-inset-top)] pb-[var(--ui-chart-inset-bottom)]">
+                {/* Allow the centered trace and grid strokes at the top and bottom edges. */}
                 <svg
                   ref={spectrumSvgRef}
                   viewBox="0 0 1000 260"
                   preserveAspectRatio="none"
-                  className="block h-full w-full min-h-0 min-w-0"
+                  className="block h-full w-full min-h-0 min-w-0 overflow-visible [clip-path:inset(-1px_0)]"
                 >
                   <defs>
                     <linearGradient id={fillIds.live} x1="0" x2="0" y1="0" y2="1">
@@ -1004,59 +1020,56 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
                     height={260}
                     stroke="var(--ui-spectrum-grid)"
                     name="spectrum"
+                    includeYEndpoints
                   />
-                  {displayPanelSpectrumPath ? (
+                  {primaryFill || secondaryFill || displayPanelSpectrumPathB ? (
                     <g>
                       {/* Secondary is painted first so primary stays on top where the two
                             coincide (mono in L/R, a one-sided pair in M/S). */}
-                      {displaySpectrumAreaPathB ? (
+                      {secondaryFill ? (
                         <path
                           data-spectrum-max-fill="secondary"
-                          d={displaySpectrumAreaPathB}
                           fill={
                             selectedOffset >= 0
                               ? `url(#${fillIds.snapB})`
                               : `url(#${fillIds.liveB})`
                           }
+                          {...secondaryFill}
                         />
                       ) : null}
-                      <path
-                        data-spectrum-max-fill="primary"
-                        d={displaySpectrumAreaPath}
-                        fill={
-                          selectedOffset >= 0 ? `url(#${fillIds.snap})` : `url(#${fillIds.live})`
-                        }
-                      />
+                      {primaryFill ? (
+                        <path
+                          data-spectrum-max-fill="primary"
+                          fill={
+                            selectedOffset >= 0 ? `url(#${fillIds.snap})` : `url(#${fillIds.live})`
+                          }
+                          {...primaryFill}
+                        />
+                      ) : null}
                       {displayPanelSpectrumPathB ? (
                         <path
                           data-spectrum-live="secondary"
                           d={displayPanelSpectrumPathB}
                           fill="none"
-                          stroke={
-                            selectedOffset >= 0
-                              ? "var(--ui-spectrum-secondary-snap)"
-                              : "var(--ui-spectrum-secondary)"
-                          }
+                          stroke={secondaryInk}
                           strokeWidth="var(--ui-spectrum-stroke-width)"
                           vectorEffect="non-scaling-stroke"
                           strokeLinecap="round"
                           strokeLinejoin="round"
                         />
                       ) : null}
-                      <path
-                        data-spectrum-live="primary"
-                        d={displayPanelSpectrumPath}
-                        fill="none"
-                        stroke={
-                          selectedOffset >= 0
-                            ? "var(--ui-spectrum-primary-snap)"
-                            : "var(--ui-spectrum-primary)"
-                        }
-                        strokeWidth="var(--ui-spectrum-stroke-width)"
-                        vectorEffect="non-scaling-stroke"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
+                      {displayPanelSpectrumPath ? (
+                        <path
+                          data-spectrum-live="primary"
+                          d={displayPanelSpectrumPath}
+                          fill="none"
+                          stroke={primaryInk}
+                          strokeWidth="var(--ui-spectrum-stroke-width)"
+                          vectorEffect="non-scaling-stroke"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      ) : null}
                       {/* The clear gesture rides the fill's upper edge. Stroke only: a
                             clickable fill would turn most of the chart into a reset button and
                             swallow the click that captures a snapshot. */}

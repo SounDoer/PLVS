@@ -241,10 +241,10 @@ describe("DockSpectrum", () => {
 
     // Two fills up to the peak contours, then the two live outlines on top of them.
     expect(paths).toHaveLength(4);
-    expect(paths[0].getAttribute("d")).toContain("M 0.00 10.00 L 1000.00 133.00");
-    expect(paths[1].getAttribute("d")).toContain("M 0.00 10.00 L 1000.00 133.00");
-    expect(paths[2].getAttribute("d")).toBe("M 0.00 133.00 L 1000.00 256.00");
-    expect(paths[3].getAttribute("d")).toBe("M 0.00 133.00 L 1000.00 256.00");
+    expect(paths[0].getAttribute("d")).toContain("M 0.00 0.00 L 1000.00 130.00");
+    expect(paths[1].getAttribute("d")).toContain("M 0.00 0.00 L 1000.00 130.00");
+    expect(paths[2].getAttribute("d")).toBe("M 0.00 130.00 L 1000.00 260.00");
+    expect(paths[3].getAttribute("d")).toBe("M 0.00 130.00 L 1000.00 260.00");
   });
 
   it("applies the configured display ranges to reconstructed paths", () => {
@@ -260,7 +260,7 @@ describe("DockSpectrum", () => {
     });
     const outline = container.querySelector('svg path[fill="none"]');
 
-    expect(outline.getAttribute("d")).toBe("M 0.00 10.00 L 1000.00 256.00");
+    expect(outline.getAttribute("d")).toBe("M 0.00 0.00 L 1000.00 260.00");
   });
 
   it("tilts the reconstructed curve around 1 kHz", () => {
