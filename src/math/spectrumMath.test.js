@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   applySpectrumTilt,
+  buildSpectrumContour,
   buildSpectrumSvgFromBandsAndDb,
   spectrumTiltOffsets,
   SPECTRUM_TILT_PIVOT_HZ,
@@ -76,6 +77,18 @@ describe("buildSpectrumSvgFromBandsAndDb", () => {
     expect(buildSpectrumSvgFromBandsAndDb([100, 1000], [-187.2, -60], range)).toMatch(/^M /);
     expect(buildSpectrumSvgFromBandsAndDb([100, 1000], [-96, -96], range)).toMatch(/^M /);
   });
+});
+
+it("keeps separate Max Hold hit paths on either side of a blank stretch at the floor", () => {
+  const centers = [1000, 2000, 3000, 4000, 5000, 10000];
+  const range = { minHz: 1000, maxHz: 10000, yMinDb: -96, yMaxDb: -12 };
+  const contour = buildSpectrumContour(centers, [-96, -30, -97, -97, -30, -96], range, {
+    includeHitEdge: true,
+  });
+
+  expect(contour?.hitEdge).toBe(
+    "M 0.00 260.00 L 301.03 55.71 L 477.12 260.00 M 602.06 260.00 L 698.97 55.71 L 1000.00 260.00"
+  );
 });
 
 describe("findSpectrumPeakCandidates", () => {

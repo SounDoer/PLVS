@@ -1,5 +1,6 @@
 import {
   SPEC_VIEW_H,
+  SPECTRUM_SETTINGS,
   rangedFreqToXFrac,
   spectrumDbToYProjector,
   spectrumFloorDb,
@@ -7,6 +8,7 @@ import {
 
 const SPECTRUM_VIEW_W = 1000.0;
 const FLOOR_Y = SPEC_VIEW_H.toFixed(2);
+const FLOOR_POINT_SUFFIX = ` ${FLOOR_Y}`;
 
 /**
  * Reconstruct spectrum SVG path from band centers and dB values.
@@ -45,8 +47,8 @@ export function buildSpectrumSvgFromBandsAndDb(centers, db, range = {}) {
   return buildSpectrumContour(centers, db, range)?.path ?? "";
 }
 
-function buildSpectrumHitEdge(xs, points, path) {
-  if (!xs.some((x, index) => x === xs[index - 1])) return path;
+function spectrumVisiblePoints(xs, points) {
+  if (!xs.some((x, index) => x === xs[index - 1])) return points;
 
   const visible = [];
   for (let first = 0; first < xs.length;) {
@@ -61,7 +63,23 @@ function buildSpectrumHitEdge(xs, points, path) {
     }
     first = last + 1;
   }
-  return `M ${visible.join(" L ")}`;
+  return visible;
+}
+
+function buildSpectrumHitEdge(xs, points, path) {
+  const visible = spectrumVisiblePoints(xs, points);
+  const runs = [];
+  let start = 0;
+  for (let i = 1; i < visible.length; i += 1) {
+    if (visible[i - 1].endsWith(FLOOR_POINT_SUFFIX) && visible[i].endsWith(FLOOR_POINT_SUFFIX)) {
+      // The upper edge coincides with the baseline here, leaving the plot blank.
+      if (i - start > 1) runs.push(`M ${visible.slice(start, i).join(" L ")}`);
+      start = i;
+    }
+  }
+  if (start === 0 && visible === points) return path;
+  if (visible.length - start > 1) runs.push(`M ${visible.slice(start).join(" L ")}`);
+  return runs.join(" ");
 }
 
 export function buildSpectrumContour(centers, db, range = {}, { includeHitEdge = false } = {}) {
@@ -82,6 +100,17 @@ export function buildSpectrumContour(centers, db, range = {}, { includeHitEdge =
     hasArea ||= i > 0 && xs[i] !== xs[i - 1] && (y !== FLOOR_Y || previousY !== FLOOR_Y);
     pts[i] = `${xs[i]} ${y}`;
     previousY = y;
+  }
+  if (!hasArea) {
+    const { minHz = SPECTRUM_SETTINGS.minHz, maxHz = SPECTRUM_SETTINGS.maxHz } = range;
+    const hasVisibleLevel = db.some(
+      (value, index) =>
+        Number.isFinite(value) &&
+        value >= floorDb &&
+        centers[index] >= minHz &&
+        centers[index] <= maxHz
+    );
+    if (!hasVisibleLevel) return null;
   }
   const path = `M ${pts.join(" L ")}`;
   const lastX = xs.at(-1);

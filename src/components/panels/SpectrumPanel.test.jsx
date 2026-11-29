@@ -973,6 +973,22 @@ describe("SpectrumPanel Max", () => {
     expect(clear?.getAttribute("d")).toBe(hold?.getAttribute("d"));
   });
 
+  it("does not draw a floor-level Max Hold stroke for a peak entirely outside the frequency range", () => {
+    const frame = (smoothDb) =>
+      liveAudioData(liveResult({ bandCentersHz: [100, 500, 1000, 10000], smoothDb }), {
+        panelControls: {
+          spectrumMaxMode: "hold",
+          spectrumXMinFreq: 1000,
+          spectrumXMaxFreq: 10000,
+        },
+      });
+    const { container, rerender } = renderPanel(frame([-97, -30, -97, -97]));
+    rerender(spectrumPanelTree(frame([-97, -97, -97, -97])));
+
+    expect(fillEdge(container)).toBeUndefined();
+    expect(container.querySelector('[data-spectrum-max-hold-hit="primary"]')).toBeNull();
+  });
+
   it("keeps the Max Hold clear target on the visible contour after frequency zoom", () => {
     const captureCurrentSnapshot = vi.fn();
     const bandCentersHz = [100, 500, 1000, 2500, 4000, 10000, 15000, 20000];
@@ -995,9 +1011,7 @@ describe("SpectrumPanel Max", () => {
     expect(fillEdge(container)).toContain("M 0.00 260.00 L 0.00 86.67 L 0.00 260.00");
     expect(fillEdge(container)).toContain("L 1000.00 260.00 L 1000.00 133.10 L 1000.00 260.00");
     const clear = container.querySelector('[data-spectrum-max-hold-hit="primary"]');
-    expect(clear?.getAttribute("d")).toBe(
-      "M 0.00 260.00 L 397.94 55.71 L 602.06 260.00 L 1000.00 260.00"
-    );
+    expect(clear?.getAttribute("d")).toBe("M 0.00 260.00 L 397.94 55.71 L 602.06 260.00");
 
     fireEvent.click(screen.getByTestId("spectrum-chart"));
     expect(captureCurrentSnapshot).toHaveBeenCalledOnce();
