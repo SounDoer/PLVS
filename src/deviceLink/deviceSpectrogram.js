@@ -10,9 +10,13 @@
  *
  * Rows travel once each. After a connect, a new generation, a new Config, or a change to what the
  * rows encode (the analysis key, range, floor, tilt or window), a new epoch starts: the display
- * clears, and PLVS backfills the window with at most one row per nominal column. The backfill goes
- * newest first, a slice per message beside the new rows, so the live end shows at once and keeps
- * moving while the past fills in leftward.
+ * clears, and PLVS backfills the window with about one row per column of the panel's plot on the
+ * display (the rows the display can show, no more).
+ *
+ * The backfill goes newest first, in a message of its own marked `backfill`. The link sends it only
+ * from budget that new rows and every panel's frames leave over, so filling one panel's past never
+ * costs another panel a frame: the live end shows at once and keeps moving, and the past fills in
+ * leftward as fast as the link allows.
  */
 import { spectrumRequestKeyFromControls } from "../analysis/analysisRequests.js";
 import { VISUAL_HIST_SAMPLE_SEC } from "../hooks/useLoudnessHistory.js";
@@ -23,13 +27,10 @@ import { buildSpectrogramLut, spectrogramColorFrac } from "../theme/spectrogramC
 
 /** Vertical bins per row. */
 export const SPECTROGRAM_BINS = 256;
-/** At most this many rows fill a backfill: more columns than the display has. */
+/** Columns assumed when the panel's plot width is unknown: more than the display has. */
 export const SPECTROGRAM_BACKFILL_COLUMNS = 800;
-/**
- * Backfill rows per message, beside the new rows. About 30 messages a second make about 480 rows
- * (120 KB) a second: the window fills in under two seconds and leaves link budget for the rest.
- */
-export const SPECTROGRAM_BACKFILL_SLICE = 16;
+/** The display's plot is its frame less the frequency scale and margins (firmware `spectrogram.cpp`). */
+const PLOT_INSET_X = 40 + 12;
 
 /**
  * A Spectrogram panel's controls for the display: what it needs to place and label the rows.
@@ -82,11 +83,9 @@ export function createSpectrogramStreams() {
         identity,
         epoch: nextEpoch++,
         sentUntil: -1,
-        /** @type {number[] | null} Backfill rows still to send, newest first; null before the first message. */
-        pending: null,
         palette: null,
         lookup: null,
-        /** @type {number | undefined} The epoch's first row timestamp: its rows' times count from it. */
+        /** @type {number | undefined} The epoch's oldest backfill row timestamp: times count from it. */
         base: undefined,
       };
       streams.set(panelId, fresh);
@@ -107,7 +106,8 @@ function encodeRow(row, lookup, floor) {
 }
 
 /**
- * The PanelRows message for one Spectrogram panel's rows not sent yet, or null.
+ * The PanelRows messages for one Spectrogram panel's rows not sent yet: new rows (with the palette
+ * when it changes), then, when an epoch starts, its whole backfill marked `backfill`.
  * @param {{
  *   generation: number,
  *   panel: number,
@@ -118,6 +118,7 @@ function encodeRow(row, lookup, floor) {
  *   paletteStops?: any,
  *   streams: ReturnType<typeof createSpectrogramStreams>,
  *   layoutRevision?: number,
+ *   frameWidth?: number,
  * }} input
  */
 export function buildDeviceSpectrogramRows({
@@ -130,13 +131,14 @@ export function buildDeviceSpectrogramRows({
   paletteStops = null,
   streams,
   layoutRevision = 0,
+  frameWidth = undefined,
 }) {
   const controls = normalizePanelControls(effectivePanelControls ?? DEFAULT_PANEL_CONTROLS);
   // As the panel keys its history: from the channels the source has, not only those requested.
   const key = spectrumRequestKeyFromControls(effectivePanelControls);
   const history = getHistory(key);
   const bands = history?.bands;
-  if (!history?.length || !Array.isArray(bands) || bands.length < 2) return null;
+  if (!history?.length || !Array.isArray(bands) || bands.length < 2) return [];
   const floor = controls.spectrogramDbFloor;
   const tilt = controls.spectrumTiltDbPerOctave;
   const range = spectrogramFrequencyRange(controls, frequencyViewport);
@@ -163,56 +165,76 @@ export function buildDeviceSpectrogramRows({
 
   const first = history.retainedStartSequence ?? 0;
   const end = first + history.length;
-  const windowRows = Math.max(1, Math.round(windowSec / VISUAL_HIST_SAMPLE_SEC));
-  if (stream.pending === null || end - stream.sentUntil > windowRows) {
-    // Backfill: one row per nominal column, the newest of each, anchored to sequence numbers.
-    const from = Math.max(first, end - windowRows);
-    const bucket = Math.max(1, Math.ceil(windowRows / SPECTROGRAM_BACKFILL_COLUMNS));
-    stream.pending = [];
-    for (let seq = end - 1; seq >= from; seq -= 1) {
-      if ((seq + 1) % bucket === 0 || seq === end - 1) stream.pending.push(seq);
+  // The engine emits rows about every 48 ms rather than the nominal 40 ms: measure the period from
+  // the history, so the backfill covers the window and no more.
+  const span =
+    history.length > 1 ? history.timestampAt(history.length - 1) - history.timestampAt(0) : NaN;
+  const periodMs =
+    Number.isFinite(span) && span > 0 ? span / (history.length - 1) : VISUAL_HIST_SAMPLE_SEC * 1000;
+  const windowRows = Math.max(1, Math.ceil((windowSec * 1000) / periodMs));
+  const columns = Number.isFinite(frameWidth)
+    ? Math.max(1, Math.round(frameWidth - PLOT_INSET_X))
+    : SPECTROGRAM_BACKFILL_COLUMNS;
+  const encode = (seqs) => {
+    const rows = [];
+    // Each row's time: the desktop places columns by timestamp, and the engine emits these rows
+    // about every 48 ms rather than exactly every 40 ms, so counting rows drifts out of step.
+    const times = [];
+    for (const seq of seqs) {
+      rows.push(...encodeRow(history.rowAt(seq - first), stream.lookup, floor));
+      const timestampMs = history.timestampAt(seq - first);
+      if (stream.base === undefined && Number.isFinite(timestampMs)) stream.base = timestampMs;
+      times.push(
+        Number.isFinite(timestampMs) ? Math.max(0, Math.round(timestampMs - stream.base)) : 0
+      );
     }
-    // Times count from the oldest row the backfill may send.
-    const oldest = history.timestampAt(from - first);
-    stream.base = Number.isFinite(oldest) ? oldest : undefined;
-    stream.sentUntil = end - 1;
-  }
-  // New rows first, then the next slice of the backfill, newest first, skipping rows the history
-  // no longer holds.
-  const seqs = [];
-  for (let seq = Math.max(first, stream.sentUntil + 1); seq < end; seq += 1) seqs.push(seq);
-  stream.sentUntil = end - 1;
-  for (const seq of stream.pending.splice(0, SPECTROGRAM_BACKFILL_SLICE)) {
-    if (seq >= first) seqs.push(seq);
-  }
-
-  const lut = buildSpectrogramLut(paletteStops);
-  const paletteKey = Array.from(lut).join(",");
-  const sendPalette = stream.palette !== paletteKey;
-  if (seqs.length === 0 && !sendPalette) return null;
-  const rows = [];
-  // Each row's time, ms from the epoch's first row: the desktop places columns by timestamp, and
-  // the engine emits these rows about every 48 ms rather than exactly every 40 ms, so counting
-  // rows put the display's past increasingly out of step with the desktop's.
-  const times = [];
-  for (const seq of seqs) {
-    rows.push(...encodeRow(history.rowAt(seq - first), stream.lookup, floor));
-    const timestampMs = history.timestampAt(seq - first);
-    if (stream.base === undefined && Number.isFinite(timestampMs)) stream.base = timestampMs;
-    times.push(
-      Number.isFinite(timestampMs) ? Math.max(0, Math.round(timestampMs - stream.base)) : 0
-    );
-  }
-  stream.palette = paletteKey;
-  return {
+    return { rows, times };
+  };
+  const message = (seqs, extra) => ({
     type: "panelRows",
     generation,
     panel,
     epoch: stream.epoch,
     seqs,
-    times,
+    ...encode(seqs),
     rowBytes: SPECTROGRAM_BINS,
-    rows,
-    palette: sendPalette ? Array.from(lut) : null,
-  };
+    palette: null,
+    backfill: false,
+    ...extra,
+  });
+
+  /** @type {number[]} */
+  const past = [];
+  if (stream.sentUntil < 0 || end - stream.sentUntil > windowRows) {
+    // Backfill: about one row per column, the newest of each run, anchored to sequence numbers.
+    // Runs round up, so a backfill sends no more rows than the plot has columns. Rows up to two
+    // columns apart join across the gap on the display.
+    const from = Math.max(first, end - windowRows);
+    const bucket = Math.max(1, Math.ceil(windowRows / columns));
+    for (let seq = end - 1; seq >= from; seq -= 1) {
+      if ((seq + 1) % bucket === 0 || seq === end - 1) past.push(seq);
+    }
+    // Times count from the oldest row the epoch's first backfill may send; a later backfill (after
+    // a long stall) keeps that origin, which the display's columns are already placed by.
+    if (stream.base === undefined) {
+      const oldest = history.timestampAt(from - first);
+      if (Number.isFinite(oldest)) stream.base = oldest;
+    }
+    stream.sentUntil = end - 1;
+  }
+  const live = [];
+  for (let seq = Math.max(first, stream.sentUntil + 1); seq < end; seq += 1) live.push(seq);
+  stream.sentUntil = end - 1;
+
+  const lut = buildSpectrogramLut(paletteStops);
+  const paletteKey = Array.from(lut).join(",");
+  const sendPalette = stream.palette !== paletteKey;
+  stream.palette = paletteKey;
+  const messages = [];
+  // The palette rides with the new rows, ahead of the backfill, so the epoch starts coloured.
+  if (live.length > 0 || sendPalette) {
+    messages.push(message(live, { palette: sendPalette ? Array.from(lut) : null }));
+  }
+  if (past.length > 0) messages.push(message(past, { backfill: true }));
+  return messages;
 }

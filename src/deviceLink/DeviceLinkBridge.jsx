@@ -6,7 +6,7 @@ import { resolveAxisViewport } from "../workspace/axisViewports.js";
 import { MODULE_CATALOG } from "../workspace/moduleCatalog.js";
 import { getPanelControls } from "../workspace/panelControlInstances.js";
 import { useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
-import { buildDeviceLayout } from "./deviceLayout.js";
+import { buildDeviceLayout, deviceFrameWidths } from "./deviceLayout.js";
 import {
   getDeviceLinkInfo,
   onDeviceLinkEvent,
@@ -105,6 +105,8 @@ export function DeviceLinkBridge() {
   const historySentRef = useRef({ history: null, generation: 0, next: 0 });
   // Panels in the layout last sent, and when heavy panels last sent a frame.
   const layoutPanelsRef = useRef([]);
+  /** @type {import("react").MutableRefObject<Map<number, number>>} Each panel's frame width on the display. */
+  const frameWidthsRef = useRef(new Map());
   const lastPanelDataAtRef = useRef(0);
   const spectrumHoldsRef = useRef(null);
   if (spectrumHoldsRef.current === null) spectrumHoldsRef.current = createSpectrumHolds();
@@ -183,6 +185,7 @@ export function DeviceLinkBridge() {
       moduleTitle,
     });
     layoutPanelsRef.current = "error" in layout ? [] : layout.panels;
+    frameWidthsRef.current = "error" in layout ? new Map() : deviceFrameWidths(layout.layout);
     send(
       buildDeviceConfig({
         revision: configRevisionRef.current,
@@ -255,7 +258,7 @@ export function DeviceLinkBridge() {
     lastPanelDataAtRef.current = at;
     for (const { id, panelId, moduleId } of layoutPanelsRef.current) {
       if (moduleId === "spectrogram") {
-        const message = buildDeviceSpectrogramRows({
+        const messages = buildDeviceSpectrogramRows({
           generation: now.generation,
           panel: id,
           effectivePanelControls: resolveEffectiveChannelControls(
@@ -270,8 +273,9 @@ export function DeviceLinkBridge() {
           paletteStops: now.spectrogramPaletteStops,
           streams: spectrogramStreamsRef.current,
           layoutRevision: configRevisionRef.current,
+          frameWidth: frameWidthsRef.current.get(id),
         });
-        if (message) send(message);
+        for (const message of messages) send(message);
         continue;
       }
       if (moduleId === "vectorscope") {

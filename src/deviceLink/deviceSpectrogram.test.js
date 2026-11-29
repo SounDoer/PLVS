@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildSpectrogramLut, spectrogramColorFrac } from "../theme/spectrogramColormap.js";
 import {
-  SPECTROGRAM_BACKFILL_SLICE,
   SPECTROGRAM_BINS,
   buildDeviceSpectrogramRows,
   createSpectrogramStreams,
@@ -26,91 +25,104 @@ const controls = (overrides = {}) => ({
   historyWindowSec: 5,
   ...overrides,
 });
-const build = (slab, streams, panelControls = controls(), generation = 1) =>
+const build = (
+  slab,
+  streams,
+  panelControls = controls(),
+  { generation = 1, frameWidth = undefined, layoutRevision = 0 } = {}
+) =>
   buildDeviceSpectrogramRows({
     generation,
     panel: 6,
     effectivePanelControls: panelControls,
     getHistory: () => slab,
     streams,
+    frameWidth,
+    layoutRevision,
   });
+const backfillOf = (messages) => messages.find((m) => m.backfill);
+const liveOf = (messages) => messages.find((m) => !m.backfill);
 
 describe("buildDeviceSpectrogramRows", () => {
-  it("backfills the window newest first as colour steps per bin, with the palette, then sends new rows", () => {
+  it("starts an epoch with the palette, then its backfill newest first, then sends new rows", () => {
     const streams = createSpectrogramStreams();
     const first = build(history(3), streams);
-    expect(first).toMatchObject({ type: "panelRows", panel: 6, seqs: [2, 1, 0], rowBytes: 256 });
-    expect(first.rows).toHaveLength(3 * SPECTROGRAM_BINS);
+    expect(first).toHaveLength(2);
+    // The palette goes first on an ordinary message, so the display colours the epoch at once.
+    expect(first[0]).toMatchObject({ backfill: false, seqs: [], rows: [] });
+    expect(first[0].palette).toEqual(Array.from(buildSpectrogramLut(null)));
+    const past = first[1];
+    expect(past).toMatchObject({ type: "panelRows", panel: 6, seqs: [2, 1, 0], rowBytes: 256 });
+    expect(past.backfill).toBe(true);
+    expect(past.palette).toBeNull();
+    expect(past.epoch).toBe(first[0].epoch);
+    expect(past.rows).toHaveLength(3 * SPECTROGRAM_BINS);
     const step = (db) => Math.round(spectrogramColorFrac(db, -84) * 255);
-    expect(first.rows[0]).toBe(step(-40));
-    expect(first.rows[2 * SPECTROGRAM_BINS]).toBe(step(-60));
-    expect(first.palette).toEqual(Array.from(buildSpectrogramLut(null)));
+    expect(past.rows[0]).toBe(step(-40));
+    expect(past.rows[2 * SPECTROGRAM_BINS]).toBe(step(-60));
+    // Times count from the oldest backfill row, so the display places rows by time as the desktop.
+    expect(past.times).toEqual([96, 48, 0]);
 
-    expect(build(history(3), streams)).toBeNull();
+    expect(build(history(3), streams)).toEqual([]);
     const next = build(history(4), streams);
-    expect(next.seqs).toEqual([3]);
-    // Times count from the epoch's first row, so the display places rows by time as the desktop.
-    expect(first.times).toEqual([96, 48, 0]);
-    expect(next.times).toEqual([144]);
-    expect(next.palette).toBeNull();
-    expect(next.epoch).toBe(first.epoch);
+    expect(next).toHaveLength(1);
+    expect(next[0]).toMatchObject({ backfill: false, seqs: [3], times: [144], palette: null });
+    expect(next[0].epoch).toBe(past.epoch);
   });
 
   it("starts a new epoch with a full backfill when what the rows encode changes", () => {
     const streams = createSpectrogramStreams();
     const first = build(history(3), streams);
     const floorChanged = build(history(3), streams, controls({ spectrogramDbFloor: -48 }));
-    expect(floorChanged.epoch).not.toBe(first.epoch);
-    expect(floorChanged.seqs).toEqual([2, 1, 0]);
-    expect(floorChanged.palette).not.toBeNull();
+    expect(backfillOf(floorChanged).epoch).not.toBe(backfillOf(first).epoch);
+    expect(backfillOf(floorChanged).seqs).toEqual([2, 1, 0]);
+    expect(liveOf(floorChanged).palette).not.toBeNull();
   });
 
   it("starts a new epoch with a full backfill after each Config, which rebuilds the display", () => {
     const streams = createSpectrogramStreams();
-    const at = (layoutRevision) =>
-      buildDeviceSpectrogramRows({
-        generation: 1,
-        panel: 6,
-        effectivePanelControls: controls(),
-        getHistory: () => history(3),
-        streams,
-        layoutRevision,
-      });
+    const at = (layoutRevision) => build(history(3), streams, controls(), { layoutRevision });
     const first = at(1);
-    expect(at(1)).toBeNull();
+    expect(at(1)).toEqual([]);
     const rebuilt = at(2);
-    expect(rebuilt.epoch).not.toBe(first.epoch);
-    expect(rebuilt.seqs).toEqual([2, 1, 0]);
-    expect(rebuilt.palette).not.toBeNull();
+    expect(backfillOf(rebuilt).epoch).not.toBe(backfillOf(first).epoch);
+    expect(backfillOf(rebuilt).seqs).toEqual([2, 1, 0]);
+    expect(liveOf(rebuilt).palette).not.toBeNull();
   });
 
-  it("backfills a long window with one row per nominal column, anchored to sequence numbers", () => {
-    const streams = createSpectrogramStreams();
-    const slab = history(3000, 500);
-    const long = controls({ historyWindowSec: 120 });
-    // 120 s at 40 ms is 3000 rows: buckets of 4 (at most 800 rows), the newest of each, plus the newest row.
-    const seqs = [];
-    for (let sent = build(slab, streams, long); sent; sent = build(slab, streams, long)) {
-      expect(sent.seqs.length).toBeLessThanOrEqual(SPECTROGRAM_BACKFILL_SLICE);
-      seqs.push(...sent.seqs);
-    }
-    expect(seqs[0]).toBe(3499);
-    expect(seqs.every((seq) => (seq + 1) % 4 === 0 || seq === 3499)).toBe(true);
-    expect(seqs.length).toBe(750);
-    expect(seqs.at(-1)).toBe(503);
-  });
-
-  it("sends new rows ahead of each backfill slice, so the live end keeps moving", () => {
-    const streams = createSpectrogramStreams();
-    const first = build(history(100), streams);
-    expect(first.seqs).toEqual(
-      Array.from({ length: SPECTROGRAM_BACKFILL_SLICE }, (_, i) => 99 - i)
+  it("backfills a long window with at most one row per column, anchored to sequence numbers", () => {
+    // 120 s of 48 ms rows is 2500 rows (seqs 1000–3499), not the 3000 a 40 ms count assumes.
+    // Without a frame width, 800 columns: runs of 4, the newest of each (3499 among them).
+    const { seqs } = backfillOf(
+      build(history(3000, 500), createSpectrogramStreams(), controls({ historyWindowSec: 120 }))
     );
-    const next = build(history(102), streams);
-    expect(next.seqs.slice(0, 2)).toEqual([100, 101]);
-    expect(next.seqs[2]).toBe(99 - SPECTROGRAM_BACKFILL_SLICE);
-    // Every time counts from the oldest backfill row.
-    expect(next.times.slice(0, 3)).toEqual([4800, 4848, 48 * (99 - SPECTROGRAM_BACKFILL_SLICE)]);
+    expect(seqs[0]).toBe(3499);
+    expect(seqs.every((seq) => (seq + 1) % 4 === 0)).toBe(true);
+    expect(seqs.at(-1)).toBe(1003);
+    expect(seqs.length).toBe(625);
+  });
+
+  it("backfills only as many rows as the panel's plot on the display has columns", () => {
+    // A 352 px frame has a 300 px plot: runs of 9 rows over 2500, at most one row per column.
+    const { seqs } = backfillOf(
+      build(history(3000, 500), createSpectrogramStreams(), controls({ historyWindowSec: 120 }), {
+        frameWidth: 352,
+      })
+    );
+    expect(seqs.every((seq) => (seq + 1) % 9 === 0 || seq === 3499)).toBe(true);
+    expect(seqs.length).toBe(278);
+    expect(seqs.at(-1)).toBeGreaterThanOrEqual(1000);
+  });
+
+  it("keeps the epoch's time origin when a long stall restarts the backfill", () => {
+    const streams = createSpectrogramStreams();
+    build(history(100), streams);
+    // 5 s of 48 ms rows is 105 rows; after 200 more, the window starts again at seq 195.
+    const later = build(history(300), streams);
+    expect(later).toHaveLength(1);
+    expect(later[0].backfill).toBe(true);
+    expect(later[0].seqs[0]).toBe(299);
+    expect(later[0].times[0]).toBe(48 * 299);
   });
 });
 

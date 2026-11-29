@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDeviceLayout, resolveSplitPixels } from "./deviceLayout.js";
+import { buildDeviceLayout, deviceFrameWidths, resolveSplitPixels } from "./deviceLayout.js";
 
 const title = (moduleId) => ({ levelMeter: "Level Meter", stats: "Stats" })[moduleId] ?? moduleId;
 const leaf = (...tabs) => ({ type: "leaf", tabs, activeTab: tabs[0] });
@@ -116,5 +116,23 @@ describe("buildDeviceLayout", () => {
       error: "This layout is too complex for this display",
     });
     expect(layoutOf(state, { maxPanels: 32, maxChildren: 8 }).panels).toHaveLength(3);
+  });
+});
+
+describe("deviceFrameWidths", () => {
+  it("shares a row's width by ratio after the gaps, as the display lays it out", () => {
+    const widths = deviceFrameWidths({
+      split: "row",
+      ratios: [0.25, 0.75],
+      children: [
+        { panel: 1 },
+        { split: "column", ratios: [0.5, 0.5], children: [{ panel: 2 }, { panel: 3 }] },
+      ],
+    });
+    // The body is 784 px wide; one 4 px gap leaves 780.
+    expect(widths.get(1)).toBe(195);
+    expect(widths.get(2)).toBe(585);
+    expect(widths.get(3)).toBe(585);
+    expect(deviceFrameWidths({ panel: 1 }).get(1)).toBe(784);
   });
 });

@@ -149,12 +149,16 @@ pub enum Outgoing {
     panel: u64,
     epoch: u64,
     seqs: Vec<u64>,
-    /// Each row's time, ms from the epoch's first row.
+    /// Each row's time, ms from the epoch's oldest backfill row.
     #[serde(default)]
     times: Vec<u64>,
     row_bytes: usize,
     rows: Vec<u8>,
     palette: Option<Vec<u8>>,
+    /// Rows of the past rather than new rows: the link sends them only from budget nothing else
+    /// needs, so filling one panel's past never costs another panel a frame. Not sent itself.
+    #[serde(default)]
+    backfill: bool,
   },
 }
 
@@ -400,6 +404,7 @@ impl Outgoing {
         row_bytes,
         rows,
         palette,
+        ..
       } => {
         // Callers send PanelRows through `panel_rows_chunks`; this is the single-message form.
         let body = panel_rows_chunks(
@@ -670,6 +675,27 @@ mod tests {
     };
     assert_eq!(get("line"), Some(Value::Bytes(vec![0, 127, 254])));
     assert!(get("x").unwrap().as_array().is_some());
+  }
+
+  #[test]
+  fn panel_rows_read_the_backfill_mark_and_default_to_new_rows() {
+    let read = |extra: serde_json::Value| -> Outgoing {
+      let mut value = serde_json::json!({
+        "type": "panelRows", "generation": 1, "panel": 2, "epoch": 3, "seqs": [9],
+        "times": [0], "rowBytes": 1, "rows": [7], "palette": null,
+      });
+      value
+        .as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+      serde_json::from_value(value).unwrap()
+    };
+    let backfill_of = |o: Outgoing| match o {
+      Outgoing::PanelRows { backfill, .. } => backfill,
+      _ => panic!("not PanelRows"),
+    };
+    assert!(backfill_of(read(serde_json::json!({ "backfill": true }))));
+    assert!(!backfill_of(read(serde_json::json!({}))));
   }
 
   #[test]

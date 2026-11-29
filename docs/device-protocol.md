@@ -358,11 +358,18 @@ draws each step over the panel background at an opacity equal to the step.
 
 A new epoch starts after a connect, a new generation, a new Config, or a change to the analysis
 key, the frequency range, the floor, the tilt or the window. PLVS then backfills the window with the newest
-row of each run of `window ÷ 800` rows, anchored to sequence numbers, so a backfill is at most
-about 800 rows (about 200 KB). The backfill goes newest first, 16 rows per message after that
-message's new rows, so the live end shows at once and keeps moving while the past fills in
-leftward in under two seconds. Sent oldest first in one piece, it held the live end still for
-about a second and then visibly caught up. The link
+row of each run of rows, anchored to sequence numbers. Runs hold `window ÷ columns` rows rounded
+up, where the window's rows come from the measured row period and the columns are the panel's
+plot width on the display (its frame width by the display's layout rule, less 52 px; 800 when
+unknown). A backfill therefore sends at most one row per column the display can show: for a 60 s window,
+about 420 rows for a panel 84% of the screen wide and about 625 (160 KB) full screen. The backfill goes newest first, in a message of its own after
+the epoch's first message (which carries the palette). The link sends backfill rows last: only
+when no new rows wait and the budget holds 6 KB beyond a message, so every panel's next frame
+still fits. Filling one panel's past therefore never costs another panel a frame; the live end
+shows at once and keeps moving, and the past fills in leftward as fast as the spare budget allows
+(about a second when the link is otherwise quiet). A newer epoch of the panel discards its queued
+backfill. Sent oldest first with the new rows, a backfill held the live end still for about a
+second and then visibly caught up. The link
 splits rows into messages of at most 12 and paces them with History. The display places rows by
 time, as the desktop does: each column spans `window ÷ plot width` and shows the newest row of its
 span (decision 19). The engine emits rows about every 48 ms rather than exactly every 40 ms, so

@@ -38,6 +38,8 @@ const HISTORY_PACE: Duration = Duration::from_millis(15);
 const LINK_BYTES_PER_SEC: f64 = 200_000.0;
 /// How far the budget may build up while the link is quiet.
 const LINK_BURST_BYTES: f64 = 12_000.0;
+/// Budget a backfill leaves untouched, so the next frame of every panel still fits.
+const BACKFILL_HEADROOM_BYTES: f64 = 6_000.0;
 /// How often the log records the display's receive and redraw rates.
 const STATUS_LOG_EVERY: Duration = Duration::from_secs(5);
 
@@ -132,6 +134,8 @@ struct Session {
   /// History message bodies waiting for their turn, with their generation.
   /// Paced messages waiting for their turn (History and PanelRows): generation, type, body.
   history: VecDeque<(u32, u64, ciborium::Value)>,
+  /// PanelRows of the past, newest first: (generation, panel, epoch, body). Sent last.
+  backfill: VecDeque<(u32, u64, u64, ciborium::Value)>,
   last_history: Instant,
   /// The last DeviceStatus logged, and when: frames are counted since the display booted.
   logged_status: Option<(Instant, message::DeviceStatus)>,
@@ -201,6 +205,7 @@ impl Session {
       self.seq = 0;
       // The frontend sends the history again on `connected`.
       self.history.clear();
+      self.backfill.clear();
       self.last_received = Instant::now();
       self.write(kind::WELCOME, None, message::welcome(conn, &self.host))?;
       sink.emit(LinkEvent::Connected {
@@ -243,6 +248,7 @@ impl Session {
       // Rows of an earlier generation would only be dropped by the display.
       let current = *generation;
       self.history.retain(|(g, _, _)| *g == current);
+      self.backfill.retain(|(g, _, _, _)| *g == current);
     }
     if let Outgoing::History {
       generation,
@@ -265,8 +271,15 @@ impl Session {
       row_bytes,
       rows,
       palette,
+      backfill,
     } = &outgoing
     {
+      if *backfill {
+        // A newer epoch of the panel makes its earlier backfill stale.
+        self
+          .backfill
+          .retain(|(_, p, e, _)| *p != *panel || *e == *epoch);
+      }
       for body in message::panel_rows_chunks(
         *generation,
         *panel,
@@ -277,9 +290,13 @@ impl Session {
         rows,
         palette.as_deref(),
       ) {
-        self
-          .history
-          .push_back((*generation, kind::PANEL_ROWS, body));
+        if *backfill {
+          self.backfill.push_back((*generation, *panel, *epoch, body));
+        } else {
+          self
+            .history
+            .push_back((*generation, kind::PANEL_ROWS, body));
+        }
       }
       return Ok(());
     }
@@ -325,15 +342,26 @@ impl Session {
     let Some(conn) = self.conn else {
       return Ok(());
     };
-    if self.history.is_empty() || self.last_history.elapsed() < HISTORY_PACE {
+    if self.last_history.elapsed() < HISTORY_PACE {
       return Ok(());
     }
     // Waits for the budget rather than overflowing the display: these rows are sent once.
-    if self.refill() < 4096.0 {
+    if !self.history.is_empty() {
+      if self.refill() < 4096.0 {
+        return Ok(());
+      }
+      if let Some((_, message_kind, body)) = self.history.pop_front() {
+        self.write(message_kind, Some(conn), body)?;
+        self.last_history = Instant::now();
+      }
       return Ok(());
     }
-    if let Some((_, message_kind, body)) = self.history.pop_front() {
-      self.write(message_kind, Some(conn), body)?;
+    // A backfill only takes budget beyond what new rows and every panel's next frame need.
+    if self.backfill.is_empty() || self.refill() < 4096.0 + BACKFILL_HEADROOM_BYTES {
+      return Ok(());
+    }
+    if let Some((_, _, _, body)) = self.backfill.pop_front() {
+      self.write(kind::PANEL_ROWS, Some(conn), body)?;
       self.last_history = Instant::now();
     }
     Ok(())
@@ -453,6 +481,7 @@ pub fn run(serial: Option<String>, host: String, commands: Receiver<Command>, si
       last_received: Instant::now(),
       host: host.clone(),
       history: VecDeque::new(),
+      backfill: VecDeque::new(),
       last_history: Instant::now(),
       logged_status: None,
       budget: LINK_BURST_BYTES,
