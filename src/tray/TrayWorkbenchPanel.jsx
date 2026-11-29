@@ -260,6 +260,7 @@ export function TrayWorkbenchPanel() {
   const pickerHoverTimer = useRef(0);
   const lastLayout = useRef("");
   const layoutRevision = useRef(0);
+  const appliedPlacement = useRef(/** @type {typeof placement} */ (null));
   const pendingLayout = useRef(Promise.resolve());
   const presented = useRef(0);
   const receivedPresentation = useRef(0);
@@ -424,7 +425,7 @@ export function TrayWorkbenchPanel() {
             await invoke("layout_tray_workbench_panel", { width, height, side, webviewScale })
           );
           if (layout && revision === layoutRevision.current) {
-            setPlacement({
+            const nextPlacement = {
               layout,
               // Scroll only when the settled layout needs it. The WebView can still report the
               // previous client height when the rows and new bounds are committed together.
@@ -438,11 +439,21 @@ export function TrayWorkbenchPanel() {
               branchKey,
               pickerKey,
               groupKeys,
-            });
+            };
+            appliedPlacement.current = nextPlacement;
+            setPlacement(nextPlacement);
           }
         } catch (error) {
           if (revision === layoutRevision.current) {
             lastLayout.current = "";
+            const previous = appliedPlacement.current;
+            if (previous?.presentation === snapshot.presentation) {
+              setNavigation({
+                branchKey: previous.branchKey,
+                pickerKey: previous.pickerKey,
+                groupKeys: previous.groupKeys,
+              });
+            }
             setNotice(String(error));
           }
         }

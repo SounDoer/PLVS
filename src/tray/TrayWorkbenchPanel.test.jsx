@@ -90,18 +90,20 @@ it("reports a new render when a theme changes without resizing the tray", async 
 it("reports the visible main menu when a picker cannot fit", async () => {
   const { publish } = await openTray();
   await publish([source("Automatic")]);
+  const report = () => vi.mocked(emitTo).mock.calls.at(-1)?.[2];
+  await waitFor(() => expect(report()).toMatchObject({ kind: "rendered" }));
+  const { layoutRevision } = /** @type {{ layoutRevision: number }} */ (report());
   vi.mocked(invoke).mockResolvedValueOnce({ main: mainBounds, side: null });
   fireEvent.click(screen.getByRole("button", { name: "Source" }));
   await waitFor(() =>
-    expect(vi.mocked(emitTo).mock.calls.at(-1)?.[2]).toMatchObject({
+    expect(report()).toMatchObject({
       kind: "rendered",
+      layoutRevision: layoutRevision + 1,
       navigation: {},
       rect: { width: mainBounds.width, height: mainBounds.height },
     })
   );
-  const navigation = /** @type {{ navigation: { pickerKey?: string } }} */ (
-    vi.mocked(emitTo).mock.calls.at(-1)?.[2]
-  )?.navigation;
+  const navigation = /** @type {{ navigation: { pickerKey?: string } }} */ (report())?.navigation;
   expect(navigation?.pickerKey).toBeUndefined();
   expect(screen.queryByRole("region", { name: "Source" })).toBeNull();
 });
@@ -344,6 +346,21 @@ it("keeps the visible picker and group unchanged until their replacement layout 
   await finishPickerLayout();
   expect(screen.getByRole("region", { name: "Preset" })).toBe(side);
   expect(screen.queryByRole("region", { name: "Source" })).toBeNull();
+});
+
+it("can retry a Source group after its native layout fails", async () => {
+  const { publish } = await openTray();
+  await publish([source("Automatic")]);
+  fireEvent.click(screen.getByRole("button", { name: "Source" }));
+  const side = within(await screen.findByRole("region", { name: "Source" }));
+  const group = side.getByRole("button", { name: /^Output/ });
+  vi.mocked(invoke).mockRejectedValueOnce(new Error("Layout failed"));
+
+  fireEvent.click(group);
+  expect((await screen.findByRole("status")).textContent).toContain("Layout failed");
+  expect(group.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(group);
+  expect(await side.findByRole("button", { name: "Speakers" })).toBeTruthy();
 });
 
 it("renders the shared Source labels and current Preset dot in selection-only rows", async () => {
