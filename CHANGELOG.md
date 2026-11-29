@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.2] - 2026-11-29
+
+### Added
+
+- Create a Workbench, locate an existing one, and switch its Loudness Profile from the system tray.
+- Agent Control can inspect the tray on Windows, macOS, and Linux, and operate the tray panel on
+  Windows and macOS.
+
+### Changed
+
+- On Windows and macOS, the tray follows the active Theme and Interface Size and provides side
+  menus for Sources, Loudness Profiles, and Presets.
+- Simplified Welcome preferences and the close confirmation. Reorganized File Info, Preset creation,
+  and Workspace reset controls.
+
+### Fixed
+
+- Reduced shimmer in scrolling Loudness and Waveform history.
+- Kept the macOS tray menu anchored under its icon when the menu resizes.
+- Kept Sources open when **Open Channels** is selected from Status, and clarified how to retry Live
+  capture after an audio endpoint changes.
+- Fixed Windows updater handling of installer processes that have already exited.
+
 ## [0.27.1] - 2026-11-26
 
 ### Changed
