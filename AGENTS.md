@@ -135,9 +135,8 @@ bump and group the CHANGELOG, so an unprefixed commit silently drops out of the 
 - After behavior validation and before pushing or merging, request independent review when a
   regression could lose or corrupt user data, break compatibility across components or versions,
   or make a core workflow fail on a supported platform, hardware configuration, or app state.
-  Use `npm run review:change` with the outgoing commit range, expected behavior, and available
-  acceptance evidence. Verify findings, request review of fixes that change the reviewed behavior,
-  and report unavailable review or unverified scenarios. See [independent change review](scripts/review/README.md).
+  Follow the [independent review skill](.agents/skills/plvs-independent-review/SKILL.md) to run
+  `npm run review:change` on the outgoing commit range and act on the results.
 - Before each push or merge, run `npm run check:changes` once after the final intended commit. Its
   shared classifier examines every pending commit plus staged, unstaged, and untracked files.
   Contracts, frontend, and native changes select progressively broader gates; mixed or
