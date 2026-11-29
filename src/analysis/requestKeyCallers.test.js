@@ -34,6 +34,7 @@ describe("analysis request key callers", () => {
       "components/panels/SpectrumPanel.jsx",
       "components/panels/StereoMapPanel.jsx",
       "components/panels/useVectorscopeDisplay.js",
+      "deviceLink/deviceSpectrogram.js",
       "deviceLink/deviceSpectrum.js",
       "deviceLink/deviceStereoMap.js",
       "deviceLink/deviceVectorscope.js",

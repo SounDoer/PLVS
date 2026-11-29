@@ -30,6 +30,7 @@ import {
   buildDeviceState,
   planDeviceAction,
 } from "./deviceLinkContent.js";
+import { buildDeviceSpectrogramRows, createSpectrogramStreams } from "./deviceSpectrogram.js";
 import { buildDeviceSpectrum, createSpectrumHolds } from "./deviceSpectrum.js";
 import { buildDeviceStereoMap } from "./deviceStereoMap.js";
 import {
@@ -37,7 +38,10 @@ import {
   createCorrelationFilters,
   createPolarStates,
 } from "./deviceVectorscope.js";
-import { selectStereoMapCanvasColors } from "../theme/themeCanvasSelectors.js";
+import {
+  selectSpectrogramCanvasTheme,
+  selectStereoMapCanvasColors,
+} from "../theme/themeCanvasSelectors.js";
 import { useResolvedTheme } from "../theme/useResolvedTheme.js";
 import { createThemeColorResolver } from "./themeColor.js";
 
@@ -88,6 +92,8 @@ export function DeviceLinkBridge() {
   const themeVersion = useThemeVersion();
   // The Stereo Map's canvas colours, resolved as its panel resolves them.
   const stereoMapThemeColors = useResolvedTheme(selectStereoMapCanvasColors);
+  // The Spectrogram's intensity palette, as its panel resolves it.
+  const spectrogramTheme = useResolvedTheme(selectSpectrogramCanvasTheme);
 
   const limitsRef = useRef({});
   const enabledRef = useRef(false);
@@ -102,6 +108,8 @@ export function DeviceLinkBridge() {
   const lastPanelDataAtRef = useRef(0);
   const spectrumHoldsRef = useRef(null);
   if (spectrumHoldsRef.current === null) spectrumHoldsRef.current = createSpectrumHolds();
+  // Spectrogram streams: recreated on every connection, so a fresh display gets a full backfill.
+  const spectrogramStreamsRef = useRef(createSpectrogramStreams());
   const polarStatesRef = useRef(null);
   if (polarStatesRef.current === null) polarStatesRef.current = createPolarStates();
   const correlationFiltersRef = useRef(null);
@@ -133,6 +141,7 @@ export function DeviceLinkBridge() {
     histSourceList,
     // What the panels resolve their channels against (useEffectiveChannelControls).
     stereoMapThemeColors,
+    spectrogramPaletteStops: spectrogramTheme?.intensityStops ?? null,
     channelTopology: {
       channelCount: topologyChannelCount,
       spectrumChannelOptions,
@@ -245,6 +254,26 @@ export function DeviceLinkBridge() {
     if (at - lastPanelDataAtRef.current < MIN_PANEL_DATA_INTERVAL_MS) return;
     lastPanelDataAtRef.current = at;
     for (const { id, panelId, moduleId } of layoutPanelsRef.current) {
+      if (moduleId === "spectrogram") {
+        const message = buildDeviceSpectrogramRows({
+          generation: now.generation,
+          panel: id,
+          effectivePanelControls: resolveEffectiveChannelControls(
+            "spectrogram",
+            getPanelControls(now.workspace, panelId),
+            now.channelTopology
+          ).controls,
+          timeViewport: resolveAxisViewport(now.workspace, panelId, "time"),
+          frequencyViewport: resolveAxisViewport(now.workspace, panelId, "frequency"),
+          // The panel's 40 ms rows, as the panel reads them (getSpectrogramSnapsForKey).
+          getHistory: (key) => routing.intakeRef.current?.getSpectrogramSnapsForKey?.(key),
+          paletteStops: now.spectrogramPaletteStops,
+          streams: spectrogramStreamsRef.current,
+          layoutRevision: configRevisionRef.current,
+        });
+        if (message) send(message);
+        continue;
+      }
       if (moduleId === "vectorscope") {
         const effective = resolveEffectiveChannelControls(
           "vectorscope",
@@ -342,6 +371,7 @@ export function DeviceLinkBridge() {
           sendState();
           sendMeasure();
           historySentRef.current = { history: null, generation: 0, next: 0 };
+          spectrogramStreamsRef.current = createSpectrogramStreams();
           sendHistory();
         } else if (["disconnected", "searching", "opened", "incompatible"].includes(event.state)) {
           connectedRef.current = false;

@@ -26,7 +26,11 @@ pub mod kind {
   pub const DEVICE_STATUS: u64 = 10;
   pub const HISTORY: u64 = 11;
   pub const PANEL_DATA: u64 = 12;
+  pub const PANEL_ROWS: u64 = 13;
 }
+
+/// Bytes of rows (and palette) per PanelRows message, within the 4 KB frame limit.
+const PANEL_ROWS_BUDGET: usize = 3200;
 
 /// Rows per History message: 3.2 KB of values, within the 4 KB frame limit.
 pub const HISTORY_CHUNK_ROWS: usize = 800;
@@ -57,6 +61,8 @@ pub struct Hello {
   pub max_panels: Option<u64>,
   pub max_nodes: Option<u64>,
   pub max_children: Option<u64>,
+  /// Frames received intact and damaged since the display booted; small after a restart.
+  pub frames: Option<[u64; 2]>,
 }
 
 /// The device's once-a-second DeviceStatus, passed to the frontend for diagnostics.
@@ -136,6 +142,76 @@ pub enum Outgoing {
     #[serde(default)]
     curves: BTreeMap<String, Vec<u8>>,
   },
+  /// History rows of one panel, each `row_bytes` long, with their sequence numbers; any number of
+  /// them. The link splits them into PanelRows messages and paces those (see `panel_rows_chunks`).
+  PanelRows {
+    generation: u32,
+    panel: u64,
+    epoch: u64,
+    seqs: Vec<u64>,
+    /// Each row's time, ms from the epoch's first row.
+    #[serde(default)]
+    times: Vec<u64>,
+    row_bytes: usize,
+    rows: Vec<u8>,
+    palette: Option<Vec<u8>>,
+  },
+}
+
+/// Splits panel rows into PanelRows message bodies within the frame limit; the palette rides on
+/// the first. A palette with no rows still makes one message.
+#[allow(clippy::too_many_arguments)] // The fields of one PanelRows message.
+pub fn panel_rows_chunks(
+  generation: u32,
+  panel: u64,
+  epoch: u64,
+  seqs: &[u64],
+  times: &[u64],
+  row_bytes: usize,
+  rows: &[u8],
+  palette: Option<&[u8]>,
+) -> Vec<Value> {
+  let row_bytes = row_bytes.max(1);
+  let count = seqs.len().min(rows.len() / row_bytes);
+  let mut chunks = Vec::new();
+  let mut from = 0;
+  let mut palette = palette;
+  while from < count || (chunks.is_empty() && palette.is_some()) {
+    let budget = PANEL_ROWS_BUDGET - palette.map_or(0, |p| p.len().min(PANEL_ROWS_BUDGET / 2));
+    let take = (budget / row_bytes).max(1).min(count - from);
+    let to = from + take;
+    let mut body = vec![
+      (0, int(u64::from(generation))),
+      (1, int(panel)),
+      (2, int(epoch)),
+      (
+        3,
+        Value::Array(seqs[from..to].iter().map(|s| int(*s)).collect()),
+      ),
+      (4, int(row_bytes as u64)),
+      (
+        5,
+        Value::Bytes(rows[from * row_bytes..to * row_bytes].to_vec()),
+      ),
+      (
+        7,
+        Value::Array(
+          times
+            .get(from..to)
+            .unwrap_or(&[])
+            .iter()
+            .map(|t| int(*t))
+            .collect(),
+        ),
+      ),
+    ];
+    if let Some(p) = palette.take() {
+      body.push((6, Value::Bytes(p.to_vec())));
+    }
+    chunks.push(int_map(body));
+    from = to;
+  }
+  chunks
 }
 
 /// A history value in hundredths of an LU; unavailable and non-finite values are `HISTORY_MISSING`.
@@ -315,6 +391,32 @@ impl Outgoing {
           .unwrap_or_else(|| int_map(vec![(0, int(u64::from(*generation))), (1, int(*start))]));
         (kind::HISTORY, body)
       }
+      Outgoing::PanelRows {
+        generation,
+        panel,
+        epoch,
+        seqs,
+        times,
+        row_bytes,
+        rows,
+        palette,
+      } => {
+        // Callers send PanelRows through `panel_rows_chunks`; this is the single-message form.
+        let body = panel_rows_chunks(
+          *generation,
+          *panel,
+          *epoch,
+          seqs,
+          times,
+          *row_bytes,
+          rows,
+          palette.as_deref(),
+        )
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| int_map(vec![(0, int(u64::from(*generation))), (1, int(*panel))]));
+        (kind::PANEL_ROWS, body)
+      }
       Outgoing::PanelData {
         generation,
         panel,
@@ -423,6 +525,9 @@ pub fn parse_hello(body: &Value) -> Hello {
     max_panels: uint(field(body, 7)),
     max_nodes: uint(field(body, 9)),
     max_children: uint(field(body, 10)),
+    frames: field(body, 8)
+      .and_then(Value::as_array)
+      .and_then(|items| Some([uint(items.first())?, uint(items.get(1))?])),
   }
 }
 
@@ -565,6 +670,37 @@ mod tests {
     };
     assert_eq!(get("line"), Some(Value::Bytes(vec![0, 127, 254])));
     assert!(get("x").unwrap().as_array().is_some());
+  }
+
+  #[test]
+  fn panel_rows_split_within_the_frame_limit_with_the_palette_first() {
+    let row_bytes = 256;
+    let seqs: Vec<u64> = (100..130).collect();
+    let rows = vec![7u8; seqs.len() * row_bytes];
+    let palette = vec![1u8; 768];
+    let chunks = panel_rows_chunks(3, 4, 5, &seqs, &[], row_bytes, &rows, Some(&palette));
+    let rows_in = |c: &Value| field(c, 3).unwrap().as_array().unwrap().len();
+    assert_eq!(chunks.iter().map(rows_in).sum::<usize>(), seqs.len());
+    assert!(field(&chunks[0], 6).is_some());
+    assert!(chunks[1..].iter().all(|c| field(c, 6).is_none()));
+    assert_eq!(
+      uint(field(&chunks[1], 3).unwrap().as_array().unwrap().first()),
+      Some(100 + rows_in(&chunks[0]) as u64)
+    );
+    for chunk in &chunks {
+      let bytes = encode(
+        kind::PANEL_ROWS,
+        u64::from(u32::MAX),
+        Some(u64::from(u32::MAX)),
+        chunk.clone(),
+      );
+      assert!(bytes.len() + 4 <= 4096, "{} bytes", bytes.len());
+    }
+    // A palette alone still travels.
+    assert_eq!(
+      panel_rows_chunks(3, 4, 5, &[], &[], row_bytes, &[], Some(&palette)).len(),
+      1
+    );
   }
 
   #[test]

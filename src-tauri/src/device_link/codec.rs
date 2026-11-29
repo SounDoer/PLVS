@@ -67,6 +67,21 @@ pub fn frame(message: &[u8]) -> Vec<u8> {
   out
 }
 
+/// Logs a damaged frame that is mostly text. The display's boot log and, after a crash, its panic
+/// report (reason and backtrace) arrive on the same USB serial port as frames; this is the only
+/// place they can be read while PLVS holds the port.
+fn log_text(bytes: &[u8]) {
+  let printable = bytes
+    .iter()
+    .filter(|b| b.is_ascii_graphic() || b.is_ascii_whitespace())
+    .count();
+  if bytes.len() < 16 || printable * 10 < bytes.len() * 9 {
+    return;
+  }
+  let text = String::from_utf8_lossy(&bytes[..bytes.len().min(4000)]);
+  log::info!("device link: text from the display:\n{}", text.trim_end());
+}
+
 /// Splits a byte stream into verified messages, counting damaged frames.
 #[derive(Default)]
 pub struct FrameReader {
@@ -98,7 +113,10 @@ impl FrameReader {
             self.ok += 1;
             messages.push(message);
           }
-          None => self.bad += 1,
+          None => {
+            self.bad += 1;
+            log_text(&self.buffer);
+          }
         }
       }
       self.buffer.clear();

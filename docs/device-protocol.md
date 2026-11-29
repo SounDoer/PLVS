@@ -80,6 +80,7 @@ are float32 values, encoded in the shortest lossless width.
 | 10   | DeviceStatus | display → PLVS | Once a second; also the display's heartbeat                                          |
 | 11   | History      | PLVS → display | After Welcome and each new generation (every retained row), then each new row        |
 | 12   | PanelData    | PLVS → display | One heavy panel's frame, at most about 30 a second per panel                         |
+| 13   | PanelRows    | PLVS → display | History rows of one panel (Spectrogram): a backfill per epoch, then each new row     |
 
 The display shows Disconnected after 1 s without a valid message and starts sending Hello again.
 PLVS treats the display as disconnected after 3 s without one, or at once on a port error, and
@@ -88,19 +89,19 @@ side resumes a previous connection.
 
 ### Hello
 
-| Key | Name        | Type         | Example                                                                        |
-| --- | ----------- | ------------ | ------------------------------------------------------------------------------ |
-| 0   | protocol    | uint         | `1`                                                                            |
-| 1   | firmware    | text         | `"0.4.0"`                                                                      |
-| 2   | model       | text         | `"waveshare-esp32-s3-touch-lcd-5"`                                             |
-| 3   | deviceId    | text         | `"94:A9:90:F3:F7:78"`, the USB serial number                                   |
-| 4   | resolution  | [uint, uint] | `[800, 480]`                                                                   |
-| 5   | modules     | [text]       | `["levelMeter", "stats", "loudness", "spectrum", "stereo-map", "vectorscope"]` |
-| 6   | maxChannels | uint         | `16`                                                                           |
-| 7   | maxPanels   | uint         | `32`                                                                           |
-| 8   | frames      | [uint, uint] | Optional: frames received intact and damaged since boot                        |
-| 9   | maxNodes    | uint         | `64`, layout nodes, panels and splits together                                 |
-| 10  | maxChildren | uint         | `8`, children of one split                                                     |
+| Key | Name        | Type         | Example                                                                                       |
+| --- | ----------- | ------------ | --------------------------------------------------------------------------------------------- |
+| 0   | protocol    | uint         | `1`                                                                                           |
+| 1   | firmware    | text         | `"0.4.0"`                                                                                     |
+| 2   | model       | text         | `"waveshare-esp32-s3-touch-lcd-5"`                                                            |
+| 3   | deviceId    | text         | `"94:A9:90:F3:F7:78"`, the USB serial number                                                  |
+| 4   | resolution  | [uint, uint] | `[800, 480]`                                                                                  |
+| 5   | modules     | [text]       | `["levelMeter", "stats", "loudness", "spectrum", "stereo-map", "vectorscope", "spectrogram"]` |
+| 6   | maxChannels | uint         | `16`                                                                                          |
+| 7   | maxPanels   | uint         | `32`                                                                                          |
+| 8   | frames      | [uint, uint] | Optional: frames received intact and damaged since boot                                       |
+| 9   | maxNodes    | uint         | `64`, layout nodes, panels and splits together                                                |
+| 10  | maxChildren | uint         | `8`, children of one split                                                                    |
 
 The display reports its own resolution and layout limits, and PLVS checks its layout against them
 rather than assuming any one display. A display that omits keys 7, 9 or 10 is taken to allow 8
@@ -190,6 +191,11 @@ Stereo Map controls; each band's value and colour travel as PanelData:
 Vectorscope controls: `mode` (`lissajous`, `polarSample` or `polarLevel`) and `colors` {`trace`,
 `guides`, `correlationCritical`, `correlationWarning`, `correlationSafe`}, the trace's Snapshot
 variant in a Snapshot.
+
+Spectrogram controls: `mode` (`heatmap`, `lines` or `surface`; the display draws the heatmap so
+far), `orientation` (the display draws `right-to-left` and `left-to-right` so far), `windowSec`
+after the linked time viewport, and `freqRange` after the linked frequency viewport. The rows
+themselves travel as PanelRows.
 
 PLVS mirrors this Workbench's main workspace layout (`src/deviceLink/deviceLayout.js`), not the
 Dock layout: each leaf's active tab, the fullscreen panel alone when there is one, each panel's own
@@ -326,6 +332,45 @@ the panel's functions and restart with the mode, the analysis key and the genera
 fills the fan from the centre through the 64 directions and strokes the hold. Polar Sample rows
 are sent once each, at most 18 per message; the display keeps recent rows and draws each row's
 dots at `1 − age / persistenceMs` opacity, age measured from the newest row, as the panel does.
+
+### PanelRows
+
+History rows of one panel, for panels that draw a history of large rows. Only the Spectrogram
+uses it so far.
+
+| Key | Name       | Type   | Meaning                                                                                |
+| --- | ---------- | ------ | -------------------------------------------------------------------------------------- |
+| 0   | generation | uint   | The display drops PanelRows of any other generation                                    |
+| 1   | panel      | uint   | The panel id from Config                                                               |
+| 2   | epoch      | uint   | Changes when what the rows encode changes; the display then clears the panel           |
+| 3   | seqs       | [uint] | Each row's lifetime sequence number: new rows ascending, then backfill rows descending |
+| 4   | rowBytes   | uint   | Bytes per row                                                                          |
+| 5   | rows       | bytes  | The rows, `rowBytes` each                                                              |
+| 6   | palette    | bytes  | Optional: 256 RGB triples, sent with an epoch's first rows and when the Theme changes  |
+| 7   | times      | [uint] | Each row's time in ms from the epoch's oldest backfill row; missing: 40 ms per `seqs`  |
+
+Spectrogram rows are the 40 ms history rows (`getSpectrogramSnapsForKey`) of the panel's
+effective key, each as 256 colour steps over the frequency range, highest bin first. Each bin
+takes the band `buildYToBand` picks for it, plus the panel's tilt (`buildYTiltDb`), and the step
+`spectrogramColorFrac` gives against the panel's dB floor, as the desktop paints a canvas row. The
+palette is `buildSpectrogramLut` of the Theme's intensity stops; like the desktop, the display
+draws each step over the panel background at an opacity equal to the step.
+
+A new epoch starts after a connect, a new generation, a new Config, or a change to the analysis
+key, the frequency range, the floor, the tilt or the window. PLVS then backfills the window with the newest
+row of each run of `window ÷ 800` rows, anchored to sequence numbers, so a backfill is at most
+about 800 rows (about 200 KB). The backfill goes newest first, 16 rows per message after that
+message's new rows, so the live end shows at once and keeps moving while the past fills in
+leftward in under two seconds. Sent oldest first in one piece, it held the live end still for
+about a second and then visibly caught up. The link
+splits rows into messages of at most 12 and paces them with History. The display places rows by
+time, as the desktop does: each column spans `window ÷ plot width` and shows the newest row of its
+span (decision 19). The engine emits rows about every 48 ms rather than exactly every 40 ms, so
+placing them by sequence number drifted away from the desktop's time axis. A row fills the columns
+back to the previous row unless the two are more than 2.5 periods apart (48 ms, or one column when
+that is longer); those columns stay blank, as the desktop leaves gaps transparent. A backfill row
+older than everything placed extends the left end the same way: the row it precedes fills the
+columns between them.
 
 ### KeepAlive
 

@@ -10,6 +10,8 @@ import { buildStatsValues, STATS_CANONICAL_ORDER } from "../lib/statsCatalog.js"
 import { loudnessProfileEvaluate } from "../lib/loudnessProfileEvaluate.js";
 import { levelMeterFillStops } from "../lib/levelMeterColors.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
+import { buildHistoryTimeAxisLabels } from "../math/historyMath.js";
+import { spectrogramDeviceControls } from "./deviceSpectrogram.js";
 import { spectrumDeviceControls } from "./deviceSpectrum.js";
 import { stereoMapDeviceControls } from "./deviceStereoMap.js";
 import { vectorscopeDeviceControls } from "./deviceVectorscope.js";
@@ -58,7 +60,15 @@ function reading(value) {
 
 /** Modules the display draws. Others keep their place and show as not available yet. */
 export const DEVICE_MODULES = Object.freeze(
-  new Set(["levelMeter", "stats", "loudness", "spectrum", "stereo-map", "vectorscope"])
+  new Set([
+    "levelMeter",
+    "stats",
+    "loudness",
+    "spectrum",
+    "stereo-map",
+    "vectorscope",
+    "spectrogram",
+  ])
 );
 
 /**
@@ -124,13 +134,16 @@ export function loudnessDeviceControls(
 ) {
   const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
   const suffix = snapshot ? "-snap" : "";
+  const windowSec = Number.isFinite(timeViewport?.windowSec)
+    ? timeViewport.windowSec
+    : controls.historyWindowSec;
   return {
     orientation: controls.loudnessOrientation,
     range: { min: controls.loudnessYMinDb, max: controls.loudnessYMaxDb },
     layers: [...(controls.loudnessHistoryVisibleLayerIds ?? [])],
-    windowSec: Number.isFinite(timeViewport?.windowSec)
-      ? timeViewport.windowSec
-      : controls.historyWindowSec,
+    windowSec,
+    // The desktop's time axis, oldest first; the display shows the live end (no scroll-back).
+    timeTicks: buildHistoryTimeAxisLabels(0, windowSec),
     reference: Number.isFinite(referenceLufs) ? referenceLufs : null,
     colors: {
       momentary: resolveColor(`var(--ui-loudness-momentary${suffix})`),
@@ -189,6 +202,12 @@ export function buildDeviceConfig({
         profileDocument?.referenceLufs ?? null,
         resolveColor,
         snapshot
+      );
+    } else if (moduleId === "spectrogram") {
+      controls = spectrogramDeviceControls(
+        getControls(panelId),
+        getTimeViewport(panelId),
+        getFrequencyViewport(panelId)
       );
     } else if (moduleId === "vectorscope") {
       controls = vectorscopeDeviceControls(getControls(panelId), resolveColor, snapshot);

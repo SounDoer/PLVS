@@ -31,6 +31,15 @@ const READ_TIMEOUT: Duration = Duration::from_millis(5);
 /// Between History messages: about 210 KiB/s, below what the display reliably receives
 /// (PLVS-Hardware experiment 04). Its USB receive path drops overflow silently.
 const HISTORY_PACE: Duration = Duration::from_millis(15);
+/// What the link sends at most, in bytes a second, all messages together: below what the display
+/// reliably receives (about 250 KiB/s, PLVS-Hardware experiment 04), whose USB receive path drops
+/// overflow silently. Without one budget, a history backfill paced on its own plus the heavy
+/// panels' frames overflowed it, and the backfill rows lost there left lasting gaps.
+const LINK_BYTES_PER_SEC: f64 = 200_000.0;
+/// How far the budget may build up while the link is quiet.
+const LINK_BURST_BYTES: f64 = 12_000.0;
+/// How often the log records the display's receive and redraw rates.
+const STATUS_LOG_EVERY: Duration = Duration::from_secs(5);
 
 pub enum Command {
   Send(Outgoing),
@@ -121,8 +130,15 @@ struct Session {
   last_received: Instant,
   host: String,
   /// History message bodies waiting for their turn, with their generation.
-  history: VecDeque<(u32, ciborium::Value)>,
+  /// Paced messages waiting for their turn (History and PanelRows): generation, type, body.
+  history: VecDeque<(u32, u64, ciborium::Value)>,
   last_history: Instant,
+  /// The last DeviceStatus logged, and when: frames are counted since the display booted.
+  logged_status: Option<(Instant, message::DeviceStatus)>,
+  /// Bytes the link may still send now, refilled at LINK_BYTES_PER_SEC; may go negative after a
+  /// message that cannot wait.
+  budget: f64,
+  budget_at: Instant,
 }
 
 enum End {
@@ -133,13 +149,27 @@ enum End {
 impl Session {
   fn write(&mut self, kind: u64, conn: Option<u64>, body: ciborium::Value) -> Result<(), String> {
     let bytes = frame(&message::encode(kind, self.seq, conn, body));
+    self.write_frame(&bytes)
+  }
+
+  fn write_frame(&mut self, bytes: &[u8]) -> Result<(), String> {
     self.seq = (self.seq + 1) & 0xFFFF_FFFF;
     self
       .port
-      .write_all(&bytes)
+      .write_all(bytes)
       .map_err(|e| format!("write failed: {e}"))?;
     self.last_sent = Instant::now();
+    self.budget -= bytes.len() as f64;
     Ok(())
+  }
+
+  /// The budget available now.
+  fn refill(&mut self) -> f64 {
+    let now = Instant::now();
+    let earned = now.duration_since(self.budget_at).as_secs_f64() * LINK_BYTES_PER_SEC;
+    self.budget = (self.budget + earned).min(LINK_BURST_BYTES);
+    self.budget_at = now;
+    self.budget
   }
 
   fn handle(&mut self, bytes: &[u8], sink: &dyn Sink) -> Result<(), String> {
@@ -159,6 +189,13 @@ impl Session {
         return Ok(());
       }
       // A Hello while connected means the device restarted: start a new connection.
+      log::info!(
+        "device link: connected to {} (firmware {}, {} a Hello while connected; frames since boot {:?})",
+        self.port_name,
+        hello.firmware,
+        if self.conn.is_some() { "after" } else { "not after" },
+        hello.frames
+      );
       let conn = connection_id();
       self.conn = Some(conn);
       self.seq = 0;
@@ -180,9 +217,11 @@ impl Session {
     }
     self.last_received = Instant::now();
     match envelope.kind {
-      kind::DEVICE_STATUS => sink.emit(LinkEvent::DeviceStatus {
-        status: message::parse_device_status(&envelope.body),
-      }),
+      kind::DEVICE_STATUS => {
+        let status = message::parse_device_status(&envelope.body);
+        self.log_status(&status);
+        sink.emit(LinkEvent::DeviceStatus { status });
+      }
       kind::ACTION => {
         if let Some(action) = message::parse_action(&envelope.body) {
           sink.emit(LinkEvent::Action { action });
@@ -203,7 +242,7 @@ impl Session {
       self.generation = u64::from(*generation);
       // Rows of an earlier generation would only be dropped by the display.
       let current = *generation;
-      self.history.retain(|(g, _)| *g == current);
+      self.history.retain(|(g, _, _)| *g == current);
     }
     if let Outgoing::History {
       generation,
@@ -213,12 +252,72 @@ impl Session {
     } = &outgoing
     {
       for body in message::history_chunks(*generation, *start, momentary, short_term) {
-        self.history.push_back((*generation, body));
+        self.history.push_back((*generation, kind::HISTORY, body));
       }
       return Ok(());
     }
+    if let Outgoing::PanelRows {
+      generation,
+      panel,
+      epoch,
+      seqs,
+      times,
+      row_bytes,
+      rows,
+      palette,
+    } = &outgoing
+    {
+      for body in message::panel_rows_chunks(
+        *generation,
+        *panel,
+        *epoch,
+        seqs,
+        times,
+        *row_bytes,
+        rows,
+        palette.as_deref(),
+      ) {
+        self
+          .history
+          .push_back((*generation, kind::PANEL_ROWS, body));
+      }
+      return Ok(());
+    }
+    let droppable = matches!(outgoing, Outgoing::PanelData { .. });
     let (kind, body) = outgoing.to_message();
-    self.write(kind, Some(conn), body)
+    let bytes = frame(&message::encode(kind, self.seq, Some(conn), body));
+    // A heavy panel's frame is only its latest picture, and the next follows within about 33 ms:
+    // skipping one when the budget is spent keeps History and PanelRows, which must arrive, from
+    // being crowded out.
+    // While rows wait, frames leave them a message's worth, so a backfill is not starved.
+    let reserve = if self.history.is_empty() { 0.0 } else { 4096.0 };
+    if droppable && self.refill() < bytes.len() as f64 + reserve {
+      return Ok(());
+    }
+    self.write_frame(&bytes)
+  }
+
+  /// Logs, every few seconds, how many frames the display took intact and damaged since the last
+  /// log and how fast it redraws. Damaged frames mostly mean its USB receive path overflowed.
+  fn log_status(&mut self, status: &message::DeviceStatus) {
+    let due = self
+      .logged_status
+      .as_ref()
+      .is_none_or(|(at, _)| at.elapsed() >= STATUS_LOG_EVERY);
+    if !due {
+      return;
+    }
+    if let Some((at, previous)) = &self.logged_status {
+      let secs = at.elapsed().as_secs_f64().max(0.001);
+      let ok = status.frames_ok.saturating_sub(previous.frames_ok);
+      let bad = status.frames_bad.saturating_sub(previous.frames_bad);
+      log::info!(
+        "device link: display took {:.0} frames/s intact, {bad} damaged in {secs:.0} s; redraws {:.0} fps",
+        ok as f64 / secs,
+        status.render_fps
+      );
+    }
+    self.logged_status = Some((Instant::now(), status.clone()));
   }
 
   /// Sends the next waiting History message once the pace allows.
@@ -229,8 +328,12 @@ impl Session {
     if self.history.is_empty() || self.last_history.elapsed() < HISTORY_PACE {
       return Ok(());
     }
-    if let Some((_, body)) = self.history.pop_front() {
-      self.write(kind::HISTORY, Some(conn), body)?;
+    // Waits for the budget rather than overflowing the display: these rows are sent once.
+    if self.refill() < 4096.0 {
+      return Ok(());
+    }
+    if let Some((_, message_kind, body)) = self.history.pop_front() {
+      self.write(message_kind, Some(conn), body)?;
       self.last_history = Instant::now();
     }
     Ok(())
@@ -267,6 +370,7 @@ impl Session {
       }
       if let Some(conn) = self.conn {
         if self.last_received.elapsed() > DEVICE_TIMEOUT {
+          log::info!("device link: no message from the display for {DEVICE_TIMEOUT:?}");
           self.conn = None;
           sink.emit(LinkEvent::Disconnected {
             reason: "the display stopped responding".into(),
@@ -350,10 +454,14 @@ pub fn run(serial: Option<String>, host: String, commands: Receiver<Command>, si
       host: host.clone(),
       history: VecDeque::new(),
       last_history: Instant::now(),
+      logged_status: None,
+      budget: LINK_BURST_BYTES,
+      budget_at: Instant::now(),
     };
     match session.run(&commands, sink.as_ref()) {
       End::Stop => return,
       End::PortLost(reason) => {
+        log::info!("device link: port lost: {reason}");
         sink.emit(LinkEvent::Disconnected { reason });
         if !wait(&commands, RETRY_AFTER) {
           return;
