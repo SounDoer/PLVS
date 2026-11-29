@@ -1,42 +1,42 @@
 {
   "schemaVersion": 1,
-  "version": "0.27.1",
-  "baselineTag": "v0.27.0",
-  "baselineRevision": "a6b21774411eb4a10e475eb52d926ef163e6bf08",
-  "candidateRevision": "6dbebb64a5a970ec24170e3ac3479b81a572a315",
-  "contentSha256": "044ceda1a129b98f5bad4e598abcf647d9731bea2c2d69d7b29221a14d61649e",
+  "version": "0.27.2",
+  "baselineTag": "v0.27.1",
+  "baselineRevision": "0417154784f977a8a511ca319ca3d2bac169da2e",
+  "candidateRevision": "a9d6ed5f1c35f8e2e68f5d3a0cefdcbce9462668",
+  "contentSha256": "289baa6d7a6119bae448a00f6e753bd87a92b6ab8d4a4091f1b5e1433e607930",
   "websiteSourceSha": "ba26b80053552f98162330c136e969c1246adfd1",
   "reviews": {
     "userGuide": {
       "status": "updated",
-      "rationale": "The Guide describes Live channel editing in Sources, File layout and fallback behavior, the revised MCP workflow and Settings, and RMS Playback Max. Former website section anchors still lead to the corresponding instructions.",
+      "rationale": "The Guide describes the platform-specific tray behavior, Agent Control commands, revised controls, and the steps to recover Live capture.",
       "evidence": [
-        "Compared docs/user/signal-source.md, multichannel.md, file-mode.md and panels.md with SourceChannels.jsx, DockAccessoriesContext.jsx, FileAnalysisSummary.jsx, file_analysis/session.rs, levelMeterPlaybackMax.js and the hidden-window transport fix.",
-        "Compared docs/user/agent-control.md, cli.md and system-settings.md and docs/agent-control/settings.md with SettingsContent.jsx, the command manifest, settingsControl.js and cli_mcp.rs. Verified the legacy guide anchors in the generated /docs/ page. Agent Control Acceptance 45659469248 passed on all three platforms at ec15fedc."
+        "Compared docs/user/system-settings.md, workspace.md, and cli.md with useTray.js, TrayWorkbenchPanel.jsx, tray_workbench_panel.rs, and the tray command manifest. Windows and macOS have themed panels; Linux uses its native tray host.",
+        "Compared getting-started.md, file-mode.md, signal-source.md, and troubleshooting.md with UpdatePreferencesControls.jsx, FileAnalysisSummary.jsx, and the Live retry and Sources navigation changes."
       ]
     },
     "readme": {
       "status": "unchanged",
-      "rationale": "The existing highlights cover Live Mixes, file analysis, channel metering and local Agent Control. The release refines controls and measurement behavior within those features.",
+      "rationale": "The highlights already cover multiple Workbenches, Loudness Profiles, history, Dock, and Agent Control. The tray adds ways to use these existing features.",
       "evidence": [
-        "Compared README.md highlights and installation links with the 0.27.1 CHANGELOG, the stable asset contract and the updated Sources, File Mode and Agent Control Guide chapters."
+        "Compared README.md product highlights and release assets with the 0.27.2 CHANGELOG, tray documentation, and scripts/release-assets.mjs."
       ]
     },
     "website": {
       "status": "updated",
-      "rationale": "The homepage claims still apply. The release inputs publish the updated Guide and download links. The revised MCP export behavior changes local file creation and tool results within the existing disclosures. The policy and its effective date remain accurate.",
+      "rationale": "Homepage feature claims still apply. The release publishes the updated Guide and download links. The privacy review found no change requiring policy edits or a new effective date.",
       "evidence": [
-        "Compared the live publication marker and PLVS-Website homepage at ba26b80053552f98162330c136e969c1246adfd1. Built from the 6dbebb64 product, policy and Catalogue inputs. All 51 tests passed, 38 HTML pages built, and the candidate homepage points to the four v0.27.1 downloads.",
-        "Reviewed desktop data handling from v0.27.0 (a6b21774411eb4a10e475eb52d926ef163e6bf08) through 6dbebb64a5a970ec24170e3ac3479b81a572a315. cli_mcp.rs, cli_mcp/files.rs and cli_control.rs now require an explicit local export, limit destinations to home or Downloads, preserve existing files, and hide the internal recording staging path. The local stdio connection, opt-in, data categories and chat provider handling remain within the current policy. The destination file remains under the user’s control.",
-        "Compared SettingsContent.jsx and UpdatePreferencesControls.jsx with the existing updater and crash-report owners. The release changes local presentation, not the GitHub update feed, automatic preferences, report consent or payloads, recipients, retention or deletion. No feedback, crash-report or newsletter service implementation changed in the range. The existing policy fingerprint and effective date 2026-11-25 passed validation."
+        "Compared the live publication marker and PLVS-Website homepage at ba26b80053552f98162330c136e969c1246adfd1. Exported the candidate Guide, Catalogue, and policy. All 51 website tests passed, 38 HTML pages built, and the candidate homepage points to the v0.27.2 downloads.",
+        "Reviewed data handling from v0.27.1 (0417154784f977a8a511ca319ca3d2bac169da2e) through a9d6ed5f1c35f8e2e68f5d3a0cefdcbce9462668. Compared Cargo.toml, update_runtime.rs, update_worker.rs, the Linux installer, and tauri.conf.json. The registry plugin replaces local cache restoration and package verification; the existing GitHub endpoint, consent, request data, local retention, and staged package deletion still match the policy.",
+        "Reviewed CrashReportDialog.jsx and its existing Send, Later, and discard handlers. The dialog layout and default focus change while explicit consent, payload, recipient, queue retention, and deletion remain as disclosed. Tray control adds local Workbench commands. The release adds no feedback, crash-report, or newsletter service changes. The privacy record check passed for the policy effective 2026-11-25."
       ]
     },
     "screenshots": {
       "status": "unchanged",
-      "rationale": "The published images depict meter workspaces, closed toolbar states, Dock strips and profile or theme editors. They continue to represent the layouts and features shown. The updated Sources controls, File Info detail, Settings and silence transition are outside the pictured states.",
+      "rationale": "The published images still represent the depicted Workspaces, Dock, and editor. The updated tray and dialogs are outside those scenes. The new history bucketing changes some trace pixels; panel layout, readings, and visible controls still match.",
       "evidence": [
-        "Rendered all eight homepage recipes from clean 6dbebb64 and compared originals side by side in artifacts/marketing/homepage-render-2026-11-25T17-10-47-427Z/comparison.html. Both Dock originals are byte-identical. The other renders retain the featured layouts and controls with minor text and render differences.",
-        "Inspected the published SounDoer/SounDoer assets/plvs-collage.png. It shows the Workspace, Dock, Themes, Loudness Profiles and Presets without the changed open surfaces."
+        "Rendered all eight homepage recipes from clean a9d6ed5f and visually compared every pair in artifacts/marketing/homepage-render-2026-11-29T06-36-19-945Z/comparison.html. The Rules Editor original matched byte for byte. The other images retain the same controls and composition.",
+        "Inspected the published SounDoer/SounDoer assets/plvs-collage.png. The featured Workspaces, Dock, Themes, Loudness Profiles, and Presets are still represented accurately."
       ]
     }
   }
