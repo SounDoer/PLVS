@@ -3,8 +3,8 @@
   "version": "0.27.2",
   "baselineTag": "v0.27.1",
   "baselineRevision": "0417154784f977a8a511ca319ca3d2bac169da2e",
-  "candidateRevision": "a9d6ed5f1c35f8e2e68f5d3a0cefdcbce9462668",
-  "contentSha256": "289baa6d7a6119bae448a00f6e753bd87a92b6ab8d4a4091f1b5e1433e607930",
+  "candidateRevision": "257654e787b65e289fd5de16d0c8cdc782984ed1",
+  "contentSha256": "e39cf38d9b97ebbd42c745151f66a0541ed3e3949894100dbee7c1a1968f1253",
   "websiteSourceSha": "ba26b80053552f98162330c136e969c1246adfd1",
   "reviews": {
     "userGuide": {
@@ -12,7 +12,8 @@
       "rationale": "The Guide describes the platform-specific tray behavior, Agent Control commands, revised controls, and the steps to recover Live capture.",
       "evidence": [
         "Compared docs/user/system-settings.md, workspace.md, and cli.md with useTray.js, TrayWorkbenchPanel.jsx, tray_workbench_panel.rs, and the tray command manifest. Windows and macOS have themed panels; Linux uses its native tray host.",
-        "Compared getting-started.md, file-mode.md, signal-source.md, and troubleshooting.md with UpdatePreferencesControls.jsx, FileAnalysisSummary.jsx, and the Live retry and Sources navigation changes."
+        "Compared getting-started.md, file-mode.md, signal-source.md, and troubleshooting.md with UpdatePreferencesControls.jsx, FileAnalysisSummary.jsx, and the Live retry and Sources navigation changes.",
+        "Compared the final tray placement and layout revision handling in appbar.rs, tray_workbench_panel.rs, TrayWorkbenchPanel.jsx, and useTray.js with the Windows taskbar guidance in system-settings.md. The native geometry tests cover both side edges and the frontend tests cover invalidating a rendered picker."
       ]
     },
     "readme": {
@@ -27,8 +28,9 @@
       "rationale": "Homepage feature claims still apply. The release publishes the updated Guide and download links. The privacy review found no change requiring policy edits or a new effective date.",
       "evidence": [
         "Compared the live publication marker and PLVS-Website homepage at ba26b80053552f98162330c136e969c1246adfd1. Exported the candidate Guide, Catalogue, and policy. All 51 website tests passed, 38 HTML pages built, and the candidate homepage points to the v0.27.2 downloads.",
-        "Reviewed data handling from v0.27.1 (0417154784f977a8a511ca319ca3d2bac169da2e) through a9d6ed5f1c35f8e2e68f5d3a0cefdcbce9462668. Compared Cargo.toml, update_runtime.rs, update_worker.rs, the Linux installer, and tauri.conf.json. The registry plugin replaces local cache restoration and package verification; the existing GitHub endpoint, consent, request data, local retention, and staged package deletion still match the policy.",
-        "Reviewed CrashReportDialog.jsx and its existing Send, Later, and discard handlers. The dialog layout and default focus change while explicit consent, payload, recipient, queue retention, and deletion remain as disclosed. Tray control adds local Workbench commands. The release adds no feedback, crash-report, or newsletter service changes. The privacy record check passed for the policy effective 2026-11-25."
+        "Reviewed data handling from v0.27.1 (0417154784f977a8a511ca319ca3d2bac169da2e) through 257654e787b65e289fd5de16d0c8cdc782984ed1. Compared Cargo.toml, update_runtime.rs, update_worker.rs, the Linux installer, and tauri.conf.json. The registry plugin replaces local cache restoration and package verification; the existing GitHub endpoint, consent, request data, local retention, and staged package deletion still match the policy.",
+        "Reviewed CrashReportDialog.jsx and its existing Send, Later, and discard handlers. The dialog layout and default focus change while explicit consent, payload, recipient, queue retention, and deletion remain as disclosed. Tray control adds local Workbench commands. The release adds no feedback, crash-report, or newsletter service changes. The privacy record check passed for the policy effective 2026-11-25.",
+        "Rebuilt the site with the final product snapshot after the tray corrections. All 51 tests passed and 38 pages built. The corrections affect in-process layout, capture bounds, and stale view handling. No data flow or policy impact was found in the additional range."
       ]
     },
     "screenshots": {
@@ -36,7 +38,8 @@
       "rationale": "The published images still represent the depicted Workspaces, Dock, and editor. The updated tray and dialogs are outside those scenes. The new history bucketing changes some trace pixels; panel layout, readings, and visible controls still match.",
       "evidence": [
         "Rendered all eight homepage recipes from clean a9d6ed5f and visually compared every pair in artifacts/marketing/homepage-render-2026-11-29T06-36-19-945Z/comparison.html. The Rules Editor original matched byte for byte. The other images retain the same controls and composition.",
-        "Inspected the published SounDoer/SounDoer assets/plvs-collage.png. The featured Workspaces, Dock, Themes, Loudness Profiles, and Presets are still represented accurately."
+        "Inspected the published SounDoer/SounDoer assets/plvs-collage.png. The featured Workspaces, Dock, Themes, Loudness Profiles, and Presets are still represented accurately.",
+        "Reviewed the final delta from a9d6ed5f to 257654e7. It changes native tray placement and the tray WebView protocol only; the eight homepage recipes and the README collage do not depict the tray."
       ]
     }
   }
