@@ -403,10 +403,13 @@ fn place_panel(
   #[cfg(not(target_os = "macos"))]
   let scale = webview_scale.unwrap_or(monitor_scale);
   #[cfg(windows)]
-  let side_taskbar = anchor.and_then(|(point, icon)| {
-    let x = point.x + icon.width as i32 / 2;
-    let y = point.y + icon.height as i32 / 2;
-    let bar = crate::appbar::vertical_taskbar_at(x, y)?;
+  let side_taskbar = anchor.and_then(|_| {
+    let bar = crate::appbar::vertical_taskbar_on(windows_sys::Win32::Foundation::RECT {
+      left: origin.x,
+      top: origin.y,
+      right: origin.x + area.width as i32,
+      bottom: origin.y + area.height as i32,
+    })?;
     Some(side_taskbar_area(origin, area, bar.left, bar.right))
   });
   #[cfg(not(windows))]

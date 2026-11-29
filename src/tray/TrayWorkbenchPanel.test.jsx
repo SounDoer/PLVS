@@ -72,6 +72,21 @@ it("invalidates the reported layout before rendering a different picker", async 
   );
 });
 
+it("reports a new render when a theme changes without resizing the tray", async () => {
+  const { publish } = await openTray();
+  const items = [source("Automatic")];
+  const theme = { id: "example", revision: 1, colorScheme: "dark", css: {} };
+  const reports = () => vi.mocked(emitTo).mock.calls.map(([, , payload]) => payload);
+  await publish(items, 1, theme);
+  await waitFor(() => expect(reports().at(-1)).toMatchObject({ kind: "rendered" }));
+  const { layoutRevision } = /** @type {{ layoutRevision: number }} */ (reports().at(-1));
+
+  await publish(items, 1, { ...theme, revision: 2 });
+  await waitFor(() =>
+    expect(reports().at(-1)).toMatchObject({ kind: "rendered", layoutRevision: layoutRevision + 1 })
+  );
+});
+
 function source(checked) {
   const choice = (text) => ({
     kind: "check",
@@ -136,12 +151,12 @@ async function openTray() {
   const receive = vi.mocked(listen).mock.calls.find(([event]) => event === TRAY_WORKBENCH_STATE)[1];
   return {
     hide,
-    publish: (items, presentation = 1) =>
+    publish: (items, presentation = 1, theme = null) =>
       act(async () =>
         receive({
           event: TRAY_WORKBENCH_STATE,
           id: 0,
-          payload: { items, interfaceSize: "default", presentation },
+          payload: { items, interfaceSize: "default", presentation, theme },
         })
       ),
   };

@@ -240,6 +240,7 @@ export function TrayWorkbenchPanel() {
     items: /** @type {TrayPanelItem[]} */ ([]),
     interfaceSize: "default",
     presentation: 0,
+    themeRevision: "",
   });
   const [navigation, setNavigation] = useState(
     /** @type {import("./trayWorkbenchProtocol.js").TrayNavigation} */ ({})
@@ -311,7 +312,7 @@ export function TrayWorkbenchPanel() {
           setNavigation(navigation ?? {});
           setNotice("");
         }
-        setSnapshot({ items, interfaceSize, presentation });
+        setSnapshot({ items, interfaceSize, presentation, themeRevision: revision ?? "" });
       }),
       listen(TRAY_WORKBENCH_NOTICE, ({ payload }) => setNotice(String(payload))),
       listen(TRAY_WORKBENCH_PROBE, () => void announceReady()),
@@ -402,6 +403,7 @@ export function TrayWorkbenchPanel() {
         pickerContentHeight,
         webviewScale,
         snapshot.presentation,
+        snapshot.themeRevision,
         branchKey,
         pickerKey,
         groupKeys,
@@ -439,7 +441,10 @@ export function TrayWorkbenchPanel() {
             });
           }
         } catch (error) {
-          setNotice(String(error));
+          if (revision === layoutRevision.current) {
+            lastLayout.current = "";
+            setNotice(String(error));
+          }
         }
       });
     }
@@ -463,6 +468,7 @@ export function TrayWorkbenchPanel() {
   }, [
     snapshot.presentation,
     snapshot.interfaceSize,
+    snapshot.themeRevision,
     branchKey,
     pickerKey,
     groupKeys,

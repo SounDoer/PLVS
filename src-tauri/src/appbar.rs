@@ -5,7 +5,7 @@ use std::sync::{Mutex, OnceLock};
 use tauri::{Emitter, Manager, WebviewWindow};
 use windows_sys::core::BOOL;
 use windows_sys::w;
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::{
   DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
 };
@@ -242,21 +242,6 @@ fn is_shell_taskbar_class(class: &str) -> bool {
   matches!(class, "Shell_TrayWnd" | "Shell_SecondaryTrayWnd")
 }
 
-pub(crate) fn vertical_taskbar_at(x: i32, y: i32) -> Option<RECT> {
-  unsafe {
-    let hwnd = GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT);
-    let mut class = [0u16; 64];
-    let length = GetClassNameW(hwnd, class.as_mut_ptr(), class.len() as i32);
-    if length <= 0 || !is_shell_taskbar_class(&String::from_utf16_lossy(&class[..length as usize]))
-    {
-      return None;
-    }
-    let mut rect = RECT::default();
-    (GetWindowRect(hwnd, &mut rect) != 0 && rect.right - rect.left < rect.bottom - rect.top)
-      .then_some(rect)
-  }
-}
-
 /// What a window covers on screen. GetWindowRect includes the invisible resize border, which
 /// reaches about 8 px into the neighbouring display for a maximized window; DWM's frame bounds do
 /// not.
@@ -406,9 +391,7 @@ unsafe fn monitor_rect_of(monitor: HMONITOR) -> Option<RECT> {
   (!monitor.is_null() && GetMonitorInfoW(monitor, &mut info) != 0).then_some(info.rcMonitor)
 }
 
-unsafe fn shell_full_screen_on(monitor: RECT) -> Option<bool> {
-  let mut state = appbar_data(std::ptr::null_mut());
-  let auto_hide = SHAppBarMessage(ABM_GETSTATE, &mut state) as u32 & ABS_AUTOHIDE != 0;
+unsafe fn visible_shell_taskbars() -> Vec<HWND> {
   let mut taskbars = Vec::new();
   for class in [w!("Shell_TrayWnd"), w!("Shell_SecondaryTrayWnd")] {
     let mut hwnd: HWND = std::ptr::null_mut();
@@ -417,17 +400,37 @@ unsafe fn shell_full_screen_on(monitor: RECT) -> Option<bool> {
       if hwnd.is_null() {
         break;
       }
-      if IsWindowVisible(hwnd) == 0 {
-        continue;
-      }
-      if let Some(monitor) = monitor_rect_of(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL)) {
-        taskbars.push(Taskbar {
-          monitor,
-          topmost: GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0,
-        });
+      if IsWindowVisible(hwnd) != 0 {
+        taskbars.push(hwnd);
       }
     }
   }
+  taskbars
+}
+
+pub(crate) fn vertical_taskbar_on(monitor: RECT) -> Option<RECT> {
+  unsafe {
+    visible_shell_taskbars().into_iter().find_map(|hwnd| {
+      let screen = monitor_rect_of(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST))?;
+      let mut rect = RECT::default();
+      (same_rect(screen, monitor)
+        && GetWindowRect(hwnd, &mut rect) != 0
+        && rect.right - rect.left < rect.bottom - rect.top)
+        .then_some(rect)
+    })
+  }
+}
+
+unsafe fn shell_full_screen_on(monitor: RECT) -> Option<bool> {
+  let mut state = appbar_data(std::ptr::null_mut());
+  let auto_hide = SHAppBarMessage(ABM_GETSTATE, &mut state) as u32 & ABS_AUTOHIDE != 0;
+  let taskbars = visible_shell_taskbars().into_iter().filter_map(|hwnd| {
+    let monitor = monitor_rect_of(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL))?;
+    Some(Taskbar {
+      monitor,
+      topmost: GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0,
+    })
+  });
   taskbar_shows_full_screen(auto_hide, taskbars, monitor)
 }
 
