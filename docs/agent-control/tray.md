@@ -13,7 +13,8 @@ Workbenches each have a branch.
 
 The owner advertises `features.tray.panel` and reports `presentation: panel`. The result includes
 native `visible` and the settled `navigation`, with `branchKey`, `pickerKey`, and open `groupKeys`
-when applicable.
+when applicable. If a visible panel is repainting, `tray inspect` briefly waits for the updated
+layout before reporting its generation.
 
 - `tray open` opens the actual Tray panel at the icon. The optional `--item` accepts a Workbench
   branch, Source, Loudness Profile or Preset picker, or Source group key. The command settles after

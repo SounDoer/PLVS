@@ -25,9 +25,18 @@ async function read(tray, refresh = false) {
   return state;
 }
 
-async function inspect({ requestId, live, clock }) {
+/** @param {import("../bridge/types.js").BridgeContext} ctx */
+async function inspect(ctx) {
+  const { requestId, live, clock, signal } = ctx;
   const tray = live().trayControl;
-  return { requestId, result: publicTrayState(await read(tray, true), tray, clock.current()) };
+  let state = await read(tray, true);
+  const deadline = Date.now() + 300;
+  // Give a visible panel time to publish its new generation before handing out a token.
+  while (state.visible && !state.rendered && Date.now() < deadline && !signal?.aborted) {
+    await new Promise((resolve) => setTimeout(resolve, 32));
+    state = await read(tray);
+  }
+  return { requestId, result: publicTrayState(state, tray, clock.current()) };
 }
 
 function checkGeneration(ctx, state) {

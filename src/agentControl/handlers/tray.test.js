@@ -93,6 +93,22 @@ describe("Tray Control", () => {
     expect(trayControl.open).not.toHaveBeenCalled();
   });
 
+  it("waits for an open panel to report its layout before returning inspection guards", async () => {
+    const { run, trayControl } = setup();
+    await run("tray.open", { item: source.key });
+    const ready = await trayControl.read();
+    trayControl.read.mockResolvedValueOnce({
+      ...ready,
+      navigation: {},
+      uiGeneration: ready.uiGeneration - 1,
+      rendered: null,
+    });
+    expect((await run("tray.inspect")).result).toMatchObject({
+      navigation: { pickerKey: source.key },
+      uiGeneration: ready.uiGeneration,
+    });
+  });
+
   it("opens a picker, captures its window and activates its choice only with current guards", async () => {
     const { ctx, run, action } = setup();
     await expect(run("tray.activate", { item: "automatic" })).rejects.toMatchObject({
