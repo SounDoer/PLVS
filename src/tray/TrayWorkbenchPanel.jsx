@@ -610,7 +610,8 @@ export function TrayWorkbenchPanel() {
               items={shownPicker.items ?? []}
               groupKeys={placement?.groupKeys}
               namedChoices={shownPicker.pageTitle !== "Source"}
-              onToggleGroup={(key) =>
+              onToggleGroup={(key) => {
+                if (!layoutReady) return;
                 setNavigation((current) => {
                   if (current.pickerKey !== shownPickerKey) return current;
                   const groups = current.groupKeys ?? [];
@@ -620,8 +621,8 @@ export function TrayWorkbenchPanel() {
                       ? groups.filter((group) => group !== key)
                       : [...groups, key],
                   };
-                })
-              }
+                });
+              }}
               onAction={(item) => {
                 if (layoutReady) void request(item);
               }}

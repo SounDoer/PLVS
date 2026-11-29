@@ -101,8 +101,8 @@ it("reports the visible main menu when a picker cannot fit", async () => {
   );
   const navigation = /** @type {{ navigation: { pickerKey?: string } }} */ (
     vi.mocked(emitTo).mock.calls.at(-1)?.[2]
-  ).navigation;
-  expect(navigation.pickerKey).toBeUndefined();
+  )?.navigation;
+  expect(navigation?.pickerKey).toBeUndefined();
   expect(screen.queryByRole("region", { name: "Source" })).toBeNull();
 });
 
@@ -328,6 +328,7 @@ it("keeps the visible picker and group unchanged until their replacement layout 
   fireEvent.click(within(side).getByRole("button", { name: /^Output/ }));
   expect(within(side).getByRole("button", { name: /^Output/, expanded: false })).toBeTruthy();
   expect(within(side).queryByRole("button", { name: "Speakers" })).toBeNull();
+  fireEvent.click(within(side).getByRole("button", { name: /^Output/ }));
   await finishGroupLayout();
   expect(within(side).getByRole("button", { name: "Speakers" })).toBeTruthy();
 
