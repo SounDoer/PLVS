@@ -1832,7 +1832,7 @@
       "license": "Apache-2.0 AND ISC",
       "noticeSha256": "d11955c9e79e9cda95dabe905d7a2de8f65befc65525213341cce4cb3c2c83e4"
     },
-    "rust:rmcp@3.11.0": {
+    "rust:rmcp@3.12.0": {
       "license": "Apache-2.0",
       "noticeSha256": "b30a5c582feffc8e00b143e6ec069305e7fc3b536de1f201e5c47a1db5e8e82e"
     },
@@ -1988,7 +1988,7 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "c0e21038ea9d26641e297350b380ad82fa7458b11119277705d5a04fc6334a5f"
     },
-    "rust:sha2@0.11.1": {
+    "rust:sha2@0.11.2": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "f00eec8c0858f767ad9cf5f52ec6ed7f913e0ba9862673494779b49a40d80a6d"
     },
@@ -3226,6 +3226,18 @@
     "rust:tauri-nspanel@2.1.1": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "0ba101d17640b16d4a3671be12f7a106debfd46cfc21247c50368c368d033b3c"
+    },
+    "rust:jiff-core@1.0.2": {
+      "license": "Unlicense OR MIT",
+      "noticeSha256": "4b9ca102e90bb40547017ae4b985c6320c57359d55e39b92a1dc6b8ae7579a12"
+    },
+    "rust:jiff-static@1.0.3": {
+      "license": "Unlicense OR MIT",
+      "noticeSha256": "4b9ca102e90bb40547017ae4b985c6320c57359d55e39b92a1dc6b8ae7579a12"
+    },
+    "rust:jiff@1.0.3": {
+      "license": "Unlicense OR MIT",
+      "noticeSha256": "4b9ca102e90bb40547017ae4b985c6320c57359d55e39b92a1dc6b8ae7579a12"
     }
   },
   "tools": {
