@@ -5,7 +5,7 @@ use std::sync::{Mutex, OnceLock};
 use tauri::{Emitter, Manager, WebviewWindow};
 use windows_sys::core::BOOL;
 use windows_sys::w;
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::{
   DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
 };
@@ -240,6 +240,21 @@ fn is_desktop_class(class: &str) -> bool {
 /// window, and notifies appbars in between, so one can sit above that window for a moment.
 fn is_shell_taskbar_class(class: &str) -> bool {
   matches!(class, "Shell_TrayWnd" | "Shell_SecondaryTrayWnd")
+}
+
+pub(crate) fn vertical_taskbar_at(x: i32, y: i32) -> Option<RECT> {
+  unsafe {
+    let hwnd = GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT);
+    let mut class = [0u16; 64];
+    let length = GetClassNameW(hwnd, class.as_mut_ptr(), class.len() as i32);
+    if length <= 0 || !is_shell_taskbar_class(&String::from_utf16_lossy(&class[..length as usize]))
+    {
+      return None;
+    }
+    let mut rect = RECT::default();
+    (GetWindowRect(hwnd, &mut rect) != 0 && rect.right - rect.left < rect.bottom - rect.top)
+      .then_some(rect)
+  }
 }
 
 /// What a window covers on screen. GetWindowRect includes the invisible resize border, which

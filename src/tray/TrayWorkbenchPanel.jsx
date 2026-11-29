@@ -246,7 +246,7 @@ export function TrayWorkbenchPanel() {
   );
   const [notice, setNotice] = useState("");
   const [placement, setPlacement] = useState(
-    /** @type {{ layout: PanelLayout, pickerScrolls: boolean, presentation: number, branchKey?: string, pickerKey?: string, groupKeys?: string[] } | null} */ (
+    /** @type {{ layout: PanelLayout, pickerScrolls: boolean, presentation: number, layoutRevision: number, branchKey?: string, pickerKey?: string, groupKeys?: string[] } | null} */ (
       null
     )
   );
@@ -258,6 +258,7 @@ export function TrayWorkbenchPanel() {
   const focusPicker = useRef(false);
   const pickerHoverTimer = useRef(0);
   const lastLayout = useRef("");
+  const layoutRevision = useRef(0);
   const pendingLayout = useRef(Promise.resolve());
   const presented = useRef(0);
   const receivedPresentation = useRef(0);
@@ -407,13 +408,20 @@ export function TrayWorkbenchPanel() {
       ]);
       if (key === lastLayout.current) return;
       lastLayout.current = key;
+      const revision = ++layoutRevision.current;
+      const invalidated = emitTo("main", TRAY_WORKBENCH_ACTION, {
+        kind: "layout-pending",
+        presentation: snapshot.presentation,
+        layoutRevision: revision,
+      }).catch((error) => setNotice(String(error)));
       pendingLayout.current = pendingLayout.current.then(async () => {
-        if (key !== lastLayout.current) return;
+        await invalidated;
+        if (revision !== layoutRevision.current) return;
         try {
           const layout = /** @type {PanelLayout} */ (
             await invoke("layout_tray_workbench_panel", { width, height, side, webviewScale })
           );
-          if (layout && key === lastLayout.current) {
+          if (layout && revision === layoutRevision.current) {
             setPlacement({
               layout,
               // Scroll only when the settled layout needs it. The WebView can still report the
@@ -424,6 +432,7 @@ export function TrayWorkbenchPanel() {
                   1 / webviewScale
               ),
               presentation: snapshot.presentation,
+              layoutRevision: revision,
               branchKey,
               pickerKey,
               groupKeys,
@@ -470,10 +479,11 @@ export function TrayWorkbenchPanel() {
         if (layout.clipRevision != null) {
           await invoke("commit_tray_workbench_clip", { revision: layout.clipRevision });
         }
-        if (!active) return;
+        if (!active || placement.layoutRevision !== layoutRevision.current) return;
         await emitTo("main", TRAY_WORKBENCH_ACTION, {
           kind: "rendered",
           presentation,
+          layoutRevision: placement.layoutRevision,
           navigation: { branchKey, pickerKey, groupKeys },
           rect: trayCaptureRect(layout),
           viewport: layout.viewport ?? { width: window.innerWidth, height: window.innerHeight },

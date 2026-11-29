@@ -790,8 +790,18 @@ export function useTray({
           }
           return;
         }
-        if (kind === "rendered" && payload.presentation === panelPresentation.current) {
-          renderedPanel.current = payload;
+        if (
+          (kind === "layout-pending" || kind === "rendered") &&
+          payload.presentation === panelPresentation.current
+        ) {
+          const previous = renderedPanel.current;
+          if (
+            previous?.presentation !== payload.presentation ||
+            payload.layoutRevision > previous.layoutRevision ||
+            (payload.layoutRevision === previous.layoutRevision && kind === "rendered")
+          ) {
+            renderedPanel.current = payload;
+          }
         }
         if (kind === "activate" && key) await activatePanelItem(key);
       } catch (error) {
@@ -1006,7 +1016,9 @@ export function useTray({
       const panel = useWorkbenchPanel ? await Window.getByLabel(TRAY_WORKBENCH_LABEL) : null;
       const visible = useWorkbenchPanel ? ((await panel?.isVisible()) ?? false) : null;
       const rendered =
-        visible && renderedPanel.current?.presentation === panelPresentation.current
+        visible &&
+        renderedPanel.current?.presentation === panelPresentation.current &&
+        renderedPanel.current.kind === "rendered"
           ? renderedPanel.current
           : null;
       const items = panelItems(
@@ -1014,7 +1026,13 @@ export function useTray({
         window.__PLVS_INITIAL_STATE__?.instanceId
       );
       const navigation = rendered?.navigation ?? {};
-      const signature = JSON.stringify([items, visible, rendered?.presentation, navigation]);
+      const signature = JSON.stringify([
+        items,
+        visible,
+        rendered?.presentation,
+        rendered?.layoutRevision,
+        navigation,
+      ]);
       if (inspectionVersion.current.signature !== signature) {
         inspectionVersion.current = {
           signature,

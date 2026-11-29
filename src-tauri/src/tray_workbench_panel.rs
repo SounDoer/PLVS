@@ -402,13 +402,30 @@ fn place_panel(
   };
   #[cfg(not(target_os = "macos"))]
   let scale = webview_scale.unwrap_or(monitor_scale);
-  let bounds = panel_work_area(origin, area, anchor);
+  #[cfg(windows)]
+  let side_taskbar = anchor.and_then(|(point, icon)| {
+    let x = point.x + icon.width as i32 / 2;
+    let y = point.y + icon.height as i32 / 2;
+    let bar = crate::appbar::vertical_taskbar_at(x, y)?;
+    Some(side_taskbar_area(origin, area, bar.left, bar.right))
+  });
+  #[cfg(not(windows))]
+  let side_taskbar: Option<(PanelRect, bool)> = None;
+  let bounds = side_taskbar.map_or_else(
+    || panel_work_area(origin, area, anchor),
+    |(bounds, _)| bounds,
+  );
   let size = PhysicalSize::new(
-    ((width * scale).ceil() as u32).clamp(1, area.width),
+    ((width * scale).ceil() as u32).clamp(1, bounds.size.width),
     ((height * scale).ceil() as u32).clamp(1, bounds.size.height),
   );
   let main = PanelRect {
-    position: panel_position(origin, area, size, anchor),
+    position: match (side_taskbar, anchor) {
+      (Some((bounds, left)), Some((point, icon))) => {
+        side_taskbar_position(bounds, left, size, point, icon)
+      }
+      _ => panel_position(origin, area, size, anchor),
+    },
     size,
   };
   let side = side.and_then(|side| picker_rect(bounds, main, side, scale));
@@ -493,6 +510,47 @@ fn panel_work_area(
     position: PhysicalPosition::new(origin.x, top),
     size: PhysicalSize::new(area.width, (end - top) as u32),
   }
+}
+
+#[cfg(any(windows, test))]
+fn side_taskbar_area(
+  origin: PhysicalPosition<i32>,
+  area: PhysicalSize<u32>,
+  bar_left: i32,
+  bar_right: i32,
+) -> (PanelRect, bool) {
+  let right = origin.x + area.width as i32;
+  let left = bar_left - origin.x <= right - bar_right;
+  let (start, end) = if left {
+    ((bar_right + ANCHOR_GAP).clamp(origin.x, right - 1), right)
+  } else {
+    (origin.x, (bar_left - ANCHOR_GAP).clamp(origin.x + 1, right))
+  };
+  (
+    PanelRect {
+      position: PhysicalPosition::new(start, origin.y),
+      size: PhysicalSize::new((end - start) as u32, area.height),
+    },
+    left,
+  )
+}
+
+fn side_taskbar_position(
+  bounds: PanelRect,
+  left: bool,
+  panel: PhysicalSize<u32>,
+  point: PhysicalPosition<i32>,
+  icon: PhysicalSize<u32>,
+) -> PhysicalPosition<i32> {
+  PhysicalPosition::new(
+    if left {
+      bounds.position.x
+    } else {
+      bounds.right() - panel.width as i32
+    },
+    (point.y + (icon.height as i32 - panel.height as i32) / 2)
+      .clamp(bounds.position.y, bounds.bottom() - panel.height as i32),
+  )
 }
 
 fn picker_column(bounds: PanelRect, main: PanelRect, gap: i32) -> (bool, i32) {
@@ -835,5 +893,37 @@ mod tests {
 
     assert_eq!(point.y + panel.height as i32, icon.0.y - 8);
     assert!(point.y + panel.height as i32 > below_reserved_work_area);
+  }
+
+  #[test]
+  fn side_taskbar_and_picker_stay_separate_on_an_offset_display() {
+    let origin = PhysicalPosition::new(-1600, -80);
+    let area = PhysicalSize::new(1600, 900);
+    let panel = PhysicalSize::new(400, 380);
+    let icon = PhysicalSize::new(24, 24);
+    for (bar_left, bar_right, icon_x, expected_x) in
+      [(-1600, -1530, -1570, -1522), (-72, 0, -44, -480)]
+    {
+      let (bounds, left) = side_taskbar_area(origin, area, bar_left, bar_right);
+      let main = PanelRect {
+        position: side_taskbar_position(
+          bounds,
+          left,
+          panel,
+          PhysicalPosition::new(icon_x, 780),
+          icon,
+        ),
+        size: panel,
+      };
+      assert_eq!(main.position, PhysicalPosition::new(expected_x, 440));
+      let spec = PickerLayout {
+        width: None,
+        height: 180.0,
+        trigger_top: 110.0,
+      };
+      let picker = picker_rect(bounds, main, spec, 1.0).unwrap();
+      assert!(picker.position.x >= bounds.position.x && picker.right() <= bounds.right());
+      assert_eq!(picker.position.x > main.position.x, left);
+    }
   }
 }

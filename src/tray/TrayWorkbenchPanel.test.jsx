@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
@@ -49,6 +49,29 @@ it("offers a scrollbar only when the settled picker clips its measured contents"
 const mainBounds = { left: 0, top: 0, width: 320, height: 400 };
 const pickerBounds = { left: 326, top: 160, width: 320, height: 140 };
 
+it("invalidates the reported layout before rendering a different picker", async () => {
+  const { publish } = await openTray();
+  await publish([source("Automatic")]);
+  const reports = () => vi.mocked(emitTo).mock.calls.map(([, , payload]) => payload);
+  await waitFor(() => expect(reports().at(-1)).toMatchObject({ kind: "rendered" }));
+  const initial = /** @type {{ layoutRevision: number }} */ (reports().at(-1));
+
+  fireEvent.click(screen.getByRole("button", { name: "Source" }));
+  expect(reports().at(-1)).toMatchObject({
+    kind: "layout-pending",
+    presentation: 1,
+    layoutRevision: initial.layoutRevision + 1,
+  });
+  await waitFor(() =>
+    expect(reports().at(-1)).toMatchObject({
+      kind: "rendered",
+      presentation: 1,
+      layoutRevision: initial.layoutRevision + 1,
+      navigation: { pickerKey: "workbench:peer:source" },
+    })
+  );
+});
+
 function source(checked) {
   const choice = (text) => ({
     kind: "check",
@@ -91,6 +114,7 @@ function peer(checked) {
 
 async function openTray() {
   vi.clearAllMocks();
+  vi.mocked(emitTo).mockResolvedValue(undefined);
   vi.mocked(invoke).mockImplementation(async (command, args) =>
     command === "layout_tray_workbench_panel"
       ? { main: mainBounds, side: args && "side" in args && args.side ? pickerBounds : null }
