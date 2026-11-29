@@ -98,7 +98,7 @@ rmcp = { version = "=3.11.0", default-features = false, features = ["server", "b
 tokio = { version = "1", features = ["rt", "macros", "time", "io-std"] }
 base64 = "0.22"
 # The MCP adapter saves CSV and recording outputs to the user's Downloads folder by default.
-dirs = "6"
+dirs = "7"
 
 # Glass is macOS-only (see glass_effect.rs) — Windows has no compatible blur mechanism for a
 # per-pixel-transparent window, so this dependency isn't needed on that target at all.
