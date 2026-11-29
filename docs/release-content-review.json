@@ -3,8 +3,8 @@
   "version": "0.27.2",
   "baselineTag": "v0.27.1",
   "baselineRevision": "0417154784f977a8a511ca319ca3d2bac169da2e",
-  "candidateRevision": "60898af1824d626fd5e9a983fc196007aad58bc6",
-  "contentSha256": "35bdb11705a2684127965d06cb41577fbc7bbe0aecffba33087558ecab52c756",
+  "candidateRevision": "e48b111e29eeff55a98a83eb83e298d7c3a15319",
+  "contentSha256": "38c0185dfe9ebe46eeabd2634c09697690f432db977715781ecc5e742c27cf40",
   "websiteSourceSha": "ba26b80053552f98162330c136e969c1246adfd1",
   "reviews": {
     "userGuide": {
@@ -13,10 +13,8 @@
       "evidence": [
         "Compared docs/user/system-settings.md, workspace.md, and cli.md with useTray.js, TrayWorkbenchPanel.jsx, tray_workbench_panel.rs, and the tray command manifest. Windows and macOS have themed panels; Linux uses its native tray host.",
         "Compared getting-started.md, file-mode.md, signal-source.md, and troubleshooting.md with UpdatePreferencesControls.jsx, FileAnalysisSummary.jsx, and the Live retry and Sources navigation changes.",
-        "Compared the final tray placement and layout revision handling in appbar.rs, tray_workbench_panel.rs, TrayWorkbenchPanel.jsx, and useTray.js with the Windows taskbar guidance in system-settings.md. The native geometry tests cover both side edges and the frontend tests cover invalidating a rendered picker.",
-        "Rechecked the final tray-only follow-up after 257654e7. It extends display-based taskbar detection to hidden-icon menus and invalidates same-size theme repaints. Existing tray guidance still applies.",
-        "On macOS 15.6.1 the isolated tray-platform-contract at 1c1ea05a passed picker navigation, screenshot, stale guard rejection, Locate, and peer Workbench ownership after tray inspect began waiting briefly for repaint. See docs/agent-control/tray.md and artifacts/agent-control-tray/v0.27.2-repaint/tray-platform-contract.json.",
-        "The macOS tray-platform-contract passed twice at 60898af1 after the acceptance harness learned to re-inspect the same peer branch after a concurrent layout-generation conflict. That test-only change leaves the shipped interface and guide unchanged."
+        "Compared the post-review tray fixes with system-settings.md and docs/agent-control/tray.md. Geometry tests cover positioning beside both taskbar edges. Frontend regression tests cover pending and themed layouts, refusing outgoing picker clicks, and reporting the actual main-menu bounds when a picker cannot fit.",
+        "The isolated macOS Tray acceptance passed twice at 60898af1 and again at e48b111e on macOS 15.6.1, including picker navigation, screenshots, stale guard rejection, Locate, and peer Workbench ownership. See artifacts/agent-control-tray/v0.27.2-picker-bounds/tray-platform-contract.json. Native Windows side-taskbar placement was checked with synthetic geometry."
       ]
     },
     "readme": {
@@ -31,12 +29,9 @@
       "rationale": "Homepage feature claims still apply. The release publishes the updated Guide and download links. The privacy review found no change requiring policy edits or a new effective date.",
       "evidence": [
         "Compared the live publication marker and PLVS-Website homepage at ba26b80053552f98162330c136e969c1246adfd1. Exported the candidate Guide, Catalogue, and policy. All 51 website tests passed, 38 HTML pages built, and the candidate homepage points to the v0.27.2 downloads.",
-        "Reviewed data handling from v0.27.1 (0417154784f977a8a511ca319ca3d2bac169da2e) through 60898af1824d626fd5e9a983fc196007aad58bc6. Compared Cargo.toml, update_runtime.rs, update_worker.rs, the Linux installer, and tauri.conf.json. The registry plugin replaces local cache restoration and package verification; the existing GitHub endpoint, consent, request data, local retention, and staged package deletion still match the policy.",
+        "Reviewed data handling from v0.27.1 (0417154784f977a8a511ca319ca3d2bac169da2e) through e48b111e29eeff55a98a83eb83e298d7c3a15319. Compared Cargo.toml, update_runtime.rs, update_worker.rs, the Linux installer, and tauri.conf.json. The registry plugin replaces local cache restoration and package verification; the existing GitHub endpoint, consent, request data, local retention, and staged package deletion still match the policy.",
         "Reviewed CrashReportDialog.jsx and its existing Send, Later, and discard handlers. The dialog layout and default focus change while explicit consent, payload, recipient, queue retention, and deletion remain as disclosed. Tray control adds local Workbench commands. The release adds no feedback, crash-report, or newsletter service changes. The privacy record check passed for the policy effective 2026-11-25.",
-        "Rebuilt the site with the final product snapshot after the tray corrections. All 51 tests passed and 38 pages built. The corrections affect in-process layout, capture bounds, and stale view handling. No data flow or policy impact was found in the additional range.",
-        "The follow-up to 3fc15b1b changes desktop tray placement and repaint tracking only. Compared the final diff for website inputs, data handling, and marketing images. None of those surfaces changed in this follow-up.",
-        "The final CLI-only delta to 1c1ea05a waits for the new layout in the same tray inspection request. Reviewed the handler, tests, and maintainer contract. The site inputs and data handling are unchanged.",
-        "Reviewed the test-only final delta to 60898af1. It changes the isolated Tray acceptance harness only and has no effect on the website inputs, privacy policy, or images."
+        "Rebuilt the site after the final change to the Guide at 257654e7. All 51 tests passed and 38 pages built. Reviewed the remaining delta to e48b111e through the native tray code, local Tray command handler, and acceptance harness. The files in that delta do not change website inputs, data flows, or policy."
       ]
     },
     "screenshots": {
