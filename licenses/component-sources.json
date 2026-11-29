@@ -3032,7 +3032,7 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "08f97ba258f731d682df354fde163db4c37bc6498820e97bb5c36988388104d8"
     },
-    "npm:@types/react@19.3.2": {
+    "npm:@types/react@19.3.3": {
       "license": "MIT",
       "noticeSha256": "8469624993b251875348362d60b3b2a443d658de533b5ff438728dfa6101ef64"
     },
@@ -3084,7 +3084,7 @@
       "license": "MIT",
       "noticeSha256": "e5b5bed0925ac8f9c5558798163d98ecd67b9de2e95d8dc65bb032c4f08146d6"
     },
-    "npm:react-colorful@5.8.1": {
+    "npm:react-colorful@5.8.2": {
       "license": "MIT",
       "noticeSha256": "b90259bcae3bdbba79e648092c27b2f6cfc00bbccf9acd19466dcf36e8fa1990"
     },

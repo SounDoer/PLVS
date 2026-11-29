@@ -1323,9 +1323,9 @@ Source: https://registry.npmjs.org/@types/react-dom/-/react-dom-19.3.0.tgz
 
 
 ========================================================================
-npm:@types/react@19.3.2
+npm:@types/react@19.3.3
 Declared license: MIT
-Source: https://registry.npmjs.org/@types/react/-/react-19.3.2.tgz
+Source: https://registry.npmjs.org/@types/react/-/react-19.3.3.tgz
 
 --- LICENSE ---
     MIT License
@@ -1673,9 +1673,9 @@ SOFTWARE.
 
 
 ========================================================================
-npm:react-colorful@5.8.1
+npm:react-colorful@5.8.2
 Declared license: MIT
-Source: https://registry.npmjs.org/react-colorful/-/react-colorful-5.8.1.tgz
+Source: https://registry.npmjs.org/react-colorful/-/react-colorful-5.8.2.tgz
 
 --- LICENSE ---
 MIT License
