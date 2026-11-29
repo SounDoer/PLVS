@@ -7,11 +7,22 @@ export const POLAR_LEVEL_BIN_COUNT = 64;
 // and the fan would look permanently fat. A shorter release lets it breathe with the real energy
 // distribution; a slightly slower attack ignores one-off micro-transients that would flare it wide.
 export const POLAR_LEVEL_WINDOW_MS = 180;
+/** The polar plots' radius scale: full scale of a clipped pair (√2) at the arc, -48 dB at the centre. */
+const POLAR_FIXED_EXTENT = Math.SQRT2;
+const POLAR_FLOOR_DB = -48;
+
+/** A polar radius as a fraction of the plot's radius, on the fixed dB scale both modes share. */
+export function polarRadiusFraction(value) {
+  const levelDb = value > 0 ? 20 * Math.log10(value / POLAR_FIXED_EXTENT) : POLAR_FLOOR_DB;
+  return Math.max(0, Math.min(1, (levelDb - POLAR_FLOOR_DB) / -POLAR_FLOOR_DB));
+}
 export const POLAR_LEVEL_ATTACK_MS = 20;
 export const POLAR_LEVEL_RELEASE_MS = 220;
 
 const INV_SQRT2 = 1 / Math.sqrt(2);
-const SIGNAL_FLOOR_LINEAR = 10 ** (-90 / 20);
+/** Samples at or below -90 dB are not drawn. */
+export const POLAR_SIGNAL_FLOOR_LINEAR = 10 ** (-90 / 20);
+const SIGNAL_FLOOR_LINEAR = POLAR_SIGNAL_FLOOR_LINEAR;
 
 function clampSample(value) {
   return Math.max(-1, Math.min(1, Number.isFinite(value) ? value : 0));

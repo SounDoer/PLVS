@@ -32,6 +32,11 @@ import {
 } from "./deviceLinkContent.js";
 import { buildDeviceSpectrum, createSpectrumHolds } from "./deviceSpectrum.js";
 import { buildDeviceStereoMap } from "./deviceStereoMap.js";
+import {
+  buildDeviceVectorscope,
+  createCorrelationFilters,
+  createPolarStates,
+} from "./deviceVectorscope.js";
 import { selectStereoMapCanvasColors } from "../theme/themeCanvasSelectors.js";
 import { useResolvedTheme } from "../theme/useResolvedTheme.js";
 import { createThemeColorResolver } from "./themeColor.js";
@@ -73,7 +78,7 @@ function useThemeVersion() {
  */
 export function DeviceLinkBridge() {
   const { displayAudio, histSourceList, channelCount: topologyChannelCount } = useDisplaySnapshot();
-  const { display } = useMeterRuntimeAssembly();
+  const { display, routing } = useMeterRuntimeAssembly();
   const { running, sourceMode, liveLifecycle } = useMeterRuntime();
   const { selectedOffset, selectedSnapshotTimeMs } = useMeterDisplayState();
   const { onSourceTransportAction, clearAll, canClear, measurementResetEpoch } = useSourceActions();
@@ -97,6 +102,12 @@ export function DeviceLinkBridge() {
   const lastPanelDataAtRef = useRef(0);
   const spectrumHoldsRef = useRef(null);
   if (spectrumHoldsRef.current === null) spectrumHoldsRef.current = createSpectrumHolds();
+  const polarStatesRef = useRef(null);
+  if (polarStatesRef.current === null) polarStatesRef.current = createPolarStates();
+  const correlationFiltersRef = useRef(null);
+  if (correlationFiltersRef.current === null) {
+    correlationFiltersRef.current = createCorrelationFilters();
+  }
 
   // A new generation whenever earlier readings stop being valid: Clear, entering, moving or
   // leaving a Snapshot, a source change (decision 6), or a new history object. The device drops
@@ -234,6 +245,27 @@ export function DeviceLinkBridge() {
     if (at - lastPanelDataAtRef.current < MIN_PANEL_DATA_INTERVAL_MS) return;
     lastPanelDataAtRef.current = at;
     for (const { id, panelId, moduleId } of layoutPanelsRef.current) {
+      if (moduleId === "vectorscope") {
+        const effective = resolveEffectiveChannelControls(
+          "vectorscope",
+          getPanelControls(now.workspace, panelId),
+          now.channelTopology
+        ).controls;
+        const message = buildDeviceVectorscope({
+          generation: now.generation,
+          panel: id,
+          effectivePanelControls: effective,
+          vectorscopeResultsByKey: now.displayAudio?.vectorscopeResultsByKey,
+          peakDb: now.displayAudio?.peakDb,
+          channelLabels: now.channelLabels,
+          correlationFilters: correlationFiltersRef.current,
+          // The panel's 40 ms history rows, as the panel reads them (getVectorscopeHistoryForKey).
+          getHistory: (key) => routing.intakeRef.current?.getVisualVectorscopeHistByKey?.(key),
+          polarStates: polarStatesRef.current,
+        });
+        if (message) send(message);
+        continue;
+      }
       if (moduleId === "stereo-map") {
         const message = buildDeviceStereoMap({
           generation: now.generation,

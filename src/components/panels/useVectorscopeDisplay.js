@@ -13,6 +13,12 @@ import {
   drawPersistenceWindow,
 } from "../../math/vectorscopePersistence.js";
 import { POLAR_LEVEL_WINDOW_MS, selectPolarWindow } from "../../math/vectorscopePolarMath.js";
+import {
+  LIVE_CORRELATION_DISPLAY_ALPHA,
+  clampCorrelation,
+  hasPairSignal,
+  smoothCorrelation,
+} from "../../math/vectorscopeMath.js";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
 import { readCssNumber } from "../../theme/cssTokens.js";
 import { useCanvasBackingStoreSize } from "../../hooks/useCanvasBackingStore.js";
@@ -20,8 +26,6 @@ import { useEffectiveChannelControls } from "./useEffectiveChannelControls.js";
 import { vectorscopeGestureAvailability } from "./panelGestureAvailability.js";
 import { usePanelGestures } from "../../uiNavigation/usePanelGestures.js";
 
-const CORRELATION_SIGNAL_FLOOR_DB = -90;
-const LIVE_CORRELATION_DISPLAY_ALPHA = 0.25;
 // Only for the canvas persistence layer, which cannot resolve the token itself when unset.
 const VECTOR_TRACE_STROKE_FALLBACK = 1;
 const HOLD_SLOW_DELAY_MS = 300;
@@ -36,31 +40,12 @@ function selectVectorscopeColors(resolved) {
   };
 }
 
-function clampCorrelation(value) {
-  if (!Number.isFinite(value)) return null;
-  return Math.max(-1, Math.min(1, value));
-}
-
-/**
- * @param {number} x
- * @param {number} y
- */
-function hasPairSignal(peakDb, x, y) {
-  if (!Array.isArray(peakDb)) return false;
-  const lx = Number.isFinite(peakDb[x]) ? peakDb[x] : -Infinity;
-  const ly = Number.isFinite(peakDb[y]) ? peakDb[y] : -Infinity;
-  return Math.max(lx, ly) > CORRELATION_SIGNAL_FLOOR_DB;
-}
-
 // Advance the display filter only when its input changes. Render-state adjustment keeps the
 // result synchronous with the current frame without mutating a ref from a memo callback.
 function useSmoothedCorrelation(value, reset, alpha) {
   const [sample, setSample] = useState({ value, reset, display: value });
   if (!Object.is(sample.value, value) || sample.reset !== reset) {
-    const display =
-      reset || value == null || sample.display == null
-        ? value
-        : sample.display + (value - sample.display) * alpha;
+    const display = smoothCorrelation(sample.display, value, reset, alpha);
     setSample({ value, reset, display });
     return display;
   }

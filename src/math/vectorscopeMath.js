@@ -4,6 +4,30 @@ export const VS_SAFE_INSET = 8.0;
 export const VS_EXTENT_FLOOR = 0.02;
 export const BASE_PLOT_RADIUS = VS_HALF - VS_SAFE_INSET;
 
+/** The correlation marker shows only while the pair's peak is above this. */
+export const CORRELATION_SIGNAL_FLOOR_DB = -90;
+/** The correlation marker's display filter, per new value. */
+export const LIVE_CORRELATION_DISPLAY_ALPHA = 0.25;
+
+/** A correlation within -1..+1, or null when there is none. */
+export function clampCorrelation(value) {
+  if (!Number.isFinite(value)) return null;
+  return Math.max(-1, Math.min(1, value));
+}
+
+/** Whether either channel of the pair is above the marker's signal floor. */
+export function hasPairSignal(peakDb, x, y) {
+  if (!Array.isArray(peakDb)) return false;
+  const lx = Number.isFinite(peakDb[x]) ? peakDb[x] : -Infinity;
+  const ly = Number.isFinite(peakDb[y]) ? peakDb[y] : -Infinity;
+  return Math.max(lx, ly) > CORRELATION_SIGNAL_FLOOR_DB;
+}
+
+/** One step of the marker's display filter: an EMA that restarts on reset or a missing value. */
+export function smoothCorrelation(previous, value, reset, alpha) {
+  return reset || value == null || previous == null ? value : previous + (value - previous) * alpha;
+}
+
 /**
  * Reconstruct a Lissajous SVG path from stored interleaved float pairs.
  * @param {number[]} pairs - interleaved [L0, R0, L1, R1, …]

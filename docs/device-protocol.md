@@ -88,19 +88,19 @@ side resumes a previous connection.
 
 ### Hello
 
-| Key | Name        | Type         | Example                                                         |
-| --- | ----------- | ------------ | --------------------------------------------------------------- |
-| 0   | protocol    | uint         | `1`                                                             |
-| 1   | firmware    | text         | `"0.4.0"`                                                       |
-| 2   | model       | text         | `"waveshare-esp32-s3-touch-lcd-5"`                              |
-| 3   | deviceId    | text         | `"94:A9:90:F3:F7:78"`, the USB serial number                    |
-| 4   | resolution  | [uint, uint] | `[800, 480]`                                                    |
-| 5   | modules     | [text]       | `["levelMeter", "stats", "loudness", "spectrum", "stereo-map"]` |
-| 6   | maxChannels | uint         | `16`                                                            |
-| 7   | maxPanels   | uint         | `32`                                                            |
-| 8   | frames      | [uint, uint] | Optional: frames received intact and damaged since boot         |
-| 9   | maxNodes    | uint         | `64`, layout nodes, panels and splits together                  |
-| 10  | maxChildren | uint         | `8`, children of one split                                      |
+| Key | Name        | Type         | Example                                                                        |
+| --- | ----------- | ------------ | ------------------------------------------------------------------------------ |
+| 0   | protocol    | uint         | `1`                                                                            |
+| 1   | firmware    | text         | `"0.4.0"`                                                                      |
+| 2   | model       | text         | `"waveshare-esp32-s3-touch-lcd-5"`                                             |
+| 3   | deviceId    | text         | `"94:A9:90:F3:F7:78"`, the USB serial number                                   |
+| 4   | resolution  | [uint, uint] | `[800, 480]`                                                                   |
+| 5   | modules     | [text]       | `["levelMeter", "stats", "loudness", "spectrum", "stereo-map", "vectorscope"]` |
+| 6   | maxChannels | uint         | `16`                                                                           |
+| 7   | maxPanels   | uint         | `32`                                                                           |
+| 8   | frames      | [uint, uint] | Optional: frames received intact and damaged since boot                        |
+| 9   | maxNodes    | uint         | `64`, layout nodes, panels and splits together                                 |
+| 10  | maxChildren | uint         | `8`, children of one split                                                     |
 
 The display reports its own resolution and layout limits, and PLVS checks its layout against them
 rather than assuming any one display. A display that omits keys 7, 9 or 10 is taken to allow 8
@@ -186,6 +186,10 @@ Stereo Map controls; each band's value and colour travel as PanelData:
 | `range`       | {min, max} | The mode's value range (`stereoMapRangeForMode`): ±1, or dB from the settings |
 | `freqRange`   | {min, max} | The frequency range, Hz, after the panel's linked frequency viewport          |
 | `fillOpacity` | float      | The fill's opacity relative to the line's (`STEREO_MAP_FILL_OPACITY`, 0.2)    |
+
+Vectorscope controls: `mode` (`lissajous`, `polarSample` or `polarLevel`) and `colors` {`trace`,
+`guides`, `correlationCritical`, `correlationWarning`, `correlationSafe`}, the trace's Snapshot
+variant in a Snapshot.
 
 PLVS mirrors this Workbench's main workspace layout (`src/deviceLink/deviceLayout.js`), not the
 Dock layout: each leaf's active tab, the fullscreen panel alone when there is one, each panel's own
@@ -296,6 +300,32 @@ panel's Color Blend) and its energy fade (`energyFadeOpacity`).
 The display draws the range over the plot's full height, a line in each band's colour at its
 opacity, and a fill from the line to the zero baseline at that opacity times `fillOpacity`. Hold
 comes later.
+
+Vectorscope data, from what the desktop Vectorscope draws for the panel's effective pair:
+
+| Name            | Type          | Meaning                                                                                                     |
+| --------------- | ------------- | ----------------------------------------------------------------------------------------------------------- |
+| `points`        | bytes         | Lissajous: the engine's trace (already auto-zoomed), x and y per point, one byte each over the 260-unit box |
+| `correlation`   | float or null | The marker's value after the panel's signal gate and display filter; `null` hides it                        |
+| `labels`        | [text, text]  | The pair's channel names                                                                                    |
+| `level`         | bytes         | Polar Level: the envelope's radius per direction, 64 bytes over the plot radius                             |
+| `hold`          | bytes         | Polar Level: the Max hold's radius per direction, when Max Hold is on                                       |
+| `dots`          | bytes         | Polar Sample: new history rows, 100 (angle, radius) byte pairs each; `255, 255` is a pair below the floor   |
+| `rowTimes`      | [float]       | Polar Sample: each new row's time, ms, on a clock of its own                                                |
+| `persistenceMs` | float         | Polar Sample: the panel's persistence window                                                                |
+
+The display draws the trace in a square plot with the desktop's dashed corner-to-corner guides,
+and below it the correlation rail from −1 to +1, colouring the marker as the panel does (below 0
+critical, below 0.35 warning, otherwise safe).
+
+The polar modes draw on a half disc with the desktop's arc and baseline (`VectorscopePolarPlot`).
+Radii are on the panel's fixed dB scale (`polarRadiusFraction`: full scale of a clipped pair at
+the arc, −48 dB at the centre); angles run from −90° to +90° over 0..254. Polar Level's envelope
+(attack 20 ms, release 220 ms over the newest 180 ms of rows) and Max hold run on PLVS's side with
+the panel's functions and restart with the mode, the analysis key and the generation. The display
+fills the fan from the centre through the 64 directions and strokes the hold. Polar Sample rows
+are sent once each, at most 18 per message; the display keeps recent rows and draws each row's
+dots at `1 − age / persistenceMs` opacity, age measured from the newest row, as the panel does.
 
 ### KeepAlive
 

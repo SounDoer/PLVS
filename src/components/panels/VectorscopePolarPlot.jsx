@@ -8,6 +8,8 @@ import {
   projectPairToPolar,
   updatePolarLevelEnvelope,
   updatePolarMaxHold,
+  polarRadiusFraction,
+  POLAR_SIGNAL_FLOOR_LINEAR as SIGNAL_FLOOR_LINEAR,
 } from "../../math/vectorscopePolarMath.js";
 import { selectVectorscopeCanvasColors } from "../../theme/themeCanvasSelectors.js";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
@@ -19,9 +21,6 @@ import { cn } from "../../lib/utils.js";
 // full scale. Room for pair labels belongs to whoever draws them, not to the plot.
 const PLOT_PADDING_CSS_PX = 2;
 const POINT_RADIUS_CSS_PX = 1.15;
-const SIGNAL_FLOOR_LINEAR = 10 ** (-90 / 20);
-const POLAR_FIXED_EXTENT = Math.SQRT2;
-const POLAR_FLOOR_DB = -48;
 
 /**
  * @param {number} width
@@ -54,9 +53,7 @@ function drawGrid(ctx, geometry, color, lineWidth) {
  * @param {number} value
  */
 function fixedDbRadius(value, geometry) {
-  const levelDb = value > 0 ? 20 * Math.log10(value / POLAR_FIXED_EXTENT) : POLAR_FLOOR_DB;
-  const normalized = Math.max(0, Math.min(1, (levelDb - POLAR_FLOOR_DB) / -POLAR_FLOOR_DB));
-  return normalized * geometry.radius;
+  return polarRadiusFraction(value) * geometry.radius;
 }
 
 function projectedSamplePoint(point, geometry) {
