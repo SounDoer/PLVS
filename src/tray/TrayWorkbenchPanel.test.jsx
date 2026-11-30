@@ -19,6 +19,30 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("remeasures the main menu after its visible rows change and keeps the picker width limit", async () => {
+  const getBounds = HTMLElement.prototype.getBoundingClientRect;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+    if (this.matches("main > [inert]") && this.textContent.includes("Peer Workbench")) {
+      return new DOMRect(0, 0, this.textContent.includes("Locate") ? 220 : 160, 0);
+    }
+    return getBounds.call(this);
+  });
+  const { publish } = await openTray();
+  await publish([peer("Automatic")]);
+  expect(invoke).toHaveBeenCalledWith(
+    "layout_tray_workbench_panel",
+    expect.objectContaining({ width: 160, pickerWidthLimit: 320 })
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Peer Workbench" }));
+  await waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith(
+      "layout_tray_workbench_panel",
+      expect.objectContaining({ width: 220, pickerWidthLimit: 320 })
+    )
+  );
+});
+
 it("offers a scrollbar only when the settled picker clips its measured contents", async () => {
   const getBounds = HTMLElement.prototype.getBoundingClientRect;
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {

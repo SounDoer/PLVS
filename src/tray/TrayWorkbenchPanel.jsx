@@ -253,6 +253,7 @@ export function TrayWorkbenchPanel() {
   );
   const mainRef = useRef(/** @type {HTMLElement | null} */ (null));
   const contentsRef = useRef(null);
+  const mainMeasurementRef = useRef(null);
   const pickerRef = useRef(/** @type {HTMLElement | null} */ (null));
   const pickerContentsRef = useRef(null);
   const pickerMeasurementRef = useRef(null);
@@ -368,14 +369,16 @@ export function TrayWorkbenchPanel() {
   useLayoutEffect(() => {
     const main = mainRef.current;
     const contents = contentsRef.current;
+    const mainMeasurement = mainMeasurementRef.current;
     const pickerContents = pickerMeasurementRef.current ?? pickerContentsRef.current;
     const pickerSurface = pickerContents?.parentElement;
     const trigger = pickerKey ? findMenuTrigger(main, pickerKey) : null;
-    if (!main || !contents || !snapshot.presentation) return;
+    if (!main || !contents || !mainMeasurement || !snapshot.presentation) return;
     let frame;
     function applyLayout() {
       const styles = getComputedStyle(main);
-      const width = parseFloat(styles.getPropertyValue("--ui-surface-compact-w"));
+      const pickerWidthLimit = parseFloat(styles.getPropertyValue("--ui-surface-compact-w"));
+      const width = mainMeasurement.getBoundingClientRect().width;
       const height = Math.ceil(contents.getBoundingClientRect().height) + 2;
       const pickerContentHeight = pickerContents
         ? pickerContents.getBoundingClientRect().height + 2
@@ -400,6 +403,7 @@ export function TrayWorkbenchPanel() {
       const key = JSON.stringify([
         width,
         height,
+        pickerWidthLimit,
         side,
         pickerContentHeight,
         webviewScale,
@@ -422,7 +426,13 @@ export function TrayWorkbenchPanel() {
         if (revision !== layoutRevision.current) return;
         try {
           const layout = /** @type {PanelLayout} */ (
-            await invoke("layout_tray_workbench_panel", { width, height, side, webviewScale })
+            await invoke("layout_tray_workbench_panel", {
+              width,
+              height,
+              pickerWidthLimit,
+              side,
+              webviewScale,
+            })
           );
           if (layout && revision === layoutRevision.current) {
             const nextPlacement = {
@@ -465,6 +475,7 @@ export function TrayWorkbenchPanel() {
     }
     const observer = new ResizeObserver(scheduleLayout);
     observer.observe(contents);
+    observer.observe(mainMeasurement);
     if (pickerContents) observer.observe(pickerContents);
     if (sizeNamedPicker && pickerSurface) observer.observe(pickerSurface);
     main.addEventListener("scroll", scheduleLayout);
@@ -479,6 +490,7 @@ export function TrayWorkbenchPanel() {
   }, [
     snapshot.presentation,
     snapshot.interfaceSize,
+    snapshot.items,
     snapshot.themeRevision,
     branchKey,
     pickerKey,
@@ -606,6 +618,20 @@ export function TrayWorkbenchPanel() {
           )}
         </div>
       </nav>
+      {/* Measure the visible rows independently of the current native window width. */}
+      <div
+        ref={mainMeasurementRef}
+        inert
+        aria-hidden="true"
+        className={cn(SURFACE, "invisible w-max max-w-[var(--ui-surface-compact-w)] p-1")}
+      >
+        <TrayRows
+          items={snapshot.items}
+          branchKey={branchKey}
+          pickerKey={shownPickerKey}
+          onAction={request}
+        />
+      </div>
       {shownPicker && sideBounds && (
         <section
           id="tray-workbench-picker"

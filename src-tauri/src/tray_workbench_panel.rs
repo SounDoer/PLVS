@@ -142,8 +142,8 @@ pub async fn open_tray_workbench_panel(
     &app,
     &window,
     &panel,
+    tauri::LogicalSize::new(INITIAL_WIDTH, INITIAL_HEIGHT),
     INITIAL_WIDTH,
-    INITIAL_HEIGHT,
     None,
     None,
   )?;
@@ -166,13 +166,14 @@ pub fn layout_tray_workbench_panel(
   window: tauri::WebviewWindow,
   width: f64,
   height: f64,
+  picker_width_limit: f64,
   side: Option<PickerLayout>,
   webview_scale: f64,
 ) -> Result<PanelLayout, String> {
   if window.label() != LABEL {
     return Err("Only the Tray panel can submit its layout.".into());
   }
-  if [width, height, webview_scale]
+  if [width, height, picker_width_limit, webview_scale]
     .into_iter()
     .any(|value| !value.is_finite() || value <= 0.0)
     || side.is_some_and(|side| {
@@ -193,8 +194,8 @@ pub fn layout_tray_workbench_panel(
     &app,
     &main,
     &window,
-    width,
-    height,
+    tauri::LogicalSize::new(width, height),
+    picker_width_limit,
     Some(webview_scale),
     side,
   )
@@ -336,8 +337,8 @@ fn place_panel(
   app: &tauri::AppHandle,
   _main: &tauri::WebviewWindow,
   panel: &tauri::WebviewWindow,
-  width: f64,
-  height: f64,
+  requested_size: tauri::LogicalSize<f64>,
+  picker_width_limit: f64,
   webview_scale: Option<f64>,
   side: Option<PickerLayout>,
 ) -> Result<PanelLayout, String> {
@@ -419,8 +420,8 @@ fn place_panel(
     |(bounds, _)| bounds,
   );
   let size = PhysicalSize::new(
-    ((width * scale).ceil() as u32).clamp(1, bounds.size.width),
-    ((height * scale).ceil() as u32).clamp(1, bounds.size.height),
+    ((requested_size.width * scale).ceil() as u32).clamp(1, bounds.size.width),
+    ((requested_size.height * scale).ceil() as u32).clamp(1, bounds.size.height),
   );
   let main = PanelRect {
     position: match (side_taskbar, anchor) {
@@ -431,12 +432,13 @@ fn place_panel(
     },
     size,
   };
-  let side = side.and_then(|side| picker_rect(bounds, main, side, scale));
+  let picker_width_limit = ((picker_width_limit * scale).ceil() as u32).clamp(1, bounds.size.width);
+  let side = side.and_then(|side| picker_rect(bounds, main, side, scale, picker_width_limit));
   #[cfg(windows)]
   let PanelRect {
     position: point,
     size,
-  } = panel_window_envelope(bounds, main, scale);
+  } = panel_window_envelope(bounds, main, scale, picker_width_limit);
   #[cfg(not(windows))]
   let (point, size) = side.map_or((main.position, main.size), |side| {
     let x = main.position.x.min(side.position.x);
@@ -556,19 +558,24 @@ fn side_taskbar_position(
   )
 }
 
-fn picker_column(bounds: PanelRect, main: PanelRect, gap: i32) -> (bool, i32) {
+fn picker_column(bounds: PanelRect, main: PanelRect, gap: i32, width_limit: u32) -> (bool, i32) {
   let left_space = main.position.x - bounds.position.x - gap;
   let right_space = bounds.right() - main.right() - gap;
-  let right = right_space >= main.size.width as i32 || right_space >= left_space;
+  let right = right_space >= width_limit as i32 || right_space >= left_space;
   (right, if right { right_space } else { left_space })
 }
 
 #[cfg(any(windows, test))]
-fn panel_window_envelope(bounds: PanelRect, main: PanelRect, scale: f64) -> PanelRect {
+fn panel_window_envelope(
+  bounds: PanelRect,
+  main: PanelRect,
+  scale: f64,
+  width_limit: u32,
+) -> PanelRect {
   let gap = (PICKER_GAP * scale).round() as i32;
-  let (right, available) = picker_column(bounds, main, gap);
+  let (right, available) = picker_column(bounds, main, gap, width_limit);
   let reserved = if available > 0 {
-    gap + available.min(main.size.width as i32)
+    gap + available.min(width_limit as i32)
   } else {
     0
   };
@@ -592,11 +599,12 @@ fn picker_rect(
   main: PanelRect,
   picker: PickerLayout,
   scale: f64,
+  width_limit: u32,
 ) -> Option<PanelRect> {
   let gap = (PICKER_GAP * scale).round() as i32;
-  let (right, available) = picker_column(bounds, main, gap);
-  let preferred = picker.width.map_or(main.size.width, |width| {
-    ((width * scale).ceil() as u32).clamp(1, main.size.width)
+  let (right, available) = picker_column(bounds, main, gap, width_limit);
+  let preferred = picker.width.map_or(width_limit, |width| {
+    ((width * scale).ceil() as u32).clamp(1, width_limit)
   }) as i32;
   let height = ((picker.height * scale).ceil() as u32).clamp(1, bounds.size.height);
   if available < preferred / 2 {
@@ -605,16 +613,22 @@ fn picker_rect(
     let room = above.max(below);
     if room > 0 {
       let height = height.min(room as u32);
+      // Keep a stacked picker inside the window envelope when neither side has enough room.
+      let width = preferred.min(main.size.width as i32 + available.max(0));
       return Some(PanelRect {
         position: PhysicalPosition::new(
-          main.position.x,
+          if right {
+            main.position.x
+          } else {
+            main.right() - width
+          },
           if above > below {
             main.position.y - gap - height as i32
           } else {
             main.bottom() + gap
           },
         ),
-        size: PhysicalSize::new(preferred as u32, height),
+        size: PhysicalSize::new(width as u32, height),
       });
     }
   }
@@ -764,11 +778,11 @@ mod tests {
       height: 256.0,
       trigger_top: 160.0,
     };
-    let right = picker_rect(bounds, main, spec, 1.25).unwrap();
+    let right = picker_rect(bounds, main, spec, 1.25, 400).unwrap();
     assert_eq!(right.position, PhysicalPosition::new(-1132, 600));
     assert_eq!(right.size, PhysicalSize::new(400, 320));
     main.position.x = -400;
-    let left = picker_rect(bounds, main, spec, 1.25).unwrap();
+    let left = picker_rect(bounds, main, spec, 1.25, 400).unwrap();
     assert_eq!(left.position, PhysicalPosition::new(-808, 600));
     assert_eq!(left.bottom(), bounds.bottom());
   }
@@ -788,11 +802,11 @@ mod tests {
       height: 100.0,
       trigger_top: 100.0,
     };
-    let left = picker_rect(bounds, main, spec, 1.25).unwrap();
+    let left = picker_rect(bounds, main, spec, 1.25, 400).unwrap();
     assert_eq!(left.size.width, 225);
     assert_eq!(left.right() + 8, main.position.x);
     main.position.x = 100;
-    let right = picker_rect(bounds, main, spec, 1.25).unwrap();
+    let right = picker_rect(bounds, main, spec, 1.25, 400).unwrap();
     assert_eq!(right.size.width, 225);
     assert_eq!(right.position.x, main.right() + 8);
   }
@@ -804,8 +818,8 @@ mod tests {
       size: PhysicalSize::new(420, 860),
     };
     let main = PanelRect {
-      position: PhysicalPosition::new(18, 460),
-      size: PhysicalSize::new(400, 400),
+      position: PhysicalPosition::new(168, 460),
+      size: PhysicalSize::new(250, 400),
     };
     let picker = picker_rect(
       bounds,
@@ -816,10 +830,12 @@ mod tests {
         trigger_top: 130.0,
       },
       1.0,
+      400,
     )
     .unwrap();
     assert_eq!(picker.position, PhysicalPosition::new(18, 254));
     assert_eq!(picker.size.width, 400);
+    assert!(picker.position.x >= panel_window_envelope(bounds, main, 1.0, 400).position.x);
   }
 
   #[test]
@@ -830,14 +846,14 @@ mod tests {
     };
     let mut main = PanelRect {
       position: PhysicalPosition::new(1510, 660),
-      size: PhysicalSize::new(400, 280),
+      size: PhysicalSize::new(240, 280),
     };
-    let compact = panel_window_envelope(bounds, main, 1.25);
+    let compact = panel_window_envelope(bounds, main, 1.25, 400);
     main.position.y = 420;
     main.size.height = 520;
-    let expanded = panel_window_envelope(bounds, main, 1.25);
+    let expanded = panel_window_envelope(bounds, main, 1.25, 400);
     assert_eq!(compact.position, PhysicalPosition::new(1102, 0));
-    assert_eq!(compact.size, PhysicalSize::new(808, 940));
+    assert_eq!(compact.size, PhysicalSize::new(648, 940));
     assert_eq!(expanded.position, compact.position);
     assert_eq!(expanded.size, compact.size);
     let side = picker_rect(
@@ -849,9 +865,11 @@ mod tests {
         trigger_top: 300.0,
       },
       1.25,
+      400,
     )
     .unwrap();
     assert_eq!(side.position.x, expanded.position.x);
+    assert_eq!(side.size.width, 400);
     assert!(side.bottom() <= expanded.bottom());
   }
 
@@ -924,7 +942,7 @@ mod tests {
         height: 180.0,
         trigger_top: 110.0,
       };
-      let picker = picker_rect(bounds, main, spec, 1.0).unwrap();
+      let picker = picker_rect(bounds, main, spec, 1.0, 400).unwrap();
       assert!(picker.position.x >= bounds.position.x && picker.right() <= bounds.right());
       assert_eq!(picker.position.x > main.position.x, left);
     }
