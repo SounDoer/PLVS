@@ -675,7 +675,6 @@ so the two bars match although the footer holds only a line of status text.
 ```
 --ui-peak-channel-gap       0.25rem  Gap between peak meter channels
 --ui-meter-chart-inset-x    0.5rem   Horizontal inset inside meter chart area
---ui-meter-label-top-inset  0.5rem   Top inset for meter channel labels
 --ui-vector-outer-inset     0rem     Outer inset around vectorscope plot
 ```
 
@@ -733,7 +732,8 @@ Keep the CSS padding and row gap in sync with the constants used for sizing.
 Use the normal panel's semantic typography in Dock. Interface Size selects the font sizes at
 every strip height. Live chart readouts use Dynamic Display. Stats numbers use Metric Value,
 and their labels use Metric Annotation. Live numbers use the shared mono family and tabular
-numerals. The shared panels retain their local readout fit behavior where space is constrained.
+numerals. Level Meter readouts step from Dynamic Display to the axis size, then hide, where a bar is
+too narrow.
 
 ### Vectorscope readable width
 

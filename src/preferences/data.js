@@ -56,7 +56,6 @@ export const UI_PREFERENCES = {
       chartAxisGap: 0.25,
       peakChannelGap: 0.25,
       meterChartInsetX: 0.5,
-      meterLabelTopInset: 0.5,
       vectorOuterInset: 0,
       hudInset: 0.25,
       chartInsetTop: 0.25,

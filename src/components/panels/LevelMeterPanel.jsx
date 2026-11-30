@@ -22,7 +22,6 @@ import {
   useLevelMeterPlaybackMaxChannels,
 } from "../../hooks/useLevelMeterPlaybackMax.js";
 import { useLoudnessProfile } from "../../hooks/LoudnessProfileContext.jsx";
-import { loudnessProfileEvaluate } from "../../lib/loudnessProfileEvaluate.js";
 import { levelMeterBackground, levelMeterMarkerStatus } from "../../lib/levelMeterColors.js";
 import { loudnessMeterMarkerClass } from "../../lib/loudnessProfileStatusClasses.js";
 import { axisLabelCenterPx, tickOpacityNearMarker } from "../../lib/axisMarkerFade.js";
@@ -53,11 +52,50 @@ const LEVEL_METER_VALUE_MARKER_BASE =
 const LEVEL_METER_Y_AXIS_WITH_MARKER = "w-[calc(var(--ui-fs-display)*3)]";
 const LEVEL_METER_BAR_INSET_X = "0.1rem";
 const LEVEL_METER_CHANNEL_GAP = "0.15rem";
-const LEVEL_METER_READOUT_SIZE = "text-[length:min(var(--ui-fs-display),28cqw)]";
+// One font size step, then nothing: a smaller reading would not be legible. 3em holds the widest
+// reading fmtMetric prints, as above; each container's em is the font size it is named for. Bars
+// share their width, so every readout of a panel steps together.
+const LEVEL_METER_READOUT_FIT =
+  "hidden text-[length:var(--ui-fs-axis)] @min-[3em]/readout-axis:inline-block @min-[3em]/readout-display:text-[length:var(--ui-fs-display)]";
 const LEVEL_METER_CHANNEL_LABEL =
   "min-w-0 truncate font-[family-name:var(--ui-font-sans)] text-[length:var(--ui-fs-axis)] leading-none text-[color:var(--ui-text-annotation)]";
 const LEVEL_METER_GRID =
   "grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-[var(--ui-chart-axis-gap)]";
+
+/**
+ * The number on a bar. It takes the endpoint tick's height, so their centres share a line whatever
+ * the two font sizes are.
+ *
+ * @param {{ text: string, align: string, className?: string } & Record<string, unknown>} props
+ */
+function LevelReadout({ text, align, className, ...props }) {
+  return (
+    <div
+      {...props}
+      className={cn("@container/readout-axis text-[length:var(--ui-fs-axis)]", className)}
+    >
+      <div
+        className={cn(
+          "@container/readout-display flex h-[var(--ui-fs-axis)] items-center text-[length:var(--ui-fs-display)]",
+          align
+        )}
+      >
+        <span
+          className={cn(
+            "whitespace-nowrap font-[family-name:var(--ui-font-mono)] leading-none tabular-nums text-[color:var(--ui-text-annotation)]",
+            LEVEL_METER_READOUT_FIT
+          )}
+        >
+          {text}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+// The end of a vertical bar the readout stands at, level with that end's tick.
+const LEVEL_READOUT_END = "absolute inset-x-0 top-[var(--ui-chart-inset-top)]";
+const LEVEL_READOUT_END_REVERSED = "absolute inset-x-0 bottom-[var(--ui-chart-inset-bottom)]";
 
 /**
  * A channel name, with a themed tip carrying the full name only when the column clips it.
@@ -525,20 +563,15 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
                     background={fillBackground}
                   />
                 </div>
-                <div
+                <LevelReadout
                   data-level-value
+                  text={formatLevelValue(readoutValue)}
+                  align="justify-center"
                   className={cn(
-                    "@max-[48px]:hidden absolute inset-x-0 justify-center text-[length:var(--ui-fs-display)]",
-                    reversed
-                      ? "bottom-[var(--ui-meter-label-top-inset)]"
-                      : "top-[var(--ui-meter-label-top-inset)]",
-                    showMarker ? "hidden" : "flex"
+                    reversed ? LEVEL_READOUT_END_REVERSED : LEVEL_READOUT_END,
+                    showMarker && "hidden"
                   )}
-                >
-                  <span className="w-[5ch] whitespace-nowrap text-center font-[family-name:var(--ui-font-mono)] tabular-nums text-[color:var(--ui-text-annotation)]">
-                    {formatLevelValue(readoutValue)}
-                  </span>
-                </div>
+                />
               </div>
             </div>
             {showAxes && (
@@ -558,9 +591,11 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
   // The marker follows the active Loudness Profile rather than holding a second opinion about
   // what counts as too hot. Evaluating through the shared rule engine is what keeps the two
   // from drifting; with no profile there is no limit, so the readout keeps its accent colour.
-  const tpMaxStatus = loudnessProfileEvaluate(loudnessProfileDocument, {
-    values: { truePeak: displayAudio?.tpMax },
-  }).truePeak;
+  const tpMaxStatus = levelMeterMarkerStatus(
+    loudnessProfileDocument,
+    "truePeak",
+    displayAudio?.tpMax
+  );
   const peakYAxisWidthClass =
     isPeak && showTpMaxMarkerSetting
       ? LEVEL_METER_Y_AXIS_WITH_MARKER
@@ -652,20 +687,12 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
                       background={fillBackground}
                     />
                   </div>
-                  <div
+                  <LevelReadout
                     data-peak-value
-                    className={cn(
-                      "absolute inset-x-0 flex justify-center",
-                      reversed
-                        ? "bottom-[var(--ui-meter-label-top-inset)]"
-                        : "top-[var(--ui-meter-label-top-inset)]",
-                      LEVEL_METER_READOUT_SIZE
-                    )}
-                  >
-                    <span className="w-[5ch] whitespace-nowrap text-center font-[family-name:var(--ui-font-mono)] tabular-nums text-[color:var(--ui-text-annotation)]">
-                      {formatLevelValue(readoutValue)}
-                    </span>
-                  </div>
+                    text={formatLevelValue(readoutValue)}
+                    align="justify-center"
+                    className={reversed ? LEVEL_READOUT_END_REVERSED : LEVEL_READOUT_END}
+                  />
                 </div>
               );
             })}
@@ -830,20 +857,12 @@ function HorizontalLevelMeter({
                 fromTopFrac={(v) => rangedFromTopFrac(v, range.min, range.max)}
                 background={fillBackground}
               />
-              <div
-                className={cn(
-                  "relative flex h-full items-center px-1 text-[length:var(--ui-fs-axis)] text-[color:var(--ui-text-annotation)]",
-                  reversed ? "justify-start" : "justify-end"
-                )}
-              >
-                <span
-                  className={cn(
-                    "font-[family-name:var(--ui-font-mono)] tabular-nums",
-                    LEVEL_METER_READOUT_SIZE
-                  )}
+              <div className="relative flex h-full items-center px-1">
+                <LevelReadout
                   data-level-value
-                >
-                  {formatLevelValue(
+                  align={reversed ? "justify-start" : "justify-end"}
+                  className="w-full"
+                  text={formatLevelValue(
                     isRms &&
                       controls.levelMeterPlaybackMax &&
                       Number.isFinite(rmsPlaybackMaxValues[i])
@@ -852,7 +871,7 @@ function HorizontalLevelMeter({
                         ? playbackMaxValue
                         : row.valueDb
                   )}
-                </span>
+                />
               </div>
             </div>
           </Fragment>
@@ -880,7 +899,7 @@ function HorizontalLevelMeter({
             data-level-tp-max-marker={isPeak ? "" : undefined}
             data-loudness-status={profileActive ? (status ?? "neutral") : "off"}
             className={cn(
-              "absolute whitespace-nowrap font-[family-name:var(--ui-font-mono)] text-[length:min(var(--ui-fs-display),20cqw)] leading-none tabular-nums",
+              "absolute whitespace-nowrap font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-fs-display)] leading-none tabular-nums",
               loudnessMeterMarkerClass(status, profileActive)
             )}
             style={{

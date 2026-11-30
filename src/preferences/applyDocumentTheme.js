@@ -83,7 +83,6 @@ export function applyLayoutToDocument(prefs = UI_PREFERENCES) {
   setCssVar("--ui-chart-inset-top", `${spacingRem.chartInsetTop}rem`);
   setCssVar("--ui-chart-inset-bottom", `${spacingRem.chartInsetBottom}rem`);
   setCssVar("--ui-meter-chart-inset-x", `${spacingRem.meterChartInsetX}rem`);
-  setCssVar("--ui-meter-label-top-inset", `${spacingRem.meterLabelTopInset}rem`);
   setCssVar("--ui-vector-outer-inset", `${spacingRem.vectorOuterInset}rem`);
   setCssVar("--ui-chart-hud-inset", `${spacingRem.hudInset}rem`);
 

@@ -65,6 +65,7 @@ readout keeps the last playback's maximum.
 **Orientation** chooses the direction from lower to higher level: Left to Right, Right to Left,
 Top to Bottom, or Bottom to Top (the default), in both the workspace and Dock.
 Reversing growth keeps channel order unchanged and places readouts at the high-level end.
+Readouts use a smaller size in narrow bars and hide where even that does not fit.
 Each panel saves its own choice. Channel names occupy a separate label rail below vertical bars or
 to the left of horizontal bars, using the shared annotation text size. Views **Hide Axes & Labels**
 controls this rail together with numeric axes in Workspace and Dock. Momentary and Short-term use
