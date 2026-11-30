@@ -12,7 +12,11 @@ import { stereoMapRequestKeyFromControls } from "../analysis/analysisRequests.js
 import { STEREO_MAP_FILL_OPACITY } from "../lib/chartFill.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import { energyFadeOpacity, resolveColors, segmentColor } from "../lib/stereoMapColors.js";
-import { deriveStereoMapRow, stereoMapRangeForMode } from "../math/stereoMapMath.js";
+import {
+  STEREO_MAP_MODES,
+  deriveStereoMapRow,
+  stereoMapRangeForMode,
+} from "../math/stereoMapMath.js";
 
 /** Value byte for a band the desktop does not draw (below the gate, or invalid). */
 export const STEREO_MAP_GAP = 255;
@@ -22,8 +26,15 @@ const TOP = 254;
  * A Stereo Map panel's controls for the display.
  * @param {object} panelControls
  * @param {Record<string, any> | null} frequencyViewport `resolveAxisViewport(state, id, "frequency")`
+ * @param {(css: string) => number} resolveColor
+ * @param {string | null} [holdColor] The Theme's Stereo Map primary colour
  */
-export function stereoMapDeviceControls(panelControls, frequencyViewport) {
+export function stereoMapDeviceControls(
+  panelControls,
+  frequencyViewport,
+  resolveColor,
+  holdColor = null
+) {
   const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
   const mode = controls.stereoMapMode;
   const range = stereoMapRangeForMode(mode, controls);
@@ -32,6 +43,9 @@ export function stereoMapDeviceControls(panelControls, frequencyViewport) {
     range: { min: range.lowerBound, max: range.upperBound },
     freqRange: stereoMapFrequencyRange(controls, frequencyViewport),
     fillOpacity: STEREO_MAP_FILL_OPACITY,
+    hold: Boolean(controls.stereoMapHold),
+    // The Max Hold line's colour, which the desktop draws in its first channel's.
+    colors: { primary: resolveColor(holdColor ?? "var(--primary)") },
   };
 }
 
@@ -129,4 +143,91 @@ export function buildDeviceStereoMap({
     },
     curves: { value, alpha, color },
   };
+}
+
+/** How often a growing Max Hold is sent, and how often an unchanged one is repeated. */
+const HOLD_CHANGE_MS = 100;
+const HOLD_REPEAT_MS = 1000;
+
+/**
+ * Per panel, what hold was last sent and when. Recreate on every connection.
+ * @returns {Map<number, { text: string, atMs: number, checkedMs: number }>}
+ */
+export function createStereoMapHolds() {
+  return new Map();
+}
+
+/** One value byte per band over the range, clipped to it as the panel clips its hold line. */
+function holdBytes(values, count, range) {
+  const span = range.upperBound - range.lowerBound;
+  return Array.from({ length: count }, (_, index) => {
+    const raw = values?.[index];
+    if (!Number.isFinite(raw)) return STEREO_MAP_GAP;
+    const clipped = Math.max(range.lowerBound, Math.min(range.upperBound, raw));
+    return Math.round(((clipped - range.lowerBound) / span) * TOP);
+  });
+}
+
+/**
+ * The Max Hold PanelData message for one Stereo Map panel, or null when none is due. It travels
+ * apart from the panel's frames, which already fill a message at 958 bands: only when the held
+ * extremes changed, plus a slow repeat, since the link may drop any PanelData.
+ * @param {{
+ *   generation: number,
+ *   panel: number,
+ *   effectivePanelControls: object,
+ *   frequencyViewport?: Record<string, any> | null,
+ *   stereoMapResultsByKey?: Record<string, any> | null,
+ *   getHistory: (key: string) => any,
+ *   holds: ReturnType<typeof createStereoMapHolds>,
+ *   nowMs: number,
+ * }} input `getHistory` as the panel reads its history (getStereoMapHistoryForKey)
+ */
+export function buildDeviceStereoMapHold({
+  generation,
+  panel,
+  effectivePanelControls,
+  frequencyViewport = null,
+  stereoMapResultsByKey,
+  getHistory,
+  holds,
+  nowMs,
+}) {
+  const controls = normalizePanelControls(effectivePanelControls ?? DEFAULT_PANEL_CONTROLS);
+  if (!controls.stereoMapHold) {
+    holds.delete(panel);
+    return null;
+  }
+  const last = holds.get(panel);
+  if (last && nowMs - last.checkedMs < HOLD_CHANGE_MS) return null;
+  const key = stereoMapRequestKeyFromControls(effectivePanelControls);
+  const centers = stereoMapResultsByKey?.[key]?.bandCentersHz;
+  if (!Array.isArray(centers) || centers.length < 2) return null;
+  const mode = controls.stereoMapMode;
+  const range = stereoMapRangeForMode(mode, controls);
+  const held = getHistory(key)?.liveHoldValues()?.[mode] ?? null;
+  // Position holds both extremes; every other mode one.
+  const both = mode === STEREO_MAP_MODES.POSITION;
+  const curves = {
+    holdA: holdBytes(both ? held?.maximum : held, centers.length, range),
+    ...(both ? { holdB: holdBytes(held?.minimum, centers.length, range) } : {}),
+  };
+  const freq = stereoMapFrequencyRange(controls, frequencyViewport);
+  const message = {
+    type: "panelData",
+    generation,
+    panel,
+    data: {
+      x: [
+        logFraction(centers[0], freq.min, freq.max),
+        logFraction(centers[centers.length - 1], freq.min, freq.max),
+      ],
+      range: [range.lowerBound, range.upperBound],
+    },
+    curves,
+  };
+  const text = JSON.stringify(message);
+  const due = !last || text !== last.text || nowMs - last.atMs >= HOLD_REPEAT_MS;
+  holds.set(panel, { text, atMs: due ? nowMs : last.atMs, checkedMs: nowMs });
+  return due ? message : null;
 }

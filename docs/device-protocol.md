@@ -191,6 +191,8 @@ Stereo Map controls; each band's value and colour travel as PanelData:
 | `range`       | {min, max} | The mode's value range (`stereoMapRangeForMode`): ±1, or dB from the settings |
 | `freqRange`   | {min, max} | The frequency range, Hz, after the panel's linked frequency viewport          |
 | `fillOpacity` | float      | The fill's opacity relative to the line's (`STEREO_MAP_FILL_OPACITY`, 0.2)    |
+| `hold`        | bool       | Whether the Max Hold lines are shown                                          |
+| `colors`      | {primary}  | The Max Hold lines' colour                                                    |
 
 Vectorscope controls: `mode` (`lissajous`, `polarSample` or `polarLevel`) and `colors` {`trace`,
 `guides`, `correlationCritical`, `correlationWarning`, `correlationSafe`}, the trace's Snapshot
@@ -366,8 +368,17 @@ panel's Color Blend) and its energy fade (`energyFadeOpacity`).
 | `color` | bytes          | Two per band: RGB565, little-endian                                              |
 
 The display draws the range over the plot's full height, a line in each band's colour at its
-opacity, and a fill from the line to the zero baseline at that opacity times `fillOpacity`. Hold
-comes later.
+opacity, and a fill from the line to the zero baseline at that opacity times `fillOpacity`.
+
+Stereo Map Max Hold travels in PanelData of its own, since the panel's frames already fill a message.
+PLVS sends it when the held extremes change, at most 10 times a second, and repeats it every second.
+It leaves the panel's latest frame in place; the display keeps the two apart.
+
+| Name         | Type           | Meaning                                                          |
+| ------------ | -------------- | ---------------------------------------------------------------- |
+| `x`, `range` | [float, float] | As above                                                         |
+| `holdA`      | bytes          | The held value per band, `255` for none; the maximum in Position |
+| `holdB`      | bytes          | The held minimum per band, in Position only                      |
 
 Vectorscope data, from what the desktop Vectorscope draws for the panel's effective pair:
 

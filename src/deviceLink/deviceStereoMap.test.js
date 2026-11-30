@@ -3,6 +3,8 @@ import { stereoMapRequestKeyFromControls } from "../analysis/analysisRequests.js
 import {
   STEREO_MAP_GAP,
   buildDeviceStereoMap,
+  buildDeviceStereoMapHold,
+  createStereoMapHolds,
   rgb565,
   stereoMapDeviceControls,
 } from "./deviceStereoMap.js";
@@ -67,14 +69,18 @@ describe("buildDeviceStereoMap", () => {
 describe("stereoMapDeviceControls", () => {
   it("sends the mode's range and the linked frequency viewport", () => {
     const sent = stereoMapDeviceControls(
-      controls({ stereoMapMode: "monoLossDb", stereoMapMonoLossYMinDb: -30 }),
-      { min: 50, max: 5000 }
+      controls({ stereoMapMode: "monoLossDb", stereoMapMonoLossYMinDb: -30, stereoMapHold: true }),
+      { min: 50, max: 5000 },
+      (css) => (css === "#d97700" ? 0xd97700 : 0),
+      "#d97700"
     );
     expect(sent).toMatchObject({
       mode: "monoLossDb",
       range: { min: -30, max: 0 },
       freqRange: { min: 50, max: 5000 },
       fillOpacity: 0.2,
+      hold: true,
+      colors: { primary: 0xd97700 },
     });
   });
 });
@@ -84,5 +90,54 @@ describe("rgb565", () => {
     expect(rgb565("rgb(255, 255, 255)")).toBe(0xffff);
     expect(rgb565("rgb(255, 0, 0)")).toBe(0xf800);
     expect(rgb565("nonsense")).toBe(0);
+  });
+});
+
+describe("buildDeviceStereoMapHold", () => {
+  const history = (held) => () => ({ liveHoldValues: () => held });
+  const hold = (panelControls, held, extra = {}) =>
+    buildDeviceStereoMapHold({
+      generation: 3,
+      panel: 5,
+      effectivePanelControls: panelControls,
+      stereoMapResultsByKey: { [stereoMapRequestKeyFromControls(panelControls)]: row },
+      getHistory: history(held),
+      holds: createStereoMapHolds(),
+      nowMs: 0,
+      ...extra,
+    });
+
+  it("sends nothing while Max Hold is off", () => {
+    expect(hold(controls({ stereoMapHold: false }), null)).toBeNull();
+  });
+
+  it("sends Position's two extremes, with gaps where nothing is held", () => {
+    const sent = hold(controls({ stereoMapHold: true }), {
+      position: { maximum: [1, 0, null, 5], minimum: [-1, 0, null, -5] },
+    });
+    expect(sent.curves).toEqual({
+      holdA: [254, 127, STEREO_MAP_GAP, 254],
+      holdB: [0, 127, STEREO_MAP_GAP, 0],
+    });
+  });
+
+  it("sends one line in the other modes, and gaps before anything is held", () => {
+    const correlation = controls({ stereoMapHold: true, stereoMapMode: "correlation" });
+    expect(hold(correlation, { correlation: [1, 0, -1, null] }).curves).toEqual({
+      holdA: [254, 127, 0, STEREO_MAP_GAP],
+    });
+    expect(hold(correlation, null).curves).toEqual({ holdA: new Array(4).fill(STEREO_MAP_GAP) });
+  });
+
+  it("sends changes at most every 100 ms and repeats an unchanged hold every second", () => {
+    const on = controls({ stereoMapHold: true, stereoMapMode: "correlation" });
+    const holds = createStereoMapHolds();
+    const at = (nowMs, value) =>
+      hold(on, { correlation: [value, 0, 0, 0] }, { holds, nowMs }) !== null;
+    expect(at(0, 0.5)).toBe(true);
+    expect(at(50, 0.2)).toBe(false);
+    expect(at(120, 0.2)).toBe(true);
+    expect(at(300, 0.2)).toBe(false);
+    expect(at(1200, 0.2)).toBe(true);
   });
 });

@@ -204,6 +204,7 @@ export function loudnessDeviceControls(
  *   frameSizes?: Map<number, { width: number, height: number }> | null,
  *   getPublishedTicks?: (panelId: string) => import("../lib/panelAxisTicks.js").PanelAxisTicks | null,
  *   stereoMapGridColor?: string | null,
+ *   stereoMapHoldColor?: string | null,
  *   snapshot?: boolean,
  *   notice?: string | null,
  * }} input
@@ -221,6 +222,7 @@ export function buildDeviceConfig({
   frameSizes = null,
   getPublishedTicks = () => null,
   stereoMapGridColor = null,
+  stereoMapHoldColor = null,
   snapshot = false,
   notice = null,
 }) {
@@ -268,7 +270,12 @@ export function buildDeviceConfig({
     } else if (moduleId === "vectorscope") {
       controls = vectorscopeDeviceControls(getControls(panelId), resolveColor, snapshot);
     } else if (moduleId === "stereo-map") {
-      controls = stereoMapDeviceControls(getControls(panelId), getFrequencyViewport(panelId));
+      controls = stereoMapDeviceControls(
+        getControls(panelId),
+        getFrequencyViewport(panelId),
+        resolveColor,
+        stereoMapHoldColor
+      );
     } else if (moduleId === "spectrum") {
       controls = spectrumDeviceControls(
         getControls(panelId),

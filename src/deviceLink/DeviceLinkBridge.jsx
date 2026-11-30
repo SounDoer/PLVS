@@ -43,7 +43,11 @@ import {
   createLevelMeterTrackers,
   levelMeterReadings,
 } from "./deviceLevelMeter.js";
-import { buildDeviceStereoMap } from "./deviceStereoMap.js";
+import {
+  buildDeviceStereoMap,
+  buildDeviceStereoMapHold,
+  createStereoMapHolds,
+} from "./deviceStereoMap.js";
 import {
   buildDeviceVectorscope,
   createCorrelationFilters,
@@ -124,6 +128,7 @@ export function DeviceLinkBridge() {
   // Spectrogram streams: recreated on every connection, so a fresh display gets a full backfill.
   const spectrogramStreamsRef = useRef(createSpectrogramStreams());
   const waveformStreamsRef = useRef(createWaveformStreams());
+  const stereoMapHoldsRef = useRef(createStereoMapHolds());
   const levelMeterTrackersRef = useRef(createLevelMeterTrackers());
   const lastLevelMetersAtRef = useRef(0);
   /** @type {import("react").MutableRefObject<ReturnType<typeof setTimeout> | null>} */
@@ -220,6 +225,7 @@ export function DeviceLinkBridge() {
         getPublishedTicks: getPanelAxisTicks,
         // Stereo Map's grid colour is a canvas role with no CSS variable.
         stereoMapGridColor: now.stereoMapThemeColors?.grid ?? null,
+        stereoMapHoldColor: now.stereoMapThemeColors?.primary ?? null,
         snapshot: now.snapshotActive,
       })
     );
@@ -385,7 +391,7 @@ export function DeviceLinkBridge() {
         continue;
       }
       if (moduleId === "stereo-map") {
-        const message = buildDeviceStereoMap({
+        const input = {
           generation: now.generation,
           panel: id,
           effectivePanelControls: resolveEffectiveChannelControls(
@@ -395,8 +401,16 @@ export function DeviceLinkBridge() {
           ).controls,
           frequencyViewport: resolveAxisViewport(now.workspace, panelId, "frequency"),
           stereoMapResultsByKey: now.displayAudio?.stereoMapResultsByKey,
-          themeColors: now.stereoMapThemeColors,
+        };
+        const hold = buildDeviceStereoMapHold({
+          ...input,
+          // The panel's 40 ms history, which keeps its Max Hold (getStereoMapHistoryForKey).
+          getHistory: (key) => routing.intakeRef.current?.getVisualStereoMapHistByKey?.(key),
+          holds: stereoMapHoldsRef.current,
+          nowMs: at,
         });
+        if (hold) send(hold);
+        const message = buildDeviceStereoMap({ ...input, themeColors: now.stereoMapThemeColors });
         if (message) send(message);
         continue;
       }
@@ -463,6 +477,7 @@ export function DeviceLinkBridge() {
           historySentRef.current = { history: null, generation: 0, next: 0 };
           spectrogramStreamsRef.current = createSpectrogramStreams();
           waveformStreamsRef.current = createWaveformStreams();
+          stereoMapHoldsRef.current = createStereoMapHolds();
           sendHistory();
         } else if (["disconnected", "searching", "opened", "incompatible"].includes(event.state)) {
           connectedRef.current = false;
