@@ -120,7 +120,7 @@ export function LoudnessProfilePopoverContent({
                     // "Edit" and "Rename" sit next to each other and read as synonyms in sequence;
                     // the tip that tells them apart is not reliably announced.
                     label={`Edit ${entry.name} rules`}
-                    tip="Edit rules"
+                    tip="Edit Rules"
                     icon={
                       <SlidersHorizontal className="size-[length:var(--ui-icon-management-action)]" />
                     }
@@ -140,6 +140,7 @@ export function LoudnessProfilePopoverContent({
                     trigger={(arm) => (
                       <ManagementIconAction
                         label={`Delete ${entry.name}`}
+                        tip="Delete"
                         icon={<Trash2 className="size-[length:var(--ui-icon-management-action)]" />}
                         onClick={(event) => {
                           event.stopPropagation();

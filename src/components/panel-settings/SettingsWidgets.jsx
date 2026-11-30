@@ -88,10 +88,11 @@ export function SettingsRow({ label, tooltip, action, controlAction, uiTarget, c
 // `max-content`, so a button that comes and goes resizes it and shifts the control beside it — the
 // jump would land exactly as the slider leaves its default. `invisible` keeps the width and still
 // takes the control out of the accessibility tree.
-export function SettingsResetButton({ ariaLabel, atDefault, onReset }) {
+export function SettingsResetButton({ ariaLabel, tip, atDefault, onReset }) {
   return (
     <IconAction
       aria-label={ariaLabel}
+      tip={atDefault ? undefined : tip}
       aria-hidden={atDefault || undefined}
       tabIndex={atDefault ? -1 : 0}
       onClick={onReset}

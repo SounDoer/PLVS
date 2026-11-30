@@ -79,6 +79,7 @@ export function PanelSettingsMenu({
       <PopoverTrigger asChild>
         <IconAction
           aria-label="Panel settings"
+          tip="Panel Settings"
           data-tour-target="panel-settings"
           data-ui-part="settings"
           className={PANEL_HEADER_ACTION_BUTTON}

@@ -59,6 +59,12 @@ describe("shared Settings content", () => {
         updateActivity={{ readyVersion: "2.0.0", downloadError: "Disk full" }}
       />
     );
+    const close = screen.getByRole("button", { name: "Close settings" });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.mouseEnter(close);
+    expect(screen.getByRole("tooltip").textContent).toBe("Close Settings");
+    fireEvent.mouseLeave(close);
+
     const status = screen.getByText("Update Ready · Download Failed");
     expect(status.getAttribute("title")).toBeNull();
     fireEvent.mouseEnter(status);

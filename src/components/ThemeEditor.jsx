@@ -311,6 +311,7 @@ export function ThemeEditor({
                   explicitly rather than racing the input's blur. */}
               <IconAction
                 aria-label="Save theme name"
+                tip="Save"
                 onPointerDown={(event) => event.stopPropagation()}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={commitName}
@@ -320,6 +321,7 @@ export function ThemeEditor({
               </IconAction>
               <IconAction
                 aria-label="Cancel rename"
+                tip="Cancel"
                 onPointerDown={(event) => event.stopPropagation()}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={cancelName}

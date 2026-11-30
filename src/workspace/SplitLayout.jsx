@@ -462,7 +462,7 @@ function FullscreenOverlay() {
               <HelpPopover key={fullscreenId} items={helpItems} panelId={fullscreenId} />
             ) : null}
             <HoverTip
-              tip={isPinned ? "Unpin panel size" : "Exit fullscreen to pin the current panel size"}
+              tip={isPinned ? "Unpin Panel Size" : "Exit fullscreen to pin the current panel size"}
             >
               <IconAction
                 className={cn(PANEL_HEADER_ACTION_BUTTON, isPinned && "text-primary")}
@@ -481,6 +481,7 @@ function FullscreenOverlay() {
               className={PANEL_HEADER_ACTION_BUTTON}
               onClick={() => setFullscreen(null)}
               aria-label="Exit fullscreen"
+              tip="Exit Fullscreen"
               data-ui-part="fullscreen"
             >
               <Minimize2 className="size-[length:var(--ui-icon-panel-action)]" />

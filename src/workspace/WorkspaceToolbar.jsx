@@ -60,12 +60,14 @@ function PanelRow({ panelId }) {
         />
         <ManagementIconAction
           label={`Save ${title} name`}
+          tip="Save"
           icon={<Check className="size-[length:var(--ui-icon-management-action)]" />}
           className="shrink-0"
           onClick={commitRename}
         />
         <ManagementIconAction
           label={`Cancel ${title} rename`}
+          tip="Cancel"
           icon={<X className="size-[length:var(--ui-icon-management-action)]" />}
           className="shrink-0"
           onClick={() => setEditing(false)}
@@ -90,6 +92,7 @@ function PanelRow({ panelId }) {
       <span className={MANAGEMENT_ROW_ACTIONS_CLASS}>
         <ManagementIconAction
           label={`Rename ${title}`}
+          tip="Rename"
           icon={<Pencil className="size-[length:var(--ui-icon-management-action)]" />}
           onClick={startRename}
         />
@@ -100,6 +103,7 @@ function PanelRow({ panelId }) {
           trigger={(arm) => (
             <ManagementIconAction
               label={`Delete ${title}`}
+              tip="Delete"
               icon={<Trash2 className="size-[length:var(--ui-icon-management-action)]" />}
               className="hover:text-destructive"
               onClick={arm}
@@ -123,12 +127,12 @@ function AddModuleRow({ id, title, Icon, onAdd }) {
         <span className="min-w-0 flex-1 truncate">{title}</span>
       </RowAction>
       <span className={MANAGEMENT_ROW_ACTIONS_CLASS}>
-        <HoverTip tip="Drag to place">
-          <DragHandle
-            aria-label={`Drag ${title} to place`}
-            onMouseDown={(e) => onCreateMouseDown(e, id)}
-          />
-        </HoverTip>
+        <DragHandle
+          aria-label={`Drag ${title} to place`}
+          tip="Drag to Place"
+          tipSide="bottom"
+          onMouseDown={(e) => onCreateMouseDown(e, id)}
+        />
       </span>
     </div>
   );

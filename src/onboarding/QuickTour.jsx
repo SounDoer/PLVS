@@ -399,6 +399,7 @@ export function QuickTour({
           ) : null}
           <IconAction
             aria-label="close quick tour"
+            tip="Close Quick Tour"
             data-ui-target="quick-tour:close"
             disabled={busy}
             onClick={() => void close()}

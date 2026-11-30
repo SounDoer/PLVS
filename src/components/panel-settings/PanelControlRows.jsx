@@ -65,6 +65,7 @@ export function ControlRows({ rows, tab, controls, onChange: commit, slots = {} 
       const action = ui.resettable ? (
         <SettingsResetButton
           ariaLabel={`reset ${ui.ariaLabel}`}
+          tip={`Reset ${ui.label}`}
           atDefault={controls[row.key] === DEFAULT_PANEL_CONTROLS[row.key]}
           onReset={() => commit({ [row.key]: DEFAULT_PANEL_CONTROLS[row.key] })}
         />

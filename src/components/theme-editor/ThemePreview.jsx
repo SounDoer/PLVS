@@ -7,6 +7,7 @@ import {
 import { useId, useMemo, useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
+import { HoverTip } from "../HoverTip.jsx";
 import { compileTheme } from "../../theme/compileTheme.js";
 import { analyzeThemeVisuals } from "../../theme/themeVisualAnalysis.js";
 import { Button } from "../ui/button.jsx";
@@ -262,9 +263,11 @@ export function ThemePreview({ draft, onClose, onJump }) {
               </TabButton>
             ))}
           </div>
-          <Button variant="ghost" size="icon" aria-label="Close theme preview" onClick={onClose}>
-            <X />
-          </Button>
+          <HoverTip tip="Close Theme Preview" align="end">
+            <Button variant="ghost" size="icon" aria-label="Close theme preview" onClick={onClose}>
+              <X />
+            </Button>
+          </HoverTip>
         </header>
         <div
           role="tablist"

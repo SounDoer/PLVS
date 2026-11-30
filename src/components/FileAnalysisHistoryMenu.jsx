@@ -75,7 +75,7 @@ function ReportMenu({ session, onExportReport, onCopyReport }) {
         <IconAction
           {...navigation.triggerProps}
           aria-label={"export report for " + session.fileName}
-          title={copied ? "Copied" : "Export Report"}
+          tip={copied ? "Copied" : "Export Report"}
           className="py-1"
         >
           <Icon className={actionSize} aria-hidden="true" />

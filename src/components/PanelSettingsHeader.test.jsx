@@ -16,7 +16,7 @@ describe("PanelSettingsHeader", () => {
     const reset = screen.getByRole("button", { name: "Reset Level Meter settings" });
     expect(reset.parentElement?.title).toBe("");
     fireEvent.mouseEnter(reset.parentElement);
-    expect(screen.getByRole("tooltip").textContent).toBe("Reset Level Meter settings");
+    expect(screen.getByRole("tooltip").textContent).toBe("Reset Level Meter Settings");
   });
 
   it("keeps the default-state explanation hoverable while Reset is disabled", () => {

@@ -102,6 +102,8 @@ export function InlineConfirm({
     >
       <IconAction
         aria-label={cancelLabel}
+        tip="Cancel"
+        showTipOnFocus={false}
         autoFocus
         onClick={(e) => {
           e.stopPropagation();
@@ -114,6 +116,7 @@ export function InlineConfirm({
       </IconAction>
       <IconAction
         aria-label={confirmLabel}
+        tip="Confirm"
         onClick={(e) => {
           e.stopPropagation();
           restoreFocusRef.current = false;

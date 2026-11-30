@@ -75,6 +75,7 @@ function TabPill({ tabId, isActive, path, slotTabIndex, showClose }) {
       {showClose ? (
         <IconAction
           aria-label={`Close ${title}`}
+          tip="Close Tab"
           onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
@@ -415,8 +416,8 @@ export function LeafView({ node, path, style }) {
                 slotPinnedByOther
                   ? `Slot size locked by ${slotPinnedTitle}`
                   : isActivePinned
-                    ? "Unpin panel size"
-                    : "Pin panel size"
+                    ? "Unpin Panel Size"
+                    : "Pin Panel Size"
               }
             >
               <IconAction
@@ -438,6 +439,7 @@ export function LeafView({ node, path, style }) {
             </HoverTip>
             <IconAction
               aria-label="Fullscreen"
+              tip="Enter Fullscreen"
               data-ui-part="fullscreen"
               className={PANEL_HEADER_ACTION_BUTTON}
               onClick={() => activeTab && setFullscreen(activeTab)}
@@ -446,6 +448,7 @@ export function LeafView({ node, path, style }) {
             </IconAction>
             <IconAction
               aria-label="Hide all in panel"
+              tip="Hide All in Panel"
               data-ui-part="close"
               className={PANEL_HEADER_ACTION_BUTTON}
               onClick={() => visibleTabs.forEach((id) => removePanel(id))}

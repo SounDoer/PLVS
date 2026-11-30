@@ -1,5 +1,4 @@
 import { cn } from "@/lib/utils";
-import { useHoverTip } from "@/components/HoverTip";
 import { IconAction } from "@/components/ui/icon-action";
 
 export const MANAGEMENT_ROW_CLASS =
@@ -32,29 +31,18 @@ export function ManagementIconAction({
   tipSide = "top",
   tipAlign = "center",
 }) {
-  const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
-    tip,
-    side: tipSide,
-    align: tipAlign,
-  });
-
   return (
-    <>
-      <IconAction
-        ref={anchorRef}
-        aria-label={label}
-        disabled={disabled}
-        className={cn("py-1 disabled:pointer-events-none disabled:opacity-50", className)}
-        onClick={onClick}
-        onMouseDown={onMouseDown}
-        onMouseEnter={tip ? showTip : undefined}
-        onMouseLeave={tip ? hideTip : undefined}
-        onFocus={tip ? showTip : undefined}
-        onBlur={tip ? hideTip : undefined}
-      >
-        {icon}
-      </IconAction>
-      {tipNode}
-    </>
+    <IconAction
+      aria-label={label}
+      disabled={disabled}
+      className={cn("py-1 disabled:pointer-events-none disabled:opacity-50", className)}
+      onClick={onClick}
+      onMouseDown={onMouseDown}
+      tip={tip}
+      tipSide={tipSide}
+      tipAlign={tipAlign}
+    >
+      {icon}
+    </IconAction>
   );
 }

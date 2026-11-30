@@ -132,6 +132,7 @@ export function PresetsPopoverContent({
                     />
                     <ManagementIconAction
                       label="Save rename"
+                      tip="Save"
                       icon={<Check className="size-[length:var(--ui-icon-management-action)]" />}
                       onClick={() => commitRename(preset.id)}
                       disabled={!(drafts[preset.id] ?? "").trim()}
@@ -139,6 +140,7 @@ export function PresetsPopoverContent({
                     />
                     <ManagementIconAction
                       label="Cancel rename"
+                      tip="Cancel"
                       icon={<X className="size-[length:var(--ui-icon-management-action)]" />}
                       onClick={cancelRename}
                       className="shrink-0"
@@ -174,6 +176,7 @@ export function PresetsPopoverContent({
                     <span className={cn(MANAGEMENT_ROW_ACTIONS_CLASS, "pr-2")}>
                       <ManagementIconAction
                         label={`Update preset ${preset.name}`}
+                        tip="Update Preset"
                         icon={
                           <RefreshCw className="size-[length:var(--ui-icon-management-action)]" />
                         }
@@ -185,6 +188,7 @@ export function PresetsPopoverContent({
                       />
                       <ManagementIconAction
                         label={`Export preset ${preset.name}`}
+                        tip="Export"
                         icon={
                           <Download className="size-[length:var(--ui-icon-management-action)]" />
                         }
@@ -195,6 +199,7 @@ export function PresetsPopoverContent({
                       />
                       <ManagementIconAction
                         label={`Rename preset ${preset.name}`}
+                        tip="Rename"
                         icon={<Pencil className="size-[length:var(--ui-icon-management-action)]" />}
                         onClick={(e) => {
                           e.stopPropagation();
@@ -208,6 +213,7 @@ export function PresetsPopoverContent({
                         trigger={(arm) => (
                           <ManagementIconAction
                             label={`Delete preset ${preset.name}`}
+                            tip="Delete"
                             icon={
                               <Trash2 className="size-[length:var(--ui-icon-management-action)]" />
                             }

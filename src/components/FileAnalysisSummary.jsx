@@ -440,16 +440,18 @@ function SummaryMetrics({ preferences, onChange, report, onJumpToTime, historyRe
           ))}
           {hidden.length ? (
             <Popover {...overflow.rootProps}>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="quiet"
-                  size="icon"
-                  {...overflow.triggerProps}
-                  aria-label={hidden.length + " more summary metrics"}
-                >
-                  +{hidden.length}
-                </Button>
-              </PopoverTrigger>
+              <HoverTip tip="More Summary Metrics" side="top">
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="quiet"
+                    size="icon"
+                    {...overflow.triggerProps}
+                    aria-label={hidden.length + " more summary metrics"}
+                  >
+                    +{hidden.length}
+                  </Button>
+                </PopoverTrigger>
+              </HoverTip>
               <PopoverContent
                 align="end"
                 className="grid w-max max-h-[var(--radix-popover-content-available-height)] grid-cols-[minmax(0,1fr)_max-content_max-content] gap-x-[var(--ui-metric-inline-gap)] overflow-auto p-1"

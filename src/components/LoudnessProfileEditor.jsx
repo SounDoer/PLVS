@@ -230,6 +230,7 @@ function RuleRow({ position, rule, handle, onPatch, onRemove }) {
 
       <IconAction
         aria-label={`Remove rule ${position}`}
+        tip="Remove Rule"
         onClick={onRemove}
         className={cn(REMOVE_COL_CLASS, "flex items-center justify-center")}
       >
@@ -440,6 +441,7 @@ export function LoudnessProfileEditor({
                   explicitly rather than racing the input's blur. */}
               <IconAction
                 aria-label="Save profile name"
+                tip="Save"
                 onPointerDown={(event) => event.stopPropagation()}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={commitName}
@@ -449,6 +451,7 @@ export function LoudnessProfileEditor({
               </IconAction>
               <IconAction
                 aria-label="Cancel rename"
+                tip="Cancel"
                 onPointerDown={(event) => event.stopPropagation()}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={cancelName}

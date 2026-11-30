@@ -71,6 +71,22 @@ describe("InlineConfirm", () => {
     expect(document.activeElement).toBe(screen.getByLabelText("Cancel action"));
   });
 
+  it("shows tips on hover and keeps the initial autofocus quiet", () => {
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+
+    const cancel = screen.getByRole("button", { name: "Cancel action" });
+    const confirm = screen.getByRole("button", { name: "Confirm action" });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.mouseEnter(cancel);
+    expect(screen.getByRole("tooltip").textContent).toBe("Cancel");
+    fireEvent.mouseLeave(cancel);
+    fireEvent.focus(confirm);
+    expect(screen.getByRole("tooltip").textContent).toBe("Confirm");
+    fireEvent.blur(confirm);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
   it("calls onConfirm and returns to idle on confirm", () => {
     const { onConfirm } = setup();
     fireEvent.click(screen.getByRole("button", { name: "Reset" }));

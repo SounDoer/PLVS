@@ -262,6 +262,8 @@ and a surface-specific text colour stay with the caller.
   `useHoverTip` when an existing element needs to be the anchor. Keep the control's accessible
   name on the control itself. In-app tooltips use this shared themed surface in place of a
   native `title` tooltip.
+- For an inline icon button, pass `tip` to `IconAction` to anchor its tooltip to the button while
+  preserving its position and accessible name.
 - Use [`TruncatingLabel`](../src/components/TruncatingLabel.jsx) for a single line with an end
   ellipsis. It reveals the full label on hover only when the text is clipped. For a custom label,
   `useTruncationTip` can measure the clipping element, or `useHoverTip` can display the result of

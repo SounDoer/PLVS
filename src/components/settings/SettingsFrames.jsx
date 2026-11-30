@@ -29,7 +29,12 @@ export function SettingsSheetFrame({
         <div data-settings-header className={HEADER_CLASS}>
           <SheetTitle className="text-[length:var(--ui-fs-panel-title)]">Settings</SheetTitle>
           <SheetClose asChild>
-            <IconAction aria-label="Close settings" className="p-1">
+            <IconAction
+              aria-label="Close settings"
+              tip="Close Settings"
+              showTipOnFocus={false}
+              className="p-1"
+            >
               <X className="size-[length:var(--ui-icon-shell-action)]" />
             </IconAction>
           </SheetClose>
@@ -87,6 +92,8 @@ export function SettingsWindowFrame({
           <h1 className="text-[length:var(--ui-fs-panel-title)]">Settings</h1>
           <IconAction
             aria-label="Close settings"
+            tip="Close Settings"
+            showTipOnFocus={false}
             className="p-1"
             onClick={() => onOpenChange(false)}
           >

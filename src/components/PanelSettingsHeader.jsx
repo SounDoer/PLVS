@@ -21,6 +21,7 @@ export function PanelSettingsHeader({ title, onBack, onReset, isDefault = false 
       {onReset ? (
         <ResetAction
           label={resetLabel}
+          tip={`Reset ${title} Settings`}
           onReset={onReset}
           isDefault={isDefault}
           confirmLabel={`Confirm reset ${title} settings`}

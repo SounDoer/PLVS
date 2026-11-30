@@ -411,6 +411,7 @@ export function SourceMixEditor({
             </span>
             <IconAction
               aria-label="rename mix"
+              tip="Rename Mix"
               disabled={saving}
               onPointerDown={(event) => event.stopPropagation()}
               onClick={() => {

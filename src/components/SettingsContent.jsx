@@ -154,14 +154,6 @@ function SettingsDivider() {
   return <div className="border-t border-border" />;
 }
 
-function IconButton({ children, className, ...props }) {
-  return (
-    <IconAction className={cn("p-1", className)} {...props}>
-      {children}
-    </IconAction>
-  );
-}
-
 const SETTINGS_FIRST_SECTION = UI_SETTINGS_SECTIONS[0];
 
 /**
@@ -823,6 +815,7 @@ export function SettingsContent({
                     <ResetAction
                       compact
                       label={`Reset ${action.label} shortcut settings`}
+                      tip={`Reset ${action.label} Shortcut Settings`}
                       isDefault={!shortcutsReady || isDefault}
                       onReset={() => resetShortcut(action.id)}
                       confirmLabel={`Confirm reset ${action.label} shortcut settings`}
@@ -901,13 +894,14 @@ export function SettingsContent({
                   <SelectValue />
                   <span aria-hidden className="size-[1em] shrink-0" />
                 </SelectTrigger>
-                <IconButton
+                <IconAction
                   aria-label={`Open ${selectedDialogueVadEngine.label} official link`}
-                  className="absolute top-1/2 right-[calc(1.15em+0.25rem)] -translate-y-1/2"
+                  tip={`Open ${selectedDialogueVadEngine.label} Official Site`}
+                  className="absolute top-1/2 right-[calc(1.15em+0.25rem)] -translate-y-1/2 p-1"
                   onClick={() => openExternalUrl(selectedDialogueVadEngine.url)}
                 >
                   <ExternalLink className="size-[1em]" />
-                </IconButton>
+                </IconAction>
               </div>
               <SelectContent position="popper" variant="flush">
                 {DIALOGUE_VAD_ENGINE_OPTIONS.map((option) => (

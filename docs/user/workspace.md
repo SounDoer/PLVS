@@ -32,9 +32,9 @@ When moving a panel, PLVS fills the space it will occupy after you release the p
 placement direction. Dropping on a panel title adds it as a tab; moving outside a valid panel shows
 **No Drop Target** and leaves the layout unchanged.
 
-Each panel header has **Pin panel size** and **Fullscreen**. Pin locks the panel at the size it has
+Each panel header has **Pin Panel Size** and **Fullscreen**. Pin locks the panel at the size it has
 when you press it, so resizing the window or dragging neighboring edges leaves it unchanged; press
-**Unpin panel size** to release it. A pinned panel also locks its slot, so the other tabs in that
+**Unpin Panel Size** to release it. A pinned panel also locks its slot, so the other tabs in that
 slot show it as locked. Fullscreen fills the Workspace with one panel until you press the exit button in its header or
 Escape; it is not restored on the next launch.
 
@@ -49,12 +49,15 @@ Preset, enter a name at the bottom of the menu and select **Add Preset**. The se
 while anything it restores differs from the current layout, and the mark clears as soon as you
 return to the same settings.
 
+Hover over a Preset's icons to identify **Update Preset**, **Export**, **Rename**, and **Delete**.
+The six-dot handle reorders the list. The same tips are available in the Dock Presets menu.
+
 Locally saved Presets also remember the normal window's position, size, and maximized state.
 Applying a Preset prefers the original display if PLVS can identify it, then the display with
 the current window, then the primary display. On the original work area at the original scale,
 the stored position and size are restored exactly. When the work area or scale changes, a
 centered window stays centered and a window against an edge stays at that edge. The window keeps
-its logical content size or shrinks to fit the work area. **Update** captures the current
+its logical content size or shrinks to fit the work area. **Update Preset** captures the current
 placement, including the display. Older Presets keep their original pixel-based behavior until
 updated. Sharesets and other portable Presets carry the layout without window placement.
 If PLVS cannot restore a Preset's normal window placement after changing its frame, it attempts to

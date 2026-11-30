@@ -369,6 +369,26 @@ describe("PresetsPopoverContent", () => {
     expect(iconsSpan).toBeTruthy();
   });
 
+  it("shows themed tips for preset actions and the reorder handle", () => {
+    render(
+      <PresetsPopoverContent presets={{ ...NOOP_PRESETS, list: [{ id: "a", name: "Focus" }] }} />
+    );
+
+    for (const [name, tip] of [
+      ["Update preset Focus", "Update Preset"],
+      ["Export preset Focus", "Export"],
+      ["Rename preset Focus", "Rename"],
+      ["Delete preset Focus", "Delete"],
+      ["Reorder Focus", "Drag to Reorder"],
+    ]) {
+      const button = screen.getByRole("button", { name });
+      fireEvent.mouseEnter(button);
+      expect(screen.getByRole("tooltip").textContent).toBe(tip);
+      fireEvent.mouseLeave(button);
+      expect(screen.queryByRole("tooltip")).toBeNull();
+    }
+  });
+
   it("shows row-tail action icons while keyboard focus is inside the preset row", () => {
     render(
       <PresetsPopoverContent
