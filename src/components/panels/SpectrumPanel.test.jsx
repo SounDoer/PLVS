@@ -125,9 +125,10 @@ describe("SpectrumPanel", () => {
     expect(lines.length).toBeGreaterThan(1);
     expect(lines.some((line) => line.getAttribute("x1") === line.getAttribute("x2"))).toBe(true);
     const levelGuides = lines.filter((line) => line.getAttribute("y1") === line.getAttribute("y2"));
-    expect(levelGuides.map((line) => line.getAttribute("y1"))).toEqual(
-      expect.arrayContaining(["0", "260"])
-    );
+    // The plot's edges draw no guide, as in every other panel.
+    const levels = levelGuides.map((line) => Number(line.getAttribute("y1")));
+    expect(levels.length).toBeGreaterThan(0);
+    expect(levels.every((y) => y > 0 && y < 260)).toBe(true);
     expect(lines.every((line) => line.getAttribute("stroke") === "var(--ui-spectrum-grid)")).toBe(
       true
     );

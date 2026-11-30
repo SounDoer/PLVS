@@ -960,7 +960,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
               onPointerCancel={onSpectrumChartPointerUp}
             >
               <div className="absolute inset-0 min-h-0 min-w-0 pt-[var(--ui-chart-inset-top)] pb-[var(--ui-chart-inset-bottom)]">
-                {/* Allow the centered trace and grid strokes at the top and bottom edges. */}
+                {/* Allow the centered trace strokes at the top and bottom edges. */}
                 <svg
                   ref={spectrumSvgRef}
                   viewBox="0 0 1000 260"
@@ -1025,7 +1025,6 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
                     height={260}
                     stroke="var(--ui-spectrum-grid)"
                     name="spectrum"
-                    includeYEndpoints
                   />
                   {primaryFill || secondaryFill || displayPanelSpectrumPathB ? (
                     <g>

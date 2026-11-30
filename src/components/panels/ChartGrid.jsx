@@ -17,13 +17,10 @@ export function ChartGrid({
   height,
   stroke,
   name = "chart",
-  includeYEndpoints = false,
 }) {
   if (!visible) return null;
   const interiorX = interiorGridTicks(xTicks);
-  const visibleY = includeYEndpoints
-    ? yTicks.filter((tick) => Number.isFinite(tick?.frac) && tick.frac >= 0 && tick.frac <= 1)
-    : interiorGridTicks(yTicks);
+  const interiorY = interiorGridTicks(yTicks);
   const dataAttribute = { [`data-${name}-grid`]: "" };
   return (
     <g {...dataAttribute} aria-hidden="true" pointerEvents="none">
@@ -42,7 +39,7 @@ export function ChartGrid({
           />
         );
       })}
-      {visibleY.map((tick) => {
+      {interiorY.map((tick) => {
         const y = tick.frac * height;
         return (
           <line
