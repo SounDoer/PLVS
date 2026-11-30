@@ -8,6 +8,6 @@ Local dependency changes:
 
 - `ort` / `ort-sys`: `2.0.0-rc.10` to `2.0.0-rc.12`
 - `ndarray`: `0.16.1` to `0.17.2`
-- embedded Silero model: v5 to v6.2, SHA-256
-  `1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3`
+- embedded Silero model upgraded from v5 to v6.3 (`63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01`),
+  SHA-256 `f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31`
 - streaming context support: 64 samples at 16 kHz (32 at 8 kHz)

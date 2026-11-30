@@ -16,7 +16,7 @@ use crate::dsp::gating::IntegratedAccumulator;
 use crate::dsp::speech::{fuse_center_priority, SpeechDetector, VadEngineKind};
 
 const BLOCK_MS: usize = 100;
-const SILERO_V6_2_SHA256: &str = "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3";
+const SILERO_V6_3_SHA256: &str = "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31";
 const FIRERED_MODEL_SHA256: &str =
   "b3c97836130dc34fc32d56fab551e88cf9454511de2b3c250a5e6578dee74b93";
 
@@ -66,14 +66,14 @@ impl EngineSpec {
   fn id(self) -> &'static str {
     match self {
       Self::FireRed => "firered-0.1.0",
-      Self::SileroV6 => "silero-v6.2",
+      Self::SileroV6 => "silero-v6.3",
     }
   }
 
   fn model_sha256(self) -> &'static str {
     match self {
       Self::FireRed => FIRERED_MODEL_SHA256,
-      Self::SileroV6 => SILERO_V6_2_SHA256,
+      Self::SileroV6 => SILERO_V6_3_SHA256,
     }
   }
 

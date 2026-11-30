@@ -6,7 +6,7 @@
     "Windows CPU archive: https://cdn.pyke.io/0/pyke:ort-rs/ms@1.24.2/x86_64-pc-windows-msvc.tar.lzma2 ; SHA-256 b685bfc8d336e0ba95c066a7a982c03aa6dedd528a492eb99ca4ccb7f3af9e7a.",
     "macOS CPU archive: https://cdn.pyke.io/0/pyke:ort-rs/ms@1.24.2/aarch64-apple-darwin.tar.lzma2 ; SHA-256 612739f75438dc0a075461e1fb454226b4a1eb175e60a7271ba966bbbb972cd4.",
     "The upstream runtime notice is a conservative superset, not a claim that every listed execution provider ships. PLVS selects the CPU backend; enabling another provider requires a fresh distribution review.",
-    "Silero VAD v6.2 model: SHA-256 1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3; original license reproduced below. FireRedVAD model and CMVN notices are preserved verbatim in COMPONENT-NOTICES.txt under firered-vad@0.1.0.",
+    "Silero VAD v6.3 model: SHA-256 f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31; original license reproduced below. FireRedVAD model and CMVN notices are preserved verbatim in COMPONENT-NOTICES.txt under firered-vad@0.1.0.",
     "SQLite 3.54.1 is compiled from libsqlite3-sys 0.40.0 bundled sources (rusqlite source revision 812d63147ebea21c9c3de4db9e556f2e4e9f8161). The bundled sqlite3.c, sqlite3.h and build.rs are byte-identical to reviewed libsqlite3-sys 0.39.1. SQLite remains public domain; its original dedication and wrapper MIT notices are retained. PLVS enables bundled SQLite and does not enable SQLCipher or wasm backends.",
     "FFmpeg 7.1.5 is shipped as independent executables under LGPL-2.1-or-later. Windows x86_64, macOS Apple Silicon and Linux x86_64 use one audio-only recipe with GPL, nonfree and external codec libraries disabled. Complete corresponding source, build records and binary hashes are provided at the immutable download below. Codec license compliance does not grant patent rights.",
     "Windows FFmpeg includes MinGW-w64/GCC runtime support. GCC runtime code is covered by GPL-3.0-or-later with the GCC Runtime Library Exception 3.1; the eligible GCC build does not make PLVS GPL-licensed. Original runtime notices and exception terms follow.",
@@ -68,7 +68,7 @@
     },
     {
       "path": "src-tauri/vendor/voice_activity_detector/src/silero_vad.onnx",
-      "sha256": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3"
+      "sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"
     },
     {
       "package": "ort-sys@2.0.0-rc.12",
@@ -141,9 +141,9 @@
       "sha256": "0e07b95f3a8d6230037707c5c4a2b554d12c4cb67369669ac255635528ffcee2"
     },
     {
-      "name": "Silero VAD v6.2",
+      "name": "Silero VAD v6.3",
       "license": "MIT",
-      "url": "https://raw.githubusercontent.com/snakers4/silero-vad/be95df9152c0d7618fa1edfeb296fc3dae32376f/LICENSE",
+      "url": "https://raw.githubusercontent.com/snakers4/silero-vad/63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01/LICENSE",
       "file": "licenses/upstream/2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b.txt",
       "sha256": "2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b"
     },

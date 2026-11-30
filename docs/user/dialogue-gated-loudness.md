@@ -35,7 +35,7 @@ measurements.
 ## Choosing a detector
 
 **Dialogue Detection** in [System Settings](system-settings.md) chooses the engine: FireRedVAD (the
-default) or Silero VAD v6.2. Changing the detector clears and restarts the complete Live measurement
+default) or Silero VAD v6.3. Changing the detector clears and restarts the complete Live measurement
 so Programme Loudness and all dialogue values continue to cover the same time span; a change made
 while File Mode is shown clears Live when you return to it. File Mode locks the selected engine when
 analysis starts.

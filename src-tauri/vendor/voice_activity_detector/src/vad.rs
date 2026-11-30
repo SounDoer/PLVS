@@ -122,7 +122,7 @@ struct VoiceActivityDetectorConfig {
   sample_rate: i64,
   #[builder(default, setter(strip_option))]
   session: Option<Arc<Mutex<Session>>>,
-  /// Number of previous samples prepended to each model input. Silero v6.2 uses 64 at 16 kHz
+  /// Number of previous samples prepended to each model input. Silero v6.3 uses 64 at 16 kHz
   /// (or 32 at 8 kHz).
   #[builder(default, setter(strip_option))]
   context_size: Option<usize>,
@@ -130,7 +130,7 @@ struct VoiceActivityDetectorConfig {
 
 impl From<VoiceActivityDetectorConfig> for Result<VoiceActivityDetector, Error> {
   fn from(value: VoiceActivityDetectorConfig) -> Self {
-    // Silero VAD v6.2 model restriction:
+    // Silero VAD v6.3 model restriction:
     // - For 8 kHz, only chunk_size 256 is allowed
     // - For 16 kHz, only chunk_size 512 is allowed
     let sample_rate = value.sample_rate;

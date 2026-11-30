@@ -85,10 +85,10 @@ enables that execution provider.
 PLVS embeds the following model weights in the application binary. A single engine is selected at
 runtime.
 
-- **Silero VAD v6.2** — model and `voice_activity_detector` **0.2.1** integration under MIT.
-  Upstream model: <https://github.com/snakers4/silero-vad/tree/v6.2>. Integration:
+- **Silero VAD v6.3** — model and `voice_activity_detector` **0.2.1** integration under MIT.
+  Upstream model: <https://github.com/snakers4/silero-vad/tree/63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01>. Integration:
   <https://github.com/nkeenan38/voice_activity_detector>. The exact embedded model has SHA-256
-  `1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3`.
+  `f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31`.
 - **FireRedVAD** — streaming model and CMVN data embedded by `firered-vad` **0.1.0**, under
   Apache-2.0. Copyright Xiaohongshu — Kaituo Xu, Wenpeng Li, Kai Huang, Kun Liu. Upstream:
   <https://github.com/FireRedTeam/FireRedVAD>. Rust integration:
