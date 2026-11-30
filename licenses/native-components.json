@@ -7,7 +7,7 @@
     "macOS CPU archive: https://cdn.pyke.io/0/pyke:ort-rs/ms@1.24.2/aarch64-apple-darwin.tar.lzma2 ; SHA-256 612739f75438dc0a075461e1fb454226b4a1eb175e60a7271ba966bbbb972cd4.",
     "The upstream runtime notice is a conservative superset, not a claim that every listed execution provider ships. PLVS selects the CPU backend; enabling another provider requires a fresh distribution review.",
     "Silero VAD v6.2 model: SHA-256 1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3; original license reproduced below. FireRedVAD model and CMVN notices are preserved verbatim in COMPONENT-NOTICES.txt under firered-vad@0.1.0.",
-    "SQLite 3.54.1 is compiled from libsqlite3-sys 0.39.1 bundled sources (rusqlite source revision fb7c711f4e988db149f43cac68f7865b25d0b10e). SQLite itself is public domain; its original source dedication is retained in the corresponding source package. Rust wrapper MIT notices are unchanged. The new package removes unused SQLCipher sources and their notice; PLVS does not enable SQLCipher. The bundled build removes SQLITE_ENABLE_MEMORY_MANAGEMENT; persistence and concurrent-writer behavior are reviewed separately.",
+    "SQLite 3.54.1 is compiled from libsqlite3-sys 0.40.0 bundled sources (rusqlite source revision 812d63147ebea21c9c3de4db9e556f2e4e9f8161). The bundled sqlite3.c, sqlite3.h and build.rs are byte-identical to reviewed libsqlite3-sys 0.39.1. SQLite remains public domain; its original dedication and wrapper MIT notices are retained. PLVS enables bundled SQLite and does not enable SQLCipher or wasm backends.",
     "FFmpeg 7.1.5 is shipped as independent executables under LGPL-2.1-or-later. Windows x86_64, macOS Apple Silicon and Linux x86_64 use one audio-only recipe with GPL, nonfree and external codec libraries disabled. Complete corresponding source, build records and binary hashes are provided at the immutable download below. Codec license compliance does not grant patent rights.",
     "Windows FFmpeg includes MinGW-w64/GCC runtime support. GCC runtime code is covered by GPL-3.0-or-later with the GCC Runtime Library Exception 3.1; the eligible GCC build does not make PLVS GPL-licensed. Original runtime notices and exception terms follow.",
     "Rust standard library 1.100.0: original standard-library copyright and dependency notices are in rust/COPYRIGHT-library.html, with the referenced license texts in rust/licenses/. These are copied from the pinned rustup toolchain distribution.",
@@ -24,13 +24,13 @@
     "gtk-sys@0.18.2": "System/platform binding; Linux uses the distribution GTK stack rather than bundling it.",
     "libdbus-sys@0.2.7": "System/platform binding; Linux uses the distribution D-Bus library rather than bundling it.",
     "libpulse-sys@1.23.0": "System/platform binding; Linux links the distribution libpulse.so.0 and PLVS does not bundle it.",
-    "libsqlite3-sys@0.39.1": "Native code shipped; upstream and embedded notices reviewed. See component and native notices.",
+    "libsqlite3-sys@0.40.0": "Native code shipped; upstream and embedded notices reviewed. See component and native notices.",
     "objc2-exception-helper@0.1.1": "Native code shipped; upstream and embedded notices reviewed. See component and native notices.",
     "openssl-sys@0.9.117": "System/platform binding; Linux uses the distribution OpenSSL library rather than bundling it.",
     "ort-sys@2.0.0-rc.12": "Native code shipped; upstream and embedded notices reviewed. See component and native notices.",
     "rayon-core@1.13.0": "Cargo links namespace / integration code; package notices retained.",
     "ring@0.17.14": "Native code shipped; upstream and embedded notices reviewed. See component and native notices.",
-    "sqlite-wasm-rs@0.5.5": "System/platform binding not bundled as a third-party native library on Windows/macOS; review on target changes.",
+    "sqlite-wasm-rs@0.6.3": "System/platform binding not bundled as a third-party native library on Windows/macOS; review on target changes.",
     "tauri@2.12.2": "Cargo links namespace / integration code; package notices retained.",
     "tauri-plugin-autostart@2.7.0": "Cargo links namespace / integration code; package notices retained.",
     "tauri-plugin-clipboard-manager@2.5.0": "Cargo links namespace / integration code; package notices retained.",
@@ -48,7 +48,7 @@
   "inputs": [
     {
       "path": "src-tauri/Cargo.toml",
-      "sha256": "6a09b7635d4d9f5ff1dad8fe0a8dc4dd51f26020bc6e79ca3b38ea1304c357fc"
+      "sha256": "4ba860cfdaeca20e594ebf23db941ddc7ca02a61bbb14ef514b2b118175bc605"
     },
     {
       "path": "scripts/fetch-ffmpeg-sidecar.mjs",
@@ -110,17 +110,17 @@
       "sha256": "c3dcaa2e4c0d9b494b33f2d1539f78166c78b3f1355bb68934405d559af4db43"
     },
     {
-      "package": "libsqlite3-sys@0.39.1",
+      "package": "libsqlite3-sys@0.40.0",
       "path": "build.rs",
       "sha256": "769b31370a41aa722e1d5a530012432c985bb142eab34d095481ffd1a3436e1b"
     },
     {
-      "package": "libsqlite3-sys@0.39.1",
+      "package": "libsqlite3-sys@0.40.0",
       "path": "sqlite3/sqlite3.c",
       "sha256": "0c657666d819f261cc4007526ad57e1669de9949df7a8ea847aa284a2bf0ee52"
     },
     {
-      "package": "libsqlite3-sys@0.39.1",
+      "package": "libsqlite3-sys@0.40.0",
       "path": "sqlite3/sqlite3.h",
       "sha256": "d6c84557261893439b341d2e6c35187ae3ea24fbfd843ad94616f72d89242b8c"
     }
