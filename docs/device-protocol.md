@@ -154,7 +154,9 @@ Level Meter controls:
 | `range`                                       | {min, max}    | The active mode's range                                                       |
 | `fillKind`                                    | text          | `gradient` (interpolated) or `zones` (hard steps)                             |
 | `fill`                                        | [{db, color}] | Bar colours from `levelMeterFillStops`; `db: null` is the bottom of the range |
-| `playbackMax`, `floatingValue`, `tpMaxMarker` | bool          | As the public controls; not drawn yet                                         |
+| `readoutColor`                                | rgb           | The number on each bar                                                        |
+| `markerColors`                                | [rgb]         | The scale marker's colours, by PanelData `markerColor`                        |
+| `playbackMax`, `floatingValue`, `tpMaxMarker` | bool          | As the public controls                                                        |
 
 Stats controls: `metrics`, the visible stat ids in display order, and `columns`, a column count
 or `null` for automatic. Labels, units and decimals come from the stat table, which the display
@@ -318,6 +320,17 @@ keeps the latest per panel.
 Values are one byte each over the panel's visible range: `0` is the range's minimum, `254` its
 maximum, so that a frame is about half the size of int16 values and several heavy panels fit the
 link together (PLVS-Hardware experiment 04, "Heavy panels").
+
+Level Meter data, sent in Snapshots too. The bars follow Measure.
+
+| Name          | Type   | Meaning                                                                                     |
+| ------------- | ------ | ------------------------------------------------------------------------------------------- |
+| `readouts`    | [text] | The number on each bar, as the desktop words it, Playback Max included; empty shows none    |
+| `markerValue` | float  | Where the marker stands on the scale (TP Max or the floating value); absent means no marker |
+| `markerText`  | text   | The marker's text                                                                           |
+| `markerColor` | uint   | Index into `markerColors`: accent (no Loudness Profile), neutral, warning, critical         |
+
+A marker outside the range is pinned to that end, with an arrow pointing out of it.
 
 Spectrum data, prepared by the desktop Spectrum panel's own functions: the band grid's rows after
 tilt, with Max mode's fill edges.

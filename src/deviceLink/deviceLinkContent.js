@@ -56,6 +56,18 @@ export const THEME_ROLE_COLORS = Object.freeze({
   statusFail: "var(--ui-stats-critical-value)",
 });
 
+/** The level colours `[data-history]` in index.css replaces, and their replacements. */
+const LEVEL_VARIABLE = /--ui-(?:level-(safe|warning|critical)|meter-gradient-(bottom|mid|top))\b/;
+const GRADIENT_LEVELS = Object.freeze({ bottom: "safe", mid: "warning", top: "critical" });
+/**
+ * @param {string} _match
+ * @param {string | undefined} level
+ * @param {string | undefined} stop
+ */
+function historyLevelVariable(_match, level, stop) {
+  return `--ui-level-${level ?? GRADIENT_LEVELS[stop]}-history`;
+}
+
 function reading(value) {
   return Number.isFinite(value) ? value : null;
 }
@@ -76,9 +88,21 @@ export const DEVICE_MODULES = Object.freeze(
 
 /**
  * A Level Meter panel's controls for the display, prepared from its PLVS controls: the active
- * mode's range and the bar colours exactly as the desktop draws them.
+ * mode's range, the bar colours exactly as the desktop draws them, and the text colours of its
+ * readouts and scale marker. A Snapshot uses the history colours, as `[data-history]` does.
+ * @param {object} panelControls
+ * @param {object | null} profileDocument
+ * @param {(css: string) => number} resolveColor
+ * @param {boolean} [snapshot]
  */
-export function levelMeterDeviceControls(panelControls, profileDocument, resolveColor) {
+export function levelMeterDeviceControls(
+  panelControls,
+  profileDocument,
+  resolveColor,
+  snapshot = false
+) {
+  const resolveLevel = (/** @type {string} */ css) =>
+    resolveColor(snapshot ? css.replace(LEVEL_VARIABLE, historyLevelVariable) : css);
   const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
   const mode = controls.levelMeterMode;
   const loudness = mode === "momentary" || mode === "shortTerm";
@@ -99,8 +123,16 @@ export function levelMeterDeviceControls(panelControls, profileDocument, resolve
     fillKind: fill.kind,
     fill: fill.stops.map(({ db, color }) => ({
       db: Number.isFinite(db) ? db : null,
-      color: resolveColor(color),
+      color: resolveLevel(color),
     })),
+    readoutColor: resolveColor("var(--ui-text-annotation)"),
+    // By deviceLevelMeter's `markerColor`: accent, neutral, warning, critical.
+    markerColors: [
+      "var(--primary)",
+      "var(--foreground)",
+      "var(--ui-level-warning)",
+      "var(--ui-level-critical)",
+    ].map(resolveLevel),
     playbackMax: Boolean(controls.levelMeterPlaybackMax),
     floatingValue: Boolean(controls.levelMeterValueMarker),
     tpMaxMarker: Boolean(controls.levelMeterTpMaxMarker),
@@ -202,7 +234,12 @@ export function buildDeviceConfig({
   const panels = layout.panels.map(({ id, panelId, moduleId, title }) => {
     let controls = {};
     if (moduleId === "levelMeter") {
-      controls = levelMeterDeviceControls(getControls(panelId), profileDocument, resolveColor);
+      controls = levelMeterDeviceControls(
+        getControls(panelId),
+        profileDocument,
+        resolveColor,
+        snapshot
+      );
     } else if (moduleId === "stats") {
       controls = statsDeviceControls(getControls(panelId));
     } else if (moduleId === "loudness") {

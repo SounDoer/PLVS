@@ -38,6 +38,11 @@ import {
 import { buildDeviceSpectrogramRows, createSpectrogramStreams } from "./deviceSpectrogram.js";
 import { buildDeviceWaveformRows, createWaveformStreams } from "./deviceWaveform.js";
 import { buildDeviceSpectrum, createSpectrumHolds } from "./deviceSpectrum.js";
+import {
+  buildDeviceLevelMeter,
+  createLevelMeterTrackers,
+  levelMeterReadings,
+} from "./deviceLevelMeter.js";
 import { buildDeviceStereoMap } from "./deviceStereoMap.js";
 import {
   buildDeviceVectorscope,
@@ -119,6 +124,10 @@ export function DeviceLinkBridge() {
   // Spectrogram streams: recreated on every connection, so a fresh display gets a full backfill.
   const spectrogramStreamsRef = useRef(createSpectrogramStreams());
   const waveformStreamsRef = useRef(createWaveformStreams());
+  const levelMeterTrackersRef = useRef(createLevelMeterTrackers());
+  const lastLevelMetersAtRef = useRef(0);
+  /** @type {import("react").MutableRefObject<ReturnType<typeof setTimeout> | null>} */
+  const levelMeterTimerRef = useRef(null);
   const polarStatesRef = useRef(null);
   if (polarStatesRef.current === null) polarStatesRef.current = createPolarStates();
   const correlationFiltersRef = useRef(null);
@@ -214,6 +223,9 @@ export function DeviceLinkBridge() {
         snapshot: now.snapshotActive,
       })
     );
+    // A control may have changed a readout or marker with nothing playing to send it.
+    levelMeterTrackersRef.current.keep(layoutPanelsRef.current.map(({ panelId }) => panelId));
+    updateLevelMeters({ immediately: true });
   };
 
   const sendState = () => {
@@ -260,6 +272,46 @@ export function DeviceLinkBridge() {
     if (!next) return;
     historySentRef.current.next = next.nextSequence;
     send(next.message);
+  };
+
+  // Level Meter readouts and markers, in Snapshots too. Every displayed frame advances Playback
+  // Max; sending is paced, with the last frame of a burst sent once the interval has passed.
+  const updateLevelMeters = ({ immediately = false } = {}) => {
+    if (!live()) return;
+    const now = latest.current;
+    const meters = layoutPanelsRef.current
+      .filter(({ moduleId }) => moduleId === "levelMeter")
+      .map(({ id, panelId }) => {
+        const panelControls = getPanelControls(now.workspace, panelId);
+        const readings = levelMeterReadings({
+          panelControls,
+          displayAudio: now.displayAudio,
+          peakLabelContext: now.channelTopology.peakLabelContext,
+          trackers: levelMeterTrackersRef.current.get(panelId),
+        });
+        return { id, panelControls, readings };
+      });
+    if (meters.length === 0) return;
+    if (levelMeterTimerRef.current !== null) clearTimeout(levelMeterTimerRef.current);
+    levelMeterTimerRef.current = null;
+    const wait = lastLevelMetersAtRef.current + MIN_PANEL_DATA_INTERVAL_MS - performance.now();
+    if (!immediately && wait > 0) {
+      levelMeterTimerRef.current = setTimeout(() => updateLevelMeters({ immediately: true }), wait);
+      return;
+    }
+    lastLevelMetersAtRef.current = performance.now();
+    for (const { id, panelControls, readings } of meters) {
+      send(
+        buildDeviceLevelMeter({
+          generation: now.generation,
+          panel: id,
+          panelControls,
+          displayAudio: now.displayAudio,
+          profileDocument: now.profileDocument,
+          readings,
+        })
+      );
+    }
   };
 
   // Heavy panels' frames, live only for now: a Snapshot's frame is panel state the link does not
@@ -407,6 +459,7 @@ export function DeviceLinkBridge() {
           sendConfig();
           sendState();
           sendMeasure();
+          updateLevelMeters({ immediately: true });
           historySentRef.current = { history: null, generation: 0, next: 0 };
           spectrogramStreamsRef.current = createSpectrogramStreams();
           waveformStreamsRef.current = createWaveformStreams();
@@ -433,6 +486,7 @@ export function DeviceLinkBridge() {
       disposed = true;
       enabledRef.current = false;
       connectedRef.current = false;
+      if (levelMeterTimerRef.current !== null) clearTimeout(levelMeterTimerRef.current);
       unlisten?.();
       if (started) void stopDeviceLink().catch(() => {});
     };
@@ -474,6 +528,7 @@ export function DeviceLinkBridge() {
   useEffect(() => {
     sendHistory();
     sendPanelData();
+    updateLevelMeters();
     if (performance.now() - lastMeasureAtRef.current < MIN_MEASURE_INTERVAL_MS) return;
     sendMeasure();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sendMeasure` reads `latest`.

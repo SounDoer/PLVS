@@ -1,0 +1,107 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  buildDeviceLevelMeter,
+  createLevelMeterTrackers,
+  levelMeterReadings,
+} from "./deviceLevelMeter.js";
+
+const profile = {
+  rules: [
+    { id: "a", metricId: "truePeak", op: ">", value: -1, severity: "fail" },
+    { id: "b", metricId: "momentary", op: ">", value: -10, severity: "warn" },
+  ],
+};
+
+function session(panelControls) {
+  const trackers = createLevelMeterTrackers().get("m");
+  return (displayAudio, profileDocument = null) =>
+    buildDeviceLevelMeter({
+      generation: 2,
+      panel: 4,
+      panelControls,
+      displayAudio,
+      profileDocument,
+      readings: levelMeterReadings({ panelControls, displayAudio, peakLabelContext: {}, trackers }),
+    });
+}
+
+afterEach(() => vi.useRealTimers());
+
+describe("buildDeviceLevelMeter", () => {
+  it("words each channel's peak as the desktop does", () => {
+    const send = session({ levelMeterMode: "peak", levelMeterTpMaxMarker: false });
+    expect(send({ peakDb: [-6.04, -Infinity] })).toEqual({
+      type: "panelData",
+      generation: 2,
+      panel: 4,
+      data: { readouts: ["-6.0", "-"] },
+      curves: {},
+    });
+  });
+
+  it("marks TP Max in Peak, in the accent colour without a profile", () => {
+    const send = session({ levelMeterMode: "peak", levelMeterTpMaxMarker: true });
+    const audio = { peakDb: [-6, -6], tpMax: -0.5 };
+    expect(send(audio).data).toMatchObject({
+      readouts: ["-6.0", "-6.0"],
+      markerValue: -0.5,
+      markerText: "-0.5",
+      markerColor: 0,
+    });
+    expect(send(audio, profile).data.markerColor).toBe(3);
+    expect(send({ ...audio, tpMax: -3 }, profile).data.markerColor).toBe(1);
+    expect(send({ ...audio, tpMax: -Infinity }).data).not.toHaveProperty("markerValue");
+  });
+
+  it("has no marker in RMS, and holds each channel's maximum with Playback Max", () => {
+    const send = session({
+      levelMeterMode: "rms",
+      levelMeterPlaybackMax: true,
+      levelMeterTpMaxMarker: true,
+      levelMeterValueMarker: true,
+    });
+    send({ rmsDb: [-10, -30], tpMax: -1 });
+    expect(send({ rmsDb: [-20, -20], tpMax: -1 }).data).toEqual({ readouts: ["-10.0", "-20.0"] });
+  });
+
+  it("restarts Playback Max when signal returns after silence", () => {
+    vi.useFakeTimers();
+    const send = session({
+      levelMeterMode: "momentary",
+      levelMeterPlaybackMax: true,
+      levelMeterValueMarker: false,
+    });
+    expect(send({ peakDb: [-3], momentary: -12 }).data.readouts).toEqual(["-12.0"]);
+    expect(send({ peakDb: [-3], momentary: -20 }).data.readouts).toEqual(["-12.0"]);
+    expect(send({ peakDb: [-100], momentary: -60 }).data.readouts).toEqual(["-12.0"]);
+    vi.advanceTimersByTime(500);
+    expect(send({ peakDb: [-9], momentary: -25 }).data.readouts).toEqual(["-25.0"]);
+  });
+
+  it("floats the M value on a vertical scale in place of the bar's number", () => {
+    const controls = {
+      levelMeterMode: "momentary",
+      levelMeterValueMarker: true,
+      levelMeterPlaybackMax: false,
+    };
+    const vertical = session(controls);
+    expect(vertical({ peakDb: [-3], momentary: -8 }, profile).data).toEqual({
+      readouts: [""],
+      markerValue: -8,
+      markerText: "-8.0",
+      markerColor: 2,
+    });
+    expect(vertical({ peakDb: [-100], momentary: -Infinity }).data).toEqual({ readouts: ["-"] });
+    const across = session({ ...controls, levelMeterOrientation: "left-to-right" });
+    expect(across({ peakDb: [-3], momentary: -8 }).data.readouts).toEqual(["-8.0"]);
+  });
+
+  it("forgets the Playback Max of a panel no longer shown", () => {
+    const all = createLevelMeterTrackers();
+    const first = all.get("m");
+    all.keep(["m"]);
+    expect(all.get("m")).toBe(first);
+    all.keep([]);
+    expect(all.get("m")).not.toBe(first);
+  });
+});
