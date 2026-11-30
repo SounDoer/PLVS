@@ -32,7 +32,7 @@ const SURFACE = cn(POPOVER_SURFACE_CLASS, "absolute overflow-x-hidden");
 const ROW = "disabled:pointer-events-none disabled:text-muted-foreground";
 const CHEVRON = "size-[1em] shrink-0 text-muted-foreground";
 const PICKER_HEIGHT_LIMIT = "max-h-[calc(9*var(--ui-row-h)+10px)]";
-const NAMED_PICKER_MEASUREMENT_WIDTH =
+const PICKER_MEASUREMENT_WIDTH =
   "w-max min-w-[12em] max-w-[var(--ui-surface-compact-w)] text-[length:var(--ui-fs-control)]";
 const PICKER_OPEN_DELAY_MS = 200;
 const PICKER_CLOSE_DELAY_MS = 350;
@@ -255,7 +255,6 @@ export function TrayWorkbenchPanel() {
   const contentsRef = useRef(null);
   const mainMeasurementRef = useRef(null);
   const pickerRef = useRef(/** @type {HTMLElement | null} */ (null));
-  const pickerContentsRef = useRef(null);
   const pickerMeasurementRef = useRef(null);
   const focusPicker = useRef(false);
   const pickerHoverTimer = useRef(0);
@@ -278,11 +277,6 @@ export function TrayWorkbenchPanel() {
     ? rows.find((item) => item.key === placement?.pickerKey && item.pageTitle)
     : undefined;
   const shownPickerKey = shownPicker?.key;
-  const sizeNamedPicker = Boolean(picker && picker.pageTitle !== "Source");
-  const needsMeasurement = Boolean(
-    picker &&
-    (sizeNamedPicker || shownPickerKey !== pickerKey || placement?.groupKeys !== groupKeys)
-  );
   const layoutReady =
     placement?.presentation === snapshot.presentation &&
     placement.branchKey === branchKey &&
@@ -370,7 +364,7 @@ export function TrayWorkbenchPanel() {
     const main = mainRef.current;
     const contents = contentsRef.current;
     const mainMeasurement = mainMeasurementRef.current;
-    const pickerContents = pickerMeasurementRef.current ?? pickerContentsRef.current;
+    const pickerContents = pickerMeasurementRef.current;
     const pickerSurface = pickerContents?.parentElement;
     const trigger = pickerKey ? findMenuTrigger(main, pickerKey) : null;
     if (!main || !contents || !mainMeasurement || !snapshot.presentation) return;
@@ -404,7 +398,7 @@ export function TrayWorkbenchPanel() {
       const side =
         pickerSurface && pickerContents && trigger
           ? {
-              width: sizeNamedPicker ? pickerSurface.getBoundingClientRect().width : undefined,
+              width: pickerSurface.getBoundingClientRect().width,
               height: Math.min(Math.ceil(pickerContentHeight), pickerHeightLimit),
               triggerTop: Math.max(
                 0,
@@ -490,7 +484,7 @@ export function TrayWorkbenchPanel() {
     observer.observe(contents);
     observer.observe(mainMeasurement);
     if (pickerContents) observer.observe(pickerContents);
-    if (sizeNamedPicker && pickerSurface) observer.observe(pickerSurface);
+    if (pickerSurface) observer.observe(pickerSurface);
     main.addEventListener("scroll", scheduleLayout);
     window.addEventListener("resize", scheduleLayout);
     applyLayout();
@@ -508,8 +502,6 @@ export function TrayWorkbenchPanel() {
     branchKey,
     pickerKey,
     groupKeys,
-    needsMeasurement,
-    sizeNamedPicker,
   ]);
 
   useEffect(() => {
@@ -655,7 +647,7 @@ export function TrayWorkbenchPanel() {
           onPointerEnter={cancelPickerHover}
           onPointerLeave={hoverPicker}
         >
-          <div ref={pickerContentsRef} className="p-1">
+          <div className="p-1">
             <TrayRows
               items={shownPicker.items ?? []}
               groupKeys={placement?.groupKeys}
@@ -680,7 +672,7 @@ export function TrayWorkbenchPanel() {
           </div>
         </section>
       )}
-      {picker && needsMeasurement && (
+      {picker && (
         <div
           inert
           aria-hidden="true"
@@ -688,14 +680,14 @@ export function TrayWorkbenchPanel() {
             SURFACE,
             PICKER_HEIGHT_LIMIT,
             "invisible overflow-y-hidden",
-            sizeNamedPicker ? NAMED_PICKER_MEASUREMENT_WIDTH : "w-[var(--ui-surface-compact-w)]"
+            PICKER_MEASUREMENT_WIDTH
           )}
         >
           <div ref={pickerMeasurementRef} className="p-1">
             <TrayRows
               items={picker.items ?? []}
               groupKeys={groupKeys}
-              namedChoices={sizeNamedPicker}
+              namedChoices={picker.pageTitle !== "Source"}
               onAction={request}
             />
           </div>

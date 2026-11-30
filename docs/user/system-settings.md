@@ -115,8 +115,9 @@ points down when collapsed and up when expanded. On macOS, the menu stays beneat
 on the display where you opened it. On Windows, the menu opens beside a side-mounted taskbar.
 Pause over **Source**, **Loudness Profile** or
 **Preset** to open its side menu, or click to open it immediately. The side menu stays open as you
-move into it and closes after a short delay when you move away. Loudness Profile and Preset menus
-fit their names within the available width.
+move into it and closes after a short delay when you move away. All three side menus size to their
+visible items, with the same minimum width and the compact width for the selected Interface Size
+as their upper limit. Expanding or collapsing a Source group can change its side menu's width.
 You can browse Sources while capture starts or stops. Source choices become available once the
 transition finishes.
 Source groups such as **Output**, **Input**, **Applications**,

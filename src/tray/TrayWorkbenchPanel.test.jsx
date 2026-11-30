@@ -80,6 +80,41 @@ it("fits the main menu around a scrollbar after native layout clamps its height"
   await waitFor(() => expect(widths().at(-1)).toBe(220));
 });
 
+it("remeasures the Source picker when a group opens or closes", async () => {
+  const getBounds = HTMLElement.prototype.getBoundingClientRect;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+    if (this.matches("main > [inert]") && this.textContent.includes("Automatic")) {
+      return new DOMRect(0, 0, this.textContent.includes("Speakers") ? 280 : 192, 0);
+    }
+    return getBounds.call(this);
+  });
+  const { publish } = await openTray();
+  await publish([source("Automatic")]);
+  fireEvent.click(screen.getByRole("button", { name: "Source" }));
+  const side = within(await screen.findByRole("region", { name: "Source" }));
+  const group = side.getByRole("button", { name: /^Output/ });
+  const expectPickerWidth = (width) =>
+    expect(
+      vi
+        .mocked(invoke)
+        .mock.calls.filter(([command]) => command === "layout_tray_workbench_panel")
+        .at(-1)
+    ).toEqual([
+      "layout_tray_workbench_panel",
+      expect.objectContaining({
+        side: expect.objectContaining({ width }),
+      }),
+    ]);
+  expectPickerWidth(192);
+
+  fireEvent.click(group);
+  await side.findByRole("button", { name: "Speakers" });
+  expectPickerWidth(280);
+
+  fireEvent.click(group);
+  await waitFor(() => expectPickerWidth(192));
+});
+
 it("offers a scrollbar only when the settled picker clips its measured contents", async () => {
   const getBounds = HTMLElement.prototype.getBoundingClientRect;
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
