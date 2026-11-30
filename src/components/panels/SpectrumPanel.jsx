@@ -16,10 +16,15 @@ import {
   applySpectrumTilt,
   buildSpectrumContour,
   buildSpectrumSvgFromBandsAndDb,
-  findSpectrumPeakCandidates,
   spectrumTiltOffsets,
-  trackSpectrumPeaks,
 } from "../../math/spectrumMath.js";
+import {
+  createSpectrumPeakTracker,
+  resetSpectrumPeakTracker,
+  smoothDbList,
+  uncrowdedPeakLabels,
+  updateSpectrumPeakTracker,
+} from "../../math/spectrumPeakLabels.js";
 import { SnapshotEmptyState, SNAPSHOT_NO_DATA_MESSAGE } from "./SnapshotEmptyState.jsx";
 import { AxisRail } from "./AxisRail.jsx";
 import { ChartGrid } from "./ChartGrid.jsx";
@@ -64,17 +69,6 @@ const NO_AXIS_ACTIVE = { x: false, y: false };
 const HOLD_SMOOTHING_DELAY_MS = 300;
 const HOLD_SMOOTHING_CANCEL_PX = 4;
 const HOLD_DISPLAY_SMOOTHING_ALPHA = 0.06;
-// A label costs more to win than to keep: without the gap, a peak sitting near the bar blinks.
-const PEAK_LABEL_COUNT = 5;
-const PEAK_LABEL_ENTER_PROMINENCE_DB = 9;
-const PEAK_LABEL_EXIT_PROMINENCE_DB = 5;
-// Peaks are found on their own slow average of the curve, not on the curve as drawn. Speed is a
-// choice about how the curve should move; a label is something to read, and at a fast Speed the
-// peaks genuinely change faster than anyone can follow. Tying the two means buying a readable
-// label with a sluggish curve. Same value as the press-and-hold smoothing above, which settles
-// the curve about as far as Speed 100 does — the setting where these were already steady.
-const PEAK_LABEL_DETECT_SMOOTHING_ALPHA = 0.06;
-
 /**
  * @param {string} path
  */
@@ -109,14 +103,6 @@ function bandsMatch(a, b) {
     a?.length === b?.length &&
     (!a?.length || (Object.is(a[0], b[0]) && Object.is(a[a.length - 1], b[b.length - 1])))
   );
-}
-
-/**
- * @param {number} alpha
- */
-function smoothDbList(previous, next, alpha) {
-  if (!previous || previous.length !== next?.length) return next;
-  return next.map((value, idx) => previous[idx] + (value - previous[idx]) * alpha);
 }
 
 function smoothSpectrumResult(previous, next) {
@@ -269,8 +255,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
   const maxHoldRef = useRef(null);
   const maxHoldRefB = useRef(null);
   const [maxHoldClearKey, setMaxHoldClearKey] = useState(0);
-  const spectrumPeakTrackRef = useRef([]);
-  const spectrumPeakDetectDbRef = useRef(null);
+  const spectrumPeakTrackerRef = useRef(createSpectrumPeakTracker());
   const spectrumKey = spectrumRequestKeyFromControls(effectivePanelControls);
   const isSnapshot = selectedOffset >= 0;
   // In snapshot mode each panel reads history for its own request key; in live mode it reads the
@@ -396,59 +381,34 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
   // Peaks are read off the curve as displayed and only within the visible range, so what gets
   // labelled follows what is on screen — including when the user zooms in on one band. That is
   // also why this lives here rather than in the bank: the backend has no idea what is visible.
-  //
-  // Labels are carried frame to frame rather than re-ranked from scratch. Ranking afresh churns
-  // badly on live material, and a slow curve alone does not save it: two peaks a tenth of a dB
-  // apart still swap on noise, just more slowly. It takes both — a settled curve to look at and
-  // an identity to carry — which is why the smoothing above is not enough on its own either.
   const spectrumPeakLabelList = useMemo(() => {
     if (!spectrumPeakLabels || !panelSpectrumData?.bands?.length) {
-      spectrumPeakTrackRef.current = [];
-      spectrumPeakDetectDbRef.current = null;
+      resetSpectrumPeakTracker(spectrumPeakTrackerRef.current);
       return [];
     }
     const liveDb = panelSpectrumData.dbList;
-    const detectDb = smoothDbList(
-      spectrumPeakDetectDbRef.current,
-      liveDb,
-      PEAK_LABEL_DETECT_SMOOTHING_ALPHA
-    );
-    spectrumPeakDetectDbRef.current = detectDb;
-
-    const candidates = findSpectrumPeakCandidates(panelSpectrumData.bands, detectDb, {
-      // Nothing under the exit bar can be kept or entered, so there is no point costing out
-      // its prominence.
-      minProminenceDb: PEAK_LABEL_EXIT_PROMINENCE_DB,
+    const tracked = updateSpectrumPeakTracker(spectrumPeakTrackerRef.current, {
+      bands: panelSpectrumData.bands,
+      db: liveDb,
       minHz: spectrumRange.minHz,
       maxHz: spectrumRange.maxHz,
     });
-    const tracked = trackSpectrumPeaks(spectrumPeakTrackRef.current, candidates, {
-      count: PEAK_LABEL_COUNT,
-      enterProminenceDb: PEAK_LABEL_ENTER_PROMINENCE_DB,
-      exitProminenceDb: PEAK_LABEL_EXIT_PROMINENCE_DB,
-    });
-    spectrumPeakTrackRef.current = tracked;
     return tracked.map((peak) => ({
       key: peak.index,
-      leftPct: rangedFreqToXFrac(peak.freq, spectrumRange.minHz, spectrumRange.maxHz) * 100,
+      left: rangedFreqToXFrac(peak.freq, spectrumRange.minHz, spectrumRange.maxHz),
       // Height off the live curve, not the slow one the peak was found on, so the dot rides the
       // line the user can actually see. It bobs with the music while its frequency holds still,
       // which is the split being drawn here: where a peak is, versus how loud it is right now.
-      topPct: spectrumDbToTopFrac(liveDb[peak.index] ?? peak.db, spectrumRange) * 100,
+      top: spectrumDbToTopFrac(liveDb[peak.index] ?? peak.db, spectrumRange),
       freqLabel: formatSpectrumFreq(peak.freq),
     }));
   }, [spectrumPeakLabels, panelSpectrumData, spectrumRange]);
   // Keep labels readable using the measured plot budget, independent of Dock height tiers.
   // The dots retain their exact data positions even when a label must move inward.
-  const visiblePeakLabels = spectrumPeakLabelList.filter(
-    (peak, index, all) =>
-      !all
-        .slice(0, index)
-        .some(
-          (previous) =>
-            (Math.abs(previous.leftPct - peak.leftPct) * spectrumXAxis.axisPx) / 100 < 72 &&
-            (Math.abs(previous.topPct - peak.topPct) * spectrumYAxis.axisPx) / 100 < 24
-        )
+  const visiblePeakLabels = uncrowdedPeakLabels(
+    spectrumPeakLabelList,
+    spectrumXAxis.axisPx,
+    spectrumYAxis.axisPx
   );
   const spectrumSvgRef = useRef(null);
   const chartDragRef = useRef(null);
@@ -1114,8 +1074,8 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
                       <div
                         className="absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full"
                         style={{
-                          left: `${peak.leftPct}%`,
-                          top: `${peak.topPct}%`,
+                          left: `${peak.left * 100}%`,
+                          top: `${peak.top * 100}%`,
                           backgroundColor:
                             selectedOffset >= 0
                               ? "var(--ui-spectrum-primary-snap)"
@@ -1126,8 +1086,8 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
                         data-spectrum-peak-label
                         className="absolute -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-xs border border-border bg-secondary px-1 py-0 font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-fs-axis)] tabular-nums text-[color:var(--ui-text-annotation)]"
                         style={{
-                          left: `clamp(4ch, ${peak.leftPct}%, calc(100% - 4ch))`,
-                          top: `max(1.6em, calc(${peak.topPct}% - 7px))`,
+                          left: `clamp(4ch, ${peak.left * 100}%, calc(100% - 4ch))`,
+                          top: `max(1.6em, calc(${peak.top * 100}% - 7px))`,
                         }}
                       >
                         {peak.freqLabel}
