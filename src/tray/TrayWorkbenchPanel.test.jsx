@@ -420,6 +420,34 @@ it("cancels a pending picker on Escape or a new Tray presentation", async () => 
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
 });
 
+it("keeps a resized Source picker open until the pointer actually moves away", async () => {
+  vi.useFakeTimers();
+  const { publish } = await openTray();
+  await publish([source("Automatic")]);
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Source" })));
+  const picker = screen.getByRole("region", { name: "Source" });
+  const outside = screen.getByRole("navigation", { name: "PLVS tray" });
+  const advance = () => act(async () => vi.advanceTimersByTimeAsync(400));
+  const clickPoint = { screenX: 124, screenY: 971 };
+  fireEvent.click(within(picker).getByRole("button", { name: /^Applications/ }), {
+    ...clickPoint,
+    detail: 1,
+  });
+  fireEvent.pointerOut(picker, {
+    pointerType: "mouse",
+    screenX: 124.5,
+    screenY: 971.2,
+    relatedTarget: outside,
+  });
+  await advance();
+  expect(screen.getByRole("region", { name: "Source" })).toBe(picker);
+  expect(within(picker).getByRole("button", { name: "Browser" })).toBeTruthy();
+
+  fireEvent.pointerMove(outside, { pointerType: "mouse", screenX: 135, screenY: 971 });
+  await advance();
+  expect(screen.queryByRole("region", { name: "Source" })).toBeNull();
+});
+
 it("keeps the visible picker and group unchanged until their replacement layout arrives", async () => {
   const { publish } = await openTray();
   await publish(peer("Automatic").items);

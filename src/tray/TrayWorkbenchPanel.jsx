@@ -72,7 +72,7 @@ function ChoiceRow({ item, named, onAction }) {
   );
 }
 
-/** @param {{ item: TrayPanelItem, open: boolean, toggle: (key: string) => void, onAction: (item: TrayPanelItem) => void }} props */
+/** @param {{ item: TrayPanelItem, open: boolean, toggle: (key: string, event: React.MouseEvent<HTMLButtonElement>) => void, onAction: (item: TrayPanelItem) => void }} props */
 function SourceGroup({ item, open, toggle, onAction }) {
   const id = useId();
   const choices = item.items ?? [];
@@ -83,7 +83,7 @@ function SourceGroup({ item, open, toggle, onAction }) {
         className={ROW}
         aria-expanded={open}
         aria-controls={id}
-        onClick={() => toggle(item.key)}
+        onClick={(event) => toggle(item.key, event)}
       >
         <SourceGroupHeading
           label={item.text}
@@ -111,7 +111,7 @@ function SourceGroup({ item, open, toggle, onAction }) {
  *   pickerKey?: string,
  *   groupKeys?: string[],
  *   namedChoices?: boolean,
- *   onToggleGroup?: (key: string) => void,
+ *   onToggleGroup?: (key: string, event: React.MouseEvent<HTMLButtonElement>) => void,
  *   onToggleBranch?: (key: string) => void,
  *   onOpenPicker?: (key: string, byKeyboard: boolean) => void,
  *   onHoverPicker?: (event: React.PointerEvent<HTMLElement>, key?: string) => void,
@@ -258,6 +258,7 @@ export function TrayWorkbenchPanel() {
   const pickerMeasurementRef = useRef(null);
   const focusPicker = useRef(false);
   const pickerHoverTimer = useRef(0);
+  const groupClickPoint = useRef(/** @type {{ x: number, y: number } | null} */ (null));
   const lastLayout = useRef("");
   const layoutRevision = useRef(0);
   const appliedPlacement = useRef(/** @type {typeof placement} */ (null));
@@ -305,6 +306,7 @@ export function TrayWorkbenchPanel() {
         if (presentation !== receivedPresentation.current) {
           receivedPresentation.current = presentation;
           cancelPickerHover();
+          groupClickPoint.current = null;
           focusPicker.current = false;
           setNavigation(navigation ?? {});
           setNotice("");
@@ -325,6 +327,7 @@ export function TrayWorkbenchPanel() {
     function onKeyDown(event) {
       cancelPickerHover();
       if (event.key !== "Escape" || event.repeat) return;
+      groupClickPoint.current = null;
       focusPicker.current = false;
       if (pickerKey) {
         setNavigation({ branchKey });
@@ -545,6 +548,7 @@ export function TrayWorkbenchPanel() {
   /** @param {string} key @param {boolean} byKeyboard */
   function openPicker(key, byKeyboard) {
     cancelPickerHover();
+    groupClickPoint.current = null;
     if (key === pickerKey) {
       if (byKeyboard) {
         if (shownPickerKey === key) focusFirstPickerChoice(pickerRef.current);
@@ -557,9 +561,18 @@ export function TrayWorkbenchPanel() {
     setNavigation({ branchKey, pickerKey: key });
   }
 
+  /** @param {React.PointerEvent<HTMLElement>} event */
+  function pointerAtGroupClick(event) {
+    const point = groupClickPoint.current;
+    // A click reports whole CSS pixels, while a pointer event can expose fractions.
+    return point && Math.abs(event.screenX - point.x) < 1 && Math.abs(event.screenY - point.y) < 1;
+  }
+
   /** @param {React.PointerEvent<HTMLElement>} event @param {string} [key] */
   function hoverPicker(event, key) {
-    if (event.pointerType !== "mouse") return;
+    // Resizing or moving the picker can change its hit test under a stationary pointer.
+    if (event.pointerType !== "mouse" || pointerAtGroupClick(event)) return;
+    groupClickPoint.current = null;
     cancelPickerHover();
     if (key) {
       if (key === pickerKey || event.buttons) return;
@@ -579,6 +592,23 @@ export function TrayWorkbenchPanel() {
     }
   }
 
+  /** @param {React.PointerEvent<HTMLElement>} event */
+  function onPointerMove(event) {
+    if (!groupClickPoint.current || event.pointerType !== "mouse" || pointerAtGroupClick(event)) {
+      return;
+    }
+    groupClickPoint.current = null;
+    // The pointer may already be outside the relocated picker, with no further leave event.
+    const target = /** @type {Node} */ (event.target);
+    if (
+      pickerKey &&
+      !pickerRef.current?.contains(target) &&
+      !findMenuTrigger(mainRef.current, pickerKey)?.contains(target)
+    ) {
+      hoverPicker(event);
+    }
+  }
+
   /** @param {TrayPanelItem} item */
   async function request({ key, dismiss }) {
     setNotice("");
@@ -594,7 +624,7 @@ export function TrayWorkbenchPanel() {
   }
 
   return (
-    <main className="relative h-dvh select-none overflow-hidden">
+    <main className="relative h-dvh select-none overflow-hidden" onPointerMove={onPointerMove}>
       <nav
         ref={mainRef}
         className={cn(SURFACE, "overflow-y-auto")}
@@ -608,6 +638,7 @@ export function TrayWorkbenchPanel() {
             pickerKey={shownPickerKey}
             onToggleBranch={(key) => {
               cancelPickerHover();
+              groupClickPoint.current = null;
               focusPicker.current = false;
               setNotice("");
               setNavigation(key === branchKey ? {} : { branchKey: key });
@@ -655,8 +686,12 @@ export function TrayWorkbenchPanel() {
               items={shownPicker.items ?? []}
               groupKeys={placement?.groupKeys}
               namedChoices={shownPicker.pageTitle !== "Source"}
-              onToggleGroup={(key) => {
+              onToggleGroup={(key, event) => {
                 if (!layoutReady) return;
+                cancelPickerHover();
+                groupClickPoint.current = event.detail
+                  ? { x: event.screenX, y: event.screenY }
+                  : null;
                 setNavigation((current) => {
                   if (current.pickerKey !== shownPickerKey) return current;
                   const groups = current.groupKeys ?? [];
