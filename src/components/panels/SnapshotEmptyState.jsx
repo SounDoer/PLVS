@@ -18,4 +18,4 @@ export function SnapshotEmptyState({ message, className }) {
   );
 }
 
-export const SNAPSHOT_NO_DATA_MESSAGE = "No data for this view at selected time";
+export { SNAPSHOT_NO_DATA_MESSAGE } from "../../lib/panelEmptyMessages.js";

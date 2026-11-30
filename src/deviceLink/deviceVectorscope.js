@@ -12,6 +12,7 @@
  * fades them by age as the panel does.
  */
 import { vectorscopeRequestKeyFromControls } from "../analysis/analysisRequests.js";
+import { SNAPSHOT_NO_DATA_MESSAGE } from "../lib/panelEmptyMessages.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import {
   POLAR_LEVEL_WINDOW_MS,
@@ -171,10 +172,10 @@ function polarSampleFrame(state, history, persistenceMs) {
 
 /** A Snapshot's polar frame: the selected row settled, as VectorscopePolarPlot draws it. */
 function polarSnapshotFrame(mode, resolved, maxHoldEnabled, persistenceMs) {
-  const pairs = resolved?.missing ? [] : (resolved?.pairs ?? []);
+  const pairs = resolved.pairs ?? [];
   if (mode === "polarLevel") {
     const envelope = aggregatePolarLevel([{ pairs, ageMs: 0, timestampMs: 0 }]);
-    const held = maxHoldEnabled && !resolved?.missing ? resolved?.maxHold : null;
+    const held = maxHoldEnabled ? resolved.maxHold : null;
     return {
       data: {},
       curves: {
@@ -200,12 +201,22 @@ function buildSnapshotFrame({
   polarStates,
   resolved,
 }) {
+  if (resolved?.missing !== false) {
+    polarStates.get(panel, `${controls.vectorscopeMode}:${key}:${generation}`).reset = true;
+    return {
+      type: "panelData",
+      generation,
+      panel,
+      data: { message: SNAPSHOT_NO_DATA_MESSAGE, correlation: null },
+      curves: {},
+    };
+  }
   const mode = controls.vectorscopeMode;
   const { x, y } = controls.vectorscopePair ?? { x: 0, y: 1 };
   const label = (/** @type {number} */ i) => channelLabels[i] ?? `Ch ${i + 1}`;
   const frame =
     mode === "lissajous"
-      ? { data: {}, curves: { points: quantisePath(resolved?.missing ? "" : resolved?.path) } }
+      ? { data: {}, curves: { points: quantisePath(resolved.path) } }
       : polarSnapshotFrame(
           mode,
           resolved,
@@ -228,7 +239,7 @@ function buildSnapshotFrame({
     data: {
       ...frameData,
       // As the panel: unfiltered, with the Snapshot row's own signal gate.
-      correlation: resolved?.hasSignal === true ? clampCorrelation(resolved.correlation) : null,
+      correlation: resolved.hasSignal === true ? clampCorrelation(resolved.correlation) : null,
       labels: [label(x), label(y)],
     },
     curves,

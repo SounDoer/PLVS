@@ -16,6 +16,7 @@ import {
   spectrumTiltOffsets,
 } from "../math/spectrumMath.js";
 import { rangedFreqToXFrac } from "../config/scales.js";
+import { SNAPSHOT_NO_DATA_MESSAGE } from "../lib/panelEmptyMessages.js";
 import { formatSpectrumFreq } from "../math/hoverMath.js";
 import {
   createSpectrumPeakTracker,
@@ -268,7 +269,13 @@ export function buildDeviceSpectrum({
   ) {
     if (!resolveSnapshot) return null;
     holds.drop(panel);
-    return { type: "panelData", generation, panel, data: {}, curves: {} };
+    return {
+      type: "panelData",
+      generation,
+      panel,
+      data: { message: SNAPSHOT_NO_DATA_MESSAGE },
+      curves: {},
+    };
   }
   const min = controls.spectrumYMinDb;
   const max = controls.spectrumYMaxDb;

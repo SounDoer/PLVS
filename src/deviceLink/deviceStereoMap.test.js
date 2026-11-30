@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { stereoMapRequestKeyFromControls } from "../analysis/analysisRequests.js";
+import { SNAPSHOT_NO_DATA_MESSAGE } from "../lib/panelEmptyMessages.js";
 import {
   STEREO_MAP_GAP,
   buildDeviceStereoMap,
@@ -177,7 +178,16 @@ describe("buildDeviceStereoMap in a Snapshot", () => {
 
   it("blanks the panel and its hold without a row at that moment", () => {
     const missing = { missing: true, bandCentersHz: null, derived: null, hold: null };
-    expect(buildDeviceStereoMap(input(missing))).toMatchObject({ data: {}, curves: {} });
+    expect(buildDeviceStereoMap(input(missing))).toMatchObject({
+      data: { message: SNAPSHOT_NO_DATA_MESSAGE },
+      curves: {},
+    });
     expect(buildDeviceStereoMapHold(input(missing)).curves).toEqual({ holdA: [], holdB: [] });
   });
+});
+
+it("shows the panel's mono message for a single-channel source", () => {
+  const sent = build(controls(), { channelCount: 1 });
+  expect(sent.data.message).toBe("Mono input - Stereo Map requires a channel pair.");
+  expect(build(controls(), { channelCount: 0 }).data.message).toBeUndefined();
 });

@@ -308,23 +308,14 @@ export function DeviceLinkBridge() {
       selectionColors: now.selectionColors,
     });
     layoutKeysRef.current = new Map(
-      config.panels.map(({ id, module, controls }) => {
+      config.panels.map(({ id, controls }) => {
         const size = frameSizes.get(id);
         const panelId = layoutPanelsRef.current.find((panel) => panel.id === id)?.panelId;
-        // The display keeps a 2D Spectrogram's image, and Waveform buckets, across Configs that
-        // leave these as they are; a 3D scene is built again with each.
+        // The display keeps a Spectrogram's image or 3D rows, and Waveform buckets, across Configs
+        // that leave these as they are.
         return /** @type {[number, string]} */ ([
           id,
-          [
-            panelId,
-            size?.width,
-            size?.height,
-            controls.orientation,
-            controls.mode,
-            ...(module === "spectrogram" && controls.mode !== "heatmap"
-              ? [configRevisionRef.current]
-              : []),
-          ].join(","),
+          [panelId, size?.width, size?.height, controls.orientation, controls.mode].join(","),
         ]);
       })
     );
@@ -560,7 +551,11 @@ export function DeviceLinkBridge() {
           nowMs: at,
         });
         if (hold) send(hold);
-        const message = buildDeviceStereoMap({ ...input, themeColors: now.stereoMapThemeColors });
+        const message = buildDeviceStereoMap({
+          ...input,
+          themeColors: now.stereoMapThemeColors,
+          channelCount: now.channelTopology.channelCount,
+        });
         if (message) send(message);
         continue;
       }

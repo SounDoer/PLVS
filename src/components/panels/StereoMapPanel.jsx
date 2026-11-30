@@ -23,6 +23,7 @@ import { AxisRail } from "./AxisRail.jsx";
 import { ChartCrosshair } from "./ChartCrosshair.jsx";
 import { useAxisViewport } from "../../workspace/axisViewportHooks.js";
 import { StereoMapPlot } from "./StereoMapPlot.jsx";
+import { STEREO_MAP_MONO_MESSAGE } from "../../lib/panelEmptyMessages.js";
 import { SnapshotEmptyState, SNAPSHOT_NO_DATA_MESSAGE } from "./SnapshotEmptyState.jsx";
 import { useChartHover } from "../../hooks/useChartHover";
 import { useAxisActivePulse } from "../../hooks/useAxisActivePulse";
@@ -48,8 +49,6 @@ import {
 } from "../../math/axisInteractionMath.js";
 import { beginPanelCpuSample, finishPanelCpuSample } from "../../dev/panelCpuProfiler.js";
 import { useEffectiveChannelControls } from "./useEffectiveChannelControls.js";
-
-export const STEREO_MAP_MONO_MESSAGE = "Mono input — Stereo Map requires a channel pair.";
 
 // The y axis is only editable in the two dB modes, and neither is a free interval. Mono Loss tops
 // out at 0 because a loss cannot be a gain; M/S Ratio is read against 0, which therefore has to stay

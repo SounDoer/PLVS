@@ -80,7 +80,14 @@ export function createWaveformStreams() {
     get(panelId, identity) {
       const previous = streams.get(panelId);
       if (previous && previous.identity === identity) return previous;
-      const fresh = { identity, epoch: nextEpoch++, openBucket: -1, rows: -1, newest: NaN };
+      const fresh = {
+        identity,
+        epoch: nextEpoch++,
+        openBucket: -1,
+        rows: -1,
+        newest: NaN,
+        colors: null,
+      };
       streams.set(panelId, fresh);
       return fresh;
     },
@@ -180,16 +187,26 @@ export function buildDeviceWaveformRows({
     columns,
     channels,
     spectral,
-    controls.waveformFrequencyColor
-      ? `${controls.waveformLowMidSplitHz},${controls.waveformMidHighSplitHz},${Object.values(themeColors ?? {}).join(",")}`
-      : "",
-    controls.waveformCentroid,
   ].join("|");
   const stream = streams.get(panel, identity);
+  // A bucket carries its colours, so a change of palette (entering a Snapshot, a Theme), splits or
+  // overlay sends every bucket again. In the same epoch: they replace the display's one by one, and
+  // the waveform changes colour without blanking.
+  const colors = spectral
+    ? [
+        controls.waveformFrequencyColor,
+        controls.waveformCentroid,
+        controls.waveformLowMidSplitHz,
+        controls.waveformMidHighSplitHz,
+        ...Object.values(themeColors ?? {}),
+      ].join("|")
+    : "";
+  const recolor = stream.colors !== null && stream.colors !== colors;
+  stream.colors = colors;
 
   // Only a new history row changes the buckets.
   const newest = Number(rowAt(history, total - 1)?.timestampMs);
-  if (stream.rows === total && stream.newest === newest) return [];
+  if (!recolor && stream.rows === total && stream.newest === newest) return [];
   stream.rows = total;
   stream.newest = newest;
 
@@ -255,9 +272,9 @@ export function buildDeviceWaveformRows({
   const live = [];
   for (let j = from; j <= lastBucket; j++) live.push(j);
   const messages = [message(live, false)];
-  if (fresh && lastBucket > firstBucket) {
+  if ((fresh || recolor) && from > firstBucket) {
     const past = [];
-    for (let j = lastBucket - 1; j >= firstBucket; j--) past.push(j);
+    for (let j = from - 1; j >= firstBucket; j--) past.push(j);
     messages.push(message(past, true));
   }
   return messages;

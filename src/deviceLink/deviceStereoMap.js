@@ -10,6 +10,7 @@
  */
 import { stereoMapRequestKeyFromControls } from "../analysis/analysisRequests.js";
 import { STEREO_MAP_FILL_OPACITY } from "../lib/chartFill.js";
+import { SNAPSHOT_NO_DATA_MESSAGE, STEREO_MAP_MONO_MESSAGE } from "../lib/panelEmptyMessages.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import { energyFadeOpacity, resolveColors, segmentColor } from "../lib/stereoMapColors.js";
 import {
@@ -73,6 +74,17 @@ export function rgb565(css) {
 }
 
 /**
+ * @param {number} generation
+ * @param {number} panel
+ * @param {string} message
+ */
+function emptyFrame(generation, panel, message) {
+  // The display's fonts have no em dash.
+  const data = { message: message.replace("—", "-") };
+  return { type: "panelData", generation, panel, data, curves: {} };
+}
+
+/**
  * The PanelData message for one Stereo Map panel, or null when there is nothing to send.
  * @param {{
  *   generation: number,
@@ -81,6 +93,7 @@ export function rgb565(css) {
  *   frequencyViewport?: Record<string, any> | null,
  *   stereoMapResultsByKey?: Record<string, any> | null,
  *   themeColors: Record<string, any>,
+ *   channelCount?: number,
  *   resolveSnapshot?: ((key: string, mode: string, range: object, options?: object) => any) | null,
  * }} input `resolveSnapshot` while a Snapshot is shown; a Snapshot without a row blanks the panel
  */
@@ -91,8 +104,13 @@ export function buildDeviceStereoMap({
   frequencyViewport = null,
   stereoMapResultsByKey,
   themeColors,
+  channelCount = 0,
   resolveSnapshot = null,
 }) {
+  // 0 before capture has reported a device, as in the panel.
+  if (channelCount > 0 && channelCount < 2) {
+    return emptyFrame(generation, panel, STEREO_MAP_MONO_MESSAGE);
+  }
   const controls = normalizePanelControls(effectivePanelControls ?? DEFAULT_PANEL_CONTROLS);
   // As the panel keys its result: from the channels the source has, not only those requested.
   const key = stereoMapRequestKeyFromControls(effectivePanelControls);
@@ -111,7 +129,7 @@ export function buildDeviceStereoMap({
       points = deriveStereoMapRow(mode, row, range)?.points;
   }
   if (!centers || !points || centers.length < 2) {
-    return resolveSnapshot ? { type: "panelData", generation, panel, data: {}, curves: {} } : null;
+    return resolveSnapshot ? emptyFrame(generation, panel, SNAPSHOT_NO_DATA_MESSAGE) : null;
   }
   const colors = resolveColors(themeColors, resolveSnapshot ? "snap" : "live");
   const span = range.upperBound - range.lowerBound;

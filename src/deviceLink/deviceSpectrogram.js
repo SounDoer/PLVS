@@ -184,7 +184,7 @@ export function buildDeviceSpectrogramRows({
   const tilt = controls.spectrumTiltDbPerOctave;
   const range = spectrogramFrequencyRange(controls, frequencyViewport);
   const { windowSec, offsetSamples } = deviceHistoryWindow(effectivePanelControls, timeViewport);
-  // The display keeps a 2D image across Configs that leave the panel, its plot and its window as
+  // The display keeps its image (or 3D rows) across Configs that leave the panel, its plot and its window as
   // they are, which `layoutKey` names; any other layout starts a new epoch, and the window is
   // backfilled whole (at most about 800 rows) instead of replayed from the rows the display kept.
   const identity = [

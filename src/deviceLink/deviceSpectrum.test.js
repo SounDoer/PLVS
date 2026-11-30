@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { spectrumRequestKeyFromControls } from "../analysis/analysisRequests.js";
+import { SNAPSHOT_NO_DATA_MESSAGE } from "../lib/panelEmptyMessages.js";
 import {
   buildDeviceSpectrum,
   createSpectrumHolds,
@@ -220,6 +221,10 @@ describe("buildDeviceSpectrum in a Snapshot", () => {
 
   it("blanks the panel without a row at that moment", () => {
     const sent = snap(controls(), { missing: true, data: null, maxHold: null });
-    expect(sent).toMatchObject({ panel: 7, data: {}, curves: {} });
+    expect(sent).toMatchObject({
+      panel: 7,
+      data: { message: SNAPSHOT_NO_DATA_MESSAGE },
+      curves: {},
+    });
   });
 });

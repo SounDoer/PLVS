@@ -7,7 +7,8 @@ import {
   HistoryDataProvider,
   PanelInstanceProvider,
 } from "../../workspace/AudioDataContext.jsx";
-import { StereoMapPanel, STEREO_MAP_MONO_MESSAGE } from "./StereoMapPanel.jsx";
+import { STEREO_MAP_MONO_MESSAGE } from "../../lib/panelEmptyMessages.js";
+import { StereoMapPanel } from "./StereoMapPanel.jsx";
 import { STEREO_MAP_MODES, deriveStereoMapRow } from "../../math/stereoMapMath.js";
 import { StereoMapHistorySlab } from "../../lib/StereoMapHistorySlab.js";
 import {

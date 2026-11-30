@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { vectorscopeRequestKeyFromControls } from "../analysis/analysisRequests.js";
+import { SNAPSHOT_NO_DATA_MESSAGE } from "../lib/panelEmptyMessages.js";
 import {
   buildDeviceVectorscope,
   createCorrelationFilters,
@@ -144,7 +145,8 @@ describe("buildDeviceVectorscope in a Snapshot", () => {
   });
 
   it("blanks the panel without a row at that moment", () => {
-    expect(snap("lissajous", { missing: true }).curves.points).toEqual([]);
-    expect(new Set(snap("polarLevel", { missing: true }).curves.level)).toEqual(new Set([0]));
+    const sent = snap("lissajous", { missing: true });
+    expect(sent.data.message).toBe(SNAPSHOT_NO_DATA_MESSAGE);
+    expect(sent.curves).toEqual({});
   });
 });

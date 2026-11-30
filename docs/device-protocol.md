@@ -285,6 +285,7 @@ before a Clear never reappear, even when a frame was already on its way.
 
 PLVS sends what this Workbench displays, so a Snapshot sends the Snapshot's readings, and PanelData
 from the frozen history. A Snapshot sends no new rows; on return to Live the rows since follow. History
+panels scrolled back mark their newest edge, as the desktop does. History
 panels draw a dashed selection line at `selectionRows`, in their `colors.selection`. While
 stopped, or in a Snapshot, PLVS repeats the last Measure and PanelData every second. A 2-channel Measure is about
 120 bytes, roughly 7 KiB/s at 60 a second.
@@ -326,6 +327,9 @@ keeps the latest per panel.
 Values are one byte each over the panel's visible range: `0` is the range's minimum, `254` its
 maximum, so that a frame is about half the size of int16 values and several heavy panels fit the
 link together (PLVS-Hardware experiment 04, "Heavy panels").
+
+A frame with `message` (text) shows it in place of the panel's content: no data at a Snapshot's time, or
+a mono source for Stereo Map.
 
 Level Meter data, sent in Snapshots too. The bars follow Measure.
 

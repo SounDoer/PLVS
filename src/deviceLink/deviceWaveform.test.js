@@ -67,6 +67,29 @@ describe("Frequency Color and Centroid", () => {
     expect(past.rows.slice(2, 5)).toEqual([0, 0, 255]);
   });
 
+  it("sends every bucket again in the same epoch when the palette changes", () => {
+    const streams = createWaveformStreams();
+    const send = (colors) =>
+      buildDeviceWaveformRows({
+        generation: 1,
+        panel: 4,
+        panelControls: { historyWindowSec: 10, waveformFrequencyColor: true },
+        history: history(20),
+        channelCount: 2,
+        streams,
+        timeExtent: 100,
+        visualHistory: visual(20),
+        themeColors: colors,
+      });
+    const [first] = send(themeColors);
+    expect(send(themeColors)).toEqual([]);
+    const [live, past] = send({ ...themeColors, frequencyLow: "#00ff00" });
+    expect(live.epoch).toBe(first.epoch);
+    expect(live.seqs).toEqual([16, 17, 18, 19]);
+    expect(past.seqs).toEqual(Array.from({ length: 16 }, (_, i) => 15 - i));
+    expect(past.backfill).toBe(true);
+  });
+
   it("sends the last few buckets again, as their spectral rows may come later", () => {
     const streams = createWaveformStreams();
     const on = { waveformFrequencyColor: true };
