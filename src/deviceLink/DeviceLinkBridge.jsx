@@ -11,7 +11,7 @@ import { resolveAxisViewport } from "../workspace/axisViewports.js";
 import { MODULE_CATALOG } from "../workspace/moduleCatalog.js";
 import { getPanelControls } from "../workspace/panelControlInstances.js";
 import { useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
-import { CHART_INSET_X, CHART_INSET_Y } from "./deviceAxisTicks.js";
+import { CHART_INSET_X, CHART_INSET_Y, deviceTimeExtent } from "./deviceAxisTicks.js";
 import { buildDeviceLayout, deviceFrameSizes } from "./deviceLayout.js";
 import {
   getDeviceLinkInfo,
@@ -20,6 +20,8 @@ import {
   startDeviceLink,
   stopDeviceLink,
 } from "../ipc/deviceLink.js";
+import { HIST_SAMPLE_SEC } from "../hooks/useLoudnessHistory.js";
+import { nearestTimestampIndex } from "../lib/snapshotResolve.js";
 import { getPeakMeterChannelLabels } from "../math/peakMeterChannelLabels.js";
 import { useAnalysisSession } from "../runtime/AnalysisSessionContext.jsx";
 import { useDisplaySnapshot } from "../runtime/DisplaySnapshotContext.jsx";
@@ -62,6 +64,7 @@ import {
 import {
   selectSpectrogramCanvasTheme,
   selectStereoMapCanvasColors,
+  selectWaveformCanvasColors,
 } from "../theme/themeCanvasSelectors.js";
 import { useResolvedTheme } from "../theme/useResolvedTheme.js";
 import { createThemeColorResolver } from "./themeColor.js";
@@ -70,6 +73,8 @@ import { createThemeColorResolver } from "./themeColor.js";
 const MIN_MEASURE_INTERVAL_MS = 14;
 /** Heavy panels' frames (PanelData): about the display's useful redraw rate. */
 const MIN_PANEL_DATA_INTERVAL_MS = 33;
+/** How often a still display's readings are repeated. */
+const STILL_REPEAT_MS = 1000;
 /** Coalesces a divider drag or a burst of setting changes into one Config. */
 const CONFIG_DELAY_MS = 250;
 
@@ -102,7 +107,17 @@ function useThemeVersion() {
  * as the desktop Header. Inert unless PLVS started with `PLVS_DEVICE_LINK` set.
  */
 export function DeviceLinkBridge() {
-  const { displayAudio, histSourceList, channelCount: topologyChannelCount } = useDisplaySnapshot();
+  const {
+    displayAudio,
+    histSourceList,
+    channelCount: topologyChannelCount,
+    targetTimestampMs,
+    visualWaveformHist,
+    snapshotSpectrumByKey,
+    resolveSpectrumSnapshotForKey,
+    resolveVectorscopeSnapshotForKey,
+    resolveStereoMapSnapshotForKey,
+  } = useDisplaySnapshot();
   const { display, routing } = useMeterRuntimeAssembly();
   const { running, sourceMode, liveLifecycle } = useMeterRuntime();
   const { selectedOffset, selectedSnapshotTimeMs } = useMeterDisplayState();
@@ -113,6 +128,7 @@ export function DeviceLinkBridge() {
   const themeVersion = useThemeVersion();
   // The Stereo Map's canvas colours, resolved as its panel resolves them.
   const stereoMapThemeColors = useResolvedTheme(selectStereoMapCanvasColors);
+  const waveformThemeColors = useResolvedTheme(selectWaveformCanvasColors);
   // The Spectrogram's intensity palette, as its panel resolves it.
   const spectrogramTheme = useResolvedTheme(selectSpectrogramCanvasTheme);
 
@@ -122,12 +138,16 @@ export function DeviceLinkBridge() {
   const configRevisionRef = useRef(0);
   const lastMeasureAtRef = useRef(0);
   const generationRef = useRef({ key: null, value: 1 });
-  // Loudness history sent so far: which history object, of which generation, up to which row.
-  const historySentRef = useRef({ history: null, generation: 0, next: 0 });
+  // Loudness history sent so far: of which generation, up to which row.
+  const historySentRef = useRef({ generation: 0, next: 0 });
   // Panels in the layout last sent, and when heavy panels last sent a frame.
   const layoutPanelsRef = useRef([]);
-  /** @type {import("react").MutableRefObject<Map<number, number>>} Each panel's frame width on the display. */
-  const frameWidthsRef = useRef(new Map());
+  /** @type {import("react").MutableRefObject<Map<number, number | undefined>>} Each history panel's time axis, in display pixels. */
+  const timeExtentsRef = useRef(new Map());
+  /** @type {import("react").MutableRefObject<Map<number, string>>} What each history panel's image on the display depends on. */
+  const layoutKeysRef = useRef(new Map());
+  /** @type {import("react").MutableRefObject<ReturnType<typeof setTimeout> | null>} */
+  const panelDataTimerRef = useRef(null);
   const lastPanelDataAtRef = useRef(0);
   const spectrumPeaksRef = useRef(createSpectrumPeaks());
   /** @type {import("react").MutableRefObject<Map<number, { width: number, height: number }>>} */
@@ -149,11 +169,16 @@ export function DeviceLinkBridge() {
     correlationFiltersRef.current = createCorrelationFilters();
   }
 
-  // A new generation whenever earlier readings stop being valid: Clear, entering, moving or
-  // leaving a Snapshot, a source change (decision 6), or a new history object. The device drops
-  // Measures and History of any other, and forgets its history.
+  // A new generation whenever earlier readings stop being valid: Clear, a source change (decision
+  // 6), or a new history object. The device drops Measures and History of any other, and forgets
+  // its history. Entering, moving and leaving a Snapshot keep it: the frozen history holds the rows
+  // the display already has, and every reading is simply replaced by the Snapshot's.
   const snapshotActive = selectedOffset >= 0;
-  const generationKey = `${measurementResetEpoch}|${snapshotActive ? selectedOffset : -1}|${sourceMode}|${historyId(histSourceList)}`;
+  const liveHistoryIdRef = useRef(0);
+  if (!snapshotActive || liveHistoryIdRef.current === 0) {
+    liveHistoryIdRef.current = historyId(histSourceList);
+  }
+  const generationKey = `${measurementResetEpoch}|${sourceMode}|${liveHistoryIdRef.current}`;
   if (generationRef.current.key !== generationKey) {
     generationRef.current = {
       key: generationKey,
@@ -165,6 +190,20 @@ export function DeviceLinkBridge() {
   const channelCount = Array.isArray(displayAudio?.peakDb) ? displayAudio.peakDb.length : 2;
   const channelLabels = getPeakMeterChannelLabels(channelCount || 2, peakLabelContext || {});
 
+  // The Snapshot surface's colours; a File result keeps the live ones (AppShell's `data-history`).
+  const historyColors = snapshotActive && sourceMode !== "file";
+  // Where the Snapshot stands, in meter-history rows before the newest, as the panels place their
+  // selection line (usePanelHistoryData).
+  const selectedFileIndex =
+    snapshotActive && sourceMode === "file"
+      ? nearestTimestampIndex(histSourceList, targetTimestampMs)
+      : -1;
+  const selectionRows = !snapshotActive
+    ? null
+    : selectedFileIndex >= 0
+      ? histSourceList.length - 1 - selectedFileIndex
+      : Math.max(0, Math.round(selectedOffset / HIST_SAMPLE_SEC));
+
   // Latest values for the event listener, which outlives renders.
   const latest = useRef(null);
   latest.current = {
@@ -173,8 +212,37 @@ export function DeviceLinkBridge() {
     histSourceList,
     // What the panels resolve their channels against (useEffectiveChannelControls).
     stereoMapThemeColors,
-    spectrogramPaletteStops: spectrogramTheme?.intensityStops ?? null,
-    spectrogramInks: { lines: spectrogramTheme?.ink, surface: spectrogramTheme?.surfaceInk },
+    waveformThemeColors: historyColors
+      ? {
+          ...waveformThemeColors,
+          frequencyLow: waveformThemeColors?.frequencyLowHistory,
+          frequencyMid: waveformThemeColors?.frequencyMidHistory,
+          frequencyHigh: waveformThemeColors?.frequencyHighHistory,
+          frequencyNeutral: waveformThemeColors?.frequencyNeutralHistory,
+        }
+      : waveformThemeColors,
+    spectrogramPaletteStops:
+      (historyColors
+        ? spectrogramTheme?.intensityStopsHistory
+        : spectrogramTheme?.intensityStops) ?? null,
+    spectrogramInks: {
+      lines: historyColors ? spectrogramTheme?.inkHistory : spectrogramTheme?.ink,
+      surface: historyColors ? spectrogramTheme?.surfaceInkHistory : spectrogramTheme?.surfaceInk,
+      grid: spectrogramTheme?.grid,
+      axisLabel: spectrogramTheme?.axisLabel,
+    },
+    selectionColors: {
+      spectrogram: spectrogramTheme?.selection ?? null,
+      waveform: waveformThemeColors?.selection ?? null,
+    },
+    historyColors,
+    selectionRows,
+    visualWaveformHist,
+    // Set while a Snapshot is shown: the retained rows the panels draw.
+    snapshotSpectrumByKey,
+    resolveSpectrumSnapshot: snapshotActive ? resolveSpectrumSnapshotForKey : null,
+    resolveVectorscopeSnapshot: snapshotActive ? resolveVectorscopeSnapshotForKey : null,
+    resolveStereoMapSnapshot: snapshotActive ? resolveStereoMapSnapshotForKey : null,
     channelTopology: {
       channelCount: topologyChannelCount,
       spectrumChannelOptions,
@@ -218,30 +286,65 @@ export function DeviceLinkBridge() {
     layoutPanelsRef.current = "error" in layout ? [] : layout.panels;
     const frameSizes = "error" in layout ? new Map() : deviceFrameSizes(layout.layout);
     frameSizesRef.current = frameSizes;
-    frameWidthsRef.current = new Map([...frameSizes].map(([id, size]) => [id, size.width]));
-    send(
-      buildDeviceConfig({
-        revision: configRevisionRef.current,
-        resolveColor: createThemeColorResolver(),
-        channelLabels: now.channelLabels,
-        layout,
-        getControls: (panelId) => getPanelControls(now.workspace, panelId),
-        getTimeViewport: (panelId) => resolveAxisViewport(now.workspace, panelId, "time"),
-        getFrequencyViewport: (panelId) => resolveAxisViewport(now.workspace, panelId, "frequency"),
-        profileDocument: now.profileDocument,
-        spectrogramInks: now.spectrogramInks,
-        frameSizes,
-        // The ticks each desktop panel shows, for the display to show the same ones.
-        getPublishedTicks: getPanelAxisTicks,
-        // Stereo Map's grid colour is a canvas role with no CSS variable.
-        stereoMapGridColor: now.stereoMapThemeColors?.grid ?? null,
-        stereoMapHoldColor: now.stereoMapThemeColors?.primary ?? null,
-        snapshot: now.snapshotActive,
+    const config = buildDeviceConfig({
+      revision: configRevisionRef.current,
+      resolveColor: createThemeColorResolver(),
+      channelLabels: now.channelLabels,
+      layout,
+      getControls: (panelId) => getPanelControls(now.workspace, panelId),
+      getTimeViewport: (panelId) => resolveAxisViewport(now.workspace, panelId, "time"),
+      getFrequencyViewport: (panelId) => resolveAxisViewport(now.workspace, panelId, "frequency"),
+      profileDocument: now.profileDocument,
+      spectrogramInks: now.spectrogramInks,
+      frameSizes,
+      // The ticks each desktop panel shows, for the display to show the same ones.
+      getPublishedTicks: getPanelAxisTicks,
+      // Stereo Map's grid colour is a canvas role with no CSS variable.
+      stereoMapGridColor: now.stereoMapThemeColors?.grid ?? null,
+      stereoMapHoldColor: now.stereoMapThemeColors?.primary ?? null,
+      waveformCentroidColor: now.waveformThemeColors?.centroid ?? null,
+      snapshot: now.snapshotActive,
+      historyColors: now.historyColors,
+      selectionColors: now.selectionColors,
+    });
+    layoutKeysRef.current = new Map(
+      config.panels.map(({ id, module, controls }) => {
+        const size = frameSizes.get(id);
+        const panelId = layoutPanelsRef.current.find((panel) => panel.id === id)?.panelId;
+        // The display keeps a 2D Spectrogram's image, and Waveform buckets, across Configs that
+        // leave these as they are; a 3D scene is built again with each.
+        return /** @type {[number, string]} */ ([
+          id,
+          [
+            panelId,
+            size?.width,
+            size?.height,
+            controls.orientation,
+            controls.mode,
+            ...(module === "spectrogram" && controls.mode !== "heatmap"
+              ? [configRevisionRef.current]
+              : []),
+          ].join(","),
+        ]);
       })
     );
+    spectrogramStreamsRef.current.keep(
+      config.panels.filter(({ module }) => module === "spectrogram").map(({ id }) => id)
+    );
+    timeExtentsRef.current = new Map(
+      config.panels.map(
+        ({ id, module, controls }) =>
+          /** @type {[number, number | undefined]} */ ([
+            id,
+            deviceTimeExtent(module, controls, frameSizes.get(id)),
+          ])
+      )
+    );
+    send(config);
     // A control may have changed a readout or marker with nothing playing to send it.
     levelMeterTrackersRef.current.keep(layoutPanelsRef.current.map(({ panelId }) => panelId));
     updateLevelMeters({ immediately: true });
+    if (now.snapshotActive) sendPanelData({ immediately: true });
   };
 
   const sendState = () => {
@@ -253,6 +356,7 @@ export function DeviceLinkBridge() {
         running: now.running,
         elapsedMs: now.getElapsedMs(),
         snapshotMs: now.snapshotMs,
+        selectionRows: now.selectionRows,
       })
     );
   };
@@ -277,8 +381,8 @@ export function DeviceLinkBridge() {
     if (!live()) return;
     const now = latest.current;
     const sent = historySentRef.current;
-    if (sent.history !== now.histSourceList || sent.generation !== now.generation) {
-      historySentRef.current = { history: now.histSourceList, generation: now.generation, next: 0 };
+    if (sent.generation !== now.generation) {
+      historySentRef.current = { generation: now.generation, next: 0 };
     }
     const next = buildDeviceHistory({
       generation: now.generation,
@@ -334,7 +438,6 @@ export function DeviceLinkBridge() {
   const trackSpectrumPeaks = () => {
     if (!live()) return;
     const now = latest.current;
-    if (now.snapshotActive) return;
     for (const { id, panelId, moduleId } of layoutPanelsRef.current) {
       if (moduleId !== "spectrum") continue;
       trackDeviceSpectrumPeaks({
@@ -347,18 +450,26 @@ export function DeviceLinkBridge() {
         frequencyViewport: resolveAxisViewport(now.workspace, panelId, "frequency"),
         spectrumResultsByKey: now.displayAudio?.spectrumResultsByKey,
         peaks: spectrumPeaksRef.current,
+        resolveSnapshot: now.resolveSpectrumSnapshot,
       });
     }
   };
 
-  // Heavy panels' frames, live only for now: a Snapshot's frame is panel state the link does not
-  // resolve yet, and the display blanks on the Snapshot's new generation.
-  const sendPanelData = () => {
+  // Heavy panels' frames: live, or the Snapshot's from its frozen history. In a Snapshot no later
+  // frame follows, so the last one of a burst is sent once the interval has passed.
+  const sendPanelData = ({ immediately = false } = {}) => {
     if (!live()) return;
     const now = latest.current;
-    if (now.snapshotActive) return;
     const at = performance.now();
-    if (at - lastPanelDataAtRef.current < MIN_PANEL_DATA_INTERVAL_MS) return;
+    const wait = lastPanelDataAtRef.current + MIN_PANEL_DATA_INTERVAL_MS - at;
+    if (panelDataTimerRef.current !== null) clearTimeout(panelDataTimerRef.current);
+    panelDataTimerRef.current = null;
+    if (!immediately && wait > 0) {
+      if (now.snapshotActive) {
+        panelDataTimerRef.current = setTimeout(() => sendPanelData({ immediately: true }), wait);
+      }
+      return;
+    }
     lastPanelDataAtRef.current = at;
     for (const { id, panelId, moduleId } of layoutPanelsRef.current) {
       if (moduleId === "spectrogram") {
@@ -373,13 +484,16 @@ export function DeviceLinkBridge() {
           timeViewport: resolveAxisViewport(now.workspace, panelId, "time"),
           frequencyViewport: resolveAxisViewport(now.workspace, panelId, "frequency"),
           // The panel's 40 ms rows, as the panel reads them (getSpectrogramSnapsForKey).
-          getHistory: (key) => routing.intakeRef.current?.getSpectrogramSnapsForKey?.(key),
+          getHistory: (key) =>
+            now.snapshotActive
+              ? now.snapshotSpectrumByKey?.[key]
+              : routing.intakeRef.current?.getSpectrogramSnapsForKey?.(key),
           // The meter history whose rows end the window when scrolled back.
           masterHistory: now.histSourceList,
           paletteStops: now.spectrogramPaletteStops,
           streams: spectrogramStreamsRef.current,
-          layoutRevision: configRevisionRef.current,
-          frameWidth: frameWidthsRef.current.get(id),
+          layoutKey: layoutKeysRef.current.get(id),
+          timeExtent: timeExtentsRef.current.get(id),
         });
         for (const message of messages) send(message);
         continue;
@@ -393,9 +507,12 @@ export function DeviceLinkBridge() {
           timeViewport: resolveAxisViewport(now.workspace, panelId, "time"),
           history: now.histSourceList,
           channelCount: now.channelLabels.length,
+          // The 40 ms history behind Frequency Color and Centroid, as the panel reads it.
+          visualHistory: now.visualWaveformHist,
+          themeColors: now.waveformThemeColors,
           streams: waveformStreamsRef.current,
-          layoutRevision: configRevisionRef.current,
-          frameWidth: frameWidthsRef.current.get(id),
+          layoutKey: layoutKeysRef.current.get(id),
+          timeExtent: timeExtentsRef.current.get(id),
         });
         for (const message of messages) send(message);
         continue;
@@ -417,6 +534,7 @@ export function DeviceLinkBridge() {
           // The panel's 40 ms history rows, as the panel reads them (getVectorscopeHistoryForKey).
           getHistory: (key) => routing.intakeRef.current?.getVisualVectorscopeHistByKey?.(key),
           polarStates: polarStatesRef.current,
+          resolveSnapshot: now.resolveVectorscopeSnapshot,
         });
         if (message) send(message);
         continue;
@@ -432,6 +550,7 @@ export function DeviceLinkBridge() {
           ).controls,
           frequencyViewport: resolveAxisViewport(now.workspace, panelId, "frequency"),
           stereoMapResultsByKey: now.displayAudio?.stereoMapResultsByKey,
+          resolveSnapshot: now.resolveStereoMapSnapshot,
         };
         const hold = buildDeviceStereoMapHold({
           ...input,
@@ -460,6 +579,7 @@ export function DeviceLinkBridge() {
         holds: spectrumHoldsRef.current,
         peaks: spectrumPeaksRef.current,
         plot: { width: size.width - CHART_INSET_X, height: size.height - CHART_INSET_Y },
+        resolveSnapshot: now.resolveSpectrumSnapshot,
       });
       if (message) send(message);
     }
@@ -508,7 +628,7 @@ export function DeviceLinkBridge() {
           sendState();
           sendMeasure();
           updateLevelMeters({ immediately: true });
-          historySentRef.current = { history: null, generation: 0, next: 0 };
+          historySentRef.current = { generation: 0, next: 0 };
           spectrogramStreamsRef.current = createSpectrogramStreams();
           waveformStreamsRef.current = createWaveformStreams();
           stereoMapHoldsRef.current = createStereoMapHolds();
@@ -536,6 +656,7 @@ export function DeviceLinkBridge() {
       enabledRef.current = false;
       connectedRef.current = false;
       if (levelMeterTimerRef.current !== null) clearTimeout(levelMeterTimerRef.current);
+      if (panelDataTimerRef.current !== null) clearTimeout(panelDataTimerRef.current);
       unlisten?.();
       if (started) void stopDeviceLink().catch(() => {});
     };
@@ -547,7 +668,7 @@ export function DeviceLinkBridge() {
   useEffect(() => {
     sendState();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sendState` reads `latest`.
-  }, [generation, running, snapshotMs]);
+  }, [generation, running, snapshotMs, selectionRows]);
 
   // Configuration when what it is built from changes: layout, panel settings, Theme, Profile or
   // channel labels. A drag or a burst of edits becomes one Config.
@@ -582,7 +703,20 @@ export function DeviceLinkBridge() {
     if (performance.now() - lastMeasureAtRef.current < MIN_MEASURE_INTERVAL_MS) return;
     sendMeasure();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sendMeasure` reads `latest`.
-  }, [displayAudio, generation]);
+  }, [displayAudio, generation, snapshotActive, targetTimestampMs]);
+
+  // Whatever the display shows while nothing new arrives (a Snapshot, or a stopped source) is sent
+  // again every second: the link may drop a frame when its budget is spent, and none follows.
+  useEffect(() => {
+    if (running && !snapshotActive) return undefined;
+    const timer = setInterval(() => {
+      sendPanelData({ immediately: true });
+      updateLevelMeters({ immediately: true });
+      sendMeasure();
+    }, STILL_REPEAT_MS);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the senders read `latest`.
+  }, [running, snapshotActive]);
 
   return null;
 }

@@ -29,7 +29,7 @@ const build = (
   slab,
   streams,
   panelControls = controls(),
-  { generation = 1, frameWidth = undefined, layoutRevision = 0 } = {}
+  { generation = 1, timeExtent = undefined, layoutKey = 0 } = {}
 ) =>
   buildDeviceSpectrogramRows({
     generation,
@@ -37,8 +37,8 @@ const build = (
     effectivePanelControls: panelControls,
     getHistory: () => slab,
     streams,
-    frameWidth,
-    layoutRevision,
+    timeExtent,
+    layoutKey,
   });
 const backfillOf = (messages) => messages.find((m) => m.backfill);
 const liveOf = (messages) => messages.find((m) => !m.backfill);
@@ -79,9 +79,9 @@ describe("buildDeviceSpectrogramRows", () => {
     expect(liveOf(floorChanged).palette).not.toBeNull();
   });
 
-  it("starts a new epoch with a full backfill after each Config, which rebuilds the display", () => {
+  it("starts a new epoch with a full backfill when the panel's place on the display changes", () => {
     const streams = createSpectrogramStreams();
-    const at = (layoutRevision) => build(history(3), streams, controls(), { layoutRevision });
+    const at = (layoutKey) => build(history(3), streams, controls(), { layoutKey });
     const first = at(1);
     expect(at(1)).toEqual([]);
     const rebuilt = at(2);
@@ -106,7 +106,7 @@ describe("buildDeviceSpectrogramRows", () => {
     // A 352 px frame has a 300 px plot: runs of 9 rows over 2500, at most one row per column.
     const { seqs } = backfillOf(
       build(history(3000, 500), createSpectrogramStreams(), controls({ historyWindowSec: 120 }), {
-        frameWidth: 352,
+        timeExtent: 300,
       })
     );
     expect(seqs.every((seq) => (seq + 1) % 9 === 0 || seq === 3499)).toBe(true);

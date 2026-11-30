@@ -12,18 +12,32 @@
  * bucket is usually still filling, so it is sent again with each new history row until a later
  * bucket starts. A new epoch (connect, generation, Config, window, channel count or plot width)
  * backfills the window, newest first and marked `backfill`, which the link sends last.
+ *
+ * With Frequency Color or Centroid on, each channel adds its bucket's RGB565 colour and centroid
+ * height, from the panel's own functions. Those come from the 40 ms visual history, whose rows
+ * arrive apart from the meter history's, so the newest buckets are sent again for a few rows.
  */
+import { HIST_SAMPLE_SEC } from "../hooks/useLoudnessHistory.js";
 import { rowAt } from "../lib/historyRow.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
+import {
+  centroidYFraction,
+  parseCssRgb,
+  sliceSpectralWaveformMetrics,
+  waveformFrequencyRgbInto,
+  waveformFrequencyScale,
+} from "../math/spectralWaveformMath.js";
 import { sliceWaveformSubHistory } from "../math/waveformMath.js";
 import { deviceHistoryWindow } from "./deviceHistoryWindow.js";
 
-/** The display's plot is its frame less the channel labels and margins (firmware `waveform.cpp`). */
-const PLOT_INSET_X = 40 + 12;
 /** Columns assumed when the panel's frame width is unknown. */
 const DEFAULT_COLUMNS = 600;
 /** Lanes the display draws at most. */
 export const WAVEFORM_MAX_CHANNELS = 8;
+
+/** Meter history rows whose buckets are sent again while their spectral rows may still arrive. */
+const SPECTRAL_SETTLE_ROWS = 3;
+const SPECTRAL_SETTLE_BUCKETS = 64;
 
 /**
  * A Waveform panel's controls for the display.
@@ -31,12 +45,14 @@ export const WAVEFORM_MAX_CHANNELS = 8;
  * @param {Record<string, any> | null} timeViewport `resolveAxisViewport(state, id, "time")`
  * @param {(css: string) => number} resolveColor
  * @param {boolean} snapshot
+ * @param {string | null} centroidColor The Theme's centroid colour, a canvas role
  */
 export function waveformDeviceControls(
   panelControls,
   timeViewport,
   resolveColor,
-  snapshot = false
+  snapshot = false,
+  centroidColor = null
 ) {
   const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
   const { windowSec, offsetSec, timeTicks } = deviceHistoryWindow(panelControls, timeViewport);
@@ -47,14 +63,19 @@ export function waveformDeviceControls(
     timeTicks,
     colors: {
       trace: resolveColor(snapshot ? "var(--ui-waveform-trace-snap)" : "var(--ui-waveform-trace)"),
+      centroid: resolveColor(centroidColor ?? "var(--foreground)"),
     },
+    frequencyColor: Boolean(controls.waveformFrequencyColor),
+    centroid: Boolean(controls.waveformCentroid),
   };
 }
+
+// Never repeated, so that a display cannot take a new connection's epoch for one it still shows.
+let nextEpoch = Math.floor(Date.now() / 1000) % 0x3fffffff;
 
 /** Each Waveform panel's stream: its epoch and the oldest bucket that may still change. */
 export function createWaveformStreams() {
   const streams = new Map();
-  let nextEpoch = 1;
   return {
     get(panelId, identity) {
       const previous = streams.get(panelId);
@@ -72,6 +93,42 @@ function signedByte(value) {
 }
 
 /**
+ * Per bucket and channel, three bytes: the colour (RGB565, little-endian; 0 with Frequency Color
+ * off) and the centroid's height, 1 at the lane's top to 255 at its bottom, 0 for none.
+ */
+function spectralBytes({ controls, metrics, themeColors }) {
+  const scale = waveformFrequencyScale(
+    {
+      lowMidSplitHz: controls.waveformLowMidSplitHz,
+      midHighSplitHz: controls.waveformMidHighSplitHz,
+    },
+    {
+      low: parseCssRgb(themeColors?.frequencyLow),
+      mid: parseCssRgb(themeColors?.frequencyMid),
+      high: parseCssRgb(themeColors?.frequencyHigh),
+      neutral: parseCssRgb(themeColors?.frequencyNeutral),
+    }
+  );
+  const rgb = [0, 0, 0];
+  return (/** @type {number} */ ch, /** @type {number} */ j) => {
+    let color = 0;
+    if (controls.waveformFrequencyColor) {
+      waveformFrequencyRgbInto(
+        scale,
+        metrics.dominantFrequencyHz[ch][j],
+        metrics.tonality[ch][j],
+        rgb
+      );
+      color = ((rgb[0] >> 3) << 11) | ((rgb[1] >> 2) << 5) | (rgb[2] >> 3);
+    }
+    const y = controls.waveformCentroid
+      ? centroidYFraction(metrics.spectralCentroidHz[ch][j])
+      : null;
+    return [color & 0xff, color >> 8, y === null ? 0 : 1 + Math.round(y * 254)];
+  };
+}
+
+/**
  * The PanelRows messages for one Waveform panel's buckets not sent yet (with the newest, which may
  * still change): a new epoch's backfill marked `backfill`, or the buckets from the newest sent on.
  * @param {{
@@ -82,9 +139,11 @@ function signedByte(value) {
  *   history: any,
  *   channelCount: number,
  *   streams: ReturnType<typeof createWaveformStreams>,
- *   layoutRevision?: number,
- *   frameWidth?: number,
- * }} input
+ *   layoutKey?: string | number,
+ *   timeExtent?: number,
+ *   visualHistory?: any,
+ *   themeColors?: Record<string, any> | null,
+ * }} input `visualHistory` as the panel reads it (visualWaveformHist)
  */
 export function buildDeviceWaveformRows({
   generation,
@@ -94,9 +153,13 @@ export function buildDeviceWaveformRows({
   history,
   channelCount,
   streams,
-  layoutRevision = 0,
-  frameWidth = undefined,
+  layoutKey = 0,
+  timeExtent = undefined,
+  visualHistory = null,
+  themeColors = null,
 }) {
+  const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
+  const spectral = Boolean(controls.waveformFrequencyColor || controls.waveformCentroid);
   const total = history?.length ?? 0;
   if (total === 0) return [];
   // As the panel: at least two lanes unless the source has exactly one channel.
@@ -104,18 +167,23 @@ export function buildDeviceWaveformRows({
     WAVEFORM_MAX_CHANNELS,
     channelCount >= 2 ? channelCount : Math.max(1, channelCount || 2)
   );
-  const columns = Number.isFinite(frameWidth)
-    ? Math.max(1, Math.round(frameWidth - PLOT_INSET_X))
+  const columns = Number.isFinite(timeExtent)
+    ? Math.max(1, Math.round(timeExtent))
     : DEFAULT_COLUMNS;
   // Scrolled back, the buckets are the window that many rows before the newest, as the desktop's.
   const { visibleSamples, offsetSamples } = deviceHistoryWindow(panelControls, timeViewport);
   const identity = [
-    layoutRevision,
+    layoutKey,
     generation,
     visibleSamples,
     offsetSamples,
     columns,
     channels,
+    spectral,
+    controls.waveformFrequencyColor
+      ? `${controls.waveformLowMidSplitHz},${controls.waveformMidHighSplitHz},${Object.values(themeColors ?? {}).join(",")}`
+      : "",
+    controls.waveformCentroid,
   ].join("|");
   const stream = streams.get(panel, identity);
 
@@ -125,20 +193,39 @@ export function buildDeviceWaveformRows({
   stream.rows = total;
   stream.newest = newest;
 
-  const { mins, maxes, firstBucket, lastBucket, kStart } = sliceWaveformSubHistory(
-    history,
-    visibleSamples,
-    offsetSamples,
-    channels,
-    columns
-  );
+  const { mins, maxes, bucketCount, fracPhase, firstBucket, lastBucket, kStart } =
+    sliceWaveformSubHistory(history, visibleSamples, offsetSamples, channels, columns);
   if (firstBucket < 0) return [];
+  const overlay = spectral
+    ? spectralBytes({
+        controls,
+        themeColors,
+        metrics: sliceSpectralWaveformMetrics(
+          visualHistory,
+          Number(rowAt(history, 0)?.timestampMs),
+          newest,
+          bucketCount,
+          channels,
+          {
+            newestVisibleTimestampMs: newest,
+            visibleSamples,
+            pixelWidth: columns,
+            fracPhase,
+            waveformRows: history,
+            effectiveOffsetSamples: offsetSamples,
+            nominalIntervalMs: HIST_SAMPLE_SEC * 1000,
+          }
+        ),
+      })
+    : null;
 
   const message = (/** @type {number[]} */ buckets, backfill) => {
     const rows = [];
     for (const j of buckets) {
-      for (let ch = 0; ch < channels; ch++)
+      for (let ch = 0; ch < channels; ch++) {
         rows.push(signedByte(mins[ch][j]), signedByte(maxes[ch][j]));
+        if (overlay) rows.push(...overlay(ch, j));
+      }
     }
     return {
       type: "panelRows",
@@ -147,7 +234,7 @@ export function buildDeviceWaveformRows({
       epoch: stream.epoch,
       seqs: buckets.map((j) => kStart + j),
       times: [],
-      rowBytes: 2 * channels,
+      rowBytes: (overlay ? 5 : 2) * channels,
       // Signed bytes travel as their two's-complement byte.
       rows: rows.map((v) => v & 0xff),
       palette: null,
@@ -157,7 +244,13 @@ export function buildDeviceWaveformRows({
 
   const fresh = stream.openBucket < 0;
   // The newest bucket the display has may have grown since; send it again with the new ones.
-  const from = fresh ? lastBucket : Math.max(firstBucket, stream.openBucket - kStart);
+  const settle = overlay
+    ? Math.min(
+        SPECTRAL_SETTLE_BUCKETS,
+        Math.ceil((SPECTRAL_SETTLE_ROWS * columns) / Math.max(1, visibleSamples))
+      )
+    : 0;
+  const from = fresh ? lastBucket : Math.max(firstBucket, stream.openBucket - kStart - settle);
   stream.openBucket = kStart + lastBucket;
   const live = [];
   for (let j = from; j <= lastBucket; j++) live.push(j);

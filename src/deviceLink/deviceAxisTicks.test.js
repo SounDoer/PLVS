@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildAdaptiveDbTicks, buildAdaptiveFreqTicks } from "../config/scales.js";
-import { deviceAxisTicks, deviceGrid } from "./deviceAxisTicks.js";
+import { deviceAxisTicks, deviceGrid, deviceTimeExtent } from "./deviceAxisTicks.js";
 
 const labels = (ticks) => ticks.map((t) => t.label);
 
@@ -96,5 +96,18 @@ describe("deviceAxisTicks", () => {
     expect(deviceAxisTicks("loudness", { range: { min: -48, max: 0 } }, undefined, {}, [])).toEqual(
       {}
     );
+  });
+});
+
+describe("deviceTimeExtent", () => {
+  const size = { width: 400, height: 200 };
+
+  it("runs along the plot's height in the vertical orientations, but not in 3D", () => {
+    expect(deviceTimeExtent("loudness", { orientation: "right-to-left" }, size)).toBe(348);
+    expect(deviceTimeExtent("waveform", { orientation: "bottom-to-top" }, size)).toBe(144);
+    const controls = { orientation: "top-to-bottom", mode: "heatmap" };
+    expect(deviceTimeExtent("spectrogram", controls, size)).toBe(144);
+    expect(deviceTimeExtent("spectrogram", { ...controls, mode: "lines" }, size)).toBe(348);
+    expect(deviceTimeExtent("loudness", controls, undefined)).toBeUndefined();
   });
 });

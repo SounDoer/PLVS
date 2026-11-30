@@ -141,3 +141,43 @@ describe("buildDeviceStereoMapHold", () => {
     expect(at(1200, 0.2)).toBe(true);
   });
 });
+
+describe("buildDeviceStereoMap in a Snapshot", () => {
+  const points = [
+    { value: 1, state: "valid", opacity: 1 },
+    { value: 0, state: "valid", opacity: 1 },
+  ];
+  const resolved = {
+    missing: false,
+    bandCentersHz: [100, 800],
+    derived: { points },
+    hold: { maximum: [1, 0], minimum: [0, -1] },
+  };
+  const input = (value) => ({
+    generation: 3,
+    panel: 5,
+    effectivePanelControls: controls({ stereoMapHold: true }),
+    themeColors,
+    resolveSnapshot: () => value,
+    getHistory: () => null,
+    holds: createStereoMapHolds(),
+    nowMs: 0,
+  });
+
+  it("sends the retained row in the Snapshot colours, and its hold", () => {
+    const sent = buildDeviceStereoMap(input(resolved));
+    expect(sent.curves.value).toEqual([254, 127]);
+    const first = rgb565("rgb(148, 114, 0)");
+    expect(sent.curves.color.slice(0, 2)).toEqual([first & 0xff, first >> 8]);
+    expect(buildDeviceStereoMapHold(input(resolved)).curves).toEqual({
+      holdA: [254, 127],
+      holdB: [127, 0],
+    });
+  });
+
+  it("blanks the panel and its hold without a row at that moment", () => {
+    const missing = { missing: true, bandCentersHz: null, derived: null, hold: null };
+    expect(buildDeviceStereoMap(input(missing))).toMatchObject({ data: {}, curves: {} });
+    expect(buildDeviceStereoMapHold(input(missing)).curves).toEqual({ holdA: [], holdB: [] });
+  });
+});

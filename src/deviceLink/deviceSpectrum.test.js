@@ -194,3 +194,32 @@ describe("Peak Labels", () => {
     expect(sent.data.peakText).toBeUndefined();
   });
 });
+
+describe("buildDeviceSpectrum in a Snapshot", () => {
+  const bands = centers.map((fCenter) => ({ fCenter }));
+  const snap = (panelControls, resolved) =>
+    buildDeviceSpectrum({
+      generation: 1,
+      panel: 7,
+      effectivePanelControls: panelControls,
+      holds: createSpectrumHolds(),
+      resolveSnapshot: () => resolved,
+    });
+  const data = { bands, dbList: [-90, -54, -30, -60], dbListB: [] };
+
+  it("sends the retained row, and the hold rebuilt for that moment", () => {
+    const sent = snap(controls({ spectrumMaxMode: "hold" }), {
+      missing: false,
+      data,
+      maxHold: { dbList: [-50, -50, -20, -50], dbListB: [] },
+    });
+    expect(sent.curves.line).toEqual(quantiseLevels(data.dbList, -96, -12));
+    expect(sent.curves.lineB).toBeUndefined();
+    expect(sent.curves.fill).toEqual(quantiseLevels([-50, -50, -20, -50], -96, -12));
+  });
+
+  it("blanks the panel without a row at that moment", () => {
+    const sent = snap(controls(), { missing: true, data: null, maxHold: null });
+    expect(sent).toMatchObject({ panel: 7, data: {}, curves: {} });
+  });
+});

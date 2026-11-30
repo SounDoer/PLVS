@@ -113,6 +113,9 @@ pub enum Outgoing {
     elapsed_ms: u64,
     view: u8,
     snapshot_ms: Option<u64>,
+    /// Where a Snapshot stands, in meter-history rows before the newest.
+    #[serde(default)]
+    selection_rows: Option<u64>,
   },
   Measure {
     generation: u32,
@@ -343,6 +346,7 @@ impl Outgoing {
         elapsed_ms,
         view,
         snapshot_ms,
+        selection_rows,
       } => {
         let mut body = vec![
           (0, int(u64::from(*generation))),
@@ -352,6 +356,9 @@ impl Outgoing {
         ];
         if let Some(ms) = snapshot_ms {
           body.push((5, int(*ms)));
+        }
+        if let Some(rows) = selection_rows {
+          body.push((6, int(*rows)));
         }
         (kind::STATE, int_map(body))
       }

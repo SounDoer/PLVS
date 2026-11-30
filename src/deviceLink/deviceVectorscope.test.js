@@ -119,3 +119,32 @@ describe("vectorscopeDeviceControls", () => {
     expect(sent.colors.trace).toBe("var(--ui-vectorscope-trace-snap)".length);
   });
 });
+
+describe("buildDeviceVectorscope in a Snapshot", () => {
+  const row = { missing: false, path: "M 130 130 L 260 0", pairs: [0.5, 0.5], correlation: 0.4 };
+  const snap = (mode, resolved, extra = {}) =>
+    build(null, {
+      effectivePanelControls: { ...controls, vectorscopeMode: mode },
+      resolveSnapshot: () => resolved,
+      ...extra,
+    });
+
+  it("sends the retained row's trace, with its own signal gate and no filter", () => {
+    const sent = snap("lissajous", { ...row, hasSignal: true });
+    expect(sent.curves.points).toEqual([127, 127, 254, 0]);
+    expect(sent.data.correlation).toBe(0.4);
+    expect(snap("lissajous", { ...row, hasSignal: false }).data.correlation).toBeNull();
+  });
+
+  it("replaces the kept Polar Sample rows, and again on return to Live", () => {
+    const polarStates = createPolarStates();
+    const sent = snap("polarSample", row, { polarStates });
+    expect(sent.data).toMatchObject({ reset: true, rowTimes: [0] });
+    expect(sent.curves.dots).toHaveLength(2);
+  });
+
+  it("blanks the panel without a row at that moment", () => {
+    expect(snap("lissajous", { missing: true }).curves.points).toEqual([]);
+    expect(new Set(snap("polarLevel", { missing: true }).curves.level)).toEqual(new Set([0]));
+  });
+});

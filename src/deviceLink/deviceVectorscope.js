@@ -110,6 +110,8 @@ export function createPolarStates() {
         lastTs: null,
         sentUntil: -Infinity,
         base: null,
+        // Polar Sample: the display must drop the rows it has, which belong to something else.
+        reset: true,
       };
       states.set(panelId, fresh);
       return fresh;
@@ -134,6 +136,20 @@ function polarLevelCurves(state, history, maxHoldEnabled) {
   return curves;
 }
 
+/** A history row's (angle, radius) bytes, padded to the display's 100 pairs a row. */
+function polarDots(row) {
+  const dots = [];
+  for (let i = 0; i + 1 < row.pairs.length; i += 2) {
+    const point = projectPairToPolar(row.pairs[i], row.pairs[i + 1]);
+    if (point.radius <= POLAR_SIGNAL_FLOOR_LINEAR) {
+      dots.push(POLAR_SKIP, POLAR_SKIP);
+      continue;
+    }
+    dots.push(Math.round(((point.angle + Math.PI / 2) / Math.PI) * TOP), radiusByte(point.radius));
+  }
+  return dots;
+}
+
 function polarSampleFrame(state, history, persistenceMs) {
   const rows = selectPolarWindow(history, persistenceMs).filter(
     (row) => row.timestampMs > state.sentUntil
@@ -145,20 +161,78 @@ function polarSampleFrame(state, history, persistenceMs) {
   const times = [];
   for (const row of fresh) {
     times.push(row.timestampMs - state.base);
-    for (let i = 0; i + 1 < row.pairs.length; i += 2) {
-      const point = projectPairToPolar(row.pairs[i], row.pairs[i + 1]);
-      if (point.radius <= POLAR_SIGNAL_FLOOR_LINEAR) {
-        dots.push(POLAR_SKIP, POLAR_SKIP);
-        continue;
-      }
-      dots.push(
-        Math.round(((point.angle + Math.PI / 2) / Math.PI) * TOP),
-        radiusByte(point.radius)
-      );
-    }
+    dots.push(...polarDots(row));
   }
   state.sentUntil = fresh.at(-1).timestampMs;
-  return { data: { rowTimes: times }, curves: { dots } };
+  const data = { rowTimes: times, ...(state.reset ? { reset: true } : {}) };
+  state.reset = false;
+  return { data, curves: { dots } };
+}
+
+/** A Snapshot's polar frame: the selected row settled, as VectorscopePolarPlot draws it. */
+function polarSnapshotFrame(mode, resolved, maxHoldEnabled, persistenceMs) {
+  const pairs = resolved?.missing ? [] : (resolved?.pairs ?? []);
+  if (mode === "polarLevel") {
+    const envelope = aggregatePolarLevel([{ pairs, ageMs: 0, timestampMs: 0 }]);
+    const held = maxHoldEnabled && !resolved?.missing ? resolved?.maxHold : null;
+    return {
+      data: {},
+      curves: {
+        level: Array.from(envelope, radiusByte),
+        ...(held ? { hold: Array.from(held, radiusByte) } : {}),
+      },
+    };
+  }
+  const row = { pairs, timestampMs: 0 };
+  return {
+    data: { rowTimes: [0], reset: true, persistenceMs },
+    curves: { dots: polarDots(row) },
+  };
+}
+
+/** @returns {{ type: string, generation: number, panel: number, data: Record<string, any>, curves: Record<string, number[]> }} */
+function buildSnapshotFrame({
+  generation,
+  panel,
+  controls,
+  key,
+  channelLabels,
+  polarStates,
+  resolved,
+}) {
+  const mode = controls.vectorscopeMode;
+  const { x, y } = controls.vectorscopePair ?? { x: 0, y: 1 };
+  const label = (/** @type {number} */ i) => channelLabels[i] ?? `Ch ${i + 1}`;
+  const frame =
+    mode === "lissajous"
+      ? { data: {}, curves: { points: quantisePath(resolved?.missing ? "" : resolved?.path) } }
+      : polarSnapshotFrame(
+          mode,
+          resolved,
+          Boolean(controls.vectorscopePolarLevelMaxHold),
+          controls.vectorscopePolarSamplePersistenceMs
+        );
+  if (mode === "polarSample") {
+    // Back to Live, the display must drop the Snapshot's row.
+    const state = polarStates.get(panel, `${mode}:${key}:${generation}`);
+    state.reset = true;
+  }
+  /** @type {Record<string, number[]>} */
+  const curves = frame.curves;
+  /** @type {Record<string, any>} */
+  const frameData = frame.data;
+  return {
+    type: "panelData",
+    generation,
+    panel,
+    data: {
+      ...frameData,
+      // As the panel: unfiltered, with the Snapshot row's own signal gate.
+      correlation: resolved?.hasSignal === true ? clampCorrelation(resolved.correlation) : null,
+      labels: [label(x), label(y)],
+    },
+    curves,
+  };
 }
 
 /**
@@ -173,7 +247,8 @@ function polarSampleFrame(state, history, persistenceMs) {
  *   correlationFilters: ReturnType<typeof createCorrelationFilters>,
  *   getHistory?: (key: string) => any,
  *   polarStates?: ReturnType<typeof createPolarStates>,
- * }} input
+ *   resolveSnapshot?: ((key: string, options?: object) => any) | null,
+ * }} input `resolveSnapshot` while a Snapshot is shown
  */
 export function buildDeviceVectorscope({
   generation,
@@ -185,12 +260,27 @@ export function buildDeviceVectorscope({
   correlationFilters,
   getHistory = () => null,
   polarStates = createPolarStates(),
+  resolveSnapshot = null,
 }) {
   // As the panel keys its result: from the channels the source has, not only those requested.
   const key = vectorscopeRequestKeyFromControls(effectivePanelControls);
+  const controls = normalizePanelControls(effectivePanelControls ?? DEFAULT_PANEL_CONTROLS);
+  if (resolveSnapshot) {
+    return buildSnapshotFrame({
+      generation,
+      panel,
+      controls,
+      key,
+      channelLabels,
+      polarStates,
+      resolved: resolveSnapshot(key, {
+        withMaxHold:
+          controls.vectorscopeMode === "polarLevel" && controls.vectorscopePolarLevelMaxHold,
+      }),
+    });
+  }
   const result = vectorscopeResultsByKey?.[key];
   if (!result) return null;
-  const controls = normalizePanelControls(effectivePanelControls ?? DEFAULT_PANEL_CONTROLS);
   const px = Number.isFinite(result.pairX) ? result.pairX : (controls.vectorscopePair?.x ?? 0);
   const py = Number.isFinite(result.pairY) ? result.pairY : (controls.vectorscopePair?.y ?? 1);
   const marker =

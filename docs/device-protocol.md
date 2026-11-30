@@ -217,14 +217,15 @@ per absolute-time bucket (whole 40 ms periods, at most one bucket per ridge), pl
 each ridge at its own time; heights converted from the rows' colour steps; Surface smoothed along
 frequency and time as the desktop's Surface and sunk into the floor at the oldest end, closed down
 to the floor line at its edges. It draws Lines without anti-aliasing and Surface behind a floating
-horizon rather than as a mesh, and does not draw the 3D grid or axis labels yet. A full-screen 3D
+horizon rather than as a mesh, without anti-aliasing. `floorGrid` draws the floor and its axis names
+(`colors.floorGrid`, `colors.axisLabel`). In a Snapshot the selected ridge takes `colors.selection`. A full-screen 3D
 scene redraws at about 7–8 frames a second: building it on the other core made the panel lose
 sync (PSRAM bandwidth), so it is built between redraws.
 
 Waveform controls: `orientation` (the display draws `right-to-left` and `left-to-right` so far),
-`windowSec`, `offsetSec` and `timeTicks` as the Loudness panel's, and `colors` {`trace`}, the Snapshot
-variant in a Snapshot. Lanes follow the Config's `channels`. Frequency Color and Centroid are not
-drawn yet. The envelope travels as PanelRows.
+`windowSec`, `offsetSec` and `timeTicks` as the Loudness panel's, `frequencyColor` and `centroid`,
+whether each is on, and `colors` {`trace`, `centroid`}, the trace's Snapshot variant in a Snapshot.
+Lanes follow the Config's `channels`. The envelope travels as PanelRows.
 
 Axis ticks: panels with a value or frequency axis (Level Meter, Loudness, Spectrum, Stereo Map,
 Spectrogram) carry `valueTicks` and `freqTicks`, each `[{v, label}]`, the ticks the desktop panel
@@ -258,13 +259,14 @@ drag becomes one update.
 
 ### State
 
-| Key | Name       | Type | Meaning                                                                                |
-| --- | ---------- | ---- | -------------------------------------------------------------------------------------- |
-| 0   | generation | uint | Increments on Clear, on entering, moving or leaving a Snapshot, and on a source change |
-| 1   | running    | bool | Transport running                                                                      |
-| 2   | elapsedMs  | uint | Transport duration when sent; while running the display adds its own elapsed time      |
-| 3   | view       | uint | 0 Live, 1 Snapshot                                                                     |
-| 5   | snapshotMs | uint | The Snapshot's position, shown in place of the running clock                           |
+| Key | Name          | Type | Meaning                                                                            |
+| --- | ------------- | ---- | ---------------------------------------------------------------------------------- |
+| 0   | generation    | uint | Increments on Clear, a source change and a new history; a Snapshot keeps it        |
+| 1   | running       | bool | Transport running                                                                  |
+| 2   | elapsedMs     | uint | Transport duration when sent; while running the display adds its own elapsed time  |
+| 3   | view          | uint | 0 Live, 1 Snapshot                                                                 |
+| 5   | snapshotMs    | uint | The Snapshot's position, shown in place of the running clock                       |
+| 6   | selectionRows | uint | Where a Snapshot stands, in meter-history rows before the newest; absent when Live |
 
 The display shows the clock as `HH:MM:SS`, like the desktop, and `Ready` while stopped. A new
 generation blanks every reading until a Measure of that generation arrives, so readings from
@@ -281,8 +283,10 @@ before a Clear never reappear, even when a frame was already on its way.
 | 4   | status     | map uint → uint          | Loudness Profile status of judged stats only: 0 pending, 1 ok, 2 warn, 3 fail |
 | 5   | panels     | map uint → map           | Reserved, empty: per-panel values travel as PanelData                         |
 
-PLVS sends what this Workbench displays, so a Snapshot sends the Snapshot's readings. While
-stopped PLVS sends no Measure and the display keeps the last one. A 2-channel Measure is about
+PLVS sends what this Workbench displays, so a Snapshot sends the Snapshot's readings, and PanelData
+from the frozen history. A Snapshot sends no new rows; on return to Live the rows since follow. History
+panels draw a dashed selection line at `selectionRows`, in their `colors.selection`. While
+stopped, or in a Snapshot, PLVS repeats the last Measure and PanelData every second. A 2-channel Measure is about
 120 bytes, roughly 7 KiB/s at 60 a second.
 
 ### History
@@ -457,7 +461,10 @@ columns between them.
 Waveform rows are the panel's own buckets (`sliceWaveformSubHistory` over the meter history at the
 panel's window): one row per pixel column of the panel's plot on the display (its frame width less
 52 px), holding each channel's min and max as signed bytes, ±127 being full scale, so `rowBytes`
-is twice the channel count (at most 8 channels). A row's sequence number is the bucket's absolute
+is twice the channel count (at most 8 channels). With `frequencyColor` or `centroid` on, each channel
+has three bytes more, and `rowBytes` is five times the channel count: the bucket's colour (RGB565,
+little-endian) and its centroid's height, `1` at the lane's top to `255` at its bottom, `0` for none.
+PLVS then sends the last few buckets again too, as their spectral readings may come later. A row's sequence number is the bucket's absolute
 index: bucket `k` always covers the same history, so the display puts it in column `k mod width`
 and the envelope scrolls by whole columns. Rows carry no `times`. The newest bucket is usually
 still filling, so PLVS sends it again with each new history row until a later bucket starts; the

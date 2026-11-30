@@ -81,8 +81,8 @@ export function rgb565(css) {
  *   frequencyViewport?: Record<string, any> | null,
  *   stereoMapResultsByKey?: Record<string, any> | null,
  *   themeColors: Record<string, any>,
- *   snapshot?: boolean,
- * }} input
+ *   resolveSnapshot?: ((key: string, mode: string, range: object, options?: object) => any) | null,
+ * }} input `resolveSnapshot` while a Snapshot is shown; a Snapshot without a row blanks the panel
  */
 export function buildDeviceStereoMap({
   generation,
@@ -91,19 +91,29 @@ export function buildDeviceStereoMap({
   frequencyViewport = null,
   stereoMapResultsByKey,
   themeColors,
-  snapshot = false,
+  resolveSnapshot = null,
 }) {
   const controls = normalizePanelControls(effectivePanelControls ?? DEFAULT_PANEL_CONTROLS);
   // As the panel keys its result: from the channels the source has, not only those requested.
-  const row = stereoMapResultsByKey?.[stereoMapRequestKeyFromControls(effectivePanelControls)];
-  const centers = row?.bandCentersHz;
-  if (!Array.isArray(centers) || centers.length < 2 || row?.pl?.length !== centers.length) {
-    return null;
-  }
+  const key = stereoMapRequestKeyFromControls(effectivePanelControls);
   const mode = controls.stereoMapMode;
   const range = stereoMapRangeForMode(mode, controls);
-  const { points } = deriveStereoMapRow(mode, row, range);
-  const colors = resolveColors(themeColors, snapshot ? "snap" : "live");
+  let centers;
+  let points;
+  if (resolveSnapshot) {
+    const resolved = resolveSnapshot(key, mode, range, {});
+    centers = resolved?.missing ? null : resolved?.bandCentersHz;
+    points = resolved?.derived?.points;
+  } else {
+    const row = stereoMapResultsByKey?.[key];
+    centers = row?.bandCentersHz;
+    if (centers && row.pl?.length === centers.length)
+      points = deriveStereoMapRow(mode, row, range)?.points;
+  }
+  if (!centers || !points || centers.length < 2) {
+    return resolveSnapshot ? { type: "panelData", generation, panel, data: {}, curves: {} } : null;
+  }
+  const colors = resolveColors(themeColors, resolveSnapshot ? "snap" : "live");
   const span = range.upperBound - range.lowerBound;
   const value = new Array(points.length);
   const alpha = new Array(points.length);
@@ -181,6 +191,7 @@ function holdBytes(values, count, range) {
  *   getHistory: (key: string) => any,
  *   holds: ReturnType<typeof createStereoMapHolds>,
  *   nowMs: number,
+ *   resolveSnapshot?: ((key: string, mode: string, range: object, options?: object) => any) | null,
  * }} input `getHistory` as the panel reads its history (getStereoMapHistoryForKey)
  */
 export function buildDeviceStereoMapHold({
@@ -192,6 +203,7 @@ export function buildDeviceStereoMapHold({
   getHistory,
   holds,
   nowMs,
+  resolveSnapshot = null,
 }) {
   const controls = normalizePanelControls(effectivePanelControls ?? DEFAULT_PANEL_CONTROLS);
   if (!controls.stereoMapHold) {
@@ -201,11 +213,19 @@ export function buildDeviceStereoMapHold({
   const last = holds.get(panel);
   if (last && nowMs - last.checkedMs < HOLD_CHANGE_MS) return null;
   const key = stereoMapRequestKeyFromControls(effectivePanelControls);
-  const centers = stereoMapResultsByKey?.[key]?.bandCentersHz;
-  if (!Array.isArray(centers) || centers.length < 2) return null;
   const mode = controls.stereoMapMode;
   const range = stereoMapRangeForMode(mode, controls);
-  const held = getHistory(key)?.liveHoldValues()?.[mode] ?? null;
+  let centers;
+  let held;
+  if (resolveSnapshot) {
+    const resolved = resolveSnapshot(key, mode, range, { withHold: true });
+    centers = resolved?.bandCentersHz ?? [];
+    held = resolved?.missing ? null : resolved?.hold;
+  } else {
+    centers = stereoMapResultsByKey?.[key]?.bandCentersHz;
+    if (!centers || centers.length < 2) return null;
+    held = getHistory(key)?.liveHoldValues()?.[mode] ?? null;
+  }
   // Position holds both extremes; every other mode one.
   const both = mode === STEREO_MAP_MODES.POSITION;
   const curves = {
@@ -213,17 +233,19 @@ export function buildDeviceStereoMapHold({
     ...(both ? { holdB: holdBytes(held?.minimum, centers.length, range) } : {}),
   };
   const freq = stereoMapFrequencyRange(controls, frequencyViewport);
+  // Without bands (a Snapshot with no row) an empty hold clears the last one.
+  const x =
+    centers.length < 2
+      ? [0, 1]
+      : [
+          logFraction(centers[0], freq.min, freq.max),
+          logFraction(centers[centers.length - 1], freq.min, freq.max),
+        ];
   const message = {
     type: "panelData",
     generation,
     panel,
-    data: {
-      x: [
-        logFraction(centers[0], freq.min, freq.max),
-        logFraction(centers[centers.length - 1], freq.min, freq.max),
-      ],
-      range: [range.lowerBound, range.upperBound],
-    },
+    data: { x, range: [range.lowerBound, range.upperBound] },
     curves,
   };
   const text = JSON.stringify(message);

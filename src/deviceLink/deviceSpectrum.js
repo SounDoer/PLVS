@@ -113,6 +113,31 @@ export function createSpectrumPeaks() {
 }
 
 /**
+ * What the panel draws: the live result for its key, or in a Snapshot the retained row
+ * (`resolveSpectrumSnapshotForKey`). `identity` changes with the curve.
+ */
+function spectrumSource(key, spectrumResultsByKey, resolveSnapshot, withMaxHold) {
+  if (!resolveSnapshot) {
+    const result = spectrumResultsByKey?.[key] ?? null;
+    return { result, identity: result, maxHold: null };
+  }
+  const { missing, data, maxHold } = resolveSnapshot(key, { withMaxHold }) ?? { missing: true };
+  if (missing || !data?.bands?.length) return { result: null, identity: null, maxHold: null };
+  return {
+    result: {
+      bandCentersHz: data.bands.map((band) => band.fCenter),
+      smoothDb: data.dbList,
+      smoothDbB: data.dbListB?.length ? data.dbListB : null,
+      // No decaying peaks in history: the fill sits under the curve.
+      peakDb: null,
+      peakDbB: null,
+    },
+    identity: data,
+    maxHold: maxHold ?? null,
+  };
+}
+
+/**
  * Advances a panel's Peak Labels by one displayed frame, as the panel does. Call for every one,
  * sent or not: the average the peaks are found on runs per displayed frame.
  * @param {{
@@ -121,6 +146,7 @@ export function createSpectrumPeaks() {
  *   frequencyViewport?: Record<string, any> | null,
  *   spectrumResultsByKey?: Record<string, any> | null,
  *   peaks: ReturnType<typeof createSpectrumPeaks>,
+ *   resolveSnapshot?: ((key: string, options?: object) => any) | null,
  * }} input
  */
 export function trackDeviceSpectrumPeaks({
@@ -129,13 +155,22 @@ export function trackDeviceSpectrumPeaks({
   frequencyViewport = null,
   spectrumResultsByKey,
   peaks,
+  resolveSnapshot = null,
 }) {
   const controls = normalizePanelControls(effectivePanelControls ?? DEFAULT_PANEL_CONTROLS);
-  const result =
-    spectrumResultsByKey?.[spectrumRequestKeyFromControls(effectivePanelControls)] ?? null;
+  if (!controls.spectrumPeakLabels) {
+    peaks.delete(panel);
+    return;
+  }
+  const { result, identity } = spectrumSource(
+    spectrumRequestKeyFromControls(effectivePanelControls),
+    spectrumResultsByKey,
+    resolveSnapshot,
+    false
+  );
   const centers = result?.bandCentersHz;
   const smooth = result?.smoothDb;
-  if (!controls.spectrumPeakLabels || !centers?.length || smooth?.length !== centers.length) {
+  if (!centers?.length || smooth?.length !== centers.length) {
     peaks.delete(panel);
     return;
   }
@@ -144,11 +179,11 @@ export function trackDeviceSpectrumPeaks({
     result: null,
     bands: [],
   };
-  if (state.result === result) return;
+  if (state.result === identity) return;
   if (state.bands.length !== centers.length || state.bands[0].fCenter !== centers[0]) {
     state.bands = Array.from(centers, (fCenter) => ({ fCenter }));
   }
-  state.result = result;
+  state.result = identity;
   const range = spectrumFrequencyRange(controls, frequencyViewport);
   updateSpectrumPeakTracker(state.tracker, {
     bands: state.bands,
@@ -199,7 +234,8 @@ function peakLabelFields(state, line, range, min, max, plot) {
  *   holds: ReturnType<typeof createSpectrumHolds>,
  *   peaks?: ReturnType<typeof createSpectrumPeaks> | null,
  *   plot?: { width: number, height: number },
- * }} input
+ *   resolveSnapshot?: ((key: string, options?: object) => any) | null,
+ * }} input `resolveSnapshot` while a Snapshot is shown; a Snapshot without a row blanks the panel
  */
 export function buildDeviceSpectrum({
   generation,
@@ -210,11 +246,18 @@ export function buildDeviceSpectrum({
   holds,
   peaks = null,
   plot = { width: 0, height: 0 },
+  resolveSnapshot = null,
 }) {
   const controls = normalizePanelControls(effectivePanelControls ?? DEFAULT_PANEL_CONTROLS);
   // As the panel keys its result: from the channels the source has, not only those requested.
   const key = spectrumRequestKeyFromControls(effectivePanelControls);
-  const result = spectrumResultsByKey?.[key];
+  const mode = controls.spectrumMaxMode;
+  const { result, maxHold } = spectrumSource(
+    key,
+    spectrumResultsByKey,
+    resolveSnapshot,
+    mode === "hold"
+  );
   const centers = result?.bandCentersHz;
   const smooth = result?.smoothDb;
   if (
@@ -223,7 +266,9 @@ export function buildDeviceSpectrum({
     smooth.length !== centers.length ||
     centers.length < 2
   ) {
-    return null;
+    if (!resolveSnapshot) return null;
+    holds.drop(panel);
+    return { type: "panelData", generation, panel, data: {}, curves: {} };
   }
   const min = controls.spectrumYMinDb;
   const max = controls.spectrumYMaxDb;
@@ -258,17 +303,19 @@ export function buildDeviceSpectrum({
   };
   addLine("line", line);
   addLine("lineB", lineB);
-  const mode = controls.spectrumMaxMode;
   if (mode === "decay") {
     addFill("fill", tilt(result.peakDb));
     addFill("fillB", tilt(result.peakDbB));
+  } else if (mode === "hold" && resolveSnapshot) {
+    addFill("fill", tilt(maxHold?.dbList));
+    addFill("fillB", tilt(maxHold?.dbListB));
   } else if (mode === "hold") {
     const held = holds.fold(panel, `${key}|${generation}`, line, lineB);
     addFill("fill", held.a);
     addFill("fillB", held.b);
   }
-  // The panel drops its hold whenever Max is not Hold.
-  if (mode !== "hold") holds.drop(panel);
+  // The panel drops its live hold in a Snapshot and whenever Max is not Hold.
+  if (mode !== "hold" || resolveSnapshot) holds.drop(panel);
   const labels = peakLabelFields(peaks?.get(panel), line, range, min, max, plot);
   if (labels) {
     curves.peaks = labels.bytes;

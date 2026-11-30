@@ -56,16 +56,28 @@ export const THEME_ROLE_COLORS = Object.freeze({
   statusFail: "var(--ui-stats-critical-value)",
 });
 
-/** The level colours `[data-history]` in index.css replaces, and their replacements. */
-const LEVEL_VARIABLE = /--ui-(?:level-(safe|warning|critical)|meter-gradient-(bottom|mid|top))\b/;
+/** The variables `[data-history]` in index.css replaces for a Snapshot, beyond the `-snap` traces. */
+const HISTORY_VARIABLE =
+  /--ui-(level-(?:safe|warning|critical)|stats-(?:warning|critical)-value|vectorscope-correlation-(?:safe|warning|critical))\b(?!-)/;
+const GRADIENT_VARIABLE = /--ui-meter-gradient-(bottom|mid|top)\b(?!-)/;
 const GRADIENT_LEVELS = Object.freeze({ bottom: "safe", mid: "warning", top: "critical" });
+
 /**
- * @param {string} _match
- * @param {string | undefined} level
- * @param {string | undefined} stop
+ * A resolver that takes the history colours, as the desktop's Snapshot surface does.
+ * @param {(css: string) => number} resolveColor
+ * @returns {(css: string) => number}
  */
-function historyLevelVariable(_match, level, stop) {
-  return `--ui-level-${level ?? GRADIENT_LEVELS[stop]}-history`;
+export function historyColorResolver(resolveColor) {
+  return (css) =>
+    resolveColor(
+      css
+        .replace(HISTORY_VARIABLE, "--ui-$1-history")
+        .replace(
+          GRADIENT_VARIABLE,
+          (/** @type {string} */ _match, /** @type {string} */ stop) =>
+            `--ui-level-${GRADIENT_LEVELS[stop]}-history`
+        )
+    );
 }
 
 function reading(value) {
@@ -89,20 +101,12 @@ export const DEVICE_MODULES = Object.freeze(
 /**
  * A Level Meter panel's controls for the display, prepared from its PLVS controls: the active
  * mode's range, the bar colours exactly as the desktop draws them, and the text colours of its
- * readouts and scale marker. A Snapshot uses the history colours, as `[data-history]` does.
+ * readouts and scale marker.
  * @param {object} panelControls
  * @param {object | null} profileDocument
  * @param {(css: string) => number} resolveColor
- * @param {boolean} [snapshot]
  */
-export function levelMeterDeviceControls(
-  panelControls,
-  profileDocument,
-  resolveColor,
-  snapshot = false
-) {
-  const resolveLevel = (/** @type {string} */ css) =>
-    resolveColor(snapshot ? css.replace(LEVEL_VARIABLE, historyLevelVariable) : css);
+export function levelMeterDeviceControls(panelControls, profileDocument, resolveColor) {
   const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
   const mode = controls.levelMeterMode;
   const loudness = mode === "momentary" || mode === "shortTerm";
@@ -123,7 +127,7 @@ export function levelMeterDeviceControls(
     fillKind: fill.kind,
     fill: fill.stops.map(({ db, color }) => ({
       db: Number.isFinite(db) ? db : null,
-      color: resolveLevel(color),
+      color: resolveColor(color),
     })),
     readoutColor: resolveColor("var(--ui-text-annotation)"),
     // By deviceLevelMeter's `markerColor`: accent, neutral, warning, critical.
@@ -132,7 +136,7 @@ export function levelMeterDeviceControls(
       "var(--foreground)",
       "var(--ui-level-warning)",
       "var(--ui-level-critical)",
-    ].map(resolveLevel),
+    ].map(resolveColor),
     playbackMax: Boolean(controls.levelMeterPlaybackMax),
     floatingValue: Boolean(controls.levelMeterValueMarker),
     tpMaxMarker: Boolean(controls.levelMeterTpMaxMarker),
@@ -200,18 +204,21 @@ export function loudnessDeviceControls(
  *   getTimeViewport?: (panelId: string) => Record<string, any> | null,
  *   getFrequencyViewport?: (panelId: string) => Record<string, any> | null,
  *   profileDocument?: Record<string, any> | null,
- *   spectrogramInks?: { lines?: string, surface?: string } | null,
+ *   spectrogramInks?: { lines?: string, surface?: string, grid?: string, axisLabel?: string } | null,
  *   frameSizes?: Map<number, { width: number, height: number }> | null,
  *   getPublishedTicks?: (panelId: string) => import("../lib/panelAxisTicks.js").PanelAxisTicks | null,
  *   stereoMapGridColor?: string | null,
  *   stereoMapHoldColor?: string | null,
+ *   waveformCentroidColor?: string | null,
  *   snapshot?: boolean,
+ *   historyColors?: boolean,
+ *   selectionColors?: { spectrogram?: string | null, waveform?: string | null },
  *   notice?: string | null,
  * }} input
  */
 export function buildDeviceConfig({
   revision,
-  resolveColor,
+  resolveColor: resolveLive,
   channelLabels,
   layout,
   getControls,
@@ -223,9 +230,13 @@ export function buildDeviceConfig({
   getPublishedTicks = () => null,
   stereoMapGridColor = null,
   stereoMapHoldColor = null,
+  waveformCentroidColor = null,
   snapshot = false,
+  historyColors = false,
+  selectionColors = {},
   notice = null,
 }) {
+  const resolveColor = historyColors ? historyColorResolver(resolveLive) : resolveLive;
   const theme = Object.fromEntries(
     Object.entries(THEME_ROLE_COLORS).map(([role, css]) => [role, resolveColor(css)])
   );
@@ -236,12 +247,7 @@ export function buildDeviceConfig({
   const panels = layout.panels.map(({ id, panelId, moduleId, title }) => {
     let controls = {};
     if (moduleId === "levelMeter") {
-      controls = levelMeterDeviceControls(
-        getControls(panelId),
-        profileDocument,
-        resolveColor,
-        snapshot
-      );
+      controls = levelMeterDeviceControls(getControls(panelId), profileDocument, resolveColor);
     } else if (moduleId === "stats") {
       controls = statsDeviceControls(getControls(panelId));
     } else if (moduleId === "loudness") {
@@ -265,7 +271,8 @@ export function buildDeviceConfig({
         getControls(panelId),
         getTimeViewport(panelId),
         resolveColor,
-        snapshot
+        snapshot,
+        waveformCentroidColor
       );
     } else if (moduleId === "vectorscope") {
       controls = vectorscopeDeviceControls(getControls(panelId), resolveColor, snapshot);
@@ -283,6 +290,10 @@ export function buildDeviceConfig({
         resolveColor,
         snapshot
       );
+    }
+    if (["loudness", "spectrogram", "waveform"].includes(moduleId)) {
+      const selection = resolveColor(selectionColors[moduleId] ?? "var(--ui-loudness-selection)");
+      controls = { ...controls, colors: { ...(controls.colors ?? {}), selection } };
     }
     // The ticks the desktop panel shows, thinned only where they would collide on the display,
     // and its grid when the panel's Grid is on.
@@ -315,9 +326,16 @@ export function buildDeviceConfig({
 }
 
 /**
- * @param {{ generation: number, running: boolean, elapsedMs: number, snapshotMs?: number | null }} input
+ * @param {{ generation: number, running: boolean, elapsedMs: number, snapshotMs?: number | null, selectionRows?: number | null }} input
+ *   `selectionRows`: how many meter-history rows before the newest the Snapshot stands
  */
-export function buildDeviceState({ generation, running, elapsedMs, snapshotMs = null }) {
+export function buildDeviceState({
+  generation,
+  running,
+  elapsedMs,
+  snapshotMs = null,
+  selectionRows = null,
+}) {
   const snapshot = Number.isFinite(snapshotMs);
   return {
     type: "state",
@@ -326,6 +344,7 @@ export function buildDeviceState({ generation, running, elapsedMs, snapshotMs = 
     elapsedMs: Math.max(0, Math.round(elapsedMs || 0)),
     view: snapshot ? 1 : 0,
     snapshotMs: snapshot ? Math.max(0, Math.round(snapshotMs)) : null,
+    ...(Number.isFinite(selectionRows) && selectionRows >= 0 ? { selectionRows } : {}),
   };
 }
 

@@ -13,6 +13,7 @@
  */
 import { buildAdaptiveDbTicks, buildAdaptiveFreqTicks } from "../config/scales.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
+import { panelOrientation } from "../math/panelOrientation.js";
 import { stereoMapYTicks } from "../math/stereoMapMath.js";
 
 export const CHART_INSET_X = 40 + 12;
@@ -23,6 +24,30 @@ const METER_INSET_ALONG_HORIZONTAL = 36 + 12;
 const LABEL_HEIGHT_PX = 14;
 /** About one character's width of the display's 12 px font, for labels along an axis. */
 const LABEL_CHAR_PX = 7;
+
+/**
+ * Whether a history panel's time runs up or down the plot, and its values across it. The 3D
+ * Spectrogram keeps time across whatever its orientation, as on the desktop.
+ * @param {string} moduleId
+ * @param {Record<string, any>} controls device controls
+ */
+function verticalTime(moduleId, controls) {
+  if (moduleId === "spectrogram" && controls.mode !== "heatmap") return false;
+  return panelOrientation(controls.orientation).vertical;
+}
+
+/**
+ * The length, in display pixels, of a history panel's time axis; undefined without a frame.
+ * @param {string} moduleId
+ * @param {Record<string, any>} controls device controls (`orientation`, `mode`)
+ * @param {{ width: number, height: number } | undefined} size the panel's frame on the display
+ */
+export function deviceTimeExtent(moduleId, controls, size) {
+  if (!size) return undefined;
+  return verticalTime(moduleId, controls)
+    ? size.height - CHART_INSET_Y
+    : size.width - CHART_INSET_X;
+}
 
 /** `{v, lb}` ticks as the display reads them, value and label. */
 function deviceTicks(ticks) {
@@ -106,7 +131,11 @@ export function deviceAxisTicks(
     };
   }
   if (moduleId === "loudness") {
-    return { valueTicks: values(plotH, buildAdaptiveDbTicks(range.min, range.max, plotH)) };
+    const across = verticalTime(moduleId, controls);
+    const length = across ? plotW : plotH;
+    return {
+      valueTicks: values(length, buildAdaptiveDbTicks(range.min, range.max, length), across),
+    };
   }
   if (moduleId === "spectrum") {
     return {
@@ -135,8 +164,9 @@ export function deviceAxisTicks(
     };
   }
   if (moduleId === "spectrogram") {
-    // The frequency axis runs up the plot, in 2D and 3D.
-    return { freqTicks: freqs(plotH, false) };
+    // The frequency axis runs up the plot, or across it when time runs vertically.
+    const across = verticalTime(moduleId, controls);
+    return { freqTicks: freqs(across ? plotW : plotH, across) };
   }
   return {};
 }

@@ -12,7 +12,7 @@ const history = (count) =>
     waveformMin: [-i / 100, -i / 200],
     waveformMax: [i / 100, i / 200],
   }));
-const build = (rows, streams, { frameWidth = 152, windowSec = 10, layoutRevision = 0 } = {}) =>
+const build = (rows, streams, { timeExtent = 100, windowSec = 10, layoutKey = 0 } = {}) =>
   buildDeviceWaveformRows({
     generation: 1,
     panel: 4,
@@ -20,10 +20,60 @@ const build = (rows, streams, { frameWidth = 152, windowSec = 10, layoutRevision
     history: rows,
     channelCount: 2,
     streams,
-    layoutRevision,
-    frameWidth,
+    layoutKey,
+    timeExtent,
   });
 const byte = (v) => Math.round(v * 127) & 0xff;
+
+describe("Frequency Color and Centroid", () => {
+  const themeColors = {
+    frequencyLow: "#ff0000",
+    frequencyMid: "#00ff00",
+    frequencyHigh: "#0000ff",
+    frequencyNeutral: "#000000",
+  };
+  // One spectral row per meter row, loud and tonal at 20 Hz on the left, silent on the right.
+  const visual = (count) =>
+    Array.from({ length: count }, (_, i) => ({
+      timestampMs: 1000 + 100 * i,
+      dominantFrequencyHz: [20, 0],
+      spectralCentroidHz: [20, 0],
+      tonality: [1, 0],
+    }));
+  const spectral = (rows, streams, panelControls) =>
+    buildDeviceWaveformRows({
+      generation: 1,
+      panel: 4,
+      panelControls: { historyWindowSec: 10, ...panelControls },
+      history: rows,
+      channelCount: 2,
+      streams,
+      timeExtent: 100,
+      visualHistory: visual(rows.length),
+      themeColors,
+    });
+
+  it("adds each channel's colour and centroid height", () => {
+    const both = { waveformFrequencyColor: true, waveformCentroid: true };
+    const [, past] = spectral(history(20), createWaveformStreams(), both);
+    expect(past.rowBytes).toBe(10);
+    // Red in RGB565 and the lane's bottom; then the neutral colour and no centroid.
+    expect(past.rows.slice(2, 5)).toEqual([0x00, 0xf8, 255]);
+    expect(past.rows.slice(7, 10)).toEqual([0, 0, 0]);
+  });
+
+  it("leaves out whichever is off", () => {
+    const [, past] = spectral(history(20), createWaveformStreams(), { waveformCentroid: true });
+    expect(past.rows.slice(2, 5)).toEqual([0, 0, 255]);
+  });
+
+  it("sends the last few buckets again, as their spectral rows may come later", () => {
+    const streams = createWaveformStreams();
+    const on = { waveformFrequencyColor: true };
+    spectral(history(20), streams, on);
+    expect(spectral(history(21), streams, on)[0].seqs).toEqual([16, 17, 18, 19, 20]);
+  });
+});
 
 describe("buildDeviceWaveformRows", () => {
   it("sends the newest bucket, then backfills the window newest first", () => {
@@ -54,9 +104,9 @@ describe("buildDeviceWaveformRows", () => {
   it("keeps bucket numbers when several rows share a column", () => {
     // 50 px plot over 100 rows: two rows per bucket, bucket k covering rows 2k and 2k+1.
     const streams = createWaveformStreams();
-    const [live] = build(history(21), streams, { frameWidth: 102 });
+    const [live] = build(history(21), streams, { timeExtent: 50 });
     expect(live.seqs).toEqual([10]);
-    const [next] = build(history(22), streams, { frameWidth: 102 });
+    const [next] = build(history(22), streams, { timeExtent: 50 });
     // Row 21 completes bucket 10.
     expect(next.seqs).toEqual([10]);
     expect(next.rows.slice(0, 2)).toEqual([byte(-0.21), byte(0.21)]);
@@ -65,10 +115,10 @@ describe("buildDeviceWaveformRows", () => {
   it("starts a new epoch when the plot width or the layout changes", () => {
     const streams = createWaveformStreams();
     const [first] = build(history(20), streams);
-    const [wider, widerPast] = build(history(20), streams, { frameWidth: 252 });
+    const [wider, widerPast] = build(history(20), streams, { timeExtent: 200 });
     expect(wider.epoch).not.toBe(first.epoch);
     expect(widerPast.backfill).toBe(true);
-    const [relaid] = build(history(20), streams, { frameWidth: 252, layoutRevision: 2 });
+    const [relaid] = build(history(20), streams, { timeExtent: 200, layoutKey: 2 });
     expect(relaid.epoch).not.toBe(wider.epoch);
   });
 });
@@ -83,7 +133,7 @@ describe("buildDeviceWaveformRows scrolled back", () => {
       history: history(20),
       channelCount: 2,
       streams: createWaveformStreams(),
-      frameWidth: 152,
+      timeExtent: 100,
     });
     // Five rows back from row 19: the newest bucket shown is row 14's.
     expect(live.seqs).toEqual([14]);

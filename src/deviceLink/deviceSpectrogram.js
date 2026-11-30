@@ -31,8 +31,6 @@ import { deviceHistoryWindow } from "./deviceHistoryWindow.js";
 export const SPECTROGRAM_BINS = 256;
 /** Columns assumed when the panel's plot width is unknown: more than the display has. */
 export const SPECTROGRAM_BACKFILL_COLUMNS = 800;
-/** The display's plot is its frame less the frequency scale and margins (firmware `spectrogram.cpp`). */
-const PLOT_INSET_X = 40 + 12;
 
 /**
  * A Spectrogram panel's controls for the display: what it needs to place and label the rows.
@@ -40,8 +38,9 @@ const PLOT_INSET_X = 40 + 12;
  * @param {Record<string, any> | null} timeViewport `resolveAxisViewport(state, id, "time")`
  * @param {Record<string, any> | null} frequencyViewport `resolveAxisViewport(state, id, "frequency")`
  * @param {(css: string) => number} [resolveColor]
- * @param {{ lines?: string, surface?: string } | null} [inks] the Theme's monochrome 3D inks
- *   (`selectSpectrogramCanvasTheme`: `ink`, `surfaceInk`), which have no CSS variable
+ * @param {{ lines?: string, surface?: string, grid?: string, axisLabel?: string } | null} [inks]
+ *   the Theme's monochrome 3D inks and 3D grid and label colours (`selectSpectrogramCanvasTheme`),
+ *   which have no CSS variable
  */
 export function spectrogramDeviceControls(
   panelControls,
@@ -68,7 +67,10 @@ export function spectrogramDeviceControls(
     heightGain: controls.spectrogram3dHeightGain,
     azimuthDeg: controls.spectrogram3dAzimuthDeg,
     elevationDeg: controls.spectrogram3dElevationDeg,
+    floorGrid: Boolean(controls.spectrogram3dFloor),
     colors: {
+      floorGrid: inks?.grid && resolveColor ? resolveColor(inks.grid) : null,
+      axisLabel: inks?.axisLabel && resolveColor ? resolveColor(inks.axisLabel) : null,
       ink: inks?.lines && resolveColor ? resolveColor(inks.lines) : null,
       surfaceInk: inks?.surface && resolveColor ? resolveColor(inks.surface) : null,
     },
@@ -86,14 +88,21 @@ function spectrogramFrequencyRange(controls, frequencyViewport) {
   };
 }
 
+// Never repeated, so that a display cannot take a new connection's epoch for one it still shows.
+let nextEpoch = Math.floor(Date.now() / 1000) % 0x3fffffff;
+
 /**
  * Each Spectrogram panel's stream: its epoch, the identity of what its rows encode, the last row
  * sent and the palette last sent.
  */
 export function createSpectrogramStreams() {
   const streams = new Map();
-  let nextEpoch = 1;
   return {
+    /** Forgets panels no longer shown, whose images the display drops. */
+    keep(panelIds) {
+      const shown = new Set(panelIds);
+      for (const id of streams.keys()) if (!shown.has(id)) streams.delete(id);
+    },
     get(panelId, identity) {
       const previous = streams.get(panelId);
       if (previous && previous.identity === identity) return previous;
@@ -148,8 +157,8 @@ function encodeRow(row, lookup, floor) {
  *   masterHistory?: any,
  *   paletteStops?: any,
  *   streams: ReturnType<typeof createSpectrogramStreams>,
- *   layoutRevision?: number,
- *   frameWidth?: number,
+ *   layoutKey?: string | number,
+ *   timeExtent?: number,
  * }} input
  */
 export function buildDeviceSpectrogramRows({
@@ -162,8 +171,8 @@ export function buildDeviceSpectrogramRows({
   masterHistory = null,
   paletteStops = null,
   streams,
-  layoutRevision = 0,
-  frameWidth = undefined,
+  layoutKey = 0,
+  timeExtent = undefined,
 }) {
   const controls = normalizePanelControls(effectivePanelControls ?? DEFAULT_PANEL_CONTROLS);
   // As the panel keys its history: from the channels the source has, not only those requested.
@@ -175,11 +184,11 @@ export function buildDeviceSpectrogramRows({
   const tilt = controls.spectrumTiltDbPerOctave;
   const range = spectrogramFrequencyRange(controls, frequencyViewport);
   const { windowSec, offsetSamples } = deviceHistoryWindow(effectivePanelControls, timeViewport);
-  // Each Config rebuilds the display's charts, and a layout change can give this panel another
-  // id with a stale queue on the display, so every layout revision starts a new epoch: the window
-  // is backfilled whole (at most about 800 rows) instead of replayed from what the display kept.
+  // The display keeps a 2D image across Configs that leave the panel, its plot and its window as
+  // they are, which `layoutKey` names; any other layout starts a new epoch, and the window is
+  // backfilled whole (at most about 800 rows) instead of replayed from the rows the display kept.
   const identity = [
-    layoutRevision,
+    layoutKey,
     key,
     generation,
     floor,
@@ -214,8 +223,8 @@ export function buildDeviceSpectrogramRows({
   const periodMs =
     Number.isFinite(span) && span > 0 ? span / (history.length - 1) : VISUAL_HIST_SAMPLE_SEC * 1000;
   const windowRows = Math.max(1, Math.ceil((windowSec * 1000) / periodMs));
-  const columns = Number.isFinite(frameWidth)
-    ? Math.max(1, Math.round(frameWidth - PLOT_INSET_X))
+  const columns = Number.isFinite(timeExtent)
+    ? Math.max(1, Math.round(timeExtent))
     : SPECTROGRAM_BACKFILL_COLUMNS;
   const encode = (seqs) => {
     const rows = [];

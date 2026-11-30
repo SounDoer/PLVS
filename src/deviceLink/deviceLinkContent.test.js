@@ -6,6 +6,7 @@ import {
   buildDeviceHistory,
   buildDeviceMeasure,
   buildDeviceState,
+  historyColorResolver,
   planDeviceAction,
 } from "./deviceLinkContent.js";
 import { LEVEL_METER_GRADIENT_COLORS } from "../lib/levelMeterColors.js";
@@ -267,6 +268,25 @@ describe("buildDeviceState", () => {
     expect(
       buildDeviceState({ generation: 3, running: true, elapsedMs: 9000, snapshotMs: 4000 })
     ).toMatchObject({ view: 1, snapshotMs: 4000 });
+  });
+
+  it("carries where a Snapshot stands in the history", () => {
+    const at = { generation: 3, running: true, elapsedMs: 0, snapshotMs: 4000 };
+    expect(buildDeviceState({ ...at, selectionRows: 12 }).selectionRows).toBe(12);
+    expect(buildDeviceState(at)).not.toHaveProperty("selectionRows");
+  });
+});
+
+describe("historyColorResolver", () => {
+  it("takes the colours the Snapshot surface takes, and leaves others", () => {
+    const resolve = historyColorResolver(/** @type {any} */ ((css) => css));
+    expect(resolve("var(--ui-level-warning)")).toBe("var(--ui-level-warning-history)");
+    expect(resolve("var(--ui-meter-gradient-top)")).toBe("var(--ui-level-critical-history)");
+    expect(resolve("var(--ui-stats-critical-value)")).toBe(
+      "var(--ui-stats-critical-value-history)"
+    );
+    expect(resolve("var(--ui-level-neutral)")).toBe("var(--ui-level-neutral)");
+    expect(resolve("var(--foreground)")).toBe("var(--foreground)");
   });
 });
 
