@@ -561,8 +561,6 @@ describe("LevelMeterPanel", () => {
     const arrow = marker.querySelector("[data-marker-out-of-range]");
     expect(/** @type {HTMLElement} */ (arrow)?.dataset.markerOutOfRange).toBe("above");
 
-    // Out of flow, or its margin alone would shift the right-aligned digits out of the column.
-
     expect(/** @type {HTMLElement} */ (marker).style.top).toBe("0%");
   });
 
@@ -950,16 +948,9 @@ describe("Level Meter readout visibility", () => {
   it.each([-59.9, -0.1, 0.5])(
     "reserves the measured full marker width near either edge (%s)",
     (tpMax) => {
-      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
-        width: 40,
-        height: 14,
-        top: 0,
-        left: 0,
-        right: 40,
-        bottom: 14,
-        x: 0,
-        y: 0,
-        toJSON: () => ({}),
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+        const width = this.hasAttribute("data-level-meter-horizontal-marker") ? 80 : 40;
+        return new DOMRect(0, 0, width, 14);
       });
       const { container } = renderPanel({
         displayAudio: { peakDb: [-4, -5], tpMax },
@@ -971,10 +962,74 @@ describe("Level Meter readout visibility", () => {
         },
       });
       const marker = container.querySelector("[data-level-tp-max-marker]");
-      expect(marker.getAttribute("style")).toContain("clamp(0px");
+      expect(marker.getAttribute("style")).toContain("clamp(1px");
       // CSSOM may omit a redundant calc() wrapper inside clamp().
-      expect(marker.getAttribute("style")).toContain("100% - 40px");
+      expect(marker.getAttribute("style")).toContain("100% - 41px");
       expect(marker.textContent).toContain(tpMax.toFixed(1));
     }
   );
+
+  it.each([
+    ["peak", "bottom-to-top", "▲"],
+    ["peak", "left-to-right", "▶"],
+    ["momentary", "top-to-bottom", "▼"],
+    ["shortTerm", "right-to-left", "◀"],
+  ])("fits the full %s marker and arrow in %s", (mode, orientation, arrow) => {
+    let railWidth = 56;
+    let resizeMarker;
+    const isMarkerRail = (node) => node.firstElementChild?.hasAttribute("data-level-marker-probes");
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+      if (isMarkerRail(this)) return new DOMRect(0, 0, railWidth, 200);
+      const probes = this.parentElement;
+      if (probes?.hasAttribute("data-level-marker-probes")) {
+        const hasArrow = this.querySelector(`[data-glyph="${arrow}"]`) !== null;
+        const display = this === probes.firstElementChild;
+        return new DOMRect(0, 0, (display ? 39 : 33) + (hasArrow ? 9 : 0), 13);
+      }
+      return original.call(this);
+    });
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback) {
+          this.callback = callback;
+        }
+        observe(node) {
+          if (isMarkerRail(node)) resizeMarker = this.callback;
+        }
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    try {
+      const { container } = renderPanel({
+        displayAudio: { peakDb: [-20.1, -20.1], tpMax: -20.1, momentary: -20.1, shortTerm: -20.1 },
+        panelControls: {
+          levelMeterMode: mode,
+          levelMeterOrientation: orientation,
+          levelMeterTpMaxMarker: true,
+          levelMeterValueMarker: true,
+          levelMeterYMaxDb: -30,
+          loudnessYMaxDb: -30,
+        },
+      });
+      const marker = () => container.querySelector("[data-level-marker-size]");
+      const resize = (width) => {
+        railWidth = width;
+        act(() => resizeMarker());
+      };
+
+      expect(marker()?.getAttribute("data-level-marker-size")).toBe("display");
+      resize(46);
+      expect(marker()?.getAttribute("data-level-marker-size")).toBe("axis");
+      expect(marker()?.textContent).toBe(`-20.1${arrow}`);
+      resize(38);
+      expect(marker()).toBeNull();
+      resize(56);
+      expect(marker()?.getAttribute("data-level-marker-size")).toBe("display");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

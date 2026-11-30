@@ -69,9 +69,10 @@ Readouts use a smaller size in narrow bars and hide where even that does not fit
 Each panel saves its own choice. Channel names occupy a separate label rail below vertical bars or
 to the left of horizontal bars, using the shared annotation text size. Views **Hide Axes & Labels**
 controls this rail together with numeric axes in Workspace and Dock. Momentary and Short-term use
-the same rail for M/ST and follow the same visibility choice. Enabling TP Max keeps the per-channel readings visible in both
-orientations, using the same readout font size; readings shrink to fit narrow bars. Horizontal markers stay inside the
-panel at either end of the range.
+the same rail for M/ST and follow the same visibility choice. Enabling TP Max keeps the per-channel
+readings available in both orientations. In every direction, **TP Max** and **Floating Value** use
+the smaller axis font when their full label, including any arrow, needs more room. If it still
+cannot fit, the marker hides. Horizontal markers stay inside their rail at either end of the range.
 When horizontal channel rows need vertical scrolling, their bars, numeric axis, and max marker
 keep the same horizontal range, including when the system reserves space for a scrollbar.
 

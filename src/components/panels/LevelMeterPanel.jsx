@@ -43,13 +43,15 @@ const LEVEL_METER_VALUE_MARKER_POSITION = {
   end: "-translate-y-full",
 };
 
-// Anchored right like the axis tick labels, so the reading and the ticks end on the same column.
-const LEVEL_METER_VALUE_MARKER_BASE =
-  "absolute right-0 whitespace-nowrap text-right font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-fs-display)] leading-none tabular-nums";
+const LEVEL_MARKER_TEXT =
+  "whitespace-nowrap font-[family-name:var(--ui-font-mono)] leading-none tabular-nums";
+const LEVEL_MARKER_DISPLAY = "text-[length:var(--ui-fs-display)]";
+const LEVEL_MARKER_AXIS = "text-[length:var(--ui-fs-axis)]";
+const HORIZONTAL_MARKER_EDGE_PX = 1;
 // Sized in the marker's own font, not the rail's: five monospace characters at 0.6em each, the
 // widest reading fmtMetric prints ("-16.9"). A `ch` width measures the narrower tick font, and the
 // overflow it left ate the panel's whole left padding.
-const LEVEL_METER_Y_AXIS_WITH_MARKER = "w-[calc(var(--ui-fs-display)*3)]";
+const LEVEL_METER_Y_AXIS_WITH_MARKER = "w-[calc(var(--ui-fs-display)*3)] max-w-[100cqw]";
 const LEVEL_METER_BAR_INSET_X = "0.1rem";
 const LEVEL_METER_CHANNEL_GAP = "0.15rem";
 // One font size step, then nothing: a smaller reading would not be legible. 3em holds the widest
@@ -118,13 +120,6 @@ function ChannelLabel({ label, className, ...props }) {
       {tipNode}
     </>
   );
-}
-
-/**
- * @param {string} position
- */
-function levelMeterValueMarkerClass(position) {
-  return `${LEVEL_METER_VALUE_MARKER_BASE} ${LEVEL_METER_VALUE_MARKER_POSITION[position]}`;
 }
 
 /// `background` is a CSS background-image laid over the whole bar; the fill reveals it from the
@@ -197,9 +192,8 @@ function formatLevelValue(value) {
 }
 
 /// Where a readout marker sits on the axis, or null for a reading with nothing printable --
-/// silence, or the out-of-range sentinel -- which has no position worth pinning. Everything else
-/// stays visible: a TP Max hidden because the user zoomed past it takes its reset click with it,
-/// and the reading most likely to leave the range is the hot one.
+/// silence, or the out-of-range sentinel -- which has no position worth pinning. A printable
+/// value outside the axis range keeps a position at the nearest endpoint.
 function axisMarkerPlacement(value, yRange, reversed = false) {
   if (!Number.isFinite(value) || formatLevelValue(value) === "-") return null;
   const clamped = Math.max(yRange.min, Math.min(yRange.max, value));
@@ -208,6 +202,92 @@ function axisMarkerPlacement(value, yRange, reversed = false) {
     frac: reversed ? 1 - frac : frac,
     position: clamped === value ? "middle" : value > yRange.max !== reversed ? "start" : "end",
   };
+}
+
+/** @typedef {{ size: "display" | "axis" | "hidden", width: number }} LevelMarkerFit */
+
+function useLevelMarkerFit(edgePx = 0) {
+  const [probes, probeRef] = useState(/** @type {HTMLSpanElement | null} */ (null));
+  const [fit, setFit] = useState(/** @type {LevelMarkerFit | null} */ (null));
+
+  useLayoutEffect(() => {
+    if (!probes) return undefined;
+    const rail = probes.parentElement;
+    const [display, axis] = probes.children;
+    const measure = () => {
+      const displayWidth = display.getBoundingClientRect().width;
+      const axisWidth = axis.getBoundingClientRect().width;
+      if (!(displayWidth > 0 && axisWidth > 0)) return;
+      const available = rail.getBoundingClientRect().width - 2 * edgePx;
+      const size =
+        displayWidth <= available ? "display" : axisWidth <= available ? "axis" : "hidden";
+      const width = size === "display" ? displayWidth : size === "axis" ? axisWidth : 0;
+      setFit((current) =>
+        current?.size === size && current.width === width ? current : { size, width }
+      );
+    };
+    measure();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    observer?.observe(rail);
+    observer?.observe(display);
+    observer?.observe(axis);
+    return () => observer?.disconnect();
+  }, [probes, edgePx]);
+
+  return { probeRef, fit: probes ? fit : null };
+}
+
+/** @param {{ text: string, arrow?: string, arrowFirst?: boolean, edge?: string, measure?: boolean }} props */
+function LevelMarkerLabel({ text, arrow, arrowFirst, edge, measure }) {
+  const value = measure ? (
+    <span data-glyph={text} className="before:content-[attr(data-glyph)]" />
+  ) : (
+    text
+  );
+  const indicator = arrow ? (
+    <span
+      aria-hidden="true"
+      data-marker-out-of-range={measure ? undefined : edge}
+      data-glyph={measure ? arrow : undefined}
+      className={cn(
+        arrowFirst ? "mr-[0.3ch]" : "ml-[0.3ch]",
+        measure && "before:content-[attr(data-glyph)]"
+      )}
+    >
+      {measure ? null : arrow}
+    </span>
+  ) : null;
+
+  return arrowFirst ? (
+    <>
+      {indicator}
+      {value}
+    </>
+  ) : (
+    <>
+      {value}
+      {indicator}
+    </>
+  );
+}
+
+/** @param {{ probeRef: import("react").Ref<HTMLSpanElement>, label: Parameters<typeof LevelMarkerLabel>[0] }} props */
+function LevelMarkerProbes({ probeRef, label }) {
+  // Intrinsic widths stay measurable at both sizes, even when the actual marker is hidden.
+  return (
+    <span
+      ref={probeRef}
+      aria-hidden="true"
+      data-level-marker-probes=""
+      className="pointer-events-none invisible absolute left-0 top-0 size-0 overflow-hidden"
+    >
+      {[LEVEL_MARKER_DISPLAY, LEVEL_MARKER_AXIS].map((size) => (
+        <span key={size} className={cn("absolute left-0 top-0 w-max", LEVEL_MARKER_TEXT, size)}>
+          <LevelMarkerLabel {...label} measure />
+        </span>
+      ))}
+    </span>
+  );
 }
 
 /// Measures the vertical track for marker fading. Both label kinds are
@@ -245,10 +325,11 @@ function useAxisTrackMetrics() {
 /// The marker shares the ticks' right-aligned column, so a tick near the reading would print
 /// underneath it. Those ticks fade by how far they clear the marker -- continuously, so a live
 /// reading drifting around a tick never makes it blink.
-function levelMeterAxisTicks(ticks, yRange, marker, metrics, reversed = false) {
+function levelMeterAxisTicks(ticks, yRange, marker, metrics, reversed, fit) {
+  const markerPx = fit?.size === "axis" ? metrics?.tickPx : metrics?.markerPx;
   const markerCenterPx =
-    marker && metrics
-      ? axisLabelCenterPx(marker.position, marker.frac, metrics.trackPx, metrics.markerPx)
+    marker && metrics && fit?.size !== "hidden"
+      ? axisLabelCenterPx(marker.position, marker.frac, metrics.trackPx, markerPx)
       : null;
   const fraction = (value) => {
     const top = rangedFromTopFrac(value, yRange.min, yRange.max);
@@ -264,12 +345,7 @@ function levelMeterAxisTicks(ticks, yRange, marker, metrics, reversed = false) {
       metrics.trackPx,
       metrics.tickPx
     );
-    const opacity = tickOpacityNearMarker(
-      tickCenterPx,
-      metrics.tickPx,
-      markerCenterPx,
-      metrics.markerPx
-    );
+    const opacity = tickOpacityNearMarker(tickCenterPx, metrics.tickPx, markerCenterPx, markerPx);
     return opacity < 1 ? { ...tick, opacity: Math.round(opacity * 100) / 100 } : tick;
   });
 }
@@ -281,6 +357,8 @@ function levelMeterAxisTicks(ticks, yRange, marker, metrics, reversed = false) {
  *   yRange: { min: number, max: number },
  *   dataAttribute?: string,
  *   className: string,
+ *   fit: LevelMarkerFit | null,
+ *   probeRef: import("react").Ref<HTMLSpanElement>,
  *   loudnessStatus?: string,
  *   onReset?: (...args: any[]) => any,
  *   resetLabel?: string,
@@ -292,63 +370,72 @@ function AxisValueMarker({
   yRange,
   dataAttribute = "data-level-value-marker",
   className,
+  fit,
+  probeRef,
   loudnessStatus,
   onReset,
   resetLabel,
 }) {
   const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
-    tip: onReset ? resetLabel : undefined,
+    tip: onReset && fit?.size !== "hidden" ? resetLabel : undefined,
     side: "bottom",
   });
   const placement = axisMarkerPlacement(value, yRange, reversed);
   if (!placement) return null;
   const { frac, position } = placement;
   const outOfRange = position !== "middle";
+  const label = {
+    text: formatLevelValue(value),
+    ...(outOfRange && {
+      arrow: value > yRange.max !== reversed ? "▲" : "▼",
+      edge: value > yRange.max ? "above" : "below",
+    }),
+  };
 
   // Stops the click from reaching the y-axis drag/zoom handlers underneath.
   const stopAxisInteraction = onReset ? (e) => e.stopPropagation() : undefined;
 
   return (
     <span
-      {...{ [dataAttribute]: "" }}
-      data-loudness-status={loudnessStatus}
-      ref={onReset ? anchorRef : undefined}
       className={cn(
-        onReset ? "pointer-events-auto cursor-pointer" : "pointer-events-none",
-        "z-10 font-semibold text-primary",
-        levelMeterValueMarkerClass(position),
-        className
+        "pointer-events-none absolute inset-y-0 left-0 max-w-[100cqw] font-semibold",
+        // An endpoint arrow can use the space before the bar without changing the tick column.
+        outOfRange ? "w-[calc(100%+var(--ui-chart-axis-gap))]" : "w-full"
       )}
-      style={{ top: `${frac * 100}%` }}
-      onMouseDown={stopAxisInteraction}
-      onDoubleClick={stopAxisInteraction}
-      onClick={
-        onReset
-          ? (e) => {
-              e.stopPropagation();
-              onReset(e);
-            }
-          : undefined
-      }
-      onMouseEnter={onReset ? showTip : undefined}
-      onMouseLeave={onReset ? hideTip : undefined}
     >
-      {formatLevelValue(value)}
-      {outOfRange ? (
-        // The arrow says the pinned position is not a real place on the scale, and which way the
-        // reading actually left the range. Taken out of flow rather than merely zero-width: the
-        // marker is right-aligned, so anything the arrow contributes to the line -- its margin
-        // included -- would shift the digits off the tick column. Decorative to a screen reader,
-        // which already gets the value.
+      <LevelMarkerProbes probeRef={probeRef} label={label} />
+      {fit?.size !== "hidden" && (
         <span
-          aria-hidden="true"
-          data-marker-out-of-range={value > yRange.max ? "above" : "below"}
-          className="absolute left-full ml-[0.3ch]"
+          {...{ [dataAttribute]: "" }}
+          data-level-marker-size={fit?.size ?? "display"}
+          data-loudness-status={loudnessStatus}
+          ref={onReset ? anchorRef : undefined}
+          className={cn(
+            onReset && "pointer-events-auto cursor-pointer",
+            "absolute right-0 z-10 text-right text-primary",
+            LEVEL_MARKER_TEXT,
+            fit?.size === "axis" ? LEVEL_MARKER_AXIS : LEVEL_MARKER_DISPLAY,
+            LEVEL_METER_VALUE_MARKER_POSITION[position],
+            className
+          )}
+          style={{ top: `${frac * 100}%` }}
+          onMouseDown={stopAxisInteraction}
+          onDoubleClick={stopAxisInteraction}
+          onClick={
+            onReset
+              ? (e) => {
+                  e.stopPropagation();
+                  onReset(e);
+                }
+              : undefined
+          }
+          onMouseEnter={onReset ? showTip : undefined}
+          onMouseLeave={onReset ? hideTip : undefined}
         >
-          {value > yRange.max !== reversed ? "▲" : "▼"}
+          <LevelMarkerLabel {...label} />
+          {onReset ? tipNode : null}
         </span>
-      ) : null}
-      {onReset ? tipNode : null}
+      )}
     </span>
   );
 }
@@ -374,7 +461,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
   const isPeak = levelMeterMode === "peak";
   const isRms = levelMeterMode === "rms";
   const isPeakFamily = isPeak || isRms;
-  // The gesture reference offers Reset TP Max exactly when the marker can be clicked.
+  // The Reset TP Max command follows the marker setting, including layouts that hide its label.
   usePanelGestures({
     resetTruePeakMax: isPeak && showTpMaxMarkerSetting && onResetTpMax ? onResetTpMax : null,
   });
@@ -430,6 +517,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     ),
   });
   const { trackRef: levelMeterTrackRef, metrics: levelMeterTrackMetrics } = useAxisTrackMetrics();
+  const { probeRef: verticalMarkerProbe, fit: verticalMarkerFit } = useLevelMarkerFit();
   const levelMeterTicks = buildAdaptiveDbTicks(
     levelMeterYRange.min,
     levelMeterYRange.max,
@@ -527,7 +615,8 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
                         ? axisMarkerPlacement(readoutValue, levelMeterYRange, reversed)
                         : null,
                       levelMeterTrackMetrics,
-                      reversed
+                      reversed,
+                      verticalMarkerFit
                     )
                   : []
               }
@@ -537,6 +626,8 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
                   reversed={reversed}
                   value={readoutValue}
                   yRange={levelMeterYRange}
+                  fit={verticalMarkerFit}
+                  probeRef={verticalMarkerProbe}
                   className={loudnessMeterMarkerClass(markerStatus, profileActive)}
                   loudnessStatus={profileActive ? (markerStatus ?? "neutral") : "off"}
                 />
@@ -639,7 +730,8 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
                       ? axisMarkerPlacement(displayAudio?.tpMax, levelMeterYRange, reversed)
                       : null,
                     levelMeterTrackMetrics,
-                    reversed
+                    reversed,
+                    verticalMarkerFit
                   )
                 : []
             }
@@ -649,6 +741,8 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
                 reversed={reversed}
                 value={displayAudio?.tpMax}
                 yRange={levelMeterYRange}
+                fit={verticalMarkerFit}
+                probeRef={verticalMarkerProbe}
                 dataAttribute="data-level-tp-max-marker"
                 className={loudnessMeterMarkerClass(tpMaxStatus, profileActive)}
                 loudnessStatus={profileActive ? (tpMaxStatus ?? "neutral") : "off"}
@@ -797,23 +891,19 @@ function HorizontalLevelMeter({
     isPeak ? "truePeak" : controls.levelMeterMode,
     value
   );
+  const { probeRef, fit } = useLevelMarkerFit(HORIZONTAL_MARKER_EDGE_PX);
+  const markerVisible = placement && fit?.size !== "hidden";
   const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
-    tip: isPeak && marker && onResetTpMax ? "Click to reset TP Max" : undefined,
+    tip: isPeak && markerVisible && onResetTpMax ? "Click to reset TP Max" : undefined,
     side: "top",
   });
-  const [markerWidth, setMarkerWidth] = useState(0);
-  const markerVisible = placement != null;
-  useLayoutEffect(() => {
-    const element = anchorRef.current;
-    if (!element) return;
-    const measure = () => setMarkerWidth(Math.ceil(element.getBoundingClientRect().width));
-    measure();
-    if (typeof ResizeObserver !== "function") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [anchorRef, markerVisible]);
   const markerPercent = placement ? (reversed ? placement.frac : 1 - placement.frac) * 100 : 0;
+  const markerWidth = fit?.width ?? 0;
+  const label = {
+    text: formatLevelValue(value),
+    ...(value < range.min && { arrow: reversed ? "▶" : "◀", edge: "below", arrowFirst: true }),
+    ...(value > range.max && { arrow: reversed ? "◀" : "▶", edge: "above" }),
+  };
   return (
     <div
       style={{
@@ -879,51 +969,47 @@ function HorizontalLevelMeter({
       </div>
       {placement && (
         <div
-          className="@container relative col-start-2 h-[var(--ui-fs-display)] shrink-0"
+          className="relative col-start-2 h-[var(--ui-fs-display)] shrink-0"
           style={{ marginRight: scrollbarWidth }}
           data-level-meter-horizontal-marker
         >
-          <span
-            role={isPeak && onResetTpMax ? "button" : undefined}
-            tabIndex={isPeak && onResetTpMax ? 0 : undefined}
-            onKeyDown={(event) => {
-              if (isPeak && (event.key === "Enter" || event.key === " ")) {
-                event.preventDefault();
-                onResetTpMax?.();
-              }
-            }}
-            onClick={isPeak ? onResetTpMax : undefined}
-            ref={anchorRef}
-            onMouseEnter={isPeak ? showTip : undefined}
-            onMouseLeave={isPeak ? hideTip : undefined}
-            data-level-tp-max-marker={isPeak ? "" : undefined}
-            data-loudness-status={profileActive ? (status ?? "neutral") : "off"}
-            className={cn(
-              "absolute whitespace-nowrap font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-fs-display)] leading-none tabular-nums",
-              loudnessMeterMarkerClass(status, profileActive)
-            )}
-            style={{
-              // Clamp the entire label, including an out-of-range arrow, before either edge.
-              // The proportional transform is an in-bounds fallback before the first measurement.
-              left: markerWidth
-                ? `clamp(0px, calc(${markerPercent}% - ${markerWidth / 2}px), calc(100% - ${markerWidth}px))`
-                : `${markerPercent}%`,
-              transform: markerWidth ? undefined : `translateX(-${markerPercent}%)`,
-            }}
-          >
-            {value < range.min && (
-              <span aria-hidden="true" data-marker-out-of-range="below">
-                {reversed ? "▶" : "◀"}
-              </span>
-            )}
-            {formatLevelValue(value)}
-            {value > range.max && (
-              <span aria-hidden="true" data-marker-out-of-range="above">
-                {reversed ? "◀" : "▶"}
-              </span>
-            )}
-            {isPeak ? tipNode : null}
-          </span>
+          <LevelMarkerProbes probeRef={probeRef} label={label} />
+          {markerVisible && (
+            <span
+              role={isPeak && onResetTpMax ? "button" : undefined}
+              tabIndex={isPeak && onResetTpMax ? 0 : undefined}
+              onKeyDown={(event) => {
+                if (isPeak && (event.key === "Enter" || event.key === " ")) {
+                  event.preventDefault();
+                  onResetTpMax?.();
+                }
+              }}
+              onClick={isPeak ? onResetTpMax : undefined}
+              ref={anchorRef}
+              onMouseEnter={isPeak ? showTip : undefined}
+              onMouseLeave={isPeak ? hideTip : undefined}
+              data-level-tp-max-marker={isPeak ? "" : undefined}
+              data-level-marker-size={fit?.size ?? "display"}
+              data-loudness-status={profileActive ? (status ?? "neutral") : "off"}
+              className={cn(
+                "absolute",
+                LEVEL_MARKER_TEXT,
+                fit?.size === "axis" ? LEVEL_MARKER_AXIS : LEVEL_MARKER_DISPLAY,
+                loudnessMeterMarkerClass(status, profileActive)
+              )}
+              style={{
+                // Clamp the entire label, including an out-of-range arrow, before either edge.
+                // The proportional transform is an in-bounds fallback before the first measurement.
+                left: markerWidth
+                  ? `clamp(${HORIZONTAL_MARKER_EDGE_PX}px, calc(${markerPercent}% - ${markerWidth / 2}px), calc(100% - ${markerWidth + HORIZONTAL_MARKER_EDGE_PX}px))`
+                  : `${markerPercent}%`,
+                transform: markerWidth ? undefined : `translateX(-${markerPercent}%)`,
+              }}
+            >
+              <LevelMarkerLabel {...label} />
+              {isPeak ? tipNode : null}
+            </span>
+          )}
         </div>
       )}
       {showAxes && (
