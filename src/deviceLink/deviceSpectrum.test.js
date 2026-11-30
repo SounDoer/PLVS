@@ -3,8 +3,10 @@ import { spectrumRequestKeyFromControls } from "../analysis/analysisRequests.js"
 import {
   buildDeviceSpectrum,
   createSpectrumHolds,
+  createSpectrumPeaks,
   quantiseLevels,
   spectrumDeviceControls,
+  trackDeviceSpectrumPeaks,
 } from "./deviceSpectrum.js";
 
 // Four bands an octave apart around the 1 kHz tilt pivot.
@@ -147,5 +149,48 @@ describe("spectrumDeviceControls", () => {
     expect(sent.range).toEqual({ min: -96, max: -12 });
     expect(sent.freqRange).toEqual({ min: 100, max: 8000 });
     expect(sent.colors.primary).toBe("var(--ui-spectrum-primary-snap)".length);
+  });
+});
+
+describe("Peak Labels", () => {
+  const smoothDb = [-90, -54, -30, -60];
+  const send = (panelControls, frames) => {
+    const peaks = createSpectrumPeaks();
+    let spectrumResultsByKey;
+    for (const frame of frames) {
+      spectrumResultsByKey = results(panelControls, { smoothDb: frame });
+      const input = { panel: 7, effectivePanelControls: panelControls, spectrumResultsByKey };
+      trackDeviceSpectrumPeaks({ ...input, peaks });
+    }
+    return buildDeviceSpectrum({
+      generation: 1,
+      panel: 7,
+      effectivePanelControls: panelControls,
+      spectrumResultsByKey,
+      holds: createSpectrumHolds(),
+      peaks,
+      plot: { width: 400, height: 200 },
+    });
+  };
+
+  it("sends each peak's place, the live level under it and its frequency", () => {
+    const sent = send(controls({ spectrumPeakLabels: true }), [smoothDb]);
+    expect(sent.data.peakText).toHaveLength(1);
+    const [lo, hi, level] = sent.curves.peaks;
+    const x = (lo | (hi << 8)) / 65535;
+    expect(x).toBeGreaterThan(0.5);
+    expect(x).toBeLessThan(0.8);
+    expect(level).toBe(sent.curves.line[2]);
+  });
+
+  it("keeps a label on the averaged curve while its dot follows the live one", () => {
+    const sent = send(controls({ spectrumPeakLabels: true }), [smoothDb, [-90, -54, -40, -60]]);
+    expect(sent.curves.peaks[2]).toBe(sent.curves.line[2]);
+  });
+
+  it("sends none with Peak Labels off", () => {
+    const sent = send(controls(), [smoothDb]);
+    expect(sent.curves.peaks).toBeUndefined();
+    expect(sent.data.peakText).toBeUndefined();
   });
 });

@@ -15,6 +15,13 @@ import {
   buildSpectrumContour,
   spectrumTiltOffsets,
 } from "../math/spectrumMath.js";
+import { rangedFreqToXFrac } from "../config/scales.js";
+import { formatSpectrumFreq } from "../math/hoverMath.js";
+import {
+  createSpectrumPeakTracker,
+  uncrowdedPeakLabels,
+  updateSpectrumPeakTracker,
+} from "../math/spectrumPeakLabels.js";
 import { accumulateSpectrumMaxHold } from "../math/spectrumMaxHold.js";
 
 /** The highest byte value: 0 is the range's minimum, 254 its maximum. */
@@ -38,7 +45,11 @@ export function spectrumDeviceControls(panelControls, frequencyViewport, resolve
     colors: {
       primary: resolveColor(`var(--ui-spectrum-primary${suffix})`),
       secondary: resolveColor(`var(--ui-spectrum-secondary${suffix})`),
+      peakText: resolveColor("var(--ui-text-annotation)"),
+      peakBackground: resolveColor("var(--secondary)"),
+      peakBorder: resolveColor("var(--border)"),
     },
+    peakLabels: Boolean(controls.spectrumPeakLabels),
   };
 }
 
@@ -94,6 +105,89 @@ export function createSpectrumHolds() {
 }
 
 /**
+ * Each Spectrum panel's Peak Labels, by device panel id.
+ * @returns {Map<number, { tracker: ReturnType<typeof createSpectrumPeakTracker>, result: any, bands: { fCenter: number }[] }>}
+ */
+export function createSpectrumPeaks() {
+  return new Map();
+}
+
+/**
+ * Advances a panel's Peak Labels by one displayed frame, as the panel does. Call for every one,
+ * sent or not: the average the peaks are found on runs per displayed frame.
+ * @param {{
+ *   panel: number,
+ *   effectivePanelControls: object,
+ *   frequencyViewport?: Record<string, any> | null,
+ *   spectrumResultsByKey?: Record<string, any> | null,
+ *   peaks: ReturnType<typeof createSpectrumPeaks>,
+ * }} input
+ */
+export function trackDeviceSpectrumPeaks({
+  panel,
+  effectivePanelControls,
+  frequencyViewport = null,
+  spectrumResultsByKey,
+  peaks,
+}) {
+  const controls = normalizePanelControls(effectivePanelControls ?? DEFAULT_PANEL_CONTROLS);
+  const result =
+    spectrumResultsByKey?.[spectrumRequestKeyFromControls(effectivePanelControls)] ?? null;
+  const centers = result?.bandCentersHz;
+  const smooth = result?.smoothDb;
+  if (!controls.spectrumPeakLabels || !centers?.length || smooth?.length !== centers.length) {
+    peaks.delete(panel);
+    return;
+  }
+  const state = peaks.get(panel) ?? {
+    tracker: createSpectrumPeakTracker(),
+    result: null,
+    bands: [],
+  };
+  if (state.result === result) return;
+  if (state.bands.length !== centers.length || state.bands[0].fCenter !== centers[0]) {
+    state.bands = Array.from(centers, (fCenter) => ({ fCenter }));
+  }
+  state.result = result;
+  const range = spectrumFrequencyRange(controls, frequencyViewport);
+  updateSpectrumPeakTracker(state.tracker, {
+    bands: state.bands,
+    db: /** @type {number[]} */ (
+      applySpectrumTilt(
+        Array.from(smooth),
+        spectrumTiltOffsets(centers, controls.spectrumTiltDbPerOctave)
+      )
+    ),
+    minHz: range.min,
+    maxHz: range.max,
+  });
+  peaks.set(panel, state);
+}
+
+/** The labels with room in the display's plot: 3 bytes each (x over 65535, then the level). */
+function peakLabelFields(state, line, range, min, max, plot) {
+  if (!state || !line) return null;
+  const labels = state.tracker.peaks.map((peak) => {
+    // At the live curve's level, so the dot rides the line; its place is the tracked frequency's.
+    const level = quantiseLevels([line[peak.index] ?? peak.db], min, max)[0];
+    return {
+      left: rangedFreqToXFrac(peak.freq, range.min, range.max),
+      top: 1 - level / TOP,
+      level,
+      text: formatSpectrumFreq(peak.freq),
+    };
+  });
+  const shown = uncrowdedPeakLabels(labels, plot.width, plot.height);
+  return {
+    bytes: shown.flatMap(({ left, level }) => {
+      const x = Math.round(Math.max(0, Math.min(1, left)) * 65535);
+      return [x & 0xff, x >> 8, level];
+    }),
+    text: shown.map(({ text }) => text),
+  };
+}
+
+/**
  * The PanelData message for one Spectrum panel, or null when there is nothing to send (no
  * result for its analysis key yet, or no band grid).
  * @param {{
@@ -103,6 +197,8 @@ export function createSpectrumHolds() {
  *   frequencyViewport?: Record<string, any> | null,
  *   spectrumResultsByKey?: Record<string, any> | null,
  *   holds: ReturnType<typeof createSpectrumHolds>,
+ *   peaks?: ReturnType<typeof createSpectrumPeaks> | null,
+ *   plot?: { width: number, height: number },
  * }} input
  */
 export function buildDeviceSpectrum({
@@ -112,6 +208,8 @@ export function buildDeviceSpectrum({
   frequencyViewport = null,
   spectrumResultsByKey,
   holds,
+  peaks = null,
+  plot = { width: 0, height: 0 },
 }) {
   const controls = normalizePanelControls(effectivePanelControls ?? DEFAULT_PANEL_CONTROLS);
   // As the panel keys its result: from the channels the source has, not only those requested.
@@ -171,5 +269,10 @@ export function buildDeviceSpectrum({
   }
   // The panel drops its hold whenever Max is not Hold.
   if (mode !== "hold") holds.drop(panel);
+  const labels = peakLabelFields(peaks?.get(panel), line, range, min, max, plot);
+  if (labels) {
+    curves.peaks = labels.bytes;
+    data.peakText = labels.text;
+  }
   return { type: "panelData", generation, panel, data, curves };
 }

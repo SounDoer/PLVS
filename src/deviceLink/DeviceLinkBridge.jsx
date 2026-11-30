@@ -11,6 +11,7 @@ import { resolveAxisViewport } from "../workspace/axisViewports.js";
 import { MODULE_CATALOG } from "../workspace/moduleCatalog.js";
 import { getPanelControls } from "../workspace/panelControlInstances.js";
 import { useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
+import { CHART_INSET_X, CHART_INSET_Y } from "./deviceAxisTicks.js";
 import { buildDeviceLayout, deviceFrameSizes } from "./deviceLayout.js";
 import {
   getDeviceLinkInfo,
@@ -37,7 +38,12 @@ import {
 } from "./deviceLinkContent.js";
 import { buildDeviceSpectrogramRows, createSpectrogramStreams } from "./deviceSpectrogram.js";
 import { buildDeviceWaveformRows, createWaveformStreams } from "./deviceWaveform.js";
-import { buildDeviceSpectrum, createSpectrumHolds } from "./deviceSpectrum.js";
+import {
+  buildDeviceSpectrum,
+  createSpectrumHolds,
+  createSpectrumPeaks,
+  trackDeviceSpectrumPeaks,
+} from "./deviceSpectrum.js";
 import {
   buildDeviceLevelMeter,
   createLevelMeterTrackers,
@@ -123,6 +129,9 @@ export function DeviceLinkBridge() {
   /** @type {import("react").MutableRefObject<Map<number, number>>} Each panel's frame width on the display. */
   const frameWidthsRef = useRef(new Map());
   const lastPanelDataAtRef = useRef(0);
+  const spectrumPeaksRef = useRef(createSpectrumPeaks());
+  /** @type {import("react").MutableRefObject<Map<number, { width: number, height: number }>>} */
+  const frameSizesRef = useRef(new Map());
   const spectrumHoldsRef = useRef(null);
   if (spectrumHoldsRef.current === null) spectrumHoldsRef.current = createSpectrumHolds();
   // Spectrogram streams: recreated on every connection, so a fresh display gets a full backfill.
@@ -208,6 +217,7 @@ export function DeviceLinkBridge() {
     });
     layoutPanelsRef.current = "error" in layout ? [] : layout.panels;
     const frameSizes = "error" in layout ? new Map() : deviceFrameSizes(layout.layout);
+    frameSizesRef.current = frameSizes;
     frameWidthsRef.current = new Map([...frameSizes].map(([id, size]) => [id, size.width]));
     send(
       buildDeviceConfig({
@@ -320,6 +330,27 @@ export function DeviceLinkBridge() {
     }
   };
 
+  // Spectrum Peak Labels advance on every displayed frame, sent or not.
+  const trackSpectrumPeaks = () => {
+    if (!live()) return;
+    const now = latest.current;
+    if (now.snapshotActive) return;
+    for (const { id, panelId, moduleId } of layoutPanelsRef.current) {
+      if (moduleId !== "spectrum") continue;
+      trackDeviceSpectrumPeaks({
+        panel: id,
+        effectivePanelControls: resolveEffectiveChannelControls(
+          "spectrum",
+          getPanelControls(now.workspace, panelId),
+          now.channelTopology
+        ).controls,
+        frequencyViewport: resolveAxisViewport(now.workspace, panelId, "frequency"),
+        spectrumResultsByKey: now.displayAudio?.spectrumResultsByKey,
+        peaks: spectrumPeaksRef.current,
+      });
+    }
+  };
+
   // Heavy panels' frames, live only for now: a Snapshot's frame is panel state the link does not
   // resolve yet, and the display blanks on the Snapshot's new generation.
   const sendPanelData = () => {
@@ -415,6 +446,7 @@ export function DeviceLinkBridge() {
         continue;
       }
       if (moduleId !== "spectrum") continue;
+      const size = frameSizesRef.current.get(id) ?? { width: 0, height: 0 };
       const message = buildDeviceSpectrum({
         generation: now.generation,
         panel: id,
@@ -426,6 +458,8 @@ export function DeviceLinkBridge() {
         frequencyViewport: resolveAxisViewport(now.workspace, panelId, "frequency"),
         spectrumResultsByKey: now.displayAudio?.spectrumResultsByKey,
         holds: spectrumHoldsRef.current,
+        peaks: spectrumPeaksRef.current,
+        plot: { width: size.width - CHART_INSET_X, height: size.height - CHART_INSET_Y },
       });
       if (message) send(message);
     }
@@ -542,6 +576,7 @@ export function DeviceLinkBridge() {
   // One Measure per displayed frame, at most about 60 a second, and any new history rows.
   useEffect(() => {
     sendHistory();
+    trackSpectrumPeaks();
     sendPanelData();
     updateLevelMeters();
     if (performance.now() - lastMeasureAtRef.current < MIN_MEASURE_INTERVAL_MS) return;

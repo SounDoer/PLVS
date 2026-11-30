@@ -683,6 +683,26 @@ mod tests {
   }
 
   #[test]
+  fn the_largest_spectrum_frame_fits_a_message() {
+    // Two curves with fills over the 958-band grid, and five Peak Labels.
+    let curve = vec![254u8; 958];
+    let message: Outgoing = serde_json::from_value(serde_json::json!({
+      "type": "panelData", "generation": u32::MAX, "panel": 255,
+      "data": {
+        "x": [-0.123456789, 1.123456789], "range": [-96.5, -12.25],
+        "peakText": ["10.5 kHz", "10.5 kHz", "10.5 kHz", "10.5 kHz", "10.5 kHz"],
+      },
+      "curves": {
+        "line": curve, "lineB": curve, "fill": curve, "fillB": curve, "peaks": vec![255u8; 15],
+      },
+    }))
+    .unwrap();
+    let (kind, body) = message.to_message();
+    let bytes = encode(kind, u64::from(u32::MAX), Some(u64::from(u32::MAX)), body);
+    assert!(bytes.len() + 4 <= 4096, "{} bytes", bytes.len());
+  }
+
+  #[test]
   fn panel_rows_read_the_backfill_mark_and_default_to_new_rows() {
     let read = |extra: serde_json::Value| -> Outgoing {
       let mut value = serde_json::json!({

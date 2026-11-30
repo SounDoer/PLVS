@@ -15,8 +15,8 @@ import { buildAdaptiveDbTicks, buildAdaptiveFreqTicks } from "../config/scales.j
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import { stereoMapYTicks } from "../math/stereoMapMath.js";
 
-const CHART_INSET_X = 40 + 12;
-const CHART_INSET_Y = 34 + 22;
+export const CHART_INSET_X = 40 + 12;
+export const CHART_INSET_Y = 34 + 22;
 const METER_INSET_ALONG_VERTICAL = 34 + 28;
 const METER_INSET_ALONG_HORIZONTAL = 36 + 12;
 /** The display's 12 px labels: one line of text between labels up an axis. */

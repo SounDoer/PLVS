@@ -337,14 +337,16 @@ A marker outside the range is pinned to that end, with an arrow pointing out of 
 Spectrum data, prepared by the desktop Spectrum panel's own functions: the band grid's rows after
 tilt, with Max mode's fill edges.
 
-| Name    | Type           | Meaning                                                                           |
-| ------- | -------------- | --------------------------------------------------------------------------------- |
-| `x`     | [float, float] | Horizontal position of the first and last band as a fraction of the plot          |
-| `range` | [float, float] | The level range the values are scaled to                                          |
-| `line`  | bytes          | The primary curve, one value per band                                             |
-| `lineB` | bytes          | The secondary curve (L/R or M/S view); absent otherwise                           |
-| `fill`  | bytes          | Upper edge of the primary fill: peak (Decay) or hold (Hold); absent means `line`  |
-| `fillB` | bytes          | Upper edge of the secondary fill; absent means no secondary fill, as with Max Off |
+| Name       | Type           | Meaning                                                                                                                                                        |
+| ---------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `x`        | [float, float] | Horizontal position of the first and last band as a fraction of the plot                                                                                       |
+| `range`    | [float, float] | The level range the values are scaled to                                                                                                                       |
+| `line`     | bytes          | The primary curve, one value per band                                                                                                                          |
+| `lineB`    | bytes          | The secondary curve (L/R or M/S view); absent otherwise                                                                                                        |
+| `fill`     | bytes          | Upper edge of the primary fill: peak (Decay) or hold (Hold); absent means `line`                                                                               |
+| `fillB`    | bytes          | Upper edge of the secondary fill; absent means no secondary fill, as with Max Off                                                                              |
+| `peaks`    | bytes          | Peak Labels with room in the plot, 3 bytes each: the dot's x over 65535 of the plot's width (little-endian uint16), and its level; absent with Peak Labels off |
+| `peakText` | [text]         | Each peak's frequency, as the desktop words it                                                                                                                 |
 
 The band grid is log-uniform, so the display places band `i` of `n` at
 `x[0] + (x[1] − x[0]) · i / (n − 1)`, clamped to the plot, as the desktop clamps bands outside the
