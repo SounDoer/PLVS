@@ -43,6 +43,43 @@ it("remeasures the main menu after its visible rows change and keeps the picker 
   );
 });
 
+it("fits the main menu around a scrollbar after native layout clamps its height", async () => {
+  const getBounds = HTMLElement.prototype.getBoundingClientRect;
+  let hasScrollbar = false;
+  let notifyMenuResize;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+    if (this.matches("main > [inert]")) return new DOMRect(0, 0, 220, 0);
+    if (this.matches("nav")) return new DOMRect(0, 0, 220, hasScrollbar ? 160 : 402);
+    if (this.matches("nav > div")) return new DOMRect(0, 0, hasScrollbar ? 208 : 218, 400);
+    return getBounds.call(this);
+  });
+  const { publish } = await openTray({
+    observeResize(target, callback) {
+      if (target.matches("nav")) notifyMenuResize = callback;
+    },
+  });
+  await publish([peer("Automatic")]);
+  const menu = screen.getByRole("navigation", { name: "PLVS tray" });
+  menu.style.borderLeft = "1px solid";
+  menu.style.borderRight = "1px solid";
+  const widths = () =>
+    vi
+      .mocked(invoke)
+      .mock.calls.flatMap(([command, args]) =>
+        command === "layout_tray_workbench_panel" && args && "width" in args ? [args.width] : []
+      );
+  notifyMenuResize();
+  await waitFor(() => expect(widths().at(-1)).toBe(220));
+
+  hasScrollbar = true;
+  notifyMenuResize();
+  await waitFor(() => expect(widths().at(-1)).toBe(230));
+
+  hasScrollbar = false;
+  notifyMenuResize();
+  await waitFor(() => expect(widths().at(-1)).toBe(220));
+});
+
 it("offers a scrollbar only when the settled picker clips its measured contents", async () => {
   const getBounds = HTMLElement.prototype.getBoundingClientRect;
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
@@ -172,7 +209,8 @@ function peer(checked) {
   };
 }
 
-async function openTray() {
+/** @param {{ observeResize?: (target: Element, callback: () => void) => void }} [options] */
+async function openTray({ observeResize } = {}) {
   vi.clearAllMocks();
   vi.mocked(emitTo).mockResolvedValue(undefined);
   vi.mocked(invoke).mockImplementation(async (command, args) =>
@@ -183,7 +221,12 @@ async function openTray() {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() {}
+      constructor(callback) {
+        this.callback = callback;
+      }
+      observe(target) {
+        observeResize?.(target, this.callback);
+      }
       disconnect() {}
     }
   );

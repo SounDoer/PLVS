@@ -378,8 +378,23 @@ export function TrayWorkbenchPanel() {
     function applyLayout() {
       const styles = getComputedStyle(main);
       const pickerWidthLimit = parseFloat(styles.getPropertyValue("--ui-surface-compact-w"));
-      const width = mainMeasurement.getBoundingClientRect().width;
-      const height = Math.ceil(contents.getBoundingClientRect().height) + 2;
+      const webviewScale = window.devicePixelRatio;
+      const mainRect = main.getBoundingClientRect();
+      const contentsRect = contents.getBoundingClientRect();
+      const horizontalBorder =
+        (parseFloat(styles.borderLeftWidth) || 0) + (parseFloat(styles.borderRightWidth) || 0);
+      // The native layout can clamp the menu height. Include any space its scrollbar takes
+      // from the live rows when fitting the width measured without a height constraint.
+      const scrollbarWidth =
+        Math.max(
+          0,
+          Math.round((mainRect.width - contentsRect.width - horizontalBorder) * webviewScale)
+        ) / webviewScale;
+      const width = Math.min(
+        pickerWidthLimit,
+        mainMeasurement.getBoundingClientRect().width + scrollbarWidth
+      );
+      const height = Math.ceil(contentsRect.height) + 2;
       const pickerContentHeight = pickerContents
         ? pickerContents.getBoundingClientRect().height + 2
         : 0;
@@ -393,13 +408,10 @@ export function TrayWorkbenchPanel() {
               height: Math.min(Math.ceil(pickerContentHeight), pickerHeightLimit),
               triggerTop: Math.max(
                 0,
-                Math.round(
-                  trigger.getBoundingClientRect().top - main.getBoundingClientRect().top - 5
-                )
+                Math.round(trigger.getBoundingClientRect().top - mainRect.top - 5)
               ),
             }
           : null;
-      const webviewScale = window.devicePixelRatio;
       const key = JSON.stringify([
         width,
         height,
@@ -474,6 +486,7 @@ export function TrayWorkbenchPanel() {
       frame = requestAnimationFrame(applyLayout);
     }
     const observer = new ResizeObserver(scheduleLayout);
+    observer.observe(main);
     observer.observe(contents);
     observer.observe(mainMeasurement);
     if (pickerContents) observer.observe(pickerContents);

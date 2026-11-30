@@ -101,8 +101,9 @@ opens the native menu and controls submenu placement, appearance and dismissal. 
 open as submenus in the native menu. The menu includes
 **Show** and **Hide** on all three platforms.
 On Windows and macOS, the Tray menu follows the current Theme and Interface Size. The main menu
-sizes to its visible items, up to the compact width for the selected Interface Size. Long names
-are truncated, and the menu scrolls when there are too many rows for the available height.
+sizes to its visible items, up to the compact width for the selected Interface Size. When the menu
+scrolls, its fitted width accounts for the scrollbar. Names that exceed the available width are
+truncated.
 Dragging across menu items leaves their labels unselected. **Locate**, **Show** / **Hide**,
 **Start** / **Stop**, and selecting a Source, Loudness Profile or Preset leave the menu open.
 **Show** and **Hide** update when the Workbench completes the action. Quitting another
