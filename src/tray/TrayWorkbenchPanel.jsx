@@ -269,6 +269,7 @@ export function TrayWorkbenchPanel() {
   const expanded = snapshot.items.find((item) => item.key === navigation.branchKey);
   const rows = expanded?.items ?? snapshot.items;
   const picker = rows.find((item) => item.key === navigation.pickerKey && item.pageTitle);
+  const sourcePicker = picker?.pageTitle === "Source";
   const branchKey = expanded?.key;
   const pickerKey = picker?.key;
   const groupKeys = picker ? navigation.groupKeys : undefined;
@@ -400,6 +401,7 @@ export function TrayWorkbenchPanel() {
           ? {
               width: pickerSurface.getBoundingClientRect().width,
               height: Math.min(Math.ceil(pickerContentHeight), pickerHeightLimit),
+              preferFullWidth: sourcePicker || undefined,
               triggerTop: Math.max(
                 0,
                 Math.round(trigger.getBoundingClientRect().top - mainRect.top - 5)
@@ -502,6 +504,7 @@ export function TrayWorkbenchPanel() {
     branchKey,
     pickerKey,
     groupKeys,
+    sourcePicker,
   ]);
 
   useEffect(() => {
@@ -682,12 +685,16 @@ export function TrayWorkbenchPanel() {
             "invisible overflow-y-hidden",
             PICKER_MEASUREMENT_WIDTH
           )}
+          style={{
+            scrollbarGutter:
+              placement?.pickerKey === pickerKey && placement?.pickerScrolls ? "stable" : undefined,
+          }}
         >
           <div ref={pickerMeasurementRef} className="p-1">
             <TrayRows
               items={picker.items ?? []}
               groupKeys={groupKeys}
-              namedChoices={picker.pageTitle !== "Source"}
+              namedChoices={!sourcePicker}
               onAction={request}
             />
           </div>

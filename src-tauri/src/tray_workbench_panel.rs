@@ -19,6 +19,8 @@ pub struct PickerLayout {
   width: Option<f64>,
   height: f64,
   trigger_top: f64,
+  #[serde(default)]
+  prefer_full_width: bool,
 }
 
 #[derive(serde::Serialize)]
@@ -607,30 +609,30 @@ fn picker_rect(
     ((width * scale).ceil() as u32).clamp(1, width_limit)
   }) as i32;
   let height = ((picker.height * scale).ceil() as u32).clamp(1, bounds.size.height);
-  if available < preferred / 2 {
-    let above = main.position.y - bounds.position.y - gap;
-    let below = bounds.bottom() - main.bottom() - gap;
-    let room = above.max(below);
-    if room > 0 {
-      let height = height.min(room as u32);
-      // Keep a stacked picker inside the window envelope when neither side has enough room.
-      let width = preferred.min(main.size.width as i32 + available.max(0));
-      return Some(PanelRect {
-        position: PhysicalPosition::new(
-          if right {
-            main.position.x
-          } else {
-            main.right() - width
-          },
-          if above > below {
-            main.position.y - gap - height as i32
-          } else {
-            main.bottom() + gap
-          },
-        ),
-        size: PhysicalSize::new(width as u32, height),
-      });
-    }
+  let above = main.position.y - bounds.position.y - gap;
+  let below = bounds.bottom() - main.bottom() - gap;
+  let room = above.max(below);
+  // Keep a stacked picker inside the window envelope when neither side has enough room.
+  let stacked_width = preferred.min(main.size.width as i32 + available.max(0));
+  let stack_for_width =
+    picker.prefer_full_width && stacked_width > available && room >= height as i32;
+  if room > 0 && (available < preferred / 2 || stack_for_width) {
+    let height = height.min(room as u32);
+    return Some(PanelRect {
+      position: PhysicalPosition::new(
+        if right {
+          main.position.x
+        } else {
+          main.right() - stacked_width
+        },
+        if above > below {
+          main.position.y - gap - height as i32
+        } else {
+          main.bottom() + gap
+        },
+      ),
+      size: PhysicalSize::new(stacked_width as u32, height),
+    });
   }
   if available <= 0 {
     return None;
@@ -777,6 +779,7 @@ mod tests {
       width: None,
       height: 256.0,
       trigger_top: 160.0,
+      prefer_full_width: false,
     };
     let right = picker_rect(bounds, main, spec, 1.25, 400).unwrap();
     assert_eq!(right.position, PhysicalPosition::new(-1132, 600));
@@ -801,6 +804,7 @@ mod tests {
       width: Some(180.0),
       height: 100.0,
       trigger_top: 100.0,
+      prefer_full_width: false,
     };
     let left = picker_rect(bounds, main, spec, 1.25, 400).unwrap();
     assert_eq!(left.size.width, 225);
@@ -828,6 +832,7 @@ mod tests {
         width: None,
         height: 200.0,
         trigger_top: 130.0,
+        prefer_full_width: false,
       },
       1.0,
       400,
@@ -836,6 +841,34 @@ mod tests {
     assert_eq!(picker.position, PhysicalPosition::new(18, 254));
     assert_eq!(picker.size.width, 400);
     assert!(picker.position.x >= panel_window_envelope(bounds, main, 1.0, 400).position.x);
+  }
+
+  #[test]
+  fn source_picker_prefers_its_content_width_when_it_can_stack_at_full_height() {
+    let bounds = PanelRect {
+      position: PhysicalPosition::new(0, 0),
+      size: PhysicalSize::new(420, 860),
+    };
+    let mut main = PanelRect {
+      position: PhysicalPosition::new(116, 460),
+      size: PhysicalSize::new(304, 400),
+    };
+    let spec = PickerLayout {
+      width: Some(200.0),
+      height: 200.0,
+      trigger_top: 130.0,
+      prefer_full_width: true,
+    };
+
+    let stacked = picker_rect(bounds, main, spec, 1.0, 320).unwrap();
+    assert_eq!(stacked.position, PhysicalPosition::new(220, 254));
+    assert_eq!(stacked.size, PhysicalSize::new(200, 200));
+
+    main.position.y = 45;
+    main.size.height = 770;
+    let side = picker_rect(bounds, main, spec, 1.0, 320).unwrap();
+    assert_eq!(side.right() + 6, main.position.x);
+    assert_eq!(side.size, PhysicalSize::new(110, 200));
   }
 
   #[test]
@@ -863,6 +896,7 @@ mod tests {
         width: None,
         height: 120.0,
         trigger_top: 300.0,
+        prefer_full_width: false,
       },
       1.25,
       400,
@@ -941,6 +975,7 @@ mod tests {
         width: None,
         height: 180.0,
         trigger_top: 110.0,
+        prefer_full_width: false,
       };
       let picker = picker_rect(bounds, main, spec, 1.0, 400).unwrap();
       assert!(picker.position.x >= bounds.position.x && picker.right() <= bounds.right());

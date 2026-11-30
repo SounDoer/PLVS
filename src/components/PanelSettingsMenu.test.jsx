@@ -94,6 +94,31 @@ describe("PanelSettingsMenu", () => {
     expect(screen.queryByRole("combobox")).toBeNull();
   });
 
+  it("restores focus on Escape without showing a hover tip away from the trigger", async () => {
+    render(
+      <PanelSettingsMenu
+        activeTab="levelMeter"
+        panelControls={DEFAULT_PANEL_CONTROLS}
+        onPanelControlsChange={vi.fn()}
+        panelTitle={undefined}
+        onPanelControlsReset={undefined}
+      />
+    );
+    const trigger = screen.getByRole("button", { name: "Panel settings" });
+    fireEvent.mouseEnter(trigger);
+    expect(screen.getByRole("tooltip").textContent).toBe("Panel Settings");
+    fireEvent.click(trigger);
+    fireEvent.mouseLeave(trigger);
+
+    const field = screen.getByRole("combobox", { name: "level meter mode" });
+    field.focus();
+    await act(async () => fireEvent.keyDown(field, { key: "Escape" }));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    expect(document.activeElement).toBe(trigger);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
   it("exposes Waveform settings from the panel header", () => {
     render(
       <PanelSettingsMenu

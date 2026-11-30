@@ -102,7 +102,7 @@ it("remeasures the Source picker when a group opens or closes", async () => {
     ).toEqual([
       "layout_tray_workbench_panel",
       expect.objectContaining({
-        side: expect.objectContaining({ width }),
+        side: expect.objectContaining({ width, preferFullWidth: true }),
       }),
     ]);
   expectPickerWidth(192);
@@ -115,7 +115,7 @@ it("remeasures the Source picker when a group opens or closes", async () => {
   await waitFor(() => expectPickerWidth(192));
 });
 
-it("offers a scrollbar only when the settled picker clips its measured contents", async () => {
+it("reserves scrollbar space in the measurement only when the settled picker scrolls", async () => {
   const getBounds = HTMLElement.prototype.getBoundingClientRect;
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
     const parent = this.parentElement;
@@ -132,7 +132,9 @@ it("offers a scrollbar only when the settled picker clips its measured contents"
   fireEvent.click(screen.getByRole("button", { name: "Source" }));
   const side = await screen.findByRole("region", { name: "Source" });
   const options = within(side);
+  const measure = document.querySelector("main > [inert]:last-child");
   expect(getComputedStyle(side).overflowY).toBe("hidden");
+  expect(getComputedStyle(measure).scrollbarGutter).toBe("auto");
 
   fireEvent.click(options.getByRole("button", { name: /^Output/ }));
   await options.findByRole("button", { name: "Speakers" });
@@ -140,6 +142,11 @@ it("offers a scrollbar only when the settled picker clips its measured contents"
   fireEvent.click(options.getByRole("button", { name: /^Applications/ }));
   await options.findByRole("button", { name: "Browser" });
   expect(getComputedStyle(side).overflowY).toBe("auto");
+  expect(getComputedStyle(measure).scrollbarGutter).toBe("stable");
+
+  fireEvent.click(options.getByRole("button", { name: /^Applications/ }));
+  await waitFor(() => expect(getComputedStyle(side).overflowY).toBe("hidden"));
+  expect(getComputedStyle(measure).scrollbarGutter).toBe("auto");
 });
 
 const mainBounds = { left: 0, top: 0, width: 320, height: 400 };

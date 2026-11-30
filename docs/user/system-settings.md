@@ -118,6 +118,9 @@ Pause over **Source**, **Loudness Profile** or
 move into it and closes after a short delay when you move away. All three side menus size to their
 visible items, with the same minimum width and the compact width for the selected Interface Size
 as their upper limit. Expanding or collapsing a Source group can change its side menu's width.
+The fitted width includes room for a scrollbar when the list scrolls. When the side column is too
+narrow for Source, it opens above or below the main menu if there is room for a wider layout at
+the same height.
 You can browse Sources while capture starts or stops. Source choices become available once the
 transition finishes.
 Source groups such as **Output**, **Input**, **Applications**,

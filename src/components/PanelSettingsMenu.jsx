@@ -80,6 +80,7 @@ export function PanelSettingsMenu({
         <IconAction
           aria-label="Panel settings"
           tip="Panel Settings"
+          showTipOnFocus={false}
           data-tour-target="panel-settings"
           data-ui-part="settings"
           className={PANEL_HEADER_ACTION_BUTTON}
