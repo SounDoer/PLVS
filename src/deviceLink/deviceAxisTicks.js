@@ -140,3 +140,56 @@ export function deviceAxisTicks(
   }
   return {};
 }
+
+const GRID_CONTROL = Object.freeze({
+  loudness: "loudnessGrid",
+  spectrum: "spectrumGrid",
+  "stereo-map": "stereoMapGrid",
+});
+/** As `interiorGridTicks`: ticks on the plot's edges draw no line. */
+const EDGE_EPSILON = 1e-6;
+
+function interior(values, min, max, toFrac) {
+  return values.filter((v) => {
+    const frac = toFrac(v, min, max);
+    return frac > EDGE_EPSILON && frac < 1 - EDGE_EPSILON;
+  });
+}
+const linearFrac = (v, min, max) => (v - min) / (max - min || 1);
+const logFrac = (f, min, max) =>
+  (Math.log10(f) - Math.log10(min)) / (Math.log10(max) - Math.log10(min) || 1);
+
+/**
+ * A panel's grid for the display, when its Grid control is on: lines at every interior tick the
+ * desktop panel draws its grid at (`ChartGrid`), not only the ticks whose labels fit here. The
+ * Loudness grid leaves out the reference value while the reference line is shown.
+ * @param {string} moduleId
+ * @param {Record<string, any>} controls the panel's device controls, axis ticks included
+ * @param {object} panelControls the panel's PLVS controls
+ * @param {import("../lib/panelAxisTicks.js").PanelAxisTicks | null} [published]
+ * @returns {{ grid?: { values: number[], freqs: number[] } }}
+ */
+export function deviceGrid(moduleId, controls, panelControls, published = null) {
+  const key = GRID_CONTROL[moduleId];
+  if (!key || !normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS)[key]) return {};
+  const range = controls.range;
+  const freq = controls.freqRange;
+  let values = (published?.value ?? controls.valueTicks ?? []).map((tick) => tick.v);
+  if (
+    moduleId === "loudness" &&
+    controls.layers?.includes("ref") &&
+    Number.isFinite(controls.reference)
+  ) {
+    values = values.filter((v) => v !== controls.reference);
+  }
+  const freqs =
+    moduleId === "loudness"
+      ? []
+      : (published?.freq ?? controls.freqTicks ?? []).map((tick) => tick.v);
+  return {
+    grid: {
+      values: range ? interior(values, range.min, range.max, linearFrac) : [],
+      freqs: freq ? interior(freqs, freq.min, freq.max, logFrac) : [],
+    },
+  };
+}

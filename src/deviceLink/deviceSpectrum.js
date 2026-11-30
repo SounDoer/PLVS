@@ -5,11 +5,16 @@
  *
  * The desktop draws the band grid's rows after tilt as one polyline per curve, with a fill under
  * the primary curve or, with Max Decay or Hold, under the peak or held edge (SpectrumPanel).
+ * `buildSpectrumContour` decides for each of them alone whether it is drawn, so a Max fill stays
+ * while the live curve is below the range.
  */
 import { spectrumRequestKeyFromControls } from "../analysis/analysisRequests.js";
-import { spectrumFloorDb } from "../config/scales.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
-import { applySpectrumTilt, spectrumTiltOffsets } from "../math/spectrumMath.js";
+import {
+  applySpectrumTilt,
+  buildSpectrumContour,
+  spectrumTiltOffsets,
+} from "../math/spectrumMath.js";
 import { accumulateSpectrumMaxHold } from "../math/spectrumMaxHold.js";
 
 /** The highest byte value: 0 is the range's minimum, 254 its maximum. */
@@ -138,24 +143,33 @@ export function buildDeviceSpectrum({
     range: [min, max],
   };
   const curves = {};
-  // The desktop drops a row when no band reaches the floor; nothing is drawn then.
-  const floor = spectrumFloorDb({ yMinDb: min, yMaxDb: max });
-  if (line.some((v) => v >= floor)) {
-    curves.line = quantiseLevels(line, min, max);
-    if (lineB) curves.lineB = quantiseLevels(lineB, min, max);
-    const mode = controls.spectrumMaxMode;
-    if (mode === "decay") {
-      const peak = tilt(result.peakDb);
-      const peakB = tilt(result.peakDbB);
-      if (peak) curves.fill = quantiseLevels(peak, min, max);
-      if (peakB) curves.fillB = quantiseLevels(peakB, min, max);
-    } else if (mode === "hold") {
-      const held = holds.fold(panel, `${key}|${generation}`, line, lineB);
-      if (held.a) curves.fill = quantiseLevels(held.a, min, max);
-      if (held.b) curves.fillB = quantiseLevels(held.b, min, max);
-    }
+  const contour = (values) =>
+    values
+      ? buildSpectrumContour(centers, values, {
+          minHz: range.min,
+          maxHz: range.max,
+          yMinDb: min,
+          yMaxDb: max,
+        })
+      : null;
+  const addLine = (name, values) => {
+    if (contour(values)) curves[name] = quantiseLevels(values, min, max);
+  };
+  const addFill = (name, values) => {
+    if (contour(values)?.fillEdge) curves[name] = quantiseLevels(values, min, max);
+  };
+  addLine("line", line);
+  addLine("lineB", lineB);
+  const mode = controls.spectrumMaxMode;
+  if (mode === "decay") {
+    addFill("fill", tilt(result.peakDb));
+    addFill("fillB", tilt(result.peakDbB));
+  } else if (mode === "hold") {
+    const held = holds.fold(panel, `${key}|${generation}`, line, lineB);
+    addFill("fill", held.a);
+    addFill("fillB", held.b);
   }
   // The panel drops its hold whenever Max is not Hold.
-  if (controls.spectrumMaxMode !== "hold") holds.drop(panel);
+  if (mode !== "hold") holds.drop(panel);
   return { type: "panelData", generation, panel, data, curves };
 }

@@ -10,7 +10,7 @@ import { buildStatsValues, STATS_CANONICAL_ORDER } from "../lib/statsCatalog.js"
 import { loudnessProfileEvaluate } from "../lib/loudnessProfileEvaluate.js";
 import { levelMeterFillStops } from "../lib/levelMeterColors.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
-import { deviceAxisTicks } from "./deviceAxisTicks.js";
+import { deviceAxisTicks, deviceGrid } from "./deviceAxisTicks.js";
 import { deviceHistoryWindow } from "./deviceHistoryWindow.js";
 import { spectrogramDeviceControls } from "./deviceSpectrogram.js";
 import { spectrumDeviceControls } from "./deviceSpectrum.js";
@@ -167,10 +167,11 @@ export function loudnessDeviceControls(
  *   getControls: (panelId: string) => object,
  *   getTimeViewport?: (panelId: string) => Record<string, any> | null,
  *   getFrequencyViewport?: (panelId: string) => Record<string, any> | null,
- *   profileDocument?: object | null,
+ *   profileDocument?: Record<string, any> | null,
  *   spectrogramInks?: { lines?: string, surface?: string } | null,
  *   frameSizes?: Map<number, { width: number, height: number }> | null,
  *   getPublishedTicks?: (panelId: string) => import("../lib/panelAxisTicks.js").PanelAxisTicks | null,
+ *   stereoMapGridColor?: string | null,
  *   snapshot?: boolean,
  *   notice?: string | null,
  * }} input
@@ -187,6 +188,7 @@ export function buildDeviceConfig({
   spectrogramInks = null,
   frameSizes = null,
   getPublishedTicks = () => null,
+  stereoMapGridColor = null,
   snapshot = false,
   notice = null,
 }) {
@@ -238,7 +240,9 @@ export function buildDeviceConfig({
         snapshot
       );
     }
-    // Axis ticks for the length each axis has on the display, by the desktop's rules.
+    // The ticks the desktop panel shows, thinned only where they would collide on the display,
+    // and its grid when the panel's Grid is on.
+    const published = getPublishedTicks(panelId);
     controls = {
       ...controls,
       ...deviceAxisTicks(
@@ -247,9 +251,20 @@ export function buildDeviceConfig({
         frameSizes?.get(id),
         getControls(panelId),
         channelLabels,
-        getPublishedTicks(panelId)
+        published
       ),
     };
+    const { grid } = deviceGrid(moduleId, controls, getControls(panelId), published);
+    if (grid) {
+      const gridColor = resolveColor(
+        moduleId === "loudness"
+          ? "var(--ui-loudness-grid)"
+          : moduleId === "spectrum"
+            ? "var(--ui-spectrum-grid)"
+            : (stereoMapGridColor ?? "var(--ui-spectrum-grid)")
+      );
+      controls = { ...controls, grid, colors: { ...(controls.colors ?? {}), grid: gridColor } };
+    }
     return { id, module: moduleId, title, controls };
   });
   return { ...base, layout: layout.layout, panels, layoutError: null };
@@ -278,7 +293,7 @@ function channelSeries(displayAudio, field, fallback) {
 
 /**
  * Readings and Profile statuses for one frame of what PLVS displays.
- * @param {{ generation: number, displayAudio: object, profileDocument?: object | null }} input
+ * @param {{ generation: number, displayAudio: Record<string, any> | null, profileDocument?: object | null }} input
  */
 export function buildDeviceMeasure({ generation, displayAudio, profileDocument = null }) {
   const values = displayAudio ? buildStatsValues(displayAudio) : {};

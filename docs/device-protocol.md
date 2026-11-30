@@ -230,6 +230,12 @@ resends Config when a panel's ticks change (a window resize changes them without
 workspace). Before a panel has rendered, the desktop's rules choose for the display's axis length
 (`src/deviceLink/deviceAxisTicks.js`). Without ticks, the display falls back to fixed steps.
 
+Grid: while a Loudness, Spectrum or Stereo Map panel's Grid is on, its controls carry `grid`,
+`{values: [float…], freqs: [float…]}`, and `colors.grid`. Lines sit at every tick the desktop draws
+its grid at, labelled here or not: the interior ticks, without the reference value for Loudness
+while its reference line is shown. The display draws
+the grid under the fills, which show it through.
+
 History panels (Loudness, Spectrogram, Waveform) follow the desktop's window, including a
 scroll-back from the live end (`src/deviceLink/deviceHistoryWindow.js`). The window and offset are
 whole history rows (100 ms), as `getHistoryViewport` takes them. The desktop also clamps the
@@ -327,9 +333,10 @@ tilt, with Max mode's fill edges.
 
 The band grid is log-uniform, so the display places band `i` of `n` at
 `x[0] + (x[1] − x[0]) · i / (n − 1)`, clamped to the plot, as the desktop clamps bands outside the
-frequency range to its edges. Levels map into the plot between the desktop's pads (10 of 260 at
-the top, 4 at the bottom). A frame whose curve lies wholly below the range is sent without
-`line`, as the desktop draws nothing then. Hold accumulates on the link's side from the same
+frequency range to its edges. Levels map onto the full plot height. PLVS leaves out each curve or
+fill the desktop would not draw (`buildSpectrumContour`), each on its own, so a Max fill stays
+while the live curve lies below the range. The display marks a Max fill that lies wholly on the
+bottom row with a thin line at the fill's top opacity. Hold accumulates on the link's side from the same
 function as the panel (`accumulateSpectrumMaxHold`) and resets with the panel's analysis key and
 each generation; clearing the hold by clicking the desktop chart does not reach the display.
 

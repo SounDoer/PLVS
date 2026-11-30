@@ -209,6 +209,8 @@ export function DeviceLinkBridge() {
         frameSizes,
         // The ticks each desktop panel shows, for the display to show the same ones.
         getPublishedTicks: getPanelAxisTicks,
+        // Stereo Map's grid colour is a canvas role with no CSS variable.
+        stereoMapGridColor: now.stereoMapThemeColors?.grid ?? null,
         snapshot: now.snapshotActive,
       })
     );

@@ -40,6 +40,7 @@ const { sliceWaveformSubHistoryMock, sliceWaveformSubHistoryFromIndexMock } = vi
         fracPhase: 0,
         firstBucket: -1,
         lastBucket: -1,
+        kStart: 0,
       })
     )
   ),
@@ -675,6 +676,7 @@ describe("WaveformPanel", () => {
         fracPhase: 0,
         firstBucket: 0,
         lastBucket: 0,
+        kStart: 0,
       };
     });
 

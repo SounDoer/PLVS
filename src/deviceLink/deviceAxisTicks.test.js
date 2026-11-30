@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildAdaptiveDbTicks, buildAdaptiveFreqTicks } from "../config/scales.js";
-import { deviceAxisTicks } from "./deviceAxisTicks.js";
+import { deviceAxisTicks, deviceGrid } from "./deviceAxisTicks.js";
 
 const labels = (ticks) => ticks.map((t) => t.label);
 
@@ -64,6 +64,32 @@ describe("deviceAxisTicks", () => {
       value: [6, 0, -12, -60].map((v) => ({ v, lb: String(v) })),
     });
     expect(labels(ticks.valueTicks)).toContain("0");
+  });
+
+  it("draws the grid at every interior tick the desktop shows, labels or not", () => {
+    const controls = {
+      range: { min: -84, max: -12 },
+      freqRange: { min: 20, max: 20000 },
+      valueTicks: [{ v: -12 }, { v: -84 }],
+    };
+    const published = {
+      value: [-12, -24, -36, -48, -60, -72, -84].map((v) => ({ v, lb: String(v) })),
+      freq: [20, 100, 1000, 10000, 20000].map((v) => ({ v, lb: String(v) })),
+    };
+    expect(deviceGrid("spectrum", controls, { spectrumGrid: false }, published)).toEqual({});
+    expect(deviceGrid("spectrum", controls, { spectrumGrid: true }, published)).toEqual({
+      // The ranges' ends are the plot's edges, which draw no line.
+      grid: { values: [-24, -36, -48, -60, -72], freqs: [100, 1000, 10000] },
+    });
+  });
+
+  it("leaves the reference value out of the Loudness grid while its line is shown", () => {
+    const controls = { range: { min: -48, max: 0 }, layers: ["momentary", "ref"], reference: -24 };
+    const published = { value: [0, -12, -24, -36, -48].map((v) => ({ v, lb: String(v) })) };
+    expect(deviceGrid("loudness", controls, { loudnessGrid: true }, published).grid).toEqual({
+      values: [-12, -36],
+      freqs: [],
+    });
   });
 
   it("sends nothing when the panel's frame is unknown", () => {

@@ -96,6 +96,36 @@ describe("buildDeviceSpectrum", () => {
     expect(sent.curves.line).toBeUndefined();
   });
 
+  it("keeps a Max fill while the live curve lies below the range, as the desktop does", () => {
+    const below = [-120, -130, -140, -150];
+    const decay = build(controls({ spectrumMaxMode: "decay" }), {
+      smoothDb: below,
+      peakDb: [-80, -40, -20, -50],
+    });
+    expect(decay.curves.line).toBeUndefined();
+    expect(decay.curves.fill).toEqual(quantiseLevels([-80, -40, -20, -50], -96, -12));
+
+    const holds = createSpectrumHolds();
+    const hold = controls({ spectrumMaxMode: "hold" });
+    build(hold, { smoothDb: [-50, -60, -70, -80] }, holds);
+    const held = build(hold, { smoothDb: below }, holds);
+    expect(held.curves.line).toBeUndefined();
+    expect(held.curves.fill).toEqual(quantiseLevels([-50, -60, -70, -80], -96, -12));
+  });
+
+  it("drops each curve and fill on its own when it lies wholly below the range", () => {
+    const below = [-120, -130, -140, -150];
+    const sent = build(controls({ spectrumMaxMode: "decay" }), {
+      smoothDb,
+      peakDb: smoothDb,
+      smoothDbB: below,
+      peakDbB: below,
+    });
+    expect(sent.curves.line).toBeDefined();
+    expect(sent.curves.lineB).toBeUndefined();
+    expect(sent.curves.fillB).toBeUndefined();
+  });
+
   it("sends nothing before the panel's analysis has a result", () => {
     expect(
       buildDeviceSpectrum({
