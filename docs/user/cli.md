@@ -268,6 +268,8 @@ Axis updates, panel updates and Snapshot selection also accept `--steps <2..60>`
 `--duration-ms <0..10000>`, which apply the change as evenly spaced steps so a recording shows a
 zoom, pan or scrub as motion; see [Axis Control](../agent-control/axes.md#paced-changes).
 
+Exit panel fullscreen before using `panel pin` or `panel unpin` to change the pin state.
+
 The two resets and Slow Trace reproduce chart clicks and press-and-hold on a panel; see
 [Measurement Control](../agent-control/measurements.md#chart-gesture-resets).
 

@@ -116,22 +116,16 @@ describe("panel pin commands", () => {
     expect(hidden.control.toggle).not.toHaveBeenCalled();
   });
 
-  it("follows the Fullscreen header, which offers only Unpin for the shown panel", async () => {
-    const fullscreenPin = (panelId, pinned) => ({
-      fullscreen: true,
-      pinned,
-      toggle: pinned ? vi.fn() : null,
-    });
-    const other = context("panel.pin", { panelId: "spectrum", expectedRevision: 0 });
-    other.state.uiNavigation.getPanelPin = () => ({ fullscreen: true, pinned: null, toggle: null });
-    await expect(panelHandlers["panel.pin"].run(other.ctx)).rejects.toMatchObject({
+  it.each([
+    ["panel.pin", false],
+    ["panel.unpin", true],
+    ["panel.pin", null],
+  ])("rejects %s while fullscreen hides its control (pinned: %s)", async (method, pinned) => {
+    const { ctx, state } = context(method, { panelId: "spectrum", expectedRevision: 0 });
+    state.uiNavigation.getPanelPin = () => ({ fullscreen: true, pinned, toggle: null });
+    await expect(panelHandlers[method].run(ctx)).rejects.toMatchObject({
       reason: "controlUnavailable",
-      message: expect.stringContaining("exit Fullscreen to pin"),
-    });
-    const shown = context("panel.pin", { panelId: "spectrum", expectedRevision: 0 });
-    shown.state.uiNavigation.getPanelPin = () => fullscreenPin("spectrum", false);
-    await expect(panelHandlers["panel.pin"].run(shown.ctx)).rejects.toMatchObject({
-      reason: "controlUnavailable",
+      message: expect.stringContaining("Exit Fullscreen"),
     });
   });
 });

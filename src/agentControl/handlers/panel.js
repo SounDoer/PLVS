@@ -206,7 +206,7 @@ async function pinOrUnpin(ctx) {
       "controlUnavailable",
       "$.params.panelId",
       control?.fullscreen
-        ? "While Fullscreen is shown only its own panel can be unpinned; exit Fullscreen to pin."
+        ? "Exit Fullscreen to change a panel's pinned size."
         : "Pin applies to the rendered tab of a Workspace panel.",
       -32012,
       { panelId }

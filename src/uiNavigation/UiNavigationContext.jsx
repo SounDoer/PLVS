@@ -622,8 +622,7 @@ export function UiNavigationProvider({
     []
   );
   /**
-   * The Pin button a panel shows now. While Fullscreen is shown that is the overlay's, which only
-   * unpins the shown panel; every other panel has none.
+   * The split-layout Pin control, or just the shown panel's pin state in Fullscreen.
    */
   const getPanelPin = useCallback((panelId) => {
     const fullscreen = targetsRef.current.get("fullscreenPin")?.current;
@@ -632,7 +631,7 @@ export function UiNavigationProvider({
       return {
         fullscreen: true,
         pinned: fullscreen.pinned,
-        toggle: fullscreen.pinned ? fullscreen.unpin : null,
+        toggle: null,
       };
     }
     return targetsRef.current.get(`panelPin:${panelId}`)?.current ?? null;

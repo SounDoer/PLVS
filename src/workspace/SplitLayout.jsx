@@ -1,12 +1,11 @@
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef } from "react";
-import { Minimize2, Pin } from "lucide-react";
+import { Minimize2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { WORKSPACE_SURFACE_CLASS } from "@/components/ui/surfaceStyles.js";
 import {
   PANEL_HEADER_ACTION_BUTTON,
   PANEL_HEADER_ACTIONS,
   PANEL_HEADER_BAR,
-  PANEL_HEADER_PIN_ICON,
   RESIZE_HANDLE_LINE_CLASS,
 } from "@/lib/shellLayout";
 import { useWorkspaceStore } from "./WorkspaceContext.jsx";
@@ -15,7 +14,6 @@ import { PanelInstanceProvider, usePanelChromeData } from "./AudioDataContext.js
 import { usePanelHistoryData } from "../hooks/usePanelHistoryData.js";
 import { usePanelAxisViewports } from "./axisViewportHooks.js";
 import { HelpPopover } from "../components/HelpPopover.jsx";
-import { HoverTip } from "@/components/HoverTip";
 import { PanelSettingsMenu } from "../components/PanelSettingsMenu.jsx";
 import { resolvePanelHelpItems } from "../components/panels/chartHelp.js";
 import { PanelTitleGroup } from "./PanelTitleGroup.jsx";
@@ -356,13 +354,8 @@ function SplitView({ node, path, style }) {
 // ---------------------------------------------------------------------------
 
 function FullscreenOverlay() {
-  const {
-    state,
-    setFullscreen,
-    setPanelControlsForPanel,
-    resetPanelControlsForPanel,
-    setPanelPinned,
-  } = useWorkspaceStore();
+  const { state, setFullscreen, setPanelControlsForPanel, resetPanelControlsForPanel } =
+    useWorkspaceStore();
   const { fullscreenId } = state;
   const chromeData = usePanelChromeData();
   const def = fullscreenId ? resolvePanelDefinition(state, fullscreenId) : null;
@@ -402,12 +395,10 @@ function FullscreenOverlay() {
   );
 
   const showing = Boolean(fullscreenId && def && Component);
-  // In Fullscreen the header offers only Unpin, for the shown panel; pinning needs the layout.
+  // Agent Control can read the shown panel's pin state while its split-layout control is hidden.
   useUiNavigationTarget(
     "fullscreenPin",
-    showing
-      ? { panelId: fullscreenId, pinned: isPinned, unpin: () => setPanelPinned(fullscreenId, null) }
-      : {}
+    showing ? { panelId: fullscreenId, pinned: isPinned } : {}
   );
   useUiSurface({
     active: showing,
@@ -461,22 +452,6 @@ function FullscreenOverlay() {
             {helpItems ? (
               <HelpPopover key={fullscreenId} items={helpItems} panelId={fullscreenId} />
             ) : null}
-            <HoverTip
-              tip={isPinned ? "Unpin Panel Size" : "Exit fullscreen to pin the current panel size"}
-            >
-              <IconAction
-                className={cn(PANEL_HEADER_ACTION_BUTTON, isPinned && "text-primary")}
-                onClick={() => isPinned && setPanelPinned(fullscreenId, null)}
-                aria-label={
-                  isPinned ? "Unpin panel size" : "Panel size pin unavailable in fullscreen"
-                }
-                aria-pressed={isPinned}
-                data-ui-part="pin"
-                disabled={!isPinned}
-              >
-                <Pin className={PANEL_HEADER_PIN_ICON} fill={isPinned ? "currentColor" : "none"} />
-              </IconAction>
-            </HoverTip>
             <IconAction
               className={PANEL_HEADER_ACTION_BUTTON}
               onClick={() => setFullscreen(null)}

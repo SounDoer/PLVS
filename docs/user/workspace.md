@@ -37,6 +37,9 @@ when you press it, so resizing the window or dragging neighboring edges leaves i
 **Unpin Panel Size** to release it. A pinned panel also locks its slot, so the other tabs in that
 slot show it as locked. Fullscreen fills the Workspace with one panel until you press the exit button in its header or
 Escape; it is not restored on the next launch.
+Use the split layout to pin or unpin a panel. Entering and exiting fullscreen preserves its pinned size.
+
+**Close Panel** closes the panel and all its tabs. Use **Close Tab** on a tab to close it individually.
 
 ## Panels and presets
 

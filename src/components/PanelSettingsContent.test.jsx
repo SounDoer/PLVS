@@ -2583,6 +2583,44 @@ describe("PanelSettingsContent", () => {
     expect(latestState.panelControlsById.stats.statsVisibleIds).not.toContain("momentary");
   });
 
+  it.each([false, true])(
+    "hides the pin control in fullscreen and preserves the pin state (pinned: %s)",
+    (pinned) => {
+      localStorage.setItem(
+        "plvs:workspace",
+        JSON.stringify({
+          tree: { type: "leaf", tabs: ["stats"], activeTab: "stats" },
+          panelsById: { stats: { id: "stats", moduleId: "stats" } },
+          panelOrder: ["stats"],
+          pinnedPanelsById: pinned ? { stats: { width: 320, height: 180 } } : {},
+        })
+      );
+
+      const { container } = render(
+        <WorkspaceProvider>
+          <DragProvider onDrop={vi.fn()}>
+            <TestPanelDataProviders
+              value={{ panelControls: DEFAULT_PANEL_CONTROLS, statsMetrics: [] }}
+            >
+              <SplitLayout />
+            </TestPanelDataProviders>
+          </DragProvider>
+        </WorkspaceProvider>
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Fullscreen" }));
+      const fullscreen = container.querySelector("[data-ui-panel='stats']:not([data-leaf])");
+      const exit = screen.getByRole("button", { name: "Exit fullscreen" });
+      expect(fullscreen.contains(exit)).toBe(true);
+
+      expect(fullscreen.querySelector('[data-ui-part="pin"]')).toBeNull();
+      fireEvent.click(exit);
+      expect(
+        screen.getByRole("button", { name: pinned ? "Unpin panel size" : "Pin panel size" })
+      ).toBeTruthy();
+    }
+  );
+
   it("offers the Stereo Map channel pair in fullscreen, as the normal panel does", () => {
     localStorage.setItem(
       "plvs:workspace",
@@ -2657,7 +2695,7 @@ describe("PanelSettingsContent", () => {
       </WorkspaceProvider>
     );
 
-    // A single-tab slot is already covered by the leaf header's "Hide all in panel" X.
+    // Close Panel already covers single-tab slots.
     expect(screen.queryByRole("button", { name: "Close Stats" })).toBeNull();
   });
 
@@ -2772,7 +2810,7 @@ describe("PanelSettingsContent", () => {
     expect(screen.queryByRole("button", { name: "Fullscreen" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Panel settings" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Pin panel size" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Hide all in panel" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "close panel" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Shortcuts and gestures" })).toBeNull();
   });
 
@@ -2827,7 +2865,7 @@ describe("PanelSettingsContent", () => {
       "Shortcuts and gestures",
       "Pin panel size",
       "Fullscreen",
-      "Hide all in panel",
+      "close panel",
     ]);
   });
 
@@ -2988,6 +3026,6 @@ describe("PanelSettingsContent", () => {
 
     expect(screen.getAllByText("Stats").length).toBeGreaterThan(0);
     expect(screen.queryByLabelText("Remove Stats")).toBeNull();
-    expect(screen.getByRole("button", { name: "Hide all in panel" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "close panel" })).toBeTruthy();
   });
 });

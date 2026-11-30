@@ -69,9 +69,7 @@ function TabPill({ tabId, isActive, path, slotTabIndex, showClose }) {
         onMouseDown={(e) => onTabMouseDown(e, tabId)}
         onClick={() => !dragState && setActiveTab(path, tabId)}
       />
-      {/* Only when this slot has more than one tab: with a single tab, the leaf header's own
-          `X` ("Hide all in panel") already closes it, so a second close control here would be
-          redundant. */}
+      {/* Close Panel already covers single-tab slots. */}
       {showClose ? (
         <IconAction
           aria-label={`Close ${title}`}
@@ -447,8 +445,8 @@ export function LeafView({ node, path, style }) {
               <Maximize2 className="size-[length:var(--ui-icon-panel-action)]" />
             </IconAction>
             <IconAction
-              aria-label="Hide all in panel"
-              tip="Hide All in Panel"
+              aria-label="close panel"
+              tip="Close Panel"
               data-ui-part="close"
               className={PANEL_HEADER_ACTION_BUTTON}
               onClick={() => visibleTabs.forEach((id) => removePanel(id))}
