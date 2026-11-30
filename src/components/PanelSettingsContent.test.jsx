@@ -2814,7 +2814,7 @@ describe("PanelSettingsContent", () => {
     expect(screen.queryByRole("button", { name: "Shortcuts and gestures" })).toBeNull();
   });
 
-  it("places chart help in the LeafView header after panel settings", () => {
+  it("places chart help immediately before close in the LeafView header", () => {
     const { container } = render(
       <WorkspaceProvider>
         <DragProvider onDrop={vi.fn()}>
@@ -2862,9 +2862,9 @@ describe("PanelSettingsContent", () => {
 
     expect(labels).toEqual([
       "Panel settings",
-      "Shortcuts and gestures",
       "Pin panel size",
       "Fullscreen",
+      "Shortcuts and gestures",
       "close panel",
     ]);
   });

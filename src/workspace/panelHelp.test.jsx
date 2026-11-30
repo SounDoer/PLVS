@@ -52,6 +52,12 @@ describe.each([false, true])("panel help in fullscreen=%s", (fullscreen) => {
     );
     const { rerender } = render(renderLayout(-1));
     const trigger = screen.getByRole("button", { name: "Shortcuts and gestures" });
+    const actions = screen.getAllByRole("button").map((button) => button.dataset.uiPart);
+    const fullscreenIndex = actions.indexOf("fullscreen");
+    expect(fullscreenIndex).toBeGreaterThanOrEqual(0);
+    expect(actions.slice(fullscreenIndex, fullscreenIndex + (fullscreen ? 2 : 3))).toEqual(
+      fullscreen ? ["fullscreen", "help"] : ["fullscreen", "help", "close"]
+    );
     fireEvent.click(trigger);
     expect(screen.getByText("Reset Max Hold")).toBeTruthy();
     rerender(renderLayout(0));

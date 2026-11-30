@@ -449,9 +449,6 @@ function FullscreenOverlay() {
                 onPanelControlsReset={onPanelControlsReset}
               />
             </PanelInstanceProvider>
-            {helpItems ? (
-              <HelpPopover key={fullscreenId} items={helpItems} panelId={fullscreenId} />
-            ) : null}
             <IconAction
               className={PANEL_HEADER_ACTION_BUTTON}
               onClick={() => setFullscreen(null)}
@@ -461,6 +458,9 @@ function FullscreenOverlay() {
             >
               <Minimize2 className="size-[length:var(--ui-icon-panel-action)]" />
             </IconAction>
+            {helpItems ? (
+              <HelpPopover key={fullscreenId} items={helpItems} panelId={fullscreenId} />
+            ) : null}
           </div>
         </div>
       )}

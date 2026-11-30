@@ -406,9 +406,6 @@ export function LeafView({ node, path, style }) {
                 onPanelControlsReset={onPanelControlsReset}
               />
             </PanelInstanceProvider>
-            {helpItems ? (
-              <HelpPopover key={activeTab} items={helpItems} panelId={activeTab} />
-            ) : null}
             <HoverTip
               tip={
                 slotPinnedByOther
@@ -444,6 +441,9 @@ export function LeafView({ node, path, style }) {
             >
               <Maximize2 className="size-[length:var(--ui-icon-panel-action)]" />
             </IconAction>
+            {helpItems ? (
+              <HelpPopover key={activeTab} items={helpItems} panelId={activeTab} />
+            ) : null}
             <IconAction
               aria-label="close panel"
               tip="Close Panel"

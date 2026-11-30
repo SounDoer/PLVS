@@ -3,7 +3,8 @@
 Eight meter panels read the same signal at once. Each panel's settings menu holds the options listed
 here.
 
-Hover a panel's question mark to preview its gesture reference. Click it to keep the reference
+The question mark sits immediately left of **Close Panel**. In fullscreen, it sits immediately right of **Exit Fullscreen**.
+Hover it to preview the panel's gesture reference. Click it to keep the reference
 open; the question mark stays highlighted. Click it again, click outside, or press Escape to close.
 Enter or Space also pins the reference and focuses it for keyboard scrolling. Long references
 scroll inside the window, and each row pairs an operation with its effect. Mouse icons distinguish
