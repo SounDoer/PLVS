@@ -803,10 +803,6 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "7bd318c1c22f4e23cdaf87541b429b9ccf144cdae94b9e51bec79274c7711409"
     },
-    "rust:hashbrown@0.16.1": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "7bd318c1c22f4e23cdaf87541b429b9ccf144cdae94b9e51bec79274c7711409"
-    },
     "rust:hashbrown@0.17.1": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "7bd318c1c22f4e23cdaf87541b429b9ccf144cdae94b9e51bec79274c7711409"
@@ -1119,7 +1115,7 @@
       "license": "MIT",
       "noticeSha256": "30f0694d86c8d132d0e35cdd11c1d583d70f165be30d6822038e7ee1db26169b"
     },
-    "rust:libsqlite3-sys@0.39.1": {
+    "rust:libsqlite3-sys@0.40.0": {
       "license": "MIT",
       "noticeSha256": "b8964f3b2ea5b58a50554201c28cdd3bf842ba748bb2ca353b39273d65bed955"
     },
@@ -1259,7 +1255,7 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "e15e7f6d3ab369f7e9f37ef4b15fdc3f358bde2366b92a744d1810779b18f04b"
     },
-    "rust:notify@8.2.2": {
+    "rust:notify@9.0.0": {
       "license": "CC0-1.0",
       "noticeSha256": "3f1275035ea73e18a250ebb03df7234e89c9f654e920a877a07031a252ce3b80"
     },
@@ -1840,7 +1836,7 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "74f23b5edd51e77b6e1711f8bbc1bf219bc3faedf763fb2e56092842a4258dab"
     },
-    "rust:rusqlite@0.41.1": {
+    "rust:rusqlite@0.43.0": {
       "license": "MIT",
       "noticeSha256": "b8964f3b2ea5b58a50554201c28cdd3bf842ba748bb2ca353b39273d65bed955"
     },
@@ -2044,7 +2040,7 @@
       "license": "MIT",
       "noticeSha256": "9b1eb6e0b7e989acc99d401656423c196f30d5ffbab38949fc1ec9f650d5cdb9"
     },
-    "rust:sqlite-wasm-rs@0.5.5": {
+    "rust:sqlite-wasm-rs@0.6.3": {
       "license": "MIT",
       "noticeSha256": "7143cacb3e23b38fcda18c9c92d7e112baf9d76cdfa9dd0ab93d3c9023274273"
     },
@@ -3164,16 +3160,16 @@
       "reason": "Upstream package omits a standalone license file. Preserve its original license declaration and attribution verbatim; standard license text is shipped separately. r-efi AUTHORS includes full terms; selectors source header explicitly grants MPL-2.0. Android package is conservatively inventoried but not shipped on supported targets.",
       "noticeSha256": "27be845520dbd7851c04969e604262cb3c0fe1ecb49c2026569b6701b333d679"
     },
-    "rust:rsqlite-vfs@0.1.1": {
+    "rust:rsqlite-vfs@0.2.0": {
       "license": "MIT",
       "supplements": [
         {
           "file": "licenses/upstream/e1c1975c3474cce31722836f101a40ffaf1cc784e4d2f38ce3e77b9712934e78.txt",
-          "url": "https://raw.githubusercontent.com/Spxg/sqlite-wasm-rs/1bb309784f25c401ddf95131dcde4c4cdad7aee7/LICENSE",
+          "url": "https://raw.githubusercontent.com/Spxg/sqlite-wasm-rs/3d8318430bacd7d6a1aafdf5b5e54fb0fee8d451/LICENSE",
           "sha256": "e1c1975c3474cce31722836f101a40ffaf1cc784e4d2f38ce3e77b9712934e78"
         }
       ],
-      "noticeSha256": "0f5ec6ebb988360086f9f4b34f126208255dc901218ed15862a83f495ef411d8"
+      "noticeSha256": "4219f06a70477ff5d5f1b04c89307ca646b168dc958cd00031d816760ee93a2a"
     },
     "npm:react-remove-scroll-bar@2.3.8": {
       "license": "MIT",
@@ -3238,6 +3234,10 @@
     "rust:jiff@1.0.3": {
       "license": "Unlicense OR MIT",
       "noticeSha256": "4b9ca102e90bb40547017ae4b985c6320c57359d55e39b92a1dc6b8ae7579a12"
+    },
+    "rust:xxhash-rust@0.8.21": {
+      "license": "BSL-1.0",
+      "noticeSha256": "da2525bfc9430f2bc8a88b17bcb9d84d8ef9719451c7a0bf06feb51251536c0d"
     }
   },
   "tools": {
