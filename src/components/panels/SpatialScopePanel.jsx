@@ -105,7 +105,7 @@ function SpatialPlot({
       let angle = Math.atan2(y - bedCenter[1], x - bedCenter[0]);
       const distance = Math.hypot(x - bedCenter[0], y - bedCenter[1]);
       if (distance < 0.001) angle = -Math.PI / 2;
-      const radius = (distance || PLOT_RADIUS) + em * 1.15;
+      const radius = (distance || PLOT_RADIUS) + em;
       // Try nearby positions along the rim only when projected labels collide.
       let position;
       for (const step of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6]) {
