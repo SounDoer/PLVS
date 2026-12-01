@@ -46,13 +46,9 @@ export function spatialBalance(labels, rmsDb, layered = false) {
     total: 0,
     strongest: -Infinity,
   }));
-  let lfe;
   for (const [i, label] of labels.entries()) {
+    if (label === "LFE") continue;
     const db = Number.isFinite(rmsDb[i]) ? rmsDb[i] : -Infinity;
-    if (label === "LFE") {
-      lfe = db;
-      continue;
-    }
     const direction = positions.get(label);
     if (!direction) return null;
     const power = 10 ** (db / 10);
@@ -75,7 +71,6 @@ export function spatialBalance(labels, rmsDb, layered = false) {
   channels.sort((a, b) => a.azimuth - b.azimuth);
   return {
     channels,
-    lfe,
     centres: beds.map(({ weighted, total, strongest }) =>
       strongest > -60 ? weighted.map((v) => v / total) : null
     ),

@@ -3,7 +3,7 @@ import { spatialBalance } from "./spatialBalance.js";
 
 it("follows the measured channel order and excludes LFE from the energy centre", () => {
   const scene = spatialBalance(["Rtf", "LFE", "L"], [-20, 0, -Infinity]);
-  expect(scene.lfe).toBe(0);
+  expect(scene.channels.map((ch) => ch.channelIndex)).toEqual([2, 0]);
   const rightTop = scene.channels.find((ch) => ch.label === "Rtf");
   expect(rightTop.upper).toBe(true);
   rightTop.vector.forEach((v, k) => expect(scene.centres[1][k]).toBeCloseTo(v));

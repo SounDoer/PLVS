@@ -383,21 +383,14 @@ export function SpatialScopePanel() {
           showAxes={showAxes}
         />
       </div>
-      <div className="flex items-center justify-center gap-2">
-        <span className="text-center text-[length:var(--ui-fs-axis)] text-muted-foreground">
-          {frequency && !bands
-            ? "No frequency data at this time"
-            : showAxes
-              ? frequency
-                ? "−60 → 0 dBFS · 20 Hz → 20 kHz"
-                : "−60 → 0 dBFS"
-              : ""}
-        </span>
-        {field.lfe !== undefined && (
-          <span className="text-center text-[length:var(--ui-fs-axis)] text-muted-foreground">
-            LFE {Number.isFinite(field.lfe) ? field.lfe.toFixed(1) + " dBFS" : "—"}
-          </span>
-        )}
+      <div className="text-center text-[length:var(--ui-fs-axis)] text-muted-foreground">
+        {frequency && !bands
+          ? "No frequency data at this time"
+          : showAxes
+            ? frequency
+              ? "−60 → 0 dBFS · 20 Hz → 20 kHz"
+              : "−60 → 0 dBFS"
+            : ""}
       </div>
     </div>
   );
