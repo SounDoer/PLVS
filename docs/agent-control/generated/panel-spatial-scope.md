@@ -10,7 +10,8 @@ topology PLVS reports before a device is known; channel choices widen with the r
 
 ```json
 {
-  "mode": "balance"
+  "mode": "balance",
+  "view": "layered"
 }
 ```
 
@@ -18,6 +19,7 @@ topology PLVS reports before a device is known; channel choices widen with the r
 
 | Field | Type | Unit | Default | Allowed | In the default state |
 | --- | --- | --- | --- | --- | --- |
+| `view` | string | - | `"layered"` | "layered", "spatial" | active |
 | `mode` | string | - | `"balance"` | "balance", "frequency" | active |
 
 The last column is this field's availability while every control sits at its default. A field

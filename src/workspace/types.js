@@ -92,6 +92,7 @@
  *   stereoMapMonoLossYMinDb: number,
  *   stereoMapMsRatioYMinDb: number,
  *   stereoMapMsRatioYMaxDb: number,
+ *   spatialScopeView: "layered" | "spatial",
  *   spatialScopeMode: "balance" | "frequency",
  *   waveformFrequencyColor: boolean,
  *   waveformLowMidSplitHz: number,

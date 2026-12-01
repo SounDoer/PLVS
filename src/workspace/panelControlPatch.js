@@ -112,19 +112,28 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
   const changed = [];
   if (moduleId === "spatial-scope") {
     const issues = Object.keys(patch)
-      .filter((key) => key !== "mode")
+      .filter((key) => key !== "mode" && key !== "view")
       .map((key) =>
         issue("unknownControl", "$." + key, "Unknown Spatial Scope control: " + key + ".")
       );
-    if (hasOwn(patch, "mode")) {
-      if (!["balance", "frequency"].includes(patch.mode))
-        issues.push(issue("invalidEnum", "$.mode", "Invalid Spatial Scope mode."));
-      else if (!issues.length && patch.mode !== panelControls.spatialScopeMode) {
-        panelControls.spatialScopeMode = patch.mode;
-        changed.push("controls.mode");
+    for (const { key, control, options } of [
+      { key: "mode", control: "spatialScopeMode", options: ["balance", "frequency"] },
+      { key: "view", control: "spatialScopeView", options: ["layered", "spatial"] },
+    ]) {
+      if (!hasOwn(patch, key)) continue;
+      if (!options.includes(patch[key]))
+        issues.push(issue("invalidEnum", "$." + key, "Invalid Spatial Scope " + key + "."));
+      else if (patch[key] !== panelControls[control]) {
+        panelControls[control] = patch[key];
+        changed.push("controls." + key);
       }
     }
-    return { panelControls, changed, warnings: [], issues };
+    if (issues.length) return { panelControls: current, changed: [], warnings: [], issues };
+    const warnings =
+      hasOwn(patch, "view") && panelControls.spatialScopeMode !== "balance"
+        ? [{ code: "currentlyInactive", path: "controls.view", inactiveReason: "nonBalanceMode" }]
+        : [];
+    return { panelControls, changed, warnings, issues };
   }
 
   if (["loudness", "waveform", "spectrogram"].includes(moduleId) && hasOwn(patch, "orientation")) {

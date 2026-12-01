@@ -52,13 +52,17 @@ reads `0%`).
 
 ## Spatial Scope
 
-Add Spatial Scope to a workspace to see the RMS balance of the monitored channels. Each grid spoke points to a speaker role. The coloured contour joins the channel levels on a fixed scale from -60 to 0 dBFS. A layer with a single speaker shows its level as a point. The cross tracks the energy-weighted centre of the directional channels and disappears below the display floor. LFE has a separate readout. Unknown speaker roles leave the spatial view unavailable. Height layouts open at an oblique angle. Drag to rotate or double-click to reset the view.
+Add Spatial Scope to a workspace to see the RMS balance of the monitored channels. Each grid spoke points to a speaker role. The coloured contour joins the channel levels on a fixed scale from -60 to 0 dBFS. A layer with a single speaker shows its level as a point. In the panel settings, choose **Mode → Balance**, then use **View** to switch projections.
+
+- **Layered Top** (default) overlays the main and upper beds on a shared horizontal scale. Equal channel levels have the same radius at either layer. A directly overhead speaker projects to the centre.
+- **Spatial** shows the elevation of the upper bed. Drag to rotate or double-click to reset the camera.
+
+The main bed uses the theme accent and a solid dot for its energy centre. The upper bed uses Secondary Data and an open ring. Each marker disappears when its bed falls to the display floor. LFE has a separate readout. Unknown speaker roles leave the spatial view unavailable.
 
 Choose **Frequency** under **Mode** to see each directional channel's measured band levels.
 Read each spoke from the centre (20 Hz) to the outside (20 kHz). Ten adjacent bands double in
 frequency up to the final 10.24–20 kHz band. Brighter segments indicate stronger band RMS
-on a fixed −84 to 0 dBFS scale. LFE keeps its separate broadband reading. Switching modes
-preserves the viewpoint and selected time. An open Spatial Scope collects bands in either
+on a fixed −84 to 0 dBFS scale. LFE keeps its separate broadband reading. Frequency uses the spatial camera. Switching modes preserves the selected time, spatial camera angle and Balance view preference. An open Spatial Scope collects bands in either
 mode. For File results analyzed without the panel, open it and reanalyze to see Frequency.
 
 ## Level Meter

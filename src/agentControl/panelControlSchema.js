@@ -553,6 +553,14 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
 
   if (moduleId === "spatial-scope")
     return root({
+      view: active(
+        field("string", "View", "Projection used in Balance mode.", {
+          default: defaults.view,
+          options: ["layered", "spatial"],
+        }),
+        controls.spatialScopeMode === "balance",
+        "nonBalanceMode"
+      ),
       mode: field("string", "Mode", "Overall balance or frequency bands by speaker.", {
         default: defaults.mode,
         options: ["balance", "frequency"],

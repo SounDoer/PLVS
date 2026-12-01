@@ -36,6 +36,11 @@ export const LEVEL_METER_BAR_COLOR_OPTIONS = [
   { id: "levelZones", label: "Level Zones" },
 ];
 
+const SPATIAL_SCOPE_VIEW_OPTIONS = [
+  { id: "layered", label: "Layered Top" },
+  { id: "spatial", label: "Spatial" },
+];
+
 const SPATIAL_SCOPE_MODE_OPTIONS = [
   { id: "balance", label: "Balance" },
   { id: "frequency", label: "Frequency" },
@@ -444,6 +449,21 @@ const CONTROLS = [
       ariaLabel: "spatial scope mode",
       options: SPATIAL_SCOPE_MODE_OPTIONS,
       order: 10,
+    },
+  },
+  {
+    key: "spatialScopeView",
+    kind: "enum",
+    options: ids(SPATIAL_SCOPE_VIEW_OPTIONS),
+    default: "layered",
+    ui: {
+      tab: "spatial-scope",
+      label: "View",
+      widget: "select",
+      ariaLabel: "spatial scope view",
+      options: SPATIAL_SCOPE_VIEW_OPTIONS,
+      showWhen: (controls) => controls.spatialScopeMode === "balance",
+      order: 20,
     },
   },
   {

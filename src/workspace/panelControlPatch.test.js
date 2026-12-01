@@ -3,6 +3,21 @@ import { DEFAULT_PANEL_CONTROLS } from "../lib/panelControls.js";
 import { planPublicPanelControlPatch, planPublicPanelReset } from "./panelControlPatch.js";
 
 describe("planPublicPanelControlPatch", () => {
+  it("saves the Balance view independently of mode and rejects an invalid combined patch atomically", () => {
+    const update = (patch) =>
+      planPublicPanelControlPatch("spatial-scope", DEFAULT_PANEL_CONTROLS, patch);
+    expect(update({ mode: "frequency", view: "spatial" })).toMatchObject({
+      warnings: [{ code: "currentlyInactive", path: "controls.view" }],
+      issues: [],
+      panelControls: { spatialScopeMode: "frequency", spatialScopeView: "spatial" },
+    });
+    expect(update({ mode: "frequency", view: "bad" })).toMatchObject({
+      changed: [],
+      issues: [{ path: "$.view" }],
+      panelControls: { spatialScopeMode: "balance", spatialScopeView: "layered" },
+    });
+  });
+
   it("patches Level Meter thresholds as ordered pairs", () => {
     const result = planPublicPanelControlPatch("levelMeter", DEFAULT_PANEL_CONTROLS, {
       barColors: "levelZones",

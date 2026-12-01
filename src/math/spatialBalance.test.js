@@ -6,13 +6,29 @@ it("follows the measured channel order and excludes LFE from the energy centre",
   expect(scene.lfe).toBe(0);
   const rightTop = scene.channels.find((ch) => ch.label === "Rtf");
   expect(rightTop.upper).toBe(true);
-  rightTop.vector.forEach((v, k) => expect(scene.centre[k]).toBeCloseTo(v));
+  rightTop.vector.forEach((v, k) => expect(scene.centres[1][k]).toBeCloseTo(v));
   const quiet = spatialBalance(["L", "Rtf", "LFE"], [-Infinity, -40, 0]);
   expect(quiet.channels.find((ch) => ch.label === "Rtf").radius).toBeLessThan(rightTop.radius);
-  expect(quiet.centre[1]).toBeCloseTo(scene.centre[1]);
+  expect(quiet.centres[1][1]).toBeCloseTo(scene.centres[1][1]);
 });
 
 it("hides the centre below the fixed floor and leaves missing directions unassigned", () => {
-  expect(spatialBalance(["L", "R"], [null, -61]).centre).toBeNull();
+  expect(spatialBalance(["L", "R"], [null, -61]).centres).toEqual([null, null]);
   expect(spatialBalance(["Ch 1", "Ch 2"], [-12, -12])).toBeNull();
+});
+
+it("uses equal horizontal radii and independent energy centres in Layered Top", () => {
+  const { channels, centres } = spatialBalance(
+    ["C", "Ctf", "L", "LFE"],
+    [-18, -18, -Infinity, 0],
+    true
+  );
+  expect(centres).toEqual([
+    [0, 0, 1],
+    [0, 0, 1],
+  ]);
+  const front = channels.filter((ch) => ch.azimuth === 0);
+  expect(front[0].radius).toBe(front[1].radius);
+  expect(front[0].vector).toEqual(front[1].vector);
+  expect(spatialBalance(["C", "Ctf"], [-18, -60], true).centres[1]).toBeNull();
 });

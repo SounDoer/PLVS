@@ -13,20 +13,25 @@ import { nearestTimestampIndex } from "../../lib/snapshotResolve.js";
 import { rowAt } from "../../lib/historyRow.js";
 import { SPATIAL_BAND_COUNT } from "../../lib/WaveformVisualHistorySlab.js";
 
-function SpatialPlot({ field, showAxes, elevated, frequency, bands }) {
+function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
   const { roles } = useResolvedTheme();
   const [angle, setAngle] = useState(null);
   const drag = useRef(null);
-  const [yaw, tilt] = angle ?? (elevated ? [0.28, 0.52] : [0, Math.PI / 2]);
+  const mainColor = frequency ? roles["core.primaryData"] : "var(--primary)";
+  const upperColor = roles["core.secondaryData"];
+  const [yaw, tilt] = layered
+    ? [0, Math.PI / 2]
+    : (angle ?? (elevated ? [0.28, 0.52] : [0, Math.PI / 2]));
   const project = ([x, y, z], radius = 1) => {
     const depth = x * Math.sin(yaw) + z * Math.cos(yaw);
     return [
       50 + radius * 39 * (x * Math.cos(yaw) - z * Math.sin(yaw)),
-      (elevated ? 60 : 50) - radius * 39 * (y * Math.cos(tilt) + depth * Math.sin(tilt)),
+      (elevated && !layered ? 60 : 50) -
+        radius * 39 * (y * Math.cos(tilt) + depth * Math.sin(tilt)),
     ];
   };
   const centre = project([0, 0, 0]);
-  const marker = !frequency && field.centre && project(field.centre);
+
   return (
     <div className="relative size-[min(100cqw,100cqh)]">
       <svg
@@ -34,9 +39,11 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands }) {
         className="h-full w-full touch-none"
         role="img"
         aria-label={frequency ? "spatial scope frequency" : "spatial scope balance"}
-        onDoubleClick={() => setAngle(null)}
+        onDoubleClick={() => {
+          if (!layered) setAngle(null);
+        }}
         onPointerDown={(e) => {
-          if (e.button !== 0) return;
+          if (layered || e.button !== 0) return;
           e.currentTarget.setPointerCapture(e.pointerId);
           drag.current = [e.clientX, e.clientY, yaw, tilt];
         }}
@@ -44,7 +51,7 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands }) {
           drag.current = null;
         }}
         onPointerMove={(e) => {
-          if (!drag.current) return;
+          if (layered || !drag.current) return;
           const [x, y, startYaw, startTilt] = drag.current;
           setAngle([
             startYaw + (e.clientX - x) * 0.009,
@@ -52,7 +59,7 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands }) {
           ]);
         }}
       >
-        {(elevated ? [0, Math.PI / 4] : [0]).map((el) => (
+        {(elevated && !layered ? [0, Math.PI / 4] : [0]).map((el) => (
           <polygon
             key={el}
             fill="none"
@@ -71,7 +78,7 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands }) {
         {[false, true].map((upper) => {
           const group = field.channels.filter((ch) => ch.upper === upper);
           if (!group.length) return null;
-          const stroke = roles[upper ? "core.secondaryData" : "core.primaryData"];
+          const stroke = upper ? upperColor : mainColor;
           const lone =
             group.length === 1 && group[0].radius > 0 && project(group[0].vector, group[0].radius);
           return (
@@ -133,21 +140,31 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands }) {
             </g>
           );
         })}
-        {marker && (
-          <path
-            d={`M ${marker[0] - 1.4} ${marker[1]} h 2.8 M ${marker[0]} ${marker[1] - 1.4} v 2.8`}
-            stroke="var(--foreground)"
-            vectorEffect="non-scaling-stroke"
-          />
-        )}
       </svg>
-      {showAxes && (
-        <svg
-          className="pointer-events-none absolute inset-0 size-full text-[length:var(--ui-fs-axis)]"
-          aria-hidden="true"
-        >
-          {field.channels.map((ch) => {
-            const [x, y] = project(ch.vector, 1.12);
+      <svg
+        className="pointer-events-none absolute inset-0 size-full text-[length:var(--ui-fs-axis)]"
+        aria-hidden="true"
+      >
+        {!frequency &&
+          field.centres.map((point, bed) => {
+            if (!point) return null;
+            const [x, y] = project(point);
+            const color = bed ? upperColor : mainColor;
+            return (
+              <circle
+                key={bed}
+                cx={x + "%"}
+                cy={y + "%"}
+                r={bed ? 5 : 2.5}
+                fill={bed ? "none" : color}
+                stroke={color}
+                strokeWidth={bed ? 1.5 : 0}
+              />
+            );
+          })}
+        {showAxes &&
+          field.channels.map((ch) => {
+            const [x, y] = project(ch.vector, layered && ch.upper ? 0.93 : 1.12);
             return (
               <text
                 key={ch.label}
@@ -155,14 +172,15 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands }) {
                 y={y + "%"}
                 textAnchor="middle"
                 dominantBaseline="middle"
-                fill="var(--ui-text-annotation)"
+                fill={
+                  layered && ch.upper ? roles["core.secondaryData"] : "var(--ui-text-annotation)"
+                }
               >
                 {ch.label}
               </text>
             );
           })}
-        </svg>
-      )}
+      </svg>
     </div>
   );
 }
@@ -176,7 +194,8 @@ export function SpatialScopePanel() {
   const rms = displayAudio?.rmsDb ?? [];
   if (!rms.length) return <SnapshotEmptyState message="No channel readings" />;
   const labels = getPeakMeterChannelLabels(rms.length, peakLabelContext);
-  const field = spatialBalance(labels, rms);
+  const layered = !frequency && panelControls?.spatialScopeView !== "spatial";
+  const field = spatialBalance(labels, rms, layered);
   if (!field) return <SnapshotEmptyState message="Speaker directions unavailable" />;
   const index = !frequency
     ? -1
@@ -190,6 +209,7 @@ export function SpatialScopePanel() {
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
         <SpatialPlot
+          layered={layered}
           frequency={frequency}
           bands={bands}
           key={labels.join(":")}

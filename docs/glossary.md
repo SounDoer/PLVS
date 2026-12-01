@@ -130,6 +130,8 @@ translating some of them but not others reads as inconsistent.
 | Spatial Scope | Balance and frequency distribution of the monitored speaker channels |
 | Waveform      | Per-channel amplitude envelope over the session history              |
 
+**Layered Top** (叠层俯视图) and **Spatial** (空间视图) are the two Balance views in Spatial Scope.
+
 ## Readings
 
 Readings are kept in English, in subtitles and voice-over, like panel names: they are the labels on

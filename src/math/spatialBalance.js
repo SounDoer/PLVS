@@ -32,17 +32,20 @@ const positions = new Map(
       {
         azimuth,
         upper: elevation > 0,
+        horizontal: elevation === 90 ? [0, 0, 0] : [Math.sin(a), 0, Math.cos(a)],
         vector: [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)],
       },
     ];
   })
 );
 
-export function spatialBalance(labels, rmsDb) {
+export function spatialBalance(labels, rmsDb, layered = false) {
   const channels = [];
-  const weighted = [0, 0, 0];
-  let total = 0;
-  let strongest = -Infinity;
+  const beds = Array.from({ length: 2 }, () => ({
+    weighted: [0, 0, 0],
+    total: 0,
+    strongest: -Infinity,
+  }));
   let lfe;
   for (const [i, label] of labels.entries()) {
     const db = Number.isFinite(rmsDb[i]) ? rmsDb[i] : -Infinity;
@@ -53,18 +56,28 @@ export function spatialBalance(labels, rmsDb) {
     const direction = positions.get(label);
     if (!direction) return null;
     const power = 10 ** (db / 10);
-    total += power;
-    strongest = Math.max(strongest, db);
-    direction.vector.forEach((v, k) => {
-      weighted[k] += v * power;
+    const bed = beds[Number(direction.upper)];
+    const vector = layered ? direction.horizontal : direction.vector;
+    bed.total += power;
+    bed.strongest = Math.max(bed.strongest, db);
+    vector.forEach((v, k) => {
+      bed.weighted[k] += v * power;
     });
     channels.push({
-      ...direction,
+      vector,
+      upper: direction.upper,
+      azimuth: direction.azimuth,
       channelIndex: i,
       label,
       radius: Math.min(1, Math.max(0, (db + 60) / 60)),
     });
   }
   channels.sort((a, b) => a.azimuth - b.azimuth);
-  return { channels, lfe, centre: strongest > -60 ? weighted.map((v) => v / total) : null };
+  return {
+    channels,
+    lfe,
+    centres: beds.map(({ weighted, total, strongest }) =>
+      strongest > -60 ? weighted.map((v) => v / total) : null
+    ),
+  };
 }
