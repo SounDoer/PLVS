@@ -53,8 +53,8 @@ struct WireVisualHistEntry<'a> {
   timestamp_ms: u64,
   waveform_min: &'a [f32],
   waveform_max: &'a [f32],
-  #[serde(skip_serializing_if = "<[u8]>::is_empty")]
-  spatial_bands: &'a [u8],
+  #[serde(skip_serializing_if = "Option::is_none")]
+  spatial_bands: Option<BinRef>,
   dominant_frequency_hz: &'a [f32],
   spectral_centroid_hz: &'a [f32],
   tonality: &'a [f32],
@@ -144,7 +144,8 @@ fn wire_visual_entry<'a>(
     timestamp_ms: entry.timestamp_ms,
     waveform_min: &entry.waveform_min,
     waveform_max: &entry.waveform_max,
-    spatial_bands: &entry.spatial_bands,
+    spatial_bands: (!entry.spatial_bands.is_empty())
+      .then(|| wire.push(WireSection::U8(&entry.spatial_bands))),
     dominant_frequency_hz: &entry.dominant_frequency_hz,
     spectral_centroid_hz: &entry.spectral_centroid_hz,
     tonality: &entry.tonality,
@@ -363,7 +364,7 @@ mod tests {
       timestamp_ms: 40,
       waveform_min: vec![-0.5],
       waveform_max: vec![0.5],
-      spatial_bands: Vec::new(),
+      spatial_bands: vec![1, 127, 255],
       dominant_frequency_hz: vec![440.0],
       spectral_centroid_hz: vec![1000.0],
       tonality: vec![0.5],
@@ -383,7 +384,11 @@ mod tests {
     frame.visual_hist_tick = Some(entry.clone());
     frame.visual_hist_batch = vec![entry];
 
-    let envelope = envelope_of(&encode_audio_frame(&frame).unwrap());
+    let message = encode_audio_frame(&frame).unwrap();
+    let envelope = envelope_of(&message);
+    assert_eq!(envelope["visualHistTick"]["spatialBands"]["dtype"], "u8");
+    assert_eq!(envelope["visualHistBatch"][0]["spatialBands"]["len"], 3);
+    assert!(message.ends_with(&[1, 127, 255]));
 
     assert_eq!(
       envelope["visualHistTick"]["spectrumByKey"]["spectrum:a"]["smoothDb"]["len"],

@@ -60,6 +60,7 @@ pub(crate) struct SpectralConsumerBinding {
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct SpectralPlan {
+  pub(crate) waveform_metrics_requested: bool,
   pub streams: Vec<TransformStreamId>,
   /// Physical streams needed only at the middle resolution by spectral Waveform metrics.
   pub waveform_streams: Vec<TransformStreamId>,
@@ -246,6 +247,7 @@ pub(crate) fn plan_spectral_requests(
   consumers.sort_by(binding_order);
 
   SpectralPlan {
+    waveform_metrics_requested: false,
     streams: streams.into_iter().collect(),
     waveform_streams: Vec::new(),
     consumers,
@@ -261,6 +263,7 @@ pub(crate) fn plan_analysis_requests(channels: u16, requests: &AnalysisRequests)
     .map(|request| FuturePairNeed::new(request.pair.first, request.pair.second))
     .collect();
   let mut plan = plan_spectral_requests(channels, &requests.spectrum, &stereo_pairs);
+  plan.waveform_metrics_requested = requests.spectral_waveform;
   if requests.spectral_waveform || requests.spatial_frequency {
     plan.waveform_streams = (0..channel_count)
       .map(TransformStreamId::Physical)

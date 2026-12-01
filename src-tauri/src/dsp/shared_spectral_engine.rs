@@ -645,6 +645,7 @@ impl SharedSpectralRuntime {
       spatial_band_edges: spatial_band_edges(sample_rate),
       engine: SharedSpectralEngine::new(),
       current_plan: SpectralPlan {
+        waveform_metrics_requested: false,
         streams: Vec::new(),
         waveform_streams: Vec::new(),
         consumers: Vec::new(),
@@ -754,9 +755,10 @@ impl SharedSpectralRuntime {
     self.desired_streams = plan.streams;
     self.desired_waveform_streams = plan.waveform_streams;
     self.spectral_waveform_metrics.retain(|channel, _| {
-      self
-        .desired_streams
-        .contains(&TransformStreamId::Physical(*channel))
+      self.current_plan.waveform_metrics_requested
+        && self
+          .desired_streams
+          .contains(&TransformStreamId::Physical(*channel))
     });
     self.refresh_engine_streams();
   }
@@ -780,23 +782,26 @@ impl SharedSpectralRuntime {
   pub(crate) fn push_interleaved(&mut self, interleaved: &[f32], channels: u16) {
     let consumers = &mut self.consumers;
     let stereo_map_consumers = &mut self.stereo_map_consumers;
+    let waveform_metrics_requested = self.current_plan.waveform_metrics_requested;
     let spectral_waveform_metrics = &mut self.spectral_waveform_metrics;
     let sample_rate = self.sample_rate;
     let mut switched = false;
     self
       .engine
       .push_interleaved(interleaved, channels, |frames| {
-        frames.for_each_due(|frame| {
-          if frame.fft_size != FFT_MID {
-            return;
-          }
-          if let TransformStreamId::Physical(channel) = frame.stream_id {
-            spectral_waveform_metrics.insert(
-              channel,
-              spectral_waveform_metric(frame.bins, frame.fft_size, sample_rate),
-            );
-          }
-        });
+        if waveform_metrics_requested {
+          frames.for_each_due(|frame| {
+            if frame.fft_size != FFT_MID {
+              return;
+            }
+            if let TransformStreamId::Physical(channel) = frame.stream_id {
+              spectral_waveform_metrics.insert(
+                channel,
+                spectral_waveform_metric(frame.bins, frame.fft_size, sample_rate),
+              );
+            }
+          });
+        }
         for state in consumers.values_mut() {
           if let Some(target) = state.target.as_ref() {
             if input_is_ready(&frames, target.input) {
@@ -1907,6 +1912,7 @@ mod tests {
       })
       .collect();
     runtime.push_interleaved(&pcm, 2);
+    assert!(runtime.spectral_waveform_metrics.is_empty());
     let row = runtime.spatial_frequency_bands(2);
     assert_eq!(row.len(), 60);
     assert!(row[15] < row[16]);

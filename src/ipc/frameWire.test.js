@@ -35,6 +35,17 @@ function encode(envelope, sections) {
 const binRef = (bin, dtype, len) => ({ $bin: bin, dtype, len });
 
 describe("decodeFrameWire", () => {
+  it("delivers spatial bands as a byte view over the original buffer", () => {
+    const bands = Uint8Array.of(1, 127, 255);
+    const buffer = encode(
+      { wireVersion: FRAME_WIRE_VERSION, visualHistTick: { spatialBands: binRef(0, "u8", 3) } },
+      [bands]
+    );
+    const row = decodeFrameWire(buffer).visualHistTick.spatialBands;
+    expect(row).toEqual(bands);
+    expect(row instanceof Uint8Array && row.buffer).toBe(buffer);
+  });
+
   it("swaps every descriptor for a view over the section it names", () => {
     // Powers of two: a fixture written with round decimals would assert float representation
     // rather than layout (see docs/pitfalls.md).

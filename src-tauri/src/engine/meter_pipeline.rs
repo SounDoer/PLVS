@@ -151,6 +151,7 @@ struct PendingFileLoudnessCheckpoint {
 }
 
 struct PendingFileVisualCheckpoint {
+  spatial_bands: Vec<u8>,
   timestamp_ms: u64,
   waveform: VisualWaveform,
   stereo_map_by_key: HashMap<String, StereoMapVisualEntry>,
@@ -701,20 +702,6 @@ impl MeterPipeline {
       }
     }
 
-    if analysis_requests.spatial_frequency
-      && (frame.visual_hist_tick.is_some() || !frame.visual_hist_batch.is_empty())
-    {
-      let bands = self
-        .shared_spectral_runtime
-        .spatial_frequency_bands(self.channels.max(1) as usize);
-      for entry in frame
-        .visual_hist_tick
-        .iter_mut()
-        .chain(frame.visual_hist_batch.iter_mut())
-      {
-        entry.spatial_bands.clone_from(&bands);
-      }
-    }
     let spectral_waveform_metrics = analysis_requests.spectral_waveform.then(|| {
       self
         .shared_spectral_runtime
@@ -767,6 +754,11 @@ impl MeterPipeline {
     };
 
     if let Some(entry) = frame.visual_hist_tick.as_mut() {
+      if analysis_requests.spatial_frequency {
+        entry.spatial_bands = self
+          .shared_spectral_runtime
+          .spatial_frequency_bands(usize::from(self.channels));
+      }
       entry.spectrum_by_key = spectrum_by_key.iter().cloned().collect();
       entry.vectorscope_by_key = vectorscope_by_key.iter().cloned().collect();
       entry.stereo_map_by_key = stereo_map_by_key.iter().cloned().collect();
@@ -932,6 +924,13 @@ impl MeterPipeline {
       timeline.queue_visual(PendingFileVisualCheckpoint {
         timestamp_ms,
         waveform: self.waveform.take_visual(),
+        spatial_bands: if analysis_requests.spatial_frequency {
+          self
+            .shared_spectral_runtime
+            .spatial_frequency_bands(usize::from(self.channels))
+        } else {
+          Vec::new()
+        },
         stereo_map_by_key,
       });
     }
@@ -1052,6 +1051,13 @@ impl MeterPipeline {
           .queue_visual(PendingFileVisualCheckpoint {
             timestamp_ms: ts,
             waveform,
+            spatial_bands: if analysis_requests.spatial_frequency {
+              self
+                .shared_spectral_runtime
+                .spatial_frequency_bands(usize::from(self.channels))
+            } else {
+              Vec::new()
+            },
             stereo_map_by_key,
           });
       }
@@ -1253,7 +1259,7 @@ impl MeterPipeline {
             timestamp_ms: checkpoint.timestamp_ms,
             waveform_min: checkpoint.waveform.min,
             waveform_max: checkpoint.waveform.max,
-            spatial_bands: Vec::new(),
+            spatial_bands: checkpoint.spatial_bands,
             dominant_frequency_hz: Vec::new(),
             spectral_centroid_hz: Vec::new(),
             tonality: Vec::new(),
@@ -2493,6 +2499,42 @@ mod tests {
       last_ts >= 1_000,
       "ticks should span most of the media timeline, last={last_ts}"
     );
+  }
+
+  #[test]
+  fn file_spatial_bands_follow_each_checkpoint_in_a_batched_emission() {
+    let mut pipeline = MeterPipeline::new_for_file(48000, 2);
+    let requests = AnalysisRequests {
+      spatial_frequency: true,
+      ..AnalysisRequests::default()
+    };
+    for (timestamp, hz) in [(100, 1000.0), (200, 800.0)] {
+      pipeline.last_frame_emit = Instant::now() + Duration::from_secs(60);
+      let pcm = tone_on_channel(4800, 2, 48000.0, hz, 0);
+      assert!(pipeline
+        .push_pcm_f32_with_requests_at_media_time(
+          &pcm,
+          &requests,
+          None,
+          false,
+          VadEngineKind::default(),
+          timestamp
+        )
+        .is_none());
+    }
+    let frame = pipeline.flush_file_batch(&requests).unwrap();
+    assert_eq!(frame.visual_hist_batch.len(), 2);
+    for (row, expected) in frame.visual_hist_batch.iter().zip([16, 15]) {
+      assert_eq!(
+        row.spatial_bands[..30]
+          .iter()
+          .enumerate()
+          .max_by_key(|(_, v)| *v)
+          .unwrap()
+          .0,
+        expected
+      );
+    }
   }
 
   #[test]

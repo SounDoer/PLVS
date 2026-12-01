@@ -38,7 +38,7 @@ pub struct BinRef {
 
 /// One run of numbers moved off the JSON side.
 ///
-/// Only `F32` has a production caller: Spectrum's dB and Stereo Map's energies both cross at that
+/// Spatial Scope uses U8. Spectrum and Stereo Map use F32 at their native wire
 /// width. `F64` carried Spectrum's rows for one commit, before they were narrowed; `I16` is what a
 /// centi-dB wire would use. Both stay because the decoder on the other side implements them and the
 /// tests on both sides exercise them -- a format whose widths are only half-built is worse than one
@@ -46,6 +46,7 @@ pub struct BinRef {
 #[allow(dead_code)]
 #[derive(Debug, Clone, Copy)]
 pub enum WireSection<'a> {
+  U8(&'a [u8]),
   F32(&'a [f32]),
   F64(&'a [f64]),
   I16(&'a [i16]),
@@ -54,6 +55,7 @@ pub enum WireSection<'a> {
 impl WireSection<'_> {
   fn dtype(&self) -> &'static str {
     match self {
+      Self::U8(_) => "u8",
       Self::F32(_) => "f32",
       Self::F64(_) => "f64",
       Self::I16(_) => "i16",
@@ -62,6 +64,7 @@ impl WireSection<'_> {
 
   fn bytes_per_element(&self) -> usize {
     match self {
+      Self::U8(_) => 1,
       Self::F32(_) => 4,
       Self::F64(_) => 8,
       Self::I16(_) => 2,
@@ -70,6 +73,7 @@ impl WireSection<'_> {
 
   fn len(&self) -> usize {
     match self {
+      Self::U8(values) => values.len(),
       Self::F32(values) => values.len(),
       Self::F64(values) => values.len(),
       Self::I16(values) => values.len(),
@@ -78,6 +82,7 @@ impl WireSection<'_> {
 
   fn write_into(&self, out: &mut Vec<u8>) {
     match self {
+      Self::U8(values) => out.extend_from_slice(values),
       Self::F32(values) => values
         .iter()
         .for_each(|v| out.extend_from_slice(&v.to_le_bytes())),

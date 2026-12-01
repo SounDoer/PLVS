@@ -19,6 +19,7 @@
 export const FRAME_WIRE_VERSION = 1;
 
 const SECTION_TYPES = {
+  u8: { view: Uint8Array, bytesPerElement: 1 },
   f32: { view: Float32Array, bytesPerElement: 4 },
   f64: { view: Float64Array, bytesPerElement: 8 },
   i16: { view: Int16Array, bytesPerElement: 2 },

@@ -43,6 +43,7 @@ mod ipc {
       pub(crate) vectorscope: Vec<()>,
       pub(crate) stereo_map: Vec<StereoMapAnalysisRequest>,
       pub(crate) spectral_waveform: bool,
+      pub(crate) spatial_frequency: bool,
     }
   }
 }
@@ -530,6 +531,28 @@ fn spectral_fft_count(c: &mut Criterion) {
     );
   }
   waveform_group.finish();
+
+  // One 40 ms visual checkpoint, fed in four representative device blocks.
+  let mut spatial_group = c.benchmark_group("spatial_frequency_checkpoint");
+  for channels in [8_u16, 12, 16] {
+    let requests = AnalysisRequests {
+      spatial_frequency: true,
+      ..AnalysisRequests::default()
+    };
+    let plan = plan_analysis_requests(channels, &requests);
+    let mut runtime = shared_runtime(&plan);
+    let pcm = deterministic_pcm(4 * PRODUCTION_BLOCK_FRAMES, channels);
+    spatial_group.bench_function(BenchmarkId::from_parameter(channels), |b| {
+      b.iter(|| {
+        for block in pcm.chunks_exact(PRODUCTION_BLOCK_FRAMES * channels as usize) {
+          runtime.update_plan(plan_analysis_requests(channels, &requests));
+          runtime.push_interleaved(black_box(block), channels);
+        }
+        black_box(runtime.spatial_frequency_bands(channels as usize));
+      });
+    });
+  }
+  spatial_group.finish();
 }
 
 criterion_group!(benches, spectral_fft_count);

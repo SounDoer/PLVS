@@ -104,7 +104,7 @@
 /**
  * @template {ArrayLike<number>} [BandRow=number[] | Float32Array]
  * @typedef {object} VisualHistEntry
- * @property {number[]} [spatialBands]
+ * @property {Uint8Array | number[]} [spatialBands]
  * @property {number} timestampMs
  * @property {number[]} waveformMin
  * @property {number[]} waveformMax
