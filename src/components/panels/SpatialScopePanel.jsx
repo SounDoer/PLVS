@@ -273,11 +273,7 @@ function SpatialPlot({
                         d={path}
                         transform={`translate(${centre[0]} ${centre[1]}) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI})`}
                         fill={`url(#${gradientId})`}
-                        stroke={ink}
-                        strokeWidth="var(--ui-spectrum-stroke-width)"
-                        strokeOpacity="0.5"
-                        strokeLinejoin="round"
-                        vectorEffect="non-scaling-stroke"
+                        stroke="none"
                       />
                     )
                   );

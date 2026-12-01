@@ -63,7 +63,7 @@ Each bed's marker tracks its centre of energy. The calculation weights each spea
 
 Enable **Energy Centers** to see each bed's marker. The main bed uses the theme accent and a solid dot for its energy centre. The upper bed uses Secondary Data and an open ring of the same diameter. Each marker disappears when its bed falls to the display floor. LFE has a separate readout. Unknown speaker roles leave the spatial view unavailable.
 
-**Frequency Bands** adds a filled profile along each speaker's full spoke. Distance from the centre runs from 20 Hz to 20 kHz across 30 bands spaced at one-third-octave intervals. The width of the fill indicates band RMS on a fixed -84 to 0 dBFS scale. The contour continues to show broadband RMS. Both overlays start off and can be toggled independently in either view. An open Spatial Scope collects bands even with the overlay off. For a file previously analyzed without Spatial Scope, open the panel and reanalyze to see its bands.
+**Frequency Bands** adds a fill-only frequency profile along each speaker's full spoke. Distance from the centre runs from 20 Hz to 20 kHz across 30 bands spaced at one-third-octave intervals. The width of the fill indicates band RMS on a fixed -84 to 0 dBFS scale. The contour continues to show broadband RMS. Both overlays start off and can be toggled independently in either view. An open Spatial Scope collects bands even with the overlay off. For a file previously analyzed without Spatial Scope, open the panel and reanalyze to see its bands.
 
 ## Level Meter
 
