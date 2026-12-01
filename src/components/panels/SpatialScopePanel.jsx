@@ -214,7 +214,12 @@ function SpatialPlot({
           const stroke = upper ? upperColor : mainColor;
           const contour =
             separateCentre && !upper ? group.filter((ch) => ch !== separateCentre) : group;
-          const points = contour.map((ch) => project(ch.vector, ch.radius).join(",")).join(" ");
+          const vertices = contour.map((ch) => project(ch.vector, ch.radius));
+          // The L/R pair alone has no rear vertex to close its contour through the origin.
+          if (group.length === 2 && group[0].label === "L" && group[1].label === "R") {
+            vertices.push(centre);
+          }
+          const points = vertices.map((point) => point.join(",")).join(" ");
           const ink = snapshot
             ? stroke
             : upper

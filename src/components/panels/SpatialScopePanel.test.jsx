@@ -83,3 +83,34 @@ it("separates the overlays, planar rotation and Snapshot gestures", () => {
     Number(activeSpoke.getAttribute("y1"))
   );
 });
+
+it.each(["layered", "spatial"])(
+  "closes the Stereo contour through the origin in %s view",
+  (view) => {
+    const panel = render(
+      <FrameDataProvider
+        value={{ displayAudio: { rmsDb: [-18, -30] }, peakLabelContext: { formatId: "stereo" } }}
+      >
+        <HistoryDataProvider value={{}}>
+          <PanelInstanceProvider value={{ panelControls: { spatialScopeView: view } }}>
+            <SpatialScopePanel />
+          </PanelInstanceProvider>
+        </HistoryDataProvider>
+      </FrameDataProvider>
+    );
+    const plot = panel.container.querySelector('svg[role="img"]');
+    const vertices = plot
+      .querySelector('polygon[stroke="var(--primary)"]')
+      .getAttribute("points")
+      .split(" ");
+    expect(vertices).toHaveLength(3);
+    const spokes = [...plot.querySelectorAll("line:not([stroke-dasharray])")];
+    expect(spokes).toHaveLength(2);
+    for (const [i, spoke] of spokes.entries()) {
+      const [x, y] = vertices[i].split(",").map(Number);
+      expect(x).toBeCloseTo(Number(spoke.getAttribute("x2")));
+      expect(y).toBeCloseTo(Number(spoke.getAttribute("y2")));
+      expect(vertices[2]).toBe([spoke.getAttribute("x1"), spoke.getAttribute("y1")].join(","));
+    }
+  }
+);
