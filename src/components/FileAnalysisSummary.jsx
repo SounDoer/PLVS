@@ -129,7 +129,8 @@ function warningDetails(session, result, settings, activeTask, layoutWarning) {
     if (
       needs &&
       actual &&
-      ((needs.spectralWaveform && !actual.spectralWaveform) ||
+      ((needs.spatialFrequency && !actual.spatialFrequency) ||
+        (needs.spectralWaveform && !actual.spectralWaveform) ||
         ["spectrum", "vectorscope", "stereoMap"].some((family) =>
           (needs[family] ?? []).some(
             ({ key }) => !(actual[family] ?? []).some((request) => request.key === key)

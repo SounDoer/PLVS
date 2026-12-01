@@ -551,6 +551,13 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
     );
   }
 
-  if (moduleId === "spatial-scope") return root({});
+  if (moduleId === "spatial-scope")
+    return root({
+      mode: field("string", "Mode", "Overall balance or frequency bands by speaker.", {
+        default: defaults.mode,
+        options: ["balance", "frequency"],
+        effective: true,
+      }),
+    });
   throw new Error(`Unsupported panel module: ${String(moduleId)}.`);
 }

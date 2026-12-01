@@ -58,7 +58,12 @@ export function spatialBalance(labels, rmsDb) {
     direction.vector.forEach((v, k) => {
       weighted[k] += v * power;
     });
-    channels.push({ ...direction, label, radius: Math.min(1, Math.max(0, (db + 60) / 60)) });
+    channels.push({
+      ...direction,
+      channelIndex: i,
+      label,
+      radius: Math.min(1, Math.max(0, (db + 60) / 60)),
+    });
   }
   channels.sort((a, b) => a.azimuth - b.azimuth);
   return { channels, lfe, centre: strongest > -60 ? weighted.map((v) => v / total) : null };

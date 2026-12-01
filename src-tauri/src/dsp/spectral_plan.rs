@@ -261,7 +261,7 @@ pub(crate) fn plan_analysis_requests(channels: u16, requests: &AnalysisRequests)
     .map(|request| FuturePairNeed::new(request.pair.first, request.pair.second))
     .collect();
   let mut plan = plan_spectral_requests(channels, &requests.spectrum, &stereo_pairs);
-  if requests.spectral_waveform {
+  if requests.spectral_waveform || requests.spatial_frequency {
     plan.waveform_streams = (0..channel_count)
       .map(TransformStreamId::Physical)
       .collect();
@@ -586,6 +586,7 @@ mod tests {
   #[test]
   fn stereo_map_requests_plan_ordered_aligned_physical_pairs() {
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       stereo_map: vec![stereo_map_request("map", 4, 2, 25.0, "1/12")],
       ..AnalysisRequests::default()
@@ -616,6 +617,7 @@ mod tests {
   #[test]
   fn stereo_map_pair_reuses_spectrum_physical_streams_without_changing_spectrum_binding() {
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![pair_request("combined", 0, 1, "combined")],
       stereo_map: vec![
@@ -647,6 +649,7 @@ mod tests {
   #[test]
   fn spectral_waveform_plans_one_shared_physical_stream_per_channel() {
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: true,
       ..AnalysisRequests::default()
     };

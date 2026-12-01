@@ -36,6 +36,7 @@ export function deriveBackendAnalysisRequests(requests) {
       speedPercent: request.speedPercent,
       octaveSmoothing: request.octaveSmoothing,
     })),
+    ...(requests.spatialFrequency ? { spatialFrequency: true } : {}),
     spectralWaveform: requests.spectralWaveform === true,
   };
 }

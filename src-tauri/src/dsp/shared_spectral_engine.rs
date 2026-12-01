@@ -878,6 +878,49 @@ impl SharedSpectralRuntime {
     self.stereo_map_consumers.get_mut(key)?.consumer.output()
   }
 
+  /// Use the most recent shared, windowed FFT for each physical channel. Only the
+  /// compact row survives the checkpoint. Zero is reserved for absent history rows.
+  pub(crate) fn spatial_frequency_bands(&self, channels: usize) -> Vec<u8> {
+    let mut row = Vec::with_capacity(channels * 10);
+    for channel in 0..channels {
+      let Some(frame) = self
+        .engine
+        .streams
+        .get(&TransformStreamId::Physical(channel))
+        .and_then(|stream| stream.mid.last_frame())
+      else {
+        return Vec::new();
+      };
+      let bin_hz = self.sample_rate / frame.fft_size as f64;
+      for band in 0..10 {
+        let low = 20.0 * f64::from(1 << band);
+        let high = (low * 2.0).min(20_000.0);
+        let start = (low / bin_hz).ceil() as usize;
+        let end = ((high / bin_hz).ceil() as usize).min(frame.bins.len());
+        let sum: f64 = frame
+          .bins
+          .get(start..end)
+          .unwrap_or_default()
+          .iter()
+          .map(|b| f64::from(b.norm_sqr()))
+          .sum();
+        // Non-DC bins carry 2/N one-sided amplitude. The mean-square of the
+        // symmetric Hann window is 3(N-1)/(8N). Nyquist has no mirrored bin.
+        let n = frame.fft_size as f64;
+        let nyquist = frame.fft_size / 2;
+        let nyquist_power = if start <= nyquist && nyquist < end {
+          f64::from(frame.bins[nyquist].norm_sqr())
+        } else {
+          0.0
+        };
+        let power = (sum + nyquist_power) * 4.0 * n / (3.0 * (n - 1.0));
+        let db = (10.0 * power.log10()).clamp(-84.0, 0.0);
+        row.push(1 + ((db + 84.0) * (254.0 / 84.0)).round() as u8);
+      }
+    }
+    row
+  }
+
   pub(crate) fn spectral_waveform_metrics(
     &self,
     channel_count: usize,
@@ -1704,6 +1747,7 @@ mod tests {
   #[test]
   fn stereo_map_consumers_share_spectrum_transforms_and_publish_after_all_three_ready() {
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![pair_request("combined", 0, 1, "combined", 50.0, "off")],
       vectorscope: vec![],
@@ -1731,6 +1775,7 @@ mod tests {
   #[test]
   fn stereo_map_request_keys_keep_independent_speed_ema_state() {
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![],
       vectorscope: vec![],
@@ -1763,6 +1808,7 @@ mod tests {
     runtime.update_plan(plan_analysis_requests(
       4,
       &AnalysisRequests {
+        spatial_frequency: false,
         spectral_waveform: false,
         stereo_map: vec![old_request.clone()],
         ..AnalysisRequests::default()
@@ -1782,6 +1828,7 @@ mod tests {
     runtime.update_plan(plan_analysis_requests(
       4,
       &AnalysisRequests {
+        spatial_frequency: false,
         spectral_waveform: false,
         stereo_map: vec![old_request, new_request],
         ..AnalysisRequests::default()
@@ -1820,6 +1867,7 @@ mod tests {
     runtime.update_plan(plan_analysis_requests(
       4,
       &AnalysisRequests {
+        spatial_frequency: false,
         spectral_waveform: false,
         stereo_map: vec![stereo_map_pair_request("map-23", 2, 3, 25.0, "off")],
         ..AnalysisRequests::default()
@@ -1830,8 +1878,38 @@ mod tests {
   }
 
   #[test]
+  fn spatial_bands_keep_channel_order_level_and_multiple_frequencies() {
+    let requests = AnalysisRequests {
+      spatial_frequency: true,
+      ..Default::default()
+    };
+    let mut runtime = SharedSpectralRuntime::new(48_000.0);
+    runtime.update_plan(plan_analysis_requests(2, &requests));
+    assert_eq!(runtime.fft_topology().total_transform_count, 2);
+    assert!(runtime.spatial_frequency_bands(2).is_empty());
+    let pcm: Vec<_> = (0..FFT_MID)
+      .flat_map(|i| {
+        let phase = std::f64::consts::TAU * i as f64 / 48_000.0;
+        [
+          ((phase * 1000.0).sin() * 0.5 + (phase * 6000.0).sin() * 0.125) as f32,
+          0.0,
+        ]
+      })
+      .collect();
+    runtime.push_interleaved(&pcm, 2);
+    let row = runtime.spatial_frequency_bands(2);
+    assert_eq!(row.len(), 20);
+    assert!(row[10..].iter().all(|v| *v == 1));
+    for (index, expected) in [(5, -9.03), (8, -21.07)] {
+      let db = (f64::from(row[index]) - 1.0) * 84.0 / 254.0 - 84.0;
+      assert!((db - expected).abs() < 0.3, "{index}: {db}");
+    }
+  }
+
+  #[test]
   fn spectral_waveform_metrics_reuse_planned_physical_transforms() {
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: true,
       ..AnalysisRequests::default()
     };

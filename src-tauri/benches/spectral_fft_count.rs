@@ -191,6 +191,7 @@ fn spectral_waveform_plan(channels: u16) -> SpectralPlan {
   plan_analysis_requests(
     channels,
     &AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: true,
       ..AnalysisRequests::default()
     },

@@ -1,6 +1,8 @@
 import { VISUAL_HISTORY_CHUNK_ROWS } from "./historyChunkConfig.js";
 import { ChunkedHistorySlab, FrozenChunkedHistory, baseChunk } from "./ChunkedHistorySlab.js";
 
+export const SPATIAL_BAND_COUNT = 10;
+
 const FIELDS = [
   "waveformMin",
   "waveformMax",
@@ -32,11 +34,17 @@ function schema(channelCount) {
       for (const field of FIELDS) {
         copy[field] = chunk[field].slice(0, chunk.rowCount * channelCount);
       }
+      if (chunk.spatialBands)
+        copy.spatialBands = chunk.spatialBands.slice(
+          0,
+          chunk.rowCount * channelCount * SPATIAL_BAND_COUNT
+        );
       return copy;
     },
     payloadBytes: (
       /** @type {{ [x: string]: { byteLength: number; }; timestamps: { byteLength: any; }; }} */ chunk
     ) =>
+      (chunk.spatialBands?.byteLength ?? 0) +
       chunk.timestamps.byteLength +
       FIELDS.reduce((total, field) => total + chunk[field].byteLength, 0),
   };
@@ -51,6 +59,10 @@ function rowFrom(chunk, row, channelCount) {
   const last = first + channelCount;
   const result = { timestampMs: chunk.timestamps[row] };
   for (const field of FIELDS) result[field] = chunk[field].subarray(first, last);
+  const spatialOffset = first * SPATIAL_BAND_COUNT;
+  if (chunk.spatialBands?.[spatialOffset]) {
+    result.spatialBands = chunk.spatialBands.subarray(spatialOffset, last * SPATIAL_BAND_COUNT);
+  }
   return result;
 }
 
@@ -77,6 +89,12 @@ export class WaveformVisualHistorySlab extends ChunkedHistorySlab {
   push(value) {
     this.appendRow(value?.timestampMs, (chunk, row) => {
       const first = row * this._channelCount;
+      const bands = value?.spatialBands;
+      const stride = this._channelCount * SPATIAL_BAND_COUNT;
+      if (stride && bands?.length === stride) {
+        chunk.spatialBands ??= new Uint8Array(VISUAL_HISTORY_CHUNK_ROWS * stride);
+        chunk.spatialBands.set(bands, row * stride);
+      }
       for (const field of FIELDS) {
         const source = value?.[field];
         for (let channel = 0; channel < this._channelCount; channel += 1) {

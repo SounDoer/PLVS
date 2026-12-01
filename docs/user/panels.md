@@ -54,6 +54,13 @@ reads `0%`).
 
 Add Spatial Scope to a workspace to see the RMS balance of the monitored channels. Each spoke points to a speaker role. The contour uses a fixed scale from -60 to 0 dBFS. The cross tracks the energy-weighted centre of the directional channels and disappears below the display floor. LFE has a separate readout. Unknown speaker roles leave the spatial view unavailable. Height layouts open at an oblique angle. Drag to rotate or double-click to reset the view.
 
+Choose **Frequency** under **Mode** to see each directional channel's measured band levels.
+Read each spoke from the centre (20 Hz) to the outside (20 kHz). Ten adjacent bands double in
+frequency up to the final 10.24–20 kHz band. Brighter segments indicate stronger band RMS
+on a fixed −84 to 0 dBFS scale. LFE keeps its separate broadband reading. Switching modes
+preserves the viewpoint and selected time. An open Spatial Scope collects bands in either
+mode. For File results analyzed without the panel, open it and reanalyze to see Frequency.
+
 ## Level Meter
 
 Shows every channel individually, as **Peak**, **RMS**, **Momentary**, or **Short-term**. It can show

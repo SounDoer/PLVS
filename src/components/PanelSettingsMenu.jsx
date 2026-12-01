@@ -18,6 +18,7 @@ const PANEL_SETTINGS_TITLES = {
   stats: "Stats",
   vectorscope: "Vectorscope",
   waveform: "Waveform",
+  "spatial-scope": "Spatial Scope",
   "stereo-map": "Stereo Map",
 };
 
@@ -41,7 +42,7 @@ export function PanelSettingsMenu({
   onPanelControlsReset,
   ...props
 }) {
-  const available = props.activeTab !== "spatial-scope" && hasPanelSettings(props);
+  const available = hasPanelSettings(props);
   const [open, setOpen] = useState(false);
   const closedByNavigation = useRef(false);
   const changeOpen = useCallback((next) => {

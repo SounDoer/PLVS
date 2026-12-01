@@ -1187,6 +1187,7 @@ mod tests {
   #[test]
   fn analysis_requests_validation_accepts_frontend_keys() {
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![
         SpectrumAnalysisRequest {
@@ -1217,6 +1218,7 @@ mod tests {
   #[test]
   fn analysis_requests_validation_rejects_mismatched_keys() {
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![SpectrumAnalysisRequest {
         key: "spectrum:pair:0:1:combined:sp50:smoff".to_string(),
@@ -1238,6 +1240,7 @@ mod tests {
   #[test]
   fn analysis_requests_validation_accepts_more_than_four_requests_per_family() {
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: (0..5)
         .map(|idx| SpectrumAnalysisRequest {
@@ -1320,6 +1323,7 @@ mod tests {
         }
       };
       let requests = AnalysisRequests {
+        spatial_frequency: false,
         spectral_waveform: false,
         spectrum: vec![SpectrumAnalysisRequest {
           key,
@@ -1342,6 +1346,7 @@ mod tests {
       .expect("vectorscope array")
     {
       let requests = AnalysisRequests {
+        spatial_frequency: false,
         spectral_waveform: false,
         spectrum: vec![],
         vectorscope: vec![VectorscopeAnalysisRequest {
@@ -1387,6 +1392,7 @@ mod tests {
             .replace("<speedPercent>", &speed_percent.to_string())
             .replace("<smoothingToken>", smoothing["token"].as_str().unwrap());
           let requests = AnalysisRequests {
+            spatial_frequency: false,
             spectral_waveform: false,
             spectrum: vec![],
             vectorscope: vec![],
@@ -1464,6 +1470,7 @@ mod tests {
       octave_smoothing: "1/12".to_string(),
     };
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![],
       vectorscope: vec![],
@@ -1476,6 +1483,7 @@ mod tests {
   #[test]
   fn stereo_map_validation_rejects_noncanonical_keys() {
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![],
       vectorscope: vec![],
@@ -1496,6 +1504,7 @@ mod tests {
   #[test]
   fn stereo_map_validation_rejects_invalid_channel_indices() {
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![],
       vectorscope: vec![],

@@ -9,13 +9,16 @@ topology PLVS reports before a device is known; channel choices widen with the r
 ## Defaults
 
 ```json
-{}
+{
+  "mode": "balance"
+}
 ```
 
 ## Fields
 
 | Field | Type | Unit | Default | Allowed | In the default state |
 | --- | --- | --- | --- | --- | --- |
+| `mode` | string | - | `"balance"` | "balance", "frequency" | active |
 
 The last column is this field's availability while every control sits at its default. A field
 reported inactive still accepts a patch; the result carries a `currentlyInactive` warning.

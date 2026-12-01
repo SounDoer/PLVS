@@ -738,6 +738,7 @@ mod tests {
         speed_percent: 25.0,
         octave_smoothing: "off".to_string(),
       }],
+      spatial_frequency: false,
       spectral_waveform: true,
       ..AnalysisRequests::default()
     }

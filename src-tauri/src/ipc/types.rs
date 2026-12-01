@@ -55,6 +55,8 @@ pub struct AnalysisRequests {
   pub spectrum: Vec<SpectrumAnalysisRequest>,
   pub vectorscope: Vec<VectorscopeAnalysisRequest>,
   pub stereo_map: Vec<StereoMapAnalysisRequest>,
+  #[serde(default)]
+  pub spatial_frequency: bool,
   pub spectral_waveform: bool,
 }
 
@@ -290,6 +292,9 @@ pub struct StereoMapVisualEntry {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VisualHistEntry {
+  /// Ten quantized band levels per monitored channel in interleaved channel order.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub spatial_bands: Vec<u8>,
   pub timestamp_ms: u64,
   /// Per-channel linear amplitude minimum over this ~40ms window.
   pub waveform_min: Vec<f32>,

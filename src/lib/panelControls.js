@@ -36,6 +36,11 @@ export const LEVEL_METER_BAR_COLOR_OPTIONS = [
   { id: "levelZones", label: "Level Zones" },
 ];
 
+const SPATIAL_SCOPE_MODE_OPTIONS = [
+  { id: "balance", label: "Balance" },
+  { id: "frequency", label: "Frequency" },
+];
+
 export const VECTORSCOPE_MODE_OPTIONS = [
   { id: "lissajous", label: "Lissajous" },
   { id: "polarSample", label: "Polar Sample" },
@@ -426,6 +431,20 @@ const CONTROLS = [
     default: { x: 0, y: 1 },
     // `custom` for the same reason as stereoMapPair below: the options are the device's.
     ui: { tab: "vectorscope", label: "Channel Pair", widget: "custom", order: 20 },
+  },
+  {
+    key: "spatialScopeMode",
+    kind: "enum",
+    options: ids(SPATIAL_SCOPE_MODE_OPTIONS),
+    default: "balance",
+    ui: {
+      tab: "spatial-scope",
+      label: "Mode",
+      widget: "select",
+      ariaLabel: "spatial scope mode",
+      options: SPATIAL_SCOPE_MODE_OPTIONS,
+      order: 10,
+    },
   },
   {
     key: "vectorscopeMode",

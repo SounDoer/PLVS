@@ -317,6 +317,7 @@ export function renderFileAnalysisReportMarkdown(report) {
   const requests = report.analysis?.requests;
   if (requests) {
     const keys = [
+      requests.spatialFrequency && "Spatial Scope",
       requests.spectralWaveform && "Spectral Waveform",
       ...(requests.spectrum ?? []).map(({ key }) => key),
       ...(requests.vectorscope ?? []).map(({ key }) => key),

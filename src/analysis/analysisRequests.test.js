@@ -33,6 +33,25 @@ function stereoMapControls(first, second, overrides = {}) {
 }
 
 describe("analysisRequests", () => {
+  it("requests one shared spatial history across panels and display modes", () => {
+    const panelsById = Object.fromEntries(
+      ["first", "second"].map((id) => [id, { id, moduleId: "spatial-scope" }])
+    );
+    const make = (ids) =>
+      state({
+        panelsById,
+        tree: leaf(ids),
+        panelControlsById: { second: { spatialScopeMode: "frequency" } },
+      });
+    for (const ids of [[], ["first"], ["second"], ["first", "second"]]) {
+      const requests = deriveAnalysisRequests(
+        /** @type {Parameters<typeof deriveAnalysisRequests>[0]} */ (make(ids))
+      );
+      expect(Boolean(requests.spatialFrequency)).toBe(ids.length > 0);
+      expect(requests.spectrumRequests).toEqual([]);
+    }
+  });
+
   it("keeps every optional Grid display control out of analysis identity", () => {
     const panelsById = {
       loudness: { id: "loudness", moduleId: "loudness" },

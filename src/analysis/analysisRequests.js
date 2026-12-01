@@ -192,6 +192,9 @@ export function deriveAnalysisRequests(
     spectrumRequests: [...spectrumByKey.values()],
     vectorscopeRequests: [...vectorscopeByKey.values()],
     stereoMapRequests: [...stereoMapByKey.values()],
+    ...(orderedPanelIds.some((id) => resolvePanelModuleId(state, id) === "spatial-scope")
+      ? { spatialFrequency: true }
+      : {}),
     spectralWaveform,
   };
 }

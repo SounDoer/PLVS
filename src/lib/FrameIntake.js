@@ -311,6 +311,7 @@ export class FrameIntake {
     }
 
     this._visualWaveformHist.push({
+      spatialBands: row.spatialBands,
       waveformMin: row.waveformMin,
       waveformMax: row.waveformMax,
       dominantFrequencyHz: row.dominantFrequencyHz,

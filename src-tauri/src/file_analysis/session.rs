@@ -812,6 +812,7 @@ mod tests {
     let request_key = "file-spectrum".to_string();
     let config = WorkerConfig {
       requests: AnalysisRequests {
+        spatial_frequency: false,
         spectral_waveform: false,
         spectrum: vec![SpectrumAnalysisRequest {
           key: request_key.clone(),
@@ -904,6 +905,7 @@ mod tests {
     let key = "file-stereo-map".to_string();
     let config = WorkerConfig {
       requests: AnalysisRequests {
+        spatial_frequency: false,
         spectral_waveform: false,
         spectrum: Vec::new(),
         vectorscope: Vec::new(),
@@ -980,6 +982,7 @@ mod tests {
     let chunk_frames = file_pipeline_chunk_frames(sr);
     let request_key = "divergent-timelines".to_string();
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![SpectrumAnalysisRequest {
         key: request_key.clone(),

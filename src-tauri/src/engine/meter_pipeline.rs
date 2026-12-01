@@ -701,6 +701,20 @@ impl MeterPipeline {
       }
     }
 
+    if analysis_requests.spatial_frequency
+      && (frame.visual_hist_tick.is_some() || !frame.visual_hist_batch.is_empty())
+    {
+      let bands = self
+        .shared_spectral_runtime
+        .spatial_frequency_bands(self.channels.max(1) as usize);
+      for entry in frame
+        .visual_hist_tick
+        .iter_mut()
+        .chain(frame.visual_hist_batch.iter_mut())
+      {
+        entry.spatial_bands.clone_from(&bands);
+      }
+    }
     let spectral_waveform_metrics = analysis_requests.spectral_waveform.then(|| {
       self
         .shared_spectral_runtime
@@ -1171,6 +1185,7 @@ impl MeterPipeline {
           timestamp_ms: emit_timestamp_ms,
           waveform_min: waveform.min,
           waveform_max: waveform.max,
+          spatial_bands: Vec::new(),
           dominant_frequency_hz: Vec::new(),
           spectral_centroid_hz: Vec::new(),
           tonality: Vec::new(),
@@ -1238,6 +1253,7 @@ impl MeterPipeline {
             timestamp_ms: checkpoint.timestamp_ms,
             waveform_min: checkpoint.waveform.min,
             waveform_max: checkpoint.waveform.max,
+            spatial_bands: Vec::new(),
             dominant_frequency_hz: Vec::new(),
             spectral_centroid_hz: Vec::new(),
             tonality: Vec::new(),
@@ -1498,6 +1514,7 @@ mod tests {
 
     let pipeline = MeterPipeline::new(48_000, 2);
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![SpectrumAnalysisRequest {
         key: "active-single".to_string(),
@@ -1751,12 +1768,14 @@ mod tests {
       ..combined.clone()
     };
     let initial_requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![combined.clone(), secondary.clone()],
       vectorscope: vec![],
       stereo_map: Vec::new(),
     };
     let transition_requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![combined, secondary, pair_need],
       vectorscope: vec![],
@@ -2696,6 +2715,7 @@ mod tests {
     let lr_key = "spectrum:pair:0:1:combined:sp50:smoff".to_string();
     let c_key = "spectrum:single:2:combined:sp50:smoff".to_string();
     let requests_lr = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![SpectrumAnalysisRequest {
         key: lr_key.clone(),
@@ -2708,6 +2728,7 @@ mod tests {
       stereo_map: Vec::new(),
     };
     let requests_c = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![SpectrumAnalysisRequest {
         key: c_key.clone(),
@@ -2769,6 +2790,7 @@ mod tests {
     let mut p = MeterPipeline::new(48_000, 3);
     let key = "vectorscope:pair:2:0".to_string();
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![],
       vectorscope: vec![VectorscopeAnalysisRequest {
@@ -2953,6 +2975,7 @@ mod tests {
     let frames = 4096 * 2;
     let pcm = tone_on_channel(frames, channels as usize, sr as f64, 1000.0, 0);
     let requests_a = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![SpectrumAnalysisRequest {
         key: "spectrum:single:0:combined:sp50:smoff".to_string(),
@@ -2969,6 +2992,7 @@ mod tests {
       stereo_map: Vec::new(),
     };
     let requests_b = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![SpectrumAnalysisRequest {
         key: "spectrum:single:0:combined:sp25:smoff".to_string(),
@@ -3029,6 +3053,7 @@ mod tests {
     let pcm_b = tone_on_channel(frames, channels as usize, sr as f64, 500.0, 1);
     let pcm: Vec<f32> = pcm_a.iter().zip(pcm_b.iter()).map(|(a, b)| a + b).collect();
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![
         SpectrumAnalysisRequest {
@@ -3103,6 +3128,7 @@ mod tests {
     let pcm_b = tone_on_channel(frames, channels as usize, sr as f64, 500.0, 1);
     let pcm: Vec<f32> = pcm_a.iter().zip(pcm_b.iter()).map(|(a, b)| a + b).collect();
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![
         SpectrumAnalysisRequest {
@@ -3179,6 +3205,7 @@ mod tests {
     let pcm_b = tone_on_channel(frames, channels as usize, sr as f64, 500.0, 1);
     let pcm: Vec<f32> = pcm_a.iter().zip(pcm_b.iter()).map(|(a, b)| a + b).collect();
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![SpectrumAnalysisRequest {
         key: "spectrum:single:0:combined:sp50:smoff".to_string(),
@@ -3505,6 +3532,7 @@ mod tests {
       let readiness_split = (FFT_BIG - 1) * 2;
       let cases = [
         AnalysisRequests {
+          spatial_frequency: false,
           spectral_waveform: false,
           spectrum: vec![spectrum_request(
             "direct",
@@ -3515,6 +3543,7 @@ mod tests {
           stereo_map: Vec::new(),
         },
         AnalysisRequests {
+          spatial_frequency: false,
           spectral_waveform: false,
           spectrum: vec![
             spectrum_request(
@@ -3682,6 +3711,7 @@ mod tests {
       "combined",
     );
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![request],
       vectorscope: vec![],
@@ -3758,6 +3788,7 @@ mod tests {
       "combined",
     );
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![request.clone()],
       vectorscope: vec![],
@@ -3813,6 +3844,7 @@ mod tests {
     let mut request = stereo_map_request("batched");
     request.speed_percent = 0.0;
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: Vec::new(),
       vectorscope: Vec::new(),
@@ -3969,6 +4001,7 @@ mod tests {
         "combined",
       );
       let requests = AnalysisRequests {
+        spatial_frequency: false,
         spectral_waveform: false,
         spectrum: vec![request.clone()],
         vectorscope: vec![],
@@ -4010,6 +4043,7 @@ mod tests {
     use crate::ipc::types::SpectrumAnalysisChannel;
 
     let old = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![spectrum_request(
         "old",
@@ -4020,6 +4054,7 @@ mod tests {
       stereo_map: Vec::new(),
     };
     let new = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![spectrum_request(
         "new",
@@ -4069,6 +4104,7 @@ mod tests {
     use crate::ipc::types::SpectrumAnalysisChannel;
 
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![spectrum_request(
         "single",
@@ -4163,12 +4199,14 @@ mod tests {
       "combined",
     );
     let single = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![first.clone()],
       vectorscope: vec![],
       stereo_map: Vec::new(),
     };
     let duplicate = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![first, second],
       vectorscope: vec![],
@@ -4209,6 +4247,7 @@ mod tests {
     );
     let mut pipeline = MeterPipeline::new(48_000, 2);
     let initial = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![request.clone()],
       vectorscope: vec![],
@@ -4228,6 +4267,7 @@ mod tests {
     request.speed_percent = 75.0;
     request.octave_smoothing = "1/3".to_string();
     let updated = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![request],
       vectorscope: vec![],
@@ -4781,6 +4821,7 @@ mod tests {
     use crate::ipc::types::{StereoMapAnalysisPair, StereoMapAnalysisRequest};
 
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: Vec::new(),
       vectorscope: Vec::new(),
@@ -4831,6 +4872,7 @@ mod tests {
     use crate::dsp::spectrum_bank::FFT_BIG;
 
     let active = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: Vec::new(),
       vectorscope: Vec::new(),
@@ -4918,6 +4960,7 @@ mod tests {
     use crate::dsp::spectrum_bank::FFT_BIG;
 
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: Vec::new(),
       vectorscope: Vec::new(),
@@ -4954,6 +4997,7 @@ mod tests {
     use crate::dsp::spectrum_bank::FFT_BIG;
 
     let requests = AnalysisRequests {
+      spatial_frequency: false,
       spectral_waveform: false,
       spectrum: Vec::new(),
       vectorscope: Vec::new(),

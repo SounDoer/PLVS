@@ -1,11 +1,19 @@
 import { useRef, useState } from "react";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
-import { useFrameData, usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
+import {
+  useFrameData,
+  usePanelPresentation,
+  useHistoryData,
+  usePanelInstanceData,
+} from "../../workspace/AudioDataContext.jsx";
 import { getPeakMeterChannelLabels } from "../../math/peakMeterChannelLabels.js";
 import { spatialBalance } from "../../math/spatialBalance.js";
 import { SnapshotEmptyState } from "./SnapshotEmptyState.jsx";
+import { nearestTimestampIndex } from "../../lib/snapshotResolve.js";
+import { rowAt } from "../../lib/historyRow.js";
+import { SPATIAL_BAND_COUNT } from "../../lib/WaveformVisualHistorySlab.js";
 
-function BalancePlot({ field, showAxes, elevated }) {
+function SpatialPlot({ field, showAxes, elevated, frequency, bands }) {
   const { roles } = useResolvedTheme();
   const [angle, setAngle] = useState(null);
   const drag = useRef(null);
@@ -18,14 +26,14 @@ function BalancePlot({ field, showAxes, elevated }) {
     ];
   };
   const centre = project([0, 0, 0]);
-  const marker = field.centre && project(field.centre);
+  const marker = !frequency && field.centre && project(field.centre);
   return (
     <div className="relative size-[min(100cqw,100cqh)]">
       <svg
         viewBox="0 0 100 100"
         className="h-full w-full touch-none"
         role="img"
-        aria-label="spatial scope balance"
+        aria-label={frequency ? "spatial scope frequency" : "spatial scope balance"}
         onDoubleClick={() => setAngle(null)}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
@@ -79,24 +87,48 @@ function BalancePlot({ field, showAxes, elevated }) {
                       stroke={roles["data.grid"]}
                       vectorEffect="non-scaling-stroke"
                     />
-                    <line
-                      x1={centre[0]}
-                      y1={centre[1]}
-                      x2={ex}
-                      y2={ey}
-                      stroke={stroke}
-                      strokeWidth="2"
-                      vectorEffect="non-scaling-stroke"
-                    />
+                    {frequency ? (
+                      Array.from({ length: SPATIAL_BAND_COUNT }, (_, i) => {
+                        const code = bands?.[ch.channelIndex * SPATIAL_BAND_COUNT + i];
+                        if (!code || code <= 1) return null;
+                        const [x1, y1] = project(ch.vector, (i + 0.12) / SPATIAL_BAND_COUNT);
+                        const [x2, y2] = project(ch.vector, (i + 0.95) / SPATIAL_BAND_COUNT);
+                        return (
+                          <line
+                            key={i}
+                            x1={x1}
+                            y1={y1}
+                            x2={x2}
+                            y2={y2}
+                            stroke={stroke}
+                            strokeOpacity={(code - 1) / 254}
+                            strokeWidth="5"
+                            vectorEffect="non-scaling-stroke"
+                          />
+                        );
+                      })
+                    ) : (
+                      <line
+                        x1={centre[0]}
+                        y1={centre[1]}
+                        x2={ex}
+                        y2={ey}
+                        stroke={stroke}
+                        strokeWidth="2"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    )}
                   </g>
                 );
               })}
-              <polygon
-                points={group.map((ch) => project(ch.vector, ch.radius).join(",")).join(" ")}
-                fill="none"
-                stroke={stroke}
-                vectorEffect="non-scaling-stroke"
-              />
+              {!frequency && (
+                <polygon
+                  points={group.map((ch) => project(ch.vector, ch.radius).join(",")).join(" ")}
+                  fill="none"
+                  stroke={stroke}
+                  vectorEffect="non-scaling-stroke"
+                />
+              )}
             </g>
           );
         })}
@@ -137,22 +169,50 @@ function BalancePlot({ field, showAxes, elevated }) {
 export function SpatialScopePanel() {
   const { displayAudio, peakLabelContext } = useFrameData();
   const { showAxes } = usePanelPresentation();
+  const { panelControls } = usePanelInstanceData();
+  const { visualWaveformHist, selectedMediaTimestampMs } = useHistoryData();
+  const frequency = panelControls?.spatialScopeMode === "frequency";
   const rms = displayAudio?.rmsDb ?? [];
   if (!rms.length) return <SnapshotEmptyState message="No channel readings" />;
   const labels = getPeakMeterChannelLabels(rms.length, peakLabelContext);
   const field = spatialBalance(labels, rms);
   if (!field) return <SnapshotEmptyState message="Speaker directions unavailable" />;
+  const index = !frequency
+    ? -1
+    : Number.isFinite(selectedMediaTimestampMs)
+      ? nearestTimestampIndex(visualWaveformHist, selectedMediaTimestampMs)
+      : (visualWaveformHist?.length ?? 0) - 1;
+  const data = index < 0 ? null : rowAt(visualWaveformHist, index)?.spatialBands;
+  const bands = data?.length === rms.length * SPATIAL_BAND_COUNT ? data : null;
   const elevated = field.channels.some((ch) => ch.upper);
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
-        <BalancePlot key={labels.join(":")} field={field} elevated={elevated} showAxes={showAxes} />
+        <SpatialPlot
+          frequency={frequency}
+          bands={bands}
+          key={labels.join(":")}
+          field={field}
+          elevated={elevated}
+          showAxes={showAxes}
+        />
       </div>
-      {field.lfe !== undefined && (
+      <div className="flex items-center justify-center gap-2">
         <span className="text-center text-[length:var(--ui-fs-axis)] text-muted-foreground">
-          LFE {Number.isFinite(field.lfe) ? field.lfe.toFixed(1) + " dBFS" : "—"}
+          {frequency && !bands
+            ? "No frequency data at this time"
+            : showAxes
+              ? frequency
+                ? "20 Hz → 20 kHz"
+                : "−60 → 0 dBFS"
+              : ""}
         </span>
-      )}
+        {field.lfe !== undefined && (
+          <span className="text-center text-[length:var(--ui-fs-axis)] text-muted-foreground">
+            LFE {Number.isFinite(field.lfe) ? field.lfe.toFixed(1) + " dBFS" : "—"}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

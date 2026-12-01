@@ -26,6 +26,23 @@ describe("WaveformVisualHistorySlab", () => {
     });
   });
 
+  it("allocates frequency bytes on demand, expires them and preserves frozen gaps", () => {
+    const capacity = VISUAL_HISTORY_CHUNK_ROWS;
+    const slab = new WaveformVisualHistorySlab(capacity, 2);
+    slab.push(row(0));
+    expect(slab.chunkAt(0).chunk.spatialBands).toBeUndefined();
+    const bands = new Uint8Array(20).fill(1);
+    bands[13] = 218;
+    slab.push({ ...row(1), spatialBands: bands });
+    const frozen = slab.freeze();
+    expect(slab.chunkAt(1).chunk.spatialBands.byteLength).toBe(capacity * 20);
+    for (let i = 0; i < capacity * 2; i++) slab.push(row(i));
+    expect(slab.length).toBe(capacity);
+    expect(slab.chunkAt(0).chunk.spatialBands).toBeUndefined();
+    expect(frozen.rowAt(0).spatialBands).toBeUndefined();
+    expect(frozen.rowAt(1).spatialBands[13]).toBe(218);
+  });
+
   it("shares sealed chunks and copies only the active chunk on freeze", () => {
     const slab = new WaveformVisualHistorySlab(VISUAL_HISTORY_CHUNK_ROWS + 1, 2);
     for (let index = 0; index <= VISUAL_HISTORY_CHUNK_ROWS; index += 1) slab.push(row(index));

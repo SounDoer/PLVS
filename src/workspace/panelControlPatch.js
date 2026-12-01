@@ -111,9 +111,19 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
   const panelControls = { ...current };
   const changed = [];
   if (moduleId === "spatial-scope") {
-    const issues = Object.keys(patch).map((key) =>
-      issue("unknownControl", "$." + key, "Unknown Spatial Scope control: " + key + ".")
-    );
+    const issues = Object.keys(patch)
+      .filter((key) => key !== "mode")
+      .map((key) =>
+        issue("unknownControl", "$." + key, "Unknown Spatial Scope control: " + key + ".")
+      );
+    if (hasOwn(patch, "mode")) {
+      if (!["balance", "frequency"].includes(patch.mode))
+        issues.push(issue("invalidEnum", "$.mode", "Invalid Spatial Scope mode."));
+      else if (!issues.length && patch.mode !== panelControls.spatialScopeMode) {
+        panelControls.spatialScopeMode = patch.mode;
+        changed.push("controls.mode");
+      }
+    }
     return { panelControls, changed, warnings: [], issues };
   }
 
