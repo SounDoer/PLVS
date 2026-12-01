@@ -69,8 +69,8 @@ function SpatialPlot({
   const drag = useRef(null);
   const lastRightUp = useRef(null);
   const plotId = useId();
-  const mainColor = "var(--primary)";
-  const upperColor = roles["core.secondaryData"];
+  const mainColor = snapshot ? "var(--ui-spectrum-primary-snap)" : "var(--primary)";
+  const upperColor = snapshot ? "var(--ui-spectrum-secondary-snap)" : roles["core.secondaryData"];
   const [yaw, tilt] = layered ? [0, Math.PI / 2] : (angle ?? [0.28, 0.52]);
   const project = ([x, y, z], radius = 1) => {
     const depth = x * Math.sin(yaw) + z * Math.cos(yaw);
@@ -205,12 +205,10 @@ function SpatialPlot({
           const contour =
             separateCentre && !upper ? group.filter((ch) => ch !== separateCentre) : group;
           const points = contour.map((ch) => project(ch.vector, ch.radius).join(",")).join(" ");
-          const ink = upper
-            ? snapshot
-              ? "var(--ui-spectrum-secondary-snap)"
-              : "var(--ui-spectrum-secondary)"
-            : snapshot
-              ? "var(--ui-spectrum-primary-snap)"
+          const ink = snapshot
+            ? stroke
+            : upper
+              ? "var(--ui-spectrum-secondary)"
               : "var(--ui-spectrum-primary)";
           const clipId = plotId + (upper ? "-upper" : "-main");
           const clipToContour = contour.length >= 3;
@@ -383,15 +381,11 @@ export function SpatialScopePanel() {
           showAxes={showAxes}
         />
       </div>
-      <div className="text-center text-[length:var(--ui-fs-axis)] text-muted-foreground">
-        {frequency && !bands
-          ? "No frequency data at this time"
-          : showAxes
-            ? frequency
-              ? "−60 → 0 dBFS · 20 Hz → 20 kHz"
-              : "−60 → 0 dBFS"
-            : ""}
-      </div>
+      {frequency && !bands && (
+        <div className="text-center text-[length:var(--ui-fs-axis)] text-muted-foreground">
+          No frequency data at this time
+        </div>
+      )}
     </div>
   );
 }
