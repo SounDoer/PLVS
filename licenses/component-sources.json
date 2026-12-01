@@ -3418,7 +3418,7 @@
     "npm:color-convert@2.0.1": "MIT",
     "npm:color-name@1.1.4": "MIT",
     "npm:convert-source-map@2.0.0": "MIT",
-    "npm:cross-spawn@7.0.6": "MIT",
+    "npm:cross-spawn@7.1.2": "MIT",
     "npm:data-urls@8.0.0": "MIT",
     "npm:debug@4.4.3": "MIT",
     "npm:decamelize@1.2.0": "MIT",
