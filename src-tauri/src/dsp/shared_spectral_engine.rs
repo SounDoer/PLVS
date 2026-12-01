@@ -611,21 +611,46 @@ const SPATIAL_BAND_COUNT: usize = 30;
 
 // Third-octave centres are anchored at 1 kHz (band 16). Include the
 // 20 Hz and 20 kHz endpoints in the first and last frequency ranges.
-fn spatial_band_edges(sample_rate: f64) -> [usize; SPATIAL_BAND_COUNT + 1] {
-  std::array::from_fn(|i| {
+struct SpatialBand {
+  first_bin: usize,
+  weights: Vec<f64>,
+}
+
+fn spatial_band_weights(sample_rate: f64) -> [SpatialBand; SPATIAL_BAND_COUNT] {
+  let nyquist = FFT_MID / 2;
+  let edge = |i| {
     let hz = match i {
       0 => 20.0,
       SPATIAL_BAND_COUNT => 20_000.0,
       _ => 1000.0 * 2.0_f64.powf((i as f64 - 16.5) / 3.0),
     };
-    ((hz * FFT_MID as f64 / sample_rate).ceil() as usize).min(FFT_MID / 2 + 1)
+    (hz * FFT_MID as f64 / sample_rate).min(nyquist as f64)
+  };
+  std::array::from_fn(|i| {
+    let (lo, hi) = (edge(i), edge(i + 1));
+    let first_bin = (lo + 0.5).floor() as usize;
+    let end = ((hi + 0.5).ceil() as usize).min(nyquist + 1);
+    let weights = (first_bin..end)
+      .map(|k| {
+        let left = (k as f64 - 0.5).max(0.0);
+        let right = (k as f64 + 0.5).min(nyquist as f64);
+        let fraction = (hi.min(right) - lo.max(left)).max(0.0) / (right - left);
+        // DC and Nyquist are half-width bins scaled by 1/N instead of 2/N.
+        if k == 0 || k == nyquist {
+          2.0 * fraction
+        } else {
+          fraction
+        }
+      })
+      .collect();
+    SpatialBand { first_bin, weights }
   })
 }
 
 /// Owns request-keyed consumers and overlaps transform topologies until an atomic handoff.
 pub(crate) struct SharedSpectralRuntime {
   sample_rate: f64,
-  spatial_band_edges: [usize; SPATIAL_BAND_COUNT + 1],
+  spatial_bands: std::sync::OnceLock<[SpatialBand; SPATIAL_BAND_COUNT]>,
   engine: SharedSpectralEngine,
   current_plan: SpectralPlan,
   desired_streams: Vec<TransformStreamId>,
@@ -642,7 +667,7 @@ impl SharedSpectralRuntime {
   pub(crate) fn new(sample_rate: f64) -> Self {
     Self {
       sample_rate,
-      spatial_band_edges: spatial_band_edges(sample_rate),
+      spatial_bands: std::sync::OnceLock::new(),
       engine: SharedSpectralEngine::new(),
       current_plan: SpectralPlan {
         waveform_metrics_requested: false,
@@ -903,6 +928,9 @@ impl SharedSpectralRuntime {
   /// Use the most recent shared, windowed FFT for each physical channel. Only the
   /// compact row survives the checkpoint. Zero is reserved for absent history rows.
   pub(crate) fn spatial_frequency_bands(&self, channels: usize) -> Vec<u8> {
+    let bands = self
+      .spatial_bands
+      .get_or_init(|| spatial_band_weights(self.sample_rate));
     let mut row = Vec::with_capacity(channels * SPATIAL_BAND_COUNT);
     for channel in 0..channels {
       let Some(frame) = self
@@ -913,22 +941,15 @@ impl SharedSpectralRuntime {
       else {
         return Vec::new();
       };
-      for pair in self.spatial_band_edges.windows(2) {
-        let (start, end) = (pair[0], pair[1]);
-        let sum: f64 = frame.bins[start..end]
+      let n = frame.fft_size as f64;
+      let hann_power_scale = 4.0 * n / (3.0 * (n - 1.0));
+      for band in bands {
+        let sum: f64 = frame.bins[band.first_bin..]
           .iter()
-          .map(|b| f64::from(b.norm_sqr()))
+          .zip(&band.weights)
+          .map(|(bin, weight)| f64::from(bin.norm_sqr()) * weight)
           .sum();
-        // Non-DC bins carry 2/N one-sided amplitude. The mean-square of the
-        // symmetric Hann window is 3(N-1)/(8N). Nyquist has no mirrored bin.
-        let n = frame.fft_size as f64;
-        let nyquist = frame.fft_size / 2;
-        let nyquist_power = if start <= nyquist && nyquist < end {
-          f64::from(frame.bins[nyquist].norm_sqr())
-        } else {
-          0.0
-        };
-        let power = (sum + nyquist_power) * 4.0 * n / (3.0 * (n - 1.0));
+        let power = sum * hann_power_scale;
         let db = (10.0 * power.log10()).clamp(-84.0, 0.0);
         row.push(1 + ((db + 84.0) * (254.0 / 84.0)).round() as u8);
       }
@@ -1890,6 +1911,23 @@ mod tests {
     ));
     assert!(runtime.stereo_map_output("map-01").is_none());
     assert_eq!(runtime.streams_for_test(), vec![physical(2), physical(3)]);
+  }
+
+  #[test]
+  fn spatial_bass_band_receives_partial_bin_power_at_96_khz() {
+    let mut runtime = SharedSpectralRuntime::new(96_000.0);
+    runtime.update_plan(plan_analysis_requests(
+      1,
+      &AnalysisRequests {
+        spatial_frequency: true,
+        ..AnalysisRequests::default()
+      },
+    ));
+    let pcm: Vec<_> = (0..FFT_MID)
+      .map(|i| (std::f64::consts::TAU * 31.5 * i as f64 / 96_000.0).sin() as f32)
+      .collect();
+    runtime.push_interleaved(&pcm, 1);
+    assert!(runtime.spatial_frequency_bands(1)[1] > 180);
   }
 
   #[test]
