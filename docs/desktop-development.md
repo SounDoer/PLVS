@@ -186,8 +186,19 @@ PLVS_DEVICE_LINK=1 npm run desktop:dev
 
 `1` connects to the only Espressif USB Serial/JTAG device (VID `303a`, PID `1001`) present; any
 other value is the USB serial number of the display to use, which PLVS reads without opening the
-port. Opening the port resets the board, so PLVS never opens a port to find out what is behind
-it, and it discards input received in the first 300 ms after opening.
+port. Opening a port can reset the board behind it, so PLVS never opens one to find out what is
+there. After opening it lowers RTS before DTR, which leaves the display running, and discards input
+received in the first 300 ms.
+
+To record a long run, also set `PLVS_DEVICE_LINK_RECORD` to a file. The link adds one JSON line every
+few seconds and at each change of the connection; summarise them with:
+
+```sh
+node scripts/device-link-report.mjs <record.jsonl>
+```
+
+The summary counts reconnects, damaged frames, stalls and restarts of the display, and gives the
+display's free memory with its change per hour.
 
 `src-tauri/src/device_link/` owns the port, COBS framing with CRC-32, CBOR, the handshake and
 heartbeats. `src/deviceLink/DeviceLinkBridge.jsx` decides what the display shows: this

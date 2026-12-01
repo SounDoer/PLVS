@@ -97,6 +97,8 @@ pub struct DeviceStatus {
   pub stale_measures: u64,
   /// The last Config the display took; absent from older firmware.
   pub config_revision: Option<u64>,
+  /// Free bytes on the display: internal RAM and its least since boot, then PSRAM likewise.
+  pub memory: Option<[u64; 4]>,
 }
 
 /// A Header action requested by the device.
@@ -637,6 +639,7 @@ pub fn parse_device_status(body: &Value) -> DeviceStatus {
     render_fps: field(body, 3).and_then(Value::as_float).unwrap_or(0.0),
     stale_measures: uint(field(body, 4)).unwrap_or(0),
     config_revision: uint(field(body, 5)),
+    memory: uints(field(body, 6)),
   }
 }
 
@@ -960,6 +963,16 @@ mod tests {
     let status = |pairs| parse_device_status(&int_map(pairs)).config_revision;
     assert_eq!(status(vec![(0, int(1)), (5, int(7))]), Some(7));
     assert_eq!(status(vec![(0, int(1))]), None);
+    let memory = Value::Array(vec![
+      int(90_000),
+      int(80_000),
+      int(5_000_000),
+      int(4_000_000),
+    ]);
+    assert_eq!(
+      parse_device_status(&int_map(vec![(6, memory)])).memory,
+      Some([90_000, 80_000, 5_000_000, 4_000_000])
+    );
     let action = parse_action(&int_map(vec![(0, int(5)), (1, int(3))])).unwrap();
     assert_eq!(action.action, Some("liveClear"));
     assert_eq!(

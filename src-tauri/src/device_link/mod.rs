@@ -11,6 +11,7 @@
 mod codec;
 mod link;
 mod message;
+mod record;
 
 use std::sync::mpsc::{self, Sender};
 use std::sync::Mutex;

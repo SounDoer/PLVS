@@ -110,6 +110,8 @@ dirs = "7"
 [target.'cfg(target_os = "macos")'.dependencies]
 tauri-nspanel = "=2.1.1"
 libc = "0.2"
+# NSProcessInfo activities, which keep the hardware display's link on time (device_link/link.rs).
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSObjCRuntime", "NSProcessInfo", "NSString"] }
 window-vibrancy = "0.8"
 
 [target.'cfg(target_os = "linux")'.dependencies]

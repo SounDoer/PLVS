@@ -40,15 +40,21 @@ message = one CBOR data item, the envelope below
 ### Finding and opening the display
 
 The display presents Espressif's USB Serial/JTAG identity (VID `303a`, PID `1001`), which every
-ESP32-S3 with native USB shares, and its USB serial number is the chip MAC. **Opening its port
-resets the board.** PLVS therefore never opens a port to find out what is behind it: it selects
-by USB serial number, which it reads without opening the port, or takes the only such device.
+ESP32-S3 with native USB shares, and its USB serial number is the chip MAC. **Opening its port can
+reset the board**: opening raises DTR and RTS, and RTS high with DTR low is a reset. PLVS lowers RTS
+first, which avoids it (checked on macOS), but other boards may react otherwise. It therefore never
+opens a port to find out what is behind it: it selects by USB serial number, which it reads without
+opening the port, or takes the only such device.
 
 After opening, PLVS discards everything received for 300 ms. Those bytes were sent before the
 port opened: Hellos queued while nobody was reading, from a device instance the open has usually
 just reset. Answering them sends Welcomes to nobody and delays the connection by seconds. With
-this rule a connection takes one Hello and one Welcome, about 0.7 s after opening, almost all of
-it the reboot.
+this rule a connection takes one Hello and one Welcome, within about 1 s of opening.
+
+Hellos also queue while PLVS itself pauses: the display gives it up after 1 s and sends one every
+500 ms. PLVS ignores a Hello within 400 ms of a Welcome, so a queue of them starts one connection. On
+macOS it holds a latency-critical activity while a display is connected: with its window hidden and no
+capture running, App Nap otherwise stopped the link for 1 to 3 s on a busy machine.
 
 ## Envelope
 
@@ -530,8 +536,9 @@ a reconnect, and gives up after 5 s without a result.
 ### DeviceStatus
 
 `0` uptime in ms, `1` frames received intact, `2` frames damaged, `3` redraws per second, and
-optionally `4` Measures dropped for an old generation and `5` the revision of the last Config taken
-on this connection (0 before any). PLVS sends its last Config again, up to three times, while the
+optionally `4` Measures dropped for an old generation, `5` the revision of the last Config taken
+on this connection (0 before any), and `6` its free memory in bytes: internal RAM and its least since
+boot, then PSRAM likewise. PLVS sends its last Config again, up to three times, while the
 display reports another.
 
 ## Stat ids

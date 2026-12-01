@@ -78,6 +78,7 @@ impl Rig {
         Box::new(FakeWire(cable.clone())),
         "fake".into(),
         "PLVS test".into(),
+        Recorder::default(),
       ),
       cable,
       commands,
@@ -154,6 +155,12 @@ impl Rig {
 
   fn events(&self) -> Vec<LinkEvent> {
     std::mem::take(&mut self.events.0.lock().unwrap())
+  }
+
+  /// Time passing since the last Welcome.
+  fn later(&mut self, ms: u64) {
+    let welcomed = self.session.welcomed.as_mut().expect("a Welcome");
+    *welcomed -= Duration::from_millis(ms);
   }
 
   fn idle(&mut self, ms: u64) {
@@ -302,11 +309,27 @@ fn a_restarted_display_gets_a_new_connection_with_nothing_left_over() {
   rig.session.last_history = Instant::now() + Duration::from_secs(1); // Nothing paced goes out.
   rig.tick();
   assert!(!rig.session.history.is_empty() && !rig.session.backfill.is_empty());
+  rig.later(500);
   rig.hello(vec![]);
   rig.tick();
   assert!(rig.conn.is_some() && rig.conn != before);
   assert!(rig.session.history.is_empty() && rig.session.backfill.is_empty());
   assert!(matches!(rig.events()[..], [LinkEvent::Connected { .. }]));
+}
+
+#[test]
+fn hellos_queued_while_plvs_paused_start_one_connection() {
+  let mut rig = Rig::connected(vec![]);
+  rig.later(5_000);
+  for _ in 0..4 {
+    rig.hello(vec![]);
+  }
+  assert_eq!(kinds(&rig.tick()), [kind::WELCOME]);
+  assert!(matches!(rig.events()[..], [LinkEvent::Connected { .. }]));
+  // A Welcome that was lost: the display's next Hello, 500 ms later, is answered.
+  rig.later(500);
+  rig.hello(vec![]);
+  assert_eq!(kinds(&rig.tick()), [kind::WELCOME]);
 }
 
 #[test]

@@ -12,10 +12,12 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+use serde_json::json;
 use serialport::SerialPortType;
 
 use super::codec::{frame, FrameReader, MAX_FRAME};
 use super::message::{self, kind, Outgoing};
+use super::record::Recorder;
 
 /// Espressif's USB Serial/JTAG identity, shared by every ESP32-S3 using native USB. Opening a port
 /// resets the board, so the link never opens a port to find out what it is: it selects by USB
@@ -43,6 +45,11 @@ const MIN_BYTES_PER_SEC: f64 = 20_000.0;
 const BACKFILL_HEADROOM_BYTES: f64 = 6_000.0;
 /// Between paced messages (History, PanelRows, Parts): the budget's rate for messages this long.
 const PACED_MESSAGE_BYTES: f64 = 3_000.0;
+/// Hellos this soon after a Welcome were sent before it: after a pause of PLVS's they arrive
+/// together, one for every 500 ms of it, and each answered would start the connection over.
+const WELCOME_COVERS: Duration = Duration::from_millis(400);
+/// A round of the link this slow is logged by itself: the display gives PLVS up after 1 s.
+const STALL: Duration = Duration::from_millis(500);
 /// How often the log records the display's receive and redraw rates.
 const STATUS_LOG_EVERY: Duration = Duration::from_secs(5);
 
@@ -202,6 +209,11 @@ struct Session {
   /// The last DeviceStatus logged, and when: frames are counted since the display booted.
   logged_status: Option<(Instant, message::DeviceStatus)>,
   budget: Budget,
+  welcomed: Option<Instant>,
+  bytes_sent: u64,
+  /// The slowest round since the last status log, and where its time went.
+  slowest: (Duration, &'static str),
+  recorder: Recorder,
 }
 
 enum End {
@@ -210,7 +222,7 @@ enum End {
 }
 
 impl Session {
-  fn new(port: Box<dyn Wire>, port_name: String, host: String) -> Self {
+  fn new(port: Box<dyn Wire>, port_name: String, host: String, recorder: Recorder) -> Self {
     Session {
       port,
       port_name,
@@ -228,6 +240,10 @@ impl Session {
       last_history: Instant::now(),
       logged_status: None,
       budget: Budget::new(None),
+      welcomed: None,
+      bytes_sent: 0,
+      slowest: (Duration::ZERO, "nothing"),
+      recorder,
     }
   }
 
@@ -244,6 +260,7 @@ impl Session {
       .map_err(|e| format!("write failed: {e}"))?;
     self.last_sent = Instant::now();
     self.budget.left -= bytes.len() as f64;
+    self.bytes_sent += bytes.len() as u64;
     Ok(())
   }
 
@@ -268,12 +285,20 @@ impl Session {
         sink.emit(LinkEvent::Incompatible { hello });
         return Ok(());
       }
-      // A Hello while connected means the device restarted: start a new connection.
+      if self.conn.is_some()
+        && self
+          .welcomed
+          .is_some_and(|at| at.elapsed() < WELCOME_COVERS)
+      {
+        return Ok(());
+      }
+      // A Hello while connected means the display restarted or gave PLVS up: start a new connection.
+      let again = self.conn.is_some();
       log::info!(
         "device link: connected to {} (firmware {}, {} a Hello while connected; frames since boot {:?}, body {:?}, budget {:?})",
         self.port_name,
         hello.firmware,
-        if self.conn.is_some() { "after" } else { "not after" },
+        if again { "after" } else { "not after" },
         hello.frames,
         hello.body,
         hello.link
@@ -281,6 +306,11 @@ impl Session {
       let conn = connection_id();
       self.conn = Some(conn);
       self.seq = 0;
+      self.welcomed = Some(Instant::now());
+      self.recorder.add(
+        "connected",
+        json!({ "firmware": hello.firmware, "frames": hello.frames, "again": again }),
+      );
       // The frontend sends the history again on `connected`.
       self.history.clear();
       self.backfill.clear();
@@ -481,11 +511,29 @@ impl Session {
       let ok = status.frames_ok.saturating_sub(previous.frames_ok);
       let bad = status.frames_bad.saturating_sub(previous.frames_bad);
       log::info!(
-        "device link: display took {:.0} frames/s intact, {bad} damaged in {secs:.0} s; redraws {:.0} fps",
+        "device link: display took {:.0} frames/s intact, {bad} damaged in {secs:.0} s; redraws {:.0} fps; slowest round {} ms in {}",
         ok as f64 / secs,
-        status.render_fps
+        status.render_fps,
+        self.slowest.0.as_millis(),
+        self.slowest.1
       );
     }
+    self.recorder.add(
+      "status",
+      json!({
+        "uptimeMs": status.uptime_ms,
+        "ok": status.frames_ok,
+        "bad": status.frames_bad,
+        "stale": status.stale_measures,
+        "fps": status.render_fps,
+        "memory": status.memory,
+        "sent": self.bytes_sent,
+        "waiting": self.history.len() + self.backfill.len(),
+        "roundMs": self.slowest.0.as_millis() as u64,
+        "roundIn": self.slowest.1,
+      }),
+    );
+    self.slowest = (Duration::ZERO, "nothing");
     self.logged_status = Some((Instant::now(), status.clone()));
   }
 
@@ -519,6 +567,35 @@ impl Session {
     Ok(())
   }
 
+  /// Keeps the slowest round, and logs one that keeps the display waiting.
+  fn note_round(&mut self, start: Instant, read: Instant, asked: Instant) {
+    let end = Instant::now();
+    let parts = [
+      (read - start, "receiving"),
+      (asked - read, "sending content"),
+      (end - asked, "sending rows"),
+    ];
+    let total = end - start;
+    if total <= self.slowest.0 {
+      return;
+    }
+    let place = parts
+      .into_iter()
+      .max_by_key(|(spent, _)| *spent)
+      .map_or("nothing", |(_, place)| place);
+    self.slowest = (total, place);
+    if total >= STALL {
+      log::warn!(
+        "device link: a round took {} ms in {place}",
+        total.as_millis()
+      );
+      self.recorder.add(
+        "stall",
+        json!({ "ms": total.as_millis() as u64, "in": place }),
+      );
+    }
+  }
+
   fn run(&mut self, commands: &Receiver<Command>, sink: &dyn Sink) -> End {
     loop {
       match self.tick(commands, sink) {
@@ -533,6 +610,7 @@ impl Session {
   /// `false` once the link should stop; an error when the port is lost.
   fn tick(&mut self, commands: &Receiver<Command>, sink: &dyn Sink) -> Result<bool, String> {
     let mut buffer = [0u8; 4096];
+    let start = Instant::now();
     match self.port.read(&mut buffer) {
       Ok(0) => {}
       Ok(n) => {
@@ -543,6 +621,7 @@ impl Session {
       Err(e) if e.kind() == ErrorKind::TimedOut || e.kind() == ErrorKind::Interrupted => {}
       Err(e) => return Err(format!("read failed: {e}")),
     }
+    let read = Instant::now();
     loop {
       match commands.try_recv() {
         Ok(Command::Send(outgoing)) => self.send(outgoing)?,
@@ -550,11 +629,14 @@ impl Session {
         Err(std::sync::mpsc::TryRecvError::Empty) => break,
       }
     }
+    let asked = Instant::now();
     self.send_history()?;
+    self.note_round(start, read, asked);
     if let Some(conn) = self.conn {
       if self.last_received.elapsed() > DEVICE_TIMEOUT {
         log::info!("device link: no message from the display for {DEVICE_TIMEOUT:?}");
         self.conn = None;
+        self.recorder.add("silent", json!({}));
         sink.emit(LinkEvent::Disconnected {
           reason: "the display stopped responding".into(),
         });
@@ -586,7 +668,35 @@ fn wait(commands: &Receiver<Command>, duration: Duration) -> bool {
   }
 }
 
+/// Keeps macOS from slowing PLVS down while a display is connected; ends when dropped. With the window
+/// hidden and no capture running, App Nap held the link's thread up for 1 to 3 s on a busy machine,
+/// whatever the thread's own priority, and the display gives PLVS up after 1 s. The computer may still
+/// sleep when idle.
+fn stay_on_time() -> OnTime<impl Sized> {
+  #[cfg(target_os = "macos")]
+  {
+    use objc2_foundation::{ns_string, NSActivityOptions, NSProcessInfo};
+    OnTime(
+      NSProcessInfo::processInfo().beginActivityWithOptions_reason(
+        NSActivityOptions::UserInitiatedAllowingIdleSystemSleep
+          | NSActivityOptions::LatencyCritical,
+        ns_string!("Hardware display connected"),
+      ),
+    )
+  }
+  #[cfg(not(target_os = "macos"))]
+  OnTime(())
+}
+
+/// The activity; macOS ends it when its object goes.
+struct OnTime<T>(#[allow(dead_code)] T);
+
+impl<T> Drop for OnTime<T> {
+  fn drop(&mut self) {}
+}
+
 pub fn run(serial: Option<String>, host: String, commands: Receiver<Command>, sink: Box<dyn Sink>) {
+  let recorder = Recorder::from_env();
   loop {
     let port = match find_port(serial.as_deref()) {
       Ok(port) => port,
@@ -600,8 +710,6 @@ pub fn run(serial: Option<String>, host: String, commands: Receiver<Command>, si
     };
     let opened = serialport::new(&port.name, 115_200)
       .timeout(READ_TIMEOUT)
-      // DTR low with RTS high holds the ESP32-S3 in reset; keep both low.
-      .dtr_on_open(false)
       .open();
     let mut handle = match opened {
       Ok(handle) => handle,
@@ -615,7 +723,11 @@ pub fn run(serial: Option<String>, host: String, commands: Receiver<Command>, si
         continue;
       }
     };
+    // Opening raises both lines. DTR low with RTS high resets the ESP32-S3, so RTS goes low first:
+    // the display keeps running, and what it shows.
     let _ = handle.write_request_to_send(false);
+    let _ = handle.write_data_terminal_ready(false);
+    recorder.add("opened", json!({}));
     sink.emit(LinkEvent::Opened {
       port: port.name.clone(),
     });
@@ -623,11 +735,15 @@ pub fn run(serial: Option<String>, host: String, commands: Receiver<Command>, si
       return;
     }
     let _ = handle.clear(serialport::ClearBuffer::Input);
-    let mut session = Session::new(Box::new(handle), port.name, host.clone());
-    match session.run(&commands, sink.as_ref()) {
+    let mut session = Session::new(Box::new(handle), port.name, host.clone(), recorder.clone());
+    let on_time = stay_on_time();
+    let end = session.run(&commands, sink.as_ref());
+    drop(on_time);
+    match end {
       End::Stop => return,
       End::PortLost(reason) => {
         log::info!("device link: port lost: {reason}");
+        recorder.add("portLost", json!({ "reason": reason }));
         sink.emit(LinkEvent::Disconnected { reason });
         if !wait(&commands, RETRY_AFTER) {
           return;
