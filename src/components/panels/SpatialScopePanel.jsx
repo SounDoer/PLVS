@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
 import {
   useFrameData,
@@ -17,6 +17,7 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
   const { roles } = useResolvedTheme();
   const [angle, setAngle] = useState(null);
   const drag = useRef(null);
+  const plotId = useId();
   const mainColor = frequency ? roles["core.primaryData"] : "var(--primary)";
   const upperColor = roles["core.secondaryData"];
   const [yaw, tilt] = layered
@@ -87,22 +88,44 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
           const stroke = upper ? upperColor : mainColor;
           const contour =
             separateCentre && !upper ? group.filter((ch) => ch !== separateCentre) : group;
+          const points = frequency
+            ? ""
+            : contour.map((ch) => project(ch.vector, ch.radius).join(",")).join(" ");
+          const clipId = plotId + (upper ? "-upper" : "-main");
+          const clipToContour = !frequency && contour.length >= 3;
           const lone =
             contour.length === 1 &&
             contour[0].radius > 0 &&
             project(contour[0].vector, contour[0].radius);
           return (
             <g key={String(upper)}>
+              {clipToContour && (
+                <defs>
+                  <clipPath id={clipId}>
+                    <polygon points={points} />
+                  </clipPath>
+                </defs>
+              )}
               {group.map((ch) => {
                 const [x, y] = project(ch.vector);
                 return (
                   <g key={ch.label}>
-                    {(frequency || ch.radius > 0) && (
+                    <line
+                      x1={centre[0]}
+                      y1={centre[1]}
+                      x2={x}
+                      y2={y}
+                      stroke={roles["data.grid"]}
+                      strokeDasharray={frequency ? undefined : "3 3"}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                    {!frequency && ch.radius > 0 && (
                       <line
                         x1={centre[0]}
                         y1={centre[1]}
-                        x2={x}
-                        y2={y}
+                        x2={clipToContour ? x : centre[0] + (x - centre[0]) * ch.radius}
+                        y2={clipToContour ? y : centre[1] + (y - centre[1]) * ch.radius}
+                        clipPath={clipToContour ? `url(#${clipId})` : undefined}
                         stroke={roles["data.grid"]}
                         vectorEffect="non-scaling-stroke"
                       />
@@ -143,7 +166,7 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
               )}
               {!frequency && contour.length > 1 && (
                 <polygon
-                  points={contour.map((ch) => project(ch.vector, ch.radius).join(",")).join(" ")}
+                  points={points}
                   fill="none"
                   stroke={stroke}
                   vectorEffect="non-scaling-stroke"
