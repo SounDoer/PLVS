@@ -5,7 +5,7 @@ import {
   WAVEFORM_FILL_OPACITY,
 } from "@/lib/chartFill.js";
 import { useId, useMemo, useState } from "react";
-import * as DialogPrimitive from "@radix-ui/react-dialog";
+import { Title as PreviewTitle, Description as PreviewDescription } from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { HoverTip } from "../HoverTip.jsx";
 import { compileTheme } from "../../theme/compileTheme.js";
@@ -243,10 +243,10 @@ export function ThemePreview({ draft, onClose, onJump }) {
       >
         <header className="flex items-center gap-2 border-b border-border px-4 py-3">
           <div className="min-w-0 flex-1">
-            <DialogPrimitive.Title className="font-semibold">Theme Preview</DialogPrimitive.Title>
-            <DialogPrimitive.Description className="text-[length:var(--ui-fs-axis)] text-muted-foreground">
+            <PreviewTitle className="font-semibold">Theme Preview</PreviewTitle>
+            <PreviewDescription className="text-[length:var(--ui-fs-axis)] text-muted-foreground">
               Controlled scenes from the current unsaved Draft
-            </DialogPrimitive.Description>
+            </PreviewDescription>
           </div>
           <div role="tablist" aria-label="Preview data state" className="flex">
             {[

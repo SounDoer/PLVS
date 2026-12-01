@@ -235,10 +235,11 @@ describe("SourceTransportCluster", () => {
     expect(screen.getByRole("menuitemradio", { name: "LIVE", checked: false })).toBeTruthy();
   });
 
-  it("disables the primary action when primaryActionDisabled is set", () => {
+  it.each(["horizontal", "dock"])("disables the %s primary action", (presentation) => {
     const onPrimaryAction = vi.fn();
     render(
       <SourceTransportCluster
+        presentation={presentation}
         state={{
           sourceLabel: "File",
           statusLabel: "00:02:00",
@@ -253,7 +254,7 @@ describe("SourceTransportCluster", () => {
       />
     );
 
-    const action = screen.getByRole("button", { name: "REANALYZE" });
+    const action = screen.getByRole("button", { name: /^reanalyze$/i });
     expect(/** @type {HTMLButtonElement} */ (action).disabled).toBe(true);
     fireEvent.click(action);
     expect(onPrimaryAction).not.toHaveBeenCalled();

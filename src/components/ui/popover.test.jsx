@@ -30,6 +30,25 @@ describe("Popover", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it("returns focus to the named trigger after Escape inside the popover", async () => {
+    render(
+      <Popover>
+        <PopoverTrigger>Sources</PopoverTrigger>
+        <PopoverContent>
+          <button>Choose input</button>
+        </PopoverContent>
+      </Popover>
+    );
+    const trigger = screen.getByRole("button", { name: "Sources" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const action = screen.getByRole("button", { name: "Choose input" });
+    action.focus();
+    fireEvent.keyDown(action, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Choose input" })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+  });
+
   it("closes when the application window loses focus", async () => {
     render(<TestPopover />);
 

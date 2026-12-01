@@ -9,6 +9,7 @@ const frontendFiles = new Set([
   "components.json",
   "eslint-plugin-plvs-adr-theme.js",
   "eslint.config.js",
+  "scripts/eslint-desktop-controls.mjs",
   "index.html",
   "jsconfig.json",
   "sharesets-preview.html",

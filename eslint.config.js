@@ -3,6 +3,8 @@ import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";
 import plvsAdrTheme from "./eslint-plugin-plvs-adr-theme.js";
 
+import desktopControls from "./scripts/eslint-desktop-controls.mjs";
+
 export default [
   js.configs.recommended,
   {
@@ -45,6 +47,12 @@ export default [
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" },
       ],
     },
+  },
+  {
+    files: ["src/**/*.{js,jsx}"],
+    ignores: ["**/*.test.*"],
+    plugins: { "plvs-ui": { rules: { "desktop-controls": desktopControls } } },
+    rules: { "plvs-ui/desktop-controls": "error" },
   },
   { ignores: ["dist/", "public/"] },
 ];

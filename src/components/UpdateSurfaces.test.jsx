@@ -101,6 +101,20 @@ describe("first-launch update choice", () => {
     expect(mock.settings.setUpdatePreferences).not.toHaveBeenCalled();
     expect(mock.crashReportSetting.setEnabled).not.toHaveBeenCalled();
   });
+  it("returns keyboard focus to the appearance selector after Escape", async () => {
+    render(
+      <BlockingEditorsProvider>
+        <Harness />
+      </BlockingEditorsProvider>
+    );
+    const trigger = screen.getByRole("combobox", { name: "appearance" });
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    fireEvent.keyDown(screen.getByRole("option", { name: "Dark" }), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(mock.settings.setFixedThemeIdFromPicker).not.toHaveBeenCalled();
+  });
   it("leaves an existing installation's preferences untouched", () => {
     mock.settings.updatePreferences = { choiceMade: true, autoCheck: false, autoDownload: false };
     render(

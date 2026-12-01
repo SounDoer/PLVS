@@ -30,6 +30,22 @@ PLVS desktop UI components, Theme bindings, and layout tokens. The
    and dismisses. Follow the [Agent Control workflow](../AGENTS.md#agent-control) and the
    [rendering comparison procedure](pitfalls.md#rendering-changes) when reviewing changed pixels.
 
+Use the affected interaction to select a visual check:
+
+| Change                            | Review in the running dev app                                                                                                                                                                                                                             |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Labels, control sizing, or layout | Use a long label, the narrowest supported surface, and Extra Large. Check that the action remains reachable and clipped text can be read.                                                                                                                 |
+| Color or surface treatment        | Compare Light and Dark. For a translucent surface, check its minimum opacity against the surrounding content.                                                                                                                                             |
+| Menus, dialogs, or tips           | Open at a window edge. Exercise pointer hover, keyboard opening, Escape, and focus return as applicable. Check the Dock counterpart when it shares the changed control. A native tooltip may require capturing the desktop rather than the WebView alone. |
+| Instrument drawing                | Compare the same input, panel dimensions, and scale before and after, including line weight and compositing.                                                                                                                                              |
+
+Use the existing [visual walkthrough and comparison commands](visual-and-capture-validation.md#ui-visual-walkthroughs)
+for repeatable scenes. Inspect intentional pixel differences in the affected region.
+
+The desktop ESLint rule checks native HTML tooltip attributes, direct select/checkbox/range controls,
+Radix overlay imports, and disabled cursor utilities across production source. CSS cursor declarations
+on disabled controls are covered by a stylesheet contract. Use the standard arrow for disabled controls.
+
 Keep this reference current with shared UI changes. Use the implementation on `main` for current
 behavior. Document component selection, the source of each shared rule, and any intentional
 exceptions. Update the affected section when its rule changes.
