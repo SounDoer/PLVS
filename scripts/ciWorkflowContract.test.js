@@ -100,14 +100,23 @@ describe("ordinary CI lanes", () => {
   });
 
   it("bypasses the slow Azure mirror before bounded Linux dependency installs", () => {
-    for (const job of [workflow.jobs.rust, packageWorkflow.jobs.linux]) {
-      const install = job.steps.find((step) => step.run?.includes("sudo apt-get"));
-      expect(install["timeout-minutes"]).toBe(10);
-      expect(install.run).toContain(
-        "sudo sed -i '/azure\\.archive\\.ubuntu\\.com/d' /etc/apt/apt-mirrors.txt"
-      );
-      expect(install.run.indexOf("sudo sed")).toBeLessThan(install.run.indexOf("sudo apt-get"));
-      expect(install.run).toContain("Acquire::Retries=3");
-    }
+    const job = workflow.jobs.rust;
+    const install = job.steps.find((step) => step.run?.includes("sudo apt-get"));
+    expect(install["timeout-minutes"]).toBe(10);
+    expect(install.run).toContain(
+      "sudo sed -i '/azure\\.archive\\.ubuntu\\.com/d' /etc/apt/apt-mirrors.txt"
+    );
+    expect(install.run.indexOf("sudo sed")).toBeLessThan(install.run.indexOf("sudo apt-get"));
+    expect(install.run).toContain("Acquire::Retries=3");
+  });
+
+  it("uses refreshed signed indexes for the Ubuntu package build and its clean install", () => {
+    const job = packageWorkflow.jobs.linux;
+    const install = job.steps.find((step) => step.run?.includes("--download-only"));
+    expect(install["timeout-minutes"]).toBe(10);
+    expect(install.run).toContain("--error-on=any update");
+    expect(install.run).toContain("signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg");
+    expect(install.run).toContain("PLVS_UBUNTU_MIRRORS=${available[*]}");
+    expect(commands(job)).toContain("--preserve-env=PLVS_UBUNTU_MIRRORS");
   });
 });

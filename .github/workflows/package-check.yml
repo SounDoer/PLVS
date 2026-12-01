@@ -126,22 +126,38 @@ jobs:
       - name: Install package build and clean-system dependencies
         timeout-minutes: 10
         run: |
-          # APT's timeout catches stalls, not slow transfers (actions/runner-images#14823).
-          # Keep the image's official Ubuntu fallback mirrors, bypassing the slow Azure mirror.
-          if [[ -f /etc/apt/apt-mirrors.txt ]]; then
-            sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt
-          fi
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get \
-            -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y \
-            libasound2-dev \
-            libwebkit2gtk-4.1-dev \
-            libgtk-3-dev \
-            libayatana-appindicator3-dev \
-            librsvg2-dev \
-            patchelf \
-            ffmpeg \
+          # Test the signed indexes and fetch all build packages before selecting the mirror.
+          sources="$RUNNER_TEMP/plvs-ubuntu.list"
+          apt_options=(-o "Dir::Etc::sourcelist=$sources" -o Dir::Etc::sourceparts=-
+            -o Acquire::Retries=1 -o Acquire::http::Timeout=15)
+          packages=(
+            libasound2-dev
+            libwebkit2gtk-4.1-dev
+            libgtk-3-dev
+            libayatana-appindicator3-dev
+            librsvg2-dev
+            patchelf
+            ffmpeg
             debootstrap
+          )
+          mirrors=(https://mirror.math.princeton.edu/pub/ubuntu https://archive.ubuntu.com/ubuntu https://azure.archive.ubuntu.com/ubuntu)
+          for mirror in "${mirrors[@]}"; do
+            for suite in noble noble-updates noble-security; do
+              echo "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $mirror $suite main universe restricted multiverse"
+            done > "$sources"
+            if sudo timeout 60 apt-get "${apt_options[@]}" --error-on=any update &&
+               sudo timeout 100 apt-get "${apt_options[@]}" --download-only install -y "${packages[@]}"; then
+              sudo DEBIAN_FRONTEND=noninteractive apt-get "${apt_options[@]}" --no-download install -y "${packages[@]}"
+              available=("$mirror")
+              for fallback in "${mirrors[@]}"; do
+                if [[ $fallback != "$mirror" ]]; then available+=("$fallback"); fi
+              done
+              echo "PLVS_UBUNTU_MIRRORS=${available[*]}" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          echo "::error::Unable to refresh Ubuntu indexes and download build dependencies"
+          exit 1
       - run: npm ci
       - name: Build non-publishing Ubuntu package candidate
         run: npm run desktop:stable-deb
@@ -155,7 +171,7 @@ jobs:
           node scripts/generate-sidecar-fixtures.mjs \
             "$PWD/linux-sidecar-fixtures" \
             /usr/bin/ffmpeg
-          sudo bash scripts/verify-linux-deb-clean.sh \
+          sudo --preserve-env=PLVS_UBUNTU_MIRRORS bash scripts/verify-linux-deb-clean.sh \
             "${candidates[0]}" "$PWD/package-check-evidence" "$PWD/linux-sidecar-fixtures"
       - name: Upload Ubuntu package evidence
         if: always()
