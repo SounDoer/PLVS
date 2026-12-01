@@ -47,7 +47,7 @@ export function IconButton({
         className={cn(
           "flex items-center justify-center size-[var(--ui-shell-h)] rounded-md",
           "text-muted-foreground bg-transparent",
-          disabled ? "opacity-50 cursor-not-allowed" : "hover:bg-ui-hover hover:text-foreground",
+          disabled ? "opacity-50 cursor-default" : "hover:bg-ui-hover hover:text-foreground",
           className
         )}
       >

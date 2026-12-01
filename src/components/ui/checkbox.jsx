@@ -11,7 +11,7 @@ export const Checkbox = forwardRef(function Checkbox({ className, ...props }, re
         ref={ref}
         type="checkbox"
         className={cn(
-          "peer size-4 cursor-pointer appearance-none rounded-xs border border-input bg-transparent checked:border-primary checked:bg-primary disabled:cursor-not-allowed disabled:opacity-50",
+          "peer size-4 cursor-pointer appearance-none rounded-xs border border-input bg-transparent checked:border-primary checked:bg-primary disabled:cursor-default disabled:opacity-50",
           className
         )}
       />

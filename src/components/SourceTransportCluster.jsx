@@ -85,7 +85,7 @@ export function SourceTransportCluster({
       aria-label={vertical ? state.actionLabel.toLowerCase() : undefined}
       onClick={() => onPrimaryAction(state.actionKind)}
       className={cn(
-        "flex shrink-0 items-center justify-center gap-1 font-bold tracking-[0.06em] disabled:cursor-not-allowed disabled:opacity-50",
+        "flex shrink-0 items-center justify-center gap-1 font-bold tracking-[0.06em] disabled:cursor-default disabled:opacity-50",
         vertical
           ? "dock-transport-action w-full"
           : "ml-1 h-full w-[calc(4.6em+1.875rem)] rounded-full px-1",

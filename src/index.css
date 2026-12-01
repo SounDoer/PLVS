@@ -267,7 +267,7 @@ html[data-keyboard-nav="true"] :focus-visible {
 .plvs-input:disabled,
 .plvs-range:disabled {
   opacity: 0.5;
-  cursor: not-allowed;
+  cursor: default;
 }
 /* Mirror each button's existing hover treatment for keyboard focus and press. Focus counts only
    during keyboard navigation, the same state the ring above follows: `:focus-visible` alone also

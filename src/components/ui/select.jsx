@@ -48,7 +48,7 @@ const SelectTrigger = React.forwardRef(({ variant, className, children, ...props
     data-slot="select-trigger"
     data-control-field="true"
     className={cn(
-      "border-input bg-background ring-offset-background data-[placeholder]:text-muted-foreground flex h-[var(--ui-control-h)] w-full items-center justify-between gap-2 rounded-md border px-2 py-0 text-[length:var(--ui-fs-control)] whitespace-nowrap outline-none disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
+      "border-input bg-background ring-offset-background data-[placeholder]:text-muted-foreground flex h-[var(--ui-control-h)] w-full items-center justify-between gap-2 rounded-md border px-2 py-0 text-[length:var(--ui-fs-control)] whitespace-nowrap outline-none disabled:cursor-default disabled:opacity-50 [&>span]:line-clamp-1",
       SELECT_TRIGGER_VARIANT_CLASS[variant],
       className
     )}

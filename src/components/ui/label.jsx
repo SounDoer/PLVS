@@ -8,7 +8,7 @@ export function Label({ className, ...props }) {
       data-slot="label"
       className={cn(
         LABEL_TEXT_CLASS,
-        "peer-disabled:cursor-not-allowed peer-disabled:opacity-50",
+        "peer-disabled:cursor-default peer-disabled:opacity-50",
         className
       )}
       {...props}

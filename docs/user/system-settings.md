@@ -40,7 +40,7 @@ a contrasting neutral background without revealing the border. Opening, editing,
 keyboard focus adds the border. A focus ring appears around the focused control only while you move
 between controls with Tab; shortcuts and pointer use never show it. Single- and multi-choice checks use the
 accent color. Expanded dropdown options use the same neutral highlight for pointer and keyboard
-navigation. Dark / Light selection in the Theme Editor uses a neutral selected background.
+navigation. Disabled controls use the standard arrow pointer. Dark / Light selection in the Theme Editor uses a neutral selected background.
 
 Settings-page transfer actions such as Export and Import use the same transparent base and neutral
 hover feedback as toolbar actions. The final confirmation action inside a dialog remains filled.

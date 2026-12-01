@@ -16,7 +16,7 @@ export const Switch = forwardRef(function Switch(
         role="switch"
         data-slot="switch"
         className={cn(
-          "peer cursor-pointer appearance-none rounded-full disabled:cursor-not-allowed",
+          "peer cursor-pointer appearance-none rounded-full disabled:cursor-default",
           COMPACT_SWITCH_CLASS,
           className
         )}
