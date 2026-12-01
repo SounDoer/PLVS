@@ -52,7 +52,7 @@ reads `0%`).
 
 ## Spatial Scope
 
-Add Spatial Scope to a workspace to see the RMS balance of the monitored channels. Each grid spoke points to a speaker role. The coloured contour joins the channel levels on a fixed scale from -60 to 0 dBFS. In layouts with L, C and R, the contour passes across the front without dipping through C. A short tick on the C spoke shows its level above the display floor. C also contributes to the main bed’s energy centre. A layer with a single speaker shows its level as a point. In the panel settings, choose **Mode → Balance**, then use **View** to switch projections.
+Add Spatial Scope to a workspace to see the RMS balance of the monitored channels. Each grid spoke points to a speaker role. The coloured contour joins the channel levels on a fixed scale from -60 to 0 dBFS. In layouts with L, C and R, the contour passes across the front without dipping through C. A short segment lights up near the centre of each directional channel’s spoke when its RMS level exceeds -60 dBFS. These segments show channel activity independently of the contour. In Layered Top the upper-bed segments sit farther from the centre so overlapping directions remain distinguishable. C also contributes to the main bed’s energy centre. A layer with a single speaker shows its level as a point. In the panel settings, choose **Mode → Balance**, then use **View** to switch projections.
 
 - **Layered Top** (default) overlays the main and upper beds on a shared horizontal scale. Equal channel levels have the same radius at either layer. A directly overhead speaker projects to the centre.
 - **Spatial** shows the elevation of the upper bed. Drag to rotate or double-click to reset the camera.
