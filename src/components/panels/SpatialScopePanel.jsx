@@ -38,8 +38,6 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
     field.channels.some((ch) => ch.label === "R")
       ? field.channels.find((ch) => ch.label === "C")
       : undefined;
-  const centreLevel =
-    separateCentre?.radius > 0 && project(separateCentre.vector, separateCentre.radius);
   return (
     <div className="relative size-[min(100cqw,100cqh)]">
       <svg
@@ -99,14 +97,16 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
                 const [x, y] = project(ch.vector);
                 return (
                   <g key={ch.label}>
-                    <line
-                      x1={centre[0]}
-                      y1={centre[1]}
-                      x2={x}
-                      y2={y}
-                      stroke={roles["data.grid"]}
-                      vectorEffect="non-scaling-stroke"
-                    />
+                    {(frequency || ch.radius > 0) && (
+                      <line
+                        x1={centre[0]}
+                        y1={centre[1]}
+                        x2={x}
+                        y2={y}
+                        stroke={roles["data.grid"]}
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    )}
                     {frequency &&
                       Array.from({ length: SPATIAL_BAND_COUNT }, (_, i) => {
                         const code = bands?.[ch.channelIndex * SPATIAL_BAND_COUNT + i];
@@ -157,16 +157,6 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
         className="pointer-events-none absolute inset-0 size-full text-[length:var(--ui-fs-axis)]"
         aria-hidden="true"
       >
-        {centreLevel && (
-          <rect
-            x={centreLevel[0] + "%"}
-            y={centreLevel[1] + "%"}
-            width="6"
-            height="2"
-            transform="translate(-3 -1)"
-            fill={mainColor}
-          />
-        )}
         {!frequency &&
           field.centres.map((point, bed) => {
             if (!point) return null;
