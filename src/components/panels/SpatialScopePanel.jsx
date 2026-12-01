@@ -14,6 +14,9 @@ import { nearestTimestampIndex } from "../../lib/snapshotResolve.js";
 import { rowAt } from "../../lib/historyRow.js";
 import { SPATIAL_BAND_COUNT } from "../../lib/WaveformVisualHistorySlab.js";
 
+const PLOT_RADIUS = 39;
+const MAX_BAND_HALF_WIDTH = PLOT_RADIUS * 0.09;
+
 // Same 1 kHz anchor as the analyser. Put the end bands at the
 // logarithmic midpoints of their clipped 20 Hz and 20 kHz ranges.
 const bandPositions = Array.from({ length: SPATIAL_BAND_COUNT }, (_, index) => {
@@ -32,7 +35,8 @@ function bandProfile(bands, channelIndex, length) {
     const width =
       i === SPATIAL_BAND_COUNT
         ? 0
-        : (Math.max(0, bands[channelIndex * SPATIAL_BAND_COUNT + i] - 1) / 254) * 1.35;
+        : (Math.max(0, bands[channelIndex * SPATIAL_BAND_COUNT + i] - 1) / 254) *
+          MAX_BAND_HALF_WIDTH;
     if (width > 0) {
       if (!edge.length) edge.push([previous, 0]);
       edge.push([x, width]);
@@ -71,9 +75,9 @@ function SpatialPlot({
   const project = ([x, y, z], radius = 1) => {
     const depth = x * Math.sin(yaw) + z * Math.cos(yaw);
     return [
-      50 + radius * 39 * (x * Math.cos(yaw) - z * Math.sin(yaw)),
+      50 + radius * PLOT_RADIUS * (x * Math.cos(yaw) - z * Math.sin(yaw)),
       (elevated && !layered ? 60 : 50) -
-        radius * 39 * (y * Math.cos(tilt) + depth * Math.sin(tilt)),
+        radius * PLOT_RADIUS * (y * Math.cos(tilt) + depth * Math.sin(tilt)),
     ];
   };
   const centre = project([0, 0, 0]);
@@ -101,7 +105,7 @@ function SpatialPlot({
       let angle = Math.atan2(y - bedCenter[1], x - bedCenter[0]);
       const distance = Math.hypot(x - bedCenter[0], y - bedCenter[1]);
       if (distance < 0.001) angle = -Math.PI / 2;
-      const radius = (distance || 39) + em * 1.15;
+      const radius = (distance || PLOT_RADIUS) + em * 1.15;
       // Try nearby positions along the rim only when projected labels collide.
       let position;
       for (const step of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6]) {
