@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use serialport::{SerialPort, SerialPortType};
 
-use super::codec::{frame, FrameReader};
+use super::codec::{frame, FrameReader, MAX_FRAME};
 use super::message::{self, kind, Outgoing};
 
 /// Espressif's USB Serial/JTAG identity, shared by every ESP32-S3 using native USB. Opening a port
@@ -42,6 +42,20 @@ const LINK_BURST_BYTES: f64 = 12_000.0;
 const BACKFILL_HEADROOM_BYTES: f64 = 6_000.0;
 /// How often the log records the display's receive and redraw rates.
 const STATUS_LOG_EVERY: Duration = Duration::from_secs(5);
+
+/// A Config the display has not reported by then is sent again, a few times: it is sent only when
+/// something changes, so one lost frame would leave the display on an old layout.
+const CONFIG_RETRY_AFTER: Duration = Duration::from_millis(2500);
+const CONFIG_RETRIES: u32 = 3;
+const TOO_LARGE: &str = "This layout is too large for the display";
+
+/// The last Config sent on this connection.
+struct SentConfig {
+  config: Outgoing,
+  revision: u64,
+  at: Instant,
+  retries: u32,
+}
 
 pub enum Command {
   Send(Outgoing),
@@ -131,6 +145,9 @@ struct Session {
   last_sent: Instant,
   last_received: Instant,
   host: String,
+  /// The longest message the display joins from Parts; `None` if it cannot.
+  max_message: Option<u64>,
+  config: Option<SentConfig>,
   /// History message bodies waiting for their turn, with their generation.
   /// Paced messages waiting for their turn (History and PanelRows): generation, type, body.
   history: VecDeque<(u32, u64, ciborium::Value)>,
@@ -206,6 +223,8 @@ impl Session {
       // The frontend sends the history again on `connected`.
       self.history.clear();
       self.backfill.clear();
+      self.max_message = hello.max_message;
+      self.config = None;
       self.last_received = Instant::now();
       self.write(kind::WELCOME, None, message::welcome(conn, &self.host))?;
       sink.emit(LinkEvent::Connected {
@@ -225,6 +244,7 @@ impl Session {
       kind::DEVICE_STATUS => {
         let status = message::parse_device_status(&envelope.body);
         self.log_status(&status);
+        self.check_config(&status)?;
         sink.emit(LinkEvent::DeviceStatus { status });
       }
       kind::ACTION => {
@@ -300,9 +320,27 @@ impl Session {
       }
       return Ok(());
     }
+    if let Outgoing::Config { revision, .. } = &outgoing {
+      self.config = Some(SentConfig {
+        revision: u64::from(*revision),
+        config: outgoing.clone(),
+        at: Instant::now(),
+        retries: 0,
+      });
+      return self.send_config(conn, &outgoing);
+    }
     let droppable = matches!(outgoing, Outgoing::PanelData { .. });
     let (kind, body) = outgoing.to_message();
-    let bytes = frame(&message::encode(kind, self.seq, Some(conn), body));
+    let encoded = message::encode(kind, self.seq, Some(conn), body);
+    if encoded.len() + 4 > MAX_FRAME {
+      // The display would drop it as damaged.
+      log::warn!(
+        "device link: message type {kind} of {} bytes exceeds a frame",
+        encoded.len()
+      );
+      return Ok(());
+    }
+    let bytes = frame(&encoded);
     // A heavy panel's frame is only its latest picture, and the next follows within about 33 ms:
     // skipping one when the budget is spent keeps History and PanelRows, which must arrive, from
     // being crowded out.
@@ -312,6 +350,58 @@ impl Session {
       return Ok(());
     }
     self.write_frame(&bytes)
+  }
+
+  /// Sends a Config, in Parts when it is longer than a frame. Nothing else is sent in between, so
+  /// the content that follows finds the display on the new layout.
+  fn send_config(&mut self, conn: u64, config: &Outgoing) -> Result<(), String> {
+    let (kind, body) = config.to_message();
+    let encoded = message::encode(kind, self.seq, Some(conn), body);
+    if encoded.len() + 4 <= MAX_FRAME {
+      return self.write_frame(&frame(&encoded));
+    }
+    if encoded.len() as u64 > self.max_message.unwrap_or(0) {
+      log::warn!(
+        "device link: Config of {} bytes exceeds the display",
+        encoded.len()
+      );
+      let (kind, body) = config.without_layout(TOO_LARGE).to_message();
+      return self.write(kind, Some(conn), body);
+    }
+    let id = self.seq;
+    for part in message::parts(id, &encoded) {
+      let bytes = frame(&message::encode(kind::PART, self.seq, Some(conn), part));
+      // At the pace the display receives reliably: it needs all of them.
+      while self.refill() < bytes.len() as f64 {
+        std::thread::sleep(READ_TIMEOUT);
+      }
+      self.write_frame(&bytes)?;
+      std::thread::sleep(HISTORY_PACE);
+    }
+    Ok(())
+  }
+
+  /// Sends the last Config again if the display reports another.
+  fn check_config(&mut self, status: &message::DeviceStatus) -> Result<(), String> {
+    let (Some(conn), Some(shown), Some(sent)) =
+      (self.conn, status.config_revision, self.config.as_mut())
+    else {
+      return Ok(());
+    };
+    if shown == sent.revision
+      || sent.retries >= CONFIG_RETRIES
+      || sent.at.elapsed() < CONFIG_RETRY_AFTER
+    {
+      return Ok(());
+    }
+    log::warn!(
+      "device link: the display shows Config {shown}, not {}; sending it again",
+      sent.revision
+    );
+    sent.retries += 1;
+    sent.at = Instant::now();
+    let config = sent.config.clone();
+    self.send_config(conn, &config)
   }
 
   /// Logs, every few seconds, how many frames the display took intact and damaged since the last
@@ -480,6 +570,8 @@ pub fn run(serial: Option<String>, host: String, commands: Receiver<Command>, si
       last_sent: Instant::now(),
       last_received: Instant::now(),
       host: host.clone(),
+      max_message: None,
+      config: None,
       history: VecDeque::new(),
       backfill: VecDeque::new(),
       last_history: Instant::now(),

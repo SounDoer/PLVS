@@ -81,6 +81,7 @@ are float32 values, encoded in the shortest lossless width.
 | 11   | History      | PLVS → display | After Welcome and each new generation (every retained row), then each new row        |
 | 12   | PanelData    | PLVS → display | One heavy panel's frame, at most about 30 a second per panel                         |
 | 13   | PanelRows    | PLVS → display | History rows of one panel (Spectrogram): a backfill per epoch, then each new row     |
+| 14   | Part         | PLVS → display | A piece of a message longer than a frame (Config)                                    |
 
 The display shows Disconnected after 1 s without a valid message and starts sending Hello again.
 PLVS treats the display as disconnected after 3 s without one, or at once on a port error, and
@@ -102,6 +103,7 @@ side resumes a previous connection.
 | 8   | frames      | [uint, uint] | Optional: frames received intact and damaged since boot                                                   |
 | 9   | maxNodes    | uint         | `64`, layout nodes, panels and splits together                                                            |
 | 10  | maxChildren | uint         | `8`, children of one split                                                                                |
+| 11  | maxMessage  | uint         | `65536`, bytes of the longest message it joins from Parts; absent if it cannot                            |
 
 The display reports its own resolution and layout limits, and PLVS checks its layout against them
 rather than assuming any one display. A display that omits keys 7, 9 or 10 is taken to allow 8
@@ -256,6 +258,15 @@ controls and title, and the split proportions the desktop renders, computed with
 sizing rules in the window's pixel space so that pinned panels keep their share. Config is resent
 about 0.25 s after the layout, a panel's settings, the Theme or the Profile changes, so a divider
 drag becomes one update.
+
+### Part
+
+A message longer than one frame, in pieces: `0` id, the same in every piece, `1` index from 0, `2`
+count, `3` bytes. The pieces joined in order are one whole message, envelope included. Only Config
+grows that long (from about ten panels). PLVS sends the pieces in order, nothing between them, at
+the pace of the link's budget; the display starts over at index 0 and drops a set with a piece
+missing. When the message is longer than the display's `maxMessage`, PLVS sends a Config with
+`layoutError` instead.
 
 ### State
 
@@ -500,7 +511,9 @@ a reconnect, and gives up after 5 s without a result.
 ### DeviceStatus
 
 `0` uptime in ms, `1` frames received intact, `2` frames damaged, `3` redraws per second, and
-optionally `4` Measures dropped for an old generation.
+optionally `4` Measures dropped for an old generation and `5` the revision of the last Config taken
+on this connection (0 before any). PLVS sends its last Config again, up to three times, while the
+display reports another.
 
 ## Stat ids
 

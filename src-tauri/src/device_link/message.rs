@@ -27,6 +27,7 @@ pub mod kind {
   pub const HISTORY: u64 = 11;
   pub const PANEL_DATA: u64 = 12;
   pub const PANEL_ROWS: u64 = 13;
+  pub const PART: u64 = 14;
 }
 
 /// Bytes of rows (and palette) per PanelRows message, within the 4 KB frame limit.
@@ -34,6 +35,9 @@ const PANEL_ROWS_BUDGET: usize = 3200;
 /// Rows per PanelRows message at most: the display reads up to 32 sequence numbers (small rows,
 /// such as the Waveform's, would otherwise fill a message with hundreds).
 const PANEL_ROWS_MAX: usize = 32;
+
+/// Bytes of the whole message in each Part, within the 4 KB frame limit.
+const PART_BYTES: usize = 3800;
 
 /// Rows per History message: 3.2 KB of values, within the 4 KB frame limit.
 pub const HISTORY_CHUNK_ROWS: usize = 800;
@@ -64,6 +68,8 @@ pub struct Hello {
   pub max_panels: Option<u64>,
   pub max_nodes: Option<u64>,
   pub max_children: Option<u64>,
+  /// The longest message the display joins from Parts; absent from firmware that cannot.
+  pub max_message: Option<u64>,
   /// Frames received intact and damaged since the display booted; small after a restart.
   pub frames: Option<[u64; 2]>,
 }
@@ -77,6 +83,8 @@ pub struct DeviceStatus {
   pub frames_bad: u64,
   pub render_fps: f64,
   pub stale_measures: u64,
+  /// The last Config the display took; absent from older firmware.
+  pub config_revision: Option<u64>,
 }
 
 /// A Header action requested by the device.
@@ -306,6 +314,23 @@ pub fn json_to_cbor(value: &Json) -> Value {
 }
 
 impl Outgoing {
+  /// A Config that explains instead of showing its layout.
+  pub fn without_layout(&self, error: &str) -> Outgoing {
+    let mut config = self.clone();
+    if let Outgoing::Config {
+      layout,
+      panels,
+      layout_error,
+      ..
+    } = &mut config
+    {
+      *layout = Json::Null;
+      *panels = Json::Array(vec![]);
+      *layout_error = Some(error.to_owned());
+    }
+    config
+  }
+
   /// The message type and body for this content.
   pub fn to_message(&self) -> (u64, Value) {
     match self {
@@ -490,6 +515,23 @@ pub fn encode(kind: u64, seq: u64, conn: Option<u64>, body: Value) -> Vec<u8> {
   out
 }
 
+/// Splits an encoded message too long for one frame into the bodies of Part messages.
+pub fn parts(id: u64, message: &[u8]) -> Vec<Value> {
+  let count = message.len().div_ceil(PART_BYTES);
+  message
+    .chunks(PART_BYTES)
+    .enumerate()
+    .map(|(index, bytes)| {
+      int_map(vec![
+        (0, int(id)),
+        (1, int(index as u64)),
+        (2, int(count as u64)),
+        (3, Value::Bytes(bytes.to_vec())),
+      ])
+    })
+    .collect()
+}
+
 fn field(map: &Value, key: u64) -> Option<&Value> {
   map.as_map()?.iter().find_map(|(k, v)| {
     let k: u64 = k.as_integer()?.try_into().ok()?;
@@ -542,6 +584,7 @@ pub fn parse_hello(body: &Value) -> Hello {
     max_panels: uint(field(body, 7)),
     max_nodes: uint(field(body, 9)),
     max_children: uint(field(body, 10)),
+    max_message: uint(field(body, 11)),
     frames: field(body, 8)
       .and_then(Value::as_array)
       .and_then(|items| Some([uint(items.first())?, uint(items.get(1))?])),
@@ -555,6 +598,7 @@ pub fn parse_device_status(body: &Value) -> DeviceStatus {
     frames_bad: uint(field(body, 2)).unwrap_or(0),
     render_fps: field(body, 3).and_then(Value::as_float).unwrap_or(0.0),
     stale_measures: uint(field(body, 4)).unwrap_or(0),
+    config_revision: uint(field(body, 5)),
   }
 }
 
@@ -789,6 +833,29 @@ mod tests {
   }
 
   #[test]
+  fn parts_fit_a_frame_and_join_to_the_message() {
+    let message: Vec<u8> = (0..PART_BYTES * 2 + 5).map(|i| i as u8).collect();
+    let bodies = parts(u64::from(u32::MAX), &message);
+    assert_eq!(bodies.len(), 3);
+    let mut joined = Vec::new();
+    for (index, body) in bodies.iter().enumerate() {
+      assert_eq!(uint(field(body, 0)), Some(u64::from(u32::MAX)));
+      assert_eq!(uint(field(body, 1)), Some(index as u64));
+      assert_eq!(uint(field(body, 2)), Some(3));
+      joined.extend_from_slice(field(body, 3).unwrap().as_bytes().unwrap());
+      let bytes = encode(
+        kind::PART,
+        u64::from(u32::MAX),
+        Some(u64::from(u32::MAX)),
+        body.clone(),
+      );
+      assert!(bytes.len() + 4 <= 4096, "{} bytes", bytes.len());
+    }
+    assert_eq!(joined, message);
+    assert_eq!(parts(1, &message[..PART_BYTES]).len(), 1);
+  }
+
+  #[test]
   fn reads_hello_status_and_actions() {
     let hello = int_map(vec![
       (0, int(1)),
@@ -800,6 +867,7 @@ mod tests {
       (7, int(32)),
       (9, int(64)),
       (10, int(8)),
+      (11, int(65_536)),
     ]);
     let parsed = parse_hello(&hello);
     assert_eq!(parsed.device_id, "94:A9:90:F3:F7:78");
@@ -809,7 +877,11 @@ mod tests {
       (parsed.max_panels, parsed.max_nodes, parsed.max_children),
       (Some(32), Some(64), Some(8))
     );
+    assert_eq!(parsed.max_message, Some(65_536));
     assert_eq!(parsed.max_channels, None);
+    let status = |pairs| parse_device_status(&int_map(pairs)).config_revision;
+    assert_eq!(status(vec![(0, int(1)), (5, int(7))]), Some(7));
+    assert_eq!(status(vec![(0, int(1))]), None);
     let action = parse_action(&int_map(vec![(0, int(5)), (1, int(3))])).unwrap();
     assert_eq!(action.action, Some("liveClear"));
     assert_eq!(
