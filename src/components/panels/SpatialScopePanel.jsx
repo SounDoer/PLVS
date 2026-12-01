@@ -38,6 +38,8 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
     field.channels.some((ch) => ch.label === "R")
       ? field.channels.find((ch) => ch.label === "C")
       : undefined;
+  const centreLevel =
+    separateCentre?.radius > 0 && project(separateCentre.vector, separateCentre.radius);
   return (
     <div className="relative size-[min(100cqw,100cqh)]">
       <svg
@@ -95,8 +97,6 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
             <g key={String(upper)}>
               {group.map((ch) => {
                 const [x, y] = project(ch.vector);
-                // Offset the upper-bed cue in the overlay so coincident spokes remain readable.
-                const cueStart = layered && upper ? 0.21 : 0.07;
                 return (
                   <g key={ch.label}>
                     <line
@@ -107,19 +107,6 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
                       stroke={roles["data.grid"]}
                       vectorEffect="non-scaling-stroke"
                     />
-                    {!frequency && ch.radius > 0 && (
-                      <line
-                        x1={centre[0] + (x - centre[0]) * cueStart}
-                        y1={centre[1] + (y - centre[1]) * cueStart}
-                        x2={centre[0] + (x - centre[0]) * (cueStart + 0.1)}
-                        y2={centre[1] + (y - centre[1]) * (cueStart + 0.1)}
-                        stroke={stroke}
-                        strokeWidth="2"
-                        strokeOpacity={0.65}
-                        strokeLinecap="round"
-                        vectorEffect="non-scaling-stroke"
-                      />
-                    )}
                     {frequency &&
                       Array.from({ length: SPATIAL_BAND_COUNT }, (_, i) => {
                         const code = bands?.[ch.channelIndex * SPATIAL_BAND_COUNT + i];
@@ -170,6 +157,16 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
         className="pointer-events-none absolute inset-0 size-full text-[length:var(--ui-fs-axis)]"
         aria-hidden="true"
       >
+        {centreLevel && (
+          <rect
+            x={centreLevel[0] + "%"}
+            y={centreLevel[1] + "%"}
+            width="6"
+            height="2"
+            transform="translate(-3 -1)"
+            fill={mainColor}
+          />
+        )}
         {!frequency &&
           field.centres.map((point, bed) => {
             if (!point) return null;
