@@ -282,16 +282,21 @@ function MetricDetail({ metric, report, onJump, historyReleased }) {
                 <td className="pr-2 text-foreground">{row.label}</td>
                 <td
                   className="pr-2 text-right"
-                  title={FILE_UNAVAILABLE_EXPLANATIONS[row[reasonKey]]}
+                  aria-description={FILE_UNAVAILABLE_EXPLANATIONS[row[reasonKey]]}
                 >
-                  <DetailReading
-                    value={
-                      Number.isFinite(row[metric.field])
-                        ? metricNumber(metric, row[metric.field])
-                        : null
-                    }
-                    unit={metric.unit}
-                  />
+                  <HoverTip
+                    tip={FILE_UNAVAILABLE_EXPLANATIONS[row[reasonKey]]}
+                    tipClassName="max-w-[calc(100vw-1rem)] whitespace-normal"
+                  >
+                    <DetailReading
+                      value={
+                        Number.isFinite(row[metric.field])
+                          ? metricNumber(metric, row[metric.field])
+                          : null
+                      }
+                      unit={metric.unit}
+                    />
+                  </HoverTip>
                 </td>
                 <td className="text-right">
                   <DetailPosition

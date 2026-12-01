@@ -122,6 +122,29 @@ describe("SourceTransportCluster", () => {
     expect(screen.getByRole("button", { name: "START" })).toBeTruthy();
   });
 
+  it("shows a themed status tip only when the label is clipped", () => {
+    render(
+      <SourceTransportCluster
+        state={baseState}
+        sourceMode="live"
+        onSourceModeChange={vi.fn()}
+        onPrimaryAction={vi.fn()}
+      />
+    );
+    const label = screen.getByText("Ready");
+    expect(label.hasAttribute("title")).toBe(false);
+    Object.defineProperty(label, "clientWidth", { value: 80 });
+    Object.defineProperty(label, "scrollWidth", { configurable: true, value: 80 });
+    fireEvent.mouseEnter(label);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.mouseLeave(label);
+    Object.defineProperty(label, "scrollWidth", { value: 100 });
+    fireEvent.mouseEnter(label);
+    expect(screen.getByRole("tooltip").textContent).toBe("Ready");
+    fireEvent.mouseLeave(label);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
   it("fires the primary action with the derived action kind", () => {
     const onPrimaryAction = vi.fn();
     render(

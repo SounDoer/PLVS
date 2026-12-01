@@ -1,6 +1,28 @@
 import { createElement, useMemo } from "react";
 import { Marked } from "marked";
 
+import { useHoverTip } from "./HoverTip.jsx";
+
+function ReleaseNoteImage({ src, alt, description }) {
+  const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
+    tip: description,
+    tipClassName: "max-w-[calc(100vw-1rem)] whitespace-normal",
+  });
+  return (
+    <>
+      <img
+        ref={anchorRef}
+        src={src}
+        alt={alt}
+        aria-description={description}
+        onMouseEnter={showTip}
+        onMouseLeave={hideTip}
+      />
+      {tipNode}
+    </>
+  );
+}
+
 const markdown = new Marked({
   gfm: false,
   renderer: {
@@ -53,13 +75,15 @@ export function ReleaseNotesMarkdown({ notes, openExternalUrl }) {
       const tag = node.localName;
       const attr = (/** @type {string} */ name) => node.getAttribute(name) ?? undefined;
       if (tag === "img") {
-        return (
-          <img
+        return attr("title") ? (
+          <ReleaseNoteImage
             key={key}
             src={safeMarkdownUrl(attr("src"))}
             alt={attr("alt")}
-            title={attr("title")}
+            description={attr("title")}
           />
+        ) : (
+          <img key={key} src={safeMarkdownUrl(attr("src"))} alt={attr("alt")} />
         );
       }
       const children = Array.from(node.childNodes, renderNode);

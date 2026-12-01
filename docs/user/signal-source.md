@@ -8,6 +8,8 @@ If you make another selection while PLVS is checking a source, the latest select
 If the source switches but PLVS reports a save error, choose that source again to retry saving
 without restarting the measurement.
 
+In the main toolbar, hover over a truncated source status to read its full text.
+
 ## Automatic
 
 Binds to your system's current default output and follows it when the default changes. A good

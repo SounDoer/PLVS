@@ -4,6 +4,8 @@ import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { HoverTip } from "@/components/HoverTip";
 
+import { TruncatingLabel } from "./TruncatingLabel.jsx";
+
 const CHROME = {
   ready: {
     shell: "border border-border bg-secondary text-muted-foreground",
@@ -166,12 +168,11 @@ export function SourceTransportCluster({
         </Popover>
       )}
       {!vertical && (
-        <span
-          className="min-w-0 flex-1 truncate pl-1.2 pr-1 font-semibold tabular-nums"
-          title={state.statusLabel}
-        >
-          {state.statusLabel}
-        </span>
+        <TruncatingLabel
+          text={state.statusLabel}
+          side="bottom"
+          className="min-w-0 flex-1 pl-1.2 pr-1 font-semibold tabular-nums"
+        />
       )}
 
       {vertical ? (
