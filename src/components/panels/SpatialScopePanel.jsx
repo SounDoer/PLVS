@@ -155,10 +155,10 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
                 key={bed}
                 cx={x + "%"}
                 cy={y + "%"}
-                r={bed ? 5 : 2.5}
+                r="3.25"
                 fill={bed ? "none" : color}
                 stroke={color}
-                strokeWidth={bed ? 1.5 : 0}
+                strokeWidth="1.5"
               />
             );
           })}

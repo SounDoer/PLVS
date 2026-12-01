@@ -57,7 +57,7 @@ Add Spatial Scope to a workspace to see the RMS balance of the monitored channel
 - **Layered Top** (default) overlays the main and upper beds on a shared horizontal scale. Equal channel levels have the same radius at either layer. A directly overhead speaker projects to the centre.
 - **Spatial** shows the elevation of the upper bed. Drag to rotate or double-click to reset the camera.
 
-The main bed uses the theme accent and a solid dot for its energy centre. The upper bed uses Secondary Data and an open ring. Each marker disappears when its bed falls to the display floor. LFE has a separate readout. Unknown speaker roles leave the spatial view unavailable.
+The main bed uses the theme accent and a solid dot for its energy centre. The upper bed uses Secondary Data and an open ring of the same diameter. Each marker disappears when its bed falls to the display floor. LFE has a separate readout. Unknown speaker roles leave the spatial view unavailable.
 
 Choose **Frequency** under **Mode** to see each directional channel's measured band levels.
 Read each spoke from the centre (20 Hz) to the outside (20 kHz). Ten adjacent bands double in
