@@ -52,7 +52,7 @@ reads `0%`).
 
 ## Spatial Scope
 
-Add Spatial Scope to a workspace to see the RMS balance of the monitored channels. Each spoke points to a speaker role. The contour uses a fixed scale from -60 to 0 dBFS. The cross tracks the energy-weighted centre of the directional channels and disappears below the display floor. LFE has a separate readout. Unknown speaker roles leave the spatial view unavailable. Height layouts open at an oblique angle. Drag to rotate or double-click to reset the view.
+Add Spatial Scope to a workspace to see the RMS balance of the monitored channels. Each grid spoke points to a speaker role. The coloured contour joins the channel levels on a fixed scale from -60 to 0 dBFS. A layer with a single speaker shows its level as a point. The cross tracks the energy-weighted centre of the directional channels and disappears below the display floor. LFE has a separate readout. Unknown speaker roles leave the spatial view unavailable. Height layouts open at an oblique angle. Drag to rotate or double-click to reset the view.
 
 Choose **Frequency** under **Mode** to see each directional channel's measured band levels.
 Read each spoke from the centre (20 Hz) to the outside (20 kHz). Ten adjacent bands double in

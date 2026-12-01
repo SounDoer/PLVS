@@ -72,11 +72,12 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands }) {
           const group = field.channels.filter((ch) => ch.upper === upper);
           if (!group.length) return null;
           const stroke = roles[upper ? "core.secondaryData" : "core.primaryData"];
+          const lone =
+            group.length === 1 && group[0].radius > 0 && project(group[0].vector, group[0].radius);
           return (
             <g key={String(upper)}>
               {group.map((ch) => {
                 const [x, y] = project(ch.vector);
-                const [ex, ey] = project(ch.vector, ch.radius);
                 return (
                   <g key={ch.label}>
                     <line
@@ -87,7 +88,7 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands }) {
                       stroke={roles["data.grid"]}
                       vectorEffect="non-scaling-stroke"
                     />
-                    {frequency ? (
+                    {frequency &&
                       Array.from({ length: SPATIAL_BAND_COUNT }, (_, i) => {
                         const code = bands?.[ch.channelIndex * SPATIAL_BAND_COUNT + i];
                         if (!code || code <= 1) return null;
@@ -106,22 +107,22 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands }) {
                             vectorEffect="non-scaling-stroke"
                           />
                         );
-                      })
-                    ) : (
-                      <line
-                        x1={centre[0]}
-                        y1={centre[1]}
-                        x2={ex}
-                        y2={ey}
-                        stroke={stroke}
-                        strokeWidth="2"
-                        vectorEffect="non-scaling-stroke"
-                      />
-                    )}
+                      })}
                   </g>
                 );
               })}
-              {!frequency && (
+              {!frequency && lone && (
+                <circle
+                  cx={lone[0]}
+                  cy={lone[1]}
+                  r="0.1"
+                  stroke={stroke}
+                  fill={stroke}
+                  strokeWidth="2"
+                  vectorEffect="non-scaling-stroke"
+                />
+              )}
+              {!frequency && group.length > 1 && (
                 <polygon
                   points={group.map((ch) => project(ch.vector, ch.radius).join(",")).join(" ")}
                   fill="none"
