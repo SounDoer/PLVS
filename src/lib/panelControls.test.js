@@ -17,6 +17,16 @@ describe("panelControls", () => {
     localStorage.clear();
   });
 
+  it("restores a legacy Frequency view with the overlay enabled", () => {
+    expect(
+      normalizePanelControls({ spatialScopeMode: "frequency", spatialScopeView: "layered" })
+    ).toMatchObject({
+      spatialScopeFrequencyBands: true,
+      spatialScopeView: "spatial",
+      spatialScopeEnergyCenters: false,
+    });
+  });
+
   it("offers the four dialogue stats options but excludes them from defaults", () => {
     const ids = STATS_OPTIONS.map((o) => o.id);
     expect(ids).toEqual(
@@ -92,7 +102,8 @@ describe("panelControls", () => {
       levelMeterRmsWarningDb: -18,
       levelMeterRmsCriticalDb: -9,
       vectorscopePair: { x: 0, y: 1 },
-      spatialScopeMode: "balance",
+      spatialScopeFrequencyBands: false,
+      spatialScopeEnergyCenters: false,
       spatialScopeView: "layered",
       vectorscopeMode: "lissajous",
       vectorscopePolarSamplePersistenceMs: 400,
@@ -279,7 +290,8 @@ describe("panelControls", () => {
       levelMeterRmsWarningDb: -18,
       levelMeterRmsCriticalDb: -9,
       vectorscopePair: { x: 0, y: 1 },
-      spatialScopeMode: "balance",
+      spatialScopeFrequencyBands: false,
+      spatialScopeEnergyCenters: false,
       spatialScopeView: "layered",
       vectorscopeMode: "lissajous",
       vectorscopePolarSamplePersistenceMs: 400,

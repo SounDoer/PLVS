@@ -3,18 +3,21 @@ import { DEFAULT_PANEL_CONTROLS } from "../lib/panelControls.js";
 import { planPublicPanelControlPatch, planPublicPanelReset } from "./panelControlPatch.js";
 
 describe("planPublicPanelControlPatch", () => {
-  it("saves the Balance view independently of mode and rejects an invalid combined patch atomically", () => {
+  it("patches Spatial Scope overlays independently and rejects invalid combined patches atomically", () => {
     const update = (patch) =>
       planPublicPanelControlPatch("spatial-scope", DEFAULT_PANEL_CONTROLS, patch);
-    expect(update({ mode: "frequency", view: "spatial" })).toMatchObject({
-      warnings: [{ code: "currentlyInactive", path: "controls.view" }],
+    expect(update({ frequencyBands: true, view: "spatial" })).toMatchObject({
       issues: [],
-      panelControls: { spatialScopeMode: "frequency", spatialScopeView: "spatial" },
+      panelControls: {
+        spatialScopeFrequencyBands: true,
+        spatialScopeEnergyCenters: false,
+        spatialScopeView: "spatial",
+      },
     });
-    expect(update({ mode: "frequency", view: "bad" })).toMatchObject({
+    expect(update({ frequencyBands: true, energyCenters: 1 })).toMatchObject({
       changed: [],
-      issues: [{ path: "$.view" }],
-      panelControls: { spatialScopeMode: "balance", spatialScopeView: "layered" },
+      issues: [{ path: "$.energyCenters" }],
+      panelControls: { spatialScopeFrequencyBands: false },
     });
   });
 

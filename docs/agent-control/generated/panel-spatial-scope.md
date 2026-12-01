@@ -10,8 +10,9 @@ topology PLVS reports before a device is known; channel choices widen with the r
 
 ```json
 {
-  "mode": "balance",
-  "view": "layered"
+  "view": "layered",
+  "frequencyBands": false,
+  "energyCenters": false
 }
 ```
 
@@ -20,7 +21,8 @@ topology PLVS reports before a device is known; channel choices widen with the r
 | Field | Type | Unit | Default | Allowed | In the default state |
 | --- | --- | --- | --- | --- | --- |
 | `view` | string | - | `"layered"` | "layered", "spatial" | active |
-| `mode` | string | - | `"balance"` | "balance", "frequency" | active |
+| `frequencyBands` | boolean | - | `false` | - | active |
+| `energyCenters` | boolean | - | `false` | - | active |
 
 The last column is this field's availability while every control sits at its default. A field
 reported inactive still accepts a patch; the result carries a `currentlyInactive` warning.

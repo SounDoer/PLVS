@@ -52,22 +52,18 @@ reads `0%`).
 
 ## Spatial Scope
 
-Balance shows how signal energy is distributed across the monitored speaker layout. It uses each channel's unweighted RMS level over the last 400 ms. The coloured contour uses a fixed scale from -60 to 0 dBFS. A layer with a single speaker shows its level as a point.
+Spatial Scope shows how signal energy is distributed across the monitored speaker layout. It uses each channel's unweighted RMS level over the last 400 ms. The coloured contour uses a fixed scale from -60 to 0 dBFS. A layer with a single speaker shows its level as a point.
 
 Dashed spokes mark all speaker directions. When a channel exceeds -60 dBFS RMS, the part of its spoke inside its bed's coloured contour becomes solid. For a bed with only one or two speakers, the solid segment extends to the channel's level. In a 7.1 layout the front contour connects L directly to R. If C is quiet, its spoke stays dashed even where it crosses that contour. The outer ring and speaker labels stay visible through silence.
 
-Each bed's marker tracks its centre of energy. The calculation weights each speaker direction by its channel's mean-square level, including C in the main bed. Channels carrying sustained energy therefore have more influence than brief transients of the same peak level. In the panel settings, choose **Mode → Balance**, then use **View** to switch projections.
+Each bed's marker tracks its centre of energy. The calculation weights each speaker direction by its channel's mean-square level, including C in the main bed. Channels carrying sustained energy therefore have more influence than brief transients of the same peak level. Use **View** in the panel settings to switch projections.
 
 - **Layered Top** (default) overlays the main and upper beds on a shared horizontal scale. Equal channel levels have the same radius at either layer. A directly overhead speaker projects to the centre.
-- **Spatial** shows the elevation of the upper bed. Drag to rotate or double-click to reset the camera.
+- **Spatial** shows the elevation of the upper bed. Right-drag to rotate any layout, including 5.1 and 7.1. Double-click the right button to reset the camera. Left-click to capture a Snapshot or double-click the left button to return to Live.
 
-The main bed uses the theme accent and a solid dot for its energy centre. The upper bed uses Secondary Data and an open ring of the same diameter. Each marker disappears when its bed falls to the display floor. LFE has a separate readout. Unknown speaker roles leave the spatial view unavailable.
+Enable **Energy Centers** to see each bed's marker. The main bed uses the theme accent and a solid dot for its energy centre. The upper bed uses Secondary Data and an open ring of the same diameter. Each marker disappears when its bed falls to the display floor. LFE has a separate readout. Unknown speaker roles leave the spatial view unavailable.
 
-Choose **Frequency** under **Mode** to see each directional channel's measured band levels.
-Read each spoke from the centre (20 Hz) to the outside (20 kHz). Ten adjacent bands double in
-frequency up to the final 10.24–20 kHz band. Brighter segments indicate stronger band RMS
-on a fixed −84 to 0 dBFS scale. LFE keeps its separate broadband reading. Frequency uses the spatial camera. Switching modes preserves the selected time, spatial camera angle and Balance view preference. An open Spatial Scope collects bands in either
-mode. For File results analyzed without the panel, open it and reanalyze to see Frequency.
+**Frequency Bands** adds a filled profile along each speaker's full spoke. Distance from the centre runs from 20 Hz to 20 kHz across ten bands. The width of the fill indicates band RMS on a fixed -84 to 0 dBFS scale. The contour continues to show broadband RMS. Both overlays start off and can be toggled independently in either view. An open Spatial Scope collects bands even with the overlay off. For a file previously analyzed without Spatial Scope, open the panel and reanalyze to see its bands.
 
 ## Level Meter
 

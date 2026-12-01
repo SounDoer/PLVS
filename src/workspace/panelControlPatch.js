@@ -111,29 +111,37 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
   const panelControls = { ...current };
   const changed = [];
   if (moduleId === "spatial-scope") {
-    const issues = Object.keys(patch)
-      .filter((key) => key !== "mode" && key !== "view")
-      .map((key) =>
-        issue("unknownControl", "$." + key, "Unknown Spatial Scope control: " + key + ".")
-      );
-    for (const { key, control, options } of [
-      { key: "mode", control: "spatialScopeMode", options: ["balance", "frequency"] },
-      { key: "view", control: "spatialScopeView", options: ["layered", "spatial"] },
-    ]) {
-      if (!hasOwn(patch, key)) continue;
-      if (!options.includes(patch[key]))
-        issues.push(issue("invalidEnum", "$." + key, "Invalid Spatial Scope " + key + "."));
-      else if (patch[key] !== panelControls[control]) {
-        panelControls[control] = patch[key];
+    const issues = [];
+    for (const [key, value] of Object.entries(patch)) {
+      if (!["view", "frequencyBands", "energyCenters"].includes(key)) {
+        issues.push(
+          issue("unknownControl", "$." + key, "Unknown Spatial Scope control: " + key + ".")
+        );
+        continue;
+      }
+      if (key === "view" ? !["layered", "spatial"].includes(value) : typeof value !== "boolean") {
+        issues.push(
+          issue(
+            key === "view" ? "invalidEnum" : "invalidType",
+            "$." + key,
+            "Invalid Spatial Scope " + key + "."
+          )
+        );
+        continue;
+      }
+      const control = {
+        view: "spatialScopeView",
+        frequencyBands: "spatialScopeFrequencyBands",
+        energyCenters: "spatialScopeEnergyCenters",
+      }[key];
+      if (panelControls[control] !== value) {
+        panelControls[control] = value;
         changed.push("controls." + key);
       }
     }
-    if (issues.length) return { panelControls: current, changed: [], warnings: [], issues };
-    const warnings =
-      hasOwn(patch, "view") && panelControls.spatialScopeMode !== "balance"
-        ? [{ code: "currentlyInactive", path: "controls.view", inactiveReason: "nonBalanceMode" }]
-        : [];
-    return { panelControls, changed, warnings, issues };
+    return issues.length
+      ? { panelControls: current, changed: [], warnings: [], issues }
+      : { panelControls, changed, warnings: [], issues };
   }
 
   if (["loudness", "waveform", "spectrogram"].includes(moduleId) && hasOwn(patch, "orientation")) {

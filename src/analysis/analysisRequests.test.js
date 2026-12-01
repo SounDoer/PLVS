@@ -41,7 +41,7 @@ describe("analysisRequests", () => {
       state({
         panelsById,
         tree: leaf(ids),
-        panelControlsById: { second: { spatialScopeMode: "frequency" } },
+        panelControlsById: { second: { spatialScopeFrequencyBands: true } },
       });
     for (const ids of [[], ["first"], ["second"], ["first", "second"]]) {
       const requests = deriveAnalysisRequests(

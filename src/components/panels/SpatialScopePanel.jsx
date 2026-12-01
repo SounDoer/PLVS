@@ -13,16 +13,40 @@ import { nearestTimestampIndex } from "../../lib/snapshotResolve.js";
 import { rowAt } from "../../lib/historyRow.js";
 import { SPATIAL_BAND_COUNT } from "../../lib/WaveformVisualHistorySlab.js";
 
-function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
+// Band centres are equally spaced in octaves. Width is proportional to the
+// encoded dB level; polygon edges interpolate only between measured bands.
+function bandProfile(bands, channelIndex, length) {
+  const edge = [];
+  let visible = false;
+  for (let i = 0; i < SPATIAL_BAND_COUNT; i++) {
+    const width = (Math.max(0, bands[channelIndex * SPATIAL_BAND_COUNT + i] - 1) / 254) * 1.35;
+    if (width > 0) visible = true;
+    edge.push([((i + 0.5) * length) / SPATIAL_BAND_COUNT, width]);
+  }
+  if (!visible || length < 0.01) return null;
+  return [[0, 0], ...edge, [length, 0], ...edge.reverse().map(([x, y]) => [x, -y])]
+    .map((point) => point.join(","))
+    .join(" ");
+}
+
+function SpatialPlot({
+  field,
+  showAxes,
+  elevated,
+  energyCenters,
+  bands,
+  layered,
+  onSnapshot,
+  onReturnToLive,
+}) {
   const { roles } = useResolvedTheme();
   const [angle, setAngle] = useState(null);
   const drag = useRef(null);
+  const lastRightUp = useRef(null);
   const plotId = useId();
-  const mainColor = frequency ? roles["core.primaryData"] : "var(--primary)";
+  const mainColor = "var(--primary)";
   const upperColor = roles["core.secondaryData"];
-  const [yaw, tilt] = layered
-    ? [0, Math.PI / 2]
-    : (angle ?? (elevated ? [0.28, 0.52] : [0, Math.PI / 2]));
+  const [yaw, tilt] = layered ? [0, Math.PI / 2] : (angle ?? [0.28, 0.52]);
   const project = ([x, y, z], radius = 1) => {
     const depth = x * Math.sin(yaw) + z * Math.cos(yaw);
     return [
@@ -34,9 +58,7 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
   const centre = project([0, 0, 0]);
 
   const separateCentre =
-    !frequency &&
-    field.channels.some((ch) => ch.label === "L") &&
-    field.channels.some((ch) => ch.label === "R")
+    field.channels.some((ch) => ch.label === "L") && field.channels.some((ch) => ch.label === "R")
       ? field.channels.find((ch) => ch.label === "C")
       : undefined;
   return (
@@ -45,14 +67,32 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
         viewBox="0 0 100 100"
         className="h-full w-full touch-none"
         role="img"
-        aria-label={frequency ? "spatial scope frequency" : "spatial scope balance"}
-        onDoubleClick={() => {
-          if (!layered) setAngle(null);
+        aria-label="spatial scope"
+        onClick={(e) => {
+          if (e.button === 0) onSnapshot();
+        }}
+        onDoubleClick={(e) => {
+          if (e.button === 0) onReturnToLive();
+        }}
+        onContextMenu={(e) => {
+          if (!layered) e.preventDefault();
         }}
         onPointerDown={(e) => {
-          if (layered || e.button !== 0) return;
+          if (layered || e.button !== 2) return;
           e.currentTarget.setPointerCapture(e.pointerId);
           drag.current = [e.clientX, e.clientY, yaw, tilt];
+        }}
+        onPointerUp={(e) => {
+          if (!drag.current || e.button !== 2) return;
+          const [x, y] = drag.current;
+          drag.current = null;
+          const now = Date.now();
+          if (Math.abs(e.clientX - x) > 4 || Math.abs(e.clientY - y) > 4)
+            lastRightUp.current = null;
+          else if (lastRightUp.current !== null && now - lastRightUp.current <= 400) {
+            lastRightUp.current = null;
+            setAngle(null);
+          } else lastRightUp.current = now;
         }}
         onLostPointerCapture={() => {
           drag.current = null;
@@ -61,8 +101,11 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
           if (layered || !drag.current) return;
           const [x, y, startYaw, startTilt] = drag.current;
           setAngle([
-            startYaw + (e.clientX - x) * 0.009,
-            Math.min(Math.PI / 2, Math.max(0.12, startTilt + (e.clientY - y) * 0.009)),
+            startYaw + ((e.clientX - x) * 0.4 * Math.PI) / 180,
+            Math.min(
+              Math.PI / 2,
+              Math.max(0.12, startTilt - ((e.clientY - y) * 0.3 * Math.PI) / 180)
+            ),
           ]);
         }}
       >
@@ -88,11 +131,9 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
           const stroke = upper ? upperColor : mainColor;
           const contour =
             separateCentre && !upper ? group.filter((ch) => ch !== separateCentre) : group;
-          const points = frequency
-            ? ""
-            : contour.map((ch) => project(ch.vector, ch.radius).join(",")).join(" ");
+          const points = contour.map((ch) => project(ch.vector, ch.radius).join(",")).join(" ");
           const clipId = plotId + (upper ? "-upper" : "-main");
-          const clipToContour = !frequency && contour.length >= 3;
+          const clipToContour = contour.length >= 3;
           const lone =
             contour.length === 1 &&
             contour[0].radius > 0 &&
@@ -116,10 +157,10 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
                       x2={x}
                       y2={y}
                       stroke={roles["data.grid"]}
-                      strokeDasharray={frequency ? undefined : "3 3"}
+                      strokeDasharray="3 3"
                       vectorEffect="non-scaling-stroke"
                     />
-                    {!frequency && ch.radius > 0 && (
+                    {ch.radius > 0 && (
                       <line
                         x1={centre[0]}
                         y1={centre[1]}
@@ -130,30 +171,28 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
                         vectorEffect="non-scaling-stroke"
                       />
                     )}
-                    {frequency &&
-                      Array.from({ length: SPATIAL_BAND_COUNT }, (_, i) => {
-                        const code = bands?.[ch.channelIndex * SPATIAL_BAND_COUNT + i];
-                        if (!code || code <= 1) return null;
-                        const [x1, y1] = project(ch.vector, (i + 0.12) / SPATIAL_BAND_COUNT);
-                        const [x2, y2] = project(ch.vector, (i + 0.95) / SPATIAL_BAND_COUNT);
-                        return (
-                          <line
-                            key={i}
-                            x1={x1}
-                            y1={y1}
-                            x2={x2}
-                            y2={y2}
-                            stroke={stroke}
-                            strokeOpacity={(code - 1) / 254}
-                            strokeWidth="5"
-                            vectorEffect="non-scaling-stroke"
-                          />
-                        );
-                      })}
                   </g>
                 );
               })}
-              {!frequency && lone && (
+              {bands &&
+                group.map((ch) => {
+                  const [x, y] = project(ch.vector);
+                  const dx = x - centre[0];
+                  const dy = y - centre[1];
+                  const points = bandProfile(bands, ch.channelIndex, Math.hypot(dx, dy));
+                  return (
+                    points && (
+                      <polygon
+                        key={ch.label}
+                        points={points}
+                        transform={`translate(${centre[0]} ${centre[1]}) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI})`}
+                        fill={stroke}
+                        fillOpacity="0.85"
+                      />
+                    )
+                  );
+                })}
+              {lone && (
                 <circle
                   cx={lone[0]}
                   cy={lone[1]}
@@ -164,7 +203,7 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
                   vectorEffect="non-scaling-stroke"
                 />
               )}
-              {!frequency && contour.length > 1 && (
+              {contour.length > 1 && (
                 <polygon
                   points={points}
                   fill="none"
@@ -180,7 +219,7 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
         className="pointer-events-none absolute inset-0 size-full text-[length:var(--ui-fs-axis)]"
         aria-hidden="true"
       >
-        {!frequency &&
+        {energyCenters &&
           field.centres.map((point, bed) => {
             if (!point) return null;
             const [x, y] = project(point);
@@ -224,12 +263,19 @@ export function SpatialScopePanel() {
   const { displayAudio, peakLabelContext } = useFrameData();
   const { showAxes } = usePanelPresentation();
   const { panelControls } = usePanelInstanceData();
-  const { visualWaveformHist, selectedMediaTimestampMs } = useHistoryData();
-  const frequency = panelControls?.spatialScopeMode === "frequency";
+  const {
+    visualWaveformHist,
+    selectedMediaTimestampMs,
+    historyChartInteractive,
+    totalSamples,
+    captureCurrentSnapshot,
+    setSelectedOffset,
+  } = useHistoryData();
+  const frequency = panelControls?.spatialScopeFrequencyBands === true;
   const rms = displayAudio?.rmsDb ?? [];
   if (!rms.length) return <SnapshotEmptyState message="No channel readings" />;
   const labels = getPeakMeterChannelLabels(rms.length, peakLabelContext);
-  const layered = !frequency && panelControls?.spatialScopeView !== "spatial";
+  const layered = panelControls?.spatialScopeView !== "spatial";
   const field = spatialBalance(labels, rms, layered);
   if (!field) return <SnapshotEmptyState message="Speaker directions unavailable" />;
   const index = !frequency
@@ -245,7 +291,13 @@ export function SpatialScopePanel() {
       <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
         <SpatialPlot
           layered={layered}
-          frequency={frequency}
+          energyCenters={panelControls?.spatialScopeEnergyCenters === true}
+          onSnapshot={() => {
+            if (historyChartInteractive && totalSamples > 0) captureCurrentSnapshot?.();
+          }}
+          onReturnToLive={() => {
+            if (historyChartInteractive) setSelectedOffset?.(-1);
+          }}
           bands={bands}
           key={labels.join(":")}
           field={field}
@@ -259,7 +311,7 @@ export function SpatialScopePanel() {
             ? "No frequency data at this time"
             : showAxes
               ? frequency
-                ? "20 Hz → 20 kHz"
+                ? "−60 → 0 dBFS · 20 Hz → 20 kHz"
                 : "−60 → 0 dBFS"
               : ""}
         </span>

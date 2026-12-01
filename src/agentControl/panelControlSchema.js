@@ -553,19 +553,23 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
 
   if (moduleId === "spatial-scope")
     return root({
-      view: active(
-        field("string", "View", "Projection used in Balance mode.", {
-          default: defaults.view,
-          options: ["layered", "spatial"],
-        }),
-        controls.spatialScopeMode === "balance",
-        "nonBalanceMode"
-      ),
-      mode: field("string", "Mode", "Overall balance or frequency bands by speaker.", {
-        default: defaults.mode,
-        options: ["balance", "frequency"],
+      view: field("string", "View", "Speaker layout projection.", {
+        default: defaults.view,
+        options: ["layered", "spatial"],
         effective: true,
       }),
+      frequencyBands: field(
+        "boolean",
+        "Frequency Bands",
+        "Show a filled frequency profile along each speaker direction.",
+        { default: defaults.frequencyBands, effective: true }
+      ),
+      energyCenters: field(
+        "boolean",
+        "Energy Centers",
+        "Show the energy center of each active bed.",
+        { default: defaults.energyCenters, effective: true }
+      ),
     });
   throw new Error(`Unsupported panel module: ${String(moduleId)}.`);
 }

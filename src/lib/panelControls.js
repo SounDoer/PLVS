@@ -41,11 +41,6 @@ const SPATIAL_SCOPE_VIEW_OPTIONS = [
   { id: "spatial", label: "Spatial" },
 ];
 
-const SPATIAL_SCOPE_MODE_OPTIONS = [
-  { id: "balance", label: "Balance" },
-  { id: "frequency", label: "Frequency" },
-];
-
 export const VECTORSCOPE_MODE_OPTIONS = [
   { id: "lissajous", label: "Lissajous" },
   { id: "polarSample", label: "Polar Sample" },
@@ -438,20 +433,6 @@ const CONTROLS = [
     ui: { tab: "vectorscope", label: "Channel Pair", widget: "custom", order: 20 },
   },
   {
-    key: "spatialScopeMode",
-    kind: "enum",
-    options: ids(SPATIAL_SCOPE_MODE_OPTIONS),
-    default: "balance",
-    ui: {
-      tab: "spatial-scope",
-      label: "Mode",
-      widget: "select",
-      ariaLabel: "spatial scope mode",
-      options: SPATIAL_SCOPE_MODE_OPTIONS,
-      order: 10,
-    },
-  },
-  {
     key: "spatialScopeView",
     kind: "enum",
     options: ids(SPATIAL_SCOPE_VIEW_OPTIONS),
@@ -462,8 +443,31 @@ const CONTROLS = [
       widget: "select",
       ariaLabel: "spatial scope view",
       options: SPATIAL_SCOPE_VIEW_OPTIONS,
-      showWhen: (controls) => controls.spatialScopeMode === "balance",
       order: 20,
+    },
+  },
+  {
+    key: "spatialScopeFrequencyBands",
+    kind: "boolean",
+    default: false,
+    ui: {
+      tab: "spatial-scope",
+      widget: "switch",
+      label: "Frequency Bands",
+      ariaLabel: "spatial scope frequency bands",
+      order: 30,
+    },
+  },
+  {
+    key: "spatialScopeEnergyCenters",
+    kind: "boolean",
+    default: false,
+    ui: {
+      tab: "spatial-scope",
+      widget: "switch",
+      label: "Energy Centers",
+      ariaLabel: "spatial scope energy centers",
+      order: 40,
     },
   },
   {
@@ -1251,6 +1255,9 @@ export const DEFAULT_PANEL_CONTROLS = buildDefaults();
  * @returns {import("../workspace/types.js").PanelControls}
  */
 export function normalizePanelControls(raw) {
+  if (raw?.spatialScopeMode === "frequency" && raw.spatialScopeFrequencyBands === undefined) {
+    raw = { ...raw, spatialScopeFrequencyBands: true, spatialScopeView: "spatial" };
+  }
   const normalized = /** @type {import("../workspace/types.js").PanelControls} */ ({});
   for (const row of CONTROLS) {
     Object.assign(normalized, normalizeRow(row, raw));

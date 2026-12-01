@@ -128,6 +128,10 @@ export function readPublicPanelControls(moduleId, panelControls, context = {}) {
   }
 
   if (moduleId === "spatial-scope")
-    return { mode: controls.spatialScopeMode, view: controls.spatialScopeView };
+    return {
+      view: controls.spatialScopeView,
+      frequencyBands: controls.spatialScopeFrequencyBands,
+      energyCenters: controls.spatialScopeEnergyCenters,
+    };
   throw new Error(`Unsupported panel module: ${String(moduleId)}.`);
 }
