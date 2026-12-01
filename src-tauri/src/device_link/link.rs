@@ -12,7 +12,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use serialport::{SerialPort, SerialPortType};
+use serialport::SerialPortType;
 
 use super::codec::{frame, FrameReader, MAX_FRAME};
 use super::message::{self, kind, Outgoing};
@@ -176,8 +176,12 @@ impl Budget {
   }
 }
 
+/// The open port: a serial port, or a stand-in in tests.
+trait Wire: Read + Write + Send {}
+impl<T: Read + Write + Send> Wire for T {}
+
 struct Session {
-  port: Box<dyn SerialPort>,
+  port: Box<dyn Wire>,
   port_name: String,
   reader: FrameReader,
   conn: Option<u64>,
@@ -206,6 +210,27 @@ enum End {
 }
 
 impl Session {
+  fn new(port: Box<dyn Wire>, port_name: String, host: String) -> Self {
+    Session {
+      port,
+      port_name,
+      reader: FrameReader::default(),
+      conn: None,
+      seq: 0,
+      generation: 0,
+      last_sent: Instant::now(),
+      last_received: Instant::now(),
+      host,
+      max_message: None,
+      config: None,
+      history: VecDeque::new(),
+      backfill: VecDeque::new(),
+      last_history: Instant::now(),
+      logged_status: None,
+      budget: Budget::new(None),
+    }
+  }
+
   fn write(&mut self, kind: u64, conn: Option<u64>, body: ciborium::Value) -> Result<(), String> {
     let bytes = frame(&message::encode(kind, self.seq, conn, body));
     self.write_frame(&bytes)
@@ -495,52 +520,53 @@ impl Session {
   }
 
   fn run(&mut self, commands: &Receiver<Command>, sink: &dyn Sink) -> End {
-    let mut buffer = [0u8; 4096];
     loop {
-      match self.port.read(&mut buffer) {
-        Ok(0) => {}
-        Ok(n) => {
-          for message in self.reader.feed(&buffer[..n]) {
-            if let Err(error) = self.handle(&message, sink) {
-              return End::PortLost(error);
-            }
-          }
-        }
-        Err(e) if e.kind() == ErrorKind::TimedOut || e.kind() == ErrorKind::Interrupted => {}
-        Err(e) => return End::PortLost(format!("read failed: {e}")),
-      }
-      loop {
-        match commands.try_recv() {
-          Ok(Command::Send(outgoing)) => {
-            if let Err(error) = self.send(outgoing) {
-              return End::PortLost(error);
-            }
-          }
-          Ok(Command::Stop) | Err(std::sync::mpsc::TryRecvError::Disconnected) => return End::Stop,
-          Err(std::sync::mpsc::TryRecvError::Empty) => break,
-        }
-      }
-      if let Err(error) = self.send_history() {
-        return End::PortLost(error);
-      }
-      if let Some(conn) = self.conn {
-        if self.last_received.elapsed() > DEVICE_TIMEOUT {
-          log::info!("device link: no message from the display for {DEVICE_TIMEOUT:?}");
-          self.conn = None;
-          sink.emit(LinkEvent::Disconnected {
-            reason: "the display stopped responding".into(),
-          });
-        } else if self.last_sent.elapsed() >= KEEP_ALIVE_AFTER {
-          if let Err(error) = self.write(
-            kind::KEEP_ALIVE,
-            Some(conn),
-            message::keep_alive(self.generation),
-          ) {
-            return End::PortLost(error);
-          }
-        }
+      match self.tick(commands, sink) {
+        Ok(true) => {}
+        Ok(false) => return End::Stop,
+        Err(error) => return End::PortLost(error),
       }
     }
+  }
+
+  /// One round of the link: what the display sent, what the frontend asked for, then what waits.
+  /// `false` once the link should stop; an error when the port is lost.
+  fn tick(&mut self, commands: &Receiver<Command>, sink: &dyn Sink) -> Result<bool, String> {
+    let mut buffer = [0u8; 4096];
+    match self.port.read(&mut buffer) {
+      Ok(0) => {}
+      Ok(n) => {
+        for message in self.reader.feed(&buffer[..n]) {
+          self.handle(&message, sink)?;
+        }
+      }
+      Err(e) if e.kind() == ErrorKind::TimedOut || e.kind() == ErrorKind::Interrupted => {}
+      Err(e) => return Err(format!("read failed: {e}")),
+    }
+    loop {
+      match commands.try_recv() {
+        Ok(Command::Send(outgoing)) => self.send(outgoing)?,
+        Ok(Command::Stop) | Err(std::sync::mpsc::TryRecvError::Disconnected) => return Ok(false),
+        Err(std::sync::mpsc::TryRecvError::Empty) => break,
+      }
+    }
+    self.send_history()?;
+    if let Some(conn) = self.conn {
+      if self.last_received.elapsed() > DEVICE_TIMEOUT {
+        log::info!("device link: no message from the display for {DEVICE_TIMEOUT:?}");
+        self.conn = None;
+        sink.emit(LinkEvent::Disconnected {
+          reason: "the display stopped responding".into(),
+        });
+      } else if self.last_sent.elapsed() >= KEEP_ALIVE_AFTER {
+        self.write(
+          kind::KEEP_ALIVE,
+          Some(conn),
+          message::keep_alive(self.generation),
+        )?;
+      }
+    }
+    Ok(true)
   }
 }
 
@@ -597,24 +623,7 @@ pub fn run(serial: Option<String>, host: String, commands: Receiver<Command>, si
       return;
     }
     let _ = handle.clear(serialport::ClearBuffer::Input);
-    let mut session = Session {
-      port: handle,
-      port_name: port.name,
-      reader: FrameReader::default(),
-      conn: None,
-      seq: 0,
-      generation: 0,
-      last_sent: Instant::now(),
-      last_received: Instant::now(),
-      host: host.clone(),
-      max_message: None,
-      config: None,
-      history: VecDeque::new(),
-      backfill: VecDeque::new(),
-      last_history: Instant::now(),
-      logged_status: None,
-      budget: Budget::new(None),
-    };
+    let mut session = Session::new(Box::new(handle), port.name, host.clone());
     match session.run(&commands, sink.as_ref()) {
       End::Stop => return,
       End::PortLost(reason) => {
@@ -629,28 +638,5 @@ pub fn run(serial: Option<String>, host: String, commands: Receiver<Command>, si
 }
 
 #[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn the_budget_follows_what_the_display_reports() {
-    let start = Instant::now();
-    let after = |budget: &mut Budget, ms| {
-      budget.at = start;
-      budget.left = 0.0;
-      budget.refill(start + Duration::from_millis(ms))
-    };
-    let mut default = Budget::new(None);
-    assert_eq!(after(&mut default, 10), 2_000.0);
-    assert_eq!(after(&mut default, 10_000), DEFAULT_BURST_BYTES);
-    assert_eq!(default.pace(), Duration::from_millis(15));
-
-    let mut fast = Budget::new(Some([800_000, 50_000]));
-    assert_eq!(after(&mut fast, 10), 8_000.0);
-    assert_eq!(after(&mut fast, 10_000), 50_000.0);
-
-    // A useless report must not stop the link: a frame always fits the burst.
-    let mut none = Budget::new(Some([0, 0]));
-    assert!(after(&mut none, 10_000) >= 4096.0 + BACKFILL_HEADROOM_BYTES);
-  }
-}
+#[path = "link_tests.rs"]
+mod tests;

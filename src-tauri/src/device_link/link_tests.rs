@@ -1,0 +1,556 @@
+//! The link session against a stand-in display: the same bytes both ways, without a port.
+
+use std::sync::mpsc::{self, Sender};
+use std::sync::{Arc, Mutex};
+
+use ciborium::Value;
+
+use super::super::message::{field, int, int_map, uint, Envelope};
+use super::*;
+
+#[derive(Default)]
+struct Cable {
+  to_host: VecDeque<u8>,
+  to_display: Vec<u8>,
+  unplugged: bool,
+}
+
+struct FakeWire(Arc<Mutex<Cable>>);
+
+impl Read for FakeWire {
+  fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+    let mut cable = self.0.lock().unwrap();
+    if cable.unplugged {
+      return Err(ErrorKind::BrokenPipe.into());
+    }
+    if cable.to_host.is_empty() {
+      return Err(ErrorKind::TimedOut.into());
+    }
+    let n = buffer.len().min(cable.to_host.len());
+    for (to, from) in buffer.iter_mut().zip(cable.to_host.drain(..n)) {
+      *to = from;
+    }
+    Ok(n)
+  }
+}
+
+impl Write for FakeWire {
+  fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+    let mut cable = self.0.lock().unwrap();
+    if cable.unplugged {
+      return Err(ErrorKind::BrokenPipe.into());
+    }
+    cable.to_display.extend_from_slice(bytes);
+    Ok(bytes.len())
+  }
+
+  fn flush(&mut self) -> std::io::Result<()> {
+    Ok(())
+  }
+}
+
+#[derive(Clone, Default)]
+struct Events(Arc<Mutex<Vec<LinkEvent>>>);
+
+impl Sink for Events {
+  fn emit(&self, event: LinkEvent) {
+    self.0.lock().unwrap().push(event);
+  }
+}
+
+/// Both ends: the session under test, and the display's side of the cable.
+struct Rig {
+  session: Session,
+  cable: Arc<Mutex<Cable>>,
+  commands: Sender<Command>,
+  received: Receiver<Command>,
+  events: Events,
+  reader: FrameReader,
+  conn: Option<u64>,
+}
+
+impl Rig {
+  fn new() -> Self {
+    let cable = Arc::new(Mutex::new(Cable::default()));
+    let (commands, received) = mpsc::channel();
+    Rig {
+      session: Session::new(
+        Box::new(FakeWire(cable.clone())),
+        "fake".into(),
+        "PLVS test".into(),
+      ),
+      cable,
+      commands,
+      received,
+      events: Events::default(),
+      reader: FrameReader::default(),
+      conn: None,
+    }
+  }
+
+  fn connected(extra: Vec<(u64, Value)>) -> Self {
+    let mut rig = Rig::new();
+    rig.hello(extra);
+    let welcome = rig.tick();
+    assert_eq!(kinds(&welcome), [kind::WELCOME]);
+    rig.events.0.lock().unwrap().clear();
+    rig
+  }
+
+  /// What the display sends, as its frames.
+  fn say(&mut self, kind: u64, body: Value) {
+    let bytes = frame(&message::encode(kind, 0, self.conn, body));
+    self.cable.lock().unwrap().to_host.extend(bytes);
+  }
+
+  fn hello(&mut self, extra: Vec<(u64, Value)>) {
+    self.conn = None;
+    let mut body = vec![(0, int(message::PROTOCOL_VERSION))];
+    if !extra.iter().any(|(key, _)| *key == 11) {
+      body.push((11, int(65_536)));
+    }
+    body.extend(extra);
+    self.say(kind::HELLO, int_map(body));
+  }
+
+  fn ask(&self, json: serde_json::Value) {
+    let outgoing = serde_json::from_value(json).expect("an Outgoing message");
+    self.commands.send(Command::Send(outgoing)).unwrap();
+  }
+
+  /// One round of the session, and what reached the display.
+  fn tick(&mut self) -> Vec<Envelope> {
+    assert_eq!(self.session.tick(&self.received, &self.events), Ok(true));
+    self.sent()
+  }
+
+  fn sent(&mut self) -> Vec<Envelope> {
+    let bytes = std::mem::take(&mut self.cable.lock().unwrap().to_display);
+    let messages: Vec<_> = self
+      .reader
+      .feed(&bytes)
+      .iter()
+      .map(|m| message::decode(m).expect("an envelope"))
+      .collect();
+    assert_eq!(self.reader.bad, 0, "the display got a damaged frame");
+    for m in messages.iter().filter(|m| m.kind == kind::WELCOME) {
+      self.conn = uint(field(&m.body, 1));
+    }
+    messages
+  }
+
+  /// Rounds until everything waiting has gone out.
+  fn drain(&mut self) -> Vec<Envelope> {
+    let mut all = Vec::new();
+    for _ in 0..500 {
+      all.extend(self.tick());
+      if self.session.history.is_empty() && self.session.backfill.is_empty() {
+        return all;
+      }
+      std::thread::sleep(Duration::from_millis(2));
+    }
+    panic!("rows still wait");
+  }
+
+  fn events(&self) -> Vec<LinkEvent> {
+    std::mem::take(&mut self.events.0.lock().unwrap())
+  }
+
+  fn idle(&mut self, ms: u64) {
+    self.session.last_sent -= Duration::from_millis(ms);
+    self.session.last_received -= Duration::from_millis(ms);
+  }
+}
+
+fn kinds(messages: &[Envelope]) -> Vec<u64> {
+  messages.iter().map(|m| m.kind).collect()
+}
+
+fn config(revision: u32, title: &str) -> serde_json::Value {
+  serde_json::json!({
+    "type": "config", "revision": revision, "theme": {},
+    "layout": { "panel": 1 },
+    "panels": [{ "id": 1, "module": "stats", "title": title, "controls": {} }],
+    "channels": ["L", "R"], "notice": null,
+  })
+}
+
+fn state(generation: u32) -> serde_json::Value {
+  serde_json::json!({
+    "type": "state", "generation": generation, "running": true, "elapsedMs": 0, "view": 0,
+    "snapshotMs": null,
+  })
+}
+
+fn measure() -> serde_json::Value {
+  serde_json::json!({
+    "type": "measure", "generation": 1, "peak": [-1.0], "rms": [-2.0], "stats": {}, "status": {},
+  })
+}
+
+fn rows(
+  generation: u32,
+  panel: u64,
+  epoch: u64,
+  seqs: &[u64],
+  backfill: bool,
+) -> serde_json::Value {
+  serde_json::json!({
+    "type": "panelRows", "generation": generation, "panel": panel, "epoch": epoch,
+    "seqs": seqs, "times": seqs, "rowBytes": 256, "rows": vec![7; seqs.len() * 256],
+    "palette": null, "backfill": backfill,
+  })
+}
+
+fn status(revision: u64) -> Value {
+  int_map(vec![
+    (0, int(1)),
+    (1, int(2)),
+    (2, int(0)),
+    (5, int(revision)),
+  ])
+}
+
+/// The seqs of PanelRows messages, in the order sent.
+fn seqs(messages: &[Envelope]) -> Vec<u64> {
+  messages
+    .iter()
+    .filter(|m| m.kind == kind::PANEL_ROWS)
+    .flat_map(|m| field(&m.body, 3).unwrap().as_array().unwrap().clone())
+    .map(|v| uint(Some(&v)).unwrap())
+    .collect()
+}
+
+#[test]
+fn a_hello_gets_a_welcome_and_reports_the_display() {
+  let mut rig = Rig::new();
+  rig.hello(vec![
+    (3, Value::Text("94:A9".into())),
+    (16, Value::Array(vec![int(400_000), int(20_000)])),
+  ]);
+  let sent = rig.tick();
+  assert_eq!(kinds(&sent), [kind::WELCOME]);
+  assert_eq!(sent[0].conn, None);
+  assert_eq!(
+    field(&sent[0].body, 2),
+    Some(&Value::Text("PLVS test".into()))
+  );
+  match &rig.events()[..] {
+    [LinkEvent::Connected { hello, .. }] => assert_eq!(hello.device_id, "94:A9"),
+    other => panic!("{other:?}"),
+  }
+  assert_eq!(rig.session.budget.bytes_per_sec, 400_000.0);
+}
+
+#[test]
+fn another_protocol_is_told_which_side_to_update() {
+  let mut rig = Rig::new();
+  rig.say(kind::HELLO, int_map(vec![(0, int(2))]));
+  let sent = rig.tick();
+  assert_eq!(kinds(&sent), [kind::INCOMPATIBLE]);
+  assert_eq!(field(&sent[0].body, 1), Some(&Value::Text("host".into())));
+  assert!(matches!(rig.events()[..], [LinkEvent::Incompatible { .. }]));
+  rig.ask(measure());
+  assert_eq!(kinds(&rig.tick()), [0u64; 0]);
+}
+
+#[test]
+fn content_needs_a_connection_and_carries_its_id() {
+  let mut rig = Rig::new();
+  rig.ask(config(1, "Stats"));
+  assert!(rig.tick().is_empty());
+
+  let mut rig = Rig::connected(vec![]);
+  rig.ask(config(1, "Stats"));
+  rig.ask(state(1));
+  rig.ask(measure());
+  let sent = rig.tick();
+  assert_eq!(kinds(&sent), [kind::CONFIG, kind::STATE, kind::MEASURE]);
+  assert!(sent.iter().all(|m| m.conn == rig.conn));
+  assert_eq!(
+    sent.iter().map(|m| m.seq).collect::<Vec<_>>(),
+    [1, 2, 3],
+    "one sequence number a message"
+  );
+}
+
+#[test]
+fn messages_of_an_earlier_connection_do_nothing() {
+  let mut rig = Rig::connected(vec![]);
+  let action = || int_map(vec![(0, int(9)), (1, int(1))]);
+  rig.conn = rig.conn.map(|c| c ^ 1);
+  rig.say(kind::ACTION, action());
+  rig.tick();
+  assert!(rig.events().is_empty());
+  rig.conn = rig.session.conn;
+  rig.say(kind::ACTION, action());
+  rig.tick();
+  match &rig.events()[..] {
+    [LinkEvent::Action { action }] => {
+      assert_eq!((action.request, action.action), (9, Some("liveStart")))
+    }
+    other => panic!("{other:?}"),
+  }
+}
+
+#[test]
+fn a_restarted_display_gets_a_new_connection_with_nothing_left_over() {
+  let mut rig = Rig::connected(vec![]);
+  let before = rig.conn;
+  rig.ask(rows(0, 1, 1, &[1, 2], false));
+  rig.ask(rows(0, 1, 1, &[0], true));
+  rig.session.last_history = Instant::now() + Duration::from_secs(1); // Nothing paced goes out.
+  rig.tick();
+  assert!(!rig.session.history.is_empty() && !rig.session.backfill.is_empty());
+  rig.hello(vec![]);
+  rig.tick();
+  assert!(rig.conn.is_some() && rig.conn != before);
+  assert!(rig.session.history.is_empty() && rig.session.backfill.is_empty());
+  assert!(matches!(rig.events()[..], [LinkEvent::Connected { .. }]));
+}
+
+#[test]
+fn damage_and_boot_text_cost_only_themselves() {
+  let mut rig = Rig::new();
+  {
+    let mut cable = rig.cable.lock().unwrap();
+    cable
+      .to_host
+      .extend(b"ESP-ROM:esp32s3 boot\r\n\0\x03ab\0".iter());
+  }
+  rig.hello(vec![]);
+  assert_eq!(kinds(&rig.tick()), [kind::WELCOME]);
+}
+
+#[test]
+fn keeps_alive_a_quiet_connection_and_gives_up_on_a_silent_display() {
+  let mut rig = Rig::connected(vec![]);
+  rig.idle(100);
+  assert!(rig.tick().is_empty());
+  rig.idle(150);
+  assert_eq!(kinds(&rig.tick()), [kind::KEEP_ALIVE]);
+  rig.idle(3000);
+  rig.tick();
+  assert!(matches!(rig.events()[..], [LinkEvent::Disconnected { .. }]));
+  rig.ask(measure());
+  assert!(rig.tick().is_empty());
+}
+
+#[test]
+fn an_unplugged_port_ends_the_session() {
+  let mut rig = Rig::connected(vec![]);
+  rig.cable.lock().unwrap().unplugged = true;
+  assert!(rig.session.tick(&rig.received, &rig.events).is_err());
+
+  let mut rig = Rig::connected(vec![]);
+  rig.commands.send(Command::Stop).unwrap();
+  assert_eq!(rig.session.tick(&rig.received, &rig.events), Ok(false));
+}
+
+#[test]
+fn a_long_config_travels_in_parts_before_what_follows_it() {
+  let mut rig = Rig::connected(vec![]);
+  rig.ask(config(5, &"x".repeat(10_000)));
+  rig.ask(measure());
+  let sent = rig.tick();
+  let (last, parts) = sent.split_last().unwrap();
+  assert_eq!(last.kind, kind::MEASURE);
+  assert_eq!(kinds(parts), vec![kind::PART; parts.len()]);
+  let joined: Vec<u8> = parts
+    .iter()
+    .flat_map(|p| field(&p.body, 3).unwrap().as_bytes().unwrap().clone())
+    .collect();
+  let whole = message::decode(&joined).unwrap();
+  assert_eq!((whole.kind, whole.conn), (kind::CONFIG, rig.conn));
+  assert_eq!(uint(field(&whole.body, 0)), Some(5));
+}
+
+#[test]
+fn a_config_beyond_the_display_explains_itself() {
+  for limit in [vec![(11, int(5000))], vec![(11, Value::Null)]] {
+    let mut rig = Rig::connected(limit);
+    rig.ask(config(6, &"x".repeat(10_000)));
+    let sent = rig.tick();
+    assert_eq!(kinds(&sent), [kind::CONFIG]);
+    assert_eq!(uint(field(&sent[0].body, 0)), Some(6));
+    assert_eq!(
+      field(&sent[0].body, 6),
+      Some(&Value::Text(TOO_LARGE.into()))
+    );
+  }
+}
+
+#[test]
+fn a_config_the_display_lost_is_sent_again_a_few_times() {
+  let mut rig = Rig::connected(vec![]);
+  rig.ask(config(7, "Stats"));
+  rig.tick();
+  rig.say(kind::DEVICE_STATUS, status(6));
+  assert!(rig.tick().is_empty(), "it may still be on its way");
+  for attempt in 0..CONFIG_RETRIES + 1 {
+    rig.session.config.as_mut().unwrap().at -= CONFIG_RETRY_AFTER;
+    rig.say(kind::DEVICE_STATUS, status(6));
+    let expected = if attempt < CONFIG_RETRIES {
+      vec![kind::CONFIG]
+    } else {
+      vec![]
+    };
+    assert_eq!(kinds(&rig.tick()), expected);
+  }
+  rig.ask(config(8, "Stats"));
+  rig.tick();
+  rig.session.config.as_mut().unwrap().at -= CONFIG_RETRY_AFTER;
+  rig.say(kind::DEVICE_STATUS, status(8));
+  assert!(rig.tick().is_empty(), "taken");
+}
+
+#[test]
+fn a_panel_frame_waits_for_budget_readings_do_not() {
+  let mut rig = Rig::connected(vec![]);
+  rig.session.budget.bytes_per_sec = 1.0;
+  rig.session.budget.left = 100.0;
+  rig.ask(serde_json::json!({
+    "type": "panelData", "generation": 1, "panel": 1, "data": {},
+    "curves": { "line": vec![1; 900] },
+  }));
+  rig.ask(measure());
+  assert_eq!(kinds(&rig.tick()), [kind::MEASURE]);
+}
+
+#[test]
+fn new_rows_go_before_the_past_and_the_past_leaves_room() {
+  let mut rig = Rig::connected(vec![]);
+  rig.ask(state(1));
+  let past: Vec<u64> = (0..40).rev().collect();
+  rig.ask(rows(1, 1, 1, &past, true));
+  rig.ask(rows(1, 1, 1, &[40, 41], false));
+  // Not enough left beyond the headroom: only the new rows.
+  rig.session.budget.bytes_per_sec = 1.0;
+  rig.session.budget.left = 5_000.0;
+  let mut sent = rig.tick();
+  for _ in 0..5 {
+    rig.session.last_history -= Duration::from_secs(4000);
+    sent.extend(rig.tick());
+  }
+  assert_eq!(seqs(&sent), [40, 41]);
+  rig.session.budget = Budget::new(None);
+  let rest = rig.drain();
+  assert_eq!(seqs(&rest), past);
+}
+
+#[test]
+fn a_new_generation_and_a_new_epoch_drop_the_rows_they_replace() {
+  let mut rig = Rig::connected(vec![]);
+  rig.session.last_history = Instant::now() + Duration::from_secs(1);
+  rig.ask(state(1));
+  rig.ask(rows(1, 1, 1, &[5], true));
+  rig.ask(rows(1, 2, 1, &[6], true));
+  rig.ask(rows(1, 1, 2, &[7], true)); // Panel 1 starts again.
+  rig.tick();
+  let waiting: Vec<_> = rig.session.backfill.iter().map(|b| (b.1, b.2)).collect();
+  assert_eq!(waiting, [(2, 1), (1, 2)]);
+  rig.ask(rows(1, 1, 2, &[8], false));
+  rig.ask(state(2));
+  rig.tick();
+  assert!(rig.session.history.is_empty() && rig.session.backfill.is_empty());
+}
+
+#[test]
+fn a_long_history_arrives_whole_and_in_order() {
+  let mut rig = Rig::connected(vec![]);
+  rig.ask(state(1));
+  rig.ask(serde_json::json!({
+    "type": "history", "generation": 1, "start": 100,
+    "momentary": vec![-20.0; 2000], "shortTerm": vec![-21.0; 2000],
+  }));
+  let sent = rig.drain();
+  let spans: Vec<_> = sent
+    .iter()
+    .filter(|m| m.kind == kind::HISTORY)
+    .map(|m| {
+      let bytes = field(&m.body, 2).unwrap().as_bytes().unwrap().len();
+      (uint(field(&m.body, 1)).unwrap(), bytes / 2)
+    })
+    .collect();
+  assert_eq!(spans, [(100, 800), (900, 800), (1700, 400)]);
+}
+
+#[test]
+fn the_budget_follows_what_the_display_reports() {
+  let start = Instant::now();
+  let after = |budget: &mut Budget, ms| {
+    budget.at = start;
+    budget.left = 0.0;
+    budget.refill(start + Duration::from_millis(ms))
+  };
+  let mut default = Budget::new(None);
+  assert_eq!(after(&mut default, 10), 2_000.0);
+  assert_eq!(after(&mut default, 10_000), DEFAULT_BURST_BYTES);
+  assert_eq!(default.pace(), Duration::from_millis(15));
+
+  let mut fast = Budget::new(Some([800_000, 50_000]));
+  assert_eq!(after(&mut fast, 10), 8_000.0);
+  assert_eq!(after(&mut fast, 10_000), 50_000.0);
+
+  // A useless report must not stop the link: a frame always fits the burst.
+  let mut none = Budget::new(Some([0, 0]));
+  assert!(after(&mut none, 10_000) >= 4096.0 + BACKFILL_HEADROOM_BYTES);
+}
+
+/// The messages the frontend's builders make (`deviceMessages.contract.test.js`), sent through the
+/// session: each parses, is one the display gets, and reads back with what the builder put in.
+#[test]
+fn every_message_the_frontend_builds_reaches_the_display() {
+  let built: Vec<serde_json::Value> =
+    serde_json::from_str(include_str!("fixtures/messages.json")).unwrap();
+  let mut rig = Rig::connected(vec![]);
+  for json in built {
+    rig.session.budget = Budget::new(None);
+    rig.ask(json.clone());
+    let sent = rig.drain();
+    let name = json["type"].as_str().unwrap();
+    let expected = match name {
+      "config" => kind::CONFIG,
+      "state" => kind::STATE,
+      "measure" => kind::MEASURE,
+      "actionResult" => kind::ACTION_RESULT,
+      "history" => kind::HISTORY,
+      "panelData" => kind::PANEL_DATA,
+      "panelRows" => kind::PANEL_ROWS,
+      other => panic!("{other}"),
+    };
+    let sent: Vec<_> = sent
+      .into_iter()
+      .filter(|m| m.kind != kind::KEEP_ALIVE)
+      .collect();
+    if expected == kind::CONFIG && kinds(&sent).contains(&kind::PART) {
+      let last = sent.last().unwrap();
+      assert_eq!(
+        uint(field(&last.body, 1)).map(|i| i + 1),
+        uint(field(&last.body, 2))
+      );
+      continue;
+    }
+    assert!(!sent.is_empty(), "{name} reached nobody");
+    assert!(sent.iter().all(|m| m.kind == expected), "{name}");
+    match name {
+      "panelRows" => {
+        let wanted: Vec<_> = json["seqs"].as_array().unwrap().iter().collect();
+        assert_eq!(
+          seqs(&sent).len(),
+          wanted.len(),
+          "every row, {} at {} bytes",
+          wanted.len(),
+          json["rowBytes"]
+        );
+      }
+      "panelData" => {
+        let data = field(&sent[0].body, 2).unwrap().as_map().unwrap();
+        for key in json["data"].as_object().unwrap().keys() {
+          assert!(data.iter().any(|(k, _)| k.as_text() == Some(key)), "{key}");
+        }
+      }
+      _ => {}
+    }
+  }
+}

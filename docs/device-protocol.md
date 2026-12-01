@@ -33,7 +33,9 @@ message = one CBOR data item, the envelope below
   Receivers ignore empty frames and count damaged ones.
 - The decoded `message ‖ crc` is at most 4096 bytes.
 - The codec tests in `src-tauri/src/device_link/codec.rs` pin reference vectors shared with the
-  firmware and its host simulator.
+  firmware and its host simulator. `link_tests.rs` runs the link session against a stand-in
+  display, and sends it every message the frontend builds
+  (`src/deviceLink/deviceMessages.contract.test.js` writes the fixture).
 
 ### Finding and opening the display
 

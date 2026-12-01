@@ -288,11 +288,11 @@ pub fn history_chunks(
     .collect()
 }
 
-fn int(n: u64) -> Value {
+pub(super) fn int(n: u64) -> Value {
   Value::Integer(n.into())
 }
 
-fn int_map(pairs: Vec<(u64, Value)>) -> Value {
+pub(super) fn int_map(pairs: Vec<(u64, Value)>) -> Value {
   Value::Map(pairs.into_iter().map(|(k, v)| (int(k), v)).collect())
 }
 
@@ -544,14 +544,14 @@ pub fn parts(id: u64, message: &[u8]) -> Vec<Value> {
     .collect()
 }
 
-fn field(map: &Value, key: u64) -> Option<&Value> {
+pub(super) fn field(map: &Value, key: u64) -> Option<&Value> {
   map.as_map()?.iter().find_map(|(k, v)| {
     let k: u64 = k.as_integer()?.try_into().ok()?;
     (k == key).then_some(v)
   })
 }
 
-fn uint(value: Option<&Value>) -> Option<u64> {
+pub(super) fn uint(value: Option<&Value>) -> Option<u64> {
   value?.as_integer()?.try_into().ok()
 }
 
