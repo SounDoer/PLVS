@@ -32,6 +32,14 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
   };
   const centre = project([0, 0, 0]);
 
+  const separateCentre =
+    !frequency &&
+    field.channels.some((ch) => ch.label === "L") &&
+    field.channels.some((ch) => ch.label === "R")
+      ? field.channels.find((ch) => ch.label === "C")
+      : undefined;
+  const centreLevel =
+    separateCentre?.radius > 0 && project(separateCentre.vector, separateCentre.radius);
   return (
     <div className="relative size-[min(100cqw,100cqh)]">
       <svg
@@ -79,8 +87,12 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
           const group = field.channels.filter((ch) => ch.upper === upper);
           if (!group.length) return null;
           const stroke = upper ? upperColor : mainColor;
+          const contour =
+            separateCentre && !upper ? group.filter((ch) => ch !== separateCentre) : group;
           const lone =
-            group.length === 1 && group[0].radius > 0 && project(group[0].vector, group[0].radius);
+            contour.length === 1 &&
+            contour[0].radius > 0 &&
+            project(contour[0].vector, contour[0].radius);
           return (
             <g key={String(upper)}>
               {group.map((ch) => {
@@ -129,9 +141,9 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
                   vectorEffect="non-scaling-stroke"
                 />
               )}
-              {!frequency && group.length > 1 && (
+              {!frequency && contour.length > 1 && (
                 <polygon
-                  points={group.map((ch) => project(ch.vector, ch.radius).join(",")).join(" ")}
+                  points={contour.map((ch) => project(ch.vector, ch.radius).join(",")).join(" ")}
                   fill="none"
                   stroke={stroke}
                   vectorEffect="non-scaling-stroke"
@@ -145,6 +157,16 @@ function SpatialPlot({ field, showAxes, elevated, frequency, bands, layered }) {
         className="pointer-events-none absolute inset-0 size-full text-[length:var(--ui-fs-axis)]"
         aria-hidden="true"
       >
+        {centreLevel && (
+          <rect
+            x={centreLevel[0] + "%"}
+            y={centreLevel[1] + "%"}
+            width="6"
+            height="2"
+            transform="translate(-3 -1)"
+            fill={mainColor}
+          />
+        )}
         {!frequency &&
           field.centres.map((point, bed) => {
             if (!point) return null;
