@@ -551,5 +551,6 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
     );
   }
 
+  if (moduleId === "spatial-scope") return root({});
   throw new Error(`Unsupported panel module: ${String(moduleId)}.`);
 }

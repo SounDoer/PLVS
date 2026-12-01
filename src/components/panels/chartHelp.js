@@ -174,6 +174,12 @@ export const PANEL_HELP_BY_MODULE_ID = {
       : SPECTROGRAM_2D_HELP,
   vectorscope: resolveVectorscopeHelp,
   "stereo-map": resolveStereoMapHelp,
+  "spatial-scope": () => [
+    group("Viewpoint", [
+      item("rotate", "left-drag", "Rotate View"),
+      item("reset-viewpoint", "left-double-click", "Reset Viewpoint"),
+    ]),
+  ],
 };
 
 /**

@@ -62,4 +62,10 @@ export const MODULE_CATALOG = {
     minWidth: MIN_PANEL_WIDTH,
     minHeight: MIN_PANEL_HEIGHT,
   },
+  "spatial-scope": {
+    id: "spatial-scope",
+    title: "Spatial Scope",
+    minWidth: MIN_PANEL_WIDTH,
+    minHeight: MIN_PANEL_HEIGHT,
+  },
 };

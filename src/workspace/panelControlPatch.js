@@ -110,6 +110,12 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
   const current = normalizePanelControls(currentPanelControls);
   const panelControls = { ...current };
   const changed = [];
+  if (moduleId === "spatial-scope") {
+    const issues = Object.keys(patch).map((key) =>
+      issue("unknownControl", "$." + key, "Unknown Spatial Scope control: " + key + ".")
+    );
+    return { panelControls, changed, warnings: [], issues };
+  }
 
   if (["loudness", "waveform", "spectrogram"].includes(moduleId) && hasOwn(patch, "orientation")) {
     if (!PANEL_ORIENTATIONS.includes(patch.orientation)) {

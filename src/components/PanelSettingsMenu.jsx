@@ -41,7 +41,7 @@ export function PanelSettingsMenu({
   onPanelControlsReset,
   ...props
 }) {
-  const available = hasPanelSettings(props);
+  const available = props.activeTab !== "spatial-scope" && hasPanelSettings(props);
   const [open, setOpen] = useState(false);
   const closedByNavigation = useRef(false);
   const changeOpen = useCallback((next) => {

@@ -1,6 +1,6 @@
 # Panels
 
-Eight meter panels read the same signal at once. Each panel's settings menu holds the options listed
+The meter panels read the same signal at once. Each panel's settings menu holds the options listed
 here.
 
 The question mark sits immediately left of **Close Panel**. In fullscreen, it sits immediately right of **Exit Fullscreen**.
@@ -27,16 +27,17 @@ Multi-choice layers, metric ordering, and other detailed editors continue to exp
 Their expanded surface matches the floating menus, while only the hovered or keyboard-focused row
 uses the neutral interaction highlight.
 
-| Panel       | What it shows                                           |
-| ----------- | ------------------------------------------------------- |
-| Level Meter | Per-channel level bars                                  |
-| Loudness    | Momentary and Short-term loudness history               |
-| Stats       | Configurable numeric readouts                           |
-| Spectrum    | FFT-based real-time analyzer                            |
-| Spectrogram | Time-frequency history                                  |
-| Vectorscope | Phase and correlation of a channel pair                 |
-| Stereo Map  | Stereo image across the frequency spectrum              |
-| Waveform    | Per-channel amplitude envelope over the session history |
+| Panel         | What it shows                                           |
+| ------------- | ------------------------------------------------------- |
+| Spatial Scope | RMS balance across the speaker layout                   |
+| Level Meter   | Per-channel level bars                                  |
+| Loudness      | Momentary and Short-term loudness history               |
+| Stats         | Configurable numeric readouts                           |
+| Spectrum      | FFT-based real-time analyzer                            |
+| Spectrogram   | Time-frequency history                                  |
+| Vectorscope   | Phase and correlation of a channel pair                 |
+| Stereo Map    | Stereo image across the frequency spectrum              |
+| Waveform      | Per-channel amplitude envelope over the session history |
 
 Line traces, reference guides, event markers, and max-hold outlines use their resolved Theme
 colours directly. Filled areas and time-, level-, or energy-based fades can still use transparency
@@ -48,6 +49,10 @@ pointer comes near that corner, the box moves to the top-right one so it never c
 are reading. A reading that belongs to a channel starts with that channel's name: Spectrum's
 L / R and M / S curves (for example `L -47.6 dB`) and Stereo Map Position (`L 42%`; equal energy
 reads `0%`).
+
+## Spatial Scope
+
+Add Spatial Scope to a workspace to see the RMS balance of the monitored channels. Each spoke points to a speaker role. The contour uses a fixed scale from -60 to 0 dBFS. The cross tracks the energy-weighted centre of the directional channels and disappears below the display floor. LFE has a separate readout. Unknown speaker roles leave the spatial view unavailable. Height layouts open at an oblique angle. Drag to rotate or double-click to reset the view.
 
 ## Level Meter
 

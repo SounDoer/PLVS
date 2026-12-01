@@ -7,6 +7,7 @@ import {
   Layers,
   List,
   Radar,
+  Orbit,
 } from "lucide-react";
 import { LevelMeterPanel } from "../components/panels/LevelMeterPanel";
 import { LoudnessPanel } from "../components/panels/LoudnessPanel";
@@ -16,6 +17,7 @@ import { SpectrumPanel } from "../components/panels/SpectrumPanel";
 import { SpectrogramPanel } from "../components/panels/SpectrogramPanel";
 import { WaveformPanel } from "../components/panels/WaveformPanel";
 import { StereoMapPanel } from "../components/panels/StereoMapPanel";
+import { SpatialScopePanel } from "../components/panels/SpatialScopePanel.jsx";
 import { MODULE_CATALOG } from "./moduleCatalog.js";
 import { resolvePanelModuleId } from "./panelInstances.js";
 
@@ -29,6 +31,11 @@ export const MODULE_REGISTRY = {
   spectrogram: { ...MODULE_CATALOG.spectrogram, Component: SpectrogramPanel, Icon: Layers },
   waveform: { ...MODULE_CATALOG.waveform, Component: WaveformPanel, Icon: AudioWaveform },
   "stereo-map": { ...MODULE_CATALOG["stereo-map"], Component: StereoMapPanel, Icon: Radar },
+  "spatial-scope": {
+    ...MODULE_CATALOG["spatial-scope"],
+    Component: SpatialScopePanel,
+    Icon: Orbit,
+  },
 };
 
 /**

@@ -1,5 +1,5 @@
 /**
- * @typedef {'levelMeter' | 'loudness' | 'stats' | 'vectorscope' | 'spectrum' | 'spectrogram' | 'waveform' | 'stereo-map'} ModuleId
+ * @typedef {'levelMeter' | 'loudness' | 'stats' | 'vectorscope' | 'spectrum' | 'spectrogram' | 'waveform' | 'stereo-map' | 'spatial-scope'} ModuleId
  * @typedef {string} PanelId
  * @typedef {{
  *   id: PanelId,

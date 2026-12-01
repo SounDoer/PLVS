@@ -1,0 +1,158 @@
+import { useRef, useState } from "react";
+import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
+import { useFrameData, usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
+import { getPeakMeterChannelLabels } from "../../math/peakMeterChannelLabels.js";
+import { spatialBalance } from "../../math/spatialBalance.js";
+import { SnapshotEmptyState } from "./SnapshotEmptyState.jsx";
+
+function BalancePlot({ field, showAxes, elevated }) {
+  const { roles } = useResolvedTheme();
+  const [angle, setAngle] = useState(null);
+  const drag = useRef(null);
+  const [yaw, tilt] = angle ?? (elevated ? [0.28, 0.52] : [0, Math.PI / 2]);
+  const project = ([x, y, z], radius = 1) => {
+    const depth = x * Math.sin(yaw) + z * Math.cos(yaw);
+    return [
+      50 + radius * 39 * (x * Math.cos(yaw) - z * Math.sin(yaw)),
+      (elevated ? 60 : 50) - radius * 39 * (y * Math.cos(tilt) + depth * Math.sin(tilt)),
+    ];
+  };
+  const centre = project([0, 0, 0]);
+  const marker = field.centre && project(field.centre);
+  return (
+    <div className="relative size-[min(100cqw,100cqh)]">
+      <svg
+        viewBox="0 0 100 100"
+        className="h-full w-full touch-none"
+        role="img"
+        aria-label="spatial scope balance"
+        onDoubleClick={() => setAngle(null)}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = [e.clientX, e.clientY, yaw, tilt];
+        }}
+        onLostPointerCapture={() => {
+          drag.current = null;
+        }}
+        onPointerMove={(e) => {
+          if (!drag.current) return;
+          const [x, y, startYaw, startTilt] = drag.current;
+          setAngle([
+            startYaw + (e.clientX - x) * 0.009,
+            Math.min(Math.PI / 2, Math.max(0.12, startTilt + (e.clientY - y) * 0.009)),
+          ]);
+        }}
+      >
+        {(elevated ? [0, Math.PI / 4] : [0]).map((el) => (
+          <polygon
+            key={el}
+            fill="none"
+            stroke={roles["data.grid"]}
+            vectorEffect="non-scaling-stroke"
+            points={Array.from({ length: 96 }, (_, i) => {
+              const a = (i * Math.PI) / 48;
+              return project([
+                Math.cos(el) * Math.sin(a),
+                Math.sin(el),
+                Math.cos(el) * Math.cos(a),
+              ]).join(",");
+            }).join(" ")}
+          />
+        ))}
+        {[false, true].map((upper) => {
+          const group = field.channels.filter((ch) => ch.upper === upper);
+          if (!group.length) return null;
+          const stroke = roles[upper ? "core.secondaryData" : "core.primaryData"];
+          return (
+            <g key={String(upper)}>
+              {group.map((ch) => {
+                const [x, y] = project(ch.vector);
+                const [ex, ey] = project(ch.vector, ch.radius);
+                return (
+                  <g key={ch.label}>
+                    <line
+                      x1={centre[0]}
+                      y1={centre[1]}
+                      x2={x}
+                      y2={y}
+                      stroke={roles["data.grid"]}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                    <line
+                      x1={centre[0]}
+                      y1={centre[1]}
+                      x2={ex}
+                      y2={ey}
+                      stroke={stroke}
+                      strokeWidth="2"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </g>
+                );
+              })}
+              <polygon
+                points={group.map((ch) => project(ch.vector, ch.radius).join(",")).join(" ")}
+                fill="none"
+                stroke={stroke}
+                vectorEffect="non-scaling-stroke"
+              />
+            </g>
+          );
+        })}
+        {marker && (
+          <path
+            d={`M ${marker[0] - 1.4} ${marker[1]} h 2.8 M ${marker[0]} ${marker[1] - 1.4} v 2.8`}
+            stroke="var(--foreground)"
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
+      </svg>
+      {showAxes && (
+        <svg
+          className="pointer-events-none absolute inset-0 size-full text-[length:var(--ui-fs-axis)]"
+          aria-hidden="true"
+        >
+          {field.channels.map((ch) => {
+            const [x, y] = project(ch.vector, 1.12);
+            return (
+              <text
+                key={ch.label}
+                x={x + "%"}
+                y={y + "%"}
+                textAnchor="middle"
+                dominantBaseline="middle"
+                fill="var(--ui-text-annotation)"
+              >
+                {ch.label}
+              </text>
+            );
+          })}
+        </svg>
+      )}
+    </div>
+  );
+}
+
+export function SpatialScopePanel() {
+  const { displayAudio, peakLabelContext } = useFrameData();
+  const { showAxes } = usePanelPresentation();
+  const rms = displayAudio?.rmsDb ?? [];
+  if (!rms.length) return <SnapshotEmptyState message="No channel readings" />;
+  const labels = getPeakMeterChannelLabels(rms.length, peakLabelContext);
+  const field = spatialBalance(labels, rms);
+  if (!field) return <SnapshotEmptyState message="Speaker directions unavailable" />;
+  const elevated = field.channels.some((ch) => ch.upper);
+  return (
+    <div className="flex h-full min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
+        <BalancePlot key={labels.join(":")} field={field} elevated={elevated} showAxes={showAxes} />
+      </div>
+      {field.lfe !== undefined && (
+        <span className="text-center text-[length:var(--ui-fs-axis)] text-muted-foreground">
+          LFE {Number.isFinite(field.lfe) ? field.lfe.toFixed(1) + " dBFS" : "—"}
+        </span>
+      )}
+    </div>
+  );
+}

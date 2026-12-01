@@ -118,17 +118,17 @@ when the selected application cannot currently be captured.
 Panel names are kept in English, in subtitles and voice-over: they are the names on screen, and
 translating some of them but not others reads as inconsistent.
 
-| Term          | Meaning                                                        |
-| ------------- | -------------------------------------------------------------- |
-| Level Meter   | Per-channel level bars                                         |
-| Loudness      | Momentary and Short-term loudness history                      |
-| Stats         | Configurable numeric readouts                                  |
-| Spectrum      | FFT-based real-time analyzer                                   |
-| Spectrogram   | Time-frequency history                                         |
-| Vectorscope   | Phase and correlation of a channel pair                        |
-| Stereo Map    | Stereo image across the frequency spectrum                     |
-| Spatial Scope | Speaker-channel balance and frequency distribution (prototype) |
-| Waveform      | Per-channel amplitude envelope over the session history        |
+| Term          | Meaning                                                 |
+| ------------- | ------------------------------------------------------- |
+| Level Meter   | Per-channel level bars                                  |
+| Loudness      | Momentary and Short-term loudness history               |
+| Stats         | Configurable numeric readouts                           |
+| Spectrum      | FFT-based real-time analyzer                            |
+| Spectrogram   | Time-frequency history                                  |
+| Vectorscope   | Phase and correlation of a channel pair                 |
+| Stereo Map    | Stereo image across the frequency spectrum              |
+| Spatial Scope | Spatial balance of the monitored speaker channels       |
+| Waveform      | Per-channel amplitude envelope over the session history |
 
 ## Readings
 
