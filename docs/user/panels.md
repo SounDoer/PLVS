@@ -52,7 +52,11 @@ reads `0%`).
 
 ## Spatial Scope
 
-Add Spatial Scope to a workspace to see the RMS balance of the monitored channels. A spoke appears when its directional channel’s RMS level exceeds -60 dBFS and disappears at or below that floor. The outer ring and speaker labels stay visible through silence. The coloured contour joins the channel levels on a fixed scale from -60 to 0 dBFS. In layouts with L, C and R, the contour passes across the front without dipping through C. C also contributes to the main bed’s energy centre. A layer with a single speaker shows its level as a point. In the panel settings, choose **Mode → Balance**, then use **View** to switch projections.
+Balance shows how signal energy is distributed across the monitored speaker layout. It uses each channel's unweighted RMS level over the last 400 ms. The coloured contour uses a fixed scale from -60 to 0 dBFS. A layer with a single speaker shows its level as a point.
+
+A spoke appears when its channel exceeds -60 dBFS RMS. At or below that display floor the spoke disappears, even if the channel still carries a quiet signal. The outer ring and speaker labels stay visible through silence. In a 7.1 layout, for example, the front contour connects L directly to R. The C spoke tells you whether the centre channel itself exceeds the floor.
+
+Each bed's marker tracks its centre of energy. The calculation weights each speaker direction by its channel's mean-square level, including C in the main bed. Channels carrying sustained energy therefore have more influence than brief transients of the same peak level. In the panel settings, choose **Mode → Balance**, then use **View** to switch projections.
 
 - **Layered Top** (default) overlays the main and upper beds on a shared horizontal scale. Equal channel levels have the same radius at either layer. A directly overhead speaker projects to the centre.
 - **Spatial** shows the elevation of the upper bed. Drag to rotate or double-click to reset the camera.
