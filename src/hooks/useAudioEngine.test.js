@@ -370,14 +370,14 @@ describe("useAudioEngine", () => {
     if (deviceId === "default") {
       expect(props.raiseNotice).toHaveBeenCalledWith(
         "info",
-        "Audio Capture Recovered",
-        "Capture resumed on the current default output. A fresh measurement started."
+        "Measurement Restarted",
+        "Audio capture resumed on the current default output."
       );
     } else {
       expect(props.raiseNotice).toHaveBeenCalledWith(
         "info",
-        "Audio Capture Recovered",
-        "Capture resumed on the same output. A fresh measurement started."
+        "Measurement Restarted",
+        "Audio capture resumed on the same output."
       );
     }
   });
@@ -591,8 +591,8 @@ describe("useAudioEngine", () => {
       expect(props.halt).not.toHaveBeenCalled();
       expect(props.raiseNotice).toHaveBeenCalledWith(
         "info",
-        "Audio Capture Recovered",
-        "Capture resumed on the same input. A fresh measurement started."
+        "Measurement Restarted",
+        "Audio capture resumed on the same input."
       );
     }
   );
@@ -741,8 +741,8 @@ describe("useAudioEngine", () => {
       expect(measurementOwner.commitSession).toHaveBeenCalledTimes(2);
       expect(props.raiseNotice).toHaveBeenCalledWith(
         "info",
-        "Audio Capture Recovered",
-        "Capture resumed on the same input. A fresh measurement started."
+        "Measurement Restarted",
+        "Audio capture resumed on the same input."
       );
       return;
     }
@@ -813,8 +813,8 @@ describe("useAudioEngine", () => {
     expect(props.intake.reset).toHaveBeenCalledOnce();
     expect(props.raiseNotice).toHaveBeenLastCalledWith(
       "info",
-      "Audio Capture Recovered",
-      "Capture resumed on the same application. A fresh measurement started."
+      "Measurement Restarted",
+      "Audio capture resumed on the same application."
     );
   });
 

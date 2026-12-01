@@ -24,7 +24,10 @@ export function automaticOutputChangeNotice({
   // endpoint name alone is often just "Speakers".
   const { primary, secondary } = formatAudioDeviceLabel(nextLabel);
   const name = secondary ? `${primary} (${secondary})` : primary;
-  return { text: "Output changed — measurement restarted", details: `Now measuring ${name}` };
+  return {
+    text: "Measurement Restarted",
+    details: `The default output changed. Now measuring ${name}.`,
+  };
 }
 
 /**

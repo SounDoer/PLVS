@@ -80,7 +80,7 @@ describe("useMeterDisplay", () => {
     try {
       const { result } = renderHook(() => useMeterDisplay());
 
-      act(() => result.current.raiseNotice("info", "Output changed — measurement restarted"));
+      act(() => result.current.raiseNotice("info", "Measurement Restarted"));
       act(() => vi.advanceTimersByTime(4999));
       expect(result.current.notice?.kind).toBe("info");
       act(() => vi.advanceTimersByTime(1));
@@ -100,14 +100,14 @@ describe("useMeterDisplay", () => {
     act(() =>
       result.current.raiseNotice(
         "error",
-        "Could not move Dock. The previous position was kept.",
+        "Dock Move Failed",
         "Dock failed: unable to resolve appbar monitor"
       )
     );
 
     expect(result.current.notice).toEqual({
       kind: "error",
-      text: "Could not move Dock. The previous position was kept.",
+      text: "Dock Move Failed",
       details: "Dock failed: unable to resolve appbar monitor",
     });
   });

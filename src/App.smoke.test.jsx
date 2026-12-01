@@ -927,16 +927,14 @@ describe("App smoke", () => {
             surface === "dock-header" && eventName === "dock-accessory://state"
         )
         .at(-1)?.[2];
-      expect(headerSnapshot?.payload?.statusItems?.[0]?.text).toBe(
-        "Could not reserve screen space. Dock remains an overlay."
-      );
+      expect(headerSnapshot?.payload?.statusItems?.[0]?.text).toBe("Screen Space Not Reserved");
       expect(headerSnapshot?.payload?.visible).toBe(false);
     });
     expect(setDockAccessories).not.toHaveBeenCalledWith(
       expect.objectContaining({ headerVisible: true })
     );
     fireEvent.click(
-      screen.getByRole("button", { name: /show toolbar.*could not reserve screen space/i })
+      screen.getByRole("button", { name: /show toolbar.*screen space not reserved/i })
     );
     await waitFor(() => {
       headerSnapshot = vi
@@ -972,9 +970,9 @@ describe("App smoke", () => {
               surface === "dock-header" &&
               eventName === "dock-accessory://state" &&
               /** @type {Record<string, any>} */ (snapshot)?.payload?.notice?.text ===
-                "Could not reserve screen space. Dock remains an overlay." &&
+                "Screen Space Not Reserved" &&
               /** @type {Record<string, any>} */ (snapshot).payload.notice.details ===
-                "Reserve screen space failed: ABM_NEW rejected registration"
+                "Dock remains an overlay. Try turning on Reserve Space again.\nError: ABM_NEW rejected registration"
           )
       ).toBe(true)
     );
@@ -991,9 +989,7 @@ describe("App smoke", () => {
     render(<App />);
 
     await waitFor(() => expect(exitDock).toHaveBeenCalledOnce());
-    expect(
-      await screen.findByText("Dock controls could not open. The main window was restored.")
-    ).toBeTruthy();
+    expect(await screen.findByText("Dock Controls Unavailable")).toBeTruthy();
     expect(screen.queryByTestId("dock-strip")).toBeNull();
   });
 
@@ -1008,9 +1004,7 @@ describe("App smoke", () => {
     render(<App />);
 
     await waitFor(() => expect(exitDock).toHaveBeenCalledOnce());
-    expect(
-      await screen.findByText("Dock controls could not open. The main window was restored.")
-    ).toBeTruthy();
+    expect(await screen.findByText("Dock Controls Unavailable")).toBeTruthy();
   });
 
   it("renders the normal shell (no dock strip) without dock boot state", async () => {

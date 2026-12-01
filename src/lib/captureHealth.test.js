@@ -10,8 +10,10 @@ describe("automaticOutputChangeNotice", () => {
       previousLabel: "Speakers (Apogee Symphony Desktop)",
       nextLabel: "CABLE Input (VB-Audio Virtual Cable)",
     });
-    expect(notice.text).toBe("Output changed — measurement restarted");
-    expect(notice.details).toMatch(/^Now measuring .*CABLE.*VB-Audio Virtual Cable/);
+    expect(notice.text).toBe("Measurement Restarted");
+    expect(notice.details).toBe(
+      "The default output changed. Now measuring CABLE Input (VB-Audio Virtual Cable)."
+    );
   });
 
   it("stays quiet when nothing a running Automatic capture depends on changed", () => {

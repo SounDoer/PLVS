@@ -6,12 +6,8 @@ import { syncSurfaceOpacityWindowShadow } from "./useSurfaceOpacityWindowShadow.
 import { useAppSettings } from "../settings/SettingsContext.jsx";
 import { useDock } from "../dock/DockContext.jsx";
 import { useMeterDisplayState, useMeterRuntime } from "../runtime/MeterRuntimeContext.jsx";
-import { errorDetails } from "../lib/errorDetails.js";
-import {
-  SCENE_OPERATIONS,
-  isSceneOperationRefused,
-  sceneOperationUnavailableReason,
-} from "../lib/sceneOperations.js";
+import { reportSceneOperationError } from "../lib/sceneOperationNotice.js";
+import { SCENE_OPERATIONS, sceneOperationUnavailableReason } from "../lib/sceneOperations.js";
 
 const PresetsContext = createContext(
   /** @type {import("./usePresets.js").PresetsApi | null} */ (null)
@@ -129,24 +125,12 @@ export function PresetsProvider({ children }) {
 
   const onPresetApplyError = useCallback(
     (error) => {
-      // A refusal already carries a sentence written for the user, and naming the reason is the
-      // difference between "it failed" and knowing what to change. Everything else is a genuine
-      // failure: generic line, technical detail on hover.
-      if (isSceneOperationRefused(error)) {
-        raiseNotice(
-          "error",
-          error.message,
-          "stage" in error && error.stage === "scene"
-            ? "The panel layouts were preserved. Window placement or Dock mode may already have changed."
-            : undefined
-        );
-        return;
-      }
-      raiseNotice(
-        "error",
-        "Preset could not be applied.",
-        errorDetails("Preset apply failed", error),
-        { helpTopic: "preset" }
+      reportSceneOperationError(
+        raiseNotice,
+        error,
+        "Preset Apply Failed",
+        "Some settings may already be in effect. Check the panel layout, window position and Dock mode before applying the preset again.",
+        "preset"
       );
     },
     [raiseNotice]

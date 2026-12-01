@@ -6,7 +6,7 @@ import { useSceneGuard } from "../hooks/SceneGuardContext.jsx";
 import { useAppSettings } from "../settings/SettingsContext.jsx";
 import { useMeterDisplayState } from "../runtime/MeterRuntimeContext.jsx";
 import { isTauri } from "../ipc/env.js";
-import { errorDetails } from "../lib/errorDetails.js";
+import { noticeErrorDetails } from "../lib/errorDetails.js";
 import { reportSceneOperationError } from "../lib/sceneOperationNotice.js";
 import { useDockLayout } from "./useDockLayout.js";
 
@@ -45,8 +45,8 @@ export function DockProvider({ children }) {
     void listen("dock-reservation-lost", () => {
       raiseNotice(
         "error",
-        "Screen-space avoidance stopped. Dock remains an overlay.",
-        "Check Accessibility permission and the Dock display, then enable Reserve Screen Space again.",
+        "Screen Reservation Lost",
+        "Dock remains an overlay. Check Accessibility permission and the Dock display, then turn on Reserve Space again in Views.",
         { helpTopic: "dock" }
       );
     })
@@ -121,10 +121,13 @@ export function DockProvider({ children }) {
         if (reportError) {
           raiseNotice(
             "error",
-            isDockSaveFailure(error)
-              ? "Could Not Save the Restored Window Mode"
-              : "Could not restore the main window. Try again.",
-            errorDetails("Restore window failed", error),
+            isDockSaveFailure(error) ? "Window Mode Not Saved" : "Window Restore Failed",
+            noticeErrorDetails(
+              isDockSaveFailure(error)
+                ? "The main window is open. PLVS will use the last saved window mode on restart."
+                : "Choose Off in Views to restore the main window again.",
+              error
+            ),
             { helpTopic: "dock" }
           );
         }
@@ -152,10 +155,10 @@ export function DockProvider({ children }) {
         reportSceneOperationError(
           raiseNotice,
           error,
+          isDockSaveFailure(error) ? "Dock Position Not Saved" : "Dock Move Failed",
           isDockSaveFailure(error)
-            ? "Could Not Save Dock Position"
-            : "Could not move Dock. The previous position was kept.",
-          "Dock failed",
+            ? "Dock is in the new position. PLVS will use the last saved position on restart."
+            : "Dock kept its previous position. Select the desired edge again.",
           "dock"
         );
       }
@@ -204,10 +207,13 @@ export function DockProvider({ children }) {
       } catch (error) {
         raiseNotice(
           "error",
-          isDockSaveFailure(error)
-            ? "Could Not Save Dock Height"
-            : "Dock height could not be changed. The previous height was kept.",
-          errorDetails("Dock resize failed", error),
+          isDockSaveFailure(error) ? "Dock Height Not Saved" : "Dock Resize Failed",
+          noticeErrorDetails(
+            isDockSaveFailure(error)
+              ? "Dock is at the new height. PLVS will use the last saved height on restart."
+              : "Dock kept its previous height. Try resizing it again.",
+            error
+          ),
           { helpTopic: "dock" }
         );
       }
@@ -224,10 +230,13 @@ export function DockProvider({ children }) {
     } catch (error) {
       raiseNotice(
         "error",
-        isDockSaveFailure(error)
-          ? "Could Not Save Dock Height"
-          : "Dock layout could not be reset. The previous layout was kept.",
-        errorDetails("Dock reset failed", error),
+        isDockSaveFailure(error) ? "Dock Height Not Saved" : "Dock Layout Reset Failed",
+        noticeErrorDetails(
+          isDockSaveFailure(error)
+            ? "Dock is at its default height. The panels kept their layout. Try Reset Layout again."
+            : "The panels kept their layout. Try Reset Layout again.",
+          error
+        ),
         { helpTopic: "dock" }
       );
     }

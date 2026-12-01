@@ -181,8 +181,9 @@ windows leaves capture and history running. **Views** starts with where the stri
 Space** and **Above Full Screen** where supported, and ends with how it looks, **Hide Axes & Labels**
 and **Surface Opacity**. Select **Off** to restore the normal window. Sources and Views open beside the strip;
 opening either does not restart capture. Panel settings remain accessible through the panel editor.
-If PLVS cannot save a Dock change, Status Notices reports the failure. The window shows the applied
-change for the current session, and PLVS restores the last saved settings when it restarts.
+For Dock and preset problems, open the status entry to see what took effect and what to try next.
+Technical errors appear below that guidance. For example, **Dock Height Not Saved** means the
+new height is in effect for this session. PLVS restores the last saved height when it restarts.
 
 The toolbar is prepared when Dock starts; its shared panel window is created when first needed.
 Returning to the normal window keeps these windows ready for one minute, then releases them. A quick

@@ -443,22 +443,22 @@ export function useAudioEngine({
               if (applicationId) {
                 raiseNotice(
                   "info",
-                  "Audio Capture Recovered",
-                  "Capture resumed on the same application. A fresh measurement started."
+                  "Measurement Restarted",
+                  "Audio capture resumed on the same application."
                 );
               } else if (recoveringDevice()) {
                 raiseNotice(
                   "info",
-                  "Audio Capture Recovered",
+                  "Measurement Restarted",
                   deviceRecovery.input
-                    ? "Capture resumed on the same input. A fresh measurement started."
-                    : "Capture resumed on the same output. A fresh measurement started."
+                    ? "Audio capture resumed on the same input."
+                    : "Audio capture resumed on the same output."
                 );
               } else {
                 raiseNotice(
                   "info",
-                  "Audio Capture Recovered",
-                  "Capture resumed on the current default output. A fresh measurement started."
+                  "Measurement Restarted",
+                  "Audio capture resumed on the current default output."
                 );
               }
             } else if (recoveryRearmAtRef.current > 0 && Date.now() >= recoveryRearmAtRef.current) {

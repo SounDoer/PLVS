@@ -203,7 +203,7 @@ describe("DockHeader", () => {
           ...STATE,
           notice: {
             kind: "error",
-            text: "Could not reserve screen space. Dock remains an overlay.",
+            text: "Screen Space Not Reserved",
             details: "ABM_NEW rejected the appbar registration",
           },
         }}
@@ -211,7 +211,7 @@ describe("DockHeader", () => {
       />
     );
 
-    const notice = screen.getByText("Could not reserve screen space. Dock remains an overlay.");
+    const notice = screen.getByText("Screen Space Not Reserved");
 
     expect(notice.title).toBe("");
     fireEvent.mouseEnter(notice);

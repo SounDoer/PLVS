@@ -29,7 +29,7 @@ import {
 } from "../uiNavigation/UiNavigationContext.jsx";
 import { preparePanelSettingsNavigation } from "../uiNavigation/panelSettingsNavigation.js";
 import { LOUDNESS_PROFILE_OFF } from "../lib/loudnessProfileCatalog.js";
-import { errorDetails } from "../lib/errorDetails.js";
+import { errorDetails, noticeErrorDetails } from "../lib/errorDetails.js";
 import { sourceMixMembers } from "../lib/sourceMixes.js";
 import { reportSceneOperationError } from "../lib/sceneOperationNotice.js";
 import { useAppSettings } from "../settings/SettingsContext.jsx";
@@ -194,17 +194,20 @@ export function DockAccessoriesProvider({ children }) {
       if (result.ok) {
         raiseNotice(
           "error",
-          "Dock controls could not open. The main window was restored.",
-          errorDetails("Dock accessory failed", accessoryError),
+          "Dock Controls Unavailable",
+          noticeErrorDetails(
+            "You can continue in the main window. Open Dock again from Views.",
+            accessoryError
+          ),
           { helpTopic: "dock" }
         );
         return;
       }
       raiseNotice(
         "error",
-        "Dock controls could not open, and the main window could not be restored.",
-        `${errorDetails("Dock accessory failed", accessoryError)}\n${errorDetails(
-          "Restore window failed",
+        "Dock Controls Unavailable",
+        `${isDockSaveFailure(result.error) ? "You can continue in the main window. PLVS will use the last saved window mode on restart." : "Try restoring the main window again."}\n${errorDetails("Dock controls", accessoryError)}\n${errorDetails(
+          "Window restoration",
           result.error
         )}`,
         { helpTopic: "dock" }
@@ -784,11 +787,18 @@ export function DockAccessoriesProvider({ children }) {
           raiseNotice(
             "error",
             isDockSaveFailure(error)
-              ? "Could Not Save Reserve Space"
+              ? "Reserve Space Not Saved"
               : reserveSpace
-                ? "Could not release reserved screen space. Dock remains reserved."
-                : "Could not reserve screen space. Dock remains an overlay.",
-            errorDetails("Reserve screen space failed", error),
+                ? "Screen Space Still Reserved"
+                : "Screen Space Not Reserved",
+            noticeErrorDetails(
+              isDockSaveFailure(error)
+                ? "The new setting is in effect. PLVS will use the last saved setting on restart."
+                : reserveSpace
+                  ? "Other windows still leave room for Dock. Try turning off Reserve Space again."
+                  : "Dock remains an overlay. Try turning on Reserve Space again.",
+              error
+            ),
             { helpTopic: "dock" }
           )
         );
@@ -798,9 +808,14 @@ export function DockAccessoriesProvider({ children }) {
           raiseNotice(
             "error",
             isDockSaveFailure(error)
-              ? "Could Not Save Above Full Screen"
-              : "Could not change Above Full Screen.",
-            errorDetails("Above Full Screen failed", error),
+              ? "Above Full Screen Not Saved"
+              : "Above Full Screen Change Failed",
+            noticeErrorDetails(
+              isDockSaveFailure(error)
+                ? "The new setting is in effect. PLVS will use the last saved setting on restart."
+                : "Check the Above Full Screen switch in Views, then try the change again.",
+              error
+            ),
             { helpTopic: "dock" }
           )
         );
@@ -852,8 +867,8 @@ export function DockAccessoriesProvider({ children }) {
             reportSceneOperationError(
               raiseNotice,
               error,
-              "Preset failed.",
-              "Preset failed",
+              "Preset Apply Failed",
+              "Some settings may already be in effect. Check the panel layout, window position and Dock mode before applying the preset again.",
               "preset"
             )
           );
@@ -864,8 +879,8 @@ export function DockAccessoriesProvider({ children }) {
             reportSceneOperationError(
               raiseNotice,
               error,
-              "Preset failed.",
-              "Preset failed",
+              "Preset Save Failed",
+              "Check the Presets list before saving the current layout again.",
               "preset"
             )
           );
@@ -876,8 +891,8 @@ export function DockAccessoriesProvider({ children }) {
             reportSceneOperationError(
               raiseNotice,
               error,
-              "Preset failed.",
-              "Preset failed",
+              "Preset Update Failed",
+              "Check the current layout, then select Update Preset again.",
               "preset"
             )
           );

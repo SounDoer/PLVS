@@ -178,8 +178,10 @@ If you select **Stop** while capture is starting, Live shows **Stopping…** unt
 capture has stopped.
 
 PLVS tells you instead of showing stale readings. A stalled stream, dropped audio, or a changed
-default output is shown as a notice. On Windows, when a system audio change such as toggling Spatial
-Sound invalidates the device, PLVS rebuilds the stream and starts a fresh measurement automatically.
+default output is shown as a notice. When **Automatic** follows a new default output,
+open **Measurement Restarted** to see which device PLVS is measuring. On Windows, when a system
+audio change such as toggling Spatial Sound invalidates the device, PLVS rebuilds the stream and
+starts a fresh measurement automatically.
 
 PLVS briefly retries a recording input if the audio system invalidates its stream or the input
 briefly disappears during Live capture. On Linux, it also retries when the audio server ends
@@ -190,7 +192,7 @@ On Windows, if a recording stream delivers no data for five seconds without anot
 stream error, PLVS tries the same input once if it can still find it. This includes a sound
 interface's own loopback input.
 
-PLVS keeps the previous measurement while it tries to recover. **Audio Capture Recovered** in
+PLVS keeps the previous measurement while it tries to recover. **Measurement Restarted** in
 Status means that audio is coming in again and a fresh measurement has started. Readings such as
 Integrated Loudness and Loudness Range start over.
 
