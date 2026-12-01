@@ -13,10 +13,8 @@ it("separates the overlays, planar rotation and Snapshot gestures", () => {
   const setSelectedOffset = vi.fn();
   const row = { timestampMs: 1000, spatialBands: new Uint8Array(240) };
   row.spatialBands[6] = 180;
-  const tree = (panelControls) => (
-    <FrameDataProvider
-      value={{ displayAudio: { rmsDb: Array(8).fill(-18) }, peakLabelContext: { formatId: "7.1" } }}
-    >
+  const tree = (panelControls, rmsDb = Array(8).fill(-18)) => (
+    <FrameDataProvider value={{ displayAudio: { rmsDb }, peakLabelContext: { formatId: "7.1" } }}>
       <HistoryDataProvider
         value={{
           visualWaveformHist: [row],
@@ -46,7 +44,9 @@ it("separates the overlays, planar rotation and Snapshot gestures", () => {
   expect(profiles[0].getAttribute("fill")).toBe("var(--ui-spectrum-primary)");
   expect(profiles[0].getAttribute("d")).toMatch(/^M[1-9][\d.]*,0 L[\d.]+,[\d.]+.* Z$/);
   expect(view.container.querySelectorAll("circle")).toHaveLength(1);
-  view.rerender(tree({ spatialScopeView: "spatial" }));
+  const shape = profiles[0].getAttribute("d");
+  view.rerender(tree({ spatialScopeView: "spatial", spatialScopeFrequencyBands: true }));
+  expect(plot.querySelector("path[transform]").getAttribute("d")).toBe(shape);
   const oblique = grid();
   expect(oblique).not.toBe(top);
   plot.setPointerCapture = vi.fn();
@@ -70,4 +70,12 @@ it("separates the overlays, planar rotation and Snapshot gestures", () => {
   expect(captureCurrentSnapshot).toHaveBeenCalledOnce();
   fireEvent.doubleClick(plot, { button: 0 });
   expect(setSelectedOffset).toHaveBeenCalledWith(-1);
+  view.rerender(
+    tree({}, [-Infinity, -Infinity, -18, -Infinity, -Infinity, -Infinity, -Infinity, -Infinity])
+  );
+  const activeSpoke = plot.querySelector("line:not([stroke-dasharray])");
+  expect(activeSpoke.hasAttribute("clip-path")).toBe(false);
+  expect(Number(activeSpoke.getAttribute("y2"))).toBeLessThan(
+    Number(activeSpoke.getAttribute("y1"))
+  );
 });

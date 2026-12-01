@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SPECTRUM_FILL_TOP } from "../../lib/chartFill.js";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
 import {
@@ -25,13 +25,12 @@ const bandPositions = Array.from({ length: SPATIAL_BAND_COUNT }, (_, index) => {
   return ((index === 0 ? 0 : edge(-0.5)) + (index === SPATIAL_BAND_COUNT - 1 ? 1 : edge(0.5))) / 2;
 });
 
-function bandProfile(bands, channelIndex, length) {
-  if (length < 0.01) return "";
+function bandProfile(bands, channelIndex) {
   const shapes = [];
   let edge = [];
   let previous = 0;
   for (let i = 0; i <= SPATIAL_BAND_COUNT; i++) {
-    const x = i === SPATIAL_BAND_COUNT ? length : bandPositions[i] * length;
+    const x = i === SPATIAL_BAND_COUNT ? PLOT_RADIUS : bandPositions[i] * PLOT_RADIUS;
     const width =
       i === SPATIAL_BAND_COUNT
         ? 0
@@ -69,6 +68,16 @@ function SpatialPlot({
   const drag = useRef(null);
   const lastRightUp = useRef(null);
   const plotId = useId();
+  // A slab read returns a new view over the same immutable row. Keep only the
+  // current row's geometry as the camera moves or a live level changes.
+  const source = bands instanceof Uint8Array ? bands.buffer : bands;
+  const offset = bands?.byteOffset ?? 0;
+  const count = bands?.length ?? 0;
+  const profiles = useMemo(() => {
+    if (!count) return [];
+    const row = Array.isArray(source) ? source : new Uint8Array(source, offset, count);
+    return Array.from({ length: count / SPATIAL_BAND_COUNT }, (_, ch) => bandProfile(row, ch));
+  }, [source, offset, count]);
   const mainColor = snapshot ? "var(--ui-spectrum-primary-snap)" : "var(--primary)";
   const upperColor = snapshot ? "var(--ui-spectrum-secondary-snap)" : roles["core.secondaryData"];
   const [yaw, tilt] = layered ? [0, Math.PI / 2] : (angle ?? [0.28, 0.52]);
@@ -212,6 +221,9 @@ function SpatialPlot({
               : "var(--ui-spectrum-primary)";
           const clipId = plotId + (upper ? "-upper" : "-main");
           const clipToContour = contour.length >= 3;
+          const frontEdgeHasExtent =
+            group.some((ch) => ch.label === "L" && ch.radius > 0) &&
+            group.some((ch) => ch.label === "R" && ch.radius > 0);
           const lone =
             contour.length === 1 &&
             contour[0].radius > 0 &&
@@ -227,6 +239,7 @@ function SpatialPlot({
               )}
               {group.map((ch) => {
                 const [x, y] = project(ch.vector);
+                const clipSpoke = clipToContour && (ch !== separateCentre || frontEdgeHasExtent);
                 return (
                   <g key={ch.label}>
                     <line
@@ -242,9 +255,9 @@ function SpatialPlot({
                       <line
                         x1={centre[0]}
                         y1={centre[1]}
-                        x2={clipToContour ? x : centre[0] + (x - centre[0]) * ch.radius}
-                        y2={clipToContour ? y : centre[1] + (y - centre[1]) * ch.radius}
-                        clipPath={clipToContour ? `url(#${clipId})` : undefined}
+                        x2={clipSpoke ? x : centre[0] + (x - centre[0]) * ch.radius}
+                        y2={clipSpoke ? y : centre[1] + (y - centre[1]) * ch.radius}
+                        clipPath={clipSpoke ? `url(#${clipId})` : undefined}
                         stroke={roles["data.grid"]}
                         vectorEffect="non-scaling-stroke"
                       />
@@ -257,13 +270,14 @@ function SpatialPlot({
                   const [x, y] = project(ch.vector);
                   const dx = x - centre[0];
                   const dy = y - centre[1];
-                  const path = bandProfile(bands, ch.channelIndex, Math.hypot(dx, dy));
+                  const length = Math.hypot(dx, dy);
+                  const path = length >= 0.01 ? profiles[ch.channelIndex] : "";
                   return (
                     path && (
                       <path
                         key={ch.label}
                         d={path}
-                        transform={`translate(${centre[0]} ${centre[1]}) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI})`}
+                        transform={`translate(${centre[0]} ${centre[1]}) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI}) scale(${length / PLOT_RADIUS} 1)`}
                         fill={ink}
                         fillOpacity={SPECTRUM_FILL_TOP}
                         stroke="none"

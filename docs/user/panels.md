@@ -54,7 +54,7 @@ reads `0%`).
 
 Spatial Scope shows how signal energy is distributed across the monitored speaker layout. It uses each channel's unweighted RMS level over the last 400 ms. The coloured contour uses a fixed scale from -60 to 0 dBFS. A layer with a single speaker shows its level as a point.
 
-Dashed spokes mark all speaker directions. When a channel exceeds -60 dBFS RMS, the part of its spoke inside its bed's coloured contour becomes solid. For a bed with only one or two speakers, the solid segment extends to the channel's level. In a 7.1 layout the front contour connects L directly to R. If C is quiet, its spoke stays dashed even where it crosses that contour. The outer ring and speaker labels stay visible through silence.
+Dashed spokes mark all speaker directions. When a channel exceeds -60 dBFS RMS, the part of its spoke inside its bed's coloured contour becomes solid. For a bed with only one or two speakers, the solid segment extends to the channel's level. In a 7.1 layout the front contour connects L directly to R. If C is quiet, its spoke stays dashed even where it crosses that contour. When the L–R edge collapses onto the centre and C is active, the solid C spoke extends to its channel level. The outer ring and speaker labels stay visible through silence.
 
 Each bed's marker tracks its centre of energy. The calculation weights each speaker direction by its channel's mean-square level, including C in the main bed. Channels carrying sustained energy therefore have more influence than brief transients of the same peak level. Use **View** in the panel settings to switch projections.
 
