@@ -37,8 +37,8 @@ export const LEVEL_METER_BAR_COLOR_OPTIONS = [
 ];
 
 const SPATIAL_SCOPE_VIEW_OPTIONS = [
-  { id: "layered", label: "Top View" },
-  { id: "spatial", label: "3D View" },
+  { id: "layered", label: "Top" },
+  { id: "spatial", label: "3D" },
 ];
 
 export const VECTORSCOPE_MODE_OPTIONS = [
@@ -455,7 +455,7 @@ const CONTROLS = [
       widget: "switch",
       label: "Frequency Bands",
       ariaLabel: "spatial scope frequency bands",
-      order: 30,
+      order: 40,
     },
   },
   {
@@ -467,7 +467,7 @@ const CONTROLS = [
       widget: "switch",
       label: "Energy Centers",
       ariaLabel: "spatial scope energy centers",
-      order: 40,
+      order: 30,
     },
   },
   {

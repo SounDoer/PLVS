@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { SPECTRUM_FILL_TOP, SPECTRUM_FILL_BOTTOM } from "../../lib/chartFill.js";
+import { SPECTRUM_FILL_TOP } from "../../lib/chartFill.js";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
 import {
   useFrameData,
@@ -205,7 +205,6 @@ function SpatialPlot({
           const contour =
             separateCentre && !upper ? group.filter((ch) => ch !== separateCentre) : group;
           const points = contour.map((ch) => project(ch.vector, ch.radius).join(",")).join(" ");
-          const gradientId = plotId + (upper ? "-upper-fill" : "-main-fill");
           const ink = upper
             ? snapshot
               ? "var(--ui-spectrum-secondary-snap)"
@@ -221,15 +220,6 @@ function SpatialPlot({
             project(contour[0].vector, contour[0].radius);
           return (
             <g key={String(upper)}>
-              {bands && (
-                <defs>
-                  <linearGradient id={gradientId} x1="0%" x2="0%" y1="0%" y2="100%">
-                    <stop offset="0%" stopColor={ink} stopOpacity={SPECTRUM_FILL_TOP} />
-                    <stop offset="50%" stopColor={ink} stopOpacity={SPECTRUM_FILL_BOTTOM} />
-                    <stop offset="100%" stopColor={ink} stopOpacity={SPECTRUM_FILL_TOP} />
-                  </linearGradient>
-                </defs>
-              )}
               {clipToContour && (
                 <defs>
                   <clipPath id={clipId}>
@@ -276,7 +266,8 @@ function SpatialPlot({
                         key={ch.label}
                         d={path}
                         transform={`translate(${centre[0]} ${centre[1]}) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI})`}
-                        fill={`url(#${gradientId})`}
+                        fill={ink}
+                        fillOpacity={SPECTRUM_FILL_TOP}
                         stroke="none"
                       />
                     )

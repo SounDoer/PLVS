@@ -130,7 +130,7 @@ translating some of them but not others reads as inconsistent.
 | Spatial Scope | Balance and frequency distribution of the monitored speaker channels |
 | Waveform      | Per-channel amplitude envelope over the session history              |
 
-**Top View** (俯视图) and **3D View** (立体视图) are the two projections in Spatial Scope. **Frequency Bands** (频带) shows the spectrum on each spoke. **Energy Centers** (能量重心) shows each bed’s energy-weighted marker.
+**Top** (俯视图) and **3D** (立体视图) are the two projections in Spatial Scope. **Frequency Bands** (频带) shows the spectrum on each spoke. **Energy Centers** (能量重心) shows each bed’s energy-weighted marker.
 
 ## Readings
 

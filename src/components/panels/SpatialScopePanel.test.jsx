@@ -43,7 +43,7 @@ it("separates the overlays, planar rotation and Snapshot gestures", () => {
   const profiles = plot.querySelectorAll("path[transform]");
   expect(profiles).toHaveLength(1);
   expect(profiles[0].getAttribute("stroke")).toBe("none");
-  expect(profiles[0].getAttribute("fill")).toMatch(/^url\(/);
+  expect(profiles[0].getAttribute("fill")).toBe("var(--ui-spectrum-primary)");
   expect(profiles[0].getAttribute("d")).toMatch(/^M[1-9][\d.]*,0 L[\d.]+,[\d.]+.* Z$/);
   expect(view.container.querySelectorAll("circle")).toHaveLength(1);
   view.rerender(tree({ spatialScopeView: "spatial" }));
