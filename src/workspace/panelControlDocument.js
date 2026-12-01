@@ -130,6 +130,10 @@ export function readPublicPanelControls(moduleId, panelControls, context = {}) {
   if (moduleId === "spatial-scope")
     return {
       view: controls.spatialScopeView,
+      threeD: {
+        azimuthDeg: controls.spatialScopeAzimuthDeg,
+        elevationDeg: controls.spatialScopeElevationDeg,
+      },
       frequencyBands: controls.spatialScopeFrequencyBands,
       energyCenters: controls.spatialScopeEnergyCenters,
     };

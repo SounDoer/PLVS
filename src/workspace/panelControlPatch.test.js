@@ -3,6 +3,31 @@ import { DEFAULT_PANEL_CONTROLS } from "../lib/panelControls.js";
 import { planPublicPanelControlPatch, planPublicPanelReset } from "./panelControlPatch.js";
 
 describe("planPublicPanelControlPatch", () => {
+  it("merges Spatial Scope camera angles and evaluates availability in the resulting view", () => {
+    const patch = (controls, value) =>
+      planPublicPanelControlPatch("spatial-scope", controls, value);
+    const dormant = patch(DEFAULT_PANEL_CONTROLS, { threeD: { azimuthDeg: 240 } });
+    expect(dormant.warnings).toEqual([
+      {
+        code: "currentlyInactive",
+        path: "controls.threeD.azimuthDeg",
+        inactiveReason: "layeredView",
+      },
+    ]);
+    const active = patch(dormant.panelControls, { threeD: { elevationDeg: 90 }, view: "spatial" });
+    expect(active).toMatchObject({
+      warnings: [],
+      issues: [],
+      panelControls: { spatialScopeAzimuthDeg: 240, spatialScopeElevationDeg: 90 },
+    });
+    for (const threeD of [null, [], { azimuthDeg: 360 }, { elevationDeg: 0 }, { heightScale: 1 }]) {
+      const rejected = patch(active.panelControls, { view: "layered", threeD });
+      expect(rejected.issues.length).toBeGreaterThan(0);
+      expect(rejected.changed).toEqual([]);
+      expect(rejected.panelControls).toEqual(active.panelControls);
+    }
+  });
+
   it("patches Spatial Scope overlays independently and rejects invalid combined patches atomically", () => {
     const update = (patch) =>
       planPublicPanelControlPatch("spatial-scope", DEFAULT_PANEL_CONTROLS, patch);

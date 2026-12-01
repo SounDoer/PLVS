@@ -11,6 +11,8 @@ import { PEAK_DB_MAX, PEAK_DB_MIN, SPECTROGRAM_DB_MIN } from "../config/scales.j
 import { AXIS_VIEWPORTS } from "../workspace/axisViewports.js";
 import { clampNumber, isNumber, normalizeRange, readStored } from "./rangeNormalization.js";
 
+export const SPATIAL_MIN_ELEVATION_DEG = (0.12 * 180) / Math.PI;
+
 export const ORIENTATION_OPTIONS = [
   { id: "left-to-right", label: "→ Left to Right" },
   { id: "right-to-left", label: "← Right to Left" },
@@ -203,6 +205,7 @@ const KINDS = {
   degrees(row, raw) {
     const value = readStored(raw, row);
     if (!isNumber(value)) return row.default;
+    if (value >= 0 && value < 360) return value;
     return ((value % 360) + 360) % 360;
   },
 
@@ -445,6 +448,14 @@ const CONTROLS = [
       options: SPATIAL_SCOPE_VIEW_OPTIONS,
       order: 20,
     },
+  },
+  { key: "spatialScopeAzimuthDeg", kind: "degrees", default: (0.28 * 180) / Math.PI },
+  {
+    key: "spatialScopeElevationDeg",
+    kind: "number",
+    min: SPATIAL_MIN_ELEVATION_DEG,
+    max: 90,
+    default: (0.52 * 180) / Math.PI,
   },
   {
     key: "spatialScopeFrequencyBands",

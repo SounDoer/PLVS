@@ -1,5 +1,9 @@
 import { PANEL_ORIENTATIONS } from "../math/panelOrientation.js";
-import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
+import {
+  DEFAULT_PANEL_CONTROLS,
+  normalizePanelControls,
+  SPATIAL_MIN_ELEVATION_DEG,
+} from "../lib/panelControls.js";
 import { STATS_CANONICAL_ORDER } from "../lib/statsCatalog.js";
 import { buildSpectrumChannelOptions } from "../math/spectrumChannelOptions.js";
 import { AXIS_VIEWPORTS, axisKindsForModule } from "./axisViewports.js";
@@ -112,7 +116,45 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
   const changed = [];
   if (moduleId === "spatial-scope") {
     const issues = [];
+    const warnings = [];
     for (const [key, value] of Object.entries(patch)) {
+      if (key === "threeD") {
+        if (!value || typeof value !== "object" || Array.isArray(value)) {
+          issues.push(issue("invalidType", "$.threeD", "threeD must be an object."));
+          continue;
+        }
+        for (const [angle, degrees] of Object.entries(value)) {
+          const path = `$.threeD.${angle}`;
+          if (angle !== "azimuthDeg" && angle !== "elevationDeg") {
+            issues.push(issue("unknownControl", path, "Unknown Spatial Scope camera angle."));
+            continue;
+          }
+          const azimuth = angle === "azimuthDeg";
+          if (
+            !Number.isFinite(degrees) ||
+            (azimuth
+              ? degrees < 0 || degrees >= 360
+              : degrees < SPATIAL_MIN_ELEVATION_DEG || degrees > 90)
+          ) {
+            issues.push(issue("outOfRange", path, "Camera angle is outside its allowed range."));
+            continue;
+          }
+          const internal = azimuth ? "spatialScopeAzimuthDeg" : "spatialScopeElevationDeg";
+          const publicPath = `controls.threeD.${angle}`;
+          if (panelControls[internal] !== degrees) {
+            panelControls[internal] = degrees;
+            changed.push(publicPath);
+          }
+          if ((patch.view ?? current.spatialScopeView) === "layered") {
+            warnings.push({
+              code: "currentlyInactive",
+              path: publicPath,
+              inactiveReason: "layeredView",
+            });
+          }
+        }
+        continue;
+      }
       if (!["view", "frequencyBands", "energyCenters"].includes(key)) {
         issues.push(
           issue("unknownControl", "$." + key, "Unknown Spatial Scope control: " + key + ".")
@@ -141,7 +183,7 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
     }
     return issues.length
       ? { panelControls: current, changed: [], warnings: [], issues }
-      : { panelControls, changed, warnings: [], issues };
+      : { panelControls, changed, warnings, issues };
   }
 
   if (["loudness", "waveform", "spectrogram"].includes(moduleId) && hasOwn(patch, "orientation")) {

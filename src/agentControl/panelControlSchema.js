@@ -1,5 +1,9 @@
 import { PANEL_ORIENTATIONS } from "../math/panelOrientation.js";
-import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
+import {
+  DEFAULT_PANEL_CONTROLS,
+  normalizePanelControls,
+  SPATIAL_MIN_ELEVATION_DEG,
+} from "../lib/panelControls.js";
 import { STATS_CANONICAL_ORDER } from "../lib/statsCatalog.js";
 import { buildSpectrumChannelOptions } from "../math/spectrumChannelOptions.js";
 import { readPublicPanelControls } from "../workspace/panelControlDocument.js";
@@ -551,13 +555,39 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
     );
   }
 
-  if (moduleId === "spatial-scope")
+  if (moduleId === "spatial-scope") {
+    const camera = (schema) =>
+      active(schema, controls.spatialScopeView === "spatial", "layeredView");
     return root({
       view: field("string", "View", "Speaker layout projection.", {
         default: defaults.view,
         options: ["layered", "spatial"],
         effective: true,
       }),
+      threeD: camera(
+        field("object", "3D", "Spatial camera angles.", {
+          default: defaults.threeD,
+          patchMode: "merge",
+          properties: {
+            azimuthDeg: camera(
+              field("number", "Azimuth", "3D camera azimuth.", {
+                unit: "deg",
+                default: defaults.threeD.azimuthDeg,
+                minimum: 0,
+                exclusiveMaximum: 360,
+              })
+            ),
+            elevationDeg: camera(
+              field("number", "Elevation", "3D camera elevation.", {
+                unit: "deg",
+                default: defaults.threeD.elevationDeg,
+                minimum: SPATIAL_MIN_ELEVATION_DEG,
+                maximum: 90,
+              })
+            ),
+          },
+        })
+      ),
       frequencyBands: field(
         "boolean",
         "Frequency Bands",
@@ -571,5 +601,6 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
         { default: defaults.energyCenters, effective: true }
       ),
     });
+  }
   throw new Error(`Unsupported panel module: ${String(moduleId)}.`);
 }

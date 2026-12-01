@@ -93,6 +93,8 @@
  *   stereoMapMsRatioYMinDb: number,
  *   stereoMapMsRatioYMaxDb: number,
  *   spatialScopeView: "layered" | "spatial",
+ *   spatialScopeAzimuthDeg: number,
+ *   spatialScopeElevationDeg: number,
  *   spatialScopeFrequencyBands: boolean,
  *   spatialScopeEnergyCenters: boolean,
  *   waveformFrequencyColor: boolean,

@@ -11,6 +11,10 @@ topology PLVS reports before a device is known; channel choices widen with the r
 ```json
 {
   "view": "layered",
+  "threeD": {
+    "azimuthDeg": 16.04281826366305,
+    "elevationDeg": 29.79380534680281
+  },
   "frequencyBands": false,
   "energyCenters": false
 }
@@ -21,6 +25,9 @@ topology PLVS reports before a device is known; channel choices widen with the r
 | Field | Type | Unit | Default | Allowed | In the default state |
 | --- | --- | --- | --- | --- | --- |
 | `view` | string | - | `"layered"` | "layered", "spatial" | active |
+| `threeD` | object | - | - | - | inactive (layeredView) |
+| `threeD.azimuthDeg` | number | deg | `16.04281826366305` | 0 to <360 | inactive (layeredView) |
+| `threeD.elevationDeg` | number | deg | `29.79380534680281` | 6.875493541569878 to 90 | inactive (layeredView) |
 | `frequencyBands` | boolean | - | `false` | - | active |
 | `energyCenters` | boolean | - | `false` | - | active |
 

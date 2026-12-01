@@ -20,7 +20,7 @@ Schema compatibility. It describes:
 - dynamic choices derived from current Loudness Profile and channel-topology state;
 - current `effective` state and a stable `inactiveReason` for stored-but-dormant controls;
 - `patchMode: "replace"` for atomic objects and arrays, or `patchMode: "merge"` for nested partial
-  patches such as Spectrogram `threeD` and Stats `metrics`;
+  patches such as `threeD` in Spectrogram and Spatial Scope, or `metrics` in Stats;
 - relational constraints such as ordered ranges, minimum spans, or a required included value; an
   `ordered` constraint is strict (`lower < upper`) unless it carries `inclusive: true`, in which
   case equality is allowed.

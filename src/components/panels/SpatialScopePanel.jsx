@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../../lib/panelControls.js";
 import { SPECTRUM_FILL_TOP } from "../../lib/chartFill.js";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
 import {
@@ -60,11 +61,13 @@ function SpatialPlot({
   snapshot,
   bands,
   layered,
+  azimuthDeg,
+  elevationDeg,
+  onCameraChange,
   onSnapshot,
   onReturnToLive,
 }) {
   const { roles } = useResolvedTheme();
-  const [angle, setAngle] = useState(null);
   const drag = useRef(null);
   const lastRightUp = useRef(null);
   const plotId = useId();
@@ -80,7 +83,8 @@ function SpatialPlot({
   }, [source, offset, count]);
   const mainColor = snapshot ? "var(--ui-spectrum-primary-snap)" : "var(--primary)";
   const upperColor = snapshot ? "var(--ui-spectrum-secondary-snap)" : roles["core.secondaryData"];
-  const [yaw, tilt] = layered ? [0, Math.PI / 2] : (angle ?? [0.28, 0.52]);
+  const yaw = layered ? 0 : (azimuthDeg * Math.PI) / 180;
+  const tilt = layered ? Math.PI / 2 : (elevationDeg * Math.PI) / 180;
   const project = ([x, y, z], radius = 1) => {
     const depth = x * Math.sin(yaw) + z * Math.cos(yaw);
     return [
@@ -162,7 +166,7 @@ function SpatialPlot({
         onPointerDown={(e) => {
           if (layered || e.button !== 2) return;
           e.currentTarget.setPointerCapture(e.pointerId);
-          drag.current = [e.clientX, e.clientY, yaw, tilt];
+          drag.current = [e.clientX, e.clientY, azimuthDeg, elevationDeg];
         }}
         onPointerUp={(e) => {
           if (!drag.current || e.button !== 2) return;
@@ -173,7 +177,10 @@ function SpatialPlot({
             lastRightUp.current = null;
           else if (lastRightUp.current !== null && now - lastRightUp.current <= 400) {
             lastRightUp.current = null;
-            setAngle(null);
+            onCameraChange(
+              DEFAULT_PANEL_CONTROLS.spatialScopeAzimuthDeg,
+              DEFAULT_PANEL_CONTROLS.spatialScopeElevationDeg
+            );
           } else lastRightUp.current = now;
         }}
         onLostPointerCapture={() => {
@@ -182,13 +189,7 @@ function SpatialPlot({
         onPointerMove={(e) => {
           if (layered || !drag.current) return;
           const [x, y, startYaw, startTilt] = drag.current;
-          setAngle([
-            startYaw + ((e.clientX - x) * 0.4 * Math.PI) / 180,
-            Math.min(
-              Math.PI / 2,
-              Math.max(0.12, startTilt - ((e.clientY - y) * 0.3 * Math.PI) / 180)
-            ),
-          ]);
+          onCameraChange(startYaw + (e.clientX - x) * 0.4, startTilt - (e.clientY - y) * 0.3);
         }}
       >
         {(elevated && !layered ? [0, Math.PI / 4] : [0]).map((el) => (
@@ -350,7 +351,7 @@ function SpatialPlot({
 export function SpatialScopePanel() {
   const { displayAudio, peakLabelContext } = useFrameData();
   const { showAxes } = usePanelPresentation();
-  const { panelControls } = usePanelInstanceData();
+  const { panelControls, onPanelControlsChange } = usePanelInstanceData();
   const {
     visualWaveformHist,
     selectedMediaTimestampMs,
@@ -380,6 +381,22 @@ export function SpatialScopePanel() {
       <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
         <SpatialPlot
           layered={layered}
+          azimuthDeg={
+            panelControls?.spatialScopeAzimuthDeg ?? DEFAULT_PANEL_CONTROLS.spatialScopeAzimuthDeg
+          }
+          elevationDeg={
+            panelControls?.spatialScopeElevationDeg ??
+            DEFAULT_PANEL_CONTROLS.spatialScopeElevationDeg
+          }
+          onCameraChange={(spatialScopeAzimuthDeg, spatialScopeElevationDeg) =>
+            onPanelControlsChange?.(
+              normalizePanelControls({
+                ...panelControls,
+                spatialScopeAzimuthDeg,
+                spatialScopeElevationDeg,
+              })
+            )
+          }
           snapshot={selectedOffset >= 0}
           energyCenters={panelControls?.spatialScopeEnergyCenters === true}
           onSnapshot={() => {

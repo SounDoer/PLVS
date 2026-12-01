@@ -13,6 +13,7 @@ it("separates the overlays, planar rotation and Snapshot gestures", () => {
   const setSelectedOffset = vi.fn();
   const row = { timestampMs: 1000, spatialBands: new Uint8Array(240) };
   row.spatialBands[6] = 180;
+  const onPanelControlsChange = vi.fn((controls) => view.rerender(tree(controls)));
   const tree = (panelControls, rmsDb = Array(8).fill(-18)) => (
     <FrameDataProvider value={{ displayAudio: { rmsDb }, peakLabelContext: { formatId: "7.1" } }}>
       <HistoryDataProvider
@@ -24,7 +25,7 @@ it("separates the overlays, planar rotation and Snapshot gestures", () => {
           setSelectedOffset,
         }}
       >
-        <PanelInstanceProvider value={{ panelControls }}>
+        <PanelInstanceProvider value={{ panelControls, onPanelControlsChange }}>
           <SpatialScopePanel />
         </PanelInstanceProvider>
       </HistoryDataProvider>
@@ -60,6 +61,9 @@ it("separates the overlays, planar rotation and Snapshot gestures", () => {
   pointer("pointermove", 2, 80);
   pointer("pointerup", 2, 80);
   expect(grid()).not.toBe(oblique);
+  expect(onPanelControlsChange.mock.lastCall[0].spatialScopeAzimuthDeg).toBeCloseTo(
+    (0.28 * 180) / Math.PI + 28
+  );
   expect(captureCurrentSnapshot).not.toHaveBeenCalled();
   for (let i = 0; i < 2; i++) {
     pointer("pointerdown", 2, 10);
