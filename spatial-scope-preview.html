@@ -2,7 +2,7 @@
 <html lang="en">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Surround Field · PLVS Prototype</title>
+  <title>Spatial Scope · PLVS Prototype</title>
   <link rel="stylesheet" href="./src/generated/theme-fallbacks.css" />
   <style>
     * {
@@ -89,15 +89,20 @@
   <main>
     <article>
       <header>
-        <h1>Surround Field</h1>
-        <small>7.1.4</small>
+        <h1>Spatial Scope</h1>
+        <select id="layout" aria-label="simulated layout">
+          <option>Stereo</option>
+          <option>5.1</option>
+          <option>7.1</option>
+          <option selected>7.1.4</option>
+        </select>
         <select id="mode" aria-label="mode">
           <option>Balance</option>
           <option>Frequency</option>
         </select>
       </header>
-      <canvas tabindex="0" aria-label="surround field, drag or use arrow keys to rotate"></canvas>
-      <footer><span id="legend"></span><span>LFE · Silent</span></footer>
+      <canvas tabindex="0" aria-label="spatial scope, drag or use arrow keys to rotate"></canvas>
+      <footer><span id="legend"></span><span id="lfe">LFE · Silent</span></footer>
     </article>
     <section class="transport" aria-label="simulation controls">
       <button id="play">Play</button
@@ -113,7 +118,7 @@
       <output id="clock"></output><button id="reset">Reset View</button
       ><button id="size" aria-pressed="false">Compact</button>
     </section>
-    <small>Simulated 7.1.4 · <span id="scene"></span> · Drag to rotate</small>
+    <small>Simulated Signal · <span id="scene"></span> · Drag to rotate</small>
   </main>
-  <script src="./scripts/surround-field-preview.js"></script>
+  <script src="./scripts/spatial-scope-preview.js"></script>
 </html>

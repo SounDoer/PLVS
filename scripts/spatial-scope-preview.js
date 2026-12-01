@@ -11,18 +11,18 @@
   const upperColor = color("--ui-spectrum-secondary");
   const grid = color("--border");
   const ink = color("--foreground");
-  const speakers = [
+  const positions = [
     ["C", 0],
     ["R", 30],
     ["Rs", 100],
-    ["Rrs", 145],
-    ["Lrs", -145],
+    ["Rb", 145],
+    ["Lb", -145],
     ["Ls", -100],
     ["L", -30],
-    ["Tfl", -45, 45],
-    ["Tfr", 45, 45],
-    ["Trr", 135, 45],
-    ["Trl", -135, 45],
+    ["Ltf", -45, 45],
+    ["Rtf", 45, 45],
+    ["Rtr", 135, 45],
+    ["Ltr", -135, 45],
   ].map(([name, az, el = 0]) => {
     const h = Math.cos(radians(el));
     return {
@@ -33,6 +33,26 @@
   });
   let yaw = 0.28;
   let tilt = 0.52;
+  let speakers;
+  let elevated;
+  let stereo;
+  function resetView() {
+    yaw = elevated ? 0.28 : 0;
+    tilt = elevated ? 0.52 : Math.PI / 2;
+  }
+  function selectLayout() {
+    const layout = get("layout").value;
+    elevated = layout === "7.1.4";
+    stereo = layout === "Stereo";
+    speakers = positions.filter(({ name, upper }) => {
+      if (stereo) return name === "L" || name === "R";
+      if (upper) return elevated;
+      return layout !== "5.1" || (name !== "Rb" && name !== "Lb");
+    });
+    get("lfe").hidden = stereo;
+    resetView();
+    draw();
+  }
   let time = 6;
   let playing = false;
   let previous;
@@ -41,11 +61,15 @@
     const rain = clamp((time - 2) / 2, 0, 1);
     const speech = clamp((9 - time) / 1.5, 0, 1) * (0.8 + 0.2 * Math.cos(time * 8));
     const front = name === "R" ? clamp((time - 4) / 1.5, 0, 1) * 0.68 : 0;
-    const upper = name === "Tfr" ? rain * 0.84 : 0;
+    const rainChannel = elevated ? "Rtf" : stereo ? "L" : "Rs";
+    const upper = name === rainChannel ? rain * 0.84 : 0;
     return Array.from({ length: 20 }, (_, i) => {
       const mid = Math.exp(-0.5 * ((i - 10) / 2.7) ** 2);
       const high = Math.exp(-0.5 * ((i - 16) / 2.1) ** 2);
-      return fade * ((name === "C" ? speech : 0) * mid + (front + upper) * high);
+      return (
+        fade *
+        ((stereo ? speech / Math.SQRT2 : name === "C" ? speech : 0) * mid + (front + upper) * high)
+      );
     });
   }
   function draw() {
@@ -57,8 +81,8 @@
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    const scale = Math.min(width * 0.4, height * 0.54);
-    const origin = [width / 2, height * 0.61];
+    const scale = Math.min(width * 0.4, height * (elevated ? 0.54 : 0.42));
+    const origin = [width / 2, height * (elevated ? 0.61 : 0.5)];
     function project([x, y, z], r = 1) {
       const side = x * Math.cos(yaw) - z * Math.sin(yaw);
       const depth = x * Math.sin(yaw) + z * Math.cos(yaw);
@@ -74,7 +98,7 @@
       ctx.lineWidth = weight;
       ctx.stroke();
     }
-    for (const elevation of [0, Math.PI / 4]) {
+    for (const elevation of elevated ? [0, Math.PI / 4] : [0]) {
       const ring = Array.from({ length: 97 }, (_, i) => {
         const a = (i * Math.PI) / 48;
         return project([
@@ -111,7 +135,9 @@
       total += energy;
     }
     if (balance) {
-      contours.forEach((points, i) => line([...points, points[0]], i ? upperColor : floorColor));
+      contours.forEach((points, i) => {
+        if (points.length) line([...points, points[0]], i ? upperColor : floorColor);
+      });
       if (total > 0.003) {
         const [x, y] = project(centre.map((v) => v / total));
         line(
@@ -148,11 +174,21 @@
     get("clock").textContent = time.toFixed(1) + " s";
     get("scene").textContent =
       time < 2
-        ? "Centre dialogue"
+        ? stereo
+          ? "Dialogue at L and R"
+          : "Centre dialogue"
         : time < 4
-          ? "Rain overhead right"
+          ? elevated
+            ? "Rain overhead right"
+            : stereo
+              ? "Rain at L"
+              : "Rain at Rs"
           : time < 9
-            ? "Rain at R and Tfr"
+            ? elevated
+              ? "Rain at R and Rtf"
+              : stereo
+                ? "Rain at L and R"
+                : "Rain at R and Rs"
             : time < 11.5
               ? "Rain fading"
               : "Silence";
@@ -179,8 +215,7 @@
   };
   get("mode").onchange = draw;
   get("reset").onclick = () => {
-    yaw = 0.28;
-    tilt = 0.52;
+    resetView();
     draw();
   };
   get("size").onclick = () => {
@@ -198,7 +233,7 @@
   canvas.onpointermove = (e) => {
     if (!drag) return;
     yaw = drag[2] + (e.clientX - drag[0]) * 0.009;
-    tilt = clamp(drag[3] + (e.clientY - drag[1]) * 0.009, 0.12, 1.45);
+    tilt = clamp(drag[3] + (e.clientY - drag[1]) * 0.009, 0.12, Math.PI / 2);
     draw();
   };
   canvas.onlostpointercapture = () => {
@@ -211,10 +246,11 @@
     tilt = clamp(
       tilt + (Number(e.key === "ArrowUp") - Number(e.key === "ArrowDown")) * 0.12,
       0.12,
-      1.45
+      Math.PI / 2
     );
     draw();
   };
+  get("layout").onchange = selectLayout;
+  selectLayout();
   new ResizeObserver(draw).observe(canvas);
-  draw();
 })();
