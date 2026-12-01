@@ -166,6 +166,15 @@ windows-sys = { version = "0.61", features = [
   "Win32_UI_WindowsAndMessaging",
 ] }
 
+# Unoptimised, the analysis thread cannot keep up with a source of many channels and drops audio
+# (12 channels at 48 kHz: about four chunks in ten). Level 1 keeps debug assertions and line numbers.
+[profile.dev]
+opt-level = 1
+
+# Two DSP tests compare spectra exactly, down to a noise floor that optimisation rounds otherwise.
+[profile.test]
+opt-level = 0
+
 # Size-focused release profile (the Tauri template defaults this project was missing).
 # opt-level stays at the default 3: the DSP hot path should keep full speed optimization.
 [profile.release]
