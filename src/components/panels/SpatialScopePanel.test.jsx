@@ -11,7 +11,7 @@ import { SpatialScopePanel } from "./SpatialScopePanel.jsx";
 it("separates the overlays, planar rotation and Snapshot gestures", () => {
   const captureCurrentSnapshot = vi.fn();
   const setSelectedOffset = vi.fn();
-  const row = { timestampMs: 1000, spatialBands: new Uint8Array(80) };
+  const row = { timestampMs: 1000, spatialBands: new Uint8Array(240) };
   row.spatialBands[6] = 180;
   const tree = (panelControls) => (
     <FrameDataProvider
@@ -37,10 +37,12 @@ it("separates the overlays, planar rotation and Snapshot gestures", () => {
   const grid = () => plot.querySelector("polygon").getAttribute("points");
   const top = grid();
   expect(view.container.querySelector("circle")).toBeNull();
-  expect(plot.querySelector("polygon[fill-opacity]")).toBeNull();
+  expect(plot.querySelector("path[transform]")).toBeNull();
   view.rerender(tree({ spatialScopeFrequencyBands: true, spatialScopeEnergyCenters: true }));
   expect(grid()).toBe(top);
-  expect(plot.querySelectorAll("polygon[fill-opacity]")).toHaveLength(1);
+  const profiles = plot.querySelectorAll("path[transform]");
+  expect(profiles).toHaveLength(1);
+  expect(profiles[0].getAttribute("d")).toMatch(/^M[1-9][\d.]*,0 L[\d.]+,[\d.]+.* Z$/);
   expect(view.container.querySelectorAll("circle")).toHaveLength(1);
   view.rerender(tree({ spatialScopeView: "spatial" }));
   const oblique = grid();

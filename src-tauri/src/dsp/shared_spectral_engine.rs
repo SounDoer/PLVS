@@ -607,9 +607,25 @@ fn consume_stereo_map_input(
   state.consume_counts[resolution_index(fft_size).expect("known resolution")] += 1;
 }
 
+const SPATIAL_BAND_COUNT: usize = 30;
+
+// Third-octave centres are anchored at 1 kHz (band 16). Include the
+// 20 Hz and 20 kHz endpoints in the first and last frequency ranges.
+fn spatial_band_edges(sample_rate: f64) -> [usize; SPATIAL_BAND_COUNT + 1] {
+  std::array::from_fn(|i| {
+    let hz = match i {
+      0 => 20.0,
+      SPATIAL_BAND_COUNT => 20_000.0,
+      _ => 1000.0 * 2.0_f64.powf((i as f64 - 16.5) / 3.0),
+    };
+    ((hz * FFT_MID as f64 / sample_rate).ceil() as usize).min(FFT_MID / 2 + 1)
+  })
+}
+
 /// Owns request-keyed consumers and overlaps transform topologies until an atomic handoff.
 pub(crate) struct SharedSpectralRuntime {
   sample_rate: f64,
+  spatial_band_edges: [usize; SPATIAL_BAND_COUNT + 1],
   engine: SharedSpectralEngine,
   current_plan: SpectralPlan,
   desired_streams: Vec<TransformStreamId>,
@@ -626,6 +642,7 @@ impl SharedSpectralRuntime {
   pub(crate) fn new(sample_rate: f64) -> Self {
     Self {
       sample_rate,
+      spatial_band_edges: spatial_band_edges(sample_rate),
       engine: SharedSpectralEngine::new(),
       current_plan: SpectralPlan {
         streams: Vec::new(),
@@ -881,7 +898,7 @@ impl SharedSpectralRuntime {
   /// Use the most recent shared, windowed FFT for each physical channel. Only the
   /// compact row survives the checkpoint. Zero is reserved for absent history rows.
   pub(crate) fn spatial_frequency_bands(&self, channels: usize) -> Vec<u8> {
-    let mut row = Vec::with_capacity(channels * 10);
+    let mut row = Vec::with_capacity(channels * SPATIAL_BAND_COUNT);
     for channel in 0..channels {
       let Some(frame) = self
         .engine
@@ -891,16 +908,9 @@ impl SharedSpectralRuntime {
       else {
         return Vec::new();
       };
-      let bin_hz = self.sample_rate / frame.fft_size as f64;
-      for band in 0..10 {
-        let low = 20.0 * f64::from(1 << band);
-        let high = (low * 2.0).min(20_000.0);
-        let start = (low / bin_hz).ceil() as usize;
-        let end = ((high / bin_hz).ceil() as usize).min(frame.bins.len());
-        let sum: f64 = frame
-          .bins
-          .get(start..end)
-          .unwrap_or_default()
+      for pair in self.spatial_band_edges.windows(2) {
+        let (start, end) = (pair[0], pair[1]);
+        let sum: f64 = frame.bins[start..end]
           .iter()
           .map(|b| f64::from(b.norm_sqr()))
           .sum();
@@ -1892,15 +1902,16 @@ mod tests {
         let phase = std::f64::consts::TAU * i as f64 / 48_000.0;
         [
           ((phase * 1000.0).sin() * 0.5 + (phase * 6000.0).sin() * 0.125) as f32,
-          0.0,
+          ((phase * 800.0).sin() * 0.5) as f32,
         ]
       })
       .collect();
     runtime.push_interleaved(&pcm, 2);
     let row = runtime.spatial_frequency_bands(2);
-    assert_eq!(row.len(), 20);
-    assert!(row[10..].iter().all(|v| *v == 1));
-    for (index, expected) in [(5, -9.03), (8, -21.07)] {
+    assert_eq!(row.len(), 60);
+    assert!(row[15] < row[16]);
+    assert!(row[45] > row[46]);
+    for (index, expected) in [(16, -9.03), (24, -21.07), (45, -9.03)] {
       let db = (f64::from(row[index]) - 1.0) * 84.0 / 254.0 - 84.0;
       assert!((db - expected).abs() < 0.3, "{index}: {db}");
     }

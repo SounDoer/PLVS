@@ -1,7 +1,7 @@
 import { VISUAL_HISTORY_CHUNK_ROWS } from "./historyChunkConfig.js";
 import { ChunkedHistorySlab, FrozenChunkedHistory, baseChunk } from "./ChunkedHistorySlab.js";
 
-export const SPATIAL_BAND_COUNT = 10;
+export const SPATIAL_BAND_COUNT = 30;
 
 const FIELDS = [
   "waveformMin",

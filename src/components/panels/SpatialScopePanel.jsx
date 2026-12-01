@@ -1,4 +1,5 @@
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { SPECTRUM_FILL_TOP, SPECTRUM_FILL_BOTTOM } from "../../lib/chartFill.js";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
 import {
   useFrameData,
@@ -13,20 +14,39 @@ import { nearestTimestampIndex } from "../../lib/snapshotResolve.js";
 import { rowAt } from "../../lib/historyRow.js";
 import { SPATIAL_BAND_COUNT } from "../../lib/WaveformVisualHistorySlab.js";
 
-// Band centres are equally spaced in octaves. Width is proportional to the
-// encoded dB level; polygon edges interpolate only between measured bands.
+// Same 1 kHz anchor as the analyser. Put the end bands at the
+// logarithmic midpoints of their clipped 20 Hz and 20 kHz ranges.
+const bandPositions = Array.from({ length: SPATIAL_BAND_COUNT }, (_, index) => {
+  const edge = (offset) =>
+    Math.log((1000 * 2 ** ((index - 16 + offset) / 3)) / 20) / Math.log(1000);
+  return ((index === 0 ? 0 : edge(-0.5)) + (index === SPATIAL_BAND_COUNT - 1 ? 1 : edge(0.5))) / 2;
+});
+
 function bandProfile(bands, channelIndex, length) {
-  const edge = [];
-  let visible = false;
-  for (let i = 0; i < SPATIAL_BAND_COUNT; i++) {
-    const width = (Math.max(0, bands[channelIndex * SPATIAL_BAND_COUNT + i] - 1) / 254) * 1.35;
-    if (width > 0) visible = true;
-    edge.push([((i + 0.5) * length) / SPATIAL_BAND_COUNT, width]);
+  if (length < 0.01) return "";
+  const shapes = [];
+  let edge = [];
+  let previous = 0;
+  for (let i = 0; i <= SPATIAL_BAND_COUNT; i++) {
+    const x = i === SPATIAL_BAND_COUNT ? length : bandPositions[i] * length;
+    const width =
+      i === SPATIAL_BAND_COUNT
+        ? 0
+        : (Math.max(0, bands[channelIndex * SPATIAL_BAND_COUNT + i] - 1) / 254) * 1.35;
+    if (width > 0) {
+      if (!edge.length) edge.push([previous, 0]);
+      edge.push([x, width]);
+    } else if (edge.length) {
+      const opposite = edge
+        .slice(1)
+        .reverse()
+        .map(([px, py]) => [px, -py]);
+      shapes.push("M" + [...edge, [x, 0], ...opposite].map((p) => p.join(",")).join(" L") + " Z");
+      edge = [];
+    }
+    previous = x;
   }
-  if (!visible || length < 0.01) return null;
-  return [[0, 0], ...edge, [length, 0], ...edge.reverse().map(([x, y]) => [x, -y])]
-    .map((point) => point.join(","))
-    .join(" ");
+  return shapes.join(" ");
 }
 
 function SpatialPlot({
@@ -34,6 +54,7 @@ function SpatialPlot({
   showAxes,
   elevated,
   energyCenters,
+  snapshot,
   bands,
   layered,
   onSnapshot,
@@ -56,6 +77,54 @@ function SpatialPlot({
     ];
   };
   const centre = project([0, 0, 0]);
+  const labelSvg = useRef(null);
+  const [labelMetrics, setLabelMetrics] = useState({ size: 320, font: 12 });
+  useLayoutEffect(() => {
+    const svg = labelSvg.current;
+    if (!svg || typeof ResizeObserver !== "function") return;
+    const measure = () =>
+      setLabelMetrics({
+        size: svg.getBoundingClientRect().width || 320,
+        font: parseFloat(getComputedStyle(svg).fontSize) || 12,
+      });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, []);
+  const labels = [];
+  if (showAxes) {
+    const em = (100 * labelMetrics.font) / labelMetrics.size;
+    for (const ch of field.channels) {
+      const [x, y] = project(ch.vector);
+      const bedCenter = ch.upper && !layered ? project([0, Math.SQRT1_2, 0]) : centre;
+      let angle = Math.atan2(y - bedCenter[1], x - bedCenter[0]);
+      const distance = Math.hypot(x - bedCenter[0], y - bedCenter[1]);
+      if (distance < 0.001) angle = -Math.PI / 2;
+      const radius = (distance || 39) + em * 1.15;
+      // Try nearby positions along the rim only when projected labels collide.
+      let position;
+      for (const step of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6]) {
+        const a = angle + (step * em) / radius;
+        const width = (ch.label.length * 0.65 + 0.25) * em;
+        position = {
+          label: ch.label,
+          x: Math.max(width / 2, Math.min(100 - width / 2, bedCenter[0] + radius * Math.cos(a))),
+          y: Math.max(em / 2, Math.min(100 - em / 2, bedCenter[1] + radius * Math.sin(a))),
+          width,
+        };
+        if (
+          labels.every(
+            (other) =>
+              Math.abs(other.x - position.x) >= (width + other.width) / 2 ||
+              Math.abs(other.y - position.y) >= em * 1.1
+          )
+        )
+          break;
+      }
+      labels.push(position);
+    }
+  }
 
   const separateCentre =
     field.channels.some((ch) => ch.label === "L") && field.channels.some((ch) => ch.label === "R")
@@ -132,6 +201,14 @@ function SpatialPlot({
           const contour =
             separateCentre && !upper ? group.filter((ch) => ch !== separateCentre) : group;
           const points = contour.map((ch) => project(ch.vector, ch.radius).join(",")).join(" ");
+          const gradientId = plotId + (upper ? "-upper-fill" : "-main-fill");
+          const ink = upper
+            ? snapshot
+              ? "var(--ui-spectrum-secondary-snap)"
+              : "var(--ui-spectrum-secondary)"
+            : snapshot
+              ? "var(--ui-spectrum-primary-snap)"
+              : "var(--ui-spectrum-primary)";
           const clipId = plotId + (upper ? "-upper" : "-main");
           const clipToContour = contour.length >= 3;
           const lone =
@@ -140,6 +217,15 @@ function SpatialPlot({
             project(contour[0].vector, contour[0].radius);
           return (
             <g key={String(upper)}>
+              {bands && (
+                <defs>
+                  <linearGradient id={gradientId} x1="0%" x2="0%" y1="0%" y2="100%">
+                    <stop offset="0%" stopColor={ink} stopOpacity={SPECTRUM_FILL_TOP} />
+                    <stop offset="50%" stopColor={ink} stopOpacity={SPECTRUM_FILL_BOTTOM} />
+                    <stop offset="100%" stopColor={ink} stopOpacity={SPECTRUM_FILL_TOP} />
+                  </linearGradient>
+                </defs>
+              )}
               {clipToContour && (
                 <defs>
                   <clipPath id={clipId}>
@@ -179,15 +265,19 @@ function SpatialPlot({
                   const [x, y] = project(ch.vector);
                   const dx = x - centre[0];
                   const dy = y - centre[1];
-                  const points = bandProfile(bands, ch.channelIndex, Math.hypot(dx, dy));
+                  const path = bandProfile(bands, ch.channelIndex, Math.hypot(dx, dy));
                   return (
-                    points && (
-                      <polygon
+                    path && (
+                      <path
                         key={ch.label}
-                        points={points}
+                        d={path}
                         transform={`translate(${centre[0]} ${centre[1]}) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI})`}
-                        fill={stroke}
-                        fillOpacity="0.85"
+                        fill={`url(#${gradientId})`}
+                        stroke={ink}
+                        strokeWidth="var(--ui-spectrum-stroke-width)"
+                        strokeOpacity="0.5"
+                        strokeLinejoin="round"
+                        vectorEffect="non-scaling-stroke"
                       />
                     )
                   );
@@ -216,6 +306,7 @@ function SpatialPlot({
         })}
       </svg>
       <svg
+        ref={labelSvg}
         className="pointer-events-none absolute inset-0 size-full text-[length:var(--ui-fs-axis)]"
         aria-hidden="true"
       >
@@ -236,24 +327,18 @@ function SpatialPlot({
               />
             );
           })}
-        {showAxes &&
-          field.channels.map((ch) => {
-            const [x, y] = project(ch.vector, layered && ch.upper ? 0.93 : 1.12);
-            return (
-              <text
-                key={ch.label}
-                x={x + "%"}
-                y={y + "%"}
-                textAnchor="middle"
-                dominantBaseline="middle"
-                fill={
-                  layered && ch.upper ? roles["core.secondaryData"] : "var(--ui-text-annotation)"
-                }
-              >
-                {ch.label}
-              </text>
-            );
-          })}
+        {labels.map(({ label, x, y }) => (
+          <text
+            key={label}
+            x={x + "%"}
+            y={y + "%"}
+            textAnchor="middle"
+            dominantBaseline="middle"
+            fill="var(--ui-text-annotation)"
+          >
+            {label}
+          </text>
+        ))}
       </svg>
     </div>
   );
@@ -266,6 +351,7 @@ export function SpatialScopePanel() {
   const {
     visualWaveformHist,
     selectedMediaTimestampMs,
+    selectedOffset,
     historyChartInteractive,
     totalSamples,
     captureCurrentSnapshot,
@@ -291,6 +377,7 @@ export function SpatialScopePanel() {
       <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
         <SpatialPlot
           layered={layered}
+          snapshot={selectedOffset >= 0}
           energyCenters={panelControls?.spatialScopeEnergyCenters === true}
           onSnapshot={() => {
             if (historyChartInteractive && totalSamples > 0) captureCurrentSnapshot?.();

@@ -31,11 +31,11 @@ describe("WaveformVisualHistorySlab", () => {
     const slab = new WaveformVisualHistorySlab(capacity, 2);
     slab.push(row(0));
     expect(slab.chunkAt(0).chunk.spatialBands).toBeUndefined();
-    const bands = new Uint8Array(20).fill(1);
+    const bands = new Uint8Array(60).fill(1);
     bands[13] = 218;
     slab.push({ ...row(1), spatialBands: bands });
     const frozen = slab.freeze();
-    expect(slab.chunkAt(1).chunk.spatialBands.byteLength).toBe(capacity * 20);
+    expect(slab.chunkAt(1).chunk.spatialBands.byteLength).toBe(capacity * 60);
     for (let i = 0; i < capacity * 2; i++) slab.push(row(i));
     expect(slab.length).toBe(capacity);
     expect(slab.chunkAt(0).chunk.spatialBands).toBeUndefined();

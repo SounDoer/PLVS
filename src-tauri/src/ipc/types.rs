@@ -292,7 +292,7 @@ pub struct StereoMapVisualEntry {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VisualHistEntry {
-  /// Ten quantized band levels per monitored channel in interleaved channel order.
+  /// Thirty quantized band levels per monitored channel in interleaved channel order.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub spatial_bands: Vec<u8>,
   pub timestamp_ms: u64,

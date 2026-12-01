@@ -37,8 +37,8 @@ export const LEVEL_METER_BAR_COLOR_OPTIONS = [
 ];
 
 const SPATIAL_SCOPE_VIEW_OPTIONS = [
-  { id: "layered", label: "Layered Top" },
-  { id: "spatial", label: "Spatial" },
+  { id: "layered", label: "Top View" },
+  { id: "spatial", label: "3D View" },
 ];
 
 export const VECTORSCOPE_MODE_OPTIONS = [
