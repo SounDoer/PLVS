@@ -11,6 +11,7 @@ import { loudnessProfileEvaluate } from "../lib/loudnessProfileEvaluate.js";
 import { levelMeterFillStops } from "../lib/levelMeterColors.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import { deviceAxisTicks, deviceGrid } from "./deviceAxisTicks.js";
+import { DEFAULT_DISPLAY } from "./deviceDisplay.js";
 import { deviceHistoryWindow } from "./deviceHistoryWindow.js";
 import { spectrogramDeviceControls } from "./deviceSpectrogram.js";
 import { spectrumDeviceControls } from "./deviceSpectrum.js";
@@ -199,13 +200,14 @@ export function loudnessDeviceControls(
  *   revision: number,
  *   resolveColor: (css: string) => number,
  *   channelLabels: string[],
- *   layout: { layout: object, panels: { id: number, panelId: string, moduleId: string, title: string }[] } | { error: string },
+ *   layout: { layout: object, panels: { id: number, panelId: string, moduleId: string, title: string, message?: string }[] } | { error: string },
  *   getControls: (panelId: string) => object,
  *   getTimeViewport?: (panelId: string) => Record<string, any> | null,
  *   getFrequencyViewport?: (panelId: string) => Record<string, any> | null,
  *   profileDocument?: Record<string, any> | null,
  *   spectrogramInks?: { lines?: string, surface?: string, grid?: string, axisLabel?: string } | null,
  *   frameSizes?: Map<number, { width: number, height: number }> | null,
+ *   display?: import("./deviceDisplay.js").DeviceDisplay,
  *   getPublishedTicks?: (panelId: string) => import("../lib/panelAxisTicks.js").PanelAxisTicks | null,
  *   stereoMapGridColor?: string | null,
  *   stereoMapHoldColor?: string | null,
@@ -227,6 +229,7 @@ export function buildDeviceConfig({
   profileDocument = null,
   spectrogramInks = null,
   frameSizes = null,
+  display = DEFAULT_DISPLAY,
   getPublishedTicks = () => null,
   stereoMapGridColor = null,
   stereoMapHoldColor = null,
@@ -240,11 +243,19 @@ export function buildDeviceConfig({
   const theme = Object.fromEntries(
     Object.entries(THEME_ROLE_COLORS).map(([role, css]) => [role, resolveColor(css)])
   );
-  const base = { type: "config", revision, theme, channels: channelLabels.slice(0, 16), notice };
+  const base = {
+    type: "config",
+    revision,
+    theme,
+    channels: channelLabels.slice(0, display.limits.maxChannels),
+    notice,
+  };
   if ("error" in layout) {
     return { ...base, layout: null, panels: [], layoutError: layout.error };
   }
-  const panels = layout.panels.map(({ id, panelId, moduleId, title }) => {
+  const panels = layout.panels.map(({ id, panelId, moduleId, title, message }) => {
+    // Nothing is sent for a panel the display cannot draw but why.
+    if (message) return { id, module: moduleId, title, message, controls: {} };
     let controls = {};
     if (moduleId === "levelMeter") {
       controls = levelMeterDeviceControls(getControls(panelId), profileDocument, resolveColor);
@@ -306,7 +317,8 @@ export function buildDeviceConfig({
         frameSizes?.get(id),
         getControls(panelId),
         channelLabels,
-        published
+        published,
+        display
       ),
     };
     const { grid } = deviceGrid(moduleId, controls, getControls(panelId), published);

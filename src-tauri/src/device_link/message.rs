@@ -70,6 +70,18 @@ pub struct Hello {
   pub max_children: Option<u64>,
   /// The longest message the display joins from Parts; absent from firmware that cannot.
   pub max_message: Option<u64>,
+  /// The panel area below the Header, and the gap between panels, in pixels.
+  pub body: Option<[u64; 2]>,
+  pub gap: Option<u64>,
+  /// From a panel's frame to its plot (left, top, right, bottom), by kind of panel.
+  pub insets: BTreeMap<String, [u64; 4]>,
+  /// Axis labels: a character's width and a line's height, in pixels.
+  pub label: Option<[u64; 2]>,
+  /// What the link may send: bytes a second, and bytes at once.
+  pub link: Option<[u64; 2]>,
+  /// Panels of one module the display draws, and channels of one, where fewer than the limits.
+  pub module_panels: Option<BTreeMap<String, u64>>,
+  pub module_channels: Option<BTreeMap<String, u64>>,
   /// Frames received intact and damaged since the display booted; small after a restart.
   pub frames: Option<[u64; 2]>,
 }
@@ -550,6 +562,25 @@ fn text(value: Option<&Value>) -> String {
     .to_owned()
 }
 
+fn uints<const N: usize>(value: Option<&Value>) -> Option<[u64; N]> {
+  let items = value?.as_array()?;
+  let numbers: Vec<u64> = items.iter().map_while(|item| uint(Some(item))).collect();
+  numbers.try_into().ok()
+}
+
+/// A text-keyed map; entries whose value does not read are left out.
+fn text_map<T>(
+  value: Option<&Value>,
+  read: impl Fn(Option<&Value>) -> Option<T>,
+) -> Option<BTreeMap<String, T>> {
+  let entries = value?.as_map()?.iter();
+  Some(
+    entries
+      .filter_map(|(k, v)| Some((k.as_text()?.to_owned(), read(Some(v))?)))
+      .collect(),
+  )
+}
+
 /// Decodes an envelope; `None` if it is not a map with an integer type.
 pub fn decode(bytes: &[u8]) -> Option<Envelope> {
   let root: Value = ciborium::from_reader(bytes).ok()?;
@@ -585,6 +616,13 @@ pub fn parse_hello(body: &Value) -> Hello {
     max_nodes: uint(field(body, 9)),
     max_children: uint(field(body, 10)),
     max_message: uint(field(body, 11)),
+    body: uints(field(body, 12)),
+    gap: uint(field(body, 13)),
+    insets: text_map(field(body, 14), uints::<4>).unwrap_or_default(),
+    label: uints(field(body, 15)),
+    link: uints(field(body, 16)),
+    module_panels: text_map(field(body, 17), uint),
+    module_channels: text_map(field(body, 18), uint),
     frames: field(body, 8)
       .and_then(Value::as_array)
       .and_then(|items| Some([uint(items.first())?, uint(items.get(1))?])),
@@ -856,6 +894,43 @@ mod tests {
   }
 
   #[test]
+  fn reads_the_geometry_budget_and_limits_a_hello_reports() {
+    let ints = |values: &[u64]| Value::Array(values.iter().map(|v| int(*v)).collect());
+    let entry = |name: &str, value: Value| (Value::Text(name.into()), value);
+    let parsed = parse_hello(&int_map(vec![
+      (0, int(1)),
+      (12, ints(&[784, 416])),
+      (13, int(4)),
+      (
+        14,
+        Value::Map(vec![
+          entry("chart", ints(&[40, 34, 12, 22])),
+          entry("short", ints(&[1, 2])),
+          entry("text", Value::Text("no".into())),
+        ]),
+      ),
+      (15, ints(&[7, 14])),
+      (16, ints(&[200_000, 12_000])),
+      (
+        17,
+        Value::Map(vec![entry("waveform", int(4)), entry("bad", Value::Null)]),
+      ),
+      (18, Value::Map(vec![entry("waveform", int(8))])),
+    ]));
+    assert_eq!(parsed.body, Some([784, 416]));
+    assert_eq!(parsed.gap, Some(4));
+    assert_eq!(
+      parsed.insets,
+      BTreeMap::from([("chart".to_owned(), [40, 34, 12, 22])])
+    );
+    assert_eq!(parsed.label, Some([7, 14]));
+    assert_eq!(parsed.link, Some([200_000, 12_000]));
+    let one = |count| Some(BTreeMap::from([("waveform".to_owned(), count)]));
+    assert_eq!(parsed.module_panels, one(4));
+    assert_eq!(parsed.module_channels, one(8));
+  }
+
+  #[test]
   fn reads_hello_status_and_actions() {
     let hello = int_map(vec![
       (0, int(1)),
@@ -879,6 +954,9 @@ mod tests {
     );
     assert_eq!(parsed.max_message, Some(65_536));
     assert_eq!(parsed.max_channels, None);
+    // Firmware from before it reported its geometry.
+    assert_eq!((parsed.body, parsed.gap, parsed.link), (None, None, None));
+    assert!(parsed.insets.is_empty() && parsed.module_panels.is_none());
     let status = |pairs| parse_device_status(&int_map(pairs)).config_revision;
     assert_eq!(status(vec![(0, int(1)), (5, int(7))]), Some(7));
     assert_eq!(status(vec![(0, int(1))]), None);

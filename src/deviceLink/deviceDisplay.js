@@ -1,0 +1,93 @@
+/**
+ * What the connected display reports about itself in Hello (docs/device-protocol.md): its layout
+ * limits, its geometry and what each module can draw. PLVS prepares ticks, columns and layouts for
+ * these, so no display's sizes are built in; `DEFAULT_DISPLAY` is what firmware from before it
+ * reported them draws with.
+ */
+
+/**
+ * @typedef {[number, number, number, number]} Insets left, top, right, bottom
+ * @typedef {{
+ *   limits: { maxPanels: number, maxNodes: number, maxChildren: number, maxChannels: number },
+ *   body: { width: number, height: number },
+ *   gap: number,
+ *   insets: { chart: Insets, meterVertical: Insets, meterHorizontal: Insets },
+ *   label: { charWidth: number, lineHeight: number },
+ *   modulePanels: Record<string, number>,
+ *   moduleChannels: Record<string, number>,
+ * }} DeviceDisplay
+ */
+
+/** @type {Readonly<DeviceDisplay>} */
+export const DEFAULT_DISPLAY = Object.freeze({
+  limits: Object.freeze({ maxPanels: 8, maxNodes: 16, maxChildren: 4, maxChannels: 16 }),
+  // 800×480, a 56 px Header, 4 px gaps and 8 px margins.
+  body: Object.freeze({ width: 784, height: 416 }),
+  gap: 4,
+  insets: Object.freeze({
+    chart: /** @type {Insets} */ ([40, 34, 12, 22]),
+    meterVertical: /** @type {Insets} */ ([40, 34, 12, 28]),
+    meterHorizontal: /** @type {Insets} */ ([36, 34, 12, 24]),
+  }),
+  label: Object.freeze({ charWidth: 7, lineHeight: 14 }),
+  /** Panels of one module it draws, where fewer than `maxPanels`. */
+  modulePanels: Object.freeze({}),
+  /** Channels a module draws, where fewer than `maxChannels`. */
+  moduleChannels: Object.freeze({ waveform: 8 }),
+});
+
+const positive = (value) => Number.isInteger(value) && value > 0;
+const size = (value) =>
+  Array.isArray(value) && value.length === 2 && value.every(positive) ? value : null;
+const insets = (value) =>
+  Array.isArray(value) && value.length === 4 && value.every((v) => Number.isInteger(v) && v >= 0)
+    ? /** @type {Insets} */ (value)
+    : null;
+
+function counts(value, fallback) {
+  if (!value || typeof value !== "object") return fallback;
+  return Object.fromEntries(Object.entries(value).filter(([, count]) => positive(count)));
+}
+
+/**
+ * The display behind a Hello; whatever it does not report, or reports unusably, is the default.
+ * @param {Record<string, any> | null | undefined} hello as Rust passes it on
+ * @returns {DeviceDisplay}
+ */
+export function displayFromHello(hello) {
+  const base = DEFAULT_DISPLAY;
+  const limit = (key) => (positive(hello?.[key]) ? hello[key] : base.limits[key]);
+  const body = size(hello?.body);
+  const label = size(hello?.label);
+  const inset = (key) => insets(hello?.insets?.[key]) ?? base.insets[key];
+  return {
+    limits: {
+      maxPanels: limit("maxPanels"),
+      maxNodes: limit("maxNodes"),
+      maxChildren: limit("maxChildren"),
+      maxChannels: limit("maxChannels"),
+    },
+    body: body ? { width: body[0], height: body[1] } : base.body,
+    gap: Number.isInteger(hello?.gap) && hello.gap >= 0 ? hello.gap : base.gap,
+    insets: {
+      chart: inset("chart"),
+      meterVertical: inset("meterVertical"),
+      meterHorizontal: inset("meterHorizontal"),
+    },
+    label: label ? { charWidth: label[0], lineHeight: label[1] } : base.label,
+    modulePanels: counts(hello?.modulePanels, base.modulePanels),
+    moduleChannels: counts(hello?.moduleChannels, base.moduleChannels),
+  };
+}
+
+/** Pixels an inset takes off a frame's width and height. */
+export const insetWidth = (/** @type {Insets} */ [left, , right]) => left + right;
+export const insetHeight = (/** @type {Insets} */ [, top, , bottom]) => top + bottom;
+
+/** The most channels of a module the display draws. */
+export function displayChannels(display, moduleId) {
+  return Math.min(
+    display.limits.maxChannels,
+    display.moduleChannels[moduleId] ?? display.limits.maxChannels
+  );
+}

@@ -28,18 +28,21 @@ const KEEP_ALIVE_AFTER: Duration = Duration::from_millis(200);
 const DEVICE_TIMEOUT: Duration = Duration::from_secs(3);
 const RETRY_AFTER: Duration = Duration::from_secs(1);
 const READ_TIMEOUT: Duration = Duration::from_millis(5);
-/// Between History messages: about 210 KiB/s, below what the display reliably receives
-/// (PLVS-Hardware experiment 04). Its USB receive path drops overflow silently.
-const HISTORY_PACE: Duration = Duration::from_millis(15);
-/// What the link sends at most, in bytes a second, all messages together: below what the display
-/// reliably receives (about 250 KiB/s, PLVS-Hardware experiment 04), whose USB receive path drops
-/// overflow silently. Without one budget, a history backfill paced on its own plus the heavy
-/// panels' frames overflowed it, and the backfill rows lost there left lasting gaps.
-const LINK_BYTES_PER_SEC: f64 = 200_000.0;
-/// How far the budget may build up while the link is quiet.
-const LINK_BURST_BYTES: f64 = 12_000.0;
+/// What the link sends at most, in bytes a second, all messages together, to a display that does
+/// not report it: below what the first board reliably receives (about 250 KiB/s, PLVS-Hardware
+/// experiment 04), whose USB receive path drops overflow silently. Without one budget, a history
+/// backfill paced on its own plus the heavy panels' frames overflowed it, and the backfill rows lost
+/// there left lasting gaps.
+const DEFAULT_BYTES_PER_SEC: f64 = 200_000.0;
+/// How far the budget may build up while the link is quiet, likewise. Also the least taken from a
+/// display: a frame and the backfill's headroom must fit.
+const DEFAULT_BURST_BYTES: f64 = 12_000.0;
+/// The slowest budget taken from a display; readings alone need about this much.
+const MIN_BYTES_PER_SEC: f64 = 20_000.0;
 /// Budget a backfill leaves untouched, so the next frame of every panel still fits.
 const BACKFILL_HEADROOM_BYTES: f64 = 6_000.0;
+/// Between paced messages (History, PanelRows, Parts): the budget's rate for messages this long.
+const PACED_MESSAGE_BYTES: f64 = 3_000.0;
 /// How often the log records the display's receive and redraw rates.
 const STATUS_LOG_EVERY: Duration = Duration::from_secs(5);
 
@@ -135,6 +138,44 @@ fn connection_id() -> u64 {
   u64::from(u32::from_le_bytes(bytes)).max(1)
 }
 
+/// Bytes the link may still send now; may go negative after a message that cannot wait.
+struct Budget {
+  bytes_per_sec: f64,
+  burst: f64,
+  left: f64,
+  at: Instant,
+}
+
+impl Budget {
+  /// The budget a Hello reports, or the default.
+  fn new(link: Option<[u64; 2]>) -> Self {
+    let (rate, burst) = match link {
+      Some([rate, burst]) => (
+        (rate as f64).max(MIN_BYTES_PER_SEC),
+        (burst as f64).max(DEFAULT_BURST_BYTES),
+      ),
+      None => (DEFAULT_BYTES_PER_SEC, DEFAULT_BURST_BYTES),
+    };
+    Budget {
+      bytes_per_sec: rate,
+      burst,
+      left: burst,
+      at: Instant::now(),
+    }
+  }
+
+  fn refill(&mut self, now: Instant) -> f64 {
+    let earned = now.duration_since(self.at).as_secs_f64() * self.bytes_per_sec;
+    self.left = (self.left + earned).min(self.burst);
+    self.at = now;
+    self.left
+  }
+
+  fn pace(&self) -> Duration {
+    Duration::from_secs_f64(PACED_MESSAGE_BYTES / self.bytes_per_sec)
+  }
+}
+
 struct Session {
   port: Box<dyn SerialPort>,
   port_name: String,
@@ -156,10 +197,7 @@ struct Session {
   last_history: Instant,
   /// The last DeviceStatus logged, and when: frames are counted since the display booted.
   logged_status: Option<(Instant, message::DeviceStatus)>,
-  /// Bytes the link may still send now, refilled at LINK_BYTES_PER_SEC; may go negative after a
-  /// message that cannot wait.
-  budget: f64,
-  budget_at: Instant,
+  budget: Budget,
 }
 
 enum End {
@@ -180,17 +218,13 @@ impl Session {
       .write_all(bytes)
       .map_err(|e| format!("write failed: {e}"))?;
     self.last_sent = Instant::now();
-    self.budget -= bytes.len() as f64;
+    self.budget.left -= bytes.len() as f64;
     Ok(())
   }
 
   /// The budget available now.
   fn refill(&mut self) -> f64 {
-    let now = Instant::now();
-    let earned = now.duration_since(self.budget_at).as_secs_f64() * LINK_BYTES_PER_SEC;
-    self.budget = (self.budget + earned).min(LINK_BURST_BYTES);
-    self.budget_at = now;
-    self.budget
+    self.budget.refill(Instant::now())
   }
 
   fn handle(&mut self, bytes: &[u8], sink: &dyn Sink) -> Result<(), String> {
@@ -211,11 +245,13 @@ impl Session {
       }
       // A Hello while connected means the device restarted: start a new connection.
       log::info!(
-        "device link: connected to {} (firmware {}, {} a Hello while connected; frames since boot {:?})",
+        "device link: connected to {} (firmware {}, {} a Hello while connected; frames since boot {:?}, body {:?}, budget {:?})",
         self.port_name,
         hello.firmware,
         if self.conn.is_some() { "after" } else { "not after" },
-        hello.frames
+        hello.frames,
+        hello.body,
+        hello.link
       );
       let conn = connection_id();
       self.conn = Some(conn);
@@ -224,6 +260,7 @@ impl Session {
       self.history.clear();
       self.backfill.clear();
       self.max_message = hello.max_message;
+      self.budget = Budget::new(hello.link);
       self.config = None;
       self.last_received = Instant::now();
       self.write(kind::WELCOME, None, message::welcome(conn, &self.host))?;
@@ -376,7 +413,7 @@ impl Session {
         std::thread::sleep(READ_TIMEOUT);
       }
       self.write_frame(&bytes)?;
-      std::thread::sleep(HISTORY_PACE);
+      std::thread::sleep(self.budget.pace());
     }
     Ok(())
   }
@@ -432,7 +469,7 @@ impl Session {
     let Some(conn) = self.conn else {
       return Ok(());
     };
-    if self.last_history.elapsed() < HISTORY_PACE {
+    if self.last_history.elapsed() < self.budget.pace() {
       return Ok(());
     }
     // Waits for the budget rather than overflowing the display: these rows are sent once.
@@ -576,8 +613,7 @@ pub fn run(serial: Option<String>, host: String, commands: Receiver<Command>, si
       backfill: VecDeque::new(),
       last_history: Instant::now(),
       logged_status: None,
-      budget: LINK_BURST_BYTES,
-      budget_at: Instant::now(),
+      budget: Budget::new(None),
     };
     match session.run(&commands, sink.as_ref()) {
       End::Stop => return,
@@ -589,5 +625,32 @@ pub fn run(serial: Option<String>, host: String, commands: Receiver<Command>, si
         }
       }
     }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn the_budget_follows_what_the_display_reports() {
+    let start = Instant::now();
+    let after = |budget: &mut Budget, ms| {
+      budget.at = start;
+      budget.left = 0.0;
+      budget.refill(start + Duration::from_millis(ms))
+    };
+    let mut default = Budget::new(None);
+    assert_eq!(after(&mut default, 10), 2_000.0);
+    assert_eq!(after(&mut default, 10_000), DEFAULT_BURST_BYTES);
+    assert_eq!(default.pace(), Duration::from_millis(15));
+
+    let mut fast = Budget::new(Some([800_000, 50_000]));
+    assert_eq!(after(&mut fast, 10), 8_000.0);
+    assert_eq!(after(&mut fast, 10_000), 50_000.0);
+
+    // A useless report must not stop the link: a frame always fits the burst.
+    let mut none = Budget::new(Some([0, 0]));
+    assert!(after(&mut none, 10_000) >= 4096.0 + BACKFILL_HEADROOM_BYTES);
   }
 }

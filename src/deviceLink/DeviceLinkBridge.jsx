@@ -11,7 +11,8 @@ import { resolveAxisViewport } from "../workspace/axisViewports.js";
 import { MODULE_CATALOG } from "../workspace/moduleCatalog.js";
 import { getPanelControls } from "../workspace/panelControlInstances.js";
 import { useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
-import { CHART_INSET_X, CHART_INSET_Y, deviceTimeExtent } from "./deviceAxisTicks.js";
+import { deviceChartPlot, deviceTimeExtent } from "./deviceAxisTicks.js";
+import { DEFAULT_DISPLAY, displayChannels, displayFromHello } from "./deviceDisplay.js";
 import { buildDeviceLayout, deviceFrameSizes } from "./deviceLayout.js";
 import {
   getDeviceLinkInfo,
@@ -132,7 +133,8 @@ export function DeviceLinkBridge() {
   // The Spectrogram's intensity palette, as its panel resolves it.
   const spectrogramTheme = useResolvedTheme(selectSpectrogramCanvasTheme);
 
-  const limitsRef = useRef({});
+  // What the display reported of itself: its limits, geometry and what each module draws.
+  const displayRef = useRef(DEFAULT_DISPLAY);
   const enabledRef = useRef(false);
   const connectedRef = useRef(false);
   const configRevisionRef = useRef(0);
@@ -280,11 +282,15 @@ export function DeviceLinkBridge() {
       width: window.innerWidth,
       height: window.innerHeight,
       dividerPx: UI_PREFERENCES.layout.shell.gapRem.base * remPx,
-      limits: limitsRef.current,
+      limits: displayRef.current.limits,
+      modulePanels: displayRef.current.modulePanels,
       moduleTitle,
     });
-    layoutPanelsRef.current = "error" in layout ? [] : layout.panels;
-    const frameSizes = "error" in layout ? new Map() : deviceFrameSizes(layout.layout);
+    // The panels that take content: not those the display cannot draw.
+    layoutPanelsRef.current =
+      "error" in layout ? [] : layout.panels.filter((panel) => !panel.message);
+    const frameSizes =
+      "error" in layout ? new Map() : deviceFrameSizes(layout.layout, displayRef.current);
     frameSizesRef.current = frameSizes;
     const config = buildDeviceConfig({
       revision: configRevisionRef.current,
@@ -297,6 +303,7 @@ export function DeviceLinkBridge() {
       profileDocument: now.profileDocument,
       spectrogramInks: now.spectrogramInks,
       frameSizes,
+      display: displayRef.current,
       // The ticks each desktop panel shows, for the display to show the same ones.
       getPublishedTicks: getPanelAxisTicks,
       // Stereo Map's grid colour is a canvas role with no CSS variable.
@@ -319,15 +326,16 @@ export function DeviceLinkBridge() {
         ]);
       })
     );
-    spectrogramStreamsRef.current.keep(
-      config.panels.filter(({ module }) => module === "spectrogram").map(({ id }) => id)
-    );
+    const idsOf = (moduleId) =>
+      config.panels.filter(({ module }) => module === moduleId).map(({ id }) => id);
+    spectrogramStreamsRef.current.keep(idsOf("spectrogram"));
+    waveformStreamsRef.current.keep(idsOf("waveform"));
     timeExtentsRef.current = new Map(
       config.panels.map(
         ({ id, module, controls }) =>
           /** @type {[number, number | undefined]} */ ([
             id,
-            deviceTimeExtent(module, controls, frameSizes.get(id)),
+            deviceTimeExtent(module, controls, frameSizes.get(id), displayRef.current),
           ])
       )
     );
@@ -498,6 +506,7 @@ export function DeviceLinkBridge() {
           timeViewport: resolveAxisViewport(now.workspace, panelId, "time"),
           history: now.histSourceList,
           channelCount: now.channelLabels.length,
+          maxChannels: displayChannels(displayRef.current, "waveform"),
           // The 40 ms history behind Frequency Color and Centroid, as the panel reads it.
           visualHistory: now.visualWaveformHist,
           themeColors: now.waveformThemeColors,
@@ -573,7 +582,7 @@ export function DeviceLinkBridge() {
         spectrumResultsByKey: now.displayAudio?.spectrumResultsByKey,
         holds: spectrumHoldsRef.current,
         peaks: spectrumPeaksRef.current,
-        plot: { width: size.width - CHART_INSET_X, height: size.height - CHART_INSET_Y },
+        plot: deviceChartPlot(size, displayRef.current),
         resolveSnapshot: now.resolveSpectrumSnapshot,
       });
       if (message) send(message);
@@ -611,13 +620,8 @@ export function DeviceLinkBridge() {
       unlisten = await onDeviceLinkEvent((event) => {
         if (event.state === "connected") {
           connectedRef.current = true;
-          // The display reports its own limits; PLVS does not assume this test board's.
-          const hello = event.hello ?? {};
-          limitsRef.current = {
-            ...(hello.maxPanels ? { maxPanels: hello.maxPanels } : {}),
-            ...(hello.maxNodes ? { maxNodes: hello.maxNodes } : {}),
-            ...(hello.maxChildren ? { maxChildren: hello.maxChildren } : {}),
-          };
+          // The display reports its own sizes and limits; PLVS does not assume this test board's.
+          displayRef.current = displayFromHello(event.hello);
           // A new connection starts from the full configuration and state (decision 6).
           sendConfig();
           sendState();

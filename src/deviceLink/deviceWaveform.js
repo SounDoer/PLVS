@@ -28,12 +28,11 @@ import {
   waveformFrequencyScale,
 } from "../math/spectralWaveformMath.js";
 import { sliceWaveformSubHistory } from "../math/waveformMath.js";
+import { DEFAULT_DISPLAY } from "./deviceDisplay.js";
 import { deviceHistoryWindow } from "./deviceHistoryWindow.js";
 
 /** Columns assumed when the panel's frame width is unknown. */
 const DEFAULT_COLUMNS = 600;
-/** Lanes the display draws at most. */
-export const WAVEFORM_MAX_CHANNELS = 8;
 
 /** Meter history rows whose buckets are sent again while their spectral rows may still arrive. */
 const SPECTRAL_SETTLE_ROWS = 3;
@@ -77,6 +76,11 @@ let nextEpoch = Math.floor(Date.now() / 1000) % 0x3fffffff;
 export function createWaveformStreams() {
   const streams = new Map();
   return {
+    /** Forgets panels no longer shown, whose buckets the display drops. */
+    keep(panelIds) {
+      const shown = new Set(panelIds);
+      for (const id of streams.keys()) if (!shown.has(id)) streams.delete(id);
+    },
     get(panelId, identity) {
       const previous = streams.get(panelId);
       if (previous && previous.identity === identity) return previous;
@@ -150,7 +154,8 @@ function spectralBytes({ controls, metrics, themeColors }) {
  *   timeExtent?: number,
  *   visualHistory?: any,
  *   themeColors?: Record<string, any> | null,
- * }} input `visualHistory` as the panel reads it (visualWaveformHist)
+ *   maxChannels?: number,
+ * }} input `maxChannels`: the lanes the display draws at most; `visualHistory` as the panel reads it (visualWaveformHist)
  */
 export function buildDeviceWaveformRows({
   generation,
@@ -164,6 +169,7 @@ export function buildDeviceWaveformRows({
   timeExtent = undefined,
   visualHistory = null,
   themeColors = null,
+  maxChannels = DEFAULT_DISPLAY.moduleChannels.waveform,
 }) {
   const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
   const spectral = Boolean(controls.waveformFrequencyColor || controls.waveformCentroid);
@@ -171,7 +177,7 @@ export function buildDeviceWaveformRows({
   if (total === 0) return [];
   // As the panel: at least two lanes unless the source has exactly one channel.
   const channels = Math.min(
-    WAVEFORM_MAX_CHANNELS,
+    maxChannels,
     channelCount >= 2 ? channelCount : Math.max(1, channelCount || 2)
   );
   const columns = Number.isFinite(timeExtent)

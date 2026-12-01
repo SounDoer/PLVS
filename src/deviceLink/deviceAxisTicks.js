@@ -7,23 +7,27 @@
  * another.
  *
  * Axis lengths come from each panel's frame on the display (`deviceFrameSizes`) less the plot
- * insets its firmware draws with: the chart panels (Loudness, Spectrum, Stereo Map, the 2D
- * Spectrogram) keep 40 px left, 12 px right, 34 px top and 22 px bottom; the Level Meter keeps
- * 34 px top and 28 px bottom for vertical bars, 36 px left and 12 px right for horizontal ones.
+ * insets the display reports it draws with, as do the label sizes (`deviceDisplay.js`).
  */
 import { buildAdaptiveDbTicks, buildAdaptiveFreqTicks } from "../config/scales.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import { panelOrientation } from "../math/panelOrientation.js";
 import { stereoMapYTicks } from "../math/stereoMapMath.js";
+import { DEFAULT_DISPLAY, insetHeight, insetWidth } from "./deviceDisplay.js";
 
-export const CHART_INSET_X = 40 + 12;
-export const CHART_INSET_Y = 34 + 22;
-const METER_INSET_ALONG_VERTICAL = 34 + 28;
-const METER_INSET_ALONG_HORIZONTAL = 36 + 12;
-/** The display's 12 px labels: one line of text between labels up an axis. */
-const LABEL_HEIGHT_PX = 14;
-/** About one character's width of the display's 12 px font, for labels along an axis. */
-const LABEL_CHAR_PX = 7;
+/** @typedef {import("./deviceDisplay.js").DeviceDisplay} DeviceDisplay */
+
+/**
+ * The plot of a chart panel, in display pixels.
+ * @param {{ width: number, height: number }} size the panel's frame on the display
+ * @param {Pick<DeviceDisplay, "insets">} [display]
+ */
+export function deviceChartPlot(size, display = DEFAULT_DISPLAY) {
+  return {
+    width: size.width - insetWidth(display.insets.chart),
+    height: size.height - insetHeight(display.insets.chart),
+  };
+}
 
 /**
  * Whether a history panel's time runs up or down the plot, and its values across it. The 3D
@@ -41,12 +45,12 @@ function verticalTime(moduleId, controls) {
  * @param {string} moduleId
  * @param {Record<string, any>} controls device controls (`orientation`, `mode`)
  * @param {{ width: number, height: number } | undefined} size the panel's frame on the display
+ * @param {Pick<DeviceDisplay, "insets">} [display]
  */
-export function deviceTimeExtent(moduleId, controls, size) {
+export function deviceTimeExtent(moduleId, controls, size, display = DEFAULT_DISPLAY) {
   if (!size) return undefined;
-  return verticalTime(moduleId, controls)
-    ? size.height - CHART_INSET_Y
-    : size.width - CHART_INSET_X;
+  const plot = deviceChartPlot(size, display);
+  return verticalTime(moduleId, controls) ? plot.height : plot.width;
 }
 
 /** `{v, lb}` ticks as the display reads them, value and label. */
@@ -60,11 +64,13 @@ function deviceTicks(ticks) {
  * @param {{ v: number, lb: string | number }[]} ticks
  * @param {(v: number) => number} positionPx where a tick sits along the axis
  * @param {boolean} along labels side by side along the axis (a horizontal axis) or stacked
+ * @param {{ charWidth: number, lineHeight: number }} label the display's label font
  * @param {(tick: { v: number }) => boolean} [keep]
  */
-function fitTicks(ticks, positionPx, along, keep = () => false) {
+function fitTicks(ticks, positionPx, along, label, keep = () => false) {
   if (ticks.length <= 2) return ticks;
-  const extent = (tick) => (along ? String(tick.lb).length * LABEL_CHAR_PX + 6 : LABEL_HEIGHT_PX);
+  const extent = (tick) =>
+    along ? String(tick.lb).length * label.charWidth + 6 : label.lineHeight;
   const fits = (a, b) => Math.abs(positionPx(a.v) - positionPx(b.v)) >= (extent(a) + extent(b)) / 2;
   const first = ticks[0];
   const last = ticks.at(-1);
@@ -92,6 +98,7 @@ const isZero = (tick) => tick.v === 0;
  * @param {string[]} channelLabels
  * @param {import("../lib/panelAxisTicks.js").PanelAxisTicks | null} [published] the ticks the
  *   desktop panel shows
+ * @param {Pick<DeviceDisplay, "insets" | "label">} [display]
  * @returns {{ valueTicks?: { v: number, label: string }[], freqTicks?: { v: number, label: string }[] }}
  */
 export function deviceAxisTicks(
@@ -100,32 +107,43 @@ export function deviceAxisTicks(
   size,
   panelControls,
   channelLabels,
-  published = null
+  published = null,
+  display = DEFAULT_DISPLAY
 ) {
   if (!size) return {};
-  const plotW = size.width - CHART_INSET_X;
-  const plotH = size.height - CHART_INSET_Y;
+  const { width: plotW, height: plotH } = deviceChartPlot(size, display);
   const range = controls.range;
   const freq = controls.freqRange;
   // The desktop's ticks, thinned only where they would collide here; else chosen for this length.
   const values = (length, own, horizontal = false) =>
     deviceTicks(
       published?.value
-        ? fitTicks(published.value, linear(range.min, range.max, length), horizontal, isZero)
+        ? fitTicks(
+            published.value,
+            linear(range.min, range.max, length),
+            horizontal,
+            display.label,
+            isZero
+          )
         : own
     );
   const freqs = (length, horizontal) =>
     deviceTicks(
       published?.freq
-        ? fitTicks(published.freq, logarithmic(freq.min, freq.max, length), horizontal)
+        ? fitTicks(
+            published.freq,
+            logarithmic(freq.min, freq.max, length),
+            horizontal,
+            display.label
+          )
         : buildAdaptiveFreqTicks(freq.min, freq.max, length)
     );
   if (moduleId === "levelMeter") {
     const horizontal =
       controls.orientation === "left-to-right" || controls.orientation === "right-to-left";
     const along = horizontal
-      ? size.width - METER_INSET_ALONG_HORIZONTAL
-      : size.height - METER_INSET_ALONG_VERTICAL;
+      ? size.width - insetWidth(display.insets.meterHorizontal)
+      : size.height - insetHeight(display.insets.meterVertical);
     return {
       valueTicks: values(along, buildAdaptiveDbTicks(range.min, range.max, along), horizontal),
     };

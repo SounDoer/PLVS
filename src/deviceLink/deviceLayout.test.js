@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDeviceLayout, deviceFrameWidths, resolveSplitPixels } from "./deviceLayout.js";
+import { buildDeviceLayout, deviceFrameSizes, resolveSplitPixels } from "./deviceLayout.js";
 
 const title = (moduleId) => ({ levelMeter: "Level Meter", stats: "Stats" })[moduleId] ?? moduleId;
 const leaf = (...tabs) => ({ type: "leaf", tabs, activeTab: tabs[0] });
@@ -117,11 +117,40 @@ describe("buildDeviceLayout", () => {
     });
     expect(layoutOf(state, { maxPanels: 32, maxChildren: 8 }).panels).toHaveLength(3);
   });
+
+  it("explains a module's panels beyond those the display draws, in their place", () => {
+    const ids = ["a", "b", "c"];
+    const state = {
+      tree: split(
+        "h",
+        ids.map((id) => leaf(id))
+      ),
+      panelsById: panels([
+        ["a", "waveform"],
+        ["b", "stats"],
+        ["c", "waveform"],
+      ]),
+    };
+    const result = buildDeviceLayout({
+      state,
+      width: 1000,
+      height: 600,
+      dividerPx: 10,
+      modulePanels: { waveform: 1 },
+      moduleTitle: (id) => (id === "waveform" ? "Waveform" : "Stats"),
+    });
+    if ("error" in result) throw new Error(result.error);
+    expect(result.panels.map((panel) => panel.message)).toEqual([
+      undefined,
+      undefined,
+      "This display shows up to 1 Waveform panels",
+    ]);
+  });
 });
 
-describe("deviceFrameWidths", () => {
+describe("deviceFrameSizes", () => {
   it("shares a row's width by ratio after the gaps, as the display lays it out", () => {
-    const widths = deviceFrameWidths({
+    const sizes = deviceFrameSizes({
       split: "row",
       ratios: [0.25, 0.75],
       children: [
@@ -130,9 +159,17 @@ describe("deviceFrameWidths", () => {
       ],
     });
     // The body is 784 px wide; one 4 px gap leaves 780.
-    expect(widths.get(1)).toBe(195);
-    expect(widths.get(2)).toBe(585);
-    expect(widths.get(3)).toBe(585);
-    expect(deviceFrameWidths({ panel: 1 }).get(1)).toBe(784);
+    expect(sizes.get(1).width).toBe(195);
+    expect(sizes.get(2).width).toBe(585);
+    expect(sizes.get(3).width).toBe(585);
+    expect(deviceFrameSizes({ panel: 1 }).get(1)).toEqual({ width: 784, height: 416 });
+  });
+
+  it("uses the body and gap the display reports", () => {
+    const sizes = deviceFrameSizes(
+      { split: "row", ratios: [0.5, 0.5], children: [{ panel: 1 }, { panel: 2 }] },
+      { body: { width: 310, height: 200 }, gap: 10 }
+    );
+    expect(sizes.get(2)).toEqual({ width: 150, height: 200 });
   });
 });

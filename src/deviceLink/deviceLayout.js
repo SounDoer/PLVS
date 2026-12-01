@@ -9,8 +9,7 @@
  * panels are sized in pixels and the rest share what is left.
  */
 
-/** Limits assumed for a display that does not report them (firmware before protocol 1.1). */
-export const DEFAULT_DEVICE_LIMITS = Object.freeze({ maxPanels: 8, maxNodes: 16, maxChildren: 4 });
+import { DEFAULT_DISPLAY } from "./deviceDisplay.js";
 
 function isNodeEmpty(node, panelsById) {
   if (node.type === "leaf") return !node.tabs.some((id) => panelsById[id]);
@@ -64,7 +63,8 @@ export function resolveSplitPixels({ sizes, pinnedPx, containerPx, dividerPx }) 
 }
 
 /**
- * @typedef {{ panelId: string, moduleId: string, title: string }} DevicePanelRef
+ * @typedef {{ panelId: string, moduleId: string, title: string, message?: string }} DevicePanelRef
+ *   `message`: why the display cannot draw the panel, shown in its place
  * @typedef {{ panel: number } | { split: "row" | "column", ratios: number[], children: DeviceNode[] }} DeviceNode
  */
 
@@ -75,12 +75,21 @@ export function resolveSplitPixels({ sizes, pinnedPx, containerPx, dividerPx }) 
  *   height: number,
  *   dividerPx: number,
  *   limits?: { maxPanels?: number, maxNodes?: number, maxChildren?: number },
+ *   modulePanels?: Record<string, number>,
  *   moduleTitle: (moduleId: string) => string,
  * }} input
  * @returns {{ layout: DeviceNode, panels: (DevicePanelRef & { id: number })[] } | { error: string }}
  */
-export function buildDeviceLayout({ state, width, height, dividerPx, limits = {}, moduleTitle }) {
-  const { maxPanels, maxNodes, maxChildren } = { ...DEFAULT_DEVICE_LIMITS, ...limits };
+export function buildDeviceLayout({
+  state,
+  width,
+  height,
+  dividerPx,
+  limits = {},
+  modulePanels = {},
+  moduleTitle,
+}) {
+  const { maxPanels, maxNodes, maxChildren } = { ...DEFAULT_DISPLAY.limits, ...limits };
   const panelsById = state.panelsById ?? {};
   const panels = [];
   let nodes = 0;
@@ -88,11 +97,17 @@ export function buildDeviceLayout({ state, width, height, dividerPx, limits = {}
 
   const addPanel = (panelId) => {
     const instance = panelsById[panelId];
+    const most = modulePanels[instance.moduleId] ?? Infinity;
+    const before = panels.filter((panel) => panel.moduleId === instance.moduleId).length;
     panels.push({
       id: panels.length + 1,
       panelId,
       moduleId: instance.moduleId,
       title: instance.customTitle?.trim() || moduleTitle(instance.moduleId),
+      // Kept in place, as a module it does not draw.
+      ...(before >= most
+        ? { message: `This display shows up to ${most} ${moduleTitle(instance.moduleId)} panels` }
+        : {}),
     });
     nodes += 1;
     return { panel: panels.length };
@@ -147,19 +162,15 @@ export function buildDeviceLayout({ state, width, height, dividerPx, limits = {}
   return { layout, panels };
 }
 
-/** The display's body and gaps (firmware `ui.cpp`: 800×480 screen, 56 px header, 4 px gaps, 8 px margins). */
-const DEVICE_BODY_WIDTH = 800 - 4 * 4;
-const DEVICE_BODY_HEIGHT = 480 - 56 - 4 * 2;
-const DEVICE_GAP = 4;
-
 /**
  * Each panel's frame on the display, by the display's own layout rule (`layoutNode`): a split
  * shares its length along its direction, less the gaps, by ratio, and passes its other length to
  * every child.
  * @param {DeviceNode} layout
+ * @param {Pick<import("./deviceDisplay.js").DeviceDisplay, "body" | "gap">} [display]
  * @returns {Map<number, { width: number, height: number }>} panel id → size in display pixels
  */
-export function deviceFrameSizes(layout) {
+export function deviceFrameSizes(layout, display = DEFAULT_DISPLAY) {
   const sizes = new Map();
   const walk = (node, width, height) => {
     if ("panel" in node) {
@@ -167,7 +178,7 @@ export function deviceFrameSizes(layout) {
       return;
     }
     const row = node.split === "row";
-    const span = (row ? width : height) - DEVICE_GAP * (node.children.length - 1);
+    const span = (row ? width : height) - display.gap * (node.children.length - 1);
     const shares = node.children.map((_, i) => (node.ratios[i] > 0 ? node.ratios[i] : 1));
     const total = shares.reduce((sum, s) => sum + s, 0);
     node.children.forEach((child, i) => {
@@ -175,15 +186,6 @@ export function deviceFrameSizes(layout) {
       walk(child, row ? length : width, row ? height : length);
     });
   };
-  walk(layout, DEVICE_BODY_WIDTH, DEVICE_BODY_HEIGHT);
+  walk(layout, display.body.width, display.body.height);
   return sizes;
-}
-
-/**
- * Each panel's frame width on the display (`deviceFrameSizes`).
- * @param {DeviceNode} layout
- * @returns {Map<number, number>} panel id → width in display pixels
- */
-export function deviceFrameWidths(layout) {
-  return new Map([...deviceFrameSizes(layout)].map(([id, size]) => [id, size.width]));
 }

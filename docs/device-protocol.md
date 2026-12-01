@@ -90,24 +90,40 @@ side resumes a previous connection.
 
 ### Hello
 
-| Key | Name        | Type         | Example                                                                                                   |
-| --- | ----------- | ------------ | --------------------------------------------------------------------------------------------------------- |
-| 0   | protocol    | uint         | `1`                                                                                                       |
-| 1   | firmware    | text         | `"0.4.0"`                                                                                                 |
-| 2   | model       | text         | `"waveshare-esp32-s3-touch-lcd-5"`                                                                        |
-| 3   | deviceId    | text         | `"94:A9:90:F3:F7:78"`, the USB serial number                                                              |
-| 4   | resolution  | [uint, uint] | `[800, 480]`                                                                                              |
-| 5   | modules     | [text]       | `["levelMeter", "stats", "loudness", "spectrum", "stereo-map", "vectorscope", "spectrogram", "waveform"]` |
-| 6   | maxChannels | uint         | `16`                                                                                                      |
-| 7   | maxPanels   | uint         | `32`                                                                                                      |
-| 8   | frames      | [uint, uint] | Optional: frames received intact and damaged since boot                                                   |
-| 9   | maxNodes    | uint         | `64`, layout nodes, panels and splits together                                                            |
-| 10  | maxChildren | uint         | `8`, children of one split                                                                                |
-| 11  | maxMessage  | uint         | `65536`, bytes of the longest message it joins from Parts; absent if it cannot                            |
+| Key | Name           | Type         | Example                                                                                                   |
+| --- | -------------- | ------------ | --------------------------------------------------------------------------------------------------------- |
+| 0   | protocol       | uint         | `1`                                                                                                       |
+| 1   | firmware       | text         | `"0.4.0"`                                                                                                 |
+| 2   | model          | text         | `"waveshare-esp32-s3-touch-lcd-5"`                                                                        |
+| 3   | deviceId       | text         | `"94:A9:90:F3:F7:78"`, the USB serial number                                                              |
+| 4   | resolution     | [uint, uint] | `[800, 480]`                                                                                              |
+| 5   | modules        | [text]       | `["levelMeter", "stats", "loudness", "spectrum", "stereo-map", "vectorscope", "spectrogram", "waveform"]` |
+| 6   | maxChannels    | uint         | `16`                                                                                                      |
+| 7   | maxPanels      | uint         | `16`: more redraw too slowly to use (32 at 1-2 fps)                                                       |
+| 8   | frames         | [uint, uint] | Optional: frames received intact and damaged since boot                                                   |
+| 9   | maxNodes       | uint         | `64`, layout nodes, panels and splits together                                                            |
+| 10  | maxChildren    | uint         | `8`, children of one split                                                                                |
+| 11  | maxMessage     | uint         | `65536`, bytes of the longest message it joins from Parts; absent if it cannot                            |
+| 12  | body           | [uint, uint] | `[784, 416]`, the panel area below the Header, in pixels                                                  |
+| 13  | gap            | uint         | `4`, pixels between panels                                                                                |
+| 14  | insets         | map          | `{"chart": [40, 34, 12, 22], …}`, from a panel's frame to its plot: left, top, right, bottom              |
+| 15  | label          | [uint, uint] | `[7, 14]`, about a character's width and a line's height of the axis labels                               |
+| 16  | link           | [uint, uint] | `[200000, 12000]`, bytes a second PLVS may send, and bytes at once after a quiet spell                    |
+| 17  | modulePanels   | map          | `{"spectrogram": 4, …}`, panels of one module it draws, where fewer than maxPanels                        |
+| 18  | moduleChannels | map          | `{"waveform": 16}`, channels a module draws; absent means `{"waveform": 8}`                               |
 
 The display reports its own resolution and layout limits, and PLVS checks its layout against them
 rather than assuming any one display. A display that omits keys 7, 9 or 10 is taken to allow 8
 panels, 16 nodes and 4 children per split.
+
+Keys 12 to 18 are the geometry, link budget and module limits PLVS prepares content for
+(`src/deviceLink/deviceDisplay.js`, `link.rs`). Insets are keyed `chart` (Loudness, Spectrum, Stereo
+Map, Spectrogram and Waveform), `meterVertical` and `meterHorizontal` (the Level Meter by its bars'
+direction; PLVS uses only the insets along the bars). Firmware that omits any of these is taken to
+have the values shown, except that `modulePanels` then limits nothing. A module's panels beyond
+`modulePanels` keep their place in the layout and carry a `message` (Config) instead of content. PLVS
+never sends slower than 20,000 bytes a second nor allows a burst below 12,000 bytes, which a frame
+and the room left for other panels need.
 
 ### Welcome and Incompatible
 
@@ -142,7 +158,8 @@ at the foreground colour, and a pending one shares the warning colour. The displ
 defaults for missing roles.
 
 Layout node: `{"panel": <id>}` or `{"split": "row" | "column", "ratios": [float…], "children":
-[node…]}`. Panel: `{"id": uint, "module": text, "title": text, "controls": map}`. `module` is the
+[node…]}`. Panel: `{"id": uint, "module": text, "title": text, "controls": map}`, and optionally `"message": text`, shown in place of the
+content. `module` is the
 PLVS module id. A panel of a module the display does not draw keeps its place and shows its title
 with "Not available on this display yet", so the proportions still match the desktop. A panel too
 small for its content shows only its title, as the desktop clips a small panel.
@@ -476,7 +493,7 @@ columns between them.
 Waveform rows are the panel's own buckets (`sliceWaveformSubHistory` over the meter history at the
 panel's window): one row per pixel column of the panel's plot on the display (its frame width less
 52 px), holding each channel's min and max as signed bytes, ±127 being full scale, so `rowBytes`
-is twice the channel count (at most 8 channels). With `frequencyColor` or `centroid` on, each channel
+is twice the channel count (at most the channels `moduleChannels` gives the Waveform). With `frequencyColor` or `centroid` on, each channel
 has three bytes more, and `rowBytes` is five times the channel count: the bucket's colour (RGB565,
 little-endian) and its centroid's height, `1` at the lane's top to `255` at its bottom, `0` for none.
 PLVS then sends the last few buckets again too, as their spectral readings may come later. A row's sequence number is the bucket's absolute
