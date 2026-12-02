@@ -122,10 +122,12 @@ export function autoMixRoute(role, roles, named = true) {
   }
 }
 
+export function mixApplicationCaptureRoles(defaultReference) {
+  return applicationCaptureRolesForCount(isWindows() ? defaultReference?.channelCount : 2);
+}
+
 export function mixRoutingSources(mix, outputs, defaultReference = undefined) {
-  const applicationRoles = applicationCaptureRolesForCount(
-    isWindows() ? defaultReference?.channelCount : 2
-  );
+  const applicationRoles = mixApplicationCaptureRoles(defaultReference);
   const sources = [
     ...mixInputs(mix).map(({ id, label, channels }) => ({
       id,

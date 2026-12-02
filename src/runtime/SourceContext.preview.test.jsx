@@ -7,6 +7,7 @@ const data = vi.hoisted(() => ({
   draft: null,
   list: [],
   requestedId: "default",
+  defaultOutputReference: null,
   select: vi.fn(),
   refresh: vi.fn(),
 }));
@@ -24,6 +25,7 @@ vi.mock("../hooks/useAudioDevices.js", () => ({
     captureDeviceId: data.requestedId,
     selectCaptureDevice: data.select,
     defaultOutputFormatSig: "2:48000",
+    defaultOutputReference: data.defaultOutputReference,
     defaultOutputLabel: "Speakers",
     refreshCaptureApplications: data.refresh,
     snapshot: { inventoryReady: true },
@@ -43,6 +45,7 @@ beforeEach(() => {
   data.draft = null;
   data.list = [];
   data.requestedId = "default";
+  data.defaultOutputReference = null;
   data.select.mockClear();
 });
 
@@ -67,6 +70,30 @@ it("previews an unsaved Mix, holds its last valid routing, and restores the orig
   expect(result.current.captureRuntimeDeviceId).toBe("default");
   expect(result.current.mixPreviewActive).toBe(false);
   expect(data.select).not.toHaveBeenCalled();
+});
+
+it("discards an unroutable App preview when the default capture layout becomes Stereo", () => {
+  data.defaultOutputReference = {
+    channelCount: 8,
+    referenceRoles: ["L", "R", "C", "LFE", "Lb", "Rb", "Ls", "Rs"],
+  };
+  data.draft = { ...newMix, format: "follow", routes: { [sourceId]: { L: "Lb" } } };
+  const { result, rerender } = renderHook(() => useSource(), { wrapper });
+  expect(result.current.mixPreviewActive).toBe(true);
+  expect(result.current.mixRouting.applicationChannels).toBe(8);
+  expect(result.current.mixRouting.routes[sourceId][0]).toEqual([[4, 1]]);
+
+  data.defaultOutputReference = { channelCount: 2, referenceRoles: ["L", "R"] };
+  rerender();
+  expect(result.current.mixPreviewActive).toBe(false);
+  expect(result.current.captureRuntimeDeviceId).toBe("default");
+  expect(result.current.mixRouting).toBeUndefined();
+
+  data.draft = { ...data.draft, routes: {} };
+  rerender();
+  expect(result.current.mixPreviewActive).toBe(true);
+  expect(result.current.mixRouting.roles).toEqual(["L", "R"]);
+  expect(result.current.mixRouting.routes[sourceId]).toEqual([[[0, 1]], [[1, 1]]]);
 });
 
 it("keeps the active Mix capture unchanged when its preview is saved", () => {

@@ -13,7 +13,12 @@ import { errorDetails } from "../lib/errorDetails.js";
 import { formatAudioDeviceLabel } from "@/lib/audioDeviceLabels.js";
 import { isTauri } from "../ipc/env.js";
 import { isLinux, isMacOS, isWindows } from "../lib/platform.js";
-import { compileMixRouting, mixInputs, resolveMixFormat } from "../lib/mixRouting.js";
+import {
+  compileMixRouting,
+  mixApplicationCaptureRoles,
+  mixInputs,
+  resolveMixFormat,
+} from "../lib/mixRouting.js";
 import { canSaveSourceMix, isSourceMixId, sourceMixName } from "../lib/sourceMixes.js";
 import { usesTransactionalPersistence } from "../persistence/index.js";
 import { useSourceMixes } from "../hooks/useSourceMixes.js";
@@ -150,15 +155,35 @@ export function SourceProvider({ children }) {
   const draftSignature = draftPlan && JSON.stringify(draftPlan);
   const changedPreview =
     draftSignature && draftSignature !== JSON.stringify(originalPlan) ? draftSignature : null;
-  const [lastPreview, setLastPreview] = useState({ id: undefined, signature: null });
-  // A draft can be temporarily unroutable while changing layout or membership. Keep auditioning
-  // the last valid edit until the draft is repaired, closed, or the Workbench leaves Live mode.
-  if (lastPreview.id !== draftId || (draftPlan && lastPreview.signature !== changedPreview)) {
-    setLastPreview({ id: draftId, signature: changedPreview });
+  const [lastPreview, setLastPreview] = useState({
+    id: undefined,
+    signature: null,
+    applicationChannels: null,
+  });
+  const applicationLayoutChanged =
+    lastPreview.applicationChannels != null &&
+    lastPreview.applicationChannels !== mixApplicationCaptureRoles(defaultOutputReference).length;
+  // Keep the last valid edit during a temporarily invalid draft while its capture layout is usable.
+  if (
+    lastPreview.id !== draftId ||
+    applicationLayoutChanged ||
+    (draftPlan && lastPreview.signature !== changedPreview)
+  ) {
+    setLastPreview({
+      id: draftId,
+      signature: changedPreview,
+      applicationChannels: draftPlan?.members.length
+        ? (draftPlan.routing.applicationChannels ?? 2)
+        : null,
+    });
   }
   const previewSignature =
     draftId &&
-    (draftPlan ? changedPreview : lastPreview.id === draftId ? lastPreview.signature : null);
+    (draftPlan
+      ? changedPreview
+      : lastPreview.id === draftId && !applicationLayoutChanged
+        ? lastPreview.signature
+        : null);
   const mixPreviewActive = running && Boolean(previewSignature);
   const captureRuntimeDeviceId = previewSignature ? draftId : captureDeviceId;
   const selectionIsMix = isSourceMixId(captureRuntimeDeviceId);

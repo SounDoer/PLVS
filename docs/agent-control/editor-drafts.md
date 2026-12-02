@@ -77,7 +77,9 @@ the resulting sources or routes are incompatible. Source and format changes can 
 with their new routes in the same patch. An empty draft remains editable. Save requires a
 non-empty valid Mix and uses the same persistence and selection behavior as the editor button.
 Valid edits preview immediately while Live is running. During an invalid edit, Live continues
-with its last valid capture. Cancel ends the preview and restores the original source
+with its last valid capture while that capture layout is applicable. On Windows, a changed
+Application capture layout ends an invalid preview and returns Live to the selected source.
+Cancel ends the preview and restores the original source
 configuration. A change of capture configuration starts a new measurement.
 Mix has no Undo or Redo and `ui cancel` closes the draft using the editor's Cancel behavior.
 Use [Mix Control](mixes.md) to inspect or manage saved Mixes.

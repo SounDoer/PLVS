@@ -151,7 +151,8 @@ change that removes a custom destination requires a routing edit before the new 
 can be measured.
 
 While Live is running, valid edits preview immediately. An edit that temporarily leaves a
-route invalid keeps the last valid capture.
+route invalid keeps the last valid capture. On Windows, if a default device change alters the
+Application capture layout and the draft is invalid, Live returns to the selected source.
 **Cancel** restores the original source configuration. **Save** keeps the edits. Switching
 between different capture configurations starts a new measurement.
 
