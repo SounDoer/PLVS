@@ -65,7 +65,7 @@ export function autoMixRoute(role, roles, named = true) {
           ["R", G],
         ];
   if (role === "Cs") {
-    const suffix = has("Lb") ? "b" : has("Ls") ? "s" : "";
+    const suffix = has("Lb") && has("Rb") ? "b" : has("Ls") && has("Rs") ? "s" : "";
     const gain = suffix ? G : 0.5;
     return [
       [`L${suffix}`, gain],

@@ -118,7 +118,8 @@ default playback device, with Stereo as the fallback. The capture can contain fe
 **Mix Format** determines where those source channels can be routed in the measurement.
 
 On macOS, a standalone Application and the same Mix member use the speaker mapping of the
-application's output stream. A Stereo output exposes L and R even in a 7.1.4 Mix. Applications
+application's output stream. An application routed to a specific device can start capture
+even when the default output is unavailable. A Stereo output exposes L and R even in a 7.1.4 Mix. Applications
 using different outputs can expose different roles in the same Mix. Core Audio reports the
 rendered stream layout, so stereo content played through a surround output can have additional
 silent lanes. When the application has no single reliably mapped output, PLVS requests a Stereo
@@ -142,7 +143,9 @@ Mono through 9.1.6. If the reference layout is temporarily unavailable, PLVS use
 confirmed layout or falls back to Stereo. The Mix
 format affects PLVS measurements while audio continues to play through its existing route.
 
-Auto passes matching speaker roles through and folds roles missing from the target format. A
+Auto passes matching speaker roles through and folds roles missing from the target format.
+Center Surround folds into a complete rear pair, then a complete side pair, then front L/R
+in order of availability. A
 physical input channel defaults to Center where available, or to both Stereo sides at −3 dB
 per side. A Stereo source leaves other channels silent in a larger layout. The dropdown beside
 each checked source shows its current route. Use it to choose one destination or a stereo

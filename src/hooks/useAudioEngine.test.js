@@ -3,6 +3,7 @@ import { standIn } from "../testing/standIn.js";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useRef } from "react";
+import * as platform from "../lib/platform.js";
 import { useAudioEngine } from "./useAudioEngine.js";
 import { useCaptureTransport } from "./useCaptureTransport.js";
 
@@ -115,6 +116,7 @@ function useHarness({
 
 describe("useAudioEngine", () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     vi.clearAllMocks();
     vi.mocked(listAudioDevices).mockResolvedValue([
       {
@@ -190,6 +192,33 @@ describe("useAudioEngine", () => {
       )
     );
     expect(previewAudioDevice).toHaveBeenCalledWith("default");
+  });
+
+  it("starts a macOS application independently of output device discovery", async () => {
+    const applicationId = "app-00112233445566778899aabbccddeeff";
+    vi.spyOn(platform, "isMacOS").mockReturnValue(true);
+    vi.mocked(previewAudioDevice).mockRejectedValue(new Error("No default output"));
+    vi.mocked(listAudioDevices).mockRejectedValue(new Error("No output inventory"));
+    renderHook(() =>
+      useHarness({
+        captureDeviceId: applicationId,
+        intake: { reset: vi.fn() },
+        setAudio: vi.fn(),
+        raiseNotice: vi.fn(),
+        halt: vi.fn(),
+        setSelectedOffset: vi.fn(),
+        resetTimer: vi.fn(),
+        setShowClock: vi.fn(),
+      })
+    );
+
+    await waitFor(() =>
+      expect(startAudioCapture).toHaveBeenCalledWith(
+        expect.objectContaining({ deviceId: "default", applicationId })
+      )
+    );
+    expect(previewAudioDevice).not.toHaveBeenCalled();
+    expect(listAudioDevices).not.toHaveBeenCalled();
   });
 
   it("clears local meter state when capture format changes during a running session", async () => {

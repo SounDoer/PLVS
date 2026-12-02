@@ -9,6 +9,7 @@ import {
   setDialogueVadEngine,
   ackFrames,
 } from "../ipc/commands.js";
+import { isMacOS } from "../lib/platform.js";
 import { isTauri } from "../ipc/env.js";
 import { onEngineBackpressure, onEngineStateChanged, onMixCaptureStatus } from "../ipc/events.js";
 import { buildTauriFrameApply } from "../lib/tauriFrameApply.js";
@@ -335,8 +336,10 @@ export function useAudioEngine({
         if (!mounted) return;
         if (isTauri()) {
           const applicationId = /^app-[0-9a-f]{32}$/.test(captureDeviceId) ? captureDeviceId : null;
+          // Core Audio resolves the application render stream and reports its rate in frames.
+          const nativeAppFormat = applicationId && isMacOS();
           listing = true;
-          const devices = mixApplicationIds ? [] : await listAudioDevices();
+          const devices = mixApplicationIds || nativeAppFormat ? [] : await listAudioDevices();
           listing = false;
           if (!mounted) return;
           /** @type {{ device: import("../lib/audioEngineCommands.js").CaptureDevice | null, isAutomatic: boolean }} */
@@ -379,7 +382,7 @@ export function useAudioEngine({
           }
 
           let engineDeviceId;
-          if (mixApplicationIds) {
+          if (mixApplicationIds || nativeAppFormat) {
             defaultSampleRateRef.current = 48_000;
             engineDeviceId = "default";
           } else if (applicationId) {

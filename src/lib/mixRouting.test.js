@@ -34,6 +34,22 @@ describe("Mix channel conversion", () => {
     expect(autoMixRoute("Rs", rolesFor("mono"))[0][1]).toBeCloseTo(0.5);
   });
 
+  it("folds center surround into a complete pair on an asymmetric custom target", () => {
+    const mix = { members: [{ id: "bed" }], format: "follow" };
+    const applications = [{ id: "bed", captureRoles: ["Cs"] }];
+    const reference = { referenceRoles: ["L", "R", "Lb"] };
+    expect(compileMixRouting(mix, [], reference, applications)?.routes.bed).toEqual([
+      [
+        [0, 0.5],
+        [1, 0.5],
+      ],
+    ]);
+    expect(autoMixRoute("Cs", ["L", "R", "Lb", "Ls", "Rs"])).toEqual([
+      ["Ls", Math.SQRT1_2],
+      ["Rs", Math.SQRT1_2],
+    ]);
+  });
+
   it("keeps actual captured output roles separate from the reference format", () => {
     const id = `lb-${"1".repeat(32)}`;
     const output = {
