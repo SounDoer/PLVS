@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -51,13 +52,20 @@ async function read(url, options) {
   return result;
 }
 
-export async function detectProductImages(request = read, retryDelays = []) {
+export async function detectProductImages(request = read, retryDelays = [], expectedMarker = null) {
   async function source(placement) {
     if (placement === "website") {
-      const marker = await request(new URL("publication.json", WEBSITE_URL), {
+      const markerUrl = new URL("publication.json", WEBSITE_URL);
+      markerUrl.searchParams.set("verify", String(Date.now()));
+      const marker = await request(markerUrl, {
         headers: { "Cache-Control": "no-cache" },
       }).then((response) => response.json());
       const live = validateWebsiteMarker(marker, PRODUCT);
+      if (
+        expectedMarker &&
+        live.siteSourceSha !== validateWebsiteMarker(expectedMarker, PRODUCT).siteSourceSha
+      )
+        throw new Error("Live hero source differs from the verified deployment.");
       if (live.siteRepository !== SITE)
         throw new Error("Unexpected production website repository.");
       return {
@@ -287,9 +295,13 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       throw new Error("Expected --notify or no arguments.");
     if (args.length && !process.env.GH_TOKEN)
       throw new Error("GH_TOKEN is required to update the queue.");
+    const expectedMarker = process.env.PLVS_HERO_MARKER
+      ? JSON.parse(await readFile(process.env.PLVS_HERO_MARKER, "utf8"))
+      : null;
     const { observed, errors } = await detectProductImages(
       read,
-      args.length ? [15000, 60000, 240000] : []
+      args.length ? [15000, 60000, 240000] : [],
+      expectedMarker
     );
     if (args.length && observed.length)
       console.log("Queued image pairs: " + (await notify(observed, process.env.GH_TOKEN)));

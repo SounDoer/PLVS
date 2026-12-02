@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   issues: write
 
@@ -25,7 +26,16 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+      - name: Read the verified marker from the triggering deployment
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@v8
+        with:
+          name: verified-hero-marker-${{ github.event.workflow_run.run_attempt }}
+          path: artifacts/hero-deployment
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
       - run: npm ci --ignore-scripts
       - run: node scripts/check-product-image-archive.mjs --notify
         env:
+          PLVS_HERO_MARKER: ${{ github.event_name == 'workflow_run' && 'artifacts/hero-deployment/publication.json' || '' }}
           GH_TOKEN: ${{ github.token }}

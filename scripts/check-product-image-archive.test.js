@@ -68,6 +68,17 @@ describe("Product image archive queue", () => {
     expect(errors).toEqual([expect.stringContaining("disagrees with the pinned website image")]);
   });
 
+  it("refuses a matching stale marker and image from an earlier deployment", async () => {
+    const read = publication();
+    const marker = await (await read("https://example.org/publication.json")).json();
+    const { observed, errors } = await detectProductImages(read, [], {
+      ...marker,
+      siteSourceSha: "2".repeat(40),
+    });
+    expect(observed).toEqual([{ ...record, placement: "readme" }]);
+    expect(errors).toEqual([expect.stringContaining("differs from the verified deployment")]);
+  });
+
   it("ignores a former README hero retained in a comment", async () => {
     const readme =
       '<!-- <p align="center"><img src="https://raw.githubusercontent.com/SounDoer/PLVS-Website/main/website/assets/landing-hero.webp"/></p> -->';
