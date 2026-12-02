@@ -56,7 +56,7 @@ Spatial Scope shows how signal energy is distributed across the monitored speake
 
 Each bed has its own coloured outline enclosing the centre and the tips of its active speakers in the current view. The outline stays convex, so a speaker adds a corner only when its level extends beyond the other spokes. For example, with only L, C and R active, a quiet C ends inside the triangle formed by L, R and the centre. As C rises past the L-R edge, the outline gains a corner at C.
 
-Read each speaker's RMS level at the end of its solid spoke. At or below -84 dBFS RMS the spoke stays dashed, even where the outline crosses it. A single active direction draws a segment from the centre. A bed seen edge-on can also form a line, and an active bed projected to a single location shows a dot. Silence clears the outline while the ring and labels remain visible.
+Read each speaker's RMS level at the end of its solid spoke. At or below -84 dBFS RMS the spoke stays dashed, even where the outline crosses it. A single active direction draws a segment from the centre. A bed seen edge-on can also form a line, and an active bed projected to a single location shows a dot. Where projected spokes overlap, rotate the view to separate their level readings. Silence clears the outline while the ring and labels remain visible.
 
 Each bed's marker tracks its centre of energy. The calculation weights each speaker direction by its channel's mean-square level, including C in the main bed. Channels carrying sustained energy therefore have more influence than brief transients of the same peak level. Use **View** in the panel settings to switch projections.
 

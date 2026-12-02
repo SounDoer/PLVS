@@ -87,6 +87,25 @@ describe("Product image archive queue", () => {
     expect(errors).toEqual([expect.stringContaining("disagrees with the pinned readme image")]);
   });
 
+  it("records a baseline swap before the queue exists without leaving archive work open", async () => {
+    const readme = {
+      ...record,
+      placement: "readme",
+      pngSha256: "98f0911e9b4d42b80422beaa61246ae13739b67c759e3b85b542978e833589b9",
+      webpSha256: "dd151960d0f46b4acb856951e0b17e2bd513e9a5d5dfcadfc335ef003d9d0186",
+    };
+    const writes = [];
+    async function api(url, { method, body }) {
+      if (method === "GET") return Response.json([]);
+      writes.push(JSON.parse(body));
+      return Response.json({ number: 10, state: "open" });
+    }
+    expect(await notify([readme], "fake-token", api)).toBe(0);
+    expect(writes).toHaveLength(3);
+    expect(writes[1].body).toContain("readme: [Previous image]");
+    expect(writes[2]).toEqual({ state: "closed" });
+  });
+
   it("reopens the existing issue, posts once and preserves the existing issue body", async () => {
     const issue = {
       number: 10,

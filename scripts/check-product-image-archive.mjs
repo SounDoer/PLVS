@@ -14,10 +14,13 @@ const PREVIOUS = {
   readme: "391d483b23c643f3eee0186e2f918631fcd31f10",
 };
 // The first Promo batch already contains both pairs.
-const BASELINE = new Set([
-  "98f0911e9b4d42b80422beaa61246ae13739b67c759e3b85b542978e833589b9:dd151960d0f46b4acb856951e0b17e2bd513e9a5d5dfcadfc335ef003d9d0186",
-  "2f08117b246a94ba440de0afa4cc4372de00e32b2c60b584cc7dda0ea665a0ea:b4493fd65f8ad7c07b44beb2ab0ecf9e669ca50caf4f26e849fe1be310dbbd46",
-]);
+const BASELINE_PAIR = {
+  website:
+    "98f0911e9b4d42b80422beaa61246ae13739b67c759e3b85b542978e833589b9:dd151960d0f46b4acb856951e0b17e2bd513e9a5d5dfcadfc335ef003d9d0186",
+  readme:
+    "2f08117b246a94ba440de0afa4cc4372de00e32b2c60b584cc7dda0ea665a0ea:b4493fd65f8ad7c07b44beb2ab0ecf9e669ca50caf4f26e849fe1be310dbbd46",
+};
+const BASELINE = new Set(Object.values(BASELINE_PAIR));
 const raw = (repo, ref, path) => ["https://raw.githubusercontent.com", repo, ref, path].join("/");
 const image = (ref) => raw(SITE, ref, ASSET + ".webp");
 const checksum = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -200,7 +203,7 @@ export async function notify(observed, token, request = read) {
   // Placement history also advances when a previously queued pair is reused or restored.
   const changes = observed.filter((item) => {
     const prior = latest.get(item.placement);
-    return !prior || key(prior) !== key(item);
+    return (prior ? key(prior) : BASELINE_PAIR[item.placement]) !== key(item);
   });
   function placementUpdate(items) {
     const comparisons = items.map((item) => {
@@ -216,14 +219,8 @@ export async function notify(observed, token, request = read) {
     });
     return [placementMarker(items), ...comparisons].join("\n\n");
   }
-  if (!pending.length) {
-    if (issue && changes.length)
-      await api(base + "/" + issue.number + "/comments", "POST", {
-        body:
-          placementUpdate(changes) + "\nVerified placement update. No new image pair to archive.",
-      });
-    return 0;
-  }
+  if (!changes.length && !pending.length) return 0;
+  const creatingIssue = !issue;
   issue ??= await api(base, "POST", {
     title: TITLE,
     assignees: ["SounDoer"],
@@ -234,6 +231,13 @@ export async function notify(observed, token, request = read) {
       "Select reusable feature images manually during the same review. A new hero reopens this issue.",
     ].join("\n\n"),
   });
+  if (!pending.length) {
+    await api(base + "/" + issue.number + "/comments", "POST", {
+      body: placementUpdate(changes) + "\nVerified placement update. No new image pair to archive.",
+    });
+    if (creatingIssue) await api(base + "/" + issue.number, "PATCH", { state: "closed" });
+    return 0;
+  }
   if (issue.state === "closed") await api(base + "/" + issue.number, "PATCH", { state: "open" });
   for (const item of pending) {
     const transitions = changes.filter(
