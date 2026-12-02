@@ -97,7 +97,7 @@ describe("first-run workspace", () => {
     expect(DEFAULT_WORKSPACE_STATE.tree).toEqual({
       type: "split",
       direction: "h",
-      sizes: [0.27, null, 0.16],
+      sizes: [0.19, null, 0.18],
       children: [
         {
           type: "split",

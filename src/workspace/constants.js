@@ -26,14 +26,14 @@ const DEFAULT_MODULE_IDS = [...ALL_MODULE_IDS, "stereo-map", "spatial-scope"];
 //   H[ V[ leaf(levelMeter) | leaf(spatial-scope) ]
 //    | V[ H[ leaf(waveform) | leaf(loudness) ] | leaf(spectrogram) | leaf(spectrum) | leaf(stereo-map) ]
 //    | V[ leaf(stats) | leaf(vectorscope) ] ]
-// The three columns share the available width in a 27:57:16 ratio.
+// The three columns share the available width in a 19:63:18 ratio.
 // ---------------------------------------------------------------------------
 
 /** @type {TreeNode} */
 export const DEFAULT_TREE = {
   type: "split",
   direction: "h",
-  sizes: [0.27, null, 0.16],
+  sizes: [0.19, null, 0.18],
   children: [
     {
       type: "split",
