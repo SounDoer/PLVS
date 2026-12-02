@@ -1,6 +1,6 @@
 //! Live Mix worker shared by timestamped platform capture backends.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -28,6 +28,9 @@ use crate::ipc::types::FrameSubscribers;
 use crate::state::{AppState, MixDropStage, UiFrameDiagnosticsCounters};
 
 const MAX_CHANNELS: usize = 16;
+const MEMBER_UNAVAILABLE: u8 = 0;
+const MEMBER_READY: u8 = 1;
+const MEMBER_PENDING: u8 = 2;
 
 pub(super) enum Source<'a> {
   Application(&'a str),
@@ -50,7 +53,7 @@ pub(super) struct Member<'a> {
   pub application_roles: Option<&'a [String]>,
   pub routes: &'a MixLaneRoutes,
   stop: &'a AtomicBool,
-  ready: &'a AtomicBool,
+  ready: &'a AtomicU8,
   tx: mpsc::SyncSender<MixPacket<MAX_CHANNELS>>,
   index: usize,
   diagnostics: &'a UiFrameDiagnosticsCounters,
@@ -63,7 +66,14 @@ impl Member<'_> {
   }
 
   pub fn set_ready(&self, ready: bool) {
-    self.ready.store(ready, Ordering::Relaxed);
+    self.ready.store(
+      if ready {
+        MEMBER_READY
+      } else {
+        MEMBER_UNAVAILABLE
+      },
+      Ordering::Relaxed,
+    );
   }
 
   pub fn record_drop(&self, stage: MixDropStage) {
@@ -261,6 +271,8 @@ impl AudioCaptureSession for LiveMixSession {
 }
 
 pub(crate) struct MixSources {
+  #[cfg(target_os = "linux")]
+  pub standalone_application: bool,
   pub applications: Vec<String>,
   pub inputs: Vec<MixInput>,
   pub output: Option<String>,
@@ -381,8 +393,18 @@ fn run_mix(
     .iter()
     .map(|source| source.id().to_owned())
     .collect::<Vec<_>>();
+  #[cfg(target_os = "linux")]
+  let pending = mix.standalone_application;
+  #[cfg(not(target_os = "linux"))]
+  let pending = false;
   let ready = (0..ids.len())
-    .map(|_| AtomicBool::new(false))
+    .map(|_| {
+      AtomicU8::new(if pending {
+        MEMBER_PENDING
+      } else {
+        MEMBER_UNAVAILABLE
+      })
+    })
     .collect::<Vec<_>>();
   let channels = mix.routing.roles.len();
   std::thread::scope(|scope| {
@@ -421,11 +443,15 @@ fn run_mix(
       rx,
       ids.len(),
       || {
-        if last_report.elapsed() >= Duration::from_millis(250) {
+        if last_report.elapsed() >= Duration::from_millis(250)
+          && ready
+            .iter()
+            .all(|state| state.load(Ordering::Relaxed) != MEMBER_PENDING)
+        {
           let unavailable = ids
             .iter()
             .zip(&ready)
-            .filter(|(_, ready)| !ready.load(Ordering::Relaxed))
+            .filter(|(_, ready)| ready.load(Ordering::Relaxed) == MEMBER_UNAVAILABLE)
             .map(|(id, _)| id.as_str())
             .collect::<Vec<_>>();
           let partial_at = partial_at.take();
@@ -448,7 +474,9 @@ fn run_mix(
           return;
         }
         if (coverage.partial > 0 || coverage.empty > 0)
-          && ready.iter().any(|member| !member.load(Ordering::Relaxed))
+          && ready
+            .iter()
+            .any(|member| member.load(Ordering::Relaxed) != MEMBER_READY)
         {
           partial_at.set(
             SystemTime::now()

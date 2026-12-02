@@ -10,6 +10,7 @@ const data = vi.hoisted(() => ({
   list: [],
   requestedId: "default",
   defaultOutputReference: null,
+  defaultOutputFormatSig: "2:48000",
   select: vi.fn(),
   refresh: vi.fn(),
 }));
@@ -30,7 +31,7 @@ vi.mock("../hooks/useAudioDevices.js", () => ({
     captureApplications: data.applications,
     captureDeviceId: data.requestedId,
     selectCaptureDevice: data.select,
-    defaultOutputFormatSig: "2:48000",
+    defaultOutputFormatSig: data.defaultOutputFormatSig,
     defaultOutputReference: data.defaultOutputReference,
     defaultOutputLabel: "Speakers",
     refreshCaptureApplications: data.refresh,
@@ -54,6 +55,7 @@ beforeEach(() => {
   data.list = [];
   data.requestedId = "default";
   data.defaultOutputReference = null;
+  data.defaultOutputFormatSig = "2:48000";
   data.select.mockClear();
 });
 
@@ -199,4 +201,20 @@ it("expires a Linux preview when default output refreshes before App inventory",
   data.applications = [{ id: sourceId, captureRoles: ["L", "R"] }];
   rerender();
   expect(result.current.mixPreviewActive).toBe(false);
+});
+
+it("keeps a Linux App signature independent of unrelated default-output changes", () => {
+  data.linux = true;
+  data.requestedId = sourceId;
+  data.applications = [
+    { id: sourceId, label: "Player", processIds: [123], captureRoles: ["L", "R"] },
+  ];
+  const { result, rerender } = renderHook(() => useSource(), { wrapper });
+  const signature = result.current.captureFormatSignature;
+  data.defaultOutputFormatSig = "8:96000|another-output";
+  rerender();
+  expect(result.current.captureFormatSignature).toBe(signature);
+  data.applications = [{ ...data.applications[0], captureRoles: ["M"] }];
+  rerender();
+  expect(result.current.captureFormatSignature).not.toBe(signature);
 });

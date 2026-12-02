@@ -453,6 +453,7 @@ pub fn audio_start(
       use crate::audio::live_mix::MixSources;
       crate::audio::linux_pulse_mix::start_mix(
         MixSources {
+          standalone_application: false,
           applications: ids,
           inputs: mix_inputs,
           output: mix_output_id,

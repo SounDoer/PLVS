@@ -635,7 +635,11 @@ fn capture_application(
       }
     }
     was_ready = ready;
-    member.set_ready(ready);
+    // Pending is distinct from failure for standalone startup. No unavailable
+    // event may precede healthy initial PCM merely because binding takes time.
+    if ready {
+      member.set_ready(true);
+    }
     if interval.elapsed() >= Duration::from_millis(500) {
       interval = Instant::now();
       let current = targets(&mut server)?;
@@ -710,6 +714,7 @@ pub(crate) fn start_application(
   };
   live_mix::start(
     MixSources {
+      standalone_application: true,
       applications: vec![id],
       inputs: Vec::new(),
       output: None,

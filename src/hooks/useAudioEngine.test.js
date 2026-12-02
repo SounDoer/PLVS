@@ -1041,7 +1041,7 @@ describe("useAudioEngine", () => {
   );
 
   it.each([false, true])(
-    "gives the initial App binding a readiness grace (ready: %s)",
+    "replaces a failed initial App binding regardless of later readiness (%s)",
     async (ready) => {
       vi.spyOn(platform, "isLinux").mockReturnValue(true);
       const id = "app-" + "a".repeat(32);
@@ -1065,21 +1065,13 @@ describe("useAudioEngine", () => {
       renderHook(() => useHarness(props));
       await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());
       act(() => engineEvents.mixStatus({ unavailable: [id] }));
-      expect(transport.markSourceWaiting).not.toHaveBeenCalled();
+      expect(transport.markSourceWaiting).toHaveBeenCalledOnce();
       const queuedFrame = vi.mocked(startAudioCapture).mock.lastCall[0].onFrame;
       act(() => queuedFrame({ seq: 0, peakDb: [-2], rmsDb: [-4] }));
       expect(props.intake.pushFrame).not.toHaveBeenCalled();
       expect(props.intake.reset).not.toHaveBeenCalled();
-      if (ready) {
-        act(() => engineEvents.mixStatus({ unavailable: [] }));
-        await act(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 2200));
-        });
-        expect(startAudioCapture).toHaveBeenCalledOnce();
-      } else {
-        await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2), { timeout: 4000 });
-        expect(transport.markSourceWaiting).toHaveBeenCalled();
-      }
+      if (ready) act(() => engineEvents.mixStatus({ unavailable: [] }));
+      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2), { timeout: 4000 });
       const { onFrame } = vi.mocked(startAudioCapture).mock.lastCall[0];
       act(() => onFrame({ seq: 0, peakDb: [-12], rmsDb: [-24] }));
       expect(props.intake.pushFrame).toHaveBeenCalledOnce();
@@ -1408,33 +1400,42 @@ describe("useAudioEngine", () => {
       return view;
     }
 
-    it.each([false, true])(
-      "only continues after a healthy frame following initial unavailable grace (%s)",
-      async (healthy) => {
-        vi.spyOn(platform, "isLinux").mockReturnValue(true);
-        const continuationRef = { current: null };
-        const props = { ...baseProps(continuationRef), captureDeviceId: "app-" + "a".repeat(32) };
-        const view = renderHook((current) => useHarness(current), { initialProps: props });
-        await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());
-        act(() => engineEvents.mixStatus({ unavailable: [props.captureDeviceId] }));
-        if (healthy) {
-          act(() => engineEvents.mixStatus({ unavailable: [] }));
-          act(() =>
-            vi
-              .mocked(startAudioCapture)
-              .mock.lastCall[0].onFrame({ seq: 0, peakDb: [-12], rmsDb: [-24] })
-          );
-        }
-        view.rerender({ ...props, transport: transportFor(false) });
-        await waitFor(() => expect(continuationRef.current).not.toBeNull());
-        expect(continuationRef.current.continuable).toBe(healthy);
-        view.rerender({ ...props, transport: transportFor(true) });
-        await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2));
-        expect(startAudioCapture).toHaveBeenLastCalledWith(
-          expect.objectContaining({ continueSession: healthy })
+    it.each([false, true])("only continues a fresh App after healthy PCM (%s)", async (healthy) => {
+      vi.spyOn(platform, "isLinux").mockReturnValue(true);
+      const continuationRef = { current: null };
+      const props = { ...baseProps(continuationRef), captureDeviceId: "app-" + "a".repeat(32) };
+      const view = renderHook((current) => useHarness(current), { initialProps: props });
+      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());
+      if (!healthy) act(() => engineEvents.mixStatus({ unavailable: [props.captureDeviceId] }));
+      if (healthy) {
+        act(() => engineEvents.mixStatus({ unavailable: [] }));
+        act(() =>
+          vi
+            .mocked(startAudioCapture)
+            .mock.lastCall[0].onFrame({ seq: 0, peakDb: [-12], rmsDb: [-24] })
         );
       }
-    );
+      view.rerender({ ...props, transport: transportFor(false) });
+      await waitFor(() => expect(continuationRef.current).not.toBeNull());
+      expect(continuationRef.current.continuable).toBe(healthy);
+      view.rerender({ ...props, transport: transportFor(true) });
+      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2));
+      expect(startAudioCapture).toHaveBeenLastCalledWith(
+        expect.objectContaining({ continueSession: healthy })
+      );
+    });
+
+    it("does not continue a fresh App stopped before its first PCM", async () => {
+      vi.spyOn(platform, "isLinux").mockReturnValue(true);
+      const props = { ...baseProps({ current: null }), captureDeviceId: "app-" + "b".repeat(32) };
+      const view = await runThenStop(props);
+      expect(props.continuationRef.current.continuable).toBe(false);
+      view.rerender({ ...props, transport: transportFor(true) });
+      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2));
+      expect(startAudioCapture).toHaveBeenLastCalledWith(
+        expect.objectContaining({ continueSession: false })
+      );
+    });
 
     it("does not continue a replacement App stopped before its first PCM", async () => {
       vi.spyOn(platform, "isLinux").mockReturnValue(true);

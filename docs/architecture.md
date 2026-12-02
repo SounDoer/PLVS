@@ -416,8 +416,9 @@ scope amendment in [ADR 0055](https://github.com/SounDoer/PLVS/blob/421b7333059d
 
 On Linux, a standalone App worker makes one native binding attempt per measurement session.
 After that attempt ends it stays unavailable until the frontend replaces the session; Mix members
-continue to rebind independently. Initial unavailable status blocks queued PCM until readiness,
-so the startup grace cannot publish a frame from a binding that has already failed.
+continue to rebind independently. Its initial native readiness is Pending, distinct from Unavailable. No unavailable status is
+emitted while that first binding is still being established. A failed attempt reports Unavailable
+and the frontend rejects queued PCM until the complete session is replaced.
 Standalone capture drains partial startup buffers until every App recorder is Ready, then
 forwards only subsequent PCM to the native meter. It resolves the selected App monitor
 without requiring a usable default output.

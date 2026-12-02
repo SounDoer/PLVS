@@ -243,8 +243,6 @@ export function useAudioEngine({
     let disconnected = false;
     let recoveryScheduled = false;
     let waitingOnApplicationMember = false;
-    let applicationMemberBound = false;
-    let applicationBindingPending = false;
     let recoveryTimer;
     let streamId;
     let opening = false;
@@ -255,7 +253,7 @@ export function useAudioEngine({
       mode: "tauri",
       unsubs,
       meter: null,
-      continuable: !retrying && !deferSourceReset,
+      continuable: !linuxApplication && !retrying && !deferSourceReset,
     };
     const releaseListeners = () => {
       for (const unlisten of unsubs.splice(0)) {
@@ -451,16 +449,8 @@ export function useAudioEngine({
               ),
           });
           const applyFrame = (f) => {
-            if (
-              !mounted ||
-              disconnected ||
-              recoveryScheduled ||
-              waitingOnApplicationMember ||
-              applicationBindingPending
-            )
-              return;
+            if (!mounted || disconnected || recoveryScheduled || waitingOnApplicationMember) return;
             if (linuxApplication) {
-              applicationMemberBound = true;
               liveAudio.continuable = true;
             }
             const firstFrameAfterRecovery = retrying && recoveryPendingRef.current;
@@ -584,30 +574,19 @@ export function useAudioEngine({
                 if (mixApplicationIds) {
                   updateMixCapture?.(captureDeviceId, payload);
                 } else if (payload.unavailable.includes(captureDeviceId)) {
-                  applicationBindingPending = true;
+                  // Native startup is pending until the first binding resolves. An
+                  // unavailable status therefore ends this session, even before PCM.
                   liveAudio.continuable = false;
-                  // The worker can observe a different layout from synchronous native preflight.
-                  // Retry even when the UI inventory returns to its previous signature.
-                  if (applicationMemberBound && !waitingOnApplicationMember) {
+                  if (!waitingOnApplicationMember) {
                     waitingOnApplicationMember = true;
-                    liveAudio.continuable = false;
                     waitForApplication();
                   }
                   if (recoveryTimer === undefined) {
-                    recoveryTimer = window.setTimeout(() => {
-                      waitingOnApplicationMember = true;
-                      liveAudio.continuable = false;
-                      waitForApplication();
-                      setRecoveryRevision((value) => value + 1);
-                    }, 2_000);
+                    recoveryTimer = window.setTimeout(
+                      () => setRecoveryRevision((value) => value + 1),
+                      2_000
+                    );
                   }
-                } else if (!waitingOnApplicationMember) {
-                  // The first binding may need more than one status interval. Only that startup
-                  // grace can be cancelled by readiness; established recovery always restarts.
-                  applicationMemberBound = true;
-                  applicationBindingPending = false;
-                  window.clearTimeout(recoveryTimer);
-                  recoveryTimer = undefined;
                 }
                 // Readiness and PCM travel separately. Once unavailable, only a fresh native
                 // session may resume: queued frames cannot cancel retry or retain old accumulators.
