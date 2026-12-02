@@ -563,7 +563,16 @@ fn has_monitored_roles(row: &Playback) -> bool {
 fn compatible_stream_change(initial: &[Playback], current: &[Playback], id: &str) -> bool {
   let same_scope = |a: &Playback, b: &Playback| {
     a.sink == b.sink
-      && a.map.get() == b.map.get()
+      && a
+        .map
+        .get()
+        .iter()
+        .all(|position| b.map.get().contains(position))
+      && b
+        .map
+        .get()
+        .iter()
+        .all(|position| a.map.get().contains(position))
       && a.monitor_map.get() == b.monitor_map.get()
       && a.mono_to_stereo == b.mono_to_stereo
   };
@@ -574,6 +583,8 @@ fn compatible_stream_change(initial: &[Playback], current: &[Playback], id: &str
     && current
       .iter()
       .all(|s| initial.iter().any(|old| same_scope(old, s)))
+    // A surviving stream must retain its own binding.
+    && current.iter().all(|s| initial.iter().all(|old| old.index != s.index || same_scope(old, s)))
     && current.iter().any(|s| {
       initial
         .iter()
@@ -928,6 +939,36 @@ mod tests {
       monitor_map: map,
       mono_to_stereo: false,
     }
+  }
+
+  #[test]
+  fn compatible_rebinding_rejects_a_surviving_stream_moving_to_another_known_sink() {
+    use channelmap::Position::*;
+    let first = playback("app", &[FrontLeft, FrontRight]);
+    let mut second = first.clone();
+    second.index += 1;
+    second.sink += 1;
+    let mut moved = first.clone();
+    moved.sink = second.sink;
+    assert!(!compatible_stream_change(
+      &[first, second.clone()],
+      &[moved, second],
+      "app"
+    ));
+  }
+
+  #[test]
+  fn compatible_rebinding_accepts_equivalent_added_stream_position_order() {
+    use channelmap::Position::*;
+    let first = playback("app", &[FrontLeft, FrontRight]);
+    let mut second = first.clone();
+    second.index += 1;
+    second.map.get_mut().reverse();
+    assert!(compatible_stream_change(
+      std::slice::from_ref(&first),
+      &[first.clone(), second],
+      "app"
+    ));
   }
 
   #[test]
