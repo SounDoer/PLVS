@@ -7,6 +7,41 @@ import {
   PanelInstanceProvider,
 } from "../../workspace/AudioDataContext.jsx";
 import { SpatialScopePanel } from "./SpatialScopePanel.jsx";
+import { deriveChannelLabelRuntime } from "../../runtime/appRuntimeDerivations.js";
+
+it("keeps detected 7.1 geometry when manual roles duplicate or lose a direction", () => {
+  const roles = ["L", "R", "C", "LFE", "Lb", "Rb", "Ls", "Rs"];
+  const tree = (channelLabelOverrides) => {
+    const { peakLabelContext } = deriveChannelLabelRuntime({
+      channelCount: 8,
+      channelLabelOverrides,
+      autoChannelRoles: roles,
+    });
+    return (
+      <FrameDataProvider
+        value={{
+          displayAudio: { rmsDb: [-62, -10, -35, 0, -50, -28, -60, -45] },
+          peakLabelContext,
+        }}
+      >
+        <HistoryDataProvider value={{}}>
+          <PanelInstanceProvider value={{ panelControls: {} }}>
+            <SpatialScopePanel />
+          </PanelInstanceProvider>
+        </HistoryDataProvider>
+      </FrameDataProvider>
+    );
+  };
+  const panel = render(tree({}));
+  const geometry = () => panel.container.querySelector('svg[role="img"]').innerHTML;
+  const initial = geometry();
+  const frontX = ["L", "R"].map((label) => panel.getByText(label).getAttribute("x"));
+  panel.rerender(tree({ 8: ["L", "L", "generic", "R", ...roles.slice(4)] }));
+  expect(geometry()).toBe(initial);
+  expect(panel.getAllByText("L").map((label) => label.getAttribute("x"))).toEqual(frontX);
+  expect(panel.getByText("Ch 3")).toBeTruthy();
+  expect(panel.queryByText("R")).toBeNull();
+});
 
 it("separates the overlays, planar rotation and Snapshot gestures", () => {
   const captureCurrentSnapshot = vi.fn();

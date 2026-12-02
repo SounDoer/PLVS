@@ -24,6 +24,7 @@ import { CHANNEL_LAYOUTS, layoutsForChannelCount } from "./channelLayoutTable.js
  * @property {ResolvedChannelLayout} [resolvedLayout]
  * @property {string} [formatId] Optional key in {@link PEAK_METER_CHANNEL_FORMATS} when detection supplies it.
  * @property {string[]} [overrideLabels] User per-channel labels; used verbatim when length === channelCount.
+ * @property {string[]} [detectedLabels] Original speaker roles by input index when manual labels are active.
  */
 
 /**

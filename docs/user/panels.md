@@ -54,6 +54,8 @@ reads `0%`).
 
 Spatial Scope shows how signal energy is distributed across the monitored speaker layout. It uses each channel's unweighted RMS level over the last 400 ms. The coloured contour uses a fixed scale from -84 to 0 dBFS.
 
+Speaker positions follow the detected layout. Changing a channel role in **Sources → Channels** updates the label on its spoke. For example, assigning L to the right input of a detected 7.1 source shows L on both front spokes. Each spoke continues to show its own input's signal at its original position.
+
 Each bed has its own coloured outline enclosing the centre and the tips of its active speakers in the current view. The outline stays convex, so a speaker adds a corner only when its level extends beyond the other spokes. For example, with only L, C and R active, a quiet C ends inside the triangle formed by L, R and the centre. As C rises past the L-R edge, the outline gains a corner at C.
 
 Read each speaker's RMS level at the end of its solid spoke. At or below -84 dBFS RMS the spoke stays dashed, even where the outline crosses it. A single active direction draws a segment from the centre. A bed seen edge-on can also form a line, and an active bed projected to a single location shows a dot. Where projected spokes overlap, rotate the view to separate their level readings. Silence clears the outline while the ring and labels remain visible.

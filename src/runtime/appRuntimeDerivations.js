@@ -126,6 +126,7 @@ export function deriveChannelLabelRuntime({
         formatId: displayLayoutId ?? undefined,
         resolvedLayout: displayLayoutId ? undefined : "unknown",
         overrideLabels: overrideLabels ?? nativeLabels,
+        ...(overrideLabels && { detectedLabels: channelAutoLabels }),
       }),
   };
 }

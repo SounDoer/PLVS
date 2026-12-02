@@ -62,6 +62,7 @@ function bandProfile(bands, channelIndex) {
 
 function SpatialPlot({
   field,
+  channelLabels,
   showAxes,
   elevated,
   energyCenters,
@@ -119,6 +120,7 @@ function SpatialPlot({
   if (showAxes) {
     const em = (100 * labelMetrics.font) / labelMetrics.size;
     for (const ch of field.channels) {
+      const label = channelLabels[ch.channelIndex];
       const [x, y] = project(ch.vector);
       const bedCenter = ch.upper && !layered ? project([0, Math.SQRT1_2, 0]) : centre;
       let angle = Math.atan2(y - bedCenter[1], x - bedCenter[0]);
@@ -129,9 +131,10 @@ function SpatialPlot({
       let position;
       for (const step of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6]) {
         const a = angle + (step * em) / radius;
-        const width = (ch.label.length * 0.65 + 0.25) * em;
+        const width = (label.length * 0.65 + 0.25) * em;
         position = {
-          label: ch.label,
+          channelIndex: ch.channelIndex,
+          label,
           x: Math.max(width / 2, Math.min(100 - width / 2, bedCenter[0] + radius * Math.cos(a))),
           y: Math.max(em / 2, Math.min(100 - em / 2, bedCenter[1] + radius * Math.sin(a))),
           width,
@@ -232,7 +235,7 @@ function SpatialPlot({
                 const [x, y] = project(ch.vector);
                 const [tipX, tipY] = project(ch.vector, ch.radius);
                 return (
-                  <g key={ch.label}>
+                  <g key={ch.channelIndex}>
                     <line
                       x1={tipX}
                       y1={tipY}
@@ -266,7 +269,7 @@ function SpatialPlot({
                   return (
                     path && (
                       <path
-                        key={ch.label}
+                        key={ch.channelIndex}
                         d={path}
                         transform={`translate(${centre[0]} ${centre[1]}) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI}) scale(${length / PLOT_RADIUS} 1)`}
                         fill={ink}
@@ -331,9 +334,9 @@ function SpatialPlot({
               />
             );
           })}
-        {labels.map(({ label, x, y }) => (
+        {labels.map(({ channelIndex, label, x, y }) => (
           <text
-            key={label}
+            key={channelIndex}
             x={x + "%"}
             y={y + "%"}
             textAnchor="middle"
@@ -365,8 +368,12 @@ export function SpatialScopePanel() {
   const rms = displayAudio?.rmsDb ?? [];
   if (!rms.length) return <SnapshotEmptyState message="No channel readings" />;
   const labels = getPeakMeterChannelLabels(rms.length, peakLabelContext);
+  const directions =
+    peakLabelContext?.detectedLabels?.length === rms.length
+      ? peakLabelContext.detectedLabels
+      : labels;
   const layered = panelControls?.spatialScopeView !== "spatial";
-  const field = spatialBalance(labels, rms, layered);
+  const field = spatialBalance(directions, rms, layered);
   if (!field) return <SnapshotEmptyState message="Speaker directions unavailable" />;
   const index = !frequency
     ? -1
@@ -406,7 +413,8 @@ export function SpatialScopePanel() {
             if (historyChartInteractive) setSelectedOffset?.(-1);
           }}
           bands={bands}
-          key={labels.join(":")}
+          key={directions.join(":")}
+          channelLabels={labels}
           field={field}
           elevated={elevated}
           showAxes={showAxes}
