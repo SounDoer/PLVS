@@ -232,6 +232,10 @@ On Windows, if a recording stream delivers no data for five seconds without anot
 stream error, PLVS tries the same input once if it can still find it. This includes a sound
 interface's own loopback input.
 
+On macOS, putting the Mac to sleep does not stop Live. Audio pauses while the Mac sleeps, and the
+same measurement continues when audio returns after it wakes. If no audio arrives within 15 seconds
+of waking, PLVS restarts capture on the same source and starts a fresh measurement.
+
 PLVS keeps the previous measurement while it tries to recover. **Measurement Restarted** in
 Status means that audio is coming in again and a fresh measurement has started. Readings such as
 Integrated Loudness and Loudness Range start over.

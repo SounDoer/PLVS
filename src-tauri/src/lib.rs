@@ -408,6 +408,7 @@ pub fn run() {
     .setup(|app| {
       #[cfg(target_os = "linux")]
       linux_dock::initialize();
+      audio::system_power::observe();
       let launch_args: Vec<String> = std::env::args().skip(1).collect();
       let isolated_app_data = test_app_data_root(&launch_args)?;
       let app_data_dir = match isolated_app_data.as_ref() {

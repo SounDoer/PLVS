@@ -26,6 +26,7 @@ mod platform_backend;
 pub(crate) mod source_layout;
 #[cfg(any(test, target_os = "windows", target_os = "macos", target_os = "linux"))]
 mod stereo_mix_timeline;
+pub(crate) mod system_power;
 #[cfg(target_os = "windows")]
 pub mod windows_capture_apps;
 #[cfg(target_os = "windows")]

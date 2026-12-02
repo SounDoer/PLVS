@@ -18,6 +18,7 @@ use super::device::DeviceInfo;
 use super::device_enum::is_loopback_capture;
 use super::device_enum::{build_device_list, resolve_device};
 use super::source_layout::CaptureWorkerError;
+use super::system_power::{self, PowerSnapshot};
 
 use crate::dsp::speech::VadEngineKind;
 use crate::engine::MeterPipeline;
@@ -63,6 +64,8 @@ pub(super) const STREAM_ERROR_AUDIO_SERVICE: u8 = 6;
 pub(super) const STREAM_ERROR_PERMISSION: u8 = 7;
 pub(super) const STREAM_ERROR_FORMAT: u8 = 8;
 pub(super) const STREAM_ERROR_CALLBACK_STALLED: u8 = 9;
+/// No callback arrived within `CAPTURE_WAKE_TIMEOUT` after a system wake.
+pub(super) const STREAM_ERROR_WAKE_STALLED: u8 = 10;
 const AUDCLNT_E_NOT_INITIALIZED: i32 = 0x8889_0001_u32 as i32;
 const AUDCLNT_E_WRONG_ENDPOINT_TYPE: i32 = 0x8889_0003_u32 as i32;
 const AUDCLNT_E_DEVICE_INVALIDATED: i32 = 0x8889_0004_u32 as i32;
@@ -203,6 +206,10 @@ pub(crate) fn capture_stall_message(stream_error: u8) -> String {
     STREAM_ERROR_OUTPUT_IN_USE => OUTPUT_IN_USE_MESSAGE.into(),
     STREAM_ERROR_PERMISSION => "Capture stopped: access to the audio source was denied.".into(),
     STREAM_ERROR_FORMAT => "Capture stopped: the audio source format is unsupported.".into(),
+    STREAM_ERROR_WAKE_STALLED => format!(
+      "Capture stopped: no audio received for {} s after the system woke.",
+      CAPTURE_WAKE_TIMEOUT.as_secs()
+    ),
     _ => format!(
       "Capture stopped: no audio received for {} s.",
       CAPTURE_STALL_TIMEOUT.as_secs()
@@ -210,30 +217,56 @@ pub(crate) fn capture_stall_message(stream_error: u8) -> String {
   }
 }
 
-/// Tracks whether a callback activity counter is still advancing.
+/// How long a capture may stay silent after the system wakes before it counts as stalled. Core Audio
+/// restarts IO only after every device is back, which can take longer than the running-stream
+/// limit for USB interfaces.
+pub(crate) const CAPTURE_WAKE_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// Tracks whether a callback activity counter is still advancing. Time while the system is asleep or
+/// going to sleep does not count, and the first gap after a wake gets `CAPTURE_WAKE_TIMEOUT`.
 pub(crate) struct StallWatch {
   timeout: Duration,
+  allowance: Duration,
   last_activity: u64,
   last_progress: Instant,
+  wakes: u64,
 }
 
 impl StallWatch {
-  pub(crate) fn new(timeout: Duration, activity: u64, now: Instant) -> Self {
+  pub(crate) fn new(timeout: Duration, activity: u64, power: PowerSnapshot, now: Instant) -> Self {
     Self {
       timeout,
+      allowance: timeout,
       last_activity: activity,
       last_progress: now,
+      wakes: power.wakes,
     }
   }
 
-  /// True once `activity` has not changed for the whole timeout.
-  pub(crate) fn observe(&mut self, activity: u64, now: Instant) -> bool {
+  /// True once `activity` has not changed for the whole allowance while the system was awake.
+  pub(crate) fn observe(&mut self, activity: u64, power: PowerSnapshot, now: Instant) -> bool {
     if activity != self.last_activity {
       self.last_activity = activity;
       self.last_progress = now;
+      self.allowance = self.timeout;
       return false;
     }
-    now.saturating_duration_since(self.last_progress) >= self.timeout
+    if power.asleep {
+      self.last_progress = now;
+      return false;
+    }
+    if power.wakes != self.wakes {
+      self.wakes = power.wakes;
+      self.last_progress = now;
+      self.allowance = self.timeout.max(CAPTURE_WAKE_TIMEOUT);
+      return false;
+    }
+    now.saturating_duration_since(self.last_progress) >= self.allowance
+  }
+
+  /// True while the current gap began with a system wake.
+  pub(crate) fn resuming_after_wake(&self) -> bool {
+    self.allowance > self.timeout
   }
 }
 
@@ -248,6 +281,7 @@ pub(crate) fn wait_for_stop_or_stall(
     StallWatch::new(
       CAPTURE_STALL_TIMEOUT,
       activity.load(Ordering::Relaxed),
+      system_power::snapshot(),
       Instant::now(),
     )
   });
@@ -259,16 +293,25 @@ pub(crate) fn wait_for_stop_or_stall(
           return Err(capture_stall_message(error_code));
         }
         if let (Some(activity), Some(watch)) = (activity, watch.as_mut()) {
-          if watch.observe(activity.load(Ordering::Relaxed), Instant::now()) {
+          if watch.observe(
+            activity.load(Ordering::Relaxed),
+            system_power::snapshot(),
+            Instant::now(),
+          ) {
+            let stalled = if watch.resuming_after_wake() {
+              STREAM_ERROR_WAKE_STALLED
+            } else {
+              STREAM_ERROR_CALLBACK_STALLED
+            };
             let code = stream_error
               .compare_exchange(
                 STREAM_ERROR_NONE,
-                STREAM_ERROR_CALLBACK_STALLED,
+                stalled,
                 Ordering::Relaxed,
                 Ordering::Relaxed,
               )
               .err()
-              .unwrap_or(STREAM_ERROR_CALLBACK_STALLED);
+              .unwrap_or(stalled);
             return Err(capture_stall_message(code));
           }
         }
@@ -355,31 +398,96 @@ mod capture_watch_tests {
   use super::{
     capture_stall_message, loopback_start_error, record_input_stall, record_stream_error,
     store_stream_error, stream_error_code, wait_for_first_activity_or_stop, wait_for_stop_or_stall,
-    CaptureStreamKind, StallWatch, OUTPUT_IN_USE_MESSAGE, STREAM_ERROR_CALLBACK_STALLED,
-    STREAM_ERROR_DEVICE_UNAVAILABLE, STREAM_ERROR_INPUT_INVALIDATED, STREAM_ERROR_INPUT_STALLED,
-    STREAM_ERROR_INVALIDATED, STREAM_ERROR_NONE, STREAM_ERROR_OUTPUT_IN_USE,
+    CaptureStreamKind, StallWatch, CAPTURE_WAKE_TIMEOUT, OUTPUT_IN_USE_MESSAGE,
+    STREAM_ERROR_CALLBACK_STALLED, STREAM_ERROR_DEVICE_UNAVAILABLE, STREAM_ERROR_INPUT_INVALIDATED,
+    STREAM_ERROR_INPUT_STALLED, STREAM_ERROR_INVALIDATED, STREAM_ERROR_NONE,
+    STREAM_ERROR_OUTPUT_IN_USE, STREAM_ERROR_WAKE_STALLED,
   };
+  use crate::audio::system_power::PowerSnapshot;
   use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
   use std::sync::Arc;
   use std::time::{Duration, Instant};
 
   const TIMEOUT: Duration = Duration::from_secs(5);
+  const AWAKE: PowerSnapshot = PowerSnapshot {
+    asleep: false,
+    wakes: 0,
+  };
+  const ASLEEP: PowerSnapshot = PowerSnapshot {
+    asleep: true,
+    wakes: 0,
+  };
+  const WOKEN: PowerSnapshot = PowerSnapshot {
+    asleep: false,
+    wakes: 1,
+  };
+
+  #[test]
+  fn going_to_sleep_does_not_count_as_a_stall() {
+    // macOS stops IO when sleep is requested and may take several seconds to actually sleep.
+    let start = Instant::now();
+    let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
+    assert!(!watch.observe(3, AWAKE, start + Duration::from_secs(1)));
+    for second in 2..=30 {
+      assert!(!watch.observe(3, ASLEEP, start + Duration::from_secs(second)));
+    }
+  }
+
+  #[test]
+  fn a_wake_allows_the_longer_resume_window_once() {
+    let start = Instant::now();
+    let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
+    assert!(!watch.observe(3, ASLEEP, start + Duration::from_secs(1)));
+    let woke = start + Duration::from_secs(2);
+    assert!(!watch.observe(3, WOKEN, woke));
+    assert!(!watch.observe(3, WOKEN, woke + TIMEOUT));
+    assert!(watch.resuming_after_wake());
+    assert!(!watch.observe(3, WOKEN, woke + Duration::from_millis(14_999)));
+    assert!(watch.observe(3, WOKEN, woke + CAPTURE_WAKE_TIMEOUT));
+  }
+
+  #[test]
+  fn a_wake_seen_only_by_its_count_still_gets_the_resume_window() {
+    // A poll can miss the asleep state entirely, for example when sleep was brief.
+    let start = Instant::now();
+    let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
+    assert!(!watch.observe(3, WOKEN, start + Duration::from_secs(4)));
+    assert!(!watch.observe(3, WOKEN, start + Duration::from_secs(10)));
+  }
+
+  #[test]
+  fn audio_after_a_wake_restores_the_running_limit() {
+    let start = Instant::now();
+    let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
+    assert!(!watch.observe(3, WOKEN, start));
+    assert!(!watch.observe(4, WOKEN, start + Duration::from_secs(1)));
+    assert!(!watch.resuming_after_wake());
+    assert!(watch.observe(4, WOKEN, start + Duration::from_secs(1) + TIMEOUT));
+  }
+
+  #[test]
+  fn a_capture_silent_after_a_wake_is_restartable() {
+    assert_eq!(
+      capture_stall_message(STREAM_ERROR_WAKE_STALLED),
+      "Capture stopped: no audio received for 15 s after the system woke."
+    );
+  }
 
   #[test]
   fn advancing_activity_never_stalls() {
     let start = Instant::now();
-    let mut watch = StallWatch::new(TIMEOUT, 0, start);
+    let mut watch = StallWatch::new(TIMEOUT, 0, AWAKE, start);
     for tick in 1..=60 {
-      assert!(!watch.observe(tick, start + Duration::from_secs(tick)));
+      assert!(!watch.observe(tick, AWAKE, start + Duration::from_secs(tick)));
     }
   }
 
   #[test]
   fn frozen_activity_stalls_only_once_the_timeout_elapses() {
     let start = Instant::now();
-    let mut watch = StallWatch::new(TIMEOUT, 7, start);
-    assert!(!watch.observe(7, start + Duration::from_millis(4_999)));
-    assert!(watch.observe(7, start + TIMEOUT));
+    let mut watch = StallWatch::new(TIMEOUT, 7, AWAKE, start);
+    assert!(!watch.observe(7, AWAKE, start + Duration::from_millis(4_999)));
+    assert!(watch.observe(7, AWAKE, start + TIMEOUT));
   }
 
   #[test]
@@ -403,11 +511,11 @@ mod capture_watch_tests {
   #[test]
   fn progress_restarts_the_timeout() {
     let start = Instant::now();
-    let mut watch = StallWatch::new(TIMEOUT, 0, start);
-    assert!(!watch.observe(0, start + Duration::from_secs(4)));
-    assert!(!watch.observe(1, start + Duration::from_millis(4_500)));
-    assert!(!watch.observe(1, start + Duration::from_secs(9)));
-    assert!(watch.observe(1, start + Duration::from_millis(9_500)));
+    let mut watch = StallWatch::new(TIMEOUT, 0, AWAKE, start);
+    assert!(!watch.observe(0, AWAKE, start + Duration::from_secs(4)));
+    assert!(!watch.observe(1, AWAKE, start + Duration::from_millis(4_500)));
+    assert!(!watch.observe(1, AWAKE, start + Duration::from_secs(9)));
+    assert!(watch.observe(1, AWAKE, start + Duration::from_millis(9_500)));
   }
 
   #[test]
@@ -748,7 +856,10 @@ impl CaptureSession {
               STREAM_ERROR_INPUT_STALLED => Some(CaptureFailureReason::InputCallbackStalled),
               STREAM_ERROR_CALLBACK_STALLED => Some(CaptureFailureReason::CallbackStalled),
               STREAM_ERROR_OUTPUT_IN_USE => Some(CaptureFailureReason::OutputInUse),
-              STREAM_ERROR_AUDIO_SERVICE => Some(CaptureFailureReason::AudioServiceInterrupted),
+              // Core Audio did not resume IO after a wake: restart like an interrupted service.
+              STREAM_ERROR_AUDIO_SERVICE | STREAM_ERROR_WAKE_STALLED => {
+                Some(CaptureFailureReason::AudioServiceInterrupted)
+              }
               STREAM_ERROR_PERMISSION => Some(CaptureFailureReason::PermissionDenied),
               STREAM_ERROR_FORMAT => Some(CaptureFailureReason::UnsupportedFormat),
               _ => None,

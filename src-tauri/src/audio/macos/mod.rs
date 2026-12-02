@@ -592,13 +592,17 @@ fn run_macos_tap_worker(args: MacosTapWorkerArgs) -> Result<(), CaptureWorkerErr
   delivery.stop_producer();
   let _ = bridge.join();
   outcome.map_err(|error| {
-    if stall.load(Ordering::Relaxed) == super::cpal_backend::STREAM_ERROR_CALLBACK_STALLED {
-      CaptureWorkerError::Backend(
-        crate::ipc::types::CaptureFailureReason::CallbackStalled,
-        error,
-      )
-    } else {
-      CaptureWorkerError::from(error)
+    use super::cpal_backend::{STREAM_ERROR_CALLBACK_STALLED, STREAM_ERROR_WAKE_STALLED};
+    use crate::ipc::types::CaptureFailureReason;
+    match stall.load(Ordering::Relaxed) {
+      STREAM_ERROR_CALLBACK_STALLED => {
+        CaptureWorkerError::Backend(CaptureFailureReason::CallbackStalled, error)
+      }
+      // Core Audio did not resume the tap after a wake: restart like an interrupted service.
+      STREAM_ERROR_WAKE_STALLED => {
+        CaptureWorkerError::Backend(CaptureFailureReason::AudioServiceInterrupted, error)
+      }
+      _ => CaptureWorkerError::from(error),
     }
   })
 }

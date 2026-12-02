@@ -352,7 +352,10 @@ need it. When adding a top-level directory, add a row in the same commit.
   attempts with short delays. A monitored Windows recording input with a five-second callback
   timeout and no backend error during that gap gets one attempt while the original input exists.
   macOS global output taps have a separate 30 s startup allowance and then monitor callback
-  activity. macOS application taps and Windows output loopback without a silence stream can go
+  activity. On macOS the callback watch pauses from the system's will-sleep notification, because
+  Core Audio stops IO when sleep is requested and the machine can take several seconds to sleep;
+  after the did-wake notification the first gap may last 15 s, and a capture still silent then is
+  reported as an interrupted audio service so the usual attempts restart it. macOS application taps and Windows output loopback without a silence stream can go
   idle without callbacks. A missing explicit device, invalid speaker mapping, denied access,
   unsupported format or exclusive Windows output use stops Live when recovery cannot proceed.
 - **Application and Mix recovery**: when an active application disappears, Live keeps its
