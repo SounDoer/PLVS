@@ -6,8 +6,8 @@ export function mixStereoPairs(source, format) {
   const { lanes } = source;
   if (
     (lanes.length !== 2 && !source.applicationChannels) ||
-    lanes[0]?.role !== "L" ||
-    lanes[1]?.role !== "R"
+    !lanes.some((lane) => lane.role === "L") ||
+    !lanes.some((lane) => lane.role === "R")
   )
     return [];
   return ["", "s", "b", "w", "c", "tf", "tm", "tr"]
@@ -55,10 +55,14 @@ export function MixRouteSelect({
       : "Auto";
   const mono = lanes.length === 1;
   const options = mono ? format.roles.map((role) => [role]) : mixStereoPairs(source, format);
+  const shortcutLanes = mono
+    ? lanes
+    : ["L", "R"].map((role) => lanes.find((lane) => lane.role === role));
   const pair = options.find(
     (roles) =>
-      roles.every((role, index) => role === values[index]) &&
-      values.slice(roles.length).every((value) => value === undefined)
+      roles.every(
+        (role, index) => role === draft.routes?.[source.id]?.[shortcutLanes[index].key]
+      ) && lanes.every((lane, index) => shortcutLanes.includes(lane) || values[index] === undefined)
   );
   const automatic = values.every((value) => value === undefined);
   const off = !automatic && values.every((value) => value === "off");
@@ -95,7 +99,8 @@ export function MixRouteSelect({
       return;
     }
     const roles = next.split(":");
-    for (const [index, role] of roles.entries()) setRoute(source.id, lanes[index].key, role);
+    for (const [index, role] of roles.entries())
+      setRoute(source.id, shortcutLanes[index].key, role);
   }
 
   return (

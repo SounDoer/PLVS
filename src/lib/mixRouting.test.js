@@ -68,6 +68,22 @@ describe("Mix channel conversion", () => {
     ]);
   });
 
+  it("starts a saved custom Mix with the application's last saved roles when it is absent", () => {
+    const roles = ["C", "Ls", "Rs"];
+    const mix = {
+      members: [{ id: "app" }],
+      inputs: [{ id: "input", channels: [0] }],
+      applicationRoles: { app: roles },
+      referenceRoles: roles,
+      routes: { input: { 0: "C" } },
+    };
+    expect(compileMixRouting(mix, [], null, [])?.routes).toEqual({
+      input: [[[0, 1]]],
+      app: [[[0, 1]], [[1, 1]], [[2, 1]]],
+    });
+    expect(compileMixRouting(mix, [], null, [{ id: "app", captureRoles: ["L", "R"] }])).toBeNull();
+  });
+
   it("keeps actual captured output roles separate from the reference format", () => {
     const id = `lb-${"1".repeat(32)}`;
     const output = {

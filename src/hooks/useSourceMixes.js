@@ -132,10 +132,19 @@ export function useSourceMixes({ supported, onSelect, onError, applications = []
           "This Mix was changed in another Workbench. Reopen it to edit the latest version."
         );
       }
+      const applicationRoles = Object.fromEntries(
+        draft.members.flatMap(({ id }) => {
+          const roles =
+            routingApplications.find((app) => app.id === id)?.captureRoles ??
+            draft.applicationRoles?.[id];
+          return validMixRoles(roles) ? [[id, roles]] : [];
+        })
+      );
       const mix = {
         id: draft.id ?? `mix-${crypto.randomUUID()}`,
         name: sourceMixName(draft),
         members: draft.members,
+        ...(Object.keys(applicationRoles).length && { applicationRoles }),
         ...(draft.output && { output: draft.output }),
         ...(mixInputs(draft).length && { inputs: mixInputs(draft) }),
         format: draft.format ?? "follow",

@@ -39,20 +39,26 @@ function mountEditor(
   onSelect = vi.fn(),
   inputs = [],
   outputs = [],
-  defaultOutputReference = undefined
+  defaultOutputReference = undefined,
+  availableApplications = applications
 ) {
   let registry;
   let navigation;
   let draftControl;
   function Harness() {
-    const owner = useSourceMixes({ supported: true, applications, onSelect, onError: vi.fn() });
+    const owner = useSourceMixes({
+      supported: true,
+      applications: availableApplications,
+      onSelect,
+      onError: vi.fn(),
+    });
     registry = useBlockingEditors();
     navigation = useUiNavigation();
     draftControl = useEditorDraftRegistry();
     return owner.draft ? (
       <SourceMixEditor
         owner={owner}
-        applications={applications}
+        applications={availableApplications}
         inputs={inputs}
         outputs={outputs}
         defaultOutputReference={defaultOutputReference}
@@ -450,4 +456,21 @@ it("shows two Windows application routes on a stereo playback device even with a
   const details = screen.getByRole("group", { name: "per-channel settings" });
   expect(within(details).getAllByRole("combobox")).toHaveLength(2);
   expect(within(details).queryByRole("combobox", { name: "destination for Lb" })).toBeNull();
+});
+
+it("routes a custom application's front pair by role and saves its confirmed layout", async () => {
+  const player = { ...applications[0], captureRoles: ["C", "L", "R", "Ls"] };
+  mountEditor(vi.fn(), [], [], undefined, [player]);
+  fireEvent.click(screen.getByRole("button", { name: "Applications" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Player" }));
+  chooseOption(screen.getByRole("combobox", { name: "mix format" }), "7.1.4");
+  const route = screen.getByRole("combobox", { name: "route for Player" });
+  chooseOption(route, "L / R → Ltf / Rtf");
+  expect(route.textContent).toBe("L / R → Ltf / Rtf");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(sourceMixesStore.persist).toHaveBeenCalled());
+  expect(sourceMixesStore.persist.mock.calls[0][0].list[0]).toMatchObject({
+    applicationRoles: { [player.id]: player.captureRoles },
+    routes: { [player.id]: { L: "Ltf", R: "Rtf" } },
+  });
 });
