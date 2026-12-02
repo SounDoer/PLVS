@@ -1,7 +1,7 @@
 //! Full libpulse record streams for mix members and playback-stream discovery.
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -193,6 +193,7 @@ impl Server {
   }
 }
 
+#[derive(Clone)]
 struct Playback {
   index: u32,
   sink: u32,
@@ -474,9 +475,17 @@ fn ticks_to_frames(ticks: u64) -> u64 {
 }
 
 fn capture(member: Member<'_>, retry: bool, startup_deadline: Option<Instant>) {
+  let mut startup_deadline = startup_deadline;
   while !member.stopped() {
     let result = match &member.source {
-      Source::Application(id) => capture_application(&member, id, !retry, startup_deadline),
+      Source::Application(id) => match capture_application(&member, id, !retry, startup_deadline) {
+        Ok(true) if !retry => {
+          startup_deadline = None;
+          continue;
+        }
+        Ok(_) => Ok(()),
+        Err(error) => Err(error),
+      },
       Source::Input(input) => capture_device(&member, &input.id, None, &input.channels),
       Source::Output(id, roles) => capture_device(&member, id, Some(roles), &[]),
     };
@@ -484,8 +493,8 @@ fn capture(member: Member<'_>, retry: bool, startup_deadline: Option<Instant>) {
     if let Err(error) = result {
       log::debug!("PulseAudio Mix member unavailable: {error}");
     }
-    // Standalone recovery replaces the complete native meter session. Do not rebind
-    // inside that session: readiness and queued PCM can reach the frontend separately.
+    // Loss or an incompatible binding ends the standalone meter session. Compatible
+    // stream-list edits above retain a continuously available source and measurement.
     if !retry {
       while !member.stopped() {
         std::thread::sleep(Duration::from_millis(100));
@@ -551,12 +560,33 @@ fn has_monitored_roles(row: &Playback) -> bool {
     .any(|role| role != "generic")
 }
 
+fn compatible_stream_change(initial: &[Playback], current: &[Playback], id: &str) -> bool {
+  let same_scope = |a: &Playback, b: &Playback| {
+    a.sink == b.sink
+      && a.map.get() == b.map.get()
+      && a.monitor_map.get() == b.monitor_map.get()
+      && a.mono_to_stereo == b.mono_to_stereo
+  };
+  !current.is_empty()
+    && application_roles(initial, id) == application_roles(current, id)
+    && initial.iter().map(|s| s.process).collect::<BTreeSet<_>>()
+      == current.iter().map(|s| s.process).collect::<BTreeSet<_>>()
+    && current
+      .iter()
+      .all(|s| initial.iter().any(|old| same_scope(old, s)))
+    && current.iter().any(|s| {
+      initial
+        .iter()
+        .any(|old| old.index == s.index && same_scope(old, s))
+    })
+}
+
 fn capture_application(
   member: &Member<'_>,
   id: &str,
   complete_binding: bool,
   startup_deadline: Option<Instant>,
-) -> Result<(), String> {
+) -> Result<bool, String> {
   let deadline = startup_deadline.unwrap_or_else(|| Instant::now() + Duration::from_secs(5));
   let binding_pending = Cell::new(complete_binding);
   let stopped = || member.stopped() || (binding_pending.get() && Instant::now() >= deadline);
@@ -655,7 +685,7 @@ fn capture_application(
         .map(target_key)
         .ne(current.iter().map(target_key))
       {
-        return Ok(());
+        return Ok(compatible_stream_change(&initial, &current, id));
       }
       for ((stream, last_pcm), recorder) in current.iter().zip(&mut activity).zip(&recordings) {
         if stream.corked {
@@ -672,7 +702,7 @@ fn capture_application(
     }
     std::thread::sleep(POLL);
   }
-  Ok(())
+  Ok(false)
 }
 
 pub(crate) fn start_mix(
@@ -898,6 +928,47 @@ mod tests {
       monitor_map: map,
       mono_to_stereo: false,
     }
+  }
+
+  #[test]
+  fn same_process_stream_churn_preserves_only_a_continuously_available_scope() {
+    use channelmap::Position::*;
+    let first = playback("app", &[FrontLeft, FrontRight]);
+    let mut second = first.clone();
+    second.index += 1;
+    assert!(compatible_stream_change(
+      std::slice::from_ref(&first),
+      &[first.clone(), second.clone()],
+      "app"
+    ));
+    assert!(compatible_stream_change(
+      &[first.clone(), second.clone()],
+      std::slice::from_ref(&first),
+      "app"
+    ));
+    assert!(!compatible_stream_change(
+      std::slice::from_ref(&first),
+      std::slice::from_ref(&second),
+      "app"
+    ));
+    second.process += 1;
+    assert!(!compatible_stream_change(
+      std::slice::from_ref(&first),
+      &[first.clone(), second.clone()],
+      "app"
+    ));
+    second.process = first.process;
+    second.sink += 1;
+    assert!(!compatible_stream_change(
+      std::slice::from_ref(&first),
+      &[first.clone(), second],
+      "app"
+    ));
+    assert!(!compatible_stream_change(
+      std::slice::from_ref(&first),
+      &[],
+      "app"
+    ));
   }
 
   #[test]

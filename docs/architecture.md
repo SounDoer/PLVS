@@ -414,9 +414,10 @@ and travel with frames/history. See
 [ADR 0053](https://github.com/SounDoer/PLVS/blob/421b7333059d94f36a41197ae9c7a0de11c96a66/docs/adr/0053-system-output-monitoring-follows-configured-speakers.md) and its Windows stereo
 scope amendment in [ADR 0055](https://github.com/SounDoer/PLVS/blob/421b7333059d94f36a41197ae9c7a0de11c96a66/docs/adr/0055-windows-complete-stereo-mix-is-a-safe-monitoring-scope.md).
 
-On Linux, a standalone App worker makes one native binding attempt per measurement session.
-After that attempt ends it stays unavailable until the frontend replaces the session; Mix members
-continue to rebind independently. Its initial native readiness is Pending, distinct from Unavailable. No unavailable status is
+On Linux, loss or an incompatible standalone App binding stays unavailable until the frontend
+replaces the measurement session; Mix members continue to rebind independently. Same-PID stream
+additions or removals retain the measurement only while an original stream remains available and
+the process set, roles and physical monitor mapping remain unchanged. Its initial native readiness is Pending, distinct from Unavailable. No unavailable status is
 emitted while that first binding is still being established. A failed attempt reports Unavailable
 and the frontend rejects queued PCM until the complete session is replaced.
 Standalone capture drains partial startup buffers until every App recorder is Ready, then
