@@ -612,11 +612,15 @@ fn capture_application(
   let mut interval = Instant::now();
   let mut activity = Instant::now();
   let mut was_ready = false;
+  let binding_started = Instant::now();
   while !stopped() {
     server.pump()?;
     let ready = recordings
       .iter()
       .all(|stream| stream.stream.get_state() == stream::State::Ready);
+    if complete_binding && !ready && binding_started.elapsed() >= Duration::from_secs(5) {
+      return Err("The application recorders did not finish binding.".into());
+    }
     let publish = !complete_binding || (was_ready && ready);
     for (target, recorder) in initial.iter().zip(&mut recordings) {
       let indices = application_indices(&roles, &positions, target);

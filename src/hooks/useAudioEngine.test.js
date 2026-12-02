@@ -1425,6 +1425,68 @@ describe("useAudioEngine", () => {
       );
     });
 
+    it("invalidates saved continuation on an inventory-driven App wait", async () => {
+      vi.spyOn(platform, "isLinux").mockReturnValue(true);
+      const applicationId = "app-" + "c".repeat(32);
+      const continuationRef = {
+        current: { deviceId: applicationId, format: "2:48000", continuable: true },
+      };
+      const props = {
+        ...baseProps(continuationRef),
+        captureDeviceId: applicationId,
+        captureApplicationUnavailable: true,
+      };
+      const view = renderHook((current) => useHarness(current), { initialProps: props });
+      expect(continuationRef.current).toBeNull();
+      expect(startAudioCapture).not.toHaveBeenCalled();
+      view.rerender({ ...props, transport: transportFor(false) });
+      view.rerender({
+        ...props,
+        transport: transportFor(true),
+        captureApplicationUnavailable: false,
+      });
+      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());
+      expect(startAudioCapture).toHaveBeenLastCalledWith(
+        expect.objectContaining({ continueSession: false })
+      );
+    });
+
+    it("keeps the published App measurement until resumed capture supplies PCM", async () => {
+      vi.spyOn(platform, "isLinux").mockReturnValue(true);
+      const measurementOwner = {
+        beginSession: vi.fn(),
+        commitSession: vi.fn(),
+        abortSession: vi.fn(),
+        capture: vi.fn(),
+      };
+      const props = {
+        ...baseProps({ current: null }),
+        captureDeviceId: "app-" + "d".repeat(32),
+        measurementOwner,
+      };
+      const view = renderHook((current) => useHarness(current), { initialProps: props });
+      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());
+      expect(measurementOwner.commitSession).not.toHaveBeenCalled();
+      act(() =>
+        vi
+          .mocked(startAudioCapture)
+          .mock.lastCall[0].onFrame({ seq: 0, peakDb: [-12], rmsDb: [-24] })
+      );
+      expect(measurementOwner.commitSession).toHaveBeenCalledOnce();
+      view.rerender({ ...props, transport: transportFor(false) });
+      await waitFor(() => expect(props.continuationRef.current).not.toBeNull());
+      view.rerender({ ...props, transport: transportFor(true) });
+      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2));
+      expect(startAudioCapture).toHaveBeenLastCalledWith(
+        expect.objectContaining({ continueSession: true })
+      );
+      expect(measurementOwner.commitSession).toHaveBeenCalledOnce();
+      act(() => engineEvents.mixStatus({ unavailable: [props.captureDeviceId] }));
+      expect(measurementOwner.commitSession).toHaveBeenCalledOnce();
+      view.unmount();
+      expect(measurementOwner.abortSession).toHaveBeenCalledOnce();
+    });
+
     it("does not continue a fresh App stopped before its first PCM", async () => {
       vi.spyOn(platform, "isLinux").mockReturnValue(true);
       const props = { ...baseProps({ current: null }), captureDeviceId: "app-" + "b".repeat(32) };

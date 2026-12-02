@@ -204,6 +204,7 @@ export function useAudioEngine({
       };
     }
     const waitForApplication = () => {
+      if (continuationRef) continuationRef.current = null;
       applicationWaitRef.current = true;
       applicationRef.current = { id: captureDeviceId, waiting: true };
       if (audioRef.current?.mode === "tauri") audioRef.current.continuable = false;
@@ -239,6 +240,7 @@ export function useAudioEngine({
         (continuation && !continueSession));
     const deferSourceReset = linuxApplication && clearAfterSourceCheck;
     let pendingSourceReset = deferSourceReset;
+    let pendingApplicationMeasurement = linuxApplication;
     let mounted = true;
     let disconnected = false;
     let recoveryScheduled = false;
@@ -493,8 +495,13 @@ export function useAudioEngine({
               deviceRecoveryRef.current = null;
             }
             baseApply(f);
-            if (firstFrameAfterRecovery || firstFrameAfterSourceReset) {
+            if (
+              firstFrameAfterRecovery ||
+              firstFrameAfterSourceReset ||
+              pendingApplicationMeasurement
+            ) {
               measurementOwner?.commitSession();
+              pendingApplicationMeasurement = false;
               if (firstFrameAfterRecovery) publishStarted();
             }
           };
@@ -620,7 +627,10 @@ export function useAudioEngine({
             opening = false;
           } catch (error) {
             releaseListeners();
-            if (!retrying) measurementOwner?.abortSession();
+            if (!retrying) {
+              measurementOwner?.abortSession();
+              pendingApplicationMeasurement = false;
+            }
             throw error;
           }
           if (!mounted || disconnected || recoveryScheduled) {
@@ -629,7 +639,7 @@ export function useAudioEngine({
             if (!retrying) measurementOwner?.abortSession();
             return;
           }
-          if (!retrying && !deferSourceReset && !waitingOnApplicationMember)
+          if (!retrying && !linuxApplication && !deferSourceReset && !waitingOnApplicationMember)
             measurementOwner?.commitSession();
           activeDeviceRef.current = exactDevice;
           if (applicationId && !rebindingApplication && !waitingOnApplicationMember)
@@ -696,7 +706,10 @@ export function useAudioEngine({
     return () => {
       mounted = false;
       window.clearTimeout(recoveryTimer);
-      if ((pendingSourceReset || waitingOnApplicationMember) && !retrying)
+      if (
+        (pendingSourceReset || waitingOnApplicationMember || pendingApplicationMeasurement) &&
+        !retrying
+      )
         measurementOwner?.abortSession();
       meter?.closeMeterResets();
       releaseListeners();
