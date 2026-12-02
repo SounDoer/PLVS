@@ -76,6 +76,29 @@ describe("Product image archive queue", () => {
     expect(errors).toEqual([expect.stringContaining("README hero reference changed")]);
   });
 
+  it("ignores an example hero inside a tilde fence", async () => {
+    const readme =
+      '~~~html\n<p align="center"><img src="https://raw.githubusercontent.com/SounDoer/PLVS-Website/main/website/assets/landing-hero.webp"/></p>\n~~~';
+    expect((await detectProductImages(publication({ readme }))).observed).toEqual([record]);
+  });
+
+  it("rechecks a stale public image against its pinned pair", async () => {
+    const read = publication();
+    let stale = true;
+    const { observed, errors } = await detectProductImages(
+      (url) => {
+        if (new URL(url).pathname === "/assets/landing-hero.webp" && stale) {
+          stale = false;
+          return Promise.resolve(new Response("stale bytes"));
+        }
+        return read(url);
+      },
+      [0]
+    );
+    expect(errors).toEqual([]);
+    expect(observed).toHaveLength(2);
+  });
+
   it("keeps a verified website hero when the README CDN lags", async () => {
     const read = publication();
     const { observed, errors } = await detectProductImages((url) =>

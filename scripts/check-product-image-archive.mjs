@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
+import { Lexer } from "marked";
 import { WEBSITE_URL } from "./website-location.mjs";
 import { validateWebsiteMarker } from "./website-publication.mjs";
 
@@ -49,7 +51,7 @@ async function read(url, options) {
   return result;
 }
 
-export async function detectProductImages(request = read) {
+export async function detectProductImages(request = read, retryDelays = []) {
   async function source(placement) {
     if (placement === "website") {
       const marker = await request(new URL("publication.json", WEBSITE_URL), {
@@ -70,11 +72,14 @@ export async function detectProductImages(request = read) {
       ),
     ]);
     // The supported README hero is the standalone centred image in its introduction.
-    const intro = readme
-      .replace(/<!--[^]*?-->/g, "")
-      .replace(/^`{3}[^]*?^`{3}[^\n]*$/gm, "")
-      .split(/^## /m, 1)[0];
-    const hero = /^<p align="center">\s*<img src="([^"]+)"[^>]*\/>\s*<\/p>$/m.exec(intro);
+    let hero;
+    for (const token of Lexer.lex(readme)) {
+      if (token.type === "heading" && token.depth === 2) break;
+      if (token.type === "html") {
+        hero = /^<p align="center">\s*<img src="([^"]+)"[^>]*\/>\s*<\/p>$/.exec(token.raw.trim());
+        if (hero) break;
+      }
+    }
     if (hero?.[1] !== image("main")) throw new Error("The README hero reference changed.");
     return { sourceCommit: head.sha, publicUrl: image("main"), head };
   }
@@ -97,15 +102,17 @@ export async function detectProductImages(request = read) {
       ]);
       const pngSha256 = checksum(Buffer.from(png));
       const webpSha256 = checksum(Buffer.from(webp));
-      if (
-        pngSha256 !== meta.rawSha256 ||
-        webpSha256 !== meta.sha256 ||
-        checksum(Buffer.from(distributed)) !== webpSha256
-      ) {
-        throw new Error(
-          "Public image or provenance disagrees with the pinned " + placement + " image."
-        );
+      if (pngSha256 !== meta.rawSha256 || webpSha256 !== meta.sha256)
+        throw new Error("Invalid pinned provenance for " + placement + ".");
+      let publicHash = checksum(Buffer.from(distributed));
+      for (const waitMs of retryDelays) {
+        if (publicHash === webpSha256) break;
+        await delay(waitMs);
+        const response = await request(publicUrl, { headers: { "Cache-Control": "no-cache" } });
+        publicHash = checksum(Buffer.from(await response.arrayBuffer()));
       }
+      if (publicHash !== webpSha256)
+        throw new Error("Public image disagrees with the pinned " + placement + " image.");
       const { commit } =
         head ??
         (await request("https://api.github.com/repos/" + SITE + "/commits/" + sourceCommit).then(
@@ -219,8 +226,7 @@ export async function notify(observed, token, request = read) {
     });
     return [placementMarker(items), ...comparisons].join("\n\n");
   }
-  if (!changes.length && !pending.length) return 0;
-  const creatingIssue = !issue;
+  if (!issue && !changes.length && !pending.length) return 0;
   issue ??= await api(base, "POST", {
     title: TITLE,
     assignees: ["SounDoer"],
@@ -232,10 +238,13 @@ export async function notify(observed, token, request = read) {
     ].join("\n\n"),
   });
   if (!pending.length) {
-    await api(base + "/" + issue.number + "/comments", "POST", {
-      body: placementUpdate(changes) + "\nVerified placement update. No new image pair to archive.",
-    });
-    if (creatingIssue) await api(base + "/" + issue.number, "PATCH", { state: "closed" });
+    if (changes.length)
+      await api(base + "/" + issue.number + "/comments", "POST", {
+        body:
+          placementUpdate(changes) + "\nVerified placement update. No new image pair to archive.",
+      });
+    if (!recorded.length && issue.state !== "closed")
+      await api(base + "/" + issue.number, "PATCH", { state: "closed" });
     return 0;
   }
   if (issue.state === "closed") await api(base + "/" + issue.number, "PATCH", { state: "open" });
@@ -254,7 +263,6 @@ export async function notify(observed, token, request = read) {
       ["```json", JSON.stringify(item, null, 2), "```"].join("\n"),
     ].join("\n\n");
     await api(base + "/" + issue.number + "/comments", "POST", { body });
-    recorded.push(item);
   }
   return pending.length;
 }
@@ -266,7 +274,10 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       throw new Error("Expected --notify or no arguments.");
     if (args.length && !process.env.GH_TOKEN)
       throw new Error("GH_TOKEN is required to update the queue.");
-    const { observed, errors } = await detectProductImages();
+    const { observed, errors } = await detectProductImages(
+      read,
+      args.length ? [15000, 60000, 240000] : []
+    );
     if (args.length && observed.length)
       console.log("Queued image pairs: " + (await notify(observed, process.env.GH_TOKEN)));
     else console.log(JSON.stringify({ observed, pending: archiveCandidates(observed) }, null, 2));
