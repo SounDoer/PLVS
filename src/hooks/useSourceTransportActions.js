@@ -6,6 +6,7 @@ import { pickMediaFile } from "../ipc/fileDialog.js";
  * @param {{
  *   sourceMode: string,
  *   getFileSourceToken?: () => symbol | null,
+ *   liveClearTarget?: () => { selection: object, meter: unknown },
  *   running: boolean,
  *   liveLifecycle?: string,
  *   hasLiveHistory?: boolean | (() => boolean),
@@ -38,6 +39,7 @@ import { pickMediaFile } from "../ipc/fileDialog.js";
 export function useSourceTransportActions({
   sourceMode,
   getFileSourceToken,
+  liveClearTarget,
   running,
   liveLifecycle = running ? "running" : "stopped",
   hasLiveHistory = false,
@@ -74,14 +76,16 @@ export function useSourceTransportActions({
 
   const clearMeasurement = useCallback(
     async (audioDropKey) => {
+      const target = liveClearTarget?.();
       const cleared = await clearActiveSource(audioDropKey);
-      if (cleared) {
+      const current = liveClearTarget?.();
+      if (cleared && target?.selection === current?.selection && target?.meter === current?.meter) {
         resetHistoryViewport();
         onClearSucceeded?.();
       }
       return cleared;
     },
-    [clearActiveSource, onClearSucceeded, resetHistoryViewport]
+    [clearActiveSource, liveClearTarget, onClearSucceeded, resetHistoryViewport]
   );
 
   const clearAll = useCallback(() => clearMeasurement(null), [clearMeasurement]);

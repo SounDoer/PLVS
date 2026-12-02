@@ -270,7 +270,7 @@ export async function notify(observed, token, request = read) {
     if (unhandled) await api(issueUrl, "PATCH", { state: "open" });
   }
   if (!pending.length) {
-    if (issue.state === "closed" && recorded.length) await reopenForRecordedWork();
+    if (recorded.length && (await api(issueUrl)).state === "closed") await reopenForRecordedWork();
     if (changes.length)
       await api(base + "/" + issue.number + "/comments", "POST", {
         body:
@@ -313,6 +313,8 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
           PRODUCT
         )
       : null;
+    if (expectedMarker && expectedMarker.siteRepository !== SITE)
+      throw new Error("The deployment artifact must identify the production website revision.");
     const { observed, errors } = await detectProductImages(
       read,
       args.length ? [15000, 60000, 240000] : [],

@@ -159,6 +159,7 @@ export function SourceActionsProvider({ children }) {
     [getFileSourceToken, queueActive, fileTaskBusy, enqueue, importFile]
   );
   const actions = useSourceTransportActions({
+    liveClearTarget,
     sourceMode,
     getFileSourceToken,
     running,
