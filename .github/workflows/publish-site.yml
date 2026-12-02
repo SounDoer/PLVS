@@ -124,6 +124,7 @@ jobs:
           PAGE_URL: ${{ steps.deployment.outputs.page_url }}
         run: node scripts/website-deployment-marker.mjs verify _site/publication.json "$PAGE_URL"
       - name: Keep the verified marker for the hero archive check
+        continue-on-error: true
         if: github.workflow == 'Deploy Website'
         uses: actions/upload-artifact@v7
         with:

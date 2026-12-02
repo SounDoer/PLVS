@@ -53,7 +53,7 @@ async function read(url, options) {
 }
 
 export async function detectProductImages(request = read, retryDelays = [], expectedMarker = null) {
-  async function source(placement) {
+  async function source(placement, expected = expectedMarker) {
     if (placement === "website") {
       const markerUrl = new URL("publication.json", WEBSITE_URL);
       markerUrl.searchParams.set("verify", String(Date.now()));
@@ -62,8 +62,8 @@ export async function detectProductImages(request = read, retryDelays = [], expe
       }).then((response) => response.json());
       const live = validateWebsiteMarker(marker, PRODUCT);
       if (
-        expectedMarker &&
-        Object.entries(validateWebsiteMarker(expectedMarker, PRODUCT)).some(
+        expected &&
+        Object.entries(validateWebsiteMarker(expected, PRODUCT)).some(
           ([field, value]) => live[field] !== value
         )
       )
@@ -71,6 +71,7 @@ export async function detectProductImages(request = read, retryDelays = [], expe
       if (live.siteRepository !== SITE)
         throw new Error("Unexpected production website repository.");
       return {
+        marker: live,
         sourceCommit: live.siteSourceSha,
         publicUrl: new URL("assets/landing-hero.webp", WEBSITE_URL).href,
       };
@@ -96,7 +97,7 @@ export async function detectProductImages(request = read, retryDelays = [], expe
   const placements = ["website", "readme"];
   const results = await Promise.allSettled(
     placements.map(async (placement) => {
-      const { sourceCommit, publicUrl, head } = await source(placement);
+      const { sourceCommit, publicUrl, head, marker } = await source(placement);
       if (!/^[a-f0-9]{40}$/.test(sourceCommit)) throw new Error("Invalid site source revision.");
       const [metaResponse, pngResponse, webpResponse] = await Promise.all([
         request(raw(SITE, sourceCommit, "website/assets/raw/landing-hero.json")),
@@ -124,7 +125,7 @@ export async function detectProductImages(request = read, retryDelays = [], expe
       }
       // Bracket the public byte read with the triggering deployment identity.
       // Distinct raw PNGs can produce the same public WebP.
-      if (placement === "website" && expectedMarker) await source("website");
+      if (placement === "website") await source("website", marker);
       const { commit } =
         head ??
         (await request("https://api.github.com/repos/" + SITE + "/commits/" + sourceCommit).then(

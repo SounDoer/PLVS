@@ -79,22 +79,25 @@ describe("Product image archive queue", () => {
     expect(errors).toEqual([expect.stringContaining("differs from the verified deployment")]);
   });
 
-  it("detects a deployment superseded during the public byte check", async () => {
-    const read = publication();
-    const marker = await (await read("https://example.org/publication.json")).json();
-    let markerReads = 0;
-    const { observed, errors } = await detectProductImages(
-      (url) => {
-        if (new URL(url).pathname === "/publication.json" && ++markerReads > 1)
-          return Promise.resolve(Response.json({ ...marker, contentSha: "3".repeat(40) }));
-        return read(url);
-      },
-      [],
-      marker
-    );
-    expect(observed).toEqual([{ ...record, placement: "readme" }]);
-    expect(errors).toEqual([expect.stringContaining("differs from the verified deployment")]);
-  });
+  it.each([true, false])(
+    "detects supersession during a public byte check (automatic=%s)",
+    async (automatic) => {
+      const read = publication();
+      const marker = await (await read("https://example.org/publication.json")).json();
+      let markerReads = 0;
+      const { observed, errors } = await detectProductImages(
+        (url) => {
+          if (new URL(url).pathname === "/publication.json" && ++markerReads > 1)
+            return Promise.resolve(Response.json({ ...marker, contentSha: "3".repeat(40) }));
+          return read(url);
+        },
+        [],
+        automatic ? marker : null
+      );
+      expect(observed).toEqual([{ ...record, placement: "readme" }]);
+      expect(errors).toEqual([expect.stringContaining("differs from the verified deployment")]);
+    }
+  );
 
   it("ignores a former README hero retained in a comment", async () => {
     const readme =
