@@ -237,11 +237,12 @@ export function MeterRuntimeProvider({ children }) {
       if (target && (target.selection !== selection || target.meter !== meter)) {
         throw new Error("The Live source changed before the reset.");
       }
-      if (isTauri() && (transport.lifecycle === "starting" || transport.lifecycle === "stopping")) {
+      const lifecycle = transport.getResetLifecycle();
+      if (isTauri() && ["starting", "stopping", "restarting"].includes(lifecycle)) {
         throw new Error("Wait for the Live source to finish changing.");
       }
-      if (isTauri() && transport.running) {
-        if (!meter || transport.lifecycle !== "running" || transport.deviceTransition) {
+      if (isTauri() && lifecycle === "running") {
+        if (!meter) {
           throw new Error("Wait for the Live source to finish changing.");
         }
         await meter.resetMeter(

@@ -208,6 +208,7 @@ export function useCaptureTransport({ display, getLiveIntake }) {
   return {
     running,
     lifecycle,
+    getResetLifecycle: () => deviceTransitionRef.current ?? lifecycleRef.current,
     deviceTransition,
     resolvedDeviceId,
     startedAt,

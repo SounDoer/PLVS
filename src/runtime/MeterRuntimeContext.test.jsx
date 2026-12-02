@@ -74,6 +74,25 @@ describe("MeterRuntimeProvider", () => {
     expect(result.current.runtime.liveAudioDrop.version).toBe(Number(key));
   });
 
+  it("preserves the warning when Live starts before the next render", async () => {
+    const { result } = renderHook(
+      () => ({ runtime: useMeterRuntime(), assembly: useMeterRuntimeAssembly() }),
+      { wrapper }
+    );
+    act(() => result.current.assembly.transport.recordAudioDrop(1));
+    const warning = result.current.runtime.liveAudioDrop;
+    native.enabled = true;
+    try {
+      await act(async () => {
+        result.current.runtime.startLive();
+        expect(await result.current.runtime.clearActiveSource(String(warning.version))).toBe(false);
+      });
+      expect(result.current.runtime.liveAudioDrop).toEqual(warning);
+    } finally {
+      native.enabled = false;
+    }
+  });
+
   it("submits a warning clear only once while the native reset is pending", async () => {
     const { result } = renderHook(
       () => ({ runtime: useMeterRuntime(), assembly: useMeterRuntimeAssembly() }),
