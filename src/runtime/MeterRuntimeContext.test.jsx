@@ -86,7 +86,7 @@ describe("MeterRuntimeProvider", () => {
         new Promise((resolve) => {
           acknowledge = () => {
             apply();
-            resolve();
+            resolve(undefined);
           };
         })
     );
