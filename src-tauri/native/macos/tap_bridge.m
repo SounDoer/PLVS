@@ -685,12 +685,17 @@ int macos_application_output(const uint32_t *processes, size_t count, char *uid,
   AudioDeviceID output = kAudioObjectUnknown;
   for (size_t i = 0; i < count; ++i) {
     UInt32 size = 0;
-    if (AudioObjectGetPropertyDataSize(processes[i], &address, 0, NULL, &size) != noErr) return -1;
+    // A helper may exit between process enumeration and either property read.
+    OSStatus status = AudioObjectGetPropertyDataSize(processes[i], &address, 0, NULL, &size);
+    if (status == kAudioHardwareBadObjectError) continue;
+    if (status != noErr) return -1;
     if (size == 0) continue;
     AudioDeviceID device = kAudioObjectUnknown;
-    if (size != sizeof(device) ||
-        AudioObjectGetPropertyData(processes[i], &address, 0, NULL, &size, &device) != noErr ||
-        device == kAudioObjectUnknown || (output != kAudioObjectUnknown && output != device)) return -1;
+    if (size != sizeof(device)) return -1;
+    status = AudioObjectGetPropertyData(processes[i], &address, 0, NULL, &size, &device);
+    if (status == kAudioHardwareBadObjectError || (status == noErr && size == 0)) continue;
+    if (status != noErr || size != sizeof(device) || device == kAudioObjectUnknown ||
+        (output != kAudioObjectUnknown && output != device)) return -1;
     output = device;
   }
   CFStringRef value = NULL;
