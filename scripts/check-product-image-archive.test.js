@@ -150,13 +150,21 @@ describe("Product image archive queue", () => {
       user: { login: "github-actions[bot]" },
     };
     const comments = [];
+    const timeline = [{ event: "closed" }];
     const mutations = [];
     async function api(url, { method, body }) {
       const path = new URL(url).pathname;
-      if (method === "GET") return Response.json(path.endsWith("/comments") ? comments : [issue]);
+      if (method === "GET") {
+        if (path.endsWith("/10")) return Response.json(issue);
+        if (path.endsWith("/timeline")) return Response.json(timeline);
+        return Response.json(path.endsWith("/comments") ? comments : [issue]);
+      }
       mutations.push([method, JSON.parse(body)]);
       if (method === "PATCH") Object.assign(issue, JSON.parse(body));
-      if (method === "POST") comments.push({ ...JSON.parse(body), user: issue.user });
+      if (method === "POST") {
+        comments.push({ ...JSON.parse(body), user: issue.user });
+        timeline.push({ ...comments.at(-1), event: "commented" });
+      }
       return Response.json({});
     }
     expect(await notify([record, { ...record, placement: "readme" }], "fake-token", api)).toBe(1);
@@ -170,7 +178,7 @@ describe("Product image archive queue", () => {
     expect(await notify([], "fake-token", api)).toBe(0);
     expect(issue.state).toBe("open");
     issue.state = "closed";
-    issue.closed_at = "2026-12-02T02:00:00Z";
+    timeline.push({ event: "closed" });
     expect(await notify([record], "fake-token", api)).toBe(0);
     expect(issue.state).toBe("closed");
     const next = {

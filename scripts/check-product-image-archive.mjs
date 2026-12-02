@@ -193,7 +193,7 @@ export async function notify(observed, token, request = read) {
   }
   async function* pages(url) {
     for (let page = 1; ; page++) {
-      const batch = await api(url + "&per_page=100&page=" + page);
+      const batch = await api(url + (url.includes("?") ? "&" : "?") + "per_page=100&page=" + page);
       yield* batch;
       if (batch.length < 100) break;
     }
@@ -246,20 +246,24 @@ export async function notify(observed, token, request = read) {
       "Select reusable feature images manually during the same review. A new hero reopens this issue.",
     ].join("\n\n"),
   });
-  // A posted candidate survives a failed reopen. Recover only the same closure,
-  // so a maintainer closing a completed queue later is respected.
-  const reopenMarker = "<!-- plvs-hero-reopen:" + issue.closed_at + " -->";
-  if (!pending.length) {
-    if (
-      issue.state === "closed" &&
-      issue.closed_at &&
-      comments.some(
-        (comment) =>
-          comment.user?.login === "github-actions[bot]" &&
-          comment.body?.split("\n").includes(reopenMarker)
+  const issueUrl = base + "/" + issue.number;
+  async function reopenForRecordedWork() {
+    // The timeline orders closes and comments even within the same second.
+    // A maintainer may have closed the queue while this run was verifying images.
+    let unhandled = false;
+    for await (const entry of pages(issueUrl + "/timeline")) {
+      if (entry.event === "closed") unhandled = false;
+      if (
+        entry.event === "commented" &&
+        entry.user?.login === "github-actions[bot]" &&
+        /^<!-- plvs-hero-pair:/m.test(entry.body)
       )
-    )
-      await api(base + "/" + issue.number, "PATCH", { state: "open" });
+        unhandled = true;
+    }
+    if (unhandled) await api(issueUrl, "PATCH", { state: "open" });
+  }
+  if (!pending.length) {
+    if (issue.state === "closed" && recorded.length) await reopenForRecordedWork();
     if (changes.length)
       await api(base + "/" + issue.number + "/comments", "POST", {
         body:
@@ -277,7 +281,6 @@ export async function notify(observed, token, request = read) {
     );
     const body = [
       marker(item),
-      ...(issue.state === "closed" && issue.closed_at ? [reopenMarker] : []),
       placementUpdate(transitions),
       "### New " + item.placement + " hero",
       "[Source commit](https://github.com/" + SITE + "/commit/" + item.sourceCommit + ")",
@@ -286,7 +289,7 @@ export async function notify(observed, token, request = read) {
     ].join("\n\n");
     await api(base + "/" + issue.number + "/comments", "POST", { body });
   }
-  if (issue.state === "closed") await api(base + "/" + issue.number, "PATCH", { state: "open" });
+  if ((await api(issueUrl)).state === "closed") await reopenForRecordedWork();
   return pending.length;
 }
 
