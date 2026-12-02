@@ -1,47 +1,42 @@
 {
   "schemaVersion": 1,
-  "version": "0.27.2",
-  "baselineTag": "v0.27.1",
-  "baselineRevision": "0417154784f977a8a511ca319ca3d2bac169da2e",
-  "candidateRevision": "9ba3d7002741d89ae26c8ba1b52b66ca53e901da",
-  "contentSha256": "6192fede857e3a566362acd64f91b492c0f113b3d4b3efbf88d935c3d193853d",
-  "websiteSourceSha": "ba26b80053552f98162330c136e969c1246adfd1",
+  "version": "0.28.0",
+  "baselineTag": "v0.27.2",
+  "baselineRevision": "e362fd576c7c0e2e6e91a43ae4c3fced88114172",
+  "candidateRevision": "2cacb3beb3bb56e2aa671300f68d5d43bcbfd694",
+  "contentSha256": "f48d036d9c4dd06078ef048bc3eb9c0ad75351c7f655da26f2ee6fbd7d47943c",
+  "websiteSourceSha": "6f541bd09cfdea7f2642e0bd065978c88aef98c7",
   "reviews": {
     "userGuide": {
       "status": "updated",
-      "rationale": "The Guide describes the platform-specific tray behavior, Agent Control commands, revised controls, and the steps to recover Live capture.",
+      "rationale": "The Guide covers Spatial Scope, the new default layout, and changed panel, source, and tray interactions.",
       "evidence": [
-        "Compared docs/user/system-settings.md, workspace.md, and cli.md with useTray.js, TrayWorkbenchPanel.jsx, tray_workbench_panel.rs, and the tray command manifest. Windows and macOS have themed panels; Linux uses its native tray host.",
-        "Compared getting-started.md, file-mode.md, signal-source.md, and troubleshooting.md with UpdatePreferencesControls.jsx, FileAnalysisSummary.jsx, and the Live retry and Sources navigation changes.",
-        "Compared the post-review tray fixes with system-settings.md and docs/agent-control/tray.md. Geometry tests cover positioning beside both taskbar edges. Frontend regression tests cover pending and themed layouts, refusing outgoing picker clicks, and reporting the actual main-menu bounds when a picker cannot fit.",
-        "The isolated macOS Tray acceptance passed twice at 60898af1 and again at fc0a13e1 on macOS 15.6.1, including picker navigation, screenshots, stale guard rejection, Locate, and peer Workbench ownership. See artifacts/agent-control-tray/v0.27.2-group-guard/tray-platform-contract.json. Native Windows side-taskbar placement was checked with synthetic geometry.",
-        "Final follow-up 9ba3d700 restores the last displayed navigation after a native layout error. The regression test retries the same Source group after that error."
+        "Compared docs/user/panels.md and workspace.md with SpatialScopePanel.jsx, shared_spectral_engine.rs, panelControlPatch.js, and workspace/constants.js. Reviewed RMS, the frequency-band history, camera controls, fullscreen pinning, and the stereo-oriented default.",
+        "Compared docs/user/system-settings.md, signal-source.md, dialogue-gated-loudness.md, and cli.md with the tray and status changes, the local Silero v6.3 model, and the Agent Control panel contract."
       ]
     },
     "readme": {
-      "status": "unchanged",
-      "rationale": "The highlights already cover multiple Workbenches, Loudness Profiles, history, Dock, and Agent Control. The tray adds ways to use these existing features.",
+      "status": "updated",
+      "rationale": "The feature list includes Spatial Scope and the homepage hero depicts the new default workspace with a 7.1.4 signal.",
       "evidence": [
-        "Compared README.md product highlights and release assets with the 0.27.2 CHANGELOG, tray documentation, and scripts/release-assets.mjs."
+        "Checked the README feature list, Silero v6.3 attribution, hero caption, and download links against CHANGELOG.md, the shipped module catalogue, and the generated release asset names."
       ]
     },
     "website": {
       "status": "updated",
-      "rationale": "Homepage feature claims still apply. The release publishes the updated Guide and download links. The privacy review found no change requiring policy edits or a new effective date.",
+      "rationale": "The homepage shows the updated workspace and the release updates the Guide, Catalogue compatibility, and downloads. The data-handling review supports retaining the existing policy.",
       "evidence": [
-        "Compared the live publication marker and PLVS-Website homepage at ba26b80053552f98162330c136e969c1246adfd1. Exported the candidate Guide, Catalogue, and policy. All 51 website tests passed, 38 HTML pages built, and the candidate homepage points to the v0.27.2 downloads.",
-        "Reviewed data handling from v0.27.1 (0417154784f977a8a511ca319ca3d2bac169da2e) through 9ba3d7002741d89ae26c8ba1b52b66ca53e901da. Compared Cargo.toml, update_runtime.rs, update_worker.rs, the Linux installer, and tauri.conf.json. The registry plugin replaces local cache restoration and package verification; the existing GitHub endpoint, consent, request data, local retention, and staged package deletion still match the policy.",
-        "Reviewed CrashReportDialog.jsx and its existing Send, Later, and discard handlers. The dialog layout and default focus change while explicit consent, payload, recipient, queue retention, and deletion remain as disclosed. Tray control adds local Workbench commands. The release adds no feedback, crash-report, or newsletter service changes. The privacy record check passed for the policy effective 2026-11-25.",
-        "Rebuilt the site after the final change to the Guide at 257654e7. All 51 tests passed and 38 pages built. Reviewed the remaining delta to 9ba3d700 through the native tray code, local Tray command handler, and acceptance harness. The files in that delta do not change website inputs, data flows, or policy."
+        "Compared the live v0.27.2 publication marker and site source ba26b80053552f98162330c136e969c1246adfd1 with the candidate. Exported the 0.28.0 inputs and checked the site build. All 51 website tests passed and 38 pages built. The published Catalogue history comparison accepts all 30 listings.",
+        "Reviewed PLVS data handling from e362fd576c7c0e2e6e91a43ae4c3fced88114172 through 2cacb3beb3bb56e2aa671300f68d5d43bcbfd694. Spatial Scope computes local audio measurements and retains bounded local visual history. File reports can name the requested analysis in their existing user-initiated export. The camera settings use the existing local panel and Agent Control paths. Silero v6.3 runs on-device, and Windows window enumeration continues to identify local audio sources.",
+        "Checked desktop persistence and local dependencies, IPC, report export and website source changes for collection, consent, payload, recipient, storage, retention, and deletion changes. No network collection, submission service, updater endpoint, or newsletter integration changed. The live policy source matches the policy effective 2026-11-25, and the policy check passed."
       ]
     },
     "screenshots": {
-      "status": "unchanged",
-      "rationale": "The published images still represent the depicted Workspaces, Dock, and editor. The updated tray and dialogs are outside those scenes. The new history bucketing changes some trace pixels; panel layout, readings, and visible controls still match.",
+      "status": "updated",
+      "rationale": "The homepage and README hero now show the shipping default layout. The Dock and feature images reflect the current panel rendering.",
       "evidence": [
-        "Rendered all eight homepage recipes from clean a9d6ed5f and visually compared every pair in artifacts/marketing/homepage-render-2026-11-29T06-36-19-945Z/comparison.html. The Rules Editor original matched byte for byte. The other images retain the same controls and composition.",
-        "Inspected the published SounDoer/SounDoer assets/plvs-collage.png. The featured Workspaces, Dock, Themes, Loudness Profiles, and Presets are still represented accurately.",
-        "Reviewed the final delta from a9d6ed5f to 257654e7. It changes native tray placement and the tray WebView protocol only; the eight homepage recipes and the README collage do not depict the tray."
+        "Rendered all eight homepage recipes from clean e6cbecd435da935292608ed9e2b0442f11fe94e0 against the committed audio fixtures. Compared each render to the previous original and checked the layout, Level Meter readings, Spatial Scope, and Spectrum plots. Both following PLVS commits change release metadata and public text only.",
+        "Reviewed the assembled homepage at 1440, 820, and 390 px. Both Dock images decoded at the expected size, the page stayed within each viewport, and both Dock strips scrolled on mobile. The regenerated site images and their provenance are in the reviewed website commit."
       ]
     }
   }
