@@ -300,12 +300,14 @@ export function MeterRuntimeProvider({ children }) {
     }
   };
   const clearLiveForControl = (target, rules) => clearLiveSource({ strict: true, target, rules });
+  const pendingWarningClear = useRef(false);
   const clearActiveSource = async (audioDropKey = null) => {
     if (
       audioDropKey !== null &&
       (sourceSelectionRef.current.mode !== "live" || !transport.isCurrentAudioDrop(audioDropKey))
     )
       return false;
+    if (audioDropKey !== null && pendingWarningClear.current) return false;
     display.clearNotice();
     if (sourceSelectionRef.current.mode === "file") {
       const activeId = fileHistory.activeFileId;
@@ -331,7 +333,13 @@ export function MeterRuntimeProvider({ children }) {
       return true;
     }
 
-    return clearLiveSource();
+    if (audioDropKey === null) return clearLiveSource();
+    pendingWarningClear.current = true;
+    try {
+      return await clearLiveSource();
+    } finally {
+      pendingWarningClear.current = false;
+    }
   };
   const beginFileAnalysis = (
     path,

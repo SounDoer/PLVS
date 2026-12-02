@@ -74,6 +74,46 @@ describe("MeterRuntimeProvider", () => {
     expect(result.current.runtime.liveAudioDrop.version).toBe(Number(key));
   });
 
+  it("submits a warning clear only once while the native reset is pending", async () => {
+    const { result } = renderHook(
+      () => ({ runtime: useMeterRuntime(), assembly: useMeterRuntimeAssembly() }),
+      { wrapper }
+    );
+    native.enabled = true;
+    let acknowledge;
+    native.clear.mockImplementationOnce(
+      (_kind, apply) =>
+        new Promise((resolve) => {
+          acknowledge = () => {
+            apply();
+            resolve();
+          };
+        })
+    );
+    try {
+      act(() => {
+        result.current.runtime.startLive();
+        result.current.assembly.audioRef.current = {
+          mode: "tauri",
+          meter: { resetMeter: native.clear },
+        };
+        result.current.assembly.transport.markStarted();
+        result.current.assembly.transport.recordAudioDrop(1);
+      });
+      const key = String(result.current.runtime.liveAudioDrop.version);
+      await act(async () => {
+        const first = result.current.runtime.clearActiveSource(key);
+        expect(await result.current.runtime.clearActiveSource(key)).toBe(false);
+        expect(native.clear).toHaveBeenCalledOnce();
+        acknowledge();
+        expect(await first).toBe(true);
+      });
+    } finally {
+      native.enabled = false;
+      native.clear.mockReset();
+    }
+  });
+
   it("preserves Live history after a native Clear failure and clears it on retry", async () => {
     const { result } = renderHook(
       () => ({
