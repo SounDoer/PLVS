@@ -31,6 +31,39 @@ describe("useCaptureTransport lifecycle", () => {
     expect(result.current.resolvedDeviceId).toBe("device-1");
   });
 
+  it.each(["start", "source switch"])(
+    "acknowledges %s into a waiting App and allows Stop",
+    async (operation) => {
+      const { result } = setup();
+      let starting;
+      act(() => {
+        starting = result.current.startLiveForControl();
+      });
+      let accepted = starting;
+      if (operation === "source switch") {
+        act(() => result.current.markStarted({ resolvedDeviceId: "previous" }));
+        await starting;
+        act(() => {
+          accepted = result.current.beginDeviceRestartForControl();
+        });
+        expect(result.current.deviceTransition).toBe("restarting");
+      }
+      act(() => result.current.markSourceWaiting());
+      await accepted;
+      expect(result.current.lifecycle).toBe("running");
+      expect(result.current.deviceTransition).toBeNull();
+      expect(result.current.resolvedDeviceId).toBeNull();
+      let stopped;
+      act(() => {
+        stopped = result.current.stopLiveForControl();
+      });
+      expect(result.current.lifecycle).toBe("stopping");
+      act(() => result.current.markStopped());
+      await stopped;
+      expect(result.current.lifecycle).toBe("stopped");
+    }
+  );
+
   it("settles stop after native shutdown", async () => {
     const { result } = setup();
     let starting;

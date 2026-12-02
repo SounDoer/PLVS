@@ -136,6 +136,18 @@ export function useCaptureTransport({ display, getLiveIntake }) {
 
   const markSourceWaiting = () => {
     setResolvedDeviceId(null);
+    // Waiting is an accepted Live state, including before this App has ever supplied PCM.
+    // Settle control operations so Stop or another source selection remains available.
+    if (lifecycleRef.current !== "starting" && lifecycleRef.current !== "running") return;
+    publishLifecycle("running");
+    deviceTransitionRef.current = null;
+    setDeviceTransition(null);
+    const pending = pendingStartRef.current;
+    pendingStartRef.current = null;
+    pending?.resolve();
+    const pendingRestart = pendingDeviceRestartRef.current;
+    pendingDeviceRestartRef.current = null;
+    pendingRestart?.resolve();
   };
 
   const markStartFailed = (error) => {
