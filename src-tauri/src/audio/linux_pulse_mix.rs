@@ -545,6 +545,12 @@ fn capture_device(
   Ok(())
 }
 
+fn has_monitored_roles(row: &Playback) -> bool {
+  super::source_layout::pulse_roles(&row.map.get().iter().map(|p| *p as u32).collect::<Vec<_>>())
+    .iter()
+    .any(|role| role != "generic")
+}
+
 fn capture_application(member: &Member<'_>, id: &str) -> Result<(), String> {
   let stopped = || member.stopped();
   let mut server = Server::open(&stopped)?;
@@ -552,7 +558,7 @@ fn capture_application(member: &Member<'_>, id: &str) -> Result<(), String> {
     let mut streams = server
       .playback(&stopped, Some(id))?
       .into_iter()
-      .filter(|row| row.id == id)
+      .filter(|row| row.id == id && has_monitored_roles(row))
       .collect::<Vec<_>>();
     streams.sort_unstable_by_key(|stream| stream.index);
     Ok::<_, String>(streams)
@@ -671,10 +677,12 @@ pub(crate) fn start_application(
   if !is_application_id(&id) {
     return Err("Invalid capture application ID.".into());
   }
-  let roles = application_roles(
-    &Server::open(&|| false)?.playback(&|| false, Some(&id))?,
-    &id,
-  );
+  let transient = |_| "The application capture service is temporarily unavailable.".to_owned();
+  let playback = Server::open(&|| false)
+    .map_err(transient)?
+    .playback(&|| false, Some(&id))
+    .map_err(transient)?;
+  let roles = application_roles(&playback, &id);
   if !super::capture::valid_mix_roles(&roles) {
     return Err("The application has no supported capture roles.".into());
   }
@@ -1042,6 +1050,21 @@ mod tests {
     ] {
       assert!(validate_fixture_identity(123, 456, pid, app, sink).is_err());
     }
+  }
+
+  #[test]
+  fn generic_only_streams_do_not_enter_capture_activity() {
+    use channelmap::Position::*;
+    assert!(!has_monitored_roles(&playback("app", &[Aux0, Aux1])));
+    assert!(!has_monitored_roles(&playback("app", &[])));
+    assert!(has_monitored_roles(&playback(
+      "app",
+      &[FrontLeft, FrontRight]
+    )));
+    assert!(has_monitored_roles(&playback(
+      "app",
+      &[RearLeft, RearRight]
+    )));
   }
 
   #[test]

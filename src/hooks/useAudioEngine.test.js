@@ -883,11 +883,14 @@ describe("useAudioEngine", () => {
     expect(startAudioCapture).toHaveBeenLastCalledWith(expect.objectContaining({ applicationId }));
   });
 
-  it.each(["native string", "Error object"])(
+  it.each(["native string", "Error object", "service outage"])(
     "preserves the previous measurement until App recovery (%s)",
     async (kind) => {
       vi.spyOn(platform, "isLinux").mockReturnValue(true);
-      const unavailable = "The application has no supported capture roles.";
+      const unavailable =
+        kind === "service outage"
+          ? "The application capture service is temporarily unavailable."
+          : "The application has no supported capture roles.";
       const applicationId = "app-" + "c".repeat(32);
       const transport = standIn({
         running: true,
@@ -1398,6 +1401,23 @@ describe("useAudioEngine", () => {
       await waitFor(() => expect(props.continuationRef.current).not.toBeNull());
       return view;
     }
+
+    it("does not continue an App stopped during initial unavailable grace", async () => {
+      vi.spyOn(platform, "isLinux").mockReturnValue(true);
+      const continuationRef = { current: null };
+      const props = { ...baseProps(continuationRef), captureDeviceId: "app-" + "a".repeat(32) };
+      const view = renderHook((current) => useHarness(current), { initialProps: props });
+      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());
+      act(() => engineEvents.mixStatus({ unavailable: [props.captureDeviceId] }));
+      view.rerender({ ...props, transport: transportFor(false) });
+      await waitFor(() => expect(continuationRef.current).not.toBeNull());
+      expect(continuationRef.current.continuable).toBe(false);
+      view.rerender({ ...props, transport: transportFor(true) });
+      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2));
+      expect(startAudioCapture).toHaveBeenLastCalledWith(
+        expect.objectContaining({ continueSession: false })
+      );
+    });
 
     it("does not continue a replacement App stopped before its first PCM", async () => {
       vi.spyOn(platform, "isLinux").mockReturnValue(true);

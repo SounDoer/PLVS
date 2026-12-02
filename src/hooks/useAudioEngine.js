@@ -582,6 +582,7 @@ export function useAudioEngine({
                   updateMixCapture?.(captureDeviceId, payload);
                 } else if (payload.unavailable.includes(captureDeviceId)) {
                   applicationBindingPending = true;
+                  liveAudio.continuable = false;
                   // The worker can observe a different layout from synchronous native preflight.
                   // Retry even when the UI inventory returns to its previous signature.
                   if (applicationMemberBound && !waitingOnApplicationMember) {
@@ -667,10 +668,13 @@ export function useAudioEngine({
         releaseListeners();
         if (!mounted || disconnected || recoveryScheduled) return;
         // The server probes again at startup; its result can be newer than the UI inventory.
-        // This exact Linux outcome means wait, while other startup failures remain errors.
+        // Known transient Linux preflight outcomes wait; other startup failures remain errors.
         if (
           linuxApplication &&
-          (err?.message ?? err) === "The application has no supported capture roles."
+          [
+            "The application has no supported capture roles.",
+            "The application capture service is temporarily unavailable.",
+          ].includes(err?.message ?? err)
         ) {
           waitForApplication();
           // Retry even if the App returns to the same layout between inventory polls.

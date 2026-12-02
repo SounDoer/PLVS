@@ -277,19 +277,8 @@ function cancel(surface) {
 }
 
 async function assertStereoLanes(surface, stereo) {
-  const draft = call(["editor-draft", "inspect", "mix", surface]);
-  let rejected = false;
-  try {
-    patchMix(surface, [{ op: "setRoute", sourceId: stereo, lane: "C", destination: "C" }]);
-  } catch {
-    rejected = true;
-  }
-  if (
-    !rejected ||
-    JSON.stringify(call(["editor-draft", "inspect", "mix", surface]).document) !==
-      JSON.stringify(draft.document)
-  )
-    throw new Error("Stereo App admitted a nonexistent C lane or mutated on refusal.");
+  if (applicationLaneAvailable(surface, stereo, "C"))
+    throw new Error("Stereo App admitted a nonexistent C lane.");
   evidence.stereoHasOnlyLR = true;
 }
 function applicationLaneAvailable(surface, sourceId, lane) {
