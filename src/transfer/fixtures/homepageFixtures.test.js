@@ -42,6 +42,14 @@ describe("homepage stereo fixture", () => {
 });
 
 describe("homepage 7.1.4 fixture", () => {
+  it("provides the measurements for all four dialogue readouts in the hero", () => {
+    const { dialogue, loudness } = HOMEPAGE_MULTICHANNEL_714_V1.measurementFrame;
+    expect(dialogue.coveragePercent).toBeGreaterThan(0);
+    expect(Number.isFinite(dialogue.integratedLufs)).toBe(true);
+    expect(Number.isFinite(dialogue.rangeLu)).toBe(true);
+    expect(Number.isFinite(loudness.integratedLufs - dialogue.integratedLufs)).toBe(true);
+  });
+
   it("meters twelve 7.1.4 channels, each carrying signal, over a full minute", () => {
     const { audio, measurementFrame, clock, visuals } = HOMEPAGE_MULTICHANNEL_714_V1;
     expect(audio.channelLabels).toEqual([

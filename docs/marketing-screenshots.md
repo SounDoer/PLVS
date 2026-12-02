@@ -13,7 +13,9 @@ mix at 75 seconds. The Live time axes show the preceding minute, with 0s on the 
 uses the measured per-channel frequency bands from the same analysis as the meters.
 
 The PLVS and SounDoer profile READMEs both reference the full-size homepage WebP directly from
-the PLVS-Website main branch. Update that asset to refresh both GitHub headers.
+the PLVS-Website main branch. Update that asset to refresh both GitHub headers. Regenerate the 7.1.4
+fixture with dialogue detection enabled so Stats shows the measured Dialogue Coverage, Dialogue
+Loudness, Dialogue Range and Loudness-to-Dialogue Ratio for this mix.
 
 What the images are: real PLVS panels and real measurements of real audio, at a fixed moment.
 What they are not: screenshots of a running app. Window chrome, OS fonts and LIVE scheduling are

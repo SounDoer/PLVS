@@ -213,11 +213,11 @@ impl PreviewFixtureLayout {
   }
 
   /// Dialogue analysis runs for the dialogue benchmark and, as in the app's LIVE default, for the
-  /// homepage stereo scenes.
+  /// homepage scenes.
   fn dialogue_gating(self) -> bool {
     matches!(
       self,
-      Self::DialogueStereo | Self::DialogueSurround51 | Self::HomepageStereo
+      Self::DialogueStereo | Self::DialogueSurround51 | Self::HomepageStereo | Self::Homepage714
     )
   }
 
@@ -783,7 +783,7 @@ mod tests {
       );
     }
     assert!(HomepageStereo.dialogue_gating());
-    assert!(!Homepage714.dialogue_gating());
+    assert!(Homepage714.dialogue_gating());
     assert_eq!(Homepage714.channel_labels().len(), 12);
     for layout in [Stereo, Surround51, DialogueStereo, DialogueSurround51] {
       assert_eq!(layout.frequency_bin_stride(), FREQUENCY_BIN_STRIDE);
