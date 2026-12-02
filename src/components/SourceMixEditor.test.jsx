@@ -469,7 +469,7 @@ it("routes a custom application's front pair by role and saves its confirmed lay
   expect(route.textContent).toBe("L / R → Ltf / Rtf");
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(sourceMixesStore.persist).toHaveBeenCalled());
-  expect(sourceMixesStore.persist.mock.calls[0][0].list[0]).toMatchObject({
+  expect(vi.mocked(sourceMixesStore.persist).mock.calls[0][0].list[0]).toMatchObject({
     applicationRoles: { [player.id]: player.captureRoles },
     routes: { [player.id]: { L: "Ltf", R: "Rtf" } },
   });
