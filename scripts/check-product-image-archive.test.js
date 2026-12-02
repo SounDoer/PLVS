@@ -15,7 +15,7 @@ const record = {
   webpSha256: hash(webp),
 };
 
-function publication({ liveImage = webp } = {}) {
+function publication({ liveImage = webp, readme = null } = {}) {
   const repository = "SounDoer/PLVS";
   const siteRepository = "SounDoer/PLVS-Website";
   const head = { sha, commit: { author: { date: "2026-12-02T23:00:00Z" } } };
@@ -35,9 +35,10 @@ function publication({ liveImage = webp } = {}) {
     }
     if (path.endsWith("/README.md")) {
       return new Response(
-        "https://raw.githubusercontent.com/" +
-          siteRepository +
-          "/main/website/assets/landing-hero.webp"
+        readme ??
+          '<p align="center">\n  <img src="https://raw.githubusercontent.com/' +
+            siteRepository +
+            '/main/website/assets/landing-hero.webp" width="100%"/>\n</p>'
       );
     }
     if (path.endsWith("/commits/main") || path.endsWith("/commits/" + sha))
@@ -65,6 +66,14 @@ describe("Product image archive queue", () => {
     const { observed, errors } = await detectProductImages(publication({ liveImage: "old image" }));
     expect(observed).toEqual([{ ...record, placement: "readme" }]);
     expect(errors).toEqual([expect.stringContaining("disagrees with the pinned website image")]);
+  });
+
+  it("ignores a former README hero retained in a comment", async () => {
+    const readme =
+      '<!-- <p align="center"><img src="https://raw.githubusercontent.com/SounDoer/PLVS-Website/main/website/assets/landing-hero.webp"/></p> -->';
+    const { observed, errors } = await detectProductImages(publication({ readme }));
+    expect(observed).toEqual([record]);
+    expect(errors).toEqual([expect.stringContaining("README hero reference changed")]);
   });
 
   it("keeps a verified website hero when the README CDN lags", async () => {

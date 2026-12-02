@@ -66,7 +66,13 @@ export async function detectProductImages(request = read) {
         response.json()
       ),
     ]);
-    if (!readme.includes(image("main"))) throw new Error("The README hero reference changed.");
+    // The supported README hero is the standalone centred image in its introduction.
+    const intro = readme
+      .replace(/<!--[^]*?-->/g, "")
+      .replace(/^`{3}[^]*?^`{3}[^\n]*$/gm, "")
+      .split(/^## /m, 1)[0];
+    const hero = /^<p align="center">\s*<img src="([^"]+)"[^>]*\/>\s*<\/p>$/m.exec(intro);
+    if (hero?.[1] !== image("main")) throw new Error("The README hero reference changed.");
     return { sourceCommit: head.sha, publicUrl: image("main"), head };
   }
   const placements = ["website", "readme"];
@@ -196,11 +202,25 @@ export async function notify(observed, token, request = read) {
     const prior = latest.get(item.placement);
     return !prior || key(prior) !== key(item);
   });
+  function placementUpdate(items) {
+    const comparisons = items.map((item) => {
+      const previous = latest.get(item.placement)?.sourceCommit ?? PREVIOUS[item.placement];
+      return (
+        item.placement +
+        ": [Previous image](" +
+        image(previous) +
+        ") · [New image](" +
+        image(item.sourceCommit) +
+        ")"
+      );
+    });
+    return [placementMarker(items), ...comparisons].join("\n\n");
+  }
   if (!pending.length) {
     if (issue && changes.length)
       await api(base + "/" + issue.number + "/comments", "POST", {
         body:
-          placementMarker(changes) + "\nVerified placement update. No new image pair to archive.",
+          placementUpdate(changes) + "\nVerified placement update. No new image pair to archive.",
       });
     return 0;
   }
@@ -216,21 +236,15 @@ export async function notify(observed, token, request = read) {
   });
   if (issue.state === "closed") await api(base + "/" + issue.number, "PATCH", { state: "open" });
   for (const item of pending) {
-    const last = latest.get(item.placement);
-    const previous = last?.sourceCommit ?? PREVIOUS[item.placement];
+    const transitions = changes.filter(
+      (change) =>
+        key(change) === key(item) ||
+        (item === pending.at(-1) && !pending.some((candidate) => key(candidate) === key(change)))
+    );
     const body = [
       marker(item),
-      // Only acknowledge placements after their own pair is queued, including on partial retries.
-      placementMarker(
-        changes.filter(
-          (change) =>
-            key(change) === key(item) ||
-            recorded.some((prior) => key(prior) === key(change)) ||
-            BASELINE.has(key(change))
-        )
-      ),
+      placementUpdate(transitions),
       "### New " + item.placement + " hero",
-      "[Previous image](" + image(previous) + ") · [New image](" + image(item.sourceCommit) + ")",
       "[Source commit](https://github.com/" + SITE + "/commit/" + item.sourceCommit + ")",
       "Save this record as a JSON file for the Promo importer.",
       ["```json", JSON.stringify(item, null, 2), "```"].join("\n"),
