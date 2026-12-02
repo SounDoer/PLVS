@@ -151,7 +151,7 @@ fn capture_application(member: &Member<'_>, id: &str) -> Result<(), String> {
     return Err("Mix application channel mapping has changed.".into());
   }
   let queue = Queue::new(target.rate.unwrap_or(192_000), target.channels);
-  let tap = open_tap(target.uid.as_deref(), &processes, &queue)?;
+  let tap = open_tap(target.device_binding(), &processes, &queue)?;
   member.set_ready(true);
   read_tap(
     member,

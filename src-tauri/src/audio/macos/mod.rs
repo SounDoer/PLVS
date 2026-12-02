@@ -166,6 +166,23 @@ impl ApplicationTap {
     )
   }
 
+  // The unbound stereo tap follows a restarting stereo render client. A device-bound
+  // tap is needed for native multichannel samples or a nonstandard physical mapping.
+  fn device_binding(&self) -> Option<&str> {
+    if self.channels == 2
+      && self.plan.indices == [0, 1]
+      && self
+        .plan
+        .roles
+        .as_ref()
+        .is_some_and(|roles| roles == &["L", "R"])
+    {
+      None
+    } else {
+      self.uid.as_deref()
+    }
+  }
+
   fn mapped(processes: &[u32]) -> Option<Self> {
     let mut buffer = [0u8; 1024];
     let mut rate = 0.0;
@@ -403,7 +420,7 @@ fn run_macos_tap_worker(args: MacosTapWorkerArgs) -> Result<(), CaptureWorkerErr
   } else {
     let target = application_tap(&process_object_ids);
     (
-      target.uid,
+      target.device_binding().map(str::to_owned),
       target.channels,
       Some(target.layout),
       target.rate.unwrap_or(192_000),
