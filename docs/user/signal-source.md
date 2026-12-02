@@ -139,7 +139,8 @@ streams retain the independent roles available at that monitor; channels already
 application renders to a narrower output cannot be recovered. Silence does not determine the
 layout. Mix Format and Follow Output select destination roles, without widening application sources.
 If an App temporarily loses its usable monitor layout, its last known routing is retained while
-other Mix members continue. Older saved Mixes without recorded application roles retain their
+other Mix members continue. Standalone App capture keeps the previous measurement while waiting
+for a usable App; its first captured audio starts the replacement measurement and clock. Older saved Mixes without recorded application roles retain their
 original L/R members; a newly added application needs a usable layout before the Mix can be saved.
 
 In the normal window, choose **Add Mix** at the bottom of **Sources**. Check applications or

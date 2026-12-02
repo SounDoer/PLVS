@@ -880,13 +880,10 @@ describe("useAudioEngine", () => {
   });
 
   it.each(["native string", "Error object"])(
-    "waits and retries a newer native unavailable result (%s)",
+    "preserves the previous measurement until App recovery (%s)",
     async (kind) => {
       vi.spyOn(platform, "isLinux").mockReturnValue(true);
       const unavailable = "The application has no supported capture roles.";
-      vi.mocked(startAudioCapture).mockRejectedValueOnce(
-        kind === "native string" ? unavailable : new Error(unavailable)
-      );
       const applicationId = "app-" + "c".repeat(32);
       const transport = standIn({
         running: true,
@@ -894,8 +891,15 @@ describe("useAudioEngine", () => {
         markSourceWaiting: vi.fn(),
         markStarted: vi.fn(),
       });
+      const measurementOwner = {
+        beginSession: vi.fn(),
+        commitSession: vi.fn(),
+        abortSession: vi.fn(),
+        capture: vi.fn(),
+      };
       const props = {
-        captureDeviceId: applicationId,
+        measurementOwner,
+        captureDeviceId: "lb-main",
         captureApplicationUnavailable: false,
         intake: { reset: vi.fn(), pushFrame: vi.fn() },
         setAudio: vi.fn(),
@@ -906,21 +910,105 @@ describe("useAudioEngine", () => {
         resetTimer: vi.fn(),
         setShowClock: vi.fn(),
       };
-      renderHook(() => useHarness(props));
+      const { rerender } = renderHook((current) => useHarness(current), { initialProps: props });
+      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());
+      vi.mocked(startAudioCapture).mockRejectedValueOnce(
+        kind === "native string" ? unavailable : new Error(unavailable)
+      );
+      rerender({ ...props, captureDeviceId: applicationId });
       await waitFor(() => expect(transport.markSourceWaiting).toHaveBeenCalledOnce());
       expect(transport.halt).not.toHaveBeenCalled();
       expect(props.intake.reset).not.toHaveBeenCalled();
-      // No inventory change: the same layout may have returned between its two-second polls.
-      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2), { timeout: 4000 });
-      expect(startAudioCapture).toHaveBeenLastCalledWith(
-        expect.objectContaining({ applicationId })
-      );
+      expect(props.resetTimer).not.toHaveBeenCalled();
+      expect(measurementOwner.commitSession).toHaveBeenCalledOnce();
+      expect(measurementOwner.abortSession).toHaveBeenCalledOnce();
+      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(3), { timeout: 4000 });
+      expect(props.intake.reset).not.toHaveBeenCalled();
       const { onFrame } = vi.mocked(startAudioCapture).mock.lastCall[0];
       act(() => onFrame({ seq: 0, peakDb: [-12], rmsDb: [-24] }));
+      expect(props.intake.reset).toHaveBeenCalledOnce();
+      expect(measurementOwner.commitSession).toHaveBeenCalledTimes(2);
+      expect(props.resetTimer).toHaveBeenCalledWith({ restart: true });
       expect(transport.markStarted).toHaveBeenCalledWith({ resolvedDeviceId: applicationId });
       expect(transport.halt).not.toHaveBeenCalled();
     }
   );
+
+  it.each([true, false])(
+    "keeps a replacement App measurement pending until PCM (frame: %s)",
+    async (deliversFrame) => {
+      vi.spyOn(platform, "isLinux").mockReturnValue(true);
+      const measurementOwner = {
+        beginSession: vi.fn(),
+        commitSession: vi.fn(),
+        abortSession: vi.fn(),
+        capture: vi.fn(),
+      };
+      const props = {
+        captureDeviceId: "lb-main",
+        measurementOwner,
+        intake: { reset: vi.fn(), pushFrame: vi.fn() },
+        setAudio: vi.fn(),
+        raiseNotice: vi.fn(),
+        halt: vi.fn(),
+        setSelectedOffset: vi.fn(),
+        resetTimer: vi.fn(),
+        setShowClock: vi.fn(),
+      };
+      const { rerender, unmount } = renderHook((current) => useHarness(current), {
+        initialProps: props,
+      });
+      await waitFor(() => expect(measurementOwner.commitSession).toHaveBeenCalledOnce());
+      rerender({ ...props, captureDeviceId: "app-" + "e".repeat(32) });
+      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2));
+      expect(measurementOwner.commitSession).toHaveBeenCalledOnce();
+      expect(props.intake.reset).not.toHaveBeenCalled();
+      if (deliversFrame) {
+        const { onFrame } = vi.mocked(startAudioCapture).mock.lastCall[0];
+        act(() => onFrame({ seq: 0, peakDb: [-12], rmsDb: [-24] }));
+        expect(measurementOwner.commitSession).toHaveBeenCalledTimes(2);
+        expect(props.intake.reset).toHaveBeenCalledOnce();
+      }
+      unmount();
+      if (!deliversFrame) {
+        expect(measurementOwner.abortSession).toHaveBeenCalledOnce();
+        expect(measurementOwner.commitSession).toHaveBeenCalledOnce();
+        expect(props.intake.reset).not.toHaveBeenCalled();
+      }
+    }
+  );
+
+  it("restarts the clock when switching away from an initial unavailable App wait", async () => {
+    vi.spyOn(platform, "isLinux").mockReturnValue(true);
+    const transport = standIn({
+      running: true,
+      halt: vi.fn(),
+      markSourceWaiting: vi.fn(),
+      markStarted: vi.fn(),
+    });
+    const props = {
+      captureDeviceId: "app-" + "d".repeat(32),
+      captureApplicationUnavailable: true,
+      intake: { reset: vi.fn(), pushFrame: vi.fn() },
+      setAudio: vi.fn(),
+      raiseNotice: vi.fn(),
+      halt: transport.halt,
+      transport,
+      setSelectedOffset: vi.fn(),
+      resetTimer: vi.fn(),
+      stopTimer: vi.fn(),
+      setShowClock: vi.fn(),
+    };
+    const { rerender } = renderHook((current) => useHarness(current), { initialProps: props });
+    expect(transport.markSourceWaiting).toHaveBeenCalledOnce();
+    expect(props.stopTimer).toHaveBeenCalledOnce();
+    expect(startAudioCapture).not.toHaveBeenCalled();
+    rerender({ ...props, captureDeviceId: "lb-main", captureApplicationUnavailable: false });
+    await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());
+    expect(props.resetTimer).toHaveBeenCalledWith({ restart: true });
+    expect(transport.markStarted).toHaveBeenCalledWith({ resolvedDeviceId: "lb-main" });
+    expect(transport.halt).not.toHaveBeenCalled();
+  });
 
   it("ignores errors from an earlier native capture after replacing its stream", async () => {
     const props = {

@@ -137,6 +137,7 @@ export function useAudioEngine({
   const deviceRecoveryRef = useRef(null);
   /** @type {{ current: { id: string, waiting: boolean } | null }} */
   const applicationRef = useRef(null);
+  const applicationWaitRef = useRef(false);
 
   useEffect(() => {
     histMaxSamplesRef.current = histMaxSamples;
@@ -147,6 +148,7 @@ export function useAudioEngine({
   // recovery changes only `recoveryRevision`. The budget resets after the replacement has delivered
   // healthy frames for a short stability window.
   useEffect(() => {
+    if (!running) applicationWaitRef.current = false;
     if (!running || applicationRef.current?.id !== captureDeviceId) applicationRef.current = null;
     if (activeDeviceRef.current?.deviceId !== captureDeviceId || !running)
       activeDeviceRef.current = null;
@@ -158,6 +160,7 @@ export function useAudioEngine({
   }, [running, captureDeviceId, captureFormatSignature]);
 
   const clearLocalMeterStateForRestart = () => {
+    applicationWaitRef.current = false;
     intake.reset();
     frameRef.current = 0;
     selectedOffsetRef.current = -1;
@@ -201,6 +204,7 @@ export function useAudioEngine({
       };
     }
     const waitForApplication = () => {
+      applicationWaitRef.current = true;
       applicationRef.current = { id: captureDeviceId, waiting: true };
       if (audioRef.current?.mode === "tauri") audioRef.current.continuable = false;
       stopTimer?.();
@@ -230,7 +234,11 @@ export function useAudioEngine({
     const clearAfterSourceCheck =
       !retrying &&
       !captureDeviceUnavailable &&
-      ((isTauri() && audioRef.current?.mode === "tauri") || (continuation && !continueSession));
+      (applicationWaitRef.current ||
+        (isTauri() && audioRef.current?.mode === "tauri") ||
+        (continuation && !continueSession));
+    const deferSourceReset = linuxApplication && clearAfterSourceCheck;
+    let pendingSourceReset = deferSourceReset;
     let mounted = true;
     let disconnected = false;
     let recoveryScheduled = false;
@@ -403,7 +411,7 @@ export function useAudioEngine({
             defaultSampleRateRef.current = resolvedDevice.defaultSampleRate || 48000;
             engineDeviceId = resolvedDevice.id;
           }
-          if (clearAfterSourceCheck) clearLocalMeterStateForRestart();
+          if (clearAfterSourceCheck && !deferSourceReset) clearLocalMeterStateForRestart();
           // Automatic reports its policy, since the engine opens the OS default itself.
           const publishStarted = () =>
             markStarted?.({
@@ -437,10 +445,12 @@ export function useAudioEngine({
           const applyFrame = (f) => {
             if (!mounted || disconnected || recoveryScheduled) return;
             const firstFrameAfterRecovery = retrying && recoveryPendingRef.current;
-            if (firstFrameAfterRecovery) {
+            const firstFrameAfterSourceReset = pendingSourceReset;
+            if (firstFrameAfterRecovery || firstFrameAfterSourceReset) {
               // Keep the previous measurement if reopening never produces a frame.
               clearLocalMeterStateForRestart();
-              measurementOwner?.beginSession();
+              pendingSourceReset = false;
+              if (retrying) measurementOwner?.beginSession();
               liveAudio.continuable = true;
             }
             if (recoveryPendingRef.current) {
@@ -474,9 +484,9 @@ export function useAudioEngine({
               deviceRecoveryRef.current = null;
             }
             baseApply(f);
-            if (firstFrameAfterRecovery) {
+            if (firstFrameAfterRecovery || firstFrameAfterSourceReset) {
               measurementOwner?.commitSession();
-              publishStarted();
+              if (firstFrameAfterRecovery) publishStarted();
             }
           };
 
@@ -586,7 +596,7 @@ export function useAudioEngine({
             if (!retrying) measurementOwner?.abortSession();
             return;
           }
-          if (!retrying) measurementOwner?.commitSession();
+          if (!retrying && !deferSourceReset) measurementOwner?.commitSession();
           activeDeviceRef.current = exactDevice;
           if (applicationId && !rebindingApplication)
             applicationRef.current = { id: applicationId, waiting: false };
@@ -649,6 +659,7 @@ export function useAudioEngine({
     return () => {
       mounted = false;
       window.clearTimeout(recoveryTimer);
+      if (pendingSourceReset && !retrying) measurementOwner?.abortSession();
       meter?.closeMeterResets();
       releaseListeners();
       if (nativeStart) {
