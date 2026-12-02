@@ -257,6 +257,8 @@ pub fn read_store_map(path: &Path) -> Result<Map<String, Value>, String> {
 fn profile_from_hydrated(mut hydrated: crate::persistence::HydratedWorkspace) -> Value {
   if let Some(settings) = hydrated.settings.as_object_mut() {
     settings.remove("quickTour");
+    // A display and a Workbench belong to this computer, not to a profile.
+    settings.remove("hardwareDisplay");
   }
   json!({
     "settings": hydrated.settings,

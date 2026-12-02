@@ -250,7 +250,7 @@ pub fn persistence_save_global_preferences(
   values: BTreeMap<String, Value>,
   expected_revisions: BTreeMap<String, i64>,
 ) -> Result<BTreeMap<String, i64>, PersistenceCommandError> {
-  const ALLOWED: [&str; 9] = [
+  const ALLOWED: [&str; 10] = [
     "keyboardShortcuts",
     "clearShortcut",
     "clearGlobal",
@@ -260,6 +260,7 @@ pub fn persistence_save_global_preferences(
     "starterItemsSeeded",
     "quickTour",
     "updatePreferences",
+    "hardwareDisplay",
   ];
   if values.keys().any(|key| !ALLOWED.contains(&key.as_str())) {
     return Err(PersistenceCommandError {

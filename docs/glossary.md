@@ -101,6 +101,7 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Ask to Send Crash Reports  | The option to ask for permission to send a saved report after a crash                               | 发送崩溃报告前询问 |                             |
 | MCP Setup                  | The Agent Control entry a chat app needs to use PLVS through MCP, shown for copying                 | MCP 设置           | connector, plugin           |
 | Hardware Display           | The experimental metering screen PLVS drives over USB, and the Settings section that turns it on    | 硬件显示屏         | device, monitor, screen     |
+| Show on Hardware Display   | The Tray action that makes a Workbench the one the Hardware Display shows                           | 在硬件显示屏上显示 |                             |
 | View Update                | The Settings action that opens the available or downloaded update's details                         | 查看更新           |                             |
 | View Update Details        | Opens the release notes, download progress and installation for an update                           | 查看更新详情       |                             |
 | What’s New                 | Update details heading showing the release notes range                                              | 更新内容           |                             |

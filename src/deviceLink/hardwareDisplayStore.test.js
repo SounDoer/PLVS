@@ -15,7 +15,7 @@ describe("Hardware Display store", () => {
   it("remembers the only display present once it connects, and no other after", () => {
     updateHardwareDisplay({ enabled: true });
     rememberConnectedDisplay({ deviceId: "94:A9", model: "waveshare-esp32-s3-touch-lcd-5" });
-    expect(readHardwareDisplay()).toEqual({
+    expect(readHardwareDisplay()).toMatchObject({
       enabled: true,
       displayId: "94:A9",
       displayModel: "waveshare-esp32-s3-touch-lcd-5",
@@ -32,7 +32,7 @@ describe("Hardware Display store", () => {
     });
     updateHardwareDisplay({ displayId: "12:34" });
     stop();
-    expect(readHardwareDisplay()).toEqual({
+    expect(readHardwareDisplay()).toMatchObject({
       enabled: true,
       displayId: "12:34",
       displayModel: null,

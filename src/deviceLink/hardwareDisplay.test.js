@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_HARDWARE_DISPLAY,
+  drivesHardwareDisplay,
+  hardwareDisplayOverview,
+  hardwareDisplayWorkbenchChoices,
+  patchHardwareDisplay,
   describeHardwareDisplayStatus,
   hardwareDisplayChoices,
   normalizeHardwareDisplay,
@@ -17,12 +21,28 @@ const running = (status) => ({ running: true, displayId: null, status });
 describe("Hardware Display setting", () => {
   it("is off with no display until set, and forgets a model without a display", () => {
     expect(normalizeHardwareDisplay(undefined)).toEqual(DEFAULT_HARDWARE_DISPLAY);
-    expect(normalizeHardwareDisplay({ enabled: "yes", displayId: " ", displayModel: "m" })).toEqual(
-      { enabled: false, displayId: null, displayModel: null }
-    );
+    expect(
+      normalizeHardwareDisplay({
+        enabled: "yes",
+        displayId: " ",
+        displayModel: "m",
+        workbenchName: "w",
+      })
+    ).toEqual({
+      enabled: false,
+      displayId: null,
+      displayModel: null,
+      workbenchId: null,
+      workbenchName: null,
+    });
     expect(
       normalizeHardwareDisplay({ enabled: true, displayId: "94:A9", displayModel: "m" })
-    ).toEqual({ enabled: true, displayId: "94:A9", displayModel: "m" });
+    ).toEqual({
+      ...DEFAULT_HARDWARE_DISPLAY,
+      enabled: true,
+      displayId: "94:A9",
+      displayModel: "m",
+    });
   });
 
   it("offers each display plugged in, and the remembered one when it is not", () => {
@@ -94,5 +114,55 @@ describe("Hardware Display status", () => {
         .label;
     expect(incompatible("device")).toBe("Update Display Firmware");
     expect(incompatible("host")).toBe("Update PLVS");
+  });
+});
+
+describe("Which Workbench shows on the Hardware Display", () => {
+  const on = { ...DEFAULT_HARDWARE_DISPLAY, enabled: true, workbenchId: "a", workbenchName: "A" };
+
+  it("is the Workbench it was turned on in, until another is chosen", () => {
+    const turnedOn = patchHardwareDisplay(DEFAULT_HARDWARE_DISPLAY, { enabled: true }, "b");
+    expect(turnedOn).toMatchObject({ enabled: true, workbenchId: "b", workbenchName: null });
+    expect(patchHardwareDisplay(on, { workbenchId: "c", workbenchName: "C" }, "b")).toMatchObject({
+      workbenchId: "c",
+      workbenchName: "C",
+    });
+    // Choosing again keeps the name; a single-instance boot chooses nothing.
+    expect(patchHardwareDisplay(on, { workbenchId: "a" }, "b").workbenchName).toBe("A");
+    expect(
+      patchHardwareDisplay(DEFAULT_HARDWARE_DISPLAY, { enabled: true }, null).workbenchId
+    ).toBeNull();
+  });
+
+  it("is driven by the chosen Workbench, or by the Main Workbench while it is not running", () => {
+    const drives = (setting, ownWorkspaceId, isMain, runningWorkspaceIds) =>
+      drivesHardwareDisplay(setting, { ownWorkspaceId, isMain, runningWorkspaceIds });
+    expect(drives(on, "a", false, null)).toBe(true);
+    expect(drives(on, "main", true, ["main", "a"])).toBe(false);
+    expect(drives(on, "main", true, ["main"])).toBe(true);
+    expect(drives(on, "main", true, null)).toBe(false);
+    expect(drives(on, "b", false, ["main", "b"])).toBe(false);
+    expect(drives({ ...on, workbenchId: null }, "main", true, ["main"])).toBe(true);
+    expect(drives({ ...on, enabled: false }, "a", true, ["a"])).toBe(false);
+    expect(drives(on, null, false, null)).toBe(true);
+  });
+
+  it("reports the driving Workbench's published status and lists the choices", () => {
+    const connected = { id: "connected", label: "Connected", detail: "d", display: null };
+    const instances = [
+      { workspaceId: "main", displayName: "Speakers", trayState: { hardwareDisplay: connected } },
+      { workspaceId: "b", displayName: "Spotify", trayState: { hardwareDisplay: null } },
+    ];
+    expect(hardwareDisplayOverview(on, instances)).toEqual({
+      status: connected,
+      drivingWorkbench: { workspaceId: "main", displayName: "Speakers" },
+      chosenRunning: false,
+    });
+    expect(hardwareDisplayOverview({ ...on, enabled: false }, instances).status.id).toBe("off");
+    expect(hardwareDisplayWorkbenchChoices(on, instances)).toEqual([
+      { id: "a", label: "A (Not Running)", running: false },
+      { id: "main", label: "Speakers", running: true },
+      { id: "b", label: "Spotify", running: true },
+    ]);
   });
 });

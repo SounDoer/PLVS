@@ -654,6 +654,7 @@ describe("useTray", () => {
     expect(root.map((item) => item.text).filter(Boolean)).toEqual([
       "Spotify",
       "VLC",
+      "Hardware Display",
       "New Workbench",
       "Check for Updates…",
       "Quit PLVS",
@@ -668,6 +669,7 @@ describe("useTray", () => {
       "Source: Output · Automatic",
       "Preset: Editing…",
       "Settings…",
+      "Show on Hardware Display",
       "Quit Workbench",
     ]);
     expect(owner.items.map((item) => item.text).filter(Boolean)).toEqual([
@@ -677,6 +679,7 @@ describe("useTray", () => {
       "Source: Output · Automatic",
       "Preset: None",
       "Settings…",
+      "Show on Hardware Display",
       "Quit Workbench",
     ]);
     expect(menuItemOptions().some((item) => item.text.startsWith("Workbench:"))).toBe(false);
@@ -767,6 +770,7 @@ describe("useTray", () => {
     expect(panelItems.map(({ text }) => text).filter(Boolean)).toEqual([
       "Speakers",
       "Speakers (2)",
+      "Hardware Display",
       "New Workbench",
       "Quit PLVS",
     ]);
@@ -778,6 +782,7 @@ describe("useTray", () => {
       "Source: Output · Automatic",
       "Preset: Editing…",
       "Settings…",
+      "Show on Hardware Display",
       "Quit Workbench",
     ]);
     const source = peer.items.find(({ key }) => key === "workbench:peer:source");

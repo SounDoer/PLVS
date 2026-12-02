@@ -152,7 +152,8 @@ leaves the process open and its preparation available for recovery. Recovery and
 the same current-state boundary.
 
 Update preferences belong to the identity-wide settings domain, independently of imported
-workspaces/configuration profiles. Fresh initialization leaves consent unresolved; migration of
+workspaces/configuration profiles. The Hardware Display setting is identity-wide the same way, and
+configuration profiles leave it out because it names this computer's display and Workbench. Fresh initialization leaves consent unresolved; migration of
 existing data enables checking only. The React update controller owns the scheduled/manual reason,
 frozen details target, progress, and presentation; Rust owns distribution eligibility, transfer
 leases, verified installation-scoped cache, and installer handoff. Native automatic requests recheck

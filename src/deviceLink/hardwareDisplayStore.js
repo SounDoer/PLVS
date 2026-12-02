@@ -1,26 +1,31 @@
 /** Reads and writes the Hardware Display setting (`hardwareDisplay.js`) in the settings domain. */
 import { settingsStore } from "../persistence/index.js";
-import { HARDWARE_DISPLAY_KEY, normalizeHardwareDisplay, text } from "./hardwareDisplay.js";
+import {
+  HARDWARE_DISPLAY_KEY,
+  normalizeHardwareDisplay,
+  patchHardwareDisplay,
+  text,
+} from "./hardwareDisplay.js";
 
 export function readHardwareDisplay() {
   return normalizeHardwareDisplay(settingsStore.read()[HARDWARE_DISPLAY_KEY]);
 }
 
+/** This Workbench's identity, null in a single-instance boot. */
+export function ownWorkspaceId() {
+  const id = globalThis.window?.__PLVS_INITIAL_STATE__?.workspaceId;
+  return typeof id === "string" && id !== "" ? id : null;
+}
+
 /**
- * Writes the setting. The one writer for Settings, Agent Control and the link remembering its
- * display; every Workbench and surface hears it through the settings store.
+ * Writes the setting. The one writer for Settings, the Tray, Agent Control and the link
+ * remembering its display; every Workbench and surface hears it through the settings store.
+ * Turning the display on chooses this Workbench unless the patch chooses one.
  * @param {Partial<import("./hardwareDisplay.js").HardwareDisplaySetting>} patch
  */
 export function updateHardwareDisplay(patch) {
   const current = readHardwareDisplay();
-  const next = normalizeHardwareDisplay({
-    ...current,
-    ...patch,
-    // A newly chosen display's model is known only once it has connected.
-    ...("displayId" in patch && patch.displayId !== current.displayId && !("displayModel" in patch)
-      ? { displayModel: null }
-      : null),
-  });
+  const next = patchHardwareDisplay(current, patch, ownWorkspaceId());
   if (JSON.stringify(next) === JSON.stringify(current)) return current;
   settingsStore.patch({ [HARDWARE_DISPLAY_KEY]: next });
   settingsStore.notifyLocal();

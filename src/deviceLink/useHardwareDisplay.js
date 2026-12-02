@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { listRuntimeInstances } from "../ipc/commands.js";
+import { isTauri } from "../ipc/env.js";
 import { settingsStore } from "../persistence/index.js";
 import { getDeviceLinkInfo, listDeviceLinkDisplays, onDeviceLinkEvent } from "../ipc/deviceLink.js";
 import { readHardwareDisplay, updateHardwareDisplay } from "./hardwareDisplayStore.js";
+import { describeHardwareDisplayStatus, hardwareDisplayOverview } from "./hardwareDisplay.js";
 
 /** How often Settings lists the possible displays while it shows them. */
 const LIST_EVERY_MS = 2000;
@@ -44,7 +47,9 @@ export function useDeviceLinkInfo(setting) {
         .catch(() => {});
     onDeviceLinkEvent((event) => {
       // Each connection event is the status itself; Rust keeps the same one for `refresh`.
-      if (LINK_STATES.has(event?.state)) {
+      if (event?.state === "stopped") {
+        setInfo({ displayId: null, running: false, status: null });
+      } else if (LINK_STATES.has(event?.state)) {
         setInfo((current) => ({
           displayId: current?.displayId ?? null,
           running: true,
@@ -108,4 +113,88 @@ export function useHardwareDisplayCandidates(active) {
     };
   }, [active]);
   return candidates;
+}
+
+/** How often the running Workbenches are listed while the display is on. */
+const INSTANCES_EVERY_MS = 2000;
+
+/**
+ * The running Workbenches with their published state, listed every two seconds while anything in
+ * this Workbench subscribes: one poll however many views ask.
+ */
+const instancesFeed = (() => {
+  /** @type {any[] | null} */
+  let instances = null;
+  const listeners = new Set();
+  /** @type {ReturnType<typeof setInterval> | null} */
+  let timer = null;
+  const refresh = () =>
+    listRuntimeInstances()
+      .then((next) => {
+        const list = Array.isArray(next) ? next : [];
+        if (JSON.stringify(list) === JSON.stringify(instances)) return;
+        instances = list;
+        listeners.forEach((listener) => listener());
+      })
+      .catch(() => {});
+  return {
+    /** @param {() => void} listener */
+    subscribe(listener) {
+      listeners.add(listener);
+      if (timer === null) {
+        void refresh();
+        timer = setInterval(refresh, INSTANCES_EVERY_MS);
+      }
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0 && timer !== null) {
+          clearInterval(timer);
+          timer = null;
+          instances = null;
+        }
+      };
+    },
+    read: () => instances,
+  };
+})();
+
+const noSubscription = () => () => {};
+const nothing = () => null;
+
+/**
+ * The running Workbenches (`{ instanceId, workspaceId, displayName, trayState, ... }[]`), null
+ * until listed or while `active` is false.
+ * @param {boolean} active
+ */
+export function useRuntimeInstances(active) {
+  const live = active && isTauri();
+  return useSyncExternalStore(
+    live ? instancesFeed.subscribe : noSubscription,
+    live ? instancesFeed.read : nothing,
+    nothing
+  );
+}
+
+/**
+ * Which Workbench drives the display and how its connection stands, the same in every Workbench.
+ * @param {import("./hardwareDisplay.js").HardwareDisplaySetting} setting
+ */
+export function useHardwareDisplayOverview(setting) {
+  const instances = useRuntimeInstances(setting.enabled);
+  const overview = useMemo(() => hardwareDisplayOverview(setting, instances), [setting, instances]);
+  return { ...overview, instances };
+}
+
+/**
+ * This Workbench's link status while its link runs, null otherwise: what it publishes for the other
+ * Workbenches, Settings and the Tray to read.
+ */
+export function useOwnHardwareDisplayStatus() {
+  const { hardwareDisplay } = useHardwareDisplaySetting();
+  const info = useDeviceLinkInfo(hardwareDisplay);
+  return useMemo(
+    () =>
+      hardwareDisplay.enabled && info?.running ? describeHardwareDisplayStatus(true, info) : null,
+    [hardwareDisplay.enabled, info]
+  );
 }

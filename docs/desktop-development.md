@@ -181,8 +181,15 @@ PLVS can drive a desk-top metering display over USB (the private PLVS-Hardware p
 ESP32-S3 touch screen). It is off until **Hardware Display** is turned on in Settings
 ([System Settings](user/system-settings.md#hardware-display)); Agent Control sets it as
 `settings update` field `hardwareDisplay` and reports the connection under `runtime.hardwareDisplay`.
-The setting lives in the settings domain (`src/deviceLink/hardwareDisplay.js`), so the dev app keeps
-its own in `.dev-data`.
+The setting (`src/deviceLink/hardwareDisplay.js`) is a global preference shared by every Workbench, like
+the update preferences: Rust hydrates it into each Workbench's settings and strips it from the
+per-Workbench settings domain, so the dev app keeps its own in `.dev-data`. It names the Workbench that drives the display by `workspaceId`; only that
+Workbench's bridge starts the link, and the Main Workbench (the coordinator) stands in while it is
+not running. A serial port opens in one process only, so a switch is a handover: the old
+Workbench stops when it reads the changed setting (about a second, through the multi-instance
+settings refresh), and the new one retries every second until the port is free. Each Workbench
+publishes its link status in its instance `trayState` (`hardwareDisplay`), which Settings, the Tray
+and Agent Control read for the Workbench driving the display.
 
 With no display chosen, the link takes the only Espressif USB Serial/JTAG device (VID `303a`, PID
 `1001`) present and the frontend remembers its USB serial number once it connects; Rust keeps that
@@ -208,8 +215,7 @@ Workbench's displayed readings, Profile statuses and Theme colours, in a mirror 
 workspace layout (`deviceLayout.js`), built by the same functions as the desktop panels
 (`deviceLinkContent.js`). The display's
 Header buttons run through the same transport functions as the desktop Header, with each button
-refused where it does not apply rather than toggled. A serial port opens in one process only, so
-with several Workbenches the first to start the link holds it.
+refused where it does not apply rather than toggled.
 
 The wire protocol is specified in [Device protocol](device-protocol.md). This section describes
 an experiment, not a supported feature.

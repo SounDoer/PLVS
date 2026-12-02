@@ -365,6 +365,9 @@ export function createMultiInstanceBackend() {
     if (key === "plvs:settings" && Object.hasOwn(value, "quickTour")) {
       await persistGlobalPreference("quickTour", value.quickTour);
     }
+    if (key === "plvs:settings" && Object.hasOwn(value, "hardwareDisplay")) {
+      await persistGlobalPreference("hardwareDisplay", value.hardwareDisplay);
+    }
     const kind = kindFor(key);
     if (kind && !collectionConflicts.has(kind)) {
       await persistCollection(kind, documentsFor(key, value));
@@ -509,9 +512,12 @@ export function createMultiInstanceBackend() {
           // peer's write. A stale cached value would be written back by this workbench's next
           // settings save, silently reverting the peer's change.
           const sharedAskToSend = Object.hasOwn(nextGlobals, "askToSendCrashReports");
+          const sharedHardwareDisplay = Object.hasOwn(nextGlobals, "hardwareDisplay");
           if (
             signature(settings.updatePreferences) !== signature(nextGlobals.updatePreferences) ||
             signature(settings.quickTour) !== signature(nextGlobals.quickTour) ||
+            (sharedHardwareDisplay &&
+              signature(settings.hardwareDisplay) !== signature(nextGlobals.hardwareDisplay)) ||
             (sharedAskToSend &&
               settings.askToSendCrashReports !== nextGlobals.askToSendCrashReports)
           ) {
@@ -521,6 +527,9 @@ export function createMultiInstanceBackend() {
               quickTour: clone(nextGlobals.quickTour),
               ...(sharedAskToSend
                 ? { askToSendCrashReports: nextGlobals.askToSendCrashReports }
+                : {}),
+              ...(sharedHardwareDisplay
+                ? { hardwareDisplay: clone(nextGlobals.hardwareDisplay) }
                 : {}),
             });
             notify("plvs:settings", { origin: "remote" });

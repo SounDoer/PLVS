@@ -15,8 +15,10 @@ import { deviceChartPlot, deviceTimeExtent } from "./deviceAxisTicks.js";
 import { DEFAULT_DISPLAY, displayChannels, displayFromHello } from "./deviceDisplay.js";
 import { buildDeviceLayout, deviceFrameSizes } from "./deviceLayout.js";
 import { isTauri } from "../ipc/env.js";
-import { rememberConnectedDisplay } from "./hardwareDisplayStore.js";
-import { useHardwareDisplaySetting } from "./useHardwareDisplay.js";
+import { ownWorkspaceId, rememberConnectedDisplay } from "./hardwareDisplayStore.js";
+import { drivesHardwareDisplay } from "./hardwareDisplay.js";
+import { useHardwareDisplaySetting, useRuntimeInstances } from "./useHardwareDisplay.js";
+import { useCoordinatorRole } from "../lib/runtimeRole.js";
 import {
   onDeviceLinkEvent,
   sendDeviceLink,
@@ -656,10 +658,21 @@ export function DeviceLinkBridge() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount; handlers read `latest`.
   }, []);
 
-  // The Hardware Display setting starts, restarts and stops the link.
-  const {
-    hardwareDisplay: { enabled: linkEnabled, displayId },
-  } = useHardwareDisplaySetting();
+  // The Hardware Display setting starts, restarts and stops the link: in the Workbench chosen to
+  // drive the display, or in the Main Workbench while the chosen one is not running.
+  const { hardwareDisplay } = useHardwareDisplaySetting();
+  const { displayId } = hardwareDisplay;
+  const isMain = useCoordinatorRole();
+  const workspaceId = ownWorkspaceId();
+  // Only the Main Workbench needs to know which Workbenches run, to stand in for a closed one.
+  const instances = useRuntimeInstances(
+    hardwareDisplay.enabled && isMain && hardwareDisplay.workbenchId !== workspaceId
+  );
+  const linkEnabled = drivesHardwareDisplay(hardwareDisplay, {
+    ownWorkspaceId: workspaceId,
+    isMain,
+    runningWorkspaceIds: instances ? instances.map((instance) => instance.workspaceId) : null,
+  });
   useEffect(() => {
     if (!isTauri()) return;
     if (!linkEnabled) {

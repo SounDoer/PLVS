@@ -39,13 +39,16 @@ import { IconAction } from "@/components/ui/icon-action";
 import { MCP_SETUP_COPY_TARGET } from "../agentControl/settingsSurfaceCatalog.js";
 import { writeClipboardText } from "../ipc/clipboard.js";
 import {
-  describeHardwareDisplayStatus,
   hardwareDisplayChoices,
+  hardwareDisplayWorkbenchChoices,
 } from "../deviceLink/hardwareDisplay.js";
+import { ownWorkspaceId } from "../deviceLink/hardwareDisplayStore.js";
 import {
-  useDeviceLinkInfo,
   useHardwareDisplayCandidates,
+  useHardwareDisplayOverview,
   useHardwareDisplaySetting,
+  useOwnHardwareDisplayStatus,
+  useRuntimeInstances,
 } from "../deviceLink/useHardwareDisplay.js";
 
 const MCP_SETUP_PROMPT = `Please connect to the PLVS app running on this computer.
@@ -164,19 +167,34 @@ function SettingsDivider() {
 }
 
 const HARDWARE_DISPLAY_TIP =
-  "Experimental. Shows this Workbench's panels on a hardware display connected by USB. With several Workbenches, the first to connect uses it.";
+  "Experimental. Shows a Workbench's panels on a hardware display connected by USB. Turning it on shows this Workbench; choose another under Workbench.";
 
 /**
- * Hardware Display: the switch, the display to use and the connection's status. Reads and writes
- * the app-wide setting directly, so the Dock's Settings window shows the same.
+ * Hardware Display: the switch, the Workbench shown, the display to use and the connection's status.
+ * Reads and writes the app-wide setting directly, so the Dock's Settings window shows the same.
  */
-function HardwareDisplaySection({ bindSection }) {
+function HardwareDisplaySection({ bindSection, settingsOpen }) {
   const { hardwareDisplay, setHardwareDisplay } = useHardwareDisplaySetting();
-  const info = useDeviceLinkInfo(hardwareDisplay);
-  const candidates = useHardwareDisplayCandidates(hardwareDisplay.enabled);
+  const ownStatus = useOwnHardwareDisplayStatus();
+  const overview = useHardwareDisplayOverview(hardwareDisplay);
+  // Listed while Settings is open, so turning the display on can name this Workbench.
+  const runtimeInstances = useRuntimeInstances(settingsOpen);
+  const instances = overview.instances ?? runtimeInstances;
+  const candidates = useHardwareDisplayCandidates(hardwareDisplay.enabled && settingsOpen);
   const displayDropdown = useDropdownNavigation("setting:hardwareDisplay.display");
-  const status = describeHardwareDisplayStatus(hardwareDisplay.enabled, info);
+  const workbenchDropdown = useDropdownNavigation("setting:hardwareDisplay.workbench");
+  // This Workbench's own status is current; another's arrives with its published state.
+  const status = ownStatus ?? overview.status;
   const choices = hardwareDisplayChoices(hardwareDisplay, candidates);
+  const workbenches = hardwareDisplayWorkbenchChoices(hardwareDisplay, instances);
+  const nameOf = (workspaceId) =>
+    instances?.find((instance) => instance.workspaceId === workspaceId)?.displayName ?? null;
+  const showWorkbench = workbenches.length > 1 || workbenches.some(({ running }) => !running);
+  const standIn =
+    overview.drivingWorkbench &&
+    overview.drivingWorkbench.workspaceId !== hardwareDisplay.workbenchId
+      ? overview.drivingWorkbench.displayName
+      : null;
   return (
     <SettingsSection sectionId="hardware-display" sectionRef={bindSection("hardware-display")}>
       <SettingsRow
@@ -186,11 +204,41 @@ function HardwareDisplaySection({ bindSection }) {
           aria-label="hardware display"
           data-ui-target="setting:hardwareDisplay.enabled"
           checked={hardwareDisplay.enabled}
-          onCheckedChange={(enabled) => setHardwareDisplay({ enabled })}
+          onCheckedChange={(enabled) =>
+            setHardwareDisplay(
+              enabled ? { enabled, workbenchName: nameOf(ownWorkspaceId()) } : { enabled }
+            )
+          }
         />
       </SettingsRow>
       {hardwareDisplay.enabled ? (
         <>
+          {showWorkbench ? (
+            <SettingsRow label="Workbench">
+              <Select
+                value={hardwareDisplay.workbenchId ?? ""}
+                onValueChange={(workbenchId) =>
+                  setHardwareDisplay({ workbenchId, workbenchName: nameOf(workbenchId) })
+                }
+                {...workbenchDropdown.rootProps}
+              >
+                <SelectTrigger
+                  aria-label="Workbench"
+                  variant="flush"
+                  {...workbenchDropdown.triggerProps}
+                >
+                  <SelectValue placeholder="Main Workbench" />
+                </SelectTrigger>
+                <SelectContent position="popper" variant="flush">
+                  {workbenches.map((choice) => (
+                    <SelectItem key={choice.id} value={choice.id}>
+                      {choice.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </SettingsRow>
+          ) : null}
           <SettingsRow label="Display">
             <Select
               value={hardwareDisplay.displayId ?? ""}
@@ -227,6 +275,11 @@ function HardwareDisplaySection({ bindSection }) {
           {status.detail ? (
             <div className="px-2 text-right text-[length:var(--ui-fs-axis)] text-muted-foreground">
               {status.detail}
+            </div>
+          ) : null}
+          {standIn ? (
+            <div className="px-2 text-right text-[length:var(--ui-fs-axis)] text-muted-foreground">
+              {`The chosen Workbench is not running; ${standIn} is shown meanwhile.`}
             </div>
           ) : null}
         </>
@@ -1061,7 +1114,7 @@ export function SettingsContent({
 
         <SettingsDivider />
 
-        <HardwareDisplaySection bindSection={bindSection} />
+        <HardwareDisplaySection bindSection={bindSection} settingsOpen={settingsOpen} />
 
         <SettingsDivider />
 

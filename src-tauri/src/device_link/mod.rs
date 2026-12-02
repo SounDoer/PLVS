@@ -5,8 +5,9 @@
 //! discovery, the port, framing, CBOR, the handshake and heartbeats; the frontend decides what to
 //! show and runs the actions through PLVS's own transport functions.
 //!
-//! Every Workbench is its own process and a serial port opens in only one of them. The first to
-//! start the link holds it; others report the port as in use and keep retrying.
+//! Every Workbench is its own process and a serial port opens in only one of them. The frontend
+//! starts the link only in the Workbench the setting names; while another still holds the port
+//! during a switch, the link reports it as in use and keeps retrying.
 
 mod codec;
 mod link;
@@ -173,10 +174,21 @@ pub fn device_link_start(
   Ok(())
 }
 
+/// Stops the link and tells every window of this Workbench, so views showing which Workbench
+/// drives the display stop counting this one.
 #[tauri::command]
-pub fn device_link_stop(state: State<'_, DeviceLinkState>) {
-  if let Ok(mut running) = state.running.lock() {
-    stop(&state, &mut running);
+pub fn device_link_stop(app: AppHandle, state: State<'_, DeviceLinkState>) {
+  let was_running = state
+    .running
+    .lock()
+    .map(|mut running| {
+      let was = running.is_some();
+      stop(&state, &mut running);
+      was
+    })
+    .unwrap_or(false);
+  if was_running {
+    let _ = app.emit(EVENT, serde_json::json!({ "state": "stopped" }));
   }
 }
 

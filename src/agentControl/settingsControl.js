@@ -71,6 +71,7 @@ export function buildPublicSettings(settings, context) {
     hardwareDisplay: {
       enabled: settings.hardwareDisplay?.enabled === true,
       displayId: settings.hardwareDisplay?.displayId ?? null,
+      workbenchId: settings.hardwareDisplay?.workbenchId ?? null,
     },
     // The update preferences exist only where Settings shows them: in the workbench that updates
     // this identity. Elsewhere they are another workbench's, or there are none.
@@ -182,6 +183,11 @@ export function buildSettingsSchema(settings, context) {
           default: DEFAULT_HARDWARE_DISPLAY.displayId,
           current: settings.hardwareDisplay?.displayId ?? DEFAULT_HARDWARE_DISPLAY.displayId,
         },
+        workbenchId: {
+          type: ["string", "null"],
+          default: DEFAULT_HARDWARE_DISPLAY.workbenchId,
+          current: settings.hardwareDisplay?.workbenchId ?? DEFAULT_HARDWARE_DISPLAY.workbenchId,
+        },
       },
     },
     updates: {
@@ -240,11 +246,12 @@ function channelLabelsUnavailable(settings, context) {
 }
 
 /** The link's status as Settings shows it; read-only, and not part of the revision. */
-function hardwareDisplayRuntime(status) {
+function hardwareDisplayRuntime(status, workbench) {
   return {
     status: status?.id ?? "off",
     detail: status?.detail ?? null,
     display: status?.display ?? null,
+    workbenchId: workbench?.workspaceId ?? null,
   };
 }
 
@@ -268,7 +275,10 @@ export function buildSettingsInspection(settings, context) {
           },
         ])
       ),
-      hardwareDisplay: hardwareDisplayRuntime(context.hardwareDisplayStatus),
+      hardwareDisplay: hardwareDisplayRuntime(
+        context.hardwareDisplayStatus,
+        context.hardwareDisplayWorkbench
+      ),
       dialogueDetection: {
         requested:
           context.dialogueDetectionRequested === true || context.dialogueDetectionActive === true,
@@ -471,16 +481,15 @@ export function planSettingsUpdate(current, patch, context, options = {}) {
               issue("invalidType", "$.hardwareDisplay.enabled", "enabled must be a boolean.")
             );
           }
-        } else if (key === "displayId") {
-          if (
-            value.displayId !== null &&
-            (typeof value.displayId !== "string" || value.displayId.trim() === "")
-          ) {
+        } else if (key === "displayId" || key === "workbenchId") {
+          if (value[key] !== null && (typeof value[key] !== "string" || value[key].trim() === "")) {
             issues.push(
               issue(
                 "invalidType",
-                "$.hardwareDisplay.displayId",
-                "displayId must be a display's USB serial number or null."
+                `$.hardwareDisplay.${key}`,
+                key === "displayId"
+                  ? "displayId must be a display's USB serial number or null."
+                  : "workbenchId must be a Workbench's workspaceId or null."
               )
             );
           }
@@ -494,7 +503,15 @@ export function planSettingsUpdate(current, patch, context, options = {}) {
           );
         }
       }
-      nextHardwareDisplay = { ...current.hardwareDisplay, ...value };
+      // As the switch does, turning the display on shows the Workbench it was turned on in.
+      const turningOn = value.enabled === true && current.hardwareDisplay?.enabled !== true;
+      nextHardwareDisplay = {
+        ...current.hardwareDisplay,
+        ...(turningOn && !("workbenchId" in value) && context.ownWorkspaceId
+          ? { workbenchId: context.ownWorkspaceId }
+          : null),
+        ...value,
+      };
     }
   }
   if ("fileDialogueDetection" in patch && typeof patch.fileDialogueDetection !== "boolean") {

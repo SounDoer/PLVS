@@ -46,6 +46,7 @@ pub fn hydrate_workspace(
     "starterItemsSeeded",
     "updatePreferences",
     "quickTour",
+    "hardwareDisplay",
   ] {
     if let Some(preference) = repository
       .read_global_preference(key)
@@ -73,6 +74,10 @@ pub fn hydrate_workspace(
   }
   if let Some(consent) = global_preferences.get("askToSendCrashReports") {
     settings.insert("askToSendCrashReports".to_string(), consent.clone());
+  }
+  // One display for the whole app: every Workbench reads and writes the same choice.
+  if let Some(display) = global_preferences.get("hardwareDisplay") {
+    settings.insert("hardwareDisplay".to_string(), display.clone());
   }
   let mut loudness_profiles = settings
     .remove("loudnessProfiles")

@@ -178,8 +178,13 @@ describe("SettingsPanel", () => {
     );
     const visible = (id) => document.querySelector(`[data-ui-target="setting:${id}"]`);
     const missing = targets.filter((id) => !visible(id));
-    // The display to use shows once Hardware Display is on.
-    expect(missing).toEqual(["hardwareDisplay.display", "about.checkForUpdates"]);
+    // The display to use shows once Hardware Display is on; the Workbench to show, only once
+    // several are running.
+    expect(missing).toEqual([
+      "hardwareDisplay.workbench",
+      "hardwareDisplay.display",
+      "about.checkForUpdates",
+    ]);
     fireEvent.click(screen.getByRole("switch", { name: "hardware display" }));
     expect(visible("hardwareDisplay.display")).toBeTruthy();
     fireEvent.click(screen.getByRole("switch", { name: "hardware display" }));

@@ -1,22 +1,36 @@
 /**
  * The Hardware Display setting: whether PLVS drives a hardware display, and which one.
  *
- * Stored app-wide in the settings domain, so every Workbench reads the same choice; the first to
- * open the display's port holds it. A display is remembered by its USB serial number (the Hello's
- * `deviceId`), which PLVS reads without opening a port: opening one can reset the board behind it,
- * so PLVS never opens a port to find out what it is.
+ * Stored app-wide in the settings domain, so every Workbench reads the same choice. One Workbench
+ * drives the display, chosen by its `workspaceId` (stable across launches): turning the display on
+ * chooses the Workbench it was turned on in, and the choice can move to any running Workbench. While
+ * the chosen one is not running, the Main Workbench (the coordinator) stands in without changing the
+ * choice. A display is remembered by its USB serial number (the Hello's `deviceId`), which PLVS
+ * reads without opening a port: opening one can reset the board behind it, so PLVS never opens a
+ * port to find out what it is.
  *
  * Pure: reading and writing the setting is `hardwareDisplayStore.js`.
  */
 export const HARDWARE_DISPLAY_KEY = "hardwareDisplay";
 
-/** @typedef {{ enabled: boolean, displayId: string | null, displayModel: string | null }} HardwareDisplaySetting */
+/**
+ * `workbenchName` is the chosen Workbench's name when it was chosen, shown while it is not running.
+ * @typedef {{
+ *   enabled: boolean,
+ *   displayId: string | null,
+ *   displayModel: string | null,
+ *   workbenchId: string | null,
+ *   workbenchName: string | null,
+ * }} HardwareDisplaySetting
+ */
 
 /** @type {HardwareDisplaySetting} */
 export const DEFAULT_HARDWARE_DISPLAY = Object.freeze({
   enabled: false,
   displayId: null,
   displayModel: null,
+  workbenchId: null,
+  workbenchName: null,
 });
 
 export const text = (value) => (typeof value === "string" && value.trim() !== "" ? value : null);
@@ -25,11 +39,113 @@ export const text = (value) => (typeof value === "string" && value.trim() !== ""
 export function normalizeHardwareDisplay(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return DEFAULT_HARDWARE_DISPLAY;
   const displayId = text(raw.displayId);
+  const workbenchId = text(raw.workbenchId);
   return {
     enabled: raw.enabled === true,
     displayId,
     displayModel: displayId === null ? null : text(raw.displayModel),
+    workbenchId,
+    workbenchName: workbenchId === null ? null : text(raw.workbenchName),
   };
+}
+
+/**
+ * The setting after `patch`. Turning the display on chooses `ownWorkspaceId` unless the patch
+ * chooses a Workbench itself. A newly chosen display's model, and a newly chosen Workbench's name,
+ * are known only once given.
+ * @param {HardwareDisplaySetting} current
+ * @param {Partial<HardwareDisplaySetting>} patch
+ * @param {string | null} ownWorkspaceId
+ */
+export function patchHardwareDisplay(current, patch, ownWorkspaceId) {
+  const turningOn = patch.enabled === true && !current.enabled;
+  const choosing =
+    "workbenchId" in patch
+      ? patch.workbenchId
+      : turningOn && ownWorkspaceId !== null
+        ? ownWorkspaceId
+        : undefined;
+  return normalizeHardwareDisplay({
+    ...current,
+    ...patch,
+    ...("displayId" in patch && patch.displayId !== current.displayId && !("displayModel" in patch)
+      ? { displayModel: null }
+      : null),
+    ...(choosing !== undefined
+      ? {
+          workbenchId: choosing ?? null,
+          workbenchName:
+            "workbenchName" in patch
+              ? patch.workbenchName
+              : choosing === current.workbenchId
+                ? current.workbenchName
+                : null,
+        }
+      : null),
+  });
+}
+
+/**
+ * Whether this Workbench drives the display: the chosen one does; while the chosen one is not
+ * running (or none is chosen), the Main Workbench does. `runningWorkspaceIds` is null until known,
+ * and then only the chosen Workbench drives. Without a Workbench identity (a single-instance boot),
+ * the one Workbench drives.
+ * @param {HardwareDisplaySetting} setting
+ * @param {{ ownWorkspaceId: string | null, isMain: boolean, runningWorkspaceIds: string[] | null }} workbench
+ */
+export function drivesHardwareDisplay(setting, { ownWorkspaceId, isMain, runningWorkspaceIds }) {
+  if (!setting.enabled) return false;
+  if (ownWorkspaceId === null) return true;
+  if (setting.workbenchId === ownWorkspaceId) return true;
+  if (!isMain || runningWorkspaceIds === null) return false;
+  return setting.workbenchId === null || !runningWorkspaceIds.includes(setting.workbenchId);
+}
+
+/**
+ * Which Workbench drives the display and how its connection stands, as every Workbench, Settings and
+ * the Tray show it. Each Workbench publishes its link's status (from `describeHardwareDisplayStatus`)
+ * in its instance state while its link runs; `instances` is the runtime instance list.
+ * @param {HardwareDisplaySetting} setting
+ * @param {{ workspaceId: string, displayName: string, trayState?: any }[] | null} instances
+ */
+export function hardwareDisplayOverview(setting, instances) {
+  const running = Array.isArray(instances) ? instances : [];
+  const driver = setting.enabled
+    ? (running.find((instance) => instance?.trayState?.hardwareDisplay) ?? null)
+    : null;
+  const chosen = running.find((instance) => instance.workspaceId === setting.workbenchId) ?? null;
+  const status = !setting.enabled
+    ? describeHardwareDisplayStatus(false, null)
+    : driver
+      ? driver.trayState.hardwareDisplay
+      : describeHardwareDisplayStatus(true, null);
+  return {
+    status,
+    drivingWorkbench: driver
+      ? { workspaceId: driver.workspaceId, displayName: driver.displayName }
+      : null,
+    chosenRunning: chosen !== null,
+  };
+}
+
+/**
+ * The choices for the Workbench dropdown: every running Workbench, plus the chosen one when it is
+ * not running.
+ * @param {HardwareDisplaySetting} setting
+ * @param {{ workspaceId: string, displayName: string }[] | null} instances
+ */
+export function hardwareDisplayWorkbenchChoices(setting, instances) {
+  const choices = (instances ?? [])
+    .filter((instance) => text(instance?.workspaceId))
+    .map((instance) => ({ id: instance.workspaceId, label: instance.displayName, running: true }));
+  if (setting.workbenchId !== null && !choices.some(({ id }) => id === setting.workbenchId)) {
+    choices.unshift({
+      id: setting.workbenchId,
+      label: `${setting.workbenchName ?? "Workbench"} (Not Running)`,
+      running: false,
+    });
+  }
+  return choices;
 }
 
 const MODEL_NAMES = Object.freeze({

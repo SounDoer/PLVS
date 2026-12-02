@@ -24,6 +24,7 @@ import { useCrashReporting } from "./useCrashReporting.js";
 import { useUpdateController } from "./useUpdateController.js";
 import { useCloseConfirm } from "./useCloseConfirm.js";
 import { useInstanceIdentity } from "./useInstanceIdentity.js";
+import { useOwnHardwareDisplayStatus } from "../deviceLink/useHardwareDisplay.js";
 import { useTray } from "./useTray.js";
 import { useTrayActions } from "./useTrayActions.js";
 import { useAppKeyboardShortcuts } from "./useAppKeyboardShortcuts.js";
@@ -166,6 +167,7 @@ export function AppLifecycleProvider({ children }) {
         ),
       }))
     : [];
+  const hardwareDisplay = useOwnHardwareDisplayStatus();
   const publishInstanceState = useInstanceIdentity({
     sourceLabel: sourceDisplayName,
     running,
@@ -190,6 +192,8 @@ export function AppLifecycleProvider({ children }) {
       presetDirty: presets.dirty,
       presetsBlocked: presets.blocked,
       updateBusy,
+      // Set only while this Workbench drives the display.
+      hardwareDisplay,
     },
   });
 

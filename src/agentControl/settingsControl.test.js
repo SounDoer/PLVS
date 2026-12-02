@@ -21,7 +21,7 @@ const current = {
   fileDialogueDetection: false,
   fileSummaryMetrics: normalizeFileSummaryMetrics(null),
   channelLabels: { channelCount: 2, mode: "auto", layout: "stereo", roles: ["L", "R"] },
-  hardwareDisplay: { enabled: false, displayId: null },
+  hardwareDisplay: { enabled: false, displayId: null, workbenchId: null },
 };
 
 const context = {
@@ -106,7 +106,7 @@ describe("Settings Control", () => {
       dialogueVadEngine: "silero",
       fileDialogueDetection: false,
       fileSummaryMetrics: normalizeFileSummaryMetrics(null),
-      hardwareDisplay: { enabled: false, displayId: null },
+      hardwareDisplay: { enabled: false, displayId: null, workbenchId: null },
       updates: null,
       askToSendCrashReports: false,
       channelLabels: {
@@ -210,7 +210,7 @@ describe("Settings Control", () => {
           toggleLiveSnapshot: { globalRegistration: "notRequested" },
           clear: { globalRegistration: "notRequested" },
         },
-        hardwareDisplay: { status: "off", detail: null, display: null },
+        hardwareDisplay: { status: "off", detail: null, display: null, workbenchId: null },
         dialogueDetection: { requested: false, active: false, engine: null },
       },
       availability: {
@@ -233,7 +233,21 @@ describe("Settings Control", () => {
     expect(planned.settings.hardwareDisplay).toEqual({
       enabled: true,
       displayId: "94:A9:90:F3:F7:78",
+      workbenchId: null,
     });
+    // As the switch does, turning it on shows the Workbench it was turned on in.
+    expect(
+      planSettingsUpdate(
+        current,
+        { hardwareDisplay: { enabled: true } },
+        { ...context, ownWorkspaceId: "workspace-a" }
+      ).settings.hardwareDisplay
+    ).toEqual({ enabled: true, displayId: null, workbenchId: "workspace-a" });
+    expect(
+      planSettingsUpdate(current, { hardwareDisplay: { workbenchId: "" } }, context).issues.map(
+        ({ path }) => path
+      )
+    ).toEqual(["$.hardwareDisplay.workbenchId"]);
     expect(
       planSettingsUpdate(current, { hardwareDisplay: { enabled: false } }, context).changed
     ).toEqual([]);
@@ -264,7 +278,12 @@ describe("Settings Control", () => {
     expect(
       buildSettingsInspection(current, { ...context, hardwareDisplayStatus: status }).runtime
         .hardwareDisplay
-    ).toEqual({ status: "connected", detail: status.detail, display: status.display });
+    ).toEqual({
+      status: "connected",
+      detail: status.detail,
+      display: status.display,
+      workbenchId: null,
+    });
   });
 
   it("strictly validates every supplied field before planning any mutation", () => {

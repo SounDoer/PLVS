@@ -20,8 +20,12 @@ import { deriveChannelLabelRuntime } from "../runtime/appRuntimeDerivations.js";
 import { isDockSupported } from "../lib/platform.js";
 import { seedTokensFromLabels } from "../math/channelRoles.js";
 import { buildPublicSettings } from "./settingsControl.js";
-import { describeHardwareDisplayStatus } from "../deviceLink/hardwareDisplay.js";
-import { useDeviceLinkInfo } from "../deviceLink/useHardwareDisplay.js";
+import { DEFAULT_HARDWARE_DISPLAY } from "../deviceLink/hardwareDisplay.js";
+import { ownWorkspaceId } from "../deviceLink/hardwareDisplayStore.js";
+import {
+  useHardwareDisplayOverview,
+  useOwnHardwareDisplayStatus,
+} from "../deviceLink/useHardwareDisplay.js";
 import { buildTransportSnapshot, selectImportTrack } from "./transportControl.js";
 import { semanticFailure } from "./bridge/failures.js";
 import { getSuccessfulFileSession } from "../lib/fileAnalysisSessionRegistry.js";
@@ -537,19 +541,25 @@ export function AgentControlBridge() {
   const settingsChannelRoles = channelLayoutLocked
     ? sourceChannels.roles
     : channelLabelRuntime.channelLabelTokens;
-  const hardwareDisplayInfo = useDeviceLinkInfo(settings.hardwareDisplay);
-  const hardwareDisplayStatus = useMemo(
-    () =>
-      describeHardwareDisplayStatus(
-        settings.hardwareDisplay?.enabled === true,
-        hardwareDisplayInfo
-      ),
-    [hardwareDisplayInfo, settings.hardwareDisplay?.enabled]
+  // Which Workbench drives the display and its status, the same in every Workbench; this
+  // Workbench's own status is current while it drives.
+  const ownHardwareDisplayStatus = useOwnHardwareDisplayStatus();
+  const hardwareDisplayOverview = useHardwareDisplayOverview(
+    settings.hardwareDisplay ?? DEFAULT_HARDWARE_DISPLAY
   );
+  const hardwareDisplayStatus = ownHardwareDisplayStatus ?? hardwareDisplayOverview.status;
+  const drivingWorkbench = hardwareDisplayOverview.drivingWorkbench;
+  const hardwareDisplayWorkbench = useMemo(
+    () => (ownHardwareDisplayStatus ? { workspaceId: ownWorkspaceId() } : drivingWorkbench),
+    [drivingWorkbench, ownHardwareDisplayStatus]
+  );
+  const hardwareDisplayInstances = hardwareDisplayOverview.instances;
   const agentControlSettingsContext = useMemo(
     () => ({
       autostartReady: settings.autostartReady,
       hardwareDisplayStatus,
+      hardwareDisplayWorkbench,
+      ownWorkspaceId: ownWorkspaceId(),
       updatesAvailable: updateControls.enabled === true,
       updateInstallationSupported: updateControls.installationSupported === true,
       askToSendCrashReports: crashReportSetting.enabled,
@@ -580,6 +590,7 @@ export function AgentControlBridge() {
       updateControls.installationSupported,
       crashReportSetting.enabled,
       hardwareDisplayStatus,
+      hardwareDisplayWorkbench,
       settings.shortcutCapturing,
       settings.shortcutRegistrationErrors,
       settings.shortcutsReady,
@@ -669,7 +680,13 @@ export function AgentControlBridge() {
         settings.setFileDialogueDetection(next.fileDialogueDetection);
       }
       if (changed.includes("settings.hardwareDisplay")) {
-        settings.setHardwareDisplay(next.hardwareDisplay);
+        settings.setHardwareDisplay({
+          ...next.hardwareDisplay,
+          workbenchName:
+            hardwareDisplayInstances?.find(
+              (instance) => instance.workspaceId === next.hardwareDisplay.workbenchId
+            )?.displayName ?? null,
+        });
       }
       if (changed.includes("settings.fileSummaryMetrics")) {
         settings.setFileSummaryMetrics(next.fileSummaryMetrics);
@@ -710,6 +727,7 @@ export function AgentControlBridge() {
       applyMeasurementRules,
       liveClearTarget,
       settings,
+      hardwareDisplayInstances,
     ]
   );
 

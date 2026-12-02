@@ -64,17 +64,22 @@ available while a draft editor is open.
 
 ## Hardware Display
 
-`hardwareDisplay` is `{ enabled, displayId }`, the switch and the chosen display of Settings'
-**Hardware Display**, shared by every Workbench. `displayId` is the display's USB serial number, or
-null to take the only possible display connected; PLVS sets it itself when that display first
-connects. Any non-empty string is accepted, so a display can be chosen before it is plugged in.
-Setting `enabled` starts or stops the link in every Workbench; the first to open the port holds it.
+`hardwareDisplay` is `{ enabled, displayId, workbenchId }`, the switch, the chosen display and the
+chosen Workbench of Settings' **Hardware Display**, shared by every Workbench. `displayId` is the
+display's USB serial number, or null to take the only possible display connected; PLVS sets it
+itself when that display first connects. `workbenchId` is the `workspaceId` of the Workbench the
+display shows (`instances` lists them); turning `enabled` on without one chooses the Workbench
+that receives the command, as the switch chooses the Workbench it is turned on in. Any non-empty
+string is accepted for either, so a display or a Workbench can be chosen before it runs. While the
+chosen Workbench is not running, the Main Workbench drives the display without changing the choice.
 
 The connection is read-only runtime state, not a setting, and does not advance the revision:
 `runtime.hardwareDisplay` reports `status` (`off`, `starting`, `searching`, `connecting`,
 `connected`, `reconnecting`, `chooseDisplay`, `notFound`, `inUse`, `updateFirmware`, `updatePlvs`
-or `unavailable`), the `detail` line Settings shows, and while connected the `display`'s `id`,
-`model`, `firmware` and `resolution`. The possible displays connected are not listed; with
+or `unavailable`), the `detail` line Settings shows, while connected the `display`'s `id`,
+`model`, `firmware` and `resolution`, and `workbenchId`, the Workbench driving the display. It is
+the same in every Workbench: each publishes its link's status with its instance state, so another
+Workbench's change arrives within about two seconds. The possible displays connected are not listed; with
 `chooseDisplay`, choose one in Settings.
 
 ## Updates and crash reports

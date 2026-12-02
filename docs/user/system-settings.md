@@ -631,9 +631,11 @@ mark or focus it with the keyboard for help.
 
 ## Hardware Display
 
-**Hardware Display** is experimental. It shows the Workbench's panels on a metering screen connected
+**Hardware Display** is experimental. It shows one Workbench's panels on a metering screen connected
 by USB: currently a Waveshare ESP32-S3-Touch-LCD-5 running the PLVS display firmware. It is off
-until you turn it on, and PLVS remembers the choice.
+until you turn it on, and PLVS remembers the choice. The screen mirrors that Workbench's main
+window layout, scaled to the screen's proportions, along with its transport, Snapshot and Theme;
+the screen reports its own size, so the same layout fits any screen.
 
 With the switch on, **Display** chooses which screen to use and **Status** shows the connection:
 
@@ -642,8 +644,8 @@ With the switch on, **Display** chooses which screen to use and **Status** shows
 - **Reconnecting**: the screen stopped answering or was unplugged; PLVS connects again by itself.
 - **Choose a Display**: several possible screens are connected; choose one under **Display**.
 - **Not Found**: the chosen screen is not connected.
-- **In Use**: another PLVS Workbench or another app holds the screen. With several Workbenches, the
-  first to connect shows its panels; the others wait until it lets go.
+- **In Use**: another app holds the screen, or another Workbench is still letting go of it after
+  you chose a different one.
 - **Update Display Firmware** or **Update PLVS**: the two do not speak the same protocol version,
   and the named side needs updating.
 
@@ -653,6 +655,16 @@ what is behind it, because opening it can restart the board. **Display** lists e
 connected now, and the remembered one marked **Not Connected** when it is unplugged. Choosing
 another switches to it. A screen that has connected once is named by its model; others show as
 **ESP32-S3 Board** with the end of their serial number.
+
+Turning the switch on shows the Workbench you turned it on in. With several Workbenches running,
+**Workbench** chooses which one the screen shows; the change takes a second or two while one
+Workbench hands the screen to the other. When the chosen Workbench is not running, the Main
+Workbench is shown meanwhile and Settings says so; the screen returns to the chosen one when it
+runs again.
+
+The Tray offers the same: **Hardware Display** turns the screen on or off and shows its status, and
+with several Workbenches each one's controls include **Show on Hardware Display**, marked on the
+Workbench the screen shows.
 
 The setting is shared by every Workbench and travels with **Complete Setup**; on another computer,
 choose the screen again under **Display**.

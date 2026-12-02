@@ -245,6 +245,45 @@ describe("multiInstanceBackend", () => {
     );
   });
 
+  it("shares the Hardware Display across Workbenches and follows a peer's choice", async () => {
+    const hardwareDisplay = { enabled: true, displayId: "94:A9", workbenchId: "other" };
+    invoke.mockResolvedValueOnce({
+      presets: {
+        list: [
+          { id: "one", name: "One" },
+          { id: "two", name: "Two" },
+        ],
+      },
+      themes: { themes: {}, order: [] },
+      settings: { loudnessProfiles: { profiles: [{ id: "broadcast", name: "Broadcast" }] } },
+      globalPreferences: { hardwareDisplay },
+      globalPreferenceRevisions: { hardwareDisplay: 4 },
+      libraryItemRevisions: {
+        preset: { one: 3, two: 4 },
+        theme: {},
+        loudnessProfile: { broadcast: 2 },
+      },
+      libraryCollectionRevisions: { preset: 7, theme: 0, loudnessProfile: 2 },
+    });
+    const { createMultiInstanceBackend } = await import("./multiInstanceBackend.js");
+    const backend = createMultiInstanceBackend();
+    const changed = vi.fn();
+    const unsubscribe = backend.subscribe("plvs:settings", changed);
+    await backend.refresh();
+    expect(backend.get("plvs:settings").hardwareDisplay).toEqual(hardwareDisplay);
+    expect(changed).toHaveBeenCalledWith({ origin: "remote" });
+
+    invoke.mockResolvedValue({ hardwareDisplay: 5 });
+    const chosen = { ...hardwareDisplay, workbenchId: "this" };
+    backend.set("plvs:settings", { ...backend.get("plvs:settings"), hardwareDisplay: chosen });
+    await backend.flush();
+    expect(invoke).toHaveBeenCalledWith("persistence_save_global_preferences", {
+      values: { hardwareDisplay: chosen },
+      expectedRevisions: { hardwareDisplay: 4 },
+    });
+    unsubscribe();
+  });
+
   it("persists an active Preset change only to the owning workspace", async () => {
     const { createMultiInstanceBackend } = await import("./multiInstanceBackend.js");
     const backend = createMultiInstanceBackend();

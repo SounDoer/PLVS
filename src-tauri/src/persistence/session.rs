@@ -103,6 +103,7 @@ impl WorkspacePersistenceSession {
         domain_value.remove("askToSendCrashReports");
         domain_value.remove("updatePreferences");
         domain_value.remove("quickTour");
+        domain_value.remove("hardwareDisplay");
         if let Some(profiles) = domain_value
           .get_mut("loudnessProfiles")
           .and_then(Value::as_object_mut)
