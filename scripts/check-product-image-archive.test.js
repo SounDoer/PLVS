@@ -73,7 +73,7 @@ describe("Product image archive queue", () => {
     const marker = await (await read("https://example.org/publication.json")).json();
     const { observed, errors } = await detectProductImages(read, [], {
       ...marker,
-      siteSourceSha: "2".repeat(40),
+      contentSha: "2".repeat(40),
     });
     expect(observed).toEqual([{ ...record, placement: "readme" }]);
     expect(errors).toEqual([expect.stringContaining("differs from the verified deployment")]);

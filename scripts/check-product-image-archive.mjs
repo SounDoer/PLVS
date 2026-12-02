@@ -63,9 +63,11 @@ export async function detectProductImages(request = read, retryDelays = [], expe
       const live = validateWebsiteMarker(marker, PRODUCT);
       if (
         expectedMarker &&
-        live.siteSourceSha !== validateWebsiteMarker(expectedMarker, PRODUCT).siteSourceSha
+        Object.entries(validateWebsiteMarker(expectedMarker, PRODUCT)).some(
+          ([field, value]) => live[field] !== value
+        )
       )
-        throw new Error("Live hero source differs from the verified deployment.");
+        throw new Error("Live marker differs from the verified deployment.");
       if (live.siteRepository !== SITE)
         throw new Error("Unexpected production website repository.");
       return {
