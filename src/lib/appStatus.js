@@ -25,7 +25,12 @@ export function inferredChannelLayout({
   return layout ? { layoutId: layout.id, name: layout.name, channelCount } : null;
 }
 
-/** @typedef {{ id: string, kind: string, text: string, details: string, action?: string, helpTopic?: string, phase?: string, requiresAttention?: boolean }} AppStatusItem */
+/** @typedef {{ id: string, kind: string, text: string, details: string, action?: string, helpTopic?: string, phase?: string, requiresAttention?: boolean, dismissKey?: string, dismissed?: boolean }} AppStatusItem */
+
+/** @param {AppStatusItem[]} items */
+export function activeStatusItems(items) {
+  return items.filter((item) => !item.dismissed);
+}
 
 /** @param {AppStatusItem} item */
 export function statusHelpTarget(item) {
@@ -39,7 +44,7 @@ export function statusActionTarget(item) {
 
 /**
  * Current conditions, rather than a history of old notifications.
- * @param {{ notice?: {kind?: string, text: string, details?: string, helpTopic?: string, requiresAttention?: boolean}, mixCapture?: {unavailable: string[], total: number, incomplete: boolean}, layoutUnknown?: boolean, layoutInferred?: { name: string, channelCount: number } | null, autoChannelRoles?: string[], audioDrop?: {chunks: number, since: number}, update?: {phase: string, text: string, action?: string}, configurationRestart?: "required" | "restarting" | null }} input
+ * @param {{ notice?: {kind?: string, text: string, details?: string, helpTopic?: string, requiresAttention?: boolean}, mixCapture?: {unavailable: string[], total: number, incomplete: boolean, episode?: number}, layoutUnknown?: boolean, layoutInferred?: { name: string, channelCount: number } | null, autoChannelRoles?: string[], audioDrop?: {chunks: number, since: number, version?: number}, dismissed?: { [id: string]: string }, update?: {phase: string, text: string, action?: string}, configurationRestart?: "required" | "restarting" | null }} input
  */
 export function buildAppStatusItems({
   notice = null,
@@ -48,6 +53,7 @@ export function buildAppStatusItems({
   layoutInferred = null,
   autoChannelRoles = null,
   audioDrop = null,
+  dismissed = {},
   update = null,
   configurationRestart = null,
 } = {}) {
@@ -81,6 +87,7 @@ export function buildAppStatusItems({
       text: "Audio Dropped",
       helpTopic: "audio-dropped",
       details: describeAudioDrop(audioDrop),
+      dismissKey: String(audioDrop.version ?? `${audioDrop.since}:${audioDrop.chunks}`),
     });
   if (mixCapture?.unavailable.length) {
     const explanation =
@@ -100,6 +107,7 @@ export function buildAppStatusItems({
       text: "Incomplete Mix Measurement",
       details:
         "One or more sources were unavailable earlier. Integrated and Max include those intervals. Clear to begin a fresh measurement.",
+      dismissKey: String(mixCapture.episode ?? 0),
     });
   }
   if (layoutUnknown)
@@ -142,9 +150,15 @@ export function buildAppStatusItems({
       action: update.action ?? "update",
     });
   const priority = { error: 0, warning: 1, guard: 2, info: 3, update: 4 };
-  return items.sort(
-    (a, b) =>
-      Number(b.requiresAttention === true) - Number(a.requiresAttention === true) ||
-      (priority[a.kind] ?? 3) - (priority[b.kind] ?? 3)
-  );
+  return items
+    .sort(
+      (a, b) =>
+        Number(b.requiresAttention === true) - Number(a.requiresAttention === true) ||
+        (priority[a.kind] ?? 3) - (priority[b.kind] ?? 3)
+    )
+    .map((item) =>
+      item.dismissKey && dismissed[item.id] === item.dismissKey
+        ? { ...item, dismissed: true }
+        : item
+    );
 }

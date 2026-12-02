@@ -235,6 +235,9 @@ export function DockEditorApp() {
             items={payload.statusItems ?? []}
             onAction={(value) => action("status-action", { action: value })}
             onHelp={(topic) => action("status-action", { action: "help", topic })}
+            onDismiss={(id, key) => action("status-dismiss", { id, key })}
+            onClear={() => action("status-clear", {})}
+            clearDisabled={payload.statusClearDisabled}
           />
         </DockEditorShell>
       ) : payload.view === "modules" ? (

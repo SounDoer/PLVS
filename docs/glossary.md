@@ -62,6 +62,9 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Start / Stop               | Stop pauses Live capture; Start resumes it and continues the stopped measurement                    | 开始 / 停止        |                             |
 | Stopping…                  | Live capture is waiting for native shutdown                                                         | 正在停止…          |                             |
 | Clear                      | Discards the current measurement data and begins a fresh measurement                                | 清空               | reset                       |
+| Clear Measurement          | The Audio Dropped action that runs the same measurement reset as Clear                              | 清空测量           |                             |
+| Dismiss                    | Quiets a status warning and keeps its details and measurement available                             | 收起               |                             |
+| Dismissed                  | Status label for a warning the user has dismissed                                                   | 已收起             |                             |
 | Loudness Profile           | A set of reference lines and warning thresholds for a delivery target                               | 响度配置           | target, spec                |
 | Troubleshooting            | Status link that opens the relevant troubleshooting topic in the user guide                         | 故障排查           |                             |
 | Status Notices             | The toolbar entry that lists current measurement warnings, errors and update state                  | 状态提示           | notifications               |

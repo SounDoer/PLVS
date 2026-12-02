@@ -43,5 +43,5 @@ export function describeAudioDrop({ chunks, since }) {
     second: "2-digit",
   });
   const noun = chunks === 1 ? "chunk" : "chunks";
-  return `${chunks} audio ${noun} dropped before analysis since ${time}. Integrated, LRA and max readings may be affected. Clear to reset.`;
+  return `${chunks} audio ${noun} dropped before analysis since ${time}. Integrated, LRA and Max readings may be affected. Clear to start a fresh measurement.`;
 }

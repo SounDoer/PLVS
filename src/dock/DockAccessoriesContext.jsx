@@ -97,6 +97,9 @@ const STATUS_FIXTURE_NAMES = {
  *   statusItems: import("../lib/appStatus.js").AppStatusItem[],
  *   statusOpen: boolean,
  *   runStatusAction: (action: string, topic?: string) => Promise<{url?: string} | undefined>,
+ *   dismissStatus: (id: string, key: string) => void,
+ *   clearStatusMeasurement: () => void,
+ *   statusClearDisabled: boolean,
  *   normalSourcesOpenerRef: import("react").MutableRefObject<(() => void) | null>,
  *   openDockMenu: (view: string) => Promise<void>,
  *   getAccessoryTargets: () => { id: string, rect: any, surface: string }[],
@@ -408,9 +411,12 @@ export function DockAccessoriesProvider({ children }) {
     sourceMode === "live" && mixCaptureStatus && mixCaptureStatus.sourceId === safeAudioDeviceId
       ? sourceMixes.list.find(({ id }) => id === safeAudioDeviceId)
       : null;
+  const [dismissedStatus, setDismissedStatus] = useState(
+    /** @type {Record<string, string>} */ ({})
+  );
   const statusKey = JSON.stringify(
     statusFixture
-      ? developmentStatusItems(statusFixture.phase)
+      ? developmentStatusItems(statusFixture.phase, statusFixture.dismissed)
       : buildAppStatusItems({
           notice,
           mixCapture: statusMix
@@ -422,6 +428,7 @@ export function DockAccessoriesProvider({ children }) {
                   : [],
                 total: sourceMixMembers(statusMix).length,
                 incomplete: mixCaptureStatus.incomplete,
+                episode: mixCaptureStatus.episode,
               }
             : null,
           layoutUnknown:
@@ -439,11 +446,40 @@ export function DockAccessoriesProvider({ children }) {
               : null,
           autoChannelRoles: displayAudio?.autoChannelRoles,
           audioDrop: sourceMode === "live" ? liveAudioDrop : null,
+          dismissed: dismissedStatus,
           update: dockUpdate,
           configurationRestart,
         })
   );
-  const statusItems = useMemo(() => JSON.parse(statusKey), [statusKey]);
+  const statusItems = useMemo(
+    () => /** @type {import("../lib/appStatus.js").AppStatusItem[]} */ (JSON.parse(statusKey)),
+    [statusKey]
+  );
+  const dismissStatus = useCallback(
+    (id, key) => {
+      if (!key || !statusItems.some((item) => item.id === id && item.dismissKey === key)) return;
+      if (statusFixture) {
+        setStatusFixture((current) =>
+          current?.fixtureId === statusFixture.fixtureId
+            ? { ...current, dismissed: { ...current.dismissed, [id]: key } }
+            : current
+        );
+      } else {
+        setDismissedStatus((current) => ({ ...current, [id]: key }));
+      }
+    },
+    [statusFixture, statusItems]
+  );
+  const statusClearDisabled = Boolean(statusFixture) || sourceMode !== "live" || !canClear;
+  const clearStatusMeasurement = useCallback(() => {
+    if (!statusClearDisabled && statusItems.some((item) => item.id === "audio-drop")) {
+      void clearAll();
+    }
+  }, [clearAll, statusClearDisabled, statusItems]);
+  const { editorView, closeEditor } = dockAccessoryVisibility;
+  useEffect(() => {
+    if (editorView === "status" && !statusItems.length) closeEditor("status");
+  }, [closeEditor, editorView, statusItems.length]);
   const normalSourcesOpenerRef = useRef(null);
   useUiStatusReport(statusItems);
   const runStatusAction = useCallback(
@@ -631,6 +667,7 @@ export function DockAccessoriesProvider({ children }) {
       keyboard: { bindings: keyboardShortcuts, capturing: shortcutCapturing, canClear },
       view: dockAccessoryVisibility.editorView,
       statusItems,
+      statusClearDisabled,
       edge: dockEdge,
       reserveSpace,
       aboveFullScreen,
@@ -679,6 +716,7 @@ export function DockAccessoriesProvider({ children }) {
       shortcutCapturing,
       canClear,
       statusItems,
+      statusClearDisabled,
       reserveSpace,
       aboveFullScreen,
       presentation.dock.hideAxesAndLabels,
@@ -748,6 +786,14 @@ export function DockAccessoriesProvider({ children }) {
       else if (type === "status-action") {
         dockAccessoryVisibility.closeEditor();
         void runStatusAction(payload.action, payload.topic);
+      } else if (
+        type === "status-dismiss" &&
+        surface === "dock-editor" &&
+        editorView === "status"
+      ) {
+        dismissStatus(payload.id, payload.key);
+      } else if (type === "status-clear" && surface === "dock-editor" && editorView === "status") {
+        clearStatusMeasurement();
       } else if (type === "open-editor") {
         setHoveredDockPanelId(null);
         if (payload.view === "device") void refreshInventory();
@@ -956,6 +1002,9 @@ export function DockAccessoriesProvider({ children }) {
       resetDockLayout,
       openUpdateDetails,
       runStatusAction,
+      clearStatusMeasurement,
+      dismissStatus,
+      editorView,
     ]
   );
   useDockAccessoryBridge({
@@ -980,6 +1029,9 @@ export function DockAccessoriesProvider({ children }) {
         setImportActive,
         statusItems,
         runStatusAction,
+        dismissStatus,
+        clearStatusMeasurement,
+        statusClearDisabled,
         normalSourcesOpenerRef,
         statusOpen: ["details", "speaker-layout"].includes(statusFixture?.phase),
         openDockMenu,

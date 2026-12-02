@@ -79,7 +79,7 @@ describe("useCaptureTransport lifecycle", () => {
 
     act(() => result.current.recordAudioDrop(3));
     act(() => result.current.recordAudioDrop(2));
-    expect(result.current.audioDrop).toEqual({ chunks: 5, since: expect.any(Number) });
+    expect(result.current.audioDrop).toEqual({ chunks: 5, since: expect.any(Number), version: 2 });
 
     act(() => result.current.markStopped());
     expect(result.current.audioDrop?.chunks).toBe(5);
@@ -88,6 +88,7 @@ describe("useCaptureTransport lifecycle", () => {
     expect(result.current.audioDrop).toBe(null);
 
     act(() => result.current.recordAudioDrop(1));
+    expect(result.current.audioDrop.version).toBe(3);
     act(() => result.current.clearAudioDrop());
     expect(result.current.audioDrop).toBe(null);
   });

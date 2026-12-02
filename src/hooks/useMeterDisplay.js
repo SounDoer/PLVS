@@ -70,6 +70,7 @@ export function useMeterDisplay() {
   const [selectedSnapshotTimeMs, setSelectedSnapshotTimeMs] = useState(null);
   const [notice, setNotice] = useState(null);
   const [mixCaptureStatus, setMixCaptureStatus] = useState(null);
+  const mixEpisodeRef = useRef(0);
   const mixClearTimeRef = useRef(0);
   const [showClock, setShowClock] = useState(false);
   const selectedOffsetRef = useRef(-1);
@@ -175,24 +176,35 @@ export function useMeterDisplay() {
   const clearAudio = useCallback(() => setAudio({ ...CLEARED_METER_AUDIO }), [setAudio]);
   const beginMixCapture = useCallback((sourceId, continued) => {
     if (!continued) mixClearTimeRef.current = Date.now();
+    const episode = ++mixEpisodeRef.current;
     setMixCaptureStatus((current) =>
       sourceId
         ? {
             sourceId,
             unavailable: [],
             incomplete: Boolean(continued && current?.sourceId === sourceId && current.incomplete),
+            episode: continued && current?.sourceId === sourceId ? current.episode : episode,
           }
         : null
     );
   }, []);
   const updateMixCapture = useCallback((sourceId, { unavailable, partialAt }) => {
+    const episode = ++mixEpisodeRef.current;
     setMixCaptureStatus((current) => {
       if (current?.sourceId !== sourceId) return current;
       const incomplete =
         current.incomplete || (Number.isFinite(partialAt) && partialAt >= mixClearTimeRef.current);
       if (incomplete === current.incomplete && current.unavailable.join() === unavailable.join())
         return current;
-      return { ...current, unavailable, incomplete };
+      const newEpisode =
+        (unavailable.length > 0 && current.unavailable.length === 0) ||
+        (incomplete && !current.incomplete);
+      return {
+        ...current,
+        unavailable,
+        incomplete,
+        episode: newEpisode ? episode : current.episode,
+      };
     });
   }, []);
   const clearMixMeasurement = useCallback(() => {

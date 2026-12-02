@@ -40,7 +40,7 @@ describe("describeAudioDrop", () => {
   it("names the amount, the start, the consequence and the way out", () => {
     const text = describeAudioDrop({ chunks: 5, since: Date.UTC(2026, 8, 15, 4, 45, 9) });
     expect(text).toMatch(
-      /^5 audio chunks dropped before analysis since .+\. Integrated, LRA and max readings may be affected\. Clear to reset\.$/
+      /^5 audio chunks dropped before analysis since .+\. Integrated, LRA and Max readings may be affected\. Clear to start a fresh measurement\.$/
     );
     expect(describeAudioDrop({ chunks: 1, since: 0 })).toMatch(/^1 audio chunk dropped/);
   });

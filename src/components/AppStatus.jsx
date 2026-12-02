@@ -10,7 +10,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.jsx";
 import { LinkButton } from "./ui/link-button.jsx";
 import { openExternalUrl } from "../ipc/openExternal.js";
-import { statusHelpTarget } from "../lib/appStatus.js";
+import { activeStatusItems, statusHelpTarget } from "../lib/appStatus.js";
 import { troubleshootingUrl } from "../lib/troubleshooting.js";
 import { cn } from "../lib/utils.js";
 import { useCallback, useEffect, useState } from "react";
@@ -40,13 +40,22 @@ export function StatusIcon({ item, className = "size-3.5 shrink-0" }) {
   );
 }
 
-/** @param {{ items: import("../lib/appStatus.js").AppStatusItem[], onAction?: (action: string) => void, accessory?: boolean, showTitle?: boolean, onHelp?: (topic: string) => void }} props */
+/**
+ * @typedef {{ items: import("../lib/appStatus.js").AppStatusItem[], onAction?: (action: string) => void,
+ *   onHelp?: (topic: string) => void, onDismiss?: (id: string, key: string) => void,
+ *   onClear?: () => void, clearDisabled?: boolean }} StatusProps
+ */
+
+/** @param {StatusProps & { accessory?: boolean, showTitle?: boolean }} props */
 export function AppStatusList({
   items,
   onAction = () => {},
   accessory = false,
   showTitle = true,
   onHelp,
+  onDismiss,
+  onClear,
+  clearDisabled = false,
 }) {
   return (
     <section
@@ -62,44 +71,82 @@ export function AppStatusList({
       ) : (
         <ul className="space-y-3">
           {items.map((item) => (
-            <li key={item.id} className="flex items-start gap-2" data-status-id={item.id}>
-              <StatusIcon item={item} />
-              <div className="min-w-0 flex-1">
-                <p
-                  className={cn(
-                    "font-medium",
-                    item.kind === "error" && "text-[color:var(--ui-feedback-danger)]"
-                  )}
-                >
-                  {item.text}
-                </p>
+            <li
+              key={item.id}
+              className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2"
+              data-status-id={item.id}
+            >
+              <span className="flex h-[1lh] items-center">
+                <StatusIcon item={item} />
+              </span>
+              <p
+                tabIndex={-1}
+                className={cn(
+                  "font-medium",
+                  item.kind === "error" && "text-[color:var(--ui-feedback-danger)]"
+                )}
+              >
+                {item.text}
+              </p>
+              <div className="col-start-2">
                 {item.details !== item.text ? (
                   <p className="mt-1 whitespace-pre-wrap break-words text-muted-foreground">
                     {item.details}
                   </p>
                 ) : null}
-                {item.action ? (
-                  <LinkButton
-                    type="button"
-                    data-ui-target={`status-action:${item.id}`}
-                    onClick={() => onAction(item.action)}
-                    className="mt-1 text-primary hover:underline"
-                  >
-                    {STATUS_ACTION_LABELS[item.action] ?? "Open Settings"}
-                  </LinkButton>
-                ) : null}
-                {statusHelpTarget(item) ? (
-                  <LinkButton
-                    data-ui-target={statusHelpTarget(item)}
-                    className="mt-1 flex w-fit items-center gap-1 text-primary"
-                    onClick={() => {
-                      if (onHelp) onHelp(item.helpTopic);
-                      else void openExternalUrl(troubleshootingUrl(item.helpTopic));
-                    }}
-                  >
-                    <span className="underline">Troubleshooting</span>
-                    <ExternalLink className="size-[1em] shrink-0" aria-hidden="true" />
-                  </LinkButton>
+                {statusHelpTarget(item) ||
+                item.action ||
+                item.dismissed ||
+                (item.dismissKey && onDismiss) ||
+                (item.id === "audio-drop" && onClear) ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+                    {statusHelpTarget(item) ? (
+                      <LinkButton
+                        data-ui-target={statusHelpTarget(item)}
+                        className="flex w-fit items-center gap-1 text-foreground"
+                        onClick={() => {
+                          if (onHelp) onHelp(item.helpTopic);
+                          else void openExternalUrl(troubleshootingUrl(item.helpTopic));
+                        }}
+                      >
+                        <span className="underline">Troubleshooting</span>
+                        <ExternalLink className="size-[1em] shrink-0" aria-hidden="true" />
+                      </LinkButton>
+                    ) : null}
+                    <div className="ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
+                      {item.dismissed ? (
+                        <span className="text-muted-foreground">Dismissed</span>
+                      ) : item.dismissKey && onDismiss ? (
+                        <LinkButton
+                          className="text-foreground hover:underline"
+                          onClick={(event) => {
+                            event.currentTarget.closest("li")?.querySelector("p")?.focus();
+                            onDismiss(item.id, item.dismissKey);
+                          }}
+                        >
+                          Dismiss
+                        </LinkButton>
+                      ) : null}
+                      {item.id === "audio-drop" && onClear ? (
+                        <LinkButton
+                          onClick={onClear}
+                          disabled={clearDisabled}
+                          className="text-primary hover:text-primary hover:underline disabled:text-muted-foreground disabled:no-underline"
+                        >
+                          Clear Measurement
+                        </LinkButton>
+                      ) : null}
+                      {item.action ? (
+                        <LinkButton
+                          data-ui-target={`status-action:${item.id}`}
+                          onClick={() => onAction(item.action)}
+                          className="text-primary hover:text-primary hover:underline"
+                        >
+                          {STATUS_ACTION_LABELS[item.action] ?? "Open Settings"}
+                        </LinkButton>
+                      ) : null}
+                    </div>
+                  </div>
                 ) : null}
               </div>
             </li>
@@ -112,34 +159,47 @@ export function AppStatusList({
 
 /** @param {{ items: import("../lib/appStatus.js").AppStatusItem[], onClick?: (event: any) => void, [key: string]: any }} props */
 export function AppStatusSummary({ items, onClick, ...props }) {
-  const first = items[0];
-  if (!first) return null;
+  if (!items.length) return null;
+  const active = activeStatusItems(items);
+  const first = active[0];
   // No hover tip: a click opens the status details, which hold every notice in full.
   return (
     <LinkButton
       type="button"
-      aria-label={`status: ${first.text}${items.length > 1 ? `, ${items.length} notices` : ""}`}
+      aria-label={
+        first
+          ? `status: ${first.text}${active.length > 1 ? `, ${active.length} notices` : ""}`
+          : "status"
+      }
       onClick={onClick}
       className={cn(
         "flex min-w-0 max-w-[min(32rem,38vw)] items-center gap-2 text-[length:var(--ui-fs-status)] font-medium hover:underline",
         // Hover and open keep the status colour; the underline is the hover feedback.
-        first.kind === "error"
-          ? "text-[color:var(--ui-feedback-danger)] hover:text-[color:var(--ui-feedback-danger)]"
-          : first.kind === "warning"
-            ? "text-[color:var(--ui-feedback-warning)] hover:text-[color:var(--ui-feedback-warning)]"
-            : "text-primary hover:text-primary"
+        !first
+          ? "text-muted-foreground"
+          : first.kind === "error"
+            ? "text-[color:var(--ui-feedback-danger)] hover:text-[color:var(--ui-feedback-danger)]"
+            : first.kind === "warning"
+              ? "text-[color:var(--ui-feedback-warning)] hover:text-[color:var(--ui-feedback-warning)]"
+              : "text-primary hover:text-primary"
       )}
       {...props}
     >
-      <StatusIcon item={first} />
-      <span className="truncate">{first.text}</span>
-      {items.length > 1 ? <span className="shrink-0">· {items.length}</span> : null}
+      {first ? <StatusIcon item={first} /> : null}
+      <span className="truncate">{first?.text ?? "Status"}</span>
+      {active.length > 1 ? <span className="shrink-0">· {active.length}</span> : null}
     </LinkButton>
   );
 }
 
-/** @param {{ items: import("../lib/appStatus.js").AppStatusItem[], onAction?: (action: string) => void, onOpenChange?: (open: boolean) => void, requestedOpen?: boolean, onHelp?: (topic: string) => void }} props */
-export function AppStatusPopover({ items, onAction, onHelp, onOpenChange, requestedOpen = false }) {
+/** @param {StatusProps & { onOpenChange?: (open: boolean) => void, requestedOpen?: boolean }} props */
+export function AppStatusPopover({
+  items,
+  onAction,
+  onOpenChange,
+  requestedOpen = false,
+  ...listProps
+}) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     setOpen(requestedOpen);
@@ -175,7 +235,7 @@ export function AppStatusPopover({ items, onAction, onHelp, onOpenChange, reques
       >
         <AppStatusList
           items={items}
-          onHelp={onHelp}
+          {...listProps}
           onAction={(action) => {
             changeOpen(false);
             onAction?.(action);

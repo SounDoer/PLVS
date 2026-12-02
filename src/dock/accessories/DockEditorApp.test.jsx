@@ -71,6 +71,27 @@ describe("DockEditorApp window behavior", () => {
     fireEvent.click(screen.getByRole("button", { name: "Restart PLVS" }));
     expect(action).toHaveBeenCalledWith("status-action", { action: "restart-configuration" });
   });
+  it("routes dismissal and measurement reset separately through the owning workbench", () => {
+    client.payload = {
+      ...PRESETS_PAYLOAD,
+      view: "status",
+      statusItems: [
+        {
+          id: "audio-drop",
+          kind: "warning",
+          text: "Audio Dropped",
+          details: "Five chunks dropped.",
+          dismissKey: "4",
+        },
+      ],
+    };
+    render(<DockEditorApp />);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(action).toHaveBeenCalledWith("status-dismiss", { id: "audio-drop", key: "4" });
+    fireEvent.click(screen.getByRole("button", { name: "Clear Measurement" }));
+    expect(action).toHaveBeenCalledWith("status-clear", {});
+    expect(action).not.toHaveBeenCalledWith("close-editor");
+  });
   beforeEach(() => {
     action.mockClear();
     client.payload = PRESETS_PAYLOAD;

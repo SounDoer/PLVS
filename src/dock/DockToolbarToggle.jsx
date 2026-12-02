@@ -2,6 +2,7 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { IconButton } from "../components/IconButton.jsx";
 import { cn } from "@/lib/utils";
 import { StatusIcon } from "../components/AppStatus.jsx";
+import { activeStatusItems } from "../lib/appStatus.js";
 
 /**
  * The strip's persistent entry to the Dock toolbar. The arrow points to where the toolbar will
@@ -16,9 +17,10 @@ export function DockToolbarToggle({ edge, open, onToggle, update = null, statusI
   const direction = (edge === "bottom") !== open ? "up" : "down";
   const Icon = direction === "up" ? ChevronUp : ChevronDown;
   const action = open ? "Hide Toolbar" : "Show Toolbar";
-  const firstStatus = statusItems[0];
+  const active = activeStatusItems(statusItems);
+  const firstStatus = active[0];
   const tip = firstStatus
-    ? `${action} · ${firstStatus.text}${statusItems.length > 1 ? ` · ${statusItems.length} Notices` : ""}`
+    ? `${action} · ${firstStatus.text}${active.length > 1 ? ` · ${active.length} Notices` : ""}`
     : update
       ? `${action} · ${update.label}`
       : action;

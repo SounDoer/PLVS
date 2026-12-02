@@ -11,7 +11,7 @@ export const STATUS_FIXTURE_NAMES = {
   "update-failed": "status.update-failed",
 };
 
-export function developmentStatusItems(phase) {
+export function developmentStatusItems(phase, dismissed = {}) {
   if (phase === "layout") return buildAppStatusItems({ layoutUnknown: true });
   if (phase === "speaker-layout") {
     return buildAppStatusItems({
@@ -46,6 +46,7 @@ export function developmentStatusItems(phase) {
   return buildAppStatusItems({
     layoutUnknown: true,
     audioDrop: { chunks: 2, since: Date.UTC(2026, 9, 28, 2) },
+    dismissed,
     update,
   });
 }

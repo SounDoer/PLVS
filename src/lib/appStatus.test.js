@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildAppStatusItems, inferredChannelLayout } from "./appStatus.js";
+import { activeStatusItems, buildAppStatusItems, inferredChannelLayout } from "./appStatus.js";
 
 it("shows the live Mix warning before the retained incomplete notice", () => {
   const mixCapture = { total: 2, unavailable: ["Player"], incomplete: true };
@@ -34,7 +34,42 @@ describe("current app status", () => {
       "channel-layout",
     ]);
     expect(items.filter((item) => item.requiresAttention)).toHaveLength(1);
-    expect(items.find((item) => item.id === "audio-drop").details).toContain("Clear to reset");
+    expect(items.find((item) => item.id === "audio-drop").details).toContain(
+      "Clear to start a fresh measurement"
+    );
+  });
+  it("keeps a dismissed drop in details but promotes the next active warning until a new drop", () => {
+    const audioDrop = { chunks: 5, since: 0, version: 1 };
+    const dismissed = { "audio-drop": "1" };
+    const items = buildAppStatusItems({ audioDrop, dismissed, layoutUnknown: true });
+    expect(items[0]).toMatchObject({
+      id: "audio-drop",
+      dismissed: true,
+      details: expect.stringContaining("5 audio chunks"),
+    });
+    expect(activeStatusItems(items).map(({ id }) => id)).toEqual(["channel-layout"]);
+    expect(
+      activeStatusItems(
+        buildAppStatusItems({
+          audioDrop: { ...audioDrop, chunks: 6, version: 2 },
+          dismissed,
+        })
+      )
+    ).toHaveLength(1);
+  });
+  it("only dismisses the acknowledged incomplete Mix episode", () => {
+    const mixCapture = { unavailable: [], total: 2, incomplete: true, episode: 3 };
+    const dismissed = { "mix-capture": "3" };
+    expect(buildAppStatusItems({ mixCapture, dismissed })[0].dismissed).toBe(true);
+    expect(
+      buildAppStatusItems({ mixCapture: { ...mixCapture, unavailable: ["Player"] }, dismissed })[0]
+        .dismissKey
+    ).toBeUndefined();
+    expect(
+      activeStatusItems(
+        buildAppStatusItems({ mixCapture: { ...mixCapture, episode: 4 }, dismissed })
+      )
+    ).toHaveLength(1);
   });
   it("removes resolved conditions without dismissing other active ones", () => {
     expect(buildAppStatusItems({ layoutUnknown: true })).toHaveLength(1);

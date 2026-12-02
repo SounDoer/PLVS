@@ -108,9 +108,14 @@ On macOS, button hover tips are available as soon as the Dock toolbar opens, wit
 click inside it.
 
 An unknown Live channel layout means loudness uses channels 1–2 only until you set a layout in
-**Sources → Channels**.
+**Sources → Channels**. Use **Open Channels** in the status list to go there.
 This condition and **Audio Dropped** appear in the shared status list rather than inside individual
 panels. Metric threshold colors remain attached to their readings.
+
+Use **Dismiss** on **Audio Dropped** or **Incomplete Mix Measurement** to quiet the toolbar
+warning and keep the details in **Status**. Readings, history, and any recorded drops are retained.
+Another drop or Mix outage brings the relevant warning back. **Clear Measurement** in **Audio
+Dropped** does the same thing as the toolbar's **Clear** and starts a fresh measurement.
 
 ## Snapshot
 

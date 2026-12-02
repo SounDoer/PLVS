@@ -50,6 +50,9 @@ const TOOLBAR_TRIGGER_OPEN_CLASS =
  *   statusOpen?: boolean,
  *   onStatusAction?: (action: string) => void,
  *   onStatusHelp?: (topic: string) => void,
+ *   onStatusDismiss?: (id: string, key: string) => void,
+ *   onStatusClear?: () => void,
+ *   statusClearDisabled?: boolean,
  *   sourceMode: string,
  *   fileDialogueDetection?: boolean,
  *   onToggleFileDialogueDetection?: () => void,
@@ -109,6 +112,9 @@ export function AppHeader({
   statusOpen = false,
   onStatusAction,
   onStatusHelp,
+  onStatusDismiss,
+  onStatusClear,
+  statusClearDisabled,
   sourceMode,
   fileDialogueDetection = false,
   onToggleFileDialogueDetection,
@@ -199,6 +205,9 @@ export function AppHeader({
           onStatusAction?.(action);
         }}
         onHelp={onStatusHelp}
+        onDismiss={onStatusDismiss}
+        onClear={onStatusClear}
+        clearDisabled={statusClearDisabled}
         onOpenChange={(open) => onMenuOpenChange("status", open)}
       />
       {notice && statusItems.length === 0 ? (

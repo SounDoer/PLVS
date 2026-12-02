@@ -25,6 +25,7 @@ export function useCaptureTransport({ display, getLiveIntake }) {
   // Audio dropped before analysis in the current Live session. It taints the session's accumulated
   // readings, so it stays until a new session starts or Live is cleared, and survives STOP.
   const [audioDrop, setAudioDrop] = useState(null);
+  const audioDropVersionRef = useRef(0);
   const lifecycleRef = useRef("stopped");
   const deviceTransitionRef = useRef(null);
   const pendingStartRef = useRef(null);
@@ -100,8 +101,12 @@ export function useCaptureTransport({ display, getLiveIntake }) {
 
   const recordAudioDrop = (/** @type {number} */ chunks) => {
     if (!(chunks > 0)) return;
+    const version = ++audioDropVersionRef.current;
+    const since = Date.now();
     setAudioDrop((current) =>
-      current ? { ...current, chunks: current.chunks + chunks } : { chunks, since: Date.now() }
+      current
+        ? { ...current, chunks: current.chunks + chunks, version }
+        : { chunks, since, version }
     );
   };
 

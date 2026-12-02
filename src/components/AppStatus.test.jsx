@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { AppStatusPopover, AppStatusList } from "./AppStatus.jsx";
 import { buildAppStatusItems } from "../lib/appStatus.js";
@@ -84,6 +84,36 @@ describe("status details", () => {
     expect(screen.getByRole("button", { name: "Open Channels" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Troubleshooting" }));
     expect(onHelp).toHaveBeenCalledWith("channel-layout-unknown");
+  });
+
+  it("keeps audio-drop details open after Dismiss and offers a separate measurement reset", () => {
+    const audioDrop = { chunks: 5, since: 0, version: 1 };
+    const onDismiss = vi.fn();
+    const onClear = vi.fn();
+    const { rerender } = render(
+      <AppStatusPopover
+        items={buildAppStatusItems({ audioDrop })}
+        onDismiss={onDismiss}
+        onClear={onClear}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "status: Audio Dropped" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(onDismiss).toHaveBeenCalledWith("audio-drop", "1");
+    expect(onClear).not.toHaveBeenCalled();
+    rerender(
+      <AppStatusPopover
+        items={buildAppStatusItems({ audioDrop, dismissed: { "audio-drop": "1" } })}
+        onDismiss={onDismiss}
+        onClear={onClear}
+      />
+    );
+    expect(screen.getByRole("button", { name: "status" })).toBeTruthy();
+    const details = within(screen.getByRole("region", { name: "status details" }));
+    expect(details.getByText("Dismissed")).toBeTruthy();
+    expect(details.queryByRole("button", { name: "Dismiss" })).toBeNull();
+    fireEvent.click(details.getByRole("button", { name: "Clear Measurement" }));
+    expect(onClear).toHaveBeenCalledOnce();
   });
 
   it("shows full details in the shared list used by the Dock accessory", () => {
