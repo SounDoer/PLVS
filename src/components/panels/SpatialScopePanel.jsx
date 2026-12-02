@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../../lib/panelControls.js";
 import { SPECTRUM_FILL_TOP } from "../../lib/chartFill.js";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
@@ -70,7 +70,6 @@ function SpatialPlot({
   const { roles } = useResolvedTheme();
   const drag = useRef(null);
   const lastRightUp = useRef(null);
-  const plotId = useId();
   // A slab read returns a new view over the same immutable row. Keep only the
   // current row's geometry as the camera moves or a live level changes.
   const source = bands instanceof Uint8Array ? bands.buffer : bands;
@@ -143,10 +142,6 @@ function SpatialPlot({
     }
   }
 
-  const separateCentre =
-    field.channels.some((ch) => ch.label === "L") && field.channels.some((ch) => ch.label === "R")
-      ? field.channels.find((ch) => ch.label === "C")
-      : undefined;
   return (
     <div className="relative size-[min(100cqw,100cqh)]">
       <svg
@@ -212,12 +207,23 @@ function SpatialPlot({
           const group = field.channels.filter((ch) => ch.upper === upper);
           if (!group.length) return null;
           const stroke = upper ? upperColor : mainColor;
-          const contour =
-            separateCentre && !upper ? group.filter((ch) => ch !== separateCentre) : group;
+          const active = group.filter((ch) => ch.radius > 0);
+          const stereo = group.length === 2 && group[0].label === "L" && group[1].label === "R";
+          const hasFrontEdge =
+            active.some((ch) => ch.label === "L") && active.some((ch) => ch.label === "R");
+          const contour = hasFrontEdge ? active.filter((ch) => ch.label !== "C") : active;
           const vertices = contour.map((ch) => project(ch.vector, ch.radius));
-          // The L/R pair alone has no rear vertex to close its contour through the origin.
-          if (group.length === 2 && group[0].label === "L" && group[1].label === "R") {
-            vertices.push(centre);
+          if (stereo && vertices.length) vertices.push(centre);
+          // When C sits behind the front edge, end its solid spoke at that edge.
+          // Intersect in speaker space so rotating the camera cannot change the result.
+          let centreSpokeRadius;
+          if (hasFrontEdge && active.some((ch) => ch.label === "C")) {
+            const left = contour.findLast((ch) => ch.azimuth < 0);
+            const right = contour.find((ch) => ch.azimuth > 0);
+            const lx = left.vector[0] * left.radius;
+            const rx = right.vector[0] * right.radius;
+            centreSpokeRadius =
+              (rx * left.vector[2] * left.radius - lx * right.vector[2] * right.radius) / (rx - lx);
           }
           const points = vertices.map((point) => point.join(",")).join(" ");
           const ink = snapshot
@@ -225,27 +231,12 @@ function SpatialPlot({
             : upper
               ? "var(--ui-spectrum-secondary)"
               : "var(--ui-spectrum-primary)";
-          const clipId = plotId + (upper ? "-upper" : "-main");
-          const clipToContour = contour.length >= 3;
-          const frontEdgeHasExtent =
-            group.some((ch) => ch.label === "L" && ch.radius > 0) &&
-            group.some((ch) => ch.label === "R" && ch.radius > 0);
-          const lone =
-            contour.length === 1 &&
-            contour[0].radius > 0 &&
-            project(contour[0].vector, contour[0].radius);
+          const lone = vertices.length === 1 && vertices[0];
           return (
             <g key={String(upper)}>
-              {clipToContour && (
-                <defs>
-                  <clipPath id={clipId}>
-                    <polygon points={points} />
-                  </clipPath>
-                </defs>
-              )}
               {group.map((ch) => {
                 const [x, y] = project(ch.vector);
-                const clipSpoke = clipToContour && (ch !== separateCentre || frontEdgeHasExtent);
+                const radius = ch.label === "C" ? (centreSpokeRadius ?? ch.radius) : ch.radius;
                 return (
                   <g key={ch.label}>
                     <line
@@ -261,9 +252,8 @@ function SpatialPlot({
                       <line
                         x1={centre[0]}
                         y1={centre[1]}
-                        x2={clipSpoke ? x : centre[0] + (x - centre[0]) * ch.radius}
-                        y2={clipSpoke ? y : centre[1] + (y - centre[1]) * ch.radius}
-                        clipPath={clipSpoke ? `url(#${clipId})` : undefined}
+                        x2={centre[0] + (x - centre[0]) * radius}
+                        y2={centre[1] + (y - centre[1]) * radius}
                         stroke={roles["data.grid"]}
                         vectorEffect="non-scaling-stroke"
                       />
@@ -302,7 +292,17 @@ function SpatialPlot({
                   vectorEffect="non-scaling-stroke"
                 />
               )}
-              {contour.length > 1 && (
+              {vertices.length === 2 && (
+                <line
+                  x1={vertices[0][0]}
+                  y1={vertices[0][1]}
+                  x2={vertices[1][0]}
+                  y2={vertices[1][1]}
+                  stroke={stroke}
+                  vectorEffect="non-scaling-stroke"
+                />
+              )}
+              {vertices.length >= 3 && (
                 <polygon
                   points={points}
                   fill="none"

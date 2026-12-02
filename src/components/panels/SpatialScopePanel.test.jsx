@@ -114,3 +114,59 @@ it.each(["layered", "spatial"])(
     }
   }
 );
+
+it.each(["layered", "spatial"])("skips silent directions per bed in %s view", (view) => {
+  const tree = (rmsDb, formatId = "7.1.4") => (
+    <FrameDataProvider value={{ displayAudio: { rmsDb }, peakLabelContext: { formatId } }}>
+      <HistoryDataProvider value={{}}>
+        <PanelInstanceProvider value={{ panelControls: { spatialScopeView: view } }}>
+          <SpatialScopePanel />
+        </PanelInstanceProvider>
+      </HistoryDataProvider>
+    </FrameDataProvider>
+  );
+  // Independent main and height beds. LFE is active and both side channels are at the floor.
+  const levels = [-12, -18, -20, 0, -24, -30, -60, -Infinity, -18, -Infinity, -Infinity, -Infinity];
+  const panel = render(tree(levels));
+  const plot = panel.container.querySelector('svg[role="img"]');
+  const shape = (tag) => plot.querySelector(tag + '[stroke="var(--primary)"]');
+  const spokes = () => [...plot.querySelectorAll("g > line[stroke-dasharray]")];
+  const endpoints = (line) => ["x2", "y2"].map((k) => Number(line.getAttribute(k)));
+  const vertices = () =>
+    shape("polygon")
+      .getAttribute("points")
+      .split(" ")
+      .map((p) => p.split(",").map(Number));
+  const points = vertices();
+  expect(points).toHaveLength(4);
+  // Sorted main directions: Lb, Ls, L, C, R, Rs, Rb.
+  for (const [vertex, index] of [0, 2, 4, 6].entries()) {
+    const tip = endpoints(spokes()[index].nextElementSibling);
+    tip.forEach((n, i) => expect(n).toBeCloseTo(points[vertex][i]));
+  }
+  for (const i of [1, 5]) expect(spokes()[i].nextElementSibling).toBeNull();
+  expect(plot.querySelectorAll("circle")).toHaveLength(1);
+  const sparse = Array(12).fill(-Infinity);
+  sparse[3] = 0;
+  panel.rerender(tree(sparse));
+  expect(plot.querySelectorAll("g polygon, g circle, g line:not([stroke-dasharray])")).toHaveLength(
+    0
+  );
+  sparse[2] = -59.99;
+  panel.rerender(tree([...sparse]));
+  expect(shape("circle")).toBeTruthy();
+  sparse[0] = -18;
+  panel.rerender(tree([...sparse]));
+  expect(shape("line")).toBeTruthy();
+  expect(shape("circle")).toBeNull();
+  sparse[1] = -20;
+  panel.rerender(tree([...sparse]));
+  expect(shape("line")).toBeTruthy();
+  const front = shape("line");
+  const [cx, cy] = endpoints(spokes()[3].nextElementSibling);
+  const [x1, y1, x2, y2] = ["x1", "y1", "x2", "y2"].map((k) => Number(front.getAttribute(k)));
+  expect((cx - x1) * (y2 - y1) - (cy - y1) * (x2 - x1)).toBeCloseTo(0);
+  panel.rerender(tree([-18, -60], "stereo"));
+  expect(shape("line")).toBeTruthy();
+  expect(shape("polygon")).toBeNull();
+});

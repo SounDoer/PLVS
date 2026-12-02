@@ -52,9 +52,11 @@ reads `0%`).
 
 ## Spatial Scope
 
-Spatial Scope shows how signal energy is distributed across the monitored speaker layout. It uses each channel's unweighted RMS level over the last 400 ms. The coloured contour uses a fixed scale from -60 to 0 dBFS. In Stereo, the contour connects the L and R levels and closes through the centre, so each active channel has a coloured edge along its spoke. A layer with a single speaker shows its level as a point.
+Spatial Scope shows how signal energy is distributed across the monitored speaker layout. It uses each channel's unweighted RMS level over the last 400 ms. The coloured contour uses a fixed scale from -60 to 0 dBFS.
 
-Dashed spokes mark all speaker directions. When a channel exceeds -60 dBFS RMS, the part of its spoke inside its bed's coloured contour becomes solid. For a bed with only one or two speakers, the solid segment extends to the channel's level. In a 7.1 layout the front contour connects L directly to R. If C is quiet, its spoke stays dashed even where it crosses that contour. When the L–R edge collapses onto the centre and C is active, the solid C spoke extends to its channel level. The outer ring and speaker labels stay visible through silence.
+Within each bed, the coloured contour connects active speakers in order around the ring, skipping channels at or below -60 dBFS RMS. For example, when Ls and Rs are silent in 7.1, the outline connects L directly to Lb and R directly to Rb. Two active contour points form a line, one shows a dot, and silence clears the contour. In Stereo, both active channels form a triangle with the centre, and a single active channel draws one coloured edge from the centre.
+
+Dashed spokes mark all speaker directions. An active channel has a solid spoke from the centre to its level. When L and R are both active, the front contour skips C and its solid spoke ends at the front edge. When either falls silent, an active C participates in the contour at its own level. A silent channel stays dashed even where the outline crosses its spoke. The outer ring and speaker labels stay visible through silence.
 
 Each bed's marker tracks its centre of energy. The calculation weights each speaker direction by its channel's mean-square level, including C in the main bed. Channels carrying sustained energy therefore have more influence than brief transients of the same peak level. Use **View** in the panel settings to switch projections.
 
