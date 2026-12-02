@@ -52,9 +52,20 @@ describe("Mix channel conversion", () => {
 
   it("drops absent LFE on a custom target while retaining explicit front-channel routes", () => {
     const mix = { members: [{ id: "app" }], routes: { app: { L: "Ls", R: "Rs" } } };
-    const applications = [{ id: "app", captureRoles: rolesFor("5.1") }];
+    const applications = [
+      { id: "app", captureRoles: ["L", "R", "C", "LFE", "Ls", "Rs", "Lb", "Rb"] },
+    ];
     const plan = compileMixRouting(mix, [], { referenceRoles: ["C", "Ls", "Rs"] }, applications);
-    expect(plan?.routes.app).toEqual([[[1, 1]], [[2, 1]], [[0, 1]], [], [[1, 1]], [[2, 1]]]);
+    expect(plan?.routes.app).toEqual([
+      [[1, 1]],
+      [[2, 1]],
+      [[0, 1]],
+      [],
+      [[1, 1]],
+      [[2, 1]],
+      [[1, 1]],
+      [[2, 1]],
+    ]);
   });
 
   it("keeps actual captured output roles separate from the reference format", () => {

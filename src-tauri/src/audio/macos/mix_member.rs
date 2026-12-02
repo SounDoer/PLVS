@@ -142,7 +142,7 @@ pub(in crate::audio) fn capture(member: Member<'_>) {
 
 fn capture_application(member: &Member<'_>, id: &str) -> Result<(), String> {
   let processes = process_objects(id)?;
-  let target = super::application_tap(&processes);
+  let target = super::application_tap(id, &processes);
   if !target.plan.roles.as_ref().is_some_and(|roles| {
     member
       .application_roles
@@ -166,7 +166,7 @@ fn capture_application(member: &Member<'_>, id: &str) -> Result<(), String> {
       Ok(
         !active_stall
           && process_objects(id)? == processes
-          && super::application_tap(&processes) == target,
+          && super::application_tap(id, &processes) == target,
       )
     },
     || {},

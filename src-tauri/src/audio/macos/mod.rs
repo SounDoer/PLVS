@@ -237,36 +237,36 @@ impl ApplicationTap {
   }
 }
 
-// Process IDs here are HAL object IDs. Only inventory/capture workers access this cache.
-static APPLICATION_TAPS: std::sync::LazyLock<std::sync::Mutex<HashMap<Vec<u32>, ApplicationTap>>> =
+// A helper can exit while the same application is idle. Key by application identity.
+static APPLICATION_TAPS: std::sync::LazyLock<std::sync::Mutex<HashMap<String, ApplicationTap>>> =
   std::sync::LazyLock::new(Default::default);
 
-pub(super) fn retain_application_taps(live_objects: &HashSet<u32>) {
+pub(super) fn retain_application_taps(live_apps: &HashSet<&str>) {
   APPLICATION_TAPS
     .lock()
     .unwrap_or_else(|e| e.into_inner())
-    .retain(|objects, _| objects.iter().all(|id| live_objects.contains(id)));
+    .retain(|id, _| live_apps.contains(id.as_str()));
 }
 
-pub(super) fn application_tap(processes: &[u32]) -> ApplicationTap {
+pub(super) fn application_tap(id: &str, processes: &[u32]) -> ApplicationTap {
   let observed = ApplicationTap::observe(processes);
   let mut previous = APPLICATION_TAPS.lock().unwrap_or_else(|e| e.into_inner());
-  resolve_application_tap(&mut previous, processes, observed)
+  resolve_application_tap(&mut previous, id, observed)
 }
 
 fn resolve_application_tap(
-  previous: &mut HashMap<Vec<u32>, ApplicationTap>,
-  processes: &[u32],
+  previous: &mut HashMap<String, ApplicationTap>,
+  id: &str,
   observed: Option<ApplicationTap>,
 ) -> ApplicationTap {
   if let Some(tap) = observed {
-    if previous.get(processes) != Some(&tap) {
-      previous.insert(processes.to_vec(), tap.clone());
+    if previous.get(id) != Some(&tap) {
+      previous.insert(id.to_owned(), tap.clone());
     }
     tap
   } else {
     previous
-      .get(processes)
+      .get(id)
       .cloned()
       .unwrap_or_else(ApplicationTap::stereo)
   }
@@ -399,7 +399,7 @@ fn resolve_tap_output(device_id: &str) -> Result<ResolvedTapOutput, String> {
 
 struct MacosTapWorkerArgs {
   progress: Arc<CaptureProgress>,
-  device_id: String,
+  source_id: String,
   endpoint_key: Option<String>,
   process_object_ids: Vec<u32>,
   frame_subscribers: FrameSubscribers,
@@ -416,7 +416,7 @@ struct MacosTapWorkerArgs {
 fn run_macos_tap_worker(args: MacosTapWorkerArgs) -> Result<(), CaptureWorkerError> {
   let MacosTapWorkerArgs {
     progress,
-    device_id,
+    source_id,
     endpoint_key,
     process_object_ids,
     frame_subscribers,
@@ -431,7 +431,7 @@ fn run_macos_tap_worker(args: MacosTapWorkerArgs) -> Result<(), CaptureWorkerErr
   } = args;
 
   let output = if process_object_ids.is_empty() {
-    Some(resolve_tap_output(&device_id)?)
+    Some(resolve_tap_output(&source_id)?)
   } else {
     None
   };
@@ -458,7 +458,7 @@ fn run_macos_tap_worker(args: MacosTapWorkerArgs) -> Result<(), CaptureWorkerErr
       output.config.sample_rate(),
     )
   } else {
-    let target = application_tap(&process_object_ids);
+    let target = application_tap(&source_id, &process_object_ids);
     (
       target.device_binding().map(str::to_owned),
       target.channels,
@@ -626,7 +626,7 @@ impl AudioCaptureSession for MacosTapCaptureSession {
 impl MacosTapCaptureSession {
   #[allow(clippy::too_many_arguments)]
   fn start(
-    device_id: &str,
+    source_id: &str,
     endpoint_key: Option<&str>,
     process_object_ids: Vec<u32>,
     frame_subscribers: FrameSubscribers,
@@ -639,7 +639,7 @@ impl MacosTapCaptureSession {
     let (stop_tx, stop_rx) = std::sync::mpsc::channel::<()>();
     let (meter_resets, reset_requests) = tauri::async_runtime::channel(1);
     let dropped_chunks = Arc::new(AtomicU64::new(0));
-    let device_id = device_id.to_string();
+    let source_id = source_id.to_owned();
     let endpoint_key = endpoint_key.map(str::to_string);
     let failure_app = app.clone();
     let progress = CaptureProgress::new(&frame_subscribers);
@@ -648,7 +648,7 @@ impl MacosTapCaptureSession {
       .spawn(move || {
         let result = run_macos_tap_worker(MacosTapWorkerArgs {
           progress: progress.clone(),
-          device_id,
+          source_id,
           endpoint_key,
           process_object_ids,
           frame_subscribers,
@@ -722,7 +722,6 @@ pub fn start_session(
 #[allow(clippy::too_many_arguments)]
 pub fn start_application_session(
   application_id: &str,
-  device_id: &str,
   frame_subscribers: FrameSubscribers,
   app: AppHandle,
   channel_selection: Arc<std::sync::Mutex<Option<crate::dsp::channel_layouts::ChannelSelection>>>,
@@ -732,7 +731,7 @@ pub fn start_application_session(
 ) -> Result<Box<dyn AudioCaptureSession>, String> {
   let processes = super::macos_capture_apps::process_objects(application_id)?;
   Ok(Box::new(MacosTapCaptureSession::start(
-    device_id,
+    application_id,
     None,
     processes,
     frame_subscribers,
@@ -775,13 +774,19 @@ mod application_tap_tests {
     mapped.channels = 8;
     mapped.layout = super::super::source_layout::apple_layout(&[1, 2, 3, 4, 5, 6, 33, 34], true);
     mapped.plan = super::super::source_layout::MonitoringPlan::new(8, Some(mapped.layout.clone()));
-    let wide = resolve_application_tap(&mut cache, &[1], Some(mapped)).signature();
+    let wide = resolve_application_tap(&mut cache, "first", Some(mapped)).signature();
     assert_eq!(
-      resolve_application_tap(&mut cache, &[1], None).signature(),
+      resolve_application_tap(&mut cache, "first", None).signature(),
       wide
     );
-    assert_eq!(resolve_application_tap(&mut cache, &[2], None).channels, 2);
-    resolve_application_tap(&mut cache, &[1], Some(ApplicationTap::stereo()));
-    assert_eq!(resolve_application_tap(&mut cache, &[1], None).channels, 2);
+    assert_eq!(
+      resolve_application_tap(&mut cache, "second", None).channels,
+      2
+    );
+    resolve_application_tap(&mut cache, "first", Some(ApplicationTap::stereo()));
+    assert_eq!(
+      resolve_application_tap(&mut cache, "first", None).channels,
+      2
+    );
   }
 }

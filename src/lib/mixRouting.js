@@ -171,12 +171,7 @@ export function resolveMixLane(mix, sourceId, lane, format) {
   const destination = mix.routes?.[sourceId]?.[lane.key];
   const automatic = destination === undefined;
   const routing = automatic
-    ? autoMixRoute(
-        lane.role,
-        format.roles,
-        format.name !== "Custom" ||
-          (lane.application && format.roles.includes("L") && format.roles.includes("R"))
-      )
+    ? autoMixRoute(lane.role, format.roles, format.name !== "Custom" || lane.application === true)
     : destination === "off"
       ? []
       : [[destination, 1]];

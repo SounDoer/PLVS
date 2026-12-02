@@ -120,7 +120,6 @@ fn collect_rows() -> Result<Vec<ProcessRow>, String> {
 pub fn list_capture_applications() -> Result<Vec<CaptureApplication>, String> {
   let mut grouped: BTreeMap<String, Vec<ProcessRow>> = BTreeMap::new();
   let rows = collect_rows()?;
-  super::macos::retain_application_taps(&rows.iter().map(|row| row.audio_object_id).collect());
   for row in rows {
     grouped.entry(row.identity.clone()).or_default().push(row);
   }
@@ -139,17 +138,19 @@ pub fn list_capture_applications() -> Result<Vec<CaptureApplication>, String> {
     process_ids.dedup();
     let mut audio_process_object_ids: Vec<_> = rows.iter().map(|row| row.audio_object_id).collect();
     audio_process_object_ids.sort_unstable();
-    let tap = super::macos::application_tap(&audio_process_object_ids);
+    let id = application_id(&identity);
+    let tap = super::macos::application_tap(&id, &audio_process_object_ids);
     applications.push(CaptureApplication {
       capture_signature: tap.signature(),
       capture_roles: tap.plan.roles.unwrap_or_default(),
-      id: application_id(&identity),
+      id,
       label,
       process_id: first.process_id,
       process_ids,
       window_title: first.detail.clone(),
     });
   }
+  super::macos::retain_application_taps(&applications.iter().map(|app| app.id.as_str()).collect());
   applications.sort_by_cached_key(|application| application.label.to_lowercase());
   Ok(applications)
 }

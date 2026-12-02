@@ -494,7 +494,6 @@ pub fn audio_start(
     {
       crate::audio::macos::start_application_session(
         &application_id,
-        &device_id,
         pool,
         app.clone(),
         channel_selection,
