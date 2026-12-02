@@ -82,13 +82,15 @@ unsafe extern "system" fn collect_visible_window(hwnd: HWND, lparam: LPARAM) -> 
   if unsafe { IsWindowVisible(hwnd) } == 0 {
     return 1;
   }
-  let title_length = unsafe { GetWindowTextLengthW(hwnd) };
-  if title_length <= 0 {
-    return 1;
-  }
   let mut process_id = 0u32;
   unsafe { GetWindowThreadProcessId(hwnd, &mut process_id) };
+  // Title reads can send synchronous messages to our own UI thread, which may be joining
+  // the capture worker that is enumerating windows.
   if process_id == 0 || process_id == std::process::id() {
+    return 1;
+  }
+  let title_length = unsafe { GetWindowTextLengthW(hwnd) };
+  if title_length <= 0 {
     return 1;
   }
   let mut title = vec![0u16; title_length as usize + 1];
@@ -170,7 +172,84 @@ pub fn is_application_id(value: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-  use super::{application_id, application_label, is_application_id};
+  use std::cell::Cell;
+  use std::ptr::null_mut;
+
+  use windows_sys::core::w;
+  use windows_sys::Win32::Foundation::{LRESULT, WPARAM};
+  use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
+  use windows_sys::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DestroyWindow, WM_GETTEXT, WM_GETTEXTLENGTH, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
+  };
+
+  use super::{
+    application_id, application_label, collect_visible_window, is_application_id, IsWindowVisible,
+    WindowCandidate, HWND, LPARAM,
+  };
+
+  #[test]
+  fn own_window_is_skipped_without_requesting_its_title() {
+    unsafe extern "system" fn record_title_request(
+      hwnd: HWND,
+      message: u32,
+      wparam: WPARAM,
+      lparam: LPARAM,
+      _id: usize,
+      data: usize,
+    ) -> LRESULT {
+      if matches!(message, WM_GETTEXT | WM_GETTEXTLENGTH) {
+        unsafe { &*(data as *const Cell<bool>) }.set(true);
+      }
+      unsafe { DefSubclassProc(hwnd, message, wparam, lparam) }
+    }
+
+    let requested = Cell::new(false);
+    let mut candidates = Vec::<WindowCandidate>::new();
+    let hwnd = unsafe {
+      CreateWindowExW(
+        WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+        w!("STATIC"),
+        w!("PLVS capture inventory test"),
+        WS_POPUP | WS_VISIBLE,
+        -32_000,
+        -32_000,
+        1,
+        1,
+        null_mut(),
+        null_mut(),
+        null_mut(),
+        null_mut(),
+      )
+    };
+    assert!(!hwnd.is_null(), "could not create test window");
+    let (visible, installed) = unsafe {
+      let visible = IsWindowVisible(hwnd) != 0;
+      let installed = SetWindowSubclass(
+        hwnd,
+        Some(record_title_request),
+        1,
+        &requested as *const _ as usize,
+      ) != 0;
+      if visible && installed {
+        collect_visible_window(hwnd, &mut candidates as *mut _ as LPARAM);
+      }
+      if installed {
+        RemoveWindowSubclass(hwnd, Some(record_title_request), 1);
+      }
+      DestroyWindow(hwnd);
+      (visible, installed)
+    };
+    assert!(
+      visible && installed,
+      "could not observe the visible test window"
+    );
+    assert!(
+      !requested.get(),
+      "enumeration requested its own window title"
+    );
+    assert!(candidates.is_empty());
+  }
 
   #[test]
   fn application_identity_is_path_stable_and_case_insensitive() {
