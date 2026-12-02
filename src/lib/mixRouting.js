@@ -1,4 +1,8 @@
-import { CHANNEL_LAYOUTS, rolesForLayout, roleWeight } from "../math/channelLayoutTable.js";
+import {
+  applicationCaptureRolesForCount,
+  CHANNEL_LAYOUTS,
+  roleWeight,
+} from "../math/channelLayoutTable.js";
 import { isWindows } from "./platform.js";
 
 const G = Math.SQRT1_2;
@@ -118,12 +122,10 @@ export function autoMixRoute(role, roles, named = true) {
   }
 }
 
-// Match the Windows process loopback's 7.1 WAVEFORMATEXTENSIBLE channel order.
-const surroundApplicationRoles = rolesForLayout("7.1");
-const stereoApplicationRoles = rolesForLayout("stereo");
-
-export function mixRoutingSources(mix, outputs) {
-  const applicationRoles = isWindows() ? surroundApplicationRoles : stereoApplicationRoles;
+export function mixRoutingSources(mix, outputs, defaultReference = undefined) {
+  const applicationRoles = applicationCaptureRolesForCount(
+    isWindows() ? defaultReference?.channelCount : 2
+  );
   const sources = [
     ...mixInputs(mix).map(({ id, label, channels }) => ({
       id,
@@ -189,17 +191,19 @@ export function withMixLaneDestination(routes, sourceId, lane, destination) {
 
 export function compileMixRouting(mix, outputs, defaultReference) {
   const format = resolveMixFormat(mix, outputs, defaultReference);
-  const sources = mixRoutingSources(mix, outputs);
+  const sources = mixRoutingSources(mix, outputs, defaultReference);
   const routes = {};
   let outputRoles;
   let applicationChannels;
   for (const source of sources) {
     if (source.outputRoles) outputRoles = source.outputRoles;
-    if (source.applicationChannels > 2) applicationChannels = source.applicationChannels;
+    if (source.applicationChannels && source.applicationChannels !== 2)
+      applicationChannels = source.applicationChannels;
     const lanes = source.lanes.map((lane) => resolveMixLane(mix, source.id, lane, format));
-    // Preserve overrides when source roles change, and require repair.
+    // Output overrides require repair if their native source role disappears.
+    // Application overrides for inactive source lanes stay saved for a wider device.
     if (
-      (source.outputRoles || source.applicationChannels) &&
+      source.outputRoles &&
       Object.keys(mix.routes?.[source.id] ?? {}).some(
         (key) => !source.lanes.some((lane) => lane.key === key)
       )

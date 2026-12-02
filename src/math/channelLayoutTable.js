@@ -46,6 +46,23 @@ export function rolesForLayout(layoutId) {
 }
 
 /**
+ * Speaker order for the verified Windows process-loopback formats.
+ * @param {number | null | undefined} channelCount
+ */
+export function applicationCaptureRolesForCount(channelCount) {
+  switch (channelCount) {
+    case 1:
+      return rolesForLayout("mono");
+    case 6:
+      return rolesForLayout("5.1");
+    case 8:
+      return rolesForLayout("7.1");
+    default:
+      return rolesForLayout("stereo");
+  }
+}
+
+/**
  * @param {string[]} roles
  * @returns {string | null} The layout whose roles equal `roles`, in order.
  */

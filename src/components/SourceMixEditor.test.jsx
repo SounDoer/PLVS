@@ -35,7 +35,12 @@ beforeEach(() => {
   vi.mocked(sourceMixesStore.persist).mockResolvedValue(undefined);
 });
 
-function mountEditor(onSelect = vi.fn(), inputs = [], outputs = []) {
+function mountEditor(
+  onSelect = vi.fn(),
+  inputs = [],
+  outputs = [],
+  defaultOutputReference = undefined
+) {
   let registry;
   let navigation;
   let draftControl;
@@ -50,6 +55,7 @@ function mountEditor(onSelect = vi.fn(), inputs = [], outputs = []) {
         applications={applications}
         inputs={inputs}
         outputs={outputs}
+        defaultOutputReference={defaultOutputReference}
       />
     ) : (
       <button onClick={() => owner.open()}>Add Mix</button>
@@ -412,7 +418,7 @@ it("routes mono and stereo from their row dropdowns and opens details beneath on
 
 it("keeps Windows surround lanes available when moving only the application L and R pair", () => {
   vi.mocked(isWindows).mockReturnValue(true);
-  mountEditor(vi.fn());
+  mountEditor(vi.fn(), [], [], { channelCount: 8 });
   fireEvent.click(screen.getByRole("button", { name: "Applications" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Player" }));
   chooseOption(screen.getByRole("combobox", { name: "mix format" }), "7.1.4");
@@ -430,4 +436,18 @@ it("keeps Windows surround lanes available when moving only the application L an
     "Rtf"
   );
   expect(rear.textContent).toBe("Ltr");
+});
+
+it("shows two Windows application routes on a stereo playback device even with a 7.1.4 target", () => {
+  vi.mocked(isWindows).mockReturnValue(true);
+  mountEditor(vi.fn(), [], [], { channelCount: 2 });
+  fireEvent.click(screen.getByRole("button", { name: "Applications" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Player" }));
+  chooseOption(screen.getByRole("combobox", { name: "mix format" }), "7.1.4");
+  const route = screen.getByRole("combobox", { name: "route for Player" });
+  expect(route.textContent).toBe("Auto · L / R");
+  chooseOption(route, "Per-Channel Settings");
+  const details = screen.getByRole("group", { name: "per-channel settings" });
+  expect(within(details).getAllByRole("combobox")).toHaveLength(2);
+  expect(within(details).queryByRole("combobox", { name: "destination for Lb" })).toBeNull();
 });

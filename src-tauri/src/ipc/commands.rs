@@ -260,11 +260,7 @@ pub fn migrate_capture_device_id(device_id: String) -> Result<Option<String>, St
 
 #[cfg(target_os = "windows")]
 fn normalize_process_capture_format(sample_rate: u32, channels: u16) -> (u32, u16) {
-  let channels = if matches!(channels, 1 | 2 | 6 | 8) {
-    channels
-  } else {
-    2
-  };
+  let channels = crate::audio::windows_process_loopback::normalize_application_channels(channels);
   (sample_rate, channels)
 }
 

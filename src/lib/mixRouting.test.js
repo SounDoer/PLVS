@@ -71,24 +71,45 @@ describe("Mix channel conversion", () => {
       expect(plan.routes[surround]).toEqual(referenceRoles.map((_, index) => [[index, 1]]));
       expect(plan.routes[stereo].slice(0, 2)).toEqual([[[8, 1]], [[9, 1]]]);
 
-      const stereoReference = { referenceRoles: ["L", "R"] };
-      expect(compileMixRouting(mix, [], stereoReference)).toEqual(plan);
+      const stereoReference = { channelCount: 2, referenceRoles: ["L", "R"] };
+      const smallerCapture = compileMixRouting(mix, [], stereoReference);
+      expect(smallerCapture.roles).toEqual(plan.roles);
+      expect(smallerCapture.applicationChannels).toBeUndefined();
+      expect(smallerCapture.routes[surround]).toEqual([[[0, 1]], [[1, 1]]]);
+      expect(smallerCapture.routes[stereo]).toEqual([[[8, 1]], [[9, 1]]]);
+
       const withSurroundOverride = {
         ...mix,
         routes: { ...mix.routes, [surround]: { Lb: "Ltr" } },
       };
+      expect(compileMixRouting(withSurroundOverride, [], stereoReference)).toEqual(smallerCapture);
       expect(
-        compileMixRouting(withSurroundOverride, [], stereoReference).routes[surround][4]
+        compileMixRouting(withSurroundOverride, [], { channelCount: 8, referenceRoles }).routes[
+          surround
+        ][4]
       ).toEqual([[10, 1]]);
 
       const follow = { members: [{ id: surround }], format: "follow" };
-      const stereoMix = compileMixRouting(follow, [], stereoReference);
-      expect(stereoMix.roles).toEqual(["L", "R"]);
-      expect(stereoMix.applicationChannels).toBe(8);
-      expect(stereoMix.routes[surround][4]).toEqual([[0, Math.SQRT1_2]]);
+      const followStereo = compileMixRouting(follow, [], {
+        channelCount: 2,
+        referenceRoles,
+      });
+      expect(followStereo.roles).toEqual(referenceRoles);
+      expect(followStereo.routes[surround]).toHaveLength(2);
 
-      const customMix = compileMixRouting(follow, [], { referenceRoles: ["L", "R", "LFE"] });
-      expect(customMix.routes[surround][6]).toEqual([[0, Math.SQRT1_2]]);
+      const surroundCapture = compileMixRouting(mix, [], {
+        channelCount: 6,
+        referenceRoles: rolesFor("5.1"),
+      });
+      expect(surroundCapture.applicationChannels).toBe(6);
+      expect(surroundCapture.routes[surround]).toEqual(
+        [0, 1, 2, 3, 6, 7].map((index) => [[index, 1]])
+      );
+      const monoCapture = compileMixRouting({ members: [{ id: surround }], format: "7.1.4" }, [], {
+        channelCount: 1,
+      });
+      expect(monoCapture.applicationChannels).toBe(1);
+      expect(monoCapture.routes[surround]).toEqual([[[2, 1]]]);
     } finally {
       windows.mockRestore();
     }

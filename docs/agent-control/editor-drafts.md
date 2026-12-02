@@ -68,8 +68,9 @@ to discover source IDs.
   role, `auto`, or `off`. For example,
   `{"op":"setRoute","sourceId":"<input-id>","lane":"0","destination":"Ls"}`.
 
-On Windows, an Application member exposes the eight standard 7.1 capture roles as lane keys,
-including when the Mix Format follows a Stereo playback device. Other platforms expose L and R.
+On Windows, an Application member exposes the roles of its current capture layout as lane keys.
+The layout follows the same default playback device rule as a standalone Application source, independently
+of the Mix Format. Other platforms expose L and R.
 
 The patch applies source and format edits before route edits and rejects the complete batch if
 the resulting sources or routes are incompatible. Source and format changes can be paired

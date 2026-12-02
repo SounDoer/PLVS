@@ -297,6 +297,14 @@ fn channel_mask(channels: u16) -> Option<u32> {
   }
 }
 
+pub(crate) fn normalize_application_channels(channels: u16) -> u16 {
+  if channel_mask(channels).is_some() {
+    channels
+  } else {
+    DEFAULT_CHANNELS
+  }
+}
+
 fn capture_format(sample_rate: u32, channels: u16) -> Result<CaptureFormat, String> {
   if !(8_000..=384_000).contains(&sample_rate) {
     return Err(format!("unsupported probe sample rate: {sample_rate}"));

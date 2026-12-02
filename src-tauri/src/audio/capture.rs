@@ -51,7 +51,7 @@ impl MixRouting {
     let application_channels = self.application_channels.unwrap_or(2);
     let valid_application_channels = match application_channels {
       2 => true,
-      8 => cfg!(target_os = "windows") && !applications.is_empty(),
+      1 | 6 | 8 => cfg!(target_os = "windows") && !applications.is_empty(),
       _ => false,
     };
     let valid_size = valid_application_channels

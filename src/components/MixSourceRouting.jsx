@@ -21,6 +21,7 @@ export function mixStereoPairLabel(source, roles) {
 }
 
 export function orphanedMixLanes(draft, source) {
+  if (source.applicationChannels) return [];
   return Object.keys(draft.routes?.[source.id] ?? {}).filter(
     (key) => !source.lanes.some((lane) => lane.key === key)
   );

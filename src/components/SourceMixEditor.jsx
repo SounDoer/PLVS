@@ -164,7 +164,7 @@ export function SourceMixEditor({
     tip: format.id === "follow" ? followFormat.referenceLabel : undefined,
     align: "end",
   });
-  const sources = mixRoutingSources(draft, outputs);
+  const sources = mixRoutingSources(draft, outputs, defaultOutputReference);
   const routingSource = sources.find(({ id }) => id === routeId);
   const compiled = compileMixRouting(draft, outputs, defaultOutputReference);
   const canSave = canSaveSourceMix(draft) && Boolean(compiled);

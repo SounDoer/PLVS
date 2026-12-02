@@ -15,6 +15,7 @@ import { onDeviceListChanged } from "../ipc/events.js";
 import { isTauri } from "../ipc/env.js";
 import { isSourceMixId, readSourceMixes } from "../lib/sourceMixes.js";
 import { sourceMixesStore } from "../persistence/index.js";
+import { applicationCaptureRolesForCount } from "../math/channelLayoutTable.js";
 
 const APPLICATION_REFRESH_INTERVAL_MS = 2_000;
 
@@ -171,7 +172,7 @@ export function useAudioDevices({
       return {
         label: application.label,
         sampleRateHz: outputFormat?.sampleRateHz ?? 48_000,
-        channels: [1, 2, 6, 8].includes(outputFormat?.channelCount) ? outputFormat.channelCount : 2,
+        channels: applicationCaptureRolesForCount(outputFormat?.channelCount).length,
       };
     }
     return previewAudioDevice(deviceId);

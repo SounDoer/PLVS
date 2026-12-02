@@ -112,10 +112,10 @@ them without extra routing.
 
 ## Mixes
 
-Mixes are available on Windows, macOS, and Linux. On Windows, PLVS requests standard 7.1
-from each Application member. The capture can contain fewer active channels, depending on the
-playback path. All eight capture positions remain available under **Per-Channel Settings**.
-Changing **Mix Format** affects their destinations in the measurement. On macOS, Application members use Core
+Mixes are available on Windows, macOS, and Linux. On Windows, Application members use the same
+capture layout as a standalone Application source. PLVS uses Mono, Stereo, 5.1, or 7.1 based on the
+default playback device, with Stereo as the fallback. The capture can contain fewer active channels.
+**Mix Format** determines where those source channels can be routed in the measurement. On macOS, Application members use Core
 Audio Stereo process taps. An Output member requires a mapped, single-stream output. A
 Multi-Output Device is measured through its first active member. On Linux, Application members
 measure their playback streams through PulseAudio or PipeWire's PulseAudio server. The Linux
@@ -141,7 +141,9 @@ physical input channel defaults to Center where available, or to both Stereo sid
 per side. A Stereo source leaves other channels silent in a larger layout. The dropdown beside
 each checked source shows its current route. Use it to choose one destination or a stereo
 pair, turn a mono route **Off**, or restore Auto. For a Windows Application member, the
-pair shortcut moves its L and R channels. **Per-Channel Settings** expands a
+pair shortcut moves its L and R channels. Application route overrides for source channels absent
+on a narrower device stay saved and apply again when those source channels return.
+**Per-Channel Settings** expands a
 multi-channel source into one dropdown per original channel. Each dropdown offers Auto, one
 speaker role, or Off. The Mix format also supplies the channel
 roles shown under **Channels** in Sources. A format
