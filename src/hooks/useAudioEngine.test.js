@@ -1449,6 +1449,13 @@ describe("useAudioEngine", () => {
       expect(startAudioCapture).toHaveBeenLastCalledWith(
         expect.objectContaining({ continueSession: false })
       );
+      expect(props.intake.reset).not.toHaveBeenCalled();
+      act(() =>
+        vi
+          .mocked(startAudioCapture)
+          .mock.lastCall[0].onFrame({ seq: 0, peakDb: [-12], rmsDb: [-24] })
+      );
+      expect(props.intake.reset).toHaveBeenCalledOnce();
     });
 
     it("keeps the published App measurement until resumed capture supplies PCM", async () => {

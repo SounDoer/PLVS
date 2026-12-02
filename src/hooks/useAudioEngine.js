@@ -148,7 +148,6 @@ export function useAudioEngine({
   // recovery changes only `recoveryRevision`. The budget resets after the replacement has delivered
   // healthy frames for a short stability window.
   useEffect(() => {
-    if (!running) applicationWaitRef.current = false;
     if (!running || applicationRef.current?.id !== captureDeviceId) applicationRef.current = null;
     if (activeDeviceRef.current?.deviceId !== captureDeviceId || !running)
       activeDeviceRef.current = null;

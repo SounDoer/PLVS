@@ -1,6 +1,6 @@
 //! Full libpulse record streams for mix members and playback-stream discovery.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -556,7 +556,12 @@ fn capture_application(
   id: &str,
   complete_binding: bool,
 ) -> Result<(), String> {
-  let stopped = || member.stopped();
+  let binding_started = Instant::now();
+  let binding_pending = Cell::new(complete_binding);
+  let stopped = || {
+    member.stopped()
+      || (binding_pending.get() && binding_started.elapsed() >= Duration::from_secs(5))
+  };
   let mut server = Server::open(&stopped)?;
   let targets = |server: &mut Server| {
     let mut streams = server
@@ -610,9 +615,8 @@ fn capture_application(
     )?);
   }
   let mut interval = Instant::now();
-  let mut activity = Instant::now();
+  let mut activity = vec![Instant::now(); recordings.len()];
   let mut was_ready = false;
-  let binding_started = Instant::now();
   while !stopped() {
     server.pump()?;
     let ready = recordings
@@ -622,10 +626,10 @@ fn capture_application(
       return Err("The application recorders did not finish binding.".into());
     }
     let publish = !complete_binding || (was_ready && ready);
-    for (target, recorder) in initial.iter().zip(&mut recordings) {
+    for ((target, recorder), last_pcm) in initial.iter().zip(&mut recordings).zip(&mut activity) {
       let indices = application_indices(&roles, &positions, target);
       while let Some((start, frames)) = recorder.read(member)? {
-        activity = Instant::now();
+        *last_pcm = Instant::now();
         // Drain pre-binding buffers without feeding native accumulators. The first
         // completely ready iteration also drains so earlier partial audio cannot leak.
         if !publish {
@@ -642,9 +646,10 @@ fn capture_application(
     // Pending is distinct from failure for standalone startup. No unavailable
     // event may precede healthy initial PCM merely because binding takes time.
     if ready {
+      binding_pending.set(false);
       member.set_ready(true);
     }
-    if interval.elapsed() >= Duration::from_millis(500) {
+    if interval.elapsed() >= Duration::from_millis(500) && !binding_pending.get() {
       interval = Instant::now();
       let current = targets(&mut server)?;
       if initial
@@ -654,11 +659,13 @@ fn capture_application(
       {
         return Ok(());
       }
-      if current.iter().all(|stream| stream.corked) {
-        // The playback stream still exists while its application has paused it.
-        activity = Instant::now();
-      } else if activity.elapsed() >= Duration::from_secs(5) {
-        return Err("The Mix application's record streams delivered no PCM.".into());
+      for (stream, last_pcm) in current.iter().zip(&mut activity) {
+        if stream.corked {
+          // A paused playback stream is present but is not expected to deliver PCM.
+          *last_pcm = Instant::now();
+        } else if last_pcm.elapsed() >= Duration::from_secs(5) {
+          return Err("A Mix application record stream delivered no PCM.".into());
+        }
       }
     }
     std::thread::sleep(POLL);
