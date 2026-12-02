@@ -271,7 +271,7 @@ None.
 
 | Name | Maps to | Required | Value |
 | --- | --- | --- | --- |
-| `--section` | local only | yes | string; one of "behavior", "shortcuts", "appearance", "analysis", "transfer", "agent-control", "about" |
+| `--section` | local only | yes | string; one of "behavior", "shortcuts", "appearance", "analysis", "transfer", "agent-control", "hardware-display", "about" |
 | `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
 | `--expected-ui-generation` | `expectedUiGeneration` | yes | integer; 0 to 9007199254740991 |
 | `--json` | local only | yes | boolean |

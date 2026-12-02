@@ -24,6 +24,7 @@ describe("UI Navigation state", () => {
       "analysis",
       "transfer",
       "agent-control",
+      "hardware-display",
       "about",
     ]);
     expect(UI_SURFACE_ORIGINS).toEqual(["navigable", "event", "nested"]);

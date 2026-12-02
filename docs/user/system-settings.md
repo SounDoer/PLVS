@@ -629,6 +629,34 @@ mark or focus it with the keyboard for help.
 - Under **Prompt Starter**, select **Copy**, paste the prompt into your AI chat, and add your
   request. It tells the agent to inspect PLVS before it acts, using `plvs-cli` or the MCP tools.
 
+## Hardware Display
+
+**Hardware Display** is experimental. It shows the Workbench's panels on a metering screen connected
+by USB: currently a Waveshare ESP32-S3-Touch-LCD-5 running the PLVS display firmware. It is off
+until you turn it on, and PLVS remembers the choice.
+
+With the switch on, **Display** chooses which screen to use and **Status** shows the connection:
+
+- **Searching**: no screen is connected yet. Connect it by USB; PLVS keeps looking.
+- **Connecting**, then **Connected**: the line below gives the screen's firmware and resolution.
+- **Reconnecting**: the screen stopped answering or was unplugged; PLVS connects again by itself.
+- **Choose a Display**: several possible screens are connected; choose one under **Display**.
+- **Not Found**: the chosen screen is not connected.
+- **In Use**: another PLVS Workbench or another app holds the screen. With several Workbenches, the
+  first to connect shows its panels; the others wait until it lets go.
+- **Update Display Firmware** or **Update PLVS**: the two do not speak the same protocol version,
+  and the named side needs updating.
+
+PLVS remembers the screen it first connects to, by its USB serial number, and from then on connects
+only to that one. Other boards of the same kind stay untouched: PLVS never opens a port to find out
+what is behind it, because opening it can restart the board. **Display** lists each possible screen
+connected now, and the remembered one marked **Not Connected** when it is unplugged. Choosing
+another switches to it. A screen that has connected once is named by its model; others show as
+**ESP32-S3 Board** with the end of their serial number.
+
+The setting is shared by every Workbench and travels with **Complete Setup**; on another computer,
+choose the screen again under **Display**.
+
 ## Licenses
 
 Every package includes a `licenses` folder containing the third-party notices, the complete PLVS

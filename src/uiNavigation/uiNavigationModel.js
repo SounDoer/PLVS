@@ -7,6 +7,7 @@ export const UI_SETTINGS_SECTIONS = Object.freeze([
   "analysis",
   "transfer",
   "agent-control",
+  "hardware-display",
   "about",
 ]);
 

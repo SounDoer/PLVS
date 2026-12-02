@@ -133,6 +133,7 @@
               "analysis",
               "transfer",
               "agent-control",
+              "hardware-display",
               "about"
             ]
           }
@@ -168,6 +169,7 @@
               "analysis",
               "transfer",
               "agent-control",
+              "hardware-display",
               "about"
             ]
           },

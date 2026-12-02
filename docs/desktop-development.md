@@ -178,19 +178,21 @@ native Linux desktop, device-switching, multichannel, and long-running soak chec
 ## Experimental hardware display link
 
 PLVS can drive a desk-top metering display over USB (the private PLVS-Hardware project: an
-ESP32-S3 touch screen). It is off unless PLVS starts with `PLVS_DEVICE_LINK` set:
+ESP32-S3 touch screen). It is off until **Hardware Display** is turned on in Settings
+([System Settings](user/system-settings.md#hardware-display)); Agent Control sets it as
+`settings update` field `hardwareDisplay` and reports the connection under `runtime.hardwareDisplay`.
+The setting lives in the settings domain (`src/deviceLink/hardwareDisplay.js`), so the dev app keeps
+its own in `.dev-data`.
 
-```sh
-PLVS_DEVICE_LINK=1 npm run desktop:dev
-```
+With no display chosen, the link takes the only Espressif USB Serial/JTAG device (VID `303a`, PID
+`1001`) present and the frontend remembers its USB serial number once it connects; Rust keeps that
+connection rather than reopening the port. With several and none chosen it opens none. PLVS reads
+serial numbers without opening ports: opening one can reset the board behind it, so PLVS never opens
+a port to find out what is there. After opening it lowers RTS before DTR, which leaves the display
+running, and discards input received in the first 300 ms. A port held by another process (another
+Workbench, or a serial monitor) reports `inUse`; serialport reports that as `NoDevice`.
 
-`1` connects to the only Espressif USB Serial/JTAG device (VID `303a`, PID `1001`) present; any
-other value is the USB serial number of the display to use, which PLVS reads without opening the
-port. Opening a port can reset the board behind it, so PLVS never opens one to find out what is
-there. After opening it lowers RTS before DTR, which leaves the display running, and discards input
-received in the first 300 ms.
-
-To record a long run, also set `PLVS_DEVICE_LINK_RECORD` to a file. The link adds one JSON line every
+To record a long run, set `PLVS_DEVICE_LINK_RECORD` to a file when starting PLVS. The link adds one JSON line every
 few seconds and at each change of the connection; summarise them with:
 
 ```sh

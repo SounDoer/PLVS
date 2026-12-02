@@ -290,6 +290,7 @@ pub fn run() {
     })
     .invoke_handler(tauri::generate_handler![
       device_link::device_link_info,
+      device_link::device_link_displays,
       device_link::device_link_start,
       device_link::device_link_stop,
       device_link::device_link_send,

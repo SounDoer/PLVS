@@ -21,6 +21,7 @@ const current = {
   fileDialogueDetection: false,
   fileSummaryMetrics: normalizeFileSummaryMetrics(null),
   channelLabels: { channelCount: 2, mode: "auto", layout: "stereo", roles: ["L", "R"] },
+  hardwareDisplay: { enabled: false, displayId: null },
 };
 
 const context = {
@@ -105,6 +106,7 @@ describe("Settings Control", () => {
       dialogueVadEngine: "silero",
       fileDialogueDetection: false,
       fileSummaryMetrics: normalizeFileSummaryMetrics(null),
+      hardwareDisplay: { enabled: false, displayId: null },
       updates: null,
       askToSendCrashReports: false,
       channelLabels: {
@@ -208,6 +210,7 @@ describe("Settings Control", () => {
           toggleLiveSnapshot: { globalRegistration: "notRequested" },
           clear: { globalRegistration: "notRequested" },
         },
+        hardwareDisplay: { status: "off", detail: null, display: null },
         dialogueDetection: { requested: false, active: false, engine: null },
       },
       availability: {
@@ -217,6 +220,51 @@ describe("Settings Control", () => {
         updates: { writable: false, reason: "updatesUnavailable", autoDownloadWritable: false },
       },
     });
+  });
+
+  it("turns the Hardware Display on and chooses a display, refusing anything else", () => {
+    const planned = planSettingsUpdate(
+      current,
+      { hardwareDisplay: { enabled: true, displayId: "94:A9:90:F3:F7:78" } },
+      context
+    );
+    expect(planned.issues).toEqual([]);
+    expect(planned.changed).toEqual(["settings.hardwareDisplay"]);
+    expect(planned.settings.hardwareDisplay).toEqual({
+      enabled: true,
+      displayId: "94:A9:90:F3:F7:78",
+    });
+    expect(
+      planSettingsUpdate(current, { hardwareDisplay: { enabled: false } }, context).changed
+    ).toEqual([]);
+    expect(
+      planSettingsUpdate(
+        current,
+        { hardwareDisplay: { enabled: "yes", displayId: " ", status: "connected" } },
+        context
+      ).issues.map(({ path }) => path)
+    ).toEqual([
+      "$.hardwareDisplay.enabled",
+      "$.hardwareDisplay.displayId",
+      "$.hardwareDisplay.status",
+    ]);
+    expect(buildSettingsSchema(current, context).hardwareDisplay.properties).toMatchObject({
+      enabled: { type: "boolean", default: false, current: false },
+      displayId: { type: ["string", "null"], default: null, current: null },
+    });
+  });
+
+  it("reports the Hardware Display's connection as runtime, not as a setting", () => {
+    const status = {
+      id: "connected",
+      label: "Connected",
+      detail: "Firmware 0.6.0 · 800×480",
+      display: { id: "94:A9", model: "m", firmware: "0.6.0", resolution: [800, 480] },
+    };
+    expect(
+      buildSettingsInspection(current, { ...context, hardwareDisplayStatus: status }).runtime
+        .hardwareDisplay
+    ).toEqual({ status: "connected", detail: status.detail, display: status.display });
   });
 
   it("strictly validates every supplied field before planning any mutation", () => {

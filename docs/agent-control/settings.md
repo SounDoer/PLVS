@@ -27,8 +27,8 @@ runtime state, reported by `settings inspect` rather than documented here.
 
 The public fields correspond to Open at Login, Close Behavior, the configurable keyboard shortcuts,
 Interface Size, History Length, the Dialogue Detection engine, the File toolbar's Dialogue Detection
-switch, File Summary Metrics, channel-role labels, Auto Check and Auto Download Updates, and the
-Ask to Send Crash Reports.
+switch, File Summary Metrics, channel-role labels, Hardware Display, Auto Check and Auto Download Updates,
+and the Ask to Send Crash Reports.
 
 The following are intentionally outside Settings Control:
 
@@ -61,6 +61,21 @@ swallowed by the GUI-oriented hook.
 `closeBehavior` accepts exactly `ask`, `tray`, or `quit`, with `ask` as the default. It changes only
 what a future close request does and never immediately hides or quits the app. Both fields remain
 available while a draft editor is open.
+
+## Hardware Display
+
+`hardwareDisplay` is `{ enabled, displayId }`, the switch and the chosen display of Settings'
+**Hardware Display**, shared by every Workbench. `displayId` is the display's USB serial number, or
+null to take the only possible display connected; PLVS sets it itself when that display first
+connects. Any non-empty string is accepted, so a display can be chosen before it is plugged in.
+Setting `enabled` starts or stops the link in every Workbench; the first to open the port holds it.
+
+The connection is read-only runtime state, not a setting, and does not advance the revision:
+`runtime.hardwareDisplay` reports `status` (`off`, `starting`, `searching`, `connecting`,
+`connected`, `reconnecting`, `chooseDisplay`, `notFound`, `inUse`, `updateFirmware`, `updatePlvs`
+or `unavailable`), the `detail` line Settings shows, and while connected the `display`'s `id`,
+`model`, `firmware` and `resolution`. The possible displays connected are not listed; with
+`chooseDisplay`, choose one in Settings.
 
 ## Updates and crash reports
 

@@ -35,6 +35,8 @@ export const SETTINGS_SURFACE_CONTROLS = Object.freeze([
   { id: "transfer.configurationReset", owner: "configuration" },
   { id: "agentControl.enabled", owner: "userOnly", reason: "permissionBoundary" },
   { id: "agentControl.copyMcpSetup", owner: "ui" },
+  { id: "hardwareDisplay.enabled", owner: "settings", field: "hardwareDisplay" },
+  { id: "hardwareDisplay.display", owner: "settings", field: "hardwareDisplay" },
   { id: "updates.autoCheck", owner: "settings", field: "updates" },
   { id: "updates.autoDownload", owner: "settings", field: "updates" },
   { id: "updates.askToSendCrashReports", owner: "settings", field: "askToSendCrashReports" },

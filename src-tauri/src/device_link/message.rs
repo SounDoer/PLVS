@@ -665,15 +665,19 @@ pub fn welcome(conn: u64, host: &str) -> Value {
   ])
 }
 
-pub fn incompatible(device_protocol: u64) -> Value {
-  let update = if device_protocol < PROTOCOL_VERSION {
+/// The side to update when a display speaks another protocol: `"device"` or `"host"`.
+pub fn side_to_update(device_protocol: u64) -> &'static str {
+  if device_protocol < PROTOCOL_VERSION {
     "device"
   } else {
     "host"
-  };
+  }
+}
+
+pub fn incompatible(device_protocol: u64) -> Value {
   int_map(vec![
     (0, int(PROTOCOL_VERSION)),
-    (1, Value::Text(update.to_owned())),
+    (1, Value::Text(side_to_update(device_protocol).to_owned())),
   ])
 }
 

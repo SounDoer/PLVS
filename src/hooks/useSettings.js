@@ -12,6 +12,7 @@ import { useWindowPinnedSetting } from "./useWindowPinnedSetting.js";
 import { useUpdatePreferences } from "./useUpdatePreferences.js";
 import { useFileSummaryMetrics } from "./useFileSummaryMetrics.js";
 import { settingsStore } from "../persistence/index.js";
+import { useHardwareDisplaySetting } from "../deviceLink/useHardwareDisplay.js";
 
 const readFileDialogueDetection = () => settingsStore.read().fileDialogueDetection === true;
 
@@ -44,6 +45,7 @@ export function useSettings() {
   const windowPinnedSetting = useWindowPinnedSetting();
   const updatePreferences = useUpdatePreferences();
   const fileSummary = useFileSummaryMetrics();
+  const hardwareDisplaySetting = useHardwareDisplaySetting();
   const [fileDialogueDetection, setFileDialogueDetectionState] =
     useState(readFileDialogueDetection);
   useEffect(
@@ -80,6 +82,7 @@ export function useSettings() {
     ...windowPinnedSetting,
     ...updatePreferences,
     ...fileSummary,
+    ...hardwareDisplaySetting,
     fileDialogueDetection,
     setFileDialogueDetection,
     autostartEnabled,

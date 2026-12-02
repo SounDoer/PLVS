@@ -32,6 +32,7 @@ describe("Settings surface authority catalogue", () => {
       "fileDialogueDetection",
       "fileSummaryMetrics",
       "channelLabels",
+      "hardwareDisplay",
       "updates",
       "askToSendCrashReports",
     ]);

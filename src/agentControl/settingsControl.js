@@ -23,6 +23,7 @@ import {
   HISTORY_RETENTION_OPTIONS_SEC,
   INTERFACE_SIZE_OPTIONS,
 } from "../settings/defaults.js";
+import { DEFAULT_HARDWARE_DISPLAY } from "../deviceLink/hardwareDisplay.js";
 import { PUBLIC_SETTINGS_FIELDS } from "./settingsSurfaceCatalog.js";
 
 export const PUBLIC_FIELDS = PUBLIC_SETTINGS_FIELDS;
@@ -67,6 +68,10 @@ export function buildPublicSettings(settings, context) {
     dialogueVadEngine: settings.dialogueVadEngine,
     fileDialogueDetection: settings.fileDialogueDetection === true,
     fileSummaryMetrics: normalizeFileSummaryMetrics(settings.fileSummaryMetrics),
+    hardwareDisplay: {
+      enabled: settings.hardwareDisplay?.enabled === true,
+      displayId: settings.hardwareDisplay?.displayId ?? null,
+    },
     // The update preferences exist only where Settings shows them: in the workbench that updates
     // this identity. Elsewhere they are another workbench's, or there are none.
     updates:
@@ -164,6 +169,21 @@ export function buildSettingsSchema(settings, context) {
         ])
       ),
     },
+    hardwareDisplay: {
+      type: "object",
+      properties: {
+        enabled: {
+          type: "boolean",
+          default: DEFAULT_HARDWARE_DISPLAY.enabled,
+          current: settings.hardwareDisplay?.enabled ?? DEFAULT_HARDWARE_DISPLAY.enabled,
+        },
+        displayId: {
+          type: ["string", "null"],
+          default: DEFAULT_HARDWARE_DISPLAY.displayId,
+          current: settings.hardwareDisplay?.displayId ?? DEFAULT_HARDWARE_DISPLAY.displayId,
+        },
+      },
+    },
     updates: {
       type: ["object", "null"],
       properties: {
@@ -219,6 +239,15 @@ function channelLabelsUnavailable(settings, context) {
   return settings.channelLabels.channelCount > 0 ? null : "noChannels";
 }
 
+/** The link's status as Settings shows it; read-only, and not part of the revision. */
+function hardwareDisplayRuntime(status) {
+  return {
+    status: status?.id ?? "off",
+    detail: status?.detail ?? null,
+    display: status?.display ?? null,
+  };
+}
+
 export function buildSettingsInspection(settings, context) {
   const autostartWritable = context.autostartReady === true;
   const shortcutWritable = context.shortcutCapturing !== true;
@@ -239,6 +268,7 @@ export function buildSettingsInspection(settings, context) {
           },
         ])
       ),
+      hardwareDisplay: hardwareDisplayRuntime(context.hardwareDisplayStatus),
       dialogueDetection: {
         requested:
           context.dialogueDetectionRequested === true || context.dialogueDetectionActive === true,
@@ -427,6 +457,45 @@ export function planSettingsUpdate(current, patch, context, options = {}) {
     issues.push(
       issue("invalidOption", "$.dialogueVadEngine", "dialogueVadEngine is not supported.")
     );
+  }
+  let nextHardwareDisplay = current.hardwareDisplay;
+  if ("hardwareDisplay" in patch) {
+    const value = patch.hardwareDisplay;
+    if (!isObject(value)) {
+      issues.push(issue("invalidType", "$.hardwareDisplay", "hardwareDisplay must be an object."));
+    } else {
+      for (const key of Object.keys(value)) {
+        if (key === "enabled") {
+          if (typeof value.enabled !== "boolean") {
+            issues.push(
+              issue("invalidType", "$.hardwareDisplay.enabled", "enabled must be a boolean.")
+            );
+          }
+        } else if (key === "displayId") {
+          if (
+            value.displayId !== null &&
+            (typeof value.displayId !== "string" || value.displayId.trim() === "")
+          ) {
+            issues.push(
+              issue(
+                "invalidType",
+                "$.hardwareDisplay.displayId",
+                "displayId must be a display's USB serial number or null."
+              )
+            );
+          }
+        } else {
+          issues.push(
+            issue(
+              "unknownControl",
+              `$.hardwareDisplay.${key}`,
+              `Unknown Hardware Display control: ${key}.`
+            )
+          );
+        }
+      }
+      nextHardwareDisplay = { ...current.hardwareDisplay, ...value };
+    }
   }
   if ("fileDialogueDetection" in patch && typeof patch.fileDialogueDetection !== "boolean") {
     issues.push(
@@ -645,6 +714,7 @@ export function planSettingsUpdate(current, patch, context, options = {}) {
         }
       : {}),
     ...(Object.hasOwn(patch, "channelLabels") ? { channelLabels: nextChannelLabels } : {}),
+    ...(Object.hasOwn(patch, "hardwareDisplay") ? { hardwareDisplay: nextHardwareDisplay } : {}),
     ...(Object.hasOwn(patch, "updates") ? { updates: nextUpdates } : {}),
     ...(Object.hasOwn(patch, "askToSendCrashReports")
       ? { askToSendCrashReports: patch.askToSendCrashReports }
@@ -688,6 +758,12 @@ export function planSettingsUpdate(current, patch, context, options = {}) {
     settings.dialogueVadEngine
   );
   changedValue(changed, "settings.channelLabels", current.channelLabels, settings.channelLabels);
+  changedValue(
+    changed,
+    "settings.hardwareDisplay",
+    current.hardwareDisplay,
+    settings.hardwareDisplay
+  );
   changedValue(
     changed,
     "settings.fileDialogueDetection",

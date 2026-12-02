@@ -229,6 +229,7 @@ describe("agent-control app snapshots", () => {
                 "analysis",
                 "transfer",
                 "agent-control",
+                "hardware-display",
                 "about",
               ],
             },

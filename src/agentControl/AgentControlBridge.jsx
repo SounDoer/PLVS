@@ -20,6 +20,8 @@ import { deriveChannelLabelRuntime } from "../runtime/appRuntimeDerivations.js";
 import { isDockSupported } from "../lib/platform.js";
 import { seedTokensFromLabels } from "../math/channelRoles.js";
 import { buildPublicSettings } from "./settingsControl.js";
+import { describeHardwareDisplayStatus } from "../deviceLink/hardwareDisplay.js";
+import { useDeviceLinkInfo } from "../deviceLink/useHardwareDisplay.js";
 import { buildTransportSnapshot, selectImportTrack } from "./transportControl.js";
 import { semanticFailure } from "./bridge/failures.js";
 import { getSuccessfulFileSession } from "../lib/fileAnalysisSessionRegistry.js";
@@ -535,9 +537,19 @@ export function AgentControlBridge() {
   const settingsChannelRoles = channelLayoutLocked
     ? sourceChannels.roles
     : channelLabelRuntime.channelLabelTokens;
+  const hardwareDisplayInfo = useDeviceLinkInfo(settings.hardwareDisplay);
+  const hardwareDisplayStatus = useMemo(
+    () =>
+      describeHardwareDisplayStatus(
+        settings.hardwareDisplay?.enabled === true,
+        hardwareDisplayInfo
+      ),
+    [hardwareDisplayInfo, settings.hardwareDisplay?.enabled]
+  );
   const agentControlSettingsContext = useMemo(
     () => ({
       autostartReady: settings.autostartReady,
+      hardwareDisplayStatus,
       updatesAvailable: updateControls.enabled === true,
       updateInstallationSupported: updateControls.installationSupported === true,
       askToSendCrashReports: crashReportSetting.enabled,
@@ -567,6 +579,7 @@ export function AgentControlBridge() {
       updateControls.enabled,
       updateControls.installationSupported,
       crashReportSetting.enabled,
+      hardwareDisplayStatus,
       settings.shortcutCapturing,
       settings.shortcutRegistrationErrors,
       settings.shortcutsReady,
@@ -654,6 +667,9 @@ export function AgentControlBridge() {
       }
       if (changed.includes("settings.fileDialogueDetection")) {
         settings.setFileDialogueDetection(next.fileDialogueDetection);
+      }
+      if (changed.includes("settings.hardwareDisplay")) {
+        settings.setHardwareDisplay(next.hardwareDisplay);
       }
       if (changed.includes("settings.fileSummaryMetrics")) {
         settings.setFileSummaryMetrics(next.fileSummaryMetrics);

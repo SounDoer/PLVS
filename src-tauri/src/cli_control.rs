@@ -1271,6 +1271,7 @@ fn parse_ui_args(args: &[String]) -> Result<ControlCommand, String> {
         "analysis",
         "transfer",
         "agent-control",
+        "hardware-display",
         "about",
       ]
       .contains(&section.as_str())

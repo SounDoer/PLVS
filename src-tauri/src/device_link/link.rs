@@ -80,56 +80,126 @@ pub enum Command {
   rename_all_fields = "camelCase"
 )]
 pub enum LinkEvent {
-  Searching { reason: String },
-  Opened { port: String },
-  Connected { port: String, hello: message::Hello },
-  Incompatible { hello: message::Hello },
-  Disconnected { reason: String },
-  DeviceStatus { status: message::DeviceStatus },
-  Action { action: message::Action },
+  Searching {
+    code: SearchCode,
+    reason: String,
+  },
+  Opened {
+    port: String,
+  },
+  Connected {
+    port: String,
+    hello: message::Hello,
+  },
+  /// `update` names the side to update: `"device"` (its firmware) or `"host"` (PLVS).
+  Incompatible {
+    hello: message::Hello,
+    update: &'static str,
+  },
+  Disconnected {
+    reason: String,
+  },
+  DeviceStatus {
+    status: message::DeviceStatus,
+  },
+  Action {
+    action: message::Action,
+  },
 }
 
 pub trait Sink: Send + 'static {
   fn emit(&self, event: LinkEvent);
 }
 
+/// Why the link is still looking for its display.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SearchCode {
+  /// No possible display is plugged in.
+  NoDisplay,
+  /// The chosen display is not plugged in.
+  NotFound,
+  /// Several possible displays and none chosen: the link opens none of them.
+  Several,
+  /// Another process holds the port: another PLVS window, or another app.
+  InUse,
+  OpenFailed,
+  ListFailed,
+}
+
 struct Port {
   name: String,
 }
 
-fn find_port(serial: Option<&str>) -> Result<Port, String> {
+/// A possible display: a USB Serial/JTAG device, which may be any ESP32-S3 board. Listed without
+/// opening its port. `id` is its USB serial number, the display's `deviceId`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Candidate {
+  pub id: Option<String>,
+  pub port: String,
+}
+
+pub fn candidates() -> Result<Vec<Candidate>, String> {
   let ports =
     serialport::available_ports().map_err(|e| format!("cannot list serial ports: {e}"))?;
-  let candidates: Vec<_> = ports
-    .into_iter()
-    .filter_map(|p| match p.port_type {
-      SerialPortType::UsbPort(usb)
-        if usb.vid == ESPRESSIF_VID && usb.pid == USB_SERIAL_JTAG_PID =>
-      {
-        Some((p.port_name, usb.serial_number))
-      }
-      _ => None,
-    })
-    // macOS lists each device as both /dev/tty.* and /dev/cu.*; the call-out device is the one
-    // that opens without waiting for carrier detect.
-    .filter(|(name, _)| !name.starts_with("/dev/tty."))
-    .collect();
+  Ok(
+    ports
+      .into_iter()
+      .filter_map(|p| match p.port_type {
+        SerialPortType::UsbPort(usb)
+          if usb.vid == ESPRESSIF_VID && usb.pid == USB_SERIAL_JTAG_PID =>
+        {
+          Some(Candidate {
+            id: usb.serial_number,
+            port: p.port_name,
+          })
+        }
+        _ => None,
+      })
+      // macOS lists each device as both /dev/tty.* and /dev/cu.*; the call-out device is the one
+      // that opens without waiting for carrier detect.
+      .filter(|c| !c.port.starts_with("/dev/tty."))
+      .collect(),
+  )
+}
+
+/// The port of the chosen display, or of the only possible one when none is chosen.
+fn choose(candidates: Vec<Candidate>, serial: Option<&str>) -> Result<Port, (SearchCode, String)> {
   let chosen = match serial {
     Some(wanted) => candidates
       .into_iter()
-      .find(|(_, number)| number.as_deref() == Some(wanted))
-      .ok_or_else(|| format!("device {wanted} not found"))?,
+      .find(|c| c.id.as_deref() == Some(wanted))
+      .ok_or_else(|| (SearchCode::NotFound, format!("display {wanted} not found")))?,
     None => match candidates.len() {
-      0 => return Err("no display connected".into()),
+      0 => return Err((SearchCode::NoDisplay, "no display connected".into())),
       1 => candidates.into_iter().next().unwrap(),
       n => {
-        return Err(format!(
-          "{n} possible displays; choose one by serial number"
+        return Err((
+          SearchCode::Several,
+          format!("{n} possible displays; choose one"),
         ))
       }
     },
   };
-  Ok(Port { name: chosen.0 })
+  Ok(Port { name: chosen.port })
+}
+
+fn find_port(serial: Option<&str>) -> Result<Port, (SearchCode, String)> {
+  choose(
+    candidates().map_err(|reason| (SearchCode::ListFailed, reason))?,
+    serial,
+  )
+}
+
+/// Why a listed port did not open. The port is opened exclusively; serialport reports a port held
+/// by another process (EBUSY on macOS and Linux, access denied on Windows) as `NoDevice`, which
+/// for a port listed a moment ago means it is in use.
+fn open_failure(error: &serialport::Error) -> SearchCode {
+  if error.kind() == serialport::ErrorKind::NoDevice {
+    SearchCode::InUse
+  } else {
+    SearchCode::OpenFailed
+  }
 }
 
 fn connection_id() -> u64 {
@@ -287,7 +357,8 @@ impl Session {
           None,
           message::incompatible(hello.protocol),
         )?;
-        sink.emit(LinkEvent::Incompatible { hello });
+        let update = message::side_to_update(hello.protocol);
+        sink.emit(LinkEvent::Incompatible { hello, update });
         return Ok(());
       }
       if self.conn.is_some()
@@ -721,8 +792,8 @@ pub fn run(serial: Option<String>, host: String, commands: Receiver<Command>, si
   loop {
     let port = match find_port(serial.as_deref()) {
       Ok(port) => port,
-      Err(reason) => {
-        sink.emit(LinkEvent::Searching { reason });
+      Err((code, reason)) => {
+        sink.emit(LinkEvent::Searching { code, reason });
         if !wait(&commands, RETRY_AFTER) {
           return;
         }
@@ -736,6 +807,7 @@ pub fn run(serial: Option<String>, host: String, commands: Receiver<Command>, si
       Ok(handle) => handle,
       Err(e) => {
         sink.emit(LinkEvent::Searching {
+          code: open_failure(&e),
           reason: format!("cannot open {}: {e}", port.name),
         });
         if !wait(&commands, RETRY_AFTER) {

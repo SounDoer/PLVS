@@ -38,6 +38,15 @@ import { useDropdownNavigation } from "@/uiNavigation/useDropdownNavigation.js";
 import { IconAction } from "@/components/ui/icon-action";
 import { MCP_SETUP_COPY_TARGET } from "../agentControl/settingsSurfaceCatalog.js";
 import { writeClipboardText } from "../ipc/clipboard.js";
+import {
+  describeHardwareDisplayStatus,
+  hardwareDisplayChoices,
+} from "../deviceLink/hardwareDisplay.js";
+import {
+  useDeviceLinkInfo,
+  useHardwareDisplayCandidates,
+  useHardwareDisplaySetting,
+} from "../deviceLink/useHardwareDisplay.js";
 
 const MCP_SETUP_PROMPT = `Please connect to the PLVS app running on this computer.
 Use your current AI client's own method for registering a local stdio MCP server. The connection details below apply to any client that supports local stdio. Use the JSON as-is only if your client accepts that format.
@@ -152,6 +161,78 @@ function SettingsLabelWithTip({ label, tip }) {
 
 function SettingsDivider() {
   return <div className="border-t border-border" />;
+}
+
+const HARDWARE_DISPLAY_TIP =
+  "Experimental. Shows this Workbench's panels on a hardware display connected by USB. With several Workbenches, the first to connect uses it.";
+
+/**
+ * Hardware Display: the switch, the display to use and the connection's status. Reads and writes
+ * the app-wide setting directly, so the Dock's Settings window shows the same.
+ */
+function HardwareDisplaySection({ bindSection }) {
+  const { hardwareDisplay, setHardwareDisplay } = useHardwareDisplaySetting();
+  const info = useDeviceLinkInfo(hardwareDisplay);
+  const candidates = useHardwareDisplayCandidates(hardwareDisplay.enabled);
+  const displayDropdown = useDropdownNavigation("setting:hardwareDisplay.display");
+  const status = describeHardwareDisplayStatus(hardwareDisplay.enabled, info);
+  const choices = hardwareDisplayChoices(hardwareDisplay, candidates);
+  return (
+    <SettingsSection sectionId="hardware-display" sectionRef={bindSection("hardware-display")}>
+      <SettingsRow
+        labelNode={<SettingsLabelWithTip label="Hardware Display" tip={HARDWARE_DISPLAY_TIP} />}
+      >
+        <Switch
+          aria-label="hardware display"
+          data-ui-target="setting:hardwareDisplay.enabled"
+          checked={hardwareDisplay.enabled}
+          onCheckedChange={(enabled) => setHardwareDisplay({ enabled })}
+        />
+      </SettingsRow>
+      {hardwareDisplay.enabled ? (
+        <>
+          <SettingsRow label="Display">
+            <Select
+              value={hardwareDisplay.displayId ?? ""}
+              onValueChange={(displayId) => setHardwareDisplay({ displayId })}
+              disabled={choices.length === 0}
+              {...displayDropdown.rootProps}
+            >
+              <SelectTrigger aria-label="Display" variant="flush" {...displayDropdown.triggerProps}>
+                <SelectValue
+                  placeholder={choices.length === 0 ? "None Connected" : "Choose a Display"}
+                />
+              </SelectTrigger>
+              <SelectContent position="popper" variant="flush">
+                {choices.map((choice) => (
+                  <SelectItem key={choice.id} value={choice.id}>
+                    {choice.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </SettingsRow>
+          <SettingsRow label="Status">
+            <span
+              role="status"
+              data-ui-target="setting:hardwareDisplay.status"
+              className={cn(
+                "pl-2 text-[length:var(--ui-fs-control)]",
+                status.id === "connected" ? "text-foreground" : "text-muted-foreground"
+              )}
+            >
+              {status.label}
+            </span>
+          </SettingsRow>
+          {status.detail ? (
+            <div className="px-2 text-right text-[length:var(--ui-fs-axis)] text-muted-foreground">
+              {status.detail}
+            </div>
+          ) : null}
+        </>
+      ) : null}
+    </SettingsSection>
+  );
 }
 
 const SETTINGS_FIRST_SECTION = UI_SETTINGS_SECTIONS[0];
@@ -977,6 +1058,10 @@ export function SettingsContent({
             </SettingsSection>
           </>
         ) : null}
+
+        <SettingsDivider />
+
+        <HardwareDisplaySection bindSection={bindSection} />
 
         <SettingsDivider />
 

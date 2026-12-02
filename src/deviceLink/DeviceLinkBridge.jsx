@@ -14,8 +14,10 @@ import { useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
 import { deviceChartPlot, deviceTimeExtent } from "./deviceAxisTicks.js";
 import { DEFAULT_DISPLAY, displayChannels, displayFromHello } from "./deviceDisplay.js";
 import { buildDeviceLayout, deviceFrameSizes } from "./deviceLayout.js";
+import { isTauri } from "../ipc/env.js";
+import { rememberConnectedDisplay } from "./hardwareDisplayStore.js";
+import { useHardwareDisplaySetting } from "./useHardwareDisplay.js";
 import {
-  getDeviceLinkInfo,
   onDeviceLinkEvent,
   sendDeviceLink,
   startDeviceLink,
@@ -105,7 +107,7 @@ function useThemeVersion() {
 /**
  * Experimental hardware display (PLVS-Hardware). Renders nothing: it mirrors what this Workbench
  * shows to the display and runs the display's Header buttons through the same transport functions
- * as the desktop Header. Inert unless PLVS started with `PLVS_DEVICE_LINK` set.
+ * as the desktop Header. Inert unless the Hardware Display setting is on.
  */
 export function DeviceLinkBridge() {
   const {
@@ -137,6 +139,8 @@ export function DeviceLinkBridge() {
   const displayRef = useRef(DEFAULT_DISPLAY);
   const enabledRef = useRef(false);
   const connectedRef = useRef(false);
+  /** The USB serial number of the display connected, null while none is. */
+  const connectedDisplayRef = useRef(/** @type {string | null} */ (null));
   const configRevisionRef = useRef(0);
   const lastMeasureAtRef = useRef(0);
   const generationRef = useRef({ key: null, value: 1 });
@@ -609,17 +613,18 @@ export function DeviceLinkBridge() {
     if (live()) send({ type: "actionResult", request, outcome, message });
   };
 
-  // Start the link once; it is inert unless PLVS_DEVICE_LINK was set.
+  // Link events, heard for as long as the bridge is mounted; they arrive only while the link runs.
   useEffect(() => {
     let disposed = false;
     let unlisten = null;
-    let started = false;
-    const start = async () => {
-      const info = await getDeviceLinkInfo();
-      if (disposed || !info?.enabled) return;
-      unlisten = await onDeviceLinkEvent((event) => {
+    const listenToLink = async () => {
+      const stop = await onDeviceLinkEvent((event) => {
+        if (!enabledRef.current) return;
         if (event.state === "connected") {
           connectedRef.current = true;
+          connectedDisplayRef.current = event.hello?.deviceId ?? null;
+          // Remembers the only display present, so PLVS connects only to it from now on.
+          rememberConnectedDisplay(event.hello);
           // The display reports its own sizes and limits; PLVS does not assume this test board's.
           displayRef.current = displayFromHello(event.hello);
           // A new connection starts from the full configuration and state (decision 6).
@@ -634,33 +639,58 @@ export function DeviceLinkBridge() {
           sendHistory();
         } else if (["disconnected", "searching", "opened", "incompatible"].includes(event.state)) {
           connectedRef.current = false;
+          connectedDisplayRef.current = null;
         } else if (event.state === "action") {
           void runAction(event.action);
         }
       });
-      if (disposed) {
-        unlisten?.();
-        return;
-      }
-      enabledRef.current = true;
-      started = true;
-      await startDeviceLink();
+      if (disposed) stop();
+      else unlisten = stop;
     };
-    // An experiment must never disturb the app: any failure leaves the link off.
-    start().catch(() => {
-      enabledRef.current = false;
-    });
+    // An experiment must never disturb the app: a failure leaves the display without content.
+    listenToLink().catch(() => {});
     return () => {
       disposed = true;
+      unlisten?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount; handlers read `latest`.
+  }, []);
+
+  // The Hardware Display setting starts, restarts and stops the link.
+  const {
+    hardwareDisplay: { enabled: linkEnabled, displayId },
+  } = useHardwareDisplaySetting();
+  useEffect(() => {
+    if (!isTauri()) return;
+    if (!linkEnabled) {
+      enabledRef.current = false;
+      connectedRef.current = false;
+      connectedDisplayRef.current = null;
+      if (levelMeterTimerRef.current !== null) clearTimeout(levelMeterTimerRef.current);
+      if (panelDataTimerRef.current !== null) clearTimeout(panelDataTimerRef.current);
+      void stopDeviceLink().catch(() => {});
+      return;
+    }
+    enabledRef.current = true;
+    // Rust keeps the connection when the display chosen is the one it holds (remembering the only
+    // display present chooses it); any other display means a new connection.
+    if (displayId !== null && displayId !== connectedDisplayRef.current) {
+      connectedRef.current = false;
+    }
+    startDeviceLink(displayId).catch(() => {
+      enabledRef.current = false;
+    });
+  }, [linkEnabled, displayId]);
+  useEffect(
+    () => () => {
       enabledRef.current = false;
       connectedRef.current = false;
       if (levelMeterTimerRef.current !== null) clearTimeout(levelMeterTimerRef.current);
       if (panelDataTimerRef.current !== null) clearTimeout(panelDataTimerRef.current);
-      unlisten?.();
-      if (started) void stopDeviceLink().catch(() => {});
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount; handlers read `latest`.
-  }, []);
+      if (isTauri()) void stopDeviceLink().catch(() => {});
+    },
+    []
+  );
 
   // State on every change that the Header shows; the device runs the clock between States.
   const snapshotMs = snapshotActive ? selectedSnapshotTimeMs : null;

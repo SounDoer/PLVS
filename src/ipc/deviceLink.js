@@ -1,22 +1,40 @@
 /**
  * Experimental hardware display link (`src-tauri/src/device_link`). Rust owns the port, framing
- * and handshake; the frontend decides what the display shows. Enabled only when PLVS starts with
- * `PLVS_DEVICE_LINK` set.
+ * and handshake; the frontend decides what the display shows. Started and stopped from the
+ * Hardware Display setting (`src/deviceLink/hardwareDisplay.js`).
  */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 import { isTauri } from "./env.js";
 
-/** @returns {Promise<{ enabled: boolean, running: boolean }>} */
+/**
+ * The link's display and its latest connection event (`status`, shaped as `onDeviceLinkEvent`'s),
+ * null while stopped.
+ * @returns {Promise<{ running: boolean, displayId: string | null, status: any }>}
+ */
 export async function getDeviceLinkInfo() {
-  if (!isTauri()) return { enabled: false, running: false };
+  if (!isTauri()) return { running: false, displayId: null, status: null };
   return invoke("device_link_info");
 }
 
-/** @returns {Promise<boolean>} whether the link is running */
-export function startDeviceLink() {
-  return invoke("device_link_start");
+/**
+ * The possible displays plugged in, listed without opening their ports: `id` is the USB serial
+ * number (null when the board reports none).
+ * @returns {Promise<{ id: string | null, port: string }[]>}
+ */
+export async function listDeviceLinkDisplays() {
+  if (!isTauri()) return [];
+  return invoke("device_link_displays");
+}
+
+/**
+ * Starts the link for the display with this USB serial number, or for the only possible display
+ * when null; restarts it when it runs for another.
+ * @param {string | null} displayId
+ */
+export function startDeviceLink(displayId) {
+  return invoke("device_link_start", { displayId });
 }
 
 export function stopDeviceLink() {
@@ -35,7 +53,9 @@ export function sendDeviceLink(message) {
 
 /**
  * Link events: `{ state: "searching" | "opened" | "connected" | "incompatible" |
- * "disconnected" | "deviceStatus" | "action", ... }`.
+ * "disconnected" | "deviceStatus" | "action", ... }`. `searching` carries a `code`: `noDisplay`,
+ * `notFound`, `several`, `inUse`, `openFailed` or `listFailed`; `incompatible` carries `update`,
+ * `"device"` or `"host"`.
  * @param {(event: any) => void} handler
  */
 export function onDeviceLinkEvent(handler) {

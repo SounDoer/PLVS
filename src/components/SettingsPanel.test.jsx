@@ -148,6 +148,7 @@ describe("SettingsPanel", () => {
       "shortcuts",
       "analysis",
       "agent-control",
+      "hardware-display",
       "transfer",
       "about",
     ]);
@@ -177,7 +178,11 @@ describe("SettingsPanel", () => {
     );
     const visible = (id) => document.querySelector(`[data-ui-target="setting:${id}"]`);
     const missing = targets.filter((id) => !visible(id));
-    expect(missing).toEqual(["about.checkForUpdates"]);
+    // The display to use shows once Hardware Display is on.
+    expect(missing).toEqual(["hardwareDisplay.display", "about.checkForUpdates"]);
+    fireEvent.click(screen.getByRole("switch", { name: "hardware display" }));
+    expect(visible("hardwareDisplay.display")).toBeTruthy();
+    fireEvent.click(screen.getByRole("switch", { name: "hardware display" }));
     rerender(<SettingsPanel {...props} updateStatus="idle" />);
     expect(visible("about.checkForUpdates")).toBeTruthy();
   });

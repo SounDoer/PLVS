@@ -595,3 +595,35 @@ fn every_message_the_frontend_builds_reaches_the_display() {
     }
   }
 }
+
+fn candidate(id: Option<&str>, port: &str) -> Candidate {
+  Candidate {
+    id: id.map(str::to_owned),
+    port: port.to_owned(),
+  }
+}
+
+fn chosen(candidates: Vec<Candidate>, serial: Option<&str>) -> Result<String, SearchCode> {
+  choose(candidates, serial)
+    .map(|port| port.name)
+    .map_err(|(code, _)| code)
+}
+
+#[test]
+fn the_chosen_display_is_found_by_serial_number_and_only_then() {
+  let two = || {
+    vec![
+      candidate(Some("94:A9"), "/dev/cu.usbmodem1"),
+      candidate(Some("12:34"), "/dev/cu.usbmodem2"),
+    ]
+  };
+  assert_eq!(chosen(two(), Some("12:34")), Ok("/dev/cu.usbmodem2".into()));
+  assert_eq!(chosen(two(), Some("56:78")), Err(SearchCode::NotFound));
+  // Several boards and none chosen: opening one could reset an unrelated board.
+  assert_eq!(chosen(two(), None), Err(SearchCode::Several));
+  assert_eq!(chosen(vec![], None), Err(SearchCode::NoDisplay));
+  assert_eq!(
+    chosen(vec![candidate(None, "/dev/cu.usbmodem1")], None),
+    Ok("/dev/cu.usbmodem1".into())
+  );
+}

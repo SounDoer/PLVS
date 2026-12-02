@@ -373,7 +373,7 @@ selectors, or confirmation actions:
 
 ```powershell
 plvs-cli ui inspect <--json|--format text>
-plvs-cli ui show settings --section <behavior|shortcuts|appearance|analysis|transfer|agent-control|about> --expected-revision <n> --expected-ui-generation <n> --json
+plvs-cli ui show settings --section <behavior|shortcuts|appearance|analysis|transfer|agent-control|hardware-display|about> --expected-revision <n> --expected-ui-generation <n> --json
 plvs-cli ui show panel-settings --panel-id <id> --expected-revision <n> --expected-ui-generation <n> --json
 plvs-cli ui show theme-editor --mode <create|edit|customize|duplicate> [--theme-id <id>] [--page <core|palettes|advanced>] --expected-revision <n> --expected-ui-generation <n> --json
 plvs-cli ui show loudness-profile-editor --mode <create|edit> [--profile-id <id>] --expected-revision <n> --expected-ui-generation <n> --json

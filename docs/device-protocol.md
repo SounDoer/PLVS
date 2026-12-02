@@ -4,8 +4,8 @@ How PLVS drives a hardware metering display: an 800×480 ESP32-S3 touch screen c
 USB. PLVS measures and prepares every value that carries meaning; the display lays them out,
 animates its bars and sends Header button presses back. The display receives numbers, not pixels.
 
-**Status** · Protocol version 1. Experimental: PLVS speaks it only when started with
-`PLVS_DEVICE_LINK` set, as described in
+**Status** · Protocol version 1. Experimental: PLVS speaks it only while the Hardware Display
+setting is on, as described in
 [Desktop development](desktop-development.md#experimental-hardware-display-link). The host side
 is `src-tauri/src/device_link/` (port, framing, CBOR, handshake, heartbeats) and
 `src/deviceLink/` (content and actions). The display firmware lives in the separate
@@ -44,7 +44,7 @@ ESP32-S3 with native USB shares, and its USB serial number is the chip MAC. **Op
 reset the board**: opening raises DTR and RTS, and RTS high with DTR low is a reset. PLVS lowers RTS
 first, which avoids it (checked on macOS), but other boards may react otherwise. It therefore never
 opens a port to find out what is behind it: it selects by USB serial number, which it reads without
-opening the port, or takes the only such device.
+opening the port, or takes the only such device and remembers its serial number once it connects.
 
 After opening, PLVS discards everything received for 300 ms. Those bytes were sent before the
 port opened: Hellos queued while nobody was reading, from a device instance the open has usually
