@@ -242,13 +242,19 @@ export function useAudioEngine({
     let mounted = true;
     let disconnected = false;
     let recoveryScheduled = false;
+    let waitingOnApplicationMember = false;
     let recoveryTimer;
     let streamId;
     let opening = false;
     let nativeStart = null;
     let meter = null;
     const unsubs = [];
-    const liveAudio = { mode: "tauri", unsubs, meter: null, continuable: !retrying };
+    const liveAudio = {
+      mode: "tauri",
+      unsubs,
+      meter: null,
+      continuable: !retrying && !deferSourceReset,
+    };
     const releaseListeners = () => {
       for (const unlisten of unsubs.splice(0)) {
         try {
@@ -446,12 +452,29 @@ export function useAudioEngine({
             if (!mounted || disconnected || recoveryScheduled) return;
             const firstFrameAfterRecovery = retrying && recoveryPendingRef.current;
             const firstFrameAfterSourceReset = pendingSourceReset;
-            if (firstFrameAfterRecovery || firstFrameAfterSourceReset) {
+            const firstFrameAfterMemberWait = waitingOnApplicationMember;
+            if (
+              firstFrameAfterRecovery ||
+              firstFrameAfterSourceReset ||
+              firstFrameAfterMemberWait
+            ) {
               // Keep the previous measurement if reopening never produces a frame.
               clearLocalMeterStateForRestart();
               pendingSourceReset = false;
-              if (retrying) measurementOwner?.beginSession();
+              if (retrying || firstFrameAfterMemberWait) measurementOwner?.beginSession();
               liveAudio.continuable = true;
+            }
+            if (firstFrameAfterMemberWait) {
+              waitingOnApplicationMember = false;
+              window.clearTimeout(recoveryTimer);
+              recoveryTimer = undefined;
+              if (applicationRef.current?.id === captureDeviceId)
+                applicationRef.current.waiting = false;
+              raiseNotice(
+                "info",
+                "Measurement Restarted",
+                "Audio capture resumed on the same application."
+              );
             }
             if (recoveryPendingRef.current) {
               recoveryPendingRef.current = false;
@@ -484,9 +507,13 @@ export function useAudioEngine({
               deviceRecoveryRef.current = null;
             }
             baseApply(f);
-            if (firstFrameAfterRecovery || firstFrameAfterSourceReset) {
+            if (
+              firstFrameAfterRecovery ||
+              firstFrameAfterSourceReset ||
+              firstFrameAfterMemberWait
+            ) {
               measurementOwner?.commitSession();
-              if (firstFrameAfterRecovery) publishStarted();
+              if (firstFrameAfterRecovery || firstFrameAfterMemberWait) publishStarted();
             }
           };
 
@@ -551,11 +578,37 @@ export function useAudioEngine({
             return;
           }
           beginMixCapture?.(mixApplicationIds ? captureDeviceId : null, continueSession);
-          if (mixApplicationIds) {
+          if (mixApplicationIds || linuxApplication) {
             unsubs.push(
               await onMixCaptureStatus((payload) => {
-                if (mounted && payload && Array.isArray(payload.unavailable)) {
+                if (
+                  !mounted ||
+                  disconnected ||
+                  recoveryScheduled ||
+                  !payload ||
+                  !Array.isArray(payload.unavailable)
+                )
+                  return;
+                if (mixApplicationIds) {
                   updateMixCapture?.(captureDeviceId, payload);
+                } else if (payload.unavailable.includes(captureDeviceId)) {
+                  // The worker can observe a different layout from synchronous native preflight.
+                  // Retry even when the UI inventory returns to its previous signature.
+                  if (!waitingOnApplicationMember) {
+                    waitingOnApplicationMember = true;
+                    liveAudio.continuable = false;
+                    waitForApplication();
+                  }
+                  if (recoveryTimer === undefined) {
+                    recoveryTimer = window.setTimeout(
+                      () => setRecoveryRevision((value) => value + 1),
+                      2_000
+                    );
+                  }
+                } else if (waitingOnApplicationMember) {
+                  // A ready paused stream needs no restart; its first PCM will leave waiting.
+                  window.clearTimeout(recoveryTimer);
+                  recoveryTimer = undefined;
                 }
               })
             );
@@ -596,13 +649,14 @@ export function useAudioEngine({
             if (!retrying) measurementOwner?.abortSession();
             return;
           }
-          if (!retrying && !deferSourceReset) measurementOwner?.commitSession();
+          if (!retrying && !deferSourceReset && !waitingOnApplicationMember)
+            measurementOwner?.commitSession();
           activeDeviceRef.current = exactDevice;
-          if (applicationId && !rebindingApplication)
+          if (applicationId && !rebindingApplication && !waitingOnApplicationMember)
             applicationRef.current = { id: applicationId, waiting: false };
           liveAudio.meter = meter;
           audioRef.current = liveAudio;
-          if (!retrying) publishStarted();
+          if (!retrying && !waitingOnApplicationMember) publishStarted();
           return;
         }
 
@@ -659,7 +713,8 @@ export function useAudioEngine({
     return () => {
       mounted = false;
       window.clearTimeout(recoveryTimer);
-      if (pendingSourceReset && !retrying) measurementOwner?.abortSession();
+      if ((pendingSourceReset || waitingOnApplicationMember) && !retrying)
+        measurementOwner?.abortSession();
       meter?.closeMeterResets();
       releaseListeners();
       if (nativeStart) {

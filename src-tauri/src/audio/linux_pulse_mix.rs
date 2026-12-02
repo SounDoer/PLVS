@@ -369,7 +369,6 @@ impl Recording {
     source: &str,
     map: channelmap::Map,
     selected: Option<u32>,
-    remix: bool,
   ) -> Result<Self, String> {
     let channels = map.len();
     let spec = Spec {
@@ -387,7 +386,9 @@ impl Recording {
     let mut flags = stream::FlagSet::AUTO_TIMING_UPDATE
       | stream::FlagSet::DONT_MOVE
       | stream::FlagSet::ADJUST_LATENCY;
-    if !remix {
+    // App records need server remix compatibility for playback sink moves on pipewire-pulse.
+    // Physical-position projection excludes extra lanes synthesized by the server.
+    if selected.is_none() {
       flags |= stream::FlagSet::NO_REMIX_CHANNELS;
     }
     let attr = BufferAttr {
@@ -515,7 +516,7 @@ fn capture_device(
   if indices.iter().any(|&index| index >= usize::from(map.len())) {
     return Err("Mix input channel disappeared.".into());
   }
-  let mut recording = Recording::open(&mut server, source.id(), map, None, false)?;
+  let mut recording = Recording::open(&mut server, source.id(), map, None)?;
   let mut activity = Instant::now();
   while !stopped() {
     server.pump()?;
@@ -588,7 +589,6 @@ fn capture_application(member: &Member<'_>, id: &str) -> Result<(), String> {
       &monitor,
       target.monitor_map,
       Some(target.index),
-      target.mono_to_stereo,
     )?);
   }
   let mut interval = Instant::now();

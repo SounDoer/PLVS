@@ -977,8 +977,11 @@ grouped by application ID or executable identity. A record stream targets its sp
 stream with `pa_stream_set_monitor_stream`; all live streams for the selected application contribute.
 Standalone App and Mix capture share the same role plan: the union of named playback-stream roles
 retained by their sink monitors, in standard layout order where possible. The monitor reads the
-full sink map with channel remixing disabled, then projects only the App roles; requesting a narrower
-record map can deliver no PCM on pipewire-pulse. This keeps a Stereo App at L/R on a 7.1 sink.
+full sink map, then projects only the App's retained physical positions; requesting a narrower
+record map can deliver no PCM on pipewire-pulse. Application records keep server remix compatibility
+because disabling it can prevent playback from moving between sinks on pipewire-pulse. Synthesized
+lanes are excluded by the per-stream position projection, keeping a Stereo App at L/R on a 7.1 sink.
+Fixed Input and Output records disable remixing.
 Mono playback on a monitor without a Mono track retains the compatible server-remixed L/R path.
 PCM indices follow retained Pulse positions. Rear/side aliases are resolved across all retained
 positions in an App, so mixed 5.1 and 7.1 streams cannot alias rear tracks onto side tracks. Monitor lookup failures discard only the affected
@@ -989,7 +992,10 @@ are resolved per Mix, so one Mix cannot overwrite another Mix's saved layout. Le
 restricted to original saved members; a new member without a verified layout remains unknown even
 after disappearing from inventory. A standalone startup probe may discover unavailability before
 the inventory poll. That native outcome enters the accepted waiting state and retries, including
-when the same layout returns between polls, rather than halting Live.
+when the same layout returns between polls, rather than halting Live. Standalone Linux capture also
+consumes the existing Mix member readiness event: a mismatch between native preflight and worker
+binding enters waiting and schedules a fresh plan even if the inventory signature never changes.
+The replacement becomes continuable only after its first PCM commits.
 The compiled Linux routing plan carries per-App role lists, checked by capture workers before
 routing. Inventory changes invalidate the plan even when the channel count is unchanged. Previous App previews are recompiled against current source
 and output roles because Pulse stream moves and output inventory updates can arrive in either order. Destination
