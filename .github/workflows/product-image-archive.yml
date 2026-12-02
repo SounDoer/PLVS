@@ -13,6 +13,7 @@ permissions:
 
 concurrency:
   group: product-image-archive
+  queue: max
 
 jobs:
   check:
