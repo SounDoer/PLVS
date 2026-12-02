@@ -374,10 +374,10 @@ fn an_unplugged_port_ends_the_session() {
 fn a_long_config_travels_in_parts_before_what_follows_it() {
   let mut rig = Rig::connected(vec![]);
   rig.ask(config(5, &"x".repeat(10_000)));
-  rig.ask(measure());
+  rig.ask(state(1));
   let sent = rig.tick();
   let (last, parts) = sent.split_last().unwrap();
-  assert_eq!(last.kind, kind::MEASURE);
+  assert_eq!(last.kind, kind::STATE);
   assert_eq!(kinds(parts), vec![kind::PART; parts.len()]);
   let joined: Vec<u8> = parts
     .iter()
@@ -430,6 +430,8 @@ fn a_config_the_display_lost_is_sent_again_a_few_times() {
 #[test]
 fn a_panel_frame_waits_for_budget_readings_do_not() {
   let mut rig = Rig::connected(vec![]);
+  rig.ask(state(1));
+  rig.tick();
   rig.session.budget.bytes_per_sec = 1.0;
   rig.session.budget.left = 100.0;
   rig.ask(serde_json::json!({
@@ -438,6 +440,22 @@ fn a_panel_frame_waits_for_budget_readings_do_not() {
   }));
   rig.ask(measure());
   assert_eq!(kinds(&rig.tick()), [kind::MEASURE]);
+}
+
+#[test]
+fn content_overtaking_its_state_waits_for_it_or_is_dropped() {
+  let mut rig = Rig::connected(vec![]);
+  rig.ask(rows(1, 1, 1, &[5], false));
+  rig.ask(rows(1, 1, 1, &[4], true));
+  rig.ask(measure());
+  for _ in 0..3 {
+    rig.session.last_history -= Duration::from_secs(1);
+    assert!(rig.tick().is_empty(), "nothing before its State");
+  }
+  rig.ask(state(1));
+  let sent = rig.drain();
+  assert_eq!(kinds(&sent)[0], kind::STATE);
+  assert_eq!(seqs(&sent), [5, 4]);
 }
 
 #[test]

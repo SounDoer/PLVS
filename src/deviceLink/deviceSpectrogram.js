@@ -31,6 +31,11 @@ import { deviceHistoryWindow } from "./deviceHistoryWindow.js";
 export const SPECTROGRAM_BINS = 256;
 /** Columns assumed when the panel's plot width is unknown: more than the display has. */
 export const SPECTROGRAM_BACKFILL_COLUMNS = 800;
+/**
+ * The palette rides with new rows again this often. A frame the display's USB receive path drops
+ * is otherwise lost for good, and a lost palette leaves the panel grey; 768 bytes every 2 s.
+ */
+export const SPECTROGRAM_PALETTE_REPEAT_MS = 2000;
 
 /**
  * A Spectrogram panel's controls for the display: what it needs to place and label the rows.
@@ -159,6 +164,7 @@ function encodeRow(row, lookup, floor) {
  *   streams: ReturnType<typeof createSpectrogramStreams>,
  *   layoutKey?: string | number,
  *   timeExtent?: number,
+ *   nowMs?: number,
  * }} input
  */
 export function buildDeviceSpectrogramRows({
@@ -173,6 +179,7 @@ export function buildDeviceSpectrogramRows({
   streams,
   layoutKey = 0,
   timeExtent = undefined,
+  nowMs = performance.now(),
 }) {
   const controls = normalizePanelControls(effectivePanelControls ?? DEFAULT_PANEL_CONTROLS);
   // As the panel keys its history: from the channels the source has, not only those requested.
@@ -279,8 +286,11 @@ export function buildDeviceSpectrogramRows({
 
   const lut = buildSpectrogramLut(paletteStops);
   const paletteKey = Array.from(lut).join(",");
-  const sendPalette = stream.palette !== paletteKey;
+  const due =
+    live.length > 0 && nowMs - (stream.paletteAt ?? -Infinity) >= SPECTROGRAM_PALETTE_REPEAT_MS;
+  const sendPalette = stream.palette !== paletteKey || due;
   stream.palette = paletteKey;
+  if (sendPalette) stream.paletteAt = nowMs;
   const messages = [];
   // The palette rides with the new rows, ahead of the backfill, so the epoch starts coloured.
   if (live.length > 0 || sendPalette) {

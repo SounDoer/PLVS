@@ -209,6 +209,10 @@ struct Session {
   /// The last DeviceStatus logged, and when: frames are counted since the display booted.
   logged_status: Option<(Instant, message::DeviceStatus)>,
   budget: Budget,
+  /// The generation of the last State sent on this connection. The display drops content of any
+  /// other, and the frontend's messages can overtake one another on their way here: content waits
+  /// for its State (rows) or is dropped (frames, which the next replaces).
+  shown: Option<u32>,
   welcomed: Option<Instant>,
   bytes_sent: u64,
   /// The slowest round since the last status log, and where its time went.
@@ -240,6 +244,7 @@ impl Session {
       last_history: Instant::now(),
       logged_status: None,
       budget: Budget::new(None),
+      shown: None,
       welcomed: None,
       bytes_sent: 0,
       slowest: (Duration::ZERO, "nothing"),
@@ -316,7 +321,11 @@ impl Session {
       self.backfill.clear();
       self.max_message = hello.max_message;
       self.budget = Budget::new(hello.link);
+      // A display that has just started builds its first layout meanwhile, and its USB receive
+      // path drops what it cannot take: start from an empty budget rather than a burst.
+      self.budget.left = 0.0;
       self.config = None;
+      self.shown = None;
       self.last_received = Instant::now();
       self.write(kind::WELCOME, None, message::welcome(conn, &self.host))?;
       sink.emit(LinkEvent::Connected {
@@ -359,6 +368,7 @@ impl Session {
       self.generation = u64::from(*generation);
       // Rows of an earlier generation would only be dropped by the display.
       let current = *generation;
+      self.shown = Some(current);
       self.history.retain(|(g, _, _)| *g == current);
       self.backfill.retain(|(g, _, _, _)| *g == current);
     }
@@ -420,6 +430,15 @@ impl Session {
         retries: 0,
       });
       return self.send_config(conn, &outgoing);
+    }
+    let generation = match &outgoing {
+      Outgoing::Measure { generation, .. } | Outgoing::PanelData { generation, .. } => {
+        Some(*generation)
+      }
+      _ => None,
+    };
+    if generation.is_some() && generation != self.shown {
+      return Ok(()); // The display would drop it.
     }
     let droppable = matches!(outgoing, Outgoing::PanelData { .. });
     let (kind, body) = outgoing.to_message();
@@ -546,8 +565,9 @@ impl Session {
       return Ok(());
     }
     // Waits for the budget rather than overflowing the display: these rows are sent once.
-    if !self.history.is_empty() {
-      if self.refill() < 4096.0 {
+    let waits = |generation: u32| Some(generation) != self.shown;
+    if let Some((generation, _, _)) = self.history.front() {
+      if waits(*generation) || self.refill() < 4096.0 {
         return Ok(());
       }
       if let Some((_, message_kind, body)) = self.history.pop_front() {
@@ -557,7 +577,8 @@ impl Session {
       return Ok(());
     }
     // A backfill only takes budget beyond what new rows and every panel's next frame need.
-    if self.backfill.is_empty() || self.refill() < 4096.0 + BACKFILL_HEADROOM_BYTES {
+    let ready = self.backfill.front().is_some_and(|b| !waits(b.0));
+    if !ready || self.refill() < 4096.0 + BACKFILL_HEADROOM_BYTES {
       return Ok(());
     }
     if let Some((_, _, _, body)) = self.backfill.pop_front() {

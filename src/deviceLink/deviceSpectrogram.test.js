@@ -29,7 +29,7 @@ const build = (
   slab,
   streams,
   panelControls = controls(),
-  { generation = 1, timeExtent = undefined, layoutKey = 0 } = {}
+  { generation = 1, timeExtent = undefined, layoutKey = 0, nowMs = 0 } = {}
 ) =>
   buildDeviceSpectrogramRows({
     generation,
@@ -39,11 +39,23 @@ const build = (
     streams,
     timeExtent,
     layoutKey,
+    nowMs,
   });
 const backfillOf = (messages) => messages.find((m) => m.backfill);
 const liveOf = (messages) => messages.find((m) => !m.backfill);
 
 describe("buildDeviceSpectrogramRows", () => {
+  it("sends the palette again with new rows every few seconds, in case a frame was lost", () => {
+    const streams = createSpectrogramStreams();
+    build(history(3), streams, controls(), { nowMs: 0 });
+    expect(build(history(4), streams, controls(), { nowMs: 1000 })[0].palette).toBeNull();
+    // Nothing new: no message only for the palette.
+    expect(build(history(4), streams, controls(), { nowMs: 2500 })).toEqual([]);
+    const again = build(history(5), streams, controls(), { nowMs: 2500 });
+    expect(again[0].palette).toEqual(Array.from(buildSpectrogramLut(null)));
+    expect(build(history(6), streams, controls(), { nowMs: 3000 })[0].palette).toBeNull();
+  });
+
   it("starts an epoch with the palette, then its backfill newest first, then sends new rows", () => {
     const streams = createSpectrogramStreams();
     const first = build(history(3), streams);

@@ -70,7 +70,10 @@ unknown message types, so adding a field does not need a new protocol version.
 
 A receiver drops any message whose `conn` is not the current connection's, so nothing sent before
 a reconnect can act after it. An unavailable reading is CBOR `null`, shown as a dash. Readings
-are float32 values, encoded in the shortest lossless width.
+are float32 values, encoded in the shortest lossless width. Content carries the generation of the State it belongs to, and
+the display drops content of any other generation. PLVS therefore holds rows back until the State of
+their generation has gone out, and drops frames sent before it: the frontend's messages can overtake
+one another on their way to the link.
 
 ## Messages
 
@@ -465,7 +468,7 @@ Waveform. A message carries at most 32 rows.
 | 3   | seqs       | [uint] | Each row's lifetime sequence number: new rows ascending, then backfill rows descending |
 | 4   | rowBytes   | uint   | Bytes per row                                                                          |
 | 5   | rows       | bytes  | The rows, `rowBytes` each                                                              |
-| 6   | palette    | bytes  | Optional: 256 RGB triples, sent with an epoch's first rows and when the Theme changes  |
+| 6   | palette    | bytes  | Optional: 256 RGB triples, with an epoch's first rows, on a Theme change and every 2 s |
 | 7   | times      | [uint] | Each row's time in ms from the epoch's oldest backfill row; missing: 40 ms per `seqs`  |
 
 Spectrogram rows are the 40 ms history rows (`getSpectrogramSnapsForKey`) of the panel's
