@@ -230,23 +230,25 @@ function SpatialPlot({
             <g key={String(upper)}>
               {group.map((ch) => {
                 const [x, y] = project(ch.vector);
+                const [tipX, tipY] = project(ch.vector, ch.radius);
                 return (
                   <g key={ch.label}>
                     <line
-                      x1={centre[0]}
-                      y1={centre[1]}
+                      x1={tipX}
+                      y1={tipY}
                       x2={x}
                       y2={y}
                       stroke={roles["data.grid"]}
                       strokeDasharray="3 3"
+                      strokeDashoffset={ch.radius > 0 ? 3 : 0}
                       vectorEffect="non-scaling-stroke"
                     />
                     {ch.radius > 0 && (
                       <line
                         x1={centre[0]}
                         y1={centre[1]}
-                        x2={centre[0] + (x - centre[0]) * ch.radius}
-                        y2={centre[1] + (y - centre[1]) * ch.radius}
+                        x2={tipX}
+                        y2={tipY}
                         stroke={roles["data.grid"]}
                         vectorEffect="non-scaling-stroke"
                       />

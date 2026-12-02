@@ -154,7 +154,10 @@ it.each(["layered", "spatial"])("skips silent directions per bed in %s view", (v
   expect(points).toHaveLength(5);
   // Sorted main directions: Lb, Ls, L, C, R, Rs, Rb.
   for (const index of [0, 2, 3, 4, 6]) {
-    const [x, y] = endpoints(spokes()[index].nextElementSibling);
+    const guide = spokes()[index];
+    const [x, y] = endpoints(guide.nextElementSibling);
+    expect([Number(guide.getAttribute("x1")), Number(guide.getAttribute("y1"))]).toEqual([x, y]);
+    expect(guide.getAttribute("stroke-dashoffset")).toBe("3");
     expect(points.some(([vx, vy]) => Math.hypot(vx - x, vy - y) < 1e-8)).toBe(true);
   }
   for (const i of [1, 5]) expect(spokes()[i].nextElementSibling).toBeNull();
