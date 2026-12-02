@@ -200,19 +200,8 @@ export function useAudioEngine({
         mounted = false;
       };
     }
-    let application = applicationRef.current;
-    if (
-      !application &&
-      captureApplicationUnavailable &&
-      isTauri() &&
-      isLinux() &&
-      /^app-[0-9a-f]{32}$/.test(captureDeviceId)
-    ) {
-      application = { id: captureDeviceId, waiting: false };
-      applicationRef.current = application;
-    }
-    if (captureApplicationUnavailable && application) {
-      application.waiting = true;
+    const waitForApplication = () => {
+      applicationRef.current = { id: captureDeviceId, waiting: true };
       if (audioRef.current?.mode === "tauri") audioRef.current.continuable = false;
       stopTimer?.();
       markSourceWaiting?.();
@@ -221,6 +210,11 @@ export function useAudioEngine({
         "Selected Application Unavailable",
         "Live is waiting for the selected application to return."
       );
+    };
+    const application = applicationRef.current;
+    const linuxApplication = isTauri() && isLinux() && /^app-[0-9a-f]{32}$/.test(captureDeviceId);
+    if (captureApplicationUnavailable && (application || linuxApplication)) {
+      waitForApplication();
       return;
     }
     const rebindingApplication = application?.waiting === true;
@@ -611,6 +605,17 @@ export function useAudioEngine({
       } catch (err) {
         releaseListeners();
         if (!mounted || disconnected || recoveryScheduled) return;
+        // The server probes again at startup; its result can be newer than the UI inventory.
+        // This exact Linux outcome means wait, while other startup failures remain errors.
+        if (
+          linuxApplication &&
+          (err?.message ?? err) === "The application has no supported capture roles."
+        ) {
+          waitForApplication();
+          // Retry even if the App returns to the same layout between inventory polls.
+          recoveryTimer = window.setTimeout(() => setRecoveryRevision((value) => value + 1), 2_000);
+          return;
+        }
         const message = err?.message || "Audio unavailable";
         if (
           (listing || opening) &&

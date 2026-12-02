@@ -144,6 +144,7 @@ export function mixApplicationRoles(mix, id, applications = []) {
     // Keep that unavailable member's plan so healthy members can still run.
     const savedRecord = Object.hasOwn(mix, "original") ? mix.original : mix;
     if (mix.id && savedRecord?.members?.some((member) => member.id === id)) return ["L", "R"];
+    return [];
   }
   return live ?? saved;
 }

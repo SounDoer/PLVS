@@ -879,6 +879,49 @@ describe("useAudioEngine", () => {
     expect(startAudioCapture).toHaveBeenLastCalledWith(expect.objectContaining({ applicationId }));
   });
 
+  it.each(["native string", "Error object"])(
+    "waits and retries a newer native unavailable result (%s)",
+    async (kind) => {
+      vi.spyOn(platform, "isLinux").mockReturnValue(true);
+      const unavailable = "The application has no supported capture roles.";
+      vi.mocked(startAudioCapture).mockRejectedValueOnce(
+        kind === "native string" ? unavailable : new Error(unavailable)
+      );
+      const applicationId = "app-" + "c".repeat(32);
+      const transport = standIn({
+        running: true,
+        halt: vi.fn(),
+        markSourceWaiting: vi.fn(),
+        markStarted: vi.fn(),
+      });
+      const props = {
+        captureDeviceId: applicationId,
+        captureApplicationUnavailable: false,
+        intake: { reset: vi.fn(), pushFrame: vi.fn() },
+        setAudio: vi.fn(),
+        raiseNotice: vi.fn(),
+        halt: transport.halt,
+        transport,
+        setSelectedOffset: vi.fn(),
+        resetTimer: vi.fn(),
+        setShowClock: vi.fn(),
+      };
+      renderHook(() => useHarness(props));
+      await waitFor(() => expect(transport.markSourceWaiting).toHaveBeenCalledOnce());
+      expect(transport.halt).not.toHaveBeenCalled();
+      expect(props.intake.reset).not.toHaveBeenCalled();
+      // No inventory change: the same layout may have returned between its two-second polls.
+      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2), { timeout: 4000 });
+      expect(startAudioCapture).toHaveBeenLastCalledWith(
+        expect.objectContaining({ applicationId })
+      );
+      const { onFrame } = vi.mocked(startAudioCapture).mock.lastCall[0];
+      act(() => onFrame({ seq: 0, peakDb: [-12], rmsDb: [-24] }));
+      expect(transport.markStarted).toHaveBeenCalledWith({ resolvedDeviceId: applicationId });
+      expect(transport.halt).not.toHaveBeenCalled();
+    }
+  );
+
   it("ignores errors from an earlier native capture after replacing its stream", async () => {
     const props = {
       captureDeviceId: "lb-main",

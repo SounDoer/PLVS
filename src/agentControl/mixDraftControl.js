@@ -202,7 +202,12 @@ export function applyMixDraftOperations(document, operations, inventory, issues)
     !issues.length &&
     sources.length &&
     (!canSaveSourceMix(document) ||
-      !compileMixRouting(routingDocument, outputs, defaultOutputReference, routingApplications))
+      !compileMixRouting(
+        { ...routingDocument, routes: document.routes },
+        outputs,
+        defaultOutputReference,
+        routingApplications
+      ))
   ) {
     issues.push({
       code: "invalidMixRouting",

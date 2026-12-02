@@ -40,7 +40,9 @@ function mountEditor(
   inputs = [],
   outputs = [],
   defaultOutputReference = undefined,
-  availableApplications = applications
+  availableApplications = isWindows()
+    ? applications
+    : applications.map((application) => ({ ...application, captureRoles: ["L", "R"] }))
 ) {
   let registry;
   let navigation;

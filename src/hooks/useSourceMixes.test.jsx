@@ -100,3 +100,18 @@ it("keeps implicit Stereo routes for a legacy saved member with no observed layo
     compileMixRouting({ ...legacy, id: null }, [], null, [{ id: wide, captureRoles: [] }])
   ).toBeNull();
 });
+
+it("keeps a newly checked unknown App invalid after it disappears", () => {
+  const unknown = { id: `app-${"c".repeat(32)}`, label: "Unknown", captureRoles: [] };
+  const { result, rerender } = mount([unknown]);
+  act(() => result.current.open(mix));
+  act(() => result.current.toggle(unknown));
+  expect(
+    compileMixRouting(result.current.draft, [], null, result.current.routingApplications)
+  ).toBeNull();
+  rerender({ apps: [] });
+  expect(
+    compileMixRouting(result.current.draft, [], null, result.current.routingApplications)
+  ).toBeNull();
+  expect(result.current.draft.original).toBe(mix);
+});

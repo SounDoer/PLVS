@@ -117,12 +117,50 @@ describe("Mix channel conversion", () => {
       expect(operation.issues.some(({ code }) => code === "invalidMixRouting")).toBe(true);
       const draft = { ...original, original, members: [...original.members, { id: "new" }] };
       expect(compileMixRouting(draft, [], null, applications)).toBeNull();
+      expect(compileMixRouting(draft, [], null, [])).toBeNull();
       expect(
         compileMixRouting({ ...draft, members: original.members }, [], null, applications)
       ).not.toBeNull();
     } finally {
       vi.restoreAllMocks();
     }
+  });
+
+  it("validates route edits and repairs against the resulting draft", () => {
+    const source = { id: `app-${"d".repeat(32)}`, label: "Player", captureRoles: ["L", "R"] };
+    const document = {
+      id: "mix-existing",
+      name: "Mix",
+      members: [source],
+      format: "stereo",
+      routes: {},
+    };
+    const inventory = {
+      applications: [source],
+      outputs: [],
+      inputs: [],
+      originalApplicationIds: [source.id],
+    };
+    const invalid = planEditorDraftPatch(
+      "mix",
+      document,
+      { operations: [{ op: "setRoute", sourceId: source.id, lane: "L", destination: "C" }] },
+      inventory
+    );
+    expect(invalid.changed).toBe(false);
+    expect(invalid.document).toBe(document);
+    expect(invalid.issues.some(({ code }) => code === "invalidMixRouting")).toBe(true);
+    const broken = { ...document, routes: { [source.id]: { L: "C" } } };
+    const repaired = planEditorDraftPatch(
+      "mix",
+      broken,
+      { operations: [{ op: "setRoute", sourceId: source.id, lane: "L", destination: "auto" }] },
+      inventory
+    );
+    expect(repaired.issues).toEqual([]);
+    expect(repaired.changed).toBe(true);
+    expect(compileMixRouting(repaired.document, [], null, [source])).not.toBeNull();
+    expect(broken.routes).toEqual({ [source.id]: { L: "C" } });
   });
 
   it("keeps actual captured output roles separate from the reference format", () => {
