@@ -26,7 +26,7 @@ export const SHARESETS_MINIMUM_APP_VERSION = "0.20.0";
 // so an Item's requirement follows the features it actually uses.
 export const SHARESETS_APP_FEATURES = {
   spatialScope: {
-    minimumAppVersion: null,
+    minimumAppVersion: "0.28.0",
     introducedAfter: "0.27.2",
     uses: (pack) =>
       pack?.items?.some((item) =>

@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-02
+
+### Added
+
+- Spatial Scope shows speaker balance, frequency bands, and centers of energy in Live and File
+  Mode. Switch between Top and 3D views, and adjust the camera through Agent Control.
+
+### Changed
+
+- The PLVS Default Preset uses a compact stereo layout with Spatial Scope beneath Level Meter.
+  The Multichannel Monitoring Sharesets preset also includes Spatial Scope.
+- Level Meter aligns its readouts with the scale and adapts their size to the available space.
+  Spectrum uses the full plot height for its level range.
+- The Windows and macOS tray menus fit their visible items. Panel header actions and tooltips
+  are more consistent, and Live, Dock, and preset notices explain what happened and how to recover.
+- The optional on-device Silero dialogue detector is now v6.3.
+
+### Fixed
+
+- Fixed a Windows deadlock that could occur when enumerating application sources for a Live Mix.
+- Spectrum Max Hold responds to hover on visible contours, including at the plot edges.
+- The tray Source submenu stays open when it moves to fit available space.
+
 ## [0.27.2] - 2026-11-29
 
 ### Added

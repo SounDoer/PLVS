@@ -18,7 +18,7 @@ engineers** on Windows, macOS, and Linux. It keeps your audio's level, shape, an
 work — no DAW routing, no virtual cables, no plugin slots. PLVS **does not process, route, or modify
 audio**.
 
-- **Level Meter, Loudness, Stats, Spectrum, Spectrogram, Vectorscope, Stereo Map, and Waveform** in
+- **Level Meter, Loudness, Stats, Spectrum, Spectrogram, Vectorscope, Stereo Map, Waveform, and Spatial Scope** in
   one arrangeable workspace
 - **System output, individual applications, physical inputs, and saved Live Mixes** with
   configurable channel mapping for metering
