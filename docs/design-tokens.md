@@ -64,6 +64,19 @@ exceptions. Update the affected section when its rule changes.
 
 ---
 
+### Designing a narrow instrument panel
+
+Start with the measurement someone needs to read at a glance. Use that task to decide
+what gets smaller or drops out as the panel narrows:
+
+- **Level Meter:** the bars still show relative channel levels when a number no longer
+  fits. Readouts step down in size together, then hide, so channels stay comparable.
+- **Stats:** the selected metric values are the measurement. Keep each value readable
+  and identifiable by its label. When fewer rows fit vertically, the list scrolls.
+
+For a new instrument, review the narrowest supported layout with the same signal as the
+full-size view. Check whether someone can still answer the question the panel is meant to answer.
+
 ## Architecture
 
 Consume resolved semantic tokens, PLVS component tokens, or the resolved renderer bundle.
