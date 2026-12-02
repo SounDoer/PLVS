@@ -13,7 +13,12 @@ import { errorDetails } from "../lib/errorDetails.js";
 import { formatAudioDeviceLabel } from "@/lib/audioDeviceLabels.js";
 import { isTauri } from "../ipc/env.js";
 import { isLinux, isMacOS, isWindows } from "../lib/platform.js";
-import { compileMixRouting, mixInputs, resolveMixFormat } from "../lib/mixRouting.js";
+import {
+  compileMixRouting,
+  mixInputs,
+  resolveMixFormat,
+  validMixRoles,
+} from "../lib/mixRouting.js";
 import { canSaveSourceMix, isSourceMixId, sourceMixName } from "../lib/sourceMixes.js";
 import { usesTransactionalPersistence } from "../persistence/index.js";
 import { useSourceMixes } from "../hooks/useSourceMixes.js";
@@ -232,7 +237,15 @@ export function SourceProvider({ children }) {
       !captureFormatSignature;
   const captureApplicationUnavailable =
     /^app-[0-9a-f]{32}$/.test(captureDeviceId) &&
-    !captureApplications.some((application) => application.id === captureDeviceId);
+    !captureApplications.some(
+      (application) =>
+        application.id === captureDeviceId &&
+        !(
+          isLinux() &&
+          application.captureRoles !== undefined &&
+          !validMixRoles(application.captureRoles)
+        )
+    );
 
   const selectedSource = useMemo(() => {
     if (!isTauri()) return null;

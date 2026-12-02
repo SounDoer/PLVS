@@ -173,3 +173,30 @@ it("ends a Linux preview when Follow Output changes after the App has already na
   expect(result.current.mixPreviewActive).toBe(false);
   expect(result.current.captureRuntimeDeviceId).toBe("default");
 });
+
+it("waits for a listed standalone Linux App with no usable layout and recovers on valid roles", () => {
+  data.linux = true;
+  data.requestedId = sourceId;
+  data.applications = [{ id: sourceId, captureRoles: [] }];
+  const { result, rerender } = renderHook(() => useSource(), { wrapper });
+  expect(result.current.captureApplicationUnavailable).toBe(true);
+  data.applications = [{ id: sourceId, captureRoles: ["L", "R"] }];
+  rerender();
+  expect(result.current.captureApplicationUnavailable).toBe(false);
+});
+it("expires a Linux preview when default output refreshes before App inventory", () => {
+  data.linux = true;
+  data.applications = [
+    { id: sourceId, captureRoles: ["L", "R", "C", "LFE", "Lb", "Rb", "Ls", "Rs"] },
+  ];
+  data.defaultOutputReference = { referenceRoles: ["L", "R", "C", "LFE", "Lb", "Rb", "Ls", "Rs"] };
+  data.draft = { ...newMix, format: "follow", routes: { [sourceId]: { L: "Lb" } } };
+  const { result, rerender } = renderHook(() => useSource(), { wrapper });
+  expect(result.current.mixPreviewActive).toBe(true);
+  data.defaultOutputReference = { referenceRoles: ["L", "R"] };
+  rerender();
+  expect(result.current.mixPreviewActive).toBe(false);
+  data.applications = [{ id: sourceId, captureRoles: ["L", "R"] }];
+  rerender();
+  expect(result.current.mixPreviewActive).toBe(false);
+});

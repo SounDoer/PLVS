@@ -260,12 +260,24 @@ fn playback_roles(map: &channelmap::Map) -> Vec<String> {
   super::source_layout::pulse_roles(&map.get().iter().map(|p| *p as u32).collect::<Vec<_>>())
 }
 
-fn application_roles(playback: &[Playback], id: &str) -> Vec<String> {
-  let present: Vec<_> = playback
+fn application_positions(playback: &[Playback], id: &str) -> Vec<channelmap::Position> {
+  let mut positions: Vec<_> = playback
     .iter()
     .filter(|row| row.id == id)
-    .flat_map(|row| playback_roles(&row.map))
+    .flat_map(|row| row.map.get().iter().copied())
     .collect();
+  positions.sort_unstable_by_key(|position| *position as u32);
+  positions.dedup();
+  positions
+}
+
+fn application_roles(playback: &[Playback], id: &str) -> Vec<String> {
+  let present = super::source_layout::pulse_roles(
+    &application_positions(playback, id)
+      .iter()
+      .map(|p| *p as u32)
+      .collect::<Vec<_>>(),
+  );
   // A stable role order lets streams with different native orders share one application.
   let roles: Vec<_> = crate::dsp::channel_layouts::roles()
     .iter()
@@ -280,8 +292,14 @@ fn application_roles(playback: &[Playback], id: &str) -> Vec<String> {
     .map_or(roles.clone(), |layout| layout.roles.clone())
 }
 
-fn application_indices(roles: &[String], playback: &Playback) -> Vec<Option<usize>> {
-  let source = playback_roles(&playback.map);
+fn application_indices(
+  roles: &[String],
+  positions: &[channelmap::Position],
+  playback: &Playback,
+) -> Vec<Option<usize>> {
+  // Resolve rear/side aliases once across every stream belonging to this App.
+  let source =
+    super::source_layout::pulse_roles(&positions.iter().map(|p| *p as u32).collect::<Vec<_>>());
   roles
     .iter()
     .map(|role| {
@@ -289,7 +307,10 @@ fn application_indices(roles: &[String], playback: &Playback) -> Vec<Option<usiz
         .iter()
         .position(|native| native == role)
         .and_then(|i| {
-          let position = playback.map.get()[i];
+          let position = positions[i];
+          if !playback.map.get().contains(&position) {
+            return None;
+          }
           playback
             .monitor_map
             .get()
@@ -521,6 +542,7 @@ fn capture_application(member: &Member<'_>, id: &str) -> Result<(), String> {
     return Err("The Mix application has no playback streams.".into());
   }
   let roles = application_roles(&initial, id);
+  let positions = application_positions(&initial, id);
   let layout_matches = member.application_roles.map_or_else(
     || roles == ["L", "R"] && member.routes.len() == 2,
     |expected| expected == roles.as_slice(),
@@ -551,7 +573,7 @@ fn capture_application(member: &Member<'_>, id: &str) -> Result<(), String> {
   while !stopped() {
     server.pump()?;
     for (target, recorder) in initial.iter().zip(&mut recordings) {
-      let indices = application_indices(&roles, target);
+      let indices = application_indices(&roles, &positions, target);
       while let Some((start, frames)) = recorder.read(member)? {
         activity = Instant::now();
         let routed = frames
@@ -728,7 +750,7 @@ mod tests {
     stereo.monitor_map = wide.map;
     let roles = application_roles(&[wide], "app");
     assert_eq!(
-      application_indices(&roles, &stereo),
+      application_indices(&roles, stereo.monitor_map.get(), &stereo),
       [Some(0), Some(1), None, None, None, None, None, None]
     );
   }
@@ -756,7 +778,7 @@ mod tests {
     let roles = application_roles(&[playback("app", source.map.get())], "app");
     assert_eq!(roles, ["L", "R", "C", "LFE", "Ls", "Rs"]);
     assert_eq!(
-      application_indices(&roles, &source),
+      application_indices(&roles, source.map.get(), &source),
       [Some(0), Some(1), Some(2), Some(3), Some(4), Some(5)]
     );
   }
@@ -780,6 +802,58 @@ mod tests {
     assert_eq!(
       rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
       ["healthy", "other"]
+    );
+  }
+  #[test]
+  fn mixed_five_one_and_seven_one_streams_share_rear_and_side_aliases() {
+    use channelmap::Position::*;
+    let mut five = playback(
+      "app",
+      &[FrontLeft, FrontRight, FrontCenter, Lfe, RearLeft, RearRight],
+    );
+    let seven = playback(
+      "app",
+      &[
+        FrontLeft,
+        FrontRight,
+        FrontCenter,
+        Lfe,
+        RearLeft,
+        RearRight,
+        SideLeft,
+        SideRight,
+      ],
+    );
+    five.monitor_map = seven.map;
+    let streams = [five, seven];
+    let positions = application_positions(&streams, "app");
+    let roles = application_roles(&streams, "app");
+    assert_eq!(roles, ["L", "R", "C", "LFE", "Lb", "Rb", "Ls", "Rs"]);
+    assert_eq!(
+      application_indices(&roles, &positions, &streams[0]),
+      [
+        Some(0),
+        Some(1),
+        Some(2),
+        Some(3),
+        Some(4),
+        Some(5),
+        None,
+        None
+      ]
+    );
+    assert_eq!(
+      application_indices(&roles, &positions, &streams[1]),
+      [
+        Some(0),
+        Some(1),
+        Some(2),
+        Some(3),
+        Some(4),
+        Some(5),
+        Some(6),
+        Some(7)
+      ]
     );
   }
 }

@@ -134,6 +134,19 @@ export function mixApplicationCaptureRoles(defaultReference, application = undef
   return applicationCaptureRolesForCount(isWindows() ? defaultReference?.channelCount : 2);
 }
 
+// Observed roles may be shared across Mixes; saved fallback roles belong to this Mix only.
+export function mixApplicationRoles(mix, id, applications = []) {
+  const live = applications.find((app) => app.id === id)?.captureRoles;
+  const saved = mix.applicationRoles?.[id];
+  if (!validMixRoles(live) && !isWindows() && isLinux()) {
+    if (validMixRoles(saved)) return saved;
+    // Saved Linux Mixes predating role persistence had an implicit L/R member plan.
+    // Keep that unavailable member's plan so healthy members can still run.
+    if (mix.id) return ["L", "R"];
+  }
+  return live ?? saved;
+}
+
 export function mixRoutingSources(mix, outputs, defaultReference = undefined, applications = []) {
   const sources = [
     ...mixInputs(mix).map(({ id, label, channels }) => ({
@@ -146,12 +159,7 @@ export function mixRoutingSources(mix, outputs, defaultReference = undefined, ap
       })),
     })),
     ...mix.members.map(({ id, label }) => {
-      const liveRoles = applications.find((app) => app.id === id)?.captureRoles;
-      const savedRoles = mix.applicationRoles?.[id];
-      const captureRoles =
-        isLinux() && !isWindows() && !validMixRoles(liveRoles) && validMixRoles(savedRoles)
-          ? savedRoles
-          : (liveRoles ?? savedRoles);
+      const captureRoles = mixApplicationRoles(mix, id, applications);
       const applicationRoles = mixApplicationCaptureRoles(defaultReference, { captureRoles });
       return {
         id,

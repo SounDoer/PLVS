@@ -85,6 +85,8 @@ Meter one running audio application instead of the complete system mix.
   application's helper processes with it, and follows the output those processes use.
 - **Linux** lists applications with playback streams on PulseAudio or PipeWire's PulseAudio
   server. A program that closes all of its playback streams disappears until it reconnects.
+  During active standalone capture, an App that loses its usable channel map waits for a supported
+  layout to return.
 
 If a selected application disappears while Live is active, PLVS waits for the same application
 to return. Sources, the Tray and Status show **Selected Application Unavailable**. Capture starts a

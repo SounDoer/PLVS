@@ -1,10 +1,14 @@
 /** @vitest-environment jsdom */
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { useSourceMixes } from "./useSourceMixes.js";
 import { compileMixRouting } from "../lib/mixRouting.js";
 
-const store = vi.hoisted(() => ({ read: vi.fn(), subscribe: vi.fn(() => () => {}) }));
+const store = vi.hoisted(() => ({
+  read: vi.fn(),
+  persist: vi.fn(),
+  subscribe: vi.fn(() => () => {}),
+}));
 vi.mock("../persistence/index.js", () => ({ sourceMixesStore: store }));
 vi.mock("./BlockingEditorsContext.jsx", () => ({ useBlockingEditor: vi.fn() }));
 vi.mock("../lib/platform.js", () => ({ isLinux: () => true, isWindows: () => false }));
@@ -21,7 +25,12 @@ const mix = {
   ],
   applicationRoles: { [wide]: roles, [stereo]: ["L", "R"] },
 };
-beforeEach(() => store.read.mockReturnValue({ list: [mix] }));
+beforeEach(() => {
+  store.read.mockReturnValue({ list: [mix] });
+  store.persist.mockImplementation(async (next) => {
+    store.read.mockReturnValue(next);
+  });
+});
 function mount(applications) {
   return renderHook(
     ({ apps }) =>
@@ -51,5 +60,43 @@ it("prefers the latest observed layout over older persisted roles during an unus
 });
 it("restores saved roles for an unusable App on a fresh owner", () => {
   const { result } = mount([{ id: wide, captureRoles: [] }]);
-  expect(result.current.routingApplications[0].captureRoles).toEqual(roles);
+  expect(result.current.routingApplications[0].captureRoles).toEqual([]);
+  expect(
+    compileMixRouting(mix, [], null, result.current.routingApplications)?.routes[wide]
+  ).toHaveLength(8);
+});
+
+it("keeps saved fallbacks per Mix and never caches them as observed roles", async () => {
+  const first = { ...mix, applicationRoles: { [wide]: ["L", "R"] } };
+  const second = {
+    ...mix,
+    id: "mix-00000000-0000-0000-0000-000000000002",
+    routes: { [wide]: { Lb: "Ltr" } },
+  };
+  store.read.mockReturnValue({ list: [first, second] });
+  const { result } = mount([{ id: wide, captureRoles: [] }]);
+  expect(result.current.routingApplications[0].captureRoles).toEqual([]);
+  expect(
+    compileMixRouting(first, [], null, result.current.routingApplications)?.routes[wide]
+  ).toHaveLength(2);
+  expect(
+    compileMixRouting(second, [], null, result.current.routingApplications)?.routes[wide][4]
+  ).toEqual([[10, 1]]);
+  act(() => result.current.open(result.current.list[1]));
+  await act(async () => {
+    await result.current.save();
+  });
+  expect(store.read().list[1].applicationRoles[wide]).toEqual(roles);
+});
+it("keeps implicit Stereo routes for a legacy saved member with no observed layout", () => {
+  const legacy = { ...mix, applicationRoles: undefined };
+  const plan = compileMixRouting(legacy, [], null, [
+    { id: wide, captureRoles: [] },
+    { id: stereo, captureRoles: ["L", "R"] },
+  ]);
+  expect(plan?.routes[wide]).toEqual([[[0, 1]], [[1, 1]]]);
+  expect(plan?.routes[stereo]).toEqual([[[0, 1]], [[1, 1]]]);
+  expect(
+    compileMixRouting({ ...legacy, id: null }, [], null, [{ id: wide, captureRoles: [] }])
+  ).toBeNull();
 });

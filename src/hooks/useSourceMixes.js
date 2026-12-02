@@ -4,6 +4,7 @@ import { canSaveSourceMix, readSourceMixes, sourceMixName } from "../lib/sourceM
 import {
   MIX_AUTO_VERSION,
   mixInputs,
+  mixApplicationRoles,
   validMixRoles,
   withMixLaneDestination,
 } from "../lib/mixRouting.js";
@@ -28,7 +29,7 @@ export function useSourceMixes({ supported, onSelect, onError, applications = []
       const liveRoles = live?.captureRoles;
       const captureRoles =
         liveRoles !== undefined && !validMixRoles(liveRoles) && isLinux()
-          ? (previousRoles.get(id) ?? mix.applicationRoles?.[id])
+          ? previousRoles.get(id)
           : (liveRoles ?? previousRoles.get(id));
       if (!captureRoles) continue;
       retainedRoles.set(id, captureRoles);
@@ -142,9 +143,7 @@ export function useSourceMixes({ supported, onSelect, onError, applications = []
       }
       const applicationRoles = Object.fromEntries(
         draft.members.flatMap(({ id }) => {
-          const roles =
-            routingApplications.find((app) => app.id === id)?.captureRoles ??
-            draft.applicationRoles?.[id];
+          const roles = mixApplicationRoles(draft, id, routingApplications);
           return validMixRoles(roles) ? [[id, roles]] : [];
         })
       );

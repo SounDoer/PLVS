@@ -979,10 +979,12 @@ Standalone App and Mix capture share the same role plan: the union of named play
 retained by their sink monitors, in standard layout order where possible. The monitor reads the
 full sink map with channel remixing disabled, then projects only the App roles; requesting a narrower
 record map can deliver no PCM on pipewire-pulse. This keeps a Stereo App at L/R on a 7.1 sink.
-PCM indices follow retained Pulse positions, since rear-only 5.1 and 7.1 maps can give the
-same physical position different role aliases. Monitor lookup failures discard only the affected
+PCM indices follow retained Pulse positions. Rear/side aliases are resolved across all retained
+positions in an App, so mixed 5.1 and 7.1 streams cannot alias rear tracks onto side tracks. Monitor lookup failures discard only the affected
 playback stream; capture workers query only their own App. Temporarily unusable App maps retain
 last verified routing so other members continue while that member waits for a usable monitor.
+Only observed roles enter the shared App cache. Saved roles and legacy implicit Stereo fallbacks
+are resolved per Mix, so one Mix cannot overwrite another Mix's saved layout.
 The compiled Linux routing plan carries per-App role lists, checked by capture workers before
 routing. Inventory changes invalidate the plan even when the channel count is unchanged. Previous App previews are recompiled against current source
 and output roles because Pulse stream moves and output inventory updates can arrive in either order. Destination

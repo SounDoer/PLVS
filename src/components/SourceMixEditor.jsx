@@ -17,6 +17,7 @@ import {
   compileMixRouting,
   resolveMixFormat,
   mixInputs,
+  mixApplicationRoles,
   mixRoutingSources,
 } from "../lib/mixRouting.js";
 import {
@@ -359,7 +360,7 @@ export function SourceMixEditor({
           routingApplications: [
             ...routingApplications.map((app) => ({
               ...app,
-              captureRoles: app.captureRoles ?? draft.applicationRoles?.[app.id],
+              captureRoles: mixApplicationRoles(draft, app.id, routingApplications),
             })),
             ...Object.entries(draft.applicationRoles ?? {})
               .filter(([id]) => !routingApplications.some((app) => app.id === id))
