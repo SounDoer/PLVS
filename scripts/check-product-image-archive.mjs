@@ -47,28 +47,32 @@ async function read(url, options) {
 }
 
 export async function detectProductImages(request = read) {
-  const [marker, readme, readmeHead] = await Promise.all([
-    request(new URL("publication.json", WEBSITE_URL), {
-      headers: { "Cache-Control": "no-cache" },
-    }).then((response) => response.json()),
-    request(raw(PRODUCT, "main", "README.md")).then((response) => response.text()),
-    request("https://api.github.com/repos/" + SITE + "/commits/main").then((response) =>
-      response.json()
-    ),
-  ]);
-  const live = validateWebsiteMarker(marker, PRODUCT);
-  if (live.siteRepository !== SITE) throw new Error("Unexpected production website repository.");
-  if (!readme.includes(image("main"))) throw new Error("The README hero reference changed.");
-  const placements = [
-    {
-      placement: "website",
-      sourceCommit: live.siteSourceSha,
-      publicUrl: new URL("assets/landing-hero.webp", WEBSITE_URL).href,
-    },
-    { placement: "readme", sourceCommit: readmeHead.sha, publicUrl: image("main") },
-  ];
-  return Promise.all(
-    placements.map(async ({ placement, sourceCommit, publicUrl }) => {
+  async function source(placement) {
+    if (placement === "website") {
+      const marker = await request(new URL("publication.json", WEBSITE_URL), {
+        headers: { "Cache-Control": "no-cache" },
+      }).then((response) => response.json());
+      const live = validateWebsiteMarker(marker, PRODUCT);
+      if (live.siteRepository !== SITE)
+        throw new Error("Unexpected production website repository.");
+      return {
+        sourceCommit: live.siteSourceSha,
+        publicUrl: new URL("assets/landing-hero.webp", WEBSITE_URL).href,
+      };
+    }
+    const [readme, head] = await Promise.all([
+      request(raw(PRODUCT, "main", "README.md")).then((response) => response.text()),
+      request("https://api.github.com/repos/" + SITE + "/commits/main").then((response) =>
+        response.json()
+      ),
+    ]);
+    if (!readme.includes(image("main"))) throw new Error("The README hero reference changed.");
+    return { sourceCommit: head.sha, publicUrl: image("main"), head };
+  }
+  const placements = ["website", "readme"];
+  const results = await Promise.allSettled(
+    placements.map(async (placement) => {
+      const { sourceCommit, publicUrl, head } = await source(placement);
       if (!/^[a-f0-9]{40}$/.test(sourceCommit)) throw new Error("Invalid site source revision.");
       const [metaResponse, pngResponse, webpResponse, liveResponse] = await Promise.all([
         request(raw(SITE, sourceCommit, "website/assets/raw/landing-hero.json")),
@@ -94,11 +98,10 @@ export async function detectProductImages(request = read) {
         );
       }
       const { commit } =
-        sourceCommit === readmeHead.sha
-          ? readmeHead
-          : await request("https://api.github.com/repos/" + SITE + "/commits/" + sourceCommit).then(
-              (response) => response.json()
-            );
+        head ??
+        (await request("https://api.github.com/repos/" + SITE + "/commits/" + sourceCommit).then(
+          (response) => response.json()
+        ));
       const sourceDate = new Date(commit.author.date).toLocaleDateString("sv-SE", {
         timeZone: "Asia/Shanghai",
       });
@@ -112,6 +115,13 @@ export async function detectProductImages(request = read) {
       return { placement, scene, sourceCommit, sourceDate, pngSha256, webpSha256 };
     })
   );
+  const observed = [],
+    errors = [];
+  for (const [i, result] of results.entries()) {
+    if (result.status === "fulfilled") observed.push(result.value);
+    else errors.push(placements[i] + ": " + result.reason.message);
+  }
+  return { observed, errors };
 }
 
 export function archiveCandidates(observed, recorded = []) {
@@ -126,12 +136,23 @@ export function archiveCandidates(observed, recorded = []) {
 }
 
 const marker = (candidate) => "<!-- plvs-hero-pair:" + JSON.stringify(candidate) + " -->";
-const parseRecorded = (comments) =>
-  comments.flatMap(({ user, body }) => {
-    if (user?.login !== "github-actions[bot]" || typeof body !== "string") return [];
-    const match = /^<!-- plvs-hero-pair:(.+) -->$/m.exec(body);
-    return match ? [JSON.parse(match[1])] : [];
-  });
+const placementMarker = (items) => "<!-- plvs-hero-placements:" + JSON.stringify(items) + " -->";
+function queueHistory(comments) {
+  const recorded = [];
+  const latest = new Map();
+  for (const { user, body } of comments) {
+    if (user?.login !== "github-actions[bot]" || typeof body !== "string") continue;
+    const pair = /^<!-- plvs-hero-pair:(.+) -->$/m.exec(body);
+    if (pair) {
+      const item = JSON.parse(pair[1]);
+      recorded.push(item);
+      latest.set(item.placement, item);
+    }
+    const placements = /^<!-- plvs-hero-placements:(.+) -->$/m.exec(body);
+    if (placements) for (const item of JSON.parse(placements[1])) latest.set(item.placement, item);
+  }
+  return { recorded, latest };
+}
 
 export async function notify(observed, token, request = read) {
   const base = "https://api.github.com/repos/" + PRODUCT + "/issues";
@@ -168,9 +189,21 @@ export async function notify(observed, token, request = read) {
     for await (const comment of pages(base + "/" + issue.number + "/comments?sort=created"))
       comments.push(comment);
   }
-  const recorded = parseRecorded(comments);
+  const { recorded, latest } = queueHistory(comments);
   const pending = archiveCandidates(observed, recorded);
-  if (!pending.length) return 0;
+  // Placement history also advances when a previously queued pair is reused or restored.
+  const changes = observed.filter((item) => {
+    const prior = latest.get(item.placement);
+    return !prior || key(prior) !== key(item);
+  });
+  if (!pending.length) {
+    if (issue && changes.length)
+      await api(base + "/" + issue.number + "/comments", "POST", {
+        body:
+          placementMarker(changes) + "\nVerified placement update. No new image pair to archive.",
+      });
+    return 0;
+  }
   issue ??= await api(base, "POST", {
     title: TITLE,
     assignees: ["SounDoer"],
@@ -183,10 +216,19 @@ export async function notify(observed, token, request = read) {
   });
   if (issue.state === "closed") await api(base + "/" + issue.number, "PATCH", { state: "open" });
   for (const item of pending) {
-    const last = recorded.findLast((candidate) => candidate.placement === item.placement);
+    const last = latest.get(item.placement);
     const previous = last?.sourceCommit ?? PREVIOUS[item.placement];
     const body = [
       marker(item),
+      // Only acknowledge placements after their own pair is queued, including on partial retries.
+      placementMarker(
+        changes.filter(
+          (change) =>
+            key(change) === key(item) ||
+            recorded.some((prior) => key(prior) === key(change)) ||
+            BASELINE.has(key(change))
+        )
+      ),
       "### New " + item.placement + " hero",
       "[Previous image](" + image(previous) + ") · [New image](" + image(item.sourceCommit) + ")",
       "[Source commit](https://github.com/" + SITE + "/commit/" + item.sourceCommit + ")",
@@ -206,10 +248,11 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       throw new Error("Expected --notify or no arguments.");
     if (args.length && !process.env.GH_TOKEN)
       throw new Error("GH_TOKEN is required to update the queue.");
-    const observed = await detectProductImages();
-    if (args.length)
+    const { observed, errors } = await detectProductImages();
+    if (args.length && observed.length)
       console.log("Queued image pairs: " + (await notify(observed, process.env.GH_TOKEN)));
     else console.log(JSON.stringify({ observed, pending: archiveCandidates(observed) }, null, 2));
+    if (errors.length) throw new Error(errors.join("\n"));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

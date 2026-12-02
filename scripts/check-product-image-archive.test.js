@@ -40,7 +40,8 @@ function publication({ liveImage = webp } = {}) {
           "/main/website/assets/landing-hero.webp"
       );
     }
-    if (path.endsWith("/commits/main")) return Response.json(head);
+    if (path.endsWith("/commits/main") || path.endsWith("/commits/" + sha))
+      return Response.json(head);
     if (path.endsWith("/landing-hero.json")) {
       return Response.json({ fixture: "stereo", rawSha256: hash(png), sha256: hash(webp) });
     }
@@ -53,16 +54,28 @@ function publication({ liveImage = webp } = {}) {
 
 describe("Product image archive queue", () => {
   it("pins both published placements and deduplicates matching image pairs", async () => {
-    const observed = await detectProductImages(publication());
+    const { observed, errors } = await detectProductImages(publication());
+    expect(errors).toEqual([]);
     expect(observed).toEqual([record, { ...record, placement: "readme" }]);
     expect(archiveCandidates(observed)).toEqual([record]);
     expect(archiveCandidates(observed, [record])).toEqual([]);
   });
 
   it("does not queue a site image when live bytes disagree with the publication marker", async () => {
-    await expect(detectProductImages(publication({ liveImage: "old image" }))).rejects.toThrow(
-      "disagrees with the pinned website image"
+    const { observed, errors } = await detectProductImages(publication({ liveImage: "old image" }));
+    expect(observed).toEqual([{ ...record, placement: "readme" }]);
+    expect(errors).toEqual([expect.stringContaining("disagrees with the pinned website image")]);
+  });
+
+  it("keeps a verified website hero when the README CDN lags", async () => {
+    const read = publication();
+    const { observed, errors } = await detectProductImages((url) =>
+      new URL(url).pathname.endsWith("/main/website/assets/landing-hero.webp")
+        ? Promise.resolve(new Response("stale README image"))
+        : read(url)
     );
+    expect(observed).toEqual([record]);
+    expect(errors).toEqual([expect.stringContaining("disagrees with the pinned readme image")]);
   });
 
   it("reopens the existing issue, posts once and preserves the existing issue body", async () => {
@@ -83,11 +96,22 @@ describe("Product image archive queue", () => {
       if (method === "POST") comments.push({ ...JSON.parse(body), user: issue.user });
       return Response.json({});
     }
-    expect(await notify([record], "fake-token", api)).toBe(1);
+    expect(await notify([record, { ...record, placement: "readme" }], "fake-token", api)).toBe(1);
     expect(await notify([record], "fake-token", api)).toBe(0);
     expect(mutations).toEqual([
       ["PATCH", { state: "open" }],
       ["POST", { body: expect.stringContaining(JSON.stringify(record)) }],
     ]);
+    const next = {
+      ...record,
+      placement: "readme",
+      sourceCommit: "2".repeat(40),
+      pngSha256: hash("next"),
+    };
+    expect(await notify([next], "fake-token", api)).toBe(1);
+    expect(comments.at(-1).body).toContain("/" + sha + "/website/assets/landing-hero.webp)");
+    expect(await notify([{ ...record, placement: "readme" }], "fake-token", api)).toBe(0);
+    expect(await notify([{ ...next, pngSha256: hash("third") }], "fake-token", api)).toBe(1);
+    expect(comments.at(-1).body).toContain("/" + sha + "/website/assets/landing-hero.webp)");
   });
 });

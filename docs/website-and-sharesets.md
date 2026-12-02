@@ -144,7 +144,7 @@ hero changes independently and should be archived before the next deployment, ru
 The check reads the live publication marker, pins the README image to the website repository's
 current commit, and compares the public WebPs with the pinned sources and their PNG hashes. It
 records each new image pair once in the **Product image archive queue** GitHub Issue and reopens that
-Issue when new work arrives. The two pairs in the initial Promo batch form its starting baseline.
+Issue when new work arrives. Each placement is verified independently. A failed check still reports an error after queuing verified pairs from the other placement. Placement records preserve each hero comparison when both placements use the same pair or restore a previously archived image. The two pairs in the initial Promo batch form its starting baseline.
 
 For an accepted candidate, save the JSON from its Issue comment and run the Promo hero importer.
 Record the submitted Perforce changelist in the Issue, or record the reason for skipping the pair.
