@@ -10,11 +10,8 @@ Chromium. The same command reproduces the same pixels on any supported machine; 
 display scaling or idle machine is involved. The homepage hero is
 `website/assets/landing-hero.webp`.
 
-The README header is a separate collage of these screenshots (hero, Dock, Themes, Loudness
-Profiles and Presets), published as `assets/plvs-collage.png` in the `SounDoer/SounDoer` profile
-repository and shared by the profile README. Maintainers render it from the
-`profile-collage-20261114` project in PLVS-Promo; after the homepage screenshots change, render it
-again and replace that file.
+The PLVS and SounDoer profile READMEs both reference the full-size homepage WebP directly from
+the PLVS-Website main branch. Update that asset to refresh both GitHub headers.
 
 What the images are: real PLVS panels and real measurements of real audio, at a fixed moment.
 What they are not: screenshots of a running app. Window chrome, OS fonts and LIVE scheduling are
