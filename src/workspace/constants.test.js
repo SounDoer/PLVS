@@ -83,7 +83,11 @@ describe("stereo map registration", () => {
       id: "stereo-map",
       moduleId: "stereo-map",
     });
-    expect(DEFAULT_WORKSPACE_STATE.panelOrder).toEqual([...ALL_MODULE_IDS, "stereo-map"]);
+    expect(DEFAULT_WORKSPACE_STATE.panelOrder).toEqual([
+      ...ALL_MODULE_IDS,
+      "stereo-map",
+      "spatial-scope",
+    ]);
   });
 });
 
@@ -93,9 +97,14 @@ describe("first-run workspace", () => {
     expect(DEFAULT_WORKSPACE_STATE.tree).toEqual({
       type: "split",
       direction: "h",
-      sizes: [0.157, null, 0.165],
+      sizes: [0.27, null, 0.16],
       children: [
-        leaf("levelMeter"),
+        {
+          type: "split",
+          direction: "v",
+          sizes: [null, null],
+          children: [leaf("levelMeter"), leaf("spatial-scope")],
+        },
         {
           type: "split",
           direction: "v",
@@ -105,7 +114,7 @@ describe("first-run workspace", () => {
               type: "split",
               direction: "h",
               sizes: [null, null],
-              children: [leaf("loudness"), leaf("waveform")],
+              children: [leaf("waveform"), leaf("loudness")],
             },
             leaf("spectrogram"),
             leaf("spectrum"),

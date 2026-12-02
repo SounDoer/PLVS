@@ -28,7 +28,13 @@ describe("PLVS Default Preset product source", () => {
       dock: { enabled: false },
       loudnessProfile: { dependencyId: "default" },
     });
-    expect(portable.workspace.panels).toHaveLength(8);
+    expect(portable.workspace.panels).toHaveLength(9);
+    expect(portable.workspace.panels).toContainEqual(
+      expect.objectContaining({
+        moduleId: "spatial-scope",
+        controls: expect.objectContaining({ frequencyBands: true, energyCenters: true }),
+      })
+    );
   });
 
   it("can bind the same content to the starter Profile's local ID", () => {

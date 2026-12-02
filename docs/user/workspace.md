@@ -1,6 +1,8 @@
 # Workspace
 
-Arrange panels into the layout your session needs.
+The PLVS Default Preset splits the left column evenly between Level Meter above and Spatial Scope
+below, with Energy Centers and Frequency Bands enabled. Waveform and Loudness sit side by side at
+the top of the middle column. Arrange panels into the layout your session needs.
 
 ## Multiple workbenches
 

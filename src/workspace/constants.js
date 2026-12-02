@@ -16,28 +16,34 @@ export const ALL_MODULE_IDS = [
   "waveform",
 ];
 
-/// The first-run panels: the seven original modules plus Stereo Map. Stereo Map stays out of
-/// ALL_MODULE_IDS; it only joins the default layout.
+// First-run layout includes both spatial views alongside the original seven modules.
 /** @type {ModuleId[]} */
-const DEFAULT_MODULE_IDS = [...ALL_MODULE_IDS, "stereo-map"];
+const DEFAULT_MODULE_IDS = [...ALL_MODULE_IDS, "stereo-map", "spatial-scope"];
 
 // ---------------------------------------------------------------------------
 // Default tree, hand-tuned at 1280x800 logical
 // (https://github.com/SounDoer/PLVS/blob/39a710db60eca7d478627d9e24806a45b10c0ba6/docs/history/specs/2026-09-14-first-run-defaults-design.md):
-//   H[ leaf(levelMeter)
-//    | V[ H[ leaf(loudness) | leaf(waveform) ] | leaf(spectrogram) | leaf(spectrum) | leaf(stereo-map) ]
+//   H[ V[ leaf(levelMeter) | leaf(spatial-scope) ]
+//    | V[ H[ leaf(waveform) | leaf(loudness) ] | leaf(spectrogram) | leaf(spectrum) | leaf(stereo-map) ]
 //    | V[ leaf(stats) | leaf(vectorscope) ] ]
-// The fractions give whole pixels at that size: Level Meter 200 and the right column 210 of the
-// 1264 px left after two dividers, Stats 460 of the 708 px left after one.
+// The three columns share the available width in a 27:57:16 ratio.
 // ---------------------------------------------------------------------------
 
 /** @type {TreeNode} */
 export const DEFAULT_TREE = {
   type: "split",
   direction: "h",
-  sizes: [0.157, null, 0.165],
+  sizes: [0.27, null, 0.16],
   children: [
-    { type: "leaf", tabs: ["levelMeter"], activeTab: "levelMeter" },
+    {
+      type: "split",
+      direction: "v",
+      sizes: [null, null],
+      children: [
+        { type: "leaf", tabs: ["levelMeter"], activeTab: "levelMeter" },
+        { type: "leaf", tabs: ["spatial-scope"], activeTab: "spatial-scope" },
+      ],
+    },
     {
       type: "split",
       direction: "v",
@@ -48,8 +54,8 @@ export const DEFAULT_TREE = {
           direction: "h",
           sizes: [null, null],
           children: [
-            { type: "leaf", tabs: ["loudness"], activeTab: "loudness" },
             { type: "leaf", tabs: ["waveform"], activeTab: "waveform" },
+            { type: "leaf", tabs: ["loudness"], activeTab: "loudness" },
           ],
         },
         { type: "leaf", tabs: ["spectrogram"], activeTab: "spectrogram" },
@@ -88,6 +94,7 @@ const FIRST_RUN_PANEL_CONTROLS = {
   vectorscope: { vectorscopeMode: "polarLevel", vectorscopePolarLevelMaxHold: true },
   spectrum: { spectrumView: "ms", spectrumMaxMode: "decay", spectrumYMinDb: -84 },
   waveform: { waveformFrequencyColor: true, waveformCentroid: true },
+  "spatial-scope": { spatialScopeFrequencyBands: true, spatialScopeEnergyCenters: true },
 };
 
 export const DEFAULT_PANEL_CONTROLS_BY_ID = normalizePanelControlsById(
