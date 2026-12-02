@@ -418,6 +418,9 @@ On Linux, a standalone App worker makes one native binding attempt per measureme
 After that attempt ends it stays unavailable until the frontend replaces the session; Mix members
 continue to rebind independently. Initial unavailable status blocks queued PCM until readiness,
 so the startup grace cannot publish a frame from a binding that has already failed.
+Standalone capture drains partial startup buffers until every App recorder is Ready, then
+forwards only subsequent PCM to the native meter. It resolves the selected App monitor
+without requiring a usable default output.
 
 Multichannel detection uses the versioned `center-priority-fallback-v1` policy. Each non-LFE
 channel has independent detector state, so opposite phase and an LFE-heavy mix cannot cancel or

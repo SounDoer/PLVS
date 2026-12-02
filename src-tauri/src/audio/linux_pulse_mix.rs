@@ -476,7 +476,7 @@ fn ticks_to_frames(ticks: u64) -> u64 {
 fn capture(member: Member<'_>, retry: bool) {
   while !member.stopped() {
     let result = match &member.source {
-      Source::Application(id) => capture_application(&member, id),
+      Source::Application(id) => capture_application(&member, id, !retry),
       Source::Input(input) => capture_device(&member, &input.id, None, &input.channels),
       Source::Output(id, roles) => capture_device(&member, id, Some(roles), &[]),
     };
@@ -551,7 +551,11 @@ fn has_monitored_roles(row: &Playback) -> bool {
     .any(|role| role != "generic")
 }
 
-fn capture_application(member: &Member<'_>, id: &str) -> Result<(), String> {
+fn capture_application(
+  member: &Member<'_>,
+  id: &str,
+  complete_binding: bool,
+) -> Result<(), String> {
   let stopped = || member.stopped();
   let mut server = Server::open(&stopped)?;
   let targets = |server: &mut Server| {
@@ -607,12 +611,22 @@ fn capture_application(member: &Member<'_>, id: &str) -> Result<(), String> {
   }
   let mut interval = Instant::now();
   let mut activity = Instant::now();
+  let mut was_ready = false;
   while !stopped() {
     server.pump()?;
+    let ready = recordings
+      .iter()
+      .all(|stream| stream.stream.get_state() == stream::State::Ready);
+    let publish = !complete_binding || (was_ready && ready);
     for (target, recorder) in initial.iter().zip(&mut recordings) {
       let indices = application_indices(&roles, &positions, target);
       while let Some((start, frames)) = recorder.read(member)? {
         activity = Instant::now();
+        // Drain pre-binding buffers without feeding native accumulators. The first
+        // completely ready iteration also drains so earlier partial audio cannot leak.
+        if !publish {
+          continue;
+        }
         let routed = frames
           .chunks_exact(recorder.channels)
           .map(|frame| member.project(indices.iter().map(|index| index.map_or(0.0, |i| frame[i]))))
@@ -620,11 +634,8 @@ fn capture_application(member: &Member<'_>, id: &str) -> Result<(), String> {
         member.send(Some(target.index), frames_to_ticks(start), None, routed);
       }
     }
-    member.set_ready(
-      recordings
-        .iter()
-        .all(|stream| stream.stream.get_state() == stream::State::Ready),
-    );
+    was_ready = ready;
+    member.set_ready(ready);
     if interval.elapsed() >= Duration::from_millis(500) {
       interval = Instant::now();
       let current = targets(&mut server)?;

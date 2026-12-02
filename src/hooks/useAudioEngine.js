@@ -356,8 +356,8 @@ export function useAudioEngine({
         if (!mounted) return;
         if (isTauri()) {
           const applicationId = /^app-[0-9a-f]{32}$/.test(captureDeviceId) ? captureDeviceId : null;
-          // Core Audio resolves the application render stream and reports its rate in frames.
-          const nativeAppFormat = applicationId && isMacOS();
+          // These backends resolve the App stream without consulting the default output.
+          const nativeAppFormat = applicationId && (isMacOS() || isLinux());
           listing = true;
           const devices = mixApplicationIds || nativeAppFormat ? [] : await listAudioDevices();
           listing = false;
@@ -459,7 +459,10 @@ export function useAudioEngine({
               applicationBindingPending
             )
               return;
-            if (linuxApplication) applicationMemberBound = true;
+            if (linuxApplication) {
+              applicationMemberBound = true;
+              liveAudio.continuable = true;
+            }
             const firstFrameAfterRecovery = retrying && recoveryPendingRef.current;
             const firstFrameAfterSourceReset = pendingSourceReset;
             if (firstFrameAfterRecovery || firstFrameAfterSourceReset) {

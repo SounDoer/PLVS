@@ -175,7 +175,9 @@ describe("useAudioEngine", () => {
     expect(transport.markStarted).toHaveBeenCalledWith({ resolvedDeviceId: "default" });
   });
 
-  it("starts process loopback for a stable application selection", async () => {
+  it("starts process loopback for a stable Windows application selection", async () => {
+    vi.spyOn(platform, "isLinux").mockReturnValue(false);
+    vi.spyOn(platform, "isMacOS").mockReturnValue(false);
     const applicationId = "app-00112233445566778899aabbccddeeff";
     renderHook(() =>
       useHarness({
@@ -198,32 +200,36 @@ describe("useAudioEngine", () => {
     expect(previewAudioDevice).toHaveBeenCalledWith("default");
   });
 
-  it("starts a macOS application independently of output device discovery", async () => {
-    const applicationId = "app-00112233445566778899aabbccddeeff";
-    vi.spyOn(platform, "isMacOS").mockReturnValue(true);
-    vi.mocked(previewAudioDevice).mockRejectedValue(new Error("No default output"));
-    vi.mocked(listAudioDevices).mockRejectedValue(new Error("No output inventory"));
-    renderHook(() =>
-      useHarness({
-        captureDeviceId: applicationId,
-        intake: { reset: vi.fn() },
-        setAudio: vi.fn(),
-        raiseNotice: vi.fn(),
-        halt: vi.fn(),
-        setSelectedOffset: vi.fn(),
-        resetTimer: vi.fn(),
-        setShowClock: vi.fn(),
-      })
-    );
+  it.each(["isMacOS", "isLinux"])(
+    "starts an application independently of output device discovery (%s)",
+    async (platformCheck) => {
+      const applicationId = "app-00112233445566778899aabbccddeeff";
+      if (platformCheck === "isMacOS") vi.spyOn(platform, "isMacOS").mockReturnValue(true);
+      else vi.spyOn(platform, "isLinux").mockReturnValue(true);
+      vi.mocked(previewAudioDevice).mockRejectedValue(new Error("No default output"));
+      vi.mocked(listAudioDevices).mockRejectedValue(new Error("No output inventory"));
+      renderHook(() =>
+        useHarness({
+          captureDeviceId: applicationId,
+          intake: { reset: vi.fn() },
+          setAudio: vi.fn(),
+          raiseNotice: vi.fn(),
+          halt: vi.fn(),
+          setSelectedOffset: vi.fn(),
+          resetTimer: vi.fn(),
+          setShowClock: vi.fn(),
+        })
+      );
 
-    await waitFor(() =>
-      expect(startAudioCapture).toHaveBeenCalledWith(
-        expect.objectContaining({ deviceId: "default", applicationId })
-      )
-    );
-    expect(previewAudioDevice).not.toHaveBeenCalled();
-    expect(listAudioDevices).not.toHaveBeenCalled();
-  });
+      await waitFor(() =>
+        expect(startAudioCapture).toHaveBeenCalledWith(
+          expect.objectContaining({ deviceId: "default", applicationId })
+        )
+      );
+      expect(previewAudioDevice).not.toHaveBeenCalled();
+      expect(listAudioDevices).not.toHaveBeenCalled();
+    }
+  );
 
   it("clears local meter state when capture format changes during a running session", async () => {
     const props = {
@@ -1402,22 +1408,33 @@ describe("useAudioEngine", () => {
       return view;
     }
 
-    it("does not continue an App stopped during initial unavailable grace", async () => {
-      vi.spyOn(platform, "isLinux").mockReturnValue(true);
-      const continuationRef = { current: null };
-      const props = { ...baseProps(continuationRef), captureDeviceId: "app-" + "a".repeat(32) };
-      const view = renderHook((current) => useHarness(current), { initialProps: props });
-      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());
-      act(() => engineEvents.mixStatus({ unavailable: [props.captureDeviceId] }));
-      view.rerender({ ...props, transport: transportFor(false) });
-      await waitFor(() => expect(continuationRef.current).not.toBeNull());
-      expect(continuationRef.current.continuable).toBe(false);
-      view.rerender({ ...props, transport: transportFor(true) });
-      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2));
-      expect(startAudioCapture).toHaveBeenLastCalledWith(
-        expect.objectContaining({ continueSession: false })
-      );
-    });
+    it.each([false, true])(
+      "only continues after a healthy frame following initial unavailable grace (%s)",
+      async (healthy) => {
+        vi.spyOn(platform, "isLinux").mockReturnValue(true);
+        const continuationRef = { current: null };
+        const props = { ...baseProps(continuationRef), captureDeviceId: "app-" + "a".repeat(32) };
+        const view = renderHook((current) => useHarness(current), { initialProps: props });
+        await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());
+        act(() => engineEvents.mixStatus({ unavailable: [props.captureDeviceId] }));
+        if (healthy) {
+          act(() => engineEvents.mixStatus({ unavailable: [] }));
+          act(() =>
+            vi
+              .mocked(startAudioCapture)
+              .mock.lastCall[0].onFrame({ seq: 0, peakDb: [-12], rmsDb: [-24] })
+          );
+        }
+        view.rerender({ ...props, transport: transportFor(false) });
+        await waitFor(() => expect(continuationRef.current).not.toBeNull());
+        expect(continuationRef.current.continuable).toBe(healthy);
+        view.rerender({ ...props, transport: transportFor(true) });
+        await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2));
+        expect(startAudioCapture).toHaveBeenLastCalledWith(
+          expect.objectContaining({ continueSession: healthy })
+        );
+      }
+    );
 
     it("does not continue a replacement App stopped before its first PCM", async () => {
       vi.spyOn(platform, "isLinux").mockReturnValue(true);
