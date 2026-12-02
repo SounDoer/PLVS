@@ -1,0 +1,93 @@
+import { createHash } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { archiveCandidates, detectProductImages, notify } from "./check-product-image-archive.mjs";
+
+const sha = "1".repeat(40);
+const png = "PNG bytes";
+const webp = "WebP bytes";
+const hash = (value) => createHash("sha256").update(value).digest("hex");
+const record = {
+  placement: "website",
+  sourceCommit: sha,
+  sourceDate: "2026-12-03",
+  scene: "measured-stereo",
+  pngSha256: hash(png),
+  webpSha256: hash(webp),
+};
+
+function publication({ liveImage = webp } = {}) {
+  const repository = "SounDoer/PLVS";
+  const siteRepository = "SounDoer/PLVS-Website";
+  const head = { sha, commit: { author: { date: "2026-12-02T23:00:00Z" } } };
+  return async (url) => {
+    const path = new URL(url).pathname;
+    if (path === "/publication.json") {
+      return Response.json({
+        schemaVersion: 1,
+        repository,
+        siteRepository,
+        websiteSha: sha,
+        productSha: sha,
+        siteSourceSha: sha,
+        contentSha: sha,
+        policySha: sha,
+      });
+    }
+    if (path.endsWith("/README.md")) {
+      return new Response(
+        "https://raw.githubusercontent.com/" +
+          siteRepository +
+          "/main/website/assets/landing-hero.webp"
+      );
+    }
+    if (path.endsWith("/commits/main")) return Response.json(head);
+    if (path.endsWith("/landing-hero.json")) {
+      return Response.json({ fixture: "stereo", rawSha256: hash(png), sha256: hash(webp) });
+    }
+    if (path.endsWith("/landing-hero.png")) return new Response(png);
+    if (path === "/assets/landing-hero.webp") return new Response(liveImage);
+    if (path.endsWith("/landing-hero.webp")) return new Response(webp);
+    throw new Error("Unexpected read: " + url);
+  };
+}
+
+describe("Product image archive queue", () => {
+  it("pins both published placements and deduplicates matching image pairs", async () => {
+    const observed = await detectProductImages(publication());
+    expect(observed).toEqual([record, { ...record, placement: "readme" }]);
+    expect(archiveCandidates(observed)).toEqual([record]);
+    expect(archiveCandidates(observed, [record])).toEqual([]);
+  });
+
+  it("does not queue a site image when live bytes disagree with the publication marker", async () => {
+    await expect(detectProductImages(publication({ liveImage: "old image" }))).rejects.toThrow(
+      "disagrees with the pinned website image"
+    );
+  });
+
+  it("reopens the existing issue, posts once and preserves the existing issue body", async () => {
+    const issue = {
+      number: 10,
+      state: "closed",
+      title: "Product image archive queue",
+      body: "<!-- plvs-product-image-archive -->",
+      user: { login: "github-actions[bot]" },
+    };
+    const comments = [];
+    const mutations = [];
+    async function api(url, { method, body }) {
+      const path = new URL(url).pathname;
+      if (method === "GET") return Response.json(path.endsWith("/comments") ? comments : [issue]);
+      mutations.push([method, JSON.parse(body)]);
+      if (method === "PATCH") Object.assign(issue, JSON.parse(body));
+      if (method === "POST") comments.push({ ...JSON.parse(body), user: issue.user });
+      return Response.json({});
+    }
+    expect(await notify([record], "fake-token", api)).toBe(1);
+    expect(await notify([record], "fake-token", api)).toBe(0);
+    expect(mutations).toEqual([
+      ["PATCH", { state: "open" }],
+      ["POST", { body: expect.stringContaining(JSON.stringify(record)) }],
+    ]);
+  });
+});
