@@ -520,7 +520,11 @@ try {
           { op: "setApplication", sourceId: wide, enabled: true },
           { op: "setRoute", sourceId: wide, lane: "L", destination: "Lb" },
         ]);
-        await setTimeout(1500);
+        evidence.followOutputWidePreview = await waitFor(
+          "Follow Output wide preview active",
+          () => call(["editor-draft", "inspect", "mix", edit]),
+          (draft) => draft.mix?.canSave === true && draft.mix?.previewActive === true
+        );
         pulse(["set-default-sink", narrowSink]);
         moveLinuxFixture({
           inputIndex: observePlayback().index,

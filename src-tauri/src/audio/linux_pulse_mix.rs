@@ -335,6 +335,8 @@ fn retain_monitored_playback(
     // when the monitor has no Mono track. Never invent surround source lanes.
     if row.map.get() == [channelmap::Position::Mono]
       && !sink_map.get().contains(&channelmap::Position::Mono)
+      && sink_map.get().contains(&channelmap::Position::FrontLeft)
+      && sink_map.get().contains(&channelmap::Position::FrontRight)
     {
       row.map.init_stereo();
       row.monitor_map.init_stereo();
@@ -471,7 +473,7 @@ fn ticks_to_frames(ticks: u64) -> u64 {
   (ticks * u64::from(MIX_SAMPLE_RATE) + TICKS_PER_SECOND / 2) / TICKS_PER_SECOND
 }
 
-fn capture(member: Member<'_>) {
+fn capture(member: Member<'_>, retry: bool) {
   while !member.stopped() {
     let result = match &member.source {
       Source::Application(id) => capture_application(&member, id),
@@ -481,6 +483,14 @@ fn capture(member: Member<'_>) {
     member.set_ready(false);
     if let Err(error) = result {
       log::debug!("PulseAudio Mix member unavailable: {error}");
+    }
+    // Standalone recovery replaces the complete native meter session. Do not rebind
+    // inside that session: readiness and queued PCM can reach the frontend separately.
+    if !retry {
+      while !member.stopped() {
+        std::thread::sleep(Duration::from_millis(100));
+      }
+      return;
     }
     for _ in 0..5 {
       if member.stopped() {
@@ -641,7 +651,7 @@ pub(crate) fn start_mix(
 ) -> Result<Box<dyn AudioCaptureSession>, String> {
   live_mix::start(
     sources,
-    capture,
+    |member| capture(member, true),
     frame_subscribers,
     app,
     dialogue_gating,
@@ -679,13 +689,14 @@ pub(crate) fn start_application(
     output_roles: None,
     application_channels: None,
   };
-  start_mix(
+  live_mix::start(
     MixSources {
       applications: vec![id],
       inputs: Vec::new(),
       output: None,
       routing,
     },
+    |member| capture(member, false),
     frame_subscribers,
     app,
     dialogue_gating,
@@ -1047,5 +1058,11 @@ mod tests {
     retain_monitored_playback(&mut native, |_| Ok(playback("monitor", &[Mono]).map));
     assert!(!native[0].mono_to_stereo);
     assert_eq!(application_roles(&native, "app"), ["M"]);
+    let mut auxiliary = vec![playback("app", &[Mono])];
+    retain_monitored_playback(&mut auxiliary, |_| {
+      Ok(playback("monitor", &[Aux0, Aux1]).map)
+    });
+    assert!(!auxiliary[0].mono_to_stereo);
+    assert!(application_roles(&auxiliary, "app").is_empty());
   }
 }

@@ -244,6 +244,7 @@ export function useAudioEngine({
     let recoveryScheduled = false;
     let waitingOnApplicationMember = false;
     let applicationMemberBound = false;
+    let applicationBindingPending = false;
     let recoveryTimer;
     let streamId;
     let opening = false;
@@ -450,7 +451,14 @@ export function useAudioEngine({
               ),
           });
           const applyFrame = (f) => {
-            if (!mounted || disconnected || recoveryScheduled || waitingOnApplicationMember) return;
+            if (
+              !mounted ||
+              disconnected ||
+              recoveryScheduled ||
+              waitingOnApplicationMember ||
+              applicationBindingPending
+            )
+              return;
             if (linuxApplication) applicationMemberBound = true;
             const firstFrameAfterRecovery = retrying && recoveryPendingRef.current;
             const firstFrameAfterSourceReset = pendingSourceReset;
@@ -573,6 +581,7 @@ export function useAudioEngine({
                 if (mixApplicationIds) {
                   updateMixCapture?.(captureDeviceId, payload);
                 } else if (payload.unavailable.includes(captureDeviceId)) {
+                  applicationBindingPending = true;
                   // The worker can observe a different layout from synchronous native preflight.
                   // Retry even when the UI inventory returns to its previous signature.
                   if (applicationMemberBound && !waitingOnApplicationMember) {
@@ -592,6 +601,7 @@ export function useAudioEngine({
                   // The first binding may need more than one status interval. Only that startup
                   // grace can be cancelled by readiness; established recovery always restarts.
                   applicationMemberBound = true;
+                  applicationBindingPending = false;
                   window.clearTimeout(recoveryTimer);
                   recoveryTimer = undefined;
                 }

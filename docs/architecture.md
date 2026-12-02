@@ -414,6 +414,11 @@ and travel with frames/history. See
 [ADR 0053](https://github.com/SounDoer/PLVS/blob/421b7333059d94f36a41197ae9c7a0de11c96a66/docs/adr/0053-system-output-monitoring-follows-configured-speakers.md) and its Windows stereo
 scope amendment in [ADR 0055](https://github.com/SounDoer/PLVS/blob/421b7333059d94f36a41197ae9c7a0de11c96a66/docs/adr/0055-windows-complete-stereo-mix-is-a-safe-monitoring-scope.md).
 
+On Linux, a standalone App worker makes one native binding attempt per measurement session.
+After that attempt ends it stays unavailable until the frontend replaces the session; Mix members
+continue to rebind independently. Initial unavailable status blocks queued PCM until readiness,
+so the startup grace cannot publish a frame from a binding that has already failed.
+
 Multichannel detection uses the versioned `center-priority-fallback-v1` policy. Each non-LFE
 channel has independent detector state, so opposite phase and an LFE-heavy mix cannot cancel or
 dilute the detector input. In a layout with a known centre, centre speech is accepted directly;

@@ -1057,6 +1057,10 @@ describe("useAudioEngine", () => {
       await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());
       act(() => engineEvents.mixStatus({ unavailable: [id] }));
       expect(transport.markSourceWaiting).not.toHaveBeenCalled();
+      const queuedFrame = vi.mocked(startAudioCapture).mock.lastCall[0].onFrame;
+      act(() => queuedFrame({ seq: 0, peakDb: [-2], rmsDb: [-4] }));
+      expect(props.intake.pushFrame).not.toHaveBeenCalled();
+      expect(props.intake.reset).not.toHaveBeenCalled();
       if (ready) {
         act(() => engineEvents.mixStatus({ unavailable: [] }));
         await act(async () => {
