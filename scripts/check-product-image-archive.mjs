@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -61,12 +62,7 @@ export async function detectProductImages(request = read, retryDelays = [], expe
         headers: { "Cache-Control": "no-cache" },
       }).then((response) => response.json());
       const live = validateWebsiteMarker(marker, PRODUCT);
-      if (
-        expected &&
-        Object.entries(validateWebsiteMarker(expected, PRODUCT)).some(
-          ([field, value]) => live[field] !== value
-        )
-      )
+      if (expected && !isDeepStrictEqual(live, validateWebsiteMarker(expected, PRODUCT)))
         throw new Error("Live marker differs from the verified deployment.");
       if (live.siteRepository !== SITE)
         throw new Error("Unexpected production website repository.");
@@ -76,12 +72,17 @@ export async function detectProductImages(request = read, retryDelays = [], expe
         publicUrl: new URL("assets/landing-hero.webp", WEBSITE_URL).href,
       };
     }
-    const [readme, head] = await Promise.all([
-      request(raw(PRODUCT, "main", "README.md")).then((response) => response.text()),
-      request("https://api.github.com/repos/" + SITE + "/commits/main").then((response) =>
-        response.json()
-      ),
-    ]);
+    const [productHead, head] = await Promise.all(
+      [PRODUCT, SITE].map((repo) =>
+        request("https://api.github.com/repos/" + repo + "/commits/main", {
+          headers: { "Cache-Control": "no-cache" },
+        }).then((response) => response.json())
+      )
+    );
+    if (!/^[a-f0-9]{40}$/.test(productHead.sha)) throw new Error("Invalid README source revision.");
+    const readme = await request(raw(PRODUCT, productHead.sha, "README.md")).then((response) =>
+      response.text()
+    );
     // The supported README hero is the standalone centred image in its introduction.
     let hero;
     for (const token of Lexer.lex(readme)) {

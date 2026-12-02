@@ -104,7 +104,7 @@ describe("Product image archive queue", () => {
     let heads = 0;
     const { observed, errors } = await detectProductImages(async (url) => {
       const response = await read(url);
-      if (new URL(url).pathname.endsWith("/commits/main") && ++heads > 1) {
+      if (new URL(url).pathname.endsWith("/PLVS-Website/commits/main") && ++heads > 1) {
         return Response.json({ ...(await response.json()), sha: "3".repeat(40) });
       }
       return response;
