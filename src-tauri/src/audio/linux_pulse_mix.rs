@@ -592,6 +592,18 @@ fn compatible_stream_change(initial: &[Playback], current: &[Playback], id: &str
     })
 }
 
+fn compatible_removed_stream(
+  initial: &[Playback],
+  current: &[Playback],
+  id: &str,
+  failed: u32,
+  ready: &[u32],
+) -> bool {
+  !current.iter().any(|stream| stream.index == failed)
+    && current.iter().any(|stream| ready.contains(&stream.index))
+    && compatible_stream_change(initial, current, id)
+}
+
 fn capture_application(
   member: &Member<'_>,
   id: &str,
@@ -661,13 +673,24 @@ fn capture_application(
     let ready = recordings
       .iter()
       .all(|stream| stream.stream.get_state() == stream::State::Ready);
-    if complete_binding && !ready && Instant::now() >= deadline {
+    if binding_pending.get() && !ready && Instant::now() >= deadline {
       return Err("The application recorders did not finish binding.".into());
     }
     let publish = !complete_binding || (was_ready && ready);
-    for ((target, recorder), last_pcm) in initial.iter().zip(&mut recordings).zip(&mut activity) {
+    let mut read_error = None;
+    'recorders: for ((target, recorder), last_pcm) in
+      initial.iter().zip(&mut recordings).zip(&mut activity)
+    {
       let indices = application_indices(&roles, &positions, target);
-      while let Some((start, frames)) = recorder.read(member)? {
+      loop {
+        let packet = match recorder.read(member) {
+          Ok(packet) => packet,
+          Err(error) => {
+            read_error = Some((target.index, error));
+            break 'recorders;
+          }
+        };
+        let Some((start, frames)) = packet else { break };
         *last_pcm = Instant::now();
         // Drain pre-binding buffers without feeding native accumulators. The first
         // completely ready iteration also drains so earlier partial audio cannot leak.
@@ -680,6 +703,22 @@ fn capture_application(
           .collect();
         member.send(Some(target.index), frames_to_ticks(start), None, routed);
       }
+    }
+    if let Some((failed, error)) = read_error {
+      // Pulse can disconnect a removed stream's recorder before the periodic inventory
+      // check. Classify the removal through the same scope guard while an old recorder
+      // is still Ready; other recorder failures remain terminal for standalone capture.
+      let current = targets(&mut server)?;
+      let ready = initial
+        .iter()
+        .zip(&recordings)
+        .filter(|(_, recorder)| recorder.stream.get_state() == stream::State::Ready)
+        .map(|(stream, _)| stream.index)
+        .collect::<Vec<_>>();
+      if compatible_removed_stream(&initial, &current, id, failed, &ready) {
+        return Ok(true);
+      }
+      return Err(error);
     }
     was_ready = ready;
     // Pending is distinct from failure for standalone startup. No unavailable
@@ -939,6 +978,44 @@ mod tests {
       monitor_map: map,
       mono_to_stereo: false,
     }
+  }
+
+  #[test]
+  fn recorder_disconnect_preserves_only_a_confirmed_compatible_removal() {
+    use channelmap::Position::*;
+    let first = playback("app", &[FrontLeft, FrontRight]);
+    let mut second = first.clone();
+    second.index += 1;
+    let original = [first.clone(), second.clone()];
+    let remaining = std::slice::from_ref(&first);
+    assert!(compatible_removed_stream(
+      &original,
+      remaining,
+      "app",
+      second.index,
+      &[first.index]
+    ));
+    assert!(!compatible_removed_stream(
+      &original,
+      remaining,
+      "app",
+      first.index,
+      &[first.index]
+    ));
+    assert!(!compatible_removed_stream(
+      &original,
+      remaining,
+      "app",
+      second.index,
+      &[]
+    ));
+    assert!(!compatible_removed_stream(
+      &original,
+      &original,
+      "app",
+      second.index,
+      &[first.index]
+    ));
   }
 
   #[test]
