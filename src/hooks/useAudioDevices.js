@@ -79,6 +79,8 @@ export function useAudioDevices({
   const snapshotRef = useRef(snapshot);
   const refreshSequenceRef = useRef(0);
   const applicationRefreshSequenceRef = useRef(0);
+  /** @type {{ current: Promise<ReturnType<typeof normalizeCaptureApplications>> | null }} */
+  const applicationRefreshInFlightRef = useRef(null);
   const migrationSequenceRef = useRef(0);
   const selectionSequenceRef = useRef(0);
   const userPreviewRef = useRef(null);
@@ -307,21 +309,31 @@ export function useAudioDevices({
     [publish]
   );
 
-  const refreshCaptureApplications = useCallback(async () => {
-    if (!isTauri()) return snapshotRef.current.captureApplications;
-    const sequence = ++applicationRefreshSequenceRef.current;
-    let applications;
-    try {
-      applications = await listCaptureApplications();
-    } catch (_) {
-      return snapshotRef.current.captureApplications;
-    }
-    if (!mountedRef.current || sequence !== applicationRefreshSequenceRef.current) {
-      return snapshotRef.current.captureApplications;
-    }
-    const normalized = normalizeCaptureApplications(applications);
-    updateSnapshot((current) => ({ ...current, captureApplications: normalized }));
-    return normalized;
+  const refreshCaptureApplications = useCallback(() => {
+    if (!isTauri()) return Promise.resolve(snapshotRef.current.captureApplications);
+    if (applicationRefreshInFlightRef.current) return applicationRefreshInFlightRef.current;
+    const request = (async () => {
+      const sequence = ++applicationRefreshSequenceRef.current;
+      let applications;
+      try {
+        applications = await listCaptureApplications();
+      } catch (_) {
+        return snapshotRef.current.captureApplications;
+      }
+      if (!mountedRef.current || sequence !== applicationRefreshSequenceRef.current) {
+        return snapshotRef.current.captureApplications;
+      }
+      const normalized = normalizeCaptureApplications(applications);
+      updateSnapshot((current) => ({ ...current, captureApplications: normalized }));
+      return normalized;
+    })();
+    applicationRefreshInFlightRef.current = request;
+    const clear = () => {
+      if (applicationRefreshInFlightRef.current === request)
+        applicationRefreshInFlightRef.current = null;
+    };
+    void request.then(clear, clear);
+    return request;
   }, [updateSnapshot]);
 
   useEffect(() => {
@@ -341,6 +353,7 @@ export function useAudioDevices({
       mountedRef.current = false;
       refreshSequenceRef.current += 1;
       applicationRefreshSequenceRef.current += 1;
+      applicationRefreshInFlightRef.current = null;
       migrationSequenceRef.current += 1;
       selectionSequenceRef.current += 1;
       unlisten();

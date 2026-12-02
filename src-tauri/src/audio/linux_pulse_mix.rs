@@ -473,10 +473,10 @@ fn ticks_to_frames(ticks: u64) -> u64 {
   (ticks * u64::from(MIX_SAMPLE_RATE) + TICKS_PER_SECOND / 2) / TICKS_PER_SECOND
 }
 
-fn capture(member: Member<'_>, retry: bool) {
+fn capture(member: Member<'_>, retry: bool, startup_deadline: Option<Instant>) {
   while !member.stopped() {
     let result = match &member.source {
-      Source::Application(id) => capture_application(&member, id, !retry),
+      Source::Application(id) => capture_application(&member, id, !retry, startup_deadline),
       Source::Input(input) => capture_device(&member, &input.id, None, &input.channels),
       Source::Output(id, roles) => capture_device(&member, id, Some(roles), &[]),
     };
@@ -555,13 +555,11 @@ fn capture_application(
   member: &Member<'_>,
   id: &str,
   complete_binding: bool,
+  startup_deadline: Option<Instant>,
 ) -> Result<(), String> {
-  let binding_started = Instant::now();
+  let deadline = startup_deadline.unwrap_or_else(|| Instant::now() + Duration::from_secs(5));
   let binding_pending = Cell::new(complete_binding);
-  let stopped = || {
-    member.stopped()
-      || (binding_pending.get() && binding_started.elapsed() >= Duration::from_secs(5))
-  };
+  let stopped = || member.stopped() || (binding_pending.get() && Instant::now() >= deadline);
   let mut server = Server::open(&stopped)?;
   let targets = |server: &mut Server| {
     let mut streams = server
@@ -622,7 +620,7 @@ fn capture_application(
     let ready = recordings
       .iter()
       .all(|stream| stream.stream.get_state() == stream::State::Ready);
-    if complete_binding && !ready && binding_started.elapsed() >= Duration::from_secs(5) {
+    if complete_binding && !ready && Instant::now() >= deadline {
       return Err("The application recorders did not finish binding.".into());
     }
     let publish = !complete_binding || (was_ready && ready);
@@ -659,11 +657,15 @@ fn capture_application(
       {
         return Ok(());
       }
-      for (stream, last_pcm) in current.iter().zip(&mut activity) {
+      for ((stream, last_pcm), recorder) in current.iter().zip(&mut activity).zip(&recordings) {
         if stream.corked {
           // A paused playback stream is present but is not expected to deliver PCM.
           *last_pcm = Instant::now();
-        } else if last_pcm.elapsed() >= Duration::from_secs(5) {
+        } else if last_pcm.elapsed() >= Duration::from_secs(5)
+          && recorder.stream.readable_size().unwrap_or(0) == 0
+        {
+          // Inventory pumps Pulse too: queued PCM must be drained on the next
+          // iteration before elapsed query time can be interpreted as a stall.
           return Err("A Mix application record stream delivered no PCM.".into());
         }
       }
@@ -683,7 +685,7 @@ pub(crate) fn start_mix(
 ) -> Result<Box<dyn AudioCaptureSession>, String> {
   live_mix::start(
     sources,
-    |member| capture(member, true),
+    |member| capture(member, true, None),
     frame_subscribers,
     app,
     dialogue_gating,
@@ -704,9 +706,11 @@ pub(crate) fn start_application(
     return Err("Invalid capture application ID.".into());
   }
   let transient = |_| "The application capture service is temporarily unavailable.".to_owned();
-  let playback = Server::open(&|| false)
+  let deadline = Instant::now() + Duration::from_secs(5);
+  let expired = || Instant::now() >= deadline;
+  let playback = Server::open(&expired)
     .map_err(transient)?
-    .playback(&|| false, Some(&id))
+    .playback(&expired, Some(&id))
     .map_err(transient)?;
   let roles = application_roles(&playback, &id);
   if !super::capture::valid_mix_roles(&roles) {
@@ -731,7 +735,7 @@ pub(crate) fn start_application(
       output: None,
       routing,
     },
-    |member| capture(member, false),
+    move |member| capture(member, false, Some(deadline)),
     frame_subscribers,
     app,
     dialogue_gating,

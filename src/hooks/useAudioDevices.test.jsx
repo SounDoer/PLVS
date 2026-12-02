@@ -433,6 +433,33 @@ describe("useAudioDevices", () => {
     expect(result.current.defaultOutputLabel).toBe("Speakers");
   });
 
+  it("coalesces overlapping application polls and publishes the completed observation", async () => {
+    const app = { id: APP, label: "VLC", processId: 100 };
+    mocks.listCaptureApplications.mockResolvedValue([app]);
+    const { result } = renderHook(() => useAudioDevices());
+    await waitFor(() => expect(result.current.captureApplications[0]?.processId).toBe(100));
+    const slow = deferred();
+    mocks.listCaptureApplications.mockReturnValueOnce(slow.promise);
+    const before = mocks.listCaptureApplications.mock.calls.length;
+    let first, second, third;
+    act(() => {
+      first = result.current.refreshCaptureApplications();
+      second = result.current.refreshCaptureApplications();
+      third = result.current.refreshCaptureApplications();
+    });
+    expect(second).toBe(first);
+    expect(third).toBe(first);
+    expect(mocks.listCaptureApplications).toHaveBeenCalledTimes(before + 1);
+    await act(async () => {
+      slow.resolve([{ ...app, processId: 200 }]);
+      await Promise.all([first, second, third]);
+    });
+    expect(result.current.captureApplications[0]?.processId).toBe(200);
+    mocks.listCaptureApplications.mockResolvedValueOnce([{ ...app, processId: 300 }]);
+    await act(async () => result.current.refreshCaptureApplications());
+    expect(result.current.captureApplications[0]?.processId).toBe(300);
+  });
+
   it("keeps the latest application process when an older full refresh returns late", async () => {
     const app = { id: APP, label: "VLC", processId: 100 };
     mocks.listCaptureApplications.mockResolvedValue([app]);
