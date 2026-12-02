@@ -172,7 +172,9 @@ export function useAudioDevices({
       return {
         label: application.label,
         sampleRateHz: outputFormat?.sampleRateHz ?? 48_000,
-        channels: applicationCaptureRolesForCount(outputFormat?.channelCount).length,
+        channels:
+          application.captureRoles?.length ??
+          applicationCaptureRolesForCount(outputFormat?.channelCount).length,
       };
     }
     return previewAudioDevice(deviceId);

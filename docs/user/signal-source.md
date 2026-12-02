@@ -82,7 +82,7 @@ Meter one running audio application instead of the complete system mix.
 - **Windows** needs build 20348 or later. Applications using ASIO or WASAPI exclusive mode bypass
   this capture path.
 - **macOS** 14.2 or later lists applications currently connected to Core Audio, groups an
-  application's helper processes with it, and captures through the current default output device.
+  application's helper processes with it, and follows the output those processes use.
 - **Linux** lists applications with playback streams on PulseAudio or PipeWire's PulseAudio
   server. A program that closes all of its playback streams disappears until it reconnects.
 
@@ -115,8 +115,14 @@ them without extra routing.
 Mixes are available on Windows, macOS, and Linux. On Windows, Application members use the same
 capture layout as a standalone Application source. PLVS uses Mono, Stereo, 5.1, or 7.1 based on the
 default playback device, with Stereo as the fallback. The capture can contain fewer active channels.
-**Mix Format** determines where those source channels can be routed in the measurement. On macOS, Application members use Core
-Audio Stereo process taps. An Output member requires a mapped, single-stream output. A
+**Mix Format** determines where those source channels can be routed in the measurement.
+
+On macOS, a standalone Application and the same Mix member use the speaker mapping of the
+application's output stream. A Stereo output exposes L and R even in a 7.1.4 Mix. Applications
+using different outputs can expose different roles in the same Mix. Core Audio reports the
+rendered stream layout, so stereo content played through a surround output can have additional
+silent lanes. When the application has no single reliably mapped output, PLVS requests a Stereo
+mixdown. An Output member requires a mapped, single-stream output. A
 Multi-Output Device is measured through its first active member. On Linux, Application members
 measure their playback streams through PulseAudio or PipeWire's PulseAudio server. The Linux
 application list depends on the identity metadata supplied by each playback client.
@@ -140,7 +146,7 @@ Auto passes matching speaker roles through and folds roles missing from the targ
 physical input channel defaults to Center where available, or to both Stereo sides at −3 dB
 per side. A Stereo source leaves other channels silent in a larger layout. The dropdown beside
 each checked source shows its current route. Use it to choose one destination or a stereo
-pair, turn a mono route **Off**, or restore Auto. For a Windows Application member, the
+pair, turn a mono route **Off**, or restore Auto. For a multichannel Application member, the
 pair shortcut moves its L and R channels. Application route overrides for source channels absent
 on a narrower device stay saved and apply again when those source channels return.
 **Per-Channel Settings** expands a
@@ -151,8 +157,8 @@ change that removes a custom destination requires a routing edit before the new 
 can be measured.
 
 While Live is running, valid edits preview immediately. An edit that temporarily leaves a
-route invalid keeps the last valid capture. On Windows, if a default device change alters the
-Application capture layout and the draft is invalid, Live returns to the selected source.
+route invalid keeps the last valid capture while its routing still applies. If a device change
+alters the source or target layout and invalidates that preview, Live returns to the selected source.
 **Cancel** restores the original source configuration. **Save** keeps the edits. Switching
 between different capture configurations starts a new measurement.
 

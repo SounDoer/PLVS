@@ -42,7 +42,7 @@ export function migrateCaptureDeviceId(deviceId) {
 /**
  * `continueSession` resumes the statistics of the last stopped Live session (Stop then Start of
  * the same Source); otherwise the engine starts a fresh measurement.
- * @param {{ deviceId: string; endpointKey?: string; recoveryAttempt?: number; onStreamId?: (id: number) => void; processId?: number | null; applicationId?: string | null; mixApplicationIds?: string[]; mixOutputId?: string; mixInputs?: { id: string, channels: number[] }[]; mixRouting?: { roles: string[], routes: Record<string, any>, outputRoles?: string[], applicationChannels?: number }; mixInput?: { id: string, channels: number[] }; continueSession?: boolean; onFrame: (payload: Partial<import("./types.js").AudioFramePayload>) => void }} opts
+ * @param {{ deviceId: string; endpointKey?: string; recoveryAttempt?: number; onStreamId?: (id: number) => void; processId?: number | null; applicationId?: string | null; mixApplicationIds?: string[]; mixOutputId?: string; mixInputs?: { id: string, channels: number[] }[]; mixRouting?: { roles: string[], routes: Record<string, any>, outputRoles?: string[], applicationChannels?: number, applicationRoles?: Record<string, string[]> }; mixInput?: { id: string, channels: number[] }; continueSession?: boolean; onFrame: (payload: Partial<import("./types.js").AudioFramePayload>) => void }} opts
  */
 export async function startAudioCapture({
   deviceId,

@@ -122,12 +122,12 @@ export function autoMixRoute(role, roles, named = true) {
   }
 }
 
-export function mixApplicationCaptureRoles(defaultReference) {
+export function mixApplicationCaptureRoles(defaultReference, application = undefined) {
+  if (validMixRoles(application?.captureRoles)) return application.captureRoles;
   return applicationCaptureRolesForCount(isWindows() ? defaultReference?.channelCount : 2);
 }
 
-export function mixRoutingSources(mix, outputs, defaultReference = undefined) {
-  const applicationRoles = mixApplicationCaptureRoles(defaultReference);
+export function mixRoutingSources(mix, outputs, defaultReference = undefined, applications = []) {
   const sources = [
     ...mixInputs(mix).map(({ id, label, channels }) => ({
       id,
@@ -138,12 +138,22 @@ export function mixRoutingSources(mix, outputs, defaultReference = undefined) {
         role: "M",
       })),
     })),
-    ...mix.members.map(({ id, label }) => ({
-      id,
-      label,
-      applicationChannels: applicationRoles.length,
-      lanes: applicationRoles.map((role) => ({ key: role, label: role, role, application: true })),
-    })),
+    ...mix.members.map(({ id, label }) => {
+      const live = applications.find((app) => app.id === id);
+      const applicationRoles = mixApplicationCaptureRoles(defaultReference, live);
+      return {
+        id,
+        label,
+        applicationChannels: applicationRoles.length,
+        captureRoles: live?.captureRoles,
+        lanes: applicationRoles.map((role) => ({
+          key: role,
+          label: role,
+          role,
+          application: true,
+        })),
+      };
+    }),
   ];
   if (mix.output) {
     const live = outputs.find(({ id }) => id === mix.output.id);
@@ -191,15 +201,19 @@ export function withMixLaneDestination(routes, sourceId, lane, destination) {
   return next;
 }
 
-export function compileMixRouting(mix, outputs, defaultReference) {
+export function compileMixRouting(mix, outputs, defaultReference, applications = []) {
   const format = resolveMixFormat(mix, outputs, defaultReference);
-  const sources = mixRoutingSources(mix, outputs, defaultReference);
+  const sources = mixRoutingSources(mix, outputs, defaultReference, applications);
   const routes = {};
   let outputRoles;
   let applicationChannels;
+  const applicationRoles = {};
   for (const source of sources) {
     if (source.outputRoles) outputRoles = source.outputRoles;
-    if (source.applicationChannels && source.applicationChannels !== 2)
+    if (validMixRoles(source.captureRoles)) {
+      if (source.captureRoles.join(",") !== "L,R")
+        applicationRoles[source.id] = source.captureRoles;
+    } else if (source.applicationChannels && source.applicationChannels !== 2)
       applicationChannels = source.applicationChannels;
     const lanes = source.lanes.map((lane) => resolveMixLane(mix, source.id, lane, format));
     // Output overrides require repair if their native source role disappears.
@@ -216,5 +230,11 @@ export function compileMixRouting(mix, outputs, defaultReference) {
       routing.map(([role, gain]) => [format.roles.indexOf(role), gain])
     );
   }
-  return { roles: format.roles, routes, outputRoles, applicationChannels };
+  return {
+    roles: format.roles,
+    routes,
+    outputRoles,
+    applicationChannels,
+    ...(Object.keys(applicationRoles).length && { applicationRoles }),
+  };
 }

@@ -13,12 +13,7 @@ import { errorDetails } from "../lib/errorDetails.js";
 import { formatAudioDeviceLabel } from "@/lib/audioDeviceLabels.js";
 import { isTauri } from "../ipc/env.js";
 import { isLinux, isMacOS, isWindows } from "../lib/platform.js";
-import {
-  compileMixRouting,
-  mixApplicationCaptureRoles,
-  mixInputs,
-  resolveMixFormat,
-} from "../lib/mixRouting.js";
+import { compileMixRouting, mixInputs, resolveMixFormat } from "../lib/mixRouting.js";
 import { canSaveSourceMix, isSourceMixId, sourceMixName } from "../lib/sourceMixes.js";
 import { usesTransactionalPersistence } from "../persistence/index.js";
 import { useSourceMixes } from "../hooks/useSourceMixes.js";
@@ -46,9 +41,9 @@ import { useMeterDisplayState, useMeterRuntime } from "./MeterRuntimeContext.jsx
  */
 const SourceContext = createContext(/** @type {SourceOwner | null} */ (null));
 
-function mixCapturePlan(mix, outputs, defaultReference) {
+function mixCapturePlan(mix, outputs, defaultReference, applications) {
   if (!mix || !canSaveSourceMix(mix)) return null;
-  const routing = compileMixRouting(mix, outputs, defaultReference);
+  const routing = compileMixRouting(mix, outputs, defaultReference, applications);
   if (!routing) return null;
   return {
     members: mix.members.map(({ id }) => id).sort(),
@@ -104,10 +99,12 @@ export function SourceProvider({ children }) {
   );
 
   const sourceMixes = useSourceMixes({
+    applications: captureApplications,
     supported: isTauri() && (isWindows() || isMacOS() || isLinux()) && usesTransactionalPersistence,
     onSelect: onSelectCaptureDevice,
     onError: (message, error) => raiseNotice("error", message, errorDetails(message, error)),
   });
+  const routingApplications = sourceMixes.routingApplications ?? captureApplications;
   const selectedMix = sourceMixes.supported
     ? sourceMixes.list.find(({ id }) => id === captureDeviceId)
     : null;
@@ -132,7 +129,12 @@ export function SourceProvider({ children }) {
       outputRoles: selection.output?.roles,
     });
     savedSelection = selection;
-    savedPlan = mixCapturePlan(selection, audioOutputs, defaultOutputReference);
+    savedPlan = mixCapturePlan(
+      selection,
+      audioOutputs,
+      defaultOutputReference,
+      routingApplications
+    );
   }
 
   const draft = sourceMode === "live" ? sourceMixes.draft : null;
@@ -147,43 +149,36 @@ export function SourceProvider({ children }) {
         }
       : draft;
   const draftPlan =
-    draftSelection && mixCapturePlan(draftSelection, audioOutputs, defaultOutputReference);
+    draftSelection &&
+    mixCapturePlan(draftSelection, audioOutputs, defaultOutputReference, routingApplications);
   const originalPlan =
     draft?.id === selectedMix?.id
       ? savedPlan
-      : mixCapturePlan(draft?.original, audioOutputs, defaultOutputReference);
+      : mixCapturePlan(draft?.original, audioOutputs, defaultOutputReference, routingApplications);
   const draftSignature = draftPlan && JSON.stringify(draftPlan);
   const changedPreview =
     draftSignature && draftSignature !== JSON.stringify(originalPlan) ? draftSignature : null;
-  const [lastPreview, setLastPreview] = useState({
-    id: undefined,
-    signature: null,
-    applicationChannels: null,
-  });
-  const applicationLayoutChanged =
-    lastPreview.applicationChannels != null &&
-    lastPreview.applicationChannels !== mixApplicationCaptureRoles(defaultOutputReference).length;
-  // Keep the last valid edit during a temporarily invalid draft while its capture layout is usable.
-  if (
-    lastPreview.id !== draftId ||
-    applicationLayoutChanged ||
-    (draftPlan && lastPreview.signature !== changedPreview)
-  ) {
-    setLastPreview({
-      id: draftId,
-      signature: changedPreview,
-      applicationChannels: draftPlan?.members.length
-        ? (draftPlan.routing.applicationChannels ?? 2)
-        : null,
-    });
+  const [lastPreview, setLastPreview] = useState(null);
+  // App and default-output inventories may refresh in either order. Keep a previous
+  // edit during an invalid draft only while that exact edit still compiles to the same routes.
+  let previewSignature = changedPreview;
+  if (changedPreview) {
+    if (lastPreview?.draft !== draft || lastPreview.signature !== changedPreview) {
+      setLastPreview({ draft, selection: draftSelection, signature: changedPreview, id: draftId });
+    }
+  } else if (lastPreview) {
+    if (draft && !draftPlan && draftId === lastPreview.id) {
+      const previousPlan = mixCapturePlan(
+        lastPreview.selection,
+        audioOutputs,
+        defaultOutputReference,
+        routingApplications
+      );
+      if (JSON.stringify(previousPlan) === lastPreview.signature)
+        previewSignature = lastPreview.signature;
+    }
+    if (!previewSignature) setLastPreview(null);
   }
-  const previewSignature =
-    draftId &&
-    (draftPlan
-      ? changedPreview
-      : lastPreview.id === draftId && !applicationLayoutChanged
-        ? lastPreview.signature
-        : null);
   const mixPreviewActive = running && Boolean(previewSignature);
   const captureRuntimeDeviceId = previewSignature ? draftId : captureDeviceId;
   const selectionIsMix = isSourceMixId(captureRuntimeDeviceId);
@@ -198,10 +193,10 @@ export function SourceProvider({ children }) {
   const mixOutputId = plan?.outputId;
   const editingMix = sourceMixes.draft !== null;
   useEffect(() => {
-    if (!editingMix || selectionIsMix || captureDeviceId.startsWith("app-")) return;
+    if (!editingMix || isSourceMixId(captureDeviceId) || captureDeviceId.startsWith("app-")) return;
     const timer = window.setInterval(() => void refreshCaptureApplications(), 2_000);
     return () => window.clearInterval(timer);
-  }, [captureDeviceId, editingMix, refreshCaptureApplications, selectionIsMix]);
+  }, [captureDeviceId, editingMix, refreshCaptureApplications]);
 
   const captureFormatSignature = useMemo(() => {
     if (!isTauri()) return "";
@@ -211,7 +206,8 @@ export function SourceProvider({ children }) {
       const processSignature = application?.processIds?.length
         ? application.processIds.join(",")
         : (application?.processId ?? "missing");
-      return `${defaultOutputFormatSig || "2:48000"}|pid:${processSignature}`;
+      const layout = application?.captureSignature ?? (defaultOutputFormatSig || "2:48000");
+      return `${layout}|pid:${processSignature}`;
     }
     if (captureDeviceId === "default") {
       return defaultOutputFormatSig || "";

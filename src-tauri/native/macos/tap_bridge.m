@@ -677,6 +677,49 @@ int macos_multi_output_first_member_uid(const char *uid_utf8, char *out_uid, siz
   return copied == 0 ? 1 : -1;
 }
 
+// A device-bound process tap has the format of its output stream. Bind only when
+// all render clients in this application share one unambiguous output.
+int macos_application_output(const uint32_t *processes, size_t count, char *uid, size_t capacity, double *rate) {
+  AudioObjectPropertyAddress address = {kAudioProcessPropertyDevices,
+      kAudioObjectPropertyScopeOutput, kAudioObjectPropertyElementMain};
+  AudioDeviceID output = kAudioObjectUnknown;
+  for (size_t i = 0; i < count; ++i) {
+    UInt32 size = 0;
+    if (AudioObjectGetPropertyDataSize(processes[i], &address, 0, NULL, &size) != noErr) return -1;
+    if (size == 0) continue;
+    AudioDeviceID device = kAudioObjectUnknown;
+    if (size != sizeof(device) ||
+        AudioObjectGetPropertyData(processes[i], &address, 0, NULL, &size, &device) != noErr ||
+        (output != kAudioObjectUnknown && output != device)) return -1;
+    output = device;
+  }
+  CFStringRef value = NULL;
+  if (!output || get_cf_string_property(output, kAudioDevicePropertyDeviceUID, &value) != noErr ||
+      !value) return -1;
+  int copied = copy_cfstring_utf8(value, uid, capacity);
+  CFRelease(value);
+  if (copied != 0) return -1;
+  char member[1024];
+  int stacked = macos_multi_output_first_member_uid(uid, member, sizeof(member));
+  if (stacked < 0) return -1;
+  if (stacked == 1) {
+    CFStringRef memberUid = cfstr_from_cstr(member);
+    if (!memberUid) return -1;
+    address.mSelector = kAudioHardwarePropertyTranslateUIDToDevice;
+    address.mScope = kAudioObjectPropertyScopeGlobal;
+    UInt32 size = sizeof(output);
+    OSStatus status = AudioObjectGetPropertyData(kAudioObjectSystemObject, &address,
+        sizeof(memberUid), &memberUid, &size, &output);
+    CFRelease(memberUid);
+    if (status != noErr || !output || strlcpy(uid, member, capacity) >= capacity) return -1;
+  }
+  address.mSelector = kAudioDevicePropertyNominalSampleRate;
+  address.mScope = kAudioObjectPropertyScopeGlobal;
+  UInt32 size = sizeof(*rate);
+  if (AudioObjectGetPropertyData(output, &address, 0, NULL, &size, rate) != noErr) return -1;
+  return (int)output_channel_count(output);
+}
+
 // Read-only speaker metadata for the same first stream the device-specific tap captures.
 // Device layouts index all output channels, so reject multi-stream devices rather than
 // applying device-wide indices to a stream-local PCM buffer.

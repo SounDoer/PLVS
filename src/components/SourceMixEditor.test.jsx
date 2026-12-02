@@ -45,7 +45,7 @@ function mountEditor(
   let navigation;
   let draftControl;
   function Harness() {
-    const owner = useSourceMixes({ supported: true, onSelect, onError: vi.fn() });
+    const owner = useSourceMixes({ supported: true, applications, onSelect, onError: vi.fn() });
     registry = useBlockingEditors();
     navigation = useUiNavigation();
     draftControl = useEditorDraftRegistry();

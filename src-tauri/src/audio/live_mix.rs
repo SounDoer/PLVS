@@ -46,6 +46,8 @@ impl Source<'_> {
 
 pub(super) struct Member<'a> {
   pub source: Source<'a>,
+  #[cfg(target_os = "macos")]
+  pub application_roles: Option<&'a [String]>,
   pub routes: &'a MixLaneRoutes,
   stop: &'a AtomicBool,
   ready: &'a AtomicBool,
@@ -388,6 +390,12 @@ fn run_mix(
     for (index, source) in sources.into_iter().enumerate() {
       let member = Member {
         source,
+        #[cfg(target_os = "macos")]
+        application_roles: mix
+          .routing
+          .application_roles
+          .get(&ids[index])
+          .map(Vec::as_slice),
         routes: &mix.routing.routes[&ids[index]],
         stop,
         ready: &ready[index],

@@ -15,7 +15,7 @@ use super::{
 use crate::audio::cpal_backend::{pooled_pcm_buffer_capacity, PcmBufferPool, PCM_QUEUE_CAP};
 use crate::audio::device_enum::resolve_device;
 use crate::audio::live_mix::{Member, MemberPcm, Source};
-use crate::audio::macos_capture_apps::resolve_capture_application;
+use crate::audio::macos_capture_apps::process_objects;
 use crate::audio::source_layout::MonitoringPlan;
 use crate::state::MixDropStage;
 
@@ -142,20 +142,32 @@ pub(in crate::audio) fn capture(member: Member<'_>) {
 
 fn capture_application(member: &Member<'_>, id: &str) -> Result<(), String> {
   let processes = process_objects(id)?;
-  let queue = Queue::new(192_000, 2);
-  let tap = open_tap(None, &processes, &queue)?;
+  let target = super::application_tap(&processes);
+  if !target.plan.roles.as_ref().is_some_and(|roles| {
+    member
+      .application_roles
+      .map_or_else(|| roles == &["L", "R"], |expected| roles == expected)
+  }) {
+    return Err("Mix application channel mapping has changed.".into());
+  }
+  let queue = Queue::new(target.rate.unwrap_or(192_000), target.channels);
+  let tap = open_tap(target.uid.as_deref(), &processes, &queue)?;
   member.set_ready(true);
   read_tap(
     member,
     &tap,
     &queue,
-    |frame| member.project(frame.iter().copied()),
+    |frame| member.project(target.plan.indices.iter().map(|&index| frame[index])),
     |last_packet| {
       let active_stall = last_packet >= Duration::from_secs(2)
         && processes
           .iter()
           .any(|&id| unsafe { macos_process_is_running_output(id) });
-      Ok(!active_stall && process_objects(id)? == processes)
+      Ok(
+        !active_stall
+          && process_objects(id)? == processes
+          && super::application_tap(&processes) == target,
+      )
     },
     || {},
   )
@@ -256,17 +268,6 @@ fn read_tap(
     }
   }
   Ok(())
-}
-
-fn process_objects(id: &str) -> Result<Vec<u32>, String> {
-  let resolved = resolve_capture_application(id)?;
-  let mut objects = resolved.audio_process_object_ids;
-  objects.sort_unstable();
-  objects.dedup();
-  if objects.is_empty() {
-    return Err("Mix application has no active Core Audio process objects.".into());
-  }
-  Ok(objects)
 }
 
 fn capture_input(member: &Member<'_>, id: &str, selected: &[u16]) -> Result<(), String> {

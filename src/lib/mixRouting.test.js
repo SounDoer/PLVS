@@ -115,6 +115,25 @@ describe("Mix channel conversion", () => {
     }
   });
 
+  it("uses each Core Audio render stream's role order and restores dormant overrides", () => {
+    const mix = {
+      members: [{ id: "bed" }, { id: "stereo" }],
+      format: "7.1.4",
+      routes: { bed: { Lb: "Ltr" }, stereo: { L: "Ltf", R: "Rtf" } },
+    };
+    const roles = rolesFor("7.1");
+    const stereo = { id: "stereo", captureRoles: ["L", "R"] };
+    const plan = (captureRoles) =>
+      compileMixRouting(mix, [], { referenceRoles: ["L", "R"] }, [
+        { id: "bed", captureRoles },
+        stereo,
+      ]);
+    expect(plan(roles).applicationRoles).toEqual({ bed: roles });
+    expect(plan(roles).routes.stereo).toEqual([[[8, 1]], [[9, 1]]]);
+    expect(plan(["L", "R"]).routes.bed).toEqual([[[0, 1]], [[1, 1]]]);
+    expect(plan(roles).routes.bed[roles.indexOf("Lb")]).toEqual([[10, 1]]);
+  });
+
   it("compiles one destination per manual lane at unity and supports Off", () => {
     const first = `cap-${"1".repeat(32)}`;
     const second = `cap-${"2".repeat(32)}`;

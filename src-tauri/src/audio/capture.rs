@@ -37,6 +37,9 @@ pub struct MixRouting {
   pub roles: Vec<String>,
   pub routes: std::collections::HashMap<String, MixLaneRoutes>,
   pub output_roles: Option<Vec<String>>,
+  #[cfg(target_os = "macos")]
+  #[serde(default)]
+  pub application_roles: std::collections::HashMap<String, Vec<String>>,
   pub application_channels: Option<u16>,
 }
 
@@ -48,6 +51,14 @@ impl MixRouting {
     inputs: &[MixInput],
     output: Option<&str>,
   ) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    if self
+      .application_roles
+      .iter()
+      .any(|(id, roles)| !applications.contains(id) || !valid_mix_roles(roles))
+    {
+      return Err("Invalid Mix application roles.".into());
+    }
     let application_channels = self.application_channels.unwrap_or(2);
     let valid_application_channels = match application_channels {
       2 => true,
@@ -63,7 +74,13 @@ impl MixRouting {
       && output.is_some() == self.output_roles.is_some();
     let expected = applications
       .iter()
-      .map(|id| (id.as_str(), usize::from(application_channels)))
+      .map(|id| {
+        #[cfg(target_os = "macos")]
+        if let Some(roles) = self.application_roles.get(id) {
+          return (id.as_str(), roles.len());
+        }
+        (id.as_str(), usize::from(application_channels))
+      })
       .chain(
         inputs
           .iter()

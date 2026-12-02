@@ -153,7 +153,8 @@ export function applyMixDraftOperations(document, operations, inventory, issues)
     }
   }
   if (issues.length) return;
-  const sources = mixRoutingSources(document, outputs, defaultOutputReference);
+  const routingApplications = inventory.routingApplications ?? applications;
+  const sources = mixRoutingSources(document, outputs, defaultOutputReference, routingApplications);
   for (const { operation, index } of ordered.filter(
     ({ operation }) => operation.op === "setRoute"
   )) {
@@ -191,7 +192,8 @@ export function applyMixDraftOperations(document, operations, inventory, issues)
   if (
     !issues.length &&
     sources.length &&
-    (!canSaveSourceMix(document) || !compileMixRouting(document, outputs, defaultOutputReference))
+    (!canSaveSourceMix(document) ||
+      !compileMixRouting(document, outputs, defaultOutputReference, routingApplications))
   ) {
     issues.push({
       code: "invalidMixRouting",

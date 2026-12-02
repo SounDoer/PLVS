@@ -9,12 +9,33 @@ import {
 } from "../lib/mixRouting.js";
 import { useBlockingEditor } from "./BlockingEditorsContext.jsx";
 
-export function useSourceMixes({ supported, onSelect, onError }) {
+export function useSourceMixes({ supported, onSelect, onError, applications = [] }) {
   const read = () => readSourceMixes(sourceMixesStore.read());
   const [list, setList] = useState(read);
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
   const writing = useRef(false);
+  // Keep missing members on their last known lanes so the remaining sources keep
+  // their running measurement. Only applications referenced by a Mix need this history.
+  const [previousRoles, setPreviousRoles] = useState(() => new Map());
+  const routingApplications = [...applications];
+  const retainedRoles = new Map();
+  for (const mix of draft ? [...list, draft] : list) {
+    for (const { id } of mix.members) {
+      if (retainedRoles.has(id)) continue;
+      const live = applications.find((app) => app.id === id);
+      const captureRoles = live?.captureRoles ?? previousRoles.get(id);
+      if (!captureRoles) continue;
+      retainedRoles.set(id, captureRoles);
+      if (!live) routingApplications.push({ id, captureRoles });
+    }
+  }
+  if (
+    previousRoles.size !== retainedRoles.size ||
+    [...retainedRoles].some(([id, roles]) => previousRoles.get(id) !== roles)
+  ) {
+    setPreviousRoles(retainedRoles);
+  }
   useBlockingEditor("sourceMix", draft !== null);
 
   useEffect(() => {
@@ -163,6 +184,7 @@ export function useSourceMixes({ supported, onSelect, onError }) {
 
   return {
     supported,
+    routingApplications,
     list,
     draft,
     saving,

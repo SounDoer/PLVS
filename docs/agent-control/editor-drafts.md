@@ -70,14 +70,15 @@ to discover source IDs.
 
 On Windows, an Application member exposes the roles of its current capture layout as lane keys.
 The layout follows the same default playback device rule as a standalone Application source, independently
-of the Mix Format. Other platforms expose L and R.
+of the Mix Format. On macOS, each Application exposes the speaker roles of its own mapped
+render stream, with L and R for a Stereo mixdown. On Linux, Applications expose L and R.
 
 The patch applies source and format edits before route edits and rejects the complete batch if
 the resulting sources or routes are incompatible. Source and format changes can be paired
 with their new routes in the same patch. An empty draft remains editable. Save requires a
 non-empty valid Mix and uses the same persistence and selection behavior as the editor button.
 Valid edits preview immediately while Live is running. During an invalid edit, Live continues
-with its last valid capture while that capture layout is applicable. On Windows, a changed
+with its last valid capture while that capture layout is applicable. On Windows and macOS, a changed
 Application capture layout ends an invalid preview and returns Live to the selected source.
 Cancel ends the preview and restores the original source
 configuration. A change of capture configuration starts a new measurement.

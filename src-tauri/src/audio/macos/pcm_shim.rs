@@ -6,6 +6,7 @@ use super::super::cpal_backend::PcmCallbackForwarder;
 
 /// Shared with Core Audio callback via raw pointer (`macos_tap_create`).
 pub struct PcmBridgeCtx {
+  pub channels: u16,
   pub forwarder: PcmCallbackForwarder,
 }
 
@@ -20,6 +21,9 @@ pub unsafe extern "C" fn pcm_bridge(
     return;
   }
   let ctx = &*(userdata.cast::<PcmBridgeCtx>());
+  if channels != u32::from(ctx.channels) {
+    return;
+  }
   let n = (frame_count as usize).saturating_mul(channels as usize);
   let slice = std::slice::from_raw_parts(samples, n);
   ctx.forwarder.forward_f32(slice);

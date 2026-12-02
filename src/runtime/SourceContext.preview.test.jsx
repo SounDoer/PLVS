@@ -8,6 +8,7 @@ const data = vi.hoisted(() => ({
   list: [],
   requestedId: "default",
   defaultOutputReference: null,
+  applications: [],
   select: vi.fn(),
   refresh: vi.fn(),
 }));
@@ -21,7 +22,7 @@ vi.mock("../hooks/useSourceMixes.js", () => ({
 vi.mock("../hooks/useAudioDevices.js", () => ({
   useAudioDevices: () => ({
     audioDevices: [],
-    captureApplications: [],
+    captureApplications: data.applications,
     captureDeviceId: data.requestedId,
     selectCaptureDevice: data.select,
     defaultOutputFormatSig: "2:48000",
@@ -46,6 +47,7 @@ beforeEach(() => {
   data.list = [];
   data.requestedId = "default";
   data.defaultOutputReference = null;
+  data.applications = [];
   data.select.mockClear();
 });
 
@@ -94,6 +96,21 @@ it("discards an unroutable App preview when the default capture layout becomes S
   expect(result.current.mixPreviewActive).toBe(true);
   expect(result.current.mixRouting.roles).toEqual(["L", "R"]);
   expect(result.current.mixRouting.routes[sourceId]).toEqual([[[0, 1]], [[1, 1]]]);
+});
+
+it("expires Follow Output when the App inventory narrows before the default output refresh", () => {
+  const bed = ["L", "R", "C", "LFE", "Lb", "Rb", "Ls", "Rs"];
+  data.defaultOutputReference = { referenceRoles: bed };
+  data.applications = [{ id: sourceId, captureRoles: bed }];
+  data.draft = { ...newMix, format: "follow", routes: { [sourceId]: { L: "Lb" } } };
+  const { result, rerender } = renderHook(() => useSource(), { wrapper });
+  data.applications = [{ id: sourceId, captureRoles: ["L", "R"] }];
+  rerender();
+  expect(result.current.mixPreviewActive).toBe(true);
+  data.defaultOutputReference = { referenceRoles: ["L", "R"] };
+  rerender();
+  expect(result.current.mixPreviewActive).toBe(false);
+  expect(result.current.captureRuntimeDeviceId).toBe("default");
 });
 
 it("keeps the active Mix capture unchanged when its preview is saved", () => {

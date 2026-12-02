@@ -11,18 +11,13 @@ use sha2::{Digest, Sha256};
 pub struct CaptureApplication {
   pub id: String,
   pub label: String,
-  /// Representative PID for the existing cross-platform UI contract.
+  pub capture_signature: String,
+  pub capture_roles: Vec<String>,
   pub process_id: u32,
   /// Every current audio process grouped under this application identity.
   pub process_ids: Vec<u32>,
   /// macOS has no permission-free window-title inventory. Use the bundle identifier as detail.
   pub window_title: String,
-}
-
-#[derive(Clone, Debug)]
-pub struct ResolvedCaptureApplication {
-  pub application: CaptureApplication,
-  pub audio_process_object_ids: Vec<u32>,
 }
 
 #[derive(Debug)]
@@ -122,7 +117,7 @@ fn collect_rows() -> Result<Vec<ProcessRow>, String> {
   Err(message)
 }
 
-fn grouped_applications() -> Result<Vec<ResolvedCaptureApplication>, String> {
+pub fn list_capture_applications() -> Result<Vec<CaptureApplication>, String> {
   let mut grouped: BTreeMap<String, Vec<ProcessRow>> = BTreeMap::new();
   for row in collect_rows()? {
     grouped.entry(row.identity.clone()).or_default().push(row);
@@ -140,41 +135,37 @@ fn grouped_applications() -> Result<Vec<ResolvedCaptureApplication>, String> {
     };
     let mut process_ids: Vec<_> = rows.iter().map(|row| row.process_id).collect();
     process_ids.dedup();
-    let audio_process_object_ids = rows.iter().map(|row| row.audio_object_id).collect();
-    applications.push(ResolvedCaptureApplication {
-      application: CaptureApplication {
-        id: application_id(&identity),
-        label,
-        process_id: first.process_id,
-        process_ids,
-        window_title: first.detail.clone(),
-      },
-      audio_process_object_ids,
+    let audio_process_object_ids: Vec<_> = rows.iter().map(|row| row.audio_object_id).collect();
+    let tap = super::macos::application_tap(&audio_process_object_ids);
+    applications.push(CaptureApplication {
+      capture_signature: tap.signature(),
+      capture_roles: tap.plan.roles.unwrap_or_default(),
+      id: application_id(&identity),
+      label,
+      process_id: first.process_id,
+      process_ids,
+      window_title: first.detail.clone(),
     });
   }
-  applications.sort_by_cached_key(|application| application.application.label.to_lowercase());
+  applications.sort_by_cached_key(|application| application.label.to_lowercase());
   Ok(applications)
 }
 
-pub fn list_capture_applications() -> Result<Vec<CaptureApplication>, String> {
-  Ok(
-    grouped_applications()?
-      .into_iter()
-      .map(|resolved| resolved.application)
-      .collect(),
-  )
-}
-
-pub fn resolve_capture_application(
-  requested_id: &str,
-) -> Result<ResolvedCaptureApplication, String> {
+pub(super) fn process_objects(requested_id: &str) -> Result<Vec<u32>, String> {
   if !is_application_id(requested_id) {
     return Err("invalid capture application id".into());
   }
-  grouped_applications()?
+  let mut objects: Vec<_> = collect_rows()?
     .into_iter()
-    .find(|resolved| resolved.application.id == requested_id)
-    .ok_or_else(|| "capture application is not currently available to Core Audio".into())
+    .filter(|row| application_id(&row.identity) == requested_id)
+    .map(|row| row.audio_object_id)
+    .collect();
+  objects.sort_unstable();
+  objects.dedup();
+  if objects.is_empty() {
+    return Err("Application has no active Core Audio process objects.".into());
+  }
+  Ok(objects)
 }
 
 pub fn is_application_id(value: &str) -> bool {

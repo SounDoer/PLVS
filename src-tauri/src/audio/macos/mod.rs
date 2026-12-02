@@ -41,6 +41,13 @@ unsafe extern "C" {
     out_uid: *mut c_char,
     out_cap: usize,
   ) -> c_int;
+  fn macos_application_output(
+    processes: *const u32,
+    count: usize,
+    uid: *mut c_char,
+    capacity: usize,
+    rate: *mut f64,
+  ) -> c_int;
   fn macos_tap_create(
     device_uid_utf8: *const c_char,
     stream_index: isize,
@@ -137,6 +144,75 @@ fn layout_for_uid(uid: &str, channels: u16) -> Option<super::source_layout::Nati
   let status =
     unsafe { macos_output_channel_labels(uid.as_ptr(), u32::from(channels), labels.as_mut_ptr()) };
   (status >= 0).then(|| super::source_layout::apple_layout(&labels, status == 0))
+}
+
+#[derive(PartialEq)]
+pub(super) struct ApplicationTap {
+  uid: Option<String>,
+  channels: u16,
+  rate: Option<u32>,
+  layout: super::source_layout::NativeLayout,
+  pub(super) plan: super::source_layout::MonitoringPlan,
+}
+
+impl ApplicationTap {
+  pub(super) fn signature(&self) -> String {
+    let endpoint = self.uid.as_deref().map(device_id::endpoint_key);
+    format!(
+      "{endpoint:?}|{:?}|{}|{}",
+      self.rate,
+      self.channels,
+      self.plan.signature()
+    )
+  }
+
+  fn mapped(processes: &[u32]) -> Option<Self> {
+    let mut buffer = [0u8; 1024];
+    let mut rate = 0.0;
+    let channels = unsafe {
+      macos_application_output(
+        processes.as_ptr(),
+        processes.len(),
+        buffer.as_mut_ptr().cast(),
+        buffer.len(),
+        &mut rate,
+      )
+    };
+    let channels = u16::try_from(channels).ok()?;
+    let uid = std::ffi::CStr::from_bytes_until_nul(&buffer)
+      .ok()?
+      .to_str()
+      .ok()?;
+    let layout = layout_for_uid(uid, channels)?;
+    let plan =
+      super::source_layout::MonitoringPlan::require_system_scope(channels, Some(layout.clone()))
+        .ok()?;
+    if !super::capture::valid_mix_roles(plan.roles.as_deref()?)
+      || !(1.0..=f64::from(u32::MAX)).contains(&rate)
+    {
+      return None;
+    }
+    Some(Self {
+      uid: Some(uid.into()),
+      channels,
+      rate: Some(rate as u32),
+      layout,
+      plan,
+    })
+  }
+}
+
+pub(super) fn application_tap(processes: &[u32]) -> ApplicationTap {
+  ApplicationTap::mapped(processes).unwrap_or_else(|| {
+    let layout = super::source_layout::apple_layout(&[1, 2], true);
+    ApplicationTap {
+      uid: None,
+      channels: 2,
+      rate: None,
+      plan: super::source_layout::MonitoringPlan::new(2, Some(layout.clone())),
+      layout,
+    }
+  })
 }
 
 /// Loopback rows only (same ordering and `lb-*` ids as [`super::cpal_backend::build_device_list`] on Windows).
@@ -297,40 +373,108 @@ fn run_macos_tap_worker(args: MacosTapWorkerArgs) -> Result<(), CaptureWorkerErr
     dropped_chunks,
   } = args;
 
-  let ResolvedTapOutput {
-    uid,
-    device,
-    config,
-  } = resolve_tap_output(&device_id)?;
-  if endpoint_key
-    .as_deref()
-    .is_some_and(|key| key != device_id::endpoint_key(&uid))
-  {
-    return Err(
-      "The selected audio source changed. Select Start to retry. If that fails, reselect it in Source."
-        .to_string()
-        .into(),
-    );
-  }
-  let sample_rate = config.sample_rate();
-  let channels = config.channels();
+  let output = if process_object_ids.is_empty() {
+    Some(resolve_tap_output(&device_id)?)
+  } else {
+    None
+  };
+  let (uid, channels, native_layout, pool_rate) = if let Some(output) = &output {
+    if endpoint_key
+      .as_deref()
+      .is_some_and(|key| key != device_id::endpoint_key(&output.uid))
+    {
+      return Err("The selected audio source changed. Select Start to retry. If that fails, reselect it in Source.".to_string().into());
+    }
+    if output_stream_count(&output.uid).is_some_and(|streams| streams > 1) {
+      return Err(CaptureWorkerError::SystemSpeakerLayout(
+        "This output combines several devices (an aggregate device), which PLVS cannot measure yet. Select one of the devices it combines.".into(),
+      ));
+    }
+    let channels = output.config.channels();
+    let layout = layout_for_uid(&output.uid, channels);
+    super::source_layout::MonitoringPlan::require_system_scope(channels, layout.clone())
+      .map_err(CaptureWorkerError::SystemSpeakerLayout)?;
+    (
+      Some(output.uid.clone()),
+      channels,
+      layout,
+      output.config.sample_rate(),
+    )
+  } else {
+    let target = application_tap(&process_object_ids);
+    (
+      target.uid,
+      target.channels,
+      Some(target.layout),
+      target.rate.unwrap_or(192_000),
+    )
+  };
+  let uid_c = uid
+    .map(CString::new)
+    .transpose()
+    .map_err(|_| "device UID contains NUL".to_string())?;
   let pcm_pool = PcmBufferPool::new(
     PCM_QUEUE_CAP + 1,
-    pooled_pcm_buffer_capacity(sample_rate, channels),
+    pooled_pcm_buffer_capacity(pool_rate, channels),
   );
   let bridge_pool = pcm_pool.clone();
   let delivery = PcmDeliveryQueue::new(PCM_QUEUE_CAP);
   let consumer_delivery = delivery.clone();
   let dropped_for_thread = dropped_chunks.clone();
-  let native_layout = layout_for_uid(&uid, channels);
-  // The tap captures stream 0 only, so an aggregate device's other members would be missing.
-  if output_stream_count(&uid).is_some_and(|streams| streams > 1) {
-    return Err(CaptureWorkerError::SystemSpeakerLayout(
-      "This output combines several devices (an aggregate device), which PLVS cannot measure yet. Select one of the devices it combines.".into(),
-    ));
+  let forwarder = PcmCallbackForwarder::new(delivery.producer(), pcm_pool, dropped_chunks);
+  let activity = forwarder.activity();
+  let ctx = Box::new(PcmBridgeCtx {
+    forwarder,
+    channels,
+  });
+  let ctx_ptr = Box::into_raw(ctx);
+  let mut err = vec![0u8; 512];
+  let tap = unsafe {
+    let process_object_ids_ptr = if process_object_ids.is_empty() {
+      std::ptr::null()
+    } else {
+      process_object_ids.as_ptr()
+    };
+    macos_tap_create(
+      uid_c.as_ref().map_or(std::ptr::null(), |uid| uid.as_ptr()),
+      0isize,
+      process_object_ids_ptr,
+      process_object_ids.len(),
+      pcm_shim::pcm_bridge,
+      ctx_ptr.cast(),
+      err.as_mut_ptr().cast(),
+      err.len(),
+    )
+  };
+  if tap.is_null() {
+    unsafe {
+      drop(Box::from_raw(ctx_ptr));
+    }
+    delivery.stop_producer();
+    let msg = err
+      .iter()
+      .position(|&b| b == 0)
+      .map(|n| String::from_utf8_lossy(&err[..n]).into_owned())
+      .filter(|s| !s.is_empty())
+      .unwrap_or_else(|| "macos_tap_create failed".into());
+    return Err(msg.into());
   }
-  super::source_layout::MonitoringPlan::require_system_scope(channels, native_layout.clone())
-    .map_err(CaptureWorkerError::SystemSpeakerLayout)?;
+
+  let mut sample_rate = 0;
+  let mut actual_channels = 0;
+  if unsafe { macos_tap_format(tap, &mut sample_rate, &mut actual_channels) } != 0
+    || actual_channels != u32::from(channels)
+  {
+    unsafe {
+      macos_tap_destroy(tap, std::ptr::null_mut());
+      drop(Box::from_raw(ctx_ptr));
+    }
+    return Err(
+      "Core Audio tap format does not match the capture layout."
+        .to_string()
+        .into(),
+    );
+  }
   let bridge = std::thread::spawn(move || {
     run_meter_pipeline_bridge_thread(
       consumer_delivery,
@@ -351,57 +495,18 @@ fn run_macos_tap_worker(args: MacosTapWorkerArgs) -> Result<(), CaptureWorkerErr
     );
   });
 
-  let forwarder = PcmCallbackForwarder::new(delivery.producer(), pcm_pool, dropped_chunks);
-  let activity = forwarder.activity();
-  let ctx = Box::new(PcmBridgeCtx { forwarder });
-  let ctx_ptr = Box::into_raw(ctx);
-  let uid_c = CString::new(uid).map_err(|_| "device UID contains NUL".to_string())?;
-  let mut err = vec![0u8; 512];
-  let tap = unsafe {
-    let process_object_ids_ptr = if process_object_ids.is_empty() {
-      std::ptr::null()
-    } else {
-      process_object_ids.as_ptr()
-    };
-    macos_tap_create(
-      uid_c.as_ptr(),
-      0isize,
-      process_object_ids_ptr,
-      process_object_ids.len(),
-      pcm_shim::pcm_bridge,
-      ctx_ptr.cast(),
-      err.as_mut_ptr().cast(),
-      err.len(),
-    )
-  };
-  if tap.is_null() {
-    unsafe {
-      drop(Box::from_raw(ctx_ptr));
-    }
-    delivery.stop_producer();
-    let _ = bridge.join();
-    let msg = err
-      .iter()
-      .position(|&b| b == 0)
-      .map(|n| String::from_utf8_lossy(&err[..n]).into_owned())
-      .filter(|s| !s.is_empty())
-      .unwrap_or_else(|| "macos_tap_create failed".into());
-    return Err(msg.into());
-  }
-
   // A Core Audio tap started while its output device is completely idle does not receive an IOProc
   // callback until some render client wakes that device. Prime a global tap with a temporary zero
   // output stream on the same device, then release it as soon as the first tap callback proves that
   // the aggregate is clocked. The ordinary 5 s stall watch remains active after startup.
-  let global_tap = process_object_ids.is_empty();
   let stall = AtomicU8::new(0);
-  let outcome = if global_tap {
+  let outcome = if let Some(output) = output {
     let stream_config = StreamConfig {
       channels,
-      sample_rate: config.sample_rate(),
+      sample_rate: output.config.sample_rate(),
       buffer_size: cpal::BufferSize::Default,
     };
-    match create_silence_output_stream(&device, &stream_config, Arc::new(AtomicU8::new(0))) {
+    match create_silence_output_stream(&output.device, &stream_config, Arc::new(AtomicU8::new(0))) {
       Some(primer) => {
         let startup =
           wait_for_first_activity_or_stop(&stop_rx, activity.as_ref(), CAPTURE_START_TIMEOUT);
@@ -568,14 +673,11 @@ pub fn start_application_session(
   dialogue_vad_engine: Arc<std::sync::Mutex<VadEngineKind>>,
   measured_pcm: Arc<MeasuredPcmSubscriptions>,
 ) -> Result<Box<dyn AudioCaptureSession>, String> {
-  let resolved = super::macos_capture_apps::resolve_capture_application(application_id)?;
-  if resolved.audio_process_object_ids.is_empty() {
-    return Err("capture application has no current Core Audio process objects".into());
-  }
+  let processes = super::macos_capture_apps::process_objects(application_id)?;
   Ok(Box::new(MacosTapCaptureSession::start(
     device_id,
     None,
-    resolved.audio_process_object_ids,
+    processes,
     frame_subscribers,
     app,
     channel_selection,

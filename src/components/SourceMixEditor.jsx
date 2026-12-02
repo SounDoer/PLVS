@@ -164,9 +164,10 @@ export function SourceMixEditor({
     tip: format.id === "follow" ? followFormat.referenceLabel : undefined,
     align: "end",
   });
-  const sources = mixRoutingSources(draft, outputs, defaultOutputReference);
+  const routingApplications = owner.routingApplications ?? applications;
+  const sources = mixRoutingSources(draft, outputs, defaultOutputReference, routingApplications);
   const routingSource = sources.find(({ id }) => id === routeId);
-  const compiled = compileMixRouting(draft, outputs, defaultOutputReference);
+  const compiled = compileMixRouting(draft, outputs, defaultOutputReference, routingApplications);
   const canSave = canSaveSourceMix(draft) && Boolean(compiled);
   const hasChannelSettings = (source) =>
     !isMixInputId(source.id) &&
@@ -353,7 +354,13 @@ export function SourceMixEditor({
           canSave,
           previewActive: mixPreviewActive,
         },
-        inventory: { applications, inputs: inputDevices, outputs, defaultOutputReference },
+        inventory: {
+          applications,
+          routingApplications,
+          inputs: inputDevices,
+          outputs,
+          defaultOutputReference,
+        },
       }),
       commitDraftDocument: (next) => {
         if (saving) throw new EditorDraftRegistryError("transitionInProgress");
