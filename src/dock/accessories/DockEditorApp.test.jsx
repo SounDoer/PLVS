@@ -89,7 +89,7 @@ describe("DockEditorApp window behavior", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(action).toHaveBeenCalledWith("status-dismiss", { id: "audio-drop", key: "4" });
     fireEvent.click(screen.getByRole("button", { name: "Clear Measurement" }));
-    expect(action).toHaveBeenCalledWith("status-clear", {});
+    expect(action).toHaveBeenCalledWith("status-clear", { key: "4" });
     expect(action).not.toHaveBeenCalledWith("close-editor");
   });
   beforeEach(() => {

@@ -98,7 +98,7 @@ const STATUS_FIXTURE_NAMES = {
  *   statusOpen: boolean,
  *   runStatusAction: (action: string, topic?: string) => Promise<{url?: string} | undefined>,
  *   dismissStatus: (id: string, key: string) => void,
- *   clearStatusMeasurement: () => void,
+ *   clearStatusMeasurement: (key: string) => void,
  *   statusClearDisabled: boolean,
  *   normalSourcesOpenerRef: import("react").MutableRefObject<(() => void) | null>,
  *   openDockMenu: (view: string) => Promise<void>,
@@ -471,11 +471,18 @@ export function DockAccessoriesProvider({ children }) {
     [statusFixture, statusItems]
   );
   const statusClearDisabled = Boolean(statusFixture) || sourceMode !== "live" || !canClear;
-  const clearStatusMeasurement = useCallback(() => {
-    if (!statusClearDisabled && statusItems.some((item) => item.id === "audio-drop")) {
-      void clearAll();
-    }
-  }, [clearAll, statusClearDisabled, statusItems]);
+  const clearStatusMeasurement = useCallback(
+    (key) => {
+      if (
+        !statusClearDisabled &&
+        key &&
+        statusItems.some((item) => item.id === "audio-drop" && item.dismissKey === key)
+      ) {
+        void clearAll();
+      }
+    },
+    [clearAll, statusClearDisabled, statusItems]
+  );
   const { editorView, closeEditor } = dockAccessoryVisibility;
   useEffect(() => {
     if (editorView === "status" && !statusItems.length) closeEditor("status");
@@ -793,7 +800,7 @@ export function DockAccessoriesProvider({ children }) {
       ) {
         dismissStatus(payload.id, payload.key);
       } else if (type === "status-clear" && surface === "dock-editor" && editorView === "status") {
-        clearStatusMeasurement();
+        clearStatusMeasurement(payload.key);
       } else if (type === "open-editor") {
         setHoveredDockPanelId(null);
         if (payload.view === "device") void refreshInventory();

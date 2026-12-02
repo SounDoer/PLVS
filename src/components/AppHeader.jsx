@@ -51,7 +51,7 @@ const TOOLBAR_TRIGGER_OPEN_CLASS =
  *   onStatusAction?: (action: string) => void,
  *   onStatusHelp?: (topic: string) => void,
  *   onStatusDismiss?: (id: string, key: string) => void,
- *   onStatusClear?: () => void,
+ *   onStatusClear?: (key: string) => void,
  *   statusClearDisabled?: boolean,
  *   sourceMode: string,
  *   fileDialogueDetection?: boolean,

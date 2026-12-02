@@ -43,7 +43,7 @@ export function StatusIcon({ item, className = "size-3.5 shrink-0" }) {
 /**
  * @typedef {{ items: import("../lib/appStatus.js").AppStatusItem[], onAction?: (action: string) => void,
  *   onHelp?: (topic: string) => void, onDismiss?: (id: string, key: string) => void,
- *   onClear?: () => void, clearDisabled?: boolean }} StatusProps
+ *   onClear?: (key: string) => void, clearDisabled?: boolean }} StatusProps
  */
 
 /** @param {StatusProps & { accessory?: boolean, showTitle?: boolean }} props */
@@ -129,7 +129,7 @@ export function AppStatusList({
                       ) : null}
                       {item.id === "audio-drop" && onClear ? (
                         <LinkButton
-                          onClick={onClear}
+                          onClick={() => onClear(item.dismissKey)}
                           disabled={clearDisabled}
                           className="text-primary hover:text-primary hover:underline disabled:text-muted-foreground disabled:no-underline"
                         >

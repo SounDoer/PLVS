@@ -236,7 +236,7 @@ export function DockEditorApp() {
             onAction={(value) => action("status-action", { action: value })}
             onHelp={(topic) => action("status-action", { action: "help", topic })}
             onDismiss={(id, key) => action("status-dismiss", { id, key })}
-            onClear={() => action("status-clear", {})}
+            onClear={(key) => action("status-clear", { key })}
             clearDisabled={payload.statusClearDisabled}
           />
         </DockEditorShell>
