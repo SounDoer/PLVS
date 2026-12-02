@@ -125,7 +125,9 @@ export async function detectProductImages(request = read, retryDelays = [], expe
       }
       // Bracket the public byte read with the triggering deployment identity.
       // Distinct raw PNGs can produce the same public WebP.
-      if (placement === "website") await source("website", marker);
+      const confirmed = await source(placement, marker);
+      if (confirmed.sourceCommit !== sourceCommit)
+        throw new Error("The " + placement + " source changed during verification.");
       const { commit } =
         head ??
         (await request("https://api.github.com/repos/" + SITE + "/commits/" + sourceCommit).then(

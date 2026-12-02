@@ -99,6 +99,20 @@ describe("Product image archive queue", () => {
     }
   );
 
+  it("rejects a README source that changed while its public bytes were verified", async () => {
+    const read = publication();
+    let heads = 0;
+    const { observed, errors } = await detectProductImages(async (url) => {
+      const response = await read(url);
+      if (new URL(url).pathname.endsWith("/commits/main") && ++heads > 1) {
+        return Response.json({ ...(await response.json()), sha: "3".repeat(40) });
+      }
+      return response;
+    });
+    expect(observed).toEqual([record]);
+    expect(errors).toEqual([expect.stringContaining("readme source changed")]);
+  });
+
   it("ignores a former README hero retained in a comment", async () => {
     const readme =
       '<!-- <p align="center"><img src="https://raw.githubusercontent.com/SounDoer/PLVS-Website/main/website/assets/landing-hero.webp"/></p> -->';
