@@ -1083,8 +1083,8 @@ fn project_mix_frame<const N: usize>(
   frame
 }
 
-pub(crate) struct ApplicationCaptureProcess {
-  pub process_id: u32,
+struct ApplicationCaptureProcess {
+  process_id: u32,
   image_id: String,
   window_pid: u32,
 }
@@ -1117,9 +1117,7 @@ fn is_apple_music_process(pid: u32) -> bool {
       .eq_ignore_ascii_case(APPLE_MUSIC_PACKAGE)
 }
 
-pub(crate) fn resolve_application_capture_process(
-  app_id: &str,
-) -> Result<ApplicationCaptureProcess, String> {
+fn resolve_application_capture_process(app_id: &str) -> Result<ApplicationCaptureProcess, String> {
   let app = resolve_capture_application(app_id)?;
   let window_pid = app.process_id;
   let image = process_image_path(window_pid)
