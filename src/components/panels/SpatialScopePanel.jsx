@@ -9,7 +9,7 @@ import {
   usePanelInstanceData,
 } from "../../workspace/AudioDataContext.jsx";
 import { getPeakMeterChannelLabels } from "../../math/peakMeterChannelLabels.js";
-import { spatialBalance } from "../../math/spatialBalance.js";
+import { spatialBalance, spatialSpokeHull } from "../../math/spatialBalance.js";
 import { SnapshotEmptyState } from "./SnapshotEmptyState.jsx";
 import { nearestTimestampIndex } from "../../lib/snapshotResolve.js";
 import { rowAt } from "../../lib/historyRow.js";
@@ -215,23 +215,10 @@ function SpatialPlot({
           if (!group.length) return null;
           const stroke = upper ? upperColor : mainColor;
           const active = group.filter((ch) => ch.radius > 0);
-          const stereo = group.length === 2 && group[0].label === "L" && group[1].label === "R";
-          const hasFrontEdge =
-            active.some((ch) => ch.label === "L") && active.some((ch) => ch.label === "R");
-          const contour = hasFrontEdge ? active.filter((ch) => ch.label !== "C") : active;
-          const vertices = contour.map((ch) => project(ch.vector, ch.radius));
-          if (stereo && vertices.length) vertices.push(centre);
-          // When C sits behind the front edge, end its solid spoke at that edge.
-          // Intersect in speaker space so rotating the camera cannot change the result.
-          let centreSpokeRadius;
-          if (hasFrontEdge && active.some((ch) => ch.label === "C")) {
-            const left = contour.findLast((ch) => ch.azimuth < 0);
-            const right = contour.find((ch) => ch.azimuth > 0);
-            const lx = left.vector[0] * left.radius;
-            const rx = right.vector[0] * right.radius;
-            centreSpokeRadius =
-              (rx * left.vector[2] * left.radius - lx * right.vector[2] * right.radius) / (rx - lx);
-          }
+          const vertices = spatialSpokeHull(
+            centre,
+            active.map((ch) => project(ch.vector, ch.radius))
+          );
           const points = vertices.map((point) => point.join(",")).join(" ");
           const ink = snapshot
             ? stroke
@@ -243,7 +230,6 @@ function SpatialPlot({
             <g key={String(upper)}>
               {group.map((ch) => {
                 const [x, y] = project(ch.vector);
-                const radius = ch.label === "C" ? (centreSpokeRadius ?? ch.radius) : ch.radius;
                 return (
                   <g key={ch.label}>
                     <line
@@ -259,8 +245,8 @@ function SpatialPlot({
                       <line
                         x1={centre[0]}
                         y1={centre[1]}
-                        x2={centre[0] + (x - centre[0]) * radius}
-                        y2={centre[1] + (y - centre[1]) * radius}
+                        x2={centre[0] + (x - centre[0]) * ch.radius}
+                        y2={centre[1] + (y - centre[1]) * ch.radius}
                         stroke={roles["data.grid"]}
                         vectorEffect="non-scaling-stroke"
                       />

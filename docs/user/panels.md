@@ -54,9 +54,9 @@ reads `0%`).
 
 Spatial Scope shows how signal energy is distributed across the monitored speaker layout. It uses each channel's unweighted RMS level over the last 400 ms. The coloured contour uses a fixed scale from -84 to 0 dBFS.
 
-Within each bed, the coloured contour connects active speakers in order around the ring, skipping channels at or below -84 dBFS RMS. For example, when Ls and Rs are silent in 7.1, the outline connects L directly to Lb and R directly to Rb. Two active contour points form a line, one shows a dot, and silence clears the contour. In Stereo, both active channels form a triangle with the centre, and a single active channel draws one coloured edge from the centre.
+Each bed has its own coloured outline enclosing the centre and the tips of its active speakers in the current view. The outline stays convex, so a speaker adds a corner only when its level extends beyond the other spokes. For example, with only L, C and R active, a quiet C ends inside the triangle formed by L, R and the centre. As C rises past the L-R edge, the outline gains a corner at C.
 
-Dashed spokes mark all speaker directions. An active channel has a solid spoke from the centre to its level. When L and R are both active, the front contour skips C and its solid spoke ends at the front edge. When either falls silent, an active C participates in the contour at its own level. A silent channel stays dashed even where the outline crosses its spoke. The outer ring and speaker labels stay visible through silence.
+Read each speaker's RMS level at the end of its solid spoke. At or below -84 dBFS RMS the spoke stays dashed, even where the outline crosses it. A single active direction draws a segment from the centre. A bed seen edge-on can also form a line, and an active bed projected to a single location shows a dot. Silence clears the outline while the ring and labels remain visible.
 
 Each bed's marker tracks its centre of energy. The calculation weights each speaker direction by its channel's mean-square level, including C in the main bed. Channels carrying sustained energy therefore have more influence than brief transients of the same peak level. Use **View** in the panel settings to switch projections.
 

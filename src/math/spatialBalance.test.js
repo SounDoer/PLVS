@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { spatialBalance } from "./spatialBalance.js";
+import { spatialBalance, spatialSpokeHull } from "./spatialBalance.js";
 
 it("follows the measured channel order and excludes LFE from the energy centre", () => {
   const scene = spatialBalance(["Rtf", "LFE", "L"], [-20, 0, -Infinity]);
@@ -34,4 +34,21 @@ it("uses equal horizontal radii and independent energy centres in Layered Top", 
   expect(front[0].radius).toBe(front[1].radius);
   expect(front[0].vector).toEqual(front[1].vector);
   expect(spatialBalance(["C", "Ctf"], [-18, -84], true).centres[1]).toBeNull();
+});
+
+it("collapses silent, coincident and collinear projected spokes", () => {
+  const origin = [50, 50];
+  expect(spatialSpokeHull(origin, [])).toEqual([]);
+  expect(spatialSpokeHull(origin, [origin, origin])).toEqual([origin]);
+  expect(
+    spatialSpokeHull(origin, [
+      [30, 50],
+      [70, 50],
+      [60, 50 + 1e-14],
+      [70, 50],
+    ])
+  ).toEqual([
+    [30, 50],
+    [70, 50],
+  ]);
 });

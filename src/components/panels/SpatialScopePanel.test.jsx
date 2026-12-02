@@ -113,11 +113,17 @@ it.each(["layered", "spatial"])(
     expect(vertices).toHaveLength(3);
     const spokes = [...plot.querySelectorAll("line:not([stroke-dasharray])")];
     expect(spokes).toHaveLength(2);
-    for (const [i, spoke] of spokes.entries()) {
-      const [x, y] = vertices[i].split(",").map(Number);
-      expect(x).toBeCloseTo(Number(spoke.getAttribute("x2")));
-      expect(y).toBeCloseTo(Number(spoke.getAttribute("y2")));
-      expect(vertices[2]).toBe([spoke.getAttribute("x1"), spoke.getAttribute("y1")].join(","));
+    for (const spoke of spokes) {
+      for (const end of [1, 2]) {
+        const x = Number(spoke.getAttribute("x" + end));
+        const y = Number(spoke.getAttribute("y" + end));
+        expect(
+          vertices.some((v) => {
+            const [vx, vy] = v.split(",").map(Number);
+            return Math.hypot(vx - x, vy - y) < 1e-8;
+          })
+        ).toBe(true);
+      }
     }
   }
 );
@@ -136,7 +142,7 @@ it.each(["layered", "spatial"])("skips silent directions per bed in %s view", (v
   const levels = [-12, -18, -20, 0, -24, -30, -84, -Infinity, -18, -Infinity, -Infinity, -Infinity];
   const panel = render(tree(levels));
   const plot = panel.container.querySelector('svg[role="img"]');
-  const shape = (tag) => plot.querySelector(tag + '[stroke="var(--primary)"]');
+  const shape = (tag) => panel.container.querySelector(tag + '[stroke="var(--primary)"]');
   const spokes = () => [...plot.querySelectorAll("g > line[stroke-dasharray]")];
   const endpoints = (line) => ["x2", "y2"].map((k) => Number(line.getAttribute(k)));
   const vertices = () =>
@@ -145,14 +151,14 @@ it.each(["layered", "spatial"])("skips silent directions per bed in %s view", (v
       .split(" ")
       .map((p) => p.split(",").map(Number));
   const points = vertices();
-  expect(points).toHaveLength(4);
+  expect(points).toHaveLength(5);
   // Sorted main directions: Lb, Ls, L, C, R, Rs, Rb.
-  for (const [vertex, index] of [0, 2, 4, 6].entries()) {
-    const tip = endpoints(spokes()[index].nextElementSibling);
-    tip.forEach((n, i) => expect(n).toBeCloseTo(points[vertex][i]));
+  for (const index of [0, 2, 3, 4, 6]) {
+    const [x, y] = endpoints(spokes()[index].nextElementSibling);
+    expect(points.some(([vx, vy]) => Math.hypot(vx - x, vy - y) < 1e-8)).toBe(true);
   }
   for (const i of [1, 5]) expect(spokes()[i].nextElementSibling).toBeNull();
-  expect(plot.querySelectorAll("circle")).toHaveLength(1);
+  expect(plot.querySelectorAll("g > line[stroke]:not([stroke-dasharray])")).toHaveLength(7);
   const sparse = Array(12).fill(-Infinity);
   sparse[3] = 0;
   panel.rerender(tree(sparse));
@@ -161,18 +167,22 @@ it.each(["layered", "spatial"])("skips silent directions per bed in %s view", (v
   );
   sparse[2] = -83.99;
   panel.rerender(tree([...sparse]));
-  expect(shape("circle")).toBeTruthy();
+  expect(shape("line")).toBeTruthy();
   sparse[0] = -18;
   panel.rerender(tree([...sparse]));
-  expect(shape("line")).toBeTruthy();
-  expect(shape("circle")).toBeNull();
+  expect(vertices()).toHaveLength(3);
   sparse[1] = -20;
   panel.rerender(tree([...sparse]));
-  expect(shape("line")).toBeTruthy();
-  const front = shape("line");
-  const [cx, cy] = endpoints(spokes()[3].nextElementSibling);
-  const [x1, y1, x2, y2] = ["x1", "y1", "x2", "y2"].map((k) => Number(front.getAttribute(k)));
-  expect((cx - x1) * (y2 - y1) - (cy - y1) * (x2 - x1)).toBeCloseTo(0);
+  const weakCentreHull = vertices();
+  expect(weakCentreHull).toHaveLength(3);
+  expect(spokes()[3].nextElementSibling).toBeTruthy();
+  sparse[2] = -84;
+  panel.rerender(tree([...sparse]));
+  expect(spokes()[3].nextElementSibling).toBeNull();
+  expect(vertices()).toEqual(weakCentreHull);
+  sparse[2] = -6;
+  panel.rerender(tree([...sparse]));
+  expect(vertices()).toHaveLength(4);
   panel.rerender(tree([-18, -84], "stereo"));
   expect(shape("line")).toBeTruthy();
   expect(shape("polygon")).toBeNull();

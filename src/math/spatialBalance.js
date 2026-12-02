@@ -78,3 +78,33 @@ export function spatialBalance(labels, rmsDb, layered = false) {
     ),
   };
 }
+
+// Andrew's monotone chain in the 100-unit plot. Include the origin so the
+// outline encloses the full length of each projected active spoke.
+export function spatialSpokeHull(origin, tips) {
+  if (!tips.length) return [];
+  const sorted = [origin, ...tips].sort(([ax, ay], [bx, by]) => ax - bx || ay - by);
+  const points = sorted.filter(
+    ([x, y], i) => !i || x !== sorted[i - 1][0] || y !== sorted[i - 1][1]
+  );
+  if (points.length <= 2) return points;
+
+  function halfHull(sequence) {
+    const half = [];
+    for (const point of sequence) {
+      while (half.length >= 2) {
+        const a = half.at(-2);
+        const b = half.at(-1);
+        const cross = (b[0] - a[0]) * (point[1] - a[1]) - (b[1] - a[1]) * (point[0] - a[0]);
+        // Edge-on views can project a straight bed to a line within floating-point error.
+        if (cross > 1e-10) break;
+        half.pop();
+      }
+      half.push(point);
+    }
+    half.pop(); // The other half starts at this endpoint.
+    return half;
+  }
+
+  return [...halfHull(points), ...halfHull(points.reverse())];
+}
