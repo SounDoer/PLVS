@@ -120,7 +120,7 @@ describe("Sharesets preview input contract", () => {
         id: "preset-workspace-5-1",
         fixtureKey: "5.1",
         source: expect.objectContaining({
-          fixtureHash: "sha256:24114965b400c5e8e9251e58fe57b962dae0247fdd10b1f55571f972851fcc6d",
+          fixtureHash: "sha256:7315644b98bd194a625bf6df62a75fef9fb6ecff4ceb2c7d7d1d31de06750c89",
         }),
       }),
     ]);

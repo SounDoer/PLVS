@@ -6,11 +6,13 @@ import {
   polarLevelMaxHoldAt,
 } from "../math/vectorscopePolarMath.js";
 import { SHARESETS_PREVIEW_STEREO_V1 } from "../transfer/fixtures/sharesetsPreviewStereoV1.js";
+import { SHARESETS_PREVIEW_MULTICHANNEL_V1 } from "../transfer/fixtures/sharesetsPreviewMultichannelV1.js";
 import { SHARESETS_PREVIEW_DIALOGUE_STEREO_V1 } from "../transfer/fixtures/sharesetsPreviewDialogueStereoV1.js";
 import { SHARESETS_PREVIEW_DIALOGUE_MULTICHANNEL_V1 } from "../transfer/fixtures/sharesetsPreviewDialogueMultichannelV1.js";
 import { HOMEPAGE_STEREO_V1 } from "../transfer/fixtures/homepageStereoV1.js";
 import { buildDefaultSharesetsPreviewAnalysisRequests } from "./defaultAnalysisRequests.js";
 import { buildSharesetsPreviewFixtureValues } from "./fixture.js";
+import { SPATIAL_BAND_COUNT } from "../lib/WaveformVisualHistorySlab.js";
 import { DEFAULT_WORKSPACE_STATE } from "../workspace/constants.js";
 
 const defaultRequests = buildDefaultSharesetsPreviewAnalysisRequests();
@@ -107,6 +109,17 @@ describe("Sharesets Vectorscope preview data", () => {
     );
     expect(controls["stereo-map"].stereoMapHold).toBe(false);
   });
+
+  it.each([SHARESETS_PREVIEW_STEREO_V1, SHARESETS_PREVIEW_MULTICHANNEL_V1])(
+    "carries measured Spatial Scope bands for $id",
+    (fixture) => {
+      expect(fixture.analysisRequests).toEqual(defaultRequests);
+      const { historyData, frameData } = buildSharesetsPreviewFixtureValues(fixture);
+      const bands = historyData.visualWaveformHist.at(-1).spatialBands;
+      expect(bands).toHaveLength(frameData.channelCount * SPATIAL_BAND_COUNT);
+      expect(bands.some((band) => band > 0)).toBe(true);
+    }
+  );
 
   it("freezes the measured final frame for the Snapshot workspace", () => {
     const values = buildSharesetsPreviewFixtureValues(SHARESETS_PREVIEW_STEREO_V1, {

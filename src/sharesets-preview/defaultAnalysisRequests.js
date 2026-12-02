@@ -11,6 +11,7 @@ export function buildDefaultSharesetsPreviewAnalysisRequests(channelCount = 2) {
       y: pair.y,
     })),
     stereoMap: derived.stereoMapRequests.map(({ panelIds: _panelIds, ...request }) => request),
+    spatialFrequency: derived.spatialFrequency === true,
     spectralWaveform: derived.spectralWaveform,
   };
 }

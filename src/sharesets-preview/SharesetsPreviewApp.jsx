@@ -9,6 +9,7 @@ import { deriveSourceTransportState } from "../lib/sourceTransportState.js";
 import { DEFAULT_FOCUS_VIEW } from "../lib/focusView.js";
 import { portableToStoredTheme } from "../theme/portableTheme.js";
 import { portableToStoredPreset } from "../transfer/portablePreset.js";
+import { validatePublishablePack } from "../transfer/sharesetsPack.js";
 import {
   FrameDataProvider,
   HistoryDataProvider,
@@ -21,9 +22,14 @@ import { SplitLayout } from "../workspace/SplitLayout.jsx";
 import { WorkspacePreviewProvider } from "../workspace/WorkspaceContext.jsx";
 import { buildSharesetsPreviewFixtureValues } from "./fixture.js";
 import { MULTICHANNEL_MONITORING_PRESET } from "./multichannelMonitoringPreset.js";
+import multichannelMonitoringV2 from "../../sharesets/catalogue/artifacts/multichannel-monitoring-v2.plvspreset?raw";
 import { DEFAULT_PRESET_NAME } from "../lib/defaultPreset.js";
 
 const noop = () => {};
+const MULTICHANNEL_THEME_PRESET = validatePublishablePack(
+  JSON.parse(multichannelMonitoringV2),
+  "presets"
+).portableItem;
 
 /**
  * Optional inputs used by the homepage renderer; Sharesets assets never pass them, and the empty
@@ -369,11 +375,8 @@ function ThemeProductExample({ plan, sceneId, scene }) {
   );
 }
 
-function MultichannelMonitoringExample({ plan, fullShell, scene }) {
-  const state = useMemo(
-    () => portableToStoredPreset(MULTICHANNEL_MONITORING_PRESET, "multichannel-preview"),
-    []
-  );
+function MultichannelMonitoringExample({ plan, preset, fullShell, scene }) {
+  const state = useMemo(() => portableToStoredPreset(preset, "multichannel-preview"), [preset]);
   const syntheticPlan = {
     fixture: plan.multichannelFixture ?? plan.fixture,
     item: { document: null },
@@ -410,9 +413,11 @@ export function SharesetsPreviewApp({ plan, asset, scene = EMPTY_SCENE }) {
     asset.renderer === "multichannel-monitoring-prototype" ||
     asset.renderer === "multichannel-monitoring"
   ) {
+    const themeGallery = asset.renderer === "multichannel-monitoring" && asset.surface === "theme";
     return (
       <MultichannelMonitoringExample
         plan={plan}
+        preset={themeGallery ? MULTICHANNEL_THEME_PRESET : MULTICHANNEL_MONITORING_PRESET}
         fullShell={asset.surface === "theme"}
         scene={scene}
       />

@@ -6,7 +6,7 @@
   "classification": "official",
   "title": "PLVS Default",
   "summary": "The complete first-run monitoring workspace included with PLVS.",
-  "descriptionMarkdown": "The built-in starting point for general monitoring. PLVS Default keeps all eight Workspace modules visible, uses PLVS Default as its Loudness Profile, retains the normal opaque window presentation, and leaves Dock off. A new PLVS installation saves this scene as the active PLVS Default Preset so it remains available after the workspace is rearranged.",
+  "descriptionMarkdown": "The built-in starting point for general monitoring, with nine Workspace panels and a compact left column for stereo. Level Meter sits above Spatial Scope, with Energy Centers and Frequency Bands enabled. This Preset uses the PLVS Default Loudness Profile and starts in an opaque window with Dock off. A new installation saves it as the active Preset so it remains available after rearranging the Workspace.",
   "tags": [
     "Built-in",
     "General",
@@ -43,6 +43,16 @@
           {
             "id": "preset-workspace",
             "path": "previews/default-preset/revisions/r2/preset-workspace.png"
+          }
+        ]
+      },
+      {
+        "number": 3,
+        "publishedAt": "2026-12-02",
+        "previews": [
+          {
+            "id": "preset-workspace",
+            "path": "previews/default-preset/revisions/r3/preset-workspace.png"
           }
         ]
       }

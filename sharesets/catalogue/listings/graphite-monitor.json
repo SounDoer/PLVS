@@ -108,6 +108,28 @@
               "path": "previews/graphite-monitor/v1/revisions/r3/semantic-overview.png"
             }
           ]
+        },
+        {
+          "number": 4,
+          "publishedAt": "2026-12-02",
+          "previews": [
+            {
+              "id": "product-workspace-file",
+              "path": "previews/graphite-monitor/v1/revisions/r4/product-workspace-file.png"
+            },
+            {
+              "id": "product-multichannel-monitoring",
+              "path": "previews/graphite-monitor/v1/revisions/r4/product-multichannel-monitoring.png"
+            },
+            {
+              "id": "product-workspace-snapshot",
+              "path": "previews/graphite-monitor/v1/revisions/r4/product-workspace-snapshot.png"
+            },
+            {
+              "id": "semantic-overview",
+              "path": "previews/graphite-monitor/v1/revisions/r4/semantic-overview.png"
+            }
+          ]
         }
       ]
     }

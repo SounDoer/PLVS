@@ -278,7 +278,7 @@ describe("Sharesets Catalogue source boundary", () => {
                 content: {
                   type: "presets",
                   itemId: "default",
-                  summary: { workspacePanelCount: 8, dockEnabled: false, dockPanelCount: 0 },
+                  summary: { workspacePanelCount: 9, dockEnabled: false, dockPanelCount: 0 },
                 },
                 compatibility: { dependencyIds: ["default"] },
               },

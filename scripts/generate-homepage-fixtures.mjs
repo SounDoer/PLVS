@@ -61,7 +61,7 @@ try {
   const requestsPath = join(sidecars.dir, "analysis-requests.json");
   await writeFile(
     requestsPath,
-    JSON.stringify(buildDefaultSharesetsPreviewAnalysisRequests()),
+    JSON.stringify({ ...buildDefaultSharesetsPreviewAnalysisRequests(), spatialFrequency: false }),
     "utf8"
   );
   const multichannelRequestsPath = join(sidecars.dir, "analysis-requests-714.json");

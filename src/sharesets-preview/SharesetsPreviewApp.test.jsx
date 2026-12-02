@@ -146,7 +146,8 @@ describe("Sharesets preview browser harness", () => {
     expect(screen.getByText("Stats")).toBeTruthy();
     expect(screen.getByText("Integrated")).toBeTruthy();
     expect(screen.getByText("Spectrum")).toBeTruthy();
-    expect(screen.getByText("Vectorscope")).toBeTruthy();
+    expect(screen.getByText("Spatial Scope")).toBeTruthy();
+    expect(screen.queryByText("Vectorscope")).toBeNull();
   });
 
   it("renders the Theme multichannel scene from the measured 5.1 fixture", async () => {

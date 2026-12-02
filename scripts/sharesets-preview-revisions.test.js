@@ -100,6 +100,7 @@ describe("independent Sharesets preview revisions", () => {
         product: process.cwd(),
         catalogueDirectory: candidate.root,
         output,
+        review: true,
       });
       const exported = owner(manifest.listings[0]);
       expect(exported.previews[0].path).toBe("original.png");
