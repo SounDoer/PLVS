@@ -517,6 +517,7 @@ pub(crate) fn start_application(
     roles: vec!["L".into(), "R".into()],
     routes: [(id.clone(), vec![vec![(0, 1.0)], vec![(1, 1.0)]])].into(),
     output_roles: None,
+    application_channels: None,
   };
   start_mix(
     MixSources {

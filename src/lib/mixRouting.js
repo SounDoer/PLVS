@@ -1,4 +1,5 @@
-import { CHANNEL_LAYOUTS, roleWeight } from "../math/channelLayoutTable.js";
+import { CHANNEL_LAYOUTS, rolesForLayout, roleWeight } from "../math/channelLayoutTable.js";
+import { isWindows } from "./platform.js";
 
 const G = Math.SQRT1_2;
 export const MIX_FORMATS = [{ id: "follow", name: "Follow Output" }, ...CHANNEL_LAYOUTS];
@@ -117,7 +118,12 @@ export function autoMixRoute(role, roles, named = true) {
   }
 }
 
+// Match the Windows process loopback's 7.1 WAVEFORMATEXTENSIBLE channel order.
+const surroundApplicationRoles = rolesForLayout("7.1");
+const stereoApplicationRoles = rolesForLayout("stereo");
+
 export function mixRoutingSources(mix, outputs) {
+  const applicationRoles = isWindows() ? surroundApplicationRoles : stereoApplicationRoles;
   const sources = [
     ...mixInputs(mix).map(({ id, label, channels }) => ({
       id,
@@ -131,7 +137,8 @@ export function mixRoutingSources(mix, outputs) {
     ...mix.members.map(({ id, label }) => ({
       id,
       label,
-      lanes: ["L", "R"].map((role) => ({ key: role, label: role, role })),
+      applicationChannels: applicationRoles.length,
+      lanes: applicationRoles.map((role) => ({ key: role, label: role, role, application: true })),
     })),
   ];
   if (mix.output) {
@@ -150,7 +157,12 @@ export function resolveMixLane(mix, sourceId, lane, format) {
   const destination = mix.routes?.[sourceId]?.[lane.key];
   const automatic = destination === undefined;
   const routing = automatic
-    ? autoMixRoute(lane.role, format.roles, format.name !== "Custom")
+    ? autoMixRoute(
+        lane.role,
+        format.roles,
+        format.name !== "Custom" ||
+          (lane.application && format.roles.includes("L") && format.roles.includes("R"))
+      )
     : destination === "off"
       ? []
       : [[destination, 1]];
@@ -180,12 +192,14 @@ export function compileMixRouting(mix, outputs, defaultReference) {
   const sources = mixRoutingSources(mix, outputs);
   const routes = {};
   let outputRoles;
+  let applicationChannels;
   for (const source of sources) {
     if (source.outputRoles) outputRoles = source.outputRoles;
+    if (source.applicationChannels > 2) applicationChannels = source.applicationChannels;
     const lanes = source.lanes.map((lane) => resolveMixLane(mix, source.id, lane, format));
-    // Preserve role-keyed overrides for an output whose native roles changed, and require repair.
+    // Preserve overrides when source roles change, and require repair.
     if (
-      source.outputRoles &&
+      (source.outputRoles || source.applicationChannels) &&
       Object.keys(mix.routes?.[source.id] ?? {}).some(
         (key) => !source.lanes.some((lane) => lane.key === key)
       )
@@ -196,5 +210,5 @@ export function compileMixRouting(mix, outputs, defaultReference) {
       routing.map(([role, gain]) => [format.roles.indexOf(role), gain])
     );
   }
-  return { roles: format.roles, routes, outputRoles };
+  return { roles: format.roles, routes, outputRoles, applicationChannels };
 }

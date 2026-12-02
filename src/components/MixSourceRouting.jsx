@@ -3,11 +3,21 @@ import { useDropdownNavigation } from "../uiNavigation/useDropdownNavigation.js"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select.jsx";
 
 export function mixStereoPairs(source, format) {
-  if (source.lanes.length !== 2 || source.lanes[0].role !== "L" || source.lanes[1].role !== "R")
+  const { lanes } = source;
+  if (
+    (lanes.length !== 2 && !source.applicationChannels) ||
+    lanes[0]?.role !== "L" ||
+    lanes[1]?.role !== "R"
+  )
     return [];
   return ["", "s", "b", "w", "c", "tf", "tm", "tr"]
     .map((suffix) => [`L${suffix}`, `R${suffix}`])
     .filter((roles) => roles.every((role) => format.roles.includes(role)));
+}
+
+export function mixStereoPairLabel(source, roles) {
+  const label = roles.join(" / ");
+  return roles.length === 2 && source.lanes.length > 2 ? `L / R → ${label}` : label;
 }
 
 export function orphanedMixLanes(draft, source) {
@@ -38,10 +48,17 @@ export function MixRouteSelect({
   const autoDestinations = [
     ...new Set(autoRoutes.flatMap(({ routing }) => routing?.map(([role]) => role) ?? [])),
   ];
-  const autoLabel = autoDestinations.length ? `Auto · ${autoDestinations.join(" / ")}` : "Auto";
+  const autoLabel =
+    autoDestinations.length > 0 && autoDestinations.length <= 2
+      ? `Auto · ${autoDestinations.join(" / ")}`
+      : "Auto";
   const mono = lanes.length === 1;
   const options = mono ? format.roles.map((role) => [role]) : mixStereoPairs(source, format);
-  const pair = options.find((roles) => roles.every((role, index) => role === values[index]));
+  const pair = options.find(
+    (roles) =>
+      roles.every((role, index) => role === values[index]) &&
+      values.slice(roles.length).every((value) => value === undefined)
+  );
   const automatic = values.every((value) => value === undefined);
   const off = !automatic && values.every((value) => value === "off");
   const invalid =
@@ -63,7 +80,7 @@ export function MixRouteSelect({
       : off
         ? "Off"
         : pair
-          ? pair.join(" / ")
+          ? mixStereoPairLabel(source, pair)
           : "Custom";
 
   function choose(next) {
@@ -77,7 +94,7 @@ export function MixRouteSelect({
       return;
     }
     const roles = next.split(":");
-    for (const [index, { key }] of lanes.entries()) setRoute(source.id, key, roles[index]);
+    for (const [index, role] of roles.entries()) setRoute(source.id, lanes[index].key, role);
   }
 
   return (
@@ -94,7 +111,7 @@ export function MixRouteSelect({
         <SelectItem value="auto">{autoLabel}</SelectItem>
         {options.map((roles) => (
           <SelectItem key={roles.join(":")} value={roles.join(":")}>
-            {roles.join(" / ")}
+            {mixStereoPairLabel(source, roles)}
           </SelectItem>
         ))}
         {mono && <SelectItem value="off">Off</SelectItem>}

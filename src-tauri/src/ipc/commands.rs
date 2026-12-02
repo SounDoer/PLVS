@@ -392,7 +392,7 @@ pub fn audio_start(
   #[cfg(target_os = "windows")]
   let resolved_application_process = application_id
     .as_deref()
-    .map(crate::audio::windows_capture_apps::resolve_capture_application)
+    .map(crate::audio::windows_process_loopback::resolve_application_capture_process)
     .transpose()?
     .map(|application| application.process_id);
   #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]

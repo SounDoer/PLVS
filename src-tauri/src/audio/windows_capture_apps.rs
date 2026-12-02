@@ -36,7 +36,7 @@ struct WindowCandidate {
   window_title: String,
 }
 
-fn application_id(executable_path: &str) -> String {
+pub(super) fn application_id(executable_path: &str) -> String {
   let normalized = executable_path.replace('/', "\\").to_lowercase();
   let digest = Sha256::digest(normalized.as_bytes());
   let mut id = String::with_capacity(36);
@@ -48,7 +48,7 @@ fn application_id(executable_path: &str) -> String {
   id
 }
 
-fn process_image_path(process_id: u32) -> Option<String> {
+pub(super) fn process_image_path(process_id: u32) -> Option<String> {
   let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process_id) };
   if process.is_null() {
     return None;

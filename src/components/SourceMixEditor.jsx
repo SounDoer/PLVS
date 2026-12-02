@@ -22,6 +22,7 @@ import {
 import {
   MixSourceRouting,
   MixRouteSelect,
+  mixStereoPairLabel,
   mixStereoPairs,
   orphanedMixLanes,
 } from "./MixSourceRouting.jsx";
@@ -322,7 +323,7 @@ export function SourceMixEditor({
         : []),
       ...pairs.map(([left, right]) => ({
         id: `route:pair:${left}:${right}`,
-        label: `${left} / ${right}`,
+        label: mixStereoPairLabel(routingSource, [left, right]),
         run: () => {
           setRoute(routeId, "L", left);
           setRoute(routeId, "R", right);

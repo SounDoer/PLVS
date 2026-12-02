@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CHANNEL_LAYOUTS } from "../math/channelLayoutTable.js";
 import { autoMixRoute, compileMixRouting, resolveMixFormat } from "./mixRouting.js";
 import { readSourceMixes } from "./sourceMixes.js";
+import * as platform from "./platform.js";
 
 const rolesFor = (id) => CHANNEL_LAYOUTS.find((layout) => layout.id === id).roles;
 
@@ -52,6 +53,45 @@ describe("Mix channel conversion", () => {
       outputRoles: ["L", "R"],
       routes: { [id]: [[[0, 1]], [[1, 1]]] },
     });
+  });
+
+  it("preserves Windows surround source lanes while routing another app to height channels", () => {
+    const windows = vi.spyOn(platform, "isWindows").mockReturnValue(true);
+    try {
+      const surround = `app-${"a".repeat(32)}`;
+      const stereo = `app-${"b".repeat(32)}`;
+      const mix = {
+        members: [{ id: surround }, { id: stereo }],
+        format: "7.1.4",
+        routes: { [stereo]: { L: "Ltf", R: "Rtf" } },
+      };
+      const referenceRoles = rolesFor("7.1");
+      const plan = compileMixRouting(mix, [], { channelCount: 8, referenceRoles });
+      expect(plan.applicationChannels).toBe(8);
+      expect(plan.routes[surround]).toEqual(referenceRoles.map((_, index) => [[index, 1]]));
+      expect(plan.routes[stereo].slice(0, 2)).toEqual([[[8, 1]], [[9, 1]]]);
+
+      const stereoReference = { referenceRoles: ["L", "R"] };
+      expect(compileMixRouting(mix, [], stereoReference)).toEqual(plan);
+      const withSurroundOverride = {
+        ...mix,
+        routes: { ...mix.routes, [surround]: { Lb: "Ltr" } },
+      };
+      expect(
+        compileMixRouting(withSurroundOverride, [], stereoReference).routes[surround][4]
+      ).toEqual([[10, 1]]);
+
+      const follow = { members: [{ id: surround }], format: "follow" };
+      const stereoMix = compileMixRouting(follow, [], stereoReference);
+      expect(stereoMix.roles).toEqual(["L", "R"]);
+      expect(stereoMix.applicationChannels).toBe(8);
+      expect(stereoMix.routes[surround][4]).toEqual([[0, Math.SQRT1_2]]);
+
+      const customMix = compileMixRouting(follow, [], { referenceRoles: ["L", "R", "LFE"] });
+      expect(customMix.routes[surround][6]).toEqual([[0, Math.SQRT1_2]]);
+    } finally {
+      windows.mockRestore();
+    }
   });
 
   it("compiles one destination per manual lane at unity and supports Off", () => {

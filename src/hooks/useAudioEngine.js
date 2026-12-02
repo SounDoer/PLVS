@@ -54,7 +54,7 @@ const CAPTURE_INVALIDATION_RETRY_STEP_MS = 300;
  *   mixApplicationIds?: string[],
  *   mixOutputId?: string,
  *   mixCaptureInputs?: { id: string, channels: number[] }[],
- *   mixRouting?: { roles: string[], routes: Record<string, any>, outputRoles?: string[] },
+ *   mixRouting?: { roles: string[], routes: Record<string, any>, outputRoles?: string[], applicationChannels?: number },
  *   mixInput?: { id: string, channels: number[] },
  *   captureDeviceUnavailable?: boolean,
  *   captureApplicationUnavailable?: boolean,

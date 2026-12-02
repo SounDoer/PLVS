@@ -5,6 +5,7 @@ import { BlockingEditorsProvider, useBlockingEditors } from "../hooks/BlockingEd
 import { useSourceMixes } from "../hooks/useSourceMixes.js";
 import { UiNavigationProvider, useUiNavigation } from "../uiNavigation/UiNavigationContext.jsx";
 import { SCENE_OPERATIONS } from "../lib/sceneOperations.js";
+import { isWindows } from "../lib/platform.js";
 import { sourceMixesStore } from "../persistence/index.js";
 import { SourceMixEditor } from "./SourceMixEditor.jsx";
 import {
@@ -12,6 +13,11 @@ import {
   useEditorDraftRegistry,
 } from "../agentControl/EditorDraftContext.jsx";
 import { planEditorDraftPatch } from "../agentControl/editorDraftControl.js";
+
+vi.mock("../lib/platform.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  isWindows: vi.fn(),
+}));
 
 vi.mock("../persistence/index.js", () => ({
   sourceMixesStore: { read: vi.fn(), persist: vi.fn(), subscribe: vi.fn(() => () => {}) },
@@ -24,6 +30,7 @@ const applications = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(isWindows).mockReturnValue(false);
   vi.mocked(sourceMixesStore.read).mockReturnValue({ list: [] });
   vi.mocked(sourceMixesStore.persist).mockResolvedValue(undefined);
 });
@@ -401,4 +408,26 @@ it("routes mono and stereo from their row dropdowns and opens details beneath on
   expect(screen.queryByRole("group", { name: "per-channel settings" })).toBeNull();
   chooseOption(stereo, "Per-Channel Settings");
   expect(screen.getByRole("combobox", { name: "destination for R" }).textContent).toBe("Off");
+});
+
+it("keeps Windows surround lanes available when moving only the application L and R pair", () => {
+  vi.mocked(isWindows).mockReturnValue(true);
+  mountEditor(vi.fn());
+  fireEvent.click(screen.getByRole("button", { name: "Applications" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Player" }));
+  chooseOption(screen.getByRole("combobox", { name: "mix format" }), "7.1.4");
+  const route = screen.getByRole("combobox", { name: "route for Player" });
+  chooseOption(route, "Per-Channel Settings");
+  const details = screen.getByRole("group", { name: "per-channel settings" });
+  expect(within(details).getAllByRole("combobox")).toHaveLength(8);
+  const rear = within(details).getByRole("combobox", { name: "destination for Lb" });
+  chooseOption(rear, "Ltr");
+  chooseOption(route, "L / R → Ltf / Rtf");
+  expect(within(details).getByRole("combobox", { name: "destination for L" }).textContent).toBe(
+    "Ltf"
+  );
+  expect(within(details).getByRole("combobox", { name: "destination for R" }).textContent).toBe(
+    "Rtf"
+  );
+  expect(rear.textContent).toBe("Ltr");
 });

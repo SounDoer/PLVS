@@ -1,4 +1,4 @@
-//! Windows process and device loopback capture with a shared stereo Mix timeline.
+//! Windows process and device loopback capture with a shared Mix timeline.
 
 use std::mem::{size_of, ManuallyDrop};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -26,6 +26,7 @@ use windows::Win32::Media::Audio::{
   VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, WAVEFORMATEX, WAVEFORMATEXTENSIBLE,
   WAVEFORMATEXTENSIBLE_0,
 };
+use windows::Win32::Storage::Packaging::Appx::GetPackageFamilyName;
 use windows::Win32::System::Com::StructuredStorage::{
   PROPVARIANT, PROPVARIANT_0, PROPVARIANT_0_0, PROPVARIANT_0_0_0,
 };
@@ -36,8 +37,10 @@ use windows::Win32::System::Com::{
 use windows::Win32::System::Diagnostics::ToolHelp::{
   CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
+use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::{
-  CreateEventW, OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
+  CreateEventW, OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION,
+  PROCESS_SYNCHRONIZE,
 };
 use windows::Win32::System::Variant::VT_BLOB;
 
@@ -53,7 +56,9 @@ use super::source_layout::CaptureWorkerError;
 #[cfg(test)]
 use super::stereo_mix_timeline::StereoMixTimeline;
 use super::stereo_mix_timeline::{run_mix_timeline, MixCoverage, MixInsert, MixPacket};
-use super::windows_capture_apps::{application_id_for_process, resolve_capture_application};
+use super::windows_capture_apps::{
+  application_id, application_id_for_process, process_image_path, resolve_capture_application,
+};
 use crate::dsp::channel_layouts::ChannelSelection;
 use crate::dsp::speech::VadEngineKind;
 use crate::dsp::summary_meter::{SummaryMeter, SummaryMetrics};
@@ -719,6 +724,10 @@ fn run_live_mix<const N: usize>(
   };
   std::thread::scope(|scope| {
     let member_count = member_ids.len();
+    let application_channels = routing
+      .as_ref()
+      .and_then(|routing| routing.application_channels)
+      .unwrap_or(DEFAULT_CHANNELS);
     let (tx, rx) = mpsc::sync_channel::<MixPacket<N>>(16 * member_count);
     for (member, app_id) in applications.iter().enumerate() {
       let tx = tx.clone();
@@ -733,6 +742,7 @@ fn run_live_mix<const N: usize>(
           capture_live_member(
             member,
             app_id,
+            application_channels,
             routes,
             &tx,
             stopping,
@@ -1065,9 +1075,83 @@ fn project_mix_frame<const N: usize>(
   frame
 }
 
+pub(crate) struct ApplicationCaptureProcess {
+  pub process_id: u32,
+  image_id: String,
+  window_pid: u32,
+}
+
+fn process_session(pid: u32) -> Option<u32> {
+  let mut session = 0;
+  unsafe { ProcessIdToSessionId(pid, &mut session) }.ok()?;
+  Some(session)
+}
+
+const APPLE_MUSIC_PACKAGE: &str = "AppleInc.AppleMusicWin_nzyj5cx40ttqa";
+const APPLE_MUSIC_RENDERER: &str = "AMPLibraryAgent.exe";
+
+fn is_apple_music_process(pid: u32) -> bool {
+  let Ok(handle) = (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }) else {
+    return false;
+  };
+  let handle = CaptureHandle(handle);
+  let mut family = [0; 128];
+  let mut length = family.len() as u32;
+  let result = unsafe {
+    GetPackageFamilyName(
+      handle.0,
+      &mut length,
+      Some(windows::core::PWSTR(family.as_mut_ptr())),
+    )
+  };
+  result.0 == 0
+    && String::from_utf16_lossy(&family[..length.saturating_sub(1) as usize])
+      .eq_ignore_ascii_case(APPLE_MUSIC_PACKAGE)
+}
+
+pub(crate) fn resolve_application_capture_process(
+  app_id: &str,
+) -> Result<ApplicationCaptureProcess, String> {
+  let app = resolve_capture_application(app_id)?;
+  let window_pid = app.process_id;
+  let image = process_image_path(window_pid)
+    .filter(|path| application_id(path) == app_id)
+    .ok_or("capture application changed during process resolution")?;
+  let mut target = ApplicationCaptureProcess {
+    process_id: window_pid,
+    image_id: app.id,
+    window_pid,
+  };
+  if !app.label.eq_ignore_ascii_case("AppleMusic") || !is_apple_music_process(window_pid) {
+    return Ok(target);
+  }
+
+  // This packaged renderer is launched independently of the Apple Music window process.
+  let image = std::path::Path::new(&image).with_file_name(APPLE_MUSIC_RENDERER);
+  let renderer_id = application_id(&image.to_string_lossy());
+  let session = process_session(window_pid).ok_or("could not resolve Apple Music session")?;
+  target.process_id = find_unique_process(|entry| {
+    let name_len = entry.szExeFile.iter().position(|value| *value == 0);
+    let Some(name_len) = name_len else {
+      return false;
+    };
+    let pid = entry.th32ProcessID;
+    String::from_utf16_lossy(&entry.szExeFile[..name_len])
+      .eq_ignore_ascii_case(APPLE_MUSIC_RENDERER)
+      && process_session(pid) == Some(session)
+      && application_id_for_process(pid).as_deref() == Some(renderer_id.as_str())
+      && is_apple_music_process(pid)
+  })?
+  .ok_or("Apple Music playback process is not available")?;
+  target.image_id = renderer_id;
+  Ok(target)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn capture_live_member<const N: usize>(
   member: usize,
   app_id: &str,
+  channels: u16,
   routes: Option<&MixLaneRoutes>,
   tx: &mpsc::SyncSender<MixPacket<N>>,
   stopping: &AtomicBool,
@@ -1076,15 +1160,30 @@ fn capture_live_member<const N: usize>(
 ) {
   let stopped = || stopping.load(Ordering::Relaxed);
   while !stopped() {
-    if let Ok(app) = resolve_capture_application(app_id) {
+    if let Ok(app) = resolve_application_capture_process(app_id) {
       if let Ok(handle) = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, app.process_id) } {
         let handle = CaptureHandle(handle);
-        if application_id_for_process(app.process_id).as_deref() == Some(app_id) {
-          let exited = || unsafe { WaitForSingleObject(handle.0, 0) } == WAIT_OBJECT_0;
+        let window = (app.window_pid != app.process_id).then(|| {
+          unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, app.window_pid) }.map(CaptureHandle)
+        });
+        if application_id_for_process(app.process_id).as_deref() == Some(app.image_id.as_str())
+          && window.as_ref().is_none_or(|handle| {
+            handle.is_ok() && application_id_for_process(app.window_pid).as_deref() == Some(app_id)
+          })
+        {
+          let exited = || {
+            (unsafe { WaitForSingleObject(handle.0, 0) }) == WAIT_OBJECT_0
+              || window
+                .as_ref()
+                .and_then(|handle| handle.as_ref().ok())
+                .is_some_and(|window| {
+                  (unsafe { WaitForSingleObject(window.0, 0) }) == WAIT_OBJECT_0
+                })
+          };
           let result = run_process_stream(
             app.process_id,
             DEFAULT_SAMPLE_RATE,
-            DEFAULT_CHANNELS,
+            channels,
             true,
             || stopped() || exited(),
             || available.store(true, Ordering::Relaxed),
@@ -1095,15 +1194,13 @@ fn capture_live_member<const N: usize>(
                   return;
                 }
                 let frames = pcm
-                  .as_chunks::<2>()
-                  .0
-                  .iter()
-                  .map(|stereo| {
+                  .chunks_exact(usize::from(channels))
+                  .map(|source_frame| {
                     if let Some(routes) = routes {
-                      project_mix_frame(*stereo, routes)
+                      project_mix_frame(source_frame.iter().copied(), routes)
                     } else {
                       let mut frame = [0.0; N];
-                      frame[..2].copy_from_slice(stereo);
+                      frame[..2].copy_from_slice(source_frame);
                       frame
                     }
                   })
@@ -1337,9 +1434,18 @@ fn find_rig_replacement(
   app_id: &str,
   previous: [u32; 2],
 ) -> Result<Option<u32>, String> {
+  find_unique_process(|entry| {
+    let pid = entry.th32ProcessID;
+    entry.th32ParentProcessID == parent_pid
+      && !previous.contains(&pid)
+      && application_id_for_process(pid).as_deref() == Some(app_id)
+  })
+}
+
+fn find_unique_process(matches: impl Fn(&PROCESSENTRY32W) -> bool) -> Result<Option<u32>, String> {
   let snapshot = CaptureHandle(
     unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }
-      .map_err(|error| format!("could not list rig processes: {error}"))?,
+      .map_err(|error| format!("could not list processes: {error}"))?,
   );
   let mut entry = PROCESSENTRY32W {
     dwSize: size_of::<PROCESSENTRY32W>() as u32,
@@ -1349,12 +1455,7 @@ fn find_rig_replacement(
     .map_err(|error| format!("could not read rig processes: {error}"))?;
   let mut candidate = None;
   loop {
-    let pid = entry.th32ProcessID;
-    if entry.th32ParentProcessID == parent_pid
-      && !previous.contains(&pid)
-      && application_id_for_process(pid).as_deref() == Some(app_id)
-      && candidate.replace(pid).is_some()
-    {
+    if matches(&entry) && candidate.replace(entry.th32ProcessID).is_some() {
       return Ok(None);
     }
     match unsafe { Process32NextW(snapshot.0, &mut entry) } {
@@ -1720,6 +1821,14 @@ mod tests {
     assert_eq!(tag, 0xfffe);
     assert_eq!(extension_size, 22);
     assert_eq!(channel_mask, 0x060f);
+  }
+
+  #[test]
+  fn windows_application_mix_capture_mask_matches_the_shared_surround_roles() {
+    let mask = super::channel_mask(8).expect("7.1 Windows speaker mask");
+    let captured = super::super::source_layout::wave_roles(mask, 8).expect("mapped capture roles");
+    let routing = crate::dsp::channel_layouts::roles_for_layout("7.1").expect("7.1 Mix roles");
+    assert_eq!(captured, routing);
   }
 
   #[test]
