@@ -386,8 +386,6 @@ impl Recording {
     let mut flags = stream::FlagSet::AUTO_TIMING_UPDATE
       | stream::FlagSet::DONT_MOVE
       | stream::FlagSet::ADJUST_LATENCY;
-    // App records need server remix compatibility for playback sink moves on pipewire-pulse.
-    // Physical-position projection excludes extra lanes synthesized by the server.
     if selected.is_none() {
       flags |= stream::FlagSet::NO_REMIX_CHANNELS;
     }
@@ -696,6 +694,141 @@ pub(crate) fn start_application(
   )
 }
 
+#[cfg(any(feature = "capture-harness", test))]
+fn validate_fixture_identity(
+  owner: u32,
+  player: u32,
+  actual_player: u32,
+  app_id: &str,
+  sink: &str,
+) -> Result<(), String> {
+  let sink_prefix = format!("plvs_multichannel_{owner}");
+  if owner == 0
+    || player == 0
+    || actual_player != player
+    || !app_id.starts_with(&format!("org.plvs.multichannel.{owner}."))
+    || !(sink == sink_prefix || sink.starts_with(&format!("{sink_prefix}_")))
+  {
+    return Err("Refusing to move a stream or sink outside the invoking fixture namespace.".into());
+  }
+  Ok(())
+}
+
+/// Test-only routing: keep the moving Pulse client alive until an independent client confirms
+/// the actual sink. PipeWire can acknowledge MOVE before its routing metadata has settled.
+#[cfg(feature = "capture-harness")]
+pub(crate) fn move_fixture_stream(args: &[String]) -> Result<serde_json::Value, String> {
+  let [input, player, sink_name] = args else {
+    return Err(
+      "Usage: pulse-move-fixture <sink-input-index> <player-pid> <fixture-sink-name>".into(),
+    );
+  };
+  let input = input
+    .parse::<u32>()
+    .map_err(|_| "Invalid fixture stream index.")?;
+  let player = player
+    .parse::<u32>()
+    .map_err(|_| "Invalid fixture player PID.")?;
+  if input == u32::MAX {
+    return Err("Invalid fixture stream index.".into());
+  }
+  let lease_path =
+    std::env::var("PLVS_CAPTURE_RIG_LEASE").map_err(|_| "A held capture rig lease is required.")?;
+  let lease: serde_json::Value =
+    serde_json::from_str(&std::fs::read_to_string(lease_path).map_err(|e| e.to_string())?)
+      .map_err(|e| e.to_string())?;
+  let owner = unsafe { libc::getppid() } as u32;
+  if owner == 0 || lease["pid"].as_u64() != Some(u64::from(owner)) {
+    return Err("The capture rig lease does not belong to the invoking script.".into());
+  }
+  let status =
+    std::fs::read_to_string(format!("/proc/{player}/status")).map_err(|e| e.to_string())?;
+  let parent = status.lines().find_map(|line| {
+    line
+      .strip_prefix("PPid:")
+      .and_then(|v| v.trim().parse::<u32>().ok())
+  });
+  if parent != Some(owner) {
+    return Err("The fixture player is not owned by the invoking script.".into());
+  }
+  fn inspect(server: &mut Server, input: u32) -> Result<(u32, u32, String), String> {
+    let value = Rc::new(RefCell::new(None));
+    let result = value.clone();
+    let mut op = server
+      .context
+      .introspect()
+      .get_sink_input_info(input, move |row| {
+        if let ListResult::Item(info) = row {
+          let pid = info
+            .proplist
+            .get_str("application.process.id")
+            .and_then(|v| v.parse::<u32>().ok())
+            .unwrap_or(0);
+          let id = info
+            .proplist
+            .get_str("application.id")
+            .unwrap_or_default()
+            .to_string();
+          *result.borrow_mut() = Some((pid, info.sink, id));
+        }
+      });
+    server.wait_operation(&mut op, &|| false)?;
+    let result = value.borrow_mut().take();
+    result.ok_or_else(|| "The fixture playback stream disappeared.".into())
+  }
+  let mut mover = Server::open(&|| false)?;
+  let (actual_player, _, app_id) = inspect(&mut mover, input)?;
+  validate_fixture_identity(owner, player, actual_player, &app_id, sink_name)?;
+  let target = Rc::new(RefCell::new(None));
+  let result = target.clone();
+  let mut op = mover
+    .context
+    .introspect()
+    .get_sink_info_by_name(sink_name, move |row| {
+      if let ListResult::Item(info) = row {
+        *result.borrow_mut() = Some(info.index);
+      }
+    });
+  mover.wait_operation(&mut op, &|| false)?;
+  drop(op);
+  let target = target
+    .borrow_mut()
+    .take()
+    .ok_or_else(|| "The fixture target sink disappeared.".to_string())?;
+  let accepted = Rc::new(RefCell::new(false));
+  let result = accepted.clone();
+  let mut op = mover.context.introspect().move_sink_input_by_index(
+    input,
+    target,
+    Some(Box::new(move |ok| *result.borrow_mut() = ok)),
+  );
+  mover.wait_operation(&mut op, &|| false)?;
+  drop(op);
+  if !*accepted.borrow() {
+    return Err("The audio server rejected the fixture move.".into());
+  }
+  let mut observer = Server::open(&|| false)?;
+  let start = Instant::now();
+  loop {
+    mover.pump()?;
+    let (actual_player, actual_sink, app_id) = inspect(&mut observer, input)?;
+    validate_fixture_identity(owner, player, actual_player, &app_id, sink_name)?;
+    if actual_sink == target {
+      mover.context.disconnect();
+      observer.context.disconnect();
+      return Ok(
+        serde_json::json!({"inputIndex":input,"playerPid":player,"sinkIndex":target,"confirmedBySeparateClient":true}),
+      );
+    }
+    if start.elapsed() >= Duration::from_secs(10) {
+      return Err(format!(
+        "Fixture move did not settle: expected sink {target}, observed {actual_sink}."
+      ));
+    }
+    std::thread::sleep(Duration::from_millis(10));
+  }
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -880,6 +1013,26 @@ mod tests {
       ]
     );
   }
+  #[test]
+  fn fixture_routing_refuses_foreign_players_and_targets() {
+    assert!(validate_fixture_identity(
+      123,
+      456,
+      456,
+      "org.plvs.multichannel.123.0",
+      "plvs_multichannel_123_stereo"
+    )
+    .is_ok());
+    for (pid, app, sink) in [
+      (457, "org.plvs.multichannel.123.0", "plvs_multichannel_123"),
+      (456, "org.plvs.multichannel.1234.0", "plvs_multichannel_123"),
+      (456, "org.plvs.multichannel.123.0", "alsa_output.speakers"),
+      (456, "org.plvs.multichannel.123.0", "plvs_multichannel_1234"),
+    ] {
+      assert!(validate_fixture_identity(123, 456, pid, app, sink).is_err());
+    }
+  }
+
   #[test]
   fn mono_playback_uses_server_stereo_remix_when_the_monitor_has_no_mono_track() {
     use channelmap::Position::*;

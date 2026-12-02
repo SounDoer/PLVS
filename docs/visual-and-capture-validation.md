@@ -351,7 +351,13 @@ For Linux multichannel App routing, run
 It creates private 7.1 and Stereo sinks under the same lease, generates eight distinct native
 tones plus a separate Stereo process, and checks standalone capture, a fixed 7.1.4 Mix,
 Stereo-to-Ltf/Rtf routing, silent Ltr/Rtr, saved inactive routes, and invalid preview exit after
-layout changes. It temporarily selects the private sinks as default outputs and restores the
+layout changes. The round trip polls the playback's actual sink assignment, proves the narrowed
+App has only L/R lanes by validating unchanged lane settings, and requires fresh narrow PCM before checking
+the saved override. Returning to the wide sink must produce a fresh wide measurement. A successful
+move command alone is not acceptance evidence. Fixture moves keep their libpulse client connected
+until a separate client confirms the actual sink; PipeWire can acknowledge a short-lived move
+client before routing settles, even with PLVS closed. The helper requires the parent's rig lease
+and verifies that both the player and sink belong to that run's fixture namespace. It temporarily selects the private sinks as default outputs and restores the
 original default during cleanup. `PLVS_LINUX_MIX_EVIDENCE` and `PLVS_LINUX_MIX_SCREENSHOT` can
 name absolute output files for the JSON evidence and editor screenshot. This validates the
 server's exposed PCM maps; it does not establish HDMI or receiver format support.

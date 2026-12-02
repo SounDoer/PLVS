@@ -527,6 +527,27 @@ export async function withCaptureRig(operation, { wait = false } = {}) {
   }
 }
 
+/** Move only this leased run's Linux fixture, keeping the Pulse client until routing settles. */
+export function moveLinuxFixture({ inputIndex, playerPid, sinkName }) {
+  if (!heldLease || heldLease.owner.pid !== process.pid)
+    throw new RigError("Fixture routing requires a held capture rig lease.");
+  if (process.platform !== "linux") throw new RigError("Pulse fixture routing is Linux-only.");
+  const result = spawnSync(
+    locateHarness(),
+    ["--harness", "pulse-move-fixture", String(inputIndex), String(playerPid), sinkName],
+    {
+      encoding: "utf8",
+      timeout: 25_000,
+      env: { ...process.env, PLVS_CAPTURE_RIG_LEASE: heldLease.path },
+    }
+  );
+  if (result.error || result.status !== 0)
+    throw new RigError(
+      `Fixture move failed: ${result.error?.message ?? result.stderr ?? result.status}`
+    );
+  return JSON.parse(result.stdout);
+}
+
 /**
  * Play `wavPath` into `endpointId` and nothing else. Deliberately does not touch
  * the system default playback device: that is intrusive, and 60s of 1 kHz sine

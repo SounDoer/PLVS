@@ -1008,10 +1008,56 @@ describe("useAudioEngine", () => {
       await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());
       act(() => engineEvents.mixStatus({ unavailable: ["another-app"] }));
       expect(transport.markSourceWaiting).not.toHaveBeenCalled();
+      const initialFrame = vi.mocked(startAudioCapture).mock.lastCall[0].onFrame;
+      act(() => initialFrame({ seq: 0, peakDb: [-2], rmsDb: [-4] }));
       act(() => engineEvents.mixStatus({ unavailable: [applicationId] }));
       expect(transport.markSourceWaiting).toHaveBeenCalledOnce();
       expect(props.intake.reset).not.toHaveBeenCalled();
-      if (becomesReady) {
+      const queuedFrame = vi.mocked(startAudioCapture).mock.lastCall[0].onFrame;
+      act(() => queuedFrame({ seq: 0, peakDb: [-2], rmsDb: [-4] }));
+      expect(props.intake.pushFrame).toHaveBeenCalledOnce();
+      expect(props.intake.reset).not.toHaveBeenCalled();
+      if (becomesReady) act(() => engineEvents.mixStatus({ unavailable: [] }));
+      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2), { timeout: 4000 });
+      expect(startAudioCapture).toHaveBeenLastCalledWith(
+        expect.objectContaining({ continueSession: false })
+      );
+      const { onFrame } = vi.mocked(startAudioCapture).mock.lastCall[0];
+      act(() => onFrame({ seq: 0, peakDb: [-12], rmsDb: [-24] }));
+      expect(props.intake.reset).toHaveBeenCalledOnce();
+      expect(props.resetTimer).toHaveBeenCalledWith({ restart: true });
+      expect(transport.markStarted).toHaveBeenLastCalledWith({ resolvedDeviceId: applicationId });
+      expect(transport.halt).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([false, true])(
+    "gives the initial App binding a readiness grace (ready: %s)",
+    async (ready) => {
+      vi.spyOn(platform, "isLinux").mockReturnValue(true);
+      const id = "app-" + "a".repeat(32);
+      const transport = standIn({
+        running: true,
+        halt: vi.fn(),
+        markSourceWaiting: vi.fn(),
+        markStarted: vi.fn(),
+      });
+      const props = {
+        captureDeviceId: id,
+        intake: { reset: vi.fn(), pushFrame: vi.fn() },
+        setAudio: vi.fn(),
+        raiseNotice: vi.fn(),
+        halt: transport.halt,
+        transport,
+        setSelectedOffset: vi.fn(),
+        resetTimer: vi.fn(),
+        setShowClock: vi.fn(),
+      };
+      renderHook(() => useHarness(props));
+      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());
+      act(() => engineEvents.mixStatus({ unavailable: [id] }));
+      expect(transport.markSourceWaiting).not.toHaveBeenCalled();
+      if (ready) {
         act(() => engineEvents.mixStatus({ unavailable: [] }));
         await act(async () => {
           await new Promise((resolve) => setTimeout(resolve, 2200));
@@ -1019,12 +1065,11 @@ describe("useAudioEngine", () => {
         expect(startAudioCapture).toHaveBeenCalledOnce();
       } else {
         await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2), { timeout: 4000 });
+        expect(transport.markSourceWaiting).toHaveBeenCalled();
       }
       const { onFrame } = vi.mocked(startAudioCapture).mock.lastCall[0];
       act(() => onFrame({ seq: 0, peakDb: [-12], rmsDb: [-24] }));
-      expect(props.intake.reset).toHaveBeenCalledOnce();
-      expect(props.resetTimer).toHaveBeenCalledWith({ restart: true });
-      expect(transport.markStarted).toHaveBeenLastCalledWith({ resolvedDeviceId: applicationId });
+      expect(props.intake.pushFrame).toHaveBeenCalledOnce();
       expect(transport.halt).not.toHaveBeenCalled();
     }
   );

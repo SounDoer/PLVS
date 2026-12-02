@@ -12,6 +12,14 @@ import {
   SIGNAL,
 } from "./capture-rig.mjs";
 
+describe("fixture routing ownership", () => {
+  it("refuses native routing before the script holds the rig lease", () => {
+    expect(() =>
+      captureRig.moveLinuxFixture({ inputIndex: 1, playerPid: 2, sinkName: "plvs_multichannel_1" })
+    ).toThrow(/held capture rig lease/);
+  });
+});
+
 describe("synthesizeSignal", () => {
   it("writes continuous PCM across repeated chunks and a partial final chunk", async () => {
     const path = join(tmpdir(), `plvs-rig-duration-${Date.now()}.wav`);

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { buildPlvsCli } from "./build-plvs-cli.mjs";
-import { stopPlayer, withCaptureRig } from "./capture-rig.mjs";
+import { moveLinuxFixture, stopPlayer, withCaptureRig } from "./capture-rig.mjs";
 import { scopeDevCliToWorktree } from "./dev-worktree.mjs";
 
 if (process.platform !== "linux" || !scopeDevCliToWorktree()) {
@@ -292,6 +292,37 @@ async function assertStereoLanes(surface, stereo) {
     throw new Error("Stereo App admitted a nonexistent C lane or mutated on refusal.");
   evidence.stereoHasOnlyLR = true;
 }
+function applicationLaneAvailable(surface, sourceId, lane) {
+  return withDraftRevision(surface, (draft) => {
+    let available;
+    try {
+      call(
+        ["editor-draft", "patch", "mix", surface, "-", ...draftTokens(draft)],
+        JSON.stringify({
+          operations: [
+            {
+              op: "setRoute",
+              sourceId,
+              lane,
+              destination: draft.document.routes[sourceId]?.[lane] ?? "auto",
+            },
+          ],
+        })
+      );
+      available = true;
+    } catch (error) {
+      if (!/invalidValue/.test(error.message) || !/\.lane/.test(error.message)) throw error;
+      available = false;
+    }
+    if (
+      JSON.stringify(call(["editor-draft", "inspect", "mix", surface]).document) !==
+      JSON.stringify(draft.document)
+    )
+      throw new Error("Lane validation changed the owned draft.");
+    return available;
+  });
+}
+
 try {
   await withCaptureRig(
     async () => {
@@ -390,18 +421,73 @@ try {
           null,
         ]);
         saveMix(edit);
-        const stream = JSON.parse(pulse(["-f", "json", "list", "sink-inputs"])).find(
-          (row) => row.properties["application.process.id"] === String(players[0].pid)
+        const observePlayback = () =>
+          JSON.parse(pulse(["-f", "json", "list", "sink-inputs"])).find(
+            (row) => row.properties["application.process.id"] === String(players[0].pid)
+          );
+        const sinks = JSON.parse(pulse(["-f", "json", "list", "sinks"]));
+        const narrowIndex = sinks.find((row) => row.name === narrowSink).index;
+        const wideIndex = sinks.find((row) => row.name === sink).index;
+        moveLinuxFixture({
+          inputIndex: observePlayback().index,
+          playerPid: players[0].pid,
+          sinkName: narrowSink,
+        });
+        evidence.narrowSinkAssignment = await waitFor(
+          "Playback reached the Stereo sink",
+          observePlayback,
+          (row) => row?.sink === narrowIndex
         );
-        pulse(["move-sink-input", String(stream.index), narrowSink]);
-        await setTimeout(3000);
         edit = openMixEditor(`edit:${savedId}`);
+        evidence.narrowAppRoleProbe = await waitFor(
+          "App exposes only L/R after narrowing",
+          () =>
+            Object.fromEntries(
+              ["L", "R", "C", "LFE", "Ls", "Rs", "Lb", "Rb"].map((role) => [
+                role,
+                applicationLaneAvailable(edit, wide, role),
+              ])
+            ),
+          (available) =>
+            available.L &&
+            available.R &&
+            Object.entries(available).every(
+              ([role, present]) => role === "L" || role === "R" || !present
+            )
+        );
+        evidence.narrowCapture = await waitFor(
+          "Fresh narrowed PCM with the healthy height member",
+          () => call(["measurement", "inspect"]),
+          (row) => {
+            const channels = row.levels?.channels;
+            return (
+              row.sample?.freshness === "fresh" &&
+              channels?.length === 12 &&
+              Number.isFinite(channels[0].peakDbfs) &&
+              Number.isFinite(channels[1].peakDbfs) &&
+              [2, 3, 4, 5, 6, 7, 10, 11].every(
+                (index) => channels[index].peakDbfs == null || channels[index].peakDbfs < -60
+              ) &&
+              Math.abs(channels[8].peakDbfs + 38) < 0.6 &&
+              Math.abs(channels[9].peakDbfs + 40) < 0.6
+            );
+          }
+        );
         const narrow = call(["editor-draft", "inspect", "mix", edit]);
         if (narrow.document.routes[wide].Lb !== "Ltr")
           throw new Error("Inactive saved override discarded");
         evidence.savedOverrideRetained = true;
         cancel(edit);
-        pulse(["move-sink-input", String(stream.index), sink]);
+        moveLinuxFixture({
+          inputIndex: observePlayback().index,
+          playerPid: players[0].pid,
+          sinkName: sink,
+        });
+        evidence.wideSinkAssignment = await waitFor(
+          "Playback returned to the wide sink",
+          observePlayback,
+          (row) => row?.sink === wideIndex
+        );
         evidence.overrideRestored = await reading([
           -20,
           -22,
@@ -416,6 +502,14 @@ try {
           -28,
           null,
         ]);
+        if (
+          evidence.overrideRestored.source.sessionGeneration ===
+            evidence.narrowCapture.source.sessionGeneration ||
+          evidence.overrideRestored.sample.freshness !== "fresh"
+        )
+          throw new Error(
+            "Wide restoration did not supply a fresh measurement after narrowed PCM."
+          );
         // Follow Output must change destination layout. A now-invalid preview must end
         // when the App also loses its wider capture roles.
         pulse(["set-default-sink", sink]);
@@ -428,7 +522,16 @@ try {
         ]);
         await setTimeout(1500);
         pulse(["set-default-sink", narrowSink]);
-        pulse(["move-sink-input", String(stream.index), narrowSink]);
+        moveLinuxFixture({
+          inputIndex: observePlayback().index,
+          playerPid: players[0].pid,
+          sinkName: narrowSink,
+        });
+        evidence.followOutputNarrowSink = await waitFor(
+          "Playback reached Stereo during Follow Output",
+          observePlayback,
+          (row) => row?.sink === narrowIndex
+        );
         await waitFor(
           "Invalid preview ended after capture-layout change",
           () => call(["editor-draft", "inspect", "mix", edit]),
