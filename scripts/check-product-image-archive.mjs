@@ -303,7 +303,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       args.length ? [15000, 60000, 240000] : [],
       expectedMarker
     );
-    if (args.length && observed.length)
+    if (args.length)
       console.log("Queued image pairs: " + (await notify(observed, process.env.GH_TOKEN)));
     else console.log(JSON.stringify({ observed, pending: archiveCandidates(observed) }, null, 2));
     if (errors.length) throw new Error(errors.join("\n"));

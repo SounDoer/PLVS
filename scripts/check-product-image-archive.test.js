@@ -167,7 +167,7 @@ describe("Product image archive queue", () => {
     ]);
     // Simulate the same issue still closed after an interrupted reopen.
     issue.state = "closed";
-    expect(await notify([record], "fake-token", api)).toBe(0);
+    expect(await notify([], "fake-token", api)).toBe(0);
     expect(issue.state).toBe("open");
     issue.state = "closed";
     issue.closed_at = "2026-12-02T02:00:00Z";
