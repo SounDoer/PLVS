@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 /**
  * @param {string} lifecycle
@@ -110,14 +110,19 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     );
   };
 
-  const clearAudioDrop = () => setAudioDrop(null);
+  // Invalidate a displayed warning immediately, before React commits its next render.
+  const isCurrentAudioDrop = useCallback((key) => String(audioDropVersionRef.current) === key, []);
+  const clearAudioDrop = () => {
+    ++audioDropVersionRef.current;
+    setAudioDrop(null);
+  };
 
   /** @param {{ resolvedDeviceId?: string }} [options] */
   const markStarted = ({ resolvedDeviceId: nextDeviceId = null } = {}) => {
     setResolvedDeviceId(nextDeviceId);
     setStartedAt(Date.now());
     setLastError(null);
-    setAudioDrop(null);
+    clearAudioDrop();
     publishLifecycle("running");
     deviceTransitionRef.current = null;
     setDeviceTransition(null);
@@ -208,6 +213,7 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     startedAt,
     lastError,
     audioDrop,
+    isCurrentAudioDrop,
     recordAudioDrop,
     clearAudioDrop,
     halt,
