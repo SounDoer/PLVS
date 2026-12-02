@@ -154,7 +154,16 @@ export function applyMixDraftOperations(document, operations, inventory, issues)
   }
   if (issues.length) return;
   const routingApplications = inventory.routingApplications ?? applications;
-  const sources = mixRoutingSources(document, outputs, defaultOutputReference, routingApplications);
+  const routingDocument = {
+    ...document,
+    original: { members: (inventory.originalApplicationIds ?? []).map((id) => ({ id })) },
+  };
+  const sources = mixRoutingSources(
+    routingDocument,
+    outputs,
+    defaultOutputReference,
+    routingApplications
+  );
   for (const { operation, index } of ordered.filter(
     ({ operation }) => operation.op === "setRoute"
   )) {
@@ -193,7 +202,7 @@ export function applyMixDraftOperations(document, operations, inventory, issues)
     !issues.length &&
     sources.length &&
     (!canSaveSourceMix(document) ||
-      !compileMixRouting(document, outputs, defaultOutputReference, routingApplications))
+      !compileMixRouting(routingDocument, outputs, defaultOutputReference, routingApplications))
   ) {
     issues.push({
       code: "invalidMixRouting",

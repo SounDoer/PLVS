@@ -132,12 +132,15 @@ Multi-Output Device is measured through its first active member. On Linux, Appli
 measure their playback streams through PulseAudio or PipeWire's PulseAudio server. The Linux
 application list depends on the identity metadata supplied by each playback client. Standalone
 Application capture and Mix members use the same roles from the playback stream and its output
-monitor. Stereo applications expose only L/R, including in a wider Mix. Native multichannel
+monitor. Stereo applications expose only L/R, including in a wider Mix. A Mono stream uses its
+monitor’s Mono channel when available; otherwise the audio server supplies the compatible L/R
+capture. Native multichannel
 streams retain the independent roles available at that monitor; channels already lost when an
 application renders to a narrower output cannot be recovered. Silence does not determine the
 layout. Mix Format and Follow Output select destination roles, without widening application sources.
 If an App temporarily loses its usable monitor layout, its last known routing is retained while
-other Mix members continue.
+other Mix members continue. Older saved Mixes without recorded application roles retain their
+original L/R members; a newly added application needs a usable layout before the Mix can be saved.
 
 In the normal window, choose **Add Mix** at the bottom of **Sources**. Check applications or
 channels from one or more input devices. Under **Output**, choose one mapped playback device on

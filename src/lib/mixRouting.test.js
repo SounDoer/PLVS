@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { CHANNEL_LAYOUTS } from "../math/channelLayoutTable.js";
 import { autoMixRoute, compileMixRouting, resolveMixFormat } from "./mixRouting.js";
+import { planEditorDraftPatch } from "../agentControl/editorDraftControl.js";
 import { readSourceMixes } from "./sourceMixes.js";
 import * as platform from "./platform.js";
 
@@ -85,6 +86,43 @@ describe("Mix channel conversion", () => {
       app: [[[0, 1]], [[1, 1]], [[2, 1]]],
     });
     expect(compileMixRouting(mix, [], null, [{ id: "app", captureRoles: ["L", "R"] }])).toBeNull();
+  });
+
+  it("limits legacy Linux fallback to the saved member set", () => {
+    vi.spyOn(platform, "isLinux").mockReturnValue(true);
+    vi.spyOn(platform, "isWindows").mockReturnValue(false);
+    try {
+      const original = { id: "mix-existing", members: [{ id: "old" }], format: "stereo" };
+      const applications = [
+        { id: "old", label: "Old", captureRoles: [] },
+        { id: "new", label: "New", captureRoles: [] },
+      ];
+      expect(compileMixRouting(original, [], null, applications)).not.toBeNull();
+      const operation = planEditorDraftPatch(
+        "mix",
+        original,
+        {
+          operations: [{ op: "setApplication", sourceId: "new", enabled: true }],
+        },
+        {
+          applications,
+          routingApplications: applications,
+          originalApplicationIds: ["old"],
+          outputs: [],
+          inputs: [],
+        }
+      );
+      expect(operation.changed).toBe(false);
+      expect(operation.document).toBe(original);
+      expect(operation.issues.some(({ code }) => code === "invalidMixRouting")).toBe(true);
+      const draft = { ...original, original, members: [...original.members, { id: "new" }] };
+      expect(compileMixRouting(draft, [], null, applications)).toBeNull();
+      expect(
+        compileMixRouting({ ...draft, members: original.members }, [], null, applications)
+      ).not.toBeNull();
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it("keeps actual captured output roles separate from the reference format", () => {

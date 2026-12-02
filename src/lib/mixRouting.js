@@ -142,7 +142,8 @@ export function mixApplicationRoles(mix, id, applications = []) {
     if (validMixRoles(saved)) return saved;
     // Saved Linux Mixes predating role persistence had an implicit L/R member plan.
     // Keep that unavailable member's plan so healthy members can still run.
-    if (mix.id) return ["L", "R"];
+    const savedRecord = Object.hasOwn(mix, "original") ? mix.original : mix;
+    if (mix.id && savedRecord?.members?.some((member) => member.id === id)) return ["L", "R"];
   }
   return live ?? saved;
 }

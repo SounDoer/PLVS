@@ -357,6 +357,7 @@ export function SourceMixEditor({
         },
         inventory: {
           applications,
+          originalApplicationIds: draft.original?.members.map(({ id }) => id) ?? [],
           routingApplications: [
             ...routingApplications.map((app) => ({
               ...app,

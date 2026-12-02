@@ -9,7 +9,7 @@ import {
   setDialogueVadEngine,
   ackFrames,
 } from "../ipc/commands.js";
-import { isMacOS } from "../lib/platform.js";
+import { isMacOS, isLinux } from "../lib/platform.js";
 import { isTauri } from "../ipc/env.js";
 import { onEngineBackpressure, onEngineStateChanged, onMixCaptureStatus } from "../ipc/events.js";
 import { buildTauriFrameApply } from "../lib/tauriFrameApply.js";
@@ -200,7 +200,17 @@ export function useAudioEngine({
         mounted = false;
       };
     }
-    const application = applicationRef.current;
+    let application = applicationRef.current;
+    if (
+      !application &&
+      captureApplicationUnavailable &&
+      isTauri() &&
+      isLinux() &&
+      /^app-[0-9a-f]{32}$/.test(captureDeviceId)
+    ) {
+      application = { id: captureDeviceId, waiting: false };
+      applicationRef.current = application;
+    }
     if (captureApplicationUnavailable && application) {
       application.waiting = true;
       if (audioRef.current?.mode === "tauri") audioRef.current.continuable = false;

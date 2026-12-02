@@ -144,6 +144,7 @@ impl Server {
           process,
           map: info.channel_map,
           monitor_map: info.channel_map,
+          mono_to_stereo: false,
         });
       });
     self.wait_operation(&mut op, stopped)?;
@@ -201,6 +202,7 @@ struct Playback {
   process: u32,
   map: channelmap::Map,
   monitor_map: channelmap::Map,
+  mono_to_stereo: bool,
 }
 
 #[derive(Serialize)]
@@ -254,10 +256,6 @@ pub(crate) fn list_capture_applications() -> Result<Vec<CaptureApplication>, Str
   }
   applications.sort_by_cached_key(|app| app.label.to_lowercase());
   Ok(applications)
-}
-
-fn playback_roles(map: &channelmap::Map) -> Vec<String> {
-  super::source_layout::pulse_roles(&map.get().iter().map(|p| *p as u32).collect::<Vec<_>>())
 }
 
 fn application_positions(playback: &[Playback], id: &str) -> Vec<channelmap::Position> {
@@ -333,6 +331,16 @@ fn retain_monitored_playback(
         return false;
       }
     };
+    // Preserve the former server-remixed Stereo capture for native Mono playback
+    // when the monitor has no Mono track. Never invent surround source lanes.
+    if row.map.get() == [channelmap::Position::Mono]
+      && !sink_map.get().contains(&channelmap::Position::Mono)
+    {
+      row.map.init_stereo();
+      row.monitor_map.init_stereo();
+      row.mono_to_stereo = true;
+      return true;
+    }
     row.monitor_map = sink_map;
     // Retain positions, not independently interpreted source/monitor role aliases.
     let positions: Vec<_> = row
@@ -361,6 +369,7 @@ impl Recording {
     source: &str,
     map: channelmap::Map,
     selected: Option<u32>,
+    remix: bool,
   ) -> Result<Self, String> {
     let channels = map.len();
     let spec = Spec {
@@ -375,10 +384,12 @@ impl Recording {
         .set_monitor_stream(index)
         .map_err(|error| format!("{error}"))?;
     }
-    let flags = stream::FlagSet::AUTO_TIMING_UPDATE
+    let mut flags = stream::FlagSet::AUTO_TIMING_UPDATE
       | stream::FlagSet::DONT_MOVE
-      | stream::FlagSet::ADJUST_LATENCY
-      | stream::FlagSet::NO_REMIX_CHANNELS;
+      | stream::FlagSet::ADJUST_LATENCY;
+    if !remix {
+      flags |= stream::FlagSet::NO_REMIX_CHANNELS;
+    }
     let attr = BufferAttr {
       maxlength: (MIX_SAMPLE_RATE / 5) * 4 * u32::from(channels),
       fragsize: (MIX_SAMPLE_RATE / 100) * 4 * u32::from(channels),
@@ -504,7 +515,7 @@ fn capture_device(
   if indices.iter().any(|&index| index >= usize::from(map.len())) {
     return Err("Mix input channel disappeared.".into());
   }
-  let mut recording = Recording::open(&mut server, source.id(), map, None)?;
+  let mut recording = Recording::open(&mut server, source.id(), map, None, false)?;
   let mut activity = Instant::now();
   while !stopped() {
     server.pump()?;
@@ -554,8 +565,19 @@ fn capture_application(member: &Member<'_>, id: &str) -> Result<(), String> {
     (
       stream.index,
       stream.sink,
-      playback_roles(&stream.map),
-      playback_roles(&stream.monitor_map),
+      stream
+        .map
+        .get()
+        .iter()
+        .map(|p| *p as u32)
+        .collect::<Vec<_>>(),
+      stream
+        .monitor_map
+        .get()
+        .iter()
+        .map(|p| *p as u32)
+        .collect::<Vec<_>>(),
+      stream.mono_to_stereo,
     )
   };
   let mut recordings = Vec::new();
@@ -566,6 +588,7 @@ fn capture_application(member: &Member<'_>, id: &str) -> Result<(), String> {
       &monitor,
       target.monitor_map,
       Some(target.index),
+      target.mono_to_stereo,
     )?);
   }
   let mut interval = Instant::now();
@@ -690,6 +713,7 @@ mod tests {
       process: 1,
       map,
       monitor_map: map,
+      mono_to_stereo: false,
     }
   }
 
@@ -855,5 +879,20 @@ mod tests {
         Some(7)
       ]
     );
+  }
+  #[test]
+  fn mono_playback_uses_server_stereo_remix_when_the_monitor_has_no_mono_track() {
+    use channelmap::Position::*;
+    let mut rows = vec![playback("app", &[Mono])];
+    retain_monitored_playback(&mut rows, |_| {
+      Ok(playback("monitor", &[FrontLeft, FrontRight]).map)
+    });
+    assert!(rows[0].mono_to_stereo);
+    assert_eq!(application_roles(&rows, "app"), ["L", "R"]);
+    assert_eq!(rows[0].monitor_map.get(), &[FrontLeft, FrontRight]);
+    let mut native = vec![playback("app", &[Mono])];
+    retain_monitored_playback(&mut native, |_| Ok(playback("monitor", &[Mono]).map));
+    assert!(!native[0].mono_to_stereo);
+    assert_eq!(application_roles(&native, "app"), ["M"]);
   }
 }

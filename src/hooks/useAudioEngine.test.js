@@ -847,6 +847,38 @@ describe("useAudioEngine", () => {
     );
   });
 
+  it("waits when switching a running source to an already unusable Linux application", async () => {
+    vi.spyOn(platform, "isLinux").mockReturnValue(true);
+    const applicationId = "app-" + "b".repeat(32);
+    const transport = standIn({ running: true, halt: vi.fn(), markSourceWaiting: vi.fn() });
+    const props = {
+      captureDeviceId: "lb-main",
+      intake: { reset: vi.fn(), pushFrame: vi.fn() },
+      setAudio: vi.fn(),
+      raiseNotice: vi.fn(),
+      halt: transport.halt,
+      transport,
+      setSelectedOffset: vi.fn(),
+      resetTimer: vi.fn(),
+      setShowClock: vi.fn(),
+    };
+    const { rerender } = renderHook((current) => useHarness(current), { initialProps: props });
+    await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());
+    const waiting = {
+      ...props,
+      captureDeviceId: applicationId,
+      captureApplicationUnavailable: true,
+    };
+    rerender(waiting);
+    await waitFor(() => expect(stopAudioCapture).toHaveBeenCalledOnce());
+    expect(transport.markSourceWaiting).toHaveBeenCalledOnce();
+    expect(startAudioCapture).toHaveBeenCalledOnce();
+    expect(transport.halt).not.toHaveBeenCalled();
+    rerender({ ...waiting, captureApplicationUnavailable: false });
+    await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2));
+    expect(startAudioCapture).toHaveBeenLastCalledWith(expect.objectContaining({ applicationId }));
+  });
+
   it("ignores errors from an earlier native capture after replacing its stream", async () => {
     const props = {
       captureDeviceId: "lb-main",
