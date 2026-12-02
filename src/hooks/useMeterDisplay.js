@@ -182,6 +182,8 @@ export function useMeterDisplay() {
         ? {
             sourceId,
             unavailable: [],
+            lastPartialAt:
+              continued && current?.sourceId === sourceId ? current.lastPartialAt : null,
             incomplete: Boolean(continued && current?.sourceId === sourceId && current.incomplete),
             episode: continued && current?.sourceId === sourceId ? current.episode : episode,
           }
@@ -192,16 +194,19 @@ export function useMeterDisplay() {
     const episode = ++mixEpisodeRef.current;
     setMixCaptureStatus((current) => {
       if (current?.sourceId !== sourceId) return current;
-      const incomplete =
-        current.incomplete || (Number.isFinite(partialAt) && partialAt >= mixClearTimeRef.current);
-      if (incomplete === current.incomplete && current.unavailable.join() === unavailable.join())
-        return current;
+      const freshPartial =
+        Number.isFinite(partialAt) &&
+        partialAt >= mixClearTimeRef.current &&
+        (current.lastPartialAt === null || partialAt > current.lastPartialAt);
+      const incomplete = current.incomplete || freshPartial;
+      if (!freshPartial && current.unavailable.join() === unavailable.join()) return current;
       const newEpisode =
-        (unavailable.length > 0 && current.unavailable.length === 0) ||
+        ((unavailable.length > 0 || freshPartial) && current.unavailable.length === 0) ||
         (incomplete && !current.incomplete);
       return {
         ...current,
         unavailable,
+        lastPartialAt: freshPartial ? partialAt : current.lastPartialAt,
         incomplete,
         episode: newEpisode ? episode : current.episode,
       };
@@ -210,7 +215,7 @@ export function useMeterDisplay() {
   const clearMixMeasurement = useCallback(() => {
     mixClearTimeRef.current = Date.now();
     setMixCaptureStatus((current) =>
-      current?.incomplete ? { ...current, incomplete: false } : current
+      current?.incomplete ? { ...current, incomplete: false, lastPartialAt: null } : current
     );
   }, []);
 

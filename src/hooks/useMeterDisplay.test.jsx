@@ -19,6 +19,7 @@ describe("useMeterDisplay", () => {
         unavailable: [],
         incomplete: true,
         episode: 2,
+        lastPartialAt: 150,
       });
       act(() => result.current.beginMixCapture("mix", true));
       expect(result.current.mixCaptureStatus).toMatchObject({ incomplete: true, episode: 2 });
@@ -37,11 +38,18 @@ describe("useMeterDisplay", () => {
         unavailable: ["player"],
         incomplete: false,
         episode: 7,
+        lastPartialAt: null,
       });
       act(() =>
         result.current.updateMixCapture("mix", { unavailable: ["player"], partialAt: 210 })
       );
       expect(result.current.mixCaptureStatus).toMatchObject({ incomplete: true, episode: 8 });
+      act(() => result.current.updateMixCapture("mix", { unavailable: [], partialAt: 212 }));
+      expect(result.current.mixCaptureStatus.episode).toBe(8);
+      act(() => result.current.updateMixCapture("mix", { unavailable: [], partialAt: 215 }));
+      expect(result.current.mixCaptureStatus.episode).toBe(10);
+      act(() => result.current.updateMixCapture("mix", { unavailable: [], partialAt: 215 }));
+      expect(result.current.mixCaptureStatus.episode).toBe(10);
     } finally {
       vi.useRealTimers();
     }
