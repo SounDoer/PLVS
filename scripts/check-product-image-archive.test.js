@@ -133,6 +133,7 @@ describe("Product image archive queue", () => {
     const issue = {
       number: 10,
       state: "closed",
+      closed_at: "2026-12-01T01:00:00Z",
       title: "Product image archive queue",
       body: "<!-- plvs-product-image-archive -->",
       user: { login: "github-actions[bot]" },
@@ -150,9 +151,17 @@ describe("Product image archive queue", () => {
     expect(await notify([record, { ...record, placement: "readme" }], "fake-token", api)).toBe(1);
     expect(await notify([record], "fake-token", api)).toBe(0);
     expect(mutations).toEqual([
-      ["PATCH", { state: "open" }],
       ["POST", { body: expect.stringContaining(JSON.stringify(record)) }],
+      ["PATCH", { state: "open" }],
     ]);
+    // Simulate the same issue still closed after an interrupted reopen.
+    issue.state = "closed";
+    expect(await notify([record], "fake-token", api)).toBe(0);
+    expect(issue.state).toBe("open");
+    issue.state = "closed";
+    issue.closed_at = "2026-12-02T02:00:00Z";
+    expect(await notify([record], "fake-token", api)).toBe(0);
+    expect(issue.state).toBe("closed");
     const next = {
       ...record,
       placement: "readme",

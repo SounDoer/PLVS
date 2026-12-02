@@ -236,7 +236,20 @@ export async function notify(observed, token, request = read) {
       "Select reusable feature images manually during the same review. A new hero reopens this issue.",
     ].join("\n\n"),
   });
+  // A posted candidate survives a failed reopen. Recover only the same closure,
+  // so a maintainer closing a completed queue later is respected.
+  const reopenMarker = "<!-- plvs-hero-reopen:" + issue.closed_at + " -->";
   if (!pending.length) {
+    if (
+      issue.state === "closed" &&
+      issue.closed_at &&
+      comments.some(
+        (comment) =>
+          comment.user?.login === "github-actions[bot]" &&
+          comment.body?.split("\n").includes(reopenMarker)
+      )
+    )
+      await api(base + "/" + issue.number, "PATCH", { state: "open" });
     if (changes.length)
       await api(base + "/" + issue.number + "/comments", "POST", {
         body:
@@ -246,7 +259,6 @@ export async function notify(observed, token, request = read) {
       await api(base + "/" + issue.number, "PATCH", { state: "closed" });
     return 0;
   }
-  if (issue.state === "closed") await api(base + "/" + issue.number, "PATCH", { state: "open" });
   for (const item of pending) {
     const transitions = changes.filter(
       (change) =>
@@ -255,6 +267,7 @@ export async function notify(observed, token, request = read) {
     );
     const body = [
       marker(item),
+      ...(issue.state === "closed" && issue.closed_at ? [reopenMarker] : []),
       placementUpdate(transitions),
       "### New " + item.placement + " hero",
       "[Source commit](https://github.com/" + SITE + "/commit/" + item.sourceCommit + ")",
@@ -263,6 +276,7 @@ export async function notify(observed, token, request = read) {
     ].join("\n\n");
     await api(base + "/" + issue.number + "/comments", "POST", { body });
   }
+  if (issue.state === "closed") await api(base + "/" + issue.number, "PATCH", { state: "open" });
   return pending.length;
 }
 
