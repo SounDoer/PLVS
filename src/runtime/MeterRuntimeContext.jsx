@@ -221,8 +221,11 @@ export function MeterRuntimeProvider({ children }) {
         display.clearAudio();
       }
       display.setSelectedOffset(-1);
-      display.clock.resetTimer({ restart: transport.running });
-      display.setShowClock(transport.running);
+      const clockRunning = ["starting", "running", "restarting"].includes(
+        transport.getResetLifecycle()
+      );
+      display.clock.resetTimer({ restart: clockRunning });
+      display.setShowClock(clockRunning);
     }
   };
   const liveClearTarget = () => ({

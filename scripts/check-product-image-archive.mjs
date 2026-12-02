@@ -308,7 +308,10 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     if (args.length && !process.env.GH_TOKEN)
       throw new Error("GH_TOKEN is required to update the queue.");
     const expectedMarker = process.env.PLVS_HERO_MARKER
-      ? JSON.parse(await readFile(process.env.PLVS_HERO_MARKER, "utf8"))
+      ? validateWebsiteMarker(
+          JSON.parse(await readFile(process.env.PLVS_HERO_MARKER, "utf8")),
+          PRODUCT
+        )
       : null;
     const { observed, errors } = await detectProductImages(
       read,
