@@ -12,7 +12,7 @@ pub struct CaptureApplication {
   pub id: String,
   pub label: String,
   pub capture_signature: String,
-  pub capture_roles: Vec<String>,
+  pub capture_roles: Option<Vec<String>>,
   pub process_id: u32,
   /// Every current audio process grouped under this application identity.
   pub process_ids: Vec<u32>,
@@ -139,10 +139,13 @@ pub fn list_capture_applications() -> Result<Vec<CaptureApplication>, String> {
     let mut audio_process_object_ids: Vec<_> = rows.iter().map(|row| row.audio_object_id).collect();
     audio_process_object_ids.sort_unstable();
     let id = application_id(&identity);
-    let tap = super::macos::application_tap(&id, &audio_process_object_ids);
+    let tap = super::macos::known_application_tap(&id, &audio_process_object_ids);
     applications.push(CaptureApplication {
-      capture_signature: tap.signature(),
-      capture_roles: tap.plan.roles.unwrap_or_default(),
+      capture_signature: tap
+        .as_ref()
+        .map(|t| t.signature())
+        .unwrap_or_else(|| "idle".into()),
+      capture_roles: tap.and_then(|t| t.plan.roles),
       id,
       label,
       process_id: first.process_id,

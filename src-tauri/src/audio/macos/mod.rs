@@ -249,6 +249,10 @@ pub(super) fn retain_application_taps(live_apps: &HashSet<&str>) {
 }
 
 pub(super) fn application_tap(id: &str, processes: &[u32]) -> ApplicationTap {
+  known_application_tap(id, processes).unwrap_or_else(ApplicationTap::stereo)
+}
+
+pub(super) fn known_application_tap(id: &str, processes: &[u32]) -> Option<ApplicationTap> {
   let observed = ApplicationTap::observe(processes);
   let mut previous = APPLICATION_TAPS.lock().unwrap_or_else(|e| e.into_inner());
   resolve_application_tap(&mut previous, id, observed)
@@ -258,17 +262,14 @@ fn resolve_application_tap(
   previous: &mut HashMap<String, ApplicationTap>,
   id: &str,
   observed: Option<ApplicationTap>,
-) -> ApplicationTap {
+) -> Option<ApplicationTap> {
   if let Some(tap) = observed {
     if previous.get(id) != Some(&tap) {
       previous.insert(id.to_owned(), tap.clone());
     }
-    tap
+    Some(tap)
   } else {
-    previous
-      .get(id)
-      .cloned()
-      .unwrap_or_else(ApplicationTap::stereo)
+    previous.get(id).cloned()
   }
 }
 
@@ -774,18 +775,21 @@ mod application_tap_tests {
     mapped.channels = 8;
     mapped.layout = super::super::source_layout::apple_layout(&[1, 2, 3, 4, 5, 6, 33, 34], true);
     mapped.plan = super::super::source_layout::MonitoringPlan::new(8, Some(mapped.layout.clone()));
-    let wide = resolve_application_tap(&mut cache, "first", Some(mapped)).signature();
+    let wide = resolve_application_tap(&mut cache, "first", Some(mapped))
+      .unwrap()
+      .signature();
     assert_eq!(
-      resolve_application_tap(&mut cache, "first", None).signature(),
+      resolve_application_tap(&mut cache, "first", None)
+        .unwrap()
+        .signature(),
       wide
     );
-    assert_eq!(
-      resolve_application_tap(&mut cache, "second", None).channels,
-      2
-    );
+    assert!(resolve_application_tap(&mut cache, "second", None).is_none());
     resolve_application_tap(&mut cache, "first", Some(ApplicationTap::stereo()));
     assert_eq!(
-      resolve_application_tap(&mut cache, "first", None).channels,
+      resolve_application_tap(&mut cache, "first", None)
+        .unwrap()
+        .channels,
       2
     );
   }

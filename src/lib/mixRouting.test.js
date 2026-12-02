@@ -77,6 +77,9 @@ describe("Mix channel conversion", () => {
       referenceRoles: roles,
       routes: { input: { 0: "C" } },
     };
+    expect(compileMixRouting(mix, [], null, [{ id: "app", captureRoles: null }])).toEqual(
+      compileMixRouting(mix, [], null, [])
+    );
     expect(compileMixRouting(mix, [], null, [])?.routes).toEqual({
       input: [[[0, 1]]],
       app: [[[0, 1]], [[1, 1]], [[2, 1]]],

@@ -357,7 +357,10 @@ export function SourceMixEditor({
         inventory: {
           applications,
           routingApplications: [
-            ...routingApplications,
+            ...routingApplications.map((app) => ({
+              ...app,
+              captureRoles: app.captureRoles ?? draft.applicationRoles?.[app.id],
+            })),
             ...Object.entries(draft.applicationRoles ?? {})
               .filter(([id]) => !routingApplications.some((app) => app.id === id))
               .map(([id, captureRoles]) => ({ id, captureRoles })),

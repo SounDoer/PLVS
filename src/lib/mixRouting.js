@@ -139,15 +139,14 @@ export function mixRoutingSources(mix, outputs, defaultReference = undefined, ap
       })),
     })),
     ...mix.members.map(({ id, label }) => {
-      const live = applications.find((app) => app.id === id) ?? {
-        captureRoles: mix.applicationRoles?.[id],
-      };
-      const applicationRoles = mixApplicationCaptureRoles(defaultReference, live);
+      const captureRoles =
+        applications.find((app) => app.id === id)?.captureRoles ?? mix.applicationRoles?.[id];
+      const applicationRoles = mixApplicationCaptureRoles(defaultReference, { captureRoles });
       return {
         id,
         label,
         applicationChannels: applicationRoles.length,
-        captureRoles: live?.captureRoles,
+        captureRoles,
         lanes: applicationRoles.map((role) => ({
           key: role,
           label: role,

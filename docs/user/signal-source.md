@@ -125,7 +125,7 @@ rendered stream layout, so stereo content played through a surround output can h
 silent lanes. When the application has no single reliably mapped output, PLVS requests a Stereo
 mixdown. A paused application keeps its last known capture layout while its running processes
 release their output devices. A saved Mix remembers its application roles so that available
-members can start after relaunch while an application is closed. An Output member requires a mapped, single-stream output. A
+members can start after relaunch while an application is closed or has no active render device. An Output member requires a mapped, single-stream output. A
 Multi-Output Device is measured through its first active member. On Linux, Application members
 measure their playback streams through PulseAudio or PipeWire's PulseAudio server. The Linux
 application list depends on the identity metadata supplied by each playback client.
