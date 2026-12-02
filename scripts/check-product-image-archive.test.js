@@ -84,16 +84,16 @@ describe("Product image archive queue", () => {
 
   it("rechecks a stale public image against its pinned pair", async () => {
     const read = publication();
-    let stale = true;
+    let attempt = 0;
     const { observed, errors } = await detectProductImages(
       (url) => {
-        if (new URL(url).pathname === "/assets/landing-hero.webp" && stale) {
-          stale = false;
+        if (new URL(url).pathname === "/assets/landing-hero.webp" && ++attempt < 3) {
+          if (attempt === 1) throw new Error("HTTP 503");
           return Promise.resolve(new Response("stale bytes"));
         }
         return read(url);
       },
-      [0]
+      [0, 0]
     );
     expect(errors).toEqual([]);
     expect(observed).toHaveLength(2);

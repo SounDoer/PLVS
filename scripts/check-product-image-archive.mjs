@@ -88,31 +88,30 @@ export async function detectProductImages(request = read, retryDelays = []) {
     placements.map(async (placement) => {
       const { sourceCommit, publicUrl, head } = await source(placement);
       if (!/^[a-f0-9]{40}$/.test(sourceCommit)) throw new Error("Invalid site source revision.");
-      const [metaResponse, pngResponse, webpResponse, liveResponse] = await Promise.all([
+      const [metaResponse, pngResponse, webpResponse] = await Promise.all([
         request(raw(SITE, sourceCommit, "website/assets/raw/landing-hero.json")),
         request(raw(SITE, sourceCommit, "website/assets/raw/landing-hero.png")),
         request(image(sourceCommit)),
-        request(publicUrl, { headers: { "Cache-Control": "no-cache" } }),
       ]);
-      const [meta, png, webp, distributed] = await Promise.all([
+      const [meta, png, webp] = await Promise.all([
         metaResponse.json(),
         pngResponse.arrayBuffer(),
         webpResponse.arrayBuffer(),
-        liveResponse.arrayBuffer(),
       ]);
       const pngSha256 = checksum(Buffer.from(png));
       const webpSha256 = checksum(Buffer.from(webp));
       if (pngSha256 !== meta.rawSha256 || webpSha256 !== meta.sha256)
         throw new Error("Invalid pinned provenance for " + placement + ".");
-      let publicHash = checksum(Buffer.from(distributed));
-      for (const waitMs of retryDelays) {
-        if (publicHash === webpSha256) break;
-        await delay(waitMs);
-        const response = await request(publicUrl, { headers: { "Cache-Control": "no-cache" } });
-        publicHash = checksum(Buffer.from(await response.arrayBuffer()));
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const response = await request(publicUrl, { headers: { "Cache-Control": "no-cache" } });
+          if (checksum(Buffer.from(await response.arrayBuffer())) === webpSha256) break;
+          throw new Error("Public image disagrees with the pinned " + placement + " image.");
+        } catch (error) {
+          if (attempt === retryDelays.length) throw error;
+          await delay(retryDelays[attempt]);
+        }
       }
-      if (publicHash !== webpSha256)
-        throw new Error("Public image disagrees with the pinned " + placement + " image.");
       const { commit } =
         head ??
         (await request("https://api.github.com/repos/" + SITE + "/commits/" + sourceCommit).then(
