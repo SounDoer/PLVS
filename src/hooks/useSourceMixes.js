@@ -7,6 +7,7 @@ import {
   validMixRoles,
   withMixLaneDestination,
 } from "../lib/mixRouting.js";
+import { isLinux } from "../lib/platform.js";
 import { useBlockingEditor } from "./BlockingEditorsContext.jsx";
 
 export function useSourceMixes({ supported, onSelect, onError, applications = [] }) {
@@ -24,11 +25,15 @@ export function useSourceMixes({ supported, onSelect, onError, applications = []
     for (const { id } of mix.members) {
       if (retainedRoles.has(id)) continue;
       const live = applications.find((app) => app.id === id);
-      const captureRoles = live?.captureRoles ?? previousRoles.get(id);
+      const liveRoles = live?.captureRoles;
+      const captureRoles =
+        liveRoles !== undefined && !validMixRoles(liveRoles) && isLinux()
+          ? (previousRoles.get(id) ?? mix.applicationRoles?.[id])
+          : (liveRoles ?? previousRoles.get(id));
       if (!captureRoles) continue;
       retainedRoles.set(id, captureRoles);
       if (!live) routingApplications.push({ id, captureRoles });
-      else if (!live.captureRoles) {
+      else if (live.captureRoles !== captureRoles) {
         routingApplications[applications.indexOf(live)] = { ...live, captureRoles };
       }
     }

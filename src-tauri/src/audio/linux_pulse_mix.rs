@@ -91,7 +91,12 @@ impl Server {
     Ok(())
   }
 
-  fn playback(&mut self, stopped: &impl Fn() -> bool) -> Result<Vec<Playback>, String> {
+  fn playback(
+    &mut self,
+    stopped: &impl Fn() -> bool,
+    application: Option<&str>,
+  ) -> Result<Vec<Playback>, String> {
+    let selected = application.map(str::to_owned);
     let rows = Rc::new(RefCell::new(Vec::new()));
     let collected = rows.clone();
     let mut op = self
@@ -125,11 +130,16 @@ impl Server {
         } else {
           &label
         };
+        let id = application_id(identity);
+        // Resolve monitors only for this worker's App; unrelated sink churn cannot interrupt it.
+        if selected.as_ref().is_some_and(|selected| selected != &id) {
+          return;
+        }
         collected.borrow_mut().push(Playback {
           index: info.index,
           sink: info.sink,
           corked: info.corked,
-          id: application_id(identity),
+          id,
           label,
           process,
           map: info.channel_map,
@@ -138,22 +148,10 @@ impl Server {
       });
     self.wait_operation(&mut op, stopped)?;
     let mut result = std::mem::take(&mut *rows.borrow_mut());
-    for row in &mut result {
-      let monitor = self.monitor_name(row.sink, stopped)?;
-      let sink_map = self.channel_map(&monitor, stopped)?;
-      row.monitor_map = sink_map;
-      // Direct monitors expose the sink's rendered tracks. Never invent channels lost at
-      // that boundary, and never infer a layout from which tracks happen to be silent.
-      let positions: Vec<_> = row
-        .map
-        .get()
-        .iter()
-        .copied()
-        .filter(|position| sink_map.get().contains(position))
-        .collect();
-      row.map.set_len(positions.len() as u8);
-      row.map.get_mut().copy_from_slice(&positions);
-    }
+    retain_monitored_playback(&mut result, |sink| {
+      let monitor = self.monitor_name(sink, stopped)?;
+      self.channel_map(&monitor, stopped)
+    });
     Ok(result)
   }
 
@@ -234,7 +232,7 @@ pub(crate) fn is_application_id(value: &str) -> bool {
 pub(crate) fn list_capture_applications() -> Result<Vec<CaptureApplication>, String> {
   let stopped = || false;
   let mut applications = BTreeMap::new();
-  let playback = Server::open(&stopped)?.playback(&stopped)?;
+  let playback = Server::open(&stopped)?.playback(&stopped, None)?;
   for item in &playback {
     let app = applications
       .entry(item.id.clone())
@@ -284,16 +282,49 @@ fn application_roles(playback: &[Playback], id: &str) -> Vec<String> {
 
 fn application_indices(roles: &[String], playback: &Playback) -> Vec<Option<usize>> {
   let source = playback_roles(&playback.map);
-  let monitor = playback_roles(&playback.monitor_map);
   roles
     .iter()
     .map(|role| {
       source
-        .contains(role)
-        .then(|| monitor.iter().position(|native| native == role))
-        .flatten()
+        .iter()
+        .position(|native| native == role)
+        .and_then(|i| {
+          let position = playback.map.get()[i];
+          playback
+            .monitor_map
+            .get()
+            .iter()
+            .position(|native| *native == position)
+        })
     })
     .collect()
+}
+
+fn retain_monitored_playback(
+  rows: &mut Vec<Playback>,
+  mut resolve: impl FnMut(u32) -> Result<channelmap::Map, String>,
+) {
+  rows.retain_mut(|row| {
+    let sink_map = match resolve(row.sink) {
+      Ok(map) => map,
+      Err(error) => {
+        log::debug!("PulseAudio playback monitor disappeared: {error}");
+        return false;
+      }
+    };
+    row.monitor_map = sink_map;
+    // Retain positions, not independently interpreted source/monitor role aliases.
+    let positions: Vec<_> = row
+      .map
+      .get()
+      .iter()
+      .copied()
+      .filter(|position| sink_map.get().contains(position))
+      .collect();
+    row.map.set_len(positions.len() as u8);
+    row.map.get_mut().copy_from_slice(&positions);
+    true
+  });
 }
 
 struct Recording {
@@ -478,7 +509,7 @@ fn capture_application(member: &Member<'_>, id: &str) -> Result<(), String> {
   let mut server = Server::open(&stopped)?;
   let targets = |server: &mut Server| {
     let mut streams = server
-      .playback(&stopped)?
+      .playback(&stopped, Some(id))?
       .into_iter()
       .filter(|row| row.id == id)
       .collect::<Vec<_>>();
@@ -587,7 +618,10 @@ pub(crate) fn start_application(
   if !is_application_id(&id) {
     return Err("Invalid capture application ID.".into());
   }
-  let roles = application_roles(&Server::open(&|| false)?.playback(&|| false)?, &id);
+  let roles = application_roles(
+    &Server::open(&|| false)?.playback(&|| false, Some(&id))?,
+    &id,
+  );
   if !super::capture::valid_mix_roles(&roles) {
     return Err("The application has no supported capture roles.".into());
   }
@@ -696,6 +730,56 @@ mod tests {
     assert_eq!(
       application_indices(&roles, &stereo),
       [Some(0), Some(1), None, None, None, None, None, None]
+    );
+  }
+  #[test]
+  fn rear_only_surround_keeps_rear_positions_on_a_seven_one_monitor() {
+    use channelmap::Position::*;
+    let mut source = playback(
+      "app",
+      &[FrontLeft, FrontRight, FrontCenter, Lfe, RearLeft, RearRight],
+    );
+    source.monitor_map = playback(
+      "app",
+      &[
+        FrontLeft,
+        FrontRight,
+        FrontCenter,
+        Lfe,
+        RearLeft,
+        RearRight,
+        SideLeft,
+        SideRight,
+      ],
+    )
+    .map;
+    let roles = application_roles(&[playback("app", source.map.get())], "app");
+    assert_eq!(roles, ["L", "R", "C", "LFE", "Ls", "Rs"]);
+    assert_eq!(
+      application_indices(&roles, &source),
+      [Some(0), Some(1), Some(2), Some(3), Some(4), Some(5)]
+    );
+  }
+
+  #[test]
+  fn a_vanished_monitor_does_not_discard_independently_verified_streams() {
+    use channelmap::Position::*;
+    let mut rows = vec![
+      playback("healthy", &[FrontLeft, FrontRight]),
+      playback("gone", &[FrontLeft, FrontRight]),
+      playback("other", &[FrontLeft, FrontRight]),
+    ];
+    rows[1].sink = 2;
+    retain_monitored_playback(&mut rows, |sink| {
+      if sink == 2 {
+        Err("sink disappeared".into())
+      } else {
+        Ok(playback("map", &[FrontLeft, FrontRight]).map)
+      }
+    });
+    assert_eq!(
+      rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
+      ["healthy", "other"]
     );
   }
 }

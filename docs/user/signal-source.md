@@ -134,6 +134,8 @@ monitor. Stereo applications expose only L/R, including in a wider Mix. Native m
 streams retain the independent roles available at that monitor; channels already lost when an
 application renders to a narrower output cannot be recovered. Silence does not determine the
 layout. Mix Format and Follow Output select destination roles, without widening application sources.
+If an App temporarily loses its usable monitor layout, its last known routing is retained while
+other Mix members continue.
 
 In the normal window, choose **Add Mix** at the bottom of **Sources**. Check applications or
 channels from one or more input devices. Under **Output**, choose one mapped playback device on

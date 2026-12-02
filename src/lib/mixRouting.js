@@ -146,8 +146,12 @@ export function mixRoutingSources(mix, outputs, defaultReference = undefined, ap
       })),
     })),
     ...mix.members.map(({ id, label }) => {
+      const liveRoles = applications.find((app) => app.id === id)?.captureRoles;
+      const savedRoles = mix.applicationRoles?.[id];
       const captureRoles =
-        applications.find((app) => app.id === id)?.captureRoles ?? mix.applicationRoles?.[id];
+        isLinux() && !isWindows() && !validMixRoles(liveRoles) && validMixRoles(savedRoles)
+          ? savedRoles
+          : (liveRoles ?? savedRoles);
       const applicationRoles = mixApplicationCaptureRoles(defaultReference, { captureRoles });
       return {
         id,
