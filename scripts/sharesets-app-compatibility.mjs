@@ -25,6 +25,14 @@ export const SHARESETS_MINIMUM_APP_VERSION = "0.20.0";
 // null is allowed during development, but blocks a stable release. `uses` reads the saved content,
 // so an Item's requirement follows the features it actually uses.
 export const SHARESETS_APP_FEATURES = {
+  spatialScope: {
+    minimumAppVersion: null,
+    introducedAfter: "0.27.2",
+    uses: (pack) =>
+      pack?.items?.some((item) =>
+        item.workspace?.panels?.some((panel) => panel.moduleId === "spatial-scope")
+      ),
+  },
   panelOrientation: {
     minimumAppVersion: "0.21.0",
     introducedAfter: "0.20.0",

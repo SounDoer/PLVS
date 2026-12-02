@@ -101,7 +101,7 @@ describe("initial Sharesets Catalogue", () => {
     expect(listings.every(({ classification }) => classification === "official")).toBe(true);
     expect(listings.every(({ author }) => author?.name === "PLVS")).toBe(true);
     expect(
-      listings.every(({ included, releases }) => Boolean(included) !== (releases.length > 0))
+      listings.every(({ included, releases }) => Boolean(included) !== releases.length > 0)
     ).toBe(true);
   });
 
@@ -183,6 +183,7 @@ describe("initial Sharesets Catalogue", () => {
       moduleIds: [
         "levelMeter",
         "loudness",
+        "spatial-scope",
         "spectrogram",
         "spectrum",
         "stats",
@@ -209,6 +210,13 @@ describe("initial Sharesets Catalogue", () => {
       dependencyIds: [],
       optionalCapabilities: [],
     });
+    expect(preset.releases.find(({ number }) => number === 2).metadata.facets.moduleIds).toEqual([
+      "levelMeter",
+      "spatial-scope",
+      "spectrum",
+      "stats",
+      "waveform",
+    ]);
     expect(preset.releases[0].previews).toEqual([
       expect.objectContaining({
         id: "preset-workspace",

@@ -70,8 +70,16 @@ describe("Sharesets app requirements", () => {
   });
 
   it("allows 0.24.1 and blocks a release older than the registered Dock features", () => {
-    expect(checkSharesetsAppCompatibility({ appVersion: "0.24.1" })).toMatchObject({ ok: true });
-    expect(checkSharesetsAppCompatibility({ appVersion: "0.24.0" })).toMatchObject({ ok: false });
+    const dockFeatures = {
+      dockAboveFullScreen: SHARESETS_APP_FEATURES.dockAboveFullScreen,
+      dockSurfaceOpacity: SHARESETS_APP_FEATURES.dockSurfaceOpacity,
+    };
+    expect(
+      checkSharesetsAppCompatibility({ appVersion: "0.24.1", features: dockFeatures })
+    ).toMatchObject({ ok: true });
+    expect(
+      checkSharesetsAppCompatibility({ appVersion: "0.24.0", features: dockFeatures })
+    ).toMatchObject({ ok: false });
   });
 
   it.each([null, "", "0.21", "v0.21.0", "0.20.0", "0.19.0", "0.22.0"])(

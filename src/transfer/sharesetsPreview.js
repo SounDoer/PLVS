@@ -68,9 +68,10 @@ function previewAssets(type, portableItem, { itemId = null, multichannelMonitori
           renderer: multichannelMonitoring ? "multichannel-monitoring" : "preset-workspace",
           surface: "workspace",
           format: "png",
-          viewport: multichannelMonitoring
-            ? VIEWPORTS.multichannelPresetWorkspace
-            : VIEWPORTS.presetWorkspace,
+          viewport:
+            multichannelMonitoring || itemId === "multichannel-monitoring"
+              ? VIEWPORTS.multichannelPresetWorkspace
+              : VIEWPORTS.presetWorkspace,
         },
       ];
   return [
@@ -121,7 +122,7 @@ export async function buildSharesetsPreviewPlan(rawPack, type) {
     multichannelMonitoring || workspaceVariants?.includes("5.1") === true;
   const fixture = dialoguePreview
     ? SHARESETS_PREVIEW_DIALOGUE_STEREO_V1
-    : multichannelMonitoring
+    : multichannelMonitoring || itemId === "multichannel-monitoring"
       ? SHARESETS_PREVIEW_MULTICHANNEL_V1
       : SHARESETS_PREVIEW_STEREO_V1;
   const fixtureHash = await hashSharesetsPreviewFixture(fixture);
