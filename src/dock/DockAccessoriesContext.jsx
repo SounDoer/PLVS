@@ -143,7 +143,7 @@ export function DockAccessoriesProvider({ children }) {
     refreshInventory,
     onSelectCaptureDevice,
   } = useSource();
-  const { sourceMode, liveAudioDrop, isCurrentAudioDrop, running } = useMeterRuntime();
+  const { sourceMode, liveAudioDrop, running } = useMeterRuntime();
   const { notice, mixCaptureStatus, raiseNotice, clearNotice } = useMeterDisplayState();
   const { sourceTransportState, histSourceList, displayAudio } = useDisplaySnapshot();
   const historyTotalSamples = histSourceList?.length ?? 0;
@@ -158,7 +158,13 @@ export function DockAccessoriesProvider({ children }) {
     vectorscopePairOptions,
     spectrumChannelOptions,
   } = useAnalysisSession();
-  const { canClear, clearAll, onSourceTransportAction, dispatchShortcut } = useSourceActions();
+  const {
+    canClear,
+    clearAll,
+    clearAudioDropMeasurement,
+    onSourceTransportAction,
+    dispatchShortcut,
+  } = useSourceActions();
   const presets = usePresetLibrary();
   const exportProfileRef = useRef(null);
   const loudnessProfile = useLoudnessProfile();
@@ -476,13 +482,12 @@ export function DockAccessoriesProvider({ children }) {
       if (
         !statusClearDisabled &&
         key &&
-        isCurrentAudioDrop(key) &&
         statusItems.some((item) => item.id === "audio-drop" && item.dismissKey === key)
       ) {
-        void clearAll();
+        void clearAudioDropMeasurement(key);
       }
     },
-    [clearAll, isCurrentAudioDrop, statusClearDisabled, statusItems]
+    [clearAudioDropMeasurement, statusClearDisabled, statusItems]
   );
   const { editorView, closeEditor } = dockAccessoryVisibility;
   useEffect(() => {

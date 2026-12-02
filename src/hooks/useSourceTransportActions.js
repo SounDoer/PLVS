@@ -72,14 +72,19 @@ export function useSourceTransportActions({
     setHistoryWindowSec(UI_PREFERENCES.modules.loudness.history.defaultWindowSec);
   }, [setHistoryOffsetSec, setHistoryWindowSec]);
 
-  const clearAll = useCallback(async () => {
-    const cleared = await clearActiveSource();
-    if (cleared) {
-      resetHistoryViewport();
-      onClearSucceeded?.();
-    }
-    return cleared;
-  }, [clearActiveSource, onClearSucceeded, resetHistoryViewport]);
+  const clearMeasurement = useCallback(
+    async (audioDropKey) => {
+      const cleared = await clearActiveSource(audioDropKey);
+      if (cleared) {
+        resetHistoryViewport();
+        onClearSucceeded?.();
+      }
+      return cleared;
+    },
+    [clearActiveSource, onClearSucceeded, resetHistoryViewport]
+  );
+
+  const clearAll = useCallback(() => clearMeasurement(null), [clearMeasurement]);
 
   const beginFileAnalysis = useCallback(
     (path) => {
@@ -256,6 +261,7 @@ export function useSourceTransportActions({
 
   return {
     clearAll,
+    clearAudioDropMeasurement: clearMeasurement,
     openFile,
     onSelectFile,
     onStopFile,

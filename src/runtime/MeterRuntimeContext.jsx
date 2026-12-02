@@ -300,7 +300,12 @@ export function MeterRuntimeProvider({ children }) {
     }
   };
   const clearLiveForControl = (target, rules) => clearLiveSource({ strict: true, target, rules });
-  const clearActiveSource = async () => {
+  const clearActiveSource = async (audioDropKey = null) => {
+    if (
+      audioDropKey !== null &&
+      (sourceSelectionRef.current.mode !== "live" || !transport.isCurrentAudioDrop(audioDropKey))
+    )
+      return false;
     display.clearNotice();
     if (sourceSelectionRef.current.mode === "file") {
       const activeId = fileHistory.activeFileId;
@@ -671,7 +676,6 @@ export function MeterRuntimeProvider({ children }) {
       liveStartedAt: transport.startedAt,
       liveLastError: transport.lastError,
       liveAudioDrop: transport.audioDrop,
-      isCurrentAudioDrop: transport.isCurrentAudioDrop,
       getLiveMeasurement: liveMeasurementOwnerRef.current.read,
       subscribeLiveMeasurement: liveMeasurementOwnerRef.current.subscribe,
       fileSessions,
@@ -693,7 +697,6 @@ export function MeterRuntimeProvider({ children }) {
       transport.startedAt,
       transport.lastError,
       transport.audioDrop,
-      transport.isCurrentAudioDrop,
       fileSessions,
       activeFileSession,
       analyzingFileSession,

@@ -59,6 +59,21 @@ describe("MeterRuntimeProvider", () => {
     expect(result.current.running).toBe(true);
   });
 
+  it("refuses a stale Live warning clear after switching to File before rendering", async () => {
+    const { result } = renderHook(
+      () => ({ runtime: useMeterRuntime(), assembly: useMeterRuntimeAssembly() }),
+      { wrapper }
+    );
+    act(() => result.current.assembly.transport.recordAudioDrop(1));
+    const key = String(result.current.runtime.liveAudioDrop.version);
+    const clear = result.current.runtime.clearActiveSource;
+    await act(async () => {
+      result.current.runtime.switchSource("file");
+      expect(await clear(key)).toBe(false);
+    });
+    expect(result.current.runtime.liveAudioDrop.version).toBe(Number(key));
+  });
+
   it("preserves Live history after a native Clear failure and clears it on retry", async () => {
     const { result } = renderHook(
       () => ({
