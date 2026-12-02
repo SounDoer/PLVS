@@ -15,11 +15,11 @@
     {
       "name": "landing-hero",
       "scene": "workspace-shell",
-      "fixture": "stereo",
+      "fixture": "7.1.4",
       "interfaceSize": "default",
       "requiredStatuses": {
-        "integrated": "warn",
-        "shortTerm": "warn",
+        "integrated": "ok",
+        "shortTerm": "ok",
         "truePeak": "fail"
       },
       "viewport": {

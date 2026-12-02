@@ -17,6 +17,7 @@ export const FINAL_FRAME_MODULE_IDS = new Set([
   "vectorscope",
   "correlation",
   "stereo-map",
+  "spatial-scope",
 ]);
 
 function layoutModuleIds(node) {

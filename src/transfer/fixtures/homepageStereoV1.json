@@ -27,6 +27,7 @@
         "octaveSmoothing": "1/12"
       }
     ],
+    "spatialFrequency": false,
     "spectralWaveform": true
   },
   "source": {

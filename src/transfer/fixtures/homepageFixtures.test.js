@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SPATIAL_BAND_COUNT } from "../../lib/WaveformVisualHistorySlab.js";
 import { DEFAULT_LOUDNESS_PROFILE } from "../../lib/loudnessProfileCatalog.js";
 import { loudnessProfileEvaluate } from "../../lib/loudnessProfileEvaluate.js";
 import { HOMEPAGE_MULTICHANNEL_714_V1 } from "./homepageMultichannel714V1.js";
@@ -60,6 +61,12 @@ describe("homepage 7.1.4 fixture", () => {
     expect(clock.durationMs).toBe(60_000);
     expect(measurementFrame.peaksDbfs).toHaveLength(12);
     for (const rms of measurementFrame.rmsDbfs) expect(rms).toBeGreaterThan(-40);
-    expect(visuals.waveform.at(-1).max).toHaveLength(12);
+    const lastRow = visuals.waveform.at(-1);
+    expect(lastRow.max).toHaveLength(12);
+    expect(lastRow.spatialBands).toHaveLength(12 * SPATIAL_BAND_COUNT);
+    expect(lastRow.spatialBands.some((value) => value > 1)).toBe(true);
+    expect(Object.keys(visuals.spectrogramByKey).length).toBeGreaterThan(0);
+    expect(Object.keys(visuals.vectorscopeResultsByKey).length).toBeGreaterThan(0);
+    expect(Object.keys(visuals.stereoMapResultsByKey).length).toBeGreaterThan(0);
   });
 });

@@ -113,6 +113,7 @@ export function buildSharesetsPreviewFixtureValues(
     dominantFrequencyHz: row.dominantFrequencyHz,
     spectralCentroidHz: row.spectralCentroidHz,
     tonality: row.tonality,
+    spatialBands: row.spatialBands,
   }));
   const totalSamples = histSourceList.length;
   const lastHistoryMs = histSourceList.at(-1)?.timestampMs ?? fixture.clock.durationMs;
@@ -176,7 +177,7 @@ export function buildSharesetsPreviewFixtureValues(
     frameData: {
       displayAudio,
       channelCount: frame.channelCount,
-      peakLabelContext: { labels: fixture.audio.channelLabels },
+      peakLabelContext: { overrideLabels: fixture.audio.channelLabels },
       hasTpMaxValue: true,
       onResetTpMax: noop,
       correlation: displayAudio.correlation,

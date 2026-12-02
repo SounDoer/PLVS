@@ -16,7 +16,7 @@ const recipe = JSON.parse(
 );
 const fixture = JSON.parse(
   readFileSync(
-    new URL("../../src/transfer/fixtures/homepageStereoV1.json", import.meta.url),
+    new URL("../../src/transfer/fixtures/homepageMultichannel714V1.json", import.meta.url),
     "utf8"
   )
 );

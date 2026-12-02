@@ -64,11 +64,13 @@ try {
     JSON.stringify(buildDefaultSharesetsPreviewAnalysisRequests()),
     "utf8"
   );
-  // The multichannel scene shows Level Meter, Stats and Waveform only.
   const multichannelRequestsPath = join(sidecars.dir, "analysis-requests-714.json");
   await writeFile(
     multichannelRequestsPath,
-    JSON.stringify({ spectrum: [], vectorscope: [], stereoMap: [], spectralWaveform: true }),
+    JSON.stringify({
+      ...buildDefaultSharesetsPreviewAnalysisRequests(BED_714_CHANNELS.length),
+      spatialFrequency: true,
+    }),
     "utf8"
   );
 

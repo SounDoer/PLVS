@@ -347,6 +347,8 @@ struct FixtureWaveformRow {
   dominant_frequency_hz: Vec<f32>,
   spectral_centroid_hz: Vec<f32>,
   tonality: Vec<f32>,
+  #[serde(skip_serializing_if = "Vec::is_empty")]
+  spatial_bands: Vec<u8>,
 }
 
 #[derive(Serialize)]
@@ -564,6 +566,7 @@ pub fn generate_sharesets_preview_fixture(
       dominant_frequency_hz: row.dominant_frequency_hz.clone(),
       spectral_centroid_hz: row.spectral_centroid_hz.clone(),
       tonality: row.tonality.clone(),
+      spatial_bands: row.spatial_bands.clone(),
     })
     .collect();
   let spectrogram_by_key = analysis_requests

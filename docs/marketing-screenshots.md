@@ -8,7 +8,9 @@ The homepage images that show PLVS are rendered, not captured: the app's own Rea
 committed fixtures that the production meter pipeline measured offline, drawn in headless
 Chromium. The same command reproduces the same pixels on any supported machine; no audio device,
 display scaling or idle machine is involved. The homepage hero is
-`website/assets/landing-hero.webp`.
+`website/assets/landing-hero.webp`. It shows the PLVS Default Preset with the 7.1.4 Full Band Crescendo
+mix at 75 seconds. The Live time axes show the preceding minute, with 0s on the right. Spatial Scope
+uses the measured per-channel frequency bands from the same analysis as the meters.
 
 The PLVS and SounDoer profile READMEs both reference the full-size homepage WebP directly from
 the PLVS-Website main branch. Update that asset to refresh both GitHub headers.
@@ -82,7 +84,7 @@ node scripts/marketing/render-homepage-images.mjs
 The command validates the recipe first: published sizes and crops, the Snapshot offset rule (a
 Snapshot away from the final frame may not show Level Meter, Stats, Vectorscope, Correlation or
 Stereo Map, whose readings exist only for that frame), and the hero's required Stats verdicts
-(Integrated warn, Short-term warn, True Peak fail against the starter Profile), computed from the
+(Integrated OK, Short-term OK, True Peak fail against the starter Profile), computed from the
 fixture. It then renders every image at device scale 1.25 and writes the PNGs, `report.json` and
 `comparison.html` into a new `artifacts/marketing/homepage-render-*` directory. `--only a,b`
 renders a subset for iteration; a publishable run renders them all.
