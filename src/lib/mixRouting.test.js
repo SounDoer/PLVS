@@ -243,3 +243,34 @@ describe("Mix channel conversion", () => {
     ]);
   });
 });
+
+it("uses each Linux App's verified roles independently of Mix Format and preserves inactive routes", () => {
+  const linux = vi.spyOn(platform, "isLinux").mockReturnValue(true);
+  try {
+    const wide = "app-" + "a".repeat(32),
+      stereo = "app-" + "b".repeat(32);
+    const mix = {
+      members: [{ id: wide }, { id: stereo }],
+      format: "7.1.4",
+      routes: { [wide]: { Lb: "Ltr" }, [stereo]: { L: "Ltf", R: "Rtf" } },
+    };
+    const applications = [
+      { id: wide, captureRoles: rolesFor("7.1") },
+      { id: stereo, captureRoles: ["L", "R"] },
+    ];
+    const plan = compileMixRouting(mix, [], { channelCount: 2 }, applications);
+    expect(plan.applicationRoles[wide]).toEqual(rolesFor("7.1"));
+    expect(plan.routes[stereo]).toEqual([[[8, 1]], [[9, 1]]]);
+    expect(plan.routes[wide][4]).toEqual([[10, 1]]);
+    applications[0] = { id: wide, captureRoles: ["L", "R"] };
+    const narrow = compileMixRouting(mix, [], { channelCount: 8 }, applications);
+    expect(narrow.routes[wide]).toEqual([[[0, 1]], [[1, 1]]]);
+    expect(mix.routes[wide].Lb).toBe("Ltr");
+    applications[0] = { id: wide, captureRoles: rolesFor("7.1") };
+    expect(compileMixRouting(mix, [], null, applications)).toEqual(plan);
+    applications[0] = { id: wide, captureRoles: [] };
+    expect(compileMixRouting(mix, [], null, applications)).toBeNull();
+  } finally {
+    linux.mockRestore();
+  }
+});

@@ -975,6 +975,15 @@ storage and preserves the Core Audio host timestamp.
 Linux Mix uses distribution libpulse. Application inventory comes from playback stream metadata,
 grouped by application ID or executable identity. A record stream targets its specific playback
 stream with `pa_stream_set_monitor_stream`; all live streams for the selected application contribute.
+Standalone App and Mix capture share the same role plan: the union of named playback-stream roles
+retained by their sink monitors, in standard layout order where possible. The monitor reads the
+full sink map with channel remixing disabled, then projects only the App roles; requesting a narrower
+record map can deliver no PCM on pipewire-pulse. This keeps a Stereo App at L/R on a 7.1 sink.
+The compiled Linux routing plan carries per-App role lists, checked by capture workers before
+routing. Inventory changes invalidate the plan even when the channel count is unchanged. Previous App previews are recompiled against current source
+and output roles because Pulse stream moves and output inventory updates can arrive in either order. Destination
+Mix formats do not select capture formats, and no signal-level inference or process-name exception
+is used. Native channels lost before the sink monitor cannot be recovered.
 Input and Output record from explicitly selected sources. Linux anchors capture to monotonic time
 using libpulse's latency estimate and the received frame count; timing accuracy depends on the
 server's latency reports. Saved selection and recovery use stable application or device IDs.

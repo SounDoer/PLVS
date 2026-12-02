@@ -346,6 +346,16 @@ Output + Input with the same deterministic signals. Pass `--phase` to check that
 preserves over-range peaks and cancellation. The scenario uses BlackHole on macOS and a
 private null sink on Linux.
 
+For Linux multichannel App routing, run
+`node scripts/linux-multichannel-mix-acceptance.mjs --wait` against an isolated dev profile.
+It creates private 7.1 and Stereo sinks under the same lease, generates eight distinct native
+tones plus a separate Stereo process, and checks standalone capture, a fixed 7.1.4 Mix,
+Stereo-to-Ltf/Rtf routing, silent Ltr/Rtr, saved inactive routes, and invalid preview exit after
+layout changes. It temporarily selects the private sinks as default outputs and restores the
+original default during cleanup. `PLVS_LINUX_MIX_EVIDENCE` and `PLVS_LINUX_MIX_SCREENSHOT` can
+name absolute output files for the JSON evidence and editor screenshot. This validates the
+server's exposed PCM maps; it does not establish HDMI or receiver format support.
+
 For backend-only isolation, run `node scripts/macos-source-mix-probe.mjs --unbound --wait`
 or `node scripts/linux-source-mix-probe.mjs --wait`. On Linux, `--pipewire` tests native
 PipeWire targeting with `pw-record` instead of the Pulse monitor path. The Linux probe uses

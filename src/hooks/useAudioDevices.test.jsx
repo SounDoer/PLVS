@@ -32,6 +32,7 @@ vi.mock("../ipc/events.js", () => ({
 vi.mock("../ipc/env.js", () => ({ isTauri: () => true }));
 
 import { useAudioDevices } from "./useAudioDevices.js";
+import * as platform from "../lib/platform.js";
 
 const LB = "lb-0123456789abcdef0123456789abcdef";
 const CAP = "cap-fedcba9876543210fedcba9876543210";
@@ -224,14 +225,24 @@ describe("useAudioDevices", () => {
     expect(settled).toBe(true);
   });
 
-  it("selects a running application by stable identity without device preview", async () => {
+  it.each([
+    { linux: false, channels: 6 },
+    { linux: true, channels: 2 },
+  ])("selects an App using platform capture metadata ($linux)", async ({ linux, channels }) => {
+    const linuxPlatform = vi.spyOn(platform, "isLinux").mockReturnValue(linux);
     mocks.previewAudioDevice.mockResolvedValue({
       label: "Surround Output",
       sampleRateHz: 96_000,
       channels: 6,
     });
     mocks.listCaptureApplications.mockResolvedValue([
-      { id: APP, label: "VLC", processId: 4321, windowTitle: "reference.wav - VLC" },
+      {
+        id: APP,
+        label: "VLC",
+        processId: 4321,
+        windowTitle: "reference.wav - VLC",
+        captureRoles: linux ? ["L", "R"] : undefined,
+      },
     ]);
     const { result } = renderHook(() => useAudioDevices());
     await waitFor(() => expect(result.current.captureApplications).toHaveLength(1));
@@ -245,8 +256,9 @@ describe("useAudioDevices", () => {
     await expect(result.current.previewSelection(APP)).resolves.toEqual({
       label: "VLC",
       sampleRateHz: 96_000,
-      channels: 6,
+      channels,
     });
+    linuxPlatform.mockRestore();
   });
 
   it("preserves a saved application identity while the application is not running", async () => {

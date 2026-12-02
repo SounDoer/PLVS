@@ -128,7 +128,12 @@ release their output devices. A saved Mix remembers its application roles so tha
 members can start after relaunch while an application is closed or has no active render device. An Output member requires a mapped, single-stream output. A
 Multi-Output Device is measured through its first active member. On Linux, Application members
 measure their playback streams through PulseAudio or PipeWire's PulseAudio server. The Linux
-application list depends on the identity metadata supplied by each playback client.
+application list depends on the identity metadata supplied by each playback client. Standalone
+Application capture and Mix members use the same roles from the playback stream and its output
+monitor. Stereo applications expose only L/R, including in a wider Mix. Native multichannel
+streams retain the independent roles available at that monitor; channels already lost when an
+application renders to a narrower output cannot be recovered. Silence does not determine the
+layout. Mix Format and Follow Output select destination roles, without widening application sources.
 
 In the normal window, choose **Add Mix** at the bottom of **Sources**. Check applications or
 channels from one or more input devices. Under **Output**, choose one mapped playback device on

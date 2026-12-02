@@ -37,7 +37,7 @@ pub struct MixRouting {
   pub roles: Vec<String>,
   pub routes: std::collections::HashMap<String, MixLaneRoutes>,
   pub output_roles: Option<Vec<String>>,
-  #[cfg(target_os = "macos")]
+  #[cfg(any(target_os = "macos", target_os = "linux"))]
   #[serde(default)]
   pub application_roles: std::collections::HashMap<String, Vec<String>>,
   pub application_channels: Option<u16>,
@@ -51,7 +51,7 @@ impl MixRouting {
     inputs: &[MixInput],
     output: Option<&str>,
   ) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     if self
       .application_roles
       .iter()
@@ -75,7 +75,7 @@ impl MixRouting {
     let expected = applications
       .iter()
       .map(|id| {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         if let Some(roles) = self.application_roles.get(id) {
           return (id.as_str(), roles.len());
         }

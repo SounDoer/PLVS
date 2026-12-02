@@ -207,7 +207,7 @@ export function SourceProvider({ children }) {
         ? application.processIds.join(",")
         : (application?.processId ?? "missing");
       const layout = application?.captureSignature ?? (defaultOutputFormatSig || "2:48000");
-      return `${layout}|pid:${processSignature}`;
+      return `${layout}|pid:${processSignature}${isLinux() ? `|roles:${JSON.stringify(application?.captureRoles)}` : ""}`;
     }
     if (captureDeviceId === "default") {
       return defaultOutputFormatSig || "";

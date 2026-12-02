@@ -132,10 +132,28 @@ impl Server {
           id: application_id(identity),
           label,
           process,
+          map: info.channel_map,
+          monitor_map: info.channel_map,
         });
       });
     self.wait_operation(&mut op, stopped)?;
-    let result = std::mem::take(&mut *rows.borrow_mut());
+    let mut result = std::mem::take(&mut *rows.borrow_mut());
+    for row in &mut result {
+      let monitor = self.monitor_name(row.sink, stopped)?;
+      let sink_map = self.channel_map(&monitor, stopped)?;
+      row.monitor_map = sink_map;
+      // Direct monitors expose the sink's rendered tracks. Never invent channels lost at
+      // that boundary, and never infer a layout from which tracks happen to be silent.
+      let positions: Vec<_> = row
+        .map
+        .get()
+        .iter()
+        .copied()
+        .filter(|position| sink_map.get().contains(position))
+        .collect();
+      row.map.set_len(positions.len() as u8);
+      row.map.get_mut().copy_from_slice(&positions);
+    }
     Ok(result)
   }
 
@@ -183,6 +201,8 @@ struct Playback {
   id: String,
   label: String,
   process: u32,
+  map: channelmap::Map,
+  monitor_map: channelmap::Map,
 }
 
 #[derive(Serialize)]
@@ -193,6 +213,7 @@ pub(crate) struct CaptureApplication {
   process_id: u32,
   process_ids: Vec<u32>,
   window_title: String,
+  capture_roles: Vec<String>,
 }
 
 fn application_id(identity: &str) -> String {
@@ -213,15 +234,17 @@ pub(crate) fn is_application_id(value: &str) -> bool {
 pub(crate) fn list_capture_applications() -> Result<Vec<CaptureApplication>, String> {
   let stopped = || false;
   let mut applications = BTreeMap::new();
-  for item in Server::open(&stopped)?.playback(&stopped)? {
+  let playback = Server::open(&stopped)?.playback(&stopped)?;
+  for item in &playback {
     let app = applications
       .entry(item.id.clone())
       .or_insert_with(|| CaptureApplication {
-        id: item.id,
-        label: item.label,
+        id: item.id.clone(),
+        label: item.label.clone(),
         process_id: item.process,
         process_ids: Vec::new(),
         window_title: String::new(),
+        capture_roles: application_roles(&playback, &item.id),
       });
     app.process_ids.push(item.process);
   }
@@ -233,6 +256,44 @@ pub(crate) fn list_capture_applications() -> Result<Vec<CaptureApplication>, Str
   }
   applications.sort_by_cached_key(|app| app.label.to_lowercase());
   Ok(applications)
+}
+
+fn playback_roles(map: &channelmap::Map) -> Vec<String> {
+  super::source_layout::pulse_roles(&map.get().iter().map(|p| *p as u32).collect::<Vec<_>>())
+}
+
+fn application_roles(playback: &[Playback], id: &str) -> Vec<String> {
+  let present: Vec<_> = playback
+    .iter()
+    .filter(|row| row.id == id)
+    .flat_map(|row| playback_roles(&row.map))
+    .collect();
+  // A stable role order lets streams with different native orders share one application.
+  let roles: Vec<_> = crate::dsp::channel_layouts::roles()
+    .iter()
+    .filter(|role| role.id != "generic" && present.contains(&role.id))
+    .map(|role| role.id.clone())
+    .collect();
+  crate::dsp::channel_layouts::layouts()
+    .iter()
+    .find(|layout| {
+      layout.roles.len() == roles.len() && layout.roles.iter().all(|r| roles.contains(r))
+    })
+    .map_or(roles.clone(), |layout| layout.roles.clone())
+}
+
+fn application_indices(roles: &[String], playback: &Playback) -> Vec<Option<usize>> {
+  let source = playback_roles(&playback.map);
+  let monitor = playback_roles(&playback.monitor_map);
+  roles
+    .iter()
+    .map(|role| {
+      source
+        .contains(role)
+        .then(|| monitor.iter().position(|native| native == role))
+        .flatten()
+    })
+    .collect()
 }
 
 struct Recording {
@@ -264,7 +325,8 @@ impl Recording {
     }
     let flags = stream::FlagSet::AUTO_TIMING_UPDATE
       | stream::FlagSet::DONT_MOVE
-      | stream::FlagSet::ADJUST_LATENCY;
+      | stream::FlagSet::ADJUST_LATENCY
+      | stream::FlagSet::NO_REMIX_CHANNELS;
     let attr = BufferAttr {
       maxlength: (MIX_SAMPLE_RATE / 5) * 4 * u32::from(channels),
       fragsize: (MIX_SAMPLE_RATE / 100) * 4 * u32::from(channels),
@@ -427,16 +489,29 @@ fn capture_application(member: &Member<'_>, id: &str) -> Result<(), String> {
   if initial.is_empty() {
     return Err("The Mix application has no playback streams.".into());
   }
-  let target_key = |stream: &Playback| (stream.index, stream.sink);
-  let mut channel_map = channelmap::Map::default();
-  channel_map.init_stereo();
+  let roles = application_roles(&initial, id);
+  let layout_matches = member.application_roles.map_or_else(
+    || roles == ["L", "R"] && member.routes.len() == 2,
+    |expected| expected == roles.as_slice(),
+  );
+  if !super::capture::valid_mix_roles(&roles) || !layout_matches {
+    return Err("The application capture layout has changed or is unavailable.".into());
+  }
+  let target_key = |stream: &Playback| {
+    (
+      stream.index,
+      stream.sink,
+      playback_roles(&stream.map),
+      playback_roles(&stream.monitor_map),
+    )
+  };
   let mut recordings = Vec::new();
   for target in &initial {
     let monitor = server.monitor_name(target.sink, &stopped)?;
     recordings.push(Recording::open(
       &mut server,
       &monitor,
-      channel_map,
+      target.monitor_map,
       Some(target.index),
     )?);
   }
@@ -445,13 +520,12 @@ fn capture_application(member: &Member<'_>, id: &str) -> Result<(), String> {
   while !stopped() {
     server.pump()?;
     for (target, recorder) in initial.iter().zip(&mut recordings) {
+      let indices = application_indices(&roles, target);
       while let Some((start, frames)) = recorder.read(member)? {
         activity = Instant::now();
         let routed = frames
-          .as_chunks::<2>()
-          .0
-          .iter()
-          .map(|frame| member.project(*frame))
+          .chunks_exact(recorder.channels)
+          .map(|frame| member.project(indices.iter().map(|index| index.map_or(0.0, |i| frame[i]))))
           .collect();
         member.send(Some(target.index), frames_to_ticks(start), None, routed);
       }
@@ -513,9 +587,18 @@ pub(crate) fn start_application(
   if !is_application_id(&id) {
     return Err("Invalid capture application ID.".into());
   }
+  let roles = application_roles(&Server::open(&|| false)?.playback(&|| false)?, &id);
+  if !super::capture::valid_mix_roles(&roles) {
+    return Err("The application has no supported capture roles.".into());
+  }
   let routing = super::capture::MixRouting {
-    roles: vec!["L".into(), "R".into()],
-    routes: [(id.clone(), vec![vec![(0, 1.0)], vec![(1, 1.0)]])].into(),
+    routes: [(
+      id.clone(),
+      (0..roles.len()).map(|i| vec![(i, 1.0)]).collect(),
+    )]
+    .into(),
+    application_roles: [(id.clone(), roles.clone())].into(),
+    roles,
     output_roles: None,
     application_channels: None,
   };
@@ -532,4 +615,87 @@ pub(crate) fn start_application(
     dialogue_vad_engine,
     measured_pcm,
   )
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  fn playback(id: &str, positions: &[channelmap::Position]) -> Playback {
+    let mut map = channelmap::Map::default();
+    map.set_len(positions.len() as u8);
+    map.get_mut().copy_from_slice(positions);
+    Playback {
+      index: 1,
+      sink: 1,
+      corked: true,
+      id: id.into(),
+      label: "Fixture".into(),
+      process: 1,
+      map,
+      monitor_map: map,
+    }
+  }
+
+  #[test]
+  fn native_application_roles_are_per_app_and_do_not_depend_on_activity() {
+    use channelmap::Position::*;
+    let stereo = playback("stereo", &[FrontLeft, FrontRight]);
+    let wide = playback(
+      "wide",
+      &[
+        FrontLeft,
+        FrontRight,
+        FrontCenter,
+        Lfe,
+        RearLeft,
+        RearRight,
+        SideLeft,
+        SideRight,
+      ],
+    );
+    let streams = [stereo, wide];
+    assert_eq!(application_roles(&streams, "stereo"), ["L", "R"]);
+    assert_eq!(
+      application_roles(&streams, "wide"),
+      ["L", "R", "C", "LFE", "Lb", "Rb", "Ls", "Rs"]
+    );
+    assert!(application_roles(&streams, "missing").is_empty());
+  }
+
+  #[test]
+  fn grouped_stream_roles_have_a_stable_order_and_unknown_tracks_are_not_speakers() {
+    use channelmap::Position::*;
+    let streams = [
+      playback("app", &[FrontRight]),
+      playback("app", &[FrontLeft]),
+      playback("other", &[Aux0]),
+    ];
+    assert_eq!(application_roles(&streams, "app"), ["L", "R"]);
+    assert!(application_roles(&streams, "other").is_empty());
+  }
+  #[test]
+  fn a_stereo_stream_in_a_wider_app_never_contributes_server_upmixed_tracks() {
+    use channelmap::Position::*;
+    let mut stereo = playback("app", &[FrontLeft, FrontRight]);
+    let wide = playback(
+      "app",
+      &[
+        FrontLeft,
+        FrontRight,
+        FrontCenter,
+        Lfe,
+        RearLeft,
+        RearRight,
+        SideLeft,
+        SideRight,
+      ],
+    );
+    stereo.monitor_map = wide.map;
+    let roles = application_roles(&[wide], "app");
+    assert_eq!(
+      application_indices(&roles, &stereo),
+      [Some(0), Some(1), None, None, None, None, None, None]
+    );
+  }
 }

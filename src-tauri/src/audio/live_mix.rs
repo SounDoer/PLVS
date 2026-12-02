@@ -46,7 +46,7 @@ impl Source<'_> {
 
 pub(super) struct Member<'a> {
   pub source: Source<'a>,
-  #[cfg(target_os = "macos")]
+  #[cfg(any(target_os = "macos", target_os = "linux"))]
   pub application_roles: Option<&'a [String]>,
   pub routes: &'a MixLaneRoutes,
   stop: &'a AtomicBool,
@@ -390,7 +390,7 @@ fn run_mix(
     for (index, source) in sources.into_iter().enumerate() {
       let member = Member {
         source,
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         application_roles: mix
           .routing
           .application_roles

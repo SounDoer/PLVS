@@ -3,7 +3,7 @@ import {
   CHANNEL_LAYOUTS,
   roleWeight,
 } from "../math/channelLayoutTable.js";
-import { isWindows } from "./platform.js";
+import { isLinux, isWindows } from "./platform.js";
 
 const G = Math.SQRT1_2;
 export const MIX_FORMATS = [{ id: "follow", name: "Follow Output" }, ...CHANNEL_LAYOUTS];
@@ -123,6 +123,13 @@ export function autoMixRoute(role, roles, named = true) {
 }
 
 export function mixApplicationCaptureRoles(defaultReference, application = undefined) {
+  if (
+    isLinux() &&
+    !isWindows() &&
+    application?.captureRoles !== undefined &&
+    !validMixRoles(application.captureRoles)
+  )
+    return [];
   if (validMixRoles(application?.captureRoles)) return application.captureRoles;
   return applicationCaptureRolesForCount(isWindows() ? defaultReference?.channelCount : 2);
 }
@@ -206,6 +213,7 @@ export function compileMixRouting(mix, outputs, defaultReference, applications =
   const applicationRoles = {};
   for (const source of sources) {
     if (source.outputRoles) outputRoles = source.outputRoles;
+    if (source.applicationChannels === 0) return null;
     if (validMixRoles(source.captureRoles)) {
       if (source.captureRoles.join(",") !== "L,R")
         applicationRoles[source.id] = source.captureRoles;

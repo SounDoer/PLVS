@@ -4,17 +4,22 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { SourceProvider, useSource } from "./SourceContext.jsx";
 
 const data = vi.hoisted(() => ({
+  linux: false,
+  applications: [],
   draft: null,
   list: [],
   requestedId: "default",
   defaultOutputReference: null,
-  applications: [],
   select: vi.fn(),
   refresh: vi.fn(),
 }));
 
 vi.mock("../ipc/env.js", () => ({ isTauri: () => true }));
-vi.mock("../lib/platform.js", () => ({ isWindows: () => true }));
+vi.mock("../lib/platform.js", () => ({
+  isWindows: () => !data.linux,
+  isMacOS: () => false,
+  isLinux: () => data.linux,
+}));
 vi.mock("../persistence/index.js", () => ({ usesTransactionalPersistence: true }));
 vi.mock("../hooks/useSourceMixes.js", () => ({
   useSourceMixes: () => ({ supported: true, draft: data.draft, list: data.list }),
@@ -43,11 +48,12 @@ const newMix = { id: null, previewId, name: "", members: [{ id: sourceId, label:
 const wrapper = ({ children }) => <SourceProvider>{children}</SourceProvider>;
 
 beforeEach(() => {
+  data.linux = false;
+  data.applications = [];
   data.draft = null;
   data.list = [];
   data.requestedId = "default";
   data.defaultOutputReference = null;
-  data.applications = [];
   data.select.mockClear();
 });
 
@@ -131,4 +137,39 @@ it("keeps the active Mix capture unchanged when its preview is saved", () => {
   expect(result.current.mixPreviewActive).toBe(false);
   expect(result.current.captureFormatSignature).toBe(captureFormatSignature);
   expect(result.current.mixRouting).toBe(mixRouting);
+});
+
+it("ends an invalid Linux preview when the application's verified layout changes", () => {
+  data.linux = true;
+  data.applications = [
+    { id: sourceId, captureRoles: ["L", "R", "C", "LFE", "Lb", "Rb", "Ls", "Rs"] },
+  ];
+  data.defaultOutputReference = { referenceRoles: ["L", "R", "C", "LFE", "Lb", "Rb", "Ls", "Rs"] };
+  data.draft = { ...newMix, format: "follow", routes: { [sourceId]: { L: "Lb" } } };
+  const { result, rerender } = renderHook(() => useSource(), { wrapper });
+  expect(result.current.mixPreviewActive).toBe(true);
+  data.applications = [{ id: sourceId, captureRoles: ["L", "R"] }];
+  data.defaultOutputReference = { referenceRoles: ["L", "R"] };
+  rerender();
+  expect(result.current.mixPreviewActive).toBe(false);
+  expect(result.current.captureRuntimeDeviceId).toBe("default");
+});
+
+it("ends a Linux preview when Follow Output changes after the App has already narrowed", () => {
+  data.linux = true;
+  data.applications = [
+    { id: sourceId, captureRoles: ["L", "R", "C", "LFE", "Lb", "Rb", "Ls", "Rs"] },
+  ];
+  data.defaultOutputReference = { referenceRoles: ["L", "R", "C", "LFE", "Lb", "Rb", "Ls", "Rs"] };
+  data.draft = { ...newMix, format: "follow", routes: { [sourceId]: { L: "Lb" } } };
+  const { result, rerender } = renderHook(() => useSource(), { wrapper });
+  expect(result.current.mixPreviewActive).toBe(true);
+  data.applications = [{ id: sourceId, captureRoles: ["L", "R"] }];
+  rerender();
+  expect(result.current.mixPreviewActive).toBe(true);
+  expect(result.current.mixRouting.routes[sourceId]).toHaveLength(2);
+  data.defaultOutputReference = { referenceRoles: ["L", "R"] };
+  rerender();
+  expect(result.current.mixPreviewActive).toBe(false);
+  expect(result.current.captureRuntimeDeviceId).toBe("default");
 });
