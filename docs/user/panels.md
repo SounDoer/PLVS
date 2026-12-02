@@ -52,9 +52,9 @@ reads `0%`).
 
 ## Spatial Scope
 
-Spatial Scope shows how signal energy is distributed across the monitored speaker layout. It uses each channel's unweighted RMS level over the last 400 ms. The coloured contour uses a fixed scale from -60 to 0 dBFS.
+Spatial Scope shows how signal energy is distributed across the monitored speaker layout. It uses each channel's unweighted RMS level over the last 400 ms. The coloured contour uses a fixed scale from -84 to 0 dBFS.
 
-Within each bed, the coloured contour connects active speakers in order around the ring, skipping channels at or below -60 dBFS RMS. For example, when Ls and Rs are silent in 7.1, the outline connects L directly to Lb and R directly to Rb. Two active contour points form a line, one shows a dot, and silence clears the contour. In Stereo, both active channels form a triangle with the centre, and a single active channel draws one coloured edge from the centre.
+Within each bed, the coloured contour connects active speakers in order around the ring, skipping channels at or below -84 dBFS RMS. For example, when Ls and Rs are silent in 7.1, the outline connects L directly to Lb and R directly to Rb. Two active contour points form a line, one shows a dot, and silence clears the contour. In Stereo, both active channels form a triangle with the centre, and a single active channel draws one coloured edge from the centre.
 
 Dashed spokes mark all speaker directions. An active channel has a solid spoke from the centre to its level. When L and R are both active, the front contour skips C and its solid spoke ends at the front edge. When either falls silent, an active C participates in the contour at its own level. A silent channel stays dashed even where the outline crosses its spoke. The outer ring and speaker labels stay visible through silence.
 
@@ -65,7 +65,7 @@ Each bed's marker tracks its centre of energy. The calculation weights each spea
 
 Enable **Energy Centers** to see each bed's marker. The main bed uses the theme accent and a solid dot for its energy centre. The upper bed uses Secondary Data and an open ring of the same diameter. In Snapshot, both beds use their respective snapshot colors for the contour, marker and frequency fill. Each marker disappears when its bed falls to the display floor. To monitor LFE, use Level Meter. Unknown speaker roles leave the spatial view unavailable.
 
-**Frequency Bands** adds a uniformly shaded frequency profile along each speaker's full spoke. Distance from the centre runs from 20 Hz to 20 kHz across 30 bands spaced at one-third-octave intervals. At low frequencies, adjacent bands can share energy from the same FFT bin. The width of the fill indicates band RMS on a fixed -84 to 0 dBFS scale, reaching 9% of the outer ring diameter at full scale. The contour continues to show broadband RMS. Both overlays start off and can be toggled independently in either view. An open Spatial Scope collects bands even with the overlay off. For a file previously analyzed without Spatial Scope, open the panel and reanalyze to see its bands.
+**Frequency Bands** adds a uniformly shaded frequency profile along each speaker's full spoke. Distance from the centre runs from 20 Hz to 20 kHz across 30 bands spaced at one-third-octave intervals. At low frequencies, adjacent bands can share energy from the same FFT bin. The width of the fill indicates band RMS on a fixed -84 to -12 dBFS scale, reaching its maximum width of 9% of the outer ring diameter at -12 dBFS. The contour continues to show broadband RMS. Both overlays start off and can be toggled independently in either view. An open Spatial Scope collects bands even with the overlay off. For a file previously analyzed without Spatial Scope, open the panel and reanalyze to see its bands.
 
 ## Level Meter
 

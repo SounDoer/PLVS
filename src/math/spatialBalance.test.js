@@ -13,7 +13,10 @@ it("follows the measured channel order and excludes LFE from the energy centre",
 });
 
 it("hides the centre below the fixed floor and leaves missing directions unassigned", () => {
-  expect(spatialBalance(["L", "R"], [null, -61]).centres).toEqual([null, null]);
+  expect(spatialBalance(["L", "R"], [null, -85]).centres).toEqual([null, null]);
+  const quiet = spatialBalance(["C"], [-72]);
+  expect(quiet.channels[0].radius).toBeCloseTo(12 / 84);
+  expect(quiet.centres[0]).toEqual([0, 0, 1]);
   expect(spatialBalance(["Ch 1", "Ch 2"], [-12, -12])).toBeNull();
 });
 
@@ -30,5 +33,5 @@ it("uses equal horizontal radii and independent energy centres in Layered Top", 
   const front = channels.filter((ch) => ch.azimuth === 0);
   expect(front[0].radius).toBe(front[1].radius);
   expect(front[0].vector).toEqual(front[1].vector);
-  expect(spatialBalance(["C", "Ctf"], [-18, -60], true).centres[1]).toBeNull();
+  expect(spatialBalance(["C", "Ctf"], [-18, -84], true).centres[1]).toBeNull();
 });

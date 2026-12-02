@@ -1,3 +1,5 @@
+const DISPLAY_FLOOR_DB = -84;
+
 // Nominal speaker directions for display, in degrees from front and from ear level.
 // Channel order belongs to the monitored layout and can differ between two equal-sized inputs.
 const directions = {
@@ -65,14 +67,14 @@ export function spatialBalance(labels, rmsDb, layered = false) {
       azimuth: direction.azimuth,
       channelIndex: i,
       label,
-      radius: Math.min(1, Math.max(0, (db + 60) / 60)),
+      radius: Math.min(1, Math.max(0, (db - DISPLAY_FLOOR_DB) / -DISPLAY_FLOOR_DB)),
     });
   }
   channels.sort((a, b) => a.azimuth - b.azimuth);
   return {
     channels,
     centres: beds.map(({ weighted, total, strongest }) =>
-      strongest > -60 ? weighted.map((v) => v / total) : null
+      strongest > DISPLAY_FLOOR_DB ? weighted.map((v) => v / total) : null
     ),
   };
 }

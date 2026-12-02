@@ -18,6 +18,10 @@ import { SPATIAL_BAND_COUNT } from "../../lib/WaveformVisualHistorySlab.js";
 const PLOT_RADIUS = 39;
 const MAX_BAND_HALF_WIDTH = PLOT_RADIUS * 0.09;
 
+// Stored band levels span -84..0 dBFS in codes 1..255. Use the analyser's
+// rounding to identify the code for the fixed display ceiling of -12 dBFS.
+const BAND_FULL_WIDTH_CODE = 1 + Math.round(((-12 + 84) / 84) * 254);
+
 // Same 1 kHz anchor as the analyser. Put the end bands at the
 // logarithmic midpoints of their clipped 20 Hz and 20 kHz ranges.
 const bandPositions = Array.from({ length: SPATIAL_BAND_COUNT }, (_, index) => {
@@ -35,8 +39,11 @@ function bandProfile(bands, channelIndex) {
     const width =
       i === SPATIAL_BAND_COUNT
         ? 0
-        : (Math.max(0, bands[channelIndex * SPATIAL_BAND_COUNT + i] - 1) / 254) *
-          MAX_BAND_HALF_WIDTH;
+        : Math.min(
+            1,
+            Math.max(0, bands[channelIndex * SPATIAL_BAND_COUNT + i] - 1) /
+              (BAND_FULL_WIDTH_CODE - 1)
+          ) * MAX_BAND_HALF_WIDTH;
     if (width > 0) {
       if (!edge.length) edge.push([previous, 0]);
       edge.push([x, width]);

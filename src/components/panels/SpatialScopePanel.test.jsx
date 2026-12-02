@@ -12,7 +12,8 @@ it("separates the overlays, planar rotation and Snapshot gestures", () => {
   const captureCurrentSnapshot = vi.fn();
   const setSelectedOffset = vi.fn();
   const row = { timestampMs: 1000, spatialBands: new Uint8Array(240) };
-  row.spatialBands[6] = 180;
+  // Consecutive band codes for the floor, midpoint, display ceiling and encoded maximum.
+  row.spatialBands.set([1, 110, 219, 255], 5);
   const onPanelControlsChange = vi.fn((controls) => view.rerender(tree(controls)));
   const tree = (panelControls, rmsDb = Array(8).fill(-18)) => (
     <FrameDataProvider value={{ displayAudio: { rmsDb }, peakLabelContext: { formatId: "7.1" } }}>
@@ -46,6 +47,12 @@ it("separates the overlays, planar rotation and Snapshot gestures", () => {
   expect(profiles[0].getAttribute("d")).toMatch(/^M[1-9][\d.]*,0 L[\d.]+,[\d.]+.* Z$/);
   expect(view.container.querySelectorAll("circle")).toHaveLength(1);
   const shape = profiles[0].getAttribute("d");
+  const halfWidths = shape
+    .split(" L")
+    .slice(1, 4)
+    .map((point) => Number(point.split(",")[1]));
+  const maxHalfWidth = 39 * 0.09;
+  expect(halfWidths).toEqual([maxHalfWidth / 2, maxHalfWidth, maxHalfWidth]);
   view.rerender(tree({ spatialScopeView: "spatial", spatialScopeFrequencyBands: true }));
   expect(plot.querySelector("path[transform]").getAttribute("d")).toBe(shape);
   const oblique = grid();
@@ -126,7 +133,7 @@ it.each(["layered", "spatial"])("skips silent directions per bed in %s view", (v
     </FrameDataProvider>
   );
   // Independent main and height beds. LFE is active and both side channels are at the floor.
-  const levels = [-12, -18, -20, 0, -24, -30, -60, -Infinity, -18, -Infinity, -Infinity, -Infinity];
+  const levels = [-12, -18, -20, 0, -24, -30, -84, -Infinity, -18, -Infinity, -Infinity, -Infinity];
   const panel = render(tree(levels));
   const plot = panel.container.querySelector('svg[role="img"]');
   const shape = (tag) => plot.querySelector(tag + '[stroke="var(--primary)"]');
@@ -152,7 +159,7 @@ it.each(["layered", "spatial"])("skips silent directions per bed in %s view", (v
   expect(plot.querySelectorAll("g polygon, g circle, g line:not([stroke-dasharray])")).toHaveLength(
     0
   );
-  sparse[2] = -59.99;
+  sparse[2] = -83.99;
   panel.rerender(tree([...sparse]));
   expect(shape("circle")).toBeTruthy();
   sparse[0] = -18;
@@ -166,7 +173,7 @@ it.each(["layered", "spatial"])("skips silent directions per bed in %s view", (v
   const [cx, cy] = endpoints(spokes()[3].nextElementSibling);
   const [x1, y1, x2, y2] = ["x1", "y1", "x2", "y2"].map((k) => Number(front.getAttribute(k)));
   expect((cx - x1) * (y2 - y1) - (cy - y1) * (x2 - x1)).toBeCloseTo(0);
-  panel.rerender(tree([-18, -60], "stereo"));
+  panel.rerender(tree([-18, -84], "stereo"));
   expect(shape("line")).toBeTruthy();
   expect(shape("polygon")).toBeNull();
 });
