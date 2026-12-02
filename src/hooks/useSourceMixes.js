@@ -28,6 +28,9 @@ export function useSourceMixes({ supported, onSelect, onError, applications = []
       if (!captureRoles) continue;
       retainedRoles.set(id, captureRoles);
       if (!live) routingApplications.push({ id, captureRoles });
+      else if (!live.captureRoles) {
+        routingApplications[applications.indexOf(live)] = { ...live, captureRoles };
+      }
     }
   }
   if (

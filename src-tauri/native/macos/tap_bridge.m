@@ -688,13 +688,14 @@ int macos_application_output(const uint32_t *processes, size_t count, char *uid,
     // A helper may exit between process enumeration and either property read.
     OSStatus status = AudioObjectGetPropertyDataSize(processes[i], &address, 0, NULL, &size);
     if (status == kAudioHardwareBadObjectError) continue;
-    if (status != noErr) return -1;
+    if (status != noErr) return 0; // No reliable observation during a device transition.
     if (size == 0) continue;
     AudioDeviceID device = kAudioObjectUnknown;
     if (size != sizeof(device)) return -1;
     status = AudioObjectGetPropertyData(processes[i], &address, 0, NULL, &size, &device);
     if (status == kAudioHardwareBadObjectError || (status == noErr && size == 0)) continue;
-    if (status != noErr || size != sizeof(device) || device == kAudioObjectUnknown ||
+    if (status != noErr) return 0;
+    if (size != sizeof(device) || device == kAudioObjectUnknown ||
         (output != kAudioObjectUnknown && output != device)) return -1;
     output = device;
   }
