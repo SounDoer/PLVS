@@ -119,7 +119,9 @@ fn collect_rows() -> Result<Vec<ProcessRow>, String> {
 
 pub fn list_capture_applications() -> Result<Vec<CaptureApplication>, String> {
   let mut grouped: BTreeMap<String, Vec<ProcessRow>> = BTreeMap::new();
-  for row in collect_rows()? {
+  let rows = collect_rows()?;
+  super::macos::retain_application_taps(&rows.iter().map(|row| row.audio_object_id).collect());
+  for row in rows {
     grouped.entry(row.identity.clone()).or_default().push(row);
   }
 
@@ -135,7 +137,8 @@ pub fn list_capture_applications() -> Result<Vec<CaptureApplication>, String> {
     };
     let mut process_ids: Vec<_> = rows.iter().map(|row| row.process_id).collect();
     process_ids.dedup();
-    let audio_process_object_ids: Vec<_> = rows.iter().map(|row| row.audio_object_id).collect();
+    let mut audio_process_object_ids: Vec<_> = rows.iter().map(|row| row.audio_object_id).collect();
+    audio_process_object_ids.sort_unstable();
     let tap = super::macos::application_tap(&audio_process_object_ids);
     applications.push(CaptureApplication {
       capture_signature: tap.signature(),

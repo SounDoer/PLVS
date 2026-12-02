@@ -4,7 +4,7 @@
 mod mix_member;
 mod pcm_shim;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::sync::Arc;
@@ -146,7 +146,7 @@ fn layout_for_uid(uid: &str, channels: u16) -> Option<super::source_layout::Nati
   (status >= 0).then(|| super::source_layout::apple_layout(&labels, status == 0))
 }
 
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 pub(super) struct ApplicationTap {
   uid: Option<String>,
   channels: u16,
@@ -183,7 +183,7 @@ impl ApplicationTap {
     }
   }
 
-  fn mapped(processes: &[u32]) -> Option<Self> {
+  fn observe(processes: &[u32]) -> Option<Self> {
     let mut buffer = [0u8; 1024];
     let mut rate = 0.0;
     let channels = unsafe {
@@ -195,8 +195,15 @@ impl ApplicationTap {
         &mut rate,
       )
     };
+    if channels == 0 {
+      return None;
+    }
+    Some(Self::mapped(channels, &buffer, rate).unwrap_or_else(Self::stereo))
+  }
+
+  fn mapped(channels: c_int, buffer: &[u8], rate: f64) -> Option<Self> {
     let channels = u16::try_from(channels).ok()?;
-    let uid = std::ffi::CStr::from_bytes_until_nul(&buffer)
+    let uid = std::ffi::CStr::from_bytes_until_nul(buffer)
       .ok()?
       .to_str()
       .ok()?;
@@ -217,19 +224,52 @@ impl ApplicationTap {
       plan,
     })
   }
-}
 
-pub(super) fn application_tap(processes: &[u32]) -> ApplicationTap {
-  ApplicationTap::mapped(processes).unwrap_or_else(|| {
+  fn stereo() -> Self {
     let layout = super::source_layout::apple_layout(&[1, 2], true);
-    ApplicationTap {
+    Self {
       uid: None,
       channels: 2,
       rate: None,
       plan: super::source_layout::MonitoringPlan::new(2, Some(layout.clone())),
       layout,
     }
-  })
+  }
+}
+
+// Process IDs here are HAL object IDs. Only inventory/capture workers access this cache.
+static APPLICATION_TAPS: std::sync::LazyLock<std::sync::Mutex<HashMap<Vec<u32>, ApplicationTap>>> =
+  std::sync::LazyLock::new(Default::default);
+
+pub(super) fn retain_application_taps(live_objects: &HashSet<u32>) {
+  APPLICATION_TAPS
+    .lock()
+    .unwrap_or_else(|e| e.into_inner())
+    .retain(|objects, _| objects.iter().all(|id| live_objects.contains(id)));
+}
+
+pub(super) fn application_tap(processes: &[u32]) -> ApplicationTap {
+  let observed = ApplicationTap::observe(processes);
+  let mut previous = APPLICATION_TAPS.lock().unwrap_or_else(|e| e.into_inner());
+  resolve_application_tap(&mut previous, processes, observed)
+}
+
+fn resolve_application_tap(
+  previous: &mut HashMap<Vec<u32>, ApplicationTap>,
+  processes: &[u32],
+  observed: Option<ApplicationTap>,
+) -> ApplicationTap {
+  if let Some(tap) = observed {
+    if previous.get(processes) != Some(&tap) {
+      previous.insert(processes.to_vec(), tap.clone());
+    }
+    tap
+  } else {
+    previous
+      .get(processes)
+      .cloned()
+      .unwrap_or_else(ApplicationTap::stereo)
+  }
 }
 
 /// Loopback rows only (same ordering and `lb-*` ids as [`super::cpal_backend::build_device_list`] on Windows).
@@ -721,4 +761,27 @@ pub(crate) fn start_mix(
     dialogue_vad_engine,
     measured_pcm,
   )
+}
+
+#[cfg(test)]
+mod application_tap_tests {
+  use super::*;
+
+  #[test]
+  fn idle_processes_keep_their_last_mapping_until_a_render_device_is_observed() {
+    let mut cache = HashMap::new();
+    let mut mapped = ApplicationTap::stereo();
+    mapped.uid = Some("test-output".into());
+    mapped.channels = 8;
+    mapped.layout = super::super::source_layout::apple_layout(&[1, 2, 3, 4, 5, 6, 33, 34], true);
+    mapped.plan = super::super::source_layout::MonitoringPlan::new(8, Some(mapped.layout.clone()));
+    let wide = resolve_application_tap(&mut cache, &[1], Some(mapped)).signature();
+    assert_eq!(
+      resolve_application_tap(&mut cache, &[1], None).signature(),
+      wide
+    );
+    assert_eq!(resolve_application_tap(&mut cache, &[2], None).channels, 2);
+    resolve_application_tap(&mut cache, &[1], Some(ApplicationTap::stereo()));
+    assert_eq!(resolve_application_tap(&mut cache, &[1], None).channels, 2);
+  }
 }

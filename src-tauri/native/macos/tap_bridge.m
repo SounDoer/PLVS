@@ -690,11 +690,12 @@ int macos_application_output(const uint32_t *processes, size_t count, char *uid,
     AudioDeviceID device = kAudioObjectUnknown;
     if (size != sizeof(device) ||
         AudioObjectGetPropertyData(processes[i], &address, 0, NULL, &size, &device) != noErr ||
-        (output != kAudioObjectUnknown && output != device)) return -1;
+        device == kAudioObjectUnknown || (output != kAudioObjectUnknown && output != device)) return -1;
     output = device;
   }
   CFStringRef value = NULL;
-  if (!output || get_cf_string_property(output, kAudioDevicePropertyDeviceUID, &value) != noErr ||
+  if (!output) return 0; // Idle processes can temporarily release every render device.
+  if (get_cf_string_property(output, kAudioDevicePropertyDeviceUID, &value) != noErr ||
       !value) return -1;
   int copied = copy_cfstring_utf8(value, uid, capacity);
   CFRelease(value);
@@ -717,7 +718,8 @@ int macos_application_output(const uint32_t *processes, size_t count, char *uid,
   address.mScope = kAudioObjectPropertyScopeGlobal;
   UInt32 size = sizeof(*rate);
   if (AudioObjectGetPropertyData(output, &address, 0, NULL, &size, rate) != noErr) return -1;
-  return (int)output_channel_count(output);
+  int channels = (int)output_channel_count(output);
+  return channels > 0 ? channels : -1;
 }
 
 // Read-only speaker metadata for the same first stream the device-specific tap captures.

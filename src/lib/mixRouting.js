@@ -51,8 +51,8 @@ export function resolveMixFormat(mix, outputs, defaultReference) {
 export function autoMixRoute(role, roles, named = true) {
   const has = (id) => roles.includes(id);
   if (has(role)) return [[role, 1]];
-  if (!named || !role || role === "generic") return null;
   if (role === "LFE") return [];
+  if (!named || !role || role === "generic") return null;
   if (has("M")) {
     const stereo = autoMixRoute(role, ["L", "R"]);
     return stereo && [["M", stereo.reduce((sum, [, gain]) => sum + gain * G, 0)]];
