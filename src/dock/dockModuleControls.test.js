@@ -432,8 +432,12 @@ describe("dockSettingsRows", () => {
           "showLabels",
         ].includes(key)
     );
-    // statsOrder has no row of its own: the Metrics list edits it together with statsVisibleIds.
-    expect(uncovered).toEqual(moduleId === "stats" ? ["statsOrder"] : []);
+    // The Metrics list edits statsOrder. The Spatial Scope plot edits its camera angles.
+    const controlsEditedOutsideRows = {
+      stats: ["statsOrder"],
+      "spatial-scope": ["spatialScopeAzimuthDeg", "spatialScopeElevationDeg"],
+    };
+    expect(uncovered).toEqual(controlsEditedOutsideRows[moduleId] ?? []);
   });
 
   it("shows only rows for controls the module stores", () => {

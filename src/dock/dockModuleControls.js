@@ -19,6 +19,7 @@ const DOCK_MODULE_ID_BY_PANEL_MODULE_ID = Object.freeze({
   spectrogram: "spectrogram",
   waveform: "waveform",
   "stereo-map": "stereoMap",
+  "spatial-scope": "spatial-scope",
 });
 
 /**
@@ -110,6 +111,13 @@ const DOCK_MODULE_CONTROL_KEYS = Object.freeze(
       "stereoMapMonoLossYMinDb",
       "stereoMapMsRatioYMinDb",
       "stereoMapMsRatioYMaxDb",
+    ],
+    "spatial-scope": [
+      "spatialScopeView",
+      "spatialScopeAzimuthDeg",
+      "spatialScopeElevationDeg",
+      "spatialScopeFrequencyBands",
+      "spatialScopeEnergyCenters",
     ],
     waveform: [
       "waveformOrientation",

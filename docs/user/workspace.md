@@ -335,6 +335,11 @@ contour-click reset. Grid, Peak Labels and hover readouts remain available at ev
 
 Stereo Map also shares the normal panel's Grid, hover readout, frequency zoom and pan, and
 click-to-Snapshot / double-click-to-Live gestures. Its axes and Position channel labels follow **Hide Axes & Labels**. Mono input shows the same explanatory message as the normal panel.
+
+Choose **Panels → Add Panel → Spatial Scope** in the Dock toolbar to add it to the strip. Its
+settings offer **Top**, **3D**, **Frequency Bands**, and **Energy Centers**. The Dock instance
+keeps its own settings and camera angle, and its speaker labels follow **Hide Axes & Labels**.
+
 Vectorscope can be narrowed to a minimum based on **Interface Size**, reserving readable correlation
 ticks when labels are shown, or reference markers and spacing when hidden. Changing Dock height does not change this minimum.
 Existing preferred widths are preserved; drag a divider to reclaim unused side space.

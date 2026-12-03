@@ -10,6 +10,7 @@ export const DOCK_PANEL_MODULE_IDS = [
   "spectrogram",
   "waveform",
   "stereo-map",
+  "spatial-scope",
 ];
 
 /** Legacy dock module ids, in catalog order (kept in sync with registry.jsx). */
@@ -22,6 +23,7 @@ export const DOCK_MODULE_IDS = [
   "waveform",
   "spectrogram",
   "stereoMap",
+  "spatial-scope",
 ];
 
 /** Complete first-run Dock layout, as tuned (see the first-run defaults design doc). */
@@ -58,6 +60,7 @@ export const DOCK_MODULE_ID_BY_PANEL_MODULE_ID = Object.freeze({
   spectrogram: "spectrogram",
   waveform: "waveform",
   "stereo-map": "stereoMap",
+  "spatial-scope": "spatial-scope",
 });
 
 export const PANEL_MODULE_ID_BY_DOCK_MODULE_ID = Object.freeze({

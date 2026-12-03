@@ -34,6 +34,29 @@ const dock = {
 };
 
 describe("Dock Control", () => {
+  it("discovers and round-trips Spatial Scope view, camera, and overlays", () => {
+    const module = buildDockDescription(dock).modules.find(
+      ({ moduleId }) => moduleId === "spatial-scope"
+    );
+    expect(Object.keys(module.controls)).toEqual([
+      "view",
+      "threeD",
+      "frequencyBands",
+      "energyCenters",
+    ]);
+    const controls = {
+      view: "spatial",
+      threeD: { azimuthDeg: 135, elevationDeg: 45 },
+      frequencyBands: true,
+      energyCenters: true,
+    };
+    const planned = compileDockLayout(dock, {
+      panels: [{ key: "scope", moduleId: "spatial-scope", controls }],
+    });
+    expect(planned.issues).toEqual([]);
+    expect(buildDockSnapshot(planned.dock).panels[0].controls).toEqual(controls);
+  });
+
   it("resets to the first-run strip and keeps edge, monitor and reservation", () => {
     const { layout, controlsByPanelId } = firstRunDockState();
     const planned = planDockLayoutReset(dock);

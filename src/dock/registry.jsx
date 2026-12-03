@@ -3,6 +3,7 @@ import { DockLevel } from "./modules/DockLevel.jsx";
 import { DockLoudness } from "./modules/DockLoudness.jsx";
 import { DockSpectrogram } from "./modules/DockSpectrogram.jsx";
 import { DockSpectrum } from "./modules/DockSpectrum.jsx";
+import { DockSpatialScope } from "./modules/DockSpatialScope.jsx";
 import { DockStats } from "./modules/DockStats.jsx";
 import { DockStereoMap } from "./modules/DockStereoMap.jsx";
 import { DockWaveform } from "./modules/DockWaveform.jsx";
@@ -69,5 +70,12 @@ export const DOCK_MODULE_REGISTRY = {
     Component: DockStereoMap,
     ...getDockPanelSizing("stereo-map"),
     settingsFamily: "stereoMap",
+  },
+  "spatial-scope": {
+    id: "spatial-scope",
+    label: "Spatial Scope",
+    Component: DockSpatialScope,
+    ...getDockPanelSizing("spatial-scope"),
+    settingsFamily: "spatial-scope",
   },
 };

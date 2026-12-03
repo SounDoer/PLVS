@@ -34,12 +34,15 @@ describe("DockModulesEditor", () => {
     expect(onRemove).toHaveBeenCalledWith("level");
   });
 
-  it("adds from the available modules list", () => {
+  it.each([
+    ["Loudness", "loudness"],
+    ["Spatial Scope", "spatial-scope"],
+  ])("adds %s from the available modules list", (title, moduleId) => {
     const onAdd = vi.fn();
     render(<DockModulesEditor {...BASE_PROPS} onAdd={onAdd} />);
     fireEvent.click(screen.getByRole("button", { name: "Add Panel" }));
-    fireEvent.click(screen.getByRole("button", { name: "Loudness" }));
-    expect(onAdd).toHaveBeenCalledWith("loudness");
+    fireEvent.click(screen.getByRole("button", { name: title }));
+    expect(onAdd).toHaveBeenCalledWith(moduleId);
     expect(screen.getByRole("button", { name: "Level Meter" })).toBeTruthy();
   });
 

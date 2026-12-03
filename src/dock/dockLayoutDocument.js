@@ -54,6 +54,7 @@ const PUBLIC_DOCK_CONTROLS = Object.freeze({
     "linkFrequency",
   ]),
   waveform: new Set(["orientation", "frequencyColor", "frequencyBandsHz", "centroid"]),
+  "spatial-scope": new Set(["view", "threeD", "frequencyBands", "energyCenters"]),
   "stereo-map": new Set([
     "grid",
     "mode",

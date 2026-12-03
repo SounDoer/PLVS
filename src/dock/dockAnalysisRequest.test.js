@@ -24,6 +24,18 @@ const EMPTY_DERIVED = deriveAnalysisRequests(
   })
 );
 
+it("collects spatial frequency bands for a Dock-only Spatial Scope with the overlay off", () => {
+  const panels = [
+    {
+      panelId: "scope",
+      moduleId: "spatial-scope",
+      controls: { spatialScopeFrequencyBands: false },
+    },
+  ];
+  expect(mergeDockAnalysisRequests(EMPTY_DERIVED, panels).spatialFrequency).toBe(true);
+  expect(mergeDockAnalysisRequests(EMPTY_DERIVED, []).spatialFrequency).toBeUndefined();
+});
+
 describe("mergeDockSpectrumRequest", () => {
   it("is a no-op when dock spectrum is inactive", () => {
     expect(mergeDockSpectrumRequest(EMPTY_DERIVED, false)).toBe(EMPTY_DERIVED);

@@ -47,6 +47,15 @@ describe("DockModuleSettings", () => {
     expect(onChange).toHaveBeenCalledWith({ ...controls, stereoMapGrid: true });
   });
 
+  it("uses the shared Spatial Scope controls for the Dock instance", () => {
+    const controls = DEFAULT_DOCK_CONTROLS_BY_MODULE_ID["spatial-scope"];
+    const onChange = renderSettings("spatial-scope");
+    expect(screen.getByLabelText("spatial scope view")).toBeTruthy();
+    expect(screen.getByLabelText("spatial scope energy centers")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("spatial scope frequency bands"));
+    expect(onChange).toHaveBeenCalledWith({ ...controls, spatialScopeFrequencyBands: true });
+  });
+
   it.each(["spectrogram", "waveform"])(
     "keeps optional Grid out of compact %s settings",
     (moduleId) => {

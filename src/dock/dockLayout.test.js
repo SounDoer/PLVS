@@ -121,6 +121,7 @@ describe("dock module catalog v1.5/v2", () => {
       "waveform",
       "spectrogram",
       "stereoMap",
+      "spatial-scope",
     ]);
   });
 

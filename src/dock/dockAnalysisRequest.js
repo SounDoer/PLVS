@@ -202,7 +202,13 @@ export function mergeDockAnalysisRequests(derived, active) {
     const controls = normalizeDockModuleControls("waveform", panel.controls);
     return controls.waveformFrequencyColor || controls.waveformCentroid;
   });
-  return dockNeedsSpectralWaveform && !merged.spectralWaveform
-    ? { ...merged, spectralWaveform: true }
-    : merged;
+  const dockNeedsSpatialFrequency =
+    !merged.spatialFrequency && active.some((panel) => panel.moduleId === "spatial-scope");
+  if (!dockNeedsSpatialFrequency && (!dockNeedsSpectralWaveform || merged.spectralWaveform))
+    return merged;
+  return {
+    ...merged,
+    ...(dockNeedsSpectralWaveform ? { spectralWaveform: true } : {}),
+    ...(dockNeedsSpatialFrequency ? { spatialFrequency: true } : {}),
+  };
 }

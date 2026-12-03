@@ -57,6 +57,12 @@ export const DOCK_PANEL_SIZING_BY_MODULE_ID = Object.freeze({
     maxPreferredWidth: DOCK_MAX_PREFERRED_WIDTH,
     growthPolicy: "flexible",
   },
+  "spatial-scope": {
+    minWidth: 180,
+    defaultWidth: 220,
+    maxPreferredWidth: DOCK_MAX_PREFERRED_WIDTH,
+    growthPolicy: "fixed",
+  },
 });
 
 const LEGACY_MODULE_ID = Object.freeze({

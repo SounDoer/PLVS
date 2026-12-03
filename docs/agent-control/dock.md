@@ -116,7 +116,7 @@ without persisting those adjustments, and scrolls horizontally when its readable
 {
   "panels": [
     {
-      "panelId": "transport",
+      "panelId": "level",
       "customTitle": null,
       "width": 120,
       "controls": {}
@@ -136,9 +136,10 @@ without persisting those adjustments, and scrolls horizontally when its readable
 Spectrum exposes `grid` and `peakLabels` with the same meaning as Panel Control. They are
 rendered at every Dock height.
 
-The public module IDs are `transport`, `levelMeter`, `loudness`, `stats`, `vectorscope`, `spectrum`,
-`spectrogram`, `waveform`, and `stereo-map`. Legacy storage names such as `level`, `correlation`, or
-`stereoMap` are not accepted. Multiple instances of a module and an empty layout are valid.
+The public module IDs are `levelMeter`, `loudness`, `stats`, `vectorscope`, `spectrum`,
+`spectrogram`, `waveform`, `stereo-map`, and `spatial-scope`. Legacy storage names such as
+`level`, `correlation`, or `stereoMap` are not accepted as module IDs. Multiple instances of a
+module and an empty layout are valid.
 
 An existing entry uses `panelId` and preserves that instance. A new entry uses a request-local,
 non-empty, unique `key` plus `moduleId`; PLVS generates an available ID, returns it in the resulting
@@ -148,25 +149,16 @@ intervening mutation may consume one. List order is display order.
 
 `customTitle` follows the GUI naming behavior: null or a trimmed non-empty string; null restores the
 module title. `width` is optional. When present, it must be a finite integer within that module's
-described minimum and maximum preferred width; omission restores responsive/default sizing. The
-current constraints are:
-
-| Module        | Min | Default | Max preferred | Growth   |
-| ------------- | --: | ------: | ------------: | -------- |
-| `transport`   |  90 |     120 |           180 | fixed    |
-| `levelMeter`  | 140 |     180 |           420 | fixed    |
-| `loudness`    | 154 |     200 |           480 | fixed    |
-| `stats`       | 160 |     240 |           420 | fixed    |
-| `vectorscope` | 160 |     220 |           360 | fixed    |
-| `spectrum`    | 180 |     360 |           960 | flexible |
-| `spectrogram` | 180 |     320 |           960 | flexible |
-| `waveform`    | 160 |     300 |           960 | flexible |
-| `stereo-map`  | 180 |     360 |           960 | flexible |
+described preferred minimum and maximum; omission restores automatic sizing. Read the current
+constraints and growth policy from `dock.describe`.
 
 Controls are partial patches over each new or retained panel's current/default controls. They use
 the same public names, strict validation, dynamic channel choices, dormant-control warnings, and
 analysis-request semantics as the corresponding Workspace panel, but only the subset rendered by
 Dock is accepted. `dock.describe` and `dock panel describe` are authoritative for that subset.
+
+Spatial Scope exposes `view`, `threeD`, `frequencyBands`, and `energyCenters`. A configured
+Spatial Scope collects frequency bands while Dock is active, including with the overlay off.
 
 Stereo Map's `energyFadePercent` is display-only in Dock too. Updating it redraws that instance
 without changing its analysis request identity or allocating another history.
