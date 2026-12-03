@@ -3,40 +3,40 @@
   "version": "0.28.0",
   "baselineTag": "v0.27.2",
   "baselineRevision": "e362fd576c7c0e2e6e91a43ae4c3fced88114172",
-  "candidateRevision": "2cacb3beb3bb56e2aa671300f68d5d43bcbfd694",
-  "contentSha256": "f48d036d9c4dd06078ef048bc3eb9c0ad75351c7f655da26f2ee6fbd7d47943c",
-  "websiteSourceSha": "6f541bd09cfdea7f2642e0bd065978c88aef98c7",
+  "candidateRevision": "ec2ac09e7b02f0d15876f7b5028321c2d7d0fac7",
+  "contentSha256": "71d3bafc232ef9251cef1d3749b0913fd83528c5fa3a4a62a13afc80c9261697",
+  "websiteSourceSha": "bbe6392e4244cd86deb5735d86f8e8220f6b4bca",
   "reviews": {
     "userGuide": {
       "status": "updated",
-      "rationale": "The Guide covers Spatial Scope, the new default layout, and changed panel, source, and tray interactions.",
+      "rationale": "The Guide covers Spatial Scope, application speaker roles and reconnect behavior, auditioning and saving Mixes, measurement warnings, and the redesigned Dock.",
       "evidence": [
-        "Compared docs/user/panels.md and workspace.md with SpatialScopePanel.jsx, shared_spectral_engine.rs, panelControlPatch.js, and workspace/constants.js. Reviewed RMS, the frequency-band history, camera controls, fullscreen pinning, and the stereo-oriented default.",
-        "Compared docs/user/system-settings.md, signal-source.md, dialogue-gated-loudness.md, and cli.md with the tray and status changes, the local Silero v6.3 model, and the Agent Control panel contract."
+        "Compared docs/user/panels.md and workspace.md with SpatialScopePanel.jsx, shared_spectral_engine.rs, dockLayout.js, and dock_accessories.rs. Reviewed the contours, detected and manual speaker directions, camera and display controls, six-panel Dock default, window placement, and the separate reset commands.",
+        "Compared docs/user/signal-source.md, system-settings.md and cli.md with the three native application-capture implementations, SourceContext.jsx, useAudioDevices.js, and the Dock editor. Checked saved roles, compatible reconnects, legacy Source migration after the editor closes, and the shared Mix and warning controls."
       ]
     },
     "readme": {
       "status": "updated",
-      "rationale": "The feature list includes Spatial Scope and the homepage hero depicts the new default workspace with a 7.1.4 signal.",
+      "rationale": "The feature list includes Spatial Scope and its hero depicts the current default workspace with a 7.1.4 signal.",
       "evidence": [
-        "Checked the README feature list, Silero v6.3 attribution, hero caption, and download links against CHANGELOG.md, the shipped module catalogue, and the generated release asset names."
+        "Compared the README panel list, Silero v6.3 attribution, hero caption and download links with CHANGELOG.md, the module catalogue, and scripts/release-assets.mjs. The reviewed website commit supplies the updated hero bytes."
       ]
     },
     "website": {
       "status": "updated",
-      "rationale": "The homepage shows the updated workspace and the release updates the Guide, Catalogue compatibility, and downloads. The data-handling review supports retaining the existing policy.",
+      "rationale": "The site updates the Guide, Catalogue compatibility, downloads, and homepage images. The data-handling review supports retaining the existing policy.",
       "evidence": [
-        "Compared the live v0.27.2 publication marker and site source ba26b80053552f98162330c136e969c1246adfd1 with the candidate. Exported the 0.28.0 inputs and checked the site build. All 51 website tests passed and 38 pages built. The published Catalogue history comparison accepts all 30 listings.",
-        "Reviewed PLVS data handling from e362fd576c7c0e2e6e91a43ae4c3fced88114172 through 2cacb3beb3bb56e2aa671300f68d5d43bcbfd694. Spatial Scope computes local audio measurements and retains bounded local visual history. File reports can name the requested analysis in their existing user-initiated export. The camera settings use the existing local panel and Agent Control paths. Silero v6.3 runs on-device, and Windows window enumeration continues to identify local audio sources.",
-        "Checked desktop persistence and local dependencies, IPC, report export and website source changes for collection, consent, payload, recipient, storage, retention, and deletion changes. No network collection, submission service, updater endpoint, or newsletter integration changed. The live policy source matches the policy effective 2026-11-25, and the policy check passed."
+        "Compared live v0.27.2 publication and site source ba26b80053552f98162330c136e969c1246adfd1 with the reviewed candidate. Exported the 0.28.0 inputs and verified the build of 38 pages and 55 tests. The Catalogue passes the immutable history check for all 30 listings and its tracked contents match the previously checked candidate c26a4f85.",
+        "Reviewed PLVS data handling from e362fd576c7c0e2e6e91a43ae4c3fced88114172 through ec2ac09e7b02f0d15876f7b5028321c2d7d0fac7. The native capture changes resolve audio routing and application metadata locally. Source IDs and saved application speaker roles use local Workspace and Library storage. Spatial Scope keeps bounded visual history and appears in existing user-initiated report and local Agent Control paths. Silero v6.3 remains on-device.",
+        "Checked submission, consent, recipient, retention, and deletion paths and the site changes. The site hero archive workflow checks deployment metadata and public artwork only. No feedback, crash submission, updater endpoint, or newsletter integration changed. The live policy source matches the text effective 2026-11-25 and the policy check passed."
       ]
     },
     "screenshots": {
       "status": "updated",
-      "rationale": "The homepage and README hero now show the shipping default layout. The Dock and feature images reflect the current panel rendering.",
+      "rationale": "The public hero shows the current Spatial Scope outline, and the default Dock strip shows its new six-panel arrangement.",
       "evidence": [
-        "Rendered all eight homepage recipes from clean e6cbecd435da935292608ed9e2b0442f11fe94e0 against the committed audio fixtures. Compared each render to the previous original and checked the layout, Level Meter readings, Spatial Scope, and Spectrum plots. Both following PLVS commits change release metadata and public text only.",
-        "Reviewed the assembled homepage at 1440, 820, and 390 px. Both Dock images decoded at the expected size, the page stayed within each viewport, and both Dock strips scrolled on mobile. The regenerated site images and their provenance are in the reviewed website commit."
+        "Compared all eight homepage recipes rendered on 2026-12-02 from e6cbecd4 with the prior originals. Re-rendered after the Spatial Scope changes and again at 717f515fe646a45c8f6bf821dad1600afae015d4. Only the default Dock original changed in the last render. Updated its alt text, inspected the original side by side, and retained the preceding render for the byte-identical images.",
+        "Inspected the built homepage at 1440, 820 and 390 px, including the updated hero and Dock pair. Both Dock images decoded at their expected dimensions and scroll horizontally on mobile. Compared the Windows Agent Control images for the default Dock and the top and bottom Mix authoring windows."
       ]
     }
   }
