@@ -9,13 +9,16 @@ import {
   usePanelInstanceData,
 } from "../../workspace/AudioDataContext.jsx";
 import { getPeakMeterChannelLabels } from "../../math/peakMeterChannelLabels.js";
-import { spatialBalance, spatialSpokeHull } from "../../math/spatialBalance.js";
+import {
+  SPATIAL_PLOT_RADIUS as PLOT_RADIUS,
+  spatialScopeLabels,
+  spatialScopeScene,
+} from "../../math/spatialScopeScene.js";
 import { SnapshotEmptyState } from "./SnapshotEmptyState.jsx";
 import { nearestTimestampIndex } from "../../lib/snapshotResolve.js";
 import { rowAt } from "../../lib/historyRow.js";
 import { SPATIAL_BAND_COUNT } from "../../lib/WaveformVisualHistorySlab.js";
 
-const PLOT_RADIUS = 39;
 const MAX_BAND_HALF_WIDTH = PLOT_RADIUS * 0.09;
 
 // Stored band levels span -84..0 dBFS in codes 1..255. Use the analyser's
@@ -61,10 +64,9 @@ function bandProfile(bands, channelIndex) {
 }
 
 function SpatialPlot({
-  field,
+  scene,
   channelLabels,
   showAxes,
-  elevated,
   energyCenters,
   snapshot,
   bands,
@@ -90,17 +92,7 @@ function SpatialPlot({
   }, [source, offset, count]);
   const mainColor = snapshot ? "var(--ui-spectrum-primary-snap)" : "var(--primary)";
   const upperColor = snapshot ? "var(--ui-spectrum-secondary-snap)" : roles["core.secondaryData"];
-  const yaw = layered ? 0 : (azimuthDeg * Math.PI) / 180;
-  const tilt = layered ? Math.PI / 2 : (elevationDeg * Math.PI) / 180;
-  const project = ([x, y, z], radius = 1) => {
-    const depth = x * Math.sin(yaw) + z * Math.cos(yaw);
-    return [
-      50 + radius * PLOT_RADIUS * (x * Math.cos(yaw) - z * Math.sin(yaw)),
-      (elevated && !layered ? 60 : 50) -
-        radius * PLOT_RADIUS * (y * Math.cos(tilt) + depth * Math.sin(tilt)),
-    ];
-  };
-  const centre = project([0, 0, 0]);
+  const { centre } = scene;
   const labelSvg = useRef(null);
   const [labelMetrics, setLabelMetrics] = useState({ size: 320, font: 12 });
   useLayoutEffect(() => {
@@ -116,41 +108,9 @@ function SpatialPlot({
     observer.observe(svg);
     return () => observer.disconnect();
   }, []);
-  const labels = [];
-  if (showAxes) {
-    const em = (100 * labelMetrics.font) / labelMetrics.size;
-    for (const ch of field.channels) {
-      const label = channelLabels[ch.channelIndex];
-      const [x, y] = project(ch.vector);
-      const bedCenter = ch.upper && !layered ? project([0, Math.SQRT1_2, 0]) : centre;
-      let angle = Math.atan2(y - bedCenter[1], x - bedCenter[0]);
-      const distance = Math.hypot(x - bedCenter[0], y - bedCenter[1]);
-      if (distance < 0.001) angle = -Math.PI / 2;
-      const radius = (distance || PLOT_RADIUS) + em;
-      // Try nearby positions along the rim only when projected labels collide.
-      let position;
-      for (const step of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6]) {
-        const a = angle + (step * em) / radius;
-        const width = (label.length * 0.65 + 0.25) * em;
-        position = {
-          channelIndex: ch.channelIndex,
-          label,
-          x: Math.max(width / 2, Math.min(100 - width / 2, bedCenter[0] + radius * Math.cos(a))),
-          y: Math.max(em / 2, Math.min(100 - em / 2, bedCenter[1] + radius * Math.sin(a))),
-          width,
-        };
-        if (
-          labels.every(
-            (other) =>
-              Math.abs(other.x - position.x) >= (width + other.width) / 2 ||
-              Math.abs(other.y - position.y) >= em * 1.1
-          )
-        )
-          break;
-      }
-      labels.push(position);
-    }
-  }
+  const labels = showAxes
+    ? spatialScopeLabels(scene, channelLabels, (100 * labelMetrics.font) / labelMetrics.size)
+    : [];
 
   return (
     <div className="relative size-[min(100cqw,100cqh)]">
@@ -197,31 +157,21 @@ function SpatialPlot({
           onCameraChange(startYaw + (e.clientX - x) * 0.4, startTilt - (e.clientY - y) * 0.3);
         }}
       >
-        {(elevated && !layered ? [0, Math.PI / 4] : [0]).map((el) => (
+        {scene.rings.map((ring, index) => (
           <polygon
-            key={el}
+            key={index}
             fill="none"
             stroke={roles["data.grid"]}
             vectorEffect="non-scaling-stroke"
-            points={Array.from({ length: 96 }, (_, i) => {
-              const a = (i * Math.PI) / 48;
-              return project([
-                Math.cos(el) * Math.sin(a),
-                Math.sin(el),
-                Math.cos(el) * Math.cos(a),
-              ]).join(",");
-            }).join(" ")}
+            points={ring.map((point) => point.join(",")).join(" ")}
           />
         ))}
-        {[false, true].map((upper) => {
-          const group = field.channels.filter((ch) => ch.upper === upper);
-          if (!group.length) return null;
+        {scene.beds.map((bed, bedIndex) => {
+          if (!bed) return null;
+          const upper = bedIndex === 1;
+          const group = bed.channels;
           const stroke = upper ? upperColor : mainColor;
-          const active = group.filter((ch) => ch.radius > 0);
-          const vertices = spatialSpokeHull(
-            centre,
-            active.map((ch) => project(ch.vector, ch.radius))
-          );
+          const vertices = bed.hull;
           const points = vertices.map((point) => point.join(",")).join(" ");
           const ink = snapshot
             ? stroke
@@ -232,8 +182,8 @@ function SpatialPlot({
           return (
             <g key={String(upper)}>
               {group.map((ch) => {
-                const [x, y] = project(ch.vector);
-                const [tipX, tipY] = project(ch.vector, ch.radius);
+                const [x, y] = ch.end;
+                const [tipX, tipY] = ch.tip;
                 return (
                   <g key={ch.channelIndex}>
                     <line
@@ -261,7 +211,7 @@ function SpatialPlot({
               })}
               {bands &&
                 group.map((ch) => {
-                  const [x, y] = project(ch.vector);
+                  const [x, y] = ch.end;
                   const dx = x - centre[0];
                   const dy = y - centre[1];
                   const length = Math.hypot(dx, dy);
@@ -318,9 +268,9 @@ function SpatialPlot({
         aria-hidden="true"
       >
         {energyCenters &&
-          field.centres.map((point, bed) => {
+          scene.centres.map((point, bed) => {
             if (!point) return null;
-            const [x, y] = project(point);
+            const [x, y] = point;
             const color = bed ? upperColor : mainColor;
             return (
               <circle
@@ -373,8 +323,16 @@ export function SpatialScopePanel() {
       ? peakLabelContext.spatialDirectionLabels
       : labels;
   const layered = panelControls?.spatialScopeView !== "spatial";
-  const field = spatialBalance(directions, rms, layered);
-  if (!field) return <SnapshotEmptyState message="Speaker directions unavailable" />;
+  const scene = spatialScopeScene({
+    directions,
+    rmsDb: rms,
+    layered,
+    azimuthDeg:
+      panelControls?.spatialScopeAzimuthDeg ?? DEFAULT_PANEL_CONTROLS.spatialScopeAzimuthDeg,
+    elevationDeg:
+      panelControls?.spatialScopeElevationDeg ?? DEFAULT_PANEL_CONTROLS.spatialScopeElevationDeg,
+  });
+  if (!scene) return <SnapshotEmptyState message="Speaker directions unavailable" />;
   const index = !frequency
     ? -1
     : Number.isFinite(selectedMediaTimestampMs)
@@ -382,7 +340,6 @@ export function SpatialScopePanel() {
       : (visualWaveformHist?.length ?? 0) - 1;
   const data = index < 0 ? null : rowAt(visualWaveformHist, index)?.spatialBands;
   const bands = data?.length === rms.length * SPATIAL_BAND_COUNT ? data : null;
-  const elevated = field.channels.some((ch) => ch.upper);
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
@@ -415,8 +372,7 @@ export function SpatialScopePanel() {
           bands={bands}
           key={directions.join(":")}
           channelLabels={labels}
-          field={field}
-          elevated={elevated}
+          scene={scene}
           showAxes={showAxes}
         />
       </div>
