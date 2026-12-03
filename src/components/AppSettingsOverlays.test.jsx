@@ -178,7 +178,7 @@ function renderOverlays(settings = makeSettings(), updateOverrides = {}, overlay
     openDetails: vi.fn(),
     ...updateOverrides,
   };
-  const renderView = () => (
+  const renderView = (nextOverrides = {}) => (
     <AppSettingsOverlays
       settings={standIn(settings)}
       updateControls={updateControls}
@@ -188,6 +188,7 @@ function renderOverlays(settings = makeSettings(), updateOverrides = {}, overlay
       loudnessProfile={undefined}
       presets={undefined}
       {...componentOverrides}
+      {...nextOverrides}
     />
   );
 
@@ -195,26 +196,40 @@ function renderOverlays(settings = makeSettings(), updateOverrides = {}, overlay
     navigationRef.current = useUiNavigation();
     return null;
   }
-  const view = render(
+  const buildView = (nextOverrides) =>
     navigationRef ? (
       <BlockingEditorsProvider>
         <UiNavigationProvider getRevision={() => 4}>
           <NavigationCapture />
-          {renderView()}
+          {renderView(nextOverrides)}
         </UiNavigationProvider>
       </BlockingEditorsProvider>
     ) : (
-      renderView()
-    )
-  );
+      renderView(nextOverrides)
+    );
+  const view = render(buildView());
 
   return {
     ...view,
     updateControls,
+    rerenderOverlays: (nextOverrides) => view.rerender(buildView(nextOverrides)),
   };
 }
 
 describe("AppSettingsOverlays", () => {
+  it("does not republish unchanged dock geometry on a parent render", () => {
+    const onGeometry = vi.fn();
+    const view = renderOverlays(makeSettings(), {}, { dockPresentation: { onGeometry } });
+    expect(onGeometry).toHaveBeenCalledExactlyOnceWith(null);
+
+    view.rerenderOverlays({ dockPresentation: { onGeometry, canClear: true } });
+    expect(onGeometry).toHaveBeenCalledTimes(1);
+
+    const nextReceiver = vi.fn();
+    view.rerenderOverlays({ dockPresentation: { onGeometry: nextReceiver, canClear: true } });
+    expect(nextReceiver).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
   it("waits for first-run update preferences before showing a pending crash report", () => {
     const navigationRef = { current: null };
     const crashReporting = { pendingReport: DEVELOPMENT_CRASH_REPORT, dismissPending: vi.fn() };

@@ -133,9 +133,11 @@ export function AppSettingsOverlays({
   );
   const authoring = ["theme", "profile", "feedback"].includes(view);
   const presented = presentationEnabled || (authoring ? authoringReady : settingsReady) === session;
+  const dockGeometry = authoring ? authoringGeometry : settingsGeometry;
+  const publishDockGeometry = dockPresentation?.onGeometry;
   useEffect(() => {
-    dockPresentation?.onGeometry?.(authoring ? authoringGeometry : settingsGeometry);
-  }, [authoring, authoringGeometry, settingsGeometry, dockPresentation]);
+    publishDockGeometry?.(dockGeometry);
+  }, [dockGeometry, publishDockGeometry]);
 
   const themeAuthoring = editor.authoring;
   const themePreviewOpen = previewState?.draftId === identity && previewState.open;
