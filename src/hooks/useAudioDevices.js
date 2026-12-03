@@ -113,13 +113,13 @@ export function useAudioDevices({
         return { changed: false, requestedId: current.requestedId };
       }
       const changed = current.requestedId !== nextId;
-      if (changed) {
+      const publishSelection = (snapshot) =>
         publish({
-          ...current,
+          ...snapshot,
           requestedId: nextId,
           migrationState: options.migrationState ?? null,
         });
-      }
+      if (changed && !options.persistBeforePublish) publishSelection(current);
       const saved = pendingSaveRef.current.then(async () => {
         if (savedDeviceIdRef.current === nextId) return;
         await saveCaptureDeviceId(nextId);
@@ -128,6 +128,12 @@ export function useAudioDevices({
       pendingSaveRef.current = saved.catch(() => {});
       try {
         await saved;
+        if (options.persistBeforePublish) {
+          if (!mountedRef.current || sequence !== selectionSequenceRef.current) {
+            return { changed: false, requestedId: snapshotRef.current.requestedId };
+          }
+          if (changed) publishSelection(snapshotRef.current);
+        }
         if (snapshotRef.current.requestedId === nextId && snapshotRef.current.migrationState) {
           updateSnapshot((latest) => ({ ...latest, migrationState: null }));
         }
@@ -144,7 +150,7 @@ export function useAudioDevices({
         const failure = /** @type {Error & { stateCommitted?: boolean }} */ (
           error instanceof Error ? error : new Error(String(error))
         );
-        failure.stateCommitted = true;
+        failure.stateCommitted = !options.persistBeforePublish;
         throw failure;
       }
     },
@@ -234,7 +240,7 @@ export function useAudioDevices({
       if (snapshotRef.current.requestedId === nextId) return unchanged();
 
       const restart =
-        !options.captureAlreadySelected &&
+        !options.persistBeforePublish &&
         liveLifecycleRef.current === "running" &&
         beginDeviceRestartForControl
           ? beginDeviceRestartForControl()

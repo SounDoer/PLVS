@@ -84,7 +84,7 @@ beforeEach(() => {
 });
 
 describe("useAudioDevices", () => {
-  it("persists an already previewing Mix without waiting for a new Live restart", async () => {
+  it("keeps the previous Source if persisting a previewing Mix fails, then selects on retry", async () => {
     const id = "mix-00000000-0000-0000-0000-000000000001";
     const readMixes = vi.spyOn(sourceMixesStore, "read").mockReturnValue({
       list: [{ id, name: "Mix", members: [{ id: APP, label: "Player" }] }],
@@ -95,11 +95,18 @@ describe("useAudioDevices", () => {
         useAudioDevices({ liveLifecycle: "running", beginDeviceRestartForControl })
       );
       await waitFor(() => expect(result.current.snapshot.inventoryReady).toBe(true));
+      mocks.saveCaptureDeviceId.mockRejectedValueOnce(new Error("disk full"));
       await act(async () => {
-        await result.current.selectCaptureDevice(id, { captureAlreadySelected: true });
+        await expect(
+          result.current.selectCaptureDevice(id, { persistBeforePublish: true })
+        ).rejects.toMatchObject({ message: "disk full", stateCommitted: false });
+      });
+      expect(result.current.captureDeviceId).toBe("default");
+      await act(async () => {
+        await result.current.selectCaptureDevice(id, { persistBeforePublish: true });
       });
       expect(result.current.captureDeviceId).toBe(id);
-      expect(mocks.saveCaptureDeviceId).toHaveBeenCalledExactlyOnceWith(id);
+      expect(mocks.saveCaptureDeviceId.mock.calls).toEqual([[id], [id]]);
       expect(beginDeviceRestartForControl).not.toHaveBeenCalled();
     } finally {
       readMixes.mockRestore();

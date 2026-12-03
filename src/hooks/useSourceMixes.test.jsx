@@ -88,9 +88,8 @@ it("does not select the active Mix again when saving a rename", async () => {
 it("keeps the new Mix preview ID and retries selection without duplicating the saved Mix", async () => {
   const onSelect = vi.fn().mockRejectedValueOnce(new Error("disk full"));
   const onError = vi.fn();
-  const { result, rerender } = renderHook(
-    ({ selectedId }) => useSourceMixes({ supported: true, selectedId, onSelect, onError }),
-    { initialProps: { selectedId: "default" } }
+  const { result } = renderHook(() =>
+    useSourceMixes({ supported: true, selectedId: "default", onSelect, onError })
   );
   act(() => result.current.open());
   act(() => result.current.toggle({ id: stereo, label: "Stereo" }));
@@ -104,7 +103,6 @@ it("keeps the new Mix preview ID and retries selection without duplicating the s
   expect(result.current.draft.id).toBe(previewId);
   expect(result.current.draft.original).toBe(store.read().list[1]);
 
-  rerender({ selectedId: previewId });
   await act(async () => {
     await result.current.save({ throwOnError: true });
   });

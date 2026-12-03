@@ -69,6 +69,8 @@ function retainMixReference(mix, id, cache, outputs, defaultReference) {
     output: mix.output && {
       ...mix.output,
       roles: liveOutput?.mixOutputRoles ?? previous?.outputRoles ?? mix.output.roles,
+      referenceRoles:
+        liveOutput?.referenceRoles ?? previous?.referenceRoles ?? mix.output.referenceRoles,
     },
   };
   const resolved = resolveMixFormat(selection, outputs, defaultReference);
@@ -131,9 +133,8 @@ export function SourceProvider({ children }) {
     selectedId: captureDeviceId,
     onSelect: async (id) => {
       clearNotice();
-      const result = await selectCaptureDevice(id, {
-        captureAlreadySelected: mixPreviewActive && id === draftId,
-      });
+      // The editor owns the running preview until the saved Source is durable.
+      const result = await selectCaptureDevice(id, { persistBeforePublish: true });
       if (result.requestedId !== id) throw new Error("The Workbench Source changed during Save.");
     },
     onError: (message, error) => raiseNotice("error", message, errorDetails(message, error)),

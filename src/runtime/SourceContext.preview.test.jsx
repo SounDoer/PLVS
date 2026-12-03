@@ -6,6 +6,7 @@ import { SourceProvider, useSource } from "./SourceContext.jsx";
 const data = vi.hoisted(() => ({
   linux: false,
   applications: [],
+  devices: [],
   draft: null,
   list: [],
   requestedId: "default",
@@ -31,7 +32,7 @@ vi.mock("../hooks/useSourceMixes.js", () => ({
 }));
 vi.mock("../hooks/useAudioDevices.js", () => ({
   useAudioDevices: () => ({
-    audioDevices: [],
+    audioDevices: data.devices,
     captureApplications: data.applications,
     captureDeviceId: data.requestedId,
     selectCaptureDevice: data.select,
@@ -55,6 +56,7 @@ const wrapper = ({ children }) => <SourceProvider>{children}</SourceProvider>;
 beforeEach(() => {
   data.linux = false;
   data.applications = [];
+  data.devices = [];
   data.draft = null;
   data.list = [];
   data.requestedId = "default";
@@ -175,7 +177,7 @@ it("keeps the capture plan when saving an inactive Mix preview, including from a
   expect(result.current.captureRuntimeDeviceId).toBe(saved.id);
 
   await data.selectMix(saved.id);
-  expect(data.select).toHaveBeenCalledWith(saved.id, { captureAlreadySelected: true });
+  expect(data.select).toHaveBeenCalledWith(saved.id, { persistBeforePublish: true });
   data.list = [{ ...saved, format: "5.1" }];
   data.requestedId = saved.id;
   data.draft = null;
@@ -206,6 +208,42 @@ it("uses the same cached Follow Output layout before and after selecting a saved
   data.requestedId = saved.id;
   data.draft = null;
   rerender();
+  expect(result.current.captureFormatSignature).toBe(captureFormatSignature);
+  expect(result.current.mixRouting).toBe(mixRouting);
+});
+
+it("keeps the most recent explicit output layout when that device disappears during preview", () => {
+  const surround = ["L", "R", "C", "LFE", "Ls", "Rs"];
+  const output = {
+    id: `lb-${"a".repeat(32)}`,
+    label: "Speakers",
+    roles: ["L", "R"],
+    referenceRoles: ["L", "R"],
+  };
+  const saved = {
+    id: previewId,
+    name: "Output Mix",
+    format: "follow",
+    members: [],
+    output,
+    routes: { [output.id]: { L: "Ls" } },
+  };
+  data.list = [saved];
+  data.draft = { ...saved, original: saved };
+  data.devices = [
+    {
+      ...output,
+      isSystemOutputMonitor: true,
+      mixOutputRoles: surround,
+      referenceRoles: surround,
+    },
+  ];
+  const { result, rerender } = renderHook(() => useSource(), { wrapper });
+  expect(result.current.mixRouting.roles).toEqual(surround);
+  const { captureFormatSignature, mixRouting } = result.current;
+  data.devices = [];
+  rerender();
+  expect(result.current.mixPreviewActive).toBe(true);
   expect(result.current.captureFormatSignature).toBe(captureFormatSignature);
   expect(result.current.mixRouting).toBe(mixRouting);
 });

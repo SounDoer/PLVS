@@ -174,7 +174,7 @@ export function useSourceMixes({
       const saved = read();
       setList(saved);
       // Keep the preview in place until the Workbench has selected the saved Mix.
-      if (selectedId !== mix.id || draft.selectionPending) {
+      if (selectedId !== mix.id) {
         try {
           await onSelect(mix.id);
         } catch (error) {
@@ -183,7 +183,6 @@ export function useSourceMixes({
             ...draft,
             id: mix.id,
             original: saved.find(({ id }) => id === mix.id),
-            selectionPending: true,
           });
           throw new Error(
             `The Mix was saved, but selecting it failed: ${error instanceof Error ? error.message : error}`,
