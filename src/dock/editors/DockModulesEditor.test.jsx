@@ -176,13 +176,16 @@ describe("DockModulesEditor", () => {
     expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
   });
 
-  it("arms then resets the layout via the Reset control", () => {
+  it("confirms reset in a dialog opened from the Panels header", () => {
     const onReset = vi.fn();
     render(<DockModulesEditor {...BASE_PROPS} onReset={onReset} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Reset layout" }));
-    expect(screen.getByLabelText("Confirm reset layout")).toBeTruthy();
-    fireEvent.click(screen.getByLabelText("Confirm reset layout"));
+    const trigger = screen.getByRole("button", { name: "Reset layout" });
+    expect(trigger.closest("header")?.textContent).toBe("Panels");
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole("alertdialog", { name: "Reset Panel Layout?" });
+    expect(onReset).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reset Layout" }));
     expect(onReset).toHaveBeenCalledTimes(1);
   });
 });

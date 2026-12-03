@@ -18,7 +18,7 @@ import {
 } from "../dockLayout.js";
 import { DOCK_MODULE_REGISTRY } from "../registry.jsx";
 import { DockEditorShell } from "./DockEditorShell.jsx";
-import { ResetAction } from "../../components/ResetAction.jsx";
+import { PanelsMenuHeader } from "../../components/PanelsMenuHeader.jsx";
 import { DragHandle } from "@/components/ui/drag-handle";
 import { MenuRow } from "@/components/ui/row";
 
@@ -194,7 +194,7 @@ export function DockModulesEditor({
   if (adding) {
     return (
       <DockEditorShell title="Add Panel" onBack={() => setAdding(false)}>
-        <div className="grid grid-cols-1 gap-0 p-1">
+        <div className="mt-1 grid grid-cols-1 gap-0">
           {DOCK_PANEL_MODULE_IDS.map((id) => {
             const entry = MODULE_REGISTRY[id] ?? DOCK_ONLY_PANEL_META[id];
             return (
@@ -220,8 +220,16 @@ export function DockModulesEditor({
   }
 
   return (
-    <DockEditorShell title="Panels">
-      <div className="flex min-h-full flex-col p-1">
+    <DockEditorShell
+      header={
+        <PanelsMenuHeader
+          isDefault={isDefault}
+          onReset={onReset}
+          resetDescription="This will restore the default Dock panels, layout, panel settings, and Dock height."
+        />
+      }
+    >
+      <div className="flex min-h-full min-w-0 flex-col">
         {panelList.length ? (
           <SortableList
             ids={panelIds}
@@ -242,19 +250,13 @@ export function DockModulesEditor({
             )}
           />
         ) : (
-          <p className="px-2 py-3 text-xs text-muted-foreground">No modules</p>
+          <p className="px-2 py-1 text-[length:var(--ui-fs-control)] text-muted-foreground">
+            No panels
+          </p>
         )}
 
-        <div className="mt-1 flex items-center gap-1">
-          <AddButton label="Add Panel" className="min-w-0 flex-1" onClick={() => setAdding(true)} />
-          <ResetAction
-            label="Reset layout"
-            tip="Reset Layout"
-            isDefault={isDefault}
-            onReset={onReset}
-            confirmLabel="Confirm reset layout"
-            cancelLabel="Cancel reset layout"
-          />
+        <div className="mt-1 pt-1">
+          <AddButton label="Add Panel" onClick={() => setAdding(true)} />
         </div>
       </div>
     </DockEditorShell>

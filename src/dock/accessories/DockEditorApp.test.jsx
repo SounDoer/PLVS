@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { settingsStore } from "../../persistence/index.js";
 import {
@@ -170,6 +170,74 @@ describe("DockEditorApp window behavior", () => {
     fireEvent.pointerDown(document.body);
 
     expect(action).toHaveBeenCalledWith("close-editor");
+  });
+
+  it("keeps Panels open when dismissing its portalled reset confirmation", () => {
+    client.payload = { ...PRESETS_PAYLOAD, view: "modules" };
+    render(<DockEditorApp />);
+    const trigger = screen.getByRole("button", { name: "Reset layout" });
+
+    fireEvent.click(trigger);
+    const cancel = within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" });
+    fireEvent.pointerDown(cancel);
+    fireEvent.pointerUp(cancel);
+    fireEvent.click(cancel);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+
+    fireEvent.click(trigger);
+    fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(action).not.toHaveBeenCalledWith("close-editor");
+    expect(action).not.toHaveBeenCalledWith("reset-modules");
+
+    fireEvent.click(trigger);
+    const confirm = within(screen.getByRole("alertdialog")).getByRole("button", {
+      name: "Reset Layout",
+    });
+    fireEvent.pointerDown(confirm);
+    fireEvent.pointerUp(confirm);
+    fireEvent.click(confirm);
+    expect(action).toHaveBeenCalledWith("reset-modules");
+    expect(action).not.toHaveBeenCalledWith("close-editor");
+  });
+
+  it.each(["top", "bottom"])("dims only the Panels menu on the %s Dock", (edge) => {
+    client.payload = { ...PRESETS_PAYLOAD, view: "modules", edge };
+    render(<DockEditorApp />);
+    const editor = screen.getByTestId("dock-editor");
+    fireEvent.click(screen.getByRole("button", { name: "Reset layout" }));
+
+    expect(editor.querySelector('[data-modal-backdrop-scope="panel"]')).toBeTruthy();
+    expect(document.querySelector('[data-modal-backdrop-scope="viewport"]')).toBeNull();
+    expect(editor.contains(screen.getByRole("alertdialog"))).toBe(false);
+  });
+
+  it("resizes a short Panels window to fit the reset confirmation and shrinks it on cancel", async () => {
+    client.payload = { ...PRESETS_PAYLOAD, view: "modules" };
+    render(<DockEditorApp />);
+    const trigger = screen.getByRole("button", { name: "Reset layout" });
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole("alertdialog");
+    Object.defineProperties(dialog, {
+      scrollHeight: { value: 128 },
+      scrollWidth: { value: 240 },
+    });
+    await waitFor(() =>
+      expect(action).toHaveBeenLastCalledWith("resize-editor", {
+        view: "modules",
+        width: 272,
+        height: 162,
+      })
+    );
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(action).toHaveBeenLastCalledWith("resize-editor", {
+        view: "modules",
+        width: 2,
+        height: 2,
+      })
+    );
   });
 
   it("keeps the editor open when interacting with a floating settings selector", () => {

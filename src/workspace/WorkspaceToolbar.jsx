@@ -1,4 +1,4 @@
-import { Check, Pencil, RotateCcw, Trash2, X } from "lucide-react";
+import { Check, Pencil, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { InlineConfirm } from "@/components/InlineConfirm.jsx";
 import {
@@ -7,10 +7,9 @@ import {
   ManagementIconAction,
 } from "@/components/ManagementRow.jsx";
 import { AddButton } from "@/components/AddButton";
-import { ConfirmDialog } from "@/components/ConfirmDialog.jsx";
+import { PanelsMenuHeader } from "@/components/PanelsMenuHeader.jsx";
 import { PanelSettingsHeader } from "@/components/PanelSettingsHeader.jsx";
 import { TruncatingLabel } from "@/components/TruncatingLabel.jsx";
-import { POPOVER_HEADER_CLASS, POPOVER_TITLE_CLASS } from "@/components/ui/surfaceStyles.js";
 import { cn } from "@/lib/utils";
 import { useDrag } from "./DragContext.jsx";
 import { MODULE_REGISTRY, resolvePanelDefinition } from "./registry.jsx";
@@ -19,7 +18,6 @@ import { resolvePanelDisplayName } from "./panelInstances.js";
 import { workspaceUsesDefaults } from "./constants.js";
 import { useUiNavigationTarget, useUiSurface } from "@/uiNavigation/UiNavigationContext.jsx";
 import { DragHandle } from "@/components/ui/drag-handle";
-import { HoverTip } from "@/components/HoverTip";
 import { RowAction } from "@/components/ui/row";
 
 function PanelRow({ panelId }) {
@@ -164,9 +162,6 @@ export function ModulesPopoverContent({ resetConfirmation } = {}) {
   const panelIds = state.panelOrder.filter((id) => state.panelsById[id]);
   const isDefault = workspaceUsesDefaults(state);
   const [adding, setAdding] = useState(false);
-  const [internalConfirmingReset, setInternalConfirmingReset] = useState(false);
-  const confirmingReset = resetConfirmation?.armed ?? internalConfirmingReset;
-  const setConfirmingReset = resetConfirmation?.setArmed ?? setInternalConfirmingReset;
 
   useEffect(() => () => setHoveredPanelId(null), [setHoveredPanelId]);
   // `ui show add-panel` opens the list the Add Panel button opens; the Panels menu must be open.
@@ -188,17 +183,11 @@ export function ModulesPopoverContent({ resetConfirmation } = {}) {
 
   return (
     <>
-      <header className={`${POPOVER_HEADER_CLASS} justify-between`}>
-        <p className={POPOVER_TITLE_CLASS}>Panels</p>
-        <HoverTip tip={isDefault ? "Using Defaults" : "Reset Layout"} align="end">
-          <ManagementIconAction
-            label="Reset layout"
-            icon={<RotateCcw className="size-[length:var(--ui-icon-management-action)]" />}
-            disabled={isDefault}
-            onClick={() => setConfirmingReset(true)}
-          />
-        </HoverTip>
-      </header>
+      <PanelsMenuHeader
+        isDefault={isDefault}
+        onReset={resetWorkspace}
+        resetConfirmation={resetConfirmation}
+      />
       {/* `grid-cols-1` (= minmax(0,1fr)) constrains the column to the popover width; a bare grid
           makes an implicit auto column that sizes to the longest name and overflows the max-w cap,
           so `truncate` on the rows never kicks in. */}
@@ -219,14 +208,6 @@ export function ModulesPopoverContent({ resetConfirmation } = {}) {
           onClick={() => setAdding(true)}
         />
       </div>
-      <ConfirmDialog
-        open={confirmingReset}
-        onOpenChange={setConfirmingReset}
-        title="Reset Panel Layout?"
-        description="This will restore the default panels, layout, and panel settings."
-        confirmLabel="Reset Layout"
-        onConfirm={resetWorkspace}
-      />
     </>
   );
 }

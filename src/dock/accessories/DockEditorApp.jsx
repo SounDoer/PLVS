@@ -2,7 +2,7 @@ import { DockViews } from "../editors/DockViews.jsx";
 import { AppStatusList } from "../../components/AppStatus.jsx";
 import { DockEditorShell } from "../editors/DockEditorShell.jsx";
 import { DeviceSelectionContent } from "../../components/DeviceSelectionContent.jsx";
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { POPOVER_SURFACE_CLASS } from "../../components/ui/surfaceStyles.js";
 import { cn } from "../../lib/utils.js";
 import { useAccessoryClient } from "./useAccessoryClient.js";
@@ -16,8 +16,10 @@ import { resolvePanelDisplayName } from "../../workspace/panelInstances.js";
 import { panelModuleIdForDockModuleId } from "../dockLayout.js";
 import { useSuppressNativeContextMenu } from "../../hooks/useSuppressNativeContextMenu.js";
 import { LoudnessProfileProvider } from "../../hooks/LoudnessProfileContext.jsx";
+import { FloatingPanelHostProvider } from "../../hooks/FloatingPanelHostContext.jsx";
 
 export const DOCK_EDITOR_BLUR_CLOSE_DELAY_MS = 100;
+const OPEN_DIALOG_SELECTOR = '[role="alertdialog"][data-state="open"]';
 
 export function measureDockEditorContent(root) {
   const shell = root?.querySelector("[data-dock-editor-shell]");
@@ -75,7 +77,8 @@ export function measureSelectMenuRoom(root, edge) {
 
 export function DockEditorApp() {
   const { payload, action } = useAccessoryClient("dock-editor");
-  const rootRef = useRef(null);
+  const [root, setRoot] = useState(/** @type {HTMLDivElement | null} */ (null));
+  const getModalBackdropElement = useCallback(() => root, [root]);
   const pointerActiveRef = useRef(false);
   const lastSizeRef = useRef(null);
   const onHoverModule = useCallback((panelId) => action("hover-module", { panelId }), [action]);
@@ -94,8 +97,10 @@ export function DockEditorApp() {
     let blurTimer = null;
     const onPointerDown = (event) => {
       const inside =
-        rootRef.current?.contains(event.target) === true ||
-        event.target.closest?.("[data-settings-select-menu], [data-dock-editor-menu]") != null;
+        root?.contains(event.target) === true ||
+        event.target.closest?.(
+          `${OPEN_DIALOG_SELECTOR}, [data-modal-backdrop-scope], [data-settings-select-menu], [data-dock-editor-menu]`
+        ) != null;
       pointerActiveRef.current = inside;
       if (!inside) action("close-editor");
     };
@@ -121,14 +126,13 @@ export function DockEditorApp() {
       window.removeEventListener("pointercancel", onPointerEnd, true);
       window.removeEventListener("blur", onBlur);
     };
-  }, [action, payload?.view]);
+  }, [action, payload?.view, root]);
 
   useLayoutEffect(() => {
     if (!payload?.view) {
       lastSizeRef.current = null;
       return;
     }
-    const root = rootRef.current;
     if (!root) return;
     let frame = 0;
     const measureNow = () => {
@@ -138,6 +142,16 @@ export function DockEditorApp() {
         width: content.width,
         height: content.height + measureSelectMenuRoom(root, payload.edge),
       };
+      const dialog = root.ownerDocument.querySelector(OPEN_DIALOG_SELECTOR);
+      if (dialog) {
+        // The shared dialog is portalled into this WebView and keeps a 1rem margin on each side.
+        // Make room even when the underlying Panels menu is empty or has only a few rows.
+        const styles = getComputedStyle(root.ownerDocument.documentElement);
+        const margin = 2 * (Number.parseFloat(styles.fontSize) || 16);
+        const width = Number.parseFloat(styles.getPropertyValue("--ui-surface-compact-w"));
+        next.width = Math.max(next.width, Math.ceil((width || dialog.scrollWidth) + margin));
+        next.height = Math.max(next.height, Math.ceil(dialog.scrollHeight + margin + 2));
+      }
       if (
         lastSizeRef.current?.view === payload.view &&
         lastSizeRef.current?.width === next.width &&
@@ -160,12 +174,17 @@ export function DockEditorApp() {
     resizeObserver?.observe(root);
     const mutationObserver = new MutationObserver(scheduleMeasure);
     mutationObserver.observe(root, { childList: true, subtree: true, characterData: true });
+    if (payload.view === "modules") {
+      mutationObserver.observe(root.ownerDocument.body, { childList: true });
+      window.addEventListener("resize", scheduleMeasure);
+    }
     return () => {
       cancelAnimationFrame(frame);
       resizeObserver?.disconnect();
       mutationObserver.disconnect();
+      window.removeEventListener("resize", scheduleMeasure);
     };
-  }, [action, payload?.view, payload?.edge]);
+  }, [action, payload?.view, payload?.edge, root]);
 
   if (!payload) return null;
   const presetController = {
@@ -206,7 +225,7 @@ export function DockEditorApp() {
     : null;
   return (
     <div
-      ref={rootRef}
+      ref={setRoot}
       data-testid="dock-editor"
       data-visual-capture-surface="dockEditor"
       data-visual-capture-ready="true"
@@ -215,8 +234,9 @@ export function DockEditorApp() {
         // Against the strip's side of the window: the transparent room for select menus is on the
         // far side.
         payload.edge === "bottom" && "fixed bottom-0 left-0",
+        payload.edge !== "bottom" && payload.view === "modules" && "relative",
         POPOVER_SURFACE_CLASS,
-        payload.view?.startsWith("module:") && "p-1",
+        (payload.view === "modules" || payload.view?.startsWith("module:")) && "p-1",
         // Library menus grow with their rows and Interface Size. No cap here is viewport-relative: this
         // window is resized to what is measured, so a `vw` cap would feed back into itself.
         "text-[length:var(--ui-fs-control)]",
@@ -241,18 +261,23 @@ export function DockEditorApp() {
           />
         </DockEditorShell>
       ) : payload.view === "modules" ? (
-        <DockModulesEditor
-          panels={payload.panels}
-          vectorscopeSettingsAvailable={payload.vectorscopeSettingsAvailable}
-          isDefault={payload.isDefault}
-          onAdd={(moduleId) => action("add-module", { moduleId })}
-          onRename={(panelId, name) => action("rename-module", { panelId, name })}
-          onRemove={(panelId) => action("remove-module", { panelId })}
-          onReorder={(panelOrder) => action("reorder-module", { panelOrder })}
-          onReset={() => action("reset-modules")}
-          onHover={onHoverModule}
-          onOpenSettings={(panelId) => action("open-module-settings", { panelId })}
-        />
+        <FloatingPanelHostProvider
+          startDragging={null}
+          getModalBackdropElement={getModalBackdropElement}
+        >
+          <DockModulesEditor
+            panels={payload.panels}
+            vectorscopeSettingsAvailable={payload.vectorscopeSettingsAvailable}
+            isDefault={payload.isDefault}
+            onAdd={(moduleId) => action("add-module", { moduleId })}
+            onRename={(panelId, name) => action("rename-module", { panelId, name })}
+            onRemove={(panelId) => action("remove-module", { panelId })}
+            onReorder={(panelOrder) => action("reorder-module", { panelOrder })}
+            onReset={() => action("reset-modules")}
+            onHover={onHoverModule}
+            onOpenSettings={(panelId) => action("open-module-settings", { panelId })}
+          />
+        </FloatingPanelHostProvider>
       ) : payload.view === "presets" ? (
         <DockPresetsRow presets={presetController} />
       ) : payload.view === "loudness-profile" ? (

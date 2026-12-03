@@ -326,9 +326,9 @@ Map use crosshairs and readouts without an extra hover dot.
 Dragging a divider starts from the displayed widths and changes only the adjacent pair on screen.
 Double-clicking restores the pair's module defaults. Display and text-size changes fit saved
 preferences without overwriting them, so returning to a wider display restores the preferred
-layout. Reset Layout restores the default modules, order, widths, controls, and 150-pixel Dock height,
-while preserving the selected edge, monitor, and space reservation. Saved layouts and heights otherwise
-keep their existing values.
+layout. **Reset Layout** in the **Panels** header opens a confirmation. Confirming restores the
+default modules, order, widths, controls, and 150-pixel Dock height while preserving the selected
+edge, monitor, and space reservation. Saved layouts and heights otherwise keep their existing values.
 
 Spectrum shares the normal panel's range zoom/pan, press-and-hold smoothing, and Max Hold
 contour-click reset. Grid, Peak Labels and hover readouts remain available at every Dock height. X/Y axes follow **Hide Axes & Labels** in Views.
