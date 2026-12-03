@@ -369,8 +369,8 @@ export function SpatialScopePanel() {
   if (!rms.length) return <SnapshotEmptyState message="No channel readings" />;
   const labels = getPeakMeterChannelLabels(rms.length, peakLabelContext);
   const directions =
-    peakLabelContext?.detectedLabels?.length === rms.length
-      ? peakLabelContext.detectedLabels
+    peakLabelContext?.spatialDirectionLabels?.length === rms.length
+      ? peakLabelContext.spatialDirectionLabels
       : labels;
   const layered = panelControls?.spatialScopeView !== "spatial";
   const field = spatialBalance(directions, rms, layered);

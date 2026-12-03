@@ -8,6 +8,7 @@ import {
 } from "../../workspace/AudioDataContext.jsx";
 import { SpatialScopePanel } from "./SpatialScopePanel.jsx";
 import { deriveChannelLabelRuntime } from "../../runtime/appRuntimeDerivations.js";
+import { rolesForLayout } from "../../math/channelLayoutTable.js";
 
 it("keeps detected 7.1 geometry when manual roles duplicate or lose a direction", () => {
   const roles = ["L", "R", "C", "LFE", "Lb", "Rb", "Ls", "Rs"];
@@ -41,6 +42,65 @@ it("keeps detected 7.1 geometry when manual roles duplicate or lose a direction"
   expect(panel.getAllByText("L").map((label) => label.getAttribute("x"))).toEqual(frontX);
   expect(panel.getByText("Ch 3")).toBeTruthy();
   expect(panel.queryByText("R")).toBeNull();
+});
+
+it("uses a complete manual standard layout only when all automatic directions are unknown", () => {
+  const roles = rolesForLayout("7.1.4");
+  const unknown = roles.map(() => "generic");
+  const rmsDb = roles.map((_, i) => -18 - i);
+  const spatialBands = new Uint8Array(roles.length * 30);
+  spatialBands[8 * 30 + 5] = 219;
+  const tree = (autoChannelRoles, manualRoles) => {
+    const { peakLabelContext } = deriveChannelLabelRuntime({
+      channelCount: roles.length,
+      channelLabelOverrides: manualRoles ? { 12: manualRoles } : {},
+      autoChannelRoles,
+    });
+    return (
+      <FrameDataProvider value={{ displayAudio: { rmsDb }, peakLabelContext }}>
+        <HistoryDataProvider value={{ visualWaveformHist: [{ timestampMs: 1000, spatialBands }] }}>
+          <PanelInstanceProvider
+            value={{
+              panelControls: { spatialScopeFrequencyBands: true, spatialScopeEnergyCenters: true },
+            }}
+          >
+            <SpatialScopePanel />
+          </PanelInstanceProvider>
+        </HistoryDataProvider>
+      </FrameDataProvider>
+    );
+  };
+  const view = render(tree(roles));
+  const geometry = () => view.getByRole("img").innerHTML;
+  const detected = geometry();
+  const centers = () =>
+    Array.from(view.container.querySelectorAll("svg[aria-hidden] circle"), (marker) => [
+      marker.getAttribute("cx"),
+      marker.getAttribute("cy"),
+    ]);
+  const detectedCenters = centers();
+  expect(detectedCenters).toHaveLength(2);
+
+  for (const automatic of [unknown, null]) {
+    view.rerender(tree(automatic, roles));
+    expect(geometry()).toBe(detected);
+    expect(centers()).toEqual(detectedCenters);
+    expect(view.getByRole("img").querySelectorAll("path[transform]")).toHaveLength(1);
+    expect(view.getByText("Ltf")).toBeTruthy();
+  }
+
+  const swapped = ["R", "L", ...roles.slice(2)];
+  view.rerender(tree(swapped, roles));
+  expect(geometry()).not.toBe(detected);
+
+  for (const [automatic, manual] of [
+    [unknown, undefined],
+    [unknown, swapped],
+    [["L", ...unknown.slice(1)], roles],
+  ]) {
+    view.rerender(tree(automatic, manual));
+    expect(view.getByText("Speaker directions unavailable")).toBeTruthy();
+  }
 });
 
 it("separates the overlays, planar rotation and Snapshot gestures", () => {

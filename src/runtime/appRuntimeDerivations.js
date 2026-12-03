@@ -89,6 +89,7 @@ export function deriveChannelLabelRuntime({
 }) {
   const channelLabelOverride =
     channelCount > 0 ? (channelLabelOverrides[channelCount] ?? null) : null;
+  const manualLayoutId = layoutIdForRoles(channelLabelOverride);
   const overrideLabels = channelLabelOverride ? roleTokensToLabels(channelLabelOverride) : null;
   const nativeRoles =
     Array.isArray(autoChannelRoles) && autoChannelRoles.length === channelCount
@@ -111,13 +112,13 @@ export function deriveChannelLabelRuntime({
           resolvedLayout: autoLayoutId ? undefined : "unknown",
         })
       : []);
+  const directionsUnknown =
+    !autoLayoutId && (!nativeRoles || nativeRoles.every((role) => role === "generic"));
 
   return {
     channelLabelOverride,
     channelRoles: channelLabelOverride,
-    selectedLayoutId: channelLabelOverride
-      ? (layoutIdForRoles(channelLabelOverride) ?? "custom")
-      : autoLayoutId,
+    selectedLayoutId: channelLabelOverride ? (manualLayoutId ?? "custom") : autoLayoutId,
     overrideLabels,
     channelAutoLabels,
     channelLabelTokens: channelLabelOverride ?? seedTokensFromLabels(channelAutoLabels),
@@ -126,7 +127,10 @@ export function deriveChannelLabelRuntime({
         formatId: displayLayoutId ?? undefined,
         resolvedLayout: displayLayoutId ? undefined : "unknown",
         overrideLabels: overrideLabels ?? nativeLabels,
-        ...(overrideLabels && { detectedLabels: channelAutoLabels }),
+        ...(overrideLabels && {
+          spatialDirectionLabels:
+            directionsUnknown && manualLayoutId ? overrideLabels : channelAutoLabels,
+        }),
       }),
   };
 }
