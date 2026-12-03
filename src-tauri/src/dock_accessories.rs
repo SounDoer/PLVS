@@ -567,7 +567,7 @@ pub fn set_dock_settings_window<R: tauri::Runtime>(
   if !logical_height.is_finite() || logical_height <= 0.0 {
     return Err("Invalid Settings window height.".into());
   }
-  let rect = if surface == DOCK_AUTHORING_LABEL {
+  let (rect, previous_bounds) = if surface == DOCK_AUTHORING_LABEL {
     authoring_window_bounds(
       &settings,
       monitor,
@@ -582,13 +582,16 @@ pub fn set_dock_settings_window<R: tauri::Runtime>(
       },
     )?
   } else {
-    settings_window_bounds(
-      monitor,
-      strip,
-      edge,
-      webview_scale,
-      logical_width,
-      (800.0 * webview_scale).round() as u32,
+    (
+      settings_window_bounds(
+        monitor,
+        strip,
+        edge,
+        webview_scale,
+        logical_width,
+        (800.0 * webview_scale).round() as u32,
+      ),
+      None,
     )
   };
   let geometry_result = set_rect(&settings, rect);
@@ -599,7 +602,7 @@ pub fn set_dock_settings_window<R: tauri::Runtime>(
     if geometry_result.is_ok() {
       placement.record_applied(rect, preview);
     } else {
-      placement.record_failed();
+      placement.record_failed(previous_bounds);
     }
   }
   geometry_result?;
@@ -753,6 +756,7 @@ fn validate_settings_surface(surface: &str) -> Result<(), String> {
 struct AuthoringPlacement {
   applied_position: Option<(i32, i32)>,
   moved_position: Option<(i32, i32)>,
+  retry_bounds: Option<WindowBounds>,
   preview: bool,
 }
 
@@ -803,19 +807,27 @@ impl AuthoringPlacement {
 
   fn record_applied(&mut self, rect: WindowBounds, preview: bool) {
     self.applied_position = Some((rect.x, rect.y));
+    self.retry_bounds = None;
     self.preview = preview;
   }
 
-  fn record_failed(&mut self) {
+  fn record_failed(&mut self, previous_bounds: Option<WindowBounds>) {
     // A platform can move the window before a later native call fails. Wait for a confirmed
     // position before detecting another drag. Keep any manual position already observed.
     self.applied_position = None;
+    self.retry_bounds = previous_bounds;
+  }
+
+  fn previous_bounds(&self, current: Option<WindowBounds>) -> Option<WindowBounds> {
+    // A partial resize can change the live size before the preview is positioned.
+    current.map(|current| self.retry_bounds.unwrap_or(current))
   }
 }
 
 static AUTHORING_PLACEMENT: Mutex<AuthoringPlacement> = Mutex::new(AuthoringPlacement {
   applied_position: None,
   moved_position: None,
+  retry_bounds: None,
   preview: false,
 });
 
@@ -826,7 +838,7 @@ fn authoring_window_bounds<R: tauri::Runtime>(
   edge: DockEdge,
   scale: f64,
   layout: SettingsWindowLayout,
-) -> Result<WindowBounds, String> {
+) -> Result<(WindowBounds, Option<WindowBounds>), String> {
   let SettingsWindowLayout {
     logical_width: width,
     logical_height: height,
@@ -879,7 +891,11 @@ fn authoring_window_bounds<R: tauri::Runtime>(
     editor_height_policy.as_ref(),
   )?;
   let rect = settings_window_bounds(monitor, strip, edge, scale, width, height);
-  Ok(placement.place(rect, monitor, height, current, preview))
+  let previous_bounds = placement.previous_bounds(current);
+  Ok((
+    placement.place(rect, monitor, height, previous_bounds, preview),
+    previous_bounds,
+  ))
 }
 
 #[tauri::command]
@@ -945,6 +961,7 @@ mod authoring_height_tests {
     let mut placement = AuthoringPlacement {
       applied_position: None,
       moved_position: None,
+      retry_bounds: None,
       preview: false,
     };
     for (edge, y) in [(DockEdge::Bottom, 1050), (DockEdge::Top, 200)] {
@@ -987,6 +1004,7 @@ mod authoring_height_tests {
     let mut placement = AuthoringPlacement {
       applied_position: None,
       moved_position: None,
+      retry_bounds: None,
       preview: false,
     };
     placement.record_applied(default, false);
@@ -996,7 +1014,7 @@ mod authoring_height_tests {
     assert_ne!(attempted.y, default.y);
     for observed in [default, attempted] {
       placement.record_applied(default, false);
-      placement.record_failed();
+      placement.record_failed(Some(default));
       placement.observe_position((observed.x, observed.y));
       assert!(placement.moved_position.is_none());
       assert_eq!(
@@ -1004,6 +1022,42 @@ mod authoring_height_tests {
         taller
       );
     }
+  }
+
+  #[test]
+  fn preview_retry_centers_over_the_original_editor_after_a_partial_resize() {
+    let monitor = authoring_test_monitor();
+    let editor = WindowBounds {
+      x: -500,
+      y: 790,
+      width: 500,
+      height: 260,
+      is_maximized: false,
+    };
+    let mut placement = AuthoringPlacement {
+      applied_position: Some((editor.x, editor.y)),
+      moved_position: None,
+      retry_bounds: None,
+      preview: false,
+    };
+    let expanded = WindowBounds {
+      width: 750,
+      height: 550,
+      ..editor
+    };
+    let before = placement.previous_bounds(Some(editor));
+    let preview = placement.place(expanded, monitor, 550, before, true);
+    assert_ne!((preview.x, preview.y), (editor.x, editor.y));
+    placement.record_failed(before);
+
+    let retry_bounds = placement.previous_bounds(Some(expanded));
+    assert_eq!(retry_bounds, Some(editor));
+    assert_eq!(
+      placement.place(expanded, monitor, 550, retry_bounds, true),
+      preview
+    );
+    placement.record_applied(preview, true);
+    assert_eq!(placement.previous_bounds(Some(preview)), Some(preview));
   }
 
   #[test]
@@ -1019,6 +1073,7 @@ mod authoring_height_tests {
     let mut placement = AuthoringPlacement {
       applied_position: Some((default.x, default.y)),
       moved_position: None,
+      retry_bounds: None,
       preview: false,
     };
     placement.observe_position((-1100, 530));
