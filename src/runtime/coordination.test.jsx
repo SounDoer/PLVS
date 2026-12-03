@@ -590,45 +590,6 @@ describe("runtime coordination", () => {
     unmount();
   });
 
-  it("restores capture when retiring a quitting workbench fails", async () => {
-    const stop = vi.fn().mockResolvedValue(undefined);
-    const start = vi.fn().mockResolvedValue(undefined);
-    const command = {
-      commandId: "command-a",
-      operationId: "quit-a",
-      instanceId: "instance-a",
-      action: "quitInstance",
-    };
-    mocks.invoke.mockImplementation((name) => {
-      if (name === "runtime_poll_command") return Promise.resolve(command);
-      if (name === "runtime_retire_current_workspace") {
-        return Promise.reject(new Error("catalog unavailable"));
-      }
-      return Promise.resolve();
-    });
-    const { unmount } = renderHook(() =>
-      useRuntimeCoordination({
-        blockingEditors: [],
-        running: true,
-        stop,
-        start,
-        show: vi.fn(),
-      })
-    );
-
-    await act(async () => {});
-
-    expect(stop).toHaveBeenCalledTimes(1);
-    expect(start).toHaveBeenCalledTimes(1);
-    expect(mocks.exit).not.toHaveBeenCalled();
-    expect(mocks.invoke).toHaveBeenCalledWith("runtime_ack_command", {
-      commandId: "command-a",
-      outcome: "failed",
-      detail: "Error: catalog unavailable",
-    });
-    unmount();
-  });
-
   it("refuses an identity-wide operation before issuing commands when this editor is open", async () => {
     const { unmount } = renderHook(() =>
       useRuntimeCoordination({
@@ -827,12 +788,11 @@ describe("runtime coordination", () => {
     expect(start).toHaveBeenCalledOnce();
   });
 
-  it("restores retirement and capture when a remote quit acknowledgement fails", async () => {
+  it("resumes capture when a remote quit acknowledgement fails", async () => {
     const command = { commandId: "quit-probe", operationId: "quit", action: "quitInstance" };
     const start = vi.fn(async () => {});
     mocks.invoke.mockImplementation(async (name) => {
       if (name === "runtime_poll_command") return command;
-      if (name === "runtime_retire_current_workspace") return 2;
       if (name === "runtime_commit_exit") throw new Error("Unable to save acknowledgement");
     });
     renderHook(() =>
@@ -847,7 +807,6 @@ describe("runtime coordination", () => {
     await act(async () => {});
 
     expect(mocks.exit).not.toHaveBeenCalled();
-    expect(mocks.invoke).toHaveBeenCalledWith("runtime_restore_retired_workspace", { position: 2 });
     expect(start).toHaveBeenCalledOnce();
     expect(mocks.invoke).toHaveBeenCalledWith("runtime_ack_command", {
       commandId: command.commandId,

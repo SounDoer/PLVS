@@ -66,6 +66,15 @@ pub struct PersistenceRuntime {
 }
 
 impl PersistenceRuntime {
+  pub(crate) fn release_session(&self) -> Result<(), String> {
+    self
+      .session
+      .lock()
+      .map_err(|_| "Persistence runtime is unavailable.".to_string())?
+      .take();
+    Ok(())
+  }
+
   pub fn install(&self, session: WorkspacePersistenceSession) -> Result<(), String> {
     let mut current = self
       .session

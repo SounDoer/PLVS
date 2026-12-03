@@ -103,6 +103,8 @@ it.each(["local", "all", "remote", "remote-global"])(
         commandId: route === "remote" ? "prepare" : "commit",
       });
       expect(mocks.exit).not.toHaveBeenCalled();
+    } else if (route === "local") {
+      expect(mocks.invoke).toHaveBeenCalledWith("runtime_quit_current_workbench");
     } else expect(mocks.exit).toHaveBeenCalledExactlyOnceWith(0);
   }
 );
@@ -116,24 +118,22 @@ it("publishes File cancellation before deciding that the workbench is idle", asy
   await act(async () => {
     await quitCurrentWorkbench();
   });
-  expect(mocks.exit).toHaveBeenCalledExactlyOnceWith(0);
+  expect(mocks.invoke).toHaveBeenCalledWith("runtime_quit_current_workbench");
 });
 
-it("refuses a restart queued during retirement even before React commits it", async () => {
+it("refuses a restart queued before quit even before React commits it", async () => {
   const { result } = await mountRunning();
   act(() => result.current.transport.markStopped());
-  mocks.invoke.mockImplementation(async (name) => {
-    if (name === "runtime_retire_current_workspace") {
-      result.current.transport.startLive();
-      return 3;
-    }
-    return null;
-  });
   await act(async () => {
-    await expect(quitCurrentWorkbench()).rejects.toThrow("Measurement resumed");
+    await expect(
+      quitCurrentWorkbench({
+        beforeExit: async () => {
+          result.current.transport.startLive();
+        },
+      })
+    ).rejects.toThrow("Measurement resumed");
   });
-  expect(mocks.exit).not.toHaveBeenCalled();
-  expect(mocks.invoke).toHaveBeenCalledWith("runtime_restore_retired_workspace", { position: 3 });
+  expect(mocks.invoke).not.toHaveBeenCalledWith("runtime_quit_current_workbench");
 });
 
 it("refuses an editor opened while the final quit acknowledgement is delivered", async () => {
@@ -146,7 +146,7 @@ it("refuses an editor opened while the final quit acknowledgement is delivered",
       })
     ).rejects.toMatchObject({ code: "editorActive" });
   });
-  expect(mocks.exit).not.toHaveBeenCalled();
+  expect(mocks.invoke).not.toHaveBeenCalledWith("runtime_quit_current_workbench");
 });
 
 it("preserves the save failure if measurement already restarted during the failed flush", async () => {

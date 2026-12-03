@@ -144,16 +144,16 @@ describe("useCloseConfirm", () => {
     expect(result.current.dialogOpen).toBe(false);
   });
 
-  it("calls exit(0) without dialog when saved preference is 'quit'", async () => {
+  it("commits the window quit without a dialog when saved preference is 'quit'", async () => {
     localStorage.setItem("plvs:settings", JSON.stringify({ closeAction: "quit" }));
     renderHook(() => useCloseConfirm({ onHideWindow: vi.fn() }));
     await act(async () => {
       await closeRequestedCallback.current({ preventDefault: vi.fn() });
     });
-    expect(mockExit).toHaveBeenCalledWith(0);
+    expect(mockInvoke).toHaveBeenCalledWith("runtime_quit_current_workbench");
     expect(mockFlushPersistence).toHaveBeenCalledOnce();
     expect(mockFlushPersistence.mock.invocationCallOrder[0]).toBeLessThan(
-      mockExit.mock.invocationCallOrder[0]
+      mockInvoke.mock.invocationCallOrder.at(-1)
     );
   });
 
@@ -167,25 +167,24 @@ describe("useCloseConfirm", () => {
       await act(async () => closeRequestedCallback.current({ preventDefault: vi.fn() }));
       expect(mockExit).not.toHaveBeenCalled();
       expect(mockFlushPersistence).not.toHaveBeenCalled();
-      expect(mockInvoke).not.toHaveBeenCalledWith("runtime_retire_current_workspace");
+      expect(mockInvoke).not.toHaveBeenCalledWith("runtime_quit_current_workbench");
       expect(result.current.closeError).toContain("Close the open editor");
     } finally {
       report.mockRestore();
     }
   });
 
-  it("restores the saved workbench position if the native quit fails", async () => {
-    mockInvoke.mockImplementation(async (name) =>
-      name === "runtime_retire_current_workspace" ? 2 : undefined
-    );
-    mockExit.mockRejectedValueOnce(new Error("Quit failed"));
+  it("leaves the workspace open if native quit fails", async () => {
+    mockInvoke.mockImplementation(async (name) => {
+      if (name === "runtime_quit_current_workbench") throw new Error("Quit failed");
+    });
     const report = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       const { result } = renderHook(() => useCloseConfirm({ onHideWindow: vi.fn() }));
       await act(async () => {
         expect(await result.current.requestCloseAction("quit")).toBe(false);
       });
-      expect(mockInvoke).toHaveBeenCalledWith("runtime_restore_retired_workspace", { position: 2 });
+      expect(mockInvoke).toHaveBeenCalledWith("runtime_quit_current_workbench");
       expect(result.current.dialogOpen).toBe(true);
     } finally {
       report.mockRestore();
@@ -240,21 +239,18 @@ describe("useCloseConfirm", () => {
     expect(result.current.dialogOpen).toBe(false);
   });
 
-  it("handleConfirm('quit', false) calls exit(0)", async () => {
+  it("commits Quit only after saving the workbench", async () => {
     const { result } = renderHook(() => useCloseConfirm({ onHideWindow: vi.fn() }));
     await act(async () => {
       await result.current.handleConfirm("quit", false);
     });
-    expect(mockExit).toHaveBeenCalledWith(0);
-    const retireCall = mockInvoke.mock.calls.findIndex(
-      ([command]) => command === "runtime_retire_current_workspace"
+    expect(mockInvoke).toHaveBeenCalledWith("runtime_quit_current_workbench");
+    const quitCall = mockInvoke.mock.calls.findIndex(
+      ([command]) => command === "runtime_quit_current_workbench"
     );
-    expect(retireCall).toBeGreaterThanOrEqual(0);
+    expect(quitCall).toBeGreaterThanOrEqual(0);
     expect(mockFlushPersistence.mock.invocationCallOrder[0]).toBeLessThan(
-      mockInvoke.mock.invocationCallOrder[retireCall]
-    );
-    expect(mockInvoke.mock.invocationCallOrder[retireCall]).toBeLessThan(
-      mockExit.mock.invocationCallOrder[0]
+      mockInvoke.mock.invocationCallOrder[quitCall]
     );
   });
 
@@ -265,7 +261,7 @@ describe("useCloseConfirm", () => {
     });
     expect(JSON.parse(localStorage.getItem("plvs:settings")).closeAction).toBe("quit");
     expect(mockFlushPersistence.mock.invocationCallOrder[0]).toBeLessThan(
-      mockExit.mock.invocationCallOrder[0]
+      mockInvoke.mock.invocationCallOrder.at(-1)
     );
   });
 
@@ -314,7 +310,7 @@ describe("useCloseConfirm", () => {
     });
 
     expect(mockFlushPersistence).toHaveBeenCalledTimes(2);
-    expect(mockExit).toHaveBeenCalledWith(0);
+    expect(mockInvoke).toHaveBeenCalledWith("runtime_quit_current_workbench");
     expect(result.current.dialogOpen).toBe(false);
     expect(result.current.closeError).toBeNull();
   });

@@ -127,8 +127,11 @@ impl InstanceRegistry {
       if path.extension().and_then(|extension| extension.to_str()) != Some("json") {
         continue;
       }
-      let bytes =
-        fs::read(&path).map_err(|error| format!("Unable to read instance descriptor: {error}"))?;
+      let bytes = match fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+        Err(error) => return Err(format!("Unable to read instance descriptor: {error}")),
+      };
       let descriptor: InstanceDescriptor = serde_json::from_slice(&bytes)
         .map_err(|error| format!("Unable to parse instance descriptor: {error}"))?;
       if descriptor.schema_version != INSTANCE_DESCRIPTOR_SCHEMA_VERSION {
@@ -150,9 +153,7 @@ impl InstanceRegistry {
   pub fn remove_stale(&self) -> Result<Vec<String>, String> {
     let mut removed = Vec::new();
     for descriptor in self.list()? {
-      if is_process_alive(descriptor.pid)
-        && process_start_identity(descriptor.pid) == Some(descriptor.process_start_identity)
-      {
+      if is_instance_process_alive(&descriptor) {
         continue;
       }
       let path = self
@@ -183,9 +184,38 @@ impl InstanceRegistry {
     }
     Ok(removed)
   }
+
+  pub(super) fn has_live_workspace(&self, workspace_ids: &[String]) -> Result<bool, String> {
+    Ok(self.list()?.iter().any(|descriptor| {
+      workspace_ids.contains(&descriptor.workspace_id) && is_instance_process_alive(descriptor)
+    }))
+  }
+
+  pub(crate) fn has_live_instance(&self) -> Result<bool, String> {
+    Ok(self.list()?.iter().any(is_instance_process_alive))
+  }
+}
+
+fn is_instance_process_alive(descriptor: &InstanceDescriptor) -> bool {
+  is_process_alive(descriptor.pid)
+    && process_start_identity(descriptor.pid) == Some(descriptor.process_start_identity)
 }
 
 impl InstanceRegistration {
+  pub(super) fn unregister(&self) {
+    let owned = fs::read(&self.descriptor_path)
+      .ok()
+      .and_then(|bytes| serde_json::from_slice::<InstanceDescriptor>(&bytes).ok())
+      .is_some_and(|descriptor| descriptor.registration_token == self.registration_token);
+    if owned {
+      if let Err(error) = fs::remove_file(&self.descriptor_path) {
+        if error.kind() != std::io::ErrorKind::NotFound {
+          log::warn!("Unable to remove instance registration: {error}");
+        }
+      }
+    }
+  }
+
   pub fn publish(&self, state: &InstanceRuntimeState) -> Result<(), String> {
     let bytes = fs::read(&self.descriptor_path)
       .map_err(|error| format!("Unable to read owned instance descriptor: {error}"))?;
@@ -207,17 +237,7 @@ impl InstanceRegistration {
 
 impl Drop for InstanceRegistration {
   fn drop(&mut self) {
-    let owned = fs::read(&self.descriptor_path)
-      .ok()
-      .and_then(|bytes| serde_json::from_slice::<InstanceDescriptor>(&bytes).ok())
-      .is_some_and(|descriptor| descriptor.registration_token == self.registration_token);
-    if owned {
-      if let Err(error) = fs::remove_file(&self.descriptor_path) {
-        if error.kind() != std::io::ErrorKind::NotFound {
-          log::warn!("Unable to remove instance registration: {error}");
-        }
-      }
-    }
+    self.unregister();
   }
 }
 
@@ -337,8 +357,26 @@ pub(crate) fn process_start_identity(pid: u32) -> Option<u64> {
 #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
 pub(crate) fn process_start_identity(pid: u32) -> Option<u64> {
   let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+  linux_live_start_identity(&stat)
+}
+
+#[cfg(any(test, all(not(target_os = "windows"), not(target_os = "macos"))))]
+fn linux_live_start_identity(stat: &str) -> Option<u64> {
   let after_name = stat.rsplit_once(')')?.1;
-  after_name.split_whitespace().nth(19)?.parse().ok()
+  let mut fields = after_name.split_whitespace();
+  if matches!(fields.next()?, "Z" | "X") {
+    return None;
+  }
+  fields.nth(18)?.parse().ok()
+}
+
+#[cfg(test)]
+#[test]
+fn linux_start_identity_rejects_processes_that_have_exited() {
+  let stats = |state| format!("1 (name with ) paren) {state} {}1234", "0 ".repeat(18));
+  assert_eq!(linux_live_start_identity(&stats("S")), Some(1234));
+  assert_eq!(linux_live_start_identity(&stats("Z")), None);
+  assert_eq!(linux_live_start_identity(&stats("X")), None);
 }
 
 fn write_descriptor(path: &Path, descriptor: &InstanceDescriptor) -> Result<(), String> {

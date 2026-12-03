@@ -1026,7 +1026,9 @@ fn initialize_schema(connection: &Connection) -> Result<(), LibraryError> {
          singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
          revision INTEGER NOT NULL CHECK (revision >= 0)
        );
-       INSERT OR IGNORE INTO workspace_restore_set (workspace_id, position) VALUES ('default', 0);
+       CREATE TABLE IF NOT EXISTS retired_workspace_cleanup (
+         workspace_id TEXT PRIMARY KEY
+       );
        INSERT OR IGNORE INTO workspace_registry_state (singleton, revision) VALUES (1, 0);",
     )
     .map_err(map_sqlite_error)?;

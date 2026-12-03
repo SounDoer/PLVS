@@ -103,7 +103,17 @@ run_desktop() {
   local data="/home/plvs-package-test/.local/share/$app_id"
   test -d "$data"
   test -s "$data/multi-instance/shared/library.sqlite3"
-  test -s "$data/multi-instance/workspaces/default/state.json"
+  python3 - "$data/multi-instance" <<'PY'
+from pathlib import Path
+import sqlite3
+import sys
+
+root = Path(sys.argv[1])
+with sqlite3.connect(f"{(root / 'shared/library.sqlite3').as_uri()}?mode=ro", uri=True) as db:
+    row = db.execute("SELECT workspace_id FROM workspace_restore_set ORDER BY position LIMIT 1").fetchone()
+if row is None or (root / "workspaces" / row[0] / "state.json").stat().st_size == 0:
+    raise RuntimeError("No saved state for the first restorable Workbench")
+PY
 }
 
 check_removed() {

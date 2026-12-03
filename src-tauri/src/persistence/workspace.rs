@@ -31,6 +31,17 @@ pub struct WorkspaceLease {
 }
 
 impl WorkspaceStore {
+  /// For an unpublished allocation or a committed retirement with no writer.
+  pub(super) fn remove_directory(&self) -> std::io::Result<()> {
+    let directory = self
+      .state_path
+      .parent()
+      .expect("workspace state has a directory");
+    match fs::remove_dir_all(directory) {
+      Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+      result => result,
+    }
+  }
   pub fn open(identity_root: &Path, workspace_id: &str) -> Result<Self, String> {
     if !valid_workspace_id(workspace_id) {
       return Err("Workspace ID contains unsupported characters.".to_string());

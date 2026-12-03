@@ -329,7 +329,7 @@ function isMeasurementBusy(current) {
 export async function quitCurrentWorkbench({
   beforeStop = async () => {},
   beforeExit = async () => {},
-  commitExit = () => exit(0),
+  commitExit = () => invoke("runtime_quit_current_workbench"),
   onSaveFailure = () => {},
 } = {}) {
   const current = lifecycle;
@@ -337,11 +337,7 @@ export async function quitCurrentWorkbench({
   await beforeStop();
   assertLocalQuitAllowed();
   const wasRunning = await stopAndFlush(current, onSaveFailure);
-  let retiredPosition = null;
   try {
-    assertLocalQuitAllowed();
-    assertMeasurementIdle(current);
-    retiredPosition = await invoke("runtime_retire_current_workspace");
     assertLocalQuitAllowed();
     assertMeasurementIdle(current);
     await beforeExit();
@@ -349,22 +345,16 @@ export async function quitCurrentWorkbench({
     assertMeasurementIdle(current);
     await commitExit();
   } catch (error) {
-    const recoveries = [];
-    if (Number.isInteger(retiredPosition))
-      recoveries.push(invoke("runtime_restore_retired_workspace", { position: retiredPosition }));
-    if (wasRunning && !isMeasurementBusy(current))
-      recoveries.push(Promise.resolve().then(() => current.start()));
-    const failures = (await Promise.allSettled(recoveries)).filter(
-      (result) => result.status === "rejected"
-    );
-    if (failures.length) {
-      throw new AggregateError(
-        [error, ...failures.map(({ reason }) => reason)],
-        `${failureDetail(error)} Recovery failed: ${failures
-          .map(({ reason }) => failureDetail(reason))
-          .join(" ")}`,
-        { cause: error }
-      );
+    if (wasRunning && !isMeasurementBusy(current)) {
+      try {
+        await current.start();
+      } catch (recoveryError) {
+        throw new AggregateError(
+          [error, recoveryError],
+          `${failureDetail(error)} Recovery failed: ${failureDetail(recoveryError)}`,
+          { cause: recoveryError }
+        );
+      }
     }
     throw error;
   }

@@ -1,10 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use rusqlite::{params, OptionalExtension, TransactionBehavior};
+use rusqlite::TransactionBehavior;
 
 use super::{LibraryRepository, WorkspaceStore};
-
-const DEFAULT_WORKSPACE_ID: &str = "default";
 
 #[derive(Debug, Clone)]
 pub struct WorkspaceCatalog {
@@ -58,14 +56,16 @@ impl WorkspaceCatalog {
           |row| row.get::<_, bool>(0),
         )
         .map_err(|error| format!("Unable to check workspace identity: {error}"))?;
-      if !exists {
+      let directory_exists = self
+        .identity_root
+        .join("workspaces")
+        .join(&candidate)
+        .try_exists()
+        .map_err(|error| format!("Unable to check Workspace directory: {error}"))?;
+      if !exists && !directory_exists {
         break candidate;
       }
     };
-    WorkspaceStore::open(&self.identity_root, &workspace_id)?.save(&serde_json::json!({
-      "captureDeviceId": "default",
-      "captureStatus": "stopped"
-    }))?;
     transaction
       .execute(
         "INSERT INTO workspace_restore_set (workspace_id, position)
@@ -79,124 +79,124 @@ impl WorkspaceCatalog {
         [],
       )
       .map_err(|error| format!("Unable to advance workspace registry revision: {error}"))?;
+    let store = WorkspaceStore::open(&self.identity_root, &workspace_id)?;
+    if let Err(error) = store.save(&serde_json::json!({})) {
+      if let Err(cleanup_error) = store.remove_directory() {
+        log::warn!("Unable to clean failed Workbench allocation: {cleanup_error}");
+      }
+      return Err(error);
+    }
     transaction
       .commit()
       .map_err(|error| format!("Unable to commit workspace allocation: {error}"))?;
     Ok(workspace_id)
   }
 
-  pub fn remove_from_restore_set(&self, workspace_id: &str) -> Result<Option<i64>, String> {
-    if workspace_id == DEFAULT_WORKSPACE_ID {
-      return Ok(None);
-    }
+  // Legacy migration is the only path that creates a Workspace with this reserved old ID.
+  pub(super) fn register_migrated_workspace(&self, workspace_id: &str) -> Result<(), String> {
+    self
+      .repository
+      .connection()
+      .map_err(|error| error.to_string())?
+      .execute(
+        "INSERT INTO workspace_restore_set (workspace_id, position) VALUES (?1, 0)",
+        [workspace_id],
+      )
+      .map_err(|error| format!("Unable to register legacy Workspace: {error}"))?;
+    Ok(())
+  }
+
+  /// Called at the end of an explicit individual quit, with startup and other exits serialized.
+  /// When there is no other live, restorable Workbench, keep this one for the next launch.
+  pub(crate) fn retire_after_exit(
+    &self,
+    workspace_id: &str,
+    has_live_peer: impl FnOnce(&[String]) -> Result<bool, String>,
+  ) -> Result<bool, String> {
     let mut connection = self
       .repository
       .connection()
       .map_err(|error| error.to_string())?;
-    let transaction = connection
+    let tx = connection
       .transaction_with_behavior(TransactionBehavior::Immediate)
-      .map_err(|error| format!("Unable to lock workspace restore set: {error}"))?;
-    let position = transaction
-      .query_row(
-        "SELECT position FROM workspace_restore_set WHERE workspace_id = ?1",
-        [workspace_id],
-        |row| row.get::<_, i64>(0),
-      )
-      .optional()
-      .map_err(|error| format!("Unable to find workspace in restore set: {error}"))?;
-    let Some(position) = position else {
-      return Ok(None);
+      .map_err(|error| error.to_string())?;
+    let saved_peers = {
+      let mut statement = tx
+        .prepare("SELECT workspace_id FROM workspace_restore_set WHERE workspace_id <> ?1")
+        .map_err(|error| error.to_string())?;
+      let rows = statement
+        .query_map([workspace_id], |row| row.get::<_, String>(0))
+        .map_err(|error| error.to_string())?;
+      rows
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?
     };
-    transaction
+    // Sample liveness after obtaining the write lock so a blocked write cannot rely on old PIDs.
+    if !has_live_peer(&saved_peers)? {
+      return Ok(false);
+    }
+    let removed = tx
       .execute(
         "DELETE FROM workspace_restore_set WHERE workspace_id = ?1",
         [workspace_id],
       )
-      .map_err(|error| format!("Unable to remove workspace from restore set: {error}"))?;
-    let remaining = {
-      let mut statement = transaction
-        .prepare("SELECT workspace_id FROM workspace_restore_set ORDER BY position ASC")
-        .map_err(|error| format!("Unable to compact workspace restore set: {error}"))?;
-      let remaining = statement
-        .query_map([], |row| row.get::<_, String>(0))
-        .map_err(|error| format!("Unable to query remaining workspaces: {error}"))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| format!("Unable to decode remaining workspaces: {error}"))?;
-      remaining
-    };
-    for (position, candidate) in remaining.iter().enumerate() {
-      transaction
-        .execute(
-          "UPDATE workspace_restore_set SET position = ?2 WHERE workspace_id = ?1",
-          params![candidate, position as i64],
-        )
-        .map_err(|error| format!("Unable to compact workspace restore position: {error}"))?;
+      .map_err(|error| error.to_string())?;
+    if removed == 0 {
+      return Ok(false);
     }
-    transaction
-      .execute(
-        "UPDATE workspace_registry_state SET revision = revision + 1 WHERE singleton = 1",
-        [],
-      )
-      .map_err(|error| format!("Unable to advance workspace registry revision: {error}"))?;
-    transaction
-      .commit()
-      .map_err(|error| format!("Unable to commit workspace removal: {error}"))?;
-    Ok(Some(position))
+    // Gaps in the restore order are fine: launches read it in position order.
+    tx.execute(
+      "INSERT INTO retired_workspace_cleanup (workspace_id) VALUES (?1)",
+      [workspace_id],
+    )
+    .map_err(|error| error.to_string())?;
+    tx.execute(
+      "DELETE FROM configuration_commits WHERE workspace_id = ?1",
+      [workspace_id],
+    )
+    .map_err(|error| error.to_string())?;
+    tx.execute(
+      "UPDATE workspace_registry_state SET revision = revision + 1 WHERE singleton = 1",
+      [],
+    )
+    .map_err(|error| error.to_string())?;
+    tx.commit().map_err(|error| error.to_string())?;
+    Ok(true)
   }
 
-  pub fn restore_retired_workbench(&self, workspace_id: &str, position: i64) -> Result<(), String> {
-    if workspace_id == DEFAULT_WORKSPACE_ID {
-      return Ok(());
-    }
-    let mut connection = self
+  /// Retry only committed retirements. An old directory alone gives no authority to delete it.
+  /// The caller holds the workspace lifecycle lock and has released any retiring session.
+  pub(crate) fn clean_retired_workspaces(&self) -> Result<(), String> {
+    let connection = self
       .repository
       .connection()
       .map_err(|error| error.to_string())?;
-    let transaction = connection
-      .transaction_with_behavior(TransactionBehavior::Immediate)
-      .map_err(|error| format!("Unable to lock workspace restore set: {error}"))?;
-    let present = transaction
-      .query_row(
-        "SELECT EXISTS(SELECT 1 FROM workspace_restore_set WHERE workspace_id = ?1)",
-        [workspace_id],
-        |row| row.get::<_, bool>(0),
+    let mut statement = connection
+      .prepare(
+        "SELECT workspace_id FROM retired_workspace_cleanup
+       WHERE workspace_id NOT IN (SELECT workspace_id FROM workspace_restore_set)",
       )
-      .map_err(|error| format!("Unable to check workspace restore membership: {error}"))?;
-    if present {
-      return Ok(());
+      .map_err(|error| error.to_string())?;
+    let queued = statement
+      .query_map([], |row| row.get::<_, String>(0))
+      .map_err(|error| error.to_string())?
+      .collect::<Result<Vec<_>, _>>()
+      .map_err(|error| error.to_string())?;
+    for workspace_id in queued {
+      let store = WorkspaceStore::open(&self.identity_root, &workspace_id)?;
+      match store.remove_directory() {
+        Ok(()) => {
+          connection
+            .execute(
+              "DELETE FROM retired_workspace_cleanup WHERE workspace_id = ?1",
+              [&workspace_id],
+            )
+            .map_err(|error| error.to_string())?;
+        }
+        Err(error) => log::warn!("Unable to clean retired Workbench {workspace_id}: {error}"),
+      }
     }
-    let end = transaction
-      .query_row(
-        "SELECT COALESCE(MAX(position) + 1, 1) FROM workspace_restore_set",
-        [],
-        |row| row.get::<_, i64>(0),
-      )
-      .map_err(|error| format!("Unable to read workspace restore position: {error}"))?;
-    let position = position.clamp(1, end);
-    // Position is unique, so make room from the end towards the insertion point.
-    for shifted in (position..end).rev() {
-      transaction
-        .execute(
-          "UPDATE workspace_restore_set SET position = ?1 WHERE position = ?2",
-          params![shifted + 1, shifted],
-        )
-        .map_err(|error| format!("Unable to make room in workspace restore set: {error}"))?;
-    }
-    transaction
-      .execute(
-        "INSERT INTO workspace_restore_set (workspace_id, position) VALUES (?1, ?2)",
-        params![workspace_id, position],
-      )
-      .map_err(|error| format!("Unable to restore retired workbench: {error}"))?;
-    transaction
-      .execute(
-        "UPDATE workspace_registry_state SET revision = revision + 1 WHERE singleton = 1",
-        [],
-      )
-      .map_err(|error| format!("Unable to advance workspace registry revision: {error}"))?;
-    transaction
-      .commit()
-      .map_err(|error| format!("Unable to commit workspace restoration: {error}"))
+    Ok(())
   }
 }
 
@@ -218,24 +218,69 @@ mod tests {
   use super::*;
 
   #[test]
-  fn failed_retirement_restores_the_same_workspace_in_order_after_reopening_the_catalog() {
+  fn a_workspace_allocation_failure_does_not_register_a_restore_entry() {
     let root = tempfile::tempdir().unwrap();
     let catalog = WorkspaceCatalog::open(root.path()).unwrap();
+    std::fs::write(root.path().join("workspaces"), "not a directory").unwrap();
+    assert!(catalog.allocate_blank_workbench().is_err());
+    assert!(catalog.restore_set().unwrap().is_empty());
+  }
+
+  #[test]
+  fn retires_legacy_default_and_keeps_the_last_live_workspace() {
+    let root = tempfile::tempdir().unwrap();
+    let catalog = WorkspaceCatalog::open(root.path()).unwrap();
+    catalog.register_migrated_workspace("default").unwrap();
     let first = catalog.allocate_blank_workbench().unwrap();
-    let retired = catalog.allocate_blank_workbench().unwrap();
     let last = catalog.allocate_blank_workbench().unwrap();
-    let original = catalog.restore_set().unwrap();
-    let position = catalog.remove_from_restore_set(&retired).unwrap().unwrap();
-    assert_eq!(catalog.restore_set().unwrap(), ["default", &first, &last]);
-    catalog
-      .restore_retired_workbench(&retired, position)
-      .unwrap();
-    catalog
-      .restore_retired_workbench(&retired, position)
-      .unwrap();
-    drop(catalog);
+    let old = WorkspaceStore::open(root.path(), "default").unwrap();
+    old.save(&serde_json::json!({"oldLayout": true})).unwrap();
+    let orphan = WorkspaceStore::open(root.path(), "old-untracked").unwrap();
+    orphan.save(&serde_json::json!({"keep": true})).unwrap();
+    assert!(catalog
+      .retire_after_exit("default", |peers| Ok(peers.contains(&first)))
+      .unwrap());
+    assert!(!catalog
+      .retire_after_exit(&first, |peers| Ok(peers.iter().any(|id| id == "default")))
+      .unwrap());
+    assert!(old.load().unwrap().is_some());
 
     let reopened = WorkspaceCatalog::open(root.path()).unwrap();
-    assert_eq!(reopened.restore_set().unwrap(), original);
+    reopened.clean_retired_workspaces().unwrap();
+    reopened.clean_retired_workspaces().unwrap();
+    assert!(old.load().unwrap().is_none());
+    assert!(orphan.load().unwrap().is_some());
+    assert_eq!(reopened.restore_set().unwrap(), [first, last]);
+  }
+
+  #[test]
+  fn repeated_individual_quits_leave_only_the_saved_workbench_directory() {
+    let root = tempfile::tempdir().unwrap();
+    let catalog = WorkspaceCatalog::open(root.path()).unwrap();
+    let remaining = catalog.allocate_blank_workbench().unwrap();
+    WorkspaceStore::open(root.path(), &remaining)
+      .unwrap()
+      .save(&serde_json::json!({"keep": true}))
+      .unwrap();
+    for _ in 0..19 {
+      let id = catalog.allocate_blank_workbench().unwrap();
+      WorkspaceStore::open(root.path(), &id)
+        .unwrap()
+        .save(&serde_json::json!({"keep": false}))
+        .unwrap();
+      assert!(catalog
+        .retire_after_exit(&id, |peers| Ok(peers.contains(&remaining)))
+        .unwrap());
+      catalog.clean_retired_workspaces().unwrap();
+    }
+    assert_eq!(
+      catalog.restore_set().unwrap(),
+      std::slice::from_ref(&remaining)
+    );
+    let directories = std::fs::read_dir(root.path().join("workspaces"))
+      .unwrap()
+      .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+      .collect::<Vec<_>>();
+    assert_eq!(directories, [remaining]);
   }
 }

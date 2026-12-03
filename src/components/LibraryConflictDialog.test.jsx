@@ -98,13 +98,13 @@ describe("LibraryConflictDialog", () => {
     });
     expect(() => guard.assertSceneOperationAllowed("preset.apply")).toThrow();
     expect(() => guard.assertSceneOperationAllowed("dock.enter")).toThrow();
-    expect(controls.invoke).not.toHaveBeenCalledWith("runtime_retire_current_workspace");
+    expect(controls.invoke).not.toHaveBeenCalledWith("runtime_quit_current_workbench");
     expect(controls.invoke).not.toHaveBeenCalledWith("runtime_issue_commands", expect.anything());
     expect(controls.exit).not.toHaveBeenCalled();
     act(() => controls.publish(null));
     await act(async () => {
       await quitCurrentWorkbench();
     });
-    expect(controls.exit).toHaveBeenCalledExactlyOnceWith(0);
+    expect(controls.invoke).toHaveBeenCalledWith("runtime_quit_current_workbench");
   });
 });

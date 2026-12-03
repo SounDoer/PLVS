@@ -80,6 +80,14 @@ expected revisions; Workspace state never shares a writer and measurement histor
 persisted. Boot migrates the legacy `plvs-settings.json` when needed, then hydrates the Workspace
 and shared data before the frontend first reads them.
 
+A fresh Workbench gets a random UUID-based Workspace ID. Cold launch opens the first Workspace
+in the saved restore set and the coordinator opens the rest. Legacy Workspace IDs are kept on
+upgrade. An individual quit retires a Workspace only at native exit and only while another live
+Workspace remains in the restore set. Retirement commits the restore-set removal and queues
+disk cleanup together. The Workspace lifecycle lock serializes startup registration with
+retirement and cleanup. A failed cleanup is retried on launch, and pre-existing untracked
+directories stay outside this cleanup queue.
+
 On macOS, LaunchServices sends a reopen event to the running application instead of starting a
 second process. A reopen with a visible workbench spawns an ordinary additional process; when all
 windows are hidden it only shows the existing workbench.

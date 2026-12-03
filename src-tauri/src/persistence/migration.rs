@@ -8,7 +8,7 @@ use std::{
 use atomic_write_file::AtomicWriteFile;
 use serde_json::{Map, Value};
 
-use super::{LibraryRepository, WorkspaceStore};
+use super::{LibraryRepository, WorkspaceCatalog, WorkspaceStore};
 
 const MIGRATION_MARKER: &str = "migration-complete.json";
 const LEGACY_BACKUP_FILE: &str = "plvs-settings.pre-multi-instance.json";
@@ -184,7 +184,6 @@ pub(super) fn initialize_empty_store(new_root: &Path) -> Result<(), String> {
         &serde_json::json!({"choiceMade": false, "autoCheck": false, "autoDownload": false}),
       )
       .map_err(|error| error.to_string())?;
-    WorkspaceStore::open(&staging_root, "default")?.save(&serde_json::json!({}))?;
     write_atomic_json(
       &staging_root.join(MIGRATION_MARKER),
       &serde_json::json!({ "schemaVersion": 1, "source": "fresh-install" }),
@@ -241,6 +240,7 @@ fn populate_staging_store(staging_root: &Path, plan: &LegacyMigrationPlan) -> Re
   }
   let workspace = WorkspaceStore::open(staging_root, "default")?;
   workspace.save(&plan.workspace_state)?;
+  WorkspaceCatalog::open(staging_root)?.register_migrated_workspace("default")?;
   write_atomic_json(
     &staging_root.join(MIGRATION_MARKER),
     &serde_json::json!({ "schemaVersion": 1, "source": "plvs-settings.json" }),

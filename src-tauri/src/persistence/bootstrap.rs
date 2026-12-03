@@ -70,22 +70,62 @@ pub fn prepare_identity_storage(
 
 pub fn open_ordinary_launch_workspace(
   identity_root: &Path,
+  new_workbench: bool,
 ) -> Result<(String, WorkspacePersistenceSession), String> {
-  match WorkspacePersistenceSession::open(identity_root, "default") {
-    Ok(session) => Ok(("default".to_string(), session)),
-    Err(error) if error.contains("already open in another PLVS instance") => {
-      let workspace_id = WorkspaceCatalog::open(identity_root)?.allocate_blank_workbench()?;
+  let catalog = WorkspaceCatalog::open(identity_root)?;
+  if !new_workbench {
+    if let Some(workspace_id) = catalog.restore_set()?.into_iter().next() {
       let session = WorkspacePersistenceSession::open(identity_root, &workspace_id)?;
-      Ok((workspace_id, session))
+      return Ok((workspace_id, session));
     }
-    Err(error) => Err(error),
   }
+  let workspace_id = catalog.allocate_blank_workbench()?;
+  let session = WorkspacePersistenceSession::open(identity_root, &workspace_id)?;
+  Ok((workspace_id, session))
 }
 
 #[cfg(test)]
 mod tests {
   use super::*;
   use serde_json::json;
+
+  #[test]
+  fn new_workbench_is_blank_and_cold_launch_restores_the_first_remaining_workspace() {
+    let directory = tempfile::tempdir().unwrap();
+    let legacy_path = directory.path().join("legacy.json");
+    let storage = prepare_identity_storage(directory.path(), &legacy_path).unwrap();
+    let catalog = WorkspaceCatalog::open(&storage.root).unwrap();
+    catalog.register_migrated_workspace("default").unwrap();
+    let (first, existing) = open_ordinary_launch_workspace(&storage.root, false).unwrap();
+    assert_eq!(first, "default");
+    let (second, peer) = open_ordinary_launch_workspace(&storage.root, true).unwrap();
+    assert!(second.starts_with("workspace-"));
+    peer
+      .save_workspace_value(
+        super::super::WorkspaceValue::CaptureDeviceId,
+        &json!("peer-device"),
+      )
+      .unwrap();
+    assert!(catalog
+      .retire_after_exit("default", |peers| Ok(peers.contains(&second)))
+      .unwrap());
+    drop(existing);
+    catalog.clean_retired_workspaces().unwrap();
+    let (third, new) = open_ordinary_launch_workspace(&storage.root, true).unwrap();
+    assert!(third.starts_with("workspace-"));
+    assert_ne!(second, third);
+    assert_eq!(new.hydrate().unwrap().capture_device_id, json!("default"));
+    drop(peer);
+    drop(new);
+
+    let (restored, session) = open_ordinary_launch_workspace(&storage.root, false).unwrap();
+    assert_eq!(restored, second);
+    assert_eq!(
+      session.hydrate().unwrap().capture_device_id,
+      json!("peer-device")
+    );
+    assert_eq!(catalog.restore_set().unwrap(), [second, third]);
+  }
 
   #[test]
   fn quick_tour_is_invited_only_for_fresh_identities_and_remembers_disposition() {
@@ -187,6 +227,8 @@ mod tests {
     let legacy = directory.path().join("plvs-settings.json");
     std::fs::write(&legacy, "{}").unwrap();
     let prepared = prepare_identity_storage(directory.path(), &legacy).unwrap();
+    let (workspace_id, _session) = open_ordinary_launch_workspace(&prepared.root, false).unwrap();
+    assert_eq!(workspace_id, "default");
     let library = LibraryRepository::open(&prepared.root).unwrap();
     assert_eq!(
       library

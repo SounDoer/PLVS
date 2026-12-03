@@ -331,8 +331,7 @@ pub fn run() {
       tray_workbench_panel::show_tray_workbench_panel,
       tray_workbench_panel::commit_tray_workbench_clip,
       tray_workbench_panel::set_tray_workbench_focus_hold,
-      coordinator::runtime_retire_current_workspace,
-      coordinator::runtime_restore_retired_workspace,
+      coordinator::runtime_quit_current_workbench,
       coordinator::runtime_route_global_shortcut,
       coordinator::runtime_route_instance_transport,
       coordinator::runtime_issue_commands,
@@ -428,17 +427,33 @@ pub fn run() {
       let legacy_store_path = app_data_dir.join("plvs-settings.json");
       let prepared = persistence::prepare_identity_storage(&app_data_dir, &legacy_store_path)?;
       let restore_launch = coordinator::parse_restore_launch(&launch_args)?;
+      let workspace_lifecycle = coordinator::lock_workspace_lifecycle(&prepared.root)?;
+      let catalog = persistence::WorkspaceCatalog::open(&prepared.root)?;
+      if let Err(error) = catalog.clean_retired_workspaces() {
+        log::warn!("Unable to retry retired Workbench cleanup: {error}");
+      }
+      let registry = coordinator::InstanceRegistry::open(&prepared.root)?;
+      registry.remove_stale()?;
       let (workspace_id, session) = if let Some(restore) = restore_launch.as_ref() {
         coordinator::DiskRestoreGrantAuthority::open(&prepared.root)?.claim(
           &restore.workspace_id,
           &restore.nonce,
           coordinator::current_unix_time_ms()?,
         )?;
+        if !catalog.restore_set()?.contains(&restore.workspace_id) {
+          // The restore worker can queue a launch just before the Workbench quits.
+          app.handle().exit(0);
+          return Ok(());
+        }
         let session =
           persistence::WorkspacePersistenceSession::open(&prepared.root, &restore.workspace_id)?;
         (restore.workspace_id.clone(), session)
       } else {
-        persistence::open_ordinary_launch_workspace(&prepared.root)?
+        let new_workbench = launch_args
+          .iter()
+          .any(|arg| arg == coordinator::NEW_WORKBENCH_ARG)
+          || registry.has_live_instance()?;
+        persistence::open_ordinary_launch_workspace(&prepared.root, new_workbench)?
       };
       let runtime_identity = runtime_identity::RuntimeIdentity::new_for_workspace(&workspace_id)?;
       log::info!(
@@ -449,8 +464,6 @@ pub fn run() {
       let coordinator_role =
         coordinator::CoordinatorRole::acquire(&prepared.root, &runtime_identity)?;
       let is_coordinator = coordinator_role.is_coordinator();
-      let registry = coordinator::InstanceRegistry::open(&prepared.root)?;
-      let _ = registry.remove_stale()?;
       let registration = registry.register(
         &runtime_identity,
         &coordinator::InstanceRuntimeState {
@@ -461,6 +474,7 @@ pub fn run() {
           tray_state: None,
         },
       )?;
+      drop(workspace_lifecycle);
       if let Err(error) = coordinator::RuntimeCommandWatch::start(
         app.handle(),
         &prepared.root,
@@ -469,6 +483,7 @@ pub fn run() {
         log::warn!("Runtime command notifications unavailable, using interval checks: {error}");
       }
       app.manage(runtime_identity);
+      app.manage(coordinator::WorkbenchExit::default());
       app.manage(coordinator_role);
       app.manage(registration);
       app.manage(registry);
@@ -923,6 +938,11 @@ pub fn run() {
       if matches!(event, tauri::RunEvent::Exit) {
         if let Some(watch) = app.try_state::<coordinator::RuntimeCommandWatch>() {
           watch.stop();
+        }
+        if let Some(workspace_exit) = app.try_state::<coordinator::WorkbenchExit>() {
+          if let Err(error) = workspace_exit.finish(app) {
+            log::warn!("Unable to finish individual Workbench exit: {error}");
+          }
         }
       }
       #[cfg(target_os = "macos")]

@@ -347,7 +347,7 @@ impl RuntimeCommandMailbox {
     &self,
     instance_id: &str,
     command_id: &str,
-    exit: impl FnOnce(),
+    exit: impl FnOnce(bool),
   ) -> Result<(), String> {
     let _lock = self.lock_mailbox()?;
     let command = self
@@ -370,7 +370,7 @@ impl RuntimeCommandMailbox {
     if let Err(error) = fs::remove_file(self.pending_path(instance_id)) {
       log::warn!("Unable to consume committed quit command: {error}");
     }
-    exit();
+    exit(command.action == "quitInstance");
     Ok(())
   }
 
@@ -606,7 +606,8 @@ mod tests {
       let issued = mailbox.issue("peer", "operation", action).unwrap();
       let mut exited = false;
       mailbox
-        .commit_exit("peer", &issued.command_id, || {
+        .commit_exit("peer", &issued.command_id, |individual_quit| {
+          assert_eq!(individual_quit, action == "quitInstance");
           let ack: RuntimeCommandAck =
             serde_json::from_slice(&fs::read(mailbox.ack_path(&issued.command_id)).unwrap())
               .unwrap();
@@ -625,11 +626,11 @@ mod tests {
     let mailbox = RuntimeCommandMailbox::open(root.path()).unwrap();
     let issued = mailbox.issue("peer", "operation", "quitInstance").unwrap();
     assert!(mailbox
-      .commit_exit("peer", "wrong-command", || panic!("must not exit"))
+      .commit_exit("peer", "wrong-command", |_| panic!("must not exit"))
       .is_err());
     fs::create_dir(mailbox.ack_path(&issued.command_id)).unwrap();
     assert!(mailbox
-      .commit_exit("peer", &issued.command_id, || panic!("must not exit"))
+      .commit_exit("peer", &issued.command_id, |_| panic!("must not exit"))
       .is_err());
     assert_eq!(
       mailbox.poll("peer").unwrap().unwrap().command_id,
@@ -638,7 +639,7 @@ mod tests {
 
     let other = mailbox.issue("other", "operation", "show").unwrap();
     assert!(mailbox
-      .commit_exit("other", &other.command_id, || panic!("must not exit"))
+      .commit_exit("other", &other.command_id, |_| panic!("must not exit"))
       .is_err());
     assert!(!mailbox.ack_path(&other.command_id).exists());
   }

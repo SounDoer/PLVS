@@ -18,9 +18,10 @@ The command takes no Source. Select one in the new workbench with `device select
 
 ## Quit
 
-`workbench quit` quits the selected workbench as Quit Workbench does: it stops capture, saves, and
-removes the workbench from the set restored at the next launch. With one workbench running, this
-quits PLVS, as the window's Quit does.
+`workbench quit` quits the selected workbench as Quit Workbench does. The app stops capture and
+saves before exit. While another workbench stays open, the closed workbench and its local
+workspace state are removed. With one workbench running, the window quits and its saved workspace
+is restored on the next launch.
 
 `workbench quit-all` quits every workbench as Quit PLVS does, keeping the restore set. Every
 workbench stops capture and saves before any of them exits. A workbench that refuses, for example

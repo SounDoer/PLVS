@@ -74,10 +74,12 @@ If PLVS cannot hide or quit the window after saving, the close dialog offers the
 Quitting waits for capture and File cancellation to settle before checking whether measurement is
 still active. A completed stop does not require a second Quit; a newly started measurement blocks exit.
 
-Quitting one additional workbench removes it from the next restore set. If a workbench crashes, its
-saved workspace remains recoverable instead of being treated as an intentional removal.
-An open draft blocks Quit from the window and Tray. If Quit fails after removing a workbench from
-the restore set, PLVS attempts to restore its previous place.
+Quitting one workbench while another remains open removes the closed workbench and its local
+workspace state. Save any layout you want to reuse as a Preset before quitting that workbench.
+Quitting the last window keeps its workspace for the next launch. A crash also keeps the
+workspace available for restoration.
+An open draft blocks Quit from the window and Tray. If Quit fails, PLVS keeps the workspace
+available.
 An unresolved Library conflict also blocks Quit, updates and scene replacement until you choose
 Reload or Save as Copy. Dock entry checks again after any queued window operation finishes, so an
 editor opened during that wait remains protected.
@@ -154,7 +156,7 @@ an open editor or dialog refuses to quit and comes to the front so you can finis
 open first. **Quit PLVS** flushes and closes the complete
 workbench set; quitting one workbench does not close its peers. PLVS checks again for open
 editors before closing prepared workbenches. If a remote Quit Workbench fails before closing,
-PLVS attempts to restore its previous capture state and place in the restore set.
+PLVS keeps its workspace and attempts to resume capture if it had been running.
 If Live capture is still starting or changing devices, coordinated quit can be retried after
 the transition finishes. The same applies when preparing to install an update.
 On macOS, the application menu's **Quit PLVS** command (⌘Q) also quits the complete workbench set.

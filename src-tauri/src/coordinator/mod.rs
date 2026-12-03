@@ -2,7 +2,10 @@ use std::{
   fs::{self, File, OpenOptions},
   io::Write,
   path::{Path, PathBuf},
-  sync::Mutex,
+  sync::{
+    atomic::{AtomicBool, Ordering},
+    Mutex,
+  },
 };
 
 use atomic_write_file::AtomicWriteFile;
@@ -30,6 +33,52 @@ const COORDINATOR_SCHEMA_VERSION: u32 = 1;
 const LOCK_FILE_NAME: &str = "coordinator.lock";
 const GENERATION_FILE_NAME: &str = "coordinator-generation.json";
 const DESCRIPTOR_FILE_NAME: &str = "coordinator.json";
+pub(crate) const NEW_WORKBENCH_ARG: &str = "--plvs-new-workbench";
+
+/// Serialize Workspace selection and registration with final retirement and cleanup.
+pub(crate) fn lock_workspace_lifecycle(identity_root: &Path) -> Result<File, String> {
+  let file = OpenOptions::new()
+    .read(true)
+    .write(true)
+    .create(true)
+    .truncate(false)
+    .open(identity_root.join("workspace-lifecycle.lock"))
+    .map_err(|error| format!("Unable to open Workbench lifecycle lock: {error}"))?;
+  FileExt::lock(&file).map_err(|error| format!("Unable to lock Workbench lifecycle: {error}"))?;
+  Ok(file)
+}
+
+#[derive(Default)]
+pub(crate) struct WorkbenchExit(AtomicBool);
+
+impl WorkbenchExit {
+  pub(crate) fn finish(&self, app: &tauri::AppHandle) -> Result<(), String> {
+    let persistence = app.state::<crate::persistence::commands::PersistenceRuntime>();
+    let identity_root = persistence.identity_root()?;
+    let _lock = lock_workspace_lifecycle(&identity_root)?;
+    let retirement = (|| {
+      if !self.0.load(Ordering::Acquire) {
+        return Ok(None);
+      }
+      let catalog = crate::persistence::WorkspaceCatalog::open(&identity_root)?;
+      let identity = app.state::<RuntimeIdentity>();
+      let registry = app.state::<InstanceRegistry>();
+      let retired = catalog.retire_after_exit(identity.workspace_id(), |saved_peers| {
+        registry.has_live_workspace(saved_peers)
+      })?;
+      Ok::<_, String>(retired.then_some(catalog))
+    })();
+    // A relaunch under this lock must see neither our old registration nor our writer lease.
+    app.state::<InstanceRegistration>().unregister();
+    let released = persistence.release_session();
+    app.state::<CoordinatorRole>().release();
+    released?;
+    if let Some(catalog) = retirement? {
+      catalog.clean_retired_workspaces()?;
+    }
+    Ok(())
+  }
+}
 
 pub fn coordinator_descriptor_path(identity_root: &Path) -> PathBuf {
   identity_root.join("runtime").join(DESCRIPTOR_FILE_NAME)
@@ -82,6 +131,10 @@ pub struct CoordinatorRole {
 }
 
 impl CoordinatorRole {
+  fn release(&self) {
+    drop(self.lease.lock().expect("coordinator role poisoned").take());
+  }
+
   pub fn acquire(identity_root: &Path, identity: &RuntimeIdentity) -> Result<Self, String> {
     Ok(Self {
       lease: Mutex::new(CoordinatorLease::try_acquire(identity_root, identity)?),
@@ -275,6 +328,7 @@ pub fn spawn_ordinary_workbench(isolated_app_data: Option<&Path>) -> Result<(), 
   let executable = std::env::current_exe()
     .map_err(|error| format!("Unable to locate PLVS for an additional workbench: {error}"))?;
   let mut command = std::process::Command::new(executable);
+  command.arg(NEW_WORKBENCH_ARG);
   if let Some(path) = isolated_app_data {
     command.arg("--plvs-test-app-data-root").arg(path);
   }
@@ -498,17 +552,30 @@ pub fn runtime_ack_command(
 }
 
 #[tauri::command]
-pub fn runtime_commit_exit(
+pub(crate) fn runtime_commit_exit(
   app: tauri::AppHandle,
   identity: State<'_, RuntimeIdentity>,
   persistence: State<'_, crate::persistence::commands::PersistenceRuntime>,
+  workspace_exit: State<'_, WorkbenchExit>,
   command_id: String,
 ) -> Result<(), String> {
   RuntimeCommandMailbox::open(&persistence.identity_root()?)?.commit_exit(
     identity.instance_id(),
     &command_id,
-    || app.exit(0),
+    |individual_quit| {
+      workspace_exit.0.store(individual_quit, Ordering::Release);
+      app.exit(0);
+    },
   )
+}
+
+#[tauri::command]
+pub(crate) fn runtime_quit_current_workbench(
+  app: tauri::AppHandle,
+  workspace_exit: State<'_, WorkbenchExit>,
+) {
+  workspace_exit.0.store(true, Ordering::Release);
+  app.exit(0);
 }
 
 #[tauri::command]
@@ -527,27 +594,6 @@ pub async fn runtime_wait_commands(
   })
   .await
   .map_err(|error| format!("Runtime coordination wait failed: {error}"))?
-}
-
-#[tauri::command]
-pub fn runtime_retire_current_workspace(
-  identity: State<'_, RuntimeIdentity>,
-  persistence: State<'_, crate::persistence::commands::PersistenceRuntime>,
-) -> Result<Option<i64>, String> {
-  let identity_root = persistence.identity_root()?;
-  crate::persistence::WorkspaceCatalog::open(&identity_root)?
-    .remove_from_restore_set(identity.workspace_id())
-}
-
-#[tauri::command]
-pub fn runtime_restore_retired_workspace(
-  identity: State<'_, RuntimeIdentity>,
-  persistence: State<'_, crate::persistence::commands::PersistenceRuntime>,
-  position: i64,
-) -> Result<(), String> {
-  let identity_root = persistence.identity_root()?;
-  crate::persistence::WorkspaceCatalog::open(&identity_root)?
-    .restore_retired_workbench(identity.workspace_id(), position)
 }
 
 fn global_shortcut_target(
@@ -1124,7 +1170,7 @@ mod tests {
     assert!(!second.is_coordinator());
     assert!(!second.try_promote(&root, &second_identity).unwrap());
 
-    drop(first);
+    first.release();
 
     assert!(second.try_promote(&root, &second_identity).unwrap());
     assert!(second.is_coordinator());
@@ -1132,6 +1178,31 @@ mod tests {
     assert!(!second.try_promote(&root, &second_identity).unwrap());
     drop(second);
     let _ = std::fs::remove_dir_all(root);
+  }
+
+  #[test]
+  fn unregistering_an_exiting_instance_makes_its_process_ineligible_for_startup_and_retirement() {
+    let root = tempfile::tempdir().unwrap();
+    let registry = InstanceRegistry::open(root.path()).unwrap();
+    let identity = RuntimeIdentity::new_for_workspace("workspace-one").unwrap();
+    let registration = registry
+      .register(
+        &identity,
+        &InstanceRuntimeState {
+          source_label: None,
+          capture_status: CaptureStatus::Stopped,
+          visible: true,
+          focus_sequence: 0,
+          tray_state: None,
+        },
+      )
+      .unwrap();
+    let peers = ["workspace-one".to_string()];
+    assert!(registry.has_live_instance().unwrap());
+    assert!(registry.has_live_workspace(&peers).unwrap());
+    registration.unregister();
+    assert!(!registry.has_live_instance().unwrap());
+    assert!(!registry.has_live_workspace(&peers).unwrap());
   }
 
   fn instance(id: &str, focus_sequence: u64) -> InstanceSummary {
