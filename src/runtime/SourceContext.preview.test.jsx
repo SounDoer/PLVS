@@ -221,11 +221,38 @@ it("uses the same cached Follow Output layout before and after selecting a saved
   expect(result.current.mixRouting.roles).toEqual(surround);
   const { captureFormatSignature, mixRouting } = result.current;
 
+  data.list = [{ ...saved, referenceRoles: surround }];
   data.requestedId = saved.id;
   data.draft = null;
   rerender();
   expect(result.current.captureFormatSignature).toBe(captureFormatSignature);
   expect(result.current.mixRouting).toBe(mixRouting);
+});
+
+it("uses a newer Library record instead of the prior draft's cached output roles", () => {
+  const stereo = ["L", "R"];
+  const surround = ["L", "R", "C", "LFE", "Ls", "Rs"];
+  const original = { ...newMix, id: previewId, format: "follow", referenceRoles: stereo };
+  data.defaultOutputReference = { referenceRoles: stereo, channelCount: 2 };
+  data.list = [original];
+  data.draft = { ...original, original };
+  const { result, rerender } = renderHook(() => useSource(), { wrapper });
+  expect(result.current.mixRouting.roles).toEqual(stereo);
+
+  data.draft = null;
+  rerender();
+  data.defaultOutputReference = null;
+  const updated = {
+    ...original,
+    referenceRoles: surround,
+    routes: { [sourceId]: { L: "Ls" } },
+  };
+  data.list = [updated];
+  data.draft = { ...updated, original: updated };
+  rerender();
+  expect(result.current.mixPreviewActive).toBe(true);
+  expect(result.current.mixRouting.roles).toEqual(surround);
+  expect(result.current.mixRouting.routes[sourceId][0]).toEqual([[4, 1]]);
 });
 
 it("keeps the most recent explicit output layout when that device disappears during preview", () => {

@@ -59,11 +59,22 @@ function mixCapturePlan(mix, outputs, defaultReference, applications) {
   };
 }
 
-function retainMixReference(mix, id, cache, outputs, defaultReference) {
+function retainMixReference(mix, id, original, cache, outputs, defaultReference) {
   if (!mix) return mix;
-  const key = JSON.stringify([id, mix.output?.id]);
-  const previous = cache.get(key);
-  const liveOutput = outputs.find(({ id }) => id === mix.output?.id);
+  const outputId = mix.output?.id;
+  let references;
+  if (original) {
+    references = cache.saved.get(original);
+    if (!references) {
+      references = new Map();
+      cache.saved.set(original, references);
+    }
+  } else {
+    if (cache.draft?.id !== id) cache.draft = { id, references: new Map() };
+    references = cache.draft.references;
+  }
+  const previous = references.get(outputId);
+  const liveOutput = outputs.find(({ id }) => id === outputId);
   const selection = {
     ...mix,
     referenceRoles: previous?.referenceRoles ?? mix.referenceRoles,
@@ -75,7 +86,7 @@ function retainMixReference(mix, id, cache, outputs, defaultReference) {
     },
   };
   const resolved = resolveMixFormat({ ...selection, format: "follow" }, outputs, defaultReference);
-  cache.set(key, {
+  references.set(outputId, {
     referenceRoles: resolved.fallback ? previous?.referenceRoles : resolved.roles,
     outputRoles: selection.output?.roles,
   });
@@ -155,10 +166,12 @@ export function SourceProvider({ children }) {
   const selectedMix = sourceMixes.supported
     ? sourceMixes.list.find(({ id }) => id === captureDeviceId)
     : null;
-  const lastMixReference = useRef(new Map());
+  // The saved record's identity changes when another Workbench updates the Library.
+  const lastMixReference = useRef({ saved: new WeakMap(), draft: null });
   const savedSelection = retainMixReference(
     selectedMix,
     captureDeviceId,
+    selectedMix,
     lastMixReference.current,
     audioOutputs,
     defaultOutputReference
@@ -174,6 +187,7 @@ export function SourceProvider({ children }) {
   const draftSelection = retainMixReference(
     draft,
     draftId,
+    draft?.original,
     lastMixReference.current,
     audioOutputs,
     defaultOutputReference
