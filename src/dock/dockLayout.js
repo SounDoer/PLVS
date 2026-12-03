@@ -29,26 +29,22 @@ export const DOCK_MODULE_IDS = [
 /** Complete first-run Dock layout, as tuned (see the first-run defaults design doc). */
 export const DEFAULT_DOCK_MODULES = [
   "stats",
-  "level",
   "loudness",
-  "waveform",
-  "spectrogram",
+  "level",
   "spectrum",
   "stereoMap",
   "correlation",
 ];
 
-/// First-run preferred widths (CSS px). Stats starts at three columns at the default Interface
-/// Size. The five plots share a common baseline and divide the remaining strip width equally.
+/// First-run preferred widths in CSS px. The time and frequency plots and horizontal meter
+/// share surplus strip width above these preferences.
 export const DEFAULT_DOCK_PANEL_SIZES = Object.freeze({
   stats: 400,
-  level: 180,
-  loudness: 180,
+  loudness: 240,
+  level: 220,
+  spectrum: 300,
+  stereoMap: 250,
   correlation: 180,
-  waveform: 180,
-  spectrogram: 180,
-  spectrum: 180,
-  stereoMap: 180,
 });
 
 export const DOCK_MODULE_ID_BY_PANEL_MODULE_ID = Object.freeze({

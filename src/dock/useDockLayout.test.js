@@ -5,26 +5,15 @@ import { presetsStore, workspaceStore } from "../persistence/index.js";
 import { STATS_CANONICAL_ORDER } from "../lib/statsCatalog.js";
 import { useDockLayout } from "./useDockLayout.js";
 
-const FIRST_RUN_MODULES = [
-  "stats",
-  "level",
-  "loudness",
-  "waveform",
-  "spectrogram",
-  "spectrum",
-  "stereoMap",
-  "correlation",
-];
+const FIRST_RUN_MODULES = ["stats", "loudness", "level", "spectrum", "stereoMap", "correlation"];
 
 const FIRST_RUN_SIZES = {
   stats: 400,
-  level: 180,
-  loudness: 180,
+  loudness: 240,
+  level: 220,
+  spectrum: 300,
+  stereoMap: 250,
   correlation: 180,
-  waveform: 180,
-  spectrogram: 180,
-  spectrum: 180,
-  stereoMap: 180,
 };
 
 describe("useDockLayout", () => {
@@ -39,7 +28,12 @@ describe("useDockLayout", () => {
     expect(result.current.panelSizesById).toEqual(FIRST_RUN_SIZES);
     expect(Object.keys(result.current.controlsByPanelId)).toEqual(FIRST_RUN_MODULES);
     expect(result.current.controlsByPanelId).toMatchObject({
-      level: { levelMeterMode: "peak", readout: "live", showLabels: true },
+      level: {
+        levelMeterMode: "peak",
+        levelMeterOrientation: "left-to-right",
+        readout: "live",
+        showLabels: true,
+      },
       loudness: {
         loudnessHistoryVisibleLayerIds: ["momentary", "shortTerm", "ref"],
         loudnessYMinDb: -48,
@@ -50,17 +44,6 @@ describe("useDockLayout", () => {
         vectorscopePair: { x: 0, y: 1 },
         vectorscopeMode: "polarLevel",
         vectorscopePolarLevelMaxHold: true,
-      },
-      waveform: {
-        waveformFrequencyColor: true,
-        waveformLowMidSplitHz: 200,
-        waveformMidHighSplitHz: 2000,
-        waveformCentroid: true,
-      },
-      spectrogram: {
-        spectrumChannel: { type: "pair", x: 0, y: 1 },
-        spectrogramYMinFreq: 20,
-        spectrogramYMaxFreq: 20000,
       },
       spectrum: {
         spectrumChannel: { type: "pair", x: 0, y: 1 },
@@ -114,12 +97,33 @@ describe("useDockLayout", () => {
 
     expect(result.current.modules).toEqual(FIRST_RUN_MODULES);
     expect(result.current.panelSizesById).toEqual(FIRST_RUN_SIZES);
+    expect(result.current.controlsByModuleId.level.levelMeterOrientation).toBe("left-to-right");
     expect(result.current.controlsByModuleId.loudness).toMatchObject({
       loudnessHistoryVisibleLayerIds: ["momentary", "shortTerm", "ref"],
     });
     expect(workspaceStore.read().dock.controlsByPanelId.stats.statsVisibleIds).toEqual(
       STATS_CANONICAL_ORDER
     );
+  });
+
+  it("keeps a previously saved strip and its meter orientation until reset", () => {
+    workspaceStore.patch({
+      dock: {
+        panelsById: {
+          level: { id: "level", moduleId: "levelMeter" },
+          waveform: { id: "waveform", moduleId: "waveform" },
+          spectrogram: { id: "spectrogram", moduleId: "spectrogram" },
+        },
+        panelOrder: ["level", "waveform", "spectrogram"],
+        panelSizesById: { level: 180, waveform: 300 },
+        controlsByPanelId: { level: { levelMeterOrientation: "bottom-to-top" } },
+      },
+    });
+    const { result } = renderHook(() => useDockLayout());
+    expect(result.current.modules).toEqual(["level", "waveform", "spectrogram"]);
+    expect(result.current.panelSizesById).toEqual({ level: 180, waveform: 300 });
+    expect(result.current.controlsByModuleId.level.levelMeterOrientation).toBe("bottom-to-top");
+    expect(result.current.isDefault).toBe(false);
   });
 
   it("drops stale legacy dock fields when writing panel order", () => {

@@ -498,6 +498,7 @@ function AppContent() {
     ? {
         panels: dockLayout.panels,
         panelSizesById: dockLayout.panelSizesById,
+        isDefaultLayout: dockLayout.isDefault,
         interfaceSize: settings.interfaceSize,
         hoveredPanelId:
           dockAccessoryVisibility.editorView === "modules" ? hoveredDockPanelId : null,

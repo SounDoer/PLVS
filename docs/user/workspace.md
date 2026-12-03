@@ -298,19 +298,18 @@ the column's left edge. Live value changes do not
 change column widths. Channel-layout warnings do not take space from the three rows.
 Dragging a divider beside Stats sets a manual preference; double-click that divider to restore
 automatic sizing. A narrow display can still require vertical scrolling inside Stats.
-The initial layout places Stats, Level Meter, Loudness, Waveform, Spectrogram, Spectrum,
-Stereo Map and Vectorscope from left to right. Stats starts at 400 CSS pixels, with three columns
-and five rows at the default Interface Size. Level Meter and Vectorscope start at 180 CSS pixels
-each. The five timeline and frequency plots share the remaining width equally, starting from a
-common 180-pixel preferred width;
-Level Meter joins them when its bars run horizontally. Vertical Level Meter and Vectorscope retain
-their preferred widths. There is no fixed 360-, 420-, or 960-pixel limit on widening a panel.
+The default strip places **Stats**, **Loudness**, **Level Meter**, **Spectrum**, **Stereo Map**,
+and **Vectorscope** from left to right. Stats starts at 400 CSS pixels and shows all 15 metrics
+in three columns and five rows at the default Interface Size. Level Meter starts with its bars
+running left to right. Loudness, Level Meter, Spectrum, and Stereo Map share spare space above
+their preferred widths, with the widest chart reserved for Spectrum. Vectorscope starts at
+180 CSS pixels. Waveform, Spectrogram, and Spatial Scope are available in **Add Panel**.
 
-The five time/frequency plots and horizontal Level Meter start with a 180-pixel minimum, increased
+Time and frequency plots and horizontal Level Meter start with a 180-pixel minimum, increased
 for larger axis text. Vertical Level Meter reserves space for each channel's reading, and
 Vectorscope reserves its correlation ticks. On short Peak/RMS Level Meters, the 0 dB reference label takes
 priority over a nearby range-end label such as +3 so their text does not overlap; the range is unchanged.
-Automatic Stats has priority when space is tight,
+Stats in the default layout and automatically sized Stats have priority when space is tight,
 but can shrink once other panels reach their minimums. If all minimums exceed the display width,
 the panel row scrolls horizontally; the toolbar button stays visible outside that row.
 

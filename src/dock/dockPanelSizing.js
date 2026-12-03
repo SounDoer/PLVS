@@ -208,10 +208,10 @@ export function fitDockPanelWidths(entries, availableWidth) {
         if (entry.growthPolicy === "flexible") widths[index] -= deficit / flexible;
       });
   } else {
-    // Protect automatically sized Stats first; if the display is too narrow it can shrink too.
-    for (const protectStats of [true, false]) {
+    // Keep the Stats columns for as long as the other panels can give up space.
+    for (const protectWidths of [true, false]) {
       const capacities = entries.map((entry, index) =>
-        protectStats && entry.autoStats ? 0 : widths[index] - entry.minWidth
+        protectWidths && entry.protectWidth ? 0 : widths[index] - entry.minWidth
       );
       const total = capacities.reduce((sum, width) => sum + width, 0);
       if (total <= 0) continue;

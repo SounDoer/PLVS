@@ -198,7 +198,7 @@ describe("dock panel sizing", () => {
 
 describe("Dock width allocation", () => {
   const entries = [
-    { id: "stats", minWidth: 160, preferredWidth: 440, autoStats: true, growthPolicy: "fixed" },
+    { id: "stats", minWidth: 160, preferredWidth: 440, protectWidth: true, growthPolicy: "fixed" },
     { id: "a", minWidth: 180, preferredWidth: 260, growthPolicy: "flexible" },
     { id: "b", minWidth: 180, preferredWidth: 260, growthPolicy: "flexible" },
   ];
@@ -212,7 +212,7 @@ describe("Dock width allocation", () => {
     expect(entries[0].preferredWidth).toBe(440);
   });
   it("honours a manual Stats width and restores preferences after a narrow viewport", () => {
-    const manual = entries.map((entry) => ({ ...entry, autoStats: false }));
+    const manual = entries.map((entry) => ({ ...entry, protectWidth: false }));
     expect(fitDockPanelWidths(manual, 800).stats).toBeLessThan(440);
     fitDockPanelWidths(manual, 400);
     expect(fitDockPanelWidths(manual, 960)).toEqual({ stats: 440, a: 260, b: 260 });

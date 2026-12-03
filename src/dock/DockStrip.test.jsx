@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { LoudnessProfileProvider } from "../hooks/LoudnessProfileContext.jsx";
 import { FrameDataProvider, HistoryDataProvider } from "../workspace/AudioDataContext.jsx";
 import { DockStrip } from "./DockStrip.jsx";
+import { firstRunDockState } from "./firstRunDock.js";
 
 let resizeStrip;
 beforeAll(() => {
@@ -52,6 +53,28 @@ function renderStrip(props = {}) {
 }
 
 describe("DockStrip", () => {
+  it("keeps the default Stats width on a 1280 CSS px screen while fitting the other five panels", () => {
+    const { layout, controlsByPanelId } = firstRunDockState();
+    renderStrip({
+      panels: layout.panelOrder.map((id) => layout.panelsById[id]),
+      panelSizesById: layout.panelSizesById,
+      controls: { ...BASE_PROPS.controls, controlsByPanelId },
+      interfaceSize: "small",
+      isDefaultLayout: true,
+      height: 150,
+    });
+    const viewport = screen.getByRole("region", { name: "dock panels" });
+    Object.defineProperty(viewport, "clientWidth", { value: 1256 });
+    act(() => resizeStrip());
+
+    const panels = screen.getAllByTestId("dock-module");
+    const widths = panels.map((panel) => parseFloat(panel.style.flexBasis));
+    expect(widths).toHaveLength(6);
+    expect(widths[0]).toBe(400);
+    expect(widths.reduce((total, width) => total + width, 0)).toBeCloseTo(1256);
+    expect(widths[3]).toBeGreaterThan(widths[4]);
+  });
+
   it("keeps Stats and neighboring panel widths stable when only the strip height changes", () => {
     const tree = (height) => (
       <LoudnessProfileProvider>

@@ -90,13 +90,11 @@ describe("DockProvider", () => {
     expect(result.current.layout.panels.some(({ id }) => id === "stats")).toBe(true);
     expect(result.current.layout.panelSizesById).toEqual({
       stats: 400,
-      level: 180,
+      loudness: 240,
+      level: 220,
+      spectrum: 300,
+      stereoMap: 250,
       correlation: 180,
-      loudness: 180,
-      waveform: 180,
-      spectrogram: 180,
-      spectrum: 180,
-      stereoMap: 180,
     });
   });
 

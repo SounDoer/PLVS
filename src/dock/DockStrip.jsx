@@ -24,6 +24,7 @@ import { DOCK_SURFACE_CLASS } from "../components/ui/surfaceStyles.js";
  *   heightResizeDisabled?: boolean,
  *   onHeightChange?: (...args: any[]) => any,
  *   panelSizesById?: any,
+ *   isDefaultLayout?: boolean,
  *   panelResizeDisabled?: boolean,
  *   onPanelResize?: (...args: any[]) => any,
  *   onPanelResizeReset?: (...args: any[]) => any,
@@ -45,6 +46,7 @@ export function DockStrip({
   heightResizeDisabled = false,
   onHeightChange,
   panelSizesById = {},
+  isDefaultLayout = false,
   panelResizeDisabled = false,
   onPanelResize,
   onPanelResizeReset,
@@ -85,11 +87,13 @@ export function DockStrip({
       controls: controls.controlsByPanelId?.[panel.id],
       channelCount,
     });
+    const automaticStats = panel.moduleId === "stats" && panelSizesById[panel.id] == null;
     return {
       id: panel.id,
       ...sizing,
       preferredWidth: panelSizesById[panel.id] ?? sizing.defaultWidth,
-      autoStats: panel.moduleId === "stats" && panelSizesById[panel.id] == null,
+      automaticStats,
+      protectWidth: panel.moduleId === "stats" && (automaticStats || isDefaultLayout),
     };
   });
   const renderedWidths = fitDockPanelWidths(
@@ -100,7 +104,7 @@ export function DockStrip({
     // Freeze current display geometry for the gesture, so untouched panels do not jump.
     renderedWidths,
     channelCount,
-    automaticPanelIds: entries.filter((entry) => entry.autoStats).map((entry) => entry.id),
+    automaticPanelIds: entries.filter((entry) => entry.automaticStats).map((entry) => entry.id),
   });
   // The scrollbar takes its height from the panels, so reserve it to keep three Stats rows visible.
   const minHeight = dockMinHeight(interfaceSize) + scrollbarHeight;

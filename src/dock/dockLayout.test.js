@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { fitDockPanelWidths, getDockPanelSizing } from "./dockPanelSizing.js";
 import {
   DEFAULT_DOCK_MODULES,
   DEFAULT_DOCK_PANEL_SIZES,
@@ -29,39 +28,6 @@ describe("normalizeDockLayout", () => {
   it("leaves panelSizesById empty for both the module-list branch's inputs", () => {
     expect(normalizeDockLayout(undefined).panelSizesById).toEqual({});
     expect(normalizeDockLayout({ modules: ["spectrum", "level"] }).panelSizesById).toEqual({});
-  });
-});
-
-describe("DEFAULT_DOCK_PANEL_SIZES", () => {
-  it.each([1800, 2024, 2560])(
-    "divides the remaining %i-pixel viewport equally among five plots",
-    (width) => {
-      const layout = normalizeDockLayout(undefined);
-      const entries = layout.panelOrder.map((id) => ({
-        id,
-        ...getDockPanelSizing(layout.panelsById[id].moduleId, "default"),
-        preferredWidth: DEFAULT_DOCK_PANEL_SIZES[id],
-      }));
-      const fitted = fitDockPanelWidths(entries, width);
-      expect(fitted.stats).toBe(400);
-      expect(fitted.level).toBe(180);
-      expect(fitted.correlation).toBe(180);
-      for (const id of ["loudness", "waveform", "spectrogram", "spectrum", "stereoMap"])
-        expect(fitted[id]).toBeCloseTo((width - 760) / 5);
-    }
-  );
-
-  it("pins the eight tuned first-run widths", () => {
-    expect(DEFAULT_DOCK_PANEL_SIZES).toEqual({
-      stats: 400,
-      level: 180,
-      loudness: 180,
-      correlation: 180,
-      waveform: 180,
-      spectrogram: 180,
-      spectrum: 180,
-      stereoMap: 180,
-    });
   });
 });
 
@@ -125,17 +91,8 @@ describe("dock module catalog v1.5/v2", () => {
     ]);
   });
 
-  it("enables the tuned first-run panels in order", () => {
-    expect(DEFAULT_DOCK_MODULES).toEqual([
-      "stats",
-      "level",
-      "loudness",
-      "waveform",
-      "spectrogram",
-      "spectrum",
-      "stereoMap",
-      "correlation",
-    ]);
+  it("has a preferred width for each default module", () => {
+    expect(Object.keys(DEFAULT_DOCK_PANEL_SIZES)).toEqual(DEFAULT_DOCK_MODULES);
   });
 });
 
