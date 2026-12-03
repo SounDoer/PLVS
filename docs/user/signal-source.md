@@ -164,8 +164,9 @@ in order of availability. A
 physical input channel defaults to Center where available, or to both Stereo sides at −3 dB
 per side. A Stereo source leaves other channels silent in a larger layout. The dropdown beside
 each checked source shows its current route. Use it to choose one destination or a stereo
-pair, turn a mono route **Off**, or restore Auto. For a multichannel Application member, the
-pair shortcut moves its L and R channels. Application route overrides for source channels absent
+pair, turn a mono route **Off**, or restore Auto. The stereo pair shortcut updates both lanes
+together during preview. For a multichannel Application member, it moves the L and R channels.
+Application route overrides for source channels absent
 on a narrower device stay saved and apply again when those source channels return.
 **Per-Channel Settings** expands a
 multi-channel source into one dropdown per original channel. Each dropdown offers Auto, one

@@ -34,6 +34,22 @@ describe("Dock Views", () => {
     expect(onAction).toHaveBeenCalledWith("set-dock-surface-opacity", { value: 35 });
   });
 
+  it("sends one reset confirmation for the menu session that displayed it", () => {
+    const onAction = vi.fn();
+    const state = { edge: "bottom", session: "views-session", canResetDockView: true };
+    const { rerender } = render(<DockViews state={state} onAction={onAction} />);
+    fireEvent.click(screen.getByRole("button", { name: "reset view settings" }));
+    expect(onAction).toHaveBeenLastCalledWith("arm-view-reset", {
+      armed: true,
+      session: "views-session",
+    });
+
+    rerender(<DockViews state={{ ...state, dockViewResetArmed: true }} onAction={onAction} />);
+    onAction.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm reset view settings" }));
+    expect(onAction.mock.calls).toEqual([["reset-dock-view", { session: "views-session" }]]);
+  });
+
   it("offers EWMH reservation on Linux without claiming full-screen support", () => {
     Object.defineProperty(navigator, "platform", { configurable: true, value: "Linux x86_64" });
     window.__PLVS_INITIAL_STATE__ = { agentControl: { dockCapabilities: { supported: true } } };

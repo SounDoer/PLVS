@@ -18,6 +18,22 @@ describe("Settings presentation transport", () => {
       ["status", "safe", "#123456"]
     );
     expect(settingsActionArguments("onName", ["A Theme"])).toEqual(["A Theme"]);
+    expect(
+      settingsActionArguments("setRoutes", [
+        "player",
+        [
+          ["L", "Ls"],
+          ["R", null],
+        ],
+        event,
+      ])
+    ).toEqual([
+      "player",
+      [
+        ["L", "Ls"],
+        ["R", null],
+      ],
+    ]);
   });
   it("exposes only declared callbacks and serializable view data", () => {
     const snapshot = settingsViewSnapshot("theme", {

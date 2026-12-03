@@ -105,7 +105,7 @@ export function SourceMixEditor({
     toggle,
     toggleInputChannel,
     toggleOutput,
-    setRoute,
+    setRoutes,
     setFormat,
   } = owner;
   const ref = useRef(null);
@@ -190,13 +190,13 @@ export function SourceMixEditor({
           laneKey={laneKey}
           label={`route for ${lane?.label ?? source.label}`}
           format={format}
-          setRoute={setRoute}
+          setRoutes={setRoutes}
           expanded={expanded}
           onToggle={expandable ? () => toggleChannelSettings(id) : undefined}
         />
       ),
       details: expanded ? (
-        <MixSourceRouting draft={draft} source={source} format={format} setRoute={setRoute} />
+        <MixSourceRouting draft={draft} source={source} format={format} setRoutes={setRoutes} />
       ) : undefined,
     };
   };
@@ -212,7 +212,7 @@ export function SourceMixEditor({
             : `route:to:${lane.key}:${destination}`,
         label: `${lane.label} → ${destination === "auto" ? "Auto" : destination === "off" ? "Off" : destination}`,
         selected: current === destination,
-        run: () => setRoute(routeId, lane.key, destination === "auto" ? undefined : destination),
+        run: () => setRoutes(routeId, [[lane.key, destination === "auto" ? null : destination]]),
       }));
     }) ?? [];
   const pairs = routingSource ? mixStereoPairs(routingSource, format) : [];
@@ -305,16 +305,17 @@ export function SourceMixEditor({
         ? orphanedMixLanes(draft, routingSource).map((key) => ({
             id: `route:auto:${key}`,
             label: `Remove unavailable ${key} override`,
-            run: () => setRoute(routeId, key, undefined),
+            run: () => setRoutes(routeId, [[key, null]]),
           }))
         : []),
       ...pairs.map(([left, right]) => ({
         id: `route:pair:${left}:${right}`,
         label: mixStereoPairLabel(routingSource, [left, right]),
-        run: () => {
-          setRoute(routeId, "L", left);
-          setRoute(routeId, "R", right);
-        },
+        run: () =>
+          setRoutes(routeId, [
+            [routingSource.lanes.find(({ role }) => role === "L").key, left],
+            [routingSource.lanes.find(({ role }) => role === "R").key, right],
+          ]),
       })),
       {
         id: "save",

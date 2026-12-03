@@ -10,6 +10,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -356,15 +357,24 @@ export function DockAccessoriesProvider({ children }) {
     [dockMenu, sourceMixes, closeDockEditor]
   );
   const [viewResetSession, setViewResetSession] = useState(null);
+  const armedViewResetRef = useRef(null);
   const dockViewResetArmed = editorSession !== null && editorSession === viewResetSession;
+  useLayoutEffect(() => {
+    armedViewResetRef.current = null;
+  }, [editorSession]);
   const setDockViewResetArmed = useCallback(
-    (armed) => setViewResetSession(armed ? editorSession : null),
+    (armed) => {
+      const session = armed ? editorSession : null;
+      armedViewResetRef.current = session;
+      setViewResetSession(session);
+    },
     [editorSession]
   );
   const canResetDockView =
     presentation.dock.hideAxesAndLabels || view.dockSurfaceOpacity !== DEFAULT_SURFACE_OPACITY;
-  const resetDockView = useCallback(() => {
-    setViewResetSession(null);
+  const resetDockView = useCallback(async () => {
+    if (!editorSession || armedViewResetRef.current !== editorSession) return false;
+    setDockViewResetArmed(false);
     return applyViewState(
       {
         panelPresentation: { dock: { hideAxesAndLabels: false } },
@@ -372,7 +382,7 @@ export function DockAccessoriesProvider({ children }) {
       },
       { changed: ["view.panelPresentation.dock.hideAxesAndLabels", "view.dockSurfaceOpacity"] }
     );
-  }, [applyViewState]);
+  }, [applyViewState, editorSession, setDockViewResetArmed]);
   let dockMenuChoices;
   if (dockMenu === "sources" && sourceMixes?.supported) {
     dockMenuChoices = sourceMixMenuChoices(
@@ -916,9 +926,19 @@ export function DockAccessoriesProvider({ children }) {
         setPanelPresentation({ ...presentation, dock: { hideAxesAndLabels: payload.value } });
       } else if (type === "set-dock-surface-opacity" && Number.isFinite(payload.value)) {
         setDockSurfaceOpacity(payload.value);
-      } else if (surface === "dock-editor" && dockMenu === "views" && type === "arm-view-reset") {
+      } else if (
+        surface === "dock-editor" &&
+        dockMenu === "views" &&
+        type === "arm-view-reset" &&
+        payload.session === editorSession
+      ) {
         setDockViewResetArmed(payload.armed === true);
-      } else if (surface === "dock-editor" && dockMenu === "views" && type === "reset-dock-view") {
+      } else if (
+        surface === "dock-editor" &&
+        dockMenu === "views" &&
+        type === "reset-dock-view" &&
+        payload.session === editorSession
+      ) {
         void resetDockView().catch((error) =>
           raiseNotice("error", "View Settings Reset Failed", String(error), { helpTopic: "dock" })
         );
@@ -1121,6 +1141,7 @@ export function DockAccessoriesProvider({ children }) {
       setDockSurfaceOpacity,
       setDockViewResetArmed,
       resetDockView,
+      editorSession,
       receiveEditorNavigation,
       closeDockEditor,
       refreshInventory,

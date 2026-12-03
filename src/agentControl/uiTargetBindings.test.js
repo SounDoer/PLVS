@@ -14,6 +14,7 @@ const MODULES = [
   "spectrogram",
   "spectrum",
   "stereo-map",
+  "spatial-scope",
   "stats",
   "vectorscope",
 ];
@@ -92,6 +93,13 @@ describe("UI target bindings", () => {
       command: "dock panel update",
       panelId: "spectrum",
       path: "maxMode",
+    });
+    expect(
+      uiTargetBinding("panel-control:spatial-1:spatialScopeFrequencyBands", "dock-editor")
+    ).toEqual({
+      command: "dock panel update",
+      panelId: "spatial-1",
+      path: "frequencyBands",
     });
   });
 });

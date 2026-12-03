@@ -18,7 +18,7 @@ import { IconAction } from "@/components/ui/icon-action";
  * @param {string} props.cancelLabel   aria-label for the cancel button
  * @param {string} [props.className]
  * @param {(armed: boolean) => void} [props.onArmedChange]
- * @param {{ armed: boolean, setArmed: (armed: boolean) => void }} [props.confirmation]
+ * @param {{ armed: boolean, setArmed: (armed: boolean) => void, dismissOnConfirm?: boolean }} [props.confirmation]
  * @param {boolean} [props.preserveTriggerSize]
  */
 export function InlineConfirm({
@@ -122,7 +122,7 @@ export function InlineConfirm({
           restoreFocusRef.current = false;
           focusTargetRef.current = null;
           focusPathRef.current = null;
-          setArmed(false);
+          if (controlledConfirmation?.dismissOnConfirm !== false) setArmed(false);
           onConfirm();
         }}
         className="py-1 text-foreground"

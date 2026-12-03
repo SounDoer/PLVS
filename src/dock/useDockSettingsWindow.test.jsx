@@ -66,6 +66,8 @@ function setup(surface = "dock-settings", initialView = "settings") {
   const exported = vi.fn().mockResolvedValue("done");
   const reset = vi.fn();
   const onMixSurface = vi.fn();
+  const setRoutes = vi.fn();
+  const mixApplication = { id: `app-${"1".repeat(32)}`, label: "Player", captureRoles: ["L", "R"] };
   let navigation;
   function Owner() {
     const [open, setOpen] = useState(false);
@@ -86,12 +88,19 @@ function setup(surface = "dock-settings", initialView = "settings") {
       model:
         view === "mix"
           ? {
-              draft: { id: null, name: mixName, members: [], inputs: [] },
+              draft: {
+                id: null,
+                name: mixName,
+                format: "5.1",
+                members: [mixApplication],
+                inputs: [],
+              },
               draftGeneration: 0,
-              applications: [],
+              applications: [mixApplication],
               inputs: [],
               outputs: [],
               rename: setMixName,
+              setRoutes,
               cancel: () => setOpen(false),
             }
           : view === "feedback"
@@ -129,7 +138,25 @@ function setup(surface = "dock-settings", initialView = "settings") {
       </UiNavigationProvider>
     </BlockingEditorsProvider>
   );
-  return { ...rendered, exported, reset, onMixSurface, readUi: () => navigation.inspectUi() };
+  return {
+    ...rendered,
+    exported,
+    reset,
+    onMixSurface,
+    setRoutes,
+    mixApplication,
+    readUi: () => navigation.inspectUi(),
+    decideMix: (choice) => {
+      const inspection = navigation.inspectUi();
+      const editor = inspection.surfaces.find(({ kind }) => kind === "sourceMixEditor");
+      return navigation.decideSurface({
+        surfaceId: editor.surfaceId,
+        choice,
+        expectedRevision: null,
+        expectedUiGeneration: inspection.uiGeneration,
+      });
+    },
+  };
 }
 
 describe("Settings owner and accessory integration", () => {
@@ -153,6 +180,41 @@ describe("Settings owner and accessory integration", () => {
       expect(view.readUi().surfaces).toEqual([]);
       expect(view.onMixSurface).toHaveBeenLastCalledWith(null);
     });
+  });
+
+  it("awaits one owner action for both channels of a Dock Mix stereo route", async () => {
+    const view = setup("dock-authoring", "mix");
+    let acknowledge;
+    view.setRoutes.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          acknowledge = resolve;
+        })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open Test Settings" }));
+    await waitFor(() => expect(view.onMixSurface).toHaveBeenCalledWith(expect.any(String)));
+    let routingReady = false;
+    act(() => {
+      void view.decideMix(`routing:${view.mixApplication.id}`).then(() => {
+        routingReady = true;
+      });
+    });
+    await waitFor(() => expect(routingReady).toBe(true));
+    let finished = false;
+    act(() => {
+      void view.decideMix("route:pair:Ls:Rs").then(() => {
+        finished = true;
+      });
+    });
+    await waitFor(() =>
+      expect(view.setRoutes).toHaveBeenCalledExactlyOnceWith(view.mixApplication.id, [
+        ["L", "Ls"],
+        ["R", "Rs"],
+      ])
+    );
+    expect(finished).toBe(false);
+    act(() => acknowledge());
+    await waitFor(() => expect(finished).toBe(true));
   });
 
   it("creates the window lazily and dispatches real shared controls through main", async () => {

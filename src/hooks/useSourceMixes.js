@@ -128,10 +128,15 @@ export function useSourceMixes({
     });
   }
 
-  function setRoute(id, lane, destination) {
+  function setRoutes(id, destinations) {
     setDraft((current) => {
       if (!current || writing.current) return current;
-      return { ...current, routes: withMixLaneDestination(current.routes, id, lane, destination) };
+      const routes = destinations.reduce(
+        (routes, [lane, destination]) =>
+          withMixLaneDestination(routes, id, lane, destination ?? undefined),
+        current.routes
+      );
+      return { ...current, routes };
     });
   }
 
@@ -236,7 +241,7 @@ export function useSourceMixes({
     toggle,
     toggleInputChannel,
     toggleOutput,
-    setRoute,
+    setRoutes,
     replaceDraft: (document) =>
       setDraft((current) => (current && !writing.current ? { ...current, ...document } : current)),
     setFormat: (format) =>

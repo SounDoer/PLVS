@@ -35,7 +35,7 @@ export function MixRouteSelect({
   label,
   expanded = false,
   onToggle = undefined,
-  setRoute,
+  setRoutes,
 }) {
   const dropdown = useDropdownNavigation(
     `mix-routing:${source.id}${laneKey === undefined ? "" : `:${laneKey}`}`,
@@ -94,13 +94,16 @@ export function MixRouteSelect({
       return;
     }
     if (next === "auto") {
-      for (const { key } of lanes) setRoute(source.id, key, undefined);
-      for (const key of orphaned) setRoute(source.id, key, undefined);
-      return;
+      return setRoutes(
+        source.id,
+        [...lanes.map(({ key }) => key), ...orphaned].map((key) => [key, null])
+      );
     }
     const roles = next.split(":");
-    for (const [index, role] of roles.entries())
-      setRoute(source.id, shortcutLanes[index].key, role);
+    return setRoutes(
+      source.id,
+      roles.map((role, index) => [shortcutLanes[index].key, role])
+    );
   }
 
   return (
@@ -131,7 +134,7 @@ export function MixRouteSelect({
   );
 }
 
-export function MixSourceRouting({ draft, source, format, setRoute }) {
+export function MixSourceRouting({ draft, source, format, setRoutes }) {
   return (
     <div className="pb-1 pl-8" role="group" aria-label="per-channel settings">
       {source.lanes.map(({ key, label }) => (
@@ -146,7 +149,7 @@ export function MixSourceRouting({ draft, source, format, setRoute }) {
             format={format}
             laneKey={key}
             label={`destination for ${label}`}
-            setRoute={setRoute}
+            setRoutes={setRoutes}
           />
         </div>
       ))}
@@ -156,7 +159,7 @@ export function MixSourceRouting({ draft, source, format, setRoute }) {
           className="flex min-h-[var(--ui-control-h)] items-center justify-between gap-2 pl-2"
         >
           <span className="text-muted-foreground">{key} · Unavailable</span>
-          <Select value="unavailable" onValueChange={() => setRoute(source.id, key, undefined)}>
+          <Select value="unavailable" onValueChange={() => setRoutes(source.id, [[key, null]])}>
             <SelectTrigger variant="inline" aria-label={`destination for unavailable ${key}`}>
               <SelectValue>Needs Routing</SelectValue>
             </SelectTrigger>

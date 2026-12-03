@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
  *   compact?: boolean,
  *   className?: string,
  *   onArmedChange?: (...args: any[]) => any,
- *   confirmation?: { armed: boolean, setArmed: (armed: boolean) => void },
+ *   confirmation?: { armed: boolean, setArmed: (armed: boolean) => void, dismissOnConfirm?: boolean },
  *   [key: string]: any,
  * }} props
  */

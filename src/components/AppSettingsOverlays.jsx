@@ -595,7 +595,7 @@ export function AppSettingsOverlays({
         toggle: mixOwner.toggle,
         toggleInputChannel: mixOwner.toggleInputChannel,
         toggleOutput: mixOwner.toggleOutput,
-        setRoute: (id, lane, destination) => mixOwner.setRoute(id, lane, destination ?? undefined),
+        setRoutes: mixOwner.setRoutes,
         setFormat: mixOwner.setFormat,
       }
     : null;

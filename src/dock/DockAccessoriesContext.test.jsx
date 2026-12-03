@@ -21,6 +21,25 @@ import { DockProvider } from "./DockContext.jsx";
 import { DockAccessoriesProvider, useDockAccessories } from "./DockAccessoriesContext.jsx";
 import { useDockAccessoryBridge } from "./useDockAccessoryBridge.js";
 
+const dockFixture = vi.hoisted(() => ({ docked: false, view: null }));
+vi.mock(import("./DockContext.jsx"), async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    useDock: () => ({ ...actual.useDock(), docked: dockFixture.docked }),
+  };
+});
+vi.mock(import("./useDockAccessoryVisibility.js"), async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    useDockAccessoryVisibility: (options) => ({
+      ...actual.useDockAccessoryVisibility(options),
+      editorView: dockFixture.view,
+      editorVisible: dockFixture.view !== null,
+    }),
+  };
+});
 vi.mock("./useDockAccessoryBridge.js", () => ({ useDockAccessoryBridge: vi.fn() }));
 
 function wrapper({ children }) {
@@ -61,6 +80,8 @@ function wrapper({ children }) {
 
 describe("DockAccessoriesProvider", () => {
   beforeEach(() => {
+    dockFixture.docked = false;
+    dockFixture.view = null;
     localStorage.clear();
     stubMatchMedia();
     settingsStore.reset();
@@ -97,6 +118,43 @@ describe("DockAccessoriesProvider", () => {
       result.current.navigation.showDockToolbar({ expectedRevision: null, expectedUiGeneration: 0 })
     ).rejects.toMatchObject({ reason: "surfaceUnavailable" });
     expect(result.current.navigation.inspectUi().surfaces).toEqual([]);
+  });
+
+  it("resets Dock Views only with confirmation from the armed editor session", async () => {
+    dockFixture.docked = true;
+    dockFixture.view = "views";
+    const { rerender } = renderHook(() => useDockAccessories(), { wrapper });
+    const bridge = () => vi.mocked(useDockAccessoryBridge).mock.lastCall[0];
+    const action = (type, payload) => bridge().onAction({ surface: "dock-editor", type, payload });
+    const oldSession = bridge().editorState.session;
+    await act(async () => {
+      action("set-dock-surface-opacity", { value: 35 });
+      action("arm-view-reset", { session: oldSession, armed: true });
+    });
+    expect(bridge().editorState.dockViewResetArmed).toBe(true);
+
+    dockFixture.view = null;
+    rerender();
+    dockFixture.view = "views";
+    rerender();
+    const session = bridge().editorState.session;
+    expect(session).not.toBe(oldSession);
+    await act(async () => {
+      action("arm-view-reset", { session: oldSession, armed: true });
+      action("reset-dock-view", { session });
+    });
+    expect(bridge().editorState.dockSurfaceOpacity).toBe(35);
+    expect(bridge().editorState.dockViewResetArmed).toBe(false);
+
+    await act(async () => {
+      action("arm-view-reset", { session, armed: true });
+      action("reset-dock-view", { session: oldSession });
+    });
+    expect(bridge().editorState.dockSurfaceOpacity).toBe(35);
+    expect(bridge().editorState.dockViewResetArmed).toBe(true);
+    await act(async () => action("reset-dock-view", { session }));
+    expect(bridge().editorState.dockSurfaceOpacity).toBe(100);
+    expect(bridge().editorState.dockViewResetArmed).toBe(false);
   });
 
   it.each([

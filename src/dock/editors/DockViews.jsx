@@ -26,9 +26,10 @@ export function DockViews({ state, onAction }) {
           isDefault={!state.canResetDockView}
           confirmation={{
             armed: state.dockViewResetArmed === true,
-            setArmed: (armed) => onAction("arm-view-reset", { armed }),
+            setArmed: (armed) => onAction("arm-view-reset", { armed, session: state.session }),
+            dismissOnConfirm: false,
           }}
-          onReset={() => onAction("reset-dock-view")}
+          onReset={() => onAction("reset-dock-view", { session: state.session })}
         />
       }
     >

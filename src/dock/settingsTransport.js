@@ -82,7 +82,7 @@ export const SETTINGS_ACTIONS = Object.freeze({
     "toggle",
     "toggleInputChannel",
     "toggleOutput",
-    "setRoute",
+    "setRoutes",
     "setFormat",
   ],
   feedback: [
@@ -218,6 +218,7 @@ const NO_ARGUMENT = new Set([
 const TWO_ARGUMENTS = new Set([
   "onConfirm",
   "toggleInputChannel",
+  "setRoutes",
   "setChannelLabelToken",
   "setShortcutAccelerator",
   "setShortcutGlobal",
@@ -231,13 +232,7 @@ const TWO_ARGUMENTS = new Set([
 export function settingsActionArguments(name, args) {
   const selected = args.slice(
     0,
-    NO_ARGUMENT.has(name)
-      ? 0
-      : TWO_ARGUMENTS.has(name)
-        ? 2
-        : name === "onPaletteColor" || name === "setRoute"
-          ? 3
-          : 1
+    NO_ARGUMENT.has(name) ? 0 : TWO_ARGUMENTS.has(name) ? 2 : name === "onPaletteColor" ? 3 : 1
   );
   // JSON omits undefined properties. A blank Profile threshold must still explicitly clear
   // the old value when it reaches the shared business function.
