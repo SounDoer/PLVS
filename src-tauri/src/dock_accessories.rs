@@ -592,6 +592,12 @@ pub fn set_dock_settings_window<R: tauri::Runtime>(
     )
   };
   set_rect(&settings, rect)?;
+  if surface == DOCK_AUTHORING_LABEL {
+    AUTHORING_PLACEMENT
+      .lock()
+      .unwrap_or_else(|error| error.into_inner())
+      .record_applied(rect, preview);
+  }
   show_or_hide(&settings, true, true)?;
   if focus {
     focus_window(&settings)?;
@@ -747,7 +753,7 @@ struct AuthoringPlacement {
 
 impl AuthoringPlacement {
   fn observe_position(&mut self, position: (i32, i32)) {
-    // Only a move away from the last requested position overrides default Dock anchoring.
+    // Only a move away from the last applied position overrides default Dock anchoring.
     // Preview moves are temporary and must leave the base editor position intact.
     if !self.preview
       && self
@@ -759,7 +765,7 @@ impl AuthoringPlacement {
   }
 
   fn place(
-    &mut self,
+    &self,
     mut rect: WindowBounds,
     monitor: MonitorRect,
     height: u32,
@@ -787,9 +793,12 @@ impl AuthoringPlacement {
       monitor.y,
       monitor.y + monitor.height.saturating_sub(rect.height) as i32,
     );
+    rect
+  }
+
+  fn record_applied(&mut self, rect: WindowBounds, preview: bool) {
     self.applied_position = Some((rect.x, rect.y));
     self.preview = preview;
-    rect
   }
 }
 
@@ -945,10 +954,42 @@ mod authoring_height_tests {
         }
         assert!(rect.y >= monitor.y);
         assert!(rect.y + rect.height as i32 <= monitor.y + monitor.height as i32);
+        placement.record_applied(rect, false);
         placement.observe_position((rect.x, rect.y));
         assert!(placement.moved_position.is_none());
       }
     }
+  }
+
+  #[test]
+  fn failed_authoring_resize_does_not_convert_toolbar_anchoring_to_a_manual_move() {
+    let monitor = authoring_test_monitor();
+    let strip = WindowBounds {
+      x: monitor.x,
+      y: 1050,
+      width: monitor.width,
+      height: 150,
+      is_maximized: false,
+    };
+    let edge = DockEdge::Bottom;
+    let default = settings_window_bounds(monitor, strip, edge, 1.25, 400.0, 310);
+    let mut placement = AuthoringPlacement {
+      applied_position: None,
+      moved_position: None,
+      preview: false,
+    };
+    placement.record_applied(default, false);
+
+    let taller = settings_window_bounds(monitor, strip, edge, 1.25, 400.0, 500);
+    let attempted = placement.place(taller, monitor, 500, Some(default), false);
+    assert_ne!(attempted.y, default.y);
+    // Native positioning failed. The editor is still at its previous coordinates.
+    placement.observe_position((default.x, default.y));
+    assert!(placement.moved_position.is_none());
+    assert_eq!(
+      placement.place(taller, monitor, 500, Some(default), false),
+      taller
+    );
   }
 
   #[test]
@@ -968,6 +1009,7 @@ mod authoring_height_tests {
     };
     placement.observe_position((-1100, 530));
     let editor = placement.place(default, monitor, 310, None, false);
+    placement.record_applied(editor, false);
     assert_eq!((editor.x, editor.y, editor.height), (-1100, 530, 310));
 
     let expanded = placement.place(
@@ -981,6 +1023,7 @@ mod authoring_height_tests {
       true,
     );
     assert_eq!((expanded.x, expanded.y), (-1225, 410));
+    placement.record_applied(expanded, true);
     placement.observe_position((-1050, 310));
     let restored = placement.place(default, monitor, 310, Some(expanded), false);
     assert_eq!(restored, editor);
