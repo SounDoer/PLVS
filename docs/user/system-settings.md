@@ -667,8 +667,8 @@ The Tray offers the same: **Hardware Display** turns the screen on or off and sh
 with several Workbenches each one's controls include **Show on Hardware Display**, marked on the
 Workbench the screen shows.
 
-The setting is shared by every Workbench and travels with **Complete Setup**; on another computer,
-choose the screen again under **Display**.
+The setting is shared by every Workbench on this computer. After importing **Complete Setup** on
+another computer, set up its screen under **Hardware Display**.
 
 ## Licenses
 

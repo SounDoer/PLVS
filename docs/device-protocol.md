@@ -583,9 +583,8 @@ the Spectrogram's.
 Action: `0` request id, `1` action: 1 start Live, 2 stop Live, 3 Clear, 4 return to Live.
 
 The display's Header follows the desktop transport: one primary button whose action follows the
-state (START, STOP, or LIVE in a Snapshot) plus CLEAR. The desktop enters a Snapshot from a
-history chart, and the display has none yet, so it shows a Snapshot entered on the computer and
-offers LIVE to leave it.
+state (START, STOP, or LIVE in a Snapshot) plus CLEAR. Use a history chart on the desktop to
+enter a Snapshot. The display mirrors that Snapshot and offers LIVE to leave it.
 
 PLVS runs actions through the same transport functions as the desktop Header. Each button does
 only what it means in the current state and is otherwise refused with a reason: the desktop's
