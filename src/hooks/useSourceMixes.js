@@ -135,7 +135,11 @@ export function useSourceMixes({
     });
   }
 
-  async function save({ throwOnError = false, referenceRoles = undefined } = {}) {
+  async function save({
+    throwOnError = false,
+    referenceRoles = undefined,
+    output = draft?.output,
+  } = {}) {
     if (writing.current || !draft || !canSaveSourceMix(draft)) return;
     writing.current = true;
     setSaving(true);
@@ -159,7 +163,7 @@ export function useSourceMixes({
         name: sourceMixName(draft),
         members: draft.members,
         ...(Object.keys(applicationRoles).length && { applicationRoles }),
-        ...(draft.output && { output: draft.output }),
+        ...(output && { output }),
         ...(mixInputs(draft).length && { inputs: mixInputs(draft) }),
         format: draft.format ?? "follow",
         autoVersion: MIX_AUTO_VERSION,

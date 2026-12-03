@@ -214,7 +214,11 @@ export function SourceMixEditor({
     };
   };
   const saveDraft = (throwOnError = false) =>
-    save({ throwOnError, referenceRoles: followFormat.fallback ? undefined : followFormat.roles });
+    save({
+      throwOnError,
+      referenceRoles: followFormat.fallback ? undefined : followFormat.roles,
+      output: routingDraft.output,
+    });
   const [draftVersion, setDraftVersion] = useState(() => ({ draft, generation: 0 }));
   if (draftVersion.draft !== draft)
     setDraftVersion({ draft, generation: draftVersion.generation + 1 });

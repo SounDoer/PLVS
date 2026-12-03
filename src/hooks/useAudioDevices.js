@@ -239,10 +239,17 @@ export function useAudioDevices({
       assertStableLifecycle();
       if (snapshotRef.current.requestedId === nextId) return unchanged();
 
+      if (options.persistBeforePublish) {
+        userPreviewRef.current = selectionSequence;
+        try {
+          return await commitCaptureDevice(nextId, { ...options, selectionSequence });
+        } finally {
+          if (userPreviewRef.current === selectionSequence) userPreviewRef.current = null;
+        }
+      }
+
       const restart =
-        !options.persistBeforePublish &&
-        liveLifecycleRef.current === "running" &&
-        beginDeviceRestartForControl
+        liveLifecycleRef.current === "running" && beginDeviceRestartForControl
           ? beginDeviceRestartForControl()
           : null;
       const restartSettlement = restart

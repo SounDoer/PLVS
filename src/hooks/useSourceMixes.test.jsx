@@ -85,6 +85,36 @@ it("does not select the active Mix again when saving a rename", async () => {
   expect(onSelect).not.toHaveBeenCalled();
 });
 
+it("persists the explicit output roles used in the preview for an unavailable-device restart", async () => {
+  const output = {
+    id: `lb-${"b".repeat(32)}`,
+    label: "Speakers",
+    roles: ["L", "R"],
+    referenceRoles: ["L", "R"],
+  };
+  const saved = {
+    ...mix,
+    members: [],
+    output,
+    format: "follow",
+    routes: { [output.id]: { L: "Ls" } },
+  };
+  store.read.mockReturnValue({ list: [saved] });
+  const { result } = mount([], saved.id);
+  act(() => result.current.open(saved));
+  const latest = ["L", "R", "C", "LFE", "Ls", "Rs"];
+  await act(async () => {
+    await result.current.save({
+      referenceRoles: latest,
+      output: { ...output, roles: latest, referenceRoles: latest },
+    });
+  });
+  const restarted = store.read().list[0];
+  const routing = compileMixRouting(restarted, [], null);
+  expect(routing.roles).toEqual(latest);
+  expect(routing.routes[output.id][0]).toEqual([[4, 1]]);
+});
+
 it("keeps the new Mix preview ID and retries selection without duplicating the saved Mix", async () => {
   const onSelect = vi.fn().mockRejectedValueOnce(new Error("disk full"));
   const onError = vi.fn();
