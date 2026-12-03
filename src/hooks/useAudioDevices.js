@@ -90,6 +90,8 @@ export function useAudioDevices({
   /** @type {{ current: Promise<ReturnType<typeof normalizeCaptureApplications>> | null }} */
   const applicationRefreshInFlightRef = useRef(null);
   const migrationSequenceRef = useRef(0);
+  const [legacyMigrationPaused, setLegacyMigrationPausedState] = useState(false);
+  const legacyMigrationPausedRef = useRef(false);
   const selectionSequenceRef = useRef(0);
   const userPreviewRef = useRef(null);
   const savingSourceRef = useRef(false);
@@ -112,6 +114,24 @@ export function useAudioDevices({
       publish(updater(snapshotRef.current));
     },
     [publish]
+  );
+
+  const setLegacyMigrationPaused = useCallback(
+    (/** @type {boolean} */ paused) => {
+      if (legacyMigrationPausedRef.current === paused) return;
+      legacyMigrationPausedRef.current = paused;
+      setLegacyMigrationPausedState(paused);
+      const { migrationState, requestedId } = snapshotRef.current;
+      if (
+        paused &&
+        migrationState?.state === "migrating" &&
+        migrationState.requestedId === requestedId
+      ) {
+        // Invalidate unresolved discovery and preview without rolling back a committed selection.
+        updateSnapshot((current) => ({ ...current, migrationState: null }));
+      }
+    },
+    [updateSnapshot]
   );
 
   const commitCaptureDevice = useCallback(
@@ -432,6 +452,7 @@ export function useAudioDevices({
 
   useEffect(() => {
     if (!isTauri() || !snapshot.inventoryReady || snapshot.requestedId === "default") return;
+    if (legacyMigrationPaused || legacyMigrationPausedRef.current) return;
     // Application IDs are stable identities rather than device endpoints. Preserve an application
     // selection while it is not running so the same selection can rebind to its next PID.
     if (/^app-[0-9a-f]{32}$/.test(snapshot.requestedId) || isSourceMixId(snapshot.requestedId))
@@ -482,7 +503,7 @@ export function useAudioDevices({
         finishUnresolved();
       }
     }, finishUnresolved);
-  }, [selectCaptureDevice, snapshot, updateSnapshot]);
+  }, [legacyMigrationPaused, selectCaptureDevice, snapshot, updateSnapshot]);
 
   const audioDevices = useMemo(
     () =>
@@ -510,6 +531,7 @@ export function useAudioDevices({
     selectCaptureDevice,
     commitCaptureDevice,
     retryCaptureDevicePersistence,
+    setLegacyMigrationPaused,
     previewSelection,
     refreshInventory,
     refreshCaptureApplications,

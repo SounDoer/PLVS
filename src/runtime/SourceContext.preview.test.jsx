@@ -14,6 +14,7 @@ const data = vi.hoisted(() => ({
   defaultOutputFormatSig: "2:48000",
   select: vi.fn(),
   selectMix: vi.fn(),
+  pauseLegacyMigration: vi.fn(),
   refresh: vi.fn(),
   beginRestart: vi.fn(),
   beginSelection: vi.fn(),
@@ -40,6 +41,7 @@ vi.mock("../hooks/useAudioDevices.js", () => ({
       captureApplications: data.applications,
       captureDeviceId: data.requestedId,
       selectCaptureDevice: data.select,
+      setLegacyMigrationPaused: data.pauseLegacyMigration,
       defaultOutputFormatSig: data.defaultOutputFormatSig,
       defaultOutputReference: data.defaultOutputReference,
       defaultOutputLabel: "Speakers",
@@ -97,6 +99,19 @@ it("previews an unsaved Mix, holds its last valid routing, and restores the orig
   expect(result.current.captureRuntimeDeviceId).toBe("default");
   expect(result.current.mixPreviewActive).toBe(false);
   expect(data.select).not.toHaveBeenCalled();
+});
+
+it("pauses legacy Source migration while a Mix draft is open, even without a valid preview", () => {
+  data.pauseLegacyMigration.mockClear();
+  const { result, rerender } = renderHook(() => useSource(), { wrapper });
+  data.draft = { ...newMix, members: [] };
+  rerender();
+  expect(result.current.mixPreviewActive).toBe(false);
+  expect(data.pauseLegacyMigration).toHaveBeenLastCalledWith(true);
+
+  data.draft = null;
+  rerender();
+  expect(data.pauseLegacyMigration.mock.calls).toEqual([[false], [true], [false]]);
 });
 
 it("discards an unroutable App preview when the default capture layout becomes Stereo", () => {

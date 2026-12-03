@@ -117,6 +117,7 @@ export function SourceProvider({ children }) {
     captureApplications,
     captureDeviceId,
     selectCaptureDevice,
+    setLegacyMigrationPaused,
     defaultOutputFormatSig,
     defaultOutputReference,
     defaultOutputLabel,
@@ -249,7 +250,8 @@ export function SourceProvider({ children }) {
   useLayoutEffect(() => {
     mixPreviewRef.current = mixPreviewActive;
     mixEditorOpenRef.current = editingMix;
-  }, [mixPreviewActive, editingMix]);
+    setLegacyMigrationPaused(editingMix);
+  }, [mixPreviewActive, editingMix, setLegacyMigrationPaused]);
   const captureRuntimeDeviceId = previewSignature ? draftId : captureDeviceId;
   const selectionIsMix = isSourceMixId(captureRuntimeDeviceId);
   const routingSignature = previewSignature || (savedPlan && JSON.stringify(savedPlan));

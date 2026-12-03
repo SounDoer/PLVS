@@ -589,6 +589,46 @@ describe("useAudioDevices", () => {
     expect(mocks.saveCaptureDeviceId).toHaveBeenCalledExactlyOnceWith(CAP);
   });
 
+  it("defers legacy device discovery while a Mix draft is open", async () => {
+    mocks.readCaptureDeviceIdFromLocalStorage.mockReturnValue("in:0");
+    mocks.loadCaptureDeviceId.mockResolvedValue("in:0");
+    const { result } = renderHook(() => useAudioDevices());
+    await waitFor(() => expect(result.current.snapshot.migrationState?.state).toBe("failed"));
+
+    act(() => result.current.setLegacyMigrationPaused(true));
+    mocks.migrateCaptureDeviceId.mockResolvedValue(CAP);
+    await act(async () => mocks.deviceListHandler([device(CAP, "Recovered Mic")]));
+    expect(result.current.captureDeviceId).toBe("in:0");
+    expect(mocks.migrateCaptureDeviceId).toHaveBeenCalledTimes(1);
+    expect(mocks.saveCaptureDeviceId).not.toHaveBeenCalled();
+
+    act(() => result.current.setLegacyMigrationPaused(false));
+    await waitFor(() => expect(result.current.captureDeviceId).toBe(CAP));
+    expect(mocks.saveCaptureDeviceId).toHaveBeenCalledExactlyOnceWith(CAP);
+  });
+
+  it("discards an in-flight legacy device preview when a Mix draft opens", async () => {
+    const preview = deferred();
+    mocks.readCaptureDeviceIdFromLocalStorage.mockReturnValue("in:0");
+    mocks.loadCaptureDeviceId.mockResolvedValue("in:0");
+    mocks.migrateCaptureDeviceId.mockResolvedValue(CAP);
+    mocks.previewAudioDevice.mockImplementation(async (id) =>
+      id === CAP ? preview.promise : { label: "Speakers", sampleRateHz: 48_000, channels: 2 }
+    );
+    const { result } = renderHook(() => useAudioDevices());
+    await waitFor(() => expect(mocks.previewAudioDevice).toHaveBeenCalledWith(CAP));
+
+    act(() => result.current.setLegacyMigrationPaused(true));
+    await act(async () => preview.resolve({ label: "Mic", sampleRateHz: 48_000, channels: 2 }));
+    expect(result.current.captureDeviceId).toBe("in:0");
+    expect(mocks.saveCaptureDeviceId).not.toHaveBeenCalled();
+
+    act(() => result.current.setLegacyMigrationPaused(false));
+    await waitFor(() => expect(result.current.captureDeviceId).toBe(CAP));
+    expect(mocks.migrateCaptureDeviceId).toHaveBeenCalledTimes(2);
+    expect(mocks.saveCaptureDeviceId).toHaveBeenCalledExactlyOnceWith(CAP);
+  });
+
   it("gives a pending explicit choice priority over legacy migration", async () => {
     const preview = deferred();
     mocks.readCaptureDeviceIdFromLocalStorage.mockReturnValue("in:0");

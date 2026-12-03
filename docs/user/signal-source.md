@@ -182,6 +182,8 @@ alters the source or target layout and invalidates that preview, Live returns to
 for the current Workbench and continues measuring the same capture when the preview already matches.
 Switching between different capture configurations starts a new measurement.
 Finish editing the Mix before choosing another Source.
+If PLVS finds a replacement for an older saved Source identifier, it waits until the Mix editor
+closes before changing the selected Source.
 
 If the selected input is already audible through the selected output or an application in the
 Mix, PLVS counts that input twice. If one source goes away, capture can continue with the others while
