@@ -98,13 +98,14 @@ fn a_new_additional_workbench_hydrates_stopped_with_automatic_selected() {
     std::process::id()
   ));
   let catalog = WorkspaceCatalog::open(&root).expect("open workspace catalog");
-  let workspace_id = catalog
+  let (_, session) = catalog
     .allocate_blank_workbench()
     .expect("allocate additional workbench");
 
-  let hydrated = hydrate_workspace(&root, &workspace_id).expect("hydrate additional workbench");
+  let hydrated = session.hydrate().expect("hydrate additional workbench");
 
   assert_eq!(hydrated.capture_device_id, json!("default"));
+  drop(session);
   let _ = std::fs::remove_dir_all(root);
 }
 
@@ -115,16 +116,17 @@ fn an_untouched_empty_profile_library_is_left_for_the_frontend_to_seed() {
     std::process::id()
   ));
   let catalog = WorkspaceCatalog::open(&root).expect("open workspace catalog");
-  let workspace_id = catalog
+  let (_, session) = catalog
     .allocate_blank_workbench()
     .expect("allocate additional workbench");
 
-  let hydrated = hydrate_workspace(&root, &workspace_id).expect("hydrate additional workbench");
+  let hydrated = session.hydrate().expect("hydrate additional workbench");
 
   // No `profiles` array is the frontend's first-run signal to seed the starter profile.
   assert!(hydrated.settings["loudnessProfiles"]
     .get("profiles")
     .is_none());
+  drop(session);
   let _ = std::fs::remove_dir_all(root);
 }
 

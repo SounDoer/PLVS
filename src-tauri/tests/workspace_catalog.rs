@@ -10,8 +10,8 @@ fn new_catalog_allocates_workspaces_in_restore_order() {
   let catalog = WorkspaceCatalog::open(root.path()).unwrap();
   assert!(catalog.restore_set().unwrap().is_empty());
 
-  let first = catalog.allocate_blank_workbench().unwrap();
-  let second = catalog.allocate_blank_workbench().unwrap();
+  let (first, _) = catalog.allocate_blank_workbench().unwrap();
+  let (second, _) = catalog.allocate_blank_workbench().unwrap();
   assert_ne!(first, second);
   assert!(first.starts_with("workspace-"));
   assert!(second.starts_with("workspace-"));
@@ -31,7 +31,7 @@ fn simultaneous_secondary_launches_receive_distinct_workspaces() {
       let barrier = barrier.clone();
       std::thread::spawn(move || {
         barrier.wait();
-        catalog.allocate_blank_workbench().unwrap()
+        catalog.allocate_blank_workbench().unwrap().0
       })
     })
     .collect();

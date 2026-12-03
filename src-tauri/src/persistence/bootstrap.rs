@@ -79,9 +79,7 @@ pub fn open_ordinary_launch_workspace(
       return Ok((workspace_id, session));
     }
   }
-  let workspace_id = catalog.allocate_blank_workbench()?;
-  let session = WorkspacePersistenceSession::open(identity_root, &workspace_id)?;
-  Ok((workspace_id, session))
+  catalog.allocate_blank_workbench()
 }
 
 #[cfg(test)]

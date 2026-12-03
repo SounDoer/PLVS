@@ -31,6 +31,23 @@ pub struct WorkspaceLease {
 }
 
 impl WorkspaceStore {
+  pub(super) fn reserve_new_directory(&self) -> Result<bool, String> {
+    let directory = self
+      .state_path
+      .parent()
+      .expect("workspace state has a directory");
+    let root = directory.parent().expect("workspace directory has a root");
+    fs::create_dir_all(root)
+      .map_err(|error| format!("Unable to create Workbench storage: {error}"))?;
+    match fs::create_dir(directory) {
+      Ok(()) => Ok(true),
+      Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+      Err(error) => Err(format!(
+        "Unable to reserve new Workbench directory: {error}"
+      )),
+    }
+  }
+
   /// For an unpublished allocation or a committed retirement with no writer.
   pub(super) fn remove_directory(&self) -> std::io::Result<()> {
     let directory = self

@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::TransactionBehavior;
 
-use super::{LibraryRepository, WorkspaceStore};
+use super::{LibraryRepository, WorkspacePersistenceSession, WorkspaceStore};
 
 #[derive(Debug, Clone)]
 pub struct WorkspaceCatalog {
@@ -39,57 +39,62 @@ impl WorkspaceCatalog {
     Ok(restore_set)
   }
 
-  pub fn allocate_blank_workbench(&self) -> Result<String, String> {
-    let mut connection = self
-      .repository
-      .connection()
-      .map_err(|error| error.to_string())?;
-    let transaction = connection
-      .transaction_with_behavior(TransactionBehavior::Immediate)
-      .map_err(|error| format!("Unable to lock workspace restore set: {error}"))?;
-    let workspace_id = loop {
+  pub fn allocate_blank_workbench(&self) -> Result<(String, WorkspacePersistenceSession), String> {
+    let saved_workspaces = self.restore_set()?;
+    let (workspace_id, store) = loop {
       let candidate = format!("workspace-{}", random_uuid()?);
-      let exists = transaction
-        .query_row(
-          "SELECT EXISTS(SELECT 1 FROM workspace_restore_set WHERE workspace_id = ?1)",
-          [&candidate],
-          |row| row.get::<_, bool>(0),
-        )
-        .map_err(|error| format!("Unable to check workspace identity: {error}"))?;
-      let directory_exists = self
-        .identity_root
-        .join("workspaces")
-        .join(&candidate)
-        .try_exists()
-        .map_err(|error| format!("Unable to check Workspace directory: {error}"))?;
-      if !exists && !directory_exists {
-        break candidate;
+      if saved_workspaces.contains(&candidate) {
+        continue;
+      }
+      let store = WorkspaceStore::open(&self.identity_root, &candidate)?;
+      if store.reserve_new_directory()? {
+        break (candidate, store);
       }
     };
-    transaction
-      .execute(
-        "INSERT INTO workspace_restore_set (workspace_id, position)
+    let opening = (|| {
+      store.save(&serde_json::json!({}))?;
+      let session = WorkspacePersistenceSession::open(&self.identity_root, &workspace_id)?;
+      let mut connection = self
+        .repository
+        .connection()
+        .map_err(|error| error.to_string())?;
+      let transaction = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|error| format!("Unable to lock workspace restore set: {error}"))?;
+      transaction
+        .execute(
+          "INSERT INTO workspace_restore_set (workspace_id, position)
          SELECT ?1, COALESCE(MAX(position) + 1, 0) FROM workspace_restore_set",
-        [&workspace_id],
-      )
-      .map_err(|error| format!("Unable to add workspace to restore set: {error}"))?;
-    transaction
-      .execute(
-        "UPDATE workspace_registry_state SET revision = revision + 1 WHERE singleton = 1",
-        [],
-      )
-      .map_err(|error| format!("Unable to advance workspace registry revision: {error}"))?;
-    let store = WorkspaceStore::open(&self.identity_root, &workspace_id)?;
-    if let Err(error) = store.save(&serde_json::json!({})) {
-      if let Err(cleanup_error) = store.remove_directory() {
-        log::warn!("Unable to clean failed Workbench allocation: {cleanup_error}");
+          [&workspace_id],
+        )
+        .map_err(|error| format!("Unable to add workspace to restore set: {error}"))?;
+      transaction
+        .execute(
+          "UPDATE workspace_registry_state SET revision = revision + 1 WHERE singleton = 1",
+          [],
+        )
+        .map_err(|error| format!("Unable to advance workspace registry revision: {error}"))?;
+      transaction
+        .commit()
+        .map_err(|error| format!("Unable to commit workspace allocation: {error}"))?;
+      Ok::<_, String>(session)
+    })();
+    match opening {
+      Ok(session) => Ok((workspace_id, session)),
+      Err(error) => {
+        // A session is dropped before cleanup. On an uncertain database error, keep its files
+        // unless the catalog confirms that the Workspace was never published.
+        if self
+          .restore_set()
+          .is_ok_and(|ids| !ids.contains(&workspace_id))
+        {
+          if let Err(cleanup_error) = store.remove_directory() {
+            log::warn!("Unable to clean failed Workbench allocation: {cleanup_error}");
+          }
+        }
+        Err(error)
       }
-      return Err(error);
     }
-    transaction
-      .commit()
-      .map_err(|error| format!("Unable to commit workspace allocation: {error}"))?;
-    Ok(workspace_id)
   }
 
   // Legacy migration is the only path that creates a Workspace with this reserved old ID.
@@ -227,12 +232,34 @@ mod tests {
   }
 
   #[test]
+  fn rejected_catalog_write_cleans_the_prepared_workspace() {
+    let root = tempfile::tempdir().unwrap();
+    let catalog = WorkspaceCatalog::open(root.path()).unwrap();
+    catalog
+      .repository
+      .connection()
+      .unwrap()
+      .execute_batch(
+        "CREATE TRIGGER reject_new_workbench BEFORE INSERT ON workspace_restore_set
+       BEGIN SELECT RAISE(ABORT, 'test rejected the allocation'); END;",
+      )
+      .unwrap();
+    let error = catalog.allocate_blank_workbench().unwrap_err();
+    assert!(error.contains("test rejected the allocation"));
+    assert!(catalog.restore_set().unwrap().is_empty());
+    assert!(std::fs::read_dir(root.path().join("workspaces"))
+      .unwrap()
+      .next()
+      .is_none());
+  }
+
+  #[test]
   fn retires_legacy_default_and_keeps_the_last_live_workspace() {
     let root = tempfile::tempdir().unwrap();
     let catalog = WorkspaceCatalog::open(root.path()).unwrap();
     catalog.register_migrated_workspace("default").unwrap();
-    let first = catalog.allocate_blank_workbench().unwrap();
-    let last = catalog.allocate_blank_workbench().unwrap();
+    let (first, _) = catalog.allocate_blank_workbench().unwrap();
+    let (last, _) = catalog.allocate_blank_workbench().unwrap();
     let old = WorkspaceStore::open(root.path(), "default").unwrap();
     old.save(&serde_json::json!({"oldLayout": true})).unwrap();
     let orphan = WorkspaceStore::open(root.path(), "old-untracked").unwrap();
@@ -257,13 +284,13 @@ mod tests {
   fn repeated_individual_quits_leave_only_the_saved_workbench_directory() {
     let root = tempfile::tempdir().unwrap();
     let catalog = WorkspaceCatalog::open(root.path()).unwrap();
-    let remaining = catalog.allocate_blank_workbench().unwrap();
+    let (remaining, _) = catalog.allocate_blank_workbench().unwrap();
     WorkspaceStore::open(root.path(), &remaining)
       .unwrap()
       .save(&serde_json::json!({"keep": true}))
       .unwrap();
     for _ in 0..19 {
-      let id = catalog.allocate_blank_workbench().unwrap();
+      let (id, _) = catalog.allocate_blank_workbench().unwrap();
       WorkspaceStore::open(root.path(), &id)
         .unwrap()
         .save(&serde_json::json!({"keep": false}))
