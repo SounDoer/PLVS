@@ -3,8 +3,8 @@
   "version": "0.28.0",
   "baselineTag": "v0.27.2",
   "baselineRevision": "e362fd576c7c0e2e6e91a43ae4c3fced88114172",
-  "candidateRevision": "bd7864b2e01b77e480310b570acc13971cab6912",
-  "contentSha256": "86cfc8e1c1bfb653fce0ff2470c6214f2b4f0ec7f521248c00fb17c8087f9109",
+  "candidateRevision": "7344b5e254b80d9e4de383590c8380ff279c67c0",
+  "contentSha256": "418ac1eab402584c723225115158cf26f69685125783db80f9f890853c85e51a",
   "websiteSourceSha": "bbe6392e4244cd86deb5735d86f8e8220f6b4bca",
   "reviews": {
     "userGuide": {
@@ -13,7 +13,7 @@
       "evidence": [
         "Compared docs/user/panels.md and workspace.md with SpatialScopePanel.jsx, shared_spectral_engine.rs, dockLayout.js, and dock_accessories.rs. Reviewed the contours, detected and manual speaker directions, camera and display controls, six-panel Dock default, window placement, and the separate reset commands.",
         "Compared docs/user/signal-source.md, system-settings.md and cli.md with the three native application-capture implementations, SourceContext.jsx, useAudioDevices.js, and the Dock editor. Checked saved roles, compatible reconnects, legacy Source migration after the editor closes, and the shared Mix and warning controls.",
-        "Reviewed d18d71b9 and its tests for applying both stereo routes in one owner action, binding Dock View Settings confirmation to the active editor session, and exposing Spatial Scope target bindings. The Guide describes the paired route preview and the existing two-step reset. Reviewed the native geometry corrections through bd7864b2, which preserve toolbar anchoring when a resize fails, including when it partially moves the editor. Successful window placement remains as documented."
+        "Reviewed d18d71b9 and its tests for applying both stereo routes in one owner action, binding Dock View Settings confirmation to the active editor session, and exposing Spatial Scope target bindings. The Guide describes the paired route preview and the existing two-step reset. Reviewed the native geometry corrections through 7344b5e2, which preserve toolbar anchoring and preview centering when a resize is only partially applied. Successful window placement remains as documented."
       ]
     },
     "readme": {
@@ -28,7 +28,7 @@
       "rationale": "The site updates the Guide, Catalogue compatibility, downloads, and homepage images. The data-handling review supports retaining the existing policy.",
       "evidence": [
         "Compared live v0.27.2 publication and site source ba26b80053552f98162330c136e969c1246adfd1 with the reviewed candidate. Exported the 0.28.0 inputs and verified the build of 38 pages and 55 tests. The Catalogue passes the immutable history check for all 30 listings and its tracked contents match the previously checked candidate c26a4f85.",
-        "Reviewed PLVS data handling from e362fd576c7c0e2e6e91a43ae4c3fced88114172 through bd7864b2e01b77e480310b570acc13971cab6912. The native capture changes resolve audio routing and application metadata locally. Source IDs and saved application speaker roles use local Workspace and Library storage. Spatial Scope keeps bounded visual history and appears in existing user-initiated report and local Agent Control paths. Silero v6.3 remains on-device. The final Dock guard, binding, and resize corrections operate on existing local state and add no data flow.",
+        "Reviewed PLVS data handling from e362fd576c7c0e2e6e91a43ae4c3fced88114172 through 7344b5e254b80d9e4de383590c8380ff279c67c0. The native capture changes resolve audio routing and application metadata locally. Source IDs and saved application speaker roles use local Workspace and Library storage. Spatial Scope keeps bounded visual history and appears in existing user-initiated report and local Agent Control paths. Silero v6.3 remains on-device. The final Dock guard, binding, and resize corrections operate on existing local state and add no data flow.",
         "Checked submission, consent, recipient, retention, and deletion paths and the site changes. The site hero archive workflow checks deployment metadata and public artwork only. No feedback, crash submission, updater endpoint, or newsletter integration changed. The live policy source matches the text effective 2026-11-25 and the policy check passed."
       ]
     },
