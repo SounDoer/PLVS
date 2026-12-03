@@ -591,13 +591,18 @@ pub fn set_dock_settings_window<R: tauri::Runtime>(
       (800.0 * webview_scale).round() as u32,
     )
   };
-  set_rect(&settings, rect)?;
+  let geometry_result = set_rect(&settings, rect);
   if surface == DOCK_AUTHORING_LABEL {
-    AUTHORING_PLACEMENT
+    let mut placement = AUTHORING_PLACEMENT
       .lock()
-      .unwrap_or_else(|error| error.into_inner())
-      .record_applied(rect, preview);
+      .unwrap_or_else(|error| error.into_inner());
+    if geometry_result.is_ok() {
+      placement.record_applied(rect, preview);
+    } else {
+      placement.record_failed();
+    }
   }
+  geometry_result?;
   show_or_hide(&settings, true, true)?;
   if focus {
     focus_window(&settings)?;
@@ -800,6 +805,12 @@ impl AuthoringPlacement {
     self.applied_position = Some((rect.x, rect.y));
     self.preview = preview;
   }
+
+  fn record_failed(&mut self) {
+    // A platform can move the window before a later native call fails. Wait for a confirmed
+    // position before detecting another drag. Keep any manual position already observed.
+    self.applied_position = None;
+  }
 }
 
 static AUTHORING_PLACEMENT: Mutex<AuthoringPlacement> = Mutex::new(AuthoringPlacement {
@@ -983,13 +994,16 @@ mod authoring_height_tests {
     let taller = settings_window_bounds(monitor, strip, edge, 1.25, 400.0, 500);
     let attempted = placement.place(taller, monitor, 500, Some(default), false);
     assert_ne!(attempted.y, default.y);
-    // Native positioning failed. The editor is still at its previous coordinates.
-    placement.observe_position((default.x, default.y));
-    assert!(placement.moved_position.is_none());
-    assert_eq!(
-      placement.place(taller, monitor, 500, Some(default), false),
-      taller
-    );
+    for observed in [default, attempted] {
+      placement.record_applied(default, false);
+      placement.record_failed();
+      placement.observe_position((observed.x, observed.y));
+      assert!(placement.moved_position.is_none());
+      assert_eq!(
+        placement.place(taller, monitor, 500, Some(observed), false),
+        taller
+      );
+    }
   }
 
   #[test]
