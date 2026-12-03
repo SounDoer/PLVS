@@ -117,21 +117,24 @@ side resumes a previous connection.
 | 11  | maxMessage     | uint         | `65536`, bytes of the longest message it joins from Parts; absent if it cannot                                             |
 | 12  | body           | [uint, uint] | `[784, 416]`, the panel area below the Header, in pixels                                                                   |
 | 13  | gap            | uint         | `4`, pixels between panels                                                                                                 |
-| 14  | insets         | map          | `{"chart": [40, 34, 12, 22], …}`, from a panel's frame to its plot: left, top, right, bottom                               |
+| 14  | insets         | map          | `{"chart": [40, 8, 12, 22], …}`, from a panel's frame to its plot: left, top, right, bottom                                |
 | 15  | label          | [uint, uint] | `[7, 14]`, about a character's width and a line's height of the axis labels                                                |
 | 16  | link           | [uint, uint] | `[200000, 12000]`, bytes a second PLVS may send, and bytes at once after a quiet spell                                     |
 | 17  | modulePanels   | map          | `{"spectrogram": 4, …}`, panels of one module it draws, where fewer than maxPanels                                         |
 | 18  | moduleChannels | map          | `{"waveform": 16}`, channels a module draws; absent means `{"waveform": 8}`                                                |
+| 19  | insetsBare     | map          | `{"chart": [8, 8, 8, 8], …}`, the insets while Config's `axes` is false; absent if it always draws axes                    |
 
 The display reports its own resolution and layout limits, and PLVS checks its layout against them
 rather than assuming any one display. A display that omits keys 7, 9 or 10 is taken to allow 8
 panels, 16 nodes and 4 children per split.
 
-Keys 12 to 18 are the geometry, link budget and module limits PLVS prepares content for
+Keys 12 to 19 are the geometry, link budget and module limits PLVS prepares content for
 (`src/deviceLink/deviceDisplay.js`, `link.rs`). Insets are keyed `chart` (Loudness, Spectrum, Stereo
 Map, Spectrogram and Waveform), `meterVertical` and `meterHorizontal` (the Level Meter by its bars'
 direction; PLVS uses only the insets along the bars). Firmware that omits any of these is taken to
-have the values shown, except that `modulePanels` then limits nothing. A module's panels beyond
+have the values shown, except that `modulePanels` then limits nothing and older firmware's insets
+were `[40, 34, 12, 22]`, `[40, 34, 12, 28]` and `[36, 34, 12, 24]` (a title above the plot). PLVS
+sizes content with `insetsBare` in place of `insets` while it sends `axes` false. A module's panels beyond
 `modulePanels` keep their place in the layout and carry a `message` (Config) instead of content. PLVS
 never sends slower than 20,000 bytes a second nor allows a burst below 12,000 bytes, which a frame
 and the room left for other panels need.
@@ -159,6 +162,7 @@ where one exists.
 | 4   | channels    | [text]  | Channel labels in order                                                                    |
 | 5   | notice      | text    | Optional short Header notice                                                               |
 | 6   | layoutError | text    | Sent instead of a layout the display cannot show; the display explains it below the Header |
+| 7   | axes        | bool    | False while the Workbench hides axes and labels (Hide Axes & Labels); absent means true    |
 
 Theme roles and the desktop colour PLVS resolves for each: `background` (`--background`), `panel`
 (`--card`), `text` (`--foreground`), `mutedText` (`--muted-foreground`), `accent` (`--primary`),
@@ -171,9 +175,14 @@ defaults for missing roles.
 Layout node: `{"panel": <id>}` or `{"split": "row" | "column", "ratios": [float…], "children":
 [node…]}`. Panel: `{"id": uint, "module": text, "title": text, "controls": map}`, and optionally `"message": text`, shown in place of the
 content. `module` is the
-PLVS module id. A panel of a module the display does not draw keeps its place and shows its title
-with "Not available on this display yet", so the proportions still match the desktop. A panel too
-small for its content shows only its title, as the desktop clips a small panel.
+PLVS module id. The display shows no panel titles: the plot takes their room, as the desktop's
+Hide Panel Headers does. A panel of a module the display does not draw keeps its place and shows
+"Not available on this display yet", so the proportions still match the desktop.
+
+With `axes` false the display hides what the desktop's Hide Axes & Labels hides: tick and axis
+labels, channel names beside meters and lanes, and Spatial Scope's speaker names. Readings, Stats
+metric names, Peak Labels, the correlation rail and the grid stay. The plot takes the labels' room
+(`insetsBare`).
 
 Level Meter controls:
 
@@ -466,7 +475,7 @@ Spatial Scope data: the desktop panel's own scene (`spatialScopeScene`, `spatial
 PLVS projects Top or 3D with the panel's camera and the display only draws. Points are 4 bytes each,
 x then y as little-endian uint16 over the panel's 100-unit plot square: `0` its left or top edge,
 `65534` the other; `65535, 65535` is an absent point. The plot square's side is
-`min(width − 8, height − insets.chart[1] − 4)`, centred below the title.
+`min(width − 8, height − insets.chart[1] − 4)`, centred below the top inset.
 
 Each frame:
 

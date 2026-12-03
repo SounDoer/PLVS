@@ -75,6 +75,9 @@ pub struct Hello {
   pub gap: Option<u64>,
   /// From a panel's frame to its plot (left, top, right, bottom), by kind of panel.
   pub insets: BTreeMap<String, [u64; 4]>,
+  /// The same with the Config's `axes` off (Hide Axes & Labels); absent from firmware that
+  /// always shows them.
+  pub insets_bare: BTreeMap<String, [u64; 4]>,
   /// Axis labels: a character's width and a line's height, in pixels.
   pub label: Option<[u64; 2]>,
   /// What the link may send: bytes a second, and bytes at once.
@@ -128,6 +131,10 @@ pub enum Outgoing {
     /// Set instead of a layout when the display cannot show this one.
     #[serde(default)]
     layout_error: Option<String>,
+    /// Whether panels show their axes and labels (the desktop's Hide Axes & Labels off). Absent
+    /// means shown, as firmware from before it draws them.
+    #[serde(default)]
+    axes: Option<bool>,
   },
   State {
     generation: u32,
@@ -356,6 +363,7 @@ impl Outgoing {
         channels,
         notice,
         layout_error,
+        axes,
       } => {
         let theme = Value::Map(
           theme
@@ -376,6 +384,9 @@ impl Outgoing {
         }
         if let Some(error) = layout_error {
           body.push((6, Value::Text(error.clone())));
+        }
+        if let Some(axes) = axes {
+          body.push((7, Value::Bool(*axes)));
         }
         (kind::CONFIG, int_map(body))
       }
@@ -621,6 +632,7 @@ pub fn parse_hello(body: &Value) -> Hello {
     body: uints(field(body, 12)),
     gap: uint(field(body, 13)),
     insets: text_map(field(body, 14), uints::<4>).unwrap_or_default(),
+    insets_bare: text_map(field(body, 19), uints::<4>).unwrap_or_default(),
     label: uints(field(body, 15)),
     link: uints(field(body, 16)),
     module_panels: text_map(field(body, 17), uint),
@@ -923,12 +935,17 @@ mod tests {
         Value::Map(vec![entry("waveform", int(4)), entry("bad", Value::Null)]),
       ),
       (18, Value::Map(vec![entry("waveform", int(8))])),
+      (19, Value::Map(vec![entry("chart", ints(&[8, 8, 8, 8]))])),
     ]));
     assert_eq!(parsed.body, Some([784, 416]));
     assert_eq!(parsed.gap, Some(4));
     assert_eq!(
       parsed.insets,
       BTreeMap::from([("chart".to_owned(), [40, 34, 12, 22])])
+    );
+    assert_eq!(
+      parsed.insets_bare,
+      BTreeMap::from([("chart".to_owned(), [8, 8, 8, 8])])
     );
     assert_eq!(parsed.label, Some([7, 14]));
     assert_eq!(parsed.link, Some([200_000, 12_000]));
@@ -963,7 +980,8 @@ mod tests {
     assert_eq!(parsed.max_channels, None);
     // Firmware from before it reported its geometry.
     assert_eq!((parsed.body, parsed.gap, parsed.link), (None, None, None));
-    assert!(parsed.insets.is_empty() && parsed.module_panels.is_none());
+    assert!(parsed.insets.is_empty() && parsed.insets_bare.is_empty());
+    assert!(parsed.module_panels.is_none());
     let status = |pairs| parse_device_status(&int_map(pairs)).config_revision;
     assert_eq!(status(vec![(0, int(1)), (5, int(7))]), Some(7));
     assert_eq!(status(vec![(0, int(1))]), None);

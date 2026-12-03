@@ -71,6 +71,8 @@ function messages() {
       layout: result,
       getControls: () => ({}),
       frameSizes: "error" in result ? null : deviceFrameSizes(result.layout),
+      // Hide Axes & Labels on, in the second.
+      axes: revision !== 2,
     });
 
   const spectrum = { spectrumMaxMode: "off" };

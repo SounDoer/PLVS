@@ -7,11 +7,13 @@
 
 /**
  * @typedef {[number, number, number, number]} Insets left, top, right, bottom
+ * @typedef {{ chart: Insets, meterVertical: Insets, meterHorizontal: Insets }} PanelInsets
  * @typedef {{
  *   limits: { maxPanels: number, maxNodes: number, maxChildren: number, maxChannels: number },
  *   body: { width: number, height: number },
  *   gap: number,
- *   insets: { chart: Insets, meterVertical: Insets, meterHorizontal: Insets },
+ *   insets: PanelInsets,
+ *   insetsBare: PanelInsets | null,
  *   label: { charWidth: number, lineHeight: number },
  *   modulePanels: Record<string, number>,
  *   moduleChannels: Record<string, number>,
@@ -29,6 +31,8 @@ export const DEFAULT_DISPLAY = Object.freeze({
     meterVertical: /** @type {Insets} */ ([40, 34, 12, 28]),
     meterHorizontal: /** @type {Insets} */ ([36, 34, 12, 24]),
   }),
+  /** The insets with axes and labels hidden; null where the display always draws them. */
+  insetsBare: null,
   label: Object.freeze({ charWidth: 7, lineHeight: 14 }),
   /** Panels of one module it draws, where fewer than `maxPanels`. */
   modulePanels: Object.freeze({}),
@@ -60,6 +64,9 @@ export function displayFromHello(hello) {
   const body = size(hello?.body);
   const label = size(hello?.label);
   const inset = (key) => insets(hello?.insets?.[key]) ?? base.insets[key];
+  const bare = ["chart", "meterVertical", "meterHorizontal"].map((key) =>
+    insets(hello?.insetsBare?.[key])
+  );
   return {
     limits: {
       maxPanels: limit("maxPanels"),
@@ -74,10 +81,24 @@ export function displayFromHello(hello) {
       meterVertical: inset("meterVertical"),
       meterHorizontal: inset("meterHorizontal"),
     },
+    insetsBare: bare.every(Boolean)
+      ? { chart: bare[0], meterVertical: bare[1], meterHorizontal: bare[2] }
+      : null,
     label: label ? { charWidth: label[0], lineHeight: label[1] } : base.label,
     modulePanels: counts(hello?.modulePanels, base.modulePanels),
     moduleChannels: counts(hello?.moduleChannels, base.moduleChannels),
   };
+}
+
+/**
+ * The display as it draws with the Workbench's Hide Axes & Labels: without them, panels whose
+ * display can hide them give the labels' space to the plot.
+ * @param {DeviceDisplay} display
+ * @param {boolean} axes false while axes and labels are hidden
+ * @returns {DeviceDisplay}
+ */
+export function displayWithAxes(display, axes) {
+  return axes || !display.insetsBare ? display : { ...display, insets: display.insetsBare };
 }
 
 /** Pixels an inset takes off a frame's width and height. */

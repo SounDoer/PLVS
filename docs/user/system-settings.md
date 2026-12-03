@@ -635,7 +635,8 @@ mark or focus it with the keyboard for help.
 by USB: currently a Waveshare ESP32-S3-Touch-LCD-5 running the PLVS display firmware. It is off
 until you turn it on, and PLVS remembers the choice. The screen mirrors that Workbench's main
 window layout, scaled to the screen's proportions, along with its transport, Snapshot and Theme;
-the screen reports its own size, so the same layout fits any screen.
+the screen reports its own size, so the same layout fits any screen. The screen shows no panel
+headers, and it follows the Workbench's **Hide Axes & Labels** in Views.
 
 With the switch on, **Display** chooses which screen to use and **Status** shows the connection:
 

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { deviceAxisTicks, deviceChartPlot, deviceTimeExtent } from "./deviceAxisTicks.js";
-import { DEFAULT_DISPLAY, displayChannels, displayFromHello } from "./deviceDisplay.js";
+import {
+  DEFAULT_DISPLAY,
+  displayChannels,
+  displayFromHello,
+  displayWithAxes,
+} from "./deviceDisplay.js";
 
 describe("displayFromHello", () => {
   it("takes what the display reports", () => {
@@ -40,11 +45,33 @@ describe("displayFromHello", () => {
         body: [0, 416],
         gap: -1,
         insets: { chart: [1, 2, 3] },
+        insetsBare: { chart: [8, 8, 8, 8] },
         label: "7x14",
         modulePanels: null,
         moduleChannels: null,
       })
     ).toEqual(DEFAULT_DISPLAY);
+  });
+
+  it("gives the labels' space to the plot while the Workbench hides axes and labels", () => {
+    const bare = [8, 8, 8, 8];
+    const display = displayFromHello({
+      insets: { chart: [50, 40, 10, 30] },
+      insetsBare: { chart: bare, meterVertical: bare, meterHorizontal: [4, 8, 8, 8] },
+    });
+    expect(displayWithAxes(display, true)).toBe(display);
+    const hidden = displayWithAxes(display, false);
+    expect(hidden.insets).toEqual({
+      chart: bare,
+      meterVertical: bare,
+      meterHorizontal: [4, 8, 8, 8],
+    });
+    expect(deviceChartPlot({ width: 300, height: 200 }, hidden)).toEqual({
+      width: 284,
+      height: 184,
+    });
+    // A display that always draws them keeps its insets.
+    expect(displayWithAxes(DEFAULT_DISPLAY, false)).toBe(DEFAULT_DISPLAY);
   });
 
   it("drives the axis lengths and how close labels may stand", () => {

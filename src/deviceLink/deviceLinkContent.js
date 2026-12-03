@@ -219,7 +219,8 @@ export function loudnessDeviceControls(
  *   historyColors?: boolean,
  *   selectionColors?: { spectrogram?: string | null, waveform?: string | null },
  *   notice?: string | null,
- * }} input
+ *   axes?: boolean,
+ * }} input `axes` false while the Workbench hides axes and labels
  */
 export function buildDeviceConfig({
   revision,
@@ -242,6 +243,7 @@ export function buildDeviceConfig({
   historyColors = false,
   selectionColors = {},
   notice = null,
+  axes = true,
 }) {
   const resolveColor = historyColors ? historyColorResolver(resolveLive) : resolveLive;
   const theme = Object.fromEntries(
@@ -253,6 +255,7 @@ export function buildDeviceConfig({
     theme,
     channels: channelLabels.slice(0, display.limits.maxChannels),
     notice,
+    axes,
   };
   if ("error" in layout) {
     return { ...base, layout: null, panels: [], layoutError: layout.error };

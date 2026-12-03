@@ -12,7 +12,12 @@ import { MODULE_CATALOG } from "../workspace/moduleCatalog.js";
 import { getPanelControls } from "../workspace/panelControlInstances.js";
 import { useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
 import { deviceChartPlot, deviceTimeExtent } from "./deviceAxisTicks.js";
-import { DEFAULT_DISPLAY, displayChannels, displayFromHello } from "./deviceDisplay.js";
+import {
+  DEFAULT_DISPLAY,
+  displayChannels,
+  displayFromHello,
+  displayWithAxes,
+} from "./deviceDisplay.js";
 import { buildDeviceLayout, deviceFrameSizes } from "./deviceLayout.js";
 import { isTauri } from "../ipc/env.js";
 import { ownWorkspaceId, rememberConnectedDisplay } from "./hardwareDisplayStore.js";
@@ -78,6 +83,9 @@ import {
   selectWaveformCanvasColors,
 } from "../theme/themeCanvasSelectors.js";
 import { useResolvedTheme } from "../theme/useResolvedTheme.js";
+import { useWindowChrome } from "../hooks/WindowChromeContext.jsx";
+import { useAppSettings } from "../settings/SettingsContext.jsx";
+import { normalizePanelPresentation } from "../lib/panelPresentation.js";
 import { createThemeColorResolver } from "./themeColor.js";
 
 /** Rounds below 60 Measures a second; the device redraws at about 30 fps anyway. */
@@ -145,7 +153,9 @@ export function DeviceLinkBridge() {
   // Spatial Scope's Theme roles without a CSS variable, as its panel reads them.
   const spatialScopeRoleColors = useResolvedTheme(selectSpatialScopeRoleColors);
 
-  // What the display reported of itself: its limits, geometry and what each module draws.
+  // What the display reported of itself: its limits, geometry and what each module draws; and that
+  // as it draws now, with the Workbench's Hide Axes & Labels (set with every Config).
+  const helloDisplayRef = useRef(DEFAULT_DISPLAY);
   const displayRef = useRef(DEFAULT_DISPLAY);
   const enabledRef = useRef(false);
   const connectedRef = useRef(false);
@@ -221,9 +231,16 @@ export function DeviceLinkBridge() {
       ? histSourceList.length - 1 - selectedFileIndex
       : Math.max(0, Math.round(selectedOffset / HIST_SAMPLE_SEC));
 
+  // The display follows the Workbench's Hide Axes & Labels; it shows no panel headers at all.
+  const { view: chromeView } = useWindowChrome();
+  const { focusView } = useAppSettings();
+  const axes = !normalizePanelPresentation(chromeView?.panelPresentation, focusView).workspace
+    .hideAxesAndLabels;
+
   // Latest values for the event listener, which outlives renders.
   const latest = useRef(null);
   latest.current = {
+    axes,
     generation,
     displayAudio,
     histSourceList,
@@ -293,6 +310,7 @@ export function DeviceLinkBridge() {
     if (!live()) return;
     const now = latest.current;
     configRevisionRef.current += 1;
+    displayRef.current = displayWithAxes(helloDisplayRef.current, now.axes);
     const remPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     // Proportions are computed in the current window's pixel space, where pinned panels live.
     const layout = buildDeviceLayout({
@@ -332,6 +350,7 @@ export function DeviceLinkBridge() {
       snapshot: now.snapshotActive,
       historyColors: now.historyColors,
       selectionColors: now.selectionColors,
+      axes: now.axes,
     });
     layoutKeysRef.current = new Map(
       config.panels.map(({ id, controls }) => {
@@ -666,7 +685,7 @@ export function DeviceLinkBridge() {
           // Remembers the only display present, so PLVS connects only to it from now on.
           rememberConnectedDisplay(event.hello);
           // The display reports its own sizes and limits; PLVS does not assume this test board's.
-          displayRef.current = displayFromHello(event.hello);
+          helloDisplayRef.current = displayFromHello(event.hello);
           // A new connection starts from the full configuration and state (decision 6).
           sendConfig();
           sendState();
@@ -773,6 +792,7 @@ export function DeviceLinkBridge() {
     profileDocument,
     labelsKey,
     axisTicksVersion,
+    axes,
   ]);
 
   // One Measure per displayed frame, at most about 60 a second, and any new history rows.

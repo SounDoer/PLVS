@@ -575,6 +575,10 @@ fn every_message_the_frontend_builds_reaches_the_display() {
     assert!(!sent.is_empty(), "{name} reached nobody");
     assert!(sent.iter().all(|m| m.kind == expected), "{name}");
     match name {
+      "config" => {
+        let axes = field(&sent[0].body, 7).and_then(|v| v.as_bool());
+        assert_eq!(axes, json["axes"].as_bool(), "Hide Axes & Labels");
+      }
       "panelRows" => {
         let wanted: Vec<_> = json["seqs"].as_array().unwrap().iter().collect();
         assert_eq!(
