@@ -67,6 +67,12 @@ import {
   createPolarStates,
 } from "./deviceVectorscope.js";
 import {
+  buildDeviceSpatialScope,
+  buildDeviceSpatialScopeScene,
+  createSpatialScopeScenes,
+} from "./deviceSpatialScope.js";
+import {
+  selectSpatialScopeRoleColors,
   selectSpectrogramCanvasTheme,
   selectStereoMapCanvasColors,
   selectWaveformCanvasColors,
@@ -136,6 +142,8 @@ export function DeviceLinkBridge() {
   const waveformThemeColors = useResolvedTheme(selectWaveformCanvasColors);
   // The Spectrogram's intensity palette, as its panel resolves it.
   const spectrogramTheme = useResolvedTheme(selectSpectrogramCanvasTheme);
+  // Spatial Scope's Theme roles without a CSS variable, as its panel reads them.
+  const spatialScopeRoleColors = useResolvedTheme(selectSpatialScopeRoleColors);
 
   // What the display reported of itself: its limits, geometry and what each module draws.
   const displayRef = useRef(DEFAULT_DISPLAY);
@@ -166,6 +174,7 @@ export function DeviceLinkBridge() {
   const spectrogramStreamsRef = useRef(createSpectrogramStreams());
   const waveformStreamsRef = useRef(createWaveformStreams());
   const stereoMapHoldsRef = useRef(createStereoMapHolds());
+  const spatialScopeScenesRef = useRef(createSpatialScopeScenes());
   const levelMeterTrackersRef = useRef(createLevelMeterTrackers());
   const lastLevelMetersAtRef = useRef(0);
   /** @type {import("react").MutableRefObject<ReturnType<typeof setTimeout> | null>} */
@@ -220,6 +229,7 @@ export function DeviceLinkBridge() {
     histSourceList,
     // What the panels resolve their channels against (useEffectiveChannelControls).
     stereoMapThemeColors,
+    spatialScopeRoleColors,
     waveformThemeColors: historyColors
       ? {
           ...waveformThemeColors,
@@ -316,6 +326,7 @@ export function DeviceLinkBridge() {
       stereoMapGridColor: now.stereoMapThemeColors?.grid ?? null,
       stereoMapHoldColor: now.stereoMapThemeColors?.primary ?? null,
       waveformCentroidColor: now.waveformThemeColors?.centroid ?? null,
+      spatialScopeRoleColors: now.spatialScopeRoleColors,
       snapshot: now.snapshotActive,
       historyColors: now.historyColors,
       selectionColors: now.selectionColors,
@@ -574,6 +585,25 @@ export function DeviceLinkBridge() {
         if (message) send(message);
         continue;
       }
+      if (moduleId === "spatial-scope") {
+        const input = {
+          generation: now.generation,
+          panel: id,
+          panelControls: getPanelControls(now.workspace, panelId),
+          rmsDb: now.displayAudio?.rmsDb,
+          peakLabelContext: now.channelTopology.peakLabelContext,
+          display: displayRef.current,
+        };
+        const scene = buildDeviceSpatialScopeScene({
+          ...input,
+          size: frameSizesRef.current.get(id),
+          scenes: spatialScopeScenesRef.current,
+          nowMs: at,
+        });
+        if (scene) send(scene);
+        send(buildDeviceSpatialScope(input));
+        continue;
+      }
       if (moduleId !== "spectrum") continue;
       const size = frameSizesRef.current.get(id) ?? { width: 0, height: 0 };
       const message = buildDeviceSpectrum({
@@ -638,6 +668,7 @@ export function DeviceLinkBridge() {
           spectrogramStreamsRef.current = createSpectrogramStreams();
           waveformStreamsRef.current = createWaveformStreams();
           stereoMapHoldsRef.current = createStereoMapHolds();
+          spatialScopeScenesRef.current = createSpatialScopeScenes();
           sendHistory();
         } else if (["disconnected", "searching", "opened", "incompatible"].includes(event.state)) {
           connectedRef.current = false;

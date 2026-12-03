@@ -13,6 +13,7 @@ import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelCont
 import { deviceAxisTicks, deviceGrid } from "./deviceAxisTicks.js";
 import { DEFAULT_DISPLAY } from "./deviceDisplay.js";
 import { deviceHistoryWindow } from "./deviceHistoryWindow.js";
+import { spatialScopeDeviceControls } from "./deviceSpatialScope.js";
 import { spectrogramDeviceControls } from "./deviceSpectrogram.js";
 import { spectrumDeviceControls } from "./deviceSpectrum.js";
 import { stereoMapDeviceControls } from "./deviceStereoMap.js";
@@ -96,6 +97,7 @@ export const DEVICE_MODULES = Object.freeze(
     "vectorscope",
     "spectrogram",
     "waveform",
+    "spatial-scope",
   ])
 );
 
@@ -212,6 +214,7 @@ export function loudnessDeviceControls(
  *   stereoMapGridColor?: string | null,
  *   stereoMapHoldColor?: string | null,
  *   waveformCentroidColor?: string | null,
+ *   spatialScopeRoleColors?: { secondaryData?: string | null, grid?: string | null } | null,
  *   snapshot?: boolean,
  *   historyColors?: boolean,
  *   selectionColors?: { spectrogram?: string | null, waveform?: string | null },
@@ -234,6 +237,7 @@ export function buildDeviceConfig({
   stereoMapGridColor = null,
   stereoMapHoldColor = null,
   waveformCentroidColor = null,
+  spatialScopeRoleColors = null,
   snapshot = false,
   historyColors = false,
   selectionColors = {},
@@ -294,6 +298,8 @@ export function buildDeviceConfig({
         resolveColor,
         stereoMapHoldColor
       );
+    } else if (moduleId === "spatial-scope") {
+      controls = spatialScopeDeviceControls(resolveColor, snapshot, spatialScopeRoleColors);
     } else if (moduleId === "spectrum") {
       controls = spectrumDeviceControls(
         getControls(panelId),

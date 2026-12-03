@@ -13,6 +13,11 @@ import {
   buildDeviceMeasure,
   buildDeviceState,
 } from "./deviceLinkContent.js";
+import {
+  buildDeviceSpatialScope,
+  buildDeviceSpatialScopeScene,
+  createSpatialScopeScenes,
+} from "./deviceSpatialScope.js";
 import { buildDeviceSpectrogramRows, createSpectrogramStreams } from "./deviceSpectrogram.js";
 import { buildDeviceSpectrum, createSpectrumHolds } from "./deviceSpectrum.js";
 import { buildDeviceStereoMap } from "./deviceStereoMap.js";
@@ -30,7 +35,7 @@ const FIXTURE = "../../src-tauri/src/device_link/fixtures/messages.json";
 const generation = 3;
 
 function messages() {
-  const modules = [...DEVICE_MODULES, "spatial-scope", "waveform"];
+  const modules = [...DEVICE_MODULES, "waveform"];
   const layout = buildDeviceLayout({
     state: {
       tree: {
@@ -169,6 +174,23 @@ function messages() {
       channelCount: 2,
       streams: createWaveformStreams(),
       timeExtent: 100,
+    }),
+    buildDeviceSpatialScopeScene({
+      generation,
+      panel: 9,
+      panelControls: { spatialScopeView: "spatial" },
+      rmsDb: [-12, -18],
+      peakLabelContext: { detectedLabels: ["L", "R"] },
+      size: { width: 200, height: 160 },
+      scenes: createSpatialScopeScenes(),
+      nowMs: 0,
+    }),
+    buildDeviceSpatialScope({
+      generation,
+      panel: 9,
+      panelControls: { spatialScopeEnergyCenters: true },
+      rmsDb: [-12, -18],
+      peakLabelContext: { detectedLabels: ["L", "R"] },
     }),
     { type: "actionResult", request: 4, outcome: 1, message: "Already running" },
   ].map((message) => (message?.type === "panelRows" ? { ...message, epoch: 1 } : message));

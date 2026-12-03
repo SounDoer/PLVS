@@ -64,3 +64,11 @@ export const DEFAULT_WAVEFORM_CANVAS_COLORS = Object.freeze(
 export const DEFAULT_SPECTROGRAM_CANVAS_THEME = Object.freeze(
   selectSpectrogramCanvasTheme(FALLBACK_RESOLVED_THEME)
 );
+
+/** The Theme roles Spatial Scope draws with that have no CSS variable. */
+export function selectSpatialScopeRoleColors(resolved) {
+  return {
+    secondaryData: resolved.roles["core.secondaryData"],
+    grid: resolved.roles["data.grid"],
+  };
+}

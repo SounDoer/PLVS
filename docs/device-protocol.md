@@ -101,27 +101,27 @@ side resumes a previous connection.
 
 ### Hello
 
-| Key | Name           | Type         | Example                                                                                                   |
-| --- | -------------- | ------------ | --------------------------------------------------------------------------------------------------------- |
-| 0   | protocol       | uint         | `1`                                                                                                       |
-| 1   | firmware       | text         | `"0.4.0"`                                                                                                 |
-| 2   | model          | text         | `"waveshare-esp32-s3-touch-lcd-5"`                                                                        |
-| 3   | deviceId       | text         | `"94:A9:90:F3:F7:78"`, the USB serial number                                                              |
-| 4   | resolution     | [uint, uint] | `[800, 480]`                                                                                              |
-| 5   | modules        | [text]       | `["levelMeter", "stats", "loudness", "spectrum", "stereo-map", "vectorscope", "spectrogram", "waveform"]` |
-| 6   | maxChannels    | uint         | `16`                                                                                                      |
-| 7   | maxPanels      | uint         | `16`: more redraw too slowly to use (32 at 1-2 fps)                                                       |
-| 8   | frames         | [uint, uint] | Optional: frames received intact and damaged since boot                                                   |
-| 9   | maxNodes       | uint         | `64`, layout nodes, panels and splits together                                                            |
-| 10  | maxChildren    | uint         | `8`, children of one split                                                                                |
-| 11  | maxMessage     | uint         | `65536`, bytes of the longest message it joins from Parts; absent if it cannot                            |
-| 12  | body           | [uint, uint] | `[784, 416]`, the panel area below the Header, in pixels                                                  |
-| 13  | gap            | uint         | `4`, pixels between panels                                                                                |
-| 14  | insets         | map          | `{"chart": [40, 34, 12, 22], …}`, from a panel's frame to its plot: left, top, right, bottom              |
-| 15  | label          | [uint, uint] | `[7, 14]`, about a character's width and a line's height of the axis labels                               |
-| 16  | link           | [uint, uint] | `[200000, 12000]`, bytes a second PLVS may send, and bytes at once after a quiet spell                    |
-| 17  | modulePanels   | map          | `{"spectrogram": 4, …}`, panels of one module it draws, where fewer than maxPanels                        |
-| 18  | moduleChannels | map          | `{"waveform": 16}`, channels a module draws; absent means `{"waveform": 8}`                               |
+| Key | Name           | Type         | Example                                                                                                                    |
+| --- | -------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| 0   | protocol       | uint         | `1`                                                                                                                        |
+| 1   | firmware       | text         | `"0.4.0"`                                                                                                                  |
+| 2   | model          | text         | `"waveshare-esp32-s3-touch-lcd-5"`                                                                                         |
+| 3   | deviceId       | text         | `"94:A9:90:F3:F7:78"`, the USB serial number                                                                               |
+| 4   | resolution     | [uint, uint] | `[800, 480]`                                                                                                               |
+| 5   | modules        | [text]       | `["levelMeter", "stats", "loudness", "spectrum", "stereo-map", "vectorscope", "spectrogram", "waveform", "spatial-scope"]` |
+| 6   | maxChannels    | uint         | `16`                                                                                                                       |
+| 7   | maxPanels      | uint         | `16`: more redraw too slowly to use (32 at 1-2 fps)                                                                        |
+| 8   | frames         | [uint, uint] | Optional: frames received intact and damaged since boot                                                                    |
+| 9   | maxNodes       | uint         | `64`, layout nodes, panels and splits together                                                                             |
+| 10  | maxChildren    | uint         | `8`, children of one split                                                                                                 |
+| 11  | maxMessage     | uint         | `65536`, bytes of the longest message it joins from Parts; absent if it cannot                                             |
+| 12  | body           | [uint, uint] | `[784, 416]`, the panel area below the Header, in pixels                                                                   |
+| 13  | gap            | uint         | `4`, pixels between panels                                                                                                 |
+| 14  | insets         | map          | `{"chart": [40, 34, 12, 22], …}`, from a panel's frame to its plot: left, top, right, bottom                               |
+| 15  | label          | [uint, uint] | `[7, 14]`, about a character's width and a line's height of the axis labels                                                |
+| 16  | link           | [uint, uint] | `[200000, 12000]`, bytes a second PLVS may send, and bytes at once after a quiet spell                                     |
+| 17  | modulePanels   | map          | `{"spectrogram": 4, …}`, panels of one module it draws, where fewer than maxPanels                                         |
+| 18  | moduleChannels | map          | `{"waveform": 16}`, channels a module draws; absent means `{"waveform": 8}`                                                |
 
 The display reports its own resolution and layout limits, and PLVS checks its layout against them
 rather than assuming any one display. A display that omits keys 7, 9 or 10 is taken to allow 8
@@ -227,6 +227,11 @@ Stereo Map controls; each band's value and colour travel as PanelData:
 Vectorscope controls: `mode` (`lissajous`, `polarSample` or `polarLevel`) and `colors` {`trace`,
 `guides`, `correlationCritical`, `correlationWarning`, `correlationSafe`}, the trace's Snapshot
 variant in a Snapshot.
+
+Spatial Scope controls: `colors` {`primary`, `secondary`, `grid`, `axisLabel`}: the main and upper
+beds' colours (`--primary` and the Theme's `core.secondaryData`, the Snapshot variants in a
+Snapshot), the rings' (`data.grid`) and the labels'. The view, the camera and Energy Centers are in
+the geometry PLVS sends.
 
 Spectrogram controls; the rows themselves travel as PanelRows, the same rows in every mode:
 
@@ -454,6 +459,41 @@ the panel's functions and restart with the mode, the analysis key and the genera
 fills the fan from the centre through the 64 directions and strokes the hold. Polar Sample rows
 are sent once each, at most 18 per message; the display keeps recent rows and draws each row's
 dots at `1 − age / persistenceMs` opacity, age measured from the newest row, as the panel does.
+
+Spatial Scope data: the desktop panel's own scene (`spatialScopeScene`, `spatialScopeLabels`), so
+PLVS projects Top or 3D with the panel's camera and the display only draws. Points are 4 bytes each,
+x then y as little-endian uint16 over the panel's 100-unit plot square: `0` its left or top edge,
+`65534` the other; `65535, 65535` is an absent point. The plot square's side is
+`min(width − 8, height − insets.chart[1] − 4)`, centred below the title.
+
+Each frame:
+
+| Name      | Type  | Meaning                                                                             |
+| --------- | ----- | ----------------------------------------------------------------------------------- |
+| `tips`    | bytes | Each speaker's level along its spoke, in the scene's order (by azimuth)             |
+| `active`  | bytes | One per speaker: `1` when its level is above the display floor                      |
+| `hull`    | bytes | The main bed's convex outline through the active tips; absent with no bed           |
+| `hullB`   | bytes | The upper bed's outline; absent without upper speakers                              |
+| `centres` | bytes | The two beds' energy centres, either absent; the key absent with Energy Centers off |
+
+The fixed parts travel in PanelData of their own, as Stereo Map's Max Hold does: when they change
+(speakers, view or camera), checked at most 10 times a second, and repeated every second.
+
+| Name        | Type   | Meaning                                                             |
+| ----------- | ------ | ------------------------------------------------------------------- |
+| `ring`      | bytes  | The main ring, 96 points                                            |
+| `ringB`     | bytes  | The upper ring in 3D with upper speakers; absent otherwise          |
+| `spokes`    | bytes  | Each speaker's spoke end on its ring                                |
+| `upper`     | bytes  | One per speaker: `1` for an upper-bed speaker                       |
+| `centre`    | bytes  | The listening position                                              |
+| `labelText` | [text] | Each speaker's label                                                |
+| `labelPos`  | bytes  | Each label's centre, placed for the display's font (`label`, Hello) |
+
+The display draws the rings, a dashed spoke from each tip to its end and a solid one up to an active
+tip, each bed's outline (a dot or a segment with one or two active speakers) in its colour, the
+main bed's centre as a disc and the upper bed's as a ring, all 1 px without anti-aliasing. PLVS
+sends `message` instead when the source has no readings, a speaker's direction is unknown, or there
+are more speakers than `moduleChannels["spatial-scope"]`, else `maxChannels`.
 
 ### PanelRows
 
