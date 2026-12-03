@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.28.0] - 2026-12-02
+## [0.28.0] - 2026-12-03
 
 ### Added
 
@@ -22,13 +22,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Spectrum uses the full plot height for its level range.
 - The Windows and macOS tray menus fit their visible items. Panel header actions and tooltips
   are more consistent, and Live, Dock, and preset notices explain what happened and how to recover.
+- Application capture and Live Mixes use the speaker roles available from each platform's capture
+  path. Saved routes for inactive channels apply again when those channels return.
+- Open a saved Mix from another Source to audition it during Live capture. Save selects the Mix
+  and preserves the measurement when the preview matches. Cancel returns to the previous Source.
+- Dismiss individual measurement warnings or clear a measurement affected by dropped audio from
+  Status in the main window and Dock.
 - The optional on-device Silero dialogue detector is now v6.3.
 
 ### Fixed
 
 - Fixed a Windows deadlock that could occur when enumerating application sources for a Live Mix.
+- Live Mixes retain their saved routing through compatible application and output changes. Linux
+  standalone application capture keeps the previous measurement while waiting for a usable layout.
+- Spatial Scope uses known speaker directions when channel labels change and uses the manually
+  selected layout when the source directions are unknown.
 - Spectrum Max Hold responds to hover on visible contours, including at the plot edges.
 - The tray Source submenu stays open when it moves to fit available space.
+- Fixed repeated Dock geometry updates during Settings interaction.
 
 ## [0.27.2] - 2026-11-29
 
