@@ -89,11 +89,12 @@ function retainMixReference(mix, references, outputs, defaultReference) {
     },
   };
   const resolved = resolveMixFormat({ ...selection, format: "follow" }, outputs, defaultReference);
+  const referenceRoles = resolved.fallback ? selection.referenceRoles : resolved.roles;
   references.set(outputId, {
-    referenceRoles: resolved.fallback ? previous?.referenceRoles : resolved.roles,
+    referenceRoles,
     outputRoles: selection.output?.roles,
   });
-  return selection;
+  return { ...selection, referenceRoles };
 }
 
 /** The capture source: the device inventory, the selection, and the labels derived from it. */
@@ -158,7 +159,7 @@ export function SourceProvider({ children }) {
     supported: isTauri() && (isWindows() || isMacOS() || isLinux()) && usesTransactionalPersistence,
     selectedId: captureDeviceId,
     onSelect: async (id) => {
-      clearNotice();
+      if (id !== captureDeviceId) clearNotice();
       // The editor owns the running preview until the saved Source is durable.
       const result = await selectCaptureDevice(id, { persistBeforePublish: true });
       if (result.requestedId !== id) throw new Error("The Workbench Source changed during Save.");
@@ -204,7 +205,7 @@ export function SourceProvider({ children }) {
       original: draft.original,
       references:
         draft.original && saved?.key === mixReferenceKey(draft.original)
-          ? saved.references
+          ? new Map(saved.references)
           : new Map(),
     };
   }

@@ -297,6 +297,64 @@ it("discards an earlier output observation when the Library changes and restores
   expect(result.current.mixRouting.roles).toEqual(stereo);
 });
 
+it("keeps the last valid preview through a missing output observation and an invalid draft", () => {
+  const inputs = [{ id: `cap-${"a".repeat(32)}`, label: "Input", channels: [0] }];
+  const surround = ["L", "R", "C", "LFE", "Ls", "Rs"];
+  const saved = {
+    id: previewId,
+    name: "Input Mix",
+    format: "follow",
+    members: [],
+    inputs,
+    referenceRoles: ["L", "R"],
+  };
+  data.list = [saved];
+  data.draft = { ...saved, original: saved };
+  data.defaultOutputReference = { referenceRoles: surround };
+  const { result, rerender } = renderHook(() => useSource(), { wrapper });
+  expect(result.current.mixRouting.roles).toEqual(surround);
+  const { captureFormatSignature } = result.current;
+  data.defaultOutputReference = null;
+  rerender();
+  data.draft = { ...data.draft, inputs: [] };
+  rerender();
+  expect(result.current.mixPreviewActive).toBe(true);
+  expect(result.current.captureFormatSignature).toBe(captureFormatSignature);
+});
+
+it("does not carry a cancelled draft's output observations into the next edit", () => {
+  const stereo = ["L", "R"];
+  const surround = ["L", "R", "C", "LFE", "Ls", "Rs"];
+  const inputs = [{ id: `cap-${"a".repeat(32)}`, label: "Input", channels: [0] }];
+  const output = {
+    id: `lb-${"a".repeat(32)}`,
+    label: "Speakers",
+    roles: stereo,
+    referenceRoles: stereo,
+  };
+  const saved = {
+    id: previewId,
+    name: "Output Mix",
+    format: "follow",
+    members: [],
+    inputs,
+    output,
+    referenceRoles: stereo,
+  };
+  data.list = [saved];
+  data.draft = { ...saved, original: saved, output: null };
+  data.defaultOutputReference = { referenceRoles: surround };
+  const { result, rerender } = renderHook(() => useSource(), { wrapper });
+  expect(result.current.mixRouting.roles).toEqual(surround);
+
+  data.draft = null;
+  data.defaultOutputReference = null;
+  rerender();
+  data.draft = { ...saved, original: saved, output: null };
+  rerender();
+  expect(result.current.mixRouting.roles).toEqual(stereo);
+});
+
 it("keeps the most recent explicit output layout when that device disappears during preview", () => {
   const surround = ["L", "R", "C", "LFE", "Ls", "Rs"];
   const output = {

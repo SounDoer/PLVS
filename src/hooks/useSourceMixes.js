@@ -178,22 +178,20 @@ export function useSourceMixes({
       const saved = read();
       setList(saved);
       // Keep the preview in place until the Workbench has selected the saved Mix.
-      if (selectedId !== mix.id) {
-        try {
-          await onSelect(mix.id);
-        } catch (error) {
-          // The Library write succeeded. A retry must update that record, even for a new Mix.
-          setDraft({
-            ...draft,
-            ...mix,
-            inputs: mixInputs(mix),
-            original: saved.find(({ id }) => id === mix.id),
-          });
-          throw new Error(
-            `The Mix was saved, but selecting it failed: ${error instanceof Error ? error.message : error}`,
-            { cause: error }
-          );
-        }
+      try {
+        await onSelect(mix.id);
+      } catch (error) {
+        // The Library write succeeded. A retry must update that record, even for a new Mix.
+        setDraft({
+          ...draft,
+          ...mix,
+          inputs: mixInputs(mix),
+          original: saved.find(({ id }) => id === mix.id),
+        });
+        throw new Error(
+          `The Mix was saved, but selecting it failed: ${error instanceof Error ? error.message : error}`,
+          { cause: error }
+        );
       }
       setDraft(null);
       return mix;

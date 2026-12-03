@@ -71,7 +71,7 @@ it("persists an inactive Mix before selecting it and keeps its draft open throug
   expect(result.current.draft).toBeNull();
 });
 
-it("does not select the active Mix again when saving a rename", async () => {
+it("confirms the active Source preference when saving a rename", async () => {
   const onSelect = vi.fn();
   const saved = { ...mix, referenceRoles: ["L", "R"] };
   store.read.mockReturnValue({ list: [saved] });
@@ -82,7 +82,7 @@ it("does not select the active Mix again when saving a rename", async () => {
     await result.current.save();
   });
   expect(store.read().list[0]).toMatchObject({ name: "Renamed Mix", referenceRoles: ["L", "R"] });
-  expect(onSelect).not.toHaveBeenCalled();
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith(saved.id);
 });
 
 it("persists the explicit output roles used in the preview for an unavailable-device restart", async () => {
