@@ -103,6 +103,12 @@ describe("useAudioDevices", () => {
           selection = result.current.selectCaptureDevice(id, { persistBeforePublish: true });
         });
         expect(mocks.saveCaptureDeviceId).toHaveBeenCalledExactlyOnceWith(id);
+        await expect(result.current.selectCaptureDevice("default")).rejects.toMatchObject({
+          code: "transitionInProgress",
+        });
+        await expect(result.current.commitCaptureDevice("default")).rejects.toMatchObject({
+          code: "transitionInProgress",
+        });
         mocks.migrateCaptureDeviceId.mockResolvedValue(LB);
         await act(async () => mocks.deviceListHandler([device(LB, "Speakers", true)]));
         await waitFor(() => expect(mocks.migrateCaptureDeviceId).toHaveBeenCalledWith(CAP));

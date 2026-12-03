@@ -15,6 +15,7 @@ const data = vi.hoisted(() => ({
   select: vi.fn(),
   selectMix: vi.fn(),
   refresh: vi.fn(),
+  beginRestart: vi.fn(),
 }));
 
 vi.mock("../ipc/env.js", () => ({ isTauri: () => true }));
@@ -44,7 +45,12 @@ vi.mock("../hooks/useAudioDevices.js", () => ({
   }),
 }));
 vi.mock("./MeterRuntimeContext.jsx", () => ({
-  useMeterRuntime: () => ({ sourceMode: "live", running: true, liveLifecycle: "running" }),
+  useMeterRuntime: () => ({
+    sourceMode: "live",
+    running: true,
+    liveLifecycle: "running",
+    beginDeviceRestartForControl: data.beginRestart,
+  }),
   useMeterDisplayState: () => ({ clearNotice: vi.fn(), raiseNotice: vi.fn() }),
 }));
 
@@ -63,6 +69,7 @@ beforeEach(() => {
   data.defaultOutputReference = null;
   data.defaultOutputFormatSig = "2:48000";
   data.select.mockReset().mockImplementation(async (requestedId) => ({ requestedId }));
+  data.beginRestart.mockReset().mockResolvedValue(undefined);
 });
 
 it("previews an unsaved Mix, holds its last valid routing, and restores the original source", () => {
@@ -158,12 +165,16 @@ it("previews an inactive saved Mix immediately and returns to the original Sourc
   expect(result.current.captureRuntimeDeviceId).toBe(saved.id);
   expect(result.current.mixPreviewActive).toBe(true);
   expect(result.current.selectedSource).toEqual({ type: "Mix", label: saved.name });
+  expect(result.current.beginSourceSelectionRestart()).toBeNull();
+  expect(data.beginRestart).not.toHaveBeenCalled();
 
   data.draft = null;
   rerender();
   expect(result.current.captureRuntimeDeviceId).toBe("default");
   expect(result.current.mixPreviewActive).toBe(false);
   expect(data.select).not.toHaveBeenCalled();
+  expect(result.current.beginSourceSelectionRestart()).toBeInstanceOf(Promise);
+  expect(data.beginRestart).toHaveBeenCalledOnce();
 });
 
 it("keeps the capture plan when saving an inactive Mix preview, including from an unavailable App", async () => {

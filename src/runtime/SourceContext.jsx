@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -29,6 +30,7 @@ import { useMeterDisplayState, useMeterRuntime } from "./MeterRuntimeContext.jsx
  *   audioOutputs: any[],
  *   audioInputs: any[],
  *   onSelectCaptureDevice: (deviceId: string) => Promise<boolean>,
+ *   beginSourceSelectionRestart: () => Promise<void> | null,
  *   captureFormatSignature: string,
  *   captureDeviceUnavailable: boolean,
  *   captureApplicationUnavailable: boolean,
@@ -86,7 +88,15 @@ export function SourceProvider({ children }) {
   const { sourceMode, running, liveLifecycle, beginDeviceRestartForControl } = useMeterRuntime();
   const { clearNotice, raiseNotice } = useMeterDisplayState();
 
-  const devices = useAudioDevices({ liveLifecycle, beginDeviceRestartForControl });
+  const mixPreviewRef = useRef(false);
+  const beginSourceSelectionRestart = useCallback(
+    () => (mixPreviewRef.current ? null : (beginDeviceRestartForControl?.() ?? null)),
+    [beginDeviceRestartForControl]
+  );
+  const devices = useAudioDevices({
+    liveLifecycle,
+    beginDeviceRestartForControl: beginSourceSelectionRestart,
+  });
   const {
     audioDevices,
     captureApplications,
@@ -195,6 +205,9 @@ export function SourceProvider({ children }) {
     if (!previewSignature) setLastPreview(null);
   }
   const mixPreviewActive = running && Boolean(previewSignature);
+  useLayoutEffect(() => {
+    mixPreviewRef.current = mixPreviewActive;
+  }, [mixPreviewActive]);
   const captureRuntimeDeviceId = previewSignature ? draftId : captureDeviceId;
   const selectionIsMix = isSourceMixId(captureRuntimeDeviceId);
   const routingSignature = previewSignature || (savedPlan && JSON.stringify(savedPlan));
@@ -323,6 +336,7 @@ export function SourceProvider({ children }) {
         audioOutputs,
         audioInputs,
         onSelectCaptureDevice,
+        beginSourceSelectionRestart,
         captureFormatSignature,
         captureDeviceUnavailable,
         captureApplicationUnavailable,

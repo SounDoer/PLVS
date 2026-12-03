@@ -66,6 +66,14 @@ function emptyInventory() {
   };
 }
 
+function sourceSelectionBusy() {
+  const error = /** @type {Error & { code?: string }} */ (
+    new Error("The Workbench Source is being saved.")
+  );
+  error.code = "transitionInProgress";
+  return error;
+}
+
 /**
  * Shared owner for device inventory, Automatic preview, persisted selection, and legacy migration.
  * GUI, tray, engine runtime, and Agent Control all consume this one coherent controller.
@@ -84,6 +92,7 @@ export function useAudioDevices({
   const migrationSequenceRef = useRef(0);
   const selectionSequenceRef = useRef(0);
   const userPreviewRef = useRef(null);
+  const savingSourceRef = useRef(false);
   const pendingSaveRef = useRef(Promise.resolve());
   const savedDeviceIdRef = useRef(snapshot.requestedId);
   const liveLifecycleRef = useRef(liveLifecycle);
@@ -107,6 +116,7 @@ export function useAudioDevices({
 
   const commitCaptureDevice = useCallback(
     async (/** @type {string} */ nextId, options = {}) => {
+      if (savingSourceRef.current && !options.persistBeforePublish) throw sourceSelectionBusy();
       const sequence = options.selectionSequence ?? ++selectionSequenceRef.current;
       const current = snapshotRef.current;
       if (!mountedRef.current || sequence !== selectionSequenceRef.current) {
@@ -190,8 +200,9 @@ export function useAudioDevices({
 
   const selectCaptureDevice = useCallback(
     async (/** @type {string} */ nextId, options = {}) => {
-      const selectionSequence = options.selectionSequence ?? ++selectionSequenceRef.current;
       const migrating = Boolean(options.migrationState);
+      if (!migrating && savingSourceRef.current) throw sourceSelectionBusy();
+      const selectionSequence = options.selectionSequence ?? ++selectionSequenceRef.current;
       const current = () =>
         mountedRef.current && selectionSequence === selectionSequenceRef.current;
       const unchanged = () => ({ changed: false, requestedId: snapshotRef.current.requestedId });
@@ -241,6 +252,7 @@ export function useAudioDevices({
 
       if (options.persistBeforePublish) {
         userPreviewRef.current = selectionSequence;
+        savingSourceRef.current = true;
         try {
           return await commitCaptureDevice(nextId, { ...options, selectionSequence });
         } catch (error) {
@@ -250,6 +262,7 @@ export function useAudioDevices({
           }
           throw error;
         } finally {
+          savingSourceRef.current = false;
           if (userPreviewRef.current === selectionSequence) userPreviewRef.current = null;
         }
       }
