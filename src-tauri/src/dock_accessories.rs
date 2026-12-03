@@ -95,23 +95,6 @@ fn ensure_accessory<R: tauri::Runtime>(
     let owner = app.clone();
     let label = label.to_owned();
     window.on_window_event(move |event| {
-      if label == DOCK_AUTHORING_LABEL {
-        if let Ok(mut saved) = AUTHORING_BOUNDS.lock() {
-          if let Some((bounds, false)) = saved.as_mut() {
-            match event {
-              tauri::WindowEvent::Moved(position) => {
-                bounds.x = position.x;
-                bounds.y = position.y;
-              }
-              tauri::WindowEvent::Resized(size) => {
-                bounds.width = size.width;
-                bounds.height = size.height;
-              }
-              _ => {}
-            }
-          }
-        }
-      }
       if let tauri::WindowEvent::CloseRequested { api, .. } = event {
         api.prevent_close();
         let _ = owner.emit_to(
@@ -261,6 +244,14 @@ fn show_or_hide<R: tauri::Runtime>(
   visible: bool,
   focus_on_show: bool,
 ) -> Result<(), String> {
+  if !visible && window.label() == DOCK_AUTHORING_LABEL && window.is_visible().unwrap_or(false) {
+    if let Ok(position) = window.outer_position() {
+      AUTHORING_PLACEMENT
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .observe_position((position.x, position.y));
+    }
+  }
   #[cfg(target_os = "macos")]
   {
     let was_visible = window.is_visible().map_err(|error| error.to_string())?;
@@ -591,7 +582,14 @@ pub fn set_dock_settings_window<R: tauri::Runtime>(
       },
     )?
   } else {
-    settings_window_bounds(monitor, strip, edge, webview_scale, logical_width)
+    settings_window_bounds(
+      monitor,
+      strip,
+      edge,
+      webview_scale,
+      logical_width,
+      (800.0 * webview_scale).round() as u32,
+    )
   };
   set_rect(&settings, rect)?;
   show_or_hide(&settings, true, true)?;
@@ -607,6 +605,7 @@ fn settings_window_bounds(
   edge: DockEdge,
   scale: f64,
   logical_width: f64,
+  preferred_height: u32,
 ) -> WindowBounds {
   let header = dock_accessory_rects(monitor, strip, edge, scale, 400.0, 400.0, None).header;
   let inset = (8.0 * scale).round().max(1.0) as u32;
@@ -620,7 +619,7 @@ fn settings_window_bounds(
     DockEdge::Bottom => header.y - monitor.y - inset as i32,
   }
   .max(1) as u32;
-  let height = ((800.0 * scale).round() as u32).min(available).max(1);
+  let height = preferred_height.min(available).max(1);
   WindowBounds {
     x: monitor.x + monitor.width.saturating_sub(width + inset) as i32,
     y: match edge {
@@ -652,7 +651,7 @@ mod settings_tests {
         height: 150,
         is_maximized: false,
       };
-      let bounds = settings_window_bounds(monitor, strip, edge, 1.25, 640.0);
+      let bounds = settings_window_bounds(monitor, strip, edge, 1.25, 640.0, 1000);
       assert_eq!(bounds.width, 800);
       assert!(bounds.height > 0 && bounds.y >= monitor.y);
       assert!(
@@ -739,9 +738,67 @@ fn validate_settings_surface(surface: &str) -> Result<(), String> {
   }
 }
 
-// Positions live only for this process and remain physical pixels. Preview temporarily expands
-// around the editor, then restores its base position, including a user-dragged position.
-static AUTHORING_BOUNDS: Mutex<Option<(WindowBounds, bool)>> = Mutex::new(None);
+// Positions live only for this process and remain physical pixels.
+struct AuthoringPlacement {
+  applied_position: Option<(i32, i32)>,
+  moved_position: Option<(i32, i32)>,
+  preview: bool,
+}
+
+impl AuthoringPlacement {
+  fn observe_position(&mut self, position: (i32, i32)) {
+    // Only a move away from the last requested position overrides default Dock anchoring.
+    // Preview moves are temporary and must leave the base editor position intact.
+    if !self.preview
+      && self
+        .applied_position
+        .is_some_and(|applied| applied != position)
+    {
+      self.moved_position = Some(position);
+    }
+  }
+
+  fn place(
+    &mut self,
+    mut rect: WindowBounds,
+    monitor: MonitorRect,
+    height: u32,
+    current: Option<WindowBounds>,
+    preview: bool,
+  ) -> WindowBounds {
+    if let Some(current) = current.filter(|_| preview) {
+      rect.height = height;
+      rect.x = current.x;
+      rect.y = current.y;
+      if !self.preview {
+        rect.x -= (rect.width as i32 - current.width as i32) / 2;
+        rect.y -= (rect.height as i32 - current.height as i32) / 2;
+      }
+    } else if let Some((x, y)) = self.moved_position {
+      rect.height = height;
+      rect.x = x;
+      rect.y = y;
+    }
+    rect.x = rect.x.clamp(
+      monitor.x,
+      monitor.x + monitor.width.saturating_sub(rect.width) as i32,
+    );
+    rect.y = rect.y.clamp(
+      monitor.y,
+      monitor.y + monitor.height.saturating_sub(rect.height) as i32,
+    );
+    self.applied_position = Some((rect.x, rect.y));
+    self.preview = preview;
+    rect
+  }
+}
+
+static AUTHORING_PLACEMENT: Mutex<AuthoringPlacement> = Mutex::new(AuthoringPlacement {
+  applied_position: None,
+  moved_position: None,
+  preview: false,
+});
+
 fn authoring_window_bounds<R: tauri::Runtime>(
   window: &WebviewWindow<R>,
   mut monitor: MonitorRect,
@@ -756,18 +813,34 @@ fn authoring_window_bounds<R: tauri::Runtime>(
     preview,
     editor_height_policy,
   } = layout;
-  let mut saved = *AUTHORING_BOUNDS
+  let current = if window.is_visible().unwrap_or(false) {
+    let position = window.outer_position().map_err(|error| error.to_string())?;
+    let size = window.inner_size().map_err(|error| error.to_string())?;
+    Some(WindowBounds {
+      x: position.x,
+      y: position.y,
+      width: size.width,
+      height: size.height,
+      is_maximized: false,
+    })
+  } else {
+    None
+  };
+  let mut placement = AUTHORING_PLACEMENT
     .lock()
     .unwrap_or_else(|error| error.into_inner());
-  if let Some((base, _)) = saved {
+  if let Some(current) = current {
+    placement.observe_position((current.x, current.y));
+  }
+  if let Some((x, y)) = placement.moved_position {
     if let Ok(monitors) = window.available_monitors() {
       if let Some(candidate) = monitors.iter().find(|candidate| {
         let position = candidate.position();
         let size = candidate.size();
-        base.x >= position.x
-          && base.x < position.x + size.width as i32
-          && base.y >= position.y
-          && base.y < position.y + size.height as i32
+        x >= position.x
+          && x < position.x + size.width as i32
+          && y >= position.y
+          && y < position.y + size.height as i32
       }) {
         monitor = MonitorRect {
           x: candidate.position().x,
@@ -778,62 +851,15 @@ fn authoring_window_bounds<R: tauri::Runtime>(
       }
     }
   }
-  let mut rect = settings_window_bounds(monitor, strip, edge, scale, width);
-  rect.height = authoring_height(
+  let height = authoring_height(
     height,
     scale,
     monitor.height,
     preview,
     editor_height_policy.as_ref(),
   )?;
-  let visible = window.is_visible().unwrap_or(false);
-  if visible {
-    let position = window.outer_position().map_err(|error| error.to_string())?;
-    let size = window.inner_size().map_err(|error| error.to_string())?;
-    let current = WindowBounds {
-      x: position.x,
-      y: position.y,
-      width: size.width,
-      height: size.height,
-      is_maximized: false,
-    };
-    let was_preview = saved.as_ref().is_some_and(|(_, expanded)| *expanded);
-    if !was_preview {
-      saved = Some((current, preview));
-    }
-    if preview && !was_preview {
-      rect.x = current.x - (rect.width as i32 - current.width as i32) / 2;
-      rect.y = current.y - (rect.height as i32 - current.height as i32) / 2;
-    } else if !preview && was_preview {
-      if let Some((base, _)) = saved {
-        rect.x = base.x;
-        rect.y = base.y;
-      }
-    } else {
-      rect.x = current.x;
-      rect.y = current.y;
-    }
-  } else if let Some((base, _)) = saved {
-    rect.x = base.x;
-    rect.y = base.y;
-  }
-  rect.x = rect.x.clamp(
-    monitor.x,
-    monitor.x + monitor.width.saturating_sub(rect.width) as i32,
-  );
-  rect.y = rect.y.clamp(
-    monitor.y,
-    monitor.y + monitor.height.saturating_sub(rect.height) as i32,
-  );
-  if !preview {
-    saved = Some((rect, false));
-  } else if let Some((base, _)) = saved {
-    saved = Some((base, true));
-  }
-  *AUTHORING_BOUNDS
-    .lock()
-    .unwrap_or_else(|error| error.into_inner()) = saved;
-  Ok(rect)
+  let rect = settings_window_bounds(monitor, strip, edge, scale, width, height);
+  Ok(placement.place(rect, monitor, height, current, preview))
 }
 
 #[tauri::command]
@@ -882,6 +908,84 @@ fn authoring_height(
 #[cfg(test)]
 mod authoring_height_tests {
   use super::*;
+
+  fn authoring_test_monitor() -> MonitorRect {
+    MonitorRect {
+      x: -1600,
+      y: 200,
+      width: 1600,
+      height: 1000,
+    }
+  }
+
+  #[test]
+  fn automatic_open_and_resize_keep_the_edge_next_to_the_toolbar() {
+    let monitor = authoring_test_monitor();
+    let scale = 1.25;
+    let mut placement = AuthoringPlacement {
+      applied_position: None,
+      moved_position: None,
+      preview: false,
+    };
+    for (edge, y) in [(DockEdge::Bottom, 1050), (DockEdge::Top, 200)] {
+      let strip = WindowBounds {
+        x: monitor.x,
+        y,
+        width: monitor.width,
+        height: 150,
+        is_maximized: false,
+      };
+      let header = dock_accessory_rects(monitor, strip, edge, scale, 400.0, 400.0, None).header;
+      for height in [500, 310, 1000] {
+        let default = settings_window_bounds(monitor, strip, edge, scale, 400.0, height);
+        let rect = placement.place(default, monitor, height, None, false);
+        match edge {
+          DockEdge::Bottom => assert_eq!(rect.y + rect.height as i32, header.y),
+          DockEdge::Top => assert_eq!(rect.y, header.y + header.height as i32),
+        }
+        assert!(rect.y >= monitor.y);
+        assert!(rect.y + rect.height as i32 <= monitor.y + monitor.height as i32);
+        placement.observe_position((rect.x, rect.y));
+        assert!(placement.moved_position.is_none());
+      }
+    }
+  }
+
+  #[test]
+  fn manual_position_survives_reopening_and_preview() {
+    let monitor = authoring_test_monitor();
+    let default = WindowBounds {
+      x: -500,
+      y: 790,
+      width: 500,
+      height: 260,
+      is_maximized: false,
+    };
+    let mut placement = AuthoringPlacement {
+      applied_position: Some((default.x, default.y)),
+      moved_position: None,
+      preview: false,
+    };
+    placement.observe_position((-1100, 530));
+    let editor = placement.place(default, monitor, 310, None, false);
+    assert_eq!((editor.x, editor.y, editor.height), (-1100, 530, 310));
+
+    let expanded = placement.place(
+      WindowBounds {
+        width: 750,
+        ..default
+      },
+      monitor,
+      550,
+      Some(editor),
+      true,
+    );
+    assert_eq!((expanded.x, expanded.y), (-1225, 410));
+    placement.observe_position((-1050, 310));
+    let restored = placement.place(default, monitor, 310, Some(expanded), false);
+    assert_eq!(restored, editor);
+  }
+
   #[test]
   fn long_pages_use_the_shared_cap_and_small_monitors_use_the_viewport_fraction() {
     let policy = EditorHeightPolicy {
