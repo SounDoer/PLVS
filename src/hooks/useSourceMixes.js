@@ -11,7 +11,13 @@ import {
 import { isLinux } from "../lib/platform.js";
 import { useBlockingEditor } from "./BlockingEditorsContext.jsx";
 
-export function useSourceMixes({ supported, onSelect, onError, applications = [] }) {
+export function useSourceMixes({
+  supported,
+  selectedId = undefined,
+  onSelect,
+  onError,
+  applications = [],
+}) {
   const read = () => readSourceMixes(sourceMixesStore.read());
   const [list, setList] = useState(read);
   const [draft, setDraft] = useState(null);
@@ -147,6 +153,7 @@ export function useSourceMixes({ supported, onSelect, onError, applications = []
           return validMixRoles(roles) ? [[id, roles]] : [];
         })
       );
+      const savedReferenceRoles = referenceRoles ?? draft.referenceRoles;
       const mix = {
         id: draft.id ?? `mix-${crypto.randomUUID()}`,
         name: sourceMixName(draft),
@@ -157,7 +164,7 @@ export function useSourceMixes({ supported, onSelect, onError, applications = []
         format: draft.format ?? "follow",
         autoVersion: MIX_AUTO_VERSION,
         ...(draft.routes && { routes: draft.routes }),
-        ...(validMixRoles(referenceRoles) && { referenceRoles }),
+        ...(validMixRoles(savedReferenceRoles) && { referenceRoles: savedReferenceRoles }),
       };
       await sourceMixesStore.persist({
         list: draft.id
@@ -165,6 +172,8 @@ export function useSourceMixes({ supported, onSelect, onError, applications = []
           : [...current, mix],
       });
       setList(read());
+      // Keep the existing Mix preview in place while its Source selection is committed.
+      if (draft.id && selectedId !== mix.id) await onSelect(mix.id);
       setDraft(null);
       if (!draft.id) await onSelect(mix.id);
       return mix;
@@ -200,6 +209,7 @@ export function useSourceMixes({ supported, onSelect, onError, applications = []
 
   return {
     supported,
+    selectedId,
     routingApplications,
     list,
     draft,

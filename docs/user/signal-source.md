@@ -174,11 +174,13 @@ roles shown under **Channels** in Sources. A format
 change that removes a custom destination requires a routing edit before the new configuration
 can be measured.
 
-While Live is running, valid edits preview immediately. An edit that temporarily leaves a
+While Live is running, opening a saved Mix from another Source immediately previews its current
+routing if valid. Valid edits preview immediately. An edit that temporarily leaves a
 route invalid keeps the last valid capture while its routing still applies. If a device change
 alters the source or target layout and invalidates that preview, Live returns to the selected source.
-**Cancel** restores the original source configuration. **Save** keeps the edits. Switching
-between different capture configurations starts a new measurement.
+**Cancel** returns to the Source that was selected before editing. **Save** selects the saved Mix
+for the current Workbench and continues measuring the same capture when the preview already matches.
+Switching between different capture configurations starts a new measurement.
 
 If the selected input is already audible through the selected output or an application in the
 Mix, PLVS counts that input twice. If one source goes away, capture can continue with the others while
@@ -190,9 +192,10 @@ Measurement** indicates that Integrated and Max include the incomplete intervals
 measurement clears that indication.
 
 In the normal window, hover over or focus a Mix row to reveal its Edit and Delete controls.
-Changing the members or input channels of the active Mix starts a new measurement. Renaming it
-keeps the current measurement. Saved mixes are available to Workbenches
-on the same installation. Each Workbench remembers its own Source selection independently of Presets.
+Changing the members or input channels of the active Mix starts a new measurement. Opening that
+Mix to inspect it or changing only its name keeps the current measurement. Saved mixes are available
+to Workbenches on the same installation. Each Workbench remembers its own Source selection
+independently of Presets.
 
 ## Long source lists
 

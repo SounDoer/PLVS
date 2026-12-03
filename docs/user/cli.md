@@ -438,6 +438,7 @@ Save uses the editor's existing validation and save behavior, waits for persiste
 closure, and returns `savedId` plus the saved document. It rejects stale sources and all stale
 tokens without discarding the draft, and accepts no dry-run or force option. After a persistence or
 settlement error, inspect the saved resource and UI before any retry.
+Saving a Mix also selects it as the current Workbench's Source.
 
 Patch uses closed editor-specific operations and never Saves. `revision` protects durable state,
 `uiGeneration` protects the surface stack, and `draftGeneration` protects the exact authoring

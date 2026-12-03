@@ -234,7 +234,9 @@ export function useAudioDevices({
       if (snapshotRef.current.requestedId === nextId) return unchanged();
 
       const restart =
-        liveLifecycleRef.current === "running" && beginDeviceRestartForControl
+        !options.captureAlreadySelected &&
+        liveLifecycleRef.current === "running" &&
+        beginDeviceRestartForControl
           ? beginDeviceRestartForControl()
           : null;
       const restartSettlement = restart

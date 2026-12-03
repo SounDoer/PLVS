@@ -85,10 +85,10 @@ export function SourceProvider({ children }) {
   );
 
   const onSelectCaptureDevice = useCallback(
-    async (deviceId) => {
+    async (deviceId, options = undefined) => {
       clearNotice();
       try {
-        await selectCaptureDevice(deviceId);
+        await selectCaptureDevice(deviceId, options);
         return true;
       } catch (error) {
         raiseNotice(
@@ -106,7 +106,9 @@ export function SourceProvider({ children }) {
   const sourceMixes = useSourceMixes({
     applications: captureApplications,
     supported: isTauri() && (isWindows() || isMacOS() || isLinux()) && usesTransactionalPersistence,
-    onSelect: onSelectCaptureDevice,
+    selectedId: captureDeviceId,
+    onSelect: (id) =>
+      onSelectCaptureDevice(id, { captureAlreadySelected: mixPreviewActive && id === draftId }),
     onError: (message, error) => raiseNotice("error", message, errorDetails(message, error)),
   });
   const routingApplications = sourceMixes.routingApplications ?? captureApplications;
@@ -156,13 +158,11 @@ export function SourceProvider({ children }) {
   const draftPlan =
     draftSelection &&
     mixCapturePlan(draftSelection, audioOutputs, defaultOutputReference, routingApplications);
-  const originalPlan =
-    draft?.id === selectedMix?.id
-      ? savedPlan
-      : mixCapturePlan(draft?.original, audioOutputs, defaultOutputReference, routingApplications);
   const draftSignature = draftPlan && JSON.stringify(draftPlan);
   const changedPreview =
-    draftSignature && draftSignature !== JSON.stringify(originalPlan) ? draftSignature : null;
+    draftSignature && (draftId !== captureDeviceId || draftSignature !== JSON.stringify(savedPlan))
+      ? draftSignature
+      : null;
   const [lastPreview, setLastPreview] = useState(null);
   // App and default-output inventories may refresh in either order. Keep a previous
   // edit during an invalid draft only while that exact edit still compiles to the same routes.
@@ -238,10 +238,10 @@ export function SourceProvider({ children }) {
       !/^app-[0-9a-f]{32}$/.test(captureDeviceId) &&
       !captureFormatSignature;
   const captureApplicationUnavailable =
-    /^app-[0-9a-f]{32}$/.test(captureDeviceId) &&
+    /^app-[0-9a-f]{32}$/.test(captureRuntimeDeviceId) &&
     !captureApplications.some(
       (application) =>
-        application.id === captureDeviceId &&
+        application.id === captureRuntimeDeviceId &&
         !(
           isLinux() &&
           application.captureRoles !== undefined &&

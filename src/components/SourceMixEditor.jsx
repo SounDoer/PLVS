@@ -381,7 +381,10 @@ export function SourceMixEditor({
         const saved = await saveDraft(true);
         if (!saved) throw new EditorDraftRegistryError("draftActionUnavailable");
         return {
-          changed: !draft.original || JSON.stringify(saved) !== JSON.stringify(draft.original),
+          changed:
+            (owner.selectedId !== undefined && owner.selectedId !== saved.id) ||
+            !draft.original ||
+            JSON.stringify(saved) !== JSON.stringify(draft.original),
           savedId: saved.id,
           document: mixDraftDocument({ ...saved, inputs: mixInputs(saved) }),
         };

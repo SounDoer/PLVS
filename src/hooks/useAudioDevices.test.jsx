@@ -33,6 +33,7 @@ vi.mock("../ipc/env.js", () => ({ isTauri: () => true }));
 
 import { useAudioDevices } from "./useAudioDevices.js";
 import * as platform from "../lib/platform.js";
+import { sourceMixesStore } from "../persistence/index.js";
 
 const LB = "lb-0123456789abcdef0123456789abcdef";
 const CAP = "cap-fedcba9876543210fedcba9876543210";
@@ -83,6 +84,28 @@ beforeEach(() => {
 });
 
 describe("useAudioDevices", () => {
+  it("persists an already previewing Mix without waiting for a new Live restart", async () => {
+    const id = "mix-00000000-0000-0000-0000-000000000001";
+    const readMixes = vi.spyOn(sourceMixesStore, "read").mockReturnValue({
+      list: [{ id, name: "Mix", members: [{ id: APP, label: "Player" }] }],
+    });
+    try {
+      const beginDeviceRestartForControl = vi.fn();
+      const { result } = renderHook(() =>
+        useAudioDevices({ liveLifecycle: "running", beginDeviceRestartForControl })
+      );
+      await waitFor(() => expect(result.current.snapshot.inventoryReady).toBe(true));
+      await act(async () => {
+        await result.current.selectCaptureDevice(id, { captureAlreadySelected: true });
+      });
+      expect(result.current.captureDeviceId).toBe(id);
+      expect(mocks.saveCaptureDeviceId).toHaveBeenCalledExactlyOnceWith(id);
+      expect(beginDeviceRestartForControl).not.toHaveBeenCalled();
+    } finally {
+      readMixes.mockRestore();
+    }
+  });
+
   it("normalizes an unexpected null Source to Automatic", async () => {
     window.__PLVS_INITIAL_STATE__ = {
       captureDeviceId: null,

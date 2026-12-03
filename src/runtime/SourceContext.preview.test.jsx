@@ -12,6 +12,7 @@ const data = vi.hoisted(() => ({
   defaultOutputReference: null,
   defaultOutputFormatSig: "2:48000",
   select: vi.fn(),
+  selectMix: vi.fn(),
   refresh: vi.fn(),
 }));
 
@@ -23,7 +24,10 @@ vi.mock("../lib/platform.js", () => ({
 }));
 vi.mock("../persistence/index.js", () => ({ usesTransactionalPersistence: true }));
 vi.mock("../hooks/useSourceMixes.js", () => ({
-  useSourceMixes: () => ({ supported: true, draft: data.draft, list: data.list }),
+  useSourceMixes: ({ onSelect }) => {
+    data.selectMix.mockImplementation(onSelect);
+    return { supported: true, draft: data.draft, list: data.list };
+  },
 }));
 vi.mock("../hooks/useAudioDevices.js", () => ({
   useAudioDevices: () => ({
@@ -137,6 +141,70 @@ it("keeps the active Mix capture unchanged when its preview is saved", () => {
   data.draft = null;
   rerender();
   expect(result.current.mixPreviewActive).toBe(false);
+  expect(result.current.captureFormatSignature).toBe(captureFormatSignature);
+  expect(result.current.mixRouting).toBe(mixRouting);
+});
+
+it("previews an inactive saved Mix immediately and returns to the original Source on cancel", () => {
+  const saved = { ...newMix, id: previewId, format: "stereo", name: "Saved Mix" };
+  data.list = [saved];
+  const { result, rerender } = renderHook(() => useSource(), { wrapper });
+
+  data.draft = { ...saved, original: saved };
+  rerender();
+  expect(result.current.captureDeviceId).toBe("default");
+  expect(result.current.captureRuntimeDeviceId).toBe(saved.id);
+  expect(result.current.mixPreviewActive).toBe(true);
+  expect(result.current.selectedSource).toEqual({ type: "Mix", label: saved.name });
+
+  data.draft = null;
+  rerender();
+  expect(result.current.captureRuntimeDeviceId).toBe("default");
+  expect(result.current.mixPreviewActive).toBe(false);
+  expect(data.select).not.toHaveBeenCalled();
+});
+
+it("keeps the capture plan when saving an inactive Mix preview, including from an unavailable App", async () => {
+  const saved = { ...newMix, id: previewId, format: "stereo" };
+  data.requestedId = `app-${"b".repeat(32)}`;
+  data.list = [saved];
+  data.draft = { ...saved, original: saved, format: "5.1" };
+  const { result, rerender } = renderHook(() => useSource(), { wrapper });
+  const { captureFormatSignature, mixRouting } = result.current;
+  expect(result.current.captureApplicationUnavailable).toBe(false);
+  expect(result.current.captureRuntimeDeviceId).toBe(saved.id);
+
+  await data.selectMix(saved.id);
+  expect(data.select).toHaveBeenCalledWith(saved.id, { captureAlreadySelected: true });
+  data.list = [{ ...saved, format: "5.1" }];
+  data.requestedId = saved.id;
+  data.draft = null;
+  rerender();
+  expect(result.current.captureRuntimeDeviceId).toBe(saved.id);
+  expect(result.current.mixPreviewActive).toBe(false);
+  expect(result.current.captureApplicationUnavailable).toBe(false);
+  expect(result.current.captureFormatSignature).toBe(captureFormatSignature);
+  expect(result.current.mixRouting).toBe(mixRouting);
+});
+
+it("preserves the current capture when opening, renaming and saving the active Mix", () => {
+  const saved = { ...newMix, id: previewId, format: "stereo", name: "Saved Mix" };
+  data.requestedId = saved.id;
+  data.list = [saved];
+  const { result, rerender } = renderHook(() => useSource(), { wrapper });
+  const { captureFormatSignature, mixRouting } = result.current;
+  for (const name of [saved.name, "New name"]) {
+    data.draft = { ...saved, original: saved, name };
+    rerender();
+    expect(result.current.mixPreviewActive).toBe(false);
+    expect(result.current.captureRuntimeDeviceId).toBe(saved.id);
+    expect(result.current.captureFormatSignature).toBe(captureFormatSignature);
+    expect(result.current.mixRouting).toBe(mixRouting);
+  }
+  data.list = [{ ...saved, name: "New name" }];
+  data.draft = null;
+  rerender();
+  expect(result.current.selectedSource.label).toBe("New name");
   expect(result.current.captureFormatSignature).toBe(captureFormatSignature);
   expect(result.current.mixRouting).toBe(mixRouting);
 });

@@ -31,18 +31,59 @@ beforeEach(() => {
     store.read.mockReturnValue(next);
   });
 });
-function mount(applications) {
+function mount(applications, selectedId = undefined, onSelect = vi.fn()) {
   return renderHook(
     ({ apps }) =>
       useSourceMixes({
         supported: true,
-        onSelect: vi.fn(),
+        selectedId,
+        onSelect,
         onError: vi.fn(),
         applications: apps,
       }),
     { initialProps: { apps: applications } }
   );
 }
+
+it("persists an inactive Mix before selecting it and keeps its draft open through selection", async () => {
+  let finishSelection;
+  const onSelect = vi.fn(
+    () =>
+      new Promise((resolve) => {
+        finishSelection = resolve;
+      })
+  );
+  const { result } = mount([], "default", onSelect);
+  act(() => result.current.open(mix));
+  let saving;
+  await act(async () => {
+    saving = result.current.save();
+  });
+
+  expect(store.read().list[0].id).toBe(mix.id);
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith(mix.id);
+  expect(result.current.draft.id).toBe(mix.id);
+  expect(result.current.saving).toBe(true);
+  await act(async () => {
+    finishSelection(true);
+    await saving;
+  });
+  expect(result.current.draft).toBeNull();
+});
+
+it("does not select the active Mix again when saving a rename", async () => {
+  const onSelect = vi.fn();
+  const saved = { ...mix, referenceRoles: ["L", "R"] };
+  store.read.mockReturnValue({ list: [saved] });
+  const { result } = mount([], saved.id, onSelect);
+  act(() => result.current.open(saved));
+  act(() => result.current.rename("Renamed Mix"));
+  await act(async () => {
+    await result.current.save();
+  });
+  expect(store.read().list[0]).toMatchObject({ name: "Renamed Mix", referenceRoles: ["L", "R"] });
+  expect(onSelect).not.toHaveBeenCalled();
+});
 it("keeps a healthy member's routes when a listed App loses every supported role", () => {
   const healthy = { id: stereo, captureRoles: ["L", "R"] };
   const { result, rerender } = mount([{ id: wide, captureRoles: roles }, healthy]);

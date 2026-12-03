@@ -322,6 +322,7 @@ describe("Mix channel conversion", () => {
 
 it("uses each Linux App's verified roles independently of Mix Format and preserves inactive routes", () => {
   const linux = vi.spyOn(platform, "isLinux").mockReturnValue(true);
+  const windows = vi.spyOn(platform, "isWindows").mockReturnValue(false);
   try {
     const wide = "app-" + "a".repeat(32),
       stereo = "app-" + "b".repeat(32);
@@ -347,6 +348,7 @@ it("uses each Linux App's verified roles independently of Mix Format and preserv
     applications[0] = { id: wide, captureRoles: [] };
     expect(compileMixRouting(mix, [], null, applications)).toBeNull();
   } finally {
+    windows.mockRestore();
     linux.mockRestore();
   }
 });
