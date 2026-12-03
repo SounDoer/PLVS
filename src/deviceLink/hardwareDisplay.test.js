@@ -47,6 +47,7 @@ describe("Hardware Display setting", () => {
 
   it("offers each display plugged in, and the remembered one when it is not", () => {
     const setting = {
+      ...DEFAULT_HARDWARE_DISPLAY,
       enabled: true,
       displayId: HELLO.deviceId,
       displayModel: HELLO.model,
