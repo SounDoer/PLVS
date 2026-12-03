@@ -660,8 +660,10 @@ another switches to it. A screen that has connected once is named by its model; 
 Turning the switch on shows the Workbench you turned it on in. With several Workbenches running,
 **Workbench** chooses which one the screen shows; the change takes a second or two while one
 Workbench hands the screen to the other. When the chosen Workbench is not running, the Main
-Workbench is shown meanwhile and Settings says so; the screen returns to the chosen one when it
-runs again.
+Workbench is shown meanwhile and Settings says so while PLVS still has that Workbench scheduled
+for recovery or relaunch. The screen returns to it when it runs again. If you choose
+**Quit Workbench** to remove that Workbench, the display switches to the Main Workbench and
+forgets the old choice. A new Workbench with the same name is a separate choice.
 
 The Tray offers the same: **Hardware Display** turns the screen on or off and shows its status, and
 with several Workbenches each one's controls include **Show on Hardware Display**, marked on the

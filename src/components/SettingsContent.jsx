@@ -191,6 +191,8 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
     instances?.find((instance) => instance.workspaceId === workspaceId)?.displayName ?? null;
   const showWorkbench = workbenches.length > 1 || workbenches.some(({ running }) => !running);
   const standIn =
+    hardwareDisplay.workbenchId !== null &&
+    !overview.chosenRunning &&
     overview.drivingWorkbench &&
     overview.drivingWorkbench.workspaceId !== hardwareDisplay.workbenchId
       ? overview.drivingWorkbench.displayName

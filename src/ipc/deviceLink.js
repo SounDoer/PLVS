@@ -28,6 +28,11 @@ export async function listDeviceLinkDisplays() {
   return invoke("device_link_displays");
 }
 
+/** Clears the saved choice if this Workbench has exited and will not be restored. */
+export function clearRetiredDisplayWorkbench(workspaceId) {
+  return invoke("runtime_clear_retired_display_workbench", { workspaceId });
+}
+
 /**
  * Starts the link for the display with this USB serial number, or for the only possible display
  * when null; restarts it when it runs for another.

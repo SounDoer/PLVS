@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { listRuntimeInstances } from "../ipc/commands.js";
 import { isTauri } from "../ipc/env.js";
+import { ownsCoordinatorResources } from "../lib/runtimeRole.js";
 import { settingsStore } from "../persistence/index.js";
-import { getDeviceLinkInfo, listDeviceLinkDisplays, onDeviceLinkEvent } from "../ipc/deviceLink.js";
+import {
+  clearRetiredDisplayWorkbench,
+  getDeviceLinkInfo,
+  listDeviceLinkDisplays,
+  onDeviceLinkEvent,
+} from "../ipc/deviceLink.js";
 import { readHardwareDisplay, updateHardwareDisplay } from "./hardwareDisplayStore.js";
 import { describeHardwareDisplayStatus, hardwareDisplayOverview } from "./hardwareDisplay.js";
 
@@ -130,8 +136,19 @@ const instancesFeed = (() => {
   let timer = null;
   const refresh = () =>
     listRuntimeInstances()
-      .then((next) => {
-        const list = Array.isArray(next) ? next : [];
+      .then((list) => {
+        if (!Array.isArray(list)) return;
+        const { enabled, workbenchId } = readHardwareDisplay();
+        if (
+          enabled &&
+          ownsCoordinatorResources() &&
+          workbenchId !== null &&
+          !list.some((instance) => instance.workspaceId === workbenchId)
+        ) {
+          // Rust rechecks liveness and restore eligibility. The shared settings refresh publishes
+          // a successful write to the Settings, Tray and Agent Control owners.
+          void clearRetiredDisplayWorkbench(workbenchId).catch(() => {});
+        }
         if (JSON.stringify(list) === JSON.stringify(instances)) return;
         instances = list;
         listeners.forEach((listener) => listener());

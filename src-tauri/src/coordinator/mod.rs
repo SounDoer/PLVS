@@ -464,6 +464,25 @@ pub fn runtime_list_instances(
   )
 }
 
+#[tauri::command]
+pub fn runtime_clear_retired_display_workbench(
+  workspace_id: String,
+  role: State<'_, CoordinatorRole>,
+  registry: State<'_, InstanceRegistry>,
+  persistence: State<'_, crate::persistence::commands::PersistenceRuntime>,
+) -> Result<(), String> {
+  if !role.is_coordinator() {
+    return Ok(());
+  }
+  registry.remove_stale()?;
+  let is_running = registry
+    .list()?
+    .iter()
+    .any(|instance| instance.workspace_id == workspace_id);
+  crate::persistence::WorkspaceCatalog::open(&persistence.identity_root()?)?
+    .clear_retired_display_workbench(&workspace_id, is_running)
+}
+
 /// Frontend menu presentation is private to the Tray, not part of CLI instance inspection.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

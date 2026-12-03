@@ -332,6 +332,7 @@ pub fn run() {
       persistence::commands::persistence_library_append,
       coordinator::runtime_publish_instance_state,
       coordinator::runtime_list_instances,
+      coordinator::runtime_clear_retired_display_workbench,
       runtime_open_workbench,
       tray_workbench_panel::open_tray_workbench_panel,
       tray_workbench_panel::layout_tray_workbench_panel,

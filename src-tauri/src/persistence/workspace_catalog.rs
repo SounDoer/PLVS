@@ -7,7 +7,9 @@ use std::{
 use atomic_write_file::AtomicWriteFile;
 use rusqlite::TransactionBehavior;
 
-use super::{LibraryRepository, WorkspacePersistenceSession, WorkspaceStore};
+use super::{LibraryError, LibraryRepository, WorkspacePersistenceSession, WorkspaceStore};
+
+const HARDWARE_DISPLAY_KEY: &str = "hardwareDisplay";
 
 fn deferred_quits_directory(identity_root: &Path) -> PathBuf {
   identity_root
@@ -95,6 +97,38 @@ impl WorkspaceCatalog {
       .collect::<Result<Vec<_>, _>>()
       .map_err(|error| format!("Unable to decode workspace restore set: {error}"))?;
     Ok(restore_set)
+  }
+
+  /// Clear a display choice only after its Workbench has exited and cannot be restored.
+  /// The committed retirement can precede removal of the exiting instance from the registry.
+  pub(crate) fn clear_retired_display_workbench(
+    &self,
+    workspace_id: &str,
+    is_running: bool,
+  ) -> Result<(), String> {
+    if is_running || self.restore_set()?.iter().any(|id| id == workspace_id) {
+      return Ok(());
+    }
+    let Some(mut display) = self
+      .repository
+      .read_global_preference(HARDWARE_DISPLAY_KEY)
+      .map_err(|error| error.to_string())?
+    else {
+      return Ok(());
+    };
+    if display.value["workbenchId"].as_str() != Some(workspace_id) {
+      return Ok(());
+    }
+    display.value["workbenchId"] = serde_json::Value::Null;
+    display.value["workbenchName"] = serde_json::Value::Null;
+    match self.repository.set_global_preference(
+      HARDWARE_DISPLAY_KEY,
+      display.revision,
+      &display.value,
+    ) {
+      Ok(_) | Err(LibraryError::Conflict(_)) => Ok(()),
+      Err(error) => Err(error.to_string()),
+    }
   }
 
   pub fn allocate_blank_workbench(&self) -> Result<(String, WorkspacePersistenceSession), String> {
@@ -384,5 +418,85 @@ mod tests {
     catalog.retry_deferred_quits().unwrap();
     assert_eq!(catalog.restore_set().unwrap(), [remaining]);
     assert!(!root.path().join("workspaces").join(quitting).exists());
+  }
+
+  #[test]
+  fn display_forgets_only_an_exited_workbench_that_cannot_be_restored() {
+    let root = tempfile::tempdir().unwrap();
+    let catalog = WorkspaceCatalog::open(root.path()).unwrap();
+    let (chosen, _) = catalog.allocate_blank_workbench().unwrap();
+    let original = serde_json::json!({
+      "enabled": true,
+      "displayId": "screen",
+      "displayModel": "Display",
+      "workbenchId": chosen,
+      "workbenchName": "Playback (2)",
+    });
+    let repository = &catalog.repository;
+    let selected = repository
+      .set_global_preference(HARDWARE_DISPLAY_KEY, 0, &original)
+      .unwrap();
+    let read = || {
+      repository
+        .read_global_preference(HARDWARE_DISPLAY_KEY)
+        .unwrap()
+        .unwrap()
+    };
+
+    // An offline Workbench in the restore set can still reopen with its original ID.
+    catalog
+      .clear_retired_display_workbench(&chosen, false)
+      .unwrap();
+    assert_eq!(read(), selected);
+
+    let (replacement_id, _) = catalog.allocate_blank_workbench().unwrap();
+    assert!(catalog
+      .retire_after_exit(&chosen, |peers| Ok(peers.contains(&replacement_id)))
+      .unwrap());
+    // The native quit can commit before the runtime inventory drops the exiting process.
+    catalog
+      .clear_retired_display_workbench(&chosen, true)
+      .unwrap();
+    assert_eq!(read(), selected);
+    catalog.clean_retired_workspaces().unwrap();
+    let mut replacement = original.clone();
+    replacement["workbenchId"] = serde_json::json!(replacement_id);
+    let reselected = repository
+      .set_global_preference(HARDWARE_DISPLAY_KEY, selected.revision, &replacement)
+      .unwrap();
+    catalog
+      .clear_retired_display_workbench(&chosen, false)
+      .unwrap();
+    assert_eq!(read(), reselected);
+
+    let selected = repository
+      .set_global_preference(HARDWARE_DISPLAY_KEY, reselected.revision, &original)
+      .unwrap();
+    catalog
+      .clear_retired_display_workbench(&chosen, false)
+      .unwrap();
+    let cleared = read();
+    assert_eq!(cleared.revision, selected.revision + 1);
+    assert_eq!(
+      cleared.value,
+      serde_json::json!({
+        "enabled": true,
+        "displayId": "screen",
+        "displayModel": "Display",
+        "workbenchId": null,
+        "workbenchName": null,
+      })
+    );
+    catalog
+      .clear_retired_display_workbench(&chosen, false)
+      .unwrap();
+    let reopened = WorkspaceCatalog::open(root.path()).unwrap();
+    assert_eq!(
+      reopened
+        .repository
+        .read_global_preference(HARDWARE_DISPLAY_KEY)
+        .unwrap(),
+      Some(cleared)
+    );
   }
 }
