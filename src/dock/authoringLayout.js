@@ -19,9 +19,11 @@ export function deriveAuthoringLayout({
   // This lets a larger Interface Size grow the window while CSS still fits narrow monitors.
   const preferredWidth = bounded
     ? editor.preferredWidthPx
-    : view === "feedback"
+    : view === "feedback" || view === "closeConfirmation"
       ? resolveSurfaceWidths(interfaceSize).compactWidthPx
-      : width;
+      : view === "libraryConflict"
+        ? resolveSurfaceWidths(interfaceSize).dialogWidthPx
+        : width;
   return {
     width: preview ? Math.max(816, Math.ceil(width) + 16) : Math.ceil(preferredWidth) + 16,
     height: preview

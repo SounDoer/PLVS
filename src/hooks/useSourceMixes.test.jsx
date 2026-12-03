@@ -3,6 +3,7 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { useSourceMixes } from "./useSourceMixes.js";
 import { compileMixRouting } from "../lib/mixRouting.js";
+import { useBlockingEditor } from "./BlockingEditorsContext.jsx";
 
 const store = vi.hoisted(() => ({
   read: vi.fn(),
@@ -55,6 +56,7 @@ it("persists an inactive Mix before selecting it and keeps its draft open throug
   );
   const { result } = mount([], "default", onSelect);
   act(() => result.current.open(mix));
+  expect(useBlockingEditor).toHaveBeenLastCalledWith("sourceMix", true, true);
   let saving;
   await act(async () => {
     saving = result.current.save();
@@ -64,6 +66,7 @@ it("persists an inactive Mix before selecting it and keeps its draft open throug
   expect(onSelect).toHaveBeenCalledExactlyOnceWith(mix.id);
   expect(result.current.draft.id).toBe(mix.id);
   expect(result.current.saving).toBe(true);
+  expect(useBlockingEditor).toHaveBeenLastCalledWith("sourceMix", true, false);
   await act(async () => {
     finishSelection(true);
     await saving;

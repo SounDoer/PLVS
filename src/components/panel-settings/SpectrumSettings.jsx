@@ -13,7 +13,7 @@ import {
 } from "./selectionKeys.js";
 import { SettingsGroup, SettingsSelect } from "./SettingsWidgets.jsx";
 
-function SpectrumViewChipLabel({ fallbackLabel, legend }) {
+export function SpectrumViewChipLabel({ fallbackLabel, legend }) {
   if (!legend?.length) return fallbackLabel;
 
   return (

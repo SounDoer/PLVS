@@ -51,7 +51,7 @@ export function useSourceMixes({
   ) {
     setPreviousRoles(retainedRoles);
   }
-  useBlockingEditor("sourceMix", draft !== null);
+  useBlockingEditor("sourceMix", draft !== null, !saving);
 
   useEffect(() => {
     if (!supported) return;

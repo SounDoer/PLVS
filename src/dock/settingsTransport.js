@@ -38,6 +38,8 @@ export const SETTINGS_ACTIONS = Object.freeze({
     "onOpenQuickTour",
   ],
   libraryExport: ["onExport", "onClose"],
+  libraryConflict: ["onResolve"],
+  closeConfirmation: ["onConfirm", "onRetry", "onCancel"],
   theme: [
     "onName",
     "onColorScheme",
@@ -201,6 +203,7 @@ const NO_ARGUMENT = new Set([
   "onOpenFeedback",
   "onOpenQuickTour",
   "onResetCore",
+  "onRetry",
   "onUndo",
   "onRedo",
   "onSave",
@@ -213,6 +216,7 @@ const NO_ARGUMENT = new Set([
   "handleSubmit",
 ]);
 const TWO_ARGUMENTS = new Set([
+  "onConfirm",
   "toggleInputChannel",
   "setChannelLabelToken",
   "setShortcutAccelerator",

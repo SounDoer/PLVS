@@ -131,6 +131,18 @@ describe("DockEditorApp window behavior", () => {
     expect(action).toHaveBeenCalledWith("select-device", { deviceId: mix.id });
   });
 
+  it("routes Preset export and Sharesets browsing to the owning window", () => {
+    client.payload = {
+      ...PRESETS_PAYLOAD,
+      presets: { ...PRESETS_PAYLOAD.presets, list: [{ id: "p1", name: "Studio" }] },
+    };
+    render(<DockEditorApp />);
+    fireEvent.click(screen.getByRole("button", { name: "Export preset Studio" }));
+    expect(action).toHaveBeenCalledWith("export-preset", { presetId: "p1" });
+    fireEvent.click(screen.getByRole("button", { name: "browse presets on sharesets" }));
+    expect(action).toHaveBeenCalledWith("browse-sharesets", { category: "presets" });
+  });
+
   it("keeps Dock Sources open while choosing a layout from its nested popup", () => {
     client.payload = {
       ...PRESETS_PAYLOAD,

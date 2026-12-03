@@ -11,6 +11,8 @@ import { LoudnessProfileEditor } from "../../components/LoudnessProfileEditor.js
 import { SourceMixEditor } from "../../components/SourceMixEditor.jsx";
 import { FeedbackContent } from "../../components/FeedbackDialog.jsx";
 import { LibraryExportDialog } from "../../components/LibraryExportDialog.jsx";
+import { CloseConfirmDialog } from "../../components/CloseConfirmDialog.jsx";
+import { LibraryConflictContent } from "../../components/LibraryConflictDialog.jsx";
 import { UiSurfaceRegistryProvider } from "../../uiNavigation/UiNavigationContext.jsx";
 import { EditorDraftRegistryProvider } from "../../agentControl/EditorDraftContext.jsx";
 import {
@@ -304,6 +306,11 @@ function SettingsSession({ surface, payload, model, send: sendToMain, onError })
     dismiss.current = () => {
       if (payload.view === "theme" || payload.view === "profile") return model.onDismiss?.();
       if (payload.view === "mix") return model.cancel?.();
+      if (payload.view === "libraryConflict") return;
+      if (payload.view === "closeConfirmation") {
+        if (!model.busy) return model.onCancel?.();
+        return;
+      }
       if (payload.view === "feedback" || payload.view === "libraryExport") return model.onClose?.();
       return model.setSettingsOpen?.(false);
     };
@@ -446,6 +453,8 @@ function SettingsSession({ surface, payload, model, send: sendToMain, onError })
             />
           ) : null}
           {payload.view === "libraryExport" ? <LibraryExportDialog {...model} /> : null}
+          {payload.view === "libraryConflict" ? <LibraryConflictContent {...model} docked /> : null}
+          {payload.view === "closeConfirmation" ? <CloseConfirmDialog {...model} docked /> : null}
         </FloatingPanelHostProvider>
       </EditorDraftRegistryProvider>
     </UiSurfaceRegistryProvider>

@@ -65,6 +65,10 @@ its header icon. Use the confirmation surface's `cancel` or `confirm` choice. Th
 on the same menu, with the updated UI generation. It resets the current window's display settings
 and preserves Dock settings and position. The initial reset choices are disabled at defaults.
 
+In Dock, Panels exposes the same `reset-layout` choice and opens the Dock layout confirmation.
+Dock Views exposes the same three reset choices. Confirming restores Dock's axis labels and
+surface opacity and preserves its position, space reservation, and full-screen policy.
+
 In File mode, open the Files menu with `ui show dropdown --control file-history:files`.
 Its `choose-track:<item-id>` and `export-statistics` choices open the corresponding pickers.
 `clear-all` and `cancel-batch` open the application's warnings and leave the decision to their
@@ -97,11 +101,12 @@ same handlers as the editor controls. Use [Editor Draft Control](editor-drafts.m
 to inspect or patch the full draft, including the name and channel destinations.
 
 `add-panel` and `source-group` act inside an open menu: open the Panels or Sources menu first, or
-the request is `surfaceUnavailable`. `dropdown` takes a target id from `ui targets`, such as
+the request is `surfaceUnavailable`. These commands work in the normal window and Dock.
+`dropdown` takes a target id from `ui targets`, such as
 `setting:appearance.interfaceSize` or `panel-control:<panelId>:<control>`; its surface closes as a
 click outside does. Opening a dropdown only shows its options, for a screenshot or a tutorial
 recording; there is deliberately no command that picks one. Change the value through the mutation
-the target's `binding` names, such as `settings update` or `panel update`, which applies the
+the target's `binding` names, such as `settings update`, `panel update`, or `dock panel update`, which applies the
 app's validation and persistence. `panel-help` is available for the rendered tab of a normal or fullscreen panel.
 A hover preview of the gesture reference, opened by the pointer resting on the question mark, is
 the same surface.
@@ -125,14 +130,17 @@ any open Dock menu. While an error holds the toolbar open it offers no close act
 Settings, Theme/Profile authoring, and Feedback follow the current form. In Dock, their shared
 content uses Settings or its separate authoring host, and navigation settles after that window is ready and the
 requested content is visible. Nested dropdowns and draft decisions remain registered with the same
-main-owned UI and Draft Control registries. Shared Theme/Profile/Feedback editors explicitly support
-Dock entry without discarding their drafts; other blocking editors and preset operations retain their
+main-owned UI and Draft Control registries. Shared Theme/Profile/Feedback and Mix editors support
+Dock entry with their drafts, subject to pending writes. Other blocking editors and preset operations retain their
 existing refusals. `visual screenshot --target dock-settings` captures whichever settings/authoring
 host presents the current flow. Panel Settings follows the current form instead of changing
 it: in a normal window it may activate the containing Workspace tab through the existing Workspace
 business operation, in Fullscreen it accepts only the currently rendered Panel, and in Dock it
 accepts only a Dock Panel ID and opens the existing Dock editor accessory. A normal Workspace Panel
 ID is never treated as a Dock Panel ID, or the reverse.
+
+Close confirmation and Library conflict decisions also use the Dock authoring window. The same
+decision choices are available through `ui inspect` in both forms.
 
 Every CLI request is scoped to one Agent Control instance. With several workbenches running, use
 `instances` and the global `--instance <instance-id>` option. Surface IDs and UI generations belong

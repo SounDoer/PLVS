@@ -35,6 +35,9 @@ import { reportSceneOperationError } from "../lib/sceneOperationNotice.js";
 import { useAppSettings } from "../settings/SettingsContext.jsx";
 import { useDock } from "./DockContext.jsx";
 import { useDockAccessoryBridge } from "./useDockAccessoryBridge.js";
+import { useDockEditorNavigation } from "./useDockEditorNavigation.js";
+import { DEFAULT_SURFACE_OPACITY } from "../settings/defaults.js";
+import { getPeakMeterChannelLabels } from "../math/peakMeterChannelLabels.js";
 import { useDockAccessoryVisibility } from "./useDockAccessoryVisibility.js";
 import { DOCK_HEADER_HEIGHT } from "./dockSizing.js";
 import {
@@ -90,7 +93,7 @@ const STATUS_FIXTURE_NAMES = {
  *   visualRuntimeRef: import("react").MutableRefObject<any>,
  *   onSettingsError: (value: any) => Promise<void>,
  *   setSettingsGeometry: (value: any) => void,
- *   exportProfileRef: import("react").MutableRefObject<any>,
+ *   exportDockLibraryItemRef: import("react").MutableRefObject<any>,
  *   setSettingsTargets: (value: any) => void,
  *   setUpdateGeometry: (value: any) => void,
  *   setImportActive: (value: boolean) => void,
@@ -130,7 +133,7 @@ export function DockAccessoriesProvider({ children }) {
     shortcutCapturing,
     setSettingsOpen,
   } = useAppSettings();
-  const { view, setPanelPresentation, setDockSurfaceOpacity } = useWindowChrome();
+  const { view, applyViewState, setPanelPresentation, setDockSurfaceOpacity } = useWindowChrome();
   const presentation = normalizePanelPresentation(view.panelPresentation, view.focusView);
   const {
     audioOutputs,
@@ -166,7 +169,7 @@ export function DockAccessoriesProvider({ children }) {
     dispatchShortcut,
   } = useSourceActions();
   const presets = usePresetLibrary();
-  const exportProfileRef = useRef(null);
+  const exportDockLibraryItemRef = useRef(null);
   const loudnessProfile = useLoudnessProfile();
   const {
     docked,
@@ -240,6 +243,20 @@ export function DockAccessoriesProvider({ children }) {
     onError: onDockAccessoryError,
   });
   const closeDockEditor = dockAccessoryVisibility.closeEditor;
+  const editorView = dockAccessoryVisibility.editorView;
+  const editorSession = useMemo(
+    () => (docked && editorView ? crypto.randomUUID() : null),
+    [docked, editorView]
+  );
+  const {
+    ready: editorUiReady,
+    request: editorUiRequest,
+    receive: receiveEditorNavigation,
+    showPanelReset,
+  } = useDockEditorNavigation(
+    editorSession,
+    docked && !dockSuspended && dockAccessoryVisibility.editorVisible
+  );
   useEffect(() => {
     if (docked && settingsOpen) closeDockEditor();
   }, [docked, settingsOpen, settingsOpenEpoch, closeDockEditor]);
@@ -261,8 +278,7 @@ export function DockAccessoriesProvider({ children }) {
     : null;
   const dockPanelSettingsId = dockPanelSettingsView?.slice("module:".length) ?? null;
   const dockPanelSettingsActive = Boolean(
-    docked &&
-    dockAccessoryVisibility.editorVisible &&
+    editorUiReady &&
     dockPanelSettingsId &&
     dockPanels.some((panel) => panel.id === dockPanelSettingsId)
   );
@@ -339,21 +355,59 @@ export function DockAccessoriesProvider({ children }) {
     },
     [dockMenu, sourceMixes, closeDockEditor]
   );
-  useUiNavigationTarget(dockMenu === "sources" ? "sourceGroup:channels" : "", {
-    show: () => setSourceChannelsExpanded(true),
-  });
+  const [viewResetSession, setViewResetSession] = useState(null);
+  const dockViewResetArmed = editorSession !== null && editorSession === viewResetSession;
+  const setDockViewResetArmed = useCallback(
+    (armed) => setViewResetSession(armed ? editorSession : null),
+    [editorSession]
+  );
+  const canResetDockView =
+    presentation.dock.hideAxesAndLabels || view.dockSurfaceOpacity !== DEFAULT_SURFACE_OPACITY;
+  const resetDockView = useCallback(() => {
+    setViewResetSession(null);
+    return applyViewState(
+      {
+        panelPresentation: { dock: { hideAxesAndLabels: false } },
+        dockSurfaceOpacity: DEFAULT_SURFACE_OPACITY,
+      },
+      { changed: ["view.panelPresentation.dock.hideAxesAndLabels", "view.dockSurfaceOpacity"] }
+    );
+  }, [applyViewState]);
+  let dockMenuChoices;
+  if (dockMenu === "sources" && sourceMixes?.supported) {
+    dockMenuChoices = sourceMixMenuChoices(
+      sourceMixes.list,
+      safeAudioDeviceId,
+      onSelectCaptureDevice,
+      () => closeDockEditor("device"),
+      openDockMix
+    );
+  } else if (dockMenu === "panels") {
+    dockMenuChoices = [
+      {
+        id: "reset-layout",
+        label: "Reset Layout",
+        disabled: layoutIsDefault,
+        run: showPanelReset,
+      },
+    ];
+  } else if (dockMenu === "views") {
+    dockMenuChoices = dockViewResetArmed
+      ? [
+          { id: "cancel-reset", label: "Cancel Reset", run: () => setDockViewResetArmed(false) },
+          { id: "confirm-reset", label: "Confirm Reset", run: resetDockView },
+        ]
+      : [
+          {
+            id: "reset-view-settings",
+            label: "Reset View Settings",
+            disabled: !canResetDockView,
+            run: () => setDockViewResetArmed(true),
+          },
+        ];
+  }
   useUiSurface({
-    active: dockMenu === "sources" && sourceChannels.expanded,
-    kind: "sourceGroup",
-    origin: "navigable",
-    blocking: false,
-    dismissible: true,
-    supportedActions: ["close"],
-    target: { group: "channels" },
-    onClose: () => setSourceChannelsExpanded(false),
-  });
-  useUiSurface({
-    active: Boolean(dockMenu),
+    active: Boolean(dockMenu) && editorUiReady,
     kind: "toolbarMenu",
     origin: "navigable",
     blocking: false,
@@ -361,16 +415,7 @@ export function DockAccessoriesProvider({ children }) {
     supportedActions: ["close"],
     target: { menu: dockMenu, presentation: "dock" },
     onClose: () => dockAccessoryVisibility.closeEditor(dockAccessoryVisibility.editorView),
-    choices:
-      dockMenu === "sources" && sourceMixes?.supported
-        ? sourceMixMenuChoices(
-            sourceMixes.list,
-            safeAudioDeviceId,
-            onSelectCaptureDevice,
-            () => dockAccessoryVisibility.closeEditor("device"),
-            openDockMix
-          )
-        : undefined,
+    choices: dockMenuChoices,
   });
   useUiNavigationTarget("dockToolbar", {
     show: () => {
@@ -502,7 +547,7 @@ export function DockAccessoriesProvider({ children }) {
     },
     [clearAudioDropMeasurement, statusClearDisabled, statusItems]
   );
-  const { editorView, closeEditor } = dockAccessoryVisibility;
+  const { closeEditor } = dockAccessoryVisibility;
   useEffect(() => {
     if (editorView === "status" && !statusItems.length) closeEditor("status");
   }, [closeEditor, editorView, statusItems.length]);
@@ -692,6 +737,8 @@ export function DockAccessoriesProvider({ children }) {
       interfaceSize,
       keyboard: { bindings: keyboardShortcuts, capturing: shortcutCapturing, canClear },
       view: dockAccessoryVisibility.editorView,
+      session: editorSession,
+      navigation: editorUiRequest,
       statusItems,
       statusClearDisabled,
       edge: dockEdge,
@@ -699,6 +746,8 @@ export function DockAccessoriesProvider({ children }) {
       aboveFullScreen,
       hideAxesAndLabels: presentation.dock.hideAxesAndLabels,
       dockSurfaceOpacity: view.dockSurfaceOpacity,
+      canResetDockView,
+      dockViewResetArmed,
       device: {
         audioOutputs,
         defaultOutputReference,
@@ -730,6 +779,10 @@ export function DockAccessoriesProvider({ children }) {
       vectorscopeOptions: vectorscopePairOptions,
       spectrumOptions: spectrumChannelOptions,
       channelCount,
+      channelLabels: getPeakMeterChannelLabels(
+        Math.max(2, channelCount),
+        channelLabelRuntime?.peakLabelContext
+      ),
       vectorscopeSettingsAvailable: true,
       presets: {
         list: presets.list.map(({ id, name }) => ({ id, name })),
@@ -755,6 +808,10 @@ export function DockAccessoriesProvider({ children }) {
       aboveFullScreen,
       presentation.dock.hideAxesAndLabels,
       view.dockSurfaceOpacity,
+      editorSession,
+      editorUiRequest,
+      canResetDockView,
+      dockViewResetArmed,
       audioOutputs,
       defaultOutputReference,
       audioInputs,
@@ -775,6 +832,7 @@ export function DockAccessoriesProvider({ children }) {
       dockLayout.panels,
       dockLayout.panelsById,
       channelCount,
+      channelLabelRuntime,
       loudnessProfile.active,
       loudnessProfile.draftBlocksLibraryActions,
       loudnessProfile.profiles,
@@ -788,6 +846,13 @@ export function DockAccessoriesProvider({ children }) {
   );
   const onDockAccessoryAction = useCallback(
     ({ surface, type, payload }) => {
+      if (
+        surface === "dock-editor" &&
+        (type === "editor-registry" || type === "editor-ui-result")
+      ) {
+        receiveEditorNavigation(type, payload);
+        return;
+      }
       if (type === "ui-targets") {
         accessoryTargetsRef.current[surface] = Array.isArray(payload.targets)
           ? payload.targets.filter(
@@ -816,6 +881,13 @@ export function DockAccessoriesProvider({ children }) {
       } else if (type === "open-settings") {
         dockAccessoryVisibility.closeEditor();
         setSettingsOpen(true);
+      } else if (
+        surface === "dock-editor" &&
+        type === "browse-sharesets" &&
+        ((dockMenu === "presets" && payload.category === "presets") ||
+          (dockMenu === "loudness-profile" && payload.category === "loudness"))
+      ) {
+        void openExternalUrl(`${SHARESETS_URL}${payload.category}/`);
       } else if (type === "open-update") openUpdateDetails();
       else if (type === "status-action") {
         dockAccessoryVisibility.closeEditor();
@@ -844,6 +916,12 @@ export function DockAccessoriesProvider({ children }) {
         setPanelPresentation({ ...presentation, dock: { hideAxesAndLabels: payload.value } });
       } else if (type === "set-dock-surface-opacity" && Number.isFinite(payload.value)) {
         setDockSurfaceOpacity(payload.value);
+      } else if (surface === "dock-editor" && dockMenu === "views" && type === "arm-view-reset") {
+        setDockViewResetArmed(payload.armed === true);
+      } else if (surface === "dock-editor" && dockMenu === "views" && type === "reset-dock-view") {
+        void resetDockView().catch((error) =>
+          raiseNotice("error", "View Settings Reset Failed", String(error), { helpTopic: "dock" })
+        );
       } else if (type === "select-device" && typeof payload.deviceId === "string") {
         void onSelectCaptureDevice(payload.deviceId);
         dockAccessoryVisibility.closeEditor("device");
@@ -1006,16 +1084,29 @@ export function DockAccessoriesProvider({ children }) {
         dockAccessoryVisibility.closeEditor("loudness-profile");
       } else if (type === "delete-loudness-profile") {
         loudnessProfile.removeProfile(payload.profileId);
-      } else if (type === "export-loudness-profile") {
-        dockAccessoryVisibility.closeEditor("loudness-profile");
+      } else if (
+        surface === "dock-editor" &&
+        (type === "export-preset" || type === "export-loudness-profile")
+      ) {
+        const isPreset = type === "export-preset";
+        const id = isPreset ? payload.presetId : payload.profileId;
+        if (typeof id !== "string") return;
+        closeDockEditor(isPreset ? "presets" : "loudness-profile");
         clearNotice();
-        void exportProfileRef.current?.(payload.profileId).then((outcome) => {
-          if (outcome === "failed") {
-            raiseNotice("error", "Loudness Profile export failed", undefined, {
-              requiresAttention: true,
-            });
-          }
-        });
+        void exportDockLibraryItemRef
+          .current?.(isPreset ? "presets" : "loudness", id)
+          .then((outcome) => {
+            if (outcome === "failed") {
+              raiseNotice(
+                "error",
+                isPreset ? "Preset export failed" : "Loudness Profile export failed",
+                undefined,
+                {
+                  requiresAttention: true,
+                }
+              );
+            }
+          });
       } else if (type === "reorder-loudness-profiles") {
         if (Array.isArray(payload.profileIds)) loudnessProfile.reorderProfiles(payload.profileIds);
       } else if (type === "delete-preset") presets.remove(payload.presetId);
@@ -1028,6 +1119,10 @@ export function DockAccessoriesProvider({ children }) {
       presentation,
       setPanelPresentation,
       setDockSurfaceOpacity,
+      setDockViewResetArmed,
+      resetDockView,
+      receiveEditorNavigation,
+      closeDockEditor,
       refreshInventory,
       onSelectCaptureDevice,
       dockMenu,
@@ -1080,7 +1175,7 @@ export function DockAccessoriesProvider({ children }) {
         setSettingsGeometry,
         onSettingsError: onDockAccessoryError,
         setSettingsTargets,
-        exportProfileRef,
+        exportDockLibraryItemRef,
         setImportActive,
         statusItems,
         runStatusAction,

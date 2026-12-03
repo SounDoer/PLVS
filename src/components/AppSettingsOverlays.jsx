@@ -8,6 +8,8 @@ import { usePackTransfer } from "../transfer/usePackTransfer.js";
 import { FeedbackContent } from "./FeedbackDialog.jsx";
 import { useFeedbackDraft } from "../hooks/useFeedbackDraft.js";
 import { CrashReportDialog } from "./CrashReportDialog.jsx";
+import { CloseConfirmDialog } from "./CloseConfirmDialog.jsx";
+import { LibraryConflictContent, useLibraryConflict } from "./LibraryConflictDialog.jsx";
 import { ItemPickerDialog } from "./ItemPickerDialog.jsx";
 import { LibraryExportDialog } from "./LibraryExportDialog.jsx";
 import { LoudnessProfileEditor } from "./LoudnessProfileEditor.jsx";
@@ -31,6 +33,7 @@ import {
  *   updateSetupPending?: boolean,
  *   dockPresentation?: any,
  *   dockMixEditor?: any,
+ *   closeConfirmation?: import("react").ComponentProps<typeof CloseConfirmDialog>,
  *   settings: ReturnType<typeof import("../hooks/useSettings.js").useSettings> &
  *     Partial<ReturnType<typeof import("../hooks/useKeyboardShortcuts.js").useKeyboardShortcuts>>,
  *   onDialogueVadEngineChange?: (value: string) => any,
@@ -51,6 +54,7 @@ export function AppSettingsOverlays({
   updateSetupPending = false,
   dockPresentation = null,
   dockMixEditor = null,
+  closeConfirmation,
   settings,
   onHistoryRetentionChange = settings.setHistoryRetentionSec,
   onDialogueVadEngineChange = settings.setDialogueVadEngine,
@@ -82,15 +86,15 @@ export function AppSettingsOverlays({
   } = useConfigurationProfileActions(closeSettingsForRestart);
   const localPack = usePackTransfer();
   const pack = packTransfer ?? localPack;
-  const exportProfileRef = dockPresentation?.exportProfileRef;
+  const exportDockLibraryItemRef = dockPresentation?.exportDockLibraryItemRef;
   const { exportSelection } = pack;
   useEffect(() => {
-    if (!exportProfileRef) return undefined;
-    exportProfileRef.current = (id) => exportSelection("loudness", [id]);
+    if (!exportDockLibraryItemRef) return undefined;
+    exportDockLibraryItemRef.current = (type, id) => exportSelection(type, [id]);
     return () => {
-      exportProfileRef.current = null;
+      exportDockLibraryItemRef.current = null;
     };
-  }, [exportProfileRef, exportSelection]);
+  }, [exportDockLibraryItemRef, exportSelection]);
   const { beginPaste } = pack;
   const applyImportedItem = async (type, id) => {
     if (type === "themes") {
@@ -119,19 +123,27 @@ export function AppSettingsOverlays({
   const mixDraft = mixOwner?.draft;
   const mixDraftGeneration = useMixDraftGeneration(mixDraft);
   const dockMixOpen = !presentationEnabled && Boolean(mixDraft);
-  const view = dockMixOpen
-    ? "mix"
-    : libraryExportOpen
-      ? "libraryExport"
-      : feedbackOpen
-        ? "feedback"
-        : editor.isEditing
-          ? "theme"
-          : loudnessProfile?.draft
-            ? "profile"
-            : settings.settingsOpen
-              ? "settings"
-              : null;
+  const libraryConflict = useLibraryConflict();
+  const modalView = libraryConflict.conflict
+    ? "libraryConflict"
+    : closeConfirmation?.open
+      ? "closeConfirmation"
+      : null;
+  const view =
+    modalView ??
+    (dockMixOpen
+      ? "mix"
+      : libraryExportOpen
+        ? "libraryExport"
+        : feedbackOpen
+          ? "feedback"
+          : editor.isEditing
+            ? "theme"
+            : loudnessProfile?.draft
+              ? "profile"
+              : settings.settingsOpen
+                ? "settings"
+                : null);
   const identity =
     view === "theme"
       ? `theme:${editor.authoring?.draftId ?? editor.draft?.id}`
@@ -139,13 +151,14 @@ export function AppSettingsOverlays({
         ? `profile:${loudnessProfile.draft.authoring?.draftId}`
         : view;
   const handoff = Boolean(
-    updateControls.details || pack.review || pack.completion || dockPresentation?.suspended
+    (!modalView && (updateControls.details || pack.review || pack.completion)) ||
+    dockPresentation?.suspended
   );
   const session = useMemo(
     () => `${identity}:${handoff}:${presentationEnabled}:${crypto.randomUUID()}`,
     [identity, handoff, presentationEnabled]
   );
-  const authoring = ["theme", "profile", "feedback", "mix"].includes(view);
+  const authoring = Boolean(modalView) || ["theme", "profile", "feedback", "mix"].includes(view);
   const presented = presentationEnabled || (authoring ? authoringReady : settingsReady) === session;
   const dockGeometry = authoring ? authoringGeometry : settingsGeometry;
   const publishDockGeometry = dockPresentation?.onGeometry;
@@ -389,6 +402,8 @@ export function AppSettingsOverlays({
   });
 
   const views = {
+    libraryConflict,
+    closeConfirmation,
     settings: {
       sectionRequest: settings.settingsSectionRequest,
       settingsOpen: settings.settingsOpen,
@@ -621,6 +636,8 @@ export function AppSettingsOverlays({
 
   return (
     <>
+      {closeConfirmation && <CloseConfirmDialog {...closeConfirmation} />}
+      <LibraryConflictContent {...libraryConflict} />
       <SettingsPanel {...views.settings} />
 
       {feedbackOpen ? <FeedbackContent controller={feedback} onClose={cancelFeedback} /> : null}

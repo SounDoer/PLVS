@@ -21,6 +21,7 @@ const ROW_LABEL_CLASS = "text-[length:var(--ui-fs-control)] font-medium text-mut
  *   onConfirm: (...args: any[]) => any,
  *   onRetry: (...args: any[]) => any,
  *   onCancel: (...args: any[]) => any,
+ *   docked?: boolean,
  * }} props
  */
 export function CloseConfirmDialog({
@@ -30,6 +31,7 @@ export function CloseConfirmDialog({
   onConfirm,
   onRetry,
   onCancel,
+  docked = false,
 }) {
   const [action, setAction] = useState("quit");
   const [dontAsk, setDontAsk] = useState(false);
@@ -73,10 +75,20 @@ export function CloseConfirmDialog({
     <Dialog
       open={open}
       onOpenChange={(v) => {
-        if (!v) handleCancel();
+        if (!v && !busy) handleCancel();
       }}
     >
-      <DialogContent size="sm" className="overflow-y-auto" aria-describedby={undefined}>
+      <DialogContent
+        size="sm"
+        className={
+          docked
+            ? "max-h-[calc(100vh-16px)] w-[min(var(--ui-surface-compact-w),calc(100vw-16px))] overflow-y-auto"
+            : "overflow-y-auto"
+        }
+        aria-describedby={undefined}
+        dimmed={!docked}
+        data-dock-authoring-dialog={docked || undefined}
+      >
         <DialogTitle>Close PLVS?</DialogTitle>
         {error ? (
           <div className="mb-3 mt-2 text-[length:var(--ui-fs-control)] text-destructive">

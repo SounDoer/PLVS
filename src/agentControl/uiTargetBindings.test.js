@@ -86,4 +86,12 @@ describe("UI target bindings", () => {
       path: "grid",
     });
   });
+
+  it("binds Dock panel targets to the Dock panel owner", () => {
+    expect(uiTargetBinding("panel-control:spectrum:spectrumMaxMode", "dock-editor")).toEqual({
+      command: "dock panel update",
+      panelId: "spectrum",
+      path: "maxMode",
+    });
+  });
 });

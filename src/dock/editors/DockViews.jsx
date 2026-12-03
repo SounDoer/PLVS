@@ -5,6 +5,7 @@ import { useState } from "react";
 import { SettingsSelect } from "../../components/panel-settings/SettingsWidgets.jsx";
 import { DockEditorShell } from "./DockEditorShell.jsx";
 import { isDockReserveSpaceSupported, isDockAboveFullScreenSupported } from "../../lib/platform.js";
+import { ResetAction } from "../../components/ResetAction.jsx";
 
 export function DockViews({ state, onAction }) {
   const [positionOpen, setPositionOpen] = useState(false);
@@ -16,7 +17,21 @@ export function DockViews({ state, onAction }) {
   const opacity = Number.isFinite(state.dockSurfaceOpacity) ? state.dockSurfaceOpacity : 100;
   const supportsReservation = isDockReserveSpaceSupported();
   return (
-    <DockEditorShell title="Views">
+    <DockEditorShell
+      title="Views"
+      headerAction={
+        <ResetAction
+          label="reset view settings"
+          tip="Reset View Settings"
+          isDefault={!state.canResetDockView}
+          confirmation={{
+            armed: state.dockViewResetArmed === true,
+            setArmed: (armed) => onAction("arm-view-reset", { armed }),
+          }}
+          onReset={() => onAction("reset-dock-view")}
+        />
+      }
+    >
       <div className="grid gap-1 p-1">
         <div className="flex items-center justify-between gap-3 px-2 py-1">
           <span className="min-w-0 text-[length:var(--ui-fs-control)] leading-none font-normal text-foreground">
@@ -25,6 +40,7 @@ export function DockViews({ state, onAction }) {
           <SettingsSelect
             label={positions.find((position) => position.key === state.edge)?.label ?? "Bottom"}
             ariaLabel="Dock position"
+            uiTarget="view:dock"
             options={positions}
             value={state.edge}
             open={positionOpen}

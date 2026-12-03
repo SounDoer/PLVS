@@ -42,7 +42,7 @@ const SLOT_WIDGETS = new Set(["custom", "customRow"]);
  */
 export function ControlRows({ rows, tab, controls, onChange: commit, slots = {} }) {
   const [openKey, setOpenKey] = useState(null);
-  // Workspace Panels name their rows so the pointer can reach them; Dock editors carry no Panel ID.
+  // Use the owning panel instance so Agent Control and the pointer address the same row.
   const { panelId } = usePanelInstanceData() ?? {};
   const targetFor = (rowKey) => (panelId ? `panel-control:${panelId}:${rowKey}` : undefined);
 

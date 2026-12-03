@@ -29,6 +29,8 @@ const REMOTE_KINDS = new Set([
   "libraryExport",
   "libraryPicker",
   "sourceMixEditor",
+  "closeConfirmation",
+  "libraryConflict",
 ]);
 
 export const SETTINGS_IDLE_RETIRE_MS = 60_000;
@@ -140,7 +142,13 @@ export function useDockSettingsWindow(options) {
         if (!key.startsWith("dropdown:")) continue;
         registrations.current.push(
           registry.registerUiTarget(key, {
-            current: { show: (target) => requestUi("target", key, "show", target) },
+            current: {
+              show: (target) => requestUi("target", key, "show", target),
+              ...(current.view === "mix" && {
+                blockingEditorId: "sourceMix",
+                matches: ({ control }) => key === `dropdown:${control}`,
+              }),
+            },
           })
         );
       }

@@ -86,16 +86,28 @@ function settingsBinding(id) {
  * Agent Control mutation owns. Buttons, tabs and actions have none.
  *
  * @param {string} id
+ * @param {string} [surface]
  * @returns {{ command: string, panelId?: string, path?: string, axis?: string } | null}
  */
-export function uiTargetBinding(id) {
+export function uiTargetBinding(id, surface) {
   const [kind, ...rest] = id.split(":");
   if (kind === "panel-control" && rest.length === 2) {
     const [panelId, key] = rest;
     if (PANEL_CONTROL_PUBLIC_PATHS[key]) {
+      if (surface === "dock-editor") {
+        return {
+          command: "dock panel update",
+          panelId,
+          path: PANEL_CONTROL_PUBLIC_PATHS[key],
+        };
+      }
       return { command: "panel update", panelId, path: PANEL_CONTROL_PUBLIC_PATHS[key] };
     }
     if (PANEL_CONTROL_AXES[key]) {
+      if (surface === "dock-editor") {
+        // Dock frequency ranges are stored locally on the panel; a linked row edits the shared axis.
+        return null;
+      }
       return { command: "axis panel update", panelId, axis: PANEL_CONTROL_AXES[key] };
     }
     return null;

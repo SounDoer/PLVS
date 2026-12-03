@@ -342,6 +342,24 @@ describe("DockModuleSettings", () => {
     expect(screen.queryByLabelText("spectrum view")).toBeNull();
   });
 
+  it("shows the unavailable stored Spectrum channel and lets stereo replace it", () => {
+    const onChange = renderSettings("spectrum", {
+      controls: {
+        ...DEFAULT_DOCK_CONTROLS_BY_MODULE_ID.spectrum,
+        spectrumChannel: { type: "single", ch: 2 },
+      },
+      spectrumOptions: [{ key: "p-0-1", label: "L+R", sel: { type: "pair", x: 0, y: 1 } }],
+      channelCount: 2,
+    });
+    expect(screen.getByLabelText("spectrum channel").textContent).toContain("Ch 3 (Unavailable)");
+    expect(screen.getByLabelText("spectrum view")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("spectrum channel"));
+    fireEvent.click(screen.getByRole("option", { name: "L+R" }));
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({ spectrumChannel: { type: "pair", x: 0, y: 1 } })
+    );
+  });
+
   it("exposes Spectrum Frequency Range and quarter-decibel tilt steps", () => {
     renderSettings("spectrum");
 

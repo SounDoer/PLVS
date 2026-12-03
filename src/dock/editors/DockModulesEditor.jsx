@@ -21,6 +21,7 @@ import { DockEditorShell } from "./DockEditorShell.jsx";
 import { PanelsMenuHeader } from "../../components/PanelsMenuHeader.jsx";
 import { DragHandle } from "@/components/ui/drag-handle";
 import { MenuRow } from "@/components/ui/row";
+import { useUiNavigationTarget, useUiSurface } from "../../uiNavigation/UiNavigationContext.jsx";
 
 const DOCK_ONLY_PANEL_META = {};
 
@@ -182,6 +183,24 @@ export function DockModulesEditor({
   );
   const panelIds = useMemo(() => panelList.map((panel) => panel.id), [panelList]);
   const [adding, setAdding] = useState(false);
+  const [resetArmed, setResetArmed] = useState(false);
+  useUiNavigationTarget("addPanel", { show: () => setAdding(true) });
+  useUiNavigationTarget("dockPanelReset", {
+    show: () => {
+      setAdding(false);
+      setResetArmed(true);
+    },
+  });
+  useUiSurface({
+    active: adding,
+    kind: "addPanel",
+    origin: "navigable",
+    blocking: false,
+    dismissible: true,
+    supportedActions: ["close"],
+    target: {},
+    onClose: () => setAdding(false),
+  });
 
   useEffect(() => () => onHover?.(null), [onHover]);
 
@@ -224,6 +243,7 @@ export function DockModulesEditor({
       header={
         <PanelsMenuHeader
           isDefault={isDefault}
+          resetConfirmation={{ armed: resetArmed, setArmed: setResetArmed }}
           onReset={onReset}
           resetDescription="This will restore the default Dock panels, layout, panel settings, and Dock height."
         />

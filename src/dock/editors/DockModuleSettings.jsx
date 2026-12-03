@@ -5,7 +5,15 @@ import { dockFrequencyViewport } from "../dockFrequencyViewport.js";
 import { useState } from "react";
 import { LoudnessLayersControl } from "../../components/panel-settings/LoudnessSettings.jsx";
 import { ControlRows } from "../../components/panel-settings/PanelControlRows.jsx";
-import { toggleId } from "../../components/panel-settings/selectionKeys.js";
+import {
+  getSelectedOption,
+  spectrumKeyFromSelection,
+  spectrumSelectionLabel,
+  storedChannelLabel,
+  toggleId,
+} from "../../components/panel-settings/selectionKeys.js";
+import { SpectrumViewChipLabel } from "../../components/panel-settings/SpectrumSettings.jsx";
+import { formatVectorscopePairLabel } from "../../math/vectorscopePairMath.js";
 import { StatsMetricsSettingsRow } from "../../components/panel-settings/StatsSettings.jsx";
 import { WaveformSplitRows } from "../../components/panel-settings/WaveformSettings.jsx";
 import { SettingsGroup, SettingsSelect } from "../../components/panel-settings/SettingsWidgets.jsx";
@@ -18,14 +26,18 @@ import {
   dockSettingsTab,
   isDefaultDockModuleControls,
 } from "../dockModuleControls.js";
-import { SPECTRUM_VIEW_OPTIONS } from "../../math/spectrumChannelViewOptions.js";
+import {
+  SPECTRUM_VIEW_OPTIONS,
+  spectrumViewApplies,
+  spectrumViewLegend,
+} from "../../math/spectrumChannelViewOptions.js";
 
-function SelectField({ label, value, options, onChange }) {
+function SelectField({ label, value, options, displayLabel = undefined, uiTarget, onChange }) {
   const [open, setOpen] = useState(false);
   const selected = options.find((option) => option.value === value) ?? options[0];
   return (
     <SettingsSelect
-      label={selected?.label ?? ""}
+      label={displayLabel ?? selected?.label ?? ""}
       ariaLabel={label}
       options={options.map((option) => ({
         key: option.value,
@@ -33,6 +45,7 @@ function SelectField({ label, value, options, onChange }) {
         group: option.group,
       }))}
       value={value}
+      uiTarget={uiTarget}
       onChange={onChange}
       open={open}
       onOpenChange={setOpen}
@@ -41,29 +54,25 @@ function SelectField({ label, value, options, onChange }) {
 }
 
 const CHANNEL_OPTIONS = [
-  { value: "pair:0:1", label: "Channels 1 + 2" },
-  { value: "pair:2:3", label: "Channels 3 + 4" },
+  { key: "p-0-1", label: "Channels 1 + 2", sel: { type: "pair", x: 0, y: 1 } },
+  { key: "p-2-3", label: "Channels 3 + 4", sel: { type: "pair", x: 2, y: 3 } },
   ...Array.from({ length: 8 }, (_, channel) => ({
-    value: `single:${channel}`,
+    key: `s-${channel}`,
     label: `Channel ${channel + 1}`,
+    sel: { type: "single", ch: channel },
   })),
 ];
 
-function channelValue(channel) {
-  return channel?.type === "single"
-    ? `single:${channel.ch}`
-    : `pair:${channel?.x ?? 0}:${channel?.y ?? 1}`;
-}
-
-function parseChannel(value) {
-  const [type, first, second] = value.split(":");
-  return type === "single"
-    ? { type, ch: Number(first) }
-    : { type: "pair", x: Number(first), y: Number(second) };
-}
-
 /** The channel-pair select the Vectorscope and the Stereo Map share, over one stored key each. */
-function PairField({ label, pairKey, controls, vectorscopeOptions, onChange }) {
+function PairField({
+  label,
+  pairKey,
+  controls,
+  vectorscopeOptions,
+  channelCount,
+  uiTarget,
+  onChange,
+}) {
   const pairOptions =
     vectorscopeOptions?.length > 0
       ? vectorscopeOptions.map((option) => ({
@@ -72,11 +81,18 @@ function PairField({ label, pairKey, controls, vectorscopeOptions, onChange }) {
           group: option.group,
         }))
       : [{ value: "0-1", label: "L/R" }];
+  const pair = controls[pairKey];
+  const value = `${pair?.x ?? 0}-${pair?.y ?? 1}`;
+  const displayLabel = pairOptions.some((option) => option.value === value)
+    ? undefined
+    : storedChannelLabel(formatVectorscopePairLabel({ ...pair, channelLabels: [] }), channelCount);
   return (
     <SelectField
       label={label}
-      value={`${controls[pairKey]?.x ?? 0}-${controls[pairKey]?.y ?? 1}`}
+      value={value}
       options={pairOptions}
+      displayLabel={displayLabel}
+      uiTarget={uiTarget}
       onChange={(value) => {
         const selected = vectorscopeOptions?.find((option) => option.key === value);
         if (selected) onChange({ [pairKey]: { x: selected.x, y: selected.y } });
@@ -95,6 +111,8 @@ function dockSlots({
   vectorscopeOptions,
   spectrumOptions,
   channelCount,
+  channelLabels,
+  targetFor,
   patch,
 }) {
   if (moduleId === "loudness") {
@@ -110,20 +128,32 @@ function dockSlots({
     };
   }
   if (moduleId === "spectrum" || moduleId === "spectrogram") {
-    const runtimeOptions = spectrumOptions?.map((option) => ({
-      value: channelValue(option.sel),
-      label: option.label,
-    }));
-    const channelOptions = runtimeOptions ?? CHANNEL_OPTIONS;
-    const showChannel = channelCount == null ? true : channelCount > 2 && channelOptions.length > 0;
-    const showView = channelOptions.length > 0 && controls.spectrumChannel?.type === "pair";
+    const channelOptions = spectrumOptions ?? CHANNEL_OPTIONS;
+    const stored = controls.spectrumChannel;
+    const { matchedOption, selectedOption } = getSelectedOption(
+      channelOptions,
+      spectrumKeyFromSelection(stored)
+    );
+    const requestUnavailable = !matchedOption && channelCount > 0 && Boolean(selectedOption);
+    const showChannel =
+      selectedOption && (channelCount == null || channelCount > 2 || requestUnavailable);
+    const showView = spectrumViewApplies(selectedOption?.sel ?? null);
     return {
       spectrumChannel: showChannel ? (
         <SelectField
           label={`${moduleId} channel`}
-          value={channelValue(controls.spectrumChannel)}
-          options={channelOptions}
-          onChange={(value) => patch({ spectrumChannel: parseChannel(value) })}
+          value={spectrumKeyFromSelection(stored)}
+          options={channelOptions.map(({ key, label }) => ({ value: key, label }))}
+          displayLabel={
+            requestUnavailable
+              ? storedChannelLabel(spectrumSelectionLabel(stored), channelCount)
+              : undefined
+          }
+          uiTarget={targetFor("spectrumChannel")}
+          onChange={(key) => {
+            const option = channelOptions.find((entry) => entry.key === key);
+            if (option) patch({ spectrumChannel: option.sel });
+          }}
         />
       ) : null,
       // Only the Spectrum has a View row; the Spectrogram's rows have no place for this slot.
@@ -132,6 +162,15 @@ function dockSlots({
           label="spectrum view"
           value={controls.spectrumView}
           options={SPECTRUM_VIEW_OPTIONS.map(({ key, label }) => ({ value: key, label }))}
+          displayLabel={
+            <SpectrumViewChipLabel
+              fallbackLabel={
+                SPECTRUM_VIEW_OPTIONS.find(({ key }) => key === controls.spectrumView)?.label
+              }
+              legend={spectrumViewLegend(controls.spectrumView, selectedOption.sel, channelLabels)}
+            />
+          }
+          uiTarget={targetFor("spectrumView")}
           onChange={(spectrumView) => patch({ spectrumView })}
         />
       ) : null,
@@ -139,28 +178,34 @@ function dockSlots({
   }
   if (moduleId === "correlation") {
     return {
-      vectorscopePair: (
-        <PairField
-          label="vectorscope channel"
-          pairKey="vectorscopePair"
-          controls={controls}
-          vectorscopeOptions={vectorscopeOptions}
-          onChange={patch}
-        />
-      ),
+      vectorscopePair:
+        vectorscopeOptions?.length === 0 ? null : (
+          <PairField
+            label="vectorscope channel"
+            pairKey="vectorscopePair"
+            controls={controls}
+            vectorscopeOptions={vectorscopeOptions}
+            channelCount={channelCount}
+            uiTarget={targetFor("vectorscopePair")}
+            onChange={patch}
+          />
+        ),
     };
   }
   if (moduleId === "stereoMap") {
     return {
-      stereoMapPair: (
-        <PairField
-          label="stereo map channel"
-          pairKey="stereoMapPair"
-          controls={controls}
-          vectorscopeOptions={vectorscopeOptions}
-          onChange={patch}
-        />
-      ),
+      stereoMapPair:
+        vectorscopeOptions?.length === 0 ? null : (
+          <PairField
+            label="stereo map channel"
+            pairKey="stereoMapPair"
+            controls={controls}
+            vectorscopeOptions={vectorscopeOptions}
+            channelCount={channelCount}
+            uiTarget={targetFor("stereoMapPair")}
+            onChange={patch}
+          />
+        ),
     };
   }
   if (moduleId === "stats") {
@@ -194,10 +239,12 @@ function dockSlots({
  * @param {{
  *   moduleId: string,
  *   title: string,
+ *   panelId?: string,
  *   controls: any,
  *   vectorscopeOptions: any[],
  *   spectrumOptions: any[],
  *   channelCount: number,
+ *   channelLabels?: string[],
  *   onChange: (...args: any[]) => any,
  *   sharedTimeViewport?: any,
  *   sharedFrequencyViewport?: { min: number, max: number },
@@ -210,10 +257,12 @@ function dockSlots({
 export function DockModuleSettings({
   moduleId,
   title,
+  panelId,
   controls,
   vectorscopeOptions,
   spectrumOptions,
   channelCount,
+  channelLabels = [],
   onChange,
   sharedFrequencyViewport,
   onSharedFrequencyChange,
@@ -234,6 +283,7 @@ export function DockModuleSettings({
       ...changes,
       ...("levelMeterMode" in changes ? { readout: "live" } : null),
     });
+  const targetFor = (key) => (panelId ? `panel-control:${panelId}:${key}` : undefined);
   return (
     <DockEditorShell
       title={title ?? entry.label}
@@ -243,19 +293,24 @@ export function DockModuleSettings({
     >
       <div>
         {dockModuleId === "level" ? (
-          <LevelMeterSettings
-            panelControls={controls}
-            onPanelControlsChange={(next) => onChange(normalizeDockModuleControls("level", next))}
-          />
+          <PanelInstanceProvider value={{ panelId }}>
+            <LevelMeterSettings
+              panelControls={controls}
+              onPanelControlsChange={(next) => onChange(normalizeDockModuleControls("level", next))}
+            />
+          </PanelInstanceProvider>
         ) : (
           <PanelInstanceProvider
-            value={dockFrequencyViewport(
-              dockSettingsTab(dockModuleId),
-              controls,
-              sharedFrequencyViewport,
-              onSharedFrequencyChange,
-              onChange
-            )}
+            value={{
+              panelId,
+              ...dockFrequencyViewport(
+                dockSettingsTab(dockModuleId),
+                controls,
+                sharedFrequencyViewport,
+                onSharedFrequencyChange,
+                onChange
+              ),
+            }}
           >
             <SettingsGroup>
               <ControlRows
@@ -269,6 +324,8 @@ export function DockModuleSettings({
                   vectorscopeOptions,
                   spectrumOptions,
                   channelCount,
+                  channelLabels,
+                  targetFor,
                   patch,
                 })}
               />

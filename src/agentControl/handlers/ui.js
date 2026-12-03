@@ -39,7 +39,7 @@ async function targets(ctx) {
         ...listUiTargets().map((target) => ({ ...target, surface: "main" })),
         ...accessory,
       ].map((target) => {
-        const binding = uiTargetBinding(target.id);
+        const binding = uiTargetBinding(target.id, target.surface);
         const navigation = uiTargetNavigation(target.id);
         return { ...target, ...(binding && { binding }), ...(navigation && { navigation }) };
       }),

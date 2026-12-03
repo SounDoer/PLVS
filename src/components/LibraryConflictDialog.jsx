@@ -27,7 +27,7 @@ const LABELS = {
   sourceMix: "Mix",
 };
 
-export function LibraryConflictDialog() {
+export function useLibraryConflict() {
   const [conflict, setConflict] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -58,6 +58,14 @@ export function LibraryConflictDialog() {
     }
   }
 
+  return { conflict, busy, error, onResolve: resolve };
+}
+
+export function LibraryConflictDialog() {
+  return <LibraryConflictContent {...useLibraryConflict()} />;
+}
+
+export function LibraryConflictContent({ conflict, busy, error, onResolve, docked = false }) {
   const label = LABELS[conflict?.kind] || "Library item";
   const deleting = conflict?.operation === "delete";
   const collection = conflict?.operation === "collection";
@@ -81,14 +89,23 @@ export function LibraryConflictDialog() {
     dismissible: false,
     supportedActions: [],
     choices: [
-      { id: "reload", label: "Reload", run: () => resolve("reload") },
-      { id: "copy", label: "Save as Copy", run: () => resolve("copy"), disabled: reloadOnly },
+      { id: "reload", label: "Reload", run: () => onResolve("reload") },
+      { id: "copy", label: "Save as Copy", run: () => onResolve("copy"), disabled: reloadOnly },
     ],
     target: { phase: error ? "error" : busy ? "busy" : "decision" },
   });
   return (
     <Dialog open={conflict !== null}>
-      <DialogContent layer={LAYER_CONFLICT}>
+      <DialogContent
+        layer={LAYER_CONFLICT}
+        dimmed={!docked}
+        data-dock-authoring-dialog={docked || undefined}
+        className={
+          docked
+            ? "max-h-[calc(100vh-16px)] w-[min(var(--ui-surface-dialog-w),calc(100vw-16px))] overflow-y-auto"
+            : undefined
+        }
+      >
         <DialogTitle>
           {label}
           {collection ? " List" : ""} Changed Elsewhere
@@ -98,11 +115,11 @@ export function LibraryConflictDialog() {
           <p className="mt-2 text-[length:var(--ui-fs-control)] text-destructive">{error}</p>
         ) : null}
         <DialogFooter className="mt-3">
-          <Button variant="ghost" disabled={busy} onClick={() => void resolve("reload")}>
+          <Button variant="ghost" disabled={busy} onClick={() => void onResolve("reload")}>
             Reload
           </Button>
           {reloadOnly ? null : (
-            <Button disabled={busy} onClick={() => void resolve("copy")}>
+            <Button disabled={busy} onClick={() => void onResolve("copy")}>
               Save as Copy
             </Button>
           )}

@@ -99,28 +99,40 @@ describe("DockAccessoriesProvider", () => {
     expect(result.current.navigation.inspectUi().surfaces).toEqual([]);
   });
 
-  it("shows a Status Notice when a Dock profile export fails and clears it on retry", async () => {
-    const { result } = renderHook(() => useDockAccessories(), { wrapper });
-    const exportProfile = vi.fn().mockResolvedValueOnce("failed").mockResolvedValueOnce("written");
-    result.current.exportProfileRef.current = exportProfile;
-    const exportFromDock = () =>
-      vi.mocked(useDockAccessoryBridge).mock.lastCall[0].onAction({
-        surface: "dock-editor",
-        type: "export-loudness-profile",
-        payload: { profileId: "profile-1" },
-      });
+  it.each([
+    [
+      "export-loudness-profile",
+      { profileId: "profile-1" },
+      "loudness",
+      "profile-1",
+      "Loudness Profile",
+    ],
+    ["export-preset", { presetId: "preset-1" }, "presets", "preset-1", "Preset"],
+  ])(
+    "shows a Status Notice when %s fails and clears it on retry",
+    async (type, payload, library, id, label) => {
+      const { result } = renderHook(() => useDockAccessories(), { wrapper });
+      const exportItem = vi.fn().mockResolvedValueOnce("failed").mockResolvedValueOnce("written");
+      result.current.exportDockLibraryItemRef.current = exportItem;
+      const exportFromDock = () =>
+        vi.mocked(useDockAccessoryBridge).mock.lastCall[0].onAction({
+          surface: "dock-editor",
+          type,
+          payload,
+        });
 
-    await act(async () => exportFromDock());
-    expect(exportProfile).toHaveBeenCalledWith("profile-1");
-    expect(result.current.statusItems).toContainEqual(
-      expect.objectContaining({ kind: "error", text: "Loudness Profile export failed" })
-    );
+      await act(async () => exportFromDock());
+      expect(exportItem).toHaveBeenCalledWith(library, id);
+      expect(result.current.statusItems).toContainEqual(
+        expect.objectContaining({ kind: "error", text: `${label} export failed` })
+      );
 
-    await act(async () => exportFromDock());
-    expect(result.current.statusItems).not.toContainEqual(
-      expect.objectContaining({ kind: "error", text: "Loudness Profile export failed" })
-    );
-  });
+      await act(async () => exportFromDock());
+      expect(result.current.statusItems).not.toContainEqual(
+        expect.objectContaining({ kind: "error", text: `${label} export failed` })
+      );
+    }
+  );
 
   it("refuses the hook outside the provider", () => {
     expect(() => renderHook(() => useDockAccessories())).toThrow(

@@ -17,6 +17,9 @@ import { panelModuleIdForDockModuleId } from "../dockLayout.js";
 import { useSuppressNativeContextMenu } from "../../hooks/useSuppressNativeContextMenu.js";
 import { LoudnessProfileProvider } from "../../hooks/LoudnessProfileContext.jsx";
 import { FloatingPanelHostProvider } from "../../hooks/FloatingPanelHostContext.jsx";
+import { UiSurfaceRegistryProvider } from "../../uiNavigation/UiNavigationContext.jsx";
+import { ignoresUnfocusedClose } from "../../uiNavigation/navigationHold.js";
+import { useDockEditorUiRegistry } from "./useDockEditorUiRegistry.js";
 
 export const DOCK_EDITOR_BLUR_CLOSE_DELAY_MS = 100;
 const OPEN_DIALOG_SELECTOR = '[role="alertdialog"][data-state="open"]';
@@ -77,6 +80,7 @@ export function measureSelectMenuRoom(root, edge) {
 
 export function DockEditorApp() {
   const { payload, action } = useAccessoryClient("dock-editor");
+  const registry = useDockEditorUiRegistry(payload?.session, payload?.navigation, action);
   const [root, setRoot] = useState(/** @type {HTMLDivElement | null} */ (null));
   const getModalBackdropElement = useCallback(() => root, [root]);
   const pointerActiveRef = useRef(false);
@@ -108,7 +112,7 @@ export function DockEditorApp() {
       pointerActiveRef.current = false;
     };
     const onBlur = () => {
-      if (!pointerActiveRef.current) {
+      if (!pointerActiveRef.current && !ignoresUnfocusedClose()) {
         blurTimer = setTimeout(
           () => action("close-editor", { view: payload?.view, reason: "blur" }),
           DOCK_EDITOR_BLUR_CLOSE_DELAY_MS
@@ -223,8 +227,9 @@ export function DockEditorApp() {
         moduleId: panelModuleIdForDockModuleId(panelId),
       })
     : null;
-  return (
+  const editor = (
     <div
+      key={payload.session}
       ref={setRoot}
       data-testid="dock-editor"
       data-visual-capture-surface="dockEditor"
@@ -279,9 +284,16 @@ export function DockEditorApp() {
           />
         </FloatingPanelHostProvider>
       ) : payload.view === "presets" ? (
-        <DockPresetsRow presets={presetController} />
+        <DockPresetsRow
+          presets={presetController}
+          onExport={(presetId) => action("export-preset", { presetId })}
+          onBrowse={() => action("browse-sharesets", { category: "presets" })}
+        />
       ) : payload.view === "loudness-profile" ? (
-        <DockLoudnessProfileRow profile={loudnessProfileController} />
+        <DockLoudnessProfileRow
+          profile={loudnessProfileController}
+          onBrowse={() => action("browse-sharesets", { category: "loudness" })}
+        />
       ) : payload.view === "views" ? (
         <DockViews state={payload} onAction={action} />
       ) : payload.view === "device" ? (
@@ -319,6 +331,7 @@ export function DockEditorApp() {
         // It never seeds a cold library: that write belongs to the main window.
         <LoudnessProfileProvider seedColdStart={false}>
           <DockModuleSettings
+            panelId={panel.id}
             moduleId={panel.moduleId}
             title={resolvePanelDisplayName(
               { panelsById: payload.panelsById, panelOrder: payload.panelOrder },
@@ -336,6 +349,7 @@ export function DockEditorApp() {
             vectorscopeOptions={payload.vectorscopeOptions}
             spectrumOptions={payload.spectrumOptions}
             channelCount={payload.channelCount}
+            channelLabels={payload.channelLabels}
             onChange={(controls) =>
               action("update-module-controls", { panelId: panel.id, controls })
             }
@@ -346,4 +360,5 @@ export function DockEditorApp() {
       ) : null}
     </div>
   );
+  return <UiSurfaceRegistryProvider registry={registry}>{editor}</UiSurfaceRegistryProvider>;
 }

@@ -48,8 +48,6 @@ import { dockUpdateStatus } from "./dock/dockUpdateStatus.js";
 import { usePackTransfer } from "./transfer/usePackTransfer.js";
 import { isTauri } from "./ipc/env.js";
 import { useAppGlobalEffects } from "./hooks/useAppGlobalEffects.js";
-import { CloseConfirmDialog } from "./components/CloseConfirmDialog.jsx";
-import { LibraryConflictDialog } from "./components/LibraryConflictDialog.jsx";
 import packageInfo from "../package.json";
 import { AgentControlBridge } from "./agentControl/AgentControlBridge.jsx";
 
@@ -144,7 +142,7 @@ function AppContent() {
     setSettingsGeometry,
     setSettingsTargets,
     onSettingsError,
-    exportProfileRef,
+    exportDockLibraryItemRef,
   } = useDockAccessories();
   const { setHistoryOffsetSec } = useSharedTimeViewport();
   useAppGlobalEffects();
@@ -592,6 +590,14 @@ function AppContent() {
           <AppSettingsOverlays
             updateSetupPending={updateSetupPending}
             presentationEnabled={!docked}
+            closeConfirmation={{
+              open: closeDialogOpen,
+              error: closeError,
+              busy: closing,
+              onConfirm: handleCloseConfirm,
+              onRetry: handleCloseRetry,
+              onCancel: handleCloseCancel,
+            }}
             dockMixEditor={{
               owner: sourceMixes,
               mixPreviewActive,
@@ -608,7 +614,7 @@ function AppContent() {
               onGeometry: setSettingsGeometry,
               onTargets: setSettingsTargets,
               onError: onSettingsError,
-              exportProfileRef,
+              exportDockLibraryItemRef,
             }}
             settings={settings}
             onHistoryRetentionChange={changeHistoryRetention}
@@ -639,15 +645,6 @@ function AppContent() {
             defaultOutputReference={defaultOutputReference}
           />
         ) : null}
-        <CloseConfirmDialog
-          open={closeDialogOpen}
-          error={closeError}
-          busy={closing}
-          onConfirm={handleCloseConfirm}
-          onRetry={handleCloseRetry}
-          onCancel={handleCloseCancel}
-        />
-        <LibraryConflictDialog />
       </AppShell>
     </>
   );

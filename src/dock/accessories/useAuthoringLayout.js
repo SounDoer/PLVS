@@ -10,7 +10,7 @@ export function useAuthoringLayout(active, interfaceSize, action, view) {
     let observedEditor = null;
     const report = () => {
       frame = 0;
-      const editor = document.querySelector("[data-settings-editor]");
+      const editor = document.querySelector("[data-settings-editor], [data-dock-authoring-dialog]");
       if (editor !== observedEditor) {
         resizes?.disconnect();
         if (editor) resizes?.observe(editor);
@@ -19,7 +19,9 @@ export function useAuthoringLayout(active, interfaceSize, action, view) {
       if (!editor) return;
       const preview = Boolean(document.querySelector('[aria-label="Theme preview"]'));
       const rect = editor.getBoundingClientRect();
-      const body = editor.querySelector("[data-settings-editor-body]");
+      const body = editor.matches("[data-dock-authoring-dialog]")
+        ? editor
+        : editor.querySelector("[data-settings-editor-body]");
       const layout = deriveAuthoringLayout({
         width: rect.width,
         height: rect.height,
