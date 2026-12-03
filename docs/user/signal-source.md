@@ -143,14 +143,14 @@ other Mix members continue. Standalone App capture keeps the previous measuremen
 for a usable App; its first captured audio starts the replacement measurement and clock. Older saved Mixes without recorded application roles retain their
 original L/R members; a newly added application needs a usable layout before the Mix can be saved.
 
-In the normal window, choose **Add Mix** at the bottom of **Sources**. Check applications or
+In the main window or Dock, choose **Add Mix** at the bottom of **Sources**. Check applications or
 channels from one or more input devices. Under **Output**, choose one mapped playback device on
 its own or with input channels. One checked source is enough to save. Output and application
 selections cannot be saved together.
 PLVS generates a name from the selection. Use the pencil to enter your own name.
 **Save** adds the Mix under **Mixes**, below **Applications**, and selects it for the current Workbench.
-You can also select a saved Mix under **Mixes** in the Dock toolbar's **Sources** menu or in the
-system Tray's **Source** submenu for your Workbench.
+In either window, expand **Mixes** in **Sources** to select, edit, or delete a saved Mix. You can
+also select a saved Mix in the system Tray's **Source** submenu for your Workbench.
 
 **Mix Format** defaults to **Follow Output**. It uses the selected playback device's layout or the
 system default output's layout if the Mix contains no output. You can choose a fixed format from
@@ -194,7 +194,7 @@ current audio can stay selected.
 Measurement** indicates that Integrated and Max include the incomplete intervals. Clear or a new
 measurement clears that indication.
 
-In the normal window, hover over or focus a Mix row to reveal its Edit and Delete controls.
+Hover over or focus a Mix row to reveal its Edit and Delete controls.
 Changing the members or input channels of the active Mix starts a new measurement. Opening that
 Mix to inspect it or changing only its name keeps the current measurement. Saved mixes are available
 to Workbenches on the same installation. Each Workbench remembers its own Source selection

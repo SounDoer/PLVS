@@ -73,6 +73,16 @@ export const SETTINGS_ACTIONS = Object.freeze({
     "onDiscardOpenChange",
     "onConfirmDiscard",
   ],
+  mix: [
+    "rename",
+    "cancel",
+    "saveMix",
+    "toggle",
+    "toggleInputChannel",
+    "toggleOutput",
+    "setRoute",
+    "setFormat",
+  ],
   feedback: [
     "setContent",
     "setEmail",
@@ -133,6 +143,8 @@ export function createSettingsDispatcher({ read, commit }) {
 
 /** Preserve typed values until their ordered business action has been acknowledged. */
 export function optimisticSettingsValue(view, model, name, args) {
+  if (view === "mix" && name === "rename")
+    return { ...model, draft: { ...model.draft, name: args[0] } };
   if (view === "feedback" && /^set[A-Z]/.test(name)) {
     const field = name.slice(3, 4).toLowerCase() + name.slice(4);
     return { ...model, [field]: args[0] };
@@ -175,6 +187,7 @@ export function optimisticSettingsValue(view, model, name, args) {
 
 // DOM click events are local presentation objects, never part of the wire contract.
 const NO_ARGUMENT = new Set([
+  "cancel",
   "retryAutostart",
   "resetChannelLabels",
   "onCheckForUpdate",
@@ -200,6 +213,7 @@ const NO_ARGUMENT = new Set([
   "handleSubmit",
 ]);
 const TWO_ARGUMENTS = new Set([
+  "toggleInputChannel",
   "setChannelLabelToken",
   "setShortcutAccelerator",
   "setShortcutGlobal",
@@ -213,7 +227,13 @@ const TWO_ARGUMENTS = new Set([
 export function settingsActionArguments(name, args) {
   const selected = args.slice(
     0,
-    NO_ARGUMENT.has(name) ? 0 : TWO_ARGUMENTS.has(name) ? 2 : name === "onPaletteColor" ? 3 : 1
+    NO_ARGUMENT.has(name)
+      ? 0
+      : TWO_ARGUMENTS.has(name)
+        ? 2
+        : name === "onPaletteColor" || name === "setRoute"
+          ? 3
+          : 1
   );
   // JSON omits undefined properties. A blank Profile threshold must still explicitly clear
   // the old value when it reaches the shared business function.

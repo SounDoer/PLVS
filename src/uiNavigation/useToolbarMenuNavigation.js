@@ -12,7 +12,7 @@ export const DOCK_VIEW_BY_TOOLBAR_MENU = Object.freeze({
   status: "status",
 });
 
-export function sourceMixSelectionChoice(mix, selectedSourceId, selectSource, closeMenu) {
+function sourceMixSelectionChoice(mix, selectedSourceId, selectSource, closeMenu) {
   const id = `select:${mix.id}`;
   return {
     id,
@@ -25,6 +25,16 @@ export function sourceMixSelectionChoice(mix, selectedSourceId, selectSource, cl
       closeMenu();
     },
   };
+}
+
+export function sourceMixMenuChoices(list, selectedSourceId, selectSource, closeMenu, openMix) {
+  return [
+    { id: "add-mix", label: "Add Mix", run: () => openMix() },
+    ...list.flatMap((mix) => [
+      sourceMixSelectionChoice(mix, selectedSourceId, selectSource, closeMenu),
+      { id: `edit:${mix.id}`, label: `Edit ${mix.name}`, run: () => openMix(mix.id) },
+    ]),
+  ];
 }
 
 /**
@@ -112,29 +122,16 @@ export function useToolbarMenuNavigation({
   });
   const mixChoices =
     openMenu === "sources" && sourceMixes?.supported
-      ? [
-          {
-            id: "add-mix",
-            label: "Add Mix",
-            run: () => {
-              sourceMixes.open();
-              changeMenu("sources", false);
-            },
-          },
-          ...sourceMixes.list.flatMap((mix) => [
-            sourceMixSelectionChoice(mix, selectedSourceId, selectSource, () =>
-              changeMenu("sources", false)
-            ),
-            {
-              id: `edit:${mix.id}`,
-              label: `Edit ${mix.name}`,
-              run: () => {
-                sourceMixes.open(mix);
-                changeMenu("sources", false);
-              },
-            },
-          ]),
-        ]
+      ? sourceMixMenuChoices(
+          sourceMixes.list,
+          selectedSourceId,
+          selectSource,
+          () => changeMenu("sources", false),
+          (mixId) => {
+            sourceMixes.open(sourceMixes.list.find(({ id }) => id === mixId));
+            changeMenu("sources", false);
+          }
+        )
       : undefined;
   let choices = mixChoices;
   if (openMenu === "panels") {

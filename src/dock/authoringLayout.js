@@ -14,7 +14,7 @@ export function deriveAuthoringLayout({
 }) {
   const editor = resolveInterfacePreferences(UI_PREFERENCES, interfaceSize).layout.editor;
   const naturalHeight = Math.ceil(height + Math.max(0, bodyScrollHeight - bodyClientHeight));
-  const bounded = view === "theme" || view === "profile";
+  const bounded = view === "theme" || view === "profile" || view === "mix";
   // Request the preferred width, not a measurement already clipped to the current host.
   // This lets a larger Interface Size grow the window while CSS still fits narrow monitors.
   const preferredWidth = bounded

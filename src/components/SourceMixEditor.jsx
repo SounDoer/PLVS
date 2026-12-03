@@ -6,20 +6,8 @@ import {
   applicationWindowContext,
   formatAudioDeviceLabel,
 } from "../lib/audioDeviceLabels.js";
-import {
-  canSaveSourceMix,
-  isMixInputId,
-  isMixOutputDevice,
-  sourceMixName,
-} from "../lib/sourceMixes.js";
-import {
-  MIX_FORMATS,
-  compileMixRouting,
-  resolveMixFormat,
-  mixInputs,
-  mixApplicationRoles,
-  mixRoutingSources,
-} from "../lib/mixRouting.js";
+import { isMixInputId, isMixOutputDevice, sourceMixName } from "../lib/sourceMixes.js";
+import { MIX_FORMATS, mixInputs, mixRoutingSources } from "../lib/mixRouting.js";
 import {
   MixSourceRouting,
   MixRouteSelect,
@@ -31,10 +19,10 @@ import { cn } from "../lib/utils.js";
 import { useUiSurface } from "../uiNavigation/UiNavigationContext.jsx";
 import { useDropdownNavigation } from "../uiNavigation/useDropdownNavigation.js";
 import {
-  EditorDraftRegistryError,
-  useEditorDraftSurface,
-} from "../agentControl/EditorDraftContext.jsx";
-import { mixDraftDocument } from "../agentControl/mixDraftControl.js";
+  mixEditorState,
+  useMixDraftGeneration,
+  useMixEditorDraftControl,
+} from "../agentControl/useMixEditorDraftControl.js";
 import { useHoverTip } from "./HoverTip.jsx";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
@@ -106,13 +94,14 @@ export function SourceMixEditor({
   outputs = [],
   defaultOutputReference = undefined,
   mixPreviewActive = false,
+  docked = false,
+  draftGeneration: publishedGeneration = undefined,
 }) {
   const {
     draft,
     saving,
     rename,
     cancel,
-    save,
     toggle,
     toggleInputChannel,
     toggleOutput,
@@ -153,20 +142,25 @@ export function SourceMixEditor({
   const outputAvailable = supportedOutputs.some(({ id }) => id === draft.output?.id);
   const outputChoices =
     draft.output && !outputAvailable ? [...supportedOutputs, draft.output] : supportedOutputs;
-  const routingDraft = owner.routingDraft ?? draft;
-  const format = resolveMixFormat(routingDraft, outputs, defaultOutputReference);
+  const state = mixEditorState(owner, applications, outputs, defaultOutputReference);
+  const {
+    routingDraft,
+    routingApplications,
+    format,
+    followFormat,
+    compiled,
+    canSave,
+    dirty,
+    stale,
+    saveDraft,
+  } = state;
   const formatDropdown = useDropdownNavigation("mix-format:select", {
     blockingEditorId: "sourceMix",
   });
-  const followFormat =
-    format.id === "follow"
-      ? format
-      : resolveMixFormat({ ...routingDraft, format: "follow" }, outputs, defaultOutputReference);
   const formatTip = useHoverTip({
     tip: format.id === "follow" ? followFormat.referenceLabel : undefined,
     align: "end",
   });
-  const routingApplications = owner.routingApplications ?? applications;
   const sources = mixRoutingSources(
     routingDraft,
     outputs,
@@ -174,13 +168,6 @@ export function SourceMixEditor({
     routingApplications
   );
   const routingSource = sources.find(({ id }) => id === routeId);
-  const compiled = compileMixRouting(
-    routingDraft,
-    outputs,
-    defaultOutputReference,
-    routingApplications
-  );
-  const canSave = canSaveSourceMix(draft) && Boolean(compiled);
   const hasChannelSettings = (source) =>
     !isMixInputId(source.id) &&
     (source.lanes.length > 1 || orphanedMixLanes(draft, source).length > 0);
@@ -213,25 +200,8 @@ export function SourceMixEditor({
       ) : undefined,
     };
   };
-  const saveDraft = (throwOnError = false) =>
-    save({
-      throwOnError,
-      referenceRoles: followFormat.fallback ? undefined : followFormat.roles,
-      output: routingDraft.output,
-    });
-  const [draftVersion, setDraftVersion] = useState(() => ({ draft, generation: 0 }));
-  if (draftVersion.draft !== draft)
-    setDraftVersion({ draft, generation: draftVersion.generation + 1 });
-  const document = mixDraftDocument(draft);
-  const original = mixDraftDocument(
-    draft.original
-      ? { ...draft.original, inputs: mixInputs(draft.original) }
-      : { id: null, name: "", members: [], inputs: [] }
-  );
-  const dirty = JSON.stringify(document) !== JSON.stringify(original);
-  const stale = Boolean(
-    draft.id && owner.list && owner.list.find(({ id }) => id === draft.id) !== draft.original
-  );
+  const localGeneration = useMixDraftGeneration(draft);
+  const draftGeneration = publishedGeneration ?? localGeneration;
   const routeChoices =
     routingSource?.lanes.flatMap((lane) => {
       const current = draft.routes?.[routeId]?.[lane.key] ?? "auto";
@@ -263,7 +233,7 @@ export function SourceMixEditor({
     dismissible: true,
     dirty,
     stale,
-    generationKey: draftVersion.generation,
+    generationKey: draftGeneration,
     supportedActions: ["cancel"],
     target: { intent: draft.id ? "edit" : "create", mixId: draft.id },
     onCancel: cancel,
@@ -355,56 +325,16 @@ export function SourceMixEditor({
       { id: "cancel", label: "Cancel", run: cancel },
     ],
   });
-  useEditorDraftSurface({
-    kind: "mix",
+  useMixEditorDraftControl({
+    owner,
+    applications,
+    inputs,
+    outputs,
+    defaultOutputReference,
+    mixPreviewActive,
     surfaceId,
-    controller: {
-      inspectDraft: () => ({
-        document,
-        draftGeneration: draftVersion.generation,
-        dirty,
-        stale,
-        mix: {
-          resolvedFormat: format.name,
-          roles: format.roles,
-          canSave,
-          previewActive: mixPreviewActive,
-        },
-        inventory: {
-          applications,
-          originalApplicationIds: draft.original?.members.map(({ id }) => id) ?? [],
-          routingApplications: [
-            ...routingApplications.map((app) => ({
-              ...app,
-              captureRoles: mixApplicationRoles(draft, app.id, routingApplications),
-            })),
-            ...Object.entries(draft.applicationRoles ?? {})
-              .filter(([id]) => !routingApplications.some((app) => app.id === id))
-              .map(([id, captureRoles]) => ({ id, captureRoles })),
-          ],
-          inputs: inputDevices,
-          outputs,
-          defaultOutputReference,
-        },
-      }),
-      commitDraftDocument: (next) => {
-        if (saving) throw new EditorDraftRegistryError("transitionInProgress");
-        owner.replaceDraft(next);
-      },
-      saveForControl: async () => {
-        if (saving || !canSave) throw new EditorDraftRegistryError("draftActionUnavailable");
-        const saved = await saveDraft(true);
-        if (!saved) throw new EditorDraftRegistryError("draftActionUnavailable");
-        return {
-          changed:
-            (owner.selectedId !== undefined && owner.selectedId !== saved.id) ||
-            !draft.original ||
-            JSON.stringify(saved) !== JSON.stringify(draft.original),
-          savedId: saved.id,
-          document: mixDraftDocument({ ...saved, inputs: mixInputs(saved) }),
-        };
-      },
-    },
+    draftGeneration,
+    state,
   });
 
   return (
@@ -414,7 +344,7 @@ export function SourceMixEditor({
       aria-label="mix editor"
       tabIndex={-1}
       data-settings-editor
-      className={`${FLOATING_EDITOR_CLASS} ${position ? "" : "top-16 left-1/2 -translate-x-1/2"}`}
+      className={`${FLOATING_EDITOR_CLASS} ${docked || position ? "" : "top-16 left-1/2 -translate-x-1/2"}`}
       style={position ? { left: position.x, top: position.y } : undefined}
     >
       <div
@@ -434,6 +364,7 @@ export function SourceMixEditor({
             onKeyDown={(event) => {
               if (event.key === "Enter") event.currentTarget.blur();
               if (event.key === "Escape") {
+                event.preventDefault();
                 rename(originalName.current);
                 event.currentTarget.blur();
               }

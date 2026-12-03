@@ -54,6 +54,8 @@ const ACTION_TYPES = new Set([
   "set-hide-axes-labels",
   "set-dock-surface-opacity",
   "select-device",
+  "open-mix",
+  "delete-mix",
   "source-channels",
   "toggle-reserve-space",
   "toggle-above-full-screen",

@@ -54,7 +54,7 @@ import { dialogueVadEngineOption } from "../lib/dialogueVadEngines.js";
 import { useDevelopmentEventFixtureAdapter } from "../dev/DevelopmentEventFixturesContext.jsx";
 import { developmentStatusItems } from "../dev/developmentStatusFixtureData.js";
 import { createUiNavigationError } from "../uiNavigation/uiNavigationModel.js";
-import { sourceMixSelectionChoice } from "../uiNavigation/useToolbarMenuNavigation.js";
+import { sourceMixMenuChoices } from "../uiNavigation/useToolbarMenuNavigation.js";
 import {
   configurationRestartStatus,
   reloadAfterProfileChange,
@@ -328,6 +328,17 @@ export function DockAccessoriesProvider({ children }) {
     docked && dockAccessoryVisibility.editorVisible
       ? DOCK_MENUS[dockAccessoryVisibility.editorView]?.menu
       : undefined;
+  const openDockMix = useCallback(
+    (mixId = undefined) => {
+      if (dockMenu !== "sources" || !sourceMixes?.supported || sourceMixes.draft) return;
+      const mix = sourceMixes.list.find(({ id }) => id === mixId);
+      if (mixId !== undefined && !mix)
+        throw createUiNavigationError("uiActionUnavailable", { choice: `edit:${mixId}` });
+      sourceMixes.open(mix);
+      closeDockEditor("device");
+    },
+    [dockMenu, sourceMixes, closeDockEditor]
+  );
   useUiNavigationTarget(dockMenu === "sources" ? "sourceGroup:channels" : "", {
     show: () => setSourceChannelsExpanded(true),
   });
@@ -352,10 +363,12 @@ export function DockAccessoriesProvider({ children }) {
     onClose: () => dockAccessoryVisibility.closeEditor(dockAccessoryVisibility.editorView),
     choices:
       dockMenu === "sources" && sourceMixes?.supported
-        ? sourceMixes.list.map((mix) =>
-            sourceMixSelectionChoice(mix, safeAudioDeviceId, onSelectCaptureDevice, () =>
-              dockAccessoryVisibility.closeEditor("device")
-            )
+        ? sourceMixMenuChoices(
+            sourceMixes.list,
+            safeAudioDeviceId,
+            onSelectCaptureDevice,
+            () => dockAccessoryVisibility.closeEditor("device"),
+            openDockMix
           )
         : undefined,
   });
@@ -693,7 +706,15 @@ export function DockAccessoriesProvider({ children }) {
         captureApplications,
         safeAudioDeviceId,
         sourceChannels,
-        sourceMixes: sourceMixes?.supported ? { supported: true, list: sourceMixes.list } : null,
+        sourceMixes: sourceMixes?.supported
+          ? {
+              supported: true,
+              list: sourceMixes.list,
+              versions: Object.fromEntries(
+                sourceMixes.list.map((mix) => [mix.id, JSON.stringify(mix)])
+              ),
+            }
+          : null,
       },
       panels: dockLayout.panels,
       panelsById: dockLayout.panelsById,
@@ -826,6 +847,24 @@ export function DockAccessoriesProvider({ children }) {
       } else if (type === "select-device" && typeof payload.deviceId === "string") {
         void onSelectCaptureDevice(payload.deviceId);
         dockAccessoryVisibility.closeEditor("device");
+      } else if (surface === "dock-editor" && type === "open-mix") {
+        try {
+          openDockMix(payload.mixId);
+        } catch {
+          raiseNotice("error", "Mix Unavailable", "Reopen Sources to see the current Mixes.");
+        }
+      } else if (
+        surface === "dock-editor" &&
+        type === "delete-mix" &&
+        dockMenu === "sources" &&
+        sourceMixes?.supported
+      ) {
+        const mix = sourceMixes.list.find(({ id }) => id === payload.mixId);
+        if (mix && JSON.stringify(mix) === payload.version) {
+          void sourceMixes.remove(mix);
+        } else {
+          raiseNotice("error", "Mix Unavailable", "Reopen Sources to see the current Mixes.");
+        }
       } else if (type === "source-channels" && sourceMode === "live") {
         if (typeof payload.expanded === "boolean") {
           setSourceChannelsExpanded(payload.expanded);
@@ -991,6 +1030,9 @@ export function DockAccessoriesProvider({ children }) {
       setDockSurfaceOpacity,
       refreshInventory,
       onSelectCaptureDevice,
+      dockMenu,
+      openDockMix,
+      sourceMixes,
       sourceMode,
       safeAudioDeviceId,
       sourceChannels,

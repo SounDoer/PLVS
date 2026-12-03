@@ -28,6 +28,7 @@ const REMOTE_KINDS = new Set([
   "dropdown",
   "libraryExport",
   "libraryPicker",
+  "sourceMixEditor",
 ]);
 
 export const SETTINGS_IDLE_RETIRE_MS = 60_000;
@@ -97,13 +98,16 @@ export function useDockSettingsWindow(options) {
   const mirrorRegistry = useCallback(
     (snapshot) => {
       clearRegistry();
-      if (
-        !registry ||
-        !snapshot ||
-        !readySession.current ||
-        snapshot.session !== latest.current.session
-      )
+      const current = latest.current;
+      if (!registry || !snapshot || !readySession.current || snapshot.session !== current.session) {
+        current.onMixSurface?.(null);
         return;
+      }
+      const mixSurface =
+        current.view === "mix"
+          ? snapshot.surfaces?.find(({ descriptor }) => descriptor?.kind === "sourceMixEditor")
+          : null;
+      current.onMixSurface?.(mixSurface?.id ?? null);
       for (const item of snapshot.surfaces ?? []) {
         if (!REMOTE_KINDS.has(item.descriptor?.kind) || typeof item.id !== "string") continue;
         registrations.current.push(
@@ -415,7 +419,7 @@ export function useDockSettingsWindow(options) {
         logicalWidth,
         logicalHeight,
         preview,
-        ...(["theme", "profile"].includes(options.view)
+        ...(["theme", "profile", "mix"].includes(options.view)
           ? { editorHeightPolicy: { maxHeightPx, maxViewportFraction } }
           : {}),
       },

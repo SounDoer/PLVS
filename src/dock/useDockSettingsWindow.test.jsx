@@ -62,13 +62,15 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers());
 
-function setup(surface = "dock-settings") {
+function setup(surface = "dock-settings", initialView = "settings") {
   const exported = vi.fn().mockResolvedValue("done");
   const reset = vi.fn();
+  const onMixSurface = vi.fn();
   let navigation;
   function Owner() {
     const [open, setOpen] = useState(false);
-    const [view, setView] = useState("settings");
+    const [view, setView] = useState(initialView);
+    const [mixName, setMixName] = useState("Audio Mix");
     const [autostartEnabled, setAutostartEnabled] = useState(false);
     navigation = useUiNavigation();
     useDockSettingsWindow({
@@ -80,31 +82,42 @@ function setup(surface = "dock-settings") {
       edge: "top",
       openSection: () => setOpen(true),
       onDismiss: () => setOpen(false),
+      onMixSurface,
       model:
-        view === "feedback"
-          ? { content: "", email: "", status: "idle", onClose: () => setOpen(false) }
-          : {
-              onOpenFeedback: () => setView("feedback"),
-              settingsOpen: open,
-              setSettingsOpen: setOpen,
-              appearance: "system",
-              setAppearanceMode: vi.fn(),
-              fixedThemeSelectValue: "plvs-dark",
-              setFixedThemeIdFromPicker: vi.fn(),
-              channelCount: 0,
-              channelLabelTokens: [],
-              channelLabelHasOverride: false,
-              selectedLayoutId: null,
-              setChannelLayout: vi.fn(),
-              setChannelLabelToken: vi.fn(),
-              resetChannelLabels: vi.fn(),
-              appVersion: "0.24.1",
-              autostartReady: true,
-              autostartEnabled,
-              setAutostartEnabled,
-              onExportConfiguration: exported,
-              onResetConfiguration: reset,
-            },
+        view === "mix"
+          ? {
+              draft: { id: null, name: mixName, members: [], inputs: [] },
+              draftGeneration: 0,
+              applications: [],
+              inputs: [],
+              outputs: [],
+              rename: setMixName,
+              cancel: () => setOpen(false),
+            }
+          : view === "feedback"
+            ? { content: "", email: "", status: "idle", onClose: () => setOpen(false) }
+            : {
+                onOpenFeedback: () => setView("feedback"),
+                settingsOpen: open,
+                setSettingsOpen: setOpen,
+                appearance: "system",
+                setAppearanceMode: vi.fn(),
+                fixedThemeSelectValue: "plvs-dark",
+                setFixedThemeIdFromPicker: vi.fn(),
+                channelCount: 0,
+                channelLabelTokens: [],
+                channelLabelHasOverride: false,
+                selectedLayoutId: null,
+                setChannelLayout: vi.fn(),
+                setChannelLabelToken: vi.fn(),
+                resetChannelLabels: vi.fn(),
+                appVersion: "0.24.1",
+                autostartReady: true,
+                autostartEnabled,
+                setAutostartEnabled,
+                onExportConfiguration: exported,
+                onResetConfiguration: reset,
+              },
     });
     return <button onClick={() => setOpen(true)}>Open Test Settings</button>;
   }
@@ -116,10 +129,32 @@ function setup(surface = "dock-settings") {
       </UiNavigationProvider>
     </BlockingEditorsProvider>
   );
-  return { ...rendered, exported, reset, readUi: () => navigation.inspectUi() };
+  return { ...rendered, exported, reset, onMixSurface, readUi: () => navigation.inspectUi() };
 }
 
 describe("Settings owner and accessory integration", () => {
+  it("presents the shared Mix editor and routes its UI and actions through main", async () => {
+    const view = setup("dock-authoring", "mix");
+    fireEvent.click(screen.getByRole("button", { name: "Open Test Settings" }));
+    await screen.findByRole("dialog", { name: "mix editor" });
+    await waitFor(() => {
+      const editor = view.readUi().surfaces.find(({ kind }) => kind === "sourceMixEditor");
+      expect(editor?.blocking).toBe(true);
+      expect(view.onMixSurface).toHaveBeenLastCalledWith(editor.surfaceId);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "rename mix" }));
+    const name = screen.getByRole("textbox", { name: "mix name" });
+    fireEvent.change(name, { target: { value: "Renamed Mix" } });
+    fireEvent.blur(name);
+    expect(await screen.findByText("Renamed Mix")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "mix editor" })).toBeNull();
+      expect(view.readUi().surfaces).toEqual([]);
+      expect(view.onMixSurface).toHaveBeenLastCalledWith(null);
+    });
+  });
+
   it("creates the window lazily and dispatches real shared controls through main", async () => {
     const view = setup();
     await waitFor(() => expect(bus.ready.size).toBe(1));

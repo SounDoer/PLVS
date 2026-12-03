@@ -73,10 +73,11 @@ Settings exposes `reset-configuration` in Transfer to open the same reset warnin
 The Theme Editor's `open-preview` and `close-preview` choices show and dismiss Theme Preview
 without changing the draft.
 
-Where Mixes are supported, the normal-window Sources surface declares Mix choices through `ui inspect`. Use its
-`add-mix`, `edit:<mix-id>`, or `select:<mix-id>` choice with `ui decide`. The Dock Sources surface
-also exposes `select:<mix-id>` for each saved Mix. The normal-window `sourceMixEditor`
-surface exposes `group:input` and `group:applications` to expand or collapse a group. In Input,
+Where Mixes are supported, Sources declares Mix choices through `ui inspect` in both the main
+window and Dock. Use its `add-mix`, `edit:<mix-id>`, or `select:<mix-id>` choice with
+`ui decide`. The `sourceMixEditor` surface exposes `group:input` and `group:applications`
+to expand or collapse a group. In Dock, capture the editor with `visual screenshot --target
+dock-settings`. In Input,
 `input:<device-id>` expands a device and exposes its `input-toggle:<index>` checkbox choices
 with zero-based indices. Input selections accumulate across devices. Applications exposes `toggle:<application-id>`. Save requires at least one
 checked application, input channel, or mapped playback device. Use `group:output` and

@@ -8,6 +8,7 @@ import { SettingsContent } from "../../components/SettingsContent.jsx";
 import { SettingsWindowFrame } from "../../components/settings/SettingsFrames.jsx";
 import { LazyThemeEditor } from "../../components/LazyThemeEditor.jsx";
 import { LoudnessProfileEditor } from "../../components/LoudnessProfileEditor.jsx";
+import { SourceMixEditor } from "../../components/SourceMixEditor.jsx";
 import { FeedbackContent } from "../../components/FeedbackDialog.jsx";
 import { LibraryExportDialog } from "../../components/LibraryExportDialog.jsx";
 import { UiSurfaceRegistryProvider } from "../../uiNavigation/UiNavigationContext.jsx";
@@ -302,6 +303,7 @@ function SettingsSession({ surface, payload, model, send: sendToMain, onError })
   useLayoutEffect(() => {
     dismiss.current = () => {
       if (payload.view === "theme" || payload.view === "profile") return model.onDismiss?.();
+      if (payload.view === "mix") return model.cancel?.();
       if (payload.view === "feedback" || payload.view === "libraryExport") return model.onClose?.();
       return model.setSettingsOpen?.(false);
     };
@@ -423,6 +425,18 @@ function SettingsSession({ surface, payload, model, send: sendToMain, onError })
           {payload.view === "theme" ? <LazyThemeEditor {...model} onMove={() => {}} /> : null}
           {payload.view === "profile" ? (
             <LoudnessProfileEditor {...model} onMove={() => {}} />
+          ) : null}
+          {payload.view === "mix" ? (
+            <SourceMixEditor
+              docked
+              owner={{ ...model, save: ({ throwOnError }) => model.saveMix(throwOnError) }}
+              applications={model.applications}
+              inputs={model.inputs}
+              outputs={model.outputs}
+              defaultOutputReference={model.defaultOutputReference}
+              mixPreviewActive={model.mixPreviewActive}
+              draftGeneration={model.draftGeneration}
+            />
           ) : null}
           {payload.view === "feedback" ? (
             <FeedbackContent

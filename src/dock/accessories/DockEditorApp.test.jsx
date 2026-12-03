@@ -98,7 +98,7 @@ describe("DockEditorApp window behavior", () => {
     client.action = action;
   });
 
-  it("selects a saved Mix from Dock Sources", () => {
+  it("routes Mix creation, editing, deletion, and selection from Dock Sources", () => {
     const mix = {
       id: "mix-00112233-4455-6677-8899-aabbccddeeff",
       name: "Playback Mix",
@@ -111,16 +111,22 @@ describe("DockEditorApp window behavior", () => {
       ...PRESETS_PAYLOAD,
       view: "device",
       device: {
-        sourceMixes: { supported: true, list: [mix] },
+        sourceMixes: { supported: true, list: [mix], versions: { [mix.id]: "shown-mix" } },
         captureApplications: [mix.members[0]],
       },
     };
     render(<DockEditorApp />);
     fireEvent.click(screen.getByRole("button", { name: /Mixes/ }));
     expect(screen.getByText("1 Source Unavailable")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Add Mix" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "edit Playback Mix" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "delete Playback Mix" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add Mix" }));
+    expect(action).toHaveBeenCalledWith("open-mix", {});
+    fireEvent.click(screen.getByRole("button", { name: "edit Playback Mix" }));
+    expect(action).toHaveBeenCalledWith("open-mix", { mixId: mix.id });
+    fireEvent.click(screen.getByRole("button", { name: "delete Playback Mix" }));
+    const deletion = { mixId: mix.id, version: "shown-mix" };
+    expect(action).not.toHaveBeenCalledWith("delete-mix", deletion);
+    fireEvent.click(screen.getByRole("button", { name: "confirm delete Playback Mix" }));
+    expect(action).toHaveBeenCalledWith("delete-mix", deletion);
     fireEvent.click(screen.getByRole("button", { name: mix.name }));
     expect(action).toHaveBeenCalledWith("select-device", { deviceId: mix.id });
   });

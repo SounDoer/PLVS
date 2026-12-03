@@ -19,12 +19,18 @@ import { createUiNavigationError } from "../uiNavigation/uiNavigationModel.js";
 import { useUiNavigationTarget, useUiSurface } from "../uiNavigation/UiNavigationContext.jsx";
 import { useDevelopmentEventFixtureAdapter } from "../dev/DevelopmentEventFixturesContext.jsx";
 import { useEditorDraftSurface } from "../agentControl/EditorDraftContext.jsx";
+import {
+  mixEditorState,
+  useMixDraftGeneration,
+  useMixEditorDraftControl,
+} from "../agentControl/useMixEditorDraftControl.js";
 
 /**
  * @param {{
  *   presentationEnabled?: boolean,
  *   updateSetupPending?: boolean,
  *   dockPresentation?: any,
+ *   dockMixEditor?: any,
  *   settings: ReturnType<typeof import("../hooks/useSettings.js").useSettings> &
  *     Partial<ReturnType<typeof import("../hooks/useKeyboardShortcuts.js").useKeyboardShortcuts>>,
  *   onDialogueVadEngineChange?: (value: string) => any,
@@ -44,6 +50,7 @@ export function AppSettingsOverlays({
   presentationEnabled = true,
   updateSetupPending = false,
   dockPresentation = null,
+  dockMixEditor = null,
   settings,
   onHistoryRetentionChange = settings.setHistoryRetentionSec,
   onDialogueVadEngineChange = settings.setDialogueVadEngine,
@@ -107,17 +114,24 @@ export function AppSettingsOverlays({
   const [settingsGeometry, setSettingsGeometry] = useState(null);
   const [authoringGeometry, setAuthoringGeometry] = useState(null);
   const [previewState, setPreviewState] = useState(null);
-  const view = libraryExportOpen
-    ? "libraryExport"
-    : feedbackOpen
-      ? "feedback"
-      : editor.isEditing
-        ? "theme"
-        : loudnessProfile?.draft
-          ? "profile"
-          : settings.settingsOpen
-            ? "settings"
-            : null;
+  const [dockMixSurfaceId, setDockMixSurfaceId] = useState(null);
+  const mixOwner = dockMixEditor?.owner;
+  const mixDraft = mixOwner?.draft;
+  const mixDraftGeneration = useMixDraftGeneration(mixDraft);
+  const dockMixOpen = !presentationEnabled && Boolean(mixDraft);
+  const view = dockMixOpen
+    ? "mix"
+    : libraryExportOpen
+      ? "libraryExport"
+      : feedbackOpen
+        ? "feedback"
+        : editor.isEditing
+          ? "theme"
+          : loudnessProfile?.draft
+            ? "profile"
+            : settings.settingsOpen
+              ? "settings"
+              : null;
   const identity =
     view === "theme"
       ? `theme:${editor.authoring?.draftId ?? editor.draft?.id}`
@@ -131,7 +145,7 @@ export function AppSettingsOverlays({
     () => `${identity}:${handoff}:${presentationEnabled}:${crypto.randomUUID()}`,
     [identity, handoff, presentationEnabled]
   );
-  const authoring = ["theme", "profile", "feedback"].includes(view);
+  const authoring = ["theme", "profile", "feedback", "mix"].includes(view);
   const presented = presentationEnabled || (authoring ? authoringReady : settingsReady) === session;
   const dockGeometry = authoring ? authoringGeometry : settingsGeometry;
   const publishDockGeometry = dockPresentation?.onGeometry;
@@ -528,7 +542,50 @@ export function AppSettingsOverlays({
     onClose: cancelFeedback,
     onPrivacy: () => openExternalUrl(PRIVACY_POLICY_URL),
   };
-  const selectedModel = view === "feedback" ? feedbackModel : views[view];
+  const mixState = dockMixOpen
+    ? mixEditorState(
+        mixOwner,
+        dockMixEditor.applications,
+        dockMixEditor.outputs,
+        dockMixEditor.defaultOutputReference
+      )
+    : null;
+  useMixEditorDraftControl({
+    ...dockMixEditor,
+    owner: mixOwner ?? {},
+    inputs: dockMixEditor?.inputs ?? [],
+    surfaceId: dockMixOpen ? dockMixSurfaceId : null,
+    draftGeneration: mixDraftGeneration,
+    state: mixState,
+  });
+  const mixModel = dockMixOpen
+    ? {
+        applications: dockMixEditor.applications,
+        inputs: dockMixEditor.inputs,
+        outputs: dockMixEditor.outputs,
+        defaultOutputReference: dockMixEditor.defaultOutputReference,
+        mixPreviewActive: dockMixEditor.mixPreviewActive,
+        draftGeneration: mixDraftGeneration,
+        draft: mixDraft,
+        routingDraft: mixOwner.routingDraft,
+        routingApplications: mixOwner.routingApplications,
+        saving: mixOwner.saving,
+        stale: mixState.stale,
+        rename: mixOwner.rename,
+        cancel: mixOwner.cancel,
+        saveMix: (throwOnError) => {
+          if (!mixState.canSave || mixOwner.saving) return;
+          return mixState.saveDraft(throwOnError === true);
+        },
+        toggle: mixOwner.toggle,
+        toggleInputChannel: mixOwner.toggleInputChannel,
+        toggleOutput: mixOwner.toggleOutput,
+        setRoute: (id, lane, destination) => mixOwner.setRoute(id, lane, destination ?? undefined),
+        setFormat: mixOwner.setFormat,
+      }
+    : null;
+  const selectedModel =
+    view === "mix" ? mixModel : view === "feedback" ? feedbackModel : views[view];
   const hostOptions = {
     ...dockPresentation,
     enabled: !presentationEnabled && Boolean(dockPresentation),
@@ -556,6 +613,7 @@ export function AppSettingsOverlays({
     ...hostOptions,
     surface: "dock-authoring",
     active: hostOptions.active && authoring,
+    onMixSurface: setDockMixSurfaceId,
     onReady: setAuthoringReady,
     onGeometry: setAuthoringGeometry,
   });

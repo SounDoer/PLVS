@@ -592,6 +592,14 @@ function AppContent() {
           <AppSettingsOverlays
             updateSetupPending={updateSetupPending}
             presentationEnabled={!docked}
+            dockMixEditor={{
+              owner: sourceMixes,
+              mixPreviewActive,
+              applications: captureApplications,
+              inputs: audioInputs,
+              outputs: audioOutputs,
+              defaultOutputReference,
+            }}
             dockPresentation={{
               edge: dockEdge,
               canClear,

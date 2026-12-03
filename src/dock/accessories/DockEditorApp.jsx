@@ -288,6 +288,17 @@ export function DockEditorApp() {
         <DockEditorShell title="Sources">
           <DeviceSelectionContent
             {...payload.device}
+            sourceMixes={
+              payload.device.sourceMixes && {
+                ...payload.device.sourceMixes,
+                open: (mix) => action("open-mix", mix ? { mixId: mix.id } : {}),
+                remove: (mix) =>
+                  action("delete-mix", {
+                    mixId: mix.id,
+                    version: payload.device.sourceMixes.versions[mix.id],
+                  }),
+              }
+            }
             sourceChannels={
               sourceChannels && {
                 ...sourceChannels,
