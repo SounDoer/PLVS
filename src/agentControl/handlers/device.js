@@ -62,6 +62,18 @@ async function deviceControl(ctx) {
     );
   }
 
+  const requireClosedMixEditor = (controller) => {
+    if (!controller.mixEditorOpen) return;
+    throw semanticFailure(
+      "transitionInProgress",
+      "$.params",
+      "Finish editing the Mix before selecting another Source.",
+      -32081,
+      { state: "mixEditor" }
+    );
+  };
+  requireClosedMixEditor(currentDevice);
+
   const planOrThrow = (controller) => {
     const planned = planDeviceSelection(controller.snapshot, request.params, controller.live);
     if (planned.issues.length > 0) {
@@ -170,8 +182,10 @@ async function deviceControl(ctx) {
   }
 
   const finalDevice = live().device;
+  requireClosedMixEditor(finalDevice);
   await previewOrThrow(finalDevice, planOrThrow(finalDevice));
   const commitDevice = live().device;
+  requireClosedMixEditor(commitDevice);
   planned = planOrThrow(commitDevice);
   if (request.params.expectedRevision !== clock.current()) {
     throw semanticFailure(

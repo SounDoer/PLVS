@@ -68,7 +68,7 @@ function emptyInventory() {
 
 function sourceSelectionBusy() {
   const error = /** @type {Error & { code?: string }} */ (
-    new Error("The Workbench Source is being saved.")
+    new Error("The Workbench Source cannot be changed right now.")
   );
   error.code = "transitionInProgress";
   return error;
@@ -207,6 +207,9 @@ export function useAudioDevices({
         mountedRef.current && selectionSequence === selectionSequenceRef.current;
       const unchanged = () => ({ changed: false, requestedId: snapshotRef.current.requestedId });
       const assertStableLifecycle = () => {
+        if (options.isSelectionAllowed && !options.isSelectionAllowed()) {
+          throw sourceSelectionBusy();
+        }
         const lifecycle = liveLifecycleRef.current;
         if (!["starting", "stopping"].includes(lifecycle)) return;
         const error = /** @type {Error & { code?: string }} */ (

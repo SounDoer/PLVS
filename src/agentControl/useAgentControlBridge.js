@@ -71,6 +71,7 @@ import { themeStateSignature, loudnessProfileStateSignature } from "./bridge/sig
  *   refreshApplications?: () => Promise<unknown[]>,
  *   beginRestart: any,
  *   runtimeUnavailable: boolean,
+ *   mixEditorOpen?: boolean,
  * }} AgentControlDevice
  *
  * @typedef {{

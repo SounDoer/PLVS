@@ -181,6 +181,7 @@ alters the source or target layout and invalidates that preview, Live returns to
 **Cancel** returns to the Source that was selected before editing. **Save** selects the saved Mix
 for the current Workbench and continues measuring the same capture when the preview already matches.
 Switching between different capture configurations starts a new measurement.
+Finish editing the Mix before choosing another Source.
 
 If the selected input is already audible through the selected output or an application in the
 Mix, PLVS counts that input twice. If one source goes away, capture can continue with the others while

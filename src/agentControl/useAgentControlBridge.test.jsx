@@ -293,6 +293,7 @@ function request(method, params = {}, id = "req-1") {
  *   refreshAgentApplications?: (...args: any[]) => any,
  *   beginAgentDeviceRestart?: (...args: any[]) => any,
  *   deviceRuntimeUnavailable?: boolean,
+ *   deviceMixEditorOpen?: boolean,
  *   onDeviceState?: (...args: any[]) => any,
  *   presets?: any,
  *   presetLibraryFromStore?: boolean,
@@ -366,6 +367,7 @@ function Harness({
   refreshAgentApplications,
   beginAgentDeviceRestart,
   deviceRuntimeUnavailable = false,
+  deviceMixEditorOpen = false,
   onDeviceState = () => {},
   presets = { activeId: null, dirty: false },
   presetLibraryFromStore = false,
@@ -588,6 +590,7 @@ function Harness({
       snapshot: deviceState,
       live: deviceLiveState,
       runtimeUnavailable: deviceRuntimeUnavailable,
+      mixEditorOpen: deviceMixEditorOpen,
       previewSelection: previewAgentDevice
         ? (deviceId) => previewAgentDevice(deviceId, { setDeviceState, setDeviceLiveState })
         : async (deviceId) => {
@@ -1942,6 +1945,34 @@ describe("useAgentControlBridge", () => {
       const transportAfter = await send(request("transport.inspect", {}, "transport-after-device"));
       expect(transportAfter.result.live.state).toBe("stopped");
       expect(transportAfter.result.files.sessions).toEqual([]);
+    });
+
+    it("refuses a manual Source switch while the Mix editor is open before preview or restart", async () => {
+      const preview = vi.fn();
+      const commit = vi.fn();
+      const beginRestart = vi.fn();
+      mount({
+        agentDeviceLive: { state: "running", transition: null, usingRequestedSelection: true },
+        deviceMixEditorOpen: true,
+        previewAgentDevice: preview,
+        commitAgentDevice: commit,
+        beginAgentDeviceRestart: beginRestart,
+      });
+      await waitUntilReady();
+      const response = await send(
+        request("device.select", {
+          deviceId: DEVICE_INPUT_ID,
+          expectedGeneration: 1,
+          allowMeasurementRestart: true,
+        })
+      );
+      expect(response.error.data).toMatchObject({
+        reason: "transitionInProgress",
+        details: { state: "mixEditor" },
+      });
+      expect(preview).not.toHaveBeenCalled();
+      expect(commit).not.toHaveBeenCalled();
+      expect(beginRestart).not.toHaveBeenCalled();
     });
 
     it("dry-runs a running switch without confirmation or mutation", async () => {

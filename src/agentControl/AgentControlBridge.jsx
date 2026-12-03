@@ -171,8 +171,8 @@ export function AgentControlBridge() {
     retryCaptureDevicePersistence,
     refreshCaptureApplications,
     sourceMixes,
-    beginSourceSelectionRestart,
   } = useSource();
+  const { beginDeviceRestartForControl } = meterRuntime;
   const {
     updateBusy,
     updateControls,
@@ -244,13 +244,14 @@ export function AgentControlBridge() {
       commitSelection: commitCaptureDevice,
       retrySelectionPersistence: retryCaptureDevicePersistence,
       refreshApplications: refreshCaptureApplications,
-      beginRestart: beginSourceSelectionRestart,
+      beginRestart: beginDeviceRestartForControl,
       runtimeUnavailable: updateBusy,
+      mixEditorOpen: Boolean(sourceMixes?.draft),
       sourceMixes,
     }),
     [
       audioDeviceSnapshot,
-      beginSourceSelectionRestart,
+      beginDeviceRestartForControl,
       captureDeviceId,
       commitCaptureDevice,
       refreshCaptureApplications,

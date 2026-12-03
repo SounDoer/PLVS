@@ -130,6 +130,9 @@ fuzzy match. Both concurrency guards are required:
 - `--expected-revision` protects the durable requested selection and other controllable app state.
 - `--expected-generation` proves the target came from the current inventory observation.
 
+An open Mix editor blocks manual Source selection. Use the editor's Save or Cancel to finish
+editing first.
+
 Hotplug, label/capability changes, and Automatic resolution changes advance only the process-local
 device `generation`; they do not advance the global revision or wake unrelated `app.wait` calls.
 Changing the requested selection advances the global revision once but does not itself advance the

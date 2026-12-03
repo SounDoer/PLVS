@@ -30,7 +30,6 @@ import { useMeterDisplayState, useMeterRuntime } from "./MeterRuntimeContext.jsx
  *   audioOutputs: any[],
  *   audioInputs: any[],
  *   onSelectCaptureDevice: (deviceId: string) => Promise<boolean>,
- *   beginSourceSelectionRestart: () => Promise<void> | null,
  *   captureFormatSignature: string,
  *   captureDeviceUnavailable: boolean,
  *   captureApplicationUnavailable: boolean,
@@ -89,6 +88,7 @@ export function SourceProvider({ children }) {
   const { clearNotice, raiseNotice } = useMeterDisplayState();
 
   const mixPreviewRef = useRef(false);
+  const mixEditorOpenRef = useRef(false);
   const beginSourceSelectionRestart = useCallback(
     () => (mixPreviewRef.current ? null : (beginDeviceRestartForControl?.() ?? null)),
     [beginDeviceRestartForControl]
@@ -119,9 +119,12 @@ export function SourceProvider({ children }) {
 
   const onSelectCaptureDevice = useCallback(
     async (deviceId) => {
+      if (mixEditorOpenRef.current) return false;
       clearNotice();
       try {
-        await selectCaptureDevice(deviceId);
+        await selectCaptureDevice(deviceId, {
+          isSelectionAllowed: () => !mixEditorOpenRef.current,
+        });
         return true;
       } catch (error) {
         raiseNotice(
@@ -205,9 +208,11 @@ export function SourceProvider({ children }) {
     if (!previewSignature) setLastPreview(null);
   }
   const mixPreviewActive = running && Boolean(previewSignature);
+  const editingMix = sourceMixes.draft !== null;
   useLayoutEffect(() => {
     mixPreviewRef.current = mixPreviewActive;
-  }, [mixPreviewActive]);
+    mixEditorOpenRef.current = editingMix;
+  }, [mixPreviewActive, editingMix]);
   const captureRuntimeDeviceId = previewSignature ? draftId : captureDeviceId;
   const selectionIsMix = isSourceMixId(captureRuntimeDeviceId);
   const routingSignature = previewSignature || (savedPlan && JSON.stringify(savedPlan));
@@ -219,7 +224,6 @@ export function SourceProvider({ children }) {
   const mixCaptureInputs = plan?.inputs;
   const mixRouting = plan?.routing ?? (selectionIsMix ? null : undefined);
   const mixOutputId = plan?.outputId;
-  const editingMix = sourceMixes.draft !== null;
   useEffect(() => {
     if (!editingMix || isSourceMixId(captureDeviceId) || captureDeviceId.startsWith("app-")) return;
     const timer = window.setInterval(() => void refreshCaptureApplications(), 2_000);
@@ -336,7 +340,6 @@ export function SourceProvider({ children }) {
         audioOutputs,
         audioInputs,
         onSelectCaptureDevice,
-        beginSourceSelectionRestart,
         captureFormatSignature,
         captureDeviceUnavailable,
         captureApplicationUnavailable,

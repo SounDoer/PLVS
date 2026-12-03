@@ -16,6 +16,7 @@ const data = vi.hoisted(() => ({
   selectMix: vi.fn(),
   refresh: vi.fn(),
   beginRestart: vi.fn(),
+  beginSelection: vi.fn(),
 }));
 
 vi.mock("../ipc/env.js", () => ({ isTauri: () => true }));
@@ -32,17 +33,20 @@ vi.mock("../hooks/useSourceMixes.js", () => ({
   },
 }));
 vi.mock("../hooks/useAudioDevices.js", () => ({
-  useAudioDevices: () => ({
-    audioDevices: data.devices,
-    captureApplications: data.applications,
-    captureDeviceId: data.requestedId,
-    selectCaptureDevice: data.select,
-    defaultOutputFormatSig: data.defaultOutputFormatSig,
-    defaultOutputReference: data.defaultOutputReference,
-    defaultOutputLabel: "Speakers",
-    refreshCaptureApplications: data.refresh,
-    snapshot: { inventoryReady: true },
-  }),
+  useAudioDevices: ({ beginDeviceRestartForControl }) => {
+    data.beginSelection.mockImplementation(beginDeviceRestartForControl);
+    return {
+      audioDevices: data.devices,
+      captureApplications: data.applications,
+      captureDeviceId: data.requestedId,
+      selectCaptureDevice: data.select,
+      defaultOutputFormatSig: data.defaultOutputFormatSig,
+      defaultOutputReference: data.defaultOutputReference,
+      defaultOutputLabel: "Speakers",
+      refreshCaptureApplications: data.refresh,
+      snapshot: { inventoryReady: true },
+    };
+  },
 }));
 vi.mock("./MeterRuntimeContext.jsx", () => ({
   useMeterRuntime: () => ({
@@ -154,7 +158,7 @@ it("keeps the active Mix capture unchanged when its preview is saved", () => {
   expect(result.current.mixRouting).toBe(mixRouting);
 });
 
-it("previews an inactive saved Mix immediately and returns to the original Source on cancel", () => {
+it("previews an inactive saved Mix immediately and returns to the original Source on cancel", async () => {
   const saved = { ...newMix, id: previewId, format: "stereo", name: "Saved Mix" };
   data.list = [saved];
   const { result, rerender } = renderHook(() => useSource(), { wrapper });
@@ -165,15 +169,16 @@ it("previews an inactive saved Mix immediately and returns to the original Sourc
   expect(result.current.captureRuntimeDeviceId).toBe(saved.id);
   expect(result.current.mixPreviewActive).toBe(true);
   expect(result.current.selectedSource).toEqual({ type: "Mix", label: saved.name });
-  expect(result.current.beginSourceSelectionRestart()).toBeNull();
+  expect(data.beginSelection()).toBeNull();
   expect(data.beginRestart).not.toHaveBeenCalled();
+  await expect(result.current.onSelectCaptureDevice(sourceId)).resolves.toBe(false);
 
   data.draft = null;
   rerender();
   expect(result.current.captureRuntimeDeviceId).toBe("default");
   expect(result.current.mixPreviewActive).toBe(false);
   expect(data.select).not.toHaveBeenCalled();
-  expect(result.current.beginSourceSelectionRestart()).toBeInstanceOf(Promise);
+  expect(data.beginSelection()).toBeInstanceOf(Promise);
   expect(data.beginRestart).toHaveBeenCalledOnce();
 });
 
