@@ -255,6 +255,27 @@ it("uses a newer Library record instead of the prior draft's cached output roles
   expect(result.current.mixRouting.routes[sourceId][0]).toEqual([[4, 1]]);
 });
 
+it("retains a running Mix's observed roles when another Workbench only renames it", () => {
+  const stereo = ["L", "R"];
+  const surround = ["L", "R", "C", "LFE", "Ls", "Rs"];
+  const saved = { ...newMix, id: previewId, name: "Mix", format: "follow", referenceRoles: stereo };
+  data.list = [saved];
+  data.requestedId = saved.id;
+  data.defaultOutputReference = { referenceRoles: surround };
+  const { result, rerender } = renderHook(() => useSource(), { wrapper });
+  expect(result.current.mixRouting.roles).toEqual(surround);
+  data.defaultOutputReference = null;
+  rerender();
+  const { captureFormatSignature, mixRouting } = result.current;
+
+  data.list = [{ ...saved, name: "Renamed elsewhere" }];
+  rerender();
+  expect(result.current.selectedSource.label).toBe("Renamed elsewhere");
+  expect(result.current.captureFormatSignature).toBe(captureFormatSignature);
+  expect(result.current.mixRouting).toBe(mixRouting);
+  expect(result.current.mixRouting.roles).toEqual(surround);
+});
+
 it("keeps the most recent explicit output layout when that device disappears during preview", () => {
   const surround = ["L", "R", "C", "LFE", "Ls", "Rs"];
   const output = {

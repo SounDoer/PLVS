@@ -125,12 +125,13 @@ it("keeps the new Mix preview ID and retries selection without duplicating the s
   act(() => result.current.toggle({ id: stereo, label: "Stereo" }));
   const { previewId } = result.current.draft;
   await act(async () => {
-    await expect(result.current.save({ throwOnError: true })).rejects.toThrow(
-      "The Mix was saved, but selecting it failed: disk full"
-    );
+    await expect(
+      result.current.save({ throwOnError: true, referenceRoles: roles })
+    ).rejects.toThrow("The Mix was saved, but selecting it failed: disk full");
   });
   expect(store.read().list).toHaveLength(2);
   expect(result.current.draft.id).toBe(previewId);
+  expect(result.current.draft.referenceRoles).toEqual(roles);
   expect(result.current.draft.original).toBe(store.read().list[1]);
 
   await act(async () => {

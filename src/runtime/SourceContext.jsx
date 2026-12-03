@@ -64,10 +64,21 @@ function retainMixReference(mix, id, original, cache, outputs, defaultReference)
   const outputId = mix.output?.id;
   let references;
   if (original) {
-    references = cache.saved.get(original);
+    const routing = JSON.stringify([
+      original.id,
+      original.format,
+      original.referenceRoles,
+      original.output?.id,
+      original.output?.roles,
+      original.output?.referenceRoles,
+      original.members.map(({ id }) => id),
+      mixInputs(original).map(({ id, channels }) => [id, channels]),
+      original.routes,
+    ]);
+    references = cache.saved.get(routing);
     if (!references) {
       references = new Map();
-      cache.saved.set(original, references);
+      cache.saved.set(routing, references);
     }
   } else {
     if (cache.draft?.id !== id) cache.draft = { id, references: new Map() };
@@ -166,8 +177,8 @@ export function SourceProvider({ children }) {
   const selectedMix = sourceMixes.supported
     ? sourceMixes.list.find(({ id }) => id === captureDeviceId)
     : null;
-  // The saved record's identity changes when another Workbench updates the Library.
-  const lastMixReference = useRef({ saved: new WeakMap(), draft: null });
+  // Library replacements retain observations only while their capture configuration matches.
+  const lastMixReference = useRef({ saved: new Map(), draft: null });
   const savedSelection = retainMixReference(
     selectedMix,
     captureDeviceId,

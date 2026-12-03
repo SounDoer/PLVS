@@ -185,7 +185,8 @@ export function useSourceMixes({
           // The Library write succeeded. A retry must update that record, even for a new Mix.
           setDraft({
             ...draft,
-            id: mix.id,
+            ...mix,
+            inputs: mixInputs(mix),
             original: saved.find(({ id }) => id === mix.id),
           });
           throw new Error(
