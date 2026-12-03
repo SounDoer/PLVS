@@ -59,31 +59,23 @@ function mixCapturePlan(mix, outputs, defaultReference, applications) {
   };
 }
 
-function retainMixReference(mix, id, original, cache, outputs, defaultReference) {
+function mixReferenceKey(mix) {
+  return JSON.stringify([
+    mix.format ?? "follow",
+    mix.referenceRoles,
+    mix.output?.id,
+    mix.output?.roles,
+    mix.output?.referenceRoles,
+    mix.members.map(({ id }) => id),
+    mix.applicationRoles ?? {},
+    mixInputs(mix).map(({ id, channels }) => [id, channels]),
+    mix.routes ?? {},
+  ]);
+}
+
+function retainMixReference(mix, references, outputs, defaultReference) {
   if (!mix) return mix;
   const outputId = mix.output?.id;
-  let references;
-  if (original) {
-    const routing = JSON.stringify([
-      original.id,
-      original.format,
-      original.referenceRoles,
-      original.output?.id,
-      original.output?.roles,
-      original.output?.referenceRoles,
-      original.members.map(({ id }) => id),
-      mixInputs(original).map(({ id, channels }) => [id, channels]),
-      original.routes,
-    ]);
-    references = cache.saved.get(routing);
-    if (!references) {
-      references = new Map();
-      cache.saved.set(routing, references);
-    }
-  } else {
-    if (cache.draft?.id !== id) cache.draft = { id, references: new Map() };
-    references = cache.draft.references;
-  }
   const previous = references.get(outputId);
   const liveOutput = outputs.find(({ id }) => id === outputId);
   const selection = {
@@ -178,12 +170,21 @@ export function SourceProvider({ children }) {
     ? sourceMixes.list.find(({ id }) => id === captureDeviceId)
     : null;
   // Library replacements retain observations only while their capture configuration matches.
-  const lastMixReference = useRef({ saved: new Map(), draft: null });
+  const lastMixReference = useRef({ list: null, saved: new Map(), draft: null });
+  const cache = lastMixReference.current;
+  if (cache.list !== sourceMixes.list) {
+    const saved = new Map();
+    for (const mix of sourceMixes.list) {
+      const key = mixReferenceKey(mix);
+      const previous = cache.saved.get(mix.id);
+      saved.set(mix.id, previous?.key === key ? previous : { key, references: new Map() });
+    }
+    cache.saved = saved;
+    cache.list = sourceMixes.list;
+  }
   const savedSelection = retainMixReference(
     selectedMix,
-    captureDeviceId,
-    selectedMix,
-    lastMixReference.current,
+    cache.saved.get(captureDeviceId)?.references,
     audioOutputs,
     defaultOutputReference
   );
@@ -195,11 +196,21 @@ export function SourceProvider({ children }) {
   );
   const draft = sourceMode === "live" ? sourceMixes.draft : null;
   const draftId = draft?.id ?? draft?.previewId;
+  if (!draft) cache.draft = null;
+  else if (cache.draft?.id !== draftId || cache.draft?.original !== draft.original) {
+    const saved = cache.saved.get(draftId);
+    cache.draft = {
+      id: draftId,
+      original: draft.original,
+      references:
+        draft.original && saved?.key === mixReferenceKey(draft.original)
+          ? saved.references
+          : new Map(),
+    };
+  }
   const draftSelection = retainMixReference(
     draft,
-    draftId,
-    draft?.original,
-    lastMixReference.current,
+    cache.draft?.references,
     audioOutputs,
     defaultOutputReference
   );

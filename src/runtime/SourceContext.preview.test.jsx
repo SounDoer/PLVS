@@ -276,6 +276,27 @@ it("retains a running Mix's observed roles when another Workbench only renames i
   expect(result.current.mixRouting.roles).toEqual(surround);
 });
 
+it("discards an earlier output observation when the Library changes and restores a Mix's routing", () => {
+  const stereo = ["L", "R"];
+  const surround = ["L", "R", "C", "LFE", "Ls", "Rs"];
+  const saved = { ...newMix, id: previewId, format: "follow", referenceRoles: stereo };
+  data.list = [saved];
+  data.requestedId = saved.id;
+  data.defaultOutputReference = { referenceRoles: surround };
+  const { result, rerender } = renderHook(() => useSource(), { wrapper });
+  expect(result.current.mixRouting.roles).toEqual(surround);
+
+  data.requestedId = "default";
+  data.defaultOutputReference = null;
+  data.list = [{ ...saved, routes: { [sourceId]: { L: "R" } } }];
+  rerender();
+  const restored = { ...saved };
+  data.list = [restored];
+  data.draft = { ...restored, original: restored };
+  rerender();
+  expect(result.current.mixRouting.roles).toEqual(stereo);
+});
+
 it("keeps the most recent explicit output layout when that device disappears during preview", () => {
   const surround = ["L", "R", "C", "LFE", "Ls", "Rs"];
   const output = {
