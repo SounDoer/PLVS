@@ -73,10 +73,9 @@ function retainMixReference(mix, id, cache, outputs, defaultReference) {
         liveOutput?.referenceRoles ?? previous?.referenceRoles ?? mix.output.referenceRoles,
     },
   };
-  const resolved = resolveMixFormat(selection, outputs, defaultReference);
+  const resolved = resolveMixFormat({ ...selection, format: "follow" }, outputs, defaultReference);
   cache.set(key, {
-    referenceRoles:
-      resolved.id === "follow" && !resolved.fallback ? resolved.roles : previous?.referenceRoles,
+    referenceRoles: resolved.fallback ? previous?.referenceRoles : resolved.roles,
     outputRoles: selection.output?.roles,
   });
   return selection;

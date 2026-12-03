@@ -248,6 +248,28 @@ it("keeps the most recent explicit output layout when that device disappears dur
   expect(result.current.mixRouting).toBe(mixRouting);
 });
 
+it("remembers the observed Follow Output roles while previewing a fixed-format Mix", () => {
+  const surround = ["L", "R", "C", "LFE", "Ls", "Rs"];
+  const output = {
+    id: `lb-${"a".repeat(32)}`,
+    label: "Speakers",
+    roles: ["L", "R"],
+    referenceRoles: ["L", "R"],
+  };
+  const saved = { id: previewId, name: "Output Mix", format: "stereo", members: [], output };
+  data.list = [saved];
+  data.draft = { ...saved, original: saved };
+  data.devices = [
+    { ...output, isSystemOutputMonitor: true, mixOutputRoles: surround, referenceRoles: surround },
+  ];
+  const { result, rerender } = renderHook(() => useSource(), { wrapper });
+  expect(result.current.mixRouting.roles).toEqual(["L", "R"]);
+  data.devices = [];
+  data.draft = { ...data.draft, format: "follow" };
+  rerender();
+  expect(result.current.mixRouting.roles).toEqual(surround);
+});
+
 it("preserves the current capture when opening, renaming and saving the active Mix", () => {
   const saved = { ...newMix, id: previewId, format: "stereo", name: "Saved Mix" };
   data.requestedId = saved.id;

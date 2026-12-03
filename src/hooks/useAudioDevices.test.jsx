@@ -84,37 +84,49 @@ beforeEach(() => {
 });
 
 describe("useAudioDevices", () => {
-  it("keeps a Mix Save ahead of device migration while its Source preference is being written", async () => {
-    const id = "mix-00000000-0000-0000-0000-000000000001";
-    const readMixes = vi.spyOn(sourceMixesStore, "read").mockReturnValue({
-      list: [{ id, name: "Mix", members: [{ id: APP, label: "Player" }] }],
-    });
-    try {
-      mocks.readCaptureDeviceIdFromLocalStorage.mockReturnValue(CAP);
-      mocks.loadCaptureDeviceId.mockResolvedValue(CAP);
-      const save = deferred();
-      mocks.saveCaptureDeviceId.mockReturnValueOnce(save.promise);
-      const { result } = renderHook(() => useAudioDevices());
-      await waitFor(() => expect(result.current.snapshot.inventoryReady).toBe(true));
-      let selection;
-      await act(async () => {
-        selection = result.current.selectCaptureDevice(id, { persistBeforePublish: true });
+  it.each([false, true])(
+    "gives Mix Save priority, and retries device migration if Save fails: %s",
+    async (saveFails) => {
+      const id = "mix-00000000-0000-0000-0000-000000000001";
+      const readMixes = vi.spyOn(sourceMixesStore, "read").mockReturnValue({
+        list: [{ id, name: "Mix", members: [{ id: APP, label: "Player" }] }],
       });
-      expect(mocks.saveCaptureDeviceId).toHaveBeenCalledExactlyOnceWith(id);
-      mocks.migrateCaptureDeviceId.mockResolvedValue(LB);
-      await act(async () => mocks.deviceListHandler([device(LB, "Speakers", true)]));
-      await waitFor(() => expect(mocks.migrateCaptureDeviceId).toHaveBeenCalledWith(CAP));
-      expect(result.current.captureDeviceId).toBe(CAP);
-      await act(async () => {
-        save.resolve();
-        await selection;
-      });
-      expect(result.current.captureDeviceId).toBe(id);
-      expect(mocks.saveCaptureDeviceId).toHaveBeenCalledExactlyOnceWith(id);
-    } finally {
-      readMixes.mockRestore();
+      try {
+        mocks.readCaptureDeviceIdFromLocalStorage.mockReturnValue(CAP);
+        mocks.loadCaptureDeviceId.mockResolvedValue(CAP);
+        const save = deferred();
+        mocks.saveCaptureDeviceId.mockReturnValueOnce(save.promise);
+        const { result } = renderHook(() => useAudioDevices());
+        await waitFor(() => expect(result.current.snapshot.inventoryReady).toBe(true));
+        let selection;
+        await act(async () => {
+          selection = result.current.selectCaptureDevice(id, { persistBeforePublish: true });
+        });
+        expect(mocks.saveCaptureDeviceId).toHaveBeenCalledExactlyOnceWith(id);
+        mocks.migrateCaptureDeviceId.mockResolvedValue(LB);
+        await act(async () => mocks.deviceListHandler([device(LB, "Speakers", true)]));
+        await waitFor(() => expect(mocks.migrateCaptureDeviceId).toHaveBeenCalledWith(CAP));
+        expect(result.current.captureDeviceId).toBe(CAP);
+        if (saveFails) {
+          await act(async () => {
+            save.reject(new Error("disk full"));
+            await expect(selection).rejects.toThrow("disk full");
+          });
+          await waitFor(() => expect(result.current.captureDeviceId).toBe(LB));
+          expect(mocks.saveCaptureDeviceId.mock.calls).toEqual([[id], [LB]]);
+          return;
+        }
+        await act(async () => {
+          save.resolve();
+          await selection;
+        });
+        expect(result.current.captureDeviceId).toBe(id);
+        expect(mocks.saveCaptureDeviceId).toHaveBeenCalledExactlyOnceWith(id);
+      } finally {
+        readMixes.mockRestore();
+      }
     }
-  });
+  );
 
   it("keeps the previous Source if persisting a previewing Mix fails, then selects on retry", async () => {
     const id = "mix-00000000-0000-0000-0000-000000000001";

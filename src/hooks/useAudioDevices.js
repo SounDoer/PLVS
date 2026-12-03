@@ -243,6 +243,12 @@ export function useAudioDevices({
         userPreviewRef.current = selectionSequence;
         try {
           return await commitCaptureDevice(nextId, { ...options, selectionSequence });
+        } catch (error) {
+          if (current() && snapshotRef.current.migrationState) {
+            ++migrationSequenceRef.current;
+            updateSnapshot((latest) => ({ ...latest, migrationState: null }));
+          }
+          throw error;
         } finally {
           if (userPreviewRef.current === selectionSequence) userPreviewRef.current = null;
         }
@@ -271,7 +277,7 @@ export function useAudioDevices({
       if (restartError) throw restartError;
       return committed;
     },
-    [beginDeviceRestartForControl, commitCaptureDevice, previewSelection]
+    [beginDeviceRestartForControl, commitCaptureDevice, previewSelection, updateSnapshot]
   );
 
   const refreshInventory = useCallback(
