@@ -13,11 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Spatial Scope shows speaker balance, frequency bands, and centers of energy in Live and File
   Mode. Switch between Top and 3D views, and adjust the camera through Agent Control.
+- Add Spatial Scope to Dock and create, edit, or delete Live Mixes from the Dock Sources menu.
 
 ### Changed
 
 - The PLVS Default Preset uses a compact stereo layout with Spatial Scope beneath Level Meter.
   The Multichannel Monitoring Sharesets preset also includes Spatial Scope.
+- The default Dock uses six panels, with a horizontal Level Meter and more room for Spectrum.
+  Saved Dock layouts retain their panel arrangement.
 - Level Meter aligns its readouts with the scale and adapts their size to the available space.
   Spectrum uses the full plot height for its level range.
 - The Windows and macOS tray menus fit their visible items. Panel header actions and tooltips
@@ -40,6 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Spectrum Max Hold responds to hover on visible contours, including at the plot edges.
 - The tray Source submenu stays open when it moves to fit available space.
 - Fixed repeated Dock geometry updates during Settings interaction.
+- Dock authoring windows open beside the toolbar. View Settings and Panel Layout resets have
+  separate confirmations.
 
 ## [0.27.2] - 2026-11-29
 
