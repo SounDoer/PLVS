@@ -1,3 +1,6 @@
+import { SPATIAL_BAND_COUNT } from "../lib/WaveformVisualHistorySlab.js";
+import { nearestTimestampIndex } from "../lib/snapshotResolve.js";
+import { rowAt } from "../lib/historyRow.js";
 import { spatialBalance, spatialSpokeHull } from "./spatialBalance.js";
 
 /**
@@ -9,6 +12,52 @@ import { spatialBalance, spatialSpokeHull } from "./spatialBalance.js";
 export const SPATIAL_PLOT_RADIUS = 39;
 /** Points on each projected ring. */
 export const SPATIAL_RING_POINTS = 96;
+
+/** Frequency Bands: a band's widest half-width across its spoke, in plot units. */
+export const SPATIAL_BAND_HALF_WIDTH = SPATIAL_PLOT_RADIUS * 0.09;
+
+// Stored band levels span -84..0 dBFS in codes 1..255. Use the analyser's
+// rounding to identify the code for the fixed display ceiling of -12 dBFS.
+const BAND_FULL_WIDTH_CODE = 1 + Math.round(((-12 + 84) / 84) * 254);
+
+/**
+ * Frequency Bands: each band's position along its spoke, as a fraction of the spoke. Same 1 kHz
+ * anchor as the analyser; the end bands sit at the logarithmic midpoints of their clipped 20 Hz
+ * and 20 kHz ranges.
+ */
+export const SPATIAL_BAND_POSITIONS = Object.freeze(
+  Array.from({ length: SPATIAL_BAND_COUNT }, (_, index) => {
+    const edge = (offset) =>
+      Math.log((1000 * 2 ** ((index - 16 + offset) / 3)) / 20) / Math.log(1000);
+    return (
+      ((index === 0 ? 0 : edge(-0.5)) + (index === SPATIAL_BAND_COUNT - 1 ? 1 : edge(0.5))) / 2
+    );
+  })
+);
+
+/**
+ * A stored band level's half-width as a fraction of {@link SPATIAL_BAND_HALF_WIDTH}.
+ * @param {number} code 0 none, 1..255 over -84..0 dBFS
+ */
+export function spatialBandWidth(code) {
+  return Math.min(1, Math.max(0, code - 1) / (BAND_FULL_WIDTH_CODE - 1));
+}
+
+/**
+ * The Frequency Bands row the panel shows: the newest, or the one nearest a Snapshot's time; null
+ * when there is none for these channels (No frequency data at this time).
+ * @param {any} visualWaveformHist
+ * @param {number | null | undefined} selectedMediaTimestampMs
+ * @param {number} channelCount
+ * @returns {ArrayLike<number> | null} {@link SPATIAL_BAND_COUNT} codes per channel
+ */
+export function spatialScopeBandRow(visualWaveformHist, selectedMediaTimestampMs, channelCount) {
+  const index = Number.isFinite(selectedMediaTimestampMs)
+    ? nearestTimestampIndex(visualWaveformHist, selectedMediaTimestampMs)
+    : (visualWaveformHist?.length ?? 0) - 1;
+  const data = index < 0 ? null : rowAt(visualWaveformHist, index)?.spatialBands;
+  return data?.length === channelCount * SPATIAL_BAND_COUNT ? data : null;
+}
 
 /**
  * @typedef {[number, number]} Point

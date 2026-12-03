@@ -10,43 +10,27 @@ import {
 } from "../../workspace/AudioDataContext.jsx";
 import { getPeakMeterChannelLabels } from "../../math/peakMeterChannelLabels.js";
 import {
+  SPATIAL_BAND_HALF_WIDTH,
+  SPATIAL_BAND_POSITIONS,
   SPATIAL_PLOT_RADIUS as PLOT_RADIUS,
+  spatialBandWidth,
+  spatialScopeBandRow,
   spatialScopeLabels,
   spatialScopeScene,
 } from "../../math/spatialScopeScene.js";
 import { SnapshotEmptyState } from "./SnapshotEmptyState.jsx";
-import { nearestTimestampIndex } from "../../lib/snapshotResolve.js";
-import { rowAt } from "../../lib/historyRow.js";
 import { SPATIAL_BAND_COUNT } from "../../lib/WaveformVisualHistorySlab.js";
-
-const MAX_BAND_HALF_WIDTH = PLOT_RADIUS * 0.09;
-
-// Stored band levels span -84..0 dBFS in codes 1..255. Use the analyser's
-// rounding to identify the code for the fixed display ceiling of -12 dBFS.
-const BAND_FULL_WIDTH_CODE = 1 + Math.round(((-12 + 84) / 84) * 254);
-
-// Same 1 kHz anchor as the analyser. Put the end bands at the
-// logarithmic midpoints of their clipped 20 Hz and 20 kHz ranges.
-const bandPositions = Array.from({ length: SPATIAL_BAND_COUNT }, (_, index) => {
-  const edge = (offset) =>
-    Math.log((1000 * 2 ** ((index - 16 + offset) / 3)) / 20) / Math.log(1000);
-  return ((index === 0 ? 0 : edge(-0.5)) + (index === SPATIAL_BAND_COUNT - 1 ? 1 : edge(0.5))) / 2;
-});
 
 function bandProfile(bands, channelIndex) {
   const shapes = [];
   let edge = [];
   let previous = 0;
   for (let i = 0; i <= SPATIAL_BAND_COUNT; i++) {
-    const x = i === SPATIAL_BAND_COUNT ? PLOT_RADIUS : bandPositions[i] * PLOT_RADIUS;
+    const x = i === SPATIAL_BAND_COUNT ? PLOT_RADIUS : SPATIAL_BAND_POSITIONS[i] * PLOT_RADIUS;
     const width =
       i === SPATIAL_BAND_COUNT
         ? 0
-        : Math.min(
-            1,
-            Math.max(0, bands[channelIndex * SPATIAL_BAND_COUNT + i] - 1) /
-              (BAND_FULL_WIDTH_CODE - 1)
-          ) * MAX_BAND_HALF_WIDTH;
+        : spatialBandWidth(bands[channelIndex * SPATIAL_BAND_COUNT + i]) * SPATIAL_BAND_HALF_WIDTH;
     if (width > 0) {
       if (!edge.length) edge.push([previous, 0]);
       edge.push([x, width]);
@@ -333,13 +317,9 @@ export function SpatialScopePanel() {
       panelControls?.spatialScopeElevationDeg ?? DEFAULT_PANEL_CONTROLS.spatialScopeElevationDeg,
   });
   if (!scene) return <SnapshotEmptyState message="Speaker directions unavailable" />;
-  const index = !frequency
-    ? -1
-    : Number.isFinite(selectedMediaTimestampMs)
-      ? nearestTimestampIndex(visualWaveformHist, selectedMediaTimestampMs)
-      : (visualWaveformHist?.length ?? 0) - 1;
-  const data = index < 0 ? null : rowAt(visualWaveformHist, index)?.spatialBands;
-  const bands = data?.length === rms.length * SPATIAL_BAND_COUNT ? data : null;
+  const bands = frequency
+    ? spatialScopeBandRow(visualWaveformHist, selectedMediaTimestampMs, rms.length)
+    : null;
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
