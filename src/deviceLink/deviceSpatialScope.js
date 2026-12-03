@@ -10,7 +10,16 @@
  */
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import { getPeakMeterChannelLabels } from "../math/peakMeterChannelLabels.js";
-import { spatialScopeLabels, spatialScopeScene } from "../math/spatialScopeScene.js";
+import { SPECTRUM_FILL_TOP } from "../lib/chartFill.js";
+import {
+  SPATIAL_BAND_HALF_WIDTH,
+  SPATIAL_BAND_POSITIONS,
+  spatialBandWidth,
+  spatialScopeBandRow,
+  spatialScopeLabels,
+  spatialScopeScene,
+} from "../math/spatialScopeScene.js";
+import { SPATIAL_BAND_COUNT } from "../lib/WaveformVisualHistorySlab.js";
 import { DEFAULT_DISPLAY, displayChannels } from "./deviceDisplay.js";
 
 /** A point's coordinate over the plot square: 0 its left or top edge, 65534 the other. */
@@ -28,10 +37,12 @@ const SCENE_REPEAT_MS = 1000;
 export const SPATIAL_SCOPE_NO_READINGS = "No channel readings";
 export const SPATIAL_SCOPE_NO_DIRECTIONS = "Speaker directions unavailable";
 export const SPATIAL_SCOPE_TOO_MANY = "More speakers than this display shows";
+export const SPATIAL_SCOPE_NO_BANDS = "No frequency data at this time";
 
 /**
- * A Spatial Scope panel's controls for the display: the colours it draws with. Everything else
- * (the view, the camera, Energy Centers) is in the geometry PLVS sends.
+ * A Spatial Scope panel's controls for the display: the colours it draws with, and Frequency
+ * Bands' fill opacity. Everything else (the view, the camera, Energy Centers) is in the geometry
+ * PLVS sends.
  * @param {(css: string) => number} resolveColor
  * @param {boolean} snapshot
  * @param {{ secondaryData?: string | null, grid?: string | null } | null} roleColors the Theme's
@@ -48,7 +59,15 @@ export function spatialScopeDeviceControls(resolveColor, snapshot, roleColors = 
       ),
       grid: resolveColor(roleColors?.grid ?? "var(--ui-spectrum-grid)"),
       axisLabel: resolveColor("var(--ui-text-annotation)"),
+      // Frequency Bands' fill: the Spectrum inks, the beds' own colours in a Snapshot.
+      band: resolveColor(
+        snapshot ? "var(--ui-spectrum-primary-snap)" : "var(--ui-spectrum-primary)"
+      ),
+      bandB: resolveColor(
+        snapshot ? "var(--ui-spectrum-secondary-snap)" : "var(--ui-spectrum-secondary)"
+      ),
     },
+    fillOpacity: SPECTRUM_FILL_TOP,
   };
 }
 
@@ -93,6 +112,21 @@ function optionalPointBytes(points) {
 }
 
 /**
+ * Each speaker's band widths, in the scene's order: one byte per band over 0..254 of the widest,
+ * `0` a band with no width (where the desktop's profile breaks).
+ * @param {ArrayLike<number>} row
+ * @param {{ channelIndex: number }[]} channels
+ */
+function bandBytes(row, channels) {
+  return channels.flatMap(({ channelIndex }) =>
+    Array.from({ length: SPATIAL_BAND_COUNT }, (_, i) => {
+      const width = spatialBandWidth(row[channelIndex * SPATIAL_BAND_COUNT + i]);
+      return width > 0 ? Math.max(1, Math.round(width * 254)) : 0;
+    })
+  );
+}
+
+/**
  * Per panel, which fixed parts were last sent and when. Recreate on every connection.
  * @returns {Map<number, { text: string, atMs: number, checkedMs: number }>}
  */
@@ -114,8 +148,8 @@ function panelScene({ panelControls, rmsDb, peakLabelContext }) {
   if (!rms.length) return { message: SPATIAL_SCOPE_NO_READINGS };
   const labels = getPeakMeterChannelLabels(rms.length, peakLabelContext);
   const directions =
-    peakLabelContext?.detectedLabels?.length === rms.length
-      ? peakLabelContext.detectedLabels
+    peakLabelContext?.spatialDirectionLabels?.length === rms.length
+      ? peakLabelContext.spatialDirectionLabels
       : labels;
   const scene = spatialScopeScene({
     directions,
@@ -137,12 +171,15 @@ function panelScene({ panelControls, rmsDb, peakLabelContext }) {
  *   rmsDb: number[] | null | undefined,
  *   peakLabelContext: any,
  *   display?: import("./deviceDisplay.js").DeviceDisplay,
- * }} input `rmsDb` what this Workbench displays, a Snapshot's readings in a Snapshot
+ *   visualWaveformHist?: any,
+ *   selectedMediaTimestampMs?: number | null,
+ * }} input `rmsDb` what this Workbench displays, a Snapshot's readings in a Snapshot;
+ *   `visualWaveformHist` and `selectedMediaTimestampMs` the history Frequency Bands come from
  * @returns {{
  *   type: string,
  *   generation: number,
  *   panel: number,
- *   data: { message?: string },
+ *   data: { message?: string, note?: string },
  *   curves?: Record<string, number[]>,
  * }}
  */
@@ -153,6 +190,8 @@ export function buildDeviceSpatialScope({
   rmsDb,
   peakLabelContext,
   display = DEFAULT_DISPLAY,
+  visualWaveformHist = null,
+  selectedMediaTimestampMs = null,
 }) {
   const built = panelScene({ panelControls, rmsDb, peakLabelContext });
   const base = { type: "panelData", generation, panel };
@@ -162,15 +201,19 @@ export function buildDeviceSpatialScope({
     return { ...base, data: { message: SPATIAL_SCOPE_TOO_MANY } };
   }
   const [main, upper] = scene.beds;
+  const row = controls.spatialScopeFrequencyBands
+    ? spatialScopeBandRow(visualWaveformHist, selectedMediaTimestampMs, rmsDb?.length ?? 0)
+    : null;
   return {
     ...base,
-    data: {},
+    data: controls.spatialScopeFrequencyBands && !row ? { note: SPATIAL_SCOPE_NO_BANDS } : {},
     curves: {
       tips: pointBytes(scene.channels.map((ch) => ch.tip)),
       active: scene.channels.map((ch) => (ch.active ? 1 : 0)),
       ...(main ? { hull: pointBytes(main.hull) } : {}),
       ...(upper ? { hullB: pointBytes(upper.hull) } : {}),
       ...(controls.spatialScopeEnergyCenters ? { centres: optionalPointBytes(scene.centres) } : {}),
+      ...(row ? { bands: bandBytes(row, scene.channels) } : {}),
     },
   };
 }
@@ -223,7 +266,7 @@ export function buildDeviceSpatialScopeScene({
     type: "panelData",
     generation,
     panel,
-    data: { labelText: placed.map(({ label }) => label) },
+    data: { labelText: placed.map(({ label }) => label), bandHalfWidth: SPATIAL_BAND_HALF_WIDTH },
     curves: {
       ring: pointBytes(ring),
       ...(ringB ? { ringB: pointBytes(ringB) } : {}),
@@ -231,6 +274,7 @@ export function buildDeviceSpatialScopeScene({
       upper: scene.channels.map((ch) => (ch.upper ? 1 : 0)),
       centre: pointBytes([scene.centre]),
       labelPos: pointBytes(placed.map(({ x, y }) => [x, y])),
+      bandPos: SPATIAL_BAND_POSITIONS.map((p) => Math.round(p * 254)),
     },
   };
   const text = JSON.stringify(message);

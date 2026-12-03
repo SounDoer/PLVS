@@ -256,6 +256,8 @@ export function DeviceLinkBridge() {
     historyColors,
     selectionRows,
     visualWaveformHist,
+    // Where Frequency Bands read the history, as the panels (selectedMediaTimestampMs).
+    targetTimestampMs,
     // Set while a Snapshot is shown: the retained rows the panels draw.
     snapshotSpectrumByKey,
     resolveSpectrumSnapshot: snapshotActive ? resolveSpectrumSnapshotForKey : null,
@@ -601,7 +603,13 @@ export function DeviceLinkBridge() {
           nowMs: at,
         });
         if (scene) send(scene);
-        send(buildDeviceSpatialScope(input));
+        send(
+          buildDeviceSpatialScope({
+            ...input,
+            visualWaveformHist: now.visualWaveformHist,
+            selectedMediaTimestampMs: now.targetTimestampMs,
+          })
+        );
         continue;
       }
       if (moduleId !== "spectrum") continue;

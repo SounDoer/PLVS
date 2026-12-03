@@ -180,7 +180,7 @@ function messages() {
       panel: 9,
       panelControls: { spatialScopeView: "spatial" },
       rmsDb: [-12, -18],
-      peakLabelContext: { detectedLabels: ["L", "R"] },
+      peakLabelContext: { overrideLabels: ["L", "R"] },
       size: { width: 200, height: 160 },
       scenes: createSpatialScopeScenes(),
       nowMs: 0,
@@ -188,9 +188,20 @@ function messages() {
     buildDeviceSpatialScope({
       generation,
       panel: 9,
-      panelControls: { spatialScopeEnergyCenters: true },
+      panelControls: { spatialScopeEnergyCenters: true, spatialScopeFrequencyBands: true },
       rmsDb: [-12, -18],
-      peakLabelContext: { detectedLabels: ["L", "R"] },
+      peakLabelContext: { overrideLabels: ["L", "R"] },
+      visualWaveformHist: [
+        { timestampMs: 0, spatialBands: Uint8Array.from({ length: 60 }, (_, i) => (i * 5) % 256) },
+      ],
+    }),
+    buildDeviceSpatialScope({
+      generation,
+      panel: 9,
+      panelControls: { spatialScopeFrequencyBands: true },
+      rmsDb: [-12, -18],
+      peakLabelContext: { overrideLabels: ["L", "R"] },
+      visualWaveformHist: [],
     }),
     { type: "actionResult", request: 4, outcome: 1, message: "Already running" },
   ].map((message) => (message?.type === "panelRows" ? { ...message, epoch: 1 } : message));

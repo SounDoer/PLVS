@@ -230,8 +230,10 @@ variant in a Snapshot.
 
 Spatial Scope controls: `colors` {`primary`, `secondary`, `grid`, `axisLabel`}: the main and upper
 beds' colours (`--primary` and the Theme's `core.secondaryData`, the Snapshot variants in a
-Snapshot), the rings' (`data.grid`) and the labels'. The view, the camera and Energy Centers are in
-the geometry PLVS sends.
+Snapshot), the rings' (`data.grid`) and the labels', and `band`, `bandB`, the two beds' Frequency
+Bands fills (`--ui-spectrum-primary` and `--ui-spectrum-secondary`, the beds' Snapshot colours in a
+Snapshot), drawn at `fillOpacity` (`SPECTRUM_FILL_TOP`, 0.2). The view, the camera, Energy Centers
+and Frequency Bands are in the geometry PLVS sends.
 
 Spectrogram controls; the rows themselves travel as PanelRows, the same rows in every mode:
 
@@ -468,30 +470,38 @@ x then y as little-endian uint16 over the panel's 100-unit plot square: `0` its 
 
 Each frame:
 
-| Name      | Type  | Meaning                                                                             |
-| --------- | ----- | ----------------------------------------------------------------------------------- |
-| `tips`    | bytes | Each speaker's level along its spoke, in the scene's order (by azimuth)             |
-| `active`  | bytes | One per speaker: `1` when its level is above the display floor                      |
-| `hull`    | bytes | The main bed's convex outline through the active tips; absent with no bed           |
-| `hullB`   | bytes | The upper bed's outline; absent without upper speakers                              |
-| `centres` | bytes | The two beds' energy centres, either absent; the key absent with Energy Centers off |
+| Name      | Type  | Meaning                                                                                                                                           |
+| --------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tips`    | bytes | Each speaker's level along its spoke, in the scene's order (by azimuth)                                                                           |
+| `active`  | bytes | One per speaker: `1` when its level is above the display floor                                                                                    |
+| `hull`    | bytes | The main bed's convex outline through the active tips; absent with no bed                                                                         |
+| `hullB`   | bytes | The upper bed's outline; absent without upper speakers                                                                                            |
+| `centres` | bytes | The two beds' energy centres, either absent; the key absent with Energy Centers off                                                               |
+| `bands`   | bytes | Frequency Bands: 30 per speaker in the scene's order, each band's half-width over 0..254 of the widest, `0` none; absent with Frequency Bands off |
+| `note`    | text  | Shown below the plot: "No frequency data at this time" when Frequency Bands has no row                                                            |
 
 The fixed parts travel in PanelData of their own, as Stereo Map's Max Hold does: when they change
 (speakers, view or camera), checked at most 10 times a second, and repeated every second.
 
-| Name        | Type   | Meaning                                                             |
-| ----------- | ------ | ------------------------------------------------------------------- |
-| `ring`      | bytes  | The main ring, 96 points                                            |
-| `ringB`     | bytes  | The upper ring in 3D with upper speakers; absent otherwise          |
-| `spokes`    | bytes  | Each speaker's spoke end on its ring                                |
-| `upper`     | bytes  | One per speaker: `1` for an upper-bed speaker                       |
-| `centre`    | bytes  | The listening position                                              |
-| `labelText` | [text] | Each speaker's label                                                |
-| `labelPos`  | bytes  | Each label's centre, placed for the display's font (`label`, Hello) |
+| Name            | Type   | Meaning                                                               |
+| --------------- | ------ | --------------------------------------------------------------------- |
+| `ring`          | bytes  | The main ring, 96 points                                              |
+| `ringB`         | bytes  | The upper ring in 3D with upper speakers; absent otherwise            |
+| `spokes`        | bytes  | Each speaker's spoke end on its ring                                  |
+| `upper`         | bytes  | One per speaker: `1` for an upper-bed speaker                         |
+| `centre`        | bytes  | The listening position                                                |
+| `labelText`     | [text] | Each speaker's label                                                  |
+| `labelPos`      | bytes  | Each label's centre, placed for the display's font (`label`, Hello)   |
+| `bandPos`       | bytes  | Each of the 30 bands' place along its spoke, over 0..254 of the spoke |
+| `bandHalfWidth` | float  | The widest band's half-width, in plot units                           |
 
 The display draws the rings, a dashed spoke from each tip to its end and a solid one up to an active
 tip, each bed's outline (a dot or a segment with one or two active speakers) in its colour, the
-main bed's centre as a disc and the upper bed's as a ring, all 1 px without anti-aliasing. PLVS
+main bed's centre as a disc and the upper bed's as a ring, all 1 px without anti-aliasing.
+Frequency Bands follow the desktop's band profile: along each spoke not seen end-on, each run of
+bands with width rises from the axis at the band before and returns to it at the band after,
+mirrored across the spoke; the spoke's length stretches the profile but not its width. The display
+fills it in the bed's `band` colour at `fillOpacity`, over the spokes and under the outline. PLVS
 sends `message` instead when the source has no readings, a speaker's direction is unknown, or there
 are more speakers than `moduleChannels["spatial-scope"]`, else `maxChannels`.
 

@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { spatialScopeLabels, spatialScopeScene } from "../math/spatialScopeScene.js";
+import {
+  SPATIAL_BAND_HALF_WIDTH,
+  SPATIAL_BAND_POSITIONS,
+  spatialBandWidth,
+  spatialScopeLabels,
+  spatialScopeScene,
+} from "../math/spatialScopeScene.js";
+import { SPATIAL_BAND_COUNT } from "../lib/WaveformVisualHistorySlab.js";
 import { DEFAULT_DISPLAY } from "./deviceDisplay.js";
 import {
+  SPATIAL_SCOPE_NO_BANDS,
   SPATIAL_SCOPE_NO_DIRECTIONS,
   SPATIAL_SCOPE_NO_READINGS,
   SPATIAL_SCOPE_TOO_MANY,
@@ -14,7 +22,7 @@ import {
 
 const ROLES_51 = ["L", "R", "C", "LFE", "Ls", "Rs"];
 const ROLES_714 = ["L", "R", "C", "LFE", "Lb", "Rb", "Ls", "Rs", "Ltf", "Rtf", "Ltr", "Rtr"];
-const context = (roles) => ({ detectedLabels: roles, formatId: null });
+const context = (roles) => ({ overrideLabels: roles });
 
 /** The points in a uint16 byte array, back over 0..100. */
 function points(bytes) {
@@ -40,15 +48,22 @@ describe("Spatial Scope on the hardware display", () => {
   it("draws with the panel's colours, the Snapshot variants in a Snapshot", () => {
     const resolve = (css) => css;
     const roles = { secondaryData: "#00f", grid: "#333" };
-    expect(spatialScopeDeviceControls(resolve, false, roles).colors).toEqual({
-      primary: "var(--primary)",
-      secondary: "#00f",
-      grid: "#333",
-      axisLabel: "var(--ui-text-annotation)",
+    expect(spatialScopeDeviceControls(resolve, false, roles)).toEqual({
+      colors: {
+        primary: "var(--primary)",
+        secondary: "#00f",
+        grid: "#333",
+        axisLabel: "var(--ui-text-annotation)",
+        band: "var(--ui-spectrum-primary)",
+        bandB: "var(--ui-spectrum-secondary)",
+      },
+      fillOpacity: 0.2,
     });
     expect(spatialScopeDeviceControls(resolve, true, roles).colors).toMatchObject({
       primary: "var(--ui-spectrum-primary-snap)",
       secondary: "var(--ui-spectrum-secondary-snap)",
+      band: "var(--ui-spectrum-primary-snap)",
+      bandB: "var(--ui-spectrum-secondary-snap)",
     });
   });
 
@@ -112,6 +127,16 @@ describe("Spatial Scope on the hardware display", () => {
     const small = { ...DEFAULT_DISPLAY, moduleChannels: { "spatial-scope": 4 } };
     expect(frame(Array(6).fill(-10), ROLES_51, small)).toBe(SPATIAL_SCOPE_TOO_MANY);
     expect(frame(Array(6).fill(-10), ROLES_51)).toBeUndefined();
+    // Manual labels name the speakers; their directions come from the layout behind them.
+    const manual = buildDeviceSpatialScope({
+      generation: 1,
+      panel: 1,
+      panelControls: {},
+      rmsDb: [-10, -10],
+      peakLabelContext: { overrideLabels: ["Vox", "Gtr"], spatialDirectionLabels: ["L", "R"] },
+    });
+    expect(manual.data.message).toBeUndefined();
+    expect(manual.curves.active).toEqual([1, 1]);
   });
 
   it("sends the fixed parts when they change and every second, with labels for the display's font", () => {
@@ -155,6 +180,11 @@ describe("Spatial Scope on the hardware display", () => {
     );
     expect(first.curves.upper).toEqual([0, 0, 0, 0, 0]);
     close(points(first.curves.centre), [scene.centre]);
+    expect(first.data.bandHalfWidth).toBe(SPATIAL_BAND_HALF_WIDTH);
+    expect(first.curves.bandPos).toHaveLength(SPATIAL_BAND_COUNT);
+    first.curves.bandPos.forEach((byte, i) =>
+      expect(byte / 254).toBeCloseTo(SPATIAL_BAND_POSITIONS[i], 2)
+    );
 
     // Levels do not move the fixed parts; nothing is due until a second has passed.
     expect(buildDeviceSpatialScopeScene(input(50))).toBeNull();
@@ -179,5 +209,65 @@ describe("Spatial Scope on the hardware display", () => {
     });
     expect(points(message.curves.ringB)).toHaveLength(96);
     expect(message.curves.upper.filter(Boolean)).toHaveLength(4);
+  });
+
+  it("sends Frequency Bands from the row the panel shows, in the scene's order", () => {
+    const rmsDb = [-10, -10, -10, -10, -10, -10];
+    // Channel c's band i stores code c * 40 + i, the LFE (index 3) none at all.
+    const row = (offset) => ({
+      timestampMs: offset,
+      spatialBands: Uint8Array.from({ length: 6 * SPATIAL_BAND_COUNT }, (_, k) =>
+        Math.floor(k / SPATIAL_BAND_COUNT) === 3
+          ? 0
+          : Math.floor(k / SPATIAL_BAND_COUNT) * 40 + (k % SPATIAL_BAND_COUNT) + offset
+      ),
+    });
+    const hist = [row(0), row(1)];
+    const input = (panelControls, selectedMediaTimestampMs = null) =>
+      buildDeviceSpatialScope({
+        generation: 1,
+        panel: 2,
+        panelControls,
+        rmsDb,
+        peakLabelContext: context(ROLES_51),
+        visualWaveformHist: hist,
+        selectedMediaTimestampMs,
+      });
+    expect(input({}).curves.bands).toBeUndefined();
+    const on = { spatialScopeFrequencyBands: true };
+    const scene = spatialScopeScene({
+      directions: ROLES_51,
+      rmsDb,
+      layered: true,
+      azimuthDeg: 0,
+      elevationDeg: 0,
+    });
+    const expected = (offset) =>
+      scene.channels.flatMap(({ channelIndex }) =>
+        Array.from({ length: SPATIAL_BAND_COUNT }, (_, i) => {
+          const width = spatialBandWidth(
+            row(offset).spatialBands[channelIndex * SPATIAL_BAND_COUNT + i]
+          );
+          return width > 0 ? Math.max(1, Math.round(width * 254)) : 0;
+        })
+      );
+    const live = input(on);
+    expect(live.data.note).toBeUndefined();
+    expect(live.curves.bands).toEqual(expected(1));
+    // A Snapshot reads the row nearest its time.
+    expect(input(on, 0).curves.bands).toEqual(expected(0));
+    // A band too faint to round to a byte still has width.
+    expect(live.curves.bands).toContain(1);
+
+    const none = buildDeviceSpatialScope({
+      generation: 1,
+      panel: 2,
+      panelControls: on,
+      rmsDb,
+      peakLabelContext: context(ROLES_51),
+      visualWaveformHist: [],
+    });
+    expect(none.data.note).toBe(SPATIAL_SCOPE_NO_BANDS);
+    expect(none.curves.bands).toBeUndefined();
   });
 });
