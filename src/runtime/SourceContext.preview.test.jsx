@@ -60,7 +60,7 @@ beforeEach(() => {
   data.requestedId = "default";
   data.defaultOutputReference = null;
   data.defaultOutputFormatSig = "2:48000";
-  data.select.mockClear();
+  data.select.mockReset().mockImplementation(async (requestedId) => ({ requestedId }));
 });
 
 it("previews an unsaved Mix, holds its last valid routing, and restores the original source", () => {
@@ -183,6 +183,29 @@ it("keeps the capture plan when saving an inactive Mix preview, including from a
   expect(result.current.captureRuntimeDeviceId).toBe(saved.id);
   expect(result.current.mixPreviewActive).toBe(false);
   expect(result.current.captureApplicationUnavailable).toBe(false);
+  expect(result.current.captureFormatSignature).toBe(captureFormatSignature);
+  expect(result.current.mixRouting).toBe(mixRouting);
+});
+
+it("uses the same cached Follow Output layout before and after selecting a saved Mix", () => {
+  const saved = { ...newMix, id: previewId, format: "follow", referenceRoles: ["L", "R"] };
+  data.list = [saved];
+  data.requestedId = saved.id;
+  const surround = ["L", "R", "C", "LFE", "Ls", "Rs"];
+  data.defaultOutputReference = { referenceRoles: surround, channelCount: 6 };
+  const { result, rerender } = renderHook(() => useSource(), { wrapper });
+
+  data.requestedId = "default";
+  data.defaultOutputReference = null;
+  data.draft = { ...saved, original: saved };
+  rerender();
+  expect(result.current.sourceMixes.routingDraft.referenceRoles).toEqual(surround);
+  expect(result.current.mixRouting.roles).toEqual(surround);
+  const { captureFormatSignature, mixRouting } = result.current;
+
+  data.requestedId = saved.id;
+  data.draft = null;
+  rerender();
   expect(result.current.captureFormatSignature).toBe(captureFormatSignature);
   expect(result.current.mixRouting).toBe(mixRouting);
 });

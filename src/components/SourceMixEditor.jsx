@@ -153,22 +153,33 @@ export function SourceMixEditor({
   const outputAvailable = supportedOutputs.some(({ id }) => id === draft.output?.id);
   const outputChoices =
     draft.output && !outputAvailable ? [...supportedOutputs, draft.output] : supportedOutputs;
-  const format = resolveMixFormat(draft, outputs, defaultOutputReference);
+  const routingDraft = owner.routingDraft ?? draft;
+  const format = resolveMixFormat(routingDraft, outputs, defaultOutputReference);
   const formatDropdown = useDropdownNavigation("mix-format:select", {
     blockingEditorId: "sourceMix",
   });
   const followFormat =
     format.id === "follow"
       ? format
-      : resolveMixFormat({ ...draft, format: "follow" }, outputs, defaultOutputReference);
+      : resolveMixFormat({ ...routingDraft, format: "follow" }, outputs, defaultOutputReference);
   const formatTip = useHoverTip({
     tip: format.id === "follow" ? followFormat.referenceLabel : undefined,
     align: "end",
   });
   const routingApplications = owner.routingApplications ?? applications;
-  const sources = mixRoutingSources(draft, outputs, defaultOutputReference, routingApplications);
+  const sources = mixRoutingSources(
+    routingDraft,
+    outputs,
+    defaultOutputReference,
+    routingApplications
+  );
   const routingSource = sources.find(({ id }) => id === routeId);
-  const compiled = compileMixRouting(draft, outputs, defaultOutputReference, routingApplications);
+  const compiled = compileMixRouting(
+    routingDraft,
+    outputs,
+    defaultOutputReference,
+    routingApplications
+  );
   const canSave = canSaveSourceMix(draft) && Boolean(compiled);
   const hasChannelSettings = (source) =>
     !isMixInputId(source.id) &&

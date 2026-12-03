@@ -84,6 +84,35 @@ it("does not select the active Mix again when saving a rename", async () => {
   expect(store.read().list[0]).toMatchObject({ name: "Renamed Mix", referenceRoles: ["L", "R"] });
   expect(onSelect).not.toHaveBeenCalled();
 });
+
+it("keeps the new Mix preview ID and retries selection without duplicating the saved Mix", async () => {
+  const onSelect = vi.fn().mockRejectedValueOnce(new Error("disk full"));
+  const onError = vi.fn();
+  const { result, rerender } = renderHook(
+    ({ selectedId }) => useSourceMixes({ supported: true, selectedId, onSelect, onError }),
+    { initialProps: { selectedId: "default" } }
+  );
+  act(() => result.current.open());
+  act(() => result.current.toggle({ id: stereo, label: "Stereo" }));
+  const { previewId } = result.current.draft;
+  await act(async () => {
+    await expect(result.current.save({ throwOnError: true })).rejects.toThrow(
+      "The Mix was saved, but selecting it failed: disk full"
+    );
+  });
+  expect(store.read().list).toHaveLength(2);
+  expect(result.current.draft.id).toBe(previewId);
+  expect(result.current.draft.original).toBe(store.read().list[1]);
+
+  rerender({ selectedId: previewId });
+  await act(async () => {
+    await result.current.save({ throwOnError: true });
+  });
+  expect(onSelect.mock.calls).toEqual([[previewId], [previewId]]);
+  expect(onError).toHaveBeenCalledTimes(1);
+  expect(store.read().list.map(({ id }) => id)).toEqual([mix.id, previewId]);
+  expect(result.current.draft).toBeNull();
+});
 it("keeps a healthy member's routes when a listed App loses every supported role", () => {
   const healthy = { id: stereo, captureRoles: ["L", "R"] };
   const { result, rerender } = mount([{ id: wide, captureRoles: roles }, healthy]);

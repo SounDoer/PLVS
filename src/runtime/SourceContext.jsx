@@ -34,7 +34,7 @@ import { useMeterDisplayState, useMeterRuntime } from "./MeterRuntimeContext.jsx
  *   captureApplicationUnavailable: boolean,
  *   captureRuntimeDeviceId: string,
  *   mixPreviewActive: boolean,
- *   sourceMixes: ReturnType<typeof useSourceMixes>,
+ *   sourceMixes: ReturnType<typeof useSourceMixes> & { routingDraft?: any },
  *   mixApplicationIds: string[] | undefined,
  *   mixOutputId: string | undefined,
  *   mixCaptureInputs: { id: string, channels: number[] }[] | undefined,
@@ -56,6 +56,28 @@ function mixCapturePlan(mix, outputs, defaultReference, applications) {
     outputId: mix.output?.id,
     routing,
   };
+}
+
+function retainMixReference(mix, id, cache, outputs, defaultReference) {
+  if (!mix) return mix;
+  const key = JSON.stringify([id, mix.output?.id]);
+  const previous = cache.get(key);
+  const liveOutput = outputs.find(({ id }) => id === mix.output?.id);
+  const selection = {
+    ...mix,
+    referenceRoles: previous?.referenceRoles ?? mix.referenceRoles,
+    output: mix.output && {
+      ...mix.output,
+      roles: liveOutput?.mixOutputRoles ?? previous?.outputRoles ?? mix.output.roles,
+    },
+  };
+  const resolved = resolveMixFormat(selection, outputs, defaultReference);
+  cache.set(key, {
+    referenceRoles:
+      resolved.id === "follow" && !resolved.fallback ? resolved.roles : previous?.referenceRoles,
+    outputRoles: selection.output?.roles,
+  });
+  return selection;
 }
 
 /** The capture source: the device inventory, the selection, and the labels derived from it. */
@@ -85,10 +107,10 @@ export function SourceProvider({ children }) {
   );
 
   const onSelectCaptureDevice = useCallback(
-    async (deviceId, options = undefined) => {
+    async (deviceId) => {
       clearNotice();
       try {
-        await selectCaptureDevice(deviceId, options);
+        await selectCaptureDevice(deviceId);
         return true;
       } catch (error) {
         raiseNotice(
@@ -107,8 +129,13 @@ export function SourceProvider({ children }) {
     applications: captureApplications,
     supported: isTauri() && (isWindows() || isMacOS() || isLinux()) && usesTransactionalPersistence,
     selectedId: captureDeviceId,
-    onSelect: (id) =>
-      onSelectCaptureDevice(id, { captureAlreadySelected: mixPreviewActive && id === draftId }),
+    onSelect: async (id) => {
+      clearNotice();
+      const result = await selectCaptureDevice(id, {
+        captureAlreadySelected: mixPreviewActive && id === draftId,
+      });
+      if (result.requestedId !== id) throw new Error("The Workbench Source changed during Save.");
+    },
     onError: (message, error) => raiseNotice("error", message, errorDetails(message, error)),
   });
   const routingApplications = sourceMixes.routingApplications ?? captureApplications;
@@ -116,45 +143,28 @@ export function SourceProvider({ children }) {
     ? sourceMixes.list.find(({ id }) => id === captureDeviceId)
     : null;
   const lastMixReference = useRef(new Map());
-  let savedPlan = null;
-  let savedSelection = selectedMix;
-  if (selectedMix) {
-    const previous = lastMixReference.current.get(selectedMix.id);
-    const liveOutput = audioOutputs.find(({ id }) => id === selectedMix.output?.id);
-    const selection = {
-      ...selectedMix,
-      referenceRoles: previous?.referenceRoles ?? selectedMix.referenceRoles,
-      output: selectedMix.output && {
-        ...selectedMix.output,
-        roles: liveOutput?.mixOutputRoles ?? previous?.outputRoles ?? selectedMix.output.roles,
-      },
-    };
-    const resolved = resolveMixFormat(selection, audioOutputs, defaultOutputReference);
-    lastMixReference.current.set(selectedMix.id, {
-      referenceRoles:
-        resolved.id === "follow" && !resolved.fallback ? resolved.roles : previous?.referenceRoles,
-      outputRoles: selection.output?.roles,
-    });
-    savedSelection = selection;
-    savedPlan = mixCapturePlan(
-      selection,
-      audioOutputs,
-      defaultOutputReference,
-      routingApplications
-    );
-  }
-
+  const savedSelection = retainMixReference(
+    selectedMix,
+    captureDeviceId,
+    lastMixReference.current,
+    audioOutputs,
+    defaultOutputReference
+  );
+  const savedPlan = mixCapturePlan(
+    savedSelection,
+    audioOutputs,
+    defaultOutputReference,
+    routingApplications
+  );
   const draft = sourceMode === "live" ? sourceMixes.draft : null;
   const draftId = draft?.id ?? draft?.previewId;
-  const draftSelection =
-    draft && draft.id && draft.id === savedSelection?.id
-      ? {
-          ...draft,
-          referenceRoles: savedSelection.referenceRoles,
-          output:
-            draft.output?.id === savedSelection.output?.id ? savedSelection.output : draft.output,
-        }
-      : draft;
+  const draftSelection = retainMixReference(
+    draft,
+    draftId,
+    lastMixReference.current,
+    audioOutputs,
+    defaultOutputReference
+  );
   const draftPlan =
     draftSelection &&
     mixCapturePlan(draftSelection, audioOutputs, defaultOutputReference, routingApplications);
@@ -318,7 +328,7 @@ export function SourceProvider({ children }) {
         captureApplicationUnavailable,
         captureRuntimeDeviceId,
         mixPreviewActive,
-        sourceMixes,
+        sourceMixes: { ...sourceMixes, routingDraft: draftSelection },
         mixApplicationIds,
         mixCaptureInputs,
         mixRouting,

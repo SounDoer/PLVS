@@ -155,7 +155,7 @@ export function useSourceMixes({
       );
       const savedReferenceRoles = referenceRoles ?? draft.referenceRoles;
       const mix = {
-        id: draft.id ?? `mix-${crypto.randomUUID()}`,
+        id: draft.id ?? draft.previewId,
         name: sourceMixName(draft),
         members: draft.members,
         ...(Object.keys(applicationRoles).length && { applicationRoles }),
@@ -171,11 +171,27 @@ export function useSourceMixes({
           ? current.map((item) => (item.id === mix.id ? mix : item))
           : [...current, mix],
       });
-      setList(read());
-      // Keep the existing Mix preview in place while its Source selection is committed.
-      if (draft.id && selectedId !== mix.id) await onSelect(mix.id);
+      const saved = read();
+      setList(saved);
+      // Keep the preview in place until the Workbench has selected the saved Mix.
+      if (selectedId !== mix.id || draft.selectionPending) {
+        try {
+          await onSelect(mix.id);
+        } catch (error) {
+          // The Library write succeeded. A retry must update that record, even for a new Mix.
+          setDraft({
+            ...draft,
+            id: mix.id,
+            original: saved.find(({ id }) => id === mix.id),
+            selectionPending: true,
+          });
+          throw new Error(
+            `The Mix was saved, but selecting it failed: ${error instanceof Error ? error.message : error}`,
+            { cause: error }
+          );
+        }
+      }
       setDraft(null);
-      if (!draft.id) await onSelect(mix.id);
       return mix;
     } catch (error) {
       onError("Could Not Save Mix", error);
