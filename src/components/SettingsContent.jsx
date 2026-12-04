@@ -241,6 +241,27 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
       </SettingsRow>
       {hardwareDisplay.enabled ? (
         <>
+          {screen && (ownStatus || driverInstanceId) ? (
+            <>
+              <SettingsRow label="Screen">
+                <Button
+                  variant="ghost"
+                  disabled={screenRequest === screen.connectionId}
+                  onClick={onScreenPress}
+                >
+                  {screen.on ? "Turn Screen Off" : "Wake Screen"}
+                </Button>
+              </SettingsRow>
+              {screenFailure?.connectionId === screen.connectionId ? (
+                <div
+                  role="alert"
+                  className="px-2 text-right text-[length:var(--ui-fs-axis)] text-destructive"
+                >
+                  {screenFailure.detail}
+                </div>
+              ) : null}
+            </>
+          ) : null}
           {showWorkbench ? (
             <SettingsRow label="Workbench">
               <Select
@@ -267,14 +288,14 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
               </Select>
             </SettingsRow>
           ) : null}
-          <SettingsRow label="Display">
+          <SettingsRow label="Device">
             <Select
               value={hardwareDisplay.displayId ?? ""}
               onValueChange={(displayId) => setHardwareDisplay({ displayId })}
               disabled={choices.length === 0}
               {...displayDropdown.rootProps}
             >
-              <SelectTrigger aria-label="Display" variant="flush" {...displayDropdown.triggerProps}>
+              <SelectTrigger aria-label="Device" variant="flush" {...displayDropdown.triggerProps}>
                 <SelectValue
                   placeholder={choices.length === 0 ? "None Connected" : "Choose a Display"}
                 />
@@ -288,49 +309,16 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
               </SelectContent>
             </Select>
           </SettingsRow>
-          <SettingsRow label="Status">
+          <div className={ROW_CLASS}>
             <span
               role="status"
               data-ui-target="setting:hardwareDisplay.status"
-              className={cn(
-                "pl-2 text-[length:var(--ui-fs-control)]",
-                status.id === "connected" ? "text-foreground" : "text-muted-foreground"
-              )}
+              className={ROW_LABEL_CLASS}
             >
               {status.label}
+              {status.detail ? ` · ${status.detail}` : null}
             </span>
-          </SettingsRow>
-          {screen && (ownStatus || driverInstanceId) ? (
-            <>
-              <SettingsRow label="Screen">
-                <Button
-                  variant="ghost"
-                  disabled={screenRequest === screen.connectionId}
-                  onClick={onScreenPress}
-                >
-                  {screen.on ? "Turn Screen Off" : "Wake Screen"}
-                </Button>
-              </SettingsRow>
-              {screenFailure?.connectionId === screen.connectionId ? (
-                <div
-                  role="alert"
-                  className="px-2 text-right text-[length:var(--ui-fs-axis)] text-destructive"
-                >
-                  {screenFailure.detail}
-                </div>
-              ) : null}
-            </>
-          ) : null}
-          {status.detail ? (
-            <div
-              className={cn(
-                "px-2 text-[length:var(--ui-fs-axis)] text-muted-foreground",
-                status.id === "connected" ? "text-left" : "text-right"
-              )}
-            >
-              {status.detail}
-            </div>
-          ) : null}
+          </div>
           {standIn ? (
             <div className="px-2 text-right text-[length:var(--ui-fs-axis)] text-muted-foreground">
               {`The chosen Workbench is not running; ${standIn} is shown meanwhile.`}
@@ -1282,12 +1270,10 @@ export function SettingsContent({
                       className="min-w-0"
                       tipClassName="max-w-[min(18rem,calc(100vw-1rem))] whitespace-normal"
                     >
-                      <div className="flex items-baseline gap-1">
-                        <span className="shrink-0 font-mono tabular-nums">v{appVersion}</span>
-                        <span aria-hidden="true" className="text-muted-foreground">
-                          ·
-                        </span>
-                        <span role="status" className="min-w-0 text-muted-foreground">
+                      <div className="flex items-baseline gap-1 text-muted-foreground">
+                        <span className="shrink-0">v{appVersion}</span>
+                        <span aria-hidden="true">·</span>
+                        <span role="status" className="min-w-0">
                           {updateStatusText}
                         </span>
                       </div>

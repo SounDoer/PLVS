@@ -644,12 +644,12 @@ status, progress, duration, or selected position. Select files and control File 
 position from the desktop. If the connection drops, the last view stays on screen with
 **Disconnected** on the right.
 
-With the switch on, **Display** chooses which screen to use and **Status** shows the connection:
+With the switch on, **Device** chooses which screen to use. Connection status appears below the device selector:
 
 - **Searching**: no screen is connected yet. Connect it by USB; PLVS keeps looking.
-- **Connecting**, then **Connected**: the line below gives the screen's firmware and resolution.
+- **Connecting**, then **Connected**: the same row shows the screen's firmware and resolution.
 - **Reconnecting**: the screen stopped answering or was unplugged; PLVS connects again by itself.
-- **Choose a Display**: several possible screens are connected; choose one under **Display**.
+- **Choose a Display**: several possible screens are connected; choose one under **Device**.
 - **Not Found**: the chosen screen is not connected.
 - **In Use**: another app holds the screen, or another Workbench is still letting go of it after
   you chose a different one.
@@ -663,7 +663,7 @@ operate its controls. The display starts lit after a power cycle.
 
 PLVS remembers the screen it first connects to, by its USB serial number, and from then on connects
 only to that one. Other boards of the same kind stay untouched: PLVS never opens a port to find out
-what is behind it, because opening it can restart the board. **Display** lists each possible screen
+what is behind it, because opening it can restart the board. **Device** lists each possible screen
 connected now, and the remembered one marked **Not Connected** when it is unplugged. Choosing
 another switches to it. A screen that has connected once is named by its model; others show as
 **ESP32-S3 Board** with the end of their serial number.
