@@ -11,7 +11,7 @@ import { isTauri } from "./env.js";
 /**
  * The link's display and its latest connection event (`status`, shaped as `onDeviceLinkEvent`'s),
  * null while stopped.
- * @returns {Promise<{ running: boolean, displayId: string | null, status: any }>}
+ * @returns {Promise<{ running: boolean, displayId: string | null, status: any, screenOn?: boolean | null }>}
  */
 export async function getDeviceLinkInfo() {
   if (!isTauri()) return { running: false, displayId: null, status: null };
@@ -26,6 +26,14 @@ export async function getDeviceLinkInfo() {
 export async function listDeviceLinkDisplays() {
   if (!isTauri()) return [];
   return invoke("device_link_displays");
+}
+
+/**
+ * Changes the display's backlight and waits for confirmation from this exact connection.
+ * @param {{ displayId: string, connectionId: number, on: boolean }} request
+ */
+export function setDeviceScreenOn(request) {
+  return invoke("device_link_set_screen_on", request);
 }
 
 /** Clears the saved choice if this Workbench has exited and will not be restored. */

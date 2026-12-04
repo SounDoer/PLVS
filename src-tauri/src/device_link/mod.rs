@@ -15,8 +15,9 @@ mod message;
 mod record;
 
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
@@ -40,33 +41,46 @@ struct Running {
 struct Status {
   run: u64,
   event: Option<LinkEvent>,
+  screen_on: Option<bool>,
+}
+
+#[derive(Default)]
+struct LinkStatus {
+  current: Mutex<Status>,
+  changed: Condvar,
 }
 
 #[derive(Default)]
 pub struct DeviceLinkState {
   running: Mutex<Option<Running>>,
-  status: Arc<Mutex<Status>>,
+  status: Arc<LinkStatus>,
 }
 
 struct AppSink {
   app: AppHandle,
-  status: Arc<Mutex<Status>>,
+  status: Arc<LinkStatus>,
   run: u64,
 }
 
 impl Sink for AppSink {
   fn emit(&self, event: LinkEvent) {
-    if let Ok(mut status) = self.status.lock() {
+    if let Ok(mut status) = self.status.current.lock() {
       if status.run != self.run {
         return;
       }
-      // Device status and actions arrive every second and on presses; they do not change the
-      // connection.
-      if !matches!(
-        event,
-        LinkEvent::DeviceStatus { .. } | LinkEvent::Action { .. }
-      ) {
-        status.event = Some(event.clone());
+      match &event {
+        LinkEvent::DeviceStatus { status: device, .. } => {
+          if status.screen_on != device.screen_on {
+            status.screen_on = device.screen_on;
+            self.status.changed.notify_all();
+          }
+        }
+        LinkEvent::Action { .. } => {}
+        _ => {
+          status.event = Some(event.clone());
+          status.screen_on = None;
+          self.status.changed.notify_all();
+        }
       }
     }
     let _ = self.app.emit(EVENT, event);
@@ -80,6 +94,7 @@ pub struct DeviceLinkInfo {
   display_id: Option<String>,
   /// The latest connection event, `None` while stopped or before the first.
   status: Option<LinkEvent>,
+  screen_on: Option<bool>,
 }
 
 #[tauri::command]
@@ -90,15 +105,22 @@ pub fn device_link_info(state: State<'_, DeviceLinkState>) -> DeviceLinkInfo {
     .ok()
     .and_then(|r| r.as_ref().map(|r| (true, r.display_id.clone())))
     .unwrap_or((false, None));
-  let status = if running {
-    state.status.lock().ok().and_then(|s| s.event.clone())
+  let (status, screen_on) = if running {
+    state
+      .status
+      .current
+      .lock()
+      .ok()
+      .map(|s| (s.event.clone(), s.screen_on))
+      .unwrap_or_default()
   } else {
-    None
+    (None, None)
   };
   DeviceLinkInfo {
     running,
     display_id,
     status,
+    screen_on,
   }
 }
 
@@ -112,9 +134,11 @@ fn stop(state: &DeviceLinkState, running: &mut Option<Running>) {
   if let Some(current) = running.take() {
     let _ = current.commands.send(Command::Stop);
   }
-  if let Ok(mut status) = state.status.lock() {
+  if let Ok(mut status) = state.status.current.lock() {
     status.run += 1;
     status.event = None;
+    status.screen_on = None;
+    state.status.changed.notify_all();
   }
 }
 
@@ -122,7 +146,7 @@ fn connected_to(state: &DeviceLinkState, display_id: Option<&str>) -> bool {
   let Some(wanted) = display_id else {
     return false;
   };
-  state.status.lock().is_ok_and(|status| {
+  state.status.current.lock().is_ok_and(|status| {
     matches!(&status.event, Some(LinkEvent::Connected { hello, .. }) if hello.device_id == wanted)
   })
 }
@@ -153,7 +177,12 @@ pub fn device_link_start(
     }
   }
   stop(&state, &mut running);
-  let run = state.status.lock().map(|s| s.run).unwrap_or_default();
+  let run = state
+    .status
+    .current
+    .lock()
+    .map(|s| s.run)
+    .unwrap_or_default();
   let (commands, receiver) = mpsc::channel();
   let host = format!("PLVS {}", env!("CARGO_PKG_VERSION"));
   let sink = Box::new(AppSink {
@@ -201,4 +230,66 @@ pub fn device_link_send(message: Outgoing, state: State<'_, DeviceLinkState>) {
       let _ = current.commands.send(Command::Send(message));
     }
   }
+}
+
+/// Change the screen power for the connection the UI observed, and wait for the device's state.
+/// Requests from an earlier connection cannot affect the display after a reconnect or handover.
+#[tauri::command]
+pub async fn device_link_set_screen_on(
+  state: State<'_, DeviceLinkState>,
+  display_id: String,
+  connection_id: u64,
+  on: bool,
+) -> Result<(), String> {
+  let same_display = move |status: &Status| {
+    matches!(
+      &status.event,
+      Some(LinkEvent::Connected { hello, connection_id: current, .. })
+        if *current == connection_id && hello.device_id == display_id
+    )
+  };
+  let run = {
+    let running = state.running.lock().map_err(|error| error.to_string())?;
+    let link = running
+      .as_ref()
+      .ok_or("The Hardware Display is disconnected.")?;
+    let current = state
+      .status
+      .current
+      .lock()
+      .map_err(|error| error.to_string())?;
+    if !same_display(&current) {
+      return Err("The Hardware Display connection changed.".into());
+    }
+    let Some(screen_on) = current.screen_on else {
+      return Err("This display does not report screen power.".into());
+    };
+    if screen_on == on {
+      return Ok(());
+    }
+    link
+      .commands
+      .send(Command::ScreenPower { connection_id, on })
+      .map_err(|_| "The Hardware Display is disconnected.")?;
+    current.run
+  };
+  let status = Arc::clone(&state.status);
+  tauri::async_runtime::spawn_blocking(move || {
+    let current = status.current.lock().map_err(|error| error.to_string())?;
+    let (current, _) = status
+      .changed
+      .wait_timeout_while(current, Duration::from_secs(3), |current| {
+        current.run == run && same_display(current) && current.screen_on != Some(on)
+      })
+      .map_err(|error| error.to_string())?;
+    if current.run != run || !same_display(&current) {
+      return Err("The Hardware Display connection changed.".into());
+    }
+    if current.screen_on != Some(on) {
+      return Err("The Hardware Display did not confirm the screen power change.".into());
+    }
+    Ok(())
+  })
+  .await
+  .map_err(|error| error.to_string())?
 }

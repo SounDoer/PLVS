@@ -93,6 +93,7 @@ one another on their way to the link.
 | 12   | PanelData    | PLVS → display | One heavy panel's frame, at most about 30 a second per panel                         |
 | 13   | PanelRows    | PLVS → display | History rows of one panel (Spectrogram): a backfill per epoch, then each new row     |
 | 14   | Part         | PLVS → display | A piece of a message longer than a frame (Config)                                    |
+| 15   | ScreenPower  | PLVS → display | Turns the backlight on or off on the current connection                              |
 
 The display shows Disconnected after 1 s without a valid message and starts sending Hello again.
 PLVS treats the display as disconnected after 3 s without one, or at once on a port error, and
@@ -604,13 +605,22 @@ ActionResult: `0` request id, `1` outcome (0 done, 1 refused, 2 failed), `2` rea
 The effect itself arrives as State. The display keeps one request pending, never resends it after
 a reconnect, and gives up after 5 s without a result.
 
+### ScreenPower
+
+Key `0` is a boolean, true to wake the screen and false to turn off its backlight. A display
+supports this command when it reports a boolean at DeviceStatus key `7`. The command only
+applies on the connection in its envelope. PLVS uses the reported backlight state to confirm
+the change, including when a tap on the display wakes it locally. Screen power is independent
+of transport and the USB link.
+
 ### DeviceStatus
 
 `0` uptime in ms, `1` frames received intact, `2` frames damaged, `3` redraws per second, and
 optionally `4` Measures dropped for an old generation, `5` the revision of the last Config taken
 on this connection (0 before any), and `6` its free memory in bytes: internal RAM and its least since
 boot, then PSRAM likewise. PLVS sends its last Config again, up to three times, while the
-display reports another.
+display reports another. Optional key `7` is the current backlight state (bool), reported
+both while the screen is lit and while it is dark.
 
 ## Stat ids
 

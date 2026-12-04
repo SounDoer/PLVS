@@ -25,6 +25,7 @@ import { useUpdateController } from "./useUpdateController.js";
 import { useCloseConfirm } from "./useCloseConfirm.js";
 import { useInstanceIdentity } from "./useInstanceIdentity.js";
 import { useOwnHardwareDisplayStatus } from "../deviceLink/useHardwareDisplay.js";
+import { setDeviceScreenOn } from "../ipc/deviceLink.js";
 import { useTray } from "./useTray.js";
 import { useTrayActions } from "./useTrayActions.js";
 import { useAppKeyboardShortcuts } from "./useAppKeyboardShortcuts.js";
@@ -310,6 +311,7 @@ export function AppLifecycleProvider({ children }) {
       selectLoudnessProfile,
       applyPreset: presets.apply,
       clearActiveSource: () => dispatchShortcut?.("clear") ?? false,
+      setDeviceScreenOn: (payload) => setDeviceScreenOn(JSON.parse(payload)),
     },
   });
   const trayControl = useTray({

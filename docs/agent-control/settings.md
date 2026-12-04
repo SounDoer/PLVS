@@ -82,6 +82,9 @@ the same in every Workbench: each publishes its link's status with its instance 
 Workbench's change arrives within about two seconds. The possible displays connected are not listed; with
 `chooseDisplay`, choose one in Settings.
 
+`runtime.hardwareDisplay.screenOn` reports the display's backlight state when available.
+It is `null` while disconnected or when the firmware does not report it.
+
 ## Updates and crash reports
 
 `updates` is `{ autoCheck, autoDownload }` in the workbench that updates this app identity, the one

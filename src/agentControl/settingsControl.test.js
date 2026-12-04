@@ -210,7 +210,13 @@ describe("Settings Control", () => {
           toggleLiveSnapshot: { globalRegistration: "notRequested" },
           clear: { globalRegistration: "notRequested" },
         },
-        hardwareDisplay: { status: "off", detail: null, display: null, workbenchId: null },
+        hardwareDisplay: {
+          status: "off",
+          detail: null,
+          display: null,
+          screenOn: null,
+          workbenchId: null,
+        },
         dialogueDetection: { requested: false, active: false, engine: null },
       },
       availability: {
@@ -272,6 +278,7 @@ describe("Settings Control", () => {
     const status = {
       id: "connected",
       label: "Connected",
+      screen: { on: false, connectionId: 42 },
       detail: "Firmware 0.6.0 · 800×480",
       display: { id: "94:A9", model: "m", firmware: "0.6.0", resolution: [800, 480] },
     };
@@ -282,6 +289,7 @@ describe("Settings Control", () => {
       status: "connected",
       detail: status.detail,
       display: status.display,
+      screenOn: false,
       workbenchId: null,
     });
   });

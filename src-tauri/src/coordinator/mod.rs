@@ -749,7 +749,7 @@ pub async fn runtime_route_instance_transport(
 fn route_clear_to_instance(identity_root: &Path, instance_id: &str) -> Result<(), String> {
   let mailbox = RuntimeCommandMailbox::open(identity_root)?;
   let issued = mailbox.issue(instance_id, &commands::random_id()?, "clearActiveSource")?;
-  let acknowledgements = mailbox.wait_for(&[issued], commands::CLEAR_SHORTCUT_TIMEOUT)?;
+  let acknowledgements = mailbox.wait_for(&[issued], commands::TRANSIENT_COMMAND_TIMEOUT)?;
   let acknowledgement = &acknowledgements[0];
   if acknowledgement.outcome == "completed" {
     return Ok(());

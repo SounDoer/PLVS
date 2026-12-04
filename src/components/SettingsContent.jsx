@@ -38,6 +38,8 @@ import { useDropdownNavigation } from "@/uiNavigation/useDropdownNavigation.js";
 import { IconAction } from "@/components/ui/icon-action";
 import { MCP_SETUP_COPY_TARGET } from "../agentControl/settingsSurfaceCatalog.js";
 import { writeClipboardText } from "../ipc/clipboard.js";
+import { setDeviceScreenOn } from "../ipc/deviceLink.js";
+import { failureDetail, issueInstanceCommand } from "../runtime/coordination.js";
 import {
   hardwareDisplayChoices,
   hardwareDisplayWorkbenchChoices,
@@ -185,6 +187,30 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
   const workbenchDropdown = useDropdownNavigation("setting:hardwareDisplay.workbench");
   // This Workbench's own status is current; another's arrives with its published state.
   const status = ownStatus ?? overview.status;
+  const screen = status.screen;
+  const driverInstanceId = instances?.find(
+    ({ workspaceId }) => workspaceId === overview.drivingWorkbench?.workspaceId
+  )?.instanceId;
+  const [screenRequest, setScreenRequest] = useState(null);
+  const [screenFailure, setScreenFailure] = useState(null);
+  const onScreenPress = async () => {
+    if (!screen || !status.display?.id || screenRequest === screen.connectionId) return;
+    const { connectionId, on } = screen;
+    const request = { displayId: status.display.id, connectionId, on: !on };
+    setScreenRequest(connectionId);
+    setScreenFailure(null);
+    try {
+      if (ownStatus) {
+        await setDeviceScreenOn(request);
+      } else {
+        await issueInstanceCommand(driverInstanceId, "setDeviceScreenOn", JSON.stringify(request));
+      }
+    } catch (error) {
+      setScreenFailure({ connectionId, detail: failureDetail(error) });
+    } finally {
+      setScreenRequest((current) => (current === connectionId ? null : current));
+    }
+  };
   const choices = hardwareDisplayChoices(hardwareDisplay, candidates);
   const workbenches = hardwareDisplayWorkbenchChoices(hardwareDisplay, instances);
   const nameOf = (workspaceId) =>
@@ -278,6 +304,27 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
             <div className="px-2 text-right text-[length:var(--ui-fs-axis)] text-muted-foreground">
               {status.detail}
             </div>
+          ) : null}
+          {screen && (ownStatus || driverInstanceId) ? (
+            <>
+              <SettingsRow label="Screen">
+                <Button
+                  variant="ghost"
+                  disabled={screenRequest === screen.connectionId}
+                  onClick={onScreenPress}
+                >
+                  {screen.on ? "Turn Screen Off" : "Wake Screen"}
+                </Button>
+              </SettingsRow>
+              {screenFailure?.connectionId === screen.connectionId ? (
+                <div
+                  role="alert"
+                  className="px-2 text-right text-[length:var(--ui-fs-axis)] text-destructive"
+                >
+                  {screenFailure.detail}
+                </div>
+              ) : null}
+            </>
           ) : null}
           {standIn ? (
             <div className="px-2 text-right text-[length:var(--ui-fs-axis)] text-muted-foreground">

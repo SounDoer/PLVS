@@ -28,6 +28,7 @@ pub mod kind {
   pub const PANEL_DATA: u64 = 12;
   pub const PANEL_ROWS: u64 = 13;
   pub const PART: u64 = 14;
+  pub const SCREEN_POWER: u64 = 15;
 }
 
 /// Bytes of rows (and palette) per PanelRows message, within the 4 KB frame limit.
@@ -102,6 +103,8 @@ pub struct DeviceStatus {
   pub config_revision: Option<u64>,
   /// Free bytes on the display: internal RAM and its least since boot, then PSRAM likewise.
   pub memory: Option<[u64; 4]>,
+  /// The actual backlight state, absent on displays without screen power control.
+  pub screen_on: Option<bool>,
 }
 
 /// A Header action requested by the device.
@@ -675,6 +678,10 @@ pub fn parse_hello(body: &Value) -> Hello {
   }
 }
 
+pub(super) fn screen_power(on: bool) -> Value {
+  int_map(vec![(0, Value::Bool(on))])
+}
+
 pub fn parse_device_status(body: &Value) -> DeviceStatus {
   DeviceStatus {
     uptime_ms: uint(field(body, 0)).unwrap_or(0),
@@ -684,6 +691,10 @@ pub fn parse_device_status(body: &Value) -> DeviceStatus {
     stale_measures: uint(field(body, 4)).unwrap_or(0),
     config_revision: uint(field(body, 5)),
     memory: uints(field(body, 6)),
+    screen_on: match field(body, 7) {
+      Some(Value::Bool(on)) => Some(*on),
+      _ => None,
+    },
   }
 }
 

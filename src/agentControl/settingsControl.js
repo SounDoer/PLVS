@@ -251,6 +251,7 @@ function hardwareDisplayRuntime(status, workbench) {
     status: status?.id ?? "off",
     detail: status?.detail ?? null,
     display: status?.display ?? null,
+    screenOn: status?.screen?.on ?? null,
     workbenchId: workbench?.workspaceId ?? null,
   };
 }

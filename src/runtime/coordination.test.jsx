@@ -116,6 +116,7 @@ describe("runtime coordination", () => {
     ["selectLoudnessProfile", "profile-peer"],
     ["applyPreset", "preset-peer"],
     ["clearActiveSource", null],
+    ["setDeviceScreenOn", '{"displayId":"board","connectionId":21,"on":false}'],
   ])("dispatches %s to the receiving workbench's business action", async (action, payload) => {
     const handler = vi.fn().mockResolvedValue(undefined);
     const command = {

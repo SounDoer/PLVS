@@ -656,6 +656,11 @@ With the switch on, **Display** chooses which screen to use and **Status** shows
 - **Update Display Firmware** or **Update PLVS**: the two do not speak the same protocol version,
   and the named side needs updating.
 
+On a display with screen power controls, **Turn Screen Off** switches off the backlight
+while the USB link, Live capture, and File analysis continue. In Settings the button changes
+to **Wake Screen**. On a touch display, the first tap wakes the screen and the next tap can
+operate its controls. The display starts lit after a power cycle.
+
 PLVS remembers the screen it first connects to, by its USB serial number, and from then on connects
 only to that one. Other boards of the same kind stay untouched: PLVS never opens a port to find out
 what is behind it, because opening it can restart the board. **Display** lists each possible screen

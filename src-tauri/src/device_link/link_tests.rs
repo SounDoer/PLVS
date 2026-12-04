@@ -318,6 +318,47 @@ fn a_restarted_display_gets_a_new_connection_with_nothing_left_over() {
 }
 
 #[test]
+fn screen_power_controls_and_reports_only_the_current_connection() {
+  let mut rig = Rig::connected(vec![]);
+  let connection_id = rig.conn.unwrap();
+  // A report without key 7 comes from firmware that cannot control the backlight.
+  rig.say(kind::DEVICE_STATUS, int_map(vec![]));
+  rig.tick();
+  assert!(matches!(
+    rig.events().as_slice(),
+    [LinkEvent::DeviceStatus { status, .. }] if status.screen_on.is_none()
+  ));
+  rig
+    .commands
+    .send(Command::ScreenPower {
+      connection_id,
+      on: false,
+    })
+    .unwrap();
+  let messages = rig.tick();
+  assert_eq!(kinds(&messages), [kind::SCREEN_POWER]);
+  assert_eq!(field(&messages[0].body, 0), Some(&Value::Bool(false)));
+  rig.say(kind::DEVICE_STATUS, int_map(vec![(7, Value::Bool(false))]));
+  rig.tick();
+  assert!(matches!(
+    rig.events().as_slice(),
+    [LinkEvent::DeviceStatus { connection_id: reported, status }]
+      if *reported == connection_id && status.screen_on == Some(false)
+  ));
+
+  rig.later(500);
+  rig.hello(vec![]);
+  rig
+    .commands
+    .send(Command::ScreenPower {
+      connection_id,
+      on: true,
+    })
+    .unwrap();
+  assert_eq!(kinds(&rig.tick()), [kind::WELCOME]);
+}
+
+#[test]
 fn hellos_queued_while_plvs_paused_start_one_connection() {
   let mut rig = Rig::connected(vec![]);
   rig.later(5_000);

@@ -69,6 +69,7 @@ struct SentConfig {
 
 pub enum Command {
   Send(Outgoing),
+  ScreenPower { connection_id: u64, on: bool },
   Stop,
 }
 
@@ -89,6 +90,7 @@ pub enum LinkEvent {
   },
   Connected {
     port: String,
+    connection_id: u64,
     hello: message::Hello,
   },
   /// `update` names the side to update: `"device"` (its firmware) or `"host"` (PLVS).
@@ -100,6 +102,7 @@ pub enum LinkEvent {
     reason: String,
   },
   DeviceStatus {
+    connection_id: u64,
     status: message::DeviceStatus,
   },
   Action {
@@ -401,6 +404,7 @@ impl Session {
       self.write(kind::WELCOME, None, message::welcome(conn, &self.host))?;
       sink.emit(LinkEvent::Connected {
         port: self.port_name.clone(),
+        connection_id: conn,
         hello,
       });
       return Ok(());
@@ -417,7 +421,10 @@ impl Session {
         let status = message::parse_device_status(&envelope.body);
         self.log_status(&status);
         self.check_config(&status)?;
-        sink.emit(LinkEvent::DeviceStatus { status });
+        sink.emit(LinkEvent::DeviceStatus {
+          connection_id: conn,
+          status,
+        });
       }
       kind::ACTION => {
         if let Some(action) = message::parse_action(&envelope.body) {
@@ -717,6 +724,15 @@ impl Session {
     loop {
       match commands.try_recv() {
         Ok(Command::Send(outgoing)) => self.send(outgoing)?,
+        Ok(Command::ScreenPower { connection_id, on }) => {
+          if self.conn == Some(connection_id) {
+            self.write(
+              kind::SCREEN_POWER,
+              Some(connection_id),
+              message::screen_power(on),
+            )?;
+          }
+        }
         Ok(Command::Stop) | Err(std::sync::mpsc::TryRecvError::Disconnected) => return Ok(false),
         Err(std::sync::mpsc::TryRecvError::Empty) => break,
       }
@@ -753,7 +769,7 @@ fn wait(commands: &Receiver<Command>, duration: Duration) -> bool {
       return true;
     }
     match commands.recv_timeout(left) {
-      Ok(Command::Send(_)) => {}
+      Ok(Command::Send(_) | Command::ScreenPower { .. }) => {}
       Ok(Command::Stop) | Err(RecvTimeoutError::Disconnected) => return false,
       Err(RecvTimeoutError::Timeout) => return true,
     }

@@ -198,8 +198,8 @@ export function hardwareDisplayChoices(setting, candidates) {
  * What Settings and Agent Control report of the link, from its latest connection event.
  * `id` is stable for automation; `label` and `detail` are what Settings shows.
  * @param {boolean} enabled
- * @param {{ running?: boolean, status?: any } | null} info
- * @returns {{ id: string, label: string, detail: string | null, display: { id: string, model: string, firmware: string, resolution: number[] | null } | null }}
+ * @param {{ running?: boolean, status?: any, screenOn?: boolean | null } | null} info
+ * @returns {{ id: string, label: string, detail: string | null, display: { id: string, model: string, firmware: string, resolution: number[] | null } | null, screen?: { connectionId: number, on: boolean } }}
  */
 export function describeHardwareDisplayStatus(enabled, info) {
   const none = { display: null, detail: null };
@@ -252,6 +252,9 @@ export function describeHardwareDisplayStatus(enabled, info) {
         id: "connected",
         label: "Connected",
         detail: parts.join(" · "),
+        ...(typeof info?.screenOn === "boolean" && Number.isInteger(event.connectionId)
+          ? { screen: { connectionId: event.connectionId, on: info.screenOn } }
+          : {}),
         display: {
           id: hello.deviceId ?? "",
           model: hello.model ?? "",

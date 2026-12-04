@@ -109,12 +109,16 @@ async function handleRuntimeCommand(command, prepared) {
         "selectLoudnessProfile",
         "applyPreset",
         "clearActiveSource",
+        "setDeviceScreenOn",
       ].includes(command.action)
     ) {
       if (current.busy || prepared.size)
         throw new Error("PLVS is preparing an application operation.");
       if (command.action === "clearActiveSource" && !(command.expiresAtMs > Date.now())) {
         throw new Error("The Clear shortcut expired before this workbench could handle it.");
+      }
+      if (command.action === "setDeviceScreenOn" && !(command.expiresAtMs > Date.now())) {
+        throw new Error("The screen power request expired before this workbench could handle it.");
       }
       const handler = current.actions?.[command.action];
       if (!handler) throw new Error("The workbench action is not available.");

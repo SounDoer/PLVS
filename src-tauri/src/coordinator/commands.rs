@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 /// Well above the frontend's 10-second coordinated-operation wait.
 const ACKNOWLEDGEMENT_RETENTION: Duration = Duration::from_secs(60);
 const COMMAND_SCHEMA_VERSION: u32 = 1;
-pub(super) const CLEAR_SHORTCUT_TIMEOUT: Duration = Duration::from_secs(10);
+pub(super) const TRANSIENT_COMMAND_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -177,6 +177,7 @@ impl RuntimeCommandMailbox {
         | "selectLoudnessProfile"
         | "applyPreset"
         | "clearActiveSource"
+        | "setDeviceScreenOn"
         | "quitInstance"
         | "prepareGlobal"
         | "abortGlobal"
@@ -186,7 +187,7 @@ impl RuntimeCommandMailbox {
     }
     let needs_payload = matches!(
       action,
-      "selectSource" | "selectLoudnessProfile" | "applyPreset"
+      "selectSource" | "selectLoudnessProfile" | "applyPreset" | "setDeviceScreenOn"
     );
     if needs_payload != payload.is_some()
       || payload.is_some_and(|value| value.is_empty() || value.len() > 4096)
@@ -204,12 +205,12 @@ impl RuntimeCommandMailbox {
       }
     }
     let command_id = random_id()?;
-    let expires_at_ms = if action == "clearActiveSource" {
-      let deadline = SystemTime::now() + CLEAR_SHORTCUT_TIMEOUT;
+    let expires_at_ms = if matches!(action, "clearActiveSource" | "setDeviceScreenOn") {
+      let deadline = SystemTime::now() + TRANSIENT_COMMAND_TIMEOUT;
       Some(
         deadline
           .duration_since(UNIX_EPOCH)
-          .map_err(|error| format!("Unable to set clear shortcut deadline: {error}"))?
+          .map_err(|error| format!("Unable to set runtime command deadline: {error}"))?
           .as_millis() as u64,
       )
     } else {

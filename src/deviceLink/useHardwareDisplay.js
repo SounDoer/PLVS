@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { listRuntimeInstances } from "../ipc/commands.js";
 import { isTauri } from "../ipc/env.js";
 import { ownsCoordinatorResources } from "../lib/runtimeRole.js";
@@ -38,58 +38,78 @@ export function useHardwareDisplaySetting() {
  * open later) and then from each event. Read again whenever `setting` changes, which starts, stops
  * or restarts the link.
  * @param {unknown} setting
- * @returns {{ running: boolean, displayId: string | null, status: any } | null}
+ * @returns {{ running: boolean, displayId: string | null, status: any, screenOn?: boolean | null } | null}
  */
 export function useDeviceLinkInfo(setting) {
   const [info, setInfo] = useState(null);
+  const versions = useRef({ connection: 0, power: 0 });
+  const refreshInfo = useCallback((active) => {
+    const { connection, power } = versions.current;
+    return getDeviceLinkInfo()
+      .then((next) => {
+        if (!active() || connection !== versions.current.connection) return;
+        setInfo((current) => {
+          if (
+            power !== versions.current.power &&
+            current?.status?.state === "connected" &&
+            current.status.connectionId === next.status?.connectionId
+          ) {
+            return { ...next, screenOn: current.screenOn };
+          }
+          return next;
+        });
+      })
+      .catch(() => {});
+  }, []);
   useEffect(() => {
     let disposed = false;
     let unlisten = null;
-    const refresh = () =>
-      getDeviceLinkInfo()
-        .then((next) => {
-          if (!disposed) setInfo(next);
-        })
-        .catch(() => {});
     onDeviceLinkEvent((event) => {
-      // Each connection event is the status itself; Rust keeps the same one for `refresh`.
+      if (disposed) return;
       if (event?.state === "stopped") {
+        versions.current.connection++;
         setInfo({ displayId: null, running: false, status: null });
       } else if (LINK_STATES.has(event?.state)) {
+        versions.current.connection++;
         setInfo((current) => ({
           displayId: current?.displayId ?? null,
           running: true,
           status: event,
+          screenOn: null,
         }));
+      } else if (event?.state === "deviceStatus") {
+        versions.current.power++;
+        const screenOn = event.status?.screenOn ?? null;
+        setInfo((current) =>
+          current?.status?.state === "connected" &&
+          current.status.connectionId === event.connectionId &&
+          current.screenOn !== screenOn
+            ? { ...current, screenOn }
+            : current
+        );
       }
     })
       .then((stop) => {
         if (disposed) stop();
-        else unlisten = stop;
+        else unlisten = stop();
       })
       .catch(() => {});
-    void refresh();
+    void refreshInfo(() => !disposed);
     return () => {
       disposed = true;
       unlisten?.();
     };
-  }, []);
+  }, [refreshInfo]);
   // The bridge applies a changed setting in its own effect; read after it has.
   const settingKey = JSON.stringify(setting ?? null);
   useEffect(() => {
     let disposed = false;
-    const timer = setTimeout(() => {
-      getDeviceLinkInfo()
-        .then((next) => {
-          if (!disposed) setInfo(next);
-        })
-        .catch(() => {});
-    }, 100);
+    const timer = setTimeout(() => refreshInfo(() => !disposed), 100);
     return () => {
       disposed = true;
       clearTimeout(timer);
     };
-  }, [settingKey]);
+  }, [settingKey, refreshInfo]);
   return info;
 }
 
