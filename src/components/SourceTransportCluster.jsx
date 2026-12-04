@@ -171,10 +171,7 @@ export function SourceTransportCluster({
         <TruncatingLabel
           text={state.statusLabel}
           side="bottom"
-          className={cn(
-            "min-w-0 flex-1 pl-1.2 pr-1 font-semibold",
-            state.numericStatus && "font-[family-name:var(--ui-font-mono)] tabular-nums"
-          )}
+          className="min-w-0 flex-1 pl-1.2 pr-1 font-semibold tabular-nums"
         />
       )}
 

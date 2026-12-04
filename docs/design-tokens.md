@@ -561,7 +561,9 @@ Two font families:
 --ui-font-mono: "JetBrains Mono", ui-monospace, monospace; /* JetBrains Mono 2.304 is bundled */
 ```
 
-**Rule:** All live-changing numeric displays use `--ui-font-mono` + `tabular-nums`. Static UI text uses `--ui-font-sans`.
+Live-changing measurement readouts use `--ui-font-mono` with `tabular-nums`. Static UI text uses
+`--ui-font-sans`. Transport timecodes and analysis percentages use Inter SemiBold with tabular
+digits on the desktop and the hardware display.
 
 The application ships upright Inter weights 400–700 as one variable WOFF2 and JetBrains Mono
 Regular/SemiBold as two static WOFF2 files. The system families are safety fallbacks only; local

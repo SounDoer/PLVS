@@ -37,7 +37,6 @@ function deriveLiveState({
       statusLabel: formatClock(
         liveSnapshotTimeMs({ elapsedMs, selectedOffset, selectedSnapshotTimeMs })
       ),
-      numericStatus: true,
       actionLabel: "LIVE",
       chromeState: "snapshot",
       actionKind: "returnToLive",
@@ -49,7 +48,6 @@ function deriveLiveState({
     return {
       sourceLabel: "Live",
       statusLabel: formatClock(elapsedMs),
-      numericStatus: true,
       actionLabel: "STOP",
       chromeState: "live",
       actionKind: "stopLive",
@@ -96,7 +94,6 @@ function deriveFileState({
     return {
       ...base,
       statusLabel: formatClock(selectedMediaTimeMs),
-      numericStatus: true,
       actionLabel: "RESULT",
       chromeState: "snapshot",
       actionKind: "returnToFileResult",
@@ -118,7 +115,6 @@ function deriveFileState({
     return {
       ...base,
       statusLabel: progressKnown ? formatProgress(current.progress) : "Working…",
-      numericStatus: progressKnown,
       actionLabel: "CANCEL",
       chromeState: "live",
       actionKind: "stopFileAnalysis",
@@ -136,12 +132,11 @@ function deriveFileState({
     };
   }
   const durationMs = fileSession?.summary?.durationMs;
-  const showDuration = state === "complete" && Number.isFinite(durationMs);
   return {
     ...base,
     statusLabel:
       state === "complete"
-        ? showDuration
+        ? Number.isFinite(durationMs)
           ? formatClock(durationMs)
           : "Done"
         : state === "canceled"
@@ -149,7 +144,6 @@ function deriveFileState({
           : state === "ready"
             ? "Ready"
             : "No File",
-    numericStatus: showDuration,
     actionLabel: "OPEN",
     chromeState: "ready",
     actionKind: "chooseFile",

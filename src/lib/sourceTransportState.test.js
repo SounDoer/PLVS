@@ -30,7 +30,6 @@ describe("deriveSourceTransportState", () => {
     ).toMatchObject({
       sourceLabel: "Live",
       statusLabel: "00:00:12",
-      numericStatus: true,
       actionLabel: "STOP",
       chromeState: "live",
       actionKind: "stopLive",
@@ -59,7 +58,6 @@ describe("deriveSourceTransportState", () => {
     ).toMatchObject({
       sourceLabel: "Live",
       statusLabel: "00:01:31",
-      numericStatus: true,
       actionLabel: "LIVE",
       chromeState: "snapshot",
       actionKind: "returnToLive",
@@ -77,7 +75,6 @@ describe("deriveSourceTransportState", () => {
       })
     ).toMatchObject({
       statusLabel: "00:25:40",
-      numericStatus: true,
       actionLabel: "LIVE",
       chromeState: "snapshot",
       actionKind: "returnToLive",
@@ -153,7 +150,6 @@ describe("deriveSourceTransportState", () => {
       })
     ).toMatchObject({
       statusLabel: "42%",
-      numericStatus: true,
       actionLabel: "CANCEL",
       chromeState: "live",
       actionKind: "stopFileAnalysis",
@@ -178,7 +174,6 @@ describe("deriveSourceTransportState", () => {
     ).toMatchObject({
       sourceLabel: "File",
       statusLabel: "00:02:00",
-      numericStatus: true,
       actionLabel: "OPEN",
       chromeState: "ready",
       actionKind: "chooseFile",
