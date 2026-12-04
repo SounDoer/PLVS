@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { listRuntimeInstances } from "../ipc/commands.js";
 import { isTauri } from "../ipc/env.js";
 import { ownsCoordinatorResources } from "../lib/runtimeRole.js";
@@ -42,74 +42,51 @@ export function useHardwareDisplaySetting() {
  */
 export function useDeviceLinkInfo(setting) {
   const [info, setInfo] = useState(null);
-  const versions = useRef({ connection: 0, power: 0 });
-  const refreshInfo = useCallback((active) => {
-    const { connection, power } = versions.current;
-    return getDeviceLinkInfo()
-      .then((next) => {
-        if (!active() || connection !== versions.current.connection) return;
-        setInfo((current) => {
-          if (
-            power !== versions.current.power &&
-            current?.status?.state === "connected" &&
-            current.status.connectionId === next.status?.connectionId
-          ) {
-            return { ...next, screenOn: current.screenOn };
-          }
-          return next;
-        });
-      })
-      .catch(() => {});
-  }, []);
-  useEffect(() => {
-    let disposed = false;
-    let unlisten = null;
-    onDeviceLinkEvent((event) => {
-      if (disposed) return;
-      if (event?.state === "stopped") {
-        versions.current.connection++;
-        setInfo({ displayId: null, running: false, status: null });
-      } else if (LINK_STATES.has(event?.state)) {
-        versions.current.connection++;
-        setInfo((current) => ({
-          displayId: current?.displayId ?? null,
-          running: true,
-          status: event,
-          screenOn: null,
-        }));
-      } else if (event?.state === "deviceStatus") {
-        versions.current.power++;
-        const screenOn = event.status?.screenOn ?? null;
-        setInfo((current) =>
-          current?.status?.state === "connected" &&
-          current.status.connectionId === event.connectionId &&
-          current.screenOn !== screenOn
-            ? { ...current, screenOn }
-            : current
-        );
-      }
-    })
-      .then((stop) => {
-        if (disposed) stop();
-        else unlisten = stop();
-      })
-      .catch(() => {});
-    void refreshInfo(() => !disposed);
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
-  }, [refreshInfo]);
-  // The bridge applies a changed setting in its own effect; read after it has.
   const settingKey = JSON.stringify(setting ?? null);
   useEffect(() => {
     let disposed = false;
-    const timer = setTimeout(() => refreshInfo(() => !disposed), 100);
+    let unlisten = null;
+    let latest = null;
+    let request = 0;
+    const refresh = async () => {
+      const revision = ++request;
+      try {
+        const next = await getDeviceLinkInfo();
+        if (disposed || revision !== request) return;
+        latest = next;
+        setInfo(next);
+      } catch {
+        // The next link event can recover a missed read.
+      }
+    };
+    onDeviceLinkEvent((event) => {
+      if (disposed) return;
+      const connectionChanged = event?.state === "stopped" || LINK_STATES.has(event?.state);
+      const screenChanged =
+        event?.state === "deviceStatus" &&
+        (latest?.status?.connectionId !== event.connectionId ||
+          (latest?.screenOn ?? null) !== (event.status?.screenOn ?? null));
+      if (connectionChanged || screenChanged) void refresh();
+    })
+      .then((stop) => {
+        if (disposed) {
+          stop();
+        } else {
+          unlisten = stop;
+          // A connection event can arrive between mounting and attaching the native listener.
+          void refresh();
+        }
+      })
+      .catch(() => {});
+    void refresh();
+    // The bridge may start or stop the link from its own effect after the setting changes.
+    const timer = setTimeout(refresh, 100);
     return () => {
       disposed = true;
       clearTimeout(timer);
+      unlisten?.();
     };
-  }, [settingKey, refreshInfo]);
+  }, [settingKey]);
   return info;
 }
 

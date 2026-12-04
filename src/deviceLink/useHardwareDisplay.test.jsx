@@ -63,25 +63,37 @@ it("asks the runtime to reconcile a missing choice only from the Main Workbench"
   expect(clearRetiredDisplayWorkbench).toHaveBeenCalledTimes(1);
 });
 
-it("publishes screen wake only for the current connection", async () => {
+it("recovers a missed Connected event and follows the board's reported screen state", async () => {
   let emit;
   vi.mocked(onDeviceLinkEvent).mockImplementation(async (listener) => {
     emit = listener;
     return () => {};
   });
-  vi.mocked(getDeviceLinkInfo).mockResolvedValue({
+  let info = {
     displayId: "board",
     running: true,
-    status: { state: "connected", connectionId: 10 },
-    screenOn: false,
-  });
+    status: { state: "opened", connectionId: undefined },
+    screenOn: null,
+  };
+  vi.mocked(getDeviceLinkInfo).mockImplementation(async () => info);
   const { result } = renderHook(() => useDeviceLinkInfo(null));
-  await waitFor(() => expect(result.current?.screenOn).toBe(false));
+  await waitFor(() => expect(result.current?.status.state).toBe("opened"));
 
-  act(() => emit({ state: "deviceStatus", connectionId: 9, status: { screenOn: true } }));
+  // A DeviceStatus heartbeat recovers the connection even if the UI missed Connected.
+  info = { ...info, status: { state: "connected", connectionId: 10 }, screenOn: false };
+  await act(async () =>
+    emit({ state: "deviceStatus", connectionId: 10, status: { screenOn: false } })
+  );
   expect(result.current.screenOn).toBe(false);
-  act(() => emit({ state: "deviceStatus", connectionId: 10, status: { screenOn: true } }));
+
+  // A delayed event from an earlier connection reads the current state, not the event's state.
+  await act(async () =>
+    emit({ state: "deviceStatus", connectionId: 9, status: { screenOn: true } })
+  );
+  expect(result.current.screenOn).toBe(false);
+  info = { ...info, screenOn: true };
+  await act(async () =>
+    emit({ state: "deviceStatus", connectionId: 10, status: { screenOn: true } })
+  );
   expect(result.current.screenOn).toBe(true);
-  act(() => emit({ state: "connected", connectionId: 11 }));
-  expect(result.current.screenOn).toBeNull();
 });
