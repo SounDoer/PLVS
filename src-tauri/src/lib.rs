@@ -428,14 +428,21 @@ pub fn run() {
       let prepared = persistence::prepare_identity_storage(&app_data_dir, &legacy_store_path)?;
       let restore_launch = coordinator::parse_restore_launch(&launch_args)?;
       let workspace_lifecycle = coordinator::lock_workspace_lifecycle(&prepared.root)?;
-      let Some(launch_admission) =
-        coordinator::RuntimeOperationCoordinator::try_launch_admission(&prepared.root)?
-      else {
-        app.handle().exit(0);
-        return Ok(());
+      let launch_admission = if restore_launch.is_some() {
+        let Some(admission) =
+          coordinator::RuntimeOperationCoordinator::try_launch_admission(&prepared.root)?
+        else {
+          app.handle().exit(0);
+          return Ok(());
+        };
+        Some(admission)
+      } else {
+        None
       };
       let catalog = persistence::WorkspaceCatalog::open(&prepared.root)?;
-      catalog.retry_deferred_quits()?;
+      if let Err(error) = catalog.retry_deferred_quits() {
+        log::warn!("Unable to retry deferred Workbench quits: {error}");
+      }
       if let Err(error) = catalog.clean_retired_workspaces() {
         log::warn!("Unable to retry retired Workbench cleanup: {error}");
       }

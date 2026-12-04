@@ -331,9 +331,7 @@ fn spawn_missing_restored_workspaces(
   let delay = restore_spawn_delay_for(std::env::consts::OS);
   for (index, workspace_id) in missing.iter().enumerate() {
     // A child rechecks admission under the lifecycle lock before it can register.
-    if !restore_owner_still_current(identity_root, generation)
-      || RuntimeOperationCoordinator::try_launch_admission(identity_root)?.is_none()
-    {
+    if !restore_owner_still_current(identity_root, generation) {
       return Ok(());
     }
     let grant = authority.issue(workspace_id, current_unix_time_ms()?)?;
