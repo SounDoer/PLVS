@@ -358,6 +358,7 @@ describe("buildDeviceHeader", () => {
       });
     expect(header({ preparingFileId: "background" })).toMatchObject({
       name: "No File Selected",
+      namePlaceholder: true,
       status: "",
       canClear: false,
     });
@@ -385,6 +386,17 @@ describe("buildDeviceHeader", () => {
       status: "Analysis Failed",
       warning: true,
     });
+  });
+
+  it("distinguishes a real filename from the empty File label", () => {
+    expect(
+      buildDeviceHeader({
+        sourceMode: "file",
+        liveLifecycle: "idle",
+        canClear: false,
+        fileSession: { fileName: "No File Selected", state: "ready" },
+      })
+    ).toMatchObject({ name: "No File Selected", namePlaceholder: false });
   });
 
   it("keeps the name within the firmware UTF-8 budget and retains its suffix", () => {

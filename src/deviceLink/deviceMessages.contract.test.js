@@ -88,6 +88,12 @@ function messages() {
       generation,
       running: false,
       elapsedMs: 0,
+      header: buildDeviceHeader({ sourceMode: "file", liveLifecycle: "idle", canClear: false }),
+    }),
+    buildDeviceState({
+      generation,
+      running: false,
+      elapsedMs: 0,
       header: buildDeviceHeader({
         sourceMode: "file",
         liveLifecycle: "idle",

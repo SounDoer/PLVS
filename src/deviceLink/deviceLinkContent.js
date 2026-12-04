@@ -348,7 +348,7 @@ export function buildDeviceConfig({
   return { ...base, layout: layout.layout, panels, layoutError: null };
 }
 
-/** @typedef {{ file: boolean, name: string, status: string, value: string, busy: boolean, canClear: boolean, warning: boolean }} DeviceHeader */
+/** @typedef {{ file: boolean, name: string, namePlaceholder: boolean, status: string, value: string, busy: boolean, canClear: boolean, warning: boolean }} DeviceHeader */
 
 /**
  * @param {{ sourceMode: string, liveLifecycle: string, canClear: boolean,
@@ -368,6 +368,7 @@ export function buildDeviceHeader({
   const header = {
     file: sourceMode === "file",
     name: "",
+    namePlaceholder: false,
     status: "",
     value: "",
     busy: false,
@@ -390,8 +391,9 @@ export function buildDeviceHeader({
       chars.length > 55
         ? `${chars.slice(0, 27).join("")}…${chars.slice(-27).join("")}`
         : chars.join("");
-  } else {
-    header.name = importing ? "" : "No File Selected";
+  } else if (!importing) {
+    header.name = "No File Selected";
+    header.namePlaceholder = true;
   }
   const duration = fileSession?.summary?.durationMs;
   if (typeof positionMs === "number" && Number.isFinite(positionMs)) {

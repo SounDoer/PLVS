@@ -123,6 +123,8 @@ pub struct DeviceHeader {
   busy: bool,
   can_clear: bool,
   warning: bool,
+  #[serde(default)]
+  name_placeholder: bool,
 }
 
 /// Content the frontend asks the link to send.
@@ -436,6 +438,7 @@ impl Outgoing {
               (4, Value::Bool(header.busy)),
               (5, Value::Bool(header.can_clear)),
               (6, Value::Bool(header.warning)),
+              (7, Value::Bool(header.name_placeholder)),
             ]),
           ));
         }

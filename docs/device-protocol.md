@@ -328,7 +328,8 @@ missing. When the message is longer than the display's `maxMessage`, PLVS sends 
 
 The Header map uses integer keys: `0` File mode (bool), `1` displayed filename (text, up to
 223 UTF-8 bytes), `2` status (text), `3` numeric readout (text), `4` transport busy (bool),
-`5` Clear available (bool), and `6` warning status (bool). Empty text omits that field visually.
+`5` Clear available (bool), `6` warning status (bool), and `7` filename is a placeholder (bool,
+false when omitted). Empty text omits that field visually.
 Status and numeric text have budgets of 39 and 31 UTF-8 bytes respectively. File mode uses the
 selected Workbench's displayed file, and shows duration, analysis progress, or the selected
 position. Live shows the clock as `HH:MM:SS` and holds the elapsed time after Stop. A new
