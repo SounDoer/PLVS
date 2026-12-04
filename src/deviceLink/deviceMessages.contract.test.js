@@ -9,6 +9,7 @@ import { buildDeviceLevelMeter } from "./deviceLevelMeter.js";
 import {
   DEVICE_MODULES,
   buildDeviceConfig,
+  buildDeviceHeader,
   buildDeviceHistory,
   buildDeviceMeasure,
   buildDeviceState,
@@ -83,6 +84,17 @@ function messages() {
     config(layout, 1),
     config({ error: "This layout has no panels" }, 2),
     buildDeviceState({ generation, running: true, elapsedMs: 1234.5 }),
+    buildDeviceState({
+      generation,
+      running: false,
+      elapsedMs: 0,
+      header: buildDeviceHeader({
+        sourceMode: "file",
+        liveLifecycle: "idle",
+        canClear: false,
+        fileSession: { fileName: "Mix.wav", state: "complete", summary: { durationMs: 96000 } },
+      }),
+    }),
     buildDeviceState({
       generation,
       running: false,

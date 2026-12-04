@@ -638,6 +638,12 @@ window layout, scaled to the screen's proportions, along with its transport, Sna
 the screen reports its own size, so the same layout fits any screen. The screen shows no panel
 headers, and it follows the Workbench's **Hide Axes & Labels** in Views.
 
+In Live Mode, the screen shows time on the left and **Start**, **Stop**, or **Live** on the right,
+with **Clear** at the far right. In File Mode, it shows the filename with the current analysis
+status, progress, duration, or selected position. Select files and control File analysis and
+position from the desktop. If the connection drops, the last view stays on screen with
+**Disconnected** on the right.
+
 With the switch on, **Display** chooses which screen to use and **Status** shows the connection:
 
 - **Searching**: no screen is connected yet. Connect it by USB; PLVS keeps looking.

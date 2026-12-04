@@ -10,6 +10,7 @@ import { buildStatsValues, STATS_CANONICAL_ORDER } from "../lib/statsCatalog.js"
 import { loudnessProfileEvaluate } from "../lib/loudnessProfileEvaluate.js";
 import { levelMeterFillStops } from "../lib/levelMeterColors.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
+import { formatClock } from "../hooks/useSessionTimer.js";
 import { deviceAxisTicks, deviceGrid } from "./deviceAxisTicks.js";
 import { DEFAULT_DISPLAY } from "./deviceDisplay.js";
 import { deviceHistoryWindow } from "./deviceHistoryWindow.js";
@@ -346,8 +347,83 @@ export function buildDeviceConfig({
   return { ...base, layout: layout.layout, panels, layoutError: null };
 }
 
+/** @typedef {{ file: boolean, name: string, status: string, value: string, busy: boolean, canClear: boolean, warning: boolean }} DeviceHeader */
+
 /**
- * @param {{ generation: number, running: boolean, elapsedMs: number, snapshotMs?: number | null, selectionRows?: number | null }} input
+ * @param {{ sourceMode: string, liveLifecycle: string, canClear: boolean,
+ *   fileSession?: import("../lib/fileAnalysisSessionRegistry.js").FileSessionView | null,
+ *   preparingFileId?: string | null, importing?: boolean, positionMs?: number | null }} input
+ * @returns {DeviceHeader}
+ */
+export function buildDeviceHeader({
+  sourceMode,
+  liveLifecycle,
+  canClear,
+  fileSession,
+  preparingFileId,
+  importing,
+  positionMs,
+}) {
+  const header = {
+    file: sourceMode === "file",
+    name: "",
+    status: "",
+    value: "",
+    busy: false,
+    canClear: false,
+    warning: false,
+  };
+  if (!header.file) {
+    header.status =
+      liveLifecycle === "starting" ? "Starting…" : liveLifecycle === "stopping" ? "Stopping…" : "";
+    header.busy = header.status !== "";
+    header.canClear = Boolean(canClear);
+    return header;
+  }
+
+  const selected = fileSession?.fileName;
+  if (selected) {
+    const chars = Array.from(selected, (char) => (char < " " || char === "\u007f" ? " " : char));
+    // The firmware also fits the name by pixel width. Keep this field within 224 UTF-8 bytes.
+    header.name =
+      chars.length > 55
+        ? `${chars.slice(0, 27).join("")}…${chars.slice(-27).join("")}`
+        : chars.join("");
+  } else {
+    header.name = importing ? "" : "No File Selected";
+  }
+  const duration = fileSession?.summary?.durationMs;
+  if (typeof positionMs === "number" && Number.isFinite(positionMs)) {
+    header.value = formatClock(Math.max(0, positionMs));
+    if (Number.isFinite(duration)) header.value += ` / ${formatClock(duration)}`;
+  } else if ((!selected && importing) || (preparingFileId && preparingFileId === fileSession?.id)) {
+    header.status = "Opening…";
+  } else if (fileSession?.state === "analyzing") {
+    header.status = fileSession.successfulResult ? "Reanalyzing" : "Analyzing";
+    const estimate = fileSession.attempt?.metadata?.durationMs ?? fileSession.metadata?.durationMs;
+    if (
+      Number.isFinite(estimate) &&
+      typeof fileSession.progress === "number" &&
+      Number.isFinite(fileSession.progress)
+    ) {
+      header.value = `${Math.round(Math.max(0, Math.min(1, fileSession.progress)) * 100)}%`;
+    } else {
+      header.status += "…";
+    }
+  } else if (fileSession?.state === "error") {
+    header.status = "Analysis Failed";
+    header.warning = true;
+  } else if (fileSession?.state === "complete") {
+    header.status = Number.isFinite(duration) ? "Duration" : "Complete";
+    if (Number.isFinite(duration)) header.value = formatClock(duration);
+  } else if (fileSession?.state === "canceled") {
+    header.status = "Canceled";
+  }
+  return header;
+}
+
+/**
+ * @param {{ generation: number, running: boolean, elapsedMs: number, snapshotMs?: number | null, selectionRows?: number | null, header?: DeviceHeader }} input
  *   `selectionRows`: how many meter-history rows before the newest the Snapshot stands
  */
 export function buildDeviceState({
@@ -356,6 +432,7 @@ export function buildDeviceState({
   elapsedMs,
   snapshotMs = null,
   selectionRows = null,
+  header,
 }) {
   const snapshot = Number.isFinite(snapshotMs);
   return {
@@ -366,6 +443,7 @@ export function buildDeviceState({
     view: snapshot ? 1 : 0,
     snapshotMs: snapshot ? Math.max(0, Math.round(snapshotMs)) : null,
     ...(Number.isFinite(selectionRows) && selectionRows >= 0 ? { selectionRows } : {}),
+    ...(header ? { header } : {}),
   };
 }
 

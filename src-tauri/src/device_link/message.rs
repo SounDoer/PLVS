@@ -113,6 +113,18 @@ pub struct Action {
   pub action: Option<&'static str>,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceHeader {
+  file: bool,
+  name: String,
+  status: String,
+  value: String,
+  busy: bool,
+  can_clear: bool,
+  warning: bool,
+}
+
 /// Content the frontend asks the link to send.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(
@@ -145,6 +157,8 @@ pub enum Outgoing {
     /// Where a Snapshot stands, in meter-history rows before the newest.
     #[serde(default)]
     selection_rows: Option<u64>,
+    #[serde(default)]
+    header: Option<DeviceHeader>,
   },
   Measure {
     generation: u32,
@@ -397,6 +411,7 @@ impl Outgoing {
         view,
         snapshot_ms,
         selection_rows,
+        header,
       } => {
         let mut body = vec![
           (0, int(u64::from(*generation))),
@@ -409,6 +424,20 @@ impl Outgoing {
         }
         if let Some(rows) = selection_rows {
           body.push((6, int(*rows)));
+        }
+        if let Some(header) = header {
+          body.push((
+            7,
+            int_map(vec![
+              (0, Value::Bool(header.file)),
+              (1, Value::Text(header.name.clone())),
+              (2, Value::Text(header.status.clone())),
+              (3, Value::Text(header.value.clone())),
+              (4, Value::Bool(header.busy)),
+              (5, Value::Bool(header.can_clear)),
+              (6, Value::Bool(header.warning)),
+            ]),
+          ));
         }
         (kind::STATE, int_map(body))
       }

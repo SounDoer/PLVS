@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   getPanelAxisTicks,
   panelAxisTicksVersion,
@@ -46,6 +46,7 @@ import {
   buildDeviceHistory,
   buildDeviceMeasure,
   buildDeviceState,
+  buildDeviceHeader,
   planDeviceAction,
 } from "./deviceLinkContent.js";
 import { buildDeviceSpectrogramRows, createSpectrogramStreams } from "./deviceSpectrogram.js";
@@ -138,9 +139,16 @@ export function DeviceLinkBridge() {
     resolveStereoMapSnapshotForKey,
   } = useDisplaySnapshot();
   const { display, routing } = useMeterRuntimeAssembly();
-  const { running, sourceMode, liveLifecycle } = useMeterRuntime();
+  const { running, sourceMode, liveLifecycle, preparingFileId } = useMeterRuntime();
   const { selectedOffset, selectedSnapshotTimeMs } = useMeterDisplayState();
-  const { onSourceTransportAction, clearAll, canClear, measurementResetEpoch } = useSourceActions();
+  const {
+    onSourceTransportAction,
+    clearAll,
+    canClear,
+    measurementResetEpoch,
+    fileSession,
+    fileImport,
+  } = useSourceActions();
   const { document: profileDocument } = useLoudnessProfile();
   const { peakLabelContext, spectrumChannelOptions } = useAnalysisSession();
   const { state: workspace } = useWorkspaceStore();
@@ -236,6 +244,22 @@ export function DeviceLinkBridge() {
   const { focusView } = useAppSettings();
   const axes = !normalizePanelPresentation(chromeView?.panelPresentation, focusView).workspace
     .hideAxesAndLabels;
+  const headerPositionMs = snapshotActive && sourceMode === "file" ? targetTimestampMs : null;
+  const importing = fileImport.importBusy;
+  const header = useMemo(
+    () =>
+      buildDeviceHeader({
+        sourceMode,
+        liveLifecycle,
+        canClear,
+        fileSession,
+        preparingFileId,
+        importing,
+        positionMs: headerPositionMs,
+      }),
+    [sourceMode, liveLifecycle, canClear, fileSession, preparingFileId, importing, headerPositionMs]
+  );
+  const headerKey = useMemo(() => JSON.stringify(header), [header]);
 
   // Latest values for the event listener, which outlives renders.
   const latest = useRef(null);
@@ -294,6 +318,7 @@ export function DeviceLinkBridge() {
     snapshotActive,
     snapshotMs: snapshotActive ? selectedSnapshotTimeMs : null,
     canClear,
+    header,
     getElapsedMs: display.clock.getElapsedMs,
     onSourceTransportAction,
     clearAll,
@@ -394,6 +419,7 @@ export function DeviceLinkBridge() {
         elapsedMs: now.getElapsedMs(),
         snapshotMs: now.snapshotMs,
         selectionRows: now.selectionRows,
+        header: now.header,
       })
     );
   };
@@ -768,7 +794,7 @@ export function DeviceLinkBridge() {
   useEffect(() => {
     sendState();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sendState` reads `latest`.
-  }, [generation, running, snapshotMs, selectionRows]);
+  }, [generation, running, snapshotMs, selectionRows, headerKey]);
 
   // Configuration when what it is built from changes: layout, panel settings, Theme, Profile or
   // channel labels. A drag or a burst of edits becomes one Config.

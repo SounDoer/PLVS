@@ -115,7 +115,7 @@ side resumes a previous connection.
 | 9   | maxNodes       | uint         | `64`, layout nodes, panels and splits together                                                                             |
 | 10  | maxChildren    | uint         | `8`, children of one split                                                                                                 |
 | 11  | maxMessage     | uint         | `65536`, bytes of the longest message it joins from Parts; absent if it cannot                                             |
-| 12  | body           | [uint, uint] | `[784, 416]`, the panel area below the Header, in pixels                                                                   |
+| 12  | body           | [uint, uint] | `[784, 424]` on current firmware, the panel area below the Header, in pixels                                               |
 | 13  | gap            | uint         | `4`, pixels between panels                                                                                                 |
 | 14  | insets         | map          | `{"chart": [40, 8, 12, 22], …}`, from a panel's frame to its plot: left, top, right, bottom                                |
 | 15  | label          | [uint, uint] | `[7, 14]`, about a character's width and a line's height of the axis labels                                                |
@@ -323,7 +323,14 @@ missing. When the message is longer than the display's `maxMessage`, PLVS sends 
 | 5   | snapshotMs    | uint | The Snapshot's position, shown in place of the running clock                       |
 | 6   | selectionRows | uint | Where a Snapshot stands, in meter-history rows before the newest; absent when Live |
 
-The display shows the clock as `HH:MM:SS`, like the desktop, and `Ready` while stopped. A new
+| 7 | header | map | Optional Header presentation. Older senders omit it and the display shows Live |
+
+The Header map uses integer keys: `0` File mode (bool), `1` displayed filename (text, up to
+223 UTF-8 bytes), `2` status (text), `3` numeric readout (text), `4` transport busy (bool),
+`5` Clear available (bool), and `6` warning status (bool). Empty text omits that field visually.
+Status and numeric text have budgets of 39 and 31 UTF-8 bytes respectively. File mode uses the
+selected Workbench's displayed file, and shows duration, analysis progress, or the selected
+position. Live shows the clock as `HH:MM:SS` and holds the elapsed time after Stop. A new
 generation blanks every reading until a Measure of that generation arrives, so readings from
 before a Clear never reappear, even when a frame was already on its way.
 
@@ -582,9 +589,10 @@ the Spectrogram's.
 
 Action: `0` request id, `1` action: 1 start Live, 2 stop Live, 3 Clear, 4 return to Live.
 
-The display's Header follows the desktop transport: one primary button whose action follows the
-state (START, STOP, or LIVE in a Snapshot) plus CLEAR. Use a history chart on the desktop to
-enter a Snapshot. The display mirrors that Snapshot and offers LIVE to leave it.
+In Live mode the Header offers one primary button (Start, Stop, or Live in a Snapshot) and
+Clear. Use a history chart on the desktop to enter a Snapshot. The display mirrors it and
+offers Live to leave it. The File Header is read-only. Select files, manage analysis, and
+change the selected position on the desktop.
 
 PLVS runs actions through the same transport functions as the desktop Header. Each button does
 only what it means in the current state and is otherwise refused with a reason: the desktop's

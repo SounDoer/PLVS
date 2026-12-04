@@ -3,6 +3,7 @@ import {
   STAT_IDS,
   THEME_ROLE_COLORS,
   buildDeviceConfig,
+  buildDeviceHeader,
   buildDeviceHistory,
   buildDeviceMeasure,
   buildDeviceState,
@@ -325,5 +326,74 @@ describe("planDeviceAction", () => {
       refuse: "PLVS is showing a file",
     });
     expect(planDeviceAction(null, live)).toEqual({ refuse: "Unknown action" });
+  });
+});
+
+describe("buildDeviceHeader", () => {
+  it("keeps Live controls independent of any File analysis", () => {
+    const header = buildDeviceHeader({
+      sourceMode: "live",
+      liveLifecycle: "stopping",
+      canClear: true,
+      fileSession: { fileName: "background.wav", state: "analyzing" },
+    });
+    expect(header).toMatchObject({
+      file: false,
+      busy: true,
+      canClear: true,
+      status: "Stopping…",
+      name: "",
+    });
+  });
+
+  it("reports only the file the Workbench is showing", () => {
+    const header = (fields) =>
+      buildDeviceHeader({
+        sourceMode: "file",
+        liveLifecycle: "idle",
+        canClear: true,
+        ...fields,
+      });
+    expect(header({ preparingFileId: "background" })).toMatchObject({
+      name: "No File Selected",
+      status: "",
+      canClear: false,
+    });
+    expect(header({ importing: true })).toMatchObject({ name: "", status: "Opening…" });
+    const fileSession = {
+      id: "shown",
+      fileName: "Current.wav",
+      state: "complete",
+      summary: { durationMs: 96000 },
+    };
+    expect(header({ fileSession, preparingFileId: "background" })).toMatchObject({
+      name: "Current.wav",
+      status: "Duration",
+      value: "00:01:36",
+    });
+    expect(header({ fileSession, positionMs: 42000 })).toMatchObject({
+      status: "",
+      value: "00:00:42 / 00:01:36",
+    });
+    expect(header({ fileSession: { ...fileSession, state: "analyzing" } })).toMatchObject({
+      status: "Analyzing…",
+      value: "",
+    });
+    expect(header({ fileSession: { ...fileSession, state: "error" } })).toMatchObject({
+      status: "Analysis Failed",
+      warning: true,
+    });
+  });
+
+  it("keeps the name within the firmware UTF-8 budget and retains its suffix", () => {
+    const { name } = buildDeviceHeader({
+      sourceMode: "file",
+      liveLifecycle: "idle",
+      canClear: false,
+      fileSession: { fileName: "🎵".repeat(80) + ".wav" },
+    });
+    expect(name).toContain("…");
+    expect(name.endsWith(".wav")).toBe(true);
+    expect(new TextEncoder().encode(name).length).toBeLessThan(224);
   });
 });
