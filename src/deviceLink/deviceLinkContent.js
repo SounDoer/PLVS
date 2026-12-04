@@ -52,6 +52,7 @@ export const THEME_ROLE_COLORS = Object.freeze({
   text: "var(--foreground)",
   mutedText: "var(--muted-foreground)",
   accent: "var(--primary)",
+  accentText: "var(--primary-foreground)",
   activityLive: "var(--ui-activity-live)",
   activitySnapshot: "var(--ui-activity-snapshot)",
   statusOk: "var(--foreground)",

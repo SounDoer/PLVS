@@ -166,6 +166,7 @@ where one exists.
 
 Theme roles and the desktop colour PLVS resolves for each: `background` (`--background`), `panel`
 (`--card`), `text` (`--foreground`), `mutedText` (`--muted-foreground`), `accent` (`--primary`),
+`accentText` (`--primary-foreground`, falling back to `text` when omitted),
 `activityLive` and `activitySnapshot` (the Live and Snapshot Indicators), `statusOk`
 (`--foreground`), `statusWarn` (`--ui-stats-warning-value`) and `statusFail`
 (`--ui-stats-critical-value`). The status roles follow the Stats value colours: an ok reading stays
