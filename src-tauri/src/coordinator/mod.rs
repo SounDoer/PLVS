@@ -56,18 +56,32 @@ impl WorkbenchExit {
     let persistence = app.state::<crate::persistence::commands::PersistenceRuntime>();
     let identity_root = persistence.identity_root()?;
     let _lock = lock_workspace_lifecycle(&identity_root)?;
+    let identity = app.state::<RuntimeIdentity>();
+    let registry = app.state::<InstanceRegistry>();
     let retirement = (|| {
       if !self.0.load(Ordering::Acquire) {
         return Ok(None);
       }
       let catalog = crate::persistence::WorkspaceCatalog::open(&identity_root)?;
-      let identity = app.state::<RuntimeIdentity>();
-      let registry = app.state::<InstanceRegistry>();
       let retired = catalog.retire_after_exit(identity.workspace_id(), |saved_peers| {
         registry.has_live_workspace(saved_peers)
       })?;
       Ok::<_, String>(retired.then_some(catalog))
     })();
+    if retirement.is_err() {
+      let deferred = registry
+        .ready_peers(identity.workspace_id())
+        .and_then(|peers| {
+          crate::persistence::WorkspaceCatalog::defer_quit(
+            &identity_root,
+            identity.workspace_id(),
+            &peers,
+          )
+        });
+      if let Err(error) = deferred {
+        log::warn!("Unable to record deferred Workbench quit: {error}");
+      }
+    }
     // A relaunch under this lock must see neither our old registration nor our writer lease.
     app.state::<InstanceRegistration>().unregister();
     let released = persistence.release_session();
@@ -197,6 +211,7 @@ pub struct InstanceStateUpdate {
 pub struct RestoreLaunch {
   pub workspace_id: String,
   pub nonce: String,
+  pub generation: u64,
 }
 
 pub fn parse_restore_launch(args: &[String]) -> Result<Option<RestoreLaunch>, String> {
@@ -208,11 +223,18 @@ pub fn parse_restore_launch(args: &[String]) -> Result<Option<RestoreLaunch>, St
     .windows(2)
     .find(|pair| pair[0] == "--plvs-restore-nonce")
     .map(|pair| pair[1].clone());
-  match (workspace, nonce) {
-    (None, None) => Ok(None),
-    (Some(workspace_id), Some(nonce)) => Ok(Some(RestoreLaunch {
+  let generation = args
+    .windows(2)
+    .find(|pair| pair[0] == "--plvs-restore-generation")
+    .map(|pair| pair[1].parse::<u64>())
+    .transpose()
+    .map_err(|_| "Invalid Workspace restore generation.".to_string())?;
+  match (workspace, nonce, generation) {
+    (None, None, None) => Ok(None),
+    (Some(workspace_id), Some(nonce), Some(generation)) => Ok(Some(RestoreLaunch {
       workspace_id,
       nonce,
+      generation,
     })),
     _ => Err("Internal workspace restore arguments are incomplete.".to_string()),
   }
@@ -252,6 +274,7 @@ pub fn start_restore_reconciliation(
   current_workspace_id: &str,
   registry: &InstanceRegistry,
   isolated_app_data: Option<&Path>,
+  generation: u64,
 ) {
   let identity_root = identity_root.to_path_buf();
   let current_workspace_id = current_workspace_id.to_string();
@@ -267,6 +290,7 @@ pub fn start_restore_reconciliation(
         &current_workspace_id,
         &registry,
         isolated_app_data.as_deref(),
+        generation,
       ) {
         log::warn!("Unable to restore every saved workspace: {error}");
       }
@@ -283,6 +307,7 @@ pub fn start_restore_reconciliation(
           &current_workspace_id,
           &registry,
           isolated_app_data.as_deref(),
+          generation,
         ) {
           log::warn!("Unable to reconcile saved workspaces: {error}");
         }
@@ -295,6 +320,7 @@ fn spawn_missing_restored_workspaces(
   current_workspace_id: &str,
   registry: &InstanceRegistry,
   isolated_app_data: Option<&Path>,
+  generation: u64,
 ) -> Result<(), String> {
   let restore_set = crate::persistence::WorkspaceCatalog::open(identity_root)?.restore_set()?;
   let live = registry.list()?;
@@ -304,6 +330,12 @@ fn spawn_missing_restored_workspaces(
   let missing = restore_missing_workspaces(&restore_set, &live, current_workspace_id);
   let delay = restore_spawn_delay_for(std::env::consts::OS);
   for (index, workspace_id) in missing.iter().enumerate() {
+    // A child rechecks admission under the lifecycle lock before it can register.
+    if !restore_owner_still_current(identity_root, generation)
+      || RuntimeOperationCoordinator::try_launch_admission(identity_root)?.is_none()
+    {
+      return Ok(());
+    }
     let grant = authority.issue(workspace_id, current_unix_time_ms()?)?;
     let mut command = std::process::Command::new(&executable);
     command.args([
@@ -311,6 +343,8 @@ fn spawn_missing_restored_workspaces(
       grant.workspace_id(),
       "--plvs-restore-nonce",
       grant.nonce(),
+      "--plvs-restore-generation",
+      &generation.to_string(),
     ]);
     if let Some(path) = isolated_app_data {
       command.arg("--plvs-test-app-data-root").arg(path);
@@ -322,6 +356,10 @@ fn spawn_missing_restored_workspaces(
     }
   }
   Ok(())
+}
+
+pub(crate) fn restore_owner_still_current(identity_root: &Path, generation: u64) -> bool {
+  read_coordinator_descriptor(identity_root).is_ok_and(|owner| owner.generation == generation)
 }
 
 pub fn spawn_ordinary_workbench(isolated_app_data: Option<&Path>) -> Result<(), String> {
@@ -1169,12 +1207,15 @@ mod tests {
     assert!(first.is_coordinator());
     assert!(!second.is_coordinator());
     assert!(!second.try_promote(&root, &second_identity).unwrap());
+    assert!(restore_owner_still_current(&root, 1));
 
     first.release();
+    assert!(!restore_owner_still_current(&root, 1));
 
     assert!(second.try_promote(&root, &second_identity).unwrap());
     assert!(second.is_coordinator());
     assert_eq!(second.generation(), Some(2));
+    assert!(restore_owner_still_current(&root, 2));
     assert!(!second.try_promote(&root, &second_identity).unwrap());
     drop(second);
     let _ = std::fs::remove_dir_all(root);
@@ -1199,6 +1240,16 @@ mod tests {
       .unwrap();
     let peers = ["workspace-one".to_string()];
     assert!(registry.has_live_instance().unwrap());
+    assert!(!registry.has_live_workspace(&peers).unwrap());
+    registration
+      .publish(&InstanceRuntimeState {
+        source_label: None,
+        capture_status: CaptureStatus::Stopped,
+        visible: true,
+        focus_sequence: 0,
+        tray_state: Some(serde_json::json!({})),
+      })
+      .unwrap();
     assert!(registry.has_live_workspace(&peers).unwrap());
     registration.unregister();
     assert!(!registry.has_live_instance().unwrap());
@@ -1223,12 +1274,15 @@ mod tests {
       "workspace-one".to_string(),
       "--plvs-restore-nonce".to_string(),
       "secret".to_string(),
+      "--plvs-restore-generation".to_string(),
+      "7".to_string(),
     ];
     assert_eq!(
       parse_restore_launch(&args).unwrap(),
       Some(RestoreLaunch {
         workspace_id: "workspace-one".to_string(),
         nonce: "secret".to_string(),
+        generation: 7,
       })
     );
     assert!(parse_restore_launch(&args[..2]).is_err());

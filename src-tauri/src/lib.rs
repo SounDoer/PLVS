@@ -428,13 +428,24 @@ pub fn run() {
       let prepared = persistence::prepare_identity_storage(&app_data_dir, &legacy_store_path)?;
       let restore_launch = coordinator::parse_restore_launch(&launch_args)?;
       let workspace_lifecycle = coordinator::lock_workspace_lifecycle(&prepared.root)?;
+      let Some(launch_admission) =
+        coordinator::RuntimeOperationCoordinator::try_launch_admission(&prepared.root)?
+      else {
+        app.handle().exit(0);
+        return Ok(());
+      };
       let catalog = persistence::WorkspaceCatalog::open(&prepared.root)?;
+      catalog.retry_deferred_quits()?;
       if let Err(error) = catalog.clean_retired_workspaces() {
         log::warn!("Unable to retry retired Workbench cleanup: {error}");
       }
       let registry = coordinator::InstanceRegistry::open(&prepared.root)?;
       registry.remove_stale()?;
       let (workspace_id, session) = if let Some(restore) = restore_launch.as_ref() {
+        if !coordinator::restore_owner_still_current(&prepared.root, restore.generation) {
+          app.handle().exit(0);
+          return Ok(());
+        }
         coordinator::DiskRestoreGrantAuthority::open(&prepared.root)?.claim(
           &restore.workspace_id,
           &restore.nonce,
@@ -474,6 +485,7 @@ pub fn run() {
           tray_state: None,
         },
       )?;
+      drop(launch_admission);
       drop(workspace_lifecycle);
       if let Err(error) = coordinator::RuntimeCommandWatch::start(
         app.handle(),
@@ -755,7 +767,11 @@ pub fn run() {
         macos_dock::watch(app.handle().clone());
       }
 
-      if is_coordinator && restore_launch.is_none() {
+      if let Some(generation) = app
+        .state::<coordinator::CoordinatorRole>()
+        .generation()
+        .filter(|_| restore_launch.is_none())
+      {
         coordinator::start_restore_reconciliation(
           &prepared.root,
           app
@@ -763,6 +779,7 @@ pub fn run() {
             .workspace_id(),
           &app.state::<coordinator::InstanceRegistry>(),
           isolated_app_data.as_deref(),
+          generation,
         );
       }
 

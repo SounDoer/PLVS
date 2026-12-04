@@ -52,10 +52,10 @@ pub fn relaunch_args(args: impl IntoIterator<Item = String>) -> Vec<String> {
   while let Some(arg) = args.next() {
     if matches!(
       arg.as_str(),
-      "--plvs-restore-workspace" | "--plvs-restore-nonce"
+      "--plvs-restore-workspace" | "--plvs-restore-nonce" | "--plvs-restore-generation"
     ) {
       args.next();
-    } else {
+    } else if arg != crate::coordinator::NEW_WORKBENCH_ARG {
       result.push(arg);
     }
   }
@@ -650,6 +650,9 @@ mod tests {
           "workspace",
           "--plvs-restore-nonce",
           "consumed",
+          "--plvs-restore-generation",
+          "5",
+          "--plvs-new-workbench",
           "--other"
         ]
         .map(str::to_owned)

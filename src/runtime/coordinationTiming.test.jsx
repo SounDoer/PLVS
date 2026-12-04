@@ -105,7 +105,10 @@ it.each(["local", "all", "remote", "remote-global"])(
       expect(mocks.exit).not.toHaveBeenCalled();
     } else if (route === "local") {
       expect(mocks.invoke).toHaveBeenCalledWith("runtime_quit_current_workbench");
-    } else expect(mocks.exit).toHaveBeenCalledExactlyOnceWith(0);
+    } else {
+      expect(mocks.exit).toHaveBeenCalledExactlyOnceWith(0);
+      expect(mocks.invoke).not.toHaveBeenCalledWith("runtime_finish_operation", expect.anything());
+    }
   }
 );
 

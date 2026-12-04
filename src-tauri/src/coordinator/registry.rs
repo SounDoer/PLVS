@@ -187,13 +187,32 @@ impl InstanceRegistry {
 
   pub(super) fn has_live_workspace(&self, workspace_ids: &[String]) -> Result<bool, String> {
     Ok(self.list()?.iter().any(|descriptor| {
-      workspace_ids.contains(&descriptor.workspace_id) && is_instance_process_alive(descriptor)
+      workspace_ids.contains(&descriptor.workspace_id) && is_ready_peer(descriptor)
     }))
+  }
+
+  pub(super) fn ready_peers(&self, own_workspace_id: &str) -> Result<Vec<String>, String> {
+    Ok(
+      self
+        .list()?
+        .into_iter()
+        .filter(|descriptor| {
+          descriptor.workspace_id != own_workspace_id && is_ready_peer(descriptor)
+        })
+        .map(|descriptor| descriptor.workspace_id)
+        .collect(),
+    )
   }
 
   pub(crate) fn has_live_instance(&self) -> Result<bool, String> {
     Ok(self.list()?.iter().any(is_instance_process_alive))
   }
+}
+
+fn is_ready_peer(descriptor: &InstanceDescriptor) -> bool {
+  // This snapshot is first published by the mounted Workbench. A native registration alone
+  // can belong to a launch that later fails while hydrating data or creating its window.
+  descriptor.tray_state.is_some() && is_instance_process_alive(descriptor)
 }
 
 fn is_instance_process_alive(descriptor: &InstanceDescriptor) -> bool {

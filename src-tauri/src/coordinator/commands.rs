@@ -64,6 +64,28 @@ struct RuntimeOperationLease {
 }
 
 impl RuntimeOperationCoordinator {
+  pub(crate) fn try_launch_admission(identity_root: &Path) -> Result<Option<File>, String> {
+    let path = identity_root.join("runtime").join("operation.lock");
+    if let Some(parent) = path.parent() {
+      fs::create_dir_all(parent)
+        .map_err(|error| format!("Unable to create runtime operation directory: {error}"))?;
+    }
+    let file = OpenOptions::new()
+      .read(true)
+      .write(true)
+      .create(true)
+      .truncate(false)
+      .open(path)
+      .map_err(|error| format!("Unable to open runtime operation lock: {error}"))?;
+    match FileExt::try_lock(&file) {
+      Ok(()) => Ok(Some(file)),
+      Err(TryLockError::WouldBlock) => Ok(None),
+      Err(TryLockError::Error(error)) => {
+        Err(format!("Unable to lock the runtime operation: {error}"))
+      }
+    }
+  }
+
   pub fn require_idle(&self) -> Result<(), String> {
     if self
       .lease
@@ -87,27 +109,8 @@ impl RuntimeOperationCoordinator {
         Err("Another identity-wide PLVS operation is already running.".to_string())
       };
     }
-    let path = identity_root.join("runtime").join("operation.lock");
-    if let Some(parent) = path.parent() {
-      fs::create_dir_all(parent)
-        .map_err(|error| format!("Unable to create runtime operation directory: {error}"))?;
-    }
-    let file = OpenOptions::new()
-      .read(true)
-      .write(true)
-      .create(true)
-      .truncate(false)
-      .open(path)
-      .map_err(|error| format!("Unable to open runtime operation lock: {error}"))?;
-    match FileExt::try_lock(&file) {
-      Ok(()) => {}
-      Err(TryLockError::WouldBlock) => {
-        return Err("Another identity-wide PLVS operation is already running.".to_string())
-      }
-      Err(TryLockError::Error(error)) => {
-        return Err(format!("Unable to lock the runtime operation: {error}"))
-      }
-    }
+    let file = Self::try_launch_admission(identity_root)?
+      .ok_or_else(|| "Another identity-wide PLVS operation is already running.".to_string())?;
     *lease = Some(RuntimeOperationLease {
       operation_id: operation_id.to_string(),
       file,
@@ -760,6 +763,9 @@ mod tests {
     let _ = fs::remove_dir_all(&root);
     let operations = RuntimeOperationCoordinator::default();
     operations.begin(&root, "operation-a").unwrap();
+    assert!(RuntimeOperationCoordinator::try_launch_admission(&root)
+      .unwrap()
+      .is_none());
     assert!(operations.require_idle().is_err());
     operations.finish("operation-a").unwrap();
     assert!(operations.require_idle().is_ok());

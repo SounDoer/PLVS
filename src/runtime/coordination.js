@@ -413,7 +413,7 @@ export async function abortGlobalOperation(operation) {
 
 export async function commitGlobalOperation(
   operation,
-  { beforeCommit = () => {}, onPeersClosing = () => {} } = {}
+  { beforeCommit = () => {}, onPeersClosing = () => {}, holdUntilExit = false } = {}
 ) {
   await flushPersistence();
   assertLocalCommitReady();
@@ -431,7 +431,7 @@ export async function commitGlobalOperation(
     const failed = acknowledgements.find((ack) => ack.outcome !== "completed");
     if (failed) throw new Error(failed.detail ?? "Another PLVS workbench could not close.");
     assertLocalCommitReady();
-    await invoke("runtime_finish_operation", { operationId: operation.id });
+    if (!holdUntilExit) await invoke("runtime_finish_operation", { operationId: operation.id });
   } finally {
     if (peersMayClose) onPeersClosing();
   }
@@ -460,7 +460,10 @@ export async function quitAllInstances() {
 export async function quitPreparedInstances(operation) {
   try {
     assertLocalQuitAllowed();
-    await commitGlobalOperation(operation, { beforeCommit: assertLocalQuitAllowed });
+    await commitGlobalOperation(operation, {
+      beforeCommit: assertLocalQuitAllowed,
+      holdUntilExit: true,
+    });
     assertLocalQuitAllowed();
     assertLocalCommitReady();
     await exit(0);

@@ -1,8 +1,19 @@
-use std::path::{Path, PathBuf};
+use std::{
+  fs,
+  io::ErrorKind,
+  path::{Path, PathBuf},
+};
 
+use atomic_write_file::AtomicWriteFile;
 use rusqlite::TransactionBehavior;
 
 use super::{LibraryRepository, WorkspacePersistenceSession, WorkspaceStore};
+
+fn deferred_quits_directory(identity_root: &Path) -> PathBuf {
+  identity_root
+    .join("runtime")
+    .join("deferred-workbench-quits")
+}
 
 #[derive(Debug, Clone)]
 pub struct WorkspaceCatalog {
@@ -11,6 +22,53 @@ pub struct WorkspaceCatalog {
 }
 
 impl WorkspaceCatalog {
+  /// Records a committed native exit when the shared Library is temporarily unable to retire it.
+  pub(crate) fn defer_quit(
+    identity_root: &Path,
+    workspace_id: &str,
+    ready_peers: &[String],
+  ) -> Result<(), String> {
+    if ready_peers.is_empty() {
+      return Ok(());
+    }
+    WorkspaceStore::open(identity_root, workspace_id)?;
+    let directory = deferred_quits_directory(identity_root);
+    fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    let mut file = AtomicWriteFile::open(directory.join(format!("{workspace_id}.json")))
+      .map_err(|error| error.to_string())?;
+    serde_json::to_writer(&mut file, ready_peers).map_err(|error| error.to_string())?;
+    file.commit().map_err(|error| error.to_string())
+  }
+
+  /// Startup holds the lifecycle lock. The peer snapshot came from the native quit and still
+  /// has to match a saved Workspace before it can authorize retirement.
+  pub(crate) fn retry_deferred_quits(&self) -> Result<(), String> {
+    let entries = match fs::read_dir(deferred_quits_directory(&self.identity_root)) {
+      Ok(entries) => entries,
+      Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+      Err(error) => return Err(error.to_string()),
+    };
+    for entry in entries {
+      let path = entry.map_err(|error| error.to_string())?.path();
+      if path.extension().and_then(|extension| extension.to_str()) != Some("json") {
+        continue;
+      }
+      let workspace_id = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .ok_or_else(|| "Invalid deferred Workbench quit filename.".to_string())?;
+      WorkspaceStore::open(&self.identity_root, workspace_id)?;
+      let peers: Vec<String> =
+        serde_json::from_reader(fs::File::open(&path).map_err(|error| error.to_string())?)
+          .map_err(|error| error.to_string())?;
+      self.retire_after_exit(workspace_id, |saved| {
+        Ok(peers.iter().any(|peer| saved.contains(peer)))
+      })?;
+      fs::remove_file(path).map_err(|error| error.to_string())?;
+    }
+    Ok(())
+  }
+
   pub fn open(identity_root: &Path) -> Result<Self, String> {
     let repository = LibraryRepository::open(identity_root).map_err(|error| error.to_string())?;
     Ok(Self {
@@ -309,5 +367,22 @@ mod tests {
       .map(|entry| entry.unwrap().file_name().into_string().unwrap())
       .collect::<Vec<_>>();
     assert_eq!(directories, [remaining]);
+  }
+
+  #[test]
+  fn startup_retries_an_exit_that_could_not_update_the_catalog() {
+    let root = tempfile::tempdir().unwrap();
+    let catalog = WorkspaceCatalog::open(root.path()).unwrap();
+    let (quitting, _) = catalog.allocate_blank_workbench().unwrap();
+    let (remaining, _) = catalog.allocate_blank_workbench().unwrap();
+    WorkspaceCatalog::defer_quit(root.path(), &quitting, std::slice::from_ref(&remaining)).unwrap();
+    drop(catalog);
+
+    let catalog = WorkspaceCatalog::open(root.path()).unwrap();
+    catalog.retry_deferred_quits().unwrap();
+    catalog.clean_retired_workspaces().unwrap();
+    catalog.retry_deferred_quits().unwrap();
+    assert_eq!(catalog.restore_set().unwrap(), [remaining]);
+    assert!(!root.path().join("workspaces").join(quitting).exists());
   }
 }

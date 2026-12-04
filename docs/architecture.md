@@ -85,8 +85,11 @@ in the saved restore set and the coordinator opens the rest. Legacy Workspace ID
 upgrade. An individual quit retires a Workspace only at native exit and only while another live
 Workspace remains in the restore set. Retirement commits the restore-set removal and queues
 disk cleanup together. The Workspace lifecycle lock serializes startup registration with
-retirement and cleanup. A failed cleanup is retried on launch, and pre-existing untracked
-directories stay outside this cleanup queue.
+retirement and cleanup. A peer must have published its running Workbench state before it
+qualifies for retirement. Native exit records deferred retirement if the Library cannot write;
+startup retries it and any pending disk cleanup. Pre-existing untracked directories stay
+outside this queue. Restore launches are tied to their coordinator generation, and Quit PLVS
+holds the identity-wide operation lock until exit to keep startup retries from reopening peers.
 
 On macOS, LaunchServices sends a reopen event to the running application instead of starting a
 second process. A reopen with a visible workbench spawns an ordinary additional process; when all
