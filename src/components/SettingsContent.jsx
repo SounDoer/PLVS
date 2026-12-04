@@ -300,11 +300,6 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
               {status.label}
             </span>
           </SettingsRow>
-          {status.detail ? (
-            <div className="px-2 text-right text-[length:var(--ui-fs-axis)] text-muted-foreground">
-              {status.detail}
-            </div>
-          ) : null}
           {screen && (ownStatus || driverInstanceId) ? (
             <>
               <SettingsRow label="Screen">
@@ -325,6 +320,16 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
                 </div>
               ) : null}
             </>
+          ) : null}
+          {status.detail ? (
+            <div
+              className={cn(
+                "px-2 text-[length:var(--ui-fs-axis)] text-muted-foreground",
+                status.id === "connected" ? "text-left" : "text-right"
+              )}
+            >
+              {status.detail}
+            </div>
           ) : null}
           {standIn ? (
             <div className="px-2 text-right text-[length:var(--ui-fs-axis)] text-muted-foreground">
