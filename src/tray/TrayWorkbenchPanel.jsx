@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ChevronDown, ChevronRight, ChevronUp } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, ChevronUp } from "lucide-react";
 import { MenuRow } from "../components/ui/row.jsx";
 import { NamedOptionContent } from "../components/NamedOptionContent.jsx";
 import { SourceGroupHeading, SourceOptionContent } from "../components/SourceOptionContent.jsx";
@@ -38,8 +38,8 @@ const PICKER_OPEN_DELAY_MS = 200;
 const PICKER_CLOSE_DELAY_MS = 350;
 const initialBounds = { left: 0, top: 0, width: "var(--ui-surface-compact-w)", height: "100dvh" };
 
-/** @param {{ item: TrayPanelItem, named?: boolean, onAction: (item: TrayPanelItem) => void }} props */
-function ChoiceRow({ item, named, onAction }) {
+/** @param {{ item: TrayPanelItem, named?: boolean, checkmark?: boolean, onAction: (item: TrayPanelItem) => void }} props */
+function ChoiceRow({ item, named, checkmark, onAction }) {
   const choice = item.kind === "check";
   const selected = Boolean(item.checked);
   const primary = item.display?.primary ?? item.text;
@@ -51,7 +51,17 @@ function ChoiceRow({ item, named, onAction }) {
       disabled={item.enabled === false}
       onClick={() => onAction(item)}
     >
-      {choice ? (
+      {checkmark ? (
+        <>
+          <span className="min-w-0 flex-1 truncate">{primary}</span>
+          {choice && (
+            <Check
+              aria-hidden="true"
+              className={cn("size-[1em] shrink-0", !selected && "invisible")}
+            />
+          )}
+        </>
+      ) : choice ? (
         named ? (
           <NamedOptionContent
             text={item.display?.modified ? `${primary} *` : primary}
@@ -111,6 +121,7 @@ function SourceGroup({ item, open, toggle, onAction }) {
  *   pickerKey?: string,
  *   groupKeys?: string[],
  *   namedChoices?: boolean,
+ *   checkmarkChoices?: boolean,
  *   onToggleGroup?: (key: string, event: React.MouseEvent<HTMLButtonElement>) => void,
  *   onToggleBranch?: (key: string) => void,
  *   onOpenPicker?: (key: string, byKeyboard: boolean) => void,
@@ -124,6 +135,7 @@ function TrayRows({
   pickerKey,
   groupKeys,
   namedChoices,
+  checkmarkChoices,
   onToggleGroup,
   onToggleBranch,
   onOpenPicker,
@@ -152,7 +164,12 @@ function TrayRows({
         if (item.kind !== "submenu") {
           return (
             <li key={item.key}>
-              <ChoiceRow item={item} named={namedChoices} onAction={onAction} />
+              <ChoiceRow
+                item={item}
+                named={namedChoices}
+                checkmark={checkmarkChoices}
+                onAction={onAction}
+              />
             </li>
           );
         }
@@ -686,6 +703,7 @@ export function TrayWorkbenchPanel() {
               items={shownPicker.items ?? []}
               groupKeys={placement?.groupKeys}
               namedChoices={shownPicker.pageTitle !== "Source"}
+              checkmarkChoices={shownPicker.pageTitle === "Hardware Display"}
               onToggleGroup={(key, event) => {
                 if (!layoutReady) return;
                 cancelPickerHover();
@@ -730,6 +748,7 @@ export function TrayWorkbenchPanel() {
               items={picker.items ?? []}
               groupKeys={groupKeys}
               namedChoices={!sourcePicker}
+              checkmarkChoices={picker.pageTitle === "Hardware Display"}
               onAction={request}
             />
           </div>

@@ -676,9 +676,11 @@ for recovery or relaunch. The screen returns to it when it runs again. If you ch
 **Quit Workbench** to remove that Workbench, the display switches to the Main Workbench and
 forgets the old choice. A new Workbench with the same name is a separate choice.
 
-The Tray offers the same: **Hardware Display** turns the screen on or off and shows its status, and
-with several Workbenches each one's controls include **Show on Hardware Display**, marked on the
-Workbench the screen shows.
+Open **Hardware Display** in the Tray to **Enable** or **Disable** it. On a connected display that
+supports screen power, use **Turn Screen Off** or **Wake Screen** directly below it. When several
+Workbenches are running and Hardware Display is enabled, choose one from the same menu. A checkmark
+identifies the Workbench the display is showing. The menu also reports connection issues such as
+**Reconnecting**.
 
 The setting is shared by every Workbench on this computer. After importing **Complete Setup** on
 another computer, set up its screen under **Hardware Display**.

@@ -80,6 +80,7 @@ vi.mock("./useTaskbarColorScheme.js", () => ({ useTaskbarColorScheme: vi.fn(() =
 
 import { closeTrayIcon, PLVS_TRAY_ID } from "../lib/trayIconLifecycle.js";
 import { useTray } from "./useTray.js";
+import { readHardwareDisplay, updateHardwareDisplay } from "../deviceLink/hardwareDisplayStore.js";
 import { TrayIcon } from "@tauri-apps/api/tray";
 import { Image } from "@tauri-apps/api/image";
 import { Menu, MenuItem, CheckMenuItem, Submenu } from "@tauri-apps/api/menu";
@@ -669,7 +670,6 @@ describe("useTray", () => {
       "Source: Output · Automatic",
       "Preset: Editing…",
       "Settings…",
-      "Show on Hardware Display",
       "Quit Workbench",
     ]);
     expect(owner.items.map((item) => item.text).filter(Boolean)).toEqual([
@@ -679,10 +679,60 @@ describe("useTray", () => {
       "Source: Output · Automatic",
       "Preset: None",
       "Settings…",
-      "Show on Hardware Display",
       "Quit Workbench",
     ]);
     expect(menuItemOptions().some((item) => item.text.startsWith("Workbench:"))).toBe(false);
+  });
+
+  it("groups screen power and Workbench selection under Hardware Display", async () => {
+    const previous = readHardwareDisplay();
+    window.__PLVS_INITIAL_STATE__ = { instanceId: "owner", workspaceId: "owner-space" };
+    updateHardwareDisplay({ enabled: true, workbenchId: "peer-space" });
+    const peer = {
+      instanceId: "peer",
+      workspaceId: "peer-space",
+      displayName: "Peer",
+      trayState: {
+        hardwareDisplay: {
+          id: "connected",
+          label: "Connected",
+          display: { id: "board" },
+          screen: { on: true, connectionId: 42 },
+        },
+      },
+    };
+    invoke.mockResolvedValue([
+      { instanceId: "owner", workspaceId: "owner-space", displayName: "Owner" },
+      peer,
+    ]);
+    const { unmount } = renderHook(() => useTray(defaultProps));
+    try {
+      await act(async () => {});
+      const menu = findText(submenuOptions(), "Hardware Display");
+      expect(menu.items.map(({ text }) => text).filter(Boolean)).toEqual([
+        "Disable",
+        "Turn Screen Off",
+        "Owner",
+        "Peer",
+      ]);
+      expect(findText(menu.items, "Disable").checked).toBeUndefined();
+      expect(findText(menu.items, "Owner").checked).toBe(false);
+      expect(findText(menu.items, "Peer").checked).toBe(true);
+      await act(async () => findText(menu.items, "Turn Screen Off").action());
+      expect(coordination.issue).toHaveBeenCalledWith(
+        "peer",
+        "setDeviceScreenOn",
+        '{"displayId":"board","connectionId":42,"on":false}'
+      );
+      await act(async () => findText(menu.items, "Owner").action());
+      expect(readHardwareDisplay().workbenchId).toBe("owner-space");
+      await act(async () => findText(menu.items, "Disable").action());
+      expect(menu.items.map(({ text }) => text)).toEqual(["Enable"]);
+      expect(findText(menu.items, "Enable").checked).toBeUndefined();
+    } finally {
+      unmount();
+      updateHardwareDisplay(previous);
+    }
   });
 
   it("locates the selected workbench independently of its Show or Hide action", async () => {
@@ -782,7 +832,6 @@ describe("useTray", () => {
       "Source: Output · Automatic",
       "Preset: Editing…",
       "Settings…",
-      "Show on Hardware Display",
       "Quit Workbench",
     ]);
     const source = peer.items.find(({ key }) => key === "workbench:peer:source");

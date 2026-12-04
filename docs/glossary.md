@@ -102,7 +102,6 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | MCP Setup                  | The Agent Control entry a chat app needs to use PLVS through MCP, shown for copying                 | MCP 设置           | connector, plugin           |
 | Hardware Display           | The experimental metering screen PLVS drives over USB, and the Settings section that turns it on    | 硬件显示屏         | device, monitor, screen     |
 | Device                     | The selector in Hardware Display Settings for the connected or remembered USB display               | 设备               | Display                     |
-| Show on Hardware Display   | The Tray action that makes a Workbench the one the Hardware Display shows                           | 在硬件显示屏上显示 |                             |
 | View Update                | The Settings action that opens the available or downloaded update's details                         | 查看更新           |                             |
 | View Update Details        | Opens the release notes, download progress and installation for an update                           | 查看更新详情       |                             |
 | What’s New                 | Update details heading showing the release notes range                                              | 更新内容           |                             |

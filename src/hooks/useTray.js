@@ -24,6 +24,7 @@ import {
 } from "../lib/trayIconLifecycle.js";
 import { useCoordinatorRole } from "../lib/runtimeRole.js";
 import { hardwareDisplayOverview } from "../deviceLink/hardwareDisplay.js";
+import { requestScreenPower } from "../deviceLink/screenPower.js";
 import { ownWorkspaceId, updateHardwareDisplay } from "../deviceLink/hardwareDisplayStore.js";
 import { useHardwareDisplaySetting } from "../deviceLink/useHardwareDisplay.js";
 import { useTaskbarColorScheme } from "./useTaskbarColorScheme.js";
@@ -277,42 +278,53 @@ function peerInputs(instance, cfg) {
   };
 }
 
-/**
- * Hardware Display in the Tray: the switch with its status, and, with several Workbenches, which
- * one the display shows. The Workbench marked is the one shown: the chosen one, or the Main
- * Workbench standing in while it is not running.
- */
-function hardwareDisplayDefinition(cfg) {
+/** @returns {import("../lib/nativeTrayMenu.js").TrayMenuDefinition | null} */
+function hardwareDisplayDefinition(cfg, ownerId) {
   const setting = cfg.hardwareDisplay;
   if (!setting) return null;
-  const status = setting.enabled ? cfg.hardwareDisplayStatus?.label : null;
-  return {
-    ...menuItem(
-      "app:hardware-display",
-      status ? `Hardware Display (${status})` : "Hardware Display",
-      cfg.onToggleHardwareDisplay
-    ),
-    kind: "check",
-    checked: setting.enabled,
-    display: { primary: "Hardware Display", secondary: status ?? undefined },
-  };
-}
 
-/** The Workbench the display shows, for the Tray's marks. */
-function shownWorkspaceId(cfg) {
-  const setting = cfg.hardwareDisplay;
-  if (!setting?.enabled) return null;
-  const chosenRunning = cfg.instances.some(
-    (instance) => instance.workspaceId === setting.workbenchId
-  );
-  if (chosenRunning) return setting.workbenchId;
-  return cfg.instances.find((instance) => instance.trayState?.hardwareDisplay)?.workspaceId ?? null;
+  const key = "app:hardware-display";
+  const { status, drivingWorkbench } = hardwareDisplayOverview(setting, cfg.instances);
+  const driver = drivingWorkbench
+    ? cfg.instances.find((instance) => instance.workspaceId === drivingWorkbench.workspaceId)
+    : null;
+  /** @type {import("../lib/nativeTrayMenu.js").TrayMenuDefinition[]} */
+  const items = [
+    menuItem(`${key}:enabled`, setting.enabled ? "Disable" : "Enable", cfg.onToggleHardwareDisplay),
+  ];
+  const screen = status.screen;
+  const displayId = status.display?.id;
+  if (driver && screen && displayId) {
+    const on = !screen.on;
+    const request = { displayId, connectionId: screen.connectionId, on };
+    items.push(
+      menuItem(`${key}:screen-${on ? "wake" : "off"}`, on ? "Wake Screen" : "Turn Screen Off", () =>
+        cfg.onSetScreenPower(request, driver.instanceId === ownerId ? null : driver.instanceId)
+      )
+    );
+  }
+  if (setting.enabled && cfg.instances.length > 1) {
+    items.push(separator(`${key}:workbench-separator`));
+    for (const instance of cfg.instances) {
+      items.push({
+        ...menuItem(`${key}:workbench:${instance.instanceId}`, instance.displayName, () =>
+          cfg.onShowOnHardwareDisplay(instance)
+        ),
+        kind: "check",
+        checked: status.id === "connected" && instance.instanceId === driver?.instanceId,
+      });
+    }
+  }
+  if (setting.enabled && status.id !== "connected") {
+    items.push(separator(`${key}:status-separator`));
+    items.push(menuItem(`${key}:status`, status.label, null, false));
+  }
+  return { key, kind: "submenu", text: "Hardware Display", items };
 }
 
 function menuDefinitions(cfg) {
   const ownerId = window.__PLVS_INITIAL_STATE__?.instanceId ?? "local";
   const multi = cfg.instances.length > 1;
-  const shown = shownWorkspaceId(cfg);
   const items = multi
     ? cfg.instances.map((instance) => {
         const local = instance.instanceId === ownerId;
@@ -351,16 +363,6 @@ function menuDefinitions(cfg) {
               },
               prefix
             ),
-            {
-              ...menuItem(
-                `${prefix}:hardware-display`,
-                "Show on Hardware Display",
-                () => cfg.onShowOnHardwareDisplay?.(instance),
-                cfg.hardwareDisplay?.enabled === true
-              ),
-              kind: "check",
-              checked: shown !== null && instance.workspaceId === shown,
-            },
             separator(`${prefix}:quit-separator`),
             menuItem(
               `${prefix}:quit`,
@@ -373,7 +375,7 @@ function menuDefinitions(cfg) {
       })
     : workbenchDefinitions(cfg, `workbench:${ownerId}`);
   items.push(separator("app:separator"));
-  const hardwareDisplay = hardwareDisplayDefinition(cfg);
+  const hardwareDisplay = hardwareDisplayDefinition(cfg, ownerId);
   if (hardwareDisplay) items.push(hardwareDisplay);
   items.push(menuItem("app:new-workbench", "New Workbench", cfg.onNewWorkbench, !cfg.updateBusy));
   items.push(separator("app:new-workbench-separator"));
@@ -727,8 +729,6 @@ export function useTray({
     resolvedTheme,
     interfaceSize,
     hardwareDisplay,
-    // Every Workbench's status arrives with its published state, this one's included.
-    hardwareDisplayStatus: hardwareDisplayOverview(hardwareDisplay, instances).status,
   };
   const menuInputsRef = useRef(menuInputs);
   useLayoutEffect(() => {
@@ -915,6 +915,10 @@ export function useTray({
       onOpenUpdate: () => reportNativeAction(stableOpenUpdate),
       onToggleHardwareDisplay: toggleHardwareDisplay,
       onShowOnHardwareDisplay: showOnHardwareDisplay,
+      onSetScreenPower: (request, instanceId) =>
+        inputs.customPanel
+          ? requestScreenPower(request, instanceId)
+          : reportNativeAction(() => requestScreenPower(request, instanceId)),
     }),
     [
       toggleHardwareDisplay,
@@ -1073,7 +1077,6 @@ export function useTray({
     resolvedTheme,
     interfaceSize,
     hardwareDisplay,
-    menuInputs.hardwareDisplayStatus?.label,
   ]);
 
   // Update tray icon when the scheme it sits on changes.

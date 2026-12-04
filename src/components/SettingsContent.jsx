@@ -38,8 +38,8 @@ import { useDropdownNavigation } from "@/uiNavigation/useDropdownNavigation.js";
 import { IconAction } from "@/components/ui/icon-action";
 import { MCP_SETUP_COPY_TARGET } from "../agentControl/settingsSurfaceCatalog.js";
 import { writeClipboardText } from "../ipc/clipboard.js";
-import { setDeviceScreenOn } from "../ipc/deviceLink.js";
-import { failureDetail, issueInstanceCommand } from "../runtime/coordination.js";
+import { requestScreenPower } from "../deviceLink/screenPower.js";
+import { failureDetail } from "../runtime/coordination.js";
 import {
   hardwareDisplayChoices,
   hardwareDisplayWorkbenchChoices,
@@ -200,11 +200,7 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
     setScreenRequest(connectionId);
     setScreenFailure(null);
     try {
-      if (ownStatus) {
-        await setDeviceScreenOn(request);
-      } else {
-        await issueInstanceCommand(driverInstanceId, "setDeviceScreenOn", JSON.stringify(request));
-      }
+      await requestScreenPower(request, ownStatus ? null : driverInstanceId);
     } catch (error) {
       setScreenFailure({ connectionId, detail: failureDetail(error) });
     } finally {

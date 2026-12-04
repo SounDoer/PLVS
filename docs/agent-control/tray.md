@@ -17,7 +17,7 @@ when applicable. If a visible panel is repainting, `tray inspect` briefly waits 
 layout before reporting its generation.
 
 - `tray open` opens the actual Tray panel at the icon. The optional `--item` accepts a Workbench
-  branch, Source, Loudness Profile or Preset picker, or Source group key. The command settles after
+  branch, Hardware Display, Source, Loudness Profile or Preset picker, or Source group key. The command settles after
   that page renders.
   Source navigation remains available during capture transitions. Source choices are disabled until
   the owning Workbench finishes the transition.
