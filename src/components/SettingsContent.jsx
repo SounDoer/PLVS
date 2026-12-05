@@ -40,8 +40,10 @@ import { MCP_SETUP_COPY_TARGET } from "../agentControl/settingsSurfaceCatalog.js
 import { writeClipboardText } from "../ipc/clipboard.js";
 import { requestScreenPower } from "../deviceLink/screenPower.js";
 import {
+  checkDisplayFirmware,
   inspectDisplayFirmware,
   installDisplayFirmware,
+  installOnlineDisplayFirmware,
   onDisplayFirmwareProgress,
 } from "../ipc/deviceLink.js";
 import { pickDisplayFirmwareFile } from "../ipc/fileDialog.js";
@@ -178,16 +180,32 @@ function SettingsDivider() {
 const HARDWARE_DISPLAY_TIP =
   "Experimental. Shows a Workbench's panels on a hardware display connected by USB. Turning it on shows this Workbench; choose another under Workbench.";
 
-function DisplayFirmwareSettings({ status }) {
+export function DisplayFirmwareSettings({ status }) {
   const [candidate, setCandidate] = useState(null);
-  const [working, setWorking] = useState(false);
+  const [working, setWorking] = useState(null);
   const [progress, setProgress] = useState(0);
   const [result, setResult] = useState(null);
+  const [check, setCheck] = useState(null);
   const display = status?.display;
   const connectionId = status?.firmwareUpdate?.connectionId;
+  const offer = check?.connectionId === connectionId ? check?.offer : null;
+
+  async function checkForUpdate() {
+    setWorking("checking");
+    setResult(null);
+    setCheck(null);
+    try {
+      const offer = await checkDisplayFirmware({ displayId: display.id, connectionId });
+      setCheck({ connectionId, offer });
+    } catch (error) {
+      setCheck({ connectionId, offer: { status: "failed", error: failureDetail(error) } });
+    } finally {
+      setWorking(null);
+    }
+  }
 
   async function selectPackage() {
-    setWorking(true);
+    setWorking("opening");
     setResult(null);
     try {
       const path = await pickDisplayFirmwareFile();
@@ -200,55 +218,86 @@ function DisplayFirmwareSettings({ status }) {
     } catch (error) {
       setResult({ error: failureDetail(error) });
     } finally {
-      setWorking(false);
+      setWorking(null);
     }
   }
 
   async function confirm() {
     if (!candidate) return;
     const { path, info, display, connectionId } = candidate;
-    setWorking(true);
+    setWorking(path ? "installing" : "downloading");
+    setResult(null);
     setProgress(0);
     let unlisten;
     try {
       unlisten = await onDisplayFirmwareProgress(([connection, percent]) => {
-        if (connection === connectionId) setProgress(percent);
+        if (connection === connectionId) {
+          setWorking("installing");
+          setProgress(percent);
+        }
       });
-      await installDisplayFirmware({
-        path,
-        fingerprint: info.fingerprint,
-        displayId: display.id,
-        connectionId,
-      });
+      const device = { displayId: display.id, connectionId };
+      if (path) await installDisplayFirmware({ ...device, path, fingerprint: info.fingerprint });
+      else await installOnlineDisplayFirmware({ ...device, id: info.id });
+      setCheck(null);
       setResult({ message: `Firmware ${info.version} Installed` });
     } catch (error) {
       setResult({ error: failureDetail(error) });
     } finally {
       unlisten?.();
-      setWorking(false);
+      setWorking(null);
     }
   }
 
   if (!connectionId && !working && !result && !candidate) return null;
+  const busyText = {
+    checking: "Checking…",
+    opening: "Opening…",
+    downloading: "Downloading…",
+    installing: progress === 100 ? "Waiting for Display…" : `Updating ${progress}%`,
+  };
+  const offerText = {
+    available: `v${offer?.version} Available`,
+    upToDate: "Up to Date",
+    noRelease: "No Update Published",
+    requiresPlvs: `Requires PLVS ${offer?.minimumPlvs}`,
+  };
+  const error = result?.error ?? offer?.error;
+  const message = busyText[working] ?? error ?? result?.message ?? offerText[offer?.status];
   return (
-    <SettingsRow label="Firmware">
-      {working || result ? (
-        <span
-          role={result?.error ? "alert" : "status"}
-          className={result?.error ? "text-destructive" : undefined}
+    <>
+      <SettingsRow label="Firmware">
+        {message ? (
+          <span
+            role={error && !working ? "alert" : "status"}
+            className={error && !working ? "text-destructive" : undefined}
+          >
+            {message}
+          </span>
+        ) : null}
+        <Button
+          variant="ghost"
+          disabled={!!working || !connectionId}
+          onClick={
+            offer?.status === "available"
+              ? () => setCandidate({ info: { ...offer, signed: true }, display, connectionId })
+              : checkForUpdate
+          }
         >
-          {result?.error ??
-            result?.message ??
-            (progress === 100
-              ? "Waiting for Display…"
-              : progress
-                ? `Updating ${progress}%`
-                : "Preparing…")}
-        </span>
+          {offer?.status === "available"
+            ? "View Update"
+            : offer?.status === "failed"
+              ? "Try Again"
+              : "Check"}
+        </Button>
+      </SettingsRow>
+      {connectionId ? (
+        <SettingsRow>
+          <Button variant="ghost" disabled={!!working} onClick={selectPackage}>
+            Install from File…
+          </Button>
+        </SettingsRow>
       ) : null}
-      <Button variant="ghost" disabled={working || !connectionId} onClick={selectPackage}>
-        Install from File…
-      </Button>
       <ConfirmDialog
         open={candidate !== null}
         onOpenChange={(open) => {
@@ -257,13 +306,13 @@ function DisplayFirmwareSettings({ status }) {
         title="Install Display Firmware?"
         description={
           candidate
-            ? `${displayModelName(candidate.info.model)} will update from ${candidate.display.firmware} to ${candidate.info.version}. Keep the USB cable connected until the display restarts.${candidate.info.signed ? "" : " This is an unsigned development package."}`
+            ? `${displayModelName(candidate.info.model)} will update from ${candidate.display.firmware} to ${candidate.info.version}. Keep the USB cable connected until the display restarts.${candidate.info.notes ? ` ${candidate.info.notes}` : ""}${candidate.info.signed ? "" : " This is an unsigned development package."}`
             : ""
         }
         confirmLabel="Install Firmware"
         onConfirm={confirm}
       />
-    </SettingsRow>
+    </>
   );
 }
 

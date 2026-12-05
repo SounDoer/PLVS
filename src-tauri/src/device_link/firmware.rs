@@ -12,20 +12,37 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter, State};
 
+use super::firmware_catalog::{Candidate, Feed, Offer};
 use super::link::{Command, LinkEvent};
 use super::message::int_map;
 use super::{DeviceLinkState, LinkStatus};
 
 const MAX_IMAGE_BYTES: usize = 3 * 1024 * 1024;
-const MAX_PACKAGE_BYTES: usize = 5 * 1024 * 1024;
+pub(super) const MAX_PACKAGE_BYTES: usize = 5 * 1024 * 1024;
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(3);
 const RESTART_TIMEOUT: Duration = Duration::from_secs(20);
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct FilePackage {
-  payload: String,
-  signature: Option<String>,
+pub(super) struct SignedContent {
+  pub payload: String,
+  pub signature: Option<String>,
+}
+
+impl SignedContent {
+  pub(super) fn verify(&self, key: &PublicKey) -> Result<(), String> {
+    let signature = self
+      .signature
+      .as_deref()
+      .ok_or("The firmware file is unsigned.")?;
+    key
+      .verify(
+        self.payload.as_bytes(),
+        &Signature::decode(signature).map_err(|e| e.to_string())?,
+        false,
+      )
+      .map_err(|e| format!("The firmware signature could not be verified: {e}"))
+  }
 }
 
 #[derive(Deserialize)]
@@ -52,13 +69,17 @@ struct Package {
   digest: Vec<u8>,
 }
 
-fn release_key() -> Result<PublicKey, String> {
+pub(super) fn release_key() -> Result<PublicKey, String> {
   let config: serde_json::Value =
     serde_json::from_str(include_str!("../../tauri.conf.json")).map_err(|e| e.to_string())?;
   let encoded = config["plugins"]["updater"]["pubkey"]
     .as_str()
     .ok_or("The firmware signing key is unavailable.")?;
-  let bytes = STANDARD.decode(encoded).map_err(|e| e.to_string())?;
+  decode_public_key(encoded)
+}
+
+pub(super) fn decode_public_key(encoded: &str) -> Result<PublicKey, String> {
+  let bytes = STANDARD.decode(encoded.trim()).map_err(|e| e.to_string())?;
   let text = std::str::from_utf8(&bytes).map_err(|e| e.to_string())?;
   PublicKey::decode(text).map_err(|e| e.to_string())
 }
@@ -73,19 +94,24 @@ fn load(path: &str) -> Result<Package, String> {
     .take(MAX_PACKAGE_BYTES as u64 + 1)
     .read_to_end(&mut bytes)
     .map_err(|e| e.to_string())?;
+  decode_package(&bytes, None, cfg!(feature = "dev-identity"))
+}
+
+fn decode_package(
+  bytes: &[u8],
+  key: Option<&PublicKey>,
+  allow_unsigned: bool,
+) -> Result<Package, String> {
   if bytes.len() > MAX_PACKAGE_BYTES {
     return Err("The firmware package is too large.".into());
   }
-  let file: FilePackage = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-  if let Some(signature) = &file.signature {
-    release_key()?
-      .verify(
-        file.payload.as_bytes(),
-        &Signature::decode(signature).map_err(|e| e.to_string())?,
-        false,
-      )
-      .map_err(|e| format!("The firmware signature could not be verified: {e}"))?;
-  } else if !cfg!(feature = "dev-identity") {
+  let file: SignedContent = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+  if file.signature.is_some() {
+    match key {
+      Some(key) => file.verify(key)?,
+      None => file.verify(&release_key()?)?,
+    }
+  } else if !allow_unsigned {
     return Err("The firmware package is unsigned.".into());
   }
   let payload: Payload = serde_json::from_str(&file.payload).map_err(|e| e.to_string())?;
@@ -105,7 +131,7 @@ fn load(path: &str) -> Result<Package, String> {
     info: PackageInfo {
       model: payload.model,
       version: payload.version,
-      fingerprint: STANDARD.encode(Sha256::digest(&bytes)),
+      fingerprint: STANDARD.encode(Sha256::digest(bytes)),
       signed: file.signature.is_some(),
     },
     digest: Sha256::digest(&image).to_vec(),
@@ -231,6 +257,108 @@ pub async fn device_firmware_install(
   display_id: String,
   connection_id: u64,
 ) -> Result<(), String> {
+  let package = tauri::async_runtime::spawn_blocking(move || load(&path))
+    .await
+    .map_err(|error| error.to_string())??;
+  if package.info.fingerprint != fingerprint {
+    return Err("The package changed. Select it again.".into());
+  }
+  install(app, &state, package, display_id, connection_id).await
+}
+
+fn observed_display(
+  state: &DeviceLinkState,
+  display_id: &str,
+  connection_id: u64,
+) -> Result<super::message::Hello, String> {
+  let current = state
+    .status
+    .current
+    .lock()
+    .map_err(|error| error.to_string())?;
+  match &current.event {
+    Some(LinkEvent::Connected {
+      connection_id: observed,
+      hello,
+      ..
+    }) if *observed == connection_id
+      && hello.device_id == display_id
+      && hello.firmware_chunk_bytes.is_some() =>
+    {
+      Ok(hello.clone())
+    }
+    _ => Err("The Hardware Display connection changed or does not support updates.".into()),
+  }
+}
+
+#[tauri::command]
+pub async fn device_firmware_check(
+  state: State<'_, DeviceLinkState>,
+  display_id: String,
+  connection_id: u64,
+) -> Result<Offer, String> {
+  let hello = observed_display(&state, &display_id, connection_id)?;
+  let (offer, candidate) = Feed::configured()?
+    .check(&hello.model, &hello.firmware, connection_id)
+    .await?;
+  observed_display(&state, &display_id, connection_id)?;
+  *state
+    .firmware_candidate
+    .lock()
+    .map_err(|error| error.to_string())? = candidate;
+  Ok(offer)
+}
+
+async fn download(feed: &Feed, candidate: &Candidate) -> Result<Package, String> {
+  let bytes = feed
+    .fetch(candidate.asset.clone(), MAX_PACKAGE_BYTES)
+    .await?;
+  if Sha256::digest(&bytes).as_slice() != candidate.digest {
+    return Err("The firmware download did not match its published checksum.".into());
+  }
+  let package = decode_package(&bytes, Some(&feed.key), false)?;
+  if package.info.model != candidate.model || package.info.version != candidate.version.to_string()
+  {
+    return Err("The downloaded firmware does not match the selected update.".into());
+  }
+  Ok(package)
+}
+
+#[tauri::command]
+pub async fn device_firmware_install_online(
+  app: AppHandle,
+  state: State<'_, DeviceLinkState>,
+  id: String,
+  display_id: String,
+  connection_id: u64,
+) -> Result<(), String> {
+  let hello = observed_display(&state, &display_id, connection_id)?;
+  let candidate = state
+    .firmware_candidate
+    .lock()
+    .map_err(|error| error.to_string())?
+    .as_ref()
+    .filter(|offer| {
+      offer.id() == id && offer.model == hello.model && offer.connection_id == connection_id
+    })
+    .cloned()
+    .ok_or("The available update changed. Check for updates again.")?;
+  let installed =
+    semver::Version::parse(&hello.firmware).map_err(|_| "Invalid current firmware version.")?;
+  if candidate.version <= installed {
+    return Err("The display is already running this version or a newer one.".into());
+  }
+  let package = download(&Feed::configured()?, &candidate).await?;
+  install(app, &state, package, display_id, connection_id).await
+}
+
+async fn install(
+  app: AppHandle,
+  state: &DeviceLinkState,
+  package: Package,
+  display_id: String,
+  connection_id: u64,
+) -> Result<(), String> {
   let commands = state
     .running
     .lock()
@@ -245,10 +373,6 @@ pub async fn device_firmware_install(
     let _guard = reservation
       .try_lock()
       .map_err(|_| "A firmware update is already running.")?;
-    let package = load(&path)?;
-    if package.info.fingerprint != fingerprint {
-      return Err("The package changed. Select it again.".into());
-    }
     let (run, chunk_bytes) = {
       let current = status.current.lock().map_err(|error| error.to_string())?;
       let Some(LinkEvent::Connected {
@@ -315,13 +439,10 @@ mod tests {
     release_key().expect("valid PLVS signing key");
   }
 
-  #[test]
+  #[tokio::test]
   #[ignore = "writes a locally prepared package to the explicitly named development board"]
-  fn usb_firmware_package_updates_physical_display() {
+  async fn usb_firmware_package_updates_physical_display() {
     let serial = std::env::var("PLVS_TEST_FIRMWARE_SERIAL").unwrap();
-    let package = load(&std::env::var("PLVS_TEST_FIRMWARE_PACKAGE").unwrap()).unwrap();
-    let version = package.info.version.clone();
-    let model = package.info.model.clone();
     let status = Arc::new(LinkStatus::default());
     struct Capture(
       Arc<LinkStatus>,
@@ -354,10 +475,23 @@ mod tests {
         Box::new(sink),
       );
     });
-    let checked = (|| {
+    let checked = async {
       let (connection, hello) = hello
         .recv_timeout(RESTART_TIMEOUT)
         .map_err(|error| error.to_string())?;
+      let package = if let Ok(path) = std::env::var("PLVS_TEST_FIRMWARE_PACKAGE") {
+        load(&path)?
+      } else {
+        let feed = Feed::configured()?;
+        let (_, candidate) = feed
+          .check(&hello.model, &hello.firmware, connection)
+          .await?;
+        let candidate = candidate.ok_or("The signed catalog did not offer a compatible update.")?;
+        eprintln!("Online catalog offers {}", candidate.version);
+        download(&feed, &candidate).await?
+      };
+      let version = package.info.version.clone();
+      let model = package.info.model.clone();
       if hello.device_id != serial || hello.model != model || hello.firmware == version {
         return Err("The connected board or starting firmware did not match the test.".into());
       }
@@ -372,7 +506,8 @@ mod tests {
       let finish = request(&commands, connection, 3, vec![]);
       eprintln!("Finish acknowledgement: {finish:?}");
       verify_reboot(&status, 0, connection, &serial, &model, &version)
-    })();
+    }
+    .await;
     let _ = commands.send(Command::Stop);
     worker.join().unwrap();
     checked.unwrap();

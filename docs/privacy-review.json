@@ -1,29 +1,19 @@
 {
   "schemaVersion": 1,
-  "reviewedOn": "2026-11-25",
-  "effectiveDate": "2026-11-25",
-  "contentSha256": "858fe98db4df3b355cc31c8ef2d41f6ffe09c0a302e65a40f8857cd1b70effa6",
-  "previousEffectiveDate": "2026-11-22",
+  "reviewedOn": "2026-12-05",
+  "effectiveDate": "2026-12-05",
+  "contentSha256": "bdfefbf77fab8092b97b64b78bb51b4a015dbd0cd2398414c1eee0a21f1a63a7",
+  "previousEffectiveDate": "2026-11-25",
   "dateDecision": "updated",
-  "changeSummary": "Disclose which data the local MCP adapter returns to a connected chat app, what that app may send to its provider, and how PLVS handles the last connected app name and time.",
-  "dateRationale": "November 25, 2026 is the planned first stable availability of local MCP. A chat app can receive measurement and application data through this new opt-in interface.",
-  "scope": "Review of desktop data handling from v0.26.4 (7f3565a6) through 85d60a75 plus the 0.27.0 release documentation and policy.",
+  "changeSummary": "Disclose manual Hardware Display firmware checks and downloads from GitHub.",
+  "dateRationale": "The draft policy now covers requests for board-specific firmware packages from GitHub.",
+  "scope": "Review of the Hardware Display firmware catalog and package download in the PLVS device link.",
   "evidence": [
     {
-      "source": "PLVS: src-tauri/src/cli_mcp.rs, src-tauri/src/cli_mcp/files.rs and docs/user/chat-apps.md",
-      "revision": "v0.26.4..85d60a75",
-      "notes": "The adapter exchanges tool requests and results over local standard input and output, using the existing Agent Control connection and commands. Responses can include measurement data, exported documents and screenshots. Audio inputs and generated recordings remain local. A chat app controls what it sends to its own provider."
-    },
-    {
-      "source": "PLVS: src/agentControl/handlers/mcp.js, src/agentControl/mcpUsage.js and src/components/McpUsageStatus.jsx",
-      "revision": "v0.26.4..85d60a75",
-      "notes": "The chat app name and last-use time are available in Settings from in-memory state. PLVS does not persist this usage status or send it to a remote service."
-    },
-    {
-      "source": "PLVS: src-tauri/src/update_runtime.rs, src-tauri/vendor/tauri-plugin-updater and release-range review of feedback, crash reports and newsletter paths",
-      "revision": "v0.26.4..85d60a75",
-      "notes": "The updater reads the signed Debian entry for Linux dev checks and removes legacy Windows ZIP update support. The existing GitHub feed, consent settings, feedback and crash submission paths, and newsletter service are unchanged."
+      "source": "PLVS: src-tauri/src/device_link/firmware_catalog.rs, src-tauri/src/device_link/firmware.rs, and src/components/SettingsContent.jsx",
+      "revision": "hardware-display following e6efc9bb",
+      "notes": "Check fetches a fixed signed catalog without sending the device serial or model. Only confirmation requests the model-specific asset. Package verification and installation occur locally in memory over USB."
     }
   ],
-  "limitations": "Review covers PLVS source and the local MCP interface. Third-party chat apps determine their provider behavior and retention. The unchanged feedback, crash report and newsletter services were not re-audited."
+  "limitations": "The review covers the firmware update path. Existing desktop update, feedback, crash report, chat app, and newsletter handling were not re-audited."
 }

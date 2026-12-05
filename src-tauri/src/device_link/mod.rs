@@ -11,6 +11,7 @@
 
 mod codec;
 pub mod firmware;
+mod firmware_catalog;
 mod link;
 mod message;
 mod record;
@@ -56,6 +57,7 @@ pub struct DeviceLinkState {
   running: Mutex<Option<Running>>,
   status: Arc<LinkStatus>,
   firmware_update: Arc<Mutex<()>>,
+  firmware_candidate: Mutex<Option<firmware_catalog::Candidate>>,
 }
 
 struct AppSink {

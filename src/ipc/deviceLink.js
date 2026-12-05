@@ -46,6 +46,14 @@ export function installDisplayFirmware(request) {
   return invoke("device_firmware_install", request);
 }
 
+export function checkDisplayFirmware(request) {
+  return invoke("device_firmware_check", request);
+}
+
+export function installOnlineDisplayFirmware(request) {
+  return invoke("device_firmware_install_online", request);
+}
+
 export function onDisplayFirmwareProgress(handler) {
   return listen("device-firmware-progress", ({ payload }) => handler(payload));
 }
