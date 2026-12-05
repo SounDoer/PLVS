@@ -179,6 +179,7 @@ function messages() {
     }),
     buildDeviceVectorscope({
       generation,
+      panelId: "vectorscope",
       panel: 6,
       effectivePanelControls: vectorscope,
       vectorscopeResultsByKey: {

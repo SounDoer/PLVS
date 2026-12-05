@@ -8,7 +8,6 @@ import {
   createSpectrumPeaks,
   quantiseLevels,
   spectrumDeviceControls,
-  trackDeviceSpectrumPeaks,
 } from "./deviceSpectrum.js";
 
 // Four bands an octave apart around the 1 kHz tilt pivot.
@@ -33,7 +32,7 @@ const build = (
   result,
   holds = createSpectrumHolds(),
   generation = 1,
-  { id = 7, panelId = "spectrum" } = {}
+  { id = 7, panelId = "spectrum", trackOnly = false } = {}
 ) =>
   buildDeviceSpectrum({
     generation,
@@ -42,6 +41,7 @@ const build = (
     effectivePanelControls: panelControls,
     spectrumResultsByKey: results(panelControls, result),
     holds,
+    trackOnly,
   });
 
 describe("quantiseLevels", () => {
@@ -100,6 +100,19 @@ describe("buildDeviceSpectrum", () => {
     expect(second.curves.fill).toEqual(quantiseLevels([-50, -40, -70, -80], -96, -12));
     const afterClear = build(hold, { smoothDb: [-90, -40, -90, -90] }, holds, 2);
     expect(afterClear.curves.fill).toEqual(quantiseLevels([-90, -40, -90, -90], -96, -12));
+  });
+
+  it("holds a peak from a displayed frame that was skipped for USB", () => {
+    const holds = createSpectrumHolds();
+    const hold = controls({ spectrumMaxMode: "hold" });
+    const quiet = { smoothDb: [-80, -80, -80, -80] };
+    build(hold, quiet, holds);
+    expect(
+      build(hold, { smoothDb: [-80, -30, -80, -80] }, holds, 1, { trackOnly: true })
+    ).toBeNull();
+    expect(build(hold, quiet, holds).curves.fill).toEqual(
+      quantiseLevels([-80, -30, -80, -80], -96, -12)
+    );
   });
 
   it("starts a fresh hold when another tab takes the same display slot", () => {
@@ -192,24 +205,47 @@ describe("spectrumDeviceControls", () => {
 describe("Peak Labels", () => {
   const smoothDb = [-90, -54, -30, -60];
   const send = (panelControls, frames) => {
-    const peaks = createSpectrumPeaks();
-    let spectrumResultsByKey;
-    for (const frame of frames) {
-      spectrumResultsByKey = results(panelControls, { smoothDb: frame });
-      const input = { panel: 7, effectivePanelControls: panelControls, spectrumResultsByKey };
-      trackDeviceSpectrumPeaks({ ...input, peaks });
-    }
-    return buildDeviceSpectrum({
+    const input = {
       generation: 1,
       panel: 7,
       panelId: "spectrum",
       effectivePanelControls: panelControls,
-      spectrumResultsByKey,
       holds: createSpectrumHolds(),
-      peaks,
+      peaks: createSpectrumPeaks(),
       plot: { width: 400, height: 200 },
+    };
+    for (const frame of frames.slice(0, -1)) {
+      buildDeviceSpectrum({
+        ...input,
+        spectrumResultsByKey: results(panelControls, { smoothDb: frame }),
+        trackOnly: true,
+      });
+    }
+    return buildDeviceSpectrum({
+      ...input,
+      spectrumResultsByKey: results(panelControls, { smoothDb: frames.at(-1) }),
     });
   };
+
+  it("updates labels after zooming the same frozen result", () => {
+    const panelControls = controls({ spectrumPeakLabels: true });
+    const input = {
+      generation: 1,
+      panel: 7,
+      panelId: "spectrum",
+      effectivePanelControls: panelControls,
+      spectrumResultsByKey: results(panelControls, { smoothDb }),
+      holds: createSpectrumHolds(),
+      peaks: createSpectrumPeaks(),
+      plot: { width: 400, height: 200 },
+    };
+    const before = buildDeviceSpectrum(input);
+    expect(before.data.peakText).toHaveLength(1);
+    expect(
+      buildDeviceSpectrum({ ...input, frequencyViewport: { min: 250, max: 600 } }).data.peakText
+    ).toEqual([]);
+    expect(buildDeviceSpectrum(input).data.peakText).toEqual(before.data.peakText);
+  });
 
   it("sends each peak's place, the live level under it and its frequency", () => {
     const sent = send(controls({ spectrumPeakLabels: true }), [smoothDb]);

@@ -64,8 +64,7 @@ export function clearRetiredDisplayWorkbench(workspaceId) {
 }
 
 /**
- * Starts the link for the display with this USB serial number, or for the only possible display
- * when null; restarts it when it runs for another.
+ * Starts the link for this USB serial number. A null selection only searches for candidates.
  * @param {string | null} displayId
  */
 export function startDeviceLink(displayId) {

@@ -165,8 +165,7 @@ export function shortDisplayId(id) {
 
 /**
  * The choices for the Display dropdown: each possible display plugged in, plus the remembered one
- * when it is not. Boards without a serial number cannot be chosen; they are taken only as the one
- * display present.
+ * when it is not. Boards without a serial number cannot be chosen.
  * @param {HardwareDisplaySetting} setting
  * @param {{ id: string | null, port: string }[] | null} candidates
  */
@@ -223,12 +222,12 @@ export function describeHardwareDisplayStatus(enabled, info) {
             label: "Not Found",
             detail: "The chosen display is not connected.",
           };
-        case "several":
+        case "chooseDisplay":
           return {
             ...none,
             id: "chooseDisplay",
             label: "Choose a Display",
-            detail: "Several possible displays are connected.",
+            detail: "Select your display under Device.",
           };
         case "inUse":
           return {

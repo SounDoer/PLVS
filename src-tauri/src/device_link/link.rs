@@ -20,9 +20,8 @@ use super::codec::{frame, FrameReader, MAX_FRAME};
 use super::message::{self, kind, Outgoing};
 use super::record::Recorder;
 
-/// Espressif's USB Serial/JTAG identity, shared by every ESP32-S3 using native USB. Opening a port
-/// resets the board, so the link never opens a port to find out what it is: it selects by USB
-/// serial number when one is configured, and otherwise only when exactly one such device exists.
+/// Espressif's USB Serial/JTAG identity, shared by every ESP32-S3 using native USB. It is useful
+/// for listing candidates only. Opening a port requires the user's chosen USB serial number.
 const ESPRESSIF_VID: u16 = 0x303A;
 const USB_SERIAL_JTAG_PID: u16 = 0x1001;
 
@@ -135,8 +134,8 @@ pub enum SearchCode {
   NoDisplay,
   /// The chosen display is not plugged in.
   NotFound,
-  /// Several possible displays and none chosen: the link opens none of them.
-  Several,
+  /// A selectable USB candidate is present, but none has been chosen.
+  ChooseDisplay,
   /// Another process holds the port: another PLVS window, or another app.
   InUse,
   OpenFailed,
@@ -180,36 +179,35 @@ pub fn candidates() -> Result<Vec<Candidate>, String> {
   )
 }
 
-/// The port of the chosen display, or of the only possible one when none is chosen.
+/// Finds the chosen serial without opening ports to identify them.
 fn choose(candidates: Vec<Candidate>, serial: Option<&str>) -> Result<Port, (SearchCode, String)> {
-  let chosen = match serial {
-    Some(wanted) => candidates
-      .into_iter()
-      .find(|c| c.id.as_deref() == Some(wanted))
-      .ok_or_else(|| (SearchCode::NotFound, format!("display {wanted} not found")))?,
-    None => match candidates.len() {
-      0 => return Err((SearchCode::NoDisplay, "no display connected".into())),
-      1 => candidates.into_iter().next().unwrap(),
-      n => {
-        return Err((
-          SearchCode::Several,
-          format!("{n} possible displays; choose one"),
-        ))
-      }
-    },
-  };
-  let serial = chosen
-    .id
-    .filter(|id| !id.trim().is_empty())
-    .ok_or_else(|| {
+  let Some(serial) = serial.filter(|id| !id.trim().is_empty()) else {
+    return Err(if candidates.is_empty() {
+      (SearchCode::NoDisplay, "no display connected".into())
+    } else if candidates.iter().any(|candidate| {
+      candidate
+        .id
+        .as_ref()
+        .is_some_and(|id| !id.trim().is_empty())
+    }) {
+      (
+        SearchCode::ChooseDisplay,
+        "choose a display in Settings".into(),
+      )
+    } else {
       (
         SearchCode::OpenFailed,
-        "the USB serial port did not report a Hardware Display serial number".into(),
+        "the USB devices did not report a serial number".into(),
       )
-    })?;
+    });
+  };
+  let chosen = candidates
+    .into_iter()
+    .find(|candidate| candidate.id.as_deref() == Some(serial))
+    .ok_or_else(|| (SearchCode::NotFound, format!("display {serial} not found")))?;
   Ok(Port {
     name: chosen.port,
-    serial,
+    serial: serial.into(),
   })
 }
 
@@ -341,6 +339,15 @@ impl Budget {
 trait Wire: Read + Write + Send {}
 impl<T: Read + Write + Send> Wire for T {}
 
+/// A Polar Sample reset and at most one following frame per slot. The reset clears rows already
+/// held by the display, so it needs the same pacing as history instead of normal frame shedding.
+struct PendingPolarFrame {
+  generation: u32,
+  panel: u64,
+  reset: bool,
+  body: ciborium::Value,
+}
+
 struct Session {
   port: Box<dyn Wire>,
   port_name: String,
@@ -359,6 +366,7 @@ struct Session {
   /// History message bodies waiting for their turn, with their generation.
   /// Paced messages waiting for their turn (History and PanelRows): generation, type, body.
   history: VecDeque<(u32, u64, ciborium::Value)>,
+  polar_frames: VecDeque<PendingPolarFrame>,
   /// PanelRows of the past, newest first: (generation, panel, epoch, body). Sent last.
   backfill: VecDeque<(u32, u64, u64, ciborium::Value)>,
   last_history: Instant,
@@ -407,6 +415,7 @@ impl Session {
       max_message: None,
       config: None,
       history: VecDeque::new(),
+      polar_frames: VecDeque::new(),
       backfill: VecDeque::new(),
       last_history: Instant::now(),
       logged_status: None,
@@ -499,6 +508,7 @@ impl Session {
       );
       // The frontend sends the history again on `connected`.
       self.history.clear();
+      self.polar_frames.clear();
       self.backfill.clear();
       self.max_message = hello.max_message;
       self.budget = Budget::new(hello.link);
@@ -584,6 +594,9 @@ impl Session {
       self.shown = Some(current);
       self.history.retain(|(g, _, _)| *g == current);
       self.backfill.retain(|(g, _, _, _)| *g == current);
+      self
+        .polar_frames
+        .retain(|frame| frame.generation >= current);
     }
     if let Outgoing::History {
       generation,
@@ -635,7 +648,19 @@ impl Session {
       }
       return Ok(());
     }
-    if let Outgoing::Config { revision, .. } = &outgoing {
+    if let Outgoing::Config {
+      revision, panels, ..
+    } = &outgoing
+    {
+      self.polar_frames.retain(|frame| {
+        panels.as_array().is_some_and(|panels| {
+          panels.iter().any(|panel| {
+            panel["id"].as_u64() == Some(frame.panel)
+              && panel["module"] == "vectorscope"
+              && panel["controls"]["mode"] == "polarSample"
+          })
+        })
+      });
       self.config = Some(SentConfig {
         revision: u64::from(*revision),
         config: outgoing.clone(),
@@ -643,6 +668,9 @@ impl Session {
         retries: 0,
       });
       return self.send_config(conn, &outgoing);
+    }
+    if self.defer_polar_transition(&outgoing, conn) {
+      return Ok(());
     }
     let generation = match &outgoing {
       Outgoing::Measure { generation, .. } | Outgoing::PanelData { generation, .. } => {
@@ -669,11 +697,69 @@ impl Session {
     // skipping one when the budget is spent keeps History and PanelRows, which must arrive, from
     // being crowded out.
     // While rows wait, frames leave them a message's worth, so a backfill is not starved.
-    let reserve = if self.history.is_empty() { 0.0 } else { 4096.0 };
+    let reserve = if self.history.is_empty() && self.polar_frames.is_empty() {
+      0.0
+    } else {
+      4096.0
+    };
     if droppable && self.refill() < bytes.len() as f64 + reserve {
       return Ok(());
     }
     self.write_frame(&bytes)
+  }
+
+  /// Keeps the reset and newest following rows in order when normal PanelData would be skipped.
+  fn defer_polar_transition(&mut self, outgoing: &Outgoing, conn: u64) -> bool {
+    let Outgoing::PanelData {
+      generation,
+      panel,
+      data,
+      ..
+    } = outgoing
+    else {
+      return false;
+    };
+    if self.shown.is_some_and(|shown| *generation < shown) {
+      return true;
+    }
+    if !data.contains_key("persistenceMs") {
+      self
+        .polar_frames
+        .retain(|frame| frame.panel != *panel || frame.generation > *generation);
+      return false;
+    }
+    let reset = data.get("reset").and_then(serde_json::Value::as_bool) == Some(true);
+    let pending = self
+      .polar_frames
+      .iter()
+      .any(|frame| frame.panel == *panel && frame.generation == *generation);
+    if !reset && !pending {
+      return false;
+    }
+    let rows = data
+      .get("rowTimes")
+      .and_then(serde_json::Value::as_array)
+      .is_some_and(|rows| !rows.is_empty());
+    if !reset && !rows {
+      return true;
+    }
+    let (kind, body) = outgoing.to_message();
+    if message::encode(kind, self.seq, Some(conn), body.clone()).len() + 4 > MAX_FRAME {
+      log::warn!("device link: Polar Sample frame exceeds the display frame limit");
+      return true;
+    }
+    self.polar_frames.retain(|frame| {
+      frame.panel != *panel
+        || frame.generation > *generation
+        || (!reset && frame.generation == *generation && frame.reset)
+    });
+    self.polar_frames.push_back(PendingPolarFrame {
+      generation: *generation,
+      panel: *panel,
+      reset,
+      body,
+    });
+    true
   }
 
   /// Sends a Config, in Parts when it is longer than a frame. Nothing else is sent in between, so
@@ -779,6 +865,19 @@ impl Session {
     }
     // Waits for the budget rather than overflowing the display: these rows are sent once.
     let waits = |generation: u32| Some(generation) != self.shown;
+    if let Some(index) = self
+      .polar_frames
+      .iter()
+      .position(|frame| !waits(frame.generation))
+    {
+      if self.refill() >= 4096.0 {
+        if let Some(frame) = self.polar_frames.remove(index) {
+          self.write(kind::PANEL_DATA, Some(conn), frame.body)?;
+          self.last_history = Instant::now();
+        }
+      }
+      return Ok(());
+    }
     if let Some((generation, _, _)) = self.history.front() {
       if waits(*generation) || self.refill() < 4096.0 {
         return Ok(());
@@ -977,7 +1076,7 @@ impl<T> Drop for OnTime<T> {
 }
 
 pub(super) fn run(
-  mut serial: Option<String>,
+  serial: Option<String>,
   host: String,
   commands: Receiver<Command>,
   sink: Box<dyn Sink>,
@@ -1034,10 +1133,6 @@ pub(super) fn run(
     );
     let on_time = stay_on_time();
     let end = session.run(&commands, sink.as_ref());
-    // Reconnect to the first display that answered, even if the frontend has not saved it yet.
-    if session.welcomed.is_some() {
-      serial = Some(std::mem::take(&mut session.serial));
-    }
     drop(session);
     drop(on_time);
     match end {

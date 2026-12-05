@@ -25,7 +25,11 @@ import {
 } from "./deviceDisplay.js";
 import { buildDeviceLayout, deviceFrameSizes } from "./deviceLayout.js";
 import { isTauri } from "../ipc/env.js";
-import { ownWorkspaceId, rememberConnectedDisplay } from "./hardwareDisplayStore.js";
+import {
+  ownWorkspaceId,
+  readHardwareDisplay,
+  rememberDisplayModel,
+} from "./hardwareDisplayStore.js";
 import { drivesHardwareDisplay } from "./hardwareDisplay.js";
 import { useHardwareDisplaySetting, useRuntimeInstances } from "./useHardwareDisplay.js";
 import { useCoordinatorRole } from "../lib/runtimeRole.js";
@@ -57,12 +61,7 @@ import {
 } from "./deviceLinkContent.js";
 import { buildDeviceSpectrogramRows, createSpectrogramStreams } from "./deviceSpectrogram.js";
 import { buildDeviceWaveformRows, createWaveformStreams } from "./deviceWaveform.js";
-import {
-  buildDeviceSpectrum,
-  createSpectrumHolds,
-  createSpectrumPeaks,
-  trackDeviceSpectrumPeaks,
-} from "./deviceSpectrum.js";
+import { buildDeviceSpectrum, createSpectrumHolds, createSpectrumPeaks } from "./deviceSpectrum.js";
 import {
   buildDeviceLevelMeter,
   createLevelMeterTrackers,
@@ -434,7 +433,7 @@ export function DeviceLinkBridge() {
     // A control may have changed a readout or marker with nothing playing to send it.
     levelMeterTrackersRef.current.keep(layoutPanelsRef.current.map(({ panelId }) => panelId));
     updateLevelMeters({ immediately: true });
-    if (now.snapshotActive) sendPanelData({ immediately: true });
+    if (now.snapshotActive || !now.running) sendPanelData({ immediately: true });
   };
 
   const sendState = () => {
@@ -525,27 +524,6 @@ export function DeviceLinkBridge() {
     }
   };
 
-  // Spectrum Peak Labels advance on every displayed frame, sent or not.
-  const trackSpectrumPeaks = () => {
-    if (!live()) return;
-    const now = latest.current;
-    for (const { id, panelId, moduleId } of layoutPanelsRef.current) {
-      if (moduleId !== "spectrum") continue;
-      trackDeviceSpectrumPeaks({
-        panel: id,
-        effectivePanelControls: resolveEffectiveChannelControls(
-          "spectrum",
-          getPanelControls(now.workspace, panelId),
-          now.channelTopology
-        ).controls,
-        frequencyViewport: resolveAxisViewport(now.workspace, panelId, "frequency"),
-        spectrumResultsByKey: now.displayAudio?.spectrumResultsByKey,
-        peaks: spectrumPeaksRef.current,
-        resolveSnapshot: now.resolveSpectrumSnapshot,
-      });
-    }
-  };
-
   // Heavy panels' frames: live, or the Snapshot's from its frozen history. In a Snapshot no later
   // frame follows, so the last one of a burst is sent once the interval has passed.
   const sendPanelData = ({ immediately = false } = {}) => {
@@ -555,14 +533,14 @@ export function DeviceLinkBridge() {
     const wait = lastPanelDataAtRef.current + MIN_PANEL_DATA_INTERVAL_MS - at;
     if (panelDataTimerRef.current !== null) clearTimeout(panelDataTimerRef.current);
     panelDataTimerRef.current = null;
-    if (!immediately && wait > 0) {
-      if (now.snapshotActive) {
-        panelDataTimerRef.current = setTimeout(() => sendPanelData({ immediately: true }), wait);
-      }
-      return;
+    const sending = immediately || wait <= 0;
+    if (sending) lastPanelDataAtRef.current = at;
+    else if (now.snapshotActive) {
+      panelDataTimerRef.current = setTimeout(() => sendPanelData({ immediately: true }), wait);
     }
-    lastPanelDataAtRef.current = at;
     for (const { id, panelId, moduleId } of layoutPanelsRef.current) {
+      // Spectrum holds and peak labels follow the displayed frames regardless of the USB cadence.
+      if (!sending && moduleId !== "spectrum") continue;
       if (moduleId === "spectrogram") {
         const messages = buildDeviceSpectrogramRows({
           generation: now.generation,
@@ -618,6 +596,7 @@ export function DeviceLinkBridge() {
         const message = buildDeviceVectorscope({
           generation: now.generation,
           panel: id,
+          panelId,
           effectivePanelControls: effective,
           vectorscopeResultsByKey: now.displayAudio?.vectorscopeResultsByKey,
           peakDb: now.displayAudio?.peakDb,
@@ -702,6 +681,7 @@ export function DeviceLinkBridge() {
         peaks: spectrumPeaksRef.current,
         plot: deviceChartPlot(size, displayRef.current),
         resolveSnapshot: now.resolveSpectrumSnapshot,
+        trackOnly: !sending,
       });
       if (message) send(message);
     }
@@ -735,12 +715,15 @@ export function DeviceLinkBridge() {
       const stop = await onDeviceLinkEvent((event) => {
         if (!enabledRef.current) return;
         if (event.state === "connected") {
+          const id = event.hello?.deviceId;
+          const setting = readHardwareDisplay();
+          if (!id || !setting.enabled || setting.displayId !== id) return;
           connectedRef.current = true;
-          connectedDisplayRef.current = event.hello?.deviceId ?? null;
-          // Remembers the only display present, so PLVS connects only to it from now on.
-          rememberConnectedDisplay(event.hello);
+          connectedDisplayRef.current = id;
+          rememberDisplayModel(event.hello);
           // The display reports its own sizes and limits; PLVS does not assume this test board's.
           helloDisplayRef.current = displayFromHello(event.hello);
+          polarStatesRef.current = createPolarStates();
           // A new connection starts from the full configuration and state (decision 6).
           sendConfig();
           sendState();
@@ -799,9 +782,7 @@ export function DeviceLinkBridge() {
       return;
     }
     enabledRef.current = true;
-    // Rust keeps the connection when the display chosen is the one it holds (remembering the only
-    // display present chooses it); any other display means a new connection.
-    if (displayId !== null && displayId !== connectedDisplayRef.current) {
+    if (displayId !== connectedDisplayRef.current) {
       connectedRef.current = false;
     }
     startDeviceLink(displayId).catch(() => {
@@ -867,7 +848,6 @@ export function DeviceLinkBridge() {
   // One Measure per displayed frame, at most about 60 a second, and any new history rows.
   useEffect(() => {
     sendHistory();
-    trackSpectrumPeaks();
     sendPanelData();
     updateLevelMeters();
     if (performance.now() - lastMeasureAtRef.current < MIN_MEASURE_INTERVAL_MS) return;

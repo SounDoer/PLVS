@@ -173,7 +173,10 @@ impl Rig {
     let mut all = Vec::new();
     for _ in 0..500 {
       all.extend(self.tick());
-      if self.session.history.is_empty() && self.session.backfill.is_empty() {
+      if self.session.history.is_empty()
+        && self.session.backfill.is_empty()
+        && self.session.polar_frames.is_empty()
+      {
         return all;
       }
       std::thread::sleep(Duration::from_millis(2));
@@ -548,6 +551,62 @@ fn a_panel_frame_waits_for_budget_readings_do_not() {
   assert_eq!(kinds(&rig.tick()), [kind::MEASURE]);
 }
 
+fn polar_sample(generation: u32, reset: bool, dots: u8) -> serde_json::Value {
+  json!({
+    "type": "panelData",
+    "generation": generation,
+    "panel": 9,
+    "data": { "reset": reset, "rowTimes": [0], "persistenceMs": 400 },
+    "curves": { "dots": vec![dots; 200] },
+  })
+}
+
+fn polar_frames(messages: &[Envelope]) -> Vec<(bool, u8)> {
+  messages
+    .iter()
+    .filter(|message| message.kind == kind::PANEL_DATA)
+    .map(|message| {
+      let values = field(&message.body, 2).unwrap().as_map().unwrap();
+      let get = |key| {
+        values
+          .iter()
+          .find_map(|(name, value)| (name.as_text() == Some(key)).then_some(value))
+          .unwrap()
+      };
+      (
+        get("reset").as_bool().unwrap(),
+        get("dots").as_bytes().unwrap()[0],
+      )
+    })
+    .collect()
+}
+
+#[test]
+fn polar_reset_keeps_its_rows_until_state_and_wire_budget_allow_sending() {
+  let mut rig = Rig::connected(vec![]);
+  rig.session.budget.bytes_per_sec = 1.0;
+  rig.session.budget.left = 0.0;
+  rig.ask(polar_sample(1, true, 10));
+  rig.ask(polar_sample(1, false, 11));
+  rig.ask(polar_sample(1, false, 12));
+  assert!(rig.tick().is_empty());
+  rig.ask(state(1));
+  assert_eq!(kinds(&rig.tick()), [kind::STATE]);
+  rig.session.budget = Budget::new(None);
+  assert_eq!(polar_frames(&rig.drain()), [(true, 10), (false, 12)]);
+}
+
+#[test]
+fn a_new_polar_reset_replaces_the_previous_pending_rows() {
+  let mut rig = Rig::connected(vec![]);
+  rig.ask(polar_sample(1, true, 10));
+  rig.ask(polar_sample(1, false, 11));
+  rig.ask(polar_sample(1, true, 20));
+  rig.ask(polar_sample(1, false, 21));
+  rig.ask(state(1));
+  assert_eq!(polar_frames(&rig.drain()), [(true, 20), (false, 21)]);
+}
+
 #[test]
 fn content_overtaking_its_state_waits_for_it_or_is_dropped() {
   let mut rig = Rig::connected(vec![]);
@@ -745,8 +804,12 @@ fn the_chosen_display_is_found_by_serial_number_and_only_then() {
   };
   assert_eq!(chosen(two(), Some("12:34")), Ok("/dev/cu.usbmodem2".into()));
   assert_eq!(chosen(two(), Some("56:78")), Err(SearchCode::NotFound));
-  // Several boards and none chosen: opening one could reset an unrelated board.
-  assert_eq!(chosen(two(), None), Err(SearchCode::Several));
+  // Even a sole candidate could be an unrelated board with the same USB VID/PID.
+  assert_eq!(chosen(two(), None), Err(SearchCode::ChooseDisplay));
+  assert_eq!(
+    chosen(vec![candidate(Some("94:A9"), "/dev/cu.usbmodem1")], None),
+    Err(SearchCode::ChooseDisplay)
+  );
   assert_eq!(chosen(vec![], None), Err(SearchCode::NoDisplay));
   assert_eq!(
     chosen(vec![candidate(None, "/dev/cu.usbmodem1")], None),
@@ -755,7 +818,7 @@ fn the_chosen_display_is_found_by_serial_number_and_only_then() {
 }
 
 #[test]
-fn reconnect_only_uses_the_first_display_to_complete_the_handshake() {
+fn reconnect_stays_with_the_selected_display() {
   let mut rig = Rig::connected(vec![(3, "94:A9".into())]);
   let serial = Some(rig.session.serial.as_str());
   assert_eq!(
@@ -812,7 +875,7 @@ fn an_incompatible_board_remains_visible_only_while_it_answers() {
 }
 
 #[test]
-fn auto_discovery_never_pins_a_display_when_welcome_fails() {
+fn a_failed_welcome_does_not_confirm_the_display() {
   let mut rig = Rig::new();
   rig.hello(vec![]);
   rig.cable.lock().unwrap().write_fails = true;

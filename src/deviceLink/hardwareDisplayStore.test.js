@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { settingsStore } from "../persistence/index.js";
 import {
   readHardwareDisplay,
-  rememberConnectedDisplay,
+  rememberDisplayModel,
   updateHardwareDisplay,
 } from "./hardwareDisplayStore.js";
 
@@ -12,15 +12,18 @@ describe("Hardware Display store", () => {
     settingsStore.reset();
   });
 
-  it("remembers the only display present once it connects, and no other after", () => {
+  it("remembers the model only after the selected display connects", () => {
     updateHardwareDisplay({ enabled: true });
-    rememberConnectedDisplay({ deviceId: "94:A9", model: "waveshare-esp32-s3-touch-lcd-5" });
+    rememberDisplayModel({ deviceId: "94:A9", model: "waveshare-esp32-s3-touch-lcd-5" });
+    expect(readHardwareDisplay().displayId).toBeNull();
+    updateHardwareDisplay({ displayId: "94:A9" });
+    rememberDisplayModel({ deviceId: "94:A9", model: "waveshare-esp32-s3-touch-lcd-5" });
     expect(readHardwareDisplay()).toMatchObject({
       enabled: true,
       displayId: "94:A9",
       displayModel: "waveshare-esp32-s3-touch-lcd-5",
     });
-    rememberConnectedDisplay({ deviceId: "12:34", model: "other" });
+    rememberDisplayModel({ deviceId: "12:34", model: "other" });
     expect(readHardwareDisplay().displayId).toBe("94:A9");
   });
 

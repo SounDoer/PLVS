@@ -657,7 +657,7 @@ With the switch on, **Device** chooses which screen to use. Connection status ap
 - **Searching**: no screen is connected yet. Connect it by USB; PLVS keeps looking.
 - **Connecting**, then **Connected**: the same row shows the screen's firmware and resolution.
 - **Reconnecting**: the screen stopped answering or was unplugged; PLVS connects again by itself.
-- **Choose a Display**: several possible screens are connected; choose one under **Device**.
+- **Choose a Display**: choose your screen under **Device**, even if only one board is listed.
 - **Not Found**: the chosen screen is not connected.
 - **In Use**: another app holds the screen, or another Workbench is still letting go of it after
   you chose a different one.
@@ -679,12 +679,11 @@ If an online installation fails, use **Check** to refresh the offer.
 for that display model.
 Use **Install from File** to install a previously downloaded `.plvsfirmware` package.
 
-PLVS remembers the screen it first connects to, by its USB serial number, and from then on connects
-only to that one. Other boards of the same kind stay untouched: PLVS never opens a port to find out
-what is behind it, because opening it can restart the board. **Device** lists each possible screen
-connected now, and the remembered one marked **Not Connected** when it is unplugged. Choosing
-another switches to it. A screen that has connected once is named by its model; others show as
-**ESP32-S3 Board** with the end of their serial number.
+Choose your screen under **Device** before connecting for the first time. PLVS remembers its USB
+serial number and reconnects to that screen automatically. Ordinary ESP32-S3 boards can appear in
+the list because they share the same USB identity. The chooser lists connected candidates as
+**ESP32-S3 Board** with the end of each serial number; a connected screen reports its model.
+The remembered screen shows **Not Connected** when unplugged. Choosing another switches to it.
 
 Turning the switch on shows the Workbench you turned it on in. With several Workbenches running,
 **Workbench** chooses which one the screen shows; the change takes a second or two while one

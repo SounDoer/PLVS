@@ -84,7 +84,7 @@ describe("Hardware Display status", () => {
       describeHardwareDisplayStatus(true, running({ state: "searching", code, reason: "r" })).id;
     expect(searching("noDisplay")).toBe("searching");
     expect(searching("notFound")).toBe("notFound");
-    expect(searching("several")).toBe("chooseDisplay");
+    expect(searching("chooseDisplay")).toBe("chooseDisplay");
     expect(searching("inUse")).toBe("inUse");
     expect(searching("openFailed")).toBe("unavailable");
     expect(describeHardwareDisplayStatus(true, { running: false, status: null }).id).toBe(

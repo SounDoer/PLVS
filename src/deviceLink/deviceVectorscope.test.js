@@ -14,6 +14,7 @@ const build = (result, extra = {}) =>
   buildDeviceVectorscope({
     generation: 2,
     panel: 9,
+    panelId: "vectorscope",
     effectivePanelControls: controls,
     // Keyed as the panel keys it: from the effective controls as they are.
     vectorscopeResultsByKey: { [vectorscopeRequestKeyFromControls(controls)]: result },
@@ -66,10 +67,11 @@ describe("buildDeviceVectorscope, polar modes", () => {
   });
   const polar = (mode, extra = {}) => {
     const panelControls = { ...controls, vectorscopeMode: mode, ...extra };
-    return (history, polarStates) =>
+    return (history, polarStates, panelId = "polar") =>
       buildDeviceVectorscope({
         generation: 2,
         panel: 9,
+        panelId,
         effectivePanelControls: panelControls,
         vectorscopeResultsByKey: {
           [vectorscopeRequestKeyFromControls(panelControls)]: {
@@ -109,6 +111,37 @@ describe("buildDeviceVectorscope, polar modes", () => {
     const third = build(slab(3), states);
     expect(third.curves.dots).toHaveLength(200);
     expect(third.data.rowTimes).toEqual([80]);
+  });
+
+  it("keeps the Polar Level hold separate when another tab reuses its slot", () => {
+    const states = createPolarStates();
+    const build = polar("polarLevel", { vectorscopePolarLevelMaxHold: true });
+    const loud = build(slab(8), states, "first");
+    const quiet = build(slab(1), states, "second");
+    expect(quiet.curves.hold).toEqual(quiet.curves.level);
+    expect(Math.max(...quiet.curves.hold)).toBeLessThan(Math.max(...loud.curves.hold));
+  });
+
+  it("replaces Snapshot rows on return to Live even if no new history arrived", () => {
+    const states = createPolarStates();
+    const live = polar("polarSample");
+    live(slab(2), states);
+    build(null, {
+      panelId: "polar",
+      effectivePanelControls: { ...controls, vectorscopeMode: "polarSample" },
+      polarStates: states,
+      resolveSnapshot: () => ({ missing: false, pairs: [0.5, 0.5] }),
+    });
+    const resumed = live(slab(2), states);
+    expect(resumed.data).toMatchObject({ reset: true, rowTimes: [0, 40] });
+    expect(resumed.curves.dots).toHaveLength(400);
+  });
+
+  it("sends a reset for a fresh Polar Sample stream with no rows", () => {
+    const states = createPolarStates();
+    const live = polar("polarSample");
+    expect(live(null, states).data).toMatchObject({ reset: true, rowTimes: [] });
+    expect(live(null, states).data.reset).toBeUndefined();
   });
 });
 

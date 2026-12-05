@@ -66,8 +66,8 @@ available while a draft editor is open.
 
 `hardwareDisplay` is `{ enabled, displayId, workbenchId }`, the switch, the chosen display and the
 chosen Workbench of Settings' **Hardware Display**, shared by every Workbench. `displayId` is the
-display's USB serial number, or null to take the only possible display connected; PLVS sets it
-itself when that display first connects. `workbenchId` is the `workspaceId` of the Workbench the
+display's USB serial number. With a null selection, PLVS lists candidates without opening a serial
+port. `workbenchId` is the `workspaceId` of the Workbench the
 display shows (`instances` lists them); turning `enabled` on without one chooses the Workbench
 that receives the command, as the switch chooses the Workbench it is turned on in. Any non-empty
 string is accepted for either, so a display or a Workbench can be chosen before it runs. While the

@@ -18,8 +18,8 @@ export function ownWorkspaceId() {
 }
 
 /**
- * Writes the setting. The one writer for Settings, the Tray, Agent Control and the link
- * remembering its display; every Workbench and surface hears it through the settings store.
+ * Writes the setting for Settings, the Tray, Agent Control and connected model updates.
+ * Every Workbench and surface hears it through the settings store.
  * Turning the display on chooses this Workbench unless the patch chooses one.
  * @param {Partial<import("./hardwareDisplay.js").HardwareDisplaySetting>} patch
  */
@@ -33,14 +33,13 @@ export function updateHardwareDisplay(patch) {
 }
 
 /**
- * The display a connection reached, remembered when none was chosen (the only one plugged in) or
- * when the chosen one reports a new model name.
+ * Stores the model reported by the selected display. Late confirmations cannot select a board.
  * @param {{ deviceId?: string, model?: string }} hello
  */
-export function rememberConnectedDisplay(hello) {
+export function rememberDisplayModel(hello) {
   const id = text(hello?.deviceId);
   if (id === null) return;
   const current = readHardwareDisplay();
-  if (current.displayId !== null && current.displayId !== id) return;
-  updateHardwareDisplay({ displayId: id, displayModel: text(hello?.model) });
+  if (!current.enabled || current.displayId !== id) return;
+  updateHardwareDisplay({ displayModel: text(hello?.model) });
 }

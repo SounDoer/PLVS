@@ -1,7 +1,7 @@
 //! Experimental hardware display link (PLVS-Hardware, device protocol 1).
 //!
 //! Started and stopped by the frontend from the Hardware Display setting, with the USB serial
-//! number of the chosen display, or none to take the only possible display present. Rust owns
+//! number of the chosen display. With no selection, Rust only lists candidates. Rust owns
 //! discovery, the port, framing, CBOR, the handshake and heartbeats; the frontend decides what to
 //! show and runs the actions through PLVS's own transport functions.
 //!
@@ -34,7 +34,7 @@ struct Running {
   commands: Sender<Command>,
   thread: JoinHandle<()>,
   port_opening: Arc<PortOpening>,
-  /// The chosen display's USB serial number; `None` takes the only possible display.
+  /// The chosen display's USB serial number; `None` only lists candidates.
   display_id: Option<String>,
 }
 
@@ -148,15 +148,6 @@ fn stop(state: &DeviceLinkState, running: &mut Option<Running>) {
   }
 }
 
-fn connected_to(state: &DeviceLinkState, display_id: Option<&str>) -> bool {
-  let Some(wanted) = display_id else {
-    return false;
-  };
-  state.status.current.lock().is_ok_and(|status| {
-    matches!(&status.event, Some(LinkEvent::Connected { hello, .. }) if hello.device_id == wanted)
-  })
-}
-
 /// Starts the link for `display_id`, restarting it if it runs for another display.
 #[tauri::command]
 pub fn device_link_start(
@@ -169,18 +160,11 @@ pub fn device_link_start(
     .running
     .lock()
     .map_err(|_| "device link state poisoned".to_string())?;
-  if let Some(current) = running.as_mut() {
-    if !current.thread.is_finished() {
-      if current.display_id == display_id {
-        return Ok(());
-      }
-      // The frontend remembers the only display present once it connects; choosing the display
-      // the link already holds keeps the connection.
-      if current.display_id.is_none() && connected_to(&state, display_id.as_deref()) {
-        current.display_id = display_id;
-        return Ok(());
-      }
-    }
+  if running
+    .as_ref()
+    .is_some_and(|current| !current.thread.is_finished() && current.display_id == display_id)
+  {
+    return Ok(());
   }
   stop(&state, &mut running);
   let run = state

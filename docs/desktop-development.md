@@ -191,11 +191,10 @@ settings refresh), and the new one retries every second until the port is free. 
 publishes its link status in its instance `trayState` (`hardwareDisplay`), which Settings, the Tray
 and Agent Control read for the Workbench driving the display.
 
-With no display chosen, the link takes the only Espressif USB Serial/JTAG device (VID `303a`, PID
-`1001`) present and the frontend remembers its USB serial number once it connects; Rust keeps that
-connection rather than reopening the port. With several and none chosen it opens none. PLVS reads
-serial numbers without opening ports: opening one can reset the board behind it, so PLVS never opens
-a port to find out what is there. After opening it lowers RTS before DTR, which leaves the display
+The link lists Espressif USB Serial/JTAG candidates (VID `303a`, PID `1001`) without opening
+ports. That identity is shared by ordinary ESP32-S3 boards, so PLVS waits for a selection even
+when only one candidate is present. It reconnects by the selected USB serial number. After
+opening that port it lowers RTS before DTR, which leaves the display
 running, and discards input received in the first 300 ms. A port held by another process (another
 Workbench, or a serial monitor) reports `inUse`; serialport reports that as `NoDevice`.
 

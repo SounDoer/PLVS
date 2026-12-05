@@ -473,6 +473,7 @@ Vectorscope data, from what the desktop Vectorscope draws for the panel's effect
 | `dots`          | bytes         | Polar Sample: new history rows, 100 (angle, radius) byte pairs each; `255, 255` is a pair below the floor   |
 | `rowTimes`      | [float]       | Polar Sample: each new row's time, ms, on a clock of its own                                                |
 | `persistenceMs` | float         | Polar Sample: the panel's persistence window                                                                |
+| `reset`         | bool          | Polar Sample: clear buffered rows before adding this frame's rows                                           |
 
 The display draws the trace in a square plot with the desktop's dashed corner-to-corner guides,
 and below it the correlation rail from −1 to +1, colouring the marker as the panel does (below 0
@@ -482,10 +483,12 @@ The polar modes draw on a half disc with the desktop's arc and baseline (`Vector
 Radii are on the panel's fixed dB scale (`polarRadiusFraction`: full scale of a clipped pair at
 the arc, −48 dB at the centre); angles run from −90° to +90° over 0..254. Polar Level's envelope
 (attack 20 ms, release 220 ms over the newest 180 ms of rows) and Max hold run on PLVS's side with
-the panel's functions and restart with the mode, the analysis key and the generation. The display
-fills the fan from the centre through the 64 directions and strokes the hold. Polar Sample rows
-are sent once each, at most 18 per message; the display keeps recent rows and draws each row's
-dots at `1 − age / persistenceMs` opacity, age measured from the newest row, as the panel does.
+the panel's functions and restart with the panel, mode, analysis key or generation. The display
+fills the fan from the centre through the 64 directions and strokes the hold. Polar Sample sends
+at most 18 new rows per message. A reset frame waits for its State and the serial budget before
+the link sends it, ahead of any following rows for that panel. Returning to Live sends the
+current rows again with a reset. The display keeps recent rows and draws each row's dots at
+`1 − age / persistenceMs` opacity, measured from the newest row.
 
 Spatial Scope data: the desktop panel's own scene (`spatialScopeScene`, `spatialScopeLabels`), so
 PLVS projects Top or 3D with the panel's camera and the display only draws. Points are 4 bytes each,
