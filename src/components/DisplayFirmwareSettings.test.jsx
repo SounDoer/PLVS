@@ -86,3 +86,14 @@ it("lets the owner retry a failed check and reports a desktop compatibility requ
   expect(await screen.findByText("Requires PLVS 0.29.0")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "View Update" })).toBeNull();
 });
+
+it("reports an unpublished update and keeps installation from file available", async () => {
+  vi.mocked(checkDisplayFirmware).mockResolvedValue({ status: "noRelease" });
+  render(<DisplayFirmwareSettings status={display} />);
+  fireEvent.click(screen.getByRole("button", { name: "Check" }));
+  expect(await screen.findByText("No Update Published")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Install from File…" }).hasAttribute("disabled")).toBe(
+    false
+  );
+  expect(screen.queryByRole("button", { name: "View Update" })).toBeNull();
+});

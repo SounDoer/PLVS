@@ -632,7 +632,8 @@ mark or focus it with the keyboard for help.
 ## Hardware Display
 
 **Hardware Display** is experimental. It shows one Workbench's panels on a metering screen connected
-by USB: currently a Waveshare ESP32-S3-Touch-LCD-5 running the PLVS display firmware. It is off
+by USB. The Waveshare ESP32-S3-Touch-LCD-5 is a development board used to test the feature on macOS.
+Hardware Display is off
 until you turn it on, and PLVS remembers the choice. The screen mirrors that Workbench's main
 window layout, scaled to the screen's proportions, along with its transport, Snapshot and Theme;
 the screen reports its own size, so the same layout fits any screen. The screen shows no panel
@@ -672,6 +673,8 @@ select **Check** under **Firmware**. If an update is available, select **View Up
 review its version and release notes. PLVS downloads the firmware after you confirm, verifies
 it, and sends it to that display. Keep the USB cable connected while the display restarts.
 PLVS reports success after the same display reconnects and reports the selected version.
+**No Update Published** means there is no public firmware catalog yet or the catalog has no release
+for that display model.
 Use **Install from File** to install a previously downloaded `.plvsfirmware` package.
 
 PLVS remembers the screen it first connects to, by its USB serial number, and from then on connects

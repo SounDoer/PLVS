@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use minisign_verify::PublicKey;
-use reqwest::{redirect::Policy, Client, Url};
+use reqwest::{redirect::Policy, Client, Response, StatusCode, Url};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
@@ -149,12 +149,14 @@ impl Feed {
   }
 
   pub async fn fetch(&self, url: Url, limit: usize) -> Result<Vec<u8>, String> {
-    let mut response = self
-      .client
-      .get(url)
-      .send()
-      .await
-      .map_err(|e| e.to_string())?;
+    Self::read_body(self.request(url).await?, limit).await
+  }
+
+  async fn request(&self, url: Url) -> Result<Response, String> {
+    self.client.get(url).send().await.map_err(|e| e.to_string())
+  }
+
+  async fn read_body(mut response: Response, limit: usize) -> Result<Vec<u8>, String> {
     if !response.status().is_success() {
       return Err(format!(
         "GitHub firmware download returned {}.",
@@ -185,7 +187,11 @@ impl Feed {
   ) -> Result<(Offer, Option<Candidate>), String> {
     let current = Version::parse(current).map_err(|_| "Invalid current firmware version.")?;
     let plvs = Version::parse(env!("CARGO_PKG_VERSION")).map_err(|e| e.to_string())?;
-    let bytes = self.fetch(self.catalog.clone(), MAX_CATALOG_BYTES).await?;
+    let response = self.request(self.catalog.clone()).await?;
+    if response.status() == StatusCode::NOT_FOUND {
+      return Ok((Offer::NoRelease, None));
+    }
+    let bytes = Self::read_body(response, MAX_CATALOG_BYTES).await?;
     let envelope: SignedContent = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
     envelope.verify(&self.key)?;
     self.select(&envelope.payload, model, &current, &plvs, connection_id)
@@ -258,9 +264,53 @@ impl Feed {
 mod tests {
   use super::*;
   use serde_json::json;
+  use std::io::{BufRead, BufReader, Write};
+  use std::net::TcpListener;
 
   const S3: &str = "waveshare-esp32-s3-touch-lcd-5";
   const P4: &str = "waveshare-esp32-p4-wifi6-touch-lcd-7b";
+
+  #[tokio::test]
+  async fn a_missing_catalog_is_no_release_but_a_missing_package_is_an_error() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = Url::parse(&format!(
+      "http://{}/catalog.json",
+      listener.local_addr().unwrap()
+    ))
+    .unwrap();
+    let server = std::thread::spawn(move || {
+      for stream in listener.incoming().take(2) {
+        let mut connection = BufReader::new(stream.unwrap());
+        loop {
+          let mut header = String::new();
+          let read = connection.read_line(&mut header).unwrap();
+          if read == 0 || header == "\r\n" {
+            break;
+          }
+        }
+        connection
+          .get_mut()
+          .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+          .unwrap();
+      }
+    });
+    let asset = url
+      .join("releases/firmware-v0.7.0/display.plvsfirmware")
+      .unwrap();
+    let feed = Feed::new(
+      url.clone(),
+      asset.clone(),
+      release_key().unwrap(),
+      Policy::none(),
+    )
+    .unwrap();
+    assert!(matches!(
+      feed.check(S3, "0.6.0", 8).await.unwrap(),
+      (Offer::NoRelease, None)
+    ));
+    assert!(feed.fetch(asset, 4096).await.unwrap_err().contains("404"));
+    server.join().unwrap();
+  }
 
   fn release(model: &str, version: &str, minimum_plvs: &str) -> serde_json::Value {
     json!({
