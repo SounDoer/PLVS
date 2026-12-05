@@ -1208,32 +1208,20 @@ impl PcmCallbackForwarder {
   }
 
   pub(crate) fn forward_f32(&self, data: &[f32]) -> bool {
-    self.forward(copy_f32_pcm_to_pooled_buffer(
-      &self.pool,
-      data,
-      &self.dropped,
-    ))
+    self.forward(|| copy_f32_pcm_to_pooled_buffer(&self.pool, data, &self.dropped))
   }
 
   fn forward_i16(&self, data: &[i16]) -> bool {
-    self.forward(copy_i16_pcm_to_pooled_buffer(
-      &self.pool,
-      data,
-      &self.dropped,
-    ))
+    self.forward(|| copy_i16_pcm_to_pooled_buffer(&self.pool, data, &self.dropped))
   }
 
   fn forward_u16(&self, data: &[u16]) -> bool {
-    self.forward(copy_u16_pcm_to_pooled_buffer(
-      &self.pool,
-      data,
-      &self.dropped,
-    ))
+    self.forward(|| copy_u16_pcm_to_pooled_buffer(&self.pool, data, &self.dropped))
   }
 
-  fn forward(&self, buffer: Option<Vec<f32>>) -> bool {
+  fn forward(&self, copy_buffer: impl FnOnce() -> Option<Vec<f32>>) -> bool {
     self.activity.note_callback();
-    buffer.is_some_and(|buffer| {
+    copy_buffer().is_some_and(|buffer| {
       enqueue_pcm_buffer_or_count_drop(&self.producer, &self.pool, buffer, &self.dropped)
     })
   }
