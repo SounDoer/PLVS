@@ -24,29 +24,23 @@ pub(crate) fn snapshot() -> PowerSnapshot {
   }
 }
 
-fn note_will_sleep() {
-  ASLEEP.store(true, Ordering::Release);
-  log::info!("system is going to sleep; the capture stall watch is paused");
-}
-
-fn note_did_wake() {
-  WAKES.fetch_add(1, Ordering::AcqRel);
-  ASLEEP.store(false, Ordering::Release);
-  log::info!("system woke; capture has a grace period to resume");
-}
-
 #[cfg(target_os = "macos")]
 mod macos {
+  use super::{Ordering, ASLEEP, WAKES};
+
   unsafe extern "C" {
     fn macos_power_observe(will_sleep: extern "C" fn(), did_wake: extern "C" fn());
   }
 
   extern "C" fn will_sleep() {
-    super::note_will_sleep();
+    ASLEEP.store(true, Ordering::Release);
+    log::info!("system is going to sleep; the capture stall watch is paused");
   }
 
   extern "C" fn did_wake() {
-    super::note_did_wake();
+    WAKES.fetch_add(1, Ordering::AcqRel);
+    ASLEEP.store(false, Ordering::Release);
+    log::info!("system woke; capture has a grace period to resume");
   }
 
   pub(super) fn observe() {
@@ -55,8 +49,8 @@ mod macos {
   }
 }
 
-/// Starts following system sleep and wake. Call once from the app's setup; other platforms report
-/// their own stream errors on sleep and keep the default "awake" state.
+/// Starts following macOS sleep and wake. On other platforms this observer stays inactive, and
+/// capture handles audio backend events independently.
 pub fn observe() {
   #[cfg(target_os = "macos")]
   macos::observe();

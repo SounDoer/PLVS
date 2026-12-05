@@ -249,6 +249,9 @@ impl StallWatch {
       self.last_activity = activity;
       self.last_progress = now;
       self.allowance = self.timeout;
+      if !power.asleep {
+        self.wakes = power.wakes;
+      }
       return false;
     }
     if power.asleep {
@@ -463,6 +466,17 @@ mod capture_watch_tests {
     assert!(!watch.observe(4, WOKEN, start + Duration::from_secs(1)));
     assert!(!watch.resuming_after_wake());
     assert!(watch.observe(4, WOKEN, start + Duration::from_secs(1) + TIMEOUT));
+  }
+
+  #[test]
+  fn audio_before_the_first_wake_poll_consumes_the_wake_allowance() {
+    let start = Instant::now();
+    let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
+    let resumed = start + Duration::from_secs(2);
+    assert!(!watch.observe(4, WOKEN, resumed));
+    assert!(!watch.observe(4, WOKEN, resumed + Duration::from_secs(1)));
+    assert!(!watch.resuming_after_wake());
+    assert!(watch.observe(4, WOKEN, resumed + TIMEOUT));
   }
 
   #[test]
