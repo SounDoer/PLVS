@@ -667,6 +667,11 @@ while the USB link, Live capture, and File analysis continue. In Settings the bu
 to **Wake Screen**. On a touch display, the first tap wakes the screen and the next tap can
 operate its controls. The display starts lit after a power cycle.
 
+For a display that supports self-update, open Settings in the Workbench that drives it and use
+**Install from File** under **Firmware** to select the board's `.plvsfirmware` package.
+Review the version and confirm. Keep the USB cable connected while the display restarts.
+PLVS reports success after the same display reconnects and reports the selected version.
+
 PLVS remembers the screen it first connects to, by its USB serial number, and from then on connects
 only to that one. Other boards of the same kind stay untouched: PLVS never opens a port to find out
 what is behind it, because opening it can restart the board. **Device** lists each possible screen

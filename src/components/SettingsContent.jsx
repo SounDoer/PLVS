@@ -39,8 +39,15 @@ import { IconAction } from "@/components/ui/icon-action";
 import { MCP_SETUP_COPY_TARGET } from "../agentControl/settingsSurfaceCatalog.js";
 import { writeClipboardText } from "../ipc/clipboard.js";
 import { requestScreenPower } from "../deviceLink/screenPower.js";
+import {
+  inspectDisplayFirmware,
+  installDisplayFirmware,
+  onDisplayFirmwareProgress,
+} from "../ipc/deviceLink.js";
+import { pickDisplayFirmwareFile } from "../ipc/fileDialog.js";
 import { failureDetail } from "../runtime/coordination.js";
 import {
+  displayModelName,
   hardwareDisplayChoices,
   hardwareDisplayWorkbenchChoices,
 } from "../deviceLink/hardwareDisplay.js";
@@ -170,6 +177,95 @@ function SettingsDivider() {
 
 const HARDWARE_DISPLAY_TIP =
   "Experimental. Shows a Workbench's panels on a hardware display connected by USB. Turning it on shows this Workbench; choose another under Workbench.";
+
+function DisplayFirmwareSettings({ status }) {
+  const [candidate, setCandidate] = useState(null);
+  const [working, setWorking] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [result, setResult] = useState(null);
+  const display = status?.display;
+  const connectionId = status?.firmwareUpdate?.connectionId;
+
+  async function selectPackage() {
+    setWorking(true);
+    setResult(null);
+    try {
+      const path = await pickDisplayFirmwareFile();
+      if (!path) return;
+      const info = await inspectDisplayFirmware(path);
+      if (info.model !== display.model)
+        throw new Error("This firmware is for a different display.");
+      if (info.version === display.firmware) throw new Error("This firmware version is installed.");
+      setCandidate({ path, info, display, connectionId });
+    } catch (error) {
+      setResult({ error: failureDetail(error) });
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function confirm() {
+    if (!candidate) return;
+    const { path, info, display, connectionId } = candidate;
+    setWorking(true);
+    setProgress(0);
+    let unlisten;
+    try {
+      unlisten = await onDisplayFirmwareProgress(([connection, percent]) => {
+        if (connection === connectionId) setProgress(percent);
+      });
+      await installDisplayFirmware({
+        path,
+        fingerprint: info.fingerprint,
+        displayId: display.id,
+        connectionId,
+      });
+      setResult({ message: `Firmware ${info.version} Installed` });
+    } catch (error) {
+      setResult({ error: failureDetail(error) });
+    } finally {
+      unlisten?.();
+      setWorking(false);
+    }
+  }
+
+  if (!connectionId && !working && !result && !candidate) return null;
+  return (
+    <SettingsRow label="Firmware">
+      {working || result ? (
+        <span
+          role={result?.error ? "alert" : "status"}
+          className={result?.error ? "text-destructive" : undefined}
+        >
+          {result?.error ??
+            result?.message ??
+            (progress === 100
+              ? "Waiting for Display…"
+              : progress
+                ? `Updating ${progress}%`
+                : "Preparing…")}
+        </span>
+      ) : null}
+      <Button variant="ghost" disabled={working || !connectionId} onClick={selectPackage}>
+        Install from File…
+      </Button>
+      <ConfirmDialog
+        open={candidate !== null}
+        onOpenChange={(open) => {
+          if (!open) setCandidate(null);
+        }}
+        title="Install Display Firmware?"
+        description={
+          candidate
+            ? `${displayModelName(candidate.info.model)} will update from ${candidate.display.firmware} to ${candidate.info.version}. Keep the USB cable connected until the display restarts.${candidate.info.signed ? "" : " This is an unsigned development package."}`
+            : ""
+        }
+        confirmLabel="Install Firmware"
+        onConfirm={confirm}
+      />
+    </SettingsRow>
+  );
+}
 
 /**
  * Hardware Display: the switch, the Workbench shown, the display to use and the connection's status.
@@ -315,6 +411,7 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
               {status.detail ? ` · ${status.detail}` : null}
             </span>
           </div>
+          <DisplayFirmwareSettings status={ownStatus} />
           {standIn ? (
             <div className="px-2 text-right text-[length:var(--ui-fs-axis)] text-muted-foreground">
               {`The chosen Workbench is not running; ${standIn} is shown meanwhile.`}

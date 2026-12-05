@@ -318,6 +318,43 @@ fn a_restarted_display_gets_a_new_connection_with_nothing_left_over() {
 }
 
 #[test]
+fn firmware_replies_stay_on_the_request_and_content_pauses_until_reconnect() {
+  let mut rig = Rig::connected(vec![(20, int(2048))]);
+  let connection_id = rig.conn.unwrap();
+  let (result, replies) = mpsc::channel();
+  rig
+    .commands
+    .send(Command::Firmware {
+      connection_id,
+      operation: 1,
+      body: int_map(vec![(0, int(1))]),
+      result,
+    })
+    .unwrap();
+  let sent = rig.tick();
+  assert_eq!(kinds(&sent), [kind::FIRMWARE_UPDATE]);
+  let sequence = sent[0].seq;
+  rig.ask(rows(0, 1, 1, &[1], false));
+  rig.say(
+    kind::FIRMWARE_UPDATE_RESULT,
+    int_map(vec![(0, int(sequence + 1)), (1, "ok".into()), (2, int(0))]),
+  );
+  assert!(rig.tick().is_empty());
+  assert!(replies.try_recv().is_err());
+  rig.say(
+    kind::FIRMWARE_UPDATE_RESULT,
+    int_map(vec![(0, int(sequence)), (1, "ok".into()), (2, int(0))]),
+  );
+  rig.tick();
+  assert_eq!(replies.try_recv().unwrap().unwrap(), 0);
+  rig.later(500);
+  rig.hello(vec![(20, int(2048))]);
+  assert_eq!(kinds(&rig.tick()), [kind::WELCOME]);
+  assert!(!rig.session.firmware_paused);
+  assert!(rig.session.history.is_empty());
+}
+
+#[test]
 fn screen_power_controls_and_reports_only_the_current_connection() {
   let mut rig = Rig::connected(vec![]);
   let connection_id = rig.conn.unwrap();

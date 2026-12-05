@@ -92,6 +92,14 @@ export async function pickSharedPackFile() {
   return typeof selected === "string" ? selected : null;
 }
 
+/** @returns {Promise<string | null>} Selected firmware package. */
+export async function pickDisplayFirmwareFile() {
+  return pickPackFile({
+    filterName: "PLVS Display Firmware",
+    extension: "plvsfirmware",
+  });
+}
+
 /** @returns {Promise<string | null>} Absolute path, or null if the user cancelled. */
 /**
  * @returns {Promise<string | null>} Absolute path, or null if the user cancelled.

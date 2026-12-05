@@ -255,6 +255,9 @@ export function describeHardwareDisplayStatus(enabled, info) {
         ...(typeof info?.screenOn === "boolean" && Number.isInteger(event.connectionId)
           ? { screen: { connectionId: event.connectionId, on: info.screenOn } }
           : {}),
+        ...(Number.isInteger(hello.firmwareChunkBytes) && Number.isInteger(event.connectionId)
+          ? { firmwareUpdate: { connectionId: event.connectionId } }
+          : {}),
         display: {
           id: hello.deviceId ?? "",
           model: hello.model ?? "",

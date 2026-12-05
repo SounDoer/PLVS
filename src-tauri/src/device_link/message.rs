@@ -29,6 +29,8 @@ pub mod kind {
   pub const PANEL_ROWS: u64 = 13;
   pub const PART: u64 = 14;
   pub const SCREEN_POWER: u64 = 15;
+  pub const FIRMWARE_UPDATE: u64 = 16;
+  pub const FIRMWARE_UPDATE_RESULT: u64 = 17;
 }
 
 /// Bytes of rows (and palette) per PanelRows message, within the 4 KB frame limit.
@@ -88,6 +90,9 @@ pub struct Hello {
   pub module_channels: Option<BTreeMap<String, u64>>,
   /// Frames received intact and damaged since the display booted; small after a restart.
   pub frames: Option<[u64; 2]>,
+  /// Maximum application-update chunk. An absent capability forbids updates.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub firmware_chunk_bytes: Option<u64>,
 }
 
 /// The device's once-a-second DeviceStatus, passed to the frontend for diagnostics.
@@ -644,6 +649,7 @@ pub fn parse_hello(body: &Value) -> Hello {
   Hello {
     protocol: uint(field(body, 0)).unwrap_or(0),
     firmware: text(field(body, 1)),
+    firmware_chunk_bytes: uint(field(body, 20)).filter(|n| (1..=2048).contains(n)),
     model: text(field(body, 2)),
     device_id: text(field(body, 3)),
     resolution: field(body, 4)

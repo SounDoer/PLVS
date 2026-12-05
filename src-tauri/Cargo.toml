@@ -71,6 +71,7 @@ cpal = "0.18.1"
 realfft = "3.4.0"
 rustfft = "6.2.0"
 sha2 = "0.11"
+minisign-verify = "0.3"
 tauri-plugin-opener = "2.5.4"
 tauri-plugin-process = "2"
 tauri-plugin-autostart = "2"
@@ -190,9 +191,6 @@ inherits = "release"
 
 [dev-dependencies]
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
-
-[target.'cfg(target_os = "windows")'.dev-dependencies]
-minisign-verify = "0.3"
 
 [[bench]]
 name = "spectral_fft_count"

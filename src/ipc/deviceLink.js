@@ -36,6 +36,20 @@ export function setDeviceScreenOn(request) {
   return invoke("device_link_set_screen_on", request);
 }
 
+/** Inspect a local package before the user confirms installation. */
+export function inspectDisplayFirmware(path) {
+  return invoke("device_firmware_inspect", { path });
+}
+
+/** Install the exact package and device connection which the user confirmed. */
+export function installDisplayFirmware(request) {
+  return invoke("device_firmware_install", request);
+}
+
+export function onDisplayFirmwareProgress(handler) {
+  return listen("device-firmware-progress", ({ payload }) => handler(payload));
+}
+
 /** Clears the saved choice if this Workbench has exited and will not be restored. */
 export function clearRetiredDisplayWorkbench(workspaceId) {
   return invoke("runtime_clear_retired_display_workbench", { workspaceId });

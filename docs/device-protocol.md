@@ -77,23 +77,25 @@ one another on their way to the link.
 
 ## Messages
 
-| Type | Name         | Direction      | When                                                                                 |
-| ---- | ------------ | -------------- | ------------------------------------------------------------------------------------ |
-| 1    | Hello        | display → PLVS | Every 500 ms until a Welcome arrives, and only once the previous Hello has been read |
-| 2    | Welcome      | PLVS → display | Reply to a Hello of a supported protocol version                                     |
-| 3    | Incompatible | PLVS → display | Reply to a Hello of another version                                                  |
-| 4    | Config       | PLVS → display | After Welcome, and when the configuration changes                                    |
-| 5    | State        | PLVS → display | After Welcome, and when the transport or view changes                                |
-| 6    | Measure      | PLVS → display | Once per displayed frame, at most about 60 a second                                  |
-| 7    | KeepAlive    | PLVS → display | After 200 ms without another message                                                 |
-| 8    | Action       | display → PLVS | A Header button press                                                                |
-| 9    | ActionResult | PLVS → display | The outcome of an Action                                                             |
-| 10   | DeviceStatus | display → PLVS | Once a second; also the display's heartbeat                                          |
-| 11   | History      | PLVS → display | After Welcome and each new generation (every retained row), then each new row        |
-| 12   | PanelData    | PLVS → display | One heavy panel's frame, at most about 30 a second per panel                         |
-| 13   | PanelRows    | PLVS → display | History rows of one panel (Spectrogram): a backfill per epoch, then each new row     |
-| 14   | Part         | PLVS → display | A piece of a message longer than a frame (Config)                                    |
-| 15   | ScreenPower  | PLVS → display | Turns the backlight on or off on the current connection                              |
+| Type | Name                 | Direction      | When                                                                                 |
+| ---- | -------------------- | -------------- | ------------------------------------------------------------------------------------ |
+| 1    | Hello                | display → PLVS | Every 500 ms until a Welcome arrives, and only once the previous Hello has been read |
+| 2    | Welcome              | PLVS → display | Reply to a Hello of a supported protocol version                                     |
+| 3    | Incompatible         | PLVS → display | Reply to a Hello of another version                                                  |
+| 4    | Config               | PLVS → display | After Welcome, and when the configuration changes                                    |
+| 5    | State                | PLVS → display | After Welcome, and when the transport or view changes                                |
+| 6    | Measure              | PLVS → display | Once per displayed frame, at most about 60 a second                                  |
+| 7    | KeepAlive            | PLVS → display | After 200 ms without another message                                                 |
+| 8    | Action               | display → PLVS | A Header button press                                                                |
+| 9    | ActionResult         | PLVS → display | The outcome of an Action                                                             |
+| 10   | DeviceStatus         | display → PLVS | Once a second; also the display's heartbeat                                          |
+| 11   | History              | PLVS → display | After Welcome and each new generation (every retained row), then each new row        |
+| 12   | PanelData            | PLVS → display | One heavy panel's frame, at most about 30 a second per panel                         |
+| 13   | PanelRows            | PLVS → display | History rows of one panel (Spectrogram): a backfill per epoch, then each new row     |
+| 14   | Part                 | PLVS → display | A piece of a message longer than a frame (Config)                                    |
+| 15   | ScreenPower          | PLVS → display | Turns the backlight on or off on the current connection                              |
+| 16   | FirmwareUpdate       | PLVS → display | One operation of a user-confirmed application update                                 |
+| 17   | FirmwareUpdateResult | display → PLVS | Acknowledges a firmware operation on the current connection                          |
 
 The display shows Disconnected after 1 s without a valid message and starts sending Hello again.
 PLVS treats the display as disconnected after 3 s without one, or at once on a port error, and
@@ -102,28 +104,29 @@ side resumes a previous connection.
 
 ### Hello
 
-| Key | Name           | Type         | Example                                                                                                                    |
-| --- | -------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| 0   | protocol       | uint         | `1`                                                                                                                        |
-| 1   | firmware       | text         | `"0.4.0"`                                                                                                                  |
-| 2   | model          | text         | `"waveshare-esp32-s3-touch-lcd-5"`                                                                                         |
-| 3   | deviceId       | text         | `"94:A9:90:F3:F7:78"`, the USB serial number                                                                               |
-| 4   | resolution     | [uint, uint] | `[800, 480]`                                                                                                               |
-| 5   | modules        | [text]       | `["levelMeter", "stats", "loudness", "spectrum", "stereo-map", "vectorscope", "spectrogram", "waveform", "spatial-scope"]` |
-| 6   | maxChannels    | uint         | `16`                                                                                                                       |
-| 7   | maxPanels      | uint         | `16`: more redraw too slowly to use (32 at 1-2 fps)                                                                        |
-| 8   | frames         | [uint, uint] | Optional: frames received intact and damaged since boot                                                                    |
-| 9   | maxNodes       | uint         | `64`, layout nodes, panels and splits together                                                                             |
-| 10  | maxChildren    | uint         | `8`, children of one split                                                                                                 |
-| 11  | maxMessage     | uint         | `65536`, bytes of the longest message it joins from Parts; absent if it cannot                                             |
-| 12  | body           | [uint, uint] | `[784, 424]` on current firmware, the panel area below the Header, in pixels                                               |
-| 13  | gap            | uint         | `4`, pixels between panels                                                                                                 |
-| 14  | insets         | map          | `{"chart": [40, 8, 12, 22], …}`, from a panel's frame to its plot: left, top, right, bottom                                |
-| 15  | label          | [uint, uint] | `[7, 14]`, about a character's width and a line's height of the axis labels                                                |
-| 16  | link           | [uint, uint] | `[200000, 12000]`, bytes a second PLVS may send, and bytes at once after a quiet spell                                     |
-| 17  | modulePanels   | map          | `{"spectrogram": 4, …}`, panels of one module it draws, where fewer than maxPanels                                         |
-| 18  | moduleChannels | map          | `{"waveform": 16}`, channels a module draws; absent means `{"waveform": 8}`                                                |
-| 19  | insetsBare     | map          | `{"chart": [8, 8, 8, 8], …}`, the insets while Config's `axes` is false; absent if it always draws axes                    |
+| Key | Name               | Type         | Example                                                                                                                    |
+| --- | ------------------ | ------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| 0   | protocol           | uint         | `1`                                                                                                                        |
+| 1   | firmware           | text         | `"0.4.0"`                                                                                                                  |
+| 2   | model              | text         | `"waveshare-esp32-s3-touch-lcd-5"`                                                                                         |
+| 3   | deviceId           | text         | `"94:A9:90:F3:F7:78"`, the USB serial number                                                                               |
+| 4   | resolution         | [uint, uint] | `[800, 480]`                                                                                                               |
+| 5   | modules            | [text]       | `["levelMeter", "stats", "loudness", "spectrum", "stereo-map", "vectorscope", "spectrogram", "waveform", "spatial-scope"]` |
+| 6   | maxChannels        | uint         | `16`                                                                                                                       |
+| 7   | maxPanels          | uint         | `16`: more redraw too slowly to use (32 at 1-2 fps)                                                                        |
+| 8   | frames             | [uint, uint] | Optional: frames received intact and damaged since boot                                                                    |
+| 9   | maxNodes           | uint         | `64`, layout nodes, panels and splits together                                                                             |
+| 10  | maxChildren        | uint         | `8`, children of one split                                                                                                 |
+| 11  | maxMessage         | uint         | `65536`, bytes of the longest message it joins from Parts; absent if it cannot                                             |
+| 12  | body               | [uint, uint] | `[784, 424]` on current firmware, the panel area below the Header, in pixels                                               |
+| 13  | gap                | uint         | `4`, pixels between panels                                                                                                 |
+| 14  | insets             | map          | `{"chart": [40, 8, 12, 22], …}`, from a panel's frame to its plot: left, top, right, bottom                                |
+| 15  | label              | [uint, uint] | `[7, 14]`, about a character's width and a line's height of the axis labels                                                |
+| 16  | link               | [uint, uint] | `[200000, 12000]`, bytes a second PLVS may send, and bytes at once after a quiet spell                                     |
+| 17  | modulePanels       | map          | `{"spectrogram": 4, …}`, panels of one module it draws, where fewer than maxPanels                                         |
+| 18  | moduleChannels     | map          | `{"waveform": 16}`, channels a module draws; absent means `{"waveform": 8}`                                                |
+| 19  | insetsBare         | map          | `{"chart": [8, 8, 8, 8], …}`, the insets while Config's `axes` is false; absent if it always draws axes                    |
+| 20  | firmwareChunkBytes | uint         | Maximum firmware chunk size in bytes, up to 2048. Absent if self-update is unavailable.                                    |
 
 The display reports its own resolution and layout limits, and PLVS checks its layout against them
 rather than assuming any one display. A display that omits keys 7, 9 or 10 is taken to allow 8
@@ -141,6 +144,9 @@ never sends slower than 20,000 bytes a second nor allows a burst below 12,000 by
 and the room left for other panels need.
 
 ### Welcome and Incompatible
+
+The firmware update messages are an optional extension to protocol 1. Older hosts and displays
+continue to use the same handshake.
 
 Welcome: `0` protocol PLVS will speak, `1` a random non-zero 32-bit connection id, `2` host name
 for display (`"PLVS 0.27.0"`).
@@ -612,6 +618,30 @@ supports this command when it reports a boolean at DeviceStatus key `7`. The com
 applies on the connection in its envelope. PLVS uses the reported backlight state to confirm
 the change, including when a tap on the display wakes it locally. Screen power is independent
 of transport and the USB link.
+
+### FirmwareUpdate and FirmwareUpdateResult
+
+PLVS sends firmware only if Hello reports `firmwareChunkBytes` and the package model exactly
+matches Hello's `model`. Keep all operations on that connection. PLVS pauses display content
+while an update is in progress, sends one request at a time, and waits for its acknowledgement.
+
+| Operation (key 0) | Key 1                      | Key 2                 | Key 3                  |
+| ----------------- | -------------------------- | --------------------- | ---------------------- |
+| 1 Begin           | Model text                 | Image length in bytes | 32-byte SHA-256 digest |
+| 2 Write           | Byte offset from the start | Image chunk as bytes  | —                      |
+| 3 Finish          | —                          | —                     | —                      |
+| 4 Cancel          | —                          | —                     | —                      |
+
+Each FirmwareUpdateResult contains the request envelope sequence (key 0), a result code (key 1),
+and the next write offset (key 2). A result of `ok` acknowledges that operation. A failed or
+missing acknowledgement during transfer stops it. The device drops incomplete writes on Cancel,
+connection loss, or five seconds without a firmware chunk. Each new Begin starts at byte zero.
+
+Finish verifies the image before selecting the inactive application partition and restarting.
+The restart can interrupt the last acknowledgement. PLVS verifies success against a fresh Hello
+from the same USB serial and model with the
+expected firmware version. A different version after reconnect is an error. The display
+confirms the new application with its bootloader after the display has initialized and rendered.
 
 ### DeviceStatus
 

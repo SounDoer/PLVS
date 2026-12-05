@@ -8,7 +8,7 @@
 
 use std::collections::VecDeque;
 use std::io::{ErrorKind, Read, Write};
-use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -69,7 +69,19 @@ struct SentConfig {
 
 pub enum Command {
   Send(Outgoing),
-  ScreenPower { connection_id: u64, on: bool },
+  ScreenPower {
+    connection_id: u64,
+    on: bool,
+  },
+  Firmware {
+    connection_id: u64,
+    operation: u64,
+    body: ciborium::Value,
+    result: Sender<Result<u64, String>>,
+  },
+  ResumeAfterFirmware {
+    connection_id: u64,
+  },
   Stop,
 }
 
@@ -291,6 +303,9 @@ struct Session {
   /// The slowest round since the last status log, and where its time went.
   slowest: (Duration, &'static str),
   recorder: Recorder,
+  firmware_pending: Option<(u64, Sender<Result<u64, String>>)>,
+  firmware_paused: bool,
+  firmware_reconnect: bool,
 }
 
 enum End {
@@ -322,6 +337,9 @@ impl Session {
       bytes_sent: 0,
       slowest: (Duration::ZERO, "nothing"),
       recorder,
+      firmware_pending: None,
+      firmware_paused: false,
+      firmware_reconnect: false,
     }
   }
 
@@ -385,6 +403,9 @@ impl Session {
       let conn = connection_id();
       self.conn = Some(conn);
       self.seq = 0;
+      self.firmware_pending = None;
+      self.firmware_paused = false;
+      self.firmware_reconnect = false;
       self.welcomed = Some(Instant::now());
       self.recorder.add(
         "connected",
@@ -417,16 +438,43 @@ impl Session {
     }
     self.last_received = Instant::now();
     match envelope.kind {
+      kind::FIRMWARE_UPDATE_RESULT => {
+        let request = message::uint(message::field(&envelope.body, 0));
+        if self
+          .firmware_pending
+          .as_ref()
+          .is_some_and(|(seq, _)| Some(*seq) == request)
+        {
+          let (_, reply) = self
+            .firmware_pending
+            .take()
+            .expect("matched pending request");
+          let code = message::field(&envelope.body, 1)
+            .and_then(ciborium::Value::as_text)
+            .unwrap_or("invalidResponse");
+          let result = if code == "ok" {
+            message::uint(message::field(&envelope.body, 2))
+              .ok_or("The display did not report its firmware write offset.".into())
+          } else {
+            Err(format!(
+              "The display refused the firmware request ({code})."
+            ))
+          };
+          let _ = reply.send(result);
+        }
+      }
       kind::DEVICE_STATUS => {
         let status = message::parse_device_status(&envelope.body);
         self.log_status(&status);
-        self.check_config(&status)?;
+        if !self.firmware_paused {
+          self.check_config(&status)?;
+        }
         sink.emit(LinkEvent::DeviceStatus {
           connection_id: conn,
           status,
         });
       }
-      kind::ACTION => {
+      kind::ACTION if !self.firmware_paused => {
         if let Some(action) = message::parse_action(&envelope.body) {
           sink.emit(LinkEvent::Action { action });
         }
@@ -723,9 +771,10 @@ impl Session {
     let read = Instant::now();
     loop {
       match commands.try_recv() {
-        Ok(Command::Send(outgoing)) => self.send(outgoing)?,
+        Ok(Command::Send(outgoing)) if !self.firmware_paused => self.send(outgoing)?,
+        Ok(Command::Send(_)) => {}
         Ok(Command::ScreenPower { connection_id, on }) => {
-          if self.conn == Some(connection_id) {
+          if self.conn == Some(connection_id) && !self.firmware_paused {
             self.write(
               kind::SCREEN_POWER,
               Some(connection_id),
@@ -733,22 +782,49 @@ impl Session {
             )?;
           }
         }
+        Ok(Command::Firmware {
+          connection_id,
+          operation,
+          body,
+          result,
+        }) => {
+          if self.conn != Some(connection_id) {
+            let _ = result.send(Err("The Hardware Display connection changed.".into()));
+          } else if self.firmware_pending.is_some() && operation != 4 {
+            let _ = result.send(Err("A firmware request is already pending.".into()));
+          } else {
+            self.firmware_paused = true;
+            self.firmware_pending = Some((self.seq, result));
+            self.write(kind::FIRMWARE_UPDATE, Some(connection_id), body)?;
+          }
+        }
+        Ok(Command::ResumeAfterFirmware { connection_id }) => {
+          if self.conn == Some(connection_id) {
+            self.firmware_pending = None;
+            // Let the display time out and ask for a new Config and State. Otherwise the
+            // readings and layout changes discarded during the transfer never reappear.
+            self.firmware_reconnect = self.firmware_paused;
+          }
+        }
         Ok(Command::Stop) | Err(std::sync::mpsc::TryRecvError::Disconnected) => return Ok(false),
         Err(std::sync::mpsc::TryRecvError::Empty) => break,
       }
     }
     let asked = Instant::now();
-    self.send_history()?;
+    if !self.firmware_paused {
+      self.send_history()?;
+    }
     self.note_round(start, read, asked);
     if let Some(conn) = self.conn {
       if self.last_received.elapsed() > DEVICE_TIMEOUT {
         log::info!("device link: no message from the display for {DEVICE_TIMEOUT:?}");
         self.conn = None;
+        self.firmware_pending = None;
         self.recorder.add("silent", json!({}));
         sink.emit(LinkEvent::Disconnected {
           reason: "the display stopped responding".into(),
         });
-      } else if self.last_sent.elapsed() >= KEEP_ALIVE_AFTER {
+      } else if !self.firmware_reconnect && self.last_sent.elapsed() >= KEEP_ALIVE_AFTER {
         self.write(
           kind::KEEP_ALIVE,
           Some(conn),
@@ -769,7 +845,10 @@ fn wait(commands: &Receiver<Command>, duration: Duration) -> bool {
       return true;
     }
     match commands.recv_timeout(left) {
-      Ok(Command::Send(_) | Command::ScreenPower { .. }) => {}
+      Ok(Command::Firmware { result, .. }) => {
+        let _ = result.send(Err("The Hardware Display is reconnecting.".into()));
+      }
+      Ok(Command::Send(_) | Command::ScreenPower { .. } | Command::ResumeAfterFirmware { .. }) => {}
       Ok(Command::Stop) | Err(RecvTimeoutError::Disconnected) => return false,
       Err(RecvTimeoutError::Timeout) => return true,
     }

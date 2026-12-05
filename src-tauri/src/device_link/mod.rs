@@ -10,6 +10,7 @@
 //! during a switch, the link reports it as in use and keeps retrying.
 
 mod codec;
+pub mod firmware;
 mod link;
 mod message;
 mod record;
@@ -54,6 +55,7 @@ struct LinkStatus {
 pub struct DeviceLinkState {
   running: Mutex<Option<Running>>,
   status: Arc<LinkStatus>,
+  firmware_update: Arc<Mutex<()>>,
 }
 
 struct AppSink {
