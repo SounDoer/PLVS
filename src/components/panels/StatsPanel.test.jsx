@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
-import { afterEach, describe, expect, it } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import {
   FrameDataProvider,
   MetricsDataProvider,
@@ -10,6 +10,7 @@ import { StatsPanel } from "./StatsPanel.jsx";
 import { settingsStore } from "../../persistence/index.js";
 import { profileSelectionId } from "../../lib/loudnessProfileCatalog.js";
 import { LoudnessProfileProvider } from "../../hooks/LoudnessProfileContext.jsx";
+import { getStatsViewport } from "../../lib/statsViewport.js";
 
 const TEST_PROFILE = {
   id: "test-profile",
@@ -80,8 +81,8 @@ function renderPanel(visibleIds) {
   });
 }
 
-/** @param {{ shared: any, panelControls: Partial<import("@/workspace/types.js").PanelControls>, displayAudio?: any }} options */
-function renderStatsPanel({ shared, panelControls, displayAudio }) {
+/** @param {{ shared: any, panelControls: Partial<import("@/workspace/types.js").PanelControls>, displayAudio?: any, panelId?: string }} options */
+function renderStatsPanel({ shared, panelControls, displayAudio, panelId }) {
   return render(
     <LoudnessProfileProvider>
       <FrameDataProvider value={{ displayAudio }}>
@@ -90,7 +91,7 @@ function renderStatsPanel({ shared, panelControls, displayAudio }) {
             ...shared,
           }}
         >
-          <PanelInstanceProvider value={{ panelControls }}>
+          <PanelInstanceProvider value={{ panelControls, panelId }}>
             <StatsPanel />
           </PanelInstanceProvider>
         </MetricsDataProvider>
@@ -98,6 +99,51 @@ function renderStatsPanel({ shared, panelControls, displayAudio }) {
     </LoudnessProfileProvider>
   );
 }
+
+it("publishes the visible rows on scroll and releases the viewport when Stats closes", () => {
+  let scrollTop = 0;
+  let publishFrame;
+  const ids = ["momentary", "shortTerm", "integrated"];
+  const isList = (node) => node.hasAttribute("data-stats-viewport");
+  const rect = HTMLElement.prototype.getBoundingClientRect;
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function () {
+    return isList(this) ? 40 : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function () {
+    return isList(this) ? 60 : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "scrollTop", "get").mockImplementation(function () {
+    return isList(this) ? scrollTop : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+    if (isList(this)) return new DOMRect(0, 0, 100, 40);
+    const index = ids.indexOf(this.getAttribute("data-stats-row"));
+    if (index >= 0) return new DOMRect(0, index * 20 - scrollTop, 100, 20);
+    return rect.call(this);
+  });
+  vi.stubGlobal("requestAnimationFrame", (callback) => {
+    publishFrame = callback;
+    return 1;
+  });
+  const panelId = "stats-viewport-test";
+  try {
+    const { container, unmount } = renderStatsPanel({
+      shared: { statsMetrics },
+      panelControls: { statsVisibleIds: ids, statsOrder: ids },
+      panelId,
+    });
+    expect(getStatsViewport(panelId)).toMatchObject({ ids, first: 0, count: 2, progress: 0 });
+    scrollTop = 20;
+    fireEvent.scroll(container.querySelector("[data-stats-viewport]"));
+    act(() => publishFrame());
+    expect(getStatsViewport(panelId)).toMatchObject({ first: 1, count: 2, progress: 1000 });
+    unmount();
+    expect(getStatsViewport(panelId)).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});
 
 function valueStatusFor(label) {
   const row = /** @type {HTMLElement} */ (screen.getByText(label).closest("div"));

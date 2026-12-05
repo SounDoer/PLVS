@@ -13,6 +13,7 @@ import {
   buildDeviceHistory,
   buildDeviceMeasure,
   buildDeviceState,
+  buildDeviceStatsViewport,
 } from "./deviceLinkContent.js";
 import {
   buildDeviceSpatialScope,
@@ -120,6 +121,28 @@ function messages() {
       },
       fromSequence: 0,
     })?.message,
+    buildDeviceStatsViewport({
+      generation,
+      revision: 1,
+      panel: 2,
+      metrics: [1, 2, 3, 4, 5, 6, 7, 8],
+      viewport: {
+        ids: [
+          "momentary",
+          "shortTerm",
+          "integrated",
+          "momentaryMax",
+          "shortTermMax",
+          "lra",
+          "psr",
+          "plr",
+        ],
+        first: 1,
+        count: 2,
+        progress: 500,
+        extent: 600,
+      },
+    }),
     buildDeviceLevelMeter({
       generation,
       panel: 1,
@@ -228,6 +251,23 @@ function messages() {
 }
 
 describe("the messages handed to Rust", () => {
+  it("waits for the Stats viewport and Config to agree on the metric order", () => {
+    expect(
+      buildDeviceStatsViewport({
+        generation,
+        revision: 1,
+        panel: 2,
+        metrics: [2, 1],
+        viewport: {
+          ids: ["momentary", "shortTerm"],
+          first: 0,
+          count: 2,
+          progress: 0,
+          extent: 1000,
+        },
+      })
+    ).toBeNull();
+  });
   it("cover every kind and match the fixture the Rust tests send", async () => {
     const built = messages();
     expect([...new Set(built.map((message) => message?.type))].sort()).toEqual([

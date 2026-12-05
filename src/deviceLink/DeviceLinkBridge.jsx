@@ -4,6 +4,11 @@ import {
   panelAxisTicksVersion,
   subscribePanelAxisTicks,
 } from "../lib/panelAxisTicks.js";
+import {
+  getStatsViewport,
+  statsViewportVersion,
+  subscribeStatsViewport,
+} from "../lib/statsViewport.js";
 import { useLoudnessProfile } from "../hooks/LoudnessProfileContext.jsx";
 import { UI_PREFERENCES } from "../uiPreferences.js";
 import { resolveEffectiveChannelControls } from "../analysis/effectiveChannels.js";
@@ -46,6 +51,7 @@ import {
   buildDeviceHistory,
   buildDeviceMeasure,
   buildDeviceState,
+  buildDeviceStatsViewport,
   buildDeviceHeader,
   planDeviceAction,
 } from "./deviceLinkContent.js";
@@ -176,6 +182,7 @@ export function DeviceLinkBridge() {
   const historySentRef = useRef({ generation: 0, next: 0 });
   // Panels in the layout last sent, and when heavy panels last sent a frame.
   const layoutPanelsRef = useRef([]);
+  const statsRostersRef = useRef(new Map());
   /** @type {import("react").MutableRefObject<Map<number, number | undefined>>} Each history panel's time axis, in display pixels. */
   const timeExtentsRef = useRef(new Map());
   /** @type {import("react").MutableRefObject<Map<number, string>>} What each history panel's image on the display depends on. */
@@ -331,6 +338,21 @@ export function DeviceLinkBridge() {
     void sendDeviceLink(message).catch(() => {});
   };
 
+  const sendStatsViewports = () => {
+    if (!live()) return;
+    for (const { id, panelId, moduleId } of layoutPanelsRef.current) {
+      if (moduleId !== "stats") continue;
+      const message = buildDeviceStatsViewport({
+        generation: latest.current.generation,
+        revision: configRevisionRef.current,
+        panel: id,
+        metrics: statsRostersRef.current.get(id) ?? [],
+        viewport: getStatsViewport(panelId),
+      });
+      if (message) send(message);
+    }
+  };
+
   const sendConfig = () => {
     if (!live()) return;
     const now = latest.current;
@@ -393,6 +415,11 @@ export function DeviceLinkBridge() {
       config.panels.filter(({ module }) => module === moduleId).map(({ id }) => id);
     spectrogramStreamsRef.current.keep(idsOf("spectrogram"));
     waveformStreamsRef.current.keep(idsOf("waveform"));
+    statsRostersRef.current = new Map(
+      config.panels
+        .filter(({ module }) => module === "stats")
+        .map(({ id, controls }) => [id, controls.metrics])
+    );
     timeExtentsRef.current = new Map(
       config.panels.map(
         ({ id, module, controls }) =>
@@ -403,6 +430,7 @@ export function DeviceLinkBridge() {
       )
     );
     send(config);
+    sendStatsViewports();
     // A control may have changed a readout or marker with nothing playing to send it.
     levelMeterTrackersRef.current.keep(layoutPanelsRef.current.map(({ panelId }) => panelId));
     updateLevelMeters({ immediately: true });
@@ -715,6 +743,7 @@ export function DeviceLinkBridge() {
           // A new connection starts from the full configuration and state (decision 6).
           sendConfig();
           sendState();
+          sendStatsViewports();
           sendMeasure();
           updateLevelMeters({ immediately: true });
           historySentRef.current = { generation: 0, next: 0 };
@@ -793,8 +822,21 @@ export function DeviceLinkBridge() {
   const snapshotMs = snapshotActive ? selectedSnapshotTimeMs : null;
   useEffect(() => {
     sendState();
+    sendStatsViewports();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sendState` reads `latest`.
   }, [generation, running, snapshotMs, selectionRows, headerKey]);
+
+  const statsVersion = useSyncExternalStore(subscribeStatsViewport, statsViewportVersion);
+  useEffect(() => {
+    sendStatsViewports();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the sender reads the current Config.
+  }, [statsVersion]);
+  useEffect(() => {
+    // PanelData is droppable. Retry the most recent viewport even while the desktop list is still.
+    const timer = setInterval(sendStatsViewports, STILL_REPEAT_MS);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the sender reads the current Config.
+  }, []);
 
   // Configuration when what it is built from changes: layout, panel settings, Theme, Profile or
   // channel labels. A drag or a burst of edits becomes one Config.

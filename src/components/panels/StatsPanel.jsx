@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { useLayoutEffect, useRef } from "react";
 import { DialogueActivityDot } from "../DialogueActivityDot.jsx";
 import { UI_PREFERENCES } from "../../uiPreferences";
 import {
@@ -11,6 +12,11 @@ import { useLoudnessProfile } from "../../hooks/LoudnessProfileContext.jsx";
 import { loudnessProfileEvaluate } from "../../lib/loudnessProfileEvaluate.js";
 import { watchedMetricIds } from "../../lib/loudnessProfileCatalog.js";
 import { buildStatsValues } from "../../lib/statsCatalog.js";
+import {
+  forgetStatsViewport,
+  measureStatsViewport,
+  publishStatsViewport,
+} from "../../lib/statsViewport.js";
 import {
   loudnessLabelClass,
   loudnessStatusValueClass,
@@ -76,7 +82,9 @@ function MetricRow({ id, label, shortLabel, value, unit, active, hint, status, w
 
   return (
     <HoverTip tip={hint} tipClassName="whitespace-normal w-max max-w-[15rem]">
-      <div className={METRIC_ROW_LAYOUT}>{content}</div>
+      <div data-stats-row={id} className={METRIC_ROW_LAYOUT}>
+        {content}
+      </div>
     </HoverTip>
   );
 }
@@ -84,7 +92,7 @@ function MetricRow({ id, label, shortLabel, value, unit, active, hint, status, w
 export function StatsPanel() {
   const { statsMetrics, dialogueActiveNow } = useMetricsData();
   const { displayAudio } = useFrameData() ?? {};
-  const { panelControls } = usePanelInstanceData();
+  const { panelControls, panelId, panelVisible } = usePanelInstanceData();
   const { document: loudnessProfileDocument } = useLoudnessProfile();
   const statsVisibleIds = panelControls?.statsVisibleIds;
   const statsOrder = panelControls?.statsOrder;
@@ -95,6 +103,32 @@ export function StatsPanel() {
     ? statsOrder.map((id) => metricById.get(id)).filter(Boolean)
     : allMetrics;
   const visibleMetrics = orderedMetrics.filter((metric) => visibleIds.includes(metric.id));
+  const rowOrder = visibleMetrics.map(({ id }) => id).join("|");
+  const listRef = useRef(null);
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list || !panelId || panelVisible === false) return undefined;
+    let frame = 0;
+    const publish = () => {
+      frame = 0;
+      const viewport = measureStatsViewport(list);
+      if (viewport) publishStatsViewport(panelId, list, viewport);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(publish);
+    };
+    publish();
+    list.addEventListener("scroll", schedule, { passive: true });
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
+    observer?.observe(list);
+    for (const row of list.querySelectorAll("[data-stats-row]")) observer?.observe(row);
+    return () => {
+      list.removeEventListener("scroll", schedule);
+      observer?.disconnect();
+      cancelAnimationFrame(frame);
+      forgetStatsViewport(panelId, list);
+    };
+  }, [panelId, panelVisible, rowOrder]);
 
   const values = displayAudio ? buildStatsValues(displayAudio) : {};
   const statuses = loudnessProfileEvaluate(loudnessProfileDocument, {
@@ -106,7 +140,11 @@ export function StatsPanel() {
   return (
     <div className="@container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0">
-        <div className="flex min-h-0 flex-1 flex-col gap-[var(--ui-metric-list-gap)] overflow-y-auto">
+        <div
+          ref={listRef}
+          data-stats-viewport
+          className="flex min-h-0 flex-1 flex-col gap-[var(--ui-metric-list-gap)] overflow-y-auto"
+        >
           {visibleMetrics.length > 0 ? (
             visibleMetrics.map((metric) => (
               <MetricRow

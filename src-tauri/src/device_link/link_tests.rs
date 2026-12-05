@@ -635,6 +635,22 @@ fn every_message_the_frontend_builds_reaches_the_display() {
         for key in json["data"].as_object().unwrap().keys() {
           assert!(data.iter().any(|(k, _)| k.as_text() == Some(key)), "{key}");
         }
+        if let Some(viewport) = json["data"]["statsViewport"].as_array() {
+          let transmitted = data
+            .iter()
+            .find(|(key, _)| key.as_text() == Some("statsViewport"))
+            .unwrap()
+            .1
+            .as_array()
+            .unwrap();
+          assert_eq!(
+            transmitted,
+            &viewport
+              .iter()
+              .map(|value| int(value.as_u64().unwrap()))
+              .collect::<Vec<_>>()
+          );
+        }
       }
       _ => {}
     }

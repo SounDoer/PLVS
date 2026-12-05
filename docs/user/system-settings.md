@@ -638,6 +638,11 @@ window layout, scaled to the screen's proportions, along with its transport, Sna
 the screen reports its own size, so the same layout fits any screen. The screen shows no panel
 headers, and it follows the Workbench's **Hide Axes & Labels** in Views.
 
+With current display firmware, **Stats** follows the Workbench's complete visible rows. Scroll
+Stats on the desktop to change the rows on the screen. When the desktop list overflows, the
+display shows a position indicator. A crowded display uses smaller text or fits as many of the
+desktop's visible rows as its panel has room for.
+
 In Live Mode, the screen shows time on the left and **Start**, **Stop**, or **Live** on the right,
 with **Clear** at the far right. In File Mode, it shows the filename with the current analysis
 status, progress, duration, or selected position. Select files and control File analysis and

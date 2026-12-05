@@ -7,6 +7,7 @@
 {"type":"state","generation":3,"running":false,"elapsedMs":0,"view":1,"snapshotMs":5000,"selectionRows":40},
 {"type":"measure","generation":3,"peak":[-6,null],"rms":[-12,-18],"stats":{"1":-20,"2":null,"3":null,"4":null,"5":null,"6":null,"7":null,"8":null,"9":null,"10":null,"11":null,"12":null,"13":null,"14":null,"15":null},"status":{}},
 {"type":"history","generation":3,"start":0,"momentary":[-20,null],"shortTerm":[-21,-21]},
+{"type":"panelData","generation":3,"panel":2,"data":{"statsViewport":[1,1,2,500,600]},"curves":{}},
 {"type":"panelData","generation":3,"panel":1,"data":{"readouts":["-6.0","-"],"markerValue":-0.5,"markerText":"-0.5","markerColor":0},"curves":{}},
 {"type":"panelData","generation":3,"panel":4,"data":{"x":[0.36563667100268543,0.6666666666666666],"range":[-96,-12]},"curves":{"line":[0,118,200,118]}},
 {"type":"panelData","generation":3,"panel":5,"data":{"x":[0.23299000144533957,0.4336766652213271],"range":[-1,1]},"curves":{"value":[254,127,255],"alpha":[255,255,0],"color":[160,219,13,108,0,0]}},

@@ -159,6 +159,25 @@ export function statsDeviceControls(panelControls) {
   };
 }
 
+/** The list window belongs to the Config's metric order, while the live readings travel separately. */
+export function buildDeviceStatsViewport({ generation, revision, panel, metrics, viewport }) {
+  if (
+    !viewport ||
+    metrics.length !== viewport.ids.length ||
+    metrics.some((id, index) => id !== STAT_IDS[viewport.ids[index]])
+  ) {
+    return null;
+  }
+  const { first, count, progress, extent } = viewport;
+  return {
+    type: "panelData",
+    generation,
+    panel,
+    data: { statsViewport: [revision, first, count, progress, extent] },
+    curves: {},
+  };
+}
+
 /**
  * A Loudness panel's controls for the display: what its history chart shows, with the window the
  * desktop panel actually renders (its linked time viewport when linked) and the colours its Theme
