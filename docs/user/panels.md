@@ -90,12 +90,12 @@ Top to Bottom, or Bottom to Top (the default), in both the workspace and Dock.
 Reversing growth keeps channel order unchanged and places readouts at the high-level end.
 Readouts use a smaller size in narrow bars and hide where even that does not fit.
 Each panel saves its own choice. The meter reduces spacing and bar thickness in small panels to
-keep channels visible together. Channel names below the bars each have their own cell. Long names
-end in an ellipsis when clipped, and hovering reveals the full name. A cell must fit at least the
-start of a name. When names run down the left, the meter skips evenly spaced labels as rows get
-too close. Long names still truncate to the width of the column. The rail collapses when it can no
-longer show the mono label, both stereo labels, or at least three labels covering half the channels
-in wider layouts. The bars use that space until the labels fit again. Views **Hide Axes & Labels**
+keep channels visible together. When the bottom row is visible, every channel keeps its label cell.
+Clipped names end in an ellipsis, and hovering over a cell reveals the full name. When names run
+down the left, the meter keeps an evenly spaced subset as rows get too close. Long names still
+truncate to the width of the column. The label row or column collapses when it can no longer show
+at least the start of the mono label, both stereo labels, or at least three labels covering half
+the channels in wider layouts. The bars use that space until the labels fit again. Views **Hide Axes & Labels**
 controls this rail together with numeric axes in Workspace and Dock. Momentary and Short-term use
 the same rail for M/ST and follow the same visibility choice. Enabling TP Max keeps the per-channel
 readings available in both orientations. In every direction, **TP Max** and **Floating Value** use

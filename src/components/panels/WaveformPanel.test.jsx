@@ -474,7 +474,11 @@ describe("WaveformPanel", () => {
           return new DOMRect(0, 0, vertical ? span : 300, vertical ? 300 : span);
         }
         if (this.hasAttribute("data-channel-label-full")) return new DOMRect(0, 0, 26, 12);
-        if (this.hasAttribute("data-channel-label-minimum")) return new DOMRect(0, 0, 10, 12);
+        if (this.hasAttribute("data-channel-label-minimum")) {
+          const isLfe =
+            this.previousElementSibling?.getAttribute("data-channel-label-full") === "LFE";
+          return new DOMRect(0, 0, isLfe ? 17 : 10, 12);
+        }
         if (this.hasAttribute("data-waveform-label-rail")) return new DOMRect(0, 0, 32, 20);
         return rect.call(this);
       });
@@ -508,7 +512,8 @@ describe("WaveformPanel", () => {
       act(() => resizeLanes());
       expect(visible()).toHaveLength(vertical ? 12 : 6);
       if (vertical) {
-        const clipped = visible()[0];
+        const clipped = [...visible()].find((label) => label.textContent === "LFE");
+        expect(clipped).toBeDefined();
         Object.defineProperties(clipped, {
           scrollWidth: { value: 26 },
           clientWidth: { value: 12 },

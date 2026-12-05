@@ -23,7 +23,7 @@ it("keeps a 12-channel rail at six complete labels and removes it below that", (
   expect(fitChannelLabels(60, 5, 0, extents).filter(Boolean)).toHaveLength(0);
 });
 
-it("fits clipped names within their channel cells and frees the row below the threshold", () => {
+it("keeps every bottom label once enough cells can show a readable name", () => {
   const metrics = [7, 8, 9, 15].map((minWidth) => ({ width: 24, height: 12, minWidth }));
   const fit = (thickness) =>
     fitChannelLabelRail({
@@ -33,7 +33,7 @@ it("fits clipped names within their channel cells and frees the row below the th
       widthLimit: 0,
       metrics,
     });
-  expect(fit(9)).toEqual([true, true, true, false]);
+  expect(fit(9)).toEqual([true, true, true, true]);
   expect(fit(8)).toEqual([false, false, false, false]);
 });
 

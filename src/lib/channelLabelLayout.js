@@ -16,10 +16,9 @@ export function measureChannelLabels(probes) {
 export function fitChannelLabelRail({ placement, span, thickness, gap = 0, widthLimit, metrics }) {
   if (!metrics.some(({ width }) => width > 0)) return null;
   if (placement === "bottom") {
-    const visible = metrics.map(({ minWidth }) => minWidth > 0 && minWidth <= thickness);
-    return visible.filter(Boolean).length >= minimumChannelLabels(metrics.length)
-      ? visible
-      : visible.fill(false);
+    const readable = metrics.filter(({ minWidth }) => minWidth > 0 && minWidth <= thickness);
+    const showRow = readable.length >= minimumChannelLabels(metrics.length);
+    return metrics.map(() => showRow);
   }
   const extents = metrics.map(({ minWidth, height }) =>
     minWidth > 0 && minWidth <= widthLimit ? height : 0
