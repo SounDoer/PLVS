@@ -2,7 +2,7 @@ import { ChartHoverHud } from "./ChartHoverHud.jsx";
 import { panelOrientation, orientationSvgTransform } from "../../math/panelOrientation.js";
 import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
 import { WAVEFORM_FILL_OPACITY } from "@/lib/chartFill.js";
-import { useRef, useEffect, useState, useCallback, useMemo } from "react";
+import { useRef, useEffect, useLayoutEffect, useState, useCallback, useMemo } from "react";
 import {
   useFrameData,
   useHistoryData,
@@ -21,6 +21,7 @@ import {
 import { useChartHover } from "../../hooks/useChartHover";
 import { useCanvasBackingStore } from "../../hooks/useCanvasBackingStore.js";
 import { canvasCssScale, strokeCssWidth } from "../../lib/canvasCssScale.js";
+import { fitChannelLabels } from "../../lib/channelLabelLayout.js";
 import { rowAt } from "../../lib/historyRow.js";
 import { useCtrlHoverState } from "../../hooks/useCtrlHoverState";
 import { computeWaveformHoverPoint } from "../../math/hoverMath";
@@ -318,6 +319,40 @@ function WaveformPanelContent({
   const waveformSourceList = histSourceList ?? [];
   const effectiveChannels = channelCount >= 2 ? channelCount : Math.max(1, channelCount || 2);
   const labels = getPeakMeterChannelLabels(effectiveChannels, peakLabelContext ?? {});
+  const labelsKey = JSON.stringify(labels);
+  const lanesRef = useRef(null);
+  const [visibleLabels, setVisibleLabels] = useState(null);
+  useLayoutEffect(() => {
+    const lanes = lanesRef.current;
+    if (!showAxes || !lanes) return undefined;
+    const names = [...lanes.querySelectorAll("[data-waveform-channel-label]")];
+    const rail = names[0]?.parentElement;
+    if (!rail) return undefined;
+    const measure = () => {
+      const bounds = lanes.getBoundingClientRect();
+      const span = vertical ? bounds.width : bounds.height;
+      if (span <= 0) return;
+      const railWidth = rail.getBoundingClientRect().width;
+      const sizes = names.map((name) => name.getBoundingClientRect());
+      if (!sizes.some(({ width }) => width > 0)) return;
+      const extents = sizes.map(({ width, height }) =>
+        vertical ? width : width <= railWidth ? height : 0
+      );
+      const visible = fitChannelLabels(span, span / names.length, 0, extents);
+      setVisibleLabels((previous) =>
+        previous?.length === visible.length && previous.every((value, i) => value === visible[i])
+          ? previous
+          : visible
+      );
+    };
+    measure();
+    if (typeof ResizeObserver !== "function") return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(lanes);
+    observer.observe(rail);
+    for (const name of names) observer.observe(name);
+    return () => observer.disconnect();
+  }, [showAxes, vertical, labelsKey, effectiveChannels]);
   const waveformHistoryWindow = getWaveformHistoryWindowBounds(
     waveformSourceList,
     visibleSamples ?? 0,
@@ -452,6 +487,8 @@ function WaveformPanelContent({
         />
       )}
       <div
+        ref={lanesRef}
+        data-waveform-lanes
         data-tour-target="history"
         data-ui-part="history"
         className={cn(
@@ -465,6 +502,7 @@ function WaveformPanelContent({
             key={ch}
             orientation={orientation}
             showLabels={showAxes}
+            labelVisible={visibleLabels?.[ch] !== false}
             label={labels[ch] ?? `Ch${ch + 1}`}
             mins={mins[ch]}
             maxes={maxes[ch]}
@@ -622,6 +660,7 @@ function WaveformPanelContent({
 function WaveformLane({
   orientation,
   showLabels,
+  labelVisible,
   label,
   mins,
   maxes,
@@ -739,7 +778,13 @@ function WaveformLane({
             vertical ? "justify-center" : "justify-end"
           )}
         >
-          {label}
+          <span
+            data-waveform-channel-label
+            aria-hidden={!labelVisible || undefined}
+            className={cn("shrink-0 whitespace-nowrap leading-none", !labelVisible && "invisible")}
+          >
+            {label}
+          </span>
         </div>
       )}
       <div className="relative min-h-0 min-w-0 flex-1">

@@ -246,6 +246,8 @@ frequency content and show the spectral centroid.
 Right to Left. Horizontal time uses stacked channel lanes with positive amplitude upward; vertical
 time uses side-by-side lanes with positive amplitude to the right. Channel order is preserved when
 reversing time, and labels remain upright. Vertical lane labels are centered below each waveform.
+When space is tight, Waveform shows fewer channel names, keeping each visible label centered on its
+lane.
 
 Waveform has no optional Grid and does not draw a centre reference line.
 

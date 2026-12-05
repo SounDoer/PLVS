@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import {
   FrameDataProvider,
   HistoryDataProvider,
@@ -461,6 +461,52 @@ describe("WaveformPanel", () => {
     expect(screen.queryByText("Ch 1")).toBeNull();
     expect(screen.queryByText("Ch 2")).toBeNull();
   });
+
+  it.each(["right-to-left", "bottom-to-top"])(
+    "fits channel names in %s without removing waveform lanes",
+    (waveformOrientation) => {
+      let span = 72;
+      let resizeLanes;
+      const vertical = waveformOrientation === "bottom-to-top";
+      const rect = HTMLElement.prototype.getBoundingClientRect;
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+        if (this.hasAttribute("data-waveform-lanes")) {
+          return new DOMRect(0, 0, vertical ? span : 300, vertical ? 300 : span);
+        }
+        if (this.hasAttribute("data-waveform-channel-label")) return new DOMRect(0, 0, 26, 12);
+        if (this.hasAttribute("data-waveform-label-rail")) return new DOMRect(0, 0, 32, 20);
+        return rect.call(this);
+      });
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(callback) {
+            this.callback = callback;
+          }
+          observe(node) {
+            if (node.hasAttribute("data-waveform-lanes")) resizeLanes = this.callback;
+          }
+          disconnect() {}
+          unobserve() {}
+        }
+      );
+      const { container } = renderPanel({
+        channelCount: 12,
+        peakLabelContext: { resolvedLayout: "7.1.4" },
+        panelControls: { waveformOrientation },
+      });
+      const visible = () =>
+        container.querySelectorAll("[data-waveform-channel-label]:not([aria-hidden])");
+      expect(container.querySelectorAll("[data-waveform-lane] canvas")).toHaveLength(12);
+      expect(visible().length).toBeGreaterThan(0);
+      expect(visible().length).toBeLessThan(12);
+
+      span = 420;
+      act(() => resizeLanes());
+      expect(visible()).toHaveLength(12);
+      expect(container.querySelectorAll("[data-waveform-lane] canvas")).toHaveLength(12);
+    }
+  );
 
   it("uses the shared chart axis gap between channel labels and waveform charts", () => {
     const { container } = renderPanel();
