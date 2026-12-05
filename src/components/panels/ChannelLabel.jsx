@@ -1,18 +1,42 @@
-import { TruncatingLabel } from "../TruncatingLabel.jsx";
+import { useHoverTip } from "../HoverTip.jsx";
 import { cn } from "@/lib/utils";
 
 const ANNOTATION =
   "font-[family-name:var(--ui-font-sans)] text-[length:var(--ui-fs-axis)] leading-none text-[color:var(--ui-text-annotation)]";
+const LAYOUT_ROUNDING_PX = 1 / 64;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** @param {{ text: string } & import("react").ComponentPropsWithoutRef<"span">} props */
 export function ChannelLabel({ text, className, ...props }) {
+  const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
+    tip: text,
+    side: "top",
+    align: "start",
+  });
   return (
-    <TruncatingLabel
+    <span
       {...props}
-      text={text}
-      className={cn(ANNOTATION, "block w-full min-w-0", className)}
-    />
+      ref={anchorRef}
+      className={cn(
+        ANNOTATION,
+        "block w-full min-w-0 cursor-default truncate select-none",
+        className
+      )}
+      onMouseEnter={({ currentTarget }) => {
+        // Compare layout widths so a fractionally clipped glyph can still open the tip.
+        const label = currentTarget.firstElementChild;
+        if (
+          label.getBoundingClientRect().width >
+          currentTarget.getBoundingClientRect().width + LAYOUT_ROUNDING_PX
+        ) {
+          showTip();
+        }
+      }}
+      onMouseLeave={hideTip}
+    >
+      <span>{text}</span>
+      {tipNode}
+    </span>
   );
 }
 

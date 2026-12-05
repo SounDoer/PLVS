@@ -514,13 +514,18 @@ describe("WaveformPanel", () => {
       if (vertical) {
         const clipped = [...visible()].find((label) => label.textContent === "LFE");
         expect(clipped).toBeDefined();
-        Object.defineProperties(clipped, {
-          scrollWidth: { value: 26 },
-          clientWidth: { value: 12 },
+        const cellRect = new DOMRect(0, 0, 12, 12);
+        const textRect = vi.fn(() => new DOMRect(0, 0, 12.25, 12));
+        Object.defineProperty(clipped, "getBoundingClientRect", { value: () => cellRect });
+        Object.defineProperty(clipped.firstElementChild, "getBoundingClientRect", {
+          value: textRect,
         });
         fireEvent.mouseEnter(clipped);
         expect(screen.getByRole("tooltip").textContent).toBe(clipped.textContent);
         fireEvent.mouseLeave(clipped);
+        expect(screen.queryByRole("tooltip")).toBeNull();
+        textRect.mockReturnValue(new DOMRect(0, 0, 12.01, 12));
+        fireEvent.mouseEnter(clipped);
         expect(screen.queryByRole("tooltip")).toBeNull();
       }
 
