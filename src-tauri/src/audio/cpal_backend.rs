@@ -284,7 +284,7 @@ impl StallWatch {
     if power.wakes != self.wakes {
       self.wakes = power.wakes;
       self.last_progress = now;
-      self.allowance = if progressed && callback_wake == power.wakes {
+      self.allowance = if callback_wake == power.wakes {
         self.timeout
       } else {
         self.timeout.max(CAPTURE_WAKE_TIMEOUT)
@@ -328,11 +328,10 @@ pub(crate) fn wait_for_stop_or_stall(
           return Err(capture_stall_message(error_code));
         }
         if let (Some(activity), Some(watch)) = (activity, watch.as_mut()) {
-          let power = system_power::snapshot();
           if watch.observe(
             activity.count(),
             activity.observed_wake.load(Ordering::Relaxed),
-            power,
+            system_power::snapshot(),
             Instant::now(),
           ) {
             let stalled = if watch.resuming_after_wake() {
@@ -476,11 +475,11 @@ mod capture_watch_tests {
     let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
     assert!(!watch.observe(3, ASLEEP.wakes, ASLEEP, start + Duration::from_secs(1)));
     let woke = start + Duration::from_secs(2);
-    assert!(!watch.observe(3, WOKEN.wakes, WOKEN, woke));
-    assert!(!watch.observe(3, WOKEN.wakes, WOKEN, woke + TIMEOUT));
+    assert!(!watch.observe(3, AWAKE.wakes, WOKEN, woke));
+    assert!(!watch.observe(3, AWAKE.wakes, WOKEN, woke + TIMEOUT));
     assert!(watch.resuming_after_wake());
-    assert!(!watch.observe(3, WOKEN.wakes, WOKEN, woke + Duration::from_millis(14_999)));
-    assert!(watch.observe(3, WOKEN.wakes, WOKEN, woke + CAPTURE_WAKE_TIMEOUT));
+    assert!(!watch.observe(3, AWAKE.wakes, WOKEN, woke + Duration::from_millis(14_999)));
+    assert!(watch.observe(3, AWAKE.wakes, WOKEN, woke + CAPTURE_WAKE_TIMEOUT));
   }
 
   #[test]
@@ -488,15 +487,15 @@ mod capture_watch_tests {
     // A poll can miss the asleep state entirely, for example when sleep was brief.
     let start = Instant::now();
     let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
-    assert!(!watch.observe(3, WOKEN.wakes, WOKEN, start + Duration::from_secs(4)));
-    assert!(!watch.observe(3, WOKEN.wakes, WOKEN, start + Duration::from_secs(10)));
+    assert!(!watch.observe(3, AWAKE.wakes, WOKEN, start + Duration::from_secs(4)));
+    assert!(!watch.observe(3, AWAKE.wakes, WOKEN, start + Duration::from_secs(10)));
   }
 
   #[test]
   fn audio_after_a_wake_restores_the_running_limit() {
     let start = Instant::now();
     let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
-    assert!(!watch.observe(3, WOKEN.wakes, WOKEN, start));
+    assert!(!watch.observe(3, AWAKE.wakes, WOKEN, start));
     assert!(!watch.observe(4, WOKEN.wakes, WOKEN, start + Duration::from_secs(1)));
     assert!(!watch.resuming_after_wake());
     assert!(watch.observe(
@@ -527,6 +526,17 @@ mod capture_watch_tests {
     assert!(!watch.observe(5, AWAKE.wakes, WOKEN, woke + TIMEOUT));
     assert!(watch.resuming_after_wake());
     assert!(watch.observe(5, AWAKE.wakes, WOKEN, woke + CAPTURE_WAKE_TIMEOUT));
+  }
+
+  #[test]
+  fn first_resumed_callback_counts_even_if_the_wake_is_sampled_later() {
+    let start = Instant::now();
+    let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
+    assert!(!watch.observe(4, WOKEN.wakes, AWAKE, start));
+    let wake_sample = start + Duration::from_millis(10);
+    assert!(!watch.observe(4, WOKEN.wakes, WOKEN, wake_sample));
+    assert!(!watch.resuming_after_wake());
+    assert!(watch.observe(4, WOKEN.wakes, WOKEN, wake_sample + TIMEOUT));
   }
 
   #[test]
