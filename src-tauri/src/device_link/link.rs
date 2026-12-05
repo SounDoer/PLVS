@@ -219,6 +219,38 @@ fn find_port(serial: Option<&str>) -> Result<Port, (SearchCode, String)> {
   )
 }
 
+fn open_port(name: &str) -> serialport::Result<Box<dyn serialport::SerialPort>> {
+  let settings = serialport::new(name, 115_200).timeout(READ_TIMEOUT);
+  #[cfg(not(target_os = "windows"))]
+  {
+    settings.open()
+  }
+
+  #[cfg(target_os = "windows")]
+  {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Devices::Communication::{
+      GetCommTimeouts, SetCommTimeouts, COMMTIMEOUTS,
+    };
+
+    let port = settings.open_native()?;
+    let handle = port.as_raw_handle();
+    let mut timeouts = COMMTIMEOUTS::default();
+    // SAFETY: port owns the live handle and timeouts is writable for the duration of this call.
+    if unsafe { GetCommTimeouts(handle, &mut timeouts) } == 0 {
+      return Err(std::io::Error::last_os_error().into());
+    }
+    // serialport sets both deadlines to READ_TIMEOUT on Windows. Keep reads responsive while
+    // giving USB writes more time to complete during continuous Live traffic.
+    timeouts.WriteTotalTimeoutConstant = 50;
+    // SAFETY: port still owns the handle and timeouts remains valid throughout this call.
+    if unsafe { SetCommTimeouts(handle, &timeouts) } == 0 {
+      return Err(std::io::Error::last_os_error().into());
+    }
+    Ok(Box::new(port))
+  }
+}
+
 /// Why a listed port did not open. The port is opened exclusively; serialport reports a port held
 /// by another process (EBUSY on macOS and Linux, access denied on Windows) as `NoDevice`, which
 /// for a port listed a moment ago means it is in use.
@@ -938,10 +970,7 @@ pub fn run(
         continue;
       }
     };
-    let opened = serialport::new(&port.name, 115_200)
-      .timeout(READ_TIMEOUT)
-      .open();
-    let mut handle = match opened {
+    let mut handle = match open_port(&port.name) {
       Ok(handle) => handle,
       Err(e) => {
         sink.emit(LinkEvent::Searching {
