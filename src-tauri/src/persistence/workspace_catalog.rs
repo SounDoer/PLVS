@@ -5,9 +5,9 @@ use std::{
 };
 
 use atomic_write_file::AtomicWriteFile;
-use rusqlite::TransactionBehavior;
+use rusqlite::{Connection, TransactionBehavior};
 
-use super::{LibraryError, LibraryRepository, WorkspacePersistenceSession, WorkspaceStore};
+use super::{LibraryRepository, WorkspacePersistenceSession, WorkspaceStore};
 
 const HARDWARE_DISPLAY_KEY: &str = "hardwareDisplay";
 
@@ -106,29 +106,28 @@ impl WorkspaceCatalog {
     workspace_id: &str,
     is_running: bool,
   ) -> Result<(), String> {
-    if is_running || self.restore_set()?.iter().any(|id| id == workspace_id) {
+    if is_running {
       return Ok(());
     }
-    let Some(mut display) = self
+    let connection = self
       .repository
-      .read_global_preference(HARDWARE_DISPLAY_KEY)
-      .map_err(|error| error.to_string())?
-    else {
-      return Ok(());
-    };
-    if display.value["workbenchId"].as_str() != Some(workspace_id) {
-      return Ok(());
-    }
-    display.value["workbenchId"] = serde_json::Value::Null;
-    display.value["workbenchName"] = serde_json::Value::Null;
-    match self.repository.set_global_preference(
-      HARDWARE_DISPLAY_KEY,
-      display.revision,
-      &display.value,
-    ) {
-      Ok(_) | Err(LibraryError::Conflict(_)) => Ok(()),
-      Err(error) => Err(error.to_string()),
-    }
+      .connection()
+      .map_err(|error| error.to_string())?;
+    Self::clear_display_choice(&connection, workspace_id)
+  }
+
+  fn clear_display_choice(connection: &Connection, workspace_id: &str) -> Result<(), String> {
+    connection
+      .execute(
+        "UPDATE global_preferences
+         SET revision = revision + 1,
+             value_json = json_set(value_json, '$.workbenchId', NULL, '$.workbenchName', NULL)
+         WHERE preference_key = ?1 AND json_extract(value_json, '$.workbenchId') = ?2
+           AND NOT EXISTS (SELECT 1 FROM workspace_restore_set WHERE workspace_id = ?2)",
+        [HARDWARE_DISPLAY_KEY, workspace_id],
+      )
+      .map(|_| ())
+      .map_err(|error| error.to_string())
   }
 
   pub fn allocate_blank_workbench(&self) -> Result<(String, WorkspacePersistenceSession), String> {
@@ -241,6 +240,7 @@ impl WorkspaceCatalog {
     if removed == 0 {
       return Ok(false);
     }
+    Self::clear_display_choice(&tx, workspace_id)?;
     // Gaps in the restore order are fine: launches read it in position order.
     tx.execute(
       "INSERT INTO retired_workspace_cleanup (workspace_id) VALUES (?1)",
@@ -426,7 +426,7 @@ mod tests {
     let catalog = WorkspaceCatalog::open(root.path()).unwrap();
     let (chosen, _) = catalog.allocate_blank_workbench().unwrap();
     let original = serde_json::json!({
-      "enabled": true,
+      "enabled": false,
       "displayId": "screen",
       "displayModel": "Display",
       "workbenchId": chosen,
@@ -448,55 +448,43 @@ mod tests {
       .clear_retired_display_workbench(&chosen, false)
       .unwrap();
     assert_eq!(read(), selected);
+    assert!(!catalog.retire_after_exit(&chosen, |_| Ok(false)).unwrap());
+    assert_eq!(read(), selected);
 
     let (replacement_id, _) = catalog.allocate_blank_workbench().unwrap();
     assert!(catalog
       .retire_after_exit(&chosen, |peers| Ok(peers.contains(&replacement_id)))
       .unwrap());
-    // The native quit can commit before the runtime inventory drops the exiting process.
-    catalog
-      .clear_retired_display_workbench(&chosen, true)
-      .unwrap();
-    assert_eq!(read(), selected);
-    catalog.clean_retired_workspaces().unwrap();
-    let mut replacement = original.clone();
-    replacement["workbenchId"] = serde_json::json!(replacement_id);
-    let reselected = repository
-      .set_global_preference(HARDWARE_DISPLAY_KEY, selected.revision, &replacement)
-      .unwrap();
-    catalog
-      .clear_retired_display_workbench(&chosen, false)
-      .unwrap();
-    assert_eq!(read(), reselected);
-
-    let selected = repository
-      .set_global_preference(HARDWARE_DISPLAY_KEY, reselected.revision, &original)
-      .unwrap();
-    catalog
-      .clear_retired_display_workbench(&chosen, false)
-      .unwrap();
+    // Retirement clears the saved choice without a frontend inventory poll.
     let cleared = read();
     assert_eq!(cleared.revision, selected.revision + 1);
     assert_eq!(
       cleared.value,
       serde_json::json!({
-        "enabled": true,
+        "enabled": false,
         "displayId": "screen",
         "displayModel": "Display",
         "workbenchId": null,
         "workbenchName": null,
       })
     );
-    catalog
-      .clear_retired_display_workbench(&chosen, false)
-      .unwrap();
     let reopened = WorkspaceCatalog::open(root.path()).unwrap();
     assert_eq!(
       reopened
         .repository
         .read_global_preference(HARDWARE_DISPLAY_KEY)
         .unwrap(),
-      Some(cleared)
+      Some(cleared.clone())
     );
+
+    let mut replacement = original;
+    replacement["workbenchId"] = serde_json::json!(replacement_id);
+    let reselected = repository
+      .set_global_preference(HARDWARE_DISPLAY_KEY, cleared.revision, &replacement)
+      .unwrap();
+    catalog
+      .clear_retired_display_workbench(&chosen, false)
+      .unwrap();
+    assert_eq!(read(), reselected);
   }
 }
