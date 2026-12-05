@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { fitChannelLabels } from "../../lib/channelLabelLayout.js";
+import { fitChannelLabelRail, measureChannelLabels } from "../../lib/channelLabelLayout.js";
 
 const MIN_COMFORTABLE_BAR = 4;
 
@@ -21,12 +21,12 @@ export function useLevelMeterChannelLayout(names, horizontal, active = true) {
     const bars = barsRef.current;
     const probes = probesRef.current;
     if (!active || !bars || !probes) return undefined;
-    const [gapProbe, railProbe, axisProbe, displayProbe, ...labelProbes] = [...probes.children];
+    const [gapProbe, railProbe, axisProbe, displayProbe, labelProbes] = [...probes.children];
     const measure = () => {
       const bounds = bars.getBoundingClientRect();
       const span = horizontal ? bounds.height : bounds.width;
       if (!(span > 0)) return;
-      const count = labelProbes.length;
+      const count = labelProbes.children.length;
       if (count === 0) return;
       const preferredGap = gapProbe.getBoundingClientRect().width;
       const gap = channelGap(span, count, preferredGap);
@@ -35,12 +35,14 @@ export function useLevelMeterChannelLayout(names, horizontal, active = true) {
         railProbe.getBoundingClientRect().width,
         bounds.width - preferredGap - 1
       );
-      const labelRects = labelProbes.map((probe) => probe.getBoundingClientRect());
-      const extents = labelRects.map(({ width, height }) =>
-        horizontal ? (width <= widthLimit ? height : 0) : width
-      );
-      const hasMetrics = labelRects.some(({ width }) => width > 0);
-      const visible = hasMetrics ? fitChannelLabels(span, thickness, gap, extents) : null;
+      const visible = fitChannelLabelRail({
+        placement: horizontal ? "left" : "bottom",
+        span,
+        thickness,
+        gap,
+        widthLimit,
+        metrics: measureChannelLabels(labelProbes),
+      });
       const axisHeight = axisProbe.getBoundingClientRect().height;
       const displayHeight = displayProbe.getBoundingClientRect().height;
       const readoutSize =
@@ -57,6 +59,7 @@ export function useLevelMeterChannelLayout(names, horizontal, active = true) {
     const observer = new ResizeObserver(measure);
     observer.observe(bars);
     for (const probe of probes.children) observer.observe(probe);
+    for (const probe of labelProbes.querySelectorAll("span")) observer.observe(probe);
     return () => observer.disconnect();
   }, [active, horizontal, namesKey]);
 

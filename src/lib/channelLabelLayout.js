@@ -4,6 +4,29 @@ export function minimumChannelLabels(count) {
   return count <= 2 ? count : Math.max(3, Math.ceil(count / 2));
 }
 
+export function measureChannelLabels(probes) {
+  return [...probes.children].map((pair) => {
+    const [full, minimum] = pair.children;
+    const { width, height } = full.getBoundingClientRect();
+    return { width, height, minWidth: Math.min(width, minimum.getBoundingClientRect().width) };
+  });
+}
+
+/** Bottom labels have a cell per channel. Left labels share width but compete for height. */
+export function fitChannelLabelRail({ placement, span, thickness, gap = 0, widthLimit, metrics }) {
+  if (!metrics.some(({ width }) => width > 0)) return null;
+  if (placement === "bottom") {
+    const visible = metrics.map(({ minWidth }) => minWidth > 0 && minWidth <= thickness);
+    return visible.filter(Boolean).length >= minimumChannelLabels(metrics.length)
+      ? visible
+      : visible.fill(false);
+  }
+  const extents = metrics.map(({ minWidth, height }) =>
+    minWidth > 0 && minWidth <= widthLimit ? height : 0
+  );
+  return fitChannelLabels(span, thickness, gap, extents);
+}
+
 /** Pick an evenly spaced subset of complete labels centered on their own lane. */
 export function fitChannelLabels(span, thickness, gap, extents) {
   const candidates = [];

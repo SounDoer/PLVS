@@ -473,7 +473,8 @@ describe("WaveformPanel", () => {
         if (this.hasAttribute("data-waveform-lanes")) {
           return new DOMRect(0, 0, vertical ? span : 300, vertical ? 300 : span);
         }
-        if (this.hasAttribute("data-waveform-channel-label")) return new DOMRect(0, 0, 26, 12);
+        if (this.hasAttribute("data-channel-label-full")) return new DOMRect(0, 0, 26, 12);
+        if (this.hasAttribute("data-channel-label-minimum")) return new DOMRect(0, 0, 10, 12);
         if (this.hasAttribute("data-waveform-label-rail")) return new DOMRect(0, 0, 32, 20);
         return rect.call(this);
       });
@@ -502,6 +503,21 @@ describe("WaveformPanel", () => {
       expect(
         container.querySelector("[data-waveform-interaction-overlay]").getAttribute("style")
       ).toContain(vertical ? "bottom: 0px" : "left: 0px");
+
+      span = 144;
+      act(() => resizeLanes());
+      expect(visible()).toHaveLength(vertical ? 12 : 6);
+      if (vertical) {
+        const clipped = visible()[0];
+        Object.defineProperties(clipped, {
+          scrollWidth: { value: 26 },
+          clientWidth: { value: 12 },
+        });
+        fireEvent.mouseEnter(clipped);
+        expect(screen.getByRole("tooltip").textContent).toBe(clipped.textContent);
+        fireEvent.mouseLeave(clipped);
+        expect(screen.queryByRole("tooltip")).toBeNull();
+      }
 
       span = 420;
       act(() => resizeLanes());

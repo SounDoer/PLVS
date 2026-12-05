@@ -6,9 +6,9 @@ import { cn } from "@/lib/utils";
  * tip -- but only when it is actually clipped. Use it for names in `w-max` panels that grow to a
  * capped width and then have to cut long names off.
  *
- * @param {{ text: string, className: string, side?: "top" | "bottom" | "left" | "right", align?: "start" | "center" | "end" }} props
+ * @param {{ text: string, className: string, side?: "top" | "bottom" | "left" | "right", align?: "start" | "center" | "end" } & import("react").ComponentPropsWithoutRef<"span">} props
  */
-export function TruncatingLabel({ text, className, side = "top", align = "start" }) {
+export function TruncatingLabel({ text, className, side = "top", align = "start", ...props }) {
   const { anchorRef, showIfClipped, hideTip, tipNode } = useTruncationTip({
     tip: text,
     side,
@@ -16,6 +16,7 @@ export function TruncatingLabel({ text, className, side = "top", align = "start"
   });
   return (
     <span
+      {...props}
       ref={anchorRef}
       onMouseEnter={() => showIfClipped()}
       onMouseLeave={hideTip}

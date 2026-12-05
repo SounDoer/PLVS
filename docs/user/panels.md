@@ -90,11 +90,12 @@ Top to Bottom, or Bottom to Top (the default), in both the workspace and Dock.
 Reversing growth keeps channel order unchanged and places readouts at the high-level end.
 Readouts use a smaller size in narrow bars and hide where even that does not fit.
 Each panel saves its own choice. The meter reduces spacing and bar thickness in small panels to
-keep channels visible together. Channel names occupy a separate label rail below vertical bars or
-to the left of horizontal bars, using the shared annotation text size. As space runs out, the
-meter shows fewer names, centred on their own bars. The rail collapses when there is no room for
-the mono label, both stereo labels, or at least three labels covering half the channels in wider
-channel layouts. The recovered space goes to the bars. Views **Hide Axes & Labels**
+keep channels visible together. Channel names below the bars each have their own cell. Long names
+end in an ellipsis when clipped, and hovering reveals the full name. A cell must fit at least the
+start of a name. When names run down the left, the meter skips evenly spaced labels as rows get
+too close. Long names still truncate to the width of the column. The rail collapses when it can no
+longer show the mono label, both stereo labels, or at least three labels covering half the channels
+in wider layouts. The bars use that space until the labels fit again. Views **Hide Axes & Labels**
 controls this rail together with numeric axes in Workspace and Dock. Momentary and Short-term use
 the same rail for M/ST and follow the same visibility choice. Enabling TP Max keeps the per-channel
 readings available in both orientations. In every direction, **TP Max** and **Floating Value** use
@@ -249,7 +250,7 @@ Right to Left. Horizontal time uses stacked channel lanes with positive amplitud
 time uses side-by-side lanes with positive amplitude to the right. Channel order is preserved when
 reversing time, and labels remain upright. Vertical lane labels are centered below each waveform.
 When space is tight, Waveform follows the [Level Meter](#level-meter) label rule. It gives the
-space back to the waveforms when too few complete labels fit.
+space back to the waveforms when too few readable labels fit.
 
 Waveform has no optional Grid and does not draw a centre reference line.
 

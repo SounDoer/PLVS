@@ -21,7 +21,8 @@ import {
 import { useChartHover } from "../../hooks/useChartHover";
 import { useCanvasBackingStore } from "../../hooks/useCanvasBackingStore.js";
 import { canvasCssScale, strokeCssWidth } from "../../lib/canvasCssScale.js";
-import { fitChannelLabels } from "../../lib/channelLabelLayout.js";
+import { fitChannelLabelRail, measureChannelLabels } from "../../lib/channelLabelLayout.js";
+import { ChannelLabel, ChannelLabelProbes } from "./ChannelLabel.jsx";
 import { rowAt } from "../../lib/historyRow.js";
 import { useCtrlHoverState } from "../../hooks/useCtrlHoverState";
 import { computeWaveformHoverPoint } from "../../math/hoverMath";
@@ -318,6 +319,7 @@ function WaveformPanelContent({
   const labels = getPeakMeterChannelLabels(effectiveChannels, peakLabelContext ?? {});
   const labelsKey = JSON.stringify(labels);
   const lanesRef = useRef(null);
+  const labelProbesRef = useRef(null);
   const [visibleLabels, setVisibleLabels] = useState(null);
   const reserveLabelRail = showAxes && (!visibleLabels || visibleLabels.some(Boolean));
   const labelFooter = reserveLabelRail
@@ -328,21 +330,22 @@ function WaveformPanelContent({
     : { left: reserveLabelRail ? WAVEFORM_CHART_LEFT : 0 };
   useLayoutEffect(() => {
     const lanes = lanesRef.current;
-    if (!showAxes || !lanes) return undefined;
-    const names = [...lanes.querySelectorAll("[data-waveform-channel-label]")];
-    const rail = names[0]?.parentElement;
+    const probes = labelProbesRef.current;
+    if (!showAxes || !lanes || !probes) return undefined;
+    const rail = lanes.querySelector("[data-waveform-label-rail]");
     if (!rail) return undefined;
     const measure = () => {
       const bounds = lanes.getBoundingClientRect();
       const span = vertical ? bounds.width : bounds.height;
       if (span <= 0) return;
-      const railWidth = rail.getBoundingClientRect().width;
-      const sizes = names.map((name) => name.getBoundingClientRect());
-      if (!sizes.some(({ width }) => width > 0)) return;
-      const extents = sizes.map(({ width, height }) =>
-        vertical ? width : width <= railWidth ? height : 0
-      );
-      const visible = fitChannelLabels(span, span / names.length, 0, extents);
+      const visible = fitChannelLabelRail({
+        placement: vertical ? "bottom" : "left",
+        span,
+        thickness: span / effectiveChannels,
+        widthLimit: rail.getBoundingClientRect().width,
+        metrics: measureChannelLabels(probes),
+      });
+      if (!visible) return;
       setVisibleLabels((previous) =>
         previous?.length === visible.length && previous.every((value, i) => value === visible[i])
           ? previous
@@ -354,7 +357,7 @@ function WaveformPanelContent({
     const observer = new ResizeObserver(measure);
     observer.observe(lanes);
     observer.observe(rail);
-    for (const name of names) observer.observe(name);
+    for (const probe of probes.querySelectorAll("span")) observer.observe(probe);
     return () => observer.disconnect();
   }, [showAxes, vertical, labelsKey, effectiveChannels]);
   const waveformHistoryWindow = getWaveformHistoryWindowBounds(
@@ -501,6 +504,7 @@ function WaveformPanelContent({
         )}
         style={{ marginLeft: vertical && showAxes ? WAVEFORM_CHART_LEFT : undefined }}
       >
+        {showAxes && <ChannelLabelProbes names={labels} probesRef={labelProbesRef} />}
         {Array.from({ length: effectiveChannels }, (_, ch) => (
           <WaveformLane
             key={ch}
@@ -783,20 +787,20 @@ function WaveformLane({
           data-waveform-label-rail
           className={cn(
             vertical ? "h-[var(--ui-chart-x-axis-row-h)]" : W_LOUDNESS_Y_AXIS,
-            "flex shrink-0 items-center text-[length:var(--ui-fs-axis)] text-[color:var(--ui-text-annotation)]",
-            vertical ? "justify-center" : "justify-end",
-            // Its intrinsic widths still decide when the rail can return.
+            "flex min-w-0 shrink-0 items-center",
+            !vertical && "max-w-[calc(100%-var(--ui-chart-axis-gap)-1px)]",
+            // Keep the rail measurable so it can return after resizing.
             !reserveLabelRail && "invisible absolute",
             !reserveLabelRail && vertical && "inset-x-0 bottom-0"
           )}
         >
-          <span
-            data-waveform-channel-label
-            aria-hidden={!labelVisible || undefined}
-            className={cn("shrink-0 whitespace-nowrap leading-none", !labelVisible && "invisible")}
-          >
-            {label}
-          </span>
+          {labelVisible && (
+            <ChannelLabel
+              data-waveform-channel-label
+              text={label}
+              className={vertical ? "text-center" : "text-right"}
+            />
+          )}
         </div>
       )}
       <div className="relative min-h-0 min-w-0 flex-1">

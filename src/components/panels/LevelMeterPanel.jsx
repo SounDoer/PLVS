@@ -27,6 +27,7 @@ import { levelMeterBackground, levelMeterMarkerStatus } from "../../lib/levelMet
 import { loudnessMeterMarkerClass } from "../../lib/loudnessProfileStatusClasses.js";
 import { axisLabelCenterPx, tickOpacityNearMarker } from "../../lib/axisMarkerFade.js";
 import { AxisRail, tickPosition } from "./AxisRail.jsx";
+import { ChannelLabel, ChannelLabelProbes } from "./ChannelLabel.jsx";
 import { useLevelMeterChannelLayout } from "./levelMeterChannelLayout.js";
 import { usePanelGestures } from "../../uiNavigation/usePanelGestures.js";
 
@@ -58,8 +59,6 @@ const LEVEL_METER_BAR_INSET_X = "0.1rem";
 // One font size step, then nothing: a smaller reading would not be legible. 3em holds the widest
 // reading fmtMetric prints, as above; each container's em is the font size it is named for. Bars
 // share their width, so every readout of a panel steps together.
-const LEVEL_METER_CHANNEL_LABEL =
-  "whitespace-nowrap font-[family-name:var(--ui-font-sans)] text-[length:var(--ui-fs-axis)] leading-none text-[color:var(--ui-text-annotation)]";
 const LEVEL_METER_GRID =
   "grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-[var(--ui-chart-axis-gap)]";
 
@@ -111,16 +110,7 @@ function ChannelLayoutProbes({ probesRef, names }) {
       <span className="block w-[var(--ui-chart-y-axis-rail-w)]" />
       <span className="block h-[var(--ui-fs-axis)]" />
       <span className="block h-[var(--ui-fs-display)]" />
-      {names.map((name, i) => (
-        <span
-          key={i}
-          data-level-meter-label-probe={name}
-          className={cn(
-            "block w-max before:content-[attr(data-level-meter-label-probe)]",
-            LEVEL_METER_CHANNEL_LABEL
-          )}
-        />
-      ))}
+      <ChannelLabelProbes names={names} />
     </div>
   );
 }
@@ -690,9 +680,11 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
             </div>
             {showChannelNames && (
               <div data-level-meter-channel-axis className="col-start-2">
-                <div data-level-mode-label className={cn(LEVEL_METER_CHANNEL_LABEL, "text-center")}>
-                  {modeMeta.meterLabel ?? modeMeta.label}
-                </div>
+                <ChannelLabel
+                  data-level-mode-label
+                  text={modeMeta.meterLabel ?? modeMeta.label}
+                  className="text-center"
+                />
               </div>
             )}
           </div>
@@ -823,15 +815,11 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
               {channels.map((channel, index) => (
                 <div key={index} className="relative h-[var(--ui-fs-axis)] min-w-0">
                   {labelVisibility?.[index] !== false && (
-                    <span
+                    <ChannelLabel
                       data-peak-channel-label
-                      className={cn(
-                        "absolute left-1/2 -translate-x-1/2",
-                        LEVEL_METER_CHANNEL_LABEL
-                      )}
-                    >
-                      {channel.label}
-                    </span>
+                      text={channel.label}
+                      className="text-center"
+                    />
                   )}
                 </div>
               ))}
@@ -958,15 +946,14 @@ function HorizontalLevelMeter({
               {showChannelNames && labelVisibility?.[i] !== false && (
                 <span
                   data-level-meter-channel-axis
-                  className="absolute right-0 top-1/2 -translate-y-1/2"
+                  className="absolute inset-x-0 top-1/2 -translate-y-1/2"
                 >
-                  <span
+                  <ChannelLabel
                     data-peak-channel-label={isPeakFamily ? "" : undefined}
                     data-level-mode-label={!isPeakFamily ? "" : undefined}
-                    className={cn("block", LEVEL_METER_CHANNEL_LABEL)}
-                  >
-                    {row.label}
-                  </span>
+                    text={row.label}
+                    className="text-right"
+                  />
                 </span>
               )}
             </div>
