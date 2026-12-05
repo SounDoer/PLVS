@@ -275,6 +275,7 @@ impl<T: Read + Write + Send> Wire for T {}
 struct Session {
   port: Box<dyn Wire>,
   port_name: String,
+  serial: Option<String>,
   reader: FrameReader,
   conn: Option<u64>,
   seq: u64,
@@ -314,10 +315,17 @@ enum End {
 }
 
 impl Session {
-  fn new(port: Box<dyn Wire>, port_name: String, host: String, recorder: Recorder) -> Self {
+  fn new(
+    port: Box<dyn Wire>,
+    port_name: String,
+    serial: Option<String>,
+    host: String,
+    recorder: Recorder,
+  ) -> Self {
     Session {
       port,
       port_name,
+      serial,
       reader: FrameReader::default(),
       conn: None,
       seq: 0,
@@ -371,6 +379,13 @@ impl Session {
     };
     if envelope.kind == kind::HELLO {
       let hello = message::parse_hello(&envelope.body);
+      if self
+        .serial
+        .as_ref()
+        .is_some_and(|id| *id != hello.device_id)
+      {
+        return Err("the USB port answered with a different Hardware Display".into());
+      }
       if hello.protocol != message::PROTOCOL_VERSION {
         self.conn = None;
         self.write(
@@ -423,6 +438,9 @@ impl Session {
       self.shown = None;
       self.last_received = Instant::now();
       self.write(kind::WELCOME, None, message::welcome(conn, &self.host))?;
+      if self.serial.is_none() && !hello.device_id.trim().is_empty() {
+        self.serial = Some(hello.device_id.clone());
+      }
       sink.emit(LinkEvent::Connected {
         port: self.port_name.clone(),
         connection_id: conn,
@@ -882,7 +900,12 @@ impl<T> Drop for OnTime<T> {
   fn drop(&mut self) {}
 }
 
-pub fn run(serial: Option<String>, host: String, commands: Receiver<Command>, sink: Box<dyn Sink>) {
+pub fn run(
+  mut serial: Option<String>,
+  host: String,
+  commands: Receiver<Command>,
+  sink: Box<dyn Sink>,
+) {
   let recorder = Recorder::from_env();
   loop {
     let port = match find_port(serial.as_deref()) {
@@ -923,9 +946,18 @@ pub fn run(serial: Option<String>, host: String, commands: Receiver<Command>, si
       return;
     }
     let _ = handle.clear(serialport::ClearBuffer::Input);
-    let mut session = Session::new(Box::new(handle), port.name, host.clone(), recorder.clone());
+    let mut session = Session::new(
+      Box::new(handle),
+      port.name,
+      serial.take(),
+      host.clone(),
+      recorder.clone(),
+    );
     let on_time = stay_on_time();
     let end = session.run(&commands, sink.as_ref());
+    // Reconnect to the first display that answered, even if the frontend has not saved it yet.
+    serial = session.serial.take();
+    drop(session);
     drop(on_time);
     match end {
       End::Stop => return,

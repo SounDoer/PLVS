@@ -77,6 +77,7 @@ impl Rig {
       session: Session::new(
         Box::new(FakeWire(cable.clone())),
         "fake".into(),
+        None,
         "PLVS test".into(),
         Recorder::default(),
       ),
@@ -724,4 +725,27 @@ fn the_chosen_display_is_found_by_serial_number_and_only_then() {
     chosen(vec![candidate(None, "/dev/cu.usbmodem1")], None),
     Ok("/dev/cu.usbmodem1".into())
   );
+}
+
+#[test]
+fn reconnect_only_uses_the_first_display_to_complete_the_handshake() {
+  let mut rig = Rig::connected(vec![(3, "94:A9".into())]);
+  let serial = rig.session.serial.as_deref();
+  assert_eq!(serial, Some("94:A9"));
+  assert_eq!(
+    chosen(vec![candidate(Some("12:34"), "replacement")], serial),
+    Err(SearchCode::NotFound)
+  );
+  assert_eq!(
+    chosen(vec![candidate(Some("94:A9"), "new-port")], serial),
+    Ok("new-port".into())
+  );
+
+  rig.hello(vec![(3, "12:34".into())]);
+  assert!(matches!(
+    rig.session.run(&rig.received, &rig.events),
+    End::PortLost(_)
+  ));
+  assert!(rig.events.0.lock().unwrap().is_empty());
+  assert!(rig.cable.lock().unwrap().to_display.is_empty());
 }
