@@ -59,8 +59,12 @@ function MetricRow({ id, label, shortLabel, value, unit, active, hint, status, w
     <>
       {id === "dialogueCoverage" && <DialogueActivityDot active={active} />}
       <span className={labelClass} data-loudness-watched={watched ? "true" : "false"}>
-        <span className="@max-[240px]:hidden">{label}</span>
-        <span className="hidden @max-[240px]:inline">{shortLabel ?? label}</span>
+        <span data-stats-label className="@max-[240px]:hidden">
+          {label}
+        </span>
+        <span data-stats-label className="hidden @max-[240px]:inline">
+          {shortLabel ?? label}
+        </span>
       </span>
       <span className="flex shrink-0 items-baseline gap-[var(--ui-metric-row-gap)]">
         {/* data-stat-value: the one thing Stats and Dock Stats must agree on, addressable so a

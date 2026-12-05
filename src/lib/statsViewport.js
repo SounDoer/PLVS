@@ -11,10 +11,22 @@ export function measureStatsViewport(list) {
   const top = list.getBoundingClientRect().top + list.clientTop;
   const bottom = top + list.clientHeight;
   const rows = [...list.querySelectorAll("[data-stats-row]")];
-  const complete = rows.flatMap((row, index) => {
-    const rect = row.getBoundingClientRect();
-    return rect.height > 0 && rect.top >= top - 0.5 && rect.bottom <= bottom + 0.5 ? [index] : [];
-  });
+  const fits = (element) => {
+    const rect = element?.getBoundingClientRect();
+    return (
+      rect &&
+      rect.width > 0 &&
+      rect.height > 0 &&
+      rect.top >= top - 0.5 &&
+      rect.bottom <= bottom + 0.5
+    );
+  };
+  const complete = rows.flatMap((row, index) =>
+    [...row.querySelectorAll("[data-stats-label]")].some(fits) &&
+    fits(row.querySelector("[data-stat-value]"))
+      ? [index]
+      : []
+  );
   const range = list.scrollHeight - list.clientHeight;
   return {
     ids: rows.map((row) => row.getAttribute("data-stats-row")),

@@ -117,8 +117,10 @@ it("publishes the visible rows on scroll and releases the viewport when Stats cl
   });
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
     if (isList(this)) return new DOMRect(0, 0, 100, 40);
-    const index = ids.indexOf(this.getAttribute("data-stats-row"));
-    if (index >= 0) return new DOMRect(0, index * 20 - scrollTop, 100, 20);
+    if (this.matches("[data-stats-label], [data-stat-value]")) {
+      const index = ids.indexOf(this.closest("[data-stats-row]")?.getAttribute("data-stats-row"));
+      if (index >= 0) return new DOMRect(0, index * 20 - scrollTop + 2, 100, 16);
+    }
     return rect.call(this);
   });
   vi.stubGlobal("requestAnimationFrame", (callback) => {

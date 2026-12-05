@@ -13,7 +13,18 @@ function listAt({ height, scrollTop }) {
   for (let i = 0; i < 5; i++) {
     const row = document.createElement("div");
     row.dataset.statsRow = `metric-${i}`;
-    row.getBoundingClientRect = () => new DOMRect(8, 40 + i * 20 - scrollTop, 180, 20);
+    const top = 40 + i * 20 - scrollTop;
+    row.getBoundingClientRect = () => new DOMRect(8, top, 180, 20);
+    const label = document.createElement("span");
+    label.dataset.statsLabel = "";
+    label.getBoundingClientRect = () => new DOMRect(8, top + 4, 40, 12);
+    const hiddenLabel = document.createElement("span");
+    hiddenLabel.dataset.statsLabel = "";
+    hiddenLabel.getBoundingClientRect = () => new DOMRect();
+    const value = document.createElement("span");
+    value.dataset.statValue = "";
+    value.getBoundingClientRect = () => new DOMRect(108, top + 2, 40, 15);
+    row.append(hiddenLabel, label, value);
     list.append(row);
   }
   return list;
@@ -36,6 +47,21 @@ describe("Stats viewport", () => {
       count: 5,
       progress: 0,
       extent: 1000,
+    });
+  });
+
+  it("includes the bottom row when the label and value fit but the row padding is clipped", () => {
+    expect(measureStatsViewport(listAt({ height: 98, scrollTop: 0 }))).toMatchObject({
+      first: 0,
+      count: 5,
+      extent: 980,
+    });
+  });
+
+  it("excludes a bottom row if its label fits but its value is clipped", () => {
+    expect(measureStatsViewport(listAt({ height: 96, scrollTop: 0 }))).toMatchObject({
+      first: 0,
+      count: 4,
     });
   });
 
