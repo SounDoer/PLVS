@@ -796,6 +796,10 @@ impl Session {
       *stream = PolarStream::new(key);
     }
     let reset = data.get("reset").and_then(serde_json::Value::as_bool) == Some(true);
+    // A stream has one initial reset. Only a Config retry can intentionally replay it.
+    if reset && stream.reset.is_some() {
+      return true;
+    }
     let latest_time = data
       .get("rowTimes")
       .and_then(serde_json::Value::as_array)

@@ -664,6 +664,21 @@ fn polar_rows_overtaking_a_reset_wait_for_it() {
 }
 
 #[test]
+fn a_duplicate_polar_reset_does_not_clear_a_live_trail() {
+  let mut rig = Rig::connected(vec![]);
+  rig.ask(polar_config(1, 1));
+  rig.ask(state(1));
+  rig.ask(polar_sample(1, 1, 1, true, 10));
+  assert_eq!(polar_frames(&rig.drain()), [(true, 10)]);
+  rig.ask(polar_sample(1, 1, 1, false, 20));
+  rig.ask(polar_sample(1, 1, 1, false, 30));
+  assert_eq!(polar_frames(&rig.tick()), [(false, 20), (false, 30)]);
+  rig.ask(polar_sample(1, 1, 1, true, 10));
+  rig.ask(polar_sample(1, 1, 1, false, 30));
+  assert!(polar_frames(&rig.drain()).is_empty());
+}
+
+#[test]
 fn a_polar_sample_config_retry_replays_the_reset_and_latest_rows() {
   let mut rig = Rig::connected(vec![]);
   rig.ask(polar_config(2, 2));
