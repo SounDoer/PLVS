@@ -281,6 +281,88 @@ fn a_hello_gets_a_welcome_and_reports_the_display() {
 }
 
 #[test]
+fn a_trial_requires_exactly_one_candidate_with_a_serial() {
+  let board = Candidate {
+    port: "s3".into(),
+    id: Some("94:A9".into()),
+  };
+  let anonymous = Candidate {
+    port: "unknown".into(),
+    id: None,
+  };
+  assert!(sole_candidate(vec![]).is_none());
+  assert!(sole_candidate(vec![anonymous.clone()]).is_none());
+  assert!(sole_candidate(vec![board.clone(), anonymous]).is_none());
+  assert!(sole_candidate(vec![board.clone(), board.clone()]).is_none());
+  let only = sole_candidate(vec![board]).unwrap();
+  assert_eq!(only.name, "s3");
+  assert_eq!(only.serial, "94:A9");
+}
+
+#[test]
+fn a_trial_marks_only_the_first_compatible_plvs_display_handshake_as_automatic() {
+  let mut rig = Rig::new();
+  rig.session.trial_pending = true;
+  let identity = vec![(1, "0.7.0-dev.7".into()), (2, "s3-test".into())];
+  rig.hello(identity.clone());
+  assert_eq!(kinds(&rig.tick()), [kind::WELCOME]);
+  assert!(matches!(
+    rig.events()[..],
+    [LinkEvent::Connected {
+      automatic: true,
+      ..
+    }]
+  ));
+  assert!(!rig.session.trial_pending);
+  rig.later(500);
+  rig.hello(identity);
+  assert_eq!(kinds(&rig.tick()), [kind::WELCOME]);
+  assert!(matches!(
+    rig.events()[..],
+    [LinkEvent::Connected {
+      automatic: false,
+      ..
+    }]
+  ));
+}
+
+#[test]
+fn a_trial_cannot_bind_an_unresponsive_or_incompatible_candidate() {
+  for bad_hello in [
+    vec![(0, int(1)), (3, "94:A9".into())],
+    vec![
+      (0, int(1)),
+      (1, "0.7.0-dev.7".into()),
+      (2, "s3-test".into()),
+      (3, "other".into()),
+    ],
+    vec![
+      (0, int(2)),
+      (1, "0.7.0-dev.7".into()),
+      (2, "s3-test".into()),
+      (3, "94:A9".into()),
+    ],
+  ] {
+    let mut rig = Rig::new();
+    rig.session.trial_pending = true;
+    rig.say(kind::HELLO, int_map(bad_hello));
+    assert!(rig.session.tick(&rig.received, &rig.events).is_err());
+    assert!(rig.sent().is_empty());
+    assert!(rig.events().is_empty());
+    assert!(rig.session.trial_pending);
+  }
+
+  let mut silent = Rig::new();
+  silent.session.trial_pending = true;
+  silent.session.handshake_deadline = Some(Instant::now());
+  assert!(silent
+    .session
+    .tick(&silent.received, &silent.events)
+    .is_err());
+  assert!(silent.session.trial_pending);
+}
+
+#[test]
 fn another_protocol_is_told_which_side_to_update() {
   let mut rig = Rig::new();
   rig.say(kind::HELLO, int_map(vec![(0, int(2))]));

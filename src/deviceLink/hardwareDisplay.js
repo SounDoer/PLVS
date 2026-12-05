@@ -6,8 +6,8 @@
  * chooses the Workbench it was turned on in, and the choice can move to any running Workbench. While
  * the chosen one is not running, the Main Workbench (the coordinator) stands in without changing the
  * choice. A display is remembered by its USB serial number (the Hello's `deviceId`), which PLVS
- * reads without opening a port: opening one can reset the board behind it, so PLVS never opens a
- * port to find out what it is.
+ * can read without opening a port. Opening one can reset a board, so PLVS only opens the selected
+ * port, or makes one trial when the user enables Hardware Display in Settings.
  *
  * Pure: reading and writing the setting is `hardwareDisplayStore.js`.
  */

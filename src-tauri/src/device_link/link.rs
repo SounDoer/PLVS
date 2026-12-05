@@ -21,7 +21,7 @@ use super::message::{self, kind, Outgoing};
 use super::record::Recorder;
 
 /// Espressif's USB Serial/JTAG identity, shared by every ESP32-S3 using native USB. It is useful
-/// for listing candidates only. Opening a port requires the user's chosen USB serial number.
+/// for listing candidates. Open the chosen serial, or try one candidate on explicit enable.
 const ESPRESSIF_VID: u16 = 0x303A;
 const USB_SERIAL_JTAG_PID: u16 = 0x1001;
 
@@ -104,6 +104,7 @@ pub enum LinkEvent {
     port: String,
     connection_id: u64,
     hello: message::Hello,
+    automatic: bool,
   },
   /// `update` names the side to update: `"device"` (its firmware) or `"host"` (PLVS).
   Incompatible {
@@ -142,9 +143,9 @@ pub enum SearchCode {
   ListFailed,
 }
 
-struct Port {
+pub(super) struct Port {
   name: String,
-  serial: String,
+  pub(super) serial: String,
 }
 
 /// A possible display: a USB Serial/JTAG device, which may be any ESP32-S3 board. Listed without
@@ -177,6 +178,23 @@ pub fn candidates() -> Result<Vec<Candidate>, String> {
       .filter(|c| !c.port.starts_with("/dev/tty."))
       .collect(),
   )
+}
+
+/// Resolves an explicitly requested trial against one snapshot of the USB ports. A serial-less
+/// device or a second candidate makes the selection ambiguous, even if their IDs match.
+pub(super) fn sole_trial_port() -> Result<Option<Port>, String> {
+  Ok(sole_candidate(candidates()?))
+}
+
+fn sole_candidate(candidates: Vec<Candidate>) -> Option<Port> {
+  let [candidate] = candidates.as_slice() else {
+    return None;
+  };
+  let serial = candidate.id.as_ref().filter(|id| !id.trim().is_empty())?;
+  Some(Port {
+    name: candidate.port.clone(),
+    serial: serial.clone(),
+  })
 }
 
 /// Finds the chosen serial without opening ports to identify them.
@@ -402,6 +420,7 @@ struct Session {
   port_name: String,
   serial: String,
   handshake_deadline: Option<Instant>,
+  trial_pending: bool,
   reader: FrameReader,
   conn: Option<u64>,
   seq: u64,
@@ -454,6 +473,7 @@ impl Session {
       port_name,
       serial,
       handshake_deadline: Some(Instant::now() + DEVICE_TIMEOUT),
+      trial_pending: false,
       reader: FrameReader::default(),
       conn: None,
       seq: 0,
@@ -514,6 +534,13 @@ impl Session {
       if !hello.device_id.trim().is_empty() && self.serial != hello.device_id {
         return Err("the USB port answered with a different Hardware Display".into());
       }
+      if self.trial_pending
+        && (hello.protocol != message::PROTOCOL_VERSION
+          || hello.model.trim().is_empty()
+          || semver::Version::parse(&hello.firmware).is_err())
+      {
+        return Err("The USB device did not identify itself as a compatible PLVS Display.".into());
+      }
       if hello.protocol != message::PROTOCOL_VERSION {
         self.conn = None;
         self.handshake_deadline = Some(Instant::now() + DEVICE_TIMEOUT);
@@ -553,7 +580,7 @@ impl Session {
       self.firmware_reconnect = false;
       self.recorder.add(
         "connected",
-        json!({ "firmware": hello.firmware, "frames": hello.frames, "again": again }),
+        json!({ "firmware": hello.firmware, "frames": hello.frames, "again": again, "automatic": self.trial_pending }),
       );
       // The frontend sends the history again on `connected`.
       self.history.clear();
@@ -573,6 +600,7 @@ impl Session {
         port: self.port_name.clone(),
         connection_id: conn,
         hello,
+        automatic: std::mem::take(&mut self.trial_pending),
       });
       return Ok(());
     }
@@ -1194,6 +1222,7 @@ impl<T> Drop for OnTime<T> {
 
 pub(super) fn run(
   serial: Option<String>,
+  mut trial_port: Option<Port>,
   host: String,
   commands: Receiver<Command>,
   sink: Box<dyn Sink>,
@@ -1201,7 +1230,11 @@ pub(super) fn run(
 ) {
   let recorder = Recorder::from_env();
   loop {
-    let port = match find_port(serial.as_deref()) {
+    let trial = trial_port.is_some();
+    let port = match trial_port
+      .take()
+      .map_or_else(|| find_port(serial.as_deref()), Ok)
+    {
       Ok(port) => port,
       Err((code, reason)) => {
         sink.emit(LinkEvent::Searching { code, reason });
@@ -1227,7 +1260,7 @@ pub(super) fn run(
           code: open_failure(&e),
           reason: format!("cannot open {}: {e}", port.name),
         });
-        if !wait(&commands, RETRY_AFTER) {
+        if trial || !wait(&commands, RETRY_AFTER) {
           return;
         }
         continue;
@@ -1248,8 +1281,10 @@ pub(super) fn run(
       host.clone(),
       recorder.clone(),
     );
+    session.trial_pending = trial;
     let on_time = stay_on_time();
     let end = session.run(&commands, sink.as_ref());
+    let trial_failed = session.trial_pending;
     drop(session);
     drop(on_time);
     match end {
@@ -1257,6 +1292,13 @@ pub(super) fn run(
       End::PortLost(reason) => {
         log::info!("device link: port lost: {reason}");
         recorder.add("portLost", json!({ "reason": reason }));
+        if trial_failed {
+          sink.emit(LinkEvent::Searching {
+            code: SearchCode::OpenFailed,
+            reason,
+          });
+          return;
+        }
         sink.emit(LinkEvent::Disconnected { reason });
         if !wait(&commands, RETRY_AFTER) {
           return;

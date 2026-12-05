@@ -33,13 +33,19 @@ export function updateHardwareDisplay(patch) {
 }
 
 /**
- * Stores the model reported by the selected display. Late confirmations cannot select a board.
+ * Records a successful handshake. An automatic trial can bind an empty selection only in the
+ * Workbench that turned it on; a late handshake cannot replace a newer choice.
  * @param {{ deviceId?: string, model?: string }} hello
+ * @param {boolean} [automatic]
  */
-export function rememberDisplayModel(hello) {
+export function rememberDisplayModel(hello, automatic = false) {
   const id = text(hello?.deviceId);
-  if (id === null) return;
+  if (id === null) return false;
   const current = readHardwareDisplay();
-  if (!current.enabled || current.displayId !== id) return;
-  updateHardwareDisplay({ displayModel: text(hello?.model) });
+  if (!current.enabled) return false;
+  const adopting =
+    automatic && current.displayId === null && current.workbenchId === ownWorkspaceId();
+  if (current.displayId !== id && !adopting) return false;
+  updateHardwareDisplay({ displayId: id, displayModel: text(hello?.model) });
+  return true;
 }

@@ -25,11 +25,7 @@ import {
 } from "./deviceDisplay.js";
 import { buildDeviceLayout, deviceFrameSizes } from "./deviceLayout.js";
 import { isTauri } from "../ipc/env.js";
-import {
-  ownWorkspaceId,
-  readHardwareDisplay,
-  rememberDisplayModel,
-} from "./hardwareDisplayStore.js";
+import { ownWorkspaceId, rememberDisplayModel } from "./hardwareDisplayStore.js";
 import { drivesHardwareDisplay } from "./hardwareDisplay.js";
 import { useHardwareDisplaySetting, useRuntimeInstances } from "./useHardwareDisplay.js";
 import { useCoordinatorRole } from "../lib/runtimeRole.js";
@@ -748,12 +744,9 @@ export function DeviceLinkBridge() {
       const stop = await onDeviceLinkEvent((event) => {
         if (!enabledRef.current) return;
         if (event.state === "connected") {
-          const id = event.hello?.deviceId;
-          const setting = readHardwareDisplay();
-          if (!id || !setting.enabled || setting.displayId !== id) return;
+          if (!rememberDisplayModel(event.hello, event.automatic === true)) return;
           connectedRef.current = true;
-          connectedDisplayRef.current = id;
-          rememberDisplayModel(event.hello);
+          connectedDisplayRef.current = event.hello.deviceId;
           // The display reports its own sizes and limits; PLVS does not assume this test board's.
           helloDisplayRef.current = displayFromHello(event.hello);
           polarStatesRef.current = createPolarStates();

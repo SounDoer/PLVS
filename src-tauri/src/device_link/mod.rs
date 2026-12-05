@@ -1,7 +1,8 @@
 //! Experimental hardware display link (PLVS-Hardware, device protocol 1).
 //!
 //! Started and stopped by the frontend from the Hardware Display setting, with the USB serial
-//! number of the chosen display. With no selection, Rust only lists candidates. Rust owns
+//! number of the chosen display. Without a selection, only an explicit enable may try a sole
+//! candidate before binding. Rust owns
 //! discovery, the port, framing, CBOR, the handshake and heartbeats; the frontend decides what to
 //! show and runs the actions through PLVS's own transport functions.
 //!
@@ -34,8 +35,9 @@ struct Running {
   commands: Sender<Command>,
   thread: JoinHandle<()>,
   port_opening: Arc<PortOpening>,
-  /// The chosen display's USB serial number; `None` only lists candidates.
+  /// The chosen or trial display's USB serial number; `None` only lists candidates.
   display_id: Option<String>,
+  trial: bool,
 }
 
 /// The latest connection event of the running link, kept for windows that open later (Settings in
@@ -148,24 +150,58 @@ fn stop(state: &DeviceLinkState, running: &mut Option<Running>) {
   }
 }
 
-/// Starts the link for `display_id`, restarting it if it runs for another display.
+/// Starts the link for a chosen display or tries one USB candidate on explicit enable.
 #[tauri::command]
 pub fn device_link_start(
   app: AppHandle,
   state: State<'_, DeviceLinkState>,
   display_id: Option<String>,
+  try_single_display: Option<bool>,
 ) -> Result<(), String> {
   let display_id = display_id.filter(|id| !id.trim().is_empty());
+  let trial = display_id.is_none() && try_single_display == Some(true);
   let mut running = state
     .running
     .lock()
     .map_err(|_| "device link state poisoned".to_string())?;
-  if running
-    .as_ref()
-    .is_some_and(|current| !current.thread.is_finished() && current.display_id == display_id)
-  {
-    return Ok(());
+  if !trial && display_id.is_none() && running.as_ref().is_some_and(|current| current.trial) {
+    return Ok(()); // A settings refresh must not interrupt the trial or clear its result.
   }
+  if let Some(current) = running
+    .as_mut()
+    .filter(|current| !current.thread.is_finished())
+  {
+    if trial {
+      // A regular start without a selection may already be listing ports by the time the
+      // switch's trial request arrives. Never replace a selected or already-tried link.
+      if current.display_id.is_some() {
+        return Ok(());
+      }
+    } else if current.trial {
+      let connected = state.status.current.lock().ok().is_some_and(|status| {
+        matches!(&status.event, Some(LinkEvent::Connected { hello, .. })
+          if Some(&hello.device_id) == display_id.as_ref())
+      });
+      if connected && current.display_id == display_id {
+        current.trial = false;
+        return Ok(()); // The verified serial was saved. Keep its existing session.
+      }
+    } else if current.display_id == display_id {
+      return Ok(());
+    }
+  }
+  let trial_port = if trial {
+    let Some(port) = link::sole_trial_port()? else {
+      return Ok(());
+    };
+    Some(port)
+  } else {
+    None
+  };
+  let display_id = trial_port
+    .as_ref()
+    .map(|port| port.serial.clone())
+    .or(display_id);
   stop(&state, &mut running);
   let run = state
     .status
@@ -185,13 +221,14 @@ pub fn device_link_start(
   let worker_opening = Arc::clone(&port_opening);
   let thread = std::thread::Builder::new()
     .name("device-link".into())
-    .spawn(move || link::run(serial, host, receiver, sink, &worker_opening))
+    .spawn(move || link::run(serial, trial_port, host, receiver, sink, &worker_opening))
     .map_err(|e| format!("cannot start the device link: {e}"))?;
   *running = Some(Running {
     commands,
     thread,
     port_opening,
     display_id,
+    trial,
   });
   Ok(())
 }

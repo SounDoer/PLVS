@@ -680,9 +680,12 @@ If an online installation fails, use **Check** to refresh the offer.
 **No Update Published** means there is no public firmware catalog yet or the catalog has no release
 for that display model.
 
-Choose your screen under **Device** before connecting for the first time. When one board is
-available, the row offers to use it directly. When two or more are available, the row shows a
-dropdown. PLVS remembers the chosen screen's USB serial number and reconnects to it automatically.
+When you turn on **Hardware Display** in Settings with no remembered screen, PLVS tries once
+if exactly one USB candidate is present. It remembers that screen only if the PLVS Display
+handshake succeeds. A trial can briefly open an ordinary ESP32-S3 board's serial port. If no
+candidate was present, or the trial failed, choose the screen under **Device**. With two or more
+candidates, choose one from the dropdown. PLVS reconnects to a remembered screen by USB serial
+number.
 Ordinary ESP32-S3 boards can appear as candidates because they share the same USB identity. PLVS
 shows candidates as **ESP32-S3 Board** with the end of their serial number. A connected screen
 reports its model. The remembered screen shows **Disconnected** when unplugged.

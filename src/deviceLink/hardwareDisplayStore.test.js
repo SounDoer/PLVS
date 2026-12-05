@@ -27,6 +27,21 @@ describe("Hardware Display store", () => {
     expect(readHardwareDisplay().displayId).toBe("94:A9");
   });
 
+  it("binds an automatic handshake only while enabled with no chosen display", () => {
+    const board = { deviceId: "94:A9", model: "waveshare-esp32-s3-touch-lcd-5" };
+    expect(rememberDisplayModel(board, true)).toBe(false);
+    updateHardwareDisplay({ enabled: true, workbenchId: "another-workbench" });
+    expect(rememberDisplayModel(board, true)).toBe(false);
+    updateHardwareDisplay({ workbenchId: null });
+    expect(rememberDisplayModel(board, true)).toBe(true);
+    expect(readHardwareDisplay()).toMatchObject({
+      displayId: board.deviceId,
+      displayModel: board.model,
+    });
+    expect(rememberDisplayModel({ deviceId: "12:34", model: "other" }, true)).toBe(false);
+    expect(readHardwareDisplay().displayId).toBe(board.deviceId);
+  });
+
   it("forgets the model when another display is chosen, and tells subscribers", () => {
     updateHardwareDisplay({ enabled: true, displayId: "94:A9", displayModel: "m" });
     let heard = 0;

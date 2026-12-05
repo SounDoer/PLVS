@@ -43,6 +43,7 @@ import {
   checkDisplayFirmware,
   installOnlineDisplayFirmware,
   onDisplayFirmwareProgress,
+  startDeviceLink,
 } from "../ipc/deviceLink.js";
 import { failureDetail } from "../runtime/coordination.js";
 import {
@@ -51,7 +52,8 @@ import {
   hardwareDisplayWorkbenchChoices,
   shortDisplayId,
 } from "../deviceLink/hardwareDisplay.js";
-import { ownWorkspaceId } from "../deviceLink/hardwareDisplayStore.js";
+import { ownWorkspaceId, readHardwareDisplay } from "../deviceLink/hardwareDisplayStore.js";
+import { isTauri } from "../ipc/env.js";
 import {
   useHardwareDisplayCandidates,
   useHardwareDisplayOverview,
@@ -387,6 +389,8 @@ function HardwareDisplayDeviceRow({ setting, candidates, status, onSelect }) {
         onSelect={onSelect}
       />
     );
+  } else if (soleChoice && displayId === null && status.id === "connecting") {
+    control = <span className="text-muted-foreground">{deviceStatus}</span>;
   } else if (soleChoice && soleChoice.id !== displayId) {
     const label = `Use ${soleChoice.label}`;
     control = (
@@ -399,6 +403,11 @@ function HardwareDisplayDeviceRow({ setting, candidates, status, onSelect }) {
         onClick={() => onSelect(soleChoice.id)}
       >
         <span className="truncate">{label}</span>
+        {displayId === null && ["unavailable", "inUse"].includes(status.id) ? (
+          <span aria-hidden="true" className="shrink-0 text-muted-foreground">
+            · {deviceStatus}
+          </span>
+        ) : null}
       </Button>
     );
   } else {
@@ -484,11 +493,15 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
           aria-label="hardware display"
           data-ui-target="setting:hardwareDisplay.enabled"
           checked={hardwareDisplay.enabled}
-          onCheckedChange={(enabled) =>
+          onCheckedChange={(enabled) => {
+            const current = readHardwareDisplay();
             setHardwareDisplay(
               enabled ? { enabled, workbenchName: nameOf(ownWorkspaceId()) } : { enabled }
-            )
-          }
+            );
+            if (enabled && !current.enabled && current.displayId === null && isTauri()) {
+              void startDeviceLink(null, true).catch(() => {});
+            }
+          }}
         />
       </SettingsRow>
       {hardwareDisplay.enabled ? (

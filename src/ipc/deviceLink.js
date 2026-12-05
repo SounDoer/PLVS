@@ -54,11 +54,12 @@ export function clearRetiredDisplayWorkbench(workspaceId) {
 }
 
 /**
- * Starts the link for this USB serial number. A null selection only searches for candidates.
+ * Starts the link for this USB serial number. Only an explicit switch action can request a trial.
  * @param {string | null} displayId
+ * @param {boolean} [trySingleDisplay]
  */
-export function startDeviceLink(displayId) {
-  return invoke("device_link_start", { displayId });
+export function startDeviceLink(displayId, trySingleDisplay = false) {
+  return invoke("device_link_start", { displayId, trySingleDisplay });
 }
 
 export function stopDeviceLink() {
