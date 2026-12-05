@@ -159,15 +159,17 @@ describe("SettingsPanel", () => {
   it("shows the selected display's link state inside the Device row", () => {
     const displayId = "94:A9:90:F3:F7:78";
     const model = "waveshare-esp32-s3-touch-lcd-5";
+    const setHardwareDisplay = vi.fn();
+    const selected = {
+      enabled: true,
+      displayId,
+      displayModel: model,
+      workbenchId: null,
+      workbenchName: null,
+    };
     const setting = vi.spyOn(displayHooks, "useHardwareDisplaySetting").mockReturnValue({
-      hardwareDisplay: {
-        enabled: true,
-        displayId,
-        displayModel: model,
-        workbenchId: null,
-        workbenchName: null,
-      },
-      setHardwareDisplay: vi.fn(),
+      hardwareDisplay: selected,
+      setHardwareDisplay,
     });
     const link = vi.spyOn(displayHooks, "useOwnHardwareDisplayStatus");
     const boards = vi
@@ -183,14 +185,17 @@ describe("SettingsPanel", () => {
     link.mockReturnValue(connected);
     try {
       const { rerender } = render(<SettingsPanel {...BASE_PROPS} />);
-      const device = screen.getByRole("combobox", { name: "Device" });
-      const row = device.closest("[data-settings-row]");
+      const device = () =>
+        document.querySelector('[data-ui-target="setting:hardwareDisplay.display"]');
+      const row = device().closest("[data-settings-row]");
       if (!(row instanceof HTMLElement)) throw new Error("Missing Device row");
-      expect(device.textContent).toContain('Waveshare ESP32-S3 5" · F7:78');
-      expect(device.textContent).not.toContain("Connected");
+      expect(device().textContent).toContain('Waveshare ESP32-S3 5" · F7:78');
+      expect(device().textContent).not.toContain("Connected");
       expect(within(row).getByRole("status").textContent).toBe("Connected");
       expect(screen.queryByText(/800×480/)).toBeNull();
       expect(screen.getByText("Firmware 0.7.0-dev.7")).toBeTruthy();
+      expect(screen.queryByRole("combobox", { name: "Device" })).toBeNull();
+      expect(setHardwareDisplay).not.toHaveBeenCalled();
 
       link.mockReturnValue(
         describeHardwareDisplayStatus(true, {
@@ -198,9 +203,10 @@ describe("SettingsPanel", () => {
           status: { state: "searching", code: "notFound" },
         })
       );
+      boards.mockReturnValue([]);
       rerender(<SettingsPanel {...BASE_PROPS} />);
-      expect(device.textContent).toContain("F7:78");
-      expect(device.textContent).toContain("Disconnected");
+      expect(device().textContent).toContain("F7:78");
+      expect(device().textContent).toContain("Disconnected");
       expect(screen.queryByText("Firmware 0.7.0-dev.7")).toBeNull();
 
       link.mockReturnValue(
@@ -209,8 +215,30 @@ describe("SettingsPanel", () => {
           status: { state: "searching", code: "inUse" },
         })
       );
+      boards.mockReturnValue([{ id: displayId, port: "test-port" }]);
       rerender(<SettingsPanel {...BASE_PROPS} />);
-      expect(device.textContent).toContain("In Use");
+      expect(device().textContent).toContain("In Use");
+      expect(screen.queryByRole("combobox", { name: "Device" })).toBeNull();
+
+      const other = { id: "other:12:34", port: "other-port" };
+      boards.mockReturnValue([other]);
+      rerender(<SettingsPanel {...BASE_PROPS} />);
+      expect(screen.queryByRole("combobox", { name: "Device" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Use ESP32-S3 Board · 12:34" }));
+      expect(setHardwareDisplay).toHaveBeenLastCalledWith({ displayId: other.id });
+
+      setting.mockReturnValue({
+        hardwareDisplay: { ...selected, displayId: null, displayModel: null },
+        setHardwareDisplay,
+      });
+      boards.mockReturnValue([{ id: displayId, port: "test-port" }]);
+      rerender(<SettingsPanel {...BASE_PROPS} />);
+      fireEvent.click(screen.getByRole("button", { name: "Use ESP32-S3 Board · F7:78" }));
+      expect(setHardwareDisplay).toHaveBeenLastCalledWith({ displayId });
+
+      boards.mockReturnValue([{ id: displayId, port: "test-port" }, other]);
+      rerender(<SettingsPanel {...BASE_PROPS} />);
+      expect(screen.getByRole("combobox", { name: "Device" })).toBeTruthy();
     } finally {
       setting.mockRestore();
       link.mockRestore();

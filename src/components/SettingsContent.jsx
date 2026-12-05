@@ -325,6 +325,110 @@ export function DisplayFirmwareSettings({ status, managed = false }) {
   );
 }
 
+const HARDWARE_DISPLAY_DEVICE_TARGET = "setting:hardwareDisplay.display";
+
+function HardwareDisplayPicker({ choices, displayId, statusId, title, selectedValue, onSelect }) {
+  const dropdown = useDropdownNavigation(HARDWARE_DISPLAY_DEVICE_TARGET);
+  return (
+    <Select value={displayId ?? ""} onValueChange={onSelect} {...dropdown.rootProps}>
+      <SelectTrigger
+        aria-label="Device"
+        aria-describedby={statusId}
+        title={title}
+        variant="flush"
+        className="min-w-0 max-w-full shrink"
+        {...dropdown.triggerProps}
+      >
+        <SelectValue placeholder="Choose a Display">{selectedValue}</SelectValue>
+      </SelectTrigger>
+      <SelectContent position="popper" variant="flush">
+        {choices.map((choice) => (
+          <SelectItem key={choice.id} value={choice.id}>
+            {choice.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function HardwareDisplayDeviceRow({ setting, candidates, status, onSelect }) {
+  const choices = hardwareDisplayChoices(setting, candidates);
+  const availableChoices = choices.filter(({ present }) => present);
+  const soleChoice = availableChoices.length === 1 ? availableChoices[0] : null;
+  const { displayId } = setting;
+  const statusId = useId();
+  const deviceLabel = displayId
+    ? `${displayModelName(status.display?.model ?? setting.displayModel)} · ${shortDisplayId(displayId)}`
+    : null;
+  const deviceStatus = status.id === "notFound" ? "Disconnected" : status.label;
+  const detail = status.id === "connected" ? null : status.detail;
+  const title = [deviceLabel, detail].filter(Boolean).join(" · ") || undefined;
+  const selectedValue = deviceLabel ? (
+    <span className="flex min-w-0 items-center gap-1">
+      <span className="truncate">{deviceLabel}</span>
+      {status.id !== "connected" ? (
+        <span aria-hidden="true" className="max-w-[75%] shrink-0 truncate text-muted-foreground">
+          · {deviceStatus}
+        </span>
+      ) : null}
+    </span>
+  ) : null;
+
+  let control;
+  if (availableChoices.length > 1) {
+    control = (
+      <HardwareDisplayPicker
+        choices={choices}
+        displayId={displayId}
+        statusId={statusId}
+        title={title}
+        selectedValue={selectedValue}
+        onSelect={onSelect}
+      />
+    );
+  } else if (soleChoice && soleChoice.id !== displayId) {
+    const label = `Use ${soleChoice.label}`;
+    control = (
+      <Button
+        variant="ghost"
+        className="min-w-0 max-w-full px-1"
+        aria-describedby={statusId}
+        data-ui-target={HARDWARE_DISPLAY_DEVICE_TARGET}
+        title={label}
+        onClick={() => onSelect(soleChoice.id)}
+      >
+        <span className="truncate">{label}</span>
+      </Button>
+    );
+  } else {
+    control = (
+      <HoverTip tip={title} side="top" align="end" className="min-w-0">
+        <span
+          data-ui-target={HARDWARE_DISPLAY_DEVICE_TARGET}
+          className={cn("block min-w-0", !selectedValue && "text-muted-foreground")}
+        >
+          {selectedValue ?? "None Connected"}
+        </span>
+      </HoverTip>
+    );
+  }
+
+  return (
+    <SettingsRow
+      label="Device"
+      className="flex-nowrap"
+      data-ui-target="setting:hardwareDisplay.status"
+    >
+      {control}
+      <span id={statusId} role="status" className="sr-only">
+        {deviceStatus}
+        {detail ? ` · ${detail}` : null}
+      </span>
+    </SettingsRow>
+  );
+}
+
 /**
  * Hardware Display: the switch, the Workbench shown, the display to use and the connection's status.
  * Reads and writes the app-wide setting directly, so the Dock's Settings window shows the same.
@@ -337,7 +441,6 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
   const runtimeInstances = useRuntimeInstances(settingsOpen);
   const instances = overview.instances ?? runtimeInstances;
   const candidates = useHardwareDisplayCandidates(hardwareDisplay.enabled && settingsOpen);
-  const displayDropdown = useDropdownNavigation("setting:hardwareDisplay.display");
   const workbenchDropdown = useDropdownNavigation("setting:hardwareDisplay.workbench");
   // This Workbench's own status is current; another's arrives with its published state.
   const status = ownStatus ?? overview.status;
@@ -361,15 +464,6 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
       setScreenRequest((current) => (current === connectionId ? null : current));
     }
   };
-  const choices = hardwareDisplayChoices(hardwareDisplay, candidates);
-  const deviceStatusId = useId();
-  const displayId = hardwareDisplay.displayId;
-  const deviceLabel = displayId
-    ? `${displayModelName(status.display?.model ?? hardwareDisplay.displayModel)} · ${shortDisplayId(displayId)}`
-    : null;
-  const deviceStatus = status.id === "notFound" ? "Disconnected" : status.label;
-  const showDeviceStatus = displayId && status.id !== "connected";
-
   const workbenches = hardwareDisplayWorkbenchChoices(hardwareDisplay, instances);
   const nameOf = (workspaceId) =>
     instances?.find((instance) => instance.workspaceId === workspaceId)?.displayName ?? null;
@@ -446,58 +540,12 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
               </Select>
             </SettingsRow>
           ) : null}
-          <SettingsRow
-            label="Device"
-            className="flex-nowrap"
-            data-ui-target="setting:hardwareDisplay.status"
-          >
-            <Select
-              value={displayId ?? ""}
-              onValueChange={(displayId) => setHardwareDisplay({ displayId })}
-              disabled={choices.length === 0}
-              {...displayDropdown.rootProps}
-            >
-              <SelectTrigger
-                aria-label="Device"
-                aria-describedby={deviceStatusId}
-                title={
-                  showDeviceStatus ? (status.detail ?? deviceStatus) : (deviceLabel ?? undefined)
-                }
-                variant="flush"
-                className="min-w-0 max-w-full shrink"
-                {...displayDropdown.triggerProps}
-              >
-                <SelectValue
-                  placeholder={choices.length === 0 ? "None Connected" : "Choose a Display"}
-                >
-                  {deviceLabel ? (
-                    <span className="flex min-w-0 items-center gap-1">
-                      <span className="truncate">{deviceLabel}</span>
-                      {showDeviceStatus ? (
-                        <span
-                          aria-hidden="true"
-                          className="max-w-[75%] shrink-0 truncate text-muted-foreground"
-                        >
-                          · {deviceStatus}
-                        </span>
-                      ) : null}
-                    </span>
-                  ) : null}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent position="popper" variant="flush">
-                {choices.map((choice) => (
-                  <SelectItem key={choice.id} value={choice.id}>
-                    {choice.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <span id={deviceStatusId} role="status" className="sr-only">
-              {deviceStatus}
-              {status.id !== "connected" && status.detail ? ` · ${status.detail}` : null}
-            </span>
-          </SettingsRow>
+          <HardwareDisplayDeviceRow
+            setting={hardwareDisplay}
+            candidates={candidates}
+            status={status}
+            onSelect={(displayId) => setHardwareDisplay({ displayId })}
+          />
           <DisplayFirmwareSettings status={status} managed={!ownStatus} />
           {standIn ? (
             <div className="px-2 text-right text-[length:var(--ui-fs-axis)] text-muted-foreground">

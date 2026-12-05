@@ -659,7 +659,7 @@ With the switch on, **Device** chooses which screen to use. Once connected, the 
 device name. While the connection needs attention, the status appears in the same row:
 
 - **None Connected**: connect a screen by USB.
-- **Choose a Display**: select a screen under **Device**, even if only one board is listed.
+- **Choose a Display**: choose a screen when more than one board is available.
 - **Connecting** or **Reconnecting**: PLVS is establishing or restoring the connection.
 - **Disconnected**: the remembered screen is unplugged.
 - **In Use**: another app or Workbench holds the screen.
@@ -680,11 +680,12 @@ If an online installation fails, use **Check** to refresh the offer.
 **No Update Published** means there is no public firmware catalog yet or the catalog has no release
 for that display model.
 
-Choose your screen under **Device** before connecting for the first time. PLVS remembers its USB
-serial number and reconnects to that screen automatically. Ordinary ESP32-S3 boards can appear in
-the list because they share the same USB identity. The chooser lists connected candidates as
-**ESP32-S3 Board** with the end of each serial number; a connected screen reports its model.
-The remembered screen shows **Disconnected** when unplugged. Choosing another switches to it.
+Choose your screen under **Device** before connecting for the first time. When one board is
+available, the row offers to use it directly. When two or more are available, the row shows a
+dropdown. PLVS remembers the chosen screen's USB serial number and reconnects to it automatically.
+Ordinary ESP32-S3 boards can appear as candidates because they share the same USB identity. PLVS
+shows candidates as **ESP32-S3 Board** with the end of their serial number. A connected screen
+reports its model. The remembered screen shows **Disconnected** when unplugged.
 
 Turning the switch on shows the Workbench you turned it on in. With several Workbenches running,
 **Workbench** chooses which one the screen shows; the change takes a second or two while one
