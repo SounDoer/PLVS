@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { CircleHelp, ExternalLink } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
@@ -41,17 +41,15 @@ import { writeClipboardText } from "../ipc/clipboard.js";
 import { requestScreenPower } from "../deviceLink/screenPower.js";
 import {
   checkDisplayFirmware,
-  inspectDisplayFirmware,
-  installDisplayFirmware,
   installOnlineDisplayFirmware,
   onDisplayFirmwareProgress,
 } from "../ipc/deviceLink.js";
-import { pickDisplayFirmwareFile } from "../ipc/fileDialog.js";
 import { failureDetail } from "../runtime/coordination.js";
 import {
   displayModelName,
   hardwareDisplayChoices,
   hardwareDisplayWorkbenchChoices,
+  shortDisplayId,
 } from "../deviceLink/hardwareDisplay.js";
 import { ownWorkspaceId } from "../deviceLink/hardwareDisplayStore.js";
 import {
@@ -140,17 +138,47 @@ function SettingsSection({ children, className, sectionId, sectionRef }) {
  *   children: import("react").ReactNode,
  *   label?: string,
  *   labelNode?: import("react").ReactNode,
+ *   className?: string,
  *   [key: string]: any,
  * }} props
  */
-function SettingsRow({ children, label, labelNode, uiTarget, ...props }) {
+function SettingsRow({ children, label, labelNode, className, uiTarget, ...props }) {
   return (
-    <div data-settings-row className={ROW_CLASS} {...props}>
+    <div data-settings-row className={cn(ROW_CLASS, className)} {...props}>
       {labelNode ?? (label ? <span className={ROW_LABEL_CLASS}>{label}</span> : null)}
       <div data-settings-row-value data-ui-target={uiTarget} className={ROW_VALUE_CLASS}>
         {children}
       </div>
     </div>
+  );
+}
+
+function SettingsUpdateRow({ version, message, alert = false, tip = undefined, children }) {
+  return (
+    <SettingsRow
+      className="flex-nowrap"
+      labelNode={
+        <HoverTip
+          tip={tip}
+          side="top"
+          className="min-w-0"
+          tipClassName="max-w-[min(18rem,calc(100vw-1rem))] whitespace-normal"
+        >
+          <div className="flex min-w-0 items-baseline gap-1 text-muted-foreground">
+            <span className="shrink-0">{version}</span>
+            <span aria-hidden="true">·</span>
+            <span
+              role={alert ? "alert" : "status"}
+              className={cn("min-w-0 break-words", alert && "text-destructive")}
+            >
+              {message}
+            </span>
+          </div>
+        </HoverTip>
+      }
+    >
+      {children}
+    </SettingsRow>
   );
 }
 
@@ -180,14 +208,14 @@ function SettingsDivider() {
 const HARDWARE_DISPLAY_TIP =
   "Experimental. Choose a USB display under Device. The display shows this Workbench unless you choose another under Workbench.";
 
-export function DisplayFirmwareSettings({ status }) {
+export function DisplayFirmwareSettings({ status, managed = false }) {
   const [candidate, setCandidate] = useState(null);
   const [working, setWorking] = useState(null);
   const [progress, setProgress] = useState(0);
   const [result, setResult] = useState(null);
   const [check, setCheck] = useState(null);
   const display = status?.display;
-  const connectionId = status?.firmwareUpdate?.connectionId;
+  const connectionId = managed ? undefined : status?.firmwareUpdate?.connectionId;
   const offer = check?.connectionId === connectionId ? check?.offer : null;
 
   async function checkForUpdate() {
@@ -204,28 +232,10 @@ export function DisplayFirmwareSettings({ status }) {
     }
   }
 
-  async function selectPackage() {
-    setWorking("opening");
-    setResult(null);
-    try {
-      const path = await pickDisplayFirmwareFile();
-      if (!path) return;
-      const info = await inspectDisplayFirmware(path);
-      if (info.model !== display.model)
-        throw new Error("This firmware is for a different display.");
-      if (info.version === display.firmware) throw new Error("This firmware version is installed.");
-      setCandidate({ path, info, display, connectionId });
-    } catch (error) {
-      setResult({ error: failureDetail(error) });
-    } finally {
-      setWorking(null);
-    }
-  }
-
   async function confirm() {
     if (!candidate) return;
-    const { path, info, display, connectionId } = candidate;
-    setWorking(path ? "installing" : "downloading");
+    const { info, display, connectionId } = candidate;
+    setWorking("downloading");
     setResult(null);
     setProgress(0);
     let unlisten;
@@ -237,12 +247,11 @@ export function DisplayFirmwareSettings({ status }) {
         }
       });
       const device = { displayId: display.id, connectionId };
-      if (path) await installDisplayFirmware({ ...device, path, fingerprint: info.fingerprint });
-      else await installOnlineDisplayFirmware({ ...device, id: info.id });
+      await installOnlineDisplayFirmware({ ...device, id: info.id });
       setCheck(null);
       setResult({ message: `Firmware ${info.version} Installed` });
     } catch (error) {
-      if (!path) setCheck(null);
+      setCheck(null);
       setResult({ error: failureDetail(error) });
     } finally {
       unlisten?.();
@@ -250,10 +259,9 @@ export function DisplayFirmwareSettings({ status }) {
     }
   }
 
-  if (!connectionId && !working && !result && !candidate) return null;
+  if (!display && !working && !result && !candidate) return null;
   const busyText = {
     checking: "Checking…",
-    opening: "Opening…",
     downloading: "Downloading…",
     installing: progress === 100 ? "Waiting for Display…" : `Updating ${progress}%`,
   };
@@ -264,24 +272,31 @@ export function DisplayFirmwareSettings({ status }) {
     requiresPlvs: `Requires PLVS ${offer?.minimumPlvs}`,
   };
   const error = result?.error ?? offer?.error;
-  const message = busyText[working] ?? error ?? result?.message ?? offerText[offer?.status];
+  const message =
+    busyText[working] ??
+    error ??
+    result?.message ??
+    offerText[offer?.status] ??
+    (managed
+      ? "Managed by Another Workbench"
+      : connectionId
+        ? "Not Checked"
+        : "Updates Unavailable");
+  const firmware = display?.firmware ?? candidate?.display.firmware;
   return (
     <>
-      <SettingsRow label="Firmware">
-        {message ? (
-          <span
-            role={error && !working ? "alert" : "status"}
-            className={error && !working ? "text-destructive" : undefined}
-          >
-            {message}
-          </span>
-        ) : null}
+      <SettingsUpdateRow
+        version={firmware ? `Firmware ${firmware}` : "Firmware"}
+        message={message}
+        alert={!!error && !working}
+      >
         <Button
           variant="ghost"
+          className="px-1"
           disabled={!!working || !connectionId}
           onClick={
             offer?.status === "available"
-              ? () => setCandidate({ info: { ...offer, signed: true }, display, connectionId })
+              ? () => setCandidate({ info: offer, display, connectionId })
               : checkForUpdate
           }
         >
@@ -291,14 +306,7 @@ export function DisplayFirmwareSettings({ status }) {
               ? "Try Again"
               : "Check"}
         </Button>
-      </SettingsRow>
-      {connectionId ? (
-        <SettingsRow>
-          <Button variant="ghost" disabled={!!working} onClick={selectPackage}>
-            Install from File…
-          </Button>
-        </SettingsRow>
-      ) : null}
+      </SettingsUpdateRow>
       <ConfirmDialog
         open={candidate !== null}
         onOpenChange={(open) => {
@@ -307,7 +315,7 @@ export function DisplayFirmwareSettings({ status }) {
         title="Install Display Firmware?"
         description={
           candidate
-            ? `${displayModelName(candidate.info.model)} will update from ${candidate.display.firmware} to ${candidate.info.version}. Keep the USB cable connected until the display restarts.${candidate.info.notes ? ` ${candidate.info.notes}` : ""}${candidate.info.signed ? "" : " This is an unsigned development package."}`
+            ? `${displayModelName(candidate.info.model)} will update from ${candidate.display.firmware} to ${candidate.info.version}. Keep the USB cable connected until the display restarts.${candidate.info.notes ? ` ${candidate.info.notes}` : ""}`
             : ""
         }
         confirmLabel="Install Firmware"
@@ -354,6 +362,14 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
     }
   };
   const choices = hardwareDisplayChoices(hardwareDisplay, candidates);
+  const deviceStatusId = useId();
+  const displayId = hardwareDisplay.displayId;
+  const deviceLabel = displayId
+    ? `${displayModelName(status.display?.model ?? hardwareDisplay.displayModel)} · ${shortDisplayId(displayId)}`
+    : null;
+  const deviceStatus = status.id === "notFound" ? "Disconnected" : status.label;
+  const showDeviceStatus = displayId && status.id !== "connected";
+
   const workbenches = hardwareDisplayWorkbenchChoices(hardwareDisplay, instances);
   const nameOf = (workspaceId) =>
     instances?.find((instance) => instance.workspaceId === workspaceId)?.displayName ?? null;
@@ -430,17 +446,44 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
               </Select>
             </SettingsRow>
           ) : null}
-          <SettingsRow label="Device">
+          <SettingsRow
+            label="Device"
+            className="flex-nowrap"
+            data-ui-target="setting:hardwareDisplay.status"
+          >
             <Select
-              value={hardwareDisplay.displayId ?? ""}
+              value={displayId ?? ""}
               onValueChange={(displayId) => setHardwareDisplay({ displayId })}
               disabled={choices.length === 0}
               {...displayDropdown.rootProps}
             >
-              <SelectTrigger aria-label="Device" variant="flush" {...displayDropdown.triggerProps}>
+              <SelectTrigger
+                aria-label="Device"
+                aria-describedby={deviceStatusId}
+                title={
+                  showDeviceStatus ? (status.detail ?? deviceStatus) : (deviceLabel ?? undefined)
+                }
+                variant="flush"
+                className="min-w-0 max-w-full shrink"
+                {...displayDropdown.triggerProps}
+              >
                 <SelectValue
                   placeholder={choices.length === 0 ? "None Connected" : "Choose a Display"}
-                />
+                >
+                  {deviceLabel ? (
+                    <span className="flex min-w-0 items-center gap-1">
+                      <span className="truncate">{deviceLabel}</span>
+                      {showDeviceStatus ? (
+                        <span
+                          aria-hidden="true"
+                          className="max-w-[75%] shrink-0 truncate text-muted-foreground"
+                        >
+                          · {deviceStatus}
+                        </span>
+                      ) : null}
+                    </span>
+                  ) : null}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent position="popper" variant="flush">
                 {choices.map((choice) => (
@@ -450,18 +493,12 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
                 ))}
               </SelectContent>
             </Select>
-          </SettingsRow>
-          <div className={ROW_CLASS}>
-            <span
-              role="status"
-              data-ui-target="setting:hardwareDisplay.status"
-              className={ROW_LABEL_CLASS}
-            >
-              {status.label}
-              {status.detail ? ` · ${status.detail}` : null}
+            <span id={deviceStatusId} role="status" className="sr-only">
+              {deviceStatus}
+              {status.id !== "connected" && status.detail ? ` · ${status.detail}` : null}
             </span>
-          </div>
-          <DisplayFirmwareSettings status={ownStatus} />
+          </SettingsRow>
+          <DisplayFirmwareSettings status={status} managed={!ownStatus} />
           {standIn ? (
             <div className="px-2 text-right text-[length:var(--ui-fs-axis)] text-muted-foreground">
               {`The chosen Workbench is not running; ${standIn} is shown meanwhile.`}
@@ -1299,10 +1336,6 @@ export function SettingsContent({
 
         <SettingsDivider />
 
-        <HardwareDisplaySection bindSection={bindSection} settingsOpen={settingsOpen} />
-
-        <SettingsDivider />
-
         {/* Import, export and reset */}
         <SettingsSection sectionId="transfer" sectionRef={bindSection("transfer")}>
           <SettingsRow
@@ -1405,23 +1438,10 @@ export function SettingsContent({
                 />
               ) : null}
               {appVersion ? (
-                <SettingsRow
-                  labelNode={
-                    <HoverTip
-                      tip={updateActivity?.downloadError ?? undefined}
-                      side="top"
-                      className="min-w-0"
-                      tipClassName="max-w-[min(18rem,calc(100vw-1rem))] whitespace-normal"
-                    >
-                      <div className="flex items-baseline gap-1 text-muted-foreground">
-                        <span className="shrink-0">v{appVersion}</span>
-                        <span aria-hidden="true">·</span>
-                        <span role="status" className="min-w-0">
-                          {updateStatusText}
-                        </span>
-                      </div>
-                    </HoverTip>
-                  }
+                <SettingsUpdateRow
+                  version={`v${appVersion}`}
+                  message={updateStatusText}
+                  tip={updateActivity?.downloadError}
                 >
                   {hasUpdate ? (
                     <Button
@@ -1444,11 +1464,15 @@ export function SettingsContent({
                       {updateCheckFailed ? "Try Again" : "Check"}
                     </Button>
                   )}
-                </SettingsRow>
+                </SettingsUpdateRow>
               ) : null}
             </SettingsSection>
           </>
         ) : null}
+
+        <SettingsDivider />
+
+        <HardwareDisplaySection bindSection={bindSection} settingsOpen={settingsOpen} />
 
         {/* Footer */}
         {appVersion ? (

@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { useState } from "react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { SettingsPanel } from "./SettingsPanel.jsx";
 import { BUILTIN_THEMES_V2 } from "../theme/builtinThemesV2.js";
 import { BlockingEditorsProvider } from "../hooks/BlockingEditorsContext.jsx";
@@ -11,6 +11,8 @@ import {
   MCP_SETUP_COPY_TARGET,
   SETTINGS_SURFACE_CONTROLS,
 } from "../agentControl/settingsSurfaceCatalog.js";
+import * as displayHooks from "../deviceLink/useHardwareDisplay.js";
+import { describeHardwareDisplayStatus } from "../deviceLink/hardwareDisplay.js";
 import { recordMcpUsage, resetMcpUsage } from "../agentControl/mcpUsage.js";
 
 const CUSTOM_THEME = {
@@ -148,10 +150,72 @@ describe("SettingsPanel", () => {
       "shortcuts",
       "analysis",
       "agent-control",
-      "hardware-display",
       "transfer",
       "about",
+      "hardware-display",
     ]);
+  });
+
+  it("shows the selected display's link state inside the Device row", () => {
+    const displayId = "94:A9:90:F3:F7:78";
+    const model = "waveshare-esp32-s3-touch-lcd-5";
+    const setting = vi.spyOn(displayHooks, "useHardwareDisplaySetting").mockReturnValue({
+      hardwareDisplay: {
+        enabled: true,
+        displayId,
+        displayModel: model,
+        workbenchId: null,
+        workbenchName: null,
+      },
+      setHardwareDisplay: vi.fn(),
+    });
+    const link = vi.spyOn(displayHooks, "useOwnHardwareDisplayStatus");
+    const boards = vi
+      .spyOn(displayHooks, "useHardwareDisplayCandidates")
+      .mockReturnValue([{ id: displayId, port: "test-port" }]);
+    const connected = describeHardwareDisplayStatus(true, {
+      running: true,
+      status: {
+        state: "connected",
+        hello: { deviceId: displayId, model, firmware: "0.7.0-dev.7", resolution: [800, 480] },
+      },
+    });
+    link.mockReturnValue(connected);
+    try {
+      const { rerender } = render(<SettingsPanel {...BASE_PROPS} />);
+      const device = screen.getByRole("combobox", { name: "Device" });
+      const row = device.closest("[data-settings-row]");
+      if (!(row instanceof HTMLElement)) throw new Error("Missing Device row");
+      expect(device.textContent).toContain('Waveshare ESP32-S3 5" · F7:78');
+      expect(device.textContent).not.toContain("Connected");
+      expect(within(row).getByRole("status").textContent).toBe("Connected");
+      expect(screen.queryByText(/800×480/)).toBeNull();
+      expect(screen.getByText("Firmware 0.7.0-dev.7")).toBeTruthy();
+
+      link.mockReturnValue(
+        describeHardwareDisplayStatus(true, {
+          running: true,
+          status: { state: "searching", code: "notFound" },
+        })
+      );
+      rerender(<SettingsPanel {...BASE_PROPS} />);
+      expect(device.textContent).toContain("F7:78");
+      expect(device.textContent).toContain("Disconnected");
+      expect(screen.queryByText("Firmware 0.7.0-dev.7")).toBeNull();
+
+      link.mockReturnValue(
+        describeHardwareDisplayStatus(true, {
+          running: true,
+          status: { state: "searching", code: "inUse" },
+        })
+      );
+      rerender(<SettingsPanel {...BASE_PROPS} />);
+      expect(device.textContent).toContain("In Use");
+    } finally {
+      setting.mockRestore();
+      link.mockRestore();
+      boards.mockRestore();
+    }
   });
 
   it("names every Settings control in the catalogue as a pointer target", () => {

@@ -655,38 +655,36 @@ status, progress, duration, or selected position. Select files and control File 
 position from the desktop. If the connection drops, the last view stays on screen with
 **Disconnected** on the right.
 
-With the switch on, **Device** chooses which screen to use. Connection status appears below the device selector:
+With the switch on, **Device** chooses which screen to use. Once connected, the row shows the
+device name. While the connection needs attention, the status appears in the same row:
 
-- **Searching**: no screen is connected yet. Connect it by USB; PLVS keeps looking.
-- **Connecting**, then **Connected**: the same row shows the screen's firmware and resolution.
-- **Reconnecting**: the screen stopped answering or was unplugged; PLVS connects again by itself.
-- **Choose a Display**: choose your screen under **Device**, even if only one board is listed.
-- **Not Found**: the chosen screen is not connected.
-- **In Use**: another app holds the screen, or another Workbench is still letting go of it after
-  you chose a different one.
-- **Update Display Firmware** or **Update PLVS**: the two do not speak the same protocol version,
-  and the named side needs updating.
+- **None Connected**: connect a screen by USB.
+- **Choose a Display**: select a screen under **Device**, even if only one board is listed.
+- **Connecting** or **Reconnecting**: PLVS is establishing or restoring the connection.
+- **Disconnected**: the remembered screen is unplugged.
+- **In Use**: another app or Workbench holds the screen.
+- **Update Display Firmware** or **Update PLVS**: the screen and PLVS need compatible versions.
 
 On a display with screen power controls, **Turn Screen Off** switches off the backlight
 while the USB link, Live capture, and File analysis continue. In Settings the button changes
 to **Wake Screen**. On a touch display, the first tap wakes the screen and the next tap can
 operate its controls. The display starts lit after a power cycle.
 
-For a display that supports self-update, open Settings in the Workbench that drives it and
-select **Check** under **Firmware**. If an update is available, select **View Update** to
+In Settings, Hardware Display follows the PLVS update section. The **Firmware** row shows the
+installed version and update status. For a display that supports self-update, open Settings in the
+Workbench that drives it and select **Check** in that row. If an update is available, select **View Update** to
 review its version and release notes. PLVS downloads the firmware after you confirm, verifies
 it, and sends it to that display. Keep the USB cable connected while the display restarts.
 PLVS reports success after the same display reconnects and reports the selected version.
 If an online installation fails, use **Check** to refresh the offer.
 **No Update Published** means there is no public firmware catalog yet or the catalog has no release
 for that display model.
-Use **Install from File** to install a previously downloaded `.plvsfirmware` package.
 
 Choose your screen under **Device** before connecting for the first time. PLVS remembers its USB
 serial number and reconnects to that screen automatically. Ordinary ESP32-S3 boards can appear in
 the list because they share the same USB identity. The chooser lists connected candidates as
 **ESP32-S3 Board** with the end of each serial number; a connected screen reports its model.
-The remembered screen shows **Not Connected** when unplugged. Choosing another switches to it.
+The remembered screen shows **Disconnected** when unplugged. Choosing another switches to it.
 
 Turning the switch on shows the Workbench you turned it on in. With several Workbenches running,
 **Workbench** chooses which one the screen shows; the change takes a second or two while one

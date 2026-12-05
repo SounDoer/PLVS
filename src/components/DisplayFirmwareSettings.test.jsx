@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DisplayFirmwareSettings } from "./SettingsContent.jsx";
 import {
@@ -54,7 +54,11 @@ it("checks the connected board and waits for confirmation before downloading", a
   render(<DisplayFirmwareSettings status={display} />);
   fireEvent.click(screen.getByRole("button", { name: "Check" }));
   expect(checkDisplayFirmware).toHaveBeenCalledWith({ displayId: "screen-id", connectionId: 71 });
-  fireEvent.click(await screen.findByRole("button", { name: "View Update" }));
+  const action = await screen.findByRole("button", { name: "View Update" });
+  const row = within(action.closest("[data-settings-row]"));
+  expect(row.getByText("Firmware 0.6.0")).toBeTruthy();
+  expect(row.getByRole("status").textContent).toBe("v0.7.0 Available");
+  fireEvent.click(action);
   expect(screen.getByText(/Improve reconnection/)).toBeTruthy();
   expect(installOnlineDisplayFirmware).not.toHaveBeenCalled();
 
@@ -87,14 +91,15 @@ it("lets the owner retry a failed check and reports a desktop compatibility requ
   expect(screen.queryByRole("button", { name: "View Update" })).toBeNull();
 });
 
-it("reports an unpublished update and keeps installation from file available", async () => {
+it("reports an unpublished update in the firmware version row", async () => {
   vi.mocked(checkDisplayFirmware).mockResolvedValue({ status: "noRelease" });
   render(<DisplayFirmwareSettings status={display} />);
   fireEvent.click(screen.getByRole("button", { name: "Check" }));
-  expect(await screen.findByText("No Update Published")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Install from File…" }).hasAttribute("disabled")).toBe(
-    false
-  );
+  const status = await screen.findByText("No Update Published");
+  const row = within(status.closest("[data-settings-row]"));
+  expect(row.getByText("Firmware 0.6.0")).toBeTruthy();
+  expect(row.getByRole("button", { name: "Check" }).hasAttribute("disabled")).toBe(false);
+  expect(screen.queryByRole("button", { name: "Install from File…" })).toBeNull();
   expect(screen.queryByRole("button", { name: "View Update" })).toBeNull();
 });
 
