@@ -242,6 +242,7 @@ export function DisplayFirmwareSettings({ status }) {
       setCheck(null);
       setResult({ message: `Firmware ${info.version} Installed` });
     } catch (error) {
+      if (!path) setCheck(null);
       setResult({ error: failureDetail(error) });
     } finally {
       unlisten?.();

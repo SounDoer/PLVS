@@ -97,3 +97,24 @@ it("reports an unpublished update and keeps installation from file available", a
   );
   expect(screen.queryByRole("button", { name: "View Update" })).toBeNull();
 });
+
+it("can check again after an available package fails to install", async () => {
+  vi.mocked(checkDisplayFirmware)
+    .mockResolvedValueOnce({
+      status: "available",
+      id: "withdrawn-offer",
+      model: display.display.model,
+      version: "0.7.0",
+      notes: "",
+    })
+    .mockResolvedValueOnce({ status: "noRelease" });
+  vi.mocked(onDisplayFirmwareProgress).mockResolvedValue(() => {});
+  vi.mocked(installOnlineDisplayFirmware).mockRejectedValue(new Error("Package unavailable"));
+  render(<DisplayFirmwareSettings status={display} />);
+  fireEvent.click(screen.getByRole("button", { name: "Check" }));
+  fireEvent.click(await screen.findByRole("button", { name: "View Update" }));
+  fireEvent.click(screen.getByRole("button", { name: "Install Firmware" }));
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Check" }));
+  expect(await screen.findByText("No Update Published")).toBeTruthy();
+});

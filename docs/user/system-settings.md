@@ -673,6 +673,7 @@ select **Check** under **Firmware**. If an update is available, select **View Up
 review its version and release notes. PLVS downloads the firmware after you confirm, verifies
 it, and sends it to that display. Keep the USB cable connected while the display restarts.
 PLVS reports success after the same display reconnects and reports the selected version.
+If an online installation fails, use **Check** to refresh the offer.
 **No Update Published** means there is no public firmware catalog yet or the catalog has no release
 for that display model.
 Use **Install from File** to install a previously downloaded `.plvsfirmware` package.
