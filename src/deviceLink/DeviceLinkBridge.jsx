@@ -413,6 +413,7 @@ export function DeviceLinkBridge() {
       const previous = previousVectorscopes.get(id);
       if (previous?.key !== key) {
         polarStatesRef.current.drop(id);
+        correlationFiltersRef.current.drop(id);
         vectorscopeChanged = true;
       }
       const polarLayout = previous?.key === key ? previous.polarLayout : config.revision;
@@ -755,6 +756,8 @@ export function DeviceLinkBridge() {
           // The display reports its own sizes and limits; PLVS does not assume this test board's.
           helloDisplayRef.current = displayFromHello(event.hello);
           polarStatesRef.current = createPolarStates();
+          correlationFiltersRef.current = createCorrelationFilters();
+          vectorscopeLayoutsRef.current = new Map();
           // A new connection starts from the full configuration and state (decision 6).
           sendConfig();
           sendState();
@@ -856,6 +859,17 @@ export function DeviceLinkBridge() {
   const labelsKey = channelLabels.join("|");
   // A panel's ticks change with its size (a window resize), which changes no workspace state.
   const axisTicksVersion = useSyncExternalStore(subscribePanelAxisTicks, panelAxisTicksVersion);
+  useEffect(() => {
+    // Observe mode changes even when they are shorter than the Config debounce or while stopped.
+    for (const { id, panelId, moduleId } of layoutPanelsRef.current) {
+      if (moduleId !== "vectorscope") continue;
+      const mode = normalizePanelControls(getPanelControls(workspace, panelId)).vectorscopeMode;
+      if (vectorscopeLayoutsRef.current.get(id)?.key !== `${panelId}:${mode}`) {
+        polarStatesRef.current.drop(id);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only panel controls can change the mode.
+  }, [workspace.panelControlsById]);
   useEffect(() => {
     if (!live()) return undefined;
     const timer = setTimeout(sendConfig, CONFIG_DELAY_MS);

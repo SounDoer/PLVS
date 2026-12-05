@@ -175,7 +175,7 @@ impl Rig {
       all.extend(self.tick());
       if self.session.history.is_empty()
         && self.session.backfill.is_empty()
-        && self.session.polar_frames.is_empty()
+        && self.session.ready_polar_panel().is_none()
       {
         return all;
       }
@@ -561,12 +561,19 @@ fn polar_config(revision: u32, layout: u32) -> serde_json::Value {
   })
 }
 
-fn polar_sample(generation: u32, layout: u32, reset: bool, dots: u8) -> serde_json::Value {
+fn polar_sample(
+  generation: u32,
+  layout: u32,
+  epoch: u32,
+  reset: bool,
+  dots: u8,
+) -> serde_json::Value {
   json!({
     "type": "panelData",
     "generation": generation,
     "panel": 9,
     "polarLayout": layout,
+    "polarEpoch": epoch,
     "data": { "reset": reset, "rowTimes": [0], "persistenceMs": 400 },
     "curves": { "dots": vec![dots; 200] },
   })
@@ -599,9 +606,9 @@ fn polar_reset_keeps_its_rows_until_config_state_and_budget_allow_sending() {
   assert_eq!(kinds(&rig.tick()), [kind::CONFIG]);
   rig.session.budget.bytes_per_sec = 1.0;
   rig.session.budget.left = 0.0;
-  rig.ask(polar_sample(1, 2, true, 10));
-  rig.ask(polar_sample(1, 2, false, 11));
-  rig.ask(polar_sample(1, 2, false, 12));
+  rig.ask(polar_sample(1, 2, 1, true, 10));
+  rig.ask(polar_sample(1, 2, 1, false, 11));
+  rig.ask(polar_sample(1, 2, 1, false, 12));
   assert!(rig.tick().is_empty());
   rig.ask(state(1));
   assert_eq!(kinds(&rig.tick()), [kind::STATE]);
@@ -621,10 +628,10 @@ fn polar_reset_keeps_its_rows_until_config_state_and_budget_allow_sending() {
 #[test]
 fn a_new_polar_reset_replaces_the_previous_pending_rows() {
   let mut rig = Rig::connected(vec![]);
-  rig.ask(polar_sample(1, 1, true, 10));
-  rig.ask(polar_sample(1, 1, false, 11));
-  rig.ask(polar_sample(1, 1, true, 20));
-  rig.ask(polar_sample(1, 1, false, 21));
+  rig.ask(polar_sample(1, 1, 1, true, 10));
+  rig.ask(polar_sample(1, 1, 1, false, 11));
+  rig.ask(polar_sample(1, 1, 2, true, 20));
+  rig.ask(polar_sample(1, 1, 2, false, 21));
   rig.ask(polar_config(1, 1));
   rig.ask(state(1));
   assert_eq!(polar_frames(&rig.drain()), [(true, 20), (false, 21)]);
@@ -633,15 +640,58 @@ fn a_new_polar_reset_replaces_the_previous_pending_rows() {
 #[test]
 fn obsolete_polar_layout_frames_cannot_reach_the_new_panel() {
   let mut rig = Rig::connected(vec![]);
-  rig.ask(polar_sample(1, 2, true, 10));
+  rig.ask(polar_sample(1, 2, 1, true, 10));
   rig.ask(polar_config(3, 3));
   rig.ask(state(1));
-  rig.ask(polar_sample(1, 2, true, 11));
+  rig.ask(polar_sample(1, 2, 2, true, 11));
   rig.ask(polar_config(2, 2)); // Late arrival of the old layout.
-  rig.ask(polar_sample(1, 3, true, 20));
+  rig.ask(polar_sample(1, 3, 3, true, 20));
   let sent = rig.drain();
   assert_eq!(kinds(&sent), [kind::CONFIG, kind::STATE, kind::PANEL_DATA]);
   assert_eq!(polar_frames(&sent), [(true, 20)]);
+}
+
+#[test]
+fn polar_rows_overtaking_a_reset_wait_for_it() {
+  let mut rig = Rig::connected(vec![]);
+  rig.ask(polar_config(1, 1));
+  rig.ask(state(1));
+  rig.ask(polar_sample(1, 1, 1, false, 20));
+  assert_eq!(kinds(&rig.tick()), [kind::CONFIG, kind::STATE]);
+  rig.ask(polar_sample(1, 1, 1, true, 10));
+  assert_eq!(polar_frames(&rig.drain()), [(true, 10), (false, 20)]);
+}
+
+#[test]
+fn a_polar_sample_config_retry_replays_the_reset_and_latest_rows() {
+  let mut rig = Rig::connected(vec![]);
+  rig.ask(polar_config(2, 2));
+  rig.ask(state(1));
+  rig.ask(polar_sample(1, 2, 1, true, 10));
+  assert_eq!(polar_frames(&rig.drain()), [(true, 10)]);
+  rig.ask(polar_sample(1, 2, 1, false, 20));
+  assert_eq!(polar_frames(&rig.tick()), [(false, 20)]);
+  rig.session.config.as_mut().unwrap().at -= CONFIG_RETRY_AFTER;
+  rig.say(kind::DEVICE_STATUS, status(1));
+  let resent = rig.drain();
+  assert_eq!(
+    kinds(&resent),
+    [kind::CONFIG, kind::PANEL_DATA, kind::PANEL_DATA]
+  );
+  assert_eq!(polar_frames(&resent), [(true, 10), (false, 20)]);
+}
+
+#[test]
+fn reversed_polar_layout_changes_keep_only_the_newest_stream_per_slot() {
+  let mut rig = Rig::connected(vec![]);
+  for layout in (1..=20u8).rev() {
+    rig.ask(polar_sample(1, u32::from(layout), 1, true, layout));
+  }
+  assert!(rig.tick().is_empty());
+  assert_eq!(rig.session.polar_streams.len(), 1);
+  rig.ask(polar_config(20, 20));
+  rig.ask(state(1));
+  assert_eq!(polar_frames(&rig.drain()), [(true, 20)]);
 }
 
 #[test]

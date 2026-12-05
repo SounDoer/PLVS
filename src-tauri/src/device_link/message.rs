@@ -203,6 +203,9 @@ pub enum Outgoing {
     /// The matching host-side layout token, for Polar Sample only.
     #[serde(default)]
     polar_layout: Option<u32>,
+    /// Host-side sample stream epoch. Changes on entering or leaving a Snapshot.
+    #[serde(default)]
+    polar_epoch: Option<u32>,
     data: BTreeMap<String, Json>,
     #[serde(default)]
     curves: BTreeMap<String, Vec<u8>>,

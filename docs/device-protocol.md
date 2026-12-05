@@ -486,7 +486,8 @@ the arc, −48 dB at the centre); angles run from −90° to +90° over 0..254. 
 the panel's functions and restart with the panel, mode, analysis key or generation. The display
 fills the fan from the centre through the 64 directions and strokes the hold. Polar Sample sends
 at most 18 new rows per message. A reset frame waits for its Config, State and the serial budget
-before the link sends it, ahead of any following rows for that panel. Returning to Live sends the
+before the link sends it, ahead of any following rows for that panel. The link keeps the reset
+and the newest following rows to replay after a Config retry. Returning to Live sends the
 current rows again with a reset. The display keeps recent rows and draws each row's dots at
 `1 − age / persistenceMs` opacity, measured from the newest row.
 

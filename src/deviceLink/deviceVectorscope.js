@@ -91,6 +91,9 @@ export function createCorrelationFilters() {
       filters.set(panel, { identity, value, display });
       return display;
     },
+    drop(panel) {
+      filters.delete(panel);
+    },
   };
 }
 
@@ -102,7 +105,11 @@ export function createCorrelationFilters() {
  */
 export function createPolarStates() {
   const states = new Map();
+  let epoch = 0;
   return {
+    nextEpoch() {
+      return ++epoch;
+    },
     get(panelId, identity) {
       const previous = states.get(panelId);
       if (previous && previous.identity === identity) return previous;
@@ -113,6 +120,7 @@ export function createPolarStates() {
         lastTs: null,
         sentUntil: -Infinity,
         base: null,
+        epoch: 0,
         // Polar Sample: the display must drop the rows it has, which belong to something else.
         reset: true,
       };
@@ -196,8 +204,16 @@ function polarSnapshotFrame(mode, resolved, maxHoldEnabled, persistenceMs) {
   };
 }
 
-/** @returns {{ type: string, generation: number, panel: number, data: Record<string, any>, curves: Record<string, number[]> }} */
-function buildSnapshotFrame({ generation, panel, controls, sampleState, channelLabels, resolved }) {
+/** @returns {{ type: string, generation: number, panel: number, polarEpoch?: number, data: Record<string, any>, curves: Record<string, number[]> }} */
+function buildSnapshotFrame({
+  generation,
+  panel,
+  polarEpoch,
+  controls,
+  sampleState,
+  channelLabels,
+  resolved,
+}) {
   const mode = controls.vectorscopeMode;
   if (mode === "polarSample") {
     // Back to Live, resend its current rows and replace the Snapshot's rows.
@@ -214,6 +230,7 @@ function buildSnapshotFrame({ generation, panel, controls, sampleState, channelL
       type: "panelData",
       generation,
       panel,
+      polarEpoch,
       data: { ...sample, message: SNAPSHOT_NO_DATA_MESSAGE, correlation: null },
       curves: {},
     };
@@ -237,6 +254,7 @@ function buildSnapshotFrame({ generation, panel, controls, sampleState, channelL
     type: "panelData",
     generation,
     panel,
+    polarEpoch,
     data: {
       ...frameData,
       // As the panel: unfiltered, with the Snapshot row's own signal gate.
@@ -286,6 +304,7 @@ export function buildDeviceVectorscope({
     return buildSnapshotFrame({
       generation,
       panel,
+      polarEpoch: mode === "polarSample" ? polarStates.nextEpoch() : undefined,
       controls,
       sampleState: polarState,
       channelLabels,
@@ -304,6 +323,7 @@ export function buildDeviceVectorscope({
   let curves = {};
   /** @type {Record<string, any>} */
   const data = {};
+  let polarEpoch;
   if (mode === "lissajous") {
     curves.points = quantisePath(result.path);
   } else {
@@ -316,6 +336,8 @@ export function buildDeviceVectorscope({
       );
     } else {
       const persistenceMs = controls.vectorscopePolarSamplePersistenceMs;
+      if (polarState.reset) polarState.epoch = polarStates.nextEpoch();
+      polarEpoch = polarState.epoch;
       const sample = polarSampleFrame(polarState, history, persistenceMs);
       curves = sample.curves;
       Object.assign(data, sample.data, { persistenceMs });
@@ -323,5 +345,5 @@ export function buildDeviceVectorscope({
   }
   data.correlation = correlationFilters.step(panel, panelKey, marker);
   data.labels = [channelLabels[px] ?? `Ch ${px + 1}`, channelLabels[py] ?? `Ch ${py + 1}`];
-  return { type: "panelData", generation, panel, data, curves };
+  return { type: "panelData", generation, panel, polarEpoch, data, curves };
 }

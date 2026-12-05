@@ -6,7 +6,7 @@
 //! has usually just reset), send KeepAlive after 200 ms without other traffic, and treat 3 s of
 //! silence from the device as a lost connection.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::io::{ErrorKind, Read, Write};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::Mutex;
@@ -339,14 +339,55 @@ impl Budget {
 trait Wire: Read + Write + Send {}
 impl<T: Read + Write + Send> Wire for T {}
 
-/// A Polar Sample reset and at most one following frame per slot. The reset clears rows already
-/// held by the display, so it needs the same pacing as history instead of normal frame shedding.
-struct PendingPolarFrame {
-  generation: u32,
-  panel: u64,
+/// Ordering information for one Polar Sample stream. Layout tokens and epochs are host-only.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct PolarStreamKey {
   layout: u32,
-  reset: bool,
-  body: ciborium::Value,
+  generation: u32,
+  epoch: u32,
+}
+
+/// Bounded per slot. Keep the reset and most recent rows so a Config retry can replay them.
+struct PolarStream {
+  key: PolarStreamKey,
+  reset: Option<ciborium::Value>,
+  latest: Option<ciborium::Value>,
+  reset_sent: bool,
+  latest_waiting: bool,
+}
+
+impl PolarStream {
+  fn new(key: PolarStreamKey) -> Self {
+    Self {
+      key,
+      reset: None,
+      latest: None,
+      reset_sent: false,
+      latest_waiting: false,
+    }
+  }
+
+  fn pending(&self) -> bool {
+    if self.reset_sent {
+      self.latest_waiting
+    } else {
+      self.reset.is_some()
+    }
+  }
+
+  fn next(&mut self) -> Option<ciborium::Value> {
+    if !self.reset_sent {
+      self.reset_sent = self.reset.is_some();
+      return self.reset.clone();
+    }
+    self.latest_waiting = false;
+    self.latest.clone()
+  }
+
+  fn replay(&mut self) {
+    self.reset_sent = false;
+    self.latest_waiting = self.latest.is_some();
+  }
 }
 
 struct Session {
@@ -367,7 +408,7 @@ struct Session {
   /// History message bodies waiting for their turn, with their generation.
   /// Paced messages waiting for their turn (History and PanelRows): generation, type, body.
   history: VecDeque<(u32, u64, ciborium::Value)>,
-  polar_frames: VecDeque<PendingPolarFrame>,
+  polar_streams: BTreeMap<u64, PolarStream>,
   /// PanelRows of the past, newest first: (generation, panel, epoch, body). Sent last.
   backfill: VecDeque<(u32, u64, u64, ciborium::Value)>,
   last_history: Instant,
@@ -416,7 +457,7 @@ impl Session {
       max_message: None,
       config: None,
       history: VecDeque::new(),
-      polar_frames: VecDeque::new(),
+      polar_streams: BTreeMap::new(),
       backfill: VecDeque::new(),
       last_history: Instant::now(),
       logged_status: None,
@@ -509,7 +550,7 @@ impl Session {
       );
       // The frontend sends the history again on `connected`.
       self.history.clear();
-      self.polar_frames.clear();
+      self.polar_streams.clear();
       self.backfill.clear();
       self.max_message = hello.max_message;
       self.budget = Budget::new(hello.link);
@@ -596,8 +637,8 @@ impl Session {
       self.history.retain(|(g, _, _)| *g == current);
       self.backfill.retain(|(g, _, _, _)| *g == current);
       self
-        .polar_frames
-        .retain(|frame| frame.generation >= current);
+        .polar_streams
+        .retain(|_, stream| stream.key.generation >= current);
     }
     if let Outgoing::History {
       generation,
@@ -662,8 +703,9 @@ impl Session {
       {
         return Ok(());
       }
-      self.polar_frames.retain(|frame| {
-        frame.layout > *revision || polar_layouts.contains(&(frame.panel, frame.layout))
+      self.polar_streams.retain(|panel, stream| {
+        let layout = stream.key.layout;
+        layout > *revision || polar_layouts.contains(&(*panel, layout))
       });
       self.config = Some(SentConfig {
         revision: u64::from(*revision),
@@ -701,12 +743,11 @@ impl Session {
     // skipping one when the budget is spent keeps History and PanelRows, which must arrive, from
     // being crowded out.
     // While rows wait, frames leave them a message's worth, so a backfill is not starved.
-    let reserve =
-      if self.history.is_empty() && !self.polar_frames.iter().any(|f| self.polar_ready(f)) {
-        0.0
-      } else {
-        4096.0
-      };
+    let reserve = if self.history.is_empty() && self.ready_polar_panel().is_none() {
+      0.0
+    } else {
+      4096.0
+    };
     if droppable && self.refill() < bytes.len() as f64 + reserve {
       return Ok(());
     }
@@ -719,6 +760,7 @@ impl Session {
       generation,
       panel,
       polar_layout: Some(layout),
+      polar_epoch: Some(epoch),
       data,
       ..
     } = outgoing
@@ -737,39 +779,43 @@ impl Session {
     {
       return true;
     }
-    let reset = data.get("reset").and_then(serde_json::Value::as_bool) == Some(true);
-    let pending = self.polar_frames.iter().any(|frame| {
-      frame.panel == *panel && frame.layout == *layout && frame.generation == *generation
-    });
-    if !reset && !pending {
-      return !configured;
+    let key = PolarStreamKey {
+      layout: *layout,
+      generation: *generation,
+      epoch: *epoch,
+    };
+    let ready = configured && self.shown == Some(*generation);
+    let stream = self
+      .polar_streams
+      .entry(*panel)
+      .or_insert_with(|| PolarStream::new(key));
+    if key < stream.key {
+      return true;
     }
+    if key != stream.key {
+      *stream = PolarStream::new(key);
+    }
+    let reset = data.get("reset").and_then(serde_json::Value::as_bool) == Some(true);
     let rows = data
       .get("rowTimes")
       .and_then(serde_json::Value::as_array)
       .is_some_and(|rows| !rows.is_empty());
     if !reset && !rows {
-      return true;
+      return !ready || !stream.reset_sent || stream.latest_waiting;
     }
     let (kind, body) = outgoing.to_message();
     if message::encode(kind, self.seq, Some(conn), body.clone()).len() + 4 > MAX_FRAME {
       log::warn!("device link: Polar Sample frame exceeds the display frame limit");
       return true;
     }
-    self.polar_frames.retain(|frame| {
-      frame.panel != *panel
-        || frame.layout > *layout
-        || frame.generation > *generation
-        || (!reset && frame.layout == *layout && frame.generation == *generation && frame.reset)
-    });
-    self.polar_frames.push_back(PendingPolarFrame {
-      generation: *generation,
-      panel: *panel,
-      layout: *layout,
-      reset,
-      body,
-    });
-    true
+    if reset {
+      stream.reset = Some(body);
+      stream.replay();
+      return true;
+    }
+    stream.latest = Some(body);
+    stream.latest_waiting |= !ready || !stream.reset_sent;
+    stream.latest_waiting
   }
 
   fn polar_layout_is_current(&self, panel: u64, layout: u32) -> bool {
@@ -783,8 +829,13 @@ impl Session {
     polar_layouts.contains(&(panel, layout))
   }
 
-  fn polar_ready(&self, frame: &PendingPolarFrame) -> bool {
-    self.shown == Some(frame.generation) && self.polar_layout_is_current(frame.panel, frame.layout)
+  fn ready_polar_panel(&self) -> Option<u64> {
+    self.polar_streams.iter().find_map(|(panel, stream)| {
+      (stream.pending()
+        && self.shown == Some(stream.key.generation)
+        && self.polar_layout_is_current(*panel, stream.key.layout))
+      .then_some(*panel)
+    })
   }
 
   /// Sends a Config, in Parts when it is longer than a frame. Nothing else is sent in between, so
@@ -804,6 +855,11 @@ impl Session {
       let (kind, body) = fallback.to_message();
       if let Some(sent) = &mut self.config {
         sent.config = fallback;
+      }
+      if let Outgoing::Config { revision, .. } = config {
+        self
+          .polar_streams
+          .retain(|_, stream| stream.key.layout > *revision);
       }
       return self.write(kind, Some(conn), body);
     }
@@ -840,7 +896,17 @@ impl Session {
     sent.retries += 1;
     sent.at = Instant::now();
     let config = sent.config.clone();
-    self.send_config(conn, &config)
+    self.send_config(conn, &config)?;
+    if let Outgoing::Config { polar_layouts, .. } = &config {
+      for (panel, layout) in polar_layouts {
+        if let Some(stream) = self.polar_streams.get_mut(panel) {
+          if stream.key.layout == *layout && self.shown == Some(stream.key.generation) {
+            stream.replay();
+          }
+        }
+      }
+    }
+    Ok(())
   }
 
   /// Logs, every few seconds, how many frames the display took intact and damaged since the last
@@ -894,14 +960,14 @@ impl Session {
     }
     // Waits for the budget rather than overflowing the display: these rows are sent once.
     let waits = |generation: u32| Some(generation) != self.shown;
-    if let Some(index) = self
-      .polar_frames
-      .iter()
-      .position(|frame| self.polar_ready(frame))
-    {
+    if let Some(panel) = self.ready_polar_panel() {
       if self.refill() >= 4096.0 {
-        if let Some(frame) = self.polar_frames.remove(index) {
-          self.write(kind::PANEL_DATA, Some(conn), frame.body)?;
+        if let Some(body) = self
+          .polar_streams
+          .get_mut(&panel)
+          .and_then(PolarStream::next)
+        {
+          self.write(kind::PANEL_DATA, Some(conn), body)?;
           self.last_history = Instant::now();
         }
       }
