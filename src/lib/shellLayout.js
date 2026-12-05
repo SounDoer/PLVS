@@ -73,7 +73,6 @@ export const CAPTION_TEXT = `text-[length:var(--ui-fs-axis)] ${ANNOTATION_TEXT}`
 export const PANEL_METRIC_FOOTER =
   "@max-[220px]:hidden mt-[var(--ui-chart-axis-gap)] flex h-[var(--ui-chart-x-axis-row-h)] shrink-0 items-start justify-center text-[length:var(--ui-fs-axis)]";
 
-export const PANEL_MIN_PEAK = "min-h-[var(--ui-min-h-peak)]";
 export const PANEL_MIN_HISTORY = "min-h-[var(--ui-min-h-history)]";
 export const PANEL_MIN_SPECTRUM = "min-h-[var(--ui-min-h-spectrum)]";
 export const PANEL_MIN_SPECTROGRAM = "min-h-[120px]";

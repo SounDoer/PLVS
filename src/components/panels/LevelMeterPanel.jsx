@@ -4,8 +4,8 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useState } 
 import { useFrameData, usePanelInstanceData } from "../../workspace/AudioDataContext.jsx";
 import { motion, useReducedMotion, useSpring, useTransform } from "framer-motion";
 import { cn } from "@/lib/utils";
-import { useHoverTip, useTruncationTip } from "@/components/HoverTip";
-import { PANEL_MIN_PEAK, W_PEAK_TICKS } from "@/lib/shellLayout";
+import { useHoverTip } from "@/components/HoverTip";
+import { W_PEAK_TICKS } from "@/lib/shellLayout";
 import {
   LOUDNESS_DB_MAX,
   LOUDNESS_DB_MIN,
@@ -27,6 +27,7 @@ import { levelMeterBackground, levelMeterMarkerStatus } from "../../lib/levelMet
 import { loudnessMeterMarkerClass } from "../../lib/loudnessProfileStatusClasses.js";
 import { axisLabelCenterPx, tickOpacityNearMarker } from "../../lib/axisMarkerFade.js";
 import { AxisRail, tickPosition } from "./AxisRail.jsx";
+import { useLevelMeterChannelLayout } from "./levelMeterChannelLayout.js";
 import { usePanelGestures } from "../../uiNavigation/usePanelGestures.js";
 
 const LEVEL_MODE_META = {
@@ -54,14 +55,11 @@ const HORIZONTAL_MARKER_EDGE_PX = 1;
 // overflow it left ate the panel's whole left padding.
 const LEVEL_METER_Y_AXIS_WITH_MARKER = "w-[calc(var(--ui-fs-display)*3)] max-w-[100cqw]";
 const LEVEL_METER_BAR_INSET_X = "0.1rem";
-const LEVEL_METER_CHANNEL_GAP = "0.15rem";
 // One font size step, then nothing: a smaller reading would not be legible. 3em holds the widest
 // reading fmtMetric prints, as above; each container's em is the font size it is named for. Bars
 // share their width, so every readout of a panel steps together.
-const LEVEL_METER_READOUT_FIT =
-  "hidden text-[length:var(--ui-fs-axis)] @min-[3em]/readout-axis:inline-block @min-[3em]/readout-display:text-[length:var(--ui-fs-display)]";
 const LEVEL_METER_CHANNEL_LABEL =
-  "min-w-0 truncate font-[family-name:var(--ui-font-sans)] text-[length:var(--ui-fs-axis)] leading-none text-[color:var(--ui-text-annotation)]";
+  "whitespace-nowrap font-[family-name:var(--ui-font-sans)] text-[length:var(--ui-fs-axis)] leading-none text-[color:var(--ui-text-annotation)]";
 const LEVEL_METER_GRID =
   "grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-[var(--ui-chart-axis-gap)]";
 
@@ -69,9 +67,10 @@ const LEVEL_METER_GRID =
  * The number on a bar. It takes the endpoint tick's height, so their centres share a line whatever
  * the two font sizes are.
  *
- * @param {{ text: string, align: string, className?: string } & Record<string, unknown>} props
+ * @param {{ text: string, align: string, className?: string, size?: string } & Record<string, unknown>} props
  */
-function LevelReadout({ text, align, className, ...props }) {
+function LevelReadout({ text, align, className, size = "display", ...props }) {
+  if (size === "hidden") return null;
   return (
     <div
       {...props}
@@ -86,7 +85,8 @@ function LevelReadout({ text, align, className, ...props }) {
         <span
           className={cn(
             "whitespace-nowrap font-[family-name:var(--ui-font-mono)] leading-none tabular-nums text-[color:var(--ui-text-annotation)]",
-            LEVEL_METER_READOUT_FIT
+            "hidden text-[length:var(--ui-fs-axis)] @min-[3em]/readout-axis:inline-block",
+            size === "display" && "@min-[3em]/readout-display:text-[length:var(--ui-fs-display)]"
           )}
         >
           {text}
@@ -100,26 +100,28 @@ function LevelReadout({ text, align, className, ...props }) {
 const LEVEL_READOUT_END = "absolute inset-x-0 top-[var(--ui-chart-inset-top)]";
 const LEVEL_READOUT_END_REVERSED = "absolute inset-x-0 bottom-[var(--ui-chart-inset-bottom)]";
 
-/**
- * A channel name, with a themed tip carrying the full name only when the column clips it.
- *
- * @param {{ label: string, className?: string } & Record<string, unknown>} props
- */
-function ChannelLabel({ label, className, ...props }) {
-  const { anchorRef, showIfClipped, hideTip, tipNode } = useTruncationTip({ tip: label });
+function ChannelLayoutProbes({ probesRef, names }) {
   return (
-    <>
-      <span
-        {...props}
-        ref={anchorRef}
-        onMouseEnter={() => showIfClipped()}
-        onMouseLeave={hideTip}
-        className={cn(LEVEL_METER_CHANNEL_LABEL, className)}
-      >
-        {label}
-      </span>
-      {tipNode}
-    </>
+    <div
+      ref={probesRef}
+      aria-hidden="true"
+      className="pointer-events-none invisible absolute inset-0 overflow-hidden"
+    >
+      <span className="block w-[var(--ui-chart-axis-gap)]" />
+      <span className="block w-[var(--ui-chart-y-axis-rail-w)]" />
+      <span className="block h-[var(--ui-fs-axis)]" />
+      <span className="block h-[var(--ui-fs-display)]" />
+      {names.map((name, i) => (
+        <span
+          key={i}
+          data-level-meter-label-probe={name}
+          className={cn(
+            "block w-max before:content-[attr(data-level-meter-label-probe)]",
+            LEVEL_METER_CHANNEL_LABEL
+          )}
+        />
+      ))}
+    </div>
   );
 }
 
@@ -207,7 +209,7 @@ function axisMarkerPlacement(value, yRange, reversed = false) {
 
 /** @typedef {{ size: "display" | "axis" | "hidden", width: number }} LevelMarkerFit */
 
-function useLevelMarkerFit(edgePx = 0) {
+function useLevelMarkerFit(edgePx = 0, constrainHeight = false) {
   const [probes, probeRef] = useState(/** @type {HTMLSpanElement | null} */ (null));
   const [fit, setFit] = useState(/** @type {LevelMarkerFit | null} */ (null));
 
@@ -216,15 +218,24 @@ function useLevelMarkerFit(edgePx = 0) {
     const rail = probes.parentElement;
     const [display, axis] = probes.children;
     const measure = () => {
-      const displayWidth = display.getBoundingClientRect().width;
-      const axisWidth = axis.getBoundingClientRect().width;
+      const displayRect = display.getBoundingClientRect();
+      const axisRect = axis.getBoundingClientRect();
+      const displayWidth = displayRect.width;
+      const axisWidth = axisRect.width;
       if (!(displayWidth > 0 && axisWidth > 0)) return;
-      const available = rail.getBoundingClientRect().width - 2 * edgePx;
+      const { width, height } = rail.getBoundingClientRect();
+      const available = width - 2 * edgePx;
       const size =
-        displayWidth <= available ? "display" : axisWidth <= available ? "axis" : "hidden";
-      const width = size === "display" ? displayWidth : size === "axis" ? axisWidth : 0;
+        displayWidth <= available && (!constrainHeight || displayRect.height <= height)
+          ? "display"
+          : axisWidth <= available && (!constrainHeight || axisRect.height <= height)
+            ? "axis"
+            : "hidden";
+      const fittedWidth = size === "display" ? displayWidth : size === "axis" ? axisWidth : 0;
       setFit((current) =>
-        current?.size === size && current.width === width ? current : { size, width }
+        current?.size === size && current.width === fittedWidth
+          ? current
+          : { size, width: fittedWidth }
       );
     };
     measure();
@@ -233,7 +244,7 @@ function useLevelMarkerFit(edgePx = 0) {
     observer?.observe(display);
     observer?.observe(axis);
     return () => observer?.disconnect();
-  }, [probes, edgePx]);
+  }, [probes, edgePx, constrainHeight]);
 
   return { probeRef, fit: probes ? fit : null };
 }
@@ -443,7 +454,7 @@ function AxisValueMarker({
 
 /** @param {{compact?: boolean, showAxes?: boolean, className?: string}} props */
 export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
-  const { showAxes, fitContainer } = usePanelPresentation(axesOverride);
+  const { showAxes } = usePanelPresentation(axesOverride);
   const { displayAudio, peakLabelContext, hasTpMaxValue, onResetTpMax } = useFrameData();
   const { panelControls, onPanelControlsChange } = usePanelInstanceData();
   const { document: loudnessProfileDocument } = useLoudnessProfile();
@@ -533,6 +544,15 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     displayAudio,
   });
   const channels = getPeakChannels(displayAudio, peakLabelContext, isRms ? "rmsDb" : "peakDb");
+  const verticalNames = isPeakFamily
+    ? channels.map(({ label }) => label)
+    : [modeMeta.meterLabel ?? modeMeta.label];
+  const verticalLayout = useLevelMeterChannelLayout(verticalNames, false, !horizontal);
+  const labelVisibility = verticalLayout.fit?.visible;
+  const showChannelNames = showAxes && (!labelVisibility || labelVisibility.some(Boolean));
+  const verticalAxisStyle = {
+    maxWidth: `max(0px, calc(100cqw - ${verticalNames.length}px - var(--ui-chart-axis-gap)))`,
+  };
   const channelValues = useMemo(() => channels.map((channel) => channel.valueDb), [channels]);
   const rmsPlaybackMaxValues = useLevelMeterPlaybackMaxChannels({
     enabled: isRms && showPlaybackMax,
@@ -586,19 +606,15 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     return (
       <div
         className={cn(
-          !fitContainer && PANEL_MIN_PEAK,
-          "@container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]",
+          "@container relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]",
           className
         )}
       >
+        <ChannelLayoutProbes probesRef={verticalLayout.probesRef} names={verticalNames} />
         <div className="flex min-h-0 flex-1 flex-col gap-0">
           <div
             data-level-meter-grid
-            className={cn(
-              LEVEL_METER_GRID,
-              !fitContainer && PANEL_MIN_PEAK,
-              !showAxes && !showMarker && "gap-x-0"
-            )}
+            className={cn(LEVEL_METER_GRID, !showAxes && !showMarker && "gap-x-0")}
           >
             <AxisRail
               axis="y"
@@ -607,6 +623,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
               data-level-meter-y-axis
               scaleProps={{ "data-level-meter-y-axis-scale": true, ref: levelMeterTrackRef }}
               className={cn(yAxisWidthClass, "min-h-0 h-full shrink-0 overflow-visible text-right")}
+              style={verticalAxisStyle}
               interaction={showAxes ? levelMeterYAxis : undefined}
               ticks={
                 showAxes
@@ -635,7 +652,11 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
                 />
               ) : null}
             </AxisRail>
-            <div data-level-meter-bar-region className="grid grid-cols-[minmax(0,1fr)]">
+            <div
+              ref={verticalLayout.barsRef}
+              data-level-meter-bar-region
+              className="grid grid-cols-[minmax(0,1fr)]"
+            >
               <div className="@container relative h-full min-h-0 p-0">
                 <div
                   data-level-meter-bar-fill
@@ -667,7 +688,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
                 />
               </div>
             </div>
-            {showAxes && (
+            {showChannelNames && (
               <div data-level-meter-channel-axis className="col-start-2">
                 <div data-level-mode-label className={cn(LEVEL_METER_CHANNEL_LABEL, "text-center")}>
                   {modeMeta.meterLabel ?? modeMeta.label}
@@ -695,20 +716,23 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
       : showAxes
         ? W_PEAK_TICKS
         : "w-0";
+  const channelGap = verticalLayout.fit
+    ? `${verticalLayout.fit.gap}px`
+    : "var(--ui-chart-axis-gap)";
+  const columns = `repeat(${channels.length}, minmax(0, 1fr))`;
   return (
     <div
       className={cn(
-        !fitContainer && PANEL_MIN_PEAK,
-        "@container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]",
+        "@container relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]",
         className
       )}
     >
+      <ChannelLayoutProbes probesRef={verticalLayout.probesRef} names={verticalNames} />
       <div className="flex min-h-0 flex-1 flex-col gap-0">
         <div
           data-level-meter-grid
           className={cn(
             LEVEL_METER_GRID,
-            !fitContainer && PANEL_MIN_PEAK,
             !showAxes && !(isPeak && showTpMaxMarkerSetting) && "gap-x-0"
           )}
         >
@@ -722,6 +746,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
               peakYAxisWidthClass,
               "min-h-0 h-full shrink-0 overflow-visible text-right"
             )}
+            style={verticalAxisStyle}
             interaction={showAxes ? levelMeterYAxis : undefined}
             ticks={
               showAxes
@@ -754,12 +779,11 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
             ) : null}
           </AxisRail>
           <div
+            ref={verticalLayout.barsRef}
             data-level-meter-bar-region
             data-level-meter-channel-grid
-            className="grid grid-cols-[repeat(auto-fit,minmax(0,1fr))] gap-[var(--ui-level-meter-channel-gap)]"
-            style={{
-              "--ui-level-meter-channel-gap": LEVEL_METER_CHANNEL_GAP,
-            }}
+            className="grid min-w-0"
+            style={{ gridTemplateColumns: columns, columnGap: channelGap }}
           >
             {channels.map((c, idx) => {
               const readoutValue =
@@ -771,10 +795,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
                   <div
                     data-level-meter-bar-fill
                     data-level-meter-fill-value={formatLevelValue(c.valueDb)}
-                    className="absolute inset-x-[var(--ui-level-meter-bar-inset-x)] bottom-[var(--ui-chart-inset-bottom)] top-[var(--ui-chart-inset-top)]"
-                    style={{
-                      "--ui-level-meter-bar-inset-x": LEVEL_METER_BAR_INSET_X,
-                    }}
+                    className="absolute inset-x-0 bottom-[var(--ui-chart-inset-bottom)] top-[var(--ui-chart-inset-top)]"
                   >
                     <AnimatedPeakFill
                       reversed={reversed}
@@ -793,19 +814,26 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
               );
             })}
           </div>
-          {showAxes && (
+          {showChannelNames && (
             <div
               data-level-meter-channel-axis
-              className="col-start-2 grid grid-cols-[repeat(auto-fit,minmax(0,1fr))]"
-              style={{ gap: LEVEL_METER_CHANNEL_GAP }}
+              className="col-start-2 grid min-w-0"
+              style={{ gridTemplateColumns: columns, columnGap: channelGap }}
             >
               {channels.map((channel, index) => (
-                <ChannelLabel
-                  key={index}
-                  data-peak-channel-label
-                  label={channel.label}
-                  className="text-center"
-                />
+                <div key={index} className="relative h-[var(--ui-fs-axis)] min-w-0">
+                  {labelVisibility?.[index] !== false && (
+                    <span
+                      data-peak-channel-label
+                      className={cn(
+                        "absolute left-1/2 -translate-x-1/2",
+                        LEVEL_METER_CHANNEL_LABEL
+                      )}
+                    >
+                      {channel.label}
+                    </span>
+                  )}
+                </div>
               ))}
             </div>
           )}
@@ -867,18 +895,11 @@ function HorizontalLevelMeter({
       : (v - range.min) / (range.max - range.min),
   }));
   const rows = isPeakFamily ? channels : [{ label: modeMeta.meterLabel, valueDb: liveLevelValue }];
-  const [scrollRows, setScrollRows] = useState(null);
-  const [scrollbarWidth, setScrollbarWidth] = useState(0);
-  useLayoutEffect(() => {
-    if (!scrollRows) return undefined;
-    const measure = () =>
-      setScrollbarWidth(Math.max(0, scrollRows.offsetWidth - scrollRows.clientWidth));
-    measure();
-    if (typeof ResizeObserver !== "function") return undefined;
-    const observer = new ResizeObserver(measure);
-    observer.observe(scrollRows);
-    return () => observer.disconnect();
-  }, [scrollRows, rows.length]);
+  const names = rows.map(({ label }) => label);
+  const { barsRef, probesRef, fit: channelFit } = useLevelMeterChannelLayout(names, true);
+  const labelVisibility = channelFit?.visible;
+  const showChannelNames = showAxes && (!labelVisibility || labelVisibility.some(Boolean));
+  const channelGap = channelFit ? `${channelFit.gap}px` : "var(--ui-chart-axis-gap)";
   const value = isPeak
     ? displayAudio?.tpMax
     : controls.levelMeterPlaybackMax
@@ -893,7 +914,7 @@ function HorizontalLevelMeter({
     isPeak ? "truePeak" : controls.levelMeterMode,
     value
   );
-  const { probeRef, fit } = useLevelMarkerFit(HORIZONTAL_MARKER_EDGE_PX);
+  const { probeRef, fit } = useLevelMarkerFit(HORIZONTAL_MARKER_EDGE_PX, true);
   const markerVisible = placement && fit?.size !== "hidden";
   const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
     tip: isPeak && markerVisible && onResetTpMax ? "Click to reset TP Max" : undefined,
@@ -909,37 +930,47 @@ function HorizontalLevelMeter({
   return (
     <div
       style={{
-        "--level-label-rail": showAxes ? "var(--ui-chart-y-axis-rail-w)" : "0px",
-        columnGap: showAxes ? undefined : 0,
+        "--level-label-rail": showChannelNames ? "var(--ui-chart-y-axis-rail-w)" : "0px",
+        "--level-min-bar-space": `${rows.length}px`,
+        "--level-axis-height": showAxes ? "var(--ui-chart-x-axis-row-h)" : "0px",
+        columnGap: showChannelNames ? undefined : 0,
       }}
       data-level-meter-orientation={controls.levelMeterOrientation}
       className={cn(
-        "grid min-h-0 min-w-0 flex-1 grid-cols-[var(--level-label-rail)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-x-[var(--ui-chart-axis-gap)] overflow-hidden px-[var(--ui-panel-pad-x)] py-[var(--ui-panel-pad-y)]",
+        "relative grid min-h-0 min-w-0 flex-1 grid-cols-[var(--level-label-rail)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-x-[var(--ui-chart-axis-gap)] overflow-hidden px-[var(--ui-panel-pad-x)] py-[var(--ui-panel-pad-y)] [container-type:size]",
         className
       )}
     >
+      <ChannelLayoutProbes probesRef={probesRef} names={names} />
       <div
-        ref={setScrollRows}
+        ref={barsRef}
         data-level-meter-horizontal-rows
-        // A scrolling subgrid misplaces the inherited columns in macOS WebKit. Repeat the
-        // explicit tracks, and reserve its scrollbar width on the non-scrolling rails below.
-        style={{ columnGap: showAxes ? undefined : 0 }}
-        className="col-span-2 grid min-h-0 grid-cols-[var(--level-label-rail)_minmax(0,1fr)] auto-rows-[minmax(1.25rem,1fr)] gap-x-[var(--ui-chart-axis-gap)] gap-y-[var(--ui-chart-axis-gap)] overflow-y-auto"
+        style={{
+          columnGap: showChannelNames ? undefined : 0,
+          rowGap: channelGap,
+          gridTemplateRows: `repeat(${rows.length}, minmax(0, 1fr))`,
+        }}
+        className="col-span-2 grid min-h-0 grid-cols-[var(--level-label-rail)_minmax(0,1fr)] gap-x-[var(--ui-chart-axis-gap)]"
       >
         {rows.map((row, i) => (
           <Fragment key={i}>
-            <div className="flex min-w-0 items-center justify-end">
-              {showAxes && (
-                <span data-level-meter-channel-axis>
-                  <ChannelLabel
+            <div className="relative min-w-0">
+              {showChannelNames && labelVisibility?.[i] !== false && (
+                <span
+                  data-level-meter-channel-axis
+                  className="absolute right-0 top-1/2 -translate-y-1/2"
+                >
+                  <span
                     data-peak-channel-label={isPeakFamily ? "" : undefined}
                     data-level-mode-label={!isPeakFamily ? "" : undefined}
-                    label={row.label}
-                  />
+                    className={cn("block", LEVEL_METER_CHANNEL_LABEL)}
+                  >
+                    {row.label}
+                  </span>
                 </span>
               )}
             </div>
-            <div className="@container relative min-h-5 min-w-0" data-level-meter-bar-region>
+            <div className="@container relative min-h-0 min-w-0" data-level-meter-bar-region>
               <AnimatedLevelFill
                 horizontal
                 reversed={reversed}
@@ -952,6 +983,7 @@ function HorizontalLevelMeter({
               <div className="relative flex h-full items-center px-1">
                 <LevelReadout
                   data-level-value
+                  size={channelFit?.readoutSize}
                   align={reversed ? "justify-start" : "justify-end"}
                   className="w-full"
                   text={formatLevelValue(
@@ -972,7 +1004,10 @@ function HorizontalLevelMeter({
       {placement && (
         <div
           className="relative col-start-2 h-[var(--ui-fs-display)] shrink-0"
-          style={{ marginRight: scrollbarWidth }}
+          style={{
+            maxHeight:
+              "max(0px, calc(100cqh - var(--level-min-bar-space) - var(--level-axis-height)))",
+          }}
           data-level-meter-horizontal-marker
         >
           <LevelMarkerProbes probeRef={probeRef} label={label} />
@@ -1018,8 +1053,8 @@ function HorizontalLevelMeter({
         <AxisRail
           axis="x"
           referenceKey={isPeakFamily ? 0 : undefined}
-          className="col-start-2 h-[var(--ui-chart-x-axis-row-h)] shrink-0"
-          style={{ marginRight: scrollbarWidth }}
+          className="col-start-2 h-[var(--level-axis-height)] shrink-0 overflow-hidden"
+          style={{ maxHeight: "max(0px, calc(100cqh - var(--level-min-bar-space)))" }}
           interaction={axis}
           ticks={candidates}
         />

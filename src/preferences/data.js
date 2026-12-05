@@ -86,7 +86,6 @@ export const UI_PREFERENCES = {
       dragPixelsPerDelta: 500,
     },
     heightsRem: {
-      peakModuleMin: 12,
       historyModuleMin: 10,
       spectrumModuleMin: 10,
       historyChartMin: 8,

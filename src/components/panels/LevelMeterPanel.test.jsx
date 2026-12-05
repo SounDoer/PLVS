@@ -100,14 +100,10 @@ describe("LevelMeterPanel", () => {
   it("uses compact Level Meter bar spacing without changing the protected axis gap", () => {
     const { container } = renderPanel();
 
-    const channelGrid = container.querySelector("[data-level-meter-channel-grid]");
-    const barFill = container.querySelector("[data-level-meter-bar-fill]");
-
-    expect(channelGrid?.getAttribute("style")).toContain("--ui-level-meter-channel-gap: 0.15rem");
-    expect(channelGrid?.getAttribute("style")).not.toContain("calc(");
-
-    expect(barFill?.getAttribute("style")).toContain("--ui-level-meter-bar-inset-x: 0.1rem");
-    expect(barFill?.getAttribute("style")).not.toContain("--ui-peak-channel-spacing-scale");
+    const channelGrid = /** @type {HTMLElement} */ (
+      container.querySelector("[data-level-meter-channel-grid]")
+    );
+    expect(channelGrid.style.columnGap).toBe("var(--ui-chart-axis-gap)");
   });
 
   it("does not reserve a bottom metric footer", () => {
@@ -156,7 +152,7 @@ describe("LevelMeterPanel", () => {
     expect(screen.getByText("-9.9")).toBeTruthy();
   });
 
-  it("shows a clipped channel name in a themed tip, never a native title", () => {
+  it("shows the complete channel name when it fits", () => {
     const { container } = renderPanel({
       showAxes: true,
       panelControls: { levelMeterMode: "peak" },
@@ -164,14 +160,7 @@ describe("LevelMeterPanel", () => {
     const label = /** @type {HTMLElement} */ (container.querySelector("[data-peak-channel-label]"));
     expect(label.title).toBe("");
 
-    fireEvent.mouseEnter(label);
-    expect(screen.queryByRole("tooltip")).toBeNull();
-    fireEvent.mouseLeave(label);
-
-    Object.defineProperty(label, "scrollWidth", { configurable: true, value: 40 });
-    Object.defineProperty(label, "clientWidth", { configurable: true, value: 10 });
-    fireEvent.mouseEnter(label);
-    expect(screen.getByRole("tooltip").textContent).toBe("L");
+    expect(label.textContent).toBe("L");
   });
 
   it("renders Momentary LUFS in Level Meter mode", () => {
@@ -858,53 +847,67 @@ describe("LevelMeterPanel", () => {
   });
 });
 
-describe("horizontal Level Meter", () => {
-  it.each(["left-to-right", "right-to-left"])(
-    "keeps the axis and TP Max aligned with scrolling bars in %s",
-    (orientation) => {
-      let gutter = 15;
-      let resizeRows;
-      vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(200);
-      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () {
-        return this.hasAttribute("data-level-meter-horizontal-rows") ? 200 - gutter : 200;
-      });
-      const OriginalResizeObserver = globalThis.ResizeObserver;
-      globalThis.ResizeObserver = class {
+it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
+  "keeps 12 bars in %s while shrinking gaps and restoring labels after resize",
+  (orientation) => {
+    const horizontal = orientation.endsWith("right") || orientation === "right-to-left";
+    const gridSelector = horizontal
+      ? "[data-level-meter-horizontal-rows]"
+      : "[data-level-meter-channel-grid]";
+    const gapProperty = horizontal ? "rowGap" : "columnGap";
+    let span = 56;
+    let resizeBars;
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+      if (this.matches(gridSelector)) {
+        return new DOMRect(0, 0, horizontal ? 240 : span, horizontal ? span : 240);
+      }
+      if (this.hasAttribute("data-level-meter-label-probe")) return new DOMRect(0, 0, 18, 12);
+      if (this.parentElement?.querySelector(":scope > [data-level-meter-label-probe]")) {
+        const index = [...this.parentElement.children].indexOf(this);
+        return new DOMRect(0, 0, index === 0 ? 4 : 40, index === 2 ? 12 : 16);
+      }
+      return original.call(this);
+    });
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
         constructor(callback) {
           this.callback = callback;
         }
         observe(node) {
-          if (node.hasAttribute("data-level-meter-horizontal-rows")) resizeRows = this.callback;
+          if (node.matches(gridSelector)) resizeBars = this.callback;
         }
-        disconnect() {}
         unobserve() {}
-      };
-      try {
-        const { container } = renderPanel({
-          panelControls: {
-            levelMeterOrientation: orientation,
-            levelMeterTpMaxMarker: true,
-          },
-        });
-        const marker = /** @type {HTMLElement} */ (
-          container.querySelector("[data-level-meter-horizontal-marker]")
-        );
-        const axis = /** @type {HTMLElement} */ (
-          container.querySelector("[data-level-meter-horizontal-rows]").parentElement
-            .lastElementChild
-        );
-        expect(marker.style.marginRight).toBe("15px");
-        expect(axis.style.marginRight).toBe("15px");
-        // Overlay scrollbars and a taller panel must restore the full scale width.
-        gutter = 0;
-        act(() => resizeRows());
-        expect(marker.style.marginRight).toBe("0px");
-        expect(axis.style.marginRight).toBe("0px");
-      } finally {
-        globalThis.ResizeObserver = OriginalResizeObserver;
+        disconnect() {}
       }
+    );
+    try {
+      const { container } = renderPanel({
+        peakLabelContext: { resolvedLayout: "7.1.4" },
+        displayAudio: { peakDb: Array(12).fill(-9.9), tpMax: -1 },
+        panelControls: { levelMeterOrientation: orientation, levelMeterTpMaxMarker: true },
+      });
+      const grid = /** @type {HTMLElement} */ (container.querySelector(gridSelector));
+      const bars = () => container.querySelectorAll("[data-level-meter-gradient]");
+      const labels = () => container.querySelectorAll("[data-peak-channel-label]");
+      expect(bars()).toHaveLength(12);
+      expect(labels().length).toBeGreaterThan(0);
+      expect(labels().length).toBeLessThan(12);
+      expect(grid.style[gapProperty]).toBe("1px");
+
+      span = 350;
+      act(() => resizeBars());
+      expect(bars()).toHaveLength(12);
+      expect(labels()).toHaveLength(12);
+      expect(grid.style[gapProperty]).toBe("4px");
+    } finally {
+      vi.unstubAllGlobals();
     }
-  );
+  }
+);
+
+describe("horizontal Level Meter", () => {
   it.each(["peak", "rms", "momentary", "shortTerm"])(
     "renders %s with a horizontal gradient",
     (mode) => {

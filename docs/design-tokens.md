@@ -712,7 +712,6 @@ so the two bars match although the footer holds only a line of status text.
 #### Panel → Minimum Heights
 
 ```
---ui-min-h-peak           12rem    Peak panel minimum height
 --ui-min-h-history        10rem    Loudness history panel minimum height
 --ui-min-h-spectrum       10rem    Spectrum panel minimum height
 --ui-min-h-history-chart  8rem     Loudness history chart area minimum height
