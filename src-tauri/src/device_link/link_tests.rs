@@ -77,7 +77,7 @@ impl Rig {
       session: Session::new(
         Box::new(FakeWire(cable.clone())),
         "fake".into(),
-        None,
+        "94:A9".into(),
         "PLVS test".into(),
         Recorder::default(),
       ),
@@ -726,15 +726,14 @@ fn the_chosen_display_is_found_by_serial_number_and_only_then() {
   assert_eq!(chosen(vec![], None), Err(SearchCode::NoDisplay));
   assert_eq!(
     chosen(vec![candidate(None, "/dev/cu.usbmodem1")], None),
-    Ok("/dev/cu.usbmodem1".into())
+    Err(SearchCode::OpenFailed)
   );
 }
 
 #[test]
 fn reconnect_only_uses_the_first_display_to_complete_the_handshake() {
   let mut rig = Rig::connected(vec![(3, "94:A9".into())]);
-  let serial = rig.session.serial.as_deref();
-  assert_eq!(serial, Some("94:A9"));
+  let serial = Some(rig.session.serial.as_str());
   assert_eq!(
     chosen(vec![candidate(Some("12:34"), "replacement")], serial),
     Err(SearchCode::NotFound)
@@ -772,5 +771,18 @@ fn a_serial_port_without_a_handshake_is_released() {
   assert!(matches!(
     rig.session.run(&rig.received, &rig.events),
     End::PortLost(reason) if reason.contains("handshake")
+  ));
+}
+
+#[test]
+fn an_incompatible_board_remains_visible_only_while_it_answers() {
+  let mut rig = Rig::new();
+  rig.say(kind::HELLO, int_map(vec![(0, int(2))]));
+  assert_eq!(kinds(&rig.tick()), [kind::INCOMPATIBLE]);
+  assert!(rig.session.handshake_deadline.is_some());
+  rig.session.handshake_deadline = Some(Instant::now());
+  assert!(matches!(
+    rig.session.run(&rig.received, &rig.events),
+    End::PortLost(_)
   ));
 }

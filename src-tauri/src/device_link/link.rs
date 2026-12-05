@@ -144,6 +144,7 @@ pub enum SearchCode {
 
 struct Port {
   name: String,
+  serial: String,
 }
 
 /// A possible display: a USB Serial/JTAG device, which may be any ESP32-S3 board. Listed without
@@ -196,7 +197,19 @@ fn choose(candidates: Vec<Candidate>, serial: Option<&str>) -> Result<Port, (Sea
       }
     },
   };
-  Ok(Port { name: chosen.port })
+  let serial = chosen
+    .id
+    .filter(|id| !id.trim().is_empty())
+    .ok_or_else(|| {
+      (
+        SearchCode::OpenFailed,
+        "the USB serial port did not report a Hardware Display serial number".into(),
+      )
+    })?;
+  Ok(Port {
+    name: chosen.port,
+    serial,
+  })
 }
 
 fn find_port(serial: Option<&str>) -> Result<Port, (SearchCode, String)> {
@@ -275,7 +288,7 @@ impl<T: Read + Write + Send> Wire for T {}
 struct Session {
   port: Box<dyn Wire>,
   port_name: String,
-  serial: Option<String>,
+  serial: String,
   handshake_deadline: Option<Instant>,
   reader: FrameReader,
   conn: Option<u64>,
@@ -319,7 +332,7 @@ impl Session {
   fn new(
     port: Box<dyn Wire>,
     port_name: String,
-    serial: Option<String>,
+    serial: String,
     host: String,
     recorder: Recorder,
   ) -> Self {
@@ -384,16 +397,12 @@ impl Session {
       if hello.protocol == message::PROTOCOL_VERSION && hello.device_id.trim().is_empty() {
         return Err("the Hardware Display did not provide its USB serial number".into());
       }
-      if self
-        .serial
-        .as_ref()
-        .is_some_and(|id| *id != hello.device_id)
-      {
+      if !hello.device_id.trim().is_empty() && self.serial != hello.device_id {
         return Err("the USB port answered with a different Hardware Display".into());
       }
-      self.handshake_deadline = None;
       if hello.protocol != message::PROTOCOL_VERSION {
         self.conn = None;
+        self.handshake_deadline = Some(Instant::now() + DEVICE_TIMEOUT);
         self.write(
           kind::INCOMPATIBLE,
           None,
@@ -403,6 +412,7 @@ impl Session {
         sink.emit(LinkEvent::Incompatible { hello, update });
         return Ok(());
       }
+      self.handshake_deadline = None;
       if self.conn.is_some()
         && self
           .welcomed
@@ -444,7 +454,6 @@ impl Session {
       self.shown = None;
       self.last_received = Instant::now();
       self.write(kind::WELCOME, None, message::welcome(conn, &self.host))?;
-      self.serial.get_or_insert_with(|| hello.device_id.clone());
       sink.emit(LinkEvent::Connected {
         port: self.port_name.clone(),
         connection_id: conn,
@@ -960,14 +969,16 @@ pub fn run(
     let mut session = Session::new(
       Box::new(handle),
       port.name,
-      serial.take(),
+      port.serial,
       host.clone(),
       recorder.clone(),
     );
     let on_time = stay_on_time();
     let end = session.run(&commands, sink.as_ref());
     // Reconnect to the first display that answered, even if the frontend has not saved it yet.
-    serial = session.serial.take();
+    if session.welcomed.is_some() {
+      serial = Some(std::mem::take(&mut session.serial));
+    }
     drop(session);
     drop(on_time);
     match end {
