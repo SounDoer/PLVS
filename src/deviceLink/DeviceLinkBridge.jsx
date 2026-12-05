@@ -33,6 +33,7 @@ import {
 import { drivesHardwareDisplay } from "./hardwareDisplay.js";
 import { useHardwareDisplaySetting, useRuntimeInstances } from "./useHardwareDisplay.js";
 import { useCoordinatorRole } from "../lib/runtimeRole.js";
+import { normalizePanelControls } from "../lib/panelControls.js";
 import {
   onDeviceLinkEvent,
   sendDeviceLink,
@@ -181,6 +182,8 @@ export function DeviceLinkBridge() {
   const historySentRef = useRef({ generation: 0, next: 0 });
   // Panels in the layout last sent, and when heavy panels last sent a frame.
   const layoutPanelsRef = useRef([]);
+  /** @type {import("react").MutableRefObject<Map<number, { key: string, polarLayout: number }>>} */
+  const vectorscopeLayoutsRef = useRef(new Map());
   const statsRostersRef = useRef(new Map());
   /** @type {import("react").MutableRefObject<Map<number, number | undefined>>} Each history panel's time axis, in display pixels. */
   const timeExtentsRef = useRef(new Map());
@@ -398,6 +401,25 @@ export function DeviceLinkBridge() {
       selectionColors: now.selectionColors,
       axes: now.axes,
     });
+    const previousVectorscopes = vectorscopeLayoutsRef.current;
+    const vectorscopes = new Map();
+    /** @type {[number, number][]} */
+    const polarLayouts = [];
+    let vectorscopeChanged = false;
+    for (const { id, module, controls } of config.panels) {
+      if (module !== "vectorscope" || !controls.mode) continue;
+      const panelId = layoutPanelsRef.current.find((panel) => panel.id === id)?.panelId;
+      const key = `${panelId}:${controls.mode}`;
+      const previous = previousVectorscopes.get(id);
+      if (previous?.key !== key) {
+        polarStatesRef.current.drop(id);
+        vectorscopeChanged = true;
+      }
+      const polarLayout = previous?.key === key ? previous.polarLayout : config.revision;
+      vectorscopes.set(id, { key, polarLayout });
+      if (controls.mode === "polarSample") polarLayouts.push([id, polarLayout]);
+    }
+    vectorscopeLayoutsRef.current = vectorscopes;
     layoutKeysRef.current = new Map(
       config.panels.map(({ id, controls }) => {
         const size = frameSizes.get(id);
@@ -428,12 +450,13 @@ export function DeviceLinkBridge() {
           ])
       )
     );
-    send(config);
+    send({ ...config, polarLayouts });
     sendStatsViewports();
     // A control may have changed a readout or marker with nothing playing to send it.
     levelMeterTrackersRef.current.keep(layoutPanelsRef.current.map(({ panelId }) => panelId));
     updateLevelMeters({ immediately: true });
-    if (now.snapshotActive || !now.running) sendPanelData({ immediately: true });
+    if (now.snapshotActive || !now.running || vectorscopeChanged)
+      sendPanelData({ immediately: true });
   };
 
   const sendState = () => {
@@ -593,6 +616,12 @@ export function DeviceLinkBridge() {
           getPanelControls(now.workspace, panelId),
           now.channelTopology
         ).controls;
+        const mode = normalizePanelControls(effective).vectorscopeMode;
+        const layout = vectorscopeLayoutsRef.current.get(id);
+        if (layout?.key !== `${panelId}:${mode}`) {
+          polarStatesRef.current.drop(id);
+          continue;
+        }
         const message = buildDeviceVectorscope({
           generation: now.generation,
           panel: id,
@@ -607,7 +636,9 @@ export function DeviceLinkBridge() {
           polarStates: polarStatesRef.current,
           resolveSnapshot: now.resolveVectorscopeSnapshot,
         });
-        if (message) send(message);
+        if (message) {
+          send(mode === "polarSample" ? { ...message, polarLayout: layout.polarLayout } : message);
+        }
         continue;
       }
       if (moduleId === "stereo-map") {

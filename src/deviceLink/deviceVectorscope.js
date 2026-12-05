@@ -78,8 +78,9 @@ export function quantisePath(path) {
 export function createCorrelationFilters() {
   const filters = new Map();
   return {
-    step(panelId, value) {
-      const previous = filters.get(panelId) ?? { value: undefined, display: null };
+    step(panel, identity, value) {
+      const cached = filters.get(panel);
+      const previous = cached?.identity === identity ? cached : { value: undefined, display: null };
       if (Object.is(previous.value, value)) return previous.display;
       const display = smoothCorrelation(
         previous.display,
@@ -87,7 +88,7 @@ export function createCorrelationFilters() {
         false,
         LIVE_CORRELATION_DISPLAY_ALPHA
       );
-      filters.set(panelId, { value, display });
+      filters.set(panel, { identity, value, display });
       return display;
     },
   };
@@ -117,6 +118,9 @@ export function createPolarStates() {
       };
       states.set(panelId, fresh);
       return fresh;
+    },
+    drop(panel) {
+      states.delete(panel);
     },
   };
 }
@@ -193,22 +197,13 @@ function polarSnapshotFrame(mode, resolved, maxHoldEnabled, persistenceMs) {
 }
 
 /** @returns {{ type: string, generation: number, panel: number, data: Record<string, any>, curves: Record<string, number[]> }} */
-function buildSnapshotFrame({
-  generation,
-  panel,
-  controls,
-  identity,
-  channelLabels,
-  polarStates,
-  resolved,
-}) {
+function buildSnapshotFrame({ generation, panel, controls, sampleState, channelLabels, resolved }) {
   const mode = controls.vectorscopeMode;
   if (mode === "polarSample") {
     // Back to Live, resend its current rows and replace the Snapshot's rows.
-    const state = polarStates.get(panel, identity);
-    state.reset = true;
-    state.sentUntil = -Infinity;
-    state.base = null;
+    sampleState.reset = true;
+    sampleState.sentUntil = -Infinity;
+    sampleState.base = null;
   }
   if (resolved?.missing !== false) {
     const sample =
@@ -285,15 +280,15 @@ export function buildDeviceVectorscope({
   const key = vectorscopeRequestKeyFromControls(effectivePanelControls);
   const controls = normalizePanelControls(effectivePanelControls ?? DEFAULT_PANEL_CONTROLS);
   const mode = controls.vectorscopeMode;
-  const identity = `${panelId}:${mode}:${key}:${generation}`;
+  const panelKey = `${panelId}:${key}:${generation}`;
+  const polarState = polarStates.get(panel, `${panelKey}:${mode}`);
   if (resolveSnapshot) {
     return buildSnapshotFrame({
       generation,
       panel,
       controls,
-      identity,
+      sampleState: polarState,
       channelLabels,
-      polarStates,
       resolved: resolveSnapshot(key, {
         withMaxHold:
           controls.vectorscopeMode === "polarLevel" && controls.vectorscopePolarLevelMaxHold,
@@ -312,18 +307,21 @@ export function buildDeviceVectorscope({
   if (mode === "lissajous") {
     curves.points = quantisePath(result.path);
   } else {
-    const state = polarStates.get(panel, identity);
     const history = getHistory(key);
     if (mode === "polarLevel") {
-      curves = polarLevelCurves(state, history, Boolean(controls.vectorscopePolarLevelMaxHold));
+      curves = polarLevelCurves(
+        polarState,
+        history,
+        Boolean(controls.vectorscopePolarLevelMaxHold)
+      );
     } else {
       const persistenceMs = controls.vectorscopePolarSamplePersistenceMs;
-      const sample = polarSampleFrame(state, history, persistenceMs);
+      const sample = polarSampleFrame(polarState, history, persistenceMs);
       curves = sample.curves;
       Object.assign(data, sample.data, { persistenceMs });
     }
   }
-  data.correlation = correlationFilters.step(panel, marker);
+  data.correlation = correlationFilters.step(panel, panelKey, marker);
   data.labels = [channelLabels[px] ?? `Ch ${px + 1}`, channelLabels[py] ?? `Ch ${py + 1}`];
   return { type: "panelData", generation, panel, data, curves };
 }

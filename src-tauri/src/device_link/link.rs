@@ -344,6 +344,7 @@ impl<T: Read + Write + Send> Wire for T {}
 struct PendingPolarFrame {
   generation: u32,
   panel: u64,
+  layout: u32,
   reset: bool,
   body: ciborium::Value,
 }
@@ -649,17 +650,20 @@ impl Session {
       return Ok(());
     }
     if let Outgoing::Config {
-      revision, panels, ..
+      revision,
+      polar_layouts,
+      ..
     } = &outgoing
     {
+      if self
+        .config
+        .as_ref()
+        .is_some_and(|sent| sent.revision > u64::from(*revision))
+      {
+        return Ok(());
+      }
       self.polar_frames.retain(|frame| {
-        panels.as_array().is_some_and(|panels| {
-          panels.iter().any(|panel| {
-            panel["id"].as_u64() == Some(frame.panel)
-              && panel["module"] == "vectorscope"
-              && panel["controls"]["mode"] == "polarSample"
-          })
-        })
+        frame.layout > *revision || polar_layouts.contains(&(frame.panel, frame.layout))
       });
       self.config = Some(SentConfig {
         revision: u64::from(*revision),
@@ -697,11 +701,12 @@ impl Session {
     // skipping one when the budget is spent keeps History and PanelRows, which must arrive, from
     // being crowded out.
     // While rows wait, frames leave them a message's worth, so a backfill is not starved.
-    let reserve = if self.history.is_empty() && self.polar_frames.is_empty() {
-      0.0
-    } else {
-      4096.0
-    };
+    let reserve =
+      if self.history.is_empty() && !self.polar_frames.iter().any(|f| self.polar_ready(f)) {
+        0.0
+      } else {
+        4096.0
+      };
     if droppable && self.refill() < bytes.len() as f64 + reserve {
       return Ok(());
     }
@@ -713,6 +718,7 @@ impl Session {
     let Outgoing::PanelData {
       generation,
       panel,
+      polar_layout: Some(layout),
       data,
       ..
     } = outgoing
@@ -722,19 +728,21 @@ impl Session {
     if self.shown.is_some_and(|shown| *generation < shown) {
       return true;
     }
-    if !data.contains_key("persistenceMs") {
-      self
-        .polar_frames
-        .retain(|frame| frame.panel != *panel || frame.generation > *generation);
-      return false;
+    let configured = self.polar_layout_is_current(*panel, *layout);
+    if !configured
+      && self
+        .config
+        .as_ref()
+        .is_some_and(|sent| sent.revision >= u64::from(*layout))
+    {
+      return true;
     }
     let reset = data.get("reset").and_then(serde_json::Value::as_bool) == Some(true);
-    let pending = self
-      .polar_frames
-      .iter()
-      .any(|frame| frame.panel == *panel && frame.generation == *generation);
+    let pending = self.polar_frames.iter().any(|frame| {
+      frame.panel == *panel && frame.layout == *layout && frame.generation == *generation
+    });
     if !reset && !pending {
-      return false;
+      return !configured;
     }
     let rows = data
       .get("rowTimes")
@@ -750,16 +758,33 @@ impl Session {
     }
     self.polar_frames.retain(|frame| {
       frame.panel != *panel
+        || frame.layout > *layout
         || frame.generation > *generation
-        || (!reset && frame.generation == *generation && frame.reset)
+        || (!reset && frame.layout == *layout && frame.generation == *generation && frame.reset)
     });
     self.polar_frames.push_back(PendingPolarFrame {
       generation: *generation,
       panel: *panel,
+      layout: *layout,
       reset,
       body,
     });
     true
+  }
+
+  fn polar_layout_is_current(&self, panel: u64, layout: u32) -> bool {
+    let Some(SentConfig {
+      config: Outgoing::Config { polar_layouts, .. },
+      ..
+    }) = &self.config
+    else {
+      return false;
+    };
+    polar_layouts.contains(&(panel, layout))
+  }
+
+  fn polar_ready(&self, frame: &PendingPolarFrame) -> bool {
+    self.shown == Some(frame.generation) && self.polar_layout_is_current(frame.panel, frame.layout)
   }
 
   /// Sends a Config, in Parts when it is longer than a frame. Nothing else is sent in between, so
@@ -775,7 +800,11 @@ impl Session {
         "device link: Config of {} bytes exceeds the display",
         encoded.len()
       );
-      let (kind, body) = config.without_layout(TOO_LARGE).to_message();
+      let fallback = config.without_layout(TOO_LARGE);
+      let (kind, body) = fallback.to_message();
+      if let Some(sent) = &mut self.config {
+        sent.config = fallback;
+      }
       return self.write(kind, Some(conn), body);
     }
     let id = self.seq;
@@ -868,7 +897,7 @@ impl Session {
     if let Some(index) = self
       .polar_frames
       .iter()
-      .position(|frame| !waits(frame.generation))
+      .position(|frame| self.polar_ready(frame))
     {
       if self.refill() >= 4096.0 {
         if let Some(frame) = self.polar_frames.remove(index) {

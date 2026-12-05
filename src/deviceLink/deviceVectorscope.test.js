@@ -53,6 +53,16 @@ describe("buildDeviceVectorscope", () => {
     expect(next.data.correlation).toBeCloseTo(0.6);
   });
 
+  it("starts the correlation marker over when the slot changes desktop panels", () => {
+    const filters = createCorrelationFilters();
+    build(result, { panelId: "first", correlationFilters: filters });
+    const next = build(
+      { ...result, correlation: -0.8 },
+      { panelId: "second", correlationFilters: filters }
+    );
+    expect(next.data.correlation).toBeCloseTo(-0.8);
+  });
+
   it("sends nothing before the panel's analysis has a result", () => {
     expect(build(result, { vectorscopeResultsByKey: {} })).toBeNull();
   });
@@ -118,6 +128,16 @@ describe("buildDeviceVectorscope, polar modes", () => {
     const build = polar("polarLevel", { vectorscopePolarLevelMaxHold: true });
     const loud = build(slab(8), states, "first");
     const quiet = build(slab(1), states, "second");
+    expect(quiet.curves.hold).toEqual(quiet.curves.level);
+    expect(Math.max(...quiet.curves.hold)).toBeLessThan(Math.max(...loud.curves.hold));
+  });
+
+  it("starts Polar Level with a fresh hold after a switch through Lissajous", () => {
+    const states = createPolarStates();
+    const buildPolar = polar("polarLevel", { vectorscopePolarLevelMaxHold: true });
+    const loud = buildPolar(slab(8), states);
+    build({ path: "M 0 0 L 1 1" }, { panelId: "polar", polarStates: states });
+    const quiet = buildPolar(slab(1), states);
     expect(quiet.curves.hold).toEqual(quiet.curves.level);
     expect(Math.max(...quiet.curves.hold)).toBeLessThan(Math.max(...loud.curves.hold));
   });

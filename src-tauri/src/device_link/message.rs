@@ -145,6 +145,9 @@ pub struct DeviceHeader {
 pub enum Outgoing {
   Config {
     revision: u32,
+    /// Host-side Polar Sample layout tokens, keyed by wire panel. Kept off the wire.
+    #[serde(default)]
+    polar_layouts: Vec<(u64, u32)>,
     theme: BTreeMap<String, u32>,
     layout: Json,
     panels: Json,
@@ -197,6 +200,9 @@ pub enum Outgoing {
   PanelData {
     generation: u32,
     panel: u64,
+    /// The matching host-side layout token, for Polar Sample only.
+    #[serde(default)]
+    polar_layout: Option<u32>,
     data: BTreeMap<String, Json>,
     #[serde(default)]
     curves: BTreeMap<String, Vec<u8>>,
@@ -365,12 +371,14 @@ impl Outgoing {
     if let Outgoing::Config {
       layout,
       panels,
+      polar_layouts,
       layout_error,
       ..
     } = &mut config
     {
       *layout = Json::Null;
       *panels = Json::Array(vec![]);
+      polar_layouts.clear();
       *layout_error = Some(error.to_owned());
     }
     config
@@ -388,6 +396,7 @@ impl Outgoing {
         notice,
         layout_error,
         axes,
+        ..
       } => {
         let theme = Value::Map(
           theme
@@ -529,6 +538,7 @@ impl Outgoing {
         panel,
         data,
         curves,
+        ..
       } => {
         let mut entries: Vec<(Value, Value)> = data
           .iter()

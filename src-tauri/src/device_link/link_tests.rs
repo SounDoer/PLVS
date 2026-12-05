@@ -551,11 +551,22 @@ fn a_panel_frame_waits_for_budget_readings_do_not() {
   assert_eq!(kinds(&rig.tick()), [kind::MEASURE]);
 }
 
-fn polar_sample(generation: u32, reset: bool, dots: u8) -> serde_json::Value {
+fn polar_config(revision: u32, layout: u32) -> serde_json::Value {
+  json!({
+    "type": "config", "revision": revision, "theme": {},
+    "layout": { "panel": 9 },
+    "panels": [{ "id": 9, "module": "vectorscope", "title": "Polar", "controls": { "mode": "polarSample" } }],
+    "polarLayouts": [[9, layout]],
+    "channels": ["L", "R"], "notice": null,
+  })
+}
+
+fn polar_sample(generation: u32, layout: u32, reset: bool, dots: u8) -> serde_json::Value {
   json!({
     "type": "panelData",
     "generation": generation,
     "panel": 9,
+    "polarLayout": layout,
     "data": { "reset": reset, "rowTimes": [0], "persistenceMs": 400 },
     "curves": { "dots": vec![dots; 200] },
   })
@@ -582,16 +593,27 @@ fn polar_frames(messages: &[Envelope]) -> Vec<(bool, u8)> {
 }
 
 #[test]
-fn polar_reset_keeps_its_rows_until_state_and_wire_budget_allow_sending() {
+fn polar_reset_keeps_its_rows_until_config_state_and_budget_allow_sending() {
   let mut rig = Rig::connected(vec![]);
+  rig.ask(config(1, "Previous layout"));
+  assert_eq!(kinds(&rig.tick()), [kind::CONFIG]);
   rig.session.budget.bytes_per_sec = 1.0;
   rig.session.budget.left = 0.0;
-  rig.ask(polar_sample(1, true, 10));
-  rig.ask(polar_sample(1, false, 11));
-  rig.ask(polar_sample(1, false, 12));
+  rig.ask(polar_sample(1, 2, true, 10));
+  rig.ask(polar_sample(1, 2, false, 11));
+  rig.ask(polar_sample(1, 2, false, 12));
   assert!(rig.tick().is_empty());
   rig.ask(state(1));
   assert_eq!(kinds(&rig.tick()), [kind::STATE]);
+  rig.session.budget = Budget::new(None);
+  assert!(
+    rig.tick().is_empty(),
+    "a different Config is still installed"
+  );
+  rig.session.budget.bytes_per_sec = 1.0;
+  rig.session.budget.left = 0.0;
+  rig.ask(polar_config(2, 2));
+  assert_eq!(kinds(&rig.tick()), [kind::CONFIG]);
   rig.session.budget = Budget::new(None);
   assert_eq!(polar_frames(&rig.drain()), [(true, 10), (false, 12)]);
 }
@@ -599,12 +621,27 @@ fn polar_reset_keeps_its_rows_until_state_and_wire_budget_allow_sending() {
 #[test]
 fn a_new_polar_reset_replaces_the_previous_pending_rows() {
   let mut rig = Rig::connected(vec![]);
-  rig.ask(polar_sample(1, true, 10));
-  rig.ask(polar_sample(1, false, 11));
-  rig.ask(polar_sample(1, true, 20));
-  rig.ask(polar_sample(1, false, 21));
+  rig.ask(polar_sample(1, 1, true, 10));
+  rig.ask(polar_sample(1, 1, false, 11));
+  rig.ask(polar_sample(1, 1, true, 20));
+  rig.ask(polar_sample(1, 1, false, 21));
+  rig.ask(polar_config(1, 1));
   rig.ask(state(1));
   assert_eq!(polar_frames(&rig.drain()), [(true, 20), (false, 21)]);
+}
+
+#[test]
+fn obsolete_polar_layout_frames_cannot_reach_the_new_panel() {
+  let mut rig = Rig::connected(vec![]);
+  rig.ask(polar_sample(1, 2, true, 10));
+  rig.ask(polar_config(3, 3));
+  rig.ask(state(1));
+  rig.ask(polar_sample(1, 2, true, 11));
+  rig.ask(polar_config(2, 2)); // Late arrival of the old layout.
+  rig.ask(polar_sample(1, 3, true, 20));
+  let sent = rig.drain();
+  assert_eq!(kinds(&sent), [kind::CONFIG, kind::STATE, kind::PANEL_DATA]);
+  assert_eq!(polar_frames(&sent), [(true, 20)]);
 }
 
 #[test]

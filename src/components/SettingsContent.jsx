@@ -178,7 +178,7 @@ function SettingsDivider() {
 }
 
 const HARDWARE_DISPLAY_TIP =
-  "Experimental. Shows a Workbench's panels on a hardware display connected by USB. Turning it on shows this Workbench; choose another under Workbench.";
+  "Experimental. Choose a USB display under Device. The display shows this Workbench unless you choose another under Workbench.";
 
 export function DisplayFirmwareSettings({ status }) {
   const [candidate, setCandidate] = useState(null);
