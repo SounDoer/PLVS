@@ -351,7 +351,7 @@ struct PolarStreamKey {
 struct PolarStream {
   key: PolarStreamKey,
   reset: Option<ciborium::Value>,
-  latest: Option<ciborium::Value>,
+  latest: Option<(f64, ciborium::Value)>,
   reset_sent: bool,
   latest_waiting: bool,
 }
@@ -381,7 +381,7 @@ impl PolarStream {
       return self.reset.clone();
     }
     self.latest_waiting = false;
-    self.latest.clone()
+    self.latest.as_ref().map(|(_, body)| body.clone())
   }
 
   fn replay(&mut self) {
@@ -796,12 +796,21 @@ impl Session {
       *stream = PolarStream::new(key);
     }
     let reset = data.get("reset").and_then(serde_json::Value::as_bool) == Some(true);
-    let rows = data
+    let latest_time = data
       .get("rowTimes")
       .and_then(serde_json::Value::as_array)
-      .is_some_and(|rows| !rows.is_empty());
-    if !reset && !rows {
+      .and_then(|rows| rows.last())
+      .and_then(serde_json::Value::as_f64);
+    if !reset && latest_time.is_none() {
       return !ready || !stream.reset_sent || stream.latest_waiting;
+    }
+    if !reset
+      && stream
+        .latest
+        .as_ref()
+        .is_some_and(|(latest, _)| latest_time.is_some_and(|time| time <= *latest))
+    {
+      return true;
     }
     let (kind, body) = outgoing.to_message();
     if message::encode(kind, self.seq, Some(conn), body.clone()).len() + 4 > MAX_FRAME {
@@ -813,8 +822,10 @@ impl Session {
       stream.replay();
       return true;
     }
-    stream.latest = Some(body);
-    stream.latest_waiting |= !ready || !stream.reset_sent;
+    if let Some(time) = latest_time {
+      stream.latest = Some((time, body));
+      stream.latest_waiting |= !ready || !stream.reset_sent;
+    }
     stream.latest_waiting
   }
 

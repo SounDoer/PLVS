@@ -63,6 +63,14 @@ describe("buildDeviceVectorscope", () => {
     expect(next.data.correlation).toBeCloseTo(-0.8);
   });
 
+  it("starts the correlation marker over after the slot is cleared and reused", () => {
+    const filters = createCorrelationFilters();
+    build(result, { correlationFilters: filters });
+    filters.drop(9);
+    const next = build({ ...result, correlation: -0.8 }, { correlationFilters: filters });
+    expect(next.data.correlation).toBeCloseTo(-0.8);
+  });
+
   it("sends nothing before the panel's analysis has a result", () => {
     expect(build(result, { vectorscopeResultsByKey: {} })).toBeNull();
   });

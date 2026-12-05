@@ -621,6 +621,7 @@ export function DeviceLinkBridge() {
         const layout = vectorscopeLayoutsRef.current.get(id);
         if (layout?.key !== `${panelId}:${mode}`) {
           polarStatesRef.current.drop(id);
+          correlationFiltersRef.current.drop(id);
           continue;
         }
         const message = buildDeviceVectorscope({
@@ -866,6 +867,7 @@ export function DeviceLinkBridge() {
       const mode = normalizePanelControls(getPanelControls(workspace, panelId)).vectorscopeMode;
       if (vectorscopeLayoutsRef.current.get(id)?.key !== `${panelId}:${mode}`) {
         polarStatesRef.current.drop(id);
+        correlationFiltersRef.current.drop(id);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only panel controls can change the mode.

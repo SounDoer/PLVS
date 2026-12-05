@@ -574,7 +574,7 @@ fn polar_sample(
     "panel": 9,
     "polarLayout": layout,
     "polarEpoch": epoch,
-    "data": { "reset": reset, "rowTimes": [0], "persistenceMs": 400 },
+    "data": { "reset": reset, "rowTimes": [u32::from(dots) * 40], "persistenceMs": 400 },
     "curves": { "dots": vec![dots; 200] },
   })
 }
@@ -657,6 +657,7 @@ fn polar_rows_overtaking_a_reset_wait_for_it() {
   rig.ask(polar_config(1, 1));
   rig.ask(state(1));
   rig.ask(polar_sample(1, 1, 1, false, 20));
+  rig.ask(polar_sample(1, 1, 1, false, 15));
   assert_eq!(kinds(&rig.tick()), [kind::CONFIG, kind::STATE]);
   rig.ask(polar_sample(1, 1, 1, true, 10));
   assert_eq!(polar_frames(&rig.drain()), [(true, 10), (false, 20)]);
@@ -671,6 +672,8 @@ fn a_polar_sample_config_retry_replays_the_reset_and_latest_rows() {
   assert_eq!(polar_frames(&rig.drain()), [(true, 10)]);
   rig.ask(polar_sample(1, 2, 1, false, 20));
   assert_eq!(polar_frames(&rig.tick()), [(false, 20)]);
+  rig.ask(polar_sample(1, 2, 1, false, 15));
+  assert!(polar_frames(&rig.tick()).is_empty());
   rig.session.config.as_mut().unwrap().at -= CONFIG_RETRY_AFTER;
   rig.say(kind::DEVICE_STATUS, status(1));
   let resent = rig.drain();
