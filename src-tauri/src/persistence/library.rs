@@ -13,6 +13,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 const DATABASE_SCHEMA_VERSION: i64 = 1;
+pub(super) const HARDWARE_DISPLAY_KEY: &str = "hardwareDisplay";
 // SQLite permits one WAL writer at a time; concurrent workbenches should wait instead of losing a
 // valid write during a short burst of cross-process contention.
 const DATABASE_BUSY_TIMEOUT: Duration = Duration::from_secs(10);
@@ -848,6 +849,21 @@ impl LibraryRepository {
         return Err(LibraryError::Conflict(format!(
           "Global preference {key} changed from expected revision {expected_revision} to revision {current_revision}."
         )));
+      }
+    }
+    if let Some(workspace_id) = values
+      .get(HARDWARE_DISPLAY_KEY)
+      .and_then(|setting| setting["workbenchId"].as_str())
+    {
+      let saved = transaction.query_row(
+        "SELECT EXISTS(SELECT 1 FROM workspace_restore_set WHERE workspace_id = ?1)",
+        [workspace_id],
+        |row| row.get::<_, bool>(0),
+      )?;
+      if !saved {
+        return Err(LibraryError::Conflict(
+          "The selected Hardware Display Workbench has closed.".to_string(),
+        ));
       }
     }
     for (key, value_json) in &serialized {

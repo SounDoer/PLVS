@@ -7,9 +7,8 @@ use std::{
 use atomic_write_file::AtomicWriteFile;
 use rusqlite::{Connection, TransactionBehavior};
 
+use super::library::HARDWARE_DISPLAY_KEY;
 use super::{LibraryRepository, WorkspacePersistenceSession, WorkspaceStore};
-
-const HARDWARE_DISPLAY_KEY: &str = "hardwareDisplay";
 
 fn deferred_quits_directory(identity_root: &Path) -> PathBuf {
   identity_root
@@ -486,5 +485,39 @@ mod tests {
       .clear_retired_display_workbench(&chosen, false)
       .unwrap();
     assert_eq!(read(), reselected);
+  }
+
+  #[test]
+  fn a_pending_display_selection_cannot_save_after_its_workbench_retires() {
+    let root = tempfile::tempdir().unwrap();
+    let catalog = WorkspaceCatalog::open(root.path()).unwrap();
+    let (quitting, _) = catalog.allocate_blank_workbench().unwrap();
+    let (remaining, _) = catalog.allocate_blank_workbench().unwrap();
+    let key = HARDWARE_DISPLAY_KEY.to_string();
+    let setting = |workbench_id: &str| {
+      serde_json::json!({
+        "enabled": false,
+        "workbenchId": workbench_id,
+      })
+    };
+    let original = catalog
+      .repository
+      .set_global_preference(&key, 0, &setting(&remaining))
+      .unwrap();
+    assert!(catalog
+      .retire_after_exit(&quitting, |saved| Ok(saved.contains(&remaining)))
+      .unwrap());
+    let expected = [(key.clone(), original.revision)].into();
+    let pending = [(key.clone(), setting(&quitting))].into();
+    assert!(matches!(
+      catalog
+        .repository
+        .set_global_preferences(&expected, &pending),
+      Err(super::super::LibraryError::Conflict(_))
+    ));
+    assert_eq!(
+      catalog.repository.read_global_preference(&key).unwrap(),
+      Some(original)
+    );
   }
 }
