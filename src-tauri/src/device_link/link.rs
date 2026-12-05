@@ -276,6 +276,7 @@ struct Session {
   port: Box<dyn Wire>,
   port_name: String,
   serial: Option<String>,
+  handshake_deadline: Option<Instant>,
   reader: FrameReader,
   conn: Option<u64>,
   seq: u64,
@@ -326,6 +327,7 @@ impl Session {
       port,
       port_name,
       serial,
+      handshake_deadline: Some(Instant::now() + DEVICE_TIMEOUT),
       reader: FrameReader::default(),
       conn: None,
       seq: 0,
@@ -379,6 +381,9 @@ impl Session {
     };
     if envelope.kind == kind::HELLO {
       let hello = message::parse_hello(&envelope.body);
+      if hello.protocol == message::PROTOCOL_VERSION && hello.device_id.trim().is_empty() {
+        return Err("the Hardware Display did not provide its USB serial number".into());
+      }
       if self
         .serial
         .as_ref()
@@ -386,6 +391,7 @@ impl Session {
       {
         return Err("the USB port answered with a different Hardware Display".into());
       }
+      self.handshake_deadline = None;
       if hello.protocol != message::PROTOCOL_VERSION {
         self.conn = None;
         self.write(
@@ -438,9 +444,7 @@ impl Session {
       self.shown = None;
       self.last_received = Instant::now();
       self.write(kind::WELCOME, None, message::welcome(conn, &self.host))?;
-      if self.serial.is_none() && !hello.device_id.trim().is_empty() {
-        self.serial = Some(hello.device_id.clone());
-      }
+      self.serial.get_or_insert_with(|| hello.device_id.clone());
       sink.emit(LinkEvent::Connected {
         port: self.port_name.clone(),
         connection_id: conn,
@@ -833,10 +837,17 @@ impl Session {
       self.send_history()?;
     }
     self.note_round(start, read, asked);
+    if self
+      .handshake_deadline
+      .is_some_and(|deadline| asked >= deadline)
+    {
+      return Err("the serial device did not send a Hardware Display handshake".into());
+    }
     if let Some(conn) = self.conn {
       if self.last_received.elapsed() > DEVICE_TIMEOUT {
         log::info!("device link: no message from the display for {DEVICE_TIMEOUT:?}");
         self.conn = None;
+        self.handshake_deadline = Some(asked + DEVICE_TIMEOUT);
         self.firmware_pending = None;
         self.recorder.add("silent", json!({}));
         sink.emit(LinkEvent::Disconnected {

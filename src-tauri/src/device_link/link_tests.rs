@@ -108,6 +108,9 @@ impl Rig {
   fn hello(&mut self, extra: Vec<(u64, Value)>) {
     self.conn = None;
     let mut body = vec![(0, int(message::PROTOCOL_VERSION))];
+    if !extra.iter().any(|(key, _)| *key == 3) {
+      body.push((3, "94:A9".into()));
+    }
     if !extra.iter().any(|(key, _)| *key == 11) {
       body.push((11, int(65_536)));
     }
@@ -748,4 +751,26 @@ fn reconnect_only_uses_the_first_display_to_complete_the_handshake() {
   ));
   assert!(rig.events.0.lock().unwrap().is_empty());
   assert!(rig.cable.lock().unwrap().to_display.is_empty());
+}
+
+#[test]
+fn a_compatible_display_without_an_identity_is_never_connected() {
+  let mut rig = Rig::new();
+  rig.hello(vec![(3, "".into())]);
+  assert!(matches!(
+    rig.session.run(&rig.received, &rig.events),
+    End::PortLost(_)
+  ));
+  assert!(rig.events.0.lock().unwrap().is_empty());
+  assert!(rig.cable.lock().unwrap().to_display.is_empty());
+}
+
+#[test]
+fn a_serial_port_without_a_handshake_is_released() {
+  let mut rig = Rig::new();
+  rig.session.handshake_deadline = Some(Instant::now());
+  assert!(matches!(
+    rig.session.run(&rig.received, &rig.events),
+    End::PortLost(reason) if reason.contains("handshake")
+  ));
 }
