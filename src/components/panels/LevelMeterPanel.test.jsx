@@ -892,8 +892,8 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
       const bars = () => container.querySelectorAll("[data-level-meter-gradient]");
       const labels = () => container.querySelectorAll("[data-peak-channel-label]");
       expect(bars()).toHaveLength(12);
-      expect(labels().length).toBeGreaterThan(0);
-      expect(labels().length).toBeLessThan(12);
+      expect(labels()).toHaveLength(0);
+      expect(container.querySelector("[data-level-meter-channel-axis]")).toBeNull();
       expect(grid.style[gapProperty]).toBe("1px");
 
       span = 350;

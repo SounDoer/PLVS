@@ -283,9 +283,6 @@ function WaveformPanelContent({
   const orientation = controls.waveformOrientation;
   const geometry = panelOrientation(orientation);
   const vertical = geometry.vertical;
-  const plotInsets = vertical
-    ? { bottom: showAxes ? "var(--ui-chart-x-axis-row-h)" : 0 }
-    : { left: showAxes ? WAVEFORM_CHART_LEFT : 0 };
   const {
     histSourceList,
     sourceMode,
@@ -322,6 +319,13 @@ function WaveformPanelContent({
   const labelsKey = JSON.stringify(labels);
   const lanesRef = useRef(null);
   const [visibleLabels, setVisibleLabels] = useState(null);
+  const reserveLabelRail = showAxes && (!visibleLabels || visibleLabels.some(Boolean));
+  const labelFooter = reserveLabelRail
+    ? "calc(var(--ui-chart-x-axis-row-h) + var(--ui-chart-axis-gap))"
+    : "0px";
+  const plotInsets = vertical
+    ? { bottom: labelFooter }
+    : { left: reserveLabelRail ? WAVEFORM_CHART_LEFT : 0 };
   useLayoutEffect(() => {
     const lanes = lanesRef.current;
     if (!showAxes || !lanes) return undefined;
@@ -476,7 +480,7 @@ function WaveformPanelContent({
         <TimeAxisRail
           axis="y"
           className="absolute left-[var(--ui-panel-pad-x)] top-[var(--ui-panel-pad-y)] w-[var(--ui-chart-y-axis-rail-w)]"
-          style={{ bottom: "calc(var(--ui-panel-pad-y) + var(--ui-chart-x-axis-row-h))" }}
+          style={{ bottom: `calc(var(--ui-panel-pad-y) + ${labelFooter})` }}
           interaction={timeAxisInteraction(historyTimeAxisHandlers, true)}
           active={historyTimeAxisActive}
           ticks={(historyTimeTicks ?? []).map((label, i) => ({
@@ -502,6 +506,7 @@ function WaveformPanelContent({
             key={ch}
             orientation={orientation}
             showLabels={showAxes}
+            reserveLabelRail={reserveLabelRail}
             labelVisible={visibleLabels?.[ch] !== false}
             label={labels[ch] ?? `Ch${ch + 1}`}
             mins={mins[ch]}
@@ -636,7 +641,9 @@ function WaveformPanelContent({
 
       {showAxes && !vertical && (
         <div className="flex h-[var(--ui-chart-x-axis-row-h)] shrink-0 items-start gap-[var(--ui-chart-axis-gap)]">
-          <div data-waveform-x-axis-spacer className={cn(W_LOUDNESS_Y_AXIS, "shrink-0")} />
+          {reserveLabelRail && (
+            <div data-waveform-x-axis-spacer className={cn(W_LOUDNESS_Y_AXIS, "shrink-0")} />
+          )}
           <TimeAxisRail
             axis="x"
             className="h-full flex-1"
@@ -660,6 +667,7 @@ function WaveformPanelContent({
 function WaveformLane({
   orientation,
   showLabels,
+  reserveLabelRail,
   labelVisible,
   label,
   mins,
@@ -765,7 +773,8 @@ function WaveformLane({
     <div
       data-waveform-lane
       className={cn(
-        "flex min-h-0 min-w-0 flex-1 items-stretch gap-[var(--ui-chart-axis-gap)]",
+        "relative flex min-h-0 min-w-0 flex-1 items-stretch",
+        reserveLabelRail && "gap-[var(--ui-chart-axis-gap)]",
         vertical && "flex-col-reverse"
       )}
     >
@@ -775,7 +784,10 @@ function WaveformLane({
           className={cn(
             vertical ? "h-[var(--ui-chart-x-axis-row-h)]" : W_LOUDNESS_Y_AXIS,
             "flex shrink-0 items-center text-[length:var(--ui-fs-axis)] text-[color:var(--ui-text-annotation)]",
-            vertical ? "justify-center" : "justify-end"
+            vertical ? "justify-center" : "justify-end",
+            // Its intrinsic widths still decide when the rail can return.
+            !reserveLabelRail && "invisible absolute",
+            !reserveLabelRail && vertical && "inset-x-0 bottom-0"
           )}
         >
           <span

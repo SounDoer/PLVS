@@ -1,5 +1,9 @@
 const LABEL_GAP = 3;
 
+export function minimumChannelLabels(count) {
+  return count <= 2 ? count : Math.max(3, Math.ceil(count / 2));
+}
+
 /** Pick an evenly spaced subset of complete labels centered on their own lane. */
 export function fitChannelLabels(span, thickness, gap, extents) {
   const candidates = [];
@@ -9,7 +13,8 @@ export function fitChannelLabels(span, thickness, gap, extents) {
       candidates.push({ index, start, extent });
     }
   }
-  for (let slots = candidates.length; slots > 0; slots--) {
+  const minimum = minimumChannelLabels(extents.length);
+  for (let slots = candidates.length; slots >= minimum && slots > 0; slots--) {
     const visible = Array(extents.length).fill(false);
     let end = 0;
     let overlaps = false;

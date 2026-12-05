@@ -498,8 +498,10 @@ describe("WaveformPanel", () => {
       const visible = () =>
         container.querySelectorAll("[data-waveform-channel-label]:not([aria-hidden])");
       expect(container.querySelectorAll("[data-waveform-lane] canvas")).toHaveLength(12);
-      expect(visible().length).toBeGreaterThan(0);
-      expect(visible().length).toBeLessThan(12);
+      expect(visible()).toHaveLength(0);
+      expect(
+        container.querySelector("[data-waveform-interaction-overlay]").getAttribute("style")
+      ).toContain(vertical ? "bottom: 0px" : "left: 0px");
 
       span = 420;
       act(() => resizeLanes());
