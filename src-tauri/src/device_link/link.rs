@@ -437,7 +437,6 @@ impl Session {
       self.firmware_pending = None;
       self.firmware_paused = false;
       self.firmware_reconnect = false;
-      self.welcomed = Some(Instant::now());
       self.recorder.add(
         "connected",
         json!({ "firmware": hello.firmware, "frames": hello.frames, "again": again }),
@@ -454,6 +453,7 @@ impl Session {
       self.shown = None;
       self.last_received = Instant::now();
       self.write(kind::WELCOME, None, message::welcome(conn, &self.host))?;
+      self.welcomed = Some(Instant::now());
       sink.emit(LinkEvent::Connected {
         port: self.port_name.clone(),
         connection_id: conn,

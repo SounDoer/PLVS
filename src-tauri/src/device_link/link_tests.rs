@@ -13,6 +13,7 @@ struct Cable {
   to_host: VecDeque<u8>,
   to_display: Vec<u8>,
   unplugged: bool,
+  write_fails: bool,
 }
 
 struct FakeWire(Arc<Mutex<Cable>>);
@@ -37,7 +38,7 @@ impl Read for FakeWire {
 impl Write for FakeWire {
   fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
     let mut cable = self.0.lock().unwrap();
-    if cable.unplugged {
+    if cable.unplugged || cable.write_fails {
       return Err(ErrorKind::BrokenPipe.into());
     }
     cable.to_display.extend_from_slice(bytes);
@@ -785,4 +786,17 @@ fn an_incompatible_board_remains_visible_only_while_it_answers() {
     rig.session.run(&rig.received, &rig.events),
     End::PortLost(_)
   ));
+}
+
+#[test]
+fn auto_discovery_never_pins_a_display_when_welcome_fails() {
+  let mut rig = Rig::new();
+  rig.hello(vec![]);
+  rig.cable.lock().unwrap().write_fails = true;
+  assert!(matches!(
+    rig.session.run(&rig.received, &rig.events),
+    End::PortLost(_)
+  ));
+  assert!(rig.session.welcomed.is_none());
+  assert!(rig.events.0.lock().unwrap().is_empty());
 }
