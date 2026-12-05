@@ -8,6 +8,8 @@ use serde_json::{json, Map, Value};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_store::StoreExt;
 
+use crate::persistence::HARDWARE_DISPLAY_KEY;
+
 /// Store used by the legacy fallback when transactional Workspace persistence is unavailable.
 const STORE_FILE: &str = "plvs-settings.json";
 const PROFILE_APP: &str = "PLVS";
@@ -258,7 +260,7 @@ fn profile_from_hydrated(mut hydrated: crate::persistence::HydratedWorkspace) ->
   if let Some(settings) = hydrated.settings.as_object_mut() {
     settings.remove("quickTour");
     // A display and a Workbench belong to this computer, not to a profile.
-    settings.remove("hardwareDisplay");
+    settings.remove(HARDWARE_DISPLAY_KEY);
   }
   json!({
     "settings": hydrated.settings,
@@ -451,6 +453,11 @@ fn apply_profile_to_session_before_commit(
   if reset {
     preferences.insert("quickTour", Some(json!("pending")));
     preferences.insert(STARTER_ITEMS_SEEDED_KEY, None);
+    // Keep the revision advancing so an old preference write cannot restore the selection.
+    preferences.insert(
+      HARDWARE_DISPLAY_KEY,
+      Some(json!({ "enabled": false, "displayId": null, "workbenchId": null })),
+    );
   }
 
   let import = crate::runtime_identity::RuntimeIdentity::new_for_workspace(session.workspace_id())?;
@@ -758,6 +765,51 @@ mod tests {
     );
     drop(reopened);
     std::fs::remove_dir_all(root).unwrap();
+  }
+
+  #[test]
+  fn reset_clears_hardware_display_without_reusing_its_revision() {
+    use crate::persistence::WorkspacePersistenceSession;
+
+    let root = std::env::temp_dir().join(format!("plvs-reset-display-{}", std::process::id()));
+    let session = WorkspacePersistenceSession::open(&root, "default").unwrap();
+    let configured =
+      json!({ "enabled": true, "displayId": "test-board", "workbenchId": "default" });
+    session
+      .library()
+      .set_global_preference(HARDWARE_DISPLAY_KEY, 0, &configured)
+      .unwrap();
+    let before = session
+      .library()
+      .read_global_preference(HARDWARE_DISPLAY_KEY)
+      .unwrap()
+      .unwrap();
+
+    apply_profile_to_session(
+      &session,
+      json!({ "app": PROFILE_APP, "kind": PROFILE_KIND, "version": PROFILE_VERSION }),
+    )
+    .unwrap();
+    assert_eq!(
+      session.hydrate().unwrap().settings[HARDWARE_DISPLAY_KEY],
+      configured
+    );
+    reset_session(&session).unwrap();
+    drop(session);
+
+    let reopened = WorkspacePersistenceSession::open(&root, "default").unwrap();
+    let saved = reopened
+      .library()
+      .read_global_preference(HARDWARE_DISPLAY_KEY)
+      .unwrap()
+      .unwrap();
+    assert!(saved.revision > before.revision);
+    assert_eq!(
+      reopened.hydrate().unwrap().settings[HARDWARE_DISPLAY_KEY],
+      json!({ "enabled": false, "displayId": null, "workbenchId": null })
+    );
+    drop(reopened);
+    fs::remove_dir_all(root).unwrap();
   }
 
   #[test]

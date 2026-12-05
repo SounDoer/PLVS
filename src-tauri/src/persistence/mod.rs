@@ -13,6 +13,7 @@ pub use bootstrap::{
 pub use hydration::{hydrate_workspace, HydratedWorkspace};
 #[cfg(debug_assertions)]
 pub use library::run_library_test_host;
+pub(crate) use library::HARDWARE_DISPLAY_KEY;
 pub use library::{
   GlobalPreference, LibraryCollection, LibraryError, LibraryItem, LibraryRepository,
 };

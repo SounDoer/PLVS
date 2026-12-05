@@ -13,7 +13,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 const DATABASE_SCHEMA_VERSION: i64 = 1;
-pub(super) const HARDWARE_DISPLAY_KEY: &str = "hardwareDisplay";
+pub(crate) const HARDWARE_DISPLAY_KEY: &str = "hardwareDisplay";
 // SQLite permits one WAL writer at a time; concurrent workbenches should wait instead of losing a
 // valid write during a short burst of cross-process contention.
 const DATABASE_BUSY_TIMEOUT: Duration = Duration::from_secs(10);

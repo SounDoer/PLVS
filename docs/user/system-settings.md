@@ -401,6 +401,7 @@ replacing shared data; the workbench where you chose Import receives the instanc
 An incomplete configuration file is refused before any Workspace or Library data changes.
 When overwriting an export, PLVS replaces the existing file after the new contents are fully written.
 **Reset PLVS to Default** uses the same coordinated restart and restores a fresh installation.
+It turns off Hardware Display and forgets the selected screen and Workbench.
 The local Agent Control switch keeps its current setting.
 Complete Setup includes the workbench's last normal window placement and the placement stored in
 local Presets.
