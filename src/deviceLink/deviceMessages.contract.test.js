@@ -153,6 +153,7 @@ function messages() {
     buildDeviceSpectrum({
       generation,
       panel: 4,
+      panelId: "spectrum",
       effectivePanelControls: spectrum,
       spectrumResultsByKey: {
         [spectrumRequestKeyFromControls(spectrum)]: {

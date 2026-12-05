@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { spectrumRequestKeyFromControls } from "../analysis/analysisRequests.js";
 import { SNAPSHOT_NO_DATA_MESSAGE } from "../lib/panelEmptyMessages.js";
+import { buildDeviceLayout } from "./deviceLayout.js";
 import {
   buildDeviceSpectrum,
   createSpectrumHolds,
@@ -27,10 +28,17 @@ const results = (panelControls, result) => ({
     ...result,
   },
 });
-const build = (panelControls, result, holds = createSpectrumHolds(), generation = 1) =>
+const build = (
+  panelControls,
+  result,
+  holds = createSpectrumHolds(),
+  generation = 1,
+  { id = 7, panelId = "spectrum" } = {}
+) =>
   buildDeviceSpectrum({
     generation,
-    panel: 7,
+    panel: id,
+    panelId,
     effectivePanelControls: panelControls,
     spectrumResultsByKey: results(panelControls, result),
     holds,
@@ -94,6 +102,33 @@ describe("buildDeviceSpectrum", () => {
     expect(afterClear.curves.fill).toEqual(quantiseLevels([-90, -40, -90, -90], -96, -12));
   });
 
+  it("starts a fresh hold when another tab takes the same display slot", () => {
+    const activePanel = (activeTab) => {
+      const layout = buildDeviceLayout({
+        state: {
+          tree: { type: "leaf", tabs: ["first", "second"], activeTab },
+          panelsById: { first: { moduleId: "spectrum" }, second: { moduleId: "spectrum" } },
+        },
+        width: 800,
+        height: 480,
+        dividerPx: 0,
+        moduleTitle: () => "Spectrum",
+      });
+      if ("error" in layout) throw new Error(layout.error);
+      return layout.panels[0];
+    };
+    const first = activePanel("first");
+    const second = activePanel("second");
+    expect(first.id).toBe(second.id);
+    const holds = createSpectrumHolds();
+    const hold = controls({ spectrumMaxMode: "hold" });
+    build(hold, { smoothDb: [-50, -60, -70, -80] }, holds, 1, first);
+    const smoothDb = [-90, -40, -90, -90];
+    expect(build(hold, { smoothDb }, holds, 1, second).curves.fill).toEqual(
+      quantiseLevels(smoothDb, -96, -12)
+    );
+  });
+
   it("draws nothing when the whole curve lies below the range, as the desktop drops it", () => {
     const sent = build(controls(), { smoothDb: [-120, -130, -140, -150] });
     expect(sent.curves.line).toBeUndefined();
@@ -134,6 +169,7 @@ describe("buildDeviceSpectrum", () => {
       buildDeviceSpectrum({
         generation: 1,
         panel: 7,
+        panelId: "spectrum",
         effectivePanelControls: controls(),
         spectrumResultsByKey: {},
         holds: createSpectrumHolds(),
@@ -166,6 +202,7 @@ describe("Peak Labels", () => {
     return buildDeviceSpectrum({
       generation: 1,
       panel: 7,
+      panelId: "spectrum",
       effectivePanelControls: panelControls,
       spectrumResultsByKey,
       holds: createSpectrumHolds(),
@@ -202,6 +239,7 @@ describe("buildDeviceSpectrum in a Snapshot", () => {
     buildDeviceSpectrum({
       generation: 1,
       panel: 7,
+      panelId: "spectrum",
       effectivePanelControls: panelControls,
       holds: createSpectrumHolds(),
       resolveSnapshot: () => resolved,

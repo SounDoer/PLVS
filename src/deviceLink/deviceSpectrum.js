@@ -229,6 +229,7 @@ function peakLabelFields(state, line, range, min, max, plot) {
  * @param {{
  *   generation: number,
  *   panel: number,
+ *   panelId: string,
  *   effectivePanelControls: object,
  *   frequencyViewport?: Record<string, any> | null,
  *   spectrumResultsByKey?: Record<string, any> | null,
@@ -241,6 +242,7 @@ function peakLabelFields(state, line, range, min, max, plot) {
 export function buildDeviceSpectrum({
   generation,
   panel,
+  panelId,
   effectivePanelControls,
   frequencyViewport = null,
   spectrumResultsByKey,
@@ -317,7 +319,8 @@ export function buildDeviceSpectrum({
     addFill("fill", tilt(maxHold?.dbList));
     addFill("fillB", tilt(maxHold?.dbListB));
   } else if (mode === "hold") {
-    const held = holds.fold(panel, `${key}|${generation}`, line, lineB);
+    // The display reuses a wire ID when another desktop panel takes the same layout slot.
+    const held = holds.fold(panel, `${panelId}|${key}|${generation}`, line, lineB);
     addFill("fill", held.a);
     addFill("fillB", held.b);
   }

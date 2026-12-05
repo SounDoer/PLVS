@@ -690,6 +690,7 @@ export function DeviceLinkBridge() {
       const message = buildDeviceSpectrum({
         generation: now.generation,
         panel: id,
+        panelId,
         effectivePanelControls: resolveEffectiveChannelControls(
           "spectrum",
           getPanelControls(now.workspace, panelId),
