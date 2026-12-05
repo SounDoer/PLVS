@@ -222,6 +222,28 @@ pub(crate) fn capture_stall_message(stream_error: u8) -> String {
 /// limit for USB interfaces.
 pub(crate) const CAPTURE_WAKE_TIMEOUT: Duration = Duration::from_secs(15);
 
+/// Callback progress and, on macOS, the wake observed by that callback. The watchdog uses both
+/// to tell a resumed stream from a pre-sleep callback it had not polled yet.
+#[derive(Default)]
+pub(crate) struct CaptureActivity {
+  count: AtomicU64,
+  observed_wake: AtomicU64,
+}
+
+impl CaptureActivity {
+  fn note_callback(&self) {
+    #[cfg(target_os = "macos")]
+    self
+      .observed_wake
+      .store(system_power::wake_count(), Ordering::Relaxed);
+    self.count.fetch_add(1, Ordering::Release);
+  }
+
+  fn count(&self) -> u64 {
+    self.count.load(Ordering::Acquire)
+  }
+}
+
 /// Tracks whether a callback activity counter is still advancing. Time while the system is asleep or
 /// going to sleep does not count, and the first gap after a wake gets `CAPTURE_WAKE_TIMEOUT`.
 pub(crate) struct StallWatch {
@@ -244,15 +266,16 @@ impl StallWatch {
   }
 
   /// True once `activity` has not changed for the whole allowance while the system was awake.
-  pub(crate) fn observe(&mut self, activity: u64, power: PowerSnapshot, now: Instant) -> bool {
-    if activity != self.last_activity {
+  fn observe(
+    &mut self,
+    activity: u64,
+    callback_wake: u64,
+    power: PowerSnapshot,
+    now: Instant,
+  ) -> bool {
+    let progressed = activity != self.last_activity;
+    if progressed {
       self.last_activity = activity;
-      self.last_progress = now;
-      self.allowance = self.timeout;
-      if !power.asleep {
-        self.wakes = power.wakes;
-      }
-      return false;
     }
     if power.asleep {
       self.last_progress = now;
@@ -261,7 +284,16 @@ impl StallWatch {
     if power.wakes != self.wakes {
       self.wakes = power.wakes;
       self.last_progress = now;
-      self.allowance = self.timeout.max(CAPTURE_WAKE_TIMEOUT);
+      self.allowance = if progressed && callback_wake == power.wakes {
+        self.timeout
+      } else {
+        self.timeout.max(CAPTURE_WAKE_TIMEOUT)
+      };
+      return false;
+    }
+    if progressed && (!self.resuming_after_wake() || callback_wake == power.wakes) {
+      self.last_progress = now;
+      self.allowance = self.timeout;
       return false;
     }
     now.saturating_duration_since(self.last_progress) >= self.allowance
@@ -277,13 +309,13 @@ impl StallWatch {
 /// when `activity` is watched, capture stops calling back (`Err` with a user-facing reason).
 pub(crate) fn wait_for_stop_or_stall(
   stop_rx: &std::sync::mpsc::Receiver<()>,
-  activity: Option<&AtomicU64>,
+  activity: Option<&CaptureActivity>,
   stream_error: &AtomicU8,
 ) -> Result<(), String> {
   let mut watch = activity.map(|activity| {
     StallWatch::new(
       CAPTURE_STALL_TIMEOUT,
-      activity.load(Ordering::Relaxed),
+      activity.count(),
       system_power::snapshot(),
       Instant::now(),
     )
@@ -296,9 +328,11 @@ pub(crate) fn wait_for_stop_or_stall(
           return Err(capture_stall_message(error_code));
         }
         if let (Some(activity), Some(watch)) = (activity, watch.as_mut()) {
+          let power = system_power::snapshot();
           if watch.observe(
-            activity.load(Ordering::Relaxed),
-            system_power::snapshot(),
+            activity.count(),
+            activity.observed_wake.load(Ordering::Relaxed),
+            power,
             Instant::now(),
           ) {
             let stalled = if watch.resuming_after_wake() {
@@ -329,12 +363,12 @@ pub(crate) fn wait_for_stop_or_stall(
 #[cfg(any(target_os = "macos", test))]
 pub(crate) fn wait_for_first_activity_or_stop(
   stop_rx: &std::sync::mpsc::Receiver<()>,
-  activity: &AtomicU64,
+  activity: &CaptureActivity,
   timeout: Duration,
 ) -> Result<bool, String> {
   let started = Instant::now();
   loop {
-    if activity.load(Ordering::Relaxed) > 0 {
+    if activity.count() > 0 {
       return Ok(true);
     }
     let elapsed = started.elapsed();
@@ -401,13 +435,13 @@ mod capture_watch_tests {
   use super::{
     capture_stall_message, loopback_start_error, record_input_stall, record_stream_error,
     store_stream_error, stream_error_code, wait_for_first_activity_or_stop, wait_for_stop_or_stall,
-    CaptureStreamKind, StallWatch, CAPTURE_WAKE_TIMEOUT, OUTPUT_IN_USE_MESSAGE,
+    CaptureActivity, CaptureStreamKind, StallWatch, CAPTURE_WAKE_TIMEOUT, OUTPUT_IN_USE_MESSAGE,
     STREAM_ERROR_CALLBACK_STALLED, STREAM_ERROR_DEVICE_UNAVAILABLE, STREAM_ERROR_INPUT_INVALIDATED,
     STREAM_ERROR_INPUT_STALLED, STREAM_ERROR_INVALIDATED, STREAM_ERROR_NONE,
     STREAM_ERROR_OUTPUT_IN_USE, STREAM_ERROR_WAKE_STALLED,
   };
   use crate::audio::system_power::PowerSnapshot;
-  use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
+  use std::sync::atomic::{AtomicU8, Ordering};
   use std::sync::Arc;
   use std::time::{Duration, Instant};
 
@@ -430,9 +464,9 @@ mod capture_watch_tests {
     // macOS stops IO when sleep is requested and may take several seconds to actually sleep.
     let start = Instant::now();
     let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
-    assert!(!watch.observe(3, AWAKE, start + Duration::from_secs(1)));
+    assert!(!watch.observe(3, AWAKE.wakes, AWAKE, start + Duration::from_secs(1)));
     for second in 2..=30 {
-      assert!(!watch.observe(3, ASLEEP, start + Duration::from_secs(second)));
+      assert!(!watch.observe(3, ASLEEP.wakes, ASLEEP, start + Duration::from_secs(second)));
     }
   }
 
@@ -440,13 +474,13 @@ mod capture_watch_tests {
   fn a_wake_allows_the_longer_resume_window_once() {
     let start = Instant::now();
     let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
-    assert!(!watch.observe(3, ASLEEP, start + Duration::from_secs(1)));
+    assert!(!watch.observe(3, ASLEEP.wakes, ASLEEP, start + Duration::from_secs(1)));
     let woke = start + Duration::from_secs(2);
-    assert!(!watch.observe(3, WOKEN, woke));
-    assert!(!watch.observe(3, WOKEN, woke + TIMEOUT));
+    assert!(!watch.observe(3, WOKEN.wakes, WOKEN, woke));
+    assert!(!watch.observe(3, WOKEN.wakes, WOKEN, woke + TIMEOUT));
     assert!(watch.resuming_after_wake());
-    assert!(!watch.observe(3, WOKEN, woke + Duration::from_millis(14_999)));
-    assert!(watch.observe(3, WOKEN, woke + CAPTURE_WAKE_TIMEOUT));
+    assert!(!watch.observe(3, WOKEN.wakes, WOKEN, woke + Duration::from_millis(14_999)));
+    assert!(watch.observe(3, WOKEN.wakes, WOKEN, woke + CAPTURE_WAKE_TIMEOUT));
   }
 
   #[test]
@@ -454,18 +488,23 @@ mod capture_watch_tests {
     // A poll can miss the asleep state entirely, for example when sleep was brief.
     let start = Instant::now();
     let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
-    assert!(!watch.observe(3, WOKEN, start + Duration::from_secs(4)));
-    assert!(!watch.observe(3, WOKEN, start + Duration::from_secs(10)));
+    assert!(!watch.observe(3, WOKEN.wakes, WOKEN, start + Duration::from_secs(4)));
+    assert!(!watch.observe(3, WOKEN.wakes, WOKEN, start + Duration::from_secs(10)));
   }
 
   #[test]
   fn audio_after_a_wake_restores_the_running_limit() {
     let start = Instant::now();
     let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
-    assert!(!watch.observe(3, WOKEN, start));
-    assert!(!watch.observe(4, WOKEN, start + Duration::from_secs(1)));
+    assert!(!watch.observe(3, WOKEN.wakes, WOKEN, start));
+    assert!(!watch.observe(4, WOKEN.wakes, WOKEN, start + Duration::from_secs(1)));
     assert!(!watch.resuming_after_wake());
-    assert!(watch.observe(4, WOKEN, start + Duration::from_secs(1) + TIMEOUT));
+    assert!(watch.observe(
+      4,
+      WOKEN.wakes,
+      WOKEN,
+      start + Duration::from_secs(1) + TIMEOUT
+    ));
   }
 
   #[test]
@@ -473,10 +512,21 @@ mod capture_watch_tests {
     let start = Instant::now();
     let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
     let resumed = start + Duration::from_secs(2);
-    assert!(!watch.observe(4, WOKEN, resumed));
-    assert!(!watch.observe(4, WOKEN, resumed + Duration::from_secs(1)));
+    assert!(!watch.observe(4, WOKEN.wakes, WOKEN, resumed));
+    assert!(!watch.observe(4, WOKEN.wakes, WOKEN, resumed + Duration::from_secs(1)));
     assert!(!watch.resuming_after_wake());
-    assert!(watch.observe(4, WOKEN, resumed + TIMEOUT));
+    assert!(watch.observe(4, WOKEN.wakes, WOKEN, resumed + TIMEOUT));
+  }
+
+  #[test]
+  fn callbacks_from_before_the_wake_do_not_consume_the_allowance() {
+    let start = Instant::now();
+    let woke = start + Duration::from_secs(2);
+    let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
+    assert!(!watch.observe(4, AWAKE.wakes, WOKEN, woke));
+    assert!(!watch.observe(5, AWAKE.wakes, WOKEN, woke + TIMEOUT));
+    assert!(watch.resuming_after_wake());
+    assert!(watch.observe(5, AWAKE.wakes, WOKEN, woke + CAPTURE_WAKE_TIMEOUT));
   }
 
   #[test]
@@ -492,7 +542,7 @@ mod capture_watch_tests {
     let start = Instant::now();
     let mut watch = StallWatch::new(TIMEOUT, 0, AWAKE, start);
     for tick in 1..=60 {
-      assert!(!watch.observe(tick, AWAKE, start + Duration::from_secs(tick)));
+      assert!(!watch.observe(tick, AWAKE.wakes, AWAKE, start + Duration::from_secs(tick)));
     }
   }
 
@@ -500,8 +550,8 @@ mod capture_watch_tests {
   fn frozen_activity_stalls_only_once_the_timeout_elapses() {
     let start = Instant::now();
     let mut watch = StallWatch::new(TIMEOUT, 7, AWAKE, start);
-    assert!(!watch.observe(7, AWAKE, start + Duration::from_millis(4_999)));
-    assert!(watch.observe(7, AWAKE, start + TIMEOUT));
+    assert!(!watch.observe(7, AWAKE.wakes, AWAKE, start + Duration::from_millis(4_999)));
+    assert!(watch.observe(7, AWAKE.wakes, AWAKE, start + TIMEOUT));
   }
 
   #[test]
@@ -526,17 +576,17 @@ mod capture_watch_tests {
   fn progress_restarts_the_timeout() {
     let start = Instant::now();
     let mut watch = StallWatch::new(TIMEOUT, 0, AWAKE, start);
-    assert!(!watch.observe(0, AWAKE, start + Duration::from_secs(4)));
-    assert!(!watch.observe(1, AWAKE, start + Duration::from_millis(4_500)));
-    assert!(!watch.observe(1, AWAKE, start + Duration::from_secs(9)));
-    assert!(watch.observe(1, AWAKE, start + Duration::from_millis(9_500)));
+    assert!(!watch.observe(0, AWAKE.wakes, AWAKE, start + Duration::from_secs(4)));
+    assert!(!watch.observe(1, AWAKE.wakes, AWAKE, start + Duration::from_millis(4_500)));
+    assert!(!watch.observe(1, AWAKE.wakes, AWAKE, start + Duration::from_secs(9)));
+    assert!(watch.observe(1, AWAKE.wakes, AWAKE, start + Duration::from_millis(9_500)));
   }
 
   #[test]
   fn a_requested_stop_is_not_a_failure() {
     let (stop_tx, stop_rx) = std::sync::mpsc::channel::<()>();
     stop_tx.send(()).unwrap();
-    let activity = AtomicU64::new(0);
+    let activity = CaptureActivity::default();
     assert_eq!(
       wait_for_stop_or_stall(&stop_rx, Some(&activity), &AtomicU8::new(0)),
       Ok(())
@@ -547,7 +597,7 @@ mod capture_watch_tests {
   fn a_dropped_session_is_not_a_failure() {
     let (stop_tx, stop_rx) = std::sync::mpsc::channel::<()>();
     drop(stop_tx);
-    let activity = AtomicU64::new(0);
+    let activity = CaptureActivity::default();
     assert_eq!(
       wait_for_stop_or_stall(&stop_rx, Some(&activity), &AtomicU8::new(0)),
       Ok(())
@@ -557,8 +607,10 @@ mod capture_watch_tests {
   #[test]
   fn an_existing_callback_completes_startup_immediately() {
     let (_stop_tx, stop_rx) = std::sync::mpsc::channel::<()>();
+    let activity = CaptureActivity::default();
+    activity.note_callback();
     assert_eq!(
-      wait_for_first_activity_or_stop(&stop_rx, &AtomicU64::new(1), Duration::from_secs(30)),
+      wait_for_first_activity_or_stop(&stop_rx, &activity, Duration::from_secs(30)),
       Ok(true)
     );
   }
@@ -568,7 +620,11 @@ mod capture_watch_tests {
     let (stop_tx, stop_rx) = std::sync::mpsc::channel::<()>();
     stop_tx.send(()).unwrap();
     assert_eq!(
-      wait_for_first_activity_or_stop(&stop_rx, &AtomicU64::new(0), Duration::from_secs(30)),
+      wait_for_first_activity_or_stop(
+        &stop_rx,
+        &CaptureActivity::default(),
+        Duration::from_secs(30)
+      ),
       Ok(false)
     );
   }
@@ -577,7 +633,7 @@ mod capture_watch_tests {
   fn first_callback_startup_wait_has_its_own_timeout() {
     let (_stop_tx, stop_rx) = std::sync::mpsc::channel::<()>();
     assert_eq!(
-      wait_for_first_activity_or_stop(&stop_rx, &AtomicU64::new(0), Duration::ZERO),
+      wait_for_first_activity_or_stop(&stop_rx, &CaptureActivity::default(), Duration::ZERO),
       Err("Capture did not start: no audio received for 0 s.".into())
     );
   }
@@ -1130,7 +1186,7 @@ pub(crate) struct PcmCallbackForwarder {
   dropped: Arc<AtomicU64>,
   /// Counts every callback, delivered or dropped: the stall watch only asks whether the backend is
   /// still calling back.
-  activity: Arc<AtomicU64>,
+  activity: Arc<CaptureActivity>,
 }
 
 impl PcmCallbackForwarder {
@@ -1143,11 +1199,11 @@ impl PcmCallbackForwarder {
       producer,
       pool,
       dropped,
-      activity: Arc::new(AtomicU64::new(0)),
+      activity: Arc::new(CaptureActivity::default()),
     }
   }
 
-  pub(crate) fn activity(&self) -> Arc<AtomicU64> {
+  pub(crate) fn activity(&self) -> Arc<CaptureActivity> {
     self.activity.clone()
   }
 
@@ -1176,7 +1232,7 @@ impl PcmCallbackForwarder {
   }
 
   fn forward(&self, buffer: Option<Vec<f32>>) -> bool {
-    self.activity.fetch_add(1, Ordering::Relaxed);
+    self.activity.note_callback();
     buffer.is_some_and(|buffer| {
       enqueue_pcm_buffer_or_count_drop(&self.producer, &self.pool, buffer, &self.dropped)
     })
@@ -1581,7 +1637,7 @@ where
     let last_input_error_activity = last_input_error_activity.clone();
     move |error| {
       if let Some(last_error) = &last_input_error_activity {
-        last_error.store(activity.load(Ordering::Relaxed), Ordering::Relaxed);
+        last_error.store(activity.count(), Ordering::Relaxed);
       }
       report_error(error);
     }
@@ -1660,7 +1716,7 @@ where
   if let (Err(_), Some(last_error)) = (&outcome, last_input_error_activity) {
     record_input_stall(
       &stream_error,
-      activity.load(Ordering::Relaxed),
+      activity.count(),
       last_error.load(Ordering::Relaxed),
     );
   }

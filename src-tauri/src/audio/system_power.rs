@@ -25,6 +25,11 @@ pub(crate) fn snapshot() -> PowerSnapshot {
 }
 
 #[cfg(target_os = "macos")]
+pub(crate) fn wake_count() -> u64 {
+  WAKES.load(Ordering::Acquire)
+}
+
+#[cfg(target_os = "macos")]
 mod macos {
   use super::{Ordering, ASLEEP, WAKES};
 
