@@ -646,6 +646,9 @@ desktop to change the rows on the screen. When the desktop list overflows, the
 display shows a position indicator. A crowded display uses smaller text or fits as many of the
 desktop's visible rows as its panel has room for.
 
+On the display, **Polar Sample** starts a fresh trail when switching from Snapshot back to Live.
+It can still clear the old trail if one reset frame is lost on USB.
+
 In Live Mode, the screen shows time on the left and **Start**, **Stop**, or **Live** on the right,
 with **Clear** at the far right. In File Mode, it shows the filename with the current analysis
 status, progress, duration, or selected position. Select files and control File analysis and

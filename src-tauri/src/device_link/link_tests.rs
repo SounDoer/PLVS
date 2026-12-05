@@ -622,7 +622,10 @@ fn polar_reset_keeps_its_rows_until_config_state_and_budget_allow_sending() {
   rig.ask(polar_config(2, 2));
   assert_eq!(kinds(&rig.tick()), [kind::CONFIG]);
   rig.session.budget = Budget::new(None);
-  assert_eq!(polar_frames(&rig.drain()), [(true, 10), (false, 12)]);
+  assert_eq!(
+    polar_frames(&rig.drain()),
+    [(true, 10), (true, 10), (false, 12)]
+  );
 }
 
 #[test]
@@ -634,7 +637,10 @@ fn a_new_polar_reset_replaces_the_previous_pending_rows() {
   rig.ask(polar_sample(1, 1, 2, false, 21));
   rig.ask(polar_config(1, 1));
   rig.ask(state(1));
-  assert_eq!(polar_frames(&rig.drain()), [(true, 20), (false, 21)]);
+  assert_eq!(
+    polar_frames(&rig.drain()),
+    [(true, 20), (true, 20), (false, 21)]
+  );
 }
 
 #[test]
@@ -647,8 +653,16 @@ fn obsolete_polar_layout_frames_cannot_reach_the_new_panel() {
   rig.ask(polar_config(2, 2)); // Late arrival of the old layout.
   rig.ask(polar_sample(1, 3, 3, true, 20));
   let sent = rig.drain();
-  assert_eq!(kinds(&sent), [kind::CONFIG, kind::STATE, kind::PANEL_DATA]);
-  assert_eq!(polar_frames(&sent), [(true, 20)]);
+  assert_eq!(
+    kinds(&sent),
+    [
+      kind::CONFIG,
+      kind::STATE,
+      kind::PANEL_DATA,
+      kind::PANEL_DATA
+    ]
+  );
+  assert_eq!(polar_frames(&sent), [(true, 20), (true, 20)]);
 }
 
 #[test]
@@ -660,7 +674,41 @@ fn polar_rows_overtaking_a_reset_wait_for_it() {
   rig.ask(polar_sample(1, 1, 1, false, 15));
   assert_eq!(kinds(&rig.tick()), [kind::CONFIG, kind::STATE]);
   rig.ask(polar_sample(1, 1, 1, true, 10));
-  assert_eq!(polar_frames(&rig.drain()), [(true, 10), (false, 20)]);
+  assert_eq!(
+    polar_frames(&rig.drain()),
+    [(true, 10), (true, 10), (false, 20)]
+  );
+}
+
+#[test]
+fn a_polar_sample_survives_either_reset_copy_being_lost() {
+  for discard in 0..2 {
+    let mut rig = Rig::connected(vec![]);
+    rig.ask(polar_config(2, 2));
+    rig.ask(state(1));
+    rig.ask(polar_sample(1, 2, 1, true, 10));
+    rig.session.budget = Budget::new(None);
+    rig.session.last_history -= Duration::from_secs(1);
+    let sent = rig.tick();
+    assert_eq!(polar_frames(&sent), [(true, 10)]);
+    rig.say(kind::DEVICE_STATUS, status(2));
+
+    rig.session.budget.bytes_per_sec = 1.0;
+    rig.session.budget.left = 0.0;
+    rig.ask(polar_sample(1, 2, 1, false, 20));
+    rig.ask(polar_sample(1, 2, 1, false, 21));
+    assert!(
+      rig.tick().is_empty(),
+      "following rows cannot overtake the second reset"
+    );
+
+    rig.session.budget = Budget::new(None);
+    let remaining = rig.drain();
+    let mut frames = polar_frames(&sent);
+    frames.extend(polar_frames(&remaining));
+    assert_eq!(frames.remove(discard), (true, 10));
+    assert_eq!(frames, [(true, 10), (false, 21)]);
+  }
 }
 
 #[test]
@@ -669,7 +717,7 @@ fn a_duplicate_polar_reset_does_not_clear_a_live_trail() {
   rig.ask(polar_config(1, 1));
   rig.ask(state(1));
   rig.ask(polar_sample(1, 1, 1, true, 10));
-  assert_eq!(polar_frames(&rig.drain()), [(true, 10)]);
+  assert_eq!(polar_frames(&rig.drain()), [(true, 10), (true, 10)]);
   rig.ask(polar_sample(1, 1, 1, false, 20));
   rig.ask(polar_sample(1, 1, 1, false, 30));
   assert_eq!(polar_frames(&rig.tick()), [(false, 20), (false, 30)]);
@@ -684,7 +732,7 @@ fn a_polar_sample_config_retry_replays_the_reset_and_latest_rows() {
   rig.ask(polar_config(2, 2));
   rig.ask(state(1));
   rig.ask(polar_sample(1, 2, 1, true, 10));
-  assert_eq!(polar_frames(&rig.drain()), [(true, 10)]);
+  assert_eq!(polar_frames(&rig.drain()), [(true, 10), (true, 10)]);
   rig.ask(polar_sample(1, 2, 1, false, 20));
   assert_eq!(polar_frames(&rig.tick()), [(false, 20)]);
   rig.ask(polar_sample(1, 2, 1, false, 15));
@@ -694,9 +742,14 @@ fn a_polar_sample_config_retry_replays_the_reset_and_latest_rows() {
   let resent = rig.drain();
   assert_eq!(
     kinds(&resent),
-    [kind::CONFIG, kind::PANEL_DATA, kind::PANEL_DATA]
+    [
+      kind::CONFIG,
+      kind::PANEL_DATA,
+      kind::PANEL_DATA,
+      kind::PANEL_DATA
+    ]
   );
-  assert_eq!(polar_frames(&resent), [(true, 10), (false, 20)]);
+  assert_eq!(polar_frames(&resent), [(true, 10), (true, 10), (false, 20)]);
 }
 
 #[test]
@@ -709,7 +762,7 @@ fn reversed_polar_layout_changes_keep_only_the_newest_stream_per_slot() {
   assert_eq!(rig.session.polar_streams.len(), 1);
   rig.ask(polar_config(20, 20));
   rig.ask(state(1));
-  assert_eq!(polar_frames(&rig.drain()), [(true, 20)]);
+  assert_eq!(polar_frames(&rig.drain()), [(true, 20), (true, 20)]);
 }
 
 #[test]

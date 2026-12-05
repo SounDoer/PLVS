@@ -352,7 +352,7 @@ struct PolarStream {
   key: PolarStreamKey,
   reset: Option<ciborium::Value>,
   latest: Option<(f64, ciborium::Value)>,
-  reset_sent: bool,
+  reset_copies_sent: u8,
   latest_waiting: bool,
 }
 
@@ -362,13 +362,19 @@ impl PolarStream {
       key,
       reset: None,
       latest: None,
-      reset_sent: false,
+      reset_copies_sent: 0,
       latest_waiting: false,
     }
   }
 
+  /// The firmware clears on every reset. Send two identical copies before releasing any
+  /// following rows, so either copy can be lost without a later reset erasing fresh rows.
+  fn reset_complete(&self) -> bool {
+    self.reset_copies_sent == 2
+  }
+
   fn pending(&self) -> bool {
-    if self.reset_sent {
+    if self.reset_complete() {
       self.latest_waiting
     } else {
       self.reset.is_some()
@@ -376,16 +382,17 @@ impl PolarStream {
   }
 
   fn next(&mut self) -> Option<ciborium::Value> {
-    if !self.reset_sent {
-      self.reset_sent = self.reset.is_some();
-      return self.reset.clone();
+    if !self.reset_complete() {
+      let reset = self.reset.clone()?;
+      self.reset_copies_sent += 1;
+      return Some(reset);
     }
     self.latest_waiting = false;
     self.latest.as_ref().map(|(_, body)| body.clone())
   }
 
   fn replay(&mut self) {
-    self.reset_sent = false;
+    self.reset_copies_sent = 0;
     self.latest_waiting = self.latest.is_some();
   }
 }
@@ -796,7 +803,7 @@ impl Session {
       *stream = PolarStream::new(key);
     }
     let reset = data.get("reset").and_then(serde_json::Value::as_bool) == Some(true);
-    // A stream has one initial reset. Only a Config retry can intentionally replay it.
+    // Retain only the first reset from the frontend. The link owns redundancy and replay.
     if reset && stream.reset.is_some() {
       return true;
     }
@@ -806,7 +813,7 @@ impl Session {
       .and_then(|rows| rows.last())
       .and_then(serde_json::Value::as_f64);
     if !reset && latest_time.is_none() {
-      return !ready || !stream.reset_sent || stream.latest_waiting;
+      return !ready || !stream.reset_complete() || stream.latest_waiting;
     }
     if !reset
       && stream
@@ -828,7 +835,7 @@ impl Session {
     }
     if let Some(time) = latest_time {
       stream.latest = Some((time, body));
-      stream.latest_waiting |= !ready || !stream.reset_sent;
+      stream.latest_waiting |= !ready || !stream.reset_complete();
     }
     stream.latest_waiting
   }
