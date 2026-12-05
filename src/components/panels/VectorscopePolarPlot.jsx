@@ -334,7 +334,7 @@ export function VectorscopePolarStage({
         <div
           {...labelProps}
           className={cn(
-            "pointer-events-none absolute left-1/2 flex -translate-x-1/2 justify-between leading-none",
+            "pointer-events-none absolute left-1/2 flex -translate-x-1/2 select-none justify-between leading-none",
             labelClassName
           )}
           style={{

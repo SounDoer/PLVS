@@ -133,7 +133,7 @@ export function AxisRail({
       ref={interaction?.axisRef ?? railRef}
       {...(interaction?.axisHandlers ?? {})}
       style={{
-        ...(interactive ? { cursor: interaction.cursorStyle } : {}),
+        cursor: interaction?.cursorStyle ?? "default",
         ...style,
         ...(layout.minExtent > 0 ? { [isY ? "minHeight" : "minWidth"]: layout.minExtent } : {}),
       }}
@@ -142,7 +142,7 @@ export function AxisRail({
       data-active={highlighted ? "true" : "false"}
       className={cn(
         CAPTION_TEXT,
-        "relative",
+        "relative select-none",
         interactive && RAIL_HOVER,
         className,
         highlighted && "text-foreground"

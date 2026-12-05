@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it, vi } from "vitest";
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { AxisRail, tickPosition } from "./AxisRail.jsx";
 
 const TICKS = [
@@ -63,7 +63,7 @@ describe("AxisRail", () => {
 
   it("stays inert without an interaction, and wires one up when given", () => {
     const { container: passive } = render(<AxisRail axis="y" ticks={TICKS} />);
-    expect(/** @type {HTMLElement} */ (passive.firstChild).style.cursor).toBe("");
+    expect(/** @type {HTMLElement} */ (passive.firstChild).style.cursor).toBe("default");
 
     const onWheel = vi.fn();
     const { container: live } = render(
@@ -79,6 +79,8 @@ describe("AxisRail", () => {
       />
     );
     expect(/** @type {HTMLElement} */ (live.firstChild).style.cursor).toBe("ns-resize");
+    fireEvent.wheel(labels(live)[0], { deltaY: 10 });
+    expect(onWheel).toHaveBeenCalledOnce();
   });
 
   it("reports highlights driven by either the rail gesture or the plot area", () => {

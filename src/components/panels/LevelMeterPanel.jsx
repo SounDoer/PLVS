@@ -47,7 +47,7 @@ const LEVEL_METER_VALUE_MARKER_POSITION = {
 };
 
 const LEVEL_MARKER_TEXT =
-  "whitespace-nowrap font-[family-name:var(--ui-font-mono)] leading-none tabular-nums";
+  "whitespace-nowrap font-[family-name:var(--ui-font-mono)] leading-none tabular-nums select-none";
 const LEVEL_MARKER_DISPLAY = "text-[length:var(--ui-fs-display)]";
 const LEVEL_MARKER_AXIS = "text-[length:var(--ui-fs-axis)]";
 const HORIZONTAL_MARKER_EDGE_PX = 1;
@@ -83,7 +83,7 @@ function LevelReadout({ text, align, className, size = "display", ...props }) {
       >
         <span
           className={cn(
-            "whitespace-nowrap font-[family-name:var(--ui-font-mono)] leading-none tabular-nums text-[color:var(--ui-text-annotation)]",
+            "cursor-default select-none whitespace-nowrap font-[family-name:var(--ui-font-mono)] leading-none tabular-nums text-[color:var(--ui-text-annotation)]",
             "hidden text-[length:var(--ui-fs-axis)] @min-[3em]/readout-axis:inline-block",
             size === "display" && "@min-[3em]/readout-display:text-[length:var(--ui-fs-display)]"
           )}
@@ -1017,6 +1017,7 @@ function HorizontalLevelMeter({
               data-loudness-status={profileActive ? (status ?? "neutral") : "off"}
               className={cn(
                 "absolute",
+                isPeak && onResetTpMax ? "cursor-pointer" : "cursor-default",
                 LEVEL_MARKER_TEXT,
                 fit?.size === "axis" ? LEVEL_MARKER_AXIS : LEVEL_MARKER_DISPLAY,
                 loudnessMeterMarkerClass(status, profileActive)

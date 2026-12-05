@@ -248,7 +248,7 @@ function SpatialPlot({
       </svg>
       <svg
         ref={labelSvg}
-        className="pointer-events-none absolute inset-0 size-full text-[length:var(--ui-fs-axis)]"
+        className="pointer-events-none absolute inset-0 size-full select-none text-[length:var(--ui-fs-axis)]"
         aria-hidden="true"
       >
         {energyCenters &&

@@ -66,7 +66,7 @@ export function VectorscopeLissajousGrid({
         <div
           {...labelProps}
           className={cn(
-            "pointer-events-none absolute inset-x-0 top-0 z-[2] flex justify-between leading-none",
+            "pointer-events-none absolute inset-x-0 top-0 z-[2] flex select-none justify-between leading-none",
             labelClassName
           )}
           style={{ fontSize: labelSize }}
