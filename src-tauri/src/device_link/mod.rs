@@ -25,7 +25,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
 pub use link::LinkEvent;
-use link::{Candidate, Command, Sink};
+use link::{Candidate, Command, PortOpening, Sink};
 pub use message::Outgoing;
 
 pub const EVENT: &str = "device-link";
@@ -33,6 +33,7 @@ pub const EVENT: &str = "device-link";
 struct Running {
   commands: Sender<Command>,
   thread: JoinHandle<()>,
+  port_opening: Arc<PortOpening>,
   /// The chosen display's USB serial number; `None` takes the only possible display.
   display_id: Option<String>,
 }
@@ -136,6 +137,7 @@ pub fn device_link_displays() -> Result<Vec<Candidate>, String> {
 
 fn stop(state: &DeviceLinkState, running: &mut Option<Running>) {
   if let Some(current) = running.take() {
+    current.port_opening.cancel();
     let _ = current.commands.send(Command::Stop);
   }
   if let Ok(mut status) = state.status.current.lock() {
@@ -195,13 +197,16 @@ pub fn device_link_start(
     run,
   });
   let serial = display_id.clone();
+  let port_opening = Arc::new(PortOpening::default());
+  let worker_opening = Arc::clone(&port_opening);
   let thread = std::thread::Builder::new()
     .name("device-link".into())
-    .spawn(move || link::run(serial, host, receiver, sink))
+    .spawn(move || link::run(serial, host, receiver, sink, &worker_opening))
     .map_err(|e| format!("cannot start the device link: {e}"))?;
   *running = Some(Running {
     commands,
     thread,
+    port_opening,
     display_id,
   });
   Ok(())

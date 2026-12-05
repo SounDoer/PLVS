@@ -473,6 +473,7 @@ mod tests {
         "PLVS Firmware Test".into(),
         receiver,
         Box::new(sink),
+        &super::super::link::PortOpening::default(),
       );
     });
     let checked = async {

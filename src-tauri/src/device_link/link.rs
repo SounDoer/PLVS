@@ -9,6 +9,7 @@
 use std::collections::VecDeque;
 use std::io::{ErrorKind, Read, Write};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -217,6 +218,29 @@ fn find_port(serial: Option<&str>) -> Result<Port, (SearchCode, String)> {
     candidates().map_err(|reason| (SearchCode::ListFailed, reason))?,
     serial,
   )
+}
+
+/// Serializes cancellation with claiming the port. Enumeration stays outside the lock so it
+/// cannot hold up a stop. A cancelled worker can no longer open a port it found earlier.
+#[derive(Default)]
+pub(super) struct PortOpening {
+  cancelled: Mutex<bool>,
+}
+
+impl PortOpening {
+  pub(super) fn cancel(&self) {
+    if let Ok(mut cancelled) = self.cancelled.lock() {
+      *cancelled = true;
+    }
+  }
+
+  fn claim<T>(&self, open: impl FnOnce() -> T) -> Option<T> {
+    let cancelled = self.cancelled.lock().ok()?;
+    if *cancelled {
+      return None;
+    }
+    Some(open())
+  }
 }
 
 fn open_port(name: &str) -> serialport::Result<Box<dyn serialport::SerialPort>> {
@@ -952,11 +976,12 @@ impl<T> Drop for OnTime<T> {
   fn drop(&mut self) {}
 }
 
-pub fn run(
+pub(super) fn run(
   mut serial: Option<String>,
   host: String,
   commands: Receiver<Command>,
   sink: Box<dyn Sink>,
+  port_opening: &PortOpening,
 ) {
   let recorder = Recorder::from_env();
   loop {
@@ -970,7 +995,16 @@ pub fn run(
         continue;
       }
     };
-    let mut handle = match open_port(&port.name) {
+    let Some(opened) = port_opening.claim(|| {
+      let mut handle = open_port(&port.name)?;
+      // Opening raises both lines. DTR low with RTS high resets the ESP32-S3, so lower RTS first.
+      let _ = handle.write_request_to_send(false);
+      let _ = handle.write_data_terminal_ready(false);
+      Ok(handle)
+    }) else {
+      return;
+    };
+    let handle = match opened {
       Ok(handle) => handle,
       Err(e) => {
         sink.emit(LinkEvent::Searching {
@@ -983,10 +1017,6 @@ pub fn run(
         continue;
       }
     };
-    // Opening raises both lines. DTR low with RTS high resets the ESP32-S3, so RTS goes low first:
-    // the display keeps running, and what it shows.
-    let _ = handle.write_request_to_send(false);
-    let _ = handle.write_data_terminal_ready(false);
     recorder.add("opened", json!({}));
     sink.emit(LinkEvent::Opened {
       port: port.name.clone(),

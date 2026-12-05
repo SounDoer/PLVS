@@ -8,6 +8,29 @@ use ciborium::Value;
 use super::super::message::{field, int, int_map, uint, Envelope};
 use super::*;
 
+#[test]
+fn cancelled_worker_cannot_open_a_port_after_enumeration() {
+  let port_opening = PortOpening::default();
+  let (enumerating, enumerated) = mpsc::channel();
+  let (finish, finish_enumeration) = mpsc::channel();
+  std::thread::scope(|scope| {
+    let port_opening = &port_opening;
+    let worker = scope.spawn(move || {
+      enumerating.send(()).unwrap();
+      finish_enumeration.recv().unwrap();
+      port_opening.claim(|| panic!("Cancelled worker opened its old port"))
+    });
+    enumerated.recv().unwrap();
+    port_opening.cancel();
+    finish.send(()).unwrap();
+    assert_eq!(worker.join().unwrap(), None::<()>);
+  });
+  assert_eq!(
+    PortOpening::default().claim(|| "new port"),
+    Some("new port")
+  );
+}
+
 #[derive(Default)]
 struct Cable {
   to_host: VecDeque<u8>,
