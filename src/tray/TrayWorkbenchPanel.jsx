@@ -163,7 +163,7 @@ function TrayRows({
         return (
           <li key={item.key}>
             <MenuRow
-              className={cn(ROW, (!picker || expanded) && "font-medium")}
+              className={cn(ROW, !picker && "font-medium")}
               data-tray-menu-key={item.key}
               aria-controls={picker ? (expanded ? "tray-workbench-picker" : undefined) : id}
               aria-expanded={expanded}

@@ -118,8 +118,9 @@ On Windows and macOS, click a Workbench to expand or collapse its controls in pl
 points down when collapsed and up when expanded. On macOS, the menu stays beneath the Tray icon
 on the display where you opened it. On Windows, the menu opens beside a side-mounted taskbar.
 Pause over **Source**, **Loudness Profile** or
-**Preset** to open its side menu, or click to open it immediately. The side menu stays open as you
-move into it and closes after a short delay when you move away. All three side menus size to their
+**Preset** to open its side menu, or click to open it immediately. A brighter arrow marks the open
+side menu. The side menu stays open as you move into it and closes after a short delay when you
+move away. All three side menus size to their
 visible items, with the same minimum width and the compact width for the selected Interface Size
 as their upper limit. Expanding or collapsing a Source group can change its side menu's width.
 The fitted width includes room for a scrollbar when the list scrolls. When the side column is too
