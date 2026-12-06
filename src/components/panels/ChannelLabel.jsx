@@ -1,4 +1,6 @@
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { useHoverTip } from "../HoverTip.jsx";
+import { useAxisRailWidthReport, widestLabel } from "@/lib/axisRailWidth.js";
 import { cn } from "@/lib/utils";
 
 const ANNOTATION =
@@ -42,12 +44,39 @@ export function ChannelLabel({ text, className, ...props }) {
 
 /**
  * Measure text even when the visible rail is clipped or collapsed.
- * @param {{ names: string[], probesRef?: import("react").Ref<HTMLDivElement> }} props
+ * @param {{ names: string[], probesRef?: import("react").Ref<HTMLDivElement>, sizesRail?: boolean }} props
+ *   `sizesRail`: the names sit in the shared `--ui-chart-y-axis-rail-w` column, which the widest
+ *   one then widens for the whole window.
  */
-export function ChannelLabelProbes({ names, probesRef }) {
+export function ChannelLabelProbes({ names, probesRef, sizesRail = false }) {
+  const ownRef = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const railWidth = useAxisRailWidthReport();
+  const namesKey = JSON.stringify(names);
+  useLayoutEffect(() => {
+    const probes = ownRef.current;
+    if (!sizesRail || !probes) {
+      railWidth.withdraw();
+      return undefined;
+    }
+    const full = [...probes.querySelectorAll("[data-channel-label-full]")];
+    const measure = () => railWidth.report(widestLabel(full));
+    measure();
+    if (typeof ResizeObserver !== "function") return undefined;
+    const observer = new ResizeObserver(measure);
+    for (const probe of full) observer.observe(probe);
+    return () => observer.disconnect();
+  }, [sizesRail, namesKey, railWidth]);
+  const setRef = useCallback(
+    (node) => {
+      ownRef.current = node;
+      if (typeof probesRef === "function") probesRef(node);
+      else if (probesRef) probesRef.current = node;
+    },
+    [probesRef]
+  );
   return (
     <div
-      ref={probesRef}
+      ref={setRef}
       aria-hidden="true"
       className="pointer-events-none invisible absolute inset-0 overflow-hidden"
     >

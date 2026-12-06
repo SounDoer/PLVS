@@ -99,7 +99,7 @@ function LevelReadout({ text, align, className, size = "display", ...props }) {
 const LEVEL_READOUT_END = "absolute inset-x-0 top-[var(--ui-chart-inset-top)]";
 const LEVEL_READOUT_END_REVERSED = "absolute inset-x-0 bottom-[var(--ui-chart-inset-bottom)]";
 
-function ChannelLayoutProbes({ probesRef, names }) {
+function ChannelLayoutProbes({ probesRef, names, sizesRail = false }) {
   return (
     <div
       ref={probesRef}
@@ -110,7 +110,7 @@ function ChannelLayoutProbes({ probesRef, names }) {
       <span className="block w-[var(--ui-chart-y-axis-rail-w)]" />
       <span className="block h-[var(--ui-fs-axis)]" />
       <span className="block h-[var(--ui-fs-display)]" />
-      <ChannelLabelProbes names={names} />
+      <ChannelLabelProbes names={names} sizesRail={sizesRail} />
     </div>
   );
 }
@@ -612,6 +612,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
               inset
               data-level-meter-y-axis
               scaleProps={{ "data-level-meter-y-axis-scale": true, ref: levelMeterTrackRef }}
+              sizesRail={yAxisWidthClass === W_PEAK_TICKS}
               className={cn(yAxisWidthClass, "min-h-0 h-full shrink-0 overflow-visible text-right")}
               style={verticalAxisStyle}
               interaction={showAxes ? levelMeterYAxis : undefined}
@@ -734,6 +735,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
             inset
             data-level-meter-y-axis
             scaleProps={{ "data-level-meter-y-axis-scale": true, ref: levelMeterTrackRef }}
+            sizesRail={peakYAxisWidthClass === W_PEAK_TICKS}
             className={cn(
               peakYAxisWidthClass,
               "min-h-0 h-full shrink-0 overflow-visible text-right"
@@ -929,7 +931,7 @@ function HorizontalLevelMeter({
         className
       )}
     >
-      <ChannelLayoutProbes probesRef={probesRef} names={names} />
+      <ChannelLayoutProbes probesRef={probesRef} names={names} sizesRail={showAxes} />
       <div
         ref={barsRef}
         data-level-meter-horizontal-rows

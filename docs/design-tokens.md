@@ -139,7 +139,7 @@ Fixed widths in `px` or `rem` stay constant as Interface Size increases the type
 | Column holding a known label | `w-[calc(<label>em + <padding>rem)]` — the em share covers the text and any icon, the rem share the padding and gaps                                  |
 | Numeric field                | `w-[7ch]` — `ch` follows the font                                                                                                                     |
 | Column holding a short unit  | `w-[3.2em]`                                                                                                                                           |
-| Chart axis rail              | `max(<px floor>, calc(var(--ui-fs-axis) * <ratio>))`, as `--ui-chart-y-axis-rail-w` already does                                                      |
+| Chart axis rail              | `--ui-chart-y-axis-rail-w`, sized by its widest label (see Panel → Chart); other rails `max(<px floor>, calc(var(--ui-fs-axis) * <ratio>))`           |
 | Floating editor panel        | `--ui-editor-w`, set by Interface Size; `--ui-editor-height-cap` (600px) and `--ui-editor-max-h` (at most 80vh) share the Theme/Profile height policy |
 
 Use [Control Height](#control-height) for fixed-height rows and controls.
@@ -698,8 +698,15 @@ so the two bars match although the footer holds only a line of status text.
 --ui-chart-axis-gap      0.25rem  Gap between axis label column and chart area
 --ui-chart-hud-inset     0.25rem  Inset for floating HUD / tooltip boxes
 --ui-chart-x-axis-row-h      max(0.8rem, axis * 1.15)  Height of the x-axis label row
---ui-chart-y-axis-rail-w     max(20px, axis * 1.65)    Width of the y-axis label rail
+--ui-chart-y-axis-rail-w     widest label, else max(20px, axis * 1.65)  Width of the y-axis label rail
 ```
+
+`--ui-chart-y-axis-rail-w` is the window's widest y label: every rail in that column (value axes,
+and channel names down the left) reports its widest label through `src/lib/axisRailWidth.js`,
+which sets `--ui-chart-y-axis-rail-content`. Labels are measured as a set, hidden ones included,
+so the width does not follow which labels fit the current height. Time rails do not report.
+Until a rail has reported, the token is the preference width. Opt a new rail into the column with
+`AxisRail`'s `sizesRail` or `ChannelLabelProbes`'s `sizesRail`; never set the width locally.
 
 #### Panel → Module Spacing
 

@@ -504,7 +504,9 @@ function WaveformPanelContent({
         )}
         style={{ marginLeft: vertical && showAxes ? WAVEFORM_CHART_LEFT : undefined }}
       >
-        {showAxes && <ChannelLabelProbes names={labels} probesRef={labelProbesRef} />}
+        {showAxes && (
+          <ChannelLabelProbes names={labels} probesRef={labelProbesRef} sizesRail={!vertical} />
+        )}
         {Array.from({ length: effectiveChannels }, (_, ch) => (
           <WaveformLane
             key={ch}

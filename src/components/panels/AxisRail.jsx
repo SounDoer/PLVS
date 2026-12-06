@@ -3,6 +3,7 @@ import { CAPTION_TEXT } from "@/lib/shellLayout";
 import { axisLabelClass } from "@/lib/axisLabelClasses.js";
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { axisTickPosition, layoutAxisLabels } from "../../lib/axisLabelLayout.js";
+import { useAxisRailWidthReport, widestLabel } from "../../lib/axisRailWidth.js";
 
 const RAIL_HOVER = "hover:bg-ui-hover";
 
@@ -23,16 +24,21 @@ const SCALE_INSET = "top-[var(--ui-chart-inset-top)] bottom-[var(--ui-chart-inse
  */
 export const tickPosition = axisTickPosition;
 
-function useAxisLabels(axis, ticks, policy, referenceKey) {
+function useAxisLabels(axis, ticks, policy, referenceKey, sizesRail) {
+  const railWidth = useAxisRailWidthReport();
+  const reportsWidth = axis === "y" && sizesRail;
   const [track, setTrack] = useState(null);
   const [layout, setLayout] = useState({ hidden: [], minExtent: 0 });
   // Meter frames change marker opacity, but not the tick geometry. Do not remeasure on each frame.
   const key = JSON.stringify(ticks.map(({ key, frac, label }) => [key, frac, String(label)]));
   const descriptors = useMemo(() => JSON.parse(key), [key]);
   useLayoutEffect(() => {
+    if (!reportsWidth) railWidth.withdraw();
     if (!track) return undefined;
     const labels = [...track.querySelectorAll("[data-axis-tick]")];
     const measure = () => {
+      // Every label, hidden ones included: the rail's width must not follow which fit this height.
+      if (reportsWidth) railWidth.report(widestLabel(labels));
       const rect = track.getBoundingClientRect();
       const trackStyle = getComputedStyle(track);
       const measured = descriptors.map(([key, frac], index) => {
@@ -72,7 +78,7 @@ function useAxisLabels(axis, ticks, policy, referenceKey) {
       observer?.disconnect();
       document.fonts?.removeEventListener("loadingdone", measure);
     };
-  }, [track, axis, descriptors, policy, referenceKey]);
+  }, [track, axis, descriptors, policy, referenceKey, reportsWidth, railWidth]);
   return { trackRef: setTrack, hidden: new Set(layout.hidden), minExtent: layout.minExtent };
 }
 
@@ -98,6 +104,9 @@ function useAxisLabels(axis, ticks, policy, referenceKey) {
  *   layout hooks off it.
  * @param {"range"|"time"|"fixed"} [props.labelPolicy] Semantic label-selection policy.
  * @param {string|number} [props.referenceKey] Optional reference tick that outranks endpoints.
+ * @param {boolean} [props.sizesRail] A y rail in the shared `--ui-chart-y-axis-rail-w` column:
+ *   its widest label widens that column for the whole window. Time rails leave it off, as their
+ *   labels change while the history moves.
  */
 export function AxisRail({
   axis,
@@ -111,13 +120,14 @@ export function AxisRail({
   scaleProps,
   labelPolicy = "range",
   referenceKey,
+  sizesRail = false,
   children,
   ...rest
 }) {
   const isY = axis === "y";
   const interactive = Boolean(interaction);
   const highlighted = (interaction?.isActive ?? false) || active;
-  const layout = useAxisLabels(axis, ticks, labelPolicy, referenceKey);
+  const layout = useAxisLabels(axis, ticks, labelPolicy, referenceKey, sizesRail);
   const setTrackRef = layout.trackRef;
   const suppliedTrackRef = scaleProps?.ref;
   const trackRef = useCallback(

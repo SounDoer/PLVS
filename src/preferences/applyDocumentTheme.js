@@ -1,5 +1,6 @@
 import { themeRuntime } from "../theme/themeRuntime.js";
 import { UI_PREFERENCES } from "./data.js";
+import { AXIS_RAIL_CONTENT_VAR } from "../lib/axisRailWidth.js";
 
 /**
  * @param {string} name
@@ -54,7 +55,8 @@ export function applyLayoutToDocument(prefs = UI_PREFERENCES) {
 
   setCssVar(
     "--ui-chart-y-axis-rail-w",
-    `max(${widthsPx.yAxisRailMin}px, calc(var(--ui-fs-axis) * 1.65))`
+    // Until a rail reports its widest label (src/lib/axisRailWidth.js), the preference width.
+    `var(${AXIS_RAIL_CONTENT_VAR}, max(${widthsPx.yAxisRailMin}px, calc(var(--ui-fs-axis) * 1.65)))`
   );
 
   setCssVar("--ui-splitter-bar-thickness", `${splitters.barThicknessPx}px`);

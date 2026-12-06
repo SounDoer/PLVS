@@ -484,6 +484,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
                   : undefined
               }
               className={cn(W_SPECTRUM_Y_AXIS, "min-h-0 shrink-0")}
+              sizesRail
               interaction={yViewport ? editableYAxis : undefined}
               railRef={passiveYAxis.axisRef}
               ticks={yAxisTicks}

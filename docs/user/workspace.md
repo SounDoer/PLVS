@@ -161,6 +161,10 @@ switches default to Off in Workspace. Dock has no Panel Headers and offers only 
 defaulting to Off. Each surface remembers its annotation choice; switching surfaces does not copy
 or reset it. Hidden labels give their space back to the plot.
 
+The label column on the left of the charts is as wide as the widest label any chart in the window
+shows there: channel names such as LFE, dB, LUFS and frequency values. Every chart shares that
+width, so plots keep one left edge. Time labels, which change as history moves, do not widen it.
+
 ## Axis Labels
 
 Axis labels use the same collision rules in the workspace and Dock. Labels are measured at the

@@ -1,6 +1,6 @@
 const AXIS_LABEL_BASE = {
   x: "absolute top-0 whitespace-nowrap",
-  y: "absolute right-0 leading-none",
+  y: "absolute right-0 whitespace-nowrap leading-none",
 };
 
 const AXIS_LABEL_POSITION = {

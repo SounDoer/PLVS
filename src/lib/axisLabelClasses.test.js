@@ -11,14 +11,20 @@ describe("axisLabelClass", () => {
   });
 
   it("keeps y-axis endpoint labels inside the chart bounds", () => {
-    expect(axisLabelClass("y", "start")).toBe("absolute right-0 leading-none top-0");
-    expect(axisLabelClass("y", "middle")).toBe("absolute right-0 leading-none -translate-y-1/2");
-    expect(axisLabelClass("y", "end")).toBe("absolute right-0 leading-none bottom-0");
+    expect(axisLabelClass("y", "start")).toBe(
+      "absolute right-0 whitespace-nowrap leading-none top-0"
+    );
+    expect(axisLabelClass("y", "middle")).toBe(
+      "absolute right-0 whitespace-nowrap leading-none -translate-y-1/2"
+    );
+    expect(axisLabelClass("y", "end")).toBe(
+      "absolute right-0 whitespace-nowrap leading-none bottom-0"
+    );
   });
 
   it("appends caller-specific classes", () => {
     expect(axisLabelClass("y", "start", "font-semibold")).toBe(
-      "absolute right-0 leading-none top-0 font-semibold"
+      "absolute right-0 whitespace-nowrap leading-none top-0 font-semibold"
     );
   });
 });

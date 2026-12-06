@@ -92,8 +92,8 @@ Readouts use a smaller size in narrow bars and hide where even that does not fit
 Each panel saves its own choice. The meter reduces spacing and bar thickness in small panels to
 keep channels visible together. When the bottom row is visible, every channel keeps its label cell.
 Clipped names end in an ellipsis, and hovering over a cell reveals the full name. When names run
-down the left, the meter keeps an evenly spaced subset as rows get too close. Long names still
-truncate to the width of the column. The label row or column collapses when it can no longer show
+down the left, the meter keeps an evenly spaced subset as rows get too close. The left column is
+as wide as the longest channel name, so names there show in full. The label row or column collapses when it can no longer show
 at least the start of the mono label, both stereo labels, or at least three labels covering half
 the channels in wider layouts. The bars use that space until the labels fit again. Views **Hide Axes & Labels**
 controls this rail together with numeric axes in Workspace and Dock. Momentary and Short-term use

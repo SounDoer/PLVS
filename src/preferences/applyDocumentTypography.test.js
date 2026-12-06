@@ -28,7 +28,8 @@ const ICON_VARS = {
 };
 
 const CHART_AXIS_ROW_HEIGHT = "max(0.8rem, calc(var(--ui-fs-axis) * 1.15))";
-const CHART_Y_AXIS_RAIL_WIDTH = "max(20px, calc(var(--ui-fs-axis) * 1.65))";
+const CHART_Y_AXIS_RAIL_WIDTH =
+  "var(--ui-chart-y-axis-rail-content, max(20px, calc(var(--ui-fs-axis) * 1.65)))";
 const DRAWER_WIDTH_VAR = "--ui-drawer-w";
 const STEREO_MAP_STROKE_WIDTH_VAR = "--ui-stereo-map-stroke-width";
 

@@ -880,6 +880,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
               axis="y"
               inset
               className={cn(W_SPECTRUM_Y_AXIS, "min-h-0 shrink-0")}
+              sizesRail
               interaction={spectrumYAxis}
               active={chartAxisActive.y}
               ticks={spectrumYAxisTicks}
