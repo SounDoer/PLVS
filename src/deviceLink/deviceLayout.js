@@ -163,6 +163,15 @@ export function buildDeviceLayout({
 }
 
 /**
+ * What a translated layout sends to the display, as one comparable string. Only pinned panels make
+ * the ratios depend on the window's size, so a resize changes this only when they do.
+ * @param {ReturnType<typeof buildDeviceLayout>} result
+ */
+export function deviceLayoutSignature(result) {
+  return JSON.stringify(result);
+}
+
+/**
  * Each panel's frame on the display, by the display's own layout rule (`layoutNode`): a split
  * shares its length along its direction, less the gaps, by ratio, and passes its other length to
  * every child.

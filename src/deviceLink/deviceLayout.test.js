@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildDeviceLayout, deviceFrameSizes, resolveSplitPixels } from "./deviceLayout.js";
+import {
+  buildDeviceLayout,
+  deviceFrameSizes,
+  deviceLayoutSignature,
+  resolveSplitPixels,
+} from "./deviceLayout.js";
 
 const title = (moduleId) => ({ levelMeter: "Level Meter", stats: "Stats" })[moduleId] ?? moduleId;
 const leaf = (...tabs) => ({ type: "leaf", tabs, activeTab: tabs[0] });
@@ -145,6 +150,32 @@ describe("buildDeviceLayout", () => {
       undefined,
       "This display shows up to 1 Waveform panels",
     ]);
+  });
+});
+
+describe("deviceLayoutSignature", () => {
+  const atWidth = (state, width) =>
+    deviceLayoutSignature(
+      buildDeviceLayout({ state, width, height: 600, dividerPx: 0, moduleTitle: title })
+    );
+  const state = (pinnedPanelsById) => ({
+    tree: split("h", [leaf("a"), leaf("b")], [0.5, 0.5]),
+    panelsById: panels([
+      ["a", "levelMeter"],
+      ["b", "stats"],
+    ]),
+    pinnedPanelsById,
+  });
+
+  it("changes with the window's width when a pinned panel holds its pixels", () => {
+    const pinned = state({ a: { width: 200 } });
+    // 200 px is a fifth of 1000 px but a quarter of 800 px.
+    expect(atWidth(pinned, 1000)).not.toBe(atWidth(pinned, 800));
+    expect(atWidth(pinned, 1000)).toBe(atWidth(pinned, 1000));
+  });
+
+  it("stays the same across widths when every split is a fraction", () => {
+    expect(atWidth(state({}), 1000)).toBe(atWidth(state({}), 800));
   });
 });
 

@@ -23,7 +23,7 @@ import {
   displayFromHello,
   displayWithAxes,
 } from "./deviceDisplay.js";
-import { buildDeviceLayout, deviceFrameSizes } from "./deviceLayout.js";
+import { buildDeviceLayout, deviceFrameSizes, deviceLayoutSignature } from "./deviceLayout.js";
 import { isTauri } from "../ipc/env.js";
 import {
   ownWorkspaceId,
@@ -180,6 +180,8 @@ export function DeviceLinkBridge() {
   const receiveLinkEventRef = useRef(null);
   const linkEventRevisionRef = useRef(0);
   const configRevisionRef = useRef(0);
+  /** The layout in the Config last sent (`deviceLayoutSignature`). */
+  const sentLayoutRef = useRef(/** @type {string | null} */ (null));
   const lastMeasureAtRef = useRef(0);
   const generationRef = useRef({ key: null, value: 1 });
   // Loudness history sent so far: of which generation, up to which row.
@@ -359,14 +361,10 @@ export function DeviceLinkBridge() {
     }
   };
 
-  const sendConfig = () => {
-    if (!live()) return;
-    const now = latest.current;
-    configRevisionRef.current += 1;
-    displayRef.current = displayWithAxes(helloDisplayRef.current, now.axes);
+  // Proportions are computed in the current window's pixel space, where pinned panels live.
+  const resolveLayout = (now) => {
     const remPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    // Proportions are computed in the current window's pixel space, where pinned panels live.
-    const layout = buildDeviceLayout({
+    return buildDeviceLayout({
       state: now.workspace,
       width: window.innerWidth,
       height: window.innerHeight,
@@ -375,6 +373,15 @@ export function DeviceLinkBridge() {
       modulePanels: displayRef.current.modulePanels,
       moduleTitle,
     });
+  };
+
+  const sendConfig = () => {
+    if (!live()) return;
+    const now = latest.current;
+    configRevisionRef.current += 1;
+    displayRef.current = displayWithAxes(helloDisplayRef.current, now.axes);
+    const layout = resolveLayout(now);
+    sentLayoutRef.current = deviceLayoutSignature(layout);
     // The panels that take content: not those the display cannot draw.
     layoutPanelsRef.current =
       "error" in layout ? [] : layout.panels.filter((panel) => !panel.message);
@@ -934,6 +941,28 @@ export function DeviceLinkBridge() {
     axisTicksVersion,
     axes,
   ]);
+
+  // A window resize changes no workspace state, but it moves the share of a pinned panel. Once the
+  // resize settles, send a Config if the display's layout is no longer the one last sent.
+  useEffect(() => {
+    let timer = null;
+    const settle = () => {
+      timer = null;
+      if (!live()) return;
+      if (deviceLayoutSignature(resolveLayout(latest.current)) !== sentLayoutRef.current)
+        sendConfig();
+    };
+    const onResize = () => {
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(settle, CONFIG_DELAY_MS);
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      if (timer !== null) clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the senders read `latest` and refs.
+  }, []);
 
   // One Measure per displayed frame, at most about 60 a second, and any new history rows.
   useEffect(() => {
