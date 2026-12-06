@@ -310,12 +310,25 @@ fn an_unadopted_hello_never_authorizes_serial_reopen() {
     rig.events().as_slice(),
     [LinkEvent::Connected { trial_id: Some(id), .. }] if id == "switch-1"
   ));
-  rig.session.trial_adoption_deadline = Some(Instant::now());
-  assert!(rig.session.tick(&rig.received, &rig.events).is_err());
-  assert!(!trial.allow_retry());
+  rig.cable.lock().unwrap().unplugged = true;
+  assert!(matches!(
+    rig.session.run(&rig.received, &rig.events),
+    End::TrialFailed(_)
+  ));
   assert!(!trial
     .adopt(|| panic!("a failed trial must not save"))
     .unwrap());
+}
+
+#[test]
+fn a_queued_adoption_cannot_commit_after_its_deadline_even_before_the_worker_resumes() {
+  let trial = Trial::new("switch-1".into());
+  trial.arm_adoption_deadline(Instant::now() - DEVICE_TIMEOUT);
+  assert!(!trial
+    .adopt(|| panic!("expired trials must not save"))
+    .unwrap());
+  assert!(trial.expire(Instant::now()));
+  assert!(!trial.allow_retry());
 }
 
 #[test]

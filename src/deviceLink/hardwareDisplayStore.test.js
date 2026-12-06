@@ -1,14 +1,15 @@
 /** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { settingsStore } from "../persistence/index.js";
+import * as persistence from "../persistence/index.js";
 import {
   readHardwareDisplay,
   rememberDisplayModel,
   rememberDisplayTrial,
+  startHardwareDisplayTrial,
   updateHardwareDisplay,
 } from "./hardwareDisplayStore.js";
 
-import { adoptDeviceLinkTrial } from "../ipc/deviceLink.js";
+import { adoptDeviceLinkTrial, startDeviceLink } from "../ipc/deviceLink.js";
 
 vi.mock("../ipc/deviceLink.js", () => ({
   adoptDeviceLinkTrial: vi.fn(),
@@ -18,7 +19,7 @@ vi.mock("../ipc/deviceLink.js", () => ({
 describe("Hardware Display store", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    settingsStore.reset();
+    persistence.settingsStore.reset();
   });
 
   it("remembers the model only after the selected display connects", () => {
@@ -52,6 +53,23 @@ describe("Hardware Display store", () => {
     expect(adoptDeviceLinkTrial).toHaveBeenCalledExactlyOnceWith("new", 72);
   });
 
+  it("lets native verification arbitrate after an unrelated flush conflict", async () => {
+    const flush = vi
+      .spyOn(persistence, "flushPersistence")
+      .mockRejectedValue(new Error("Unrelated Library conflict"));
+    try {
+      updateHardwareDisplay({ enabled: true }, "new");
+      await startHardwareDisplayTrial("new");
+      expect(startDeviceLink).toHaveBeenCalledExactlyOnceWith(null, "new");
+      vi.mocked(adoptDeviceLinkTrial).mockResolvedValue(false);
+      expect(await rememberDisplayTrial("new", 73)).toBe(false);
+      expect(adoptDeviceLinkTrial).toHaveBeenCalledExactlyOnceWith("new", 73);
+      expect(readHardwareDisplay().displayId).toBeNull();
+    } finally {
+      flush.mockRestore();
+    }
+  });
+
   it("invalidates a pending Hello when the device or driving Workbench changes", async () => {
     updateHardwareDisplay({ enabled: true }, "first");
     updateHardwareDisplay({ displayId: "manual" });
@@ -66,7 +84,7 @@ describe("Hardware Display store", () => {
   it("forgets the model when another display is chosen, and tells subscribers", () => {
     updateHardwareDisplay({ enabled: true, displayId: "94:A9", displayModel: "m" });
     let heard = 0;
-    const stop = settingsStore.subscribe(() => {
+    const stop = persistence.settingsStore.subscribe(() => {
       heard += 1;
     });
     updateHardwareDisplay({ displayId: "12:34" });

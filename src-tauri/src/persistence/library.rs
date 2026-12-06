@@ -722,6 +722,22 @@ impl LibraryRepository {
     Self::query_global_preference(&connection, key)
   }
 
+  /// Keep a peer from replacing a preference between an authorization check and its action.
+  /// The callback must be synchronous and must not write to the Library.
+  pub(crate) fn with_locked_global_preference<T>(
+    &self,
+    key: &str,
+    action: impl FnOnce(Option<GlobalPreference>) -> T,
+  ) -> Result<T, LibraryError> {
+    let mut connection = self.connection()?;
+    let transaction = connection
+      .transaction_with_behavior(TransactionBehavior::Immediate)
+      .map_err(map_sqlite_error)?;
+    let result = action(Self::query_global_preference(&transaction, key)?);
+    transaction.commit().map_err(map_sqlite_error)?;
+    Ok(result)
+  }
+
   fn query_global_preference(
     connection: &Connection,
     key: &str,

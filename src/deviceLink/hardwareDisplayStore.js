@@ -36,7 +36,9 @@ export function updateHardwareDisplay(patch, explicitTrial) {
 
 /** Wait for the explicit enable to reach the shared settings before permitting any port open. */
 export async function startHardwareDisplayTrial(trialId) {
-  await flushPersistence();
+  // An unrelated domain may fail after the shared display preference has been saved.
+  // Native code checks the authoritative trial before either opening or adopting it.
+  await flushPersistence().catch(() => {});
   if (readHardwareDisplay().trialId === trialId) await startDeviceLink(null, trialId);
 }
 
@@ -53,9 +55,9 @@ export function rememberDisplayModel(hello) {
  * the active serial session and shared preference revision before saving the device. */
 export async function rememberDisplayTrial(trialId, connectionId) {
   if (readHardwareDisplay().trialId !== trialId) return false;
-  await flushPersistence();
+  await flushPersistence().catch(() => {});
   if (readHardwareDisplay().trialId !== trialId) return false;
   const adopted = await adoptDeviceLinkTrial(trialId, connectionId);
-  if (adopted) void refreshSharedPersistence();
+  if (adopted) await refreshSharedPersistence();
   return adopted;
 }

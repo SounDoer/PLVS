@@ -125,7 +125,7 @@ pub enum LinkEvent {
 
 #[derive(PartialEq, Eq)]
 enum TrialPhase {
-  Pending,
+  Pending { deadline: Option<Instant> },
   Adopted,
   Failed,
 }
@@ -141,7 +141,7 @@ impl Trial {
   pub(super) fn new(id: String) -> Self {
     Self {
       id,
-      phase: Mutex::new(TrialPhase::Pending),
+      phase: Mutex::new(TrialPhase::Pending { deadline: None }),
     }
   }
 
@@ -149,12 +149,40 @@ impl Trial {
     self
       .phase
       .lock()
-      .is_ok_and(|phase| *phase == TrialPhase::Pending)
+      .is_ok_and(|phase| matches!(*phase, TrialPhase::Pending { .. }))
+  }
+
+  fn arm_adoption_deadline(&self, now: Instant) {
+    if let Ok(mut phase) = self.phase.lock() {
+      if let TrialPhase::Pending { deadline } = &mut *phase {
+        deadline.get_or_insert(now + DEVICE_TIMEOUT);
+      }
+    }
+  }
+
+  fn expire(&self, now: Instant) -> bool {
+    let Ok(mut phase) = self.phase.lock() else {
+      return true;
+    };
+    if matches!(*phase, TrialPhase::Pending { deadline: Some(deadline) } if now >= deadline) {
+      *phase = TrialPhase::Failed;
+    }
+    *phase == TrialPhase::Failed
   }
 
   pub(super) fn adopt(&self, save: impl FnOnce() -> Result<bool, String>) -> Result<bool, String> {
     let mut phase = self.phase.lock().map_err(|error| error.to_string())?;
-    if *phase != TrialPhase::Pending || !save()? {
+    let TrialPhase::Pending {
+      deadline: Some(deadline),
+    } = *phase
+    else {
+      return Ok(false);
+    };
+    if Instant::now() >= deadline {
+      *phase = TrialPhase::Failed;
+      return Ok(false);
+    }
+    if !save()? {
       return Ok(false);
     }
     *phase = TrialPhase::Adopted;
@@ -195,7 +223,7 @@ pub enum SearchCode {
 }
 
 pub(super) struct Port {
-  name: String,
+  pub(super) name: String,
   pub(super) serial: String,
 }
 
@@ -472,7 +500,6 @@ struct Session {
   serial: String,
   handshake_deadline: Option<Instant>,
   trial: Option<Arc<Trial>>,
-  trial_adoption_deadline: Option<Instant>,
   reader: FrameReader,
   conn: Option<u64>,
   seq: u64,
@@ -510,6 +537,7 @@ struct Session {
 enum End {
   Stop,
   PortLost(String),
+  TrialFailed(String),
 }
 
 impl Session {
@@ -526,7 +554,6 @@ impl Session {
       serial,
       handshake_deadline: Some(Instant::now() + DEVICE_TIMEOUT),
       trial: None,
-      trial_adoption_deadline: None,
       reader: FrameReader::default(),
       conn: None,
       seq: 0,
@@ -651,10 +678,8 @@ impl Session {
       self.last_received = Instant::now();
       self.write(kind::WELCOME, None, message::welcome(conn, &self.host))?;
       self.welcomed = Some(Instant::now());
-      if trial_id.is_some() {
-        self
-          .trial_adoption_deadline
-          .get_or_insert(Instant::now() + DEVICE_TIMEOUT);
+      if let Some(trial) = &self.trial {
+        trial.arm_adoption_deadline(Instant::now());
       }
       sink.emit(LinkEvent::Connected {
         port: self.port_name.clone(),
@@ -1139,7 +1164,18 @@ impl Session {
       match self.tick(commands, sink) {
         Ok(true) => {}
         Ok(false) => return End::Stop,
-        Err(error) => return End::PortLost(error),
+        Err(error) => {
+          // Retire the trial before releasing the serial handle or leaving a queued Hello usable.
+          return if self
+            .trial
+            .as_ref()
+            .is_some_and(|trial| !trial.allow_retry())
+          {
+            End::TrialFailed(error)
+          } else {
+            End::PortLost(error)
+          };
+        }
       }
     }
   }
@@ -1207,9 +1243,9 @@ impl Session {
     }
     self.note_round(start, read, asked);
     if self
-      .trial_adoption_deadline
-      .is_some_and(|deadline| asked >= deadline)
-      && self.trial.as_ref().is_some_and(|trial| trial.pending())
+      .trial
+      .as_ref()
+      .is_some_and(|trial| trial.expire(Instant::now()))
     {
       return Err("The Hardware Display trial was not confirmed.".into());
     }
@@ -1287,6 +1323,21 @@ impl<T> Drop for OnTime<T> {
   fn drop(&mut self) {}
 }
 
+pub(super) type DisplayPortResult = Result<Box<dyn serialport::SerialPort>, (SearchCode, String)>;
+
+pub(super) fn open_display_port(port: &Port) -> DisplayPortResult {
+  let mut handle = open_port(&port.name).map_err(|error| {
+    (
+      open_failure(&error),
+      format!("cannot open {}: {error}", port.name),
+    )
+  })?;
+  // Opening raises both lines. DTR low with RTS high resets the ESP32-S3, so lower RTS first.
+  let _ = handle.write_request_to_send(false);
+  let _ = handle.write_data_terminal_ready(false);
+  Ok(handle)
+}
+
 pub(super) fn run(
   serial: Option<String>,
   mut trial_port: Option<(Port, Arc<Trial>)>,
@@ -1294,6 +1345,7 @@ pub(super) fn run(
   commands: Receiver<Command>,
   sink: Box<dyn Sink>,
   port_opening: &PortOpening,
+  open_trial: impl Fn(&str, &Port) -> DisplayPortResult,
 ) {
   let recorder = Recorder::from_env();
   loop {
@@ -1311,22 +1363,16 @@ pub(super) fn run(
         continue;
       }
     };
-    let Some(opened) = port_opening.claim(|| {
-      let mut handle = open_port(&port.name)?;
-      // Opening raises both lines. DTR low with RTS high resets the ESP32-S3, so lower RTS first.
-      let _ = handle.write_request_to_send(false);
-      let _ = handle.write_data_terminal_ready(false);
-      Ok(handle)
+    let Some(opened) = port_opening.claim(|| match &trial {
+      Some(trial) => open_trial(&trial.id, &port),
+      None => open_display_port(&port),
     }) else {
       return;
     };
     let handle = match opened {
       Ok(handle) => handle,
-      Err(e) => {
-        sink.emit(LinkEvent::Searching {
-          code: open_failure(&e),
-          reason: format!("cannot open {}: {e}", port.name),
-        });
+      Err((code, reason)) => {
+        sink.emit(LinkEvent::Searching { code, reason });
         if trial.as_ref().is_some_and(|trial| !trial.allow_retry()) || !wait(&commands, RETRY_AFTER)
         {
           return;
@@ -1356,16 +1402,17 @@ pub(super) fn run(
     drop(on_time);
     match end {
       End::Stop => return,
+      End::TrialFailed(reason) => {
+        recorder.add("portLost", json!({ "reason": reason }));
+        sink.emit(LinkEvent::Searching {
+          code: SearchCode::OpenFailed,
+          reason,
+        });
+        return;
+      }
       End::PortLost(reason) => {
         log::info!("device link: port lost: {reason}");
         recorder.add("portLost", json!({ "reason": reason }));
-        if trial.as_ref().is_some_and(|trial| !trial.allow_retry()) {
-          sink.emit(LinkEvent::Searching {
-            code: SearchCode::OpenFailed,
-            reason,
-          });
-          return;
-        }
         sink.emit(LinkEvent::Disconnected { reason });
         if !wait(&commands, RETRY_AFTER) {
           return;

@@ -475,6 +475,7 @@ mod tests {
         receiver,
         Box::new(sink),
         &super::super::link::PortOpening::default(),
+        |_, _| unreachable!("the firmware test targets a chosen USB serial"),
       );
     });
     let checked = async {

@@ -26,7 +26,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::persistence::{commands::PersistenceRuntime, HARDWARE_DISPLAY_KEY};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 pub use link::LinkEvent;
 use link::{Candidate, Command, PortOpening, Sink, Trial};
@@ -61,6 +61,7 @@ struct LinkStatus {
 #[derive(Default)]
 pub struct DeviceLinkState {
   running: Mutex<Option<Running>>,
+  retiring: Mutex<Option<JoinHandle<()>>>,
   status: Arc<LinkStatus>,
   firmware_update: Arc<Mutex<()>>,
   firmware_candidate: Mutex<Option<firmware_catalog::Candidate>>,
@@ -144,6 +145,9 @@ fn stop(state: &DeviceLinkState, running: &mut Option<Running>) {
   if let Some(current) = running.take() {
     current.port_opening.cancel();
     let _ = current.commands.send(Command::Stop);
+    if let Ok(mut retiring) = state.retiring.lock() {
+      *retiring = Some(current.thread);
+    }
   }
   if let Ok(mut status) = state.status.current.lock() {
     status.run += 1;
@@ -186,6 +190,41 @@ fn current_trial(persistence: &PersistenceRuntime, trial_id: &str) -> Result<boo
       .map_err(|error| error.to_string())?;
     Ok(preference.is_some_and(|pref| matches_trial(&pref.value, trial_id, session.workspace_id())))
   })
+}
+
+fn open_current_trial(
+  persistence: &PersistenceRuntime,
+  trial_id: &str,
+  port: &link::Port,
+) -> link::DisplayPortResult {
+  use link::SearchCode;
+  persistence
+    .with_session_raw(|session| {
+      session
+        .library()
+        .with_locked_global_preference(HARDWARE_DISPLAY_KEY, |pref| {
+          if !pref.is_some_and(|pref| matches_trial(&pref.value, trial_id, session.workspace_id()))
+          {
+            return Err((
+              SearchCode::ChooseDisplay,
+              "This display trial was superseded.".into(),
+            ));
+          }
+          let candidate =
+            link::sole_trial_port().map_err(|error| (SearchCode::ListFailed, error))?;
+          if !candidate
+            .is_some_and(|candidate| candidate.serial == port.serial && candidate.name == port.name)
+          {
+            return Err((
+              SearchCode::ChooseDisplay,
+              "The available USB displays changed.".into(),
+            ));
+          }
+          link::open_display_port(port)
+        })
+        .map_err(|error| error.to_string())
+    })
+    .map_err(|error| (SearchCode::OpenFailed, error))?
 }
 
 /// Starts the link for a chosen display or tries one USB candidate on explicit enable.
@@ -245,7 +284,7 @@ pub fn device_link_start(
   let (commands, receiver) = mpsc::channel();
   let host = format!("PLVS {}", env!("CARGO_PKG_VERSION"));
   let sink = Box::new(AppSink {
-    app,
+    app: app.clone(),
     status: Arc::clone(&state.status),
     run,
   });
@@ -253,9 +292,28 @@ pub fn device_link_start(
   let trial = trial_port.as_ref().map(|(_, trial)| Arc::clone(trial));
   let port_opening = Arc::new(PortOpening::default());
   let worker_opening = Arc::clone(&port_opening);
+  let retiring = state
+    .retiring
+    .lock()
+    .map_err(|error| error.to_string())?
+    .take();
   let thread = std::thread::Builder::new()
     .name("device-link".into())
-    .spawn(move || link::run(serial, trial_port, host, receiver, sink, &worker_opening))
+    .spawn(move || {
+      // A replacement must wait for our previous handle to close, without blocking Settings.
+      if let Some(previous) = retiring {
+        let _ = previous.join();
+      }
+      link::run(
+        serial,
+        trial_port,
+        host,
+        receiver,
+        sink,
+        &worker_opening,
+        |id, port| open_current_trial(&app.state::<PersistenceRuntime>(), id, port),
+      );
+    })
     .map_err(|e| format!("cannot start the device link: {e}"))?;
   *running = Some(Running {
     commands,
