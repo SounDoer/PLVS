@@ -35,6 +35,7 @@ import { useHardwareDisplaySetting, useRuntimeInstances } from "./useHardwareDis
 import { useCoordinatorRole } from "../lib/runtimeRole.js";
 import { normalizePanelControls } from "../lib/panelControls.js";
 import {
+  getDeviceLinkInfo,
   onDeviceLinkEvent,
   sendDeviceLink,
   startDeviceLink,
@@ -175,6 +176,8 @@ export function DeviceLinkBridge() {
   const connectedRef = useRef(false);
   /** The USB serial number of the display connected, null while none is. */
   const connectedDisplayRef = useRef(/** @type {string | null} */ (null));
+  const activeConnectionRef = useRef(null);
+  const receiveLinkEventRef = useRef(null);
   const configRevisionRef = useRef(0);
   const lastMeasureAtRef = useRef(0);
   const generationRef = useRef({ key: null, value: 1 });
@@ -753,6 +756,8 @@ export function DeviceLinkBridge() {
           ? await rememberDisplayTrial(event.trialId, event.connectionId)
           : rememberDisplayModel(event.hello);
         if (!remembered || disposed || !enabledRef.current || observed !== eventRevision) return;
+        if (activeConnectionRef.current === event.connectionId && connectedRef.current) return;
+        activeConnectionRef.current = event.connectionId;
         connectedRef.current = true;
         connectedDisplayRef.current = event.hello.deviceId;
         // The display reports its own sizes and limits; PLVS does not assume this test board's.
@@ -772,7 +777,9 @@ export function DeviceLinkBridge() {
         stereoMapHoldsRef.current = createStereoMapHolds();
         spatialScopeScenesRef.current = createSpatialScopeScenes();
         sendHistory();
-      } else if (["disconnected", "searching", "opened", "incompatible"].includes(event.state)) {
+      } else if (
+        ["disconnected", "searching", "opened", "incompatible", "stopped"].includes(event.state)
+      ) {
         eventRevision++;
         connectedRef.current = false;
         connectedDisplayRef.current = null;
@@ -780,10 +787,12 @@ export function DeviceLinkBridge() {
         void runAction(event.action);
       }
     };
+    const handleEvent = (event) => {
+      void receive(event).catch(() => {});
+    };
+    receiveLinkEventRef.current = handleEvent;
     const listenToLink = async () => {
-      const stop = await onDeviceLinkEvent((event) => {
-        void receive(event).catch(() => {});
-      });
+      const stop = await onDeviceLinkEvent(handleEvent);
       if (disposed) stop();
       else unlisten = stop;
     };
@@ -791,6 +800,7 @@ export function DeviceLinkBridge() {
     listenToLink().catch(() => {});
     return () => {
       disposed = true;
+      receiveLinkEventRef.current = null;
       unlisten?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount; handlers read `latest`.
@@ -826,9 +836,27 @@ export function DeviceLinkBridge() {
     if (displayId !== connectedDisplayRef.current) {
       connectedRef.current = false;
     }
-    startDeviceLink(displayId).catch(() => {
-      enabledRef.current = false;
-    });
+    let cancelled = false;
+    startDeviceLink(displayId)
+      .then(async () => {
+        if (cancelled || !displayId || connectedRef.current) return;
+        // The current Hello can precede the preference refresh after adoption or reconnect.
+        const { status } = (await getDeviceLinkInfo().catch(() => null)) ?? {};
+        if (
+          !cancelled &&
+          status?.state === "connected" &&
+          !status.trialId &&
+          status.hello?.deviceId === displayId
+        ) {
+          receiveLinkEventRef.current?.(status);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) enabledRef.current = false;
+      });
+    return () => {
+      cancelled = true;
+    };
     // The explicit switch starts a trial. A new desired attempt only reconciles an old worker.
   }, [linkEnabled, displayId, trialId]);
   useEffect(

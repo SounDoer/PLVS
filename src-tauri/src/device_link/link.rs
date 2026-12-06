@@ -170,7 +170,10 @@ impl Trial {
     *phase == TrialPhase::Failed
   }
 
-  pub(super) fn adopt(&self, save: impl FnOnce() -> Result<bool, String>) -> Result<bool, String> {
+  pub(super) fn adopt(
+    &self,
+    save: impl FnOnce(Instant) -> Result<bool, String>,
+  ) -> Result<bool, String> {
     let mut phase = self.phase.lock().map_err(|error| error.to_string())?;
     let TrialPhase::Pending {
       deadline: Some(deadline),
@@ -182,7 +185,7 @@ impl Trial {
       *phase = TrialPhase::Failed;
       return Ok(false);
     }
-    if !save()? {
+    if !save(deadline)? {
       return Ok(false);
     }
     *phase = TrialPhase::Adopted;
@@ -329,7 +332,7 @@ impl PortOpening {
     }
   }
 
-  fn claim<T>(&self, open: impl FnOnce() -> T) -> Option<T> {
+  pub(super) fn claim<T>(&self, open: impl FnOnce() -> T) -> Option<T> {
     let cancelled = self.cancelled.lock().ok()?;
     if *cancelled {
       return None;
@@ -1345,7 +1348,7 @@ pub(super) fn run(
   commands: Receiver<Command>,
   sink: Box<dyn Sink>,
   port_opening: &PortOpening,
-  open_trial: impl Fn(&str, &Port) -> DisplayPortResult,
+  open_trial: impl Fn(&str, &Port, &PortOpening) -> Option<DisplayPortResult>,
 ) {
   let recorder = Recorder::from_env();
   loop {
@@ -1363,12 +1366,11 @@ pub(super) fn run(
         continue;
       }
     };
-    let Some(opened) = port_opening.claim(|| match &trial {
-      Some(trial) => open_trial(&trial.id, &port),
-      None => open_display_port(&port),
-    }) else {
-      return;
+    let opened = match &trial {
+      Some(trial) => open_trial(&trial.id, &port, port_opening),
+      None => port_opening.claim(|| open_display_port(&port)),
     };
+    let Some(opened) = opened else { return };
     let handle = match opened {
       Ok(handle) => handle,
       Err((code, reason)) => {

@@ -196,35 +196,36 @@ fn open_current_trial(
   persistence: &PersistenceRuntime,
   trial_id: &str,
   port: &link::Port,
-) -> link::DisplayPortResult {
+  opening: &PortOpening,
+) -> Option<link::DisplayPortResult> {
   use link::SearchCode;
-  persistence
-    .with_session_raw(|session| {
-      session
-        .library()
-        .with_locked_global_preference(HARDWARE_DISPLAY_KEY, |pref| {
-          if !pref.is_some_and(|pref| matches_trial(&pref.value, trial_id, session.workspace_id()))
-          {
-            return Err((
-              SearchCode::ChooseDisplay,
-              "This display trial was superseded.".into(),
-            ));
-          }
-          let candidate =
-            link::sole_trial_port().map_err(|error| (SearchCode::ListFailed, error))?;
-          if !candidate
-            .is_some_and(|candidate| candidate.serial == port.serial && candidate.name == port.name)
-          {
-            return Err((
-              SearchCode::ChooseDisplay,
-              "The available USB displays changed.".into(),
-            ));
-          }
-          link::open_display_port(port)
-        })
-        .map_err(|error| error.to_string())
-    })
-    .map_err(|error| (SearchCode::OpenFailed, error))?
+  let result = persistence.with_session_raw(|session| {
+    session
+      .library()
+      .with_locked_global_preference(HARDWARE_DISPLAY_KEY, |pref| {
+        if !pref.is_some_and(|pref| matches_trial(&pref.value, trial_id, session.workspace_id())) {
+          return Some(Err((
+            SearchCode::ChooseDisplay,
+            "This display trial was superseded.".into(),
+          )));
+        }
+        let candidate = match link::sole_trial_port() {
+          Ok(candidate) => candidate,
+          Err(error) => return Some(Err((SearchCode::ListFailed, error))),
+        };
+        if !candidate
+          .is_some_and(|candidate| candidate.serial == port.serial && candidate.name == port.name)
+        {
+          return Some(Err((
+            SearchCode::ChooseDisplay,
+            "The available USB displays changed.".into(),
+          )));
+        }
+        opening.claim(|| link::open_display_port(port))
+      })
+      .map_err(|error| error.to_string())
+  });
+  result.unwrap_or_else(|error| Some(Err((SearchCode::OpenFailed, error))))
 }
 
 /// Starts the link for a chosen display or tries one USB candidate on explicit enable.
@@ -311,7 +312,9 @@ pub fn device_link_start(
         receiver,
         sink,
         &worker_opening,
-        |id, port| open_current_trial(&app.state::<PersistenceRuntime>(), id, port),
+        |id, port, opening| {
+          open_current_trial(&app.state::<PersistenceRuntime>(), id, port, opening)
+        },
       );
     })
     .map_err(|e| format!("cannot start the device link: {e}"))?;
@@ -329,6 +332,7 @@ pub fn device_link_start(
 /// write can promote the worker: the Library first saves the matching preference revision.
 #[tauri::command]
 pub fn device_link_adopt_trial(
+  app: AppHandle,
   state: State<'_, DeviceLinkState>,
   persistence: State<'_, PersistenceRuntime>,
   trial_id: String,
@@ -341,25 +345,28 @@ pub fn device_link_adopt_trial(
   let Some(trial) = current.trial.as_ref().filter(|trial| trial.id == trial_id) else {
     return Ok(false);
   };
-  let adopted = trial.adopt(|| {
-    let status = state
+  let adopted = trial.adopt(|deadline| {
+    let mut status = state
       .status
       .current
       .lock()
       .map_err(|error| error.to_string())?;
-    let Some(LinkEvent::Connected {
+    let Some(mut event) = status.event.clone() else {
+      return Ok(false);
+    };
+    let LinkEvent::Connected {
       connection_id: observed,
       hello,
-      trial_id: Some(observed_trial),
+      trial_id: observed_trial,
       ..
-    }) = &status.event
+    } = &mut event
     else {
       return Ok(false);
     };
-    if *observed != connection_id || observed_trial != &trial_id {
+    if *observed != connection_id || observed_trial.as_deref() != Some(trial_id.as_str()) {
       return Ok(false);
     }
-    persistence.with_session_raw(|session| {
+    let saved = persistence.with_session_raw(|session| {
       let library = session.library();
       let Some(mut pref) = library
         .read_global_preference(HARDWARE_DISPLAY_KEY)
@@ -376,12 +383,23 @@ pub fn device_link_adopt_trial(
       value.remove("trialId");
       value.insert("displayId".into(), json!(hello.device_id));
       value.insert("displayModel".into(), json!(hello.model));
-      match library.set_global_preference(HARDWARE_DISPLAY_KEY, pref.revision, &pref.value) {
-        Ok(_) => Ok(true),
+      match library.try_set_global_preference_before(
+        HARDWARE_DISPLAY_KEY,
+        pref.revision,
+        &pref.value,
+        deadline,
+      ) {
+        Ok(saved) => Ok(saved.is_some()),
         Err(crate::persistence::LibraryError::Conflict(_)) => Ok(false),
         Err(error) => Err(error.to_string()),
       }
-    })
+    })?;
+    if saved {
+      *observed_trial = None;
+      status.event = Some(event.clone());
+      let _ = app.emit(EVENT, event);
+    }
+    Ok(saved)
   })?;
   if adopted {
     current.trial = None;
@@ -430,7 +448,7 @@ pub async fn device_link_set_screen_on(
   let same_display = move |status: &Status| {
     matches!(
       &status.event,
-      Some(LinkEvent::Connected { hello, connection_id: current, .. })
+      Some(LinkEvent::Connected { hello, connection_id: current, trial_id: None, .. })
         if *current == connection_id && hello.device_id == display_id
     )
   };

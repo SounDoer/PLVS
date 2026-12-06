@@ -280,6 +280,7 @@ fn observed_display(
     Some(LinkEvent::Connected {
       connection_id: observed,
       hello,
+      trial_id: None,
       ..
     }) if *observed == connection_id
       && hello.device_id == display_id
@@ -475,7 +476,7 @@ mod tests {
         receiver,
         Box::new(sink),
         &super::super::link::PortOpening::default(),
-        |_, _| unreachable!("the firmware test targets a chosen USB serial"),
+        |_, _, _| unreachable!("the firmware test targets a chosen USB serial"),
       );
     });
     let checked = async {

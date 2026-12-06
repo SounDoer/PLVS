@@ -316,7 +316,7 @@ fn an_unadopted_hello_never_authorizes_serial_reopen() {
     End::TrialFailed(_)
   ));
   assert!(!trial
-    .adopt(|| panic!("a failed trial must not save"))
+    .adopt(|_| panic!("a failed trial must not save"))
     .unwrap());
 }
 
@@ -325,7 +325,7 @@ fn a_queued_adoption_cannot_commit_after_its_deadline_even_before_the_worker_res
   let trial = Trial::new("switch-1".into());
   trial.arm_adoption_deadline(Instant::now() - DEVICE_TIMEOUT);
   assert!(!trial
-    .adopt(|| panic!("expired trials must not save"))
+    .adopt(|_| panic!("expired trials must not save"))
     .unwrap());
   assert!(trial.expire(Instant::now()));
   assert!(!trial.allow_retry());
@@ -339,9 +339,9 @@ fn only_a_successful_save_promotes_the_trial_to_normal_reconnects() {
   let identity = vec![(1, "0.7.0-dev.7".into()), (2, "s3-test".into())];
   rig.hello(identity.clone());
   assert_eq!(kinds(&rig.tick()), [kind::WELCOME]);
-  assert!(!trial.adopt(|| Ok(false)).unwrap());
+  assert!(!trial.adopt(|_| Ok(false)).unwrap());
   assert!(trial.pending());
-  assert!(trial.adopt(|| Ok(true)).unwrap());
+  assert!(trial.adopt(|_| Ok(true)).unwrap());
   assert!(trial.allow_retry());
   rig.later(500);
   rig.hello(identity);

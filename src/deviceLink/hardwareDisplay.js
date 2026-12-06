@@ -251,6 +251,7 @@ export function describeHardwareDisplayStatus(enabled, info) {
     case "opened":
       return { ...none, id: "connecting", label: "Connecting" };
     case "connected": {
+      if (event.trialId) return { ...none, id: "connecting", label: "Connecting" };
       const hello = event.hello ?? {};
       const resolution = Array.isArray(hello.resolution) ? hello.resolution : null;
       // The Display row names the model already.

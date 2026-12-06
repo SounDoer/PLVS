@@ -730,6 +730,9 @@ impl LibraryRepository {
     action: impl FnOnce(Option<GlobalPreference>) -> T,
   ) -> Result<T, LibraryError> {
     let mut connection = self.connection()?;
+    connection
+      .busy_timeout(Duration::ZERO)
+      .map_err(map_sqlite_error)?;
     let transaction = connection
       .transaction_with_behavior(TransactionBehavior::Immediate)
       .map_err(map_sqlite_error)?;
@@ -770,6 +773,31 @@ impl LibraryRepository {
     expected_revision: i64,
     value: &Value,
   ) -> Result<GlobalPreference, LibraryError> {
+    Self::write_global_preference(self.connection()?, key, expected_revision, value, None)?
+      .ok_or_else(|| LibraryError::Storage("The preference write did not complete.".into()))
+  }
+
+  pub(crate) fn try_set_global_preference_before(
+    &self,
+    key: &str,
+    expected_revision: i64,
+    value: &Value,
+    deadline: Instant,
+  ) -> Result<Option<GlobalPreference>, LibraryError> {
+    let connection = self.connection()?;
+    connection
+      .busy_timeout(Duration::ZERO)
+      .map_err(map_sqlite_error)?;
+    Self::write_global_preference(connection, key, expected_revision, value, Some(deadline))
+  }
+
+  fn write_global_preference(
+    mut connection: Connection,
+    key: &str,
+    expected_revision: i64,
+    value: &Value,
+    deadline: Option<Instant>,
+  ) -> Result<Option<GlobalPreference>, LibraryError> {
     validate_key(key, "Global preference key")?;
     if expected_revision < 0 {
       return Err(LibraryError::Conflict(
@@ -779,10 +807,12 @@ impl LibraryRepository {
     let value_json = serde_json::to_string(value).map_err(|error| {
       LibraryError::Storage(format!("Unable to serialize global preference: {error}"))
     })?;
-    let mut connection = self.connection()?;
     let transaction = connection
       .transaction_with_behavior(TransactionBehavior::Immediate)
       .map_err(map_sqlite_error)?;
+    if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+      return Ok(None);
+    }
     let changed = if expected_revision == 0 {
       transaction.execute(
         "INSERT OR IGNORE INTO global_preferences (preference_key, revision, value_json)
@@ -810,12 +840,15 @@ impl LibraryRepository {
         "Global preference changed from expected revision {expected_revision} to revision {current_revision}."
       )));
     }
+    if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+      return Ok(None);
+    }
     transaction.commit().map_err(map_sqlite_error)?;
-    Ok(GlobalPreference {
+    Ok(Some(GlobalPreference {
       key: key.to_string(),
       revision: expected_revision + 1,
       value: value.clone(),
-    })
+    }))
   }
 
   pub fn set_global_preferences(
@@ -1195,6 +1228,55 @@ impl From<rusqlite::Error> for LibraryError {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn a_display_commit_fails_without_waiting_for_a_competing_writer() {
+    let directory = tempfile::tempdir().unwrap();
+    let library = LibraryRepository::open(directory.path()).unwrap();
+    let preference = library
+      .set_global_preference(
+        HARDWARE_DISPLAY_KEY,
+        0,
+        &serde_json::json!({"enabled": true}),
+      )
+      .unwrap();
+    let mut connection = library.connection().unwrap();
+    let writer = connection
+      .transaction_with_behavior(TransactionBehavior::Immediate)
+      .unwrap();
+    let selected = serde_json::json!({"enabled": true, "displayId": "s3"});
+    let deadline = Instant::now() + Duration::from_secs(3);
+    assert!(library
+      .try_set_global_preference_before(
+        HARDWARE_DISPLAY_KEY,
+        preference.revision,
+        &selected,
+        deadline
+      )
+      .is_err());
+    assert_eq!(
+      library
+        .read_global_preference(HARDWARE_DISPLAY_KEY)
+        .unwrap(),
+      Some(preference.clone())
+    );
+    drop(writer);
+    assert!(library
+      .try_set_global_preference_before(
+        HARDWARE_DISPLAY_KEY,
+        preference.revision,
+        &selected,
+        Instant::now()
+      )
+      .unwrap()
+      .is_none());
+    assert_eq!(
+      library
+        .read_global_preference(HARDWARE_DISPLAY_KEY)
+        .unwrap(),
+      Some(preference)
+    );
+  }
 
   #[test]
   fn a_long_waiting_writer_keeps_polling_without_backing_off() {

@@ -73,6 +73,21 @@ describe("Hardware Display setting", () => {
 });
 
 describe("Hardware Display status", () => {
+  it("keeps a verified but unsaved trial in Connecting without usable controls", () => {
+    expect(
+      describeHardwareDisplayStatus(true, {
+        running: true,
+        screenOn: true,
+        status: {
+          state: "connected",
+          trialId: "pending",
+          connectionId: 71,
+          hello: { deviceId: "94:A9", firmwareChunkBytes: 1024 },
+        },
+      })
+    ).toEqual({ display: null, detail: null, id: "connecting", label: "Connecting" });
+  });
+
   it("is Off whatever the link last said once the setting is off", () => {
     expect(
       describeHardwareDisplayStatus(false, running({ state: "connected", hello: HELLO })).id
