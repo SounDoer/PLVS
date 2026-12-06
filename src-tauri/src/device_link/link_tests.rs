@@ -518,7 +518,8 @@ fn a_restarted_display_gets_a_new_connection_with_nothing_left_over() {
   let before = rig.conn;
   rig.ask(rows(0, 1, 1, &[1, 2], false));
   rig.ask(rows(0, 1, 1, &[0], true));
-  rig.session.last_history = Instant::now() + Duration::from_secs(1); // Nothing paced goes out.
+  rig.session.budget.bytes_per_sec = 1.0; // Nothing paced goes out.
+  rig.session.budget.left = 0.0;
   rig.tick();
   assert!(!rig.session.history.is_empty() && !rig.session.backfill.is_empty());
   rig.later(500);
@@ -869,7 +870,7 @@ fn a_polar_sample_survives_either_reset_copy_being_lost() {
     rig.ask(state(1));
     rig.ask(polar_sample(1, 2, 1, true, 10));
     rig.session.budget = Budget::new(None);
-    rig.session.last_history -= Duration::from_secs(1);
+    rig.session.last_polar -= Duration::from_secs(1);
     let sent = rig.tick();
     assert_eq!(polar_frames(&sent), [(true, 10)]);
     rig.say(kind::DEVICE_STATUS, status(2));
@@ -953,7 +954,6 @@ fn content_overtaking_its_state_waits_for_it_or_is_dropped() {
   rig.ask(rows(1, 1, 1, &[4], true));
   rig.ask(measure());
   for _ in 0..3 {
-    rig.session.last_history -= Duration::from_secs(1);
     assert!(rig.tick().is_empty(), "nothing before its State");
   }
   rig.ask(state(1));
@@ -974,7 +974,6 @@ fn new_rows_go_before_the_past_and_the_past_leaves_room() {
   rig.session.budget.left = 5_000.0;
   let mut sent = rig.tick();
   for _ in 0..5 {
-    rig.session.last_history -= Duration::from_secs(4000);
     sent.extend(rig.tick());
   }
   assert_eq!(seqs(&sent), [40, 41]);
@@ -986,7 +985,8 @@ fn new_rows_go_before_the_past_and_the_past_leaves_room() {
 #[test]
 fn a_new_generation_and_a_new_epoch_drop_the_rows_they_replace() {
   let mut rig = Rig::connected(vec![]);
-  rig.session.last_history = Instant::now() + Duration::from_secs(1);
+  rig.session.budget.bytes_per_sec = 1.0;
+  rig.session.budget.left = 0.0;
   rig.ask(state(1));
   rig.ask(rows(1, 1, 1, &[5], true));
   rig.ask(rows(1, 2, 1, &[6], true));
@@ -1224,4 +1224,63 @@ fn a_failed_welcome_does_not_confirm_the_display() {
   ));
   assert!(rig.session.welcomed.is_none());
   assert!(rig.events.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn short_rows_go_out_by_bytes_rather_than_one_a_round() {
+  let mut rig = Rig::connected(vec![]);
+  rig.ask(state(1));
+  for seq in 0..20 {
+    rig.ask(rows(1, 1, 1, &[seq], false));
+  }
+  rig.session.budget = Budget::new(None);
+  rig.session.budget.left = rig.session.budget.burst;
+  let sent = rig.tick();
+  // 20 rows of 256 bytes fit one burst of the default budget: no 15 ms pace between them.
+  assert!(seqs(&sent).len() >= 10, "sent {:?}", seqs(&sent));
+}
+
+#[test]
+fn rows_that_fall_behind_are_dropped_and_their_panels_start_again() {
+  let mut rig = Rig::connected(vec![]);
+  rig.ask(state(1));
+  rig.session.budget.bytes_per_sec = 1.0; // The display cannot keep up.
+  rig.session.budget.left = 0.0;
+  rig.ask(rows(1, 1, 1, &[1, 2], false));
+  rig.ask(rows(1, 2, 4, &[1], false));
+  rig.ask(rows(1, 2, 4, &[0], true));
+  rig.ask(serde_json::json!({
+    "type": "history", "generation": 1, "start": 0,
+    "momentary": [-20.0], "shortTerm": [-21.0],
+  }));
+  rig.tick();
+  assert!(rig.events().is_empty(), "not yet behind");
+  for paced in rig.session.history.iter_mut() {
+    paced.queued -= MAX_ROW_LAG + Duration::from_millis(1);
+  }
+  rig.tick();
+  let conn = rig.conn.unwrap();
+  match &rig.events()[..] {
+    [LinkEvent::RowsDropped {
+      connection_id,
+      panels,
+    }] => {
+      assert_eq!(*connection_id, conn);
+      assert_eq!(panels, &[1, 2]);
+    }
+    other => panic!("unexpected events {other:?}"),
+  }
+  // Loudness history still goes; the rows and the dropped epoch's backfill do not.
+  assert!(rig.session.history.iter().all(|paced| paced.rows.is_none()));
+  assert!(rig.session.backfill.is_empty());
+  // Rows of a dropped epoch still on their way are dropped; a newer epoch starts again.
+  rig.ask(rows(1, 1, 1, &[3], false));
+  rig.ask(rows(1, 2, 5, &[2], false));
+  rig.tick();
+  let waiting: Vec<_> = rig.session.history.iter().filter_map(|p| p.rows).collect();
+  assert_eq!(waiting, [(2, 5)]);
+  assert!(!rig.session.stale_rows.contains_key(&2));
+  rig.session.budget = Budget::new(None);
+  let rest = rig.drain();
+  assert_eq!(seqs(&rest), [2]);
 }

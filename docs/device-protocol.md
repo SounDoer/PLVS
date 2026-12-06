@@ -376,9 +376,13 @@ Sequence numbers are the history's lifetime row numbers (`retainedStartSequence`
 counting as old rows expire, so the display anchors its drawing to rows rather than to the
 window's edge and its picture moves by whole pixels without re-sampling. After Welcome, and
 whenever the generation changes, PLVS sends every retained row of what this Workbench displays,
-then each new row as it arrives. The link splits rows into messages of at most 800 and paces
-them about 15 ms apart (about 210 KiB/s), below what the display reliably receives, because its
-USB receive path drops overflow silently. Four hours of history arrive in about three seconds.
+then each new row as it arrives. The link splits rows into messages of at most 800 and sends
+them, with PanelRows, whenever the byte budget holds 4 KB, below what the display reliably
+receives, because its USB receive path drops overflow silently. Four hours of history arrive in
+about three seconds. Pacing by bytes rather than by message lets short rows go out together: one
+message per 15 ms capped a heavy layout (five Spectrograms and a 12-channel Waveform) at about
+66 messages a second, so its queue grew while capture ran and the display kept scrolling for
+minutes after Stop.
 
 The display keeps four hours of rows, the desktop's longest retention, and forgets them on a new
 generation. Rows between the ones it holds and new ones are stored as unavailable.
@@ -571,7 +575,12 @@ shows at once and keeps moving, and the past fills in leftward as fast as the sp
 (about a second when the link is otherwise quiet). A newer epoch of the panel discards its queued
 backfill. Sent oldest first with the new rows, a backfill held the live end still for about a
 second and then visibly caught up. The link
-splits rows into messages of at most 12 and paces them with History. The display places rows by
+splits rows into messages of at most 12 and paces them with History. When the oldest queued
+PanelRows of the shown generation has waited more than a second, the link drops every queued
+PanelRows and the backfill of those epochs, ignores rows of those epochs that still arrive, and
+tells the frontend (`rowsDropped`), which starts those panels' streams again: the next build is a
+new epoch whose backfill redraws the window. The display therefore never lags the desktop by more
+than about a second, however much the layout asks of the link. The display places rows by
 time, as the desktop does: each column spans `window ÷ plot width` and shows the newest row of its
 span (decision 19). The engine emits rows about every 48 ms rather than exactly every 40 ms, so
 placing them by sequence number drifted away from the desktop's time axis. A row fills the columns

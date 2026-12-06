@@ -43,8 +43,15 @@ const DEFAULT_BURST_BYTES: f64 = 12_000.0;
 const MIN_BYTES_PER_SEC: f64 = 20_000.0;
 /// Budget a backfill leaves untouched, so the next frame of every panel still fits.
 const BACKFILL_HEADROOM_BYTES: f64 = 6_000.0;
-/// Between paced messages (History, PanelRows, Parts): the budget's rate for messages this long.
+/// Between the Parts of a Config and between Polar Sample messages: the budget's rate for
+/// messages this long.
 const PACED_MESSAGE_BYTES: f64 = 3_000.0;
+/// Budget a paced message waits for: the longest row message still fits.
+const PACED_RESERVE_BYTES: f64 = 4_096.0;
+/// The longest a row may wait. Beyond it the panels produce rows faster than the display takes
+/// them: their queued rows are dropped and the frontend sends their window again, so the display
+/// falls behind by at most about this much instead of by minutes.
+const MAX_ROW_LAG: Duration = Duration::from_secs(1);
 /// Hellos this soon after a Welcome were sent before it: after a pause of PLVS's they arrive
 /// together, one for every 500 ms of it, and each answered would start the connection over.
 const WELCOME_COVERS: Duration = Duration::from_millis(400);
@@ -121,6 +128,21 @@ pub enum LinkEvent {
   Action {
     action: message::Action,
   },
+  /// Rows of these panels were dropped because they fell behind; their streams start again.
+  RowsDropped {
+    connection_id: u64,
+    panels: Vec<u64>,
+  },
+}
+
+/// A paced message waiting for its turn: History, or PanelRows of one panel's epoch.
+struct Paced {
+  generation: u32,
+  kind: u64,
+  /// The panel and epoch of PanelRows.
+  rows: Option<(u64, u64)>,
+  queued: Instant,
+  body: ciborium::Value,
 }
 
 #[derive(PartialEq, Eq)]
@@ -538,13 +560,17 @@ struct Session {
   /// The longest message the display joins from Parts; `None` if it cannot.
   max_message: Option<u64>,
   config: Option<SentConfig>,
-  /// History message bodies waiting for their turn, with their generation.
-  /// Paced messages waiting for their turn (History and PanelRows): generation, type, body.
-  history: VecDeque<(u32, u64, ciborium::Value)>,
+  /// Paced messages waiting for their turn (History and PanelRows), oldest first.
+  history: VecDeque<Paced>,
+  /// For each panel whose rows were dropped, the newest epoch dropped: rows of that epoch or an
+  /// earlier one still on their way are dropped too, until the frontend starts a newer one.
+  stale_rows: BTreeMap<u64, u64>,
+  /// When the last Polar Sample message went: its two reset copies stay a pace apart, so one
+  /// burst lost on the USB path cannot take both.
+  last_polar: Instant,
   polar_streams: BTreeMap<u64, PolarStream>,
   /// PanelRows of the past, newest first: (generation, panel, epoch, body). Sent last.
   backfill: VecDeque<(u32, u64, u64, ciborium::Value)>,
-  last_history: Instant,
   /// The last DeviceStatus logged, and when: frames are counted since the display booted.
   logged_status: Option<(Instant, message::DeviceStatus)>,
   budget: Budget,
@@ -592,9 +618,10 @@ impl Session {
       max_message: None,
       config: None,
       history: VecDeque::new(),
+      stale_rows: BTreeMap::new(),
+      last_polar: Instant::now(),
       polar_streams: BTreeMap::new(),
       backfill: VecDeque::new(),
-      last_history: Instant::now(),
       logged_status: None,
       budget: Budget::new(None),
       shown: None,
@@ -689,6 +716,7 @@ impl Session {
       self.firmware_reconnect = false;
       // The frontend sends the history again on `connected`.
       self.history.clear();
+      self.stale_rows.clear();
       self.polar_streams.clear();
       self.backfill.clear();
       self.max_message = hello.max_message;
@@ -790,7 +818,7 @@ impl Session {
       // Rows of an earlier generation would only be dropped by the display.
       let current = *generation;
       self.shown = Some(current);
-      self.history.retain(|(g, _, _)| *g == current);
+      self.history.retain(|paced| paced.generation == current);
       self.backfill.retain(|(g, _, _, _)| *g == current);
       self
         .polar_streams
@@ -804,7 +832,13 @@ impl Session {
     } = &outgoing
     {
       for body in message::history_chunks(*generation, *start, momentary, short_term) {
-        self.history.push_back((*generation, kind::HISTORY, body));
+        self.history.push_back(Paced {
+          generation: *generation,
+          kind: kind::HISTORY,
+          rows: None,
+          queued: Instant::now(),
+          body,
+        });
       }
       return Ok(());
     }
@@ -820,6 +854,13 @@ impl Session {
       backfill,
     } = &outgoing
     {
+      match self.stale_rows.get(panel) {
+        Some(dropped) if *epoch <= *dropped => return Ok(()),
+        Some(_) => {
+          self.stale_rows.remove(panel);
+        }
+        None => {}
+      }
       if *backfill {
         // A newer epoch of the panel makes its earlier backfill stale.
         self
@@ -839,9 +880,13 @@ impl Session {
         if *backfill {
           self.backfill.push_back((*generation, *panel, *epoch, body));
         } else {
-          self
-            .history
-            .push_back((*generation, kind::PANEL_ROWS, body));
+          self.history.push_back(Paced {
+            generation: *generation,
+            kind: kind::PANEL_ROWS,
+            rows: Some((*panel, *epoch)),
+            queued: Instant::now(),
+            body,
+          });
         }
       }
       return Ok(());
@@ -902,7 +947,7 @@ impl Session {
     let reserve = if self.history.is_empty() && self.ready_polar_panel().is_none() {
       0.0
     } else {
-      4096.0
+      PACED_RESERVE_BYTES
     };
     if droppable && self.refill() < bytes.len() as f64 + reserve {
       return Ok(());
@@ -1121,49 +1166,89 @@ impl Session {
     self.logged_status = Some((Instant::now(), status.clone()));
   }
 
-  /// Sends the next waiting History message once the pace allows.
-  fn send_history(&mut self) -> Result<(), String> {
+  /// Sends waiting paced messages while the budget lasts: by bytes, so short rows are not held
+  /// to the pace of long ones. Returns the panels whose rows fell too far behind and were dropped.
+  fn send_history(&mut self) -> Result<Vec<u64>, String> {
     let Some(conn) = self.conn else {
-      return Ok(());
+      return Ok(Vec::new());
     };
-    if self.last_history.elapsed() < self.budget.pace() {
-      return Ok(());
+    let dropped = self.drop_lagging_rows();
+    while self.send_next_paced(conn)? {}
+    Ok(dropped)
+  }
+
+  /// Drops every queued PanelRows once the oldest of them has waited longer than `MAX_ROW_LAG`.
+  /// History is kept: it is small, and the loudness graph has no way to ask for it again.
+  fn drop_lagging_rows(&mut self) -> Vec<u64> {
+    let lagging = self
+      .history
+      .iter()
+      .find(|paced| paced.rows.is_some())
+      .is_some_and(|paced| {
+        Some(paced.generation) == self.shown && paced.queued.elapsed() > MAX_ROW_LAG
+      });
+    if !lagging {
+      return Vec::new();
     }
+    let mut dropped = BTreeMap::<u64, u64>::new();
+    self.history.retain(|paced| match paced.rows {
+      Some((panel, epoch)) => {
+        let newest = dropped.entry(panel).or_insert(epoch);
+        *newest = (*newest).max(epoch);
+        false
+      }
+      None => true,
+    });
+    // Their backfill belongs to the dropped epochs too.
+    self
+      .backfill
+      .retain(|(_, panel, epoch, _)| dropped.get(panel).is_none_or(|newest| epoch > newest));
+    for (panel, epoch) in &dropped {
+      let newest = self.stale_rows.entry(*panel).or_insert(*epoch);
+      *newest = (*newest).max(*epoch);
+    }
+    dropped.into_keys().collect()
+  }
+
+  /// Sends one paced message if the budget allows; false when nothing more can go this round.
+  fn send_next_paced(&mut self, conn: u64) -> Result<bool, String> {
     // Waits for the budget rather than overflowing the display: these rows are sent once.
     let waits = |generation: u32| Some(generation) != self.shown;
     if let Some(panel) = self.ready_polar_panel() {
-      if self.refill() >= 4096.0 {
-        if let Some(body) = self
-          .polar_streams
-          .get_mut(&panel)
-          .and_then(PolarStream::next)
-        {
-          self.write(kind::PANEL_DATA, Some(conn), body)?;
-          self.last_history = Instant::now();
-        }
+      if self.last_polar.elapsed() < self.budget.pace() || self.refill() < PACED_RESERVE_BYTES {
+        return Ok(false);
       }
-      return Ok(());
+      let Some(body) = self
+        .polar_streams
+        .get_mut(&panel)
+        .and_then(PolarStream::next)
+      else {
+        return Ok(false);
+      };
+      self.write(kind::PANEL_DATA, Some(conn), body)?;
+      self.last_polar = Instant::now();
+      return Ok(false);
     }
-    if let Some((generation, _, _)) = self.history.front() {
-      if waits(*generation) || self.refill() < 4096.0 {
-        return Ok(());
+    if let Some(paced) = self.history.front() {
+      if waits(paced.generation) || self.refill() < PACED_RESERVE_BYTES {
+        return Ok(false);
       }
-      if let Some((_, message_kind, body)) = self.history.pop_front() {
-        self.write(message_kind, Some(conn), body)?;
-        self.last_history = Instant::now();
-      }
-      return Ok(());
+      let Some(paced) = self.history.pop_front() else {
+        return Ok(false);
+      };
+      self.write(paced.kind, Some(conn), paced.body)?;
+      return Ok(true);
     }
     // A backfill only takes budget beyond what new rows and every panel's next frame need.
     let ready = self.backfill.front().is_some_and(|b| !waits(b.0));
-    if !ready || self.refill() < 4096.0 + BACKFILL_HEADROOM_BYTES {
-      return Ok(());
+    if !ready || self.refill() < PACED_RESERVE_BYTES + BACKFILL_HEADROOM_BYTES {
+      return Ok(false);
     }
-    if let Some((_, _, _, body)) = self.backfill.pop_front() {
-      self.write(kind::PANEL_ROWS, Some(conn), body)?;
-      self.last_history = Instant::now();
-    }
-    Ok(())
+    let Some((_, _, _, body)) = self.backfill.pop_front() else {
+      return Ok(false);
+    };
+    self.write(kind::PANEL_ROWS, Some(conn), body)?;
+    Ok(true)
   }
 
   /// Keeps the slowest round, and logs one that keeps the display waiting.
@@ -1275,7 +1360,19 @@ impl Session {
     }
     let asked = Instant::now();
     if !self.firmware_paused {
-      self.send_history()?;
+      let dropped = self.send_history()?;
+      if let (Some(connection_id), false) = (self.conn, dropped.is_empty()) {
+        log::info!(
+          "device link: rows of panels {dropped:?} fell behind; sending their window again"
+        );
+        self
+          .recorder
+          .add("rowsDropped", json!({ "panels": dropped }));
+        sink.emit(LinkEvent::RowsDropped {
+          connection_id,
+          panels: dropped,
+        });
+      }
     }
     self.note_round(start, read, asked);
     if self

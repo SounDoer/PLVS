@@ -82,6 +82,16 @@ describe("buildDeviceSpectrogramRows", () => {
     expect(next[0].epoch).toBe(past.epoch);
   });
 
+  it("starts a new epoch with a full backfill after a restart, with no new row", () => {
+    const streams = createSpectrogramStreams();
+    const first = build(history(3), streams);
+    expect(build(history(3), streams)).toEqual([]);
+    streams.restart(6);
+    const again = build(history(3), streams);
+    expect(backfillOf(again).epoch).not.toBe(backfillOf(first).epoch);
+    expect(backfillOf(again).seqs).toEqual([2, 1, 0]);
+  });
+
   it("starts a new epoch with a full backfill when what the rows encode changes", () => {
     const streams = createSpectrogramStreams();
     const first = build(history(3), streams);

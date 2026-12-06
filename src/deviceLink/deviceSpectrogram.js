@@ -103,6 +103,13 @@ let nextEpoch = Math.floor(Date.now() / 1000) % 0x3fffffff;
 export function createSpectrogramStreams() {
   const streams = new Map();
   return {
+    /**
+     * Starts a panel's stream again, so its next rows begin a new epoch with a backfill: after
+     * the link dropped rows that fell behind.
+     */
+    restart(panelId) {
+      streams.delete(panelId);
+    },
     /** Forgets panels no longer shown, whose images the display drops. */
     keep(panelIds) {
       const shown = new Set(panelIds);

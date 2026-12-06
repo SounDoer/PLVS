@@ -798,6 +798,18 @@ export function DeviceLinkBridge() {
         connectedDisplayRef.current = null;
       } else if (event.state === "action" && live()) {
         void runAction(event.action);
+      } else if (
+        event.state === "rowsDropped" &&
+        live() &&
+        event.connectionId === activeConnectionRef.current
+      ) {
+        // The display fell behind these panels' rows and the link dropped them: send each
+        // panel's window again rather than leave a gap.
+        for (const panel of event.panels) {
+          spectrogramStreamsRef.current.restart(panel);
+          waveformStreamsRef.current.restart(panel);
+        }
+        sendPanelData({ immediately: true });
       }
     };
     const handleEvent = (event) => {

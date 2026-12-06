@@ -98,7 +98,7 @@ impl Sink for AppSink {
             self.status.changed.notify_all();
           }
         }
-        LinkEvent::Action { .. } => {}
+        LinkEvent::Action { .. } | LinkEvent::RowsDropped { .. } => {}
         _ => {
           status.event = Some(event.clone());
           status.screen_on = None;

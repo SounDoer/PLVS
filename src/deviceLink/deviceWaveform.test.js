@@ -144,6 +144,17 @@ describe("buildDeviceWaveformRows", () => {
     const [relaid] = build(history(20), streams, { timeExtent: 200, layoutKey: 2 });
     expect(relaid.epoch).not.toBe(wider.epoch);
   });
+
+  it("starts a new epoch with the whole window after a restart, with no new row", () => {
+    const streams = createWaveformStreams();
+    const [first] = build(history(20), streams);
+    expect(build(history(20), streams)).toEqual([]);
+    streams.restart(4);
+    const [live, past] = build(history(20), streams);
+    expect(live.epoch).not.toBe(first.epoch);
+    expect(past.backfill).toBe(true);
+    expect(past.seqs).toHaveLength(19);
+  });
 });
 
 describe("buildDeviceWaveformRows scrolled back", () => {
