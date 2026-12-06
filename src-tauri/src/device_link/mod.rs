@@ -391,6 +391,7 @@ pub fn device_link_adopt_trial(
         return Ok(false);
       };
       value.remove("trialId");
+      value.insert("adoptedTrialId".into(), json!(trial_id));
       value.insert("displayId".into(), json!(hello.device_id));
       value.insert("displayModel".into(), json!(hello.model));
       match library.try_set_global_preference_before(

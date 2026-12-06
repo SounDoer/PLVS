@@ -284,6 +284,74 @@ describe("multiInstanceBackend", () => {
     unsubscribe();
   });
 
+  it.each([
+    { name: "the same trial", token: "attempt-a", revision: 8, retry: true },
+    { name: "a different trial", token: "attempt-b", revision: 8, retry: false },
+    { name: "a newer revision", token: "attempt-a", revision: 9, retry: false },
+    { name: "a second conflict", token: "attempt-a", revision: 8, retry: true, conflict: true },
+  ])("handles switching off when $name wins the first save", async (testCase) => {
+    const seed = window.__PLVS_INITIAL_STATE__;
+    const pending = {
+      enabled: true,
+      displayId: null,
+      workbenchId: "this",
+      trialId: "attempt-a",
+    };
+    seed["plvs:settings"].hardwareDisplay = pending;
+    seed.globalPreferences.hardwareDisplay = pending;
+    seed.multiInstancePersistence.globalPreferenceRevisions.hardwareDisplay = 7;
+    const adopted = {
+      enabled: true,
+      displayId: "94:A9",
+      workbenchId: "this",
+      adoptedTrialId: testCase.token,
+    };
+    const later = { enabled: true, displayId: "different-display", workbenchId: "other" };
+    const off = { enabled: false, displayId: null, workbenchId: "this" };
+    const conflict = { reason: "conflict", message: "The preference revision advanced" };
+    const hydrate = (hardwareDisplay, revision) => ({
+      globalPreferences: { hardwareDisplay },
+      globalPreferenceRevisions: { hardwareDisplay: revision },
+    });
+    invoke
+      .mockRejectedValueOnce(conflict)
+      .mockResolvedValueOnce(hydrate(adopted, testCase.revision));
+    if (testCase.conflict) {
+      invoke.mockRejectedValueOnce(conflict).mockResolvedValueOnce(hydrate(later, 9));
+    } else {
+      invoke.mockResolvedValueOnce({ hardwareDisplay: 9 });
+    }
+    const { createMultiInstanceBackend } = await import("./multiInstanceBackend.js");
+    const backend = createMultiInstanceBackend();
+    const changed = vi.fn();
+    const unsubscribe = backend.subscribe("plvs:settings", changed);
+    try {
+      backend.set("plvs:settings", { ...backend.get("plvs:settings"), hardwareDisplay: off });
+      const saved = testCase.retry && !testCase.conflict;
+      if (saved) await backend.flush();
+      else
+        await expect(backend.flush()).rejects.toMatchObject({
+          reason: "globalPreferenceConflict",
+          preference: "hardwareDisplay",
+        });
+      const writes = invoke.mock.calls
+        .filter(([command]) => command === "persistence_save_global_preferences")
+        .map(([, args]) => args);
+      expect(writes).toEqual(
+        (testCase.retry ? [7, 8] : [7]).map((revision) => ({
+          values: { hardwareDisplay: off },
+          expectedRevisions: { hardwareDisplay: revision },
+        }))
+      );
+      expect(backend.get("plvs:settings").hardwareDisplay).toEqual(
+        saved ? off : testCase.conflict ? later : adopted
+      );
+      if (saved) expect(changed).not.toHaveBeenCalledWith({ origin: "remote" });
+    } finally {
+      unsubscribe();
+    }
+  });
+
   it("persists an active Preset change only to the owning workspace", async () => {
     const { createMultiInstanceBackend } = await import("./multiInstanceBackend.js");
     const backend = createMultiInstanceBackend();

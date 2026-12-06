@@ -302,52 +302,71 @@ export function createMultiInstanceBackend() {
   }
 
   async function persistGlobalPreference(key, attempted) {
-    if (
-      keyOrderInsensitiveSignature(persistedGlobalPreferences.get(key)) ===
-      keyOrderInsensitiveSignature(attempted)
-    )
-      return;
-    const revision = globalPreferenceRevisions.get(key) ?? 0;
-    try {
-      const revisions = await invoke("persistence_save_global_preferences", {
-        values: { [key]: attempted },
-        expectedRevisions: { [key]: revision },
-      });
-      persistedGlobalPreferences.set(key, attempted);
-      globalPreferenceRevisions.set(key, revisions[key]);
-    } catch (error) {
-      if (error?.reason !== "conflict") throw error;
-      // Reconcile just the rejected field. The settings domain also contains local edits
-      // that should still reach disk, even when the refresh itself fails.
-      const hydrated = await invoke("persistence_hydrate").catch(() => null);
-      const value = hydrated
-        ? hydrated.globalPreferences?.[key]
-        : persistedGlobalPreferences.get(key);
-      if (hydrated) {
-        const currentRevision = hydrated.globalPreferenceRevisions?.[key] ?? 0;
-        persistedGlobalPreferences.set(key, clone(value));
-        globalPreferenceRevisions.set(key, currentRevision);
-        seed.globalPreferences = { ...seed.globalPreferences, [key]: clone(value) };
-        metadata.globalPreferenceRevisions = {
-          ...metadata.globalPreferenceRevisions,
-          [key]: currentRevision,
-        };
-      }
-      if (
-        hydrated &&
-        keyOrderInsensitiveSignature(value) === keyOrderInsensitiveSignature(attempted)
-      )
+    const prior = persistedGlobalPreferences.get(key);
+    const signature = keyOrderInsensitiveSignature(attempted);
+    if (keyOrderInsensitiveSignature(prior) === signature) return;
+
+    let revision = globalPreferenceRevisions.get(key) ?? 0;
+    let retriedDisable = false;
+    for (;;) {
+      try {
+        const revisions = await invoke("persistence_save_global_preferences", {
+          values: { [key]: attempted },
+          expectedRevisions: { [key]: revision },
+        });
+        persistedGlobalPreferences.set(key, attempted);
+        globalPreferenceRevisions.set(key, revisions[key]);
         return;
-      unreportedFailure ??= Object.assign(new Error(error.message), {
-        reason: "globalPreferenceConflict",
-        preference: key,
-      });
-      const settings = cache.get("plvs:settings") || {};
-      if (keyOrderInsensitiveSignature(settings[key]) === keyOrderInsensitiveSignature(attempted)) {
-        cache.set("plvs:settings", { ...settings, [key]: clone(value) });
-        notify("plvs:settings", { origin: "remote" });
+      } catch (error) {
+        if (error?.reason !== "conflict") throw error;
+        // Reconcile just the rejected field. Other workspace settings still need to reach disk.
+        const hydrated = await invoke("persistence_hydrate").catch(() => null);
+        const value = hydrated
+          ? hydrated.globalPreferences?.[key]
+          : persistedGlobalPreferences.get(key);
+        const currentRevision = hydrated?.globalPreferenceRevisions?.[key] ?? 0;
+        if (hydrated) {
+          persistedGlobalPreferences.set(key, clone(value));
+          globalPreferenceRevisions.set(key, currentRevision);
+          seed.globalPreferences = { ...seed.globalPreferences, [key]: clone(value) };
+          metadata.globalPreferenceRevisions = {
+            ...metadata.globalPreferenceRevisions,
+            [key]: currentRevision,
+          };
+        }
+        if (hydrated && keyOrderInsensitiveSignature(value) === signature) return;
+
+        const settings = cache.get("plvs:settings") || {};
+        const stillCurrent = keyOrderInsensitiveSignature(settings[key]) === signature;
+        // Native adoption may be the only intervening write. Honor the queued Off without
+        // retrying across a newer user edit, another trial, or any other preference conflict.
+        if (
+          key === "hardwareDisplay" &&
+          !retriedDisable &&
+          stillCurrent &&
+          attempted?.enabled === false &&
+          prior?.enabled === true &&
+          typeof prior.trialId === "string" &&
+          value?.enabled === true &&
+          value.adoptedTrialId === prior.trialId &&
+          currentRevision === revision + 1
+        ) {
+          retriedDisable = true;
+          revision = currentRevision;
+          continue;
+        }
+
+        unreportedFailure ??= Object.assign(new Error(error.message), {
+          reason: "globalPreferenceConflict",
+          preference: key,
+        });
+        if (stillCurrent) {
+          cache.set("plvs:settings", { ...settings, [key]: clone(value) });
+          notify("plvs:settings", { origin: "remote" });
+        }
+        if (hydrated) window.dispatchEvent(new CustomEvent("plvs-global-preferences-changed"));
+        return;
       }
-      if (hydrated) window.dispatchEvent(new CustomEvent("plvs-global-preferences-changed"));
     }
   }
 
