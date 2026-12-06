@@ -727,11 +727,14 @@ impl LibraryRepository {
   pub(crate) fn with_locked_global_preference<T>(
     &self,
     key: &str,
+    cancelled: impl Fn() -> bool + Send + 'static,
     action: impl FnOnce(Option<GlobalPreference>) -> T,
   ) -> Result<T, LibraryError> {
     let mut connection = self.connection()?;
     connection
-      .busy_timeout(Duration::ZERO)
+      .busy_handler(Some(move |attempt| {
+        !cancelled() && wait_while_busy(attempt)
+      }))
       .map_err(map_sqlite_error)?;
     let transaction = connection
       .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -1244,6 +1247,13 @@ mod tests {
     let writer = connection
       .transaction_with_behavior(TransactionBehavior::Immediate)
       .unwrap();
+    assert!(library
+      .with_locked_global_preference(
+        HARDWARE_DISPLAY_KEY,
+        || true,
+        |_| { panic!("a cancelled trial must not run while waiting for the Library") }
+      )
+      .is_err());
     let selected = serde_json::json!({"enabled": true, "displayId": "s3"});
     let deadline = Instant::now() + Duration::from_secs(3);
     assert!(library

@@ -475,7 +475,7 @@ mod tests {
         "PLVS Firmware Test".into(),
         receiver,
         Box::new(sink),
-        &super::super::link::PortOpening::default(),
+        &Arc::new(super::super::link::PortOpening::default()),
         |_, _, _| unreachable!("the firmware test targets a chosen USB serial"),
       );
     });

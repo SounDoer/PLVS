@@ -323,7 +323,9 @@ fn an_unadopted_hello_never_authorizes_serial_reopen() {
 #[test]
 fn a_queued_adoption_cannot_commit_after_its_deadline_even_before_the_worker_resumes() {
   let trial = Trial::new("switch-1".into());
-  trial.arm_adoption_deadline(Instant::now() - DEVICE_TIMEOUT);
+  trial
+    .publish_hello(Instant::now() - DEVICE_TIMEOUT, |_| {})
+    .unwrap();
   assert!(!trial
     .adopt(|_| panic!("expired trials must not save"))
     .unwrap());
@@ -349,6 +351,28 @@ fn only_a_successful_save_promotes_the_trial_to_normal_reconnects() {
   assert!(matches!(
     rig.events().last(),
     Some(LinkEvent::Connected { trial_id: None, .. })
+  ));
+}
+
+#[test]
+fn a_pending_trial_cannot_send_display_actions() {
+  let mut rig = Rig::new();
+  let trial = Arc::new(Trial::new("switch-1".into()));
+  rig.session.trial = Some(trial.clone());
+  rig.hello(vec![(1, "0.7.0-dev.7".into()), (2, "s3-test".into())]);
+  rig.tick();
+  rig.events();
+  let action = || int_map(vec![(0, int(9)), (1, int(1))]);
+  rig.say(kind::ACTION, action());
+  rig.tick();
+  assert!(rig.events().is_empty());
+
+  assert!(trial.adopt(|_| Ok(true)).unwrap());
+  rig.say(kind::ACTION, action());
+  rig.tick();
+  assert!(matches!(
+    rig.events().as_slice(),
+    [LinkEvent::Action { .. }]
   ));
 }
 

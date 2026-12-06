@@ -152,12 +152,31 @@ impl Trial {
       .is_ok_and(|phase| matches!(*phase, TrialPhase::Pending { .. }))
   }
 
-  fn arm_adoption_deadline(&self, now: Instant) {
-    if let Ok(mut phase) = self.phase.lock() {
-      if let TrialPhase::Pending { deadline } = &mut *phase {
+  fn publish_hello(
+    &self,
+    now: Instant,
+    publish: impl FnOnce(Option<String>),
+  ) -> Result<(), String> {
+    let mut phase = self.phase.lock().map_err(|error| error.to_string())?;
+    let id = match &mut *phase {
+      TrialPhase::Pending { deadline } => {
         deadline.get_or_insert(now + DEVICE_TIMEOUT);
+        Some(self.id.clone())
       }
-    }
+      TrialPhase::Adopted => None,
+      TrialPhase::Failed => return Err("The Hardware Display trial ended.".into()),
+    };
+    // Publishing and adoption take the trial lock in the same order. A second Hello cannot
+    // overwrite the confirmed session with an earlier pending marker.
+    publish(id);
+    Ok(())
+  }
+
+  fn adopted(&self) -> bool {
+    self
+      .phase
+      .lock()
+      .is_ok_and(|phase| *phase == TrialPhase::Adopted)
   }
 
   fn expire(&self, now: Instant) -> bool {
@@ -330,6 +349,10 @@ impl PortOpening {
     if let Ok(mut cancelled) = self.cancelled.lock() {
       *cancelled = true;
     }
+  }
+
+  pub(super) fn is_cancelled(&self) -> bool {
+    self.cancelled.lock().map_or(true, |cancelled| *cancelled)
   }
 
   pub(super) fn claim<T>(&self, open: impl FnOnce() -> T) -> Option<T> {
@@ -637,7 +660,6 @@ impl Session {
         sink.emit(LinkEvent::Incompatible { hello, update });
         return Ok(());
       }
-      let trial_id = pending_trial.map(|trial| trial.id.clone());
       self.handshake_deadline = None;
       if self.conn.is_some()
         && self
@@ -663,10 +685,6 @@ impl Session {
       self.firmware_pending = None;
       self.firmware_paused = false;
       self.firmware_reconnect = false;
-      self.recorder.add(
-        "connected",
-        json!({ "firmware": hello.firmware, "frames": hello.frames, "again": again, "automatic": trial_id.is_some() }),
-      );
       // The frontend sends the history again on `connected`.
       self.history.clear();
       self.polar_streams.clear();
@@ -681,15 +699,22 @@ impl Session {
       self.last_received = Instant::now();
       self.write(kind::WELCOME, None, message::welcome(conn, &self.host))?;
       self.welcomed = Some(Instant::now());
+      let publish = |trial_id: Option<String>| {
+        self.recorder.add("connected", json!({
+          "firmware": hello.firmware, "frames": hello.frames, "again": again, "automatic": trial_id.is_some()
+        }));
+        sink.emit(LinkEvent::Connected {
+          port: self.port_name.clone(),
+          connection_id: conn,
+          hello,
+          trial_id,
+        });
+      };
       if let Some(trial) = &self.trial {
-        trial.arm_adoption_deadline(Instant::now());
+        trial.publish_hello(Instant::now(), publish)?;
+      } else {
+        publish(None);
       }
-      sink.emit(LinkEvent::Connected {
-        port: self.port_name.clone(),
-        connection_id: conn,
-        hello,
-        trial_id,
-      });
       return Ok(());
     }
     let Some(conn) = self.conn else {
@@ -736,7 +761,9 @@ impl Session {
           status,
         });
       }
-      kind::ACTION if !self.firmware_paused => {
+      kind::ACTION
+        if !self.firmware_paused && self.trial.as_ref().is_none_or(|trial| trial.adopted()) =>
+      {
         if let Some(action) = message::parse_action(&envelope.body) {
           sink.emit(LinkEvent::Action { action });
         }
@@ -1347,8 +1374,8 @@ pub(super) fn run(
   host: String,
   commands: Receiver<Command>,
   sink: Box<dyn Sink>,
-  port_opening: &PortOpening,
-  open_trial: impl Fn(&str, &Port, &PortOpening) -> Option<DisplayPortResult>,
+  port_opening: &Arc<PortOpening>,
+  open_trial: impl Fn(&str, &Port, &Arc<PortOpening>) -> Option<DisplayPortResult>,
 ) {
   let recorder = Recorder::from_env();
   loop {

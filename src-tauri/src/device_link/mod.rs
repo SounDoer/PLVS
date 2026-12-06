@@ -196,36 +196,46 @@ fn open_current_trial(
   persistence: &PersistenceRuntime,
   trial_id: &str,
   port: &link::Port,
-  opening: &PortOpening,
+  opening: &Arc<PortOpening>,
 ) -> Option<link::DisplayPortResult> {
   use link::SearchCode;
-  let result = persistence.with_session_raw(|session| {
-    session
-      .library()
-      .with_locked_global_preference(HARDWARE_DISPLAY_KEY, |pref| {
-        if !pref.is_some_and(|pref| matches_trial(&pref.value, trial_id, session.workspace_id())) {
-          return Some(Err((
-            SearchCode::ChooseDisplay,
-            "This display trial was superseded.".into(),
-          )));
-        }
-        let candidate = match link::sole_trial_port() {
-          Ok(candidate) => candidate,
-          Err(error) => return Some(Err((SearchCode::ListFailed, error))),
-        };
-        if !candidate
-          .is_some_and(|candidate| candidate.serial == port.serial && candidate.name == port.name)
-        {
-          return Some(Err((
-            SearchCode::ChooseDisplay,
-            "The available USB displays changed.".into(),
-          )));
-        }
-        opening.claim(|| link::open_display_port(port))
-      })
-      .map_err(|error| error.to_string())
-  });
-  result.unwrap_or_else(|error| Some(Err((SearchCode::OpenFailed, error))))
+  // A busy Library may wait off-thread. Neither the persistence session nor the local
+  // cancellation mutex should be held while waiting for a peer's transaction.
+  let (library, workspace_id) = match persistence
+    .with_session_raw(|session| Ok((session.library().clone(), session.workspace_id().to_owned())))
+  {
+    Ok(context) => context,
+    Err(error) => return Some(Err((SearchCode::OpenFailed, error))),
+  };
+  let cancellation = Arc::clone(opening);
+  let result = library.with_locked_global_preference(
+    HARDWARE_DISPLAY_KEY,
+    move || cancellation.is_cancelled(),
+    |pref| {
+      if !pref.is_some_and(|pref| matches_trial(&pref.value, trial_id, &workspace_id)) {
+        return Some(Err((
+          SearchCode::ChooseDisplay,
+          "This display trial was superseded.".into(),
+        )));
+      }
+      let candidate = match link::sole_trial_port() {
+        Ok(candidate) => candidate,
+        Err(error) => return Some(Err((SearchCode::ListFailed, error))),
+      };
+      if !candidate
+        .is_some_and(|candidate| candidate.serial == port.serial && candidate.name == port.name)
+      {
+        return Some(Err((
+          SearchCode::ChooseDisplay,
+          "The available USB displays changed.".into(),
+        )));
+      }
+      opening.claim(|| link::open_display_port(port))
+    },
+  );
+  result.unwrap_or_else(|error| {
+    (!opening.is_cancelled()).then(|| Err((SearchCode::OpenFailed, error.to_string())))
+  })
 }
 
 /// Starts the link for a chosen display or tries one USB candidate on explicit enable.

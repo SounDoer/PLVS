@@ -178,6 +178,7 @@ export function DeviceLinkBridge() {
   const connectedDisplayRef = useRef(/** @type {string | null} */ (null));
   const activeConnectionRef = useRef(null);
   const receiveLinkEventRef = useRef(null);
+  const linkEventRevisionRef = useRef(0);
   const configRevisionRef = useRef(0);
   const lastMeasureAtRef = useRef(0);
   const generationRef = useRef({ key: null, value: 1 });
@@ -747,15 +748,20 @@ export function DeviceLinkBridge() {
   useEffect(() => {
     let disposed = false;
     let unlisten = null;
-    let eventRevision = 0;
     const receive = async (event) => {
       if (!enabledRef.current) return;
       if (event.state === "connected") {
-        const observed = ++eventRevision;
+        const observed = ++linkEventRevisionRef.current;
         const remembered = event.trialId
           ? await rememberDisplayTrial(event.trialId, event.connectionId)
           : rememberDisplayModel(event.hello);
-        if (!remembered || disposed || !enabledRef.current || observed !== eventRevision) return;
+        if (
+          !remembered ||
+          disposed ||
+          !enabledRef.current ||
+          observed !== linkEventRevisionRef.current
+        )
+          return;
         if (activeConnectionRef.current === event.connectionId && connectedRef.current) return;
         activeConnectionRef.current = event.connectionId;
         connectedRef.current = true;
@@ -780,10 +786,10 @@ export function DeviceLinkBridge() {
       } else if (
         ["disconnected", "searching", "opened", "incompatible", "stopped"].includes(event.state)
       ) {
-        eventRevision++;
+        linkEventRevisionRef.current++;
         connectedRef.current = false;
         connectedDisplayRef.current = null;
-      } else if (event.state === "action") {
+      } else if (event.state === "action" && live()) {
         void runAction(event.action);
       }
     };
@@ -841,9 +847,11 @@ export function DeviceLinkBridge() {
       .then(async () => {
         if (cancelled || !displayId || connectedRef.current) return;
         // The current Hello can precede the preference refresh after adoption or reconnect.
+        const observed = linkEventRevisionRef.current;
         const { status } = (await getDeviceLinkInfo().catch(() => null)) ?? {};
         if (
           !cancelled &&
+          observed === linkEventRevisionRef.current &&
           status?.state === "connected" &&
           !status.trialId &&
           status.hello?.deviceId === displayId
