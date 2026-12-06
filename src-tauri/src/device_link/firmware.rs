@@ -298,6 +298,7 @@ pub async fn device_firmware_check(
   display_id: String,
   connection_id: u64,
 ) -> Result<Offer, String> {
+  super::ensure_available()?;
   let hello = observed_display(&state, &display_id, connection_id)?;
   let (offer, candidate) = Feed::configured()?
     .check(&hello.model, &hello.firmware, connection_id)
@@ -333,6 +334,7 @@ pub async fn device_firmware_install_online(
   display_id: String,
   connection_id: u64,
 ) -> Result<(), String> {
+  super::ensure_available()?;
   let hello = observed_display(&state, &display_id, connection_id)?;
   let candidate = state
     .firmware_candidate

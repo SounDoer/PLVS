@@ -179,6 +179,8 @@ struct InitialStateValues<'a> {
   workspace_id: &'a str,
   #[serde(rename = "developmentEventFixtures")]
   development_event_fixtures: bool,
+  #[serde(rename = "hardwareDisplayAvailable")]
+  hardware_display_available: bool,
 }
 
 fn initial_state_script(initial: InitialStateValues<'_>) -> String {
@@ -657,6 +659,7 @@ pub fn run() {
           .state::<runtime_identity::RuntimeIdentity>()
           .workspace_id(),
         development_event_fixtures: cfg!(feature = "dev-identity"),
+        hardware_display_available: device_link::AVAILABLE,
       });
 
       // Install the broker before any webview can announce its frontend listener.
@@ -1139,6 +1142,7 @@ mod tests {
       instance_id: "instance-a",
       workspace_id: "default",
       development_event_fixtures: true,
+      hardware_display_available: false,
     }));
     let mut keys: Vec<&String> = snapshot
       .as_object()
@@ -1154,6 +1158,7 @@ mod tests {
         "developmentEventFixtures",
         "dockState",
         "globalPreferences",
+        "hardwareDisplayAvailable",
         "instanceId",
         "isCoordinator",
         "multiInstancePersistence",
@@ -1198,6 +1203,7 @@ mod tests {
       instance_id: "instance-a",
       workspace_id: "default",
       development_event_fixtures: false,
+      hardware_display_available: false,
     }));
     assert_eq!(snapshot["plvs:settings"], settings);
     assert_eq!(snapshot["plvs:workspace"], workspace);
@@ -1223,6 +1229,7 @@ mod tests {
       instance_id: "instance-a",
       workspace_id: "default",
       development_event_fixtures: false,
+      hardware_display_available: false,
     }));
     // `normalizeDockState` in hooks/useDockMode.js reads exactly these names, and a mismatch
     // reads as a default rather than an error -- `reserveSpace` even defaults to the opposite.

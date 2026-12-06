@@ -51,6 +51,7 @@ import { useAppGlobalEffects } from "./hooks/useAppGlobalEffects.js";
 import packageInfo from "../package.json";
 import { AgentControlBridge } from "./agentControl/AgentControlBridge.jsx";
 import { DeviceLinkBridge } from "./deviceLink/DeviceLinkBridge.jsx";
+import { hardwareDisplayAvailable } from "./deviceLink/hardwareDisplay.js";
 
 const APP_VERSION = packageInfo.version;
 // The provider order is the dependency order: a provider may read the ones that enclose it and
@@ -539,7 +540,7 @@ function AppContent() {
   return (
     <>
       <AgentControlBridge />
-      <DeviceLinkBridge />
+      {hardwareDisplayAvailable() ? <DeviceLinkBridge /> : null}
       <UpdateSurfaces currentVersion={APP_VERSION} />
       <QuickTour
         requestId={quickTourRequest}

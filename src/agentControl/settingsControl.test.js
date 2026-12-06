@@ -224,7 +224,26 @@ describe("Settings Control", () => {
         keyboardShortcuts: { writable: true, reason: null },
         channelLabels: { writable: true, reason: null },
         updates: { writable: false, reason: "updatesUnavailable", autoDownloadWritable: false },
+        hardwareDisplay: { writable: true, reason: null },
       },
+    });
+  });
+
+  it("refuses Hardware Display in a build that does not offer it", () => {
+    const unavailable = { ...context, hardwareDisplayAvailable: false };
+    expect(buildSettingsInspection(current, unavailable).availability.hardwareDisplay).toEqual({
+      writable: false,
+      reason: "hardwareDisplayUnavailable",
+    });
+    const planned = planSettingsUpdate(
+      current,
+      { hardwareDisplay: { enabled: true } },
+      unavailable
+    );
+    expect(planned.changed).toEqual([]);
+    expect(planned.refusal).toEqual({
+      code: "controlUnavailable",
+      reason: "hardwareDisplayUnavailable",
     });
   });
 

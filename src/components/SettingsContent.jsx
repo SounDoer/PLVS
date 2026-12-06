@@ -47,6 +47,7 @@ import {
 import { failureDetail } from "../runtime/coordination.js";
 import {
   displayModelName,
+  hardwareDisplayAvailable,
   hardwareDisplayChoices,
   hardwareDisplayWorkbenchChoices,
   shortDisplayId,
@@ -960,6 +961,7 @@ export function SettingsContent({
       }
       if (
         (section === "agent-control" && !showAgentControl) ||
+        (section === "hardware-display" && !hardwareDisplayAvailable()) ||
         (section === "about" && !appVersion)
       ) {
         throw createUiNavigationError("surfaceUnavailable", { kind: "settings", section });
@@ -1540,9 +1542,13 @@ export function SettingsContent({
           </>
         ) : null}
 
-        <SettingsDivider />
+        {hardwareDisplayAvailable() ? (
+          <>
+            <SettingsDivider />
 
-        <HardwareDisplaySection bindSection={bindSection} settingsOpen={settingsOpen} />
+            <HardwareDisplaySection bindSection={bindSection} settingsOpen={settingsOpen} />
+          </>
+        ) : null}
 
         {/* Footer */}
         {appVersion ? (

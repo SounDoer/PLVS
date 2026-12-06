@@ -14,6 +14,18 @@
 export const HARDWARE_DISPLAY_KEY = "hardwareDisplay";
 
 /**
+ * Whether this build offers Hardware Display: the dev and preview identities do while PLVS Display
+ * is in development, stable does not (`device_link::AVAILABLE`, injected at boot). Only an explicit
+ * `false` hides it, so tests and the browser preview, which have no native flag, keep it.
+ */
+export function hardwareDisplayAvailable() {
+  return (
+    typeof window === "undefined" ||
+    window.__PLVS_INITIAL_STATE__?.hardwareDisplayAvailable !== false
+  );
+}
+
+/**
  * `workbenchName` is the chosen Workbench's name when it was chosen, shown while it is not running.
  * @typedef {{
  *   enabled: boolean,

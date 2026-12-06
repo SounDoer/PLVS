@@ -85,6 +85,11 @@ Workbench's change arrives within about two seconds. The possible displays conne
 `runtime.hardwareDisplay.screenOn` reports the display's backlight state when available.
 It is `null` while disconnected or when the firmware does not report it.
 
+Hardware Display is offered by the dev and preview identities only. In stable,
+`availability.hardwareDisplay.writable` is false, writing `hardwareDisplay` fails with
+`controlUnavailable` and `reason: hardwareDisplayUnavailable`, and `ui show settings` refuses the
+`hardware-display` section as `surfaceUnavailable`.
+
 ## Updates and crash reports
 
 `updates` is `{ autoCheck, autoDownload }` in the workbench that updates this app identity, the one

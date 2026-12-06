@@ -23,7 +23,10 @@ import {
   setCurrentTrayIcon,
 } from "../lib/trayIconLifecycle.js";
 import { useCoordinatorRole } from "../lib/runtimeRole.js";
-import { hardwareDisplayOverview } from "../deviceLink/hardwareDisplay.js";
+import {
+  hardwareDisplayAvailable,
+  hardwareDisplayOverview,
+} from "../deviceLink/hardwareDisplay.js";
 import { requestScreenPower } from "../deviceLink/screenPower.js";
 import { ownWorkspaceId, updateHardwareDisplay } from "../deviceLink/hardwareDisplayStore.js";
 import { useHardwareDisplaySetting } from "../deviceLink/useHardwareDisplay.js";
@@ -281,7 +284,7 @@ function peerInputs(instance, cfg) {
 /** @returns {import("../lib/nativeTrayMenu.js").TrayMenuDefinition | null} */
 function hardwareDisplayDefinition(cfg, ownerId) {
   const setting = cfg.hardwareDisplay;
-  if (!setting) return null;
+  if (!setting || !hardwareDisplayAvailable()) return null;
 
   const key = "app:hardware-display";
   const { status, drivingWorkbench } = hardwareDisplayOverview(setting, cfg.instances);

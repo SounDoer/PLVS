@@ -632,8 +632,8 @@ mark or focus it with the keyboard for help.
 
 ## Hardware Display
 
-**Hardware Display** is experimental. It shows one Workbench's panels on a metering screen connected
-by USB. The Waveshare ESP32-S3-Touch-LCD-5 is a development board used to test the feature on macOS.
+**Hardware Display** is experimental and appears only in preview builds of PLVS. It shows one
+Workbench's panels on a metering screen connected by USB. The Waveshare ESP32-S3-Touch-LCD-5 is a development board used to test the feature on macOS.
 Hardware Display is off
 until you turn it on, and PLVS remembers the choice. The screen mirrors that Workbench's main
 window layout, scaled to the screen's proportions, along with its transport, Snapshot and Theme;

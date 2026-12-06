@@ -261,6 +261,7 @@ export function buildSettingsInspection(settings, context) {
   const shortcutWritable = context.shortcutCapturing !== true;
   const channelReason = channelLabelsUnavailable(settings, context);
   const updatesWritable = context.updatesAvailable === true;
+  const hardwareDisplayWritable = context.hardwareDisplayAvailable !== false;
   return {
     settings,
     runtime: {
@@ -304,6 +305,10 @@ export function buildSettingsInspection(settings, context) {
         writable: updatesWritable,
         reason: updatesWritable ? null : "updatesUnavailable",
         autoDownloadWritable: updatesWritable && context.updateInstallationSupported === true,
+      },
+      hardwareDisplay: {
+        writable: hardwareDisplayWritable,
+        reason: hardwareDisplayWritable ? null : "hardwareDisplayUnavailable",
       },
     },
   };
@@ -643,6 +648,16 @@ export function planSettingsUpdate(current, patch, context, options = {}) {
       warnings: [],
       issues: [],
       refusal: { code: "controlUnavailable", reason: "autostartUnavailable" },
+    };
+  }
+  if ("hardwareDisplay" in patch && context.hardwareDisplayAvailable === false) {
+    return {
+      settings: current,
+      changed: [],
+      effects: [],
+      warnings: [],
+      issues: [],
+      refusal: { code: "controlUnavailable", reason: "hardwareDisplayUnavailable" },
     };
   }
   if ("updates" in patch && context.updatesAvailable !== true) {

@@ -684,6 +684,18 @@ describe("useTray", () => {
     expect(menuItemOptions().some((item) => item.text.startsWith("Workbench:"))).toBe(false);
   });
 
+  it("leaves Hardware Display out of a build that does not offer it", async () => {
+    window.__PLVS_INITIAL_STATE__ = { instanceId: "two", hardwareDisplayAvailable: false };
+    invoke.mockResolvedValue([
+      { instanceId: "two", displayName: "VLC", captureStatus: "stopped", visible: true },
+    ]);
+    renderHook(() => useTray(defaultProps));
+    await act(async () => {});
+    const root = vi.mocked(Menu.new).mock.calls.at(-1)[0].items;
+    expect(root.map((item) => item.text)).not.toContain("Hardware Display");
+    expect(findText(submenuOptions(), "Hardware Display")).toBeUndefined();
+  });
+
   it("groups screen power and Workbench selection under Hardware Display", async () => {
     const previous = readHardwareDisplay();
     window.__PLVS_INITIAL_STATE__ = { instanceId: "owner", workspaceId: "owner-space" };

@@ -20,7 +20,10 @@ import { deriveChannelLabelRuntime } from "../runtime/appRuntimeDerivations.js";
 import { isDockSupported } from "../lib/platform.js";
 import { seedTokensFromLabels } from "../math/channelRoles.js";
 import { buildPublicSettings } from "./settingsControl.js";
-import { DEFAULT_HARDWARE_DISPLAY } from "../deviceLink/hardwareDisplay.js";
+import {
+  DEFAULT_HARDWARE_DISPLAY,
+  hardwareDisplayAvailable,
+} from "../deviceLink/hardwareDisplay.js";
 import { ownWorkspaceId } from "../deviceLink/hardwareDisplayStore.js";
 import {
   useHardwareDisplayOverview,
@@ -561,6 +564,7 @@ export function AgentControlBridge() {
       hardwareDisplayWorkbench,
       ownWorkspaceId: ownWorkspaceId(),
       updatesAvailable: updateControls.enabled === true,
+      hardwareDisplayAvailable: hardwareDisplayAvailable(),
       updateInstallationSupported: updateControls.installationSupported === true,
       askToSendCrashReports: crashReportSetting.enabled,
       shortcutsReady: settings.shortcutsReady,

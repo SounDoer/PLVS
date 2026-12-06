@@ -21,6 +21,7 @@ import {
 import { useUiSurfaceRegistry } from "../uiNavigation/UiNavigationContext.jsx";
 import { useOptionalEditorDraftRegistry } from "../agentControl/EditorDraftContext.jsx";
 import { MCP_SETUP_COPY_TARGET } from "../agentControl/settingsSurfaceCatalog.js";
+import { hardwareDisplayAvailable } from "../deviceLink/hardwareDisplay.js";
 
 const REMOTE_KINDS = new Set([
   "settings",
@@ -484,6 +485,8 @@ export function useDockSettingsWindow(options) {
         show: async ({ section }) => {
           if (!UI_SETTINGS_SECTIONS.includes(section))
             throw createUiNavigationError("uiTargetNotFound", { kind: "settings", section });
+          if (section === "hardware-display" && !hardwareDisplayAvailable())
+            throw createUiNavigationError("surfaceUnavailable", { kind: "settings", section });
           latest.current.openSection(section);
           // A cold WebKitGTK renderer can take longer to hydrate the hidden settings host.
           const deadline = Date.now() + (isLinux() ? 8000 : 3000);

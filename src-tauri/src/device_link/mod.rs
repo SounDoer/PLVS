@@ -28,6 +28,18 @@ use serde_json::{json, Value};
 use crate::persistence::{commands::PersistenceRuntime, HARDWARE_DISPLAY_KEY};
 use tauri::{AppHandle, Emitter, Manager, State};
 
+/// Hardware Display ships in the dev and preview identities only while PLVS Display is in
+/// development. Stable hides it in the frontend and refuses to enumerate or open a display here.
+pub const AVAILABLE: bool = cfg!(any(feature = "dev-identity", feature = "preview-identity"));
+
+pub(crate) fn ensure_available() -> Result<(), String> {
+  if AVAILABLE {
+    Ok(())
+  } else {
+    Err("Hardware Display is not available in this build.".into())
+  }
+}
+
 pub use link::LinkEvent;
 use link::{Candidate, Command, PortOpening, Sink, Trial};
 pub use message::Outgoing;
@@ -138,6 +150,7 @@ pub fn device_link_info(state: State<'_, DeviceLinkState>) -> DeviceLinkInfo {
 /// The possible displays plugged in, listed without opening their ports.
 #[tauri::command]
 pub fn device_link_displays() -> Result<Vec<Candidate>, String> {
+  ensure_available()?;
   link::candidates()
 }
 
@@ -247,6 +260,7 @@ pub fn device_link_start(
   display_id: Option<String>,
   trial_id: Option<String>,
 ) -> Result<(), String> {
+  ensure_available()?;
   let display_id = display_id.filter(|id| !id.trim().is_empty());
   let mut running = state
     .running
