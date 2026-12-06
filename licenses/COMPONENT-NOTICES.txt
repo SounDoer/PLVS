@@ -1512,9 +1512,9 @@ SOFTWARE.
 
 
 ========================================================================
-npm:lucide-react@1.82.0
+npm:lucide-react@1.88.0
 Declared license: ISC
-Source: https://registry.npmjs.org/lucide-react/-/lucide-react-1.82.0.tgz
+Source: https://registry.npmjs.org/lucide-react/-/lucide-react-1.88.0.tgz
 
 --- LICENSE ---
 ISC License
@@ -1563,9 +1563,9 @@ SOFTWARE.
 
 
 ========================================================================
-npm:marked@18.3.0
+npm:marked@18.4.0
 Declared license: MIT
-Source: https://registry.npmjs.org/marked/-/marked-18.3.0.tgz
+Source: https://registry.npmjs.org/marked/-/marked-18.4.0.tgz
 
 --- LICENSE ---
 # License information
@@ -1673,9 +1673,9 @@ SOFTWARE.
 
 
 ========================================================================
-npm:react-colorful@5.8.2
+npm:react-colorful@5.9.0
 Declared license: MIT
-Source: https://registry.npmjs.org/react-colorful/-/react-colorful-5.8.2.tgz
+Source: https://registry.npmjs.org/react-colorful/-/react-colorful-5.9.0.tgz
 
 --- LICENSE ---
 MIT License
@@ -1995,9 +1995,9 @@ SOFTWARE.
 
 
 ========================================================================
-npm:tailwind-merge@3.7.1
+npm:tailwind-merge@3.7.3
 Declared license: MIT
-Source: https://registry.npmjs.org/tailwind-merge/-/tailwind-merge-3.7.1.tgz
+Source: https://registry.npmjs.org/tailwind-merge/-/tailwind-merge-3.7.3.tgz
 
 --- LICENSE.md ---
 MIT License
@@ -66043,9 +66043,9 @@ limitations under the License.
 
 
 ========================================================================
-rust:rmcp@3.12.0
+rust:rmcp@3.12.1
 Declared license: Apache-2.0
-Source: https://crates.io/api/v1/crates/rmcp/3.12.0/download
+Source: https://crates.io/api/v1/crates/rmcp/3.12.1/download
 
 --- LICENSE ---
 The MCP project is undergoing a licensing transition from the MIT License to the Apache License, Version 2.0 ("Apache-2.0"). All new code and specification contributions to the project are licensed under Apache-2.0. Documentation contributions (excluding specifications) are licensed under CC-BY-4.0.
@@ -73470,9 +73470,9 @@ DEALINGS IN THE SOFTWARE.
 
 
 ========================================================================
-rust:sha2@0.11.2
+rust:sha2@0.11.3
 Declared license: MIT OR Apache-2.0
-Source: https://crates.io/api/v1/crates/sha2/0.11.2/download
+Source: https://crates.io/api/v1/crates/sha2/0.11.3/download
 
 --- LICENSE-APACHE ---
                               Apache License
