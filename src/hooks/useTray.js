@@ -298,8 +298,11 @@ function hardwareDisplayDefinition(cfg, ownerId) {
     const on = !screen.on;
     const request = { displayId, connectionId: screen.connectionId, on };
     items.push(
-      menuItem(`${key}:screen-${on ? "wake" : "off"}`, on ? "Wake Screen" : "Turn Screen Off", () =>
-        cfg.onSetScreenPower(request, driver.instanceId === ownerId ? null : driver.instanceId)
+      menuItem(
+        `${key}:screen-${on ? "wake" : "off"}`,
+        on ? "Wake Display" : "Turn Display Off",
+        () =>
+          cfg.onSetScreenPower(request, driver.instanceId === ownerId ? null : driver.instanceId)
       )
     );
   }

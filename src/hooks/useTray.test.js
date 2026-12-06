@@ -711,14 +711,14 @@ describe("useTray", () => {
       const menu = findText(submenuOptions(), "Hardware Display");
       expect(menu.items.map(({ text }) => text).filter(Boolean)).toEqual([
         "Disable",
-        "Turn Screen Off",
+        "Turn Display Off",
         "Owner",
         "Peer",
       ]);
       expect(findText(menu.items, "Disable").checked).toBeUndefined();
       expect(findText(menu.items, "Owner").checked).toBe(false);
       expect(findText(menu.items, "Peer").checked).toBe(true);
-      await act(async () => findText(menu.items, "Turn Screen Off").action());
+      await act(async () => findText(menu.items, "Turn Display Off").action());
       expect(coordination.issue).toHaveBeenCalledWith(
         "peer",
         "setDeviceScreenOn",

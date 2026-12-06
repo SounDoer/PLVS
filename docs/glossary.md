@@ -101,6 +101,9 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Ask to Send Crash Reports  | The option to ask for permission to send a saved report after a crash                               | 发送崩溃报告前询问 |                             |
 | MCP Setup                  | The Agent Control entry a chat app needs to use PLVS through MCP, shown for copying                 | MCP 设置           | connector, plugin           |
 | Hardware Display           | The experimental metering screen PLVS drives over USB, and the Settings section that turns it on    | 硬件显示屏         | device, monitor, screen     |
+| Display                    | The Hardware Display Settings row for controlling the backlight                                     | 显示屏             | Screen                      |
+| Turn Display Off           | Switches off the Hardware Display backlight while the USB connection stays active                   | 熄灭显示屏         | Turn Screen Off             |
+| Wake Display               | Switches the Hardware Display backlight on again                                                    | 唤醒显示屏         | Wake Screen                 |
 | Device                     | The selector in Hardware Display Settings for the connected or remembered USB display               | 设备               | Display                     |
 | Firmware                   | Software running on a hardware display, and the Settings row for installing a display update        | 固件               |                             |
 | View Update                | The Settings action that opens the available or downloaded update's details                         | 查看更新           |                             |

@@ -665,9 +665,9 @@ device name. While the connection needs attention, the status appears in the sam
 - **In Use**: another app or Workbench holds the screen.
 - **Update Display Firmware** or **Update PLVS**: the screen and PLVS need compatible versions.
 
-On a display with screen power controls, **Turn Screen Off** switches off the backlight
+On a display with power controls, **Turn Display Off** in the **Display** row switches off the backlight
 while the USB link, Live capture, and File analysis continue. In Settings the button changes
-to **Wake Screen**. On a touch display, the first tap wakes the screen and the next tap can
+to **Wake Display**. On a touch display, the first tap wakes the screen and the next tap can
 operate its controls. The display starts lit after a power cycle.
 
 In Settings, Hardware Display follows the PLVS update section. The **Firmware** row shows the
@@ -699,7 +699,7 @@ for recovery or relaunch. The screen returns to it when it runs again. If you ch
 forgets the old choice. A new Workbench with the same name is a separate choice.
 
 Open **Hardware Display** in the Tray to **Enable** or **Disable** it. On a connected display that
-supports screen power, use **Turn Screen Off** or **Wake Screen** directly below it. When several
+supports power controls, use **Turn Display Off** or **Wake Display** directly below it. When several
 Workbenches are running and Hardware Display is enabled, choose one from the same menu. A checkmark
 identifies the Workbench the display is showing. The menu also reports connection issues such as
 **Reconnecting**.

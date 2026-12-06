@@ -517,13 +517,13 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
         <>
           {screen && (ownStatus || driverInstanceId) ? (
             <>
-              <SettingsRow label="Screen">
+              <SettingsRow label="Display">
                 <Button
                   variant="ghost"
                   disabled={screenRequest === screen.connectionId}
                   onClick={onScreenPress}
                 >
-                  {screen.on ? "Turn Screen Off" : "Wake Screen"}
+                  {screen.on ? "Turn Display Off" : "Wake Display"}
                 </Button>
               </SettingsRow>
               {screenFailure?.connectionId === screen.connectionId ? (
