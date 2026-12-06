@@ -470,6 +470,7 @@ mod tests {
     let worker = std::thread::spawn(move || {
       super::super::link::run(
         Some(board),
+        None,
         "PLVS Firmware Test".into(),
         receiver,
         Box::new(sink),

@@ -300,29 +300,42 @@ fn a_trial_requires_exactly_one_candidate_with_a_serial() {
 }
 
 #[test]
-fn a_trial_marks_only_the_first_compatible_plvs_display_handshake_as_automatic() {
+fn an_unadopted_hello_never_authorizes_serial_reopen() {
   let mut rig = Rig::new();
-  rig.session.trial_pending = true;
+  let trial = Arc::new(Trial::new("switch-1".into()));
+  rig.session.trial = Some(trial.clone());
+  rig.hello(vec![(1, "0.7.0-dev.7".into()), (2, "s3-test".into())]);
+  assert_eq!(kinds(&rig.tick()), [kind::WELCOME]);
+  assert!(matches!(
+    rig.events().as_slice(),
+    [LinkEvent::Connected { trial_id: Some(id), .. }] if id == "switch-1"
+  ));
+  rig.session.trial_adoption_deadline = Some(Instant::now());
+  assert!(rig.session.tick(&rig.received, &rig.events).is_err());
+  assert!(!trial.allow_retry());
+  assert!(!trial
+    .adopt(|| panic!("a failed trial must not save"))
+    .unwrap());
+}
+
+#[test]
+fn only_a_successful_save_promotes_the_trial_to_normal_reconnects() {
+  let mut rig = Rig::new();
+  let trial = Arc::new(Trial::new("switch-1".into()));
+  rig.session.trial = Some(trial.clone());
   let identity = vec![(1, "0.7.0-dev.7".into()), (2, "s3-test".into())];
   rig.hello(identity.clone());
   assert_eq!(kinds(&rig.tick()), [kind::WELCOME]);
-  assert!(matches!(
-    rig.events()[..],
-    [LinkEvent::Connected {
-      automatic: true,
-      ..
-    }]
-  ));
-  assert!(!rig.session.trial_pending);
+  assert!(!trial.adopt(|| Ok(false)).unwrap());
+  assert!(trial.pending());
+  assert!(trial.adopt(|| Ok(true)).unwrap());
+  assert!(trial.allow_retry());
   rig.later(500);
   rig.hello(identity);
   assert_eq!(kinds(&rig.tick()), [kind::WELCOME]);
   assert!(matches!(
-    rig.events()[..],
-    [LinkEvent::Connected {
-      automatic: false,
-      ..
-    }]
+    rig.events().last(),
+    Some(LinkEvent::Connected { trial_id: None, .. })
   ));
 }
 
@@ -344,22 +357,24 @@ fn a_trial_cannot_bind_an_unresponsive_or_incompatible_candidate() {
     ],
   ] {
     let mut rig = Rig::new();
-    rig.session.trial_pending = true;
+    let trial = Arc::new(Trial::new("switch-1".into()));
+    rig.session.trial = Some(trial.clone());
     rig.say(kind::HELLO, int_map(bad_hello));
     assert!(rig.session.tick(&rig.received, &rig.events).is_err());
     assert!(rig.sent().is_empty());
     assert!(rig.events().is_empty());
-    assert!(rig.session.trial_pending);
+    assert!(!trial.allow_retry());
   }
 
   let mut silent = Rig::new();
-  silent.session.trial_pending = true;
+  let trial = Arc::new(Trial::new("switch-1".into()));
+  silent.session.trial = Some(trial.clone());
   silent.session.handshake_deadline = Some(Instant::now());
   assert!(silent
     .session
     .tick(&silent.received, &silent.events)
     .is_err());
-  assert!(silent.session.trial_pending);
+  assert!(!trial.allow_retry());
 }
 
 #[test]

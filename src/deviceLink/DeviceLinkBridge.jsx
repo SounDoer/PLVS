@@ -25,7 +25,11 @@ import {
 } from "./deviceDisplay.js";
 import { buildDeviceLayout, deviceFrameSizes } from "./deviceLayout.js";
 import { isTauri } from "../ipc/env.js";
-import { ownWorkspaceId, rememberDisplayModel } from "./hardwareDisplayStore.js";
+import {
+  ownWorkspaceId,
+  rememberDisplayModel,
+  rememberDisplayTrial,
+} from "./hardwareDisplayStore.js";
 import { drivesHardwareDisplay } from "./hardwareDisplay.js";
 import { useHardwareDisplaySetting, useRuntimeInstances } from "./useHardwareDisplay.js";
 import { useCoordinatorRole } from "../lib/runtimeRole.js";
@@ -740,36 +744,45 @@ export function DeviceLinkBridge() {
   useEffect(() => {
     let disposed = false;
     let unlisten = null;
+    let eventRevision = 0;
+    const receive = async (event) => {
+      if (!enabledRef.current) return;
+      if (event.state === "connected") {
+        const observed = ++eventRevision;
+        const remembered = event.trialId
+          ? await rememberDisplayTrial(event.trialId, event.connectionId)
+          : rememberDisplayModel(event.hello);
+        if (!remembered || disposed || !enabledRef.current || observed !== eventRevision) return;
+        connectedRef.current = true;
+        connectedDisplayRef.current = event.hello.deviceId;
+        // The display reports its own sizes and limits; PLVS does not assume this test board's.
+        helloDisplayRef.current = displayFromHello(event.hello);
+        polarStatesRef.current = createPolarStates();
+        correlationFiltersRef.current = createCorrelationFilters();
+        vectorscopeLayoutsRef.current = new Map();
+        // A new connection starts from the full configuration and state (decision 6).
+        sendConfig();
+        sendState();
+        sendStatsViewports();
+        sendMeasure();
+        updateLevelMeters({ immediately: true });
+        historySentRef.current = { generation: 0, next: 0 };
+        spectrogramStreamsRef.current = createSpectrogramStreams();
+        waveformStreamsRef.current = createWaveformStreams();
+        stereoMapHoldsRef.current = createStereoMapHolds();
+        spatialScopeScenesRef.current = createSpatialScopeScenes();
+        sendHistory();
+      } else if (["disconnected", "searching", "opened", "incompatible"].includes(event.state)) {
+        eventRevision++;
+        connectedRef.current = false;
+        connectedDisplayRef.current = null;
+      } else if (event.state === "action") {
+        void runAction(event.action);
+      }
+    };
     const listenToLink = async () => {
       const stop = await onDeviceLinkEvent((event) => {
-        if (!enabledRef.current) return;
-        if (event.state === "connected") {
-          if (!rememberDisplayModel(event.hello, event.automatic === true)) return;
-          connectedRef.current = true;
-          connectedDisplayRef.current = event.hello.deviceId;
-          // The display reports its own sizes and limits; PLVS does not assume this test board's.
-          helloDisplayRef.current = displayFromHello(event.hello);
-          polarStatesRef.current = createPolarStates();
-          correlationFiltersRef.current = createCorrelationFilters();
-          vectorscopeLayoutsRef.current = new Map();
-          // A new connection starts from the full configuration and state (decision 6).
-          sendConfig();
-          sendState();
-          sendStatsViewports();
-          sendMeasure();
-          updateLevelMeters({ immediately: true });
-          historySentRef.current = { generation: 0, next: 0 };
-          spectrogramStreamsRef.current = createSpectrogramStreams();
-          waveformStreamsRef.current = createWaveformStreams();
-          stereoMapHoldsRef.current = createStereoMapHolds();
-          spatialScopeScenesRef.current = createSpatialScopeScenes();
-          sendHistory();
-        } else if (["disconnected", "searching", "opened", "incompatible"].includes(event.state)) {
-          connectedRef.current = false;
-          connectedDisplayRef.current = null;
-        } else if (event.state === "action") {
-          void runAction(event.action);
-        }
+        void receive(event).catch(() => {});
       });
       if (disposed) stop();
       else unlisten = stop;
@@ -786,7 +799,7 @@ export function DeviceLinkBridge() {
   // The Hardware Display setting starts, restarts and stops the link: in the Workbench chosen to
   // drive the display, or in the Main Workbench while the chosen one is not running.
   const { hardwareDisplay } = useHardwareDisplaySetting();
-  const { displayId } = hardwareDisplay;
+  const { displayId, trialId } = hardwareDisplay;
   const isMain = useCoordinatorRole();
   const workspaceId = ownWorkspaceId();
   // Only the Main Workbench needs to know which Workbenches run, to stand in for a closed one.
@@ -816,7 +829,8 @@ export function DeviceLinkBridge() {
     startDeviceLink(displayId).catch(() => {
       enabledRef.current = false;
     });
-  }, [linkEnabled, displayId]);
+    // The explicit switch starts a trial. A new desired attempt only reconciles an old worker.
+  }, [linkEnabled, displayId, trialId]);
   useEffect(
     () => () => {
       enabledRef.current = false;

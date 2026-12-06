@@ -21,6 +21,7 @@ export const HARDWARE_DISPLAY_KEY = "hardwareDisplay";
  *   displayModel: string | null,
  *   workbenchId: string | null,
  *   workbenchName: string | null,
+ *   trialId?: string,
  * }} HardwareDisplaySetting
  */
 
@@ -40,12 +41,14 @@ export function normalizeHardwareDisplay(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return DEFAULT_HARDWARE_DISPLAY;
   const displayId = text(raw.displayId);
   const workbenchId = text(raw.workbenchId);
+  const trialId = raw.enabled === true && displayId === null ? text(raw.trialId) : null;
   return {
     enabled: raw.enabled === true,
     displayId,
     displayModel: displayId === null ? null : text(raw.displayModel),
     workbenchId,
     workbenchName: workbenchId === null ? null : text(raw.workbenchName),
+    ...(trialId ? { trialId } : null),
   };
 }
 
@@ -56,8 +59,9 @@ export function normalizeHardwareDisplay(raw) {
  * @param {HardwareDisplaySetting} current
  * @param {Partial<HardwareDisplaySetting>} patch
  * @param {string | null} ownWorkspaceId
+ * @param {string} [explicitTrial]
  */
-export function patchHardwareDisplay(current, patch, ownWorkspaceId) {
+export function patchHardwareDisplay(current, patch, ownWorkspaceId, explicitTrial) {
   const turningOn = patch.enabled === true && !current.enabled;
   const choosing =
     "workbenchId" in patch
@@ -68,6 +72,11 @@ export function patchHardwareDisplay(current, patch, ownWorkspaceId) {
   return normalizeHardwareDisplay({
     ...current,
     ...patch,
+    trialId: turningOn
+      ? explicitTrial
+      : choosing !== undefined && choosing !== current.workbenchId
+        ? undefined
+        : current.trialId,
     ...("displayId" in patch && patch.displayId !== current.displayId && !("displayModel" in patch)
       ? { displayModel: null }
       : null),

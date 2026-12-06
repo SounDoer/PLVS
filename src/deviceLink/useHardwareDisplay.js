@@ -27,8 +27,8 @@ export function useHardwareDisplaySetting() {
     refresh();
     return settingsStore.subscribe(refresh);
   }, []);
-  const setHardwareDisplay = useCallback((patch) => {
-    setSetting(updateHardwareDisplay(patch));
+  const setHardwareDisplay = useCallback((patch, explicitTrial = undefined) => {
+    setSetting(updateHardwareDisplay(patch, explicitTrial));
   }, []);
   return { hardwareDisplay: setting, setHardwareDisplay };
 }

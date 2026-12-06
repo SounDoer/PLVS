@@ -23,10 +23,13 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use serde::Serialize;
+use serde_json::{json, Value};
+
+use crate::persistence::{commands::PersistenceRuntime, HARDWARE_DISPLAY_KEY};
 use tauri::{AppHandle, Emitter, State};
 
 pub use link::LinkEvent;
-use link::{Candidate, Command, PortOpening, Sink};
+use link::{Candidate, Command, PortOpening, Sink, Trial};
 pub use message::Outgoing;
 
 pub const EVENT: &str = "device-link";
@@ -37,7 +40,7 @@ struct Running {
   port_opening: Arc<PortOpening>,
   /// The chosen or trial display's USB serial number; `None` only lists candidates.
   display_id: Option<String>,
-  trial: bool,
+  trial: Option<Arc<Trial>>,
 }
 
 /// The latest connection event of the running link, kept for windows that open later (Settings in
@@ -150,57 +153,87 @@ fn stop(state: &DeviceLinkState, running: &mut Option<Running>) {
   }
 }
 
+fn matches_trial(value: &Value, trial_id: &str, workspace_id: &str) -> bool {
+  value.get("trialId").and_then(Value::as_str) == Some(trial_id)
+    && value.get("enabled").and_then(Value::as_bool) == Some(true)
+    && value.get("displayId").is_none_or(Value::is_null)
+    && value.get("workbenchId").and_then(Value::as_str) == Some(workspace_id)
+}
+
+#[cfg(test)]
+mod trial_tests {
+  use super::*;
+
+  #[test]
+  fn a_queued_hello_cannot_bind_after_the_enable_changes() {
+    let setting = |trial_id: Value| {
+      json!({
+        "enabled": true, "displayId": null, "workbenchId": "default", "trialId": trial_id,
+      })
+    };
+    assert!(matches_trial(&setting(json!("old")), "old", "default"));
+    assert!(!matches_trial(&setting(json!("new")), "old", "default"));
+    assert!(!matches_trial(&setting(Value::Null), "old", "default"));
+    assert!(!matches_trial(&setting(json!("old")), "old", "another"));
+  }
+}
+
+fn current_trial(persistence: &PersistenceRuntime, trial_id: &str) -> Result<bool, String> {
+  persistence.with_session_raw(|session| {
+    let preference = session
+      .library()
+      .read_global_preference(HARDWARE_DISPLAY_KEY)
+      .map_err(|error| error.to_string())?;
+    Ok(preference.is_some_and(|pref| matches_trial(&pref.value, trial_id, session.workspace_id())))
+  })
+}
+
 /// Starts the link for a chosen display or tries one USB candidate on explicit enable.
 #[tauri::command]
 pub fn device_link_start(
   app: AppHandle,
   state: State<'_, DeviceLinkState>,
+  persistence: State<'_, PersistenceRuntime>,
   display_id: Option<String>,
-  try_single_display: Option<bool>,
+  trial_id: Option<String>,
 ) -> Result<(), String> {
   let display_id = display_id.filter(|id| !id.trim().is_empty());
-  let trial = display_id.is_none() && try_single_display == Some(true);
   let mut running = state
     .running
     .lock()
     .map_err(|_| "device link state poisoned".to_string())?;
-  if !trial && display_id.is_none() && running.as_ref().is_some_and(|current| current.trial) {
-    return Ok(()); // A settings refresh must not interrupt the trial or clear its result.
-  }
-  if let Some(current) = running
-    .as_mut()
-    .filter(|current| !current.thread.is_finished())
-  {
-    if trial {
-      // A regular start without a selection may already be listing ports by the time the
-      // switch's trial request arrives. Never replace a selected or already-tried link.
-      if current.display_id.is_some() {
-        return Ok(());
-      }
-    } else if current.trial {
-      let connected = state.status.current.lock().ok().is_some_and(|status| {
-        matches!(&status.event, Some(LinkEvent::Connected { hello, .. })
-          if Some(&hello.device_id) == display_id.as_ref())
-      });
-      if connected && current.display_id == display_id {
-        current.trial = false;
-        return Ok(()); // The verified serial was saved. Keep its existing session.
-      }
-    } else if current.display_id == display_id {
+  let trial_port = if let Some(id) = trial_id.filter(|_| display_id.is_none()) {
+    if !current_trial(&persistence, &id)?
+      || running
+        .as_ref()
+        .and_then(|current| current.trial.as_ref())
+        .is_some_and(|trial| trial.id == id)
+    {
       return Ok(());
     }
-  }
-  let trial_port = if trial {
     let Some(port) = link::sole_trial_port()? else {
       return Ok(());
     };
-    Some(port)
+    Some((port, Arc::new(Trial::new(id))))
   } else {
+    if let Some(current) = running.as_ref() {
+      let same_selected = current.trial.is_none()
+        && current.display_id == display_id
+        && !current.thread.is_finished();
+      let same_trial = display_id.is_none()
+        && current
+          .trial
+          .as_ref()
+          .is_some_and(|trial| current_trial(&persistence, &trial.id).unwrap_or(false));
+      if same_selected || same_trial {
+        return Ok(());
+      }
+    }
     None
   };
   let display_id = trial_port
     .as_ref()
-    .map(|port| port.serial.clone())
+    .map(|(port, _)| port.serial.clone())
     .or(display_id);
   stop(&state, &mut running);
   let run = state
@@ -217,6 +250,7 @@ pub fn device_link_start(
     run,
   });
   let serial = display_id.clone();
+  let trial = trial_port.as_ref().map(|(_, trial)| Arc::clone(trial));
   let port_opening = Arc::new(PortOpening::default());
   let worker_opening = Arc::clone(&port_opening);
   let thread = std::thread::Builder::new()
@@ -231,6 +265,70 @@ pub fn device_link_start(
     trial,
   });
   Ok(())
+}
+
+/// Bind a verified Hello only to the saved enable that started this trial. No optimistic setting
+/// write can promote the worker: the Library first saves the matching preference revision.
+#[tauri::command]
+pub fn device_link_adopt_trial(
+  state: State<'_, DeviceLinkState>,
+  persistence: State<'_, PersistenceRuntime>,
+  trial_id: String,
+  connection_id: u64,
+) -> Result<bool, String> {
+  let mut running = state.running.lock().map_err(|error| error.to_string())?;
+  let Some(current) = running.as_mut() else {
+    return Ok(false);
+  };
+  let Some(trial) = current.trial.as_ref().filter(|trial| trial.id == trial_id) else {
+    return Ok(false);
+  };
+  let adopted = trial.adopt(|| {
+    let status = state
+      .status
+      .current
+      .lock()
+      .map_err(|error| error.to_string())?;
+    let Some(LinkEvent::Connected {
+      connection_id: observed,
+      hello,
+      trial_id: Some(observed_trial),
+      ..
+    }) = &status.event
+    else {
+      return Ok(false);
+    };
+    if *observed != connection_id || observed_trial != &trial_id {
+      return Ok(false);
+    }
+    persistence.with_session_raw(|session| {
+      let library = session.library();
+      let Some(mut pref) = library
+        .read_global_preference(HARDWARE_DISPLAY_KEY)
+        .map_err(|error| error.to_string())?
+      else {
+        return Ok(false);
+      };
+      if !matches_trial(&pref.value, &trial_id, session.workspace_id()) {
+        return Ok(false);
+      }
+      let Some(value) = pref.value.as_object_mut() else {
+        return Ok(false);
+      };
+      value.remove("trialId");
+      value.insert("displayId".into(), json!(hello.device_id));
+      value.insert("displayModel".into(), json!(hello.model));
+      match library.set_global_preference(HARDWARE_DISPLAY_KEY, pref.revision, &pref.value) {
+        Ok(_) => Ok(true),
+        Err(crate::persistence::LibraryError::Conflict(_)) => Ok(false),
+        Err(error) => Err(error.to_string()),
+      }
+    })
+  })?;
+  if adopted {
+    current.trial = None;
+  }
+  Ok(adopted)
 }
 
 /// Stops the link and tells every window of this Workbench, so views showing which Workbench

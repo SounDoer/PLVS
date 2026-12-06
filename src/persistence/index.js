@@ -148,6 +148,11 @@ export async function flushPersistence() {
   await backend.flush();
 }
 
+/** Pull a native shared-preference commit through the existing cache and subscribers. */
+export async function refreshSharedPersistence() {
+  await transactionalBackend?.refresh();
+}
+
 export async function pauseTransactionalPersistence() {
   return transactionalBackend?.pauseWrites();
 }

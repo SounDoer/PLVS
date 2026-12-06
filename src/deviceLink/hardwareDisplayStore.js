@@ -1,11 +1,12 @@
 /** Reads and writes the Hardware Display setting (`hardwareDisplay.js`) in the settings domain. */
-import { settingsStore } from "../persistence/index.js";
+import { flushPersistence, refreshSharedPersistence, settingsStore } from "../persistence/index.js";
 import {
   HARDWARE_DISPLAY_KEY,
   normalizeHardwareDisplay,
   patchHardwareDisplay,
   text,
 } from "./hardwareDisplay.js";
+import { adoptDeviceLinkTrial, startDeviceLink } from "../ipc/deviceLink.js";
 
 export function readHardwareDisplay() {
   return normalizeHardwareDisplay(settingsStore.read()[HARDWARE_DISPLAY_KEY]);
@@ -22,30 +23,39 @@ export function ownWorkspaceId() {
  * Every Workbench and surface hears it through the settings store.
  * Turning the display on chooses this Workbench unless the patch chooses one.
  * @param {Partial<import("./hardwareDisplay.js").HardwareDisplaySetting>} patch
+ * @param {string} [explicitTrial]
  */
-export function updateHardwareDisplay(patch) {
+export function updateHardwareDisplay(patch, explicitTrial) {
   const current = readHardwareDisplay();
-  const next = patchHardwareDisplay(current, patch, ownWorkspaceId());
+  const next = patchHardwareDisplay(current, patch, ownWorkspaceId(), explicitTrial);
   if (JSON.stringify(next) === JSON.stringify(current)) return current;
   settingsStore.patch({ [HARDWARE_DISPLAY_KEY]: next });
   settingsStore.notifyLocal();
   return next;
 }
 
-/**
- * Records a successful handshake. An automatic trial can bind an empty selection only in the
- * Workbench that turned it on; a late handshake cannot replace a newer choice.
- * @param {{ deviceId?: string, model?: string }} hello
- * @param {boolean} [automatic]
- */
-export function rememberDisplayModel(hello, automatic = false) {
+/** Wait for the explicit enable to reach the shared settings before permitting any port open. */
+export async function startHardwareDisplayTrial(trialId) {
+  await flushPersistence();
+  if (readHardwareDisplay().trialId === trialId) await startDeviceLink(null, trialId);
+}
+
+/** Store the model reported by an already selected display. */
+export function rememberDisplayModel(hello) {
   const id = text(hello?.deviceId);
-  if (id === null) return false;
   const current = readHardwareDisplay();
-  if (!current.enabled) return false;
-  const adopting =
-    automatic && current.displayId === null && current.workbenchId === ownWorkspaceId();
-  if (current.displayId !== id && !adopting) return false;
-  updateHardwareDisplay({ displayId: id, displayModel: text(hello?.model) });
+  if (id === null || !current.enabled || current.displayId !== id) return false;
+  updateHardwareDisplay({ displayModel: text(hello?.model) });
   return true;
+}
+
+/** Adopt only the Hello for the current explicit enable. The native compare-and-set also checks
+ * the active serial session and shared preference revision before saving the device. */
+export async function rememberDisplayTrial(trialId, connectionId) {
+  if (readHardwareDisplay().trialId !== trialId) return false;
+  await flushPersistence();
+  if (readHardwareDisplay().trialId !== trialId) return false;
+  const adopted = await adoptDeviceLinkTrial(trialId, connectionId);
+  if (adopted) void refreshSharedPersistence();
+  return adopted;
 }

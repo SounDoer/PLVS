@@ -292,6 +292,7 @@ pub fn run() {
       device_link::device_link_info,
       device_link::device_link_displays,
       device_link::device_link_start,
+      device_link::device_link_adopt_trial,
       device_link::device_link_stop,
       device_link::device_link_send,
       device_link::device_link_set_screen_on,

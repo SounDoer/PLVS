@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{ErrorKind, Read, Write};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -104,7 +104,7 @@ pub enum LinkEvent {
     port: String,
     connection_id: u64,
     hello: message::Hello,
-    automatic: bool,
+    trial_id: Option<String>,
   },
   /// `update` names the side to update: `"device"` (its firmware) or `"host"` (PLVS).
   Incompatible {
@@ -121,6 +121,57 @@ pub enum LinkEvent {
   Action {
     action: message::Action,
   },
+}
+
+#[derive(PartialEq, Eq)]
+enum TrialPhase {
+  Pending,
+  Adopted,
+  Failed,
+}
+
+/// One explicit enable. The worker and the persistence command serialize failure and adoption:
+/// a lost unadopted port is terminal, and a committed adoption can use normal reconnects.
+pub(super) struct Trial {
+  pub(super) id: String,
+  phase: Mutex<TrialPhase>,
+}
+
+impl Trial {
+  pub(super) fn new(id: String) -> Self {
+    Self {
+      id,
+      phase: Mutex::new(TrialPhase::Pending),
+    }
+  }
+
+  fn pending(&self) -> bool {
+    self
+      .phase
+      .lock()
+      .is_ok_and(|phase| *phase == TrialPhase::Pending)
+  }
+
+  pub(super) fn adopt(&self, save: impl FnOnce() -> Result<bool, String>) -> Result<bool, String> {
+    let mut phase = self.phase.lock().map_err(|error| error.to_string())?;
+    if *phase != TrialPhase::Pending || !save()? {
+      return Ok(false);
+    }
+    *phase = TrialPhase::Adopted;
+    Ok(true)
+  }
+
+  /// Returns whether the worker may reopen the port after this failure.
+  fn allow_retry(&self) -> bool {
+    let Ok(mut phase) = self.phase.lock() else {
+      return false;
+    };
+    if *phase == TrialPhase::Adopted {
+      return true;
+    }
+    *phase = TrialPhase::Failed;
+    false
+  }
 }
 
 pub trait Sink: Send + 'static {
@@ -420,7 +471,8 @@ struct Session {
   port_name: String,
   serial: String,
   handshake_deadline: Option<Instant>,
-  trial_pending: bool,
+  trial: Option<Arc<Trial>>,
+  trial_adoption_deadline: Option<Instant>,
   reader: FrameReader,
   conn: Option<u64>,
   seq: u64,
@@ -473,7 +525,8 @@ impl Session {
       port_name,
       serial,
       handshake_deadline: Some(Instant::now() + DEVICE_TIMEOUT),
-      trial_pending: false,
+      trial: None,
+      trial_adoption_deadline: None,
       reader: FrameReader::default(),
       conn: None,
       seq: 0,
@@ -534,7 +587,8 @@ impl Session {
       if !hello.device_id.trim().is_empty() && self.serial != hello.device_id {
         return Err("the USB port answered with a different Hardware Display".into());
       }
-      if self.trial_pending
+      let pending_trial = self.trial.as_ref().filter(|trial| trial.pending());
+      if pending_trial.is_some()
         && (hello.protocol != message::PROTOCOL_VERSION
           || hello.model.trim().is_empty()
           || semver::Version::parse(&hello.firmware).is_err())
@@ -553,6 +607,7 @@ impl Session {
         sink.emit(LinkEvent::Incompatible { hello, update });
         return Ok(());
       }
+      let trial_id = pending_trial.map(|trial| trial.id.clone());
       self.handshake_deadline = None;
       if self.conn.is_some()
         && self
@@ -580,7 +635,7 @@ impl Session {
       self.firmware_reconnect = false;
       self.recorder.add(
         "connected",
-        json!({ "firmware": hello.firmware, "frames": hello.frames, "again": again, "automatic": self.trial_pending }),
+        json!({ "firmware": hello.firmware, "frames": hello.frames, "again": again, "automatic": trial_id.is_some() }),
       );
       // The frontend sends the history again on `connected`.
       self.history.clear();
@@ -596,11 +651,16 @@ impl Session {
       self.last_received = Instant::now();
       self.write(kind::WELCOME, None, message::welcome(conn, &self.host))?;
       self.welcomed = Some(Instant::now());
+      if trial_id.is_some() {
+        self
+          .trial_adoption_deadline
+          .get_or_insert(Instant::now() + DEVICE_TIMEOUT);
+      }
       sink.emit(LinkEvent::Connected {
         port: self.port_name.clone(),
         connection_id: conn,
         hello,
-        automatic: std::mem::take(&mut self.trial_pending),
+        trial_id,
       });
       return Ok(());
     }
@@ -1147,6 +1207,13 @@ impl Session {
     }
     self.note_round(start, read, asked);
     if self
+      .trial_adoption_deadline
+      .is_some_and(|deadline| asked >= deadline)
+      && self.trial.as_ref().is_some_and(|trial| trial.pending())
+    {
+      return Err("The Hardware Display trial was not confirmed.".into());
+    }
+    if self
       .handshake_deadline
       .is_some_and(|deadline| asked >= deadline)
     {
@@ -1222,7 +1289,7 @@ impl<T> Drop for OnTime<T> {
 
 pub(super) fn run(
   serial: Option<String>,
-  mut trial_port: Option<Port>,
+  mut trial_port: Option<(Port, Arc<Trial>)>,
   host: String,
   commands: Receiver<Command>,
   sink: Box<dyn Sink>,
@@ -1230,11 +1297,11 @@ pub(super) fn run(
 ) {
   let recorder = Recorder::from_env();
   loop {
-    let trial = trial_port.is_some();
-    let port = match trial_port
-      .take()
-      .map_or_else(|| find_port(serial.as_deref()), Ok)
-    {
+    let (port, trial) = match trial_port.take() {
+      Some((port, trial)) => (Ok(port), Some(trial)),
+      None => (find_port(serial.as_deref()), None),
+    };
+    let port = match port {
       Ok(port) => port,
       Err((code, reason)) => {
         sink.emit(LinkEvent::Searching { code, reason });
@@ -1260,7 +1327,8 @@ pub(super) fn run(
           code: open_failure(&e),
           reason: format!("cannot open {}: {e}", port.name),
         });
-        if trial || !wait(&commands, RETRY_AFTER) {
+        if trial.as_ref().is_some_and(|trial| !trial.allow_retry()) || !wait(&commands, RETRY_AFTER)
+        {
           return;
         }
         continue;
@@ -1281,10 +1349,9 @@ pub(super) fn run(
       host.clone(),
       recorder.clone(),
     );
-    session.trial_pending = trial;
+    session.trial = trial.clone();
     let on_time = stay_on_time();
     let end = session.run(&commands, sink.as_ref());
-    let trial_failed = session.trial_pending;
     drop(session);
     drop(on_time);
     match end {
@@ -1292,7 +1359,7 @@ pub(super) fn run(
       End::PortLost(reason) => {
         log::info!("device link: port lost: {reason}");
         recorder.add("portLost", json!({ "reason": reason }));
-        if trial_failed {
+        if trial.as_ref().is_some_and(|trial| !trial.allow_retry()) {
           sink.emit(LinkEvent::Searching {
             code: SearchCode::OpenFailed,
             reason,

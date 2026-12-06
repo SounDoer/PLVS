@@ -43,7 +43,6 @@ import {
   checkDisplayFirmware,
   installOnlineDisplayFirmware,
   onDisplayFirmwareProgress,
-  startDeviceLink,
 } from "../ipc/deviceLink.js";
 import { failureDetail } from "../runtime/coordination.js";
 import {
@@ -52,8 +51,12 @@ import {
   hardwareDisplayWorkbenchChoices,
   shortDisplayId,
 } from "../deviceLink/hardwareDisplay.js";
-import { ownWorkspaceId, readHardwareDisplay } from "../deviceLink/hardwareDisplayStore.js";
-import { isTauri } from "../ipc/env.js";
+import {
+  ownWorkspaceId,
+  readHardwareDisplay,
+  startHardwareDisplayTrial,
+} from "../deviceLink/hardwareDisplayStore.js";
+import { usesTransactionalPersistence } from "../persistence/index.js";
 import {
   useHardwareDisplayCandidates,
   useHardwareDisplayOverview,
@@ -495,12 +498,18 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
           checked={hardwareDisplay.enabled}
           onCheckedChange={(enabled) => {
             const current = readHardwareDisplay();
+            const trialId =
+              enabled &&
+              !current.enabled &&
+              current.displayId === null &&
+              usesTransactionalPersistence
+                ? crypto.randomUUID()
+                : undefined;
             setHardwareDisplay(
-              enabled ? { enabled, workbenchName: nameOf(ownWorkspaceId()) } : { enabled }
+              enabled ? { enabled, workbenchName: nameOf(ownWorkspaceId()) } : { enabled },
+              trialId
             );
-            if (enabled && !current.enabled && current.displayId === null && isTauri()) {
-              void startDeviceLink(null, true).catch(() => {});
-            }
+            if (trialId) void startHardwareDisplayTrial(trialId).catch(() => {});
           }}
         />
       </SettingsRow>
