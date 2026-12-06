@@ -800,7 +800,8 @@ function WaveformLane({
             <ChannelLabel
               data-waveform-channel-label
               text={label}
-              className={vertical ? "text-center" : "text-right"}
+              rail={!vertical}
+              className={vertical ? "text-center" : undefined}
             />
           )}
         </div>

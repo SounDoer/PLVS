@@ -161,9 +161,11 @@ switches default to Off in Workspace. Dock has no Panel Headers and offers only 
 defaulting to Off. Each surface remembers its annotation choice; switching surfaces does not copy
 or reset it. Hidden labels give their space back to the plot.
 
-The label column on the left of the charts is as wide as the widest label any chart in the window
-shows there: channel names such as LFE, dB, LUFS and frequency values. Every chart shares that
-width, so plots keep one left edge. Time labels, which change as history moves, do not widen it.
+The label column on the left of the charts has one width for every chart in the window, so plots
+keep one left edge, and it does not change while you zoom an axis. It fits every dB, LUFS and
+frequency label; the few wider ones, such as 12.5k, extend slightly into the panel's margin.
+Numbered channels show as Ch1, Ch2 and so on. Only a source with very long channel names, such
+as Ch64, widens the column, for every chart in the window.
 
 ## Axis Labels
 

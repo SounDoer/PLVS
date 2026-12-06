@@ -1,10 +1,10 @@
 import { useEffect, useId, useMemo } from "react";
 
 /**
- * The window-wide width of the y-axis label rail. Every rail that sits in the shared
- * `--ui-chart-y-axis-rail-w` column reports the widest label it can show; the column takes the
- * widest report in the window, so labels are never truncated and every chart keeps the same left
- * edge. The token falls back to its preference value until a rail has reported.
+ * Channel names in the shared `--ui-chart-y-axis-rail-w` column report their widest name here.
+ * The column has a fixed width that fits every value label; a name may also borrow the panel's
+ * left padding, and only a wider one (such as `Ch64`) widens the column, for the whole window, so
+ * every chart keeps one left edge. Value axes never report: their labels change while zooming.
  */
 export const AXIS_RAIL_CONTENT_VAR = "--ui-chart-y-axis-rail-content";
 

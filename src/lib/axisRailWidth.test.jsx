@@ -9,7 +9,7 @@ import {
   withdrawAxisRailWidth,
 } from "./axisRailWidth.js";
 import { AxisRail } from "../components/panels/AxisRail.jsx";
-import { ChannelLabelProbes } from "../components/panels/ChannelLabel.jsx";
+import { ChannelLabelProbes, chartChannelName } from "../components/panels/ChannelLabel.jsx";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -65,24 +65,26 @@ describe("rails that size the shared column", () => {
     vi.restoreAllMocks();
   });
 
-  it("widens the column to the widest channel name and gives it back on unmount", () => {
+  it("reports the widest channel name as charts show it, and gives it back on unmount", () => {
     act(() => root.render(<ChannelLabelProbes names={["L", "R", "LFE", "Ch 12"]} sizesRail />));
-    expect(railWidth()).toBe("35px");
+    expect(railWidth()).toBe("28px");
     act(() => root.render(<ChannelLabelProbes names={["L", "R"]} sizesRail />));
     expect(railWidth()).toBe("7px");
     act(() => root.render(<ChannelLabelProbes names={["L", "R", "LFE"]} />));
     expect(railWidth()).toBe("");
   });
 
-  it("counts every y tick, and never an x rail's", () => {
+  it("shows numbered channels without the space", () => {
+    expect(chartChannelName("Ch 12")).toBe("Ch12");
+    expect(chartChannelName("LFE")).toBe("LFE");
+    expect(chartChannelName("Ch 1x")).toBe("Ch 1x");
+  });
+
+  it("keeps value axes out of it", () => {
     const ticks = [
       { key: 0, label: "0", frac: 0 },
-      { key: -60, label: "-60", frac: 1 },
+      { key: -120, label: "-120", frac: 1 },
     ];
-    act(() => root.render(<AxisRail axis="x" ticks={ticks} sizesRail />));
-    expect(railWidth()).toBe("");
-    act(() => root.render(<AxisRail axis="y" ticks={ticks} sizesRail />));
-    expect(railWidth()).toBe("21px");
     act(() => root.render(<AxisRail axis="y" ticks={ticks} />));
     expect(railWidth()).toBe("");
   });

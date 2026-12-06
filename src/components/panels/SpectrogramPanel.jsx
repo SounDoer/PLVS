@@ -593,7 +593,6 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
               axis={vertical ? "x" : "y"}
               style={vertical ? { gridColumn: 2, gridRow: 2 } : undefined}
               className={cn(!vertical && W_SPECTRUM_Y_AXIS, "min-h-0 shrink-0")}
-              sizesRail={!vertical}
               interaction={spectrogramYAxis}
               active={chartYAxisActive}
               ticks={spectrogramFreqTicks.map(({ v: hz, lb: label }) => ({

@@ -612,7 +612,6 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
               inset
               data-level-meter-y-axis
               scaleProps={{ "data-level-meter-y-axis-scale": true, ref: levelMeterTrackRef }}
-              sizesRail={yAxisWidthClass === W_PEAK_TICKS}
               className={cn(yAxisWidthClass, "min-h-0 h-full shrink-0 overflow-visible text-right")}
               style={verticalAxisStyle}
               interaction={showAxes ? levelMeterYAxis : undefined}
@@ -735,7 +734,6 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
             inset
             data-level-meter-y-axis
             scaleProps={{ "data-level-meter-y-axis-scale": true, ref: levelMeterTrackRef }}
-            sizesRail={peakYAxisWidthClass === W_PEAK_TICKS}
             className={cn(
               peakYAxisWidthClass,
               "min-h-0 h-full shrink-0 overflow-visible text-right"
@@ -954,7 +952,7 @@ function HorizontalLevelMeter({
                     data-peak-channel-label={isPeakFamily ? "" : undefined}
                     data-level-mode-label={!isPeakFamily ? "" : undefined}
                     text={row.label}
-                    className="text-right"
+                    rail
                   />
                 </span>
               )}

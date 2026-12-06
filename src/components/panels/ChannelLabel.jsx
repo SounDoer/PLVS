@@ -8,8 +8,22 @@ const ANNOTATION =
 const LAYOUT_ROUNDING_PX = 1 / 64;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
-/** @param {{ text: string } & import("react").ComponentPropsWithoutRef<"span">} props */
-export function ChannelLabel({ text, className, ...props }) {
+/**
+ * A numbered channel's name on a chart: `Ch12` rather than `Ch 12`, so two-digit numbers still fit
+ * the shared label rail. Other names are unchanged.
+ * @param {string} name
+ */
+export function chartChannelName(name) {
+  return name.replace(/^Ch (\d+)$/, "Ch$1");
+}
+
+/**
+ * @param {{ text: string, rail?: boolean } & import("react").ComponentPropsWithoutRef<"span">} props
+ *   `rail`: the label sits in the shared label rail, right-aligned. It is never truncated: a name
+ *   wider than the rail extends left into the panel's padding, which the rail is sized to leave.
+ */
+export function ChannelLabel({ text: name, rail = false, className, ...props }) {
+  const text = chartChannelName(name);
   const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
     tip: text,
     side: "top",
@@ -21,7 +35,8 @@ export function ChannelLabel({ text, className, ...props }) {
       ref={anchorRef}
       className={cn(
         ANNOTATION,
-        "block w-full min-w-0 cursor-default truncate select-none",
+        "w-full min-w-0 cursor-default select-none",
+        rail ? "flex justify-end whitespace-nowrap" : "block truncate",
         className
       )}
       onMouseEnter={({ currentTarget }) => {
@@ -36,7 +51,7 @@ export function ChannelLabel({ text, className, ...props }) {
       }}
       onMouseLeave={hideTip}
     >
-      <span>{text}</span>
+      <span className={rail ? "shrink-0" : undefined}>{text}</span>
       {tipNode}
     </span>
   );
@@ -45,8 +60,8 @@ export function ChannelLabel({ text, className, ...props }) {
 /**
  * Measure text even when the visible rail is clipped or collapsed.
  * @param {{ names: string[], probesRef?: import("react").Ref<HTMLDivElement>, sizesRail?: boolean }} props
- *   `sizesRail`: the names sit in the shared `--ui-chart-y-axis-rail-w` column, which the widest
- *   one then widens for the whole window.
+ *   `sizesRail`: the names sit in the shared `--ui-chart-y-axis-rail-w` column. The widest one
+ *   widens that column for the whole window when even the panel padding cannot take it.
  */
 export function ChannelLabelProbes({ names, probesRef, sizesRail = false }) {
   const ownRef = useRef(/** @type {HTMLDivElement | null} */ (null));
@@ -80,7 +95,8 @@ export function ChannelLabelProbes({ names, probesRef, sizesRail = false }) {
       aria-hidden="true"
       className="pointer-events-none invisible absolute inset-0 overflow-hidden"
     >
-      {names.map((name, index) => {
+      {names.map((fullName, index) => {
+        const name = chartChannelName(fullName);
         const first = graphemes.segment(name).containing(0)?.segment ?? "";
         return (
           <div key={index}>

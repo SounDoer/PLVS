@@ -2,6 +2,9 @@ import { themeRuntime } from "../theme/themeRuntime.js";
 import { UI_PREFERENCES } from "./data.js";
 import { AXIS_RAIL_CONTENT_VAR } from "../lib/axisRailWidth.js";
 
+// Measured in Inter: "-120" is 2.11 axis font sizes wide, "9.9k" 2.04, "20k" 1.79, "LFE" 1.76.
+const Y_AXIS_RAIL_EM = 2.15;
+
 /**
  * @param {string} name
  * @param {string} value
@@ -55,8 +58,9 @@ export function applyLayoutToDocument(prefs = UI_PREFERENCES) {
 
   setCssVar(
     "--ui-chart-y-axis-rail-w",
-    // Until a rail reports its widest label (src/lib/axisRailWidth.js), the preference width.
-    `var(${AXIS_RAIL_CONTENT_VAR}, max(${widthsPx.yAxisRailMin}px, calc(var(--ui-fs-axis) * 1.65)))`
+    // Fits every value label up to "-120" and "9.9k"; wider ones ("12.5k", "Ch12") borrow the
+    // panel's left padding. Only channel names wider still widen it (src/lib/axisRailWidth.js).
+    `max(${widthsPx.yAxisRailMin}px, calc(var(--ui-fs-axis) * ${Y_AXIS_RAIL_EM}), calc(var(${AXIS_RAIL_CONTENT_VAR}, 0px) - var(--ui-panel-pad-x)))`
   );
 
   setCssVar("--ui-splitter-bar-thickness", `${splitters.barThicknessPx}px`);

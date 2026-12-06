@@ -315,7 +315,6 @@ export function LoudnessHistoryChart({
           style={vertical ? { gridColumn: 2, gridRow: 2 } : undefined}
           inset={!vertical}
           className={cn(!vertical && W_LOUDNESS_Y_AXIS, "min-h-0 shrink-0")}
-          sizesRail={!vertical}
           interaction={loudnessYAxis}
           active={chartYAxisActive}
           ticks={
