@@ -1,7 +1,5 @@
-//! Local firmware packages and their transfer over the existing Hardware Display link.
+//! Firmware packages and their transfer over the existing Hardware Display link.
 
-use std::fs::File;
-use std::io::Read;
 use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
@@ -84,8 +82,11 @@ pub(super) fn decode_public_key(encoded: &str) -> Result<PublicKey, String> {
   PublicKey::decode(text).map_err(|e| e.to_string())
 }
 
+/// A locally prepared package, for the bench test that installs one on a named board.
+#[cfg(all(test, feature = "dev-identity"))]
 fn load(path: &str) -> Result<Package, String> {
-  let file = File::open(path).map_err(|e| e.to_string())?;
+  use std::io::Read;
+  let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
   if !file.metadata().map_err(|e| e.to_string())?.is_file() {
     return Err("Select a firmware package file.".into());
   }
@@ -137,13 +138,6 @@ fn decode_package(
     digest: Sha256::digest(&image).to_vec(),
     image,
   })
-}
-
-#[tauri::command]
-pub async fn device_firmware_inspect(path: String) -> Result<PackageInfo, String> {
-  tauri::async_runtime::spawn_blocking(move || load(&path).map(|package| package.info))
-    .await
-    .map_err(|error| error.to_string())?
 }
 
 fn request(
@@ -246,24 +240,6 @@ fn verify_reboot(
     }
   }
   Err("The updated display did not reconnect with the expected version.".into())
-}
-
-#[tauri::command]
-pub async fn device_firmware_install(
-  app: AppHandle,
-  state: State<'_, DeviceLinkState>,
-  path: String,
-  fingerprint: String,
-  display_id: String,
-  connection_id: u64,
-) -> Result<(), String> {
-  let package = tauri::async_runtime::spawn_blocking(move || load(&path))
-    .await
-    .map_err(|error| error.to_string())??;
-  if package.info.fingerprint != fingerprint {
-    return Err("The package changed. Select it again.".into());
-  }
-  install(app, &state, package, display_id, connection_id).await
 }
 
 fn observed_display(

@@ -298,8 +298,6 @@ pub fn run() {
       device_link::device_link_stop,
       device_link::device_link_send,
       device_link::device_link_set_screen_on,
-      device_link::firmware::device_firmware_inspect,
-      device_link::firmware::device_firmware_install,
       device_link::firmware::device_firmware_check,
       device_link::firmware::device_firmware_install_online,
       ipc::commands::list_audio_devices,
