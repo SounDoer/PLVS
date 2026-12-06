@@ -172,10 +172,12 @@ impl Trial {
     Ok(())
   }
 
-  fn adopted(&self) -> bool {
+  fn accepts_actions(&self) -> bool {
+    // A touch received while adoption holds the lock belongs to the pending session. Drop it
+    // immediately so a successful save cannot authorize a command that was already waiting.
     self
       .phase
-      .lock()
+      .try_lock()
       .is_ok_and(|phase| *phase == TrialPhase::Adopted)
   }
 
@@ -762,7 +764,11 @@ impl Session {
         });
       }
       kind::ACTION
-        if !self.firmware_paused && self.trial.as_ref().is_none_or(|trial| trial.adopted()) =>
+        if !self.firmware_paused
+          && self
+            .trial
+            .as_ref()
+            .is_none_or(|trial| trial.accepts_actions()) =>
       {
         if let Some(action) = message::parse_action(&envelope.body) {
           sink.emit(LinkEvent::Action { action });

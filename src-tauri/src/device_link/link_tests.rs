@@ -377,6 +377,53 @@ fn a_pending_trial_cannot_send_display_actions() {
 }
 
 #[test]
+fn an_action_received_during_the_save_cannot_wait_for_adoption() {
+  let mut rig = Rig::new();
+  let trial = Arc::new(Trial::new("switch-1".into()));
+  rig.session.trial = Some(trial.clone());
+  rig.hello(vec![(1, "0.7.0-dev.7".into()), (2, "s3-test".into())]);
+  rig.tick();
+  rig.events();
+  let bytes = message::encode(
+    kind::ACTION,
+    0,
+    rig.conn,
+    int_map(vec![(0, int(9)), (1, int(1))]),
+  );
+
+  std::thread::scope(|scope| {
+    let (saving, saved_started) = mpsc::channel();
+    let (finish, saved_finish) = mpsc::channel();
+    let adoption = scope.spawn(move || {
+      trial
+        .adopt(move |_| {
+          saving.send(()).unwrap();
+          saved_finish.recv().unwrap();
+          Ok(true)
+        })
+        .unwrap()
+    });
+    saved_started.recv().unwrap();
+    let (handled, handling_finished) = mpsc::channel();
+    let session = &mut rig.session;
+    let events = &rig.events;
+    let handling = scope.spawn(move || {
+      session.handle(&bytes, events).unwrap();
+      handled.send(()).unwrap();
+    });
+    let processed_before_save = handling_finished.recv_timeout(Duration::from_secs(1));
+    finish.send(()).unwrap();
+    assert!(adoption.join().unwrap());
+    handling.join().unwrap();
+    assert!(
+      processed_before_save.is_ok(),
+      "the ACTION waited on adoption"
+    );
+  });
+  assert!(rig.events().is_empty());
+}
+
+#[test]
 fn a_trial_cannot_bind_an_unresponsive_or_incompatible_candidate() {
   for bad_hello in [
     vec![(0, int(1)), (3, "94:A9".into())],
