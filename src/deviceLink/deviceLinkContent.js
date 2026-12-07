@@ -12,6 +12,7 @@ import { levelMeterFillStops } from "../lib/levelMeterColors.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import { formatClock } from "../hooks/useSessionTimer.js";
 import { deviceAxisTicks, deviceGrid } from "./deviceAxisTicks.js";
+import { chartChannelName } from "../lib/chartChannelName.js";
 import { DEFAULT_DISPLAY } from "./deviceDisplay.js";
 import { deviceHistoryWindow } from "./deviceHistoryWindow.js";
 import { spatialScopeDeviceControls } from "./deviceSpatialScope.js";
@@ -274,7 +275,8 @@ export function buildDeviceConfig({
     type: "config",
     revision,
     theme,
-    channels: channelLabels.slice(0, display.limits.maxChannels),
+    // The names the desktop charts show: a numbered channel as its number.
+    channels: channelLabels.slice(0, display.limits.maxChannels).map(chartChannelName),
     notice,
     axes,
   };

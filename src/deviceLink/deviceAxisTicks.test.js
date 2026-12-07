@@ -34,6 +34,37 @@ describe("deviceAxisTicks", () => {
     ]);
   });
 
+  it("shows a numbered channel pair as numbers, as the desktop's label rail does", () => {
+    const ticks = deviceAxisTicks(
+      "stereo-map",
+      { mode: "position", range: { min: -1, max: 1 }, freqRange: { min: 20, max: 20000 } },
+      { width: 600, height: 120 },
+      { stereoMapPair: { x: 10, y: 11 } },
+      Array.from({ length: 12 }, (_, i) => `Ch ${i + 1}`)
+    );
+    expect(labels(ticks.valueTicks)).toEqual(["11", "12"]);
+  });
+
+  it("labels only whole kilohertz above 10 kHz on a Spectrogram's frequency rail", () => {
+    const controls = { mode: "heatmap", freqRange: { min: 10300, max: 20000 } };
+    const ticks = deviceAxisTicks("spectrogram", controls, { width: 600, height: 340 }, {}, []);
+    expect(labels(ticks.freqTicks).length).toBeGreaterThan(2);
+    for (const label of labels(ticks.freqTicks)) expect(label).toMatch(/^(\d+k)?$/);
+  });
+
+  it("lets an unnamed range end take no room from its neighbour", () => {
+    const controls = { mode: "heatmap", freqRange: { min: 9300, max: 18700 } };
+    // A 200 px plot puts 18k 11 px below the unnamed 18.7k end: room for half a line only.
+    const ticks = deviceAxisTicks("spectrogram", controls, { width: 600, height: 256 }, {}, [], {
+      freq: [
+        { v: 9300, lb: "9.3k" },
+        { v: 18000, lb: "18k" },
+        { v: 18700, lb: "" },
+      ],
+    });
+    expect(labels(ticks.freqTicks)).toEqual(["9.3k", "18k", ""]);
+  });
+
   it("measures a Level Meter along its bars", () => {
     const controls = { orientation: "bottom-to-top", range: { min: -60, max: 0 } };
     const ticks = deviceAxisTicks("levelMeter", controls, { width: 120, height: 400 }, {}, []);

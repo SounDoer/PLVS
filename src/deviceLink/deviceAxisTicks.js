@@ -13,6 +13,7 @@ import { buildAdaptiveDbTicks, buildAdaptiveFreqTicks } from "../config/scales.j
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import { panelOrientation } from "../math/panelOrientation.js";
 import { stereoMapYTicks } from "../math/stereoMapMath.js";
+import { chartChannelName } from "../lib/chartChannelName.js";
 import { DEFAULT_DISPLAY, insetHeight, insetWidth } from "./deviceDisplay.js";
 
 /** @typedef {import("./deviceDisplay.js").DeviceDisplay} DeviceDisplay */
@@ -70,7 +71,8 @@ function deviceTicks(ticks) {
 function fitTicks(ticks, positionPx, along, label, keep = () => false) {
   if (ticks.length <= 2) return ticks;
   const extent = (tick) =>
-    along ? String(tick.lb).length * label.charWidth + 6 : label.lineHeight;
+    // An end with an empty label pins its edge without being named, so it takes no room.
+    tick.lb === "" ? 0 : along ? String(tick.lb).length * label.charWidth + 6 : label.lineHeight;
   const fits = (a, b) => Math.abs(positionPx(a.v) - positionPx(b.v)) >= (extent(a) + extent(b)) / 2;
   const first = ticks[0];
   const last = ticks.at(-1);
@@ -136,7 +138,7 @@ export function deviceAxisTicks(
             horizontal,
             display.label
           )
-        : buildAdaptiveFreqTicks(freq.min, freq.max, length)
+        : buildAdaptiveFreqTicks(freq.min, freq.max, length, { wholeKilo: !horizontal })
     );
   if (moduleId === "levelMeter") {
     const horizontal =
@@ -166,7 +168,7 @@ export function deviceAxisTicks(
     const pair = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS).stereoMapPair;
     const first = Number.isFinite(pair?.x) ? Math.max(0, Math.floor(pair.x)) : 0;
     const second = Number.isFinite(pair?.y) ? Math.max(0, Math.floor(pair.y)) : 1;
-    const label = (i) => channelLabels[i] ?? `Ch ${i + 1}`;
+    const label = (i) => chartChannelName(channelLabels[i] ?? `Ch ${i + 1}`);
     return {
       valueTicks: values(
         plotH,

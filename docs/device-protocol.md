@@ -166,7 +166,7 @@ where one exists.
 | 1   | theme       | map     | Colour role → `0xRRGGBB`                                                                   |
 | 2   | layout      | node    | Split tree filling the canvas below the Header                                             |
 | 3   | panels      | [panel] | Panel instances                                                                            |
-| 4   | channels    | [text]  | Channel labels in order                                                                    |
+| 4   | channels    | [text]  | Channel labels in order, as the desktop charts show them (`12` for `Ch 12`)                |
 | 5   | notice      | text    | Optional short Header notice                                                               |
 | 6   | layoutError | text    | Sent instead of a layout the display cannot show; the display explains it below the Header |
 | 7   | axes        | bool    | False while the Workbench hides axes and labels (Hide Axes & Labels); absent means true    |

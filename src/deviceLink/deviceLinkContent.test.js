@@ -70,6 +70,17 @@ describe("buildDeviceConfig", () => {
     expect(config.channels).toEqual(["L", "R"]);
   });
 
+  it("names numbered channels by their number, as the desktop charts do", () => {
+    const numbered = buildDeviceConfig({
+      revision: 1,
+      resolveColor,
+      layout,
+      getControls: () => ({}),
+      channelLabels: ["Ch 1", "Ch 12", "LFE"],
+    });
+    expect(numbered.channels).toEqual(["1", "12", "LFE"]);
+  });
+
   it("follows a Level Meter's mode, range and Level Zones", () => {
     const zoned = buildDeviceConfig({
       revision: 1,

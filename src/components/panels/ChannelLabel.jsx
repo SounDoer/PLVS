@@ -1,20 +1,11 @@
 import { useHoverTip } from "../HoverTip.jsx";
 import { cn } from "@/lib/utils";
+import { chartChannelName } from "@/lib/chartChannelName.js";
 
 const ANNOTATION =
   "font-[family-name:var(--ui-font-sans)] text-[length:var(--ui-fs-axis)] leading-none text-[color:var(--ui-text-annotation)]";
 const LAYOUT_ROUNDING_PX = 1 / 64;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
-/**
- * A channel's name on a chart. A numbered channel shows only its number (`12` for `Ch 12`), so
- * every name fits the fixed label rail; the full name stays available on hover. Role names (`L`,
- * `LFE`, `Ltf`, ...) are unchanged.
- * @param {string} name
- */
-export function chartChannelName(name) {
-  return name.replace(/^Ch (\d+)$/, "$1");
-}
 
 /**
  * @param {{ text: string, rail?: boolean } & import("react").ComponentPropsWithoutRef<"span">} props
