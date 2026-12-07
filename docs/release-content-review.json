@@ -1,43 +1,44 @@
 {
   "schemaVersion": 1,
-  "version": "0.28.0",
-  "baselineTag": "v0.27.2",
-  "baselineRevision": "e362fd576c7c0e2e6e91a43ae4c3fced88114172",
-  "candidateRevision": "7344b5e254b80d9e4de383590c8380ff279c67c0",
-  "contentSha256": "418ac1eab402584c723225115158cf26f69685125783db80f9f890853c85e51a",
+  "version": "0.28.1",
+  "baselineTag": "v0.28.0",
+  "baselineRevision": "4d9741cdf62c2697783854b0fab5296bd2f04d34",
+  "candidateRevision": "ef8e05c6675cdd21cbb6773e3c37c44fc999a3db",
+  "contentSha256": "769ac33d7afc3c927ed0e0b373be96b397834ac9fd74d5459e502197501dccaa",
   "websiteSourceSha": "bbe6392e4244cd86deb5735d86f8e8220f6b4bca",
   "reviews": {
     "userGuide": {
       "status": "updated",
-      "rationale": "The Guide covers Spatial Scope, application speaker roles and reconnect behavior, auditioning and saving Mixes, measurement warnings, and the redesigned Dock.",
+      "rationale": "The Guide describes the label column, Level Meter and Waveform channel labels, macOS sleep during Live, Workbench quit and restore, and the Tray side-menu marker that ship in 0.28.1. Hardware Display sections state that the feature appears only in preview builds.",
       "evidence": [
-        "Compared docs/user/panels.md and workspace.md with SpatialScopePanel.jsx, shared_spectral_engine.rs, dockLayout.js, and dock_accessories.rs. Reviewed the contours, detected and manual speaker directions, camera and display controls, six-panel Dock default, window placement, and the separate reset commands.",
-        "Compared docs/user/signal-source.md, system-settings.md and cli.md with the three native application-capture implementations, SourceContext.jsx, useAudioDevices.js, and the Dock editor. Checked saved roles, compatible reconnects, legacy Source migration after the editor closes, and the shared Mix and warning controls.",
-        "Reviewed d18d71b9 and its tests for applying both stereo routes in one owner action, binding Dock View Settings confirmation to the active editor session, and exposing Spatial Scope target bindings. The Guide describes the paired route preview and the existing two-step reset. Reviewed the native geometry corrections through 7344b5e2, which preserve toolbar anchoring and preview centering when a resize is only partially applied. Successful window placement remains as documented."
+        "Compared the v0.28.0..ef8e05c6 changes to docs/user/panels.md, workspace.md, signal-source.md, system-settings.md and cli.md with the shipping code. The label column keeps the fixed rail width and shows numbered channels as numbers (626fffa5, 3104cd87), Level Meter shows every channel and keeps an evenly spaced subset when rows crowd (d7deacbd, 90e66653), and Waveform follows the Level Meter label rule (51664e50).",
+        "Checked the macOS sleep paragraph in signal-source.md against cpal_backend.rs StallWatch: time from will-sleep to wake is ignored, then a 15 s wake allowance applies before capture restarts on the same source.",
+        "Checked the Workbench quit and restore text in system-settings.md and workspace.md against 2ced67f3, 44f30a63 and 671283d7: quitting a non-last Workbench removes its workspace, the last window and crashes keep it.",
+        "Confirmed Hardware Display stays unavailable in stable: device_link::AVAILABLE requires the dev or preview identity, Settings and the Tray gate on hardwareDisplayAvailable, and 80015ee9 stops the Agent Control overview from polling without it. The Guide's Hardware Display section says it appears only in preview builds."
       ]
     },
     "readme": {
-      "status": "updated",
-      "rationale": "The feature list includes Spatial Scope and its hero depicts the current default workspace with a 7.1.4 signal.",
+      "status": "unchanged",
+      "rationale": "README highlights list panels and platform features that this patch release does not add, remove or rename.",
       "evidence": [
-        "Compared the README panel list, Silero v6.3 attribution, hero caption and download links with CHANGELOG.md, the module catalogue, and scripts/release-assets.mjs. The reviewed website commit supplies the updated hero bytes."
+        "Read README.md against CHANGELOG 0.28.1. It does not mention the label column, channel label fitting, macOS sleep or Hardware Display. Its Multiple workbenches highlight still holds after the quit behavior change, and its download names match scripts/release-assets.mjs."
       ]
     },
     "website": {
-      "status": "updated",
-      "rationale": "The site updates the Guide, Catalogue compatibility, downloads, and homepage images. The data-handling review supports retaining the existing policy.",
+      "status": "unchanged",
+      "rationale": "PLVS-Website source is unchanged since the 0.28.0 review. The Guide, downloads and privacy policy are regenerated from this tag at deployment, and the data-handling review supports publishing the policy already updated in this range.",
       "evidence": [
-        "Compared live v0.27.2 publication and site source ba26b80053552f98162330c136e969c1246adfd1 with the reviewed candidate. Exported the 0.28.0 inputs and verified the build of 38 pages and 55 tests. The Catalogue passes the immutable history check for all 30 listings and its tracked contents match the previously checked candidate c26a4f85.",
-        "Reviewed PLVS data handling from e362fd576c7c0e2e6e91a43ae4c3fced88114172 through 7344b5e254b80d9e4de383590c8380ff279c67c0. The native capture changes resolve audio routing and application metadata locally. Source IDs and saved application speaker roles use local Workspace and Library storage. Spatial Scope keeps bounded visual history and appears in existing user-initiated report and local Agent Control paths. Silero v6.3 remains on-device. The final Dock guard, binding, and resize corrections operate on existing local state and add no data flow.",
-        "Checked submission, consent, recipient, retention, and deletion paths and the site changes. The site hero archive workflow checks deployment metadata and public artwork only. No feedback, crash submission, updater endpoint, or newsletter integration changed. The live policy source matches the text effective 2026-11-25 and the policy check passed."
+        "PLVS-Website origin/main is bbe6392e4244cd86deb5735d86f8e8220f6b4bca, the commit reviewed for 0.28.0; no site source changed since.",
+        "Reviewed data handling from 4d9741cdf62c2697783854b0fab5296bd2f04d34 through ef8e05c6. The only new network path is the Hardware Display firmware catalog and package download from GitHub (firmware_catalog.rs); device_firmware_check and device_firmware_install_online call ensure_available(), so stable never sends them. Serial enumeration and the display link are gated the same way and stay local. update_worker.rs only forwards new local restore arguments. No feedback, crash submission, updater endpoint or newsletter path changed.",
+        "The privacy policy update in a0dcb21f (effective 2026-12-05) discloses the firmware requests for builds that offer Hardware Display; docs/privacy-review.json matches and node scripts/privacy-review.mjs check passes in the repository gate."
       ]
     },
     "screenshots": {
-      "status": "updated",
-      "rationale": "The public hero shows the current Spatial Scope outline, and the default Dock strip shows its new six-panel arrangement.",
+      "status": "unchanged",
+      "rationale": "The homepage and README images from 0.28.0 remain, slightly out of date: 0.28.1 widens panel content padding from 4 px to 8 px and changes how Level Meter and Waveform fit channel labels. The maintainer chose not to retake them for this patch release because the Windows capture rig is required; retake them at the next release that changes panel appearance.",
       "evidence": [
-        "Compared all eight homepage recipes rendered on 2026-12-02 from e6cbecd4 with the prior originals. Re-rendered after the Spatial Scope changes and again at 717f515fe646a45c8f6bf821dad1600afae015d4. Only the default Dock original changed in the last render. Updated its alt text, inspected the original side by side, and retained the preceding render for the byte-identical images.",
-        "Inspected the built homepage at 1440, 820 and 390 px, including the updated hero and Dock pair. Both Dock images decoded at their expected dimensions and scroll horizontally on mobile. Compared the Windows Agent Control images for the default Dock and the top and bottom Mix authoring windows. The final follow-up changes route batching, confirmation handling, and target metadata. The published screenshots depict neither the Mix editor nor the Views confirmation."
+        "Compared d9882a66 (panel padding), 51664e50, a2ac8202, fb8087ee and 90e66653 (channel labels and bars) with the 2026-12-02/03 renders in PLVS-Website bbe6392: panel insets and label spacing differ by a few pixels; panel set, layout, Theme and features shown are unchanged.",
+        "Maintainer decision on 2026-12-07 in the release session: do not retake screenshots for 0.28.1."
       ]
     }
   }
