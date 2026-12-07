@@ -656,6 +656,9 @@ desktop's visible rows as its panel has room for.
 On the display, **Polar Sample** starts a fresh trail when switching from Snapshot back to Live.
 It can still clear the old trail if one reset frame is lost on USB.
 
+With current P4 development firmware, **Stereo Map** receives more frequent updates during
+playback over USB-OTG. The Workbench's panel controls also apply on the display.
+
 In Live Mode, the screen shows time on the left and **Start**, **Stop**, or **Live** on the right,
 with **Clear** at the far right. In File Mode, it shows the filename with the current analysis
 status, progress, duration, or selected position. Select files and control File analysis and
