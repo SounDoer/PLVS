@@ -2650,6 +2650,14 @@ mod tests {
     pcm
   }
 
+  fn defer_next_frame(pipeline: &mut MeterPipeline) {
+    // These tests exercise peak accumulation between frames, not wall-clock scheduling.
+    // Keep the gate closed even if a busy runner pauses between PCM pushes.
+    pipeline.last_frame_emit = Instant::now()
+      .checked_add(Duration::from_secs(60))
+      .expect("future throttle instant");
+  }
+
   fn push_pcm_no_requests(
     pipeline: &mut MeterPipeline,
     interleaved: &[f32],
@@ -2898,6 +2906,7 @@ mod tests {
     let mut pipeline = MeterPipeline::new(sr, 2);
     expire(&mut pipeline);
     assert!(push_pcm_no_requests(&mut pipeline, &quiet, None, false).is_some());
+    defer_next_frame(&mut pipeline);
     assert!(
       push_pcm_no_requests(&mut pipeline, &transient, None, false).is_none(),
       "the transient buffer must land between frames for this test to mean anything"
@@ -2926,6 +2935,7 @@ mod tests {
     transient[100] = -1.0;
     expire(&mut pipeline);
     assert!(push_pcm_no_requests(&mut pipeline, &quiet, None, false).is_some());
+    defer_next_frame(&mut pipeline);
     assert!(push_pcm_no_requests(&mut pipeline, &transient, None, false).is_none());
     expire(&mut pipeline);
     let frame = push_pcm_no_requests(&mut pipeline, &quiet, None, false).expect("frame");
@@ -2944,6 +2954,7 @@ mod tests {
     let mut transient = quiet.clone();
     transient[7 * 2 + 1] = 0.9;
     assert!(push_pcm_no_requests(&mut pipeline, &quiet, None, false).is_some());
+    defer_next_frame(&mut pipeline);
     assert!(push_pcm_no_requests(&mut pipeline, &transient, None, false).is_none());
     pipeline.last_frame_emit = instant_ago(Duration::from_millis(FRAME_EMIT_MS as u64 + 1));
     let frame = push_pcm_no_requests(&mut pipeline, &quiet, None, false).expect("frame");
