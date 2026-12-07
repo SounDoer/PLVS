@@ -173,6 +173,14 @@ describe("adaptive tick builders", () => {
     expect(buildAdaptiveFreqTicks(10300, 20000, 300).some(({ lb }) => lb.includes("."))).toBe(true);
   });
 
+  it("does not let an unnamed range end crowd out a whole-kilohertz label", () => {
+    const labels = buildAdaptiveFreqTicks(9300, 18700, 320, { wholeKilo: true }).map(
+      (tick) => tick.lb
+    );
+    expect(labels.at(-1)).toBe("");
+    expect(labels).toContain("18k");
+  });
+
   it("leaves ranges below 10 kHz unchanged in whole-kilohertz mode", () => {
     for (const [min, max, px] of [
       [20, 20000, 700],

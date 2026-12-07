@@ -372,6 +372,7 @@ function fitsWholeKilo(hz) {
 /**
  * @param {number} minHz
  * @param {number} maxHz
+ * @param {number} [axisPx]
  * @param {{ wholeKilo?: boolean }} [options] `wholeKilo`: for the y-axis label rail. Above 10 kHz
  *   only whole kilohertz values are labelled, so every label fits the rail; a range end that is
  *   not one keeps its tick (it pins the edge) with an empty label.
@@ -441,14 +442,14 @@ function filterTicksByPixelGap(
   const minGapPx = Math.min(ADAPTIVE_TICK_MIN_GAP_PX, Math.max(0, axisPx / 2 - 1));
   const first = ticks[0];
   const last = ticks.at(-1);
-  const lastPx = topPxForTick(last);
+  // An end with an empty label pins its edge without being named, so it takes no room.
+  const named = (tick) => tick.lb !== "";
   const kept = [first];
-  const keptPx = [topPxForTick(first)];
+  const keptPx = named(first) ? [topPxForTick(first)] : [];
+  if (named(last)) keptPx.push(topPxForTick(last));
   for (const tick of ticks.slice(1, -1)) {
     const tickPx = topPxForTick(tick);
-    const hasRoom =
-      Math.abs(tickPx - lastPx) >= minGapPx &&
-      keptPx.every((existingPx) => Math.abs(tickPx - existingPx) >= minGapPx);
+    const hasRoom = keptPx.every((existingPx) => Math.abs(tickPx - existingPx) >= minGapPx);
     if (hasRoom || isProtected(tick)) {
       kept.push(tick);
       keptPx.push(tickPx);
