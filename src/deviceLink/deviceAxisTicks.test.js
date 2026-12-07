@@ -53,13 +53,13 @@ describe("deviceAxisTicks", () => {
   });
 
   it("lets an unnamed range end take no room from its neighbour", () => {
-    const controls = { mode: "heatmap", freqRange: { min: 9300, max: 18700 } };
-    // A 200 px plot puts 18k 11 px below the unnamed 18.7k end: room for half a line only.
+    const controls = { mode: "heatmap", freqRange: { min: 9300, max: 18400 } };
+    // A 200 px plot puts 18k 6 px below the unnamed 18.4k end, less than half a line.
     const ticks = deviceAxisTicks("spectrogram", controls, { width: 600, height: 256 }, {}, [], {
       freq: [
         { v: 9300, lb: "9.3k" },
         { v: 18000, lb: "18k" },
-        { v: 18700, lb: "" },
+        { v: 18400, lb: "" },
       ],
     });
     expect(labels(ticks.freqTicks)).toEqual(["9.3k", "18k", ""]);
