@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.1] - 2026-12-07
+
+### Changed
+
+- Quitting a Workbench while another stays open now removes the closed Workbench and its layout.
+  Save a layout as a Preset first to reuse it. Quitting the last window, or a crash, still keeps
+  its workspace for the next launch. New Workbench opens with a fresh layout.
+- Numbered channels show only their number in the chart label column (12 for Ch 12). Hover over a
+  label in Level Meter or Waveform to see the full name. The label column keeps one width, so
+  plots start under their panel title and do not shift while you zoom an axis.
+- Panel content padding matches the panel header.
+
+### Fixed
+
+- Live capture keeps running through macOS sleep and resumes after wake instead of stopping.
+- Level Meter shows every channel of sources with more than 16 channels and fits all channel bars
+  without scrolling.
+- Level Meter and Waveform share channel labels, fit them without overlap, and show a tooltip for
+  clipped labels. Stereo Map shows numbered channel pairs as numbers in its label rail.
+- Transport readouts use their intended numeric typography, and chart annotations are no longer
+  selectable as text.
+- Tray submenu labels keep a steady weight.
+- Agent Control refuses frequency ranges narrower than an octave instead of applying a different
+  range.
+
 ## [0.28.0] - 2026-12-03
 
 ### Added
