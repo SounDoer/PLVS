@@ -9,6 +9,15 @@ use super::super::message::{field, int, int_map, uint, Envelope};
 use super::*;
 
 #[test]
+fn usb_discovery_distinguishes_plvs_p4_from_generic_tinyusb() {
+  assert!(is_display_usb(0x303a, 0x1001, None));
+  assert!(is_display_usb(0x303a, 0x4001, Some("PLVS Display P4")));
+  assert!(!is_display_usb(0x303a, 0x4001, Some("Espressif Device")));
+  assert!(!is_display_usb(0x303a, 0x4001, None));
+  assert!(!is_display_usb(0x1a86, 0x4001, Some("PLVS Display P4")));
+}
+
+#[test]
 fn cancelled_worker_cannot_open_a_port_after_enumeration() {
   let port_opening = PortOpening::default();
   let (enumerating, enumerated) = mpsc::channel();

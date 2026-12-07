@@ -171,6 +171,7 @@ export function hardwareDisplayWorkbenchChoices(setting, instances) {
 
 const MODEL_NAMES = Object.freeze({
   "waveshare-esp32-s3-touch-lcd-5": 'Waveshare ESP32-S3 5"',
+  "waveshare-esp32-p4-wifi6-touch-lcd-7b": 'Waveshare ESP32-P4 7"',
 });
 
 /** A display's model as people read it; unknown models keep the name the display reports. */

@@ -178,7 +178,7 @@ native Linux desktop, device-switching, multichannel, and long-running soak chec
 ## Experimental hardware display link
 
 PLVS can drive a desk-top metering display over USB (the private PLVS-Hardware project: an
-ESP32-S3 touch screen). It is off until **Hardware Display** is turned on in Settings
+Waveshare S3 and P4 touch screens). It is off until **Hardware Display** is turned on in Settings
 ([System Settings](user/system-settings.md#hardware-display)); Agent Control sets it as
 `settings update` field `hardwareDisplay` and reports the connection under `runtime.hardwareDisplay`.
 The setting (`src/deviceLink/hardwareDisplay.js`) is a global preference shared by every Workbench, like
@@ -192,7 +192,7 @@ publishes its link status in its instance `trayState` (`hardwareDisplay`), which
 and Agent Control read for the Workbench driving the display.
 
 The link lists Espressif USB Serial/JTAG candidates (VID `303a`, PID `1001`) without opening
-ports. That identity is shared by ordinary ESP32-S3 boards, so PLVS waits for a selection even
+ports. It also lists the P4 firmware by its `PLVS Display P4` USB product string on the shared Espressif TinyUSB PID `4001`. The S3 identity is shared by ordinary ESP32-S3 boards, so PLVS waits for a selection even
 when only one candidate is present. It reconnects by the selected USB serial number. After
 opening that port it lowers RTS before DTR, which leaves the display
 running, and discards input received in the first 300 ms. A port held by another process (another

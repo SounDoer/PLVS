@@ -24,6 +24,16 @@ use super::record::Recorder;
 /// for listing candidates. Open the chosen serial, or try one candidate on explicit enable.
 const ESPRESSIF_VID: u16 = 0x303A;
 const USB_SERIAL_JTAG_PID: u16 = 0x1001;
+// The development firmware uses Espressif's shared TinyUSB PID. The product descriptor
+// distinguishes our display from generic TinyUSB CDC examples using the same VID/PID.
+const USB_TINYUSB_CDC_PID: u16 = 0x4001;
+const USB_P4_DISPLAY_PRODUCT: &str = "PLVS Display P4";
+
+fn is_display_usb(vid: u16, pid: u16, product: Option<&str>) -> bool {
+  vid == ESPRESSIF_VID
+    && (pid == USB_SERIAL_JTAG_PID
+      || (pid == USB_TINYUSB_CDC_PID && product == Some(USB_P4_DISPLAY_PRODUCT)))
+}
 
 const STALE_INPUT: Duration = Duration::from_millis(300);
 const KEEP_ALIVE_AFTER: Duration = Duration::from_millis(200);
@@ -273,7 +283,7 @@ pub(super) struct Port {
   pub(super) serial: String,
 }
 
-/// A possible display: a USB Serial/JTAG device, which may be any ESP32-S3 board. Listed without
+/// A possible display, including generic ESP32-S3 USB Serial/JTAG candidates. Listed without
 /// opening its port. `id` is its USB serial number, the display's `deviceId`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Candidate {
@@ -289,7 +299,7 @@ pub fn candidates() -> Result<Vec<Candidate>, String> {
       .into_iter()
       .filter_map(|p| match p.port_type {
         SerialPortType::UsbPort(usb)
-          if usb.vid == ESPRESSIF_VID && usb.pid == USB_SERIAL_JTAG_PID =>
+          if is_display_usb(usb.vid, usb.pid, usb.product.as_deref()) =>
         {
           Some(Candidate {
             id: usb.serial_number,
