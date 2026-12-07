@@ -142,7 +142,7 @@ export function StatsPanel() {
   const watchedIds = new Set(watchedMetricIds(loudnessProfileDocument));
 
   return (
-    <div className="@container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]">
+    <div className="@container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] px-[calc(var(--ui-panel-pad-x)-var(--ui-metric-row-pad-x))]">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0">
         <div
           ref={listRef}

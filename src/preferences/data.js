@@ -47,7 +47,7 @@ export const UI_PREFERENCES = {
       statusWidthPx: 320,
     },
     articlePadding: {
-      defaultXRem: 0.25,
+      defaultXRem: 0.5,
       defaultYRem: 0.25,
     },
     spacingRem: {

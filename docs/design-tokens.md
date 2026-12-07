@@ -685,7 +685,7 @@ so the two bars match although the footer holds only a line of status text.
 ### Panel
 
 ```
---ui-panel-pad-x              0.25rem   Horizontal padding inside each Card panel
+--ui-panel-pad-x              0.5rem    Horizontal padding inside each Card panel; matches the header icon and actions
 --ui-panel-pad-y              0.25rem   Vertical padding inside each Card panel
 --ui-splitter-bar-thickness   1px       Visual width of draggable splitter bar
 ```
@@ -698,12 +698,14 @@ so the two bars match although the footer holds only a line of status text.
 --ui-chart-axis-gap      0.25rem  Gap between axis label column and chart area
 --ui-chart-hud-inset     0.25rem  Inset for floating HUD / tooltip boxes
 --ui-chart-x-axis-row-h      max(0.8rem, axis * 1.15)  Height of the x-axis label row
---ui-chart-y-axis-rail-w     max(20px, axis * 1.65)    Width of the y-axis label rail
+--ui-chart-y-axis-rail-w     max(20px, axis * 1.65) + 0.25rem - panel pad x    Width of the y-axis label rail
 ```
 
 `--ui-chart-y-axis-rail-w` is fixed, and at the default sizes it puts the plot's left edge under
 the panel title's text (panel padding + rail + axis gap equals the header insets, the module icon
-and its gap). Never set it locally and never size it from content: zooming must not move a chart.
+and its gap). It is measured net of the panel padding: the padding is 0.5rem so content lines up
+with the header's icon and actions, and the rail gives back the extra 0.25rem. Never set it
+locally and never size it from content: zooming must not move a chart.
 Labels end half the axis gap into the gap and may extend left into the panel padding, which gives
 each label 26px at the default sizes; the widest, `-120`, is 25.3px in Inter. Everything a rail
 shows is kept within that: charts show a numbered channel as its number (`12` for `Ch 12`, full

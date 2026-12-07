@@ -25,9 +25,9 @@ describe("spacing data", () => {
     expect(UI_PREFERENCES.layout.splitters).not.toHaveProperty("sectionGapRem");
   });
 
-  it("uses compact default panel padding", () => {
+  it("pads panel content as far in as the panel header's icon and actions", () => {
     expect(UI_PREFERENCES.layout.articlePadding).toMatchObject({
-      defaultXRem: 0.25,
+      defaultXRem: 0.5,
       defaultYRem: 0.25,
     });
     expect(UI_PREFERENCES.layout.articlePadding).not.toHaveProperty("metricsRem");
