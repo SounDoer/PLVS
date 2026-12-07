@@ -1,5 +1,6 @@
 import { ChartHoverHud } from "./ChartHoverHud.jsx";
 import { usePublishPanelAxisTicks } from "../../hooks/usePublishPanelAxisTicks.js";
+import { chartChannelName } from "../../lib/chartChannelName.js";
 import { resolveColors, segmentColor } from "../../lib/stereoMapColors.js";
 import { selectStereoMapCanvasColors } from "../../theme/themeCanvasSelectors.js";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
@@ -212,11 +213,13 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
   const firstLabel = channelLabels[firstIndex] ?? `Ch ${firstIndex + 1}`;
   const secondLabel = channelLabels[secondIndex] ?? `Ch ${secondIndex + 1}`;
 
+  // The label rail shows a numbered channel as its number, as every chart does; readouts keep the
+  // full name.
   const yTicks = stereoMapYTicks(
     mode,
     range,
-    firstLabel,
-    secondLabel,
+    chartChannelName(firstLabel),
+    chartChannelName(secondLabel),
     (yViewport ? editableYAxis : passiveYAxis).axisPx
   );
   usePublishPanelAxisTicks({ value: yTicks, freq: freqTicks });
