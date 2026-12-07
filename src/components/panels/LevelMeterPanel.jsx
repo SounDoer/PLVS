@@ -99,7 +99,7 @@ function LevelReadout({ text, align, className, size = "display", ...props }) {
 const LEVEL_READOUT_END = "absolute inset-x-0 top-[var(--ui-chart-inset-top)]";
 const LEVEL_READOUT_END_REVERSED = "absolute inset-x-0 bottom-[var(--ui-chart-inset-bottom)]";
 
-function ChannelLayoutProbes({ probesRef, names, sizesRail = false }) {
+function ChannelLayoutProbes({ probesRef, names }) {
   return (
     <div
       ref={probesRef}
@@ -110,7 +110,7 @@ function ChannelLayoutProbes({ probesRef, names, sizesRail = false }) {
       <span className="block w-[var(--ui-chart-y-axis-rail-w)]" />
       <span className="block h-[var(--ui-fs-axis)]" />
       <span className="block h-[var(--ui-fs-display)]" />
-      <ChannelLabelProbes names={names} sizesRail={sizesRail} />
+      <ChannelLabelProbes names={names} />
     </div>
   );
 }
@@ -929,7 +929,7 @@ function HorizontalLevelMeter({
         className
       )}
     >
-      <ChannelLayoutProbes probesRef={probesRef} names={names} sizesRail={showAxes} />
+      <ChannelLayoutProbes probesRef={probesRef} names={names} />
       <div
         ref={barsRef}
         data-level-meter-horizontal-rows

@@ -35,7 +35,9 @@ function useAxisLabels(axis, ticks, policy, referenceKey) {
     const measure = () => {
       const rect = track.getBoundingClientRect();
       const trackStyle = getComputedStyle(track);
-      const measured = descriptors.map(([key, frac], index) => {
+      const measured = descriptors.flatMap(([key, frac, text], index) => {
+        // An empty label marks a tick that pins its edge without being named; it takes no room.
+        if (text === "") return [];
         const label = labels[index];
         const style = label ? getComputedStyle(label) : trackStyle;
         return {

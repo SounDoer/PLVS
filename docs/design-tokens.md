@@ -698,17 +698,17 @@ so the two bars match although the footer holds only a line of status text.
 --ui-chart-axis-gap      0.25rem  Gap between axis label column and chart area
 --ui-chart-hud-inset     0.25rem  Inset for floating HUD / tooltip boxes
 --ui-chart-x-axis-row-h      max(0.8rem, axis * 1.15)  Height of the x-axis label row
---ui-chart-y-axis-rail-w     max(20px, axis * 2.15), wider for long channel names  Width of the y-axis label rail
+--ui-chart-y-axis-rail-w     max(20px, axis * 1.65)    Width of the y-axis label rail
 ```
 
-`--ui-chart-y-axis-rail-w` is fixed at 2.15 axis font sizes (at least 20px), which fits every
-value label up to `-120` and `9.9k` (measured in Inter: 2.11 and 2.04 font sizes). Wider labels,
-`12.5k` above 10 kHz and numbered channels such as `Ch12`, end flush with the rail and extend left
-into the panel's padding. Value axes never change the width, so zooming does not move any chart.
-Channel names down the left report their widest name through `src/lib/axisRailWidth.js`
-(`ChannelLabelProbes`'s `sizesRail`); a name wider than the rail plus the panel padding, such as
-`Ch64`, widens the column for the whole window, so every chart keeps one left edge. Charts show
-numbered channels without the space (`Ch12`). Never set the width locally.
+`--ui-chart-y-axis-rail-w` is fixed, and at the default sizes it puts the plot's left edge under
+the panel title's text (panel padding + rail + axis gap equals the header insets, the module icon
+and its gap). Never set it locally and never size it from content: zooming must not move a chart.
+Labels end half the axis gap into the gap and may extend left into the panel padding, which gives
+each label 26px at the default sizes; the widest, `-120`, is 25.3px in Inter. Everything a rail
+shows is kept within that: charts show a numbered channel as its number (`12` for `Ch 12`, full
+name on hover), and the Spectrogram's frequency rail labels only whole kilohertz above 10 kHz
+(`buildAdaptiveFreqTicks(..., { wholeKilo: true })`), leaving a range end such as 10.3k unnamed.
 
 #### Panel → Module Spacing
 

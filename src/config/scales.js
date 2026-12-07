@@ -359,24 +359,49 @@ function niceFreqsInRange(mantissas, minHz, maxHz) {
   return out;
 }
 
+/** Above this, a label with a decimal ("12.5k") is wider than the fixed y-axis label rail. */
+const WHOLE_KILO_FROM_HZ = 10000;
+/** Whole kilohertz steps for a narrow range above {@link WHOLE_KILO_FROM_HZ}: 11k, 12k, ... */
+const WHOLE_KILO_TIER = [1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2];
+
+/** @param {number} hz */
+function fitsWholeKilo(hz) {
+  return hz < WHOLE_KILO_FROM_HZ || Math.abs(hz / 1000 - Math.round(hz / 1000)) < 1e-6;
+}
+
 /**
  * @param {number} minHz
  * @param {number} maxHz
+ * @param {{ wholeKilo?: boolean }} [options] `wholeKilo`: for the y-axis label rail. Above 10 kHz
+ *   only whole kilohertz values are labelled, so every label fits the rail; a range end that is
+ *   not one keeps its tick (it pins the edge) with an empty label.
  */
-export function buildAdaptiveFreqTicks(minHz, maxHz, axisPx = 500) {
+export function buildAdaptiveFreqTicks(minHz, maxHz, axisPx = 500, { wholeKilo = false } = {}) {
   if (!(maxHz > minHz)) return [{ v: maxHz, lb: formatFreqLabel(maxHz) }];
   const maxTicks = Math.max(2, Math.floor(axisPx / 40));
   const minDesired = Math.max(3, Math.floor(maxTicks * 0.6));
+  const tiers =
+    wholeKilo && maxHz > WHOLE_KILO_FROM_HZ
+      ? [...FREQ_NICE_TIERS, WHOLE_KILO_TIER]
+      : FREQ_NICE_TIERS;
+  const candidates = (/** @type {number[]} */ tier) => {
+    const freqs = niceFreqsInRange(tier, minHz, maxHz);
+    return wholeKilo ? freqs.filter(fitsWholeKilo) : freqs;
+  };
+  const endLabel = (/** @type {number} */ hz) =>
+    wholeKilo && !fitsWholeKilo(hz) ? "" : formatFreqLabel(hz);
+  // Only range ends that carry a label count towards the density.
+  const namedEnds = [minHz, maxHz].filter((hz) => endLabel(hz) !== "").length;
   // Pick the coarsest tier that reaches the desired density; fall through to the finest otherwise.
-  let chosen = niceFreqsInRange(FREQ_NICE_TIERS[0], minHz, maxHz);
-  for (const tier of FREQ_NICE_TIERS) {
-    chosen = niceFreqsInRange(tier, minHz, maxHz);
-    if (chosen.length + 2 >= minDesired) break;
+  let chosen = candidates(tiers[0]);
+  for (const tier of tiers) {
+    chosen = candidates(tier);
+    if (chosen.length + namedEnds >= minDesired) break;
   }
   const ticks = [
-    { v: minHz, lb: formatFreqLabel(minHz) },
+    { v: minHz, lb: endLabel(minHz) },
     ...chosen.map((f) => ({ v: f, lb: formatFreqLabel(f) })),
-    { v: maxHz, lb: formatFreqLabel(maxHz) },
+    { v: maxHz, lb: endLabel(maxHz) },
   ].sort((a, b) => a.v - b.v);
   const spaced = filterTicksByPixelGap(
     ticks,

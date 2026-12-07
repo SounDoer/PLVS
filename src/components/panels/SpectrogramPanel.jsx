@@ -242,6 +242,10 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
   );
   const spectrogramFreqTicks = buildAdaptiveFreqTicks(yMinFreq, yMaxFreq, spectrogramYAxis.axisPx);
   usePublishPanelAxisTicks({ freq: spectrogramFreqTicks });
+  // The y-axis label rail has a fixed width; above 10 kHz it labels only whole kilohertz values.
+  const spectrogramRailTicks = buildAdaptiveFreqTicks(yMinFreq, yMaxFreq, spectrogramYAxis.axisPx, {
+    wholeKilo: true,
+  });
   // A right-drag rotation is only valid while 3D mode owns the canvas. If 3D View is switched off
   // mid-drag, the held button never delivers a pointerup to this component, so the ref would
   // otherwise strand itself set and keep gating pointer-move away from ordinary 2D handling.
@@ -595,13 +599,15 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
               className={cn(!vertical && W_SPECTRUM_Y_AXIS, "min-h-0 shrink-0")}
               interaction={spectrogramYAxis}
               active={chartYAxisActive}
-              ticks={spectrogramFreqTicks.map(({ v: hz, lb: label }) => ({
-                key: hz,
-                label,
-                frac: vertical
-                  ? 1 - rangedFreqToYFrac(hz, yMinFreq, yMaxFreq)
-                  : rangedFreqToYFrac(hz, yMinFreq, yMaxFreq),
-              }))}
+              ticks={(vertical ? spectrogramFreqTicks : spectrogramRailTicks).map(
+                ({ v: hz, lb: label }) => ({
+                  key: hz,
+                  label,
+                  frac: vertical
+                    ? 1 - rangedFreqToYFrac(hz, yMinFreq, yMaxFreq)
+                    : rangedFreqToYFrac(hz, yMinFreq, yMaxFreq),
+                })
+              )}
             />
           )}
 

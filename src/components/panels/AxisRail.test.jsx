@@ -167,3 +167,33 @@ it("refits measured labels on resize and text-size changes without moving ticks 
   expect(ref).toHaveBeenCalledWith(top.parentElement);
   vi.unstubAllGlobals();
 });
+
+it("lets an unnamed pinned tick take no room from its neighbours", () => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    }
+  );
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+    () => new DOMRect(0, 0, 200, 126)
+  );
+  const { container } = render(
+    <>
+      <style>{"[data-axis-tick] { font-size: 12px; line-height: 12px; }"}</style>
+      <AxisRail
+        axis="y"
+        ticks={[
+          { key: 20000, label: "20k", frac: 0 },
+          { key: 11000, label: "11k", frac: 0.9 },
+          { key: 10300, label: "", frac: 1 },
+        ]}
+      />
+    </>
+  );
+  const [, near, end] = labels(container);
+  expect(near.style.visibility).toBe("");
+  expect(end.textContent).toBe("");
+  vi.unstubAllGlobals();
+});

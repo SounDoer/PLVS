@@ -1,6 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from "react";
 import { useHoverTip } from "../HoverTip.jsx";
-import { useAxisRailWidthReport, widestLabel } from "@/lib/axisRailWidth.js";
 import { cn } from "@/lib/utils";
 
 const ANNOTATION =
@@ -9,23 +7,25 @@ const LAYOUT_ROUNDING_PX = 1 / 64;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /**
- * A numbered channel's name on a chart: `Ch12` rather than `Ch 12`, so two-digit numbers still fit
- * the shared label rail. Other names are unchanged.
+ * A channel's name on a chart. A numbered channel shows only its number (`12` for `Ch 12`), so
+ * every name fits the fixed label rail; the full name stays available on hover. Role names (`L`,
+ * `LFE`, `Ltf`, ...) are unchanged.
  * @param {string} name
  */
 export function chartChannelName(name) {
-  return name.replace(/^Ch (\d+)$/, "Ch$1");
+  return name.replace(/^Ch (\d+)$/, "$1");
 }
 
 /**
  * @param {{ text: string, rail?: boolean } & import("react").ComponentPropsWithoutRef<"span">} props
- *   `rail`: the label sits in the shared label rail, right-aligned. It is never truncated: a name
- *   wider than the rail extends left into the panel's padding, which the rail is sized to leave.
+ *   `rail`: the label sits in the shared label rail, right-aligned with the value labels, half the
+ *   axis gap into it. It is never truncated: the rail fits every chart name.
  */
 export function ChannelLabel({ text: name, rail = false, className, ...props }) {
   const text = chartChannelName(name);
+  const shortened = text !== name;
   const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
-    tip: text,
+    tip: name,
     side: "top",
     align: "start",
   });
@@ -36,15 +36,18 @@ export function ChannelLabel({ text: name, rail = false, className, ...props }) 
       className={cn(
         ANNOTATION,
         "w-full min-w-0 cursor-default select-none",
-        rail ? "flex justify-end whitespace-nowrap" : "block truncate",
+        rail
+          ? "flex translate-x-[calc(var(--ui-chart-axis-gap)*0.5)] justify-end whitespace-nowrap"
+          : "block truncate",
         className
       )}
       onMouseEnter={({ currentTarget }) => {
         // Compare layout widths so a fractionally clipped glyph can still open the tip.
         const label = currentTarget.firstElementChild;
         if (
+          shortened ||
           label.getBoundingClientRect().width >
-          currentTarget.getBoundingClientRect().width + LAYOUT_ROUNDING_PX
+            currentTarget.getBoundingClientRect().width + LAYOUT_ROUNDING_PX
         ) {
           showTip();
         }
@@ -59,39 +62,12 @@ export function ChannelLabel({ text: name, rail = false, className, ...props }) 
 
 /**
  * Measure text even when the visible rail is clipped or collapsed.
- * @param {{ names: string[], probesRef?: import("react").Ref<HTMLDivElement>, sizesRail?: boolean }} props
- *   `sizesRail`: the names sit in the shared `--ui-chart-y-axis-rail-w` column. The widest one
- *   widens that column for the whole window when even the panel padding cannot take it.
+ * @param {{ names: string[], probesRef?: import("react").Ref<HTMLDivElement> }} props
  */
-export function ChannelLabelProbes({ names, probesRef, sizesRail = false }) {
-  const ownRef = useRef(/** @type {HTMLDivElement | null} */ (null));
-  const railWidth = useAxisRailWidthReport();
-  const namesKey = JSON.stringify(names);
-  useLayoutEffect(() => {
-    const probes = ownRef.current;
-    if (!sizesRail || !probes) {
-      railWidth.withdraw();
-      return undefined;
-    }
-    const full = [...probes.querySelectorAll("[data-channel-label-full]")];
-    const measure = () => railWidth.report(widestLabel(full));
-    measure();
-    if (typeof ResizeObserver !== "function") return undefined;
-    const observer = new ResizeObserver(measure);
-    for (const probe of full) observer.observe(probe);
-    return () => observer.disconnect();
-  }, [sizesRail, namesKey, railWidth]);
-  const setRef = useCallback(
-    (node) => {
-      ownRef.current = node;
-      if (typeof probesRef === "function") probesRef(node);
-      else if (probesRef) probesRef.current = node;
-    },
-    [probesRef]
-  );
+export function ChannelLabelProbes({ names, probesRef }) {
   return (
     <div
-      ref={setRef}
+      ref={probesRef}
       aria-hidden="true"
       className="pointer-events-none invisible absolute inset-0 overflow-hidden"
     >

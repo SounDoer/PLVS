@@ -161,11 +161,11 @@ switches default to Off in Workspace. Dock has no Panel Headers and offers only 
 defaulting to Off. Each surface remembers its annotation choice; switching surfaces does not copy
 or reset it. Hidden labels give their space back to the plot.
 
-The label column on the left of the charts has one width for every chart in the window, so plots
-keep one left edge, and it does not change while you zoom an axis. It fits every dB, LUFS and
-frequency label; the few wider ones, such as 12.5k, extend slightly into the panel's margin.
-Numbered channels show as Ch1, Ch2 and so on. Only a source with very long channel names, such
-as Ch64, widens the column, for every chart in the window.
+The label column on the left of the charts has one fixed width, so every plot starts under its
+panel title and nothing moves while you zoom an axis. Numbered channels show only their number
+(12 for Ch 12); hover over one to see the full name. When the Spectrogram's frequency axis is
+zoomed above 10 kHz, it labels whole kilohertz values only (11k, 12k, ...), so a range end such as
+10.3k has no label.
 
 ## Axis Labels
 

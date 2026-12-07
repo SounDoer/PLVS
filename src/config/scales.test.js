@@ -163,6 +163,31 @@ describe("adaptive tick builders", () => {
     expect(labels).toEqual(["20", "50", "100", "200", "500", "1k", "2k", "5k", "10k", "20k"]);
   });
 
+  it("labels only whole kilohertz above 10 kHz for the y-axis label rail", () => {
+    const ticks = buildAdaptiveFreqTicks(10300, 20000, 300, { wholeKilo: true });
+    expect(ticks[0]).toEqual({ v: 10300, lb: "" });
+    expect(ticks.at(-1)).toEqual({ v: 20000, lb: "20k" });
+    const interior = ticks.slice(1, -1).map((tick) => tick.lb);
+    expect(interior.length).toBeGreaterThan(1);
+    for (const label of interior) expect(label).toMatch(/^\d+k$/);
+    expect(buildAdaptiveFreqTicks(10300, 20000, 300).some(({ lb }) => lb.includes("."))).toBe(true);
+  });
+
+  it("leaves ranges below 10 kHz unchanged in whole-kilohertz mode", () => {
+    for (const [min, max, px] of [
+      [20, 20000, 700],
+      [1000, 4000, 500],
+      [211, 423, 160],
+      [5000, 9900, 300],
+    ]) {
+      const plain = buildAdaptiveFreqTicks(min, max, px).filter(({ v }) => v < 10000);
+      const whole = buildAdaptiveFreqTicks(min, max, px, { wholeKilo: true }).filter(
+        ({ v }) => v < 10000
+      );
+      expect(whole).toEqual(plain);
+    }
+  });
+
   it("uses panel height to choose frequency tick count", () => {
     const tall = buildAdaptiveFreqTicks(211, 423, 850);
     const short = buildAdaptiveFreqTicks(211, 423, 160);
