@@ -1241,6 +1241,24 @@ fn short_rows_go_out_by_bytes_rather_than_one_a_round() {
 }
 
 #[test]
+fn rows_go_out_while_a_polar_sample_waits_for_its_pace() {
+  let mut rig = Rig::connected(vec![]);
+  rig.ask(polar_config(1, 1));
+  rig.ask(state(1));
+  rig.tick();
+  rig.ask(polar_sample(1, 1, 1, true, 10));
+  rig.ask(rows(1, 1, 1, &[1, 2], false));
+  rig.session.budget = Budget::new(None);
+  rig.session.last_polar = Instant::now();
+  let sent = rig.tick();
+  assert_eq!(seqs(&sent), [1, 2]);
+  assert!(
+    polar_frames(&sent).is_empty(),
+    "the Polar Sample is not due yet"
+  );
+}
+
+#[test]
 fn rows_that_fall_behind_are_dropped_and_their_panels_start_again() {
   let mut rig = Rig::connected(vec![]);
   rig.ask(state(1));

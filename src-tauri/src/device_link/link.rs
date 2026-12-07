@@ -1214,8 +1214,12 @@ impl Session {
   fn send_next_paced(&mut self, conn: u64) -> Result<bool, String> {
     // Waits for the budget rather than overflowing the display: these rows are sent once.
     let waits = |generation: u32| Some(generation) != self.shown;
-    if let Some(panel) = self.ready_polar_panel() {
-      if self.last_polar.elapsed() < self.budget.pace() || self.refill() < PACED_RESERVE_BYTES {
+    // A Polar Sample keeps its copies a pace apart; until its next is due, rows use the budget.
+    if let Some(panel) = self
+      .ready_polar_panel()
+      .filter(|_| self.last_polar.elapsed() >= self.budget.pace())
+    {
+      if self.refill() < PACED_RESERVE_BYTES {
         return Ok(false);
       }
       let Some(body) = self
