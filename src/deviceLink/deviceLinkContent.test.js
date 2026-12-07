@@ -219,6 +219,14 @@ describe("buildDeviceMeasure", () => {
     );
   });
 
+  it("keeps the stereo Peak fallback within the display's channels", () => {
+    const displayAudio = { sampleL: -3, sampleR: -4 };
+    expect(buildDeviceMeasure({ generation: 1, displayAudio }).peak).toHaveLength(2);
+    expect(buildDeviceMeasure({ generation: 1, displayAudio, maxChannels: 1 }).peak).toHaveLength(
+      1
+    );
+  });
+
   const displayAudio = {
     peakDb: [-12, -Infinity],
     rmsDb: [-20, -24],

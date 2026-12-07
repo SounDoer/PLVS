@@ -471,8 +471,9 @@ export function buildDeviceState({
 
 function channelSeries(displayAudio, field, fallback, maxChannels) {
   const values = Array.isArray(displayAudio?.[field]) ? displayAudio[field] : null;
-  if (values && values.length > 0) return values.slice(0, maxChannels).map(reading);
-  return fallback;
+  return values && values.length > 0
+    ? values.slice(0, maxChannels).map(reading)
+    : fallback.slice(0, maxChannels);
 }
 
 /**
