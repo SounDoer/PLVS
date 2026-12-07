@@ -29,11 +29,13 @@ describe("getPeakChannels", () => {
     expect(ch.map(({ label }) => label)).toEqual(["Left", "Right"]);
   });
 
-  it("caps peakDb at 16 channels", () => {
-    const peakDb = Array.from({ length: 20 }, (_, i) => -(i + 1));
-    const ch = getPeakChannels({ peakDb });
-    expect(ch).toHaveLength(16);
-    expect(ch[15].valueDb).toBe(-16);
+  it("shows every channel, named by the source's own labels", () => {
+    const peakDb = Array.from({ length: 17 }, (_, i) => -(i + 1));
+    const names = Array.from({ length: 17 }, (_, i) => `N${i + 1}`);
+    const ch = getPeakChannels({ peakDb }, { overrideLabels: names });
+    expect(ch).toHaveLength(17);
+    expect(ch[16]).toEqual({ label: "N17", valueDb: -17 });
+    expect(getPeakChannels({ rmsDb: peakDb }, {}, "rmsDb")).toHaveLength(17);
   });
 
   it("shows numbered labels in auto/unknown layout for multichannel peakDb", () => {

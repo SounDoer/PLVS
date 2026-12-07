@@ -9,7 +9,7 @@ import { getPeakMeterChannelLabels } from "./peakMeterChannelLabels.js";
  * @returns {{ label: string, valueDb: number }[]}
  */
 export function getPeakChannels(displayAudio, labelCtx, field = "peakDb") {
-  const channelDb = Array.isArray(displayAudio?.[field]) ? displayAudio[field].slice(0, 16) : null;
+  const channelDb = Array.isArray(displayAudio?.[field]) ? displayAudio[field] : null;
   if (channelDb && channelDb.length > 0) {
     const labels = getPeakMeterChannelLabels(channelDb.length, labelCtx || {});
     return channelDb.map((v, i) => ({
