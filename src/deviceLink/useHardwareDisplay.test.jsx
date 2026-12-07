@@ -9,7 +9,11 @@ import {
 } from "../ipc/deviceLink.js";
 import { ownsCoordinatorResources } from "../lib/runtimeRole.js";
 import { readHardwareDisplay } from "./hardwareDisplayStore.js";
-import { useDeviceLinkInfo, useRuntimeInstances } from "./useHardwareDisplay.js";
+import {
+  useDeviceLinkInfo,
+  useHardwareDisplayOverview,
+  useRuntimeInstances,
+} from "./useHardwareDisplay.js";
 
 vi.mock("../ipc/env.js", () => ({ isTauri: () => true }));
 vi.mock("../ipc/commands.js", () => ({ listRuntimeInstances: vi.fn() }));
@@ -96,4 +100,27 @@ it("recovers a missed Connected event and follows the board's reported screen st
     emit({ state: "deviceStatus", connectionId: 10, status: { screenOn: true } })
   );
   expect(result.current.screenOn).toBe(true);
+});
+
+it("leaves a saved choice alone in a build without Hardware Display", async () => {
+  window.__PLVS_INITIAL_STATE__ = { hardwareDisplayAvailable: false };
+  try {
+    vi.mocked(listRuntimeInstances).mockClear();
+    vi.mocked(clearRetiredDisplayWorkbench).mockClear();
+    vi.mocked(ownsCoordinatorResources).mockReturnValue(true);
+    const setting = {
+      enabled: true,
+      workbenchId: "retired",
+      workbenchName: null,
+      displayId: null,
+      displayModel: null,
+    };
+    const { result } = renderHook(() => useHardwareDisplayOverview(setting));
+    await act(async () => {});
+    expect(result.current.instances).toBeNull();
+    expect(listRuntimeInstances).not.toHaveBeenCalled();
+    expect(clearRetiredDisplayWorkbench).not.toHaveBeenCalled();
+  } finally {
+    delete window.__PLVS_INITIAL_STATE__;
+  }
 });

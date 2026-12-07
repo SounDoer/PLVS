@@ -10,7 +10,11 @@ import {
   onDeviceLinkEvent,
 } from "../ipc/deviceLink.js";
 import { readHardwareDisplay, updateHardwareDisplay } from "./hardwareDisplayStore.js";
-import { describeHardwareDisplayStatus, hardwareDisplayOverview } from "./hardwareDisplay.js";
+import {
+  describeHardwareDisplayStatus,
+  hardwareDisplayAvailable,
+  hardwareDisplayOverview,
+} from "./hardwareDisplay.js";
 
 /** How often Settings lists the possible displays while it shows them. */
 const LIST_EVERY_MS = 2000;
@@ -194,7 +198,8 @@ export function useRuntimeInstances(active) {
  * @param {import("./hardwareDisplay.js").HardwareDisplaySetting} setting
  */
 export function useHardwareDisplayOverview(setting) {
-  const instances = useRuntimeInstances(setting.enabled);
+  // A build without Hardware Display never polls or reconciles a saved choice, even if one is on.
+  const instances = useRuntimeInstances(setting.enabled && hardwareDisplayAvailable());
   const overview = useMemo(() => hardwareDisplayOverview(setting, instances), [setting, instances]);
   return { ...overview, instances };
 }
