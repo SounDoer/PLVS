@@ -207,6 +207,18 @@ describe("buildDeviceHistory", () => {
 });
 
 describe("buildDeviceMeasure", () => {
+  it("sends as many channels as the display reported it draws", () => {
+    const peakDb = Array.from({ length: 20 }, (_, i) => -(i + 1));
+    const displayAudio = { peakDb, rmsDb: peakDb };
+    expect(buildDeviceMeasure({ generation: 1, displayAudio }).peak).toHaveLength(16);
+    const narrow = buildDeviceMeasure({ generation: 1, displayAudio, maxChannels: 8 });
+    expect(narrow.peak).toHaveLength(8);
+    expect(narrow.rms).toHaveLength(8);
+    expect(buildDeviceMeasure({ generation: 1, displayAudio, maxChannels: 24 }).peak).toHaveLength(
+      20
+    );
+  });
+
   const displayAudio = {
     peakDb: [-12, -Infinity],
     rmsDb: [-20, -24],

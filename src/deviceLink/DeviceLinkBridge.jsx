@@ -495,6 +495,7 @@ export function DeviceLinkBridge() {
         generation: now.generation,
         displayAudio: now.displayAudio,
         profileDocument: now.profileDocument,
+        maxChannels: displayRef.current.limits.maxChannels,
       })
     );
   };

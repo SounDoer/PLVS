@@ -469,17 +469,23 @@ export function buildDeviceState({
   };
 }
 
-function channelSeries(displayAudio, field, fallback) {
+function channelSeries(displayAudio, field, fallback, maxChannels) {
   const values = Array.isArray(displayAudio?.[field]) ? displayAudio[field] : null;
-  if (values && values.length > 0) return values.slice(0, 16).map(reading);
+  if (values && values.length > 0) return values.slice(0, maxChannels).map(reading);
   return fallback;
 }
 
 /**
  * Readings and Profile statuses for one frame of what PLVS displays.
- * @param {{ generation: number, displayAudio: Record<string, any> | null, profileDocument?: object | null }} input
+ * @param {{ generation: number, displayAudio: Record<string, any> | null, profileDocument?: object | null, maxChannels?: number }} input
+ *   `maxChannels`: the channels the display reported it draws, as the config's channel names are cut.
  */
-export function buildDeviceMeasure({ generation, displayAudio, profileDocument = null }) {
+export function buildDeviceMeasure({
+  generation,
+  displayAudio,
+  profileDocument = null,
+  maxChannels = DEFAULT_DISPLAY.limits.maxChannels,
+}) {
   const values = displayAudio ? buildStatsValues(displayAudio) : {};
   const stats = {};
   for (const [metricId, id] of Object.entries(STAT_IDS)) stats[id] = reading(values[metricId]);
@@ -494,15 +500,17 @@ export function buildDeviceMeasure({ generation, displayAudio, profileDocument =
   }
   // Stereo sources without per-channel peaks fall back to the L/R sample peaks, as the desktop
   // Level Meter does (getPeakChannels).
-  const peak = channelSeries(displayAudio, "peakDb", [
-    reading(displayAudio?.sampleL),
-    reading(displayAudio?.sampleR),
-  ]);
+  const peak = channelSeries(
+    displayAudio,
+    "peakDb",
+    [reading(displayAudio?.sampleL), reading(displayAudio?.sampleR)],
+    maxChannels
+  );
   return {
     type: "measure",
     generation,
     peak,
-    rms: channelSeries(displayAudio, "rmsDb", []),
+    rms: channelSeries(displayAudio, "rmsDb", [], maxChannels),
     stats,
     status,
   };

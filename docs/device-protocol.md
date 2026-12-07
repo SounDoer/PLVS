@@ -348,8 +348,8 @@ before a Clear never reappear, even when a frame was already on its way.
 | Key | Name       | Type                     | Meaning                                                                       |
 | --- | ---------- | ------------------------ | ----------------------------------------------------------------------------- |
 | 0   | generation | uint                     | The display drops a Measure of any other generation                           |
-| 1   | peak       | [float or null]          | Per-channel Peak, dBFS                                                        |
-| 2   | rms        | [float or null]          | Per-channel RMS, dBFS                                                         |
+| 1   | peak       | [float or null]          | Per-channel Peak, dBFS, for the first `maxChannels` channels                  |
+| 2   | rms        | [float or null]          | Per-channel RMS, dBFS, for the first `maxChannels` channels                   |
 | 3   | stats      | map uint → float or null | Every stat by id                                                              |
 | 4   | status     | map uint → uint          | Loudness Profile status of judged stats only: 0 pending, 1 ok, 2 warn, 3 fail |
 | 5   | panels     | map uint → map           | Reserved, empty: per-panel values travel as PanelData                         |
