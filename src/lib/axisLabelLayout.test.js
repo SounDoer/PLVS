@@ -35,12 +35,12 @@ describe("axis label layout", () => {
       expect([...layoutAxisLabels(ticks, 30, { policy: "time" }).hidden].sort()).toEqual([0, 1]);
     }
   );
-  it("reserves enough room for a complete fixed group with unequal labels", () => {
+  it("shows a fixed group whole when it fits and hides it whole otherwise", () => {
     const ticks = labels([0, 0.5, 1], [20, 8, 24]);
     expect(minimumAxisLabelExtent(ticks)).toBe(64);
-    const fitted = layoutAxisLabels(ticks, 30, { policy: "fixed" });
-    expect(fitted.hidden.size).toBe(0);
-    expect(fitted.minExtent).toBe(64);
+    expect([...layoutAxisLabels(ticks, 30, { policy: "fixed" }).hidden].sort()).toEqual([0, 1, 2]);
+    expect(layoutAxisLabels(ticks, 63, { policy: "fixed" }).hidden.size).toBe(3);
+    expect(layoutAxisLabels(ticks, 64, { policy: "fixed" }).hidden.size).toBe(0);
     expect(layoutAxisLabels(ticks, 64).hidden.size).toBe(0);
   });
   it("does not assign semantic importance to numeric zero unless explicitly requested", () => {
@@ -57,10 +57,7 @@ describe("axis label layout", () => {
   });
   it("keeps candidates until usable measurements exist, and handles an empty scale", () => {
     expect(layoutAxisLabels(labels([0, 1]), Number.NaN).hidden.size).toBe(0);
-    expect(layoutAxisLabels(labels([0, 1]), 0, { policy: "fixed" })).toEqual({
-      hidden: new Set(),
-      minExtent: 0,
-    });
+    expect(layoutAxisLabels(labels([0, 1], [0, 12]), 0, { policy: "fixed" }).hidden.size).toBe(0);
     expect(layoutAxisLabels(labels([0, 1], [0, 12]), 100).hidden.size).toBe(0);
     expect(layoutAxisLabels([], 100).hidden.size).toBe(0);
   });

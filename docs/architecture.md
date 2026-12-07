@@ -659,7 +659,8 @@ cache in chronological coordinates and transforms its presentation to the chosen
 rotated axes. `axisLabelLayout.js` computes collisions from each label's extent and its original
 edge/center anchor. Range endpoints outrank ordinary labels; time axes protect the latest semantic
 entry; callers explicitly declare reference keys for dBFS, M/S Ratio, and Mono Loss. Fixed channel
-and correlation groups reserve their measured minimum extent instead of dropping members.
+and correlation groups never drop a single member: they show whole when the track fits their
+measured minimum extent and hide whole otherwise, without reserving that extent.
 
 Hidden text retains its original DOM geometry and is hidden from accessibility. Tick candidates
 remain unchanged for grids and plotting. Resize and font changes remeasure labels; live frame

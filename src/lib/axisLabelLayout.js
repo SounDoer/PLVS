@@ -30,7 +30,9 @@ export function minimumAxisLabelExtent(labels, gap = AXIS_LABEL_GAP_PX) {
 /**
  * Fit measured label boxes without moving ticks or changing the grid. References outrank range
  * ends; time axes protect their latest semantic entry irrespective of direction. Stable source
- * order breaks ties. A fixed group reserves its readable minimum instead of dropping a member.
+ * order breaks ties. A fixed group (L/R, -1/0/+1) never drops a single member: it shows whole when
+ * the track fits its readable minimum and hides whole otherwise. It does not reserve that minimum,
+ * which a panel too short to provide it would overflow into the neighbouring axis row.
  * @param {Array<{key: string | number, frac: number, position: string, size: number}>} labels
  * @param {number} extent
  * @param {{ policy?: "range" | "time" | "fixed", referenceKey?: string | number, gap?: number }} [options]
@@ -41,11 +43,12 @@ export function layoutAxisLabels(
   { policy = "range", referenceKey, gap = AXIS_LABEL_GAP_PX } = {}
 ) {
   const hidden = new Set();
-  if (!Number.isFinite(extent) || labels.some(({ size }) => !(size > 0))) {
-    return { hidden, minExtent: 0 };
-  }
+  if (!Number.isFinite(extent) || labels.some(({ size }) => !(size > 0))) return { hidden };
   if (policy === "fixed") {
-    return { hidden, minExtent: extent > 0 ? minimumAxisLabelExtent(labels, gap) : 0 };
+    if (extent < minimumAxisLabelExtent(labels, gap)) {
+      for (const { key } of labels) hidden.add(key);
+    }
+    return { hidden };
   }
   // A track squeezed to nothing still has measured labels: they all collide, and only the
   // highest-priority one stays, rather than every label stacking at the same spot.
@@ -74,5 +77,5 @@ export function layoutAxisLabels(
       hidden.add(candidate.key);
     else kept.push(candidate);
   }
-  return { hidden, minExtent: 0 };
+  return { hidden };
 }

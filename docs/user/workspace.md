@@ -179,8 +179,8 @@ Labels return when space becomes available.
   logarithmic positions; zero has no automatic priority on these axes.
 - Time axes prioritize the newest end of the visible window, including in Snapshot and reversed views.
 - Stereo Map's M/S Ratio and Mono Loss modes prioritize their 0 dB reference.
-- Fixed channel labels and correlation labels such as L/R and -1/0/+1 stay together, with a readable
-  minimum size reserved for the complete group.
+- Fixed channel labels and correlation labels such as L/R and -1/0/+1 stay together: they show as a
+  complete group when it fits and hide together when the panel is too small for all of them.
 
 Live readout markers and loudness target lines keep their existing behavior; their own label
 avoidance does not add extra axis ticks.

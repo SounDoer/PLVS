@@ -25,7 +25,7 @@ export const tickPosition = axisTickPosition;
 
 function useAxisLabels(axis, ticks, policy, referenceKey) {
   const [track, setTrack] = useState(null);
-  const [layout, setLayout] = useState({ hidden: [], minExtent: 0 });
+  const [hidden, setHidden] = useState(/** @type {(string|number)[]} */ ([]));
   // Meter frames change marker opacity, but not the tick geometry. Do not remeasure on each frame.
   const key = JSON.stringify(ticks.map(({ key, frac, label }) => [key, frac, String(label)]));
   const descriptors = useMemo(() => JSON.parse(key), [key]);
@@ -57,12 +57,9 @@ function useAxisLabels(axis, ticks, policy, referenceKey) {
         policy,
         referenceKey,
       });
-      const hidden = [...next.hidden];
-      setLayout((current) =>
-        current.minExtent === next.minExtent &&
-        JSON.stringify(current.hidden) === JSON.stringify(hidden)
-          ? current
-          : { hidden, minExtent: next.minExtent }
+      const nextHidden = [...next.hidden];
+      setHidden((current) =>
+        JSON.stringify(current) === JSON.stringify(nextHidden) ? current : nextHidden
       );
     };
     measure();
@@ -75,7 +72,7 @@ function useAxisLabels(axis, ticks, policy, referenceKey) {
       document.fonts?.removeEventListener("loadingdone", measure);
     };
   }, [track, axis, descriptors, policy, referenceKey]);
-  return { trackRef: setTrack, hidden: new Set(layout.hidden), minExtent: layout.minExtent };
+  return { trackRef: setTrack, hidden: new Set(hidden) };
 }
 
 /**
@@ -137,7 +134,6 @@ export function AxisRail({
       style={{
         cursor: interaction?.cursorStyle ?? "default",
         ...style,
-        ...(layout.minExtent > 0 ? { [isY ? "minHeight" : "minWidth"]: layout.minExtent } : {}),
       }}
       data-axis-label-policy={labelPolicy}
       data-axis-reference-key={referenceKey}
