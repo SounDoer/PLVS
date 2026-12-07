@@ -52,9 +52,10 @@ const LEVEL_MARKER_DISPLAY = "text-[length:var(--ui-fs-display)]";
 const LEVEL_MARKER_AXIS = "text-[length:var(--ui-fs-axis)]";
 const HORIZONTAL_MARKER_EDGE_PX = 1;
 // Sized in the marker's own font, not the rail's: five monospace characters at 0.6em each, the
-// widest reading fmtMetric prints ("-16.9"). A `ch` width measures the narrower tick font, and the
-// overflow it left ate the panel's whole left padding.
-const LEVEL_METER_Y_AXIS_WITH_MARKER = "w-[calc(var(--ui-fs-display)*3)] max-w-[100cqw]";
+// widest reading fmtMetric prints ("-16.9"). Like the tick labels, the marker may run into the
+// panel's left padding and ends half the axis gap into the gap, so the rail holds only the rest.
+const LEVEL_METER_Y_AXIS_WITH_MARKER =
+  "w-[max(var(--ui-chart-y-axis-rail-w),calc(var(--ui-fs-display)*3-var(--ui-panel-pad-x)-var(--ui-chart-axis-gap)*0.5))] max-w-[100cqw]";
 const LEVEL_METER_BAR_INSET_X = "0.1rem";
 // One font size step, then nothing: a smaller reading would not be legible. 3em holds the widest
 // reading fmtMetric prints, as above; each container's em is the font size it is named for. Bars
@@ -400,9 +401,13 @@ function AxisValueMarker({
   return (
     <span
       className={cn(
-        "pointer-events-none absolute inset-y-0 left-0 max-w-[100cqw] font-semibold",
+        // The marker's room: the rail, the panel's left padding and half the axis gap, as the tick
+        // labels have.
+        "pointer-events-none absolute inset-y-0 -left-[var(--ui-panel-pad-x)] font-semibold",
         // An endpoint arrow can use the space before the bar without changing the tick column.
-        outOfRange ? "w-[calc(100%+var(--ui-chart-axis-gap))]" : "w-full"
+        outOfRange
+          ? "w-[calc(100%+var(--ui-panel-pad-x)+var(--ui-chart-axis-gap))]"
+          : "w-[calc(100%+var(--ui-panel-pad-x)+var(--ui-chart-axis-gap)*0.5)]"
       )}
     >
       <LevelMarkerProbes probeRef={probeRef} label={label} />
