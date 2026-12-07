@@ -10,7 +10,7 @@ below are the empty-history floor, which is why the offset maximum reads 0 here.
 
 ## `frequency`
 
-Logarithmic frequency viewport shared by participating panels. Modules: `spectrum`, `spectrogram`, `stereo-map`.
+Logarithmic frequency viewport shared by participating panels, at least one octave wide (maxHz >= 2 * minHz). Modules: `spectrum`, `spectrogram`, `stereo-map`.
 
 Default: `{"minHz":20,"maxHz":20000}`. Patched atomically (`replace`).
 

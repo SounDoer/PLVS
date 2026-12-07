@@ -70,14 +70,20 @@ function validateRange(kindId, value, context = {}) {
   if (issues.some(({ code }) => code === "invalidType")) return issues;
 
   if (kindId === "frequency") {
-    if (
-      value.minHz < 20 ||
-      value.maxHz > 20000 ||
-      value.minHz >= value.maxHz ||
-      value.maxHz - value.minHz < 1
-    ) {
+    const { absMin, absMax, minSpan } = AXIS_VIEWPORTS.frequency;
+    if (value.minHz < absMin || value.maxHz > absMax || value.minHz >= value.maxHz) {
       issues.push(
         issue("outOfRange", "$.range", "frequency range must satisfy 20 <= minHz < maxHz <= 20000.")
+      );
+    } else if (Math.log2(value.maxHz / value.minHz) < minSpan) {
+      // The viewport would widen a narrower range on commit, so the request could never be seen
+      // as applied: refuse it here, with the rule the panels follow.
+      issues.push(
+        issue(
+          "outOfRange",
+          "$.range",
+          "frequency range must span at least one octave (maxHz >= 2 * minHz)."
+        )
       );
     }
   } else {
@@ -140,7 +146,8 @@ export function buildAxisSchema(context = {}) {
     frequency: {
       type: "object",
       title: "Frequency Axis",
-      description: "Logarithmic frequency viewport shared by participating panels.",
+      description:
+        "Logarithmic frequency viewport shared by participating panels, at least one octave wide (maxHz >= 2 * minHz).",
       unit: "Hz",
       patchMode: "replace",
       default: { minHz: 20, maxHz: 20000 },
@@ -151,7 +158,7 @@ export function buildAxisSchema(context = {}) {
       },
       constraints: [
         { kind: "ordered", lower: "minHz", upper: "maxHz" },
-        { kind: "minimumSpan", value: 1 },
+        { kind: "minimumSpan", value: AXIS_VIEWPORTS.frequency.minSpan, unit: "octave" },
       ],
       modules: Object.keys(AXIS_VIEWPORTS.frequency.members),
     },

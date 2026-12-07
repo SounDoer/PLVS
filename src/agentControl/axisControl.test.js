@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import { DEFAULT_WORKSPACE_STATE } from "../workspace/constants.js";
+import { normalizeAxisViewport } from "../workspace/axisViewports.js";
 import {
   buildAxisInspection,
   buildAxisSchema,
@@ -98,6 +99,31 @@ describe("shared Axis Control planning", () => {
     );
     expect(planned.workspace).toBe(workspace);
     expect(planned.changed).toEqual([]);
+  });
+
+  it("refuses a frequency range narrower than the octave the panels keep", () => {
+    const workspace = workspaceWith();
+    const narrow = planSharedAxisUpdate(workspace, "frequency", { minHz: 10300, maxHz: 13700 });
+    expect(narrow.issues).toEqual([
+      expect.objectContaining({ code: "outOfRange", path: "$.range" }),
+    ]);
+    expect(narrow.issues[0].message).toContain("one octave");
+    expect(narrow.workspace).toBe(workspace);
+    const octave = planSharedAxisUpdate(workspace, "frequency", { minHz: 10000, maxHz: 20000 });
+    expect(octave.issues).toEqual([]);
+    expect(normalizeAxisViewport("frequency", octave.workspace.axisViewports.frequency)).toEqual({
+      min: 10000,
+      max: 20000,
+    });
+    const panel = Object.keys(workspace.panelsById).find(
+      (id) => workspace.panelsById[id].moduleId === "spectrum"
+    );
+    expect(
+      planPanelAxisUpdate(workspace, panel, "frequency", {
+        linked: false,
+        range: { minHz: 400, maxHz: 700 },
+      }).issues
+    ).toEqual([expect.objectContaining({ code: "outOfRange", path: "$.range" })]);
   });
 
   it("resets only the named shared viewport", () => {
