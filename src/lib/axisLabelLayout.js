@@ -41,8 +41,15 @@ export function layoutAxisLabels(
   { policy = "range", referenceKey, gap = AXIS_LABEL_GAP_PX } = {}
 ) {
   const hidden = new Set();
-  if (!(extent > 0) || labels.some(({ size }) => !(size > 0))) return { hidden, minExtent: 0 };
-  if (policy === "fixed") return { hidden, minExtent: minimumAxisLabelExtent(labels, gap) };
+  if (!Number.isFinite(extent) || labels.some(({ size }) => !(size > 0))) {
+    return { hidden, minExtent: 0 };
+  }
+  if (policy === "fixed") {
+    return { hidden, minExtent: extent > 0 ? minimumAxisLabelExtent(labels, gap) : 0 };
+  }
+  // A track squeezed to nothing still has measured labels: they all collide, and only the
+  // highest-priority one stays, rather than every label stacking at the same spot.
+  extent = Math.max(0, extent);
   const last = labels.length - 1;
   const candidates = labels
     .map((label, index) => {

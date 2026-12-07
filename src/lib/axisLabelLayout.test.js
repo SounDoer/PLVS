@@ -48,8 +48,19 @@ describe("axis label layout", () => {
     expect([...layoutAxisLabels(ticks, 126).hidden]).toEqual([0]);
     expect([...layoutAxisLabels(ticks, 126, { referenceKey: 0 }).hidden]).toEqual([3]);
   });
+  it.each([0, -8])("keeps one label when the track is squeezed to %d px", (extent) => {
+    const ticks = labels([0, 0.25, 0.5, 0.75, 1]);
+    expect([...layoutAxisLabels(ticks, extent).hidden].sort()).toEqual([1, 2, 3, 4]);
+    expect([...layoutAxisLabels(ticks, extent, { referenceKey: 2 }).hidden].sort()).toEqual([
+      0, 1, 3, 4,
+    ]);
+  });
   it("keeps candidates until usable measurements exist, and handles an empty scale", () => {
-    expect(layoutAxisLabels(labels([0, 1]), 0).hidden.size).toBe(0);
+    expect(layoutAxisLabels(labels([0, 1]), Number.NaN).hidden.size).toBe(0);
+    expect(layoutAxisLabels(labels([0, 1]), 0, { policy: "fixed" })).toEqual({
+      hidden: new Set(),
+      minExtent: 0,
+    });
     expect(layoutAxisLabels(labels([0, 1], [0, 12]), 100).hidden.size).toBe(0);
     expect(layoutAxisLabels([], 100).hidden.size).toBe(0);
   });
