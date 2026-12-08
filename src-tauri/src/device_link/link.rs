@@ -39,6 +39,65 @@ fn is_display_usb(vid: u16, pid: u16, product: Option<&str>) -> bool {
   vid == ESPRESSIF_VID && (pid == USB_SERIAL_JTAG_PID || p4_usb_model(pid, product).is_some())
 }
 
+fn candidate_usb_product(usb: &serialport::UsbPortInfo) -> Option<&str> {
+  // Windows serialport reports the COM friendly name, which can be the generic usbser name.
+  #[cfg(target_os = "windows")]
+  if usb.vid == ESPRESSIF_VID
+    && usb.pid == USB_TINYUSB_CDC_PID
+    && usb.product.as_deref() != Some(USB_P4_DISPLAY_PRODUCT)
+    && usb
+      .serial_number
+      .as_deref()
+      .is_some_and(windows_p4_usb_product)
+  {
+    return Some(USB_P4_DISPLAY_PRODUCT);
+  }
+  usb.product.as_deref()
+}
+
+#[cfg(target_os = "windows")]
+fn windows_p4_usb_product(serial: &str) -> bool {
+  use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
+    CM_Get_DevNode_PropertyW, CM_Locate_DevNodeW, CM_LOCATE_DEVNODE_NORMAL, CR_SUCCESS,
+  };
+  use windows_sys::Win32::Devices::Properties::{
+    DEVPKEY_Device_BusReportedDeviceDesc, DEVPROP_TYPE_STRING,
+  };
+
+  // serialport returns the parent USB instance's serial for composite devices. Locate that
+  // instance rather than the CDC interface, whose bus description can describe the function.
+  let instance: Vec<u16> =
+    format!(r"USB\VID_{ESPRESSIF_VID:04X}&PID_{USB_TINYUSB_CDC_PID:04X}\{serial}")
+      .encode_utf16()
+      .chain([0])
+      .collect();
+  let mut node = 0;
+  let mut property_type = 0;
+  let mut value = [0u16; 256];
+  let mut bytes = std::mem::size_of_val(&value) as u32;
+  // SAFETY: instance is NUL-terminated. The property call receives an initialized output buffer
+  // and its size in bytes. Both calls borrow their arguments only for the duration of the call.
+  let found = unsafe {
+    CM_Locate_DevNodeW(&mut node, instance.as_ptr(), CM_LOCATE_DEVNODE_NORMAL) == CR_SUCCESS
+      && CM_Get_DevNode_PropertyW(
+        node,
+        &DEVPKEY_Device_BusReportedDeviceDesc,
+        &mut property_type,
+        value.as_mut_ptr().cast(),
+        &mut bytes,
+        0,
+      ) == CR_SUCCESS
+  };
+  found
+    && property_type == DEVPROP_TYPE_STRING
+    && value.split(|unit| *unit == 0).next().is_some_and(|units| {
+      units
+        .iter()
+        .copied()
+        .eq(USB_P4_DISPLAY_PRODUCT.encode_utf16())
+    })
+}
+
 const STALE_INPUT: Duration = Duration::from_millis(300);
 const KEEP_ALIVE_AFTER: Duration = Duration::from_millis(200);
 const DEVICE_TIMEOUT: Duration = Duration::from_secs(3);
@@ -304,13 +363,16 @@ pub fn candidates() -> Result<Vec<Candidate>, String> {
     ports
       .into_iter()
       .filter_map(|p| match p.port_type {
-        SerialPortType::UsbPort(usb)
-          if is_display_usb(usb.vid, usb.pid, usb.product.as_deref()) =>
-        {
+        SerialPortType::UsbPort(usb) => {
+          let product = candidate_usb_product(&usb);
+          if !is_display_usb(usb.vid, usb.pid, product) {
+            return None;
+          }
+          let model = p4_usb_model(usb.pid, product);
           Some(Candidate {
             id: usb.serial_number,
             port: p.port_name,
-            model: p4_usb_model(usb.pid, usb.product.as_deref()),
+            model,
           })
         }
         _ => None,
