@@ -789,16 +789,16 @@ fn extra_panel_frames_leave_room_for_regular_frames_and_queued_rows() {
     "curves": { "line": vec![1; 2_500] },
   });
 
-  rig.ask(rows(1, 3, 1, &[1], false));
   rig.ask(extra.clone());
+  rig.ask(rows(1, 3, 1, &[1], false));
   rig.ask(regular);
   let sent = rig.tick();
   assert_eq!(kinds(&sent), [kind::PANEL_DATA, kind::PANEL_ROWS]);
   assert_eq!(uint(field(&sent[0].body, 1)), Some(2));
 
   rig.session.budget.left = PACED_RESERVE_BYTES + PANEL_FRAME_HEADROOM_BYTES + 500.0;
-  rig.ask(rows(1, 3, 2, &[2], true));
   rig.ask(extra);
+  rig.ask(rows(1, 3, 2, &[2], true));
   assert_eq!(kinds(&rig.tick()), [kind::PANEL_ROWS]);
 }
 

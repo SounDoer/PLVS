@@ -1026,19 +1026,14 @@ impl Session {
         ..
       }
     );
-    // While rows wait, regular frames keep one paced message's worth of budget free.
-    let mut reserve = if !self.history.is_empty()
-      || self.ready_polar_panel().is_some()
-      || (extra_frame && !self.backfill.is_empty())
-    {
+    // An extra frame leaves both reserves. A later command in this tick can queue rows.
+    let reserve = if extra_frame {
+      PANEL_FRAME_HEADROOM_BYTES + PACED_RESERVE_BYTES
+    } else if !self.history.is_empty() || self.ready_polar_panel().is_some() {
       PACED_RESERVE_BYTES
     } else {
       0.0
     };
-    // Extra frames must leave both that allowance and the regular panels' headroom.
-    if extra_frame {
-      reserve += PANEL_FRAME_HEADROOM_BYTES;
-    }
     if droppable && self.refill() < bytes.len() as f64 + reserve {
       return Ok(());
     }
