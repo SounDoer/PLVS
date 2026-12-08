@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.2] - 2026-12-08
+
+### Fixed
+
+- Horizontal Level Meter shows the True Peak Max value when its marker has room.
+- Spectrogram keeps frequency labels below 10 kHz when a larger vertical axis adds whole-kilohertz
+  labels in the upper range.
+- Narrow Level Meter and Waveform panels use an ellipsis at the end of clipped channel labels.
+  Hover over a clipped label to see the full name.
+
 ## [0.28.1] - 2026-12-07
 
 ### Changed
