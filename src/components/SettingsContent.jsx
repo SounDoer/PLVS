@@ -403,13 +403,14 @@ function HardwareDisplayDeviceRow({ setting, candidates, status, onSelect }) {
       <Button
         variant="ghost"
         className="min-w-0 max-w-full px-1"
+        aria-label={label}
         aria-describedby={statusId}
         data-ui-target={HARDWARE_DISPLAY_DEVICE_TARGET}
         title={label}
         onClick={() => onSelect(soleChoice.id)}
       >
         <span className="min-w-0 truncate">{label.slice(0, -serialSuffix.length)}</span>
-        <span className="shrink-0">{serialSuffix.trimStart()}</span>
+        <span className="shrink-0">{serialSuffix}</span>
         {displayId === null && ["unavailable", "inUse"].includes(status.id) ? (
           <span aria-hidden="true" className="shrink-0 text-muted-foreground">
             · {deviceStatus}
