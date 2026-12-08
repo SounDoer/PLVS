@@ -657,7 +657,8 @@ On the display, **Polar Sample** starts a fresh trail when switching from Snapsh
 It can still clear the old trail if one reset frame is lost on USB.
 
 With current P4 development firmware, **Stereo Map** receives more frequent updates during
-playback over USB-OTG. The Workbench's panel controls also apply on the display.
+playback over USB-OTG. **Waveform** also updates more often at the Live edge across Time Ranges.
+The Workbench's panel controls also apply on the display.
 
 In Live Mode, the screen shows time on the left and **Start**, **Stop**, or **Live** on the right,
 with **Clear** at the far right. In File Mode, it shows the filename with the current analysis

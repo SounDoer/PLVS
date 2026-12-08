@@ -204,7 +204,7 @@ export function DeviceLinkBridge() {
   const panelDataTimerRef = useRef(null);
   const lastPanelDataAtRef = useRef(0);
   const lastStereoMapAtRef = useRef(0);
-  const fastStereoMapRef = useRef(false);
+  const fastP4LinkRef = useRef(false);
   const spectrumPeaksRef = useRef(createSpectrumPeaks());
   /** @type {import("react").MutableRefObject<Map<number, { width: number, height: number }>>} */
   const frameSizesRef = useRef(new Map());
@@ -393,7 +393,7 @@ export function DeviceLinkBridge() {
     // The panels that take content: not those the display cannot draw.
     layoutPanelsRef.current =
       "error" in layout ? [] : layout.panels.filter((panel) => !panel.message);
-    if (fastStereoMapRef.current) {
+    if (fastP4LinkRef.current) {
       // Offer the faster Stereo Map first when its update shares a frame with the other panels.
       const stereoFirst = (panel) => (panel.moduleId === "stereo-map" ? 0 : 1);
       layoutPanelsRef.current.sort((left, right) => stereoFirst(left) - stereoFirst(right));
@@ -589,7 +589,9 @@ export function DeviceLinkBridge() {
     }
     // P4 draws more often than the shared panel cadence. Pace its live Stereo Map
     // independently so other panels and history rows keep their link budget.
-    const fastStereoMap = fastStereoMapRef.current && now.running && !now.snapshotActive;
+    const fastStereoMap = fastP4LinkRef.current && now.running && !now.snapshotActive;
+    const fastWaveform =
+      fastP4LinkRef.current && now.running && now.sourceMode === "live" && !now.snapshotActive;
     const sendingStereoMap = fastStereoMap
       ? immediately || at - lastStereoMapAtRef.current >= P4_STEREO_MAP_INTERVAL_MS
       : sending;
@@ -598,7 +600,13 @@ export function DeviceLinkBridge() {
       // Spectrum holds and peak labels follow the displayed frames regardless of the USB cadence.
       if (moduleId === "stereo-map") {
         if (!sendingStereoMap) continue;
-      } else if (!sending && moduleId !== "spectrum") continue;
+      } else if (
+        !sending &&
+        moduleId !== "spectrum" &&
+        !(moduleId === "waveform" && fastWaveform)
+      ) {
+        continue;
+      }
       if (moduleId === "spectrogram") {
         const messages = buildDeviceSpectrogramRows({
           generation: now.generation,
@@ -797,7 +805,7 @@ export function DeviceLinkBridge() {
         activeConnectionRef.current = event.connectionId;
         connectedRef.current = true;
         connectedDisplayRef.current = event.hello.deviceId;
-        fastStereoMapRef.current =
+        fastP4LinkRef.current =
           event.hello.model === P4_DISPLAY_MODEL &&
           event.hello.link?.[0] >= P4_STEREO_MAP_LINK_BYTES_PER_SEC &&
           event.hello.link?.[1] >= P4_STEREO_MAP_LINK_BURST_BYTES;
