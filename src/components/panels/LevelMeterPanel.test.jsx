@@ -8,6 +8,7 @@ import { profileSelectionId } from "../../lib/loudnessProfileCatalog.js";
 import { LoudnessProfileProvider } from "../../hooks/LoudnessProfileContext.jsx";
 import { profileZones, thresholdZones, zonesToGradient } from "../../lib/levelMeterColors.js";
 import { LOUDNESS_PROFILE_OFF } from "../../lib/loudnessProfileCatalog.js";
+import { forgetPanelAxisTicks, getPanelAxisTicks } from "../../lib/panelAxisTicks.js";
 
 const TEST_PROFILE = {
   id: "test-profile",
@@ -24,6 +25,7 @@ function selectProfile(selection) {
 
 function panel(value = {}) {
   const {
+    panelId,
     panelControls = { levelMeterMode: "peak" },
     onPanelControlsChange,
     showAxes = true,
@@ -44,7 +46,7 @@ function panel(value = {}) {
         ...shared,
       }}
     >
-      <PanelInstanceProvider value={{ panelControls, onPanelControlsChange }}>
+      <PanelInstanceProvider value={{ panelId, panelControls, onPanelControlsChange }}>
         <LevelMeterPanel showAxes={showAxes} />
       </PanelInstanceProvider>
     </FrameDataProvider>
@@ -62,6 +64,37 @@ afterEach(() => {
 });
 
 describe("LevelMeterPanel", () => {
+  it("publishes the measured ruler's ticks when the same panel changes orientation", () => {
+    const panelId = "meter-axis-test";
+    const rect = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+      if (this.hasAttribute("data-axis-label-policy")) return new DOMRect(0, 0, 640, 300);
+      return rect.call(this);
+    });
+    const options = (levelMeterOrientation) => ({
+      panelId,
+      panelControls: {
+        levelMeterOrientation,
+        levelMeterMode: "peak",
+        levelMeterYMinDb: -60,
+        levelMeterYMaxDb: 0,
+      },
+    });
+    const tickValues = (step) => Array.from({ length: 60 / step + 1 }, (_, i) => 0 - i * step);
+    const { rerender } = renderPanel(options("bottom-to-top"));
+    try {
+      expect(getPanelAxisTicks(panelId)?.value.map(({ v }) => v)).toEqual(tickValues(10));
+      for (const orientation of ["left-to-right", "right-to-left"]) {
+        rerender(panel(options(orientation)));
+        expect(getPanelAxisTicks(panelId)?.value.map(({ v }) => v)).toEqual(tickValues(5));
+      }
+      rerender(panel(options("top-to-bottom")));
+      expect(getPanelAxisTicks(panelId)?.value.map(({ v }) => v)).toEqual(tickValues(10));
+    } finally {
+      forgetPanelAxisTicks(panelId);
+    }
+  });
+
   it.each([
     ["peak", "bottom-to-top", true],
     ["rms", "top-to-bottom", true],

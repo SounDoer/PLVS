@@ -284,9 +284,13 @@ Lanes follow the Config's `channels`. The envelope travels as PanelRows.
 Axis ticks: panels with a value or frequency axis (Level Meter, Loudness, Spectrum, Stereo Map,
 Spectrogram) carry `valueTicks` and `freqTicks`, each `[{v, label}]`, the ticks the desktop panel
 shows (`src/lib/panelAxisTicks.js`, published by the panels). PLVS drops a tick only where its
-label would overlap a neighbour on the display's shorter axis, keeping both ends and 0 dB, and
-resends Config when a panel's ticks change (a window resize changes them without changing the
-workspace). Before a panel has rendered, the desktop's rules choose for the display's axis length
+label would overlap a neighbour on the display's shorter axis. Peak and RMS Level Meter and the
+Stereo Map dB modes prioritize 0 dB. Stereo Map's Position and Correlation modes show labels as a
+group. An empty label preserves its tick value and position
+without drawing text. Each tick list is limited to 24 entries to fit the firmware decoder. When a
+list is thinned for this limit, the range ends and 0 are retained. Config is resent when a panel's
+ticks change, including after a resize.
+Before a panel has rendered, the desktop's rules choose for the display's axis length
 (`src/deviceLink/deviceAxisTicks.js`). Without ticks, the display falls back to fixed steps.
 
 Grid: while a Loudness, Spectrum or Stereo Map panel's Grid is on, its controls carry `grid`,

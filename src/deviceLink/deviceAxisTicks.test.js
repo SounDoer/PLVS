@@ -45,6 +45,64 @@ describe("deviceAxisTicks", () => {
     expect(labels(ticks.valueTicks)).toEqual(["11", "12"]);
   });
 
+  it.each([true, false])(
+    "prioritizes the Stereo Map zero label (published ticks: %s)",
+    (published) => {
+      const controls = {
+        mode: "msRatioDb",
+        range: { min: -40, max: 4 },
+        freqRange: { min: 20, max: 20000 },
+      };
+      const source = published
+        ? {
+            value: [
+              { v: 4, lb: "+4" },
+              { v: 0, lb: "0" },
+              { v: -40, lb: "-40" },
+            ],
+          }
+        : undefined;
+      const short = deviceAxisTicks(
+        "stereo-map",
+        controls,
+        { width: 1008, height: 128 },
+        {},
+        [],
+        source
+      );
+      expect(JSON.parse(JSON.stringify(short.valueTicks))).toEqual([
+        { v: 4, label: "" },
+        { v: 0, label: "0" },
+        { v: -40, label: "-40" },
+      ]);
+      expect(
+        deviceGrid("stereo-map", { ...controls, ...short }, { stereoMapGrid: true }, source).grid
+          .values
+      ).toContain(0);
+      const tall = deviceAxisTicks(
+        "stereo-map",
+        controls,
+        { width: 1008, height: 420 },
+        {},
+        [],
+        source
+      );
+      expect(labels(tall.valueTicks)).toEqual(expect.arrayContaining(["+4", "0", "-40"]));
+    }
+  );
+
+  it("keeps the fixed Stereo Map correlation labels together", () => {
+    const controls = {
+      mode: "correlation",
+      range: { min: -1, max: 1 },
+      freqRange: { min: 20, max: 20000 },
+    };
+    const short = deviceAxisTicks("stereo-map", controls, { width: 400, height: 96 }, {}, []);
+    expect(labels(short.valueTicks)).toEqual(["", "", ""]);
+    const tall = deviceAxisTicks("stereo-map", controls, { width: 400, height: 125 }, {}, []);
+    expect(labels(tall.valueTicks)).toEqual(["+1", "0", "-1"]);
+  });
+
   it("labels only whole kilohertz above 10 kHz on a Spectrogram's frequency rail", () => {
     const controls = { mode: "heatmap", freqRange: { min: 10300, max: 20000 } };
     const ticks = deviceAxisTicks("spectrogram", controls, { width: 600, height: 340 }, {}, []);
@@ -72,6 +130,40 @@ describe("deviceAxisTicks", () => {
       buildAdaptiveDbTicks(-60, 0, 338).map(({ v, lb }) => ({ v, label: lb }))
     );
   });
+
+  it("fits both Level Meter range ends and zero inside the firmware tick limit", () => {
+    const controls = { mode: "peak", orientation: "left-to-right", range: { min: -60, max: 3 } };
+    const value = buildAdaptiveDbTicks(-60, 3, 3000);
+    const { valueTicks } = deviceAxisTicks(
+      "levelMeter",
+      controls,
+      { width: 1008, height: 153 },
+      {},
+      [],
+      { value }
+    );
+    expect(valueTicks).toHaveLength(24);
+    expect(valueTicks[0].v).toBe(3);
+    expect(valueTicks.at(-1).v).toBe(-60);
+    expect(valueTicks.some(({ v }) => v === 0)).toBe(true);
+  });
+
+  it.each(["left-to-right", "right-to-left", "bottom-to-top", "top-to-bottom"])(
+    "prioritizes zero over a nearby Level Meter endpoint (%s)",
+    (orientation) => {
+      const controls = { mode: "peak", orientation, range: { min: -60, max: 3 } };
+      const { valueTicks } = deviceAxisTicks(
+        "levelMeter",
+        controls,
+        { width: 220, height: 165 },
+        {},
+        []
+      );
+      expect(valueTicks[0]).toEqual({ v: 3, label: "" });
+      expect(labels(valueTicks)).toContain("0");
+      expect(valueTicks.at(-1)).toEqual({ v: -60, label: "-60" });
+    }
+  );
 
   it("shows the ticks the desktop panel shows, dropping only those that collide here", () => {
     const controls = { range: { min: -84, max: -12 }, freqRange: { min: 20, max: 20000 } };

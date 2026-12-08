@@ -530,7 +530,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     levelMeterYRange.max,
     levelMeterYAxis.axisPx
   );
-  usePublishPanelAxisTicks({ value: levelMeterTicks });
+  usePublishPanelAxisTicks(horizontal ? null : { value: levelMeterTicks });
   const liveLevelValue = displayAudio?.[modeMeta.field];
   const playbackMaxValue = useLevelMeterPlaybackMax({
     enabled: !isPeakFamily && showPlaybackMax,
@@ -880,7 +880,9 @@ function HorizontalLevelMeter({
         })
       ),
   });
-  const candidates = buildAdaptiveDbTicks(range.min, range.max, axis.axisPx).map(({ v, lb }) => ({
+  const ticks = buildAdaptiveDbTicks(range.min, range.max, axis.axisPx);
+  usePublishPanelAxisTicks({ value: ticks });
+  const candidates = ticks.map(({ v, lb }) => ({
     key: v,
     label: lb,
     frac: reversed

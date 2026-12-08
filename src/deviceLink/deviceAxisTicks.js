@@ -12,11 +12,15 @@
 import { buildAdaptiveDbTicks, buildAdaptiveFreqTicks } from "../config/scales.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import { panelOrientation } from "../math/panelOrientation.js";
-import { stereoMapYTicks } from "../math/stereoMapMath.js";
+import { STEREO_MAP_MODES, stereoMapYTicks } from "../math/stereoMapMath.js";
+import { axisTickPosition, layoutAxisLabels } from "../lib/axisLabelLayout.js";
 import { chartChannelName } from "../lib/chartChannelName.js";
 import { DEFAULT_DISPLAY, insetHeight, insetWidth } from "./deviceDisplay.js";
 
 /** @typedef {import("./deviceDisplay.js").DeviceDisplay} DeviceDisplay */
+
+// Matches kMaxAxisTicks in PLVS Display firmware. Excess entries are ignored by its decoder.
+const MAX_AXIS_TICKS = 24;
 
 /**
  * The plot of a chart panel, in display pixels.
@@ -56,7 +60,22 @@ export function deviceTimeExtent(moduleId, controls, size, display = DEFAULT_DIS
 
 /** `{v, lb}` ticks as the display reads them, value and label. */
 function deviceTicks(ticks) {
-  return ticks.map(({ v, lb }) => ({ v, label: String(lb) }));
+  return limitDeviceTicks(ticks).map(({ v, lb }) => ({ v, label: String(lb) }));
+}
+
+function limitDeviceTicks(ticks) {
+  if (ticks.length <= MAX_AXIS_TICKS) return ticks;
+  const candidates = [];
+  const kept = new Set([0, ticks.length - 1]);
+  for (let index = 1; index < ticks.length - 1; index += 1) {
+    if (isZero(ticks[index])) kept.add(index);
+    else candidates.push(index);
+  }
+  const slots = MAX_AXIS_TICKS - kept.size;
+  for (let slot = 0; slot < slots; slot += 1) {
+    kept.add(candidates[Math.floor(((slot + 0.5) * candidates.length) / slots)]);
+  }
+  return ticks.filter((_, index) => kept.has(index));
 }
 
 /**
@@ -93,6 +112,26 @@ const linear = (min, max, length) => (v) => ((v - min) / (max - min || 1)) * len
 const logarithmic = (min, max, length) => (f) =>
   ((Math.log10(f) - Math.log10(min)) / (Math.log10(max) - Math.log10(min) || 1)) * length;
 const isZero = (tick) => tick.v === 0;
+
+// Firmware pins the first and last labels inside the plot and centers the others on their ticks.
+function fitValueLabels(candidates, range, extent, labelSize, fixed = false) {
+  const ticks = limitDeviceTicks(candidates);
+  const labels = ticks.map(({ v }, index) => {
+    const frac = (range.max - v) / (range.max - range.min);
+    return {
+      key: v,
+      frac,
+      position: axisTickPosition(index, frac, ticks.length),
+      size: labelSize(ticks[index]),
+    };
+  });
+  const { hidden } = layoutAxisLabels(labels, extent, {
+    policy: fixed ? "fixed" : "range",
+    referenceKey: fixed ? undefined : 0,
+  });
+  // Empty text keeps the endpoint anchors and the grid's tick values intact.
+  return ticks.map(({ v, lb }) => ({ v, label: hidden.has(v) ? "" : String(lb) }));
+}
 
 /**
  * The axis ticks a panel's controls carry for the display, or none when its frame is unknown.
@@ -149,9 +188,14 @@ export function deviceAxisTicks(
     const along = horizontal
       ? size.width - insetWidth(display.insets.meterHorizontal)
       : size.height - insetHeight(display.insets.meterVertical);
-    return {
-      valueTicks: values(along, buildAdaptiveDbTicks(range.min, range.max, along), horizontal),
-    };
+    const own = buildAdaptiveDbTicks(range.min, range.max, along);
+    const peakFamily = controls.mode === "peak" || controls.mode === "rms";
+    const valueTicks = peakFamily
+      ? fitValueLabels(published?.value ?? own, range, along, ({ lb }) =>
+          horizontal ? String(lb).length * display.label.charWidth : display.label.lineHeight
+        )
+      : values(along, own, horizontal);
+    return { valueTicks };
   }
   if (moduleId === "loudness") {
     const across = verticalTime(moduleId, controls);
@@ -172,17 +216,19 @@ export function deviceAxisTicks(
     const first = Number.isFinite(pair?.x) ? Math.max(0, Math.floor(pair.x)) : 0;
     const second = Number.isFinite(pair?.y) ? Math.max(0, Math.floor(pair.y)) : 1;
     const label = (i) => chartChannelName(channelLabels[i] ?? `Ch ${i + 1}`);
+    const ticks =
+      published?.value ??
+      stereoMapYTicks(
+        controls.mode,
+        { lowerBound: range.min, upperBound: range.max },
+        label(first),
+        label(second),
+        plotH
+      );
+    const fixed =
+      controls.mode === STEREO_MAP_MODES.POSITION || controls.mode === STEREO_MAP_MODES.CORRELATION;
     return {
-      valueTicks: values(
-        plotH,
-        stereoMapYTicks(
-          controls.mode,
-          { lowerBound: range.min, upperBound: range.max },
-          label(first),
-          label(second),
-          plotH
-        )
-      ),
+      valueTicks: fitValueLabels(ticks, range, plotH, () => display.label.lineHeight, fixed),
       freqTicks: freqs(plotW, true),
     };
   }
