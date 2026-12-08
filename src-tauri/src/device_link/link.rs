@@ -1019,23 +1019,26 @@ impl Session {
     // A heavy panel's frame is only its latest picture, and the next follows within about 33 ms:
     // skipping one when the budget is spent keeps History and PanelRows, which must arrive, from
     // being crowded out.
-    // While rows wait, frames leave them a message's worth, so a backfill is not starved.
-    let reserve = if self.history.is_empty() && self.ready_polar_panel().is_none() {
-      0.0
-    } else {
-      PACED_RESERVE_BYTES
-    };
-    let reserve = if matches!(
+    let extra_frame = matches!(
       outgoing,
       Outgoing::PanelData {
         extra_frame: true,
         ..
       }
-    ) {
-      reserve.max(PANEL_FRAME_HEADROOM_BYTES)
+    );
+    // While rows wait, regular frames keep one paced message's worth of budget free.
+    let mut reserve = if !self.history.is_empty()
+      || self.ready_polar_panel().is_some()
+      || (extra_frame && !self.backfill.is_empty())
+    {
+      PACED_RESERVE_BYTES
     } else {
-      reserve
+      0.0
     };
+    // Extra frames must leave both that allowance and the regular panels' headroom.
+    if extra_frame {
+      reserve += PANEL_FRAME_HEADROOM_BYTES;
+    }
     if droppable && self.refill() < bytes.len() as f64 + reserve {
       return Ok(());
     }
