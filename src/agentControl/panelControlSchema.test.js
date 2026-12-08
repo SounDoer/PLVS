@@ -54,6 +54,17 @@ describe("buildPublicPanelControlSchema", () => {
     });
   });
 
+  it("describes a legacy TP Max switch overridden by the Peak marker choice", () => {
+    const schema = buildPublicPanelControlSchema("levelMeter", {
+      ...DEFAULT_PANEL_CONTROLS,
+      levelMeterAxisMarkerByMode: { peak: "off" },
+    });
+    expect(schema.properties.tpMaxMarker).toMatchObject({
+      effective: false,
+      inactiveReason: "axisMarkerOverride",
+    });
+  });
+
   it("removes the unavailable Loudness reference option", () => {
     const withoutReference = buildPublicPanelControlSchema("loudness", DEFAULT_PANEL_CONTROLS, {
       hasLoudnessReference: false,

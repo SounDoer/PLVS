@@ -1,6 +1,7 @@
 import {
   LEVEL_METER_CHOICE_FIELDS,
   LEVEL_METER_MODES,
+  levelMeterLegacyInactiveReasons,
   levelMeterChoiceOptions,
 } from "../lib/levelMeterReadouts.js";
 import { PANEL_ORIENTATIONS } from "../math/panelOrientation.js";
@@ -134,6 +135,7 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
   const defaults = readPublicPanelControls(moduleId, DEFAULT_PANEL_CONTROLS, context);
 
   if (moduleId === "levelMeter") {
+    const legacyInactive = levelMeterLegacyInactiveReasons(controls);
     const loudnessMode =
       controls.levelMeterMode === "momentary" || controls.levelMeterMode === "shortTerm";
     const levelZones = controls.levelMeterBarColors === "levelZones";
@@ -154,22 +156,22 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
         field("boolean", "Playback Max", "Show the highest measured playback value.", {
           default: defaults.playbackMax,
         }),
-        controls.levelMeterMode !== "peak",
-        "peakMode"
+        !legacyInactive.playbackMax,
+        legacyInactive.playbackMax
       ),
       floatingValue: active(
         field("boolean", "Floating Value", "Show a floating loudness value marker.", {
           default: defaults.floatingValue,
         }),
-        loudnessMode,
-        "nonLoudnessMode"
+        !legacyInactive.floatingValue,
+        legacyInactive.floatingValue
       ),
       tpMaxMarker: active(
         field("boolean", "TP Max Marker", "Show the true-peak maximum marker.", {
           default: defaults.tpMaxMarker,
         }),
-        controls.levelMeterMode === "peak",
-        "nonPeakMode"
+        !legacyInactive.tpMaxMarker,
+        legacyInactive.tpMaxMarker
       ),
       ...Object.fromEntries(
         LEVEL_METER_CHOICE_FIELDS.map(([key, , options]) => {

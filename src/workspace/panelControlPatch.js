@@ -1,5 +1,6 @@
 import {
   LEVEL_METER_CHOICE_FIELDS,
+  levelMeterLegacyInactiveReasons,
   levelMeterChoiceOptions,
   normalizeLevelMeterChoices,
 } from "../lib/levelMeterReadouts.js";
@@ -328,9 +329,9 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
         });
       }
     };
-    if (finalMode === "peak") warn("playbackMax", "peakMode");
-    if (!loudnessMode) warn("floatingValue", "nonLoudnessMode");
-    if (finalMode !== "peak") warn("tpMaxMarker", "nonPeakMode");
+    for (const [key, reason] of Object.entries(levelMeterLegacyInactiveReasons(panelControls))) {
+      if (reason) warn(key, reason);
+    }
     const levelZones = panelControls.levelMeterBarColors === "levelZones";
     if (finalMode !== "peak") warn("peakThresholdsDbfs", "nonPeakMode");
     else if (!levelZones) warn("peakThresholdsDbfs", "gradientBarColors");

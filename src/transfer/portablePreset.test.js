@@ -327,6 +327,9 @@ describe("Portable Preset", () => {
 
     const legacy = structuredClone(portable);
     legacy.dock.panels[0].controls = { readout: "truePeakMax" };
+    expect(JSON.parse(serializePortablePreset(legacy)).dock.panels[0].controls).toEqual({
+      readout: "truePeakMax",
+    });
     const migrated = portableToStoredPreset(legacy, "legacy");
     expect(migrated.dock.controlsByPanelId[migrated.dock.panelOrder[0]]).toMatchObject({
       levelMeterTpMaxMarker: true,

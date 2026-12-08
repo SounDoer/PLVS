@@ -47,6 +47,18 @@ export function readLevelMeterChoices(controls) {
   };
 }
 
+export function levelMeterLegacyInactiveReasons(controls) {
+  const mode = controls.levelMeterMode;
+  const peak = mode === "peak";
+  const loudness = mode === "momentary" || mode === "shortTerm";
+  const markerOverride = controls.levelMeterAxisMarkerByMode[mode];
+  return {
+    playbackMax: peak ? "peakMode" : controls.levelMeterReadoutByMode[mode] && "readoutOverride",
+    floatingValue: !loudness ? "nonLoudnessMode" : markerOverride && "axisMarkerOverride",
+    tpMaxMarker: !peak ? "nonPeakMode" : markerOverride && "axisMarkerOverride",
+  };
+}
+
 export function levelMeterChannelReadouts(readout, channels, playbackMax, truePeakMax) {
   return channels.map(({ valueDb }, index) => {
     if (readout === "truePeakMax") return truePeakMax?.[index];

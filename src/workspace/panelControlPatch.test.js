@@ -230,6 +230,28 @@ describe("planPublicPanelControlPatch", () => {
     ]);
   });
 
+  it("warns when explicit mode choices override touched legacy controls", () => {
+    const result = planPublicPanelControlPatch("levelMeter", DEFAULT_PANEL_CONTROLS, {
+      mode: "momentary",
+      readoutByMode: { momentary: "live" },
+      axisMarkerByMode: { momentary: "off" },
+      playbackMax: true,
+      floatingValue: true,
+    });
+    expect(result.warnings).toEqual([
+      {
+        code: "currentlyInactive",
+        path: "controls.playbackMax",
+        inactiveReason: "readoutOverride",
+      },
+      {
+        code: "currentlyInactive",
+        path: "controls.floatingValue",
+        inactiveReason: "axisMarkerOverride",
+      },
+    ]);
+  });
+
   it("maps a valid Vectorscope patch", () => {
     const result = planPublicPanelControlPatch(
       "vectorscope",
