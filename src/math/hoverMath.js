@@ -152,6 +152,10 @@ export function computeHistoryHoverPoint(
  * @param {number} visibleSamples - window width in entries
  * @param {number} sampleSec - seconds per history entry
  * @param {string[]} labels - channel labels
+ * @param {number} [firstBucket]
+ * @param {number} [lastBucket]
+ * @param {unknown} [fileHistory]
+ * @param {boolean[] | null} [gaps] - Live gap columns, which have no reading
  * @returns {{ leftPct: number, timeLabel: string, channels: Array<{ label: string, dbFs: number | null }> } | null}
  *   `dbFs` is null for a silent column, which has no level to report.
  */
@@ -166,13 +170,16 @@ export function computeWaveformHoverPoint(
   labels,
   firstBucket = 0,
   lastBucket = Math.max(0, columns - 1),
-  fileHistory = null
+  fileHistory = null,
+  gaps = null
 ) {
   if (!columns || columns === 0) return null;
   const col = Math.round(xFrac * Math.max(0, columns - 1));
   if (firstBucket < 0 || lastBucket < firstBucket || col < firstBucket || col > lastBucket) {
     return null;
   }
+  // A Live gap received no audio, so it has no reading to show.
+  if (gaps?.[col]) return null;
   const offsetFromEnd = effectiveOffsetSamples + (1 - xFrac) * Math.max(0, visibleSamples - 1);
   const offsetSec = Math.max(0, offsetFromEnd * sampleSec);
   return {

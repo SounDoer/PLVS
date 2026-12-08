@@ -99,6 +99,7 @@ export function drawWaveformCanvas(
     fracPhase,
     firstBucket,
     lastBucket,
+    gaps = null,
     selected,
     frequencyColor,
     lowMidSplitHz,
@@ -152,6 +153,8 @@ export function drawWaveformCanvas(
   if (firstBucket < 0 || !bucketCount || !mins?.length || !maxes?.length) return;
 
   const xFor = (/** @type {number} */ j) => j - fracPhase; // one bucket per device pixel, sub-pixel phase
+  // A Live gap had no audio at all. Break the trace there instead of drawing it as silence.
+  const isGap = (/** @type {number} */ j) => gaps?.[j] === true;
   if (frequencyColor) {
     // One colour per pixel column, so the split-derived anchors are resolved once here and the
     // result is written into a single reused array. See `https://github.com/SounDoer/PLVS/blob/39a710db60eca7d478627d9e24806a45b10c0ba6/docs/history/notes/perf/waveform.md` §2.1.
@@ -161,7 +164,9 @@ export function drawWaveformCanvas(
     );
     const color = [0, 0, 0];
     for (let j = firstBucket; j <= lastBucket; j++) {
-      const next = Math.min(lastBucket, j + 1);
+      if (isGap(j)) continue;
+      const following = Math.min(lastBucket, j + 1);
+      const next = isGap(following) ? j : following;
       waveformFrequencyRgbInto(
         frequencyScale,
         dominantFrequencyHz?.[j] ?? 0,
@@ -170,7 +175,8 @@ export function drawWaveformCanvas(
       );
       const colorCss = `rgb(${color[0]} ${color[1]} ${color[2]})`;
       const x = xFor(j);
-      const nextX = xFor(next) + (next === j ? 1 : 0);
+      // The last bucket extends one column to the edge; one before a gap stops at its own column.
+      const nextX = next !== j ? xFor(next) : following === j ? x + 1 : x;
       const yMax = cy - Math.max(0, maxes[j]) * cy;
       const yMin = cy - Math.min(0, mins[j]) * cy;
       const nextYMax = cy - Math.max(0, maxes[next]) * cy;
@@ -199,18 +205,25 @@ export function drawWaveformCanvas(
     }
   } else {
     ctx.beginPath();
-    for (let j = firstBucket; j <= lastBucket; j++) {
-      const x = xFor(j);
-      const y = cy - maxes[j] * cy;
-      if (j === firstBucket) moveTo(x, y);
-      else lineTo(x, y);
+    // One closed outline per run of buckets between Live gaps.
+    for (let first = firstBucket; first <= lastBucket; first++) {
+      if (isGap(first)) continue;
+      let last = first;
+      while (last < lastBucket && !isGap(last + 1)) last++;
+      for (let j = first; j <= last; j++) {
+        const x = xFor(j);
+        const y = cy - maxes[j] * cy;
+        if (j === first) moveTo(x, y);
+        else lineTo(x, y);
+      }
+      for (let j = last; j >= first; j--) {
+        const x = xFor(j);
+        const y = cy - mins[j] * cy;
+        lineTo(x, y);
+      }
+      ctx.closePath();
+      first = last;
     }
-    for (let j = lastBucket; j >= firstBucket; j--) {
-      const x = xFor(j);
-      const y = cy - mins[j] * cy;
-      lineTo(x, y);
-    }
-    ctx.closePath();
 
     ctx.globalAlpha = fillOpacity;
     ctx.fillStyle = strokeColor;
@@ -227,7 +240,7 @@ export function drawWaveformCanvas(
     ctx.beginPath();
     let drawing = false;
     for (let j = firstBucket; j <= lastBucket; j++) {
-      const yFraction = centroidYFraction(spectralCentroidHz[j]);
+      const yFraction = isGap(j) ? null : centroidYFraction(spectralCentroidHz[j]);
       if (yFraction === null) {
         drawing = false;
         continue;
@@ -397,7 +410,7 @@ function WaveformPanelContent({
         waveformVisibleSamples,
         effectiveOffsetSamples ?? 0
       );
-  const { mins, maxes, bucketCount, fracPhase, firstBucket, lastBucket } = useMemo(
+  const { mins, maxes, bucketCount, fracPhase, firstBucket, lastBucket, gaps } = useMemo(
     () =>
       waveformHistoryIndex
         ? sliceWaveformSubHistoryFromIndex(
@@ -495,7 +508,8 @@ function WaveformPanelContent({
             labels,
             firstBucket,
             lastBucket,
-            sourceMode === "file" ? waveformSourceList : null
+            sourceMode === "file" ? waveformSourceList : null,
+            gaps
           )
         : null,
     selectedOffset < 0
@@ -556,6 +570,7 @@ function WaveformPanelContent({
             fracPhase={fracPhase}
             firstBucket={firstBucket}
             lastBucket={lastBucket}
+            gaps={gaps ?? null}
             selected={selectedOffset >= 0}
             frequencyColor={controls.waveformFrequencyColor}
             lowMidSplitHz={controls.waveformLowMidSplitHz}
@@ -717,6 +732,7 @@ function WaveformLane({
   fracPhase,
   firstBucket,
   lastBucket,
+  gaps,
   selected,
   frequencyColor,
   lowMidSplitHz,
@@ -769,6 +785,7 @@ function WaveformLane({
       fracPhase,
       firstBucket,
       lastBucket,
+      gaps,
       selected,
       frequencyColor,
       lowMidSplitHz,
@@ -787,6 +804,7 @@ function WaveformLane({
     fracPhase,
     firstBucket,
     lastBucket,
+    gaps,
     selected,
     frequencyColor,
     lowMidSplitHz,

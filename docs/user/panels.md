@@ -256,7 +256,8 @@ A DAW-style per-channel amplitude envelope over the session history. Optionally 
 frequency content and show the spectral centroid.
 
 At the Live edge, Waveform receives fresh peaks more frequently when Time Range is one minute
-or less. Longer ranges, panned history and Snapshot continue to use the session history.
+or less. Longer ranges, panned history and Snapshot continue to use the session history. If audio
+stops arriving for a while, for example while the computer sleeps, that stretch stays empty.
 
 **Orientation**, above Time Range, offers the same four time directions as Loudness, defaulting to
 Right to Left. Horizontal time uses stacked channel lanes with positive amplitude upward; vertical

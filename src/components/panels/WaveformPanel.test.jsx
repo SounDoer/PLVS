@@ -174,6 +174,86 @@ describe("drawWaveformCanvas", () => {
     document.documentElement.style.removeProperty("--ui-waveform-trace-snap");
   });
 
+  it("breaks the trace at a Live gap instead of drawing silence through it", () => {
+    const points = [];
+    const context = {
+      globalAlpha: 1,
+      clearRect: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn((x) => points.push(["move", x])),
+      lineTo: vi.fn((x) => points.push(["line", x])),
+      closePath: vi.fn(),
+      setTransform: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+    };
+    const canvas = document.createElement("canvas");
+    canvas.width = 6;
+    canvas.height = 40;
+    canvas.getContext = standIn(vi.fn(() => context));
+
+    drawWaveformCanvas(
+      canvas,
+      /** @type {Parameters<typeof drawWaveformCanvas>[1]} */ ({
+        orientation: "left-to-right",
+        mins: [-0.5, -0.5, 0, 0, -0.5, -0.5],
+        maxes: [0.5, 0.5, 0, 0, 0.5, 0.5],
+        bucketCount: 6,
+        fracPhase: 0,
+        firstBucket: 0,
+        lastBucket: 5,
+        gaps: [false, false, true, true, false, false],
+      })
+    );
+
+    // This orientation draws bucket j at x = 6 - j, so the gap buckets 2 and 3 sit at x = 4 and 3.
+    expect(context.closePath).toHaveBeenCalledTimes(2);
+    expect(points.filter(([kind]) => kind === "move").map(([, x]) => x)).toEqual([6, 2]);
+    expect(points.some(([, x]) => x === 3 || x === 4)).toBe(false);
+  });
+
+  it("keeps Frequency Color off a one-column Live gap", () => {
+    const fills = [];
+    let polygon = [];
+    const context = {
+      globalAlpha: 1,
+      clearRect: vi.fn(),
+      beginPath: vi.fn(() => (polygon = [])),
+      moveTo: vi.fn((x) => polygon.push(x)),
+      lineTo: vi.fn((x) => polygon.push(x)),
+      closePath: vi.fn(),
+      setTransform: vi.fn(),
+      fill: vi.fn(() => fills.push([...polygon])),
+      stroke: vi.fn(),
+    };
+    const canvas = document.createElement("canvas");
+    canvas.width = 3;
+    canvas.height = 40;
+    canvas.getContext = standIn(vi.fn(() => context));
+
+    drawWaveformCanvas(
+      canvas,
+      /** @type {Parameters<typeof drawWaveformCanvas>[1]} */ ({
+        orientation: "left-to-right",
+        mins: [-0.5, 0, -0.5],
+        maxes: [0.5, 0, 0.5],
+        bucketCount: 3,
+        fracPhase: 0,
+        firstBucket: 0,
+        lastBucket: 2,
+        gaps: [false, true, false],
+        frequencyColor: true,
+      })
+    );
+
+    // Bucket j is drawn at x = 3 - j, so the gap column is centred at x = 2.
+    expect(fills).toHaveLength(2);
+    for (const xs of fills) {
+      // No coloured body may span the centre of the gap column.
+      expect(Math.min(...xs) < 2 && Math.max(...xs) > 2).toBe(false);
+    }
+  });
+
   it("strokes the envelope at the token width", () => {
     document.documentElement.style.setProperty("--ui-waveform-stroke-width", "2.5");
     const lineWidths = [];

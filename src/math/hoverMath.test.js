@@ -166,6 +166,16 @@ describe("computeSpectrumHoverIndex", () => {
 });
 
 describe("computeWaveformHoverPoint", () => {
+  it("shows no reading inside a Live gap", () => {
+    const mins = [[-0.5, 0, -0.5]];
+    const maxes = [[0.5, 0, 0.5]];
+    const gaps = [false, true, false];
+    const hoverAt = (/** @type {number} */ xFrac) =>
+      computeWaveformHoverPoint(xFrac, mins, maxes, 3, 0, 3, 0.04, ["L"], 0, 2, null, gaps);
+    expect(hoverAt(0.5)).toBeNull();
+    expect(hoverAt(0)?.channels[0].dbFs).toBeCloseTo(-6.02, 1);
+  });
+
   it("labels File waveform positions in media time between checkpoints", () => {
     const history = [{ timestampMs: 10100 }, { timestampMs: 10500 }];
     const point = computeWaveformHoverPoint(0.5, [[-1]], [[1]], 1, 0, 2, 0.1, ["L"], 0, 0, history);

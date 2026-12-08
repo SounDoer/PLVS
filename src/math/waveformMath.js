@@ -2,6 +2,13 @@ import { historyStartSequence, rowAt } from "../lib/historyRow.js";
 
 const MAX_WAVEFORM_SUB_SAMPLES_PER_BUCKET = 16;
 
+/**
+ * Longest span, in visual ticks, that one Live row's PCM may cover. A longer gap between two row
+ * timestamps means audio stopped arriving (system sleep, an idle source), not that a short block
+ * of PCM lasted that long, so the row keeps only this much and the rest stays a gap.
+ */
+const MAX_LIVE_ROW_SPAN = 4;
+
 function lowerBound(total, positionAt, target) {
   let first = 0;
   let last = total;
@@ -17,11 +24,17 @@ function lowerBound(total, positionAt, target) {
 export function liveWaveformGrid(rows, visibleSamples, intervalMs) {
   const total = rows.length;
   const endAt = (index) => rows.timestampAt(index) / intervalMs;
-  const startAt = (index) => (index > 0 ? endAt(index - 1) : endAt(0) - 1);
+  const startAt = (index) =>
+    index > 0 ? Math.max(endAt(index - 1), endAt(index) - MAX_LIVE_ROW_SPAN) : endAt(0) - 1;
   const centerAt = (index) => (startAt(index) + endAt(index)) / 2;
   const endPosition = endAt(total - 1);
   const startPosition = endPosition - visibleSamples;
   const first = Math.min(total - 1, lowerBound(total, endAt, startPosition));
+  /** True where no row's PCM covers `position`, between two rows that are too far apart. */
+  const inGap = (position) => {
+    const next = lowerBound(total, endAt, position);
+    return next > 0 && next < total && position < startAt(next);
+  };
   return {
     startPosition,
     endPosition,
@@ -29,9 +42,64 @@ export function liveWaveformGrid(rows, visibleSamples, intervalMs) {
     centerAt,
     startAt,
     endAt,
+    inGap,
     firstEntryForBucket: (bucket, coordsPerBucket) =>
       lowerBound(total, (index) => Math.floor(centerAt(index) / coordsPerBucket), bucket),
   };
+}
+
+/**
+ * @param {ReturnType<typeof liveWaveformGrid> | null | undefined} grid
+ * @param {number} kStart
+ * @param {number} coordsPerBucket
+ * @returns {(bucket: number) => boolean}
+ */
+function gapBucket(grid, kStart, coordsPerBucket) {
+  if (!grid) return () => false;
+  return (bucket) => grid.inGap((bucket + kStart + 0.5) * coordsPerBucket);
+}
+
+/**
+ * Carry the envelope forward across empty interior buckets so it stays continuous, except across
+ * a Live gap, which stays empty. An empty bucket right after a gap takes the next measured bucket
+ * instead, because a resumed row can span several buckets but fills only its centre one. `gaps`
+ * marks the gap buckets for the canvas, or is null when the history has none.
+ * @param {number[][]} mins
+ * @param {number[][]} maxes
+ * @param {boolean[]} hasData
+ * @param {number} channelCount
+ * @param {(bucket: number) => boolean} isGap
+ */
+function carryForward(mins, maxes, hasData, channelCount, isGap) {
+  const firstJ = hasData.indexOf(true);
+  const lastJ = hasData.lastIndexOf(true);
+  /** @type {boolean[] | null} */
+  let gaps = null;
+  if (firstJ >= 0) {
+    let afterGap = false;
+    for (let j = firstJ + 1; j <= lastJ; j++) {
+      if (hasData[j]) {
+        afterGap = false;
+        continue;
+      }
+      if (isGap(j)) {
+        gaps ??= new Array(hasData.length).fill(false);
+        gaps[j] = true;
+        afterGap = true;
+        continue;
+      }
+      let source = j - 1;
+      if (afterGap) {
+        source = j + 1;
+        while (!hasData[source]) source++; // lastJ has data, so this stops inside the range
+      }
+      for (let ch = 0; ch < channelCount; ch++) {
+        mins[ch][j] = mins[ch][source];
+        maxes[ch][j] = maxes[ch][source];
+      }
+    }
+  }
+  return { firstJ, lastJ, gaps };
 }
 
 /**
@@ -54,7 +122,7 @@ export function liveWaveformGrid(rows, visibleSamples, intervalMs) {
  * @param {number} channelCount
  * @param {number} pixelWidth             canvas backing-store width in device px (W)
  * @param {ReturnType<typeof liveWaveformGrid>} [grid]
- * @returns {{ mins: number[][], maxes: number[][], bucketCount: number, fracPhase: number, firstBucket: number, lastBucket: number, kStart: number }}
+ * @returns {{ mins: number[][], maxes: number[][], bucketCount: number, fracPhase: number, firstBucket: number, lastBucket: number, kStart: number, gaps?: boolean[] | null }}
  *   `kStart` is bucket 0's absolute index: bucket `kStart + j` always covers the same rows.
  */
 export function sliceWaveformSubHistory(
@@ -147,21 +215,24 @@ export function sliceWaveformSubHistory(
     }
   }
 
-  // Carry-forward across empty interior buckets for a continuous envelope.
-  const firstJ = hasData.indexOf(true);
-  const lastJ = hasData.lastIndexOf(true);
-  if (firstJ >= 0) {
-    for (let j = firstJ + 1; j <= lastJ; j++) {
-      if (!hasData[j]) {
-        for (let ch = 0; ch < channelCount; ch++) {
-          mins[ch][j] = mins[ch][j - 1];
-          maxes[ch][j] = maxes[ch][j - 1];
-        }
-      }
-    }
-  }
+  const { firstJ, lastJ, gaps } = carryForward(
+    mins,
+    maxes,
+    hasData,
+    channelCount,
+    gapBucket(grid, kStart, coordsPerBucket)
+  );
 
-  return { mins, maxes, bucketCount, fracPhase, firstBucket: firstJ, lastBucket: lastJ, kStart };
+  return {
+    mins,
+    maxes,
+    bucketCount,
+    fracPhase,
+    firstBucket: firstJ,
+    lastBucket: lastJ,
+    kStart,
+    gaps,
+  };
 }
 
 /**
@@ -272,18 +343,13 @@ export function sliceWaveformSubHistoryFromIndex(
     hasData[bucket] = true;
   }
 
-  const firstJ = hasData.indexOf(true);
-  const lastJ = hasData.lastIndexOf(true);
-  if (firstJ >= 0) {
-    for (let bucket = firstJ + 1; bucket <= lastJ; bucket += 1) {
-      if (!hasData[bucket]) {
-        for (let channel = 0; channel < channelCount; channel += 1) {
-          mins[channel][bucket] = mins[channel][bucket - 1];
-          maxes[channel][bucket] = maxes[channel][bucket - 1];
-        }
-      }
-    }
-  }
+  const { firstJ, lastJ, gaps } = carryForward(
+    mins,
+    maxes,
+    hasData,
+    channelCount,
+    gapBucket(grid, kStart, coordsPerBucket)
+  );
 
   return {
     mins,
@@ -292,5 +358,6 @@ export function sliceWaveformSubHistoryFromIndex(
     fracPhase,
     firstBucket: firstJ,
     lastBucket: lastJ,
+    gaps,
   };
 }

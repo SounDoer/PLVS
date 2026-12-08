@@ -503,6 +503,58 @@ describe("Live waveform timestamp projection", () => {
     });
   });
 
+  function sleepHistory() {
+    // Four rows 40 ms apart, then the first row after a 60 s sleep, then one more.
+    const rows = new LoudnessHistorySlab(8);
+    const timestamps = [40, 80, 120, 160, 60_160, 60_200];
+    for (const [i, timestampMs] of timestamps.entries()) {
+      rows.push({ ...flatEntry(i === 4 ? 1 : 0.25), timestampMs });
+    }
+    return rows;
+  }
+
+  it("keeps the first row after a sleep to its own audio instead of the whole gap", () => {
+    const grid = liveWaveformGrid(sleepHistory(), 2000, 40);
+    expect(grid.startAt(4)).toBe(grid.endAt(4) - 4);
+    expect(grid.startAt(5)).toBe(grid.endAt(4));
+    expect(grid.inGap(grid.endAt(3) + 1)).toBe(true);
+    expect(grid.inGap(grid.endAt(4) - 1)).toBe(false);
+    expect(grid.inGap(grid.endAt(2) - 0.5)).toBe(false);
+  });
+
+  it("leaves a sleep gap empty and draws the resumed peak at its own time", () => {
+    const rows = sleepHistory();
+    const span = 2000;
+    const pixelWidth = 200;
+    const grid = liveWaveformGrid(rows, span, 40);
+    const result = sliceWaveformSubHistory(rows, span, 0, 1, pixelWidth, grid);
+    const coordsPerBucket = span / pixelWidth;
+    const bucketOf = (position) => Math.floor(position / coordsPerBucket) - result.kStart;
+    const loud = result.maxes[0].flatMap((peak, bucket) => (peak === 1 ? [bucket] : []));
+    expect(loud.length).toBeGreaterThan(0);
+    expect(Math.min(...loud)).toBeGreaterThanOrEqual(bucketOf(grid.startAt(4)));
+    // The middle of the sleep shows no audio, neither the resumed peak nor the last pre-sleep one.
+    const middle = bucketOf((grid.endAt(3) + grid.startAt(4)) / 2);
+    expect(result.maxes[0][middle]).toBe(0);
+    expect(result.gaps?.[middle]).toBe(true);
+    expect(result.gaps?.[Math.min(...loud)]).toBe(false);
+  });
+
+  it("fills a resumed row's own buckets after a gap instead of starting with silence", () => {
+    const rows = new LoudnessHistorySlab(4);
+    rows.push({ ...flatEntry(0.25), timestampMs: 40 });
+    rows.push({ ...flatEntry(0.5), timestampMs: 400 });
+    const grid = liveWaveformGrid(rows, 10, 40);
+    // One 40 ms tick per bucket, so the resumed row spans four buckets but has one centre.
+    const result = sliceWaveformSubHistory(rows, 10, 0, 1, 10, grid);
+    const resumedStart = Math.floor(grid.startAt(1)) - result.kStart;
+    for (let bucket = resumedStart; bucket <= result.lastBucket; bucket++) {
+      expect(result.gaps?.[bucket] ?? false).toBe(false);
+      expect(result.maxes[0][bucket]).toBe(0.5);
+    }
+    expect(result.gaps?.[resumedStart - 1]).toBe(true);
+  });
+
   it("preserves a sub-block peak without expanding it to the whole visual tick", () => {
     const { rows, index } = histories();
     const span = 3;
