@@ -356,7 +356,7 @@ need it. When adding a top-level directory, add a row in the same commit.
   activity. On macOS the callback watch pauses from the system's will-sleep notification, because
   Core Audio stops IO when sleep is requested and the machine can take several seconds to sleep;
   after the did-wake notification the first gap may last 15 s, and a capture still silent then is
-  reported as an interrupted audio service so the usual attempts restart it. macOS application taps and Windows output loopback without a silence stream can go
+  reported as an interrupted audio service so the usual attempts restart it. A backend device error is not deferred while asleep: a USB interface that disconnects during sleep stops Live as any explicit device would. This is deliberate, because metering across sleep is not a supported workflow and the user restarts Live after waking. macOS application taps and Windows output loopback without a silence stream can go
   idle without callbacks. A missing explicit device, invalid speaker mapping, denied access,
   unsupported format or exclusive Windows output use stops Live when recovery cannot proceed.
 - **Application and Mix recovery**: when an active application disappears, Live keeps its
