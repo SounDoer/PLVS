@@ -1108,7 +1108,7 @@ fn the_budget_follows_what_the_display_reports() {
 
   // A useless report must not stop the link: a frame always fits the burst.
   let mut none = Budget::new(Some([0, 0]));
-  assert!(after(&mut none, 10_000) >= 4096.0 + BACKFILL_HEADROOM_BYTES);
+  assert!(after(&mut none, 10_000) >= PACED_RESERVE_BYTES + PANEL_FRAME_HEADROOM_BYTES);
 }
 
 /// The messages the frontend's builders make (`deviceMessages.contract.test.js`), sent through the
