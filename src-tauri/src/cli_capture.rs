@@ -210,6 +210,9 @@ pub fn run_capture(
   layout_id: Option<&str>,
   on_sample: impl FnMut(CaptureSample),
 ) -> Result<CliCaptureReport, String> {
+  // The desktop app starts this in its setup; the harness must too, or a capture across system
+  // sleep would not exercise the same stall watch the app runs.
+  crate::audio::system_power::observe();
   let device_id = match device_substring {
     Some(selector) => resolve_device_selector(selector)?,
     None => "default".to_string(),

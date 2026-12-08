@@ -222,7 +222,7 @@ pub(crate) fn capture_stall_message(stream_error: u8) -> String {
 /// limit for USB interfaces.
 pub(crate) const CAPTURE_WAKE_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// Callback progress and, on macOS, the wake observed by that callback. The watchdog uses both
+/// Callback progress and the wake observed by that callback. The watchdog uses both
 /// to tell a resumed stream from a pre-sleep callback it had not polled yet.
 #[derive(Default)]
 pub(crate) struct CaptureActivity {
@@ -232,7 +232,6 @@ pub(crate) struct CaptureActivity {
 
 impl CaptureActivity {
   fn note_callback(&self) {
-    #[cfg(target_os = "macos")]
     self
       .observed_wake
       .store(system_power::wake_count(), Ordering::Relaxed);
@@ -299,6 +298,23 @@ impl StallWatch {
     now.saturating_duration_since(self.last_progress) >= self.allowance
   }
 
+  /// The clock reading a poll passes to `observe`. `before` was read ahead of `power`, so a sleep
+  /// that starts after it shows in the snapshot. When the snapshot carries a new wake, the poll may
+  /// have spanned the whole sleep and `before` predates it; the wake allowance then starts from a
+  /// reading taken after the snapshot, which Windows would otherwise charge with the sleep.
+  fn poll_time(
+    &self,
+    power: PowerSnapshot,
+    before: Instant,
+    after: impl FnOnce() -> Instant,
+  ) -> Instant {
+    if power.wakes != self.wakes {
+      after()
+    } else {
+      before
+    }
+  }
+
   /// True while the current gap began with a system wake.
   pub(crate) fn resuming_after_wake(&self) -> bool {
     self.allowance > self.timeout
@@ -328,11 +344,17 @@ pub(crate) fn wait_for_stop_or_stall(
           return Err(capture_stall_message(error_code));
         }
         if let (Some(activity), Some(watch)) = (activity, watch.as_mut()) {
+          // Read the clock first. A sleep that starts after it then shows in the power snapshot;
+          // read the other way round, a pre-sleep snapshot could pair with a clock that already
+          // includes the whole sleep, which Windows counts.
+          let before = Instant::now();
+          let power = system_power::snapshot();
+          let now = watch.poll_time(power, before, Instant::now);
           if watch.observe(
             activity.count(),
             activity.observed_wake.load(Ordering::Relaxed),
-            system_power::snapshot(),
-            Instant::now(),
+            power,
+            now,
           ) {
             let stalled = if watch.resuming_after_wake() {
               STREAM_ERROR_WAKE_STALLED
@@ -479,6 +501,25 @@ mod capture_watch_tests {
     assert!(!watch.observe(3, AWAKE.wakes, WOKEN, woke + TIMEOUT));
     assert!(watch.resuming_after_wake());
     assert!(!watch.observe(3, AWAKE.wakes, WOKEN, woke + Duration::from_millis(14_999)));
+    assert!(watch.observe(3, AWAKE.wakes, WOKEN, woke + CAPTURE_WAKE_TIMEOUT));
+  }
+
+  #[test]
+  fn a_poll_that_spans_the_sleep_starts_the_wake_allowance_after_the_wake() {
+    // Windows counts sleep time: the poll read its clock, the system slept, and the snapshot after
+    // the wake carries the new count. The allowance must not start at the pre-sleep reading.
+    let start = Instant::now();
+    let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
+    let before_sleep = start + Duration::from_secs(1);
+    let woke = start + Duration::from_secs(120);
+    let now = watch.poll_time(WOKEN, before_sleep, || woke);
+    assert_eq!(now, woke);
+    assert!(!watch.observe(3, AWAKE.wakes, WOKEN, now));
+    assert!(!watch.observe(3, AWAKE.wakes, WOKEN, woke + TIMEOUT));
+    assert_eq!(
+      watch.poll_time(WOKEN, woke + TIMEOUT, || unreachable!()),
+      woke + TIMEOUT
+    );
     assert!(watch.observe(3, AWAKE.wakes, WOKEN, woke + CAPTURE_WAKE_TIMEOUT));
   }
 
