@@ -749,6 +749,30 @@ fn a_panel_frame_waits_for_budget_readings_do_not() {
   assert_eq!(kinds(&rig.tick()), [kind::MEASURE]);
 }
 
+#[test]
+fn extra_panel_frames_leave_budget_for_regular_frames() {
+  let mut rig = Rig::connected(vec![]);
+  rig.ask(state(1));
+  rig.tick();
+  rig.session.budget.bytes_per_sec = 1.0;
+  rig.session.budget.left = PANEL_FRAME_HEADROOM_BYTES;
+  let mut panel = json!({
+    "type": "panelData", "generation": 1, "panel": 1, "data": {},
+    "curves": { "line": vec![1; 900] }, "extraFrame": true,
+  });
+
+  rig.ask(panel.clone());
+  assert!(rig.tick().is_empty());
+  panel["extraFrame"] = json!(false);
+  rig.ask(panel.clone());
+  assert_eq!(kinds(&rig.tick()), [kind::PANEL_DATA]);
+
+  rig.session.budget.left = rig.session.budget.burst;
+  panel["extraFrame"] = json!(true);
+  rig.ask(panel);
+  assert_eq!(kinds(&rig.tick()), [kind::PANEL_DATA]);
+}
+
 fn polar_config(revision: u32, layout: u32) -> serde_json::Value {
   json!({
     "type": "config", "revision": revision, "theme": {},

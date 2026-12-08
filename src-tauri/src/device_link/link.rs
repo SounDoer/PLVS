@@ -111,8 +111,8 @@ const DEFAULT_BYTES_PER_SEC: f64 = 200_000.0;
 const DEFAULT_BURST_BYTES: f64 = 12_000.0;
 /// The slowest budget taken from a display; readings alone need about this much.
 const MIN_BYTES_PER_SEC: f64 = 20_000.0;
-/// Budget a backfill leaves untouched, so the next frame of every panel still fits.
-const BACKFILL_HEADROOM_BYTES: f64 = 6_000.0;
+/// Headroom that backfill and off-cadence frames leave for the regular panel updates.
+const PANEL_FRAME_HEADROOM_BYTES: f64 = 6_000.0;
 /// Between the Parts of a Config and between Polar Sample messages: the budget's rate for
 /// messages this long.
 const PACED_MESSAGE_BYTES: f64 = 3_000.0;
@@ -1025,6 +1025,17 @@ impl Session {
     } else {
       PACED_RESERVE_BYTES
     };
+    let reserve = if matches!(
+      outgoing,
+      Outgoing::PanelData {
+        extra_frame: true,
+        ..
+      }
+    ) {
+      reserve.max(PANEL_FRAME_HEADROOM_BYTES)
+    } else {
+      reserve
+    };
     if droppable && self.refill() < bytes.len() as f64 + reserve {
       return Ok(());
     }
@@ -1321,7 +1332,7 @@ impl Session {
     }
     // A backfill only takes budget beyond what new rows and every panel's next frame need.
     let ready = self.backfill.front().is_some_and(|b| !waits(b.0));
-    if !ready || self.refill() < PACED_RESERVE_BYTES + BACKFILL_HEADROOM_BYTES {
+    if !ready || self.refill() < PACED_RESERVE_BYTES + PANEL_FRAME_HEADROOM_BYTES {
       return Ok(false);
     }
     let Some((_, _, _, body)) = self.backfill.pop_front() else {

@@ -200,6 +200,9 @@ pub enum Outgoing {
   PanelData {
     generation: u32,
     panel: u64,
+    /// A host-only update between regular panel frames. It uses spare link budget.
+    #[serde(default)]
+    extra_frame: bool,
     /// The matching host-side layout token, for Polar Sample only.
     #[serde(default)]
     polar_layout: Option<u32>,

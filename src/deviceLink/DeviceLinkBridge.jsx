@@ -393,11 +393,6 @@ export function DeviceLinkBridge() {
     // The panels that take content: not those the display cannot draw.
     layoutPanelsRef.current =
       "error" in layout ? [] : layout.panels.filter((panel) => !panel.message);
-    if (fastP4LinkRef.current) {
-      // Offer the faster Stereo Map first when its update shares a frame with the other panels.
-      const stereoFirst = (panel) => (panel.moduleId === "stereo-map" ? 0 : 1);
-      layoutPanelsRef.current.sort((left, right) => stereoFirst(left) - stereoFirst(right));
-    }
     const frameSizes =
       "error" in layout ? new Map() : deviceFrameSizes(layout.layout, displayRef.current);
     frameSizesRef.current = frameSizes;
@@ -592,9 +587,8 @@ export function DeviceLinkBridge() {
     const fastStereoMap = fastP4LinkRef.current && now.running && !now.snapshotActive;
     const fastWaveform =
       fastP4LinkRef.current && now.running && now.sourceMode === "live" && !now.snapshotActive;
-    const sendingStereoMap = fastStereoMap
-      ? immediately || at - lastStereoMapAtRef.current >= P4_STEREO_MAP_INTERVAL_MS
-      : sending;
+    const sendingStereoMap =
+      sending || (fastStereoMap && at - lastStereoMapAtRef.current >= P4_STEREO_MAP_INTERVAL_MS);
     if (sendingStereoMap) lastStereoMapAtRef.current = at;
     for (const { id, panelId, moduleId } of layoutPanelsRef.current) {
       // Spectrum holds and peak labels follow the displayed frames regardless of the USB cadence.
@@ -699,20 +693,22 @@ export function DeviceLinkBridge() {
           stereoMapResultsByKey: now.displayAudio?.stereoMapResultsByKey,
           resolveSnapshot: now.resolveStereoMapSnapshot,
         };
-        const hold = buildDeviceStereoMapHold({
-          ...input,
-          // The panel's 40 ms history, which keeps its Max Hold (getStereoMapHistoryForKey).
-          getHistory: (key) => routing.intakeRef.current?.getVisualStereoMapHistByKey?.(key),
-          holds: stereoMapHoldsRef.current,
-          nowMs: at,
-        });
-        if (hold) send(hold);
+        if (sending) {
+          const hold = buildDeviceStereoMapHold({
+            ...input,
+            // The panel's 40 ms history, which keeps its Max Hold (getStereoMapHistoryForKey).
+            getHistory: (key) => routing.intakeRef.current?.getVisualStereoMapHistByKey?.(key),
+            holds: stereoMapHoldsRef.current,
+            nowMs: at,
+          });
+          if (hold) send(hold);
+        }
         const message = buildDeviceStereoMap({
           ...input,
           themeColors: now.stereoMapThemeColors,
           channelCount: now.channelTopology.channelCount,
         });
-        if (message) send(message);
+        if (message) send(sending ? message : { ...message, extraFrame: true });
         continue;
       }
       if (moduleId === "spatial-scope") {
