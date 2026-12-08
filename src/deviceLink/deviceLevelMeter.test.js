@@ -53,6 +53,16 @@ describe("buildDeviceLevelMeter", () => {
     expect(send({ ...audio, tpMax: -Infinity }).data).not.toHaveProperty("markerValue");
   });
 
+  it.each(["peak", "rms"])("uses the foreground for the %s readout marker", (mode) => {
+    const send = session({
+      levelMeterMode: mode,
+      levelMeterAxisMarkerByMode: { [mode]: "readout" },
+    });
+    const audio = { peakDb: [-4, -8], rmsDb: [-13, -15] };
+    expect(send(audio).data.markerColor).toBe(1);
+    expect(send(audio, profile).data.markerColor).toBe(1);
+  });
+
   it("has no marker in RMS, and holds each channel's maximum with Playback Max", () => {
     const send = session({
       levelMeterMode: "rms",

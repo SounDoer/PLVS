@@ -438,6 +438,28 @@ describe("LevelMeterPanel", () => {
     expect(container.querySelector("[data-level-value-marker]")?.textContent).toBe("-4.0");
   });
 
+  it.each([
+    ["peak", "bottom-to-top"],
+    ["peak", "left-to-right"],
+    ["rms", "bottom-to-top"],
+    ["rms", "left-to-right"],
+  ])("uses foreground for the %s readout marker in %s orientation", (mode, orientation) => {
+    for (const profile of [LOUDNESS_PROFILE_OFF, profileSelectionId(TEST_PROFILE.id)]) {
+      selectProfile(profile);
+      const { container, unmount } = renderPanel({
+        panelControls: {
+          levelMeterMode: mode,
+          levelMeterOrientation: orientation,
+          levelMeterAxisMarkerByMode: { [mode]: "readout" },
+        },
+      });
+      const marker = container.querySelector("[data-level-value-marker]");
+      expect(marker?.classList.contains("text-foreground")).toBe(true);
+      expect(marker?.classList.contains("text-primary")).toBe(false);
+      unmount();
+    }
+  });
+
   it.each(["bottom-to-top", "left-to-right"])(
     "shows per-channel True Peak Max and an independent all-channel marker for %s",
     (levelMeterOrientation) => {

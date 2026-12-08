@@ -587,15 +587,19 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     readings,
     hasTpMaxValue ? displayAudio?.tpMax : undefined
   );
-  const markerStatus =
-    truePeakMarker || !isPeakFamily
-      ? levelMeterMarkerStatus(
-          loudnessProfileDocument,
-          truePeakMarker ? "truePeak" : levelMeterMode,
-          markerValue
-        )
-      : undefined;
-  const markerUsesProfile = profileActive && (truePeakMarker || !isPeakFamily);
+  const markerFollowsProfile = truePeakMarker || !isPeakFamily;
+  const markerStatus = markerFollowsProfile
+    ? levelMeterMarkerStatus(
+        loudnessProfileDocument,
+        truePeakMarker ? "truePeak" : levelMeterMode,
+        markerValue
+      )
+    : undefined;
+  const markerUsesProfile = profileActive && markerFollowsProfile;
+  const markerClassName = markerFollowsProfile
+    ? loudnessMeterMarkerClass(markerStatus, markerUsesProfile)
+    : "text-foreground";
+  const markerLoudnessStatus = markerUsesProfile ? (markerStatus ?? "neutral") : "off";
   const markerTooltip = truePeakMarker
     ? `True Peak Max: ${formatLevelValue(markerValue)} dBTP${onResetTpMaxClick ? " · Click to reset" : ""}`
     : undefined;
@@ -612,8 +616,8 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
           channels,
           readings,
           markerValue,
-          markerStatus,
-          markerUsesProfile,
+          markerClassName,
+          markerLoudnessStatus,
           markerTooltip,
           truePeakMarker,
           liveLevelValue,
@@ -677,8 +681,8 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
                   yRange={levelMeterYRange}
                   fit={verticalMarkerFit}
                   probeRef={verticalMarkerProbe}
-                  className={loudnessMeterMarkerClass(markerStatus, profileActive)}
-                  loudnessStatus={profileActive ? (markerStatus ?? "neutral") : "off"}
+                  className={markerClassName}
+                  loudnessStatus={markerLoudnessStatus}
                 />
               ) : null}
             </AxisRail>
@@ -788,8 +792,8 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
                 fit={verticalMarkerFit}
                 probeRef={verticalMarkerProbe}
                 dataAttribute={truePeakMarker ? "data-level-tp-max-marker" : undefined}
-                className={loudnessMeterMarkerClass(markerStatus, markerUsesProfile)}
-                loudnessStatus={markerUsesProfile ? (markerStatus ?? "neutral") : "off"}
+                className={markerClassName}
+                loudnessStatus={markerLoudnessStatus}
                 onReset={onResetTpMaxClick}
                 tooltip={markerTooltip}
               />
@@ -861,8 +865,8 @@ function HorizontalLevelMeter({
   channels,
   readings,
   markerValue: value,
-  markerStatus: status,
-  markerUsesProfile: profileActive,
+  markerClassName,
+  markerLoudnessStatus,
   markerTooltip,
   truePeakMarker,
   liveLevelValue,
@@ -1023,13 +1027,13 @@ function HorizontalLevelMeter({
               data-level-tp-max-marker={truePeakMarker ? "" : undefined}
               data-level-value-marker={!truePeakMarker ? "" : undefined}
               data-level-marker-size={fit?.size ?? "display"}
-              data-loudness-status={profileActive ? (status ?? "neutral") : "off"}
+              data-loudness-status={markerLoudnessStatus}
               className={cn(
                 "absolute",
                 onResetTpMax ? "cursor-pointer" : "cursor-default",
                 fit?.size === "axis" ? LEVEL_MARKER_AXIS : LEVEL_MARKER_DISPLAY,
                 LEVEL_MARKER_TEXT,
-                loudnessMeterMarkerClass(status, profileActive)
+                markerClassName
               )}
               style={{
                 // Clamp the entire label, including an out-of-range arrow, before either edge.
