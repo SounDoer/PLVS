@@ -596,9 +596,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
       )
     : undefined;
   const markerUsesProfile = profileActive && markerFollowsProfile;
-  const markerClassName = markerFollowsProfile
-    ? loudnessMeterMarkerClass(markerStatus, markerUsesProfile)
-    : "text-foreground";
+  const markerClassName = loudnessMeterMarkerClass(markerStatus, profileActive) ?? "text-primary";
   const markerLoudnessStatus = markerUsesProfile ? (markerStatus ?? "neutral") : "off";
   const markerTooltip = truePeakMarker
     ? `True Peak Max: ${formatLevelValue(markerValue)} dBTP${onResetTpMaxClick ? " · Click to reset" : ""}`

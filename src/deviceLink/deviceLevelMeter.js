@@ -141,9 +141,7 @@ export function buildDeviceLevelMeter({
         ? {
             markerValue: value,
             markerText: fmtMetric(value),
-            markerColor: usesProfile
-              ? markerColor(status, Boolean(profileDocument))
-              : MARKER_COLORS.neutral,
+            markerColor: markerColor(status, Boolean(profileDocument)),
           }
         : {}),
     },

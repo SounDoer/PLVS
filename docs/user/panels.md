@@ -84,6 +84,7 @@ measurement maximum in dBTP, separately from the live Sample Peak bars in dBFS.
 
 **Axis Marker** defaults to **Off**. **Readout** marks the highest of the displayed channel numbers
 in Peak and RMS and places the single reading on the scale in Momentary and Short-term.
+All axis markers use the Theme accent when no Loudness Profile is active. With a Profile active,
 Sample Peak and RMS markers use the Theme foreground color.
 In Peak mode, **TP Max** shows the highest True Peak across all channels independently of the
 selected readout. The active [Loudness Profile](loudness-profiles.md) evaluates the True Peak

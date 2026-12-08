@@ -443,8 +443,15 @@ describe("LevelMeterPanel", () => {
     ["peak", "left-to-right"],
     ["rms", "bottom-to-top"],
     ["rms", "left-to-right"],
-  ])("uses foreground for the %s readout marker in %s orientation", (mode, orientation) => {
-    for (const profile of [LOUDNESS_PROFILE_OFF, profileSelectionId(TEST_PROFILE.id)]) {
+    ["momentary", "bottom-to-top"],
+    ["momentary", "left-to-right"],
+    ["shortTerm", "bottom-to-top"],
+    ["shortTerm", "left-to-right"],
+  ])("uses the Theme accent for the %s marker in %s with Profiles off", (mode, orientation) => {
+    for (const [profile, color] of [
+      [LOUDNESS_PROFILE_OFF, "text-primary"],
+      [profileSelectionId(TEST_PROFILE.id), "text-foreground"],
+    ]) {
       selectProfile(profile);
       const { container, unmount } = renderPanel({
         panelControls: {
@@ -454,8 +461,7 @@ describe("LevelMeterPanel", () => {
         },
       });
       const marker = container.querySelector("[data-level-value-marker]");
-      expect(marker?.classList.contains("text-foreground")).toBe(true);
-      expect(marker?.classList.contains("text-primary")).toBe(false);
+      expect(marker?.classList.contains(color)).toBe(true);
       unmount();
     }
   });
