@@ -447,10 +447,10 @@ describe("LevelMeterPanel", () => {
     ["momentary", "left-to-right"],
     ["shortTerm", "bottom-to-top"],
     ["shortTerm", "left-to-right"],
-  ])("uses the Theme accent for the %s marker in %s with Profiles off", (mode, orientation) => {
-    for (const [profile, color] of [
-      [LOUDNESS_PROFILE_OFF, "text-primary"],
-      [profileSelectionId(TEST_PROFILE.id), "text-foreground"],
+  ])("reports Profile status for the %s readout marker in %s", (mode, orientation) => {
+    for (const [profile, status] of [
+      [LOUDNESS_PROFILE_OFF, "off"],
+      [profileSelectionId(TEST_PROFILE.id), ["peak", "rms"].includes(mode) ? "off" : "neutral"],
     ]) {
       selectProfile(profile);
       const { container, unmount } = renderPanel({
@@ -461,7 +461,7 @@ describe("LevelMeterPanel", () => {
         },
       });
       const marker = container.querySelector("[data-level-value-marker]");
-      expect(marker?.classList.contains(color)).toBe(true);
+      expect(marker?.getAttribute("data-loudness-status")).toBe(status);
       unmount();
     }
   });
@@ -1174,6 +1174,8 @@ describe("Level Meter readout visibility", () => {
       expect(marker()?.textContent).toBe(`-20.1${arrow}`);
       resize(38);
       expect(marker()).toBeNull();
+      if (mode === "momentary")
+        expect(container.querySelector("[data-level-value]")?.textContent).toBe("-20.1");
       resize(56);
       expect(marker()?.getAttribute("data-level-marker-size")).toBe("display");
     } finally {

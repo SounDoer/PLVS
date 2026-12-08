@@ -877,7 +877,7 @@ impl MeterPipeline {
     if self.file_timeline.is_some() {
       let (momentary_max, short_term_max) = self.loudness.partial_block_max();
       self.fold_loudness_max(momentary_max, short_term_max);
-      self.tp_max_db = self.tp_max_db.max(self.loudness.partial_block_true_peak());
+      self.tp_max_db = self.tp_max_db.max(self.loudness.true_peak_max());
     }
     let Some(timeline) = self.file_timeline.as_mut() else {
       return;
@@ -966,7 +966,7 @@ impl MeterPipeline {
     }
 
     if channel_selection != self.last_channel_selection {
-      self.loudness.reset();
+      self.loudness.reset_for_channel_selection();
       self.last_loudness = None;
       self.pending_loudness_hist = None;
       self.m_max = f64::NEG_INFINITY;
@@ -1107,7 +1107,7 @@ impl MeterPipeline {
 
     let true_peak_max_by_channel = self.loudness.true_peak_max_by_channel(self.channels);
     // The live marker and the channel readouts include the same in-flight block.
-    self.tp_max_db = self.tp_max_db.max(self.loudness.partial_block_true_peak());
+    self.tp_max_db = self.tp_max_db.max(self.loudness.true_peak_max());
     let peak_db: Vec<f64> = self
       .frame_peak_abs
       .iter()
@@ -1355,6 +1355,8 @@ impl MeterPipeline {
       if !checkpoint_due {
         return;
       }
+      // The channel holds already include the part of this chunk beyond the last loudness block.
+      let true_peak_max = self.tp_max_db.max(self.loudness.true_peak_max());
       let checkpoint = PendingFileLoudnessCheckpoint {
         momentary: lb.momentary,
         short_term: lb.short_term,
@@ -1364,7 +1366,7 @@ impl MeterPipeline {
         st_max: self.st_max,
         true_peak_l: lb.true_peak_l,
         true_peak_r: lb.true_peak_r,
-        true_peak_max: self.tp_max_db,
+        true_peak_max,
         true_peak_max_by_channel: self.loudness.true_peak_max_by_channel(self.channels),
         dialogue_integrated: lb.dialogue_integrated,
         dialogue_lra: lb.dialogue_lra,
@@ -2609,6 +2611,34 @@ mod tests {
     let second = &frame.loudness_hist_batch[1];
     assert!(first.integrated < second.integrated);
     assert!(first.lufs_m_max < second.lufs_m_max);
+  }
+
+  #[test]
+  fn file_checkpoint_includes_partial_block_in_both_true_peak_readouts() {
+    let mut pipeline = MeterPipeline::new_for_file(48_000, 2);
+    let requests = AnalysisRequests::default();
+    pipeline.last_frame_emit = Instant::now() + Duration::from_secs(60);
+    let mut pcm = vec![0.05_f32; 6_000 * 2];
+    pcm[5_200 * 2 + 1] = 0.8;
+    assert!(pipeline
+      .push_pcm_f32_with_requests_at_media_time(
+        &pcm,
+        &requests,
+        None,
+        false,
+        VadEngineKind::default(),
+        125,
+      )
+      .is_none());
+
+    let frame = pipeline
+      .flush_file_batch(&requests)
+      .expect("file checkpoint");
+    let row = &frame.loudness_hist_batch[0];
+    assert_eq!(row.timestamp_ms, 125);
+    assert!(row.true_peak_max_by_channel[0] < -20.0);
+    assert!(row.true_peak_max_by_channel[1] > -3.0);
+    assert_eq!(row.true_peak_max_dbtp, row.true_peak_max_by_channel[1]);
   }
 
   #[test]

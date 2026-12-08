@@ -583,7 +583,6 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     : [readoutValue];
   const markerValue = levelMeterAxisValue(
     axisMarker,
-    readout,
     readings,
     hasTpMaxValue ? displayAudio?.tpMax : undefined
   );
@@ -629,7 +628,9 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     );
 
   if (!isPeakFamily) {
-    const showMarker = Number.isFinite(markerValue);
+    const placement = axisMarkerPlacement(markerValue, levelMeterYRange, reversed);
+    const showMarker = placement !== null;
+    const markerVisible = showMarker && verticalMarkerFit?.size !== "hidden";
     const yAxisWidthClass = showMarker
       ? LEVEL_METER_Y_AXIS_WITH_MARKER
       : showAxes
@@ -662,9 +663,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
                   ? levelMeterAxisTicks(
                       levelMeterTicks,
                       levelMeterYRange,
-                      showMarker
-                        ? axisMarkerPlacement(readoutValue, levelMeterYRange, reversed)
-                        : null,
+                      placement,
                       levelMeterTrackMetrics,
                       reversed,
                       verticalMarkerFit
@@ -709,15 +708,14 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
                     background={fillBackground}
                   />
                 </div>
-                <LevelReadout
-                  data-level-value
-                  text={formatLevelValue(readoutValue)}
-                  align="justify-center"
-                  className={cn(
-                    reversed ? LEVEL_READOUT_END_REVERSED : LEVEL_READOUT_END,
-                    showMarker && "hidden"
-                  )}
-                />
+                {!markerVisible && (
+                  <LevelReadout
+                    data-level-value
+                    text={formatLevelValue(readoutValue)}
+                    align="justify-center"
+                    className={reversed ? LEVEL_READOUT_END_REVERSED : LEVEL_READOUT_END}
+                  />
+                )}
               </div>
             </div>
             {showChannelNames && (

@@ -179,6 +179,13 @@ impl LoudnessMeter {
     self.async_dialogue = async_dialogue;
   }
 
+  /// Loudness channel selection does not change the session's True Peak hold.
+  pub(crate) fn reset_for_channel_selection(&mut self) {
+    let true_peaks = std::mem::take(&mut self.true_peaks);
+    self.reset();
+    self.true_peaks = true_peaks;
+  }
+
   /// Reset only the dialogue accumulators + speech detector (gating toggle), not main loudness.
   pub fn reset_dialogue(&mut self) {
     self.dialogue = None;
@@ -761,13 +768,9 @@ impl LoudnessMeter {
     self.true_peaks.fill(0.0);
   }
 
-  /// True Peak (dBTP, every channel) of the block still being filled, for the same case.
-  pub fn partial_block_true_peak(&self) -> f64 {
-    if self.tp_block > 0.0 {
-      20.0 * self.tp_block.log10()
-    } else {
-      f64::NEG_INFINITY
-    }
+  /// The session's highest True Peak, including all samples in the current partial block.
+  pub(crate) fn true_peak_max(&self) -> f64 {
+    super::peak::linear_peak_to_db(self.true_peaks.iter().copied().fold(0.0, f64::max))
   }
 
   /// Waits for the dialogue worker to settle every block handed to it. Tests only.
@@ -935,7 +938,7 @@ mod tests {
     let mut before_reset = vec![0.0; 4800];
     before_reset[0] = 0.75;
     assert!(meter.push_interleaved(&before_reset).is_none());
-    assert!(meter.partial_block_true_peak() > -3.0);
+    assert!(meter.true_peak_max() > -3.0);
 
     assert!(meter.true_peak_max_by_channel(2)[0] > -3.0);
     meter.reset_true_peak_max();
@@ -949,6 +952,22 @@ mod tests {
 
     assert_eq!(block.true_peak, f64::NEG_INFINITY);
     assert!(block.true_peak_l > -3.0);
+    assert_eq!(
+      meter.true_peak_max_by_channel(2),
+      vec![f64::NEG_INFINITY; 2]
+    );
+  }
+
+  #[test]
+  fn changing_loudness_selection_preserves_channel_true_peak_holds() {
+    let mut meter = LoudnessMeter::new(48_000.0);
+    meter.push_interleaved(&[0.75, 0.25]);
+    let peaks = meter.true_peak_max_by_channel(2);
+    assert!(peaks[0] > -3.0);
+    assert!(peaks[1] < -10.0);
+    meter.reset_for_channel_selection();
+    assert_eq!(meter.true_peak_max_by_channel(2), peaks);
+    meter.reset_true_peak_max();
     assert_eq!(
       meter.true_peak_max_by_channel(2),
       vec![f64::NEG_INFINITY; 2]

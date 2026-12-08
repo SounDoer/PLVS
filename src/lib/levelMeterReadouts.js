@@ -55,8 +55,8 @@ export function levelMeterChannelReadouts(readout, channels, playbackMax, truePe
   });
 }
 
-export function levelMeterAxisValue(axisMarker, readout, readings, truePeakMax) {
+export function levelMeterAxisValue(axisMarker, readings, truePeakMax) {
   if (axisMarker === "off") return undefined;
-  if (axisMarker === "truePeakMax" || readout === "truePeakMax") return truePeakMax;
+  if (axisMarker === "truePeakMax") return truePeakMax;
   return Math.max(...readings.filter(Number.isFinite));
 }

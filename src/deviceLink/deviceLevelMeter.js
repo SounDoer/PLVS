@@ -119,7 +119,7 @@ export function buildDeviceLevelMeter({
   const loudness = mode === "momentary" || mode === "shortTerm";
   const truePeakMarker =
     axisMarker === "truePeakMax" || (axisMarker === "readout" && readout === "truePeakMax");
-  const value = levelMeterAxisValue(axisMarker, readout, readings, displayAudio?.tpMax);
+  const value = levelMeterAxisValue(axisMarker, readings, displayAudio?.tpMax);
   const usesProfile = truePeakMarker || loudness;
   const status = usesProfile
     ? levelMeterMarkerStatus(profileDocument, truePeakMarker ? "truePeak" : mode, value)
