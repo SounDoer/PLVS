@@ -66,6 +66,7 @@ describe("useSnapshot", () => {
       };
       intake.pushHistRow(row, 8);
       intake.pushVisualHistRow(row, 8, 48000);
+      intake.pushWaveformBlocks({ startMs: 995, blockMs: 5, channels: 1, pairs: [-0.5, 0.5] }, 8);
       const props = { selectedOffset: 0, sampleSec: 0.1, intake, audio: {} };
       const { result, rerender } = renderHook((current) => useSnapshot(current), {
         initialProps: props,
@@ -75,6 +76,7 @@ describe("useSnapshot", () => {
       const frozenSpectrum = retired.snapshotSpectrumByKey.spectrum;
       expect(retired.histSourceList.length).toBe(1);
       expect(retired.visualWaveformHist.length).toBe(1);
+      expect(retired.waveformBlocks.queryRange(995, 1000)?.maxes).toEqual([0.5]);
       expect(frozenSpectrum.length).toBe(1);
       expect(
         retired.resolveStereoMapSnapshotForKey("stereo", "position", {
@@ -91,6 +93,8 @@ describe("useSnapshot", () => {
 
       expect(retired.histSourceList.length).toBe(0);
       expect(retired.visualWaveformHist.length).toBe(0);
+      expect(retired.waveformBlocks.length).toBe(0);
+      expect(intake.getWaveformBlocks().length).toBe(1);
       expect(frozenSpectrum.storageStats().chunkCount).toBe(0);
       expect(retired.loudnessDisplayIndex.storageStats().levels).toEqual([]);
       expect(retired.waveformHistoryIndex.storageStats().rawRows.chunkCount).toBe(0);

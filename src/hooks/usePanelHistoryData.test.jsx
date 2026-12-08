@@ -3,6 +3,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HistoryDataProvider } from "../workspace/AudioDataContext.jsx";
+import { WaveformBlockHistory } from "../lib/WaveformBlockHistory.js";
 import { usePanelHistoryData } from "./usePanelHistoryData.js";
 
 function historyData(overrides = {}) {
@@ -66,6 +67,31 @@ describe("usePanelHistoryData", () => {
       expect(result.current.selectionEdge).toBe(selectionEdge);
     }
   );
+
+  it("pans Waveform and positions the Snapshot on elapsed capture time across a gap", () => {
+    const waveformBlocks = new WaveformBlockHistory(8, 1, 5);
+    waveformBlocks.append({ startMs: 0, blockMs: 5, channels: 1, pairs: [-0.5, 0.5] }, 0, 80_000);
+    waveformBlocks.append(
+      { startMs: 59_995, blockMs: 5, channels: 1, pairs: [-0.5, 0.5] },
+      0,
+      80_000
+    );
+    const { result } = renderHook(() => usePanelHistoryData("waveform"), {
+      wrapper: wrapperFor(
+        historyData({
+          waveformBlocks,
+          historyWindowSec: 5,
+          historyOffsetSec: 55,
+          histSourceList: [{ timestampMs: 0 }, { timestampMs: 60_000 }],
+          selectedMediaTimestampMs: 1000,
+          selectedOffset: 59,
+        })
+      ),
+    });
+    expect(result.current.effectiveOffsetSec).toBeCloseTo(55);
+    expect(result.current.showSelLine).toBe(true);
+    expect(result.current.selLineX).toBe(120);
+  });
 
   it("keeps the HUD lifecycle local to each timeline panel mount", () => {
     vi.useFakeTimers();

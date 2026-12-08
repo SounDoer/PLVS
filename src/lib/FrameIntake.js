@@ -1,3 +1,4 @@
+import { WaveformBlockHistory } from "./WaveformBlockHistory.js";
 import { SparseHistoryMarkers } from "./SparseHistoryMarkers.js";
 import { SpectrumHistorySlab, EMPTY_SPECTRUM_VIEW } from "./SpectrumHistorySlab.js";
 import { VectorscopeHistorySlab } from "./VectorscopeHistorySlab.js";
@@ -144,12 +145,14 @@ function createTimestampDomain() {
  * spectrumSnapRef / spectrumDataSnapRef / spectrumDataRef / histRef pattern.
  */
 export class FrameIntake {
-  constructor() {
+  constructor({ live = false } = {}) {
+    this._live = live;
+    this._waveformBlocks = null;
     this._histCapacity = 1;
     this._scalarHistory = new ScalarHistoryStore(1);
     this._loudnessHist = this._scalarHistory.loudness;
     this._loudnessDisplayIndex = new LoudnessHistoryIndex(1);
-    this._waveformHistoryIndex = new WaveformHistoryIndex(1);
+    this._waveformHistoryIndex = live ? null : new WaveformHistoryIndex(1);
     this._audioSnap = this._scalarHistory.audio;
     this._corrSnap = this._scalarHistory.correlation;
     this._sparseFrequencyChannelMarkers = new SparseHistoryMarkers(1);
@@ -178,7 +181,7 @@ export class FrameIntake {
   _rebuildScalarHistory(capacity) {
     const scalarHistory = new ScalarHistoryStore(capacity);
     const loudnessDisplayIndex = new LoudnessHistoryIndex(capacity);
-    const waveformHistoryIndex = new WaveformHistoryIndex(capacity);
+    const waveformHistoryIndex = this._live ? null : new WaveformHistoryIndex(capacity);
     const sparseFrequencyChannelMarkers = new SparseHistoryMarkers(capacity);
     const channelMetadataSnap = new ChannelMetadataHistory(capacity);
     this._histCapacity = capacity;
@@ -229,6 +232,21 @@ export class FrameIntake {
     _freezeSpectrum = false,
     visualMaxSamples = 0
   ) {
+    if (this._live && this._visualTimestamp.pendingSessionBoundary && frame.visualHistTick) {
+      // Live history streams share the capture epoch. Resume immediately after the last
+      // retained instant, leaving the already captured PCM in the first new batch intact.
+      const last = Math.max(
+        this._histTimestamp.lastMs || 0,
+        this._visualTimestamp.lastMs || 0,
+        this._waveformBlocks?.latestMs || 0
+      );
+      const start = Math.min(0, frame.waveformBlocks?.[0]?.startMs ?? 0);
+      const offsetMs = last > 0 ? last + 1 - start : 0;
+      for (const clock of [this._histTimestamp, this._visualTimestamp]) {
+        clock.offsetMs = offsetMs;
+        clock.pendingSessionBoundary = false;
+      }
+    }
     const loudnessTicks = frame.loudnessHistTick
       ? [frame.loudnessHistTick]
       : (frame.loudnessHistBatch ?? []);
@@ -240,9 +258,32 @@ export class FrameIntake {
         ? [frame.visualHistTick]
         : (frame.visualHistBatch ?? []);
       for (const tick of visualTicks) {
-        this.pushVisualHistRow(tick, visualMaxSamples, defaultSampleRate);
+        this.pushVisualHistRow(tick, visualMaxSamples, defaultSampleRate, frame.peakDb?.length);
+      }
+      for (const batch of frame.waveformBlocks ?? []) {
+        this.pushWaveformBlocks(batch, visualMaxSamples);
       }
     }
+  }
+
+  /** @param {import("../ipc/types.js").WaveformBlockBatch} batch */
+  pushWaveformBlocks(batch, visualMaxSamples) {
+    const { channels, blockMs, pairs, startMs } = batch;
+    if (
+      !Number.isInteger(channels) ||
+      channels < 1 ||
+      !Number.isFinite(blockMs) ||
+      blockMs <= 0 ||
+      !Number.isFinite(startMs) ||
+      !pairs?.length ||
+      pairs.length % (channels * 2) !== 0
+    )
+      return;
+    const capacity = visualMaxSamples + 2;
+    if (this._waveformBlocks?.capacity !== capacity || this._waveformBlocks.channels !== channels) {
+      this._waveformBlocks = new WaveformBlockHistory(capacity, channels, blockMs);
+    }
+    this._waveformBlocks.append(batch, this._visualTimestamp.offsetMs, visualMaxSamples * 40);
   }
 
   /**
@@ -271,7 +312,7 @@ export class FrameIntake {
       timestampMs,
     };
     this._loudnessDisplayIndex.append(loudnessRow);
-    this._waveformHistoryIndex.append(loudnessRow);
+    this._waveformHistoryIndex?.append(loudnessRow);
     this._scalarHistory.append({
       loudness: loudnessRow,
       audio: buildAudioSnap(row),
@@ -286,9 +327,10 @@ export class FrameIntake {
    * @param {number} visualMaxSamples
    * @param {number} [defaultSampleRate]
    */
-  pushVisualHistRow(row, visualMaxSamples, defaultSampleRate) {
+  pushVisualHistRow(row, visualMaxSamples, defaultSampleRate, frameChannelCount = 0) {
     const timestampMs = this._normalizeTimestampMs(row.timestampMs, this._visualTimestamp);
     const visualChannelCount = Math.max(
+      frameChannelCount,
       row.waveformMin?.length ?? 0,
       row.waveformMax?.length ?? 0,
       row.dominantFrequencyHz?.length ?? 0,
@@ -312,7 +354,6 @@ export class FrameIntake {
     }
 
     this._visualWaveformHist.push({
-      waveformSubPairs: row.waveformSubPairs,
       spatialBands: row.spatialBands,
       waveformMin: row.waveformMin,
       waveformMax: row.waveformMax,
@@ -474,7 +515,10 @@ export class FrameIntake {
     return this._waveformHistoryIndex;
   }
   snapshotWaveformHistoryIndex() {
-    return this._waveformHistoryIndex.freeze();
+    return this._waveformHistoryIndex?.freeze() ?? null;
+  }
+  getWaveformBlocks() {
+    return this._waveformBlocks;
   }
   getAudioSnap() {
     return this._audioSnap;
@@ -492,7 +536,7 @@ export class FrameIntake {
     const scalar = this._scalarHistory.freeze();
     const channelMetadata = this._channelMetadataSnap.freeze();
     const loudnessDisplayIndex = this._loudnessDisplayIndex.freeze();
-    const waveformHistoryIndex = this._waveformHistoryIndex.freeze();
+    const waveformHistoryIndex = this.snapshotWaveformHistoryIndex();
     const frequencyMarkerIndex = this._sparseFrequencyChannelMarkers.freeze();
     return {
       loudness: scalar.loudness,
@@ -506,7 +550,7 @@ export class FrameIntake {
         scalar: scalar.storageStats(),
         channelMetadata: channelMetadata.storageStats(),
         loudnessDisplayIndex: loudnessDisplayIndex.storageStats(),
-        waveformHistoryIndex: waveformHistoryIndex.storageStats(),
+        waveformHistoryIndex: waveformHistoryIndex?.storageStats() ?? null,
         frequencyMarkerIndex: frequencyMarkerIndex.storageStats(),
       }),
     };
@@ -563,7 +607,8 @@ export class FrameIntake {
   reset() {
     this._scalarHistory.clear();
     this._loudnessDisplayIndex.clear();
-    this._waveformHistoryIndex.clear();
+    this._waveformHistoryIndex?.clear();
+    this._waveformBlocks = null;
     this._sparseFrequencyChannelMarkers.clear();
     this._channelMetadataSnap.clear();
     this._pendingFrequencyMarker = null;

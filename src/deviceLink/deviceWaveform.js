@@ -1,6 +1,6 @@
 /**
  * The Waveform panel's envelope for the hardware display (device protocol, PanelRows), built with
- * the panel's own bucketing (`sliceWaveformSubHistory`).
+ * the panel's own time-column query.
  *
  * The desktop decimates the visible history to one min/max bucket per pixel column, with bucket
  * boundaries anchored to absolute history positions, so bucket `k` always covers the same rows and
@@ -17,7 +17,7 @@
  * height, from the panel's own functions. Those come from the 40 ms visual history, whose rows
  * arrive apart from the meter history's, so the newest buckets are sent again for a few rows.
  */
-import { HIST_SAMPLE_SEC } from "../hooks/useLoudnessHistory.js";
+import { HIST_SAMPLE_SEC, VISUAL_HIST_SAMPLE_SEC } from "../hooks/useLoudnessHistory.js";
 import { rowAt } from "../lib/historyRow.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import {
@@ -27,7 +27,11 @@ import {
   waveformFrequencyRgbInto,
   waveformFrequencyScale,
 } from "../math/spectralWaveformMath.js";
-import { sliceWaveformSubHistory } from "../math/waveformMath.js";
+import {
+  sliceWaveformBlockViewport,
+  sliceWaveformSubHistory,
+  waveformBlockViewport,
+} from "../math/waveformMath.js";
 import { DEFAULT_DISPLAY } from "./deviceDisplay.js";
 import { deviceHistoryWindow } from "./deviceHistoryWindow.js";
 
@@ -88,11 +92,15 @@ export function createWaveformStreams() {
       const shown = new Set(panelIds);
       for (const id of streams.keys()) if (!shown.has(id)) streams.delete(id);
     },
-    get(panelId, identity) {
+    get(panelId, identity, waveformBlocks, bucketMs) {
       const previous = streams.get(panelId);
-      if (previous && previous.identity === identity) return previous;
+      if (previous?.identity === identity && previous.waveformBlocks === waveformBlocks) {
+        return previous;
+      }
       const fresh = {
         identity,
+        waveformBlocks,
+        originMs: waveformBlocks ? Math.floor(waveformBlocks.firstMs / bucketMs) * bucketMs : 0,
         epoch: nextEpoch++,
         openBucket: -1,
         rows: -1,
@@ -155,6 +163,7 @@ function spectralBytes({ controls, metrics, themeColors }) {
  *   panelControls: object,
  *   timeViewport?: Record<string, any> | null,
  *   history: any,
+ *   waveformBlocks?: import("../lib/WaveformBlockHistory.js").WaveformBlockHistory | null,
  *   channelCount: number,
  *   streams: ReturnType<typeof createWaveformStreams>,
  *   layoutKey?: string | number,
@@ -170,6 +179,7 @@ export function buildDeviceWaveformRows({
   panelControls,
   timeViewport = null,
   history,
+  waveformBlocks = null,
   channelCount,
   streams,
   layoutKey = 0,
@@ -180,7 +190,7 @@ export function buildDeviceWaveformRows({
 }) {
   const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
   const spectral = Boolean(controls.waveformFrequencyColor || controls.waveformCentroid);
-  const total = history?.length ?? 0;
+  const total = waveformBlocks?.length ?? history?.length ?? 0;
   if (total === 0) return [];
   // As the panel: at least two lanes unless the source has exactly one channel.
   const channels = Math.min(
@@ -201,7 +211,10 @@ export function buildDeviceWaveformRows({
     channels,
     spectral,
   ].join("|");
-  const stream = streams.get(panel, identity);
+  const sampleMs = HIST_SAMPLE_SEC * 1000;
+  const bucketMs = (visibleSamples * sampleMs) / columns;
+  const timeRange = waveformBlockViewport(waveformBlocks, visibleSamples, offsetSamples, sampleMs);
+  const stream = streams.get(panel, identity, waveformBlocks, bucketMs);
   // A bucket carries its colours, so a change of palette (entering a Snapshot, a Theme), splits or
   // overlay sends every bucket again. In the same epoch: they replace the display's one by one, and
   // the waveform changes colour without blanking.
@@ -218,13 +231,46 @@ export function buildDeviceWaveformRows({
   stream.colors = colors;
 
   // Only a new history row changes the buckets.
-  const newest = Number(rowAt(history, total - 1)?.timestampMs);
+  const newest = waveformBlocks?.latestMs ?? Number(rowAt(history, total - 1)?.timestampMs);
   if (!recolor && stream.rows === total && stream.newest === newest) return [];
   stream.rows = total;
   stream.newest = newest;
 
-  const { mins, maxes, bucketCount, fracPhase, firstBucket, lastBucket, kStart } =
-    sliceWaveformSubHistory(history, visibleSamples, offsetSamples, channels, columns);
+  const settle = spectral
+    ? Math.min(
+        SPECTRAL_SETTLE_BUCKETS,
+        Math.ceil(
+          (SPECTRAL_SETTLE_ROWS * (timeRange ? VISUAL_HIST_SAMPLE_SEC * 1000 : sampleMs)) / bucketMs
+        )
+      )
+    : 0;
+  const fresh = stream.openBucket < 0;
+  // On an established stream, query only the last open column and columns added since. The
+  // full view is needed for the initial backfill and when the theme changes.
+  const fromBucket = fresh || recolor ? 0 : Math.max(0, stream.openBucket - settle);
+  const {
+    mins,
+    maxes,
+    bucketCount,
+    fracPhase,
+    firstBucket,
+    lastBucket,
+    kStart,
+    gaps,
+    timestampAtBucket,
+  } = timeRange
+    ? sliceWaveformBlockViewport(
+        waveformBlocks,
+        timeRange,
+        channels,
+        columns,
+        stream.originMs,
+        fromBucket
+      )
+    : {
+        ...sliceWaveformSubHistory(history, visibleSamples, offsetSamples, channels, columns),
+        timestampAtBucket: null,
+      };
   if (firstBucket < 0) return [];
   const overlay = spectral
     ? spectralBytes({
@@ -232,19 +278,21 @@ export function buildDeviceWaveformRows({
         themeColors,
         metrics: sliceSpectralWaveformMetrics(
           visualHistory,
-          Number(rowAt(history, 0)?.timestampMs),
-          newest,
+          timeRange?.startMs ?? Number(rowAt(history, 0)?.timestampMs),
+          timeRange?.endMs ?? newest,
           bucketCount,
           channels,
-          {
-            newestVisibleTimestampMs: newest,
-            visibleSamples,
-            pixelWidth: columns,
-            fracPhase,
-            waveformRows: history,
-            effectiveOffsetSamples: offsetSamples,
-            nominalIntervalMs: HIST_SAMPLE_SEC * 1000,
-          }
+          timestampAtBucket
+            ? { timestampAtBucket }
+            : {
+                newestVisibleTimestampMs: newest,
+                visibleSamples,
+                pixelWidth: columns,
+                fracPhase,
+                waveformRows: history,
+                effectiveOffsetSamples: offsetSamples,
+                nominalIntervalMs: HIST_SAMPLE_SEC * 1000,
+              }
         ),
       })
     : null;
@@ -272,23 +320,19 @@ export function buildDeviceWaveformRows({
     };
   };
 
-  const fresh = stream.openBucket < 0;
-  // The newest bucket the display has may have grown since; send it again with the new ones.
-  const settle = overlay
-    ? Math.min(
-        SPECTRAL_SETTLE_BUCKETS,
-        Math.ceil((SPECTRAL_SETTLE_ROWS * columns) / Math.max(1, visibleSamples))
-      )
-    : 0;
   const from = fresh ? lastBucket : Math.max(firstBucket, stream.openBucket - kStart - settle);
   stream.openBucket = kStart + lastBucket;
   const live = [];
-  for (let j = from; j <= lastBucket; j++) live.push(j);
-  const messages = [message(live, false)];
+  for (let j = from; j <= lastBucket; j++) {
+    if (!gaps?.[j]) live.push(j);
+  }
+  const messages = live.length ? [message(live, false)] : [];
   if ((fresh || recolor) && from > firstBucket) {
     const past = [];
-    for (let j = from - 1; j >= firstBucket; j--) past.push(j);
-    messages.push(message(past, true));
+    for (let j = from - 1; j >= firstBucket; j--) {
+      if (!gaps?.[j]) past.push(j);
+    }
+    if (past.length) messages.push(message(past, true));
   }
   return messages;
 }

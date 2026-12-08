@@ -69,6 +69,15 @@ struct WireVisualHistEntry<'a> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct WireWaveformBlockBatch {
+  start_ms: f64,
+  block_ms: f64,
+  channels: u16,
+  pairs: BinRef,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct WireFrame<'a> {
   /// Checked by `src/ipc/frameWire.js` before it reads a single section.
   wire_version: u32,
@@ -106,6 +115,8 @@ struct WireFrame<'a> {
   loudness_hist_tick: &'a Option<MeterHistoryEntry>,
   #[serde(skip_serializing_if = "Option::is_none")]
   visual_hist_tick: Option<WireVisualHistEntry<'a>>,
+  #[serde(skip_serializing_if = "Vec::is_empty")]
+  waveform_blocks: Vec<WireWaveformBlockBatch>,
   dialogue_integrated: f64,
   dialogue_percent: f64,
   dialogue_lra: f64,
@@ -234,6 +245,16 @@ pub fn encode_audio_frame(frame: &AudioFramePayload) -> Result<Vec<u8>, serde_js
     seq: frame.seq,
     loudness_hist_tick: &frame.loudness_hist_tick,
     visual_hist_tick,
+    waveform_blocks: frame
+      .waveform_blocks
+      .iter()
+      .map(|batch| WireWaveformBlockBatch {
+        start_ms: batch.start_ms,
+        block_ms: batch.block_ms,
+        channels: batch.channels,
+        pairs: wire.push(WireSection::F32(&batch.pairs)),
+      })
+      .collect(),
     dialogue_integrated: frame.dialogue_integrated,
     dialogue_percent: frame.dialogue_percent,
     dialogue_lra: frame.dialogue_lra,
@@ -285,6 +306,7 @@ mod tests {
       band_grid_centers_hz: vec![20.0, 40.0],
       seq: 9,
       loudness_hist_tick: None,
+      waveform_blocks: Vec::new(),
       visual_hist_tick: None,
       dialogue_integrated: -24.0,
       dialogue_percent: 40.0,
@@ -676,9 +698,21 @@ mod tests {
   /// the UI, with nothing failing. Comparing the two key sets is what makes that loud.
   #[test]
   fn the_envelope_names_every_field_the_payload_serializes() {
-    let frame = frame_with_spectrum();
+    let mut frame = frame_with_spectrum();
+    frame
+      .waveform_blocks
+      .push(crate::ipc::types::WaveformBlockBatch {
+        start_ms: 0.25,
+        block_ms: 5.0,
+        channels: 1,
+        pairs: vec![-0.25, 0.75],
+      });
     let json_side = serde_json::to_value(&frame).unwrap();
     let envelope = envelope_of(&encode_audio_frame(&frame).unwrap());
+
+    assert_eq!(envelope["waveformBlocks"][0]["startMs"], 0.25);
+    assert_eq!(envelope["waveformBlocks"][0]["pairs"]["dtype"], "f32");
+    assert_eq!(envelope["waveformBlocks"][0]["pairs"]["len"], 2);
 
     let mut expected: Vec<&String> = json_side.as_object().unwrap().keys().collect();
     let wire_version = "wireVersion".to_string();

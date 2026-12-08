@@ -44,20 +44,34 @@ const { sliceWaveformSubHistoryMock, sliceWaveformSubHistoryFromIndexMock } = vi
       })
     )
   ),
-  sliceWaveformSubHistoryFromIndexMock: vi.fn(() => ({
-    mins: [[], []],
-    maxes: [[], []],
-    bucketCount: 1,
-    fracPhase: 0,
-    firstBucket: -1,
-    lastBucket: -1,
-  })),
+  sliceWaveformSubHistoryFromIndexMock: vi.fn(
+    (
+      /** @type {Parameters<typeof import("../../math/waveformMath.js").sliceWaveformSubHistoryFromIndex>} */ ..._args
+    ) => ({
+      mins: [[], []],
+      maxes: [[], []],
+      bucketCount: 1,
+      fracPhase: 0,
+      firstBucket: -1,
+      lastBucket: -1,
+    })
+  ),
 }));
 
-vi.mock("../../math/waveformMath.js", () => ({
-  sliceWaveformSubHistory: sliceWaveformSubHistoryMock,
-  sliceWaveformSubHistoryFromIndex: sliceWaveformSubHistoryFromIndexMock,
-}));
+vi.mock("../../math/waveformMath.js", async (importOriginal) => {
+  const actual = /** @type {typeof import("../../math/waveformMath.js")} */ (
+    await importOriginal()
+  );
+  return {
+    ...actual,
+    sliceWaveformViewport(rows, index, visible, offset, channels, width, blocks, timeRange) {
+      if (timeRange) return actual.sliceWaveformBlockViewport(blocks, timeRange, channels, width);
+      return index
+        ? sliceWaveformSubHistoryFromIndexMock(rows, index, visible, offset, channels, width)
+        : sliceWaveformSubHistoryMock(rows, visible, offset, channels, width);
+    },
+  };
+});
 
 const baseAudioData = {
   histSourceList: [],
@@ -680,15 +694,7 @@ describe("WaveformPanel", () => {
       channelCount: 2,
     });
 
-    expect(sliceWaveformSubHistoryFromIndexMock).toHaveBeenCalledWith(
-      history,
-      index,
-      1,
-      0,
-      2,
-      0,
-      undefined
-    );
+    expect(sliceWaveformSubHistoryFromIndexMock).toHaveBeenCalledWith(history, index, 1, 0, 2, 0);
     expect(sliceWaveformSubHistoryMock).not.toHaveBeenCalled();
 
     rerender(
@@ -699,7 +705,7 @@ describe("WaveformPanel", () => {
         channelCount: 2,
       })
     );
-    expect(sliceWaveformSubHistoryMock).toHaveBeenCalledWith(history, 1, 0, 2, 0, undefined);
+    expect(sliceWaveformSubHistoryMock).toHaveBeenCalledWith(history, 1, 0, 2, 0);
   });
 
   it("sizes buckets to the lane canvas's own backing width", () => {
@@ -712,7 +718,7 @@ describe("WaveformPanel", () => {
 
     renderPanel({ histSourceList: [], visibleSamples: 1, channelCount: 2 });
 
-    expect(sliceWaveformSubHistoryMock).toHaveBeenLastCalledWith([], 1, 0, 2, 333, undefined);
+    expect(sliceWaveformSubHistoryMock).toHaveBeenLastCalledWith([], 1, 0, 2, 333);
   });
 
   it("does not touch the spectral ring while both overlays are off", () => {

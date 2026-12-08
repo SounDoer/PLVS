@@ -322,6 +322,17 @@ pub struct VisualHistEntry {
   pub stereo_map_by_key: HashMap<String, StereoMapVisualEntry>,
 }
 
+/// Consecutive complete 256-sample blocks, timestamped on the Live capture timeline.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WaveformBlockBatch {
+  pub start_ms: f64,
+  pub block_ms: f64,
+  pub channels: u16,
+  /// Interleaved f32 minima and maxima, one pair per channel per block.
+  pub pairs: Vec<f32>,
+}
+
 /// High-rate meter frame (~60 Hz) on Tauri Channel `audio-frame`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -376,6 +387,9 @@ pub struct AudioFramePayload {
   pub loudness_hist_tick: Option<MeterHistoryEntry>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub visual_hist_tick: Option<VisualHistEntry>,
+  /// Live PCM envelope delivered independently of loudness checkpoints.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub waveform_blocks: Vec<WaveformBlockBatch>,
   /// Dialogue Loudness (LUFS); non-finite until detector evidence exists.
   pub dialogue_integrated: f64,
   /// Percentage of valid measurement time classified as dialogue; non-finite before evidence.

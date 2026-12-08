@@ -145,8 +145,8 @@ export function computeHistoryHoverPoint(
  * xFrac across the visible window (decoupled from the column count).
  *
  * @param {number} xFrac - normalized X (0 = left/oldest, 1 = right/newest)
- * @param {number[][]} mins - mins[ch][col] linear amplitude min
- * @param {number[][]} maxes - maxes[ch][col] linear amplitude max
+ * @param {ArrayLike<number>[]} mins - mins[ch][col] linear amplitude min
+ * @param {ArrayLike<number>[]} maxes - maxes[ch][col] linear amplitude max
  * @param {number} columns - number of decimated columns (mins[ch].length)
  * @param {number} effectiveOffsetSamples - entries the window is offset from the live edge
  * @param {number} visibleSamples - window width in entries
@@ -156,6 +156,7 @@ export function computeHistoryHoverPoint(
  * @param {number} [lastBucket]
  * @param {unknown} [fileHistory]
  * @param {boolean[] | null} [gaps] - Live gap columns, which have no reading
+ * @param {{pixelWidth: number, fracPhase: number} | null} [timeGrid]
  * @returns {{ leftPct: number, timeLabel: string, channels: Array<{ label: string, dbFs: number | null }> } | null}
  *   `dbFs` is null for a silent column, which has no level to report.
  */
@@ -171,16 +172,20 @@ export function computeWaveformHoverPoint(
   firstBucket = 0,
   lastBucket = Math.max(0, columns - 1),
   fileHistory = null,
-  gaps = null
+  gaps = null,
+  timeGrid = null
 ) {
   if (!columns || columns === 0) return null;
-  const col = Math.round(xFrac * Math.max(0, columns - 1));
+  const col = timeGrid
+    ? Math.min(columns - 1, Math.floor(xFrac * timeGrid.pixelWidth + timeGrid.fracPhase))
+    : Math.round(xFrac * Math.max(0, columns - 1));
   if (firstBucket < 0 || lastBucket < firstBucket || col < firstBucket || col > lastBucket) {
     return null;
   }
   // A Live gap received no audio, so it has no reading to show.
   if (gaps?.[col]) return null;
-  const offsetFromEnd = effectiveOffsetSamples + (1 - xFrac) * Math.max(0, visibleSamples - 1);
+  const offsetFromEnd =
+    effectiveOffsetSamples + (1 - xFrac) * Math.max(0, visibleSamples - (timeGrid ? 0 : 1));
   const offsetSec = Math.max(0, offsetFromEnd * sampleSec);
   return {
     leftPct: xFrac * 100,

@@ -2,104 +2,18 @@ import { historyStartSequence, rowAt } from "../lib/historyRow.js";
 
 const MAX_WAVEFORM_SUB_SAMPLES_PER_BUCKET = 16;
 
-/**
- * Longest span, in visual ticks, that one Live row's PCM may cover. A longer gap between two row
- * timestamps means audio stopped arriving (system sleep, an idle source), not that a short block
- * of PCM lasted that long, so the row keeps only this much and the rest stays a gap.
- */
-const MAX_LIVE_ROW_SPAN = 4;
-
-function lowerBound(total, positionAt, target) {
-  let first = 0;
-  let last = total;
-  while (first < last) {
-    const middle = first + Math.floor((last - first) / 2);
-    if (positionAt(middle) < target) first = middle + 1;
-    else last = middle;
-  }
-  return first;
-}
-
-/** Use audio timestamps for Live visual rows, whose delivery interval varies with PCM chunking. */
-export function liveWaveformGrid(rows, visibleSamples, intervalMs) {
-  const total = rows.length;
-  const endAt = (index) => rows.timestampAt(index) / intervalMs;
-  const startAt = (index) =>
-    index > 0 ? Math.max(endAt(index - 1), endAt(index) - MAX_LIVE_ROW_SPAN) : endAt(0) - 1;
-  const centerAt = (index) => (startAt(index) + endAt(index)) / 2;
-  const endPosition = endAt(total - 1);
-  const startPosition = endPosition - visibleSamples;
-  const first = Math.min(total - 1, lowerBound(total, endAt, startPosition));
-  /** True where no row's PCM covers `position`, between two rows that are too far apart. */
-  const inGap = (position) => {
-    const next = lowerBound(total, endAt, position);
-    return next > 0 && next < total && position < startAt(next);
-  };
-  return {
-    startPosition,
-    endPosition,
-    first,
-    centerAt,
-    startAt,
-    endAt,
-    inGap,
-    firstEntryForBucket: (bucket, coordsPerBucket) =>
-      lowerBound(total, (index) => Math.floor(centerAt(index) / coordsPerBucket), bucket),
-  };
-}
-
-/**
- * @param {ReturnType<typeof liveWaveformGrid> | null | undefined} grid
- * @param {number} kStart
- * @param {number} coordsPerBucket
- * @returns {(bucket: number) => boolean}
- */
-function gapBucket(grid, kStart, coordsPerBucket) {
-  if (!grid) return () => false;
-  return (bucket) => grid.inGap((bucket + kStart + 0.5) * coordsPerBucket);
-}
-
-/**
- * Carry the envelope forward across empty interior buckets so it stays continuous, except across
- * a Live gap, which stays empty. An empty bucket right after a gap takes the next measured bucket
- * instead, because a resumed row can span several buckets but fills only its centre one. `gaps`
- * marks the gap buckets for the canvas, or is null when the history has none.
- * @param {number[][]} mins
- * @param {number[][]} maxes
- * @param {boolean[]} hasData
- * @param {number} channelCount
- * @param {(bucket: number) => boolean} isGap
- */
-function carryForward(mins, maxes, hasData, channelCount, isGap) {
+/** Carry forward between file checkpoints to keep the legacy envelope continuous. */
+function carryForward(mins, maxes, hasData, channelCount) {
   const firstJ = hasData.indexOf(true);
   const lastJ = hasData.lastIndexOf(true);
-  /** @type {boolean[] | null} */
-  let gaps = null;
-  if (firstJ >= 0) {
-    let afterGap = false;
-    for (let j = firstJ + 1; j <= lastJ; j++) {
-      if (hasData[j]) {
-        afterGap = false;
-        continue;
-      }
-      if (isGap(j)) {
-        gaps ??= new Array(hasData.length).fill(false);
-        gaps[j] = true;
-        afterGap = true;
-        continue;
-      }
-      let source = j - 1;
-      if (afterGap) {
-        source = j + 1;
-        while (!hasData[source]) source++; // lastJ has data, so this stops inside the range
-      }
-      for (let ch = 0; ch < channelCount; ch++) {
-        mins[ch][j] = mins[ch][source];
-        maxes[ch][j] = maxes[ch][source];
-      }
+  for (let j = firstJ + 1; firstJ >= 0 && j <= lastJ; j++) {
+    if (hasData[j]) continue;
+    for (let ch = 0; ch < channelCount; ch++) {
+      mins[ch][j] = mins[ch][j - 1];
+      maxes[ch][j] = maxes[ch][j - 1];
     }
   }
-  return { firstJ, lastJ, gaps };
+  return { firstJ, lastJ };
 }
 
 /**
@@ -112,7 +26,6 @@ function carryForward(mins, maxes, hasData, channelCount, isGap) {
  * Coordinate basis is absolute row space, where `sequenceBase` is the history's
  * `retainedStartSequence` (0 for plain arrays):
  *   absPos(e, s) = sequenceBase + e + (s + 0.5) / subCount
- * The Live visual projection instead places those sub-blocks between the two measured tick times.
  *
  * @typedef {{waveformSubPairs?: Float32Array|number[], waveformSubCount?: number, waveformMin?: number[], waveformMax?: number[]}} WaveformHistoryRow
  * @param {WaveformHistoryRow[] | { length: number, rowAt: (index: number) => WaveformHistoryRow | undefined, retainedStartSequence?: number }} histSourceList
@@ -121,7 +34,6 @@ function carryForward(mins, maxes, hasData, channelCount, isGap) {
  * @param {number} effectiveOffsetSamples entries from the live edge (may be fractional)
  * @param {number} channelCount
  * @param {number} pixelWidth             canvas backing-store width in device px (W)
- * @param {ReturnType<typeof liveWaveformGrid>} [grid]
  * @returns {{ mins: number[][], maxes: number[][], bucketCount: number, fracPhase: number, firstBucket: number, lastBucket: number, kStart: number, gaps?: boolean[] | null }}
  *   `kStart` is bucket 0's absolute index: bucket `kStart + j` always covers the same rows.
  */
@@ -130,8 +42,7 @@ export function sliceWaveformSubHistory(
   visibleSamples,
   effectiveOffsetSamples,
   channelCount,
-  pixelWidth,
-  grid
+  pixelWidth
 ) {
   const W = Math.max(1, Math.floor(pixelWidth));
   const total = histSourceList.length;
@@ -143,8 +54,8 @@ export function sliceWaveformSubHistory(
   const oldestVisible = newestVisible - windowSamples + 1; // may be negative at startup
   const sequenceBase = historyStartSequence(histSourceList);
 
-  const startPosition = grid?.startPosition ?? sequenceBase + oldestVisible;
-  const endPosition = grid?.endPosition ?? sequenceBase + newestVisible + 1;
+  const startPosition = sequenceBase + oldestVisible;
+  const endPosition = sequenceBase + newestVisible + 1;
   const kStart = Math.floor(startPosition / coordsPerBucket);
   const kEnd = Math.floor(endPosition / coordsPerBucket);
   const bucketCount = Math.max(1, kEnd - kStart + 1);
@@ -156,8 +67,8 @@ export function sliceWaveformSubHistory(
   if (total === 0)
     return { mins, maxes, bucketCount, fracPhase, firstBucket: -1, lastBucket: -1, kStart };
 
-  const start = grid?.first ?? Math.max(0, Math.floor(oldestVisible));
-  const end = grid ? total - 1 : Math.min(total - 1, Math.ceil(newestVisible));
+  const start = Math.max(0, Math.floor(oldestVisible));
+  const end = Math.min(total - 1, Math.ceil(newestVisible));
   if (end < start)
     return { mins, maxes, bucketCount, fracPhase, firstBucket: -1, lastBucket: -1, kStart };
 
@@ -186,16 +97,15 @@ export function sliceWaveformSubHistory(
     const wmin = row.waveformMin ?? [];
     const wmax = row.waveformMax ?? [];
     const hasWholeTickBounds = wmin.length > 0 || wmax.length > 0;
-    const startPosition = grid ? grid.startAt(e) : sequenceBase + e;
-    const entryWidth = grid ? grid.endAt(e) - startPosition : 1;
-    const subSampleDensity = (subCount * coordsPerBucket) / entryWidth;
+    const startPosition = sequenceBase + e;
+    const subSampleDensity = subCount * coordsPerBucket;
     const useWholeTickBounds =
       hasWholeTickBounds &&
       (coordsPerBucket >= 1 || subSampleDensity > MAX_WAVEFORM_SUB_SAMPLES_PER_BUCKET);
 
     if (!useWholeTickBounds && pairs && subCount > 0 && pairs.length >= subCount * stride) {
       for (let s = 0; s < subCount; s++) {
-        const absPos = startPosition + (entryWidth * (s + 0.5)) / subCount;
+        const absPos = startPosition + (s + 0.5) / subCount;
         const j = Math.floor(absPos / coordsPerBucket) - kStart;
         if (j < 0 || j >= bucketCount) continue;
         const base = s * stride;
@@ -205,7 +115,7 @@ export function sliceWaveformSubHistory(
         hasData[j] = true;
       }
     } else {
-      const absPos = grid ? grid.centerAt(e) : sequenceBase + e + 0.5;
+      const absPos = startPosition + 0.5;
       const j = Math.floor(absPos / coordsPerBucket) - kStart;
       if (j < 0 || j >= bucketCount) continue;
       for (let ch = 0; ch < channelCount; ch++) {
@@ -215,13 +125,7 @@ export function sliceWaveformSubHistory(
     }
   }
 
-  const { firstJ, lastJ, gaps } = carryForward(
-    mins,
-    maxes,
-    hasData,
-    channelCount,
-    gapBucket(grid, kStart, coordsPerBucket)
-  );
+  const { firstJ, lastJ } = carryForward(mins, maxes, hasData, channelCount);
 
   return {
     mins,
@@ -231,7 +135,7 @@ export function sliceWaveformSubHistory(
     firstBucket: firstJ,
     lastBucket: lastJ,
     kStart,
-    gaps,
+    gaps: null,
   };
 }
 
@@ -255,7 +159,6 @@ function firstEntryForWholeTickBucket(bucket, kStart, coordsPerBucket) {
  * @param {number} effectiveOffsetSamples
  * @param {number} channelCount
  * @param {number} pixelWidth
- * @param {ReturnType<typeof liveWaveformGrid>} [grid]
  */
 export function sliceWaveformSubHistoryFromIndex(
   histSourceList,
@@ -263,8 +166,7 @@ export function sliceWaveformSubHistoryFromIndex(
   visibleSamples,
   effectiveOffsetSamples,
   channelCount,
-  pixelWidth,
-  grid
+  pixelWidth
 ) {
   const W = Math.max(1, Math.floor(pixelWidth));
   const total = histSourceList.length;
@@ -277,8 +179,7 @@ export function sliceWaveformSubHistoryFromIndex(
       visibleSamples,
       effectiveOffsetSamples,
       channelCount,
-      pixelWidth,
-      grid
+      pixelWidth
     );
   }
 
@@ -287,8 +188,8 @@ export function sliceWaveformSubHistoryFromIndex(
   const oldestVisible = newestVisible - windowSamples + 1;
   const sequenceBase = historyStartSequence(histSourceList);
 
-  const startPosition = grid?.startPosition ?? sequenceBase + oldestVisible;
-  const endPosition = grid?.endPosition ?? sequenceBase + newestVisible + 1;
+  const startPosition = sequenceBase + oldestVisible;
+  const endPosition = sequenceBase + newestVisible + 1;
   const kStart = Math.floor(startPosition / coordsPerBucket);
   const kEnd = Math.floor(endPosition / coordsPerBucket);
   const bucketCount = Math.max(1, kEnd - kStart + 1);
@@ -298,8 +199,8 @@ export function sliceWaveformSubHistoryFromIndex(
   const maxes = Array.from({ length: channelCount }, () => new Array(bucketCount).fill(0));
   if (total === 0) return { mins, maxes, bucketCount, fracPhase, firstBucket: -1, lastBucket: -1 };
 
-  const start = grid?.first ?? Math.max(0, Math.floor(oldestVisible));
-  const end = grid ? total - 1 : Math.min(total - 1, Math.ceil(newestVisible));
+  const start = Math.max(0, Math.floor(oldestVisible));
+  const end = Math.min(total - 1, Math.ceil(newestVisible));
   if (end < start) return { mins, maxes, bucketCount, fracPhase, firstBucket: -1, lastBucket: -1 };
 
   const retainedStart = index.retainedStartSequence;
@@ -315,15 +216,13 @@ export function sliceWaveformSubHistoryFromIndex(
       visibleSamples,
       effectiveOffsetSamples,
       channelCount,
-      pixelWidth,
-      grid
+      pixelWidth
     );
   }
   const hasData = new Array(bucketCount).fill(false);
 
-  const entryForBucket = grid
-    ? (bucket) => grid.firstEntryForBucket(bucket + kStart, coordsPerBucket)
-    : (bucket) => firstEntryForWholeTickBucket(bucket, kStart, coordsPerBucket) - sequenceBase;
+  const entryForBucket = (bucket) =>
+    firstEntryForWholeTickBucket(bucket, kStart, coordsPerBucket) - sequenceBase;
   let nextEntry = entryForBucket(0);
   for (let bucket = 0; bucket < bucketCount; bucket += 1) {
     // firstEntryForWholeTickBucket works in absolute rows; convert back to ring indices.
@@ -343,13 +242,7 @@ export function sliceWaveformSubHistoryFromIndex(
     hasData[bucket] = true;
   }
 
-  const { firstJ, lastJ, gaps } = carryForward(
-    mins,
-    maxes,
-    hasData,
-    channelCount,
-    gapBucket(grid, kStart, coordsPerBucket)
-  );
+  const { firstJ, lastJ } = carryForward(mins, maxes, hasData, channelCount);
 
   return {
     mins,
@@ -358,6 +251,92 @@ export function sliceWaveformSubHistoryFromIndex(
     fracPhase,
     firstBucket: firstJ,
     lastBucket: lastJ,
+    gaps: null,
+  };
+}
+
+/** The visible capture-time range, measured back from the latest complete PCM block. */
+export function waveformBlockViewport(history, visibleSamples, offsetSamples, sampleMs) {
+  if (!history?.length) return null;
+  const endMs = history.latestMs - Math.max(0, offsetSamples) * sampleMs;
+  return { startMs: endMs - Math.max(1, visibleSamples) * sampleMs, endMs };
+}
+
+/**
+ * Project packed capture history onto a stable time grid, one bucket per backing column.
+ * Consumers streaming incremental updates can restrict the first sequence they need.
+ */
+export function sliceWaveformBlockViewport(
+  blocks,
+  { startMs, endMs },
+  channels,
+  pixelWidth,
+  originMs = 0,
+  fromBucket = -Infinity
+) {
+  const width = Math.max(1, Math.floor(pixelWidth));
+  const bucketMs = (endMs - startMs) / width;
+  const startPosition = (startMs - originMs) / bucketMs;
+  const kStart = Math.max(fromBucket, Math.floor(startPosition));
+  const kEnd = Math.ceil((endMs - originMs) / bucketMs) - 1;
+  const bucketCount = Math.max(0, kEnd - kStart + 1);
+  const mins = Array.from({ length: channels }, () => new Float32Array(bucketCount));
+  const maxes = Array.from({ length: channels }, () => new Float32Array(bucketCount));
+  const gaps = new Array(bucketCount).fill(false);
+  let firstBucket = -1;
+  let lastBucket = -1;
+  const startOfBucket = (bucket) => originMs + (kStart + bucket) * bucketMs;
+  for (let column = 0; column < bucketCount; column += 1) {
+    const extrema = blocks.queryRange(
+      Math.max(startMs, startOfBucket(column)),
+      Math.min(endMs, startOfBucket(column + 1)),
+      channels
+    );
+    if (!extrema) {
+      gaps[column] = true;
+      continue;
+    }
+    if (firstBucket < 0) firstBucket = column;
+    lastBucket = column;
+    for (let ch = 0; ch < channels; ch += 1) {
+      mins[ch][column] = extrema.mins[ch] ?? 0;
+      maxes[ch][column] = extrema.maxes[ch] ?? 0;
+    }
+  }
+  return {
+    mins,
+    maxes,
+    bucketCount,
+    firstBucket,
+    lastBucket,
+    kStart,
+    fracPhase: startPosition - kStart,
     gaps,
+    timestampAtBucket: (column) => Math.min(endMs, startOfBucket(column + 1)),
+  };
+}
+
+/** File checkpoints and legacy fixtures keep their original row-coordinate projection. */
+export function sliceWaveformViewport(
+  rows,
+  index,
+  visibleSamples,
+  offsetSamples,
+  channels,
+  pixelWidth,
+  blocks,
+  timeRange
+) {
+  if (timeRange) return sliceWaveformBlockViewport(blocks, timeRange, channels, pixelWidth);
+  return {
+    ...sliceWaveformSubHistoryFromIndex(
+      rows,
+      index,
+      visibleSamples,
+      offsetSamples,
+      channels,
+      pixelWidth
+    ),
+    timestampAtBucket: null,
   };
 }

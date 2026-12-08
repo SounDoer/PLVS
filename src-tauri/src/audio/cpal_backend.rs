@@ -1398,12 +1398,13 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
     let channel_selection = channel_selection.lock().map(|g| g.clone()).unwrap_or(None);
     let dialogue_gating = dialogue_gating.lock().map(|g| *g).unwrap_or(false);
     let dialogue_vad_engine = dialogue_vad_engine.lock().map(|g| *g).unwrap_or_default();
-    let frame = pipeline.push_pcm_f32_with_requests(
+    let frame = pipeline.push_pcm_arrived_at(
       samples,
       &requests,
       channel_selection,
       dialogue_gating,
       dialogue_vad_engine,
+      arrived_at,
     );
     let mut should_stop = false;
     if let Some(mut f) = frame {
@@ -2271,7 +2272,7 @@ mod pcm_buffer_pool_tests {
       .find("measured_pcm.publish")
       .expect("measured PCM is published on the worker");
     let dsp = worker_source
-      .find("pipeline.push_pcm_f32_with_requests")
+      .find("pipeline.push_pcm_arrived_at")
       .expect("DSP runs on the worker");
     assert!(
       publish < dsp,

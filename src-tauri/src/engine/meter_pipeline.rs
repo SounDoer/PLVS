@@ -18,7 +18,9 @@ use crate::dsp::{
   LoudnessMeter, Meter, PcmContext, SpectrumChannelSel, SpectrumView, VectorscopeMeter,
 };
 use crate::engine::file_timeline::FileTimeline;
-use crate::engine::waveform_accumulator::{HistoryWaveform, VisualWaveform, WaveformAccumulator};
+use crate::engine::waveform_accumulator::{
+  FileWaveformAccumulator, HistoryWaveform, LiveWaveformAccumulator, VisualWaveform,
+};
 use crate::ipc::types::{
   AnalysisRequests, AudioFramePayload, MeterHistoryEntry, SpectrumFrameResult, SpectrumVisualEntry,
   StereoMapFrameResult, StereoMapVisualEntry, VectorscopeFrameResult, VectorscopeVisualEntry,
@@ -190,7 +192,8 @@ pub struct MeterPipeline {
   t0: Instant,
   last_frame_emit: Instant,
   pending_loudness_hist: Option<(f64, f64)>,
-  waveform: WaveformAccumulator,
+  waveform: FileWaveformAccumulator,
+  live_waveform: Option<LiveWaveformAccumulator>,
   last_visual_emit: Instant,
   last_dialogue_gating: bool,
   last_dialogue_vad_engine: VadEngineKind,
@@ -277,7 +280,8 @@ impl MeterPipeline {
       t0: Instant::now(),
       last_frame_emit: Instant::now(),
       pending_loudness_hist: None,
-      waveform: WaveformAccumulator::new(channels),
+      waveform: FileWaveformAccumulator::new(channels),
+      live_waveform: Some(LiveWaveformAccumulator::new(channels, sample_rate)),
       last_visual_emit: instant_ago(Duration::from_millis(200)),
       last_dialogue_gating: false,
       last_dialogue_vad_engine: VadEngineKind::default(),
@@ -364,6 +368,9 @@ impl MeterPipeline {
     self.scalar_vectorscope.reset();
     self.last_loudness = None;
     self.waveform.reset();
+    if let Some(waveform) = &mut self.live_waveform {
+      waveform.reset();
+    }
     self.last_visual_emit = instant_ago(Duration::from_millis(200));
     if let Some(timeline) = self.file_timeline.as_mut() {
       timeline.reset();
@@ -397,7 +404,7 @@ impl MeterPipeline {
     duration_ms: Option<u64>,
   ) -> Self {
     let mut pipeline = Self::new(sample_rate, channels);
-    pipeline.waveform.disable_visual_detail();
+    pipeline.live_waveform = None;
     pipeline.loudness.enable_file_locations(channels);
     let cadence = |base_ms: u64, max_rows: u64| {
       duration_ms
@@ -513,6 +520,32 @@ impl MeterPipeline {
     dialogue_gating: bool,
     dialogue_vad_engine: VadEngineKind,
   ) -> Option<AudioFramePayload> {
+    self.push_pcm_arrived_at(
+      interleaved,
+      analysis_requests,
+      channel_selection,
+      dialogue_gating,
+      dialogue_vad_engine,
+      Instant::now(),
+    )
+  }
+
+  pub(crate) fn push_pcm_arrived_at(
+    &mut self,
+    interleaved: &[f32],
+    analysis_requests: &AnalysisRequests,
+    channel_selection: Option<ChannelSelection>,
+    dialogue_gating: bool,
+    dialogue_vad_engine: VadEngineKind,
+    arrived_at: Instant,
+  ) -> Option<AudioFramePayload> {
+    if let Some(waveform) = &mut self.live_waveform {
+      if let Some(elapsed) = arrived_at.checked_duration_since(self.t0) {
+        waveform.push(interleaved, elapsed.as_secs_f64() * 1000.0);
+      }
+    } else {
+      self.waveform.push_interleaved(interleaved);
+    }
     let now_sec = self.spectral_now_sec();
     #[cfg(test)]
     let now_sec = self
@@ -998,7 +1031,6 @@ impl MeterPipeline {
     };
     self.loudness.push_pcm(&ctx);
     self.rms_window.push_interleaved(interleaved, ch);
-    self.waveform.push_interleaved(interleaved);
 
     // --- Apply loudness block if a new one arrived ---
     if let Some(lb) = self.loudness.take_block() {
@@ -1139,7 +1171,6 @@ impl MeterPipeline {
     let emit_timestamp_ms = self.timestamp_ms();
 
     let loudness_hist_tick = if let Some((m, st)) = self.pending_loudness_hist.take() {
-      let waveform = self.waveform.take_history();
       let entry = MeterHistoryEntry {
         timestamp_ms: emit_timestamp_ms,
         rms_db: rms_db.clone(),
@@ -1168,10 +1199,10 @@ impl MeterPipeline {
         loudness_layout: loudness_layout.clone(),
         loudness_layout_known,
         auto_channel_roles: self.source_channel_roles.clone(),
-        waveform_min: waveform.min,
-        waveform_max: waveform.max,
-        waveform_sub_pairs: waveform.sub_pairs,
-        waveform_sub_count: waveform.sub_count,
+        waveform_min: Vec::new(),
+        waveform_max: Vec::new(),
+        waveform_sub_pairs: Vec::new(),
+        waveform_sub_count: 0,
       };
       Some(entry)
     } else {
@@ -1185,8 +1216,6 @@ impl MeterPipeline {
         && now.duration_since(self.last_visual_emit).as_millis() >= VISUAL_EMIT_MS
       {
         self.last_visual_emit = now;
-        let waveform = self.waveform.take_visual();
-
         let visual_corr = vectorscope_summary
           .map(|(_, _, correlation, _)| correlation)
           .unwrap_or(f64::NEG_INFINITY);
@@ -1196,9 +1225,9 @@ impl MeterPipeline {
 
         Some(VisualHistEntry {
           timestamp_ms: emit_timestamp_ms,
-          waveform_min: waveform.min,
-          waveform_max: waveform.max,
-          waveform_sub_pairs: waveform.sub_pairs,
+          waveform_min: Vec::new(),
+          waveform_max: Vec::new(),
+          waveform_sub_pairs: Vec::new(),
           spatial_bands: Vec::new(),
           dominant_frequency_hz: Vec::new(),
           spectral_centroid_hz: Vec::new(),
@@ -1268,7 +1297,7 @@ impl MeterPipeline {
             timestamp_ms: checkpoint.timestamp_ms,
             waveform_min: checkpoint.waveform.min,
             waveform_max: checkpoint.waveform.max,
-            waveform_sub_pairs: checkpoint.waveform.sub_pairs,
+            waveform_sub_pairs: Vec::new(),
             spatial_bands: checkpoint.spatial_bands,
             dominant_frequency_hz: Vec::new(),
             spectral_centroid_hz: Vec::new(),
@@ -1286,6 +1315,14 @@ impl MeterPipeline {
         (Vec::new(), Vec::new())
       };
 
+    let waveform_blocks = if visual_hist_tick.is_some() {
+      self
+        .live_waveform
+        .as_mut()
+        .map_or_else(Vec::new, LiveWaveformAccumulator::take_batches)
+    } else {
+      Vec::new()
+    };
     let frame = AudioFramePayload {
       // Stamped by the caller once the frame is known to be emitted; see the band-grid block there.
       band_grid_id: 0,
@@ -1319,6 +1356,7 @@ impl MeterPipeline {
       seq: 0,
       loudness_hist_tick,
       visual_hist_tick,
+      waveform_blocks,
       dialogue_integrated,
       dialogue_percent,
       dialogue_lra,
@@ -4739,103 +4777,26 @@ mod tests {
   }
 
   #[test]
-  fn history_entry_captures_waveform_min_max_per_channel() {
-    let sr = 48_000_u32;
-    let channels = 2_u16;
-    let mut pipeline = MeterPipeline::new(sr, channels);
+  fn live_emits_only_complete_waveform_blocks_outside_meter_history() {
+    let mut pipeline = MeterPipeline::new(48_000, 2);
+    let pcm: Vec<f32> = (0..4800)
+      .flat_map(|sample| {
+        let amplitude = if sample % 2 == 0 { -0.25 } else { 0.5 };
+        [amplitude, -amplitude]
+      })
+      .collect();
 
-    // 200ms of a 100Hz sine on L, inverted on R, amplitude 0.7
-    let frames = sr as usize / 5;
-    let mut pcm = vec![0.0_f32; frames * 2];
-    for i in 0..frames {
-      let s = (2.0 * std::f64::consts::PI * 100.0 * i as f64 / sr as f64).sin() as f32 * 0.7;
-      pcm[i * 2] = s;
-      pcm[i * 2 + 1] = -s;
-    }
-
-    // Feed 5 脳 200ms = 1s to guarantee history ticks are emitted on the frame stream
-    let mut entries = Vec::new();
-    for _ in 0..5 {
-      let frame = push_pcm_no_requests(&mut pipeline, &pcm, None, false);
-      if let Some(tick) = frame.and_then(|f| f.loudness_hist_tick) {
-        entries.push(tick);
-      }
-    }
-
-    assert!(!entries.is_empty(), "must emit at least one history entry");
-    let e = &entries[0];
-    assert_eq!(
-      e.waveform_min.len(),
-      2,
-      "waveform_min length == channel count"
-    );
-    assert_eq!(
-      e.waveform_max.len(),
-      2,
-      "waveform_max length == channel count"
-    );
-    assert!(
-      e.waveform_max[0] > 0.5,
-      "L max should capture positive peaks, got {}",
-      e.waveform_max[0]
-    );
-    assert!(
-      e.waveform_min[0] < -0.5,
-      "L min should capture negative troughs, got {}",
-      e.waveform_min[0]
-    );
-    assert!(e.waveform_max[1] > 0.5, "R max, got {}", e.waveform_max[1]);
-    assert!(e.waveform_min[1] < -0.5, "R min, got {}", e.waveform_min[1]);
-  }
-
-  #[test]
-  fn history_entry_captures_sub_block_pairs() {
-    let sr = 48_000_u32;
-    let channels = 2_u16;
-    let mut pipeline = MeterPipeline::new(sr, channels);
-
-    // 200ms of a 100Hz sine on L, inverted on R, amplitude 0.7
-    let frames = sr as usize / 5;
-    let mut pcm = vec![0.0_f32; frames * 2];
-    for i in 0..frames {
-      let s = (2.0 * std::f64::consts::PI * 100.0 * i as f64 / sr as f64).sin() as f32 * 0.7;
-      pcm[i * 2] = s;
-      pcm[i * 2 + 1] = -s;
-    }
-
-    let mut entries = Vec::new();
-    for _ in 0..5 {
-      let frame = push_pcm_no_requests(&mut pipeline, &pcm, None, false);
-      if let Some(tick) = frame.and_then(|f| f.loudness_hist_tick) {
-        entries.push(tick);
-      }
-    }
-
-    assert!(!entries.is_empty(), "must emit at least one history entry");
-    let e = &entries[0];
-    let stride = 2 * channels as usize;
-    assert!(
-      e.waveform_sub_count >= 10,
-      "expected many sub-blocks, got {}",
-      e.waveform_sub_count
-    );
-    assert_eq!(
-      e.waveform_sub_pairs.len(),
-      e.waveform_sub_count as usize * stride,
-      "flat length == sub_count * 2 * channels"
-    );
-    // Every value must be finite (sentinels mapped to 0.0).
-    assert!(e.waveform_sub_pairs.iter().all(|v| v.is_finite()));
-    // Some sub-block on L must capture a positive peak near 0.7.
-    let l_max = e
-      .waveform_sub_pairs
-      .chunks(stride)
-      .map(|c| c[1])
-      .fold(f32::NEG_INFINITY, f32::max);
-    assert!(
-      l_max > 0.5,
-      "L sub-block max should capture the peak, got {l_max}"
-    );
+    let frame = push_pcm_no_requests(&mut pipeline, &pcm, None, false).expect("live frame");
+    let batch = &frame.waveform_blocks[0];
+    assert_eq!(batch.channels, 2);
+    assert_eq!(batch.block_ms, 256.0 * (1000.0 / 48_000.0));
+    assert_eq!(batch.pairs, [-0.25, 0.5, -0.5, 0.25].repeat(4800 / 256));
+    let visual = frame.visual_hist_tick.expect("visual history tick");
+    assert!(visual.waveform_min.is_empty());
+    assert!(visual.waveform_sub_pairs.is_empty());
+    let meter = frame.loudness_hist_tick.expect("loudness history tick");
+    assert!(meter.waveform_min.is_empty());
+    assert!(meter.waveform_sub_pairs.is_empty());
   }
 
   #[test]

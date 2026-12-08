@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import { FrameIntake } from "./FrameIntake.js";
+import { WaveformBlockHistory } from "./WaveformBlockHistory.js";
+import { VISUAL_HISTORY_CHUNK_ROWS } from "./historyChunkConfig.js";
+import { sliceWaveformBlockViewport, waveformBlockViewport } from "../math/waveformMath.js";
+
+const batch = (startMs, pairs, blockMs = 5) => ({
+  startMs,
+  blockMs,
+  pairs: Float32Array.from(pairs),
+  channels: 1,
+});
+
+describe("Live waveform history", () => {
+  it("keeps full extrema by sample time across partial batches and wide windows", () => {
+    const store = new WaveformBlockHistory(10, 1, 5);
+    store.append(batch(0, [-0.125, 0.125, -0.75, 0.5]), 0, 360_000);
+    store.append(batch(10, [-0.25, 0.25]), 0, 360_000);
+    store.append(batch(299_990, [-0.5, 1, -0.125, 0.125]), 0, 360_000);
+    expect(store.queryRange(5, 10)).toEqual({ mins: [-0.75], maxes: [0.5] });
+    expect(store.queryRange(10, 15)).toEqual({ mins: [-0.25], maxes: [0.25] });
+    expect(store.queryRange(4, 11)).toEqual({ mins: [-0.75], maxes: [0.5] });
+    expect(store.queryRange(0, 300_000)).toEqual({ mins: [-0.75], maxes: [1] });
+    expect(store.queryRange(15, 299_990)).toBeNull();
+
+    const full = sliceWaveformBlockViewport(
+      store,
+      waveformBlockViewport(store, 3000, 0, 100),
+      1,
+      300
+    );
+    expect(full.mins[0][0]).toBe(-0.75);
+    expect(full.maxes[0][299]).toBe(1);
+    expect(full.gaps[100]).toBe(true);
+    const near = sliceWaveformBlockViewport(store, { startMs: 299_990, endMs: 300_000 }, 1, 10);
+    expect(Array.from(near.maxes[0])).toEqual([1, 1, 1, 1, 1, 0.125, 0.125, 0.125, 0.125, 0.125]);
+  });
+
+  it("finds the same known pulse in a panned view and a frozen view", () => {
+    const store = new WaveformBlockHistory(20, 1, 5);
+    for (let i = 0; i < 8; i += 1) {
+      store.append(batch(i * 10, [-0.125, i === 3 ? 1 : 0.125, -0.125, 0.125]), 0, 1000);
+    }
+    const view = waveformBlockViewport(store, 4, 4, 10);
+    const frozen = store.freeze();
+    const near = sliceWaveformBlockViewport(store, view, 1, 40);
+    expect(near.maxes[0].indexOf(1)).toBe(30);
+    store.append(batch(80, [-1, 1]), 0, 1000);
+    const panned = waveformBlockViewport(store, 4, 4.5, 10);
+    expect(panned).toEqual(view);
+    expect(sliceWaveformBlockViewport(store, panned, 1, 40)).toMatchObject({
+      maxes: near.maxes,
+    });
+    expect(sliceWaveformBlockViewport(frozen, view, 1, 40)).toMatchObject({
+      maxes: near.maxes,
+    });
+  });
+
+  it("shares sealed storage, trims elapsed history and releases frozen references independently", () => {
+    const store = new WaveformBlockHistory(VISUAL_HISTORY_CHUNK_ROWS + 2, 1, 5);
+    for (let i = 0; i <= VISUAL_HISTORY_CHUNK_ROWS; i += 1) {
+      store.append(batch(i * 5, [-0.5, 0.5]), 0, 50_000);
+    }
+    const frozen = store.freeze();
+    expect(frozen.rows.storageStats()).toMatchObject({ sharedSealedChunks: 1, copiedTailRows: 1 });
+    store.append(batch(80_000, [-1, 1]), 0, 50_000);
+    expect(store.length).toBe(1);
+    expect(store.queryRange(0, 10)).toBeNull();
+    expect(frozen.queryRange(0, 10)?.maxes).toEqual([0.5]);
+    frozen.release();
+    expect(frozen.length).toBe(0);
+    expect(store.queryRange(80_000, 80_005)?.maxes).toEqual([1]);
+  });
+
+  it("normalizes resumed capture consistently across meter, visual and block history", () => {
+    const intake = new FrameIntake({ live: true });
+    const push = (at, blocks) =>
+      intake.pushFrame(
+        {
+          peakDb: [0],
+          loudnessHistTick: /** @type {any} */ ({ timestampMs: at }),
+          visualHistTick: /** @type {any} */ ({ timestampMs: at }),
+          waveformBlocks: [blocks],
+        },
+        100,
+        48_000,
+        false,
+        250
+      );
+    intake.beginCaptureSession();
+    push(1000, batch(990, [-0.125, 0.25, -0.5, 0.75]));
+    const frozen = intake.getWaveformBlocks().freeze();
+    intake.beginCaptureSession();
+    push(8, batch(-2, [-0.25, 0.5, -0.5, 0.5]));
+    expect(intake.getWaveformBlocks().queryRange(1001, 1006)?.maxes).toEqual([0.5]);
+    expect(intake.getVisualWaveformHist().timestampAt(1)).toBe(1011);
+    expect(intake.getLoudnessHistory().timestampAt(1)).toBe(1011);
+    expect(intake.getWaveformHistoryIndex()).toBeNull();
+    intake.reset();
+    expect(intake.getWaveformBlocks()).toBeNull();
+    expect(frozen.queryRange(995, 1000)?.maxes).toEqual([0.75]);
+  });
+});

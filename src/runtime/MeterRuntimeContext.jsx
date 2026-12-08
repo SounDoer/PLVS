@@ -51,7 +51,7 @@ export function MeterRuntimeProvider({ children }) {
   const { fileHistory, fileSessions, activeFileSession, analyzingFileSession } = ledger;
 
   const liveIntakeRef = useRef(null);
-  if (liveIntakeRef.current === null) liveIntakeRef.current = new FrameIntake();
+  if (liveIntakeRef.current === null) liveIntakeRef.current = new FrameIntake({ live: true });
   /** The last stopped Live session the next Start may continue; a Clear discards it. */
   const liveContinuationRef = useRef(null);
   const liveMeasurementOwnerRef = useRef(null);

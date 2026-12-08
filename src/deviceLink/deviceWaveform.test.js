@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { WaveformBlockHistory } from "../lib/WaveformBlockHistory.js";
 import {
   buildDeviceWaveformRows,
   createWaveformStreams,
@@ -24,6 +25,51 @@ const build = (rows, streams, { timeExtent = 100, windowSec = 10, layoutKey = 0 
     timeExtent,
   });
 const byte = (v) => Math.round(v * 127) & 0xff;
+
+describe("capture-time Waveform columns", () => {
+  it("backfills indexed blocks and only queries open or new columns on the next send", () => {
+    const blocks = new WaveformBlockHistory(8, 2, 10);
+    const append = (startMs, peak) =>
+      blocks.append(
+        {
+          startMs,
+          blockMs: 10,
+          channels: 2,
+          pairs: [-peak, peak, -peak, peak],
+        },
+        0,
+        400_000
+      );
+    append(0, 0.25);
+    append(10, 0.5);
+    append(99_990, 0.75);
+    const streams = createWaveformStreams();
+    const send = () =>
+      buildDeviceWaveformRows({
+        generation: 1,
+        panel: 4,
+        panelControls: { historyWindowSec: 300 },
+        history: [],
+        waveformBlocks: blocks,
+        channelCount: 2,
+        streams,
+        timeExtent: 300,
+      });
+    const [live, initial] = send();
+    expect(live.seqs).toEqual([99]);
+    expect(initial.seqs).toEqual([0]);
+    expect(initial.rows).toEqual([byte(-0.5), byte(0.5), byte(-0.5), byte(0.5)]);
+    expect(send()).toEqual([]);
+
+    const query = vi.spyOn(blocks, "queryRange");
+    append(100_000, 1);
+    const [advanced] = send();
+    expect(advanced.epoch).toBe(live.epoch);
+    expect(advanced.seqs).toEqual([99, 100]);
+    expect(advanced.rows.slice(-4)).toEqual([byte(-1), byte(1), byte(-1), byte(1)]);
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe("Frequency Color and Centroid", () => {
   const themeColors = {

@@ -35,6 +35,14 @@
  */
 
 /**
+ * @typedef {object} WaveformBlockBatch
+ * @property {number} startMs capture time at the first sample
+ * @property {number} blockMs milliseconds per complete 256-sample block
+ * @property {number} channels
+ * @property {Float32Array|number[]} pairs interleaved per-block and per-channel minima and maxima
+ */
+
+/**
  * @template {ArrayLike<number>} [BandRow=number[] | Float32Array]
  * @typedef {object} AudioFramePayload
  * @property {number[]} peakDb
@@ -74,6 +82,7 @@
  * @property {VisualHistEntry<BandRow>[]} [visualHistBatch]
  * @property {MeterHistoryEntry|null} [loudnessHistTick]
  * @property {VisualHistEntry<BandRow>|null} [visualHistTick]
+ * @property {WaveformBlockBatch[]} [waveformBlocks]
  * @property {"initializationFailed"|"runtimeFailed"|"detectorOverloaded"|null|undefined} dialogueDetectionError
  */
 
@@ -110,7 +119,7 @@
  * @property {number} timestampMs
  * @property {number[]} waveformMin
  * @property {number[]} waveformMax
- * @property {Float32Array|number[]} [waveformSubPairs] Live PCM sub-blocks in channel min/max order
+ * @property {Float32Array|number[]} [waveformSubPairs] legacy PCM sub-blocks in channel min/max order
  * @property {number[]} dominantFrequencyHz
  * @property {number[]} spectralCentroidHz
  * @property {number[]} tonality

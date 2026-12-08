@@ -199,7 +199,7 @@ export const EMPTY_SPECTRAL_WAVEFORM_METRICS = Object.freeze({
 /**
  * @param {number} bucketCount
  * @param {number} channelCount
- * @param {{newestVisibleTimestampMs?: number, visibleSamples?: number, pixelWidth?: number, fracPhase?: number, waveformRows?: ArrayLike<any>, nominalIntervalMs?: number, effectiveOffsetSamples?: number}} [waveformGrid]
+ * @param {{timestampAtBucket?: (bucket: number) => number, newestVisibleTimestampMs?: number, visibleSamples?: number, pixelWidth?: number, fracPhase?: number, waveformRows?: ArrayLike<any>, nominalIntervalMs?: number, effectiveOffsetSamples?: number}} [waveformGrid]
  */
 export function sliceSpectralWaveformMetrics(
   rows,
@@ -245,48 +245,56 @@ export function sliceSpectralWaveformMetrics(
     ? waveformGrid.nominalIntervalMs
     : 100;
   const waveformRowGridAligned = gridAligned && (waveformRows?.length ?? 0) > 0;
-  const timestampForBucket = waveformRowGridAligned
-    ? (() => {
-        const total = waveformRows.length;
-        const offset = Math.max(
-          0,
-          Math.min(
-            Math.max(0, total - 1),
-            Number.isFinite(waveformGrid.effectiveOffsetSamples)
-              ? waveformGrid.effectiveOffsetSamples
-              : 0
-          )
-        );
-        const newestVisible = total - 1 - offset;
-        const oldestVisible = newestVisible - Math.max(1, waveformGrid.visibleSamples) + 1;
-        // Same absolute-row anchor as sliceWaveformSubHistory, converted back to ring indices.
-        const base = historyStartSequence(waveformRows);
-        const firstAbsoluteBucket = Math.floor((base + oldestVisible) / coordsPerBucket);
-        return (/** @type {number} */ bucket) =>
-          timestampAtWaveformCoordinate(
-            waveformRows,
-            (firstAbsoluteBucket + bucket + 1) * coordsPerBucket - base,
-            nominalIntervalMs
+  const timestampForBucket =
+    waveformGrid?.timestampAtBucket ??
+    (waveformRowGridAligned
+      ? (() => {
+          const total = waveformRows.length;
+          const offset = Math.max(
+            0,
+            Math.min(
+              Math.max(0, total - 1),
+              Number.isFinite(waveformGrid.effectiveOffsetSamples)
+                ? waveformGrid.effectiveOffsetSamples
+                : 0
+            )
           );
-      })()
-    : gridAligned
-      ? (/** @type {number} */ bucket) =>
-          waveformGrid.newestVisibleTimestampMs +
-          ((bucket + 1 - fracPhase) * coordsPerBucket -
-            (Math.max(1, waveformGrid.visibleSamples) - 0.5)) *
-            nominalIntervalMs
-      : (/** @type {number} */ bucket) => {
-          const durationMs = Math.max(0, endTimestampMs - startTimestampMs);
-          return startTimestampMs + (durationMs * bucket) / Math.max(1, bucketCount - 1);
-        };
+          const newestVisible = total - 1 - offset;
+          const oldestVisible = newestVisible - Math.max(1, waveformGrid.visibleSamples) + 1;
+          // Same absolute-row anchor as sliceWaveformSubHistory, converted back to ring indices.
+          const base = historyStartSequence(waveformRows);
+          const firstAbsoluteBucket = Math.floor((base + oldestVisible) / coordsPerBucket);
+          return (/** @type {number} */ bucket) =>
+            timestampAtWaveformCoordinate(
+              waveformRows,
+              (firstAbsoluteBucket + bucket + 1) * coordsPerBucket - base,
+              nominalIntervalMs
+            );
+        })()
+      : gridAligned
+        ? (/** @type {number} */ bucket) =>
+            waveformGrid.newestVisibleTimestampMs +
+            ((bucket + 1 - fracPhase) * coordsPerBucket -
+              (Math.max(1, waveformGrid.visibleSamples) - 0.5)) *
+              nominalIntervalMs
+        : (/** @type {number} */ bucket) => {
+            const durationMs = Math.max(0, endTimestampMs - startTimestampMs);
+            return startTimestampMs + (durationMs * bucket) / Math.max(1, bucketCount - 1);
+          });
 
   let rowIndex = seekRowAtOrBefore(rows, timestampForBucket(0), rows.length);
+  let row = rowAt(rows, rowIndex);
   for (let bucket = 0; bucket < bucketCount; bucket += 1) {
     const timestampMs = timestampForBucket(bucket);
-    while (rowIndex + 1 < rows.length && timestampAt(rows, rowIndex + 1) <= timestampMs) {
-      rowIndex += 1;
+    const previousIndex = rowIndex;
+    if (rowIndex + 8 < rows.length && timestampAt(rows, rowIndex + 8) <= timestampMs) {
+      rowIndex = seekRowAtOrBefore(rows, timestampMs, rows.length);
+    } else {
+      while (rowIndex + 1 < rows.length && timestampAt(rows, rowIndex + 1) <= timestampMs) {
+        rowIndex += 1;
+      }
     }
-    const row = rowAt(rows, rowIndex);
+    if (rowIndex !== previousIndex) row = rowAt(rows, rowIndex);
     const rowTimestampMs = Number(row?.timestampMs);
     if (
       !row ||

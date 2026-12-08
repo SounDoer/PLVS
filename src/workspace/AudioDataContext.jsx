@@ -53,6 +53,7 @@ import { createContext, useContext } from "react";
  *   histSourceList: any,
  *   loudnessDisplayIndex: any,
  *   waveformHistoryIndex: any,
+ *   waveformBlocks?: import("../lib/WaveformBlockHistory.js").WaveformBlockHistory | null,
  *   visualWaveformHist: any,
  *   snapshotSpectrumByKey: any,
  *   resolveSpectrumSnapshotForKey: (...args: any[]) => any,

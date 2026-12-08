@@ -34,6 +34,7 @@ function freezeSnapshot(intake, liveAudioFallback) {
       scalar?.loudnessDisplayIndex ?? intake.snapshotLoudnessDisplayIndex?.() ?? null,
     waveformHistoryIndex:
       scalar?.waveformHistoryIndex ?? intake.snapshotWaveformHistoryIndex?.() ?? null,
+    waveformBlocks: intake.getWaveformBlocks?.()?.freeze() ?? null,
     visualWaveform:
       intake.getVisualWaveformHist?.()?.freeze?.() ??
       snapshotRows(intake.getVisualWaveformHist?.()),
@@ -58,6 +59,7 @@ function releaseSnapshot(snapshot) {
     snapshot.frequencyMarkerIndex,
     snapshot.loudnessDisplayIndex,
     snapshot.waveformHistoryIndex,
+    snapshot.waveformBlocks,
     snapshot.visualWaveform,
     ...Object.values(snapshot.spectrumByKey),
     ...Object.values(snapshot.vectorscopeByKey),
@@ -103,6 +105,9 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio }) {
   const waveformHistoryIndex = snapSource
     ? snapSource.waveformHistoryIndex
     : (intake.getWaveformHistoryIndex?.() ?? null);
+  const waveformBlocks = snapSource
+    ? snapSource.waveformBlocks
+    : (intake.getWaveformBlocks?.() ?? null);
   const visualWaveformHist = snapSource
     ? snapSource.visualWaveform
     : (intake.getVisualWaveformHist?.() ?? []);
@@ -350,6 +355,7 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio }) {
     histSourceList,
     loudnessDisplayIndex,
     waveformHistoryIndex,
+    waveformBlocks,
     visualWaveformHist,
     frequencyMarkerIndex: snapSource
       ? snapSource.frequencyMarkerIndex

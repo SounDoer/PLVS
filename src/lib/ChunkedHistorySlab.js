@@ -87,6 +87,12 @@ export class ChunkedHistorySlab {
     this._version += 1;
   }
 
+  /** @param {number} count number of leading retained rows to expire */
+  discardLeadingRows(count) {
+    this._startSequence += Math.min(count, this.length);
+    this._dropExpiredChunks();
+  }
+
   /** Locates a retained row: the chunk holding it and its offset inside that chunk. */
   /**
    * Locates a retained row: the chunk holding it and its offset inside that chunk.

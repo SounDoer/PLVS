@@ -139,6 +139,7 @@ export function DeviceLinkBridge() {
     histSourceList,
     channelCount: topologyChannelCount,
     targetTimestampMs,
+    waveformBlocks,
     visualWaveformHist,
     snapshotSpectrumByKey,
     resolveSpectrumSnapshotForKey,
@@ -311,6 +312,7 @@ export function DeviceLinkBridge() {
     },
     historyColors,
     selectionRows,
+    waveformBlocks,
     visualWaveformHist,
     // Where Frequency Bands read the history, as the panels (selectedMediaTimestampMs).
     targetTimestampMs,
@@ -604,13 +606,14 @@ export function DeviceLinkBridge() {
         continue;
       }
       if (moduleId === "waveform") {
-        // The meter history the panel buckets (histSourceList), at the panel's own window.
+        // Use the same capture-time envelope as the desktop. File analysis supplies checkpoints.
         const messages = buildDeviceWaveformRows({
           generation: now.generation,
           panel: id,
           panelControls: getPanelControls(now.workspace, panelId),
           timeViewport: resolveAxisViewport(now.workspace, panelId, "time"),
           history: now.histSourceList,
+          waveformBlocks: now.waveformBlocks,
           channelCount: now.channelLabels.length,
           maxChannels: displayChannels(displayRef.current, "waveform"),
           // The 40 ms history behind Frequency Color and Centroid, as the panel reads it.

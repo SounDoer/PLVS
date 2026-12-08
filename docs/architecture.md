@@ -497,6 +497,16 @@ PCM frames → parallel DSP → pack `MeteringFrame` → Channel (~60 Hz) to the
 - **Known limitation**: file-mode visual history is held at ~10 Hz by the 100 ms blocks (live is ~25 Hz). Because the spectrogram places frames by timestamp, the time axis is still correct, only coarser.
 - **Live does not use the chunker**: the capture source runs on the realtime-safe callback thread, which cannot perform the chunker's buffer allocation; live and file share the **contract** above, not the code path.
 
+Live Waveform accumulates one Float32 min/max pair per channel for each complete 256-sample
+block on the meter worker. Batches travel alongside visual history at roughly 40 ms intervals.
+Within each contiguous PCM run the capture clock anchors the first block and sample counts locate
+the rest. Delivery timing does not stretch the blocks across gaps. The front end keeps one packed
+block history and a min/max index over complete batches. A column query reads indexed batches
+and the exact blocks at its boundaries. Snapshot shares sealed chunks and freezes the active tail.
+Loudness history continues on its own cadence, and Waveform Frequency Color and Centroid use the
+separate spectral history. Existing File Mode checkpoints and legacy fixtures retain their
+row-based projection behind the same viewport reader.
+
 ---
 
 ## 5. Frontend/backend communication (IPC)
