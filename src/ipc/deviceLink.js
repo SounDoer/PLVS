@@ -20,8 +20,8 @@ export async function getDeviceLinkInfo() {
 
 /**
  * The possible displays plugged in, listed without opening their ports: `id` is the USB serial
- * number (null when the board reports none).
- * @returns {Promise<{ id: string | null, port: string }[]>}
+ * number (null when the board reports none). The USB descriptor supplies the model when known.
+ * @returns {Promise<{ id: string | null, port: string, model?: string }[]>}
  */
 export async function listDeviceLinkDisplays() {
   if (!isTauri()) return [];

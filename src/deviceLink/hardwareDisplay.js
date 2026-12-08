@@ -189,7 +189,7 @@ export function shortDisplayId(id) {
  * The choices for the Display dropdown: each possible display plugged in, plus the remembered one
  * when it is not. Boards without a serial number cannot be chosen.
  * @param {HardwareDisplaySetting} setting
- * @param {{ id: string | null, port: string }[] | null} candidates
+ * @param {{ id: string | null, port: string, model?: string }[] | null} candidates
  */
 export function hardwareDisplayChoices(setting, candidates) {
   const present = new Set();
@@ -198,7 +198,7 @@ export function hardwareDisplayChoices(setting, candidates) {
     const id = text(candidate?.id);
     if (id === null || present.has(id)) continue;
     present.add(id);
-    const model = id === setting.displayId ? setting.displayModel : null;
+    const model = text(candidate.model) ?? (id === setting.displayId ? setting.displayModel : null);
     choices.push({
       id,
       label: `${displayModelName(model)} · ${shortDisplayId(id)}`,

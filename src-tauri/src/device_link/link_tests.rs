@@ -15,6 +15,11 @@ fn usb_discovery_distinguishes_plvs_p4_from_generic_tinyusb() {
   assert!(!is_display_usb(0x303a, 0x4001, Some("Espressif Device")));
   assert!(!is_display_usb(0x303a, 0x4001, None));
   assert!(!is_display_usb(0x1a86, 0x4001, Some("PLVS Display P4")));
+  assert_eq!(
+    p4_usb_model(0x4001, Some("PLVS Display P4")),
+    Some("waveshare-esp32-p4-wifi6-touch-lcd-7b")
+  );
+  assert_eq!(p4_usb_model(0x1001, None), None);
 }
 
 #[test]
@@ -294,10 +299,12 @@ fn a_trial_requires_exactly_one_candidate_with_a_serial() {
   let board = Candidate {
     port: "s3".into(),
     id: Some("94:A9".into()),
+    model: None,
   };
   let anonymous = Candidate {
     port: "unknown".into(),
     id: None,
+    model: None,
   };
   assert!(sole_candidate(vec![]).is_none());
   assert!(sole_candidate(vec![anonymous.clone()]).is_none());
@@ -1133,6 +1140,7 @@ fn candidate(id: Option<&str>, port: &str) -> Candidate {
   Candidate {
     id: id.map(str::to_owned),
     port: port.to_owned(),
+    model: None,
   }
 }
 

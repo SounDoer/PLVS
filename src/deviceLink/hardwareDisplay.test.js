@@ -57,10 +57,16 @@ describe("Hardware Display setting", () => {
         { id: HELLO.deviceId, port: "/dev/cu.usbmodem1" },
         { id: "12:34:56:78:9A:BC", port: "/dev/cu.usbmodem2" },
         { id: null, port: "/dev/cu.usbmodem3" },
+        {
+          id: "12:34:56:78:9A:BD",
+          port: "/dev/cu.usbmodem4",
+          model: "waveshare-esp32-p4-wifi6-touch-lcd-7b",
+        },
       ])
     ).toEqual([
       { id: HELLO.deviceId, label: 'Waveshare ESP32-S3 5" · F7:78', present: true },
       { id: "12:34:56:78:9A:BC", label: "ESP32-S3 Board · 9A:BC", present: true },
+      { id: "12:34:56:78:9A:BD", label: 'Waveshare ESP32-P4 7" · 9A:BD', present: true },
     ]);
     expect(hardwareDisplayChoices(setting, [])).toEqual([
       {

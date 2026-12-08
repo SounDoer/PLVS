@@ -364,8 +364,9 @@ function HardwareDisplayDeviceRow({ setting, candidates, status, onSelect }) {
   const soleChoice = availableChoices.length === 1 ? availableChoices[0] : null;
   const { displayId } = setting;
   const statusId = useId();
+  const detectedModel = candidates?.find((candidate) => candidate.id === displayId)?.model;
   const deviceLabel = displayId
-    ? `${displayModelName(status.display?.model ?? setting.displayModel)} · ${shortDisplayId(displayId)}`
+    ? `${displayModelName(status.display?.model ?? detectedModel ?? setting.displayModel)} · ${shortDisplayId(displayId)}`
     : null;
   const deviceStatus = status.id === "notFound" ? "Disconnected" : status.label;
   const detail = status.id === "connected" ? null : status.detail;

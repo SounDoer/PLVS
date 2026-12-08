@@ -28,11 +28,15 @@ const USB_SERIAL_JTAG_PID: u16 = 0x1001;
 // distinguishes our display from generic TinyUSB CDC examples using the same VID/PID.
 const USB_TINYUSB_CDC_PID: u16 = 0x4001;
 const USB_P4_DISPLAY_PRODUCT: &str = "PLVS Display P4";
+const P4_DISPLAY_MODEL: &str = "waveshare-esp32-p4-wifi6-touch-lcd-7b";
+
+fn p4_usb_model(pid: u16, product: Option<&str>) -> Option<&'static str> {
+  (pid == USB_TINYUSB_CDC_PID && product == Some(USB_P4_DISPLAY_PRODUCT))
+    .then_some(P4_DISPLAY_MODEL)
+}
 
 fn is_display_usb(vid: u16, pid: u16, product: Option<&str>) -> bool {
-  vid == ESPRESSIF_VID
-    && (pid == USB_SERIAL_JTAG_PID
-      || (pid == USB_TINYUSB_CDC_PID && product == Some(USB_P4_DISPLAY_PRODUCT)))
+  vid == ESPRESSIF_VID && (pid == USB_SERIAL_JTAG_PID || p4_usb_model(pid, product).is_some())
 }
 
 const STALE_INPUT: Duration = Duration::from_millis(300);
@@ -289,6 +293,8 @@ pub(super) struct Port {
 pub struct Candidate {
   pub id: Option<String>,
   pub port: String,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub model: Option<&'static str>,
 }
 
 pub fn candidates() -> Result<Vec<Candidate>, String> {
@@ -304,6 +310,7 @@ pub fn candidates() -> Result<Vec<Candidate>, String> {
           Some(Candidate {
             id: usb.serial_number,
             port: p.port_name,
+            model: p4_usb_model(usb.pid, usb.product.as_deref()),
           })
         }
         _ => None,
