@@ -102,6 +102,7 @@ describe("buildDeviceLevelMeter", () => {
       markerColor: 2,
     });
     expect(vertical({ peakDb: [-100], momentary: -Infinity }).data).toEqual({ readouts: ["-"] });
+    expect(vertical({ peakDb: [-3], momentary: -819.1 }).data).toEqual({ readouts: ["-"] });
     const across = session({ ...controls, levelMeterOrientation: "left-to-right" });
     expect(across({ peakDb: [-3], momentary: -8 }).data.readouts).toEqual(["-8.0"]);
   });

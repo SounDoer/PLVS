@@ -127,9 +127,7 @@ export function buildDeviceLevelMeter({
   const marker = Number.isFinite(value) && fmtMetric(value) !== "-";
   const across = ["left-to-right", "right-to-left"].includes(controls.levelMeterOrientation);
   const replaced =
-    loudness &&
-    Number.isFinite(value) &&
-    (!across || controls.levelMeterAxisMarkerByMode[mode] === "readout");
+    loudness && marker && (!across || controls.levelMeterAxisMarkerByMode[mode] === "readout");
 
   return {
     type: "panelData",
