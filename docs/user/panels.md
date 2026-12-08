@@ -255,6 +255,9 @@ the area beneath the curve; the curve keeps the energy-adjusted opacity and Hold
 A DAW-style per-channel amplitude envelope over the session history. Optionally colour it by
 frequency content and show the spectral centroid.
 
+At the Live edge, Waveform receives fresh peaks more frequently when Time Range is one minute
+or less. Longer ranges, panned history and Snapshot continue to use the session history.
+
 **Orientation**, above Time Range, offers the same four time directions as Loudness, defaulting to
 Right to Left. Horizontal time uses stacked channel lanes with positive amplitude upward; vertical
 time uses side-by-side lanes with positive amplitude to the right. Channel order is preserved when

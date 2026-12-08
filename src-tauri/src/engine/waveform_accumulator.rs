@@ -15,6 +15,7 @@ pub(super) struct HistoryWaveform {
 pub(super) struct VisualWaveform {
   pub min: Vec<f32>,
   pub max: Vec<f32>,
+  pub sub_pairs: Vec<f32>,
 }
 
 /// Accumulates the two waveform windows consumed by Meter history and Visual history.
@@ -25,30 +26,81 @@ pub(super) struct WaveformAccumulator {
   channels: usize,
   history_min: Vec<f32>,
   history_max: Vec<f32>,
-  history_sub_pairs: Vec<f32>,
-  history_sub_index: usize,
-  history_sub_current: Vec<f32>,
+  history_sub: SubBlocks,
+  visual_sub: Option<SubBlocks>,
   visual_min: Vec<f32>,
   visual_max: Vec<f32>,
+}
+
+struct SubBlocks {
+  pairs: Vec<f32>,
+  current: Vec<f32>,
+  filled: usize,
+}
+
+impl SubBlocks {
+  fn new(channels: usize) -> Self {
+    let mut current = vec![0.0; channels * 2];
+    reset_pairs(&mut current);
+    Self {
+      pairs: Vec::new(),
+      current,
+      filled: 0,
+    }
+  }
+
+  fn push(&mut self, frame: &[f32]) {
+    for (pair, sample) in self.current.as_chunks_mut::<2>().0.iter_mut().zip(frame) {
+      pair[0] = pair[0].min(*sample);
+      pair[1] = pair[1].max(*sample);
+    }
+    self.filled += 1;
+    if self.filled == SUBBLOCK_SAMPLES {
+      self.finish_block();
+    }
+  }
+
+  fn finish_block(&mut self) {
+    self.pairs.extend_from_slice(&self.current);
+    reset_pairs(&mut self.current);
+    self.filled = 0;
+  }
+
+  fn reset(&mut self) {
+    self.pairs.clear();
+    self.filled = 0;
+    reset_pairs(&mut self.current);
+  }
+
+  fn take(&mut self) -> Vec<f32> {
+    if self.filled > 0 {
+      self.finish_block();
+    }
+    let mut pairs = std::mem::take(&mut self.pairs);
+    sanitize(&mut pairs);
+    pairs
+  }
 }
 
 impl WaveformAccumulator {
   pub(super) fn new(channels: u16) -> Self {
     let channels = channels.max(1) as usize;
-    let mut history_sub_current = vec![0.0; channels * 2];
-    reset_pairs(&mut history_sub_current);
     Self {
       channels,
       history_min: vec![f32::INFINITY; channels],
       history_max: vec![f32::NEG_INFINITY; channels],
-      history_sub_pairs: Vec::new(),
-      history_sub_index: 0,
-      history_sub_current,
+      history_sub: SubBlocks::new(channels),
+      visual_sub: Some(SubBlocks::new(channels)),
       visual_min: vec![f32::INFINITY; channels],
       visual_max: vec![f32::NEG_INFINITY; channels],
     }
   }
 
+  pub(super) fn disable_visual_detail(&mut self) {
+    self.visual_sub = None;
+  }
+
+  /// Runs on the metering worker after PCM leaves the capture ring.
   pub(super) fn push_interleaved(&mut self, interleaved: &[f32]) {
     for frame in interleaved.chunks_exact(self.channels) {
       for (channel, &sample) in frame.iter().enumerate() {
@@ -56,43 +108,19 @@ impl WaveformAccumulator {
         self.history_max[channel] = self.history_max[channel].max(sample);
         self.visual_min[channel] = self.visual_min[channel].min(sample);
         self.visual_max[channel] = self.visual_max[channel].max(sample);
-
-        let pair_index = channel * 2;
-        self.history_sub_current[pair_index] = self.history_sub_current[pair_index].min(sample);
-        self.history_sub_current[pair_index + 1] =
-          self.history_sub_current[pair_index + 1].max(sample);
       }
-
-      self.history_sub_index += 1;
-      if self.history_sub_index == SUBBLOCK_SAMPLES {
-        self
-          .history_sub_pairs
-          .extend_from_slice(&self.history_sub_current);
-        reset_pairs(&mut self.history_sub_current);
-        self.history_sub_index = 0;
+      self.history_sub.push(frame);
+      if let Some(visual_sub) = &mut self.visual_sub {
+        visual_sub.push(frame);
       }
     }
   }
 
   pub(super) fn take_history(&mut self) -> HistoryWaveform {
-    if self.history_sub_index > 0 {
-      self
-        .history_sub_pairs
-        .extend_from_slice(&self.history_sub_current);
-      reset_pairs(&mut self.history_sub_current);
-      self.history_sub_index = 0;
-    }
-
     let min = take_extrema(&mut self.history_min, f32::INFINITY);
     let max = take_extrema(&mut self.history_max, f32::NEG_INFINITY);
-    let stride = self.channels * 2;
-    let sub_count = self
-      .history_sub_pairs
-      .len()
-      .checked_div(stride)
-      .unwrap_or(0) as u32;
-    let mut sub_pairs = std::mem::take(&mut self.history_sub_pairs);
-    sanitize(&mut sub_pairs);
+    let sub_pairs = self.history_sub.take();
+    let sub_count = (sub_pairs.len() / (self.channels * 2)) as u32;
 
     HistoryWaveform {
       min,
@@ -106,15 +134,21 @@ impl WaveformAccumulator {
     VisualWaveform {
       min: take_extrema(&mut self.visual_min, f32::INFINITY),
       max: take_extrema(&mut self.visual_max, f32::NEG_INFINITY),
+      sub_pairs: self
+        .visual_sub
+        .as_mut()
+        .map(SubBlocks::take)
+        .unwrap_or_default(),
     }
   }
 
   pub(super) fn reset(&mut self) {
     self.history_min.fill(f32::INFINITY);
     self.history_max.fill(f32::NEG_INFINITY);
-    self.history_sub_pairs.clear();
-    self.history_sub_index = 0;
-    reset_pairs(&mut self.history_sub_current);
+    self.history_sub.reset();
+    if let Some(visual_sub) = &mut self.visual_sub {
+      visual_sub.reset();
+    }
     self.visual_min.fill(f32::INFINITY);
     self.visual_max.fill(f32::NEG_INFINITY);
   }
@@ -214,10 +248,35 @@ mod tests {
       accumulator.take_visual(),
       VisualWaveform {
         min: vec![-0.5],
-        max: vec![0.75]
+        max: vec![0.75],
+        sub_pairs: vec![-0.5, 0.75],
       }
     );
     assert_eq!(accumulator.take_visual().min, vec![0.0]);
+  }
+
+  #[test]
+  fn visual_sub_blocks_keep_peaks_across_meter_drains() {
+    let mut accumulator = WaveformAccumulator::new(1);
+    accumulator.push_interleaved(&vec![0.125; SUBBLOCK_SAMPLES - 1]);
+    accumulator.take_history();
+    accumulator.push_interleaved(&[-0.875, 0.75]);
+
+    assert_eq!(
+      accumulator.take_visual(),
+      VisualWaveform {
+        min: vec![-0.875],
+        max: vec![0.75],
+        sub_pairs: vec![-0.875, 0.125, 0.75, 0.75],
+      }
+    );
+    assert_eq!(accumulator.take_history().sub_pairs, vec![-0.875, 0.75]);
+    accumulator.disable_visual_detail();
+    accumulator.push_interleaved(&[-0.5, 0.5]);
+    let visual = accumulator.take_visual();
+    assert_eq!(visual.min, vec![-0.5]);
+    assert_eq!(visual.max, vec![0.5]);
+    assert!(visual.sub_pairs.is_empty());
   }
 
   /// Diagnostic only: report the shipping-profile CPU cost without turning machine timing into a

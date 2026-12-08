@@ -15,6 +15,7 @@ import { TimeAxisRail, timeAxisInteraction } from "./AxisRail.jsx";
 import { ChartCrosshair } from "./ChartCrosshair.jsx";
 import { getPeakMeterChannelLabels } from "../../math/peakMeterChannelLabels.js";
 import {
+  liveWaveformGrid,
   sliceWaveformSubHistory,
   sliceWaveformSubHistoryFromIndex,
 } from "../../math/waveformMath.js";
@@ -24,9 +25,10 @@ import { canvasCssScale, strokeCssWidth } from "../../lib/canvasCssScale.js";
 import { fitChannelLabelRail, measureChannelLabels } from "../../lib/channelLabelLayout.js";
 import { ChannelLabel, ChannelLabelProbes } from "./ChannelLabel.jsx";
 import { rowAt } from "../../lib/historyRow.js";
+import { LIVE_WAVEFORM_CONTOUR_MAX_SEC } from "../../lib/WaveformVisualHistorySlab.js";
 import { useCtrlHoverState } from "../../hooks/useCtrlHoverState";
 import { computeWaveformHoverPoint } from "../../math/hoverMath";
-import { HIST_SAMPLE_SEC } from "../../hooks/useLoudnessHistory.js";
+import { HIST_SAMPLE_SEC, VISUAL_HIST_SAMPLE_SEC } from "../../hooks/useLoudnessHistory.js";
 import { TimelineLatestEdgeHint } from "./TimelineLatestEdgeHint.jsx";
 import { TimelineSelectionEdgeHint } from "./TimelineSelectionEdgeHint.jsx";
 import { normalizePanelControls } from "../../lib/panelControls.js";
@@ -48,6 +50,7 @@ import { readCssNumber } from "../../theme/cssTokens.js";
 const WAVEFORM_AXIS_WIDTH_VAR = "--ui-chart-y-axis-rail-w";
 const WAVEFORM_CHART_LEFT = `calc(var(${WAVEFORM_AXIS_WIDTH_VAR}) + var(--ui-chart-axis-gap))`;
 const WAVEFORM_MAX_DEVICE_PIXEL_RATIO = 1;
+const EMPTY_WAVEFORM_HISTORY = Object.freeze([]);
 /**
  * @param {number} visibleSamples
  * @param {number} effectiveOffsetSamples
@@ -287,7 +290,7 @@ function WaveformPanelContent({
   const {
     histSourceList,
     sourceMode,
-    waveformHistoryIndex,
+    waveformHistoryIndex: meterWaveformIndex,
     visualWaveformHist,
     visibleSamples,
     effectiveOffsetSamples,
@@ -314,7 +317,17 @@ function WaveformPanelContent({
   // reported by the lanes. Every lane has the same box, hence the same width.
   const [canvasW, setCanvasW] = useState(0);
 
-  const waveformSourceList = histSourceList ?? [];
+  const liveContour =
+    sourceMode === "live" &&
+    selectedOffset < 0 &&
+    effectiveOffsetSamples === 0 &&
+    (visibleSamples ?? 0) * HIST_SAMPLE_SEC <= LIVE_WAVEFORM_CONTOUR_MAX_SEC
+      ? visualWaveformHist?.liveContour
+      : null;
+  const waveformSourceList = liveContour?.rows ?? histSourceList ?? EMPTY_WAVEFORM_HISTORY;
+  const waveformHistoryIndex = liveContour?.index ?? meterWaveformIndex;
+  const waveformSampleSec = liveContour ? VISUAL_HIST_SAMPLE_SEC : HIST_SAMPLE_SEC;
+  const waveformVisibleSamples = ((visibleSamples ?? 0) * HIST_SAMPLE_SEC) / waveformSampleSec;
   const effectiveChannels = channelCount >= 2 ? channelCount : Math.max(1, channelCount || 2);
   const labels = getPeakMeterChannelLabels(effectiveChannels, peakLabelContext ?? {});
   const labelsKey = JSON.stringify(labels);
@@ -361,35 +374,57 @@ function WaveformPanelContent({
     for (const probe of probes.querySelectorAll("span")) observer.observe(probe);
     return () => observer.disconnect();
   }, [showAxes, vertical, labelsKey, effectiveChannels]);
-  const waveformHistoryWindow = getWaveformHistoryWindowBounds(
-    waveformSourceList,
-    visibleSamples ?? 0,
-    effectiveOffsetSamples ?? 0
+  const newestContourTimestamp = liveContour
+    ? waveformSourceList.timestampAt(waveformSourceList.length - 1)
+    : null;
+  const grid = useMemo(
+    () =>
+      newestContourTimestamp !== null
+        ? liveWaveformGrid(waveformSourceList, waveformVisibleSamples, waveformSampleSec * 1000)
+        : null,
+    [newestContourTimestamp, waveformSourceList, waveformVisibleSamples, waveformSampleSec]
   );
+  const waveformHistoryWindow = grid
+    ? {
+        startIndex: grid.first,
+        endIndex: waveformSourceList.length - 1,
+        startRow: rowAt(waveformSourceList, grid.first),
+        endRow: rowAt(waveformSourceList, waveformSourceList.length - 1),
+        newestVisibleTimestampMs: newestContourTimestamp - waveformSampleSec * 500,
+      }
+    : getWaveformHistoryWindowBounds(
+        waveformSourceList,
+        waveformVisibleSamples,
+        effectiveOffsetSamples ?? 0
+      );
   const { mins, maxes, bucketCount, fracPhase, firstBucket, lastBucket } = useMemo(
     () =>
       waveformHistoryIndex
         ? sliceWaveformSubHistoryFromIndex(
             waveformSourceList,
             waveformHistoryIndex,
-            visibleSamples ?? 0,
+            waveformVisibleSamples,
             effectiveOffsetSamples ?? 0,
             effectiveChannels,
-            canvasW
+            canvasW,
+            grid ?? undefined
           )
         : sliceWaveformSubHistory(
             waveformSourceList,
-            visibleSamples ?? 0,
+            waveformVisibleSamples,
             effectiveOffsetSamples ?? 0,
             effectiveChannels,
-            canvasW
+            canvasW,
+            grid ?? undefined
           ),
     // The history ring mutates in place; its visible bounds intentionally invalidate this slice.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       waveformSourceList,
       waveformHistoryIndex,
-      visibleSamples,
+      grid,
+      waveformVisibleSamples,
+      waveformSampleSec,
       effectiveOffsetSamples,
       effectiveChannels,
       canvasW,
@@ -399,8 +434,7 @@ function WaveformPanelContent({
       waveformHistoryWindow.endRow?.timestampMs,
     ]
   );
-  // Only the two spectral overlays read these, and both default to off. Deriving them anyway means
-  // searching the visual ring on every tick for a result nothing looks at.
+  // When both overlays are off, skip searching the visual ring and keep the lane inputs stable.
   const spectralOverlaysOn = Boolean(controls.waveformFrequencyColor || controls.waveformCentroid);
   const spectralMetrics = useMemo(
     () =>
@@ -414,18 +448,19 @@ function WaveformPanelContent({
             effectiveChannels,
             {
               newestVisibleTimestampMs: waveformHistoryWindow.newestVisibleTimestampMs,
-              visibleSamples: visibleSamples ?? 0,
+              visibleSamples: waveformVisibleSamples,
               pixelWidth: canvasW,
               fracPhase,
-              waveformRows: waveformSourceList,
+              waveformRows: grid ? null : waveformSourceList,
               effectiveOffsetSamples: effectiveOffsetSamples ?? 0,
-              nominalIntervalMs: HIST_SAMPLE_SEC * 1000,
+              nominalIntervalMs: waveformSampleSec * 1000,
             }
           ),
     // The spectral history ring also mutates in place; its version invalidates the derived metrics.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       spectralOverlaysOn,
+      grid,
       visualWaveformHist,
       visualWaveformHist?.version,
       waveformHistoryWindow.startRow?.timestampMs,
@@ -433,7 +468,8 @@ function WaveformPanelContent({
       waveformHistoryWindow.newestVisibleTimestampMs,
       bucketCount,
       fracPhase,
-      visibleSamples,
+      waveformVisibleSamples,
+      waveformSampleSec,
       canvasW,
       effectiveChannels,
       effectiveOffsetSamples,

@@ -301,6 +301,9 @@ pub struct VisualHistEntry {
   pub waveform_min: Vec<f32>,
   /// Per-channel linear amplitude maximum over this ~40ms window.
   pub waveform_max: Vec<f32>,
+  /// Interleaved per-channel min/max for each PCM sub-block in this visual tick.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub waveform_sub_pairs: Vec<f32>,
   /// Per-channel dominant frequency in Hz. Zero means silence or no spectral estimate.
   pub dominant_frequency_hz: Vec<f32>,
   /// Per-channel power-weighted spectral centroid in Hz.

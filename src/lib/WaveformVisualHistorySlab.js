@@ -1,7 +1,13 @@
+import { LoudnessHistorySlab } from "./LoudnessHistorySlab.js";
+import { WaveformHistoryIndex } from "../math/waveformHistoryIndex.js";
 import { VISUAL_HISTORY_CHUNK_ROWS } from "./historyChunkConfig.js";
 import { ChunkedHistorySlab, FrozenChunkedHistory, baseChunk } from "./ChunkedHistorySlab.js";
 
 export const SPATIAL_BAND_COUNT = 30;
+// Cover the default Live viewport at 25 Hz, including the row crossing its left edge.
+// The long meter history still carries sub-blocks for older viewports and Snapshot.
+export const LIVE_WAVEFORM_CONTOUR_MAX_SEC = 60;
+const LIVE_WAVEFORM_CONTOUR_ROWS = LIVE_WAVEFORM_CONTOUR_MAX_SEC * 25 + 2;
 
 const FIELDS = [
   "waveformMin",
@@ -80,6 +86,12 @@ export class WaveformVisualHistorySlab extends ChunkedHistorySlab {
     }
     super(capacity, schema(channelCount));
     this._channelCount = channelCount;
+    this.liveContour = null;
+  }
+
+  clear() {
+    super.clear();
+    this.liveContour = null;
   }
 
   get channelCount() {
@@ -87,6 +99,17 @@ export class WaveformVisualHistorySlab extends ChunkedHistorySlab {
   }
 
   push(value) {
+    if (value?.waveformSubPairs?.length) {
+      if (!this.liveContour) {
+        const capacity = Math.min(LIVE_WAVEFORM_CONTOUR_ROWS, this.capacity);
+        this.liveContour = {
+          rows: new LoudnessHistorySlab(capacity),
+          index: new WaveformHistoryIndex(capacity),
+        };
+      }
+      this.liveContour.rows.push(value);
+      this.liveContour.index.append(value);
+    }
     this.appendRow(value?.timestampMs, (chunk, row) => {
       const first = row * this._channelCount;
       const bands = value?.spatialBands;

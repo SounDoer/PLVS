@@ -110,6 +110,7 @@
  * @property {number} timestampMs
  * @property {number[]} waveformMin
  * @property {number[]} waveformMax
+ * @property {Float32Array|number[]} [waveformSubPairs] Live PCM sub-blocks in channel min/max order
  * @property {number[]} dominantFrequencyHz
  * @property {number[]} spectralCentroidHz
  * @property {number[]} tonality

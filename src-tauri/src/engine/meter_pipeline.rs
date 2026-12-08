@@ -397,6 +397,7 @@ impl MeterPipeline {
     duration_ms: Option<u64>,
   ) -> Self {
     let mut pipeline = Self::new(sample_rate, channels);
+    pipeline.waveform.disable_visual_detail();
     pipeline.loudness.enable_file_locations(channels);
     let cadence = |base_ms: u64, max_rows: u64| {
       duration_ms
@@ -1197,6 +1198,7 @@ impl MeterPipeline {
           timestamp_ms: emit_timestamp_ms,
           waveform_min: waveform.min,
           waveform_max: waveform.max,
+          waveform_sub_pairs: waveform.sub_pairs,
           spatial_bands: Vec::new(),
           dominant_frequency_hz: Vec::new(),
           spectral_centroid_hz: Vec::new(),
@@ -1266,6 +1268,7 @@ impl MeterPipeline {
             timestamp_ms: checkpoint.timestamp_ms,
             waveform_min: checkpoint.waveform.min,
             waveform_max: checkpoint.waveform.max,
+            waveform_sub_pairs: checkpoint.waveform.sub_pairs,
             spatial_bands: checkpoint.spatial_bands,
             dominant_frequency_hz: Vec::new(),
             spectral_centroid_hz: Vec::new(),

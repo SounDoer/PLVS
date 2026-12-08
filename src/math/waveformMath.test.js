@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { sliceWaveformSubHistory, sliceWaveformSubHistoryFromIndex } from "./waveformMath.js";
+import {
+  liveWaveformGrid,
+  sliceWaveformSubHistory,
+  sliceWaveformSubHistoryFromIndex,
+} from "./waveformMath.js";
 import { WaveformHistoryIndex } from "./waveformHistoryIndex.js";
 import { LoudnessHistorySlab } from "../lib/LoudnessHistorySlab.js";
 
@@ -470,4 +474,42 @@ describe("waveform bucket anchoring", () => {
       expect(previous.bucketCount).toBeGreaterThan(0);
     });
   }
+});
+
+describe("Live waveform timestamp projection", () => {
+  function histories() {
+    const rows = new LoudnessHistorySlab(3);
+    const index = new WaveformHistoryIndex(3);
+    const timestamps = [25, 75, 120, 180];
+    for (const [i, timestampMs] of timestamps.entries()) {
+      const row = { ...spikeEntry(0.125, (i + 1) / 4, 2), timestampMs };
+      rows.push(row);
+      index.append(row);
+    }
+    return { rows, index };
+  }
+
+  it("keeps a measured time span after eviction and aligns the indexed whole-row buckets", () => {
+    const { rows, index } = histories();
+    const span = 4;
+    const grid = liveWaveformGrid(rows, span, 40);
+    expect(grid.startPosition).toBe(0.5);
+    expect(grid.endPosition).toBe(4.5);
+    const direct = sliceWaveformSubHistory(rows, span, 0, 1, 3, grid);
+    expect(sliceWaveformSubHistoryFromIndex(rows, index, span, 0, 1, 3, grid)).toMatchObject({
+      mins: direct.mins,
+      maxes: direct.maxes,
+      fracPhase: direct.fracPhase,
+    });
+  });
+
+  it("preserves a sub-block peak without expanding it to the whole visual tick", () => {
+    const { rows, index } = histories();
+    const span = 3;
+    const grid = liveWaveformGrid(rows, span, 40);
+    const result = sliceWaveformSubHistoryFromIndex(rows, index, span, 0, 1, 32, grid);
+    expect(result.maxes[0]).toContain(1);
+    expect(result.maxes[0]).toContain(0.125);
+    expect(result.maxes[0].filter((peak) => peak === 1).length).toBeLessThan(5);
+  });
 });

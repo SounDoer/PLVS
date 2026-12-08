@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { WaveformVisualHistorySlab } from "./WaveformVisualHistorySlab.js";
+import {
+  LIVE_WAVEFORM_CONTOUR_MAX_SEC,
+  WaveformVisualHistorySlab,
+} from "./WaveformVisualHistorySlab.js";
 import { VISUAL_HISTORY_CHUNK_ROWS } from "./historyChunkConfig.js";
 
 function row(value, timestampMs = value) {
@@ -41,6 +44,30 @@ describe("WaveformVisualHistorySlab", () => {
     expect(slab.chunkAt(0).chunk.spatialBands).toBeUndefined();
     expect(frozen.rowAt(0).spatialBands).toBeUndefined();
     expect(frozen.rowAt(1).spatialBands[13]).toBe(218);
+  });
+
+  it("bounds live contour rows and clears their index without shortening visual history", () => {
+    const visualCapacity = 2 * VISUAL_HISTORY_CHUNK_ROWS;
+    const slab = new WaveformVisualHistorySlab(visualCapacity, 2);
+    const detail = { ...row(1), waveformSubPairs: [-1, 1, -0.5, 0.5] };
+    const liveCapacity = LIVE_WAVEFORM_CONTOUR_MAX_SEC * 25 + 2;
+    slab.push(row(0));
+    expect(slab.liveContour).toBeNull();
+
+    for (let index = 1; index <= visualCapacity; index++) {
+      slab.push({ ...detail, timestampMs: index * 40 });
+    }
+    const { rows, index } = slab.liveContour;
+    expect(slab.length).toBe(visualCapacity);
+    expect(rows.length).toBe(liveCapacity);
+    expect(rows.retainedStartSequence).toBe(index.retainedStartSequence);
+    expect(rows.rowAt(rows.length - 1).waveformSubCount).toBe(1);
+    expect(slab.freeze().rowAt(0).timestampMs).toBe(40);
+    slab.clear();
+    expect(slab.liveContour).toBeNull();
+    slab.push({ ...detail, timestampMs: 40 });
+    expect(slab.liveContour.index.retainedStartSequence).toBe(0);
+    expect(slab.liveContour.rows.length).toBe(1);
   });
 
   it("shares sealed chunks and copies only the active chunk on freeze", () => {

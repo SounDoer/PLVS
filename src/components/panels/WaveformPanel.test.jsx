@@ -600,7 +600,15 @@ describe("WaveformPanel", () => {
       channelCount: 2,
     });
 
-    expect(sliceWaveformSubHistoryFromIndexMock).toHaveBeenCalledWith(history, index, 1, 0, 2, 0);
+    expect(sliceWaveformSubHistoryFromIndexMock).toHaveBeenCalledWith(
+      history,
+      index,
+      1,
+      0,
+      2,
+      0,
+      undefined
+    );
     expect(sliceWaveformSubHistoryMock).not.toHaveBeenCalled();
 
     rerender(
@@ -611,7 +619,7 @@ describe("WaveformPanel", () => {
         channelCount: 2,
       })
     );
-    expect(sliceWaveformSubHistoryMock).toHaveBeenCalledWith(history, 1, 0, 2, 0);
+    expect(sliceWaveformSubHistoryMock).toHaveBeenCalledWith(history, 1, 0, 2, 0, undefined);
   });
 
   it("sizes buckets to the lane canvas's own backing width", () => {
@@ -624,7 +632,7 @@ describe("WaveformPanel", () => {
 
     renderPanel({ histSourceList: [], visibleSamples: 1, channelCount: 2 });
 
-    expect(sliceWaveformSubHistoryMock).toHaveBeenLastCalledWith([], 1, 0, 2, 333);
+    expect(sliceWaveformSubHistoryMock).toHaveBeenLastCalledWith([], 1, 0, 2, 333, undefined);
   });
 
   it("does not touch the spectral ring while both overlays are off", () => {

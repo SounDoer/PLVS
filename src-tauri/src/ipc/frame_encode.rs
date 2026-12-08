@@ -54,6 +54,8 @@ struct WireVisualHistEntry<'a> {
   waveform_min: &'a [f32],
   waveform_max: &'a [f32],
   #[serde(skip_serializing_if = "Option::is_none")]
+  waveform_sub_pairs: Option<BinRef>,
+  #[serde(skip_serializing_if = "Option::is_none")]
   spatial_bands: Option<BinRef>,
   dominant_frequency_hz: &'a [f32],
   spectral_centroid_hz: &'a [f32],
@@ -145,6 +147,8 @@ fn wire_visual_entry<'a>(
     timestamp_ms: entry.timestamp_ms,
     waveform_min: &entry.waveform_min,
     waveform_max: &entry.waveform_max,
+    waveform_sub_pairs: (!entry.waveform_sub_pairs.is_empty())
+      .then(|| wire.push(WireSection::F32(&entry.waveform_sub_pairs))),
     spatial_bands: (!entry.spatial_bands.is_empty())
       .then(|| wire.push(WireSection::U8(&entry.spatial_bands))),
     dominant_frequency_hz: &entry.dominant_frequency_hz,
@@ -364,6 +368,7 @@ mod tests {
   fn visual_ticks_and_batches_both_move_their_rows_off_the_json_side() {
     let mut frame = frame_with_spectrum();
     let mut entry = VisualHistEntry {
+      waveform_sub_pairs: vec![-0.5, 0.5],
       timestamp_ms: 40,
       waveform_min: vec![-0.5],
       waveform_max: vec![0.5],
@@ -385,6 +390,7 @@ mod tests {
       },
     );
     frame.visual_hist_tick = Some(entry.clone());
+    entry.waveform_sub_pairs.clear();
     frame.visual_hist_batch = vec![entry];
 
     let message = encode_audio_frame(&frame).unwrap();
@@ -392,6 +398,14 @@ mod tests {
     assert_eq!(envelope["visualHistTick"]["spatialBands"]["dtype"], "u8");
     assert_eq!(envelope["visualHistBatch"][0]["spatialBands"]["len"], 3);
     assert!(message.ends_with(&[1, 127, 255]));
+    assert_eq!(
+      envelope["visualHistTick"]["waveformSubPairs"]["dtype"],
+      "f32"
+    );
+    assert_eq!(envelope["visualHistTick"]["waveformSubPairs"]["len"], 2);
+    assert!(envelope["visualHistBatch"][0]
+      .get("waveformSubPairs")
+      .is_none());
 
     assert_eq!(
       envelope["visualHistTick"]["spectrumByKey"]["spectrum:a"]["smoothDb"]["len"],
@@ -466,6 +480,7 @@ mod tests {
   fn stereo_map_visual_rows_move_too() {
     let mut frame = frame_with_spectrum();
     let mut entry = VisualHistEntry {
+      waveform_sub_pairs: Vec::new(),
       timestamp_ms: 40,
       waveform_min: vec![-0.5],
       waveform_max: vec![0.5],
@@ -554,6 +569,7 @@ mod tests {
     );
 
     let mut entry = VisualHistEntry {
+      waveform_sub_pairs: Vec::new(),
       timestamp_ms: 40,
       waveform_min: vec![-0.5, -0.5],
       waveform_max: vec![0.5, 0.5],
@@ -680,6 +696,7 @@ mod tests {
   fn the_visual_entry_names_every_field_its_payload_serializes() {
     let mut frame = frame_with_spectrum();
     frame.visual_hist_tick = Some(VisualHistEntry {
+      waveform_sub_pairs: Vec::new(),
       timestamp_ms: 40,
       waveform_min: vec![-0.5],
       waveform_max: vec![0.5],
