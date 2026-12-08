@@ -16,6 +16,11 @@ import {
 } from "../../config/scales";
 import { getPeakChannels } from "../../math/peakChannelMath";
 import { fmtMetric } from "../../math/formatMath";
+import {
+  levelMeterAxisValue,
+  levelMeterChannelReadouts,
+  readLevelMeterChoices,
+} from "../../lib/levelMeterReadouts.js";
 import { normalizePanelControls } from "../../lib/panelControls.js";
 import { useAxisInteraction } from "../../hooks/useAxisInteraction";
 import {
@@ -364,7 +369,7 @@ function levelMeterAxisTicks(ticks, yRange, marker, metrics, reversed, fit) {
  *   probeRef: import("react").Ref<HTMLSpanElement>,
  *   loudnessStatus?: string,
  *   onReset?: (...args: any[]) => any,
- *   resetLabel?: string,
+ *   tooltip?: string,
  * }} props
  */
 function AxisValueMarker({
@@ -377,10 +382,10 @@ function AxisValueMarker({
   probeRef,
   loudnessStatus,
   onReset,
-  resetLabel,
+  tooltip,
 }) {
   const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
-    tip: onReset && fit?.size !== "hidden" ? resetLabel : undefined,
+    tip: fit?.size !== "hidden" ? tooltip : undefined,
     side: "bottom",
   });
   const placement = axisMarkerPlacement(value, yRange, reversed);
@@ -416,9 +421,13 @@ function AxisValueMarker({
           {...{ [dataAttribute]: "" }}
           data-level-marker-size={fit?.size ?? "display"}
           data-loudness-status={loudnessStatus}
-          ref={onReset ? anchorRef : undefined}
+          ref={tooltip ? anchorRef : undefined}
+          role={onReset ? "button" : undefined}
+          tabIndex={onReset ? 0 : undefined}
+          aria-label={tooltip}
           className={cn(
-            onReset && "pointer-events-auto cursor-pointer",
+            tooltip && "pointer-events-auto",
+            onReset && "cursor-pointer",
             "absolute right-0 z-10 text-right text-primary",
             fit?.size === "axis" ? LEVEL_MARKER_AXIS : LEVEL_MARKER_DISPLAY,
             LEVEL_MARKER_TEXT,
@@ -436,11 +445,18 @@ function AxisValueMarker({
                 }
               : undefined
           }
-          onMouseEnter={onReset ? showTip : undefined}
-          onMouseLeave={onReset ? hideTip : undefined}
+          onKeyDown={(event) => {
+            if (onReset && (event.key === "Enter" || event.key === " ")) {
+              event.preventDefault();
+              event.stopPropagation();
+              onReset(event);
+            }
+          }}
+          onMouseEnter={tooltip ? showTip : undefined}
+          onMouseLeave={tooltip ? hideTip : undefined}
         >
           <LevelMarkerLabel {...label} />
-          {onReset ? tipNode : null}
+          {tipNode}
         </span>
       )}
     </span>
@@ -461,20 +477,21 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     [panelControls]
   );
   const levelMeterMode = normalizedPanelControls.levelMeterMode;
-  const showPlaybackMax = normalizedPanelControls.levelMeterPlaybackMax;
-  const showLevelValueMarker = normalizedPanelControls.levelMeterValueMarker;
-  const showTpMaxMarkerSetting = normalizedPanelControls.levelMeterTpMaxMarker;
+  const { readout, axisMarker } = readLevelMeterChoices(normalizedPanelControls);
+  const showPlaybackMax = readout === "playbackMax";
+  const truePeakMarker =
+    axisMarker === "truePeakMax" || (axisMarker === "readout" && readout === "truePeakMax");
   const modeMeta = LEVEL_MODE_META[levelMeterMode] ?? LEVEL_MODE_META.peak;
   const isPeak = levelMeterMode === "peak";
   const isRms = levelMeterMode === "rms";
   const isPeakFamily = isPeak || isRms;
-  // The Reset TP Max command follows the marker setting, including layouts that hide its label.
   usePanelGestures({
-    resetTruePeakMax: isPeak && showTpMaxMarkerSetting && onResetTpMax ? onResetTpMax : null,
+    resetTruePeakMax: truePeakMarker ? onResetTpMax : null,
   });
-  const onResetTpMaxClick = onResetTpMax
-    ? () => void Promise.resolve(onResetTpMax()).catch(() => {})
-    : null;
+  const onResetTpMaxClick =
+    truePeakMarker && onResetTpMax
+      ? () => void Promise.resolve(onResetTpMax()).catch(() => {})
+      : null;
   // Peak-family modes keep their own dBFS range; the loudness-family modes (M/ST) share the
   // LoudnessPanel's LUFS Y range so zooming one rescales the other.
   const modeDefaults = isPeakFamily
@@ -549,11 +566,39 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     maxWidth: `max(0px, calc(100cqw - ${verticalNames.length}px - var(--ui-chart-axis-gap)))`,
   };
   const channelValues = useMemo(() => channels.map((channel) => channel.valueDb), [channels]);
-  const rmsPlaybackMaxValues = useLevelMeterPlaybackMaxChannels({
-    enabled: isRms && showPlaybackMax,
+  const channelPlaybackMax = useLevelMeterPlaybackMaxChannels({
+    enabled: isPeakFamily && showPlaybackMax,
     mode: levelMeterMode,
     values: channelValues,
   });
+
+  const readoutValue = showPlaybackMax ? playbackMaxValue : liveLevelValue;
+  const readings = isPeakFamily
+    ? levelMeterChannelReadouts(
+        readout,
+        channels,
+        channelPlaybackMax,
+        displayAudio?.truePeakMaxByChannel
+      )
+    : [readoutValue];
+  const markerValue = levelMeterAxisValue(
+    axisMarker,
+    readout,
+    readings,
+    hasTpMaxValue ? displayAudio?.tpMax : undefined
+  );
+  const markerStatus =
+    truePeakMarker || !isPeakFamily
+      ? levelMeterMarkerStatus(
+          loudnessProfileDocument,
+          truePeakMarker ? "truePeak" : levelMeterMode,
+          markerValue
+        )
+      : undefined;
+  const markerUsesProfile = profileActive && (truePeakMarker || !isPeakFamily);
+  const markerTooltip = truePeakMarker
+    ? `True Peak Max: ${formatLevelValue(markerValue)} dBTP${onResetTpMaxClick ? " · Click to reset" : ""}`
+    : undefined;
 
   if (horizontal)
     return (
@@ -561,38 +606,28 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
         {...{
           showAxes,
           className,
-          displayAudio,
-          hasTpMaxValue,
           onResetTpMax: onResetTpMaxClick,
           normalizedPanelControls,
           onPanelControlsChange,
           channels,
-          rmsPlaybackMaxValues,
-          playbackMaxValue,
+          readings,
+          markerValue,
+          markerStatus,
+          markerUsesProfile,
+          markerTooltip,
+          truePeakMarker,
           liveLevelValue,
           modeMeta,
-          isPeak,
-          isRms,
           isPeakFamily,
           levelMeterYRange,
           modeDefaults,
           fillBackground,
-          loudnessProfileDocument,
-          profileActive,
         }}
       />
     );
 
   if (!isPeakFamily) {
-    const readoutValue = showPlaybackMax ? playbackMaxValue : liveLevelValue;
-    const showMarker = showLevelValueMarker && Number.isFinite(readoutValue);
-    // The metric's own rules as its Stats row judges them, plus its Max ceilings as the bar colour
-    // at the marker does -- see levelMeterMarkerStatus.
-    const markerStatus = levelMeterMarkerStatus(
-      loudnessProfileDocument,
-      levelMeterMode,
-      readoutValue
-    );
+    const showMarker = Number.isFinite(markerValue);
     const yAxisWidthClass = showMarker
       ? LEVEL_METER_Y_AXIS_WITH_MARKER
       : showAxes
@@ -698,21 +733,9 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     );
   }
 
-  const showTpMaxMarker = isPeak && showTpMaxMarkerSetting && hasTpMaxValue;
-  // The marker follows the active Loudness Profile rather than holding a second opinion about
-  // what counts as too hot. Evaluating through the shared rule engine is what keeps the two
-  // from drifting; with no profile there is no limit, so the readout keeps its accent colour.
-  const tpMaxStatus = levelMeterMarkerStatus(
-    loudnessProfileDocument,
-    "truePeak",
-    displayAudio?.tpMax
-  );
+  const showMarker = Number.isFinite(markerValue);
   const peakYAxisWidthClass =
-    isPeak && showTpMaxMarkerSetting
-      ? LEVEL_METER_Y_AXIS_WITH_MARKER
-      : showAxes
-        ? W_PEAK_TICKS
-        : "w-0";
+    axisMarker !== "off" ? LEVEL_METER_Y_AXIS_WITH_MARKER : showAxes ? W_PEAK_TICKS : "w-0";
   const channelGap = verticalLayout.fit
     ? `${verticalLayout.fit.gap}px`
     : "var(--ui-chart-axis-gap)";
@@ -728,10 +751,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
       <div className="flex min-h-0 flex-1 flex-col gap-0">
         <div
           data-level-meter-grid
-          className={cn(
-            LEVEL_METER_GRID,
-            !showAxes && !(isPeak && showTpMaxMarkerSetting) && "gap-x-0"
-          )}
+          className={cn(LEVEL_METER_GRID, !showAxes && axisMarker === "off" && "gap-x-0")}
         >
           <AxisRail
             axis="y"
@@ -750,8 +770,8 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
                 ? levelMeterAxisTicks(
                     levelMeterTicks,
                     levelMeterYRange,
-                    showTpMaxMarker
-                      ? axisMarkerPlacement(displayAudio?.tpMax, levelMeterYRange, reversed)
+                    showMarker
+                      ? axisMarkerPlacement(markerValue, levelMeterYRange, reversed)
                       : null,
                     levelMeterTrackMetrics,
                     reversed,
@@ -760,18 +780,18 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
                 : []
             }
           >
-            {showTpMaxMarker ? (
+            {showMarker ? (
               <AxisValueMarker
                 reversed={reversed}
-                value={displayAudio?.tpMax}
+                value={markerValue}
                 yRange={levelMeterYRange}
                 fit={verticalMarkerFit}
                 probeRef={verticalMarkerProbe}
-                dataAttribute="data-level-tp-max-marker"
-                className={loudnessMeterMarkerClass(tpMaxStatus, profileActive)}
-                loudnessStatus={profileActive ? (tpMaxStatus ?? "neutral") : "off"}
+                dataAttribute={truePeakMarker ? "data-level-tp-max-marker" : undefined}
+                className={loudnessMeterMarkerClass(markerStatus, markerUsesProfile)}
+                loudnessStatus={markerUsesProfile ? (markerStatus ?? "neutral") : "off"}
                 onReset={onResetTpMaxClick}
-                resetLabel="Click to reset TP Max"
+                tooltip={markerTooltip}
               />
             ) : null}
           </AxisRail>
@@ -783,10 +803,6 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
             style={{ gridTemplateColumns: columns, columnGap: channelGap }}
           >
             {channels.map((c, idx) => {
-              const readoutValue =
-                isRms && showPlaybackMax && Number.isFinite(rmsPlaybackMaxValues[idx])
-                  ? rmsPlaybackMaxValues[idx]
-                  : c.valueDb;
               return (
                 <div key={`${idx}-${c.label}`} className="@container relative h-full min-h-0 p-0">
                   <div
@@ -803,7 +819,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
                   </div>
                   <LevelReadout
                     data-peak-value
-                    text={formatLevelValue(readoutValue)}
+                    text={formatLevelValue(readings[idx])}
                     align="justify-center"
                     className={reversed ? LEVEL_READOUT_END_REVERSED : LEVEL_READOUT_END}
                   />
@@ -839,24 +855,22 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
 function HorizontalLevelMeter({
   showAxes,
   className,
-  displayAudio,
-  hasTpMaxValue,
   onResetTpMax,
   normalizedPanelControls: controls,
   onPanelControlsChange,
   channels,
-  rmsPlaybackMaxValues,
-  playbackMaxValue,
+  readings,
+  markerValue: value,
+  markerStatus: status,
+  markerUsesProfile: profileActive,
+  markerTooltip,
+  truePeakMarker,
   liveLevelValue,
   modeMeta,
-  isPeak,
-  isRms,
   isPeakFamily,
   levelMeterYRange: range,
   modeDefaults,
   fillBackground,
-  loudnessProfileDocument,
-  profileActive,
 }) {
   const reversed = controls.levelMeterOrientation === "right-to-left";
   const axis = useAxisInteraction({
@@ -895,24 +909,16 @@ function HorizontalLevelMeter({
   const labelVisibility = channelFit?.visible;
   const showChannelNames = showAxes && (!labelVisibility || labelVisibility.some(Boolean));
   const channelGap = channelFit ? `${channelFit.gap}px` : "var(--ui-chart-axis-gap)";
-  const value = isPeak
-    ? displayAudio?.tpMax
-    : controls.levelMeterPlaybackMax
-      ? playbackMaxValue
-      : liveLevelValue;
-  const marker = isPeak
-    ? controls.levelMeterTpMaxMarker && hasTpMaxValue
-    : !isRms && controls.levelMeterValueMarker;
-  const placement = marker ? axisMarkerPlacement(value, range) : null;
-  const status = levelMeterMarkerStatus(
-    loudnessProfileDocument,
-    isPeak ? "truePeak" : controls.levelMeterMode,
-    value
-  );
+  const placement = axisMarkerPlacement(value, range);
   const { probeRef, fit } = useLevelMarkerFit(HORIZONTAL_MARKER_EDGE_PX, true);
   const markerVisible = placement && fit?.size !== "hidden";
+  // Legacy horizontal loudness panels displayed both numbers. Preserve that for old presets.
+  const replacesReadout =
+    !isPeakFamily &&
+    markerVisible &&
+    controls.levelMeterAxisMarkerByMode[controls.levelMeterMode] === "readout";
   const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
-    tip: isPeak && markerVisible && onResetTpMax ? "Click to reset TP Max" : undefined,
+    tip: markerVisible ? markerTooltip : undefined,
     side: "top",
   });
   const markerPercent = placement ? (reversed ? placement.frac : 1 - placement.frac) * 100 : 0;
@@ -974,23 +980,17 @@ function HorizontalLevelMeter({
                 fromTopFrac={(v) => rangedFromTopFrac(v, range.min, range.max)}
                 background={fillBackground}
               />
-              <div className="relative flex h-full items-center px-1">
-                <LevelReadout
-                  data-level-value
-                  size={channelFit?.readoutSize}
-                  align={reversed ? "justify-start" : "justify-end"}
-                  className="w-full"
-                  text={formatLevelValue(
-                    isRms &&
-                      controls.levelMeterPlaybackMax &&
-                      Number.isFinite(rmsPlaybackMaxValues[i])
-                      ? rmsPlaybackMaxValues[i]
-                      : !isPeakFamily && controls.levelMeterPlaybackMax
-                        ? playbackMaxValue
-                        : row.valueDb
-                  )}
-                />
-              </div>
+              {!replacesReadout && (
+                <div className="relative flex h-full items-center px-1">
+                  <LevelReadout
+                    data-level-value
+                    size={channelFit?.readoutSize}
+                    align={reversed ? "justify-start" : "justify-end"}
+                    className="w-full"
+                    text={formatLevelValue(readings[i])}
+                  />
+                </div>
+              )}
             </div>
           </Fragment>
         ))}
@@ -1007,24 +1007,26 @@ function HorizontalLevelMeter({
           <LevelMarkerProbes probeRef={probeRef} label={label} />
           {markerVisible && (
             <span
-              role={isPeak && onResetTpMax ? "button" : undefined}
-              tabIndex={isPeak && onResetTpMax ? 0 : undefined}
+              role={onResetTpMax ? "button" : undefined}
+              tabIndex={onResetTpMax ? 0 : undefined}
+              aria-label={markerTooltip}
               onKeyDown={(event) => {
-                if (isPeak && (event.key === "Enter" || event.key === " ")) {
+                if (onResetTpMax && (event.key === "Enter" || event.key === " ")) {
                   event.preventDefault();
                   onResetTpMax?.();
                 }
               }}
-              onClick={isPeak ? onResetTpMax : undefined}
+              onClick={onResetTpMax ?? undefined}
               ref={anchorRef}
-              onMouseEnter={isPeak ? showTip : undefined}
-              onMouseLeave={isPeak ? hideTip : undefined}
-              data-level-tp-max-marker={isPeak ? "" : undefined}
+              onMouseEnter={markerTooltip ? showTip : undefined}
+              onMouseLeave={markerTooltip ? hideTip : undefined}
+              data-level-tp-max-marker={truePeakMarker ? "" : undefined}
+              data-level-value-marker={!truePeakMarker ? "" : undefined}
               data-level-marker-size={fit?.size ?? "display"}
               data-loudness-status={profileActive ? (status ?? "neutral") : "off"}
               className={cn(
                 "absolute",
-                isPeak && onResetTpMax ? "cursor-pointer" : "cursor-default",
+                onResetTpMax ? "cursor-pointer" : "cursor-default",
                 fit?.size === "axis" ? LEVEL_MARKER_AXIS : LEVEL_MARKER_DISPLAY,
                 LEVEL_MARKER_TEXT,
                 loudnessMeterMarkerClass(status, profileActive)
@@ -1039,7 +1041,7 @@ function HorizontalLevelMeter({
               }}
             >
               <LevelMarkerLabel {...label} />
-              {isPeak ? tipNode : null}
+              {tipNode}
             </span>
           )}
         </div>

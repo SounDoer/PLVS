@@ -69,15 +69,6 @@ function dockControlSchema(panel, raw, context, includeCurrent = false) {
   );
   const base = buildPublicPanelControlSchema(panel.moduleId, normalized, context).properties;
   const extras = {
-    readout: {
-      type: "string",
-      title: "Readout",
-      description: "Value shown beside the meter.",
-      default: defaultControls.readout,
-      options:
-        normalized.levelMeterMode === "peak" ? ["live", "truePeakMax"] : ["live", "playbackMax"],
-      effective: true,
-    },
     linkFrequency: {
       type: "boolean",
       title: "Link Frequency",

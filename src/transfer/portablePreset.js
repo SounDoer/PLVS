@@ -112,6 +112,16 @@ function migrateLegacyDockContent(raw) {
   for (const panel of migrated.dock.panels) {
     if (!isPlainObject(panel?.controls)) continue;
     for (const key of LEGACY_DOCK_CONTROL_KEYS[panel.moduleId] ?? []) delete panel.controls[key];
+    if (panel.moduleId !== "levelMeter" || !Object.hasOwn(panel.controls, "readout")) continue;
+    const controls = panel.controls;
+    const peak = (controls.mode ?? "peak") === "peak";
+    const choices = peak ? ["live", "truePeakMax"] : ["live", "playbackMax"];
+    if (!choices.includes(controls.readout)) continue;
+    const field = peak ? "tpMaxMarker" : "playbackMax";
+    const enabled = controls.readout !== "live";
+    if (Object.hasOwn(controls, field) && controls[field] !== enabled) continue;
+    controls[field] = enabled;
+    delete controls.readout;
   }
   return migrated;
 }

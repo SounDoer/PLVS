@@ -641,99 +641,55 @@ describe("PanelSettingsContent", () => {
     );
   });
 
-  it("shows the TP Max switch and hides the value marker switch in Peak mode", () => {
-    const onPanelControlsChange = vi.fn();
-    render(
-      <PanelSettingsContent
-        activeTab="levelMeter"
-        panelControls={DEFAULT_PANEL_CONTROLS}
-        onPanelControlsChange={onPanelControlsChange}
-      />
-    );
+  it.each(["peak", "rms", "momentary", "shortTerm"])(
+    "starts %s with Live and Axis Marker Off and offers mode-specific choices",
+    (mode) => {
+      const onPanelControlsChange = vi.fn();
+      render(
+        <PanelSettingsContent
+          activeTab="levelMeter"
+          panelControls={{ ...DEFAULT_PANEL_CONTROLS, levelMeterMode: mode }}
+          onPanelControlsChange={onPanelControlsChange}
+        />
+      );
+      const readout = screen.getByRole("combobox", { name: "readout" });
+      const marker = screen.getByRole("combobox", { name: "axis marker" });
+      expect(readout.textContent).toBe("Live");
+      expect(marker.textContent).toBe("Off");
 
-    expect(screen.queryByText("Floating Value")).toBeNull();
-    expect(screen.queryByText("Playback Max")).toBeNull();
-    expect(screen.queryByRole("switch", { name: "level meter floating value" })).toBeNull();
-    expect(screen.queryByRole("switch", { name: "level meter playback max" })).toBeNull();
-    expect(screen.getByText("TP Max")).toBeTruthy();
-    const switchButton = screen.getByRole("switch", { name: "level meter TP Max" });
-    expect(/** @type {HTMLInputElement} */ (switchButton).checked).toBe(false);
+      fireEvent.click(readout);
+      expect(Boolean(screen.queryByRole("option", { name: "True Peak Max" }))).toBe(
+        mode === "peak"
+      );
+      fireEvent.click(screen.getByRole("option", { name: "Playback Max" }));
+      expect(onPanelControlsChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ levelMeterReadoutByMode: { [mode]: "playbackMax" } })
+      );
 
-    fireEvent.click(switchButton);
+      fireEvent.click(marker);
+      expect(Boolean(screen.queryByRole("option", { name: "TP Max" }))).toBe(mode === "peak");
+      fireEvent.click(screen.getByRole("option", { name: "Readout" }));
+      expect(onPanelControlsChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ levelMeterAxisMarkerByMode: { [mode]: "readout" } })
+      );
+    }
+  );
 
-    expect(onPanelControlsChange).toHaveBeenCalledWith({
-      ...DEFAULT_PANEL_CONTROLS,
-      levelMeterTpMaxMarker: true,
-    });
-  });
-
-  it("renders the Level Meter playback max and floating value switches for Momentary", () => {
-    const onPanelControlsChange = vi.fn();
-    render(
-      <PanelSettingsContent
-        activeTab="levelMeter"
-        panelControls={{ ...DEFAULT_PANEL_CONTROLS, levelMeterMode: "momentary" }}
-        onPanelControlsChange={onPanelControlsChange}
-      />
-    );
-
-    const playbackMaxLabel = screen.getByText("Playback Max");
-    const floatingValueLabel = screen.getByText("Floating Value");
-    fireEvent.mouseEnter(playbackMaxLabel);
-    expect(
-      screen.getByText("Show the latest playback max as the readout while the bar stays live.")
-    ).toBeTruthy();
-    fireEvent.mouseLeave(playbackMaxLabel);
-    expect(playbackMaxLabel.compareDocumentPosition(floatingValueLabel)).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING
-    );
-    expect(screen.getByText("Floating Value")).toBeTruthy();
-    expect(screen.queryByText("TP Max")).toBeNull();
-    const playbackMaxSwitch = screen.getByRole("switch", { name: "level meter playback max" });
-    expect(/** @type {HTMLInputElement} */ (playbackMaxSwitch).checked).toBe(false);
-    const switchButton = screen.getByRole("switch", { name: "level meter floating value" });
-    expect(/** @type {HTMLInputElement} */ (switchButton).checked).toBe(false);
-
-    fireEvent.click(playbackMaxSwitch);
-    expect(onPanelControlsChange).toHaveBeenCalledWith({
-      ...DEFAULT_PANEL_CONTROLS,
-      levelMeterMode: "momentary",
-      levelMeterPlaybackMax: true,
-    });
-
-    fireEvent.click(switchButton);
-
-    expect(onPanelControlsChange).toHaveBeenCalledWith({
-      ...DEFAULT_PANEL_CONTROLS,
-      levelMeterMode: "momentary",
-      levelMeterValueMarker: true,
-    });
-  });
-
-  it("renders RMS as a Peak-family mode with playback max but no floating value", () => {
-    const onPanelControlsChange = vi.fn();
+  it("renders RMS on the dBFS range", () => {
     render(
       <PanelSettingsContent
         activeTab="levelMeter"
         panelControls={{ ...DEFAULT_PANEL_CONTROLS, levelMeterMode: "rms" }}
-        onPanelControlsChange={onPanelControlsChange}
+        onPanelControlsChange={vi.fn()}
       />
     );
-
-    expect(screen.getByText("Playback Max")).toBeTruthy();
-    expect(screen.queryByText("Floating Value")).toBeNull();
-    expect(screen.queryByText("TP Max")).toBeNull();
-    expect(
-      /** @type {HTMLInputElement} */ (screen.getByLabelText("level meter range min")).value
-    ).toBe("-60");
-    expect(
-      /** @type {HTMLInputElement} */ (screen.getByLabelText("level meter range max")).value
-    ).toBe("3");
+    expect(screen.getByLabelText("level meter range min").getAttribute("value")).toBe("-60");
+    expect(screen.getByLabelText("level meter range max").getAttribute("value")).toBe("3");
   });
 
   // Same reason as the spectrogram's Time Range row: the range sits in the control table so its
   // position is an `ui.order`, not an accident of being rendered after the table's output.
-  it("sorts the Level Meter range after the mode-dependent switches", () => {
+  it("sorts the Level Meter range after the readout controls", () => {
     const { container } = render(
       <PanelSettingsContent
         activeTab="levelMeter"
@@ -743,8 +699,8 @@ describe("PanelSettingsContent", () => {
     );
     const text = container.textContent;
 
-    expect(text.indexOf("TP Max")).toBeGreaterThan(-1);
-    expect(text.indexOf("Level Range")).toBeGreaterThan(text.indexOf("TP Max"));
+    expect(text.indexOf("Axis Marker")).toBeGreaterThan(-1);
+    expect(text.indexOf("Level Range")).toBeGreaterThan(text.indexOf("Axis Marker"));
   });
 
   it("commits the RMS range to the level keys the Level Meter panel reads", () => {
@@ -1948,7 +1904,7 @@ describe("PanelSettingsContent", () => {
       />
     );
 
-    fireEvent.mouseEnter(screen.getByText("Playback Max"));
+    fireEvent.mouseEnter(screen.getByText("Readout"));
     const tip = screen.getByRole("tooltip");
     expect(view.container.contains(tip)).toBe(false);
   });

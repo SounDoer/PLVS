@@ -100,7 +100,7 @@ export function createLiveMeasurementOwner({ now = () => Date.now() } = {}) {
       if (!latest) return;
       latest = Object.freeze({
         ...latest,
-        audio: Object.freeze({ ...latest.audio, tpMax: -Infinity }),
+        audio: Object.freeze({ ...latest.audio, tpMax: -Infinity, truePeakMaxByChannel: [] }),
       });
       publish();
     },

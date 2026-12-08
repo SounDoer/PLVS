@@ -415,6 +415,56 @@ describe("LevelMeterPanel", () => {
     );
   });
 
+  it("holds each Peak channel separately and keeps the bars live", () => {
+    const panelControls = {
+      levelMeterMode: "peak",
+      levelMeterReadoutByMode: { peak: "playbackMax" },
+      levelMeterAxisMarkerByMode: { peak: "readout" },
+    };
+    const { container, rerender } = renderPanel({
+      panelControls,
+      displayAudio: { peakDb: [-4, -8] },
+    });
+    rerender(panel({ panelControls, displayAudio: { peakDb: [-10, -6] } }));
+
+    expect(
+      [...container.querySelectorAll("[data-peak-value]")].map((node) => node.textContent)
+    ).toEqual(["-4.0", "-6.0"]);
+    expect(
+      [...container.querySelectorAll("[data-level-meter-bar-fill]")].map((node) =>
+        node.getAttribute("data-level-meter-fill-value")
+      )
+    ).toEqual(["-10.0", "-6.0"]);
+    expect(container.querySelector("[data-level-value-marker]")?.textContent).toBe("-4.0");
+  });
+
+  it.each(["bottom-to-top", "left-to-right"])(
+    "shows per-channel True Peak Max and an independent all-channel marker for %s",
+    (levelMeterOrientation) => {
+      const onResetTpMax = vi.fn();
+      const { container } = renderPanel({
+        panelControls: {
+          levelMeterMode: "peak",
+          levelMeterOrientation,
+          levelMeterReadoutByMode: { peak: "truePeakMax" },
+          levelMeterAxisMarkerByMode: { peak: "truePeakMax" },
+        },
+        displayAudio: { peakDb: [-10, -12], truePeakMaxByChannel: [-2, -1], tpMax: -1 },
+        onResetTpMax,
+      });
+      expect(
+        [...container.querySelectorAll("[data-peak-value], [data-level-value]")].map(
+          (node) => node.textContent
+        )
+      ).toEqual(["-2.0", "-1.0"]);
+      const marker = container.querySelector("[data-level-tp-max-marker]");
+      expect(marker?.textContent).toBe("-1.0");
+      expect(marker?.getAttribute("aria-label")).toContain("dBTP");
+      fireEvent.click(marker);
+      expect(onResetTpMax).toHaveBeenCalledOnce();
+    }
+  );
+
   it("uses per-channel RMS playback max readouts while keeping live bar values", async () => {
     const controls = {
       levelMeterMode: "rms",

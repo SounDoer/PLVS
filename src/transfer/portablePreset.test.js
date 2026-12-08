@@ -311,7 +311,7 @@ describe("Portable Preset", () => {
           moduleId: "levelMeter",
           title: "Peaks",
           preferredWidthCssPx: 180,
-          controls: { readout: "truePeakMax", tpMaxMarker: true },
+          controls: { tpMaxMarker: true },
         },
       ],
     });
@@ -324,6 +324,28 @@ describe("Portable Preset", () => {
       height: 84,
     });
     expect(stored.dock.panelOrder).toHaveLength(1);
+
+    const legacy = structuredClone(portable);
+    legacy.dock.panels[0].controls = { readout: "truePeakMax" };
+    const migrated = portableToStoredPreset(legacy, "legacy");
+    expect(migrated.dock.controlsByPanelId[migrated.dock.panelOrder[0]]).toMatchObject({
+      levelMeterTpMaxMarker: true,
+      levelMeterReadoutByMode: {},
+      levelMeterAxisMarkerByMode: {},
+    });
+
+    const modern = structuredClone(portable);
+    const choices = {
+      readoutByMode: { peak: "truePeakMax", rms: "playbackMax" },
+      axisMarkerByMode: { peak: "truePeakMax", rms: "readout" },
+    };
+    modern.dock.panels[0].controls = choices;
+    const modernStored = portableToStoredPreset(modern, "modern");
+    expect(presetToPortable(modernStored)).toMatchObject({
+      formatVersion: 1,
+      semanticsVersion: 1,
+      dock: { panels: [{ controls: choices }] },
+    });
   });
 
   describe("Dock Above Full Screen", () => {

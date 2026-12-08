@@ -7,9 +7,6 @@ import {
 } from "../lib/panelControls.js";
 import { STATS_CANONICAL_ORDER } from "../lib/statsCatalog.js";
 
-/// Legacy persisted readouts and the Agent Control compatibility alias. The UI now uses the
-/// normal panel's independent Max/marker switches; old values migrate to those shared controls.
-const LEVEL_READOUTS = new Set(["live", "truePeakMax", "playbackMax"]);
 const DOCK_MODULE_ID_BY_PANEL_MODULE_ID = Object.freeze({
   levelMeter: "level",
   loudness: "loudness",
@@ -35,6 +32,8 @@ const DOCK_MODULE_CONTROL_KEYS = Object.freeze(
       "levelMeterPlaybackMax",
       "levelMeterValueMarker",
       "levelMeterTpMaxMarker",
+      "levelMeterReadoutByMode",
+      "levelMeterAxisMarkerByMode",
       "levelMeterYMinDb",
       "levelMeterYMaxDb",
       "loudnessYMinDb",
@@ -221,7 +220,7 @@ export function dockSettingsRows(moduleId) {
 
 /// Controls the strip has and the panels do not, so they have no row to read.
 const DOCK_ONLY_DEFAULTS = Object.freeze({
-  level: Object.freeze({ readout: "live", showLabels: true }),
+  level: Object.freeze({ showLabels: true }),
 });
 
 /**
@@ -294,22 +293,13 @@ export function normalizeDockStatsOrder(raw) {
   return normalizePanelControlValue("statsOrder", raw);
 }
 
-/// The Dock's readout selector is coupled to the meter mode: two of its three states only exist
-/// for one mode each, so a stored pairing that no longer applies falls back to the live readout.
-function normalizeDockLevelReadout(raw, mode, fallback) {
-  const legacy = raw?.readout === "peak" ? "live" : raw?.readout;
-  const readout = LEVEL_READOUTS.has(legacy) ? legacy : fallback;
-  if (mode === "peak" && readout === "playbackMax") return "live";
-  if (mode !== "peak" && readout === "truePeakMax") return "live";
-  return readout;
-}
-
 /**
  * @param {string} moduleId
  */
 function withPanelKeys(moduleId, raw) {
   const source = { ...raw };
   if (moduleId === "level") {
+    // Saved Dock controls may still use the old readout field.
     source.levelMeterTpMaxMarker ??= raw?.readout === "truePeakMax";
     source.levelMeterPlaybackMax ??= raw?.readout === "playbackMax";
     source.levelMeterValueMarker ??= raw?.readout === "playbackMax";
@@ -328,7 +318,7 @@ function withPanelKeys(moduleId, raw) {
  * has.
  * @template {DockModuleId} M
  * @typedef {Pick<PanelControls, (typeof DOCK_MODULE_CONTROL_KEYS)[M][number]> &
- *   (M extends "level" ? { readout: string, showLabels: boolean } : {}) &
+ *   (M extends "level" ? { showLabels: boolean } : {}) &
  *   {}} DockModuleControls
  */
 
@@ -383,7 +373,6 @@ export function normalizeDockModuleControls(moduleId, raw) {
     controls[key] = tighten ? tighten(repaired[key], defaults[key]) : repaired[key];
   }
   if (moduleId === "level") {
-    controls.readout = normalizeDockLevelReadout(raw, controls.levelMeterMode, defaults.readout);
     controls.showLabels = bool(raw?.showLabels, bool(raw?.showChannelLabels, defaults.showLabels));
   }
   return controls;

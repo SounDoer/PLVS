@@ -200,27 +200,32 @@ describe("normalizeDockModuleControls", () => {
       levelMeterPeakCriticalDb: -1,
       levelMeterRmsWarningDb: -18,
       levelMeterRmsCriticalDb: -9,
-      readout: "live",
+      levelMeterReadoutByMode: {},
+      levelMeterAxisMarkerByMode: {},
       showLabels: true,
     });
-    expect(normalizeDockModuleControls("level", { readout: "peak" }).readout).toBe("live");
+    expect(normalizeDockModuleControls("level", { readout: "peak" })).not.toHaveProperty("readout");
     expect(normalizeDockModuleControls("level", { readout: "truePeakMax" })).toMatchObject({
       levelMeterMode: "peak",
-      readout: "truePeakMax",
+      levelMeterTpMaxMarker: true,
     });
     expect(normalizeDockModuleControls("level", { showChannelLabels: false }).showLabels).toBe(
       false
     );
   });
 
-  it("keeps detector-specific Level readouts valid", () => {
+  it("keeps the Level Meter choices for inactive modes", () => {
     expect(
-      normalizeDockModuleControls("level", { levelMeterMode: "rms", readout: "playbackMax" })
-    ).toMatchObject({ levelMeterMode: "rms", readout: "playbackMax" });
-    expect(
-      normalizeDockModuleControls("level", { levelMeterMode: "shortTerm", readout: "truePeakMax" })
-        .readout
-    ).toBe("live");
+      normalizeDockModuleControls("level", {
+        levelMeterMode: "rms",
+        readout: "playbackMax",
+        levelMeterReadoutByMode: { peak: "truePeakMax", rms: "truePeakMax" },
+      })
+    ).toMatchObject({
+      levelMeterMode: "rms",
+      levelMeterPlaybackMax: true,
+      levelMeterReadoutByMode: { peak: "truePeakMax" },
+    });
   });
 
   it("rejects invalid channel pairs and normalizes unlimited Stats visibility and order", () => {
@@ -428,12 +433,12 @@ describe("dockSettingsRows", () => {
           "historyOffsetSec",
           "loudnessYMinDb",
           "loudnessYMaxDb",
-          "readout",
           "showLabels",
         ].includes(key)
     );
     // The Metrics list edits statsOrder. The Spatial Scope plot edits its camera angles.
     const controlsEditedOutsideRows = {
+      level: ["levelMeterPlaybackMax", "levelMeterValueMarker", "levelMeterTpMaxMarker"],
       stats: ["statsOrder"],
       "spatial-scope": ["spatialScopeAzimuthDeg", "spatialScopeElevationDeg"],
     };

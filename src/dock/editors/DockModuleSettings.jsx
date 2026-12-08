@@ -274,15 +274,8 @@ export function DockModuleSettings({
   const dockModuleId = dockModuleIdForPanelModuleId(moduleId) ?? moduleId;
   const entry = DOCK_MODULE_REGISTRY[dockModuleId];
   if (!entry?.settingsFamily || !controls) return null;
-  // The rows report the keys they touch; the Dock's record is the module's own, so the patch is
-  // merged here and repaired where the Dock stores it. A new meter mode starts on the live
-  // readout: the two other readouts each exist for one mode only.
-  const patch = (changes) =>
-    onChange({
-      ...controls,
-      ...changes,
-      ...("levelMeterMode" in changes ? { readout: "live" } : null),
-    });
+  // The rows report the keys they touch; the Dock merges them into the module's saved record.
+  const patch = (changes) => onChange({ ...controls, ...changes });
   const targetFor = (key) => (panelId ? `panel-control:${panelId}:${key}` : undefined);
   return (
     <DockEditorShell

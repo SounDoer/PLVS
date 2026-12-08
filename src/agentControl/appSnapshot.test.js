@@ -317,6 +317,8 @@ describe("agent-control app snapshots", () => {
         playbackMax: false,
         floatingValue: false,
         tpMaxMarker: true,
+        readoutByMode: {},
+        axisMarkerByMode: {},
         barColors: "gradient",
         levelRangeDbfs: { min: -60, max: 0 },
         loudnessRangeLufs: { min: -64, max: 0 },

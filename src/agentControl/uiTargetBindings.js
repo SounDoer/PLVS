@@ -11,6 +11,8 @@ export const PANEL_CONTROL_PUBLIC_PATHS = Object.freeze({
   levelMeterPlaybackMax: "playbackMax",
   levelMeterValueMarker: "floatingValue",
   levelMeterTpMaxMarker: "tpMaxMarker",
+  levelMeterReadoutByMode: "readoutByMode",
+  levelMeterAxisMarkerByMode: "axisMarkerByMode",
   levelMeterBarColors: "barColors",
   levelMeterOrientation: "orientation",
   levelMeterPeakWarningDb: "peakThresholdsDbfs",

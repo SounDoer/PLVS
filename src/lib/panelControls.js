@@ -9,6 +9,7 @@ import {
 } from "../math/spectrogram3dProjection.js";
 import { PEAK_DB_MAX, PEAK_DB_MIN, SPECTROGRAM_DB_MIN } from "../config/scales.js";
 import { AXIS_VIEWPORTS } from "../workspace/axisViewports.js";
+import { LEVEL_METER_CHOICE_FIELDS, normalizeLevelMeterChoices } from "./levelMeterReadouts.js";
 import { clampNumber, isNumber, normalizeRange, readStored } from "./rangeNormalization.js";
 
 export const SPATIAL_MIN_ELEVATION_DEG = (0.12 * 180) / Math.PI;
@@ -373,44 +374,15 @@ const CONTROLS = [
       tooltip: "The arrow points from lower to higher level.",
     },
   },
-  {
-    key: "levelMeterPlaybackMax",
-    kind: "boolean",
-    default: false,
-    ui: {
-      tab: "levelMeter",
-      label: "Playback Max",
-      widget: "switch",
-      ariaLabel: "level meter playback max",
-      tooltip: "Show the latest playback max as the readout while the bar stays live.",
-      showWhen: (controls) => controls.levelMeterMode !== "peak",
-    },
-  },
-  {
-    key: "levelMeterValueMarker",
-    kind: "boolean",
-    default: false,
-    ui: {
-      tab: "levelMeter",
-      label: "Floating Value",
-      widget: "switch",
-      ariaLabel: "level meter floating value",
-      showWhen: (controls) =>
-        controls.levelMeterMode === "momentary" || controls.levelMeterMode === "shortTerm",
-    },
-  },
-  {
-    key: "levelMeterTpMaxMarker",
-    kind: "boolean",
-    default: false,
-    ui: {
-      tab: "levelMeter",
-      label: "TP Max",
-      widget: "switch",
-      ariaLabel: "level meter TP Max",
-      showWhen: (controls) => controls.levelMeterMode === "peak",
-    },
-  },
+  { key: "levelMeterPlaybackMax", kind: "boolean", default: false },
+  { key: "levelMeterValueMarker", kind: "boolean", default: false },
+  { key: "levelMeterTpMaxMarker", kind: "boolean", default: false },
+  ...LEVEL_METER_CHOICE_FIELDS.map(([, key, options]) => ({
+    key,
+    default: {},
+    normalize: (row, raw) => normalizeLevelMeterChoices(raw?.[row.key], options),
+    ui: { tab: "levelMeter", widget: /** @type {const} */ ("customRow") },
+  })),
   {
     key: "levelMeterBarColors",
     kind: "enum",

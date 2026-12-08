@@ -169,11 +169,12 @@ Vectorscope's `persistenceMs` is also display-only and request-key neutral. It c
 ms trail only while the Dock instance is in Polar Sample mode; other modes retain the stored value
 without applying it.
 
-Level Meter exposes the normal panel controls, including `orientation`, independent Max/marker
-switches and ranges. Its legacy `readout` field remains a compatibility alias for one switch: `tpMaxMarker` in Peak
-mode, `playbackMax` in the other modes. It never changes `floatingValue`, and a patch that names
-both `readout` and its switch with different values is refused as `conflictingControls`;
-`showLabels` is no longer accepted because Dock axes stay hidden. Loudness exposes Grid and no longer
+Level Meter uses the same public controls as Panel Control, including `readoutByMode` and
+`axisMarkerByMode`. The old Dock-only `readout` alias has been removed from Dock commands.
+Use the two shared fields for new calls. To reproduce the old Peak `readout: "truePeakMax"`
+behavior, set `axisMarkerByMode.peak` to `"truePeakMax"` and leave the Peak readout Live.
+Portable Preset import still accepts the old alias. `showLabels` is no longer accepted.
+Loudness exposes Grid and no longer
 has `showReadouts`. Spectrogram exposes every mode and 3D setting at every Dock height. The separate
 Transport/Timecode module is no longer offered; toolbar transport commands remain available.
 

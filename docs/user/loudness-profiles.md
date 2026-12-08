@@ -23,7 +23,7 @@ standard's source.
 - The Loudness panel's reference line
 - The colouring of Stats readouts that breach a rule
 - The True Peak Max marker on the Level Meter
-- The Level Meter's Floating Value, and its Momentary and Short-term bar colours under Level Zones
+- The Level Meter's Momentary and Short-term Axis Marker, and its Momentary and Short-term bar colours under Level Zones
 - The verdicts in a [File Mode](file-mode.md) report
 
 The Level Meter colours its Momentary and Short-term bars from rules on that metric and on its Max

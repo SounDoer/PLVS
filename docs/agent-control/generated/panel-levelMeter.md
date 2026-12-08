@@ -15,6 +15,8 @@ topology PLVS reports before a device is known; channel choices widen with the r
   "playbackMax": false,
   "floatingValue": false,
   "tpMaxMarker": false,
+  "readoutByMode": {},
+  "axisMarkerByMode": {},
   "barColors": "gradient",
   "peakThresholdsDbfs": {
     "warning": -6,
@@ -44,6 +46,16 @@ topology PLVS reports before a device is known; channel choices widen with the r
 | `playbackMax` | boolean | - | `false` | - | inactive (peakMode) |
 | `floatingValue` | boolean | - | `false` | - | inactive (nonLoudnessMode) |
 | `tpMaxMarker` | boolean | - | `false` | - | active |
+| `readoutByMode` | object | - | - | - | active |
+| `readoutByMode.peak` | string | - | - | "live", "playbackMax", "truePeakMax" | - |
+| `readoutByMode.rms` | string | - | - | "live", "playbackMax" | - |
+| `readoutByMode.momentary` | string | - | - | "live", "playbackMax" | - |
+| `readoutByMode.shortTerm` | string | - | - | "live", "playbackMax" | - |
+| `axisMarkerByMode` | object | - | - | - | active |
+| `axisMarkerByMode.peak` | string | - | - | "off", "readout", "truePeakMax" | - |
+| `axisMarkerByMode.rms` | string | - | - | "off", "readout" | - |
+| `axisMarkerByMode.momentary` | string | - | - | "off", "readout" | - |
+| `axisMarkerByMode.shortTerm` | string | - | - | "off", "readout" | - |
 | `barColors` | string | - | `"gradient"` | "gradient", "levelZones" | active |
 | `peakThresholdsDbfs` | object | dBFS | - | requires warning, critical; warning <= critical | inactive (gradientBarColors) |
 | `peakThresholdsDbfs.warning` | integer | - | - | -60 to 3 | - |

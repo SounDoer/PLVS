@@ -136,7 +136,11 @@ Dock exposes the same semantics. Supported values and defaults are generated fro
   always returned.
 - `playbackMax` is effective for RMS, Momentary, and Short-term, not Peak. `floatingValue` is
   effective for Momentary and Short-term. `tpMaxMarker` is effective for Peak. `barColors` is
-  always effective. `peakThresholdsDbfs` is effective for Peak and `rmsThresholdsDbfs` for RMS, both
+  always effective. `readoutByMode` and `axisMarkerByMode` are optional maps keyed by
+  `peak`, `rms`, `momentary`, and `shortTerm`. A patch replaces the supplied map.
+  Missing modes fall back to the existing switches, then to Live and Off if those switches are off.
+  The maps let an agent configure several modes without switching between them.
+  `peakThresholdsDbfs` is effective for Peak and `rmsThresholdsDbfs` for RMS, both
   only under `barColors: "levelZones"`; otherwise they report `gradientBarColors`.
 - No panel-specific analysis status.
 

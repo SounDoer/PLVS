@@ -21,6 +21,8 @@ describe("readPublicPanelControls", () => {
       mode: "shortTerm",
       orientation: "bottom-to-top",
       playbackMax: true,
+      readoutByMode: {},
+      axisMarkerByMode: {},
       floatingValue: true,
       tpMaxMarker: false,
       barColors: "levelZones",

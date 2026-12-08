@@ -6,6 +6,7 @@
  * derived dynamics, Profile statuses, bar colours); the device only lays them out and animates.
  * These builders therefore call the same functions the desktop panels use.
  */
+import { readLevelMeterChoices } from "../lib/levelMeterReadouts.js";
 import { buildStatsValues, STATS_CANONICAL_ORDER } from "../lib/statsCatalog.js";
 import { loudnessProfileEvaluate } from "../lib/loudnessProfileEvaluate.js";
 import { levelMeterFillStops } from "../lib/levelMeterColors.js";
@@ -126,6 +127,7 @@ export function levelMeterDeviceControls(panelControls, profileDocument, resolve
     viewMin: range.min,
     viewMax: range.max,
   });
+  const { readout, axisMarker } = readLevelMeterChoices(controls);
   return {
     orientation: controls.levelMeterOrientation,
     mode,
@@ -143,9 +145,9 @@ export function levelMeterDeviceControls(panelControls, profileDocument, resolve
       "var(--ui-level-warning)",
       "var(--ui-level-critical)",
     ].map(resolveColor),
-    playbackMax: Boolean(controls.levelMeterPlaybackMax),
-    floatingValue: Boolean(controls.levelMeterValueMarker),
-    tpMaxMarker: Boolean(controls.levelMeterTpMaxMarker),
+    playbackMax: readout === "playbackMax",
+    floatingValue: axisMarker === "readout",
+    tpMaxMarker: axisMarker === "truePeakMax",
   };
 }
 

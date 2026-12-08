@@ -89,7 +89,6 @@ describe("DockModuleSettings", () => {
     expect(onChange).toHaveBeenCalledWith({
       ...DEFAULT_DOCK_CONTROLS_BY_MODULE_ID.level,
       levelMeterMode: "rms",
-      readout: "live",
     });
   });
 

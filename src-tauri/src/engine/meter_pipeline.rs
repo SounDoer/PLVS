@@ -142,6 +142,7 @@ struct PendingFileLoudnessCheckpoint {
   true_peak_l: f64,
   true_peak_r: f64,
   true_peak_max: f64,
+  true_peak_max_by_channel: Vec<f64>,
   dialogue_integrated: f64,
   dialogue_lra: f64,
   dialogue_percent: f64,
@@ -381,7 +382,7 @@ impl MeterPipeline {
   /// marker).
   pub fn reset_true_peak_max(&mut self) {
     self.tp_max_db = f64::NEG_INFINITY;
-    self.loudness.reset_partial_block_true_peak();
+    self.loudness.reset_true_peak_max();
   }
 
   /// Create a pipeline configured for offline file analysis. Timestamps on emitted frames and
@@ -896,6 +897,7 @@ impl MeterPipeline {
         true_peak_l: lb.true_peak_l,
         true_peak_r: lb.true_peak_r,
         true_peak_max: self.tp_max_db,
+        true_peak_max_by_channel: self.loudness.true_peak_max_by_channel(self.channels),
         dialogue_integrated: lb.dialogue_integrated,
         dialogue_lra: lb.dialogue_lra,
         dialogue_percent: lb.dialogue_percent,
@@ -1103,6 +1105,9 @@ impl MeterPipeline {
       .map(|(_, _, _, side_to_mid_db)| side_to_mid_db)
       .unwrap_or(f64::NEG_INFINITY);
 
+    let true_peak_max_by_channel = self.loudness.true_peak_max_by_channel(self.channels);
+    // The live marker and the channel readouts include the same in-flight block.
+    self.tp_max_db = self.tp_max_db.max(self.loudness.partial_block_true_peak());
     let peak_db: Vec<f64> = self
       .frame_peak_abs
       .iter()
@@ -1150,6 +1155,7 @@ impl MeterPipeline {
         true_peak_l: tpl,
         true_peak_r: tpr,
         true_peak_max_dbtp: self.tp_max_db,
+        true_peak_max_by_channel: true_peak_max_by_channel.clone(),
         sample_l_db: sl,
         sample_r_db: sr,
         sample_peak_max_l: self.sample_peak_max_l,
@@ -1229,6 +1235,7 @@ impl MeterPipeline {
             true_peak_l: checkpoint.true_peak_l,
             true_peak_r: checkpoint.true_peak_r,
             true_peak_max_dbtp: checkpoint.true_peak_max,
+            true_peak_max_by_channel: checkpoint.true_peak_max_by_channel,
             sample_l_db: sl,
             sample_r_db: sr,
             sample_peak_max_l: self.sample_peak_max_l,
@@ -1283,6 +1290,7 @@ impl MeterPipeline {
       peak_db,
       rms_db,
       true_peak_max_dbtp: self.tp_max_db,
+      true_peak_max_by_channel,
       lufs_momentary: lm,
       lufs_short_term: lst,
       lufs_m_max: self.m_max,
@@ -1357,6 +1365,7 @@ impl MeterPipeline {
         true_peak_l: lb.true_peak_l,
         true_peak_r: lb.true_peak_r,
         true_peak_max: self.tp_max_db,
+        true_peak_max_by_channel: self.loudness.true_peak_max_by_channel(self.channels),
         dialogue_integrated: lb.dialogue_integrated,
         dialogue_lra: lb.dialogue_lra,
         dialogue_percent: lb.dialogue_percent,

@@ -31,7 +31,8 @@ describe("useDockLayout", () => {
       level: {
         levelMeterMode: "peak",
         levelMeterOrientation: "left-to-right",
-        readout: "live",
+        levelMeterReadoutByMode: {},
+        levelMeterAxisMarkerByMode: {},
         showLabels: true,
       },
       loudness: {

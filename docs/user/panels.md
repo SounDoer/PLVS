@@ -73,17 +73,23 @@ Enable **Energy Centers** to see each bed's marker. The main bed uses the theme 
 
 ## Level Meter
 
-Shows every channel individually, as **Peak**, **RMS**, **Momentary**, or **Short-term**. It can show
-a True Peak Max marker driven by the active [Loudness Profile](loudness-profiles.md); click the
-readout during a Live measurement to reset only this maximum. The reset is unavailable while
-viewing a Snapshot or a File result and after stopping the measurement. If the reset fails,
-PLVS keeps the current reading and shows a notice. Scale labels close to a marker fade out so the
-reading stays legible.
+**Mode** selects what the live bars measure. Peak and RMS show one bar per channel. Momentary
+and Short-term show one loudness bar.
 
-**Playback Max**, available in the RMS, Momentary, and Short-term modes, makes the readout show the
-highest reading of the latest playback while the bar stays live; RMS keeps one per channel. A new
-playback starts when signal returns after at least 0.35 s of silence. Between playbacks the
-readout keeps the last playback's maximum.
+**Readout** selects what the numbers show while the bars stay live. **Live** is the default.
+**Playback Max** holds the highest reading of the latest playback, per channel in Peak and RMS.
+A new playback starts when signal returns after at least 0.35 s of silence. The last playback's
+maximum stays visible during silence. In Peak mode, **True Peak Max** shows each channel's
+measurement maximum in dBTP, separately from the live Sample Peak bars in dBFS.
+
+**Axis Marker** defaults to **Off**. **Readout** marks the highest of the displayed channel numbers
+in Peak and RMS and places the single reading on the scale in Momentary and Short-term.
+In Peak mode, **TP Max** shows the highest True Peak across all channels independently of the
+selected readout. The active [Loudness Profile](loudness-profiles.md) evaluates the True Peak
+marker. Hover for its unit. Click it during a Live measurement to reset both the all-channel and
+individual True Peak maxima. This reset is unavailable in Snapshot and File views or after stopping
+the measurement. If it fails, PLVS keeps the current readings and shows a notice.
+Workspace and Dock remember the two selections separately for each mode and panel.
 
 **Orientation** chooses the direction from lower to higher level: Left to Right, Right to Left,
 Top to Bottom, or Bottom to Top (the default), in both the workspace and Dock.
@@ -100,7 +106,7 @@ the channels in wider layouts. The bars use that space until the labels fit agai
 controls this rail together with numeric axes in Workspace and Dock. Momentary and Short-term use
 the same rail for M/ST and follow the same visibility choice. Enabling TP Max keeps the per-channel
 readings available in both orientations. Horizontal meters show the marker in a row under the bars.
-In every direction, **TP Max** and **Floating Value** use
+In every direction, axis markers use
 the smaller axis font when their full label, including any arrow, needs more room. If it still
 cannot fit, the marker hides. Horizontal markers stay inside their rail at either end of the range.
 

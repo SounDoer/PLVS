@@ -222,6 +222,18 @@ impl LoudnessMeter {
     mx
   }
 
+  pub(crate) fn true_peak_max_by_channel(&self, channels: u16) -> Vec<f64> {
+    let count = usize::from(channels.max(1));
+    self
+      .true_peaks
+      .iter()
+      .copied()
+      .chain(std::iter::repeat(0.0))
+      .take(count)
+      .map(super::peak::linear_peak_to_db)
+      .collect()
+  }
+
   pub(crate) fn channel_peaks(&self, channels: u16) -> Vec<super::summary_meter::ChannelPeakMax> {
     let count = usize::from(channels.max(1));
     let mut samples = self.sample_peaks.clone();
@@ -744,8 +756,9 @@ impl LoudnessMeter {
 
   /// On a hold reset, only new samples can contribute to the next block's overall maximum.
   /// The per-channel block readings still describe the entire block.
-  pub(crate) fn reset_partial_block_true_peak(&mut self) {
+  pub(crate) fn reset_true_peak_max(&mut self) {
     self.tp_block = 0.0;
+    self.true_peaks.fill(0.0);
   }
 
   /// True Peak (dBTP, every channel) of the block still being filled, for the same case.
@@ -924,13 +937,22 @@ mod tests {
     assert!(meter.push_interleaved(&before_reset).is_none());
     assert!(meter.partial_block_true_peak() > -3.0);
 
-    meter.reset_partial_block_true_peak();
+    assert!(meter.true_peak_max_by_channel(2)[0] > -3.0);
+    meter.reset_true_peak_max();
+    assert_eq!(
+      meter.true_peak_max_by_channel(2),
+      vec![f64::NEG_INFINITY; 2]
+    );
     let block = meter
       .push_interleaved(&vec![0.0; 4800])
       .expect("completed 100 ms block");
 
     assert_eq!(block.true_peak, f64::NEG_INFINITY);
     assert!(block.true_peak_l > -3.0);
+    assert_eq!(
+      meter.true_peak_max_by_channel(2),
+      vec![f64::NEG_INFINITY; 2]
+    );
   }
 
   #[test]

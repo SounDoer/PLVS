@@ -234,6 +234,7 @@ pub struct MeterHistoryEntry {
   pub true_peak_l: f64,
   pub true_peak_r: f64,
   pub true_peak_max_dbtp: f64,
+  pub true_peak_max_by_channel: Vec<f64>,
   pub sample_l_db: f64,
   pub sample_r_db: f64,
   pub sample_peak_max_l: f64,
@@ -326,6 +327,7 @@ pub struct AudioFramePayload {
   /// Per-channel unweighted 400ms sliding-window sample RMS in dBFS.
   pub rms_db: Vec<f64>,
   pub true_peak_max_dbtp: f64,
+  pub true_peak_max_by_channel: Vec<f64>,
   pub lufs_momentary: f64,
   pub lufs_short_term: f64,
   pub lufs_m_max: f64,

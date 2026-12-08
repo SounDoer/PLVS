@@ -1,3 +1,8 @@
+import {
+  LEVEL_METER_CHOICE_FIELDS,
+  levelMeterChoiceOptions,
+  normalizeLevelMeterChoices,
+} from "../lib/levelMeterReadouts.js";
 import { PANEL_ORIENTATIONS } from "../math/panelOrientation.js";
 import {
   DEFAULT_PANEL_CONTROLS,
@@ -20,6 +25,7 @@ const LEVEL_METER_FIELDS = new Set([
   "playbackMax",
   "floatingValue",
   "tpMaxMarker",
+  ...LEVEL_METER_CHOICE_FIELDS.map(([publicKey]) => publicKey),
   "barColors",
   "levelRangeDbfs",
   "loudnessRangeLufs",
@@ -224,6 +230,21 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
     for (const key of ["playbackMax", "floatingValue", "tpMaxMarker"]) {
       if (hasOwn(patch, key)) validateBoolean(patch[key], `$.${key}`, issues);
     }
+    for (const [publicKey, , options] of LEVEL_METER_CHOICE_FIELDS) {
+      if (!hasOwn(patch, publicKey)) continue;
+      const value = patch[publicKey];
+      if (!value || typeof value !== "object" || Array.isArray(value)) {
+        issues.push(issue("invalidType", `$.${publicKey}`, "Expected an object keyed by mode."));
+        continue;
+      }
+      for (const [mode, choice] of Object.entries(value)) {
+        const path = `$.${publicKey}.${mode}`;
+        if (!LEVEL_METER_MODES.has(mode))
+          issues.push(issue("unknownControl", path, "Unknown Level Meter mode."));
+        else if (!levelMeterChoiceOptions(options, mode).some(({ id }) => id === choice))
+          issues.push(issue("invalidEnum", path, "This choice is not available in the mode."));
+      }
+    }
     if (hasOwn(patch, "levelRangeDbfs")) {
       validateRange(patch.levelRangeDbfs, "$.levelRangeDbfs", -60, 3, 12, issues);
     }
@@ -253,6 +274,14 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
     ]) {
       if (hasOwn(patch, publicKey) && patch[publicKey] !== current[internalKey]) {
         panelControls[internalKey] = patch[publicKey];
+        changed.push(`controls.${publicKey}`);
+      }
+    }
+    for (const [publicKey, internalKey, options] of LEVEL_METER_CHOICE_FIELDS) {
+      if (!hasOwn(patch, publicKey)) continue;
+      const normalized = normalizeLevelMeterChoices(patch[publicKey], options);
+      if (JSON.stringify(normalized) !== JSON.stringify(current[internalKey])) {
+        panelControls[internalKey] = normalized;
         changed.push(`controls.${publicKey}`);
       }
     }

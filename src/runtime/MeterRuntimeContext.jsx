@@ -289,7 +289,11 @@ export function MeterRuntimeProvider({ children }) {
         if (sourceSelectionRef.current !== selection || audioRef.current?.meter !== meter) {
           throw new Error("The Live source changed before the reset.");
         }
-        const nextAudio = { ...display.latestAudioRef.current, tpMax: -Infinity };
+        const nextAudio = {
+          ...display.latestAudioRef.current,
+          tpMax: -Infinity,
+          truePeakMaxByChannel: [],
+        };
         if (display.selectedOffsetRef.current < 0) display.setAudio(nextAudio);
         else display.latestAudioRef.current = nextAudio;
         liveMeasurementOwnerRef.current.resetTruePeakMax();

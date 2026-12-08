@@ -41,6 +41,8 @@
  *   levelMeterPlaybackMax: boolean,
  *   levelMeterValueMarker: boolean,
  *   levelMeterTpMaxMarker: boolean,
+ *   levelMeterReadoutByMode: Record<string, string>,
+ *   levelMeterAxisMarkerByMode: Record<string, string>,
  *   levelMeterBarColors: string,
  *   vectorscopePair: { x: number, y: number },
  *   vectorscopeMode: 'lissajous' | 'polarSample' | 'polarLevel',

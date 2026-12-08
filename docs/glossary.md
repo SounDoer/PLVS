@@ -161,6 +161,8 @@ screen, and the abbreviations on compact surfaces only make sense against the En
 | Before Start               | A corrected True Peak position in the FIR padding before source frame zero            |
 | Peak                       | Sample peak level                                                                     |
 | Max Hold                   | Keeps the highest value reached on screen; Spectrum's Hold option does this           |
+| Axis Marker                | Level Meter marker on the value scale                                                 |
+| Readout                    | Level Meter setting that selects the value shown in the numbers                       |
 | Playback Max               | Level Meter readout showing the latest playback max while the bar stays live          |
 | Correlation                | Phase correlation of a channel pair, from −1 to +1                                    |
 | Mix Format                 | The channel layout that a Mix produces for measurement                                |

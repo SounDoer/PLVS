@@ -118,34 +118,17 @@ describe("Dock Control", () => {
     });
   });
 
-  it("treats readout as an alias of one switch and leaves Floating Value alone", () => {
-    const momentary = {
-      ...dock,
-      controlsByPanelId: {
-        level: { levelMeterMode: "momentary", levelMeterValueMarker: true },
-      },
+  it("round-trips the shared per-mode settings and rejects the old CLI alias", () => {
+    const controls = {
+      readoutByMode: { peak: "truePeakMax", momentary: "playbackMax" },
+      axisMarkerByMode: { peak: "truePeakMax", rms: "readout" },
     };
-    const live = planDockPanelPatch(momentary, "level", { readout: "live" });
-    expect(live.issues).toEqual([]);
-    expect(buildDockSnapshot(live.dock).panels[0].controls).toMatchObject({
-      readout: "live",
-      floatingValue: true,
-    });
-
-    const both = planDockPanelPatch(momentary, "level", {
-      readout: "playbackMax",
-      floatingValue: false,
-    });
-    expect(both.issues).toEqual([]);
-    expect(buildDockSnapshot(both.dock).panels[0].controls).toMatchObject({
-      readout: "playbackMax",
-      playbackMax: true,
-      floatingValue: false,
-    });
-
-    expect(
-      planDockPanelPatch(dock, "level", { readout: "truePeakMax", tpMaxMarker: false }).issues
-    ).toEqual([expect.objectContaining({ code: "conflictingControls", path: "$.readout" })]);
+    const patched = planDockPanelPatch(dock, "level", controls);
+    expect(patched.issues).toEqual([]);
+    expect(buildDockSnapshot(patched.dock).panels[0].controls).toMatchObject(controls);
+    expect(planDockPanelPatch(dock, "level", { readout: "truePeakMax" }).issues).toEqual([
+      expect.objectContaining({ code: "unknownControl", path: "$.readout" }),
+    ]);
   });
 
   it("round-trips Spectrum grid and peak labels through the public controls", () => {
@@ -263,7 +246,7 @@ describe("Dock Control", () => {
           width: 220,
           controls: {
             mode: "peak",
-            readout: "truePeakMax",
+            tpMaxMarker: true,
             barColors: "gradient",
             peakThresholdsDbfs: { warning: -6, critical: -1 },
             rmsThresholdsDbfs: { warning: -18, critical: -9 },
@@ -294,11 +277,17 @@ describe("Dock Control", () => {
     });
     expect(
       result.modules.find(({ moduleId }) => moduleId === "levelMeter").controls
-    ).toHaveProperty("readout");
+    ).not.toHaveProperty("readout");
     expect(result.modules.find(({ moduleId }) => moduleId === "levelMeter").controls).toMatchObject(
       {
         mode: { type: "string", options: ["peak", "rms", "momentary", "shortTerm"] },
-        readout: { type: "string", options: ["live", "truePeakMax"] },
+        readoutByMode: {
+          type: "object",
+          properties: {
+            peak: { options: ["live", "playbackMax", "truePeakMax"] },
+            rms: { options: ["live", "playbackMax"] },
+          },
+        },
         orientation: {
           type: "string",
           options: ["left-to-right", "right-to-left", "top-to-bottom", "bottom-to-top"],
@@ -400,7 +389,7 @@ describe("Dock Control", () => {
             panelId: "level",
             customTitle: null,
             width: 240,
-            controls: { mode: "rms", readout: "playbackMax" },
+            controls: { mode: "rms", readoutByMode: { rms: "playbackMax" } },
           },
           { key: "scope", moduleId: "vectorscope", width: 220, controls: {} },
         ],

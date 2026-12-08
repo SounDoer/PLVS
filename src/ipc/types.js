@@ -16,6 +16,7 @@
  * @property {number} truePeakL
  * @property {number} truePeakR
  * @property {number} truePeakMaxDbtp
+ * @property {number[]} [truePeakMaxByChannel]
  * @property {number} sampleLDb
  * @property {number} sampleRDb
  * @property {number} samplePeakMaxL
@@ -39,6 +40,7 @@
  * @property {number[]} peakDb
  * @property {number[]} rmsDb
  * @property {number} truePeakMaxDbtp
+ * @property {number[]} [truePeakMaxByChannel]
  * @property {number} lufsMomentary
  * @property {number} lufsShortTerm
  * @property {number} lufsMMax

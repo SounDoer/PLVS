@@ -1,3 +1,8 @@
+import {
+  LEVEL_METER_CHOICE_FIELDS,
+  LEVEL_METER_MODES,
+  levelMeterChoiceOptions,
+} from "../lib/levelMeterReadouts.js";
 import { PANEL_ORIENTATIONS } from "../math/panelOrientation.js";
 import {
   DEFAULT_PANEL_CONTROLS,
@@ -165,6 +170,27 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
         }),
         controls.levelMeterMode === "peak",
         "nonPeakMode"
+      ),
+      ...Object.fromEntries(
+        LEVEL_METER_CHOICE_FIELDS.map(([key, , options]) => {
+          const title = key === "readoutByMode" ? "Readout" : "Axis Marker";
+          return [
+            key,
+            field("object", title, `Optional ${title.toLowerCase()} overrides keyed by mode.`, {
+              default: defaults[key],
+              patchMode: "replace",
+              effective: true,
+              properties: Object.fromEntries(
+                LEVEL_METER_MODES.map((mode) => [
+                  mode,
+                  field("string", mode, `${title} for this mode.`, {
+                    options: levelMeterChoiceOptions(options, mode).map(({ id }) => id),
+                  }),
+                ])
+              ),
+            }),
+          ];
+        })
       ),
       barColors: field(
         "string",

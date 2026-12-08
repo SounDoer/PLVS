@@ -15,7 +15,8 @@ const hasOwn = (value, /** @type {string} */ key) =>
 const PUBLIC_DOCK_CONTROLS = Object.freeze({
   levelMeter: new Set([
     "mode",
-    "readout",
+    "readoutByMode",
+    "axisMarkerByMode",
     "orientation",
     "playbackMax",
     "floatingValue",
@@ -117,7 +118,6 @@ export function planDockPanelPatch(dock, panelId, patch, context = {}) {
   const dockModuleId = dockControlModuleIdForPanel(panel);
   const current = normalizeDockModuleControls(dockModuleId, dock.controlsByPanelId?.[panelId]);
   const corePatch = { ...patch };
-  delete corePatch.readout;
   delete corePatch.frequencyRangeHz;
   delete corePatch.linkFrequency;
   const planned = planPublicPanelControlPatch(panel.moduleId, current, corePatch, context);
@@ -127,7 +127,6 @@ export function planDockPanelPatch(dock, panelId, patch, context = {}) {
   // which would silently reset every Dock-only control the patch did not name.
   const next = normalizeDockModuleControls(dockModuleId, {
     ...planned.panelControls,
-    readout: current.readout,
     showLabels: current.showLabels,
   });
   const extraIssues = [];
@@ -135,30 +134,6 @@ export function planDockPanelPatch(dock, panelId, patch, context = {}) {
     extraIssues.push(
       dockLayoutIssue("invalidType", "$.linkFrequency", "linkFrequency must be a boolean.")
     );
-  if (hasOwn(patch, "readout")) {
-    if (!["live", "truePeakMax", "playbackMax"].includes(patch.readout))
-      extraIssues.push(dockLayoutIssue("invalidEnum", "$.readout", "readout is invalid."));
-  }
-  if (hasOwn(patch, "readout")) {
-    const mode = planned.panelControls.levelMeterMode;
-    const readout = hasOwn(patch, "readout") ? patch.readout : current.readout;
-    if (
-      (mode === "peak" && readout === "playbackMax") ||
-      (mode !== "peak" && readout === "truePeakMax")
-    )
-      extraIssues.push(
-        dockLayoutIssue("incompatibleControl", "$.readout", "readout is incompatible with mode.")
-      );
-    // `readout` aliases exactly one public switch per mode; naming both must agree.
-    const [aliasKey, aliasValue] =
-      mode === "peak"
-        ? ["tpMaxMarker", readout === "truePeakMax"]
-        : ["playbackMax", readout === "playbackMax"];
-    if (hasOwn(patch, aliasKey) && patch[aliasKey] !== aliasValue)
-      extraIssues.push(
-        dockLayoutIssue("conflictingControls", "$.readout", `readout conflicts with ${aliasKey}.`)
-      );
-  }
   if (hasOwn(patch, "frequencyRangeHz")) {
     const range = patch.frequencyRangeHz;
     if (range && typeof range === "object" && !Array.isArray(range)) {
@@ -193,12 +168,6 @@ export function planDockPanelPatch(dock, panelId, patch, context = {}) {
       );
   }
   if (extraIssues.length > 0) return { dock, changed: [], warnings: [], issues: extraIssues };
-  if (hasOwn(patch, "readout")) {
-    next.readout = patch.readout;
-    if (next.levelMeterMode === "peak")
-      next.levelMeterTpMaxMarker = patch.readout === "truePeakMax";
-    else next.levelMeterPlaybackMax = patch.readout === "playbackMax";
-  }
   if (hasOwn(patch, "linkFrequency")) {
     next.linkFrequencyViewport = patch.linkFrequency;
     if (current.linkFrequencyViewport && !patch.linkFrequency && context.sharedFrequencyViewport)
@@ -427,19 +396,7 @@ export function readDockPanelControls(panel, raw, context) {
   const dockModuleId = dockControlModuleIdForPanel(panel);
   const normalized = normalizeDockModuleControls(dockModuleId, raw);
   const all = readPublicPanelControls(panel.moduleId, normalized, context);
-  if (panel.moduleId === "levelMeter")
-    return {
-      ...all,
-      readout:
-        normalized.levelMeterMode === "peak"
-          ? normalized.levelMeterTpMaxMarker
-            ? "truePeakMax"
-            : "live"
-          : normalized.levelMeterPlaybackMax
-            ? "playbackMax"
-            : "live",
-    };
-  if (panel.moduleId === "loudness") return all;
+  if (panel.moduleId === "levelMeter" || panel.moduleId === "loudness") return all;
   if (panel.moduleId === "spectrum") {
     return {
       channel: all.channel,

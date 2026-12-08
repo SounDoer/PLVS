@@ -29,7 +29,7 @@ const SCALAR_FIELDS = /** @type {const} */ ([
   "vectorscopePairY",
 ]);
 /** Per-channel fields, whose length follows the device and so is stored ragged. */
-const CHANNEL_FIELDS = /** @type {const} */ (["peakDb", "rmsDb"]);
+const CHANNEL_FIELDS = /** @type {const} */ (["peakDb", "rmsDb", "truePeakMaxByChannel"]);
 const ROLE_INDEX = new Map(CHANNEL_ROLES.map((role, index) => [role.id, index]));
 
 function createChunk(sequenceStart) {
@@ -41,7 +41,7 @@ function createChunk(sequenceStart) {
   chunk.loudnessLayoutKnown = new Uint8Array(VISUAL_HISTORY_CHUNK_ROWS);
   chunk.autoChannelRoles = new RaggedFloatColumn(VISUAL_HISTORY_CHUNK_ROWS, 2, 0);
   for (const field of CHANNEL_FIELDS) {
-    // Both are dB: silence arrives as -Infinity and must read back as -Infinity, not 0 dBFS.
+    // Values are in dB: silence arrives as -Infinity and must read back as -Infinity, not 0 dBFS.
     chunk[field] = new RaggedFloatColumn(VISUAL_HISTORY_CHUNK_ROWS, 2, -Infinity);
   }
   return chunk;

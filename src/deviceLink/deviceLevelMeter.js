@@ -3,6 +3,11 @@
  * number on each bar, and the marker on the scale (TP Max in Peak, the floating value in Momentary
  * and Short-term), as the desktop panel derives and words them. The bars themselves follow Measure.
  */
+import {
+  levelMeterAxisValue,
+  levelMeterChannelReadouts,
+  readLevelMeterChoices,
+} from "../lib/levelMeterReadouts.js";
 import { levelMeterMarkerStatus } from "../lib/levelMeterColors.js";
 import {
   createChannelPlaybackMaxTracker,
@@ -67,7 +72,8 @@ export function createLevelMeterTrackers() {
 export function levelMeterReadings({ panelControls, displayAudio, peakLabelContext, trackers }) {
   const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
   const mode = controls.levelMeterMode;
-  const showMax = Boolean(controls.levelMeterPlaybackMax);
+  const { readout } = readLevelMeterChoices(controls);
+  const showMax = readout === "playbackMax";
   const isRms = mode === "rms";
   const isPeakFamily = isRms || mode === "peak";
   const channels = getPeakChannels(displayAudio, peakLabelContext, isRms ? "rmsDb" : "peakDb");
@@ -81,14 +87,17 @@ export function levelMeterReadings({ panelControls, displayAudio, peakLabelConte
     nowMs,
   });
   const channelMax = updateChannelPlaybackMax(trackers.channels, {
-    enabled: isRms && showMax,
+    enabled: isPeakFamily && showMax,
     mode,
     values: channels.map((channel) => channel.valueDb),
     nowMs,
   });
   if (!isPeakFamily) return [showMax ? playbackMax : live];
-  return channels.map(({ valueDb }, index) =>
-    isRms && showMax && Number.isFinite(channelMax[index]) ? channelMax[index] : valueDb
+  return levelMeterChannelReadouts(
+    readout,
+    channels,
+    channelMax,
+    displayAudio?.truePeakMaxByChannel
   );
 }
 
@@ -106,22 +115,21 @@ export function buildDeviceLevelMeter({
 }) {
   const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
   const mode = controls.levelMeterMode;
-  const across = ["left-to-right", "right-to-left"].includes(controls.levelMeterOrientation);
-
-  let value = null;
-  let status;
-  if (mode === "peak" && controls.levelMeterTpMaxMarker) {
-    value = displayAudio?.tpMax;
-    status = levelMeterMarkerStatus(profileDocument, "truePeak", value);
-  } else if ((mode === "momentary" || mode === "shortTerm") && controls.levelMeterValueMarker) {
-    value = readings[0];
-    status = levelMeterMarkerStatus(profileDocument, mode, value);
-  }
-  // A reading with nothing printable has no place on the scale (axisMarkerPlacement).
+  const { readout, axisMarker } = readLevelMeterChoices(controls);
+  const loudness = mode === "momentary" || mode === "shortTerm";
+  const truePeakMarker =
+    axisMarker === "truePeakMax" || (axisMarker === "readout" && readout === "truePeakMax");
+  const value = levelMeterAxisValue(axisMarker, readout, readings, displayAudio?.tpMax);
+  const usesProfile = truePeakMarker || loudness;
+  const status = usesProfile
+    ? levelMeterMarkerStatus(profileDocument, truePeakMarker ? "truePeak" : mode, value)
+    : undefined;
   const marker = Number.isFinite(value) && fmtMetric(value) !== "-";
-  // A vertical panel's floating value stands in for the number on its bar, which the desktop hides
-  // for any finite reading.
-  const replaced = !across && mode !== "peak" && mode !== "rms" && Number.isFinite(value);
+  const across = ["left-to-right", "right-to-left"].includes(controls.levelMeterOrientation);
+  const replaced =
+    loudness &&
+    Number.isFinite(value) &&
+    (!across || controls.levelMeterAxisMarkerByMode[mode] === "readout");
 
   return {
     type: "panelData",
@@ -133,7 +141,7 @@ export function buildDeviceLevelMeter({
         ? {
             markerValue: value,
             markerText: fmtMetric(value),
-            markerColor: markerColor(status, Boolean(profileDocument)),
+            markerColor: markerColor(status, usesProfile && Boolean(profileDocument)),
           }
         : {}),
     },

@@ -137,7 +137,6 @@ describe("buildPublicPresetSnapshot", () => {
         width: 180,
         controls: {
           mode: "peak",
-          readout: "truePeakMax",
           tpMaxMarker: true,
           barColors: "gradient",
           peakThresholdsDbfs: { warning: -6, critical: -1 },
