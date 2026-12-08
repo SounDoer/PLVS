@@ -479,7 +479,8 @@ describe("WaveformPanel", () => {
             this.previousElementSibling?.getAttribute("data-channel-label-full") === "LFE";
           return new DOMRect(0, 0, isLfe ? 17 : 10, 12);
         }
-        if (this.hasAttribute("data-waveform-label-rail")) return new DOMRect(0, 0, 32, 20);
+        if (this.hasAttribute("data-channel-label-overhang")) return new DOMRect(0, 0, 10, 0);
+        if (this.hasAttribute("data-waveform-label-rail")) return new DOMRect(0, 0, 16, 20);
         return rect.call(this);
       });
       vi.stubGlobal(
@@ -532,6 +533,7 @@ describe("WaveformPanel", () => {
       span = 420;
       act(() => resizeLanes());
       expect(visible()).toHaveLength(12);
+      expect([...visible()].map((label) => label.textContent)).toContain("LFE");
       expect(container.querySelectorAll("[data-waveform-lane] canvas")).toHaveLength(12);
     }
   );

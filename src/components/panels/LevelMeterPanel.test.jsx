@@ -863,10 +863,15 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
         return new DOMRect(0, 0, horizontal ? 240 : span, horizontal ? span : 240);
       }
       if (this.hasAttribute("data-channel-label-full")) return new DOMRect(0, 0, 18, 12);
-      if (this.hasAttribute("data-channel-label-minimum")) return new DOMRect(0, 0, 10, 12);
+      if (this.hasAttribute("data-channel-label-minimum")) {
+        const isLfe =
+          this.previousElementSibling?.getAttribute("data-channel-label-full") === "LFE";
+        return new DOMRect(0, 0, isLfe ? 17 : 10, 12);
+      }
+      if (this.hasAttribute("data-channel-label-overhang")) return new DOMRect(0, 0, 10, 0);
       if (this.parentElement?.querySelector(":scope > div > div > [data-channel-label-full]")) {
         const index = [...this.parentElement.children].indexOf(this);
-        return new DOMRect(0, 0, index === 0 ? 4 : 40, index === 2 ? 12 : 16);
+        return new DOMRect(0, 0, index === 0 ? 4 : 16, index === 2 ? 12 : 16);
       }
       return original.call(this);
     });
@@ -905,6 +910,7 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
       act(() => resizeBars());
       expect(bars()).toHaveLength(12);
       expect(labels()).toHaveLength(12);
+      expect([...labels()].map((label) => label.textContent)).toContain("LFE");
       expect(grid.style[gapProperty]).toBe("4px");
     } finally {
       vi.unstubAllGlobals();

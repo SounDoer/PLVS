@@ -5,11 +5,14 @@ export function minimumChannelLabels(count) {
 }
 
 export function measureChannelLabels(probes) {
-  return [...probes.children].map((pair) => {
+  const [overhangProbe, ...labelProbes] = probes.children;
+  const metrics = labelProbes.map((pair) => {
     const [full, minimum] = pair.children;
     const { width, height } = full.getBoundingClientRect();
     return { width, height, minWidth: Math.min(width, minimum.getBoundingClientRect().width) };
   });
+  // Rail labels extend left into the panel padding and end halfway into the axis gap.
+  return { metrics, overhang: overhangProbe.getBoundingClientRect().width };
 }
 
 /** Bottom labels have a cell per channel. Left labels share width but compete for height. */

@@ -338,12 +338,13 @@ function WaveformPanelContent({
       const bounds = lanes.getBoundingClientRect();
       const span = vertical ? bounds.width : bounds.height;
       if (span <= 0) return;
+      const { metrics, overhang } = measureChannelLabels(probes);
       const visible = fitChannelLabelRail({
         placement: vertical ? "bottom" : "left",
         span,
         thickness: span / effectiveChannels,
-        widthLimit: rail.getBoundingClientRect().width,
-        metrics: measureChannelLabels(probes),
+        widthLimit: rail.getBoundingClientRect().width + overhang,
+        metrics,
       });
       if (!visible) return;
       setVisibleLabels((previous) =>

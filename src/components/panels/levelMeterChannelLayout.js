@@ -26,7 +26,8 @@ export function useLevelMeterChannelLayout(names, horizontal, active = true) {
       const bounds = bars.getBoundingClientRect();
       const span = horizontal ? bounds.height : bounds.width;
       if (!(span > 0)) return;
-      const count = labelProbes.children.length;
+      const { metrics, overhang } = measureChannelLabels(labelProbes);
+      const count = metrics.length;
       if (count === 0) return;
       const preferredGap = gapProbe.getBoundingClientRect().width;
       const gap = channelGap(span, count, preferredGap);
@@ -40,8 +41,8 @@ export function useLevelMeterChannelLayout(names, horizontal, active = true) {
         span,
         thickness,
         gap,
-        widthLimit,
-        metrics: measureChannelLabels(labelProbes),
+        widthLimit: widthLimit + overhang,
+        metrics,
       });
       const axisHeight = axisProbe.getBoundingClientRect().height;
       const displayHeight = displayProbe.getBoundingClientRect().height;

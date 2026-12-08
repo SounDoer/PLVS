@@ -4,13 +4,15 @@ import { chartChannelName } from "@/lib/chartChannelName.js";
 
 const ANNOTATION =
   "font-[family-name:var(--ui-font-sans)] text-[length:var(--ui-fs-axis)] leading-none text-[color:var(--ui-text-annotation)]";
+const RAIL_OVERHANG =
+  "[--channel-label-overhang:calc(var(--ui-panel-pad-x)+var(--ui-chart-axis-gap)*0.5)]";
 const LAYOUT_ROUNDING_PX = 1 / 64;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /**
  * @param {{ text: string, rail?: boolean } & import("react").ComponentPropsWithoutRef<"span">} props
  *   `rail`: the label sits in the shared label rail, right-aligned with the value labels, half the
- *   axis gap into it. It is never truncated: the rail fits every chart name.
+ *   axis gap into it. Its box includes the left padding available to the text.
  */
 export function ChannelLabel({ text: name, rail = false, className, ...props }) {
   const text = chartChannelName(name);
@@ -26,10 +28,13 @@ export function ChannelLabel({ text: name, rail = false, className, ...props }) 
       ref={anchorRef}
       className={cn(
         ANNOTATION,
-        "w-full min-w-0 cursor-default select-none",
+        "min-w-0 cursor-default select-none",
         rail
-          ? "flex translate-x-[calc(var(--ui-chart-axis-gap)*0.5)] justify-end whitespace-nowrap"
-          : "block truncate",
+          ? cn(
+              RAIL_OVERHANG,
+              "-ml-[var(--channel-label-overhang)] flex w-[calc(100%+var(--channel-label-overhang))] shrink-0 translate-x-[calc(var(--ui-chart-axis-gap)*0.5)] justify-end whitespace-nowrap"
+            )
+          : "block w-full truncate",
         className
       )}
       onMouseEnter={({ currentTarget }) => {
@@ -62,6 +67,10 @@ export function ChannelLabelProbes({ names, probesRef }) {
       aria-hidden="true"
       className="pointer-events-none invisible absolute inset-0 overflow-hidden"
     >
+      <span
+        data-channel-label-overhang
+        className={cn(RAIL_OVERHANG, "block w-[var(--channel-label-overhang)]")}
+      />
       {names.map((fullName, index) => {
         const name = chartChannelName(fullName);
         const first = graphemes.segment(name).containing(0)?.segment ?? "";

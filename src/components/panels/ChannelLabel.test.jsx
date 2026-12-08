@@ -1,12 +1,30 @@
 /** @vitest-environment jsdom */
-import { describe, expect, it } from "vitest";
-import { render } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { ChannelLabel, ChannelLabelProbes } from "./ChannelLabel.jsx";
 
 describe("ChannelLabel", () => {
   it("renders the chart name", () => {
     const { container } = render(<ChannelLabel text="Ch 64" rail />);
     expect(container.firstElementChild.firstElementChild.textContent).toBe("64");
+    fireEvent.mouseEnter(container.firstElementChild);
+    expect(screen.getByRole("tooltip").textContent).toBe("Ch 64");
+  });
+
+  it("only opens a tip when a rail name exceeds the space available to its text", () => {
+    const { container } = render(<ChannelLabel text="LFE" rail />);
+    const label = container.firstElementChild;
+    const text = label.firstElementChild;
+    vi.spyOn(label, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 26, 12));
+    const textRect = vi.spyOn(text, "getBoundingClientRect");
+    textRect.mockReturnValue(new DOMRect(0, 0, 22, 12));
+    fireEvent.mouseEnter(label);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+
+    fireEvent.mouseLeave(label);
+    textRect.mockReturnValue(new DOMRect(0, 0, 26.25, 12));
+    fireEvent.mouseEnter(label);
+    expect(screen.getByRole("tooltip").textContent).toBe("LFE");
   });
 
   it("measures the chart name in its probes", () => {

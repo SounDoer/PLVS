@@ -162,8 +162,9 @@ defaulting to Off. Each surface remembers its annotation choice; switching surfa
 or reset it. Hidden labels give their space back to the plot.
 
 The label column on the left of the charts has one fixed width, so every plot starts under its
-panel title and nothing moves while you zoom an axis. Numbered channels show only their number
-(12 for Ch 12), on the Hardware Display too; in the Level Meter and Waveform, hover over one to
+panel title and nothing moves while you zoom an axis. Waveform and Level Meter labels on the left
+can use the panel padding and half the gap beside the plot. Numbered channels show only their
+number (12 for Ch 12), on the Hardware Display too; in the Level Meter and Waveform, hover over one to
 see the full name. When the Spectrogram's frequency axis is
 zoomed above 10 kHz, it labels whole kilohertz values only (11k, 12k, ...), so a range end such as
 10.3k has no label.
