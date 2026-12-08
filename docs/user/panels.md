@@ -98,7 +98,8 @@ at least the start of the mono label, both stereo labels, or at least three labe
 the channels in wider layouts. The bars use that space until the labels fit again. Views **Hide Axes & Labels**
 controls this rail together with numeric axes in Workspace and Dock. Momentary and Short-term use
 the same rail for M/ST and follow the same visibility choice. Enabling TP Max keeps the per-channel
-readings available in both orientations. In every direction, **TP Max** and **Floating Value** use
+readings available in both orientations. Horizontal meters show the marker in a row under the bars.
+In every direction, **TP Max** and **Floating Value** use
 the smaller axis font when their full label, including any arrow, needs more room. If it still
 cannot fit, the marker hides. Horizontal markers stay inside their rail at either end of the range.
 

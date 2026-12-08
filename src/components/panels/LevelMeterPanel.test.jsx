@@ -952,6 +952,18 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
 );
 
 describe("horizontal Level Meter", () => {
+  it("uses the same compact line height for TP Max and its size probes", () => {
+    const { container } = renderPanel({
+      panelControls: { levelMeterOrientation: "left-to-right", levelMeterTpMaxMarker: true },
+    });
+    const rail = container.querySelector("[data-level-meter-horizontal-marker]");
+    const probes = [...rail.querySelector("[data-level-marker-probes]").children];
+    expect(probes).toHaveLength(2);
+    for (const label of [...probes, rail.querySelector("[data-level-tp-max-marker]")]) {
+      expect(label.classList.contains("leading-none")).toBe(true);
+    }
+  });
+
   it.each(["peak", "rms", "momentary", "shortTerm"])(
     "renders %s with a horizontal gradient",
     (mode) => {

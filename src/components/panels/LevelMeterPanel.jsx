@@ -285,7 +285,7 @@ function LevelMarkerProbes({ probeRef, label }) {
       className="pointer-events-none invisible absolute left-0 top-0 size-0 overflow-hidden"
     >
       {[LEVEL_MARKER_DISPLAY, LEVEL_MARKER_AXIS].map((size) => (
-        <span key={size} className={cn("absolute left-0 top-0 w-max", LEVEL_MARKER_TEXT, size)}>
+        <span key={size} className={cn("absolute left-0 top-0 w-max", size, LEVEL_MARKER_TEXT)}>
           <LevelMarkerLabel {...label} measure />
         </span>
       ))}
@@ -420,8 +420,8 @@ function AxisValueMarker({
           className={cn(
             onReset && "pointer-events-auto cursor-pointer",
             "absolute right-0 z-10 text-right text-primary",
-            LEVEL_MARKER_TEXT,
             fit?.size === "axis" ? LEVEL_MARKER_AXIS : LEVEL_MARKER_DISPLAY,
+            LEVEL_MARKER_TEXT,
             LEVEL_METER_VALUE_MARKER_POSITION[position],
             className
           )}
@@ -1025,8 +1025,8 @@ function HorizontalLevelMeter({
               className={cn(
                 "absolute",
                 isPeak && onResetTpMax ? "cursor-pointer" : "cursor-default",
-                LEVEL_MARKER_TEXT,
                 fit?.size === "axis" ? LEVEL_MARKER_AXIS : LEVEL_MARKER_DISPLAY,
+                LEVEL_MARKER_TEXT,
                 loudnessMeterMarkerClass(status, profileActive)
               )}
               style={{
