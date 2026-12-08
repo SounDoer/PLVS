@@ -190,14 +190,15 @@ export function deviceAxisTicks(
     );
   const freqs = (length, horizontal) => {
     const positionPx = logarithmic(freq.min, freq.max, length);
-    const ticks = published?.freq
-      ? fitTicks(published.freq, positionPx, horizontal, display.label)
-      : buildAdaptiveFreqTicks(freq.min, freq.max, length, { wholeKilo: !horizontal });
-    return deviceTicks(
-      horizontal
-        ? fitHorizontalFrequencyLabels(ticks, positionPx, length, display.label.charWidth)
-        : ticks
-    );
+    const ticks =
+      published?.freq ??
+      buildAdaptiveFreqTicks(freq.min, freq.max, length, { wholeKilo: !horizontal });
+    if (horizontal) {
+      return deviceTicks(
+        fitHorizontalFrequencyLabels(ticks, positionPx, length, display.label.charWidth)
+      );
+    }
+    return deviceTicks(published?.freq ? fitTicks(ticks, positionPx, false, display.label) : ticks);
   };
   if (moduleId === "levelMeter") {
     const horizontal =
