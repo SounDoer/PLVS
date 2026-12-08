@@ -91,10 +91,10 @@ describe("self-hosted runners on a public repository", () => {
     expect(workflow).not.toContain("secrets.");
   });
 
-  it("runs weekly four-hour capture diagnostics without weakening release gates", () => {
+  it("runs on-demand four-hour capture diagnostics without weakening release gates", () => {
     const text = workflows["capture-soak.yml"];
     const workflow = parse(text);
-    expect(workflow.on.schedule).toEqual([{ cron: "0 18 * * 1" }]);
+    expect(workflow.on).not.toHaveProperty("schedule");
     expect(workflow.on).toHaveProperty("workflow_dispatch");
     expect(workflow.concurrency).toEqual({ group: "capture-soak", "cancel-in-progress": false });
     const job = workflow.jobs["capture-soak"];

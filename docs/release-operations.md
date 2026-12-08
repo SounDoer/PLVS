@@ -95,13 +95,14 @@ harness cannot change what users receive; a broken harness instead fails in the 
 failure notification for the scheduled run is the signal. A standalone dispatch watches both by
 default (`include_harness`).
 
-`capture-soak.yml` runs independently every Tuesday at 02:00 Asia/Shanghai (Monday 18:00 UTC).
-It tests the triggering `main` commit on all three home runners, building the current capture
+`capture-soak.yml` runs only when dispatched; it has no schedule because GitHub's cron start
+drifted by many hours. Dispatch it for the release candidate before a stable release, and after
+capture-layer work. It tests the dispatched `main` commit on all three home runners, building the current capture
 harness, passing capture smoke and then running `soak:capture` for 14,400 seconds with 10-second
-sampling. A manual dispatch can select a full commit SHA reachable from `main`. Both diagnostics
+sampling. The dispatch can select a full commit SHA reachable from `main`. Both diagnostics
 wait for the machine-wide rig lease; the six-hour job timeout includes build and lease waiting.
 Soak is diagnostic and does not gate a release. A busy runner can delay a release until its soak
-job finishes; a scheduled soak never cancels a running release or another soak.
+job finishes; a soak never cancels a running release or another soak.
 
 Each platform uploads raw JSONL, smoke evidence, console logs (including drift and RSS summaries),
 and the source SHA/run identity for 90 days, including available partial output on failure.

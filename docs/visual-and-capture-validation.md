@@ -383,7 +383,7 @@ The fixture holds the rig lease and opens an independent VLC window that plays a
 to VB-Cable. Select VLC and the physical input in a Mix, then use the right-channel readings to
 observe the physical input. Press Enter in the fixture terminal to stop VLC and release the lease.
 
-The self-hosted capture jobs run the rig's generated stereo signal. Weekly soak comparison
+The self-hosted capture jobs run the rig's generated stereo signal. Capture soak comparison
 reads the tracked numeric baselines in `fixtures/capture-soak-baselines/`. HDMI Atmos checks
 still require a compatible playback route and a receiver that reports its input format.
 
@@ -450,7 +450,7 @@ silence and create real intersample peaks, invalidating the constant-signal drif
 0.01 dB drift limit and historical warmup windows remain unchanged.
 
 Reviewed full-duration reference recordings are versioned under
-[`fixtures/capture-soak-baselines/`](../fixtures/capture-soak-baselines/README.md). The weekly
+[`fixtures/capture-soak-baselines/`](../fixtures/capture-soak-baselines/README.md). The
 capture-soak workflow records its runner and measurement contract, verifies complete evidence,
 and compares recomputed spreads against compatible references. Historical deviations are advisory;
 missing references and a single reference are reported explicitly, not presented as an established

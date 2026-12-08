@@ -1,10 +1,10 @@
-# Weekly diagnostics, independent of the release gates. Only trusted main commits may run on
-# the home rigs; smoke and soak both wait for the machine-wide audio-device lease.
+# On-demand diagnostics, independent of the release gates. Only trusted main commits may run on
+# the home rigs; smoke and soak both wait for the machine-wide audio-device lease. There is no
+# schedule: GitHub's cron start drifted by many hours and could collide with release work, so a
+# maintainer dispatches a soak for the commit that needs one, normally before a stable release.
 name: Capture Soak
 
 on:
-  schedule:
-    - cron: "0 18 * * 1" # Tuesday 02:00 Asia/Shanghai (Monday 18:00 UTC).
   workflow_dispatch:
     inputs:
       commit_sha:
