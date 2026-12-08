@@ -398,6 +398,7 @@ function HardwareDisplayDeviceRow({ setting, candidates, status, onSelect }) {
     control = <span className="text-muted-foreground">{deviceStatus}</span>;
   } else if (soleChoice && soleChoice.id !== displayId) {
     const label = `Use ${soleChoice.label}`;
+    const serialSuffix = ` · ${shortDisplayId(soleChoice.id)}`;
     control = (
       <Button
         variant="ghost"
@@ -407,7 +408,8 @@ function HardwareDisplayDeviceRow({ setting, candidates, status, onSelect }) {
         title={label}
         onClick={() => onSelect(soleChoice.id)}
       >
-        <span className="truncate">{label}</span>
+        <span className="min-w-0 truncate">{label.slice(0, -serialSuffix.length)}</span>
+        <span className="shrink-0">{serialSuffix.trimStart()}</span>
         {displayId === null && ["unavailable", "inUse"].includes(status.id) ? (
           <span aria-hidden="true" className="shrink-0 text-muted-foreground">
             · {deviceStatus}

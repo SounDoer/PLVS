@@ -40,17 +40,14 @@ fn is_display_usb(vid: u16, pid: u16, product: Option<&str>) -> bool {
 }
 
 fn candidate_usb_product(usb: &serialport::UsbPortInfo) -> Option<&str> {
-  // Windows serialport reports the COM friendly name, which can be the generic usbser name.
+  // Windows serialport reports the COM friendly name, so verify the USB product on the parent.
   #[cfg(target_os = "windows")]
-  if usb.vid == ESPRESSIF_VID
-    && usb.pid == USB_TINYUSB_CDC_PID
-    && usb.product.as_deref() != Some(USB_P4_DISPLAY_PRODUCT)
-    && usb
+  if usb.vid == ESPRESSIF_VID && usb.pid == USB_TINYUSB_CDC_PID {
+    return usb
       .serial_number
       .as_deref()
       .is_some_and(windows_p4_usb_product)
-  {
-    return Some(USB_P4_DISPLAY_PRODUCT);
+      .then_some(USB_P4_DISPLAY_PRODUCT);
   }
   usb.product.as_deref()
 }
