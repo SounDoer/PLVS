@@ -209,18 +209,13 @@ describe("Immutable Release promotion", () => {
     );
   });
 
-  it("runs weekly update acceptance only for updater changes since the last success", () => {
-    expect(parse(updateAcceptanceWorkflow).on.schedule).toEqual([{ cron: "0 18 * * 2" }]);
+  it("runs update acceptance only on demand, for updater changes since the last release", () => {
+    expect(parse(updateAcceptanceWorkflow).on).not.toHaveProperty("schedule");
     expect(updateAcceptanceWorkflow).not.toContain("${{ inputs.commit_sha }}");
     expect(updateAcceptanceWorkflow).toContain(
-      "actions/workflows/update-acceptance.yml/runs?status=success&per_page=1"
+      "updateAcceptanceChangesSinceLastTag({ includeHarness: process.env.INCLUDE_HARNESS === 'true' })"
     );
-    expect(updateAcceptanceWorkflow).toContain(
-      "updateAcceptanceChangesSinceLastTag({ since: process.env.UPDATE_ACCEPTANCE_SINCE || undefined, includeHarness: process.env.INCLUDE_HARNESS === 'true' })"
-    );
-    expect(updateAcceptanceWorkflow).toContain(
-      "INCLUDE_HARNESS: ${{ github.event_name == 'schedule' || inputs.include_harness }}"
-    );
+    expect(updateAcceptanceWorkflow).toContain("INCLUDE_HARNESS: ${{ inputs.include_harness }}");
   });
 
   it("opens and meters the exact release candidates before the draft", () => {

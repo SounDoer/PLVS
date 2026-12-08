@@ -85,15 +85,12 @@ After a successful upload, each platform job removes its local update build dire
 evidence from the runner workspace. If acceptance or upload fails, the local files remain available
 for diagnosis until a later checkout cleans the workspace.
 
-The same workflow also runs weekly on Wednesday at 02:00 Asia/Shanghai (Tuesday 18:00 UTC)
-against the tip of `main`. A scheduled run compares
-with the head commit of the latest successful `update-acceptance.yml` run instead of the last
-release tag, and it also counts the acceptance harness (`UPDATE_ACCEPTANCE_HARNESS_PATHS`: the
-acceptance-only Agent Control surface, the acceptance scripts and workflows). It reaches the runners
-only when either changed since then. A release does not wait for a harness-only change, because the
-harness cannot change what users receive; a broken harness instead fails in the weekly run, and GitHub's
-failure notification for the scheduled run is the signal. A standalone dispatch watches both by
-default (`include_harness`).
+The workflow has no schedule; GitHub's cron start drifted by many hours and could collide with
+release work on the shared rigs. A standalone dispatch also counts the acceptance harness by default
+(`include_harness`, `UPDATE_ACCEPTANCE_HARNESS_PATHS`: the acceptance-only Agent Control surface,
+the acceptance scripts and workflows). A release does not wait for a harness-only change, because
+the harness cannot change what users receive; after changing the harness, dispatch the workflow for
+that `main` commit so a broken harness surfaces before release day.
 
 `capture-soak.yml` runs only when dispatched; it has no schedule because GitHub's cron start
 drifted by many hours. Dispatch it for the release candidate before a stable release, and after
@@ -238,7 +235,7 @@ once on `renderNotSettled` only, recording the retry in `warnings`; a second uns
 other failure still fails. On macOS this script and `run-update-acceptance.mjs` hold
 `caffeinate -d -i` for their own lifetime. That cannot unlock a locked screen or render without a
 display, so the Mac runner must not auto-lock or sleep and needs an active display (a monitor that
-is on, or an HDMI dummy plug) whenever release or scheduled update acceptance can run.
+is on, or an HDMI dummy plug) whenever release or dispatched update acceptance can run.
 
 Check the runners against an earlier release run's candidates without a release:
 

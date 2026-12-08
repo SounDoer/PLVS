@@ -1,17 +1,14 @@
 # Fully automated packaged updater acceptance on the maintainer's logged-in desktop runners.
 # The acceptance-only Agent Control methods drive the real update UI; Actions artifacts carry the
 # exact-SHA evidence between machines and the aggregate verifier. No signing secret is used here.
-# A release call requires the run only when the product update chain changed. The weekly schedule
-# and standalone dispatches also watch the acceptance harness, and a scheduled run tests main's tip
-# only when either changed since the last successful run, so a broken harness surfaces before
-# release day. Linux has no isolated install location: its job installs the real `plvs` package
+# A release call requires the run only when the product update chain changed. A standalone dispatch
+# also watches the acceptance harness by default. There is no schedule: GitHub's cron start drifted
+# by many hours and could collide with release work on the shared rigs. Linux has no isolated install location: its job installs the real `plvs` package
 # through a root-owned tool the maintainer authorized once, and restores the machine afterwards
 # (ADR 0038).
 name: Update Acceptance
 
 on:
-  schedule:
-    - cron: "0 18 * * 2" # Wednesday 02:00 Asia/Shanghai (Tuesday 18:00 UTC).
   workflow_dispatch:
     inputs:
       commit_sha:
@@ -51,15 +48,13 @@ jobs:
   detect:
     runs-on: ubuntu-24.04
     permissions:
-      actions: read
       contents: read
     outputs:
       required: ${{ steps.requirement.outputs.required }}
     env:
-      GH_TOKEN: ${{ github.token }}
       COMMIT_SHA: ${{ inputs.commit_sha || github.sha }}
       FORCE: ${{ inputs.force }}
-      INCLUDE_HARNESS: ${{ github.event_name == 'schedule' || inputs.include_harness }}
+      INCLUDE_HARNESS: ${{ inputs.include_harness }}
     steps:
       - name: Validate the commit
         run: |
@@ -76,17 +71,10 @@ jobs:
             echo "commit_sha is not reachable from main" >&2
             exit 1
           }
-      - name: Compare a scheduled run with the last successful run
-        if: github.event_name == 'schedule'
-        run: |
-          since=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/update-acceptance.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty')
-          if [[ -n "$since" ]] && git merge-base --is-ancestor "$since" "$COMMIT_SHA"; then
-            echo "UPDATE_ACCEPTANCE_SINCE=$since" >> "$GITHUB_ENV"
-          fi
       - name: Detect updater-chain changes
         id: requirement
         run: |
-          required=$(node --input-type=module -e "import { updateAcceptanceChangesSinceLastTag } from './scripts/update-acceptance-code-changed.mjs'; console.log(updateAcceptanceChangesSinceLastTag({ since: process.env.UPDATE_ACCEPTANCE_SINCE || undefined, includeHarness: process.env.INCLUDE_HARNESS === 'true' }).paths.length ? 'true' : 'false')")
+          required=$(node --input-type=module -e "import { updateAcceptanceChangesSinceLastTag } from './scripts/update-acceptance-code-changed.mjs'; console.log(updateAcceptanceChangesSinceLastTag({ includeHarness: process.env.INCLUDE_HARNESS === 'true' }).paths.length ? 'true' : 'false')")
           if [[ "$FORCE" == "true" ]]; then required=true; fi
           echo "required=$required" >> "$GITHUB_OUTPUT"
 

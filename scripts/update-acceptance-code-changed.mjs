@@ -4,8 +4,8 @@
  * Two layers. `UPDATE_ACCEPTANCE_PATHS` is the product update chain: code that downloads,
  * coordinates, signs, packages, launches or installs an update. A release requires acceptance
  * only when it changed. `UPDATE_ACCEPTANCE_HARNESS_PATHS` is what drives the acceptance run
- * itself; changing it cannot change what users receive, so only the scheduled run (and a standalone
- * dispatch) also watches it, and a broken harness still fails before release day.
+ * itself; changing it cannot change what users receive, so only a standalone dispatch also watches
+ * it, and a broken harness still fails before release day.
  *
  * Version-only release files are deliberately absent. `lib.rs` is too: most releases touch it, so
  * its update wiring lives in `update_runtime.rs` and the test beside this file keeps lib.rs
@@ -110,21 +110,19 @@ export function normalizeUpdateAcceptanceContent(file, contents) {
 }
 
 /**
- * `since` replaces the last stable tag as the baseline, for the scheduled run. `includeHarness` also
- * counts changes to the acceptance harness.
+ * `includeHarness` also counts changes to the acceptance harness.
  */
 export function updateAcceptanceChangesSinceLastTag({
   cwd = process.cwd(),
-  since,
   includeHarness = false,
 } = {}) {
   const git = (args) =>
     execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   git(["rev-parse", "--verify", "HEAD"]);
   const tags = git(["tag", "--merged", "HEAD", "--list", STABLE_RELEASE_TAG_GLOB]);
-  const tag =
-    since ??
-    (tags ? git(["describe", "--tags", "--match", STABLE_RELEASE_TAG_GLOB, "--abbrev=0"]) : null);
+  const tag = tags
+    ? git(["describe", "--tags", "--match", STABLE_RELEASE_TAG_GLOB, "--abbrev=0"])
+    : null;
   const guardedPaths = [
     ...UPDATE_ACCEPTANCE_PATHS,
     ...UPDATE_ACCEPTANCE_HARNESS_PATHS,

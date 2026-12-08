@@ -33,7 +33,7 @@ describe("update acceptance change classification", () => {
     ).toEqual(["src-tauri/src/update_worker.rs"]);
   });
 
-  it("watches the acceptance harness only when asked, as the scheduled run does", () => {
+  it("watches the acceptance harness only when asked, as a standalone dispatch does", () => {
     const harness = [
       "scripts/run-update-acceptance.mjs",
       "src/agentControl/AgentControlBridge.jsx",
@@ -110,8 +110,8 @@ describe("update acceptance change classification", () => {
     expect(normalizeLock(lock("1.0.0", "2.14.1"))).not.toBe(normalizeLock(lock("1.0.0", "2.14.2")));
   });
 
-  it("compares with an explicit baseline commit instead of the last release tag", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "plvs-update-since-"));
+  it("compares with the last stable release tag", () => {
+    const cwd = mkdtempSync(join(tmpdir(), "plvs-update-tag-"));
     try {
       const git = (...args) =>
         execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], {
@@ -129,12 +129,11 @@ describe("update acceptance change classification", () => {
       commit("README.md", "base");
       git("tag", "v1.0.0");
       commit("src-tauri/src/update_worker.rs", "updater");
-      const accepted = commit("README.md", "docs");
+      commit("README.md", "docs");
 
       expect(updateAcceptanceChangesSinceLastTag({ cwd }).paths).toEqual([
         "src-tauri/src/update_worker.rs",
       ]);
-      expect(updateAcceptanceChangesSinceLastTag({ cwd, since: accepted }).paths).toEqual([]);
     } finally {
       rmSync(cwd, { recursive: true, force: true });
     }
