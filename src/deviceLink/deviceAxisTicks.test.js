@@ -194,6 +194,26 @@ describe("deviceAxisTicks", () => {
     ]);
   });
 
+  it("retains visible frequency labels ahead of unnamed ticks when capping a dense axis", () => {
+    const controls = { range: { min: -84, max: -12 }, freqRange: { min: 20, max: 20000 } };
+    const freq = Array.from({ length: 25 }, (_, i) => {
+      const v = Math.round(20 * 1000 ** (i / 24));
+      return { v, lb: String(v) };
+    });
+    const { freqTicks } = deviceAxisTicks(
+      "spectrum",
+      controls,
+      { width: 271, height: 160 },
+      {},
+      [],
+      { freq }
+    );
+    expect(freqTicks).toHaveLength(24);
+    expect(freqTicks[0].v).toBe(20);
+    expect(freqTicks.at(-1).v).toBe(20000);
+    expect(freqTicks).toContainEqual({ v: 632, label: "632" });
+  });
+
   it("measures a Level Meter along its bars", () => {
     const controls = { orientation: "bottom-to-top", range: { min: -60, max: 0 } };
     const ticks = deviceAxisTicks("levelMeter", controls, { width: 120, height: 400 }, {}, []);

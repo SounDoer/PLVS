@@ -60,17 +60,26 @@ export function deviceTimeExtent(moduleId, controls, size, display = DEFAULT_DIS
 }
 
 /** `{v, lb}` ticks as the display reads them, value and label. */
-function deviceTicks(ticks) {
-  return limitDeviceTicks(ticks).map(({ v, lb }) => ({ v, label: String(lb) }));
+function deviceTicks(ticks, preferNamed = false) {
+  return limitDeviceTicks(ticks, preferNamed).map(({ v, lb }) => ({ v, label: String(lb) }));
 }
 
-function limitDeviceTicks(ticks) {
+function limitDeviceTicks(ticks, preferNamed = false) {
   if (ticks.length <= MAX_AXIS_TICKS) return ticks;
-  const candidates = [];
+  let candidates = [];
   const kept = new Set([0, ticks.length - 1]);
   for (let index = 1; index < ticks.length - 1; index += 1) {
     if (isZero(ticks[index])) kept.add(index);
     else candidates.push(index);
+  }
+  if (preferNamed) {
+    const named = candidates.filter((index) => ticks[index].lb !== "");
+    if (named.length >= MAX_AXIS_TICKS - kept.size) {
+      candidates = named;
+    } else {
+      for (const index of named) kept.add(index);
+      candidates = candidates.filter((index) => !kept.has(index));
+    }
   }
   const slots = MAX_AXIS_TICKS - kept.size;
   for (let slot = 0; slot < slots; slot += 1) {
@@ -195,7 +204,8 @@ export function deviceAxisTicks(
       buildAdaptiveFreqTicks(freq.min, freq.max, length, { wholeKilo: !horizontal });
     if (horizontal) {
       return deviceTicks(
-        fitHorizontalFrequencyLabels(ticks, positionPx, length, display.label.charWidth)
+        fitHorizontalFrequencyLabels(ticks, positionPx, length, display.label.charWidth),
+        true
       );
     }
     return deviceTicks(published?.freq ? fitTicks(ticks, positionPx, false, display.label) : ticks);
