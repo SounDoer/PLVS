@@ -107,22 +107,20 @@ function fitTicks(ticks, positionPx, along, label, keep = () => false) {
   return kept;
 }
 
-// Horizontal frequency labels at the two ends use the space inside the plot.
-function fitFrequencyEndpoints(ticks, width, charWidth) {
-  if (ticks.length < 2) return ticks;
-  const first = ticks[0];
-  const last = ticks.at(-1);
-  const firstWidth = String(first.lb).length * charWidth;
-  const lastWidth = String(last.lb).length * charWidth;
-  const showFirst = firstWidth <= width;
-  const showLast =
-    lastWidth <= width &&
-    (!showFirst || firstWidth === 0 || firstWidth + lastWidth + HORIZONTAL_LABEL_GAP <= width);
-  return [
-    showFirst ? first : { ...first, lb: "" },
-    ...ticks.slice(1, -1),
-    showLast ? last : { ...last, lb: "" },
-  ];
+// The firmware centers each frequency label on its tick and clamps it inside the plot.
+function fitHorizontalFrequencyLabels(ticks, positionPx, width, charWidth) {
+  const sizes = ticks.map(({ lb }) => String(lb).length * charWidth);
+  const labels = ticks.flatMap(({ v }, index) => {
+    const size = sizes[index];
+    if (!(size > 0 && size <= width)) return [];
+    const center = Math.max(size / 2, Math.min(width - size / 2, positionPx(v)));
+    const frac = center / width;
+    return [{ key: v, frac, position: axisTickPosition(index, frac, ticks.length), size }];
+  });
+  const { hidden } = layoutAxisLabels(labels, width, { gap: HORIZONTAL_LABEL_GAP });
+  return ticks.map((tick, index) =>
+    sizes[index] > width || hidden.has(tick.v) ? { ...tick, lb: "" } : tick
+  );
 }
 
 /** Positions along a linear value axis of `length` px over [min, max]. */
@@ -191,11 +189,14 @@ export function deviceAxisTicks(
         : own
     );
   const freqs = (length, horizontal) => {
+    const positionPx = logarithmic(freq.min, freq.max, length);
     const ticks = published?.freq
-      ? fitTicks(published.freq, logarithmic(freq.min, freq.max, length), horizontal, display.label)
+      ? fitTicks(published.freq, positionPx, horizontal, display.label)
       : buildAdaptiveFreqTicks(freq.min, freq.max, length, { wholeKilo: !horizontal });
     return deviceTicks(
-      horizontal ? fitFrequencyEndpoints(ticks, length, display.label.charWidth) : ticks
+      horizontal
+        ? fitHorizontalFrequencyLabels(ticks, positionPx, length, display.label.charWidth)
+        : ticks
     );
   };
   if (moduleId === "levelMeter") {
