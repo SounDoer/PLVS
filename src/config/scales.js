@@ -387,6 +387,13 @@ export function buildAdaptiveFreqTicks(minHz, maxHz, axisPx = 500, { wholeKilo =
       : FREQ_NICE_TIERS;
   const candidates = (/** @type {number[]} */ tier) => {
     const freqs = niceFreqsInRange(tier, minHz, maxHz);
+    if (tier === WHOLE_KILO_TIER) {
+      // Filling the upper octave must not replace candidates below the whole-kilohertz threshold.
+      const lower = niceFreqsInRange(FREQ_NICE_TIERS.at(-1), minHz, maxHz).filter(
+        (f) => f < WHOLE_KILO_FROM_HZ
+      );
+      return [...lower, ...freqs.filter((f) => f >= WHOLE_KILO_FROM_HZ)];
+    }
     return wholeKilo ? freqs.filter(fitsWholeKilo) : freqs;
   };
   const endLabel = (/** @type {number} */ hz) =>

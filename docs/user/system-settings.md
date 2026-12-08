@@ -644,6 +644,8 @@ Horizontal **Level Meter** uses the Workbench's horizontal tick spacing where th
 room. Level Meter's Peak and RMS modes and Stereo Map's dB modes give the `0` label priority
 over a nearby range end. Stereo Map's Position and Correlation show their scale labels as a group
 when they fit.
+Horizontal frequency scales leave out an endpoint label if the two labels collide on the display.
+The visible frequency range stays the same.
 
 With current display firmware, **Stats** follows the Workbench's visible metrics. A row counts when
 its label and value are both fully visible, even if its padding is clipped. Scroll Stats on the

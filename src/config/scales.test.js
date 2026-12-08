@@ -181,6 +181,21 @@ describe("adaptive tick builders", () => {
     expect(labels).toContain("18k");
   });
 
+  it("keeps sub-10 kHz labels as the vertical frequency axis grows", () => {
+    const ticks = (height) => buildAdaptiveFreqTicks(5000, 20000, height, { wholeKilo: true });
+    const lowTicks = (height) =>
+      ticks(height)
+        .filter(({ v }) => v < 10000)
+        .map(({ lb }) => lb);
+    expect(lowTicks(440)).toEqual(["5k", "6.3k", "8k"]);
+    expect(lowTicks(480)).toEqual(lowTicks(440));
+    expect(
+      ticks(480)
+        .filter(({ v }) => v >= 10000)
+        .every(({ v }) => v % 1000 === 0)
+    ).toBe(true);
+  });
+
   it("leaves ranges below 10 kHz unchanged in whole-kilohertz mode", () => {
     for (const [min, max, px] of [
       [20, 20000, 700],

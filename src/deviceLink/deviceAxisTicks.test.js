@@ -123,6 +123,40 @@ describe("deviceAxisTicks", () => {
     expect(labels(ticks.freqTicks)).toEqual(["9.3k", "18k", ""]);
   });
 
+  it.each([true, false])(
+    "keeps both frequency endpoints when only one label fits (published: %s)",
+    (published) => {
+      const controls = { range: { min: -84, max: -12 }, freqRange: { min: 9800, max: 19800 } };
+      const freq = [
+        { v: 9800, lb: "9.8k" },
+        { v: 19800, lb: "19.8k" },
+      ];
+      const source = published ? { freq } : undefined;
+      const narrow = deviceAxisTicks(
+        "spectrum",
+        controls,
+        { width: 112, height: 160 },
+        {},
+        [],
+        source
+      );
+      expect(narrow.freqTicks).toEqual([
+        { v: 9800, label: "9.8k" },
+        { v: 19800, label: "" },
+      ]);
+      const wide = deviceAxisTicks(
+        "spectrum",
+        controls,
+        { width: 250, height: 160 },
+        {},
+        [],
+        source
+      );
+      expect(wide.freqTicks[0]).toEqual({ v: 9800, label: "9.8k" });
+      expect(wide.freqTicks.at(-1)).toEqual({ v: 19800, label: "19.8k" });
+    }
+  );
+
   it("measures a Level Meter along its bars", () => {
     const controls = { orientation: "bottom-to-top", range: { min: -60, max: 0 } };
     const ticks = deviceAxisTicks("levelMeter", controls, { width: 120, height: 400 }, {}, []);

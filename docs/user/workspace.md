@@ -166,7 +166,8 @@ panel title and nothing moves while you zoom an axis. Waveform and Level Meter l
 can use the panel padding and half the gap beside the plot. Numbered channels show only their
 number (12 for Ch 12), on the Hardware Display too; in the Level Meter and Waveform, hover over one to
 see the full name. When the Spectrogram's frequency axis is
-zoomed above 10 kHz, it labels whole kilohertz values only (11k, 12k, ...), so a range end such as
+zoomed above 10 kHz, it labels whole kilohertz values only (11k, 12k, ...), with fractional
+kilohertz labels still available below 10 kHz. A range end such as
 10.3k has no label.
 
 ## Axis Labels

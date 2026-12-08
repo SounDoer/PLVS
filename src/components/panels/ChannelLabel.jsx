@@ -40,17 +40,25 @@ export function ChannelLabel({ text: name, rail = false, className, ...props }) 
       onMouseEnter={({ currentTarget }) => {
         // Compare layout widths so a fractionally clipped glyph can still open the tip.
         const label = currentTarget.firstElementChild;
+        const text = rail ? label.firstElementChild : label;
+        const clip = rail ? label : currentTarget;
         if (
           shortened ||
-          label.getBoundingClientRect().width >
-            currentTarget.getBoundingClientRect().width + LAYOUT_ROUNDING_PX
+          text.getBoundingClientRect().width >
+            clip.getBoundingClientRect().width + LAYOUT_ROUNDING_PX
         ) {
           showTip();
         }
       }}
       onMouseLeave={hideTip}
     >
-      <span className={rail ? "shrink-0" : undefined}>{text}</span>
+      {rail ? (
+        <span className="min-w-0 truncate text-start">
+          <span>{text}</span>
+        </span>
+      ) : (
+        <span>{text}</span>
+      )}
       {tipNode}
     </span>
   );

@@ -6,7 +6,7 @@ import { ChannelLabel, ChannelLabelProbes } from "./ChannelLabel.jsx";
 describe("ChannelLabel", () => {
   it("renders the chart name", () => {
     const { container } = render(<ChannelLabel text="Ch 64" rail />);
-    expect(container.firstElementChild.firstElementChild.textContent).toBe("64");
+    expect(container.firstElementChild.textContent).toBe("64");
     fireEvent.mouseEnter(container.firstElementChild);
     expect(screen.getByRole("tooltip").textContent).toBe("Ch 64");
   });
@@ -14,8 +14,9 @@ describe("ChannelLabel", () => {
   it("only opens a tip when a rail name exceeds the space available to its text", () => {
     const { container } = render(<ChannelLabel text="LFE" rail />);
     const label = container.firstElementChild;
-    const text = label.firstElementChild;
-    vi.spyOn(label, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 26, 12));
+    const clip = label.firstElementChild;
+    const text = clip.firstElementChild;
+    vi.spyOn(clip, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 26, 12));
     const textRect = vi.spyOn(text, "getBoundingClientRect");
     textRect.mockReturnValue(new DOMRect(0, 0, 22, 12));
     fireEvent.mouseEnter(label);

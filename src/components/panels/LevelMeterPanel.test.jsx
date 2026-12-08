@@ -952,16 +952,27 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
 );
 
 describe("horizontal Level Meter", () => {
-  it("uses the same compact line height for TP Max and its size probes", () => {
+  it.each([
+    [14, "display"],
+    [12, "axis"],
+    [11, null],
+  ])("fits the TP Max marker into a %d px row", (height, size) => {
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+      if (this.hasAttribute("data-level-meter-horizontal-marker")) {
+        return new DOMRect(0, 0, 480, height);
+      }
+      const probes = this.parentElement;
+      if (probes?.hasAttribute("data-level-marker-probes")) {
+        return new DOMRect(0, 0, 42, this === probes.firstElementChild ? 14 : 12);
+      }
+      return original.call(this);
+    });
     const { container } = renderPanel({
       panelControls: { levelMeterOrientation: "left-to-right", levelMeterTpMaxMarker: true },
     });
-    const rail = container.querySelector("[data-level-meter-horizontal-marker]");
-    const probes = [...rail.querySelector("[data-level-marker-probes]").children];
-    expect(probes).toHaveLength(2);
-    for (const label of [...probes, rail.querySelector("[data-level-tp-max-marker]")]) {
-      expect(label.classList.contains("leading-none")).toBe(true);
-    }
+    const marker = container.querySelector("[data-level-tp-max-marker]");
+    expect(marker?.getAttribute("data-level-marker-size") ?? null).toBe(size);
   });
 
   it.each(["peak", "rms", "momentary", "shortTerm"])(

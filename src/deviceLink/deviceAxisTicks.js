@@ -21,6 +21,7 @@ import { DEFAULT_DISPLAY, insetHeight, insetWidth } from "./deviceDisplay.js";
 
 // Matches kMaxAxisTicks in PLVS Display firmware. Excess entries are ignored by its decoder.
 const MAX_AXIS_TICKS = 24;
+const HORIZONTAL_LABEL_GAP = 6;
 
 /**
  * The plot of a chart panel, in display pixels.
@@ -90,7 +91,7 @@ function limitDeviceTicks(ticks) {
 function fitTicks(ticks, positionPx, along, label, keep = () => false) {
   if (ticks.length <= 2) return ticks;
   const extent = (tick) =>
-    along ? String(tick.lb).length * label.charWidth + 6 : label.lineHeight;
+    along ? String(tick.lb).length * label.charWidth + HORIZONTAL_LABEL_GAP : label.lineHeight;
   // An end with an empty label pins its edge without being named, so it takes no room.
   const fits = (a, b) =>
     a.lb === "" ||
@@ -104,6 +105,24 @@ function fitTicks(ticks, positionPx, along, label, keep = () => false) {
   }
   kept.push(last);
   return kept;
+}
+
+// Horizontal frequency labels at the two ends use the space inside the plot.
+function fitFrequencyEndpoints(ticks, width, charWidth) {
+  if (ticks.length < 2) return ticks;
+  const first = ticks[0];
+  const last = ticks.at(-1);
+  const firstWidth = String(first.lb).length * charWidth;
+  const lastWidth = String(last.lb).length * charWidth;
+  const showFirst = firstWidth <= width;
+  const showLast =
+    lastWidth <= width &&
+    (!showFirst || firstWidth === 0 || firstWidth + lastWidth + HORIZONTAL_LABEL_GAP <= width);
+  return [
+    showFirst ? first : { ...first, lb: "" },
+    ...ticks.slice(1, -1),
+    showLast ? last : { ...last, lb: "" },
+  ];
 }
 
 /** Positions along a linear value axis of `length` px over [min, max]. */
@@ -171,17 +190,14 @@ export function deviceAxisTicks(
           )
         : own
     );
-  const freqs = (length, horizontal) =>
-    deviceTicks(
-      published?.freq
-        ? fitTicks(
-            published.freq,
-            logarithmic(freq.min, freq.max, length),
-            horizontal,
-            display.label
-          )
-        : buildAdaptiveFreqTicks(freq.min, freq.max, length, { wholeKilo: !horizontal })
+  const freqs = (length, horizontal) => {
+    const ticks = published?.freq
+      ? fitTicks(published.freq, logarithmic(freq.min, freq.max, length), horizontal, display.label)
+      : buildAdaptiveFreqTicks(freq.min, freq.max, length, { wholeKilo: !horizontal });
+    return deviceTicks(
+      horizontal ? fitFrequencyEndpoints(ticks, length, display.label.charWidth) : ticks
     );
+  };
   if (moduleId === "levelMeter") {
     const horizontal =
       controls.orientation === "left-to-right" || controls.orientation === "right-to-left";
