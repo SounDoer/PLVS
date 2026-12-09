@@ -1,12 +1,18 @@
 /** @vitest-environment jsdom */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 
 import { ModulesPopoverContent } from "./WorkspaceToolbar.jsx";
-import { WorkspaceProvider } from "./WorkspaceContext.jsx";
+import {
+  useWorkspaceStore,
+  WorkspacePreviewProvider,
+  WorkspaceProvider,
+} from "./WorkspaceContext.jsx";
 import { DragProvider } from "./DragContext.jsx";
 import { MetricsDataProvider } from "./AudioDataContext.jsx";
 import { LeafView } from "./LeafView.jsx";
+import { SplitLayout } from "./SplitLayout.jsx";
+import { DEFAULT_WORKSPACE_STATE } from "./constants.js";
 import { LoudnessProfileProvider } from "../hooks/LoudnessProfileContext.jsx";
 import { workspaceStore } from "../persistence/index.js";
 
@@ -169,6 +175,85 @@ describe("ModulesPopoverContent", () => {
     expect(screen.queryByText("Waveform · No Drop Target")).toBeNull();
     expect(onDrop).not.toHaveBeenCalled();
   });
+});
+
+describe("adding a panel during fullscreen", () => {
+  const originalHitTest = Object.getOwnPropertyDescriptor(document, "elementsFromPoint");
+
+  afterEach(() => {
+    if (originalHitTest) Object.defineProperty(document, "elementsFromPoint", originalHitTest);
+    else delete document.elementsFromPoint;
+  });
+
+  function ToolbarAndLayout() {
+    const { addPanelAt } = useWorkspaceStore();
+    return (
+      <DragProvider onDrop={(payload, drop) => addPanelAt(payload.moduleId, drop)}>
+        <ModulesPopoverContent />
+        <MetricsDataProvider value={{ statsMetrics: [] }}>
+          <LoudnessProfileProvider>
+            <SplitLayout />
+          </LoudnessProfileProvider>
+        </MetricsDataProvider>
+      </DragProvider>
+    );
+  }
+
+  function openAddPanel() {
+    const { container } = render(
+      <WorkspacePreviewProvider
+        state={{
+          ...DEFAULT_WORKSPACE_STATE,
+          tree: { type: "leaf", tabs: ["stats"], activeTab: "stats" },
+          panelOrder: ["stats"],
+          fullscreenId: "stats",
+        }}
+      >
+        <ToolbarAndLayout />
+      </WorkspacePreviewProvider>
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add Panel" }));
+    expect(screen.getByRole("button", { name: "Exit fullscreen" })).toBeTruthy();
+    return container;
+  }
+
+  it("keeps the picker open and reveals the panel added by selection", () => {
+    const container = openAddPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Stats" }));
+
+    expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Exit fullscreen" })).toBeNull();
+    expect(container.querySelectorAll("[data-leaf]")).toHaveLength(2);
+  });
+
+  it.each(["drop", "cancel"])(
+    "reveals drop targets on the first drag movement before %s",
+    (end) => {
+      const container = openAddPanel();
+      const leaf = container.querySelector("[data-leaf]");
+      const body = leaf.querySelector("[data-leaf-body]");
+      vi.spyOn(body, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 30, 200, 100));
+      const hitTest = vi.fn(() => (getComputedStyle(leaf).visibility === "hidden" ? [] : [leaf]));
+      Object.defineProperty(document, "elementsFromPoint", { configurable: true, value: hitTest });
+
+      const grip = screen.getByRole("button", { name: "Drag Stats to place" });
+      fireEvent.mouseDown(grip, { clientX: 100, clientY: 90 });
+      fireEvent.mouseMove(window, { clientX: 102, clientY: 90 });
+      expect(hitTest).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Exit fullscreen" })).toBeTruthy();
+
+      fireEvent.mouseMove(window, { clientX: 190, clientY: 90 });
+      expect(screen.queryByRole("button", { name: "Exit fullscreen" })).toBeNull();
+      expect(screen.getByText("Place Right")).toBeTruthy();
+      expect(container.querySelectorAll("[data-leaf]")).toHaveLength(1);
+
+      if (end === "cancel") fireEvent.keyDown(grip, { key: "Escape" });
+      fireEvent.mouseUp(window, { clientX: 190, clientY: 90 });
+      expect(screen.queryByText("Place Right")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Exit fullscreen" })).toBeNull();
+      expect(container.querySelectorAll("[data-leaf]")).toHaveLength(end === "drop" ? 2 : 1);
+    }
+  );
 });
 
 describe("panel placement preview", () => {

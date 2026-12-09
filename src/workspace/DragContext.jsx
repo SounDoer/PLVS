@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { resolvePanelDisplayName } from "./panelInstances.js";
 import { MODULE_REGISTRY } from "./registry.jsx";
 import { useWorkspaceStore } from "./WorkspaceContext.jsx";
@@ -84,7 +85,8 @@ function dragGhostLabel(state, payload) {
 }
 
 export function DragProvider({ children, onDrop }) {
-  const { state } = useWorkspaceStore();
+  const { state, setFullscreen } = useWorkspaceStore();
+  const { fullscreenId } = state;
   const [dragState, setDragState] = useState(null); // { payload: { kind: 'move', id } | { kind: 'create', moduleId }, x, y }
   const [hoverDrop, setHoverDrop] = useState(null);
 
@@ -110,22 +112,22 @@ export function DragProvider({ children, onDrop }) {
 
   useEffect(() => {
     function onMove(e) {
-      if (!startRef.current) return;
+      const start = startRef.current;
+      if (!start) return;
       if (!activeRef.current) {
-        const dx = e.clientX - startRef.current.x;
-        const dy = e.clientY - startRef.current.y;
+        const dx = e.clientX - start.x;
+        const dy = e.clientY - start.y;
         if (Math.hypot(dx, dy) < 4) return;
         activeRef.current = true;
-        setDragState({ payload: startRef.current.payload, x: e.clientX, y: e.clientY });
-        const drop = computeDropTarget(e.clientX, e.clientY);
-        hoverDropRef.current = drop;
-        setHoverDrop(drop);
-      } else {
-        setDragState((prev) => (prev ? { ...prev, x: e.clientX, y: e.clientY } : null));
-        const drop = computeDropTarget(e.clientX, e.clientY);
-        hoverDropRef.current = drop;
-        setHoverDrop(drop);
+        if (fullscreenId && start.payload.kind === "create") {
+          // Reveal the split layout before hit-testing the first drag movement.
+          flushSync(() => setFullscreen(null));
+        }
       }
+      const drop = computeDropTarget(e.clientX, e.clientY);
+      hoverDropRef.current = drop;
+      setHoverDrop(drop);
+      setDragState({ payload: start.payload, x: e.clientX, y: e.clientY });
     }
 
     function clearDrag() {
@@ -159,7 +161,7 @@ export function DragProvider({ children, onDrop }) {
       window.removeEventListener("blur", clearDrag);
       window.removeEventListener("keydown", onKey);
     };
-  }, [onDrop]);
+  }, [fullscreenId, onDrop, setFullscreen]);
 
   return (
     <DragContext.Provider

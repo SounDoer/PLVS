@@ -259,6 +259,7 @@ export function workspaceReducer(state, action) {
         tree: state.tree
           ? insertLeaf(state.tree, [], "right", newLeaf, 0, NEW_PANEL_SPLIT_SIZE)
           : newLeaf,
+        fullscreenId: null,
         panelsById: { ...state.panelsById, [panel.id]: panel },
         panelOrder: [...state.panelOrder, panel.id],
         panelControlsById: {

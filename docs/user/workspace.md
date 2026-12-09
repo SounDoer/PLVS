@@ -48,7 +48,11 @@ Use the split layout to pin or unpin a panel. Entering and exiting fullscreen pr
 ## Panels and presets
 
 The **Panels** menu adds panels, including a second instance of a meter you want to watch two ways
-at once. **Reset Layout** in its header opens a confirmation to restore the default panels,
+at once. In fullscreen, selecting a panel in **Add Panel** or starting to drag it restores the split
+layout. Select a panel to add it on the right, or drag it to choose where it goes. If you cancel the
+drag, the split layout stays open and no panel is added.
+
+**Reset Layout** in the **Panels** menu opens a confirmation to restore the default panels,
 layout, and panel settings. Removing every panel leaves an empty Workspace that stays empty when
 PLVS reopens.
 The **Presets** menu saves and switches between whole layouts. To save the current layout as a new
