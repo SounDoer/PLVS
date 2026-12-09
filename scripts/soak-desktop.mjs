@@ -1,8 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { mkdir, open, writeFile } from "node:fs/promises";
+import { mkdir, open, readdir, writeFile } from "node:fs/promises";
 import { hostname, release } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { setTimeout as wait } from "node:timers/promises";
 
 import {
   configureScenario,
@@ -17,7 +18,6 @@ import {
   readProcessTree,
   readWebViewSample,
   summarizeDesktopSoak,
-  wait,
 } from "./webview-observability.mjs";
 
 export const DESKTOP_SOAK_SECONDS = 14_400;
@@ -158,6 +158,9 @@ async function run(options, log) {
   const sampleFile = basename(options.out);
   if (!sampleFile.endsWith(".jsonl")) throw new Error("--out must name a JSONL file");
   await mkdir(directory, { recursive: true });
+  if ((await readdir(directory)).length !== 0) {
+    throw new Error("Choose an empty --out directory for each desktop soak.");
+  }
   try {
     await writeFile(join(directory, ".desktop-soak"), "", { flag: "wx" });
   } catch (error) {
@@ -271,7 +274,9 @@ async function run(options, log) {
         options.seconds,
         (Math.floor(elapsed / options.every) + 1) * options.every
       );
-      await wait(Math.max(0, started + next * 1000 - performance.now()));
+      await wait(Math.max(0, started + next * 1000 - performance.now()), undefined, {
+        signal: options.signal,
+      });
     }
 
     const summary = {

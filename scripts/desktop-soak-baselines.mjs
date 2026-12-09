@@ -76,12 +76,17 @@ export function sanitizeDesktopRecording(result, rows, { requireComplete = true 
     every,
     layout,
   } = meta;
-  const samples = rows
-    .filter(({ type }) => type === "sample")
-    .map((sample) => {
-      const { end } = desktopMemorySummary([sample], sample.t);
-      return { t: sample.t, rendererRssMiB: end.rendererRssMiB, hostRssMiB: end.hostRssMiB };
-    });
+  const rawSamples = rows.filter(({ type }) => type === "sample");
+  if (
+    rawSamples.length !== summary.sampleCount ||
+    !isDeepStrictEqual(desktopMemorySummary(rawSamples, meta.seconds), summary.memory)
+  ) {
+    throw new Error("The raw sample count and memory readings must match the reported summary.");
+  }
+  const samples = rawSamples.map((sample) => {
+    const { end } = desktopMemorySummary([sample], sample.t);
+    return { t: sample.t, rendererRssMiB: end.rendererRssMiB, hostRssMiB: end.hostRssMiB };
+  });
   const recording = {
     meta: {
       contract,
@@ -170,6 +175,10 @@ async function main() {
   for (const file of qualityGap ? [] : files) {
     try {
       const reference = JSON.parse(gunzipSync(await readFile(join(BASELINES, file))));
+      if (reference.meta.contract !== run.meta.contract) {
+        console.warn(`Skipping older desktop soak contract in ${file}.`);
+        continue;
+      }
       if (
         matches(run.meta, reference.meta) &&
         !(

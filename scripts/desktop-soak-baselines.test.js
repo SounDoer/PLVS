@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { desktopMemorySummary } from "./soak-desktop.mjs";
 import { sanitizeDesktopRecording } from "./desktop-soak-baselines.mjs";
 
 const result = {
@@ -36,7 +37,18 @@ const sample = (t) => ({
   ],
 });
 const samples = Array.from({ length: 7201 }, (_, index) => sample(index * 2));
-const evidence = (run, samples) => [run.meta, ...samples, { type: "summary", ...run.summary }];
+function withSamples(run, raw) {
+  return {
+    ...run,
+    summary: {
+      ...run.summary,
+      sampleCount: raw.length,
+      memory: desktopMemorySummary(raw, run.meta.seconds),
+    },
+  };
+}
+const evidence = (run, raw) => [run.meta, ...raw, { type: "summary", ...run.summary }];
+Object.assign(result, withSamples(result, samples));
 
 describe("desktop soak fixture preparation", () => {
   it("keeps anonymous host and renderer data for a complete capture", () => {
@@ -48,11 +60,15 @@ describe("desktop soak fixture preparation", () => {
   });
 
   it("rejects incomplete timelines and missing process attribution", () => {
-    expect(() => sanitizeDesktopRecording(result, evidence(result, samples.slice(0, -1)))).toThrow(
-      /complete/
-    );
+    const truncated = samples.slice(0, -1);
+    const short = withSamples(result, truncated);
+    expect(() => sanitizeDesktopRecording(short, evidence(short, truncated))).toThrow(/complete/);
+    expect(() =>
+      sanitizeDesktopRecording(result, evidence(result, samples.toSpliced(3, 1)))
+    ).toThrow(/sample count/);
     const missing = samples.with(1, { ...sample(2), processes: [sample(2).processes[0]] });
-    expect(() => sanitizeDesktopRecording(result, evidence(result, missing))).toThrow(
+    const missingResult = withSamples(result, missing);
+    expect(() => sanitizeDesktopRecording(missingResult, evidence(missingResult, missing))).toThrow(
       /attributable RSS/
     );
   });
@@ -69,7 +85,8 @@ describe("desktop soak fixture preparation", () => {
     const other = { ...result, meta: { ...result.meta, commit: "b".repeat(40) } };
     expect(() => sanitizeDesktopRecording(result, evidence(other, samples))).toThrow(/must match/);
     const missing = samples.with(1, { ...sample(2), processes: [sample(2).processes[0]] });
-    const advisory = sanitizeDesktopRecording(result, evidence(result, missing), {
+    const missingResult = withSamples(result, missing);
+    const advisory = sanitizeDesktopRecording(missingResult, evidence(missingResult, missing), {
       requireComplete: false,
     });
     expect(advisory.samples[1].rendererRssMiB).toBeNull();

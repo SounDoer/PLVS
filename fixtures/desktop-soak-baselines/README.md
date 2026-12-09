@@ -14,7 +14,7 @@ studies used a separate manual procedure and remain in PLVS-Notebook.
 1. Download the platform artifact from a successful Desktop Soak run. Confirm its source commit,
    runner assignment, four-hour capture, healthy UI and clean teardown. Inspect the memory curve
    and ensure background activity or renderer loss did not spoil the run.
-2. Prepare a new reference from that artifact's `artifacts/desktop-soak` directory.
+2. Prepare a new reference from that artifact's `desktop-soak/run` directory.
 
    ```sh
    node scripts/desktop-soak-baselines.mjs prepare --run-dir path/to/run --out fixtures/desktop-soak-baselines/<date>-<platform>.json.gz

@@ -85,7 +85,7 @@ jobs:
 
       - name: Four-hour stereo desktop soak
         run: |
-          args=(node scripts/soak-desktop.mjs --scenario default --seconds 14400 --every 2 --wait --out "$SOAK_DIR/samples.jsonl")
+          args=(node scripts/soak-desktop.mjs --scenario default --seconds 14400 --every 2 --wait --out "$SOAK_DIR/run/samples.jsonl")
           if [[ "$PLATFORM" == macos ]]; then
             caffeinate -d -i "${args[@]}" 2>&1 | tee "$SOAK_DIR/soak.log"
           else
@@ -93,14 +93,14 @@ jobs:
           fi
 
       - name: Compare reviewed desktop baselines
-        run: node scripts/desktop-soak-baselines.mjs compare --run-dir "$SOAK_DIR"
+        run: node scripts/desktop-soak-baselines.mjs compare --run-dir "$SOAK_DIR/run"
 
       - name: Summarize desktop diagnostics
         if: always()
         run: |
           echo "Desktop diagnostics for $PLATFORM at $COMMIT_SHA" >> "$GITHUB_STEP_SUMMARY"
-          if [[ -f "$SOAK_DIR/comparison.md" ]]; then
-            cat "$SOAK_DIR/comparison.md" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -f "$SOAK_DIR/run/comparison.md" ]]; then
+            cat "$SOAK_DIR/run/comparison.md" >> "$GITHUB_STEP_SUMMARY"
           elif [[ -f "$SOAK_DIR/soak.log" ]]; then
             printf '\n```text\n' >> "$GITHUB_STEP_SUMMARY"
             tail -30 "$SOAK_DIR/soak.log" >> "$GITHUB_STEP_SUMMARY"
