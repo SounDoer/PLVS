@@ -291,11 +291,11 @@ export function selectMacPlvsProcesses(rows, appPid, readOpenFiles) {
     }
   }
   for (const row of rows) {
+    const kind = macWebKitKind(row.commandLine);
     if (row.pid === appPid || descendants.has(row.pid)) {
-      selected.set(row.pid, { ...row, kind: row.pid === appPid ? "host" : "child" });
+      selected.set(row.pid, { ...row, kind: row.pid === appPid ? "host" : (kind ?? "child") });
       continue;
     }
-    const kind = macWebKitKind(row.commandLine);
     if (!kind) continue;
     const files = readOpenFiles(row.pid);
     if (
@@ -333,6 +333,13 @@ export async function readProcessTree(appPid, platform = process.platform) {
   throw new Error(`desktop process observation is unsupported on ${platform}`);
 }
 
+export function classifyGtkWebViewProcess(commandLine) {
+  if (commandLine.includes("WebKitWebProcess")) return "renderer";
+  if (commandLine.includes("WebKitNetworkProcess")) return "network";
+  if (commandLine.includes("WebKitGPUProcess")) return "gpu";
+  return "child";
+}
+
 async function readLinuxProcessTree(appPid) {
   const processList = spawnSync("ps", ["-axo", "pid=,ppid=,rss=,time=,command="], {
     encoding: "utf8",
@@ -356,7 +363,7 @@ async function readLinuxProcessTree(appPid) {
     .map((row) => ({
       pid: row.pid,
       parentPid: row.parentPid,
-      kind: row.pid === appPid ? "host" : row.commandLine.includes("WebKit") ? "renderer" : "child",
+      kind: row.pid === appPid ? "host" : classifyGtkWebViewProcess(row.commandLine),
       workingSetMb: row.workingSetMb,
       privateMb: null,
       cpuMs: row.cpuMs,

@@ -337,11 +337,24 @@ target directory, several GB. Before dispatching a release, check that all three
 gh api repos/SounDoer/PLVS/actions/runners --jq '.runners[] | "\(.name) \(.status) busy=\(.busy)"'
 ```
 
+## Desktop soak
+
+Dispatch `desktop-soak.yml` for an exact commit on `main`. It runs the optimized Dev Workbench
+on the Windows, macOS and Ubuntu home runners, using the same machine-wide capture rig lease as
+Capture Soak. Each runner needs an unlocked, interactive desktop with the Workbench visible for
+the four-hour stereo session. On Windows, keep an interactive audio endpoint available. The jobs
+have a six-hour budget including builds, capture smoke and lease waiting.
+
+The workflow uploads run identity, native and renderer RSS, audio and UI counters, logs and
+available screenshots for 90 days, including partial diagnostics on failure. Review the desktop
+comparison per platform. Desktop Soak stays a diagnostic workflow and does not gate a release.
+
 ## Long-term acceptance archive
 
 Routine results stay with their Actions runs. Keep reviewed numeric Capture Soak reference
 recordings in [the baseline fixtures](../fixtures/capture-soak-baselines/README.md) for future
-comparison. When a release or a regression merits long-term retention, copy that run's evidence
+comparison. Keep reviewed renderer references in the
+[desktop soak fixtures](../fixtures/desktop-soak-baselines/README.md). When a release or a regression merits long-term retention, copy that run's evidence
 to private storage with the Actions run link, full commit SHA, platform, and run attempt.
 
 ## Bad release response

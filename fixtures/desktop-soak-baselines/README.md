@@ -1,0 +1,30 @@
+# Desktop soak reference recordings
+
+Use these reviewed four-hour recordings to compare renderer resident memory on the same platform
+and rig revision. The default load is an optimized Dev Workbench with stereo capture, nine panels,
+a 60-second visible Waveform window and four hours of history. Memory differences are diagnostic.
+
+The GitHub Actions Desktop Soak workflow keeps full results, logs and screenshots in its artifacts.
+A reference contains only the numeric time series and comparison metadata. It excludes runner
+names, device names, machine paths, screenshots and process identifiers. The older local Mac
+studies used a separate manual procedure and remain in PLVS-Notebook.
+
+## Promote a reviewed reference
+
+1. Download the platform artifact from a successful Desktop Soak run. Confirm its source commit,
+   runner assignment, four-hour capture, healthy UI and clean teardown. Inspect the memory curve
+   and ensure background activity or renderer loss did not spoil the run.
+2. Prepare a new reference from that artifact's `artifacts/desktop-soak` directory.
+
+   ```sh
+   node scripts/desktop-soak-baselines.mjs prepare --run-dir path/to/run --out fixtures/desktop-soak-baselines/<date>-<platform>.json.gz
+   ```
+
+3. Review and commit the compressed reference. Keep existing references for comparison. Changes to
+   the runner or audio route require a new rig revision. A change to the scenario or measurement
+   contract requires an explicit contract revision.
+
+The workflow compares each successful run against compatible platform, architecture, OS, rig
+revision and measurement contract. It writes an advisory report and a CSV beside the raw run.
+Artifacts without a compatible reference still report the measured samples. Actions never promotes
+a reference automatically.

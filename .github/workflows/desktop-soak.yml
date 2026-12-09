@@ -1,0 +1,119 @@
+name: Desktop Soak
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: Full main commit SHA to verify (defaults to the triggering commit)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-soak
+  cancel-in-progress: false
+
+jobs:
+  desktop-soak:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            labels: [self-hosted, plvs-rig, windows]
+          - platform: macos
+            labels: [self-hosted, plvs-rig, macos]
+          - platform: linux
+            labels: [self-hosted, plvs-rig, linux]
+    runs-on: ${{ matrix.labels }}
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+    env:
+      COMMIT_SHA: ${{ inputs.commit_sha || github.sha }}
+      COREPACK_ENABLE_AUTO_PIN: 0
+      PLATFORM: ${{ matrix.platform }}
+      SOAK_DIR: artifacts/desktop-soak
+
+    steps:
+      - name: Validate the commit
+        run: |
+          [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "invalid commit SHA" >&2; exit 1; }
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Require the exact main commit
+        run: |
+          [[ "$(git rev-parse HEAD)" == "$COMMIT_SHA" ]]
+          git merge-base --is-ancestor "$COMMIT_SHA" refs/remotes/origin/main
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install --no-self-update
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the capture harness and optimized Dev Workbench
+        run: |
+          mkdir -p "$SOAK_DIR"
+          {
+            npm run ffmpeg:fetch &&
+            cargo build --manifest-path src-tauri/Cargo.toml --locked --profile harness --bin plvs --features capture-harness &&
+            if [[ "$PLATFORM" == macos ]]; then
+              npm run desktop:dev-optimized -- --bundles app
+            else
+              npm run desktop:dev-optimized -- --no-bundle
+            fi
+          } 2>&1 | tee "$SOAK_DIR/build.log"
+
+      - name: Verify the capture rig
+        run: npm run smoke:capture -- --wait 2>&1 | tee "$SOAK_DIR/smoke.log"
+
+      - name: Verify exact-commit smoke evidence
+        run: node scripts/verify-capture-evidence.mjs --sha "$COMMIT_SHA" --platform "$PLATFORM"
+
+      - name: Four-hour stereo desktop soak
+        run: |
+          args=(node scripts/soak-desktop.mjs --scenario default --seconds 14400 --every 2 --wait --out "$SOAK_DIR/samples.jsonl")
+          if [[ "$PLATFORM" == macos ]]; then
+            caffeinate -d -i "${args[@]}" 2>&1 | tee "$SOAK_DIR/soak.log"
+          else
+            "${args[@]}" 2>&1 | tee "$SOAK_DIR/soak.log"
+          fi
+
+      - name: Compare reviewed desktop baselines
+        run: node scripts/desktop-soak-baselines.mjs compare --run-dir "$SOAK_DIR"
+
+      - name: Summarize desktop diagnostics
+        if: always()
+        run: |
+          echo "Desktop diagnostics for $PLATFORM at $COMMIT_SHA" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -f "$SOAK_DIR/comparison.md" ]]; then
+            cat "$SOAK_DIR/comparison.md" >> "$GITHUB_STEP_SUMMARY"
+          elif [[ -f "$SOAK_DIR/soak.log" ]]; then
+            printf '\n```text\n' >> "$GITHUB_STEP_SUMMARY"
+            tail -30 "$SOAK_DIR/soak.log" >> "$GITHUB_STEP_SUMMARY"
+            printf '```\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload desktop diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-soak-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            artifacts/desktop-soak/
+            artifacts/capture-smoke/
+          if-no-files-found: warn
+          retention-days: 90

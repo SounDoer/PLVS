@@ -1,5 +1,6 @@
-import { createWriteStream, mkdirSync } from "node:fs";
-import { once } from "node:events";
+import { spawnSync } from "node:child_process";
+import { mkdir, open, writeFile } from "node:fs/promises";
+import { hostname, release } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -10,7 +11,7 @@ import {
   startLiveCapture,
   stopDesktopPerfRig,
 } from "./desktop-perf-rig.mjs";
-import { RigError } from "./capture-rig.mjs";
+import { RigError, SIGNAL, withCaptureRig } from "./capture-rig.mjs";
 import {
   INSTALL_RUNTIME_PROBE,
   readProcessTree,
@@ -19,12 +20,25 @@ import {
   wait,
 } from "./webview-observability.mjs";
 
+export const DESKTOP_SOAK_SECONDS = 14_400;
+export const DESKTOP_SOAK_INTERVAL_SECONDS = 2;
+export const DESKTOP_SOAK_CONTRACT = 1;
 export const MAX_VISIBLE_FRAME_GAP_MS = 5_000;
 
+const DEFAULT_PANELS = [
+  "levelMeter",
+  "loudness",
+  "spatial-scope",
+  "spectrogram",
+  "spectrum",
+  "stats",
+  "stereo-map",
+  "vectorscope",
+  "waveform",
+];
+
 export function desktopSurfaceFailure(sample) {
-  if (sample.runtime?.documentHidden === true) {
-    return "the renderer document became hidden";
-  }
+  if (sample.runtime?.documentHidden === true) return "the renderer document became hidden";
   const latestAgeMs = sample.runtime?.latestRafAgeMs;
   if (Number.isFinite(latestAgeMs) && latestAgeMs > MAX_VISIBLE_FRAME_GAP_MS) {
     return `renderer animation frames became stale (${Math.round(latestAgeMs)} ms)`;
@@ -36,86 +50,276 @@ export function desktopSurfaceFailure(sample) {
   return null;
 }
 
-export async function runDesktopSoak(options, log = console.log) {
-  const rig = await launchDesktopPerfRig(options);
-  mkdirSync(dirname(options.out), { recursive: true });
-  const output = createWriteStream(options.out, { encoding: "utf8" });
-  const samples = [];
+export function stereoCaptureFailure(reading, generation) {
+  if (reading.source?.state !== "running" || reading.sample?.freshness !== "fresh") {
+    return "Live capture is not providing fresh measurements";
+  }
+  if (generation != null && reading.source.sessionGeneration !== generation) {
+    return "the Live capture session restarted";
+  }
+  const channels = reading.levels?.channels ?? [];
+  if (reading.topology?.channelCount !== 2 || channels.length !== 2) {
+    return "the capture source is not stereo";
+  }
+  if (!channels.every(({ peakDbfs }) => Number.isFinite(peakDbfs) && peakDbfs > -60)) {
+    return "both stereo channels must carry the rig signal";
+  }
+  return null;
+}
+
+async function configureStereoSoak(session, directory) {
+  const mutate = (args) =>
+    session.control([...args, "--expected-revision", String(session.inspect().revision), "--json"]);
+  mutate(["workspace", "reset"]);
+  mutate(["window", "resize", "--width", "1000", "--height", "600"]);
+  mutate(["window", "show"]);
+  const patch = join(directory, "settings.json");
+  await writeFile(patch, JSON.stringify({ historyRetentionSec: DESKTOP_SOAK_SECONDS }));
+  mutate(["settings", "update", patch]);
+  const panels = [];
+  const collect = (node) => {
+    if (node.type === "panel") panels.push(node.panelId);
+    else for (const child of node.children ?? []) collect(child);
+  };
+  collect(session.inspect().workspace.layout);
+  const settings = session.control(["settings", "inspect", "--json"]);
+  const retention = (settings.settings ?? settings).historyRetentionSec;
+  const axis = session.control(["axis", "inspect", "--json"]);
+  const waveform = axis.panels.find(({ id }) => id === "waveform")?.axes.time.range;
+  if (
+    panels.sort().join() !== DEFAULT_PANELS.join() ||
+    retention !== DESKTOP_SOAK_SECONDS ||
+    waveform?.windowSec !== 60 ||
+    waveform.offsetSec !== 0
+  ) {
+    throw new RigError("the desktop load differs from the default nine-panel, four-hour scenario");
+  }
+  return { panelIds: panels, historyRetentionSec: retention, visibleSeconds: waveform.windowSec };
+}
+
+function screenshot(session, directory, name, log) {
   try {
-    const layout = await configureScenario(rig.session, options.scenario);
+    session.control([
+      "visual",
+      "screenshot",
+      "--target",
+      "main",
+      "--out",
+      join(directory, name),
+      "--json",
+    ]);
+  } catch (error) {
+    log(`Screenshot ${name} unavailable: ${error.message}`);
+  }
+}
+
+function workingSet(sample, kind) {
+  const rows = sample.processes.filter((row) => row.kind === kind);
+  if (
+    !rows.length ||
+    !rows.every((row) => Number.isFinite(row.workingSetMb) && row.workingSetMb > 0)
+  )
+    return null;
+  return rows.reduce((sum, row) => sum + row.workingSetMb, 0);
+}
+
+export function desktopMemorySummary(samples, seconds) {
+  const describe = (sample) =>
+    sample
+      ? {
+          elapsedSeconds: sample.t,
+          rendererRssMiB: workingSet(sample, "renderer"),
+          hostRssMiB: workingSet(sample, "host"),
+        }
+      : null;
+  const renderer = samples.filter((sample) => workingSet(sample, "renderer") !== null);
+  const peak = renderer.reduce(
+    (best, sample) =>
+      !best || workingSet(sample, "renderer") > workingSet(best, "renderer") ? sample : best,
+    null
+  );
+  const after = (second) => describe(samples.find(({ t }) => t >= second));
+  return {
+    afterOneHour: after(3600),
+    afterFourHours: after(DESKTOP_SOAK_SECONDS),
+    end: after(seconds),
+    peak: describe(peak),
+    missingRendererSamples: samples.length - renderer.length,
+    maxSamplingGapSeconds: samples.reduce(
+      (max, sample, index) => (index ? Math.max(max, sample.t - samples[index - 1].t) : max),
+      0
+    ),
+  };
+}
+
+async function run(options, log) {
+  options.signal?.throwIfAborted();
+  const directory = dirname(options.out);
+  await mkdir(directory, { recursive: true });
+  const output = await open(options.out, "wx");
+  const record = (row) => output.write(`${JSON.stringify(row)}\n`);
+  let rig;
+  try {
+    rig = await launchDesktopPerfRig(options);
+    const layout = options.stereoSoak
+      ? await configureStereoSoak(rig.session, directory)
+      : await configureScenario(rig.session, options.scenario);
     const device = await startLiveCapture(rig.session, options.device);
+    if (options.stereoSoak) {
+      const resolved = rig.session.inspect().device.selection.resolved;
+      if (resolved?.channelCount !== 2 || resolved.sampleRateHz !== SIGNAL.sampleRateHz) {
+        throw new RigError(`Expected stereo at ${SIGNAL.sampleRateHz} Hz from the rig`);
+      }
+    }
     if (rig.session.send) await rig.session.send("Performance.enable");
     if (rig.session.evaluate) await rig.session.evaluate(INSTALL_RUNTIME_PROBE);
-    output.write(
-      `${JSON.stringify({ type: "meta", startedAt: new Date().toISOString(), scenario: options.scenario, seconds: options.seconds, every: options.every, device, layout: layout ?? null, appPid: rig.app.pid })}\n`
-    );
+    const commit = spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).stdout?.trim();
+    const meta = {
+      type: "meta",
+      contract: DESKTOP_SOAK_CONTRACT,
+      commit,
+      startedAt: new Date().toISOString(),
+      platform: process.platform,
+      arch: process.arch,
+      osRelease: release(),
+      runner: process.env.RUNNER_NAME ?? hostname(),
+      rigRevision: process.env.CAPTURE_RIG_REVISION ?? "1",
+      runId: process.env.GITHUB_RUN_ID ?? null,
+      runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
+      scenario: options.scenario,
+      seconds: options.seconds,
+      every: options.every,
+      device,
+      layout: layout ?? null,
+      appPid: rig.app.pid,
+    };
+    await record(meta);
     log(`Desktop soak: ${options.scenario}, ${options.seconds}s, sample every ${options.every}s`);
     log(`Writing ${options.out}`);
 
-    const started = Date.now();
-    let nextSample = started;
-    while (Date.now() - started < options.seconds * 1000) {
-      const sampleStarted = Date.now();
+    const started = performance.now();
+    const samples = [];
+    let generation;
+    let nextSignalCheck = 0;
+    const screenshots = [0, 3600, DESKTOP_SOAK_SECONDS].filter(
+      (second) => second <= options.seconds
+    );
+    while (true) {
+      options.signal?.throwIfAborted();
+      const t = (performance.now() - started) / 1000;
+      if (
+        rig.app.launchError ||
+        rig.player.launchError ||
+        rig.app.exitCode !== null ||
+        rig.player.exitCode !== null ||
+        rig.app.signalCode !== null ||
+        rig.player.signalCode !== null
+      ) {
+        throw new RigError("the Workbench or fixture player exited during the soak");
+      }
       const [web, processes] = await Promise.all([
         readWebViewSample(rig.session),
         readProcessTree(rig.app.pid, rig.session.platform ?? process.platform),
       ]);
-      const sample = {
-        type: "sample",
-        t: (sampleStarted - started) / 1000,
-        at: new Date(sampleStarted).toISOString(),
-        ...web,
-        processes,
-      };
+      const sample = { type: "sample", t, at: new Date().toISOString(), ...web, processes };
       samples.push(sample);
-      output.write(`${JSON.stringify(sample)}\n`);
+      await record(sample);
       const surfaceFailure = desktopSurfaceFailure(sample);
       if (surfaceFailure) {
-        output.write(
-          `${JSON.stringify({ type: "rigFailure", at: new Date().toISOString(), t: sample.t, reason: surfaceFailure })}\n`
-        );
         throw new RigError(
           `${surfaceFailure}; keep the PLVS test window visible and in the foreground`
         );
       }
-      nextSample += options.every * 1000;
-      await wait(Math.max(0, nextSample - Date.now()));
+      if (options.stereoSoak && (t >= nextSignalCheck || t >= options.seconds)) {
+        const reading = rig.session.control(["measurement", "inspect", "--json"]);
+        const failure = stereoCaptureFailure(reading, generation);
+        if (failure) throw new RigError(failure);
+        generation = reading.source.sessionGeneration;
+        nextSignalCheck = t + 60;
+        await record({ type: "signal", t, generation, channels: reading.levels.channels });
+      }
+      if (options.stereoSoak && t >= screenshots[0]) {
+        screenshot(rig.session, directory, `workbench-${screenshots.shift()}s.png`, log);
+      }
+      if (t >= options.seconds) break;
+      const elapsed = (performance.now() - started) / 1000;
+      const next = Math.min(
+        options.seconds,
+        (Math.floor(elapsed / options.every) + 1) * options.every
+      );
+      await wait(Math.max(0, started + next * 1000 - performance.now()));
     }
 
-    const summary = summarizeDesktopSoak(samples);
-    output.write(`${JSON.stringify({ type: "summary", ...summary })}\n`);
+    const summary = {
+      ...summarizeDesktopSoak(samples),
+      memory: desktopMemorySummary(samples, options.seconds),
+    };
+    await record({ type: "summary", ...summary });
     log(JSON.stringify(summary, null, 2));
     if (summary.uiDroppedFrames > 0 || summary.audioDroppedChunks > 0) {
       throw new Error(
         `soak observed ${summary.uiDroppedFrames} UI frame drops and ${summary.audioDroppedChunks} audio chunk drops`
       );
     }
+    if (
+      options.stereoSoak &&
+      (!Number.isFinite(summary.uiDroppedFrames) || !Number.isFinite(summary.audioDroppedChunks))
+    ) {
+      throw new RigError("desktop diagnostics did not report drop counters");
+    }
+    if (options.stereoSoak && !summary.memory.peak) {
+      throw new RigError("could not attribute any renderer RSS samples to the Workbench");
+    }
+    const completedRig = rig;
+    rig = null;
+    await stopDesktopPerfRig(completedRig);
+    await writeFile(
+      join(directory, "result.json"),
+      JSON.stringify({ meta, summary }, null, 2) + "\n"
+    );
     return summary;
+  } catch (error) {
+    await record({ type: "failure", at: new Date().toISOString(), reason: error.message });
+    throw error;
   } finally {
-    output.end();
-    await once(output, "close");
-    await stopDesktopPerfRig(rig);
+    try {
+      if (rig) await stopDesktopPerfRig(rig);
+    } finally {
+      await output.close();
+    }
   }
 }
 
+export async function runDesktopSoak(options, log = console.log) {
+  return withCaptureRig(
+    () => run({ ...options, stereoSoak: options.scenario === "default", keepLease: true }, log),
+    { wait: options.wait }
+  );
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const scenario =
-    process.argv.includes("heavy") || process.argv.includes("--scenario=heavy")
-      ? "heavy"
-      : "default";
   const options = parseRigArgs(process.argv.slice(2), {
-    seconds: 1_800,
-    every: 10,
-    out: join(process.cwd(), "artifacts", "soak", `desktop-soak-${scenario}-${Date.now()}.jsonl`),
+    seconds: DESKTOP_SOAK_SECONDS,
+    every: DESKTOP_SOAK_INTERVAL_SECONDS,
+    out: join(process.cwd(), "artifacts", "desktop-soak", String(Date.now()), "samples.jsonl"),
   });
   if (options.help) {
     console.log(
-      "usage: node scripts/soak-desktop.mjs [--scenario default|heavy] [--seconds 1800] [--every 10] [--out file.jsonl]"
+      "usage: npm run soak:desktop -- [--scenario default|heavy] [--seconds 14400] [--every 2] [--wait] [--out file.jsonl]"
     );
   } else {
-    runDesktopSoak(options).catch((error) => {
-      console.error(error.message);
-      process.exitCode = error instanceof RigError ? 2 : 1;
-    });
+    const cancellation = new AbortController();
+    const stop = () => cancellation.abort(new RigError("desktop soak interrupted"));
+    process.once("SIGINT", stop);
+    process.once("SIGTERM", stop);
+    runDesktopSoak({ ...options, signal: cancellation.signal })
+      .catch((error) => {
+        console.error(error.message);
+        process.exitCode = error instanceof RigError ? 2 : 1;
+      })
+      .finally(() => {
+        process.removeListener("SIGINT", stop);
+        process.removeListener("SIGTERM", stop);
+      });
   }
 }

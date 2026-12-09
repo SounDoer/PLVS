@@ -302,7 +302,7 @@ npm run smoke:file-analysis   # File mode analysis smoke test
 npm run smoke:capture         # real capture smoke; VLC + VB-Cable (Windows) or BlackHole 2ch (macOS)
 npm run soak:capture          # long capture run, 4 hours by default; the only check that finds leaks and metric drift
 npm run verify:ui-backpressure # optimized desktop normal/stalled/recovered acceptance
-npm run soak:desktop -- --scenario heavy # desktop UI/audio/resource soak; 30 minutes by default
+npm run soak:desktop          # visible stereo desktop soak; 4 hours by default
 npm run verify:loudness-reference  # loudness meters against FFmpeg ebur128; needs a full FFmpeg (PLVS_REFERENCE_FFMPEG or PATH)
 ```
 
@@ -402,19 +402,24 @@ virtual device and never changes the system default output. Install and reboot a
 driver setup before running it; PLVS does not install or manage that driver.
 
 The desktop-performance commands use that same leased signal route and the optimized dev identity.
-Windows keeps its WebView2/CDP and PowerShell process observations. macOS launches the exact bundled
+The short Windows backpressure check uses WebView2/CDP. Windows process observations use PowerShell. macOS launches the exact bundled
 dev executable with isolated application data, activates that PID, and uses private fixed-shape dev
 controls for UI-frame diagnostics and a bounded renderer stall. Close other PLVS Dev processes
 first; the macOS runner refuses ambiguous process attribution. WKWebView does not expose the
 Windows JavaScript-heap or long-task metrics, and its shared GPU/WebContent processes cannot always
 be attributed safely, so unavailable fields remain `null` instead of being reported as zero.
 
-`verify:ui-backpressure` is the short pass/fail check. `soak:desktop` writes periodic JSONL and a
-summary under `artifacts/soak/`; its hard verdict is zero UI-frame and audio-chunk drops. Resource
-slopes are diagnostic because retained history grows during its configured window. Use
-`--seconds 14400` for the four-hour run and keep the Mac awake, foregrounded and otherwise idle.
-The soak exits as a rig failure if the renderer becomes hidden or animation frames stop for more
-than five seconds, rather than treating background-throttled time as valid visible evidence.
+`verify:ui-backpressure` is the short pass/fail check. The default `soak:desktop` runs for four
+hours on the leased stereo rig with a visible 1000 × 600 CSS pixel Dev Workbench. Agent Control
+verifies the default nine panels, a 60-second Waveform window and four hours of retained history.
+It checks both stereo lanes and the Live capture session throughout the run. The Windows soak
+uses Agent Control for this scenario. The optional `heavy` scenario retains the desktop performance
+harness instrumentation and can run for a shorter interval with `--seconds 1800`.
+
+The default scenario samples the host and attributable renderer RSS every two seconds and records
+the peak, first-hour and fourth-hour values. Use `--wait` to queue for a busy capture rig.
+Raw JSONL, screenshots, app and console logs and the result land under `artifacts/desktop-soak/`.
+UI or audio drops and loss of visible rendering invalidate the run. Memory comparisons are advisory.
 
 Agent Control Acceptance runs on the desktop rigs against an exact commit reachable from
 `main`. It includes a fresh Welcome profile, File and Live-history Spectrum readings, immediate

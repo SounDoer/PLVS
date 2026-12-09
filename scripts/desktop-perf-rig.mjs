@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { open, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
@@ -106,6 +106,7 @@ export function parseRigArgs(argv, defaults = {}) {
     else if (flag === "--stall-ms") options.stallMs = Number(take());
     else if (flag === "--browser-args") options.browserArgs = String(take());
     else if (flag === "--out") options.out = resolve(String(take()));
+    else if (flag === "--wait") options.wait = true;
     else if (flag === "--help" || flag === "-h") options.help = true;
     else throw new Error(`unknown argument: ${argv[i]}`);
   }
@@ -206,71 +207,107 @@ export async function launchDesktopPerfRig(options) {
   if (process.platform === "darwin") assertMacPerformanceIsolation(options.exe);
   if (process.platform === "linux") assertLinuxPerformanceIsolation(options.exe);
   const userDataFolder = await mkdtemp(join(tmpdir(), "plvs-desktop-perf-"));
-  const wav = join(userDataFolder, "signal.wav");
-  await synthesizeSignal(wav);
-  const route = usesAgentControlSession()
-    ? resolveCaptureRoute(locateHarness())
-    : {
-        platform: "win32",
-        label: "VB-Cable",
-        captureDevice: options.device ?? CAPTURE_DEVICE,
-        playerTarget: resolveRenderEndpointId(),
-      };
-  const player = await startPlayer(route.playerTarget, wav);
-  const identityRoot = join(userDataFolder, "multi-instance");
-  const app = spawn(
-    options.exe,
-    process.platform === "darwin"
-      ? ["-ApplePersistenceIgnoreState", "YES", "--plvs-test-app-data-root", userDataFolder]
-      : process.platform === "linux"
-        ? ["--plvs-test-app-data-root", userDataFolder]
-        : [],
-    {
-      env: {
-        ...process.env,
-        ...(process.platform === "win32"
-          ? {
-              WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:
-                `--remote-debugging-port=${options.port} ${options.browserArgs ?? ""}`.trim(),
-              WEBVIEW2_USER_DATA_FOLDER: userDataFolder,
-            }
-          : { PLVS_TEST_IDENTITY_ROOT: identityRoot }),
-      },
-      stdio: "ignore",
-      windowsHide: false,
-    }
-  );
-  let session = null;
+  const agentControl = options.stereoSoak || usesAgentControlSession();
+  let route;
+  let player;
+  let app;
+  let session;
   try {
-    session = usesAgentControlSession()
-      ? await attachToMacAgentControl(options.exe, identityRoot, process.platform)
+    const wav = join(userDataFolder, "signal.wav");
+    await synthesizeSignal(
+      wav,
+      options.stereoSoak ? { seconds: options.seconds + 120 } : undefined
+    );
+    route = agentControl
+      ? resolveCaptureRoute(process.platform === "win32" ? null : locateHarness())
+      : {
+          platform: "win32",
+          label: "VB-Cable",
+          captureDevice: options.device ?? CAPTURE_DEVICE,
+          playerTarget: resolveRenderEndpointId(),
+        };
+    player = await startPlayer(route.playerTarget, wav, {
+      wait: options.wait,
+      loop: !options.stereoSoak,
+      independent: options.stereoSoak,
+    });
+    player.on("error", (error) => {
+      player.launchError = error;
+    });
+    const identityRoot = join(userDataFolder, "multi-instance");
+    if (options.stereoSoak) {
+      await writeFile(
+        join(userDataFolder, "plvs-settings.json"),
+        JSON.stringify({
+          agentControlEnabled: true,
+          "plvs:settings": {
+            closeAction: "quit",
+            updatePreferences: { choiceMade: true, autoCheck: false, autoDownload: false },
+          },
+        })
+      );
+    }
+    const appLog = options.stereoSoak
+      ? await open(join(dirname(options.out), "app.log"), "a")
+      : null;
+    try {
+      app = spawn(
+        options.exe,
+        [
+          ...(process.platform === "darwin" ? ["-ApplePersistenceIgnoreState", "YES"] : []),
+          ...(agentControl ? ["--plvs-test-app-data-root", userDataFolder] : []),
+        ],
+        {
+          env: {
+            ...process.env,
+            ...(process.platform === "win32"
+              ? {
+                  WEBVIEW2_USER_DATA_FOLDER: join(userDataFolder, "webview2"),
+                  ...(agentControl
+                    ? {}
+                    : {
+                        WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:
+                          `--remote-debugging-port=${options.port} ${options.browserArgs ?? ""}`.trim(),
+                      }),
+                }
+              : {}),
+            ...(agentControl ? { PLVS_TEST_IDENTITY_ROOT: identityRoot } : {}),
+          },
+          stdio: appLog ? ["ignore", appLog.fd, appLog.fd] : "ignore",
+          windowsHide: false,
+        }
+      );
+      app.on("error", (error) => {
+        app.launchError = error;
+      });
+    } finally {
+      await appLog?.close();
+    }
+    session = agentControl
+      ? await attachToDesktopAgentControl(options.exe, identityRoot, process.platform)
       : await attachToMainWebView(options.port);
     session.route = route;
-    if (process.platform === "darwin") {
-      await focusMacSession(session, app.pid);
-    }
-    if (process.platform === "linux") {
-      await focusLinuxSession(session);
-    }
-    return { app, player, session, userDataFolder, route };
+    if (process.platform === "darwin") await focusMacSession(session, app.pid);
+    if (process.platform === "linux") await focusLinuxSession(session);
+    return { app, player, session, userDataFolder, route, keepLease: options.keepLease };
   } catch (error) {
-    try {
-      route.release?.();
-    } catch {
-      // The original launch error remains the rig result.
-    }
+    session?.close();
     await terminateOwnedApp(app);
-    stopPlayer(player);
-    if (safeTemporaryUserDataFolder(userDataFolder))
-      await rm(userDataFolder, { recursive: true, force: true });
-    throw error;
+    stopPlayer(player, { keepLease: options.keepLease });
+    try {
+      route?.release?.();
+    } finally {
+      if (safeTemporaryUserDataFolder(userDataFolder))
+        await rm(userDataFolder, { recursive: true, force: true });
+    }
+    throw app?.launchError ?? player?.launchError ?? error;
   }
 }
 
 export async function stopDesktopPerfRig(rig) {
   try {
-    if (usesAgentControlSession(rig.session?.platform)) {
-      await stopMacLiveCapture(rig.session).catch(() => {});
+    if (rig.session?.control) {
+      await stopAgentControlLiveCapture(rig.session).catch(() => {});
     } else {
       await rig.session
         ?.evaluate('window.__TAURI_INTERNALS__.invoke("audio_stop")')
@@ -291,7 +328,7 @@ export async function stopDesktopPerfRig(rig) {
   } finally {
     rig.session?.close();
     await terminateOwnedApp(rig.app);
-    stopPlayer(rig.player);
+    stopPlayer(rig.player, { keepLease: rig.keepLease });
     let releaseError = null;
     try {
       rig.route?.release?.();
@@ -325,7 +362,7 @@ function parseControlReport(result, label) {
   return report.result;
 }
 
-function macControl(executable, identityRoot, args) {
+function desktopControl(executable, identityRoot, args) {
   const result = spawnSync(executable, ["--cli", DEV_APP_ID, ...args], {
     encoding: "utf8",
     env: { ...process.env, PLVS_TEST_IDENTITY_ROOT: identityRoot },
@@ -333,7 +370,7 @@ function macControl(executable, identityRoot, args) {
   return parseControlReport(result, `plvs-cli ${args.slice(0, -1).join(" ")}`);
 }
 
-async function attachToMacAgentControl(
+async function attachToDesktopAgentControl(
   executable,
   identityRoot,
   platform = "darwin",
@@ -343,18 +380,18 @@ async function attachToMacAgentControl(
   let lastError = null;
   while (Date.now() < deadline) {
     try {
-      const instances = macControl(executable, identityRoot, ["instances", "--json"]).instances;
+      const instances = desktopControl(executable, identityRoot, ["instances", "--json"]).instances;
       if (instances.length === 1) {
-        macControl(executable, identityRoot, ["inspect", "--json"]);
+        desktopControl(executable, identityRoot, ["inspect", "--json"]);
         return {
           platform,
           appPid: null,
-          control: (args) => macControl(executable, identityRoot, args),
-          inspect: () => macControl(executable, identityRoot, ["inspect", "--json"]),
+          control: (args) => desktopControl(executable, identityRoot, args),
+          inspect: () => desktopControl(executable, identityRoot, ["inspect", "--json"]),
           readPerformanceSnapshot: () =>
-            macControl(executable, identityRoot, ["dev", "performance", "inspect", "--json"]),
+            desktopControl(executable, identityRoot, ["dev", "performance", "inspect", "--json"]),
           stall: (milliseconds) =>
-            macControl(executable, identityRoot, [
+            desktopControl(executable, identityRoot, [
               "dev",
               "performance",
               "stall",
@@ -469,7 +506,7 @@ export async function configureScenario(session, scenario) {
 }
 
 export async function startLiveCapture(session, device) {
-  if (usesAgentControlSession(session.platform)) return startMacLiveCapture(session, device);
+  if (session.control) return startAgentControlLiveCapture(session, device);
   const appLoaded = await waitUntil(
     () =>
       session.evaluate(
@@ -524,7 +561,7 @@ export function matchCaptureDeviceId(devices, selector) {
   return matches[0].id;
 }
 
-async function startMacLiveCapture(session, requestedDevice) {
+async function startAgentControlLiveCapture(session, requestedDevice) {
   const before = session.inspect();
   const selector = requestedDevice ?? session.route.captureDevice;
   const device = /^(?:default|lb-[0-9a-f]{32}|cap-[0-9a-f]{32})$/.test(selector)
@@ -564,7 +601,7 @@ async function startMacLiveCapture(session, requestedDevice) {
   return running.device.selection.resolved?.label ?? device;
 }
 
-async function stopMacLiveCapture(session) {
+async function stopAgentControlLiveCapture(session) {
   let inspection = session.inspect();
   if (inspection.transport.live.state === "running") {
     const stopped = session.control([
