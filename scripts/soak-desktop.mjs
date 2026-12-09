@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdir, open, writeFile } from "node:fs/promises";
 import { hostname, release } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
@@ -155,7 +155,16 @@ export function desktopMemorySummary(samples, seconds) {
 async function run(options, log) {
   options.signal?.throwIfAborted();
   const directory = dirname(options.out);
+  const sampleFile = basename(options.out);
+  if (!sampleFile.endsWith(".jsonl")) throw new Error("--out must name a JSONL file");
   await mkdir(directory, { recursive: true });
+  try {
+    await writeFile(join(directory, ".desktop-soak"), "", { flag: "wx" });
+  } catch (error) {
+    if (error.code === "EEXIST")
+      throw new Error("Choose a new --out directory for each desktop soak.");
+    throw error;
+  }
   const output = await open(options.out, "wx");
   const record = (row) => output.write(`${JSON.stringify(row)}\n`);
   let rig;
@@ -192,6 +201,7 @@ async function run(options, log) {
       device,
       layout: layout ?? null,
       appPid: rig.app.pid,
+      sampleFile,
     };
     await record(meta);
     log(`Desktop soak: ${options.scenario}, ${options.seconds}s, sample every ${options.every}s`);
@@ -230,6 +240,14 @@ async function run(options, log) {
       const sample = { type: "sample", t, at: new Date().toISOString(), ...web, processes };
       samples.push(sample);
       await record(sample);
+      if (
+        options.stereoSoak &&
+        ![sample.ui.droppedFrames, sample.ui.audioDroppedChunks].every(
+          (value) => Number.isSafeInteger(value) && value >= 0
+        )
+      ) {
+        throw new RigError("desktop diagnostics did not report drop counters");
+      }
       const surfaceFailure = desktopSurfaceFailure(sample);
       if (surfaceFailure) {
         throw new RigError(
@@ -266,12 +284,6 @@ async function run(options, log) {
       throw new Error(
         `soak observed ${summary.uiDroppedFrames} UI frame drops and ${summary.audioDroppedChunks} audio chunk drops`
       );
-    }
-    if (
-      options.stereoSoak &&
-      (!Number.isFinite(summary.uiDroppedFrames) || !Number.isFinite(summary.audioDroppedChunks))
-    ) {
-      throw new RigError("desktop diagnostics did not report drop counters");
     }
     if (options.stereoSoak && !summary.memory.peak) {
       throw new RigError("could not attribute any renderer RSS samples to the Workbench");

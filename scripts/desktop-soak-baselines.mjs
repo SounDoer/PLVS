@@ -1,5 +1,5 @@
 import { readFile, readdir, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -140,7 +140,15 @@ async function main() {
     );
   }
   const result = JSON.parse(await readFile(join(directory, "result.json"), "utf8"));
-  const raw = (await readFile(join(directory, "samples.jsonl"), "utf8"))
+  const sampleFile = result.meta?.sampleFile;
+  if (
+    typeof sampleFile !== "string" ||
+    sampleFile !== basename(sampleFile) ||
+    !sampleFile.endsWith(".jsonl")
+  ) {
+    throw new Error("The desktop result does not name a local JSONL sample file.");
+  }
+  const raw = (await readFile(join(directory, sampleFile), "utf8"))
     .trim()
     .split("\n")
     .map(JSON.parse);
@@ -159,16 +167,20 @@ async function main() {
   }
   const files = (await readdir(BASELINES)).filter((name) => name.endsWith(".json.gz"));
   const references = [];
-  for (const file of files) {
-    const reference = assertComplete(JSON.parse(gunzipSync(await readFile(join(BASELINES, file)))));
-    if (
-      !qualityGap &&
-      matches(run.meta, reference.meta) &&
-      !(
-        run.meta.runId === reference.meta.runId && run.meta.runAttempt === reference.meta.runAttempt
-      )
-    ) {
-      references.push(stats(reference));
+  for (const file of qualityGap ? [] : files) {
+    try {
+      const reference = JSON.parse(gunzipSync(await readFile(join(BASELINES, file))));
+      if (
+        matches(run.meta, reference.meta) &&
+        !(
+          run.meta.runId === reference.meta.runId &&
+          run.meta.runAttempt === reference.meta.runAttempt
+        )
+      ) {
+        references.push(stats(assertComplete(reference)));
+      }
+    } catch (error) {
+      console.warn(`Skipping unusable desktop soak reference ${file}: ${error.message}`);
     }
   }
   const comparisons = Object.entries(stats(run)).map(([name, current]) => {
