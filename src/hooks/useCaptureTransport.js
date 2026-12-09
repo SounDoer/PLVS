@@ -232,7 +232,9 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     display.raiseNotice(
       "info",
       "Stopped for System Sleep",
-      "Live stopped when the computer went to sleep. Select Start to continue the measurement."
+      "Live stopped when the computer went to sleep. Select Start to continue the measurement.",
+      // Raised as the computer goes to sleep, so it must still be there when the user returns.
+      { persistent: true }
     );
     return true;
   };

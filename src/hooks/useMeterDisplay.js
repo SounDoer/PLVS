@@ -151,7 +151,7 @@ export function useMeterDisplay() {
       kind,
       text,
       details,
-      options = /** @type {{requiresAttention?: boolean, helpTopic?: string}} */ ({})
+      options = /** @type {{requiresAttention?: boolean, helpTopic?: string, persistent?: boolean}} */ ({})
     ) => {
       clearGuardTimer();
       setNotice({
@@ -162,8 +162,9 @@ export function useMeterDisplay() {
         ...(options.requiresAttention === true ? { requiresAttention: true } : null),
       });
       // Refusals and informational notices describe a moment rather than a state to act on, so
-      // they clear themselves; errors stay until the next action.
-      if (kind === "guard" || kind === "info") {
+      // they clear themselves; errors stay until the next action. A persistent informational
+      // notice explains a state the user may only see later, such as Live stopped by sleep.
+      if (kind === "guard" || (kind === "info" && options.persistent !== true)) {
         guardTimerRef.current = setTimeout(() => {
           guardTimerRef.current = null;
           setNotice(null);

@@ -36,7 +36,8 @@ describe("useCaptureTransport lifecycle", () => {
     expect(display.raiseNotice).toHaveBeenCalledWith(
       "info",
       "Stopped for System Sleep",
-      expect.stringContaining("Select Start")
+      expect.stringContaining("Select Start"),
+      { persistent: true }
     );
     act(() => result.current.markStopped());
     expect(result.current.lifecycle).toBe("stopped");

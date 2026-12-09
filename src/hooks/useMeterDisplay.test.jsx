@@ -104,6 +104,14 @@ describe("useMeterDisplay", () => {
       act(() => result.current.raiseNotice("error", "Audio unavailable"));
       act(() => vi.advanceTimersByTime(10_000));
       expect(result.current.notice?.kind).toBe("error");
+
+      act(() =>
+        result.current.raiseNotice("info", "Stopped for System Sleep", undefined, {
+          persistent: true,
+        })
+      );
+      act(() => vi.advanceTimersByTime(60_000));
+      expect(result.current.notice?.text).toBe("Stopped for System Sleep");
     } finally {
       vi.useRealTimers();
     }
