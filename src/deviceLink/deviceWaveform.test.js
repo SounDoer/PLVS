@@ -69,6 +69,30 @@ describe("capture-time Waveform columns", () => {
     expect(advanced.rows.slice(-4)).toEqual([byte(-1), byte(1), byte(-1), byte(1)]);
     expect(query).toHaveBeenCalledTimes(2);
   });
+
+  it("bounds a scroll-back beyond the retained blocks, as the desktop", () => {
+    const blocks = new WaveformBlockHistory(8, 2, 10);
+    for (const startMs of [0, 500, 990]) {
+      blocks.append(
+        { startMs, blockMs: 10, channels: 2, pairs: [-0.5, 0.5, -0.5, 0.5] },
+        0,
+        400_000
+      );
+    }
+    const rows = buildDeviceWaveformRows({
+      generation: 1,
+      panel: 4,
+      panelControls: { historyWindowSec: 10 },
+      timeViewport: { windowSec: 10, offsetSec: 60 },
+      history: [],
+      waveformBlocks: blocks,
+      channelCount: 2,
+      streams: createWaveformStreams(),
+      timeExtent: 100,
+    });
+    const sent = rows.flatMap((row) => row.rows);
+    expect(sent).toContain(byte(0.5));
+  });
 });
 
 describe("Frequency Color and Centroid", () => {

@@ -213,7 +213,19 @@ export function buildDeviceWaveformRows({
   ].join("|");
   const sampleMs = HIST_SAMPLE_SEC * 1000;
   const bucketMs = (visibleSamples * sampleMs) / columns;
-  const timeRange = waveformBlockViewport(waveformBlocks, visibleSamples, offsetSamples, sampleMs);
+  // The requested offset can exceed the PCM retained so far (a new Live measurement filling). As
+  // the desktop (`usePanelHistoryData`), bound it by the retained span so the view keeps reaching
+  // captured audio; the identity keeps the requested offset so the stream is not rebuilt per row.
+  const retainedSamples = waveformBlocks?.length
+    ? Math.ceil((waveformBlocks.latestMs - waveformBlocks.firstMs) / sampleMs)
+    : 0;
+  const blockOffsetSamples = Math.max(0, Math.min(offsetSamples, retainedSamples - visibleSamples));
+  const timeRange = waveformBlockViewport(
+    waveformBlocks,
+    visibleSamples,
+    blockOffsetSamples,
+    sampleMs
+  );
   const stream = streams.get(panel, identity, waveformBlocks, bucketMs);
   // A bucket carries its colours, so a change of palette (entering a Snapshot, a Theme), splits or
   // overlay sends every bucket again. In the same epoch: they replace the display's one by one, and
