@@ -192,6 +192,13 @@ async function run(options, log) {
     if (rig.session.send) await rig.session.send("Performance.enable");
     if (rig.session.evaluate) await rig.session.evaluate(INSTALL_RUNTIME_PROBE);
     const commit = spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).stdout?.trim();
+    const surface =
+      process.platform === "linux"
+        ? (process.env.PLVS_DESKTOP_SOAK_SURFACE ??
+          (rig.session.control(["capabilities", "--json"]).features.window.minimize === true
+            ? "x11-compatible"
+            : "wayland"))
+        : "native";
     const meta = {
       type: "meta",
       contract: DESKTOP_SOAK_CONTRACT,
@@ -200,11 +207,7 @@ async function run(options, log) {
       platform: process.platform,
       arch: process.arch,
       osRelease: release(),
-      surface:
-        process.platform === "linux"
-          ? (process.env.PLVS_DESKTOP_SOAK_SURFACE ??
-            (process.env.WAYLAND_DISPLAY ? "wayland" : "x11"))
-          : "native",
+      surface,
       runner: process.env.RUNNER_NAME ?? hostname(),
       rigRevision: process.env.CAPTURE_RIG_REVISION ?? "1",
       runId: process.env.GITHUB_RUN_ID ?? null,

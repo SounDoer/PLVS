@@ -667,6 +667,11 @@ export async function startPlayer(
     if (!existsSync("/usr/bin/paplay")) {
       throw new RigError("paplay was not found at /usr/bin/paplay.");
     }
+    if (!loop) {
+      return spawn("/usr/bin/paplay", linuxPlayerArgs(playerTarget, wavPath).slice(1), {
+        stdio: "ignore",
+      });
+    }
     return spawn(
       process.execPath,
       [join(ROOT, "scripts", "linux-pulse-player.mjs"), playerTarget, wavPath],
