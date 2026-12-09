@@ -6,6 +6,7 @@ import { useCaptureTransport } from "./useCaptureTransport.js";
 function setup() {
   const display = {
     clearNotice: vi.fn(),
+    raiseNotice: vi.fn(),
     setSelectedOffset: vi.fn(),
     setShowClock: vi.fn(),
     clock: { startTimer: vi.fn(), stopTimer: vi.fn() },
@@ -16,6 +17,56 @@ function setup() {
 }
 
 describe("useCaptureTransport lifecycle", () => {
+  it("stops a running Live for system sleep like an ordinary Stop and says why", async () => {
+    const { result, display } = setup();
+    let starting;
+    act(() => {
+      starting = result.current.startLiveForControl();
+      result.current.markStarted();
+    });
+    await starting;
+
+    let stopped;
+    act(() => {
+      stopped = result.current.stopLiveForSystemSleep();
+    });
+    expect(stopped).toBe(true);
+    expect(result.current.lifecycle).toBe("stopping");
+    expect(result.current.stopReason).toBe("systemSleep");
+    expect(display.raiseNotice).toHaveBeenCalledWith(
+      "info",
+      "Stopped for System Sleep",
+      expect.stringContaining("Select Start")
+    );
+    act(() => result.current.markStopped());
+    expect(result.current.lifecycle).toBe("stopped");
+    expect(result.current.lastError).toBeNull();
+
+    // The wake that follows, and Windows' second resume event, find nothing to stop.
+    act(() => {
+      stopped = result.current.stopLiveForSystemSleep();
+    });
+    expect(stopped).toBe(false);
+    expect(display.raiseNotice).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      void result.current.startLiveForControl();
+    });
+    expect(result.current.stopReason).toBeNull();
+  });
+
+  it("does not stop a Live that is already stopping or failed for system sleep", () => {
+    const { result, display } = setup();
+    act(() => result.current.halt(new Error("Capture stopped")));
+    let stopped;
+    act(() => {
+      stopped = result.current.stopLiveForSystemSleep();
+    });
+    expect(stopped).toBe(false);
+    expect(result.current.stopReason).toBeNull();
+    expect(display.raiseNotice).not.toHaveBeenCalled();
+  });
+
   it("settles start only after the engine acknowledges capture", async () => {
     const { result } = setup();
     let settled = false;

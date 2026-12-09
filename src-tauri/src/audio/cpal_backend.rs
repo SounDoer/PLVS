@@ -18,7 +18,7 @@ use super::device::DeviceInfo;
 use super::device_enum::is_loopback_capture;
 use super::device_enum::{build_device_list, resolve_device};
 use super::source_layout::CaptureWorkerError;
-use super::system_power::{self, PowerSnapshot};
+use super::system_power;
 
 use crate::dsp::speech::VadEngineKind;
 use crate::engine::MeterPipeline;
@@ -64,8 +64,6 @@ pub(super) const STREAM_ERROR_AUDIO_SERVICE: u8 = 6;
 pub(super) const STREAM_ERROR_PERMISSION: u8 = 7;
 pub(super) const STREAM_ERROR_FORMAT: u8 = 8;
 pub(super) const STREAM_ERROR_CALLBACK_STALLED: u8 = 9;
-/// No callback arrived within `CAPTURE_WAKE_TIMEOUT` after a system wake.
-pub(super) const STREAM_ERROR_WAKE_STALLED: u8 = 10;
 const AUDCLNT_E_NOT_INITIALIZED: i32 = 0x8889_0001_u32 as i32;
 const AUDCLNT_E_WRONG_ENDPOINT_TYPE: i32 = 0x8889_0003_u32 as i32;
 const AUDCLNT_E_DEVICE_INVALIDATED: i32 = 0x8889_0004_u32 as i32;
@@ -206,10 +204,6 @@ pub(crate) fn capture_stall_message(stream_error: u8) -> String {
     STREAM_ERROR_OUTPUT_IN_USE => OUTPUT_IN_USE_MESSAGE.into(),
     STREAM_ERROR_PERMISSION => "Capture stopped: access to the audio source was denied.".into(),
     STREAM_ERROR_FORMAT => "Capture stopped: the audio source format is unsupported.".into(),
-    STREAM_ERROR_WAKE_STALLED => format!(
-      "Capture stopped: no audio received for {} s after the system woke.",
-      CAPTURE_WAKE_TIMEOUT.as_secs()
-    ),
     _ => format!(
       "Capture stopped: no audio received for {} s.",
       CAPTURE_STALL_TIMEOUT.as_secs()
@@ -217,24 +211,14 @@ pub(crate) fn capture_stall_message(stream_error: u8) -> String {
   }
 }
 
-/// How long a capture may stay silent after the system wakes before it counts as stalled. Core Audio
-/// restarts IO only after every device is back, which can take longer than the running-stream
-/// limit for USB interfaces.
-pub(crate) const CAPTURE_WAKE_TIMEOUT: Duration = Duration::from_secs(15);
-
-/// Callback progress and the wake observed by that callback. The watchdog uses both
-/// to tell a resumed stream from a pre-sleep callback it had not polled yet.
+/// Callback progress, which the watchdog reads to tell a running stream from a stalled one.
 #[derive(Default)]
 pub(crate) struct CaptureActivity {
   count: AtomicU64,
-  observed_wake: AtomicU64,
 }
 
 impl CaptureActivity {
   fn note_callback(&self) {
-    self
-      .observed_wake
-      .store(system_power::wake_count(), Ordering::Relaxed);
     self.count.fetch_add(1, Ordering::Release);
   }
 
@@ -243,81 +227,30 @@ impl CaptureActivity {
   }
 }
 
-/// Tracks whether a callback activity counter is still advancing. Time while the system is asleep or
-/// going to sleep does not count, and the first gap after a wake gets `CAPTURE_WAKE_TIMEOUT`.
+/// Tracks whether a callback activity counter is still advancing.
 pub(crate) struct StallWatch {
   timeout: Duration,
-  allowance: Duration,
   last_activity: u64,
   last_progress: Instant,
-  wakes: u64,
 }
 
 impl StallWatch {
-  pub(crate) fn new(timeout: Duration, activity: u64, power: PowerSnapshot, now: Instant) -> Self {
+  pub(crate) fn new(timeout: Duration, activity: u64, now: Instant) -> Self {
     Self {
       timeout,
-      allowance: timeout,
       last_activity: activity,
       last_progress: now,
-      wakes: power.wakes,
     }
   }
 
-  /// True once `activity` has not changed for the whole allowance while the system was awake.
-  fn observe(
-    &mut self,
-    activity: u64,
-    callback_wake: u64,
-    power: PowerSnapshot,
-    now: Instant,
-  ) -> bool {
-    let progressed = activity != self.last_activity;
-    if progressed {
+  /// True once `activity` has not changed for the whole timeout.
+  fn observe(&mut self, activity: u64, now: Instant) -> bool {
+    if activity != self.last_activity {
       self.last_activity = activity;
-    }
-    if power.asleep {
       self.last_progress = now;
       return false;
     }
-    if power.wakes != self.wakes {
-      self.wakes = power.wakes;
-      self.last_progress = now;
-      self.allowance = if callback_wake == power.wakes {
-        self.timeout
-      } else {
-        self.timeout.max(CAPTURE_WAKE_TIMEOUT)
-      };
-      return false;
-    }
-    if progressed && (!self.resuming_after_wake() || callback_wake == power.wakes) {
-      self.last_progress = now;
-      self.allowance = self.timeout;
-      return false;
-    }
-    now.saturating_duration_since(self.last_progress) >= self.allowance
-  }
-
-  /// The clock reading a poll passes to `observe`. `before` was read ahead of `power`, so a sleep
-  /// that starts after it shows in the snapshot. When the snapshot carries a new wake, the poll may
-  /// have spanned the whole sleep and `before` predates it; the wake allowance then starts from a
-  /// reading taken after the snapshot, which Windows would otherwise charge with the sleep.
-  fn poll_time(
-    &self,
-    power: PowerSnapshot,
-    before: Instant,
-    after: impl FnOnce() -> Instant,
-  ) -> Instant {
-    if power.wakes != self.wakes {
-      after()
-    } else {
-      before
-    }
-  }
-
-  /// True while the current gap began with a system wake.
-  pub(crate) fn resuming_after_wake(&self) -> bool {
-    self.allowance > self.timeout
+    now.saturating_duration_since(self.last_progress) >= self.timeout
   }
 }
 
@@ -328,48 +261,43 @@ pub(crate) fn wait_for_stop_or_stall(
   activity: Option<&CaptureActivity>,
   stream_error: &AtomicU8,
 ) -> Result<(), String> {
-  let mut watch = activity.map(|activity| {
-    StallWatch::new(
-      CAPTURE_STALL_TIMEOUT,
-      activity.count(),
-      system_power::snapshot(),
-      Instant::now(),
-    )
-  });
+  wait_for_stop_or_stall_with(stop_rx, activity, stream_error, system_power::transitions)
+}
+
+/// `wait_for_stop_or_stall` reading sleep and wake from `transitions`, so tests need not share the
+/// process-wide count.
+fn wait_for_stop_or_stall_with(
+  stop_rx: &std::sync::mpsc::Receiver<()>,
+  activity: Option<&CaptureActivity>,
+  stream_error: &AtomicU8,
+  transitions: impl Fn() -> u64,
+) -> Result<(), String> {
+  let power = transitions();
+  let mut watch = activity
+    .map(|activity| StallWatch::new(CAPTURE_STALL_TIMEOUT, activity.count(), Instant::now()));
   loop {
     match stop_rx.recv_timeout(CAPTURE_WATCH_POLL) {
       Err(RecvTimeoutError::Timeout) => {
+        // The system is going to sleep or has slept: the WebView is stopping Live. Audio stopping,
+        // or a stream the system invalidated, is then expected and must not end it as a failure.
+        if transitions() != power {
+          continue;
+        }
         let error_code = stream_error.load(Ordering::Relaxed);
         if error_code != STREAM_ERROR_NONE {
           return Err(capture_stall_message(error_code));
         }
         if let (Some(activity), Some(watch)) = (activity, watch.as_mut()) {
-          // Read the clock first. A sleep that starts after it then shows in the power snapshot;
-          // read the other way round, a pre-sleep snapshot could pair with a clock that already
-          // includes the whole sleep, which Windows counts.
-          let before = Instant::now();
-          let power = system_power::snapshot();
-          let now = watch.poll_time(power, before, Instant::now);
-          if watch.observe(
-            activity.count(),
-            activity.observed_wake.load(Ordering::Relaxed),
-            power,
-            now,
-          ) {
-            let stalled = if watch.resuming_after_wake() {
-              STREAM_ERROR_WAKE_STALLED
-            } else {
-              STREAM_ERROR_CALLBACK_STALLED
-            };
+          if watch.observe(activity.count(), Instant::now()) {
             let code = stream_error
               .compare_exchange(
                 STREAM_ERROR_NONE,
-                stalled,
+                STREAM_ERROR_CALLBACK_STALLED,
                 Ordering::Relaxed,
                 Ordering::Relaxed,
               )
               .err()
-              .unwrap_or(stalled);
+              .unwrap_or(STREAM_ERROR_CALLBACK_STALLED);
             return Err(capture_stall_message(code));
           }
         }
@@ -455,154 +383,56 @@ pub(crate) fn emit_capture_failure(
 mod capture_watch_tests {
   use super::{
     capture_stall_message, loopback_start_error, record_input_stall, record_stream_error,
-    store_stream_error, stream_error_code, wait_for_first_activity_or_stop, wait_for_stop_or_stall,
-    CaptureActivity, CaptureStreamKind, StallWatch, CAPTURE_WAKE_TIMEOUT, OUTPUT_IN_USE_MESSAGE,
-    STREAM_ERROR_CALLBACK_STALLED, STREAM_ERROR_DEVICE_UNAVAILABLE, STREAM_ERROR_INPUT_INVALIDATED,
-    STREAM_ERROR_INPUT_STALLED, STREAM_ERROR_INVALIDATED, STREAM_ERROR_NONE,
-    STREAM_ERROR_OUTPUT_IN_USE, STREAM_ERROR_WAKE_STALLED,
+    store_stream_error, stream_error_code, wait_for_first_activity_or_stop,
+    wait_for_stop_or_stall_with, CaptureActivity, CaptureStreamKind, StallWatch,
+    OUTPUT_IN_USE_MESSAGE, STREAM_ERROR_CALLBACK_STALLED, STREAM_ERROR_DEVICE_UNAVAILABLE,
+    STREAM_ERROR_INPUT_INVALIDATED, STREAM_ERROR_INPUT_STALLED, STREAM_ERROR_INVALIDATED,
+    STREAM_ERROR_NONE, STREAM_ERROR_OUTPUT_IN_USE,
   };
-  use crate::audio::system_power::PowerSnapshot;
-  use std::sync::atomic::{AtomicU8, Ordering};
+  use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
   use std::sync::Arc;
   use std::time::{Duration, Instant};
 
   const TIMEOUT: Duration = Duration::from_secs(5);
-  const AWAKE: PowerSnapshot = PowerSnapshot {
-    asleep: false,
-    wakes: 0,
-  };
-  const ASLEEP: PowerSnapshot = PowerSnapshot {
-    asleep: true,
-    wakes: 0,
-  };
-  const WOKEN: PowerSnapshot = PowerSnapshot {
-    asleep: false,
-    wakes: 1,
-  };
 
   #[test]
-  fn going_to_sleep_does_not_count_as_a_stall() {
-    // macOS stops IO when sleep is requested and may take several seconds to actually sleep.
-    let start = Instant::now();
-    let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
-    assert!(!watch.observe(3, AWAKE.wakes, AWAKE, start + Duration::from_secs(1)));
-    for second in 2..=30 {
-      assert!(!watch.observe(3, ASLEEP.wakes, ASLEEP, start + Duration::from_secs(second)));
-    }
-  }
-
-  #[test]
-  fn a_wake_allows_the_longer_resume_window_once() {
-    let start = Instant::now();
-    let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
-    assert!(!watch.observe(3, ASLEEP.wakes, ASLEEP, start + Duration::from_secs(1)));
-    let woke = start + Duration::from_secs(2);
-    assert!(!watch.observe(3, AWAKE.wakes, WOKEN, woke));
-    assert!(!watch.observe(3, AWAKE.wakes, WOKEN, woke + TIMEOUT));
-    assert!(watch.resuming_after_wake());
-    assert!(!watch.observe(3, AWAKE.wakes, WOKEN, woke + Duration::from_millis(14_999)));
-    assert!(watch.observe(3, AWAKE.wakes, WOKEN, woke + CAPTURE_WAKE_TIMEOUT));
-  }
-
-  #[test]
-  fn a_poll_that_spans_the_sleep_starts_the_wake_allowance_after_the_wake() {
-    // Windows counts sleep time: the poll read its clock, the system slept, and the snapshot after
-    // the wake carries the new count. The allowance must not start at the pre-sleep reading.
-    let start = Instant::now();
-    let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
-    let before_sleep = start + Duration::from_secs(1);
-    let woke = start + Duration::from_secs(120);
-    let now = watch.poll_time(WOKEN, before_sleep, || woke);
-    assert_eq!(now, woke);
-    assert!(!watch.observe(3, AWAKE.wakes, WOKEN, now));
-    assert!(!watch.observe(3, AWAKE.wakes, WOKEN, woke + TIMEOUT));
-    assert_eq!(
-      watch.poll_time(WOKEN, woke + TIMEOUT, || unreachable!()),
-      woke + TIMEOUT
-    );
-    assert!(watch.observe(3, AWAKE.wakes, WOKEN, woke + CAPTURE_WAKE_TIMEOUT));
-  }
-
-  #[test]
-  fn a_wake_seen_only_by_its_count_still_gets_the_resume_window() {
-    // A poll can miss the asleep state entirely, for example when sleep was brief.
-    let start = Instant::now();
-    let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
-    assert!(!watch.observe(3, AWAKE.wakes, WOKEN, start + Duration::from_secs(4)));
-    assert!(!watch.observe(3, AWAKE.wakes, WOKEN, start + Duration::from_secs(10)));
-  }
-
-  #[test]
-  fn audio_after_a_wake_restores_the_running_limit() {
-    let start = Instant::now();
-    let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
-    assert!(!watch.observe(3, AWAKE.wakes, WOKEN, start));
-    assert!(!watch.observe(4, WOKEN.wakes, WOKEN, start + Duration::from_secs(1)));
-    assert!(!watch.resuming_after_wake());
-    assert!(watch.observe(
-      4,
-      WOKEN.wakes,
-      WOKEN,
-      start + Duration::from_secs(1) + TIMEOUT
-    ));
-  }
-
-  #[test]
-  fn audio_before_the_first_wake_poll_consumes_the_wake_allowance() {
-    let start = Instant::now();
-    let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
-    let resumed = start + Duration::from_secs(2);
-    assert!(!watch.observe(4, WOKEN.wakes, WOKEN, resumed));
-    assert!(!watch.observe(4, WOKEN.wakes, WOKEN, resumed + Duration::from_secs(1)));
-    assert!(!watch.resuming_after_wake());
-    assert!(watch.observe(4, WOKEN.wakes, WOKEN, resumed + TIMEOUT));
-  }
-
-  #[test]
-  fn callbacks_from_before_the_wake_do_not_consume_the_allowance() {
-    let start = Instant::now();
-    let woke = start + Duration::from_secs(2);
-    let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
-    assert!(!watch.observe(4, AWAKE.wakes, WOKEN, woke));
-    assert!(!watch.observe(5, AWAKE.wakes, WOKEN, woke + TIMEOUT));
-    assert!(watch.resuming_after_wake());
-    assert!(watch.observe(5, AWAKE.wakes, WOKEN, woke + CAPTURE_WAKE_TIMEOUT));
-  }
-
-  #[test]
-  fn first_resumed_callback_counts_even_if_the_wake_is_sampled_later() {
-    let start = Instant::now();
-    let mut watch = StallWatch::new(TIMEOUT, 3, AWAKE, start);
-    assert!(!watch.observe(4, WOKEN.wakes, AWAKE, start));
-    let wake_sample = start + Duration::from_millis(10);
-    assert!(!watch.observe(4, WOKEN.wakes, WOKEN, wake_sample));
-    assert!(!watch.resuming_after_wake());
-    assert!(watch.observe(4, WOKEN.wakes, WOKEN, wake_sample + TIMEOUT));
-  }
-
-  #[test]
-  fn a_capture_silent_after_a_wake_is_restartable() {
-    assert_eq!(
-      capture_stall_message(STREAM_ERROR_WAKE_STALLED),
-      "Capture stopped: no audio received for 15 s after the system woke."
-    );
+  fn a_sleep_during_capture_is_neither_a_stall_nor_a_failure() {
+    // After a sleep the WebView is stopping Live; silence and invalidated streams are expected.
+    let (stop_tx, stop_rx) = std::sync::mpsc::channel::<()>();
+    let error = Arc::new(AtomicU8::new(STREAM_ERROR_NONE));
+    let watched = error.clone();
+    let transitions = Arc::new(AtomicU64::new(0));
+    let seen = transitions.clone();
+    let worker = std::thread::spawn(move || {
+      let activity = CaptureActivity::default();
+      wait_for_stop_or_stall_with(&stop_rx, Some(&activity), &watched, || {
+        seen.load(Ordering::Relaxed)
+      })
+    });
+    std::thread::sleep(Duration::from_millis(50));
+    transitions.fetch_add(1, Ordering::Relaxed);
+    error.store(STREAM_ERROR_INVALIDATED, Ordering::Relaxed);
+    std::thread::sleep(Duration::from_millis(400));
+    assert!(!worker.is_finished());
+    stop_tx.send(()).unwrap();
+    assert_eq!(worker.join().unwrap(), Ok(()));
   }
 
   #[test]
   fn advancing_activity_never_stalls() {
     let start = Instant::now();
-    let mut watch = StallWatch::new(TIMEOUT, 0, AWAKE, start);
+    let mut watch = StallWatch::new(TIMEOUT, 0, start);
     for tick in 1..=60 {
-      assert!(!watch.observe(tick, AWAKE.wakes, AWAKE, start + Duration::from_secs(tick)));
+      assert!(!watch.observe(tick, start + Duration::from_secs(tick)));
     }
   }
 
   #[test]
   fn frozen_activity_stalls_only_once_the_timeout_elapses() {
     let start = Instant::now();
-    let mut watch = StallWatch::new(TIMEOUT, 7, AWAKE, start);
-    assert!(!watch.observe(7, AWAKE.wakes, AWAKE, start + Duration::from_millis(4_999)));
-    assert!(watch.observe(7, AWAKE.wakes, AWAKE, start + TIMEOUT));
+    let mut watch = StallWatch::new(TIMEOUT, 7, start);
+    assert!(!watch.observe(7, start + Duration::from_millis(4_999)));
+    assert!(watch.observe(7, start + TIMEOUT));
   }
 
   #[test]
@@ -626,11 +456,11 @@ mod capture_watch_tests {
   #[test]
   fn progress_restarts_the_timeout() {
     let start = Instant::now();
-    let mut watch = StallWatch::new(TIMEOUT, 0, AWAKE, start);
-    assert!(!watch.observe(0, AWAKE.wakes, AWAKE, start + Duration::from_secs(4)));
-    assert!(!watch.observe(1, AWAKE.wakes, AWAKE, start + Duration::from_millis(4_500)));
-    assert!(!watch.observe(1, AWAKE.wakes, AWAKE, start + Duration::from_secs(9)));
-    assert!(watch.observe(1, AWAKE.wakes, AWAKE, start + Duration::from_millis(9_500)));
+    let mut watch = StallWatch::new(TIMEOUT, 0, start);
+    assert!(!watch.observe(0, start + Duration::from_secs(4)));
+    assert!(!watch.observe(1, start + Duration::from_millis(4_500)));
+    assert!(!watch.observe(1, start + Duration::from_secs(9)));
+    assert!(watch.observe(1, start + Duration::from_millis(9_500)));
   }
 
   #[test]
@@ -639,7 +469,7 @@ mod capture_watch_tests {
     stop_tx.send(()).unwrap();
     let activity = CaptureActivity::default();
     assert_eq!(
-      wait_for_stop_or_stall(&stop_rx, Some(&activity), &AtomicU8::new(0)),
+      wait_for_stop_or_stall_with(&stop_rx, Some(&activity), &AtomicU8::new(0), || 0),
       Ok(())
     );
   }
@@ -650,7 +480,7 @@ mod capture_watch_tests {
     drop(stop_tx);
     let activity = CaptureActivity::default();
     assert_eq!(
-      wait_for_stop_or_stall(&stop_rx, Some(&activity), &AtomicU8::new(0)),
+      wait_for_stop_or_stall_with(&stop_rx, Some(&activity), &AtomicU8::new(0), || 0),
       Ok(())
     );
   }
@@ -799,7 +629,7 @@ mod capture_watch_tests {
 
     let (_stop_tx, stop_rx) = std::sync::mpsc::channel::<()>();
     assert_eq!(
-      wait_for_stop_or_stall(&stop_rx, None, &flag),
+      wait_for_stop_or_stall_with(&stop_rx, None, &flag, || 0),
       Err(OUTPUT_IN_USE_MESSAGE.into())
     );
   }
@@ -835,7 +665,7 @@ mod capture_watch_tests {
     let (_stop_tx, stop_rx) = std::sync::mpsc::channel::<()>();
     let error = AtomicU8::new(STREAM_ERROR_INVALIDATED);
     assert_eq!(
-      wait_for_stop_or_stall(&stop_rx, None, &error),
+      wait_for_stop_or_stall_with(&stop_rx, None, &error, || 0),
       Err("Capture stopped: the system invalidated the audio stream.".into())
     );
   }
@@ -977,10 +807,7 @@ impl CaptureSession {
               STREAM_ERROR_INPUT_STALLED => Some(CaptureFailureReason::InputCallbackStalled),
               STREAM_ERROR_CALLBACK_STALLED => Some(CaptureFailureReason::CallbackStalled),
               STREAM_ERROR_OUTPUT_IN_USE => Some(CaptureFailureReason::OutputInUse),
-              // Core Audio did not resume IO after a wake: restart like an interrupted service.
-              STREAM_ERROR_AUDIO_SERVICE | STREAM_ERROR_WAKE_STALLED => {
-                Some(CaptureFailureReason::AudioServiceInterrupted)
-              }
+              STREAM_ERROR_AUDIO_SERVICE => Some(CaptureFailureReason::AudioServiceInterrupted),
               STREAM_ERROR_PERMISSION => Some(CaptureFailureReason::PermissionDenied),
               STREAM_ERROR_FORMAT => Some(CaptureFailureReason::UnsupportedFormat),
               _ => None,
@@ -1339,6 +1166,10 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
     }
   }
   let mut recv_tick: u32 = 0;
+  // A sleep or wake since the session began ends its measurement: the WebView is stopping Live,
+  // and audio from across the sleep must not join it. The buffers still drain and recycle.
+  let power = super::system_power::transitions();
+  let mut asleep_logged = false;
   loop {
     if delivery.producer_stopped.load(Ordering::Acquire) && delivery.buffers.is_empty() {
       break;
@@ -1361,6 +1192,14 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       std::thread::sleep(PCM_WORKER_IDLE_POLL);
       continue;
     };
+    if super::system_power::transitions() != power {
+      if !asleep_logged {
+        asleep_logged = true;
+        log::info!("Live measures no more audio: the system slept");
+      }
+      pcm_pool.recycle(floats);
+      continue;
+    }
     let samples = plan.pcm(&floats, &mut projected);
     if recv_tick == 0 && !progress.received_pcm.swap(true, Ordering::Relaxed) {
       log::info!(

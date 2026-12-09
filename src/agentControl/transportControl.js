@@ -65,6 +65,7 @@ export function buildTransportSnapshot(runtime, context = {}) {
       startedAt: runtime.liveStartedAt ?? null,
       atLiveEdge: snapshotOffsetSec === null,
       error: compactError(runtime.liveLastError),
+      stopReason: runtime.liveStopReason ?? null,
     },
     files: {
       activeId: runtime.activeFileId ?? null,

@@ -21,6 +21,8 @@ export function useCaptureTransport({ display, getLiveIntake }) {
   const [resolvedDeviceId, setResolvedDeviceId] = useState(null);
   const [startedAt, setStartedAt] = useState(null);
   const [lastError, setLastError] = useState(null);
+  // Why Live last stopped on its own without failing: "systemSleep", or null. A Start clears it.
+  const [stopReason, setStopReason] = useState(null);
   const [deviceTransition, setDeviceTransition] = useState(null);
   // Audio dropped before analysis in the current Live session. It taints the session's accumulated
   // readings, so it stays until a new session starts or Live is cleared, and survives STOP.
@@ -49,6 +51,7 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     display.clearNotice();
     getLiveIntake().beginCaptureSession();
     setLastError(null);
+    setStopReason(null);
     publishLifecycle("starting");
     setRunning(true);
     display.clock.startTimer();
@@ -217,6 +220,23 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     void stopLiveForControl().catch(() => {});
   };
 
+  /**
+   * The system is going to sleep or has slept: Live stops as if the user had selected Stop, so the
+   * next Start continues the measurement. Returns whether it stopped anything.
+   */
+  const stopLiveForSystemSleep = () => {
+    const state = lifecycleRef.current;
+    if ((state !== "running" && state !== "starting") || deviceTransitionRef.current) return false;
+    stopLive();
+    setStopReason("systemSleep");
+    display.raiseNotice(
+      "info",
+      "Stopped for System Sleep",
+      "Live stopped when the computer went to sleep. Select Start to continue the measurement."
+    );
+    return true;
+  };
+
   return {
     running,
     lifecycle,
@@ -232,6 +252,8 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     halt,
     startLive,
     stopLive,
+    stopLiveForSystemSleep,
+    stopReason,
     startLiveForControl,
     stopLiveForControl,
     stopLiveForCoordination,

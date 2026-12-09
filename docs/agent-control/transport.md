@@ -75,6 +75,10 @@ names a policy, not a device row; `device inspect` reports the route it currentl
 Agent Control completion follows the native engine acknowledgement rather than the GUI's current
 optimistic `running` boolean.
 
+`stopReason` is `systemSleep` after Live stopped because the computer went to sleep, and `null`
+otherwise; the next `live start` clears it. Such a stop is not an error: `live start` continues the
+measurement.
+
 An active Application source can remain `running` with `resolvedDeviceId: null` while the app
 waits for the selected application to return. Status reports **Selected Application Unavailable**.
 The next measurement begins when the replacement stream delivers audio.

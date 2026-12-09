@@ -4,6 +4,7 @@ import { useFileSessionLedger } from "../hooks/useFileSessionLedger.js";
 import { useIntakeRouting } from "../hooks/useIntakeRouting.js";
 import { CLEARED_METER_AUDIO, useMeterDisplay } from "../hooks/useMeterDisplay.js";
 import { startFileProbe } from "../ipc/commands.js";
+import { onSystemPowerChanged } from "../ipc/events.js";
 import { errorMessage } from "../lib/errorDetails.js";
 import { sameFileSourceVersion, withSelectedAudioTrack } from "../lib/fileAnalysisSource.js";
 import { fileImportTracks } from "../lib/fileImportPlan.js";
@@ -63,6 +64,23 @@ export function MeterRuntimeProvider({ children }) {
     display,
     getLiveIntake: () => liveIntakeRef.current,
   });
+  const stopLiveForSystemSleepRef = useRef(transport.stopLiveForSystemSleep);
+  stopLiveForSystemSleepRef.current = transport.stopLiveForSystemSleep;
+  useEffect(() => {
+    if (!isTauri()) return undefined;
+    let active = true;
+    let unlisten = null;
+    void onSystemPowerChanged(() => stopLiveForSystemSleepRef.current())
+      .then((release) => {
+        if (active) unlisten = release;
+        else release();
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, []);
   const routing = useIntakeRouting({
     sourceMode,
     fileHistory,
@@ -691,6 +709,7 @@ export function MeterRuntimeProvider({ children }) {
       liveResolvedDeviceId: transport.resolvedDeviceId,
       liveStartedAt: transport.startedAt,
       liveLastError: transport.lastError,
+      liveStopReason: transport.stopReason,
       liveAudioDrop: transport.audioDrop,
       getLiveMeasurement: liveMeasurementOwnerRef.current.read,
       subscribeLiveMeasurement: liveMeasurementOwnerRef.current.subscribe,
@@ -712,6 +731,7 @@ export function MeterRuntimeProvider({ children }) {
       transport.resolvedDeviceId,
       transport.startedAt,
       transport.lastError,
+      transport.stopReason,
       transport.audioDrop,
       fileSessions,
       activeFileSession,

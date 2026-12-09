@@ -70,6 +70,7 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Status Notices             | The toolbar entry that lists current measurement warnings, errors and update state                  | 状态提示           | notifications               |
 | Measurement Restarted      | Live started a fresh measurement after capture recovered or the default output changed              | 测量已重新开始     |                             |
 | Source Disconnected        | The warning shown when a selected audio device disconnects during Live capture                      | 信号源已断开       |                             |
+| Stopped for System Sleep   | Status shown when Live stopped because the computer went to sleep                                   | 已因系统睡眠停止   |                             |
 | Mix Source Unavailable     | The warning shown while an application in a Mix cannot be measured                                  | 混合信号源暂不可用 |                             |
 | Incomplete Mix Measurement | The warning that the current measurement includes intervals with unavailable Mix sources            | 混合测量不完整     |                             |
 | Toolbar                    | The row of controls along the top of the window: Start, Clear, Sources and the menus                | 工具栏             |                             |

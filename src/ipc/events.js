@@ -24,6 +24,17 @@ export async function onEngineStateChanged(handler) {
 }
 
 /**
+ * The system is going to sleep or has woken. Live stops on either.
+ * @param {(payload: { transition: "sleep" | "wake" }) => void} handler
+ * @returns {Promise<() => void>}
+ */
+export async function onSystemPowerChanged(handler) {
+  return listen("system-power-changed", (e) => {
+    handler(e.payload);
+  });
+}
+
+/**
  * Audio dropped before analysis during Live capture (low frequency, only when drops occurred).
  * @param {(payload: { droppedChunks: number }) => void} handler
  * @returns {Promise<() => void>}

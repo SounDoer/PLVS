@@ -232,11 +232,9 @@ On Windows, if a recording stream delivers no data for five seconds without anot
 stream error, PLVS tries the same input once if it can still find it. This includes a sound
 interface's own loopback input.
 
-Putting the computer to sleep does not normally stop Live. Audio pauses while the computer sleeps,
-and the same measurement continues when audio returns after it wakes. On macOS and Windows, if no
-audio arrives within 15 seconds of waking, PLVS restarts capture on the same source and starts a
-fresh measurement. Some USB audio interfaces disconnect during sleep. PLVS then stops Live and
-reports **Source Disconnected**; after waking, select **Start** to measure again.
+Live stops when the computer goes to sleep, and Status shows **Stopped for System Sleep**. After
+waking, select **Start** to continue the measurement, as after any Stop. To meter for long
+periods, keep the computer from sleeping in your system's power settings.
 
 PLVS keeps the previous measurement while it tries to recover. **Measurement Restarted** in
 Status means that audio is coming in again and a fresh measurement has started. Readings such as

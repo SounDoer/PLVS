@@ -353,16 +353,16 @@ need it. When adding a top-level directory, add a row in the same commit.
   attempts with short delays. A monitored Windows recording input with a five-second callback
   timeout and no backend error during that gap gets one attempt while the original input exists.
   macOS global output taps have a separate 30 s startup allowance and then monitor callback
-  activity. On macOS the callback watch pauses from the system's will-sleep notification, because
-  Core Audio stops IO when sleep is requested and the machine can take several seconds to sleep;
-  after the did-wake notification the first gap may last 15 s, and a capture still silent then is
-  reported as an interrupted audio service so the usual attempts restart it. Windows feeds the same
-  watch from `PowerRegisterSuspendResumeNotification`: suspend pauses it and either resume event
-  counts as the wake, because the Windows monotonic clock keeps counting through sleep and the
-  first poll after resume would otherwise report the whole sleep as a stall. Linux needs no
-  observer, because its monotonic clock stops during suspend. A backend device error is not deferred while asleep: a USB interface that disconnects during sleep stops Live as any explicit device would. This is deliberate, because metering across sleep is not a supported workflow and the user restarts Live after waking. macOS application taps and Windows output loopback without a silence stream can go
+  activity. macOS application taps and Windows output loopback without a silence stream can go
   idle without callbacks. A missing explicit device, invalid speaker mapping, denied access,
   unsupported format or exclusive Windows output use stops Live when recovery cannot proceed.
+- **System sleep**: Live stops when the system sleeps; the user selects Start after waking, which
+  continues the measurement like any Stop. `audio/system_power.rs` follows macOS will-sleep and
+  did-wake, Windows `PowerRegisterSuspendResumeNotification`, and on Linux a watcher that sees a
+  suspend as `CLOCK_BOOTTIME` drifting from `CLOCK_MONOTONIC`. Each transition emits
+  `system-power-changed`; the WebView stops Live through its ordinary Stop and Status reports
+  **Stopped for System Sleep**. From the transition until that Stop, the capture session neither
+  reports a stall or stream error nor measures audio.
 - **Application and Mix recovery**: when an active application disappears, Live keeps its
   selection and waits for the same application ID. Stop or a Source change cancels waiting.
   A Mix continues with available members, and flags intervals when a member was missing. Audio

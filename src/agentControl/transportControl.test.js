@@ -13,6 +13,7 @@ const runtime = {
   liveResolvedDeviceId: null,
   liveStartedAt: null,
   liveLastError: null,
+  liveStopReason: null,
   activeFileId: "file-1",
   analyzingFileId: null,
   fileSessions: [
@@ -81,6 +82,7 @@ describe("Transport Control", () => {
         startedAt: null,
         atLiveEdge: true,
         error: null,
+        stopReason: null,
       },
       files: {
         activeId: "file-1",
