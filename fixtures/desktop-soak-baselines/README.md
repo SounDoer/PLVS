@@ -24,7 +24,7 @@ studies used a separate manual procedure and remain in PLVS-Notebook.
    the runner or audio route require a new rig revision. A change to the scenario or measurement
    contract requires an explicit contract revision.
 
-The workflow compares each successful run against compatible platform, architecture, OS, rig
+The workflow compares each successful run against compatible platform, architecture, OS, desktop surface, rig
 revision and measurement contract. It writes an advisory report and a CSV beside the raw run.
 Artifacts without a compatible reference still report the measured samples. Actions never promotes
 a reference automatically.

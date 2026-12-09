@@ -341,8 +341,9 @@ gh api repos/SounDoer/PLVS/actions/runners --jq '.runners[] | "\(.name) \(.statu
 
 Dispatch `desktop-soak.yml` for an exact commit on `main`. It runs the optimized Dev Workbench
 on the Windows, macOS and Ubuntu home runners, using the same machine-wide capture rig lease as
-Capture Soak. Each runner needs an unlocked, interactive desktop with the Workbench visible for
-the four-hour stereo session. On Windows, keep an interactive audio endpoint available. The jobs
+Capture Soak. Keep the Mac and Windows desktops unlocked for the four-hour stereo session and keep an interactive
+Windows audio endpoint available. On Ubuntu, the runner uses a private Xvfb display when its service
+has no desktop and a private D-Bus session when needed. The jobs
 have a six-hour budget including builds, capture smoke and lease waiting.
 
 The workflow uploads run identity, native and renderer RSS, audio and UI counters, logs and

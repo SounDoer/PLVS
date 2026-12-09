@@ -200,6 +200,11 @@ async function run(options, log) {
       platform: process.platform,
       arch: process.arch,
       osRelease: release(),
+      surface:
+        process.platform === "linux"
+          ? (process.env.PLVS_DESKTOP_SOAK_SURFACE ??
+            (process.env.WAYLAND_DISPLAY ? "wayland" : "x11"))
+          : "native",
       runner: process.env.RUNNER_NAME ?? hostname(),
       rigRevision: process.env.CAPTURE_RIG_REVISION ?? "1",
       runId: process.env.GITHUB_RUN_ID ?? null,

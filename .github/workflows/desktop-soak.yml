@@ -88,6 +88,12 @@ jobs:
           args=(node scripts/soak-desktop.mjs --scenario default --seconds 14400 --every 2 --wait --out "$SOAK_DIR/run/samples.jsonl")
           if [[ "$PLATFORM" == macos ]]; then
             caffeinate -d -i "${args[@]}" 2>&1 | tee "$SOAK_DIR/soak.log"
+          elif [[ "$PLATFORM" == linux && -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+            if [[ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]]; then
+              args=(dbus-run-session -- "${args[@]}")
+            fi
+            GDK_BACKEND=x11 PLVS_DESKTOP_SOAK_SURFACE=xvfb xvfb-run -a \
+              -s '-screen 0 1600x1000x24 -nolisten tcp' "${args[@]}" 2>&1 | tee "$SOAK_DIR/soak.log"
           else
             "${args[@]}" 2>&1 | tee "$SOAK_DIR/soak.log"
           fi
