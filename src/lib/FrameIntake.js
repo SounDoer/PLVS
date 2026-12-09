@@ -148,6 +148,7 @@ export class FrameIntake {
   constructor({ live = false } = {}) {
     this._live = live;
     this._waveformBlocks = null;
+    this._waveformResumeFloorMs = NaN;
     this._histCapacity = 1;
     this._scalarHistory = new ScalarHistoryStore(1);
     this._loudnessHist = this._scalarHistory.loudness;
@@ -196,6 +197,7 @@ export class FrameIntake {
   }
 
   beginCaptureSession() {
+    this._waveformResumeFloorMs = NaN;
     this._histTimestamp.pendingSessionBoundary = true;
     this._visualTimestamp.pendingSessionBoundary = true;
   }
@@ -240,11 +242,26 @@ export class FrameIntake {
         this._visualTimestamp.lastMs || 0,
         this._waveformBlocks?.latestMs || 0
       );
-      const start = Math.min(0, frame.waveformBlocks?.[0]?.startMs ?? 0);
+      const firstBlockMs = frame.waveformBlocks?.[0]?.startMs;
+      const start = Math.min(0, firstBlockMs ?? 0);
       const offsetMs = last > 0 ? last + 1 - start : 0;
       for (const clock of [this._histTimestamp, this._visualTimestamp]) {
         clock.offsetMs = offsetMs;
         clock.pendingSessionBoundary = false;
+      }
+      // A first tick can arrive before a complete block exists. The first batch may then begin
+      // before the epoch; it must still land after the retained instant, not be discarded as replay.
+      this._waveformResumeFloorMs = last > 0 && firstBlockMs === undefined ? last + 1 : NaN;
+    }
+    const firstBatchMs = frame.waveformBlocks?.[0]?.startMs;
+    if (Number.isFinite(this._waveformResumeFloorMs) && Number.isFinite(firstBatchMs)) {
+      const shortfall =
+        this._waveformResumeFloorMs - (firstBatchMs + this._visualTimestamp.offsetMs);
+      this._waveformResumeFloorMs = NaN;
+      // Move the shared epoch forward before this frame's rows so they stay aligned with its PCM.
+      if (shortfall > 0) {
+        this._histTimestamp.offsetMs += shortfall;
+        this._visualTimestamp.offsetMs += shortfall;
       }
     }
     const loudnessTicks = frame.loudnessHistTick
@@ -609,6 +626,7 @@ export class FrameIntake {
     this._loudnessDisplayIndex.clear();
     this._waveformHistoryIndex?.clear();
     this._waveformBlocks = null;
+    this._waveformResumeFloorMs = NaN;
     this._sparseFrequencyChannelMarkers.clear();
     this._channelMetadataSnap.clear();
     this._pendingFrequencyMarker = null;

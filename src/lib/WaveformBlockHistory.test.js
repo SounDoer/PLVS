@@ -100,4 +100,30 @@ describe("Live waveform history", () => {
     expect(intake.getWaveformBlocks()).toBeNull();
     expect(frozen.queryRange(995, 1000)?.maxes).toEqual([0.75]);
   });
+
+  it("keeps the first resumed block when the first tick carries no complete block", () => {
+    const intake = new FrameIntake({ live: true });
+    const push = (at, blocks) =>
+      intake.pushFrame(
+        {
+          peakDb: [0],
+          loudnessHistTick: /** @type {any} */ ({ timestampMs: at }),
+          visualHistTick: /** @type {any} */ ({ timestampMs: at }),
+          waveformBlocks: blocks ? [blocks] : [],
+        },
+        100,
+        48_000,
+        false,
+        250
+      );
+    intake.beginCaptureSession();
+    push(1000, batch(990, [-0.125, 0.25, -0.5, 0.75]));
+    intake.beginCaptureSession();
+    push(3, null);
+    push(43, batch(-2, [-0.25, 0.5, -0.5, 0.5]));
+    expect(intake.getWaveformBlocks().queryRange(1001, 1006)?.maxes).toEqual([0.5]);
+    // Rows after the first batch share its epoch again: 43 - (-2) after the block at 1001.
+    expect(intake.getVisualWaveformHist().timestampAt(2)).toBe(1046);
+    expect(intake.getLoudnessHistory().timestampAt(2)).toBe(1046);
+  });
 });
