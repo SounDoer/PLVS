@@ -150,7 +150,7 @@ windows = { version = "0.62.2", features = [
   "Win32_UI_Shell",
   "Win32_UI_Shell_PropertiesSystem",
 ] }
-windows-core = "0.62.2"
+windows-core = "0.101.0"
 winreg = "0.56"
 windows-sys = { version = "0.61", features = [
   "Win32_Devices_Communication",
