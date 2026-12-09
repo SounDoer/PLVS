@@ -340,6 +340,8 @@ pub(crate) fn wait_for_first_activity_or_stop(
 pub(crate) struct CaptureProgress {
   stream_id: Option<u32>,
   received_pcm: AtomicBool,
+  /// The sleep and wake count when the session was created.
+  power: u64,
 }
 
 impl CaptureProgress {
@@ -350,7 +352,14 @@ impl CaptureProgress {
         .ok()
         .and_then(|pool| pool.get("main").map(|channel| channel.id())),
       received_pcm: AtomicBool::new(false),
+      power: system_power::transitions(),
     })
+  }
+
+  /// True once the system has gone to sleep or woken since the session was created. The WebView is
+  /// then stopping Live: the session measures no more audio and its end is not a failure.
+  pub(crate) fn slept(&self) -> bool {
+    system_power::transitions() != self.power
   }
 }
 
@@ -360,6 +369,10 @@ pub(crate) fn emit_capture_failure(
   error: &str,
   reason: Option<CaptureFailureReason>,
 ) {
+  if progress.slept() {
+    log::info!("capture ended after the system slept: {error}");
+    return;
+  }
   let stream_id = progress.stream_id;
   let phase = if progress.received_pcm.load(Ordering::Relaxed) {
     CaptureFailurePhase::Measuring
@@ -1168,7 +1181,6 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   let mut recv_tick: u32 = 0;
   // A sleep or wake since the session began ends its measurement: the WebView is stopping Live,
   // and audio from across the sleep must not join it. The buffers still drain and recycle.
-  let power = super::system_power::transitions();
   let mut asleep_logged = false;
   loop {
     if delivery.producer_stopped.load(Ordering::Acquire) && delivery.buffers.is_empty() {
@@ -1192,7 +1204,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       std::thread::sleep(PCM_WORKER_IDLE_POLL);
       continue;
     };
-    if super::system_power::transitions() != power {
+    if progress.slept() {
       if !asleep_logged {
         asleep_logged = true;
         log::info!("Live measures no more audio: the system slept");

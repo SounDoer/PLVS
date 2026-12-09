@@ -56,6 +56,31 @@ describe("useCaptureTransport lifecycle", () => {
     expect(result.current.stopReason).toBeNull();
   });
 
+  it("stops for a sleep that arrived during a device restart once the restart settles", async () => {
+    const { result, display } = setup();
+    let starting;
+    act(() => {
+      starting = result.current.startLiveForControl();
+      result.current.markStarted();
+    });
+    await starting;
+    let restarting;
+    act(() => {
+      restarting = result.current.beginDeviceRestartForControl();
+    });
+    act(() => {
+      result.current.stopLiveForSystemSleep();
+    });
+    expect(result.current.lifecycle).toBe("running");
+    expect(display.raiseNotice).not.toHaveBeenCalled();
+
+    act(() => result.current.markStarted({ resolvedDeviceId: "device-2" }));
+    await restarting;
+    expect(result.current.lifecycle).toBe("stopping");
+    expect(result.current.stopReason).toBe("systemSleep");
+    expect(display.raiseNotice).toHaveBeenCalledTimes(1);
+  });
+
   it("does not stop a Live that is already stopping or failed for system sleep", () => {
     const { result, display } = setup();
     act(() => result.current.halt(new Error("Capture stopped")));

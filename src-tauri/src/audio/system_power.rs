@@ -32,8 +32,11 @@ struct PowerEvent {
   transition: PowerTransition,
 }
 
-/// Advances on every sleep and wake the process learns of.
+/// Advances on every sleep and wake the process learns of. On Linux reading it also checks the
+/// clocks, so audio that arrives after a resume sees the suspend before the watcher's next poll.
 pub(crate) fn transitions() -> u64 {
+  #[cfg(target_os = "linux")]
+  linux::check();
   TRANSITIONS.load(Ordering::Acquire)
 }
 
@@ -77,6 +80,7 @@ mod macos {
 #[cfg(target_os = "windows")]
 mod windows {
   use std::ffi::c_void;
+  use std::sync::atomic::{AtomicBool, Ordering};
   use windows_sys::Win32::System::Power::{
     PowerRegisterSuspendResumeNotification, DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS,
   };
@@ -90,8 +94,10 @@ mod windows {
     Wake,
   }
 
-  /// A user wake reports both resume events. Each is announced; stopping an already stopped Live
-  /// does nothing.
+  /// A user wake reports both resume events, possibly with a new Live started in between; only
+  /// the first after a suspend is announced, so the second cannot stop that new Live.
+  static SUSPENDED: AtomicBool = AtomicBool::new(false);
+
   pub(super) fn transition(event: u32) -> Option<Transition> {
     match event {
       PBT_APMSUSPEND => Some(Transition::Sleep),
@@ -106,9 +112,12 @@ mod windows {
     _setting: *const c_void,
   ) -> u32 {
     match transition(event) {
-      Some(Transition::Sleep) => super::note_sleep(),
-      Some(Transition::Wake) => super::note_wake(),
-      None => {}
+      Some(Transition::Sleep) => {
+        SUSPENDED.store(true, Ordering::Release);
+        super::note_sleep();
+      }
+      Some(Transition::Wake) if SUSPENDED.swap(false, Ordering::AcqRel) => super::note_wake(),
+      _ => {}
     }
     0
   }
@@ -153,12 +162,17 @@ mod windows {
 
 #[cfg(target_os = "linux")]
 mod linux {
+  use std::sync::atomic::{AtomicU64, Ordering};
   use std::time::Duration;
 
-  /// How often the watcher compares the clocks, and the drift that counts as a suspend. A busy
-  /// machine never drifts by this much: both clocks advance together while it runs.
+  /// How often the watcher checks when nothing else reads `transitions`.
   const POLL: Duration = Duration::from_secs(1);
-  const SUSPEND_DRIFT: Duration = Duration::from_secs(2);
+  /// The growth in suspended time that counts as a suspend. Outside a suspend both clocks advance
+  /// together, so the difference does not grow at all.
+  const SUSPEND_DRIFT: Duration = Duration::from_millis(100);
+
+  /// Suspended time, in nanoseconds, at the last check that found no suspend or reported one.
+  static SEEN: AtomicU64 = AtomicU64::new(u64::MAX);
 
   fn read(clock: libc::clockid_t) -> Duration {
     let mut now = libc::timespec {
@@ -174,35 +188,48 @@ mod linux {
   }
 
   /// Time the machine has spent suspended since boot.
-  fn suspended() -> Duration {
-    read(libc::CLOCK_BOOTTIME).saturating_sub(read(libc::CLOCK_MONOTONIC))
+  fn suspended() -> u64 {
+    read(libc::CLOCK_BOOTTIME)
+      .saturating_sub(read(libc::CLOCK_MONOTONIC))
+      .as_nanos() as u64
   }
 
   /// True when the suspended time grew by a suspend's worth between two readings.
-  pub(super) fn resumed(before: Duration, after: Duration) -> bool {
-    after.saturating_sub(before) >= SUSPEND_DRIFT
+  pub(super) fn resumed(before: u64, after: u64) -> bool {
+    before != u64::MAX && after.saturating_sub(before) >= SUSPEND_DRIFT.as_nanos() as u64
+  }
+
+  /// Announces a wake once for each suspend, whichever thread notices it first.
+  pub(super) fn check() {
+    let now = suspended();
+    let seen = SEEN.load(Ordering::Acquire);
+    if seen == u64::MAX {
+      let _ = SEEN.compare_exchange(u64::MAX, now, Ordering::AcqRel, Ordering::Acquire);
+      return;
+    }
+    if resumed(seen, now)
+      && SEEN
+        .compare_exchange(seen, now, Ordering::AcqRel, Ordering::Acquire)
+        .is_ok()
+    {
+      log::info!(
+        "system resumed from a {:.1} s suspend",
+        Duration::from_nanos(now - seen).as_secs_f64()
+      );
+      // The suspend itself went unannounced: it ends a running Live session at wake.
+      super::note_wake();
+    }
   }
 
   pub(super) fn observe() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
+      check();
       let spawned = std::thread::Builder::new()
         .name("plvs-suspend-watch".into())
-        .spawn(|| {
-          let mut last = suspended();
-          loop {
-            std::thread::sleep(POLL);
-            let now = suspended();
-            if resumed(last, now) {
-              log::info!(
-                "system resumed from a {:.0} s suspend",
-                (now - last).as_secs_f64()
-              );
-              // The suspend itself went unannounced: it ends a running Live session at wake.
-              super::note_wake();
-            }
-            last = now;
-          }
+        .spawn(|| loop {
+          std::thread::sleep(POLL);
+          check();
         });
       if let Err(error) = spawned {
         log::warn!("suspend detection is unavailable: {error}");
@@ -215,11 +242,13 @@ mod linux {
     use super::*;
 
     #[test]
-    fn counts_only_a_suspend_sized_drift() {
-      let base = Duration::from_secs(100);
+    fn counts_any_growth_in_suspended_time() {
+      let base = 100_000_000_000;
+      assert!(!resumed(u64::MAX, base));
       assert!(!resumed(base, base));
-      assert!(!resumed(base, base + Duration::from_millis(1500)));
-      assert!(resumed(base, base + Duration::from_secs(60)));
+      assert!(!resumed(base, base + 1_000_000));
+      assert!(resumed(base, base + 500_000_000));
+      assert!(resumed(base, base + 60_000_000_000));
     }
   }
 }

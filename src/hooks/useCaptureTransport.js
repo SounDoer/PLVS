@@ -33,6 +33,8 @@ export function useCaptureTransport({ display, getLiveIntake }) {
   const pendingStartRef = useRef(null);
   const pendingStopRef = useRef(null);
   const pendingDeviceRestartRef = useRef(null);
+  // A sleep that arrived while a device restart was in flight; applied once the restart settles.
+  const sleepDuringRestartRef = useRef(false);
 
   const publishLifecycle = (next) => {
     lifecycleRef.current = next;
@@ -135,6 +137,10 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     const pendingRestart = pendingDeviceRestartRef.current;
     pendingDeviceRestartRef.current = null;
     pendingRestart?.resolve();
+    if (sleepDuringRestartRef.current) {
+      sleepDuringRestartRef.current = false;
+      stopLiveForSystemSleep();
+    }
   };
 
   const markSourceWaiting = () => {
@@ -151,9 +157,14 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     const pendingRestart = pendingDeviceRestartRef.current;
     pendingDeviceRestartRef.current = null;
     pendingRestart?.resolve();
+    if (sleepDuringRestartRef.current) {
+      sleepDuringRestartRef.current = false;
+      stopLiveForSystemSleep();
+    }
   };
 
   const markStartFailed = (error) => {
+    sleepDuringRestartRef.current = false;
     setRunning(false);
     setResolvedDeviceId(null);
     setStartedAt(null);
@@ -170,6 +181,7 @@ export function useCaptureTransport({ display, getLiveIntake }) {
   };
 
   const markStopped = () => {
+    sleepDuringRestartRef.current = false;
     setRunning(false);
     setResolvedDeviceId(null);
     publishLifecycle("stopped");
@@ -224,9 +236,13 @@ export function useCaptureTransport({ display, getLiveIntake }) {
    * The system is going to sleep or has slept: Live stops as if the user had selected Stop, so the
    * next Start continues the measurement. Returns whether it stopped anything.
    */
-  const stopLiveForSystemSleep = () => {
+  function stopLiveForSystemSleep() {
     const state = lifecycleRef.current;
-    if ((state !== "running" && state !== "starting") || deviceTransitionRef.current) return false;
+    if (state !== "running" && state !== "starting") return false;
+    if (deviceTransitionRef.current) {
+      sleepDuringRestartRef.current = true;
+      return true;
+    }
     stopLive();
     setStopReason("systemSleep");
     display.raiseNotice(
@@ -237,7 +253,7 @@ export function useCaptureTransport({ display, getLiveIntake }) {
       { persistent: true }
     );
     return true;
-  };
+  }
 
   return {
     running,
