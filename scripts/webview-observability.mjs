@@ -278,7 +278,7 @@ function macWebKitKind(commandLine) {
   return null;
 }
 
-export function selectMacPlvsProcesses(rows, appPid, readOpenFiles) {
+export function selectMacPlvsProcesses(rows, appPid, readOpenFiles, rendererPid) {
   const selected = new Map();
   const descendants = new Set([appPid]);
   let changed = true;
@@ -292,6 +292,10 @@ export function selectMacPlvsProcesses(rows, appPid, readOpenFiles) {
   }
   for (const row of rows) {
     const kind = macWebKitKind(row.commandLine);
+    if (kind === "renderer" && rendererPid !== undefined) {
+      if (row.pid === rendererPid) selected.set(row.pid, { ...row, kind });
+      continue;
+    }
     if (row.pid === appPid || descendants.has(row.pid)) {
       selected.set(row.pid, { ...row, kind: row.pid === appPid ? "host" : (kind ?? "child") });
       continue;
@@ -311,23 +315,41 @@ export function selectMacPlvsProcesses(rows, appPid, readOpenFiles) {
   }));
 }
 
-async function readMacProcessTree(appPid) {
+function readDesktopProcessRows() {
   const processList = spawnSync("ps", ["-axo", "pid=,ppid=,rss=,time=,command="], {
     encoding: "utf8",
   });
   if (processList.status !== 0) {
     throw new Error(processList.stderr?.trim() || "ps failed");
   }
-  const rows = parseMacProcessRows(processList.stdout);
-  return selectMacPlvsProcesses(rows, appPid, (pid) => {
-    const openFiles = spawnSync("lsof", ["-Fn", "-p", String(pid)], { encoding: "utf8" });
-    return openFiles.status === 0 ? openFiles.stdout : "";
-  });
+  return parseMacProcessRows(processList.stdout);
 }
 
-export async function readProcessTree(appPid, platform = process.platform) {
+export function macWebContentPids() {
+  return readDesktopProcessRows()
+    .filter((row) => macWebKitKind(row.commandLine) === "renderer")
+    .map(({ pid }) => pid);
+}
+
+async function readMacProcessTree(appPid, rendererPid) {
+  return selectMacPlvsProcesses(
+    readDesktopProcessRows(),
+    appPid,
+    (pid) => {
+      const openFiles = spawnSync("lsof", ["-Fn", "-p", String(pid)], { encoding: "utf8" });
+      return openFiles.status === 0 ? openFiles.stdout : "";
+    },
+    rendererPid
+  );
+}
+
+export async function readProcessTree(
+  appPid,
+  platform = process.platform,
+  { macRendererPid } = {}
+) {
   if (!Number.isInteger(appPid) || appPid <= 0) throw new Error("appPid must be a process id");
-  if (platform === "darwin") return readMacProcessTree(appPid);
+  if (platform === "darwin") return readMacProcessTree(appPid, macRendererPid);
   if (platform === "linux") return readLinuxProcessTree(appPid);
   if (platform === "win32") return readWindowsProcessTree(appPid);
   throw new Error(`desktop process observation is unsupported on ${platform}`);
@@ -341,13 +363,7 @@ export function classifyGtkWebViewProcess(commandLine) {
 }
 
 async function readLinuxProcessTree(appPid) {
-  const processList = spawnSync("ps", ["-axo", "pid=,ppid=,rss=,time=,command="], {
-    encoding: "utf8",
-  });
-  if (processList.status !== 0) {
-    throw new Error(processList.stderr?.trim() || "ps failed");
-  }
-  const rows = parseMacProcessRows(processList.stdout);
+  const rows = readDesktopProcessRows();
   const descendants = new Set([appPid]);
   let changed = true;
   while (changed) {

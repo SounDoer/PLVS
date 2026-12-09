@@ -21,6 +21,7 @@ import {
   writeSync,
 } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 
 export const LEASE_FILE_NAME = "plvs-capture-rig.lock";
 
@@ -193,9 +194,10 @@ export function acquireLease(path, owner, { isAlive = holderIsAlive, ageMs = lea
 }
 
 /** Retries `acquireLease` until it succeeds, reporting the holder once. */
-export async function waitForLease(path, owner, { isAlive, pollMs = 5000, onBusy } = {}) {
+export async function waitForLease(path, owner, { isAlive, pollMs = 5000, onBusy, signal } = {}) {
   let reported = false;
   for (;;) {
+    signal?.throwIfAborted();
     try {
       return acquireLease(path, owner, { isAlive });
     } catch (error) {
@@ -203,7 +205,7 @@ export async function waitForLease(path, owner, { isAlive, pollMs = 5000, onBusy
       if (!reported) onBusy?.(error.holder);
       reported = true;
     }
-    await new Promise((resolve) => setTimeout(resolve, pollMs));
+    await wait(pollMs, undefined, { signal });
   }
 }
 

@@ -14,7 +14,7 @@ import {
   stopPlayer,
   synthesizeSignal,
 } from "./capture-rig.mjs";
-import { attachToMainWebView, wait } from "./webview-observability.mjs";
+import { attachToMainWebView, macWebContentPids, wait } from "./webview-observability.mjs";
 
 export const DEFAULT_EXE = join(ROOT, "src-tauri", "target", "release", "plvs.exe");
 export const LINUX_DEFAULT_EXE = join(ROOT, "src-tauri", "target", "release", "plvs");
@@ -247,6 +247,8 @@ export async function launchDesktopPerfRig(options) {
         })
       );
     }
+    const previousRenderers =
+      options.stereoSoak && process.platform === "darwin" ? new Set(macWebContentPids()) : null;
     const appLog = options.stereoSoak
       ? await open(join(dirname(options.out), "app.log"), "a")
       : null;
@@ -289,7 +291,24 @@ export async function launchDesktopPerfRig(options) {
     session.route = route;
     if (process.platform === "darwin") await focusMacSession(session, app.pid);
     if (process.platform === "linux") await focusLinuxSession(session);
-    return { app, player, session, userDataFolder, route, keepLease: options.keepLease };
+    let macRendererPid;
+    if (previousRenderers) {
+      // WKWebView launches WebContent through launchd and it may have no open cache file.
+      const renderers = macWebContentPids().filter((pid) => !previousRenderers.has(pid));
+      if (renderers.length !== 1) {
+        throw new RigError(`Expected one new Workbench renderer, found ${renderers.length}`);
+      }
+      [macRendererPid] = renderers;
+    }
+    return {
+      app,
+      player,
+      session,
+      userDataFolder,
+      route,
+      macRendererPid,
+      keepLease: options.keepLease,
+    };
   } catch (error) {
     session?.close();
     await terminateOwnedApp(app);
@@ -578,6 +597,7 @@ async function startAgentControlLiveCapture(session, requestedDevice) {
       String(revision),
       "--expected-generation",
       String(before.device.generation),
+      "--allow-measurement-restart",
       "--json",
     ]);
     revision = selected.revision;

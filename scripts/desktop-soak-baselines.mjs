@@ -1,5 +1,6 @@
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
 import {
@@ -42,8 +43,18 @@ function assertComplete(recording) {
   return recording;
 }
 
-export function sanitizeDesktopRecording(result, rows) {
+export function sanitizeDesktopRecording(result, rows, { requireComplete = true } = {}) {
   const { meta, summary } = result;
+  const metadata = rows.filter(({ type }) => type === "meta");
+  const summaries = rows.filter(({ type }) => type === "summary");
+  if (
+    metadata.length !== 1 ||
+    summaries.length !== 1 ||
+    !isDeepStrictEqual(metadata[0], meta) ||
+    !isDeepStrictEqual(summaries[0], { type: "summary", ...summary })
+  ) {
+    throw new Error("The JSONL metadata and final summary must match result.json.");
+  }
   if (
     summary.uiDroppedFrames !== 0 ||
     summary.audioDroppedChunks !== 0 ||
@@ -71,7 +82,7 @@ export function sanitizeDesktopRecording(result, rows) {
       const { end } = desktopMemorySummary([sample], sample.t);
       return { t: sample.t, rendererRssMiB: end.rendererRssMiB, hostRssMiB: end.hostRssMiB };
     });
-  return assertComplete({
+  const recording = {
     meta: {
       contract,
       commit,
@@ -87,7 +98,8 @@ export function sanitizeDesktopRecording(result, rows) {
       layout,
     },
     samples,
-  });
+  };
+  return requireComplete ? assertComplete(recording) : recording;
 }
 
 function matches(left, right) {
@@ -107,10 +119,11 @@ function matches(left, right) {
 }
 
 function stats({ samples }) {
+  const values = samples.map(({ rendererRssMiB }) => rendererRssMiB).filter(Number.isFinite);
   return {
-    "1 hour": samples.find(({ t }) => t >= 3600).rendererRssMiB,
-    "4 hours": samples.find(({ t }) => t >= DESKTOP_SOAK_SECONDS).rendererRssMiB,
-    Peak: samples.reduce((peak, sample) => Math.max(peak, sample.rendererRssMiB), 0),
+    "1 hour": samples.find(({ t }) => t >= 3600)?.rendererRssMiB ?? null,
+    "4 hours": samples.find(({ t }) => t >= DESKTOP_SOAK_SECONDS)?.rendererRssMiB ?? null,
+    Peak: values.length ? Math.max(...values) : null,
   };
 }
 
@@ -131,18 +144,25 @@ async function main() {
     .trim()
     .split("\n")
     .map(JSON.parse);
-  const run = sanitizeDesktopRecording(result, raw);
+  const run = sanitizeDesktopRecording(result, raw, { requireComplete: command === "prepare" });
   if (command === "prepare") {
     if (!run.meta.runId || !run.meta.runAttempt)
       throw new Error("Use a reviewed Actions artifact to prepare a reference.");
     await writeFile(resolve(out), gzipSync(JSON.stringify(run) + "\n"), { flag: "wx" });
     return;
   }
+  let qualityGap = null;
+  try {
+    assertComplete(run);
+  } catch (error) {
+    qualityGap = error.message;
+  }
   const files = (await readdir(BASELINES)).filter((name) => name.endsWith(".json.gz"));
   const references = [];
   for (const file of files) {
     const reference = assertComplete(JSON.parse(gunzipSync(await readFile(join(BASELINES, file)))));
     if (
+      !qualityGap &&
       matches(run.meta, reference.meta) &&
       !(
         run.meta.runId === reference.meta.runId && run.meta.runAttempt === reference.meta.runAttempt
@@ -156,7 +176,7 @@ async function main() {
     const range = values.length
       ? `${Math.min(...values).toFixed(1)}–${Math.max(...values).toFixed(1)}`
       : "No matching reference";
-    return `| ${name} | ${current.toFixed(1)} | ${range} |`;
+    return `| ${name} | ${current?.toFixed(1) ?? "Unavailable"} | ${range} |`;
   });
   const report = [
     "### Renderer resident memory",
@@ -165,12 +185,12 @@ async function main() {
     "| --- | ---: | ---: |",
     ...comparisons,
     "",
-    `${references.length} matching reviewed runs. Memory comparisons are diagnostic.`,
+    qualityGap ?? `${references.length} matching reviewed runs. Memory comparisons are diagnostic.`,
     "",
   ].join("\n");
   await writeFile(join(directory, "comparison.md"), report);
   const series = run.samples.map(
-    ({ t, rendererRssMiB, hostRssMiB }) => `${t},${rendererRssMiB},${hostRssMiB}`
+    ({ t, rendererRssMiB, hostRssMiB }) => `${t},${rendererRssMiB ?? ""},${hostRssMiB ?? ""}`
   );
   await writeFile(
     join(directory, "memory.csv"),

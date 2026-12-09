@@ -499,7 +499,7 @@ process.on("exit", releaseRig);
  * Takes the rig lease (ADR 0039). Without `wait`, a busy rig is a RigError naming the run that
  * holds it; with it, this waits until that run ends.
  */
-async function takeRig({ wait }) {
+async function takeRig({ wait, signal }) {
   if (heldLease) return;
   const path = leasePath(ensureLeaseDirectory(machineLeaseDirectory()));
   const command = [basename(process.argv[1] ?? "node"), ...process.argv.slice(2)].join(" ");
@@ -507,6 +507,7 @@ async function takeRig({ wait }) {
   try {
     heldLease = wait
       ? await waitForLease(path, owner, {
+          signal,
           onBusy: (holder) =>
             console.log(`Waiting for the capture rig, in use by ${describeHolder(holder)}.`),
         })
@@ -518,8 +519,8 @@ async function takeRig({ wait }) {
 }
 
 /** Keep the lease across a scenario that changes the test endpoint itself. */
-export async function withCaptureRig(operation, { wait = false } = {}) {
-  await takeRig({ wait });
+export async function withCaptureRig(operation, { wait = false, signal } = {}) {
+  await takeRig({ wait, signal });
   try {
     return await operation();
   } finally {

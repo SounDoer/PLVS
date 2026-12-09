@@ -75,7 +75,7 @@ async function configureStereoSoak(session, directory) {
   mutate(["window", "show"]);
   const patch = join(directory, "settings.json");
   await writeFile(patch, JSON.stringify({ historyRetentionSec: DESKTOP_SOAK_SECONDS }));
-  mutate(["settings", "update", patch]);
+  mutate(["settings", "update", patch, "--allow-measurement-restart"]);
   const panels = [];
   const collect = (node) => {
     if (node.type === "panel") panels.push(node.panelId);
@@ -219,8 +219,14 @@ async function run(options, log) {
       }
       const [web, processes] = await Promise.all([
         readWebViewSample(rig.session),
-        readProcessTree(rig.app.pid, rig.session.platform ?? process.platform),
+        readProcessTree(rig.app.pid, rig.session.platform ?? process.platform, {
+          macRendererPid: rig.macRendererPid,
+        }),
       ]);
+      if (options.stereoSoak) {
+        const window = rig.session.control(["window", "inspect", "--json"]);
+        web.runtime.documentHidden = window.visible !== true || window.minimized === true;
+      }
       const sample = { type: "sample", t, at: new Date().toISOString(), ...web, processes };
       samples.push(sample);
       await record(sample);
@@ -293,7 +299,7 @@ async function run(options, log) {
 export async function runDesktopSoak(options, log = console.log) {
   return withCaptureRig(
     () => run({ ...options, stereoSoak: options.scenario === "default", keepLease: true }, log),
-    { wait: options.wait }
+    { wait: options.wait, signal: options.signal }
   );
 }
 

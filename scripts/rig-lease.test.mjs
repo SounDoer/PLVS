@@ -229,6 +229,18 @@ describe("concurrent acquisition", () => {
 });
 
 describe("waitForLease", () => {
+  it("cancels a queued waiter without changing the current holder", async () => {
+    acquireLease(path, owner(11));
+    const controller = new AbortController();
+    const waiting = waitForLease(path, owner(22), {
+      isAlive: () => true,
+      signal: controller.signal,
+    });
+    controller.abort();
+    await expect(waiting).rejects.toMatchObject({ name: "AbortError" });
+    expect(JSON.parse(readFileSync(path, "utf8")).pid).toBe(11);
+  });
+
   it("reports the holder once and takes the lease when it is released", async () => {
     const first = acquireLease(path, owner(11));
     const onBusy = vi.fn();
