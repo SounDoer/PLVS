@@ -55,6 +55,15 @@ describe("desktop stereo soak measurements", () => {
       stereoCaptureFailure(
         {
           ...reading,
+          levels: { channels: [...reading.levels.channels].reverse() },
+        },
+        3
+      )
+    ).toMatch(/expected rig signal/);
+    expect(
+      stereoCaptureFailure(
+        {
+          ...reading,
           levels: { channels: [{ peakDbfs: -20 }, { peakDbfs: null }] },
         },
         3

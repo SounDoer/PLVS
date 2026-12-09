@@ -61,8 +61,14 @@ export function stereoCaptureFailure(reading, generation) {
   if (reading.topology?.channelCount !== 2 || channels.length !== 2) {
     return "the capture source is not stereo";
   }
-  if (!channels.every(({ peakDbfs }) => Number.isFinite(peakDbfs) && peakDbfs > -60)) {
-    return "both stereo channels must carry the rig signal";
+  const expected = [SIGNAL.peakLDb, SIGNAL.peakRDb];
+  if (
+    !channels.every(
+      ({ peakDbfs }, index) =>
+        Number.isFinite(peakDbfs) && Math.abs(peakDbfs - expected[index]) <= 1
+    )
+  ) {
+    return "both stereo channels must carry the expected rig signal";
   }
   return null;
 }

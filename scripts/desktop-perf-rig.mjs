@@ -14,7 +14,12 @@ import {
   stopPlayer,
   synthesizeSignal,
 } from "./capture-rig.mjs";
-import { attachToMainWebView, macWebContentPids, wait } from "./webview-observability.mjs";
+import {
+  attachToMainWebView,
+  macWebContentPids,
+  readProcessTree,
+  wait,
+} from "./webview-observability.mjs";
 
 export const DEFAULT_EXE = join(ROOT, "src-tauri", "target", "release", "plvs.exe");
 export const LINUX_DEFAULT_EXE = join(ROOT, "src-tauri", "target", "release", "plvs");
@@ -294,7 +299,13 @@ export async function launchDesktopPerfRig(options) {
     let macRendererPid;
     if (previousRenderers) {
       // WKWebView launches WebContent through launchd and it may have no open cache file.
-      const renderers = macWebContentPids().filter((pid) => !previousRenderers.has(pid));
+      let renderers = macWebContentPids().filter((pid) => !previousRenderers.has(pid));
+      if (renderers.length > 1) {
+        const attributed = await readProcessTree(app.pid, "darwin");
+        renderers = attributed
+          .filter((row) => row.kind === "renderer" && renderers.includes(row.pid))
+          .map(({ pid }) => pid);
+      }
       if (renderers.length !== 1) {
         throw new RigError(`Expected one new Workbench renderer, found ${renderers.length}`);
       }
@@ -366,6 +377,7 @@ export async function stopDesktopPerfRig(rig) {
 }
 
 function parseControlReport(result, label) {
+  if (result.error) throw new Error(`${label} failed: ${result.error.message}`);
   const line = result.stdout?.trim().split(/\r?\n/).filter(Boolean).at(-1);
   let report;
   try {
@@ -384,6 +396,8 @@ function parseControlReport(result, label) {
 function desktopControl(executable, identityRoot, args) {
   const result = spawnSync(executable, ["--cli", DEV_APP_ID, ...args], {
     encoding: "utf8",
+    timeout: 10_000,
+    killSignal: "SIGKILL",
     env: { ...process.env, PLVS_TEST_IDENTITY_ROOT: identityRoot },
   });
   return parseControlReport(result, `plvs-cli ${args.slice(0, -1).join(" ")}`);

@@ -336,7 +336,10 @@ async function readMacProcessTree(appPid, rendererPid) {
     readDesktopProcessRows(),
     appPid,
     (pid) => {
-      const openFiles = spawnSync("lsof", ["-Fn", "-p", String(pid)], { encoding: "utf8" });
+      const openFiles = spawnSync("lsof", ["-Fn", "-p", String(pid)], {
+        encoding: "utf8",
+        timeout: 1_000,
+      });
       return openFiles.status === 0 ? openFiles.stdout : "";
     },
     rendererPid
