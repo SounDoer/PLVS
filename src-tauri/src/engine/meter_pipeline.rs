@@ -540,9 +540,14 @@ impl MeterPipeline {
     arrived_at: Instant,
   ) -> Option<AudioFramePayload> {
     if let Some(waveform) = &mut self.live_waveform {
-      if let Some(elapsed) = arrived_at.checked_duration_since(self.t0) {
-        waveform.push(interleaved, elapsed.as_secs_f64() * 1000.0);
-      }
+      // Capture can deliver callbacks queued before this pipeline's t0. Keep their PCM at its true,
+      // negative capture time instead of dropping it from Waveform alone; the frontend places a
+      // pre-epoch first block after the retained history.
+      let arrival_ms = match arrived_at.checked_duration_since(self.t0) {
+        Some(elapsed) => elapsed.as_secs_f64() * 1000.0,
+        None => -self.t0.duration_since(arrived_at).as_secs_f64() * 1000.0,
+      };
+      waveform.push(interleaved, arrival_ms);
     } else {
       self.waveform.push_interleaved(interleaved);
     }
@@ -4797,6 +4802,28 @@ mod tests {
     let meter = frame.loudness_hist_tick.expect("loudness history tick");
     assert!(meter.waveform_min.is_empty());
     assert!(meter.waveform_sub_pairs.is_empty());
+  }
+
+  #[test]
+  fn live_waveform_keeps_pcm_that_arrived_before_t0() {
+    let mut pipeline = MeterPipeline::new(48_000, 1);
+    let pcm = vec![0.5_f32; 4800];
+    let arrived_at = pipeline.t0.checked_sub(Duration::from_millis(50));
+    let Some(arrived_at) = arrived_at else { return };
+    let frame = pipeline
+      .push_pcm_arrived_at(
+        &pcm,
+        &AnalysisRequests::default(),
+        None,
+        false,
+        VadEngineKind::default(),
+        arrived_at,
+      )
+      .expect("live frame");
+    let batch = &frame.waveform_blocks[0];
+    assert_eq!(batch.pairs.len(), 2 * (4800 / 256));
+    // 4800 samples at 48 kHz end 50 ms before t0.
+    assert!((batch.start_ms - -150.0).abs() < 1.0, "{}", batch.start_ms);
   }
 
   #[test]
