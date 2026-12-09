@@ -1,7 +1,7 @@
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef } from "react";
 import { Minimize2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { WORKSPACE_SURFACE_CLASS } from "@/components/ui/surfaceStyles.js";
+import { PANEL_SURFACE_CLASS } from "@/components/ui/surfaceStyles.js";
 import {
   PANEL_HEADER_ACTION_BUTTON,
   PANEL_HEADER_ACTIONS,
@@ -423,7 +423,7 @@ function FullscreenOverlay() {
       className={cn(
         "absolute inset-0 flex flex-col outline-none",
         LAYER_FLOATING,
-        WORKSPACE_SURFACE_CLASS
+        PANEL_SURFACE_CLASS
       )}
       onKeyDown={(e) => e.key === "Escape" && setFullscreen(null)}
       tabIndex={-1}

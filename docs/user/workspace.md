@@ -38,8 +38,9 @@ placement direction. Dropping on a panel title adds it as a tab; moving outside 
 Each panel header has **Pin Panel Size** and **Fullscreen**. Pin locks the panel at the size it has
 when you press it, so resizing the window or dragging neighboring edges leaves it unchanged; press
 **Unpin Panel Size** to release it. A pinned panel also locks its slot, so the other tabs in that
-slot show it as locked. Fullscreen fills the Workspace with one panel until you press the exit button in its header or
-Escape; it is not restored on the next launch.
+slot show it as locked. Fullscreen fills the Workspace with one panel and uses the Theme's Panel
+color at the same **Surface Opacity** as in the split layout. Press the exit button in its header or
+Escape to return to the split layout. PLVS starts in the split layout on the next launch.
 Use the split layout to pin or unpin a panel. Entering and exiting fullscreen preserves its pinned size.
 
 **Close Panel** closes the panel and all its tabs. Use **Close Tab** on a tab to close it individually.

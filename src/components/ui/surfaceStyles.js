@@ -11,7 +11,6 @@ import { LAYER_FLOATING } from "./layers.js";
  */
 export const SCRIM_CLASS = "fixed inset-0 bg-black/60";
 
-export const WORKSPACE_SURFACE_CLASS = "bg-[color:var(--ui-surface-workspace)]";
 export const PANEL_SURFACE_CLASS = "bg-[color:var(--ui-surface-panel)]";
 export const DOCK_SURFACE_CLASS = "bg-[color:var(--ui-surface-dock)]";
 

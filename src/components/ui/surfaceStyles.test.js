@@ -12,7 +12,6 @@ import {
   POPOVER_SURFACE_CLASS,
   POPOVER_TITLE_CLASS,
   SCRIM_CLASS,
-  WORKSPACE_SURFACE_CLASS,
 } from "./surfaceStyles.js";
 
 const SRC = fileURLToPath(new URL("../..", import.meta.url));
@@ -77,11 +76,10 @@ describe("surface roles", () => {
     expect(MODAL_SURFACE_CLASS).not.toMatch(/bg-card\//);
   });
 
-  it("names each structural Surface Opacity boundary", () => {
-    expect(WORKSPACE_SURFACE_CLASS).toContain("--ui-surface-workspace");
+  it("uses the shared Surface Opacity tokens for panel and Dock fills", () => {
     expect(PANEL_SURFACE_CLASS).toContain("--ui-surface-panel");
     expect(DOCK_SURFACE_CLASS).toContain("--ui-surface-dock");
-    for (const className of [WORKSPACE_SURFACE_CLASS, PANEL_SURFACE_CLASS, DOCK_SURFACE_CLASS]) {
+    for (const className of [PANEL_SURFACE_CLASS, DOCK_SURFACE_CLASS]) {
       expect(className).not.toContain("color-mix");
       expect(className).not.toContain("opacity-");
     }
