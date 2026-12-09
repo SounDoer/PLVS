@@ -131,6 +131,20 @@ function buildAudioSnap(row) {
   };
 }
 
+/** @param {any} batch */
+function isWaveformBlockBatch(batch) {
+  const { channels, blockMs, pairs, startMs } = batch ?? {};
+  return (
+    Number.isInteger(channels) &&
+    channels >= 1 &&
+    Number.isFinite(blockMs) &&
+    blockMs > 0 &&
+    Number.isFinite(startMs) &&
+    pairs?.length > 0 &&
+    pairs.length % (channels * 2) === 0
+  );
+}
+
 function createTimestampDomain() {
   return {
     offsetMs: 0,
@@ -198,6 +212,24 @@ export class FrameIntake {
 
   beginCaptureSession() {
     this._waveformResumeFloorMs = NaN;
+    if (this._live) {
+      // Live streams share the native capture epoch, which restarts near 0 ms. Place the whole
+      // session right after the history retained now, whatever its sign, so every stream uses one
+      // offset from its first row. PCM queued before the native epoch can begin below 0 ms; the
+      // first batch then moves the shared epoch forward rather than landing before retained history.
+      const retained = [
+        this._histTimestamp.lastMs,
+        this._visualTimestamp.lastMs,
+        this._waveformBlocks?.length ? this._waveformBlocks.latestMs : NaN,
+      ].filter(Number.isFinite);
+      const resumeMs = retained.length ? Math.max(...retained) + 1 : NaN;
+      for (const clock of [this._histTimestamp, this._visualTimestamp]) {
+        clock.offsetMs = Number.isFinite(resumeMs) ? resumeMs : 0;
+        clock.pendingSessionBoundary = false;
+      }
+      this._waveformResumeFloorMs = resumeMs;
+      return;
+    }
     this._histTimestamp.pendingSessionBoundary = true;
     this._visualTimestamp.pendingSessionBoundary = true;
   }
@@ -234,31 +266,16 @@ export class FrameIntake {
     _freezeSpectrum = false,
     visualMaxSamples = 0
   ) {
-    if (this._live && this._visualTimestamp.pendingSessionBoundary && frame.visualHistTick) {
-      // Live history streams share the capture epoch. Resume immediately after the last
-      // retained instant, leaving the already captured PCM in the first new batch intact.
-      const last = Math.max(
-        this._histTimestamp.lastMs || 0,
-        this._visualTimestamp.lastMs || 0,
-        this._waveformBlocks?.latestMs || 0
-      );
-      const firstBlockMs = frame.waveformBlocks?.[0]?.startMs;
-      const start = Math.min(0, firstBlockMs ?? 0);
-      const offsetMs = last > 0 ? last + 1 - start : 0;
-      for (const clock of [this._histTimestamp, this._visualTimestamp]) {
-        clock.offsetMs = offsetMs;
-        clock.pendingSessionBoundary = false;
-      }
-      // A first tick can arrive before a complete block exists. The first batch may then begin
-      // before the epoch; it must still land after the retained instant, not be discarded as replay.
-      this._waveformResumeFloorMs = last > 0 && firstBlockMs === undefined ? last + 1 : NaN;
-    }
-    const firstBatchMs = frame.waveformBlocks?.[0]?.startMs;
+    // Only a batch this frame ingests can settle the resume point.
+    const firstBatchMs =
+      visualMaxSamples > 0 ? frame.waveformBlocks?.find(isWaveformBlockBatch)?.startMs : undefined;
     if (Number.isFinite(this._waveformResumeFloorMs) && Number.isFinite(firstBatchMs)) {
       const shortfall =
         this._waveformResumeFloorMs - (firstBatchMs + this._visualTimestamp.offsetMs);
       this._waveformResumeFloorMs = NaN;
       // Move the shared epoch forward before this frame's rows so they stay aligned with its PCM.
+      // Rows already placed this session stay where they are; the shift is at most the PCM a
+      // callback delivered before the native epoch.
       if (shortfall > 0) {
         this._histTimestamp.offsetMs += shortfall;
         this._visualTimestamp.offsetMs += shortfall;
@@ -285,17 +302,8 @@ export class FrameIntake {
 
   /** @param {import("../ipc/types.js").WaveformBlockBatch} batch */
   pushWaveformBlocks(batch, visualMaxSamples) {
-    const { channels, blockMs, pairs, startMs } = batch;
-    if (
-      !Number.isInteger(channels) ||
-      channels < 1 ||
-      !Number.isFinite(blockMs) ||
-      blockMs <= 0 ||
-      !Number.isFinite(startMs) ||
-      !pairs?.length ||
-      pairs.length % (channels * 2) !== 0
-    )
-      return;
+    if (!isWaveformBlockBatch(batch)) return;
+    const { channels, blockMs } = batch;
     const capacity = visualMaxSamples + 2;
     if (this._waveformBlocks?.capacity !== capacity || this._waveformBlocks.channels !== channels) {
       this._waveformBlocks = new WaveformBlockHistory(capacity, channels, blockMs);

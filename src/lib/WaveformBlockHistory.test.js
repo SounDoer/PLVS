@@ -126,4 +126,93 @@ describe("Live waveform history", () => {
     expect(intake.getVisualWaveformHist().timestampAt(2)).toBe(1046);
     expect(intake.getLoudnessHistory().timestampAt(2)).toBe(1046);
   });
+
+  it("resumes after retained history that ends at or before 0 ms", () => {
+    const intake = new FrameIntake({ live: true });
+    const push = (at, blocks) =>
+      intake.pushFrame(
+        {
+          peakDb: [0],
+          loudnessHistTick: /** @type {any} */ ({ timestampMs: at }),
+          visualHistTick: /** @type {any} */ ({ timestampMs: at }),
+          waveformBlocks: [blocks],
+        },
+        100,
+        48_000,
+        false,
+        250
+      );
+    intake.beginCaptureSession();
+    push(0, batch(-10, [-0.125, 0.25]));
+    intake.beginCaptureSession();
+    push(0, batch(-8, [-0.25, 0.5]));
+    expect(intake.getWaveformBlocks().queryRange(1, 6)?.maxes).toEqual([0.5]);
+    expect(intake.getVisualWaveformHist().timestampAt(1)).toBe(9);
+  });
+
+  it("does not rebase a fresh capture on rows that precede its first visual tick", () => {
+    const intake = new FrameIntake({ live: true });
+    intake.beginCaptureSession();
+    intake.pushFrame(
+      { peakDb: [0], loudnessHistTick: /** @type {any} */ ({ timestampMs: 0 }) },
+      100,
+      48_000,
+      false,
+      250
+    );
+    intake.pushFrame(
+      {
+        peakDb: [0],
+        loudnessHistTick: /** @type {any} */ ({ timestampMs: 40 }),
+        visualHistTick: /** @type {any} */ ({ timestampMs: 40 }),
+        waveformBlocks: [batch(-5, [-0.25, 0.5])],
+      },
+      100,
+      48_000,
+      false,
+      250
+    );
+    expect(intake.getWaveformBlocks().queryRange(-5, 0)?.maxes).toEqual([0.5]);
+    expect(intake.getVisualWaveformHist().timestampAt(0)).toBe(40);
+    expect(intake.getLoudnessHistory().timestampAt(1)).toBe(40);
+  });
+
+  it("places meter rows before the first visual tick on the session's one offset", () => {
+    const intake = new FrameIntake({ live: true });
+    const push = (frame) => intake.pushFrame({ peakDb: [0], ...frame }, 100, 48_000, false, 250);
+    intake.beginCaptureSession();
+    push({
+      loudnessHistTick: /** @type {any} */ ({ timestampMs: 1000 }),
+      visualHistTick: /** @type {any} */ ({ timestampMs: 1000 }),
+      waveformBlocks: [batch(990, [-0.125, 0.25, -0.5, 0.75])],
+    });
+    intake.beginCaptureSession();
+    push({ loudnessHistTick: /** @type {any} */ ({ timestampMs: 40 }) });
+    push({
+      loudnessHistTick: /** @type {any} */ ({ timestampMs: 80 }),
+      visualHistTick: /** @type {any} */ ({ timestampMs: 80 }),
+      waveformBlocks: [batch(0, [-0.25, 0.5])],
+    });
+    const loudness = intake.getLoudnessHistory();
+    expect([loudness.timestampAt(1), loudness.timestampAt(2)]).toEqual([1041, 1081]);
+    expect(intake.getVisualWaveformHist().timestampAt(1)).toBe(1081);
+    expect(intake.getWaveformBlocks().queryRange(1001, 1006)?.maxes).toEqual([0.5]);
+  });
+
+  it("leaves the resume adjustment to the first batch it can ingest", () => {
+    const intake = new FrameIntake({ live: true });
+    const push = (frame) => intake.pushFrame({ peakDb: [0], ...frame }, 100, 48_000, false, 250);
+    intake.beginCaptureSession();
+    push({
+      visualHistTick: /** @type {any} */ ({ timestampMs: 1000 }),
+      waveformBlocks: [batch(990, [-0.125, 0.25, -0.5, 0.75])],
+    });
+    intake.beginCaptureSession();
+    push({
+      visualHistTick: /** @type {any} */ ({ timestampMs: 0 }),
+      waveformBlocks: [batch(-2, [])],
+    });
+    push({ waveformBlocks: [batch(-5, [-0.25, 0.5])] });
+    expect(intake.getWaveformBlocks().queryRange(1001, 1006)?.maxes).toEqual([0.5]);
+  });
 });
