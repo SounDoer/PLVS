@@ -41,12 +41,14 @@ export function verifySameDayRevision(candidate, live, livePolicy) {
     candidate.effectiveDate === live.effectiveDate
   )
     return;
+  if (candidate.dateDecision !== "updated") return;
   if (
-    candidate.dateDecision !== "updated" ||
+    candidate.effectiveDate > live.effectiveDate &&
     candidate.previousEffectiveDate !== candidate.effectiveDate
   )
     return;
   if (
+    candidate.previousEffectiveDate !== live.effectiveDate ||
     candidate.sameDayRevision?.commit !== livePolicy ||
     candidate.sameDayRevision?.contentSha256 !== live.contentSha256 ||
     candidate.effectiveDate !== live.effectiveDate

@@ -105,6 +105,15 @@ describe("privacy review gate", () => {
       verifySameDayRevision(next, { ...live, contentSha256: "e".repeat(64) }, prior.commit)
     ).toThrow(/live policy/);
     expect(() => verifySameDayRevision(next, next, "c".repeat(40))).not.toThrow();
+    const stale = { ...next, previousEffectiveDate: "2026-09-19", sameDayRevision: undefined };
+    expect(() => verifySameDayRevision(stale, live, prior.commit)).toThrow(/live policy/);
+    expect(() =>
+      verifySameDayRevision(
+        { ...stale, effectiveDate: "2026-09-21", previousEffectiveDate: live.effectiveDate },
+        live,
+        prior.commit
+      )
+    ).not.toThrow();
     for (const patch of [
       { reviewedOn: "2026-10-14" },
       { previousEffectiveDate: "2026-09-21" },

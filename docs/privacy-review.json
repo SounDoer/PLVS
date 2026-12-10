@@ -8,19 +8,19 @@
     "commit": "b91170333026cec6a58046c3e8cea746b217d6b9",
     "contentSha256": "3f173ccc83d8be91b97a65a826ebf229f5071f93ce6e38ccf604d8a9d4d50269"
   },
-  "contentSha256": "ee8cc313392e2a59de8acf24ba61db3932a78b15a58ba9c5f79c0c55de42cd4b",
+  "contentSha256": "e05c9dc3f5d680e8d0482aa39366561be4eb8025e001b80b0310a33688ddcc50",
   "changeSummary": "Disclose tagged Documentation and Sharesets landing events, shared link codes, owner notes and browser-generated QR codes.",
   "dateRationale": "A second material website change takes effect on December 10 after the earlier homepage rollout. The preceding live policy is identified by commit and fingerprint.",
-  "scope": "Independent website update from 60cf82ce to 4ef166d1. Stable product and Catalogue remain ab03e16d.",
+  "scope": "Independent website update from 60cf82ce to 27342920. Stable product and Catalogue remain ab03e16d.",
   "evidence": [
     {
       "source": "PLVS-Website: scripts/build-website.mjs, website/assets/release-events.js and website/analytics/links.js",
-      "revision": "4ef166d14fac5cb84697ff434e89452121e78f19",
+      "revision": "27342920a8b2373b2e41c2e8c0ad972520e85ed7",
       "notes": "Tagged landing pages report a shared promotion code and carry validated labels to homepage links. GPC and DNT suppress reporting. No visitor storage, credentials or HTTP referrer accompany events. The QR module is bundled locally."
     },
     {
       "source": "PLVS-Website: analytics/api.mjs, store.mjs, collector.mjs and backup.mjs",
-      "revision": "4ef166d14fac5cb84697ff434e89452121e78f19",
+      "revision": "27342920a8b2373b2e41c2e8c0ad972520e85ed7",
       "notes": "Owner authentication protects link metadata. Public links omit names and notes. Deletion clears separate counts and metadata. Hourly link counts follow the 90-day cleanup and seven-day backup cycle. The Hong Kong service and loopback proxy remain unchanged."
     }
   ],
