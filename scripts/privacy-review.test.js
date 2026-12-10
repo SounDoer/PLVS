@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { readFileSync } from "node:fs";
+import { verifySameDayRevision } from "./resolve-website-deployment.mjs";
 import { policySnapshot, readPrivacyPolicy, validatePrivacyReview } from "./privacy-review.mjs";
 
 const html = readPrivacyPolicy(process.cwd());
@@ -86,6 +87,31 @@ describe("privacy review gate", () => {
     expect(validatePrivacyReview(fixture, { ...record, dateDecision: "updated" })).toContain(
       "An updated date must be later than previousEffectiveDate."
     );
+  });
+
+  it("requires a dated and distinct predecessor for a second update on the same day", () => {
+    const prior = { commit: "b".repeat(40), contentSha256: "a".repeat(64) };
+    const next = {
+      ...record,
+      reviewedOn: record.effectiveDate,
+      dateDecision: "updated",
+      sameDayRevision: prior,
+    };
+    expect(validatePrivacyReview(fixture, next)).toEqual([]);
+    const live = { ...record, contentSha256: prior.contentSha256 };
+    expect(() => verifySameDayRevision(next, live, prior.commit)).not.toThrow();
+    expect(() => verifySameDayRevision(next, live, "c".repeat(40))).toThrow(/live policy/);
+    expect(() =>
+      verifySameDayRevision(next, { ...live, contentSha256: "e".repeat(64) }, prior.commit)
+    ).toThrow(/live policy/);
+    expect(() => verifySameDayRevision(next, next, "c".repeat(40))).not.toThrow();
+    for (const patch of [
+      { reviewedOn: "2026-10-14" },
+      { previousEffectiveDate: "2026-09-21" },
+      { sameDayRevision: { ...prior, commit: "invalid" } },
+      { sameDayRevision: { ...prior, contentSha256: record.contentSha256 } },
+    ])
+      expect(validatePrivacyReview(fixture, { ...next, ...patch })).not.toEqual([]);
   });
 
   it.each(["changeSummary", "dateRationale", "scope", "limitations"])("requires %s", (key) => {

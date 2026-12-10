@@ -129,7 +129,14 @@ export function validatePrivacyReview(html, record) {
       errors.push("A retained date must equal previousEffectiveDate.");
     }
   } else if (record?.dateDecision === "updated") {
-    if (record.effectiveDate <= record.previousEffectiveDate) {
+    // A second publication on the same day needs an explicit, distinct predecessor.
+    const sameDay =
+      record.effectiveDate === record.previousEffectiveDate &&
+      record.reviewedOn === record.effectiveDate &&
+      /^[0-9a-f]{40}$/.test(record.sameDayRevision?.commit ?? "") &&
+      /^[0-9a-f]{64}$/.test(record.sameDayRevision?.contentSha256 ?? "") &&
+      record.sameDayRevision.contentSha256 !== snapshot.contentSha256;
+    if (record.effectiveDate <= record.previousEffectiveDate && !sameDay) {
       errors.push("An updated date must be later than previousEffectiveDate.");
     }
   } else errors.push("dateDecision must be retained or updated.");

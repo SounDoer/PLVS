@@ -35,6 +35,26 @@ export function verifyProductRelease(release, tag, productSha, tagSha) {
   }
 }
 
+export function verifySameDayRevision(candidate, live, livePolicy) {
+  if (
+    candidate.contentSha256 === live.contentSha256 &&
+    candidate.effectiveDate === live.effectiveDate
+  )
+    return;
+  if (
+    candidate.dateDecision !== "updated" ||
+    candidate.previousEffectiveDate !== candidate.effectiveDate
+  )
+    return;
+  if (
+    candidate.sameDayRevision?.commit !== livePolicy ||
+    candidate.sameDayRevision?.contentSha256 !== live.contentSha256 ||
+    candidate.effectiveDate !== live.effectiveDate
+  ) {
+    throw new Error("Same-day policy revision must identify the current live policy.");
+  }
+}
+
 export async function selectPolicyRef({
   productSha,
   previousProduct,
@@ -165,6 +185,13 @@ async function main() {
     digest,
   });
 
+  if (policySha !== livePolicy) {
+    verifySameDayRevision(
+      contents("docs/privacy-review.json", policySha),
+      contents("docs/privacy-review.json", livePolicy),
+      livePolicy
+    );
+  }
   const plan = { productSha, siteSha, contentSha, policySha, baselineSha: history.commitSha };
   console.log(JSON.stringify(plan, null, 2));
   if (output) {

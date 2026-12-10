@@ -164,11 +164,19 @@
   <section>
     <h2 id="release-analytics">Website Analytics</h2>
     <p>
-      To see how people find releases, the homepage automatically reports page views and download
+      To see how people find releases, the homepage automatically reports visits and download
       clicks to <strong>plvs-api.soundoer.com</strong>. We count events by hour, release and package.
       We also include campaign labels from the link (source, campaign and content) and use a
       recognized referring site as a fallback when the source is missing. Please keep personal
       information out of campaign labels.
+    </p>
+    <p id="campaign-links">
+      Promotional links can also open Documentation or Sharesets. When you follow a tagged
+      link to either landing page, we count that visit and carry its campaign labels to links
+      back to the homepage so a package click can be attributed without counting a second visit.
+      A link code is shared by everyone using the same promotion. It identifies the link,
+      never an individual visitor. The maintainer can save link details and private notes until
+      deleted. QR codes are generated in the maintainer’s browser.
     </p>
     <p>
       These requests omit cookies and the referring URL. We use no visitor ID or fingerprint.

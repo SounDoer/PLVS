@@ -2,23 +2,27 @@
   "schemaVersion": 1,
   "reviewedOn": "2026-12-10",
   "effectiveDate": "2026-12-10",
-  "contentSha256": "3f173ccc83d8be91b97a65a826ebf229f5071f93ce6e38ccf604d8a9d4d50269",
-  "previousEffectiveDate": "2026-12-05",
+  "previousEffectiveDate": "2026-12-10",
   "dateDecision": "updated",
-  "changeSummary": "Disclose automatic homepage view and package click counts and separate GitHub reporting. Clarify direct downloads and the desktop app's analytics exclusion.",
-  "dateRationale": "The new website data flow starts with the December 10 rollout. The prior policy excluded analytics across the site.",
-  "scope": "Independent website publication from PLVS-Website 46672171 to 60cf82ce with stable product and Catalogue ab03e16d and previous policy 3817eb18.",
+  "sameDayRevision": {
+    "commit": "b91170333026cec6a58046c3e8cea746b217d6b9",
+    "contentSha256": "3f173ccc83d8be91b97a65a826ebf229f5071f93ce6e38ccf604d8a9d4d50269"
+  },
+  "contentSha256": "ee8cc313392e2a59de8acf24ba61db3932a78b15a58ba9c5f79c0c55de42cd4b",
+  "changeSummary": "Disclose tagged Documentation and Sharesets landing events, shared link codes, owner notes and browser-generated QR codes.",
+  "dateRationale": "A second material website change takes effect on December 10 after the earlier homepage rollout. The preceding live policy is identified by commit and fingerprint.",
+  "scope": "Independent website update from 60cf82ce to 4ef166d1. Stable product and Catalogue remain ab03e16d.",
   "evidence": [
     {
-      "source": "PLVS-Website: scripts/build-website.mjs, website/assets/release-events.js and website/analytics/",
-      "revision": "60cf82cedfe6cc256dafe244e859771e2260f4bc",
-      "notes": "The reviewed policy enables homepage reporting. Requests omit credentials and referrer, respect GPC and DNT, and send campaign fields, release and event target. Direct GitHub links remain intact. The owner dashboard fetches authenticated reports."
+      "source": "PLVS-Website: scripts/build-website.mjs, website/assets/release-events.js and website/analytics/links.js",
+      "revision": "4ef166d14fac5cb84697ff434e89452121e78f19",
+      "notes": "Tagged landing pages report a shared promotion code and carry validated labels to homepage links. GPC and DNT suppress reporting. No visitor storage, credentials or HTTP referrer accompany events. The QR module is bundled locally."
     },
     {
-      "source": "PLVS-Website: analytics/{api,store,main,backup,collector}.mjs, compose.yaml and the Hong Kong host Caddy site block",
-      "revision": "60cf82cedfe6cc256dafe244e859771e2260f4bc",
-      "notes": "Runtime files and Compose hashes match the checkout. Caddy proxies to loopback without site access logging. Ingestion defaults off pending publication. SQLite groups events hourly and prunes at 90 days on successful release polls. Daily backups rotate at seven days. Traffic reports expire after a year. Release counters persist."
+      "source": "PLVS-Website: analytics/api.mjs, store.mjs, collector.mjs and backup.mjs",
+      "revision": "4ef166d14fac5cb84697ff434e89452121e78f19",
+      "notes": "Owner authentication protects link metadata. Public links omit names and notes. Deletion clears separate counts and metadata. Hourly link counts follow the 90-day cleanup and seven-day backup cycle. The Hong Kong service and loopback proxy remain unchanged."
     }
   ],
-  "limitations": "Infrastructure provider network records are outside this application review. Polling outages may delay pruning. Existing desktop, newsletter, feedback and crash handling remain unchanged."
+  "limitations": "Shared campaign codes measure events, not individuals. Provider network logs remain outside application review. Outages can delay cleanup."
 }
