@@ -38,7 +38,8 @@ export function verifyProductRelease(release, tag, productSha, tagSha) {
 export function verifyPolicyPredecessor(candidate, live, livePolicy) {
   if (
     candidate.contentSha256 === live.contentSha256 &&
-    candidate.effectiveDate === live.effectiveDate
+    candidate.effectiveDate === live.effectiveDate &&
+    candidate.revision === live.revision
   )
     return;
   if (

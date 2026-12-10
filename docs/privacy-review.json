@@ -9,7 +9,7 @@
     "commit": "b91170333026cec6a58046c3e8cea746b217d6b9",
     "contentSha256": "3f173ccc83d8be91b97a65a826ebf229f5071f93ce6e38ccf604d8a9d4d50269"
   },
-  "contentSha256": "9a813be10f983c2f7fa9a1fb17683436e892df5c7be0f93d5726a64fe1760dec",
+  "contentSha256": "66d704db3c63ac2e54e1bc27ae100502874a98ec6a1df5d9048185e8631b583a",
   "changeSummary": "Disclose tagged Documentation and Sharesets landing events, shared link codes, owner notes and browser-generated QR codes.",
   "dateRationale": "A second material website change takes effect on December 10 after the earlier homepage rollout. The preceding live policy is identified by commit and fingerprint.",
   "scope": "Independent website update from 60cf82ce to 27342920. Stable product and Catalogue remain ab03e16d.",

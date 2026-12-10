@@ -108,6 +108,9 @@ describe("privacy review gate", () => {
       verifyPolicyPredecessor(next, { ...live, contentSha256: "e".repeat(64) }, prior.commit)
     ).toThrow(/live policy/);
     expect(() => verifyPolicyPredecessor(next, next, "c".repeat(40))).not.toThrow();
+    expect(() =>
+      verifyPolicyPredecessor({ ...next, revision: undefined }, next, "c".repeat(40))
+    ).toThrow(/live policy/);
     const stale = { ...next, previousEffectiveDate: "2026-09-19", previousPolicy: undefined };
     for (const candidate of [
       { ...next, revision: 3 },
