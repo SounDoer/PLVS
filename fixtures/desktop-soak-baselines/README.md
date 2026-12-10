@@ -9,12 +9,16 @@ A reference contains only the numeric time series and comparison metadata. It ex
 names, device names, machine paths, screenshots and process identifiers. The older local Mac
 studies used a separate manual procedure and remain in PLVS-Notebook.
 
-The first references are two Windows native recordings and two Ubuntu Xvfb recordings from
-2026-12-10. Both runs tested commit `67379eb80dabda512814cb623c28e02c9559748d` under rig revision
+The first references include two recordings each from Windows native, Ubuntu Xvfb and macOS native
+on 2026-12-10. Both runs tested commit `67379eb80dabda512814cb623c28e02c9559748d` under rig revision
 `1` and measurement contract `1`. Each platform completed both four-hour runs with zero dropped UI
 frames, zero dropped audio chunks and renderer RSS attributed throughout.
 [First run](https://github.com/SounDoer/PLVS/actions/runs/48347384291) ·
 [Repeat run](https://github.com/SounDoer/PLVS/actions/runs/48445782271)
+
+The two macOS recordings ended at 4,073 and 4,171 MiB of renderer RSS and peaked at 6,346 and
+5,412 MiB, respectively. Some drops coincided with increased memory compression during the repeat
+run. Preserve the observed variation when comparing future results from this environment.
 
 ## Promote a reviewed reference
 
