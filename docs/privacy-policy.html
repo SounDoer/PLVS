@@ -1,12 +1,12 @@
 <main>
   <p class="eyebrow">
-    Effective <time data-policy-effective-date datetime="2026-12-05">December 5, 2026</time>
+    Effective <time data-policy-effective-date datetime="2026-12-10">December 10, 2026</time>
   </p>
   <h1>Privacy Policy</h1>
   <p class="lede">
     This policy describes the data handled by the PLVS desktop app, the PLVS website, and the
-    service at <strong>list.plvs.soundoer.com</strong>. PLVS has no advertising, analytics, or
-    default telemetry.
+    services at <strong>list.plvs.soundoer.com</strong> and <strong>plvs-api.soundoer.com</strong>.
+    The PLVS desktop app has no advertising, analytics, or default telemetry.
   </p>
   <p class="promise">
     <strong>PLVS never uploads audio samples, audio files, or measurement data.</strong> Live
@@ -156,8 +156,36 @@
     <h2>Website</h2>
     <p>
       The website is hosted on GitHub Pages. It does not set PLVS analytics or advertising cookies.
-      The download section requests the latest public release metadata from the GitHub API. GitHub
-      may process ordinary server and network data under its own privacy statement.
+      Download links go directly to GitHub. GitHub may process ordinary server and network data
+      under its own privacy statement.
+    </p>
+  </section>
+
+  <section>
+    <h2 id="release-analytics">Website Analytics</h2>
+    <p>
+      To see how people find releases, the homepage automatically reports page views and download
+      clicks to <strong>plvs-api.soundoer.com</strong>. We count events by hour, release and package.
+      We also include campaign labels from the link (source, campaign and content) and use a
+      recognized referring site as a fallback when the source is missing. Please keep personal
+      information out of campaign labels.
+    </p>
+    <p>
+      These requests omit cookies and the referring URL. We use no visitor ID or fingerprint.
+      To opt out, enable Global Privacy Control or Do Not Track in your browser. When the browser
+      signals either preference, the homepage skips these requests. Downloads work independently
+      of analytics.
+    </p>
+    <p>
+      Our server in Hong Kong receives network information such as your IP address to handle
+      requests. The analytics database stores grouped counts without IP addresses. We normally
+      delete these counts after 90 days. Rotating backups may retain them for seven more days.
+      We cannot identify an individual visitor in the counts.
+    </p>
+    <p>
+      Separately, we keep aggregate GitHub repository traffic reports for one year and public
+      release download counts indefinitely. These reports do not tell us who downloaded a file
+      or whether someone installed PLVS.
     </p>
   </section>
 
