@@ -91,13 +91,16 @@ describe("privacy review gate", () => {
 
   it("requires a dated and distinct predecessor for a second update on the same day", () => {
     const prior = { commit: "b".repeat(40), contentSha256: "a".repeat(64) };
+    const second = fixture.replace("</h1>", "</h1><p data-policy-revision>Revision 2</p>");
     const next = {
       ...record,
+      ...policySnapshot(second),
       reviewedOn: record.effectiveDate,
       dateDecision: "updated",
       sameDayRevision: prior,
     };
-    expect(validatePrivacyReview(fixture, next)).toEqual([]);
+    expect(validatePrivacyReview(second, next)).toEqual([]);
+    expect(validatePrivacyReview(fixture, next)).not.toEqual([]);
     const live = { ...record, contentSha256: prior.contentSha256 };
     expect(() => verifySameDayRevision(next, live, prior.commit)).not.toThrow();
     expect(() => verifySameDayRevision(next, live, "c".repeat(40))).toThrow(/live policy/);
@@ -106,6 +109,12 @@ describe("privacy review gate", () => {
     ).toThrow(/live policy/);
     expect(() => verifySameDayRevision(next, next, "c".repeat(40))).not.toThrow();
     const stale = { ...next, previousEffectiveDate: "2026-09-19", sameDayRevision: undefined };
+    for (const candidate of [
+      { ...next, revision: 3 },
+      { ...stale, effectiveDate: "2026-09-21" },
+      { ...stale, dateDecision: "retained", effectiveDate: "2026-09-19" },
+    ])
+      expect(() => verifySameDayRevision(candidate, live, prior.commit)).toThrow(/live policy/);
     expect(() => verifySameDayRevision(stale, live, prior.commit)).toThrow(/live policy/);
     expect(() =>
       verifySameDayRevision(
@@ -118,9 +127,9 @@ describe("privacy review gate", () => {
       { reviewedOn: "2026-10-14" },
       { previousEffectiveDate: "2026-09-21" },
       { sameDayRevision: { ...prior, commit: "invalid" } },
-      { sameDayRevision: { ...prior, contentSha256: record.contentSha256 } },
+      { sameDayRevision: { ...prior, contentSha256: next.contentSha256 } },
     ])
-      expect(validatePrivacyReview(fixture, { ...next, ...patch })).not.toEqual([]);
+      expect(validatePrivacyReview(second, { ...next, ...patch })).not.toEqual([]);
   });
 
   it.each(["changeSummary", "dateRationale", "scope", "limitations"])("requires %s", (key) => {

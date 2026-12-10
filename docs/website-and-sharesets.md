@@ -252,6 +252,9 @@ When policy wording, links or dates change:
    For a second material update on the same effective day, keep `updated`, use that day for
    all three dates and include `sameDayRevision` with the preceding live policy's full
    `commit` and distinct `contentSha256`. Compare both with the live marker and review record.
+   Increment the live `revision` (default 1) and display it in a `data-policy-revision`
+   element as `Revision 2`, for example. Preserve that number for corrections. Remove the
+   label and record number when publishing a new effective date.
 3. Run `node scripts/privacy-review.mjs snapshot`. After review, copy its `contentSha256` and
    `effectiveDate` into the JSON record. Update `reviewedOn`, `changeSummary`, `scope`, `evidence`
    (source paths, inspected revision/configuration reference and findings), and `limitations`

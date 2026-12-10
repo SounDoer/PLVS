@@ -88,7 +88,12 @@ export function policySnapshot(html) {
     const contentSha256 = createHash("sha256")
       .update(JSON.stringify({ text, links }))
       .digest("hex");
-    return { effectiveDate, contentSha256 };
+    const labels = main.querySelectorAll("[data-policy-revision]");
+    if (!labels.length) return { effectiveDate, contentSha256 };
+    const match = /^Revision ([1-9]\d*)$/.exec(normalize(labels[0].textContent));
+    if (labels.length !== 1 || !match || !Number.isSafeInteger(Number(match[1])))
+      throw new Error("Expected one numbered policy revision.");
+    return { effectiveDate, contentSha256, revision: Number(match[1]) };
   } finally {
     dom.window.close();
   }
@@ -97,6 +102,8 @@ export function policySnapshot(html) {
 export function validatePrivacyReview(html, record) {
   const snapshot = policySnapshot(html);
   const errors = [];
+  if (snapshot.revision !== record?.revision)
+    errors.push("Policy revision must match the review record.");
   if (record?.schemaVersion !== 1) errors.push("Review schemaVersion must be 1.");
   for (const key of ["reviewedOn", "effectiveDate", "previousEffectiveDate"]) {
     if (!validDate(record?.[key])) errors.push(`${key} must be a valid ISO date.`);
@@ -131,6 +138,7 @@ export function validatePrivacyReview(html, record) {
   } else if (record?.dateDecision === "updated") {
     // A second publication on the same day needs an explicit, distinct predecessor.
     const sameDay =
+      snapshot.revision >= 2 &&
       record.effectiveDate === record.previousEffectiveDate &&
       record.reviewedOn === record.effectiveDate &&
       /^[0-9a-f]{40}$/.test(record.sameDayRevision?.commit ?? "") &&

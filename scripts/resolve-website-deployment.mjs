@@ -41,14 +41,19 @@ export function verifySameDayRevision(candidate, live, livePolicy) {
     candidate.effectiveDate === live.effectiveDate
   )
     return;
-  if (candidate.dateDecision !== "updated") return;
   if (
-    candidate.effectiveDate > live.effectiveDate &&
-    candidate.previousEffectiveDate !== candidate.effectiveDate
+    candidate.effectiveDate < live.effectiveDate ||
+    candidate.previousEffectiveDate !== live.effectiveDate
   )
+    throw new Error("The candidate must follow the current live policy date.");
+  if (candidate.effectiveDate > live.effectiveDate) return;
+  if (candidate.dateDecision === "retained") {
+    if ((candidate.revision ?? 1) !== (live.revision ?? 1))
+      throw new Error("A clarification must preserve the live policy revision.");
     return;
+  }
   if (
-    candidate.previousEffectiveDate !== live.effectiveDate ||
+    candidate.revision !== (live.revision ?? 1) + 1 ||
     candidate.sameDayRevision?.commit !== livePolicy ||
     candidate.sameDayRevision?.contentSha256 !== live.contentSha256 ||
     candidate.effectiveDate !== live.effectiveDate
