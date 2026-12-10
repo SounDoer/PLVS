@@ -9,6 +9,13 @@ A reference contains only the numeric time series and comparison metadata. It ex
 names, device names, machine paths, screenshots and process identifiers. The older local Mac
 studies used a separate manual procedure and remain in PLVS-Notebook.
 
+The first references are two Windows native recordings and two Ubuntu Xvfb recordings from
+2026-12-10. Both runs tested commit `67379eb80dabda512814cb623c28e02c9559748d` under rig revision
+`1` and measurement contract `1`. Each platform completed both four-hour runs with zero dropped UI
+frames, zero dropped audio chunks and renderer RSS attributed throughout.
+[First run](https://github.com/SounDoer/PLVS/actions/runs/48347384291) ·
+[Repeat run](https://github.com/SounDoer/PLVS/actions/runs/48445782271)
+
 ## Promote a reviewed reference
 
 1. Download the platform artifact from a successful Desktop Soak run. Confirm its source commit,
