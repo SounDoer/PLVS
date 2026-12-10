@@ -23,6 +23,7 @@ pub(crate) const SYSTEM_POWER_EVENT: &str = "system-power-changed";
 #[derive(Clone, Copy, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 enum PowerTransition {
+  #[cfg(any(test, target_os = "macos", target_os = "windows"))]
   Sleep,
   Wake,
 }
@@ -47,6 +48,7 @@ fn announce(transition: PowerTransition) {
   }
 }
 
+#[cfg(any(test, target_os = "macos", target_os = "windows"))]
 fn note_sleep() {
   log::info!("system is going to sleep; Live stops");
   announce(PowerTransition::Sleep);
