@@ -141,9 +141,9 @@ export function validatePrivacyReview(html, record) {
       snapshot.revision >= 2 &&
       record.effectiveDate === record.previousEffectiveDate &&
       record.reviewedOn === record.effectiveDate &&
-      /^[0-9a-f]{40}$/.test(record.sameDayRevision?.commit ?? "") &&
-      /^[0-9a-f]{64}$/.test(record.sameDayRevision?.contentSha256 ?? "") &&
-      record.sameDayRevision.contentSha256 !== snapshot.contentSha256;
+      /^[0-9a-f]{40}$/.test(record.previousPolicy?.commit ?? "") &&
+      /^[0-9a-f]{64}$/.test(record.previousPolicy?.contentSha256 ?? "") &&
+      record.previousPolicy.contentSha256 !== snapshot.contentSha256;
     if (record.effectiveDate <= record.previousEffectiveDate && !sameDay) {
       errors.push("An updated date must be later than previousEffectiveDate.");
     }

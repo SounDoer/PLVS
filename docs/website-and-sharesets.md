@@ -249,9 +249,10 @@ When policy wording, links or dates change:
    effective date. Set it to `retained` for a correction or clarification that does not change the
    policy's effective date. Copy the prior record's `effectiveDate` into `previousEffectiveDate`.
    Explain the decision in `dateRationale`; do not use today's build/deployment date automatically.
-   For a second material update on the same effective day, keep `updated`, use that day for
-   all three dates and include `sameDayRevision` with the preceding live policy's full
-   `commit` and distinct `contentSha256`. Compare both with the live marker and review record.
+   For any changed policy, include `previousPolicy` with the preceding live policy's full
+   `commit` and `contentSha256`. Deployment compares both with the live marker and review record.
+   For a second material update on the same effective day, keep `updated` and use that day for
+   all three dates.
    Increment the live `revision` (default 1) and display it in a `data-policy-revision`
    element as `Revision 2`, for example. Preserve that number for corrections. Remove the
    label and record number when publishing a new effective date.

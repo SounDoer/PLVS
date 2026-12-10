@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { readFileSync } from "node:fs";
-import { verifySameDayRevision } from "./resolve-website-deployment.mjs";
+import { verifyPolicyPredecessor } from "./resolve-website-deployment.mjs";
 import { policySnapshot, readPrivacyPolicy, validatePrivacyReview } from "./privacy-review.mjs";
 
 const html = readPrivacyPolicy(process.cwd());
@@ -97,37 +97,39 @@ describe("privacy review gate", () => {
       ...policySnapshot(second),
       reviewedOn: record.effectiveDate,
       dateDecision: "updated",
-      sameDayRevision: prior,
+      previousPolicy: prior,
     };
     expect(validatePrivacyReview(second, next)).toEqual([]);
     expect(validatePrivacyReview(fixture, next)).not.toEqual([]);
     const live = { ...record, contentSha256: prior.contentSha256 };
-    expect(() => verifySameDayRevision(next, live, prior.commit)).not.toThrow();
-    expect(() => verifySameDayRevision(next, live, "c".repeat(40))).toThrow(/live policy/);
+    expect(() => verifyPolicyPredecessor(next, live, prior.commit)).not.toThrow();
+    expect(() => verifyPolicyPredecessor(next, live, "c".repeat(40))).toThrow(/live policy/);
     expect(() =>
-      verifySameDayRevision(next, { ...live, contentSha256: "e".repeat(64) }, prior.commit)
+      verifyPolicyPredecessor(next, { ...live, contentSha256: "e".repeat(64) }, prior.commit)
     ).toThrow(/live policy/);
-    expect(() => verifySameDayRevision(next, next, "c".repeat(40))).not.toThrow();
-    const stale = { ...next, previousEffectiveDate: "2026-09-19", sameDayRevision: undefined };
+    expect(() => verifyPolicyPredecessor(next, next, "c".repeat(40))).not.toThrow();
+    const stale = { ...next, previousEffectiveDate: "2026-09-19", previousPolicy: undefined };
     for (const candidate of [
       { ...next, revision: 3 },
       { ...stale, effectiveDate: "2026-09-21" },
       { ...stale, dateDecision: "retained", effectiveDate: "2026-09-19" },
     ])
-      expect(() => verifySameDayRevision(candidate, live, prior.commit)).toThrow(/live policy/);
-    expect(() => verifySameDayRevision(stale, live, prior.commit)).toThrow(/live policy/);
-    expect(() =>
-      verifySameDayRevision(
-        { ...stale, effectiveDate: "2026-09-21", previousEffectiveDate: live.effectiveDate },
-        live,
-        prior.commit
-      )
-    ).not.toThrow();
+      expect(() => verifyPolicyPredecessor(candidate, live, prior.commit)).toThrow(/live policy/);
+    expect(() => verifyPolicyPredecessor(stale, live, prior.commit)).toThrow(/live policy/);
+    const forward = { ...next, effectiveDate: "2026-09-21", revision: undefined };
+    const correction = { ...next, dateDecision: "retained", revision: undefined };
+    for (const candidate of [forward, correction]) {
+      expect(() => verifyPolicyPredecessor(candidate, live, prior.commit)).not.toThrow();
+      expect(() => verifyPolicyPredecessor(candidate, live, "c".repeat(40))).toThrow(/live policy/);
+      expect(() =>
+        verifyPolicyPredecessor({ ...candidate, revision: 2 }, live, prior.commit)
+      ).toThrow(/live policy/);
+    }
     for (const patch of [
       { reviewedOn: "2026-10-14" },
       { previousEffectiveDate: "2026-09-21" },
-      { sameDayRevision: { ...prior, commit: "invalid" } },
-      { sameDayRevision: { ...prior, contentSha256: next.contentSha256 } },
+      { previousPolicy: { ...prior, commit: "invalid" } },
+      { previousPolicy: { ...prior, contentSha256: next.contentSha256 } },
     ])
       expect(validatePrivacyReview(second, { ...next, ...patch })).not.toEqual([]);
   });

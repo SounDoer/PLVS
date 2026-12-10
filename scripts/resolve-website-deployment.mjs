@@ -35,7 +35,7 @@ export function verifyProductRelease(release, tag, productSha, tagSha) {
   }
 }
 
-export function verifySameDayRevision(candidate, live, livePolicy) {
+export function verifyPolicyPredecessor(candidate, live, livePolicy) {
   if (
     candidate.contentSha256 === live.contentSha256 &&
     candidate.effectiveDate === live.effectiveDate
@@ -46,18 +46,22 @@ export function verifySameDayRevision(candidate, live, livePolicy) {
     candidate.previousEffectiveDate !== live.effectiveDate
   )
     throw new Error("The candidate must follow the current live policy date.");
-  if (candidate.effectiveDate > live.effectiveDate) return;
+  if (
+    candidate.previousPolicy?.commit !== livePolicy ||
+    candidate.previousPolicy?.contentSha256 !== live.contentSha256
+  )
+    throw new Error("The review must identify the current live policy.");
+  if (candidate.effectiveDate > live.effectiveDate) {
+    if (candidate.revision !== undefined)
+      throw new Error("A new date must reset the live policy revision.");
+    return;
+  }
   if (candidate.dateDecision === "retained") {
     if ((candidate.revision ?? 1) !== (live.revision ?? 1))
       throw new Error("A clarification must preserve the live policy revision.");
     return;
   }
-  if (
-    candidate.revision !== (live.revision ?? 1) + 1 ||
-    candidate.sameDayRevision?.commit !== livePolicy ||
-    candidate.sameDayRevision?.contentSha256 !== live.contentSha256 ||
-    candidate.effectiveDate !== live.effectiveDate
-  ) {
+  if (candidate.revision !== (live.revision ?? 1) + 1) {
     throw new Error("Same-day policy revision must identify the current live policy.");
   }
 }
@@ -193,7 +197,7 @@ async function main() {
   });
 
   if (policySha !== livePolicy) {
-    verifySameDayRevision(
+    verifyPolicyPredecessor(
       contents("docs/privacy-review.json", policySha),
       contents("docs/privacy-review.json", livePolicy),
       livePolicy
