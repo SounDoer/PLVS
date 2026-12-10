@@ -921,6 +921,13 @@ impl SharedSpectralRuntime {
       .output(dsp_time.as_seconds())
   }
 
+  pub(crate) fn last_consumer_output(
+    &self,
+    key: &str,
+  ) -> Option<super::spectrum_consumer::SpectralOutput<'_>> {
+    self.consumers.get(key)?.consumer.last_output()
+  }
+
   pub(crate) fn stereo_map_output(&mut self, key: &str) -> Option<&StereoMapPrimitiveRow> {
     self.stereo_map_consumers.get_mut(key)?.consumer.output()
   }

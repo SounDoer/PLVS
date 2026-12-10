@@ -4,7 +4,12 @@ import { buildVectorscopeSvgFromPairs } from "../math/vectorscopeMath.js";
 import { buildPolarLevelMaxHoldTable, polarLevelMaxHoldAt } from "../math/vectorscopePolarMath.js";
 import { buildSpectrumMaxHoldTable, spectrumMaxHoldAt } from "../math/spectrumMaxHold.js";
 import { deriveStereoMapRow } from "../math/stereoMapMath.js";
-import { resolveSnapshot, resolveKeyedVisualIndex } from "../lib/snapshotResolve.js";
+import {
+  nearestTimestampIndex,
+  resolveSnapshot,
+  resolveKeyedVisualIndex,
+} from "../lib/snapshotResolve.js";
+import { historyTimestampAt, latestHistoryTimestampMs } from "../lib/historyTimestamps.js";
 import { rowAt } from "../lib/historyRow.js";
 
 const VECTORSCOPE_SIGNAL_FLOOR = 10 ** (-90 / 20);
@@ -78,7 +83,7 @@ function resultCacheForKey(cache, key, entries) {
   return record.values;
 }
 
-export function useSnapshot({ selectedOffset, sampleSec, intake, audio }) {
+export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile = false }) {
   const isSnapshotSelected = selectedOffset >= 0;
   // Freeze the live rings once on entering snapshot mode; scrubbing within resolves against
   // the frozen copy so ongoing live pushes don't move the displayed point.
@@ -139,18 +144,35 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio }) {
   // own request key and looks up history for that key at the selected timestamp. A request that did
   // not exist at the selected time resolves to { missing: true } so the panel can show an empty
   // state instead of another request's data.
-  const keyToleranceMs = VISUAL_HIST_SAMPLE_SEC * 1000;
+  // File checkpoints are shared across keys and can be coarser than the Live tolerance.
+  // Select the checkpoint first so a missing key there cannot borrow data from another time.
+  const fileVisualCheckpoints = isFile ? snapSource?.visualWaveform : null;
+  const visualTimestampMs = useMemo(() => {
+    const target = resolved.targetTimestampMs;
+    if (!fileVisualCheckpoints) return target;
+    // Zero marks the end of the file. A final partial chunk can have a visual row
+    // after the last complete loudness block, which still anchors the scrub offsets.
+    if (selectedOffset === 0) return latestHistoryTimestampMs(fileVisualCheckpoints) ?? target;
+    if (!Number.isFinite(target)) return target;
+    return (
+      historyTimestampAt(
+        fileVisualCheckpoints,
+        nearestTimestampIndex(fileVisualCheckpoints, target)
+      ) ?? target
+    );
+  }, [fileVisualCheckpoints, resolved.targetTimestampMs, selectedOffset]);
+  const keyToleranceMs = isFile ? 0 : VISUAL_HIST_SAMPLE_SEC * 1000;
   const snapshotSpectrumByKey = snapSource?.spectrumByKey ?? null;
   const keyedResultCache = useMemo(
     () => ({
-      snapSource,
-      targetTimestampMs: resolved.targetTimestampMs,
       spectrum: new Map(),
       vectorscope: new Map(),
       stereoMap: new Map(),
       stereoMapHold: new Map(),
     }),
-    [snapSource, resolved.targetTimestampMs]
+    // Discard cached projections when the frozen view, selected row, or matching rule changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [snapSource, visualTimestampMs, keyToleranceMs]
   );
   // Cache the Max hold prefix table per frozen vectorscope view. The frozen view is stable for the
   // whole snapshot session, so the O(samples) table build runs once per key; scrubbing then costs a
@@ -177,12 +199,12 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio }) {
       const targetCache = snapSource
         ? resultCacheForKey(keyedResultCache.spectrum, key, entries)
         : null;
-      let optionCache = targetCache?.get(resolved.targetTimestampMs);
+      let optionCache = targetCache?.get(visualTimestampMs);
       if (optionCache?.has(withMaxHold)) return optionCache.get(withMaxHold);
 
       const { index, missing } = resolveKeyedVisualIndex(
         entries,
-        resolved.targetTimestampMs,
+        visualTimestampMs,
         keyToleranceMs
       );
       let result;
@@ -201,19 +223,13 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio }) {
       if (targetCache) {
         if (!optionCache) {
           optionCache = new Map();
-          targetCache.set(resolved.targetTimestampMs, optionCache);
+          targetCache.set(visualTimestampMs, optionCache);
         }
         optionCache.set(withMaxHold, result);
       }
       return result;
     },
-    [
-      keyToleranceMs,
-      keyedResultCache.spectrum,
-      resolved.targetTimestampMs,
-      snapSource,
-      spectrumMaxHoldFor,
-    ]
+    [keyToleranceMs, keyedResultCache.spectrum, snapSource, spectrumMaxHoldFor, visualTimestampMs]
   );
   // Polar Level Max hold in snapshot mode is reconstructed from the frozen history up to the
   // selected row (see vectorscopePolarMath). Only built when a Polar Level panel with Max hold on
@@ -234,12 +250,12 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio }) {
       const targetCache = snapSource
         ? resultCacheForKey(keyedResultCache.vectorscope, key, entries)
         : null;
-      let optionCache = targetCache?.get(resolved.targetTimestampMs);
+      let optionCache = targetCache?.get(visualTimestampMs);
       if (optionCache?.has(withMaxHold)) return optionCache.get(withMaxHold);
 
       const { index, missing } = resolveKeyedVisualIndex(
         entries,
-        resolved.targetTimestampMs,
+        visualTimestampMs,
         keyToleranceMs
       );
       let result;
@@ -266,7 +282,7 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio }) {
       if (targetCache) {
         if (!optionCache) {
           optionCache = new Map();
-          targetCache.set(resolved.targetTimestampMs, optionCache);
+          targetCache.set(visualTimestampMs, optionCache);
         }
         optionCache.set(withMaxHold, result);
       }
@@ -276,8 +292,8 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio }) {
       keyToleranceMs,
       keyedResultCache.vectorscope,
       maxHoldEnvelopeFor,
-      resolved.targetTimestampMs,
       snapSource,
+      visualTimestampMs,
     ]
   );
   // Stereo Map: select the primitive row for the request key with the same keyed/no-backfill
@@ -295,13 +311,13 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio }) {
       const cache = snapSource
         ? resultCacheForKey(keyedResultCache.stereoMapHold, key, entries)
         : null;
-      if (cache?.has(resolved.targetTimestampMs)) return cache.get(resolved.targetTimestampMs);
-      const holdResult = entries.holdAtOrBeforeTimestamp(resolved.targetTimestampMs);
+      if (cache?.has(visualTimestampMs)) return cache.get(visualTimestampMs);
+      const holdResult = entries.holdAtOrBeforeTimestamp(visualTimestampMs);
       const values = holdResult ? holdResult.values : null;
-      cache?.set(resolved.targetTimestampMs, values);
+      cache?.set(visualTimestampMs, values);
       return values;
     },
-    [keyedResultCache.stereoMapHold, resolved.targetTimestampMs, snapSource]
+    [keyedResultCache.stereoMapHold, snapSource, visualTimestampMs]
   );
   const resolveStereoMapSnapshotForKey = useCallback(
     (key, /** @type {string} */ mode, range, { withHold = false } = {}) => {
@@ -310,12 +326,12 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio }) {
         ? resultCacheForKey(keyedResultCache.stereoMap, key, entries)
         : null;
       const modeCacheKey = `${mode}|${range?.lowerBound}|${range?.upperBound}`;
-      let optionCache = targetCache?.get(resolved.targetTimestampMs);
+      let optionCache = targetCache?.get(visualTimestampMs);
       let base = optionCache?.get(modeCacheKey);
       if (!base) {
         const { index, missing } = resolveKeyedVisualIndex(
           entries,
-          resolved.targetTimestampMs,
+          visualTimestampMs,
           keyToleranceMs
         );
         if (missing) {
@@ -333,7 +349,7 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio }) {
         if (targetCache) {
           if (!optionCache) {
             optionCache = new Map();
-            targetCache.set(resolved.targetTimestampMs, optionCache);
+            targetCache.set(visualTimestampMs, optionCache);
           }
           optionCache.set(modeCacheKey, base);
         }
@@ -346,8 +362,8 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio }) {
       keyToleranceMs,
       keyedResultCache.stereoMap,
       resolveStereoMapHold,
-      resolved.targetTimestampMs,
       snapSource,
+      visualTimestampMs,
     ]
   );
 
@@ -365,6 +381,7 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio }) {
     correlation: resolved.correlation,
     channelMetadata: resolved.channelMetadata,
     targetTimestampMs: resolved.targetTimestampMs,
+    visualTimestampMs,
     snapshotSpectrumByKey,
     resolveSpectrumSnapshotForKey,
     resolveVectorscopeSnapshotForKey,

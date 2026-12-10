@@ -217,6 +217,13 @@ impl CurveState {
       _ => &[],
     }
   }
+
+  fn last_output(&self) -> Option<SpectralCurveOutput<'_>> {
+    (!self.smooth_db.is_empty()).then_some(SpectralCurveOutput {
+      smooth_db: &self.smooth_db,
+      peak_db: &self.peak_db,
+    })
+  }
 }
 
 pub(crate) struct SpectralCurveOutput<'a> {
@@ -373,6 +380,20 @@ impl SpectralConsumer {
       now_sec,
     )?;
 
+    Some(SpectralOutput {
+      centers_hz: self.grid.freqs(),
+      smooth_db: primary.smooth_db,
+      peak_db: primary.peak_db,
+      secondary,
+    })
+  }
+
+  pub(crate) fn last_output(&self) -> Option<SpectralOutput<'_>> {
+    let primary = self.primary.last_output()?;
+    let secondary = match self.secondary.as_ref() {
+      Some(state) => Some(state.last_output()?),
+      None => None,
+    };
     Some(SpectralOutput {
       centers_hz: self.grid.freqs(),
       smooth_db: primary.smooth_db,

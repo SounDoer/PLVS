@@ -143,6 +143,7 @@ export function DeviceLinkBridge() {
     histSourceList,
     channelCount: topologyChannelCount,
     targetTimestampMs,
+    visualTimestampMs,
     waveformBlocks,
     visualWaveformHist,
     snapshotSpectrumByKey,
@@ -1017,7 +1018,7 @@ export function DeviceLinkBridge() {
     if (performance.now() - lastMeasureAtRef.current < MIN_MEASURE_INTERVAL_MS) return;
     sendMeasure();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sendMeasure` reads `latest`.
-  }, [displayAudio, generation, snapshotActive, targetTimestampMs]);
+  }, [displayAudio, generation, snapshotActive, targetTimestampMs, visualTimestampMs]);
 
   // Whatever the display shows while nothing new arrives (a Snapshot, or a stopped source) is sent
   // again every second: the link may drop a frame when its budget is spent, and none follows.

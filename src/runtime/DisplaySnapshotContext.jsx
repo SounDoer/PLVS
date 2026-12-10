@@ -48,6 +48,7 @@ export function DisplaySnapshotProvider({ children }) {
   const snapshot = useSnapshot({
     selectedOffset,
     sampleSec: HIST_SAMPLE_SEC,
+    isFile: sourceMode === "file",
     intake: routing.intakeRef.current,
     audio:
       sourceMode === "file" && activeFileSession?.successfulResult?.audio

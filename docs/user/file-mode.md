@@ -152,6 +152,9 @@ Analysis stays read-only and local to the current session. File history covers t
 does not use the Live **History Length** setting. Long files use fewer display checkpoints while
 remaining navigable from beginning to end.
 
+Spectrum, Vectorscope, and Stereo Map use the nearest visual checkpoint. A view shows no data when
+that checkpoint has no analysis for its current settings.
+
 The time axis, **Time Range** fields, and chart hover readouts use positions measured from the
 start of the file. Hover readouts show the file time in `HH:MM:SS.mmm`. Clicking or dragging in
 Spectrogram selects the time shown at that position, including when the file is shorter than the

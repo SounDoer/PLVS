@@ -19,7 +19,7 @@ use crate::dsp::{
 };
 use crate::engine::file_timeline::FileTimeline;
 use crate::engine::waveform_accumulator::{
-  FileWaveformAccumulator, HistoryWaveform, LiveWaveformAccumulator, VisualWaveform,
+  FileWaveformAccumulator, HistoryWaveform, LiveWaveformAccumulator,
 };
 use crate::ipc::types::{
   AnalysisRequests, AudioFramePayload, MeterHistoryEntry, SpectrumFrameResult, SpectrumVisualEntry,
@@ -153,15 +153,12 @@ struct PendingFileLoudnessCheckpoint {
   waveform: HistoryWaveform,
 }
 
-struct PendingFileVisualCheckpoint {
-  spatial_bands: Vec<u8>,
-  timestamp_ms: u64,
-  waveform: VisualWaveform,
-  stereo_map_by_key: HashMap<String, StereoMapVisualEntry>,
-}
+type PipelineFileTimeline = FileTimeline<PendingFileLoudnessCheckpoint, VisualHistEntry>;
 
-type PipelineFileTimeline =
-  FileTimeline<PendingFileLoudnessCheckpoint, PendingFileVisualCheckpoint>;
+enum PcmArrival {
+  Samples(Instant),
+  FileEnd,
+}
 
 pub struct MeterPipeline {
   channels: u16,
@@ -539,13 +536,32 @@ impl MeterPipeline {
     dialogue_vad_engine: VadEngineKind,
     arrived_at: Instant,
   ) -> Option<AudioFramePayload> {
-    if let Some(waveform) = &mut self.live_waveform {
+    self.process_pcm(
+      interleaved,
+      analysis_requests,
+      channel_selection,
+      dialogue_gating,
+      dialogue_vad_engine,
+      PcmArrival::Samples(arrived_at),
+    )
+  }
+
+  fn process_pcm(
+    &mut self,
+    interleaved: &[f32],
+    analysis_requests: &AnalysisRequests,
+    channel_selection: Option<ChannelSelection>,
+    dialogue_gating: bool,
+    dialogue_vad_engine: VadEngineKind,
+    arrival: PcmArrival,
+  ) -> Option<AudioFramePayload> {
+    if let (Some(waveform), PcmArrival::Samples(arrived_at)) = (&mut self.live_waveform, &arrival) {
       // Capture can deliver callbacks queued before this pipeline's t0. Keep their PCM at its true,
       // negative capture time instead of dropping it from Waveform alone; the frontend places a
       // pre-epoch first block after the retained history.
       let arrival_ms = match arrived_at.checked_duration_since(self.t0) {
         Some(elapsed) => elapsed.as_secs_f64() * 1000.0,
-        None => -self.t0.duration_since(arrived_at).as_secs_f64() * 1000.0,
+        None => -self.t0.duration_since(*arrived_at).as_secs_f64() * 1000.0,
       };
       waveform.push(interleaved, arrival_ms);
     } else {
@@ -585,10 +601,19 @@ impl MeterPipeline {
     let mut spectrum_results_by_key = HashMap::new();
     let mut spectrum_by_key = Vec::with_capacity(analysis_requests.spectrum.len());
     let dsp_time = SpectralDspTime::from_monotonic_seconds(now_sec);
+    let draining_file = matches!(arrival, PcmArrival::FileEnd);
     for request in &analysis_requests.spectrum {
-      let output = self
-        .shared_spectral_runtime
-        .consumer_output_at_dsp_time(&request.key, dsp_time);
+      let output = if draining_file {
+        // EOF can force a checkpoint for the last partial chunk. Reading it must not
+        // advance the envelope after the last PCM has been analyzed.
+        self
+          .shared_spectral_runtime
+          .last_consumer_output(&request.key)
+      } else {
+        self
+          .shared_spectral_runtime
+          .consumer_output_at_dsp_time(&request.key, dsp_time)
+      };
       let (result, visual) = spectrum_payload_from_shared_output(output);
       spectrum_results_by_key.insert(request.key.clone(), result);
       spectrum_by_key.push((request.key.clone(), visual));
@@ -601,7 +626,7 @@ impl MeterPipeline {
         let output_present = snapshot
           .as_ref()
           .is_some_and(|snapshot| snapshot.output_present);
-        if output_present {
+        if output_present && !draining_file {
           self
             .shared_spectral_last_dsp_time_sec
             .insert(request.key.clone(), dsp_time.as_seconds());
@@ -695,9 +720,27 @@ impl MeterPipeline {
       // A mono stream has no pair to correlate; its reading stays absent.
       None
     };
+    if self.is_file_mode() {
+      let push_timestamp_ms = self.timestamp_ms();
+      let timeline = self.file_timeline.as_mut().expect("file timeline");
+      let checkpoint_ms = if draining_file {
+        timeline.final_visual_checkpoint_due()
+      } else {
+        (!interleaved.is_empty() && timeline.visual_checkpoint_due(push_timestamp_ms))
+          .then_some(push_timestamp_ms)
+      };
+      if let Some(timestamp_ms) = checkpoint_ms {
+        self.queue_file_visual_checkpoint(
+          timestamp_ms,
+          analysis_requests,
+          primary_vectorscope_summary,
+          std::mem::take(&mut spectrum_by_key),
+        );
+      }
+    }
+
     let mut frame = self.push_pcm_f32_optional(
       interleaved,
-      analysis_requests,
       primary_vectorscope_summary,
       channel_selection,
       selected_weights,
@@ -742,40 +785,16 @@ impl MeterPipeline {
       }
     }
 
+    if self.is_file_mode() {
+      return Some(frame);
+    }
+
     let spectral_waveform_metrics = analysis_requests.spectral_waveform.then(|| {
       self
         .shared_spectral_runtime
         .spectral_waveform_metrics(self.channels.max(1) as usize)
     });
 
-    // When this frame carries a visual history tick, attach per-request-key samples so the
-    // frontend can keep request-keyed snapshot history. Only active request keys are emitted;
-    // retention of inactive keys is the frontend's responsibility (it never deletes a key ring
-    // until Clear).
-    // Build the per-key samples once from the current meter snapshots, then stamp them onto the
-    // visual history carrier. Live mode carries a single `visual_hist_tick`; file mode carries a
-    // `visual_hist_batch` whose entries share this frame's snapshot (coarse but present 鈥?same as the
-    // non-keyed `spectrum_smooth_db`). Without this, request-keyed panels (Spectrogram, and scrubbed
-    // Spectrum/Vectorscope) have no history in file mode.
-    let vectorscope_by_key: Vec<(String, VectorscopeVisualEntry)> = analysis_requests
-      .vectorscope
-      .iter()
-      .filter_map(|request| {
-        self.vectorscope_by_key.get_mut(&request.key).map(|meter| {
-          let (metrics, pairs) = meter.get_history_pairs(VS_HISTORY_POINTS);
-          (
-            request.key.clone(),
-            VectorscopeVisualEntry {
-              pairs,
-              correlation: metrics.correlation,
-              side_to_mid_db: metrics.side_to_mid_db,
-              mid_energy: metrics.mid_energy,
-              side_energy: metrics.side_energy,
-            },
-          )
-        })
-      })
-      .collect();
     // Visual rows have their own cadence, so do not duplicate the large primitive arrays for
     // ordinary live frames that carry no visual checkpoint.
     let stereo_map_by_key = if frame.visual_hist_tick.is_some() {
@@ -800,7 +819,7 @@ impl MeterPipeline {
           .spatial_frequency_bands(usize::from(self.channels));
       }
       entry.spectrum_by_key = spectrum_by_key.iter().cloned().collect();
-      entry.vectorscope_by_key = vectorscope_by_key.iter().cloned().collect();
+      entry.vectorscope_by_key = self.vectorscope_visual_rows(analysis_requests);
       entry.stereo_map_by_key = stereo_map_by_key.iter().cloned().collect();
       if let Some((dominant_frequency_hz, spectral_centroid_hz, tonality)) =
         &spectral_waveform_metrics
@@ -812,28 +831,95 @@ impl MeterPipeline {
         entry.tonality.clone_from(tonality);
       }
     }
-    if !frame.visual_hist_batch.is_empty()
-      && (!spectrum_by_key.is_empty()
-        || !vectorscope_by_key.is_empty()
-        || !stereo_map_by_key.is_empty()
-        || spectral_waveform_metrics.is_some())
-    {
-      for entry in frame.visual_hist_batch.iter_mut() {
-        entry.spectrum_by_key = spectrum_by_key.iter().cloned().collect();
-        entry.vectorscope_by_key = vectorscope_by_key.iter().cloned().collect();
-        if let Some((dominant_frequency_hz, spectral_centroid_hz, tonality)) =
-          &spectral_waveform_metrics
-        {
-          entry
-            .dominant_frequency_hz
-            .clone_from(dominant_frequency_hz);
-          entry.spectral_centroid_hz.clone_from(spectral_centroid_hz);
-          entry.tonality.clone_from(tonality);
-        }
-      }
-    }
-
     Some(frame)
+  }
+
+  fn vectorscope_visual_rows(
+    &mut self,
+    analysis_requests: &AnalysisRequests,
+  ) -> HashMap<String, VectorscopeVisualEntry> {
+    analysis_requests
+      .vectorscope
+      .iter()
+      .filter_map(|request| {
+        self.vectorscope_by_key.get_mut(&request.key).map(|meter| {
+          let (metrics, pairs) = meter.get_history_pairs(VS_HISTORY_POINTS);
+          (
+            request.key.clone(),
+            VectorscopeVisualEntry {
+              pairs,
+              correlation: metrics.correlation,
+              side_to_mid_db: metrics.side_to_mid_db,
+              mid_energy: metrics.mid_energy,
+              side_energy: metrics.side_energy,
+            },
+          )
+        })
+      })
+      .collect()
+  }
+
+  fn queue_file_visual_checkpoint(
+    &mut self,
+    timestamp_ms: u64,
+    analysis_requests: &AnalysisRequests,
+    vectorscope_summary: Option<(u16, u16, f64, f64)>,
+    spectrum_by_key: Vec<(String, SpectrumVisualEntry)>,
+  ) {
+    // Capture the rows while their media timestamp is current. Frame delivery can drain multiple
+    // checkpoints at once, depending on decode speed and the wall-clock frame throttle.
+    let waveform = self.waveform.take_visual();
+    let stereo_map_by_key = analysis_requests
+      .stereo_map
+      .iter()
+      .filter_map(|request| {
+        self
+          .shared_spectral_runtime
+          .stereo_map_output(&request.key)
+          .map(|output| {
+            (
+              request.key.clone(),
+              stereo_map_visual_from_shared_output(output),
+            )
+          })
+      })
+      .collect();
+    let vectorscope_by_key = self.vectorscope_visual_rows(analysis_requests);
+    let (dominant_frequency_hz, spectral_centroid_hz, tonality) =
+      if analysis_requests.spectral_waveform {
+        self
+          .shared_spectral_runtime
+          .spectral_waveform_metrics(usize::from(self.channels.max(1)))
+      } else {
+        Default::default()
+      };
+    let (_, _, correlation, side_to_mid_db) =
+      vectorscope_summary.unwrap_or((0, 1, f64::NEG_INFINITY, f64::NEG_INFINITY));
+    self
+      .file_timeline
+      .as_mut()
+      .expect("file timeline")
+      .queue_visual(VisualHistEntry {
+        timestamp_ms,
+        waveform_min: waveform.min,
+        waveform_max: waveform.max,
+        waveform_sub_pairs: Vec::new(),
+        spatial_bands: if analysis_requests.spatial_frequency {
+          self
+            .shared_spectral_runtime
+            .spatial_frequency_bands(usize::from(self.channels))
+        } else {
+          Vec::new()
+        },
+        dominant_frequency_hz,
+        spectral_centroid_hz,
+        tonality,
+        correlation,
+        side_to_mid_db,
+        spectrum_by_key: spectrum_by_key.into_iter().collect(),
+        vectorscope_by_key,
+        stereo_map_by_key,
+      });
   }
 
   /// File-analysis variant: sets the current media time before pushing PCM so all emitted
@@ -852,7 +938,7 @@ impl MeterPipeline {
       .file_timeline
       .as_mut()
       .expect("media-time push requires a file pipeline")
-      .begin_push(media_time_ms);
+      .begin_push(media_time_ms, !interleaved.is_empty());
     let frame = self.push_pcm_f32_with_requests(
       interleaved,
       analysis_requests,
@@ -879,11 +965,11 @@ impl MeterPipeline {
     &mut self,
     analysis_requests: &AnalysisRequests,
   ) -> Option<AudioFramePayload> {
-    self.queue_final_file_checkpoints(analysis_requests);
+    self.queue_final_file_loudness_checkpoint();
     if !self
       .file_timeline
       .as_ref()
-      .is_some_and(PipelineFileTimeline::has_pending)
+      .is_some_and(|timeline| timeline.has_pending() || timeline.needs_final_visual_checkpoint())
     {
       return None;
     }
@@ -891,12 +977,13 @@ impl MeterPipeline {
     self.last_frame_emit = instant_ago(Duration::from_millis(FRAME_EMIT_MS as u64 + 1));
     // Push empty PCM through the normal path; DSP state is unchanged (no samples), so each meter's
     // last_output is retained, and the frame assembly code drains both batch queues into the payload.
-    self.push_pcm_f32_with_requests(
+    self.process_pcm(
       &[],
       analysis_requests,
       self.last_channel_selection.clone(),
       self.last_dialogue_gating,
       self.last_dialogue_vad_engine,
+      PcmArrival::FileEnd,
     )
   }
 
@@ -909,7 +996,7 @@ impl MeterPipeline {
     }
   }
 
-  fn queue_final_file_checkpoints(&mut self, analysis_requests: &AnalysisRequests) {
+  fn queue_final_file_loudness_checkpoint(&mut self) {
     // A file rarely ends on a 100 ms boundary; windows ending in its last partial block are
     // complete windows and count toward the maxima, and its samples toward True Peak Max, as they
     // do in `SummaryMeter::finish`.
@@ -922,7 +1009,6 @@ impl MeterPipeline {
       return;
     };
     let final_loudness_timestamp = timeline.final_loudness_checkpoint_due();
-    let final_visual_timestamp = timeline.final_visual_checkpoint_due();
 
     if let (Some(timestamp_ms), Some(lb)) = (final_loudness_timestamp, self.last_loudness.as_ref())
     {
@@ -945,43 +1031,12 @@ impl MeterPipeline {
         waveform: self.waveform.take_history(),
       });
     }
-
-    if let Some(timestamp_ms) = final_visual_timestamp {
-      let stereo_map_by_key = analysis_requests
-        .stereo_map
-        .iter()
-        .filter_map(|request| {
-          self
-            .shared_spectral_runtime
-            .stereo_map_output(&request.key)
-            .map(|output| {
-              (
-                request.key.clone(),
-                stereo_map_visual_from_shared_output(output),
-              )
-            })
-        })
-        .collect();
-      timeline.queue_visual(PendingFileVisualCheckpoint {
-        timestamp_ms,
-        waveform: self.waveform.take_visual(),
-        spatial_bands: if analysis_requests.spatial_frequency {
-          self
-            .shared_spectral_runtime
-            .spatial_frequency_bands(usize::from(self.channels))
-        } else {
-          Vec::new()
-        },
-        stereo_map_by_key,
-      });
-    }
   }
 
   #[allow(clippy::too_many_arguments)]
   fn push_pcm_f32_optional(
     &mut self,
     interleaved: &[f32],
-    analysis_requests: &AnalysisRequests,
     vectorscope_summary: Option<(u16, u16, f64, f64)>,
     channel_selection: Option<ChannelSelection>,
     selected_weights: Option<Vec<f64>>,
@@ -1056,52 +1111,6 @@ impl MeterPipeline {
       self.sample_peak_max_r = self.sample_peak_max_r.max(sr);
     }
     fold_sample_peak_abs_per_channel_interleaved(interleaved, &mut self.frame_peak_abs);
-
-    // In file mode, queue visual ticks instead of emitting them inline. Gate by MEDIA time, not wall
-    // clock (offline decode runs far faster than real time; see apply_loudness_block). The batch is
-    // drained when the frame throttle allows a frame to be emitted.
-    if self.is_file_mode() {
-      let ts = self.timestamp_ms();
-      let checkpoint_due = self
-        .file_timeline
-        .as_mut()
-        .expect("file timeline")
-        .visual_checkpoint_due(ts);
-      if checkpoint_due {
-        let waveform = self.waveform.take_visual();
-        let stereo_map_by_key = analysis_requests
-          .stereo_map
-          .iter()
-          .filter_map(|request| {
-            self
-              .shared_spectral_runtime
-              .stereo_map_output(&request.key)
-              .map(|output| {
-                (
-                  request.key.clone(),
-                  stereo_map_visual_from_shared_output(output),
-                )
-              })
-          })
-          .collect();
-        self
-          .file_timeline
-          .as_mut()
-          .expect("file timeline")
-          .queue_visual(PendingFileVisualCheckpoint {
-            timestamp_ms: ts,
-            waveform,
-            spatial_bands: if analysis_requests.spatial_frequency {
-              self
-                .shared_spectral_runtime
-                .spatial_frequency_bands(usize::from(self.channels))
-            } else {
-              Vec::new()
-            },
-            stereo_map_by_key,
-          });
-      }
-    }
 
     // In file mode, pending_loudness_hist is never set (ticks go to the file timeline),
     // so force_frame is always false. The wall-clock throttle governs emit cadence.
@@ -1290,32 +1299,7 @@ impl MeterPipeline {
           });
         }
 
-        let visual_corr = vectorscope_summary
-          .map(|(_, _, correlation, _)| correlation)
-          .unwrap_or(f64::NEG_INFINITY);
-        let visual_side_to_mid_db = vectorscope_summary
-          .map(|(_, _, _, side_to_mid_db)| side_to_mid_db)
-          .unwrap_or(f64::NEG_INFINITY);
-        let mut visual_batch = Vec::new();
-        for checkpoint in pending_visual {
-          visual_batch.push(VisualHistEntry {
-            timestamp_ms: checkpoint.timestamp_ms,
-            waveform_min: checkpoint.waveform.min,
-            waveform_max: checkpoint.waveform.max,
-            waveform_sub_pairs: Vec::new(),
-            spatial_bands: checkpoint.spatial_bands,
-            dominant_frequency_hz: Vec::new(),
-            spectral_centroid_hz: Vec::new(),
-            tonality: Vec::new(),
-            correlation: visual_corr,
-            side_to_mid_db: visual_side_to_mid_db,
-            spectrum_by_key: HashMap::new(),
-            vectorscope_by_key: HashMap::new(),
-            stereo_map_by_key: checkpoint.stereo_map_by_key,
-          });
-        }
-
-        (loudness_batch, visual_batch)
+        (loudness_batch, pending_visual)
       } else {
         (Vec::new(), Vec::new())
       };
@@ -1540,7 +1524,7 @@ impl MeterPipeline {
       .file_timeline
       .as_mut()
       .expect("test media time requires a file pipeline")
-      .begin_push(media_time_ms);
+      .begin_push(media_time_ms, false);
   }
 
   pub(crate) fn shared_runtime_file_attempts_for_test(&self, key: &str) -> Vec<(u64, bool)> {
@@ -3918,7 +3902,7 @@ mod tests {
   fn file_visual_batch_matches_legacy_rows_timestamps_and_cadence() {
     use crate::dsp::spectrum_bank::FFT_BIG;
     use crate::dsp::{OctaveSmoothing, SpectrumMeter};
-    use crate::ipc::types::SpectrumAnalysisChannel;
+    use crate::ipc::types::{SpectrumAnalysisChannel, VectorscopeAnalysisRequest};
 
     let request = spectrum_request(
       "direct",
@@ -3929,18 +3913,25 @@ mod tests {
       spatial_frequency: false,
       spectral_waveform: false,
       spectrum: vec![request.clone()],
-      vectorscope: vec![],
+      vectorscope: vec![VectorscopeAnalysisRequest {
+        key: "vector".to_string(),
+        x: 0,
+        y: 1,
+      }],
       stereo_map: Vec::new(),
     };
     let chunk_frames = FFT_BIG / 4;
     let mut pipeline = MeterPipeline::new_for_file(48_000, 2);
     let mut legacy = SpectrumMeter::new(48_000.0);
     legacy.set_display_controls(50.0, OctaveSmoothing::OneSixth);
-    let mut timestamps = Vec::new();
+    let mut expected_spectrum = Vec::new();
     let mut clock = 0_u64;
 
     for chunk_index in 1..=6_u64 {
-      let pcm = deterministic_stereo(chunk_frames, clock);
+      let mut pcm = deterministic_stereo(chunk_frames, clock);
+      // Keep each chunk's first pair distinct and exactly representable.
+      pcm[0] = chunk_index as f32 / 8.0;
+      pcm[1] = -pcm[0];
       clock += chunk_frames as u64;
       let now_sec = chunk_index as f64 * 0.1;
       legacy.push_pair(
@@ -3951,9 +3942,10 @@ mod tests {
         SpectrumView::Combined,
       );
       let (_, legacy_visual) = legacy_payload_from_meter(&legacy);
+      expected_spectrum.push(legacy_visual);
       pipeline.set_dsp_time_for_test(SpectralDspTime::from_monotonic_seconds(now_sec));
-      pipeline.last_frame_emit = instant_ago(Duration::from_millis(FRAME_EMIT_MS as u64 + 1));
-      let frame = pipeline
+      pipeline.last_frame_emit = Instant::now() + Duration::from_secs(60);
+      assert!(pipeline
         .push_pcm_f32_with_requests_at_media_time(
           &pcm,
           &requests,
@@ -3962,19 +3954,56 @@ mod tests {
           VadEngineKind::default(),
           chunk_index * 100,
         )
-        .expect("forced file frame");
-      for entry in &frame.visual_hist_batch {
-        timestamps.push(entry.timestamp_ms);
-        assert_visual_matches_legacy(
-          &entry.spectrum_by_key["direct"],
-          &legacy_visual,
-          0.0,
-          "file direct visual",
-        );
-      }
+        .is_none());
     }
 
-    assert_eq!(timestamps, vec![100, 200, 300, 400, 500, 600]);
+    let flush = pipeline
+      .flush_file_batch(&requests)
+      .expect("buffered file checkpoints");
+    let batch = flush.visual_hist_batch;
+    assert_eq!(batch.len(), 6);
+    for (index, (entry, expected)) in batch.iter().zip(&expected_spectrum).enumerate() {
+      assert_eq!(entry.timestamp_ms, (index as u64 + 1) * 100);
+      assert_visual_matches_legacy(
+        &entry.spectrum_by_key["direct"],
+        expected,
+        0.0,
+        "file visual",
+      );
+      let first = (index + 1) as f32 / 8.0;
+      assert_eq!(
+        &entry.vectorscope_by_key["vector"].pairs[..2],
+        &[first, -first]
+      );
+    }
+    assert!(pipeline.flush_file_batch(&requests).is_none());
+
+    // A 20 ms tail is below the normal visual checkpoint interval.
+    pipeline.set_dsp_time_for_test(SpectralDspTime::from_monotonic_seconds(0.62));
+    pipeline.last_frame_emit = instant_ago(Duration::from_millis(FRAME_EMIT_MS as u64 + 1));
+    let partial = pipeline
+      .push_pcm_f32_with_requests_at_media_time(
+        &vec![0.0; 960 * 2],
+        &requests,
+        None,
+        false,
+        VadEngineKind::default(),
+        620,
+      )
+      .expect("forced frame for last PCM");
+    assert!(partial.visual_hist_batch.is_empty());
+    let last_spectrum = &partial.spectrum_results_by_key["direct"].smooth_db;
+    assert!(!last_spectrum.is_empty());
+
+    pipeline.set_dsp_time_for_test(SpectralDspTime::from_monotonic_seconds(1.62));
+    let flush = pipeline
+      .flush_file_batch(&requests)
+      .expect("final partial checkpoint");
+    assert_eq!(flush.visual_hist_batch.len(), 1);
+    let entry = &flush.visual_hist_batch[0];
+    assert_eq!(entry.timestamp_ms, 620);
+    assert_eq!(&entry.spectrum_by_key["direct"].smooth_db, last_spectrum);
+    assert!(pipeline.flush_file_batch(&requests).is_none());
   }
 
   #[test]

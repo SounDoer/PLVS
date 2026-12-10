@@ -28,9 +28,11 @@ impl<LoudnessCheckpoint, VisualCheckpoint> FileTimeline<LoudnessCheckpoint, Visu
     }
   }
 
-  pub(super) fn begin_push(&mut self, media_time_ms: u64) {
+  pub(super) fn begin_push(&mut self, media_time_ms: u64, has_samples: bool) {
     self.current_media_time_ms = Some(media_time_ms);
-    self.last_media_time_ms = Some(media_time_ms);
+    if has_samples {
+      self.last_media_time_ms = Some(media_time_ms);
+    }
   }
 
   pub(super) fn end_push(&mut self) {
@@ -63,6 +65,10 @@ impl<LoudnessCheckpoint, VisualCheckpoint> FileTimeline<LoudnessCheckpoint, Visu
       self.last_loudness_observation_ms,
       &mut self.last_loudness_checkpoint_ms,
     )
+  }
+
+  pub(super) fn needs_final_visual_checkpoint(&self) -> bool {
+    self.last_media_time_ms.is_some() && self.last_visual_checkpoint_ms != self.last_media_time_ms
   }
 
   pub(super) fn final_visual_checkpoint_due(&mut self) -> Option<u64> {
@@ -140,7 +146,7 @@ mod tests {
   #[test]
   fn last_media_time_survives_until_reset() {
     let mut timeline = FileTimeline::<(), ()>::new(100, 40);
-    timeline.begin_push(1_250);
+    timeline.begin_push(1_250, true);
     assert_eq!(timeline.timestamp_ms(), Some(1_250));
     timeline.end_push();
     assert_eq!(timeline.timestamp_ms(), Some(1_250));
@@ -165,7 +171,7 @@ mod tests {
     let mut timeline = FileTimeline::<(), ()>::new(1_000, 1_000);
     assert!(timeline.loudness_checkpoint_due(1_000));
     assert!(!timeline.loudness_checkpoint_due(1_900));
-    timeline.begin_push(2_000);
+    timeline.begin_push(2_000, true);
     timeline.end_push();
 
     assert_eq!(timeline.final_loudness_checkpoint_due(), Some(1_900));

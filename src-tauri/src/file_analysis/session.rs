@@ -1090,7 +1090,7 @@ mod tests {
       SpectrumChannelSel::Pair(0, 1),
       SpectrumView::Combined,
     );
-    let _ = pipeline.push_pcm_f32_with_requests_at_media_time(
+    let frame = pipeline.push_pcm_f32_with_requests_at_media_time(
       &[],
       &requests,
       None,
@@ -1098,6 +1098,8 @@ mod tests {
       VadEngineKind::default(),
       9_000,
     );
+    assert!(frame.is_none_or(|frame| frame.visual_hist_batch.is_empty()));
+    assert!(pipeline.flush_file_batch(&requests).is_none());
     let after_dsp_advance = pipeline
       .shared_runtime_cached_snapshot_for_test(&request_key)
       .expect("shared output after DSP time advance");

@@ -51,6 +51,75 @@ function countingVisualView(rows) {
 }
 
 describe("useSnapshot", () => {
+  it.each([100, 300])("selects the nearest File checkpoint at %i ms cadence", (cadenceMs) => {
+    const intake = new FrameIntake();
+    for (let index = 0; index < 3; index += 1) {
+      const timestampMs = 1000 + index * cadenceMs;
+      intake.pushHistRow({ timestampMs }, 8);
+      intake.pushVisualHistRow(
+        {
+          timestampMs,
+          waveformMin: [-0.5],
+          waveformMax: [0.5],
+          ...(index === 1
+            ? {}
+            : {
+                spectrumByKey: { spectrum: { bandCentersHz: [1000], smoothDb: [-30 + index] } },
+                vectorscopeByKey: { vector: { pairs: [0.5, 0.25] } },
+              }),
+        },
+        8,
+        48000
+      );
+    }
+    const props = { selectedOffset: (cadenceMs / 2 - 5) / 1000, sampleSec: 0.1, intake, audio: {} };
+    const { result, rerender } = renderHook((current) => useSnapshot(current), {
+      initialProps: { ...props, isFile: true },
+    });
+    expect(result.current.resolveSpectrumSnapshotForKey("spectrum").data.dbList[0]).toBe(-28);
+    expect(result.current.resolveVectorscopeSnapshotForKey("vector").pairs[0]).toBeCloseTo(0.5);
+
+    rerender({ ...props, isFile: true, selectedOffset: (cadenceMs / 2 + 5) / 1000 });
+    expect(result.current.resolveSpectrumSnapshotForKey("spectrum").missing).toBe(true);
+    expect(result.current.resolveVectorscopeSnapshotForKey("vector").missing).toBe(true);
+
+    rerender({ ...props, isFile: false });
+    expect(result.current.resolveSpectrumSnapshotForKey("spectrum").missing).toBe(true);
+    expect(result.current.resolveVectorscopeSnapshotForKey("vector").missing).toBe(true);
+  });
+
+  it("shows the final partial File checkpoint at the end of the timeline", () => {
+    const intake = new FrameIntake();
+    intake.pushHistRow({ timestampMs: 2000 }, 8);
+    for (const [timestampMs, db] of [
+      [2000, -24],
+      [2050, -12],
+    ]) {
+      intake.pushVisualHistRow(
+        {
+          timestampMs,
+          spectrumByKey: { spectrum: { bandCentersHz: [1000], smoothDb: [db] } },
+        },
+        8,
+        48000
+      );
+    }
+    const props = { selectedOffset: 0, sampleSec: 0.1, intake, audio: {} };
+    const { result, rerender } = renderHook((current) => useSnapshot(current), {
+      initialProps: { ...props, isFile: true },
+    });
+    expect(result.current.resolveSpectrumSnapshotForKey("spectrum").data.dbList[0]).toBe(-12);
+
+    rerender({ ...props, isFile: true, selectedOffset: 0.01 });
+    expect(result.current.resolveSpectrumSnapshotForKey("spectrum").data.dbList[0]).toBe(-24);
+
+    rerender({ ...props, isFile: true });
+    expect(result.current.resolveSpectrumSnapshotForKey("spectrum").data.dbList[0]).toBe(-12);
+
+    rerender({ ...props, isFile: false });
+    expect(result.current.resolveSpectrumSnapshotForKey("spectrum").data.dbList[0]).toBe(-24);
+  });
+
   it.each(["exit snapshot", "change source"])(
     "releases retired views still referenced by the UI when you %s",
     (operation) => {
