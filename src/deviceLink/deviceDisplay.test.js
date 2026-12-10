@@ -8,6 +8,33 @@ import {
 } from "./deviceDisplay.js";
 
 describe("displayFromHello", () => {
+  it("uses the extra chart inset only for Spectrum and horizontal Loudness", () => {
+    const display = displayFromHello({
+      insets: { chart: [28, 4, 8, 22], chartWithTopInset: [28, 8, 8, 22] },
+      insetsBare: {
+        chart: [8, 4, 8, 4],
+        chartWithTopInset: [8, 8, 8, 4],
+        meterVertical: [8, 8, 8, 4],
+        meterHorizontal: [8, 4, 8, 4],
+      },
+    });
+    const size = { width: 300, height: 200 };
+    expect(deviceChartPlot(size, display, "spectrum")).toEqual({ width: 264, height: 170 });
+    expect(deviceChartPlot(size, display, "waveform")).toEqual({ width: 264, height: 174 });
+    expect(deviceChartPlot(size, display, "loudness", { orientation: "right-to-left" })).toEqual({
+      width: 264,
+      height: 170,
+    });
+    expect(deviceTimeExtent("loudness", { orientation: "bottom-to-top" }, size, display)).toBe(174);
+    expect(deviceChartPlot(size, displayWithAxes(display, false), "spectrum")).toEqual({
+      width: 284,
+      height: 188,
+    });
+    expect(deviceChartPlot(size, DEFAULT_DISPLAY, "spectrum")).toEqual(
+      deviceChartPlot(size, DEFAULT_DISPLAY)
+    );
+  });
+
   it("takes what the display reports", () => {
     const display = displayFromHello({
       maxPanels: 16,

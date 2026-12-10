@@ -135,7 +135,9 @@ panels, 16 nodes and 4 children per split.
 Keys 12 to 19 are the geometry, link budget and module limits PLVS prepares content for
 (`src/deviceLink/deviceDisplay.js`, `link.rs`). Insets are keyed `chart` (Loudness, Spectrum, Stereo
 Map, Spectrogram and Waveform), `meterVertical` and `meterHorizontal` (the Level Meter by its bars'
-direction; PLVS uses only the insets along the bars). Firmware that omits any of these is taken to
+direction; PLVS uses only the insets along the bars). The optional `chartWithTopInset` in either
+inset map applies to Spectrum and horizontal Loudness. Otherwise these panels use `chart`.
+Firmware that omits the base insets is taken to
 have the values shown, except that `modulePanels` then limits nothing and older firmware's insets
 were `[40, 34, 12, 22]`, `[40, 34, 12, 28]` and `[36, 34, 12, 24]` (a title above the plot). PLVS
 sizes content with `insetsBare` in place of `insets` while it sends `axes` false. A module's panels beyond

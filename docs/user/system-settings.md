@@ -640,6 +640,9 @@ window layout, scaled to the screen's proportions, along with its transport, Sna
 the screen reports its own size, so the same layout fits any screen. The screen shows no panel
 headers, and it follows the Workbench's **Hide Axes & Labels** in Views.
 
+On the P4, chart axes use the desktop's Default interface size spacing. The label column stays
+fixed as the range changes, and the board measures available room at its own panel size.
+
 Horizontal **Level Meter** uses the Workbench's horizontal tick spacing where the display has
 room. Level Meter's Peak and RMS modes and Stereo Map's dB modes give the `0` label priority
 over a nearby range end. Stereo Map's Position and Correlation show their scale labels as a group

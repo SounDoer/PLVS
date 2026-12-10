@@ -27,11 +27,16 @@ const HORIZONTAL_LABEL_GAP = 6;
  * The plot of a chart panel, in display pixels.
  * @param {{ width: number, height: number }} size the panel's frame on the display
  * @param {Pick<DeviceDisplay, "insets">} [display]
+ * @param {string} [moduleId]
+ * @param {Record<string, any>} [controls]
  */
-export function deviceChartPlot(size, display = DEFAULT_DISPLAY) {
+export function deviceChartPlot(size, display = DEFAULT_DISPLAY, moduleId, controls = {}) {
+  const topInset =
+    moduleId === "spectrum" || (moduleId === "loudness" && !verticalTime(moduleId, controls));
+  const insets = (topInset && display.insets.chartWithTopInset) || display.insets.chart;
   return {
-    width: size.width - insetWidth(display.insets.chart),
-    height: size.height - insetHeight(display.insets.chart),
+    width: size.width - insetWidth(insets),
+    height: size.height - insetHeight(insets),
   };
 }
 
@@ -55,7 +60,7 @@ function verticalTime(moduleId, controls) {
  */
 export function deviceTimeExtent(moduleId, controls, size, display = DEFAULT_DISPLAY) {
   if (!size) return undefined;
-  const plot = deviceChartPlot(size, display);
+  const plot = deviceChartPlot(size, display, moduleId, controls);
   return verticalTime(moduleId, controls) ? plot.height : plot.width;
 }
 
@@ -181,7 +186,7 @@ export function deviceAxisTicks(
   display = DEFAULT_DISPLAY
 ) {
   if (!size) return {};
-  const { width: plotW, height: plotH } = deviceChartPlot(size, display);
+  const { width: plotW, height: plotH } = deviceChartPlot(size, display, moduleId, controls);
   const range = controls.range;
   const freq = controls.freqRange;
   // The desktop's ticks, thinned only where they would collide here; else chosen for this length.

@@ -751,7 +751,7 @@ export function DeviceLinkBridge() {
         spectrumResultsByKey: now.displayAudio?.spectrumResultsByKey,
         holds: spectrumHoldsRef.current,
         peaks: spectrumPeaksRef.current,
-        plot: deviceChartPlot(size, displayRef.current),
+        plot: deviceChartPlot(size, displayRef.current, moduleId),
         resolveSnapshot: now.resolveSpectrumSnapshot,
         trackOnly: !sending,
       });

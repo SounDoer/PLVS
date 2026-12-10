@@ -7,7 +7,7 @@
 
 /**
  * @typedef {[number, number, number, number]} Insets left, top, right, bottom
- * @typedef {{ chart: Insets, meterVertical: Insets, meterHorizontal: Insets }} PanelInsets
+ * @typedef {{ chart: Insets, chartWithTopInset?: Insets, meterVertical: Insets, meterHorizontal: Insets }} PanelInsets
  * @typedef {{
  *   limits: { maxPanels: number, maxNodes: number, maxChildren: number, maxChannels: number },
  *   body: { width: number, height: number },
@@ -64,6 +64,8 @@ export function displayFromHello(hello) {
   const body = size(hello?.body);
   const label = size(hello?.label);
   const inset = (key) => insets(hello?.insets?.[key]) ?? base.insets[key];
+  const chartWithTopInset = insets(hello?.insets?.chartWithTopInset);
+  const bareWithTopInset = insets(hello?.insetsBare?.chartWithTopInset);
   const bare = ["chart", "meterVertical", "meterHorizontal"].map((key) =>
     insets(hello?.insetsBare?.[key])
   );
@@ -78,11 +80,17 @@ export function displayFromHello(hello) {
     gap: Number.isInteger(hello?.gap) && hello.gap >= 0 ? hello.gap : base.gap,
     insets: {
       chart: inset("chart"),
+      ...(chartWithTopInset ? { chartWithTopInset } : {}),
       meterVertical: inset("meterVertical"),
       meterHorizontal: inset("meterHorizontal"),
     },
     insetsBare: bare.every(Boolean)
-      ? { chart: bare[0], meterVertical: bare[1], meterHorizontal: bare[2] }
+      ? {
+          chart: bare[0],
+          ...(bareWithTopInset ? { chartWithTopInset: bareWithTopInset } : {}),
+          meterVertical: bare[1],
+          meterHorizontal: bare[2],
+        }
       : null,
     label: label ? { charWidth: label[0], lineHeight: label[1] } : base.label,
     modulePanels: counts(hello?.modulePanels, base.modulePanels),
