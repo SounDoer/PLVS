@@ -193,7 +193,7 @@ export function ModulesPopoverContent({ resetConfirmation, onClose } = {}) {
           const divider =
             parseFloat(getComputedStyle(document.documentElement).fontSize) *
             UI_PREFERENCES.layout.shell.gapRem.base;
-          addPanel(id, width > 0 ? width - divider : undefined);
+          addPanel(id, width > 0 ? width - divider : undefined, divider);
         }}
         onBack={() => setAdding(false)}
       />

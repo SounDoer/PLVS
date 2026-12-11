@@ -90,6 +90,15 @@ function getPinnedPanelIdsInNode(node, pinnedPanelsById, dimension) {
   );
 }
 
+// Horizontal siblings consume width side by side. Stacked slots and tabs share a width.
+function pinnedLayoutWidth(node, pins, dividerWidth) {
+  if (!node) return 0;
+  if (node.type === "leaf") return Math.max(0, ...node.tabs.map((id) => pins[id]?.width ?? 0));
+  const widths = node.children.map((child) => pinnedLayoutWidth(child, pins, dividerWidth));
+  if (node.direction === "v") return Math.max(0, ...widths);
+  return widths.reduce((sum, width) => sum + width, 0) + (widths.length - 1) * dividerWidth;
+}
+
 function getPinnedSizeInNode(node, pinnedPanelsById, dimension) {
   const ids = getPinnedPanelIdsInNode(node, pinnedPanelsById, dimension);
   const sizes = ids
@@ -210,13 +219,14 @@ function blockedEdge(state, drop) {
   return node?.tabs?.find((id) => state.pinnedPanelsById?.[id]);
 }
 
-function placementBlocked(state, ids, title, verb, moduleId = null) {
+function placementBlocked(state, ids, title, verb, moduleId = null, bounds = undefined) {
   const names = ids.map((id) => resolvePanelDisplayName(state, id)).join(", ");
   return {
     ...state,
     placementNotice: {
       ids,
       moduleId,
+      bounds,
       text: `${title} Not ${verb} · ${names} Pinned`,
       details: moduleId
         ? `Unpin ${names} to make room for ${title} on the right.`
@@ -298,26 +308,45 @@ function reduceWorkspace(state, action) {
         { ...state, pinnedPanelsById: pins, placementNotice: null },
         {
           type: "ADD_PANEL",
-          payload: { moduleId: pending.moduleId },
+          payload: { moduleId: pending.moduleId, ...pending.bounds },
         }
       );
     }
     case "ADD_PANEL": {
-      const { moduleId, availableWidth } = action.payload;
-      const blockers = getPinnedPanelIdsInNode(state.tree, state.pinnedPanelsById, "width").filter(
-        (id) =>
-          availableWidth - state.pinnedPanelsById[id].width < MODULE_CATALOG[moduleId].minWidth
-      );
-      if (blockers.length)
-        return placementBlocked(state, blockers, MODULE_CATALOG[moduleId].title, "Added", moduleId);
+      const { moduleId, availableWidth, dividerWidth = 0 } = action.payload;
+      const pins = state.pinnedPanelsById ?? {};
+      let share = NEW_PANEL_SPLIT_SIZE;
+      if (availableWidth > 0 && Object.keys(pins).length) {
+        const room = availableWidth - pinnedLayoutWidth(state.tree, pins, dividerWidth);
+        if (room < MODULE_CATALOG[moduleId].minWidth) {
+          const remaining = { ...pins };
+          const blockers = [];
+          for (const id of Object.keys(pins).sort((a, b) => pins[b].width - pins[a].width)) {
+            blockers.push(id);
+            delete remaining[id];
+            if (
+              availableWidth - pinnedLayoutWidth(state.tree, remaining, dividerWidth) >=
+              MODULE_CATALOG[moduleId].minWidth
+            )
+              break;
+          }
+          return placementBlocked(
+            state,
+            blockers,
+            MODULE_CATALOG[moduleId].title,
+            "Added",
+            moduleId,
+            { availableWidth, dividerWidth }
+          );
+        }
+        share = Math.min(share, room / availableWidth);
+      }
       const panel = createPanel(moduleId, state.panelsById);
       /** @type {LeafNode} */
       const newLeaf = { type: "leaf", tabs: [panel.id], activeTab: panel.id };
       return {
         ...state,
-        tree: state.tree
-          ? insertLeaf(state.tree, [], "right", newLeaf, 0, NEW_PANEL_SPLIT_SIZE)
-          : newLeaf,
+        tree: state.tree ? insertLeaf(state.tree, [], "right", newLeaf, 0, share) : newLeaf,
         fullscreenId: null,
         panelsById: { ...state.panelsById, [panel.id]: panel },
         panelOrder: [...state.panelOrder, panel.id],
@@ -574,8 +603,8 @@ export function bindWorkspaceActions(dispatch) {
     setTree: (tree) => dispatch({ type: "SET_TREE", payload: { tree } }),
     moveTab: (sourceId, drop) => dispatch({ type: "MOVE_TAB", payload: { sourceId, drop } }),
     setActiveTab: (path, tabId) => dispatch({ type: "SET_ACTIVE_TAB", payload: { path, tabId } }),
-    addPanel: (moduleId, availableWidth = undefined) =>
-      dispatch({ type: "ADD_PANEL", payload: { moduleId, availableWidth } }),
+    addPanel: (moduleId, availableWidth = undefined, dividerWidth = 0) =>
+      dispatch({ type: "ADD_PANEL", payload: { moduleId, availableWidth, dividerWidth } }),
     confirmPinnedAdd: (notice) => dispatch({ type: "CONFIRM_PINNED_ADD", payload: { notice } }),
     dismissPlacementNotice: () => dispatch({ type: "DISMISS_PLACEMENT_NOTICE" }),
     addPanelAt: (moduleId, drop) => dispatch({ type: "ADD_PANEL_AT", payload: { moduleId, drop } }),

@@ -572,6 +572,22 @@ describe("ADD_PANEL_AT", () => {
     }
   });
 
+  it("budgets adjacent pins and the divider before adding on the right", () => {
+    const s = stateWithoutStereoMap(split("h", [leaf(["spectrum"]), leaf(["stats"])]), {
+      pinnedPanelsById: {
+        spectrum: { width: 600, height: 200 },
+        stats: { width: 360, height: 200 },
+      },
+    });
+    const add = (availableWidth) =>
+      workspaceReducer(s, {
+        type: "ADD_PANEL",
+        payload: { moduleId: "waveform", availableWidth, dividerWidth: 4 },
+      });
+    expect(add(995).placementNotice.ids).toEqual(["spectrum"]);
+    expect(/** @type {AnyTreeNode} */ (add(996).tree).sizes[1]).toBeCloseTo(32 / 996);
+  });
+
   it("offers to release a full-width pin and adds exactly once on confirmation", () => {
     const s = stateWithoutStereoMap(leaf(["spectrum"]), {
       pinnedPanelsById: { spectrum: { width: 600, height: 300 } },
