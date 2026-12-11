@@ -518,6 +518,82 @@ describe("ADD_PANEL_AT", () => {
     expect(/** @type {AnyTreeNode} */ (next.tree).children[1].tabs).toEqual(["stereo-map"]);
   });
 
+  it.each(["resized", "pinned", "unpinned"])(
+    "divides only the target slot after its neighbor is %s",
+    (mode) => {
+      const neighbor = leaf(["levelMeter"]);
+      const target = leaf(["loudness"]);
+      let current = stateWithoutStereoMap(split("h", [neighbor, target], [0.6, 0.4]));
+      const children = [
+        { childIdx: 0, sizePx: 600 },
+        { childIdx: 1, sizePx: 400 },
+      ];
+      const togglePin = (size, mode) =>
+        workspaceReducer(current, {
+          type: "SET_PANEL_PINNED",
+          payload: {
+            id: "levelMeter",
+            size,
+            splitSnapshots: [{ path: [], childIdx: 0, mode, children }],
+          },
+        });
+      if (mode !== "resized") current = togglePin({ width: 600, height: 400 }, "pin");
+      if (mode === "unpinned") current = togglePin(null, "unpin");
+
+      const next = workspaceReducer(current, {
+        type: "ADD_PANEL_AT",
+        payload: { moduleId: "stereo-map", drop: { targetPath: [1], zone: "right" } },
+      });
+      expect(next.tree).toEqual(
+        split("h", [neighbor, split("h", [target, leaf(["stereo-map"])])], current.tree.sizes)
+      );
+      expect(next.pinnedPanelsById).toEqual(current.pinnedPanelsById);
+    }
+  );
+
+  it("keeps a pinned slot intact on edge drops and accepts tabs", () => {
+    const s = stateWithoutStereoMap(split("h", [leaf(["stats"]), leaf(["spectrum", "loudness"])]), {
+      pinnedPanelsById: { loudness: { width: 200, height: 100 } },
+    });
+    for (const action of [
+      { type: "ADD_PANEL_AT", payload: { moduleId: "stereo-map" } },
+      { type: "MOVE_TAB", payload: { sourceId: "stats" } },
+    ]) {
+      const drop = (zone) =>
+        workspaceReducer(s, {
+          ...action,
+          payload: { ...action.payload, drop: { targetPath: [1], zone } },
+        });
+      const blocked = drop("right");
+      expect(blocked.tree).toBe(s.tree);
+      expect(blocked.panelOrder).toBe(s.panelOrder);
+      expect(blocked.placementNotice.ids).toEqual(["loudness"]);
+      expect(drop("tabs").tree).not.toBe(s.tree);
+    }
+  });
+
+  it("offers to release a full-width pin and adds exactly once on confirmation", () => {
+    const s = stateWithoutStereoMap(leaf(["spectrum"]), {
+      pinnedPanelsById: { spectrum: { width: 600, height: 300 } },
+    });
+    const add = (width) =>
+      workspaceReducer(s, {
+        type: "ADD_PANEL",
+        payload: { moduleId: "stereo-map", availableWidth: width },
+      });
+    expect(add(632).placementNotice).toBeFalsy();
+    const blocked = add(631);
+    expect(blocked.tree).toBe(s.tree);
+    expect(blocked.pinnedPanelsById).toBe(s.pinnedPanelsById);
+    const confirm = { type: "CONFIRM_PINNED_ADD", payload: { notice: blocked.placementNotice } };
+    const dismissed = workspaceReducer(blocked, { type: "DISMISS_PLACEMENT_NOTICE" });
+    expect(workspaceReducer(dismissed, confirm)).toBe(dismissed);
+    const next = workspaceReducer(blocked, confirm);
+    expect(/** @type {AnyTreeNode} */ (next.tree).sizes).toEqual([null, 0.3]);
+    expect(next.pinnedPanelsById).toEqual({});
+    expect(workspaceReducer(next, confirm)).toBe(next);
+  });
+
   it("places the new panel above a nested target leaf without disturbing its siblings", () => {
     const root = split("h", [leaf(["levelMeter"]), leaf(["loudness"])]);
     const s = stateWithoutStereoMap(root);

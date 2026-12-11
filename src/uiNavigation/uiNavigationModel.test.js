@@ -296,6 +296,9 @@ describe("Status projection", () => {
       audioDrop: { chunks: 1, since: 0 },
       mixCapture: { unavailable: ["Player"], total: 2, incomplete: false },
     });
+    expect(
+      projectUiStatus([{ id: "panel-placement", kind: "warning", action: "unpin-add" }])
+    ).toEqual([{ id: "panel-placement", kind: "warning" }]);
     expect(projectUiStatus(items)).toEqual([
       expect.objectContaining({ id: "audio-drop", kind: "warning" }),
       { id: "mix-capture", kind: "warning" },

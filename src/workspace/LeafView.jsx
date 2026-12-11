@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { PANEL_SURFACE_CLASS } from "@/components/ui/surfaceStyles.js";
+import { PANEL_SURFACE_CLASS, POPOVER_SURFACE_CLASS } from "@/components/ui/surfaceStyles.js";
 import {
   PANEL_HEADER_ACTION_BUTTON,
   PANEL_HEADER_ACTIONS,
@@ -132,7 +132,7 @@ function DropHint({ Icon, label, panelTitle, className }) {
   );
 }
 
-function DropPlacementPreview({ zone, panelTitle }) {
+function DropPlacementPreview({ zone, panelTitle, pinned }) {
   const presentation = DROP_ZONE_PRESENTATION[zone];
   if (!presentation) return null;
   const { Icon, label } = presentation;
@@ -145,17 +145,23 @@ function DropPlacementPreview({ zone, panelTitle }) {
 
   return (
     <div
-      data-drop-preview
+      data-drop-preview={pinned ? undefined : true}
+      data-drop-blocked={pinned || undefined}
       data-drop-zone={zone}
       className={cn(
         "pointer-events-none absolute z-20 flex items-center justify-center",
         placementClass
       )}
       style={{
-        backgroundColor: "color-mix(in srgb, var(--primary) 10%, transparent)",
+        backgroundColor: pinned ? undefined : "color-mix(in srgb, var(--primary) 10%, transparent)",
       }}
     >
-      <DropHint Icon={Icon} label={label} panelTitle={panelTitle} />
+      <DropHint
+        Icon={pinned ? Pin : Icon}
+        label={pinned ? "Panel Size Is Pinned" : label}
+        panelTitle={panelTitle}
+        className={pinned ? POPOVER_SURFACE_CLASS : undefined}
+      />
     </div>
   );
 }
@@ -361,7 +367,11 @@ export function LeafView({ node, path, style }) {
       }}
     >
       {isDragging && DROP_ZONE_PRESENTATION[zoneHint] ? (
-        <DropPlacementPreview zone={zoneHint} panelTitle={dragLabel} />
+        <DropPlacementPreview
+          zone={zoneHint}
+          panelTitle={dragLabel}
+          pinned={Boolean(slotPinnedSize)}
+        />
       ) : null}
 
       {/* Panel Header: tabs and actions */}

@@ -25,7 +25,7 @@ export function inferredChannelLayout({
   return layout ? { layoutId: layout.id, name: layout.name, channelCount } : null;
 }
 
-/** @typedef {{ id: string, kind: string, text: string, details: string, action?: string, helpTopic?: string, phase?: string, requiresAttention?: boolean, dismissKey?: string, dismissed?: boolean }} AppStatusItem */
+/** @typedef {{ id: string, kind: string, text: string, details: string, action?: string, actionLabel?: string, helpTopic?: string, phase?: string, requiresAttention?: boolean, dismissKey?: string, dismissed?: boolean }} AppStatusItem */
 
 /** @param {AppStatusItem[]} items */
 export function activeStatusItems(items) {
@@ -39,6 +39,8 @@ export function statusHelpTarget(item) {
 
 /** @param {AppStatusItem} item */
 export function statusActionTarget(item) {
+  // Placement confirmation belongs to the particular pending panel and pin selection.
+  if (item.id === "panel-placement") return null;
   return item.action ? `status-action:${item.id}:${item.action}` : null;
 }
 

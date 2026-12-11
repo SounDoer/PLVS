@@ -15,7 +15,7 @@ supported close/cancel actions, and only the state needed to navigate it safely.
 feedback text, diagnostics, DOM details, geometry, and other authored content are never returned.
 
 `status` lists the conditions behind the toolbar status entry, in the order it shows them, by
-`id` (`notice`, `configuration-restart`, `audio-drop`, `mix-capture`, `channel-layout`, `channel-layout-inferred`,
+`id` (`panel-placement`, `notice`, `configuration-restart`, `audio-drop`, `mix-capture`, `channel-layout`, `channel-layout-inferred`,
 `update`) and `kind`.
 Where available, entries also
 include `helpTopic`, `helpTarget`, `action`, and `actionTarget`. Notice wording and details stay
@@ -156,6 +156,7 @@ with `helpTarget` to find the rendered Troubleshooting control in the main windo
 The pointer target for an in-app Status action remains `status-action:<id>`.
 The **Restart Required** notice uses `status-action:configuration-restart:restart-configuration`
 for `ui action`. PLVS starts the restart after the response is delivered.
+Panel placement reports the warning kind and keeps the pending unpin confirmation in the window.
 
 Fixed help destinations are `help:docs`, `help:releases`, `help:sharesets`, and
 `help:dialogue-detector`. The last uses the current Dialogue Detection setting. They

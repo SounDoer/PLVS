@@ -4,8 +4,9 @@ import {
   normalizePanelControlsById,
   updatePanelControlsById,
 } from "./panelControlInstances.js";
-import { createPanel, trimCustomTitle } from "./panelInstances.js";
+import { createPanel, resolvePanelDisplayName, trimCustomTitle } from "./panelInstances.js";
 import { findLeafWithTab, insertLeaf, removeTab, updateNode } from "./treeUtils.js";
+import { MODULE_CATALOG } from "./moduleCatalog.js";
 import { DEFAULT_WORKSPACE_STATE } from "./constants.js";
 import {
   AXIS_VIEWPORTS,
@@ -189,6 +190,43 @@ function applySplitSnapshots(tree, splitSnapshots) {
  * @returns {WorkspaceState}
  */
 export function workspaceReducer(state, action) {
+  const next = reduceWorkspace(state, action);
+  if (
+    state.placementNotice &&
+    next.placementNotice === state.placementNotice &&
+    (next.tree !== state.tree ||
+      next.panelsById !== state.panelsById ||
+      next.pinnedPanelsById !== state.pinnedPanelsById)
+  ) {
+    return { ...next, placementNotice: null };
+  }
+  return next;
+}
+
+function blockedEdge(state, drop) {
+  if (drop.zone === "tabs") return null;
+  let node = state.tree;
+  for (const index of drop.targetPath) node = node?.children?.[index];
+  return node?.tabs?.find((id) => state.pinnedPanelsById?.[id]);
+}
+
+function placementBlocked(state, ids, title, verb, moduleId = null) {
+  const names = ids.map((id) => resolvePanelDisplayName(state, id)).join(", ");
+  return {
+    ...state,
+    placementNotice: {
+      ids,
+      moduleId,
+      text: `${title} Not ${verb} · ${names} Pinned`,
+      details: moduleId
+        ? `Unpin ${names} to make room for ${title} on the right.`
+        : "Drop on the tab bar, or unpin the panel to split its space.",
+      ...(moduleId && { actionLabel: `Unpin and Add ${title}` }),
+    },
+  };
+}
+
+function reduceWorkspace(state, action) {
   switch (action.type) {
     case "SET_TREE":
       return { ...state, tree: action.payload.tree };
@@ -249,8 +287,29 @@ export function workspaceReducer(state, action) {
       return { ...state, tree: newTree };
     }
 
+    case "DISMISS_PLACEMENT_NOTICE":
+      return { ...state, placementNotice: null };
+    case "CONFIRM_PINNED_ADD": {
+      const pending = state.placementNotice;
+      if (!pending?.moduleId || pending !== action.payload.notice) return state;
+      const pins = { ...state.pinnedPanelsById };
+      for (const id of pending.ids) delete pins[id];
+      return reduceWorkspace(
+        { ...state, pinnedPanelsById: pins, placementNotice: null },
+        {
+          type: "ADD_PANEL",
+          payload: { moduleId: pending.moduleId },
+        }
+      );
+    }
     case "ADD_PANEL": {
-      const { moduleId } = action.payload;
+      const { moduleId, availableWidth } = action.payload;
+      const blockers = getPinnedPanelIdsInNode(state.tree, state.pinnedPanelsById, "width").filter(
+        (id) =>
+          availableWidth - state.pinnedPanelsById[id].width < MODULE_CATALOG[moduleId].minWidth
+      );
+      if (blockers.length)
+        return placementBlocked(state, blockers, MODULE_CATALOG[moduleId].title, "Added", moduleId);
       const panel = createPanel(moduleId, state.panelsById);
       /** @type {LeafNode} */
       const newLeaf = { type: "leaf", tabs: [panel.id], activeTab: panel.id };
@@ -271,13 +330,17 @@ export function workspaceReducer(state, action) {
 
     case "ADD_PANEL_AT": {
       const { moduleId, drop } = action.payload;
+      const pinned = blockedEdge(state, drop);
+      if (pinned) return placementBlocked(state, [pinned], MODULE_CATALOG[moduleId].title, "Added");
       const panel = createPanel(moduleId, state.panelsById);
       /** @type {LeafNode} */
       const newLeaf = { type: "leaf", tabs: [panel.id], activeTab: panel.id };
       return {
         ...state,
         tree: state.tree
-          ? insertLeaf(state.tree, drop.targetPath, drop.zone, newLeaf, drop.tabIndex)
+          ? updateNode(state.tree, drop.targetPath, (target) =>
+              insertLeaf(target, [], drop.zone, newLeaf, drop.tabIndex)
+            )
           : newLeaf,
         panelsById: { ...state.panelsById, [panel.id]: panel },
         panelOrder: [...state.panelOrder, panel.id],
@@ -334,6 +397,9 @@ export function workspaceReducer(state, action) {
     case "MOVE_TAB": {
       if (!state.tree) return state;
       const { sourceId, drop } = action.payload;
+      const pinned = blockedEdge(state, drop);
+      if (pinned)
+        return placementBlocked(state, [pinned], resolvePanelDisplayName(state, sourceId), "Moved");
       const { targetPath, zone, tabIndex = 0 } = drop;
 
       const targetLeaf = (() => {
@@ -508,7 +574,10 @@ export function bindWorkspaceActions(dispatch) {
     setTree: (tree) => dispatch({ type: "SET_TREE", payload: { tree } }),
     moveTab: (sourceId, drop) => dispatch({ type: "MOVE_TAB", payload: { sourceId, drop } }),
     setActiveTab: (path, tabId) => dispatch({ type: "SET_ACTIVE_TAB", payload: { path, tabId } }),
-    addPanel: (moduleId) => dispatch({ type: "ADD_PANEL", payload: { moduleId } }),
+    addPanel: (moduleId, availableWidth = undefined) =>
+      dispatch({ type: "ADD_PANEL", payload: { moduleId, availableWidth } }),
+    confirmPinnedAdd: (notice) => dispatch({ type: "CONFIRM_PINNED_ADD", payload: { notice } }),
+    dismissPlacementNotice: () => dispatch({ type: "DISMISS_PLACEMENT_NOTICE" }),
     addPanelAt: (moduleId, drop) => dispatch({ type: "ADD_PANEL_AT", payload: { moduleId, drop } }),
     removePanel: (id) => dispatch({ type: "REMOVE_PANEL", payload: { id } }),
     renamePanel: (id, customTitle) =>

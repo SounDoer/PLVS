@@ -1,5 +1,6 @@
+import { UI_PREFERENCES } from "../preferences/data.js";
 import { Check, Pencil, Trash2, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { InlineConfirm } from "@/components/InlineConfirm.jsx";
 import {
   MANAGEMENT_ROW_ACTIONS_CLASS,
@@ -156,12 +157,18 @@ function AddModuleView({ onAdd, onBack }) {
 // Panels Popover - manage panel instances from the header
 // ---------------------------------------------------------------------------
 
-/** @param {{ resetConfirmation?: { armed: boolean, setArmed: (armed: boolean) => void } }} [props] */
-export function ModulesPopoverContent({ resetConfirmation } = {}) {
+/** @param {{ onClose?: () => void, resetConfirmation?: { armed: boolean, setArmed: (armed: boolean) => void } }} [props] */
+export function ModulesPopoverContent({ resetConfirmation, onClose } = {}) {
   const { state, addPanel, resetWorkspace, setHoveredPanelId } = useWorkspaceStore();
   const panelIds = state.panelOrder.filter((id) => state.panelsById[id]);
   const isDefault = workspaceUsesDefaults(state);
   const [adding, setAdding] = useState(false);
+
+  const previousNotice = useRef(state.placementNotice);
+  useEffect(() => {
+    if (state.placementNotice && previousNotice.current !== state.placementNotice) onClose?.();
+    previousNotice.current = state.placementNotice;
+  }, [state.placementNotice, onClose]);
 
   useEffect(() => () => setHoveredPanelId(null), [setHoveredPanelId]);
   // `ui show add-panel` opens the list the Add Panel button opens; the Panels menu must be open.
@@ -178,7 +185,19 @@ export function ModulesPopoverContent({ resetConfirmation } = {}) {
   });
 
   if (adding) {
-    return <AddModuleView onAdd={addPanel} onBack={() => setAdding(false)} />;
+    return (
+      <AddModuleView
+        onAdd={(id) => {
+          const workspace = document.querySelector('[data-visual-capture-surface="workspace"]');
+          const width = workspace?.getBoundingClientRect().width;
+          const divider =
+            parseFloat(getComputedStyle(document.documentElement).fontSize) *
+            UI_PREFERENCES.layout.shell.gapRem.base;
+          addPanel(id, width > 0 ? width - divider : undefined);
+        }}
+        onBack={() => setAdding(false)}
+      />
+    );
   }
 
   return (

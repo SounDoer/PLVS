@@ -142,7 +142,7 @@ export function AppStatusList({
                           onClick={() => onAction(item.action)}
                           className="text-primary hover:text-primary hover:underline"
                         >
-                          {STATUS_ACTION_LABELS[item.action] ?? "Open Settings"}
+                          {item.actionLabel ?? STATUS_ACTION_LABELS[item.action] ?? "Open Settings"}
                         </LinkButton>
                       ) : null}
                     </div>

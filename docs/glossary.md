@@ -34,6 +34,7 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Preset                     | A saved Workspace that can be switched back to                                                      | 预设               | scene, saved layout         |
 | Add Preset                 | Saves the current layout as a new Preset                                                            | 添加预设           |                             |
 | Panel                      | One meter placed in the Workspace; the same meter can be added more than once                       | 面板               | module                      |
+| Unpin and Add              | Releases the indicated panel size lock and adds the selected panel                                  | 取消固定并添加     |                             |
 | Close Panel                | Closes the Workspace panel and all its tabs                                                         | 关闭面板           |                             |
 | Panels                     | The toolbar menu that adds, renames and removes panels                                              | 面板菜单           | Modules                     |
 | Reset Layout               | Restores the default panels, layout, and panel settings                                             | 重置布局           |                             |

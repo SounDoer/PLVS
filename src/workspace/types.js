@@ -127,6 +127,7 @@
  *   panelControlsById: Record<PanelId, PanelControls>,
  *   panelControls?: PanelControls,
  *   pinnedPanelsById: Record<PanelId, PinnedPanelSize>,
+ *   placementNotice?: {ids: string[], moduleId: string | null, text: string, details: string, actionLabel?: string},
  *   axisViewports: AxisViewports,
  * }} WorkspaceState
  *

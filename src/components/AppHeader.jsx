@@ -354,7 +354,10 @@ export function AppHeader({
               }
             }}
           >
-            <ModulesPopoverContent resetConfirmation={panelsReset} />
+            <ModulesPopoverContent
+              resetConfirmation={panelsReset}
+              onClose={() => onMenuOpenChange("panels", false)}
+            />
           </PopoverContent>
         </Popover>
         <Popover {...menuProps("views")}>

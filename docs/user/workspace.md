@@ -49,8 +49,15 @@ Use the split layout to pin or unpin a panel. Entering and exiting fullscreen pr
 
 The **Panels** menu adds panels, including a second instance of a meter you want to watch two ways
 at once. In fullscreen, selecting a panel in **Add Panel** or starting to drag it restores the split
-layout. Select a panel to add it on the right, or drag it to choose where it goes. If you cancel the
+layout. Select a panel to add it on the right, or drag it to choose where it goes. Dropping on the
+edge of an unpinned panel divides that panel’s space evenly with the new panel. If you cancel the
 drag, the split layout stays open and no panel is added.
+
+When a pinned panel leaves too little room for a panel selected from the list, the header shows a
+Status warning. Open Status and choose **Unpin and Add** to release the indicated pin and add the
+selected panel, or choose **Dismiss** to keep the layout. Dragging over a pinned panel’s edge shows
+**Panel Size Is Pinned**. Releasing there keeps the layout and explains the result in Status.
+Dropping on its tab bar still adds a tab.
 
 **Reset Layout** in the **Panels** menu opens a confirmation to restore the default panels,
 layout, and panel settings. Removing every panel leaves an empty Workspace that stays empty when

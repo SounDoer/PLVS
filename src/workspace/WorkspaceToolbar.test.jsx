@@ -331,6 +331,29 @@ describe("panel placement preview", () => {
     expect(document.querySelector("[data-drag-ghost]")).toBeNull();
   });
 
+  it("replaces the edge footprint with a pin hint and still accepts tab placement", () => {
+    const view = renderStatsLeaf();
+    fireEvent.click(screen.getByRole("button", { name: "Pin panel size" }));
+    Object.defineProperty(document, "elementsFromPoint", {
+      configurable: true,
+      value: () => [view.body, view.leaf],
+    });
+    fireEvent.mouseDown(view.container.querySelector("[data-panel-title-group]"), {
+      clientX: 100,
+      clientY: 15,
+    });
+    fireEvent.mouseMove(window, { clientX: 190, clientY: 80 });
+    expect(screen.getByText("Panel Size Is Pinned")).toBeTruthy();
+    expect(view.container.querySelector("[data-drop-preview]")).toBeNull();
+    fireEvent.mouseMove(window, { clientX: 120, clientY: 15 });
+    expect(screen.queryByText("Panel Size Is Pinned")).toBeNull();
+    fireEvent.mouseUp(window);
+    expect(view.onDrop).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ zone: "tabs" })
+    );
+  });
+
   it("switches to explicit invalid feedback and refuses the drop outside a panel", () => {
     const view = renderStatsLeaf();
     const elementsFromPoint = vi.fn(() => [view.body, view.leaf]);

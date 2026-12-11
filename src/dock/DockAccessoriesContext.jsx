@@ -123,7 +123,13 @@ const DockAccessoriesContext = createContext(/** @type {DockAccessories | null} 
  */
 export function DockAccessoriesProvider({ children }) {
   const { updateControls } = useAppLifecycle();
-  const { state: workspaceState, setActiveTab, setAxisViewport } = useWorkspaceStore();
+  const {
+    state: workspaceState,
+    setActiveTab,
+    setAxisViewport,
+    confirmPinnedAdd,
+    dismissPlacementNotice,
+  } = useWorkspaceStore();
   const {
     dialogueVadEngine,
     historyRetentionSec,
@@ -525,13 +531,24 @@ export function DockAccessoriesProvider({ children }) {
           configurationRestart,
         })
   );
-  const statusItems = useMemo(
-    () => /** @type {import("../lib/appStatus.js").AppStatusItem[]} */ (JSON.parse(statusKey)),
-    [statusKey]
-  );
+  const placement = !docked && workspaceState.placementNotice;
+  const statusItems = useMemo(() => {
+    const items = JSON.parse(statusKey);
+    if (placement)
+      items.unshift({
+        id: "panel-placement",
+        kind: "warning",
+        text: placement.text,
+        details: placement.details,
+        dismissKey: "placement",
+        ...(placement.moduleId && { action: "unpin-add", actionLabel: placement.actionLabel }),
+      });
+    return items;
+  }, [statusKey, placement]);
   const dismissStatus = useCallback(
     (id, key) => {
       if (!key || !statusItems.some((item) => item.id === id && item.dismissKey === key)) return;
+      if (id === "panel-placement") return dismissPlacementNotice();
       if (statusFixture) {
         setStatusFixture((current) =>
           current?.fixtureId === statusFixture.fixtureId
@@ -542,7 +559,7 @@ export function DockAccessoriesProvider({ children }) {
         setDismissedStatus((current) => ({ ...current, [id]: key }));
       }
     },
-    [statusFixture, statusItems]
+    [dismissPlacementNotice, statusFixture, statusItems]
   );
   const statusClearDisabled = Boolean(statusFixture) || sourceMode !== "live" || !canClear;
   const clearStatusMeasurement = useCallback(
@@ -566,7 +583,8 @@ export function DockAccessoriesProvider({ children }) {
   const runStatusAction = useCallback(
     /** @param {string} action @param {string} [topic] */
     async (action, topic) => {
-      if (action === "update") openUpdateDetails();
+      if (action === "unpin-add" && placement) confirmPinnedAdd(placement);
+      else if (action === "update") openUpdateDetails();
       else if (action === "check-update") await updateControls.refreshUpdateCheck();
       else if (action === "settings") setSettingsOpen(true);
       else if (action === "channels" && sourceMode === "live") {
@@ -594,6 +612,8 @@ export function DockAccessoriesProvider({ children }) {
       docked,
       openDockMenu,
       openUpdateDetails,
+      placement,
+      confirmPinnedAdd,
       setSettingsOpen,
       setSourceChannelsExpanded,
       sourceMode,

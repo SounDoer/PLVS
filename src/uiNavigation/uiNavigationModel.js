@@ -227,6 +227,7 @@ export function focusUiSurface(state, surfaceId) {
 }
 
 export const UI_STATUS_IDS = Object.freeze([
+  "panel-placement",
   "notice",
   "configuration-restart",
   "audio-drop",
