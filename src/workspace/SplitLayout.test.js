@@ -3,8 +3,18 @@ import {
   getPinnedSizeForNode,
   getSplitChildStyle,
   getSplitSizingContext,
+  getSubtreeMinSize,
   resolveSplitDragDelta,
 } from "./SplitLayout.jsx";
+
+it("reserves the internal divider when clamping the width of a newly split slot", () => {
+  const tabs = ["spectrum", "stats"];
+  const children = tabs.map((id) => ({ type: "leaf", tabs: [id] }));
+  const panelsById = Object.fromEntries(tabs.map((id) => [id, { id, moduleId: id }]));
+  expect(
+    getSubtreeMinSize({ type: "split", direction: "h", children }, { panelsById }, "minWidth", 4)
+  ).toBe(68);
+});
 
 describe("resolveSplitDragDelta", () => {
   const drag = (rawDelta, options = {}) =>

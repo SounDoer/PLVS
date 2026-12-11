@@ -45,7 +45,7 @@ function isNodeEmpty(node, panelsById) {
 /**
  * @param {string} dimension
  */
-function getSubtreeMinSize(node, state, dimension) {
+export function getSubtreeMinSize(node, state, dimension, dividerPx) {
   if (node.type === "leaf") {
     const mins = node.tabs
       .filter((id) => state.panelsById[id])
@@ -54,12 +54,14 @@ function getSubtreeMinSize(node, state, dimension) {
   }
   const childMins = node.children
     .filter((c) => !isNodeEmpty(c, state.panelsById))
-    .map((c) => getSubtreeMinSize(c, state, dimension));
+    .map((c) => getSubtreeMinSize(c, state, dimension, dividerPx));
   if (childMins.length === 0) return 0;
   const isAdditive =
     (dimension === "minWidth" && node.direction === "h") ||
     (dimension === "minHeight" && node.direction === "v");
-  return isAdditive ? childMins.reduce((a, b) => a + b, 0) : Math.max(...childMins);
+  return isAdditive
+    ? childMins.reduce((a, b) => a + b, (childMins.length - 1) * dividerPx)
+    : Math.max(...childMins);
 }
 
 /**
@@ -212,8 +214,8 @@ function SplitDivider({
     if (contentPx <= 0) return;
     const startPos = isH ? e.clientX : e.clientY;
     const dimension = isH ? "minWidth" : "minHeight";
-    const minAbove = getSubtreeMinSize(aboveNode, state, dimension);
-    const minBelow = getSubtreeMinSize(belowNode, state, dimension);
+    const minAbove = getSubtreeMinSize(aboveNode, state, dimension, dividerPx);
+    const minBelow = getSubtreeMinSize(belowNode, state, dimension, dividerPx);
     let snapped = false;
     dragCleanupRef.current?.();
     ref.current.dataset.dragging = "true";
