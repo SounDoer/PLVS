@@ -372,7 +372,7 @@ function reduceWorkspace(state, action) {
       const pending = state.placementNotice;
       if (!pending?.moduleId || pending !== action.payload.notice) return state;
       const { bounds = pending.bounds, snapshots = [] } = action.payload;
-      if (!(bounds.availableWidth > 0)) return state;
+      if (!(bounds.availableWidth > 0) || action.payload.complete === false) return state;
       if (
         bounds.availableWidth !== pending.bounds.availableWidth ||
         bounds.dividerWidth !== pending.bounds.dividerWidth
@@ -425,7 +425,8 @@ function reduceWorkspace(state, action) {
             delete remaining[id];
             if (fits()) break;
           }
-          if (!fits()) return insufficientPlacementSpace(state, moduleId);
+          if (!fits())
+            return insufficientPlacementSpace({ ...state, fullscreenId: null }, moduleId);
           const required = blockers.filter((id) => {
             remaining[id] = pins[id];
             if (fits()) return false;
@@ -433,7 +434,7 @@ function reduceWorkspace(state, action) {
             return true;
           });
           return placementBlocked(
-            state,
+            { ...state, fullscreenId: null },
             required,
             MODULE_CATALOG[moduleId].title,
             "Added",
@@ -441,7 +442,10 @@ function reduceWorkspace(state, action) {
             { availableWidth, dividerWidth }
           );
         }
-        share = Math.min(share, room / availableWidth);
+        share = Math.min(
+          Math.max(share, MODULE_CATALOG[moduleId].minWidth / availableWidth),
+          room / availableWidth
+        );
       }
       const panel = createPanel(moduleId, state.panelsById);
       /** @type {LeafNode} */

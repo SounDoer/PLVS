@@ -11,16 +11,24 @@ function measureAddBounds() {
 }
 
 export function measurePlacementGeometry(state) {
+  let complete = true;
   const snapshots = Object.keys(state.pinnedPanelsById ?? {}).flatMap((id) => {
     const path = state.tree && findLeafWithTab(state.tree, id);
     if (!path) return [];
     const leaf = document.querySelector(`[data-leaf-path='${JSON.stringify(path)}']`);
-    return measurePinSplits(state, path, leaf, "unpin").map((snapshot) => ({
-      ...snapshot,
-      pinId: id,
-    }));
+    const splits = measurePinSplits(state, path, leaf, "unpin");
+    const directions = new Set(
+      path.map((_, depth) => getNodeAtPath(state.tree, path.slice(0, depth))?.direction)
+    );
+    if (
+      !leaf ||
+      splits.length !== directions.size ||
+      splits.some((split) => split.children.some((child) => !(child.sizePx > 0)))
+    )
+      complete = false;
+    return splits.map((snapshot) => ({ ...snapshot, pinId: id }));
   });
-  return { bounds: measureAddBounds(), snapshots };
+  return { bounds: measureAddBounds(), snapshots, complete };
 }
 
 function getNodeAtPath(root, path) {
