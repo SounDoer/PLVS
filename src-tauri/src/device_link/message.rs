@@ -93,6 +93,9 @@ pub struct Hello {
   /// Maximum application-update chunk. An absent capability forbids updates.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub firmware_chunk_bytes: Option<u64>,
+  /// Maximum width in pixels of a 24-row File Header alpha mask.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub file_name_image_width: Option<u64>,
 }
 
 /// The device's once-a-second DeviceStatus, passed to the frontend for diagnostics.
@@ -110,6 +113,9 @@ pub struct DeviceStatus {
   pub memory: Option<[u64; 4]>,
   /// The actual backlight state, absent on displays without screen power control.
   pub screen_on: Option<bool>,
+  /// The cached File Header image, zero when empty, absent on older firmware.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub file_name_image_id: Option<u32>,
 }
 
 /// A Header action requested by the device.
@@ -133,7 +139,20 @@ pub struct DeviceHeader {
   warning: bool,
   #[serde(default)]
   name_placeholder: bool,
+  #[serde(default)]
+  name_image_id: Option<u32>,
+  #[serde(default)]
+  name_image: Option<FileNameImage>,
 }
+
+#[derive(Debug, Clone, Deserialize)]
+struct FileNameImage {
+  width: u16,
+  pixels: Vec<u8>,
+}
+
+const FILE_NAME_IMAGE_MAX_WIDTH: u64 = 460;
+const FILE_NAME_IMAGE_HEIGHT: usize = 24;
 
 /// Content the frontend asks the link to send.
 #[derive(Debug, Clone, Deserialize)]
@@ -451,19 +470,32 @@ impl Outgoing {
           body.push((6, int(*rows)));
         }
         if let Some(header) = header {
-          body.push((
-            7,
-            int_map(vec![
-              (0, Value::Bool(header.file)),
-              (1, Value::Text(header.name.clone())),
-              (2, Value::Text(header.status.clone())),
-              (3, Value::Text(header.value.clone())),
-              (4, Value::Bool(header.busy)),
-              (5, Value::Bool(header.can_clear)),
-              (6, Value::Bool(header.warning)),
-              (7, Value::Bool(header.name_placeholder)),
-            ]),
-          ));
+          let mut fields = vec![
+            (0, Value::Bool(header.file)),
+            (1, Value::Text(header.name.clone())),
+            (2, Value::Text(header.status.clone())),
+            (3, Value::Text(header.value.clone())),
+            (4, Value::Bool(header.busy)),
+            (5, Value::Bool(header.can_clear)),
+            (6, Value::Bool(header.warning)),
+            (7, Value::Bool(header.name_placeholder)),
+          ];
+          if let Some(id) = header.name_image_id.filter(|id| *id != 0) {
+            fields.push((8, int(u64::from(id))));
+            if let Some(image) = &header.name_image {
+              let width = u64::from(image.width);
+              if (1..=FILE_NAME_IMAGE_MAX_WIDTH).contains(&width)
+                && image.pixels.len()
+                  == usize::from(image.width).div_ceil(4) * FILE_NAME_IMAGE_HEIGHT
+              {
+                fields.push((
+                  9,
+                  Value::Array(vec![int(width), Value::Bytes(image.pixels.clone())]),
+                ));
+              }
+            }
+          }
+          body.push((7, int_map(fields)));
         }
         (kind::STATE, int_map(body))
       }
@@ -666,6 +698,8 @@ pub fn parse_hello(body: &Value) -> Hello {
     protocol: uint(field(body, 0)).unwrap_or(0),
     firmware: text(field(body, 1)),
     firmware_chunk_bytes: uint(field(body, 20)).filter(|n| (1..=2048).contains(n)),
+    file_name_image_width: uint(field(body, 21))
+      .filter(|n| (1..=FILE_NAME_IMAGE_MAX_WIDTH).contains(n)),
     model: text(field(body, 2)),
     device_id: text(field(body, 3)),
     resolution: field(body, 4)
@@ -717,6 +751,7 @@ pub fn parse_device_status(body: &Value) -> DeviceStatus {
       Some(Value::Bool(on)) => Some(*on),
       _ => None,
     },
+    file_name_image_id: uint(field(body, 8)).and_then(|id| u32::try_from(id).ok()),
   }
 }
 
@@ -765,6 +800,53 @@ pub fn keep_alive(generation: u64) -> Value {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn file_name_image_fits_one_frame_and_uses_a_byte_string() {
+    use super::super::codec::MAX_FRAME;
+
+    let pixels = vec![0b01101100_u8; 115 * FILE_NAME_IMAGE_HEIGHT];
+    let state = serde_json::json!({
+      "type": "state",
+      "generation": 3,
+      "running": false,
+      "elapsedMs": 0,
+      "view": 0,
+      "header": {
+        "file": true, "name": "字".repeat(70), "status": "Duration", "value": "00:00:30",
+        "busy": false, "canClear": false, "warning": false,
+        "nameImageId": 9, "nameImage": { "width": 460, "pixels": pixels },
+      }
+    });
+    let outgoing: Outgoing = serde_json::from_value(state.clone()).unwrap();
+    let (kind, body) = outgoing.to_message();
+    let wire = encode(kind, 7, Some(1), body);
+    assert!(wire.len() + 4 <= MAX_FRAME);
+    let envelope = decode(&wire).unwrap();
+    let header = field(&envelope.body, 7).unwrap();
+    assert_eq!(uint(field(header, 8)), Some(9));
+    let image = field(header, 9).and_then(Value::as_array).unwrap();
+    assert_eq!(uint(image.first()), Some(460));
+    assert_eq!(image[1], Value::Bytes(pixels));
+
+    let mut invalid = state;
+    invalid["header"]["nameImage"]["width"] = serde_json::json!(461);
+    let outgoing: Outgoing = serde_json::from_value(invalid).unwrap();
+    let (_, body) = outgoing.to_message();
+    assert!(field(field(&body, 7).unwrap(), 9).is_none());
+  }
+
+  #[test]
+  fn file_name_image_status_distinguishes_legacy_empty_and_cached() {
+    assert_eq!(
+      parse_device_status(&int_map(vec![])).file_name_image_id,
+      None
+    );
+    let status = |id| parse_device_status(&int_map(vec![(8, int(id))])).file_name_image_id;
+    assert_eq!(status(0), Some(0));
+    assert_eq!(status(9), Some(9));
+    assert_eq!(status(u64::from(u32::MAX) + 1), None);
+  }
 
   #[test]
   fn measure_uses_integer_keys_short_floats_and_null() {

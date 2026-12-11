@@ -95,6 +95,7 @@ import { useWindowChrome } from "../hooks/WindowChromeContext.jsx";
 import { useAppSettings } from "../settings/SettingsContext.jsx";
 import { normalizePanelPresentation } from "../lib/panelPresentation.js";
 import { createThemeColorResolver } from "./themeColor.js";
+import { renderDeviceFileName } from "./fileNameImage.js";
 
 /** Rounds below 60 Measures a second; the device redraws at about 30 fps anyway. */
 const MIN_MEASURE_INTERVAL_MS = 14;
@@ -183,6 +184,7 @@ export function DeviceLinkBridge() {
   /** The USB serial number of the display connected, null while none is. */
   const connectedDisplayRef = useRef(/** @type {string | null} */ (null));
   const activeConnectionRef = useRef(null);
+  const fileNameImageRef = useRef({ maxWidth: 0, name: null, id: 0, image: null });
   const receiveLinkEventRef = useRef(null);
   const linkEventRevisionRef = useRef(0);
   const configRevisionRef = useRef(0);
@@ -269,6 +271,7 @@ export function DeviceLinkBridge() {
     .hideAxesAndLabels;
   const headerPositionMs = snapshotActive && sourceMode === "file" ? targetTimestampMs : null;
   const importing = fileImport.importBusy;
+  const fileName = sourceMode === "file" ? fileSession?.fileName : null;
   const header = useMemo(
     () =>
       buildDeviceHeader({
@@ -343,6 +346,7 @@ export function DeviceLinkBridge() {
     snapshotMs: snapshotActive ? selectedSnapshotTimeMs : null,
     canClear,
     header,
+    fileName,
     getElapsedMs: display.clock.getElapsedMs,
     onSourceTransportAction,
     clearAll,
@@ -480,9 +484,31 @@ export function DeviceLinkBridge() {
       sendPanelData({ immediately: true });
   };
 
-  const sendState = () => {
+  const sendState = ({ resendFileNameImage = false } = {}) => {
     if (!live()) return;
     const now = latest.current;
+    const imageState = fileNameImageRef.current;
+    let header = now.header;
+    if (imageState.maxWidth && now.fileName) {
+      if (imageState.name !== now.fileName) {
+        imageState.name = now.fileName;
+        const image = renderDeviceFileName(now.fileName, imageState.maxWidth);
+        imageState.image = image;
+        if (image) {
+          imageState.id = (imageState.id % 0xffffffff) + 1;
+          header = { ...header, nameImageId: imageState.id, nameImage: image };
+        }
+      } else if (imageState.image) {
+        header = {
+          ...header,
+          nameImageId: imageState.id,
+          ...(resendFileNameImage && { nameImage: imageState.image }),
+        };
+      }
+    } else {
+      imageState.name = null;
+      imageState.image = null;
+    }
     send(
       buildDeviceState({
         generation: now.generation,
@@ -490,7 +516,7 @@ export function DeviceLinkBridge() {
         elapsedMs: now.getElapsedMs(),
         snapshotMs: now.snapshotMs,
         selectionRows: now.selectionRows,
-        header: now.header,
+        header,
       })
     );
   };
@@ -809,6 +835,12 @@ export function DeviceLinkBridge() {
         lastStereoMapAtRef.current = 0;
         // The display reports its own sizes and limits; PLVS does not assume this test board's.
         helloDisplayRef.current = displayFromHello(event.hello);
+        fileNameImageRef.current = {
+          maxWidth: event.hello.fileNameImageWidth ?? 0,
+          name: null,
+          id: 0,
+          image: null,
+        };
         polarStatesRef.current = createPolarStates();
         correlationFiltersRef.current = createCorrelationFilters();
         vectorscopeLayoutsRef.current = new Map();
@@ -832,6 +864,18 @@ export function DeviceLinkBridge() {
         connectedDisplayRef.current = null;
       } else if (event.state === "action" && live()) {
         void runAction(event.action);
+      } else if (
+        event.state === "deviceStatus" &&
+        live() &&
+        event.connectionId === activeConnectionRef.current
+      ) {
+        // The display reports the image it actually cached. A damaged State can leave
+        // its text fallback in place until the next status report requests a retry.
+        const { id, image } = fileNameImageRef.current;
+        const cachedId = event.status.fileNameImageId;
+        if (image && cachedId != null && cachedId !== id) {
+          sendState({ resendFileNameImage: true });
+        }
       } else if (
         event.state === "rowsDropped" &&
         live() &&
@@ -937,7 +981,7 @@ export function DeviceLinkBridge() {
     sendState();
     sendStatsViewports();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sendState` reads `latest`.
-  }, [generation, running, snapshotMs, selectionRows, headerKey]);
+  }, [generation, running, snapshotMs, selectionRows, headerKey, fileName]);
 
   const statsVersion = useSyncExternalStore(subscribeStatsViewport, statsViewportVersion);
   useEffect(() => {

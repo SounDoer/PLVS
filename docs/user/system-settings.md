@@ -633,15 +633,11 @@ mark or focus it with the keyboard for help.
 ## Hardware Display
 
 **Hardware Display** is experimental and appears only in preview builds of PLVS. It shows one
-Workbench's panels on a metering screen connected by USB. The Waveshare ESP32-S3-Touch-LCD-5 and ESP32-P4-WIFI6-Touch-LCD-7B are development boards used to test the feature on macOS. On the P4 board, connect the USB-OTG port to the Mac for Hardware Display.
-Hardware Display is off
+Workbench's panels on a compatible metering screen connected by USB. Hardware Display is off
 until you turn it on, and PLVS remembers the choice. The screen mirrors that Workbench's main
 window layout, scaled to the screen's proportions, along with its transport, Snapshot and Theme;
 the screen reports its own size, so the same layout fits any screen. The screen shows no panel
 headers, and it follows the Workbench's **Hide Axes & Labels** in Views.
-
-On the P4, chart axes use the desktop's Default interface size spacing. The label column stays
-fixed as the range changes, and the board measures available room at its own panel size.
 
 Horizontal **Level Meter** uses the Workbench's horizontal tick spacing where the display has
 room. Level Meter's Peak and RMS modes and Stereo Map's dB modes give the `0` label priority
@@ -659,8 +655,6 @@ desktop's visible rows as its panel has room for.
 On the display, **Polar Sample** starts a fresh trail when switching from Snapshot back to Live.
 It can still clear the old trail if one reset frame is lost on USB.
 
-With current P4 development firmware, **Stereo Map** receives more frequent updates during
-playback over USB-OTG. **Waveform** also updates more often at the Live edge across Time Ranges.
 The Workbench's panel controls also apply on the display.
 
 In Live Mode, the screen shows time on the left and **Start**, **Stop**, or **Live** on the right,
@@ -668,6 +662,9 @@ with **Clear** at the far right. In File Mode, it shows the filename with the cu
 status, progress, duration, or selected position. Select files and control File analysis and
 position from the desktop. If the connection drops, the last view stays on screen with
 **Disconnected** on the right.
+
+On displays that support multilingual filenames, PLVS uses the computer's available fonts to
+show the name. Long names are shortened in the middle to keep the extension visible.
 
 With the switch on, **Device** chooses which screen to use. Once connected, the row shows the
 device name. While the connection needs attention, the status appears in the same row:
@@ -696,13 +693,11 @@ for that display model.
 
 When you turn on **Hardware Display** in Settings with no remembered screen, PLVS tries once
 if exactly one USB candidate is present. It remembers that screen only if the PLVS Display
-handshake succeeds. A trial can briefly open an ordinary ESP32-S3 board's serial port. If no
-candidate was present, or the trial failed, choose the screen under **Device**. With two or more
-candidates, choose one from the dropdown. PLVS reconnects to a remembered screen by USB serial
-number.
-Ordinary ESP32-S3 boards can appear as candidates because they share the same USB identity. PLVS
-shows candidates as **ESP32-S3 Board** with the end of their serial number. A connected screen
-reports its model. The remembered screen shows **Disconnected** when unplugged.
+handshake succeeds. Other USB devices that share the same USB identity can appear as candidates.
+A trial can briefly open a candidate's serial port. If no candidate was present or the trial
+failed, choose the screen under **Device**. With two or more candidates, choose one from the
+dropdown. A connected screen reports its model. PLVS reconnects to a remembered screen by USB
+serial number.
 
 Turning the switch on shows the Workbench you turned it on in. With several Workbenches running,
 **Workbench** chooses which one the screen shows; the change takes a second or two while one
