@@ -1,4 +1,4 @@
-import { UI_PREFERENCES } from "../preferences/data.js";
+import { measureAddBounds } from "./panelPlacementGeometry.js";
 import { Check, Pencil, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { InlineConfirm } from "@/components/InlineConfirm.jsx";
@@ -188,12 +188,8 @@ export function ModulesPopoverContent({ resetConfirmation, onClose } = {}) {
     return (
       <AddModuleView
         onAdd={(id) => {
-          const workspace = document.querySelector('[data-visual-capture-surface="workspace"]');
-          const width = workspace?.getBoundingClientRect().width;
-          const divider =
-            parseFloat(getComputedStyle(document.documentElement).fontSize) *
-            UI_PREFERENCES.layout.shell.gapRem.base;
-          addPanel(id, width > 0 ? width - divider : undefined, divider);
+          const { availableWidth, dividerWidth } = measureAddBounds();
+          addPanel(id, availableWidth, dividerWidth);
         }}
         onBack={() => setAdding(false)}
       />

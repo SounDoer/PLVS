@@ -302,10 +302,34 @@ function reduceWorkspace(state, action) {
     case "CONFIRM_PINNED_ADD": {
       const pending = state.placementNotice;
       if (!pending?.moduleId || pending !== action.payload.notice) return state;
+      const { bounds = pending.bounds, snapshots = [] } = action.payload;
+      if (
+        bounds.availableWidth !== pending.bounds.availableWidth ||
+        bounds.dividerWidth !== pending.bounds.dividerWidth
+      ) {
+        return reduceWorkspace(
+          { ...state, placementNotice: null },
+          { type: "ADD_PANEL", payload: { moduleId: pending.moduleId, ...bounds } }
+        );
+      }
       const pins = { ...state.pinnedPanelsById };
       for (const id of pending.ids) delete pins[id];
+      const tree = snapshots.reduce(
+        (tree, snapshot) =>
+          updateNode(tree, snapshot.path, (/** @type {SplitNode} */ node) => ({
+            ...node,
+            sizes: applyResizeSnapshotToSizes(
+              node.sizes,
+              node,
+              pins,
+              node.direction === "h" ? "width" : "height",
+              snapshot.children
+            ),
+          })),
+        state.tree
+      );
       return reduceWorkspace(
-        { ...state, pinnedPanelsById: pins, placementNotice: null },
+        { ...state, tree, pinnedPanelsById: pins, placementNotice: null },
         {
           type: "ADD_PANEL",
           payload: { moduleId: pending.moduleId, ...pending.bounds },
@@ -330,9 +354,20 @@ function reduceWorkspace(state, action) {
             )
               break;
           }
+          // Restore pins that do not contribute to the limiting row.
+          const required = blockers.filter((id) => {
+            remaining[id] = pins[id];
+            if (
+              availableWidth - pinnedLayoutWidth(state.tree, remaining, dividerWidth) >=
+              MODULE_CATALOG[moduleId].minWidth
+            )
+              return false;
+            delete remaining[id];
+            return true;
+          });
           return placementBlocked(
             state,
-            blockers,
+            required,
             MODULE_CATALOG[moduleId].title,
             "Added",
             moduleId,
@@ -605,7 +640,8 @@ export function bindWorkspaceActions(dispatch) {
     setActiveTab: (path, tabId) => dispatch({ type: "SET_ACTIVE_TAB", payload: { path, tabId } }),
     addPanel: (moduleId, availableWidth = undefined, dividerWidth = 0) =>
       dispatch({ type: "ADD_PANEL", payload: { moduleId, availableWidth, dividerWidth } }),
-    confirmPinnedAdd: (notice) => dispatch({ type: "CONFIRM_PINNED_ADD", payload: { notice } }),
+    confirmPinnedAdd: (notice, geometry = {}) =>
+      dispatch({ type: "CONFIRM_PINNED_ADD", payload: { notice, ...geometry } }),
     dismissPlacementNotice: () => dispatch({ type: "DISMISS_PLACEMENT_NOTICE" }),
     addPanelAt: (moduleId, drop) => dispatch({ type: "ADD_PANEL_AT", payload: { moduleId, drop } }),
     removePanel: (id) => dispatch({ type: "REMOVE_PANEL", payload: { id } }),

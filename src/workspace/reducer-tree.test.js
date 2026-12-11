@@ -584,7 +584,17 @@ describe("ADD_PANEL_AT", () => {
         type: "ADD_PANEL",
         payload: { moduleId: "waveform", availableWidth, dividerWidth: 4 },
       });
-    expect(add(995).placementNotice.ids).toEqual(["spectrum"]);
+    const pending = add(995);
+    expect(pending.placementNotice.ids).toEqual(["spectrum"]);
+    const wider = workspaceReducer(pending, {
+      type: "CONFIRM_PINNED_ADD",
+      payload: {
+        notice: pending.placementNotice,
+        bounds: { availableWidth: 1200, dividerWidth: 4 },
+      },
+    });
+    expect(wider.pinnedPanelsById).toBe(s.pinnedPanelsById);
+    expect(wider.panelOrder.length).toBe(s.panelOrder.length + 1);
     expect(/** @type {AnyTreeNode} */ (add(996).tree).sizes[1]).toBeCloseTo(32 / 996);
   });
 

@@ -1,3 +1,4 @@
+import { measurePlacementConfirmation } from "../workspace/panelPlacementGeometry.js";
 import { KEYBOARD_SHORTCUT_ACTIONS } from "../data/keyboardShortcutActions.js";
 import { useWindowChrome } from "../hooks/WindowChromeContext.jsx";
 import { isDockSaveFailure } from "../hooks/useDockMode.js";
@@ -583,7 +584,8 @@ export function DockAccessoriesProvider({ children }) {
   const runStatusAction = useCallback(
     /** @param {string} action @param {string} [topic] */
     async (action, topic) => {
-      if (action === "unpin-add" && placement) confirmPinnedAdd(placement);
+      if (action === "unpin-add" && placement)
+        confirmPinnedAdd(placement, measurePlacementConfirmation(workspaceState, placement));
       else if (action === "update") openUpdateDetails();
       else if (action === "check-update") await updateControls.refreshUpdateCheck();
       else if (action === "settings") setSettingsOpen(true);
@@ -614,6 +616,7 @@ export function DockAccessoriesProvider({ children }) {
       openUpdateDetails,
       placement,
       confirmPinnedAdd,
+      workspaceState,
       setSettingsOpen,
       setSourceChannelsExpanded,
       sourceMode,
