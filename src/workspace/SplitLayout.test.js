@@ -129,6 +129,12 @@ describe("getSplitChildStyle", () => {
     });
   });
 
+  it("allocates the whole remaining 32px to the sole flexible sibling of a 600px pin", () => {
+    const share = 32 / 632;
+    const sizing = getSplitSizingContext([null, share], 1, [600, null]);
+    expect(getSplitChildStyle(share, sizing).flex).toBe("0 0 calc((100% - 0.25rem - 600px) * 1)");
+  });
+
   it("subtracts pinned pixel space from ratio-sized siblings", () => {
     const sizing = getSplitSizingContext([0.14, null, 0.18], 2, [220, null, 0]);
 

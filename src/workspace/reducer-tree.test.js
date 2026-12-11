@@ -626,6 +626,24 @@ describe("ADD_PANEL_AT", () => {
     expect(next.tree).toBe(s.tree);
   });
 
+  it("accounts for the narrowest fractional slot and preserves pins when release cannot help", () => {
+    const s = stateWithoutStereoMap(
+      split("h", [leaf(["spectrum"]), leaf(["stats"]), leaf(["loudness"])], [null, 0.9, 0.1]),
+      {
+        pinnedPanelsById: { spectrum: { width: 600, height: 200 } },
+      }
+    );
+    const add = (availableWidth) =>
+      workspaceReducer(s, {
+        type: "ADD_PANEL",
+        payload: { moduleId: "waveform", availableWidth, dividerWidth: 4 },
+      });
+    expect(/** @type {AnyTreeNode} */ (add(1000).tree).sizes[1]).toBeCloseTo(72 / 1000);
+    const narrow = add(100);
+    expect(narrow.placementNotice.moduleId).toBeNull();
+    expect(narrow.pinnedPanelsById).toBe(s.pinnedPanelsById);
+  });
+
   it("offers to release a full-width pin and adds exactly once on confirmation", () => {
     const s = stateWithoutStereoMap(leaf(["spectrum"]), {
       pinnedPanelsById: { spectrum: { width: 600, height: 300 } },

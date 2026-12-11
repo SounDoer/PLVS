@@ -105,7 +105,28 @@ function minimumLayoutWidth(node, pins, dividerWidth, panels) {
     minimumLayoutWidth(child, pins, dividerWidth, panels)
   );
   if (node.direction === "v") return Math.max(0, ...widths);
-  return widths.reduce((sum, width) => sum + width, 0) + (widths.length - 1) * dividerWidth;
+  // Fixed shares divide the space left after pixel pins and dividers. Each fluid
+  // child receives an equal part of the remainder, as in SplitLayout.
+  const fixed = node.children.map((child) => getPinnedSizeInNode(child, pins, "width"));
+  let fixedPixels = 0;
+  let totalShare = 0;
+  let fluidCount = 0;
+  for (const [i, px] of fixed.entries()) {
+    if (px) {
+      if (px < widths[i]) return Infinity;
+      fixedPixels += px;
+    } else if (node.sizes[i] === null) fluidCount++;
+    else totalShare += node.sizes[i];
+  }
+  const divisor = fluidCount ? Math.max(1, totalShare) : totalShare;
+  const fluidShare = fluidCount ? Math.max(0, 1 - totalShare) / fluidCount : 0;
+  let flexibleWidth = 0;
+  for (const [i, width] of widths.entries()) {
+    if (fixed[i] || width === 0) continue;
+    const share = node.sizes[i] === null ? fluidShare : node.sizes[i] / divisor;
+    flexibleWidth = Math.max(flexibleWidth, share > 0 ? width / share : Infinity);
+  }
+  return fixedPixels + flexibleWidth + (widths.length - 1) * dividerWidth;
 }
 
 function roomForRightPanel(state, pins, availableWidth, dividerWidth) {
@@ -324,10 +345,17 @@ function reduceWorkspace(state, action) {
         bounds.availableWidth !== pending.bounds.availableWidth ||
         bounds.dividerWidth !== pending.bounds.dividerWidth
       ) {
-        return reduceWorkspace(
+        const refreshed = reduceWorkspace(
           { ...state, placementNotice: null },
           { type: "ADD_PANEL", payload: { moduleId: pending.moduleId, ...bounds } }
         );
+        const ids = refreshed.placementNotice?.ids;
+        if (
+          !ids ||
+          ids.length !== pending.ids.length ||
+          !ids.every((id) => pending.ids.includes(id))
+        )
+          return refreshed;
       }
       const pins = { ...state.pinnedPanelsById };
       for (const id of pending.ids) delete pins[id];
@@ -349,7 +377,7 @@ function reduceWorkspace(state, action) {
         { ...state, tree, pinnedPanelsById: pins, placementNotice: null },
         {
           type: "ADD_PANEL",
-          payload: { moduleId: pending.moduleId, ...pending.bounds },
+          payload: { moduleId: pending.moduleId, ...bounds },
         }
       );
     }
@@ -370,6 +398,20 @@ function reduceWorkspace(state, action) {
               MODULE_CATALOG[moduleId].minWidth
             )
               break;
+          }
+          if (
+            roomForRightPanel(state, remaining, availableWidth, dividerWidth) <
+            MODULE_CATALOG[moduleId].minWidth
+          ) {
+            return {
+              ...state,
+              placementNotice: {
+                ids: [],
+                moduleId: null,
+                text: `${MODULE_CATALOG[moduleId].title} Not Added · Insufficient Space`,
+                details: "Widen the window or adjust the existing layout before adding a panel.",
+              },
+            };
           }
           // Restore pins that do not contribute to the limiting row.
           const required = blockers.filter((id) => {
