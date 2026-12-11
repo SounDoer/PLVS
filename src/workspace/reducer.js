@@ -91,12 +91,29 @@ function getPinnedPanelIdsInNode(node, pinnedPanelsById, dimension) {
 }
 
 // Horizontal siblings consume width side by side. Stacked slots and tabs share a width.
-function pinnedLayoutWidth(node, pins, dividerWidth) {
+function minimumLayoutWidth(node, pins, dividerWidth, panels) {
   if (!node) return 0;
-  if (node.type === "leaf") return Math.max(0, ...node.tabs.map((id) => pins[id]?.width ?? 0));
-  const widths = node.children.map((child) => pinnedLayoutWidth(child, pins, dividerWidth));
+  if (node.type === "leaf") {
+    return Math.max(
+      0,
+      ...node.tabs.map(
+        (id) => pins[id]?.width ?? MODULE_CATALOG[panels[id]?.moduleId]?.minWidth ?? 0
+      )
+    );
+  }
+  const widths = node.children.map((child) =>
+    minimumLayoutWidth(child, pins, dividerWidth, panels)
+  );
   if (node.direction === "v") return Math.max(0, ...widths);
   return widths.reduce((sum, width) => sum + width, 0) + (widths.length - 1) * dividerWidth;
+}
+
+function roomForRightPanel(state, pins, availableWidth, dividerWidth) {
+  const required = minimumLayoutWidth(state.tree, pins, dividerWidth, state.panelsById);
+  // Once wrapped, a pin inherited through a vertical stack fixes the entire old column.
+  const fixed = getPinnedSizeInNode(state.tree, pins, "width");
+  if (fixed && fixed < required) return 0;
+  return availableWidth - required;
 }
 
 function getPinnedSizeInNode(node, pinnedPanelsById, dimension) {
@@ -341,7 +358,7 @@ function reduceWorkspace(state, action) {
       const pins = state.pinnedPanelsById ?? {};
       let share = NEW_PANEL_SPLIT_SIZE;
       if (availableWidth > 0 && Object.keys(pins).length) {
-        const room = availableWidth - pinnedLayoutWidth(state.tree, pins, dividerWidth);
+        const room = roomForRightPanel(state, pins, availableWidth, dividerWidth);
         if (room < MODULE_CATALOG[moduleId].minWidth) {
           const remaining = { ...pins };
           const blockers = [];
@@ -349,7 +366,7 @@ function reduceWorkspace(state, action) {
             blockers.push(id);
             delete remaining[id];
             if (
-              availableWidth - pinnedLayoutWidth(state.tree, remaining, dividerWidth) >=
+              roomForRightPanel(state, remaining, availableWidth, dividerWidth) >=
               MODULE_CATALOG[moduleId].minWidth
             )
               break;
@@ -358,7 +375,7 @@ function reduceWorkspace(state, action) {
           const required = blockers.filter((id) => {
             remaining[id] = pins[id];
             if (
-              availableWidth - pinnedLayoutWidth(state.tree, remaining, dividerWidth) >=
+              roomForRightPanel(state, remaining, availableWidth, dividerWidth) >=
               MODULE_CATALOG[moduleId].minWidth
             )
               return false;

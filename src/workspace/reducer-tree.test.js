@@ -598,6 +598,34 @@ describe("ADD_PANEL_AT", () => {
     expect(/** @type {AnyTreeNode} */ (add(996).tree).sizes[1]).toBeCloseTo(32 / 996);
   });
 
+  it("reserves space for the unpinned neighbor of a wide pin", () => {
+    const s = stateWithoutStereoMap(split("h", [leaf(["spectrum"]), leaf(["stats"])]), {
+      pinnedPanelsById: { spectrum: { width: 600, height: 200 } },
+    });
+    const next = workspaceReducer(s, {
+      type: "ADD_PANEL",
+      payload: { moduleId: "waveform", availableWidth: 636, dividerWidth: 4 },
+    });
+    expect(next.tree).toBe(s.tree);
+    expect(next.placementNotice.ids).toEqual(["spectrum"]);
+  });
+
+  it("offers one pin release when the wrapped stack would clip a wider pinned row", () => {
+    const row = split("h", [leaf(["spectrum"]), leaf(["stats"])]);
+    const s = stateWithoutStereoMap(split("v", [leaf(["loudness"]), row]), {
+      pinnedPanelsById: {
+        spectrum: { width: 600, height: 200 },
+        loudness: { width: 300, height: 200 },
+      },
+    });
+    const next = workspaceReducer(s, {
+      type: "ADD_PANEL",
+      payload: { moduleId: "waveform", availableWidth: 996, dividerWidth: 4 },
+    });
+    expect(next.placementNotice.ids).toEqual(["spectrum"]);
+    expect(next.tree).toBe(s.tree);
+  });
+
   it("offers to release a full-width pin and adds exactly once on confirmation", () => {
     const s = stateWithoutStereoMap(leaf(["spectrum"]), {
       pinnedPanelsById: { spectrum: { width: 600, height: 300 } },
