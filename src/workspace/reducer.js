@@ -129,6 +129,25 @@ function minimumLayoutWidth(node, pins, dividerWidth, panels) {
   return fixedPixels + flexibleWidth + (widths.length - 1) * dividerWidth;
 }
 
+function treeAfterPinRelease(state, pins, snapshots) {
+  return snapshots
+    .filter((snapshot) => !pins[snapshot.pinId])
+    .reduce(
+      (tree, snapshot) =>
+        updateNode(tree, snapshot.path, (/** @type {SplitNode} */ node) => ({
+          ...node,
+          sizes: applyResizeSnapshotToSizes(
+            node.sizes,
+            node,
+            pins,
+            node.direction === "h" ? "width" : "height",
+            snapshot.children
+          ),
+        })),
+      state.tree
+    );
+}
+
 function roomForRightPanel(state, pins, availableWidth, dividerWidth) {
   const required = minimumLayoutWidth(state.tree, pins, dividerWidth, state.panelsById);
   // Once wrapped, a pin inherited through a vertical stack fixes the entire old column.
@@ -353,13 +372,14 @@ function reduceWorkspace(state, action) {
       const pending = state.placementNotice;
       if (!pending?.moduleId || pending !== action.payload.notice) return state;
       const { bounds = pending.bounds, snapshots = [] } = action.payload;
+      if (!(bounds.availableWidth > 0)) return state;
       if (
         bounds.availableWidth !== pending.bounds.availableWidth ||
         bounds.dividerWidth !== pending.bounds.dividerWidth
       ) {
         const refreshed = reduceWorkspace(
           { ...state, placementNotice: null },
-          { type: "ADD_PANEL", payload: { moduleId: pending.moduleId, ...bounds } }
+          { type: "ADD_PANEL", payload: { moduleId: pending.moduleId, ...bounds, snapshots } }
         );
         const ids = refreshed.placementNotice?.ids;
         if (
@@ -371,20 +391,7 @@ function reduceWorkspace(state, action) {
       }
       const pins = { ...state.pinnedPanelsById };
       for (const id of pending.ids) delete pins[id];
-      const tree = snapshots.reduce(
-        (tree, snapshot) =>
-          updateNode(tree, snapshot.path, (/** @type {SplitNode} */ node) => ({
-            ...node,
-            sizes: applyResizeSnapshotToSizes(
-              node.sizes,
-              node,
-              pins,
-              node.direction === "h" ? "width" : "height",
-              snapshot.children
-            ),
-          })),
-        state.tree
-      );
+      const tree = treeAfterPinRelease(state, pins, snapshots);
       const candidate = { ...state, tree, pinnedPanelsById: pins, placementNotice: null };
       if (
         roomForRightPanel(candidate, pins, bounds.availableWidth, bounds.dividerWidth) <
@@ -406,29 +413,22 @@ function reduceWorkspace(state, action) {
         if (room < MODULE_CATALOG[moduleId].minWidth) {
           const remaining = { ...pins };
           const blockers = [];
+          const fits = () => {
+            const tree = treeAfterPinRelease(state, remaining, action.payload.snapshots ?? []);
+            return (
+              roomForRightPanel({ ...state, tree }, remaining, availableWidth, dividerWidth) >=
+              MODULE_CATALOG[moduleId].minWidth
+            );
+          };
           for (const id of Object.keys(pins).sort((a, b) => pins[b].width - pins[a].width)) {
             blockers.push(id);
             delete remaining[id];
-            if (
-              roomForRightPanel(state, remaining, availableWidth, dividerWidth) >=
-              MODULE_CATALOG[moduleId].minWidth
-            )
-              break;
+            if (fits()) break;
           }
-          if (
-            roomForRightPanel(state, remaining, availableWidth, dividerWidth) <
-            MODULE_CATALOG[moduleId].minWidth
-          ) {
-            return insufficientPlacementSpace(state, moduleId);
-          }
-          // Restore pins that do not contribute to the limiting row.
+          if (!fits()) return insufficientPlacementSpace(state, moduleId);
           const required = blockers.filter((id) => {
             remaining[id] = pins[id];
-            if (
-              roomForRightPanel(state, remaining, availableWidth, dividerWidth) >=
-              MODULE_CATALOG[moduleId].minWidth
-            )
-              return false;
+            if (fits()) return false;
             delete remaining[id];
             return true;
           });
@@ -705,8 +705,11 @@ export function bindWorkspaceActions(dispatch) {
     setTree: (tree) => dispatch({ type: "SET_TREE", payload: { tree } }),
     moveTab: (sourceId, drop) => dispatch({ type: "MOVE_TAB", payload: { sourceId, drop } }),
     setActiveTab: (path, tabId) => dispatch({ type: "SET_ACTIVE_TAB", payload: { path, tabId } }),
-    addPanel: (moduleId, availableWidth = undefined, dividerWidth = 0) =>
-      dispatch({ type: "ADD_PANEL", payload: { moduleId, availableWidth, dividerWidth } }),
+    addPanel: (moduleId, geometry = { bounds: {}, snapshots: [] }) =>
+      dispatch({
+        type: "ADD_PANEL",
+        payload: { moduleId, ...geometry.bounds, snapshots: geometry.snapshots },
+      }),
     confirmPinnedAdd: (notice, geometry = {}) =>
       dispatch({ type: "CONFIRM_PINNED_ADD", payload: { notice, ...geometry } }),
     dismissPlacementNotice: () => dispatch({ type: "DISMISS_PLACEMENT_NOTICE" }),

@@ -672,6 +672,36 @@ describe("ADD_PANEL_AT", () => {
     expect(next.placementNotice.moduleId).toBeNull();
   });
 
+  it("uses the measured row for the initial offer and rechecks missing geometry", () => {
+    const s = stateWithoutStereoMap(split("h", [leaf(["spectrum"]), leaf(["stats"])], [null, 1]), {
+      pinnedPanelsById: { spectrum: { width: 950, height: 200 } },
+    });
+    const snapshots = [
+      {
+        pinId: "spectrum",
+        path: [],
+        children: [
+          { childIdx: 0, sizePx: 950 },
+          { childIdx: 1, sizePx: 40 },
+        ],
+      },
+    ];
+    const pending = workspaceReducer(s, {
+      type: "ADD_PANEL",
+      payload: { moduleId: "waveform", availableWidth: 990, dividerWidth: 4, snapshots },
+    });
+    expect(pending.placementNotice.ids).toEqual(["spectrum"]);
+    const confirm = (bounds) =>
+      workspaceReducer(pending, {
+        type: "CONFIRM_PINNED_ADD",
+        payload: { notice: pending.placementNotice, snapshots, bounds },
+      });
+    expect(confirm({ availableWidth: undefined, dividerWidth: 4 })).toBe(pending);
+    expect(confirm({ availableWidth: 990, dividerWidth: 4 }).panelOrder.length).toBe(
+      s.panelOrder.length + 1
+    );
+  });
+
   it("offers to release a full-width pin and adds exactly once on confirmation", () => {
     const s = stateWithoutStereoMap(leaf(["spectrum"]), {
       pinnedPanelsById: { spectrum: { width: 600, height: 300 } },

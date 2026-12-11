@@ -1,7 +1,7 @@
 import { UI_PREFERENCES } from "../preferences/data.js";
 import { findLeafWithTab } from "./treeUtils.js";
 
-export function measureAddBounds() {
+function measureAddBounds() {
   const workspace = document.querySelector('[data-visual-capture-surface="workspace"]');
   const width = workspace?.getBoundingClientRect().width;
   const dividerWidth =
@@ -10,12 +10,15 @@ export function measureAddBounds() {
   return { availableWidth: width > 0 ? width - dividerWidth : undefined, dividerWidth };
 }
 
-export function measurePlacementConfirmation(state, notice) {
-  const snapshots = notice.ids.flatMap((id) => {
+export function measurePlacementGeometry(state) {
+  const snapshots = Object.keys(state.pinnedPanelsById ?? {}).flatMap((id) => {
     const path = state.tree && findLeafWithTab(state.tree, id);
     if (!path) return [];
     const leaf = document.querySelector(`[data-leaf-path='${JSON.stringify(path)}']`);
-    return measurePinSplits(state, path, leaf, "unpin");
+    return measurePinSplits(state, path, leaf, "unpin").map((snapshot) => ({
+      ...snapshot,
+      pinId: id,
+    }));
   });
   return { bounds: measureAddBounds(), snapshots };
 }

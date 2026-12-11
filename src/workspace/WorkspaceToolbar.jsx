@@ -1,4 +1,4 @@
-import { measureAddBounds } from "./panelPlacementGeometry.js";
+import { measurePlacementGeometry } from "./panelPlacementGeometry.js";
 import { Check, Pencil, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { InlineConfirm } from "@/components/InlineConfirm.jsx";
@@ -188,8 +188,7 @@ export function ModulesPopoverContent({ resetConfirmation, onClose } = {}) {
     return (
       <AddModuleView
         onAdd={(id) => {
-          const { availableWidth, dividerWidth } = measureAddBounds();
-          addPanel(id, availableWidth, dividerWidth);
+          addPanel(id, measurePlacementGeometry(state));
         }}
         onBack={() => setAdding(false)}
       />
