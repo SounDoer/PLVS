@@ -372,7 +372,8 @@ function reduceWorkspace(state, action) {
       const pending = state.placementNotice;
       if (!pending?.moduleId || pending !== action.payload.notice) return state;
       const { bounds = pending.bounds, snapshots = [] } = action.payload;
-      if (!(bounds.availableWidth > 0) || action.payload.complete === false) return state;
+      if (!(bounds.availableWidth > 0) || action.payload.complete === false)
+        return insufficientPlacementSpace(state, pending.moduleId);
       if (
         bounds.availableWidth !== pending.bounds.availableWidth ||
         bounds.dividerWidth !== pending.bounds.dividerWidth
@@ -411,6 +412,8 @@ function reduceWorkspace(state, action) {
       if (availableWidth > 0 && (Object.keys(pins).length || action.payload.confirmed)) {
         const room = roomForRightPanel(state, pins, availableWidth, dividerWidth);
         if (room < MODULE_CATALOG[moduleId].minWidth) {
+          if (action.payload.complete === false)
+            return insufficientPlacementSpace({ ...state, fullscreenId: null }, moduleId);
           const remaining = { ...pins };
           const blockers = [];
           const fits = () => {
@@ -709,10 +712,15 @@ export function bindWorkspaceActions(dispatch) {
     setTree: (tree) => dispatch({ type: "SET_TREE", payload: { tree } }),
     moveTab: (sourceId, drop) => dispatch({ type: "MOVE_TAB", payload: { sourceId, drop } }),
     setActiveTab: (path, tabId) => dispatch({ type: "SET_ACTIVE_TAB", payload: { path, tabId } }),
-    addPanel: (moduleId, geometry = { bounds: {}, snapshots: [] }) =>
+    addPanel: (moduleId, geometry = { bounds: {}, snapshots: [], complete: true }) =>
       dispatch({
         type: "ADD_PANEL",
-        payload: { moduleId, ...geometry.bounds, snapshots: geometry.snapshots },
+        payload: {
+          moduleId,
+          ...geometry.bounds,
+          snapshots: geometry.snapshots,
+          complete: geometry.complete,
+        },
       }),
     confirmPinnedAdd: (notice, geometry = {}) =>
       dispatch({ type: "CONFIRM_PINNED_ADD", payload: { notice, ...geometry } }),

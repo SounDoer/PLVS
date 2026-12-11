@@ -696,7 +696,9 @@ describe("ADD_PANEL_AT", () => {
         type: "CONFIRM_PINNED_ADD",
         payload: { notice: pending.placementNotice, snapshots, bounds },
       });
-    expect(confirm({ availableWidth: undefined, dividerWidth: 4 })).toBe(pending);
+    const invalid = confirm({ availableWidth: undefined, dividerWidth: 4 });
+    expect(invalid.pinnedPanelsById).toBe(pending.pinnedPanelsById);
+    expect(invalid.placementNotice.moduleId).toBeNull();
     expect(confirm({ availableWidth: 990, dividerWidth: 4 }).panelOrder.length).toBe(
       s.panelOrder.length + 1
     );
