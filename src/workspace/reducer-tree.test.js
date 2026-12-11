@@ -644,6 +644,34 @@ describe("ADD_PANEL_AT", () => {
     expect(narrow.pinnedPanelsById).toBe(s.pinnedPanelsById);
   });
 
+  it("keeps the original layout when measured unpin proportions would starve a neighbor", () => {
+    const s = stateWithoutStereoMap(split("h", [leaf(["spectrum"]), leaf(["stats"])]), {
+      pinnedPanelsById: { spectrum: { width: 600, height: 200 } },
+    });
+    const pending = workspaceReducer(s, {
+      type: "ADD_PANEL",
+      payload: { moduleId: "waveform", availableWidth: 632, dividerWidth: 4 },
+    });
+    const next = workspaceReducer(pending, {
+      type: "CONFIRM_PINNED_ADD",
+      payload: {
+        notice: pending.placementNotice,
+        snapshots: [
+          {
+            path: [],
+            children: [
+              { childIdx: 0, sizePx: 600 },
+              { childIdx: 1, sizePx: 32 },
+            ],
+          },
+        ],
+      },
+    });
+    expect(next.pinnedPanelsById).toBe(s.pinnedPanelsById);
+    expect(next.tree).toBe(s.tree);
+    expect(next.placementNotice.moduleId).toBeNull();
+  });
+
   it("offers to release a full-width pin and adds exactly once on confirmation", () => {
     const s = stateWithoutStereoMap(leaf(["spectrum"]), {
       pinnedPanelsById: { spectrum: { width: 600, height: 300 } },

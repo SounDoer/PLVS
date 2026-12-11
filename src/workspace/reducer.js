@@ -257,6 +257,18 @@ function blockedEdge(state, drop) {
   return node?.tabs?.find((id) => state.pinnedPanelsById?.[id]);
 }
 
+function insufficientPlacementSpace(state, moduleId) {
+  return {
+    ...state,
+    placementNotice: {
+      ids: [],
+      moduleId: null,
+      text: `${MODULE_CATALOG[moduleId].title} Not Added · Insufficient Space`,
+      details: "Widen the window or adjust the existing layout before adding a panel.",
+    },
+  };
+}
+
 function placementBlocked(state, ids, title, verb, moduleId = null, bounds = undefined) {
   const names = ids.map((id) => resolvePanelDisplayName(state, id)).join(", ");
   return {
@@ -373,19 +385,23 @@ function reduceWorkspace(state, action) {
           })),
         state.tree
       );
-      return reduceWorkspace(
-        { ...state, tree, pinnedPanelsById: pins, placementNotice: null },
-        {
-          type: "ADD_PANEL",
-          payload: { moduleId: pending.moduleId, ...bounds },
-        }
-      );
+      const candidate = { ...state, tree, pinnedPanelsById: pins, placementNotice: null };
+      if (
+        roomForRightPanel(candidate, pins, bounds.availableWidth, bounds.dividerWidth) <
+        MODULE_CATALOG[pending.moduleId].minWidth
+      ) {
+        return insufficientPlacementSpace(state, pending.moduleId);
+      }
+      return reduceWorkspace(candidate, {
+        type: "ADD_PANEL",
+        payload: { moduleId: pending.moduleId, ...bounds, confirmed: true },
+      });
     }
     case "ADD_PANEL": {
       const { moduleId, availableWidth, dividerWidth = 0 } = action.payload;
       const pins = state.pinnedPanelsById ?? {};
       let share = NEW_PANEL_SPLIT_SIZE;
-      if (availableWidth > 0 && Object.keys(pins).length) {
+      if (availableWidth > 0 && (Object.keys(pins).length || action.payload.confirmed)) {
         const room = roomForRightPanel(state, pins, availableWidth, dividerWidth);
         if (room < MODULE_CATALOG[moduleId].minWidth) {
           const remaining = { ...pins };
@@ -403,15 +419,7 @@ function reduceWorkspace(state, action) {
             roomForRightPanel(state, remaining, availableWidth, dividerWidth) <
             MODULE_CATALOG[moduleId].minWidth
           ) {
-            return {
-              ...state,
-              placementNotice: {
-                ids: [],
-                moduleId: null,
-                text: `${MODULE_CATALOG[moduleId].title} Not Added · Insufficient Space`,
-                details: "Widen the window or adjust the existing layout before adding a panel.",
-              },
-            };
+            return insufficientPlacementSpace(state, moduleId);
           }
           // Restore pins that do not contribute to the limiting row.
           const required = blockers.filter((id) => {
