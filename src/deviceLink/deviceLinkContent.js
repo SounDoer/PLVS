@@ -60,6 +60,9 @@ export const THEME_ROLE_COLORS = Object.freeze({
   statusOk: "var(--foreground)",
   statusWarn: "var(--ui-stats-warning-value)",
   statusFail: "var(--ui-stats-critical-value)",
+  feedbackSuccess: "var(--ui-feedback-success)",
+  feedbackWarning: "var(--ui-feedback-warning)",
+  feedbackDanger: "var(--ui-feedback-danger)",
 });
 
 /** The variables `[data-history]` in index.css replaces for a Snapshot, beyond the `-snap` traces. */

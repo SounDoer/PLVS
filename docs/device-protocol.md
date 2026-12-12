@@ -180,7 +180,9 @@ Theme roles and the desktop colour PLVS resolves for each: `background` (`--back
 (`--foreground`), `statusWarn` (`--ui-stats-warning-value`) and `statusFail`
 (`--ui-stats-critical-value`). The status roles follow the Stats value colours: an ok reading stays
 at the foreground colour, and a pending one shares the warning colour. The display has built-in
-defaults for missing roles.
+defaults for missing roles. `feedbackSuccess`, `feedbackWarning`, and `feedbackDanger` resolve
+the Workbench's `--ui-feedback-*` roles for connection and Header messages. Older firmware
+ignores the extra roles.
 
 Layout node: `{"panel": <id>}` or `{"split": "row" | "column", "ratios": [float…], "children":
 [node…]}`. Panel: `{"id": uint, "module": text, "title": text, "controls": map}`, and optionally `"message": text`, shown in place of the

@@ -664,7 +664,8 @@ In Live Mode, the screen shows time on the left and **Start**, **Stop**, or **Li
 with **Clear** at the far right. In File Mode, it shows the filename with the current analysis
 status, progress, duration, or selected position. Select files and control File analysis and
 position from the desktop. If the connection drops, the last view stays on screen with
-**Disconnected** on the right.
+**Disconnected** on the right. On current firmware, connection and analysis feedback use the
+connected Workbench Theme's interface feedback colours.
 
 On displays that support multilingual filenames, PLVS uses the computer's available fonts to
 show the name. Long names are shortened in the middle to keep the extension visible.

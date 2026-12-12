@@ -135,6 +135,10 @@ describe("buildDeviceConfig", () => {
     expect(config.theme.accentText).toBe(resolveColor("var(--primary-foreground)"));
     // Profile ok stays at the foreground colour, as in the desktop Stats panel.
     expect(config.theme.statusOk).toBe(config.theme.text);
+    expect(config.theme.statusWarn).toBe(resolveColor("var(--ui-stats-warning-value)"));
+    expect(config.theme.feedbackSuccess).toBe(resolveColor("var(--ui-feedback-success)"));
+    expect(config.theme.feedbackWarning).toBe(resolveColor("var(--ui-feedback-warning)"));
+    expect(config.theme.feedbackDanger).toBe(resolveColor("var(--ui-feedback-danger)"));
   });
 });
 
