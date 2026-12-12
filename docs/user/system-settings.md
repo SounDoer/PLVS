@@ -639,6 +639,9 @@ window layout, scaled to the screen's proportions, along with its transport, Sna
 the screen reports its own size, so the same layout fits any screen. The screen shows no panel
 headers, and it follows the Workbench's **Hide Axes & Labels** in Views.
 
+An empty-state message replaces the panel's plot and axes. A panel that is too small to draw
+shows **Panel Too Small** or **Too Small** when the text fits.
+
 Horizontal **Level Meter** uses the Workbench's horizontal tick spacing where the display has
 room. Level Meter's Peak and RMS modes and Stereo Map's dB modes give the `0` label priority
 over a nearby range end. Stereo Map's Position and Correlation show their scale labels as a group
