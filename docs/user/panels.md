@@ -161,6 +161,9 @@ Stats keeps the number column steady. When the selected metric names no longer f
 them together. If the abbreviations and units still do not fit, it hides the units. A panel without
 room for a readable row shows **Panel Too Small**.
 
+The dot after **Dialogue Coverage** fills when speech is detected in the displayed frame. The
+percentage reports dialogue coverage over the measurement.
+
 Integrated, Loudness Range, the Max readouts, and dialogue accumulations cover
 the complete current Live measurement since Start or Clear; they are not limited by History Length.
 Momentary Max and Short-term Max consider every position of the 400 ms and 3 s windows, not only

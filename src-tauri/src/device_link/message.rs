@@ -199,6 +199,8 @@ pub enum Outgoing {
     /// Keyed by stat id; JSON object keys arrive as strings.
     stats: BTreeMap<String, Option<f64>>,
     status: BTreeMap<String, u8>,
+    #[serde(default)]
+    dialogue_active: Option<bool>,
   },
   ActionResult {
     request: u64,
@@ -505,6 +507,7 @@ impl Outgoing {
         rms,
         stats,
         status,
+        dialogue_active,
       } => {
         let series =
           |values: &[Option<f64>]| Value::Array(values.iter().map(|v| reading(*v)).collect());
@@ -521,7 +524,7 @@ impl Outgoing {
             .filter_map(|(key, s)| Some((id(key)?, int(u64::from(*s)))))
             .collect(),
         );
-        let body = vec![
+        let mut body = vec![
           (0, int(u64::from(*generation))),
           (1, series(peak)),
           (2, series(rms)),
@@ -529,6 +532,9 @@ impl Outgoing {
           (4, status),
           (5, int_map(vec![])),
         ];
+        if let Some(active) = dialogue_active {
+          body.push((6, Value::Bool(*active)));
+        }
         (kind::MEASURE, int_map(body))
       }
       Outgoing::History {
@@ -856,7 +862,8 @@ mod tests {
       "peak": [-12.5, null],
       "rms": [-20.25, -21.0],
       "stats": { "1": -23.4, "3": null },
-      "status": { "3": 0 }
+      "status": { "3": 0 },
+      "dialogueActive": true
     }))
     .unwrap();
     let (kind, body) = measure.to_message();
@@ -868,6 +875,7 @@ mod tests {
     let peak = field(&envelope.body, 1).unwrap().as_array().unwrap();
     assert_eq!(peak[0], Value::Float(-12.5));
     assert_eq!(peak[1], Value::Null);
+    assert_eq!(field(&envelope.body, 6), Some(&Value::Bool(true)));
     let stats = field(&envelope.body, 3).unwrap();
     assert_eq!(field(stats, 1), Some(&Value::Float((-23.4f32) as f64)));
     assert_eq!(field(stats, 3), Some(&Value::Null));

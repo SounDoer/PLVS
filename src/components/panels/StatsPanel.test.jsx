@@ -218,7 +218,7 @@ describe("StatsPanel", () => {
       if (this.hasAttribute("data-stats-row")) return new DOMRect(0, 0, width, 24);
       if (this.hasAttribute("data-stats-label-box")) return new DOMRect(4, 0, 0, 24);
       if (this.hasAttribute("data-stat-value")) return new DOMRect(0, 0, 60, 24);
-      if (this.hasAttribute("data-stats-unit")) return new DOMRect(0, 0, 40, 24);
+      if (this.hasAttribute("data-stats-unit-text")) return new DOMRect(0, 0, 40, 24);
       if (this.hasAttribute("data-stats-full")) return new DOMRect(0, 0, 65, 24);
       if (this.hasAttribute("data-stats-short")) return new DOMRect(0, 0, 22, 24);
       return new DOMRect();
@@ -264,7 +264,11 @@ describe("StatsPanel", () => {
       panelControls: { statsVisibleIds: ["dialogueCoverage"] },
     });
 
-    expect(screen.getByTestId("dialogue-active-dot").getAttribute("data-active")).toBe("true");
+    const dot = screen.getByTestId("dialogue-active-dot");
+    expect(dot.getAttribute("data-active")).toBe("true");
+    expect(
+      dot.parentElement.previousElementSibling.querySelector("[data-stats-label]").textContent
+    ).toBe("Dialogue Coverage");
   });
 
   it("renders visible metrics in statsOrder, ignoring hidden ids", () => {

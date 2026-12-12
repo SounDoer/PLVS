@@ -209,8 +209,9 @@ Level Meter controls:
 | `markerColors`                                | [rgb]         | The scale marker's colours, by PanelData `markerColor`                        |
 | `playbackMax`, `floatingValue`, `tpMaxMarker` | bool          | As the public controls                                                        |
 
-Stats controls: `metrics`, the visible stat ids in display order, and `columns`, a column count
-or `null` for automatic. Labels, units and decimals come from the stat table, which the display
+Stats controls: `metrics`, the visible stat ids in display order, `columns`, a column count
+or `null` for automatic, and optional `watched`, the displayed stat ids with rules in the
+active Loudness Profile. Labels, units and decimals come from the stat table, which the display
 embeds.
 
 Loudness controls:
@@ -353,14 +354,15 @@ before a Clear never reappear, even when a frame was already on its way.
 
 ### Measure
 
-| Key | Name       | Type                     | Meaning                                                                       |
-| --- | ---------- | ------------------------ | ----------------------------------------------------------------------------- |
-| 0   | generation | uint                     | The display drops a Measure of any other generation                           |
-| 1   | peak       | [float or null]          | Per-channel Peak, dBFS, for the first `maxChannels` channels                  |
-| 2   | rms        | [float or null]          | Per-channel RMS, dBFS, for the first `maxChannels` channels                   |
-| 3   | stats      | map uint → float or null | Every stat by id                                                              |
-| 4   | status     | map uint → uint          | Loudness Profile status of judged stats only: 0 pending, 1 ok, 2 warn, 3 fail |
-| 5   | panels     | map uint → map           | Reserved, empty: per-panel values travel as PanelData                         |
+| Key | Name           | Type                     | Meaning                                                                       |
+| --- | -------------- | ------------------------ | ----------------------------------------------------------------------------- |
+| 0   | generation     | uint                     | The display drops a Measure of any other generation                           |
+| 1   | peak           | [float or null]          | Per-channel Peak, dBFS, for the first `maxChannels` channels                  |
+| 2   | rms            | [float or null]          | Per-channel RMS, dBFS, for the first `maxChannels` channels                   |
+| 3   | stats          | map uint → float or null | Every stat by id                                                              |
+| 4   | status         | map uint → uint          | Loudness Profile status of judged stats only: 0 pending, 1 ok, 2 warn, 3 fail |
+| 5   | panels         | map uint → map           | Reserved, empty: per-panel values travel as PanelData                         |
+| 6   | dialogueActive | bool                     | Speech activity in the displayed frame; omitted means inactive                |
 
 PLVS sends what this Workbench displays, so a Snapshot sends the Snapshot's readings, and PanelData
 from the frozen history. A Snapshot sends no new rows; on return to Live the rows since follow. History

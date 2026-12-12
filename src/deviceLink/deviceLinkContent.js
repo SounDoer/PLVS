@@ -8,6 +8,7 @@
  */
 import { readLevelMeterChoices } from "../lib/levelMeterReadouts.js";
 import { buildStatsValues, STATS_CANONICAL_ORDER } from "../lib/statsCatalog.js";
+import { watchedMetricIds } from "../lib/loudnessProfileCatalog.js";
 import { loudnessProfileEvaluate } from "../lib/loudnessProfileEvaluate.js";
 import { levelMeterFillStops } from "../lib/levelMeterColors.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
@@ -155,13 +156,16 @@ export function levelMeterDeviceControls(panelControls, profileDocument, resolve
 }
 
 /** A Stats panel's visible metrics, in its order, as stat ids. */
-export function statsDeviceControls(panelControls) {
+export function statsDeviceControls(panelControls, profileDocument = null) {
   const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
   const visible = new Set(controls.statsVisibleIds ?? []);
   const order = Array.isArray(controls.statsOrder) ? controls.statsOrder : STATS_CANONICAL_ORDER;
+  const watched = new Set(watchedMetricIds(profileDocument));
+  const selected = order.filter((id) => visible.has(id) && STAT_IDS[id]);
   return {
-    metrics: order.filter((id) => visible.has(id) && STAT_IDS[id]).map((id) => STAT_IDS[id]),
+    metrics: selected.map((id) => STAT_IDS[id]),
     columns: null,
+    watched: selected.filter((id) => watched.has(id)).map((id) => STAT_IDS[id]),
   };
 }
 
@@ -295,7 +299,7 @@ export function buildDeviceConfig({
     if (moduleId === "levelMeter") {
       controls = levelMeterDeviceControls(getControls(panelId), profileDocument, resolveColor);
     } else if (moduleId === "stats") {
-      controls = statsDeviceControls(getControls(panelId));
+      controls = statsDeviceControls(getControls(panelId), profileDocument);
     } else if (moduleId === "loudness") {
       controls = loudnessDeviceControls(
         getControls(panelId),
@@ -521,6 +525,7 @@ export function buildDeviceMeasure({
     rms: channelSeries(displayAudio, "rmsDb", [], maxChannels),
     stats,
     status,
+    dialogueActive: Boolean(displayAudio?.dialogueActiveNow),
   };
 }
 

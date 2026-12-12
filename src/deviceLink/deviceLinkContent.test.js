@@ -6,6 +6,7 @@ import {
   buildDeviceHeader,
   buildDeviceHistory,
   buildDeviceMeasure,
+  statsDeviceControls,
   buildDeviceState,
   historyColorResolver,
   planDeviceAction,
@@ -221,7 +222,24 @@ describe("buildDeviceHistory", () => {
   });
 });
 
+it("sends whether the Profile watches each selected Stats metric even before readings exist", () => {
+  const controls = statsDeviceControls(
+    { statsVisibleIds: ["integrated", "momentary"] },
+    { rules: [{ metricId: "integrated" }, { metricId: "truePeak" }] }
+  );
+  expect(controls.watched).toEqual([STAT_IDS.integrated]);
+});
+
 describe("buildDeviceMeasure", () => {
+  it("sends dialogue activity from the displayed frame, independently of coverage", () => {
+    expect(
+      buildDeviceMeasure({ generation: 1, displayAudio: { dialogueActiveNow: true } })
+        .dialogueActive
+    ).toBe(true);
+    expect(
+      buildDeviceMeasure({ generation: 1, displayAudio: { dialoguePercent: 80 } }).dialogueActive
+    ).toBe(false);
+  });
   it("sends as many channels as the display reported it draws", () => {
     const peakDb = Array.from({ length: 20 }, (_, i) => -(i + 1));
     const displayAudio = { peakDb, rmsDb: peakDb };

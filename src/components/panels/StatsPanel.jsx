@@ -46,13 +46,24 @@ function measureLabelMode(list) {
   let fullFits = true;
   let shortFits = true;
   const rows = [...list.querySelectorAll("[data-stats-row]")];
-  const hasUnits = rows.some((row) => row.querySelector("[data-stats-unit]").textContent);
+  const unitWidth = Math.ceil(
+    Math.max(
+      0,
+      ...rows.map(
+        (row) => row.querySelector("[data-stats-unit-text]").getBoundingClientRect().width
+      )
+    )
+  );
+  const unitWidthCss = `${unitWidth}px`;
+  if (list.style.getPropertyValue("--stats-unit-width") !== unitWidthCss) {
+    list.style.setProperty("--stats-unit-width", unitWidthCss);
+  }
   for (const row of rows) {
     const label = row.querySelector("[data-stats-label-box]");
     const value = row.querySelector("[data-stat-value]");
     const full = row.querySelector("[data-stats-full]");
     const short = row.querySelector("[data-stats-short]");
-    const unit = row.querySelector("[data-stats-unit]");
+    const marker = row.querySelector("[data-stats-activity]");
     const rowStyle = getComputedStyle(row);
     const gap = parseFloat(rowStyle.columnGap) || 0;
     const paddingRight = parseFloat(rowStyle.paddingRight) || 0;
@@ -62,11 +73,12 @@ function measureLabelMode(list) {
       value.getBoundingClientRect().width -
       paddingRight -
       gap;
+    const markerWidth = marker ? marker.getBoundingClientRect().width : 0;
     const shortWidth = short.getBoundingClientRect().width;
-    if (withoutUnit < Math.min(12, shortWidth)) return "too-small";
-    const withUnit = withoutUnit - (hasUnits ? unit.getBoundingClientRect().width + gap : 0);
-    fullFits &&= full.getBoundingClientRect().width <= withUnit;
-    shortFits &&= shortWidth <= withUnit;
+    if (withoutUnit < Math.min(12, shortWidth) + markerWidth) return "too-small";
+    const withUnit = withoutUnit - (unitWidth > 0 ? unitWidth + gap : 0);
+    fullFits &&= full.getBoundingClientRect().width + markerWidth <= withUnit;
+    shortFits &&= shortWidth + markerWidth <= withUnit;
   }
   return fullFits ? "full" : shortFits ? "short" : "no-unit";
 }
@@ -84,7 +96,7 @@ function MetricRow({
   mode,
   hasUnits,
 }) {
-  const { valueColumnCh, unitColumnEm } = UI_PREFERENCES.modules.stats.metrics;
+  const { valueColumnCh } = UI_PREFERENCES.modules.stats.metrics;
   const labelClass = cn(
     "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-left text-[length:var(--ui-fs-metric-meta)] font-medium tracking-wide leading-normal",
     loudnessLabelClass(watched)
@@ -102,27 +114,34 @@ function MetricRow({
     "shrink-0 text-right text-[length:var(--ui-fs-metric-meta)] font-medium leading-none text-muted-foreground";
   const content = (
     <>
-      {id === "dialogueCoverage" && <DialogueActivityDot active={active} />}
-      <span
-        data-stats-label-box
-        className={cn(labelClass, "relative")}
-        data-loudness-watched={watched ? "true" : "false"}
-      >
-        <span
-          data-stats-full
-          data-stats-label={full ? "" : undefined}
-          aria-hidden={!full}
-          className={!full ? cn("w-max", measureOnly) : undefined}
-        >
-          {label}
-        </span>
-        <span
-          data-stats-short
-          data-stats-label={!full && !tooSmall ? "" : undefined}
-          aria-hidden={full}
-          className={full ? cn("w-max", measureOnly) : undefined}
-        >
-          {shortLabel ?? label}
+      <span data-stats-label-box className="flex min-w-0 flex-1 items-baseline">
+        <span className="flex min-w-0 max-w-full items-center">
+          <span
+            className={cn(labelClass, "relative")}
+            data-loudness-watched={watched ? "true" : "false"}
+          >
+            <span
+              data-stats-full
+              data-stats-label={full ? "" : undefined}
+              aria-hidden={!full}
+              className={!full ? cn("w-max", measureOnly) : undefined}
+            >
+              {label}
+            </span>
+            <span
+              data-stats-short
+              data-stats-label={!full && !tooSmall ? "" : undefined}
+              aria-hidden={full}
+              className={full ? cn("w-max", measureOnly) : undefined}
+            >
+              {shortLabel ?? label}
+            </span>
+          </span>
+          {id === "dialogueCoverage" && (
+            <span data-stats-activity className="inline-flex shrink-0 items-center pl-1">
+              <DialogueActivityDot active={active} />
+            </span>
+          )}
         </span>
       </span>
       <span className="relative flex shrink-0 items-baseline gap-[var(--ui-metric-row-gap)]">
@@ -140,9 +159,11 @@ function MetricRow({
           data-stats-unit
           aria-hidden={hideUnit}
           className={cn(unitClass, hideUnit && measureOnly)}
-          style={{ width: `${unitColumnEm}em` }}
+          style={{ width: "var(--stats-unit-width, 0px)" }}
         >
-          {unit}
+          <span data-stats-unit-text className="inline-block">
+            {unit}
+          </span>
         </span>
       </span>
     </>
@@ -197,7 +218,7 @@ export function StatsPanel() {
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
     observer?.observe(list);
     for (const target of list.querySelectorAll(
-      "[data-stats-row], [data-stats-full], [data-stats-short], [data-stats-unit]"
+      "[data-stats-row], [data-stats-full], [data-stats-short], [data-stats-unit-text], [data-stats-activity]"
     )) {
       observer?.observe(target);
     }

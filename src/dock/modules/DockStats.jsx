@@ -110,10 +110,10 @@ function DockStatCell({
         data-loudness-watched={watched ? "true" : "false"}
         className={`flex min-w-0 flex-1 items-center gap-[var(--ui-dock-gap-column)] overflow-hidden font-[family-name:var(--ui-font-sans)] text-[length:var(--ui-fs-metric-meta)] font-medium leading-normal ${loudnessLabelClass(watched)}`}
       >
+        <span className="min-w-0 truncate">{label}</span>
         {id === "dialogueCoverage" ? (
           <DialogueActivityDot active={dialogueActive} testId="dock-dialogue-active-dot" />
         ) : null}
-        <span className="min-w-0 truncate">{label}</span>
       </span>
       <span
         data-stat-value={id}

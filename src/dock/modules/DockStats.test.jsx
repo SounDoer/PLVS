@@ -197,8 +197,8 @@ describe("DockStats", () => {
     expect(plain.children).toHaveLength(1);
     expect(plain.firstElementChild.textContent).toBe("M");
     const dot = screen.getByTestId("dock-dialogue-active-dot");
-    expect(coverage.firstElementChild).toBe(dot);
-    expect(coverage.lastElementChild.textContent).toBe("Dlg Cov");
+    expect(coverage.lastElementChild).toBe(dot);
+    expect(coverage.firstElementChild.textContent).toBe("Dlg Cov");
     expect(
       screen
         .getAllByTestId("dock-stat")
