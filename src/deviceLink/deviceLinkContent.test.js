@@ -9,6 +9,7 @@ import {
   statsDeviceControls,
   buildDeviceState,
   historyColorResolver,
+  loudnessDeviceControls,
   planDeviceAction,
 } from "./deviceLinkContent.js";
 import { LEVEL_METER_GRADIENT_COLORS } from "../lib/levelMeterColors.js";
@@ -230,6 +231,37 @@ it("sends whether the Profile watches each selected Stats metric even before rea
   expect(controls.watched).toEqual([STAT_IDS.integrated]);
 });
 
+describe("Loudness trace bands", () => {
+  it("uses the desktop's worst threshold and the theme's Snapshot colours", () => {
+    const profileDocument = {
+      rules: [
+        { metricId: "momentary", op: ">", value: -20, severity: "warn" },
+        { metricId: "momentary", op: ">", value: -10, severity: "fail" },
+        { metricId: "momentary", op: "<", value: -40, severity: "warn" },
+        { metricId: "momentary", op: ">", value: -15, severity: "warn" },
+        { metricId: "shortTerm", op: "<", value: 5, severity: "fail" },
+      ],
+    };
+    const config = loudnessDeviceControls(
+      { loudnessYMinDb: -50, loudnessYMaxDb: 0 },
+      null,
+      null,
+      historyColorResolver(resolveColor),
+      true,
+      profileDocument
+    );
+    const warning = resolveColor("var(--ui-waveform-warning-range-history)");
+    const critical = resolveColor("var(--ui-waveform-critical-range-history)");
+    expect(config.momentaryBands).toEqual([
+      [0, critical],
+      [0.2, warning],
+      [0.4, config.colors.momentary],
+      [0.8, warning],
+    ]);
+    expect(config.shortTermBands).toEqual([[0, critical]]);
+  });
+});
+
 describe("buildDeviceMeasure", () => {
   it("sends dialogue activity from the displayed frame, independently of coverage", () => {
     expect(
@@ -285,6 +317,30 @@ describe("buildDeviceMeasure", () => {
     expect(measure.stats[STAT_IDS.plr]).toBeCloseTo(-0.5 - -23.5);
     expect(measure.stats[STAT_IDS.dialogueIntegrated]).toBeNull();
     expect(measure.status).toEqual({});
+  });
+
+  it("masks Stats at the display floor without removing raw measurements", () => {
+    const quiet = {
+      ...displayAudio,
+      peakDb: [-90, -96],
+      momentary: -99.96,
+      shortTerm: -99.94,
+    };
+    const measure = buildDeviceMeasure({ generation: 3, displayAudio: quiet });
+    expect(measure.hiddenStats).toBe(
+      (1 << STAT_IDS.momentary) | (1 << STAT_IDS.correlation) | (1 << STAT_IDS.sideToMid)
+    );
+    expect(measure.stats).toMatchObject({
+      [STAT_IDS.momentary]: -99.96,
+      [STAT_IDS.correlation]: 0.9,
+      [STAT_IDS.sideToMid]: -14,
+    });
+    expect(
+      buildDeviceMeasure({
+        generation: 3,
+        displayAudio: { ...quiet, peakDb: [-89.99] },
+      }).hiddenStats
+    ).toBe(1 << STAT_IDS.momentary);
   });
 
   it("sends Profile statuses for judged metrics only", () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { fileDeviceTimeViewport } from "./deviceHistoryWindow.js";
 import { buildSpectrogramLut, spectrogramColorFrac } from "../theme/spectrogramColormap.js";
 import {
   SPECTROGRAM_BINS,
@@ -149,6 +150,33 @@ describe("buildDeviceSpectrogramRows", () => {
 });
 
 describe("buildDeviceSpectrogramRows scrolled back", () => {
+  it("anchors file rows to the window that labels the plot", () => {
+    const master = Array.from({ length: 103 }, (_, i) => ({ timestampMs: 100 * i }));
+    const viewport = fileDeviceTimeViewport(
+      "spectrogram",
+      controls(),
+      { windowSec: 5, offsetSec: 2 },
+      master,
+      null
+    );
+    const config = spectrogramDeviceControls(controls(), viewport, null);
+    expect(config).toMatchObject({ fileSpanMs: 4900, timeTicks: ["3s", "5s", "6s", "7s", "8s"] });
+    const backfill = backfillOf(
+      buildDeviceSpectrogramRows({
+        generation: 1,
+        panel: 6,
+        effectivePanelControls: controls(),
+        timeViewport: viewport,
+        getHistory: () => history(120),
+        streams: createSpectrogramStreams(),
+      })
+    );
+    // The visible window is 3300–8200 ms. The data starts at 5000 ms, leaving 1700 ms blank.
+    expect(backfill.seqs.at(0)).toBe(66);
+    expect(backfill.times.at(0)).toBe(4868);
+    expect(backfill.times.at(-1)).toBe(1700);
+  });
+
   it("sends rows only up to the meter-history row the window ends at", () => {
     // Meter rows every 100 ms from 5000 ms; scrolled back 1 s, the window ends at 5000 + 100·(29 − 10).
     const master = Array.from({ length: 30 }, (_, i) => ({ timestampMs: 5000 + 100 * i }));

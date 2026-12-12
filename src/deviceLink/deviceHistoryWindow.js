@@ -12,13 +12,20 @@
  */
 import { HIST_SAMPLE_SEC } from "../hooks/useLoudnessHistory.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
-import { buildHistoryTimeAxisLabels, getHistoryViewport } from "../math/historyMath.js";
+import {
+  buildFileHistoryTimeAxisLabels,
+  buildHistoryTimeAxisLabels,
+  buildMediaTimeAxisLabels,
+  getHistoryViewport,
+  mediaTimeAxisRangeSec,
+} from "../math/historyMath.js";
 
 /**
  * @param {object} panelControls
  * @param {Record<string, any> | null} timeViewport `resolveAxisViewport(state, id, "time")`
  */
 export function deviceHistoryWindow(panelControls, timeViewport) {
+  if (timeViewport?.fileWindow) return timeViewport.fileWindow;
   const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
   const requestedWindowSec = Number.isFinite(timeViewport?.windowSec)
     ? timeViewport.windowSec
@@ -40,5 +47,46 @@ export function deviceHistoryWindow(panelControls, timeViewport) {
     offsetSamples: effectiveOffsetSamples,
     // Candidates oldest first, with uniform positions over the shared window.
     timeTicks: buildHistoryTimeAxisLabels(offsetSec, windowSec),
+  };
+}
+
+/** Resolve the File window once for the Config and the row producers. */
+export function fileDeviceTimeViewport(
+  moduleId,
+  panelControls,
+  timeViewport,
+  history,
+  waveformBlocks
+) {
+  const requested = deviceHistoryWindow(panelControls, timeViewport);
+  const blocks = moduleId === "waveform" ? waveformBlocks : null;
+  const totalSamples = blocks?.length
+    ? Math.ceil((blocks.latestMs - blocks.firstMs) / (HIST_SAMPLE_SEC * 1000))
+    : (history?.length ?? 0);
+  const { visibleSamples, effectiveOffsetSamples: offsetSamples } = getHistoryViewport(
+    totalSamples,
+    timeViewport?.windowSec ?? requested.windowSec,
+    timeViewport?.offsetSec ?? requested.offsetSec,
+    HIST_SAMPLE_SEC,
+    totalSamples * HIST_SAMPLE_SEC
+  );
+  const mediaRange =
+    history?.length && moduleId === "spectrogram"
+      ? mediaTimeAxisRangeSec(totalSamples, offsetSamples, visibleSamples, HIST_SAMPLE_SEC, history)
+      : null;
+  const timeTicks = mediaRange
+    ? buildMediaTimeAxisLabels(mediaRange.startSec, mediaRange.endSec)
+    : history?.length
+      ? buildFileHistoryTimeAxisLabels(history, offsetSamples, visibleSamples, HIST_SAMPLE_SEC)
+      : [];
+  return {
+    fileWindow: {
+      windowSec: Math.round(visibleSamples * HIST_SAMPLE_SEC * 1000) / 1000,
+      offsetSec: Math.round(offsetSamples * HIST_SAMPLE_SEC * 1000) / 1000,
+      visibleSamples,
+      offsetSamples,
+      timeTicks,
+      mediaRange,
+    },
   };
 }

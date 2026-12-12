@@ -90,6 +90,7 @@ import { useWindowChrome } from "../hooks/WindowChromeContext.jsx";
 import { useAppSettings } from "../settings/SettingsContext.jsx";
 import { normalizePanelPresentation } from "../lib/panelPresentation.js";
 import { createThemeColorResolver } from "./themeColor.js";
+import { fileDeviceTimeViewport } from "./deviceHistoryWindow.js";
 import { renderDeviceFileName } from "./fileNameImage.js";
 
 /** Rounds below 60 Measures a second; the device redraws at about 30 fps anyway. */
@@ -126,6 +127,18 @@ function useThemeVersion() {
     return () => observer.disconnect();
   }, []);
   return version;
+}
+
+function deviceTimeViewport(now, panelId, moduleId) {
+  const viewport = resolveAxisViewport(now.workspace, panelId, "time");
+  if (now.sourceMode !== "file") return viewport;
+  return fileDeviceTimeViewport(
+    moduleId,
+    getPanelControls(now.workspace, panelId),
+    viewport,
+    now.histSourceList,
+    now.waveformBlocks
+  );
 }
 
 /**
@@ -402,7 +415,7 @@ export function DeviceLinkBridge() {
       channelLabels: now.channelLabels,
       layout,
       getControls: (panelId) => getPanelControls(now.workspace, panelId),
-      getTimeViewport: (panelId) => resolveAxisViewport(now.workspace, panelId, "time"),
+      getTimeViewport: (panelId, moduleId) => deviceTimeViewport(now, panelId, moduleId),
       getFrequencyViewport: (panelId) => resolveAxisViewport(now.workspace, panelId, "frequency"),
       profileDocument: now.profileDocument,
       spectrogramInks: now.spectrogramInks,
@@ -630,7 +643,7 @@ export function DeviceLinkBridge() {
             getPanelControls(now.workspace, panelId),
             now.channelTopology
           ).controls,
-          timeViewport: resolveAxisViewport(now.workspace, panelId, "time"),
+          timeViewport: deviceTimeViewport(now, panelId, moduleId),
           frequencyViewport: resolveAxisViewport(now.workspace, panelId, "frequency"),
           // The panel's 40 ms rows, as the panel reads them (getSpectrogramSnapsForKey).
           getHistory: (key) =>
@@ -653,7 +666,7 @@ export function DeviceLinkBridge() {
           generation: now.generation,
           panel: id,
           panelControls: getPanelControls(now.workspace, panelId),
-          timeViewport: resolveAxisViewport(now.workspace, panelId, "time"),
+          timeViewport: deviceTimeViewport(now, panelId, moduleId),
           history: now.histSourceList,
           waveformBlocks: now.waveformBlocks,
           channelCount: now.channelLabels.length,
@@ -991,6 +1004,10 @@ export function DeviceLinkBridge() {
   // Configuration when what it is built from changes: layout, panel settings, Theme, Profile or
   // channel labels. A drag or a burst of edits becomes one Config.
   const labelsKey = channelLabels.join("|");
+  const fileTimeline = sourceMode === "file" ? histSourceList : null;
+  const fileTimelineLength = fileTimeline?.length;
+  const fileWaveformStart = fileTimeline ? waveformBlocks?.firstMs : null;
+  const fileWaveformEnd = fileTimeline ? waveformBlocks?.latestMs : null;
   useEffect(() => {
     // Observe mode changes even when they are shorter than the Config debounce or while stopped.
     for (const { id, panelId, moduleId } of layoutPanelsRef.current) {
@@ -1016,6 +1033,11 @@ export function DeviceLinkBridge() {
     workspace.fullscreenId,
     workspace.axisViewports,
     snapshotActive,
+    sourceMode,
+    fileTimeline,
+    fileTimelineLength,
+    fileWaveformStart,
+    fileWaveformEnd,
     themeVersion,
     profileDocument,
     labelsKey,

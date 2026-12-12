@@ -55,7 +55,10 @@ export function spectrogramDeviceControls(
   inks = null
 ) {
   const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
-  const { windowSec, offsetSec, timeTicks } = deviceHistoryWindow(panelControls, timeViewport);
+  const { windowSec, offsetSec, timeTicks, mediaRange } = deviceHistoryWindow(
+    panelControls,
+    timeViewport
+  );
   return {
     mode: controls.spectrogramMode,
     orientation: controls.spectrogramOrientation,
@@ -63,6 +66,9 @@ export function spectrogramDeviceControls(
     offsetSec,
     freqRange: spectrogramFrequencyRange(controls, frequencyViewport),
     timeTicks,
+    ...(mediaRange && {
+      fileSpanMs: Math.max(1, Math.round((mediaRange.endSec - mediaRange.startSec) * 1000)),
+    }),
     // The 3D modes: rows carry colour steps, `(dB - min) / (max - min)` of `dbScale` and 0 below
     // the floor; the display turns them into heights, `(dB - floor) / (max - floor)`, as the desktop
     // waterfall does (`sampleWaterfallGrid`).
@@ -133,13 +139,14 @@ export function createSpectrogramStreams() {
   };
 }
 
-/** How many of the history's rows have a timestamp at or before `ms` (rows are in time order). */
-function rowsUpTo(history, ms) {
+/** Count the rows before a time boundary (inclusive by default). */
+function rowsUpTo(history, ms, inclusive = true) {
   let lo = 0;
   let hi = history.length;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (history.timestampAt(mid) <= ms) lo = mid + 1;
+    const time = history.timestampAt(mid);
+    if (time < ms || (inclusive && time === ms)) lo = mid + 1;
     else hi = mid;
   }
   return lo;
@@ -197,7 +204,12 @@ export function buildDeviceSpectrogramRows({
   const floor = controls.spectrogramDbFloor;
   const tilt = controls.spectrumTiltDbPerOctave;
   const range = spectrogramFrequencyRange(controls, frequencyViewport);
-  const { windowSec, offsetSamples } = deviceHistoryWindow(effectivePanelControls, timeViewport);
+  const { windowSec, offsetSamples, mediaRange } = deviceHistoryWindow(
+    effectivePanelControls,
+    timeViewport
+  );
+  const mediaStartMs = mediaRange ? mediaRange.startSec * 1000 : null;
+  const mediaEndMs = mediaRange ? mediaRange.endSec * 1000 : null;
   // The display keeps its image (or 3D rows) across Configs that leave the panel, its plot and its window as
   // they are, which `layoutKey` names; any other layout starts a new epoch, and the window is
   // backfilled whole (at most about 800 rows) instead of replayed from the rows the display kept.
@@ -211,6 +223,8 @@ export function buildDeviceSpectrogramRows({
     range.max,
     windowSec,
     offsetSamples,
+    mediaStartMs,
+    mediaEndMs,
     bands.length,
   ].join("|");
   const stream = streams.get(panel, identity);
@@ -223,7 +237,10 @@ export function buildDeviceSpectrogramRows({
   // Scrolled back, the desktop ends the window at the meter-history row that many rows before the
   // newest (`spectrogramTimeWindow`); rows after it wait until the window reaches them.
   let end = first + history.length;
-  if (offsetSamples > 0) {
+  if (mediaEndMs !== null) {
+    end = first + rowsUpTo(history, mediaEndMs);
+    if (end === first) return [];
+  } else if (offsetSamples > 0) {
     const masterTotal = masterHistory?.length ?? 0;
     const newestMs = Number(rowAt(masterHistory, masterTotal - 1 - offsetSamples)?.timestampMs);
     if (!Number.isFinite(newestMs)) return [];
@@ -236,7 +253,10 @@ export function buildDeviceSpectrogramRows({
     history.length > 1 ? history.timestampAt(history.length - 1) - history.timestampAt(0) : NaN;
   const periodMs =
     Number.isFinite(span) && span > 0 ? span / (history.length - 1) : VISUAL_HIST_SAMPLE_SEC * 1000;
-  const windowRows = Math.max(1, Math.ceil((windowSec * 1000) / periodMs));
+  const windowRows = Math.max(
+    1,
+    Math.ceil((mediaRange ? mediaEndMs - mediaStartMs : windowSec * 1000) / periodMs)
+  );
   const columns = Number.isFinite(timeExtent)
     ? Math.max(1, Math.round(timeExtent))
     : SPECTROGRAM_BACKFILL_COLUMNS;
@@ -248,7 +268,8 @@ export function buildDeviceSpectrogramRows({
     for (const seq of seqs) {
       rows.push(...encodeRow(history.rowAt(seq - first), stream.lookup, floor));
       const timestampMs = history.timestampAt(seq - first);
-      if (stream.base === undefined && Number.isFinite(timestampMs)) stream.base = timestampMs;
+      if (stream.base === undefined && Number.isFinite(timestampMs))
+        stream.base = mediaStartMs ?? timestampMs;
       times.push(
         Number.isFinite(timestampMs) ? Math.max(0, Math.round(timestampMs - stream.base)) : 0
       );
@@ -274,7 +295,10 @@ export function buildDeviceSpectrogramRows({
     // Backfill: about one row per column, the newest of each run, anchored to sequence numbers.
     // Runs round up, so a backfill sends no more rows than the plot has columns. Rows up to two
     // columns apart join across the gap on the display.
-    const from = Math.max(first, end - windowRows);
+    const from =
+      mediaStartMs === null
+        ? Math.max(first, end - windowRows)
+        : first + rowsUpTo(history, mediaStartMs, false);
     const bucket = Math.max(1, Math.ceil(windowRows / columns));
     for (let seq = end - 1; seq >= from; seq -= 1) {
       if ((seq + 1) % bucket === 0 || seq === end - 1) past.push(seq);
@@ -283,7 +307,7 @@ export function buildDeviceSpectrogramRows({
     // a long stall) keeps that origin, which the display's columns are already placed by.
     if (stream.base === undefined) {
       const oldest = history.timestampAt(from - first);
-      if (Number.isFinite(oldest)) stream.base = oldest;
+      if (Number.isFinite(oldest)) stream.base = mediaStartMs ?? oldest;
     }
     stream.sentUntil = end - 1;
   }

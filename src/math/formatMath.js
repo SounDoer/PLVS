@@ -7,13 +7,17 @@
 export const METRIC_NEGATIVE_INFINITY_FLOOR = -100;
 export const METRIC_POSITIVE_INFINITY_CEIL = 200;
 
+export function isMetricDisplayable(v) {
+  return (
+    Number.isFinite(v) &&
+    v < METRIC_POSITIVE_INFINITY_CEIL &&
+    Math.round(v * 10) / 10 > METRIC_NEGATIVE_INFINITY_FLOOR
+  );
+}
+
 export function fmtMetric(v) {
-  if (!Number.isFinite(v)) return "-";
-  if (v >= METRIC_POSITIVE_INFINITY_CEIL) return "-";
-  // Compare the rounded (as-displayed) value so e.g. -99.96 -> "-100.0" is floored too.
-  const r = Math.round(v * 10) / 10;
-  if (r <= METRIC_NEGATIVE_INFINITY_FLOOR) return "-";
-  return r.toFixed(1);
+  if (!isMetricDisplayable(v)) return "-";
+  return (Math.round(v * 10) / 10).toFixed(1);
 }
 /**
  * @param {number} sec

@@ -1,4 +1,4 @@
-import { fmtMetric } from "../math/formatMath.js";
+import { fmtMetric, isMetricDisplayable } from "../math/formatMath.js";
 
 const CORRELATION_SIGNAL_FLOOR_DB = -90;
 
@@ -157,18 +157,18 @@ export function hasCorrelationSignal(displayAudio) {
   return true;
 }
 
-// Correlation is bounded to [-1, +1], so finite values only need fixed 2-decimal
-// precision, but silence/near-silence is indeterminate rather than "0.00".
-function fmtCorrelation(displayAudio) {
-  if (!hasCorrelationSignal(displayAudio)) return "-";
-  const v = displayAudio?.correlation;
-  return Number.isFinite(v) ? v.toFixed(2) : "-";
-}
-
-function fmtSideToMid(displayAudio) {
-  if (!hasCorrelationSignal(displayAudio)) return "-";
-  const v = displayAudio?.sideToMidDb;
-  return Number.isFinite(v) ? v.toFixed(1) : "-";
+/** Whether a raw reading has a numeric representation in the Stats panel. */
+export function isStatReadingVisible(metricId, value, displayAudio) {
+  switch (metricId) {
+    case "correlation":
+    case "sideToMid":
+      return Number.isFinite(value) && hasCorrelationSignal(displayAudio);
+    case "dialogueCoverage":
+    case "loudnessToDialogueRatio":
+      return Number.isFinite(value);
+    default:
+      return isMetricDisplayable(value);
+  }
 }
 
 /**
@@ -242,8 +242,12 @@ export function buildStatsMetrics(displayAudio) {
     dialogueRange: fmtMetric(raw.dialogueRange),
     loudnessToDialogueRatio: ldrText(displayAudio.dialogueIntegrated, displayAudio.integrated),
     truePeak: fmtMetric(raw.truePeak),
-    correlation: fmtCorrelation(displayAudio),
-    sideToMid: fmtSideToMid(displayAudio),
+    correlation: isStatReadingVisible("correlation", raw.correlation, displayAudio)
+      ? raw.correlation.toFixed(2)
+      : "-",
+    sideToMid: isStatReadingVisible("sideToMid", raw.sideToMid, displayAudio)
+      ? raw.sideToMid.toFixed(1)
+      : "-",
   };
 
   return STATS_CANONICAL_ORDER.map((id) => ({

@@ -229,6 +229,10 @@ Loudness controls:
 | `reference`   | float or null                     | The active Loudness Profile's reference, LUFS; `null` when the Profile is Off              |
 | `colors`      | {momentary, shortTerm, reference} | Trace and reference colours, resolved from the panel's Theme tokens                        |
 
+Optional `momentaryBands` and `shortTermBands` contain up to five `[startFraction, rgb]` pairs
+each. They start at fraction 0, the top of the value range, and describe the resolved desktop
+Loudness Profile colours down to the bottom of the range. When absent the trace uses its base colour.
+
 Spectrum controls; the curves themselves travel as PanelData:
 
 | Name        | Type                 | Meaning                                                                                  |
@@ -310,6 +314,9 @@ after a Clear while scrolled back it shows an empty stretch until the history is
 Loudness chart ends its window `offsetSec` before the newest History row. Spectrogram and Waveform
 rows are chosen by PLVS for that window: Spectrogram rows up to the meter-history row the window
 ends at (`spectrogramTimeWindow`), Waveform buckets from `sliceWaveformSubHistory` with the offset.
+File Mode uses clamped windows and absolute media labels from the desktop history functions.
+A Spectrogram with optional `fileSpanMs` in Config places its rows at milliseconds relative to the
+start of that fixed window. Without it, the window advances as new rows arrive.
 
 PLVS mirrors this Workbench's main workspace layout (`src/deviceLink/deviceLayout.js`), not the
 Dock layout: each leaf's active tab, the fullscreen panel alone when there is one, each panel's own
@@ -361,6 +368,7 @@ before a Clear never reappear, even when a frame was already on its way.
 | 4   | status         | map uint → uint          | Loudness Profile status of judged stats only: 0 pending, 1 ok, 2 warn, 3 fail |
 | 5   | panels         | map uint → map           | Reserved, empty: per-panel values travel as PanelData                         |
 | 6   | dialogueActive | bool                     | Speech activity in the displayed frame; omitted means inactive                |
+| 7   | hiddenStats    | uint                     | Optional 16-bit mask, one bit per stat id, for values hidden in Stats only    |
 
 PLVS sends what this Workbench displays, so a Snapshot sends the Snapshot's readings, and PanelData
 from the frozen history. A Snapshot sends no new rows; on return to Live the rows since follow. History

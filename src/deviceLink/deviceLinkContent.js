@@ -7,9 +7,14 @@
  * These builders therefore call the same functions the desktop panels use.
  */
 import { readLevelMeterChoices } from "../lib/levelMeterReadouts.js";
-import { buildStatsValues, STATS_CANONICAL_ORDER } from "../lib/statsCatalog.js";
+import {
+  buildStatsValues,
+  isStatReadingVisible,
+  STATS_CANONICAL_ORDER,
+} from "../lib/statsCatalog.js";
 import { watchedMetricIds } from "../lib/loudnessProfileCatalog.js";
 import { loudnessProfileEvaluate } from "../lib/loudnessProfileEvaluate.js";
+import { loudnessTraceGradientStops } from "../lib/loudnessTraceColor.js";
 import { levelMeterFillStops } from "../lib/levelMeterColors.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import { formatClock } from "../hooks/useSessionTimer.js";
@@ -68,7 +73,7 @@ export const THEME_ROLE_COLORS = Object.freeze({
 
 /** The variables `[data-history]` in index.css replaces for a Snapshot, beyond the `-snap` traces. */
 const HISTORY_VARIABLE =
-  /--ui-(level-(?:safe|warning|critical)|stats-(?:warning|critical)-value|vectorscope-correlation-(?:safe|warning|critical))\b(?!-)/;
+  /--ui-(level-(?:safe|warning|critical)|stats-(?:warning|critical)-value|vectorscope-correlation-(?:safe|warning|critical)|waveform-(?:warning|critical)-range)\b(?!-)/;
 const GRADIENT_VARIABLE = /--ui-meter-gradient-(bottom|mid|top)\b(?!-)/;
 const GRADIENT_LEVELS = Object.freeze({ bottom: "safe", mid: "warning", top: "critical" });
 
@@ -188,6 +193,20 @@ export function buildDeviceStatsViewport({ generation, revision, panel, metrics,
   };
 }
 
+// Encode only colour changes. Above/below rules give each severity at most two boundaries.
+function traceBands(profileDocument, metricId, range, normalColor, resolveColor) {
+  const rules = profileDocument?.rules?.filter((rule) => rule.metricId === metricId);
+  const stops = loudnessTraceGradientStops(rules, range, normalColor);
+  if (!stops) return null;
+  const bands = [];
+  for (let i = 0; i < stops.length; i += 2) {
+    const { offset, color } = stops[i];
+    const rgb = resolveColor(color);
+    if (bands.at(-1)?.[1] !== rgb) bands.push([offset, rgb]);
+  }
+  return bands;
+}
+
 /**
  * A Loudness panel's controls for the display: what its history chart shows, with the window the
  * desktop panel actually renders (its linked time viewport when linked) and the colours its Theme
@@ -197,20 +216,29 @@ export function buildDeviceStatsViewport({ generation, revision, panel, metrics,
  * @param {number | null} referenceLufs the active Loudness Profile's reference; null when Off
  * @param {(css: string) => number} resolveColor
  * @param {boolean} snapshot
+ * @param {Record<string, any> | null} profileDocument
  */
 export function loudnessDeviceControls(
   panelControls,
   timeViewport,
   referenceLufs,
   resolveColor,
-  snapshot = false
+  snapshot = false,
+  profileDocument = null
 ) {
   const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
   const suffix = snapshot ? "-snap" : "";
+  const range = { min: controls.loudnessYMinDb, max: controls.loudnessYMaxDb };
+  const momentary = `var(--ui-loudness-momentary${suffix})`;
+  const shortTerm = `var(--ui-loudness-shortterm${suffix})`;
+  const momentaryBands = traceBands(profileDocument, "momentary", range, momentary, resolveColor);
+  const shortTermBands = traceBands(profileDocument, "shortTerm", range, shortTerm, resolveColor);
   const { windowSec, offsetSec, timeTicks } = deviceHistoryWindow(panelControls, timeViewport);
   return {
     orientation: controls.loudnessOrientation,
-    range: { min: controls.loudnessYMinDb, max: controls.loudnessYMaxDb },
+    range,
+    ...(momentaryBands && { momentaryBands }),
+    ...(shortTermBands && { shortTermBands }),
     layers: [...(controls.loudnessHistoryVisibleLayerIds ?? [])],
     windowSec,
     // How far the desktop is scrolled back from the live end; the display ends its window there.
@@ -218,8 +246,8 @@ export function loudnessDeviceControls(
     timeTicks,
     reference: Number.isFinite(referenceLufs) ? referenceLufs : null,
     colors: {
-      momentary: resolveColor(`var(--ui-loudness-momentary${suffix})`),
-      shortTerm: resolveColor(`var(--ui-loudness-shortterm${suffix})`),
+      momentary: resolveColor(momentary),
+      shortTerm: resolveColor(shortTerm),
       reference: resolveColor("var(--ui-loudness-reference)"),
     },
   };
@@ -235,7 +263,7 @@ export function loudnessDeviceControls(
  *   channelLabels: string[],
  *   layout: { layout: object, panels: { id: number, panelId: string, moduleId: string, title: string, message?: string }[] } | { error: string },
  *   getControls: (panelId: string) => object,
- *   getTimeViewport?: (panelId: string) => Record<string, any> | null,
+ *   getTimeViewport?: (panelId: string, moduleId: string) => Record<string, any> | null,
  *   getFrequencyViewport?: (panelId: string) => Record<string, any> | null,
  *   profileDocument?: Record<string, any> | null,
  *   spectrogramInks?: { lines?: string, surface?: string, grid?: string, axisLabel?: string } | null,
@@ -301,15 +329,16 @@ export function buildDeviceConfig({
     } else if (moduleId === "loudness") {
       controls = loudnessDeviceControls(
         getControls(panelId),
-        getTimeViewport(panelId),
+        getTimeViewport(panelId, moduleId),
         profileDocument?.referenceLufs ?? null,
         resolveColor,
-        snapshot
+        snapshot,
+        profileDocument
       );
     } else if (moduleId === "spectrogram") {
       controls = spectrogramDeviceControls(
         getControls(panelId),
-        getTimeViewport(panelId),
+        getTimeViewport(panelId, moduleId),
         getFrequencyViewport(panelId),
         resolveColor,
         spectrogramInks
@@ -317,7 +346,7 @@ export function buildDeviceConfig({
     } else if (moduleId === "waveform") {
       controls = waveformDeviceControls(
         getControls(panelId),
-        getTimeViewport(panelId),
+        getTimeViewport(panelId, moduleId),
         resolveColor,
         snapshot,
         waveformCentroidColor
@@ -495,7 +524,14 @@ export function buildDeviceMeasure({
 }) {
   const values = displayAudio ? buildStatsValues(displayAudio) : {};
   const stats = {};
-  for (const [metricId, id] of Object.entries(STAT_IDS)) stats[id] = reading(values[metricId]);
+  let hiddenStats = 0;
+  for (const [metricId, id] of Object.entries(STAT_IDS)) {
+    const value = reading(values[metricId]);
+    stats[id] = value;
+    if (value !== null && !isStatReadingVisible(metricId, value, displayAudio)) {
+      hiddenStats |= 1 << id;
+    }
+  }
   const status = {};
   const statuses = loudnessProfileEvaluate(profileDocument, {
     values,
@@ -519,6 +555,7 @@ export function buildDeviceMeasure({
     peak,
     rms: channelSeries(displayAudio, "rmsDb", [], maxChannels),
     stats,
+    ...(hiddenStats ? { hiddenStats } : {}),
     status,
     dialogueActive: Boolean(displayAudio?.dialogueActiveNow),
   };

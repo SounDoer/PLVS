@@ -201,6 +201,8 @@ pub enum Outgoing {
     status: BTreeMap<String, u8>,
     #[serde(default)]
     dialogue_active: Option<bool>,
+    #[serde(default)]
+    hidden_stats: Option<u16>,
   },
   ActionResult {
     request: u64,
@@ -508,6 +510,7 @@ impl Outgoing {
         stats,
         status,
         dialogue_active,
+        hidden_stats,
       } => {
         let series =
           |values: &[Option<f64>]| Value::Array(values.iter().map(|v| reading(*v)).collect());
@@ -534,6 +537,9 @@ impl Outgoing {
         ];
         if let Some(active) = dialogue_active {
           body.push((6, Value::Bool(*active)));
+        }
+        if let Some(mask) = hidden_stats {
+          body.push((7, int(u64::from(*mask))));
         }
         (kind::MEASURE, int_map(body))
       }
@@ -863,7 +869,8 @@ mod tests {
       "rms": [-20.25, -21.0],
       "stats": { "1": -23.4, "3": null },
       "status": { "3": 0 },
-      "dialogueActive": true
+      "dialogueActive": true,
+      "hiddenStats": 16386
     }))
     .unwrap();
     let (kind, body) = measure.to_message();
@@ -876,6 +883,7 @@ mod tests {
     assert_eq!(peak[0], Value::Float(-12.5));
     assert_eq!(peak[1], Value::Null);
     assert_eq!(field(&envelope.body, 6), Some(&Value::Bool(true)));
+    assert_eq!(field(&envelope.body, 7), Some(&int(16386)));
     let stats = field(&envelope.body, 3).unwrap();
     assert_eq!(field(stats, 1), Some(&Value::Float((-23.4f32) as f64)));
     assert_eq!(field(stats, 3), Some(&Value::Null));
