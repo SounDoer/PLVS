@@ -188,11 +188,16 @@ export function deviceFrameSizes(layout, display = DEFAULT_DISPLAY) {
     }
     const row = node.split === "row";
     const span = (row ? width : height) - display.gap * (node.children.length - 1);
-    const shares = node.children.map((_, i) => (node.ratios[i] > 0 ? node.ratios[i] : 1));
-    const total = shares.reduce((sum, s) => sum + s, 0);
+    // Firmware stores and adds these ratios in single precision.
+    const shares = node.ratios.map((ratio) => Math.fround(ratio > 0 ? ratio : 1));
+    const total = shares.reduce((sum, share) => Math.fround(sum + share), 0);
+    let used = 0;
     node.children.forEach((child, i) => {
-      const length = (span * shares[i]) / total;
+      const share = Math.fround(Math.fround(span * shares[i]) / total);
+      const length =
+        i === node.children.length - 1 ? span - used : Math.trunc(Math.fround(share + 0.5));
       walk(child, row ? length : width, row ? height : length);
+      used += length;
     });
   };
   walk(layout, display.body.width, display.body.height);

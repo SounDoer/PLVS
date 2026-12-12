@@ -1,5 +1,4 @@
 import { ChartHoverHud } from "./ChartHoverHud.jsx";
-import { usePublishPanelAxisTicks } from "../../hooks/usePublishPanelAxisTicks.js";
 import { panelOrientation, orientationSvgTransform } from "../../math/panelOrientation.js";
 import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
 import { useCallback, useEffect, useRef, useMemo, useState } from "react";
@@ -246,7 +245,6 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
     wholeKilo: true,
   });
   // The Hardware Display shows the ticks this panel shows.
-  usePublishPanelAxisTicks({ freq: vertical ? spectrogramFreqTicks : spectrogramRailTicks });
   // A right-drag rotation is only valid while 3D mode owns the canvas. If 3D View is switched off
   // mid-drag, the held button never delivers a pointerup to this component, so the ref would
   // otherwise strand itself set and keep gating pointer-move away from ordinary 2D handling.

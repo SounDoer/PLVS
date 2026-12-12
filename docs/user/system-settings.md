@@ -649,14 +649,18 @@ when they fit.
 Horizontal frequency scales leave out an endpoint label if the two labels collide on the display.
 The visible frequency range stays the same.
 
-With current display firmware, **Stats** follows the Workbench's visible metrics. A row counts when
-its label and value are both fully visible, even if its padding is clipped. Scroll Stats on the
-desktop to change the rows on the screen. When the desktop list overflows, the
-display shows a position indicator. A crowded display uses smaller text or fits as many of the
-desktop's visible rows as its panel has room for. Like the desktop, it abbreviates metric names and
-then hides units as space runs out. Each screen fits the names and units to its own panel width.
+With current display firmware, **Stats** follows the Workbench's selected metrics and order. The
+display fits as many rows as it can in its own panel, even when the desktop panel is too small.
+When the display has more rows than it can show, its position indicator reflects that overflow.
+Scroll Stats on the desktop to move through the list on both screens. At the desktop's bottom
+scroll position, the display shows the last selected metric. If only the display overflows, grow
+the panel or select fewer metrics. Each screen abbreviates metric names and then hides units as it
+runs out of room.
 Stats brightens labels for metrics watched by the Workbench's Loudness Profile and shows speech
 activity in the dot after **Dialogue Coverage**.
+
+Charts follow the desktop's frequency, level and history ranges, including zoom and pan. Axis
+labels and grid lines fit the display's own plot.
 
 On the display, **Polar Sample** starts a fresh trail when switching from Snapshot back to Live.
 It can still clear the old trail if one reset frame is lost on USB.

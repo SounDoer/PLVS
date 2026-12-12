@@ -1,13 +1,6 @@
 /**
- * Axis ticks for the hardware display: the ticks the desktop panel shows (published by the panel,
- * `src/lib/panelAxisTicks.js`), dropping only those that would overlap on the display's shorter
- * axes. Without a published set (a panel not rendered yet), the desktop's own rules
- * (`buildAdaptiveDbTicks`, `buildAdaptiveFreqTicks`, `stereoMapYTicks`) choose for the display's
- * axis lengths. With fixed steps, a short panel on the display crowded its labels on top of one
- * another.
- *
- * Axis lengths come from each panel's frame on the display (`deviceFrameSizes`) less the plot
- * insets the display reports it draws with, as do the label sizes (`deviceDisplay.js`).
+ * The Workbench supplies the range. Choose ticks and grid lines for the device's own plot,
+ * measured from its panel frame and the insets and label sizes reported by the display.
  */
 import { buildAdaptiveDbTicks, buildAdaptiveFreqTicks } from "../config/scales.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
@@ -93,32 +86,17 @@ function limitDeviceTicks(ticks, preferNamed = false) {
   return ticks.filter((_, index) => kept.has(index));
 }
 
-/**
- * Drops interior ticks whose labels would overlap on the display, as the desktop's
- * `filterTicksByPixelGap` does for its own axes: both ends are kept, and any tick `keep` names.
- * @param {{ v: number, lb: string | number }[]} ticks
- * @param {(v: number) => number} positionPx where a tick sits along the axis
- * @param {boolean} along labels side by side along the axis (a horizontal axis) or stacked
- * @param {{ charWidth: number, lineHeight: number }} label the display's label font
- * @param {(tick: { v: number }) => boolean} [keep]
- */
-function fitTicks(ticks, positionPx, along, label, keep = () => false) {
+// Keep the frequency range ends and fit the intermediate rail labels between them.
+function fitVerticalFrequencyTicks(ticks, positionPx, lineHeight) {
   if (ticks.length <= 2) return ticks;
-  const extent = (tick) =>
-    along ? String(tick.lb).length * label.charWidth + HORIZONTAL_LABEL_GAP : label.lineHeight;
-  // An end with an empty label pins its edge without being named, so it takes no room.
   const fits = (a, b) =>
-    a.lb === "" ||
-    b.lb === "" ||
-    Math.abs(positionPx(a.v) - positionPx(b.v)) >= (extent(a) + extent(b)) / 2;
-  const first = ticks[0];
+    a.lb === "" || b.lb === "" || Math.abs(positionPx(a.v) - positionPx(b.v)) >= lineHeight;
   const last = ticks.at(-1);
-  const kept = [first];
+  const kept = [ticks[0]];
   for (const tick of ticks.slice(1, -1)) {
-    if (keep(tick) || (kept.every((k) => fits(k, tick)) && fits(tick, last))) kept.push(tick);
+    if (kept.every((entry) => fits(entry, tick)) && fits(tick, last)) kept.push(tick);
   }
-  kept.push(last);
-  return kept;
+  return [...kept, last];
 }
 
 // The firmware centers each frequency label on its tick and clamps it inside the plot.
@@ -137,8 +115,6 @@ function fitHorizontalFrequencyLabels(ticks, positionPx, width, charWidth) {
   );
 }
 
-/** Positions along a linear value axis of `length` px over [min, max]. */
-const linear = (min, max, length) => (v) => ((v - min) / (max - min || 1)) * length;
 /** Positions along a log frequency axis of `length` px over [min, max]. */
 const logarithmic = (min, max, length) => (f) =>
   ((Math.log10(f) - Math.log10(min)) / (Math.log10(max) - Math.log10(min) || 1)) * length;
@@ -161,7 +137,7 @@ function fitValueLabels(candidates, range, extent, labelSize, fixed = false) {
     referenceKey: fixed ? undefined : 0,
   });
   // Empty text keeps the endpoint anchors and the grid's tick values intact.
-  return ticks.map(({ v, lb }) => ({ v, label: hidden.has(v) ? "" : String(lb) }));
+  return ticks.map(({ v, lb }) => ({ v: v === 0 ? 0 : v, label: hidden.has(v) ? "" : String(lb) }));
 }
 
 /**
@@ -171,8 +147,6 @@ function fitValueLabels(candidates, range, extent, labelSize, fixed = false) {
  * @param {{ width: number, height: number } | undefined} size the panel's frame on the display
  * @param {object} panelControls the panel's PLVS controls
  * @param {string[]} channelLabels
- * @param {import("../lib/panelAxisTicks.js").PanelAxisTicks | null} [published] the ticks the
- *   desktop panel shows
  * @param {Pick<DeviceDisplay, "insets" | "label">} [display]
  * @returns {{ valueTicks?: { v: number, label: string }[], freqTicks?: { v: number, label: string }[] }}
  */
@@ -182,38 +156,26 @@ export function deviceAxisTicks(
   size,
   panelControls,
   channelLabels,
-  published = null,
   display = DEFAULT_DISPLAY
 ) {
   if (!size) return {};
   const { width: plotW, height: plotH } = deviceChartPlot(size, display, moduleId, controls);
   const range = controls.range;
   const freq = controls.freqRange;
-  // The desktop's ticks, thinned only where they would collide here; else chosen for this length.
-  const values = (length, own, horizontal = false) =>
-    deviceTicks(
-      published?.value
-        ? fitTicks(
-            published.value,
-            linear(range.min, range.max, length),
-            horizontal,
-            display.label,
-            isZero
-          )
-        : own
+  const values = (length, horizontal = false) =>
+    fitValueLabels(buildAdaptiveDbTicks(range.min, range.max, length), range, length, ({ lb }) =>
+      horizontal ? String(lb).length * display.label.charWidth : display.label.lineHeight
     );
   const freqs = (length, horizontal) => {
     const positionPx = logarithmic(freq.min, freq.max, length);
-    const ticks =
-      published?.freq ??
-      buildAdaptiveFreqTicks(freq.min, freq.max, length, { wholeKilo: !horizontal });
+    const ticks = buildAdaptiveFreqTicks(freq.min, freq.max, length, { wholeKilo: !horizontal });
     if (horizontal) {
       return deviceTicks(
         fitHorizontalFrequencyLabels(ticks, positionPx, length, display.label.charWidth),
         true
       );
     }
-    return deviceTicks(published?.freq ? fitTicks(ticks, positionPx, false, display.label) : ticks);
+    return deviceTicks(fitVerticalFrequencyTicks(ticks, positionPx, display.label.lineHeight));
   };
   if (moduleId === "levelMeter") {
     const horizontal =
@@ -221,27 +183,14 @@ export function deviceAxisTicks(
     const along = horizontal
       ? size.width - insetWidth(display.insets.meterHorizontal)
       : size.height - insetHeight(display.insets.meterVertical);
-    const own = buildAdaptiveDbTicks(range.min, range.max, along);
-    const peakFamily = controls.mode === "peak" || controls.mode === "rms";
-    const valueTicks = peakFamily
-      ? fitValueLabels(published?.value ?? own, range, along, ({ lb }) =>
-          horizontal ? String(lb).length * display.label.charWidth : display.label.lineHeight
-        )
-      : values(along, own, horizontal);
-    return { valueTicks };
+    return { valueTicks: values(along, horizontal) };
   }
   if (moduleId === "loudness") {
     const across = verticalTime(moduleId, controls);
-    const length = across ? plotW : plotH;
-    return {
-      valueTicks: values(length, buildAdaptiveDbTicks(range.min, range.max, length), across),
-    };
+    return { valueTicks: values(across ? plotW : plotH, across) };
   }
   if (moduleId === "spectrum") {
-    return {
-      valueTicks: values(plotH, buildAdaptiveDbTicks(range.min, range.max, plotH)),
-      freqTicks: freqs(plotW, true),
-    };
+    return { valueTicks: values(plotH), freqTicks: freqs(plotW, true) };
   }
   if (moduleId === "stereo-map") {
     // As the panel: the channel pair's labels, from at least two channels.
@@ -249,15 +198,13 @@ export function deviceAxisTicks(
     const first = Number.isFinite(pair?.x) ? Math.max(0, Math.floor(pair.x)) : 0;
     const second = Number.isFinite(pair?.y) ? Math.max(0, Math.floor(pair.y)) : 1;
     const label = (i) => chartChannelName(channelLabels[i] ?? `Ch ${i + 1}`);
-    const ticks =
-      published?.value ??
-      stereoMapYTicks(
-        controls.mode,
-        { lowerBound: range.min, upperBound: range.max },
-        label(first),
-        label(second),
-        plotH
-      );
+    const ticks = stereoMapYTicks(
+      controls.mode,
+      { lowerBound: range.min, upperBound: range.max },
+      label(first),
+      label(second),
+      plotH
+    );
     const fixed =
       controls.mode === STEREO_MAP_MODES.POSITION || controls.mode === STEREO_MAP_MODES.CORRELATION;
     return {
@@ -292,21 +239,19 @@ const logFrac = (f, min, max) =>
   (Math.log10(f) - Math.log10(min)) / (Math.log10(max) - Math.log10(min) || 1);
 
 /**
- * A panel's grid for the display, when its Grid control is on: lines at every interior tick the
- * desktop panel draws its grid at (`ChartGrid`), not only the ticks whose labels fit here. The
- * Loudness grid leaves out the reference value while the reference line is shown.
+ * Draw the grid at interior device ticks, including ticks with hidden labels. Leave the Loudness
+ * reference value out while its own reference line is shown.
  * @param {string} moduleId
  * @param {Record<string, any>} controls the panel's device controls, axis ticks included
  * @param {object} panelControls the panel's PLVS controls
- * @param {import("../lib/panelAxisTicks.js").PanelAxisTicks | null} [published]
  * @returns {{ grid?: { values: number[], freqs: number[] } }}
  */
-export function deviceGrid(moduleId, controls, panelControls, published = null) {
+export function deviceGrid(moduleId, controls, panelControls) {
   const key = GRID_CONTROL[moduleId];
   if (!key || !normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS)[key]) return {};
   const range = controls.range;
   const freq = controls.freqRange;
-  let values = (published?.value ?? controls.valueTicks ?? []).map((tick) => tick.v);
+  let values = (controls.valueTicks ?? []).map((tick) => tick.v);
   if (
     moduleId === "loudness" &&
     controls.layers?.includes("ref") &&
@@ -314,10 +259,7 @@ export function deviceGrid(moduleId, controls, panelControls, published = null) 
   ) {
     values = values.filter((v) => v !== controls.reference);
   }
-  const freqs =
-    moduleId === "loudness"
-      ? []
-      : (published?.freq ?? controls.freqTicks ?? []).map((tick) => tick.v);
+  const freqs = moduleId === "loudness" ? [] : (controls.freqTicks ?? []).map((tick) => tick.v);
   return {
     grid: {
       values: range ? interior(values, range.min, range.max, linearFrac) : [],

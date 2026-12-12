@@ -1,5 +1,4 @@
 import { ChartHoverHud } from "./ChartHoverHud.jsx";
-import { usePublishPanelAxisTicks } from "../../hooks/usePublishPanelAxisTicks.js";
 import { chartChannelName } from "../../lib/chartChannelName.js";
 import { resolveColors, segmentColor } from "../../lib/stereoMapColors.js";
 import { selectStereoMapCanvasColors } from "../../theme/themeCanvasSelectors.js";
@@ -222,7 +221,6 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
     chartChannelName(secondLabel),
     (yViewport ? editableYAxis : passiveYAxis).axisPx
   );
-  usePublishPanelAxisTicks({ value: yTicks, freq: freqTicks });
   const yAxisTicks = useMemo(
     () =>
       yTicks.map(({ v, lb }) => ({

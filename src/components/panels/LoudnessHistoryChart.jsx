@@ -1,5 +1,4 @@
 import { ChartHoverHud } from "./ChartHoverHud.jsx";
-import { usePublishPanelAxisTicks } from "../../hooks/usePublishPanelAxisTicks.js";
 import { panelOrientation, orientationSvgTransform } from "../../math/panelOrientation.js";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
@@ -178,7 +177,6 @@ export function LoudnessHistoryChart({
     [loudnessYMinDb, loudnessYMaxDb, loudnessYAxis.axisPx]
   );
   const historyYAxisTicks = historyYAxisTicksProp ?? adaptiveHistoryYAxisTicks;
-  usePublishPanelAxisTicks({ value: historyYAxisTicks });
 
   const historyYAxisTicksLabeled = useMemo(
     () => historyYAxisTicks.filter((t) => !(t.v === targetLufs && !hasHistoryData)),

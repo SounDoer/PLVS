@@ -203,4 +203,12 @@ describe("deviceFrameSizes", () => {
     );
     expect(sizes.get(2)).toEqual({ width: 150, height: 200 });
   });
+
+  it("assigns leftover split pixels to the last child as the firmware does", () => {
+    const sizes = deviceFrameSizes(
+      { split: "row", ratios: [1, 1, 1], children: [{ panel: 1 }, { panel: 2 }, { panel: 3 }] },
+      { body: { width: 105, height: 100 }, gap: 4 }
+    );
+    expect([...sizes.values()].map(({ width }) => width)).toEqual([32, 32, 33]);
+  });
 });

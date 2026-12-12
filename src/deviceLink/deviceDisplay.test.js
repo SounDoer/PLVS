@@ -112,19 +112,12 @@ describe("displayFromHello", () => {
     expect(deviceChartPlot(size, display)).toEqual({ width: 360, height: 140 });
     const controls = { orientation: "right-to-left" };
     expect(deviceTimeExtent("loudness", controls, size, display)).toBe(360);
-    const published = { value: [0, -10, -20, -30, -40].map((v) => ({ v, lb: String(v) })) };
     const ticks = (of) =>
-      deviceAxisTicks(
-        "loudness",
-        { ...controls, range: { min: -40, max: 0 } },
-        size,
-        null,
-        [],
-        published,
-        of
-      ).valueTicks.map(({ v }) => v);
-    expect(ticks(DEFAULT_DISPLAY)).toEqual([0, -10, -20, -30, -40]);
+      deviceAxisTicks("loudness", { ...controls, range: { min: -40, max: 0 } }, size, null, [], of)
+        .valueTicks.filter(({ label }) => label)
+        .map(({ v }) => v);
+    expect(ticks(DEFAULT_DISPLAY)).toEqual([0, -20, -40]);
     // Zero is always kept, and the ends.
-    expect(ticks(display)).toEqual([0, -20, -40]);
+    expect(ticks(display)).toEqual([0, -40]);
   });
 });

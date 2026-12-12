@@ -1,10 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
-  getPanelAxisTicks,
-  panelAxisTicksVersion,
-  subscribePanelAxisTicks,
-} from "../lib/panelAxisTicks.js";
-import {
   getStatsViewport,
   statsViewportVersion,
   subscribeStatsViewport,
@@ -413,8 +408,6 @@ export function DeviceLinkBridge() {
       spectrogramInks: now.spectrogramInks,
       frameSizes,
       display: displayRef.current,
-      // The ticks each desktop panel shows, for the display to show the same ones.
-      getPublishedTicks: getPanelAxisTicks,
       // Stereo Map's grid colour is a canvas role with no CSS variable.
       stereoMapGridColor: now.stereoMapThemeColors?.grid ?? null,
       stereoMapHoldColor: now.stereoMapThemeColors?.primary ?? null,
@@ -998,8 +991,6 @@ export function DeviceLinkBridge() {
   // Configuration when what it is built from changes: layout, panel settings, Theme, Profile or
   // channel labels. A drag or a burst of edits becomes one Config.
   const labelsKey = channelLabels.join("|");
-  // A panel's ticks change with its size (a window resize), which changes no workspace state.
-  const axisTicksVersion = useSyncExternalStore(subscribePanelAxisTicks, panelAxisTicksVersion);
   useEffect(() => {
     // Observe mode changes even when they are shorter than the Config debounce or while stopped.
     for (const { id, panelId, moduleId } of layoutPanelsRef.current) {
@@ -1028,7 +1019,6 @@ export function DeviceLinkBridge() {
     themeVersion,
     profileDocument,
     labelsKey,
-    axisTicksVersion,
     axes,
   ]);
 

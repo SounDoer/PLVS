@@ -2,7 +2,7 @@
  * The window a history panel (Loudness, Spectrogram, Waveform) shows, for the hardware display:
  * its length and how far it is scrolled back from the live end, as the desktop's history panels
  * derive them (`usePanelHistoryData`: `getHistoryViewport` over the meter history), and the time
- * axis labels the desktop shows for it.
+ * axis label candidates for that window. The display fits them to its rendered plot.
  *
  * The desktop also clamps the offset so the window never starts before the oldest row. That only
  * matters while the history is shorter than the offset and the window together (after a Clear
@@ -38,7 +38,7 @@ export function deviceHistoryWindow(panelControls, timeViewport) {
     offsetSec,
     visibleSamples,
     offsetSamples: effectiveOffsetSamples,
-    // The desktop's labels, oldest first (`buildHistoryTimeAxisLabels`).
+    // Candidates oldest first, with uniform positions over the shared window.
     timeTicks: buildHistoryTimeAxisLabels(offsetSec, windowSec),
   };
 }

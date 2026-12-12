@@ -169,7 +169,7 @@ export function statsDeviceControls(panelControls, profileDocument = null) {
   };
 }
 
-/** The list window belongs to the Config's metric order, while the live readings travel separately. */
+/** The scroll progress belongs to the Config's metric order. Older firmware still uses the row window. */
 export function buildDeviceStatsViewport({ generation, revision, panel, metrics, viewport }) {
   if (
     !viewport ||
@@ -241,7 +241,6 @@ export function loudnessDeviceControls(
  *   spectrogramInks?: { lines?: string, surface?: string, grid?: string, axisLabel?: string } | null,
  *   frameSizes?: Map<number, { width: number, height: number }> | null,
  *   display?: import("./deviceDisplay.js").DeviceDisplay,
- *   getPublishedTicks?: (panelId: string) => import("../lib/panelAxisTicks.js").PanelAxisTicks | null,
  *   stereoMapGridColor?: string | null,
  *   stereoMapHoldColor?: string | null,
  *   waveformCentroidColor?: string | null,
@@ -265,7 +264,6 @@ export function buildDeviceConfig({
   spectrogramInks = null,
   frameSizes = null,
   display = DEFAULT_DISPLAY,
-  getPublishedTicks = () => null,
   stereoMapGridColor = null,
   stereoMapHoldColor = null,
   waveformCentroidColor = null,
@@ -347,9 +345,7 @@ export function buildDeviceConfig({
       const selection = resolveColor(selectionColors[moduleId] ?? "var(--ui-loudness-selection)");
       controls = { ...controls, colors: { ...(controls.colors ?? {}), selection } };
     }
-    // The ticks the desktop panel shows, thinned only where they would collide on the display,
-    // and its grid when the panel's Grid is on.
-    const published = getPublishedTicks(panelId);
+    // Use the same range and grid setting, laid out for the plot on this display.
     controls = {
       ...controls,
       ...deviceAxisTicks(
@@ -358,11 +354,10 @@ export function buildDeviceConfig({
         frameSizes?.get(id),
         getControls(panelId),
         channelLabels,
-        published,
         display
       ),
     };
-    const { grid } = deviceGrid(moduleId, controls, getControls(panelId), published);
+    const { grid } = deviceGrid(moduleId, controls, getControls(panelId));
     if (grid) {
       const gridColor = resolveColor(
         moduleId === "loudness"

@@ -213,6 +213,8 @@ Stats controls: `metrics`, the visible stat ids in display order, `columns`, a c
 or `null` for automatic, and optional `watched`, the displayed stat ids with rules in the
 active Loudness Profile. Labels, units and decimals come from the stat table, which the display
 embeds.
+The Stats PanelData viewport carries the desktop's scroll progress. Current firmware maps it to
+its own visible row count; legacy firmware also reads the desktop's first row, count and extent.
 
 Loudness controls:
 
@@ -223,7 +225,7 @@ Loudness controls:
 | `layers`      | [text]                            | Visible layers: `momentary`, `shortTerm`, `ref`                                            |
 | `windowSec`   | float                             | The window the desktop panel shows, after its linked time viewport (`resolveAxisViewport`) |
 | `offsetSec`   | float                             | How far that window is scrolled back from the live end; the display ends its window there  |
-| `timeTicks`   | [text]                            | The desktop's time-axis labels for that window, oldest first                               |
+| `timeTicks`   | [text]                            | Time-axis label candidates for that window, oldest first                                   |
 | `reference`   | float or null                     | The active Loudness Profile's reference, LUFS; `null` when the Profile is Off              |
 | `colors`      | {momentary, shortTerm, reference} | Trace and reference colours, resolved from the panel's Theme tokens                        |
 
@@ -287,22 +289,18 @@ whether each is on, and `colors` {`trace`, `centroid`}, the trace's Snapshot var
 Lanes follow the Config's `channels`. The envelope travels as PanelRows.
 
 Axis ticks: panels with a value or frequency axis (Level Meter, Loudness, Spectrum, Stereo Map,
-Spectrogram) carry `valueTicks` and `freqTicks`, each `[{v, label}]`, the ticks the desktop panel
-shows (`src/lib/panelAxisTicks.js`, published by the panels). PLVS drops a tick only where its
-label would overlap a neighbour on the display's shorter axis. Peak and RMS Level Meter and the
-Stereo Map dB modes prioritize 0 dB. Stereo Map's Position and Correlation modes show labels as a
-group. An empty label preserves its tick value and position
-without drawing text. Each tick list is limited to 24 entries to fit the firmware decoder. When a
-list is thinned for this limit, the range ends and 0 are retained. Config is resent when a panel's
-ticks change, including after a resize.
-Before a panel has rendered, the desktop's rules choose for the display's axis length
-(`src/deviceLink/deviceAxisTicks.js`). Without ticks, the display falls back to fixed steps.
+Spectrogram) carry `valueTicks` and `freqTicks`, each `[{v, label}]`. PLVS chooses them for the
+device's plot size and label dimensions (`src/deviceLink/deviceAxisTicks.js`) over the Workbench's
+effective range. Peak and RMS Level Meter and the Stereo Map dB modes prioritize 0 dB.
+Stereo Map's Position and Correlation modes show labels as a group. An empty label preserves
+its tick value and position. Each tick list is limited to 24 entries. Without ticks, the display
+falls back to fixed steps. Time-axis labels retain their positions in the shared window; the
+display fits them to the plot it draws.
 
 Grid: while a Loudness, Spectrum or Stereo Map panel's Grid is on, its controls carry `grid`,
-`{values: [float…], freqs: [float…]}`, and `colors.grid`. Lines sit at every tick the desktop draws
-its grid at, labelled here or not: the interior ticks, without the reference value for Loudness
-while its reference line is shown. The display draws
-the grid under the fills, which show it through.
+`{values: [float…], freqs: [float…]}`, and `colors.grid`. Lines sit at interior device ticks,
+including ticks with hidden labels. Loudness omits its reference value while its own reference
+line is shown. The display draws the grid under the fills.
 
 History panels (Loudness, Spectrogram, Waveform) follow the desktop's window, including a
 scroll-back from the live end (`src/deviceLink/deviceHistoryWindow.js`). The window and offset are
