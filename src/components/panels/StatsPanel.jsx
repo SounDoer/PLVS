@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { DialogueActivityDot } from "../DialogueActivityDot.jsx";
 import { UI_PREFERENCES } from "../../uiPreferences";
 import {
@@ -42,7 +42,48 @@ export const LAYOUT_DEPENDENT_STAT_IDS = new Set([
   "loudnessToDialogueRatio",
 ]);
 
-function MetricRow({ id, label, shortLabel, value, unit, active, hint, status, watched }) {
+function measureLabelMode(list) {
+  let fullFits = true;
+  let shortFits = true;
+  const rows = [...list.querySelectorAll("[data-stats-row]")];
+  const hasUnits = rows.some((row) => row.querySelector("[data-stats-unit]").textContent);
+  for (const row of rows) {
+    const label = row.querySelector("[data-stats-label-box]");
+    const value = row.querySelector("[data-stat-value]");
+    const full = row.querySelector("[data-stats-full]");
+    const short = row.querySelector("[data-stats-short]");
+    const unit = row.querySelector("[data-stats-unit]");
+    const rowStyle = getComputedStyle(row);
+    const gap = parseFloat(rowStyle.columnGap) || 0;
+    const paddingRight = parseFloat(rowStyle.paddingRight) || 0;
+    const withoutUnit =
+      row.getBoundingClientRect().right -
+      label.getBoundingClientRect().left -
+      value.getBoundingClientRect().width -
+      paddingRight -
+      gap;
+    const shortWidth = short.getBoundingClientRect().width;
+    if (withoutUnit < Math.min(12, shortWidth)) return "too-small";
+    const withUnit = withoutUnit - (hasUnits ? unit.getBoundingClientRect().width + gap : 0);
+    fullFits &&= full.getBoundingClientRect().width <= withUnit;
+    shortFits &&= shortWidth <= withUnit;
+  }
+  return fullFits ? "full" : shortFits ? "short" : "no-unit";
+}
+
+function MetricRow({
+  id,
+  label,
+  shortLabel,
+  value,
+  unit,
+  active,
+  hint,
+  status,
+  watched,
+  mode,
+  hasUnits,
+}) {
   const { valueColumnCh, unitColumnEm } = UI_PREFERENCES.modules.stats.metrics;
   const labelClass = cn(
     "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-left text-[length:var(--ui-fs-metric-meta)] font-medium tracking-wide leading-normal",
@@ -53,20 +94,38 @@ function MetricRow({ id, label, shortLabel, value, unit, active, hint, status, w
     "shrink-0 text-right text-[length:var(--ui-fs-metric-value)] font-semibold leading-none",
     loudnessStatusValueClass(status)
   );
+  const full = mode === "full";
+  const tooSmall = mode === "too-small";
+  const hideUnit = !hasUnits || mode === "no-unit" || tooSmall;
+  const measureOnly = "invisible pointer-events-none absolute left-0 top-0";
   const unitClass =
-    "@max-[180px]:hidden shrink-0 text-right text-[length:var(--ui-fs-metric-meta)] font-medium leading-none text-muted-foreground";
+    "shrink-0 text-right text-[length:var(--ui-fs-metric-meta)] font-medium leading-none text-muted-foreground";
   const content = (
     <>
       {id === "dialogueCoverage" && <DialogueActivityDot active={active} />}
-      <span className={labelClass} data-loudness-watched={watched ? "true" : "false"}>
-        <span data-stats-label className="@max-[240px]:hidden">
+      <span
+        data-stats-label-box
+        className={cn(labelClass, "relative")}
+        data-loudness-watched={watched ? "true" : "false"}
+      >
+        <span
+          data-stats-full
+          data-stats-label={full ? "" : undefined}
+          aria-hidden={!full}
+          className={!full ? cn("w-max", measureOnly) : undefined}
+        >
           {label}
         </span>
-        <span data-stats-label className="hidden @max-[240px]:inline">
+        <span
+          data-stats-short
+          data-stats-label={!full && !tooSmall ? "" : undefined}
+          aria-hidden={full}
+          className={full ? cn("w-max", measureOnly) : undefined}
+        >
           {shortLabel ?? label}
         </span>
       </span>
-      <span className="flex shrink-0 items-baseline gap-[var(--ui-metric-row-gap)]">
+      <span className="relative flex shrink-0 items-baseline gap-[var(--ui-metric-row-gap)]">
         {/* data-stat-value: the one thing Stats and Dock Stats must agree on, addressable so a
             test can compare the two surfaces' colouring directly. */}
         <span
@@ -77,7 +136,12 @@ function MetricRow({ id, label, shortLabel, value, unit, active, hint, status, w
         >
           {value}
         </span>
-        <span className={unitClass} style={{ width: `${unitColumnEm}em` }}>
+        <span
+          data-stats-unit
+          aria-hidden={hideUnit}
+          className={cn(unitClass, hideUnit && measureOnly)}
+          style={{ width: `${unitColumnEm}em` }}
+        >
           {unit}
         </span>
       </span>
@@ -86,7 +150,11 @@ function MetricRow({ id, label, shortLabel, value, unit, active, hint, status, w
 
   return (
     <HoverTip tip={hint} tipClassName="whitespace-normal w-max max-w-[15rem]">
-      <div data-stats-row={id} className={METRIC_ROW_LAYOUT}>
+      <div
+        data-stats-row={id}
+        aria-hidden={tooSmall || undefined}
+        className={cn(METRIC_ROW_LAYOUT, tooSmall && "invisible")}
+      >
         {content}
       </div>
     </HoverTip>
@@ -107,14 +175,17 @@ export function StatsPanel() {
     ? statsOrder.map((id) => metricById.get(id)).filter(Boolean)
     : allMetrics;
   const visibleMetrics = orderedMetrics.filter((metric) => visibleIds.includes(metric.id));
+  const hasUnits = visibleMetrics.some(({ unit }) => Boolean(unit));
   const rowOrder = visibleMetrics.map(({ id }) => id).join("|");
   const listRef = useRef(null);
+  const [mode, setMode] = useState("full");
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!list || !panelId || panelVisible === false) return undefined;
     let frame = 0;
     const publish = () => {
       frame = 0;
+      if (list.clientWidth > 0) setMode(measureLabelMode(list));
       const viewport = measureStatsViewport(list);
       if (viewport) publishStatsViewport(panelId, list, viewport);
     };
@@ -125,14 +196,18 @@ export function StatsPanel() {
     list.addEventListener("scroll", schedule, { passive: true });
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
     observer?.observe(list);
-    for (const row of list.querySelectorAll("[data-stats-row]")) observer?.observe(row);
+    for (const target of list.querySelectorAll(
+      "[data-stats-row], [data-stats-full], [data-stats-short], [data-stats-unit]"
+    )) {
+      observer?.observe(target);
+    }
     return () => {
       list.removeEventListener("scroll", schedule);
       observer?.disconnect();
       cancelAnimationFrame(frame);
       forgetStatsViewport(panelId, list);
     };
-  }, [panelId, panelVisible, rowOrder]);
+  }, [panelId, panelVisible, rowOrder, mode]);
 
   const values = displayAudio ? buildStatsValues(displayAudio) : {};
   const statuses = loudnessProfileEvaluate(loudnessProfileDocument, {
@@ -142,18 +217,26 @@ export function StatsPanel() {
   const watchedIds = new Set(watchedMetricIds(loudnessProfileDocument));
 
   return (
-    <div className="@container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] px-[calc(var(--ui-panel-pad-x)-var(--ui-metric-row-pad-x))]">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] px-[calc(var(--ui-panel-pad-x)-var(--ui-metric-row-pad-x))]">
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-0">
+        {mode === "too-small" && visibleMetrics.length > 0 && (
+          <div className="absolute inset-0 grid place-items-center px-1 text-center text-[length:var(--ui-fs-metric-meta)] text-muted-foreground">
+            Panel Too Small
+          </div>
+        )}
         <div
           ref={listRef}
           data-stats-viewport
-          className="flex min-h-0 flex-1 flex-col gap-[var(--ui-metric-list-gap)] overflow-y-auto"
+          data-stats-mode={mode}
+          className="flex min-h-0 flex-1 flex-col gap-[var(--ui-metric-list-gap)] overflow-x-hidden overflow-y-auto"
         >
           {visibleMetrics.length > 0 ? (
             visibleMetrics.map((metric) => (
               <MetricRow
                 key={metric.id}
                 {...metric}
+                mode={mode}
+                hasUnits={hasUnits}
                 status={statuses[metric.id]}
                 watched={watchedIds.has(metric.id)}
                 active={metric.id === "dialogueCoverage" && dialogueActiveNow}

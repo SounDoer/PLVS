@@ -653,7 +653,8 @@ With current display firmware, **Stats** follows the Workbench's visible metrics
 its label and value are both fully visible, even if its padding is clipped. Scroll Stats on the
 desktop to change the rows on the screen. When the desktop list overflows, the
 display shows a position indicator. A crowded display uses smaller text or fits as many of the
-desktop's visible rows as its panel has room for.
+desktop's visible rows as its panel has room for. Like the desktop, it abbreviates metric names and
+then hides units as space runs out. Each screen fits the names and units to its own panel width.
 
 On the display, **Polar Sample** starts a fresh trail when switching from Snapshot back to Live.
 It can still clear the old trail if one reset frame is lost on USB.

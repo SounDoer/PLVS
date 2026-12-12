@@ -156,6 +156,11 @@ Side/Mid, and the dialogue readouts described in
 [Dialogue-Gated Loudness](dialogue-gated-loudness.md). The active Loudness Profile colours readouts
 that breach its rules. Correlation and Side/Mid measure the channel pair of the first open
 Vectorscope, or channels 1 and 2 when no Vectorscope is open; a mono source shows `-`.
+
+Stats keeps the number column steady. When the selected metric names no longer fit, it abbreviates
+them together. If the abbreviations and units still do not fit, it hides the units. A panel without
+room for a readable row shows **Panel Too Small**.
+
 Integrated, Loudness Range, the Max readouts, and dialogue accumulations cover
 the complete current Live measurement since Start or Clear; they are not limited by History Length.
 Momentary Max and Short-term Max consider every position of the 400 ms and 3 s windows, not only

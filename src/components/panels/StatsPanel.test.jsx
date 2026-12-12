@@ -210,15 +210,47 @@ describe("StatsPanel", () => {
     expect(screen.getByText("Momentary")).toBeTruthy();
   });
 
-  it("abbreviates metric labels at medium pane widths and hides units only later", () => {
-    renderPanel(["momentary"]);
-
-    const value = screen.getByText("-20.0");
-    const unit = screen.getByText("LUFS");
-
-    expect(value.getAttribute("style")).toContain("width: 5.5ch");
-
-    expect(unit.getAttribute("style")).toContain("width: 3.2em");
+  it("fits the whole label column before removing units and protects the number in very narrow panels", () => {
+    let width = 170;
+    let frame;
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(170);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+      if (this.hasAttribute("data-stats-row")) return new DOMRect(0, 0, width, 24);
+      if (this.hasAttribute("data-stats-label-box")) return new DOMRect(4, 0, 0, 24);
+      if (this.hasAttribute("data-stat-value")) return new DOMRect(0, 0, 60, 24);
+      if (this.hasAttribute("data-stats-unit")) return new DOMRect(0, 0, 40, 24);
+      if (this.hasAttribute("data-stats-full")) return new DOMRect(0, 0, 65, 24);
+      if (this.hasAttribute("data-stats-short")) return new DOMRect(0, 0, 22, 24);
+      return new DOMRect();
+    });
+    vi.stubGlobal("requestAnimationFrame", (callback) => {
+      frame = callback;
+      return 1;
+    });
+    try {
+      const { container } = renderStatsPanel({
+        shared: { statsMetrics },
+        panelControls: { statsVisibleIds: ["momentary", "integrated"] },
+        panelId: "fit",
+      });
+      const list = container.querySelector("[data-stats-viewport]");
+      expect(list.getAttribute("data-stats-mode")).toBe("full");
+      const check = (nextWidth, expected) => {
+        width = nextWidth;
+        fireEvent.scroll(list);
+        act(() => frame());
+        expect(list.getAttribute("data-stats-mode")).toBe(expected);
+      };
+      check(155, "short");
+      check(115, "no-unit");
+      check(70, "too-small");
+      expect(screen.getByText("Panel Too Small")).toBeTruthy();
+      check(170, "full");
+      expect(screen.getByText("-20.0").style.width).toBe("5.5ch");
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
   });
 
   it("shows an active speaking-now dot when dialogueCoverage is visible and dialogueActiveNow is true", () => {
