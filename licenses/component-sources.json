@@ -330,7 +330,7 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "fdd2e80380fdd9ce965e9bc3448db0645823739a9679e3aa741cbe3ef20ef540"
     },
-    "rust:crc32fast@1.5.1": {
+    "rust:crc32fast@1.5.6": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "bdd0c08e312716db0f74ea3689477b0f9559d8eb7dd2386fcc3b3f8d4f9ae938"
     },
@@ -1840,7 +1840,7 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "1a612e52409034f339dd0dd164a5b84be0c4ce671bd2fd7cba9a441d3e18e1f7"
     },
-    "rust:reqwest@0.13.4": {
+    "rust:reqwest@0.13.5": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "cdcefa253b963e5047987ce41dfa9ae6b496c5f31ca6e8551ec62beb0d540322"
     },
@@ -1852,7 +1852,7 @@
       "license": "Apache-2.0 AND ISC",
       "noticeSha256": "d11955c9e79e9cda95dabe905d7a2de8f65befc65525213341cce4cb3c2c83e4"
     },
-    "rust:rmcp@3.12.1": {
+    "rust:rmcp@3.13.0": {
       "license": "Apache-2.0",
       "noticeSha256": "b30a5c582feffc8e00b143e6ec069305e7fc3b536de1f201e5c47a1db5e8e82e"
     },
@@ -1944,15 +1944,15 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "af5501f23edf2f4d1050173b49e8fccae0e1c5255a5be09cb5b12a2d60dbafef"
     },
-    "rust:serde@1.0.229": {
+    "rust:serde@1.0.230": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "af5501f23edf2f4d1050173b49e8fccae0e1c5255a5be09cb5b12a2d60dbafef"
     },
-    "rust:serde_core@1.0.229": {
+    "rust:serde_core@1.0.230": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "af5501f23edf2f4d1050173b49e8fccae0e1c5255a5be09cb5b12a2d60dbafef"
     },
-    "rust:serde_derive@1.0.229": {
+    "rust:serde_derive@1.0.230": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "af5501f23edf2f4d1050173b49e8fccae0e1c5255a5be09cb5b12a2d60dbafef"
     },
@@ -1964,7 +1964,7 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "af5501f23edf2f4d1050173b49e8fccae0e1c5255a5be09cb5b12a2d60dbafef"
     },
-    "rust:serde_json@1.0.154": {
+    "rust:serde_json@1.0.157": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "af5501f23edf2f4d1050173b49e8fccae0e1c5255a5be09cb5b12a2d60dbafef"
     },
@@ -3092,11 +3092,11 @@
       "license": "MIT",
       "noticeSha256": "ac9b9a8a8b75db9cd836b28cfa95de6d731dfb56d5491a27afe20e17e096a9ce"
     },
-    "npm:lucide-react@1.88.0": {
+    "npm:lucide-react@1.91.0": {
       "license": "ISC",
       "noticeSha256": "f1baa6938c4a4ebf345e5bbec966787283dcd8376bc9dd2c52a6d185f3688a0d"
     },
-    "npm:marked@18.4.0": {
+    "npm:marked@18.4.1": {
       "license": "MIT",
       "noticeSha256": "71028531f9f1cff3fd8cdb6f4a233a8a363924bcae3703566466deaec898290b"
     },
@@ -3400,7 +3400,7 @@
     "npm:@types/esrecurse@4.3.1": "MIT",
     "npm:@types/estree@1.0.8": "MIT",
     "npm:@types/json-schema@7.0.15": "MIT",
-    "npm:@types/node@24.19.4": "MIT",
+    "npm:@types/node@24.19.5": "MIT",
     "npm:@typescript/typescript-aix-ppc64@7.0.2": "Apache-2.0",
     "npm:@typescript/typescript-darwin-arm64@7.0.2": "Apache-2.0",
     "npm:@typescript/typescript-darwin-x64@7.0.2": "Apache-2.0",
@@ -3438,14 +3438,15 @@
     "npm:ast-v8-to-istanbul@1.0.8": "MIT",
     "npm:balanced-match@4.0.4": "MIT",
     "npm:baseline-browser-mapping@2.11.39": "Apache-2.0",
-    "npm:bcp-47-match@2.0.3": "MIT",
-    "npm:bcp-47@2.1.2": "MIT",
+    "npm:bcp-47-match@3.0.0": "MIT",
+    "npm:bcp-47@3.0.1": "MIT",
     "npm:brace-expansion@5.1.2": "MIT",
     "npm:browserslist@4.29.6": "MIT",
     "npm:cacheable@2.5.0": "MIT",
     "npm:camelcase@5.3.1": "MIT",
     "npm:caniuse-lite@1.0.30001827": "CC-BY-4.0",
     "npm:chai@6.3.0": "MIT",
+    "npm:character-entities@2.0.2": "MIT",
     "npm:cliui@6.0.0": "ISC",
     "npm:color-convert@2.0.1": "MIT",
     "npm:color-name@1.1.4": "MIT",
@@ -3483,7 +3484,7 @@
     "npm:fast-json-stable-stringify@2.1.0": "MIT",
     "npm:fast-levenshtein@2.0.6": "MIT",
     "npm:fdir@6.5.0": "MIT",
-    "npm:fflate@0.8.3": "MIT",
+    "npm:fflate@0.8.4": "MIT",
     "npm:file-entry-cache@11.1.5": "MIT",
     "npm:find-up@4.1.0": "MIT",
     "npm:find-up@5.0.0": "MIT",
@@ -3514,7 +3515,7 @@
     "npm:jiti@2.7.0": "MIT",
     "npm:js-tokens@10.0.1": "MIT",
     "npm:js-tokens@4.0.0": "MIT",
-    "npm:jsdom@31.0.1": "MIT",
+    "npm:jsdom@31.3.0": "MIT",
     "npm:jsesc@3.1.0": "MIT",
     "npm:json-schema-traverse@0.4.1": "MIT",
     "npm:json-stable-stringify-without-jsonify@1.0.1": "MIT",
@@ -3537,7 +3538,7 @@
     "npm:lint-staged@17.7.0": "MIT",
     "npm:locate-path@5.0.0": "MIT",
     "npm:locate-path@6.0.0": "MIT",
-    "npm:lru-cache@11.5.3": "BlueOak-1.0.0",
+    "npm:lru-cache@11.6.0": "BlueOak-1.0.0",
     "npm:lru-cache@5.1.1": "ISC",
     "npm:lz-string@1.5.0": "MIT",
     "npm:magic-string@1.4.5": "MIT",
@@ -3594,15 +3595,15 @@
     "npm:tinyexec@1.5.0": "MIT",
     "npm:tinyglobby@0.2.17": "MIT",
     "npm:tinyrainbow@3.2.0": "MIT",
-    "npm:tldts-core@7.4.20": "MIT",
-    "npm:tldts@7.4.19": "MIT",
-    "npm:tough-cookie@6.0.2": "BSD-3-Clause",
+    "npm:tldts-core@7.6.8": "MIT",
+    "npm:tldts@7.6.8": "MIT",
+    "npm:tough-cookie@6.1.1": "BSD-3-Clause",
     "npm:tr46@7.0.0": "MIT",
     "npm:tslib@2.8.1": "0BSD",
     "npm:type-check@0.4.0": "MIT",
     "npm:typescript@7.0.2": "Apache-2.0",
     "npm:undici-types@7.24.6": "MIT",
-    "npm:undici@8.12.3": "MIT",
+    "npm:undici@8.14.1": "MIT",
     "npm:update-browserslist-db@1.4.0": "MIT",
     "npm:uri-js@4.4.1": "BSD-2-Clause",
     "npm:vite@8.4.1": "MIT",
@@ -3610,7 +3611,7 @@
     "npm:w3c-xmlserializer@6.0.0": "MIT",
     "npm:webidl-conversions@8.0.1": "BSD-2-Clause",
     "npm:whatwg-mimetype@5.0.0": "MIT",
-    "npm:whatwg-url@17.3.0": "MIT",
+    "npm:whatwg-url@17.3.2": "MIT",
     "npm:which-module@2.0.1": "ISC",
     "npm:which@2.0.2": "ISC",
     "npm:why-is-node-running@3.2.1": "MIT",
@@ -3632,7 +3633,7 @@
     "rust:autocfg@1.5.1": "Apache-2.0 OR MIT",
     "rust:cargo_toml@1.0.1": "Apache-2.0 OR MIT",
     "rust:cast@0.3.0": "MIT OR Apache-2.0",
-    "rust:cc@1.12.0": "MIT OR Apache-2.0",
+    "rust:cc@1.13.0": "MIT OR Apache-2.0",
     "rust:cfg_aliases@0.2.2": "MIT",
     "rust:cfg-expr@0.15.8": "MIT OR Apache-2.0",
     "rust:clap_builder@4.6.6": "MIT OR Apache-2.0",
