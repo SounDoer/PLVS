@@ -21,6 +21,8 @@ const arraysEqual = (left, right) =>
   left.length === right.length && left.every((value, index) => value === right[index]);
 
 const LEVEL_METER_FIELDS = new Set([
+  "peakHold",
+  "release",
   "orientation",
   "mode",
   "playbackMax",
@@ -223,6 +225,10 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
     if (hasOwn(patch, "mode") && !LEVEL_METER_MODES.has(patch.mode)) {
       issues.push(issue("invalidEnum", "$.mode", "mode is not a supported Level Meter mode."));
     }
+    if (hasOwn(patch, "release") && !["slow", "medium", "fast"].includes(patch.release))
+      issues.push(issue("invalidEnum", "$.release", "Invalid Release option."));
+    if (hasOwn(patch, "peakHold") && !["off", "3s", "infinite"].includes(patch.peakHold))
+      issues.push(issue("invalidEnum", "$.peakHold", "Invalid Peak Hold option."));
     if (hasOwn(patch, "barColors") && !LEVEL_METER_BAR_COLORS.has(patch.barColors)) {
       issues.push(
         issue("invalidEnum", "$.barColors", "barColors is not a supported Bar Colors option.")
@@ -269,6 +275,8 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
     }
     for (const [publicKey, internalKey] of [
       ["orientation", "levelMeterOrientation"],
+      ["peakHold", "levelMeterPeakHold"],
+      ["release", "levelMeterRelease"],
       ["playbackMax", "levelMeterPlaybackMax"],
       ["floatingValue", "levelMeterValueMarker"],
       ["tpMaxMarker", "levelMeterTpMaxMarker"],
@@ -331,6 +339,10 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
     };
     for (const [key, reason] of Object.entries(levelMeterLegacyInactiveReasons(panelControls))) {
       if (reason) warn(key, reason);
+    }
+    if (finalMode !== "peak") {
+      warn("release", "nonPeakMode");
+      warn("peakHold", "nonPeakMode");
     }
     const levelZones = panelControls.levelMeterBarColors === "levelZones";
     if (finalMode !== "peak") warn("peakThresholdsDbfs", "nonPeakMode");

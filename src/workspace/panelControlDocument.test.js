@@ -22,6 +22,8 @@ describe("readPublicPanelControls", () => {
       orientation: "bottom-to-top",
       playbackMax: true,
       readoutByMode: {},
+      release: "medium",
+      peakHold: "off",
       axisMarkerByMode: {},
       floatingValue: true,
       tpMaxMarker: false,

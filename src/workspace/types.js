@@ -34,6 +34,8 @@
  *
  * @typedef {{
  *   levelMeterMode: string,
+ *   levelMeterPeakHold: string,
+ *   levelMeterRelease: string,
  *   levelMeterOrientation: string,
  *   loudnessOrientation: string,
  *   waveformOrientation: string,

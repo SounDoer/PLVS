@@ -11,6 +11,8 @@ topology PLVS reports before a device is known; channel choices widen with the r
 ```json
 {
   "mode": "peak",
+  "peakHold": "off",
+  "release": "medium",
   "orientation": "bottom-to-top",
   "playbackMax": false,
   "floatingValue": false,
@@ -43,6 +45,8 @@ topology PLVS reports before a device is known; channel choices widen with the r
 | --- | --- | --- | --- | --- | --- |
 | `orientation` | string | - | `"bottom-to-top"` | "left-to-right", "right-to-left", "top-to-bottom", "bottom-to-top" | active |
 | `mode` | string | - | `"peak"` | "peak", "rms", "momentary", "shortTerm" | active |
+| `release` | string | - | `"medium"` | "slow", "medium", "fast" | active |
+| `peakHold` | string | - | `"off"` | "off", "3s", "infinite" | active |
 | `playbackMax` | boolean | - | `false` | - | inactive (peakMode) |
 | `floatingValue` | boolean | - | `false` | - | inactive (nonLoudnessMode) |
 | `tpMaxMarker` | boolean | - | `false` | - | active |

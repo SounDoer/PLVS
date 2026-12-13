@@ -132,6 +132,9 @@ Dock exposes the same semantics. Supported values and defaults are generated fro
 
 ### Level Meter
 
+- `release` and `peakHold` are effective only in Peak mode. Slow, Medium and Fast release at
+  12, 24 and 48 dB/s. A timed hold falls at the same speed after three seconds.
+
 - Peak and RMS use `levelRangeDbfs`; Momentary and Short-term use `loudnessRangeLufs`. Both are
   always returned.
 - `playbackMax` is effective for RMS, Momentary, and Short-term, not Peak. `floatingValue` is

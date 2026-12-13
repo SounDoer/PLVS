@@ -32,7 +32,7 @@ export function usePanelRuntimeData() {
   const { view: chromeView } = useWindowChrome();
   const { focusView, resolvedThemeId, historyRetentionSec } = useAppSettings();
   const loudnessProfile = useLoudnessProfile();
-  const { vectorscopeResetEpoch, stereoMapResetEpoch } = useSourceActions();
+  const { vectorscopeResetEpoch, stereoMapResetEpoch, measurementResetEpoch } = useSourceActions();
   const { peakLabelContext, vectorscopePairOptions, spectrumChannelOptions } = useAnalysisSession();
 
   const normalizedPanelControls = useMemo(() => {
@@ -151,6 +151,8 @@ export function usePanelRuntimeData() {
   const frameData = {
     // Peak
     displayAudio,
+    measurementResetEpoch,
+    peakFrozen: selectedOffset >= 0 || sourceMode === "file",
     hasTpMaxValue,
     onResetTpMax:
       sourceMode === "live" &&

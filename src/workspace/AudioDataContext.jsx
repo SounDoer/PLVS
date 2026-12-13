@@ -13,6 +13,8 @@ import { createContext, useContext } from "react";
  *
  * @typedef {{
  *   displayAudio: any,
+ *   peakFrozen?: boolean,
+ *   measurementResetEpoch?: number,
  *   hasTpMaxValue: boolean,
  *   onResetTpMax: (...args: any[]) => any,
  *   correlation: any,

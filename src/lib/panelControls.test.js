@@ -89,6 +89,8 @@ describe("panelControls", () => {
   it("uses the agreed defaults", () => {
     expect(DEFAULT_PANEL_CONTROLS).toEqual({
       levelMeterMode: "peak",
+      levelMeterRelease: "medium",
+      levelMeterPeakHold: "off",
       levelMeterOrientation: "bottom-to-top",
       loudnessOrientation: "right-to-left",
       waveformOrientation: "right-to-left",
@@ -281,6 +283,8 @@ describe("panelControls", () => {
       })
     ).toEqual({
       levelMeterMode: "peak",
+      levelMeterRelease: "medium",
+      levelMeterPeakHold: "off",
       levelMeterOrientation: "bottom-to-top",
       loudnessOrientation: "right-to-left",
       waveformOrientation: "right-to-left",

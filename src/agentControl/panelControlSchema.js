@@ -152,6 +152,26 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
         options: ["peak", "rms", "momentary", "shortTerm"],
         effective: true,
       }),
+      release: active(
+        field(
+          "string",
+          "Release",
+          "Peak bar and hold line fall at 12 (Slow), 24 (Medium) or 48 (Fast) dB/s.",
+          { default: defaults.release, options: ["slow", "medium", "fast"] }
+        ),
+        controls.levelMeterMode === "peak",
+        "nonPeakMode"
+      ),
+      peakHold: active(
+        field(
+          "string",
+          "Peak Hold",
+          "Hold each channel’s sample peak for three seconds before falling, or until reset. Click a line to clear all holds in this panel.",
+          { default: defaults.peakHold, options: ["off", "3s", "infinite"] }
+        ),
+        controls.levelMeterMode === "peak",
+        "nonPeakMode"
+      ),
       playbackMax: active(
         field("boolean", "Playback Max", "Show the highest measured playback value.", {
           default: defaults.playbackMax,

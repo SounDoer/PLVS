@@ -8,6 +8,8 @@ import { settingsSurfaceControl } from "./settingsSurfaceCatalog.js";
  */
 export const PANEL_CONTROL_PUBLIC_PATHS = Object.freeze({
   levelMeterMode: "mode",
+  levelMeterPeakHold: "peakHold",
+  levelMeterRelease: "release",
   levelMeterPlaybackMax: "playbackMax",
   levelMeterValueMarker: "floatingValue",
   levelMeterTpMaxMarker: "tpMaxMarker",

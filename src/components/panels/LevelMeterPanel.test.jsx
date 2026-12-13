@@ -1151,3 +1151,27 @@ describe("Level Meter readout visibility", () => {
     }
   });
 });
+
+it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
+  "clears only held lines in %s",
+  async (orientation) => {
+    const onResetTpMax = vi.fn();
+    const props = {
+      panelId: "test-meter",
+      onResetTpMax,
+      panelControls: {
+        levelMeterMode: "peak",
+        levelMeterOrientation: orientation,
+        levelMeterPeakHold: "infinite",
+        levelMeterTpMaxMarker: true,
+      },
+    };
+    const view = renderPanel(props);
+    view.rerender(panel({ ...props, displayAudio: { peakDb: [-48, -40], tpMax: -1 } }));
+    const lines = await screen.findAllByRole("button", { name: "reset peak hold" });
+    expect(lines).toHaveLength(2);
+    fireEvent.click(lines[0]);
+    expect(screen.queryAllByRole("button", { name: "reset peak hold" })).toHaveLength(0);
+    expect(onResetTpMax).not.toHaveBeenCalled();
+  }
+);

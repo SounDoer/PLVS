@@ -14,6 +14,8 @@ const hasOwn = (value, /** @type {string} */ key) =>
 
 const PUBLIC_DOCK_CONTROLS = Object.freeze({
   levelMeter: new Set([
+    "peakHold",
+    "release",
     "mode",
     "readoutByMode",
     "axisMarkerByMode",

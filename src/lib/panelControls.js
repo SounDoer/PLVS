@@ -337,6 +337,45 @@ const CONTROLS = [
       options: LEVEL_METER_MODE_OPTIONS,
     },
   },
+  {
+    key: "levelMeterRelease",
+    kind: "enum",
+    default: "medium",
+    options: ["slow", "medium", "fast"],
+    ui: {
+      tab: "levelMeter",
+      label: "Release",
+      widget: "select",
+      ariaLabel: "release",
+      options: [
+        { id: "slow", label: "Slow" },
+        { id: "medium", label: "Medium" },
+        { id: "fast", label: "Fast" },
+      ],
+      tooltip: "Peak bar and hold line fall at 12 (Slow), 24 (Medium) or 48 (Fast) dB/s.",
+      showWhen: (controls) => controls.levelMeterMode === "peak",
+    },
+  },
+  {
+    key: "levelMeterPeakHold",
+    kind: "enum",
+    default: "off",
+    options: ["off", "3s", "infinite"],
+    ui: {
+      tab: "levelMeter",
+      label: "Peak Hold",
+      widget: "select",
+      ariaLabel: "peak hold",
+      options: [
+        { id: "off", label: "Off" },
+        { id: "3s", label: "3 Seconds" },
+        { id: "infinite", label: "Infinite" },
+      ],
+      tooltip:
+        "Hold each channel’s sample peak for three seconds before falling, or until reset. Click a line to clear all holds in this panel.",
+      showWhen: (controls) => controls.levelMeterMode === "peak",
+    },
+  },
   ...[
     { tab: "loudness", order: 29 },
     { tab: "waveform", order: 39 },

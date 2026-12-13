@@ -6,6 +6,7 @@
  * derived dynamics, Profile statuses, bar colours); the device only lays them out and animates.
  * These builders therefore call the same functions the desktop panels use.
  */
+import { PEAK_RELEASE } from "../lib/levelMeterPeak.js";
 import { readLevelMeterChoices } from "../lib/levelMeterReadouts.js";
 import {
   buildStatsValues,
@@ -146,6 +147,12 @@ export function levelMeterDeviceControls(panelControls, profileDocument, resolve
   const { readout, axisMarker } = readLevelMeterChoices(controls);
   return {
     orientation: controls.levelMeterOrientation,
+    ...(mode === "peak"
+      ? {
+          releaseDb: PEAK_RELEASE[controls.levelMeterRelease],
+          holdNeutral: Boolean(profileDocument),
+        }
+      : {}),
     mode,
     range,
     fillKind: fill.kind,

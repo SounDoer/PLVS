@@ -17,7 +17,7 @@ describe("text baseline contract", () => {
       '"flex min-h-[var(--ui-metric-row-min-h)] items-baseline gap-[var(--ui-metric-row-gap)]'
     );
     expect(statsPanel).toContain(
-      'className="flex shrink-0 items-baseline gap-[var(--ui-metric-row-gap)]"'
+      'className="relative flex shrink-0 items-baseline gap-[var(--ui-metric-row-gap)]"'
     );
     expect(readFileSync(new URL("./DialogueActivityDot.jsx", import.meta.url), "utf8")).toContain(
       '"inline-block h-1.5 w-1.5 shrink-0 self-center rounded-full border"'

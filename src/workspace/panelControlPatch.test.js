@@ -773,3 +773,12 @@ describe("planPublicPanelReset", () => {
     expect(result.panelControls).toEqual(DEFAULT_PANEL_CONTROLS);
   });
 });
+
+it("stores Peak dynamics across modes and rejects invalid options atomically", () => {
+  const patch = (value) => planPublicPanelControlPatch("levelMeter", DEFAULT_PANEL_CONTROLS, value);
+  const next = patch({ mode: "rms", release: "fast", peakHold: "3s" });
+  expect(next.panelControls).toMatchObject({ levelMeterRelease: "fast", levelMeterPeakHold: "3s" });
+  expect(next.warnings.map((x) => x.path)).toEqual(["controls.release", "controls.peakHold"]);
+  expect(patch({ release: "faster", peakHold: "infinite" }).changed).toEqual([]);
+  expect(patch({ peakHold: "1s" }).issues).toHaveLength(1);
+});

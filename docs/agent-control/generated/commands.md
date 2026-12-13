@@ -1479,7 +1479,7 @@ plvs-cli measurement wait-until <file|-> [--timeout-ms <n>] --json
 
 ## `measurement.resetHold`
 
-Clear a panel's Max Hold as clicking the held curve does.
+Clear a panel's Max Hold or Level Meter Peak Hold.
 
 - CLI path: `measurement reset-hold`
 - Execution: `runningApp`; operation: `action`

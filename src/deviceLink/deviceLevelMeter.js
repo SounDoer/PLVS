@@ -103,12 +103,13 @@ export function levelMeterReadings({ panelControls, displayAudio, peakLabelConte
 
 /**
  * A Level Meter panel's PanelData for the display.
- * @param {{ generation: number, panel: number, panelControls: any, displayAudio: any, profileDocument?: any, readings: number[] }} input `readings` from `levelMeterReadings`
+ * @param {{ generation: number, panel: number, envelope?: (number|null)[], panelControls: any, displayAudio: any, profileDocument?: any, readings: number[] }} input `readings` from `levelMeterReadings`
  */
 export function buildDeviceLevelMeter({
   generation,
   panel,
   panelControls,
+  envelope,
   displayAudio,
   profileDocument = null,
   readings,
@@ -134,6 +135,7 @@ export function buildDeviceLevelMeter({
     generation,
     panel,
     data: {
+      ...(mode === "peak" && envelope ? { peakEnvelope: envelope } : {}),
       readouts: readings.map((reading) => (replaced ? "" : fmtMetric(reading))),
       ...(marker
         ? {

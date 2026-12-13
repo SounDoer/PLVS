@@ -76,6 +76,21 @@ Enable **Energy Centers** to see each bed's marker. The main bed uses the theme 
 **Mode** selects what the live bars measure. Peak and RMS show one bar per channel. Momentary
 and Short-term show one loudness bar.
 
+In Peak mode the bar rises immediately to a higher sample peak. **Release** sets the fall
+speed in dB per second: Slow (12), Medium (24, default) or Fast (48). A 6 dB fall takes
+half a second, a quarter second or an eighth of a second respectively. RMS uses a 400 ms
+window. RMS, Momentary and Short-term show their measured values directly, without extra
+smoothing that would delay the windowed readings.
+
+**Peak Hold** defaults to Off. In Peak mode, **3 Seconds** marks each channel's sample peak
+for three seconds before the line falls at the selected Release speed. A higher peak restarts
+the timer. **Infinite** keeps the highest peak across playback gaps. Click any visible line
+to clear all held lines in that panel without changing Playback Max or True Peak Max.
+The line uses the Theme accent without a Loudness Profile and the foreground with one.
+A sample peak in dBFS cannot indicate compliance with a true-peak limit in dBTP.
+Each panel remembers Release and Peak Hold when you switch modes.
+File and Snapshot show the selected instant directly, without live falloff or held lines.
+
 **Readout** selects what the numbers show while the bars stay live. **Live** is the default.
 **Playback Max** holds the highest reading of the latest playback, per channel in Peak and RMS.
 A new playback starts when signal returns after at least 0.35 s of silence. The last playback's

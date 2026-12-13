@@ -28,6 +28,8 @@ const DOCK_MODULE_CONTROL_KEYS = Object.freeze(
   /** @type {const} */ ({
     level: [
       "levelMeterMode",
+      "levelMeterPeakHold",
+      "levelMeterRelease",
       "levelMeterOrientation",
       "levelMeterPlaybackMax",
       "levelMeterValueMarker",

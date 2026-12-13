@@ -1,7 +1,8 @@
 import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { useFrameData, usePanelInstanceData } from "../../workspace/AudioDataContext.jsx";
-import { motion, useReducedMotion, useSpring, useTransform } from "framer-motion";
+import { usePeakEnvelope } from "../../hooks/usePeakEnvelope.js";
+import { Button } from "../ui/button.jsx";
 import { cn } from "@/lib/utils";
 import { useHoverTip } from "@/components/HoverTip";
 import { W_PEAK_TICKS } from "@/lib/shellLayout";
@@ -120,65 +121,73 @@ function ChannelLayoutProbes({ probesRef, names }) {
   );
 }
 
-/// `background` is a CSS background-image laid over the whole bar; the fill reveals it from the
-/// bottom.
-function AnimatedLevelFill({
+function LevelFill({
   value,
   min,
   max,
-  fromTopFrac,
   background,
   horizontal = false,
   reversed = false,
+  peak = undefined,
+  clear = undefined,
+  profileActive = false,
 }) {
-  const reduceMotion = useReducedMotion();
-  const clamped = Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : null;
-  const clipTopFrac = clamped != null ? fromTopFrac(clamped) : 1;
-  const targetScaleY = Math.max(0, Math.min(1, 1 - clipTopFrac));
-  const spring = useSpring(targetScaleY, {
-    stiffness: reduceMotion ? 8000 : 520,
-    damping: reduceMotion ? 120 : 42,
-    mass: reduceMotion ? 0.08 : 0.35,
+  const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
+    tip: "Click to reset Peak Hold for all channels",
+    side: "bottom",
   });
-  const clipPath = useTransform(spring, (scale) =>
-    horizontal
-      ? reversed
-        ? `inset(0 0 0 ${(1 - scale) * 100}%)`
-        : `inset(0 ${(1 - scale) * 100}% 0 0)`
-      : reversed
-        ? `inset(0 0 ${(1 - scale) * 100}% 0)`
-        : `inset(${(1 - scale) * 100}% 0 0 0)`
-  );
-
-  useEffect(() => {
-    spring.set(targetScaleY);
-  }, [spring, targetScaleY]);
-
-  if (clamped == null) return null;
-
+  const fraction = (db) => Math.max(0, Math.min(1, (db - min) / (max - min)));
+  const level = peak?.bar ?? value;
+  const scale = Number.isFinite(level) ? fraction(level) : 0;
+  const position = fraction(peak?.line ?? -Infinity);
+  const side = horizontal ? (reversed ? "right" : "left") : reversed ? "top" : "bottom";
+  const clip = (1 - scale) * 100 + "%";
+  const clipPath = horizontal
+    ? reversed
+      ? `inset(0 0 0 ${clip})`
+      : `inset(0 ${clip} 0 0)`
+    : reversed
+      ? `inset(0 0 ${clip} 0)`
+      : `inset(${clip} 0 0 0)`;
+  const stop = (e) => e.stopPropagation();
   return (
-    <div className="absolute inset-0 overflow-hidden">
-      {/* The gradient spans the whole bar and is clipped from the top, so each colour stays on
-          its own level; scaling it would squeeze the full ramp into every fill. */}
-      <motion.div
-        data-level-meter-gradient={background}
-        className="absolute inset-0"
-        style={{ clipPath, backgroundImage: background }}
-      />
-    </div>
-  );
-}
-
-function AnimatedPeakFill({ dbValue, yRange, background, reversed }) {
-  return (
-    <AnimatedLevelFill
-      reversed={reversed}
-      value={dbValue}
-      min={yRange.min}
-      max={yRange.max}
-      fromTopFrac={(v) => rangedFromTopFrac(v, yRange.min, yRange.max)}
-      background={background}
-    />
+    <>
+      {Number.isFinite(level) && (
+        <div className="absolute inset-0 overflow-hidden">
+          <div
+            data-level-meter-gradient={background}
+            className="absolute inset-0"
+            style={{ clipPath, backgroundImage: background }}
+          />
+        </div>
+      )}
+      {position > scale && (
+        <Button
+          variant="ghost"
+          aria-label="reset peak hold"
+          ref={anchorRef}
+          className={cn(
+            "absolute z-10 flex cursor-pointer items-center justify-center border-0 bg-transparent p-0 hover:bg-transparent",
+            horizontal ? "inset-y-0 h-full w-3" : "inset-x-0 h-3 w-full",
+            profileActive ? "text-foreground" : "text-primary"
+          )}
+          style={{ [side]: `calc(clamp(1px, ${position * 100}%, 100% - 1px) - 0.375rem)` }}
+          onMouseDown={stop}
+          onPointerDown={stop}
+          onDoubleClick={stop}
+          onClick={(e) => {
+            stop(e);
+            hideTip();
+            clear?.();
+          }}
+          onMouseEnter={showTip}
+          onMouseLeave={hideTip}
+        >
+          <span className={cn("bg-current", horizontal ? "h-full w-[2px]" : "h-[2px] w-full")} />
+        </Button>
+      )}
+      {position > scale && tipNode}
+    </>
   );
 }
 
@@ -465,8 +474,15 @@ function AxisValueMarker({
 /** @param {{compact?: boolean, showAxes?: boolean, className?: string}} props */
 export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
   const { showAxes } = usePanelPresentation(axesOverride);
-  const { displayAudio, peakLabelContext, hasTpMaxValue, onResetTpMax } = useFrameData();
-  const { panelControls, onPanelControlsChange } = usePanelInstanceData();
+  const {
+    displayAudio,
+    peakLabelContext,
+    hasTpMaxValue,
+    onResetTpMax,
+    peakFrozen,
+    measurementResetEpoch,
+  } = useFrameData();
+  const { panelId, panelControls, onPanelControlsChange } = usePanelInstanceData();
   const { document: loudnessProfileDocument } = useLoudnessProfile();
   // With no profile the readout markers keep their accent colour; under one they follow the same
   // status the Stats panel shows, so a metric never reads as fine here and hot there.
@@ -484,9 +500,6 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
   const isPeak = levelMeterMode === "peak";
   const isRms = levelMeterMode === "rms";
   const isPeakFamily = isPeak || isRms;
-  usePanelGestures({
-    resetTruePeakMax: truePeakMarker ? onResetTpMax : null,
-  });
   const onResetTpMaxClick =
     truePeakMarker && onResetTpMax
       ? () => void Promise.resolve(onResetTpMax()).catch(() => {})
@@ -553,7 +566,10 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     value: liveLevelValue,
     displayAudio,
   });
-  const channels = getPeakChannels(displayAudio, peakLabelContext, isRms ? "rmsDb" : "peakDb");
+  const channels = useMemo(
+    () => getPeakChannels(displayAudio, peakLabelContext, isRms ? "rmsDb" : "peakDb"),
+    [displayAudio, peakLabelContext, isRms]
+  );
   const verticalNames = isPeakFamily
     ? channels.map(({ label }) => label)
     : [modeMeta.meterLabel ?? modeMeta.label];
@@ -564,6 +580,23 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     maxWidth: `max(0px, calc(100cqw - ${verticalNames.length}px - var(--ui-chart-axis-gap)))`,
   };
   const channelValues = useMemo(() => channels.map((channel) => channel.valueDb), [channels]);
+  const peakMotion = usePeakEnvelope({
+    panelId,
+    epoch: measurementResetEpoch,
+    enabled: isPeak,
+    frozen: peakFrozen,
+    values: channelValues,
+    release: normalizedPanelControls.levelMeterRelease,
+    hold: normalizedPanelControls.levelMeterPeakHold,
+    min: levelMeterYRange.min,
+  });
+  usePanelGestures({
+    resetTruePeakMax: truePeakMarker ? onResetTpMax : null,
+    clearMaxHold:
+      isPeak && !peakFrozen && normalizedPanelControls.levelMeterPeakHold !== "off"
+        ? peakMotion.clear
+        : null,
+  });
   const channelPlaybackMax = useLevelMeterPlaybackMaxChannels({
     enabled: isPeakFamily && showPlaybackMax,
     mode: levelMeterMode,
@@ -609,6 +642,8 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
           normalizedPanelControls,
           onPanelControlsChange,
           channels,
+          peakMotion,
+          profileActive,
           readings,
           markerValue,
           markerClassName,
@@ -695,14 +730,11 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
                     "--ui-level-meter-bar-inset-x": LEVEL_METER_BAR_INSET_X,
                   }}
                 >
-                  <AnimatedLevelFill
+                  <LevelFill
                     reversed={reversed}
                     value={liveLevelValue}
                     min={levelMeterYRange.min}
                     max={levelMeterYRange.max}
-                    fromTopFrac={(v) =>
-                      rangedFromTopFrac(v, levelMeterYRange.min, levelMeterYRange.max)
-                    }
                     background={fillBackground}
                   />
                 </div>
@@ -808,10 +840,14 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
                     data-level-meter-fill-value={formatLevelValue(c.valueDb)}
                     className="absolute inset-x-0 bottom-[var(--ui-chart-inset-bottom)] top-[var(--ui-chart-inset-top)]"
                   >
-                    <AnimatedPeakFill
+                    <LevelFill
+                      peak={peakMotion.levels[idx]}
+                      clear={peakMotion.clear}
+                      profileActive={profileActive}
                       reversed={reversed}
-                      dbValue={c.valueDb}
-                      yRange={levelMeterYRange}
+                      value={c.valueDb}
+                      min={levelMeterYRange.min}
+                      max={levelMeterYRange.max}
                       background={fillBackground}
                     />
                   </div>
@@ -855,6 +891,8 @@ function HorizontalLevelMeter({
   className,
   onResetTpMax,
   normalizedPanelControls: controls,
+  peakMotion,
+  profileActive,
   onPanelControlsChange,
   channels,
   readings,
@@ -968,13 +1006,15 @@ function HorizontalLevelMeter({
               )}
             </div>
             <div className="@container relative min-h-0 min-w-0" data-level-meter-bar-region>
-              <AnimatedLevelFill
+              <LevelFill
+                peak={peakMotion.levels[i]}
+                clear={peakMotion.clear}
+                profileActive={profileActive}
                 horizontal
                 reversed={reversed}
                 value={row.valueDb}
                 min={range.min}
                 max={range.max}
-                fromTopFrac={(v) => rangedFromTopFrac(v, range.min, range.max)}
                 background={fillBackground}
               />
               {!replacesReadout && (

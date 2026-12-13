@@ -9,6 +9,8 @@ export function readPublicPanelControls(moduleId, panelControls, context = {}) {
   if (moduleId === "levelMeter") {
     return {
       mode: controls.levelMeterMode,
+      peakHold: controls.levelMeterPeakHold,
+      release: controls.levelMeterRelease,
       orientation: controls.levelMeterOrientation,
       playbackMax: controls.levelMeterPlaybackMax,
       floatingValue: controls.levelMeterValueMarker,

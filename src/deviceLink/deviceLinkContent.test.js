@@ -10,6 +10,7 @@ import {
   buildDeviceState,
   historyColorResolver,
   loudnessDeviceControls,
+  levelMeterDeviceControls,
   planDeviceAction,
 } from "./deviceLinkContent.js";
 import { LEVEL_METER_GRADIENT_COLORS } from "../lib/levelMeterColors.js";
@@ -54,6 +55,20 @@ describe("buildDeviceConfig", () => {
     channelLabels: ["L", "R"],
     layout,
     getControls: (panelId) => controlsById[panelId] ?? {},
+  });
+
+  it("sends release speed and the sample marker role independently of true-peak rules", () => {
+    for (const [release, rate] of [
+      ["slow", 12],
+      ["medium", 24],
+      ["fast", 48],
+    ]) {
+      for (const profile of [null, { rules: [] }]) {
+        expect(
+          levelMeterDeviceControls({ levelMeterRelease: release }, profile, resolveColor)
+        ).toMatchObject({ releaseDb: rate, holdNeutral: Boolean(profile) });
+      }
+    }
   });
 
   it("sends the translated layout with each panel's own controls", () => {

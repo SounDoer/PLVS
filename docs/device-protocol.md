@@ -217,6 +217,8 @@ Level Meter controls:
 | `fillKind`                                    | text          | `gradient` (interpolated) or `zones` (hard steps)                             |
 | `fill`                                        | [{db, color}] | Bar colours from `levelMeterFillStops`; `db: null` is the bottom of the range |
 | `readoutColor`                                | rgb           | The number on each bar                                                        |
+| `releaseDb`                                   | uint          | Optional Peak fall speed in dB/s, 12, 24 (default) or 48                      |
+| `holdNeutral`                                 | bool          | Peak Hold uses marker colour 1 with a Profile, otherwise colour 0             |
 | `markerColors`                                | [rgb]         | The scale marker's colours, by PanelData `markerColor`                        |
 | `playbackMax`, `floatingValue`, `tpMaxMarker` | bool          | As the public controls                                                        |
 
@@ -441,6 +443,17 @@ Level Meter data, sent in Snapshots too. The bars follow Measure.
 | `markerValue` | float  | Where the marker stands on the scale (TP Max or the floating value); absent means no marker |
 | `markerText`  | text   | The marker's text                                                                           |
 | `markerColor` | uint   | Index into `markerColors`: accent (no Loudness Profile), neutral, warning, critical         |
+
+Peak panels may also send `peakEnvelope`, a flat array of triples in channel order:
+bar dBFS, held dBFS, remaining hold time in milliseconds. A null level means no value.
+A time of -1 holds indefinitely, zero releases immediately. An empty array selects direct
+display of a historical reading. Absent checkpoints leave the bar driven by Measure alone.
+
+The display takes a higher Sample Peak immediately and falls at `releaseDb` using elapsed
+time. Checkpoints recover peaks between Measure updates and synchronize the hold state after
+a click or reconnect. A timed line falls at the same rate once its remaining time runs out.
+The display maps both values to its own pixel range. RMS and loudness bars follow Measure
+directly because their measurement windows already integrate the signal.
 
 A marker outside the range is pinned to that end, with an arrow pointing out of it.
 

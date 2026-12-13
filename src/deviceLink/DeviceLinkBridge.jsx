@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { peakCheckpoint, subscribePeakReset } from "../lib/levelMeterPeak.js";
+import { useEffectEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   getStatsViewport,
   statsViewportVersion,
@@ -598,7 +599,7 @@ export function DeviceLinkBridge() {
           peakLabelContext: now.channelTopology.peakLabelContext,
           trackers: levelMeterTrackersRef.current.get(panelId),
         });
-        return { id, panelControls, readings };
+        return { id, panelId, panelControls, readings };
       });
     if (meters.length === 0) return;
     if (levelMeterTimerRef.current !== null) clearTimeout(levelMeterTimerRef.current);
@@ -609,12 +610,13 @@ export function DeviceLinkBridge() {
       return;
     }
     lastLevelMetersAtRef.current = performance.now();
-    for (const { id, panelControls, readings } of meters) {
+    for (const { id, panelId, panelControls, readings } of meters) {
       send(
         buildDeviceLevelMeter({
           generation: now.generation,
           panel: id,
           panelControls,
+          envelope: now.snapshotActive || now.sourceMode === "file" ? [] : peakCheckpoint(panelId),
           displayAudio: now.displayAudio,
           profileDocument: now.profileDocument,
           readings,
@@ -1089,6 +1091,12 @@ export function DeviceLinkBridge() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the senders read `latest` and refs.
   }, []);
+
+  const sendPeakReset = useEffectEvent((id) => {
+    if (layoutPanelsRef.current.some(({ panelId }) => panelId === id))
+      updateLevelMeters({ immediately: true });
+  });
+  useEffect(() => subscribePeakReset((id) => sendPeakReset(id)), []);
 
   // One Measure per displayed frame, at most about 60 a second, and any new history rows.
   useEffect(() => {

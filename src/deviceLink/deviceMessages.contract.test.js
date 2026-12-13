@@ -149,6 +149,7 @@ function messages() {
       panelControls: { levelMeterMode: "peak", levelMeterTpMaxMarker: true },
       displayAudio: { peakDb: [-6, -6], tpMax: -0.5 },
       readings: [-6, -Infinity],
+      envelope: [-6, -3, 1500, -6, null, 0],
     }),
     buildDeviceSpectrum({
       generation,

@@ -87,7 +87,14 @@ export function buildAgentControlCapabilities(runtime, revision) {
     protocolVersion: 1,
     features: {
       ...(hasMethod("panel.describe")
-        ? { levelMeter: { readoutByMode: true, axisMarkerByMode: true } }
+        ? {
+            levelMeter: {
+              readoutByMode: true,
+              release: true,
+              peakHold: true,
+              axisMarkerByMode: true,
+            },
+          }
         : {}),
       // Device Control lists and selects running applications beside devices.
       ...(hasMethod("device.list") ? { device: { applications: true } } : {}),

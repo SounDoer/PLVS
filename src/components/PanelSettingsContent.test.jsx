@@ -474,6 +474,22 @@ describe("PanelSettingsContent", () => {
     });
   });
 
+  it.each(["peak", "rms", "momentary", "shortTerm"])(
+    "offers dynamics only in Peak (%s)",
+    (mode) => {
+      render(
+        <PanelSettingsContent
+          activeTab="levelMeter"
+          panelControls={{ ...DEFAULT_PANEL_CONTROLS, levelMeterMode: mode }}
+          onPanelControlsChange={vi.fn()}
+        />
+      );
+      for (const label of ["release", "peak hold"]) {
+        expect(Boolean(screen.queryByRole("combobox", { name: label }))).toBe(mode === "peak");
+      }
+    }
+  );
+
   it("renders Level Meter mode as a labeled settings row and updates mode", () => {
     const onPanelControlsChange = vi.fn();
     render(
