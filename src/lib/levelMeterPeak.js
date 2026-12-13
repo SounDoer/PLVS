@@ -2,7 +2,7 @@
 export const PEAK_RELEASE = Object.freeze({ slow: 12, medium: 24, fast: 48 });
 
 export function createPeakEnvelope() {
-  /** @type {{bar:number, line:number, until:number}[]} */
+  /** @type {{bar:number, line:number, until:number, captured:number, held?:number}[]} */
   let channels = [];
   let last = 0;
   let hold = "off";
@@ -11,12 +11,19 @@ export function createPeakEnvelope() {
     for (const channel of channels) {
       channel.line = -Infinity;
       channel.until = 0;
+      channel.captured = -Infinity;
+      channel.held = undefined;
     }
   }
 
   function advance(values, release, peakHold, now) {
     if (channels.length !== values.length) {
-      channels = values.map(() => ({ bar: -Infinity, line: -Infinity, until: 0 }));
+      channels = values.map(() => ({
+        bar: -Infinity,
+        line: -Infinity,
+        until: 0,
+        captured: -Infinity,
+      }));
     }
     if (hold !== peakHold) resetHold();
     hold = peakHold;
@@ -30,8 +37,11 @@ export function createPeakEnvelope() {
       c.line -= (rate * Math.min(dt, Math.max(0, now - c.until))) / 1000;
       if (value >= c.line && Number.isFinite(value)) {
         c.line = value;
+        c.captured = value;
         c.until = hold === "infinite" ? Infinity : now + 3000;
       }
+      // The line keeps moving after expiry. Only its original measurement belongs in a tooltip.
+      c.held = now < c.until ? c.captured : undefined;
     }
     last = now;
     return channels;
@@ -43,7 +53,7 @@ export function createPeakEnvelope() {
     return channels.flatMap(({ bar, line, until }) => [
       Number.isFinite(bar) ? bar : null,
       Number.isFinite(line) ? line : null,
-      until === Infinity ? -1 : Math.max(0, Math.round(until - last)),
+      until === Infinity ? -1 : Math.max(0, Math.ceil(until - last)),
     ]);
   }
   return {

@@ -66,11 +66,12 @@ export function useLevelMeterChannelLayout(names, horizontal, active = true) {
         const available = width - 2 * padding;
         const fontPx =
           readoutSize === "display" && available >= 3 * displayHeight ? displayHeight : axisHeight;
-        readoutGeometry = {
-          length: horizontal ? width : height,
-          extent: horizontal ? padding + 3 * fontPx : (axisHeight + fontPx) / 2,
-          fontPx,
-        };
+        if (available >= 3 * axisHeight)
+          readoutGeometry = {
+            length: horizontal ? width : height,
+            extent: horizontal ? padding + 3 * fontPx : (axisHeight + fontPx) / 2,
+            fontPx,
+          };
       }
       const key = JSON.stringify([gap, visible, readoutSize, readoutGeometry]);
       setFit((previous) =>

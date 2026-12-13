@@ -41,7 +41,11 @@ export function LevelMeterSettings({ panelControls, onPanelControlsChange }) {
         >
           <SettingsChoiceSelect
             ariaLabel={label.toLowerCase()}
-            options={levelMeterChoiceOptions(options, mode)}
+            options={levelMeterChoiceOptions(options, mode).map((option) =>
+              option.id === "peakHold" && normalizedPanelControls.levelMeterPeakHold === "off"
+                ? { ...option, disabled: true }
+                : option
+            )}
             value={isReadout ? choices.readout : choices.axisMarker}
             open={openChoice === key}
             onOpenChange={(open) => setOpenChoice(open ? key : null)}

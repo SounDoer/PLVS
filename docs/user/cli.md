@@ -265,7 +265,7 @@ plvs-cli panel unpin --panel-id <id> --expected-revision <n> --json
 ```
 
 For a live Level Meter in Peak mode, `measurement reset-hold` clears that panel's Peak Hold
-lines. It leaves True Peak Max and Playback Max unchanged.
+lines and held readings. It leaves True Peak Max and Playback Max unchanged.
 
 Axis updates, panel updates and Snapshot selection also accept `--steps <2..60>` and
 `--duration-ms <0..10000>`, which apply the change as evenly spaced steps so a recording shows a

@@ -46,7 +46,7 @@ function opacityForClearance(clearancePx, fontPx) {
 // Both the readout and the line are measured from the high end in every orientation.
 export const HOLD_HALF_PX = 0.75;
 
-export function readoutOpacityNearHold(peak, range, geometry) {
+export function holdOpacityNearReadout(peak, range, geometry) {
   if (!peak || !geometry) return 1;
   const { min, max } = range;
   const { length, extent, fontPx } = geometry;

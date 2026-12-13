@@ -88,13 +88,22 @@ the timer. **Infinite** keeps the highest peak across playback gaps. Click any v
 to clear all held lines in that panel without changing Playback Max or True Peak Max.
 Read the held peak at the center of the line. At either end of the scale, the line stays
 fully inside the bar. It uses the Theme accent without a Loudness Profile and the foreground
-with one. As the line approaches a channel’s readout, the number fades out and returns
-as the line moves away or clears. The scale and the other channels stay in place.
+with one. The line fades near a visible number. On desktop, hover over the number
+to restore the line to full brightness. The number stays visible unless the line was
+completely hidden. The tooltip shows both readings when they differ. Hover over any
+line to see the captured sample peak in dBFS, even during its fall. Click the line to
+clear all holds in this panel.
 A sample peak in dBFS cannot indicate compliance with a true-peak limit in dBTP.
 Each panel remembers Release and Peak Hold when you switch modes.
 File and Snapshot show the selected instant directly, without live falloff or held lines.
 
 **Readout** selects what the numbers show while the bars stay live. **Live** is the default.
+In Peak mode, enable **Peak Hold** to select it as the readout. **3 Seconds** shows the
+captured sample peak for the hold period, then shows the live sample peak while the line
+falls. **Infinite** keeps the captured value until reset. Click a Peak Hold number to clear
+all holds in that panel. Turning Peak Hold off returns this readout to Live. File and Snapshot
+show the selected instant without changing your choice.
+
 **Playback Max** holds the highest reading of the latest playback, per channel in Peak and RMS.
 A new playback starts when signal returns after at least 0.35 s of silence. The last playback's
 maximum stays visible during silence. In Peak mode, **True Peak Max** shows each channel's

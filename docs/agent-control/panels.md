@@ -144,6 +144,8 @@ Dock exposes the same semantics. Supported values and defaults are generated fro
   Missing modes fall back to the existing switches, then to Live and Off if those switches are off.
   An explicit choice makes its legacy switch inactive for that mode.
   The maps let an agent configure several modes without switching between them.
+  Setting `readoutByMode.peak` to `peakHold` requires `peakHold` to be `3s` or `infinite`
+  after the patch. Turning hold off switches that readout to `live`.
   `peakThresholdsDbfs` is effective for Peak and `rmsThresholdsDbfs` for RMS, both
   only under `barColors: "levelZones"`; otherwise they report `gradientBarColors`.
 - No panel-specific analysis status.

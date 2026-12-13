@@ -17,6 +17,7 @@ import {
 import { getPeakChannels } from "../../math/peakChannelMath";
 import { fmtMetric } from "../../math/formatMath";
 import {
+  LEVEL_METER_READOUT_OPTIONS,
   levelMeterAxisValue,
   levelMeterChannelReadouts,
   readLevelMeterChoices,
@@ -33,7 +34,7 @@ import { loudnessMeterMarkerClass } from "../../lib/loudnessProfileStatusClasses
 import {
   axisLabelCenterPx,
   tickOpacityNearMarker,
-  readoutOpacityNearHold,
+  holdOpacityNearReadout,
   HOLD_HALF_PX,
 } from "../../lib/axisMarkerFade.js";
 import { AxisRail, tickPosition } from "./AxisRail.jsx";
@@ -77,10 +78,11 @@ const LEVEL_METER_GRID =
  * The number on a bar. It takes the endpoint tick's height, so their centres share a line whatever
  * the two font sizes are.
  *
- * @param {{ text: string, align: string, className?: string, size?: string } & Record<string, unknown>} props
+ * @param {{ text: string, align: string, className?: string, size?: string, reset?: () => void } & Record<string, unknown>} props
  */
-function LevelReadout({ text, align, className, size = "display", ...props }) {
+function LevelReadout({ text, align, className, reset, size = "display", ...props }) {
   if (size === "hidden") return null;
+  const Text = reset ? "button" : "span";
   return (
     <div
       {...props}
@@ -92,15 +94,27 @@ function LevelReadout({ text, align, className, size = "display", ...props }) {
           align
         )}
       >
-        <span
+        <Text
+          data-meter-number=""
+          {...(reset
+            ? {
+                type: "button",
+                "aria-label": "reset peak hold from readout",
+                onClick: (event) => {
+                  event.stopPropagation();
+                  reset();
+                },
+              }
+            : {})}
           className={cn(
-            "cursor-default select-none whitespace-nowrap font-[family-name:var(--ui-font-mono)] leading-none tabular-nums text-[color:var(--ui-text-annotation)]",
+            reset ? "cursor-pointer" : "cursor-default",
+            "select-none whitespace-nowrap font-[family-name:var(--ui-font-mono)] leading-none tabular-nums text-[color:var(--ui-text-annotation)]",
             "hidden text-[length:var(--ui-fs-axis)] @min-[3em]/readout-axis:inline-block",
             size === "display" && "@min-[3em]/readout-display:text-[length:var(--ui-fs-display)]"
           )}
         >
           {text}
-        </span>
+        </Text>
       </div>
     </div>
   );
@@ -142,14 +156,11 @@ function LevelFill({
   background,
   horizontal = false,
   reversed = false,
+  lineOpacity = 1,
   peak = undefined,
   clear = undefined,
   profileActive = false,
 }) {
-  const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
-    tip: "Click to reset Peak Hold for all channels",
-    side: "bottom",
-  });
   const fraction = (db) => Math.max(0, Math.min(1, (db - min) / (max - min)));
   const level = peak?.bar ?? value;
   const scale = Number.isFinite(level) ? fraction(level) : 0;
@@ -183,32 +194,166 @@ function LevelFill({
               "pointer-events-none absolute inset-0 z-10",
               profileActive ? "bg-foreground" : "bg-primary"
             )}
-            style={{ clipPath: holdClip(position, horizontal, reversed) }}
+            data-hold-line=""
+            style={{ opacity: lineOpacity, clipPath: holdClip(position, horizontal, reversed) }}
           />
-          <Button
-            variant="ghost"
-            aria-label="reset peak hold"
-            ref={anchorRef}
-            className={cn(
-              "absolute z-10 flex cursor-pointer items-center justify-center border-0 bg-transparent p-0 hover:bg-transparent",
-              horizontal ? "inset-y-0 h-full w-3" : "inset-x-0 h-3 w-full"
-            )}
-            style={{ [side]: `calc(clamp(1px, ${position * 100}%, 100% - 1px) - 0.375rem)` }}
-            onMouseDown={stop}
-            onPointerDown={stop}
-            onDoubleClick={stop}
-            onClick={(e) => {
-              stop(e);
-              hideTip();
-              clear?.();
-            }}
-            onMouseEnter={showTip}
-            onMouseLeave={hideTip}
-          />
-          {tipNode}
+          {lineOpacity > 0 && (
+            <Button
+              variant="ghost"
+              aria-label="reset peak hold"
+              data-hold-target=""
+              className={cn(
+                "absolute z-10 flex cursor-pointer items-center justify-center border-0 bg-transparent p-0 hover:bg-transparent",
+                horizontal ? "inset-y-0 h-full w-3" : "inset-x-0 h-3 w-full"
+              )}
+              style={{ [side]: `calc(clamp(1px, ${position * 100}%, 100% - 1px) - 0.375rem)` }}
+              onMouseDown={stop}
+              onPointerDown={stop}
+              onDoubleClick={stop}
+              onClick={(e) => {
+                stop(e);
+                clear?.();
+              }}
+            />
+          )}
         </>
       )}
     </>
+  );
+}
+
+// Keep the hit surface stable while the number fades. Moving from the number
+// onto the revealed line must not close the preview or reset a different metric.
+function ChannelBar({
+  channel,
+  peak,
+  clear,
+  range,
+  geometry,
+  reading,
+  readout,
+  profileActive,
+  reversed,
+  background,
+  horizontal = false,
+  size = "display",
+  replaced = false,
+}) {
+  const [hover, setHover] = useState(null);
+  const opacity = holdOpacityNearReadout(peak, range, geometry);
+  const lineFaded = opacity < 1;
+  const showLine =
+    Math.min(peak?.line ?? -Infinity, range.max) > Math.max(peak?.bar ?? -Infinity, range.min);
+  const canReset = readout === "peakHold" && (Number.isFinite(peak?.held) || showLine);
+
+  const hasTip = (hover === "line" && showLine) || (hover === "number" && (lineFaded || canReset));
+  const text = formatLevelValue(reading);
+  const unit = readout === "truePeakMax" ? "dBTP" : "dBFS";
+  const held = hasTip ? formatLevelValue(peak?.captured) : "";
+  const includeReading = lineFaded && (readout !== "peakHold" || text !== held);
+  const label =
+    canReset && peak?.held === undefined
+      ? "Live"
+      : hasTip && LEVEL_METER_READOUT_OPTIONS.find((option) => option.id === readout)?.label;
+  const tip = hasTip
+    ? [
+        channel.label,
+        includeReading ? `${label}  ${text} ${unit}` : null,
+        `Peak Hold  ${held} dBFS`,
+        canReset ? "Click to Reset All Channels" : "Click Line to Reset Peak Hold for All Channels",
+      ]
+        .filter(Boolean)
+        .join("\n")
+    : undefined;
+  const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
+    tip,
+    tipClassName: "whitespace-pre tabular-nums",
+  });
+  const preview = lineFaded && Boolean(tipNode);
+  // A partially faded line still has clearance from the number.
+  const hideNumber = preview && opacity === 0;
+  const leave = () => {
+    setHover(null);
+    hideTip();
+  };
+  const reset = () => {
+    leave();
+    clear();
+  };
+  function enter(event) {
+    const target = event.target.closest("[data-hold-target], [data-meter-number]");
+    if (!target) {
+      if (hover) leave();
+      return;
+    }
+    const line = target.hasAttribute("data-hold-target");
+    if (!line && !lineFaded && !canReset) {
+      if (hover) leave();
+      return;
+    }
+    anchorRef.current = target;
+    setHover(line ? "line" : "number");
+    showTip();
+  }
+  const fill = (
+    <LevelFill
+      peak={peak}
+      clear={reset}
+      lineOpacity={preview ? 1 : opacity}
+      profileActive={profileActive}
+      horizontal={horizontal}
+      reversed={reversed}
+      value={channel.valueDb}
+      min={range.min}
+      max={range.max}
+      background={background}
+    />
+  );
+  const number = (
+    <LevelReadout
+      {...(horizontal ? { "data-level-value": true } : { "data-peak-value": true })}
+      size={size}
+      reset={canReset ? reset : undefined}
+      style={{ opacity: hideNumber ? 0 : 1 }}
+      text={text}
+      align={horizontal ? (reversed ? "justify-start" : "justify-end") : "justify-center"}
+      className={horizontal ? "w-full" : reversed ? LEVEL_READOUT_END_REVERSED : LEVEL_READOUT_END}
+    />
+  );
+  return (
+    <div
+      className={
+        horizontal
+          ? "@container relative min-h-0 min-w-0"
+          : "@container relative h-full min-h-0 p-0"
+      }
+      data-level-meter-bar-region={horizontal || undefined}
+      onMouseOver={enter}
+      onMouseLeave={leave}
+      onBlur={leave}
+      onFocus={enter}
+    >
+      {horizontal ? (
+        fill
+      ) : (
+        <div
+          data-level-meter-bar-fill
+          data-level-meter-fill-value={formatLevelValue(channel.valueDb)}
+          className="absolute inset-x-0 bottom-[var(--ui-chart-inset-bottom)] top-[var(--ui-chart-inset-top)]"
+        >
+          {fill}
+        </div>
+      )}
+      {!replaced &&
+        (horizontal ? (
+          <div data-level-readout-wrap className="relative flex h-full items-center px-1">
+            {number}
+          </div>
+        ) : (
+          number
+        ))}
+      {tipNode}
+    </div>
   );
 }
 
@@ -630,7 +775,8 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
         readout,
         channels,
         channelPlaybackMax,
-        displayAudio?.truePeakMaxByChannel
+        displayAudio?.truePeakMaxByChannel,
+        peakMotion.levels
       )
     : [readoutValue];
   const markerValue = levelMeterAxisValue(
@@ -664,6 +810,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
           onPanelControlsChange,
           channels,
           peakMotion,
+          readout,
           profileActive,
           readings,
           markerValue,
@@ -853,41 +1000,21 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
             className="grid min-w-0"
             style={{ gridTemplateColumns: columns, columnGap: channelGap }}
           >
-            {channels.map((c, idx) => {
-              return (
-                <div key={`${idx}-${c.label}`} className="@container relative h-full min-h-0 p-0">
-                  <div
-                    data-level-meter-bar-fill
-                    data-level-meter-fill-value={formatLevelValue(c.valueDb)}
-                    className="absolute inset-x-0 bottom-[var(--ui-chart-inset-bottom)] top-[var(--ui-chart-inset-top)]"
-                  >
-                    <LevelFill
-                      peak={peakMotion.levels[idx]}
-                      clear={peakMotion.clear}
-                      profileActive={profileActive}
-                      reversed={reversed}
-                      value={c.valueDb}
-                      min={levelMeterYRange.min}
-                      max={levelMeterYRange.max}
-                      background={fillBackground}
-                    />
-                  </div>
-                  <LevelReadout
-                    data-peak-value
-                    style={{
-                      opacity: readoutOpacityNearHold(
-                        peakMotion.levels[idx],
-                        levelMeterYRange,
-                        verticalLayout.fit?.readoutGeometry
-                      ),
-                    }}
-                    text={formatLevelValue(readings[idx])}
-                    align="justify-center"
-                    className={reversed ? LEVEL_READOUT_END_REVERSED : LEVEL_READOUT_END}
-                  />
-                </div>
-              );
-            })}
+            {channels.map((c, idx) => (
+              <ChannelBar
+                key={`${idx}-${c.label}`}
+                channel={c}
+                peak={peakMotion.levels[idx]}
+                clear={peakMotion.clear}
+                range={levelMeterYRange}
+                geometry={verticalLayout.fit?.readoutGeometry}
+                reading={readings[idx]}
+                readout={readout}
+                profileActive={profileActive}
+                reversed={reversed}
+                background={fillBackground}
+              />
+            ))}
           </div>
           {showChannelNames && (
             <div
@@ -920,6 +1047,7 @@ function HorizontalLevelMeter({
   onResetTpMax,
   normalizedPanelControls: controls,
   peakMotion,
+  readout,
   profileActive,
   onPanelControlsChange,
   channels,
@@ -1033,37 +1161,21 @@ function HorizontalLevelMeter({
                 </span>
               )}
             </div>
-            <div className="@container relative min-h-0 min-w-0" data-level-meter-bar-region>
-              <LevelFill
-                peak={peakMotion.levels[i]}
-                clear={peakMotion.clear}
-                profileActive={profileActive}
-                horizontal
-                reversed={reversed}
-                value={row.valueDb}
-                min={range.min}
-                max={range.max}
-                background={fillBackground}
-              />
-              {!replacesReadout && (
-                <div data-level-readout-wrap className="relative flex h-full items-center px-1">
-                  <LevelReadout
-                    data-level-value
-                    size={channelFit?.readoutSize}
-                    style={{
-                      opacity: readoutOpacityNearHold(
-                        peakMotion.levels[i],
-                        range,
-                        channelFit?.readoutGeometry
-                      ),
-                    }}
-                    align={reversed ? "justify-start" : "justify-end"}
-                    className="w-full"
-                    text={formatLevelValue(readings[i])}
-                  />
-                </div>
-              )}
-            </div>
+            <ChannelBar
+              horizontal
+              channel={row}
+              peak={peakMotion.levels[i]}
+              clear={peakMotion.clear}
+              range={range}
+              geometry={channelFit?.readoutGeometry}
+              size={channelFit?.readoutSize}
+              reading={readings[i]}
+              readout={readout}
+              profileActive={profileActive}
+              reversed={reversed}
+              background={fillBackground}
+              replaced={replacesReadout}
+            />
           </Fragment>
         ))}
       </div>

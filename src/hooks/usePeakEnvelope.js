@@ -23,10 +23,16 @@ export function usePeakEnvelope({ panelId, epoch, enabled, frozen, values, relea
     let frame;
     function paint() {
       const bars = envelope.advance(input, release, hold, performance.now());
-      const next = bars.map(({ bar, line }) => ({ bar, line }));
+      const next = bars.map(({ bar, line, held, captured }) => ({ bar, line, held, captured }));
       setLevels((previous) =>
         previous.length === next.length &&
-        next.every(({ bar, line }, i) => bar === previous[i].bar && line === previous[i].line)
+        next.every(
+          ({ bar, line, held, captured }, i) =>
+            bar === previous[i].bar &&
+            line === previous[i].line &&
+            held === previous[i].held &&
+            captured === previous[i].captured
+        )
           ? previous
           : next
       );

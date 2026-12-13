@@ -284,7 +284,7 @@ describe("Dock Control", () => {
         readoutByMode: {
           type: "object",
           properties: {
-            peak: { options: ["live", "playbackMax", "truePeakMax"] },
+            peak: { options: ["live", "peakHold", "playbackMax", "truePeakMax"] },
             rms: { options: ["live", "playbackMax"] },
           },
         },

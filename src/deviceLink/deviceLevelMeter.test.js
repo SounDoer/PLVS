@@ -116,3 +116,30 @@ describe("buildDeviceLevelMeter", () => {
     expect(all.get("m")).not.toBe(first);
   });
 });
+
+it("uses only active Peak Hold samples for the P4 numbers and Readout marker", () => {
+  const send = (envelope) =>
+    buildDeviceLevelMeter({
+      generation: 1,
+      panel: 2,
+      envelope,
+      readings: [-30, -40],
+      displayAudio: {},
+      panelControls: {
+        levelMeterMode: "peak",
+        levelMeterPeakHold: "3s",
+        levelMeterReadoutByMode: { peak: "peakHold" },
+        levelMeterAxisMarkerByMode: { peak: "readout" },
+      },
+    }).data;
+  for (const time of [1, -1])
+    expect(send([-30, -3, time, -40, -7, time])).toMatchObject({
+      readouts: ["-3.0", "-7.0"],
+      markerValue: -3,
+    });
+  expect(send([-30, -8, 0, -40, -12, 300])).toMatchObject({
+    readouts: ["-30.0", "-12.0"],
+    markerValue: -12,
+  });
+  expect(send([])).toMatchObject({ readouts: ["-30.0", "-40.0"], markerValue: -30 });
+});

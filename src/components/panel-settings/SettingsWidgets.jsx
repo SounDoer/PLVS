@@ -514,6 +514,7 @@ export function SettingsSelect({
             {group.options.map((option) => (
               <SelectItem
                 key={option.key ?? option.id}
+                disabled={option.disabled}
                 value={String(option.key ?? option.id)}
                 textValue={typeof option.label === "string" ? option.label : undefined}
               >

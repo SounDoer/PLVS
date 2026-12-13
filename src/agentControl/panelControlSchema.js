@@ -205,9 +205,16 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
               properties: Object.fromEntries(
                 LEVEL_METER_MODES.map((mode) => [
                   mode,
-                  field("string", mode, `${title} for this mode.`, {
-                    options: levelMeterChoiceOptions(options, mode).map(({ id }) => id),
-                  }),
+                  field(
+                    "string",
+                    mode,
+                    mode === "peak" && key === "readoutByMode"
+                      ? "The peakHold readout requires an enabled Peak Hold. Turning it off restores Live."
+                      : `${title} for this mode.`,
+                    {
+                      options: levelMeterChoiceOptions(options, mode).map(({ id }) => id),
+                    }
+                  ),
                 ])
               ),
             }),

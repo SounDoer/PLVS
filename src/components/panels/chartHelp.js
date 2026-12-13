@@ -132,7 +132,18 @@ function resolveLevelMeterHelp(controls, { isSnapshot = false } = {}) {
   return [
     group("Axes", [...levelAxes, resetAxes]),
     ...(!isSnapshot && controls.levelMeterMode === "peak" && controls.levelMeterPeakHold !== "off"
-      ? [group("Peak Hold", [item("clear-max-hold", "left-click", "Clear Peak Hold", "Held Line")])]
+      ? [
+          group("Peak Hold", [
+            item(
+              "clear-max-hold",
+              "left-click",
+              "Clear Peak Hold",
+              controls.levelMeterReadoutByMode.peak === "peakHold"
+                ? "Held Line or Peak Hold Readout"
+                : "Held Line"
+            ),
+          ]),
+        ]
       : []),
     ...(controls.levelMeterMode === "peak" && controls.levelMeterTpMaxMarker
       ? [group("Markers", [item("reset-tp-max", "left-click", "Reset TP Max", "Marker")])]

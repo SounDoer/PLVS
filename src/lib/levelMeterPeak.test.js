@@ -37,3 +37,13 @@ it("holds across silence and resets only this panel's lines, including on the li
   unregister();
   expect(peakCheckpoint("a")).toBeUndefined();
 });
+
+it("expires the numeric hold without reporting the animated release as a measurement", () => {
+  const env = createPeakEnvelope();
+  const step = (value, time) => env.advance([value], "medium", "3s", time)[0];
+  step(-3, 0);
+  expect(step(-30, 2999).held).toBe(-3);
+  expect(step(-30, 3000).held).toBeUndefined();
+  expect(step(-30, 3250)).toMatchObject({ line: -9, captured: -3, held: undefined });
+  expect(step(-7, 3260)).toMatchObject({ captured: -7, held: -7 });
+});

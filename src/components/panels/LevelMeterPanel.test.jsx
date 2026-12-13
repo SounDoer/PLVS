@@ -1189,24 +1189,73 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
   }
 );
 
+function mockMeterHoverGeometry() {
+  const original = HTMLElement.prototype.getBoundingClientRect;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+    if (
+      this.matches(
+        "[data-level-meter-horizontal-rows], [data-level-meter-channel-grid], [data-level-meter-bar-region], [data-level-meter-bar-fill]"
+      )
+    ) {
+      return new DOMRect(0, 0, 200, 200);
+    }
+    if (this.parentElement?.querySelector(":scope > div > div > [data-channel-label-full]")) {
+      const index = [...this.parentElement.children].indexOf(this);
+      return new DOMRect(0, 0, index === 0 ? 4 : 16, index === 2 ? 12 : 16);
+    }
+    return original.call(this);
+  });
+}
+
 it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
-  "hides only the readout that touches Peak Hold in %s and restores it on reset",
+  "keeps Peak Hold numbers visible while brightening a partially faded line in %s",
   async (orientation) => {
-    const original = HTMLElement.prototype.getBoundingClientRect;
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
-      if (
-        this.matches(
-          "[data-level-meter-horizontal-rows], [data-level-meter-channel-grid], [data-level-meter-bar-region], [data-level-meter-bar-fill]"
-        )
-      ) {
-        return new DOMRect(0, 0, 200, 200);
-      }
-      if (this.parentElement?.querySelector(":scope > div > div > [data-channel-label-full]")) {
-        const index = [...this.parentElement.children].indexOf(this);
-        return new DOMRect(0, 0, index === 0 ? 4 : 16, index === 2 ? 12 : 16);
-      }
-      return original.call(this);
-    });
+    mockMeterHoverGeometry();
+    const props = {
+      panelId: "hold-preview",
+      panelControls: {
+        levelMeterMode: "peak",
+        levelMeterOrientation: orientation,
+        levelMeterPeakHold: "infinite",
+        levelMeterReadoutByMode: { peak: "peakHold" },
+        levelMeterYMinDb: -60,
+        levelMeterYMaxDb: 0,
+      },
+    };
+    // With 200 px tracks the fade starts farther from the endpoint for horizontal text.
+    const db = orientation.includes("left") ? -17 : -6;
+    const view = renderPanel({ ...props, displayAudio: { peakDb: [db, -30] } });
+    view.rerender(panel({ ...props, displayAudio: { peakDb: [-48, -48] } }));
+    await waitFor(() =>
+      expect(view.container.querySelectorAll("[data-hold-line]")).toHaveLength(2)
+    );
+    const lines = view.container.querySelectorAll("[data-hold-line]");
+    const numbers = view.container.querySelectorAll("[data-peak-value], [data-level-value]");
+    for (const i of [0, 1]) {
+      const line = /** @type {HTMLElement} */ (lines[i]);
+      const number = /** @type {HTMLElement} */ (numbers[i]);
+      const original = line.style.opacity;
+      expect(Number(original)).toBeGreaterThan(0);
+      if (i === 0) expect(Number(original)).toBeLessThan(1);
+      else expect(original).toBe("1");
+      const target = number.querySelector("[data-meter-number]");
+      fireEvent.mouseOver(target);
+      expect(number.style.opacity).toBe("1");
+      expect(line.style.opacity).toBe("1");
+      expect(screen.getByRole("tooltip").textContent).toContain(
+        "Peak Hold  " + number.textContent + " dBFS"
+      );
+      fireEvent.mouseOut(target, { relatedTarget: document.body });
+      expect(line.style.opacity).toBe(original);
+      expect(screen.queryByRole("tooltip")).toBeNull();
+    }
+  }
+);
+
+it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
+  "keeps numbers visible and reveals the hidden hold on hover in %s",
+  async (orientation) => {
+    mockMeterHoverGeometry();
     const props = {
       panelId: "readout-fade",
       panelControls: {
@@ -1219,14 +1268,49 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
     };
     const view = renderPanel({ ...props, displayAudio: { peakDb: [-1, -30] } });
     view.rerender(panel({ ...props, displayAudio: { peakDb: [-48, -48] } }));
-    const lines = await screen.findAllByRole("button", { name: "reset peak hold" });
-    const opacities = () =>
-      Array.from(
-        view.container.querySelectorAll("[data-peak-value], [data-level-value]"),
-        (node) => /** @type {HTMLElement} */ (node).style.opacity
-      );
-    expect(opacities()).toEqual(["0", "1"]);
-    fireEvent.click(lines[0]);
-    expect(opacities()).toEqual(["1", "1"]);
+    await waitFor(() =>
+      expect(view.container.querySelectorAll("[data-hold-line]")).toHaveLength(2)
+    );
+    const line = /** @type {HTMLElement} */ (view.container.querySelector("[data-hold-line]"));
+    const number = /** @type {HTMLElement} */ (
+      view.container.querySelector("[data-peak-value], [data-level-value]")
+    );
+    expect(number.style.opacity).toBe("1");
+    expect(line.style.opacity).toBe("0");
+    expect(screen.getAllByRole("button", { name: "reset peak hold" })).toHaveLength(1);
+    fireEvent.mouseOver(number.querySelector("[data-meter-number]"));
+    expect(number.style.opacity).toBe("0");
+    expect(line.style.opacity).toBe("1");
+    expect(screen.getByRole("tooltip").textContent).toContain("Live  -48.0 dBFS");
+    expect(screen.getByRole("tooltip").textContent).toContain("Peak Hold  -1.0 dBFS");
+    const button = screen.getAllByRole("button", { name: "reset peak hold" })[0];
+    fireEvent.mouseOver(button);
+    fireEvent.click(button);
+    expect(number.style.opacity).toBe("1");
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(view.container.querySelector("[data-hold-line]")).toBeNull();
   }
 );
+
+it("resets all held numbers by clicking one and shows live values in a frozen frame", async () => {
+  const props = {
+    panelId: "held",
+    panelControls: {
+      levelMeterMode: "peak",
+      levelMeterPeakHold: "infinite",
+      levelMeterReadoutByMode: { peak: "peakHold" },
+    },
+  };
+  const view = renderPanel(props);
+  const next = { ...props, displayAudio: { peakDb: [-34, -50] } };
+  view.rerender(panel(next));
+  const numbers = () =>
+    Array.from(view.container.querySelectorAll("[data-peak-value]"), (n) => n.textContent);
+  expect(numbers()).toEqual(["-9.9", "-10.0"]);
+  fireEvent.click(screen.getAllByRole("button", { name: "reset peak hold from readout" })[0]);
+  expect(numbers()).toEqual(["-34.0", "-50.0"]);
+  view.rerender(panel(props));
+  view.rerender(panel({ ...next, peakFrozen: true }));
+  expect(numbers()).toEqual(["-34.0", "-50.0"]);
+  expect(screen.queryByRole("button", { name: "reset peak hold from readout" })).toBeNull();
+});

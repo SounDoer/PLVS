@@ -1284,6 +1284,11 @@ export function normalizePanelControls(raw) {
   for (const row of CONTROLS) {
     Object.assign(normalized, normalizeRow(row, raw));
   }
+  if (
+    normalized.levelMeterPeakHold === "off" &&
+    normalized.levelMeterReadoutByMode.peak === "peakHold"
+  )
+    normalized.levelMeterReadoutByMode.peak = "live";
   return normalized;
 }
 
