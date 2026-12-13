@@ -39,7 +39,7 @@ import {
 } from "../../lib/axisMarkerFade.js";
 import { AxisRail, tickPosition } from "./AxisRail.jsx";
 import { ChannelLabel, ChannelLabelProbes } from "./ChannelLabel.jsx";
-import { useLevelMeterChannelLayout } from "./levelMeterChannelLayout.js";
+import { useLevelMeterChannelLayout, verticalReadoutOverhang } from "./levelMeterChannelLayout.js";
 import { usePanelGestures } from "../../uiNavigation/usePanelGestures.js";
 
 const LEVEL_MODE_META = {
@@ -238,6 +238,7 @@ function ChannelBar({
   horizontal = false,
   size = "display",
   replaced = false,
+  overhang = 0,
 }) {
   const [hover, setHover] = useState(null);
   const opacity = holdOpacityNearReadout(peak, range, geometry);
@@ -314,7 +315,7 @@ function ChannelBar({
       {...(horizontal ? { "data-level-value": true } : { "data-peak-value": true })}
       size={size}
       reset={canReset ? reset : undefined}
-      style={{ opacity: hideNumber ? 0 : 1 }}
+      style={{ opacity: hideNumber ? 0 : 1, marginInline: overhang ? -overhang : undefined }}
       text={text}
       align={horizontal ? (reversed ? "justify-start" : "justify-end") : "justify-center"}
       className={horizontal ? "w-full" : reversed ? LEVEL_READOUT_END_REVERSED : LEVEL_READOUT_END}
@@ -1008,6 +1009,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
                 clear={peakMotion.clear}
                 range={levelMeterYRange}
                 geometry={verticalLayout.fit?.readoutGeometry}
+                overhang={verticalReadoutOverhang(verticalLayout.fit?.gap ?? 0)}
                 reading={readings[idx]}
                 readout={readout}
                 profileActive={profileActive}

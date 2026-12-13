@@ -1189,7 +1189,7 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
   }
 );
 
-function mockMeterHoverGeometry() {
+function mockMeterHoverGeometry(barWidth = 200) {
   const original = HTMLElement.prototype.getBoundingClientRect;
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
     if (
@@ -1197,7 +1197,12 @@ function mockMeterHoverGeometry() {
         "[data-level-meter-horizontal-rows], [data-level-meter-channel-grid], [data-level-meter-bar-region], [data-level-meter-bar-fill]"
       )
     ) {
-      return new DOMRect(0, 0, 200, 200);
+      return new DOMRect(
+        0,
+        0,
+        this.hasAttribute("data-level-meter-bar-fill") ? barWidth : 200,
+        200
+      );
     }
     if (this.parentElement?.querySelector(":scope > div > div > [data-channel-label-full]")) {
       const index = [...this.parentElement.children].indexOf(this);
@@ -1206,6 +1211,31 @@ function mockMeterHoverGeometry() {
     return original.call(this);
   });
 }
+
+it.each([33.99, 34, 35.75])(
+  "uses the widened readout box for vertical hold avoidance at %s px",
+  async (width) => {
+    mockMeterHoverGeometry(width);
+    const props = {
+      panelControls: {
+        levelMeterMode: "peak",
+        levelMeterPeakHold: "infinite",
+        levelMeterOrientation: "bottom-to-top",
+      },
+    };
+    const view = renderPanel({ ...props, displayAudio: { peakDb: [-1, -1] } });
+    view.rerender(panel({ ...props, displayAudio: { peakDb: [-50, -50] } }));
+    await waitFor(() =>
+      expect(view.container.querySelectorAll("[data-hold-line]")).toHaveLength(2)
+    );
+    const numbers = view.container.querySelectorAll("[data-peak-value]");
+    expect(numbers).toHaveLength(2);
+    for (const number of numbers)
+      expect(/** @type {HTMLElement} */ (number).style.marginInline).toBe("-1px");
+    for (const line of view.container.querySelectorAll("[data-hold-line]"))
+      expect(/** @type {HTMLElement} */ (line).style.opacity).toBe(width < 34 ? "1" : "0");
+  }
+);
 
 it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
   "keeps Peak Hold numbers visible while brightening a partially faded line in %s",

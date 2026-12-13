@@ -124,6 +124,8 @@ Workspace and Dock remember the two selections separately for each mode and pane
 Top to Bottom, or Bottom to Top (the default), in both the workspace and Dock.
 Reversing growth keeps channel order unchanged and places readouts at the high-level end.
 Readouts use a smaller size in narrow bars and hide where even that does not fit.
+In a vertical meter with a 4 px gap, each reading can extend 1 px beyond either side of
+its bar, leaving at least 2 px between adjacent readings. All channels use the same size.
 Each panel saves its own choice. The meter reduces spacing and bar thickness in small panels to
 keep channels visible together. When the bottom row is visible, every channel keeps its label cell.
 Clipped names end in an ellipsis, and hovering over a cell reveals the full name. When names run

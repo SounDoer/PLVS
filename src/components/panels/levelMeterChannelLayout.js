@@ -3,6 +3,12 @@ import { fitChannelLabelRail, measureChannelLabels } from "../../lib/channelLabe
 
 const MIN_COMFORTABLE_BAR = 4;
 
+// A five-character reading can extend by one whole pixel per side only
+// when that leaves at least two pixels between adjacent numbers, as on P4.
+export function verticalReadoutOverhang(gap) {
+  return gap >= 4 ? 1 : 0;
+}
+
 function channelGap(span, count, preferredGap) {
   if (count < 2) return 0;
   const fittingGap = (span - MIN_COMFORTABLE_BAR * count) / (count - 1);
@@ -63,7 +69,9 @@ export function useLevelMeterChannelLayout(names, horizontal, active = true) {
         const wrap = horizontal && track.querySelector("[data-level-readout-wrap]");
         const padding = wrap ? parseFloat(getComputedStyle(wrap).paddingLeft) || 0 : 0;
         // Match LevelReadout's 3em container queries and endpoint alignment.
-        const available = width - 2 * padding;
+        const available = horizontal
+          ? width - 2 * padding
+          : width + 2 * verticalReadoutOverhang(gap);
         const fontPx =
           readoutSize === "display" && available >= 3 * displayHeight ? displayHeight : axisHeight;
         if (available >= 3 * axisHeight)
