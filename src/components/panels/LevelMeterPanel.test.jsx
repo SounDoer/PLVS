@@ -1173,8 +1173,8 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
     const lines = await screen.findAllByRole("button", { name: "reset peak hold" });
     expect(lines).toHaveLength(2);
     const ink = /** @type {HTMLElement} */ (lines[1].previousElementSibling);
-    const near = "clamp(0px, 75% - 1px, 100% - 2px)";
-    const far = "clamp(0px, 25% - 1px, 100% - 2px)";
+    const near = "clamp(0px, 75% - 0.75px, 100% - 1.5px)";
+    const far = "clamp(0px, 25% - 0.75px, 100% - 1.5px)";
     const expected = document.createElement("span");
     expected.style.clipPath = {
       "bottom-to-top": `inset(${far} 0 ${near} 0)`,

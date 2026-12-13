@@ -123,7 +123,7 @@ function ChannelLayoutProbes({ probesRef, names }) {
 
 // Clip a full track so layout rounding of the hit target cannot snap the line.
 function holdClip(position, horizontal, reversed) {
-  const inset = (fraction) => `clamp(0px, ${fraction * 100}% - 1px, 100% - 2px)`;
+  const inset = (fraction) => `clamp(0px, ${fraction * 100}% - 0.75px, 100% - 1.5px)`;
   const start = inset(reversed ? 1 - position : position);
   const end = inset(reversed ? position : 1 - position);
   return horizontal ? `inset(0 ${end} 0 ${start})` : `inset(${end} 0 ${start} 0)`;
