@@ -1245,6 +1245,7 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
       expect(screen.getByRole("tooltip").textContent).toContain(
         "Peak Hold  " + number.textContent + " dBFS"
       );
+      expect(screen.getByRole("tooltip").textContent).toMatch(/Click to Reset All$/);
       fireEvent.mouseOut(target, { relatedTarget: document.body });
       expect(line.style.opacity).toBe(original);
       expect(screen.queryByRole("tooltip")).toBeNull();
@@ -1283,8 +1284,10 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
     expect(line.style.opacity).toBe("1");
     expect(screen.getByRole("tooltip").textContent).toContain("Live  -48.0 dBFS");
     expect(screen.getByRole("tooltip").textContent).toContain("Peak Hold  -1.0 dBFS");
+    expect(screen.getByRole("tooltip").textContent).toMatch(/Click Line to Reset All$/);
     const button = screen.getAllByRole("button", { name: "reset peak hold" })[0];
     fireEvent.mouseOver(button);
+    expect(screen.getByRole("tooltip").textContent).toMatch(/Click to Reset All$/);
     fireEvent.click(button);
     expect(number.style.opacity).toBe("1");
     expect(screen.queryByRole("tooltip")).toBeNull();

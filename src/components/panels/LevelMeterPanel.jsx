@@ -260,7 +260,7 @@ function ChannelBar({
         channel.label,
         includeReading ? `${label}  ${text} ${unit}` : null,
         `Peak Hold  ${held} dBFS`,
-        canReset ? "Click to Reset All Channels" : "Click Line to Reset Peak Hold for All Channels",
+        hover === "line" || canReset ? "Click to Reset All" : "Click Line to Reset All",
       ]
         .filter(Boolean)
         .join("\n")
