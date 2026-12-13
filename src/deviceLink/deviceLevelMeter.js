@@ -3,6 +3,7 @@
  * number on each bar, and the marker on the scale (TP Max in Peak, the floating value in Momentary
  * and Short-term), as the desktop panel derives and words them. The bars themselves follow Measure.
  */
+import { displayChannels, DEFAULT_DISPLAY } from "./deviceDisplay.js";
 import {
   levelMeterAxisValue,
   levelMeterChannelReadouts,
@@ -103,7 +104,7 @@ export function levelMeterReadings({ panelControls, displayAudio, peakLabelConte
 
 /**
  * A Level Meter panel's PanelData for the display.
- * @param {{ generation: number, panel: number, maxChannels?: number, envelope?: (number|null)[], panelControls: any, displayAudio: any, profileDocument?: any, readings: number[] }} input `readings` from `levelMeterReadings`
+ * @param {{ generation: number, panel: number, display?: import("./deviceDisplay.js").DeviceDisplay, envelope?: (number|null)[], panelControls: any, displayAudio: any, profileDocument?: any, readings: number[] }} input `readings` from `levelMeterReadings`
  */
 export function buildDeviceLevelMeter({
   generation,
@@ -113,8 +114,9 @@ export function buildDeviceLevelMeter({
   displayAudio,
   profileDocument = null,
   readings: allReadings,
-  maxChannels = allReadings.length,
+  display = DEFAULT_DISPLAY,
 }) {
+  const maxChannels = displayChannels(display, "levelMeter");
   const readings =
     allReadings.length > maxChannels ? allReadings.slice(0, maxChannels) : allReadings;
   const envelope =

@@ -239,13 +239,11 @@ export function buildDeviceSpectrogramRows({
   let end = first + history.length;
   if (mediaEndMs !== null) {
     end = first + rowsUpTo(history, mediaEndMs);
-    if (end === first) return [];
   } else if (offsetSamples > 0) {
     const masterTotal = masterHistory?.length ?? 0;
     const newestMs = Number(rowAt(masterHistory, masterTotal - 1 - offsetSamples)?.timestampMs);
     if (!Number.isFinite(newestMs)) return [];
     end = first + rowsUpTo(history, newestMs);
-    if (end === first) return [];
   }
   // The engine emits rows about every 48 ms rather than the nominal 40 ms: measure the period from
   // the history, so the backfill covers the window and no more.
@@ -305,7 +303,7 @@ export function buildDeviceSpectrogramRows({
     }
     // Times count from the oldest row the epoch's first backfill may send; a later backfill (after
     // a long stall) keeps that origin, which the display's columns are already placed by.
-    if (stream.base === undefined) {
+    if (stream.base === undefined && from < end) {
       const oldest = history.timestampAt(from - first);
       if (Number.isFinite(oldest)) stream.base = mediaStartMs ?? oldest;
     }
@@ -315,6 +313,7 @@ export function buildDeviceSpectrogramRows({
   for (let seq = Math.max(first, stream.sentUntil + 1); seq < end; seq += 1) live.push(seq);
   stream.sentUntil = end - 1;
 
+  // Even an empty window must announce its epoch to clear the previous image.
   const lut = buildSpectrogramLut(paletteStops);
   const paletteKey = Array.from(lut).join(",");
   const due =

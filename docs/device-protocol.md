@@ -444,7 +444,8 @@ Level Meter data, sent in Snapshots too. The bars follow Measure.
 | `markerText`  | text   | The marker's text                                                                           |
 | `markerColor` | uint   | Index into `markerColors`: accent (no Loudness Profile), neutral, warning, critical         |
 
-The desktop limits readouts and envelope triples to the display’s channel capacity.
+The desktop limits readouts and envelope triples to the smaller of `maxChannels` and
+`moduleChannels["levelMeter"]` when the display advertises both.
 The Readout marker follows those channels. TP Max still covers all channels.
 
 Peak panels may also send `peakEnvelope`, a flat array of triples in channel order:

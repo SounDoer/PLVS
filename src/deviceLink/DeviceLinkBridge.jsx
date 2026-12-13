@@ -617,7 +617,7 @@ export function DeviceLinkBridge() {
           generation: now.generation,
           panel: id,
           panelControls,
-          maxChannels: displayRef.current.limits.maxChannels,
+          display: displayRef.current,
           envelope: now.snapshotActive || now.sourceMode === "file" ? [] : peakCheckpoint(panelId),
           displayAudio: now.displayAudio,
           profileDocument: now.profileDocument,

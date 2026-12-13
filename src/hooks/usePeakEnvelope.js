@@ -27,14 +27,13 @@ export function usePeakEnvelope({ panelId, epoch, enabled, frozen, values, relea
     let frame;
     let timer;
     let nextExpiry = Infinity;
-    function paint() {
+    function paint(measured = false) {
       const now = performance.now();
-      const bars = envelope.advance(input, release, hold, now);
+      const bars = envelope.advance(input, release, hold, now, measured);
       if (now >= nextExpiry) notifyPeakChange(panelId);
       nextExpiry = Infinity;
-      for (const [i, channel] of bars.entries()) {
-        if (channel.held !== undefined && channel.held !== input[i])
-          nextExpiry = Math.min(nextExpiry, channel.until);
+      for (const channel of bars) {
+        if (channel.held !== undefined) nextExpiry = Math.min(nextExpiry, channel.until);
       }
       const next = bars.map(({ bar, line, held, captured }) => ({ bar, line, held, captured }));
       setLevels((previous) =>
@@ -55,7 +54,7 @@ export function usePeakEnvelope({ panelId, epoch, enabled, frozen, values, relea
             bar > Math.max(input[i], min) || (Number.isFinite(until) && line > Math.max(bar, min))
         )
       )
-        frame = requestAnimationFrame(paint);
+        frame = requestAnimationFrame(() => paint());
       else if (Number.isFinite(nextExpiry)) {
         // Off-scale bars need no animation, but their numbers can still expire.
         timer = setTimeout(
@@ -66,7 +65,7 @@ export function usePeakEnvelope({ panelId, epoch, enabled, frozen, values, relea
         );
       }
     }
-    paint();
+    paint(true);
     return () => {
       if (frame !== undefined) cancelAnimationFrame(frame);
       if (timer !== undefined) clearTimeout(timer);

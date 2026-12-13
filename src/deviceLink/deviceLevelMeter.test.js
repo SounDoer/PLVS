@@ -1,3 +1,4 @@
+import { displayFromHello } from "./deviceDisplay.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildDeviceLevelMeter,
@@ -149,7 +150,7 @@ it("limits held channels and the Readout marker while retaining all-channel TP M
     buildDeviceLevelMeter({
       generation: 1,
       panel: 1,
-      maxChannels: 2,
+      display: displayFromHello({ limits: { maxChannels: 12 }, moduleChannels: { levelMeter: 2 } }),
       readings: [-40, -30, -20],
       envelope: [-40, -12, -1, -30, -9, -1, -20, -1, -1],
       displayAudio: { tpMax: -0.1 },

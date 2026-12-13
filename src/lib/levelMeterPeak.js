@@ -16,7 +16,7 @@ export function createPeakEnvelope() {
     }
   }
 
-  function advance(values, release, peakHold, now) {
+  function advance(values, release, peakHold, now, measured = true) {
     if (channels.length !== values.length) {
       channels = values.map(() => ({
         bar: -Infinity,
@@ -35,7 +35,9 @@ export function createPeakEnvelope() {
       if (hold === "off") continue;
       // A frame spanning expiry only falls for the part after the hold.
       c.line -= (rate * Math.min(dt, Math.max(0, now - c.until))) / 1000;
-      if (value >= c.line && Number.isFinite(value)) {
+      // Repainting may move an existing line but cannot capture a pre-reset sample.
+      if (!measured && Number.isFinite(c.line)) c.line = Math.max(c.line, value);
+      if (measured && value >= c.line && Number.isFinite(value)) {
         c.line = value;
         c.captured = value;
         c.until = hold === "infinite" ? Infinity : now + 3000;

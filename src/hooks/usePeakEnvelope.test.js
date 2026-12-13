@@ -40,3 +40,17 @@ it("clears an Infinite capture when toggled off and back on in Snapshot", () => 
   rerender({ ...live, values: [-60] });
   expect(result.current.levels[0].held).toBe(-60);
 });
+
+it("keeps a reset clear while the bar falls until another measurement arrives", () => {
+  vi.useFakeTimers();
+  const live = { ...base, hold: "infinite", values: [-2] };
+  const { result, rerender } = renderHook(usePeakEnvelope, { initialProps: live });
+  rerender({ ...live, values: [-20] });
+  act(() => result.current.clear());
+  act(() => vi.advanceTimersByTime(100));
+  expect(result.current.levels[0].bar).toBeLessThan(-2);
+  expect(result.current.levels[0].held).toBeUndefined();
+  expect(peakCheckpoint("meter")[1]).toBeNull();
+  rerender({ ...live, values: [-21] });
+  expect(result.current.levels[0].held).toBe(-21);
+});

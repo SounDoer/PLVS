@@ -221,3 +221,34 @@ describe("spectrogramDeviceControls", () => {
     });
   });
 });
+
+it("clears the File epoch once when the window precedes the first row", () => {
+  const streams = createSpectrogramStreams();
+  const master = Array.from({ length: 103 }, (_, i) => ({ timestampMs: 100 * i }));
+  const send = (offsetSec) =>
+    buildDeviceSpectrogramRows({
+      generation: 1,
+      panel: 6,
+      effectivePanelControls: controls(),
+      streams,
+      timeViewport: fileDeviceTimeViewport(
+        "spectrogram",
+        controls(),
+        { windowSec: 3, offsetSec },
+        master,
+        null
+      ),
+      getHistory: () => history(120),
+    });
+  const current = backfillOf(send(2));
+  const empty = send(6);
+  expect(empty).toHaveLength(1);
+  expect(empty[0]).toMatchObject({
+    seqs: [],
+    rows: [],
+    palette: Array.from(buildSpectrogramLut(null)),
+  });
+  expect(empty[0].epoch).not.toBe(current.epoch);
+  expect(send(6)).toEqual([]);
+  expect(backfillOf(send(2)).seqs.length).toBeGreaterThan(0);
+});
