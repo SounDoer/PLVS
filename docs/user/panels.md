@@ -86,7 +86,9 @@ smoothing that would delay the windowed readings.
 for three seconds before the line falls at the selected Release speed. A higher peak restarts
 the timer. **Infinite** keeps the highest peak across playback gaps. Click any visible line
 to clear all held lines in that panel without changing Playback Max or True Peak Max.
-The line uses the Theme accent without a Loudness Profile and the foreground with one.
+Read the held peak at the center of the line. At either end of the scale, the line stays
+fully inside the bar. It uses the Theme accent without a Loudness Profile and the foreground
+with one.
 A sample peak in dBFS cannot indicate compliance with a true-peak limit in dBTP.
 Each panel remembers Release and Peak Hold when you switch modes.
 File and Snapshot show the selected instant directly, without live falloff or held lines.

@@ -121,6 +121,14 @@ function ChannelLayoutProbes({ probesRef, names }) {
   );
 }
 
+// Clip a full track so layout rounding of the hit target cannot snap the line.
+function holdClip(position, horizontal, reversed) {
+  const inset = (fraction) => `clamp(0px, ${fraction * 100}% - 1px, 100% - 2px)`;
+  const start = inset(reversed ? 1 - position : position);
+  const end = inset(reversed ? position : 1 - position);
+  return horizontal ? `inset(0 ${end} 0 ${start})` : `inset(${end} 0 ${start} 0)`;
+}
+
 function LevelFill({
   value,
   min,
@@ -162,31 +170,38 @@ function LevelFill({
         </div>
       )}
       {position > scale && (
-        <Button
-          variant="ghost"
-          aria-label="reset peak hold"
-          ref={anchorRef}
-          className={cn(
-            "absolute z-10 flex cursor-pointer items-center justify-center border-0 bg-transparent p-0 hover:bg-transparent",
-            horizontal ? "inset-y-0 h-full w-3" : "inset-x-0 h-3 w-full",
-            profileActive ? "text-foreground" : "text-primary"
-          )}
-          style={{ [side]: `calc(clamp(1px, ${position * 100}%, 100% - 1px) - 0.375rem)` }}
-          onMouseDown={stop}
-          onPointerDown={stop}
-          onDoubleClick={stop}
-          onClick={(e) => {
-            stop(e);
-            hideTip();
-            clear?.();
-          }}
-          onMouseEnter={showTip}
-          onMouseLeave={hideTip}
-        >
-          <span className={cn("bg-current", horizontal ? "h-full w-[2px]" : "h-[2px] w-full")} />
-        </Button>
+        <>
+          <span
+            aria-hidden="true"
+            className={cn(
+              "pointer-events-none absolute inset-0 z-10",
+              profileActive ? "bg-foreground" : "bg-primary"
+            )}
+            style={{ clipPath: holdClip(position, horizontal, reversed) }}
+          />
+          <Button
+            variant="ghost"
+            aria-label="reset peak hold"
+            ref={anchorRef}
+            className={cn(
+              "absolute z-10 flex cursor-pointer items-center justify-center border-0 bg-transparent p-0 hover:bg-transparent",
+              horizontal ? "inset-y-0 h-full w-3" : "inset-x-0 h-3 w-full"
+            )}
+            style={{ [side]: `calc(clamp(1px, ${position * 100}%, 100% - 1px) - 0.375rem)` }}
+            onMouseDown={stop}
+            onPointerDown={stop}
+            onDoubleClick={stop}
+            onClick={(e) => {
+              stop(e);
+              hideTip();
+              clear?.();
+            }}
+            onMouseEnter={showTip}
+            onMouseLeave={hideTip}
+          />
+          {tipNode}
+        </>
       )}
-      {position > scale && tipNode}
     </>
   );
 }

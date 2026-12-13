@@ -1163,6 +1163,8 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
         levelMeterMode: "peak",
         levelMeterOrientation: orientation,
         levelMeterPeakHold: "infinite",
+        levelMeterYMinDb: -40,
+        levelMeterYMaxDb: 0,
         levelMeterTpMaxMarker: true,
       },
     };
@@ -1170,6 +1172,17 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
     view.rerender(panel({ ...props, displayAudio: { peakDb: [-48, -40], tpMax: -1 } }));
     const lines = await screen.findAllByRole("button", { name: "reset peak hold" });
     expect(lines).toHaveLength(2);
+    const ink = /** @type {HTMLElement} */ (lines[1].previousElementSibling);
+    const near = "clamp(0px, 75% - 1px, 100% - 2px)";
+    const far = "clamp(0px, 25% - 1px, 100% - 2px)";
+    const expected = document.createElement("span");
+    expected.style.clipPath = {
+      "bottom-to-top": `inset(${far} 0 ${near} 0)`,
+      "top-to-bottom": `inset(${near} 0 ${far} 0)`,
+      "left-to-right": `inset(0 ${far} 0 ${near})`,
+      "right-to-left": `inset(0 ${near} 0 ${far})`,
+    }[orientation];
+    expect(ink.style.clipPath).toBe(expected.style.clipPath);
     fireEvent.click(lines[0]);
     expect(screen.queryAllByRole("button", { name: "reset peak hold" })).toHaveLength(0);
     expect(onResetTpMax).not.toHaveBeenCalled();
