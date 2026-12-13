@@ -636,7 +636,10 @@ mark or focus it with the keyboard for help.
 Workbench's panels on a compatible metering screen connected by USB. Hardware Display is off
 until you turn it on, and PLVS remembers the choice. The screen mirrors that Workbench's main
 window layout, scaled to the screen's proportions, along with its transport, Snapshot and Theme;
-the screen reports its own size, so the same layout fits any screen. The screen shows no panel
+the screen reports its own size, so the same layout fits any screen. Compatible screens follow
+the selected Workbench's **Interface Size** for text and Header height. Tap targets keep their
+minimum touch size. Panels fit ticks and visible rows to the remaining space on the screen.
+The screen shows no panel
 headers, and it follows the Workbench's **Hide Axes & Labels** in Views.
 
 An empty-state message replaces the panel's plot and axes. A panel that is too small to draw

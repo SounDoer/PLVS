@@ -1,7 +1,6 @@
 // The File Header uses a single-frame, 2-bit alpha mask. The display supplies
 // the ink color so the same image works with any theme.
 const HEIGHT = 24;
-const FONT = "600 16px Inter, system-ui, sans-serif";
 const BASELINE = 18;
 const graphemes =
   typeof Intl.Segmenter === "function"
@@ -25,13 +24,13 @@ function fitName(name, fits) {
   return "…";
 }
 
-export function renderDeviceFileName(fileName, maxWidth) {
+export function renderDeviceFileName(fileName, maxWidth, fontPx = 16) {
   const canvas = document.createElement("canvas");
   canvas.width = maxWidth;
   canvas.height = HEIGHT;
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) return null;
-  context.font = FONT;
+  context.font = `600 ${fontPx}px Inter, system-ui, sans-serif`;
   context.direction = "ltr";
   context.textAlign = "left";
   context.textBaseline = "alphabetic";
@@ -53,8 +52,9 @@ export function renderDeviceFileName(fileName, maxWidth) {
   const { actualBoundingBoxAscent, actualBoundingBoxDescent } = context.measureText(text);
   const top = Math.ceil(actualBoundingBoxAscent);
   const bottom = HEIGHT - Math.ceil(actualBoundingBoxDescent);
+  const preferred = BASELINE + Math.round((fontPx - 16) / 2);
   const baseline =
-    top <= bottom ? Math.min(Math.max(BASELINE, top), bottom) : Math.round((top + bottom) / 2);
+    top <= bottom ? Math.min(Math.max(preferred, top), bottom) : Math.round((top + bottom) / 2);
   context.fillText(text, left, baseline);
   const { data } = context.getImageData(0, 0, width, HEIGHT);
   const stride = Math.ceil(width / 4);

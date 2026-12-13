@@ -173,6 +173,14 @@ where one exists.
 | 6   | layoutError | text    | Sent instead of a layout the display cannot show; the display explains it below the Header |
 | 7   | axes        | bool    | False while the Workbench hides axes and labels (Hide Axes & Labels); absent means true    |
 
+A display that reports Hello key 22 (`interfaceSizing`, true) accepts optional Config key 8
+(`interfaceSizes`). It is an array of seven pixel sizes from the selected Workbench's Interface
+Size profile, in order: Axis, Status, Control, Dynamic Display, Metric Annotation, Metric Value,
+and Control Height. Hello continues to report the base geometry. For P4, that geometry uses the
+Default profile. Header and touch controls gain the difference from the base 24 px Control
+Height, while the axis rails and label spacing fit the requested Axis size. Older peers fall
+back to the display's built-in sizes.
+
 Theme roles and the desktop colour PLVS resolves for each: `background` (`--background`), `panel`
 (`--card`), `text` (`--foreground`), `mutedText` (`--muted-foreground`), `accent` (`--primary`),
 `accentText` (`--primary-foreground`, falling back to `text` when omitted),

@@ -90,6 +90,7 @@ import { useWindowChrome } from "../hooks/WindowChromeContext.jsx";
 import { useAppSettings } from "../settings/SettingsContext.jsx";
 import { normalizePanelPresentation } from "../lib/panelPresentation.js";
 import { createThemeColorResolver } from "./themeColor.js";
+import { deviceInterfaceSize, displayWithInterfaceSize } from "./deviceInterface.js";
 import { fileDeviceTimeViewport } from "./deviceHistoryWindow.js";
 import { renderDeviceFileName } from "./fileNameImage.js";
 
@@ -192,7 +193,7 @@ export function DeviceLinkBridge() {
   /** The USB serial number of the display connected, null while none is. */
   const connectedDisplayRef = useRef(/** @type {string | null} */ (null));
   const activeConnectionRef = useRef(null);
-  const fileNameImageRef = useRef({ maxWidth: 0, name: null, id: 0, image: null });
+  const fileNameImageRef = useRef({ maxWidth: 0, name: null, fontPx: 0, id: 0, image: null });
   const receiveLinkEventRef = useRef(null);
   const linkEventRevisionRef = useRef(0);
   const configRevisionRef = useRef(0);
@@ -274,7 +275,7 @@ export function DeviceLinkBridge() {
 
   // The display follows the Workbench's Hide Axes & Labels; it shows no panel headers at all.
   const { view: chromeView } = useWindowChrome();
-  const { focusView } = useAppSettings();
+  const { focusView, interfaceSize } = useAppSettings();
   const axes = !normalizePanelPresentation(chromeView?.panelPresentation, focusView).workspace
     .hideAxesAndLabels;
   const headerPositionMs = snapshotActive && sourceMode === "file" ? targetTimestampMs : null;
@@ -299,6 +300,7 @@ export function DeviceLinkBridge() {
   const latest = useRef(null);
   latest.current = {
     axes,
+    interfaceSize,
     generation,
     displayAudio,
     histSourceList,
@@ -400,7 +402,11 @@ export function DeviceLinkBridge() {
     if (!live()) return;
     const now = latest.current;
     configRevisionRef.current += 1;
-    displayRef.current = displayWithAxes(helloDisplayRef.current, now.axes);
+    const sizes = deviceInterfaceSize(now.interfaceSize);
+    displayRef.current = displayWithAxes(
+      displayWithInterfaceSize(helloDisplayRef.current, sizes),
+      now.axes
+    );
     const layout = resolveLayout(now);
     sentLayoutRef.current = deviceLayoutSignature(layout);
     // The panels that take content: not those the display cannot draw.
@@ -430,6 +436,7 @@ export function DeviceLinkBridge() {
       historyColors: now.historyColors,
       selectionColors: now.selectionColors,
       axes: now.axes,
+      interfaceSizes: displayRef.current.followsInterfaceSize ? sizes : null,
     });
     const previousVectorscopes = vectorscopeLayoutsRef.current;
     const vectorscopes = new Map();
@@ -459,7 +466,14 @@ export function DeviceLinkBridge() {
         // that leave these as they are.
         return /** @type {[number, string]} */ ([
           id,
-          [panelId, size?.width, size?.height, controls.orientation, controls.mode].join(","),
+          [
+            panelId,
+            size?.width,
+            size?.height,
+            controls.orientation,
+            controls.mode,
+            displayRef.current.followsInterfaceSize ? now.interfaceSize : null,
+          ].join(","),
         ]);
       })
     );
@@ -482,6 +496,10 @@ export function DeviceLinkBridge() {
       )
     );
     send({ ...config, polarLayouts });
+    const { fontPx } = fileNameImageRef.current;
+    if (displayRef.current.followsInterfaceSize && now.fileName && fontPx && fontPx !== sizes[2]) {
+      sendState();
+    }
     sendStatsViewports();
     // A control may have changed a readout or marker with nothing playing to send it.
     levelMeterTrackersRef.current.keep(layoutPanelsRef.current.map(({ panelId }) => panelId));
@@ -496,9 +514,13 @@ export function DeviceLinkBridge() {
     const imageState = fileNameImageRef.current;
     let header = now.header;
     if (imageState.maxWidth && now.fileName) {
-      if (imageState.name !== now.fileName) {
+      const fontPx = displayRef.current.followsInterfaceSize
+        ? deviceInterfaceSize(now.interfaceSize)[2]
+        : 16;
+      if (imageState.name !== now.fileName || imageState.fontPx !== fontPx) {
         imageState.name = now.fileName;
-        const image = renderDeviceFileName(now.fileName, imageState.maxWidth);
+        imageState.fontPx = fontPx;
+        const image = renderDeviceFileName(now.fileName, imageState.maxWidth, fontPx);
         imageState.image = image;
         if (image) {
           imageState.id = (imageState.id % 0xffffffff) + 1;
@@ -844,6 +866,7 @@ export function DeviceLinkBridge() {
         fileNameImageRef.current = {
           maxWidth: event.hello.fileNameImageWidth ?? 0,
           name: null,
+          fontPx: 0,
           id: 0,
           image: null,
         };
@@ -1032,6 +1055,7 @@ export function DeviceLinkBridge() {
     workspace.pinnedPanelsById,
     workspace.fullscreenId,
     workspace.axisViewports,
+    interfaceSize,
     snapshotActive,
     sourceMode,
     fileTimeline,

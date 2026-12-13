@@ -12,6 +12,7 @@
  *   limits: { maxPanels: number, maxNodes: number, maxChildren: number, maxChannels: number },
  *   body: { width: number, height: number },
  *   gap: number,
+ *   followsInterfaceSize?: boolean,
  *   insets: PanelInsets,
  *   insetsBare: PanelInsets | null,
  *   label: { charWidth: number, lineHeight: number },
@@ -76,6 +77,7 @@ export function displayFromHello(hello) {
       maxChildren: limit("maxChildren"),
       maxChannels: limit("maxChannels"),
     },
+    ...(hello?.interfaceSizing === true && { followsInterfaceSize: true }),
     body: body ? { width: body[0], height: body[1] } : base.body,
     gap: Number.isInteger(hello?.gap) && hello.gap >= 0 ? hello.gap : base.gap,
     insets: {
