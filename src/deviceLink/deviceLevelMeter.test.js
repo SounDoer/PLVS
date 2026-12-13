@@ -143,3 +143,27 @@ it("uses only active Peak Hold samples for the P4 numbers and Readout marker", (
   });
   expect(send([])).toMatchObject({ readouts: ["-30.0", "-40.0"], markerValue: -30 });
 });
+
+it("limits held channels and the Readout marker while retaining all-channel TP Max", () => {
+  const send = (marker) =>
+    buildDeviceLevelMeter({
+      generation: 1,
+      panel: 1,
+      maxChannels: 2,
+      readings: [-40, -30, -20],
+      envelope: [-40, -12, -1, -30, -9, -1, -20, -1, -1],
+      displayAudio: { tpMax: -0.1 },
+      panelControls: {
+        levelMeterMode: "peak",
+        levelMeterPeakHold: "infinite",
+        levelMeterReadoutByMode: { peak: "peakHold" },
+        levelMeterAxisMarkerByMode: { peak: marker },
+      },
+    }).data;
+  expect(send("readout")).toMatchObject({
+    readouts: ["-12.0", "-9.0"],
+    peakEnvelope: [-40, -12, -1, -30, -9, -1],
+    markerValue: -9,
+  });
+  expect(send("truePeakMax").markerValue).toBe(-0.1);
+});

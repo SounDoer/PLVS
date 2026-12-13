@@ -1,4 +1,4 @@
-import { peakCheckpoint, subscribePeakReset } from "../lib/levelMeterPeak.js";
+import { peakCheckpoint, subscribePeakChange } from "../lib/levelMeterPeak.js";
 import { useEffectEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   getStatsViewport,
@@ -420,6 +420,7 @@ export function DeviceLinkBridge() {
       revision: configRevisionRef.current,
       resolveColor: createThemeColorResolver(),
       channelLabels: now.channelLabels,
+      channelTopology: now.channelTopology,
       layout,
       getControls: (panelId) => getPanelControls(now.workspace, panelId),
       getTimeViewport: (panelId, moduleId) => deviceTimeViewport(now, panelId, moduleId),
@@ -616,6 +617,7 @@ export function DeviceLinkBridge() {
           generation: now.generation,
           panel: id,
           panelControls,
+          maxChannels: displayRef.current.limits.maxChannels,
           envelope: now.snapshotActive || now.sourceMode === "file" ? [] : peakCheckpoint(panelId),
           displayAudio: now.displayAudio,
           profileDocument: now.profileDocument,
@@ -1067,6 +1069,7 @@ export function DeviceLinkBridge() {
     themeVersion,
     profileDocument,
     labelsKey,
+    topologyChannelCount,
     axes,
   ]);
 
@@ -1092,11 +1095,11 @@ export function DeviceLinkBridge() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the senders read `latest` and refs.
   }, []);
 
-  const sendPeakReset = useEffectEvent((id) => {
+  const sendPeakChange = useEffectEvent((id) => {
     if (layoutPanelsRef.current.some(({ panelId }) => panelId === id))
       updateLevelMeters({ immediately: true });
   });
-  useEffect(() => subscribePeakReset((id) => sendPeakReset(id)), []);
+  useEffect(() => subscribePeakChange((id) => sendPeakChange(id)), []);
 
   // One Measure per displayed frame, at most about 60 a second, and any new history rows.
   useEffect(() => {

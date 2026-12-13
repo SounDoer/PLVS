@@ -103,17 +103,24 @@ export function levelMeterReadings({ panelControls, displayAudio, peakLabelConte
 
 /**
  * A Level Meter panel's PanelData for the display.
- * @param {{ generation: number, panel: number, envelope?: (number|null)[], panelControls: any, displayAudio: any, profileDocument?: any, readings: number[] }} input `readings` from `levelMeterReadings`
+ * @param {{ generation: number, panel: number, maxChannels?: number, envelope?: (number|null)[], panelControls: any, displayAudio: any, profileDocument?: any, readings: number[] }} input `readings` from `levelMeterReadings`
  */
 export function buildDeviceLevelMeter({
   generation,
   panel,
   panelControls,
-  envelope,
+  envelope: checkpoint,
   displayAudio,
   profileDocument = null,
-  readings,
+  readings: allReadings,
+  maxChannels = allReadings.length,
 }) {
+  const readings =
+    allReadings.length > maxChannels ? allReadings.slice(0, maxChannels) : allReadings;
+  const envelope =
+    checkpoint && checkpoint.length > maxChannels * 3
+      ? checkpoint.slice(0, maxChannels * 3)
+      : checkpoint;
   const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
   const mode = controls.levelMeterMode;
   const { readout, axisMarker } = readLevelMeterChoices(controls);

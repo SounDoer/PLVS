@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useState } from "react";
 import {
   createPeakEnvelope,
   registerPeakEnvelope,
-  notifyPeakReset,
+  notifyPeakChange,
 } from "../lib/levelMeterPeak.js";
 
 export function usePeakEnvelope({ panelId, epoch, enabled, frozen, values, release, hold, min }) {
@@ -10,6 +10,10 @@ export function usePeakEnvelope({ panelId, epoch, enabled, frozen, values, relea
   useLayoutEffect(() => {
     envelope.reset();
   }, [envelope, epoch, panelId, enabled]);
+  // Hold can be switched off and back on while Snapshot suspends advance().
+  useLayoutEffect(() => {
+    envelope.resetHold();
+  }, [envelope, hold]);
   const [levels, setLevels] = useState([]);
   useLayoutEffect(() => {
     if (!enabled || frozen) return;
@@ -21,8 +25,17 @@ export function usePeakEnvelope({ panelId, epoch, enabled, frozen, values, relea
     // from its last loud frame, not the first time that value appeared.
     const input = values;
     let frame;
+    let timer;
+    let nextExpiry = Infinity;
     function paint() {
-      const bars = envelope.advance(input, release, hold, performance.now());
+      const now = performance.now();
+      const bars = envelope.advance(input, release, hold, now);
+      if (now >= nextExpiry) notifyPeakChange(panelId);
+      nextExpiry = Infinity;
+      for (const [i, channel] of bars.entries()) {
+        if (channel.held !== undefined && channel.held !== input[i])
+          nextExpiry = Math.min(nextExpiry, channel.until);
+      }
       const next = bars.map(({ bar, line, held, captured }) => ({ bar, line, held, captured }));
       setLevels((previous) =>
         previous.length === next.length &&
@@ -43,16 +56,26 @@ export function usePeakEnvelope({ panelId, epoch, enabled, frozen, values, relea
         )
       )
         frame = requestAnimationFrame(paint);
+      else if (Number.isFinite(nextExpiry)) {
+        // Off-scale bars need no animation, but their numbers can still expire.
+        timer = setTimeout(
+          () => {
+            if (bars.some((channel) => channel.held !== undefined)) paint();
+          },
+          Math.ceil(nextExpiry - now)
+        );
+      }
     }
     paint();
     return () => {
       if (frame !== undefined) cancelAnimationFrame(frame);
+      if (timer !== undefined) clearTimeout(timer);
     };
   }, [values, epoch, panelId, enabled, frozen, envelope, release, hold, min]);
   const clear = () => {
     envelope.resetHold();
     setLevels((previous) => previous.map(({ bar }) => ({ bar, line: -Infinity })));
-    notifyPeakReset(panelId);
+    notifyPeakChange(panelId);
   };
   return { levels: enabled && !frozen ? levels : [], clear };
 }

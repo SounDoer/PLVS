@@ -100,8 +100,9 @@ File and Snapshot show the selected instant directly, without live falloff or he
 **Readout** selects what the numbers show while the bars stay live. **Live** is the default.
 In Peak mode, enable **Peak Hold** to select it as the readout. **3 Seconds** shows the
 captured sample peak for the hold period, then shows the live sample peak while the line
-falls. **Infinite** keeps the captured value until reset. Click a Peak Hold number to clear
-all holds in that panel. Turning Peak Hold off returns this readout to Live. File and Snapshot
+falls. The timer also runs below the visible range. **Infinite** keeps the captured value until reset. Click a Peak Hold number to clear
+all holds in that panel. Turning Peak Hold off clears the capture even in Snapshot and returns
+this readout to Live. File and Snapshot
 show the selected instant without changing your choice.
 
 **Playback Max** holds the highest reading of the latest playback, per channel in Peak and RMS.

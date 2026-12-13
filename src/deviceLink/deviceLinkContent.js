@@ -1,3 +1,4 @@
+import { resolveEffectiveChannelControls } from "../analysis/effectiveChannels.js";
 /**
  * What PLVS sends to the hardware display (device protocol draft 1). Pure builders, so the
  * mapping from PLVS state to device content is tested without a device or a running engine.
@@ -275,6 +276,7 @@ export function loudnessDeviceControls(
  *   revision: number,
  *   resolveColor: (css: string) => number,
  *   channelLabels: string[],
+ *   channelTopology?: import("../analysis/effectiveChannels.js").ChannelTopology,
  *   layout: { layout: object, panels: { id: number, panelId: string, moduleId: string, title: string, message?: string }[] } | { error: string },
  *   getControls: (panelId: string) => object,
  *   getTimeViewport?: (panelId: string, moduleId: string) => Record<string, any> | null,
@@ -299,6 +301,7 @@ export function buildDeviceConfig({
   revision,
   resolveColor: resolveLive,
   channelLabels,
+  channelTopology,
   layout,
   getControls,
   getTimeViewport = () => null,
@@ -338,14 +341,19 @@ export function buildDeviceConfig({
   const panels = layout.panels.map(({ id, panelId, moduleId, title, message }) => {
     // Nothing is sent for a panel the display cannot draw but why.
     if (message) return { id, module: moduleId, title, message, controls: {} };
+    const stored = getControls(panelId);
+    const panelControls =
+      moduleId === "stereo-map"
+        ? resolveEffectiveChannelControls(moduleId, stored, channelTopology).controls
+        : stored;
     let controls = {};
     if (moduleId === "levelMeter") {
-      controls = levelMeterDeviceControls(getControls(panelId), profileDocument, resolveColor);
+      controls = levelMeterDeviceControls(panelControls, profileDocument, resolveColor);
     } else if (moduleId === "stats") {
-      controls = statsDeviceControls(getControls(panelId), profileDocument);
+      controls = statsDeviceControls(panelControls, profileDocument);
     } else if (moduleId === "loudness") {
       controls = loudnessDeviceControls(
-        getControls(panelId),
+        panelControls,
         getTimeViewport(panelId, moduleId),
         profileDocument?.referenceLufs ?? null,
         resolveColor,
@@ -354,7 +362,7 @@ export function buildDeviceConfig({
       );
     } else if (moduleId === "spectrogram") {
       controls = spectrogramDeviceControls(
-        getControls(panelId),
+        panelControls,
         getTimeViewport(panelId, moduleId),
         getFrequencyViewport(panelId),
         resolveColor,
@@ -362,17 +370,17 @@ export function buildDeviceConfig({
       );
     } else if (moduleId === "waveform") {
       controls = waveformDeviceControls(
-        getControls(panelId),
+        panelControls,
         getTimeViewport(panelId, moduleId),
         resolveColor,
         snapshot,
         waveformCentroidColor
       );
     } else if (moduleId === "vectorscope") {
-      controls = vectorscopeDeviceControls(getControls(panelId), resolveColor, snapshot);
+      controls = vectorscopeDeviceControls(panelControls, resolveColor, snapshot);
     } else if (moduleId === "stereo-map") {
       controls = stereoMapDeviceControls(
-        getControls(panelId),
+        panelControls,
         getFrequencyViewport(panelId),
         resolveColor,
         stereoMapHoldColor
@@ -381,7 +389,7 @@ export function buildDeviceConfig({
       controls = spatialScopeDeviceControls(resolveColor, snapshot, spatialScopeRoleColors);
     } else if (moduleId === "spectrum") {
       controls = spectrumDeviceControls(
-        getControls(panelId),
+        panelControls,
         getFrequencyViewport(panelId),
         resolveColor,
         snapshot
@@ -398,12 +406,12 @@ export function buildDeviceConfig({
         moduleId,
         controls,
         frameSizes?.get(id),
-        getControls(panelId),
+        panelControls,
         channelLabels,
         display
       ),
     };
-    const { grid } = deviceGrid(moduleId, controls, getControls(panelId));
+    const { grid } = deviceGrid(moduleId, controls, panelControls);
     if (grid) {
       const gridColor = resolveColor(
         moduleId === "loudness"

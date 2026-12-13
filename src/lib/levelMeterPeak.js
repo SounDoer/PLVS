@@ -70,7 +70,7 @@ export function createPeakEnvelope() {
 // The mounted panel owns its envelope. Device Link samples it after layout effects,
 // just as it samples the Stats viewport. No cross-panel or persisted measurement state.
 const panels = new Map();
-const resets = new Set();
+const listeners = new Set();
 export function registerPeakEnvelope(id, envelope) {
   if (id) panels.set(id, envelope);
   return () => {
@@ -80,12 +80,12 @@ export function registerPeakEnvelope(id, envelope) {
 export function peakCheckpoint(id) {
   return panels.get(id)?.checkpoint();
 }
-export function notifyPeakReset(id) {
-  if (id) for (const listener of resets) listener(id);
+export function notifyPeakChange(id) {
+  if (id) for (const listener of listeners) listener(id);
 }
-export function subscribePeakReset(listener) {
-  resets.add(listener);
+export function subscribePeakChange(listener) {
+  listeners.add(listener);
   return () => {
-    resets.delete(listener);
+    listeners.delete(listener);
   };
 }

@@ -550,3 +550,21 @@ describe("buildDeviceHeader", () => {
     expect(new TextEncoder().encode(name).length).toBeLessThan(224);
   });
 });
+
+it("labels Stereo Map with the effective pair after a source change", () => {
+  const stored = { stereoMapPair: { x: 10, y: 11 }, stereoMapMode: "position" };
+  const config = buildDeviceConfig({
+    revision: 1,
+    resolveColor,
+    channelLabels: ["L", "R"],
+    channelTopology: { channelCount: 2 },
+    layout: {
+      layout: { panel: 1 },
+      panels: [{ id: 1, panelId: "s", moduleId: "stereo-map", title: "Stereo Map" }],
+    },
+    frameSizes: new Map([[1, { width: 600, height: 120 }]]),
+    getControls: () => stored,
+  });
+  expect(config.panels[0].controls.valueTicks.map((t) => t.label)).toEqual(["L", "R"]);
+  expect(stored.stereoMapPair).toEqual({ x: 10, y: 11 });
+});
