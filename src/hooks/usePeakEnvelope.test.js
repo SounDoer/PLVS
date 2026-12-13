@@ -91,3 +91,18 @@ it("applies the previous release rate to time elapsed below the scale", () => {
   rerender({ ...quiet, release: "slow", min: -60 });
   expect(result.current.levels[0].bar).toBe(-60);
 });
+
+it("changes the release rate during Snapshot without sampling history", () => {
+  vi.useFakeTimers();
+  const live = { ...base, hold: "infinite", release: "slow", values: [-2] };
+  const { result, rerender } = renderHook(usePeakEnvelope, { initialProps: live });
+  const quiet = { ...live, values: [-80] };
+  rerender(quiet);
+  const snapshot = { ...live, frozen: true, values: [0] };
+  rerender(snapshot);
+  act(() => vi.advanceTimersByTime(500));
+  rerender({ ...snapshot, release: "fast" });
+  act(() => vi.advanceTimersByTime(500));
+  rerender({ ...quiet, release: "fast" });
+  expect(result.current.levels[0]).toMatchObject({ bar: -32, held: -2 });
+});

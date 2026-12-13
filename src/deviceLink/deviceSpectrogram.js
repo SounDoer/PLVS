@@ -217,7 +217,11 @@ export function buildDeviceSpectrogramRows({
   // The display keeps its image (or 3D rows) across Configs that leave the panel, its plot and its window as
   // they are, which `layoutKey` names; any other layout starts a new epoch, and the window is
   // backfilled whole (at most about 800 rows) instead of replayed from the rows the display kept.
+  const columns = Number.isFinite(timeExtent)
+    ? Math.max(1, Math.round(timeExtent))
+    : SPECTROGRAM_BACKFILL_COLUMNS;
   const identity = [
+    columns,
     layoutKey,
     key,
     generation,
@@ -259,9 +263,6 @@ export function buildDeviceSpectrogramRows({
     1,
     Math.ceil((mediaRange ? mediaEndMs - mediaStartMs : windowSec * 1000) / periodMs)
   );
-  const columns = Number.isFinite(timeExtent)
-    ? Math.max(1, Math.round(timeExtent))
-    : SPECTROGRAM_BACKFILL_COLUMNS;
   const encode = (seqs) => {
     const rows = [];
     // Each row's time: the desktop places columns by timestamp, and the engine emits these rows

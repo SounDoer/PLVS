@@ -331,7 +331,8 @@ File Mode uses clamped windows and absolute media labels from the desktop histor
 A Spectrogram with optional `fileSpanMs` in Config places its rows at milliseconds relative to the
 start of that fixed window. Without it, the window advances as new rows arrive.
 File windows include both millisecond endpoints. A reduced backfill preserves both ends
-when at least two columns fit and the newest row when only one fits. An empty selection starts a new epoch
+when at least two columns fit and the newest row when only one fits. A change in plot width
+starts a fresh backfill even when the panel size stays fixed. An empty selection starts a new epoch
 with a palette and zero rows so the display clears the previous image.
 
 PLVS mirrors this Workbench's main workspace layout (`src/deviceLink/deviceLayout.js`), not the

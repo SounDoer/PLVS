@@ -89,7 +89,7 @@ to clear all held lines in that panel without changing Playback Max or True Peak
 After a reset, the bar can keep falling. Only a new measurement can start another hold.
 Changing Release or Level Range leaves the reset in effect. Returning from Snapshot
 to the same Live frame also keeps it cleared. A new Release speed applies from the
-moment you change it.
+moment you change it, including during Snapshot.
 Read the held peak at the center of the line. At either end of the scale, the line stays
 fully inside the bar. It uses the Theme accent without a Loudness Profile and the foreground
 with one. The line fades near a visible number. On desktop, hover over the number

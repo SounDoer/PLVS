@@ -306,3 +306,24 @@ it.each([1, 2, 300])(
     if (timeExtent > 1) expect(seqs.at(-1)).toBe(0);
   }
 );
+
+it("resamples a fixed window when axis visibility changes the plot width", () => {
+  const streams = createSpectrogramStreams();
+  const send = (timeExtent) =>
+    buildDeviceSpectrogramRows({
+      generation: 1,
+      panel: 6,
+      effectivePanelControls: controls(),
+      streams,
+      timeExtent,
+      getHistory: () => history(2501),
+      timeViewport: {
+        fileWindow: { windowSec: 120, offsetSamples: 0, mediaRange: { startSec: 5, endSec: 125 } },
+      },
+    });
+  const first = backfillOf(send(300));
+  const resized = backfillOf(send(320));
+  expect(resized?.seqs).toHaveLength(320);
+  expect(resized.epoch).not.toBe(first.epoch);
+  expect(send(320)).toEqual([]);
+});

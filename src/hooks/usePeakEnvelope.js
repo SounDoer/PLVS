@@ -17,19 +17,24 @@ export function usePeakEnvelope({
   min,
 }) {
   const envelope = useMemo(() => createPeakEnvelope(), []);
-  useLayoutEffect(() => {
-    envelope.reset();
-  }, [envelope, epoch, panelId, enabled]);
-  // Hold can be switched off and back on while Snapshot suspends advance().
-  useLayoutEffect(() => {
-    envelope.resetHold();
-  }, [envelope, hold]);
   // Range and release edits redraw the same frame. A new measurement can
   // have exactly the same dB values, so track the original Live frame by identity across Snapshot.
   const lastInput = useRef(null);
+  const liveValues = useRef(null);
   useLayoutEffect(() => {
+    envelope.reset();
     lastInput.current = null;
-  }, [epoch, panelId, enabled, hold]);
+    liveValues.current = null;
+  }, [envelope, epoch, panelId, enabled]);
+  useLayoutEffect(() => {
+    envelope.resetHold();
+    lastInput.current = null;
+  }, [envelope, hold]);
+  useLayoutEffect(() => {
+    // Apply rate changes on the Live timeline without ingesting the selected Snapshot.
+    if (enabled && frozen && liveValues.current)
+      envelope.advance(liveValues.current, release, hold, performance.now(), false);
+  }, [enabled, frozen, envelope, release, hold]);
   const [levels, setLevels] = useState([]);
   useLayoutEffect(() => {
     if (!enabled || frozen) return;
@@ -83,6 +88,7 @@ export function usePeakEnvelope({
     }
     const measured = lastInput.current !== measurement;
     lastInput.current = measurement;
+    liveValues.current = input;
     paint(measured);
     return () => {
       if (frame !== undefined) cancelAnimationFrame(frame);
