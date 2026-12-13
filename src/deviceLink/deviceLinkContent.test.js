@@ -131,6 +131,18 @@ describe("buildDeviceConfig", () => {
     ]);
   });
 
+  it("uses the desktop Header surface and transport interaction colours", () => {
+    expect(config.theme).toMatchObject({
+      headerSurface: resolveColor("var(--ui-surface-panel)"),
+      headerStartPressed: resolveColor("var(--ui-primary-hover)"),
+      headerLive: resolveColor("var(--ui-live-active)"),
+      headerLivePressed: resolveColor("var(--ui-live-hover)"),
+      headerSnapshot: resolveColor("var(--ui-snapshot-active)"),
+      headerSnapshotPressed: resolveColor("var(--ui-snapshot-hover)"),
+      headerClearPressed: resolveColor("var(--ui-neutral-hover)"),
+    });
+  });
+
   it("resolves every device colour role from the Theme", () => {
     expect(Object.keys(config.theme)).toEqual(Object.keys(THEME_ROLE_COLORS));
     expect(config.theme.accent).toBe(resolveColor("var(--primary)"));
@@ -441,21 +453,24 @@ describe("planDeviceAction", () => {
 });
 
 describe("buildDeviceHeader", () => {
-  it("keeps Live controls independent of any File analysis", () => {
-    const header = buildDeviceHeader({
-      sourceMode: "live",
-      liveLifecycle: "stopping",
-      canClear: true,
-      fileSession: { fileName: "background.wav", state: "analyzing" },
-    });
-    expect(header).toMatchObject({
-      file: false,
-      busy: true,
-      canClear: true,
-      status: "Stopping…",
-      name: "",
-    });
-  });
+  it.each(["starting", "stopping"])(
+    "disables Live controls during %s without sending a status label",
+    (liveLifecycle) => {
+      const header = buildDeviceHeader({
+        sourceMode: "live",
+        liveLifecycle,
+        canClear: true,
+        fileSession: { fileName: "background.wav", state: "analyzing" },
+      });
+      expect(header).toMatchObject({
+        file: false,
+        busy: true,
+        canClear: true,
+        status: "",
+        name: "",
+      });
+    }
+  );
 
   it("reports only the file the Workbench is showing", () => {
     const header = (fields) =>

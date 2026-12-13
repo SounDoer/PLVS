@@ -69,6 +69,13 @@ export const THEME_ROLE_COLORS = Object.freeze({
   feedbackSuccess: "var(--ui-feedback-success)",
   feedbackWarning: "var(--ui-feedback-warning)",
   feedbackDanger: "var(--ui-feedback-danger)",
+  headerSurface: "var(--ui-surface-panel)",
+  headerStartPressed: "var(--ui-primary-hover)",
+  headerLive: "var(--ui-live-active)",
+  headerLivePressed: "var(--ui-live-hover)",
+  headerSnapshot: "var(--ui-snapshot-active)",
+  headerSnapshotPressed: "var(--ui-snapshot-hover)",
+  headerClearPressed: "var(--ui-neutral-hover)",
 });
 
 /** The variables `[data-history]` in index.css replaces for a Snapshot, beyond the `-snap` traces. */
@@ -430,9 +437,7 @@ export function buildDeviceHeader({
     warning: false,
   };
   if (!header.file) {
-    header.status =
-      liveLifecycle === "starting" ? "Starting…" : liveLifecycle === "stopping" ? "Stopping…" : "";
-    header.busy = header.status !== "";
+    header.busy = liveLifecycle === "starting" || liveLifecycle === "stopping";
     header.canClear = Boolean(canClear);
     return header;
   }

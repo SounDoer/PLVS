@@ -1,7 +1,8 @@
 // The File Header uses a single-frame, 2-bit alpha mask. The display supplies
 // the ink color so the same image works with any theme.
 const HEIGHT = 24;
-const FONT = "600 13px Inter, system-ui, sans-serif";
+const FONT = "600 16px Inter, system-ui, sans-serif";
+const BASELINE = 18;
 const graphemes =
   typeof Intl.Segmenter === "function"
     ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
@@ -48,7 +49,13 @@ export function renderDeviceFileName(fileName, maxWidth) {
   const text = fitName(name, (candidate) => measure(candidate).width <= maxWidth);
   const { left, width } = measure(text);
   if (width < 1 || width > maxWidth) return null;
-  context.fillText(text, left, 16);
+  // System fallback fonts can extend beyond Inter's ascent or descent.
+  const { actualBoundingBoxAscent, actualBoundingBoxDescent } = context.measureText(text);
+  const top = Math.ceil(actualBoundingBoxAscent);
+  const bottom = HEIGHT - Math.ceil(actualBoundingBoxDescent);
+  const baseline =
+    top <= bottom ? Math.min(Math.max(BASELINE, top), bottom) : Math.round((top + bottom) / 2);
+  context.fillText(text, left, baseline);
   const { data } = context.getImageData(0, 0, width, HEIGHT);
   const stride = Math.ceil(width / 4);
   const pixels = new Array(stride * HEIGHT).fill(0);

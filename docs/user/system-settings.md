@@ -675,7 +675,9 @@ with **Clear** at the far right. In File Mode, it shows the filename with the cu
 status, progress, duration, or selected position. Select files and control File analysis and
 position from the desktop. If the connection drops, the last view stays on screen with
 **Disconnected** on the right. On current firmware, connection and analysis feedback use the
-connected Workbench Theme's interface feedback colours.
+connected Workbench Theme's interface feedback colours. In both modes, the Header uses the
+Workbench's toolbar surface colour. In Live Mode, the Start, Stop, Live and Clear controls
+use the Workbench's button colours when pressed.
 
 On displays that support multilingual filenames, PLVS uses the computer's available fonts to
 show the name. Long names are shortened in the middle to keep the extension visible.

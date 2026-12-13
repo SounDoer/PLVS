@@ -182,7 +182,10 @@ Theme roles and the desktop colour PLVS resolves for each: `background` (`--back
 at the foreground colour, and a pending one shares the warning colour. The display has built-in
 defaults for missing roles. `feedbackSuccess`, `feedbackWarning`, and `feedbackDanger` resolve
 the Workbench's `--ui-feedback-*` roles for connection and Header messages. Older firmware
-ignores the extra roles.
+ignores the extra roles. `headerSurface` resolves the desktop toolbar's `--ui-surface-panel`.
+`headerStartPressed`, `headerLive`, `headerLivePressed`, `headerSnapshot`,
+`headerSnapshotPressed`, and `headerClearPressed` resolve the desktop transport and neutral
+button colours. The pressed roles apply while the control is touched.
 
 Layout node: `{"panel": <id>}` or `{"split": "row" | "column", "ratios": [float…], "children":
 [node…]}`. Panel: `{"id": uint, "module": text, "title": text, "controls": map}`, and optionally `"message": text`, shown in place of the
