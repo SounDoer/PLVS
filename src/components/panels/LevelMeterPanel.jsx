@@ -753,6 +753,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     enabled: isPeak,
     frozen: peakFrozen,
     values: channelValues,
+    measurement: displayAudio?.peakDb ?? displayAudio,
     release: normalizedPanelControls.levelMeterRelease,
     hold: normalizedPanelControls.levelMeterPeakHold,
     min: levelMeterYRange.min,

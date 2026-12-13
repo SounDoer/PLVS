@@ -70,3 +70,24 @@ it("reports remaining hold time at reconnect while the animation is idle", () =>
   act(() => vi.advanceTimersByTime(2000));
   expect(peakCheckpoint("meter")[2]).toBe(1000);
 });
+
+it("does not recapture the same Live frame when leaving Snapshot", () => {
+  const live = { ...base, hold: "infinite", measurement: {} };
+  const { result, rerender } = renderHook(usePeakEnvelope, { initialProps: live });
+  act(() => result.current.clear());
+  rerender({ ...live, frozen: true, measurement: {}, values: [-10] });
+  rerender({ ...live, values: [...live.values] });
+  expect(result.current.levels[0].held).toBeUndefined();
+  rerender({ ...live, measurement: {}, values: [-50] });
+  expect(result.current.levels[0].held).toBe(-50);
+});
+it("applies the previous release rate to time elapsed below the scale", () => {
+  vi.useFakeTimers();
+  const live = { ...base, hold: "off", release: "fast", values: [-32] };
+  const { result, rerender } = renderHook(usePeakEnvelope, { initialProps: live });
+  const quiet = { ...live, values: [-60] };
+  rerender(quiet);
+  act(() => vi.advanceTimersByTime(1000));
+  rerender({ ...quiet, release: "slow", min: -60 });
+  expect(result.current.levels[0].bar).toBe(-60);
+});

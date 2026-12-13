@@ -5,7 +5,17 @@ import {
   notifyPeakChange,
 } from "../lib/levelMeterPeak.js";
 
-export function usePeakEnvelope({ panelId, epoch, enabled, frozen, values, release, hold, min }) {
+export function usePeakEnvelope({
+  panelId,
+  epoch,
+  enabled,
+  frozen,
+  values,
+  measurement = values,
+  release,
+  hold,
+  min,
+}) {
   const envelope = useMemo(() => createPeakEnvelope(), []);
   useLayoutEffect(() => {
     envelope.reset();
@@ -15,11 +25,11 @@ export function usePeakEnvelope({ panelId, epoch, enabled, frozen, values, relea
     envelope.resetHold();
   }, [envelope, hold]);
   // Range and release edits redraw the same frame. A new measurement can
-  // have exactly the same dB values, so track the input array by identity.
+  // have exactly the same dB values, so track the original Live frame by identity across Snapshot.
   const lastInput = useRef(null);
   useLayoutEffect(() => {
     lastInput.current = null;
-  }, [epoch, panelId, enabled, frozen, hold]);
+  }, [epoch, panelId, enabled, hold]);
   const [levels, setLevels] = useState([]);
   useLayoutEffect(() => {
     if (!enabled || frozen) return;
@@ -71,14 +81,14 @@ export function usePeakEnvelope({ panelId, epoch, enabled, frozen, values, relea
         );
       }
     }
-    const measured = lastInput.current !== input;
-    lastInput.current = input;
+    const measured = lastInput.current !== measurement;
+    lastInput.current = measurement;
     paint(measured);
     return () => {
       if (frame !== undefined) cancelAnimationFrame(frame);
       if (timer !== undefined) clearTimeout(timer);
     };
-  }, [values, epoch, panelId, enabled, frozen, envelope, release, hold, min]);
+  }, [values, measurement, epoch, panelId, enabled, frozen, envelope, release, hold, min]);
   const clear = () => {
     envelope.resetHold();
     setLevels((previous) => previous.map(({ bar }) => ({ bar, line: -Infinity })));

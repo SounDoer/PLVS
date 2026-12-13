@@ -285,3 +285,24 @@ it("clears a missing File history once and backfills on arrival", () => {
     backfillOf(fileRows(streams, { ...history(2), timestampAt: (i) => 20000 + i * 48 })).seqs
   ).toEqual([1, 0]);
 });
+
+it.each([1, 2, 300])(
+  "thins a fixed File window into %i columns with the newest endpoint first",
+  (timeExtent) => {
+    const rows = buildDeviceSpectrogramRows({
+      generation: 1,
+      panel: 6,
+      effectivePanelControls: controls(),
+      streams: createSpectrogramStreams(),
+      timeExtent,
+      getHistory: () => history(2501),
+      timeViewport: {
+        fileWindow: { windowSec: 120, offsetSamples: 0, mediaRange: { startSec: 5, endSec: 125 } },
+      },
+    });
+    const { seqs } = backfillOf(rows);
+    expect(seqs).toHaveLength(timeExtent);
+    expect(seqs[0]).toBe(2500);
+    if (timeExtent > 1) expect(seqs.at(-1)).toBe(0);
+  }
+);

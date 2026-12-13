@@ -301,9 +301,18 @@ export function buildDeviceSpectrogramRows({
       mediaStartMs === null
         ? Math.max(first, end - windowRows)
         : first + rowsUpTo(history, mediaStartMs, false);
-    const bucket = Math.max(1, Math.ceil(windowRows / columns));
-    for (let seq = end - 1; seq >= from; seq -= 1) {
-      if ((seq + 1) % bucket === 0 || seq === end - 1) past.push(seq);
+    if (mediaStartMs !== null) {
+      // Fixed File windows can sample both endpoints without shifting live buckets.
+      const count = Math.min(columns, end - from);
+      for (let i = 0; i < count; i += 1) {
+        const offset = count === 1 ? 0 : Math.round((i * (end - from - 1)) / (count - 1));
+        past.push(end - 1 - offset);
+      }
+    } else {
+      const bucket = Math.max(1, Math.ceil(windowRows / columns));
+      for (let seq = end - 1; seq >= from; seq -= 1) {
+        if ((seq + 1) % bucket === 0 || seq === end - 1) past.push(seq);
+      }
     }
     // Times count from the oldest row the epoch's first backfill may send; a later backfill (after
     // a long stall) keeps that origin, which the display's columns are already placed by.

@@ -5,6 +5,7 @@ export function createPeakEnvelope() {
   /** @type {{bar:number, line:number, until:number, captured:number, held?:number}[]} */
   let channels = [];
   let last = 0;
+  let previousRate = PEAK_RELEASE.medium;
   let hold = "off";
 
   function resetHold() {
@@ -27,7 +28,9 @@ export function createPeakEnvelope() {
     }
     if (hold !== peakHold) resetHold();
     hold = peakHold;
-    const rate = PEAK_RELEASE[release] ?? 24;
+    // A setting change takes effect now, including after idle time below the scale.
+    const rate = previousRate;
+    previousRate = PEAK_RELEASE[release] ?? PEAK_RELEASE.medium;
     const dt = Math.max(0, now - last);
     for (const [i, c] of channels.entries()) {
       const value = Number.isFinite(values[i]) ? values[i] : -Infinity;
