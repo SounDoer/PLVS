@@ -54,3 +54,19 @@ it("keeps a reset clear while the bar falls until another measurement arrives", 
   rerender({ ...live, values: [-21] });
   expect(result.current.levels[0].held).toBe(-21);
 });
+
+it("does not treat a range or Release edit as a new sample after reset", () => {
+  const live = { ...base, hold: "infinite" };
+  const { result, rerender } = renderHook(usePeakEnvelope, { initialProps: live });
+  act(() => result.current.clear());
+  rerender({ ...live, min: -60, release: "slow" });
+  expect(result.current.levels[0].held).toBeUndefined();
+});
+
+it("reports remaining hold time at reconnect while the animation is idle", () => {
+  vi.useFakeTimers();
+  const { rerender } = renderHook(usePeakEnvelope, { initialProps: base });
+  rerender({ ...base, values: [-60] });
+  act(() => vi.advanceTimersByTime(2000));
+  expect(peakCheckpoint("meter")[2]).toBe(1000);
+});

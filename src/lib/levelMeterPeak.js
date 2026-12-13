@@ -51,11 +51,11 @@ export function createPeakEnvelope() {
 
   // Send sparse dB anchors, never pixels. They survive dropped intermediate Measures,
   // rebuilds and reconnects. -1 denotes indefinite hold, null denotes no signal.
-  function checkpoint() {
+  function checkpoint(now = performance.now()) {
     return channels.flatMap(({ bar, line, until }) => [
       Number.isFinite(bar) ? bar : null,
       Number.isFinite(line) ? line : null,
-      until === Infinity ? -1 : Math.max(0, Math.ceil(until - last)),
+      until === Infinity ? -1 : Math.max(0, Math.ceil(until - now)),
     ]);
   }
   return {

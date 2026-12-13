@@ -330,6 +330,8 @@ ends at (`spectrogramTimeWindow`), Waveform buckets from `sliceWaveformSubHistor
 File Mode uses clamped windows and absolute media labels from the desktop history functions.
 A Spectrogram with optional `fileSpanMs` in Config places its rows at milliseconds relative to the
 start of that fixed window. Without it, the window advances as new rows arrive.
+File windows include both millisecond endpoints. An empty selection starts a new epoch
+with a palette and zero rows so the display clears the previous image.
 
 PLVS mirrors this Workbench's main workspace layout (`src/deviceLink/deviceLayout.js`), not the
 Dock layout: each leaf's active tab, the fullscreen panel alone when there is one, each panel's own

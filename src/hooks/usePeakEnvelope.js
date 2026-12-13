@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   createPeakEnvelope,
   registerPeakEnvelope,
@@ -14,6 +14,12 @@ export function usePeakEnvelope({ panelId, epoch, enabled, frozen, values, relea
   useLayoutEffect(() => {
     envelope.resetHold();
   }, [envelope, hold]);
+  // Range and release edits redraw the same frame. A new measurement can
+  // have exactly the same dB values, so track the input array by identity.
+  const lastInput = useRef(null);
+  useLayoutEffect(() => {
+    lastInput.current = null;
+  }, [epoch, panelId, enabled, frozen, hold]);
   const [levels, setLevels] = useState([]);
   useLayoutEffect(() => {
     if (!enabled || frozen) return;
@@ -65,7 +71,9 @@ export function usePeakEnvelope({ panelId, epoch, enabled, frozen, values, relea
         );
       }
     }
-    paint(true);
+    const measured = lastInput.current !== input;
+    lastInput.current = input;
+    paint(measured);
     return () => {
       if (frame !== undefined) cancelAnimationFrame(frame);
       if (timer !== undefined) clearTimeout(timer);

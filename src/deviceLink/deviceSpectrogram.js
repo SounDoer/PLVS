@@ -198,9 +198,13 @@ export function buildDeviceSpectrogramRows({
   const controls = normalizePanelControls(effectivePanelControls ?? DEFAULT_PANEL_CONTROLS);
   // As the panel keys its history: from the channels the source has, not only those requested.
   const key = spectrumRequestKeyFromControls(effectivePanelControls);
-  const history = getHistory(key);
-  const bands = history?.bands;
-  if (!history?.length || !Array.isArray(bands) || bands.length < 2) return [];
+  const source = getHistory(key);
+  const ready = source?.length && Array.isArray(source.bands) && source.bands.length >= 2;
+  // A File selection without a slab still needs a clearing epoch. A zero-band
+  // identity also forces a fresh backfill as soon as the slab arrives.
+  if (!ready && !timeViewport?.fileWindow) return [];
+  const history = ready ? source : { length: 0, bands: [] };
+  const bands = history.bands;
   const floor = controls.spectrogramDbFloor;
   const tilt = controls.spectrumTiltDbPerOctave;
   const range = spectrogramFrequencyRange(controls, frequencyViewport);
@@ -208,8 +212,8 @@ export function buildDeviceSpectrogramRows({
     effectivePanelControls,
     timeViewport
   );
-  const mediaStartMs = mediaRange ? mediaRange.startSec * 1000 : null;
-  const mediaEndMs = mediaRange ? mediaRange.endSec * 1000 : null;
+  const mediaStartMs = mediaRange ? Math.round(mediaRange.startSec * 1000) : null;
+  const mediaEndMs = mediaRange ? Math.round(mediaRange.endSec * 1000) : null;
   // The display keeps its image (or 3D rows) across Configs that leave the panel, its plot and its window as
   // they are, which `layoutKey` names; any other layout starts a new epoch, and the window is
   // backfilled whole (at most about 800 rows) instead of replayed from the rows the display kept.
@@ -228,7 +232,7 @@ export function buildDeviceSpectrogramRows({
     bands.length,
   ].join("|");
   const stream = streams.get(panel, identity);
-  if (!stream.lookup) {
+  if (ready && !stream.lookup) {
     const yToBand = buildYToBand(bands, SPECTROGRAM_BINS, range.min, range.max);
     stream.lookup = { yToBand, tilt: buildYTiltDb(yToBand, bands, tilt) };
   }
@@ -239,7 +243,7 @@ export function buildDeviceSpectrogramRows({
   let end = first + history.length;
   if (mediaEndMs !== null) {
     end = first + rowsUpTo(history, mediaEndMs);
-  } else if (offsetSamples > 0) {
+  } else if (ready && offsetSamples > 0) {
     const masterTotal = masterHistory?.length ?? 0;
     const newestMs = Number(rowAt(masterHistory, masterTotal - 1 - offsetSamples)?.timestampMs);
     if (!Number.isFinite(newestMs)) return [];

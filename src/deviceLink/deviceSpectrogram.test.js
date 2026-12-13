@@ -252,3 +252,36 @@ it("clears the File epoch once when the window precedes the first row", () => {
   expect(send(6)).toEqual([]);
   expect(backfillOf(send(2)).seqs.length).toBeGreaterThan(0);
 });
+
+function fileRows(streams, slab) {
+  return buildDeviceSpectrogramRows({
+    generation: 1,
+    panel: 6,
+    effectivePanelControls: controls(),
+    streams,
+    getHistory: () => slab,
+    timeViewport: {
+      fileWindow: {
+        windowSec: 16.2,
+        offsetSamples: 0,
+        mediaRange: { startSec: 16.1, endSec: 32.3 },
+      },
+    },
+  });
+}
+const endpoints = { ...history(2), timestampAt: (i) => [16100, 32300][i] };
+it("includes both exact millisecond File boundaries", () => {
+  expect(backfillOf(fileRows(createSpectrogramStreams(), endpoints))?.seqs).toEqual([1, 0]);
+});
+it("clears a missing File history once and backfills on arrival", () => {
+  const streams = createSpectrogramStreams();
+  const initial = fileRows(streams, { ...history(2), timestampAt: (i) => 20000 + i * 48 });
+  const clear = fileRows(streams, null);
+  expect(clear).toHaveLength(1);
+  expect(clear[0].epoch).not.toBe(initial[0].epoch);
+  expect(clear[0].seqs).toEqual([]);
+  expect(fileRows(streams, history(0))).toEqual([]);
+  expect(
+    backfillOf(fileRows(streams, { ...history(2), timestampAt: (i) => 20000 + i * 48 })).seqs
+  ).toEqual([1, 0]);
+});
