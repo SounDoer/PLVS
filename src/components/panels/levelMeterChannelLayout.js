@@ -22,6 +22,11 @@ export function useLevelMeterChannelLayout(names, horizontal, active = true) {
     const probes = probesRef.current;
     if (!active || !bars || !probes) return undefined;
     const [gapProbe, railProbe, axisProbe, displayProbe, labelProbes] = [...probes.children];
+    // All channels have the same track and responsive type sizes. Measure once on
+    // resize, never from a live number whose character count changes every frame.
+    const track = bars.querySelector(
+      horizontal ? "[data-level-meter-bar-region]" : "[data-level-meter-bar-fill]"
+    );
     const measure = () => {
       const bounds = bars.getBoundingClientRect();
       const span = horizontal ? bounds.height : bounds.width;
@@ -52,13 +57,31 @@ export function useLevelMeterChannelLayout(names, horizontal, active = true) {
           : thickness >= axisHeight
             ? "axis"
             : "hidden";
-      const key = JSON.stringify([gap, visible, readoutSize]);
-      setFit((previous) => (previous?.key === key ? previous : { key, gap, visible, readoutSize }));
+      let readoutGeometry = null;
+      if (track && axisHeight > 0 && displayHeight > 0 && readoutSize !== "hidden") {
+        const { width, height } = track.getBoundingClientRect();
+        const wrap = horizontal && track.querySelector("[data-level-readout-wrap]");
+        const padding = wrap ? parseFloat(getComputedStyle(wrap).paddingLeft) || 0 : 0;
+        // Match LevelReadout's 3em container queries and endpoint alignment.
+        const available = width - 2 * padding;
+        const fontPx =
+          readoutSize === "display" && available >= 3 * displayHeight ? displayHeight : axisHeight;
+        readoutGeometry = {
+          length: horizontal ? width : height,
+          extent: horizontal ? padding + 3 * fontPx : (axisHeight + fontPx) / 2,
+          fontPx,
+        };
+      }
+      const key = JSON.stringify([gap, visible, readoutSize, readoutGeometry]);
+      setFit((previous) =>
+        previous?.key === key ? previous : { key, gap, visible, readoutSize, readoutGeometry }
+      );
     };
     measure();
     if (typeof ResizeObserver !== "function") return undefined;
     const observer = new ResizeObserver(measure);
     observer.observe(bars);
+    if (track) observer.observe(track);
     for (const probe of probes.children) observer.observe(probe);
     for (const probe of labelProbes.querySelectorAll("span")) observer.observe(probe);
     return () => observer.disconnect();

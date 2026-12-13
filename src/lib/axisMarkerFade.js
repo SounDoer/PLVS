@@ -36,5 +36,23 @@ export function axisLabelCenterPx(position, frac, trackPx, labelPx) {
  */
 export function tickOpacityNearMarker(tickCenterPx, tickPx, markerCenterPx, markerPx) {
   const clearancePx = Math.abs(tickCenterPx - markerCenterPx) - (tickPx + markerPx) / 2;
-  return Math.min(1, Math.max(0, clearancePx / tickPx));
+  return opacityForClearance(clearancePx, tickPx);
+}
+
+function opacityForClearance(clearancePx, fontPx) {
+  return Math.min(1, Math.max(0, clearancePx / fontPx));
+}
+
+// Both the readout and the line are measured from the high end in every orientation.
+export const HOLD_HALF_PX = 0.75;
+
+export function readoutOpacityNearHold(peak, range, geometry) {
+  if (!peak || !geometry) return 1;
+  const { min, max } = range;
+  const { length, extent, fontPx } = geometry;
+  const held = Math.min(max, peak.line);
+  if (!(held > Math.max(min, peak.bar))) return 1;
+  const distance = ((max - held) / (max - min)) * length;
+  const center = Math.max(HOLD_HALF_PX, Math.min(distance, length - HOLD_HALF_PX));
+  return opacityForClearance(center - HOLD_HALF_PX - extent, fontPx);
 }

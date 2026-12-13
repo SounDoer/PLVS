@@ -1188,3 +1188,45 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
     expect(onResetTpMax).not.toHaveBeenCalled();
   }
 );
+
+it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
+  "hides only the readout that touches Peak Hold in %s and restores it on reset",
+  async (orientation) => {
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+      if (
+        this.matches(
+          "[data-level-meter-horizontal-rows], [data-level-meter-channel-grid], [data-level-meter-bar-region], [data-level-meter-bar-fill]"
+        )
+      ) {
+        return new DOMRect(0, 0, 200, 200);
+      }
+      if (this.parentElement?.querySelector(":scope > div > div > [data-channel-label-full]")) {
+        const index = [...this.parentElement.children].indexOf(this);
+        return new DOMRect(0, 0, index === 0 ? 4 : 16, index === 2 ? 12 : 16);
+      }
+      return original.call(this);
+    });
+    const props = {
+      panelId: "readout-fade",
+      panelControls: {
+        levelMeterMode: "peak",
+        levelMeterOrientation: orientation,
+        levelMeterPeakHold: "infinite",
+        levelMeterYMinDb: -60,
+        levelMeterYMaxDb: 0,
+      },
+    };
+    const view = renderPanel({ ...props, displayAudio: { peakDb: [-1, -30] } });
+    view.rerender(panel({ ...props, displayAudio: { peakDb: [-48, -48] } }));
+    const lines = await screen.findAllByRole("button", { name: "reset peak hold" });
+    const opacities = () =>
+      Array.from(
+        view.container.querySelectorAll("[data-peak-value], [data-level-value]"),
+        (node) => /** @type {HTMLElement} */ (node).style.opacity
+      );
+    expect(opacities()).toEqual(["0", "1"]);
+    fireEvent.click(lines[0]);
+    expect(opacities()).toEqual(["1", "1"]);
+  }
+);

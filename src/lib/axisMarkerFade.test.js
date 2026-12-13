@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { axisLabelCenterPx, tickOpacityNearMarker } from "./axisMarkerFade.js";
+import {
+  axisLabelCenterPx,
+  tickOpacityNearMarker,
+  readoutOpacityNearHold,
+} from "./axisMarkerFade.js";
 
 describe("axisLabelCenterPx", () => {
   it("centres a middle label on its fraction of the track", () => {
@@ -37,5 +41,37 @@ describe("tickOpacityNearMarker", () => {
     for (let i = 1; i < steps.length; i += 1) {
       expect(Math.abs(steps[i] - steps[i - 1])).toBeLessThanOrEqual(1 / 12 + 1e-9);
     }
+  });
+});
+
+describe("readoutOpacityNearHold", () => {
+  const range = { min: -64, max: 0 };
+  const geometry = { length: 128, extent: 40, fontPx: 12 };
+  const opacity = (line, bar = -60) => readoutOpacityNearHold({ line, bar }, range, geometry);
+
+  it("measures clearance from the edge of a 1.5 px line at the high end", () => {
+    expect(opacity(-20.375)).toBe(0);
+    expect(opacity(-23.375)).toBe(0.5);
+    expect(opacity(-26.375)).toBe(1);
+    expect(opacity(3)).toBe(0);
+  });
+
+  it("restores readings without a visible line, including a caught or clipped peak", () => {
+    expect(opacity(-Infinity)).toBe(1);
+    expect(opacity(-10, -10)).toBe(1);
+    expect(opacity(2, 1)).toBe(1);
+    expect(opacity(-70, -80)).toBe(1);
+    expect(readoutOpacityNearHold(undefined, range, geometry)).toBe(1);
+    expect(readoutOpacityNearHold({ line: -1, bar: -10 }, range, null)).toBe(1);
+  });
+
+  it("scales the fade with the font and the selected range", () => {
+    expect(
+      readoutOpacityNearHold(
+        { line: -5.1875, bar: -30 },
+        { min: -32, max: 0 },
+        { length: 128, extent: 12, fontPx: 16 }
+      )
+    ).toBe(0.5);
   });
 });

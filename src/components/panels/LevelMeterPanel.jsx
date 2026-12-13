@@ -30,7 +30,12 @@ import {
 import { useLoudnessProfile } from "../../hooks/LoudnessProfileContext.jsx";
 import { levelMeterBackground, levelMeterMarkerStatus } from "../../lib/levelMeterColors.js";
 import { loudnessMeterMarkerClass } from "../../lib/loudnessProfileStatusClasses.js";
-import { axisLabelCenterPx, tickOpacityNearMarker } from "../../lib/axisMarkerFade.js";
+import {
+  axisLabelCenterPx,
+  tickOpacityNearMarker,
+  readoutOpacityNearHold,
+  HOLD_HALF_PX,
+} from "../../lib/axisMarkerFade.js";
 import { AxisRail, tickPosition } from "./AxisRail.jsx";
 import { ChannelLabel, ChannelLabelProbes } from "./ChannelLabel.jsx";
 import { useLevelMeterChannelLayout } from "./levelMeterChannelLayout.js";
@@ -123,7 +128,8 @@ function ChannelLayoutProbes({ probesRef, names }) {
 
 // Clip a full track so layout rounding of the hit target cannot snap the line.
 function holdClip(position, horizontal, reversed) {
-  const inset = (fraction) => `clamp(0px, ${fraction * 100}% - 0.75px, 100% - 1.5px)`;
+  const inset = (fraction) =>
+    `clamp(0px, ${fraction * 100}% - ${HOLD_HALF_PX}px, 100% - ${2 * HOLD_HALF_PX}px)`;
   const start = inset(reversed ? 1 - position : position);
   const end = inset(reversed ? position : 1 - position);
   return horizontal ? `inset(0 ${end} 0 ${start})` : `inset(${end} 0 ${start} 0)`;
@@ -868,6 +874,13 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
                   </div>
                   <LevelReadout
                     data-peak-value
+                    style={{
+                      opacity: readoutOpacityNearHold(
+                        peakMotion.levels[idx],
+                        levelMeterYRange,
+                        verticalLayout.fit?.readoutGeometry
+                      ),
+                    }}
                     text={formatLevelValue(readings[idx])}
                     align="justify-center"
                     className={reversed ? LEVEL_READOUT_END_REVERSED : LEVEL_READOUT_END}
@@ -1033,10 +1046,17 @@ function HorizontalLevelMeter({
                 background={fillBackground}
               />
               {!replacesReadout && (
-                <div className="relative flex h-full items-center px-1">
+                <div data-level-readout-wrap className="relative flex h-full items-center px-1">
                   <LevelReadout
                     data-level-value
                     size={channelFit?.readoutSize}
+                    style={{
+                      opacity: readoutOpacityNearHold(
+                        peakMotion.levels[i],
+                        range,
+                        channelFit?.readoutGeometry
+                      ),
+                    }}
                     align={reversed ? "justify-start" : "justify-end"}
                     className="w-full"
                     text={formatLevelValue(readings[i])}

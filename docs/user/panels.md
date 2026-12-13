@@ -88,7 +88,8 @@ the timer. **Infinite** keeps the highest peak across playback gaps. Click any v
 to clear all held lines in that panel without changing Playback Max or True Peak Max.
 Read the held peak at the center of the line. At either end of the scale, the line stays
 fully inside the bar. It uses the Theme accent without a Loudness Profile and the foreground
-with one.
+with one. As the line approaches a channel’s readout, the number fades out and returns
+as the line moves away or clears. The scale and the other channels stay in place.
 A sample peak in dBFS cannot indicate compliance with a true-peak limit in dBTP.
 Each panel remembers Release and Peak Hold when you switch modes.
 File and Snapshot show the selected instant directly, without live falloff or held lines.
