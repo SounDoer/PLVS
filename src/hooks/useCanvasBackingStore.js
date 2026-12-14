@@ -62,6 +62,24 @@ function observeDevicePixels(observer, canvas) {
  * width for decimation cost and keeps height sharp).
  */
 export function useCanvasBackingStore(canvasRef, options = {}) {
+  const { onResize } = options;
+  useCanvasSizeObserver(canvasRef, {
+    ...options,
+    onResize: (size) => {
+      applyCanvasBackingSize(canvasRef.current, size);
+      onResize?.(size);
+    },
+  });
+}
+
+export function applyCanvasBackingSize(canvas, { width, height }) {
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+}
+
+// Renderers that schedule their own paint can defer the destructive resize
+// until that paint. Measurement and DPR handling stay identical.
+export function useCanvasSizeObserver(canvasRef, options = {}) {
   const { onResize, enabled = true } = options;
   const maxDprX = options.maxDevicePixelRatioX ?? options.maxDevicePixelRatio;
   const maxDprY = options.maxDevicePixelRatioY ?? options.maxDevicePixelRatio;
@@ -91,8 +109,6 @@ export function useCanvasBackingStore(canvasRef, options = {}) {
         return;
       }
       last = next;
-      if (canvas.width !== next.width) canvas.width = next.width;
-      if (canvas.height !== next.height) canvas.height = next.height;
       onResizeRef.current?.(next);
     };
     const schedule = () => {

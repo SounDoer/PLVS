@@ -64,8 +64,7 @@ vi.mock("../../math/waveformMath.js", async (importOriginal) => {
   );
   return {
     ...actual,
-    sliceWaveformViewport(rows, index, visible, offset, channels, width, blocks, timeRange) {
-      if (timeRange) return actual.sliceWaveformBlockViewport(blocks, timeRange, channels, width);
+    sliceWaveformViewport(rows, index, visible, offset, channels, width) {
       return index
         ? sliceWaveformSubHistoryFromIndexMock(rows, index, visible, offset, channels, width)
         : sliceWaveformSubHistoryMock(rows, visible, offset, channels, width);
@@ -777,6 +776,34 @@ describe("WaveformPanel", () => {
     expect(sliceWaveformSubHistoryMock).toHaveBeenLastCalledWith([], 1, 0, 2, 333);
   });
 
+  it("reuses complete live columns only within one history and channel layout", () => {
+    vi.stubGlobal("devicePixelRatio", 1);
+    vi.spyOn(HTMLCanvasElement.prototype, "clientWidth", "get").mockReturnValue(100);
+    vi.spyOn(HTMLCanvasElement.prototype, "clientHeight", "get").mockReturnValue(40);
+    const history = () => ({
+      length: 1,
+      firstMs: 0,
+      latestMs: 1002,
+      queryRange: vi.fn(() => ({ mins: [-0.5, -0.25], maxes: [0.25, 0.5] })),
+    });
+    const blocks = history();
+    const view = (waveformBlocks, channelCount = 2) =>
+      waveformPanelTree({ waveformBlocks, channelCount, visibleSamples: 10 });
+    const { rerender } = render(view(blocks));
+    blocks.queryRange.mockClear();
+    blocks.latestMs += 3;
+    rerender(view(blocks));
+    expect(blocks.queryRange).toHaveBeenCalledTimes(2);
+
+    const replacement = history();
+    replacement.latestMs = blocks.latestMs;
+    rerender(view(replacement));
+    expect(replacement.queryRange).toHaveBeenCalledTimes(101);
+    replacement.queryRange.mockClear();
+    rerender(view(replacement, 1));
+    expect(replacement.queryRange).toHaveBeenCalledTimes(101);
+  });
+
   it("does not touch the spectral ring while both overlays are off", () => {
     // Both default to off, and nothing reads the result in that state: the arrays only reach
     // `drawWaveformCanvas`, which looks at them under Frequency Color and Centroid.
@@ -813,6 +840,54 @@ describe("WaveformPanel", () => {
     );
 
     expect(sliceSpectralWaveformMetricsMock).not.toHaveBeenCalled();
+  });
+
+  it("paints a frozen trace with its new projection before presenting a rotated lane", () => {
+    vi.stubGlobal("devicePixelRatio", 2);
+    const width = vi.spyOn(HTMLCanvasElement.prototype, "clientWidth", "get").mockReturnValue(100);
+    const height = vi.spyOn(HTMLCanvasElement.prototype, "clientHeight", "get").mockReturnValue(40);
+    const context = {
+      clearRect: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      closePath: vi.fn(),
+      setTransform: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(context));
+    const waveformBlocks = {
+      length: 1,
+      firstMs: 0,
+      latestMs: 1002,
+      queryRange: () => ({ mins: [-0.5], maxes: [0.25] }),
+    };
+    const view = (waveformOrientation) =>
+      waveformPanelTree({
+        waveformBlocks,
+        channelCount: 1,
+        visibleSamples: 10,
+        panelControls: { waveformOrientation, waveformFrequencyColor: true },
+      });
+    vi.useFakeTimers();
+    try {
+      const { rerender } = render(view("right-to-left"));
+      act(() => vi.advanceTimersToNextFrame());
+      expect(context.clearRect).toHaveBeenLastCalledWith(0, 0, 100, 80);
+      context.stroke.mockClear();
+      context.clearRect.mockClear();
+      width.mockReturnValue(30);
+      height.mockReturnValue(75);
+      rerender(view("top-to-bottom"));
+      // No frame has fired since the rotation. A blank canvas here is already visible.
+      expect(context.clearRect).toHaveBeenCalledExactlyOnceWith(0, 0, 60, 75);
+      expect(context.stroke).toHaveBeenCalledTimes(76);
+      act(() => vi.advanceTimersToNextFrame());
+      expect(context.clearRect).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("still draws after StrictMode tears the lane effects down and mounts them again", () => {

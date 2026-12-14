@@ -268,11 +268,44 @@ export function waveformBlockViewport(history, visibleSamples, offsetSamples, sa
  */
 export function sliceWaveformBlockViewport(
   blocks,
-  { startMs, endMs },
+  range,
   channels,
   pixelWidth,
   originMs = 0,
   fromBucket = -Infinity
+) {
+  return projectBlocks(blocks, range, channels, pixelWidth, originMs, fromBucket, null);
+}
+
+// One previous projection per mounted lane group. A history only appends and
+// evicts complete batches. Replacing it, resizing or changing channels creates
+// a new projector. Never write through a result that a pending paint may hold.
+export function createWaveformBlockProjector(blocks, channels, pixelWidth) {
+  let previous = null;
+  return (range) => {
+    const span = range.endMs - range.startMs;
+    const result = projectBlocks(
+      blocks,
+      range,
+      channels,
+      pixelWidth,
+      0,
+      -Infinity,
+      previous?.span === span ? previous : null
+    );
+    previous = { span, result, latestMs: blocks.latestMs };
+    return result;
+  };
+}
+
+function projectBlocks(
+  blocks,
+  { startMs, endMs },
+  channels,
+  pixelWidth,
+  originMs,
+  fromBucket,
+  previous
 ) {
   const width = Math.max(1, Math.floor(pixelWidth));
   const bucketMs = (endMs - startMs) / width;
@@ -286,22 +319,42 @@ export function sliceWaveformBlockViewport(
   let firstBucket = -1;
   let lastBucket = -1;
   const startOfBucket = (bucket) => originMs + (kStart + bucket) * bucketMs;
+  const prior = previous?.result;
+  const firstMs = blocks.firstMs;
   for (let column = 0; column < bucketCount; column += 1) {
-    const extrema = blocks.queryRange(
-      Math.max(startMs, startOfBucket(column)),
-      Math.min(endMs, startOfBucket(column + 1)),
-      channels
-    );
-    if (!extrema) {
-      gaps[column] = true;
-      continue;
+    const start = Math.max(startMs, startOfBucket(column));
+    const end = Math.min(endMs, startOfBucket(column + 1));
+    // Only complete interior columns share exactly the same absolute interval.
+    // Recheck the retention boundary, the live tail and both viewport edges.
+    const old = prior ? kStart + column - prior.kStart : -1;
+    const reuse =
+      prior &&
+      column > 0 &&
+      column < bucketCount - 1 &&
+      old > 0 &&
+      old < prior.bucketCount - 1 &&
+      start >= firstMs &&
+      end <= previous.latestMs;
+    if (reuse) {
+      gaps[column] = prior.gaps[old];
+      if (gaps[column]) continue;
+      for (let ch = 0; ch < channels; ch++) {
+        mins[ch][column] = prior.mins[ch][old];
+        maxes[ch][column] = prior.maxes[ch][old];
+      }
+    } else {
+      const extrema = end <= firstMs ? null : blocks.queryRange(start, end, channels);
+      if (!extrema) {
+        gaps[column] = true;
+        continue;
+      }
+      for (let ch = 0; ch < channels; ch++) {
+        mins[ch][column] = extrema.mins[ch] ?? 0;
+        maxes[ch][column] = extrema.maxes[ch] ?? 0;
+      }
     }
     if (firstBucket < 0) firstBucket = column;
     lastBucket = column;
-    for (let ch = 0; ch < channels; ch += 1) {
-      mins[ch][column] = extrema.mins[ch] ?? 0;
-      maxes[ch][column] = extrema.maxes[ch] ?? 0;
-    }
   }
   return {
     mins,
@@ -323,11 +376,8 @@ export function sliceWaveformViewport(
   visibleSamples,
   offsetSamples,
   channels,
-  pixelWidth,
-  blocks,
-  timeRange
+  pixelWidth
 ) {
-  if (timeRange) return sliceWaveformBlockViewport(blocks, timeRange, channels, pixelWidth);
   return {
     ...sliceWaveformSubHistoryFromIndex(
       rows,

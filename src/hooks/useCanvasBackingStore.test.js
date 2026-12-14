@@ -3,7 +3,9 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  applyCanvasBackingSize,
   canvasBackingSize,
+  useCanvasSizeObserver,
   useCanvasBackingStore,
   useCanvasBackingStoreSize,
 } from "./useCanvasBackingStore.js";
@@ -128,6 +130,21 @@ describe("useCanvasBackingStore", () => {
     expect(canvas.width).toBe(800);
     expect(canvas.height).toBe(600);
     expect(onResize).toHaveBeenCalledWith({ dpr: 2, width: 800, height: 600 });
+  });
+
+  it("can measure a new box without clearing the current bitmap before paint", () => {
+    vi.stubGlobal("devicePixelRatio", 1.25);
+    const canvas = makeCanvas(400, 300);
+    const onResize = vi.fn();
+    renderHook(() => useCanvasSizeObserver({ current: canvas }, { onResize }));
+    applyCanvasBackingSize(canvas, onResize.mock.lastCall[0]);
+    notify(entry(400.4, 300.2, [501, 375]));
+    flushRaf();
+
+    expect(onResize).toHaveBeenLastCalledWith({ dpr: 1.25, width: 501, height: 375 });
+    expect(canvas.width).toBe(500);
+    applyCanvasBackingSize(canvas, onResize.mock.lastCall[0]);
+    expect(canvas.width).toBe(501);
   });
 
   it("adopts the device-pixel size from the observer on the next frame", () => {

@@ -14,10 +14,17 @@ import { HISTORY_TIME_TICK_STEPS } from "../../math/historyMath";
 import { TimeAxisRail, timeAxisInteraction } from "./AxisRail.jsx";
 import { ChartCrosshair } from "./ChartCrosshair.jsx";
 import { getPeakMeterChannelLabels } from "../../math/peakMeterChannelLabels.js";
-import { sliceWaveformViewport, waveformBlockViewport } from "../../math/waveformMath.js";
+import {
+  createWaveformBlockProjector,
+  sliceWaveformViewport,
+  waveformBlockViewport,
+} from "../../math/waveformMath.js";
 import { useChartHover } from "../../hooks/useChartHover";
 import { usePanelFrames } from "../../hooks/usePanelFrames.js";
-import { useCanvasBackingStore } from "../../hooks/useCanvasBackingStore.js";
+import {
+  applyCanvasBackingSize,
+  useCanvasSizeObserver,
+} from "../../hooks/useCanvasBackingStore.js";
 import { canvasCssScale } from "../../lib/canvasCssScale.js";
 import { fitChannelLabelRail, measureChannelLabels } from "../../lib/channelLabelLayout.js";
 import { ChannelLabel, ChannelLabelProbes } from "./ChannelLabel.jsx";
@@ -406,19 +413,23 @@ function WaveformPanelContent({
       );
   const startTimestampMs = timedWaveform?.startMs ?? waveformHistoryWindow?.startRow?.timestampMs;
   const endTimestampMs = timedWaveform?.endMs ?? waveformHistoryWindow?.endRow?.timestampMs;
+  const projectBlocks = useMemo(
+    () => createWaveformBlockProjector(waveformBlocks, effectiveChannels, canvasW),
+    [waveformBlocks, effectiveChannels, canvasW]
+  );
   const { mins, maxes, bucketCount, fracPhase, firstBucket, lastBucket, gaps, timestampAtBucket } =
     useMemo(
       () =>
-        sliceWaveformViewport(
-          waveformSourceList,
-          waveformHistoryIndex,
-          waveformVisibleSamples,
-          waveformOffsetSamples,
-          effectiveChannels,
-          canvasW,
-          waveformBlocks,
-          timedWaveform
-        ),
+        timedWaveform
+          ? projectBlocks(timedWaveform)
+          : sliceWaveformViewport(
+              waveformSourceList,
+              waveformHistoryIndex,
+              waveformVisibleSamples,
+              waveformOffsetSamples,
+              effectiveChannels,
+              canvasW
+            ),
       // Legacy history mutates in place and needs explicit invalidation by its visible bounds.
       // eslint-disable-next-line react-hooks/exhaustive-deps
       [
@@ -428,7 +439,7 @@ function WaveformPanelContent({
         waveformOffsetSamples,
         effectiveChannels,
         canvasW,
-        waveformBlocks,
+        projectBlocks,
         timedWaveform,
         waveformHistoryWindow?.startIndex,
         waveformHistoryWindow?.endIndex,
@@ -571,6 +582,7 @@ function WaveformPanelContent({
             tonality={spectralMetrics.tonality[ch]}
             centroid={controls.waveformCentroid}
             themeColors={themeColors}
+            timePixels={canvasW}
             onBackingWidth={setCanvasW}
           />
         ))}
@@ -733,27 +745,39 @@ function WaveformLane({
   tonality,
   centroid,
   themeColors,
+  timePixels,
   onBackingWidth,
 }) {
   const vertical = panelOrientation(orientation).vertical;
   const canvasRef = useRef(null);
   const drawParamsRef = useRef(null);
+  const sizeRef = useRef(null);
+  const lastOrientation = useRef(null);
   const frames = usePanelFrames();
   const paint = useCallback(() => {
     const canvas = canvasRef.current;
     const drawParams = drawParamsRef.current;
-    if (canvas && drawParams) drawWaveformCanvas(canvas, drawParams);
+    const size = sizeRef.current;
+    if (!canvas || !drawParams || !size) return;
+    const timePixels = panelOrientation(drawParams.orientation).vertical ? size.height : size.width;
+    // Keep the previous pixels until the matching projection is ready. Even
+    // assigning just one backing dimension clears the entire canvas.
+    if (timePixels !== drawParams.timePixels) return;
+    applyCanvasBackingSize(canvas, size);
+    drawWaveformCanvas(canvas, drawParams);
+    lastOrientation.current = drawParams.orientation;
   }, []);
   const scheduleDraw = useCallback(() => frames.request(paint), [frames, paint]);
 
   const onResize = useCallback(
-    ({ width, height }) => {
-      onBackingWidth(vertical ? height : width);
+    (size) => {
+      sizeRef.current = size;
+      onBackingWidth(vertical ? size.height : size.width);
       scheduleDraw();
     },
     [onBackingWidth, scheduleDraw, vertical]
   );
-  useCanvasBackingStore(canvasRef, {
+  useCanvasSizeObserver(canvasRef, {
     onResize,
     // Cap width only: bucket count (decimation cost) tracks canvas width, so the fullscreen-perf
     // cap stays there. Height keeps full DPR so the near-zero envelope renders at real vertical
@@ -762,8 +786,9 @@ function WaveformLane({
     maxDevicePixelRatioY: vertical ? WAVEFORM_MAX_DEVICE_PIXEL_RATIO : undefined,
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     drawParamsRef.current = {
+      timePixels,
       orientation,
       mins,
       maxes,
@@ -782,8 +807,17 @@ function WaveformLane({
       centroid,
       themeColors,
     };
-    scheduleDraw();
+    // A rotated layout must not present the old trace stretched across its new axis.
+    if (lastOrientation.current !== null && lastOrientation.current !== orientation) {
+      frames.cancel(paint);
+      paint();
+    } else {
+      scheduleDraw();
+    }
   }, [
+    frames,
+    paint,
+    timePixels,
     mins,
     maxes,
     bucketCount,

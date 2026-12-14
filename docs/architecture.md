@@ -752,7 +752,7 @@ Rules:
 - Derive the scale from the canvas itself (`canvas.width / canvas.clientWidth`, per axis), never
   from `window.devicePixelRatio` inside draw code. A capped backing store makes the global wrong.
 - Name constants with their unit (`*_CSS_PX`). A device-px value is a local derived at draw time.
-- Every 2D and WebGL canvas sizes its backing store through `useCanvasBackingStore`
+- Every 2D and WebGL canvas uses the box measurement shared by `useCanvasBackingStore`
   (`src/hooks/useCanvasBackingStore.js`), which measures the canvas's own box. Where the browser
   reports `devicePixelContentBoxSize` (Chromium, WebView2) the backing store takes exactly the
   physical pixels the element covers, so it maps 1:1 onto the screen and is not resampled.
@@ -762,7 +762,15 @@ Rules:
   unchanged (`watchDevicePixelRatio`), for example after the window is dragged to a monitor with a
   different scale.
 - Waveform buckets are one per backing column, so the bucket count is the lane canvas's reported
-  backing width, never a width measured separately.
+  backing width, never a width measured separately. Waveform uses `useCanvasSizeObserver`
+  directly so it can apply the measured size together with the matching projection. Resizing
+  clears the bitmap. On rotation, repaint during layout before the browser presents the new
+  axes. Ordinary updates still use the workbench frame scheduler.
+  For packed PCM blocks, each mounted Waveform
+  retains one projection. Whole interior columns on the same time grid reuse their extrema and
+  gaps while the underlying batches remain retained. Recompute partial edges and newly visible
+  data. A different history, scale or channel count starts fresh. Repaint at the current fractional
+  offset because shifting a raster by a fraction of a pixel resamples the envelope and fine lines.
 - A DPR cap for performance may lower resolution; it must never change visual stroke weight.
 - Visual density (how many ridges, sample points or decimation buckets a panel shows) is set per CSS
   px, so a panel looks the same at every DPR and a scaled display does not multiply the drawing
