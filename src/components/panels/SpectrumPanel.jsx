@@ -12,6 +12,7 @@ import { buildSpectrumDataSnapshot } from "../../lib/FrameIntake.js";
 import { normalizePanelControls } from "../../lib/panelControls.js";
 import { liveSpectrumDecay } from "../../math/spectrumDecay.js";
 import { accumulateSpectrumMaxHold } from "../../math/spectrumMaxHold.js";
+import { notifyPanelHoldClear } from "../../lib/panelHoldClear.js";
 import {
   applySpectrumTilt,
   buildSpectrumContour,
@@ -134,7 +135,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
     fileDisplayIntake = null,
     sourceMode,
   } = useHistoryData();
-  const { panelControls, onPanelControlsChange } = usePanelInstanceData();
+  const { panelId, panelControls, onPanelControlsChange } = usePanelInstanceData();
   const normalizedPanelControls = useMemo(
     () => normalizePanelControls(panelControls),
     [panelControls]
@@ -372,11 +373,18 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
     normalizedPanelControls,
     isSnapshot
   );
-  const onMaxHoldClearClick = useCallback((event) => {
-    // The chart's own click captures a snapshot; this click is not that one.
-    event.stopPropagation();
+  const clearHeld = useCallback(() => {
     setMaxHoldClearKey((key) => key + 1);
-  }, []);
+    notifyPanelHoldClear(panelId);
+  }, [panelId]);
+  const onMaxHoldClearClick = useCallback(
+    (event) => {
+      // The chart's own click captures a snapshot; this click is not that one.
+      event.stopPropagation();
+      clearHeld();
+    },
+    [clearHeld]
+  );
 
   // Peaks are read off the curve as displayed and only within the visible range, so what gets
   // labelled follows what is on screen — including when the user zooms in on one band. That is
@@ -460,7 +468,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
           stop: () => releaseHoldSmoothing(),
         }
       : null,
-    clearMaxHold: clearMaxHoldOnClick ? () => setMaxHoldClearKey((key) => key + 1) : null,
+    clearMaxHold: clearMaxHoldOnClick ? clearHeld : null,
   });
   const scheduleHoldSmoothing = useCallback(
     (e) => {

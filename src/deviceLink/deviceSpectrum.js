@@ -85,7 +85,7 @@ function logFraction(hz, min, max) {
 /**
  * Keeps each Spectrum panel's Max Hold as the panel keeps its own: folded with the same function
  * over untilted rows, reset when the panel's analysis key, Max Hold mode or the generation
- * changes. Clearing the hold by clicking the desktop chart is panel state the link cannot see.
+ * changes. The bridge also drops this buffer on a desktop clear.
  */
 export function createSpectrumHolds() {
   const holds = new Map();

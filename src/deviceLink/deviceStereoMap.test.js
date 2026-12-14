@@ -1,3 +1,5 @@
+import { notifyPanelHoldClear, subscribePanelHoldClear } from "../lib/panelHoldClear.js";
+import { clearDeviceHold } from "./deviceHoldClear.js";
 import { describe, expect, it } from "vitest";
 import { stereoMapRequestKeyFromControls } from "../analysis/analysisRequests.js";
 import { SNAPSHOT_NO_DATA_MESSAGE } from "../lib/panelEmptyMessages.js";
@@ -119,6 +121,28 @@ describe("buildDeviceStereoMapHold", () => {
 
   it("sends nothing while Max Hold is off", () => {
     expect(hold(controls({ stereoMapMaxHold: "off" }), null)).toBeNull();
+  });
+
+  it("sends the cleared slot immediately without erasing another panel's maximum", () => {
+    const on = controls({ stereoMapMaxHold: "hold", stereoMapMode: "correlation" });
+    const holds = createStereoMapHolds();
+    const slots = [5, 6].map((id) => ({ id, panelId: "map-" + id, moduleId: "stereo-map" }));
+    for (const { id } of slots) hold(on, correlationRow(-1), { holds, panel: id });
+    const sent = [];
+    const unsubscribe = subscribePanelHoldClear((id) =>
+      clearDeviceHold(id, slots, holds, null, ({ immediately }) => {
+        expect(immediately).toBe(true);
+        sent.push(hold(on, correlationRow(1), { holds, nowMs: 1 }).curves.holdA);
+      })
+    );
+    try {
+      notifyPanelHoldClear("unlinked");
+      notifyPanelHoldClear("map-5");
+    } finally {
+      unsubscribe();
+    }
+    expect(sent).toEqual([[254, 127, 0, STEREO_MAP_GAP]]);
+    expect(hold(on, correlationRow(1), { holds, panel: 6, nowMs: 1100 }).curves.holdA[0]).toBe(0);
   });
 
   it("sends Position's two extremes, with gaps where nothing is held", () => {

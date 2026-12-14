@@ -1,4 +1,6 @@
 import { peakCheckpoint, subscribePeakChange } from "../lib/levelMeterPeak.js";
+import { subscribePanelHoldClear } from "../lib/panelHoldClear.js";
+import { clearDeviceHold } from "./deviceHoldClear.js";
 import { useEffectEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   getStatsViewport,
@@ -1124,6 +1126,17 @@ export function DeviceLinkBridge() {
       updateLevelMeters({ immediately: true });
   });
   useEffect(() => subscribePeakChange((id) => sendPeakChange(id)), []);
+
+  const clearPanelHold = useEffectEvent((panelId) => {
+    clearDeviceHold(
+      panelId,
+      layoutPanelsRef.current,
+      stereoMapHoldsRef.current,
+      spectrumHoldsRef.current,
+      sendPanelData
+    );
+  });
+  useEffect(() => subscribePanelHoldClear((id) => clearPanelHold(id)), []);
 
   // One Measure per displayed frame, at most about 60 a second, and any new history rows.
   useEffect(() => {

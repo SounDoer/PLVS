@@ -7,6 +7,7 @@ import { selectStereoMapCanvasColors } from "../../theme/themeCanvasSelectors.js
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
 import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { notifyPanelHoldClear } from "../../lib/panelHoldClear.js";
 import {
   useFrameData,
   useHistoryData,
@@ -117,7 +118,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
     setSelectedOffset,
     captureCurrentSnapshot,
   } = useHistoryData();
-  const { panelControls, onPanelControlsChange } = usePanelInstanceData();
+  const { panelId, panelControls, onPanelControlsChange } = usePanelInstanceData();
   const normalizedPanelControls = useMemo(
     () => normalizePanelControls(panelControls),
     [panelControls]
@@ -266,6 +267,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
       ? () => {
           peakRef.current = null;
           setReset((n) => n + 1);
+          notifyPanelHoldClear(panelId);
         }
       : null;
   usePanelGestures({ clearMaxHold: clearHeld });

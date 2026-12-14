@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { DockStereoMap } from "../../dock/modules/DockStereoMap.jsx";
+import { subscribePanelHoldClear } from "../../lib/panelHoldClear.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
@@ -56,7 +57,7 @@ function stereoMapPanelTree(audioData) {
         {dock ? (
           <DockStereoMap controls={panelControls} />
         ) : (
-          <PanelInstanceProvider value={{ panelControls, onPanelControlsChange }}>
+          <PanelInstanceProvider value={{ panelId: "map", panelControls, onPanelControlsChange }}>
             <StereoMapPanel />
           </PanelInstanceProvider>
         )}
@@ -507,7 +508,14 @@ describe("StereoMapPanel", () => {
       a.rerender(view(-0.4));
       b.rerender(view(-0.4, -1, "hold", inDock));
       expect(lastY(a)).toBeCloseTo(234);
-      click(233);
+      const notify = vi.fn();
+      const unsubscribe = subscribePanelHoldClear(notify);
+      try {
+        click(233);
+      } finally {
+        unsubscribe();
+      }
+      expect(notify).toHaveBeenCalledWith("map");
       expect(captureCurrentSnapshot).not.toHaveBeenCalled();
       expect(lastY(a)).toBeCloseTo(182);
       expect(lastY(b)).toBeCloseTo(234);
