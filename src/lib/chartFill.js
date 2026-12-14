@@ -1,5 +1,5 @@
-// Fixed rendering composition, shared by Workspace, Dock, and Theme Preview.
-export const SPECTRUM_FILL_TOP = 0.2;
-export const SPECTRUM_FILL_BOTTOM = 0.02;
-export const STEREO_MAP_FILL_OPACITY = 0.2;
-export const WAVEFORM_FILL_OPACITY = 0.12;
+// One area per series in Workspace, Dock, Snapshot and Theme Preview.
+export const CHART_FILL_OPACITY = 0.16;
+
+// Spatial Scope's speaker field has its own composition.
+export const SPATIAL_SCOPE_FILL_OPACITY = 0.2;

@@ -67,6 +67,12 @@ describe("buildDeviceSpectrum", () => {
     expect(sent.curves.fill).toBeUndefined();
   });
 
+  it("sends the secondary live area even when Max Hold is off", () => {
+    const sent = build(controls(), { smoothDb, smoothDbB: smoothDb });
+    expect(sent.curves.lineB).toBeDefined();
+    expect(sent.curves.fillB).toEqual(sent.curves.lineB);
+  });
+
   it("does not clamp band positions, so the display can place every band", () => {
     const sent = build(controls({ spectrumXMinFreq: 500, spectrumXMaxFreq: 1000 }), { smoothDb });
     expect(sent.data.x[0]).toBeCloseTo(-1);

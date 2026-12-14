@@ -1,10 +1,5 @@
-import {
-  SPECTRUM_FILL_TOP,
-  SPECTRUM_FILL_BOTTOM,
-  STEREO_MAP_FILL_OPACITY,
-  WAVEFORM_FILL_OPACITY,
-} from "@/lib/chartFill.js";
-import { useId, useMemo, useState } from "react";
+import { CHART_FILL_OPACITY } from "@/lib/chartFill.js";
+import { useMemo, useState } from "react";
 import { Title as PreviewTitle, Description as PreviewDescription } from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { HoverTip } from "../HoverTip.jsx";
@@ -100,8 +95,7 @@ function PreviewGrid({ color }) {
   );
 }
 
-function Trace({ color, secondColor, gridColor, fillTop = 0, fillBottom = fillTop }) {
-  const id = useId();
+function Trace({ color, secondColor, gridColor, fillOpacity = 0 }) {
   const traces = [
     [secondColor, "M0 40 C30 32 40 18 62 30 S100 12 160 26"],
     [color, "M0 36 C25 35 28 8 48 22 S78 40 92 15 120 34 160 12"],
@@ -116,13 +110,7 @@ function Trace({ color, secondColor, gridColor, fillTop = 0, fillBottom = fillTo
       {gridColor ? <PreviewGrid color={gridColor} /> : null}
       {traces.map(([ink, path], index) => (
         <g key={index}>
-          <defs>
-            <linearGradient id={`${id}-${index}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={ink} stopOpacity={fillTop} />
-              <stop offset="100%" stopColor={ink} stopOpacity={fillBottom} />
-            </linearGradient>
-          </defs>
-          <path d={`${path} L160 48H0Z`} fill={`url(#${id}-${index})`} />
+          <path d={`${path} L160 48H0Z`} fill={ink} fillOpacity={fillOpacity} />
           <path
             d={path}
             fill="none"
@@ -172,8 +160,7 @@ function ModulesScene({ intensityGradient, gridColors, resolved, history }) {
           color="var(--ui-spectrum-primary)"
           secondColor="var(--ui-spectrum-secondary)"
           gridColor="var(--ui-spectrum-grid)"
-          fillTop={SPECTRUM_FILL_TOP}
-          fillBottom={SPECTRUM_FILL_BOTTOM}
+          fillOpacity={CHART_FILL_OPACITY}
         />
       </PreviewCard>
       <PreviewCard title="Spectrogram">
@@ -198,7 +185,7 @@ function ModulesScene({ intensityGradient, gridColors, resolved, history }) {
               <path
                 d="M0 12L20 9L40 2L60 7L80 4L100 8L120 1L140 7L160 12L140 17L120 23L100 16L80 20L60 17L40 22L20 15Z"
                 fill={resolved.roles[role]}
-                fillOpacity={WAVEFORM_FILL_OPACITY}
+                fillOpacity={CHART_FILL_OPACITY}
                 stroke={resolved.roles[role]}
                 strokeWidth="var(--ui-chart-envelope-width)"
                 vectorEffect="non-scaling-stroke"
@@ -214,7 +201,7 @@ function ModulesScene({ intensityGradient, gridColors, resolved, history }) {
             resolved.roles[history ? "stereoMap.secondarySnapshot" : "stereoMap.secondary"]
           }
           gridColor={gridColors.stereoMap}
-          fillTop={STEREO_MAP_FILL_OPACITY}
+          fillOpacity={CHART_FILL_OPACITY}
         />
       </PreviewCard>
     </div>

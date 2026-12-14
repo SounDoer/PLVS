@@ -110,7 +110,7 @@ describe("DockSpectrum", () => {
     expect(controls.spectrumGrid).toBe(true);
   });
 
-  it("renders a themed live fill and both live outlines", () => {
+  it("renders two themed live fills and both live outlines", () => {
     const controls = flatControls({ spectrumView: "lr" });
     const { container } = renderSpectrum(controls, {
       bandCentersHz: [100, 1000],
@@ -119,9 +119,11 @@ describe("DockSpectrum", () => {
     });
     const paths = [...container.querySelectorAll("svg path")];
 
-    expect(paths).toHaveLength(3);
+    expect(paths).toHaveLength(4);
     expect(paths[0].getAttribute("d")).toContain("L 1000 260 L 0 260 Z");
-    expect(paths[0].getAttribute("fill")).toMatch(/^url\(#spectrum-live-/);
+    expect(paths[0].getAttribute("fill")).toBe("var(--ui-spectrum-secondary)");
+    expect(paths[1].getAttribute("fill")).toBe("var(--ui-spectrum-primary)");
+    for (const area of paths.slice(0, 2)) expect(area.getAttribute("fill-opacity")).toBe("0.16");
     expect(container.querySelector('[data-spectrum-live="primary"]').getAttribute("stroke")).toBe(
       "var(--ui-spectrum-primary)"
     );
@@ -168,7 +170,7 @@ describe("DockSpectrum", () => {
   }
 
   function fillEdge(container) {
-    return container.querySelector("svg path[fill^='url']")?.getAttribute("d");
+    return container.querySelector("svg path[data-spectrum-max-fill='primary']")?.getAttribute("d");
   }
 
   it("fills to the cumulative hold in Hold mode", () => {

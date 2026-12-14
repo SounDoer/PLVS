@@ -1,7 +1,7 @@
 import { ChartHoverHud } from "./ChartHoverHud.jsx";
 import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
-import { SPECTRUM_FILL_TOP, SPECTRUM_FILL_BOTTOM } from "@/lib/chartFill.js";
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { CHART_FILL_OPACITY } from "@/lib/chartFill.js";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   useFrameData,
   useHistoryData,
@@ -83,7 +83,7 @@ function spectrumPeakFill(contour, ink) {
     d: contour.fillEdge,
     fill: "none",
     stroke: ink,
-    strokeOpacity: SPECTRUM_FILL_TOP,
+    strokeOpacity: CHART_FILL_OPACITY,
     strokeWidth: "var(--ui-chart-envelope-width)",
     vectorEffect: "non-scaling-stroke",
   };
@@ -151,13 +151,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
     effectiveSpectrumChannel,
     spectrumChannelLabels
   );
-  const gradientId = useId().replaceAll(":", "");
-  const fillIds = {
-    live: `spectrum-live-${gradientId}`,
-    snap: `spectrum-snap-${gradientId}`,
-    liveB: `spectrum-live-b-${gradientId}`,
-    snapB: `spectrum-snap-b-${gradientId}`,
-  };
+
   const frequencyViewport = useAxisViewport("frequency", {
     minKey: "spectrumXMinFreq",
     maxKey: "spectrumXMaxFreq",
@@ -833,10 +827,13 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
   const primaryFill =
     primaryPeakFill ??
     (displayPanelSpectrumPath ? { d: buildSpectrumAreaPath(displayPanelSpectrumPath) } : null);
-  const secondaryFill =
+  const secondaryPeakFill =
     spectrumMaxHold !== "off"
       ? spectrumPeakFill(maxHoldEnabled ? displayPaths.maxHoldB : displayPaths.peakB, secondaryInk)
       : null;
+  const secondaryFill =
+    secondaryPeakFill ??
+    (displayPanelSpectrumPathB ? { d: buildSpectrumAreaPath(displayPanelSpectrumPathB) } : null);
   const canCaptureCurrentSnapshot = historyChartInteractive && totalSamples > 0;
 
   if (snapshotMissing) {
@@ -927,56 +924,6 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
                   preserveAspectRatio="none"
                   className="block h-full w-full min-h-0 min-w-0 overflow-visible [clip-path:inset(-1px_0)]"
                 >
-                  <defs>
-                    <linearGradient id={fillIds.live} x1="0" x2="0" y1="0" y2="1">
-                      <stop
-                        offset="0%"
-                        stopColor="var(--ui-spectrum-primary)"
-                        stopOpacity={SPECTRUM_FILL_TOP}
-                      />
-                      <stop
-                        offset="100%"
-                        stopColor="var(--ui-spectrum-primary)"
-                        stopOpacity={SPECTRUM_FILL_BOTTOM}
-                      />
-                    </linearGradient>
-                    <linearGradient id={fillIds.snap} x1="0" x2="0" y1="0" y2="1">
-                      <stop
-                        offset="0%"
-                        stopColor="var(--ui-spectrum-primary-snap)"
-                        stopOpacity={SPECTRUM_FILL_TOP}
-                      />
-                      <stop
-                        offset="100%"
-                        stopColor="var(--ui-spectrum-primary-snap)"
-                        stopOpacity={SPECTRUM_FILL_BOTTOM}
-                      />
-                    </linearGradient>
-                    <linearGradient id={fillIds.liveB} x1="0" x2="0" y1="0" y2="1">
-                      <stop
-                        offset="0%"
-                        stopColor="var(--ui-spectrum-secondary)"
-                        stopOpacity={SPECTRUM_FILL_TOP}
-                      />
-                      <stop
-                        offset="100%"
-                        stopColor="var(--ui-spectrum-secondary)"
-                        stopOpacity={SPECTRUM_FILL_BOTTOM}
-                      />
-                    </linearGradient>
-                    <linearGradient id={fillIds.snapB} x1="0" x2="0" y1="0" y2="1">
-                      <stop
-                        offset="0%"
-                        stopColor="var(--ui-spectrum-secondary-snap)"
-                        stopOpacity={SPECTRUM_FILL_TOP}
-                      />
-                      <stop
-                        offset="100%"
-                        stopColor="var(--ui-spectrum-secondary-snap)"
-                        stopOpacity={SPECTRUM_FILL_BOTTOM}
-                      />
-                    </linearGradient>
-                  </defs>
                   <ChartGrid
                     visible={normalizedPanelControls.spectrumGrid}
                     xTicks={spectrumXAxisTicks}
@@ -993,20 +940,16 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
                       {secondaryFill ? (
                         <path
                           data-spectrum-max-fill="secondary"
-                          fill={
-                            selectedOffset >= 0
-                              ? `url(#${fillIds.snapB})`
-                              : `url(#${fillIds.liveB})`
-                          }
+                          fill={secondaryInk}
+                          fillOpacity={CHART_FILL_OPACITY}
                           {...secondaryFill}
                         />
                       ) : null}
                       {primaryFill ? (
                         <path
                           data-spectrum-max-fill="primary"
-                          fill={
-                            selectedOffset >= 0 ? `url(#${fillIds.snap})` : `url(#${fillIds.live})`
-                          }
+                          fill={primaryInk}
+                          fillOpacity={CHART_FILL_OPACITY}
                           {...primaryFill}
                         />
                       ) : null}

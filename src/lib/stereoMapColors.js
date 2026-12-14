@@ -1,4 +1,4 @@
-import { STEREO_MAP_FILL_OPACITY } from "./chartFill.js";
+import { CHART_FILL_OPACITY } from "./chartFill.js";
 import { STEREO_MAP_MODES } from "../math/stereoMapMath.js";
 
 const FALLBACK_COLOR = { r: 128, g: 128, b: 128 };
@@ -194,6 +194,6 @@ export function resolveColors(themeColors, paletteKey) {
     grid,
     primaryCss: rgbToCss(primary),
     secondaryCss: rgbToCss(secondary),
-    fillOpacity: STEREO_MAP_FILL_OPACITY,
+    fillOpacity: CHART_FILL_OPACITY,
   };
 }

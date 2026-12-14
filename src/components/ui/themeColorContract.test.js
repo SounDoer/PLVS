@@ -218,7 +218,7 @@ describe("theme color contract", () => {
       "utf8"
     );
 
-    expect(waveform).toContain("WAVEFORM_FILL_OPACITY");
+    expect(waveform).toContain("CHART_FILL_OPACITY");
     expect(dockWaveform).toContain("component={WaveformPanel}");
     expect(waveform).not.toContain("--ui-waveform-fill-opacity");
     expect(dockWaveform).not.toContain("--ui-waveform-fill-opacity");

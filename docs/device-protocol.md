@@ -274,7 +274,7 @@ Stereo Map controls; each band's value and colour travel as PanelData:
 | `mode`        | text       | `position`, `correlation`, `monoLossDb` or `msRatioDb`                        |
 | `range`       | {min, max} | The mode's value range (`stereoMapRangeForMode`): ±1, or dB from the settings |
 | `freqRange`   | {min, max} | The frequency range, Hz, after the panel's linked frequency viewport          |
-| `fillOpacity` | float      | The fill's opacity relative to the line's (`STEREO_MAP_FILL_OPACITY`, 0.2)    |
+| `fillOpacity` | float      | The fill's opacity relative to the line's (`CHART_FILL_OPACITY`, 0.16)        |
 | `hold`        | bool       | Whether the Max Hold lines are shown                                          |
 | `colors`      | {primary}  | The Max Hold lines' colour                                                    |
 
@@ -286,7 +286,7 @@ Spatial Scope controls: `colors` {`primary`, `secondary`, `grid`, `axisLabel`}: 
 beds' colours (`--primary` and the Theme's `core.secondaryData`, the Snapshot variants in a
 Snapshot), the rings' (`data.grid`) and the labels', and `band`, `bandB`, the two beds' Frequency
 Bands fills (`--ui-spectrum-primary` and `--ui-spectrum-secondary`, the beds' Snapshot colours in a
-Snapshot), drawn at `fillOpacity` (`SPECTRUM_FILL_TOP`, 0.2). The view, the camera, Energy Centers
+Snapshot), drawn at `fillOpacity` (`SPATIAL_SCOPE_FILL_OPACITY`, 0.2). The view, the camera, Energy Centers
 and Frequency Bands are in the geometry PLVS sends.
 
 Spectrogram controls; the rows themselves travel as PanelRows, the same rows in every mode:
@@ -488,7 +488,7 @@ tilt, with Max mode's fill edges.
 | `line`     | bytes          | The primary curve, one value per band                                                                                                                            |
 | `lineB`    | bytes          | The secondary curve (L/R or M/S view); absent otherwise                                                                                                          |
 | `fill`     | bytes          | Upper edge of the primary fill: peak (Decay) or hold (Hold); absent means `line`                                                                                 |
-| `fillB`    | bytes          | Upper edge of the secondary fill; absent means no secondary fill, as with Max Off                                                                                |
+| `fillB`    | bytes          | Upper edge of the secondary fill; matches `lineB` with Max Hold Off, absent when no area is visible                                                              |
 | `peaks`    | bytes          | Peak Markers with room in the plot, 3 bytes each: the dot's x over 65535 of the plot's width (little-endian uint16), and its level; absent with Peak Markers off |
 | `peakText` | [text]         | Each peak's frequency, as the desktop words it                                                                                                                   |
 
@@ -552,7 +552,7 @@ Radii are on the panel's fixed dB scale (`polarRadiusFraction`: full scale of a 
 the arc, −48 dB at the centre); angles run from −90° to +90° over 0..254. Polar Level's envelope
 (attack 20 ms, release 220 ms over the newest 180 ms of rows) and Max hold run on PLVS's side with
 the panel's functions and restart with the panel, mode, analysis key or generation. The display
-fills the fan from the centre through the 64 directions and strokes the hold. Polar Sample sends
+receives separate level and hold curves. Existing firmware may stroke the hold. The desktop strokes the current level and fills to the hold when present. Polar Sample sends
 at most 18 new rows per message. A reset frame waits for its Config, State and the serial budget
 before the link sends it, ahead of any following rows for that panel. The link keeps the reset
 and the newest following rows to replay after a Config retry. Returning to Live sends the

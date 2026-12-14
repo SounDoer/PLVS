@@ -426,7 +426,7 @@ describe("drawWaveformCanvas", () => {
       })
     );
 
-    expect(fillAlphas).toEqual([0.12]);
+    expect(fillAlphas).toEqual([0.16]);
     expect(context.globalAlpha).toBe(1);
   });
 

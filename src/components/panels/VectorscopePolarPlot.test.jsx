@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 
 import { VectorscopePolarPlot } from "./VectorscopePolarPlot.jsx";
 
@@ -185,7 +185,7 @@ describe("VectorscopePolarPlot", () => {
     );
 
     expect(ctx.fill).toHaveBeenCalledOnce();
-    expect(ctx.stroke).toHaveBeenCalledOnce();
+    expect(ctx.stroke).toHaveBeenCalledTimes(2);
 
     const fanPath = ctx.filledPaths[0];
     expect(fanPath[0]).toMatchObject({ command: "moveTo", x: 100, y: 158 });
@@ -218,8 +218,8 @@ describe("VectorscopePolarPlot", () => {
     expect(quiet).toBeLessThan(62);
   });
 
-  it("does not shrink the live Polar Level fill when Max Hold is enabled", () => {
-    const fillTopFor = (maxHoldEnabled) => {
+  it("does not shrink the live Polar Level outline when Max Hold is enabled", () => {
+    const outlineTopFor = (maxHoldEnabled) => {
       const ctx = contextStub();
       vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
       const { rerender, unmount } = render(
@@ -236,7 +236,7 @@ describe("VectorscopePolarPlot", () => {
           maxHoldEnabled={maxHoldEnabled}
         />
       );
-      const fill = ctx.filledPaths.at(-1);
+      const fill = ctx.strokedPaths.at(-1);
       const top = Math.min(
         ...fill.filter((entry) => entry.command === "lineTo").map((entry) => entry.y)
       );
@@ -244,9 +244,8 @@ describe("VectorscopePolarPlot", () => {
       return top;
     };
 
-    // Regression: on the absolute scale, Max Hold only adds an outer outline. It must never feed
-    // into the live fan's scaling, so the current fill sits at the same quiet radius either way.
-    expect(fillTopFor(true)).toBeCloseTo(fillTopFor(false), 0);
+    // Holding the outer area never changes the live outline.
+    expect(outlineTopFor(true)).toBeCloseTo(outlineTopFor(false), 0);
   });
 
   it("keeps Max Hold inside the fixed Polar Level arc after the signal falls", () => {
@@ -273,7 +272,7 @@ describe("VectorscopePolarPlot", () => {
     expect(topmostY).toBeGreaterThanOrEqual(60);
   });
 
-  it("connects only the Polar Level Max Hold values", () => {
+  it("strokes only the open live outline above the Polar Level fill", () => {
     const ctx = contextStub();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
     render(
@@ -320,14 +319,14 @@ describe("VectorscopePolarPlot", () => {
     styleSpy.mockRestore();
 
     expect(ctx.filledColors).toEqual(["#123456"]);
-    expect(ctx.filledAlphas).toEqual([1]);
+    expect(ctx.filledAlphas).toEqual([0.16]);
     expect([ctx.strokedColors, ctx.strokedAlphas]).toEqual([
       ["#654321", "#123456"],
       [1, 1],
     ]);
   });
 
-  it("draws the grid at 1 CSS px like every other chart grid, whatever the envelope width", () => {
+  it("draws the grid at 1 CSS px like every other chart grid, whatever the live trace width", () => {
     vi.stubGlobal("devicePixelRatio", 2);
     const ctx = contextStub();
     const strokedWidths = [];
@@ -339,7 +338,7 @@ describe("VectorscopePolarPlot", () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
     const styleSpy = vi.spyOn(window, "getComputedStyle").mockReturnValue(
       standIn({
-        getPropertyValue: (name) => (name === "--ui-chart-envelope-width" ? "3" : "1"),
+        getPropertyValue: (name) => (name === "--ui-chart-trace-width" ? "3" : "1"),
       })
     );
     render(
@@ -353,7 +352,7 @@ describe("VectorscopePolarPlot", () => {
     styleSpy.mockRestore();
     vi.unstubAllGlobals();
 
-    // Grid: 1 CSS px at DPR 2. Held outline: the 3 CSS px envelope token at DPR 2.
+    // Grid: 1 CSS px at DPR 2. Live outline: the 3 CSS px trace token at DPR 2.
     expect(strokedWidths).toEqual([2, 6]);
   });
 
@@ -385,7 +384,7 @@ describe("VectorscopePolarPlot", () => {
     expect(ctx.filledAlphas).toEqual([1]);
   });
 
-  it("draws the reconstructed Max Hold outline supplied for a snapshot", () => {
+  it("draws the reconstructed Max Hold area supplied for a snapshot", () => {
     const ctx = contextStub();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
     render(
@@ -397,12 +396,11 @@ describe("VectorscopePolarPlot", () => {
       />
     );
 
-    // Snapshot draws the grid plus the reconstructed hold outline (an open polyline, not a closed
-    // fan) from the supplied envelope — the history-derived hold for the scrubbed moment.
     expect(ctx.stroke).toHaveBeenCalledTimes(2);
-    const heldPath = ctx.strokedPaths.at(-1);
-    expect(heldPath[0].command).toBe("moveTo");
-    expect(heldPath.some(({ command }) => command === "closePath")).toBe(false);
+    const fan = ctx.filledPaths.at(-1);
+    expect(fan[1].x).toBeLessThan(50);
+    expect(fan.at(-1).command).toBe("closePath");
+    expect(ctx.strokedPaths.at(-1)[0].x).toBeCloseTo(100);
   });
 
   it("seeds the live Max Hold from accumulated history for a frozen render", () => {
@@ -418,12 +416,13 @@ describe("VectorscopePolarPlot", () => {
     );
 
     expect(ctx.stroke).toHaveBeenCalledTimes(2);
-    const heldPath = ctx.strokedPaths.at(-1);
-    expect(heldPath[0].command).toBe("moveTo");
-    expect(heldPath.some(({ command }) => command === "closePath")).toBe(false);
+    const fan = ctx.filledPaths.at(-1);
+    expect(fan[1].x).toBeLessThan(50);
+    expect(fan.at(-1).command).toBe("closePath");
+    expect(ctx.strokedPaths.at(-1)[0].x).toBeCloseTo(100);
   });
 
-  it("omits the snapshot Max Hold outline when none is supplied", () => {
+  it("falls back to the current fan when no snapshot hold is supplied", () => {
     const ctx = contextStub();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
     render(
@@ -435,8 +434,39 @@ describe("VectorscopePolarPlot", () => {
       />
     );
 
-    // No reconstructed hold (Max Hold off, or the request had no history): grid stroke only.
-    expect(ctx.stroke).toHaveBeenCalledOnce();
+    expect(ctx.filledPaths).toHaveLength(1);
+    expect(ctx.stroke).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([1, 2])("clears only along the live held edge at DPR %i", (dpr) => {
+    vi.stubGlobal("devicePixelRatio", dpr);
+    const ctx = contextStub();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
+    const onClearMaxHold = vi.fn();
+    const props = {
+      mode: "polarLevel",
+      maxHoldEnabled: true,
+      rows: [{ pairs: allPolarLevelBinPairs(), ageMs: 0, timestampMs: 100 }],
+      onClearMaxHold,
+    };
+    const { container, rerender } = render(<VectorscopePolarPlot {...props} />);
+    const canvas = container.querySelector("canvas");
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(
+      standIn({ width: 200, height: 160, left: 10, top: 20 })
+    );
+    const click = (y) => fireEvent.click(canvas, { clientX: 110, clientY: y });
+    click(175);
+    click(140);
+    expect(onClearMaxHold).not.toHaveBeenCalled();
+    const y =
+      20 +
+      Math.min(...ctx.filledPaths[0].filter((p) => p.command === "lineTo").map((p) => p.y)) / dpr;
+    click(y + 3);
+    expect(onClearMaxHold).toHaveBeenCalledOnce();
+    rerender(<VectorscopePolarPlot {...props} snapshotPairs={allPolarLevelBinPairs()} />);
+    click(y);
+    expect(onClearMaxHold).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
   });
 
   it("resets the live Max Hold when maxHoldResetKey changes", () => {
@@ -444,7 +474,7 @@ describe("VectorscopePolarPlot", () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
     const heldTop = () =>
       Math.min(
-        ...ctx.strokedPaths
+        ...ctx.filledPaths
           .at(-1)
           .filter((e) => e.command === "moveTo" || e.command === "lineTo")
           .map((e) => e.y)
@@ -492,7 +522,7 @@ describe("VectorscopePolarPlot", () => {
         maxHoldEnabled
       />
     );
-    const before = ctx.strokedPaths.at(-1);
+    const before = ctx.filledPaths.at(-1);
     rerender(
       <VectorscopePolarPlot
         mode="polarLevel"
@@ -503,6 +533,6 @@ describe("VectorscopePolarPlot", () => {
       />
     );
     // Snapshot draws the supplied reconstructed hold regardless of the reset key.
-    expect(ctx.strokedPaths.at(-1)).toEqual(before);
+    expect(ctx.filledPaths.at(-1)).toEqual(before);
   });
 });

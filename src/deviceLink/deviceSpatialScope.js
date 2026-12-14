@@ -10,7 +10,7 @@
  */
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import { getPeakMeterChannelLabels } from "../math/peakMeterChannelLabels.js";
-import { SPECTRUM_FILL_TOP } from "../lib/chartFill.js";
+import { SPATIAL_SCOPE_FILL_OPACITY } from "../lib/chartFill.js";
 import {
   SPATIAL_BAND_POSITIONS,
   spatialBandWidth,
@@ -66,7 +66,7 @@ export function spatialScopeDeviceControls(resolveColor, snapshot, roleColors = 
         snapshot ? "var(--ui-spectrum-secondary-snap)" : "var(--ui-spectrum-secondary)"
       ),
     },
-    fillOpacity: SPECTRUM_FILL_TOP,
+    fillOpacity: SPATIAL_SCOPE_FILL_OPACITY,
   };
 }
 

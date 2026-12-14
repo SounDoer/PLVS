@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../../lib/panelControls.js";
-import { SPECTRUM_FILL_TOP } from "../../lib/chartFill.js";
+import { SPATIAL_SCOPE_FILL_OPACITY } from "../../lib/chartFill.js";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
 import {
   useFrameData,
@@ -227,7 +227,7 @@ function SpatialPlot({
                         d={path}
                         transform={`translate(${centre[0]} ${centre[1]}) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI}) scale(${length / plotRadius} 1)`}
                         fill={ink}
-                        fillOpacity={SPECTRUM_FILL_TOP}
+                        fillOpacity={SPATIAL_SCOPE_FILL_OPACITY}
                         stroke="none"
                       />
                     )

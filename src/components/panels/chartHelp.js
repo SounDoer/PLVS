@@ -157,7 +157,9 @@ function resolveVectorscopeHelp(controls, { isSnapshot = false } = {}) {
     return [group("Persistence", [item("hold-slow", "left-hold", "Slow Trace Decay")])];
   }
   if (available.resetMaxHold) {
-    return [group("Max Hold", [item("reset-max-hold", "left-click", "Clear Max Hold", "Plot")])];
+    return [
+      group("Max Hold", [item("reset-max-hold", "left-click", "Clear Max Hold", "Fill Edge")]),
+    ];
   }
   return [];
 }

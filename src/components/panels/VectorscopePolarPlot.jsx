@@ -1,3 +1,4 @@
+import { CHART_FILL_OPACITY } from "../../lib/chartFill.js";
 import { polarDecay } from "../../math/maxHold.js";
 import { useLayoutEffect, useMemo, useRef } from "react";
 
@@ -14,7 +15,7 @@ import {
 } from "../../math/vectorscopePolarMath.js";
 import { selectVectorscopeCanvasColors } from "../../theme/themeCanvasSelectors.js";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
-import { chartEnvelopeWidth, chartGuideWidth } from "../../theme/cssTokens.js";
+import { chartTraceWidth, chartGuideWidth } from "../../theme/cssTokens.js";
 import { useCanvasBackingStoreSize } from "../../hooks/useCanvasBackingStore.js";
 import { cn } from "../../lib/utils.js";
 
@@ -141,15 +142,42 @@ function traceEnvelope(ctx, envelope, geometry) {
 function drawPolarLevel(ctx, envelope, held, geometry, wedgeColor, lineWidth) {
   ctx.fillStyle = wedgeColor;
   ctx.lineWidth = lineWidth;
-  ctx.globalAlpha = 1;
-  if (traceLevelFan(ctx, envelope, geometry)) {
+  ctx.globalAlpha = CHART_FILL_OPACITY;
+  if (traceLevelFan(ctx, held ?? envelope, geometry)) {
     ctx.fill();
   }
-  if (held && traceEnvelope(ctx, held, geometry)) {
+  ctx.globalAlpha = 1;
+  ctx.lineJoin = "round";
+  if (traceEnvelope(ctx, envelope, geometry)) {
     ctx.strokeStyle = wedgeColor;
     ctx.stroke();
   }
-  ctx.globalAlpha = 1;
+}
+
+// Match the open boundary of the fan. The closing radii and silent origin are not targets.
+// Work in CSS pixels so the tolerance is independent of backing resolution.
+function hitsFanEdge(event, held) {
+  if (!held?.length) return false;
+  const rect = event.currentTarget.getBoundingClientRect();
+  if (!rect.width || !rect.height) return false;
+  const geometry = plotGeometry(rect.width, rect.height, PLOT_PADDING_CSS_PX);
+  const x = event.clientX - rect.left;
+  const y = event.clientY - rect.top;
+  const tolerance = 5;
+  if (Math.hypot(x - geometry.centerX, y - geometry.baselineY) <= tolerance) return false;
+  let a = envelopePoint(0, held[0], held.length, geometry);
+  for (let i = 1; i < held.length; i++) {
+    const b = envelopePoint(i, held[i], held.length, geometry);
+    const dx = b.x - a.x,
+      dy = b.y - a.y;
+    const lengthSquared = dx * dx + dy * dy;
+    if (lengthSquared > 0) {
+      const fraction = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / lengthSquared));
+      if (Math.hypot(x - a.x - fraction * dx, y - a.y - fraction * dy) <= tolerance) return true;
+    }
+    a = b;
+  }
+  return false;
 }
 
 export function VectorscopePolarPlot({
@@ -161,6 +189,7 @@ export function VectorscopePolarPlot({
   maxHoldEnabled = false,
   maxHoldDecay = false,
   maxHoldResetKey = 0,
+  onClearMaxHold = undefined,
   persistenceMs = POLAR_SAMPLE_WINDOW_MS,
   resetEpoch = 0,
   identityKey = "",
@@ -185,7 +214,7 @@ export function VectorscopePolarPlot({
     [rows, snapshot, snapshotPairs]
   );
   const canvasSize = useCanvasBackingStoreSize(canvasRef, enabled);
-  // Max Hold is a pure overlay: enabling/disabling it must not disturb the live envelope, and
+  // Changing the fill source must not disturb the live envelope, and
   // updatePolarMaxHold already discards held values when disabled and reseeds from the current
   // envelope when re-enabled. So it stays out of the state-reset identity (including it here would
   // wipe envelopeRef on every toggle and pop the live fill). It still affects the drawn output, so
@@ -227,7 +256,7 @@ export function VectorscopePolarPlot({
 
     const traceColor = snapshot ? colors.snapshot : colors.trace;
     const guideColor = colors.guides;
-    const lineWidth = chartEnvelopeWidth(canvas) * dpr;
+    const lineWidth = chartTraceWidth(canvas) * dpr;
     const newestTimestamp = effectiveRows.at(-1)?.timestampMs;
 
     const geometry = plotGeometry(width, height, PLOT_PADDING_CSS_PX * dpr);
@@ -245,7 +274,7 @@ export function VectorscopePolarPlot({
       // A snapshot is a look-back at stored history, so it must not touch the live envelope or
       // max-hold accumulators (which represent the live period since Clear) — leaving them frozen
       // lets both resume seamlessly on return to live. Draw the selected row's settled fan directly
-      // and overlay the Max Hold reconstructed for the scrubbed moment (grows/recedes with the
+      // and fill to the Max Hold reconstructed for the scrubbed moment (grows/recedes with the
       // history up to that row), supplied by the panel; the live runtime hold is not shown here.
       const snapshotEnvelope = aggregatePolarLevel(effectiveRows);
       const held = maxHoldEnabled ? (snapshotMaxHold ?? null) : null;
@@ -290,9 +319,42 @@ export function VectorscopePolarPlot({
     fileDisplayIntake,
   ]);
 
+  const interactive =
+    enabled &&
+    mode === "polarLevel" &&
+    maxHoldEnabled &&
+    !snapshot &&
+    effectiveRows.length > 0 &&
+    Boolean(onClearMaxHold);
+  useLayoutEffect(() => {
+    if (!interactive && canvasRef.current) canvasRef.current.style.cursor = "";
+  }, [interactive]);
   return (
     <div data-vectorscope-polar={mode} className="absolute inset-0">
-      <canvas ref={canvasRef} className="block h-full w-full" aria-hidden />
+      <canvas
+        ref={canvasRef}
+        className="block h-full w-full"
+        aria-hidden
+        onPointerMove={
+          interactive
+            ? (event) => {
+                event.currentTarget.style.cursor = hitsFanEdge(event, maxHoldRef.current)
+                  ? "pointer"
+                  : "";
+              }
+            : undefined
+        }
+        onPointerLeave={(event) => {
+          event.currentTarget.style.cursor = "";
+        }}
+        onClick={
+          interactive
+            ? (event) => {
+                if (hitsFanEdge(event, maxHoldRef.current)) onClearMaxHold();
+              }
+            : undefined
+        }
+      />
     </div>
   );
 }

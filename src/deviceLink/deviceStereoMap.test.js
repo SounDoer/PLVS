@@ -83,7 +83,7 @@ describe("stereoMapDeviceControls", () => {
       mode: "monoLossDb",
       range: { min: -30, max: 0 },
       freqRange: { min: 50, max: 5000 },
-      fillOpacity: 0.2,
+      fillOpacity: 0.16,
       hold: true,
       colors: { primary: 0xd97700 },
     });

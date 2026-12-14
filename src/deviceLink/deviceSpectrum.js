@@ -4,7 +4,7 @@
  * per band over the panel's level range (decision 24 of the hardware project).
  *
  * The desktop draws the band grid's rows after tilt as one polyline per curve, with a fill under
- * the primary curve or, with Decay or Hold, under the peak or held edge (SpectrumPanel).
+ * each live curve or, with Decay or Hold, under the peak or held edge (SpectrumPanel).
  * `buildSpectrumContour` decides for each of them alone whether it is drawn, so a Max fill stays
  * while the live curve is below the range.
  */
@@ -299,6 +299,8 @@ export function buildDeviceSpectrum({
     addFill("fill", held.a);
     addFill("fillB", held.b);
   }
+  // Only the primary line has an implicit fill on existing displays.
+  if (!curves.fillB && curves.lineB) curves.fillB = curves.lineB;
   const labels = peakLabelFields(peaks?.get(panel), line, range, min, max, plot);
   if (labels) {
     curves.peaks = labels.bytes;

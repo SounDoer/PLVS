@@ -110,13 +110,12 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
             <div
               data-vectorscope-plot
               data-max-hold-reset={canResetMaxHold ? "true" : undefined}
-              className={cn("absolute inset-0", canResetMaxHold && "cursor-pointer")}
+              className="absolute inset-0"
               onPointerDown={onTracePointerDown}
               onPointerMove={onTracePointerMove}
               onPointerUp={onTracePointerUp}
               onPointerCancel={onTracePointerUp}
               onPointerLeave={onTracePointerUp}
-              onClick={canResetMaxHold ? () => setMaxHoldResetKey((k) => k + 1) : undefined}
             >
               <div className="absolute inset-[var(--ui-vector-outer-inset)] z-0 min-h-0 min-w-0 overflow-hidden">
                 {isLissajous ? (
@@ -181,6 +180,9 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
                       }
                       maxHoldDecay={
                         normalizedPanelControls.vectorscopePolarLevelMaxHold === "decay"
+                      }
+                      onClearMaxHold={
+                        canResetMaxHold ? () => setMaxHoldResetKey((k) => k + 1) : undefined
                       }
                       maxHoldResetKey={maxHoldResetKey}
                       persistenceMs={normalizedPanelControls.vectorscopePolarSamplePersistenceMs}

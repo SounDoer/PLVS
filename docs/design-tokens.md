@@ -816,8 +816,9 @@ from `UI_PREFERENCES.chart` and stay fixed across Interface Size settings.
 --ui-chart-guide-width      1     Grids, reference lines and selection markers
 ```
 
-Polar Level and Stereo Map use the envelope width for Max Hold. Spectrum keeps its gradient
-fill and uses the envelope width only when the held area collapses to a line.
+Polar Level uses the trace width for the current outline. The single fan reaches the current,
+decaying or held boundary. Stereo Map uses the envelope width for Max Hold. Spectrum uses
+it only when the area collapses to a line.
 
 SVG uses non-scaling strokes. Canvas converts the widths to its backing scale. The dense
 Spectrogram 3D Lines mesh retains its one-device-pixel performance exception.
@@ -837,20 +838,21 @@ fixed phosphor-style fade, and stroke width remains product-owned.
 ### Spectrum
 
 ```
-SPECTRUM_FILL_TOP                    0.20   Fixed upper fill-gradient opacity
-SPECTRUM_FILL_BOTTOM                 0.02   Fixed lower fill-gradient opacity
+CHART_FILL_OPACITY                 0.16   Fixed area opacity per series
 ```
 
-The two fixed fill values from `src/lib/chartFill.js` are shared by Primary, Secondary, and Snapshot
-Spectrum areas in Workspace, Dock, and Theme Preview. Stroke width remains product-owned.
+Spectrum, Polar Level, Stereo Map and the classic Waveform share the fixed opacity from
+`src/lib/chartFill.js`. A constant alpha keeps the same level equally visible at different
+heights. It also preserves the contrast of two overlapping Spectrum curves without stacking
+a separate history layer on each live fill. Spatial Scope keeps its separate 20% speaker field.
 
 ### Stereo Map
 
 ```
-STEREO_MAP_FILL_OPACITY           0.20   Fixed curve area fill opacity
+CHART_FILL_OPACITY                0.16   Fixed curve area fill opacity
 ```
 
-`STEREO_MAP_FILL_OPACITY` from `src/lib/chartFill.js` is shared by all four modes, live and Snapshot
+`CHART_FILL_OPACITY` from `src/lib/chartFill.js` is shared by all four modes, live and Snapshot
 palettes, Dock, and Theme Preview. Position blends the module-local Primary
 and Secondary data roles over the transition width selected by the panel's **Color Blend** setting;
 Correlation and Mono Loss use the module-local Critical, Warning, and Safe ranges; M/S Ratio uses
@@ -861,10 +863,10 @@ key. Stereo Map uses the shared chart trace width.
 ### Waveform
 
 ```
-WAVEFORM_FILL_OPACITY           0.12   Fixed classic envelope fill opacity
+CHART_FILL_OPACITY             0.16   Fixed classic envelope fill opacity
 ```
 
-`WAVEFORM_FILL_OPACITY` from `src/lib/chartFill.js` is shared by Workspace, Dock, Live, Snapshot,
+`CHART_FILL_OPACITY` from `src/lib/chartFill.js` is shared by Workspace, Dock, Live, Snapshot,
 and Theme Preview, and applies only while **Frequency Color** is off. Frequency Color remains fully opaque because its palette is the waveform body rather
 than an overlay; Spectral Centroid is unaffected.
 

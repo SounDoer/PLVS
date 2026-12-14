@@ -1,7 +1,7 @@
 import { ChartHoverHud } from "./ChartHoverHud.jsx";
 import { panelOrientation, orientationSvgTransform } from "../../math/panelOrientation.js";
 import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
-import { WAVEFORM_FILL_OPACITY } from "@/lib/chartFill.js";
+import { CHART_FILL_OPACITY } from "@/lib/chartFill.js";
 import { useRef, useEffect, useLayoutEffect, useState, useCallback, useMemo } from "react";
 import {
   useFrameData,
@@ -127,7 +127,7 @@ export function drawWaveformCanvas(
 
   const strokeColor = selected ? themeColors.snapshot : themeColors.trace;
   const root = document.documentElement;
-  const fillOpacity = WAVEFORM_FILL_OPACITY;
+  const fillOpacity = CHART_FILL_OPACITY;
   // Stroke width is product-owned geometry and remains a CSS token.
   const envelopeWidth = chartEnvelopeWidth(root);
   const spectralPalette = {

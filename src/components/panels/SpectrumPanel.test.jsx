@@ -139,7 +139,7 @@ describe("SpectrumPanel", () => {
     expect(container.querySelector("[data-spectrum-grid]")).toBeNull();
   });
 
-  it("gives concurrent panel instances unique fill gradient IDs", () => {
+  it("uses a single fixed opacity across concurrent instances", () => {
     const result = liveResult({ bandCentersHz: BANDS, smoothDb: [-40, -50] });
     const { container } = render(
       <FrameDataProvider value={{ displayAudio: { spectrumResultsByKey: { [LIVE_KEY]: result } } }}>
@@ -152,20 +152,12 @@ describe("SpectrumPanel", () => {
       </FrameDataProvider>
     );
 
-    const gradientIds = [...container.querySelectorAll("linearGradient")].map(
-      (gradient) => gradient.id
-    );
-    const primaryFills = [...container.querySelectorAll('[data-spectrum-max-fill="primary"]')].map(
-      (fill) => fill.getAttribute("fill")
-    );
-
-    expect(gradientIds).toHaveLength(8);
-    expect(new Set(gradientIds).size).toBe(gradientIds.length);
-    expect(primaryFills).toHaveLength(2);
-    expect(new Set(primaryFills).size).toBe(primaryFills.length);
-    for (const fill of primaryFills) {
-      const id = fill?.match(/^url\(#(.+)\)$/)?.[1];
-      expect(gradientIds).toContain(id);
+    expect(container.querySelector("linearGradient")).toBeNull();
+    const fills = container.querySelectorAll('[data-spectrum-max-fill="primary"]');
+    expect(fills).toHaveLength(2);
+    for (const fill of fills) {
+      expect(fill.getAttribute("fill")).toBe("var(--ui-spectrum-primary)");
+      expect(fill.getAttribute("fill-opacity")).toBe("0.16");
     }
   });
 
@@ -235,7 +227,7 @@ describe("SpectrumPanel", () => {
     expect(fill?.getAttribute("d")).toBe(area(contour(smoothDb)));
   });
 
-  it("fills the secondary peak with the live-b gradient when max hold is on", () => {
+  it("fills the secondary peak when max hold is on", () => {
     const peakDbB = [-25, -35];
     const { container } = renderPanel(
       liveAudioData(
@@ -254,29 +246,32 @@ describe("SpectrumPanel", () => {
     expect(fillB?.getAttribute("d")).toBe(area(contour(peakDbB)));
   });
 
-  it("paints primary over secondary so identical curves show the primary color", () => {
-    const { container } = renderPanel(
-      liveAudioData(
-        liveResult({
-          bandCentersHz: BANDS,
-          smoothDb: [-40, -50],
-          smoothDbB: [-40, -50],
-          peakDb: [-20, -30],
-          peakDbB: [-20, -30],
-        }),
-        { panelControls: { spectrumMaxDecay: true }, spectrumViewLegend: null }
-      )
-    );
+  it.each(["off", "decay", "hold"])(
+    "fills both series once and paints primary over secondary in %s",
+    (spectrumMaxHold) => {
+      const { container } = renderPanel(
+        liveAudioData(
+          liveResult({
+            bandCentersHz: BANDS,
+            smoothDb: [-40, -50],
+            smoothDbB: [-40, -50],
+            peakDb: [-20, -30],
+            peakDbB: [-20, -30],
+          }),
+          { panelControls: { spectrumMaxHold }, spectrumViewLegend: null }
+        )
+      );
 
-    const order = [
-      ...container.querySelectorAll("[data-spectrum-live],[data-spectrum-max-fill]"),
-    ].map((el) =>
-      el.hasAttribute("data-spectrum-live")
-        ? `live-${el.getAttribute("data-spectrum-live")}`
-        : `fill-${el.getAttribute("data-spectrum-max-fill")}`
-    );
-    expect(order).toEqual(["fill-secondary", "fill-primary", "live-secondary", "live-primary"]);
-  });
+      const order = [
+        ...container.querySelectorAll("[data-spectrum-live],[data-spectrum-max-fill]"),
+      ].map((el) =>
+        el.hasAttribute("data-spectrum-live")
+          ? `live-${el.getAttribute("data-spectrum-live")}`
+          : `fill-${el.getAttribute("data-spectrum-max-fill")}`
+      );
+      expect(order).toEqual(["fill-secondary", "fill-primary", "live-secondary", "live-primary"]);
+    }
+  );
 
   it("renders the secondary curve path with the live-b token when the result has a B path", () => {
     const { container } = renderPanel(

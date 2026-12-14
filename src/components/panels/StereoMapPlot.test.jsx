@@ -187,7 +187,7 @@ describe("StereoMapPlot", () => {
     );
 
     expect(ctx.strokedAlphas.at(-1)).toBe(1);
-    expect(ctx.filledAlphas.at(-1)).toBeCloseTo(0.2, 5);
+    expect(ctx.filledAlphas.at(-1)).toBeCloseTo(0.16, 5);
     const gradient = ctx.gradients[0];
     expect(gradient.stops[0].color).toMatch(/, 0\.3\)$/);
     expect(gradient.stops[1].color).toMatch(/, 0\.9\)$/);
@@ -227,12 +227,12 @@ describe("StereoMapPlot", () => {
       range: RANGE,
     };
     const { rerender } = render(<StereoMapPlot {...props} themeColors={TEST_CHANNEL_COLORS} />);
-    expect(ctx.filledAlphas.at(-1)).toBeCloseTo(0.2, 5);
+    expect(ctx.filledAlphas.at(-1)).toBeCloseTo(0.16, 5);
 
     rerender(
       <StereoMapPlot {...props} themeColors={{ ...TEST_CHANNEL_COLORS, primary: "#ffffff" }} />
     );
-    expect(ctx.filledAlphas.at(-1)).toBeCloseTo(0.2, 5);
+    expect(ctx.filledAlphas.at(-1)).toBeCloseTo(0.16, 5);
     expect(ctx.fill).toHaveBeenCalledTimes(2);
   });
 

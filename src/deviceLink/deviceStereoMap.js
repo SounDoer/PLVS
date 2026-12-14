@@ -7,10 +7,10 @@ import { liveStereoPeaks } from "../math/maxHold.js";
  * The desktop derives each band's value for the panel's mode from the engine's PL, PR and C rows
  * (`deriveStereoMapRow`), colours it by mode (`segmentColor`), fades it by energy
  * (`energyFadeOpacity`), and draws runs between invalid bands as a line plus a fill to the zero
- * baseline at `STEREO_MAP_FILL_OPACITY` (StereoMapPlot).
+ * baseline at `CHART_FILL_OPACITY` (StereoMapPlot).
  */
 import { stereoMapRequestKeyFromControls } from "../analysis/analysisRequests.js";
-import { STEREO_MAP_FILL_OPACITY } from "../lib/chartFill.js";
+import { CHART_FILL_OPACITY } from "../lib/chartFill.js";
 import { SNAPSHOT_NO_DATA_MESSAGE, STEREO_MAP_MONO_MESSAGE } from "../lib/panelEmptyMessages.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import { energyFadeOpacity, resolveColors, segmentColor } from "../lib/stereoMapColors.js";
@@ -44,7 +44,7 @@ export function stereoMapDeviceControls(
     mode,
     range: { min: range.lowerBound, max: range.upperBound },
     freqRange: stereoMapFrequencyRange(controls, frequencyViewport),
-    fillOpacity: STEREO_MAP_FILL_OPACITY,
+    fillOpacity: CHART_FILL_OPACITY,
     hold: controls.stereoMapMaxHold !== "off",
     // The Max Hold line's colour, which the desktop draws in its first channel's.
     colors: { primary: resolveColor(holdColor ?? "var(--primary)") },

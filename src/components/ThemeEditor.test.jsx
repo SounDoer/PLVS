@@ -64,12 +64,12 @@ describe("ThemeEditor", () => {
     expect(preview.style.colorScheme).toBe("dark");
     fireEvent.click(screen.getByRole("tab", { name: "Panels" }));
     const spectrum = screen.getByText("Spectrum").closest("section");
-    expect(spectrum.querySelector('stop[offset="0%"]').getAttribute("stop-opacity")).toBe("0.2");
-    expect(spectrum.querySelector('stop[offset="100%"]').getAttribute("stop-opacity")).toBe("0.02");
+    expect(spectrum.querySelector("linearGradient")).toBeNull();
+    expect(spectrum.querySelectorAll('path[fill-opacity="0.16"]')).toHaveLength(2);
     const stereoMap = screen.getByText("Stereo Map").closest("section");
-    expect(stereoMap.querySelector("stop").getAttribute("stop-opacity")).toBe("0.2");
+    expect(stereoMap.querySelectorAll('path[fill-opacity="0.16"]')).toHaveLength(2);
     const waveform = screen.getByText("Waveform").closest("section");
-    expect(waveform.querySelector("path").getAttribute("fill-opacity")).toBe("0.12");
+    expect(waveform.querySelector("path").getAttribute("fill-opacity")).toBe("0.16");
     expect(preview.querySelectorAll("[stroke-opacity], [opacity]")).toHaveLength(0);
   });
   it("warns without replacing a stale Theme draft", () => {

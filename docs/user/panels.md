@@ -3,8 +3,8 @@
 The meter panels read the same signal at once. Each panel's settings menu holds the options listed
 here.
 
-Main traces, including Spectral Centroid, use a 1.5 px line. Waveform edges and Max Hold
-outlines use 1 px, as do grid lines, reference lines and selection markers.
+Main traces, including Spectral Centroid, use a 1.5 px line. Waveform edges and Stereo Map
+Max Hold outlines use 1 px, as do grid lines, reference lines and selection markers.
 Changing Interface Size leaves these widths unchanged. Spectrogram 3D Lines keeps its dense
 mesh at one device pixel for performance.
 
@@ -228,8 +228,9 @@ turn it on with **Max Hold** off. The dots follow the current curve in all three
 **Grid** adds horizontal level guides and vertical frequency guides at the visible axis ticks. It
 is off by default and follows the same pan and zoom ranges as the axes.
 
-Spectrum area fills use a fixed opacity gradient from 20% at the top to 2% at the bottom. The same
-pair applies to Primary, Secondary, and Snapshot fills in Workspace and Dock.
+Each curve has a single fill at 16% opacity. **Off** fills to the current curve, **Decay**
+to recent peaks and **Hold** to the highest levels since the last reset. Both curves keep
+their own fills in L/R and M/S, including in Snapshot and Dock.
 When the maximum trace lies on the lower limit, a thin line marks it at the edge.
 Click the visible **Max Hold** contour to clear the held peaks. Clicking the plot away from the
 contour uses the panel's normal Snapshot action when available.
@@ -260,6 +261,10 @@ opacity gradient. Adjacent angles and 3D Surface are unaffected.
 
 Phase and correlation between a pair of channels, defaulting to Front L/R. Display it as
 **Lissajous**, **Polar Sample**, or **Polar Level**, with **Max Hold** available in Polar Level. **Decay** briefly retains each direction’s peak and then falls toward the current level. **Hold** keeps the peak until cleared.
+
+The outline shows current levels. The 16% fill extends from the centre to the current outline
+when Max Hold is off, or to the recent or held levels when enabled. Click the outer edge of the
+fill to clear this panel. Snapshot shows the history up to the selected time and cannot clear it.
 
 The plot and correlation rail form one centered instrument in both the workspace and Dock.
 Lissajous fits a square; Polar fits a semicircle with a 2:1 plot area and labels below it. The
@@ -300,7 +305,7 @@ Primary channel colours. It defaults to 50%, blending from position -0.5 through
 colours switch sharply at centre; at 100% they blend across the complete -1 through +1 range. The
 setting is hidden in the other modes, where it has no effect.
 
-Stereo Map uses a fixed 20% fill opacity across all four modes, live data, Snapshot data, and Dock. It affects only
+Stereo Map uses a fixed 16% fill opacity across all four modes, live data, Snapshot data, and Dock. It affects only
 the area beneath the curve; the curve keeps the energy-adjusted opacity and Hold stays fully opaque.
 
 ## Waveform
@@ -321,7 +326,7 @@ space back to the waveforms when too few readable labels fit.
 
 Waveform has no optional Grid and does not draw a centre reference line.
 
-Waveform uses a fixed 12% envelope fill opacity while **Frequency Color** is off, shared by
+Waveform uses a fixed 16% envelope fill opacity while **Frequency Color** is off, shared by
 Workspace, Dock, Live, and Snapshot. The outline remains opaque. Frequency Color continues to use a fully opaque body so
 its Low, Mid, High, and Neutral colours do not change with the background; Spectral Centroid is
 unaffected.
