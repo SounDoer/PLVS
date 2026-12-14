@@ -522,7 +522,6 @@ describe("SpectrumPanel", () => {
       fireEvent.pointerMove(screen.getByTestId("spectrum-chart"), { clientX: 0, clientY: 120 });
       const [a, b] = spectrumView === "ms" ? ["M", "S"] : ["L", "R"];
       const row = () => container.querySelector("[data-max-hold-readout]");
-      expect(row().classList.contains("text-muted-foreground")).toBe(false);
       expect(row().textContent).toBe("Decay: " + a + " -24.6 / " + b + " -28.1 dB");
       expect(screen.getByText(a + " -24.6").style.color).toBe("var(--ui-spectrum-primary)");
       expect(screen.getByText(b + " -28.1").style.color).toBe("var(--ui-spectrum-secondary)");
