@@ -20,10 +20,9 @@ function travel(ms) {
   return (distances[ms] ||= dragDistance(ms));
 }
 
-// Match 20 dB and 0.70 of directional travel in 2.15 s after the hold.
-const REFERENCE = travel(2150);
-export const DB_PER_MS = 20 / REFERENCE;
-export const UNIT_PER_MS = 0.7 / REFERENCE;
+// The same elapsed time covers 20 dB or 0.70 of directional travel.
+export const DB_PER_MS = 18 / 1000;
+export const UNIT_PER_MS = DB_PER_MS * 0.035;
 
 // Work in the outward direction. Negate both inputs for a lower edge.
 // Integrate only the part of this frame after expiry, then stop at the trace.

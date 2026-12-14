@@ -136,7 +136,7 @@ Spectrum, Stereo Map, Polar Level and Level Meter use `maxHold` with `off`, `dec
 
 - `release` and `maxHold` are effective only in Peak mode. Slow, Medium and Fast release at
   12, 24 and 48 dB/s for the bar. Decay lines hold for one second and then accelerate
-  independently of the bar, approaching 11.1 dB/s until they meet the current level.
+  independently of the bar, approaching 18 dB/s until they meet the current level.
 
 - Peak and RMS use `levelRangeDbfs`; Momentary and Short-term use `loudnessRangeLufs`. Both are
   always returned.

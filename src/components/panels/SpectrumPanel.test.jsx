@@ -528,7 +528,7 @@ describe("SpectrumPanel", () => {
       expect(screen.getByText(b + " -28.1").style.color).toBe("var(--ui-spectrum-secondary)");
       expect(row().lastChild.textContent).toBe(" dB");
       rerender(view(-45, 1890));
-      expect(row().textContent).toContain(a + " -30.8");
+      expect(row().textContent).toContain(a + " -34.6");
       rerender(view(-200, 22000));
       expect(row().textContent).toBe("Decay: - / " + b + " -28.1 dB");
       rerender(view(-32, 22040, "off"));
