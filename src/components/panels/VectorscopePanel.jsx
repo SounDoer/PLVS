@@ -176,7 +176,12 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
                       snapshotPairs={isSnapshot ? snapResolved?.pairs : null}
                       snapshotMaxHold={isSnapshot ? snapResolved?.maxHold : null}
                       initialMaxHold={!isSnapshot ? liveVectorscopeResult?.initialMaxHold : null}
-                      maxHoldEnabled={normalizedPanelControls.vectorscopePolarLevelMaxHold}
+                      maxHoldEnabled={
+                        normalizedPanelControls.vectorscopePolarLevelPeakHold !== "off"
+                      }
+                      peakHoldDecay={
+                        normalizedPanelControls.vectorscopePolarLevelPeakHold === "decay"
+                      }
                       maxHoldResetKey={maxHoldResetKey}
                       persistenceMs={normalizedPanelControls.vectorscopePolarSamplePersistenceMs}
                       resetEpoch={vectorscopeResetEpoch}

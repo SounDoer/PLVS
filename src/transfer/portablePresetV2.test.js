@@ -5,11 +5,8 @@ import { normalizeDockModuleControls } from "../dock/dockModuleControls.js";
 import { DEFAULT_WORKSPACE_STATE } from "../workspace/constants.js";
 import { buildPack, parseClipboardItem, parsePack, parseSharedPackText } from "./packShape.js";
 import { planPackImport } from "./mergeIntoLibrary.js";
-import {
-  migratePeakHoldControls,
-  readPresetPackV2,
-  writePresetPackV2,
-} from "./portablePresetV2.js";
+const readPresetPackV2 = (raw) => parsePack(raw, "presets");
+const writePresetPackV2 = (items, options = {}) => buildPack("presets", items, options);
 
 const downloads = [
   "dialogue-delivery-review-v1",
@@ -50,7 +47,7 @@ function candidate() {
   return writePresetPackV2(readPresetPackV2(buildPack("presets", [stored()])).items);
 }
 
-describe("staged Preset format 2", () => {
+describe("Portable Preset format 2", () => {
   it.each(downloads)(
     "keeps %s intact through file, paste, migration and duplicate review",
     (name) => {
@@ -76,11 +73,41 @@ describe("staged Preset format 2", () => {
     }
   );
 
-  it("keeps the shipping writer on format 1 and the pack envelope at 2", () => {
+  it("compares pre-upgrade Library rows without rewriting them or hiding other differences", () => {
+    const raw = JSON.parse(
+      readFileSync("sharesets/catalogue/artifacts/stereo-field-check-v1.plvspreset", "utf8")
+    );
+    const parsed = readPresetPackV2(raw);
+    const existingItems = structuredClone(parsed.items);
+    for (const controls of Object.values(existingItems[0].panelControlsById)) {
+      controls.spectrumMaxMode = controls.spectrumPeakHold;
+      delete controls.spectrumPeakHold;
+      controls.stereoMapHold = controls.stereoMapPeakHold === "hold";
+      delete controls.stereoMapPeakHold;
+      controls.vectorscopePolarLevelMaxHold = controls.vectorscopePolarLevelPeakHold === "hold";
+      delete controls.vectorscopePolarLevelPeakHold;
+    }
+    const original = structuredClone(existingItems);
+    const review = () =>
+      planPackImport("presets", parsed, {
+        existingItems,
+        existingProfiles: parsed.loudnessProfiles,
+      }).itemPlan[0].disposition;
+    expect(review()).toBe("skipped");
+    expect(existingItems).toEqual(original);
+    Object.values(existingItems[0].panelControlsById)[0].stereoMapHold = true;
+    expect(review()).toBe("duplicated");
+    raw.items[0].workspace.panels.find((p) => p.moduleId === "vectorscope").controls.maxHold =
+      "hold";
+    expect(() => readPresetPackV2(raw)).toThrow();
+  });
+  it("writes item format 2 and the pack envelope at 2", () => {
     const pack = buildPack("presets", [stored()]);
     expect(pack.version).toBe(2);
-    expect(pack.items[0].formatVersion).toBe(1);
-    expect(() => parsePack(candidate(), "presets")).toThrow(/newer version/);
+    expect(pack.items[0].formatVersion).toBe(2);
+    expect(parseClipboardItem(JSON.stringify(pack))).toEqual(
+      parseSharedPackText(JSON.stringify(pack))
+    );
   });
 
   it.each(["off", "decay", "hold"])("round trips %s in both surfaces by panel key", (mode) => {
@@ -114,7 +141,17 @@ describe("staged Preset format 2", () => {
     const pack = buildPack("presets", presets, { loudnessProfiles: [profile] });
     const before = readPresetPackV2(pack);
     const upgraded = writePresetPackV2(before.items, { loudnessProfiles: before.loudnessProfiles });
-    pack.items[1] = upgraded.items[1];
+    pack.items[0].formatVersion = 1;
+    for (const panel of pack.items[0].workspace.panels) {
+      if (panel.moduleId === "spectrum") {
+        panel.controls.maxMode = panel.controls.peakHold;
+        delete panel.controls.peakHold;
+      }
+      if (panel.moduleId === "vectorscope") {
+        panel.controls.maxHold = true;
+        delete panel.controls.peakHold;
+      }
+    }
     expect(readPresetPackV2(pack)).toEqual(before);
     expect(readPresetPackV2(upgraded)).toEqual(before);
     upgraded.dependencies = [];
@@ -155,6 +192,7 @@ describe("staged Preset format 2", () => {
 
   it("rejects format 2 fields in format 1 and mixed names in format 2", () => {
     const old = buildPack("presets", [stored()]);
+    old.items[0].formatVersion = 1;
     old.items[0].dock.panels[2].controls = { peakHold: "hold" };
     expect(() => readPresetPackV2(old)).toThrow();
     const next = candidate();
@@ -207,10 +245,10 @@ describe("historical local control precedence", () => {
     [{ spectrumMaxMode: "off", spectrumPeakHold: true }, "off"],
     [{ spectrumMaxMode: "decay", spectrumPeakHold: "hold" }, "hold"],
   ])("migrates %j", (raw, mode) => {
-    expect(migratePeakHoldControls(normalizePanelControls(raw), raw).spectrumPeakHold).toBe(mode);
+    expect(normalizePanelControls(raw).spectrumPeakHold).toBe(mode);
   });
   it("preserves explicit false and historical short Dock names", () => {
-    const local = (raw) => migratePeakHoldControls(normalizePanelControls(raw), raw);
+    const local = (raw) => normalizePanelControls(raw);
     expect(local({ vectorscopePolarLevelPeakHold: true }).vectorscopePolarLevelPeakHold).toBe(
       "hold"
     );
@@ -219,18 +257,13 @@ describe("historical local control precedence", () => {
         .vectorscopePolarLevelPeakHold
     ).toBe("off");
     expect(local({ stereoMapHold: true }).stereoMapPeakHold).toBe("hold");
+    expect(normalizeDockModuleControls("spectrum", { peakHold: true }).spectrumPeakHold).toBe(
+      "decay"
+    );
     expect(
-      migratePeakHoldControls(normalizeDockModuleControls("spectrum", { peakHold: true }))
-        .spectrumPeakHold
-    ).toBe("decay");
-    expect(
-      migratePeakHoldControls(
-        normalizeDockModuleControls("correlation", { polarLevelPeakHold: true })
-      ).vectorscopePolarLevelPeakHold
+      normalizeDockModuleControls("correlation", { polarLevelPeakHold: true })
+        .vectorscopePolarLevelPeakHold
     ).toBe("hold");
-    expect(
-      migratePeakHoldControls(normalizeDockModuleControls("stereoMap", { hold: true }))
-        .stereoMapPeakHold
-    ).toBe("hold");
+    expect(normalizeDockModuleControls("stereoMap", { hold: true }).stereoMapPeakHold).toBe("hold");
   });
 });

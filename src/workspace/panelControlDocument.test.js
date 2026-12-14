@@ -41,13 +41,13 @@ describe("readPublicPanelControls", () => {
         vectorscopePair: { x: 2, y: 5 },
         vectorscopeMode: "polarLevel",
         vectorscopePolarSamplePersistenceMs: 650,
-        vectorscopePolarLevelMaxHold: true,
+        vectorscopePolarLevelPeakHold: "hold",
       })
     ).toEqual({
       channelPair: { x: 2, y: 5 },
       mode: "polarLevel",
       persistenceMs: 650,
-      maxHold: true,
+      peakHold: "hold",
     });
   });
 
@@ -56,7 +56,7 @@ describe("readPublicPanelControls", () => {
       readPublicPanelControls("spectrum", {
         spectrumChannel: { type: "single", ch: 3 },
         spectrumView: "lr",
-        spectrumMaxMode: "hold",
+        spectrumPeakHold: "hold",
         spectrumPeakLabels: true,
         spectrumSpeedPercent: 70,
         spectrumTiltDbPerOctave: 4.5,
@@ -67,7 +67,7 @@ describe("readPublicPanelControls", () => {
     ).toEqual({
       channel: { type: "single", ch: 3 },
       view: "lr",
-      maxMode: "hold",
+      peakHold: "hold",
       peakLabels: true,
       speedPercent: 70,
       tiltDbPerOctave: 4.5,
@@ -113,7 +113,7 @@ describe("readPublicPanelControls", () => {
       readPublicPanelControls("stereo-map", {
         stereoMapMode: "msRatioDb",
         stereoMapPair: { x: 1, y: 4 },
-        stereoMapHold: true,
+        stereoMapPeakHold: "hold",
         stereoMapSpeedPercent: 80,
         stereoMapEnergyFadePercent: 65,
         stereoMapColorBlendPercent: 35,
@@ -125,7 +125,7 @@ describe("readPublicPanelControls", () => {
     ).toEqual({
       mode: "msRatioDb",
       channelPair: { x: 1, y: 4 },
-      maxHold: true,
+      peakHold: "hold",
       speedPercent: 80,
       energyFadePercent: 65,
       colorBlendPercent: 35,

@@ -2301,7 +2301,7 @@
       "family": "measurement",
       "path": ["measurement", "reset-hold"],
       "usage": "plvs-cli measurement reset-hold --panel-id <id> --expected-revision <n> --json",
-      "summary": "Clear a panel's Max Hold or Level Meter Peak Hold.",
+      "summary": "Clear Peak Hold in one Spectrum, Stereo Map, Polar Level or Level Meter panel.",
       "execution": "runningApp",
       "operation": "action",
       "wireMethod": "measurement.resetHold",

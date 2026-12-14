@@ -1,3 +1,5 @@
+import { normalizeDockControlsByPanelId } from "../dock/dockModuleControls.js";
+import { currentPresetControls } from "./portablePresetV2.js";
 import {
   normalizePanelPresentation,
   validatePanelPresentationPatch,
@@ -22,7 +24,7 @@ import { normalizePinnedPanelsById } from "../workspace/reducer.js";
 import { normalizePortableItemId, packIssue, prefixPackIssues } from "./packV2.js";
 
 export const PORTABLE_PRESET_KIND = "plvs-preset";
-export const PORTABLE_PRESET_FORMAT_VERSION = 1;
+export const PORTABLE_PRESET_FORMAT_VERSION = 2;
 export const PORTABLE_PRESET_SEMANTICS_VERSION = 1;
 export const MAX_PORTABLE_PRESET_NAME_LENGTH = 64;
 export const MAX_PORTABLE_PANEL_TITLE_LENGTH = 128;
@@ -167,6 +169,21 @@ export class PortablePresetError extends Error {
   }
 }
 
+// Equal explicit sizes and flexible sizes otherwise both export without weights. On re-import
+// they produce different stored trees and an unnecessary copy in the Library.
+function preserveEqualWeights(layout, tree) {
+  if (layout?.type !== "split" || tree?.type !== "split") return;
+  const sizes = tree.sizes;
+  if (
+    !layout.weights &&
+    sizes?.length === layout.children.length &&
+    sizes.every((size) => Number.isFinite(size) && size > 0 && size === sizes[0])
+  ) {
+    layout.weights = [...sizes];
+  }
+  layout.children.forEach((child, index) => preserveEqualWeights(child, tree.children[index]));
+}
+
 function portableLayout(node, idToKey) {
   if (!node) return null;
   if (node.type === "panel") return { type: "panel", key: idToKey.get(node.panelId) };
@@ -278,13 +295,15 @@ export function presetToPortable(raw, { loudnessProfiles = [] } = {}) {
       }
     : { enabled: false };
 
+  const layout = portableLayout(snapshot.workspace.layout, idToKey);
+  preserveEqualWeights(layout, raw.tree);
   return validatePortablePreset({
     kind: PORTABLE_PRESET_KIND,
     formatVersion: PORTABLE_PRESET_FORMAT_VERSION,
     semanticsVersion: PORTABLE_PRESET_SEMANTICS_VERSION,
     name: snapshot.name,
     workspace: {
-      layout: portableLayout(snapshot.workspace.layout, idToKey),
+      layout,
       panels,
     },
     presentation: {
@@ -639,7 +658,7 @@ function compilePresentation(raw, issues) {
 /**
  * @param {boolean} hasLoudnessReference
  */
-function compileDock(raw, hasLoudnessReference, issues) {
+function compileDock(raw, hasLoudnessReference, issues, legacy) {
   const path = "$.dock";
   if (!isPlainObject(raw) || typeof raw.enabled !== "boolean") {
     issues.push(packIssue("invalidDock", path, "dock must be a discriminated object."));
@@ -706,7 +725,7 @@ function compileDock(raw, hasLoudnessReference, issues) {
         moduleId: panel.moduleId,
         ...(panel.title ? { customTitle: panel.title } : {}),
         width: panel.preferredWidthCssPx,
-        controls: dockControlsForImport(panel.moduleId, panel.controls),
+        controls: legacy ? dockControlsForImport(panel.moduleId, panel.controls) : panel.controls,
       };
     }),
   };
@@ -726,7 +745,10 @@ function compileDock(raw, hasLoudnessReference, issues) {
     panelsById: planned.dock.panelsById,
     panelOrder: planned.dock.panelOrder,
     panelSizesById: planned.dock.panelSizesById,
-    controlsByPanelId: planned.dock.controlsByPanelId,
+    controlsByPanelId: normalizeDockControlsByPanelId(
+      planned.dock.panelsById,
+      planned.dock.controlsByPanelId
+    ),
   };
 }
 
@@ -736,18 +758,19 @@ function compilePortablePreset(raw, { resolveDependencyId = (id) => id } = {}) {
       packIssue("invalidDocument", "$", "A portable Preset must be a plain object."),
     ]);
   }
-  raw = migrateLegacyDockContent(migrateLegacyStatsMetricIds(raw));
+  const legacy = raw.formatVersion === 1;
+  if (legacy) raw = migrateLegacyDockContent(migrateLegacyStatsMetricIds(raw));
   const issues = [];
   collectUnknownFields(raw, TOP_FIELDS, "$", issues);
   if (raw.kind !== PORTABLE_PRESET_KIND) {
     issues.push(packIssue("invalidKind", "$.kind", `kind must be ${PORTABLE_PRESET_KIND}.`));
   }
-  if (raw.formatVersion !== PORTABLE_PRESET_FORMAT_VERSION) {
+  if (!legacy && raw.formatVersion !== PORTABLE_PRESET_FORMAT_VERSION) {
     issues.push(
       packIssue(
         "unsupportedFormatVersion",
         "$.formatVersion",
-        `formatVersion must be ${PORTABLE_PRESET_FORMAT_VERSION}.`,
+        `formatVersion must be 1 or ${PORTABLE_PRESET_FORMAT_VERSION}.`,
         {
           newer:
             Number.isSafeInteger(raw.formatVersion) &&
@@ -802,14 +825,15 @@ function compilePortablePreset(raw, { resolveDependencyId = (id) => id } = {}) {
   }
 
   const hasLoudnessReference = dependencyId !== null;
-  const workspace = compileWorkspace(raw.workspace, hasLoudnessReference, issues);
+  const current = legacy ? currentPresetControls(raw, issues) : raw;
+  const workspace = compileWorkspace(current.workspace, hasLoudnessReference, issues);
   const presentation = compilePresentation(raw.presentation, issues);
-  const dock = compileDock(raw.dock, hasLoudnessReference, issues);
+  const dock = compileDock(current.dock, hasLoudnessReference, issues, legacy);
   if (issues.length > 0) throw new PortablePresetError(issues);
 
   const canonical = {
     kind: PORTABLE_PRESET_KIND,
-    formatVersion: PORTABLE_PRESET_FORMAT_VERSION,
+    formatVersion: raw.formatVersion,
     semanticsVersion: PORTABLE_PRESET_SEMANTICS_VERSION,
     name: raw.name.trim(),
     workspace: structuredClone(raw.workspace),
@@ -835,7 +859,7 @@ function compilePortablePreset(raw, { resolveDependencyId = (id) => id } = {}) {
 }
 
 /**
- * Strictly validates and canonicalizes an id-free Portable Preset V1 document.
+ * Strictly validates and canonicalizes an id-free Portable Preset document in its original format.
  */
 export function validatePortablePreset(raw) {
   return compilePortablePreset(raw).canonical;

@@ -28,7 +28,7 @@ describe("normalizeDockControlsByModuleId", () => {
       spectrumSpeedPercent: DEFAULT_PANEL_CONTROLS.spectrumSpeedPercent,
       spectrumOctaveSmoothing: DEFAULT_PANEL_CONTROLS.spectrumOctaveSmoothing,
       spectrumTiltDbPerOctave: DEFAULT_PANEL_CONTROLS.spectrumTiltDbPerOctave,
-      spectrumMaxMode: DEFAULT_PANEL_CONTROLS.spectrumMaxMode,
+      spectrumPeakHold: DEFAULT_PANEL_CONTROLS.spectrumPeakHold,
       spectrumXMinFreq: DEFAULT_PANEL_CONTROLS.spectrumXMinFreq,
       spectrumXMaxFreq: DEFAULT_PANEL_CONTROLS.spectrumXMaxFreq,
       spectrumYMinDb: DEFAULT_PANEL_CONTROLS.spectrumYMinDb,
@@ -39,7 +39,7 @@ describe("normalizeDockControlsByModuleId", () => {
       vectorscopeMode: DEFAULT_PANEL_CONTROLS.vectorscopeMode,
       vectorscopePolarSamplePersistenceMs:
         DEFAULT_PANEL_CONTROLS.vectorscopePolarSamplePersistenceMs,
-      vectorscopePolarLevelMaxHold: DEFAULT_PANEL_CONTROLS.vectorscopePolarLevelMaxHold,
+      vectorscopePolarLevelPeakHold: DEFAULT_PANEL_CONTROLS.vectorscopePolarLevelPeakHold,
     });
     expect(controls.spectrogram).toMatchObject({
       spectrumChannel: DEFAULT_PANEL_CONTROLS.spectrumChannel,
@@ -115,7 +115,7 @@ describe("normalizeDockControlsByModuleId", () => {
       spectrumSpeedPercent: 100,
       spectrumOctaveSmoothing: "1/6",
       spectrumTiltDbPerOctave: 0,
-      spectrumMaxMode: "decay",
+      spectrumPeakHold: "decay",
       spectrumXMinFreq: 20,
       spectrumXMaxFreq: 20000,
       // A stored range narrower than the control's minimum span is opened up around the bound the
@@ -157,7 +157,7 @@ describe("normalizeDockControlsByModuleId", () => {
     expect(controls).toMatchObject({
       spectrumSpeedPercent: 72,
       spectrumOctaveSmoothing: "off",
-      spectrumMaxMode: "decay",
+      spectrumPeakHold: "decay",
     });
     expect(controls).not.toHaveProperty("smoothingPercent");
     expect(controls).not.toHaveProperty("peakHold");
@@ -248,20 +248,20 @@ describe("normalizeDockModuleControls", () => {
         vectorscopePair: { x: 2, y: 3 },
         vectorscopeMode: "polarLevel",
         vectorscopePolarSamplePersistenceMs: 650,
-        vectorscopePolarLevelMaxHold: true,
+        vectorscopePolarLevelPeakHold: "hold",
       })
     ).toEqual({
       vectorscopePair: { x: 2, y: 3 },
       vectorscopeMode: "polarLevel",
       vectorscopePolarSamplePersistenceMs: 650,
-      vectorscopePolarLevelMaxHold: true,
+      vectorscopePolarLevelPeakHold: "hold",
     });
     expect(
       normalizeDockModuleControls("correlation", {
         vectorscopeMode: "unknown",
-        vectorscopePolarLevelMaxHold: "yes",
+        vectorscopePolarLevelPeakHold: "yes",
       })
-    ).toMatchObject({ vectorscopeMode: "lissajous", vectorscopePolarLevelMaxHold: false });
+    ).toMatchObject({ vectorscopeMode: "lissajous", vectorscopePolarLevelPeakHold: "off" });
   });
 
   it("reads the legacy polarLevelPeakHold key as a fallback", () => {
@@ -270,14 +270,14 @@ describe("normalizeDockModuleControls", () => {
         vectorscopeMode: "polarLevel",
         polarLevelPeakHold: true,
       })
-    ).toMatchObject({ vectorscopePolarLevelMaxHold: true });
+    ).toMatchObject({ vectorscopePolarLevelPeakHold: "hold" });
   });
 
   it("carries the Max mode in the Dock Spectrum subset", () => {
     expect(
-      normalizeDockModuleControls("spectrum", { spectrumMaxMode: "hold" }).spectrumMaxMode
+      normalizeDockModuleControls("spectrum", { spectrumPeakHold: "hold" }).spectrumPeakHold
     ).toBe("hold");
-    expect(normalizeDockModuleControls("spectrum", {}).spectrumMaxMode).toBe("off");
+    expect(normalizeDockModuleControls("spectrum", {}).spectrumPeakHold).toBe("off");
   });
 
   it("returns null for modules without controls", () => {
@@ -319,7 +319,7 @@ describe("normalizeDockModuleControls", () => {
     expect(normalizeDockModuleControls("stereoMap", {})).toEqual({
       stereoMapPair: { x: 0, y: 1 },
       stereoMapMode: "position",
-      stereoMapHold: false,
+      stereoMapPeakHold: "off",
       stereoMapGrid: false,
       stereoMapSpeedPercent: 50,
       stereoMapEnergyFadePercent: 75,
@@ -336,7 +336,7 @@ describe("normalizeDockModuleControls", () => {
       normalizeDockModuleControls("stereoMap", {
         stereoMapPair: { x: 2, y: 3 },
         stereoMapMode: "correlation",
-        stereoMapHold: true,
+        stereoMapPeakHold: "hold",
         stereoMapGrid: true,
         stereoMapSpeedPercent: 80,
         stereoMapEnergyFadePercent: 62,
@@ -352,7 +352,7 @@ describe("normalizeDockModuleControls", () => {
       linkFrequencyViewport: true,
       stereoMapPair: { x: 2, y: 3 },
       stereoMapMode: "correlation",
-      stereoMapHold: true,
+      stereoMapPeakHold: "hold",
       stereoMapGrid: true,
       stereoMapSpeedPercent: 80,
       stereoMapEnergyFadePercent: 62,

@@ -137,8 +137,8 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
   // What this panel analyses: the requested channels, or the fallback while the source lacks them.
   const effectivePanelControls = useEffectiveChannelControls("spectrum", panelControls);
   const [holdSmoothingActive, setHoldSmoothingActive] = useState(false);
-  const spectrumMaxMode = normalizedPanelControls.spectrumMaxMode;
-  const maxHoldEnabled = spectrumMaxMode === "hold";
+  const spectrumPeakHold = normalizedPanelControls.spectrumPeakHold;
+  const maxHoldEnabled = spectrumPeakHold === "hold";
   const spectrumPeakLabels = normalizedPanelControls.spectrumPeakLabels;
   // Two overlaid curves name their channel in the hover readout; colour alone is not a label.
   const effectiveSpectrumChannel = normalizePanelControls(effectivePanelControls).spectrumChannel;
@@ -366,10 +366,8 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
 
   // Live only: in a snapshot the fill is reconstructed from history, so there is nothing here to
   // clear.
-  const { clearMaxHold: clearMaxHoldOnClick, holdSlow: canHoldSlow } = spectrumGestureAvailability(
-    normalizedPanelControls,
-    isSnapshot
-  );
+  const { clearPeakHold: clearPeakHoldOnClick, holdSlow: canHoldSlow } =
+    spectrumGestureAvailability(normalizedPanelControls, isSnapshot);
   const onMaxHoldClearClick = useCallback((event) => {
     // The chart's own click captures a snapshot; this click is not that one.
     event.stopPropagation();
@@ -458,7 +456,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
           stop: () => releaseHoldSmoothing(),
         }
       : null,
-    clearMaxHold: clearMaxHoldOnClick ? () => setMaxHoldClearKey((key) => key + 1) : null,
+    clearPeakHold: clearPeakHoldOnClick ? () => setMaxHoldClearKey((key) => key + 1) : null,
   });
   const scheduleHoldSmoothing = useCallback(
     (e) => {
@@ -740,8 +738,8 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
       centers: panelSpectrumData?.bands?.map((band) => band.fCenter) ?? null,
       curveDb: panelSpectrumData?.dbList ?? null,
       curveDbB: panelSpectrumData?.dbListB?.length ? panelSpectrumData.dbListB : null,
-      maxDb: spectrumMaxMode === "off" ? null : (readoutMaxDb ?? null),
-      maxDbB: spectrumMaxMode === "off" ? null : (readoutMaxDbB ?? null),
+      maxDb: spectrumPeakHold === "off" ? null : (readoutMaxDb ?? null),
+      maxDbB: spectrumPeakHold === "off" ? null : (readoutMaxDbB ?? null),
       display: {
         channel: { ...effectiveSpectrumChannel },
         view:
@@ -761,7 +759,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
         tiltDbPerOctave,
         speedPercent: normalizedPanelControls.spectrumSpeedPercent,
         octaveSmoothing: normalizedPanelControls.spectrumOctaveSmoothing,
-        maxMode: spectrumMaxMode,
+        peakHold: spectrumPeakHold,
         slowTrace: holdSmoothingActive && !isSnapshot,
         frequencyRangeHz: [spectrumRange.minHz, spectrumRange.maxHz],
         levelRangeDb: [spectrumRange.yMinDb, spectrumRange.yMaxDb],
@@ -792,12 +790,12 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
       peakB: buildSpectrumContour(panelSpectrumCenters, panelSpectrumPeakDbB, spectrumRange),
       maxHold: maxHoldEnabled
         ? buildSpectrumContour(panelSpectrumCenters, maxHoldDb ?? [], spectrumRange, {
-            includeHitEdge: clearMaxHoldOnClick,
+            includeHitEdge: clearPeakHoldOnClick,
           })
         : null,
       maxHoldB: maxHoldEnabled
         ? buildSpectrumContour(panelSpectrumCenters, maxHoldDbB ?? [], spectrumRange, {
-            includeHitEdge: clearMaxHoldOnClick,
+            includeHitEdge: clearPeakHoldOnClick,
           })
         : null,
     };
@@ -808,7 +806,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
     panelSpectrumData,
     panelSpectrumPeakDb,
     panelSpectrumPeakDbB,
-    clearMaxHoldOnClick,
+    clearPeakHoldOnClick,
     maxHoldEnabled,
     maxHoldDb,
     maxHoldDbB,
@@ -827,14 +825,14 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
   const secondaryInk =
     selectedOffset >= 0 ? "var(--ui-spectrum-secondary-snap)" : "var(--ui-spectrum-secondary)";
   const primaryPeakFill =
-    spectrumMaxMode !== "off"
+    spectrumPeakHold !== "off"
       ? spectrumPeakFill(maxHoldEnabled ? displayPaths.maxHold : displayPaths.peak, primaryInk)
       : null;
   const primaryFill =
     primaryPeakFill ??
     (displayPanelSpectrumPath ? { d: buildSpectrumAreaPath(displayPanelSpectrumPath) } : null);
   const secondaryFill =
-    spectrumMaxMode !== "off"
+    spectrumPeakHold !== "off"
       ? spectrumPeakFill(maxHoldEnabled ? displayPaths.maxHoldB : displayPaths.peakB, secondaryInk)
       : null;
   const canCaptureCurrentSnapshot = historyChartInteractive && totalSamples > 0;

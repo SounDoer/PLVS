@@ -74,14 +74,14 @@ describe("Multichannel Monitoring Preset", () => {
     expect(byModule.spectrum).toMatchObject({
       spectrumChannel: { type: "pair", x: 0, y: 1 },
       spectrumView: "combined",
-      spectrumMaxMode: "decay",
+      spectrumPeakHold: "decay",
       spectrumPeakLabels: true,
       spectrumGrid: false,
     });
     expect(byModule.vectorscope).toMatchObject({
       vectorscopePair: { x: 0, y: 1 },
       vectorscopeMode: "lissajous",
-      vectorscopePolarLevelMaxHold: false,
+      vectorscopePolarLevelPeakHold: "off",
     });
   });
 });

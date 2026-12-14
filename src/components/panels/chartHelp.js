@@ -74,8 +74,8 @@ function resolveSpectrumHelp(controls, { isSnapshot = false } = {}) {
       ...inspect.items,
       ...(available.holdSlow ? [item("hold-slow", "left-hold", "Slow Trace")] : []),
       ...capture,
-      ...(available.clearMaxHold
-        ? [item("clear-max-hold", "left-click", "Clear Max Hold", "Held Line")]
+      ...(available.clearPeakHold
+        ? [item("clear-peak-hold", "left-click", "Clear Peak Hold", "Held Line")]
         : []),
     ]),
     group("Viewport", [
@@ -135,7 +135,7 @@ function resolveLevelMeterHelp(controls, { isSnapshot = false } = {}) {
       ? [
           group("Peak Hold", [
             item(
-              "clear-max-hold",
+              "clear-peak-hold",
               "left-click",
               "Clear Peak Hold",
               controls.levelMeterReadoutByMode.peak === "peakHold"
@@ -156,13 +156,13 @@ function resolveVectorscopeHelp(controls, { isSnapshot = false } = {}) {
   if (available.holdSlow) {
     return [group("Persistence", [item("hold-slow", "left-hold", "Slow Trace Decay")])];
   }
-  if (available.resetMaxHold) {
-    return [group("Max Hold", [item("reset-max-hold", "left-click", "Reset Max Hold", "Plot")])];
+  if (available.resetPeakHold) {
+    return [group("Peak Hold", [item("reset-peak-hold", "left-click", "Clear Peak Hold", "Plot")])];
   }
   return [];
 }
 
-function resolveStereoMapHelp(controls) {
+function resolveStereoMapHelp(controls, { isSnapshot = false } = {}) {
   const hasLevelAxis =
     controls.stereoMapMode === STEREO_MAP_MODES.MONO_LOSS_DB ||
     controls.stereoMapMode === STEREO_MAP_MODES.MS_RATIO_DB;
@@ -174,6 +174,13 @@ function resolveStereoMapHelp(controls) {
       item("pan-frequency", "left-drag", "Pan Frequency", "", ["Ctrl"]),
     ]),
     group("Axes", [...frequencyAxes, ...(hasLevelAxis ? levelAxes : []), resetAxes]),
+    ...(!isSnapshot && controls.stereoMapPeakHold !== "off"
+      ? [
+          group("Peak Hold", [
+            item("clear-peak-hold", "left-click", "Clear Peak Hold", "Held Line"),
+          ]),
+        ]
+      : []),
   ];
 }
 

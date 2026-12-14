@@ -32,8 +32,8 @@ export const CHART_GESTURE_REPRODUCTION = Object.freeze({
   rotate: "panel.update",
   height: "panel.update",
   "reset-viewpoint": "panel.update",
-  "clear-max-hold": "measurement.resetHold",
-  "reset-max-hold": "measurement.resetHold",
+  "clear-peak-hold": "measurement.resetHold",
+  "reset-peak-hold": "measurement.resetHold",
   "reset-tp-max": "measurement.resetTruePeakMax",
   "hold-slow": "panel.holdSlow",
 });

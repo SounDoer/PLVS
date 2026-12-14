@@ -435,10 +435,11 @@ If a Preset selects a custom Loudness Profile, the file bundles that Profile as 
 keeps the reference attached when both are imported. Import adds the content to the Library but
 does not apply it. When you later apply the Preset, PLVS adapts optional Dock, reserved-space,
 Glass, display-size, and channel choices to the current machine without rewriting the saved Library
-item. Older Preset pack files remain importable. Module settings left at their defaults are not
-written into the file, so an earlier PLVS version can still import it unless the Preset changes a
-setting that version does not have. If a Preset uses a newer file format, PLVS asks you to
-update before importing it. The failed import leaves your Library unchanged.
+item. Older Preset packs remain importable. PLVS converts their Peak Hold choices on import.
+New exports use Preset format 2, even when you re-export an unchanged Preset. Keep the original
+file for recipients using older versions of PLVS. An older app may report invalid content when it
+receives format 2. Update the receiving app before trying again. If this version encounters a newer
+format, it asks you to update and leaves the Library unchanged.
 
 Before a shared file is added, the import review lists each Item as **Add**, **Already in your
 library**, or **Import as a copy**, shows bundled Loudness Profile dependencies, and calls out safe

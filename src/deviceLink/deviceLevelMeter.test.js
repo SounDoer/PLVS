@@ -128,7 +128,7 @@ it("uses only active Peak Hold samples for the P4 numbers and Readout marker", (
       displayAudio: {},
       panelControls: {
         levelMeterMode: "peak",
-        levelMeterPeakHold: "3s",
+        levelMeterPeakHold: "decay",
         levelMeterReadoutByMode: { peak: "peakHold" },
         levelMeterAxisMarkerByMode: { peak: "readout" },
       },
@@ -156,7 +156,7 @@ it("limits held channels and the Readout marker while retaining all-channel TP M
       displayAudio: { tpMax: -0.1 },
       panelControls: {
         levelMeterMode: "peak",
-        levelMeterPeakHold: "infinite",
+        levelMeterPeakHold: "hold",
         levelMeterReadoutByMode: { peak: "peakHold" },
         levelMeterAxisMarkerByMode: { peak: marker },
       },

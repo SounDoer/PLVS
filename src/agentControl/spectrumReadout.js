@@ -161,7 +161,7 @@ export function buildSpectrumReadout({
   const centers = Array.isArray(readout?.centers) ? readout.centers : [];
   const curve = Array.isArray(readout?.curveDb) ? readout.curveDb : [];
   const twoCurves = Array.isArray(readout?.curveDbB) && readout.curveDbB.length === curve.length;
-  const maxMode = readout?.display?.maxMode ?? "off";
+  const peakHold = readout?.display?.peakHold ?? "off";
   const hasCurve = centers.length > 0 && curve.length === centers.length;
 
   const liveFrame = readout?.displaySource !== "snapshot" && readout?.displaySource !== "file";
@@ -206,7 +206,7 @@ export function buildSpectrumReadout({
       curves.forEach(({ id, db, max }) => {
         const suffix = id === "primary" ? "" : "B";
         row[`db${suffix}`] = levelOrNull(powerMeanDb(db, band.start, band.end));
-        if (maxMode !== "off") {
+        if (peakHold !== "off") {
           row[`maxDb${suffix}`] =
             Array.isArray(max) && max.length === centers.length
               ? levelOrNull(powerMeanDb(max, band.start, band.end))

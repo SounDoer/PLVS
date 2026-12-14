@@ -78,7 +78,7 @@ function messages() {
       axes: revision !== 2,
     });
 
-  const spectrum = { spectrumMaxMode: "off" };
+  const spectrum = { spectrumPeakHold: "off" };
   const stereoMap = { stereoMapMode: "position" };
   const vectorscope = { vectorscopeMode: "lissajous", vectorscopePair: { x: 0, y: 1 } };
   const bands = Array.from({ length: 8 }, (_, i) => ({ fCenter: 20 * 1000 ** (i / 7) }));

@@ -1,10 +1,12 @@
+import { liveStereoPeaks } from "../../math/peakHold.js";
+import { usePanelGestures } from "../../uiNavigation/usePanelGestures.js";
 import { ChartHoverHud } from "./ChartHoverHud.jsx";
 import { chartChannelName } from "../../lib/chartChannelName.js";
 import { resolveColors, segmentColor } from "../../lib/stereoMapColors.js";
 import { selectStereoMapCanvasColors } from "../../theme/themeCanvasSelectors.js";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
 import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   useFrameData,
   useHistoryData,
@@ -126,7 +128,8 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
     [panelControls]
   );
   const mode = normalizedPanelControls.stereoMapMode;
-  const holdVisible = normalizedPanelControls.stereoMapHold;
+  const peakHold = normalizedPanelControls.stereoMapPeakHold;
+  const holdVisible = peakHold !== "off";
   // What this panel analyses: the requested pair, or the fallback while the source lacks it.
   const effectivePanelControls = useEffectiveChannelControls("stereo-map", panelControls);
   const stereoMapKey = stereoMapRequestKeyFromControls(effectivePanelControls);
@@ -242,7 +245,12 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
   const gridVisible = normalizedPanelControls.stereoMapGrid;
 
   const snapResolved = isSnapshot
-    ? resolveStereoMapSnapshotForKey?.(stereoMapKey, mode, range, { withHold: holdVisible })
+    ? resolveStereoMapSnapshotForKey?.(
+        stereoMapKey,
+        mode,
+        range,
+        peakHold === "decay" ? { decay: true } : { withHold: holdVisible }
+      )
     : null;
   const snapshotMissing = snapResolved?.missing === true;
   const liveRow = isSnapshot ? null : displayAudio?.stereoMapResultsByKey?.[stereoMapKey];
@@ -256,6 +264,16 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
   const liveHistory = isSnapshot ? null : getStereoMapHistoryForKey?.(stereoMapKey);
   const liveHistoryVersion = liveHistory?.version ?? 0;
 
+  const peakRef = useRef(null);
+  const [reset, setReset] = useState(0);
+  const clearHeld =
+    !isSnapshot && holdVisible
+      ? () => {
+          peakRef.current = null;
+          setReset((n) => n + 1);
+        }
+      : null;
+  usePanelGestures({ clearPeakHold: clearHeld });
   let bandCentersHz = [];
   let points = [];
   let holdValues = null;
@@ -266,14 +284,17 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
     }
     holdValues = snapResolved?.hold ?? null;
   } else {
-    // Live Hold accumulates once per Analysis Key, in the packed mode-history slab this key's
-    // FrameIntake instance already owns (see StereoMapModeHistorySlab#liveHoldValues) — the same
-    // object every Workspace/Dock instance on this key reads via getStereoMapHistoryForKey. Reading
-    // from it here, rather than accumulating a private copy, is what makes two panels (or a panel
-    // and a future Dock module) on the same key agree on Hold. Global Clear replaces the whole
-    // per-key Map in FrameIntake, so the next live tick hands back a brand-new, empty slab with no
-    // extra bookkeeping needed on this end.
-    holdValues = liveHistory?.liveHoldValues()?.[mode] ?? null;
+    peakRef.current = liveStereoPeaks(
+      peakRef.current,
+      liveHistory,
+      stereoMapKey,
+      mode,
+      peakHold,
+      range,
+      liveDerived,
+      performance.now()
+    );
+    holdValues = peakRef.current?.state.values ?? null;
     if (liveDerived) {
       bandCentersHz = liveDerived.bandCentersHz;
       points = liveDerived.points;
@@ -508,10 +529,39 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
               onPointerLeave={() => {
                 onLeave();
               }}
-              onClick={() => {
+              onClick={(event) => {
                 if (suppressChartClickRef.current) {
                   suppressChartClickRef.current = false;
                   return;
+                }
+                if (clearHeld && holdValues && bandCentersHz.length) {
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  const index = computeStereoMapHoverIndex(
+                    (event.clientX - rect.left) / rect.width,
+                    bandCentersHz,
+                    xMinHz,
+                    xMaxHz
+                  );
+                  const values =
+                    mode === STEREO_MAP_MODES.POSITION
+                      ? [holdValues.minimum[index], holdValues.maximum[index]]
+                      : [holdValues[index]];
+                  if (
+                    rect.height &&
+                    values.some((value) => {
+                      if (value == null || Number.isNaN(value)) return false;
+                      const frac =
+                        (range.upperBound - value) / (range.upperBound - range.lowerBound);
+                      return (
+                        Math.abs(
+                          rect.top + Math.min(1, Math.max(0, frac)) * rect.height - event.clientY
+                        ) <= 5
+                      );
+                    })
+                  ) {
+                    clearHeld();
+                    return;
+                  }
                 }
                 if (!canCaptureCurrentSnapshot) return;
                 captureCurrentSnapshot?.();
@@ -541,7 +591,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
                   xMinHz={xMinHz}
                   xMaxHz={xMaxHz}
                   paletteKey={paletteKey}
-                  sourceVersion={isSnapshot ? selectedOffset : liveHistoryVersion}
+                  sourceVersion={isSnapshot ? selectedOffset : liveHistoryVersion + reset}
                   energyFadePercent={normalizedPanelControls.stereoMapEnergyFadePercent}
                   colorBlendPercent={normalizedPanelControls.stereoMapColorBlendPercent}
                   gridVisible={gridVisible}
@@ -582,7 +632,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
                             stereoMapHover.holdLabel === "-" ? undefined : hoverColors.primaryCss,
                         }}
                       >
-                        Max hold: {stereoMapHover.holdLabel}
+                        Peak Hold: {stereoMapHover.holdLabel}
                       </div>
                     ) : null}
                   </ChartHoverHud>

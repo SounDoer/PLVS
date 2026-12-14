@@ -36,7 +36,7 @@ describe("Portable Preset", () => {
     const portable = presetToPortable(storedPreset());
     expect(portable).toMatchObject({
       kind: "plvs-preset",
-      formatVersion: 1,
+      formatVersion: 2,
       semanticsVersion: 1,
       name: "Mixing",
       presentation: {
@@ -157,6 +157,8 @@ describe("Portable Preset", () => {
     portable.dock.panels[1].controls = { ...portable.dock.panels[1].controls, showLabels: false };
     portable.dock.panels[2].controls = { ...portable.dock.panels[2].controls, showReadouts: true };
 
+    portable.formatVersion = 1;
+    for (const panel of portable.workspace.panels) delete panel.controls.peakHold;
     const stored = portableToStoredPreset(validatePortablePreset(portable), "legacy-dock");
     expect(stored.dock.panelOrder.map((id) => stored.dock.panelsById[id].moduleId)).toEqual([
       "levelMeter",
@@ -326,6 +328,8 @@ describe("Portable Preset", () => {
     expect(stored.dock.panelOrder).toHaveLength(1);
 
     const legacy = structuredClone(portable);
+    legacy.formatVersion = 1;
+    for (const panel of legacy.workspace.panels) delete panel.controls.peakHold;
     legacy.dock.panels[0].controls = { readout: "truePeakMax" };
     expect(JSON.parse(serializePortablePreset(legacy)).dock.panels[0].controls).toEqual({
       readout: "truePeakMax",
@@ -345,7 +349,7 @@ describe("Portable Preset", () => {
     modern.dock.panels[0].controls = choices;
     const modernStored = portableToStoredPreset(modern, "modern");
     expect(presetToPortable(modernStored)).toMatchObject({
-      formatVersion: 1,
+      formatVersion: 2,
       semanticsVersion: 1,
       dock: { panels: [{ controls: choices }] },
     });
@@ -643,6 +647,7 @@ it("preserves annotation choices and accepts legacy V1 documents", () => {
   });
   const legacy = structuredClone(portable);
   legacy.formatVersion = 1;
+  for (const panel of legacy.workspace.panels) delete panel.controls.peakHold;
   delete legacy.presentation.panelPresentation;
   expect(
     portableToStoredPreset(validatePortablePreset(legacy), "legacy").panelPresentation

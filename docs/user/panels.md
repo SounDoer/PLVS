@@ -3,7 +3,7 @@
 The meter panels read the same signal at once. Each panel's settings menu holds the options listed
 here.
 
-Main traces, including Spectral Centroid, use a 1.5 px line. Waveform edges and Max Hold
+Main traces, including Spectral Centroid, use a 1.5 px line. Waveform edges and Peak Hold
 outlines use 1 px, as do grid lines, reference lines and selection markers.
 Changing Interface Size leaves these widths unchanged. Spectrogram 3D Lines keeps its dense
 mesh at one device pixel for performance.
@@ -89,9 +89,9 @@ half a second, a quarter second or an eighth of a second respectively. RMS uses 
 window. RMS, Momentary and Short-term show their measured values directly, without extra
 smoothing that would delay the windowed readings.
 
-**Peak Hold** defaults to Off. In Peak mode, **3 Seconds** marks each channel's sample peak
+**Peak Hold** defaults to Off. In Peak mode, **Decay** marks each channel's sample peak
 for three seconds before the line falls at the selected Release speed. A higher peak restarts
-the timer. **Infinite** keeps the highest peak across playback gaps. Click any visible line
+the timer. **Hold** keeps the highest peak across playback gaps. Click any visible line
 to clear all held lines in that panel without changing Playback Max or True Peak Max.
 After a reset, the bar can keep falling. Only a new measurement can start another hold.
 Changing Release or Level Range leaves the reset in effect. Returning from Snapshot
@@ -109,9 +109,9 @@ Each panel remembers Release and Peak Hold when you switch modes.
 File and Snapshot show the selected instant directly, without live falloff or held lines.
 
 **Readout** selects what the numbers show while the bars stay live. **Live** is the default.
-In Peak mode, enable **Peak Hold** to select it as the readout. **3 Seconds** shows the
+In Peak mode, enable **Peak Hold** to select it as the readout. **Decay** shows the
 captured sample peak for the hold period, then shows the live sample peak while the line
-falls. The timer also runs below the visible range. **Infinite** keeps the captured value until reset. Click a Peak Hold number to clear
+falls. The timer also runs below the visible range. **Hold** keeps the captured value until reset. Click a Peak Hold number to clear
 all holds in that panel. Turning Peak Hold off clears the capture even in Snapshot and returns
 this readout to Live. File and Snapshot
 show the selected instant without changing your choice.
@@ -219,7 +219,7 @@ been measured, so a file shorter than that has no Integrated reading.
 
 An FFT-based real-time analyzer with a fixed reference view: per-band level in the dBFS domain,
 aligned with common DAW practice rather than IEC 61260 filter-bank metrology. View it **Combined**,
-as **L / R**, or as **M / S**; add a maximum trace that **Decays** or **Holds**; adjust tilt, octave
+as **L / R**, or as **M / S**; set **Peak Hold** to **Off**, **Decay** or **Hold**; adjust tilt, octave
 smoothing, and speed. Hover to read frequency and musical note.
 
 **Grid** adds horizontal level guides and vertical frequency guides at the visible axis ticks. It
@@ -228,7 +228,7 @@ is off by default and follows the same pan and zoom ranges as the axes.
 Spectrum area fills use a fixed opacity gradient from 20% at the top to 2% at the bottom. The same
 pair applies to Primary, Secondary, and Snapshot fills in Workspace and Dock.
 When the maximum trace lies on the lower limit, a thin line marks it at the edge.
-Click the visible **Max Hold** contour to clear the held peaks. Clicking the plot away from the
+Click the visible **Peak Hold** contour to clear the held peaks. Clicking the plot away from the
 contour uses the panel's normal Snapshot action when available.
 
 ## Spectrogram
@@ -256,7 +256,7 @@ opacity gradient. Adjacent angles and 3D Surface are unaffected.
 ## Vectorscope
 
 Phase and correlation between a pair of channels, defaulting to Front L/R. Display it as
-**Lissajous**, **Polar Sample**, or **Polar Level**, with an optional max hold.
+**Lissajous**, **Polar Sample**, or **Polar Level**, with **Peak Hold** available in Polar Level. **Decay** briefly retains each direction’s peak and then falls toward the current level. **Hold** keeps the peak until cleared.
 
 The plot and correlation rail form one centered instrument in both the workspace and Dock.
 Lissajous fits a square; Polar fits a semicircle with a 2:1 plot area and labels below it. The
@@ -279,8 +279,9 @@ choice only: changing it does not restart analysis or create another history.
 ## Stereo Map
 
 Stereo image plotted across the frequency spectrum, so you can see where the width lives. Switch
-between **Position**, **Correlation**, **Mono Loss**, and **M/S Ratio**, and hold the maximum to
-compare against what came before.
+between **Position**, **Correlation**, **Mono Loss**, and **M/S Ratio**, and use **Peak Hold** to compare each band with its recent or cumulative extremes.
+**Decay** briefly retains peaks before they fall back toward the current curve. **Hold** starts
+a new interval when selected. Click a held line to clear this panel.
 
 **Grid** is one choice for every mode, off by default; the guides follow the visible frequency and
 value axes of the mode on screen. With Grid off, no standalone zero line is

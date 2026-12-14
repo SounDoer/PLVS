@@ -70,7 +70,11 @@ describe("buildDeviceStereoMap", () => {
 describe("stereoMapDeviceControls", () => {
   it("sends the mode's range and the linked frequency viewport", () => {
     const sent = stereoMapDeviceControls(
-      controls({ stereoMapMode: "monoLossDb", stereoMapMonoLossYMinDb: -30, stereoMapHold: true }),
+      controls({
+        stereoMapMode: "monoLossDb",
+        stereoMapMonoLossYMinDb: -30,
+        stereoMapPeakHold: "hold",
+      }),
       { min: 50, max: 5000 },
       (css) => (css === "#d97700" ? 0xd97700 : 0),
       "#d97700"
@@ -95,46 +99,52 @@ describe("rgb565", () => {
 });
 
 describe("buildDeviceStereoMapHold", () => {
-  const history = (held) => () => ({ liveHoldValues: () => held });
-  const hold = (panelControls, held, extra = {}) =>
+  const correlationRow = (value) => ({
+    ...row,
+    pl: [1, 1, 1, NaN],
+    pr: [1, 1, 1, 1],
+    c: [value, 0, -1, 0],
+  });
+  const hold = (panelControls, frame, extra = {}) =>
     buildDeviceStereoMapHold({
       generation: 3,
       panel: 5,
       effectivePanelControls: panelControls,
-      stereoMapResultsByKey: { [stereoMapRequestKeyFromControls(panelControls)]: row },
-      getHistory: history(held),
+      stereoMapResultsByKey: { [stereoMapRequestKeyFromControls(panelControls)]: frame },
+      getHistory: () => null,
       holds: createStereoMapHolds(),
       nowMs: 0,
       ...extra,
     });
 
-  it("sends nothing while Max Hold is off", () => {
-    expect(hold(controls({ stereoMapHold: false }), null)).toBeNull();
+  it("sends nothing while Peak Hold is off", () => {
+    expect(hold(controls({ stereoMapPeakHold: "off" }), null)).toBeNull();
   });
 
   it("sends Position's two extremes, with gaps where nothing is held", () => {
-    const sent = hold(controls({ stereoMapHold: true }), {
-      position: { maximum: [1, 0, null, 5], minimum: [-1, 0, null, -5] },
-    });
-    expect(sent.curves).toEqual({
-      holdA: [254, 127, STEREO_MAP_GAP, 254],
-      holdB: [0, 127, STEREO_MAP_GAP, 0],
-    });
-  });
-
-  it("sends one line in the other modes, and gaps before anything is held", () => {
-    const correlation = controls({ stereoMapHold: true, stereoMapMode: "correlation" });
-    expect(hold(correlation, { correlation: [1, 0, -1, null] }).curves).toEqual({
-      holdA: [254, 127, 0, STEREO_MAP_GAP],
-    });
-    expect(hold(correlation, null).curves).toEqual({ holdA: new Array(4).fill(STEREO_MAP_GAP) });
-  });
-
-  it("sends changes at most every 100 ms and repeats an unchanged hold every second", () => {
-    const on = controls({ stereoMapHold: true, stereoMapMode: "correlation" });
+    const on = controls({ stereoMapPeakHold: "hold" });
     const holds = createStereoMapHolds();
-    const at = (nowMs, value) =>
-      hold(on, { correlation: [value, 0, 0, 0] }, { holds, nowMs }) !== null;
+    hold(on, row, { holds });
+    const sent = hold(on, { ...row, pl: [0, 1, 1, NaN], pr: [1, 1, 0, 1] }, { holds, nowMs: 110 });
+    expect(sent.curves).toEqual({
+      holdA: [254, 127, 254, STEREO_MAP_GAP],
+      holdB: [0, 127, 0, STEREO_MAP_GAP],
+    });
+  });
+  it("sends a single correlation curve and decays toward the new measurement", () => {
+    const on = controls({ stereoMapPeakHold: "decay", stereoMapMode: "correlation" });
+    const holds = createStereoMapHolds();
+    expect(hold(on, correlationRow(-1), { holds }).curves).toEqual({
+      holdA: [0, 127, 0, STEREO_MAP_GAP],
+    });
+    expect(hold(on, correlationRow(1), { holds, nowMs: 1300 }).curves).toEqual({
+      holdA: [127, 127, 0, STEREO_MAP_GAP],
+    });
+  });
+  it("sends changes at most every 100 ms and repeats an unchanged hold every second", () => {
+    const on = controls({ stereoMapPeakHold: "hold", stereoMapMode: "correlation" });
+    const holds = createStereoMapHolds();
+    const at = (nowMs, value) => hold(on, correlationRow(value), { holds, nowMs }) !== null;
     expect(at(0, 0.5)).toBe(true);
     expect(at(50, 0.2)).toBe(false);
     expect(at(120, 0.2)).toBe(true);
@@ -157,7 +167,7 @@ describe("buildDeviceStereoMap in a Snapshot", () => {
   const input = (value) => ({
     generation: 3,
     panel: 5,
-    effectivePanelControls: controls({ stereoMapHold: true }),
+    effectivePanelControls: controls({ stereoMapPeakHold: "hold" }),
     themeColors,
     resolveSnapshot: () => value,
     getHistory: () => null,

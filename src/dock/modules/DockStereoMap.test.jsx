@@ -15,7 +15,7 @@ import { standIn } from "../../testing/standIn.js";
 const controls = {
   stereoMapPair: { x: 0, y: 1 },
   stereoMapMode: STEREO_MAP_MODES.POSITION,
-  stereoMapHold: false,
+  stereoMapPeakHold: "off",
 };
 const key = dockStereoMapKey(controls);
 
@@ -234,7 +234,7 @@ describe("DockStereoMap", () => {
     const resolveStereoMapSnapshotForKey = vi.fn(() => ({ missing: true }));
     renderWith({
       result: primitiveRow(),
-      selectedControls: { ...controls, stereoMapHold: true },
+      selectedControls: { ...controls, stereoMapPeakHold: "hold" },
       historyData: { selectedOffset: 1, getStereoMapHistoryForKey, resolveStereoMapSnapshotForKey },
     });
     expect(resolveStereoMapSnapshotForKey).toHaveBeenCalledWith(
@@ -305,7 +305,7 @@ describe("DockStereoMap", () => {
       selectedControls: {
         ...controls,
         stereoMapMode: STEREO_MAP_MODES.CORRELATION,
-        stereoMapHold: false,
+        stereoMapPeakHold: "off",
       },
       historyData: { getStereoMapHistoryForKey },
     });
@@ -319,7 +319,7 @@ describe("DockStereoMap", () => {
       selectedControls: {
         ...controls,
         stereoMapMode: STEREO_MAP_MODES.CORRELATION,
-        stereoMapHold: true,
+        stereoMapPeakHold: "hold",
       },
       historyData: { getStereoMapHistoryForKey },
     });
@@ -327,7 +327,7 @@ describe("DockStereoMap", () => {
     colorSpy.mockRestore();
   });
 
-  it("shares live Hold with the Workspace panel on the same Analysis Key", () => {
+  it("seeds the Dock panel Hold on its own analysis key", () => {
     const ctxByCanvas = mockCanvasPerElement();
     const slab = new StereoMapHistorySlab(10);
     slab.append({
@@ -343,18 +343,15 @@ describe("DockStereoMap", () => {
     const { container: dockContainer } = renderWith(
       /** @type {Parameters<typeof renderWith>[0]} */ ({
         result: primitiveRow(),
-        selectedControls: { ...controls, stereoMapHold: true },
+        selectedControls: { ...controls, stereoMapPeakHold: "hold" },
         historyData: { getStereoMapHistoryForKey },
       })
     );
 
-    // Same shared slab.liveHoldValues() the Workspace panel reads (StereoMapHistorySlab), not a
-    // private per-instance accumulator: both consumers of this key must see the identical points.
-    const expectedHold = slab.liveHoldValues()[STEREO_MAP_MODES.POSITION];
     const dockCtx = ctxByCanvas.get(dockContainer.querySelector("canvas"));
     // Position stereoMapMode draws the maximum outline (second-to-last stroke) then the minimum (last).
     expect(dockCtx.strokedPaths.at(-2)).toBeTruthy();
-    expect(expectedHold.maximum.some((v) => v !== null)).toBe(true);
+    expect(dockCtx.strokedPaths.at(-1)).toBeTruthy();
   });
 
   it("keeps axis labels and snapshot chrome out of the strip", () => {

@@ -80,14 +80,14 @@ export const SPECTRUM_TILT_TOOLTIP =
   "Lifts the display by this many dB per octave above 1 kHz and drops it by as much below, so " +
   "material that slopes downward reads level. Display only: it does not change what is measured.";
 
-/// What the Spectrum's filled area shows. Off draws the fill under the live curve.
-export const SPECTRUM_MAX_MODE_OPTIONS = [
+// All four meters use the same persisted and public choices.
+export const PEAK_HOLD_OPTIONS = [
   { id: "off", label: "Off" },
   { id: "decay", label: "Decay" },
   { id: "hold", label: "Hold" },
 ];
 
-const SPECTRUM_MAX_MODE_IDS = ids(SPECTRUM_MAX_MODE_OPTIONS);
+export const PEAK_HOLD_IDS = ids(PEAK_HOLD_OPTIONS);
 
 export const STEREO_MAP_MODE_OPTIONS = [
   { id: STEREO_MAP_MODES.POSITION, label: "Position" },
@@ -360,19 +360,21 @@ const CONTROLS = [
     key: "levelMeterPeakHold",
     kind: "enum",
     default: "off",
-    options: ["off", "3s", "infinite"],
+    options: PEAK_HOLD_IDS,
+    normalize(row, raw) {
+      const mode = raw?.levelMeterPeakHold;
+      if (mode === "3s") return "decay";
+      if (mode === "infinite") return "hold";
+      return PEAK_HOLD_IDS.includes(mode) ? mode : row.default;
+    },
     ui: {
       tab: "levelMeter",
       label: "Peak Hold",
       widget: "select",
       ariaLabel: "peak hold",
-      options: [
-        { id: "off", label: "Off" },
-        { id: "3s", label: "3 Seconds" },
-        { id: "infinite", label: "Infinite" },
-      ],
+      options: PEAK_HOLD_OPTIONS,
       tooltip:
-        "Hold each channel’s sample peak for three seconds before falling, or until reset. Click a line to clear all holds in this panel.",
+        "Decay holds each sample peak for three seconds before it falls at the Release speed. Hold keeps it until reset. Click a line to clear all holds in this panel.",
       showWhen: (controls) => controls.levelMeterMode === "peak",
     },
   },
@@ -526,20 +528,21 @@ const CONTROLS = [
     },
   },
   {
-    /// vectorscopePolarLevelMaxHold was vectorscopePolarLevelPeakHold: this hold never decays
-    /// (it's a running maximum cleared only by reset/Global Clear), unlike Spectrum's decaying
-    /// "Max Decay", so "peak" was misleading here. Presets from before the rename still carry the
-    /// old key, so read it as a fallback rather than snapping them back to the default. The
-    /// fallback is `??` and not `||`: a stored `false` is a real value, not an absent one.
-    key: "vectorscopePolarLevelMaxHold",
-    kind: "boolean",
-    default: false,
-    legacyKeys: ["vectorscopePolarLevelPeakHold"],
+    key: "vectorscopePolarLevelPeakHold",
+    default: "off",
+    normalize(row, raw) {
+      const mode = raw?.vectorscopePolarLevelPeakHold;
+      if (PEAK_HOLD_IDS.includes(mode)) return mode;
+      return (raw?.vectorscopePolarLevelMaxHold ?? mode) === true ? "hold" : row.default;
+    },
     ui: {
       tab: "vectorscope",
-      label: "Max Hold",
-      widget: "switch",
-      ariaLabel: "vectorscope polar level max hold",
+      label: "Peak Hold",
+      widget: "select",
+      options: PEAK_HOLD_OPTIONS,
+      tooltip:
+        "Decay briefly retains each direction’s peak before it falls. Hold keeps it until cleared.",
+      ariaLabel: "vectorscope polar level peak hold",
       order: 40,
       showWhen: (controls) => controls.vectorscopeMode === "polarLevel",
     },
@@ -579,11 +582,13 @@ const CONTROLS = [
     ///
     /// The older keys are read here and nowhere else. Decay wins when a stored record carries
     /// both, because Decay is the one users have actually been running.
-    key: "spectrumMaxMode",
+    key: "spectrumPeakHold",
     default: "off",
     normalize(row, raw) {
+      const mode = raw?.spectrumPeakHold;
+      if (PEAK_HOLD_IDS.includes(mode)) return mode;
       const stored = raw?.spectrumMaxMode;
-      if (SPECTRUM_MAX_MODE_IDS.includes(stored)) return stored;
+      if (PEAK_HOLD_IDS.includes(stored)) return stored;
       if (
         raw?.spectrumMaxDecay === true ||
         raw?.spectrumMaxHold === true ||
@@ -596,10 +601,10 @@ const CONTROLS = [
     },
     ui: {
       tab: "spectrum",
-      label: "Max",
+      label: "Peak Hold",
       widget: "select",
-      ariaLabel: "spectrum max mode",
-      options: SPECTRUM_MAX_MODE_OPTIONS,
+      ariaLabel: "spectrum peak hold",
+      options: PEAK_HOLD_OPTIONS,
       order: 30,
       tooltip:
         "What the filled area shows. Decay holds each band's peak briefly, then lets it fall. Hold keeps the highest level since it was selected — click the edge of the fill to clear it.",
@@ -1023,14 +1028,20 @@ const CONTROLS = [
     ui: { tab: "stereo-map", label: "Channel Pair", widget: "custom" },
   },
   {
-    key: "stereoMapHold",
-    kind: "boolean",
-    default: false,
+    key: "stereoMapPeakHold",
+    default: "off",
+    normalize(row, raw) {
+      const mode = raw?.stereoMapPeakHold;
+      if (PEAK_HOLD_IDS.includes(mode)) return mode;
+      return raw?.stereoMapHold === true ? "hold" : row.default;
+    },
     ui: {
       tab: "stereo-map",
-      label: "Max Hold",
-      widget: "switch",
-      ariaLabel: "stereo map max hold",
+      label: "Peak Hold",
+      widget: "select",
+      options: PEAK_HOLD_OPTIONS,
+      tooltip: "Decay briefly retains each band’s extremes. Hold keeps them until cleared.",
+      ariaLabel: "stereo map peak hold",
     },
   },
   {

@@ -42,7 +42,7 @@ export function readPublicPanelControls(moduleId, panelControls, context = {}) {
       channelPair: controls.vectorscopePair,
       mode: controls.vectorscopeMode,
       persistenceMs: controls.vectorscopePolarSamplePersistenceMs,
-      maxHold: controls.vectorscopePolarLevelMaxHold,
+      peakHold: controls.vectorscopePolarLevelPeakHold,
     };
   }
 
@@ -50,7 +50,7 @@ export function readPublicPanelControls(moduleId, panelControls, context = {}) {
     return {
       channel: controls.spectrumChannel,
       view: controls.spectrumView,
-      maxMode: controls.spectrumMaxMode,
+      peakHold: controls.spectrumPeakHold,
       peakLabels: controls.spectrumPeakLabels,
       grid: controls.spectrumGrid,
       speedPercent: controls.spectrumSpeedPercent,
@@ -82,7 +82,7 @@ export function readPublicPanelControls(moduleId, panelControls, context = {}) {
     return {
       mode: controls.stereoMapMode,
       channelPair: controls.stereoMapPair,
-      maxHold: controls.stereoMapHold,
+      peakHold: controls.stereoMapPeakHold,
       speedPercent: controls.stereoMapSpeedPercent,
       octaveSmoothing: controls.stereoMapOctaveSmoothing,
       energyFadePercent: controls.stereoMapEnergyFadePercent,

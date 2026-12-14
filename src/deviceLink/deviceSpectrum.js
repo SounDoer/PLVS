@@ -4,7 +4,7 @@
  * per band over the panel's level range (decision 24 of the hardware project).
  *
  * The desktop draws the band grid's rows after tilt as one polyline per curve, with a fill under
- * the primary curve or, with Max Decay or Hold, under the peak or held edge (SpectrumPanel).
+ * the primary curve or, with Decay or Hold, under the peak or held edge (SpectrumPanel).
  * `buildSpectrumContour` decides for each of them alone whether it is drawn, so a Max fill stays
  * while the live curve is below the range.
  */
@@ -82,7 +82,7 @@ function logFraction(hz, min, max) {
 }
 
 /**
- * Keeps each Spectrum panel's Max Hold as the panel keeps its own: folded with the same function
+ * Keeps each Spectrum panel's Peak Hold as the panel keeps its own: folded with the same function
  * over the tilted primary rows, reset when the panel's analysis key, Max mode or the generation
  * changes. Clearing the hold by clicking the desktop chart is panel state the link cannot see.
  */
@@ -216,7 +216,7 @@ export function buildDeviceSpectrum({
   const controls = normalizePanelControls(effectivePanelControls ?? DEFAULT_PANEL_CONTROLS);
   // As the panel keys its result: from the channels the source has, not only those requested.
   const key = spectrumRequestKeyFromControls(effectivePanelControls);
-  const mode = controls.spectrumMaxMode;
+  const mode = controls.spectrumPeakHold;
   const liveHold = mode === "hold" && !resolveSnapshot;
   const trackLabels = peaks && controls.spectrumPeakLabels;
   if (!liveHold) holds.drop(panel);

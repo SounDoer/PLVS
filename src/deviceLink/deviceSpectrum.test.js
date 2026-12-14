@@ -16,7 +16,7 @@ const controls = (overrides = {}) => ({
   spectrumYMinDb: -96,
   spectrumYMaxDb: -12,
   spectrumTiltDbPerOctave: 0,
-  spectrumMaxMode: "off",
+  spectrumPeakHold: "off",
   spectrumXMinFreq: 250,
   spectrumXMaxFreq: 2000,
   ...overrides,
@@ -81,7 +81,7 @@ describe("buildDeviceSpectrum", () => {
   });
 
   it("sends the peak rows as fill edges with Max Decay, for both curves", () => {
-    const sent = build(controls({ spectrumMaxMode: "decay" }), {
+    const sent = build(controls({ spectrumPeakHold: "decay" }), {
       smoothDb,
       peakDb: [-80, -40, -20, -50],
       smoothDbB: smoothDb,
@@ -94,7 +94,7 @@ describe("buildDeviceSpectrum", () => {
 
   it("holds the running maximum with Max Hold until the generation changes", () => {
     const holds = createSpectrumHolds();
-    const hold = controls({ spectrumMaxMode: "hold" });
+    const hold = controls({ spectrumPeakHold: "hold" });
     build(hold, { smoothDb: [-50, -60, -70, -80] }, holds);
     const second = build(hold, { smoothDb: [-90, -40, -90, -90] }, holds);
     expect(second.curves.fill).toEqual(quantiseLevels([-50, -40, -70, -80], -96, -12));
@@ -104,7 +104,7 @@ describe("buildDeviceSpectrum", () => {
 
   it("holds a peak from a displayed frame that was skipped for USB", () => {
     const holds = createSpectrumHolds();
-    const hold = controls({ spectrumMaxMode: "hold" });
+    const hold = controls({ spectrumPeakHold: "hold" });
     const quiet = { smoothDb: [-80, -80, -80, -80] };
     build(hold, quiet, holds);
     expect(
@@ -134,7 +134,7 @@ describe("buildDeviceSpectrum", () => {
     const second = activePanel("second");
     expect(first.id).toBe(second.id);
     const holds = createSpectrumHolds();
-    const hold = controls({ spectrumMaxMode: "hold" });
+    const hold = controls({ spectrumPeakHold: "hold" });
     build(hold, { smoothDb: [-50, -60, -70, -80] }, holds, 1, first);
     const smoothDb = [-90, -40, -90, -90];
     expect(build(hold, { smoothDb }, holds, 1, second).curves.fill).toEqual(
@@ -149,7 +149,7 @@ describe("buildDeviceSpectrum", () => {
 
   it("keeps a Max fill while the live curve lies below the range, as the desktop does", () => {
     const below = [-120, -130, -140, -150];
-    const decay = build(controls({ spectrumMaxMode: "decay" }), {
+    const decay = build(controls({ spectrumPeakHold: "decay" }), {
       smoothDb: below,
       peakDb: [-80, -40, -20, -50],
     });
@@ -157,7 +157,7 @@ describe("buildDeviceSpectrum", () => {
     expect(decay.curves.fill).toEqual(quantiseLevels([-80, -40, -20, -50], -96, -12));
 
     const holds = createSpectrumHolds();
-    const hold = controls({ spectrumMaxMode: "hold" });
+    const hold = controls({ spectrumPeakHold: "hold" });
     build(hold, { smoothDb: [-50, -60, -70, -80] }, holds);
     const held = build(hold, { smoothDb: below }, holds);
     expect(held.curves.line).toBeUndefined();
@@ -166,7 +166,7 @@ describe("buildDeviceSpectrum", () => {
 
   it("drops each curve and fill on its own when it lies wholly below the range", () => {
     const below = [-120, -130, -140, -150];
-    const sent = build(controls({ spectrumMaxMode: "decay" }), {
+    const sent = build(controls({ spectrumPeakHold: "decay" }), {
       smoothDb,
       peakDb: smoothDb,
       smoothDbB: below,
@@ -283,7 +283,7 @@ describe("buildDeviceSpectrum in a Snapshot", () => {
   const data = { bands, dbList: [-90, -54, -30, -60], dbListB: [] };
 
   it("sends the retained row, and the hold rebuilt for that moment", () => {
-    const sent = snap(controls({ spectrumMaxMode: "hold" }), {
+    const sent = snap(controls({ spectrumPeakHold: "hold" }), {
       missing: false,
       data,
       maxHold: { dbList: [-50, -50, -20, -50], dbListB: [] },

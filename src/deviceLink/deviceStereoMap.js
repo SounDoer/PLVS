@@ -1,3 +1,4 @@
+import { liveStereoPeaks } from "../math/peakHold.js";
 /**
  * The Stereo Map panel's frames for the hardware display (device protocol, PanelData): what the
  * desktop Stereo Map draws for one frame, built with the panel's own functions, at one value
@@ -44,8 +45,8 @@ export function stereoMapDeviceControls(
     range: { min: range.lowerBound, max: range.upperBound },
     freqRange: stereoMapFrequencyRange(controls, frequencyViewport),
     fillOpacity: STEREO_MAP_FILL_OPACITY,
-    hold: Boolean(controls.stereoMapHold),
-    // The Max Hold line's colour, which the desktop draws in its first channel's.
+    hold: controls.stereoMapPeakHold !== "off",
+    // The Peak Hold line's colour, which the desktop draws in its first channel's.
     colors: { primary: resolveColor(holdColor ?? "var(--primary)") },
   };
 }
@@ -173,13 +174,13 @@ export function buildDeviceStereoMap({
   };
 }
 
-/** How often a growing Max Hold is sent, and how often an unchanged one is repeated. */
+/** How often a growing Peak Hold is sent, and how often an unchanged one is repeated. */
 const HOLD_CHANGE_MS = 100;
 const HOLD_REPEAT_MS = 1000;
 
 /**
  * Per panel, what hold was last sent and when. Recreate on every connection.
- * @returns {Map<number, { text: string, atMs: number, checkedMs: number }>}
+ * @returns {Map<number, { text: string, atMs: number, checkedMs: number, peaks?: ReturnType<typeof liveStereoPeaks> }>}
  */
 export function createStereoMapHolds() {
   return new Map();
@@ -197,7 +198,7 @@ function holdBytes(values, count, range) {
 }
 
 /**
- * The Max Hold PanelData message for one Stereo Map panel, or null when none is due. It travels
+ * The Peak Hold PanelData message for one Stereo Map panel, or null when none is due. It travels
  * apart from the panel's frames, which already fill a message at 958 bands: only when the held
  * extremes changed, plus a slow repeat, since the link may drop any PanelData.
  * @param {{
@@ -224,7 +225,7 @@ export function buildDeviceStereoMapHold({
   resolveSnapshot = null,
 }) {
   const controls = normalizePanelControls(effectivePanelControls ?? DEFAULT_PANEL_CONTROLS);
-  if (!controls.stereoMapHold) {
+  if (controls.stereoMapPeakHold === "off") {
     holds.delete(panel);
     return null;
   }
@@ -235,14 +236,32 @@ export function buildDeviceStereoMapHold({
   const range = stereoMapRangeForMode(mode, controls);
   let centers;
   let held;
+  let peaks = last?.peaks ?? null;
   if (resolveSnapshot) {
-    const resolved = resolveSnapshot(key, mode, range, { withHold: true });
+    const resolved = resolveSnapshot(
+      key,
+      mode,
+      range,
+      controls.stereoMapPeakHold === "decay" ? { decay: true } : { withHold: true }
+    );
     centers = resolved?.bandCentersHz ?? [];
     held = resolved?.missing ? null : resolved?.hold;
   } else {
     centers = stereoMapResultsByKey?.[key]?.bandCentersHz;
     if (!centers || centers.length < 2) return null;
-    held = getHistory(key)?.liveHoldValues()?.[mode] ?? null;
+    const history = getHistory(key);
+    const derived = deriveStereoMapRow(mode, stereoMapResultsByKey[key], range);
+    peaks = liveStereoPeaks(
+      peaks,
+      history,
+      key,
+      mode,
+      controls.stereoMapPeakHold,
+      range,
+      derived,
+      nowMs
+    );
+    held = peaks?.state.values;
   }
   // Position holds both extremes; every other mode one.
   const both = mode === STEREO_MAP_MODES.POSITION;
@@ -268,6 +287,6 @@ export function buildDeviceStereoMapHold({
   };
   const text = JSON.stringify(message);
   const due = !last || text !== last.text || nowMs - last.atMs >= HOLD_REPEAT_MS;
-  holds.set(panel, { text, atMs: due ? nowMs : last.atMs, checkedMs: nowMs });
+  holds.set(panel, { peaks, text, atMs: due ? nowMs : last.atMs, checkedMs: nowMs });
   return due ? message : null;
 }

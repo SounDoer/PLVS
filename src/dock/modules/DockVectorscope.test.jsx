@@ -8,7 +8,7 @@ import { DockVectorscope } from "./DockVectorscope.jsx";
 const controls = {
   vectorscopePair: { x: 0, y: 1 },
   vectorscopeMode: "lissajous",
-  vectorscopePolarLevelMaxHold: false,
+  vectorscopePolarLevelPeakHold: "off",
 };
 const key = dockVectorscopeKey(controls);
 

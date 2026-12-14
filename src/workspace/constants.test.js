@@ -145,11 +145,11 @@ describe("first-run workspace", () => {
     expect(controls.stats.statsVisibleIds).toEqual(STATS_CANONICAL_ORDER);
     expect(controls.vectorscope).toMatchObject({
       vectorscopeMode: "polarLevel",
-      vectorscopePolarLevelMaxHold: true,
+      vectorscopePolarLevelPeakHold: "hold",
     });
     expect(controls.spectrum).toMatchObject({
       spectrumView: "ms",
-      spectrumMaxMode: "decay",
+      spectrumPeakHold: "decay",
       spectrumYMinDb: -84,
     });
     expect(controls.waveform).toMatchObject({
@@ -163,7 +163,7 @@ describe("first-run workspace", () => {
     expect(DEFAULT_PANEL_CONTROLS).toMatchObject({
       levelMeterTpMaxMarker: false,
       spectrumView: "combined",
-      spectrumMaxMode: "off",
+      spectrumPeakHold: "off",
       waveformFrequencyColor: false,
       waveformCentroid: false,
     });

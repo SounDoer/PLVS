@@ -760,7 +760,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
   });
   usePanelGestures({
     resetTruePeakMax: truePeakMarker ? onResetTpMax : null,
-    clearMaxHold:
+    clearPeakHold:
       isPeak && !peakFrozen && normalizedPanelControls.levelMeterPeakHold !== "off"
         ? peakMotion.clear
         : null,

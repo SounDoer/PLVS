@@ -3,7 +3,7 @@ import { semanticFailure } from "../bridge/failures.js";
 export const HOLD_SLOW_MAX_MS = 10000;
 
 /**
- * Chart gestures with no other command: clearing Max Hold, resetting TP Max and press-and-hold
+ * Chart gestures with no other command: clearing Peak Hold, resetting TP Max and press-and-hold
  * Slow Trace. Each calls the same function as the gesture on the panel; none advances the revision.
  *
  * @param {import("../bridge/types.js").BridgeContext} ctx
@@ -33,7 +33,7 @@ async function run(ctx) {
   }
   const gesture =
     request.method === "measurement.resetHold"
-      ? gestures.clearMaxHold
+      ? gestures.clearPeakHold
       : request.method === "measurement.resetTruePeakMax"
         ? gestures.resetTruePeakMax
         : gestures.holdSlow;

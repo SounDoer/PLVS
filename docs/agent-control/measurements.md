@@ -103,7 +103,7 @@ posts no GUI notice.
 
 `measurement spectrum --panel-id <id>` returns the numbers behind the curve one Spectrum panel last
 drew, so an agent can judge frequency balance without reading a screenshot. The panel supplies them
-from its own render: its Channel, View, Speed, Smoothing, Tilt, Slow Trace and Max mode are already
+from its own render: its Channel, View, Speed, Smoothing, Tilt, Slow Trace and Peak Hold are already
 applied, and `display` echoes the ones that shape the numbers. The query never creates an analysis
 request; a panel that is not rendered (an inactive tab, a Dock module) fails with `panelNotFound`,
 and a panel of another module with `controlUnavailable`.
@@ -121,7 +121,7 @@ least 9 dB of prominence — the bar a peak label must clear on the chart — wh
 Labels setting.
 
 Each band row has `centerHz`, `lowHz`, `highHz` and `db`. A View of L / R or M / S adds the second
-curve as `dbB`, named in `display.curves`. When Max is Decay or Hold the row adds `maxDb` (and
+curve as `dbB`, named in `display.curves`. When Peak Hold is Decay or Hold the row adds `maxDb` (and
 `maxDbB`): the engine's decaying peak or the held maximum, whichever fill the panel shows. A level
 below -120 dB, the lowest the level axis can show, is null.
 
@@ -151,8 +151,8 @@ per-panel stereo reading is the change to make if one is ever needed.
 
 ## Chart gesture resets
 
-Two clicks on a chart reset measurement state rather than read it. `measurement reset-hold
---panel-id` clears a Spectrum's held curve, a Vectorscope's Polar Level Max Hold or all
+`measurement reset-hold
+--panel-id` clears a Spectrum's held curve, Stereo Map peaks, a Polar Level envelope or all
 Sample Peak hold lines in a live Peak Level Meter with Peak Hold enabled. `measurement reset-true-peak-max --panel-id` resets TP Max, as clicking a
 peak Level Meter's TP Max marker does during Live monitoring. The reset succeeds after the engine
 has applied it and the frame channel has reached the reset boundary. Each is available exactly when the panel's gesture

@@ -275,8 +275,8 @@ Stereo Map controls; each band's value and colour travel as PanelData:
 | `range`       | {min, max} | The mode's value range (`stereoMapRangeForMode`): ±1, or dB from the settings |
 | `freqRange`   | {min, max} | The frequency range, Hz, after the panel's linked frequency viewport          |
 | `fillOpacity` | float      | The fill's opacity relative to the line's (`STEREO_MAP_FILL_OPACITY`, 0.2)    |
-| `hold`        | bool       | Whether the Max Hold lines are shown                                          |
-| `colors`      | {primary}  | The Max Hold lines' colour                                                    |
+| `hold`        | bool       | Whether the Peak Hold lines are shown                                         |
+| `colors`      | {primary}  | The Peak Hold lines' colour                                                   |
 
 Vectorscope controls: `mode` (`lissajous`, `polarSample` or `polarLevel`) and `colors` {`trace`,
 `guides`, `correlationCritical`, `correlationWarning`, `correlationSafe`}, the trace's Snapshot
@@ -516,7 +516,10 @@ panel's Color Blend) and its energy fade (`energyFadeOpacity`).
 The display draws the range over the plot's full height, a line in each band's colour at its
 opacity, and a fill from the line to the zero baseline at that opacity times `fillOpacity`.
 
-Stereo Map Max Hold travels in PanelData of its own, since the panel's frames already fill a message.
+PLVS computes Decay and Hold on the host. Both use the existing enabled flag and curve
+payloads, so the display does not need a new mode enum.
+
+Stereo Map Peak Hold travels in PanelData of its own, since the panel's frames already fill a message.
 PLVS sends it when the held extremes change, at most 10 times a second, and repeats it every second.
 It leaves the panel's latest frame in place; the display keeps the two apart.
 
@@ -534,7 +537,7 @@ Vectorscope data, from what the desktop Vectorscope draws for the panel's effect
 | `correlation`   | float or null | The marker's value after the panel's signal gate and display filter; `null` hides it                        |
 | `labels`        | [text, text]  | The pair's channel names                                                                                    |
 | `level`         | bytes         | Polar Level: the envelope's radius per direction, 64 bytes over the plot radius                             |
-| `hold`          | bytes         | Polar Level: the Max hold's radius per direction, when Max Hold is on                                       |
+| `hold`          | bytes         | Polar Level: the Peak Hold's radius per direction, when Peak Hold is on                                     |
 | `dots`          | bytes         | Polar Sample: new history rows, 100 (angle, radius) byte pairs each; `255, 255` is a pair below the floor   |
 | `rowTimes`      | [float]       | Polar Sample: each new row's time, ms, on a clock of its own                                                |
 | `persistenceMs` | float         | Polar Sample: the panel's persistence window                                                                |
@@ -579,7 +582,7 @@ Each frame:
 | `bands`   | bytes | Frequency Bands: 30 per speaker in the scene's order, each band's half-width over 0..254 of the widest, `0` none; absent with Frequency Bands off |
 | `note`    | text  | Shown below the plot: "No frequency data at this time" when Frequency Bands has no row                                                            |
 
-The fixed parts travel in PanelData of their own, as Stereo Map's Max Hold does: when they change
+The fixed parts travel in PanelData of their own, as Stereo Map's Peak Hold does: when they change
 (speakers, view or camera), checked at most 10 times a second, and repeated every second.
 
 | Name            | Type   | Meaning                                                               |

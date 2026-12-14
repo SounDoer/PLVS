@@ -7,6 +7,7 @@ import {
 import { PANEL_ORIENTATIONS } from "../math/panelOrientation.js";
 import {
   DEFAULT_PANEL_CONTROLS,
+  PEAK_HOLD_IDS,
   normalizePanelControls,
   SPATIAL_MIN_ELEVATION_DEG,
 } from "../lib/panelControls.js";
@@ -167,7 +168,7 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
           "string",
           "Peak Hold",
           "Hold each channel’s sample peak for three seconds before falling, or until reset. Click a line to clear all holds in this panel.",
-          { default: defaults.peakHold, options: ["off", "3s", "infinite"] }
+          { default: defaults.peakHold, options: PEAK_HOLD_IDS }
         ),
         controls.levelMeterMode === "peak",
         "nonPeakMode"
@@ -302,9 +303,10 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
           controls.vectorscopeMode === "polarSample",
           "nonPolarSampleMode"
         ),
-        maxHold: active(
-          field("boolean", "Max Hold", "Hold the maximum polar level.", {
-            default: defaults.maxHold,
+        peakHold: active(
+          field("string", "Peak Hold", "Hold the maximum polar level.", {
+            default: defaults.peakHold,
+            options: PEAK_HOLD_IDS,
           }),
           controls.vectorscopeMode === "polarLevel",
           "nonPolarLevelMode"
@@ -406,9 +408,9 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
           pairSelected,
           "singleChannel"
         ),
-        maxMode: field("string", "Max Mode", "Spectrum maximum trace behavior.", {
-          default: defaults.maxMode,
-          options: ["off", "decay", "hold"],
+        peakHold: field("string", "Peak Hold", "Spectrum maximum trace behavior.", {
+          default: defaults.peakHold,
+          options: PEAK_HOLD_IDS,
           effective: true,
         }),
         peakLabels: field("boolean", "Peak Labels", "Show labels for spectrum peaks.", {
@@ -547,8 +549,9 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
           default: defaults.grid,
           effective: true,
         }),
-        maxHold: field("boolean", "Max Hold", "Hold maximum Stereo Map values.", {
-          default: defaults.maxHold,
+        peakHold: field("string", "Peak Hold", "Retain recent or cumulative Stereo Map extremes.", {
+          default: defaults.peakHold,
+          options: PEAK_HOLD_IDS,
           effective: true,
         }),
         speedPercent: field("integer", "Speed", "Stereo Map response speed.", {

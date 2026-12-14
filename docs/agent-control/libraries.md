@@ -124,6 +124,10 @@ snapshots directly in `items`, used a special top-level `loudnessProfiles` list,
 machine-local panel IDs and host state. V2 uses portable Preset items, replaces the special field
 with the dependency group, and excludes host-only and transient state.
 
+Preset export now writes item `formatVersion: 2` inside Pack V2. Readers accept item formats 1
+and 2. All four meters use `peakHold` with `off`, `decay` or `hold` in format 2.
+Older clients need an upgrade to read new exports, including re-exports of older items.
+
 `--all` and `--ids` are mutually exclusive on the CLI and exactly one is required. On the wire the
 whole-library form is the **absence** of `ids`, not `ids: null`: the parameter validator accepts
 only a non-empty array of non-empty strings, so `"ids": null` and `"ids": []` both fail with

@@ -93,11 +93,11 @@ describe("HelpPopover", () => {
   });
 
   it("updates pinned content in place and clears its pin if the final gesture disappears", () => {
-    const { rerender } = render(<HelpPopover items={spectrum({ spectrumMaxMode: "hold" })} />);
+    const { rerender } = render(<HelpPopover items={spectrum({ spectrumPeakHold: "hold" })} />);
     fireEvent.click(trigger());
-    expect(screen.getByText("Clear Max Hold")).toBeTruthy();
-    rerender(<HelpPopover items={spectrum({ spectrumMaxMode: "hold" }, { isSnapshot: true })} />);
-    expect(screen.queryByText("Clear Max Hold")).toBeNull();
+    expect(screen.getByText("Clear Peak Hold")).toBeTruthy();
+    rerender(<HelpPopover items={spectrum({ spectrumPeakHold: "hold" }, { isSnapshot: true })} />);
+    expect(screen.queryByText("Clear Peak Hold")).toBeNull();
     expect(screen.queryByText("Slow Trace")).toBeNull();
     expect(trigger().getAttribute("aria-pressed")).toBe("true");
     rerender(<HelpPopover items={[]} />);

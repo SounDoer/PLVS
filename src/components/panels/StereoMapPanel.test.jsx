@@ -359,10 +359,7 @@ describe("StereoMapPanel", () => {
     expect(ctx.fill).toHaveBeenCalledTimes(ctx.clearRect.mock.calls.length);
   });
 
-  it("shows Hold outlines only when toggled, while accumulation continues underneath", () => {
-    // Live Hold is read from the shared per-Analysis-Key slab (see StereoMapHistorySlab), not a
-    // per-panel accumulator, so a real slab that already has a row appended stands in for
-    // "accumulation happened while Hold was off".
+  it("starts a fresh interval from the visible row when Hold is selected", () => {
     const ctx = mockCanvas();
     const colorSpy = mockStereoMapColors();
     const slab = new StereoMapHistorySlab(10);
@@ -381,7 +378,7 @@ describe("StereoMapPanel", () => {
       panelControls: {
         stereoMapPair: { x: 0, y: 1 },
         stereoMapMode: STEREO_MAP_MODES.CORRELATION,
-        stereoMapHold: false,
+        stereoMapPeakHold: "off",
       },
     });
     const { rerender } = renderPanel(audioData);
@@ -399,7 +396,7 @@ describe("StereoMapPanel", () => {
               panelControls: {
                 stereoMapPair: { x: 0, y: 1 },
                 stereoMapMode: STEREO_MAP_MODES.CORRELATION,
-                stereoMapHold: true,
+                stereoMapPeakHold: "hold",
               },
             }}
           >
@@ -409,13 +406,12 @@ describe("StereoMapPanel", () => {
       </FrameDataProvider>
     );
 
-    // Hold was accumulating the whole time (per the design's "visibility only" contract), so
-    // toggling it on immediately shows a recorded outline rather than an empty one.
+    // The current row seeds Hold immediately.
     expect(ctx.strokedColors).toContain(STEREO_MAP_PRIMARY_CSS);
     colorSpy.mockRestore();
   });
 
-  it("shares live Hold accumulation across every consumer of the same Analysis Key", () => {
+  it("seeds independent Hold intervals from the same visible signal", () => {
     const ctxByCanvas = mockCanvasPerElement();
     const slab = new StereoMapHistorySlab(10);
     slab.append({
@@ -430,7 +426,7 @@ describe("StereoMapPanel", () => {
     const sharedControls = {
       stereoMapPair: { x: 0, y: 1 },
       stereoMapMode: STEREO_MAP_MODES.POSITION,
-      stereoMapHold: true,
+      stereoMapPeakHold: "hold",
     };
 
     const { container: containerA } = renderPanel(
@@ -470,7 +466,7 @@ describe("StereoMapPanel", () => {
         panelControls: {
           stereoMapPair: { x: 0, y: 1 },
           stereoMapMode: STEREO_MAP_MODES.POSITION,
-          stereoMapHold: true,
+          stereoMapPeakHold: "hold",
         },
       })
     );

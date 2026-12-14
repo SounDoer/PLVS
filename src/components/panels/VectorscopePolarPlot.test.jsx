@@ -218,7 +218,7 @@ describe("VectorscopePolarPlot", () => {
     expect(quiet).toBeLessThan(62);
   });
 
-  it("does not shrink the live Polar Level fill when Max hold is enabled", () => {
+  it("does not shrink the live Polar Level fill when Peak Hold is enabled", () => {
     const fillTopFor = (maxHoldEnabled) => {
       const ctx = contextStub();
       vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
@@ -244,12 +244,12 @@ describe("VectorscopePolarPlot", () => {
       return top;
     };
 
-    // Regression: on the absolute scale, Max hold only adds an outer outline. It must never feed
+    // Regression: on the absolute scale, Peak Hold only adds an outer outline. It must never feed
     // into the live fan's scaling, so the current fill sits at the same quiet radius either way.
     expect(fillTopFor(true)).toBeCloseTo(fillTopFor(false), 0);
   });
 
-  it("keeps Max hold inside the fixed Polar Level arc after the signal falls", () => {
+  it("keeps Peak Hold inside the fixed Polar Level arc after the signal falls", () => {
     const ctx = contextStub();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
     const { rerender } = render(
@@ -273,7 +273,7 @@ describe("VectorscopePolarPlot", () => {
     expect(topmostY).toBeGreaterThanOrEqual(60);
   });
 
-  it("connects only the Polar Level Max hold values", () => {
+  it("connects only the Polar Level Peak Hold values", () => {
     const ctx = contextStub();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
     render(
@@ -385,7 +385,7 @@ describe("VectorscopePolarPlot", () => {
     expect(ctx.filledAlphas).toEqual([1]);
   });
 
-  it("draws the reconstructed Max hold outline supplied for a snapshot", () => {
+  it("draws the reconstructed Peak Hold outline supplied for a snapshot", () => {
     const ctx = contextStub();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
     render(
@@ -405,7 +405,7 @@ describe("VectorscopePolarPlot", () => {
     expect(heldPath.some(({ command }) => command === "closePath")).toBe(false);
   });
 
-  it("seeds the live Max hold from accumulated history for a frozen render", () => {
+  it("seeds the live Peak Hold from accumulated history for a frozen render", () => {
     const ctx = contextStub();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
     render(
@@ -423,7 +423,7 @@ describe("VectorscopePolarPlot", () => {
     expect(heldPath.some(({ command }) => command === "closePath")).toBe(false);
   });
 
-  it("omits the snapshot Max hold outline when none is supplied", () => {
+  it("omits the snapshot Peak Hold outline when none is supplied", () => {
     const ctx = contextStub();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
     render(
@@ -435,11 +435,11 @@ describe("VectorscopePolarPlot", () => {
       />
     );
 
-    // No reconstructed hold (Max hold off, or the request had no history): grid stroke only.
+    // No reconstructed hold (Peak Hold off, or the request had no history): grid stroke only.
     expect(ctx.stroke).toHaveBeenCalledOnce();
   });
 
-  it("resets the live Max hold when maxHoldResetKey changes", () => {
+  it("resets the live Peak Hold when maxHoldResetKey changes", () => {
     const ctx = contextStub();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
     const heldTop = () =>
@@ -457,7 +457,7 @@ describe("VectorscopePolarPlot", () => {
         maxHoldEnabled
       />
     );
-    // A loud transient sets a high hold; a later quiet frame does not lower it (max hold holds).
+    // A loud transient sets a high hold; a later quiet frame does not lower it (peak hold holds).
     rerender(
       <VectorscopePolarPlot
         mode="polarLevel"

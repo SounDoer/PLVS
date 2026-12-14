@@ -148,7 +148,7 @@ describe("DockSpectrum", () => {
   const BANDS = [100, 1000];
 
   function holdControls(mode) {
-    return flatControls({ spectrumMaxMode: mode });
+    return flatControls({ spectrumPeakHold: mode });
   }
 
   function frame(controls, smoothDb) {
@@ -224,7 +224,7 @@ describe("DockSpectrum", () => {
   it("fills to both peak contours while keeping the live outlines on top", () => {
     const controls = flatControls({
       spectrumView: "lr",
-      spectrumMaxMode: "decay",
+      spectrumPeakHold: "decay",
       spectrumYMinDb: -60,
       spectrumYMaxDb: 0,
       spectrumXMinFreq: 100,

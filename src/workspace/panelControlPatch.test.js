@@ -259,7 +259,7 @@ describe("planPublicPanelControlPatch", () => {
       {
         channelPair: { x: 2, y: 5 },
         mode: "polarLevel",
-        maxHold: true,
+        peakHold: "hold",
       },
       { channelCount: 6 }
     );
@@ -271,13 +271,13 @@ describe("planPublicPanelControlPatch", () => {
         "controls.channelPair.x",
         "controls.channelPair.y",
         "controls.mode",
-        "controls.maxHold",
+        "controls.peakHold",
       ],
     });
     expect(result.panelControls).toMatchObject({
       vectorscopePair: { x: 2, y: 5 },
       vectorscopeMode: "polarLevel",
-      vectorscopePolarLevelMaxHold: true,
+      vectorscopePolarLevelPeakHold: "hold",
     });
   });
 
@@ -296,15 +296,15 @@ describe("planPublicPanelControlPatch", () => {
     expect(result.panelControls).toEqual(DEFAULT_PANEL_CONTROLS);
   });
 
-  it("warns when Vectorscope Max Hold is configured outside Polar Level", () => {
+  it("warns when Vectorscope Peak Hold is configured outside Polar Level", () => {
     const result = planPublicPanelControlPatch("vectorscope", DEFAULT_PANEL_CONTROLS, {
-      maxHold: true,
+      peakHold: "hold",
     });
 
     expect(result.warnings).toEqual([
       {
         code: "currentlyInactive",
-        path: "controls.maxHold",
+        path: "controls.peakHold",
         inactiveReason: "nonPolarLevelMode",
       },
     ]);
@@ -476,7 +476,7 @@ describe("planPublicPanelControlPatch", () => {
   it("maps valid Spectrum display controls", () => {
     const result = planPublicPanelControlPatch("spectrum", DEFAULT_PANEL_CONTROLS, {
       view: "ms",
-      maxMode: "hold",
+      peakHold: "hold",
       peakLabels: true,
       speedPercent: 70,
       tiltDbPerOctave: 4.5,
@@ -490,7 +490,7 @@ describe("planPublicPanelControlPatch", () => {
       warnings: [],
       changed: [
         "controls.view",
-        "controls.maxMode",
+        "controls.peakHold",
         "controls.peakLabels",
         "controls.grid",
         "controls.speedPercent",
@@ -502,7 +502,7 @@ describe("planPublicPanelControlPatch", () => {
     });
     expect(result.panelControls).toMatchObject({
       spectrumView: "ms",
-      spectrumMaxMode: "hold",
+      spectrumPeakHold: "hold",
       spectrumPeakLabels: true,
       spectrumSpeedPercent: 70,
       spectrumTiltDbPerOctave: 4.5,
@@ -608,7 +608,7 @@ describe("planPublicPanelControlPatch", () => {
       {
         mode: "msRatioDb",
         channelPair: { x: 1, y: 4 },
-        maxHold: true,
+        peakHold: "hold",
         speedPercent: 80,
         energyFadePercent: 60,
         colorBlendPercent: 35,
@@ -636,7 +636,7 @@ describe("planPublicPanelControlPatch", () => {
         "controls.mode",
         "controls.channelPair.x",
         "controls.channelPair.y",
-        "controls.maxHold",
+        "controls.peakHold",
         "controls.grid",
         "controls.speedPercent",
         "controls.octaveSmoothing",
@@ -650,7 +650,7 @@ describe("planPublicPanelControlPatch", () => {
     expect(result.panelControls).toMatchObject({
       stereoMapMode: "msRatioDb",
       stereoMapPair: { x: 1, y: 4 },
-      stereoMapHold: true,
+      stereoMapPeakHold: "hold",
       stereoMapSpeedPercent: 80,
       stereoMapEnergyFadePercent: 60,
       stereoMapColorBlendPercent: 35,
@@ -699,7 +699,7 @@ describe("planPublicPanelReset", () => {
   it("resets Spectrum controls and its local frequency-axis state without changing shared axes", () => {
     const current = {
       ...DEFAULT_PANEL_CONTROLS,
-      spectrumMaxMode: "hold",
+      spectrumPeakHold: "hold",
       spectrumSpeedPercent: 80,
       spectrumGrid: true,
       linkFrequencyViewport: false,
@@ -710,12 +710,12 @@ describe("planPublicPanelReset", () => {
     const result = planPublicPanelReset("spectrum", current);
 
     expect(result.issues).toEqual([]);
-    expect(result.changed).toContain("controls.maxMode");
+    expect(result.changed).toContain("controls.peakHold");
     expect(result.changed).toContain("controls.speedPercent");
     expect(result.changed).toContain("controls.grid");
     expect(result.changed).toContain("axes.frequency.linked");
     expect(result.panelControls).toMatchObject({
-      spectrumMaxMode: "off",
+      spectrumPeakHold: "off",
       spectrumSpeedPercent: 25,
       linkFrequencyViewport: true,
       spectrumXMinFreq: 20,
@@ -776,10 +776,13 @@ describe("planPublicPanelReset", () => {
 
 it("stores Peak dynamics across modes and rejects invalid options atomically", () => {
   const patch = (value) => planPublicPanelControlPatch("levelMeter", DEFAULT_PANEL_CONTROLS, value);
-  const next = patch({ mode: "rms", release: "fast", peakHold: "3s" });
-  expect(next.panelControls).toMatchObject({ levelMeterRelease: "fast", levelMeterPeakHold: "3s" });
+  const next = patch({ mode: "rms", release: "fast", peakHold: "decay" });
+  expect(next.panelControls).toMatchObject({
+    levelMeterRelease: "fast",
+    levelMeterPeakHold: "decay",
+  });
   expect(next.warnings.map((x) => x.path)).toEqual(["controls.release", "controls.peakHold"]);
-  expect(patch({ release: "faster", peakHold: "infinite" }).changed).toEqual([]);
+  expect(patch({ release: "faster", peakHold: "hold" }).changed).toEqual([]);
   expect(patch({ peakHold: "1s" }).issues).toHaveLength(1);
 });
 
@@ -789,11 +792,11 @@ it("requires an active hold and clears only the Peak readout override when it is
   expect(patch(DEFAULT_PANEL_CONTROLS, { readoutByMode }).issues[0].path).toBe(
     "$.readoutByMode.peak"
   );
-  const enabled = patch(DEFAULT_PANEL_CONTROLS, { peakHold: "infinite", readoutByMode });
+  const enabled = patch(DEFAULT_PANEL_CONTROLS, { peakHold: "hold", readoutByMode });
   expect(enabled.issues).toEqual([]);
   expect(enabled.panelControls.levelMeterReadoutByMode).toEqual(readoutByMode);
   const off = patch(enabled.panelControls, { peakHold: "off" });
   expect(
-    patch(off.panelControls, { peakHold: "3s" }).panelControls.levelMeterReadoutByMode
+    patch(off.panelControls, { peakHold: "decay" }).panelControls.levelMeterReadoutByMode
   ).toEqual({ peak: "live", rms: "playbackMax" });
 });

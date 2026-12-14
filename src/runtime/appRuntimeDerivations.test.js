@@ -112,7 +112,7 @@ describe("app runtime derivations", () => {
     const baseline = makePayload({});
     const changed = makePayload({
       stereoMapMode: "correlation",
-      stereoMapHold: true,
+      stereoMapPeakHold: "hold",
       stereoMapXMinFreq: 100,
       stereoMapXMaxFreq: 10000,
       stereoMapMonoLossYMinDb: -60,

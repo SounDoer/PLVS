@@ -7,6 +7,7 @@ import {
 import { PANEL_ORIENTATIONS } from "../math/panelOrientation.js";
 import {
   DEFAULT_PANEL_CONTROLS,
+  PEAK_HOLD_IDS,
   normalizePanelControls,
   SPATIAL_MIN_ELEVATION_DEG,
 } from "../lib/panelControls.js";
@@ -227,7 +228,7 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
     }
     if (hasOwn(patch, "release") && !["slow", "medium", "fast"].includes(patch.release))
       issues.push(issue("invalidEnum", "$.release", "Invalid Release option."));
-    if (hasOwn(patch, "peakHold") && !["off", "3s", "infinite"].includes(patch.peakHold))
+    if (hasOwn(patch, "peakHold") && !PEAK_HOLD_IDS.includes(patch.peakHold))
       issues.push(issue("invalidEnum", "$.peakHold", "Invalid Peak Hold option."));
     if (hasOwn(patch, "barColors") && !LEVEL_METER_BAR_COLORS.has(patch.barColors)) {
       issues.push(
@@ -375,7 +376,7 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
 
   if (moduleId === "vectorscope") {
     const issues = [];
-    const allowed = new Set(["channelPair", "mode", "persistenceMs", "maxHold"]);
+    const allowed = new Set(["channelPair", "mode", "persistenceMs", "peakHold"]);
     for (const key of Object.keys(patch)) {
       if (!allowed.has(key)) {
         issues.push(issue("unknownControl", `$.${key}`, `Unknown Vectorscope control: ${key}.`));
@@ -409,7 +410,8 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
     ) {
       issues.push(issue("invalidEnum", "$.mode", "mode is not a supported Vectorscope mode."));
     }
-    if (hasOwn(patch, "maxHold")) validateBoolean(patch.maxHold, "$.maxHold", issues);
+    if (hasOwn(patch, "peakHold") && !PEAK_HOLD_IDS.includes(patch.peakHold))
+      issues.push(issue("invalidEnum", "$.peakHold", "Invalid Peak Hold option."));
     if (
       hasOwn(patch, "persistenceMs") &&
       (!Number.isInteger(patch.persistenceMs) ||
@@ -440,9 +442,9 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
       panelControls.vectorscopePolarSamplePersistenceMs = patch.persistenceMs;
       changed.push("controls.persistenceMs");
     }
-    if (hasOwn(patch, "maxHold") && patch.maxHold !== current.vectorscopePolarLevelMaxHold) {
-      panelControls.vectorscopePolarLevelMaxHold = patch.maxHold;
-      changed.push("controls.maxHold");
+    if (hasOwn(patch, "peakHold") && patch.peakHold !== current.vectorscopePolarLevelPeakHold) {
+      panelControls.vectorscopePolarLevelPeakHold = patch.peakHold;
+      changed.push("controls.peakHold");
     }
     const warnings = [];
     if (hasOwn(patch, "persistenceMs") && panelControls.vectorscopeMode !== "polarSample") {
@@ -452,10 +454,10 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
         inactiveReason: "nonPolarSampleMode",
       });
     }
-    if (hasOwn(patch, "maxHold") && panelControls.vectorscopeMode !== "polarLevel") {
+    if (hasOwn(patch, "peakHold") && panelControls.vectorscopeMode !== "polarLevel") {
       warnings.push({
         code: "currentlyInactive",
-        path: "controls.maxHold",
+        path: "controls.peakHold",
         inactiveReason: "nonPolarLevelMode",
       });
     }
@@ -708,7 +710,7 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
     const allowed = new Set([
       "channel",
       "view",
-      "maxMode",
+      "peakHold",
       "peakLabels",
       "grid",
       "speedPercent",
@@ -758,7 +760,7 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
     /** @type {[string, Set<string>][]} */
     const enumFields = [
       ["view", new Set(["combined", "lr", "ms"])],
-      ["maxMode", new Set(["off", "decay", "hold"])],
+      ["peakHold", new Set(PEAK_HOLD_IDS)],
       ["octaveSmoothing", new Set(["off", "1/12", "1/6", "1/3"])],
     ];
     for (const [key, values] of enumFields) {
@@ -802,7 +804,7 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
     }
     for (const [publicKey, internalKey] of [
       ["view", "spectrumView"],
-      ["maxMode", "spectrumMaxMode"],
+      ["peakHold", "spectrumPeakHold"],
       ["peakLabels", "spectrumPeakLabels"],
       ["grid", "spectrumGrid"],
       ["speedPercent", "spectrumSpeedPercent"],
@@ -1014,7 +1016,7 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
       "mode",
       "channelPair",
       "grid",
-      "maxHold",
+      "peakHold",
       "speedPercent",
       "octaveSmoothing",
       "energyFadePercent",
@@ -1055,7 +1057,8 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
         );
       }
     }
-    if (hasOwn(patch, "maxHold")) validateBoolean(patch.maxHold, "$.maxHold", issues);
+    if (hasOwn(patch, "peakHold") && !PEAK_HOLD_IDS.includes(patch.peakHold))
+      issues.push(issue("invalidEnum", "$.peakHold", "Invalid Peak Hold option."));
     if (hasOwn(patch, "grid")) validateBoolean(patch.grid, "$.grid", issues);
     if (
       hasOwn(patch, "speedPercent") &&
@@ -1143,7 +1146,7 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
 
     for (const [publicKey, internalKey] of [
       ["mode", "stereoMapMode"],
-      ["maxHold", "stereoMapHold"],
+      ["peakHold", "stereoMapPeakHold"],
       ["grid", "stereoMapGrid"],
       ["speedPercent", "stereoMapSpeedPercent"],
       ["octaveSmoothing", "stereoMapOctaveSmoothing"],
@@ -1175,7 +1178,7 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
       "controls.mode",
       "controls.channelPair.x",
       "controls.channelPair.y",
-      "controls.maxHold",
+      "controls.peakHold",
       "controls.grid",
       "controls.speedPercent",
       "controls.octaveSmoothing",

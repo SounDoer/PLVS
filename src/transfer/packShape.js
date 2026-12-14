@@ -1,3 +1,4 @@
+import { migrateStoredPeakHold } from "./portablePresetV2.js";
 /// The pack file format: three kinds, one envelope. The only module that knows what a pack file
 /// looks like on disk. Modelled on `src/persistence/profileShape.js`, which does the same job for
 /// the whole-configuration `.plvsconfig` file.
@@ -47,7 +48,7 @@ function normalizePresetEntry(raw) {
   if (typeof raw.id !== "string" || raw.id.length === 0) return null;
   if (typeof raw.name !== "string" || raw.name.trim().length === 0) return null;
   if (!hasKnownModulesOnly(raw)) return null;
-  return { ...raw };
+  return migrateStoredPeakHold(raw);
 }
 
 /// One descriptor per library. `type` is this app's internal name; `kind` is what goes in the file.

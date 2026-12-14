@@ -1,3 +1,4 @@
+import { migrateStoredPeakHold } from "./portablePresetV2.js";
 import {
   LOUDNESS_PROFILE_OFF,
   parseSelection,
@@ -257,8 +258,15 @@ export function planPackImport(
     }
     return remapPresetProfile(preset, idMap);
   });
-  const comparableExisting = existingItems.map(canonicalizeStoredPresetProfile);
-  const items = planMerge(comparableExisting, remapped, { makeId });
+  // Upgrade only colliding records for comparison. Never rewrite the existing Library here.
+  const items = planMerge(existingItems, remapped, {
+    makeId,
+    equal: (a, b) =>
+      deepEqual(
+        migrateStoredPeakHold(canonicalizeStoredPresetProfile(a)),
+        migrateStoredPeakHold(b)
+      ),
+  });
 
   return {
     profileAdditions: profiles.additions,

@@ -31,7 +31,7 @@ describe("measurement spectrum", () => {
       frame: { sequence: 9, elapsedMs: 100, receivedAtMs: Date.now() },
       centers,
       curveDb: centers.map(() => -30),
-      display: { maxMode: "off" },
+      display: { peakHold: "off" },
     }));
     const { result } = await run(
       context({ panelId: "panel-1", resolution: "octave" }, { readout: { read } })

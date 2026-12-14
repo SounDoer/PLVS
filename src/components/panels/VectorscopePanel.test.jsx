@@ -655,7 +655,7 @@ describe("VectorscopePanel hold slow mode", () => {
       selectedOffset: -1,
       panelControls: {
         vectorscopeMode: "polarLevel",
-        vectorscopePolarLevelMaxHold: true,
+        vectorscopePolarLevelPeakHold: "hold",
         vectorscopePair: { x: 0, y: 1 },
       },
       displayAudio: { vectorscopeResultsByKey: {}, peakDb: [-3, -3] },
@@ -664,15 +664,15 @@ describe("VectorscopePanel hold slow mode", () => {
     expect(plot.getAttribute("data-max-hold-reset")).toBe("true");
 
     fireEvent.mouseEnter(plot);
-    expect(screen.queryByText("Click to reset Max hold")).toBeNull();
+    expect(screen.queryByText("Click to reset Peak Hold")).toBeNull();
     // Clicking is wired and does not throw.
     fireEvent.click(plot);
   });
 
-  it("hides the reset affordance for Lissajous, Max hold off, and snapshot", () => {
+  it("hides the reset affordance for Lissajous, Peak Hold off, and snapshot", () => {
     for (const controls of [
-      { vectorscopeMode: "lissajous", vectorscopePolarLevelMaxHold: true },
-      { vectorscopeMode: "polarLevel", vectorscopePolarLevelMaxHold: false },
+      { vectorscopeMode: "lissajous", vectorscopePolarLevelPeakHold: "hold" },
+      { vectorscopeMode: "polarLevel", vectorscopePolarLevelPeakHold: "off" },
     ]) {
       const { container, unmount } = renderPanel({
         selectedOffset: -1,
@@ -684,12 +684,12 @@ describe("VectorscopePanel hold slow mode", () => {
       ).toBe(false);
       unmount();
     }
-    // Snapshot: even Polar Level + Max hold on exposes no reset (the hold is read-only history).
+    // Snapshot: even Polar Level + Peak Hold on exposes no reset (the hold is read-only history).
     const { container } = renderPanel({
       selectedOffset: 0,
       panelControls: {
         vectorscopeMode: "polarLevel",
-        vectorscopePolarLevelMaxHold: true,
+        vectorscopePolarLevelPeakHold: "hold",
         vectorscopePair: { x: 0, y: 1 },
       },
       resolveVectorscopeSnapshotForKey: () => ({

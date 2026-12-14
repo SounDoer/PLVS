@@ -48,7 +48,7 @@ does not rebuild an analysis request.
 `panel reset` matches the Reset button in the panel settings header: it restores the panel's public
 controls, its axis-link flags, and its dormant local ranges. It never changes shared Workspace axis
 values, removes the panel, changes the active Loudness Profile, or clears measured history and
-maxima. Transient chart actions — clearing Max Hold, TP Max, or all measurements — are not Panel
+maxima. Transient chart actions — clearing Peak Hold, TP Max, or all measurements — are not Panel
 Control at all.
 
 ## Paced changes
@@ -132,6 +132,8 @@ Dock exposes the same semantics. Supported values and defaults are generated fro
 
 ### Level Meter
 
+Spectrum, Stereo Map, Polar Level and Level Meter use `peakHold` with `off`, `decay` or `hold`. Update scripts that supplied `maxMode`, `maxHold`, `3s` or `infinite`. The previous names are accepted only during data migration.
+
 - `release` and `peakHold` are effective only in Peak mode. Slow, Medium and Fast release at
   12, 24 and 48 dB/s. A timed hold falls at the same speed after three seconds.
 
@@ -144,7 +146,7 @@ Dock exposes the same semantics. Supported values and defaults are generated fro
   Missing modes fall back to the existing switches, then to Live and Off if those switches are off.
   An explicit choice makes its legacy switch inactive for that mode.
   The maps let an agent configure several modes without switching between them.
-  Setting `readoutByMode.peak` to `peakHold` requires `peakHold` to be `3s` or `infinite`
+  Setting `readoutByMode.peak` to `peakHold` requires `peakHold` to be `decay` or `hold`
   after the patch. Turning hold off switches that readout to `live`.
   `peakThresholdsDbfs` is effective for Peak and `rmsThresholdsDbfs` for RMS, both
   only under `barColors: "levelZones"`; otherwise they report `gradientBarColors`.
@@ -176,8 +178,8 @@ Dock exposes the same semantics. Supported values and defaults are generated fro
 - `persistenceMs` is the 0–1000 ms Polar Sample trail duration, in 50 ms UI steps and with a 400 ms
   default. It is effective only in `polarSample`; touching it in another mode warns with reason
   `nonPolarSampleMode`.
-- `maxHold` is effective only in `polarLevel`.
-- Request identity is the channel pair alone; mode, Persistence, and Max Hold do not affect it. Own
+- `peakHold` is effective only in `polarLevel`.
+- Request identity is the channel pair alone; mode, Persistence, and Peak Hold do not affect it. Own
   request family.
 
 ### Spectrum
@@ -186,7 +188,7 @@ Dock exposes the same semantics. Supported values and defaults are generated fro
   the choices the product UI offers for the current topology.
 - `view` (`combined`, `lr`, `ms`) is effective only for a channel pair.
 - Request identity: channel, view, speed, and octave smoothing. Tilt, level range, peak labels, and
-  max mode are display-only. Shares the Spectrum-like request family with Spectrogram.
+  Peak Hold are display-only. Shares the Spectrum-like request family with Spectrogram.
 - Frequency axis: read-only here.
 
 ### Spectrogram
@@ -213,7 +215,7 @@ Dock exposes the same semantics. Supported values and defaults are generated fro
 ### Stereo Map
 
 - Channel-pair validation matches Vectorscope.
-- `maxHold` is effective in every mode. Mode-specific ranges stay stored while another mode is active.
+- `peakHold` is effective in every mode. Mode-specific ranges stay stored while another mode is active.
 - `monoLossFloorDb` runs from -60 through -6 dB; its fixed 0 dB upper bound is not a control.
 - `energyFadePercent` is the display-only **Energy Fade Strength** percentage. It previews
   continuously and does not allocate another history.

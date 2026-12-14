@@ -20,7 +20,7 @@ const DISPLAY = Object.freeze({
   tiltDbPerOctave: 0,
   speedPercent: 25,
   octaveSmoothing: "off",
-  maxMode: "off",
+  peakHold: "off",
   slowTrace: false,
   frequencyRangeHz: [20, 20000],
   levelRangeDb: [-96, 0],
@@ -110,7 +110,7 @@ describe("spectrum readout", () => {
       curveDbB: GRID.map(() => -50),
       maxDb: GRID.map(() => -30),
       maxDbB: GRID.map(() => -35),
-      display: { ...DISPLAY, view: "lr", maxMode: "hold" },
+      display: { ...DISPLAY, view: "lr", peakHold: "hold" },
     });
     expect(result.bands[10]).toMatchObject({ db: -40, dbB: -50, maxDb: -30, maxDbB: -35 });
   });

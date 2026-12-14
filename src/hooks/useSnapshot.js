@@ -1,3 +1,4 @@
+import { polarDecayAt, stereoDecayAt } from "../math/peakHold.js";
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { VISUAL_HIST_SAMPLE_SEC } from "./useLoudnessHistory.js";
 import { buildVectorscopeSvgFromPairs } from "../math/vectorscopeMath.js";
@@ -168,7 +169,7 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
       spectrum: new Map(),
       vectorscope: new Map(),
       stereoMap: new Map(),
-      stereoMapHold: new Map(),
+      stereoMapPeakHold: new Map(),
     }),
     // Discard cached projections when the frozen view, selected row, or matching rule changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -179,9 +180,9 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
   // single lookup. Keyed by the view object so a new snapshot session drops the old table via GC.
   const maxHoldTableCacheRef = useRef(new WeakMap());
   const spectrumMaxHoldTableCacheRef = useRef(new WeakMap());
-  // Spectrum Max Hold in snapshot mode folds the frozen history up to the selected row (see
+  // Spectrum Peak Hold in snapshot mode folds the frozen history up to the selected row (see
   // spectrumMaxHold). One bucket per 40 s of rows: the table stays small enough to keep while a
-  // query replays at most a bucket. Built only when a panel with Max Hold on asks, so scrubbing
+  // query replays at most a bucket. Built only when a panel with Peak Hold on asks, so scrubbing
   // without the feature never pays for it.
   const spectrumMaxHoldFor = useCallback((entries, /** @type {number} */ index) => {
     if (!entries || index < 0) return null;
@@ -245,13 +246,14 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
     return polarLevelMaxHoldAt(table, index);
   }, []);
   const resolveVectorscopeSnapshotForKey = useCallback(
-    (key, { withMaxHold = false } = {}) => {
+    (key, { withMaxHold = false, decay = false } = {}) => {
       const entries = snapSource?.vectorscopeByKey?.[key];
       const targetCache = snapSource
         ? resultCacheForKey(keyedResultCache.vectorscope, key, entries)
         : null;
       let optionCache = targetCache?.get(visualTimestampMs);
-      if (optionCache?.has(withMaxHold)) return optionCache.get(withMaxHold);
+      const option = decay ? "decay" : withMaxHold;
+      if (optionCache?.has(option)) return optionCache.get(option);
 
       const { index, missing } = resolveKeyedVisualIndex(
         entries,
@@ -274,7 +276,11 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
           missing: false,
           path: buildVectorscopeSvgFromPairs(pairs),
           pairs,
-          maxHold: withMaxHold ? maxHoldEnvelopeFor(entries, index) : null,
+          maxHold: decay
+            ? polarDecayAt(entries, index)
+            : withMaxHold
+              ? maxHoldEnvelopeFor(entries, index)
+              : null,
           correlation: Number.isFinite(snap?.correlation) ? snap.correlation : -Infinity,
           hasSignal: vectorscopePairsHaveSignal(pairs),
         };
@@ -284,7 +290,7 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
           optionCache = new Map();
           targetCache.set(visualTimestampMs, optionCache);
         }
-        optionCache.set(withMaxHold, result);
+        optionCache.set(option, result);
       }
       return result;
     },
@@ -309,7 +315,7 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
     (key, entries) => {
       if (typeof entries?.holdAtOrBeforeTimestamp !== "function") return null;
       const cache = snapSource
-        ? resultCacheForKey(keyedResultCache.stereoMapHold, key, entries)
+        ? resultCacheForKey(keyedResultCache.stereoMapPeakHold, key, entries)
         : null;
       if (cache?.has(visualTimestampMs)) return cache.get(visualTimestampMs);
       const holdResult = entries.holdAtOrBeforeTimestamp(visualTimestampMs);
@@ -317,15 +323,16 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
       cache?.set(visualTimestampMs, values);
       return values;
     },
-    [keyedResultCache.stereoMapHold, snapSource, visualTimestampMs]
+    [keyedResultCache.stereoMapPeakHold, snapSource, visualTimestampMs]
   );
   const resolveStereoMapSnapshotForKey = useCallback(
-    (key, /** @type {string} */ mode, range, { withHold = false } = {}) => {
+    (key, /** @type {string} */ mode, range, { withHold = false, decay = false } = {}) => {
       const entries = snapSource?.stereoMapByKey?.[key];
       const targetCache = snapSource
         ? resultCacheForKey(keyedResultCache.stereoMap, key, entries)
         : null;
-      const modeCacheKey = `${mode}|${range?.lowerBound}|${range?.upperBound}`;
+      const modeCacheKey =
+        (decay ? "decay:" : "") + `${mode}|${range?.lowerBound}|${range?.upperBound}`;
       let optionCache = targetCache?.get(visualTimestampMs);
       let base = optionCache?.get(modeCacheKey);
       if (!base) {
@@ -343,7 +350,13 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
               ? row.derivedForMode(mode, range)
               : deriveStereoMapRow(mode, row, range);
           base = derived
-            ? { missing: false, mode, bandCentersHz: row.bandCentersHz, derived }
+            ? {
+                missing: false,
+                mode,
+                bandCentersHz: row.bandCentersHz,
+                derived,
+                ...(decay ? { hold: stereoDecayAt(entries, index, mode, range) } : {}),
+              }
             : { missing: true, mode, bandCentersHz: null, derived: null };
         }
         if (targetCache) {
@@ -355,6 +368,7 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
         }
       }
 
+      if (decay) return base;
       const holdValues = withHold && !base.missing ? resolveStereoMapHold(key, entries) : null;
       return { ...base, hold: holdValues ? (holdValues[mode] ?? null) : null };
     },

@@ -1,3 +1,4 @@
+import process from "node:process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -25,6 +26,12 @@ export const SHARESETS_MINIMUM_APP_VERSION = "0.20.0";
 // null is allowed during development, but blocks a stable release. `uses` reads the saved content,
 // so an Item's requirement follows the features it actually uses.
 export const SHARESETS_APP_FEATURES = {
+  presetFormat2: {
+    minimumAppVersion: null,
+    introducedAfter: "0.28.2",
+    uses: (pack) =>
+      pack?.items?.some((item) => item.kind === "plvs-preset" && item.formatVersion >= 2),
+  },
   spatialScope: {
     minimumAppVersion: "0.28.0",
     introducedAfter: "0.27.2",

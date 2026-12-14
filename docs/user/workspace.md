@@ -341,7 +341,7 @@ Waveform reports the number of omitted channels. Text size stays unchanged, and 
 do not introduce their own scrollbar or intercept chart gestures.
 Loudness hover readings use the matching Momentary and Short-term trace colors, including their
 snapshot colors when inspecting a snapshot.
-Stereo Map hover values follow the curve's mode-specific colors, while Max Hold follows the
+Stereo Map hover values follow the curve's mode-specific colors, while Peak Hold follows the
 hold line's primary color. Frequency and unavailable readings stay neutral. Spectrum and Stereo
 Map use crosshairs and readouts without an extra hover dot.
 
@@ -352,7 +352,7 @@ layout. **Reset Layout** in the **Panels** header opens a confirmation. Confirmi
 default modules, order, widths, controls, and 150-pixel Dock height while preserving the selected
 edge, monitor, and space reservation. Saved layouts and heights otherwise keep their existing values.
 
-Spectrum shares the normal panel's range zoom/pan, press-and-hold smoothing, and Max Hold
+Spectrum shares the normal panel's range zoom/pan, press-and-hold smoothing, and Peak Hold
 contour-click reset. Grid, Peak Labels and hover readouts remain available at every Dock height. X/Y axes follow **Hide Axes & Labels** in Views.
 
 Stereo Map also shares the normal panel's Grid, hover readout, frequency zoom and pan, and
@@ -367,8 +367,8 @@ ticks when labels are shown, or reference markers and spacing when hidden. Chang
 Existing preferred widths are preserved; drag a divider to reclaim unused side space.
 Vectorscope uses the normal panel layout at every Dock height: the plot above the correlation
 rail, without a separate numeric readout. It shares Lissajous Hold Slow,
-Polar Sample persistence, and Polar Level Max Hold with the normal panel. Hold the Lissajous
-plot to slow its display; click Polar Level to clear Max Hold. These gestures do not enter Snapshot.
+Polar Sample persistence, and Polar Level Peak Hold with the normal panel. Hold the Lissajous
+plot to slow its display; click Polar Level to clear Peak Hold. These gestures do not enter Snapshot.
 Both panels display the shared Snapshot selection, and their settings remain independent of
 normal workspace instances.
 Dock keeps its own layout and panel settings, using the same Spectrum chart and interactions as

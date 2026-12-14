@@ -1162,7 +1162,7 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
       panelControls: {
         levelMeterMode: "peak",
         levelMeterOrientation: orientation,
-        levelMeterPeakHold: "infinite",
+        levelMeterPeakHold: "hold",
         levelMeterYMinDb: -40,
         levelMeterYMaxDb: 0,
         levelMeterTpMaxMarker: true,
@@ -1219,7 +1219,7 @@ it.each([33.99, 34, 35.75])(
     const props = {
       panelControls: {
         levelMeterMode: "peak",
-        levelMeterPeakHold: "infinite",
+        levelMeterPeakHold: "hold",
         levelMeterOrientation: "bottom-to-top",
       },
     };
@@ -1246,7 +1246,7 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
       panelControls: {
         levelMeterMode: "peak",
         levelMeterOrientation: orientation,
-        levelMeterPeakHold: "infinite",
+        levelMeterPeakHold: "hold",
         levelMeterReadoutByMode: { peak: "peakHold" },
         levelMeterYMinDb: -60,
         levelMeterYMaxDb: 0,
@@ -1292,7 +1292,7 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
       panelControls: {
         levelMeterMode: "peak",
         levelMeterOrientation: orientation,
-        levelMeterPeakHold: "infinite",
+        levelMeterPeakHold: "hold",
         levelMeterYMinDb: -60,
         levelMeterYMaxDb: 0,
       },
@@ -1330,7 +1330,7 @@ it("resets all held numbers by clicking one and shows live values in a frozen fr
     panelId: "held",
     panelControls: {
       levelMeterMode: "peak",
-      levelMeterPeakHold: "infinite",
+      levelMeterPeakHold: "hold",
       levelMeterReadoutByMode: { peak: "peakHold" },
     },
   };

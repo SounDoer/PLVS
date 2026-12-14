@@ -370,13 +370,16 @@ describe("panel instances", () => {
       type: "SET_PANEL_CONTROLS_FOR_PANEL",
       payload: {
         id: "stereo-map-2",
-        panelControls: { ...withDuplicate.panelControlsById["stereo-map-2"], stereoMapHold: true },
+        panelControls: {
+          ...withDuplicate.panelControlsById["stereo-map-2"],
+          stereoMapPeakHold: "hold",
+        },
       },
     });
 
-    expect(next.panelControlsById["stereo-map-2"].stereoMapHold).toBe(true);
-    expect(next.panelControlsById["stereo-map"].stereoMapHold).toBe(
-      DEFAULT_WORKSPACE_STATE.panelControlsById["stereo-map"]?.stereoMapHold ?? false
+    expect(next.panelControlsById["stereo-map-2"].stereoMapPeakHold).toBe("hold");
+    expect(next.panelControlsById["stereo-map"].stereoMapPeakHold).toBe(
+      DEFAULT_WORKSPACE_STATE.panelControlsById["stereo-map"]?.stereoMapPeakHold ?? "off"
     );
   });
 

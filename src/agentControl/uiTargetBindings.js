@@ -38,7 +38,7 @@ export const PANEL_CONTROL_PUBLIC_PATHS = Object.freeze({
   spectrogramOrientation: "orientation",
   spectrumChannel: "channel",
   spectrumView: "view",
-  spectrumMaxMode: "maxMode",
+  spectrumPeakHold: "peakHold",
   spectrumPeakLabels: "peakLabels",
   spectrumSpeedPercent: "speedPercent",
   spectrumTiltDbPerOctave: "tiltDbPerOctave",
@@ -47,7 +47,7 @@ export const PANEL_CONTROL_PUBLIC_PATHS = Object.freeze({
   spectrumYMinDb: "levelRangeDb",
   stereoMapMode: "mode",
   stereoMapPair: "channelPair",
-  stereoMapHold: "maxHold",
+  stereoMapPeakHold: "peakHold",
   stereoMapSpeedPercent: "speedPercent",
   stereoMapOctaveSmoothing: "octaveSmoothing",
   stereoMapEnergyFadePercent: "energyFadePercent",
@@ -62,7 +62,7 @@ export const PANEL_CONTROL_PUBLIC_PATHS = Object.freeze({
   vectorscopeMode: "mode",
   vectorscopePair: "channelPair",
   vectorscopePolarSamplePersistenceMs: "persistenceMs",
-  vectorscopePolarLevelMaxHold: "maxHold",
+  vectorscopePolarLevelPeakHold: "peakHold",
 });
 
 /** Range rows that edit a linked Workspace axis rather than a Panel control. */

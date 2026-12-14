@@ -43,7 +43,7 @@ export function createPeakEnvelope() {
       if (measured && value >= c.line && Number.isFinite(value)) {
         c.line = value;
         c.captured = value;
-        c.until = hold === "infinite" ? Infinity : now + 3000;
+        c.until = hold === "hold" ? Infinity : now + 3000;
       }
       // The line keeps moving after expiry. Only its original measurement belongs in a tooltip.
       c.held = now < c.until ? c.captured : undefined;

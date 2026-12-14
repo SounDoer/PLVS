@@ -11,7 +11,7 @@ const base = {
   frozen: false,
   values: [-40],
   release: "medium",
-  hold: "3s",
+  hold: "decay",
   min: -30,
 };
 afterEach(() => vi.useRealTimers());
@@ -32,7 +32,7 @@ it("expires a timed reading below the scale without another audio frame", () => 
 });
 
 it("clears an Infinite capture when toggled off and back on in Snapshot", () => {
-  const live = { ...base, hold: "infinite" };
+  const live = { ...base, hold: "hold" };
   const { result, rerender } = renderHook(usePeakEnvelope, { initialProps: live });
   rerender({ ...live, frozen: true });
   rerender({ ...live, frozen: true, hold: "off" });
@@ -43,7 +43,7 @@ it("clears an Infinite capture when toggled off and back on in Snapshot", () => 
 
 it("keeps a reset clear while the bar falls until another measurement arrives", () => {
   vi.useFakeTimers();
-  const live = { ...base, hold: "infinite", values: [-2] };
+  const live = { ...base, hold: "hold", values: [-2] };
   const { result, rerender } = renderHook(usePeakEnvelope, { initialProps: live });
   rerender({ ...live, values: [-20] });
   act(() => result.current.clear());
@@ -56,7 +56,7 @@ it("keeps a reset clear while the bar falls until another measurement arrives", 
 });
 
 it("does not treat a range or Release edit as a new sample after reset", () => {
-  const live = { ...base, hold: "infinite" };
+  const live = { ...base, hold: "hold" };
   const { result, rerender } = renderHook(usePeakEnvelope, { initialProps: live });
   act(() => result.current.clear());
   rerender({ ...live, min: -60, release: "slow" });
@@ -72,7 +72,7 @@ it("reports remaining hold time at reconnect while the animation is idle", () =>
 });
 
 it("does not recapture the same Live frame when leaving Snapshot", () => {
-  const live = { ...base, hold: "infinite", measurement: {} };
+  const live = { ...base, hold: "hold", measurement: {} };
   const { result, rerender } = renderHook(usePeakEnvelope, { initialProps: live });
   act(() => result.current.clear());
   rerender({ ...live, frozen: true, measurement: {}, values: [-10] });
@@ -94,7 +94,7 @@ it("applies the previous release rate to time elapsed below the scale", () => {
 
 it("changes the release rate during Snapshot without sampling history", () => {
   vi.useFakeTimers();
-  const live = { ...base, hold: "infinite", release: "slow", values: [-2] };
+  const live = { ...base, hold: "hold", release: "slow", values: [-2] };
   const { result, rerender } = renderHook(usePeakEnvelope, { initialProps: live });
   const quiet = { ...live, values: [-80] };
   rerender(quiet);

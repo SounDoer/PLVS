@@ -8,7 +8,7 @@ import { useUiNavigationTarget } from "./UiNavigationContext.jsx";
  *
  * @param {{
  *   holdSlow?: { start: () => void, stop: () => void } | null,
- *   clearMaxHold?: (() => void) | null,
+ *   clearPeakHold?: (() => void) | null,
  *   resetTruePeakMax?: (() => void) | null,
  * }} gestures
  */

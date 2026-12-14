@@ -5400,7 +5400,7 @@ describe("useAgentControlBridge", () => {
     act(() => {
       view.store.setPanelControlsForPanel("spectrum", {
         ...view.store.state.panelControlsById.spectrum,
-        spectrumMaxMode: "hold",
+        spectrumPeakHold: "hold",
         spectrumSpeedPercent: 80,
         linkFrequencyViewport: false,
         spectrumXMinFreq: 200,
@@ -5423,14 +5423,14 @@ describe("useAgentControlBridge", () => {
         panel: {
           id: "spectrum",
           moduleId: "spectrum",
-          controls: { maxMode: "off", speedPercent: 25 },
+          controls: { peakHold: "off", speedPercent: 25 },
           axes: { frequency: { linked: true } },
         },
         preset: { activeId: "preset-1", dirty: true },
       },
     });
     expect(view.store.state.panelControlsById.spectrum).toMatchObject({
-      spectrumMaxMode: "off",
+      spectrumPeakHold: "off",
       spectrumSpeedPercent: 25,
       linkFrequencyViewport: true,
       spectrumXMinFreq: 20,
