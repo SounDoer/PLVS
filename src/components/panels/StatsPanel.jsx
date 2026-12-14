@@ -210,7 +210,12 @@ export function StatsPanel() {
     };
     publish();
     list.addEventListener("scroll", schedule, { passive: true });
-    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
+    const onResize = () => {
+      // Capture each observed clamp before another resize can restore the old dimensions.
+      publishStatsViewport(panelId, list, undefined, true);
+      schedule();
+    };
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(onResize) : null;
     observer?.observe(list);
     for (const target of list.querySelectorAll(
       "[data-stats-row], [data-stats-full], [data-stats-short], [data-stats-unit-text], [data-stats-activity]"
