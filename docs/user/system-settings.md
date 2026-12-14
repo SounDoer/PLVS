@@ -653,7 +653,8 @@ Horizontal frequency scales leave out an endpoint label if the two labels collid
 The visible frequency range stays the same.
 
 With current display firmware, **Stats** follows the Workbench's selected metrics and order. The
-display fits as many rows as it can in its own panel, even when the desktop panel is too small.
+display keeps the same text size and row height as you resize its panel. It shows as many
+whole rows as fit, even when the desktop panel is too small.
 When the display has more rows than it can show, its position indicator reflects that overflow.
 Scroll Stats on the desktop or swipe up or down anywhere in the list on a display that supports
 Stats touch scrolling. Both screens share the same relative position. Scroll to the bottom on
