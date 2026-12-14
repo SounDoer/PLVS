@@ -829,11 +829,11 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
       const db = values?.[spectrumHover.index];
       if (!Number.isFinite(db) || db < spectrumFloorDb(spectrumRange)) return null;
       const label = pair ? hoverLegend[channel].label + " " : "";
-      return { text: label + db.toFixed(1), color };
+      return { text: label + db.toFixed(1) + (pair ? "" : " dB"), color };
     };
     const readings = [reading(readoutMaxDb, 0, primaryInk)];
     if (pair) readings.push(reading(readoutMaxDbB, 1, secondaryInk));
-    return maxHoldHudField(spectrumMaxHold, readings, "dB");
+    return maxHoldHudField(spectrumMaxHold, readings, pair ? "dB" : "");
   };
   const primaryPeakFill =
     spectrumMaxHold !== "off"
@@ -1064,7 +1064,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
                         spectrumHover.dbLabelB && hoverLegend
                           ? `${hoverLegend[0].label} ${spectrumHover.dbLabel}`
                           : spectrumHover.dbLabel,
-                        spectrumHover.dbLabelB ? primaryInk : undefined
+                        primaryInk
                       )}
                     </div>
                     {spectrumHover.dbLabelB ? (

@@ -8,20 +8,14 @@ function fieldText(child) {
   return "";
 }
 
-// Keep units and missing readings in the HUD's inherited Annotation colour.
+// A reading owns its unit. Only shared units and missing values inherit Annotation.
 export function hudReading(text, color) {
   if (!color || text === "-" || text.endsWith(" -")) return text;
-  const unit = text.endsWith(" dB") ? " dB" : text.endsWith("%") ? "%" : "";
-  return (
-    <>
-      <span style={{ color }}>{text.slice(0, text.length - unit.length)}</span>
-      {unit}
-    </>
-  );
+  return <span style={{ color }}>{text}</span>;
 }
 
 // Return the actual field so fieldText can measure every coloured span before layout.
-export function maxHoldHudField(choice, readings, unit = "") {
+export function maxHoldHudField(choice, readings, sharedUnit = "") {
   if (choice === "off") return null;
   return (
     <div data-max-hold-readout>
@@ -32,7 +26,7 @@ export function maxHoldHudField(choice, readings, unit = "") {
           {reading ? hudReading(reading.text, reading.color) : "-"}
         </span>
       ))}
-      {unit && readings.some(Boolean) ? " " + unit : ""}
+      {sharedUnit && readings.some(Boolean) ? " " + sharedUnit : ""}
     </div>
   );
 }

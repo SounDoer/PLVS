@@ -493,11 +493,8 @@ describe("SpectrumPanel", () => {
 
     fireEvent.pointerMove(screen.getByTestId("spectrum-chart"), { clientX: 0, clientY: 120 });
 
-    for (const text of [primary, secondary]) {
-      const value = screen.getByText(text.slice(0, -3));
-      expect(value.parentElement.textContent).toBe(text);
-      expect(value.nextSibling.textContent).toBe(" dB");
-    }
+    expect(screen.getByText(primary).style.color).toBe("var(--ui-spectrum-primary)");
+    expect(screen.getByText(secondary).style.color).toBe("var(--ui-spectrum-secondary)");
   });
 
   it.each(["lr", "ms"])(
@@ -529,6 +526,7 @@ describe("SpectrumPanel", () => {
       expect(row().textContent).toBe("Decay: " + a + " -24.6 / " + b + " -28.1 dB");
       expect(screen.getByText(a + " -24.6").style.color).toBe("var(--ui-spectrum-primary)");
       expect(screen.getByText(b + " -28.1").style.color).toBe("var(--ui-spectrum-secondary)");
+      expect(row().lastChild.textContent).toBe(" dB");
       rerender(view(-32));
       expect(row().textContent).toContain(a + " -32.0");
       rerender(view(-200));
@@ -553,7 +551,7 @@ describe("SpectrumPanel", () => {
     const { container, rerender } = render(view(1, "hold"));
     fireEvent.pointerMove(screen.getByTestId("spectrum-chart"), { clientX: 0, clientY: 120 });
     expect(container.textContent).toContain("Max Hold: -21.0 dB");
-    expect(screen.getByText("-21.0").style.color).toBe("var(--ui-spectrum-primary-snap)");
+    expect(screen.getByText("-21.0 dB").style.color).toBe("var(--ui-spectrum-primary-snap)");
     rerender(view(3, "hold"));
     expect(container.textContent).toContain("Max Hold: -23.0 dB");
     rerender(view(3, "decay"));
@@ -566,7 +564,7 @@ describe("SpectrumPanel", () => {
 
     fireEvent.pointerMove(screen.getByTestId("spectrum-chart"), { clientX: 0, clientY: 120 });
 
-    expect(screen.getByText("-40.0 dB")).toBeTruthy();
+    expect(screen.getByText("-40.0 dB").style.color).toBe("var(--ui-spectrum-primary)");
   });
 
   it("refreshes the live hover value when spectrum data changes without pointer movement", () => {

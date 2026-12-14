@@ -592,6 +592,10 @@ describe("StereoMapPanel", () => {
     for (const frame of frames.slice(1)) panel.rerender(view(frame));
     fireEvent.pointerMove(screen.getByTestId("stereo-map-chart"), { clientX: 400, clientY: 130 });
     expect(panel.container.textContent).toContain("Max Hold: " + expected);
+    const values = panel.container.querySelectorAll("[data-max-hold-readout] span[style]");
+    expect(Array.from(values, (node) => node.textContent)).toEqual(
+      expected.split(" / ").filter((text) => text !== "-")
+    );
   });
 
   it("colours each correlation extreme and tracks Decay at a stationary pointer", () => {
