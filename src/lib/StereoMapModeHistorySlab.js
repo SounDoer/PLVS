@@ -59,7 +59,7 @@ function createModeSummary(mode, bandCount) {
   // Summaries hold the same 12-bit codes the planes do, so Hold can compare them without decoding.
   const minimum = new Uint16Array(bandCount).fill(INVALID);
   const maximum =
-    mode === STEREO_MAP_MODES.POSITION ? new Uint16Array(bandCount).fill(INVALID) : null;
+    mode !== STEREO_MAP_MODES.MONO_LOSS_DB ? new Uint16Array(bandCount).fill(INVALID) : null;
   return { minimum, maximum };
 }
 
@@ -138,21 +138,17 @@ function updateExtreme(target, index, value, maximum) {
 }
 
 /**
- * @param {string} mode
  * @param {number} band
  * @param {number} encoded
  */
-function updateSummary(summary, mode, band, encoded) {
-  updateExtreme(summary.minimum, band, encoded, mode === STEREO_MAP_MODES.MS_RATIO_DB);
+function updateSummary(summary, band, encoded) {
+  updateExtreme(summary.minimum, band, encoded, false);
   if (summary.maximum) updateExtreme(summary.maximum, band, encoded, true);
 }
 
-/**
- * @param {string} mode
- */
-function mergeSummary(target, source, mode) {
+function mergeSummary(target, source) {
   for (let band = 0; band < target.minimum.length; band += 1) {
-    updateSummary(target, mode, band, source.minimum[band]);
+    updateSummary(target, band, source.minimum[band]);
     if (target.maximum) updateExtreme(target.maximum, band, source.maximum[band], true);
   }
 }
@@ -162,7 +158,7 @@ function mergeSummary(target, source, mode) {
  */
 function decodeHold(mode, summary) {
   const minimum = Array.from(summary.minimum, (value) => decodeStereoMapValue(mode, value));
-  if (mode !== STEREO_MAP_MODES.POSITION) return minimum;
+  if (!summary.maximum) return minimum;
   return {
     minimum,
     maximum: Array.from(summary.maximum, (value) => decodeStereoMapValue(mode, value)),
@@ -322,8 +318,7 @@ class StereoMapModeHistoryView {
         endSequence === chunk.sequenceStart + chunk.rowCount
       ) {
         for (const mode of this._modes) {
-          if (chunk.holdSummaries[mode])
-            mergeSummary(summaries[mode], chunk.holdSummaries[mode], mode);
+          if (chunk.holdSummaries[mode]) mergeSummary(summaries[mode], chunk.holdSummaries[mode]);
         }
         stats.mergedChunks += 1;
         continue;
@@ -340,7 +335,7 @@ class StereoMapModeHistoryView {
             ) {
               continue;
             }
-            updateSummary(summaries[mode], mode, band, readStereoMapValueCode(plane, first + band));
+            updateSummary(summaries[mode], band, readStereoMapValueCode(plane, first + band));
           }
         }
         stats.scannedRows += 1;
@@ -514,7 +509,6 @@ export class StereoMapModeHistorySlab extends StereoMapModeHistoryView {
         }
         updateSummary(
           chunk.holdSummaries[mode],
-          mode,
           band,
           readStereoMapValueCode(chunk.modePlanes[mode], first + band)
         );

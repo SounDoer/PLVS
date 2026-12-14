@@ -704,7 +704,7 @@ describe("Stereo Map history slab structural benchmarks", () => {
     expect(stats.copiedTailBytes).toBe(
       tailRows * Float64Array.BYTES_PER_ELEMENT +
         tailRows * bands * Float32Array.BYTES_PER_ELEMENT * 3 +
-        bands * (5 * Float64Array.BYTES_PER_ELEMENT + 4 * Uint8Array.BYTES_PER_ELEMENT)
+        bands * (7 * Float64Array.BYTES_PER_ELEMENT + 4 * Uint8Array.BYTES_PER_ELEMENT)
     );
   });
 

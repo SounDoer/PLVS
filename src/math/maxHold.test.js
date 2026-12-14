@@ -43,8 +43,10 @@ it.each([
     derivedForMode: () => row(value),
   }));
   const range = { lowerBound: -48, upperBound: 24 };
-  expect(stereoDecayAt(data, 1, mode, range)).toEqual([held]);
-  expect(stereoDecayAt(data, 0, mode, range)).toEqual([start]);
+  const side = (values) =>
+    mode === "monoLossDb" ? values : mode === "correlation" ? values.minimum : values.maximum;
+  expect(side(stereoDecayAt(data, 1, mode, range))).toEqual([held]);
+  expect(side(stereoDecayAt(data, 0, mode, range))).toEqual([start]);
 });
 it("does not pick up a later polar peak or mutate an earlier reconstruction", () => {
   const data = [
@@ -69,8 +71,21 @@ it("replays skipped measurements independently for panels sharing a full history
   history.version += 2;
   const a = read(first);
   const b = read(null);
-  expect(a.state.values).toEqual([-1]);
-  expect(b.state.values).toEqual([0]);
+  expect(a.state.values.minimum).toEqual([-1]);
+  expect(b.state.values.minimum).toEqual([0]);
   history.epoch++;
-  expect(read(a).state.values).toEqual([0]);
+  expect(read(a).state.values.minimum).toEqual([0]);
+});
+
+it("waits 300 ms in measurement time, then releases both signs through silence without promoting a faded sample", () => {
+  const quiet = { points: [{ value: 1, opacity: 0.9, state: "finite" }], values: [1] };
+  const step = (s, data, t) => stereoPeaks(s, "correlation", "decay", data, t);
+  const s = step(null, row(-0.8), 0);
+  step(s, row(0.6), 0);
+  for (const time of [0, 0, 300])
+    expect(step(s, quiet, time).values).toEqual({ minimum: [-0.8], maximum: [0.6] });
+  step(s, quiet, 800);
+  expect(s.values.minimum[0]).toBeCloseTo(-0.3);
+  expect(s.values.maximum[0]).toBeCloseTo(0.1);
+  expect(step(s, quiet, 1200).values).toEqual({ minimum: [null], maximum: [null] });
 });

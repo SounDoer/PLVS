@@ -263,7 +263,10 @@ export function buildDeviceStereoMapHold({
     );
     held = peaks?.state.values;
   }
-  // Position holds both extremes; every other mode one.
+  // Existing displays accept two curves only for Position. Keep their original
+  // Correlation minimum and M/S maximum without changing the wire contract.
+  if (mode === STEREO_MAP_MODES.CORRELATION) held = held?.minimum ?? held;
+  if (mode === STEREO_MAP_MODES.MS_RATIO_DB) held = held?.maximum ?? held;
   const both = mode === STEREO_MAP_MODES.POSITION;
   const curves = {
     holdA: holdBytes(both ? held?.maximum : held, centers.length, range),

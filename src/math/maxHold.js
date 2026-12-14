@@ -43,15 +43,22 @@ function advance(plane, i, value, sign, time, now, rate) {
   }
 }
 
+function releaseQuiet(side, i, time, now, rate) {
+  const held = side.values[i];
+  if (held == null) return;
+  const elapsed = Math.max(0, now - Math.max(time, side.until[i]));
+  const remaining = Math.abs(held) - rate * elapsed;
+  side.values[i] = remaining > 0 ? Math.sign(held) * remaining : null;
+}
+
 export function stereoPeaks(previous, mode, choice, derived, now) {
   if (choice === "off" || !derived) return null;
   const count = derived.points.length;
-  const position = mode === STEREO_MAP_MODES.POSITION;
-  const maximum = mode === STEREO_MAP_MODES.MS_RATIO_DB;
+  const bipolar = mode !== STEREO_MAP_MODES.MONO_LOSS_DB;
   const rate =
     choice === "hold"
       ? 0
-      : position || mode === STEREO_MAP_MODES.CORRELATION
+      : mode === STEREO_MAP_MODES.POSITION || mode === STEREO_MAP_MODES.CORRELATION
         ? UNIT_PER_MS
         : DB_PER_MS;
   const state =
@@ -61,23 +68,23 @@ export function stereoPeaks(previous, mode, choice, derived, now) {
     previous.count === count &&
     now >= previous.time
       ? previous
-      : { mode, choice, count, time: now, a: plane(count), b: position ? plane(count) : null };
+      : { mode, choice, count, time: now, a: plane(count), b: bipolar ? plane(count) : null };
   for (let i = 0; i < count; i++) {
     const point = derived.points[i];
     if (point?.opacity !== 1 || point.state === "invalid") {
       if (choice === "decay") {
-        state.a.values[i] = null;
-        if (position) state.b.values[i] = null;
+        releaseQuiet(state.a, i, state.time, now, rate);
+        if (bipolar) releaseQuiet(state.b, i, state.time, now, rate);
       }
       continue;
     }
     const raw = derived.values?.[i] ?? point.value;
     const value = choice === "decay" ? point.value : raw;
-    advance(state.a, i, value, maximum ? 1 : -1, state.time, now, rate);
-    if (position) advance(state.b, i, value, 1, state.time, now, rate);
+    advance(state.a, i, value, -1, state.time, now, rate);
+    if (bipolar) advance(state.b, i, value, 1, state.time, now, rate);
   }
   state.time = now;
-  state.values = position ? { minimum: state.a.values, maximum: state.b.values } : state.a.values;
+  state.values ??= bipolar ? { minimum: state.a.values, maximum: state.b.values } : state.a.values;
   return state;
 }
 

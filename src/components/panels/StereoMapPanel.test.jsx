@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { DockStereoMap } from "../../dock/modules/DockStereoMap.jsx";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
@@ -41,6 +42,7 @@ function renderPanel(audioData) {
 
 function stereoMapPanelTree(audioData) {
   const {
+    dock,
     panelControls,
     onPanelControlsChange,
     displayAudio,
@@ -51,9 +53,13 @@ function stereoMapPanelTree(audioData) {
   return (
     <FrameDataProvider value={{ displayAudio, channelCount, peakLabelContext }}>
       <HistoryDataProvider value={historyData}>
-        <PanelInstanceProvider value={{ panelControls, onPanelControlsChange }}>
-          <StereoMapPanel />
-        </PanelInstanceProvider>
+        {dock ? (
+          <DockStereoMap controls={panelControls} />
+        ) : (
+          <PanelInstanceProvider value={{ panelControls, onPanelControlsChange }}>
+            <StereoMapPanel />
+          </PanelInstanceProvider>
+        )}
       </HistoryDataProvider>
     </FrameDataProvider>
   );
@@ -382,8 +388,7 @@ describe("StereoMapPanel", () => {
       },
     });
     const { rerender } = renderPanel(audioData);
-    // Hold's outline is always stroked in the primary token, distinct from Correlation's
-    // Bad/Warn/Good curve colors — its absence/presence is what "no outline drawn" means here.
+    // Only the live Correlation curve has a stroke.
     expect(ctx.strokedColors).not.toContain(STEREO_MAP_PRIMARY_CSS);
 
     rerender(
@@ -406,8 +411,7 @@ describe("StereoMapPanel", () => {
       </FrameDataProvider>
     );
 
-    // The current row seeds Hold immediately.
-    expect(ctx.strokedColors).toContain(STEREO_MAP_PRIMARY_CSS);
+    expect(ctx.strokedColors).not.toContain(STEREO_MAP_PRIMARY_CSS);
     colorSpy.mockRestore();
   });
 
@@ -438,11 +442,8 @@ describe("StereoMapPanel", () => {
 
     const ctxA = ctxByCanvas.get(containerA.querySelector("canvas"));
     const ctxB = ctxByCanvas.get(containerB.querySelector("canvas"));
-    // Position mode draws two Hold outlines (maximum, then minimum) after the curve segments; all
-    // three bands are valid here, so each is a single stroked run. Comparing the maximum outline's
-    // path (the second-to-last stroke) is the canvas equivalent of the old `points` attribute check.
-    const maxPathA = ctxA.strokedPaths.at(-2);
-    const maxPathB = ctxB.strokedPaths.at(-2);
+    const maxPathA = ctxA.filledPaths.at(-1);
+    const maxPathB = ctxB.filledPaths.at(-1);
     expect(maxPathA).toBeTruthy();
     expect(maxPathA).toEqual(maxPathB);
 
@@ -458,6 +459,139 @@ describe("StereoMapPanel", () => {
     const ctxC = ctxByCanvas.get(containerC.querySelector("canvas"));
     // Pair 2:3 has no live row (pending) and no Hold slab for this key: nothing is stroked.
     expect(ctxC.stroke).toHaveBeenCalledTimes(0); // Grid defaults off
+  });
+
+  it.each([false, true])(
+    "clears one edge independently, preserves the live interval through Snapshot and resets both on global clear (second panel in Dock: %s)",
+    (inDock) => {
+      const ctxs = mockCanvasPerElement();
+      const captureCurrentSnapshot = vi.fn();
+      const slab = new StereoMapHistorySlab(10);
+      const frame = (position) => ({
+        bandCentersHz: [100, 1000, 10000],
+        pl: Array(3).fill(1 + position),
+        pr: Array(3).fill(1 - position),
+        c: [0, 0, 0],
+      });
+      const view = (position, selectedOffset = -1, choice = "hold", dock = false) =>
+        stereoMapPanelTree(
+          baseAudioData({
+            dock,
+            historyChartInteractive: true,
+            totalSamples: 20,
+            captureCurrentSnapshot,
+            getStereoMapHistoryForKey: () => slab,
+            displayAudio: { stereoMapResultsByKey: { [KEY]: frame(position) } },
+            selectedOffset,
+            resolveStereoMapSnapshotForKey: () => ({
+              derived: deriveStereoMapRow("position", frame(-0.6), {
+                lowerBound: -1,
+                upperBound: 1,
+              }),
+              hold: { maximum: [-0.6, -0.6, -0.6], minimum: [-0.6, -0.6, -0.6] },
+            }),
+            panelControls: {
+              stereoMapPair: { x: 0, y: 1 },
+              stereoMapMode: "position",
+              stereoMapSpeedPercent: 25,
+              stereoMapMaxHold: choice,
+            },
+          })
+        );
+      const a = render(view(-0.8)),
+        b = render(view(-0.8, -1, "hold", inDock));
+      const lastY = (panel) =>
+        ctxs.get(panel.container.querySelector("canvas")).filledPaths.at(-1)[1].y;
+      const chart = a.container.querySelector('[data-testid="stereo-map-chart"]');
+      const click = (clientY) => fireEvent.click(chart, { clientX: 500, clientY });
+      a.rerender(view(-0.4));
+      b.rerender(view(-0.4, -1, "hold", inDock));
+      expect(lastY(a)).toBeCloseTo(234);
+      click(233);
+      expect(captureCurrentSnapshot).not.toHaveBeenCalled();
+      expect(lastY(a)).toBeCloseTo(182);
+      expect(lastY(b)).toBeCloseTo(234);
+      click(130);
+      expect(captureCurrentSnapshot).toHaveBeenCalledOnce();
+      a.rerender(view(-0.1, 0));
+      click(208);
+      a.rerender(view(-0.1));
+      expect(lastY(a)).toBeCloseTo(182);
+      slab.clear();
+      a.rerender(view(-0.2));
+      b.rerender(view(-0.2, -1, "hold", inDock));
+      expect(lastY(a)).toBeCloseTo(156);
+      expect(lastY(b)).toBeCloseTo(156);
+      a.rerender(view(-0.9, -1, "decay"));
+      a.rerender(view(-0.3));
+      expect(lastY(a)).toBeCloseTo(169);
+    }
+  );
+
+  it.each([
+    ["position", [[1, 4, 0]], "- / R 60%"],
+    [
+      "position",
+      [
+        [3, 7, 0],
+        [1, 9, 0],
+      ],
+      "- / R 80%",
+    ],
+    [
+      "position",
+      [
+        [7, 3, 0],
+        [1, 9, 0],
+      ],
+      "L 40% / R 80%",
+    ],
+    [
+      "correlation",
+      [
+        [1, 1, 0.2],
+        [1, 1, 0.8],
+      ],
+      "+0.80 / -",
+    ],
+    [
+      "correlation",
+      [
+        [1, 1, -0.3],
+        [1, 1, 0.8],
+      ],
+      "+0.80 / -0.30",
+    ],
+    ["monoLossDb", [[1, 1, -1]], "<= -24.0 dB"],
+    [
+      "msRatioDb",
+      [
+        [1, 1, -1],
+        [1, 1, 1],
+      ],
+      "S >= 24.0 dB / M <= -48.0 dB",
+    ],
+  ])("reports directional %s extrema for %j", (mode, frames, expected) => {
+    /** @param {number[]} sample */
+    const view = ([l, r, c]) =>
+      stereoMapPanelTree(
+        baseAudioData({
+          displayAudio: {
+            stereoMapResultsByKey: {
+              [KEY]: { bandCentersHz: [100, 1000], pl: [l, l], pr: [r, r], c: [c, c] },
+            },
+          },
+          panelControls: {
+            stereoMapPair: { x: 0, y: 1 },
+            stereoMapMode: mode,
+            stereoMapMaxHold: "hold",
+          },
+        })
+      );
+    const panel = render(view(frames[0]));
+    for (const frame of frames.slice(1)) panel.rerender(view(frame));
+    fireEvent.pointerMove(screen.getByTestId("stereo-map-chart"), { clientX: 400, clientY: 130 });
+    expect(panel.container.textContent).toContain("Max Hold: " + expected);
   });
 
   it("shows the current value and Hold on hover, and no energy readout", () => {

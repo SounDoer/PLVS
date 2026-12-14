@@ -24,6 +24,8 @@ export function createStereoMapHoldSummary(bandCount) {
     bandCount,
     positionMinimum: createMinimumPlane(bandCount),
     positionMaximum: createMaximumPlane(bandCount),
+    correlationMaximum: createMaximumPlane(bandCount),
+    msRatioMinimum: createMinimumPlane(bandCount),
     correlationMinimum: createMinimumPlane(bandCount),
     monoLossMinimum: createMinimumPlane(bandCount),
     msRatioMaximum: createMaximumPlane(bandCount),
@@ -57,11 +59,13 @@ export function stereoMapHoldSummaryByteLength(summary) {
 
 // Per-mode extremum targets, keyed by the mode name visitStereoMapDerivedPoints reports.
 const MINIMUM_TARGETS = {
+  [STEREO_MAP_MODES.MS_RATIO_DB]: { valueKey: "msRatioMinimum", validKey: "msRatioValid" },
   [STEREO_MAP_MODES.POSITION]: { valueKey: "positionMinimum", validKey: "positionValid" },
   [STEREO_MAP_MODES.CORRELATION]: { valueKey: "correlationMinimum", validKey: "correlationValid" },
   [STEREO_MAP_MODES.MONO_LOSS_DB]: { valueKey: "monoLossMinimum", validKey: "monoLossValid" },
 };
 const MAXIMUM_TARGETS = {
+  [STEREO_MAP_MODES.CORRELATION]: { valueKey: "correlationMaximum", validKey: "correlationValid" },
   [STEREO_MAP_MODES.POSITION]: { valueKey: "positionMaximum", validKey: "positionValid" },
   [STEREO_MAP_MODES.MS_RATIO_DB]: { valueKey: "msRatioMaximum", validKey: "msRatioValid" },
 };
@@ -142,6 +146,8 @@ export function mergeStereoMapHoldSummary(target, source) {
   mergeMinimum(target, source, "positionMinimum", "positionValid");
   mergeMaximum(target, source, "positionMaximum", "positionValid");
   mergeMinimum(target, source, "correlationMinimum", "correlationValid");
+  mergeMaximum(target, source, "correlationMaximum", "correlationValid");
+  mergeMinimum(target, source, "msRatioMinimum", "msRatioValid");
   mergeMinimum(target, source, "monoLossMinimum", "monoLossValid");
   mergeMaximum(target, source, "msRatioMaximum", "msRatioValid");
   return target;
@@ -157,12 +163,15 @@ export function stereoMapHoldValues(summary) {
       minimum: nullableValues(summary.positionMinimum, summary.positionValid),
       maximum: nullableValues(summary.positionMaximum, summary.positionValid),
     },
-    [STEREO_MAP_MODES.CORRELATION]: nullableValues(
-      summary.correlationMinimum,
-      summary.correlationValid
-    ),
+    [STEREO_MAP_MODES.CORRELATION]: {
+      minimum: nullableValues(summary.correlationMinimum, summary.correlationValid),
+      maximum: nullableValues(summary.correlationMaximum, summary.correlationValid),
+    },
     [STEREO_MAP_MODES.MONO_LOSS_DB]: nullableValues(summary.monoLossMinimum, summary.monoLossValid),
-    [STEREO_MAP_MODES.MS_RATIO_DB]: nullableValues(summary.msRatioMaximum, summary.msRatioValid),
+    [STEREO_MAP_MODES.MS_RATIO_DB]: {
+      minimum: nullableValues(summary.msRatioMinimum, summary.msRatioValid),
+      maximum: nullableValues(summary.msRatioMaximum, summary.msRatioValid),
+    },
   };
 }
 

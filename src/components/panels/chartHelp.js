@@ -177,7 +177,7 @@ function resolveStereoMapHelp(controls, { isSnapshot = false } = {}) {
     ]),
     group("Axes", [...frequencyAxes, ...(hasLevelAxis ? levelAxes : []), resetAxes]),
     ...(!isSnapshot && controls.stereoMapMaxHold !== "off"
-      ? [group("Max Hold", [item("clear-max-hold", "left-click", "Clear Max Hold", "Held Line")])]
+      ? [group("Max Hold", [item("clear-max-hold", "left-click", "Clear Max Hold", "Fill Edge")])]
       : []),
   ];
 }

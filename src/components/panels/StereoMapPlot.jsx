@@ -13,7 +13,7 @@ import { rangedFreqToXFrac, rangedHistY } from "../../config/scales";
 import { STEREO_MAP_MODES } from "../../math/stereoMapMath.js";
 import { selectStereoMapCanvasColors } from "../../theme/themeCanvasSelectors.js";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
-import { chartTraceWidth, chartGuideWidth, chartEnvelopeWidth } from "../../theme/cssTokens.js";
+import { chartTraceWidth, chartGuideWidth } from "../../theme/cssTokens.js";
 import { useCanvasBackingStoreSize } from "../../hooks/useCanvasBackingStore.js";
 import { interiorGridTicks } from "./ChartGrid.jsx";
 
@@ -74,18 +74,26 @@ function buildRuns(bandCentersHz, points, xMinHz, xMaxHz, range, energyFadePerce
 }
 
 /** Same run-splitting as {@link buildRuns}, for a raw Hold extrema array (number|null per band). */
-function buildHoldRuns(bandCentersHz, values, xMinHz, xMaxHz, range) {
+function buildHoldRuns(bandCentersHz, values, xMinHz, xMaxHz, range, sign, points, fade) {
   if (!values) return [];
   const runs = [];
   let current = null;
   for (let index = 0; index < values.length; index += 1) {
-    const raw = values[index];
+    // A quiet band can still show its live fill without entering history.
+    const live = values[index] == null && points?.[index]?.opacity < 1 ? points[index] : null;
+    const raw = values[index] ?? live?.value;
     if (raw === null || raw === undefined || Number.isNaN(raw)) {
       current = null;
       continue;
     }
-    const clipped = Math.max(range.lowerBound, Math.min(range.upperBound, raw));
-    const entry = { x: xFor(bandCentersHz[index], xMinHz, xMaxHz), y: yFor(clipped, range) };
+    const clipped =
+      sign * raw > 0 ? Math.max(range.lowerBound, Math.min(range.upperBound, raw)) : 0;
+    const entry = {
+      x: xFor(bandCentersHz[index], xMinHz, xMaxHz),
+      y: yFor(clipped, range),
+      value: clipped,
+      opacity: live ? energyFadeOpacity(live.opacity, fade) : 1,
+    };
     if (!current) {
       current = [];
       runs.push(current);
@@ -122,7 +130,8 @@ function drawGradientRun(
   fillOpacity,
   colorBlendPercent,
   scaleX,
-  scaleY
+  scaleY,
+  stroke
 ) {
   if (run.length < 2) return;
   const x0 = run[0].x * scaleX;
@@ -195,16 +204,18 @@ function drawGradientRun(
     }
   }
 
-  ctx.globalAlpha = gradient ? fillOpacity : 1;
-  ctx.fillStyle = gradient ?? soleColor(fillOpacity);
-  ctx.beginPath();
-  ctx.moveTo(x0, baselineY);
-  for (const point of run) ctx.lineTo(point.x * scaleX, point.y * scaleY);
-  ctx.lineTo(x1, baselineY);
-  ctx.closePath();
-  ctx.fill();
-
+  if (fillOpacity) {
+    ctx.globalAlpha = gradient ? fillOpacity : 1;
+    ctx.fillStyle = gradient ?? soleColor(fillOpacity);
+    ctx.beginPath();
+    ctx.moveTo(x0, baselineY);
+    for (const point of run) ctx.lineTo(point.x * scaleX, point.y * scaleY);
+    ctx.lineTo(x1, baselineY);
+    ctx.closePath();
+    ctx.fill();
+  }
   ctx.globalAlpha = 1;
+  if (!stroke) return;
   ctx.strokeStyle = gradient ?? soleColor(run[0].opacity);
   ctx.beginPath();
   ctx.moveTo(run[0].x * scaleX, run[0].y * scaleY);
@@ -225,7 +236,18 @@ function drawGradientRun(
  * @param {number} scaleX
  * @param {number} scaleY
  */
-function drawBinaryRun(ctx, run, mode, range, colors, baselineY, fillOpacity, scaleX, scaleY) {
+function drawBinaryRun(
+  ctx,
+  run,
+  mode,
+  range,
+  colors,
+  baselineY,
+  fillOpacity,
+  scaleX,
+  scaleY,
+  stroke
+) {
   const segmentCount = run.length - 1;
   let i = 0;
   while (i < segmentCount) {
@@ -246,22 +268,24 @@ function drawBinaryRun(ctx, run, mode, range, colors, baselineY, fillOpacity, sc
 
     const first = run[i];
     const last = run[j + 1];
-    ctx.globalAlpha = opacity * fillOpacity;
-    ctx.fillStyle = baseColor;
-    ctx.beginPath();
-    ctx.moveTo(first.x * scaleX, baselineY);
-    for (let k = i; k <= j + 1; k += 1) ctx.lineTo(run[k].x * scaleX, run[k].y * scaleY);
-    ctx.lineTo(last.x * scaleX, baselineY);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.globalAlpha = opacity;
-    ctx.strokeStyle = baseColor;
-    ctx.beginPath();
-    ctx.moveTo(first.x * scaleX, first.y * scaleY);
-    for (let k = i + 1; k <= j + 1; k += 1) ctx.lineTo(run[k].x * scaleX, run[k].y * scaleY);
-    ctx.stroke();
-
+    if (fillOpacity) {
+      ctx.globalAlpha = opacity * fillOpacity;
+      ctx.fillStyle = baseColor;
+      ctx.beginPath();
+      ctx.moveTo(first.x * scaleX, baselineY);
+      for (let k = i; k <= j + 1; k += 1) ctx.lineTo(run[k].x * scaleX, run[k].y * scaleY);
+      ctx.lineTo(last.x * scaleX, baselineY);
+      ctx.closePath();
+      ctx.fill();
+    }
+    if (stroke) {
+      ctx.globalAlpha = opacity;
+      ctx.strokeStyle = baseColor;
+      ctx.beginPath();
+      ctx.moveTo(first.x * scaleX, first.y * scaleY);
+      for (let k = i + 1; k <= j + 1; k += 1) ctx.lineTo(run[k].x * scaleX, run[k].y * scaleY);
+      ctx.stroke();
+    }
     i = j + 1;
   }
   ctx.globalAlpha = 1;
@@ -270,29 +294,40 @@ function drawBinaryRun(ctx, run, mode, range, colors, baselineY, fillOpacity, sc
 /**
  * @param {string} mode
  */
-function buildHoldGroups(mode, bandCentersHz, holdValues, xMinHz, xMaxHz, range) {
-  const holdGroups = [];
-  if (!holdValues) return holdGroups;
-  if (mode === STEREO_MAP_MODES.POSITION) {
-    if (holdValues.maximum) {
-      holdGroups.push({
-        key: "max",
-        runs: buildHoldRuns(bandCentersHz, holdValues.maximum, xMinHz, xMaxHz, range),
-      });
+function heldRuns(mode, bandCentersHz, hold, xMinHz, xMaxHz, range, points = null, fade = 0) {
+  if (!hold) return [];
+  const runs = (values, sign) =>
+    buildHoldRuns(bandCentersHz, values, xMinHz, xMaxHz, range, sign, points, fade);
+  const all =
+    mode === STEREO_MAP_MODES.MONO_LOSS_DB
+      ? runs(hold, -1)
+      : [...runs(hold.maximum, 1), ...runs(hold.minimum, -1)];
+  return all.filter((run) => run.length > 1 && run.some((p) => p.value !== 0));
+}
+
+// Hit the exact clipped polyline in CSS pixels. Neither the baseline nor gaps can clear history.
+export function hitsStereoMapEdge(event, mode, centers, hold, minHz, maxHz, range) {
+  const rect = event.currentTarget.getBoundingClientRect();
+  if (!rect.width || !rect.height) return false;
+  const x = event.clientX - rect.left,
+    y = event.clientY - rect.top;
+  const sx = rect.width / VIEW_W,
+    sy = rect.height / VIEW_H;
+  for (const run of heldRuns(mode, centers, hold, minHz, maxHz, range)) {
+    for (let i = 1; i < run.length; i++) {
+      const a = run[i - 1],
+        b = run[i];
+      if (!a.value && !b.value) continue;
+      const ax = a.x * sx,
+        ay = a.y * sy,
+        dx = b.x * sx - ax,
+        dy = b.y * sy - ay;
+      if (!dx || x < ax - 5 || x > ax + dx + 5) continue;
+      const t = clamp01(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy));
+      if (Math.hypot(x - ax - t * dx, y - ay - t * dy) <= 5) return true;
     }
-    if (holdValues.minimum) {
-      holdGroups.push({
-        key: "min",
-        runs: buildHoldRuns(bandCentersHz, holdValues.minimum, xMinHz, xMaxHz, range),
-      });
-    }
-  } else {
-    holdGroups.push({
-      key: "hold",
-      runs: buildHoldRuns(bandCentersHz, holdValues, xMinHz, xMaxHz, range),
-    });
   }
-  return holdGroups;
+  return false;
 }
 
 function hashNumArray(arr) {
@@ -300,7 +335,16 @@ function hashNumArray(arr) {
   let h = arr.length;
   for (let index = 0; index < arr.length; index += 1) {
     const v = arr[index];
-    h = (h * 33 + (Number.isFinite(v) ? Math.round(v * 1000) : -1)) | 0;
+    h =
+      (h * 33 +
+        (Number.isFinite(v)
+          ? Math.round(v * 1000)
+          : v === Infinity
+            ? 2147483647
+            : v === -Infinity
+              ? -2147483647
+              : -2147483648)) |
+      0;
   }
   return h;
 }
@@ -328,7 +372,7 @@ function hashPoints(points) {
  */
 function hashHoldValues(mode, holdValues) {
   if (!holdValues) return "null";
-  if (mode === STEREO_MAP_MODES.POSITION) {
+  if (mode !== STEREO_MAP_MODES.MONO_LOSS_DB) {
     return `${hashNumArray(holdValues.maximum)}:${hashNumArray(holdValues.minimum)}`;
   }
   return String(hashNumArray(holdValues));
@@ -366,7 +410,7 @@ function drawGrid(ctx, xTicks, yTicks, width, height, gridWidth, color) {
 /**
  * Renders one Stereo Map curve on canvas: filled area to the zero baseline, per-segment Good/Warn/
  * Bad or channel-blend coloring, low-energy opacity fade, curve breaks at invalid bands, and
- * optional Hold outlines. Pure presentation — every value here is already derived by the caller
+ * optional directional Hold fills. Pure presentation — every value here is already derived by the caller
  * (`stereoMapMath.js` / `stereoMapHold.js`); this component does no DSP.
  *
  * Canvas instead of per-band SVG elements: with up to ~958 bands the old SVG built ~2 DOM nodes per
@@ -446,11 +490,9 @@ export function StereoMapPlot({
     geometryStyleRef.current ??= {
       strokeWidthCss: chartTraceWidth(canvas),
       gridWidthCss: chartGuideWidth(canvas),
-      holdWidthCss: chartEnvelopeWidth(canvas),
     };
-    const { strokeWidthCss, gridWidthCss, holdWidthCss } = geometryStyleRef.current;
+    const { strokeWidthCss, gridWidthCss } = geometryStyleRef.current;
     const gridWidth = gridWidthCss * dpr;
-    const holdWidth = holdWidthCss * dpr;
     const fillOpacity = colors.fillOpacity;
     const fadeStrength = Math.max(0, Math.min(100, energyFadePercent));
     const colorBlend = Math.max(0, Math.min(100, colorBlendPercent));
@@ -479,7 +521,6 @@ export function StereoMapPlot({
       rgbToCss(colors.grid),
       gridVisible,
       gridWidth,
-      holdWidth,
       tickSignature(xTicks),
       tickSignature(yTicks),
       fillOpacity,
@@ -549,8 +590,8 @@ export function StereoMapPlot({
       mode === STEREO_MAP_MODES.POSITION ||
       mode === STEREO_MAP_MODES.CORRELATION ||
       mode === STEREO_MAP_MODES.MONO_LOSS_DB;
-    for (const run of runs) {
-      if (isGradientMode) {
+    function draw(run, alpha, stroke) {
+      if (isGradientMode)
         drawGradientRun(
           ctx,
           run,
@@ -558,34 +599,30 @@ export function StereoMapPlot({
           range,
           colors,
           baselineY,
-          fillOpacity,
+          alpha,
           colorBlend,
           scaleX,
-          scaleY
+          scaleY,
+          stroke
         );
-      } else {
-        drawBinaryRun(ctx, run, mode, range, colors, baselineY, fillOpacity, scaleX, scaleY);
-      }
+      else drawBinaryRun(ctx, run, mode, range, colors, baselineY, alpha, scaleX, scaleY, stroke);
     }
+    const history = holdVisible && holdValues;
+    if (history) {
+      for (const run of heldRuns(
+        mode,
+        bandCentersHz,
+        holdValues,
+        xMinHz,
+        xMaxHz,
+        range,
+        points,
+        fadeStrength
+      ))
+        draw(run, fillOpacity, false);
+    }
+    for (const run of runs) draw(run, history ? 0 : fillOpacity, true);
     ctx.globalAlpha = 1;
-
-    if (holdVisible) {
-      const holdGroups = buildHoldGroups(mode, bandCentersHz, holdValues, xMinHz, xMaxHz, range);
-      ctx.strokeStyle = colors.primaryCss;
-      ctx.lineWidth = holdWidth;
-      for (const { runs: holdRuns } of holdGroups) {
-        for (const run of holdRuns) {
-          if (run.length === 0) continue;
-          ctx.beginPath();
-          ctx.moveTo(run[0].x * scaleX, run[0].y * scaleY);
-          for (let index = 1; index < run.length; index += 1) {
-            ctx.lineTo(run[index].x * scaleX, run[index].y * scaleY);
-          }
-          ctx.stroke();
-        }
-      }
-      ctx.globalAlpha = 1;
-    }
   });
 
   return (

@@ -286,7 +286,7 @@ describe("DockStereoMap", () => {
     expect(container.querySelector('[data-testid="dock-stereo-map-pair-labels"]')).toBeNull();
   });
 
-  it("draws a Hold outline only when the shared per-key live Hold is enabled", () => {
+  it("keeps only the live outline with Hold on or off", () => {
     const colorSpy = mockStereoMapColors();
     const slab = new StereoMapHistorySlab(10);
     slab.append({
@@ -309,8 +309,7 @@ describe("DockStereoMap", () => {
       },
       historyData: { getStereoMapHistoryForKey },
     });
-    // Hold is always stroked in the primary token, distinct from Correlation's Bad/Warn/Good
-    // curve colors, so its absence from the stroked colors means no outline was drawn.
+    // Only the live Correlation curve has a stroke.
     expect(ctxWithoutHold.strokedColors).not.toContain(STEREO_MAP_PRIMARY_CSS);
 
     const ctxWithHold = mockCanvas();
@@ -323,7 +322,7 @@ describe("DockStereoMap", () => {
       },
       historyData: { getStereoMapHistoryForKey },
     });
-    expect(ctxWithHold.strokedColors).toContain(STEREO_MAP_PRIMARY_CSS);
+    expect(ctxWithHold.strokedColors).not.toContain(STEREO_MAP_PRIMARY_CSS);
     colorSpy.mockRestore();
   });
 
@@ -349,8 +348,7 @@ describe("DockStereoMap", () => {
     );
 
     const dockCtx = ctxByCanvas.get(dockContainer.querySelector("canvas"));
-    // Position stereoMapMode draws the maximum outline (second-to-last stroke) then the minimum (last).
-    expect(dockCtx.strokedPaths.at(-2)).toBeTruthy();
+    expect(dockCtx.filledPaths.at(-1)).toBeTruthy();
     expect(dockCtx.strokedPaths.at(-1)).toBeTruthy();
   });
 

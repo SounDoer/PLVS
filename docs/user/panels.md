@@ -3,8 +3,7 @@
 The meter panels read the same signal at once. Each panel's settings menu holds the options listed
 here.
 
-Main traces, including Spectral Centroid, use a 1.5 px line. Waveform edges and Stereo Map
-Max Hold outlines use 1 px, as do grid lines, reference lines and selection markers.
+Main traces, including Spectral Centroid, use a 1.5 px line. Waveform edges use 1 px, as do grid lines, reference lines and selection markers.
 Changing Interface Size leaves these widths unchanged. Spectrogram 3D Lines keeps its dense
 mesh at one device pixel for performance.
 
@@ -288,8 +287,22 @@ choice only: changing it does not restart analysis or create another history.
 
 Stereo image plotted across the frequency spectrum, so you can see where the width lives. Switch
 between **Position**, **Correlation**, **Mono Loss**, and **M/S Ratio**, and use **Max Hold** to compare each band with its recent or cumulative extremes.
-**Decay** briefly retains peaks before they fall back toward the current curve. **Hold** starts
-a new interval when selected. Click a held line to clear this panel.
+**Off** shows the live curve and its fill. **Decay** holds each extreme for 300 ms before it
+falls toward the current value or back to zero when the band goes quiet. **Hold** starts a
+fresh interval when selected.
+
+The fill starts at zero in each band. A dash in the hover readout means that direction has
+no recorded value.
+
+- **Position** tracks left and right separately. Moving between R 40% and R 80% fills from
+  centre to R 80%. Reaching L 40% later adds a fill on the left.
+- **Correlation** tracks the strongest positive and negative readings separately.
+- **Mono Loss** extends down to the greatest loss.
+- **M/S Ratio** tracks Side above zero and Mid below zero.
+
+In Live, click within 5 px of a held outer edge to clear this panel alone. Clicking elsewhere
+in the plot captures a Snapshot. In Snapshot, Hold shows history through the selected time.
+Scrubbing and clicking the frozen plot leave the live capture intact.
 
 **Grid** is one choice for every mode, off by default; the guides follow the visible frequency and
 value axes of the mode on screen. With Grid off, no standalone zero line is
@@ -305,8 +318,8 @@ Primary channel colours. It defaults to 50%, blending from position -0.5 through
 colours switch sharply at centre; at 100% they blend across the complete -1 through +1 range. The
 setting is hidden in the other modes, where it has no effect.
 
-Stereo Map uses a fixed 16% fill opacity across all four modes, live data, Snapshot data, and Dock. It affects only
-the area beneath the curve; the curve keeps the energy-adjusted opacity and Hold stays fully opaque.
+All four modes use 16% fill opacity in Workspace and Dock, live and in Snapshot. The line
+shows the current reading with energy fade. Held areas have no extra outline.
 
 ## Waveform
 

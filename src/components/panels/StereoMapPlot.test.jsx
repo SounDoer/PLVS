@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render } from "@testing-library/react";
 
-import { StereoMapPlot } from "./StereoMapPlot.jsx";
+import { StereoMapPlot, hitsStereoMapEdge } from "./StereoMapPlot.jsx";
 
 const dprWatch = vi.hoisted(() => ({ onChange: null }));
 vi.mock("../../lib/devicePixelRatioWatch.js", () => ({
@@ -446,7 +446,7 @@ describe("StereoMapPlot", () => {
     expect(ctx.stroke).toHaveBeenCalledTimes(2); // primary run + merged secondary run
   });
 
-  it("draws two Hold outlines for Position (maximum + minimum) and one for other modes", () => {
+  it("draws two directional fills below just the live stroke", () => {
     const ctxPosition = contextStub();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctxPosition));
     render(
@@ -459,11 +459,9 @@ describe("StereoMapPlot", () => {
         range={RANGE}
       />
     );
-    // 1 curve stroke + 2 hold outline strokes.
-    expect(ctxPosition.stroke).toHaveBeenCalledTimes(3);
-    expect(ctxPosition.strokedWidths).toEqual([1.5, 1, 1]);
-    expect(ctxPosition.strokedAlphas.slice(-2)).toEqual([1, 1]);
-
+    expect(ctxPosition.fill).toHaveBeenCalledTimes(2);
+    expect(ctxPosition.strokedWidths).toEqual([1.5]);
+    expect(ctxPosition.filledAlphas).toEqual([0.16, 0.16]);
     const ctxOther = contextStub();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctxOther));
     render(
@@ -471,14 +469,13 @@ describe("StereoMapPlot", () => {
         mode={STEREO_MAP_MODES.CORRELATION}
         bandCentersHz={[100, 1000, 10000]}
         points={threeBandPoints()}
-        holdValues={[0.5, 0.6, 0.7]}
+        holdValues={{ maximum: [0.5, 0.6, 0.7], minimum: [0.3, 0.2, 0.1] }}
         holdVisible
         range={RANGE}
       />
     );
-    // 1 curve stroke + 1 hold outline stroke.
-    expect(ctxOther.stroke).toHaveBeenCalledTimes(2);
-    expect(ctxOther.strokedWidths).toEqual([1.5, 1]);
+    expect(ctxOther.fill).toHaveBeenCalledOnce();
+    expect(ctxOther.strokedWidths).toEqual([1.5]);
     expect(ctxOther.strokedAlphas.at(-1)).toBe(1);
   });
 
@@ -490,7 +487,7 @@ describe("StereoMapPlot", () => {
         mode={STEREO_MAP_MODES.CORRELATION}
         bandCentersHz={[100, 1000, 10000]}
         points={threeBandPoints()}
-        holdValues={[0.5, 0.6, 0.7]}
+        holdValues={{ maximum: [0.5, 0.6, 0.7], minimum: [0.3, 0.2, 0.1] }}
         holdVisible={false}
         range={RANGE}
       />
@@ -499,7 +496,7 @@ describe("StereoMapPlot", () => {
     expect(ctx.stroke).toHaveBeenCalledTimes(1);
   });
 
-  it("breaks Hold outline runs at invalid (null) values, same as the main curve", () => {
+  it("breaks Hold fills at invalid (null) values, same as the main curve", () => {
     const ctx = contextStub();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
     render(
@@ -507,19 +504,63 @@ describe("StereoMapPlot", () => {
         mode={STEREO_MAP_MODES.CORRELATION}
         bandCentersHz={[100, 1000, 10000]}
         points={threeBandPoints()}
-        holdValues={[0.5, null, 0.7]}
+        holdValues={{ maximum: [0.5, null, 0.7], minimum: [0.5, null, 0.7] }}
         holdVisible
         range={RANGE}
       />
     );
-    // 1 curve stroke + 2 separate hold-run strokes (one band each side of the gap).
-    expect(ctx.stroke).toHaveBeenCalledTimes(3);
+    expect(ctx.stroke).toHaveBeenCalledOnce();
+    expect(ctx.fill).not.toHaveBeenCalled();
+  });
+
+  it("hits sloped edges without bridging gaps or targeting the baseline", () => {
+    const hit = (clientY, maximum) =>
+      hitsStereoMapEdge(
+        {
+          clientX: 250,
+          clientY,
+          currentTarget: {
+            getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 260 }),
+          },
+        },
+        "position",
+        [100, 1000, 10000],
+        { minimum: maximum, maximum },
+        100,
+        10000,
+        RANGE
+      );
+    expect(hit(65, [0.2, 0.8, 0.2])).toBe(true);
+    expect(hit(104, [0.2, 0.8, 0.2])).toBe(false);
+    expect(hit(65, [0.2, null, 0.8])).toBe(false);
+    expect(hit(130, [0, 0, 0])).toBe(false);
+  });
+
+  it("redraws a gap when a measured zero disappears", () => {
+    const ctx = contextStub();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
+    const view = (middle) => (
+      <StereoMapPlot
+        mode={STEREO_MAP_MODES.CORRELATION}
+        bandCentersHz={[100, 1000, 10000]}
+        points={threeBandPoints()}
+        holdVisible
+        holdValues={{ maximum: [0.8, middle, 0.8], minimum: [-0.2, -0.2, -0.2] }}
+        range={RANGE}
+      />
+    );
+    const { rerender } = render(view(0));
+    ctx.clearRect.mockClear();
+    rerender(view(null));
+    expect(ctx.clearRect).toHaveBeenCalledOnce();
   });
 
   it("skips redrawing when a rerender changes nothing that affects the picture", () => {
     const ctx = contextStub();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
     const props = {
+      holdVisible: true,
+      holdValues: { maximum: [0.5, 0.6, 0.7], minimum: [-0.5, -0.6, -0.7] },
       mode: STEREO_MAP_MODES.CORRELATION,
       bandCentersHz: [100, 1000, 10000],
       points: threeBandPoints(),
@@ -541,6 +582,7 @@ describe("StereoMapPlot", () => {
     );
 
     expect(ctx.stroke.mock.calls.length).toBe(strokeCallsAfterFirst);
+    expect(ctx.fill).toHaveBeenCalledTimes(2);
   });
 
   it("does not re-read layout or resolve colors from the DOM on an unchanged rerender", () => {

@@ -108,6 +108,18 @@ describe("StereoMapModeHistorySlab", () => {
     expect(slab.timestampAt(0)).toBe(1);
   });
 
+  it("preserves both signs of Correlation and infinite M/S extremes", () => {
+    const slab = new StereoMapModeHistorySlab(10, ["correlation", "msRatioDb"]);
+    append(slab, 1, { pr: [1, 1], c: [-1, 1] });
+    append(slab, 2, { pr: [1, 1], c: [1, -1] });
+    const { values } = slab.freeze().holdAt(1);
+    expect(values.correlation).toEqual({ minimum: [-1, -1], maximum: [1, 1] });
+    expect(values.msRatioDb).toEqual({
+      minimum: [-Infinity, -Infinity],
+      maximum: [Infinity, Infinity],
+    });
+  });
+
   it("freezes packed rows and answers Hold from incremental chunk summaries", () => {
     const slab = new StereoMapModeHistorySlab(10, ["position", "correlation"]);
     append(slab, 1);
@@ -117,7 +129,8 @@ describe("StereoMapModeHistorySlab", () => {
 
     expect(held.values.position.minimum[0]).toBeCloseTo(-0.6, 3);
     expect(held.values.position.maximum[0]).toBeCloseTo(0.6, 3);
-    expect(held.values.correlation[0]).toBeCloseTo(-0.5, 3);
+    expect(held.values.correlation.maximum[0]).toBeCloseTo(0.5, 3);
+    expect(held.values.correlation.minimum[0]).toBeCloseTo(-0.5, 3);
     expect(frozen.storageStats()).toMatchObject({ retainedRows: 2, copiedTailRows: 2 });
   });
 });

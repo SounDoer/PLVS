@@ -601,7 +601,10 @@ describe("useSnapshot", () => {
         holdAtOrBeforeTimestamp: () => {
           holdCalls += 1;
           return {
-            values: { position: { minimum: [0.1], maximum: [0.9] }, correlation: [0.2] },
+            values: {
+              position: { minimum: [0.1], maximum: [0.9] },
+              correlation: { minimum: [-0.3], maximum: [0.2] },
+            },
           };
         },
       },
@@ -631,7 +634,7 @@ describe("useSnapshot", () => {
     // A Hold summary covers every Mode at once, so Mode and range must not key its cache.
     expect(holdCalls).toBe(1);
     expect(position.hold).toEqual({ minimum: [0.1], maximum: [0.9] });
-    expect(correlation.hold).toEqual([0.2]);
+    expect(correlation.hold).toEqual({ minimum: [-0.3], maximum: [0.2] });
     expect(zoomed.hold).toEqual({ minimum: [0.1], maximum: [0.9] });
   });
 

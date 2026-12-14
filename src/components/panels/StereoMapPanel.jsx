@@ -24,7 +24,7 @@ import { getPeakMeterChannelLabels } from "../../math/peakMeterChannelLabels.js"
 import { AxisRail } from "./AxisRail.jsx";
 import { ChartCrosshair } from "./ChartCrosshair.jsx";
 import { useAxisViewport } from "../../workspace/axisViewportHooks.js";
-import { StereoMapPlot } from "./StereoMapPlot.jsx";
+import { StereoMapPlot, hitsStereoMapEdge } from "./StereoMapPlot.jsx";
 import { STEREO_MAP_MONO_MESSAGE } from "../../lib/panelEmptyMessages.js";
 import { SnapshotEmptyState, SNAPSHOT_NO_DATA_MESSAGE } from "./SnapshotEmptyState.jsx";
 import { useChartHover } from "../../hooks/useChartHover";
@@ -84,29 +84,23 @@ const Y_VIEWPORT_BY_MODE = {
  * @param {string} firstLabel
  * @param {string} secondLabel
  */
-function formatPositionHoldLabel(holdValues, index, range, firstLabel, secondLabel) {
-  if (!holdValues) return null;
-  const parts = [
-    formatStereoMapHoldValue(
-      STEREO_MAP_MODES.POSITION,
-      holdValues.maximum?.[index] ?? null,
-      range,
-      {
-        firstLabel,
-        secondLabel,
-      }
-    ),
-    formatStereoMapHoldValue(
-      STEREO_MAP_MODES.POSITION,
-      holdValues.minimum?.[index] ?? null,
-      range,
-      {
-        firstLabel,
-        secondLabel,
-      }
-    ),
-  ].filter((label) => label !== "-");
-  return parts.length ? parts.join(" / ") : null;
+function formatHoldLabel(mode, hold, index, range, firstLabel, secondLabel) {
+  const label = (value) =>
+    formatStereoMapHoldValue(mode, value, range, { firstLabel, secondLabel });
+  if (mode === STEREO_MAP_MODES.MONO_LOSS_DB) return label(hold?.[index]);
+  const positive = hold?.maximum?.[index],
+    negative = hold?.minimum?.[index];
+  const high =
+    positive > 0
+      ? (mode === STEREO_MAP_MODES.CORRELATION
+          ? "+"
+          : mode === STEREO_MAP_MODES.MS_RATIO_DB
+            ? "S "
+            : "") + label(positive)
+      : "-";
+  const low =
+    negative < 0 ? (mode === STEREO_MAP_MODES.MS_RATIO_DB ? "M " : "") + label(negative) : "-";
+  return high + " / " + low;
 }
 
 /** @param {{ compact?: boolean, showAxes?: boolean, className?: string }} props */
@@ -303,35 +297,31 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
     // frame arrives, matching Spectrum/Vectorscope — never fall back to another request's data.
   }
 
+  const hoverKey = useMemo(
+    () => ({ liveRow, selectedOffset, mode, maxHold, reset, range, liveHistoryVersion }),
+    [liveRow, selectedOffset, mode, maxHold, reset, range, liveHistoryVersion]
+  );
   const {
     hover: stereoMapHover,
     onMove,
     onLeave,
-  } = useChartHover(
-    (xFrac) => {
-      if (!bandCentersHz.length) return null;
-      const index = computeStereoMapHoverIndex(xFrac, bandCentersHz, xMinHz, xMaxHz);
-      const point = points[index];
-      const hz = bandCentersHz[index];
-      if (!point || !Number.isFinite(hz)) return null;
-      const holdLabel = holdVisible
-        ? mode === STEREO_MAP_MODES.POSITION
-          ? formatPositionHoldLabel(holdValues, index, range, firstLabel, secondLabel)
-          : formatStereoMapHoldValue(mode, holdValues?.[index] ?? null, range, {
-              firstLabel,
-              secondLabel,
-            })
-        : null;
-      return {
-        index,
-        leftPct: rangedFreqToXFrac(hz, xMinHz, xMaxHz) * 100,
-        freqLabel: formatSpectrumFreq(hz),
-        valueLabel: formatStereoMapValue(mode, point, { firstLabel, secondLabel }),
-        holdLabel,
-      };
-    },
-    isSnapshot ? null : liveRow
-  );
+  } = useChartHover((xFrac) => {
+    if (!bandCentersHz.length) return null;
+    const index = computeStereoMapHoverIndex(xFrac, bandCentersHz, xMinHz, xMaxHz);
+    const point = points[index];
+    const hz = bandCentersHz[index];
+    if (!point || !Number.isFinite(hz)) return null;
+    const holdLabel = holdVisible
+      ? formatHoldLabel(mode, holdValues, index, range, firstLabel, secondLabel)
+      : null;
+    return {
+      index,
+      leftPct: rangedFreqToXFrac(hz, xMinHz, xMaxHz) * 100,
+      freqLabel: formatSpectrumFreq(hz),
+      valueLabel: formatStereoMapValue(mode, point, { firstLabel, secondLabel }),
+      holdLabel,
+    };
+  }, hoverKey);
 
   const chartSvgRef = useRef(null);
   const chartDragRef = useRef(null);
@@ -534,34 +524,12 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
                   suppressChartClickRef.current = false;
                   return;
                 }
-                if (clearHeld && holdValues && bandCentersHz.length) {
-                  const rect = event.currentTarget.getBoundingClientRect();
-                  const index = computeStereoMapHoverIndex(
-                    (event.clientX - rect.left) / rect.width,
-                    bandCentersHz,
-                    xMinHz,
-                    xMaxHz
-                  );
-                  const values =
-                    mode === STEREO_MAP_MODES.POSITION
-                      ? [holdValues.minimum[index], holdValues.maximum[index]]
-                      : [holdValues[index]];
-                  if (
-                    rect.height &&
-                    values.some((value) => {
-                      if (value == null || Number.isNaN(value)) return false;
-                      const frac =
-                        (range.upperBound - value) / (range.upperBound - range.lowerBound);
-                      return (
-                        Math.abs(
-                          rect.top + Math.min(1, Math.max(0, frac)) * rect.height - event.clientY
-                        ) <= 5
-                      );
-                    })
-                  ) {
-                    clearHeld();
-                    return;
-                  }
+                if (
+                  clearHeld &&
+                  hitsStereoMapEdge(event, mode, bandCentersHz, holdValues, xMinHz, xMaxHz, range)
+                ) {
+                  clearHeld();
+                  return;
                 }
                 if (!canCaptureCurrentSnapshot) return;
                 captureCurrentSnapshot?.();
@@ -629,7 +597,10 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
                         className="font-[family-name:var(--ui-font-mono)] tabular-nums"
                         style={{
                           color:
-                            stereoMapHover.holdLabel === "-" ? undefined : hoverColors.primaryCss,
+                            stereoMapHover.holdLabel.includes("- / -") ||
+                            stereoMapHover.holdLabel === "-"
+                              ? undefined
+                              : hoverColors.primaryCss,
                         }}
                       >
                         Max Hold: {stereoMapHover.holdLabel}

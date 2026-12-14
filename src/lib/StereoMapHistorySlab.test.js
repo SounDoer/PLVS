@@ -212,7 +212,7 @@ describe("StereoMapHistorySlab", () => {
     // size whether counted as allocated or used. Only the active chunk (index 1) carries a
     // cached Hold prefix — index 0 (the front chunk) never caches one (see
     // `attachHoldPrefixBefore`), so with exactly two chunks there is exactly one prefix's worth.
-    const summaryBytes = centers.length * (5 * Float64Array.BYTES_PER_ELEMENT + 4);
+    const summaryBytes = centers.length * (7 * Float64Array.BYTES_PER_ELEMENT + 4);
     const holdIndexBytes = summaryBytes * 2;
     const holdPrefixBytes = summaryBytes;
     // Only the sealed chunk carries checkpoints: one per full stride except the last, which the
@@ -322,7 +322,7 @@ describe("StereoMapHistorySlab", () => {
       sharedSealedChunks: 1,
       copiedTailRows: 1,
       copiedTailBytes:
-        8 + centers.length * 3 * 4 + centers.length * (5 * Float64Array.BYTES_PER_ELEMENT + 4),
+        8 + centers.length * 3 * 4 + centers.length * (7 * Float64Array.BYTES_PER_ELEMENT + 4),
     });
     expect(repeated.storageStats()).toEqual(frozen.storageStats());
     expect(repeated.rowAt(0)).toEqual(frozen.rowAt(0));
@@ -483,9 +483,9 @@ describe("StereoMapHistorySlab", () => {
       minimum: [-1],
       maximum: [1],
     });
-    expect(result.values[STEREO_MAP_MODES.CORRELATION]).toEqual([-1]);
+    expect(result.values[STEREO_MAP_MODES.CORRELATION].minimum).toEqual([-1]);
     expect(result.values[STEREO_MAP_MODES.MONO_LOSS_DB]).toEqual([-Infinity]);
-    expect(result.values[STEREO_MAP_MODES.MS_RATIO_DB]).toEqual([Infinity]);
+    expect(result.values[STEREO_MAP_MODES.MS_RATIO_DB].maximum).toEqual([Infinity]);
     expect(result.stats).toEqual({ mergedChunks: 1, mergedCheckpoints: 0, scannedRows: 2 });
   });
 
@@ -496,7 +496,7 @@ describe("StereoMapHistorySlab", () => {
 
     const result = slab.holdAt(0, slab.epoch);
 
-    expect(result.values[STEREO_MAP_MODES.CORRELATION]).toEqual([0]);
+    expect(result.values[STEREO_MAP_MODES.CORRELATION].minimum).toEqual([0]);
     expect(result.values[STEREO_MAP_MODES.MONO_LOSS_DB][0]).toBeCloseTo(10 * Math.log10(0.5));
     expect(result.stats).toEqual({ mergedChunks: 0, mergedCheckpoints: 0, scannedRows: 1 });
   });
@@ -518,8 +518,8 @@ describe("StereoMapHistorySlab", () => {
 
     const result = slab.holdAt(slab.length - 1, slab.epoch);
 
-    expect(result.values[STEREO_MAP_MODES.CORRELATION]).toEqual([-1]);
-    expect(slab.liveHoldValues()[STEREO_MAP_MODES.CORRELATION]).toEqual([-1]);
+    expect(result.values[STEREO_MAP_MODES.CORRELATION].minimum).toEqual([-1]);
+    expect(slab.liveHoldValues()[STEREO_MAP_MODES.CORRELATION].minimum).toEqual([-1]);
     expect(result.stats.scannedRows).toBeLessThan(HOLD_CHECKPOINT_STRIDE);
   });
 
@@ -539,7 +539,7 @@ describe("StereoMapHistorySlab", () => {
 
     const result = slab.holdAt(slab.length - 1, slab.epoch);
 
-    expect(result.values[STEREO_MAP_MODES.CORRELATION]).toEqual([0]);
+    expect(result.values[STEREO_MAP_MODES.CORRELATION].minimum).toEqual([0]);
   });
 
   it("excludes a later sealed chunk's extremum from an older cached historical query", () => {
@@ -560,7 +560,7 @@ describe("StereoMapHistorySlab", () => {
     const target = VISUAL_HISTORY_CHUNK_ROWS * 3 - 1; // last row of the third chunk (index 2)
     const result = slab.holdAt(target, slab.epoch);
 
-    expect(result.values[STEREO_MAP_MODES.CORRELATION]).toEqual([0]);
+    expect(result.values[STEREO_MAP_MODES.CORRELATION].minimum).toEqual([0]);
     // Also confirm this query actually took the cached-prefix branch (index 2's prefix covers
     // the second chunk), not just a lucky scan that happened to avoid the fourth chunk.
     expect(result.stats.mergedChunks).toBeGreaterThan(0);
@@ -663,9 +663,9 @@ describe("StereoMapHistorySlab", () => {
 
     expect(slab.epoch).toBe(oldEpoch + 1);
     expect(slab.holdAt(0, oldEpoch)).toBeNull();
-    expect(slab.holdAt(0, slab.epoch).values[STEREO_MAP_MODES.CORRELATION]).toEqual([0]);
+    expect(slab.holdAt(0, slab.epoch).values[STEREO_MAP_MODES.CORRELATION].minimum).toEqual([0]);
     expect(frozen.epoch).toBe(oldEpoch);
-    expect(frozen.holdAt(0, oldEpoch).values[STEREO_MAP_MODES.CORRELATION]).toEqual([-1]);
+    expect(frozen.holdAt(0, oldEpoch).values[STEREO_MAP_MODES.CORRELATION].minimum).toEqual([-1]);
   });
 
   it("floors timestamp Hold queries without including the nearest future row", () => {
@@ -683,10 +683,10 @@ describe("StereoMapHistorySlab", () => {
 
     expect(slab.holdAtOrBeforeTimestamp(10, slab.epoch)).toBeNull();
     expect(
-      slab.holdAtOrBeforeTimestamp(30, slab.epoch).values[STEREO_MAP_MODES.CORRELATION]
+      slab.holdAtOrBeforeTimestamp(30, slab.epoch).values[STEREO_MAP_MODES.CORRELATION].minimum
     ).toEqual([0]);
     expect(
-      slab.holdAtOrBeforeTimestamp(40, slab.epoch).values[STEREO_MAP_MODES.CORRELATION]
+      slab.holdAtOrBeforeTimestamp(40, slab.epoch).values[STEREO_MAP_MODES.CORRELATION].minimum
     ).toEqual([-1]);
   });
 
@@ -703,7 +703,7 @@ describe("StereoMapHistorySlab", () => {
 
   it("accounts exact Hold index bytes for 958-band sealed, active, and frozen chunks", () => {
     const bandCount = 958;
-    const holdBytesPerChunk = bandCount * (5 * Float64Array.BYTES_PER_ELEMENT + 4);
+    const holdBytesPerChunk = bandCount * (7 * Float64Array.BYTES_PER_ELEMENT + 4);
     const slab = new StereoMapHistorySlab(VISUAL_HISTORY_CHUNK_ROWS + 1);
     const bandCentersHz = Float32Array.from(
       { length: bandCount },

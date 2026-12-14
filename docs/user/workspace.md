@@ -341,8 +341,8 @@ Waveform reports the number of omitted channels. Text size stays unchanged, and 
 do not introduce their own scrollbar or intercept chart gestures.
 Loudness hover readings use the matching Momentary and Short-term trace colors, including their
 snapshot colors when inspecting a snapshot.
-Stereo Map hover values follow the curve's mode-specific colors, while Max Hold follows the
-hold line's primary color. Frequency and unavailable readings stay neutral. Spectrum and Stereo
+Stereo Map hover values follow the curve's mode-specific colors, while the Max Hold readout
+uses the primary color. Frequency and unavailable readings stay neutral. Spectrum and Stereo
 Map use crosshairs and readouts without an extra hover dot.
 
 Dragging a divider starts from the displayed widths and changes only the adjacent pair on screen.

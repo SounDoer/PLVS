@@ -817,7 +817,7 @@ from `UI_PREFERENCES.chart` and stay fixed across Interface Size settings.
 ```
 
 Polar Level uses the trace width for the current outline. The single fan reaches the current,
-decaying or held boundary. Stereo Map uses the envelope width for Max Hold. Spectrum uses
+decaying or held boundary. Stereo Map draws Max Hold as a fill without a stroke. Spectrum uses
 it only when the area collapses to a line.
 
 SVG uses non-scaling strokes. Canvas converts the widths to its backing scale. The dense

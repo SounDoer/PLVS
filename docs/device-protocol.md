@@ -517,7 +517,9 @@ The display draws the range over the plot's full height, a line in each band's c
 opacity, and a fill from the line to the zero baseline at that opacity times `fillOpacity`.
 
 PLVS computes Decay and Hold on the host. Both use the existing enabled flag and curve
-payloads, so the display does not need a new mode enum.
+payloads, so the display does not need a new mode enum. Desktop Stereo Map tracks both signs
+for Correlation and M/S Ratio. To preserve the wire format, the host sends only the minimum
+Correlation and maximum M/S Ratio. Position retains both directions and Mono Loss its minimum.
 
 Stereo Map Max Hold travels in PanelData of its own, since the panel's frames already fill a message.
 PLVS sends it when the held extremes change, at most 10 times a second, and repeats it every second.
