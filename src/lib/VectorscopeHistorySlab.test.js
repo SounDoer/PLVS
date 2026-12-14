@@ -285,3 +285,17 @@ it("replays Polar Decay from an immutable chunk boundary and forgets it on clear
   expect(Math.max(...polarDecayAt(slab.freeze(), 0))).toBe(0);
   expect(polarDecayAt(frozen, size + 11)).toEqual(expected);
 });
+
+it("keeps the same dwell across a rolling retention boundary and a frozen tail", () => {
+  const size = VISUAL_HISTORY_CHUNK_ROWS;
+  const slab = new VectorscopeHistorySlab(2, 2);
+  for (let i = 0; i <= size; i++)
+    slab.push({ pairs: i === size - 2 ? [1, 1] : [0, 0], timestampMs: i * 40, correlation: 0 });
+  const frozen = slab.freeze();
+  const first = polarDecayAt(frozen, 0);
+  expect(Math.max(...first)).toBeGreaterThan(1);
+  expect(polarDecayAt(frozen, 1)).toEqual(first);
+  slab.push({ pairs: [0, 0], timestampMs: (size + 1) * 40, correlation: 0 });
+  expect(polarDecayAt(slab, 0)).toEqual(first);
+  expect(polarDecayAt(frozen, 0)).toEqual(first);
+});

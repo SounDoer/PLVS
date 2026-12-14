@@ -1,3 +1,4 @@
+import { VISUAL_HISTORY_CHUNK_ROWS } from "../lib/historyChunkConfig.js";
 import { historyTimestampAt } from "../lib/historyTimestamps.js";
 import { rowAt } from "../lib/historyRow.js";
 import { aggregatePolarLevel } from "./vectorscopePolarMath.js";
@@ -50,7 +51,10 @@ export function livePolarDecay(previous, history, rows, envelope, now) {
   if (!state && history?.frozenPreview && history.length) {
     state = polarStateAt(history, history.length - 1);
   } else if (state && version > previous.version && history?.length && history.rowAt) {
-    const first = Math.max(0, history.length - (version - previous.version));
+    // A panel-local reset may postdate the slab's checkpoint. Catch up from
+    // the panel state, bounded to the newest chunk of missed samples.
+    const missed = Math.min(VISUAL_HISTORY_CHUNK_ROWS, version - previous.version);
+    const first = Math.max(0, history.length - missed);
     for (let i = first; i < history.length; i++) {
       const time = historyTimestampAt(history, i);
       if (Number.isFinite(time))
@@ -142,7 +146,7 @@ function replay(entries, index, duration, step) {
 }
 
 // A peak below the display floor can still have suppressed a later transient.
-// Resume from the preceding sealed chunk to preserve those timer decisions.
+// Resume from the selected chunk boundary to preserve those timer decisions.
 function polarStateAt(entries, index) {
   if (!entries || index < 0 || index >= entries.length) return null;
   const checkpoint = entries.polarDecayCheckpoint?.(index);

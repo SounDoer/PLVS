@@ -1,3 +1,4 @@
+import { VISUAL_HISTORY_CHUNK_ROWS } from "../lib/historyChunkConfig.js";
 import { expect, it } from "vitest";
 import {
   liveStereoPeaks,
@@ -167,4 +168,24 @@ it("seeds only a frozen Live Polar preview from history beyond the fan window", 
     livePolarDecay(null, history, [rows[1]], new Float64Array(64), 400).values;
   expect(Math.max(...read(view))).toBe(0);
   expect(read({ ...view, frozenPreview: true })).toEqual(polarDecayAt(rows, 1));
+});
+
+it("bounds Live catch-up after a long Snapshot and still records a recent transient", () => {
+  let reads = 0;
+  const history = {
+    length: 1,
+    version: 1,
+    timestampAt: (i) => i * 40,
+    rowAt: (i) => {
+      reads++;
+      return { timestampMs: i * 40, pairs: i === history.length - 2 ? [1, 1] : [0, 0] };
+    },
+  };
+  const envelope = new Float64Array(64);
+  const first = livePolarDecay(null, history, [history.rowAt(0)], envelope, 0);
+  history.length = history.version = VISUAL_HISTORY_CHUNK_ROWS * 10;
+  reads = 0;
+  const live = livePolarDecay(first, history, [], envelope, (history.length - 1) * 40);
+  expect(reads).toBeLessThanOrEqual(VISUAL_HISTORY_CHUNK_ROWS);
+  expect(Math.max(...live.values)).toBeGreaterThan(1);
 });

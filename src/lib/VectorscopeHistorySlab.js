@@ -20,10 +20,21 @@ function copyDecay(state) {
 function decayCheckpoint(slab, index) {
   const found = slab.chunkAt(index);
   if (!found) return null;
-  const first = index - found.row;
-  if (first <= 0) return null;
-  const saved = slab.chunkAt(first - 1)?.chunk.polarDecayEnd;
-  return saved ? { first, state: copyDecay(saved) } : null;
+  const { chunk, row } = found;
+  const first = index - row;
+  let state = chunk.polarDecayStart ? copyDecay(chunk.polarDecayStart) : null;
+  // The first retained row may be mid-chunk. Carry its original timer state
+  // forward just as the next chunk does, without exposing expired samples.
+  if (first < 0) {
+    const bins = new Float64Array(POLAR_LEVEL_BIN_COUNT);
+    for (let i = 0; i < -first; i++) {
+      const time = chunk.timestamps[i];
+      if (!Number.isFinite(time)) continue;
+      accumulatePackedPairs(chunk, i, slab._pairValueCount, bins.fill(0));
+      state = polarDecay(state, smoothPolarBins(bins), time);
+    }
+  }
+  return { first: Math.max(0, first), state };
 }
 
 function mergeMax(target, source) {
@@ -65,6 +76,7 @@ function chunkSchema(pairValueCount) {
       timestamps: chunk.timestamps.slice(0, chunk.rowCount),
       pairs: chunk.pairs.slice(0, chunk.rowCount * pairValueCount),
       polarMax: chunk.polarMax.slice(),
+      polarDecayStart: chunk.polarDecayStart,
       correlation: chunk.correlation.slice(0, chunk.rowCount),
     }),
     payloadBytes: (
@@ -195,12 +207,10 @@ export class VectorscopeHistorySlab extends ChunkedHistorySlab {
       const bins = this._polarRow.fill(0);
       accumulatePackedPairs(chunk, row, this._pairValueCount, bins);
       mergeMax(chunk.polarMax, bins);
-      // Share one immutable checkpoint per sealed chunk. Unsealed tails are
-      // replayed directly and never need to copy a partially built checkpoint.
+      // Immutable across retention changes and shared with frozen tails.
+      if (row === 0 && this._decay) chunk.polarDecayStart = copyDecay(this._decay);
       if (Number.isFinite(timestampMs))
         this._decay = polarDecay(this._decay, smoothPolarBins(bins), timestampMs);
-      if (row === VISUAL_HISTORY_CHUNK_ROWS - 1 && this._decay)
-        chunk.polarDecayEnd = copyDecay(this._decay);
       chunk.correlation[row] = Number.isFinite(correlation) ? correlation : -Infinity;
     });
   }
