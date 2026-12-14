@@ -89,8 +89,8 @@ window. RMS, Momentary and Short-term show their measured values directly, witho
 smoothing that would delay the windowed readings.
 
 **Max Hold** controls the horizontal line in Peak mode. **Off** hides it. **Decay** holds
-each peak for one second, accelerates to 10 dB/s over 300 ms and slows as it approaches
-the current level. The bar's **Release** speed is independent.
+each peak for one second, then falls from rest toward the current level. The speed
+approaches 11.1 dB/s. The bar's **Release** speed is independent.
 A new peak restarts the timer. Click a Decay line to clear the lines in this panel only.
 **Hold** shows each channel's **Sample Peak Max**. Turning the line off leaves the measurement
 and the number selection intact.
@@ -222,7 +222,7 @@ smoothing, and speed. Hover to read frequency, current level and musical note. W
 fill is available, **Decay** follows its moving edge and **Max Hold** reports the held level.
 Paired channels share one line, with each value in its curve colour. Snapshot and File
 reconstruct Decay and Hold up to the selected time. Decay keeps each band's peak for
-one second, accelerates to 10 dB/s over 300 ms and eases back to the current curve.
+one second, then accelerates smoothly toward 11.1 dB/s until it meets the current curve.
 
 **Peak Markers** shows the frequencies of prominent peaks on the current curve. You can
 turn it on with **Max Hold** off. The dots follow the current curve in all three modes.
@@ -262,7 +262,7 @@ opacity gradient. Adjacent angles and 3D Surface are unaffected.
 ## Vectorscope
 
 Phase and correlation between a pair of channels, defaulting to Front L/R. Display it as
-**Lissajous**, **Polar Sample**, or **Polar Level**, with **Max Hold** available in Polar Level. **Decay** keeps each direction’s peak for one second, accelerates to 10 dB/s over 300 ms and slows near the current level. **Hold** keeps the peak until cleared.
+**Lissajous**, **Polar Sample**, or **Polar Level**, with **Max Hold** available in Polar Level. **Decay** keeps each direction’s peak for one second, then accelerates smoothly toward 11.1 dB/s until it meets the current level. **Hold** keeps the peak until cleared.
 
 The outline shows current levels. The 16% fill extends from the centre to the current outline
 when Max Hold is off, or to the recent or held levels when enabled. Click the outer edge of the
@@ -291,9 +291,9 @@ choice only: changing it does not restart analysis or create another history.
 Stereo image plotted across the frequency spectrum, so you can see where the width lives. Switch
 between **Position**, **Correlation**, **Mono Loss**, and **M/S Ratio**, and use **Max Hold** to compare each band with its recent or cumulative extremes.
 **Off** shows the live curve and its fill. **Decay** holds each extreme for one second,
-then accelerates over 300 ms to 35 percentage points per second in Position, 0.35 per
-second in Correlation or 10 dB/s in Mono Loss and M/S Ratio. It slows near the current
-value or returns to zero when the band goes quiet. Zooming leaves the speed unchanged. **Hold** starts a
+then accelerates smoothly toward the current value or back to zero when the band goes quiet.
+Speed approaches 38.8 percentage points per second in Position, 0.388 per second in
+Correlation or 11.1 dB/s in Mono Loss and M/S Ratio. Zooming leaves the speed unchanged. **Hold** starts a
 fresh interval when selected.
 
 The fill starts at zero in each band. Hover to see the current value and, when enabled,

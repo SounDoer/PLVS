@@ -628,7 +628,7 @@ describe("StereoMapPanel", () => {
     expect(high).not.toBe(low);
     clock.mockReturnValue(2150);
     rerender(view(-0.3));
-    expect(row().textContent).toBe("Decay: +0.45 / -0.30");
+    expect(row().textContent).toBe("Decay: +0.49 / -0.30");
     rerender(view(-0.3, "off"));
     expect(row()).toBeNull();
     clock.mockRestore();

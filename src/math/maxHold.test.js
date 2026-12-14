@@ -11,7 +11,7 @@ import {
 const row = (value) => ({ points: [{ value, opacity: 1, state: "finite" }], values: [value] });
 
 it("recovers a skipped polar transient without extending the timer by the fan window", () => {
-  const rows = [0, 40, 2190].map((timestampMs) => ({
+  const rows = [0, 40, 3190].map((timestampMs) => ({
     timestampMs,
     pairs: timestampMs === 40 ? [1, 1] : [0, 0],
   }));
@@ -19,24 +19,24 @@ it("recovers a skipped polar transient without extending the timer by the fan wi
   const envelope = new Float64Array(64);
   const first = livePolarDecay(null, history, [rows[0]], envelope, 0);
   history.version = history.length = 3;
-  const live = livePolarDecay(first, history, [rows[2]], envelope, 2190);
+  const live = livePolarDecay(first, history, [rows[2]], envelope, 3190);
   expect(live.values).toEqual(polarDecayAt(rows, 2));
-  expect(Math.max(...live.values)).toBeCloseTo(Math.SQRT2 * 10 ** (-10 / 20));
+  expect(Math.max(...live.values)).toBeCloseTo(Math.SQRT2 * 10 ** (-20 / 20));
 });
 
 it("tracks dB beyond the viewport while limiting perfect cancellation to the full scale", () => {
   const clipped = { ...row(-12), values: [-48] };
   const state = stereoPeaks(null, "monoLossDb", "decay", clipped, 0);
-  expect(stereoPeaks(state, "monoLossDb", "decay", row(0), 2150).values).toEqual([-38]);
-  expect(stereoPeaks(state, "monoLossDb", "decay", row(-Infinity), 2190).values).toEqual([-60]);
+  expect(stereoPeaks(state, "monoLossDb", "decay", row(0), 3150).values).toEqual([-28]);
+  expect(stereoPeaks(state, "monoLossDb", "decay", row(-Infinity), 3190).values).toEqual([-60]);
 });
 
-it("retains a polar peak for 1 s then accelerates to 10 dB per second independent of cadence", () => {
-  for (const times of [[2150], [200, 1000, 1150, 1300, 2150]]) {
+it("retains a polar peak for 1 s then falls 20 dB in 2.15 s independent of cadence", () => {
+  for (const times of [[3150], [200, 1000, 1150, 1300, 3150]]) {
     let s = polarDecay(null, [1], 0);
     for (const time of times) s = polarDecay(s, [0], time);
-    expect(s.values[0]).toBeCloseTo(10 ** (-10 / 20), 8);
-    expect(polarDecay(s, [0.5], 2160).values[0]).toBe(0.5);
+    expect(s.values[0]).toBeCloseTo(10 ** (-20 / 20), 8);
+    expect(polarDecay(s, [0.5], 3160).values[0]).toBe(0.5);
   }
 });
 
@@ -56,18 +56,18 @@ it("starts a new panel interval when switching from Decay to Hold or rewinding",
 });
 
 it.each([
-  ["correlation", -1, 1, -0.65],
-  ["msRatioDb", 10, -16, 0],
-  ["monoLossDb", -24, 0, -14],
+  ["correlation", -1, 1, -0.3],
+  ["msRatioDb", 10, -16, -10],
+  ["monoLossDb", -24, 0, -4],
 ])("reconstructs %s Decay only through the selected row", (mode, start, end, held) => {
   const data = [start, end, start].map((value, i) => ({
-    timestampMs: 2150 * i,
+    timestampMs: 3150 * i,
     derivedForMode: () => row(value),
   }));
   const range = { lowerBound: -48, upperBound: 24 };
   const side = (values) =>
     mode === "monoLossDb" ? values : mode === "correlation" ? values.minimum : values.maximum;
-  expect(side(stereoDecayAt(data, 1, mode, range))).toEqual([held]);
+  expect(side(stereoDecayAt(data, 1, mode, range))[0]).toBeCloseTo(held, 10);
   expect(side(stereoDecayAt(data, 0, mode, range))).toEqual([start]);
 });
 it("does not pick up a later polar peak or mutate an earlier reconstruction", () => {
@@ -107,7 +107,7 @@ it("waits 1 s in measurement time, then releases both signs through silence with
   for (const time of [0, 0, 1000])
     expect(step(s, quiet, time).values).toEqual({ minimum: [-0.8], maximum: [0.6] });
   step(s, quiet, 2150);
-  expect(s.values.minimum[0]).toBeCloseTo(-0.45);
-  expect(s.values.maximum[0]).toBeCloseTo(0.25);
+  expect(s.values.minimum[0]).toBeCloseTo(-0.486225, 5);
+  expect(s.values.maximum[0]).toBeCloseTo(0.286225, 5);
   expect(step(s, quiet, 4200).values).toEqual({ minimum: [null], maximum: [null] });
 });

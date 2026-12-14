@@ -15,9 +15,9 @@ it("replays missed paired peaks in a full ring, freezes, and isolates reset boun
   push(1040, -50, -20);
   push(2190, -80, -70);
   const live = read(first);
-  expect(live.a.values[0]).toBe(-20);
-  expect(live.b.values[0]).toBeCloseTo(-20.375);
-  expect(read(live).a.values[0]).toBe(-20);
+  expect(live.a.values[0]).toBeCloseTo(-18.965001, 5);
+  expect(live.b.values[0]).toBeCloseTo(-20.245857, 5);
+  expect(read(live).a.values[0]).toBeCloseTo(-18.965001, 5);
   expect(read(live, "ms").a.values[0]).toBe(-80);
   const snap = history.freeze();
   const selected = spectrumDecayAt(snap, 2);
@@ -26,5 +26,5 @@ it("replays missed paired peaks in a full ring, freezes, and isolates reset boun
   expect(spectrumDecayAt(snap, 0).dbListB[0]).toBe(-40);
   push(2300, 0, 0);
   expect(read(live).a.values[0]).toBe(0);
-  expect(selected.dbList[0]).toBe(-20);
+  expect(selected.dbList[0]).toBeCloseTo(-18.965001, 5);
 });

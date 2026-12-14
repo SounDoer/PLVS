@@ -1,35 +1,42 @@
 import { historyTimestampAt } from "../lib/historyTimestamps.js";
 
-// Measurement time in ms. The integral of the velocity ramp lets a slow frame
-// cross both boundaries without charging a whole frame at the final speed.
 export const DECAY_HOLD_MS = 1000;
-export const DB_PER_MS = 10 / 1000;
-export const UNIT_PER_MS = 0.35 / 1000;
-const RAMP_MS = 300;
-const LANDING_MS = 150;
+const DRAG_MS = 500;
+const DELAY_MS = DRAG_MS * Math.LN2;
 
-function travel(ms) {
-  if (ms <= 0) return 0;
-  return ms < RAMP_MS ? (ms * ms) / (2 * RAMP_MS) : ms - RAMP_MS / 2;
+// Integral of tanh(t / tau), the velocity under quadratic drag relative to
+// terminal speed. Use the asymptote once the correction is below precision.
+function dragDistance(ms) {
+  return DRAG_MS * Math.log(Math.cosh(ms / DRAG_MS));
 }
 
+// Hundreds of bands share the same row timestamps during history replay.
+// Cache whole milliseconds only. Animation frames retain sub-ms precision.
+const distances = new Float64Array(20 * DRAG_MS);
+function travel(ms) {
+  if (ms <= 0) return 0;
+  if (ms >= distances.length) return ms - DELAY_MS;
+  if (!Number.isInteger(ms)) return dragDistance(ms);
+  return (distances[ms] ||= dragDistance(ms));
+}
+
+// Match 20 dB and 0.70 of directional travel in 2.15 s after the hold.
+const REFERENCE = travel(2150);
+export const DB_PER_MS = 20 / REFERENCE;
+export const UNIT_PER_MS = 0.7 / REFERENCE;
+
 // Work in the outward direction. Negate both inputs for a lower edge.
-// In the last 150 ms of travel, match the incoming speed with an exponential
-// approach. Snap the sub-millisecond remainder so idle animations can stop.
+// Integrate only the part of this frame after expiry, then stop at the trace.
 export function decayToward(held, live, until, previous, now, rate = DB_PER_MS) {
   if (live >= held) return live;
   if (now <= until || now <= previous || !rate) return held;
   const distance = (travel(now - until) - travel(previous - until)) * rate;
-  const zone = rate * LANDING_MS;
-  const gap = held - live;
-  if (gap - distance >= zone) return held - distance;
-  const remaining = Math.min(gap, zone) * Math.exp((Math.max(0, gap - zone) - distance) / zone);
-  return remaining < rate ? live : live + remaining;
+  return Math.max(live, held - distance);
 }
 
-// Include acceleration and the full tail down to the snap threshold.
+// The initial acceleration costs at most tau * ln(2) relative to terminal speed.
 export function decayWindow(span, rate = DB_PER_MS) {
-  return DECAY_HOLD_MS + RAMP_MS / 2 + span / rate + LANDING_MS * Math.log(LANDING_MS);
+  return DECAY_HOLD_MS + DELAY_MS + span / rate;
 }
 
 // Walk back from the selected row so even a long pause in a full ring only
