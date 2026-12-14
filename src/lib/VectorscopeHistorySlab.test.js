@@ -1,3 +1,4 @@
+import { polarDecayAt } from "../math/maxHold.js";
 import { describe, expect, it } from "vitest";
 import { FrozenVectorscopeHistory, VectorscopeHistorySlab } from "./VectorscopeHistorySlab.js";
 import { VISUAL_HISTORY_CHUNK_ROWS } from "./historyChunkConfig.js";
@@ -267,4 +268,20 @@ describe("VectorscopeHistorySlab", () => {
       copiedTailBytes: 0,
     });
   });
+});
+
+it("replays Polar Decay from an immutable chunk boundary and forgets it on clear", () => {
+  const size = VISUAL_HISTORY_CHUNK_ROWS;
+  const slab = new VectorscopeHistorySlab(size * 3, 2);
+  for (let i = 0; i < size + 12; i++)
+    slab.push({ pairs: i === size - 2 ? [1, 1] : [0, 0], timestampMs: i * 40, correlation: 0 });
+  const frozen = slab.freeze();
+  const expected = polarDecayAt(slab.toArray(), size + 11);
+  expect(frozen.polarDecayCheckpoint(size + 11).first).toBe(size);
+  expect(polarDecayAt(frozen, size + 11)).toEqual(expected);
+  expect(polarDecayAt(frozen, size + 3)).toEqual(polarDecayAt(slab.toArray(), size + 3));
+  slab.clear();
+  slab.push({ pairs: [0, 0], timestampMs: 0, correlation: 0 });
+  expect(Math.max(...polarDecayAt(slab.freeze(), 0))).toBe(0);
+  expect(polarDecayAt(frozen, size + 11)).toEqual(expected);
 });

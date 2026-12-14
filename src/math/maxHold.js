@@ -47,14 +47,11 @@ export function livePolarDecay(previous, history, rows, envelope, now) {
   const version = history?.version;
   const continuing = previous && previous.history === history && previous.state.time <= now;
   let state = continuing ? previous.state : null;
-  if (state && version > previous.version && history?.length && history.rowAt) {
-    const start = decayStart(
-      history,
-      history.length - 1,
-      decayWindow(48),
-      Math.max(0, history.length - (version - previous.version))
-    );
-    for (let i = start; i < history.length; i++) {
+  if (!state && history?.frozenPreview && history.length) {
+    state = polarStateAt(history, history.length - 1);
+  } else if (state && version > previous.version && history?.length && history.rowAt) {
+    const first = Math.max(0, history.length - (version - previous.version));
+    for (let i = first; i < history.length; i++) {
       const time = historyTimestampAt(history, i);
       if (Number.isFinite(time))
         state = polarDecay(state, aggregatePolarLevel([history.rowAt(i)]), time);
@@ -144,10 +141,23 @@ function replay(entries, index, duration, step) {
   return state?.values ?? null;
 }
 
+// A peak below the display floor can still have suppressed a later transient.
+// Resume from the preceding sealed chunk to preserve those timer decisions.
+function polarStateAt(entries, index) {
+  if (!entries || index < 0 || index >= entries.length) return null;
+  const checkpoint = entries.polarDecayCheckpoint?.(index);
+  let state = checkpoint?.state ?? null;
+  for (let i = checkpoint?.first ?? 0; i <= index; i++) {
+    const entry = rowAt(entries, i);
+    const time = historyTimestampAt(entries, i);
+    if (entry && Number.isFinite(time))
+      state = polarDecay(state, aggregatePolarLevel([entry]), time);
+  }
+  return state;
+}
+
 export function polarDecayAt(entries, index) {
-  return replay(entries, index, decayWindow(48), (state, row, time) =>
-    polarDecay(state, aggregatePolarLevel([row]), time)
-  );
+  return polarStateAt(entries, index)?.values ?? null;
 }
 
 function stereoWindow(mode) {

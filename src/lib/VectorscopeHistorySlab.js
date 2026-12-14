@@ -1,3 +1,4 @@
+import { polarDecay } from "../math/maxHold.js";
 import { VISUAL_HISTORY_CHUNK_ROWS } from "./historyChunkConfig.js";
 import {
   ChunkedHistorySlab,
@@ -11,6 +12,19 @@ import {
   accumulatePairSourceIntoBins,
   smoothPolarBins,
 } from "../math/vectorscopePolarMath.js";
+
+function copyDecay(state) {
+  return { time: state.time, values: state.values.slice(), until: state.until.slice() };
+}
+
+function decayCheckpoint(slab, index) {
+  const found = slab.chunkAt(index);
+  if (!found) return null;
+  const first = index - found.row;
+  if (first <= 0) return null;
+  const saved = slab.chunkAt(first - 1)?.chunk.polarDecayEnd;
+  return saved ? { first, state: copyDecay(saved) } : null;
+}
 
 function mergeMax(target, source) {
   for (let index = 0; index < target.length; index += 1) {
@@ -142,14 +156,25 @@ export class VectorscopeHistorySlab extends ChunkedHistorySlab {
     }
     super(capacity, chunkSchema(pairValueCount));
     this._pairValueCount = pairValueCount;
+    this._polarRow = new Float64Array(POLAR_LEVEL_BIN_COUNT);
+    this._decay = null;
   }
 
   get pairValueCount() {
     return this._pairValueCount;
   }
 
+  polarDecayCheckpoint(index) {
+    return decayCheckpoint(this, index);
+  }
+
   get polarBinCount() {
     return POLAR_LEVEL_BIN_COUNT;
+  }
+
+  clear() {
+    super.clear();
+    this._decay = null;
   }
 
   matchesPairValueCount(pairValueCount) {
@@ -167,7 +192,15 @@ export class VectorscopeHistorySlab extends ChunkedHistorySlab {
       for (let index = 0; index < this._pairValueCount; index += 1) {
         chunk.pairs[offset + index] = encodeNormalized(pairs[index]);
       }
-      accumulatePackedPairs(chunk, row, this._pairValueCount, chunk.polarMax);
+      const bins = this._polarRow.fill(0);
+      accumulatePackedPairs(chunk, row, this._pairValueCount, bins);
+      mergeMax(chunk.polarMax, bins);
+      // Share one immutable checkpoint per sealed chunk. Unsealed tails are
+      // replayed directly and never need to copy a partially built checkpoint.
+      if (Number.isFinite(timestampMs))
+        this._decay = polarDecay(this._decay, smoothPolarBins(bins), timestampMs);
+      if (row === VISUAL_HISTORY_CHUNK_ROWS - 1 && this._decay)
+        chunk.polarDecayEnd = copyDecay(this._decay);
       chunk.correlation[row] = Number.isFinite(correlation) ? correlation : -Infinity;
     });
   }
@@ -223,6 +256,10 @@ export class FrozenVectorscopeHistory extends FrozenChunkedHistory {
   constructor({ pairValueCount, ...storage }) {
     super(storage);
     this._pairValueCount = pairValueCount;
+  }
+
+  polarDecayCheckpoint(index) {
+    return decayCheckpoint(this, index);
   }
 
   get polarBinCount() {

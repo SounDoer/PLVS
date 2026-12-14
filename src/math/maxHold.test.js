@@ -143,3 +143,28 @@ it.each(["decay", "hold"])(
     expect(read(null).state.values.minimum).toEqual([0]);
   }
 );
+
+it("does not revive a suppressed Polar transient when scrubbing past the old replay cutoff", () => {
+  const rows = Array.from({ length: 411 }, (_, i) => ({
+    timestampMs: i * 10,
+    pairs: [i === 0 ? 1 : i === 300 ? 10 ** (-32 / 20) : 0, 0],
+  }));
+  const snap = polarDecayAt(rows, 400);
+  const after = polarDecayAt(rows, 410);
+  expect(Math.max(...after)).toBeLessThan(10 ** (-48 / 20));
+  expect(Math.max(...after)).toBeLessThan(Math.max(...snap));
+  expect(polarDecayAt(rows, 400)).toEqual(snap);
+  expect(Math.max(...after)).toBeCloseTo(Math.max(...polarDecayAt([rows[0], rows[410]], 1)), 10);
+});
+
+it("seeds only a frozen Live Polar preview from history beyond the fan window", () => {
+  const rows = [
+    { timestampMs: 0, pairs: [1, 1] },
+    { timestampMs: 400, pairs: [0, 0] },
+  ];
+  const view = { length: 2, version: 1, rowAt: (i) => rows[i] };
+  const read = (history) =>
+    livePolarDecay(null, history, [rows[1]], new Float64Array(64), 400).values;
+  expect(Math.max(...read(view))).toBe(0);
+  expect(read({ ...view, frozenPreview: true })).toEqual(polarDecayAt(rows, 1));
+});
