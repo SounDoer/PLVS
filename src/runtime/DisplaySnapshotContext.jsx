@@ -18,12 +18,23 @@ import { useSourceActions } from "./SourceActionsContext.jsx";
  */
 const DisplaySnapshotContext = createContext(/** @type {DisplaySnapshot | null} */ (null));
 
+const DisplayChannelsContext = createContext(
+  /** @type {{channelCount: number, autoChannelRoles: string[] | null, hasCustomLayout: boolean} | null} */ (
+    null
+  )
+);
+
+export function useDisplayChannels() {
+  const channels = useContext(DisplayChannelsContext);
+  if (!channels) throw new Error("useDisplayChannels must be used inside DisplaySnapshotProvider");
+  return channels;
+}
+
 /**
  * The one mount of `useSnapshot`: what the panels and the transport pill show right now, live or at
  * the scrub position. Reads the metering runtime and the source actions (the active file session).
  *
- * Its value changes on every meter frame. Read it only where per-frame updates are intended; an
- * owner that needs one slow-changing fact from it (the channel count) memoizes what it publishes.
+ * Its value changes on every meter frame. Channel configuration has a separate subscription.
  */
 export function DisplaySnapshotProvider({ children }) {
   const { display, routing } = useMeterRuntimeAssembly();
@@ -60,6 +71,17 @@ export function DisplaySnapshotProvider({ children }) {
   const liveChannelCount = Array.isArray(audio.peakDb) ? audio.peakDb.length : 0;
   const channelCount = displayChannelCount > 0 ? displayChannelCount : liveChannelCount;
 
+  // Frames may carry fresh arrays with identical roles. Keep the role order,
+  // including changes that leave the number of channels unchanged.
+  const autoRolesKey = JSON.stringify(displayAudio?.autoChannelRoles ?? null);
+  const autoChannelRoles = useMemo(() => JSON.parse(autoRolesKey), [autoRolesKey]);
+  const hasCustomLayout =
+    autoChannelRoles?.length === channelCount && displayAudio?.loudnessLayoutKnown !== false;
+  const channels = useMemo(
+    () => ({ channelCount, autoChannelRoles, hasCustomLayout }),
+    [channelCount, autoChannelRoles, hasCustomLayout]
+  );
+
   // In file mode the selected history sample's timestamp is absolute media time (>= 0); clamp it so
   // a scrub past the decoded tail never renders a negative time in the transport pill. Live mode
   // keeps the raw value (its timeline is wall-clock relative).
@@ -93,7 +115,7 @@ export function DisplaySnapshotProvider({ children }) {
 
   return (
     <DisplaySnapshotContext.Provider value={{ ...snapshot, channelCount, sourceTransportState }}>
-      {children}
+      <DisplayChannelsContext.Provider value={channels}>{children}</DisplayChannelsContext.Provider>
     </DisplaySnapshotContext.Provider>
   );
 }

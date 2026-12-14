@@ -17,8 +17,12 @@ import {
 } from "./MeterRuntimeContext.jsx";
 import { useSharedTimeViewport } from "../workspace/useSharedTimeViewport.js";
 import { SourceProvider } from "./SourceContext.jsx";
-import { SourceActionsProvider } from "./SourceActionsContext.jsx";
-import { DisplaySnapshotProvider } from "./DisplaySnapshotContext.jsx";
+import { SourceActionsProvider, useSourceActions } from "./SourceActionsContext.jsx";
+import {
+  DisplaySnapshotProvider,
+  useDisplayChannels,
+  useDisplaySnapshot,
+} from "./DisplaySnapshotContext.jsx";
 import { AnalysisSessionProvider, useAnalysisSession } from "./AnalysisSessionContext.jsx";
 import { useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
 import { DEFAULT_WORKSPACE_STATE } from "../workspace/constants.js";
@@ -54,6 +58,9 @@ function Providers({ children }) {
 function mount() {
   const seen = {
     renders: 0,
+    actionRenders: 0,
+    channelRenders: 0,
+    lastPeak: null,
     session: /** @type {ReturnType<typeof useAnalysisSession>} */ (null),
     assembly: /** @type {ReturnType<typeof useMeterRuntimeAssembly>} */ (null),
     settings: /** @type {ReturnType<typeof useAppSettings>} */ (null),
@@ -62,12 +69,23 @@ function mount() {
     viewport: /** @type {ReturnType<typeof useSharedTimeViewport>} */ (null),
   };
   function Probe() {
+    seen.lastPeak = useDisplaySnapshot().displayAudio.peakDb?.[0];
     seen.workspace = useWorkspaceStore();
     seen.session = useAnalysisSession();
     seen.assembly = useMeterRuntimeAssembly();
     seen.settings = useAppSettings();
     seen.runtime = useMeterRuntime();
     seen.viewport = useSharedTimeViewport();
+    return null;
+  }
+  function ChannelsOnly() {
+    useDisplayChannels();
+    seen.channelRenders += 1;
+    return null;
+  }
+  function ActionsOnly() {
+    useSourceActions();
+    seen.actionRenders += 1;
     return null;
   }
   function SessionOnly() {
@@ -79,6 +97,8 @@ function mount() {
     <Providers>
       <Probe />
       <SessionOnly />
+      <ActionsOnly />
+      <ChannelsOnly />
     </Providers>
   );
   return seen;
@@ -188,6 +208,37 @@ describe("AnalysisSessionProvider", () => {
       expect(seen.settings.channelLabelOverrides[2]).toEqual(expected);
     }
   );
+
+  it("keeps source actions independent of meter frames and follows role changes at equal width", () => {
+    const seen = mount();
+    const frame = (peak, roles, loudnessLayoutKnown = true) =>
+      act(() =>
+        seen.assembly.display.setAudio((audio) => ({
+          ...audio,
+          peakDb: [peak, peak],
+          autoChannelRoles: roles,
+          loudnessLayoutKnown,
+        }))
+      );
+    frame(-2, ["L", "R"]);
+    const actions = seen.actionRenders;
+    const sessions = seen.renders;
+    const channels = seen.channelRenders;
+    for (let peak = -3; peak >= -12; peak--) {
+      frame(peak, ["L", "R"]);
+      expect(seen.lastPeak).toBe(peak);
+    }
+    expect(seen.channelRenders).toBe(channels);
+    expect(seen.actionRenders).toBe(actions);
+    expect(seen.renders).toBe(sessions);
+    frame(-4, ["R", "L"]);
+    expect(seen.channelRenders).toBe(channels + 1);
+    expect(seen.session.sourceChannels.layoutId).toBe("custom");
+    frame(-4, ["R", "L"], false);
+    expect(seen.session.sourceChannels.layoutId).toBeNull();
+    expect(seen.session.channelLabelRuntime.channelLabelTokens).toEqual(["R", "L"]);
+    expect(seen.actionRenders).toBe(actions);
+  });
 
   it("keeps its consumers still while frames with the same channel count arrive", () => {
     const seen = mount();

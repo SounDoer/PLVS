@@ -25,8 +25,8 @@ const TIMELINE_MODULE_IDS = new Set(["loudness", "spectrogram", "waveform"]);
  * @param {string} moduleId
  */
 export function usePanelHistoryData(moduleId, axisViewportData = null, controls = {}) {
-  const historyData = useHistoryData();
   const isTimelinePanel = TIMELINE_MODULE_IDS.has(moduleId);
+  const historyData = useHistoryData(isTimelinePanel);
   const timeViewport = axisViewportData?.axisViewports?.time ?? null;
   const timeViewportRef = useRef(timeViewport);
   useEffect(() => {
@@ -246,7 +246,7 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
     setHistoryHudHold,
   });
 
-  if (!isTimelinePanel) return historyData;
+  if (!isTimelinePanel) return null;
 
   const historyTimeTicks = fileTimeRange
     ? buildMediaTimeAxisLabels(fileTimeRange.startSec, fileTimeRange.endSec)

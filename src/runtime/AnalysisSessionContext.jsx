@@ -29,14 +29,10 @@ import {
   deriveSpectrumChannelOptions,
   resolveDockAnalysisPanels,
 } from "./appRuntimeDerivations.js";
-import {
-  useMeterDisplayState,
-  useMeterRuntime,
-  useMeterRuntimeAssembly,
-} from "./MeterRuntimeContext.jsx";
+import { useMeterDisplayState, useMeterRuntime } from "./MeterRuntimeContext.jsx";
 import { useSource } from "./SourceContext.jsx";
 import { useSourceActions } from "./SourceActionsContext.jsx";
-import { useDisplaySnapshot } from "./DisplaySnapshotContext.jsx";
+import { useDisplayChannels } from "./DisplaySnapshotContext.jsx";
 import { useRuntimeBackendSync } from "./useRuntimeBackendSync.js";
 import { UI_PREFERENCES } from "../uiPreferences.js";
 
@@ -66,8 +62,7 @@ const AnalysisSessionContext = createContext(/** @type {AnalysisSession | null} 
  * analysis requests derived from the open panels -- with each panel's requested channels resolved
  * against what the source offers -- and their synchronization to the Rust engine.
  *
- * Re-renders per meter frame, because the channel count comes from the displayed frame. The value
- * it publishes is memoized on facts that change at human speed, so its consumers do not.
+ * Subscribe to displayed channel metadata so ordinary level changes leave the session alone.
  *
  * Its effects stay in this one component in a fixed order.
  */
@@ -76,6 +71,8 @@ export function AnalysisSessionProvider({ children }) {
   const { setHistoryWindowSec, setHistoryOffsetSec } = useSharedTimeViewport();
   const {
     sourceMode,
+    liveIntakeRef,
+    fileRequestInputsRef,
     running,
     liveLifecycle,
     clearLiveForControl,
@@ -83,8 +80,7 @@ export function AnalysisSessionProvider({ children }) {
     deferLiveClear,
   } = useMeterRuntime();
   const { setSelectedOffset, raiseNotice } = useMeterDisplayState();
-  const { liveIntakeRef, fileRequestInputsRef } = useMeterRuntimeAssembly();
-  const { channelCount, displayAudio } = useDisplaySnapshot();
+  const { channelCount, autoChannelRoles, hasCustomLayout } = useDisplayChannels();
   const {
     selectedSource,
     captureDeviceId,
@@ -98,10 +94,6 @@ export function AnalysisSessionProvider({ children }) {
   const selectedMix = channelLayoutLocked
     ? sourceMixes.list.find(({ id }) => id === captureDeviceId)
     : null;
-  const autoRolesKey = JSON.stringify(displayAudio?.autoChannelRoles ?? null);
-  const autoChannelRoles = useMemo(() => JSON.parse(autoRolesKey), [autoRolesKey]);
-  const hasCustomLayout =
-    autoChannelRoles?.length === channelCount && displayAudio?.loudnessLayoutKnown !== false;
   const { fileSession, dialogueGating, resetLiveDisplayControls } = useSourceActions();
   const { docked, layout: dockLayout } = useDock();
   const {

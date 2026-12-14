@@ -231,19 +231,27 @@ never one it encloses. The reasons are in
 | SourceActions           | Start, stop, clear, shortcut dispatch and the file actions                                              | `useSourceActions`                                                   |
 | ShortcutSettings        | Configured bindings and coordinator-owned global registrations                                          | `useAppSettings` in the workbench                                    |
 | AppLifecycle            | Window visibility, tray, updates, close dialog, crash reports, global shortcuts                         | `useAppLifecycle`                                                    |
-| DisplaySnapshot         | What the panels and the transport pill show now, live or at the scrub position; changes per meter frame | `useDisplaySnapshot`                                                 |
+| DisplaySnapshot         | What the panels and the transport pill show now, live or at the scrub position; changes per meter frame | `useDisplaySnapshot`, `useDisplayChannels`                           |
 | AnalysisSession         | Channel count and labels, analysis requests, their sync to the engine, panel-control clamps             | `useAnalysisSession`                                                 |
 | DockAccessories         | When each Dock accessory window is shown, the state published to them, what their actions do            | `useDockAccessories`                                                 |
 | AgentControlState       | Whether Agent Control is enabled, platform capture capabilities, the recording state                    | `useAgentControlState`                                               |
 
 `useMeterRuntimeAssembly` and `useDisplaySnapshot` change on every meter frame; only a component
 that works per frame should read them. Notices and the scrub position come from
-`useMeterDisplayState`, which does not. The analysis session re-renders per frame itself, because
-the channel count comes from the displayed frame, and publishes a value that changes only when the
-channel count, the labels or the requests do.
+`useMeterDisplayState`. Source actions read the current intake and File request inputs through
+stable runtime references at the time of the action. Analysis configuration subscribes to
+`useDisplayChannels` for the displayed channel count, ordered automatic roles and layout
+availability. Neither provider subscribes to level changes. Reordering channels or changing
+layout availability still updates analysis configuration even if the count stays the same.
 
 `AppContent` reads the owners and assembles the shell. `usePanelRuntimeData` builds the panel
-frame, history, metrics and chrome data from those owners. Agent Control
+frame, history, metrics and chrome data from those owners. Only Loudness, Waveform and
+Spectrogram subscribe to history at the panel scope to resolve a time viewport shared by the
+chart and its settings. Other panels read shared history directly when needed. The scope stays
+mounted across tab changes to preserve header focus. An instance-specific history takes
+precedence over both the timeline and shared history.
+
+Agent Control
 is mounted as `AgentControlBridge` (`src/agentControl/`), which reads every area from its owner
 and takes nothing from `AppContent`.
 
@@ -736,7 +744,7 @@ How each renderer meets the rule:
 | SVG in a stretched viewBox (`preserveAspectRatio="none"`)                        | every stroke sets `vector-effect="non-scaling-stroke"`; `stroke-width` and `stroke-dasharray` are then CSS px                                                                                                                            |
 | CSS borders                                                                      | CSS px. At fractional DPR, Chromium floors border widths to whole device pixels, so a 1px border and a 1px SVG stroke can differ very slightly                                                                                           |
 | Canvas 2D                                                                        | draws in backing-store (device) pixels under the identity transform and multiplies each length by the canvas's own scale; `ctx.scale(dpr)` is not used                                                                                   |
-| Canvas 2D with per-axis scales (Waveform: time axis capped, amplitude axis full) | paths in backing pixels, strokes through `strokeCssWidth` (`src/lib/canvasCssScale.js`), which scales only the pen so it stays round on screen                                                                                           |
+| Canvas 2D with per-axis scales (Waveform: time axis capped, amplitude axis full) | Waveform keeps buckets in backing columns, projects points to CSS px and sets the per-axis transform once per lane so every stroke stays round without a transform pair per column                                                       |
 | WebGL (Spectrogram 3D Surface)                                                   | framebuffer and viewport in device pixels; a CSS-px width arrives as a device-px uniform. `gl.LINES` is always one device pixel, so lines with a specified width are extruded into quads (see the floor in `spectrogram3dGlRenderer.js`) |
 
 Rules:

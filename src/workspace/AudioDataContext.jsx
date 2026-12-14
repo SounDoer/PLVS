@@ -1,6 +1,6 @@
 import { createPanelFrames } from "../lib/panelFrames.js";
 import { PanelFramesContext } from "../hooks/usePanelFrames.js";
-import { createContext, useContext, useState } from "react";
+import { createContext, use, useContext, useState } from "react";
 
 /**
  * Provides panel data by update domain, eliminating prop-drilling through
@@ -138,6 +138,7 @@ import { createContext, useContext, useState } from "react";
 const FrameDataContext = createContext(/** @type {FrameData | null} */ (null));
 const SnapshotModeContext = createContext(false);
 const HistoryDataContext = createContext(/** @type {PanelHistoryData | null} */ (null));
+export const TimelineHistoryContext = createContext(/** @type {PanelHistoryData | null} */ (null));
 const MetricsDataContext = createContext(/** @type {MetricsData | null} */ (null));
 // A panel instance may carry a history of its own (a file session); the rest of what it holds is
 // typed where the instance value is built.
@@ -177,10 +178,13 @@ export function useSnapshotMode() {
   return useContext(SnapshotModeContext);
 }
 
-export function useHistoryData() {
-  const globalHistoryData = useContext(HistoryDataContext);
-  const panelInstanceData = useContext(PanelInstanceContext);
-  return panelInstanceData?.historyData ?? globalHistoryData;
+// React's use() subscribes only to the selected source. A non-timeline
+// scope can stay mounted without subscribing on behalf of its children.
+export function useHistoryData(enabled = true) {
+  if (!enabled) return null;
+  return (
+    use(PanelInstanceContext)?.historyData ?? use(TimelineHistoryContext) ?? use(HistoryDataContext)
+  );
 }
 
 /** @param {{ value: Partial<MetricsData>, children?: import("react").ReactNode }} props */

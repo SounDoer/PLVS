@@ -20,6 +20,16 @@ it.each([
       "setTransform",
     ].map((key) => [key, vi.fn()])
   );
+  // Check the point in the backing store, including the transform active
+  // when the path was constructed.
+  let sx = 1;
+  let sy = 1;
+  const projected = vi.fn();
+  context.setTransform.mockImplementation((a, _b, _c, d) => {
+    sx = a;
+    sy = d;
+  });
+  context.moveTo.mockImplementation((px, py) => projected(px * sx, py * sy));
   const canvas = {
     width: 200,
     height: 80,
@@ -44,7 +54,7 @@ it.each([
     spectralCentroidHz: [],
     tonality: [],
   });
-  expect(context.moveTo).toHaveBeenNthCalledWith(1, x, y);
+  expect(projected).toHaveBeenNthCalledWith(1, x, y);
   expect(context.clearRect).toHaveBeenCalledWith(0, 0, 200, 80);
   expect(context.setTransform).toHaveBeenCalledWith(2, 0, 0, 1, 0, 0);
   expect(context.setTransform).toHaveBeenLastCalledWith(1, 0, 0, 1, 0, 0);

@@ -6,7 +6,10 @@ import {
   PanelChromeProvider,
   useHistoryData,
   usePanelInstanceData,
+  useSnapshotMode,
 } from "./AudioDataContext.jsx";
+import { PanelHistoryScope } from "./PanelHistoryScope.jsx";
+import * as historyMath from "../math/historyMath.js";
 import { DEFAULT_WORKSPACE_STATE } from "./constants.js";
 import { DragProvider } from "./DragContext.jsx";
 import { SplitLayout } from "./SplitLayout.jsx";
@@ -101,3 +104,70 @@ it.each([false, true])(
     expect(header).toHaveBeenCalledTimes(fullscreen ? 2 : 1);
   }
 );
+
+it("only resolves timeline viewports on history ticks and preserves the tab strip across switches", () => {
+  const viewport = vi.spyOn(historyMath, "getHistoryViewport");
+  const readings = [];
+  function Reader() {
+    readings.push([useHistoryData(), useSnapshotMode()]);
+    return <button>Tab</button>;
+  }
+  const history = { historyWindowSec: 30, selectedOffset: -1, histSourceList: [] };
+  const snapshot = { ...history, selectedOffset: 0 };
+  const panel = (moduleId) => (
+    <PanelHistoryScope axisViewportData={null} controls={{}} key={moduleId} moduleId={moduleId}>
+      <Reader />
+    </PanelHistoryScope>
+  );
+  const panels = [
+    "loudness",
+    "spectrogram",
+    "waveform",
+    "spectrum",
+    "stats",
+    "levelMeter",
+    "stereo-map",
+    "spatial-scope",
+    "vectorscope",
+  ].map(panel);
+  const view = (value, children) => (
+    <HistoryDataProvider value={value}>{children}</HistoryDataProvider>
+  );
+  try {
+    const { rerender, container, unmount } = render(view(history, panels));
+    viewport.mockClear();
+    readings.length = 0;
+    rerender(view(snapshot, panels));
+    expect(viewport).toHaveBeenCalledTimes(3);
+    expect(readings).toHaveLength(9);
+    expect(readings.filter(([data]) => data === snapshot)).toHaveLength(6);
+    expect(readings.every(([, selected]) => selected)).toBe(true);
+
+    const tick = { ...snapshot, histSourceList: [{}] };
+    viewport.mockClear();
+    readings.length = 0;
+    rerender(view(tick, panels));
+    expect(viewport).toHaveBeenCalledTimes(3);
+    expect(readings.filter(([data]) => data === tick)).toHaveLength(6);
+    expect(readings.filter(([data]) => data.totalSamples === 1)).toHaveLength(3);
+
+    const tab = (id) =>
+      view(
+        history,
+        <PanelHistoryScope axisViewportData={null} controls={{}} moduleId={id}>
+          <Reader />
+        </PanelHistoryScope>
+      );
+    rerender(tab("spectrum"));
+    const button = container.querySelector("button");
+    button.focus();
+    rerender(tab("waveform"));
+    expect(readings.at(-1)[0].visibleSamples).toBe(300);
+    rerender(tab("stats"));
+    expect(readings.at(-1)[0]).toBe(history);
+    expect(document.activeElement).toBe(button);
+    unmount();
+  } finally {
+    viewport.mockRestore();
+  }
+});

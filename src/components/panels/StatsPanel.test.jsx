@@ -6,6 +6,8 @@ import {
   MetricsDataProvider,
   PanelInstanceProvider,
 } from "../../workspace/AudioDataContext.jsx";
+import * as hoverTip from "../HoverTip.jsx";
+import { buildStatsMetrics } from "../../lib/statsCatalog.js";
 import { StatsPanel } from "./StatsPanel.jsx";
 import { settingsStore } from "../../persistence/index.js";
 import { profileSelectionId } from "../../lib/loudnessProfileCatalog.js";
@@ -82,8 +84,8 @@ function renderPanel(visibleIds) {
 }
 
 /** @param {{ shared: any, panelControls: Partial<import("@/workspace/types.js").PanelControls>, displayAudio?: any, panelId?: string }} options */
-function renderStatsPanel({ shared, panelControls, displayAudio, panelId }) {
-  return render(
+function statsPanelTree({ shared, panelControls, displayAudio, panelId }) {
+  return (
     <LoudnessProfileProvider>
       <FrameDataProvider value={{ displayAudio }}>
         <MetricsDataProvider
@@ -98,6 +100,10 @@ function renderStatsPanel({ shared, panelControls, displayAudio, panelId }) {
       </FrameDataProvider>
     </LoudnessProfileProvider>
   );
+}
+
+function renderStatsPanel(options) {
+  return render(statsPanelTree(options));
 }
 
 it("publishes the visible rows on scroll and releases the viewport when Stats closes", () => {
@@ -334,6 +340,38 @@ describe("StatsPanel profile status colours", () => {
     momentary: -20,
     lra: 3,
   };
+
+  it("skips unchanged rows but updates a warning across a rounded threshold", () => {
+    settingsStore.patch({
+      loudnessProfiles: { active: profileSelectionId(TEST_PROFILE.id), profiles: [TEST_PROFILE] },
+    });
+    const rows = vi.spyOn(hoverTip, "HoverTip");
+    const frame = (integrated, momentary) => {
+      const displayAudio = { ...inRange, integrated, momentary };
+      return statsPanelTree({
+        shared: { statsMetrics: buildStatsMetrics(displayAudio) },
+        panelControls: { statsVisibleIds: ["integrated", "momentary"] },
+        displayAudio,
+      });
+    };
+    try {
+      const { rerender } = render(frame(-22.51, -20));
+      expect(valueStatusFor("Integrated")).toBe("ok");
+      rows.mockClear();
+      rerender(frame(-22.52, -20.01));
+      expect(rows).not.toHaveBeenCalled();
+      rerender(frame(-22.52, -21));
+      expect(rows).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("-21.0")).toBeTruthy();
+      rows.mockClear();
+      rerender(frame(-22.49, -21));
+      expect(rows).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("-22.5")).toBeTruthy();
+      expect(valueStatusFor("Integrated")).toBe("fail");
+    } finally {
+      rows.mockRestore();
+    }
+  });
 
   it("colours nothing while the profile is Off", () => {
     settingsStore.patch({ loudnessProfiles: { active: "off", profiles: [TEST_PROFILE] } });

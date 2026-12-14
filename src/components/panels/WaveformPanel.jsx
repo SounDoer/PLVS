@@ -18,7 +18,7 @@ import { sliceWaveformViewport, waveformBlockViewport } from "../../math/wavefor
 import { useChartHover } from "../../hooks/useChartHover";
 import { usePanelFrames } from "../../hooks/usePanelFrames.js";
 import { useCanvasBackingStore } from "../../hooks/useCanvasBackingStore.js";
-import { canvasCssScale, strokeCssWidth } from "../../lib/canvasCssScale.js";
+import { canvasCssScale } from "../../lib/canvasCssScale.js";
 import { fitChannelLabelRail, measureChannelLabels } from "../../lib/channelLabelLayout.js";
 import { ChannelLabel, ChannelLabelProbes } from "./ChannelLabel.jsx";
 import { rowAt } from "../../lib/historyRow.js";
@@ -114,17 +114,19 @@ export function drawWaveformCanvas(
   const geometry = panelOrientation(orientation);
   const W = geometry.vertical ? canvas.height : canvas.width;
   const H = geometry.vertical ? canvas.width : canvas.height;
+  // Keep the time grid in backing columns, but project the paths into CSS
+  // coordinates so one pen transform covers all columns and the centroid.
+  const scale = canvasCssScale(canvas);
+  const width = canvas.width / scale.x;
+  const height = canvas.height / scale.y;
   const moveTo = (x, y) => {
     const point = geometry.toScreen(x / W, 1 - y / H);
-    ctx.moveTo(point.x * canvas.width, point.y * canvas.height);
+    ctx.moveTo(point.x * width, point.y * height);
   };
   const lineTo = (x, y) => {
     const point = geometry.toScreen(x / W, 1 - y / H);
-    ctx.lineTo(point.x * canvas.width, point.y * canvas.height);
+    ctx.lineTo(point.x * width, point.y * height);
   };
-  // Paths are built in backing pixels, whose width is capped at 1:1 while the height keeps full
-  // DPR. Every line width below is CSS px and is stroked through strokeCssWidth for that reason.
-  const cssScale = canvasCssScale(canvas);
 
   const strokeColor = selected ? themeColors.snapshot : themeColors.trace;
   const root = document.documentElement;
@@ -151,6 +153,7 @@ export function drawWaveformCanvas(
   const xFor = (/** @type {number} */ j) => j - fracPhase; // one bucket per device pixel, sub-pixel phase
   // A Live gap had no audio at all. Break the trace there instead of drawing it as silence.
   const isGap = (/** @type {number} */ j) => gaps?.[j] === true;
+  ctx.setTransform(scale.x, 0, 0, scale.y, 0, 0);
   if (frequencyColor) {
     // One colour per pixel column, so the split-derived anchors are resolved once here and the
     // result is written into a single reused array. See `https://github.com/SounDoer/PLVS/blob/39a710db60eca7d478627d9e24806a45b10c0ba6/docs/history/notes/perf/waveform.md` §2.1.
@@ -159,6 +162,9 @@ export function drawWaveformCanvas(
       spectralPalette
     );
     const color = [0, 0, 0];
+    ctx.lineWidth = envelopeWidth;
+    ctx.globalAlpha = 1;
+    let previousRgb = -1;
     for (let j = firstBucket; j <= lastBucket; j++) {
       if (isGap(j)) continue;
       const following = Math.min(lastBucket, j + 1);
@@ -169,7 +175,13 @@ export function drawWaveformCanvas(
         tonality?.[j] ?? 0,
         color
       );
-      const colorCss = `rgb(${color[0]} ${color[1]} ${color[2]})`;
+      const rgb = (color[0] << 16) | (color[1] << 8) | color[2];
+      if (rgb !== previousRgb) {
+        const colorCss = `rgb(${color[0]} ${color[1]} ${color[2]})`;
+        ctx.fillStyle = colorCss;
+        ctx.strokeStyle = colorCss;
+        previousRgb = rgb;
+      }
       const x = xFor(j);
       // The last bucket extends one column to the edge; one before a gap stops at its own column.
       const nextX = next !== j ? xFor(next) : following === j ? x + 1 : x;
@@ -186,18 +198,13 @@ export function drawWaveformCanvas(
       lineTo(fillLeft, yMin);
       ctx.closePath();
       // Frequency Color is the waveform body, not a translucent overlay on the classic trace.
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = colorCss;
       ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = colorCss;
-      ctx.lineWidth = envelopeWidth;
       ctx.beginPath();
       moveTo(x, yMax);
       lineTo(nextX, nextYMax);
       moveTo(x, yMin);
       lineTo(nextX, nextYMin);
-      strokeCssWidth(ctx, cssScale);
+      ctx.stroke();
     }
   } else {
     ctx.beginPath();
@@ -227,7 +234,7 @@ export function drawWaveformCanvas(
     ctx.globalAlpha = 1;
     ctx.strokeStyle = strokeColor;
     ctx.lineWidth = envelopeWidth;
-    strokeCssWidth(ctx, cssScale);
+    ctx.stroke();
   }
 
   if (centroid && spectralCentroidHz?.length) {
@@ -247,8 +254,9 @@ export function drawWaveformCanvas(
       else moveTo(x, y);
       drawing = true;
     }
-    strokeCssWidth(ctx, cssScale);
+    ctx.stroke();
   }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
 /** @param {{compact?: boolean, showAxes?: boolean, className?: string}} props */

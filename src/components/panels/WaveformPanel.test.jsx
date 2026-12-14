@@ -469,6 +469,62 @@ describe("drawWaveformCanvas", () => {
     expect(fillAlphas).toEqual([1, 1]);
   });
 
+  it("sets the CSS pen scale once per coloured lane, including its centroid", () => {
+    const fills = vi.fn();
+    const strokes = vi.fn();
+    const context = {
+      set fillStyle(value) {
+        fills(value);
+      },
+      set strokeStyle(value) {
+        strokes(value);
+      },
+      clearRect: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      closePath: vi.fn(),
+      setTransform: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+    };
+    const canvas = document.createElement("canvas");
+    canvas.width = 100;
+    canvas.height = 81;
+    Object.defineProperties(canvas, { clientWidth: { value: 100 }, clientHeight: { value: 40 } });
+    canvas.getContext = standIn(vi.fn(() => context));
+    drawWaveformCanvas(
+      canvas,
+      /** @type {Parameters<typeof drawWaveformCanvas>[1]} */ ({
+        mins: [-0.5, -0.5, -0.5],
+        maxes: [0.5, 0.5, 0.5],
+        bucketCount: 3,
+        firstBucket: 0,
+        lastBucket: 2,
+        fracPhase: 0.25,
+        frequencyColor: true,
+        centroid: true,
+        spectralCentroidHz: [100, 200, 300],
+        dominantFrequencyHz: [100, 100, 300],
+        tonality: [0.8, 0.8, 0.5],
+        lowMidSplitHz: 200,
+        midHighSplitHz: 2000,
+      })
+    );
+    // Reuse the first colour for the second column without merging the geometry.
+    expect(fills).toHaveBeenCalledTimes(2);
+    expect(fills.mock.calls[0]).not.toEqual(fills.mock.calls[1]);
+    expect(strokes.mock.calls.slice(0, 2)).toEqual(fills.mock.calls);
+    expect(strokes).toHaveBeenCalledTimes(3);
+    expect(context.fill).toHaveBeenCalledTimes(3);
+    expect(context.stroke).toHaveBeenCalledTimes(4);
+    expect(context.setTransform.mock.calls).toEqual([
+      [1, 0, 0, 81 / 40, 0, 0],
+      [1, 0, 0, 1, 0, 0],
+    ]);
+    expect(context.moveTo.mock.calls[0]).toEqual([-0.75, 10]);
+  });
+
   it("overlaps adjacent Frequency Color bodies to avoid sub-pixel seams", () => {
     const context = {
       globalAlpha: 1,

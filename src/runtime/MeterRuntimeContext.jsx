@@ -717,6 +717,10 @@ export function MeterRuntimeProvider({ children }) {
       liveLastError: transport.lastError,
       liveStopReason: transport.stopReason,
       liveAudioDrop: transport.audioDrop,
+      // Stable handles for source actions and analysis configuration. Read their
+      // current contents at the point of use without subscribing to every frame.
+      liveIntakeRef,
+      fileRequestInputsRef,
       getLiveMeasurement: liveMeasurementOwnerRef.current.read,
       subscribeLiveMeasurement: liveMeasurementOwnerRef.current.subscribe,
       fileSessions,
@@ -752,8 +756,7 @@ export function MeterRuntimeProvider({ children }) {
   );
   // Deliberately NOT memoized: its members (display/ledger/transport/routing)
   // change identity per render anyway, and its consumers are the ones that
-  // work per frame: MeterRuntimeEngines, the display snapshot, the analysis
-  // session and AppContent.
+  // work per frame, such as MeterRuntimeEngines and the display snapshot.
   const assembly = {
     display,
     sourceMode,
@@ -767,7 +770,6 @@ export function MeterRuntimeProvider({ children }) {
     defaultSampleRateRef,
     stopFileAnalysisRef,
     fileAnalysisAcceptanceRef,
-    fileRequestInputsRef,
   };
 
   const displayState = useMemo(

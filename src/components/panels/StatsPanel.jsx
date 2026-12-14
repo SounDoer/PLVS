@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { useLayoutEffect, useRef, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { DialogueActivityDot } from "../DialogueActivityDot.jsx";
 import { UI_PREFERENCES } from "../../uiPreferences";
 import {
@@ -79,19 +79,30 @@ function measureLabelMode(list) {
   return fullFits ? "full" : shortFits ? "short" : "no-unit";
 }
 
-function MetricRow({
-  id,
-  label,
-  shortLabel,
-  value,
-  unit,
-  active,
-  hint,
-  status,
-  watched,
-  mode,
-  hasUnits,
-}) {
+/**
+ * @typedef {ReturnType<typeof import("../../lib/statsCatalog.js").buildStatsMetrics>[number] & {
+ *   shortLabel?: string, active?: boolean, status?: string, watched: boolean,
+ *   mode: string, hasUnits: boolean
+ * }} MetricRowProps
+ */
+
+// The catalog rebuilds on each frame. Compare the displayed fields and the
+// independently evaluated profile status so rounding never hides a warning.
+const MetricRow = memo(function MetricRow(
+  /** @type {MetricRowProps} */ {
+    id,
+    label,
+    shortLabel,
+    value,
+    unit,
+    active,
+    hint,
+    status,
+    watched,
+    mode,
+    hasUnits,
+  }
+) {
   const { valueColumnCh } = UI_PREFERENCES.modules.stats.metrics;
   const labelClass = cn(
     "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-left text-[length:var(--ui-fs-metric-meta)] font-medium tracking-wide leading-normal",
@@ -176,7 +187,7 @@ function MetricRow({
       </div>
     </HoverTip>
   );
-}
+});
 
 export function StatsPanel() {
   const { statsMetrics, dialogueActiveNow } = useMetricsData();

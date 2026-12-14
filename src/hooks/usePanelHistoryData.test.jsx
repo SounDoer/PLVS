@@ -233,14 +233,13 @@ describe("usePanelHistoryData", () => {
     expect(result.current.clampedWindowSec).toBe(3600);
   });
 
-  it("leaves non-timeline panels on the global history data path", () => {
+  it("provides no timeline override for non-timeline panels", () => {
     const value = historyData({ captureCurrentSnapshot: vi.fn() });
     const { result } = renderHook(() => usePanelHistoryData("spectrum"), {
       wrapper: wrapperFor(value),
     });
 
-    expect(result.current).toBe(value);
-    expect(result.current.historyTimeAxisHandlers).toBeUndefined();
+    expect(result.current).toBeNull();
   });
 
   it("writes a timeline panel's effective time viewport through the axis adapter", () => {

@@ -14,11 +14,7 @@ import { FileAudioTrackDialog } from "../components/FileAudioTrackDialog.jsx";
 import { ItemPickerDialog } from "../components/ItemPickerDialog.jsx";
 import { useFileStatisticsExport } from "../hooks/useFileStatisticsExport.js";
 import { deriveDialogueRuntime } from "./appRuntimeDerivations.js";
-import {
-  useMeterDisplayState,
-  useMeterRuntime,
-  useMeterRuntimeAssembly,
-} from "./MeterRuntimeContext.jsx";
+import { useMeterDisplayState, useMeterRuntime } from "./MeterRuntimeContext.jsx";
 
 const APP_VERSION = packageInfo.version;
 const EMPTY_FILE_SESSION = Object.freeze({ state: "empty" });
@@ -60,6 +56,8 @@ export function SourceActionsProvider({ children }) {
   const { setHistoryWindowSec, setHistoryOffsetSec } = useSharedTimeViewport();
   const {
     sourceMode,
+    liveIntakeRef,
+    fileRequestInputsRef,
     getFileSourceToken,
     running,
     liveLifecycle,
@@ -80,7 +78,6 @@ export function SourceActionsProvider({ children }) {
     clearFiles,
     stopFileAnalysis,
   } = useMeterRuntime();
-  const { liveIntakeRef, fileRequestInputsRef } = useMeterRuntimeAssembly();
   const {
     selectedOffset,
     setSelectedOffset,
