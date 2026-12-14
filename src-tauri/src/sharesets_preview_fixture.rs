@@ -540,10 +540,24 @@ pub fn generate_sharesets_preview_fixture(
       ))
     })
     .collect::<Result<BTreeMap<_, _>, String>>()?;
-  let loudness_history = frames
+  let checkpoints = frames
     .iter()
     .flat_map(|frame| frame.loudness_hist_batch.iter())
-    .filter(|row| (window_start_ms..=window_end_ms).contains(&row.timestamp_ms))
+    .filter(|row| (window_start_ms..=window_end_ms).contains(&row.timestamp_ms));
+  // File output can batch the last eligible checkpoint into a frame beyond the
+  // cutoff. Read both maxima and waveform extrema from that same checkpoint.
+  let checkpoint = checkpoints
+    .clone()
+    .next_back()
+    .filter(|row| {
+      let channels = frame.peak_db.len();
+      row.waveform_min.len() == channels
+        && row.waveform_max.len() == channels
+        && row.sample_peak_max_by_channel.len() == channels
+        && row.true_peak_max_by_channel.len() == channels
+    })
+    .ok_or_else(|| "Missing final per-channel peak checkpoint".to_string())?;
+  let loudness_history = checkpoints
     .map(|row| {
       Ok(LoudnessRow {
         at_ms: relative_time(row.timestamp_ms, window_start_ms),
@@ -559,17 +573,6 @@ pub fn generate_sharesets_preview_fixture(
     })
     .collect::<Result<Vec<_>, String>>()?;
   let duration_ms = window_end_ms - window_start_ms;
-  // The span of frame.peak_db depends on decode speed. Match File Snapshot's fixed
-  // checkpoint so a slow render cannot pull a louder peak from an earlier interval.
-  // The requested end may fall between checkpoints. Use the last included row.
-  let checkpoint = loudness_history
-    .last()
-    .filter(|row| {
-      row.at_ms <= duration_ms
-        && row.waveform_min.len() == frame.peak_db.len()
-        && row.waveform_max.len() == frame.peak_db.len()
-    })
-    .ok_or_else(|| "Missing final per-channel waveform checkpoint".to_string())?;
   let peaks_dbfs = checkpoint
     .waveform_min
     .iter()
@@ -708,15 +711,15 @@ pub fn generate_sharesets_preview_fixture(
       channel_count: frame.peak_db.len(),
       sample_rate_hz,
       peaks_dbfs,
-      sample_peak_max_by_channel: frame.sample_peak_max_by_channel.clone(),
-      true_peak_max_by_channel: frame.true_peak_max_by_channel.clone(),
+      sample_peak_max_by_channel: checkpoint.sample_peak_max_by_channel.clone(),
+      true_peak_max_by_channel: checkpoint.true_peak_max_by_channel.clone(),
       rms_dbfs: frame.rms_db.clone(),
       loudness: FixtureLoudness {
         momentary_lufs: finite(frame.lufs_momentary, "frame momentary loudness")?,
         short_term_lufs: finite(frame.lufs_short_term, "frame short-term loudness")?,
         integrated_lufs: finite(frame.integrated, "integrated loudness")?,
         range_lu: finite(frame.lra, "loudness range")?,
-        true_peak_dbtp: finite(frame.true_peak_max_dbtp, "true peak")?,
+        true_peak_dbtp: finite(checkpoint.true_peak_max_dbtp, "true peak")?,
       },
       correlation: finite(frame.correlation, "correlation")?,
       side_to_mid_db: finite(frame.side_to_mid_db, "side-to-mid ratio")?,

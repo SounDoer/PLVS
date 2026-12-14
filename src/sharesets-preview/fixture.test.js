@@ -41,6 +41,9 @@ it.each([
   expect(peaks).toHaveLength(channelCount);
   peaks.forEach((peak, i) => expect(displayAudio.peakDb[i]).toBeCloseTo(peak, 10));
   expect(displayAudio.samplePeakMaxByChannel).toHaveLength(channelCount);
+  peaks.forEach((peak, i) =>
+    expect(displayAudio.samplePeakMaxByChannel[i]).toBeGreaterThanOrEqual(peak - 1e-5)
+  );
   expect(displayAudio.truePeakMaxByChannel).toHaveLength(channelCount);
   expect(Math.max(...displayAudio.truePeakMaxByChannel)).toBeCloseTo(displayAudio.tpMax, 6);
   expect(new Set(displayAudio.truePeakMaxByChannel).size).toBeGreaterThan(1);
