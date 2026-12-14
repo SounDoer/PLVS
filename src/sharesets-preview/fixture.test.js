@@ -10,6 +10,7 @@ import { SHARESETS_PREVIEW_MULTICHANNEL_V1 } from "../transfer/fixtures/shareset
 import { SHARESETS_PREVIEW_DIALOGUE_STEREO_V1 } from "../transfer/fixtures/sharesetsPreviewDialogueStereoV1.js";
 import { SHARESETS_PREVIEW_DIALOGUE_MULTICHANNEL_V1 } from "../transfer/fixtures/sharesetsPreviewDialogueMultichannelV1.js";
 import { HOMEPAGE_STEREO_V1 } from "../transfer/fixtures/homepageStereoV1.js";
+import { HOMEPAGE_MULTICHANNEL_714_V1 } from "../transfer/fixtures/homepageMultichannel714V1.js";
 import { buildDefaultSharesetsPreviewAnalysisRequests } from "./defaultAnalysisRequests.js";
 import { buildSharesetsPreviewFixtureValues } from "./fixture.js";
 import { SPATIAL_BAND_COUNT } from "../lib/WaveformVisualHistorySlab.js";
@@ -19,6 +20,53 @@ const defaultRequests = buildDefaultSharesetsPreviewAnalysisRequests();
 const vectorscopeKey = defaultRequests.vectorscope[0].key;
 const combinedKey = defaultRequests.spectrum.find(({ view }) => view === "combined").key;
 const msKey = defaultRequests.spectrum.find(({ view }) => view === "ms").key;
+
+it.each([
+  SHARESETS_PREVIEW_STEREO_V1,
+  SHARESETS_PREVIEW_MULTICHANNEL_V1,
+  SHARESETS_PREVIEW_DIALOGUE_STEREO_V1,
+  SHARESETS_PREVIEW_DIALOGUE_MULTICHANNEL_V1,
+  HOMEPAGE_STEREO_V1,
+  HOMEPAGE_MULTICHANNEL_714_V1,
+])("includes measured True Peak Max readings for every channel of $id", (fixture) => {
+  const { displayAudio, channelCount } = buildSharesetsPreviewFixtureValues(fixture).frameData;
+  expect(displayAudio.truePeakMaxByChannel).toHaveLength(channelCount);
+  expect(Math.max(...displayAudio.truePeakMaxByChannel)).toBeCloseTo(displayAudio.tpMax, 6);
+  expect(new Set(displayAudio.truePeakMaxByChannel).size).toBeGreaterThan(1);
+});
+
+it.each([undefined, 0, 1])(
+  "reconstructs both Spectrum planes only up to offset %s",
+  (snapshotOffsetSec) => {
+    const fixture = SHARESETS_PREVIEW_STEREO_V1;
+    const rows = [0, 1000, 2000].map((atMs, i) => ({
+      atMs,
+      db: [[-20], [-60], [-5]][i],
+      dbB: [[-30], [-70], [-80]][i],
+    }));
+    const { historyData } = buildSharesetsPreviewFixtureValues(
+      {
+        ...fixture,
+        loudnessHistory: [
+          { ...fixture.loudnessHistory[0], atMs: 0 },
+          { ...fixture.loudnessHistory.at(-1), atMs: 2000 },
+        ],
+        visuals: { ...fixture.visuals, spectrogramByKey: { [msKey]: rows } },
+      },
+      { snapshot: true, snapshotOffsetSec }
+    );
+    const resolve = historyData.resolveSpectrumSnapshotForKey;
+    expect(resolve(msKey).maxHold).toBeNull();
+    const held = resolve(msKey, { withMaxHold: true }).maxHold;
+    expect(held.dbList[0]).toBe(snapshotOffsetSec === 1 ? -20 : -5);
+    expect(held.dbListB[0]).toBe(-30);
+    const decay = resolve(msKey, { decay: true }).maxHold;
+    expect(decay.dbList[0]).toBe(snapshotOffsetSec === 1 ? -20 : -5);
+    expect(decay.dbListB[0]).toBeCloseTo(
+      snapshotOffsetSec === 1 ? -30 : -30 - 9 * Math.log(Math.cosh(2))
+    );
+  }
+);
 
 it("keeps per-channel Sample Peak Max separate from the final frame and True Peak", () => {
   const fixture = SHARESETS_PREVIEW_STEREO_V1;

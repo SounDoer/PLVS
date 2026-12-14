@@ -248,6 +248,7 @@ struct MeasurementFrame {
   channel_count: usize,
   sample_rate_hz: u32,
   peaks_dbfs: Vec<f64>,
+  true_peak_max_by_channel: Vec<f64>,
   rms_dbfs: Vec<f64>,
   loudness: FixtureLoudness,
   correlation: f64,
@@ -689,6 +690,7 @@ pub fn generate_sharesets_preview_fixture(
       channel_count: frame.peak_db.len(),
       sample_rate_hz,
       peaks_dbfs: frame.peak_db.clone(),
+      true_peak_max_by_channel: frame.true_peak_max_by_channel.clone(),
       rms_dbfs: frame.rms_db.clone(),
       loudness: FixtureLoudness {
         momentary_lufs: finite(frame.lufs_momentary, "frame momentary loudness")?,

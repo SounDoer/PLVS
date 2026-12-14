@@ -49,6 +49,7 @@
     "channelCount": 2,
     "sampleRateHz": 48000,
     "peaksDbfs": [-17.32408185223634, -19.121985611619795],
+    "truePeakMaxByChannel": [-2.9901214562969827, -4.164212142862462],
     "rmsDbfs": [-25.048757832801076, -27.115501495493838],
     "loudness": {
       "momentaryLufs": -23.1188614557382,

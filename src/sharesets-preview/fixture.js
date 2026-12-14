@@ -2,6 +2,8 @@ import { VISUAL_HIST_SAMPLE_SEC } from "../hooks/useLoudnessHistory.js";
 import { resolveKeyedVisualIndex } from "../lib/snapshotResolve.js";
 import { buildStatsMetrics } from "../lib/statsCatalog.js";
 import { peakDbFromWaveformExtents } from "../math/peakChannelMath.js";
+import { spectrumDecayAt } from "../math/spectrumDecay.js";
+import { buildSpectrumMaxHoldTable, spectrumMaxHoldAt } from "../math/spectrumMaxHold.js";
 import { deriveStereoMapRow } from "../math/stereoMapMath.js";
 
 const noop = () => {};
@@ -86,6 +88,7 @@ export function buildSharesetsPreviewFixtureValues(
   const displayAudio = {
     peakDb: frame.peaksDbfs,
     samplePeakMaxByChannel,
+    truePeakMaxByChannel: frame.truePeakMaxByChannel,
     rmsDb: frame.rmsDbfs,
     momentary: frame.loudness.momentaryLufs,
     shortTerm: frame.loudness.shortTermLufs,
@@ -130,33 +133,30 @@ export function buildSharesetsPreviewFixtureValues(
   const targetTimestampMs = offsetSelected
     ? Math.max(histSourceList[0]?.timestampMs ?? 0, lastHistoryMs - snapshotOffsetSec * 1000)
     : null;
-  const resolveSpectrumSnapshotForKey = (key) => {
-    if (offsetSelected) {
-      const rows = spectrogramByKey[key];
-      const { index, missing } = resolveKeyedVisualIndex(
-        rows,
-        targetTimestampMs,
-        VISUAL_HIST_SAMPLE_SEC * 1000
-      );
-      if (missing) return { missing: true, data: null, maxHold: null };
-      const row = rows.rowAt(index);
-      return {
-        missing: false,
-        data: { bands, dbList: row.dbList, dbListB: row.dbListB ?? [] },
-        maxHold: null,
-      };
-    }
-    const result = spectrumResultsByKey[key];
-    if (!result) return { missing: true, data: null, maxHold: null };
-    return {
+  // Each fixture view is frozen at one timestamp. Reuse the reconstruction across paints.
+  const spectrumSnapshots = new Map();
+  const resolveSpectrumSnapshotForKey = (key, { decay = false, withMaxHold = false } = {}) => {
+    const cacheKey = key + (decay ? ":decay" : withMaxHold ? ":hold" : ":off");
+    if (spectrumSnapshots.has(cacheKey)) return spectrumSnapshots.get(cacheKey);
+    const rows = spectrogramByKey[key];
+    const { index, missing } = resolveKeyedVisualIndex(
+      rows,
+      targetTimestampMs ?? lastHistoryMs,
+      VISUAL_HIST_SAMPLE_SEC * 1000
+    );
+    if (missing) return { missing: true, data: null, maxHold: null };
+    const row = rows.rowAt(index);
+    const result = {
       missing: false,
-      data: {
-        bands,
-        dbList: result.smoothDb,
-        dbListB: result.smoothDbB,
-      },
-      maxHold: null,
+      data: { bands, dbList: row.dbList, dbListB: row.dbListB ?? [] },
+      maxHold: decay
+        ? spectrumDecayAt(rows, index)
+        : withMaxHold
+          ? spectrumMaxHoldAt(buildSpectrumMaxHoldTable(rows, 1000), index)
+          : null,
     };
+    spectrumSnapshots.set(cacheKey, result);
+    return result;
   };
   const resolveVectorscopeSnapshotForKey = (key, { withMaxHold = false } = {}) => {
     const result = vectorscopeResultsByKey[key];
