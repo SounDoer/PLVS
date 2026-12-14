@@ -8,16 +8,28 @@ function fieldText(child) {
   return "";
 }
 
+// Keep units and missing readings in the HUD's inherited Annotation colour.
+export function hudReading(text, color) {
+  if (!color || text === "-" || text.endsWith(" -")) return text;
+  const unit = text.endsWith(" dB") ? " dB" : text.endsWith("%") ? "%" : "";
+  return (
+    <>
+      <span style={{ color }}>{text.slice(0, text.length - unit.length)}</span>
+      {unit}
+    </>
+  );
+}
+
 // Return the actual field so fieldText can measure every coloured span before layout.
 export function maxHoldHudField(choice, readings, unit = "") {
   if (choice === "off") return null;
   return (
-    <div className="text-muted-foreground">
+    <div data-max-hold-readout>
       {choice === "decay" ? "Decay: " : "Max Hold: "}
       {readings.map((reading, index) => (
         <span key={index}>
           {index > 0 && " / "}
-          {reading ? <span style={{ color: reading.color }}>{reading.text}</span> : "-"}
+          {reading ? hudReading(reading.text, reading.color) : "-"}
         </span>
       ))}
       {unit && readings.some(Boolean) ? " " + unit : ""}

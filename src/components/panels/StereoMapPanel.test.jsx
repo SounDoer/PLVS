@@ -613,7 +613,8 @@ describe("StereoMapPanel", () => {
       );
     const { container, rerender } = render(view(0.8));
     fireEvent.pointerMove(screen.getByTestId("stereo-map-chart"), { clientX: 400, clientY: 130 });
-    const row = () => container.querySelector("[data-chart-hover-hud] .text-muted-foreground");
+    const row = () => container.querySelector("[data-max-hold-readout]");
+    expect(row().classList.contains("text-muted-foreground")).toBe(false);
     expect(row().textContent).toBe("Decay: +0.80 / -");
     expect(row().querySelectorAll("[style]")).toHaveLength(1);
     rerender(view(-0.3));

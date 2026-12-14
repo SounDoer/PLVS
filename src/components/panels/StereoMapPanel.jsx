@@ -1,6 +1,6 @@
 import { liveStereoPeaks } from "../../math/maxHold.js";
 import { usePanelGestures } from "../../uiNavigation/usePanelGestures.js";
-import { ChartHoverHud, maxHoldHudField } from "./ChartHoverHud.jsx";
+import { ChartHoverHud, hudReading, maxHoldHudField } from "./ChartHoverHud.jsx";
 import { chartChannelName } from "../../lib/chartChannelName.js";
 import { resolveColors, segmentColor } from "../../lib/stereoMapColors.js";
 import { selectStereoMapCanvasColors } from "../../theme/themeCanvasSelectors.js";
@@ -595,23 +595,20 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
                     <div className="font-[family-name:var(--ui-font-mono)] tabular-nums">
                       {stereoMapHover.freqLabel}
                     </div>
-                    <div
-                      className="font-[family-name:var(--ui-font-mono)] tabular-nums"
-                      style={{
-                        color:
-                          points[stereoMapHover.index]?.state === "invalid" ||
+                    <div>
+                      {hudReading(
+                        stereoMapHover.valueLabel,
+                        points[stereoMapHover.index]?.state === "invalid" ||
                           !Number.isFinite(points[stereoMapHover.index]?.value)
-                            ? undefined
-                            : segmentColor(
-                                mode,
-                                points[stereoMapHover.index].value,
-                                range,
-                                hoverColors,
-                                normalizedPanelControls.stereoMapColorBlendPercent
-                              ),
-                      }}
-                    >
-                      {stereoMapHover.valueLabel}
+                          ? undefined
+                          : segmentColor(
+                              mode,
+                              points[stereoMapHover.index].value,
+                              range,
+                              hoverColors,
+                              normalizedPanelControls.stereoMapColorBlendPercent
+                            )
+                      )}
                     </div>
                     {holdVisible &&
                       stereoHoldField(

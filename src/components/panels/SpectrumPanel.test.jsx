@@ -493,8 +493,11 @@ describe("SpectrumPanel", () => {
 
     fireEvent.pointerMove(screen.getByTestId("spectrum-chart"), { clientX: 0, clientY: 120 });
 
-    expect(screen.getByText(primary)).toBeTruthy();
-    expect(screen.getByText(secondary)).toBeTruthy();
+    for (const text of [primary, secondary]) {
+      const value = screen.getByText(text.slice(0, -3));
+      expect(value.parentElement.textContent).toBe(text);
+      expect(value.nextSibling.textContent).toBe(" dB");
+    }
   });
 
   it.each(["lr", "ms"])(
@@ -521,7 +524,8 @@ describe("SpectrumPanel", () => {
       const { container, rerender } = render(view(-24.6));
       fireEvent.pointerMove(screen.getByTestId("spectrum-chart"), { clientX: 0, clientY: 120 });
       const [a, b] = spectrumView === "ms" ? ["M", "S"] : ["L", "R"];
-      const row = () => container.querySelector("[data-chart-hover-hud] .text-muted-foreground");
+      const row = () => container.querySelector("[data-max-hold-readout]");
+      expect(row().classList.contains("text-muted-foreground")).toBe(false);
       expect(row().textContent).toBe("Decay: " + a + " -24.6 / " + b + " -28.1 dB");
       expect(screen.getByText(a + " -24.6").style.color).toBe("var(--ui-spectrum-primary)");
       expect(screen.getByText(b + " -28.1").style.color).toBe("var(--ui-spectrum-secondary)");

@@ -342,8 +342,8 @@ do not introduce their own scrollbar or intercept chart gestures.
 Loudness hover readings use the matching Momentary and Short-term trace colors, including their
 snapshot colors when inspecting a snapshot.
 Spectrum and Stereo Map show Decay or Max Hold on one hover line. Each available value uses
-its curve colour, including the individual directions in Stereo Map. Prefixes, separators and
-missing values stay neutral. Both panels use crosshairs without an extra hover dot.
+its curve colour, including the individual directions in Stereo Map. Prefixes, separators, units
+and missing values use the same Annotation colour as the frequency. Both panels use crosshairs without an extra hover dot.
 
 Dragging a divider starts from the displayed widths and changes only the adjacent pair on screen.
 Double-clicking restores the pair's module defaults. Display and text-size changes fit saved

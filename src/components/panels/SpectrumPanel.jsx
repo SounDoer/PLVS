@@ -1,4 +1,4 @@
-import { ChartHoverHud, maxHoldHudField } from "./ChartHoverHud.jsx";
+import { ChartHoverHud, hudReading, maxHoldHudField } from "./ChartHoverHud.jsx";
 import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
 import { CHART_FILL_OPACITY } from "@/lib/chartFill.js";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1059,30 +1059,22 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
                     <div className="font-[family-name:var(--ui-font-mono)] tabular-nums">
                       {spectrumHover.freqLabel}
                     </div>
-                    <div
-                      className="font-[family-name:var(--ui-font-mono)] tabular-nums"
-                      style={
-                        spectrumHover.dbLabelB
-                          ? {
-                              color: primaryInk,
-                            }
-                          : undefined
-                      }
-                    >
-                      {spectrumHover.dbLabelB && hoverLegend
-                        ? `${hoverLegend[0].label} ${spectrumHover.dbLabel}`
-                        : spectrumHover.dbLabel}
+                    <div>
+                      {hudReading(
+                        spectrumHover.dbLabelB && hoverLegend
+                          ? `${hoverLegend[0].label} ${spectrumHover.dbLabel}`
+                          : spectrumHover.dbLabel,
+                        spectrumHover.dbLabelB ? primaryInk : undefined
+                      )}
                     </div>
                     {spectrumHover.dbLabelB ? (
-                      <div
-                        className="font-[family-name:var(--ui-font-mono)] tabular-nums"
-                        style={{
-                          color: secondaryInk,
-                        }}
-                      >
-                        {hoverLegend
-                          ? `${hoverLegend[1].label} ${spectrumHover.dbLabelB}`
-                          : spectrumHover.dbLabelB}
+                      <div>
+                        {hudReading(
+                          hoverLegend
+                            ? `${hoverLegend[1].label} ${spectrumHover.dbLabelB}`
+                            : spectrumHover.dbLabelB,
+                          secondaryInk
+                        )}
                       </div>
                     ) : null}
                     {hoverMaxField()}
