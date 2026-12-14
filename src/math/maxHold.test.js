@@ -1,3 +1,4 @@
+import { VectorscopeHistorySlab } from "../lib/VectorscopeHistorySlab.js";
 import { VISUAL_HISTORY_CHUNK_ROWS } from "../lib/historyChunkConfig.js";
 import { expect, it } from "vitest";
 import {
@@ -216,4 +217,25 @@ it("keeps the initial Mono Loss timer when a later transient was suppressed", ()
   history.length = history.version = rows.length;
   expect(stereoDecayAt(rows, 118, "monoLossDb", {})[0]).toBe(0);
   expect(read(first).state.values[0]).toBe(0);
+});
+
+it("keeps Polar dwell decisions before the last chunk during a long pause", () => {
+  const history = new VectorscopeHistorySlab(80, 2);
+  let live, delayed;
+  for (let i = 0; i <= 1041; i++) {
+    const db = i === 1041 ? -16.75 : i % 20 === 1 ? -(i - 1) / 80 : -Infinity;
+    history.push({ pairs: [10 ** (db / 20), 0], correlation: 0, timestampMs: i * 40 });
+    const read = (prev) =>
+      livePolarDecay(
+        prev,
+        history,
+        [history.rowAt(history.length - 1)],
+        new Float64Array(64),
+        i * 40
+      );
+    live = read(live);
+    if (i === 0 || i === 1041) delayed = read(delayed);
+  }
+  expect(delayed.values).toEqual(live.values);
+  expect(delayed.values).toEqual(polarDecayAt(history.freeze(), history.length - 1));
 });

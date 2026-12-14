@@ -169,3 +169,43 @@ it("keeps directional timers across a frozen chunk boundary without reviving a r
     expect(replay.maximum[1]).toBeCloseTo(1, 3);
   }
 });
+
+it.each([true, false])(
+  "compares packed Correlation values after a panel-local clear (paused %s)",
+  (paused) => {
+    const mode = "correlation",
+      range = { lowerBound: -1, upperBound: 1 };
+    const history = new StereoMapModeHistorySlab(80, [mode]);
+    let live, delayed;
+    const end = paused ? 1040 : 45;
+    for (let i = 0; i <= end; i++) {
+      const v = paused
+        ? i % 20
+          ? 0
+          : (1800 - (30 * i) / 20) / 2047
+        : i === 0
+          ? 0.5004
+          : i === 20
+            ? 0.5003
+            : 0;
+      append(history, i * 40, { pl: [1, 1], pr: [1, 1], c: [v, 0] });
+      const raw = {
+        points: [
+          { state: "finite", value: v, opacity: 1 },
+          { state: "finite", value: 0, opacity: 1 },
+        ],
+        values: [v, 0],
+      };
+      const read = (prev) =>
+        liveStereoPeaks(prev, history, "key", mode, "decay", range, raw, i * 40);
+      if (i === 0 && paused) continue;
+      live = read(live);
+      if (i === (paused ? 1 : 0) || i === end) delayed = read(delayed);
+    }
+    const expected = paused
+      ? 270 / 2047
+      : stereoDecayAt(history.freeze(), end, mode, range).maximum[0];
+    expect(live.state.values.maximum[0]).toBeCloseTo(expected, 4);
+    expect(delayed.state.values.maximum[0]).toBeCloseTo(expected, 4);
+  }
+);

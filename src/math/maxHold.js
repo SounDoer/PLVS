@@ -1,17 +1,11 @@
+import { encodeStereoMapValue, decodeStereoMapValue } from "../lib/packedHistoryCodecs.js";
 import { VISUAL_HISTORY_CHUNK_ROWS } from "../lib/historyChunkConfig.js";
 import { historyTimestampAt } from "../lib/historyTimestamps.js";
 import { rowAt } from "../lib/historyRow.js";
 import { aggregatePolarLevel } from "./vectorscopePolarMath.js";
 import { deriveStereoMapRow, STEREO_MAP_MODES } from "./stereoMapMath.js";
 
-import {
-  DB_PER_MS,
-  UNIT_PER_MS,
-  DECAY_HOLD_MS,
-  decayToward,
-  copyDecayPlane,
-  canResumeDecay,
-} from "./peakDecay.js";
+import { DB_PER_MS, UNIT_PER_MS, DECAY_HOLD_MS, decayToward, copyDecayPlane } from "./peakDecay.js";
 
 export function polarDecay(previous, envelope, now) {
   const state =
@@ -46,14 +40,22 @@ export function polarDecay(previous, envelope, now) {
 // the timer would extend the hold and make it depend on the drawing cadence.
 export function livePolarDecay(previous, history, rows, envelope, now) {
   const version = history?.version;
-  const continuing = previous && previous.history === history && previous.state.time <= now;
-  let state = continuing ? previous.state : null;
+  const continuing =
+    previous &&
+    previous.history === history &&
+    previous.state.time <= now &&
+    previous.cursor?.owner === history?.decayFollowers;
+  const cursor = continuing ? previous.cursor : null;
+  let state = continuing ? (cursor?.pending ?? previous.state) : null;
   if (!state && history?.frozenPreview && history.length) {
     state = polarStateAt(history, history.length - 1);
   } else if (state && version > previous.version && history?.length && history.rowAt) {
-    // A panel-local reset may postdate the slab's checkpoint. Catch up from
-    // the panel state, bounded to the newest chunk of missed samples.
-    const missed = Math.min(VISUAL_HISTORY_CHUNK_ROWS, version - previous.version);
+    // Streaming slabs advance the local cursor during pauses. Bound the
+    // fallback for callers that provide only a row view.
+    const missed = Math.min(
+      VISUAL_HISTORY_CHUNK_ROWS,
+      version - (cursor?.version ?? previous.version)
+    );
     const first = Math.max(0, history.length - missed);
     for (let i = first; i < history.length; i++) {
       const time = historyTimestampAt(history, i);
@@ -65,7 +67,30 @@ export function livePolarDecay(previous, history, rows, envelope, now) {
     state = polarDecay(state, aggregatePolarLevel(rows.slice(-1)), now);
   const values = continuing ? previous.values : new Float64Array(envelope.length);
   for (let i = 0; i < values.length; i++) values[i] = Math.max(state.values[i], envelope[i]);
-  return { state, history, version, values };
+  return {
+    state,
+    history,
+    version,
+    values,
+    cursor: history?.decayFollowers?.track(
+      cursor,
+      state,
+      version,
+      copyPolarState,
+      advanceMissedPolar
+    ),
+  };
+}
+
+function copyPolarState(state) {
+  return { time: state.time, ...copyDecayPlane(state) };
+}
+function advanceMissedPolar(state, row) {
+  return polarDecay(state, aggregatePolarLevel([row]), row.timestampMs);
+}
+function advanceMissedStereo(state, row) {
+  const data = row.derivedForMode(state.mode, { lowerBound: -96, upperBound: 48 });
+  return data ? stereoPeaks(state, state.mode, "decay", data, row.timestampMs) : state;
 }
 
 function plane(count) {
@@ -90,7 +115,7 @@ function releaseQuiet(side, i, time, now, rate) {
   side.values[i] = remaining > 0 ? Math.sign(held) * remaining : null;
 }
 
-export function stereoPeaks(previous, mode, choice, derived, now) {
+export function stereoPeaks(previous, mode, choice, derived, now, quantize = false) {
   if (choice === "off" || !derived) return null;
   const count = derived.points?.length ?? derived.values.length;
   const bipolar = mode !== STEREO_MAP_MODES.MONO_LOSS_DB;
@@ -120,7 +145,10 @@ export function stereoPeaks(previous, mode, choice, derived, now) {
       }
       continue;
     }
-    const raw = derived.values?.[i] ?? point.value;
+    const valueAtBand = derived.values?.[i] ?? point.value;
+    const raw = quantize
+      ? decodeStereoMapValue(mode, encodeStereoMapValue(mode, valueAtBand))
+      : valueAtBand;
     // Keep off-screen values independent of the selected viewport. Perfect
     // cancellation can be infinite, so cap Decay at the full instrument range.
     const value =
@@ -187,20 +215,18 @@ export function liveStereoPeaks(previous, history, key, mode, choice, range, der
     previous.key === key &&
     previous.epoch === history?.epoch &&
     previous.state.mode === mode &&
-    previous.state.choice === choice;
+    previous.state.choice === choice &&
+    (choice !== "decay" || previous.cursor?.owner === history?.decayFollowers);
   const version = history?.version ?? 0;
   if (continuing && previous.version === version && previous.derived === derived) return previous;
   const time = history?.timestampAt?.(history.length - 1);
   const timestamp = Number.isFinite(time) ? time : now;
-  let state = continuing ? previous.state : null;
+  const cursor = continuing ? previous.cursor : null;
+  let state = continuing ? (cursor?.pending ?? previous.state) : null;
   // A quieter live frame can arrive after the newest retained checkpoint.
   if (state && history?.length && history.rowAt && version > previous.version) {
-    const missed = version - previous.version;
-    let first = Math.max(0, history.length - missed);
-    if (choice === "decay" && canResumeDecay(missed, history, timestamp - state.time)) {
-      state = history.decayStateAt(history.length - 1, mode);
-      first = history.length;
-    }
+    const missed = version - (cursor?.version ?? previous.version);
+    const first = Math.max(0, history.length - missed);
     for (let index = first; index < history.length; index++) {
       const frame = history.rowAt(index);
       if (!frame) continue;
@@ -210,6 +236,15 @@ export function liveStereoPeaks(previous, history, key, mode, choice, range, der
       if (data) state = stereoPeaks(state, mode, choice, data, frame.timestampMs);
     }
   }
-  state = stereoPeaks(state, mode, choice, derived, timestamp);
-  return { history, epoch: history?.epoch, key, version, derived, state };
+  const followers = choice === "decay" ? history?.decayFollowers : null;
+  state = stereoPeaks(state, mode, choice, derived, timestamp, !!followers);
+  return {
+    history,
+    epoch: history?.epoch,
+    key,
+    version,
+    derived,
+    state,
+    cursor: followers?.track(cursor, state, version, copyStereoDecay, advanceMissedStereo),
+  };
 }

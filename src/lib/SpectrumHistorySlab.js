@@ -1,3 +1,4 @@
+import { DecayFollowers } from "../math/peakDecay.js";
 import { copySpectrumDecay, stepSpectrumDecay } from "../math/spectrumDecay.js";
 import { VISUAL_HISTORY_CHUNK_ROWS } from "./historyChunkConfig.js";
 import {
@@ -336,6 +337,7 @@ export class SpectrumHistorySlab extends ChunkedHistorySlab {
     this._bands = grid;
     this._bandCount = grid.length;
     this._decay = copySpectrumDecay(null);
+    this.decayFollowers = new DecayFollowers();
     this._hasSecondary = false;
     this._lastGapQueryStats = emptyGapQueryStats();
   }
@@ -391,6 +393,7 @@ export class SpectrumHistorySlab extends ChunkedHistorySlab {
       throw new RangeError("SpectrumHistorySlab cannot store rows with a different band grid");
     }
 
+    this.decayFollowers.beforeAppend(this);
     this.appendRow(timestampMs, (chunk, row) => {
       const offset = row * this._bandCount;
       if (row > 0) {
@@ -476,6 +479,7 @@ export class SpectrumHistorySlab extends ChunkedHistorySlab {
   clear() {
     super.clear();
     this._decay = copySpectrumDecay(null);
+    this.decayFollowers = new DecayFollowers();
     this._hasSecondary = false;
     this._lastGapQueryStats = emptyGapQueryStats();
   }

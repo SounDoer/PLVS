@@ -89,3 +89,30 @@ it("carries both timers across chunk rollover, long gaps, frozen views and clear
     expect(snap.dbListB[0]).toBe(-18);
   }
 });
+
+it("keeps a local start through a long pause without importing an earlier timer", () => {
+  const history = new SpectrumHistorySlab(80, [{ fCenter: 1000 }]);
+  let paused, live;
+  for (let i = 0; i <= 1040; i++) {
+    const smoothDb = [i % 20 ? -90 : -10 - i / 20];
+    history.push({ bands: history.bands, dbList: smoothDb, timestampMs: i * 40 });
+    if (i === 0) continue;
+    if (i === 1 || i === 1040)
+      paused = liveSpectrumDecay(paused, "key", history, { smoothDb }, i * 40);
+    live = liveSpectrumDecay(live, "key", history, { smoothDb }, i * 40);
+  }
+  expect(live.a.values[0]).toBe(-61);
+  expect(paused.a.values[0]).toBe(-61);
+});
+
+it("compares Live and frozen Spectrum peaks at centi-dB precision", () => {
+  const history = new SpectrumHistorySlab(60, [{ fCenter: 1000 }]);
+  let live;
+  for (let i = 0; i <= 45; i++) {
+    const smoothDb = [i === 0 ? -9.996 : i === 20 ? -10 : -90];
+    history.push({ bands: history.bands, dbList: smoothDb, timestampMs: i * 40 });
+    live = liveSpectrumDecay(live, "key", history, { smoothDb }, i * 40);
+  }
+  expect(live.a.values[0]).toBe(-10);
+  expect(spectrumDecayAt(history.freeze(), 45).dbList[0]).toBe(-10);
+});

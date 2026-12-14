@@ -1,3 +1,4 @@
+import { DecayFollowers } from "../math/peakDecay.js";
 import { polarDecay } from "../math/maxHold.js";
 import { VISUAL_HISTORY_CHUNK_ROWS } from "./historyChunkConfig.js";
 import {
@@ -170,6 +171,7 @@ export class VectorscopeHistorySlab extends ChunkedHistorySlab {
     this._pairValueCount = pairValueCount;
     this._polarRow = new Float64Array(POLAR_LEVEL_BIN_COUNT);
     this._decay = null;
+    this.decayFollowers = new DecayFollowers();
   }
 
   get pairValueCount() {
@@ -187,6 +189,7 @@ export class VectorscopeHistorySlab extends ChunkedHistorySlab {
   clear() {
     super.clear();
     this._decay = null;
+    this.decayFollowers = new DecayFollowers();
   }
 
   matchesPairValueCount(pairValueCount) {
@@ -199,6 +202,7 @@ export class VectorscopeHistorySlab extends ChunkedHistorySlab {
       throw new RangeError("VectorscopeHistorySlab cannot store rows with a different pair count");
     }
 
+    this.decayFollowers.beforeAppend(this);
     this.appendRow(timestampMs, (chunk, row) => {
       const offset = row * this._pairValueCount;
       for (let index = 0; index < this._pairValueCount; index += 1) {

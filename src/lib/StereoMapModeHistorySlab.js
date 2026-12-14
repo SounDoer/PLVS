@@ -1,3 +1,4 @@
+import { DecayFollowers } from "../math/peakDecay.js";
 import { copyStereoDecay, stereoPeaks } from "../math/maxHold.js";
 import { VISUAL_HISTORY_CHUNK_ROWS } from "./historyChunkConfig.js";
 import {
@@ -447,6 +448,7 @@ export class StereoMapModeHistorySlab extends StereoMapModeHistoryView {
     this._version = 0;
     this._scratch = null;
     this._decay = {};
+    this.decayFollowers = new DecayFollowers();
     this._decayValues = [];
   }
 
@@ -511,8 +513,10 @@ export class StereoMapModeHistorySlab extends StereoMapModeHistoryView {
       this._sampleRateHz = sampleRateHz;
       this._scratch = createStereoMapDerivationScratch(bandCount);
       this._decay = {};
+      this.decayFollowers = new DecayFollowers();
       this._decayValues = new Array(bandCount);
     }
+    this.decayFollowers.beforeAppend(this);
     let chunk = this._chunks.at(-1);
     if (!chunk || chunk.sealed) {
       chunk = createChunk(this._endSequence, bandCount, this._modes);
@@ -599,6 +603,7 @@ export class StereoMapModeHistorySlab extends StereoMapModeHistoryView {
 
   clear() {
     this._decay = {};
+    this.decayFollowers = new DecayFollowers();
     this._decayValues = [];
     this._chunks = [];
     this._startSequence = 0;

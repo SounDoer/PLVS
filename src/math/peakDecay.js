@@ -1,5 +1,3 @@
-import { VISUAL_HISTORY_CHUNK_ROWS } from "../lib/historyChunkConfig.js";
-
 export const DECAY_HOLD_MS = 1000;
 const DRAG_MS = 500;
 const DELAY_MS = DRAG_MS * Math.LN2;
@@ -40,15 +38,37 @@ export function decayWindow(span, rate = DB_PER_MS) {
   return DECAY_HOLD_MS + DELAY_MS + span / rate;
 }
 
-// Resume a long gap from the measured history only after a complete chunk
-// of new samples. Short gaps keep the panel's own reset and timer state.
-export function canResumeDecay(missed, history, elapsedMs) {
-  return (
-    missed > VISUAL_HISTORY_CHUNK_ROWS &&
-    elapsedMs > decayWindow(200) &&
-    history?.length &&
-    typeof history.decayStateAt === "function"
-  );
+// Each Live panel starts independently. Before a slab overwrites a missed
+// measurement, advance paused panels privately. An active panel normally
+// consumes the row first, so it pays no second replay. Weak references keep
+// the intake from retaining panels after a layout change or a local clear.
+export class DecayFollowers {
+  cursors = new Set();
+  track(cursor, state, version, copy, step) {
+    if (!cursor) {
+      cursor = { copy, step, owner: this };
+      this.cursors.add(new WeakRef(cursor));
+    }
+    cursor.state = state;
+    cursor.version = version;
+    cursor.pending = null;
+    return cursor;
+  }
+  beforeAppend(history) {
+    for (const ref of this.cursors) {
+      const cursor = ref.deref();
+      if (!cursor) {
+        this.cursors.delete(ref);
+        continue;
+      }
+      if (cursor.version === history.version || !history.length) continue;
+      const row = history.rowAt(history.length - 1);
+      if (row && Number.isFinite(row.timestampMs)) {
+        cursor.pending = cursor.step(cursor.pending ?? cursor.copy(cursor.state), row);
+      }
+      cursor.version = history.version;
+    }
+  }
 }
 
 export function copyDecayPlane(plane) {
