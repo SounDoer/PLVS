@@ -182,14 +182,14 @@ export function liveStereoPeaks(previous, history, key, mode, choice, range, der
   const version = history?.version ?? 0;
   if (continuing && previous.version === version && previous.derived === derived) return previous;
   let state = continuing ? previous.state : null;
-  // The live measurement below already covers the latest row.
-  if (state && history?.length && history.rowAt && version > previous.version + 1) {
+  // A quieter live frame can arrive after the newest retained checkpoint.
+  if (state && history?.length && history.rowAt && version > previous.version) {
     const earliest = Math.max(0, history.length - (version - previous.version));
     const first =
       choice === "decay"
         ? decayStart(history, history.length - 1, stereoWindow(mode), earliest)
         : earliest;
-    for (let index = first; index < history.length - 1; index++) {
+    for (let index = first; index < history.length; index++) {
       const frame = history.rowAt(index);
       if (!frame) continue;
       const data = frame.derivedForMode

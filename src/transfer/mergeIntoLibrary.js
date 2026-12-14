@@ -1,3 +1,4 @@
+import { normalizeDockControlsByPanelId } from "../dock/dockModuleControls.js";
 import { migrateStoredMaxHold } from "./portablePresetV2.js";
 import {
   LOUDNESS_PROFILE_OFF,
@@ -258,11 +259,26 @@ export function planPackImport(
     }
     return remapPresetProfile(preset, idMap);
   });
+  function comparablePreset(raw) {
+    const item = migrateStoredMaxHold(raw);
+    const dock = item.dock;
+    if (dock?.panelsById) {
+      // Older compilers omitted rows for Dock panels using all defaults.
+      const rows = { ...dock.controlsByPanelId };
+      for (const [id, defaults] of Object.entries(
+        normalizeDockControlsByPanelId(dock.panelsById)
+      )) {
+        rows[id] ??= defaults;
+      }
+      item.dock = { ...dock, controlsByPanelId: rows };
+    }
+    return item;
+  }
   // Upgrade only colliding records for comparison. Never rewrite the existing Library here.
   const items = planMerge(existingItems, remapped, {
     makeId,
     equal: (a, b) =>
-      deepEqual(migrateStoredMaxHold(canonicalizeStoredPresetProfile(a)), migrateStoredMaxHold(b)),
+      deepEqual(comparablePreset(canonicalizeStoredPresetProfile(a)), comparablePreset(b)),
   });
 
   return {

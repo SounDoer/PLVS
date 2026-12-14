@@ -180,7 +180,7 @@ const HOLD_REPEAT_MS = 1000;
 
 /**
  * Per panel, what hold was last sent and when. Recreate on every connection.
- * @returns {Map<number, { text: string, atMs: number, checkedMs: number, peaks?: ReturnType<typeof liveStereoPeaks> }>}
+ * @returns {Map<number, { panelId?: string, text: string, atMs: number, checkedMs: number, peaks?: ReturnType<typeof liveStereoPeaks> }>}
  */
 export function createStereoMapHolds() {
   return new Map();
@@ -207,6 +207,7 @@ function holdBytes(values, count, range) {
  *   effectivePanelControls: object,
  *   frequencyViewport?: Record<string, any> | null,
  *   stereoMapResultsByKey?: Record<string, any> | null,
+ *   panelId?: string,
  *   getHistory: (key: string) => any,
  *   holds: ReturnType<typeof createStereoMapHolds>,
  *   nowMs: number,
@@ -219,6 +220,7 @@ export function buildDeviceStereoMapHold({
   effectivePanelControls,
   frequencyViewport = null,
   stereoMapResultsByKey,
+  panelId,
   getHistory,
   holds,
   nowMs,
@@ -229,7 +231,8 @@ export function buildDeviceStereoMapHold({
     holds.delete(panel);
     return null;
   }
-  const last = holds.get(panel);
+  const cached = holds.get(panel);
+  const last = cached?.panelId === panelId ? cached : null;
   if (last && nowMs - last.checkedMs < HOLD_CHANGE_MS) return null;
   const key = stereoMapRequestKeyFromControls(effectivePanelControls);
   const mode = controls.stereoMapMode;
@@ -290,6 +293,6 @@ export function buildDeviceStereoMapHold({
   };
   const text = JSON.stringify(message);
   const due = !last || text !== last.text || nowMs - last.atMs >= HOLD_REPEAT_MS;
-  holds.set(panel, { peaks, text, atMs: due ? nowMs : last.atMs, checkedMs: nowMs });
+  holds.set(panel, { panelId, peaks, text, atMs: due ? nowMs : last.atMs, checkedMs: nowMs });
   return due ? message : null;
 }

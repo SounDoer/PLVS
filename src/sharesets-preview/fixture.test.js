@@ -1,3 +1,4 @@
+import { liveSpectrumDecay } from "../math/spectrumDecay.js";
 import { describe, expect, it } from "vitest";
 import {
   selectPolarWindow,
@@ -303,4 +304,21 @@ describe("Snapshot at an offset", () => {
       ).toThrow(/snapshotOffsetSec/);
     }
   });
+});
+
+it("seeds a frozen live Spectrum from both measured planes without reviving regular Live history", () => {
+  const fixture = SHARESETS_PREVIEW_STEREO_V1;
+  const rows = [
+    { atMs: 0, db: [-5], dbB: [-8] },
+    { atMs: 100, db: [-60], dbB: [-70] },
+  ];
+  const { historyData } = buildSharesetsPreviewFixtureValues({
+    ...fixture,
+    visuals: { ...fixture.visuals, spectrogramByKey: { [msKey]: rows } },
+  });
+  const history = historyData.getSpectrogramSnapsForKey(msKey);
+  const read = (h) => liveSpectrumDecay(null, msKey, h, { smoothDb: [-60], smoothDbB: [-70] }, 100);
+  expect(read(history).a.values[0]).toBe(-5);
+  expect(read(history).b.values[0]).toBe(-8);
+  expect(read({ ...history, frozenPreview: false }).a.values[0]).toBe(-60);
 });

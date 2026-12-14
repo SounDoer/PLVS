@@ -108,8 +108,8 @@ describe("spectrum readout", () => {
   it("reports both curves and their Max curve when the panel shows them", () => {
     const result = build({
       curveDbB: GRID.map(() => -50),
-      maxDb: GRID.map(() => -30),
-      maxDbB: GRID.map(() => -35),
+      maxDb: new Float64Array(GRID.length).fill(-30),
+      maxDbB: new Float64Array(GRID.length).fill(-35),
       display: { ...DISPLAY, view: "lr", maxHold: "hold" },
     });
     expect(result.bands[10]).toMatchObject({ db: -40, dbB: -50, maxDb: -30, maxDbB: -35 });

@@ -58,7 +58,9 @@ export function liveSpectrumDecay(previous, key, history, result, frameMs) {
     previous.version <= version &&
     previous.time <= now;
   const state = continuing ? previous : { key, history, time: now };
-  if (continuing && version > previous.version && history?.length && history.rowAt) {
+  if (!continuing && history?.frozenPreview && history.length) {
+    replay(state, history, 0, history.length, now);
+  } else if (continuing && version > previous.version && history?.length && history.rowAt) {
     replay(
       state,
       history,

@@ -43,7 +43,7 @@ function levelOrNull(db) {
  * power keeps broadband material level across resolutions; a lone tone is diluted by the band's
  * width, which is what the peak list is for.
  *
- * @param {number[]} db
+ * @param {ArrayLike<number>} db
  * @param {number} start
  * @param {number} end exclusive
  */
@@ -208,7 +208,7 @@ export function buildSpectrumReadout({
         row[`db${suffix}`] = levelOrNull(powerMeanDb(db, band.start, band.end));
         if (maxHold !== "off") {
           row[`maxDb${suffix}`] =
-            Array.isArray(max) && max.length === centers.length
+            (Array.isArray(max) || max instanceof Float64Array) && max.length === centers.length
               ? levelOrNull(powerMeanDb(max, band.start, band.end))
               : null;
         }

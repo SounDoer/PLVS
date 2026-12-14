@@ -36,7 +36,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
     onTracePointerDown,
     onTracePointerMove,
     onTracePointerUp,
-    setMaxHoldResetKey,
+    clearMaxHold,
     axisXLabel,
     axisYLabel,
     persistenceActive,
@@ -183,9 +183,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
                       maxHoldDecay={
                         normalizedPanelControls.vectorscopePolarLevelMaxHold === "decay"
                       }
-                      onClearMaxHold={
-                        canResetMaxHold ? () => setMaxHoldResetKey((k) => k + 1) : undefined
-                      }
+                      onClearMaxHold={canResetMaxHold ? clearMaxHold : undefined}
                       maxHoldResetKey={maxHoldResetKey}
                       persistenceMs={normalizedPanelControls.vectorscopePolarSamplePersistenceMs}
                       resetEpoch={vectorscopeResetEpoch}

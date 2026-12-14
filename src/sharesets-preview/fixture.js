@@ -12,6 +12,7 @@ function indexedView(rows) {
   return {
     length: rows.length,
     version: 1,
+    frozenPreview: true,
     rowAt: (index) => rows[index],
     timestampAt: (index) => rows[index]?.timestampMs ?? Number.NaN,
   };

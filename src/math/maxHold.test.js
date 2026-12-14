@@ -124,3 +124,22 @@ it("waits 1 s in measurement time, then releases both signs through silence with
   expect(s.values.maximum[0]).toBeCloseTo(0.114944, 5);
   expect(step(s, quiet, 4200).values).toEqual({ minimum: [null], maximum: [null] });
 });
+
+it.each(["decay", "hold"])(
+  "keeps a single new checkpoint before a quieter live frame in %s",
+  (choice) => {
+    const history = {
+      epoch: 1,
+      version: 1,
+      length: 1,
+      rowAt: () => ({ timestampMs: 100, derivedForMode: () => row(-1) }),
+      timestampAt: () => 100,
+    };
+    const read = (prev) =>
+      liveStereoPeaks(prev, history, "key", "correlation", choice, {}, row(0), 100);
+    const first = read(null);
+    history.version++;
+    expect(read(first).state.values.minimum).toEqual([-1]);
+    expect(read(null).state.values.minimum).toEqual([0]);
+  }
+);

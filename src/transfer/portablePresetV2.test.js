@@ -309,3 +309,19 @@ describe("historical local control precedence", () => {
     expect(normalizeDockModuleControls("stereoMap", { hold: true }).stereoMapMaxHold).toBe("hold");
   });
 });
+
+it("compares missing and undefined default Dock rows without modifying the Library", () => {
+  const parsed = readPresetPackV2(candidate());
+  const existingItems = structuredClone(parsed.items);
+  const rows = existingItems[0].dock.controlsByPanelId;
+  delete rows.spectrum;
+  rows.levelMeter = undefined;
+  const original = structuredClone(existingItems);
+  const review = () =>
+    planPackImport("presets", parsed, { existingItems, existingProfiles: parsed.loudnessProfiles })
+      .itemPlan[0].disposition;
+  expect(review()).toBe("skipped");
+  expect(existingItems).toStrictEqual(original);
+  rows.spectrum = { ...parsed.items[0].dock.controlsByPanelId.spectrum, spectrumMaxHold: "hold" };
+  expect(review()).toBe("duplicated");
+});

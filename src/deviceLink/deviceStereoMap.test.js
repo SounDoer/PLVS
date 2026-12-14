@@ -119,6 +119,27 @@ describe("buildDeviceStereoMapHold", () => {
       ...extra,
     });
 
+  it("sends fresh peaks immediately when another panel takes the slot", () => {
+    const on = controls({ stereoMapMaxHold: "hold", stereoMapMode: "correlation" });
+    const holds = createStereoMapHolds();
+    hold(on, correlationRow(-1), { holds, panelId: "one" });
+    const next = hold(on, correlationRow(1), { holds, panelId: "two", nowMs: 1 });
+    expect(next.curves).toEqual(hold(on, correlationRow(1)).curves);
+  });
+
+  it("clears only the matching Polar Level slot before sending", () => {
+    const events = [];
+    clearDeviceHold(
+      "v",
+      [{ panelId: "v", moduleId: "vectorscope", id: 7 }],
+      null,
+      null,
+      { drop: (id) => events.push(id) },
+      ({ immediately }) => events.push(immediately)
+    );
+    expect(events).toEqual([7, true]);
+  });
+
   it("sends nothing while Max Hold is off", () => {
     expect(hold(controls({ stereoMapMaxHold: "off" }), null)).toBeNull();
   });
@@ -130,7 +151,7 @@ describe("buildDeviceStereoMapHold", () => {
     for (const { id } of slots) hold(on, correlationRow(-1), { holds, panel: id });
     const sent = [];
     const unsubscribe = subscribePanelHoldClear((id) =>
-      clearDeviceHold(id, slots, holds, null, ({ immediately }) => {
+      clearDeviceHold(id, slots, holds, null, null, ({ immediately }) => {
         expect(immediately).toBe(true);
         sent.push(hold(on, correlationRow(1), { holds, nowMs: 1 }).curves.holdA);
       })

@@ -1,3 +1,4 @@
+import { notifyPanelHoldClear } from "../../lib/panelHoldClear.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   useFrameData,
@@ -68,7 +69,7 @@ export function useVectorscopeDisplay() {
     vectorscopeResetEpoch = 0,
     fileDisplayIntake = null,
   } = useHistoryData();
-  const { panelControls, panelVisible } = usePanelInstanceData();
+  const { panelId, panelControls, panelVisible } = usePanelInstanceData();
   const panelActive = panelVisible !== false;
   const normalizedPanelControls = normalizePanelControls(panelControls);
   const vectorscopeMode = normalizedPanelControls.vectorscopeMode;
@@ -137,6 +138,10 @@ export function useVectorscopeDisplay() {
     releaseHoldSlow();
   }, [releaseHoldSlow]);
   const [maxHoldResetKey, setMaxHoldResetKey] = useState(0);
+  function clearMaxHold() {
+    setMaxHoldResetKey((key) => key + 1);
+    notifyPanelHoldClear(panelId);
+  }
   usePanelGestures({
     holdSlow: canHoldSlow
       ? {
@@ -148,7 +153,7 @@ export function useVectorscopeDisplay() {
           stop: () => releaseHoldSlow(),
         }
       : null,
-    clearMaxHold: canResetMaxHold ? () => setMaxHoldResetKey((key) => key + 1) : null,
+    clearMaxHold: canResetMaxHold ? clearMaxHold : null,
   });
   const snapResolved = isSnapshot
     ? resolveVectorscopeSnapshotForKey?.(vectorscopeKey, {
@@ -276,7 +281,7 @@ export function useVectorscopeDisplay() {
     onTracePointerDown,
     onTracePointerMove,
     onTracePointerUp,
-    setMaxHoldResetKey,
+    clearMaxHold,
     axisXLabel,
     axisYLabel,
     persistenceActive,

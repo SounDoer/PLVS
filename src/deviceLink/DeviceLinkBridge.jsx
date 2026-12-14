@@ -761,6 +761,7 @@ export function DeviceLinkBridge() {
         };
         if (sending) {
           const hold = buildDeviceStereoMapHold({
+            panelId,
             ...input,
             // The panel's 40 ms history, which keeps its Max Hold (getStereoMapHistoryForKey).
             getHistory: (key) => routing.intakeRef.current?.getVisualStereoMapHistByKey?.(key),
@@ -1133,6 +1134,7 @@ export function DeviceLinkBridge() {
       layoutPanelsRef.current,
       stereoMapHoldsRef.current,
       spectrumHoldsRef.current,
+      polarStatesRef.current,
       sendPanelData
     );
   });
