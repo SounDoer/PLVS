@@ -257,13 +257,13 @@ function ChannelBar({
   const includeLine = showLine && (hover === "line" || lineFaded);
   const includeReading = !includeLine || (lineFaded && label !== lineLabel);
   const resetNumber = hover === "number" && canReset;
-  const hint = resetNumber
-    ? "Click to reset " + label + " across all Level Meters"
-    : clear && includeLine
-      ? sharedLine
-        ? "Click line to reset Sample Peak Max across all Level Meters"
-        : "Click line to clear Decay in this panel"
-      : null;
+  const resetLine = clear && includeLine;
+  const hint =
+    resetNumber || (resetLine && sharedLine)
+      ? "Click to reset across all meters"
+      : resetLine
+        ? "Click to reset"
+        : null;
   const tip = hasTip
     ? [
         channel.label,

@@ -1280,9 +1280,7 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
       expect(screen.getByRole("tooltip").textContent).toContain(
         "Sample Peak Max  " + number.textContent + " dBFS"
       );
-      expect(screen.getByRole("tooltip").textContent).toMatch(
-        /Click to reset Sample Peak Max across all Level Meters$/
-      );
+      expect(screen.getByRole("tooltip").textContent).toMatch(/Click to reset across all meters$/);
       fireEvent.mouseOut(target, { relatedTarget: document.body });
       expect(line.style.opacity).toBe(original);
       expect(screen.queryByRole("tooltip")).toBeNull();
@@ -1324,14 +1322,10 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
     expect(line.style.opacity).toBe("1");
     expect(screen.getByRole("tooltip").textContent).toContain("Live  -48.0 dBFS");
     expect(screen.getByRole("tooltip").textContent).toContain("Sample Peak Max  -1.0 dBFS");
-    expect(screen.getByRole("tooltip").textContent).toMatch(
-      /Click line to reset Sample Peak Max across all Level Meters$/
-    );
+    expect(screen.getByRole("tooltip").textContent).toMatch(/Click to reset across all meters$/);
     const button = screen.getAllByRole("button", { name: "reset max hold" })[0];
     fireEvent.mouseOver(button);
-    expect(screen.getByRole("tooltip").textContent).toMatch(
-      /Click line to reset Sample Peak Max across all Level Meters$/
-    );
+    expect(screen.getByRole("tooltip").textContent).toMatch(/Click to reset across all meters$/);
     fireEvent.click(button);
     expect(props.onResetSamplePeakMax).toHaveBeenCalledOnce();
     view.rerender(
@@ -1400,10 +1394,16 @@ it("routes a True Peak Max number and a Decay line to independent resets", async
   };
   const { container, rerender } = renderPanel(props);
   rerender(panel({ ...props, displayAudio: { ...props.displayAudio, peakDb: [-50, -55] } }));
-  fireEvent.click((await screen.findAllByRole("button", { name: "reset max hold" }))[0]);
+  const line = (await screen.findAllByRole("button", { name: "reset max hold" }))[0];
+  fireEvent.mouseOver(line);
+  expect(screen.getByRole("tooltip").textContent).toMatch(/Click to reset$/);
+  fireEvent.click(line);
   expect(onResetTpMax).not.toHaveBeenCalled();
   expect(container.querySelector("[data-hold-line]")).toBeNull();
-  fireEvent.click(screen.getAllByRole("button", { name: "reset true peak max from readout" })[0]);
+  const number = screen.getAllByRole("button", { name: "reset true peak max from readout" })[0];
+  fireEvent.mouseOver(number);
+  expect(screen.getByRole("tooltip").textContent).toMatch(/Click to reset across all meters$/);
+  fireEvent.click(number);
   expect(onResetTpMax).toHaveBeenCalledOnce();
   expect(onResetSamplePeakMax).not.toHaveBeenCalled();
   expect(container.querySelector("[data-peak-value]").textContent).toBe("-1.0");
