@@ -117,7 +117,12 @@ function smoothSpectrumResult(previous, next) {
 /** @param {{ showAxes?: boolean, className?: string, compact?: boolean }} [props] */
 export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
   const { showAxes, fitContainer } = usePanelPresentation(axesOverride);
-  const { displayAudio, channelCount = 0, peakLabelContext } = useFrameData();
+  const {
+    displayAudio,
+    channelCount = 0,
+    peakLabelContext,
+    measurementResetEpoch,
+  } = useFrameData();
   const {
     selectedOffset,
     resolveSpectrumSnapshotForKey,
@@ -309,16 +314,11 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
       displayAudio?.frameElapsedMs
     );
     decayRef.current = state;
-    const tilt = spectrumTiltOffsets(liveSpectrumResult.bandCentersHz, tiltDbPerOctave);
-    return {
-      dbList: applySpectrumTilt(state.a?.values, tilt) ?? null,
-      dbListB: applySpectrumTilt(state.b?.values, tilt),
-    };
+    return { dbList: state.a?.values, dbListB: state.b?.values };
     // The history slab appends in place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     liveSpectrumResult,
-    tiltDbPerOctave,
     spectrumKey,
     spectrumMaxHold,
     history,
@@ -347,7 +347,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
   // Folding during render is safe under a double render: a maximum absorbs the same row twice.
   // Reset during render, not in an effect: an effect runs after this render has already folded a
   // frame in, so on mount it would throw away the first frame and leave the hold trailing by one.
-  const maxHoldIdentity = `${spectrumKey}|${maxHoldClearKey}|${maxHoldEnabled}`;
+  const maxHoldIdentity = `${spectrumKey}|${maxHoldClearKey}|${maxHoldEnabled}|${measurementResetEpoch}`;
   if (
     maxHoldIdentityRef.current !== maxHoldIdentity ||
     maxHoldFileIntakeRef.current !== fileDisplayIntake
@@ -357,13 +357,12 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
     maxHoldRef.current = null;
     maxHoldRefB.current = null;
   }
-  if (!maxHoldEnabled || isSnapshot) {
-    maxHoldRef.current = null;
-    maxHoldRefB.current = null;
-  } else if (panelSpectrumData?.dbList?.length) {
-    maxHoldRef.current = accumulateSpectrumMaxHold(maxHoldRef.current, panelSpectrumData.dbList);
-    maxHoldRefB.current = panelSpectrumData.dbListB?.length
-      ? accumulateSpectrumMaxHold(maxHoldRefB.current, panelSpectrumData.dbListB)
+  // Snapshot reads a separate historical envelope. Preserve the Live peaks in
+  // measurement space so editing Tilt also reshapes peaks captured earlier.
+  if (maxHoldEnabled && liveSpectrumResult?.smoothDb?.length) {
+    maxHoldRef.current = accumulateSpectrumMaxHold(maxHoldRef.current, liveSpectrumResult.smoothDb);
+    maxHoldRefB.current = liveSpectrumResult.smoothDbB?.length
+      ? accumulateSpectrumMaxHold(maxHoldRefB.current, liveSpectrumResult.smoothDbB)
       : null;
   }
 
@@ -709,27 +708,22 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
       noteLabel: freqToNote(band.fCenter),
     };
   }, hoverKey);
-  // A snapshot hold is folded from untilted history, so it is tilted here; the live hold folds
-  // rows that were already tilted on the way in. Both are correct because a maximum and a
-  // per-band offset commute.
-  const snapshotMaxHold = useMemo(() => {
-    const hold = isSnapshot ? snapResolved?.maxHold : null;
-    if (!hold) return null;
-    const tilt = spectrumTiltOffsets(
-      snapshotPanelSpectrumData?.bands?.map((band) => band.fCenter),
-      tiltDbPerOctave
-    );
-    if (!tilt) return hold;
-    return {
-      ...hold,
-      dbList: applySpectrumTilt(hold.dbList, tilt),
-      dbListB: applySpectrumTilt(hold.dbListB, tilt),
-    };
-  }, [isSnapshot, snapResolved, snapshotPanelSpectrumData, tiltDbPerOctave]);
+  // Unwrapped once per frame rather than inside each of the six path builds below: the band
+  // objects exist for the hover readout and the peak markers, the path builder wants the bare
+  // frequencies, and the conversion is the same one every time.
+  const panelSpectrumCenters = useMemo(
+    () => panelSpectrumData?.bands?.map((band) => band.fCenter) ?? [],
+    [panelSpectrumData]
+  );
   // The plot, HUD and Agent Control read the same tilted envelope.
-  const envelope = isSnapshot ? snapshotMaxHold : livePanelSpectrumPeaks;
-  const readoutMaxDb = envelope?.dbList ?? maxHoldRef.current;
-  const readoutMaxDbB = envelope?.dbListB ?? maxHoldRefB.current;
+  const envelope = isSnapshot
+    ? snapResolved?.maxHold
+    : maxHoldEnabled
+      ? { dbList: maxHoldRef.current, dbListB: maxHoldRefB.current }
+      : livePanelSpectrumPeaks;
+  const tilt = envelope ? spectrumTiltOffsets(panelSpectrumCenters, tiltDbPerOctave) : null;
+  const readoutMaxDb = applySpectrumTilt(envelope?.dbList, tilt);
+  const readoutMaxDbB = applySpectrumTilt(envelope?.dbListB, tilt);
   usePanelReadout({
     moduleId: "spectrum",
     read: () => ({
@@ -771,13 +765,6 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
       },
     }),
   });
-  // Unwrapped once per frame rather than inside each of the six path builds below: the band
-  // objects exist for the hover readout and the peak markers, the path builder wants the bare
-  // frequencies, and the conversion is the same one every time.
-  const panelSpectrumCenters = useMemo(
-    () => panelSpectrumData?.bands?.map((band) => band.fCenter) ?? [],
-    [panelSpectrumData]
-  );
   const displayPaths = useMemo(() => {
     const startedAt = beginPanelCpuSample();
     const paths = {

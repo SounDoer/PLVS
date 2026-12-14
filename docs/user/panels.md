@@ -235,7 +235,8 @@ Each curve has a single fill at 16% opacity. **Off** fills to the current curve,
 to recent peaks and **Hold** to the highest levels since the last reset. Both curves keep
 their own fills in L/R and M/S, including in Snapshot and Dock.
 When the maximum trace lies on the lower limit, a thin line marks it at the edge.
-Click the visible **Max Hold** contour to clear the held peaks. Clicking the plot away from the
+Changing **Tilt** reshapes the held peaks along with the live curves. Inspecting a Snapshot
+preserves the Live Hold when you return. Click the visible **Max Hold** contour to clear the held peaks. Clicking the plot away from the
 contour uses the panel's normal Snapshot action when available.
 
 ## Spectrogram

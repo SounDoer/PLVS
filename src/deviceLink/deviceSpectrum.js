@@ -84,7 +84,7 @@ function logFraction(hz, min, max) {
 
 /**
  * Keeps each Spectrum panel's Max Hold as the panel keeps its own: folded with the same function
- * over the tilted primary rows, reset when the panel's analysis key, Max mode or the generation
+ * over untilted rows, reset when the panel's analysis key, Max Hold mode or the generation
  * changes. Clearing the hold by clicking the desktop chart is panel state the link cannot see.
  */
 export function createSpectrumHolds() {
@@ -230,7 +230,7 @@ export function buildDeviceSpectrum({
   const liveHold = mode === "hold" && !resolveSnapshot;
   const trackLabels = peaks && controls.spectrumPeakMarkers;
   const liveDecay = mode === "decay" && !resolveSnapshot;
-  if (!liveHold && !liveDecay) holds.drop(panel);
+  if (mode === "off") holds.drop(panel);
   if (!trackLabels) peaks?.delete(panel);
   if (trackOnly && !liveHold && !liveDecay && !trackLabels) return null;
 
@@ -268,7 +268,7 @@ export function buildDeviceSpectrum({
   const range = spectrumFrequencyRange(controls, frequencyViewport);
   // A wire slot can be reassigned to another desktop panel without changing the analysis key.
   const panelKey = `${panelId}|${key}|${generation}`;
-  const held = liveHold ? holds.fold(panel, panelKey, line, lineB) : null;
+  const held = liveHold ? holds.fold(panel, panelKey, smooth, result.smoothDbB) : null;
   const decay = liveDecay ? holds.decay(panel, panelKey, getHistory?.(key), result, frameMs) : null;
   if (trackLabels && line) {
     const labelKey = `${panelKey}|${range.min}|${range.max}|${controls.spectrumTiltDbPerOctave}|${Boolean(resolveSnapshot)}`;
@@ -308,8 +308,8 @@ export function buildDeviceSpectrum({
     addFill("fill", tilt(maxHold?.dbList));
     addFill("fillB", tilt(maxHold?.dbListB));
   } else if (held) {
-    addFill("fill", held.a);
-    addFill("fillB", held.b);
+    addFill("fill", tilt(held.a));
+    addFill("fillB", tilt(held.b));
   }
   // Only the primary line has an implicit fill on existing displays.
   if (!curves.fillB && curves.lineB) curves.fillB = curves.lineB;

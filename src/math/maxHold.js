@@ -28,14 +28,12 @@ export function polarDecay(previous, envelope, now) {
       state.values[i] = live;
       state.until[i] = now + DECAY_HOLD_MS;
     } else if (now > state.until[i]) {
-      const db = decayToward(
-        20 * Math.log10(held),
-        20 * Math.log10(live),
-        state.until[i],
-        state.time,
-        now
-      );
-      state.values[i] = Math.max(live, 10 ** (db / 20));
+      const liveDb = 20 * Math.log10(live);
+      const db = decayToward(20 * Math.log10(held), liveDb, state.until[i], state.time, now);
+      if (db <= liveDb) {
+        state.values[i] = live;
+        state.until[i] = now + DECAY_HOLD_MS;
+      } else state.values[i] = 10 ** (db / 20);
     }
   }
   state.time = now;

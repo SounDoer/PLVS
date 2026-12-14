@@ -121,6 +121,28 @@ describe("buildDeviceSpectrum", () => {
     );
   });
 
+  it("reshapes both preserved curves with the current tilt after Snapshot inspection", () => {
+    const holds = createSpectrumHolds();
+    const hold = controls({ spectrumMaxHold: "hold" });
+    build(hold, { smoothDb: [-40, -40, -40, -40], smoothDbB: [-50, -50, -50, -50] }, holds);
+    buildDeviceSpectrum({
+      generation: 1,
+      panel: 7,
+      panelId: "spectrum",
+      effectivePanelControls: hold,
+      holds,
+      resolveSnapshot: () => ({ missing: true }),
+    });
+    const quiet = [-80, -80, -80, -80];
+    const { curves } = build(
+      { ...hold, spectrumTiltDbPerOctave: 3 },
+      { smoothDb: quiet, smoothDbB: quiet },
+      holds
+    );
+    expect(curves.fill).toEqual(quantiseLevels([-46, -43, -40, -37], -96, -12));
+    expect(curves.fillB).toEqual(quantiseLevels([-56, -53, -50, -47], -96, -12));
+  });
+
   it("starts a fresh hold when another tab takes the same display slot", () => {
     const activePanel = (activeTab) => {
       const layout = buildDeviceLayout({

@@ -10,6 +10,16 @@ import {
 
 const row = (value) => ({ points: [{ value, opacity: 1, state: "finite" }], values: [value] });
 
+it("restarts Polar Decay when the falling peak reaches a transient within a frame", () => {
+  let state = polarDecay(null, [1], 0);
+  const transient = 10 ** (-8 / 20);
+  state = polarDecay(state, [0], 1700);
+  expect(state.values[0]).toBeGreaterThan(transient);
+  state = polarDecay(state, [transient], 1800);
+  expect(polarDecay(state, [0], 2800).values[0]).toBe(transient);
+  expect(polarDecay(state, [0], 2900).values[0]).toBeLessThan(transient);
+});
+
 it("recovers a skipped polar transient without extending the timer by the fan window", () => {
   const rows = [0, 40, 2190].map((timestampMs) => ({
     timestampMs,

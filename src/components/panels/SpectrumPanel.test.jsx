@@ -23,12 +23,18 @@ function renderPanel(audioData) {
 }
 
 function spectrumPanelTree(audioData) {
-  const { panelControls, onPanelControlsChange, displayAudio, ...historyData } = audioData;
+  const {
+    panelControls,
+    onPanelControlsChange,
+    displayAudio,
+    measurementResetEpoch,
+    ...historyData
+  } = audioData;
   // The engine sends untilted rows and the panel puts the slope on at render, so the default
   // tilt would move every coordinate in here. Tests that are about the tilt set it themselves.
   const flatControls = { spectrumTiltDbPerOctave: 0, ...panelControls };
   return (
-    <FrameDataProvider value={{ displayAudio }}>
+    <FrameDataProvider value={{ displayAudio, measurementResetEpoch }}>
       <HistoryDataProvider value={historyData}>
         <PanelInstanceProvider value={{ panelControls: flatControls, onPanelControlsChange }}>
           <SpectrumPanel />
@@ -983,6 +989,44 @@ describe("SpectrumPanel Max", () => {
 
     // The maximum of the two frames, which is neither frame on its own.
     expect(fillEdge(container)).toContain(contourFor([-30, -20]));
+  });
+
+  it("isolates Snapshot history and reapplies Tilt to both Live maxima until reset", () => {
+    const { container, rerender } = twoFrames("hold", "lr");
+    const panelControls = { spectrumMaxHold: "hold", spectrumView: "lr" };
+    rerender(
+      spectrumPanelTree({
+        selectedOffset: 0,
+        panelControls,
+        resolveSpectrumSnapshotForKey: () => ({
+          data: { bands: BANDS.map((fCenter) => ({ fCenter })), dbList: [-60, -60] },
+          maxHold: { dbList: [-10, -10] },
+        }),
+      })
+    );
+    expect(fillEdge(container)).toContain(contourFor([-10, -10]));
+    expect(fillEdge(container, "secondary")).toBeUndefined();
+    const live = {
+      selectedOffset: -1,
+      panelControls: { ...panelControls, spectrumTiltDbPerOctave: 3 },
+      displayAudio: {
+        spectrumResultsByKey: {
+          [LR_KEY]: liveResult({
+            bandCentersHz: BANDS,
+            smoothDb: [-60, -60],
+            smoothDbB: [-61, -61],
+          }),
+        },
+      },
+    };
+    rerender(spectrumPanelTree(live));
+    const offset = 3 * Math.log2(0.1);
+    expect(fillEdge(container)).toContain(contourFor([-30 + offset, -20]));
+    expect(fillEdge(container, "secondary")).toContain(contourFor([-35 + offset, -25]));
+    rerender(spectrumPanelTree({ ...live, panelControls }));
+    expect(fillEdge(container)).toContain(contourFor([-30, -20]));
+    rerender(spectrumPanelTree({ ...live, panelControls, measurementResetEpoch: 1 }));
+    expect(fillEdge(container)).toContain(contourFor([-60, -60]));
   });
 
   it.each([0, 0.001])(
