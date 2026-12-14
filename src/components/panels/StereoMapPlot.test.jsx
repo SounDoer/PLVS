@@ -55,6 +55,7 @@ function contextStub() {
     strokedColors,
     filledAlphas,
     strokedAlphas,
+    strokedWidths: [],
     gradients,
     fillStyle: "",
     strokeStyle: "",
@@ -90,6 +91,7 @@ function contextStub() {
       strokedPaths.push(currentPath.map((entry) => ({ ...entry })));
       strokedColors.push(ctx.strokeStyle);
       strokedAlphas.push(ctx.globalAlpha);
+      ctx.strokedWidths.push(ctx.lineWidth);
     }),
   };
   return ctx;
@@ -459,6 +461,7 @@ describe("StereoMapPlot", () => {
     );
     // 1 curve stroke + 2 hold outline strokes.
     expect(ctxPosition.stroke).toHaveBeenCalledTimes(3);
+    expect(ctxPosition.strokedWidths).toEqual([1.5, 1, 1]);
     expect(ctxPosition.strokedAlphas.slice(-2)).toEqual([1, 1]);
 
     const ctxOther = contextStub();
@@ -475,6 +478,7 @@ describe("StereoMapPlot", () => {
     );
     // 1 curve stroke + 1 hold outline stroke.
     expect(ctxOther.stroke).toHaveBeenCalledTimes(2);
+    expect(ctxOther.strokedWidths).toEqual([1.5, 1]);
     expect(ctxOther.strokedAlphas.at(-1)).toBe(1);
   });
 

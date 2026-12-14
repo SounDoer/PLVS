@@ -31,7 +31,6 @@ const CHART_AXIS_ROW_HEIGHT = "max(0.8rem, calc(var(--ui-fs-axis) * 1.15))";
 const CHART_Y_AXIS_RAIL_WIDTH =
   "calc(max(20px, calc(var(--ui-fs-axis) * 1.65)) + 0.25rem - var(--ui-panel-pad-x))";
 const DRAWER_WIDTH_VAR = "--ui-drawer-w";
-const STEREO_MAP_STROKE_WIDTH_VAR = "--ui-stereo-map-stroke-width";
 
 describe("normal-mode typography variables", () => {
   afterEach(() => {
@@ -39,7 +38,9 @@ describe("normal-mode typography variables", () => {
       ...Object.keys(TYPOGRAPHY_VARS),
       ...Object.keys(ICON_VARS),
       DRAWER_WIDTH_VAR,
-      STEREO_MAP_STROKE_WIDTH_VAR,
+      "--ui-chart-trace-width",
+      "--ui-chart-envelope-width",
+      "--ui-chart-guide-width",
     ]) {
       document.documentElement.style.removeProperty(name);
     }
@@ -78,12 +79,12 @@ describe("normal-mode typography variables", () => {
     expect(document.documentElement.style.getPropertyValue(DRAWER_WIDTH_VAR)).toBe("320px");
   });
 
-  it("publishes Stereo Map's stroke width independently from Spectrum", () => {
+  it("publishes shared chart widths in CSS pixels", () => {
     applyLayoutToDocument(UI_PREFERENCES);
-
-    expect(document.documentElement.style.getPropertyValue(STEREO_MAP_STROKE_WIDTH_VAR)).toBe(
-      "1.5"
-    );
+    const style = document.documentElement.style;
+    expect(style.getPropertyValue("--ui-chart-trace-width")).toBe("1.5");
+    expect(style.getPropertyValue("--ui-chart-envelope-width")).toBe("1");
+    expect(style.getPropertyValue("--ui-chart-guide-width")).toBe("1");
   });
 });
 

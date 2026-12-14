@@ -670,7 +670,7 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
                         y1={0}
                         y2={1000}
                         stroke="var(--muted-foreground)"
-                        strokeWidth="1"
+                        strokeWidth="var(--ui-chart-guide-width)"
                         strokeDasharray="2 4"
                         vectorEffect="non-scaling-stroke"
                       >
@@ -684,7 +684,7 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
                         y1={0}
                         y2={1000}
                         stroke={spectrogramTheme.selection}
-                        strokeWidth="var(--ui-loudness-selection-stroke-width)"
+                        strokeWidth="var(--ui-chart-guide-width)"
                         strokeDasharray="5 4"
                         vectorEffect="non-scaling-stroke"
                       />

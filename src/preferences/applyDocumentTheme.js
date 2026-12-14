@@ -62,11 +62,10 @@ export function applyLayoutToDocument(prefs = UI_PREFERENCES) {
 
   setCssVar("--ui-splitter-bar-thickness", `${splitters.barThicknessPx}px`);
 
-  const lh = prefs.modules.loudness.history;
   const sm = prefs.modules.stats.metrics;
-  setCssVar("--ui-loudness-momentary-stroke-width", String(lh.momentaryStrokeWidth));
-  setCssVar("--ui-loudness-shortterm-stroke-width", String(lh.shortTermStrokeWidth));
-  setCssVar("--ui-loudness-selection-stroke-width", String(lh.selectionStrokeWidth));
+  setCssVar("--ui-chart-trace-width", String(prefs.chart.traceWidth));
+  setCssVar("--ui-chart-envelope-width", String(prefs.chart.envelopeWidth));
+  setCssVar("--ui-chart-guide-width", String(prefs.chart.guideWidth));
   setCssVar("--ui-metric-row-min-h", `${sm.rowMinHeightRem}rem`);
   setCssVar("--ui-metric-row-pad-x", `${sm.rowPaddingXRem}rem`);
   setCssVar("--ui-metric-row-gap", `${sm.rowGapRem}rem`);
@@ -109,17 +108,7 @@ export function applyLayoutToDocument(prefs = UI_PREFERENCES) {
   setCssVar("--ui-drawer-gap", `${drawer.sectionGapRem}rem`);
   setCssVar("--ui-drawer-row-gap", `${drawer.rowGapRem}rem`);
 
-  const vs = prefs.modules.vectorscope;
-  setCssVar("--ui-vectorscope-stroke-width", String(vs.strokeWidth));
-  setCssVar("--ui-vectorscope-grid-dash", vs.gridDiagDash);
-
-  const spectrum = prefs.modules.spectrum;
-  setCssVar("--ui-spectrum-stroke-width", String(spectrum.strokeWidth));
-
-  const stereoMap = prefs.modules.stereoMap;
-  setCssVar("--ui-stereo-map-stroke-width", String(stereoMap.strokeWidth ?? 1.5));
-
-  setCssVar("--ui-waveform-stroke-width", String(prefs.modules.waveform.strokeWidth ?? 1));
+  setCssVar("--ui-vectorscope-grid-dash", prefs.modules.vectorscope.gridDiagDash);
 }
 
 /**

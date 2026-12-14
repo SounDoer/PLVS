@@ -46,7 +46,7 @@ export function VectorscopeLissajousGrid({
             x2="100"
             y2="100"
             stroke="var(--ui-vectorscope-guides-stroke)"
-            strokeWidth="1"
+            strokeWidth="var(--ui-chart-guide-width)"
             strokeDasharray="var(--ui-vectorscope-grid-dash)"
             vectorEffect="non-scaling-stroke"
           />
@@ -56,7 +56,7 @@ export function VectorscopeLissajousGrid({
             x2="0"
             y2="100"
             stroke="var(--ui-vectorscope-guides-stroke)"
-            strokeWidth="1"
+            strokeWidth="var(--ui-chart-guide-width)"
             strokeDasharray="var(--ui-vectorscope-grid-dash)"
             vectorEffect="non-scaling-stroke"
           />

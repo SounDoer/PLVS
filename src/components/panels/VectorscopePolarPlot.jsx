@@ -13,7 +13,7 @@ import {
 } from "../../math/vectorscopePolarMath.js";
 import { selectVectorscopeCanvasColors } from "../../theme/themeCanvasSelectors.js";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
-import { readCssNumber } from "../../theme/cssTokens.js";
+import { chartEnvelopeWidth, chartGuideWidth } from "../../theme/cssTokens.js";
 import { useCanvasBackingStoreSize } from "../../hooks/useCanvasBackingStore.js";
 import { cn } from "../../lib/utils.js";
 
@@ -216,13 +216,13 @@ export function VectorscopePolarPlot({
 
     const traceColor = snapshot ? colors.snapshot : colors.trace;
     const guideColor = colors.guides;
-    const lineWidth = (readCssNumber(canvas, "--ui-vectorscope-stroke-width", 1) || 1) * dpr;
+    const lineWidth = chartEnvelopeWidth(canvas) * dpr;
     const newestTimestamp = effectiveRows.at(-1)?.timestampMs;
 
     const geometry = plotGeometry(width, height, PLOT_PADDING_CSS_PX * dpr);
     ctx.clearRect(0, 0, width, height);
     // 1 CSS px, the same grid weight as every other chart; it does not follow the trace token.
-    drawGrid(ctx, geometry, guideColor, dpr);
+    drawGrid(ctx, geometry, guideColor, chartGuideWidth(canvas) * dpr);
 
     if (effectiveRows.length === 0) return;
     if (mode === "polarSample") {

@@ -1,4 +1,5 @@
 ﻿import { useEffect, useRef } from "react";
+import { chartGuideWidth } from "../theme/cssTokens.js";
 import { DEFAULT_SPECTROGRAM_CANVAS_THEME } from "../theme/themeCanvasSelectors.js";
 import {
   beginPanelCpuSample,
@@ -79,7 +80,7 @@ const GRADIENT_STOPS = 16;
  * is nothing to gain by inching above it, and the whole saving is lost by exceeding it at all.
  * Neither the per-ridge gradients nor the round joins move the number; both were measured.
  *
- * The cost of this is that the mesh does not follow `--ui-spectrum-stroke-width` any more, and on a
+ * The cost of this is that the mesh does not follow `--ui-chart-trace-width` any more, and on a
  * scaled display a hairline is thinner than a CSS pixel. That was once reported as "the 3D lines
  * look thinner" and is now a deliberate trade, taken on the screenshots. The selected ridge is the
  * exception and still reads the token -- see where it is stroked.
@@ -326,12 +327,12 @@ function drawSurfaceError(ctx, width, height, ink) {
 const FLOOR_DIVISIONS = 4;
 
 /**
- * @param {number} dpr
+ * @param {number} guideWidth
  */
-function drawFloor(ctx, proj, grid, dpr) {
+function drawFloor(ctx, proj, grid, guideWidth) {
   ctx.save();
   ctx.strokeStyle = grid;
-  ctx.lineWidth = dpr;
+  ctx.lineWidth = guideWidth;
 
   const corner = (/** @type {number} */ t, /** @type {number} */ f) => projectPoint(t, f, 0, proj);
   ctx.beginPath();
@@ -680,6 +681,7 @@ export function useSpectrogram3dCanvas({
       // per-pixel walk cost what it cost. The GPU does not, so there is one pixel space now and
       // every length below is in it.
       const dpr = Math.max(1, W / Math.max(1, canvas.clientWidth));
+      const guideWidth = chartGuideWidth(canvas) * dpr;
       const cssWidth = W / dpr;
       const ink = p.themeColors?.ink ?? DEFAULT_SPECTROGRAM_CANVAS_THEME.ink;
       const foreground = p.themeColors?.surfaceInk ?? DEFAULT_SPECTROGRAM_CANVAS_THEME.surfaceInk;
@@ -709,7 +711,7 @@ export function useSpectrogram3dCanvas({
       const bands = newest?.bands;
       if (!bands || bands.length === 0 || span <= 0) {
         if (p.floor) {
-          if (!isSurface) drawFloor(ctx, proj, gridColor, dpr);
+          if (!isSurface) drawFloor(ctx, proj, gridColor, guideWidth);
           drawAxisLabels(ctx, proj, axisLabelColor, dpr);
         }
         if (isSurface) {
@@ -733,7 +735,7 @@ export function useSpectrogram3dCanvas({
             lut: new Uint32Array(),
             lutToken: null,
             floor: !!p.floor,
-            floorLineWidth: dpr,
+            floorLineWidth: guideWidth,
             gridColour: argbToRgba(resolveArgbRef.current(probe.ctx, gridColor)),
             highlightBand: [1, 0],
             highlightColour: argbToRgba(resolveArgbRef.current(probe.ctx, selection)),
@@ -792,20 +794,14 @@ export function useSpectrogram3dCanvas({
       // else in this hook keeps using `ink`.
       const heightPx = proj.heightScale * view.heightGain;
 
-      // Read once for both branches, and only the scrub marker uses it: Lines strokes its selected
-      // ridge at this width and Surface sizes its scrub band to it, so the marker carries the same
-      // weight whichever mode is showing. It is the selection token every other panel's selection
-      // line uses, in CSS px, converted to this canvas's device pixels. The mesh itself does not
-      // follow any token -- see RIDGE_LINE_WIDTH.
-      const selectionCss =
-        parseFloat(cssVar(canvas, "--ui-loudness-selection-stroke-width", "1.2")) || 1.2;
-      const selectedStrokePx = dpr * selectionCss;
+      // Lines and Surface share the same scrub marker width.
+      const selectedStrokePx = guideWidth;
 
       if (p.floor) {
         // Surface draws its floor in GL instead, one call before the terrain: a WebGL canvas
         // stacked behind a 2D one would put the grid on top of the surface it belongs under.
         // Labels stay here in both modes -- they are text, and text belongs above the scene.
-        if (!isSurface) drawFloor(ctx, proj, gridColor, dpr);
+        if (!isSurface) drawFloor(ctx, proj, gridColor, guideWidth);
         drawAxisLabels(ctx, proj, axisLabelColor, dpr);
       }
 
@@ -967,7 +963,7 @@ export function useSpectrogram3dCanvas({
           lutToken: surfaceLutRef.current,
           floor: !!p.floor,
           // 1 CSS px, the same weight the 2D floor strokes in Lines.
-          floorLineWidth: dpr,
+          floorLineWidth: guideWidth,
           gridColour: argbToRgba(resolveArgbRef.current(probe.ctx, gridColor)),
           highlightBand,
           highlightColour: argbToRgba(resolveArgbRef.current(probe.ctx, selection)),

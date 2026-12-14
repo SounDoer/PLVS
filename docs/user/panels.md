@@ -3,6 +3,11 @@
 The meter panels read the same signal at once. Each panel's settings menu holds the options listed
 here.
 
+Main traces, including Spectral Centroid, use a 1.5 px line. Waveform edges and Max Hold
+outlines use 1 px, as do grid lines, reference lines and selection markers.
+Changing Interface Size leaves these widths unchanged. Spectrogram 3D Lines keeps its dense
+mesh at one device pixel for performance.
+
 The question mark sits immediately left of **Close Panel**. In fullscreen, it sits immediately right of **Exit Fullscreen**.
 Hover it to preview the panel's gesture reference. Click it to keep the reference
 open; the question mark stays highlighted. Click it again, click outside, or press Escape to close.

@@ -396,7 +396,7 @@ export function LoudnessHistoryChart({
                 y1={refTopFrac * 220}
                 y2={refTopFrac * 220}
                 stroke="var(--ui-loudness-reference)"
-                strokeWidth="1"
+                strokeWidth="var(--ui-chart-guide-width)"
                 strokeDasharray="4 4"
                 vectorEffect="non-scaling-stroke"
               />
@@ -407,7 +407,7 @@ export function LoudnessHistoryChart({
                 d={displayHistoryPathST}
                 fill="none"
                 stroke={stStops ? `url(#${stGradId})` : stStrokeNormal}
-                strokeWidth="var(--ui-loudness-shortterm-stroke-width)"
+                strokeWidth="var(--ui-chart-trace-width)"
                 vectorEffect="non-scaling-stroke"
               />
             )}
@@ -417,7 +417,7 @@ export function LoudnessHistoryChart({
                 d={displayHistoryPathM}
                 fill="none"
                 stroke={mStops ? `url(#${mGradId})` : mStrokeNormal}
-                strokeWidth="var(--ui-loudness-momentary-stroke-width)"
+                strokeWidth="var(--ui-chart-trace-width)"
                 vectorEffect="non-scaling-stroke"
               />
             )}
@@ -428,7 +428,7 @@ export function LoudnessHistoryChart({
                 y1={0}
                 y2={220}
                 stroke="var(--ui-loudness-selection)"
-                strokeWidth="var(--ui-loudness-selection-stroke-width)"
+                strokeWidth="var(--ui-chart-guide-width)"
                 strokeDasharray="5 4"
                 vectorEffect="non-scaling-stroke"
               />

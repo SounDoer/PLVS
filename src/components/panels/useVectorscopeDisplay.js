@@ -20,14 +20,12 @@ import {
   smoothCorrelation,
 } from "../../math/vectorscopeMath.js";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
-import { readCssNumber } from "../../theme/cssTokens.js";
+import { chartTraceWidth } from "../../theme/cssTokens.js";
 import { useCanvasBackingStoreSize } from "../../hooks/useCanvasBackingStore.js";
 import { useEffectiveChannelControls } from "./useEffectiveChannelControls.js";
 import { vectorscopeGestureAvailability } from "./panelGestureAvailability.js";
 import { usePanelGestures } from "../../uiNavigation/usePanelGestures.js";
 
-// Only for the canvas persistence layer, which cannot resolve the token itself when unset.
-const VECTOR_TRACE_STROKE_FALLBACK = 1;
 const HOLD_SLOW_DELAY_MS = 300;
 const HOLD_SLOW_CANCEL_PX = 4;
 const HOLD_SLOW_SMOOTHING_ALPHA = 0.06;
@@ -250,9 +248,7 @@ export function useVectorscopeDisplay() {
     if (width <= 0 || height <= 0) return;
     ctx.strokeStyle = vectorscopeColors.trace;
     // Mirrors the SVG trace's non-scaling-stroke: the token is CSS pixels, not plot units.
-    const strokeWidth =
-      readCssNumber(canvas, "--ui-vectorscope-stroke-width", VECTOR_TRACE_STROKE_FALLBACK) ||
-      VECTOR_TRACE_STROKE_FALLBACK;
+    const strokeWidth = chartTraceWidth(canvas);
     ctx.lineWidth = strokeWidth * dpr;
     ctx.lineJoin = "round";
     ctx.lineCap = "round";

@@ -327,7 +327,7 @@ describe("VectorscopePolarPlot", () => {
     ]);
   });
 
-  it("draws the grid at 1 CSS px like every other chart grid, whatever the trace width", () => {
+  it("draws the grid at 1 CSS px like every other chart grid, whatever the envelope width", () => {
     vi.stubGlobal("devicePixelRatio", 2);
     const ctx = contextStub();
     const strokedWidths = [];
@@ -339,7 +339,7 @@ describe("VectorscopePolarPlot", () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
     const styleSpy = vi.spyOn(window, "getComputedStyle").mockReturnValue(
       standIn({
-        getPropertyValue: () => "3",
+        getPropertyValue: (name) => (name === "--ui-chart-envelope-width" ? "3" : "1"),
       })
     );
     render(
@@ -353,7 +353,7 @@ describe("VectorscopePolarPlot", () => {
     styleSpy.mockRestore();
     vi.unstubAllGlobals();
 
-    // Grid: 1 CSS px at DPR 2. Held outline: the 3 CSS px trace token at DPR 2.
+    // Grid: 1 CSS px at DPR 2. Held outline: the 3 CSS px envelope token at DPR 2.
     expect(strokedWidths).toEqual([2, 6]);
   });
 

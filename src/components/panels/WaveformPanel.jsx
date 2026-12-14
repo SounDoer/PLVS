@@ -40,7 +40,7 @@ import {
   selectWaveformCanvasColors,
 } from "../../theme/themeCanvasSelectors.js";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
-import { readCssNumber } from "../../theme/cssTokens.js";
+import { chartTraceWidth, chartEnvelopeWidth } from "../../theme/cssTokens.js";
 
 const WAVEFORM_AXIS_WIDTH_VAR = "--ui-chart-y-axis-rail-w";
 const WAVEFORM_CHART_LEFT = `calc(var(${WAVEFORM_AXIS_WIDTH_VAR}) + var(--ui-chart-axis-gap))`;
@@ -129,7 +129,7 @@ export function drawWaveformCanvas(
   const root = document.documentElement;
   const fillOpacity = WAVEFORM_FILL_OPACITY;
   // Stroke width is product-owned geometry and remains a CSS token.
-  const strokeWidth = readCssNumber(root, "--ui-waveform-stroke-width", 1) || 1;
+  const envelopeWidth = chartEnvelopeWidth(root);
   const spectralPalette = {
     low: parseCssRgb(selected ? themeColors.frequencyLowHistory : themeColors.frequencyLow),
     mid: parseCssRgb(selected ? themeColors.frequencyMidHistory : themeColors.frequencyMid),
@@ -190,7 +190,7 @@ export function drawWaveformCanvas(
       ctx.fill();
       ctx.globalAlpha = 1;
       ctx.strokeStyle = colorCss;
-      ctx.lineWidth = strokeWidth;
+      ctx.lineWidth = envelopeWidth;
       ctx.beginPath();
       moveTo(x, yMax);
       lineTo(nextX, nextYMax);
@@ -225,13 +225,13 @@ export function drawWaveformCanvas(
     ctx.fill();
     ctx.globalAlpha = 1;
     ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = strokeWidth;
+    ctx.lineWidth = envelopeWidth;
     strokeCssWidth(ctx, cssScale);
   }
 
   if (centroid && spectralCentroidHz?.length) {
     ctx.strokeStyle = centroidColor;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = chartTraceWidth(root);
     ctx.beginPath();
     let drawing = false;
     for (let j = firstBucket; j <= lastBucket; j++) {
@@ -622,7 +622,7 @@ function WaveformPanelContent({
                 y1={0}
                 y2={1}
                 stroke={themeColors.selection}
-                strokeWidth="var(--ui-loudness-selection-stroke-width)"
+                strokeWidth="var(--ui-chart-guide-width)"
                 strokeDasharray="5 4"
                 vectorEffect="non-scaling-stroke"
               />

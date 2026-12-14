@@ -13,7 +13,7 @@ import { rangedFreqToXFrac, rangedHistY } from "../../config/scales";
 import { STEREO_MAP_MODES } from "../../math/stereoMapMath.js";
 import { selectStereoMapCanvasColors } from "../../theme/themeCanvasSelectors.js";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
-import { readCssNumber } from "../../theme/cssTokens.js";
+import { chartTraceWidth, chartGuideWidth, chartEnvelopeWidth } from "../../theme/cssTokens.js";
 import { useCanvasBackingStoreSize } from "../../hooks/useCanvasBackingStore.js";
 import { interiorGridTicks } from "./ChartGrid.jsx";
 
@@ -343,12 +343,12 @@ function tickSignature(ticks) {
 /**
  * @param {number} width
  * @param {number} height
- * @param {number} dpr
+ * @param {number} gridWidth
  * @param {string} color
  */
-function drawGrid(ctx, xTicks, yTicks, width, height, dpr, color) {
+function drawGrid(ctx, xTicks, yTicks, width, height, gridWidth, color) {
   ctx.strokeStyle = color;
-  ctx.lineWidth = dpr;
+  ctx.lineWidth = gridWidth;
   ctx.beginPath();
   for (const tick of interiorGridTicks(xTicks)) {
     const x = tick.frac * width;
@@ -442,13 +442,15 @@ export function StereoMapPlot({
     const ctx = canvas.getContext?.("2d");
     if (!ctx) return;
 
-    if (!geometryStyleRef.current) {
-      geometryStyleRef.current = {
-        strokeWidthCss: readCssNumber(canvas, "--ui-stereo-map-stroke-width", 1.5) || 1.5,
-      };
-    }
     const colors = resolveColors(themeColors, paletteKey);
-    const { strokeWidthCss } = geometryStyleRef.current;
+    geometryStyleRef.current ??= {
+      strokeWidthCss: chartTraceWidth(canvas),
+      gridWidthCss: chartGuideWidth(canvas),
+      holdWidthCss: chartEnvelopeWidth(canvas),
+    };
+    const { strokeWidthCss, gridWidthCss, holdWidthCss } = geometryStyleRef.current;
+    const gridWidth = gridWidthCss * dpr;
+    const holdWidth = holdWidthCss * dpr;
     const fillOpacity = colors.fillOpacity;
     const fadeStrength = Math.max(0, Math.min(100, energyFadePercent));
     const colorBlend = Math.max(0, Math.min(100, colorBlendPercent));
@@ -476,6 +478,8 @@ export function StereoMapPlot({
       rgbToCss(colors.good),
       rgbToCss(colors.grid),
       gridVisible,
+      gridWidth,
+      holdWidth,
       tickSignature(xTicks),
       tickSignature(yTicks),
       fillOpacity,
@@ -529,7 +533,7 @@ export function StereoMapPlot({
     ctx.clearRect(0, 0, width, height);
 
     if (gridVisible) {
-      drawGrid(ctx, xTicks, yTicks, width, height, dpr, rgbToCss(colors.grid));
+      drawGrid(ctx, xTicks, yTicks, width, height, gridWidth, rgbToCss(colors.grid));
     }
 
     // No line is drawn at zero, but the runs still fill down to it.
@@ -568,7 +572,7 @@ export function StereoMapPlot({
     if (holdVisible) {
       const holdGroups = buildHoldGroups(mode, bandCentersHz, holdValues, xMinHz, xMaxHz, range);
       ctx.strokeStyle = colors.primaryCss;
-      ctx.lineWidth = lineWidth;
+      ctx.lineWidth = holdWidth;
       for (const { runs: holdRuns } of holdGroups) {
         for (const run of holdRuns) {
           if (run.length === 0) continue;

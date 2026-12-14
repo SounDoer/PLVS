@@ -125,13 +125,12 @@ export const UI_PREFERENCES = {
     card: "0.625rem",
   },
 
+  chart: { traceWidth: 1.5, envelopeWidth: 1, guideWidth: 1 },
+
   modules: {
     loudness: {
       history: {
         defaultWindowSec: 60,
-        momentaryStrokeWidth: 1.2,
-        shortTermStrokeWidth: 1.2,
-        selectionStrokeWidth: 1.2,
       },
     },
     stats: {
@@ -143,18 +142,8 @@ export const UI_PREFERENCES = {
       },
     },
     vectorscope: {
-      strokeWidth: 1.2,
       plotRadius: 240,
       gridDiagDash: "2.6 3.4",
-    },
-    spectrum: {
-      strokeWidth: 1.5,
-    },
-    stereoMap: {
-      strokeWidth: 1.5,
-    },
-    waveform: {
-      strokeWidth: 1,
     },
   },
 };

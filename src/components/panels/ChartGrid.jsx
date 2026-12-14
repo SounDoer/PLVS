@@ -34,7 +34,7 @@ export function ChartGrid({
             y1={0}
             y2={height}
             stroke={stroke}
-            strokeWidth="1"
+            strokeWidth="var(--ui-chart-guide-width)"
             vectorEffect="non-scaling-stroke"
           />
         );
@@ -49,7 +49,7 @@ export function ChartGrid({
             y1={y}
             y2={y}
             stroke={stroke}
-            strokeWidth="1"
+            strokeWidth="var(--ui-chart-guide-width)"
             vectorEffect="non-scaling-stroke"
           />
         );

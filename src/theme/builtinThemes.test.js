@@ -1,5 +1,4 @@
 import { describe, it, expect } from "vitest";
-import { UI_PREFERENCES } from "../preferences/data.js";
 import { BUILTIN_THEMES, THEME_IDS } from "./builtinThemes.js";
 import { buildThemeTokens } from "./buildThemeTokens.js";
 
@@ -56,7 +55,6 @@ describe("BUILTIN_THEMES", () => {
   it("defines distinct loudness history trace tokens for every theme", () => {
     for (const themeId of THEME_IDS) {
       const tokens = buildThemeTokens(BUILTIN_THEMES[themeId]);
-      const loudnessHistory = UI_PREFERENCES.modules.loudness.history;
 
       const momentary = tokens["--ui-loudness-momentary"];
       const shortTerm = tokens["--ui-loudness-shortterm"];
@@ -65,8 +63,6 @@ describe("BUILTIN_THEMES", () => {
       expectHexColor(shortTerm);
 
       expect(momentary).not.toBe(shortTerm);
-      expect(Number(loudnessHistory.momentaryStrokeWidth)).toBeGreaterThan(0);
-      expect(loudnessHistory.shortTermStrokeWidth).toBe(loudnessHistory.momentaryStrokeWidth);
       expect(colorDistance(momentary, shortTerm)).toBeGreaterThanOrEqual(45);
     }
   });

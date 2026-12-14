@@ -84,7 +84,7 @@ function spectrumPeakFill(contour, ink) {
     fill: "none",
     stroke: ink,
     strokeOpacity: SPECTRUM_FILL_TOP,
-    strokeWidth: 1,
+    strokeWidth: "var(--ui-chart-envelope-width)",
     vectorEffect: "non-scaling-stroke",
   };
 }
@@ -1016,7 +1016,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
                           d={displayPanelSpectrumPathB}
                           fill="none"
                           stroke={secondaryInk}
-                          strokeWidth="var(--ui-spectrum-stroke-width)"
+                          strokeWidth="var(--ui-chart-trace-width)"
                           vectorEffect="non-scaling-stroke"
                           strokeLinecap="round"
                           strokeLinejoin="round"
@@ -1028,7 +1028,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
                           d={displayPanelSpectrumPath}
                           fill="none"
                           stroke={primaryInk}
-                          strokeWidth="var(--ui-spectrum-stroke-width)"
+                          strokeWidth="var(--ui-chart-trace-width)"
                           vectorEffect="non-scaling-stroke"
                           strokeLinecap="round"
                           strokeLinejoin="round"

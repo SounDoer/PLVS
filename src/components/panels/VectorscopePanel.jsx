@@ -144,7 +144,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
                               ? "var(--ui-vectorscope-trace-snap)"
                               : "var(--ui-vectorscope-trace)"
                           }
-                          strokeWidth="var(--ui-vectorscope-stroke-width)"
+                          strokeWidth="var(--ui-chart-trace-width)"
                           vectorEffect="non-scaling-stroke"
                           strokeLinecap="round"
                         />

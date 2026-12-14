@@ -146,6 +146,7 @@ function SpatialPlot({
             key={index}
             fill="none"
             stroke={roles["data.grid"]}
+            strokeWidth="var(--ui-chart-guide-width)"
             vectorEffect="non-scaling-stroke"
             points={ring.map((point) => point.join(",")).join(" ")}
           />
@@ -176,6 +177,7 @@ function SpatialPlot({
                       x2={x}
                       y2={y}
                       stroke={roles["data.grid"]}
+                      strokeWidth="var(--ui-chart-guide-width)"
                       strokeDasharray="3 3"
                       strokeDashoffset={ch.radius > 0 ? 3 : 0}
                       vectorEffect="non-scaling-stroke"
@@ -187,6 +189,7 @@ function SpatialPlot({
                         x2={tipX}
                         y2={tipY}
                         stroke={roles["data.grid"]}
+                        strokeWidth="var(--ui-chart-guide-width)"
                         vectorEffect="non-scaling-stroke"
                       />
                     )}
@@ -231,6 +234,7 @@ function SpatialPlot({
                   x2={vertices[1][0]}
                   y2={vertices[1][1]}
                   stroke={stroke}
+                  strokeWidth="var(--ui-chart-trace-width)"
                   vectorEffect="non-scaling-stroke"
                 />
               )}
@@ -239,6 +243,7 @@ function SpatialPlot({
                   points={points}
                   fill="none"
                   stroke={stroke}
+                  strokeWidth="var(--ui-chart-trace-width)"
                   vectorEffect="non-scaling-stroke"
                 />
               )}
@@ -264,7 +269,7 @@ function SpatialPlot({
                 r="3.25"
                 fill={bed ? "none" : color}
                 stroke={color}
-                strokeWidth="1.5"
+                strokeWidth="var(--ui-chart-trace-width)"
               />
             );
           })}

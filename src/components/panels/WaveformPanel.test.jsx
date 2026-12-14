@@ -269,7 +269,7 @@ describe("drawWaveformCanvas", () => {
   });
 
   it("strokes the envelope at the token width", () => {
-    document.documentElement.style.setProperty("--ui-waveform-stroke-width", "2.5");
+    document.documentElement.style.setProperty("--ui-chart-envelope-width", "2.5");
     const lineWidths = [];
     const context = {
       clearRect: vi.fn(),
@@ -300,13 +300,13 @@ describe("drawWaveformCanvas", () => {
     );
 
     expect(lineWidths).toEqual([2.5]);
-    document.documentElement.style.removeProperty("--ui-waveform-stroke-width");
+    document.documentElement.style.removeProperty("--ui-chart-envelope-width");
   });
 
   it("keeps every stroke round in CSS px when only the height uses full DPR", () => {
     // Width capped at 1:1, height at DPR 2. A pen in backing pixels would be 1 CSS px wide but only
     // half a CSS px tall, so flat stretches of the trace would render thinner.
-    document.documentElement.style.setProperty("--ui-waveform-stroke-width", "1.5");
+    document.documentElement.style.setProperty("--ui-chart-trace-width", "1.5");
     const strokes = [];
     let transform = [1, 0, 0, 1, 0, 0];
     const context = {
@@ -345,11 +345,11 @@ describe("drawWaveformCanvas", () => {
 
     const anisotropic = [1, 0, 0, 2, 0, 0];
     expect(strokes).toEqual([
-      { lineWidth: 1.5, transform: anisotropic },
       { lineWidth: 1, transform: anisotropic },
+      { lineWidth: 1.5, transform: anisotropic },
     ]);
     expect(transform).toEqual([1, 0, 0, 1, 0, 0]);
-    document.documentElement.style.removeProperty("--ui-waveform-stroke-width");
+    document.documentElement.style.removeProperty("--ui-chart-trace-width");
   });
 
   it("draws no retired centre reference when there is no waveform data", () => {

@@ -93,9 +93,9 @@ function OverviewScene() {
 
 function PreviewGrid({ color }) {
   return (
-    <g stroke={color} strokeWidth="1" vectorEffect="non-scaling-stroke">
-      <path d="M40 0V48M80 0V48M120 0V48" />
-      <path d="M0 16H160M0 32H160" />
+    <g stroke={color} strokeWidth="var(--ui-chart-guide-width)">
+      <path vectorEffect="non-scaling-stroke" d="M40 0V48M80 0V48M120 0V48" />
+      <path vectorEffect="non-scaling-stroke" d="M0 16H160M0 32H160" />
     </g>
   );
 }
@@ -123,7 +123,13 @@ function Trace({ color, secondColor, gridColor, fillTop = 0, fillBottom = fillTo
             </linearGradient>
           </defs>
           <path d={`${path} L160 48H0Z`} fill={`url(#${id}-${index})`} />
-          <path d={path} fill="none" stroke={ink} strokeWidth="2" />
+          <path
+            d={path}
+            fill="none"
+            stroke={ink}
+            strokeWidth="var(--ui-chart-trace-width)"
+            vectorEffect="non-scaling-stroke"
+          />
         </g>
       ))}
     </svg>
@@ -194,7 +200,8 @@ function ModulesScene({ intensityGradient, gridColors, resolved, history }) {
                 fill={resolved.roles[role]}
                 fillOpacity={WAVEFORM_FILL_OPACITY}
                 stroke={resolved.roles[role]}
-                strokeWidth="1"
+                strokeWidth="var(--ui-chart-envelope-width)"
+                vectorEffect="non-scaling-stroke"
               />
             </g>
           ))}

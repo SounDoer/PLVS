@@ -245,6 +245,8 @@ it.each(["layered", "spatial"])("skips silent directions per bed in %s view", (v
       .getAttribute("points")
       .split(" ")
       .map((p) => p.split(",").map(Number));
+  expect(shape("polygon").getAttribute("stroke-width")).toBe("var(--ui-chart-trace-width)");
+  expect(spokes()[0].getAttribute("stroke-width")).toBe("var(--ui-chart-guide-width)");
   const points = vertices();
   expect(points).toHaveLength(5);
   // Sorted main directions: Lb, Ls, L, C, R, Rs, Rb.

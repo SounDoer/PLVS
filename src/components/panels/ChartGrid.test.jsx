@@ -41,7 +41,10 @@ describe("ChartGrid", () => {
     );
     const lines = [...container.querySelectorAll("[data-test-grid] line")];
     expect(lines).toHaveLength(2);
-    expect(lines.map((line) => line.getAttribute("stroke-width"))).toEqual(["1", "1"]);
+    expect(lines.map((line) => line.getAttribute("stroke-width"))).toEqual([
+      "var(--ui-chart-guide-width)",
+      "var(--ui-chart-guide-width)",
+    ]);
     expect(lines.every((line) => line.getAttribute("vector-effect") === "non-scaling-stroke")).toBe(
       true
     );

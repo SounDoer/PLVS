@@ -199,10 +199,10 @@ describe("theme color contract", () => {
     expect(waveform).not.toContain('stroke="var(--ui-loudness-selection)"');
   });
 
-  it("keeps Stereo Map geometry independent from Spectrum", () => {
+  it("uses the shared chart trace width for Stereo Map", () => {
     const stereoMap = readFileSync(new URL("../panels/StereoMapPlot.jsx", import.meta.url), "utf8");
 
-    expect(stereoMap).toContain("--ui-stereo-map-stroke-width");
+    expect(stereoMap).toContain("chartTraceWidth(canvas)");
     expect(stereoMap).not.toContain("--ui-spectrum-stroke-width");
     expect(stereoMap).not.toContain("--ui-stereo-map-fill-opacity");
   });

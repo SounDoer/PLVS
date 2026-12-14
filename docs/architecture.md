@@ -682,7 +682,7 @@ opacity changes alone do not. Marker fading remains separate from axis-label sel
 
 ### Screen-space sizes (CSS px vs device px)
 
-Every visual size PLVS specifies (stroke-width tokens such as `--ui-spectrum-stroke-width`, grid
+Every visual size PLVS specifies (stroke-width tokens such as `--ui-chart-trace-width`, grid
 and guide lines, point radii, paddings) is **CSS px, meaning the final size on screen**. It must
 look the same at any `devicePixelRatio`. `devicePixelRatio` combines the display scale and, in
 WebView2, the Windows text scale. Interface Size selects typography, iconography, control dimensions,
@@ -721,8 +721,9 @@ Rules:
 - WebGL canvases use `premultipliedAlpha: true` and shaders write premultiplied colour. Otherwise
   every translucent pixel, including every antialiased edge, is multiplied by alpha twice, and a thin
   line renders darker than its background.
-- Grids, axes and guides are 1 CSS px. Selection markers use `--ui-loudness-selection-stroke-width`
-  in every panel.
+- Main traces use `--ui-chart-trace-width` (1.5 CSS px). Waveform edges and held contours use
+  `--ui-chart-envelope-width` (1 CSS px). Grids, reference lines and selection markers use
+  `--ui-chart-guide-width` (1 CSS px).
 - Optional chart grids use the current normalized axis tick models and discard boundary ticks, so
   labels and guides stay aligned through pan and zoom without repainting the plot frame. Waveform
   has no centre reference line and Stereo Map has no unconditional zero line. SVG grid lines are

@@ -1,3 +1,4 @@
+import { UI_PREFERENCES } from "../preferences/data.js";
 import { themeRuntime } from "./themeRuntime.js";
 
 /**
@@ -59,6 +60,21 @@ export function readCssToken(element, name, fallback = "") {
 export function readCssNumber(element, name, fallback) {
   const value = Number.parseFloat(readCssToken(element, name));
   return Number.isFinite(value) ? value : fallback;
+}
+
+/** @param {Element} element */
+export function chartTraceWidth(element) {
+  return readCssNumber(element, "--ui-chart-trace-width", UI_PREFERENCES.chart.traceWidth);
+}
+
+/** @param {Element} element */
+export function chartEnvelopeWidth(element) {
+  return readCssNumber(element, "--ui-chart-envelope-width", UI_PREFERENCES.chart.envelopeWidth);
+}
+
+/** @param {Element} element */
+export function chartGuideWidth(element) {
+  return readCssNumber(element, "--ui-chart-guide-width", UI_PREFERENCES.chart.guideWidth);
 }
 
 /** Test seam: drops every cached answer, as a theme change would. */

@@ -476,7 +476,7 @@ Status, Frequency, and Intensity use one common Palette History recipe that pres
 chroma and moves only lightness slightly toward the panel. Interface-derived monochrome ink stays
 unchanged. Selection remains a separate recipe and is not recoloured by History treatment.
 
-Waveform lanes use a **stroke + fill** pattern: 1px strokes on both the max (top) and min (bottom)
+Waveform lanes use a **stroke + fill** pattern: 1 CSS px strokes on both the max (top) and min (bottom)
 envelope edges, plus a global semi-transparent fill opacity. The waveform publishes a Snapshot
 state colour for its frozen time window, but does not overlay a second trace on top of the live
 window.
@@ -805,18 +805,26 @@ vertical scrolling.
 
 Stroke widths, fill opacities, and grid tuning for chart instruments.
 
-### Loudness
+### Chart Line Widths
+
+Shared across panels, Dock and Theme Preview. All three values are unitless CSS pixel counts
+from `UI_PREFERENCES.chart` and stay fixed across Interface Size settings.
 
 ```
---ui-loudness-momentary-stroke-width   1.2    Momentary trace stroke width
---ui-loudness-shortterm-stroke-width   1.2    Short-term trace stroke width
---ui-loudness-selection-stroke-width   1.2    Shared time-selection marker in Loudness, Waveform, and Spectrogram
+--ui-chart-trace-width      1.5   Main data curves, Spatial Scope outlines and Spectral Centroid
+--ui-chart-envelope-width   1     Waveform edges and held data contours
+--ui-chart-guide-width      1     Grids, reference lines and selection markers
 ```
+
+Polar Level and Stereo Map use the envelope width for Max Hold. Spectrum keeps its gradient
+fill and uses the envelope width only when the held area collapses to a line.
+
+SVG uses non-scaling strokes. Canvas converts the widths to its backing scale. The dense
+Spectrogram 3D Lines mesh retains its one-device-pixel performance exception.
 
 ### Vectorscope
 
 ```
---ui-vectorscope-stroke-width    1.2        Trace stroke width
 --ui-vectorscope-grid-dash       "2.6 3.4"  Diagonal grid dash pattern
 ```
 
@@ -829,7 +837,6 @@ fixed phosphor-style fade, and stroke width remains product-owned.
 ### Spectrum
 
 ```
---ui-spectrum-stroke-width           1.5    Trace stroke width
 SPECTRUM_FILL_TOP                    0.20   Fixed upper fill-gradient opacity
 SPECTRUM_FILL_BOTTOM                 0.02   Fixed lower fill-gradient opacity
 ```
@@ -841,7 +848,6 @@ Spectrum areas in Workspace, Dock, and Theme Preview. Stroke width remains produ
 
 ```
 STEREO_MAP_FILL_OPACITY           0.20   Fixed curve area fill opacity
---ui-stereo-map-stroke-width      1.5    Product-owned curve stroke width
 ```
 
 `STEREO_MAP_FILL_OPACITY` from `src/lib/chartFill.js` is shared by all four modes, live and Snapshot
@@ -850,13 +856,12 @@ and Secondary data roles over the transition width selected by the panel's **Col
 Correlation and Mono Loss use the module-local Critical, Warning, and Safe ranges; M/S Ratio uses
 Primary for Mid and Secondary for Side. The panel's independent **Energy Fade Strength** transforms
 each measured per-band opacity while drawing. Neither display setting enters the analysis request
-key. Stroke width remains product-owned and does not borrow Spectrum's token.
+key. Stereo Map uses the shared chart trace width.
 
 ### Waveform
 
 ```
 WAVEFORM_FILL_OPACITY           0.12   Fixed classic envelope fill opacity
---ui-waveform-stroke-width     1      Product-owned envelope stroke width
 ```
 
 `WAVEFORM_FILL_OPACITY` from `src/lib/chartFill.js` is shared by Workspace, Dock, Live, Snapshot,
