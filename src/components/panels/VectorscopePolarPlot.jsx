@@ -1,5 +1,5 @@
 import { CHART_FILL_OPACITY } from "../../lib/chartFill.js";
-import { polarDecay } from "../../math/maxHold.js";
+import { livePolarDecay } from "../../math/maxHold.js";
 import { useLayoutEffect, useMemo, useRef } from "react";
 
 import {
@@ -183,6 +183,7 @@ function hitsFanEdge(event, held) {
 export function VectorscopePolarPlot({
   mode,
   rows = [],
+  history = null,
   snapshotPairs = null,
   snapshotMaxHold = null,
   initialMaxHold = null,
@@ -294,7 +295,13 @@ export function VectorscopePolarPlot({
     const targetEnvelope = aggregatePolarLevel(levelRows);
     envelopeRef.current = updatePolarLevelEnvelope(envelopeRef.current, targetEnvelope, elapsedMs);
     if (maxHoldDecay) {
-      decayRef.current = polarDecay(decayRef.current, envelopeRef.current, now);
+      decayRef.current = livePolarDecay(
+        decayRef.current,
+        history,
+        levelRows,
+        envelopeRef.current,
+        now
+      );
       maxHoldRef.current = decayRef.current.values;
     } else {
       maxHoldRef.current = updatePolarMaxHold(maxHoldRef.current, envelopeRef.current, {
@@ -306,6 +313,7 @@ export function VectorscopePolarPlot({
     canvasSize,
     colors,
     effectiveRows,
+    history,
     enabled,
     initialMaxHold,
     maxHoldEnabled,

@@ -285,6 +285,7 @@ export function useVectorscopeDisplay() {
     persistenceCanvasRef,
     vectorscopeMode,
     polarRows,
+    polarHistory: persistenceSlab,
     isSnapshot,
     snapResolved,
     liveVectorscopeResult,

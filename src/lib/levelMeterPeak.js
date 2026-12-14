@@ -1,24 +1,42 @@
+import { DECAY_HOLD_MS, decayToward } from "../math/peakDecay.js";
+
 /** dB per second. Keep time and level independent of the visible scale. */
 export const PEAK_RELEASE = Object.freeze({ slow: 12, medium: 24, fast: 48 });
-
-// Independent of the bar Release setting. Shared motion tuning follows in the display envelope.
-const DECAY_DB_PER_SECOND = 10;
-const DECAY_HOLD_MS = 1000;
 
 export function createPeakEnvelope() {
   /** @type {{bar:number, line:number, until:number, captured:number, held?:number}[]} */
   let channels = [];
   let last = 0;
+  let lastLine = 0;
   let previousRate = PEAK_RELEASE.medium;
   let hold = "off";
 
   function resetHold() {
+    lastLine = 0;
     for (const channel of channels) {
       channel.line = -Infinity;
       channel.until = 0;
       channel.captured = -Infinity;
       channel.held = undefined;
     }
+  }
+
+  function advanceLine(c, value, now, measured) {
+    // Repainting may move an existing line but cannot capture a pre-reset sample.
+    if (measured || Number.isFinite(c.line))
+      c.line = decayToward(c.line, value, c.until, lastLine, now);
+    if (measured && value >= c.line && Number.isFinite(value)) {
+      c.line = value;
+      c.captured = value;
+      c.until = now + DECAY_HOLD_MS;
+    }
+    c.held = now < c.until ? c.captured : undefined;
+  }
+
+  function replayDecay(values, now) {
+    if (hold !== "decay" || !Number.isFinite(now) || values.length !== channels.length) return;
+    for (const [i, channel] of channels.entries()) advanceLine(channel, values[i], now, true);
+    lastLine = Math.max(lastLine, now);
   }
 
   function advance(values, release, maxHold, now, measured = true, samplePeaks = []) {
@@ -49,19 +67,10 @@ export function createPeakEnvelope() {
         c.held = Number.isFinite(peak) ? peak : undefined;
         continue;
       }
-      // A frame spanning expiry only falls for the part after the hold.
-      c.line -= (DECAY_DB_PER_SECOND * Math.min(dt, Math.max(0, now - c.until))) / 1000;
-      // Repainting may move an existing line but cannot capture a pre-reset sample.
-      if (!measured && Number.isFinite(c.line)) c.line = Math.max(c.line, value);
-      if (measured && value >= c.line && Number.isFinite(value)) {
-        c.line = value;
-        c.captured = value;
-        c.until = now + DECAY_HOLD_MS;
-      }
-      // A timer also expires an off-scale checkpoint while the bar is idle.
-      c.held = now < c.until ? c.captured : undefined;
+      advanceLine(c, value, now, measured);
     }
     last = now;
+    lastLine = now;
     return channels;
   }
 
@@ -76,11 +85,13 @@ export function createPeakEnvelope() {
   }
   return {
     advance,
+    replayDecay,
     resetHold,
     checkpoint,
     reset: () => {
       channels = [];
       last = 0;
+      lastLine = 0;
     },
   };
 }

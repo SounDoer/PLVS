@@ -1,4 +1,4 @@
-import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
+import { useHistoryData, usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
 import { Fragment, useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { useFrameData, usePanelInstanceData } from "../../workspace/AudioDataContext.jsx";
 import { usePeakEnvelope } from "../../hooks/usePeakEnvelope.js";
@@ -769,7 +769,9 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
   };
   const channelValues = useMemo(() => channels.map((channel) => channel.valueDb), [channels]);
   const holdMode = normalizedPanelControls.levelMeterMaxHold;
+  const history = useHistoryData()?.visualWaveformHist;
   const motion = usePeakEnvelope({
+    history,
     panelId,
     epoch: measurementResetEpoch,
     enabled: isPeak,

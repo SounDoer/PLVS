@@ -87,12 +87,12 @@ describe("buildDeviceSpectrum", () => {
   });
 
   it("sends the peak rows as fill edges with Max Decay, for both curves", () => {
-    const sent = build(controls({ spectrumMaxHold: "decay" }), {
-      smoothDb,
-      peakDb: [-80, -40, -20, -50],
-      smoothDbB: smoothDb,
-      peakDbB: [-70, -45, -25, -55],
+    const holds = createSpectrumHolds();
+    const mode = controls({ spectrumMaxHold: "decay" });
+    build(mode, { smoothDb: [-80, -40, -20, -50], smoothDbB: [-70, -45, -25, -55] }, holds, 1, {
+      trackOnly: true,
     });
+    const sent = build(mode, { smoothDb, smoothDbB: smoothDb }, holds);
     expect(sent.curves.lineB).toEqual(sent.curves.line);
     expect(sent.curves.fill).toEqual(quantiseLevels([-80, -40, -20, -50], -96, -12));
     expect(sent.curves.fillB).toEqual(quantiseLevels([-70, -45, -25, -55], -96, -12));
@@ -155,10 +155,10 @@ describe("buildDeviceSpectrum", () => {
 
   it("keeps a Max fill while the live curve lies below the range, as the desktop does", () => {
     const below = [-120, -130, -140, -150];
-    const decay = build(controls({ spectrumMaxHold: "decay" }), {
-      smoothDb: below,
-      peakDb: [-80, -40, -20, -50],
-    });
+    const decays = createSpectrumHolds();
+    const mode = controls({ spectrumMaxHold: "decay" });
+    build(mode, { smoothDb: [-80, -40, -20, -50] }, decays);
+    const decay = build(mode, { smoothDb: below }, decays);
     expect(decay.curves.line).toBeUndefined();
     expect(decay.curves.fill).toEqual(quantiseLevels([-80, -40, -20, -50], -96, -12));
 

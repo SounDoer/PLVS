@@ -23,6 +23,7 @@ import {
   uncrowdedPeakMarkers,
   updateSpectrumPeakTracker,
 } from "../math/spectrumPeakMarkers.js";
+import { liveSpectrumDecay } from "../math/spectrumDecay.js";
 import { accumulateSpectrumMaxHold } from "../math/spectrumMaxHold.js";
 
 /** The highest byte value: 0 is the range's minimum, 254 its maximum. */
@@ -99,6 +100,11 @@ export function createSpectrumHolds() {
       holds.set(panelId, current);
       return current;
     },
+    decay(panel, key, history, result, frameMs) {
+      const state = liveSpectrumDecay(holds.get(panel)?.decay, key, history, result, frameMs);
+      holds.set(panel, { decay: state });
+      return state;
+    },
     drop(panelId) {
       holds.delete(panelId);
     },
@@ -117,21 +123,21 @@ export function createSpectrumPeaks() {
  * What the panel draws: the live result for its key, or in a Snapshot the retained row
  * (`resolveSpectrumSnapshotForKey`). `identity` changes with the curve.
  */
-function spectrumSource(key, spectrumResultsByKey, resolveSnapshot, withMaxHold) {
+function spectrumSource(key, spectrumResultsByKey, resolveSnapshot, mode) {
   if (!resolveSnapshot) {
     const result = spectrumResultsByKey?.[key] ?? null;
     return { result, identity: result, maxHold: null };
   }
-  const { missing, data, maxHold } = resolveSnapshot(key, { withMaxHold }) ?? { missing: true };
+  const { missing, data, maxHold } = resolveSnapshot(
+    key,
+    mode === "decay" ? { decay: true } : { withMaxHold: mode === "hold" }
+  ) ?? { missing: true };
   if (missing || !data?.bands?.length) return { result: null, identity: null, maxHold: null };
   return {
     result: {
       bandCentersHz: data.bands.map((band) => band.fCenter),
       smoothDb: data.dbList,
       smoothDbB: data.dbListB?.length ? data.dbListB : null,
-      // No decaying peaks in history: the fill sits under the curve.
-      peakDb: null,
-      peakDbB: null,
     },
     identity: data,
     maxHold: maxHold ?? null,
@@ -193,6 +199,8 @@ function peakLabelFields(state, line, range, min, max, plot) {
  *   effectivePanelControls: object,
  *   frequencyViewport?: Record<string, any> | null,
  *   spectrumResultsByKey?: Record<string, any> | null,
+ *   getHistory?: (key: string) => any,
+ *   frameMs?: number,
  *   holds: ReturnType<typeof createSpectrumHolds>,
  *   peaks?: ReturnType<typeof createSpectrumPeaks> | null,
  *   plot?: { width: number, height: number },
@@ -207,6 +215,8 @@ export function buildDeviceSpectrum({
   effectivePanelControls,
   frequencyViewport = null,
   spectrumResultsByKey,
+  getHistory,
+  frameMs,
   holds,
   peaks = null,
   plot = { width: 0, height: 0 },
@@ -219,15 +229,16 @@ export function buildDeviceSpectrum({
   const mode = controls.spectrumMaxHold;
   const liveHold = mode === "hold" && !resolveSnapshot;
   const trackLabels = peaks && controls.spectrumPeakMarkers;
-  if (!liveHold) holds.drop(panel);
+  const liveDecay = mode === "decay" && !resolveSnapshot;
+  if (!liveHold && !liveDecay) holds.drop(panel);
   if (!trackLabels) peaks?.delete(panel);
-  if (trackOnly && !liveHold && !trackLabels) return null;
+  if (trackOnly && !liveHold && !liveDecay && !trackLabels) return null;
 
   const { result, identity, maxHold } = spectrumSource(
     key,
     spectrumResultsByKey,
     resolveSnapshot,
-    mode === "hold" && !trackOnly
+    trackOnly ? "off" : mode
   );
   const centers = result?.bandCentersHz;
   const smooth = result?.smoothDb;
@@ -258,6 +269,7 @@ export function buildDeviceSpectrum({
   // A wire slot can be reassigned to another desktop panel without changing the analysis key.
   const panelKey = `${panelId}|${key}|${generation}`;
   const held = liveHold ? holds.fold(panel, panelKey, line, lineB) : null;
+  const decay = liveDecay ? holds.decay(panel, panelKey, getHistory?.(key), result, frameMs) : null;
   if (trackLabels && line) {
     const labelKey = `${panelKey}|${range.min}|${range.max}|${controls.spectrumTiltDbPerOctave}|${Boolean(resolveSnapshot)}`;
     trackPeaks(peaks, panel, labelKey, identity, centers, line, range);
@@ -289,10 +301,10 @@ export function buildDeviceSpectrum({
   };
   addLine("line", line);
   addLine("lineB", lineB);
-  if (mode === "decay") {
-    addFill("fill", tilt(result.peakDb));
-    addFill("fillB", tilt(result.peakDbB));
-  } else if (mode === "hold" && resolveSnapshot) {
+  if (decay) {
+    addFill("fill", tilt(decay.a?.values));
+    addFill("fillB", tilt(decay.b?.values));
+  } else if (mode !== "off" && resolveSnapshot) {
     addFill("fill", tilt(maxHold?.dbList));
     addFill("fillB", tilt(maxHold?.dbListB));
   } else if (held) {

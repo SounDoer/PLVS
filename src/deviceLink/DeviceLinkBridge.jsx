@@ -814,6 +814,8 @@ export function DeviceLinkBridge() {
         ).controls,
         frequencyViewport: resolveAxisViewport(now.workspace, panelId, "frequency"),
         spectrumResultsByKey: now.displayAudio?.spectrumResultsByKey,
+        getHistory: (key) => routing.intakeRef.current?.getSpectrogramSnapsForKey?.(key),
+        frameMs: now.displayAudio?.frameElapsedMs,
         holds: spectrumHoldsRef.current,
         peaks: spectrumPeaksRef.current,
         plot: deviceChartPlot(size, displayRef.current, moduleId),

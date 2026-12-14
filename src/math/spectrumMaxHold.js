@@ -1,7 +1,6 @@
 /**
  * Cumulative Max Hold for the Spectrum: the per-band maximum of the smoothed curve since the hold
- * was switched on or last cleared. Distinct from Max Decay, which is the engine's decaying peak
- * envelope and stays on the Rust side.
+ * was switched on or last cleared. Decay uses the same source in spectrumDecay.js.
  *
  * A band that has never carried a finite value holds -Infinity, which the display scale clamps to
  * the bottom of the range (`spectrumDbToYViewBox`) — the hold reads as "nothing seen here", which

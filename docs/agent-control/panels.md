@@ -135,7 +135,8 @@ Dock exposes the same semantics. Supported values and defaults are generated fro
 Spectrum, Stereo Map, Polar Level and Level Meter use `maxHold` with `off`, `decay` or `hold`. Use string modes even for former boolean switches. Spectrum uses `peakMarkers` for frequency annotations independently of Max Hold. See the [CLI migration notes](../user/cli.md).
 
 - `release` and `maxHold` are effective only in Peak mode. Slow, Medium and Fast release at
-  12, 24 and 48 dB/s for the bar. Decay lines release independently at 10 dB/s after one second.
+  12, 24 and 48 dB/s for the bar. Decay lines hold for one second, accelerate to 10 dB/s over 300 ms
+  and slow near the current level independently of the bar.
 
 - Peak and RMS use `levelRangeDbfs`; Momentary and Short-term use `loudnessRangeLufs`. Both are
   always returned.

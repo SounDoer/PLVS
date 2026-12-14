@@ -10,6 +10,7 @@ import {
 import { spectrumRequestKeyFromControls } from "../../analysis/analysisRequests.js";
 import { buildSpectrumDataSnapshot } from "../../lib/FrameIntake.js";
 import { normalizePanelControls } from "../../lib/panelControls.js";
+import { liveSpectrumDecay } from "../../math/spectrumDecay.js";
 import { accumulateSpectrumMaxHold } from "../../math/spectrumMaxHold.js";
 import {
   applySpectrumTilt,
@@ -110,8 +111,6 @@ function smoothSpectrumResult(previous, next) {
     ...next,
     smoothDb: smoothDbList(previous.smoothDb, next.smoothDb, HOLD_DISPLAY_SMOOTHING_ALPHA),
     smoothDbB: smoothDbList(previous.smoothDbB, next.smoothDbB, HOLD_DISPLAY_SMOOTHING_ALPHA),
-    peakDb: smoothDbList(previous.peakDb, next.peakDb, HOLD_DISPLAY_SMOOTHING_ALPHA),
-    peakDbB: smoothDbList(previous.peakDbB, next.peakDbB, HOLD_DISPLAY_SMOOTHING_ALPHA),
   };
 }
 
@@ -122,6 +121,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
   const {
     selectedOffset,
     resolveSpectrumSnapshotForKey,
+    getSpectrogramSnapsForKey,
     historyChartInteractive,
     totalSamples,
     setSelectedOffset,
@@ -253,7 +253,10 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
   // In snapshot mode each panel reads history for its own request key; in live mode it reads the
   // request-keyed live result.
   const snapResolved = isSnapshot
-    ? resolveSpectrumSnapshotForKey?.(spectrumKey, { withMaxHold: maxHoldEnabled })
+    ? resolveSpectrumSnapshotForKey?.(
+        spectrumKey,
+        spectrumMaxHold === "decay" ? { decay: true } : { withMaxHold: maxHoldEnabled }
+      )
     : null;
   const snapshotMissing = snapResolved?.missing === true;
   const rawLiveSpectrumResult = isSnapshot
@@ -291,14 +294,37 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
     finishPanelCpuSample("spectrum", "buildDisplayData", startedAt);
     return data;
   }, [liveSpectrumResult, tiltDbPerOctave]);
+  const decayRef = useRef(null);
+  const history =
+    !isSnapshot && spectrumMaxHold === "decay" ? getSpectrogramSnapsForKey?.(spectrumKey) : null;
+  const version = history?.version;
   const livePanelSpectrumPeaks = useMemo(() => {
-    if (!liveSpectrumResult) return null;
+    if (spectrumMaxHold !== "decay") decayRef.current = null;
+    if (!liveSpectrumResult || spectrumMaxHold !== "decay") return null;
+    const state = liveSpectrumDecay(
+      decayRef.current,
+      spectrumKey,
+      history,
+      liveSpectrumResult,
+      displayAudio?.frameElapsedMs
+    );
+    decayRef.current = state;
     const tilt = spectrumTiltOffsets(liveSpectrumResult.bandCentersHz, tiltDbPerOctave);
     return {
-      peakDb: applySpectrumTilt(liveSpectrumResult.peakDb, tilt),
-      peakDbB: applySpectrumTilt(liveSpectrumResult.peakDbB, tilt),
+      dbList: applySpectrumTilt(state.a?.values, tilt) ?? null,
+      dbListB: applySpectrumTilt(state.b?.values, tilt),
     };
-  }, [liveSpectrumResult, tiltDbPerOctave]);
+    // The history slab appends in place.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    liveSpectrumResult,
+    tiltDbPerOctave,
+    spectrumKey,
+    spectrumMaxHold,
+    history,
+    version,
+    displayAudio?.frameElapsedMs,
+  ]);
   // History rows are stored untilted, so a snapshot is tilted on the way out the same way a live
   // frame is -- which is exactly what makes the tilt reshape history rather than restart it.
   const snapshotPanelSpectrumData = useMemo(() => {
@@ -315,24 +341,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
       dbListB: applySpectrumTilt(data.dbListB, tilt),
     };
   }, [snapResolved, tiltDbPerOctave]);
-  let panelSpectrumData;
-  let panelSpectrumPeakDb;
-  let panelSpectrumPeakDbB;
-  if (isSnapshot) {
-    panelSpectrumData = snapshotPanelSpectrumData;
-    panelSpectrumPeakDb = [];
-    panelSpectrumPeakDbB = [];
-  } else if (liveSpectrumResult) {
-    panelSpectrumPeakDb = livePanelSpectrumPeaks.peakDb;
-    panelSpectrumPeakDbB = livePanelSpectrumPeaks.peakDbB;
-    panelSpectrumData = livePanelSpectrumData;
-  } else {
-    // Live but no per-key result yet: pending treatment (empty chart) until this request's first
-    // frame arrives. Showing another request's curve here would be wrong for this panel's key.
-    panelSpectrumData = null;
-    panelSpectrumPeakDb = [];
-    panelSpectrumPeakDbB = [];
-  }
+  const panelSpectrumData = isSnapshot ? snapshotPanelSpectrumData : livePanelSpectrumData;
   // The hold folds the smoothed curve this panel is about to draw, which is also what the visual
   // history stores, so the live hold and the snapshot reconstruction fold the same numbers.
   // Folding during render is safe under a double render: a maximum absorbs the same row twice.
@@ -717,12 +726,10 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
       dbListB: applySpectrumTilt(hold.dbListB, tilt),
     };
   }, [isSnapshot, snapResolved, snapshotPanelSpectrumData, tiltDbPerOctave]);
-  const maxHoldDb = isSnapshot ? snapshotMaxHold?.dbList : maxHoldRef.current;
-  const maxHoldDbB = isSnapshot ? snapshotMaxHold?.dbListB : maxHoldRefB.current;
-  // Agent Control reads the curve this render draws: the same channels, view, tilt, Speed, Slow
-  // Trace and Max mode, and never a second analysis request.
-  const readoutMaxDb = maxHoldEnabled ? maxHoldDb : panelSpectrumPeakDb;
-  const readoutMaxDbB = maxHoldEnabled ? maxHoldDbB : panelSpectrumPeakDbB;
+  // The plot, HUD and Agent Control read the same tilted envelope.
+  const envelope = isSnapshot ? snapshotMaxHold : livePanelSpectrumPeaks;
+  const readoutMaxDb = envelope?.dbList ?? maxHoldRef.current;
+  const readoutMaxDbB = envelope?.dbListB ?? maxHoldRefB.current;
   usePanelReadout({
     moduleId: "spectrum",
     read: () => ({
@@ -784,15 +791,13 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
         panelSpectrumData?.dbListB,
         spectrumRange
       ),
-      peak: buildSpectrumContour(panelSpectrumCenters, panelSpectrumPeakDb, spectrumRange),
-      peakB: buildSpectrumContour(panelSpectrumCenters, panelSpectrumPeakDbB, spectrumRange),
-      maxHold: maxHoldEnabled
-        ? buildSpectrumContour(panelSpectrumCenters, maxHoldDb ?? [], spectrumRange, {
+      maxHold: readoutMaxDb
+        ? buildSpectrumContour(panelSpectrumCenters, readoutMaxDb, spectrumRange, {
             includeHitEdge: clearMaxHoldOnClick,
           })
         : null,
-      maxHoldB: maxHoldEnabled
-        ? buildSpectrumContour(panelSpectrumCenters, maxHoldDbB ?? [], spectrumRange, {
+      maxHoldB: readoutMaxDbB
+        ? buildSpectrumContour(panelSpectrumCenters, readoutMaxDbB, spectrumRange, {
             includeHitEdge: clearMaxHoldOnClick,
           })
         : null,
@@ -802,19 +807,16 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
   }, [
     panelSpectrumCenters,
     panelSpectrumData,
-    panelSpectrumPeakDb,
-    panelSpectrumPeakDbB,
     clearMaxHoldOnClick,
-    maxHoldEnabled,
-    maxHoldDb,
-    maxHoldDbB,
+    readoutMaxDb,
+    readoutMaxDbB,
     spectrumRange,
   ]);
   const displayPanelSpectrumPath = displayPaths.curve;
   const displayPanelSpectrumPathB = displayPaths.curveB;
   const maxHoldHitEdge = displayPaths.maxHold?.hitEdge;
   const maxHoldHitEdgeB = displayPaths.maxHoldB?.hitEdge;
-  // One fill, and the Max mode decides what its upper edge is: the engine's decaying peak, the
+  // One fill, and the Max mode decides what its upper edge is: the decaying peak, the
   // cumulative hold, or the live curve itself when Max is off. Drawing a hold as its own line
   // beside the fill put three shapes per curve on the chart -- six in L/R and M/S -- and the
   // reading got lost among them.
@@ -836,16 +838,12 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
     return maxHoldHudField(spectrumMaxHold, readings, pair ? "dB" : "");
   };
   const primaryPeakFill =
-    spectrumMaxHold !== "off"
-      ? spectrumPeakFill(maxHoldEnabled ? displayPaths.maxHold : displayPaths.peak, primaryInk)
-      : null;
+    spectrumMaxHold !== "off" ? spectrumPeakFill(displayPaths.maxHold, primaryInk) : null;
   const primaryFill =
     primaryPeakFill ??
     (displayPanelSpectrumPath ? { d: buildSpectrumAreaPath(displayPanelSpectrumPath) } : null);
   const secondaryPeakFill =
-    spectrumMaxHold !== "off"
-      ? spectrumPeakFill(maxHoldEnabled ? displayPaths.maxHoldB : displayPaths.peakB, secondaryInk)
-      : null;
+    spectrumMaxHold !== "off" ? spectrumPeakFill(displayPaths.maxHoldB, secondaryInk) : null;
   const secondaryFill =
     secondaryPeakFill ??
     (displayPanelSpectrumPathB ? { d: buildSpectrumAreaPath(displayPanelSpectrumPathB) } : null);

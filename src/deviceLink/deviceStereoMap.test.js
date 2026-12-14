@@ -138,7 +138,7 @@ describe("buildDeviceStereoMapHold", () => {
       holdA: [0, 127, 0, STEREO_MAP_GAP],
     });
     expect(hold(on, correlationRow(1), { holds, nowMs: 1300 }).curves).toEqual({
-      holdA: [127, 127, 0, STEREO_MAP_GAP],
+      holdA: [7, 127, 0, STEREO_MAP_GAP],
     });
   });
   it("sends changes at most every 100 ms and repeats an unchanged hold every second", () => {

@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   liveStereoPeaks,
+  livePolarDecay,
   polarDecay,
   polarDecayAt,
   stereoDecayAt,
@@ -9,19 +10,40 @@ import {
 
 const row = (value) => ({ points: [{ value, opacity: 1, state: "finite" }], values: [value] });
 
-it("retains a polar peak for 300 ms then falls at 24 dB per second independent of cadence", () => {
-  for (const times of [[1300], [200, 300, 450, 900, 1300]]) {
+it("recovers a skipped polar transient without extending the timer by the fan window", () => {
+  const rows = [0, 40, 2190].map((timestampMs) => ({
+    timestampMs,
+    pairs: timestampMs === 40 ? [1, 1] : [0, 0],
+  }));
+  const history = { version: 1, length: 1, rowAt: (i) => rows[i] };
+  const envelope = new Float64Array(64);
+  const first = livePolarDecay(null, history, [rows[0]], envelope, 0);
+  history.version = history.length = 3;
+  const live = livePolarDecay(first, history, [rows[2]], envelope, 2190);
+  expect(live.values).toEqual(polarDecayAt(rows, 2));
+  expect(Math.max(...live.values)).toBeCloseTo(Math.SQRT2 * 10 ** (-10 / 20));
+});
+
+it("tracks dB beyond the viewport while limiting perfect cancellation to the full scale", () => {
+  const clipped = { ...row(-12), values: [-48] };
+  const state = stereoPeaks(null, "monoLossDb", "decay", clipped, 0);
+  expect(stereoPeaks(state, "monoLossDb", "decay", row(0), 2150).values).toEqual([-38]);
+  expect(stereoPeaks(state, "monoLossDb", "decay", row(-Infinity), 2190).values).toEqual([-60]);
+});
+
+it("retains a polar peak for 1 s then accelerates to 10 dB per second independent of cadence", () => {
+  for (const times of [[2150], [200, 1000, 1150, 1300, 2150]]) {
     let s = polarDecay(null, [1], 0);
     for (const time of times) s = polarDecay(s, [0], time);
-    expect(s.values[0]).toBeCloseTo(10 ** (-24 / 20), 8);
-    expect(polarDecay(s, [0.5], 1310).values[0]).toBe(0.5);
+    expect(s.values[0]).toBeCloseTo(10 ** (-10 / 20), 8);
+    expect(polarDecay(s, [0.5], 2160).values[0]).toBe(0.5);
   }
 });
 
 it("starts a new panel interval when switching from Decay to Hold or rewinding", () => {
   let state = stereoPeaks(null, "position", "decay", row(-1), 0);
   state = stereoPeaks(state, "position", "decay", row(0.75), 800);
-  expect(state.values).toEqual({ minimum: [-0.5], maximum: [0.75] });
+  expect(state.values).toEqual({ minimum: [-1], maximum: [0.75] });
   state = stereoPeaks(state, "position", "hold", row(0.25), 900);
   expect(state.values).toEqual({ minimum: [0.25], maximum: [0.25] });
   state = stereoPeaks(state, "position", "hold", row(-1), 8000);
@@ -34,12 +56,12 @@ it("starts a new panel interval when switching from Decay to Hold or rewinding",
 });
 
 it.each([
-  ["correlation", -1, 1, -0.5],
-  ["msRatioDb", 10, -16, -2],
-  ["monoLossDb", -24, 0, -12],
+  ["correlation", -1, 1, -0.65],
+  ["msRatioDb", 10, -16, 0],
+  ["monoLossDb", -24, 0, -14],
 ])("reconstructs %s Decay only through the selected row", (mode, start, end, held) => {
   const data = [start, end, start].map((value, i) => ({
-    timestampMs: 800 * i,
+    timestampMs: 2150 * i,
     derivedForMode: () => row(value),
   }));
   const range = { lowerBound: -48, upperBound: 24 };
@@ -77,15 +99,15 @@ it("replays skipped measurements independently for panels sharing a full history
   expect(read(a).state.values.minimum).toEqual([0]);
 });
 
-it("waits 300 ms in measurement time, then releases both signs through silence without promoting a faded sample", () => {
+it("waits 1 s in measurement time, then releases both signs through silence without promoting a faded sample", () => {
   const quiet = { points: [{ value: 1, opacity: 0.9, state: "finite" }], values: [1] };
   const step = (s, data, t) => stereoPeaks(s, "correlation", "decay", data, t);
   const s = step(null, row(-0.8), 0);
   step(s, row(0.6), 0);
-  for (const time of [0, 0, 300])
+  for (const time of [0, 0, 1000])
     expect(step(s, quiet, time).values).toEqual({ minimum: [-0.8], maximum: [0.6] });
-  step(s, quiet, 800);
-  expect(s.values.minimum[0]).toBeCloseTo(-0.3);
-  expect(s.values.maximum[0]).toBeCloseTo(0.1);
-  expect(step(s, quiet, 1200).values).toEqual({ minimum: [null], maximum: [null] });
+  step(s, quiet, 2150);
+  expect(s.values.minimum[0]).toBeCloseTo(-0.45);
+  expect(s.values.maximum[0]).toBeCloseTo(0.25);
+  expect(step(s, quiet, 4200).values).toEqual({ minimum: [null], maximum: [null] });
 });

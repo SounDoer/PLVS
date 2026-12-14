@@ -17,6 +17,26 @@ const base = {
 };
 afterEach(() => vi.useRealTimers());
 
+it("recovers a transient between paints without moving the bar or undoing a clear", () => {
+  vi.useFakeTimers();
+  const history = {
+    version: 1,
+    length: 3,
+    timestampAt: (i) => i * 40,
+    rowAt: (i) => ({ timestampMs: i * 40, waveformMin: [i === 1 ? -1 : 0], waveformMax: [0] }),
+  };
+  const live = { ...base, history };
+  const { result, rerender } = renderHook(usePeakEnvelope, { initialProps: live });
+  act(() => vi.advanceTimersByTime(80));
+  history.version += 2;
+  rerender({ ...live, values: [-40] });
+  expect(result.current.levels[0]).toMatchObject({ line: 0, bar: -40 });
+  expect(peakCheckpoint("meter")[2]).toBe(960);
+  act(() => result.current.clear());
+  rerender({ ...live, values: [-40] });
+  expect(result.current.levels[0].line).toBe(-40);
+});
+
 it("expires a timed reading below the scale without another audio frame", () => {
   vi.useFakeTimers();
   const { result, rerender } = renderHook(usePeakEnvelope, { initialProps: base });

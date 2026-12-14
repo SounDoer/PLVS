@@ -32,7 +32,10 @@ function flatControls(overrides) {
 }
 
 function renderSpectrum(controls, result) {
-  return render(
+  return render(spectrumTree(controls, result));
+}
+function spectrumTree(controls, result) {
+  return (
     <FrameDataProvider
       value={{
         displayAudio: {
@@ -59,7 +62,7 @@ describe("DockSpectrum", () => {
     );
     fireEvent.pointerMove(getByTestId("spectrum-chart"), { clientX: 0, clientY: 0 });
     const row = await findByText(/^Decay:/);
-    expect(row.textContent).toBe("Decay: M -20.0 / S -30.0 dB");
+    expect(row.textContent).toBe("Decay: M -40.0 / S -45.0 dB");
   });
 
   it("uses shared snapshot selection and exits on double-click at compact height", () => {
@@ -248,13 +251,18 @@ describe("DockSpectrum", () => {
       spectrumXMinFreq: 100,
       spectrumXMaxFreq: 1000,
     });
-    const { container } = renderSpectrum(controls, {
+    const { container, rerender } = renderSpectrum(controls, {
       bandCentersHz: [100, 1000],
-      smoothDb: [-30, -60],
-      smoothDbB: [-30, -60],
-      peakDb: [0, -30],
-      peakDbB: [0, -30],
+      smoothDb: [0, -30],
+      smoothDbB: [0, -30],
     });
+    rerender(
+      spectrumTree(controls, {
+        bandCentersHz: [100, 1000],
+        smoothDb: [-30, -60],
+        smoothDbB: [-30, -60],
+      })
+    );
     const paths = [...container.querySelectorAll("svg path")];
 
     // Two fills up to the peak contours, then the two live outlines on top of them.

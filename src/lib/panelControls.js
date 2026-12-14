@@ -582,9 +582,8 @@ const CONTROLS = [
     ui: { tab: "spectrum", label: "View", widget: "custom", order: 20 },
   },
   {
-    /// What the filled area under the curve shows. Decay is the engine's peak envelope, which
-    /// holds briefly and then falls; Hold is the maximum since the mode was selected or cleared,
-    /// accumulated in the frontend. They are one choice rather than two switches because they are
+    /// Decay and Hold both track the smoothed spectrum in the frontend.
+    /// They are one choice rather than two switches because they are
     /// two readings of the same fill: drawing both at once produced three overlapping shapes per
     /// curve, doubled in L/R and M/S.
     ///

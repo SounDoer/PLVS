@@ -118,11 +118,11 @@ or `full` for the grid itself (about 960 points). Each band is the power mean of
 inside it, which keeps broadband material level at every resolution but dilutes a lone tone by the
 band's width. `peaks` therefore lists up to five peaks per curve found on the full grid, with at
 least 9 dB of prominence — the bar a peak label must clear on the chart — whatever the panel's Peak
-Labels setting.
+Markers setting.
 
 Each band row has `centerHz`, `lowHz`, `highHz` and `db`. A View of L / R or M / S adds the second
 curve as `dbB`, named in `display.curves`. When Max Hold is Decay or Hold the row adds `maxDb` (and
-`maxDbB`): the engine's decaying peak or the held maximum, whichever fill the panel shows. A level
+`maxDbB`). These follow the displayed fill, including Decay reconstructed at the selected time. A level
 below -120 dB, the lowest the level axis can show, is null.
 
 The `displaySource` identifies the curve as `live`, `snapshot` (selected Live history),

@@ -1,3 +1,4 @@
+import { spectrumDecayAt } from "../math/spectrumDecay.js";
 import { polarDecayAt, stereoDecayAt } from "../math/maxHold.js";
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { VISUAL_HIST_SAMPLE_SEC } from "./useLoudnessHistory.js";
@@ -195,13 +196,14 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
     return spectrumMaxHoldAt(table, index);
   }, []);
   const resolveSpectrumSnapshotForKey = useCallback(
-    (key, { withMaxHold = false } = {}) => {
+    (key, { withMaxHold = false, decay = false } = {}) => {
       const entries = snapSource?.spectrumByKey?.[key];
       const targetCache = snapSource
         ? resultCacheForKey(keyedResultCache.spectrum, key, entries)
         : null;
       let optionCache = targetCache?.get(visualTimestampMs);
-      if (optionCache?.has(withMaxHold)) return optionCache.get(withMaxHold);
+      const option = decay ? "decay" : withMaxHold;
+      if (optionCache?.has(option)) return optionCache.get(option);
 
       const { index, missing } = resolveKeyedVisualIndex(
         entries,
@@ -218,7 +220,11 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
         result = {
           missing: false,
           data: { bands: snap.bands ?? [], dbList: snap.dbList ?? [], dbListB: snap.dbListB ?? [] },
-          maxHold: withMaxHold ? spectrumMaxHoldFor(entries, index) : null,
+          maxHold: decay
+            ? spectrumDecayAt(entries, index)
+            : withMaxHold
+              ? spectrumMaxHoldFor(entries, index)
+              : null,
         };
       }
       if (targetCache) {
@@ -226,7 +232,7 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
           optionCache = new Map();
           targetCache.set(visualTimestampMs, optionCache);
         }
-        optionCache.set(withMaxHold, result);
+        optionCache.set(option, result);
       }
       return result;
     },

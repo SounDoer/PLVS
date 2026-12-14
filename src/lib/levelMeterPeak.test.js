@@ -14,7 +14,7 @@ it.each([
     for (const time of times) step(-80, 100 + time);
     expect(step(-80, 600).bar).toBeCloseTo(-3 - rate / 2);
     expect(step(-80, 1099).line).toBe(-3);
-    expect(step(-80, 1350).line).toBeCloseTo(-3 - 10 / 4);
+    expect(step(-80, 1400).line).toBeCloseTo(-4.5);
   }
 });
 it("restarts on a higher peak and accepts a new hit during fall", () => {
@@ -23,8 +23,9 @@ it("restarts on a higher peak and accepts a new hit during fall", () => {
   step(-10, 0);
   step(-4, 2500);
   expect(step(-20, 3400).line).toBe(-4);
-  expect(step(-9, 4100).line).toBe(-9);
-  expect(step(-40, 5000).line).toBe(-9);
+  expect(step(-20, 4100).line).toBe(-8.5);
+  expect(step(-8, 4110).line).toBe(-8);
+  expect(step(-40, 5000).line).toBe(-8);
 });
 it("uses the shared session maxima for Hold checkpoints, including across silence", () => {
   const env = createPeakEnvelope();
@@ -44,6 +45,6 @@ it("expires the numeric hold without reporting the animated release as a measure
   step(-3, 0);
   expect(step(-30, 999).held).toBe(-3);
   expect(step(-30, 1000).held).toBeUndefined();
-  expect(step(-30, 1250)).toMatchObject({ line: -5.5, captured: -3, held: undefined });
-  expect(step(-5, 1260)).toMatchObject({ captured: -5, held: -5 });
+  expect(step(-30, 1300)).toMatchObject({ line: -4.5, captured: -3, held: undefined });
+  expect(step(-4, 1310)).toMatchObject({ captured: -4, held: -4 });
 });

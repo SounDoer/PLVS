@@ -1,3 +1,4 @@
+import { peakDbFromWaveformExtents } from "../math/peakChannelMath.js";
 import { WaveformBlockHistory } from "./WaveformBlockHistory.js";
 import { SparseHistoryMarkers } from "./SparseHistoryMarkers.js";
 import { SpectrumHistorySlab, EMPTY_SPECTRUM_VIEW } from "./SpectrumHistorySlab.js";
@@ -62,22 +63,6 @@ function snapshotNumericArray(values) {
   const constant = constantValueOf(values);
   if (constant.isConstant) return getConstantArray(values.length, constant.value);
   return Array.from(values);
-}
-
-function linearPeakToDb(v) {
-  return Number.isFinite(v) && v > 0 ? 20 * Math.log10(v) : -Infinity;
-}
-
-function peakDbFromWaveformExtents(minValues, maxValues) {
-  const n = Math.max(minValues?.length ?? 0, maxValues?.length ?? 0);
-  if (n === 0) return EMPTY_ARRAY;
-  const out = new Array(n);
-  for (let i = 0; i < n; i += 1) {
-    const lo = Number.isFinite(minValues?.[i]) ? Math.abs(minValues[i]) : 0;
-    const hi = Number.isFinite(maxValues?.[i]) ? Math.abs(maxValues[i]) : 0;
-    out[i] = linearPeakToDb(Math.max(lo, hi));
-  }
-  return out;
 }
 
 /**

@@ -45,6 +45,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
     persistenceCanvasRef,
     vectorscopeMode,
     polarRows,
+    polarHistory,
     isSnapshot,
     snapResolved,
     liveVectorscopeResult,
@@ -172,6 +173,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
                     <VectorscopePolarPlot
                       mode={vectorscopeMode}
                       rows={polarRows}
+                      history={polarHistory}
                       snapshotPairs={isSnapshot ? snapResolved?.pairs : null}
                       snapshotMaxHold={isSnapshot ? snapResolved?.maxHold : null}
                       initialMaxHold={!isSnapshot ? liveVectorscopeResult?.initialMaxHold : null}

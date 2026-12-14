@@ -1,4 +1,4 @@
-import { polarDecay } from "../math/maxHold.js";
+import { livePolarDecay } from "../math/maxHold.js";
 /**
  * The Vectorscope panel's frames for the hardware display (device protocol, PanelData), built
  * from what the desktop Vectorscope draws (useVectorscopeDisplay, VectorscopePanel).
@@ -146,12 +146,14 @@ function polarLevelCurves(state, history, maxHold) {
   state.lastTs = newest;
   state.envelope = updatePolarLevelEnvelope(state.envelope, aggregatePolarLevel(rows), elapsedMs);
   if (maxHold === "decay") {
-    state.decay = polarDecay(state.decay, state.envelope, newest);
+    state.decay = livePolarDecay(state.decay, history, rows, state.envelope, newest);
     state.maxHold = state.decay.values;
-  } else
+  } else {
+    state.decay = null;
     state.maxHold = updatePolarMaxHold(state.maxHold, state.envelope, {
       enabled: maxHold === "hold",
     });
+  }
   const curves = { level: Array.from(state.envelope, radiusByte) };
   if (state.maxHold) curves.hold = Array.from(state.maxHold, radiusByte);
   return curves;

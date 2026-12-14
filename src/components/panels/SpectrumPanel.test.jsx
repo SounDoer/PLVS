@@ -196,7 +196,7 @@ describe("SpectrumPanel", () => {
     );
 
     const fill = container.querySelector('[data-spectrum-max-fill="primary"]');
-    expect(fill?.getAttribute("d")).toBe(area(contour(peakDb)));
+    expect(fill?.getAttribute("d")).toBe(area(contour([-40, -50])));
     // max hold is now a filled area, not a dashed stroke
     expect(container.querySelector("path[stroke-dasharray]")).toBeNull();
   });
@@ -243,7 +243,7 @@ describe("SpectrumPanel", () => {
     );
 
     const fillB = container.querySelector('[data-spectrum-max-fill="secondary"]');
-    expect(fillB?.getAttribute("d")).toBe(area(contour(peakDbB)));
+    expect(fillB?.getAttribute("d")).toBe(area(contour([-45, -55])));
   });
 
   it.each(["off", "decay", "hold"])(
@@ -333,8 +333,8 @@ describe("SpectrumPanel", () => {
       liveAudioData(
         liveResult({
           bandCentersHz: [20, 20000],
-          smoothDb: [-40, -70],
-          peakDb: [-24, -84],
+          smoothDb: [-24, -84],
+          peakDb: [-40, -70],
         }),
         { panelControls: { spectrumMaxDecay: true, spectrumYMaxDb: -24, spectrumYRangeDb: 60 } }
       )
@@ -462,7 +462,7 @@ describe("SpectrumPanel", () => {
     // 1 kHz is the tilt pivot; 20 Hz is about 5.6 octaves below it.
     expect(readout.curveDb[1]).toBeCloseTo(-40, 5);
     expect(readout.curveDb[0]).toBeLessThan(-55);
-    expect(readout.maxDb[1]).toBeCloseTo(-30, 5);
+    expect(readout.maxDb[1]).toBeCloseTo(-40, 5);
 
     view.rerender(tree(3));
     expect(targets.get("panelReadout:panel-1").current.read().displaySource).toBe("snapshot");
@@ -502,23 +502,24 @@ describe("SpectrumPanel", () => {
     (spectrumView) => {
       stubHoverLayout();
       const key = spectrumRequestKeyFromControls({ spectrumView });
-      const view = (peak, choice = "decay") =>
+      const view = (peak, frameElapsedMs, choice = "decay") =>
         spectrumPanelTree({
           selectedOffset: -1,
           panelControls: { spectrumView, spectrumMaxHold: choice },
           displayAudio: {
+            frameElapsedMs,
             spectrumResultsByKey: {
               [key]: liveResult({
                 bandCentersHz: BANDS,
-                smoothDb: [-45, -60],
-                smoothDbB: [-49, -70],
+                smoothDb: [peak, -60],
+                smoothDbB: [-28.1, -70],
                 peakDb: [peak, -50],
                 peakDbB: [-28.1, -50],
               }),
             },
           },
         });
-      const { container, rerender } = render(view(-24.6));
+      const { container, rerender } = render(view(-24.6, 0));
       fireEvent.pointerMove(screen.getByTestId("spectrum-chart"), { clientX: 0, clientY: 120 });
       const [a, b] = spectrumView === "ms" ? ["M", "S"] : ["L", "R"];
       const row = () => container.querySelector("[data-max-hold-readout]");
@@ -526,16 +527,16 @@ describe("SpectrumPanel", () => {
       expect(screen.getByText(a + " -24.6").style.color).toBe("var(--ui-spectrum-primary)");
       expect(screen.getByText(b + " -28.1").style.color).toBe("var(--ui-spectrum-secondary)");
       expect(row().lastChild.textContent).toBe(" dB");
-      rerender(view(-32));
+      rerender(view(-45, 1890));
       expect(row().textContent).toContain(a + " -32.0");
-      rerender(view(-200));
+      rerender(view(-200, 22000));
       expect(row().textContent).toBe("Decay: - / " + b + " -28.1 dB");
-      rerender(view(-32, "off"));
+      rerender(view(-32, 22040, "off"));
       expect(row()).toBeNull();
     }
   );
 
-  it("reads a selected snapshot's held band and omits unavailable Decay", () => {
+  it("reads a selected snapshot's held band and reconstructed Decay", () => {
     stubHoverLayout();
     const view = (selectedOffset, choice) =>
       spectrumPanelTree({
@@ -544,7 +545,7 @@ describe("SpectrumPanel", () => {
         resolveSpectrumSnapshotForKey: () => ({
           missing: false,
           data: { bands: BANDS.map((fCenter) => ({ fCenter })), dbList: [-48, -50], dbListB: [] },
-          maxHold: { dbList: [-20 - selectedOffset, -30] },
+          maxHold: { dbList: [(choice === "decay" ? -30 : -20) - selectedOffset, -30] },
         }),
       });
     const { container, rerender } = render(view(1, "hold"));
@@ -554,7 +555,7 @@ describe("SpectrumPanel", () => {
     rerender(view(3, "hold"));
     expect(container.textContent).toContain("Max Hold: -23.0 dB");
     rerender(view(3, "decay"));
-    expect(container.textContent).not.toMatch(/Decay:|Max Hold:/);
+    expect(container.textContent).toContain("Decay: -33.0 dB");
   });
 
   it("leaves a single-curve hover reading unlabelled", () => {
@@ -1096,10 +1097,10 @@ describe("SpectrumPanel Max", () => {
     expect(fillEdge(container)).toContain(contourFor([-40, -35]));
   });
 
-  it("fills to the engine's decaying peak in Decay mode", () => {
+  it("retains the first curve's higher band during the Decay pause", () => {
     const { container } = twoFrames("decay");
 
-    expect(fillEdge(container)).toContain(contourFor([-10, -10]));
+    expect(fillEdge(container)).toContain(contourFor([-30, -20]));
   });
 
   it("fills under the live curve with Max off", () => {

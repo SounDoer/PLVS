@@ -28,3 +28,19 @@ export function getPeakChannels(displayAudio, labelCtx, field = "peakDb") {
     { label: labels[1] ?? "Ch 2", valueDb: r },
   ];
 }
+
+function linearPeakToDb(v) {
+  return Number.isFinite(v) && v > 0 ? 20 * Math.log10(v) : -Infinity;
+}
+
+export function peakDbFromWaveformExtents(minValues, maxValues) {
+  const n = Math.max(minValues?.length ?? 0, maxValues?.length ?? 0);
+  if (n === 0) return [];
+  const out = new Array(n);
+  for (let i = 0; i < n; i += 1) {
+    const lo = Number.isFinite(minValues?.[i]) ? Math.abs(minValues[i]) : 0;
+    const hi = Number.isFinite(maxValues?.[i]) ? Math.abs(maxValues[i]) : 0;
+    out[i] = linearPeakToDb(Math.max(lo, hi));
+  }
+  return out;
+}

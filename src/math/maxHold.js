@@ -3,10 +3,14 @@ import { rowAt } from "../lib/historyRow.js";
 import { aggregatePolarLevel } from "./vectorscopePolarMath.js";
 import { deriveStereoMapRow, STEREO_MAP_MODES } from "./stereoMapMath.js";
 
-// Measurement time keeps pauses, slow rendering and scrubbing independent of wall time.
-const PAUSE_MS = 300;
-const DB_PER_MS = 24 / 1000;
-const UNIT_PER_MS = 1 / 1000;
+import {
+  DB_PER_MS,
+  UNIT_PER_MS,
+  DECAY_HOLD_MS,
+  decayToward,
+  decayWindow,
+  decayStart,
+} from "./peakDecay.js";
 
 export function polarDecay(previous, envelope, now) {
   const state =
@@ -18,13 +22,51 @@ export function polarDecay(previous, envelope, now) {
           until: new Float64Array(envelope.length),
         };
   for (let i = 0; i < envelope.length; i++) {
-    const elapsed = Math.max(0, now - Math.max(state.time, state.until[i]));
-    const falling = state.values[i] * 10 ** ((-elapsed * DB_PER_MS) / 20);
-    if (envelope[i] >= falling) state.until[i] = now + PAUSE_MS;
-    state.values[i] = Math.max(falling, envelope[i]);
+    const held = state.values[i];
+    const live = envelope[i];
+    if (live >= held) {
+      state.values[i] = live;
+      state.until[i] = now + DECAY_HOLD_MS;
+    } else if (now > state.until[i]) {
+      const db = decayToward(
+        20 * Math.log10(held),
+        20 * Math.log10(live),
+        state.until[i],
+        state.time,
+        now
+      );
+      state.values[i] = Math.max(live, 10 ** (db / 20));
+    }
   }
   state.time = now;
   return state;
+}
+
+// Sample each retained row once, even when several rows arrive between paints.
+// The 180 ms fan window smooths the live stroke only. Reusing that window for
+// the timer would extend the hold and make it depend on the drawing cadence.
+export function livePolarDecay(previous, history, rows, envelope, now) {
+  const version = history?.version;
+  const continuing = previous && previous.history === history && previous.state.time <= now;
+  let state = continuing ? previous.state : null;
+  if (state && version > previous.version && history?.length && history.rowAt) {
+    const start = decayStart(
+      history,
+      history.length - 1,
+      decayWindow(48),
+      Math.max(0, history.length - (version - previous.version))
+    );
+    for (let i = start; i < history.length; i++) {
+      const time = historyTimestampAt(history, i);
+      if (Number.isFinite(time))
+        state = polarDecay(state, aggregatePolarLevel([history.rowAt(i)]), time);
+    }
+  }
+  if (!state || state.time !== now)
+    state = polarDecay(state, aggregatePolarLevel(rows.slice(-1)), now);
+  const values = continuing ? previous.values : new Float64Array(envelope.length);
+  for (let i = 0; i < values.length; i++) values[i] = Math.max(state.values[i], envelope[i]);
+  return { state, history, version, values };
 }
 
 function plane(count) {
@@ -33,11 +75,10 @@ function plane(count) {
 
 function advance(plane, i, value, sign, time, now, rate) {
   const held = plane.values[i];
-  const elapsed = Math.max(0, now - Math.max(time, plane.until[i]));
-  const falling = held - sign * rate * elapsed;
+  const falling = sign * decayToward(sign * held, sign * value, plane.until[i], time, now, rate);
   if (held === null || sign * (value - falling) >= 0) {
     plane.values[i] = value;
-    plane.until[i] = now + PAUSE_MS;
+    plane.until[i] = now + DECAY_HOLD_MS;
   } else {
     plane.values[i] = falling;
   }
@@ -46,8 +87,7 @@ function advance(plane, i, value, sign, time, now, rate) {
 function releaseQuiet(side, i, time, now, rate) {
   const held = side.values[i];
   if (held == null) return;
-  const elapsed = Math.max(0, now - Math.max(time, side.until[i]));
-  const remaining = Math.abs(held) - rate * elapsed;
+  const remaining = decayToward(Math.abs(held), 0, side.until[i], time, now, rate);
   side.values[i] = remaining > 0 ? Math.sign(held) * remaining : null;
 }
 
@@ -79,7 +119,14 @@ export function stereoPeaks(previous, mode, choice, derived, now) {
       continue;
     }
     const raw = derived.values?.[i] ?? point.value;
-    const value = choice === "decay" ? point.value : raw;
+    // Keep off-screen values independent of the selected viewport. Perfect
+    // cancellation can be infinite, so cap Decay at the full instrument range.
+    const value =
+      choice !== "decay" || rate === UNIT_PER_MS
+        ? raw
+        : bipolar
+          ? Math.max(-96, Math.min(48, raw))
+          : Math.max(-60, raw);
     advance(state.a, i, value, -1, state.time, now, rate);
     if (bipolar) advance(state.b, i, value, 1, state.time, now, rate);
   }
@@ -90,9 +137,7 @@ export function stereoPeaks(previous, mode, choice, derived, now) {
 
 // Only the period in which an old peak can still reach the visible range is needed.
 function replay(entries, index, duration, step) {
-  const start = historyTimestampAt(entries, index) - duration;
-  let first = index;
-  while (first > 0 && historyTimestampAt(entries, first - 1) >= start) first--;
+  const first = decayStart(entries, index, duration);
   let state = null;
   for (let i = first; i <= index; i++) {
     const row = rowAt(entries, i);
@@ -102,28 +147,26 @@ function replay(entries, index, duration, step) {
 }
 
 export function polarDecayAt(entries, index) {
-  return replay(entries, index, PAUSE_MS + 48 / DB_PER_MS, (state, row, time) =>
+  return replay(entries, index, decayWindow(48), (state, row, time) =>
     polarDecay(state, aggregatePolarLevel([row]), time)
   );
 }
 
+function stereoWindow(mode) {
+  if (mode === STEREO_MAP_MODES.POSITION || mode === STEREO_MAP_MODES.CORRELATION)
+    return decayWindow(2, UNIT_PER_MS);
+  return decayWindow(mode === STEREO_MAP_MODES.MONO_LOSS_DB ? 60 : 144);
+}
+
 export function stereoDecayAt(entries, index, mode, range) {
-  const rate =
-    mode === STEREO_MAP_MODES.POSITION || mode === STEREO_MAP_MODES.CORRELATION
-      ? UNIT_PER_MS
-      : DB_PER_MS;
-  return replay(
-    entries,
-    index,
-    PAUSE_MS + (range.upperBound - range.lowerBound) / rate,
-    (state, row, time) =>
-      stereoPeaks(
-        state,
-        mode,
-        "decay",
-        row.derivedForMode ? row.derivedForMode(mode, range) : deriveStereoMapRow(mode, row, range),
-        time
-      )
+  return replay(entries, index, stereoWindow(mode), (state, row, time) =>
+    stereoPeaks(
+      state,
+      mode,
+      "decay",
+      row.derivedForMode ? row.derivedForMode(mode, range) : deriveStereoMapRow(mode, row, range),
+      time
+    )
   );
 }
 
@@ -142,12 +185,13 @@ export function liveStereoPeaks(previous, history, key, mode, choice, range, der
   if (continuing && previous.version === version && previous.derived === derived) return previous;
   let state = continuing ? previous.state : null;
   // The live measurement below already covers the latest row.
-  if (state && history?.rowAt && version > previous.version + 1) {
-    for (
-      let index = Math.max(0, history.length - (version - previous.version));
-      index < history.length - 1;
-      index++
-    ) {
+  if (state && history?.length && history.rowAt && version > previous.version + 1) {
+    const earliest = Math.max(0, history.length - (version - previous.version));
+    const first =
+      choice === "decay"
+        ? decayStart(history, history.length - 1, stereoWindow(mode), earliest)
+        : earliest;
+    for (let index = first; index < history.length - 1; index++) {
       const frame = history.rowAt(index);
       if (!frame) continue;
       const data = frame.derivedForMode
