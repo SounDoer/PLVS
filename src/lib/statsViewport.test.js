@@ -1,6 +1,13 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from "vitest";
-import { measureStatsViewport } from "./statsViewport.js";
+import {
+  measureStatsViewport,
+  publishStatsViewport,
+  scrollStatsFromDisplay,
+  getStatsViewport,
+  forgetStatsViewport,
+  statsViewportVersion,
+} from "./statsViewport.js";
 
 function listAt({ height, scrollTop }) {
   const list = document.createElement("div");
@@ -68,4 +75,55 @@ describe("Stats viewport", () => {
   it("ignores an unmeasurable list while the window is hidden", () => {
     expect(measureStatsViewport(listAt({ height: 0, scrollTop: 0 }))).toBeNull();
   });
+});
+
+it("preserves the shared offset through a full desktop list, resize and rounded scroll events", () => {
+  const list = document.createElement("div");
+  let height = 100;
+  let top = 0;
+  Object.defineProperties(list, {
+    clientHeight: { get: () => height },
+    scrollHeight: { value: 100 },
+    scrollTop: {
+      get: () => top,
+      set: (value) => {
+        top = Math.round(value);
+      },
+    },
+  });
+  const panel = "stats-a";
+  const refresh = () => publishStatsViewport(panel, list);
+  refresh();
+  scrollStatsFromDisplay(panel, 1000);
+  refresh();
+  expect(top).toBe(0);
+  expect(getStatsViewport(panel)).toMatchObject({ progress: 1000, extent: 1000 });
+  height = 71;
+  refresh();
+  expect(top).toBe(29);
+  scrollStatsFromDisplay(panel, 333);
+  expect(top).toBe(10);
+  const version = statsViewportVersion();
+  refresh();
+  expect(statsViewportVersion()).toBe(version);
+  expect(getStatsViewport(panel).progress).toBe(333);
+  top = 20;
+  refresh();
+  expect(getStatsViewport(panel).progress).toBe(690);
+  height = 100;
+  top = 0;
+  refresh();
+  expect(getStatsViewport(panel).progress).toBe(690);
+  height = 50;
+  refresh();
+  expect(top).toBe(35);
+  height = 0;
+  scrollStatsFromDisplay(panel, 1000);
+  expect(getStatsViewport(panel).progress).toBe(1000);
+  height = 50;
+  refresh();
+  expect(top).toBe(50);
+  forgetStatsViewport(panel, list);
+  scrollStatsFromDisplay(panel, 0);
+  expect(top).toBe(50);
 });

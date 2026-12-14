@@ -2,6 +2,7 @@ import { peakCheckpoint, subscribePeakChange } from "../lib/levelMeterPeak.js";
 import { useEffectEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   getStatsViewport,
+  scrollStatsFromDisplay,
   statsViewportVersion,
   subscribeStatsViewport,
 } from "../lib/statsViewport.js";
@@ -54,6 +55,7 @@ import {
   buildDeviceMeasure,
   buildDeviceState,
   buildDeviceStatsViewport,
+  statsScrollTarget,
   buildDeviceHeader,
   planDeviceAction,
 } from "./deviceLinkContent.js";
@@ -208,6 +210,7 @@ export function DeviceLinkBridge() {
   const layoutPanelsRef = useRef([]);
   /** @type {import("react").MutableRefObject<Map<number, { key: string, polarLayout: number }>>} */
   const vectorscopeLayoutsRef = useRef(new Map());
+  const statsTouchRef = useRef(new Map());
   const statsRostersRef = useRef(new Map());
   /** @type {import("react").MutableRefObject<Map<number, number | undefined>>} Each history panel's time axis, in display pixels. */
   const timeExtentsRef = useRef(new Map());
@@ -380,6 +383,7 @@ export function DeviceLinkBridge() {
         panel: id,
         metrics: statsRostersRef.current.get(id) ?? [],
         viewport: getStatsViewport(panelId),
+        statsTouch: statsTouchRef.current.get(id) ?? 0,
       });
       if (message) send(message);
     }
@@ -403,6 +407,7 @@ export function DeviceLinkBridge() {
     if (!live()) return;
     const now = latest.current;
     configRevisionRef.current += 1;
+    statsTouchRef.current.clear();
     const sizes = deviceInterfaceSize(now.interfaceSize);
     displayRef.current = displayWithAxes(
       displayWithInterfaceSize(helloDisplayRef.current, sizes),
@@ -895,6 +900,22 @@ export function DeviceLinkBridge() {
         linkEventRevisionRef.current++;
         connectedRef.current = false;
         connectedDisplayRef.current = null;
+      } else if (event.state === "statsScroll" && live()) {
+        const panelId = statsScrollTarget(
+          event,
+          activeConnectionRef.current,
+          configRevisionRef.current,
+          layoutPanelsRef.current,
+          statsRostersRef.current,
+          getStatsViewport
+        );
+        if (panelId == null || event.serial <= (statsTouchRef.current.get(event.panel) ?? 0))
+          return;
+        statsTouchRef.current.set(event.panel, event.serial);
+        const before = statsViewportVersion();
+        scrollStatsFromDisplay(panelId, event.progress);
+        // Changed viewports publish via the store subscription. An unchanged position still needs an echo.
+        if (before === statsViewportVersion()) sendStatsViewports();
       } else if (event.state === "action" && live()) {
         void runAction(event.action);
       } else if (

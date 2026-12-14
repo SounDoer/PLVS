@@ -31,6 +31,7 @@ pub mod kind {
   pub const SCREEN_POWER: u64 = 15;
   pub const FIRMWARE_UPDATE: u64 = 16;
   pub const FIRMWARE_UPDATE_RESULT: u64 = 17;
+  pub const STATS_SCROLL: u64 = 18;
 }
 
 /// Bytes of rows (and palette) per PanelRows message, within the 4 KB frame limit.

@@ -12,11 +12,7 @@ import { useLoudnessProfile } from "../../hooks/LoudnessProfileContext.jsx";
 import { loudnessProfileEvaluate } from "../../lib/loudnessProfileEvaluate.js";
 import { watchedMetricIds } from "../../lib/loudnessProfileCatalog.js";
 import { buildStatsValues } from "../../lib/statsCatalog.js";
-import {
-  forgetStatsViewport,
-  measureStatsViewport,
-  publishStatsViewport,
-} from "../../lib/statsViewport.js";
+import { forgetStatsViewport, publishStatsViewport } from "../../lib/statsViewport.js";
 import {
   loudnessLabelClass,
   loudnessStatusValueClass,
@@ -207,8 +203,7 @@ export function StatsPanel() {
     const publish = () => {
       frame = 0;
       if (list.clientWidth > 0) setMode(measureLabelMode(list));
-      const viewport = measureStatsViewport(list);
-      if (viewport) publishStatsViewport(panelId, list, viewport);
+      publishStatsViewport(panelId, list);
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(publish);
@@ -228,7 +223,12 @@ export function StatsPanel() {
       cancelAnimationFrame(frame);
       forgetStatsViewport(panelId, list);
     };
-  }, [panelId, panelVisible, rowOrder, mode]);
+  }, [panelId, panelVisible, rowOrder]);
+  useLayoutEffect(() => {
+    if (listRef.current && panelId && panelVisible !== false) {
+      publishStatsViewport(panelId, listRef.current);
+    }
+  }, [mode, panelId, panelVisible]);
 
   const values = displayAudio ? buildStatsValues(displayAudio) : {};
   const statuses = loudnessProfileEvaluate(loudnessProfileDocument, {

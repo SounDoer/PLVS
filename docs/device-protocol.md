@@ -96,6 +96,7 @@ one another on their way to the link.
 | 15   | ScreenPower          | PLVS → display | Turns the backlight on or off on the current connection                              |
 | 16   | FirmwareUpdate       | PLVS → display | One operation of a user-confirmed application update                                 |
 | 17   | FirmwareUpdateResult | display → PLVS | Acknowledges a firmware operation on the current connection                          |
+| 18   | StatsScroll          | display → PLVS | Requests a relative position for one Stats panel                                     |
 
 The display shows Disconnected after 1 s without a valid message and starts sending Hello again.
 PLVS treats the display as disconnected after 3 s without one, or at once on a port error, and
@@ -226,8 +227,20 @@ Stats controls: `metrics`, the visible stat ids in display order, `columns`, a c
 or `null` for automatic, and optional `watched`, the displayed stat ids with rules in the
 active Loudness Profile. Labels, units and decimals come from the stat table, which the display
 embeds.
-The Stats PanelData viewport carries the desktop's scroll progress. Current firmware maps it to
-its own visible row count; legacy firmware also reads the desktop's first row, count and extent.
+Stats PanelData carries `statsViewport: [configRevision, firstRow, rowCount, progress, extent]`.
+Each screen maps the shared progress (0–1000) onto its own overflow. Even if the desktop shows
+every row (extent 1000), retain progress so the display can still reach the last metric and the
+desktop can restore the same position after resizing. The other row fields describe the desktop
+for older displays.
+
+The optional unsigned `statsTouch` field in the same map enables touch scrolling. It starts at
+zero and echoes the last accepted StatsScroll serial for that panel and Config. Without the field
+the display only follows the desktop. StatsScroll uses unsigned keys 0 (Config revision), 1 (panel
+id), 2 (progress, 0–1000) and 3 (increasing nonzero 32-bit serial). Accept only a current
+connection, revision and Stats panel with matching metric order. A repeated serial must not move
+the desktop again. A display can update immediately and ignore older echoes while waiting for
+its serial. Retry a lost request with the same serial and resume following desktop updates after
+a bounded timeout. No Header action or ActionResult is involved.
 
 Loudness controls:
 

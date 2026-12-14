@@ -82,7 +82,7 @@ export function sendDeviceLink(message) {
 
 /**
  * Link events: `{ state: "searching" | "opened" | "connected" | "incompatible" |
- * "disconnected" | "deviceStatus" | "action", ... }`. `searching` carries a `code`: `noDisplay`,
+ * "disconnected" | "deviceStatus" | "statsScroll" | "action", ... }`. `searching` carries a `code`: `noDisplay`,
  * `notFound`, `several`, `inUse`, `openFailed` or `listFailed`; `incompatible` carries `update`,
  * `"device"` or `"host"`.
  * @param {(event: any) => void} handler

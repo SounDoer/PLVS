@@ -371,6 +371,24 @@ fn only_a_successful_save_promotes_the_trial_to_normal_reconnects() {
 }
 
 #[test]
+fn stats_scroll_requires_a_current_connection_and_bounded_progress() {
+  let mut rig = Rig::connected(vec![]);
+  let scroll = |p| int_map(vec![(0, int(8)), (1, int(2)), (2, int(p)), (3, int(9))]);
+  let current = rig.conn;
+  rig.conn = None;
+  rig.say(kind::STATS_SCROLL, scroll(500));
+  rig.conn = current;
+  rig.say(kind::STATS_SCROLL, scroll(1001));
+  rig.say(kind::STATS_SCROLL, scroll(1000));
+  rig.tick();
+  assert!(matches!(
+    rig.events().as_slice(),
+    [LinkEvent::StatsScroll { connection_id, revision: 8, panel: 2, progress: 1000, serial: 9 }]
+      if Some(*connection_id) == current
+  ));
+}
+
+#[test]
 fn a_pending_trial_cannot_send_display_actions() {
   let mut rig = Rig::new();
   let trial = Arc::new(Trial::new("switch-1".into()));
@@ -380,6 +398,10 @@ fn a_pending_trial_cannot_send_display_actions() {
   rig.events();
   let action = || int_map(vec![(0, int(9)), (1, int(1))]);
   rig.say(kind::ACTION, action());
+  rig.say(
+    kind::STATS_SCROLL,
+    int_map(vec![(0, int(8)), (1, int(2)), (2, int(500)), (3, int(1))]),
+  );
   rig.tick();
   assert!(rig.events().is_empty());
 

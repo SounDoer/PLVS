@@ -195,6 +195,13 @@ pub enum LinkEvent {
     connection_id: u64,
     status: message::DeviceStatus,
   },
+  StatsScroll {
+    connection_id: u64,
+    revision: u32,
+    panel: u32,
+    progress: u32,
+    serial: u32,
+  },
   Action {
     action: message::Action,
   },
@@ -867,14 +874,29 @@ impl Session {
           status,
         });
       }
-      kind::ACTION
+      kind::ACTION | kind::STATS_SCROLL
         if !self.firmware_paused
           && self
             .trial
             .as_ref()
             .is_none_or(|trial| trial.accepts_actions()) =>
       {
-        if let Some(action) = message::parse_action(&envelope.body) {
+        if envelope.kind == kind::STATS_SCROLL {
+          let read = |key| u32::try_from(message::uint(message::field(&envelope.body, key))?).ok();
+          if let (Some(revision), Some(panel), Some(progress), Some(serial)) =
+            (read(0), read(1), read(2), read(3))
+          {
+            if panel != 0 && progress <= 1000 && serial != 0 {
+              sink.emit(LinkEvent::StatsScroll {
+                connection_id: conn,
+                revision,
+                panel,
+                progress,
+                serial,
+              });
+            }
+          }
+        } else if let Some(action) = message::parse_action(&envelope.body) {
           sink.emit(LinkEvent::Action { action });
         }
       }

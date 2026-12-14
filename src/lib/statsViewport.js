@@ -1,6 +1,6 @@
 /** @typedef {{ ids: string[], first: number, count: number, progress: number, extent: number }} StatsViewport */
 
-/** @type {Map<string, { owner: HTMLElement, viewport: StatsViewport, key: string }>} */
+/** @type {Map<string, { owner: HTMLElement, viewport: StatsViewport, key: string, range: number, top: number }>} */
 const viewports = new Map();
 const listeners = new Set();
 let version = 0;
@@ -39,12 +39,46 @@ export function measureStatsViewport(list) {
   };
 }
 
-/** @param {string} panelId @param {HTMLElement} owner @param {StatsViewport} viewport */
-export function publishStatsViewport(panelId, owner, viewport) {
-  const key = JSON.stringify(viewport);
+/**
+ * The shared position survives a zero scroll range. Read back the actual pixel offset after
+ * writing it so a rounded browser scroll event cannot echo a different position to the display.
+ * @param {string} panelId
+ * @param {HTMLElement} owner
+ * @param {number} [requested]
+ */
+export function publishStatsViewport(panelId, owner, requested) {
   const previous = viewports.get(panelId);
+  if (owner.clientHeight <= 0) {
+    // A minimized Workbench may have no measurable layout. Keep the last row metadata
+    // and force a fresh pixel projection when the same list becomes measurable again.
+    if (requested !== undefined && previous?.owner === owner) {
+      saveViewport(panelId, owner, { ...previous.viewport, progress: requested }, -1);
+    }
+    return;
+  }
+  const range = Math.max(0, owner.scrollHeight - owner.clientHeight);
+  let progress = requested;
+  if (
+    progress === undefined &&
+    previous?.owner === owner &&
+    (previous.range !== range || previous.top === owner.scrollTop || !range)
+  ) {
+    progress = previous.viewport.progress;
+  }
+  if (progress !== undefined && range && (requested !== undefined || previous?.range !== range)) {
+    owner.scrollTop = (range * progress) / 1000;
+  }
+  const viewport = measureStatsViewport(owner);
+  if (!viewport) return;
+  if (progress !== undefined) viewport.progress = progress;
+  saveViewport(panelId, owner, viewport, range);
+}
+
+function saveViewport(panelId, owner, viewport, range) {
+  const previous = viewports.get(panelId);
+  const key = JSON.stringify(viewport);
+  viewports.set(panelId, { owner, viewport, key, range, top: owner.scrollTop });
   if (previous?.owner === owner && previous.key === key) return;
-  viewports.set(panelId, { owner, viewport, key });
   version++;
   listeners.forEach((listener) => listener());
 }
@@ -67,4 +101,10 @@ export function statsViewportVersion() {
 export function subscribeStatsViewport(listener) {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+/** Apply a validated display gesture to the mounted list only. */
+export function scrollStatsFromDisplay(panelId, progress) {
+  const entry = viewports.get(panelId);
+  if (entry) publishStatsViewport(panelId, entry.owner, progress);
 }

@@ -14,6 +14,7 @@ import {
   buildDeviceMeasure,
   buildDeviceState,
   buildDeviceStatsViewport,
+  statsScrollTarget,
 } from "./deviceLinkContent.js";
 import {
   buildDeviceSpatialScope,
@@ -285,4 +286,18 @@ describe("the messages handed to Rust", () => {
     const lines = built.map((message) => JSON.stringify(message));
     await expect(`[\n${lines.join(",\n")}\n]\n`).toMatchFileSnapshot(FIXTURE);
   });
+});
+
+it("routes a touch only to the same connection, revision and ordered Stats panel", () => {
+  const event = { connectionId: 71, revision: 9, panel: 2 };
+  const panels = [{ id: 2, moduleId: "stats", panelId: "stats-b" }];
+  const target = (changes, metrics = [1, 2]) =>
+    statsScrollTarget({ ...event, ...changes }, 71, 9, panels, new Map([[2, metrics]]), () => ({
+      ids: ["momentary", "shortTerm"],
+    }));
+  expect(target({})).toBe("stats-b");
+  expect(target({ revision: 8 })).toBeNull();
+  expect(target({ connectionId: 70 })).toBeNull();
+  expect(target({ panel: 1 })).toBeNull();
+  expect(target({}, [2, 1])).toBeNull();
 });

@@ -189,13 +189,33 @@ export function statsDeviceControls(panelControls, profileDocument = null) {
   };
 }
 
+function matchesStatsOrder(metrics, viewport) {
+  return (
+    viewport &&
+    metrics.length === viewport.ids.length &&
+    metrics.every((id, index) => id === STAT_IDS[viewport.ids[index]])
+  );
+}
+
+export function statsScrollTarget(event, connectionId, revision, panels, rosters, getViewport) {
+  if (event.connectionId !== connectionId || event.revision !== revision) return null;
+  const panel = panels.find(({ id, moduleId }) => id === event.panel && moduleId === "stats");
+  const metrics = rosters.get(event.panel);
+  return panel && metrics?.length && matchesStatsOrder(metrics, getViewport(panel.panelId))
+    ? panel.panelId
+    : null;
+}
+
 /** The scroll progress belongs to the Config's metric order. Older firmware still uses the row window. */
-export function buildDeviceStatsViewport({ generation, revision, panel, metrics, viewport }) {
-  if (
-    !viewport ||
-    metrics.length !== viewport.ids.length ||
-    metrics.some((id, index) => id !== STAT_IDS[viewport.ids[index]])
-  ) {
+export function buildDeviceStatsViewport({
+  generation,
+  revision,
+  panel,
+  metrics,
+  viewport,
+  statsTouch = 0,
+}) {
+  if (!matchesStatsOrder(metrics, viewport)) {
     return null;
   }
   const { first, count, progress, extent } = viewport;
@@ -203,7 +223,7 @@ export function buildDeviceStatsViewport({ generation, revision, panel, metrics,
     type: "panelData",
     generation,
     panel,
-    data: { statsViewport: [revision, first, count, progress, extent] },
+    data: { statsViewport: [revision, first, count, progress, extent], statsTouch },
     curves: {},
   };
 }

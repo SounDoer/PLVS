@@ -655,9 +655,12 @@ The visible frequency range stays the same.
 With current display firmware, **Stats** follows the Workbench's selected metrics and order. The
 display fits as many rows as it can in its own panel, even when the desktop panel is too small.
 When the display has more rows than it can show, its position indicator reflects that overflow.
-Scroll Stats on the desktop to move through the list on both screens. At the desktop's bottom
-scroll position, the display shows the last selected metric. If only the display overflows, grow
-the panel or select fewer metrics. Each screen abbreviates metric names and then hides units as it
+Scroll Stats on the desktop or swipe up or down anywhere in the list on a display that supports
+Stats touch scrolling. Both screens share the same relative position. Scroll to the bottom on
+either screen to see the last metric on both. If the desktop already shows all metrics, it
+remembers the position for when the panel gets smaller. On older displays without touch scrolling,
+enlarge the panel or select fewer metrics if only the display overflows.
+Each screen abbreviates metric names and then hides units as it
 runs out of room.
 Stats brightens labels for metrics watched by the Workbench's Loudness Profile and shows speech
 activity in the dot after **Dialogue Coverage**. Stats uses the same rules as the desktop to show
