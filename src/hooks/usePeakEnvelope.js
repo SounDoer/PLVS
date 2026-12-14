@@ -1,5 +1,4 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { decayStart, decayWindow } from "../math/peakDecay.js";
 import {
   createPeakEnvelope,
   registerPeakEnvelope,
@@ -74,7 +73,8 @@ export function usePeakEnvelope({
         const missed = prior?.history === history ? version - prior.version : 0;
         if (end >= 0 && missed > 1) {
           const latest = history.timestampAt(end);
-          const first = decayStart(history, end, decayWindow(160), Math.max(0, end + 1 - missed));
+          // The ring is already bounded. Earlier peaks can suppress later timer restarts.
+          const first = Math.max(0, end + 1 - missed);
           // The latest frame is applied below with the current bar input.
           for (let index = first; index < end; index++) {
             const row = history.rowAt(index);

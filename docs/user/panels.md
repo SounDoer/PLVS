@@ -222,7 +222,8 @@ as **L / R**, or as **M / S**; set **Max Hold** to **Off**, **Decay** or **Hold*
 smoothing, and speed. Hover to read frequency, current level and musical note. When a historical
 fill is available, **Decay** follows its moving edge and **Max Hold** reports the held level.
 Paired channels share one line, with each value in its curve colour. Snapshot and File
-reconstruct Decay and Hold up to the selected time. Decay keeps each band's peak for
+reconstruct Decay and Hold up to the selected time. Scrubbing preserves the original
+Decay timer, even when an earlier peak has already fallen out of view. Decay keeps each band's peak for
 one second, then accelerates smoothly toward 18 dB/s until it meets the current curve.
 
 **Peak Markers** shows the frequencies of prominent peaks on the current curve. You can
@@ -302,6 +303,7 @@ fresh interval when selected.
 The fill starts at zero in each band. Hover to see the current value and, when enabled,
 **Decay** for the moving edge or **Max Hold** for the held extremes. Each value follows its
 own colour on the chart. A dash means that direction has no recorded value.
+Snapshot restores each band’s Decay timer at the selected time.
 
 - **Position** tracks left and right separately. Moving between R 40% and R 80% fills from
   centre to R 80%. Reaching L 40% later adds a fill on the left.

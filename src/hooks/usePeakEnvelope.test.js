@@ -176,3 +176,21 @@ it("changes the release rate during Snapshot without sampling history", () => {
   rerender({ ...quiet, release: "fast" });
   expect(result.current.levels[0]).toMatchObject({ bar: -32, held: -2 });
 });
+
+it("replays all retained Live peaks on resume without cutting through a timer sequence", () => {
+  vi.useFakeTimers();
+  const intake = new FrameIntake({ live: true });
+  const push = (timestampMs, peak) => {
+    const frame = { timestampMs, peakDb: [peak] };
+    intake.pushFrame(frame, 10, 48000, false, 10);
+    return { ...base, min: -100, history: intake.livePeakFrames, values: frame.peakDb };
+  };
+  const start = push(0, -90);
+  const { result, rerender } = renderHook(usePeakEnvelope, { initialProps: start });
+  rerender({ ...start, frozen: true });
+  let end;
+  for (let i = 0; i <= 270; i++) end = push((i + 1) * 40, i % 20 ? -90 : -10 - i / 10);
+  act(() => vi.advanceTimersByTime(10840));
+  rerender(end);
+  expect(result.current.levels[0].captured).toBe(-34);
+});

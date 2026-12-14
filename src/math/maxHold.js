@@ -9,8 +9,8 @@ import {
   UNIT_PER_MS,
   DECAY_HOLD_MS,
   decayToward,
-  decayWindow,
-  decayStart,
+  copyDecayPlane,
+  canResumeDecay,
 } from "./peakDecay.js";
 
 export function polarDecay(previous, envelope, now) {
@@ -92,7 +92,7 @@ function releaseQuiet(side, i, time, now, rate) {
 
 export function stereoPeaks(previous, mode, choice, derived, now) {
   if (choice === "off" || !derived) return null;
-  const count = derived.points.length;
+  const count = derived.points?.length ?? derived.values.length;
   const bipolar = mode !== STEREO_MAP_MODES.MONO_LOSS_DB;
   const rate =
     choice === "hold"
@@ -109,8 +109,11 @@ export function stereoPeaks(previous, mode, choice, derived, now) {
       ? previous
       : { mode, choice, count, time: now, a: plane(count), b: bipolar ? plane(count) : null };
   for (let i = 0; i < count; i++) {
-    const point = derived.points[i];
-    if (point?.opacity !== 1 || point.state === "invalid") {
+    const point = derived.points?.[i];
+    // Packed history supplies only opaque, valid values. Null means quiet.
+    if (
+      derived.points ? point?.opacity !== 1 || point.state === "invalid" : derived.values[i] == null
+    ) {
       if (choice === "decay") {
         releaseQuiet(state.a, i, state.time, now, rate);
         if (bipolar) releaseQuiet(state.b, i, state.time, now, rate);
@@ -134,15 +137,11 @@ export function stereoPeaks(previous, mode, choice, derived, now) {
   return state;
 }
 
-// Only the period in which an old peak can still reach the visible range is needed.
-function replay(entries, index, duration, step) {
-  const first = decayStart(entries, index, duration);
-  let state = null;
-  for (let i = first; i <= index; i++) {
-    const row = rowAt(entries, i);
-    if (row) state = step(state, row, historyTimestampAt(entries, i));
-  }
-  return state?.values ?? null;
+export function copyStereoDecay(state) {
+  if (!state) return null;
+  const a = copyDecayPlane(state.a);
+  const b = copyDecayPlane(state.b);
+  return { ...state, a, b, values: b ? { minimum: a.values, maximum: b.values } : a.values };
 }
 
 // A peak below the display floor can still have suppressed a later transient.
@@ -164,22 +163,18 @@ export function polarDecayAt(entries, index) {
   return polarStateAt(entries, index)?.values ?? null;
 }
 
-function stereoWindow(mode) {
-  if (mode === STEREO_MAP_MODES.POSITION || mode === STEREO_MAP_MODES.CORRELATION)
-    return decayWindow(2, UNIT_PER_MS);
-  return decayWindow(mode === STEREO_MAP_MODES.MONO_LOSS_DB ? 60 : 144);
-}
-
 export function stereoDecayAt(entries, index, mode, range) {
-  return replay(entries, index, stereoWindow(mode), (state, row, time) =>
-    stereoPeaks(
-      state,
-      mode,
-      "decay",
-      row.derivedForMode ? row.derivedForMode(mode, range) : deriveStereoMapRow(mode, row, range),
-      time
-    )
-  );
+  if (entries?.decayStateAt) return entries.decayStateAt(index, mode)?.values ?? null;
+  let state = null;
+  for (let i = 0; i <= index; i++) {
+    const row = rowAt(entries, i);
+    if (!row) continue;
+    const data = row.derivedForMode
+      ? row.derivedForMode(mode, range)
+      : deriveStereoMapRow(mode, row, range);
+    if (data) state = stereoPeaks(state, mode, "decay", data, historyTimestampAt(entries, i));
+  }
+  return state?.values ?? null;
 }
 
 // Each panel owns its start/reset boundary. Consume retained measurements missed between
@@ -195,14 +190,17 @@ export function liveStereoPeaks(previous, history, key, mode, choice, range, der
     previous.state.choice === choice;
   const version = history?.version ?? 0;
   if (continuing && previous.version === version && previous.derived === derived) return previous;
+  const time = history?.timestampAt?.(history.length - 1);
+  const timestamp = Number.isFinite(time) ? time : now;
   let state = continuing ? previous.state : null;
   // A quieter live frame can arrive after the newest retained checkpoint.
   if (state && history?.length && history.rowAt && version > previous.version) {
-    const earliest = Math.max(0, history.length - (version - previous.version));
-    const first =
-      choice === "decay"
-        ? decayStart(history, history.length - 1, stereoWindow(mode), earliest)
-        : earliest;
+    const missed = version - previous.version;
+    let first = Math.max(0, history.length - missed);
+    if (choice === "decay" && canResumeDecay(missed, history, timestamp - state.time)) {
+      state = history.decayStateAt(history.length - 1, mode);
+      first = history.length;
+    }
     for (let index = first; index < history.length; index++) {
       const frame = history.rowAt(index);
       if (!frame) continue;
@@ -212,7 +210,6 @@ export function liveStereoPeaks(previous, history, key, mode, choice, range, der
       if (data) state = stereoPeaks(state, mode, choice, data, frame.timestampMs);
     }
   }
-  const time = history?.timestampAt?.(history.length - 1);
-  state = stereoPeaks(state, mode, choice, derived, Number.isFinite(time) ? time : now);
+  state = stereoPeaks(state, mode, choice, derived, timestamp);
   return { history, epoch: history?.epoch, key, version, derived, state };
 }

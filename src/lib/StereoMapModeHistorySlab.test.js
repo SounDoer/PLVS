@@ -1,3 +1,4 @@
+import { stereoDecayAt, liveStereoPeaks } from "../math/maxHold.js";
 import { describe, expect, it } from "vitest";
 import { StereoMapModeHistorySlab } from "./StereoMapModeHistorySlab.js";
 
@@ -133,4 +134,38 @@ describe("StereoMapModeHistorySlab", () => {
     expect(held.values.correlation.minimum[0]).toBeCloseTo(-0.5, 3);
     expect(frozen.storageStats()).toMatchObject({ retainedRows: 2, copiedTailRows: 2 });
   });
+});
+
+it("keeps directional timers across a frozen chunk boundary without reviving a removed mode", () => {
+  const mode = "correlation",
+    range = { lowerBound: -1, upperBound: 1 };
+  const history = new StereoMapModeHistorySlab(3, [mode]);
+  const push = (i) =>
+    append(history, i * 40, { pl: [1, 1], pr: [1, 1], c: i === 1022 ? [-1, 1] : [0, 0] });
+  const read = (prev) =>
+    liveStereoPeaks(
+      prev,
+      history,
+      "key",
+      mode,
+      "decay",
+      range,
+      history.rowAt(history.length - 1).derivedForMode(mode, range),
+      0
+    );
+  push(0);
+  const first = read(null);
+  for (let i = 1; i <= 1025; i++) push(i);
+  const frozen = history.freeze();
+  expect(read(first).state.values.minimum[0]).toBeCloseTo(-1, 3);
+  expect(read(null).state.values.minimum[0]).toBeCloseTo(0, 3);
+  history.setRetainedModes([]);
+  history.setRetainedModes([mode]);
+  push(1026);
+  expect(stereoDecayAt(history, 2, mode, range).minimum[0]).toBeCloseTo(0, 3);
+  for (const index of [2, 0, 1]) {
+    const replay = stereoDecayAt(frozen, index, mode, range);
+    expect(replay.minimum[0]).toBeCloseTo(-1, 3);
+    expect(replay.maximum[1]).toBeCloseTo(1, 3);
+  }
 });

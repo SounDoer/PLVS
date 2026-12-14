@@ -1,4 +1,4 @@
-import { historyTimestampAt } from "../lib/historyTimestamps.js";
+import { VISUAL_HISTORY_CHUNK_ROWS } from "../lib/historyChunkConfig.js";
 
 export const DECAY_HOLD_MS = 1000;
 const DRAG_MS = 500;
@@ -40,10 +40,17 @@ export function decayWindow(span, rate = DB_PER_MS) {
   return DECAY_HOLD_MS + DELAY_MS + span / rate;
 }
 
-// Walk back from the selected row so even a long pause in a full ring only
-// visits rows that can still contribute. Never cross a panel's reset boundary.
-export function decayStart(history, index, duration, earliest = 0) {
-  const cutoff = historyTimestampAt(history, index) - duration;
-  while (index > earliest && historyTimestampAt(history, index - 1) >= cutoff) index--;
-  return index;
+// Resume a long gap from the measured history only after a complete chunk
+// of new samples. Short gaps keep the panel's own reset and timer state.
+export function canResumeDecay(missed, history, elapsedMs) {
+  return (
+    missed > VISUAL_HISTORY_CHUNK_ROWS &&
+    elapsedMs > decayWindow(200) &&
+    history?.length &&
+    typeof history.decayStateAt === "function"
+  );
+}
+
+export function copyDecayPlane(plane) {
+  return plane ? { values: plane.values.slice(), until: plane.until.slice() } : null;
 }

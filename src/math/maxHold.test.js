@@ -189,3 +189,31 @@ it("bounds Live catch-up after a long Snapshot and still records a recent transi
   expect(reads).toBeLessThanOrEqual(VISUAL_HISTORY_CHUNK_ROWS);
   expect(Math.max(...live.values)).toBeGreaterThan(1);
 });
+
+it("keeps the initial Mono Loss timer when a later transient was suppressed", () => {
+  const rows = Array.from({ length: 119 }, (_, i) => ({
+    timestampMs: i * 40,
+    derivedForMode: () => row(i === 0 ? -60 : i === 60 ? -36 : 0),
+  }));
+  const history = {
+    version: 1,
+    length: 1,
+    rowAt: (i) => rows[i],
+    timestampAt: (i) => rows[i].timestampMs,
+  };
+  const read = (prev) =>
+    liveStereoPeaks(
+      prev,
+      history,
+      "key",
+      "monoLossDb",
+      "decay",
+      {},
+      rows[history.length - 1].derivedForMode(),
+      0
+    );
+  const first = read(null);
+  history.length = history.version = rows.length;
+  expect(stereoDecayAt(rows, 118, "monoLossDb", {})[0]).toBe(0);
+  expect(read(first).state.values[0]).toBe(0);
+});

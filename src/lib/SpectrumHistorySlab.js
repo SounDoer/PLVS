@@ -1,3 +1,4 @@
+import { copySpectrumDecay, stepSpectrumDecay } from "../math/spectrumDecay.js";
 import { VISUAL_HISTORY_CHUNK_ROWS } from "./historyChunkConfig.js";
 import {
   ChunkedHistorySlab,
@@ -83,6 +84,7 @@ function chunkSchema(bands, bandCount) {
       rowCapacity: chunk.rowCapacity,
       rowCount: chunk.rowCount,
       sealed: true,
+      decayStart: chunk.decayStart,
       maxInternalTimestampDeltaMs: chunk.maxInternalTimestampDeltaMs,
       bands: chunk.bands,
       timestamps: chunk.timestamps.slice(0, chunk.rowCount),
@@ -302,6 +304,28 @@ function timestampGapBoundariesInChunks(
   return { boundaries: out, stats };
 }
 
+function stepPackedSpectrum(state, chunk, row) {
+  const count = chunk.bands.length,
+    offset = row * count;
+  const primary = chunk.dbA.subarray(offset, offset + count);
+  const secondary = chunk.hasB?.[row] ? chunk.dbB.subarray(offset, offset + count) : null;
+  stepSpectrumDecay(
+    state,
+    primary,
+    secondary,
+    Number.isFinite(chunk.timestamps[row]) ? chunk.timestamps[row] : 0,
+    true
+  );
+}
+
+function decayStateAt(slab, index) {
+  const found = slab.chunkAt(index);
+  if (!found) return null;
+  const state = copySpectrumDecay(found.chunk.decayStart);
+  for (let i = 0; i <= found.row; i++) stepPackedSpectrum(state, found.chunk, i);
+  return state;
+}
+
 export class SpectrumHistorySlab extends ChunkedHistorySlab {
   /**
    * @param {number} capacity
@@ -311,6 +335,7 @@ export class SpectrumHistorySlab extends ChunkedHistorySlab {
     super(capacity, chunkSchema(grid, grid.length));
     this._bands = grid;
     this._bandCount = grid.length;
+    this._decay = copySpectrumDecay(null);
     this._hasSecondary = false;
     this._lastGapQueryStats = emptyGapQueryStats();
   }
@@ -391,6 +416,8 @@ export class SpectrumHistorySlab extends ChunkedHistorySlab {
         chunk.hasB[row] = 1;
         this._hasSecondary = true;
       }
+      if (row === 0) chunk.decayStart = copySpectrumDecay(this._decay);
+      stepPackedSpectrum(this._decay, chunk, row);
     });
   }
 
@@ -406,6 +433,10 @@ export class SpectrumHistorySlab extends ChunkedHistorySlab {
   /**
    * @param {number} index
    */
+  decayStateAt(index) {
+    return decayStateAt(this, index);
+  }
+
   rowAt(index) {
     return this.at(index);
   }
@@ -444,6 +475,7 @@ export class SpectrumHistorySlab extends ChunkedHistorySlab {
 
   clear() {
     super.clear();
+    this._decay = copySpectrumDecay(null);
     this._hasSecondary = false;
     this._lastGapQueryStats = emptyGapQueryStats();
   }
@@ -491,6 +523,10 @@ export class FrozenSpectrumHistory extends FrozenChunkedHistory {
   /**
    * @param {number} index
    */
+  decayStateAt(index) {
+    return decayStateAt(this, index);
+  }
+
   rowAt(index) {
     const found = this.chunkAt(index);
     if (!found) return undefined;
