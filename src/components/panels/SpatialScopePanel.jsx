@@ -10,9 +10,7 @@ import {
 } from "../../workspace/AudioDataContext.jsx";
 import { getPeakMeterChannelLabels } from "../../math/peakMeterChannelLabels.js";
 import {
-  SPATIAL_BAND_HALF_WIDTH,
   SPATIAL_BAND_POSITIONS,
-  SPATIAL_PLOT_RADIUS as PLOT_RADIUS,
   spatialBandWidth,
   spatialScopeBandRow,
   spatialScopeLabels,
@@ -21,16 +19,16 @@ import {
 import { SnapshotEmptyState } from "./SnapshotEmptyState.jsx";
 import { SPATIAL_BAND_COUNT } from "../../lib/WaveformVisualHistorySlab.js";
 
-function bandProfile(bands, channelIndex) {
+function bandProfile(bands, channelIndex, plotRadius, bandHalfWidth) {
   const shapes = [];
   let edge = [];
   let previous = 0;
   for (let i = 0; i <= SPATIAL_BAND_COUNT; i++) {
-    const x = i === SPATIAL_BAND_COUNT ? PLOT_RADIUS : SPATIAL_BAND_POSITIONS[i] * PLOT_RADIUS;
+    const x = i === SPATIAL_BAND_COUNT ? plotRadius : SPATIAL_BAND_POSITIONS[i] * plotRadius;
     const width =
       i === SPATIAL_BAND_COUNT
         ? 0
-        : spatialBandWidth(bands[channelIndex * SPATIAL_BAND_COUNT + i]) * SPATIAL_BAND_HALF_WIDTH;
+        : spatialBandWidth(bands[channelIndex * SPATIAL_BAND_COUNT + i]) * bandHalfWidth;
     if (width > 0) {
       if (!edge.length) edge.push([previous, 0]);
       edge.push([x, width]);
@@ -69,31 +67,50 @@ function SpatialPlot({
   const source = bands instanceof Uint8Array ? bands.buffer : bands;
   const offset = bands?.byteOffset ?? 0;
   const count = bands?.length ?? 0;
+  const { centre, plotRadius, bandHalfWidth } = scene;
   const profiles = useMemo(() => {
     if (!count) return [];
     const row = Array.isArray(source) ? source : new Uint8Array(source, offset, count);
-    return Array.from({ length: count / SPATIAL_BAND_COUNT }, (_, ch) => bandProfile(row, ch));
-  }, [source, offset, count]);
+    return Array.from({ length: count / SPATIAL_BAND_COUNT }, (_, ch) =>
+      bandProfile(row, ch, plotRadius, bandHalfWidth)
+    );
+  }, [source, offset, count, plotRadius, bandHalfWidth]);
   const mainColor = snapshot ? "var(--ui-spectrum-primary-snap)" : "var(--primary)";
   const upperColor = snapshot ? "var(--ui-spectrum-secondary-snap)" : roles["core.secondaryData"];
-  const { centre } = scene;
   const labelSvg = useRef(null);
-  const [labelMetrics, setLabelMetrics] = useState({ size: 320, font: 12 });
+  const fontProbe = useRef(null);
+  const [labelMetrics, setLabelMetrics] = useState(null);
+  const names = JSON.stringify(channelLabels);
   useLayoutEffect(() => {
     const svg = labelSvg.current;
-    if (!svg || typeof ResizeObserver !== "function") return;
-    const measure = () =>
+    const probe = fontProbe.current;
+    if (!svg || !probe || typeof ResizeObserver !== "function") return;
+    const measure = () => {
+      const font = parseFloat(getComputedStyle(svg).fontSize);
       setLabelMetrics({
-        size: svg.getBoundingClientRect().width || 320,
-        font: parseFloat(getComputedStyle(svg).fontSize) || 12,
+        size: svg.getBoundingClientRect().width,
+        font,
+        height: font,
+        widths: Array.from(probe.children, (el) => Math.ceil(el.getBoundingClientRect().width)),
       });
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(svg);
+    for (const el of probe.children) observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [names]);
   const labels = showAxes
-    ? spatialScopeLabels(scene, channelLabels, (100 * labelMetrics.font) / labelMetrics.size)
+    ? spatialScopeLabels(
+        scene,
+        channelLabels,
+        labelMetrics ?? {
+          size: 320,
+          font: 12,
+          height: 12,
+          widths: channelLabels.map((name) => name.length * 12 * 0.65),
+        }
+      )
     : [];
 
   return (
@@ -208,7 +225,7 @@ function SpatialPlot({
                       <path
                         key={ch.channelIndex}
                         d={path}
-                        transform={`translate(${centre[0]} ${centre[1]}) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI}) scale(${length / PLOT_RADIUS} 1)`}
+                        transform={`translate(${centre[0]} ${centre[1]}) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI}) scale(${length / plotRadius} 1)`}
                         fill={ink}
                         fillOpacity={SPECTRUM_FILL_TOP}
                         stroke="none"
@@ -251,6 +268,20 @@ function SpatialPlot({
           );
         })}
       </svg>
+      {/* Measure even suppressed names so a font swap can restore the entire group. */}
+      <span
+        ref={fontProbe}
+        aria-hidden
+        className="pointer-events-none invisible absolute inset-0 overflow-hidden text-[length:var(--ui-fs-axis)]"
+      >
+        {channelLabels.map((name, index) => (
+          <span
+            key={index}
+            data-glyph={name}
+            className="block h-[1em] w-max whitespace-nowrap before:content-[attr(data-glyph)]"
+          />
+        ))}
+      </span>
       <svg
         ref={labelSvg}
         className="pointer-events-none absolute inset-0 size-full select-none text-[length:var(--ui-fs-axis)]"
@@ -313,6 +344,7 @@ export function SpatialScopePanel() {
       : labels;
   const layered = panelControls?.spatialScopeView !== "spatial";
   const scene = spatialScopeScene({
+    showAxes,
     directions,
     rmsDb: rms,
     layered,

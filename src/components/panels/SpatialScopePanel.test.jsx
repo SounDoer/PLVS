@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 import { expect, it, vi } from "vitest";
-import { fireEvent, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import {
   FrameDataProvider,
   HistoryDataProvider,
   PanelInstanceProvider,
+  PanelChromeProvider,
 } from "../../workspace/AudioDataContext.jsx";
 import { SpatialScopePanel } from "./SpatialScopePanel.jsx";
 import { deriveChannelLabelRuntime } from "../../runtime/appRuntimeDerivations.js";
@@ -146,7 +147,7 @@ it("separates the overlays, planar rotation and Snapshot gestures", () => {
     .split(" L")
     .slice(1, 4)
     .map((point) => Number(point.split(",")[1]));
-  const maxHalfWidth = 39 * 0.09;
+  const maxHalfWidth = 40 * 0.09;
   expect(halfWidths).toEqual([maxHalfWidth / 2, maxHalfWidth, maxHalfWidth]);
   view.rerender(tree({ spatialScopeView: "spatial", spatialScopeFrequencyBands: true }));
   expect(plot.querySelector("path[transform]").getAttribute("d")).toBe(shape);
@@ -286,4 +287,82 @@ it.each(["layered", "spatial"])("skips silent directions per bed in %s view", (v
   panel.rerender(tree([-18, -84], "stereo"));
   expect(shape("line")).toBeTruthy();
   expect(shape("polygon")).toBeNull();
+});
+
+it("reflows on an axis font change at fixed width and reserves enlargement for manual hiding", () => {
+  const observed = new Map();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback) {
+        this.callback = callback;
+      }
+      observe(element) {
+        observed.set(element, this.callback);
+      }
+      disconnect() {
+        observed.clear();
+      }
+    }
+  );
+  const bounds = vi
+    .spyOn(SVGSVGElement.prototype, "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(0, 0, 100, 100));
+  const getStyle = window.getComputedStyle;
+  let font = 12;
+  vi.stubGlobal("getComputedStyle", (element) =>
+    element instanceof SVGSVGElement
+      ? { fontSize: font + "px", font: font + "px sans-serif" }
+      : getStyle(element)
+  );
+  let wide = false;
+  const glyphs = vi
+    .spyOn(HTMLSpanElement.prototype, "getBoundingClientRect")
+    .mockImplementation(function () {
+      return new DOMRect(0, 0, wide ? 110 : (this.dataset.glyph?.length ?? 0) * font * 0.6, font);
+    });
+  const tree = (hideAxesAndLabels) => (
+    <FrameDataProvider
+      value={{
+        displayAudio: { rmsDb: Array(12).fill(-20) },
+        peakLabelContext: { formatId: "7.1.4" },
+      }}
+    >
+      <HistoryDataProvider value={{}}>
+        <PanelChromeProvider value={{ hideAxesAndLabels }}>
+          <PanelInstanceProvider value={{ panelControls: {} }}>
+            <SpatialScopePanel />
+          </PanelInstanceProvider>
+        </PanelChromeProvider>
+      </HistoryDataProvider>
+    </FrameDataProvider>
+  );
+  try {
+    const panel = render(tree(false));
+    const names = () => panel.container.querySelectorAll("svg text");
+    const plot = () => panel.container.querySelector('svg[role="img"]').innerHTML;
+    const initial = plot();
+    const probe = [...observed.keys()].find((el) => el instanceof HTMLSpanElement);
+    expect(names()).toHaveLength(11);
+    font = 16;
+    act(() => observed.get(probe)());
+    expect(names()).toHaveLength(0);
+    expect(plot()).toEqual(initial);
+    font = 12;
+    act(() => observed.get(probe)());
+    expect(names()).toHaveLength(11);
+    wide = true;
+    act(() => observed.get(probe)());
+    expect(names()).toHaveLength(0);
+    wide = false;
+    act(() => observed.get(probe)());
+    expect(names()).toHaveLength(11);
+    panel.rerender(tree(true));
+    expect(names()).toHaveLength(0);
+    expect(plot()).not.toEqual(initial);
+  } finally {
+    bounds.mockRestore();
+    glyphs.mockRestore();
+    vi.unstubAllGlobals();
+  }
 });

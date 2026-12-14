@@ -12,7 +12,6 @@ import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelCont
 import { getPeakMeterChannelLabels } from "../math/peakMeterChannelLabels.js";
 import { SPECTRUM_FILL_TOP } from "../lib/chartFill.js";
 import {
-  SPATIAL_BAND_HALF_WIDTH,
   SPATIAL_BAND_POSITIONS,
   spatialBandWidth,
   spatialScopeBandRow,
@@ -140,9 +139,10 @@ export function createSpatialScopeScenes() {
  *   panelControls: object,
  *   rmsDb: number[] | null | undefined,
  *   peakLabelContext: any,
+ *   showAxes?: boolean,
  * }} input
  */
-function panelScene({ panelControls, rmsDb, peakLabelContext }) {
+function panelScene({ panelControls, rmsDb, peakLabelContext, showAxes }) {
   const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
   const rms = rmsDb ?? [];
   if (!rms.length) return { message: SPATIAL_SCOPE_NO_READINGS };
@@ -152,6 +152,7 @@ function panelScene({ panelControls, rmsDb, peakLabelContext }) {
       ? peakLabelContext.spatialDirectionLabels
       : labels;
   const scene = spatialScopeScene({
+    showAxes,
     directions,
     rmsDb: rms,
     layered: controls.spatialScopeView !== "spatial",
@@ -170,6 +171,7 @@ function panelScene({ panelControls, rmsDb, peakLabelContext }) {
  *   panelControls: object,
  *   rmsDb: number[] | null | undefined,
  *   peakLabelContext: any,
+ *   showAxes?: boolean,
  *   display?: import("./deviceDisplay.js").DeviceDisplay,
  *   visualWaveformHist?: any,
  *   selectedMediaTimestampMs?: number | null,
@@ -189,11 +191,12 @@ export function buildDeviceSpatialScope({
   panelControls,
   rmsDb,
   peakLabelContext,
+  showAxes = true,
   display = DEFAULT_DISPLAY,
   visualWaveformHist = null,
   selectedMediaTimestampMs = null,
 }) {
-  const built = panelScene({ panelControls, rmsDb, peakLabelContext });
+  const built = panelScene({ panelControls, rmsDb, peakLabelContext, showAxes });
   const base = { type: "panelData", generation, panel };
   if (!built.scene) return { ...base, data: { message: built.message } };
   const { scene, controls } = built;
@@ -227,6 +230,7 @@ export function buildDeviceSpatialScope({
  *   panelControls: object,
  *   rmsDb: number[] | null | undefined,
  *   peakLabelContext: any,
+ *   showAxes?: boolean,
  *   size: { width: number, height: number } | undefined,
  *   display?: import("./deviceDisplay.js").DeviceDisplay,
  *   scenes: ReturnType<typeof createSpatialScopeScenes>,
@@ -239,6 +243,7 @@ export function buildDeviceSpatialScopeScene({
   panelControls,
   rmsDb,
   peakLabelContext,
+  showAxes = true,
   size,
   display = DEFAULT_DISPLAY,
   scenes,
@@ -246,7 +251,7 @@ export function buildDeviceSpatialScopeScene({
 }) {
   const last = scenes.get(panel);
   if (last && nowMs - last.checkedMs < SCENE_CHANGE_MS) return null;
-  const built = panelScene({ panelControls, rmsDb, peakLabelContext });
+  const built = panelScene({ panelControls, rmsDb, peakLabelContext, showAxes });
   const plotSize = size ? spatialScopePlotSize(size, display) : 0;
   if (
     !built.scene ||
@@ -257,16 +262,21 @@ export function buildDeviceSpatialScopeScene({
     return null;
   }
   const { scene, labels } = built;
-  // The desktop sizes labels by its axis font against the plot; the display's font is its
-  // label character width over the desktop's estimate of a character.
-  const em = (100 * (display.label.charWidth / CHAR_EM)) / plotSize;
-  const placed = spatialScopeLabels(scene, labels, em);
+  const { charWidth, lineHeight } = display.label;
+  const placed = showAxes
+    ? spatialScopeLabels(scene, labels, {
+        size: plotSize,
+        font: charWidth / CHAR_EM,
+        height: lineHeight,
+        widths: labels.map((label) => label.length * charWidth),
+      })
+    : [];
   const [ring, ringB] = scene.rings;
   const message = {
     type: "panelData",
     generation,
     panel,
-    data: { labelText: placed.map(({ label }) => label), bandHalfWidth: SPATIAL_BAND_HALF_WIDTH },
+    data: { labelText: placed.map(({ label }) => label), bandHalfWidth: scene.bandHalfWidth },
     curves: {
       ring: pointBytes(ring),
       ...(ringB ? { ringB: pointBytes(ringB) } : {}),

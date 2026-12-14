@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  SPATIAL_BAND_HALF_WIDTH,
   SPATIAL_BAND_POSITIONS,
   spatialBandWidth,
   spatialScopeLabels,
@@ -162,11 +161,12 @@ describe("Spatial Scope on the hardware display", () => {
       azimuthDeg: 0,
       elevationDeg: 0,
     });
-    const labels = spatialScopeLabels(
-      scene,
-      ROLES_51,
-      (100 * (DEFAULT_DISPLAY.label.charWidth / 0.65)) / plot
-    );
+    const labels = spatialScopeLabels(scene, ROLES_51, {
+      size: plot,
+      font: DEFAULT_DISPLAY.label.charWidth / 0.65,
+      height: DEFAULT_DISPLAY.label.lineHeight,
+      widths: ROLES_51.map((name) => name.length * DEFAULT_DISPLAY.label.charWidth),
+    });
     expect(first.data.labelText).toEqual(labels.map(({ label }) => label));
     close(
       points(first.curves.labelPos),
@@ -180,7 +180,7 @@ describe("Spatial Scope on the hardware display", () => {
     );
     expect(first.curves.upper).toEqual([0, 0, 0, 0, 0]);
     close(points(first.curves.centre), [scene.centre]);
-    expect(first.data.bandHalfWidth).toBe(SPATIAL_BAND_HALF_WIDTH);
+    expect(first.data.bandHalfWidth).toBe(40 * 0.09);
     expect(first.curves.bandPos).toHaveLength(SPATIAL_BAND_COUNT);
     first.curves.bandPos.forEach((byte, i) =>
       expect(byte / 254).toBeCloseTo(SPATIAL_BAND_POSITIONS[i], 2)
@@ -270,4 +270,37 @@ describe("Spatial Scope on the hardware display", () => {
     expect(none.data.note).toBe(SPATIAL_SCOPE_NO_BANDS);
     expect(none.curves.bands).toBeUndefined();
   });
+});
+
+it("enlarges both live and fixed geometry only for manual label hiding", () => {
+  const scenes = createSpatialScopeScenes();
+  const input = {
+    generation: 1,
+    panel: 3,
+    panelControls: {},
+    rmsDb: ROLES_714.map(() => 0),
+    peakLabelContext: context(ROLES_714),
+    scenes,
+    size: { width: 68, height: 200 },
+  };
+  const small = buildDeviceSpatialScopeScene({ ...input, nowMs: 0 });
+  const shown = buildDeviceSpatialScopeScene({
+    ...input,
+    size: { width: 300, height: 300 },
+    nowMs: 100,
+  });
+  const hidden = buildDeviceSpatialScopeScene({ ...input, showAxes: false, nowMs: 200 });
+  expect(small.data.labelText).toEqual([]);
+  expect(small.curves.labelPos).toEqual([]);
+  expect(shown.data.labelText).toHaveLength(11);
+  expect(shown.curves.ring).toEqual(small.curves.ring);
+  expect(hidden.data.labelText).toEqual([]);
+  expect(hidden.curves.labelPos).toEqual([]);
+  expect(points(shown.curves.ring)[24][0]).toBeCloseTo(90);
+  expect(points(hidden.curves.ring)[24][0]).toBeCloseTo(95);
+  expect(hidden.data.bandHalfWidth).toBeCloseTo(45 * 0.09);
+  expect(buildDeviceSpatialScope({ ...input, showAxes: false }).curves.tips).toEqual(
+    hidden.curves.spokes
+  );
+  expect(buildDeviceSpatialScope(input).curves.tips).toEqual(shown.curves.spokes);
 });

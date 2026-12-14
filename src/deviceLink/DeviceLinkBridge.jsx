@@ -777,6 +777,7 @@ export function DeviceLinkBridge() {
       }
       if (moduleId === "spatial-scope") {
         const input = {
+          showAxes: now.axes,
           generation: now.generation,
           panel: id,
           panelControls: getPanelControls(now.workspace, panelId),

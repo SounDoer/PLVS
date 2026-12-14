@@ -562,6 +562,11 @@ x then y as little-endian uint16 over the panel's 100-unit plot square: `0` its 
 `65534` the other; `65535, 65535` is an absent point. The plot square's side is
 `min(width − 8, height − insets.chart[1] − 4)`, centred below the top inset.
 
+The ring radius is 40 plot units, or 45 when the user hides axes and labels. In 3D the
+projected rings and any overhead spoke determine the vertical centre. If the complete set of
+names cannot fit near the spokes, PLVS sends empty `labelText` and `labelPos` arrays without
+changing the radius. The display also checks the group against its actual font at pixel positions.
+
 Each frame:
 
 | Name      | Type  | Meaning                                                                                                                                           |
