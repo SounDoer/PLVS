@@ -816,7 +816,7 @@ from `UI_PREFERENCES.chart` and stay fixed across Interface Size settings.
 --ui-chart-guide-width      1     Grids, reference lines and selection markers
 ```
 
-Polar Level and Stereo Map use the envelope width for Peak Hold. Spectrum keeps its gradient
+Polar Level and Stereo Map use the envelope width for Max Hold. Spectrum keeps its gradient
 fill and uses the envelope width only when the held area collapses to a line.
 
 SVG uses non-scaling strokes. Canvas converts the widths to its backing scale. The dense

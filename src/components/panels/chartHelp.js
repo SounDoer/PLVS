@@ -74,8 +74,8 @@ function resolveSpectrumHelp(controls, { isSnapshot = false } = {}) {
       ...inspect.items,
       ...(available.holdSlow ? [item("hold-slow", "left-hold", "Slow Trace")] : []),
       ...capture,
-      ...(available.clearPeakHold
-        ? [item("clear-peak-hold", "left-click", "Clear Peak Hold", "Held Line")]
+      ...(available.clearMaxHold
+        ? [item("clear-max-hold", "left-click", "Clear Max Hold", "Held Line")]
         : []),
     ]),
     group("Viewport", [
@@ -131,15 +131,15 @@ export const WAVEFORM_HELP = [
 function resolveLevelMeterHelp(controls, { isSnapshot = false } = {}) {
   return [
     group("Axes", [...levelAxes, resetAxes]),
-    ...(!isSnapshot && controls.levelMeterMode === "peak" && controls.levelMeterPeakHold !== "off"
+    ...(!isSnapshot && controls.levelMeterMode === "peak" && controls.levelMeterMaxHold !== "off"
       ? [
-          group("Peak Hold", [
+          group("Max Hold", [
             item(
-              "clear-peak-hold",
+              "clear-max-hold",
               "left-click",
-              "Clear Peak Hold",
-              controls.levelMeterReadoutByMode.peak === "peakHold"
-                ? "Held Line or Peak Hold Readout"
+              "Clear Max Hold",
+              controls.levelMeterReadoutByMode.peak === "maxHold"
+                ? "Held Line or Max Hold Readout"
                 : "Held Line"
             ),
           ]),
@@ -156,8 +156,8 @@ function resolveVectorscopeHelp(controls, { isSnapshot = false } = {}) {
   if (available.holdSlow) {
     return [group("Persistence", [item("hold-slow", "left-hold", "Slow Trace Decay")])];
   }
-  if (available.resetPeakHold) {
-    return [group("Peak Hold", [item("reset-peak-hold", "left-click", "Clear Peak Hold", "Plot")])];
+  if (available.resetMaxHold) {
+    return [group("Max Hold", [item("reset-max-hold", "left-click", "Clear Max Hold", "Plot")])];
   }
   return [];
 }
@@ -174,12 +174,8 @@ function resolveStereoMapHelp(controls, { isSnapshot = false } = {}) {
       item("pan-frequency", "left-drag", "Pan Frequency", "", ["Ctrl"]),
     ]),
     group("Axes", [...frequencyAxes, ...(hasLevelAxis ? levelAxes : []), resetAxes]),
-    ...(!isSnapshot && controls.stereoMapPeakHold !== "off"
-      ? [
-          group("Peak Hold", [
-            item("clear-peak-hold", "left-click", "Clear Peak Hold", "Held Line"),
-          ]),
-        ]
+    ...(!isSnapshot && controls.stereoMapMaxHold !== "off"
+      ? [group("Max Hold", [item("clear-max-hold", "left-click", "Clear Max Hold", "Held Line")])]
       : []),
   ];
 }

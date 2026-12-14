@@ -5,7 +5,7 @@ import {
   polarDecayAt,
   stereoDecayAt,
   stereoPeaks,
-} from "./peakHold.js";
+} from "./maxHold.js";
 
 const row = (value) => ({ points: [{ value, opacity: 1, state: "finite" }], values: [value] });
 

@@ -11,30 +11,43 @@ export function currentPresetControls(raw, issues) {
       if (!isObjectRecord(panel?.controls)) return;
       const { moduleId, controls } = panel;
       const path = `$.${surface}.panels[${index}].controls`;
+      function rename(oldName, newName) {
+        if (Object.hasOwn(controls, newName))
+          issues.push(
+            packIssue(
+              "unknownField",
+              path + "." + newName,
+              "Unknown format 1 field: " + newName + "."
+            )
+          );
+        if (!Object.hasOwn(controls, oldName)) return;
+        controls[newName] = controls[oldName];
+        delete controls[oldName];
+      }
       if (moduleId === "levelMeter") {
-        if (!Object.hasOwn(controls, "peakHold")) return;
-        const mode = controls.peakHold;
-        if (mode === "3s") controls.peakHold = "decay";
-        else if (mode === "infinite") controls.peakHold = "hold";
+        const readout = controls.readoutByMode;
+        if (readout?.peak === "maxHold")
+          issues.push(
+            packIssue("invalidEnum", path + ".readoutByMode.peak", "Invalid format 1 readout.")
+          );
+        if (readout?.peak === "peakHold") readout.peak = "maxHold";
+        rename("peakHold", "maxHold");
+        if (!Object.hasOwn(controls, "maxHold")) return;
+        const mode = controls.maxHold;
+        if (mode === "3s") controls.maxHold = "decay";
+        else if (mode === "infinite") controls.maxHold = "hold";
         else if (mode !== "off")
-          issues.push(packIssue("invalidEnum", `${path}.peakHold`, "Invalid format 1 Peak Hold."));
-        return;
-      }
-      if (!["spectrum", "stereo-map", "vectorscope"].includes(moduleId)) return;
-      if (Object.hasOwn(controls, "peakHold")) {
-        issues.push(
-          packIssue("unknownField", `${path}.peakHold`, "Unknown format 1 field: peakHold.")
-        );
-      }
-      if (moduleId === "spectrum" && Object.hasOwn(controls, "maxMode")) {
-        controls.peakHold = controls.maxMode;
-        delete controls.maxMode;
-      } else if (moduleId !== "spectrum" && Object.hasOwn(controls, "maxHold")) {
-        if (typeof controls.maxHold !== "boolean") {
-          issues.push(packIssue("invalidType", `${path}.maxHold`, "maxHold must be a boolean."));
-        }
-        controls.peakHold = controls.maxHold ? "hold" : "off";
-        delete controls.maxHold;
+          issues.push(packIssue("invalidEnum", path + ".peakHold", "Invalid format 1 Peak Hold."));
+      } else if (moduleId === "spectrum") {
+        rename("maxMode", "maxHold");
+        rename("peakLabels", "peakMarkers");
+      } else if (
+        ["stereo-map", "vectorscope"].includes(moduleId) &&
+        Object.hasOwn(controls, "maxHold")
+      ) {
+        if (typeof controls.maxHold !== "boolean")
+          issues.push(packIssue("invalidType", path + ".maxHold", "maxHold must be a boolean."));
+        controls.maxHold = controls.maxHold ? "hold" : "off";
       }
     });
   }
@@ -52,19 +65,22 @@ function migrateRow(row) {
     for (const name of aliases) delete result[name];
     result[key] = normalized[key];
   }
-  replace("levelMeterPeakHold", []);
-  replace("spectrumPeakHold", [
+  replace("levelMeterMaxHold", ["levelMeterPeakHold"]);
+  if (row.levelMeterReadoutByMode?.peak === "peakHold")
+    result.levelMeterReadoutByMode = { ...row.levelMeterReadoutByMode, peak: "maxHold" };
+  replace("spectrumPeakMarkers", ["spectrumPeakLabels"]);
+  replace("spectrumMaxHold", [
     "spectrumMaxMode",
     "spectrumMaxDecay",
-    "spectrumMaxHold",
+    "spectrumPeakHold",
     "spectrumMaxHoldTrace",
   ]);
-  replace("vectorscopePolarLevelPeakHold", ["vectorscopePolarLevelMaxHold"]);
-  replace("stereoMapPeakHold", ["stereoMapHold"]);
+  replace("vectorscopePolarLevelMaxHold", ["vectorscopePolarLevelPeakHold"]);
+  replace("stereoMapMaxHold", ["stereoMapHold", "stereoMapPeakHold"]);
   return result;
 }
 
-export function migrateStoredPeakHold(raw) {
+export function migrateStoredMaxHold(raw) {
   const item = { ...raw };
   const migrate = (rows) =>
     Object.fromEntries(Object.entries(rows).map(([id, row]) => [id, migrateRow(row)]));

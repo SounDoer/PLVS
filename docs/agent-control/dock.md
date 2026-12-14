@@ -133,7 +133,7 @@ without persisting those adjustments, and scrolls horizontally when its readable
 }
 ```
 
-Spectrum exposes `grid` and `peakLabels` with the same meaning as Panel Control. They are
+Spectrum exposes `grid` and `peakMarkers` with the same meaning as Panel Control. They are
 rendered at every Dock height.
 
 The public module IDs are `levelMeter`, `loudness`, `stats`, `vectorscope`, `spectrum`,

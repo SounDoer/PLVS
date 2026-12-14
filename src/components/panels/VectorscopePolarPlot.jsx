@@ -1,4 +1,4 @@
-import { polarDecay } from "../../math/peakHold.js";
+import { polarDecay } from "../../math/maxHold.js";
 import { useLayoutEffect, useMemo, useRef } from "react";
 
 import {
@@ -159,7 +159,7 @@ export function VectorscopePolarPlot({
   snapshotMaxHold = null,
   initialMaxHold = null,
   maxHoldEnabled = false,
-  peakHoldDecay = false,
+  maxHoldDecay = false,
   maxHoldResetKey = 0,
   persistenceMs = POLAR_SAMPLE_WINDOW_MS,
   resetEpoch = 0,
@@ -174,7 +174,7 @@ export function VectorscopePolarPlot({
   const envelopeRef = useRef(null);
   const maxHoldRef = useRef(null);
   const decayRef = useRef(null);
-  const lastModeRef = useRef({ maxHoldEnabled, peakHoldDecay });
+  const lastModeRef = useRef({ maxHoldEnabled, maxHoldDecay });
   const lastTimestampRef = useRef(null);
   const stateIdentityRef = useRef("");
   const fileIntakeRef = useRef(null);
@@ -185,7 +185,7 @@ export function VectorscopePolarPlot({
     [rows, snapshot, snapshotPairs]
   );
   const canvasSize = useCanvasBackingStoreSize(canvasRef, enabled);
-  // Peak Hold is a pure overlay: enabling/disabling it must not disturb the live envelope, and
+  // Max Hold is a pure overlay: enabling/disabling it must not disturb the live envelope, and
   // updatePolarMaxHold already discards held values when disabled and reseeds from the current
   // envelope when re-enabled. So it stays out of the state-reset identity (including it here would
   // wipe envelopeRef on every toggle and pop the live fill). It still affects the drawn output, so
@@ -210,16 +210,16 @@ export function VectorscopePolarPlot({
       lastTimestampRef.current = null;
     }
 
-    // A per-instance reset nonce clears only the Peak Hold — the live envelope and timestamp are
+    // A per-instance reset nonce clears only the Max Hold — the live envelope and timestamp are
     // left alone so the fan does not jump. The live path's updatePolarMaxHold then reseeds the
     // hold from the current envelope. In snapshot the hold is drawn from snapshotMaxHold, so this
     // has no visible effect there.
     if (
       maxHoldResetKeyRef.current !== maxHoldResetKey ||
       lastModeRef.current.maxHoldEnabled !== maxHoldEnabled ||
-      lastModeRef.current.peakHoldDecay !== peakHoldDecay
+      lastModeRef.current.maxHoldDecay !== maxHoldDecay
     ) {
-      lastModeRef.current = { maxHoldEnabled, peakHoldDecay };
+      lastModeRef.current = { maxHoldEnabled, maxHoldDecay };
       decayRef.current = null;
       maxHoldResetKeyRef.current = maxHoldResetKey;
       maxHoldRef.current = null;
@@ -245,7 +245,7 @@ export function VectorscopePolarPlot({
       // A snapshot is a look-back at stored history, so it must not touch the live envelope or
       // max-hold accumulators (which represent the live period since Clear) — leaving them frozen
       // lets both resume seamlessly on return to live. Draw the selected row's settled fan directly
-      // and overlay the Peak Hold reconstructed for the scrubbed moment (grows/recedes with the
+      // and overlay the Max Hold reconstructed for the scrubbed moment (grows/recedes with the
       // history up to that row), supplied by the panel; the live runtime hold is not shown here.
       const snapshotEnvelope = aggregatePolarLevel(effectiveRows);
       const held = maxHoldEnabled ? (snapshotMaxHold ?? null) : null;
@@ -264,7 +264,7 @@ export function VectorscopePolarPlot({
     );
     const targetEnvelope = aggregatePolarLevel(levelRows);
     envelopeRef.current = updatePolarLevelEnvelope(envelopeRef.current, targetEnvelope, elapsedMs);
-    if (peakHoldDecay) {
+    if (maxHoldDecay) {
       decayRef.current = polarDecay(decayRef.current, envelopeRef.current, now);
       maxHoldRef.current = decayRef.current.values;
     } else {
@@ -280,7 +280,7 @@ export function VectorscopePolarPlot({
     enabled,
     initialMaxHold,
     maxHoldEnabled,
-    peakHoldDecay,
+    maxHoldDecay,
     maxHoldResetKey,
     mode,
     persistenceMs,

@@ -73,7 +73,7 @@ describe("stereoMapDeviceControls", () => {
       controls({
         stereoMapMode: "monoLossDb",
         stereoMapMonoLossYMinDb: -30,
-        stereoMapPeakHold: "hold",
+        stereoMapMaxHold: "hold",
       }),
       { min: 50, max: 5000 },
       (css) => (css === "#d97700" ? 0xd97700 : 0),
@@ -117,12 +117,12 @@ describe("buildDeviceStereoMapHold", () => {
       ...extra,
     });
 
-  it("sends nothing while Peak Hold is off", () => {
-    expect(hold(controls({ stereoMapPeakHold: "off" }), null)).toBeNull();
+  it("sends nothing while Max Hold is off", () => {
+    expect(hold(controls({ stereoMapMaxHold: "off" }), null)).toBeNull();
   });
 
   it("sends Position's two extremes, with gaps where nothing is held", () => {
-    const on = controls({ stereoMapPeakHold: "hold" });
+    const on = controls({ stereoMapMaxHold: "hold" });
     const holds = createStereoMapHolds();
     hold(on, row, { holds });
     const sent = hold(on, { ...row, pl: [0, 1, 1, NaN], pr: [1, 1, 0, 1] }, { holds, nowMs: 110 });
@@ -132,7 +132,7 @@ describe("buildDeviceStereoMapHold", () => {
     });
   });
   it("sends a single correlation curve and decays toward the new measurement", () => {
-    const on = controls({ stereoMapPeakHold: "decay", stereoMapMode: "correlation" });
+    const on = controls({ stereoMapMaxHold: "decay", stereoMapMode: "correlation" });
     const holds = createStereoMapHolds();
     expect(hold(on, correlationRow(-1), { holds }).curves).toEqual({
       holdA: [0, 127, 0, STEREO_MAP_GAP],
@@ -142,7 +142,7 @@ describe("buildDeviceStereoMapHold", () => {
     });
   });
   it("sends changes at most every 100 ms and repeats an unchanged hold every second", () => {
-    const on = controls({ stereoMapPeakHold: "hold", stereoMapMode: "correlation" });
+    const on = controls({ stereoMapMaxHold: "hold", stereoMapMode: "correlation" });
     const holds = createStereoMapHolds();
     const at = (nowMs, value) => hold(on, correlationRow(value), { holds, nowMs }) !== null;
     expect(at(0, 0.5)).toBe(true);
@@ -167,7 +167,7 @@ describe("buildDeviceStereoMap in a Snapshot", () => {
   const input = (value) => ({
     generation: 3,
     panel: 5,
-    effectivePanelControls: controls({ stereoMapPeakHold: "hold" }),
+    effectivePanelControls: controls({ stereoMapMaxHold: "hold" }),
     themeColors,
     resolveSnapshot: () => value,
     getHistory: () => null,

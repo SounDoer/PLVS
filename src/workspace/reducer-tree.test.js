@@ -372,14 +372,14 @@ describe("panel instances", () => {
         id: "stereo-map-2",
         panelControls: {
           ...withDuplicate.panelControlsById["stereo-map-2"],
-          stereoMapPeakHold: "hold",
+          stereoMapMaxHold: "hold",
         },
       },
     });
 
-    expect(next.panelControlsById["stereo-map-2"].stereoMapPeakHold).toBe("hold");
-    expect(next.panelControlsById["stereo-map"].stereoMapPeakHold).toBe(
-      DEFAULT_WORKSPACE_STATE.panelControlsById["stereo-map"]?.stereoMapPeakHold ?? "off"
+    expect(next.panelControlsById["stereo-map-2"].stereoMapMaxHold).toBe("hold");
+    expect(next.panelControlsById["stereo-map"].stereoMapMaxHold).toBe(
+      DEFAULT_WORKSPACE_STATE.panelControlsById["stereo-map"]?.stereoMapMaxHold ?? "off"
     );
   });
 

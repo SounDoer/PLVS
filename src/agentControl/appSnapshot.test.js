@@ -319,7 +319,7 @@ describe("agent-control app snapshots", () => {
         tpMaxMarker: true,
         readoutByMode: {},
         release: "medium",
-        peakHold: "off",
+        maxHold: "off",
         axisMarkerByMode: {},
         barColors: "gradient",
         levelRangeDbfs: { min: -60, max: 0 },

@@ -91,7 +91,7 @@ export function buildAgentControlCapabilities(runtime, revision) {
             levelMeter: {
               readoutByMode: true,
               release: true,
-              peakHold: true,
+              maxHold: true,
               axisMarkerByMode: true,
             },
           }

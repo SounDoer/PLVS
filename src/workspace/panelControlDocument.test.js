@@ -23,7 +23,7 @@ describe("readPublicPanelControls", () => {
       playbackMax: true,
       readoutByMode: {},
       release: "medium",
-      peakHold: "off",
+      maxHold: "off",
       axisMarkerByMode: {},
       floatingValue: true,
       tpMaxMarker: false,
@@ -41,13 +41,13 @@ describe("readPublicPanelControls", () => {
         vectorscopePair: { x: 2, y: 5 },
         vectorscopeMode: "polarLevel",
         vectorscopePolarSamplePersistenceMs: 650,
-        vectorscopePolarLevelPeakHold: "hold",
+        vectorscopePolarLevelMaxHold: "hold",
       })
     ).toEqual({
       channelPair: { x: 2, y: 5 },
       mode: "polarLevel",
       persistenceMs: 650,
-      peakHold: "hold",
+      maxHold: "hold",
     });
   });
 
@@ -56,8 +56,8 @@ describe("readPublicPanelControls", () => {
       readPublicPanelControls("spectrum", {
         spectrumChannel: { type: "single", ch: 3 },
         spectrumView: "lr",
-        spectrumPeakHold: "hold",
-        spectrumPeakLabels: true,
+        spectrumMaxHold: "hold",
+        spectrumPeakMarkers: true,
         spectrumSpeedPercent: 70,
         spectrumTiltDbPerOctave: 4.5,
         spectrumOctaveSmoothing: "1/6",
@@ -67,8 +67,8 @@ describe("readPublicPanelControls", () => {
     ).toEqual({
       channel: { type: "single", ch: 3 },
       view: "lr",
-      peakHold: "hold",
-      peakLabels: true,
+      maxHold: "hold",
+      peakMarkers: true,
       speedPercent: 70,
       tiltDbPerOctave: 4.5,
       octaveSmoothing: "1/6",
@@ -113,7 +113,7 @@ describe("readPublicPanelControls", () => {
       readPublicPanelControls("stereo-map", {
         stereoMapMode: "msRatioDb",
         stereoMapPair: { x: 1, y: 4 },
-        stereoMapPeakHold: "hold",
+        stereoMapMaxHold: "hold",
         stereoMapSpeedPercent: 80,
         stereoMapEnergyFadePercent: 65,
         stereoMapColorBlendPercent: 35,
@@ -125,7 +125,7 @@ describe("readPublicPanelControls", () => {
     ).toEqual({
       mode: "msRatioDb",
       channelPair: { x: 1, y: 4 },
-      peakHold: "hold",
+      maxHold: "hold",
       speedPercent: 80,
       energyFadePercent: 65,
       colorBlendPercent: 35,

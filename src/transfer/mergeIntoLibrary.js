@@ -1,4 +1,4 @@
-import { migrateStoredPeakHold } from "./portablePresetV2.js";
+import { migrateStoredMaxHold } from "./portablePresetV2.js";
 import {
   LOUDNESS_PROFILE_OFF,
   parseSelection,
@@ -262,10 +262,7 @@ export function planPackImport(
   const items = planMerge(existingItems, remapped, {
     makeId,
     equal: (a, b) =>
-      deepEqual(
-        migrateStoredPeakHold(canonicalizeStoredPresetProfile(a)),
-        migrateStoredPeakHold(b)
-      ),
+      deepEqual(migrateStoredMaxHold(canonicalizeStoredPresetProfile(a)), migrateStoredMaxHold(b)),
   });
 
   return {

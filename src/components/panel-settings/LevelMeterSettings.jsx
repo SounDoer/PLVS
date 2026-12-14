@@ -42,7 +42,7 @@ export function LevelMeterSettings({ panelControls, onPanelControlsChange }) {
           <SettingsChoiceSelect
             ariaLabel={label.toLowerCase()}
             options={levelMeterChoiceOptions(options, mode).map((option) =>
-              option.id === "peakHold" && normalizedPanelControls.levelMeterPeakHold === "off"
+              option.id === "maxHold" && normalizedPanelControls.levelMeterMaxHold === "off"
                 ? { ...option, disabled: true }
                 : option
             )}

@@ -108,7 +108,7 @@ describe("buildDeviceVectorscope, polar modes", () => {
 
   it("sends Polar Level's 64 directions, loudest straight up, and its Max hold when on", () => {
     const states = createPolarStates();
-    const sent = polar("polarLevel", { vectorscopePolarLevelPeakHold: "hold" })(slab(5), states);
+    const sent = polar("polarLevel", { vectorscopePolarLevelMaxHold: "hold" })(slab(5), states);
     expect(sent.curves.level).toHaveLength(64);
     const peak = Math.max(...sent.curves.level);
     expect(sent.curves.level.indexOf(peak)).toBeGreaterThanOrEqual(31);
@@ -133,7 +133,7 @@ describe("buildDeviceVectorscope, polar modes", () => {
 
   it("keeps the Polar Level hold separate when another tab reuses its slot", () => {
     const states = createPolarStates();
-    const build = polar("polarLevel", { vectorscopePolarLevelPeakHold: "hold" });
+    const build = polar("polarLevel", { vectorscopePolarLevelMaxHold: "hold" });
     const loud = build(slab(8), states, "first");
     const quiet = build(slab(1), states, "second");
     expect(quiet.curves.hold).toEqual(quiet.curves.level);
@@ -142,7 +142,7 @@ describe("buildDeviceVectorscope, polar modes", () => {
 
   it("starts Polar Level with a fresh hold after a switch through Lissajous", () => {
     const states = createPolarStates();
-    const buildPolar = polar("polarLevel", { vectorscopePolarLevelPeakHold: "hold" });
+    const buildPolar = polar("polarLevel", { vectorscopePolarLevelMaxHold: "hold" });
     const loud = buildPolar(slab(8), states);
     build({ path: "M 0 0 L 1 1" }, { panelId: "polar", polarStates: states });
     const quiet = buildPolar(slab(1), states);

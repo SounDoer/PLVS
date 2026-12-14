@@ -11,7 +11,7 @@ topology PLVS reports before a device is known; channel choices widen with the r
 ```json
 {
   "mode": "peak",
-  "peakHold": "off",
+  "maxHold": "off",
   "release": "medium",
   "orientation": "bottom-to-top",
   "playbackMax": false,
@@ -46,12 +46,12 @@ topology PLVS reports before a device is known; channel choices widen with the r
 | `orientation` | string | - | `"bottom-to-top"` | "left-to-right", "right-to-left", "top-to-bottom", "bottom-to-top" | active |
 | `mode` | string | - | `"peak"` | "peak", "rms", "momentary", "shortTerm" | active |
 | `release` | string | - | `"medium"` | "slow", "medium", "fast" | active |
-| `peakHold` | string | - | `"off"` | "off", "decay", "hold" | active |
+| `maxHold` | string | - | `"off"` | "off", "decay", "hold" | active |
 | `playbackMax` | boolean | - | `false` | - | inactive (peakMode) |
 | `floatingValue` | boolean | - | `false` | - | inactive (nonLoudnessMode) |
 | `tpMaxMarker` | boolean | - | `false` | - | active |
 | `readoutByMode` | object | - | - | - | active |
-| `readoutByMode.peak` | string | - | - | "live", "peakHold", "playbackMax", "truePeakMax" | - |
+| `readoutByMode.peak` | string | - | - | "live", "maxHold", "playbackMax", "truePeakMax" | - |
 | `readoutByMode.rms` | string | - | - | "live", "playbackMax" | - |
 | `readoutByMode.momentary` | string | - | - | "live", "playbackMax" | - |
 | `readoutByMode.shortTerm` | string | - | - | "live", "playbackMax" | - |

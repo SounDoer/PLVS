@@ -90,7 +90,7 @@ describe("panelControls", () => {
     expect(DEFAULT_PANEL_CONTROLS).toEqual({
       levelMeterMode: "peak",
       levelMeterRelease: "medium",
-      levelMeterPeakHold: "off",
+      levelMeterMaxHold: "off",
       levelMeterOrientation: "bottom-to-top",
       loudnessOrientation: "right-to-left",
       waveformOrientation: "right-to-left",
@@ -113,11 +113,11 @@ describe("panelControls", () => {
       spatialScopeElevationDeg: (0.52 * 180) / Math.PI,
       vectorscopeMode: "lissajous",
       vectorscopePolarSamplePersistenceMs: 400,
-      vectorscopePolarLevelPeakHold: "off",
+      vectorscopePolarLevelMaxHold: "off",
       spectrumChannel: { type: "pair", x: 0, y: 1 },
       spectrumView: "combined",
-      spectrumPeakHold: "off",
-      spectrumPeakLabels: false,
+      spectrumMaxHold: "off",
+      spectrumPeakMarkers: false,
       spectrumSpeedPercent: 25,
       spectrumTiltDbPerOctave: 3,
       spectrumOctaveSmoothing: "off",
@@ -171,7 +171,7 @@ describe("panelControls", () => {
       stereoMapMode: "position",
       stereoMapGrid: false,
       stereoMapPair: { x: 0, y: 1 },
-      stereoMapPeakHold: "off",
+      stereoMapMaxHold: "off",
       stereoMapSpeedPercent: 50,
       stereoMapEnergyFadePercent: 75,
       stereoMapColorBlendPercent: 50,
@@ -284,7 +284,7 @@ describe("panelControls", () => {
     ).toEqual({
       levelMeterMode: "peak",
       levelMeterRelease: "medium",
-      levelMeterPeakHold: "off",
+      levelMeterMaxHold: "off",
       levelMeterOrientation: "bottom-to-top",
       loudnessOrientation: "right-to-left",
       waveformOrientation: "right-to-left",
@@ -307,11 +307,11 @@ describe("panelControls", () => {
       spatialScopeElevationDeg: (0.52 * 180) / Math.PI,
       vectorscopeMode: "lissajous",
       vectorscopePolarSamplePersistenceMs: 400,
-      vectorscopePolarLevelPeakHold: "off",
+      vectorscopePolarLevelMaxHold: "off",
       spectrumChannel: { type: "single", ch: 3 },
       spectrumView: "combined",
-      spectrumPeakHold: "off",
-      spectrumPeakLabels: false,
+      spectrumMaxHold: "off",
+      spectrumPeakMarkers: false,
       spectrumSpeedPercent: 25,
       spectrumTiltDbPerOctave: 3,
       spectrumOctaveSmoothing: "off",
@@ -340,7 +340,7 @@ describe("panelControls", () => {
       stereoMapMode: "position",
       stereoMapGrid: false,
       stereoMapPair: { x: 0, y: 1 },
-      stereoMapPeakHold: "off",
+      stereoMapMaxHold: "off",
       stereoMapSpeedPercent: 50,
       stereoMapEnergyFadePercent: 75,
       stereoMapColorBlendPercent: 50,
@@ -452,19 +452,19 @@ describe("panelControls", () => {
       normalizePanelControls({ vectorscopePolarSamplePersistenceMs: 650 })
         .vectorscopePolarSamplePersistenceMs
     ).toBe(650);
-    expect(normalizePanelControls({ vectorscopePolarLevelPeakHold: "hold" })).toHaveProperty(
-      "vectorscopePolarLevelPeakHold",
+    expect(normalizePanelControls({ vectorscopePolarLevelMaxHold: "hold" })).toHaveProperty(
+      "vectorscopePolarLevelMaxHold",
       "hold"
     );
-    expect(normalizePanelControls({ vectorscopePolarLevelPeakHold: "yes" })).toHaveProperty(
-      "vectorscopePolarLevelPeakHold",
+    expect(normalizePanelControls({ vectorscopePolarLevelMaxHold: "yes" })).toHaveProperty(
+      "vectorscopePolarLevelMaxHold",
       "off"
     );
   });
 
   it("reads the legacy vectorscopePolarLevelPeakHold key as a fallback", () => {
-    expect(normalizePanelControls({ vectorscopePolarLevelPeakHold: "hold" })).toHaveProperty(
-      "vectorscopePolarLevelPeakHold",
+    expect(normalizePanelControls({ vectorscopePolarLevelPeakHold: true })).toHaveProperty(
+      "vectorscopePolarLevelMaxHold",
       "hold"
     );
   });
@@ -484,34 +484,33 @@ describe("spectrumView normalization", () => {
   });
 });
 
-describe("spectrumPeakHold normalization", () => {
+describe("spectrumMaxHold normalization", () => {
   it("defaults to off", () => {
-    expect(normalizePanelControls({}).spectrumPeakHold).toBe("off");
-    expect(DEFAULT_PANEL_CONTROLS.spectrumPeakHold).toBe("off");
+    expect(normalizePanelControls({}).spectrumMaxHold).toBe("off");
+    expect(DEFAULT_PANEL_CONTROLS.spectrumMaxHold).toBe("off");
   });
 
   it("keeps every mode id", () => {
     for (const mode of ["off", "decay", "hold"]) {
-      expect(normalizePanelControls({ spectrumPeakHold: mode }).spectrumPeakHold).toBe(mode);
+      expect(normalizePanelControls({ spectrumMaxHold: mode }).spectrumMaxHold).toBe(mode);
     }
   });
 
   it("falls back to off for an unknown value", () => {
-    expect(normalizePanelControls({ spectrumPeakHold: "peak" }).spectrumPeakHold).toBe("off");
-    expect(normalizePanelControls({ spectrumMaxMode: true }).spectrumPeakHold).toBe("off");
+    expect(normalizePanelControls({ spectrumMaxHold: "peak" }).spectrumMaxHold).toBe("off");
+    expect(normalizePanelControls({ spectrumMaxMode: true }).spectrumMaxHold).toBe("off");
   });
 
   it("reads the switches this control replaced", () => {
-    expect(normalizePanelControls({ spectrumMaxDecay: true }).spectrumPeakHold).toBe("decay");
-    expect(normalizePanelControls({ spectrumMaxHold: true }).spectrumPeakHold).toBe("decay");
-    expect(normalizePanelControls({ spectrumPeakHold: true }).spectrumPeakHold).toBe("decay");
-    expect(normalizePanelControls({ spectrumMaxHoldTrace: true }).spectrumPeakHold).toBe("hold");
+    expect(normalizePanelControls({ spectrumMaxDecay: true }).spectrumMaxHold).toBe("decay");
+    expect(normalizePanelControls({ spectrumMaxHold: true }).spectrumMaxHold).toBe("decay");
+    expect(normalizePanelControls({ spectrumPeakHold: true }).spectrumMaxHold).toBe("decay");
+    expect(normalizePanelControls({ spectrumMaxHoldTrace: true }).spectrumMaxHold).toBe("hold");
   });
 
   it("prefers Decay when a stored record carries both switches", () => {
     expect(
-      normalizePanelControls({ spectrumMaxDecay: true, spectrumMaxHoldTrace: true })
-        .spectrumPeakHold
+      normalizePanelControls({ spectrumMaxDecay: true, spectrumMaxHoldTrace: true }).spectrumMaxHold
     ).toBe("decay");
   });
 
@@ -520,7 +519,8 @@ describe("spectrumPeakHold normalization", () => {
 
     expect(controls).not.toHaveProperty("spectrumMaxDecay");
     expect(controls).not.toHaveProperty("spectrumMaxHoldTrace");
-    expect(controls).not.toHaveProperty("spectrumMaxHold");
+    expect(controls).not.toHaveProperty("spectrumPeakHold");
+    expect(controls.spectrumMaxHold).toBe("decay");
   });
 });
 
@@ -544,19 +544,19 @@ describe("spectrum display controls normalization", () => {
     expect(normalizePanelControls({}).levelMeterYMaxDb).toBe(3);
   });
 
-  it("keeps peak labels off by default and normalizes non-booleans", () => {
-    expect(normalizePanelControls({}).spectrumPeakLabels).toBe(false);
-    expect(normalizePanelControls({ spectrumPeakLabels: true }).spectrumPeakLabels).toBe(true);
-    expect(normalizePanelControls({ spectrumPeakLabels: "yes" }).spectrumPeakLabels).toBe(false);
+  it("keeps peak markers off by default and normalizes non-booleans", () => {
+    expect(normalizePanelControls({}).spectrumPeakMarkers).toBe(false);
+    expect(normalizePanelControls({ spectrumPeakMarkers: true }).spectrumPeakMarkers).toBe(true);
+    expect(normalizePanelControls({ spectrumPeakMarkers: "yes" }).spectrumPeakMarkers).toBe(false);
   });
 
-  it("reads Max from presets written under the old peak hold key", () => {
-    expect(normalizePanelControls({ spectrumPeakHold: true }).spectrumPeakHold).toBe("decay");
+  it("reads Max from presets written under the old max hold key", () => {
+    expect(normalizePanelControls({ spectrumMaxHold: true }).spectrumMaxHold).toBe("decay");
     // A stored `false` is a real value: `??` must not mistake it for an absent key.
-    expect(normalizePanelControls({ spectrumPeakHold: false }).spectrumPeakHold).toBe("off");
+    expect(normalizePanelControls({ spectrumMaxHold: false }).spectrumMaxHold).toBe("off");
     // An explicitly stored mode wins over any switch a preset also carries.
     expect(
-      normalizePanelControls({ spectrumMaxMode: "off", spectrumPeakHold: true }).spectrumPeakHold
+      normalizePanelControls({ spectrumMaxMode: "off", spectrumMaxHold: true }).spectrumMaxHold
     ).toBe("off");
   });
 
@@ -615,7 +615,7 @@ describe("stereo map panel controls normalization", () => {
     const result = normalizePanelControls({});
     expect(result.stereoMapMode).toBe("position");
     expect(result.stereoMapPair).toEqual({ x: 0, y: 1 });
-    expect(result.stereoMapPeakHold).toBe("off");
+    expect(result.stereoMapMaxHold).toBe("off");
     expect(result.stereoMapSpeedPercent).toBe(50);
     expect(result.stereoMapEnergyFadePercent).toBe(75);
     expect(result.stereoMapColorBlendPercent).toBe(50);
@@ -664,9 +664,9 @@ describe("stereo map panel controls normalization", () => {
   });
 
   it("normalizes the Hold toggle", () => {
-    expect(normalizePanelControls({ stereoMapPeakHold: "hold" }).stereoMapPeakHold).toBe("hold");
-    expect(normalizePanelControls({ stereoMapPeakHold: "off" }).stereoMapPeakHold).toBe("off");
-    expect(normalizePanelControls({ stereoMapPeakHold: "yes" }).stereoMapPeakHold).toBe("off");
+    expect(normalizePanelControls({ stereoMapMaxHold: "hold" }).stereoMapMaxHold).toBe("hold");
+    expect(normalizePanelControls({ stereoMapMaxHold: "off" }).stereoMapMaxHold).toBe("off");
+    expect(normalizePanelControls({ stereoMapMaxHold: "yes" }).stereoMapMaxHold).toBe("off");
   });
 
   it("clamps Speed to 0..100 percent, same convention as Spectrum", () => {
@@ -753,7 +753,7 @@ describe("stereo map panel controls normalization", () => {
     const once = normalizePanelControls({
       stereoMapMode: "msRatioDb",
       stereoMapPair: { x: 2, y: 5 },
-      stereoMapPeakHold: "hold",
+      stereoMapMaxHold: "hold",
       stereoMapSpeedPercent: 60,
       stereoMapEnergyFadePercent: 65,
       stereoMapColorBlendPercent: 35,

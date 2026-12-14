@@ -28,7 +28,7 @@ const DOCK_MODULE_CONTROL_KEYS = Object.freeze(
   /** @type {const} */ ({
     level: [
       "levelMeterMode",
-      "levelMeterPeakHold",
+      "levelMeterMaxHold",
       "levelMeterRelease",
       "levelMeterOrientation",
       "levelMeterPlaybackMax",
@@ -62,8 +62,8 @@ const DOCK_MODULE_CONTROL_KEYS = Object.freeze(
       "spectrumSpeedPercent",
       "spectrumOctaveSmoothing",
       "spectrumTiltDbPerOctave",
-      "spectrumPeakHold",
-      "spectrumPeakLabels",
+      "spectrumMaxHold",
+      "spectrumPeakMarkers",
       "spectrumGrid",
       "linkFrequencyViewport",
       "spectrumXMinFreq",
@@ -75,7 +75,7 @@ const DOCK_MODULE_CONTROL_KEYS = Object.freeze(
       "vectorscopePair",
       "vectorscopeMode",
       "vectorscopePolarSamplePersistenceMs",
-      "vectorscopePolarLevelPeakHold",
+      "vectorscopePolarLevelMaxHold",
     ],
     stats: ["statsVisibleIds", "statsOrder"],
     spectrogram: [
@@ -100,7 +100,7 @@ const DOCK_MODULE_CONTROL_KEYS = Object.freeze(
     stereoMap: [
       "stereoMapPair",
       "stereoMapMode",
-      "stereoMapPeakHold",
+      "stereoMapMaxHold",
       "stereoMapGrid",
       "stereoMapSpeedPercent",
       "stereoMapOctaveSmoothing",
@@ -410,8 +410,8 @@ const FIRST_RUN_DOCK_CONTROLS = Object.freeze({
   level: { levelMeterOrientation: "left-to-right" },
   loudness: { loudnessYMinDb: -48, loudnessYMaxDb: -6 },
   stats: { statsVisibleIds: [...STATS_CANONICAL_ORDER] },
-  correlation: { vectorscopeMode: "polarLevel", vectorscopePolarLevelPeakHold: "hold" },
-  spectrum: { spectrumView: "ms", spectrumPeakHold: "decay", spectrumYMinDb: -84 },
+  correlation: { vectorscopeMode: "polarLevel", vectorscopePolarLevelMaxHold: "hold" },
+  spectrum: { spectrumView: "ms", spectrumMaxHold: "decay", spectrumYMinDb: -84 },
 });
 
 export function firstRunDockControlsByModuleId() {

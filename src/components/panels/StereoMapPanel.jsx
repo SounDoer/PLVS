@@ -1,4 +1,4 @@
-import { liveStereoPeaks } from "../../math/peakHold.js";
+import { liveStereoPeaks } from "../../math/maxHold.js";
 import { usePanelGestures } from "../../uiNavigation/usePanelGestures.js";
 import { ChartHoverHud } from "./ChartHoverHud.jsx";
 import { chartChannelName } from "../../lib/chartChannelName.js";
@@ -128,8 +128,8 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
     [panelControls]
   );
   const mode = normalizedPanelControls.stereoMapMode;
-  const peakHold = normalizedPanelControls.stereoMapPeakHold;
-  const holdVisible = peakHold !== "off";
+  const maxHold = normalizedPanelControls.stereoMapMaxHold;
+  const holdVisible = maxHold !== "off";
   // What this panel analyses: the requested pair, or the fallback while the source lacks it.
   const effectivePanelControls = useEffectiveChannelControls("stereo-map", panelControls);
   const stereoMapKey = stereoMapRequestKeyFromControls(effectivePanelControls);
@@ -249,7 +249,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
         stereoMapKey,
         mode,
         range,
-        peakHold === "decay" ? { decay: true } : { withHold: holdVisible }
+        maxHold === "decay" ? { decay: true } : { withHold: holdVisible }
       )
     : null;
   const snapshotMissing = snapResolved?.missing === true;
@@ -273,7 +273,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
           setReset((n) => n + 1);
         }
       : null;
-  usePanelGestures({ clearPeakHold: clearHeld });
+  usePanelGestures({ clearMaxHold: clearHeld });
   let bandCentersHz = [];
   let points = [];
   let holdValues = null;
@@ -289,7 +289,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
       liveHistory,
       stereoMapKey,
       mode,
-      peakHold,
+      maxHold,
       range,
       liveDerived,
       performance.now()
@@ -632,7 +632,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
                             stereoMapHover.holdLabel === "-" ? undefined : hoverColors.primaryCss,
                         }}
                       >
-                        Peak Hold: {stereoMapHover.holdLabel}
+                        Max Hold: {stereoMapHover.holdLabel}
                       </div>
                     ) : null}
                   </ChartHoverHud>

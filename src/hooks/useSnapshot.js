@@ -1,4 +1,4 @@
-import { polarDecayAt, stereoDecayAt } from "../math/peakHold.js";
+import { polarDecayAt, stereoDecayAt } from "../math/maxHold.js";
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { VISUAL_HIST_SAMPLE_SEC } from "./useLoudnessHistory.js";
 import { buildVectorscopeSvgFromPairs } from "../math/vectorscopeMath.js";
@@ -169,7 +169,7 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
       spectrum: new Map(),
       vectorscope: new Map(),
       stereoMap: new Map(),
-      stereoMapPeakHold: new Map(),
+      stereoMapMaxHold: new Map(),
     }),
     // Discard cached projections when the frozen view, selected row, or matching rule changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -180,9 +180,9 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
   // single lookup. Keyed by the view object so a new snapshot session drops the old table via GC.
   const maxHoldTableCacheRef = useRef(new WeakMap());
   const spectrumMaxHoldTableCacheRef = useRef(new WeakMap());
-  // Spectrum Peak Hold in snapshot mode folds the frozen history up to the selected row (see
+  // Spectrum Max Hold in snapshot mode folds the frozen history up to the selected row (see
   // spectrumMaxHold). One bucket per 40 s of rows: the table stays small enough to keep while a
-  // query replays at most a bucket. Built only when a panel with Peak Hold on asks, so scrubbing
+  // query replays at most a bucket. Built only when a panel with Max Hold on asks, so scrubbing
   // without the feature never pays for it.
   const spectrumMaxHoldFor = useCallback((entries, /** @type {number} */ index) => {
     if (!entries || index < 0) return null;
@@ -315,7 +315,7 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
     (key, entries) => {
       if (typeof entries?.holdAtOrBeforeTimestamp !== "function") return null;
       const cache = snapSource
-        ? resultCacheForKey(keyedResultCache.stereoMapPeakHold, key, entries)
+        ? resultCacheForKey(keyedResultCache.stereoMapMaxHold, key, entries)
         : null;
       if (cache?.has(visualTimestampMs)) return cache.get(visualTimestampMs);
       const holdResult = entries.holdAtOrBeforeTimestamp(visualTimestampMs);
@@ -323,7 +323,7 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
       cache?.set(visualTimestampMs, values);
       return values;
     },
-    [keyedResultCache.stereoMapPeakHold, snapSource, visualTimestampMs]
+    [keyedResultCache.stereoMapMaxHold, snapSource, visualTimestampMs]
   );
   const resolveStereoMapSnapshotForKey = useCallback(
     (key, /** @type {string} */ mode, range, { withHold = false, decay = false } = {}) => {

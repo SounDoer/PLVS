@@ -20,9 +20,9 @@ import { SNAPSHOT_NO_DATA_MESSAGE } from "../lib/panelEmptyMessages.js";
 import { formatSpectrumFreq } from "../math/hoverMath.js";
 import {
   createSpectrumPeakTracker,
-  uncrowdedPeakLabels,
+  uncrowdedPeakMarkers,
   updateSpectrumPeakTracker,
-} from "../math/spectrumPeakLabels.js";
+} from "../math/spectrumPeakMarkers.js";
 import { accumulateSpectrumMaxHold } from "../math/spectrumMaxHold.js";
 
 /** The highest byte value: 0 is the range's minimum, 254 its maximum. */
@@ -50,7 +50,7 @@ export function spectrumDeviceControls(panelControls, frequencyViewport, resolve
       peakBackground: resolveColor("var(--secondary)"),
       peakBorder: resolveColor("var(--border)"),
     },
-    peakLabels: Boolean(controls.spectrumPeakLabels),
+    peakLabels: Boolean(controls.spectrumPeakMarkers),
   };
 }
 
@@ -82,7 +82,7 @@ function logFraction(hz, min, max) {
 }
 
 /**
- * Keeps each Spectrum panel's Peak Hold as the panel keeps its own: folded with the same function
+ * Keeps each Spectrum panel's Max Hold as the panel keeps its own: folded with the same function
  * over the tilted primary rows, reset when the panel's analysis key, Max mode or the generation
  * changes. Clearing the hold by clicking the desktop chart is panel state the link cannot see.
  */
@@ -106,7 +106,7 @@ export function createSpectrumHolds() {
 }
 
 /**
- * Each Spectrum panel's Peak Labels, by device panel id.
+ * Each Spectrum panel's Peak Markers, by device panel id.
  * @returns {Map<number, { settingsKey: string, tracker: ReturnType<typeof createSpectrumPeakTracker>, result: any, centers: number[], bands: { fCenter: number }[] }>}
  */
 export function createSpectrumPeaks() {
@@ -173,7 +173,7 @@ function peakLabelFields(state, line, range, min, max, plot) {
       text: formatSpectrumFreq(peak.freq),
     };
   });
-  const shown = uncrowdedPeakLabels(labels, plot.width, plot.height);
+  const shown = uncrowdedPeakMarkers(labels, plot.width, plot.height);
   return {
     bytes: shown.flatMap(({ left, level }) => {
       const x = Math.round(Math.max(0, Math.min(1, left)) * 65535);
@@ -216,9 +216,9 @@ export function buildDeviceSpectrum({
   const controls = normalizePanelControls(effectivePanelControls ?? DEFAULT_PANEL_CONTROLS);
   // As the panel keys its result: from the channels the source has, not only those requested.
   const key = spectrumRequestKeyFromControls(effectivePanelControls);
-  const mode = controls.spectrumPeakHold;
+  const mode = controls.spectrumMaxHold;
   const liveHold = mode === "hold" && !resolveSnapshot;
-  const trackLabels = peaks && controls.spectrumPeakLabels;
+  const trackLabels = peaks && controls.spectrumPeakMarkers;
   if (!liveHold) holds.drop(panel);
   if (!trackLabels) peaks?.delete(panel);
   if (trackOnly && !liveHold && !trackLabels) return null;

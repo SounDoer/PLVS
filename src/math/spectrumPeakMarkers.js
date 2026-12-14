@@ -1,5 +1,5 @@
 /**
- * Spectrum Peak Labels: which peaks are labelled, and which labels have room. Pure, so any surface
+ * Spectrum Peak Markers: which peaks are labelled, and which labels have room. Pure, so any surface
  * that shows a Spectrum (the panel, a device sender) can drive it from its own frames.
  */
 import { findSpectrumPeakCandidates, trackSpectrumPeaks } from "./spectrumMath.js";
@@ -76,7 +76,7 @@ export function updateSpectrumPeakTracker(tracker, { bands, db, minHz, maxHz }) 
  * @param {number} widthPx
  * @param {number} heightPx
  */
-export function uncrowdedPeakLabels(labels, widthPx, heightPx) {
+export function uncrowdedPeakMarkers(labels, widthPx, heightPx) {
   return labels.filter(
     (label, index) =>
       !labels

@@ -6,7 +6,7 @@ export function spectrumGestureAvailability(controls, isSnapshot) {
   const normalized = normalizePanelControls(controls);
   return {
     holdSlow: !isSnapshot,
-    clearPeakHold: !isSnapshot && normalized.spectrumPeakHold === "hold",
+    clearMaxHold: !isSnapshot && normalized.spectrumMaxHold === "hold",
   };
 }
 
@@ -14,9 +14,9 @@ export function vectorscopeGestureAvailability(controls, isSnapshot) {
   const normalized = normalizePanelControls(controls);
   return {
     holdSlow: !isSnapshot && normalized.vectorscopeMode === "lissajous",
-    resetPeakHold:
+    resetMaxHold:
       !isSnapshot &&
       normalized.vectorscopeMode === "polarLevel" &&
-      normalized.vectorscopePolarLevelPeakHold !== "off",
+      normalized.vectorscopePolarLevelMaxHold !== "off",
   };
 }

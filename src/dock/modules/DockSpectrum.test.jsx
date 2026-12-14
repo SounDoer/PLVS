@@ -85,7 +85,7 @@ describe("DockSpectrum", () => {
     const controls = flatControls({
       panelId: "dock-spectrum",
       spectrumGrid: true,
-      spectrumPeakLabels: true,
+      spectrumPeakMarkers: true,
       onDockPanelControlsChange,
     });
     const tree = () => (
@@ -99,7 +99,7 @@ describe("DockSpectrum", () => {
     fireEvent.wheel(getByTestId("spectrum-chart"), { deltaY: -100, clientX: 100 });
     expect(onDockPanelControlsChange).toHaveBeenCalledWith(
       "dock-spectrum",
-      expect.objectContaining({ spectrumGrid: true, spectrumPeakLabels: true })
+      expect.objectContaining({ spectrumGrid: true, spectrumPeakMarkers: true })
     );
     const changed = onDockPanelControlsChange.mock.calls[0][1];
     expect(changed.spectrumXMaxFreq - changed.spectrumXMinFreq).toBeLessThan(19980);
@@ -148,7 +148,7 @@ describe("DockSpectrum", () => {
   const BANDS = [100, 1000];
 
   function holdControls(mode) {
-    return flatControls({ spectrumPeakHold: mode });
+    return flatControls({ spectrumMaxHold: mode });
   }
 
   function frame(controls, smoothDb) {
@@ -224,7 +224,7 @@ describe("DockSpectrum", () => {
   it("fills to both peak contours while keeping the live outlines on top", () => {
     const controls = flatControls({
       spectrumView: "lr",
-      spectrumPeakHold: "decay",
+      spectrumMaxHold: "decay",
       spectrumYMinDb: -60,
       spectrumYMaxDb: 0,
       spectrumXMinFreq: 100,

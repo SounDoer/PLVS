@@ -175,9 +175,9 @@
               "max": -12,
               "min": -84
             },
-            "maxMode": "decay",
+            "maxHold": "decay",
             "octaveSmoothing": "off",
-            "peakLabels": false,
+            "peakMarkers": false,
             "speedPercent": 25,
             "tiltDbPerOctave": 3,
             "view": "ms"
@@ -344,9 +344,9 @@
             "max": -12,
             "min": -84
           },
-          "maxMode": "decay",
+          "maxHold": "decay",
           "octaveSmoothing": "off",
-          "peakLabels": true,
+          "peakMarkers": true,
           "speedPercent": 25,
           "tiltDbPerOctave": 3,
           "view": "ms"

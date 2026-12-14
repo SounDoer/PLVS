@@ -17,7 +17,7 @@ export function createPeakEnvelope() {
     }
   }
 
-  function advance(values, release, peakHold, now, measured = true) {
+  function advance(values, release, maxHold, now, measured = true) {
     if (channels.length !== values.length) {
       channels = values.map(() => ({
         bar: -Infinity,
@@ -26,8 +26,8 @@ export function createPeakEnvelope() {
         captured: -Infinity,
       }));
     }
-    if (hold !== peakHold) resetHold();
-    hold = peakHold;
+    if (hold !== maxHold) resetHold();
+    hold = maxHold;
     // A setting change takes effect now, including after idle time below the scale.
     const rate = previousRate;
     previousRate = PEAK_RELEASE[release] ?? PEAK_RELEASE.medium;

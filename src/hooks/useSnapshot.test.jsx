@@ -886,7 +886,7 @@ describe("useSnapshot", () => {
     expect(frozenVectorscope.timestampAt(2)).toBeNaN();
   });
 
-  it("separates Vectorscope result caches by peak-hold mode", () => {
+  it("separates Vectorscope result caches by max-hold mode", () => {
     const vectorscope = countingVisualView([
       {
         timestampMs: 1000,

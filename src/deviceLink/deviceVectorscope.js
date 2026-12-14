@@ -1,4 +1,4 @@
-import { polarDecay } from "../math/peakHold.js";
+import { polarDecay } from "../math/maxHold.js";
 /**
  * The Vectorscope panel's frames for the hardware display (device protocol, PanelData), built
  * from what the desktop Vectorscope draws (useVectorscopeDisplay, VectorscopePanel).
@@ -136,7 +136,7 @@ export function createPolarStates() {
 
 const radiusByte = (value) => Math.round(polarRadiusFraction(value) * TOP);
 
-function polarLevelCurves(state, history, peakHold) {
+function polarLevelCurves(state, history, maxHold) {
   const rows = selectPolarWindow(history, POLAR_LEVEL_WINDOW_MS).filter(
     (row) => !Number.isFinite(row.ageMs) || row.ageMs <= POLAR_LEVEL_WINDOW_MS
   );
@@ -145,12 +145,12 @@ function polarLevelCurves(state, history, peakHold) {
   const elapsedMs = Number.isFinite(state.lastTs) ? Math.max(0, newest - state.lastTs) : 0;
   state.lastTs = newest;
   state.envelope = updatePolarLevelEnvelope(state.envelope, aggregatePolarLevel(rows), elapsedMs);
-  if (peakHold === "decay") {
+  if (maxHold === "decay") {
     state.decay = polarDecay(state.decay, state.envelope, newest);
     state.maxHold = state.decay.values;
   } else
     state.maxHold = updatePolarMaxHold(state.maxHold, state.envelope, {
-      enabled: peakHold === "hold",
+      enabled: maxHold === "hold",
     });
   const curves = { level: Array.from(state.envelope, radiusByte) };
   if (state.maxHold) curves.hold = Array.from(state.maxHold, radiusByte);
@@ -250,7 +250,7 @@ function buildSnapshotFrame({
       : polarSnapshotFrame(
           mode,
           resolved,
-          controls.vectorscopePolarLevelPeakHold !== "off",
+          controls.vectorscopePolarLevelMaxHold !== "off",
           controls.vectorscopePolarSamplePersistenceMs
         );
   /** @type {Record<string, number[]>} */
@@ -308,7 +308,7 @@ export function buildDeviceVectorscope({
   const panelKey = `${panelId}:${key}:${generation}`;
   const polarState = polarStates.get(
     panel,
-    controls.vectorscopePolarLevelPeakHold + `${panelKey}:${mode}`
+    controls.vectorscopePolarLevelMaxHold + `${panelKey}:${mode}`
   );
   if (resolveSnapshot) {
     return buildSnapshotFrame({
@@ -319,12 +319,12 @@ export function buildDeviceVectorscope({
       sampleState: polarState,
       channelLabels,
       resolved: resolveSnapshot(key, {
-        ...(mode === "polarLevel" && controls.vectorscopePolarLevelPeakHold === "decay"
+        ...(mode === "polarLevel" && controls.vectorscopePolarLevelMaxHold === "decay"
           ? { decay: true }
           : {}),
         withMaxHold:
           controls.vectorscopeMode === "polarLevel" &&
-          controls.vectorscopePolarLevelPeakHold === "hold",
+          controls.vectorscopePolarLevelMaxHold === "hold",
       }),
     });
   }
@@ -343,7 +343,7 @@ export function buildDeviceVectorscope({
   } else {
     const history = getHistory(key);
     if (mode === "polarLevel") {
-      curves = polarLevelCurves(polarState, history, controls.vectorscopePolarLevelPeakHold);
+      curves = polarLevelCurves(polarState, history, controls.vectorscopePolarLevelMaxHold);
     } else {
       const persistenceMs = controls.vectorscopePolarSamplePersistenceMs;
       if (polarState.reset) polarState.epoch = polarStates.nextEpoch();

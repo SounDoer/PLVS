@@ -195,7 +195,7 @@ describe("SpectrumPanel", () => {
     expect(snapshotPanelCpuProfiler()["spectrum:buildPaths"]?.count).toBe(2);
   });
 
-  it("fills up to the peak contour when peak hold is on", () => {
+  it("fills up to the peak contour when max hold is on", () => {
     const peakDb = [-20, -30];
     const { container } = renderPanel(
       liveAudioData(liveResult({ bandCentersHz: BANDS, smoothDb: [-40, -50], peakDb }), {
@@ -205,13 +205,13 @@ describe("SpectrumPanel", () => {
 
     const fill = container.querySelector('[data-spectrum-max-fill="primary"]');
     expect(fill?.getAttribute("d")).toBe(area(contour(peakDb)));
-    // peak hold is now a filled area, not a dashed stroke
+    // max hold is now a filled area, not a dashed stroke
     expect(container.querySelector("path[stroke-dasharray]")).toBeNull();
   });
 
-  it("uses the active panel's peak-hold setting, not the first panel's", () => {
+  it("uses the active panel's max-hold setting, not the first panel's", () => {
     const smoothDb = [-40, -50];
-    // Global (first panel) has peak hold on, but this panel's own control has it off.
+    // Global (first panel) has max hold on, but this panel's own control has it off.
     const { container } = renderPanel(
       liveAudioData(liveResult({ bandCentersHz: BANDS, smoothDb, peakDb: [-20, -30] }), {
         spectrumMaxDecay: true,
@@ -223,7 +223,7 @@ describe("SpectrumPanel", () => {
     expect(fill?.getAttribute("d")).toBe(area(contour(smoothDb)));
   });
 
-  it("fills up to the live contour when peak hold is off", () => {
+  it("fills up to the live contour when max hold is off", () => {
     const smoothDb = [-40, -50];
     const { container } = renderPanel(
       liveAudioData(liveResult({ bandCentersHz: BANDS, smoothDb, peakDb: [-20, -30] }), {
@@ -235,7 +235,7 @@ describe("SpectrumPanel", () => {
     expect(fill?.getAttribute("d")).toBe(area(contour(smoothDb)));
   });
 
-  it("fills the secondary peak with the live-b gradient when peak hold is on", () => {
+  it("fills the secondary peak with the live-b gradient when max hold is on", () => {
     const peakDbB = [-25, -35];
     const { container } = renderPanel(
       liveAudioData(
@@ -333,7 +333,7 @@ describe("SpectrumPanel", () => {
     expect(primary?.getAttribute("d")).toBe("M 0.00 0.00 L 1000.00 260.00");
   });
 
-  it("rebuilds peak-hold fill with the selected Y range when peak dB data is present", () => {
+  it("rebuilds max-hold fill with the selected Y range when peak dB data is present", () => {
     const { container } = renderPanel(
       liveAudioData(
         liveResult({
@@ -446,7 +446,7 @@ describe("SpectrumPanel", () => {
             <PanelInstanceProvider
               value={{
                 panelId: "panel-1",
-                panelControls: { spectrumTiltDbPerOctave: 3, spectrumPeakHold: "decay" },
+                panelControls: { spectrumTiltDbPerOctave: 3, spectrumMaxHold: "decay" },
               }}
             >
               <SpectrumPanel />
@@ -462,7 +462,7 @@ describe("SpectrumPanel", () => {
       displaySource: "live",
       frame: { sequence: 12, elapsedMs: 400, receivedAtMs: 1000 },
       centers: [20, 1000, 20000],
-      display: { tiltDbPerOctave: 3, peakHold: "decay", view: "combined", slowTrace: false },
+      display: { tiltDbPerOctave: 3, maxHold: "decay", view: "combined", slowTrace: false },
     });
     // 1 kHz is the tilt pivot; 20 Hz is about 5.6 octaves below it.
     expect(readout.curveDb[1]).toBeCloseTo(-40, 5);
@@ -900,7 +900,7 @@ describe("SpectrumPanel Max", () => {
 
   function twoFrames(mode, view = "combined", rest = {}) {
     const key = view === "lr" ? LR_KEY : LIVE_KEY;
-    const controls = { spectrumPeakHold: mode, spectrumView: view };
+    const controls = { spectrumMaxHold: mode, spectrumView: view };
     const frame = (smoothDb, smoothDbB) => ({
       selectedOffset: -1,
       panelControls: controls,
@@ -930,11 +930,11 @@ describe("SpectrumPanel Max", () => {
   });
 
   it.each([0, 0.001])(
-    "keeps a Peak Hold contour %s dB above the floor until cleared",
+    "keeps a Max Hold contour %s dB above the floor until cleared",
     (offsetDb) => {
       const frame = (smoothDb) =>
         liveAudioData(liveResult({ bandCentersHz: BANDS, smoothDb }), {
-          panelControls: { spectrumPeakHold: "hold" },
+          panelControls: { spectrumMaxHold: "hold" },
         });
       const { container, rerender } = renderPanel(frame([RANGE.yMinDb - 1, RANGE.yMinDb - 2]));
       expect(fillEdge(container)).toBeUndefined();
@@ -955,11 +955,11 @@ describe("SpectrumPanel Max", () => {
     }
   );
 
-  it("uses the visible floor for the Peak Hold stroke and clear target after frequency zoom", () => {
+  it("uses the visible floor for the Max Hold stroke and clear target after frequency zoom", () => {
     const frame = (smoothDb) =>
       liveAudioData(liveResult({ bandCentersHz: [100, 500, 1000, 10000], smoothDb }), {
         panelControls: {
-          spectrumPeakHold: "hold",
+          spectrumMaxHold: "hold",
           spectrumXMinFreq: 1000,
           spectrumXMaxFreq: 10000,
         },
@@ -974,11 +974,11 @@ describe("SpectrumPanel Max", () => {
     expect(clear?.getAttribute("d")).toBe(hold?.getAttribute("d"));
   });
 
-  it("does not draw a floor-level Peak Hold stroke for a peak entirely outside the frequency range", () => {
+  it("does not draw a floor-level Max Hold stroke for a peak entirely outside the frequency range", () => {
     const frame = (smoothDb) =>
       liveAudioData(liveResult({ bandCentersHz: [100, 500, 1000, 10000], smoothDb }), {
         panelControls: {
-          spectrumPeakHold: "hold",
+          spectrumMaxHold: "hold",
           spectrumXMinFreq: 1000,
           spectrumXMaxFreq: 10000,
         },
@@ -990,7 +990,7 @@ describe("SpectrumPanel Max", () => {
     expect(container.querySelector('[data-spectrum-max-hold-hit="primary"]')).toBeNull();
   });
 
-  it("keeps the Peak Hold clear target on the visible contour after frequency zoom", () => {
+  it("keeps the Max Hold clear target on the visible contour after frequency zoom", () => {
     const captureCurrentSnapshot = vi.fn();
     const bandCentersHz = [100, 500, 1000, 2500, 4000, 10000, 15000, 20000];
     const frame = (smoothDb) =>
@@ -999,7 +999,7 @@ describe("SpectrumPanel Max", () => {
         historyChartInteractive: true,
         totalSamples: 10,
         panelControls: {
-          spectrumPeakHold: "hold",
+          spectrumMaxHold: "hold",
           spectrumXMinFreq: 1000,
           spectrumXMaxFreq: 10000,
         },
@@ -1023,14 +1023,14 @@ describe("SpectrumPanel Max", () => {
     expect(fillEdge(container)).toBeUndefined();
   });
 
-  it("does not carry Peak Hold into a replacement file result", () => {
+  it("does not carry Max Hold into a replacement file result", () => {
     const { container, rerender } = twoFrames("hold", "combined", { fileDisplayIntake: {} });
     expect(fillEdge(container)).toContain(contourFor([-30, -20]));
     rerender(
       spectrumPanelTree({
         selectedOffset: -1,
         fileDisplayIntake: {},
-        panelControls: { spectrumPeakHold: "hold", spectrumView: "combined" },
+        panelControls: { spectrumMaxHold: "hold", spectrumView: "combined" },
         displayAudio: {
           spectrumResultsByKey: {
             [LIVE_KEY]: liveResult({ bandCentersHz: BANDS, smoothDb: [-40, -35] }),
@@ -1073,7 +1073,7 @@ describe("SpectrumPanel Max", () => {
         selectedOffset: -1,
         captureCurrentSnapshot,
         totalSamples: 10,
-        panelControls: { spectrumPeakHold: "hold", spectrumView: "lr" },
+        panelControls: { spectrumMaxHold: "hold", spectrumView: "lr" },
         displayAudio: {
           spectrumResultsByKey: {
             [LR_KEY]: liveResult({

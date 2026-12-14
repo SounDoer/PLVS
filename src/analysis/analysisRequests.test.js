@@ -212,7 +212,7 @@ describe("analysisRequests", () => {
     expect(
       stereoMapRequestKeyFromControls({
         ...measurementControls,
-        stereoMapPeakHold: "hold",
+        stereoMapMaxHold: "hold",
       })
     ).toBe(expected);
     expect(
@@ -540,7 +540,7 @@ describe("analysisRequests", () => {
         "vectorscope-2": {
           ...DEFAULT_PANEL_CONTROLS,
           vectorscopeMode: "polarLevel",
-          vectorscopePolarLevelPeakHold: "hold",
+          vectorscopePolarLevelMaxHold: "hold",
         },
       },
     });

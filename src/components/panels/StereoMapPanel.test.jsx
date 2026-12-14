@@ -378,7 +378,7 @@ describe("StereoMapPanel", () => {
       panelControls: {
         stereoMapPair: { x: 0, y: 1 },
         stereoMapMode: STEREO_MAP_MODES.CORRELATION,
-        stereoMapPeakHold: "off",
+        stereoMapMaxHold: "off",
       },
     });
     const { rerender } = renderPanel(audioData);
@@ -396,7 +396,7 @@ describe("StereoMapPanel", () => {
               panelControls: {
                 stereoMapPair: { x: 0, y: 1 },
                 stereoMapMode: STEREO_MAP_MODES.CORRELATION,
-                stereoMapPeakHold: "hold",
+                stereoMapMaxHold: "hold",
               },
             }}
           >
@@ -426,7 +426,7 @@ describe("StereoMapPanel", () => {
     const sharedControls = {
       stereoMapPair: { x: 0, y: 1 },
       stereoMapMode: STEREO_MAP_MODES.POSITION,
-      stereoMapPeakHold: "hold",
+      stereoMapMaxHold: "hold",
     };
 
     const { container: containerA } = renderPanel(
@@ -466,7 +466,7 @@ describe("StereoMapPanel", () => {
         panelControls: {
           stereoMapPair: { x: 0, y: 1 },
           stereoMapMode: STEREO_MAP_MODES.POSITION,
-          stereoMapPeakHold: "hold",
+          stereoMapMaxHold: "hold",
         },
       })
     );

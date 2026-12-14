@@ -138,7 +138,7 @@ describe("named dropdowns", () => {
     /** @type {any} */
     const seen = {};
     function Dropdown() {
-      seen.dropdown = useDropdownNavigation("panel-control:spectrum:spectrumPeakHold");
+      seen.dropdown = useDropdownNavigation("panel-control:spectrum:spectrumMaxHold");
       return null;
     }
     function Menu() {
@@ -166,7 +166,7 @@ describe("named dropdowns", () => {
     let pending;
     await act(async () => {
       pending = seen.navigation.showDropdown({
-        control: "panel-control:spectrum:spectrumPeakHold",
+        control: "panel-control:spectrum:spectrumMaxHold",
         expectedRevision: 2,
         expectedUiGeneration: seen.navigation.inspectUi().uiGeneration,
       });

@@ -15,7 +15,7 @@ topology PLVS reports before a device is known; channel choices widen with the r
     "x": 0,
     "y": 1
   },
-  "peakHold": "off",
+  "maxHold": "off",
   "speedPercent": 50,
   "octaveSmoothing": "1/12",
   "energyFadePercent": 75,
@@ -36,7 +36,7 @@ topology PLVS reports before a device is known; channel choices widen with the r
 | `mode` | string | - | `"position"` | "position", "correlation", "monoLossDb", "msRatioDb" | active |
 | `channelPair` | object | - | `{"x":0,"y":1}` | {"x":0,"y":1} | active |
 | `grid` | boolean | - | `false` | - | active |
-| `peakHold` | string | - | `"off"` | "off", "decay", "hold" | active |
+| `maxHold` | string | - | `"off"` | "off", "decay", "hold" | active |
 | `speedPercent` | integer | % | `50` | 0 to 100 | active |
 | `octaveSmoothing` | string | - | `"1/12"` | "off", "1/12", "1/6", "1/3" | active |
 | `energyFadePercent` | integer | % | `75` | 0 to 100 | active |

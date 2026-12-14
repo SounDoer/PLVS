@@ -37,18 +37,18 @@ describe("contextual panel gestures", () => {
       resolvePanelHelpItems("spectrogram", { spectrogramMode: "heatmap" })
     );
     expect(effects("vectorscope")).toContain("Slow Trace Decay");
-    expect(effects("spectrum")).not.toContain("Clear Peak Hold");
+    expect(effects("spectrum")).not.toContain("Clear Max Hold");
   });
 
   it.each(["off", "decay", "hold"])(
     "only offers Spectrum %s clear and hold-slow when usable",
-    (spectrumPeakHold) => {
-      expect(effects("spectrum", { spectrumPeakHold }).includes("Clear Peak Hold")).toBe(
-        spectrumPeakHold === "hold"
+    (spectrumMaxHold) => {
+      expect(effects("spectrum", { spectrumMaxHold }).includes("Clear Max Hold")).toBe(
+        spectrumMaxHold === "hold"
       );
-      expect(effects("spectrum", { spectrumPeakHold })).toContain("Slow Trace");
-      const snapshotEffects = effects("spectrum", { spectrumPeakHold }, { isSnapshot: true });
-      expect(snapshotEffects).not.toContain("Clear Peak Hold");
+      expect(effects("spectrum", { spectrumMaxHold })).toContain("Slow Trace");
+      const snapshotEffects = effects("spectrum", { spectrumMaxHold }, { isSnapshot: true });
+      expect(snapshotEffects).not.toContain("Clear Max Hold");
       expect(snapshotEffects).not.toContain("Slow Trace");
       expect(snapshotEffects).toContain("Return to Live");
     }
@@ -57,19 +57,19 @@ describe("contextual panel gestures", () => {
   it.each(["lissajous", "polarSample", "polarLevel"])(
     "filters Vectorscope %s with mode, switch and snapshot",
     (vectorscopeMode) => {
-      const controls = { vectorscopeMode, vectorscopePolarLevelPeakHold: "hold" };
+      const controls = { vectorscopeMode, vectorscopePolarLevelMaxHold: "hold" };
       expect(effects("vectorscope", controls)).toEqual(
         vectorscopeMode === "lissajous"
           ? ["Slow Trace Decay"]
           : vectorscopeMode === "polarLevel"
-            ? ["Clear Peak Hold"]
+            ? ["Clear Max Hold"]
             : []
       );
       expect(resolvePanelHelpItems("vectorscope", controls, { isSnapshot: true })).toBeNull();
       expect(
         resolvePanelHelpItems("vectorscope", {
           vectorscopeMode: "polarLevel",
-          vectorscopePolarLevelPeakHold: "off",
+          vectorscopePolarLevelMaxHold: "off",
         })
       ).toBeNull();
     }
@@ -148,7 +148,7 @@ describe("contextual panel gestures", () => {
           expect(item.gesture).toBeTruthy();
           expect(item.effect).toBeTruthy();
           expect(Array.isArray(item.modifiers)).toBe(true);
-          expect(item.effect).not.toMatch(/Ctrl|Shift|Peak Hold/);
+          expect(item.effect).not.toMatch(/Ctrl|Shift|Max Hold/);
         }
       }
     }

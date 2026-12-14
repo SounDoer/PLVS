@@ -15,7 +15,7 @@ import { standIn } from "../../testing/standIn.js";
 const controls = {
   stereoMapPair: { x: 0, y: 1 },
   stereoMapMode: STEREO_MAP_MODES.POSITION,
-  stereoMapPeakHold: "off",
+  stereoMapMaxHold: "off",
 };
 const key = dockStereoMapKey(controls);
 
@@ -234,7 +234,7 @@ describe("DockStereoMap", () => {
     const resolveStereoMapSnapshotForKey = vi.fn(() => ({ missing: true }));
     renderWith({
       result: primitiveRow(),
-      selectedControls: { ...controls, stereoMapPeakHold: "hold" },
+      selectedControls: { ...controls, stereoMapMaxHold: "hold" },
       historyData: { selectedOffset: 1, getStereoMapHistoryForKey, resolveStereoMapSnapshotForKey },
     });
     expect(resolveStereoMapSnapshotForKey).toHaveBeenCalledWith(
@@ -305,7 +305,7 @@ describe("DockStereoMap", () => {
       selectedControls: {
         ...controls,
         stereoMapMode: STEREO_MAP_MODES.CORRELATION,
-        stereoMapPeakHold: "off",
+        stereoMapMaxHold: "off",
       },
       historyData: { getStereoMapHistoryForKey },
     });
@@ -319,7 +319,7 @@ describe("DockStereoMap", () => {
       selectedControls: {
         ...controls,
         stereoMapMode: STEREO_MAP_MODES.CORRELATION,
-        stereoMapPeakHold: "hold",
+        stereoMapMaxHold: "hold",
       },
       historyData: { getStereoMapHistoryForKey },
     });
@@ -343,7 +343,7 @@ describe("DockStereoMap", () => {
     const { container: dockContainer } = renderWith(
       /** @type {Parameters<typeof renderWith>[0]} */ ({
         result: primitiveRow(),
-        selectedControls: { ...controls, stereoMapPeakHold: "hold" },
+        selectedControls: { ...controls, stereoMapMaxHold: "hold" },
         historyData: { getStereoMapHistoryForKey },
       })
     );

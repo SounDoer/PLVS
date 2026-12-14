@@ -35,7 +35,7 @@ describe.each([false, true])("panel help in fullscreen=%s", (fullscreen) => {
         ...DEFAULT_WORKSPACE_STATE.panelControlsById,
         vectorscope: normalizePanelControls({
           vectorscopeMode: "polarLevel",
-          vectorscopePolarLevelPeakHold: "hold",
+          vectorscopePolarLevelMaxHold: "hold",
         }),
       },
     };
@@ -59,7 +59,7 @@ describe.each([false, true])("panel help in fullscreen=%s", (fullscreen) => {
       fullscreen ? ["fullscreen", "help"] : ["fullscreen", "help", "close"]
     );
     fireEvent.click(trigger);
-    expect(screen.getByText("Clear Peak Hold")).toBeTruthy();
+    expect(screen.getByText("Clear Max Hold")).toBeTruthy();
     rerender(renderLayout(0));
     expect(screen.queryByRole("button", { name: "Shortcuts and gestures" })).toBeNull();
     expect(screen.queryByRole("dialog", { name: "Panel gestures" })).toBeNull();

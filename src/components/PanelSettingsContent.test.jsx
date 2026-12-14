@@ -484,7 +484,7 @@ describe("PanelSettingsContent", () => {
           onPanelControlsChange={vi.fn()}
         />
       );
-      for (const label of ["release", "peak hold"]) {
+      for (const label of ["release", "max hold"]) {
         expect(Boolean(screen.queryByRole("combobox", { name: label }))).toBe(mode === "peak");
       }
     }
@@ -919,7 +919,7 @@ describe("PanelSettingsContent", () => {
     );
   });
 
-  it("updates vectorscope mode and only shows Peak Hold for Polar Level", () => {
+  it("updates vectorscope mode and only shows Max Hold for Polar Level", () => {
     const onPanelControlsChange = vi.fn();
     const props = {
       activeTab: "vectorscope",
@@ -931,9 +931,7 @@ describe("PanelSettingsContent", () => {
     const { rerender } = render(<PanelSettingsContent {...props} />);
 
     expect(screen.getByText("Mode")).toBeTruthy();
-    expect(
-      screen.queryByRole("combobox", { name: "vectorscope polar level peak hold" })
-    ).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "vectorscope polar level max hold" })).toBeNull();
     fireEvent.keyDown(screen.getByRole("combobox", { name: "vectorscope mode" }), {
       key: "ArrowDown",
     });
@@ -948,12 +946,12 @@ describe("PanelSettingsContent", () => {
         panelControls={{ ...DEFAULT_PANEL_CONTROLS, vectorscopeMode: "polarLevel" }}
       />
     );
-    fireEvent.keyDown(screen.getByRole("combobox", { name: "vectorscope polar level peak hold" }), {
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "vectorscope polar level max hold" }), {
       key: "ArrowDown",
     });
     fireEvent.click(screen.getByRole("option", { name: "Hold" }));
     expect(onPanelControlsChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({ vectorscopePolarLevelPeakHold: "hold" })
+      expect.objectContaining({ vectorscopePolarLevelMaxHold: "hold" })
     );
   });
 
@@ -993,7 +991,7 @@ describe("PanelSettingsContent", () => {
     expect(screen.queryByLabelText("vectorscope polar sample persistence")).toBeNull();
   });
 
-  it("orders vectorscope Mode before Channel pair before Peak Hold", () => {
+  it("orders vectorscope Mode before Channel pair before Max Hold", () => {
     const { container } = render(
       <PanelSettingsContent
         activeTab="vectorscope"
@@ -1006,7 +1004,7 @@ describe("PanelSettingsContent", () => {
 
     const text = container.textContent;
     expect(text.indexOf("Mode")).toBeLessThan(text.indexOf("Channel Pair"));
-    expect(text.indexOf("Channel Pair")).toBeLessThan(text.indexOf("Peak Hold"));
+    expect(text.indexOf("Channel Pair")).toBeLessThan(text.indexOf("Max Hold"));
   });
 
   it("keeps vectorscope channel groups in one floating menu", () => {
@@ -1079,12 +1077,12 @@ describe("PanelSettingsContent", () => {
       expect.objectContaining({ stereoMapPair: { x: 0, y: 2 } })
     );
 
-    fireEvent.keyDown(screen.getByRole("combobox", { name: "stereo map peak hold" }), {
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "stereo map max hold" }), {
       key: "ArrowDown",
     });
     fireEvent.click(screen.getByRole("option", { name: "Hold" }));
     expect(onPanelControlsChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({ stereoMapPeakHold: "hold" })
+      expect.objectContaining({ stereoMapMaxHold: "hold" })
     );
 
     fireEvent.keyDown(screen.getByRole("combobox", { name: "stereo map octave smoothing" }), {
@@ -1234,8 +1232,8 @@ describe("PanelSettingsContent", () => {
 
     const text = container.textContent;
     expect(text.indexOf("Mode")).toBeLessThan(text.indexOf("Channel Pair"));
-    expect(text.indexOf("Channel Pair")).toBeLessThan(text.indexOf("Peak Hold"));
-    expect(text.indexOf("Peak Hold")).toBeLessThan(text.indexOf("Speed"));
+    expect(text.indexOf("Channel Pair")).toBeLessThan(text.indexOf("Max Hold"));
+    expect(text.indexOf("Max Hold")).toBeLessThan(text.indexOf("Speed"));
     expect(text.indexOf("Color Blend")).toBeLessThan(text.indexOf("Grid"));
     expect(text.indexOf("Grid")).toBeLessThan(text.indexOf("Frequency Range"));
     expect(text.indexOf("Speed")).toBeLessThan(text.indexOf("Smoothing"));
@@ -1706,22 +1704,22 @@ describe("PanelSettingsContent", () => {
         activeTab="spectrum"
         channelCount={2}
         spectrumOptions={[{ key: "p-0-1", label: "L/R", sel: { type: "pair", x: 0, y: 1 } }]}
-        panelControls={{ ...DEFAULT_PANEL_CONTROLS, spectrumPeakHold: "decay" }}
+        panelControls={{ ...DEFAULT_PANEL_CONTROLS, spectrumMaxHold: "decay" }}
         onPanelControlsChange={onPanelControlsChange}
       />
     );
 
-    const trigger = screen.getByLabelText("spectrum peak hold");
+    const trigger = screen.getByLabelText("spectrum max hold");
     expect(trigger.textContent).toContain("Decay");
     fireEvent.click(trigger);
     fireEvent.click(screen.getByRole("option", { name: "Hold" }));
 
     expect(onPanelControlsChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({ spectrumPeakHold: "hold" })
+      expect.objectContaining({ spectrumMaxHold: "hold" })
     );
   });
 
-  it("shows compact spectrum display controls after Peak Hold", () => {
+  it("shows compact spectrum display controls after Max Hold", () => {
     render(
       <PanelSettingsContent
         activeTab="spectrum"
@@ -1732,7 +1730,15 @@ describe("PanelSettingsContent", () => {
       />
     );
 
-    const peak = screen.getByText("Peak Hold");
+    const peak = screen.getByText("Max Hold");
+    const markers = screen.getByText("Peak Markers");
+    expect(
+      screen.getByText("Smoothing").compareDocumentPosition(markers) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      markers.compareDocumentPosition(screen.getByText("Grid")) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
     const speed = screen.getByText("Speed");
     const tilt = screen.getByText("Tilt");
     const smoothing = screen.getByText("Smoothing");
@@ -1916,7 +1922,7 @@ describe("PanelSettingsContent", () => {
       />
     );
     expect(screen.getByLabelText("spectrogram channel")).toBeTruthy();
-    expect(screen.queryByLabelText("spectrum peak hold")).toBeNull();
+    expect(screen.queryByLabelText("spectrum max hold")).toBeNull();
   });
 
   it("portals the label tooltip out of the scrolling settings body", () => {

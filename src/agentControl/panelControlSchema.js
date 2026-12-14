@@ -7,7 +7,7 @@ import {
 import { PANEL_ORIENTATIONS } from "../math/panelOrientation.js";
 import {
   DEFAULT_PANEL_CONTROLS,
-  PEAK_HOLD_IDS,
+  MAX_HOLD_IDS,
   normalizePanelControls,
   SPATIAL_MIN_ELEVATION_DEG,
 } from "../lib/panelControls.js";
@@ -163,12 +163,12 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
         controls.levelMeterMode === "peak",
         "nonPeakMode"
       ),
-      peakHold: active(
+      maxHold: active(
         field(
           "string",
-          "Peak Hold",
+          "Max Hold",
           "Hold each channel’s sample peak for three seconds before falling, or until reset. Click a line to clear all holds in this panel.",
-          { default: defaults.peakHold, options: PEAK_HOLD_IDS }
+          { default: defaults.maxHold, options: MAX_HOLD_IDS }
         ),
         controls.levelMeterMode === "peak",
         "nonPeakMode"
@@ -210,7 +210,7 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
                     "string",
                     mode,
                     mode === "peak" && key === "readoutByMode"
-                      ? "The peakHold readout requires an enabled Peak Hold. Turning it off restores Live."
+                      ? "The maxHold readout requires an enabled Max Hold. Turning it off restores Live."
                       : `${title} for this mode.`,
                     {
                       options: levelMeterChoiceOptions(options, mode).map(({ id }) => id),
@@ -303,10 +303,10 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
           controls.vectorscopeMode === "polarSample",
           "nonPolarSampleMode"
         ),
-        peakHold: active(
-          field("string", "Peak Hold", "Hold the maximum polar level.", {
-            default: defaults.peakHold,
-            options: PEAK_HOLD_IDS,
+        maxHold: active(
+          field("string", "Max Hold", "Hold the maximum polar level.", {
+            default: defaults.maxHold,
+            options: MAX_HOLD_IDS,
           }),
           controls.vectorscopeMode === "polarLevel",
           "nonPolarLevelMode"
@@ -408,15 +408,20 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
           pairSelected,
           "singleChannel"
         ),
-        peakHold: field("string", "Peak Hold", "Spectrum maximum trace behavior.", {
-          default: defaults.peakHold,
-          options: PEAK_HOLD_IDS,
+        maxHold: field("string", "Max Hold", "Spectrum maximum trace behavior.", {
+          default: defaults.maxHold,
+          options: MAX_HOLD_IDS,
           effective: true,
         }),
-        peakLabels: field("boolean", "Peak Labels", "Show labels for spectrum peaks.", {
-          default: defaults.peakLabels,
-          effective: true,
-        }),
+        peakMarkers: field(
+          "boolean",
+          "Peak Markers",
+          "Mark the frequencies of prominent peaks on the current curve independently of Max Hold.",
+          {
+            default: defaults.peakMarkers,
+            effective: true,
+          }
+        ),
         grid: field("boolean", "Grid", "Show major lines aligned with both Spectrum axes.", {
           default: defaults.grid,
           effective: true,
@@ -549,9 +554,9 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
           default: defaults.grid,
           effective: true,
         }),
-        peakHold: field("string", "Peak Hold", "Retain recent or cumulative Stereo Map extremes.", {
-          default: defaults.peakHold,
-          options: PEAK_HOLD_IDS,
+        maxHold: field("string", "Max Hold", "Retain recent or cumulative Stereo Map extremes.", {
+          default: defaults.maxHold,
+          options: MAX_HOLD_IDS,
           effective: true,
         }),
         speedPercent: field("integer", "Speed", "Stereo Map response speed.", {

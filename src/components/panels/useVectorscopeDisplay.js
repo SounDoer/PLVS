@@ -79,7 +79,7 @@ export function useVectorscopeDisplay() {
   const isSnapshot = selectedOffset >= 0;
   const gestureAvailability = vectorscopeGestureAvailability(normalizedPanelControls, isSnapshot);
   const canHoldSlow = gestureAvailability.holdSlow === true;
-  const canResetMaxHold = gestureAvailability.resetPeakHold === true;
+  const canResetMaxHold = gestureAvailability.resetMaxHold === true;
   const [holdSlowActive, setHoldSlowActive] = useState(false);
   const holdSlowTimerRef = useRef(null);
   const holdSlowPointerRef = useRef(null);
@@ -148,17 +148,17 @@ export function useVectorscopeDisplay() {
           stop: () => releaseHoldSlow(),
         }
       : null,
-    clearPeakHold: canResetMaxHold ? () => setMaxHoldResetKey((key) => key + 1) : null,
+    clearMaxHold: canResetMaxHold ? () => setMaxHoldResetKey((key) => key + 1) : null,
   });
   const snapResolved = isSnapshot
     ? resolveVectorscopeSnapshotForKey?.(vectorscopeKey, {
         ...(vectorscopeMode === "polarLevel" &&
-        normalizedPanelControls.vectorscopePolarLevelPeakHold === "decay"
+        normalizedPanelControls.vectorscopePolarLevelMaxHold === "decay"
           ? { decay: true }
           : {}),
         withMaxHold:
           vectorscopeMode === "polarLevel" &&
-          normalizedPanelControls.vectorscopePolarLevelPeakHold === "hold",
+          normalizedPanelControls.vectorscopePolarLevelMaxHold === "hold",
       })
     : null;
   const snapshotMissing = snapResolved?.missing === true;

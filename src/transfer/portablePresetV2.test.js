@@ -80,12 +80,13 @@ describe("Portable Preset format 2", () => {
     const parsed = readPresetPackV2(raw);
     const existingItems = structuredClone(parsed.items);
     for (const controls of Object.values(existingItems[0].panelControlsById)) {
-      controls.spectrumMaxMode = controls.spectrumPeakHold;
-      delete controls.spectrumPeakHold;
-      controls.stereoMapHold = controls.stereoMapPeakHold === "hold";
-      delete controls.stereoMapPeakHold;
-      controls.vectorscopePolarLevelMaxHold = controls.vectorscopePolarLevelPeakHold === "hold";
-      delete controls.vectorscopePolarLevelPeakHold;
+      controls.spectrumMaxMode = controls.spectrumMaxHold;
+      delete controls.spectrumMaxHold;
+      controls.stereoMapHold = controls.stereoMapMaxHold === "hold";
+      delete controls.stereoMapMaxHold;
+      controls.vectorscopePolarLevelMaxHold = controls.vectorscopePolarLevelMaxHold === "hold";
+      controls.spectrumPeakLabels = controls.spectrumPeakMarkers;
+      delete controls.spectrumPeakMarkers;
     }
     const original = structuredClone(existingItems);
     const review = () =>
@@ -101,6 +102,35 @@ describe("Portable Preset format 2", () => {
       "hold";
     expect(() => readPresetPackV2(raw)).toThrow();
   });
+  it("maps format 1 frequency labels and a held numeric reading without changing the source", () => {
+    const pack = candidate();
+    const item = pack.items[0];
+    item.formatVersion = 1;
+    for (const surface of [item.workspace, item.dock]) {
+      for (const panel of surface.panels) {
+        if (panel.moduleId === "levelMeter")
+          panel.controls = { peakHold: "3s", readoutByMode: { peak: "peakHold" } };
+        if (panel.moduleId === "spectrum") panel.controls = { maxMode: "off", peakLabels: true };
+        if (panel.moduleId === "vectorscope") panel.controls = { maxHold: true };
+        if (panel.moduleId === "stereo-map") panel.controls = { maxHold: false };
+      }
+    }
+    const original = structuredClone(pack);
+    const result = writePresetPackV2(readPresetPackV2(pack).items).items[0];
+    expect(pack).toEqual(original);
+    for (const surface of [result.workspace, result.dock]) {
+      const controls = (id) => surface.panels.find((p) => p.moduleId === id).controls;
+      expect(controls("spectrum")).toMatchObject({ peakMarkers: true });
+      expect(controls("spectrum").maxHold).toBeUndefined();
+      expect(controls("levelMeter")).toMatchObject({
+        maxHold: "decay",
+        readoutByMode: { peak: "maxHold" },
+      });
+      expect(controls("vectorscope").maxHold).toBe("hold");
+      expect(controls("stereo-map").maxHold).toBeUndefined();
+    }
+  });
+
   it("writes item format 2 and the pack envelope at 2", () => {
     const pack = buildPack("presets", [stored()]);
     expect(pack.version).toBe(2);
@@ -115,21 +145,21 @@ describe("Portable Preset format 2", () => {
     const doc = pack.items[0];
     doc.workspace.panels.reverse();
     for (const panel of [...doc.workspace.panels, ...doc.dock.panels]) {
-      if (modules.includes(panel.moduleId)) panel.controls.peakHold = mode;
+      if (modules.includes(panel.moduleId)) panel.controls.maxHold = mode;
     }
     const parsed = readPresetPackV2(pack);
     const item = parsed.items[0];
     for (const controls of [item.panelControlsById, item.dock.controlsByPanelId]) {
-      expect(controls.levelMeter.levelMeterPeakHold).toBe(mode);
-      expect(controls.spectrum.spectrumPeakHold).toBe(mode);
-      expect(controls.vectorscope.vectorscopePolarLevelPeakHold).toBe(mode);
-      expect(controls["stereo-map"].stereoMapPeakHold).toBe(mode);
+      expect(controls.levelMeter.levelMeterMaxHold).toBe(mode);
+      expect(controls.spectrum.spectrumMaxHold).toBe(mode);
+      expect(controls.vectorscope.vectorscopePolarLevelMaxHold).toBe(mode);
+      expect(controls["stereo-map"].stereoMapMaxHold).toBe(mode);
     }
     const output = writePresetPackV2(parsed.items);
     expect(readPresetPackV2(output)).toEqual(parsed);
     const serialized = JSON.stringify(output);
-    expect(serialized).not.toMatch(/"maxMode"|"maxHold"/);
-    if (mode === "off") expect(serialized).not.toContain('"peakHold":');
+    expect(serialized).not.toMatch(/"maxMode"|"peakHold"|"peakLabels"/);
+    if (mode === "off") expect(serialized).not.toContain('"maxHold":');
   });
 
   it("resolves a shared profile in a mixed pack and rejects a missing dependency", () => {
@@ -144,12 +174,11 @@ describe("Portable Preset format 2", () => {
     pack.items[0].formatVersion = 1;
     for (const panel of pack.items[0].workspace.panels) {
       if (panel.moduleId === "spectrum") {
-        panel.controls.maxMode = panel.controls.peakHold;
-        delete panel.controls.peakHold;
+        panel.controls.maxMode = panel.controls.maxHold;
+        delete panel.controls.maxHold;
       }
       if (panel.moduleId === "vectorscope") {
         panel.controls.maxHold = true;
-        delete panel.controls.peakHold;
       }
     }
     expect(readPresetPackV2(pack)).toEqual(before);
@@ -161,14 +190,14 @@ describe("Portable Preset format 2", () => {
   it("keeps a Level Meter peak readout and rejects it when Off", () => {
     const pack = candidate();
     const controls = pack.items[0].dock.panels[0].controls;
-    controls.peakHold = "decay";
-    controls.readoutByMode = { peak: "peakHold" };
+    controls.maxHold = "decay";
+    controls.readoutByMode = { peak: "maxHold" };
     const imported = readPresetPackV2(pack);
     expect(imported.items[0].dock.controlsByPanelId.levelMeter.levelMeterReadoutByMode.peak).toBe(
-      "peakHold"
+      "maxHold"
     );
     expect(readPresetPackV2(writePresetPackV2(imported.items))).toEqual(imported);
-    controls.peakHold = "off";
+    controls.maxHold = "off";
     expect(() => readPresetPackV2(pack)).toThrow();
   });
 
@@ -180,10 +209,10 @@ describe("Portable Preset format 2", () => {
     const pack = writePresetPackV2(before.items);
     const panels = pack.items[0].workspace.panels;
     const spectra = panels.filter((panel) => panel.moduleId === "spectrum");
-    expect(spectra.map((panel) => panel.controls.peakHold).sort()).toEqual(["decay", "hold"]);
+    expect(spectra.map((panel) => panel.controls.maxHold).sort()).toEqual(["decay", "hold"]);
     panels.reverse();
     expect(readPresetPackV2(pack)).toEqual(before);
-    spectra[0].controls.peakHold = "off";
+    spectra[0].controls.maxHold = "off";
     const review = planPackImport("presets", readPresetPackV2(pack), {
       existingItems: before.items,
     });
@@ -193,10 +222,10 @@ describe("Portable Preset format 2", () => {
   it("rejects format 2 fields in format 1 and mixed names in format 2", () => {
     const old = buildPack("presets", [stored()]);
     old.items[0].formatVersion = 1;
-    old.items[0].dock.panels[2].controls = { peakHold: "hold" };
+    old.items[0].dock.panels[2].controls = { maxHold: "hold" };
     expect(() => readPresetPackV2(old)).toThrow();
     const next = candidate();
-    next.items[0].dock.panels[2].controls = { peakHold: "decay", maxMode: "hold" };
+    next.items[0].dock.panels[2].controls = { maxHold: "decay", maxMode: "hold" };
     expect(() => readPresetPackV2(next)).toThrow();
   });
 
@@ -205,9 +234,9 @@ describe("Portable Preset format 2", () => {
     const panel = pack.items[0].dock.panels[1];
     for (const patch of [
       { maxHold: false },
-      { peakHold: true },
-      { peakHold: "3s" },
-      { peakHold: null },
+      { maxHold: true },
+      { maxHold: "3s" },
+      { maxHold: null },
     ]) {
       panel.controls = patch;
       expect(() => readPresetPackV2(pack)).toThrow();
@@ -222,15 +251,24 @@ describe("Portable Preset format 2", () => {
       ["3s", "decay"],
       ["infinite", "hold"],
     ]) {
-      const item = stored();
-      item.panelControlsById.levelMeter.levelMeterPeakHold = old;
+      const base = stored();
+      const item = {
+        ...base,
+        panelControlsById: {
+          ...base.panelControlsById,
+          levelMeter: { levelMeterPeakHold: old, levelMeterReadoutByMode: { peak: "peakHold" } },
+        },
+      };
       const legacy = { app: "PLVS", kind: "preset-pack", version: 1, items: [item] };
       expect(
-        readPresetPackV2(legacy).items[0].panelControlsById.levelMeter.levelMeterPeakHold
-      ).toBe(mode);
+        readPresetPackV2(legacy).items[0].panelControlsById.levelMeter.levelMeterReadoutByMode.peak
+      ).toBe("maxHold");
+      expect(readPresetPackV2(legacy).items[0].panelControlsById.levelMeter.levelMeterMaxHold).toBe(
+        mode
+      );
       expect(
         readPresetPackV2(buildPack("presets", [item])).items[0].panelControlsById.levelMeter
-          .levelMeterPeakHold
+          .levelMeterMaxHold
       ).toBe(mode);
     }
   });
@@ -242,28 +280,28 @@ describe("historical local control precedence", () => {
     [{ spectrumMaxDecay: true }, "decay"],
     [{ spectrumMaxHold: true }, "decay"],
     [{ spectrumMaxHoldTrace: true }, "hold"],
-    [{ spectrumMaxMode: "off", spectrumPeakHold: true }, "off"],
-    [{ spectrumMaxMode: "decay", spectrumPeakHold: "hold" }, "hold"],
+    [{ spectrumMaxMode: "off", spectrumMaxHold: true }, "off"],
+    [{ spectrumMaxMode: "decay", spectrumMaxHold: "hold" }, "hold"],
   ])("migrates %j", (raw, mode) => {
-    expect(normalizePanelControls(raw).spectrumPeakHold).toBe(mode);
+    expect(normalizePanelControls(raw).spectrumMaxHold).toBe(mode);
   });
   it("preserves explicit false and historical short Dock names", () => {
     const local = (raw) => normalizePanelControls(raw);
-    expect(local({ vectorscopePolarLevelPeakHold: true }).vectorscopePolarLevelPeakHold).toBe(
+    expect(local({ vectorscopePolarLevelPeakHold: true }).vectorscopePolarLevelMaxHold).toBe(
       "hold"
     );
     expect(
       local({ vectorscopePolarLevelMaxHold: false, vectorscopePolarLevelPeakHold: true })
-        .vectorscopePolarLevelPeakHold
+        .vectorscopePolarLevelMaxHold
     ).toBe("off");
-    expect(local({ stereoMapHold: true }).stereoMapPeakHold).toBe("hold");
-    expect(normalizeDockModuleControls("spectrum", { peakHold: true }).spectrumPeakHold).toBe(
+    expect(local({ stereoMapHold: true }).stereoMapMaxHold).toBe("hold");
+    expect(normalizeDockModuleControls("spectrum", { maxHold: true }).spectrumMaxHold).toBe(
       "decay"
     );
     expect(
       normalizeDockModuleControls("correlation", { polarLevelPeakHold: true })
-        .vectorscopePolarLevelPeakHold
+        .vectorscopePolarLevelMaxHold
     ).toBe("hold");
-    expect(normalizeDockModuleControls("stereoMap", { hold: true }).stereoMapPeakHold).toBe("hold");
+    expect(normalizeDockModuleControls("stereoMap", { hold: true }).stereoMapMaxHold).toBe("hold");
   });
 });

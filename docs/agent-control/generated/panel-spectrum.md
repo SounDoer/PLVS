@@ -16,8 +16,8 @@ topology PLVS reports before a device is known; channel choices widen with the r
     "y": 1
   },
   "view": "combined",
-  "peakHold": "off",
-  "peakLabels": false,
+  "maxHold": "off",
+  "peakMarkers": false,
   "grid": false,
   "speedPercent": 25,
   "tiltDbPerOctave": 3,
@@ -35,8 +35,8 @@ topology PLVS reports before a device is known; channel choices widen with the r
 | --- | --- | --- | --- | --- | --- |
 | `channel` | object | - | `{"type":"pair","x":0,"y":1}` | {"type":"pair","x":0,"y":1} | active |
 | `view` | string | - | `"combined"` | "combined", "lr", "ms" | active |
-| `peakHold` | string | - | `"off"` | "off", "decay", "hold" | active |
-| `peakLabels` | boolean | - | `false` | - | active |
+| `maxHold` | string | - | `"off"` | "off", "decay", "hold" | active |
+| `peakMarkers` | boolean | - | `false` | - | active |
 | `grid` | boolean | - | `false` | - | active |
 | `speedPercent` | integer | % | `25` | 0 to 100 | active |
 | `tiltDbPerOctave` | number | dB/oct | `3` | 0 to 6; step 0.25 (UI hint) | active |

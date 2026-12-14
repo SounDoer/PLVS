@@ -3,6 +3,20 @@ import { DEFAULT_PANEL_CONTROLS } from "../lib/panelControls.js";
 import { planPublicPanelControlPatch, planPublicPanelReset } from "./panelControlPatch.js";
 
 describe("planPublicPanelControlPatch", () => {
+  it("keeps markers independent of Max Hold and refuses old controls", () => {
+    const patch = (value) => planPublicPanelControlPatch("spectrum", DEFAULT_PANEL_CONTROLS, value);
+    expect(patch({ maxHold: "off", peakMarkers: true })).toMatchObject({
+      issues: [],
+      panelControls: { spectrumMaxHold: "off", spectrumPeakMarkers: true },
+    });
+    for (const old of [
+      { peakLabels: true },
+      { maxMode: "hold" },
+      { peakHold: "hold" },
+      { maxHold: true },
+    ])
+      expect(patch(old).issues.length).toBeGreaterThan(0);
+  });
   it("merges Spatial Scope camera angles and evaluates availability in the resulting view", () => {
     const patch = (controls, value) =>
       planPublicPanelControlPatch("spatial-scope", controls, value);
@@ -259,7 +273,7 @@ describe("planPublicPanelControlPatch", () => {
       {
         channelPair: { x: 2, y: 5 },
         mode: "polarLevel",
-        peakHold: "hold",
+        maxHold: "hold",
       },
       { channelCount: 6 }
     );
@@ -271,13 +285,13 @@ describe("planPublicPanelControlPatch", () => {
         "controls.channelPair.x",
         "controls.channelPair.y",
         "controls.mode",
-        "controls.peakHold",
+        "controls.maxHold",
       ],
     });
     expect(result.panelControls).toMatchObject({
       vectorscopePair: { x: 2, y: 5 },
       vectorscopeMode: "polarLevel",
-      vectorscopePolarLevelPeakHold: "hold",
+      vectorscopePolarLevelMaxHold: "hold",
     });
   });
 
@@ -296,15 +310,15 @@ describe("planPublicPanelControlPatch", () => {
     expect(result.panelControls).toEqual(DEFAULT_PANEL_CONTROLS);
   });
 
-  it("warns when Vectorscope Peak Hold is configured outside Polar Level", () => {
+  it("warns when Vectorscope Max Hold is configured outside Polar Level", () => {
     const result = planPublicPanelControlPatch("vectorscope", DEFAULT_PANEL_CONTROLS, {
-      peakHold: "hold",
+      maxHold: "hold",
     });
 
     expect(result.warnings).toEqual([
       {
         code: "currentlyInactive",
-        path: "controls.peakHold",
+        path: "controls.maxHold",
         inactiveReason: "nonPolarLevelMode",
       },
     ]);
@@ -476,8 +490,8 @@ describe("planPublicPanelControlPatch", () => {
   it("maps valid Spectrum display controls", () => {
     const result = planPublicPanelControlPatch("spectrum", DEFAULT_PANEL_CONTROLS, {
       view: "ms",
-      peakHold: "hold",
-      peakLabels: true,
+      maxHold: "hold",
+      peakMarkers: true,
       speedPercent: 70,
       tiltDbPerOctave: 4.5,
       octaveSmoothing: "1/6",
@@ -490,8 +504,8 @@ describe("planPublicPanelControlPatch", () => {
       warnings: [],
       changed: [
         "controls.view",
-        "controls.peakHold",
-        "controls.peakLabels",
+        "controls.maxHold",
+        "controls.peakMarkers",
         "controls.grid",
         "controls.speedPercent",
         "controls.tiltDbPerOctave",
@@ -502,8 +516,8 @@ describe("planPublicPanelControlPatch", () => {
     });
     expect(result.panelControls).toMatchObject({
       spectrumView: "ms",
-      spectrumPeakHold: "hold",
-      spectrumPeakLabels: true,
+      spectrumMaxHold: "hold",
+      spectrumPeakMarkers: true,
       spectrumSpeedPercent: 70,
       spectrumTiltDbPerOctave: 4.5,
       spectrumOctaveSmoothing: "1/6",
@@ -608,7 +622,7 @@ describe("planPublicPanelControlPatch", () => {
       {
         mode: "msRatioDb",
         channelPair: { x: 1, y: 4 },
-        peakHold: "hold",
+        maxHold: "hold",
         speedPercent: 80,
         energyFadePercent: 60,
         colorBlendPercent: 35,
@@ -636,7 +650,7 @@ describe("planPublicPanelControlPatch", () => {
         "controls.mode",
         "controls.channelPair.x",
         "controls.channelPair.y",
-        "controls.peakHold",
+        "controls.maxHold",
         "controls.grid",
         "controls.speedPercent",
         "controls.octaveSmoothing",
@@ -650,7 +664,7 @@ describe("planPublicPanelControlPatch", () => {
     expect(result.panelControls).toMatchObject({
       stereoMapMode: "msRatioDb",
       stereoMapPair: { x: 1, y: 4 },
-      stereoMapPeakHold: "hold",
+      stereoMapMaxHold: "hold",
       stereoMapSpeedPercent: 80,
       stereoMapEnergyFadePercent: 60,
       stereoMapColorBlendPercent: 35,
@@ -699,7 +713,7 @@ describe("planPublicPanelReset", () => {
   it("resets Spectrum controls and its local frequency-axis state without changing shared axes", () => {
     const current = {
       ...DEFAULT_PANEL_CONTROLS,
-      spectrumPeakHold: "hold",
+      spectrumMaxHold: "hold",
       spectrumSpeedPercent: 80,
       spectrumGrid: true,
       linkFrequencyViewport: false,
@@ -710,12 +724,12 @@ describe("planPublicPanelReset", () => {
     const result = planPublicPanelReset("spectrum", current);
 
     expect(result.issues).toEqual([]);
-    expect(result.changed).toContain("controls.peakHold");
+    expect(result.changed).toContain("controls.maxHold");
     expect(result.changed).toContain("controls.speedPercent");
     expect(result.changed).toContain("controls.grid");
     expect(result.changed).toContain("axes.frequency.linked");
     expect(result.panelControls).toMatchObject({
-      spectrumPeakHold: "off",
+      spectrumMaxHold: "off",
       spectrumSpeedPercent: 25,
       linkFrequencyViewport: true,
       spectrumXMinFreq: 20,
@@ -776,27 +790,27 @@ describe("planPublicPanelReset", () => {
 
 it("stores Peak dynamics across modes and rejects invalid options atomically", () => {
   const patch = (value) => planPublicPanelControlPatch("levelMeter", DEFAULT_PANEL_CONTROLS, value);
-  const next = patch({ mode: "rms", release: "fast", peakHold: "decay" });
+  const next = patch({ mode: "rms", release: "fast", maxHold: "decay" });
   expect(next.panelControls).toMatchObject({
     levelMeterRelease: "fast",
-    levelMeterPeakHold: "decay",
+    levelMeterMaxHold: "decay",
   });
-  expect(next.warnings.map((x) => x.path)).toEqual(["controls.release", "controls.peakHold"]);
-  expect(patch({ release: "faster", peakHold: "hold" }).changed).toEqual([]);
-  expect(patch({ peakHold: "1s" }).issues).toHaveLength(1);
+  expect(next.warnings.map((x) => x.path)).toEqual(["controls.release", "controls.maxHold"]);
+  expect(patch({ release: "faster", maxHold: "hold" }).changed).toEqual([]);
+  expect(patch({ maxHold: "1s" }).issues).toHaveLength(1);
 });
 
 it("requires an active hold and clears only the Peak readout override when it is disabled", () => {
-  const readoutByMode = { peak: "peakHold", rms: "playbackMax" };
+  const readoutByMode = { peak: "maxHold", rms: "playbackMax" };
   const patch = (controls, changes) => planPublicPanelControlPatch("levelMeter", controls, changes);
   expect(patch(DEFAULT_PANEL_CONTROLS, { readoutByMode }).issues[0].path).toBe(
     "$.readoutByMode.peak"
   );
-  const enabled = patch(DEFAULT_PANEL_CONTROLS, { peakHold: "hold", readoutByMode });
+  const enabled = patch(DEFAULT_PANEL_CONTROLS, { maxHold: "hold", readoutByMode });
   expect(enabled.issues).toEqual([]);
   expect(enabled.panelControls.levelMeterReadoutByMode).toEqual(readoutByMode);
-  const off = patch(enabled.panelControls, { peakHold: "off" });
+  const off = patch(enabled.panelControls, { maxHold: "off" });
   expect(
-    patch(off.panelControls, { peakHold: "decay" }).panelControls.levelMeterReadoutByMode
+    patch(off.panelControls, { maxHold: "decay" }).panelControls.levelMeterReadoutByMode
   ).toEqual({ peak: "live", rms: "playbackMax" });
 });

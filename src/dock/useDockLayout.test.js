@@ -44,7 +44,7 @@ describe("useDockLayout", () => {
       correlation: {
         vectorscopePair: { x: 0, y: 1 },
         vectorscopeMode: "polarLevel",
-        vectorscopePolarLevelPeakHold: "hold",
+        vectorscopePolarLevelMaxHold: "hold",
       },
       spectrum: {
         spectrumChannel: { type: "pair", x: 0, y: 1 },
@@ -52,7 +52,7 @@ describe("useDockLayout", () => {
         spectrumSpeedPercent: 25,
         spectrumOctaveSmoothing: "off",
         spectrumTiltDbPerOctave: 3,
-        spectrumPeakHold: "decay",
+        spectrumMaxHold: "decay",
         spectrumXMinFreq: 20,
         spectrumXMaxFreq: 20000,
         spectrumYMinDb: -84,
@@ -209,7 +209,7 @@ describe("useDockLayout", () => {
     expect(result.current.panelSizesById).toEqual({});
     expect(result.current.controlsByPanelId).toMatchObject({
       loudness: { linkTimeViewport: true },
-      spectrum: { spectrumPeakHold: "off" },
+      spectrum: { spectrumMaxHold: "off" },
     });
   });
 
@@ -222,8 +222,8 @@ describe("useDockLayout", () => {
   it("addPanel on the first-run strip gives the new panel module defaults, not the first-run tuning", () => {
     const { result } = renderHook(() => useDockLayout());
     act(() => result.current.addPanel("spectrum"));
-    expect(result.current.controlsByPanelId.spectrum.spectrumPeakHold).toBe("decay");
-    expect(result.current.controlsByPanelId["spectrum-2"].spectrumPeakHold).toBe("off");
+    expect(result.current.controlsByPanelId.spectrum.spectrumMaxHold).toBe("decay");
+    expect(result.current.controlsByPanelId["spectrum-2"].spectrumMaxHold).toBe("off");
 
     act(() => result.current.addPanel("stereo-map"));
     const newStereoMapPanelId = result.current.panelOrder.find(

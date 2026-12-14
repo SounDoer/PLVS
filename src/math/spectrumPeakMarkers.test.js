@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   createSpectrumPeakTracker,
   resetSpectrumPeakTracker,
-  uncrowdedPeakLabels,
+  uncrowdedPeakMarkers,
   updateSpectrumPeakTracker,
-} from "./spectrumPeakLabels.js";
+} from "./spectrumPeakMarkers.js";
 
 const bands = [100, 200, 400, 800, 1600].map((fCenter) => ({ fCenter }));
 const frame = (db) => ({ bands, db, minHz: 20, maxHz: 20000 });
@@ -27,14 +27,14 @@ describe("updateSpectrumPeakTracker", () => {
   });
 });
 
-describe("uncrowdedPeakLabels", () => {
+describe("uncrowdedPeakMarkers", () => {
   it("drops a label that would cover an earlier one, by the plot's size", () => {
     const labels = [
       { left: 0.5, top: 0.5 },
       { left: 0.6, top: 0.5 },
       { left: 0.6, top: 0.9 },
     ];
-    expect(uncrowdedPeakLabels(labels, 400, 200)).toEqual([labels[0], labels[2]]);
-    expect(uncrowdedPeakLabels(labels, 1000, 200)).toEqual(labels);
+    expect(uncrowdedPeakMarkers(labels, 400, 200)).toEqual([labels[0], labels[2]]);
+    expect(uncrowdedPeakMarkers(labels, 1000, 200)).toEqual(labels);
   });
 });

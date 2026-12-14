@@ -1162,7 +1162,7 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
       panelControls: {
         levelMeterMode: "peak",
         levelMeterOrientation: orientation,
-        levelMeterPeakHold: "hold",
+        levelMeterMaxHold: "hold",
         levelMeterYMinDb: -40,
         levelMeterYMaxDb: 0,
         levelMeterTpMaxMarker: true,
@@ -1170,7 +1170,7 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
     };
     const view = renderPanel(props);
     view.rerender(panel({ ...props, displayAudio: { peakDb: [-48, -40], tpMax: -1 } }));
-    const lines = await screen.findAllByRole("button", { name: "reset peak hold" });
+    const lines = await screen.findAllByRole("button", { name: "reset max hold" });
     expect(lines).toHaveLength(2);
     const ink = /** @type {HTMLElement} */ (lines[1].previousElementSibling);
     const near = "clamp(0px, 75% - 0.75px, 100% - 1.5px)";
@@ -1184,7 +1184,7 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
     }[orientation];
     expect(ink.style.clipPath).toBe(expected.style.clipPath);
     fireEvent.click(lines[0]);
-    expect(screen.queryAllByRole("button", { name: "reset peak hold" })).toHaveLength(0);
+    expect(screen.queryAllByRole("button", { name: "reset max hold" })).toHaveLength(0);
     expect(onResetTpMax).not.toHaveBeenCalled();
   }
 );
@@ -1219,7 +1219,7 @@ it.each([33.99, 34, 35.75])(
     const props = {
       panelControls: {
         levelMeterMode: "peak",
-        levelMeterPeakHold: "hold",
+        levelMeterMaxHold: "hold",
         levelMeterOrientation: "bottom-to-top",
       },
     };
@@ -1238,7 +1238,7 @@ it.each([33.99, 34, 35.75])(
 );
 
 it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
-  "keeps Peak Hold numbers visible while brightening a partially faded line in %s",
+  "keeps Max Hold numbers visible while brightening a partially faded line in %s",
   async (orientation) => {
     mockMeterHoverGeometry();
     const props = {
@@ -1246,8 +1246,8 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
       panelControls: {
         levelMeterMode: "peak",
         levelMeterOrientation: orientation,
-        levelMeterPeakHold: "hold",
-        levelMeterReadoutByMode: { peak: "peakHold" },
+        levelMeterMaxHold: "hold",
+        levelMeterReadoutByMode: { peak: "maxHold" },
         levelMeterYMinDb: -60,
         levelMeterYMaxDb: 0,
       },
@@ -1273,7 +1273,7 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
       expect(number.style.opacity).toBe("1");
       expect(line.style.opacity).toBe("1");
       expect(screen.getByRole("tooltip").textContent).toContain(
-        "Peak Hold  " + number.textContent + " dBFS"
+        "Max Hold  " + number.textContent + " dBFS"
       );
       expect(screen.getByRole("tooltip").textContent).toMatch(/Click to Reset All$/);
       fireEvent.mouseOut(target, { relatedTarget: document.body });
@@ -1292,7 +1292,7 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
       panelControls: {
         levelMeterMode: "peak",
         levelMeterOrientation: orientation,
-        levelMeterPeakHold: "hold",
+        levelMeterMaxHold: "hold",
         levelMeterYMinDb: -60,
         levelMeterYMaxDb: 0,
       },
@@ -1308,14 +1308,14 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
     );
     expect(number.style.opacity).toBe("1");
     expect(line.style.opacity).toBe("0");
-    expect(screen.getAllByRole("button", { name: "reset peak hold" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "reset max hold" })).toHaveLength(1);
     fireEvent.mouseOver(number.querySelector("[data-meter-number]"));
     expect(number.style.opacity).toBe("0");
     expect(line.style.opacity).toBe("1");
     expect(screen.getByRole("tooltip").textContent).toContain("Live  -48.0 dBFS");
-    expect(screen.getByRole("tooltip").textContent).toContain("Peak Hold  -1.0 dBFS");
+    expect(screen.getByRole("tooltip").textContent).toContain("Max Hold  -1.0 dBFS");
     expect(screen.getByRole("tooltip").textContent).toMatch(/Click Line to Reset All$/);
-    const button = screen.getAllByRole("button", { name: "reset peak hold" })[0];
+    const button = screen.getAllByRole("button", { name: "reset max hold" })[0];
     fireEvent.mouseOver(button);
     expect(screen.getByRole("tooltip").textContent).toMatch(/Click to Reset All$/);
     fireEvent.click(button);
@@ -1330,8 +1330,8 @@ it("resets all held numbers by clicking one and shows live values in a frozen fr
     panelId: "held",
     panelControls: {
       levelMeterMode: "peak",
-      levelMeterPeakHold: "hold",
-      levelMeterReadoutByMode: { peak: "peakHold" },
+      levelMeterMaxHold: "hold",
+      levelMeterReadoutByMode: { peak: "maxHold" },
     },
   };
   const view = renderPanel(props);
@@ -1340,10 +1340,10 @@ it("resets all held numbers by clicking one and shows live values in a frozen fr
   const numbers = () =>
     Array.from(view.container.querySelectorAll("[data-peak-value]"), (n) => n.textContent);
   expect(numbers()).toEqual(["-9.9", "-10.0"]);
-  fireEvent.click(screen.getAllByRole("button", { name: "reset peak hold from readout" })[0]);
+  fireEvent.click(screen.getAllByRole("button", { name: "reset max hold from readout" })[0]);
   expect(numbers()).toEqual(["-34.0", "-50.0"]);
   view.rerender(panel(props));
   view.rerender(panel({ ...next, peakFrozen: true }));
   expect(numbers()).toEqual(["-34.0", "-50.0"]);
-  expect(screen.queryByRole("button", { name: "reset peak hold from readout" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "reset max hold from readout" })).toBeNull();
 });

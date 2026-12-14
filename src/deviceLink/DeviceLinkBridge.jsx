@@ -655,7 +655,7 @@ export function DeviceLinkBridge() {
       sending || (fastStereoMap && at - lastStereoMapAtRef.current >= P4_STEREO_MAP_INTERVAL_MS);
     if (sendingStereoMap) lastStereoMapAtRef.current = at;
     for (const { id, panelId, moduleId } of layoutPanelsRef.current) {
-      // Spectrum holds and peak labels follow the displayed frames regardless of the USB cadence.
+      // Spectrum holds and peak markers follow the displayed frames regardless of the USB cadence.
       if (moduleId === "stereo-map") {
         if (!sendingStereoMap) continue;
       } else if (

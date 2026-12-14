@@ -132,7 +132,7 @@ export function buildDeviceLevelMeter({
   // The third checkpoint field is zero during animated release, -1 for Infinite.
   // Frozen frames carry no checkpoint and keep their measured sample peaks.
   const displayed =
-    readout === "peakHold" && envelope
+    readout === "maxHold" && envelope
       ? readings.map((live, i) => (envelope[i * 3 + 2] ? (envelope[i * 3 + 1] ?? live) : live))
       : readings;
   const value = levelMeterAxisValue(axisMarker, displayed, displayAudio?.tpMax);

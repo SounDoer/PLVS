@@ -158,7 +158,7 @@ describe("Portable Preset", () => {
     portable.dock.panels[2].controls = { ...portable.dock.panels[2].controls, showReadouts: true };
 
     portable.formatVersion = 1;
-    for (const panel of portable.workspace.panels) delete panel.controls.peakHold;
+    for (const panel of portable.workspace.panels) delete panel.controls.maxHold;
     const stored = portableToStoredPreset(validatePortablePreset(portable), "legacy-dock");
     expect(stored.dock.panelOrder.map((id) => stored.dock.panelsById[id].moduleId)).toEqual([
       "levelMeter",
@@ -329,7 +329,7 @@ describe("Portable Preset", () => {
 
     const legacy = structuredClone(portable);
     legacy.formatVersion = 1;
-    for (const panel of legacy.workspace.panels) delete panel.controls.peakHold;
+    for (const panel of legacy.workspace.panels) delete panel.controls.maxHold;
     legacy.dock.panels[0].controls = { readout: "truePeakMax" };
     expect(JSON.parse(serializePortablePreset(legacy)).dock.panels[0].controls).toEqual({
       readout: "truePeakMax",
@@ -647,7 +647,7 @@ it("preserves annotation choices and accepts legacy V1 documents", () => {
   });
   const legacy = structuredClone(portable);
   legacy.formatVersion = 1;
-  for (const panel of legacy.workspace.panels) delete panel.controls.peakHold;
+  for (const panel of legacy.workspace.panels) delete panel.controls.maxHold;
   delete legacy.presentation.panelPresentation;
   expect(
     portableToStoredPreset(validatePortablePreset(legacy), "legacy").panelPresentation

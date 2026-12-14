@@ -195,14 +195,14 @@ describe("DockModuleSettings", () => {
     });
   });
 
-  it("shows Vectorscope mode first and Peak Hold only for Polar Level", () => {
+  it("shows Vectorscope mode first and Max Hold only for Polar Level", () => {
     const controls = DEFAULT_DOCK_CONTROLS_BY_MODULE_ID.correlation;
     const onChange = renderSettings("correlation");
 
     const modeRow = screen.getByText("Mode").closest("div.grid");
     const pairRow = screen.getByText("Channel Pair").closest("div.grid");
     expect(modeRow.compareDocumentPosition(pairRow) & 4).toBeTruthy();
-    expect(screen.queryByLabelText("vectorscope polar level peak hold")).toBeNull();
+    expect(screen.queryByLabelText("vectorscope polar level max hold")).toBeNull();
 
     fireEvent.click(screen.getByLabelText("vectorscope mode"));
     fireEvent.click(screen.getByRole("option", { name: "Polar Level" }));
@@ -225,20 +225,20 @@ describe("DockModuleSettings", () => {
     });
   });
 
-  it("toggles Peak Hold in Polar Level mode", () => {
+  it("toggles Max Hold in Polar Level mode", () => {
     const controls = {
       ...DEFAULT_DOCK_CONTROLS_BY_MODULE_ID.correlation,
       vectorscopeMode: "polarLevel",
     };
     const onChange = renderSettings("correlation", { controls });
 
-    fireEvent.keyDown(screen.getByLabelText("vectorscope polar level peak hold"), {
+    fireEvent.keyDown(screen.getByLabelText("vectorscope polar level max hold"), {
       key: "ArrowDown",
     });
     fireEvent.click(screen.getByRole("option", { name: "Hold" }));
     expect(onChange).toHaveBeenCalledWith({
       ...controls,
-      vectorscopePolarLevelPeakHold: "hold",
+      vectorscopePolarLevelMaxHold: "hold",
     });
   });
 
@@ -384,12 +384,12 @@ describe("DockModuleSettings", () => {
   it("matches the normal Spectrum settings order", () => {
     renderSettings("spectrum");
 
-    const peakRow = screen.getByText("Peak Hold").closest("div.grid");
+    const peakRow = screen.getByText("Max Hold").closest("div.grid");
     const speedRow = screen.getByText("Speed").closest("div.grid");
     const smoothingRow = screen.getByText("Smoothing").closest("div.grid");
     expect(peakRow.compareDocumentPosition(speedRow) & 4).toBeTruthy();
     expect(speedRow.compareDocumentPosition(smoothingRow) & 4).toBeTruthy();
-    expect(screen.getByText("Peak Labels")).toBeTruthy();
+    expect(screen.getByText("Peak Markers")).toBeTruthy();
     expect(screen.getByLabelText("spectrum grid")).toBeTruthy();
   });
 

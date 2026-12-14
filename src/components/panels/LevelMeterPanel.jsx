@@ -99,7 +99,7 @@ function LevelReadout({ text, align, className, reset, size = "display", ...prop
           {...(reset
             ? {
                 type: "button",
-                "aria-label": "reset peak hold from readout",
+                "aria-label": "reset max hold from readout",
                 onClick: (event) => {
                   event.stopPropagation();
                   reset();
@@ -200,7 +200,7 @@ function LevelFill({
           {lineOpacity > 0 && (
             <Button
               variant="ghost"
-              aria-label="reset peak hold"
+              aria-label="reset max hold"
               data-hold-target=""
               className={cn(
                 "absolute z-10 flex cursor-pointer items-center justify-center border-0 bg-transparent p-0 hover:bg-transparent",
@@ -245,13 +245,13 @@ function ChannelBar({
   const lineFaded = opacity < 1;
   const showLine =
     Math.min(peak?.line ?? -Infinity, range.max) > Math.max(peak?.bar ?? -Infinity, range.min);
-  const canReset = readout === "peakHold" && (Number.isFinite(peak?.held) || showLine);
+  const canReset = readout === "maxHold" && (Number.isFinite(peak?.held) || showLine);
 
   const hasTip = (hover === "line" && showLine) || (hover === "number" && (lineFaded || canReset));
   const text = formatLevelValue(reading);
   const unit = readout === "truePeakMax" ? "dBTP" : "dBFS";
   const held = hasTip ? formatLevelValue(peak?.captured) : "";
-  const includeReading = lineFaded && (readout !== "peakHold" || text !== held);
+  const includeReading = lineFaded && (readout !== "maxHold" || text !== held);
   const label =
     canReset && peak?.held === undefined
       ? "Live"
@@ -260,7 +260,7 @@ function ChannelBar({
     ? [
         channel.label,
         includeReading ? `${label}  ${text} ${unit}` : null,
-        `Peak Hold  ${held} dBFS`,
+        `Max Hold  ${held} dBFS`,
         hover === "line" || canReset ? "Click to Reset All" : "Click Line to Reset All",
       ]
         .filter(Boolean)
@@ -755,13 +755,13 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     values: channelValues,
     measurement: displayAudio?.peakDb ?? displayAudio,
     release: normalizedPanelControls.levelMeterRelease,
-    hold: normalizedPanelControls.levelMeterPeakHold,
+    hold: normalizedPanelControls.levelMeterMaxHold,
     min: levelMeterYRange.min,
   });
   usePanelGestures({
     resetTruePeakMax: truePeakMarker ? onResetTpMax : null,
-    clearPeakHold:
-      isPeak && !peakFrozen && normalizedPanelControls.levelMeterPeakHold !== "off"
+    clearMaxHold:
+      isPeak && !peakFrozen && normalizedPanelControls.levelMeterMaxHold !== "off"
         ? peakMotion.clear
         : null,
   });

@@ -215,7 +215,7 @@ export function findSpectrumPeakCandidates(bands, db, options = {}) {
 }
 
 /**
- * Carries a set of peak labels from one frame to the next.
+ * Carries a set of peak markers from one frame to the next.
  *
  * Ranking each frame independently churns: two peaks a tenth of a dB apart in prominence swap
  * places on noise alone, and a label vanishes from one and reappears on the other. Time
@@ -305,7 +305,7 @@ let tiltOffsetsCache = null;
  * Per-band dB offsets for a slope tilt.
  *
  * The tilt is display shaping, not measurement: it is a constant offset per band that commutes
- * with everything the engine does downstream of it (the attack/release envelope, peak hold and
+ * with everything the engine does downstream of it (the attack/release envelope, max hold and
  * decay are all shift-invariant in dB). That is why it is applied here instead of in Rust — out
  * of the analysis request key, a tilt change no longer rebuilds the engine's consumer or mints a
  * fresh history slab, and it reshapes stored history along with the live curve.

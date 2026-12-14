@@ -21,9 +21,9 @@ import {
   createSpectrumPeakTracker,
   resetSpectrumPeakTracker,
   smoothDbList,
-  uncrowdedPeakLabels,
+  uncrowdedPeakMarkers,
   updateSpectrumPeakTracker,
-} from "../../math/spectrumPeakLabels.js";
+} from "../../math/spectrumPeakMarkers.js";
 import { SnapshotEmptyState, SNAPSHOT_NO_DATA_MESSAGE } from "./SnapshotEmptyState.jsx";
 import { AxisRail } from "./AxisRail.jsx";
 import { ChartGrid } from "./ChartGrid.jsx";
@@ -137,9 +137,9 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
   // What this panel analyses: the requested channels, or the fallback while the source lacks them.
   const effectivePanelControls = useEffectiveChannelControls("spectrum", panelControls);
   const [holdSmoothingActive, setHoldSmoothingActive] = useState(false);
-  const spectrumPeakHold = normalizedPanelControls.spectrumPeakHold;
-  const maxHoldEnabled = spectrumPeakHold === "hold";
-  const spectrumPeakLabels = normalizedPanelControls.spectrumPeakLabels;
+  const spectrumMaxHold = normalizedPanelControls.spectrumMaxHold;
+  const maxHoldEnabled = spectrumMaxHold === "hold";
+  const spectrumPeakMarkers = normalizedPanelControls.spectrumPeakMarkers;
   // Two overlaid curves name their channel in the hover readout; colour alone is not a label.
   const effectiveSpectrumChannel = normalizePanelControls(effectivePanelControls).spectrumChannel;
   const spectrumChannelLabels = getPeakMeterChannelLabels(
@@ -366,8 +366,10 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
 
   // Live only: in a snapshot the fill is reconstructed from history, so there is nothing here to
   // clear.
-  const { clearPeakHold: clearPeakHoldOnClick, holdSlow: canHoldSlow } =
-    spectrumGestureAvailability(normalizedPanelControls, isSnapshot);
+  const { clearMaxHold: clearMaxHoldOnClick, holdSlow: canHoldSlow } = spectrumGestureAvailability(
+    normalizedPanelControls,
+    isSnapshot
+  );
   const onMaxHoldClearClick = useCallback((event) => {
     // The chart's own click captures a snapshot; this click is not that one.
     event.stopPropagation();
@@ -378,7 +380,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
   // labelled follows what is on screen — including when the user zooms in on one band. That is
   // also why this lives here rather than in the bank: the backend has no idea what is visible.
   const spectrumPeakLabelList = useMemo(() => {
-    if (!spectrumPeakLabels || !panelSpectrumData?.bands?.length) {
+    if (!spectrumPeakMarkers || !panelSpectrumData?.bands?.length) {
       resetSpectrumPeakTracker(spectrumPeakTrackerRef.current);
       return [];
     }
@@ -398,10 +400,10 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
       top: spectrumDbToTopFrac(liveDb[peak.index] ?? peak.db, spectrumRange),
       freqLabel: formatSpectrumFreq(peak.freq),
     }));
-  }, [spectrumPeakLabels, panelSpectrumData, spectrumRange]);
+  }, [spectrumPeakMarkers, panelSpectrumData, spectrumRange]);
   // Keep labels readable using the measured plot budget, independent of Dock height tiers.
   // The dots retain their exact data positions even when a label must move inward.
-  const visiblePeakLabels = uncrowdedPeakLabels(
+  const visiblePeakMarkers = uncrowdedPeakMarkers(
     spectrumPeakLabelList,
     spectrumXAxis.axisPx,
     spectrumYAxis.axisPx
@@ -456,7 +458,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
           stop: () => releaseHoldSmoothing(),
         }
       : null,
-    clearPeakHold: clearPeakHoldOnClick ? () => setMaxHoldClearKey((key) => key + 1) : null,
+    clearMaxHold: clearMaxHoldOnClick ? () => setMaxHoldClearKey((key) => key + 1) : null,
   });
   const scheduleHoldSmoothing = useCallback(
     (e) => {
@@ -738,8 +740,8 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
       centers: panelSpectrumData?.bands?.map((band) => band.fCenter) ?? null,
       curveDb: panelSpectrumData?.dbList ?? null,
       curveDbB: panelSpectrumData?.dbListB?.length ? panelSpectrumData.dbListB : null,
-      maxDb: spectrumPeakHold === "off" ? null : (readoutMaxDb ?? null),
-      maxDbB: spectrumPeakHold === "off" ? null : (readoutMaxDbB ?? null),
+      maxDb: spectrumMaxHold === "off" ? null : (readoutMaxDb ?? null),
+      maxDbB: spectrumMaxHold === "off" ? null : (readoutMaxDbB ?? null),
       display: {
         channel: { ...effectiveSpectrumChannel },
         view:
@@ -759,7 +761,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
         tiltDbPerOctave,
         speedPercent: normalizedPanelControls.spectrumSpeedPercent,
         octaveSmoothing: normalizedPanelControls.spectrumOctaveSmoothing,
-        peakHold: spectrumPeakHold,
+        maxHold: spectrumMaxHold,
         slowTrace: holdSmoothingActive && !isSnapshot,
         frequencyRangeHz: [spectrumRange.minHz, spectrumRange.maxHz],
         levelRangeDb: [spectrumRange.yMinDb, spectrumRange.yMaxDb],
@@ -767,7 +769,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
     }),
   });
   // Unwrapped once per frame rather than inside each of the six path builds below: the band
-  // objects exist for the hover readout and the peak labels, the path builder wants the bare
+  // objects exist for the hover readout and the peak markers, the path builder wants the bare
   // frequencies, and the conversion is the same one every time.
   const panelSpectrumCenters = useMemo(
     () => panelSpectrumData?.bands?.map((band) => band.fCenter) ?? [],
@@ -790,12 +792,12 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
       peakB: buildSpectrumContour(panelSpectrumCenters, panelSpectrumPeakDbB, spectrumRange),
       maxHold: maxHoldEnabled
         ? buildSpectrumContour(panelSpectrumCenters, maxHoldDb ?? [], spectrumRange, {
-            includeHitEdge: clearPeakHoldOnClick,
+            includeHitEdge: clearMaxHoldOnClick,
           })
         : null,
       maxHoldB: maxHoldEnabled
         ? buildSpectrumContour(panelSpectrumCenters, maxHoldDbB ?? [], spectrumRange, {
-            includeHitEdge: clearPeakHoldOnClick,
+            includeHitEdge: clearMaxHoldOnClick,
           })
         : null,
     };
@@ -806,7 +808,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
     panelSpectrumData,
     panelSpectrumPeakDb,
     panelSpectrumPeakDbB,
-    clearPeakHoldOnClick,
+    clearMaxHoldOnClick,
     maxHoldEnabled,
     maxHoldDb,
     maxHoldDbB,
@@ -825,14 +827,14 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
   const secondaryInk =
     selectedOffset >= 0 ? "var(--ui-spectrum-secondary-snap)" : "var(--ui-spectrum-secondary)";
   const primaryPeakFill =
-    spectrumPeakHold !== "off"
+    spectrumMaxHold !== "off"
       ? spectrumPeakFill(maxHoldEnabled ? displayPaths.maxHold : displayPaths.peak, primaryInk)
       : null;
   const primaryFill =
     primaryPeakFill ??
     (displayPanelSpectrumPath ? { d: buildSpectrumAreaPath(displayPanelSpectrumPath) } : null);
   const secondaryFill =
-    spectrumPeakHold !== "off"
+    spectrumMaxHold !== "off"
       ? spectrumPeakFill(maxHoldEnabled ? displayPaths.maxHoldB : displayPaths.peakB, secondaryInk)
       : null;
   const canCaptureCurrentSnapshot = historyChartInteractive && totalSamples > 0;
@@ -1065,7 +1067,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
               </div>
               {spectrumPeakLabelList.length ? (
                 <div className="pointer-events-none absolute inset-x-0 top-[var(--ui-chart-inset-top)] bottom-[var(--ui-chart-inset-bottom)] z-[9]">
-                  {visiblePeakLabels.map((peak) => (
+                  {visiblePeakMarkers.map((peak) => (
                     <Fragment key={peak.key}>
                       <div
                         className="absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full"
@@ -1079,7 +1081,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
                         }}
                       />
                       <div
-                        data-spectrum-peak-label
+                        data-spectrum-peak-marker
                         className="absolute -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-xs border border-border bg-secondary px-1 py-0 font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-fs-axis)] tabular-nums text-[color:var(--ui-text-annotation)]"
                         style={{
                           left: `clamp(4ch, ${peak.left * 100}%, calc(100% - 4ch))`,

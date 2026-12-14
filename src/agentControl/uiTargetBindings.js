@@ -8,7 +8,7 @@ import { settingsSurfaceControl } from "./settingsSurfaceCatalog.js";
  */
 export const PANEL_CONTROL_PUBLIC_PATHS = Object.freeze({
   levelMeterMode: "mode",
-  levelMeterPeakHold: "peakHold",
+  levelMeterMaxHold: "maxHold",
   levelMeterRelease: "release",
   levelMeterPlaybackMax: "playbackMax",
   levelMeterValueMarker: "floatingValue",
@@ -38,8 +38,8 @@ export const PANEL_CONTROL_PUBLIC_PATHS = Object.freeze({
   spectrogramOrientation: "orientation",
   spectrumChannel: "channel",
   spectrumView: "view",
-  spectrumPeakHold: "peakHold",
-  spectrumPeakLabels: "peakLabels",
+  spectrumMaxHold: "maxHold",
+  spectrumPeakMarkers: "peakMarkers",
   spectrumSpeedPercent: "speedPercent",
   spectrumTiltDbPerOctave: "tiltDbPerOctave",
   spectrumOctaveSmoothing: "octaveSmoothing",
@@ -47,7 +47,7 @@ export const PANEL_CONTROL_PUBLIC_PATHS = Object.freeze({
   spectrumYMinDb: "levelRangeDb",
   stereoMapMode: "mode",
   stereoMapPair: "channelPair",
-  stereoMapPeakHold: "peakHold",
+  stereoMapMaxHold: "maxHold",
   stereoMapSpeedPercent: "speedPercent",
   stereoMapOctaveSmoothing: "octaveSmoothing",
   stereoMapEnergyFadePercent: "energyFadePercent",
@@ -62,7 +62,7 @@ export const PANEL_CONTROL_PUBLIC_PATHS = Object.freeze({
   vectorscopeMode: "mode",
   vectorscopePair: "channelPair",
   vectorscopePolarSamplePersistenceMs: "persistenceMs",
-  vectorscopePolarLevelPeakHold: "peakHold",
+  vectorscopePolarLevelMaxHold: "maxHold",
 });
 
 /** Range rows that edit a linked Workspace axis rather than a Panel control. */

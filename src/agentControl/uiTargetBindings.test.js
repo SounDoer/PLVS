@@ -89,10 +89,10 @@ describe("UI target bindings", () => {
   });
 
   it("binds Dock panel targets to the Dock panel owner", () => {
-    expect(uiTargetBinding("panel-control:spectrum:spectrumPeakHold", "dock-editor")).toEqual({
+    expect(uiTargetBinding("panel-control:spectrum:spectrumMaxHold", "dock-editor")).toEqual({
       command: "dock panel update",
       panelId: "spectrum",
-      path: "peakHold",
+      path: "maxHold",
     });
     expect(
       uiTargetBinding("panel-control:spatial-1:spatialScopeFrequencyBands", "dock-editor")

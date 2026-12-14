@@ -118,7 +118,7 @@ describe("buildDeviceLevelMeter", () => {
   });
 });
 
-it("uses only active Peak Hold samples for the P4 numbers and Readout marker", () => {
+it("uses only active Max Hold samples for the P4 numbers and Readout marker", () => {
   const send = (envelope) =>
     buildDeviceLevelMeter({
       generation: 1,
@@ -128,8 +128,8 @@ it("uses only active Peak Hold samples for the P4 numbers and Readout marker", (
       displayAudio: {},
       panelControls: {
         levelMeterMode: "peak",
-        levelMeterPeakHold: "decay",
-        levelMeterReadoutByMode: { peak: "peakHold" },
+        levelMeterMaxHold: "decay",
+        levelMeterReadoutByMode: { peak: "maxHold" },
         levelMeterAxisMarkerByMode: { peak: "readout" },
       },
     }).data;
@@ -156,8 +156,8 @@ it("limits held channels and the Readout marker while retaining all-channel TP M
       displayAudio: { tpMax: -0.1 },
       panelControls: {
         levelMeterMode: "peak",
-        levelMeterPeakHold: "hold",
-        levelMeterReadoutByMode: { peak: "peakHold" },
+        levelMeterMaxHold: "hold",
+        levelMeterReadoutByMode: { peak: "maxHold" },
         levelMeterAxisMarkerByMode: { peak: marker },
       },
     }).data;

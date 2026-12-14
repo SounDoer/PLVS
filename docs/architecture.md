@@ -646,7 +646,7 @@ group. Dependencies are validated before primary Presets, then normal library me
 allocates or reuses local Profile IDs and rewrites each imported Preset reference to that result.
 Pack V1 remains readable through the legacy normalization path.
 
-Portable Preset item format 2 uses a shared Peak Hold enum. Format 1 used different field
+Portable Preset item format 2 uses a shared Max Hold enum. Format 1 used different field
 names and types, so an old reader cannot safely interpret a new document even when all
 settings happen to be defaults. The Pack envelope stays at version 2 and item semantics
 stay at version 1. Validate and hash each document in its source format. Translate format 1
@@ -934,7 +934,7 @@ Workspace presets preserve inactive Dock presentation; Dock-enabled presets rest
 ### Dock panel interactions and shared snapshots
 
 Dock Spectrum reuses `SpectrumPanel` with Dock-owned instance controls and the application's shared
-history context. Range gestures, hold smoothing, Peak Hold, Grid, Peak Labels and hover readouts work
+history context. Range gestures, hold smoothing, Max Hold, Grid, Peak Markers and hover readouts work
 at every height. X/Y axis rails and labels follow the active surface presentation preference; grid density is
 measured from the plot itself. The short-strip hover HUD wraps its values horizontally.
 
@@ -953,7 +953,7 @@ retains its last visible content until the next reveal so stopped Transport does
 Dock Stereo Map embeds `StereoMapPanel` with shared annotation visibility, sharing hover, frequency gestures,
 Snapshot selection and all control definitions, including Grid. Vectorscope embeds `VectorscopePanel` with Dock spacing and no panel minimum height. Its
 `useVectorscopeDisplay` controller provides keyed live/frozen data, correlation smoothing,
-Lissajous Hold Slow persistence and Polar Level Peak Hold all use one controller. The plot and correlation rail use the same vertical layout at every height.
+Lissajous Hold Slow persistence and Polar Level Max Hold all use one controller. The plot and correlation rail use the same vertical layout at every height.
 
 Dock Level Meter embeds the normal panel, including its independently persisted orientation,
 readouts, colour policy and reset actions. Dock Loudness, Spectrogram and Waveform embed their normal

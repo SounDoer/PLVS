@@ -17,8 +17,8 @@ function context(method, params, gestures) {
 }
 
 describe("chart gesture commands", () => {
-  it("clears Peak Hold and resets TP Max through the panel's own gesture functions", async () => {
-    const gestures = { clearPeakHold: vi.fn(), resetTruePeakMax: vi.fn() };
+  it("clears Max Hold and resets TP Max through the panel's own gesture functions", async () => {
+    const gestures = { clearMaxHold: vi.fn(), resetTruePeakMax: vi.fn() };
     await gestureHandlers["measurement.resetHold"].run(
       context("measurement.resetHold", { panelId: "spectrum", expectedRevision: 0 }, gestures)
     );
@@ -29,7 +29,7 @@ describe("chart gesture commands", () => {
         gestures
       )
     );
-    expect(gestures.clearPeakHold).toHaveBeenCalledOnce();
+    expect(gestures.clearMaxHold).toHaveBeenCalledOnce();
     expect(gestures.resetTruePeakMax).toHaveBeenCalledOnce();
   });
 

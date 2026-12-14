@@ -131,22 +131,22 @@ describe("Dock Control", () => {
     ]);
   });
 
-  it("round-trips Spectrum grid and peak labels through the public controls", () => {
+  it("round-trips Spectrum grid and peak markers through the public controls", () => {
     const current = {
       ...dock,
       panelsById: { spectrum: { id: "spectrum", moduleId: "spectrum" } },
       panelOrder: ["spectrum"],
       controlsByPanelId: {},
     };
-    const patched = planDockPanelPatch(current, "spectrum", { grid: true, peakLabels: true });
+    const patched = planDockPanelPatch(current, "spectrum", { grid: true, peakMarkers: true });
     expect(patched.issues).toEqual([]);
     expect(buildDockSnapshot(patched.dock).panels[0].controls).toMatchObject({
       grid: true,
-      peakLabels: true,
+      peakMarkers: true,
     });
     expect(buildDockPanelDescription(current, "spectrum").schema).toMatchObject({
       grid: { type: "boolean" },
-      peakLabels: { type: "boolean" },
+      peakMarkers: { type: "boolean" },
     });
   });
 
@@ -284,7 +284,7 @@ describe("Dock Control", () => {
         readoutByMode: {
           type: "object",
           properties: {
-            peak: { options: ["live", "peakHold", "playbackMax", "truePeakMax"] },
+            peak: { options: ["live", "maxHold", "playbackMax", "truePeakMax"] },
             rms: { options: ["live", "playbackMax"] },
           },
         },
@@ -310,7 +310,7 @@ describe("Dock Control", () => {
       }
     );
     expect(result.modules.find(({ moduleId }) => moduleId === "spectrum").controls).toHaveProperty(
-      "peakLabels"
+      "peakMarkers"
     );
   });
 

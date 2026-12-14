@@ -1479,7 +1479,7 @@ plvs-cli measurement wait-until <file|-> [--timeout-ms <n>] --json
 
 ## `measurement.resetHold`
 
-Clear Peak Hold in one Spectrum, Stereo Map, Polar Level or Level Meter panel.
+Clear Max Hold in one Spectrum, Stereo Map, Polar Level or Level Meter panel.
 
 - CLI path: `measurement reset-hold`
 - Execution: `runningApp`; operation: `action`

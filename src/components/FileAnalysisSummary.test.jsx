@@ -195,7 +195,7 @@ describe("File summary", () => {
     } else expect(icon).toBeNull();
   });
 
-  it("shows original channel peak labels and occurrence time in details", () => {
+  it("shows original channel peak markers and occurrence time in details", () => {
     render(<FileAnalysisSummary {...props} />);
     fireEvent.click(screen.getByRole("button", { name: "True Peak Max details" }));
     expect(screen.getByRole("cell", { name: "L" })).toBeTruthy();

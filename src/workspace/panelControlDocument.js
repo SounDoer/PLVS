@@ -9,7 +9,7 @@ export function readPublicPanelControls(moduleId, panelControls, context = {}) {
   if (moduleId === "levelMeter") {
     return {
       mode: controls.levelMeterMode,
-      peakHold: controls.levelMeterPeakHold,
+      maxHold: controls.levelMeterMaxHold,
       release: controls.levelMeterRelease,
       orientation: controls.levelMeterOrientation,
       playbackMax: controls.levelMeterPlaybackMax,
@@ -42,7 +42,7 @@ export function readPublicPanelControls(moduleId, panelControls, context = {}) {
       channelPair: controls.vectorscopePair,
       mode: controls.vectorscopeMode,
       persistenceMs: controls.vectorscopePolarSamplePersistenceMs,
-      peakHold: controls.vectorscopePolarLevelPeakHold,
+      maxHold: controls.vectorscopePolarLevelMaxHold,
     };
   }
 
@@ -50,8 +50,8 @@ export function readPublicPanelControls(moduleId, panelControls, context = {}) {
     return {
       channel: controls.spectrumChannel,
       view: controls.spectrumView,
-      peakHold: controls.spectrumPeakHold,
-      peakLabels: controls.spectrumPeakLabels,
+      maxHold: controls.spectrumMaxHold,
+      peakMarkers: controls.spectrumPeakMarkers,
       grid: controls.spectrumGrid,
       speedPercent: controls.spectrumSpeedPercent,
       tiltDbPerOctave: controls.spectrumTiltDbPerOctave,
@@ -82,7 +82,7 @@ export function readPublicPanelControls(moduleId, panelControls, context = {}) {
     return {
       mode: controls.stereoMapMode,
       channelPair: controls.stereoMapPair,
-      peakHold: controls.stereoMapPeakHold,
+      maxHold: controls.stereoMapMaxHold,
       speedPercent: controls.stereoMapSpeedPercent,
       octaveSmoothing: controls.stereoMapOctaveSmoothing,
       energyFadePercent: controls.stereoMapEnergyFadePercent,

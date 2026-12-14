@@ -734,7 +734,7 @@ describe("usePresets", () => {
     const stereoMapControls = {
       stereoMapMode: "msRatioDb",
       stereoMapPair: { x: 0, y: 1 },
-      stereoMapPeakHold: "hold",
+      stereoMapMaxHold: "hold",
       stereoMapSpeedPercent: 60,
       stereoMapOctaveSmoothing: "1/6",
       stereoMapXMinFreq: 100,

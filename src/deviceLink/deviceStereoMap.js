@@ -1,4 +1,4 @@
-import { liveStereoPeaks } from "../math/peakHold.js";
+import { liveStereoPeaks } from "../math/maxHold.js";
 /**
  * The Stereo Map panel's frames for the hardware display (device protocol, PanelData): what the
  * desktop Stereo Map draws for one frame, built with the panel's own functions, at one value
@@ -45,8 +45,8 @@ export function stereoMapDeviceControls(
     range: { min: range.lowerBound, max: range.upperBound },
     freqRange: stereoMapFrequencyRange(controls, frequencyViewport),
     fillOpacity: STEREO_MAP_FILL_OPACITY,
-    hold: controls.stereoMapPeakHold !== "off",
-    // The Peak Hold line's colour, which the desktop draws in its first channel's.
+    hold: controls.stereoMapMaxHold !== "off",
+    // The Max Hold line's colour, which the desktop draws in its first channel's.
     colors: { primary: resolveColor(holdColor ?? "var(--primary)") },
   };
 }
@@ -174,7 +174,7 @@ export function buildDeviceStereoMap({
   };
 }
 
-/** How often a growing Peak Hold is sent, and how often an unchanged one is repeated. */
+/** How often a growing Max Hold is sent, and how often an unchanged one is repeated. */
 const HOLD_CHANGE_MS = 100;
 const HOLD_REPEAT_MS = 1000;
 
@@ -198,7 +198,7 @@ function holdBytes(values, count, range) {
 }
 
 /**
- * The Peak Hold PanelData message for one Stereo Map panel, or null when none is due. It travels
+ * The Max Hold PanelData message for one Stereo Map panel, or null when none is due. It travels
  * apart from the panel's frames, which already fill a message at 958 bands: only when the held
  * extremes changed, plus a slow repeat, since the link may drop any PanelData.
  * @param {{
@@ -225,7 +225,7 @@ export function buildDeviceStereoMapHold({
   resolveSnapshot = null,
 }) {
   const controls = normalizePanelControls(effectivePanelControls ?? DEFAULT_PANEL_CONTROLS);
-  if (controls.stereoMapPeakHold === "off") {
+  if (controls.stereoMapMaxHold === "off") {
     holds.delete(panel);
     return null;
   }
@@ -242,7 +242,7 @@ export function buildDeviceStereoMapHold({
       key,
       mode,
       range,
-      controls.stereoMapPeakHold === "decay" ? { decay: true } : { withHold: true }
+      controls.stereoMapMaxHold === "decay" ? { decay: true } : { withHold: true }
     );
     centers = resolved?.bandCentersHz ?? [];
     held = resolved?.missing ? null : resolved?.hold;
@@ -256,7 +256,7 @@ export function buildDeviceStereoMapHold({
       history,
       key,
       mode,
-      controls.stereoMapPeakHold,
+      controls.stereoMapMaxHold,
       range,
       derived,
       nowMs
