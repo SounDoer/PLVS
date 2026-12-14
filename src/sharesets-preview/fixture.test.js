@@ -15,6 +15,7 @@ import { buildDefaultSharesetsPreviewAnalysisRequests } from "./defaultAnalysisR
 import { buildSharesetsPreviewFixtureValues } from "./fixture.js";
 import { SPATIAL_BAND_COUNT } from "../lib/WaveformVisualHistorySlab.js";
 import { DEFAULT_WORKSPACE_STATE } from "../workspace/constants.js";
+import { peakDbFromWaveformExtents } from "../math/peakChannelMath.js";
 
 const defaultRequests = buildDefaultSharesetsPreviewAnalysisRequests();
 const vectorscopeKey = defaultRequests.vectorscope[0].key;
@@ -30,6 +31,13 @@ it.each([
   HOMEPAGE_MULTICHANNEL_714_V1,
 ])("includes measured True Peak Max readings for every channel of $id", (fixture) => {
   const { displayAudio, channelCount } = buildSharesetsPreviewFixtureValues(fixture).frameData;
+  const final = fixture.loudnessHistory.at(-1);
+  const peaks = peakDbFromWaveformExtents(
+    final.waveformMin.map(Math.fround),
+    final.waveformMax.map(Math.fround)
+  );
+  expect(peaks).toHaveLength(channelCount);
+  peaks.forEach((peak, i) => expect(displayAudio.peakDb[i]).toBeCloseTo(peak, 10));
   expect(displayAudio.truePeakMaxByChannel).toHaveLength(channelCount);
   expect(Math.max(...displayAudio.truePeakMaxByChannel)).toBeCloseTo(displayAudio.tpMax, 6);
   expect(new Set(displayAudio.truePeakMaxByChannel).size).toBeGreaterThan(1);

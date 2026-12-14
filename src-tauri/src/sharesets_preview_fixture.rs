@@ -557,6 +557,23 @@ pub fn generate_sharesets_preview_fixture(
       })
     })
     .collect::<Result<Vec<_>, String>>()?;
+  let duration_ms = window_end_ms - window_start_ms;
+  // The span of frame.peak_db depends on decode speed. Match File Snapshot's fixed
+  // checkpoint so a slow render cannot pull a louder peak from an earlier interval.
+  let checkpoint = loudness_history
+    .last()
+    .filter(|row| {
+      row.at_ms == duration_ms
+        && row.waveform_min.len() == frame.peak_db.len()
+        && row.waveform_max.len() == frame.peak_db.len()
+    })
+    .ok_or_else(|| "Missing final per-channel waveform checkpoint".to_string())?;
+  let peaks_dbfs = checkpoint
+    .waveform_min
+    .iter()
+    .zip(&checkpoint.waveform_max)
+    .map(|(lo, hi)| crate::dsp::peak::linear_peak_to_db(f64::from(lo.abs().max(hi.abs()))))
+    .collect();
   let visual_rows = selected_visual_rows(&frames, window_start_ms, window_end_ms);
   let waveform = visual_rows
     .iter()
@@ -654,7 +671,6 @@ pub fn generate_sharesets_preview_fixture(
       ))
     })
     .collect::<Result<BTreeMap<_, _>, String>>()?;
-  let duration_ms = window_end_ms - window_start_ms;
   Ok(SharesetsPreviewFixture {
     id: layout.id().to_string(),
     version: layout.version(),
@@ -689,7 +705,7 @@ pub fn generate_sharesets_preview_fixture(
       elapsed_ms: duration_ms,
       channel_count: frame.peak_db.len(),
       sample_rate_hz,
-      peaks_dbfs: frame.peak_db.clone(),
+      peaks_dbfs,
       true_peak_max_by_channel: frame.true_peak_max_by_channel.clone(),
       rms_dbfs: frame.rms_db.clone(),
       loudness: FixtureLoudness {
