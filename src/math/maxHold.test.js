@@ -59,7 +59,7 @@ it("starts a new panel interval when switching from Decay to Hold or rewinding",
 });
 
 it.each([
-  ["correlation", -1, 1, -0.49069084148],
+  ["correlation", -1, 1, -0.51494365855],
   ["msRatioDb", 10, -16, -4.55169024346],
   ["monoLossDb", -24, 0, -9.44830975654],
 ])("reconstructs %s Decay only through the selected row", (mode, start, end, held) => {
@@ -110,7 +110,7 @@ it("waits 1 s in measurement time, then releases both signs through silence with
   for (const time of [0, 0, 1000])
     expect(step(s, quiet, time).values).toEqual({ minimum: [-0.8], maximum: [0.6] });
   step(s, quiet, 2150);
-  expect(s.values.minimum[0]).toBeCloseTo(-0.290691, 5);
-  expect(s.values.maximum[0]).toBeCloseTo(0.090691, 5);
+  expect(s.values.minimum[0]).toBeCloseTo(-0.314944, 5);
+  expect(s.values.maximum[0]).toBeCloseTo(0.114944, 5);
   expect(step(s, quiet, 4200).values).toEqual({ minimum: [null], maximum: [null] });
 });

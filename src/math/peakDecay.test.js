@@ -3,7 +3,7 @@ import { DB_PER_MS, UNIT_PER_MS, decayToward, decayWindow } from "./peakDecay.js
 
 it.each([
   [DB_PER_MS, 18],
-  [UNIT_PER_MS, 0.63],
+  [UNIT_PER_MS, 0.6],
 ])("matches the selected terminal speed of %s per ms", (rate, speed) => {
   const start = 2 * speed;
   const at = (now) => decayToward(start, 0, 1000, 0, now, rate);
@@ -21,6 +21,17 @@ it.each([
   }
   expect(at(decayWindow(start, rate))).toBeCloseTo(0, 10);
   expect(decayToward(held, start, 4000, last, last, rate)).toBe(start);
+});
+
+it("matches a 30 dB fall to one side of the directional scale throughout release", () => {
+  for (const ms of [0, 1000, 1016.67, 1500, 2400, 3013, 3014]) {
+    const db = decayToward(30, 0, 1000, 0, ms);
+    const position = decayToward(1, 0, 1000, 0, ms, UNIT_PER_MS);
+    expect(position).toBeCloseTo(db / 30, 12);
+    if (ms < 3014) expect(position).toBeGreaterThan(0);
+    else expect(position).toBe(0);
+  }
+  expect(decayWindow(2, UNIT_PER_MS)).toBeCloseTo(decayWindow(60), 10);
 });
 
 it("accelerates from rest, stays within terminal speed and stops at the live value", () => {

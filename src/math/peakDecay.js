@@ -20,9 +20,11 @@ function travel(ms) {
   return (distances[ms] ||= dragDistance(ms));
 }
 
-// The same elapsed time covers 20 dB or 0.70 of directional travel.
+// Fixed visual reference, independent of zoom: 60 dB spans the same time
+// as the full -1 to +1 range of Position and Correlation.
+const UNITS_PER_DB = 2 / 60;
 export const DB_PER_MS = 18 / 1000;
-export const UNIT_PER_MS = DB_PER_MS * 0.035;
+export const UNIT_PER_MS = DB_PER_MS * UNITS_PER_DB;
 
 // Work in the outward direction. Negate both inputs for a lower edge.
 // Integrate only the part of this frame after expiry, then stop at the trace.

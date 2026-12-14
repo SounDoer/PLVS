@@ -292,8 +292,9 @@ Stereo image plotted across the frequency spectrum, so you can see where the wid
 between **Position**, **Correlation**, **Mono Loss**, and **M/S Ratio**, and use **Max Hold** to compare each band with its recent or cumulative extremes.
 **Off** shows the live curve and its fill. **Decay** holds each extreme for one second,
 then accelerates smoothly toward the current value or back to zero when the band goes quiet.
-Speed approaches 63 percentage points per second in Position, 0.63 per second in
-Correlation or 18 dB/s in Mono Loss and M/S Ratio. Zooming leaves the speed unchanged. **Hold** starts a
+Speed approaches 60 percentage points per second in Position, 0.6 per second in
+Correlation or 18 dB/s in Mono Loss and M/S Ratio. Moving from either extreme to
+the centre takes as long as a 30 dB fall. Zooming leaves the speed unchanged. **Hold** starts a
 fresh interval when selected.
 
 The fill starts at zero in each band. Hover to see the current value and, when enabled,
