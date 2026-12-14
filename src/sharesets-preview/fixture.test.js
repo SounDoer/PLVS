@@ -20,6 +20,21 @@ const vectorscopeKey = defaultRequests.vectorscope[0].key;
 const combinedKey = defaultRequests.spectrum.find(({ view }) => view === "combined").key;
 const msKey = defaultRequests.spectrum.find(({ view }) => view === "ms").key;
 
+it("keeps per-channel Sample Peak Max separate from the final frame and True Peak", () => {
+  const fixture = SHARESETS_PREVIEW_STEREO_V1;
+  const { displayAudio } = buildSharesetsPreviewFixtureValues({
+    ...fixture,
+    measurementFrame: { ...fixture.measurementFrame, peaksDbfs: [-30, -2] },
+    loudnessHistory: [
+      { ...fixture.loudnessHistory[0], waveformMin: [-0.5, -0.1], waveformMax: [0.2, 0.4] },
+      { ...fixture.loudnessHistory.at(-1), waveformMin: [0, 0], waveformMax: [0.03, 0.1] },
+    ],
+  }).frameData;
+  expect(displayAudio.samplePeakMaxByChannel).toEqual([20 * Math.log10(0.5), -2]);
+  expect(displayAudio.peakDb).toEqual([-30, -2]);
+  expect(displayAudio.tpMax).toBe(fixture.measurementFrame.loudness.truePeakDbtp);
+});
+
 describe("Sharesets Vectorscope preview data", () => {
   it("supplies deterministic non-silent stereo history for Polar Sample and Polar Level", () => {
     const build = () => buildSharesetsPreviewFixtureValues(SHARESETS_PREVIEW_STEREO_V1);

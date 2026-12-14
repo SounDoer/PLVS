@@ -1,6 +1,7 @@
 import { VISUAL_HIST_SAMPLE_SEC } from "../hooks/useLoudnessHistory.js";
 import { resolveKeyedVisualIndex } from "../lib/snapshotResolve.js";
 import { buildStatsMetrics } from "../lib/statsCatalog.js";
+import { peakDbFromWaveformExtents } from "../math/peakChannelMath.js";
 import { deriveStereoMapRow } from "../math/stereoMapMath.js";
 
 const noop = () => {};
@@ -74,8 +75,17 @@ export function buildSharesetsPreviewFixtureValues(
       ),
     ])
   );
+  // A frozen preview has no live accumulator. Recover each channel's maximum over the clip.
+  const samplePeakMaxByChannel = [...frame.peaksDbfs];
+  for (const { waveformMin, waveformMax } of fixture.loudnessHistory) {
+    const peaks = peakDbFromWaveformExtents(waveformMin, waveformMax);
+    for (let i = 0; i < samplePeakMaxByChannel.length; i++) {
+      samplePeakMaxByChannel[i] = Math.max(samplePeakMaxByChannel[i], peaks[i] ?? -Infinity);
+    }
+  }
   const displayAudio = {
     peakDb: frame.peaksDbfs,
+    samplePeakMaxByChannel,
     rmsDb: frame.rmsDbfs,
     momentary: frame.loudness.momentaryLufs,
     shortTerm: frame.loudness.shortTermLufs,
