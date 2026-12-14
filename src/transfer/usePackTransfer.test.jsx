@@ -549,6 +549,29 @@ describe("usePackTransfer paste", () => {
     expect(result.current.status).toBe("");
   });
 
+  it("leaves both libraries untouched on Preset cancellation or invalid version", async () => {
+    const text = readFileSync(
+      "sharesets/catalogue/artifacts/dialogue-delivery-review-v1.plvspreset",
+      "utf8"
+    );
+    const baseline = structuredClone(settingsStore.read());
+    const { result } = renderHook(() => usePackTransfer());
+    await act(async () => result.current.beginPaste(text));
+    expect(result.current.review?.type).toBe("presets");
+    await act(async () => result.current.cancelImport());
+    expect(result.current.review).toBeNull();
+
+    const invalid = JSON.parse(text);
+    invalid.items[0].formatVersion = 0;
+    await act(async () => result.current.beginPaste(JSON.stringify(invalid)));
+    expect(result.current.review).toBeNull();
+    expect(result.current.status).toContain("invalid portable content");
+    expect(settingsStore.read()).toEqual(baseline);
+    expect(presetsStore.read()).toEqual({});
+    expect(saveStore).not.toHaveBeenCalled();
+    expect(writeProfileFile).not.toHaveBeenCalled();
+  });
+
   it("reviews a pasted Sharesets Preset before adding it", async () => {
     const { result } = renderHook(() => usePackTransfer());
 
