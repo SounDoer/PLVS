@@ -37,8 +37,10 @@ it.each([
     final.waveformMin.map(Math.fround),
     final.waveformMax.map(Math.fround)
   );
+  expect(final.atMs).toBeLessThanOrEqual(fixture.clock.durationMs);
   expect(peaks).toHaveLength(channelCount);
   peaks.forEach((peak, i) => expect(displayAudio.peakDb[i]).toBeCloseTo(peak, 10));
+  expect(displayAudio.samplePeakMaxByChannel).toHaveLength(channelCount);
   expect(displayAudio.truePeakMaxByChannel).toHaveLength(channelCount);
   expect(Math.max(...displayAudio.truePeakMaxByChannel)).toBeCloseTo(displayAudio.tpMax, 6);
   expect(new Set(displayAudio.truePeakMaxByChannel).size).toBeGreaterThan(1);
@@ -81,13 +83,17 @@ it("keeps per-channel Sample Peak Max separate from the final frame and True Pea
   const fixture = SHARESETS_PREVIEW_STEREO_V1;
   const { displayAudio } = buildSharesetsPreviewFixtureValues({
     ...fixture,
-    measurementFrame: { ...fixture.measurementFrame, peaksDbfs: [-30, -2] },
+    measurementFrame: {
+      ...fixture.measurementFrame,
+      peaksDbfs: [-30, -2],
+      samplePeakMaxByChannel: [-1, -1.5],
+    },
     loudnessHistory: [
       { ...fixture.loudnessHistory[0], waveformMin: [-0.5, -0.1], waveformMax: [0.2, 0.4] },
       { ...fixture.loudnessHistory.at(-1), waveformMin: [0, 0], waveformMax: [0.03, 0.1] },
     ],
   }).frameData;
-  expect(displayAudio.samplePeakMaxByChannel).toEqual([20 * Math.log10(0.5), -2]);
+  expect(displayAudio.samplePeakMaxByChannel).toEqual([-1, -1.5]);
   expect(displayAudio.peakDb).toEqual([-30, -2]);
   expect(displayAudio.tpMax).toBe(fixture.measurementFrame.loudness.truePeakDbtp);
 });
@@ -321,4 +327,21 @@ it("seeds a frozen live Spectrum from both measured planes without reviving regu
   expect(read(history).a.values[0]).toBe(-5);
   expect(read(history).b.values[0]).toBe(-8);
   expect(read({ ...history, frozenPreview: false }).a.values[0]).toBe(-60);
+});
+
+it("retains the Side curve and Polar Decay in actual stereo Snapshot previews", () => {
+  const { historyData } = buildSharesetsPreviewFixtureValues(SHARESETS_PREVIEW_STEREO_V1, {
+    snapshot: true,
+  });
+  for (const options of [{ decay: true }, { withMaxHold: true }]) {
+    const spectrum = historyData.resolveSpectrumSnapshotForKey(msKey, options);
+    expect(spectrum.data.dbListB.length).toBeGreaterThan(0);
+    expect(spectrum.maxHold.dbListB).toHaveLength(spectrum.data.dbList.length);
+  }
+  const polar = historyData.resolveVectorscopeSnapshotForKey(vectorscopeKey, {
+    decay: true,
+    withMaxHold: false,
+  });
+  expect(polar.maxHold).toHaveLength(64);
+  expect(Math.max(...polar.maxHold)).toBeGreaterThan(0);
 });

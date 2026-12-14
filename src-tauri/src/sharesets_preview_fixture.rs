@@ -248,6 +248,7 @@ struct MeasurementFrame {
   channel_count: usize,
   sample_rate_hz: u32,
   peaks_dbfs: Vec<f64>,
+  sample_peak_max_by_channel: Vec<f64>,
   true_peak_max_by_channel: Vec<f64>,
   rms_dbfs: Vec<f64>,
   loudness: FixtureLoudness,
@@ -560,10 +561,11 @@ pub fn generate_sharesets_preview_fixture(
   let duration_ms = window_end_ms - window_start_ms;
   // The span of frame.peak_db depends on decode speed. Match File Snapshot's fixed
   // checkpoint so a slow render cannot pull a louder peak from an earlier interval.
+  // The requested end may fall between checkpoints. Use the last included row.
   let checkpoint = loudness_history
     .last()
     .filter(|row| {
-      row.at_ms == duration_ms
+      row.at_ms <= duration_ms
         && row.waveform_min.len() == frame.peak_db.len()
         && row.waveform_max.len() == frame.peak_db.len()
     })
@@ -600,8 +602,8 @@ pub fn generate_sharesets_preview_fixture(
             .map(|entry| FixtureSpectrogramRow {
               at_ms: relative_time(row.timestamp_ms, window_start_ms),
               db: select_frequency_values(&entry.smooth_db, &frequency_indices),
-              // Homepage Snapshots in L/R or M/S views resolve the second curve from the row.
-              db_b: (layout.is_homepage() && !entry.smooth_db_b.is_empty())
+              // Both Snapshot and frozen Decay need the second plane for L/R and M/S.
+              db_b: (!entry.smooth_db_b.is_empty())
                 .then(|| select_frequency_values(&entry.smooth_db_b, &frequency_indices)),
             })
         })
@@ -706,6 +708,7 @@ pub fn generate_sharesets_preview_fixture(
       channel_count: frame.peak_db.len(),
       sample_rate_hz,
       peaks_dbfs,
+      sample_peak_max_by_channel: frame.sample_peak_max_by_channel.clone(),
       true_peak_max_by_channel: frame.true_peak_max_by_channel.clone(),
       rms_dbfs: frame.rms_db.clone(),
       loudness: FixtureLoudness {
@@ -772,6 +775,7 @@ mod tests {
       assert!(layout.window_end_ms(None).is_err());
       assert!(layout.window_end_ms(Some(59_999)).is_err());
       assert_eq!(layout.window_end_ms(Some(75_000)), Ok(Some(75_000)));
+      assert_eq!(layout.window_end_ms(Some(75_001)), Ok(Some(75_001)));
       assert_eq!(layout.expected_source_sha256(), None);
       assert!(layout.id().starts_with("plvs-sharesets-crescendo-"));
       assert_eq!(layout.license(), "All rights reserved by SounDoer");

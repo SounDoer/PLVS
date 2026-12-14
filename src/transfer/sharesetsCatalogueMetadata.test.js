@@ -119,7 +119,7 @@ describe("Sharesets Catalogue metadata", () => {
       expect.objectContaining({
         id: "preset-workspace-5-1",
         fixtureKey: "5.1",
-        fixtureHash: "sha256:93de8f81e1ba31e98c07bf1d72a53ca52b5717188ea8e5830e5d65f460b0215b",
+        fixtureHash: "sha256:6e6ffa4e42ed3e8dccfcf3ab6102d76157f6ade5e4150f4b9c778f2d7d3761a4",
       }),
     ]);
   });

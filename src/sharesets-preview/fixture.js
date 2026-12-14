@@ -1,7 +1,7 @@
 import { VISUAL_HIST_SAMPLE_SEC } from "../hooks/useLoudnessHistory.js";
 import { resolveKeyedVisualIndex } from "../lib/snapshotResolve.js";
 import { buildStatsMetrics } from "../lib/statsCatalog.js";
-import { peakDbFromWaveformExtents } from "../math/peakChannelMath.js";
+import { polarDecayAt } from "../math/maxHold.js";
 import { spectrumDecayAt } from "../math/spectrumDecay.js";
 import { buildSpectrumMaxHoldTable, spectrumMaxHoldAt } from "../math/spectrumMaxHold.js";
 import { deriveStereoMapRow } from "../math/stereoMapMath.js";
@@ -78,17 +78,9 @@ export function buildSharesetsPreviewFixtureValues(
       ),
     ])
   );
-  // A frozen preview has no live accumulator. Recover each channel's maximum over the clip.
-  const samplePeakMaxByChannel = [...frame.peaksDbfs];
-  for (const { waveformMin, waveformMax } of fixture.loudnessHistory) {
-    const peaks = peakDbFromWaveformExtents(waveformMin, waveformMax);
-    for (let i = 0; i < samplePeakMaxByChannel.length; i++) {
-      samplePeakMaxByChannel[i] = Math.max(samplePeakMaxByChannel[i], peaks[i] ?? -Infinity);
-    }
-  }
   const displayAudio = {
     peakDb: frame.peaksDbfs,
-    samplePeakMaxByChannel,
+    samplePeakMaxByChannel: frame.samplePeakMaxByChannel,
     truePeakMaxByChannel: frame.truePeakMaxByChannel,
     rmsDb: frame.rmsDbfs,
     momentary: frame.loudness.momentaryLufs,
@@ -159,7 +151,7 @@ export function buildSharesetsPreviewFixtureValues(
     spectrumSnapshots.set(cacheKey, result);
     return result;
   };
-  const resolveVectorscopeSnapshotForKey = (key, { withMaxHold = false } = {}) => {
+  const resolveVectorscopeSnapshotForKey = (key, { withMaxHold = false, decay = false } = {}) => {
     const result = vectorscopeResultsByKey[key];
     const history = vectorscopeHistoryByKey[key];
     const lastIndex = (history?.length ?? 0) - 1;
@@ -174,7 +166,11 @@ export function buildSharesetsPreviewFixtureValues(
       hasSignal: pairs.some(
         (sample) => Number.isFinite(sample) && Math.abs(sample) > 10 ** (-90 / 20)
       ),
-      maxHold: withMaxHold && result.initialMaxHold ? result.initialMaxHold : null,
+      maxHold: decay
+        ? polarDecayAt(history, lastIndex)
+        : withMaxHold
+          ? result.initialMaxHold
+          : null,
     };
   };
   const resolveStereoMapSnapshotForKey = (key, mode, range) => {
