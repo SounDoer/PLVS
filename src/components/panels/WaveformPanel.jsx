@@ -779,6 +779,7 @@ function WaveformLane({
   );
   useCanvasSizeObserver(canvasRef, {
     onResize,
+    trackClientSize: true,
     // Cap width only: bucket count (decimation cost) tracks canvas width, so the fullscreen-perf
     // cap stays there. Height keeps full DPR so the near-zero envelope renders at real vertical
     // resolution instead of a sub-pixel hairline that flickers as it scrolls.

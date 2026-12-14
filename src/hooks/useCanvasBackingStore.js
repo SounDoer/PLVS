@@ -54,9 +54,10 @@ function observeDevicePixels(observer, canvas) {
  * Keeps a canvas backing store sized to the canvas's own box. The single implementation behind
  * every PLVS canvas; see "Screen-space sizes" in docs/architecture.md.
  *
- * Layout is read once when the hook is enabled; after that sizes come from ResizeObserver entries,
- * never from a render. Notifications and DPR changes coalesce into one animation frame.
- * `onResize({ dpr, width, height })` runs only when one of them changed.
+ * Sizes come from ResizeObserver after the initial layout read. With trackClientSize,
+ * also check the integer CSS dimensions used by canvasCssScale on resize.
+ * Notifications and DPR changes coalesce into one animation frame.
+ * `onResize({ dpr, width, height })` runs when a tracked dimension changes.
  *
  * `maxDevicePixelRatio` caps both axes; `maxDevicePixelRatioX` / `Y` cap one axis (the Waveform caps
  * width for decimation cost and keeps height sharp).
@@ -80,7 +81,7 @@ export function applyCanvasBackingSize(canvas, { width, height }) {
 // Renderers that schedule their own paint can defer the destructive resize
 // until that paint. Measurement and DPR handling stay identical.
 export function useCanvasSizeObserver(canvasRef, options = {}) {
-  const { onResize, enabled = true } = options;
+  const { onResize, enabled = true, trackClientSize = false } = options;
   const maxDprX = options.maxDevicePixelRatioX ?? options.maxDevicePixelRatio;
   const maxDprY = options.maxDevicePixelRatioY ?? options.maxDevicePixelRatio;
   const onResizeRef = useRef(onResize);
@@ -95,19 +96,32 @@ export function useCanvasSizeObserver(canvasRef, options = {}) {
     if (!canvas) return undefined;
     let rafId = 0;
     let last = null;
+    let lastClientWidth;
+    let lastClientHeight;
     let box = { cssWidth: canvas.clientWidth, cssHeight: canvas.clientHeight };
 
     const apply = () => {
       rafId = 0;
-      const next = canvasBackingSize(box, window.devicePixelRatio || 1, { maxDprX, maxDprY });
+      const next = canvasBackingSize(box, window.devicePixelRatio || 1, {
+        maxDprX,
+        maxDprY,
+      });
+      // A CSS pen uses the rounded client box. At 2x that box can change
+      // by a CSS pixel while the backing store stays exactly the same size.
+      const clientWidth = trackClientSize ? canvas.clientWidth : undefined;
+      const clientHeight = trackClientSize ? canvas.clientHeight : undefined;
       if (
         last &&
+        lastClientWidth === clientWidth &&
+        lastClientHeight === clientHeight &&
         last.dpr === next.dpr &&
         last.width === next.width &&
         last.height === next.height
       ) {
         return;
       }
+      lastClientWidth = clientWidth;
+      lastClientHeight = clientHeight;
       last = next;
       onResizeRef.current?.(next);
     };
@@ -131,6 +145,14 @@ export function useCanvasSizeObserver(canvasRef, options = {}) {
           })
         : null;
     if (observer) observeDevicePixels(observer, canvas);
+    // Device-pixel observers can miss changes confined to the CSS box.
+    const clientObserver =
+      trackClientSize &&
+      observer &&
+      "devicePixelContentBoxSize" in (globalThis.ResizeObserverEntry?.prototype ?? {})
+        ? new ResizeObserver(schedule)
+        : null;
+    clientObserver?.observe(canvas);
     const unwatchDpr = watchDevicePixelRatio(() => {
       // The device-pixel box belongs to the old ratio. Fall back to the CSS box until the observer
       // reports the new one.
@@ -140,9 +162,10 @@ export function useCanvasSizeObserver(canvasRef, options = {}) {
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
       observer?.disconnect();
+      clientObserver?.disconnect();
       unwatchDpr();
     };
-  }, [canvasRef, enabled, maxDprX, maxDprY]);
+  }, [canvasRef, enabled, maxDprX, maxDprY, trackClientSize]);
 }
 
 /** `useCanvasBackingStore` for renderers that draw from React state. */

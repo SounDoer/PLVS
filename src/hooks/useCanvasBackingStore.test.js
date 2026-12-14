@@ -107,6 +107,50 @@ describe("useCanvasBackingStore", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
+  it.each(["clientWidth", "clientHeight"])(
+    "can request a repaint when only %s changes at 2x",
+    (axis) => {
+      vi.stubGlobal("devicePixelRatio", 2);
+      const canvas = makeCanvas(10, 10);
+      const onResize = vi.fn();
+      renderHook(() =>
+        useCanvasSizeObserver({ current: canvas }, { onResize, trackClientSize: true })
+      );
+      const size = axis === "clientWidth" ? [10.45, 10] : [10, 10.45];
+      notify(entry(...size));
+      flushRaf();
+      const previous = onResize.mock.lastCall[0];
+      expect(onResize).toHaveBeenCalledTimes(2);
+
+      Object.defineProperty(canvas, axis, { value: 11 });
+      notify(entry(...size.map((v) => (v === 10 ? v : 10.55))));
+      flushRaf();
+      expect(onResize).toHaveBeenCalledTimes(3);
+      expect(onResize).toHaveBeenLastCalledWith(previous);
+      notify(entry(...size.map((v) => (v === 10 ? v : 10.6))));
+      flushRaf();
+      expect(onResize).toHaveBeenCalledTimes(3);
+    }
+  );
+
+  it("observes CSS-only changes independently of the device box and cleans up both observers", () => {
+    vi.stubGlobal("ResizeObserverEntry", { prototype: { devicePixelContentBoxSize: [] } });
+    const canvas = makeCanvas();
+    const onResize = vi.fn();
+    const { unmount } = renderHook(() =>
+      useCanvasSizeObserver({ current: canvas }, { onResize, trackClientSize: true })
+    );
+    expect(observe).toHaveBeenCalledTimes(2);
+    expect(observe).toHaveBeenLastCalledWith(canvas);
+    Object.defineProperty(canvas, "clientHeight", { value: 301 });
+    notify(entry(400, 300.5));
+    flushRaf();
+    expect(onResize).toHaveBeenCalledTimes(2);
+    expect(onResize).toHaveBeenLastCalledWith({ dpr: 1, width: 400, height: 300 });
+    unmount();
+    expect(disconnect).toHaveBeenCalledTimes(2);
+  });
+
   it("observes the canvas's device-pixel content box", () => {
     const canvas = makeCanvas();
     renderHook(() => useCanvasBackingStore({ current: canvas }));
