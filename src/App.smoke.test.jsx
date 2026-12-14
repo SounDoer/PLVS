@@ -2,6 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import App from "./App.jsx";
+import * as panelMenus from "./components/PanelSettingsMenu.jsx";
+import * as leaves from "./workspace/LeafView.jsx";
+import * as panelRuntime from "./workspace/usePanelRuntimeData.js";
 import {
   historyPerformanceHarnessOptionsFromSearch,
   startHistoryPerformanceHarnessController,
@@ -17,6 +20,7 @@ import {
   exitDock,
   getDockState,
   listAudioDevices,
+  startAudioCapture,
   prepareDockAccessories,
   previewAudioDevice,
   readPendingCrashReport,
@@ -400,6 +404,45 @@ describe("App smoke", () => {
       expect(screen.getByRole("button", { name: /^start$/i })).toBeTruthy();
       expect(screen.getByText("Ready")).toBeTruthy();
     });
+  });
+
+  it("delivers Live frames without rerendering the nine split leaves or their menus", async () => {
+    vi.mocked(isTauri).mockReturnValue(true);
+    vi.mocked(listAudioDevices).mockResolvedValue([
+      { id: "test", label: "Test", isSystemOutputMonitor: true, channels: 2 },
+    ]);
+    const start = vi.mocked(startAudioCapture).mockClear();
+    const runtime = vi.spyOn(panelRuntime, "usePanelRuntimeData");
+    const leaf = vi.spyOn(leaves, "LeafView");
+    const menu = vi.spyOn(panelMenus, "PanelSettingsMenu");
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^start$/i }));
+    await waitFor(() => expect(start).toHaveBeenCalled());
+    const { onFrame } = start.mock.lastCall[0];
+    const send = (seq) =>
+      act(async () => {
+        onFrame({
+          seq,
+          peakDb: [-20 - seq / 100, -26],
+          rmsDb: [-23, -29],
+          lufsMomentary: -22 - seq / 100,
+        });
+      });
+    // Let capture startup and channel discovery settle before measuring steady state.
+    for (let seq = 1; seq <= 3; seq++) await send(seq);
+    expect(leaf).toHaveBeenCalled();
+    expect(menu).toHaveBeenCalled();
+    leaf.mockClear();
+    menu.mockClear();
+    runtime.mockClear();
+    for (let seq = 4; seq <= 13; seq++) {
+      await send(seq);
+      expect(runtime.mock.results.at(-1)?.value.frameData.displayAudio.peakDb[0]).toBe(
+        -20 - seq / 100
+      );
+    }
+    expect(leaf).not.toHaveBeenCalled();
+    expect(menu).not.toHaveBeenCalled();
   });
 
   it("renders the footer status hierarchy", async () => {

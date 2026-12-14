@@ -1,4 +1,5 @@
 import { panelOrientation } from "../math/panelOrientation.js";
+import { usePanelFrames } from "./usePanelFrames.js";
 import { useEffect, useRef } from "react";
 import { SPECTROGRAM_DB_MIN } from "../config/scales.js";
 import { buildYToBand, buildYTiltDb } from "../math/spectrogramMath.js";
@@ -238,7 +239,7 @@ export function useSpectrogramCanvas({
   canvasSizeRevision = 0,
   enabled = true,
 }) {
-  const rafRef = useRef(null);
+  const frames = usePanelFrames();
   const paramsRef = useRef(/** @type {Record<string, any>} */ ({}));
   const cacheRef = useRef(
     /** @type {Record<string, any>} */ ({
@@ -307,7 +308,6 @@ export function useSpectrogramCanvas({
     if (!enabled) return;
 
     function draw() {
-      rafRef.current = null;
       const canvas = canvasRef.current;
       if (!canvas) return;
       const geometry = panelOrientation(orientation);
@@ -524,22 +524,24 @@ export function useSpectrogramCanvas({
     }
 
     recordPanelCpuEvent("spectrogram2d", "scheduled");
-    const frame = requestAnimationFrame(() => {
+    let pending = true;
+    const paint = () => {
+      pending = false;
       const startedAt = beginPanelCpuSample();
       recordPanelCpuEvent("spectrogram2d", "callback");
       draw();
       finishPanelCpuSample("spectrogram2d", "callbackDuration", startedAt);
-    });
-    rafRef.current = frame;
+    };
+    frames.request(paint);
     return () => {
-      if (rafRef.current === frame) {
+      if (pending) {
         recordPanelCpuEvent("spectrogram2d", "cancelled");
-        cancelAnimationFrame(frame);
-        rafRef.current = null;
+        frames.cancel(paint);
       }
     };
   }, [
     orientation,
+    frames,
     canvasRef,
     snapRef,
     sourceVersion,

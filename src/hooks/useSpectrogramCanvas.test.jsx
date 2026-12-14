@@ -1,5 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FrameDataProvider } from "../workspace/AudioDataContext.jsx";
+import { usePeakEnvelope } from "./usePeakEnvelope.js";
 import { render } from "@testing-library/react";
 import { useMemo, useRef } from "react";
 
@@ -91,6 +93,37 @@ describe("useSpectrogramCanvas", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("keeps a pending Peak draw when a shared Spectrogram draw is cancelled", () => {
+    const snaps = viewOf({ timestampMs: 0, bands: BANDS, dbList: [-20] });
+    const colormapLut = new Uint8Array(256 * 3);
+    function Peak({ values }) {
+      usePeakEnvelope({
+        panelId: "test",
+        epoch: 0,
+        enabled: true,
+        values,
+        hold: "off",
+        release: "medium",
+        min: -60,
+      });
+      return null;
+    }
+    const tree = (values, enabled) => (
+      <FrameDataProvider value={{}}>
+        <Peak values={values} />
+        <Harness snaps={snaps} colormapLut={colormapLut} enabled={enabled} />
+      </FrameDataProvider>
+    );
+    const quiet = [-60];
+    const { rerender, unmount } = render(tree([-2], false));
+    rerender(tree(quiet, true));
+    expect(requestAnimationFrame).toHaveBeenCalledTimes(1);
+    rerender(tree(quiet, false));
+    expect(cancelAnimationFrame).not.toHaveBeenCalled();
+    unmount();
+    expect(cancelAnimationFrame).toHaveBeenCalledTimes(1);
   });
 
   it("schedules one paint when a stable spectrum view advances version without polling", () => {

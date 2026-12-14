@@ -667,10 +667,11 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     hasTpMaxValue,
     onResetTpMax,
     onResetSamplePeakMax,
+    peakRuntime,
     peakFrozen,
     measurementResetEpoch,
   } = useFrameData();
-  const { panelId, panelControls, onPanelControlsChange } = usePanelInstanceData();
+  const { panelId, panelControls, onPanelControlsChange, panelVisible } = usePanelInstanceData();
   const { document: loudnessProfileDocument } = useLoudnessProfile();
   // With no profile the readout markers keep their accent colour; under one they follow the same
   // status the Stats panel shows, so a metric never reads as fine here and hot there.
@@ -775,6 +776,8 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     panelId,
     epoch: measurementResetEpoch,
     enabled: isPeak,
+    runtime: peakRuntime,
+    visible: panelVisible !== false,
     frozen: peakFrozen,
     values: channelValues,
     measurement: displayAudio?.peakDb ?? displayAudio,

@@ -1,8 +1,12 @@
 /** @vitest-environment jsdom */
+import { createElement } from "react";
+import { PanelFramesContext } from "./usePanelFrames.js";
+import { createPanelFrames } from "../lib/panelFrames.js";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { peakCheckpoint, subscribePeakChange } from "../lib/levelMeterPeak.js";
 import { FrameIntake } from "../lib/FrameIntake.js";
+import { createPeakRuntime } from "../lib/peakRuntime.js";
 import { usePeakEnvelope } from "./usePeakEnvelope.js";
 
 const base = {
@@ -193,4 +197,104 @@ it("replays all retained Live peaks on resume without cutting through a timer se
   act(() => vi.advanceTimersByTime(10840));
   rerender(end);
   expect(result.current.levels[0].captured).toBe(-34);
+});
+
+it.each([false, true])(
+  "keeps the first bar independent of another channel animating (%s)",
+  (moving) => {
+    vi.useFakeTimers();
+    const { result, rerender } = renderHook(usePeakEnvelope, {
+      initialProps: { ...base, values: [-80, moving ? -2 : -80] },
+    });
+    act(() => vi.advanceTimersByTime(100));
+    rerender({ ...base, values: [-2, -80] });
+    act(() => vi.advanceTimersByTime(20));
+    rerender({ ...base, values: [-80, -80] });
+    expect(result.current.levels[0].bar).toBeCloseTo(-2.48, 6);
+    expect(result.current.levels[0].held).toBe(-2);
+  }
+);
+
+it("shares fullscreen state, reset and Device Link ownership until the last view leaves", () => {
+  vi.useFakeTimers();
+  const runtime = createPeakRuntime();
+  const live = { ...base, runtime, values: [-2], hold: "decay" };
+  const split = renderHook(usePeakEnvelope, { initialProps: live });
+  const quiet = { ...live, values: [-30] };
+  split.rerender({ ...quiet, visible: false });
+  expect(vi.getTimerCount()).toBe(0);
+  const overlay = renderHook(usePeakEnvelope, { initialProps: quiet });
+  expect(overlay.result.current.levels[0].held).toBe(-2);
+  act(() => overlay.result.current.clear());
+  expect(peakCheckpoint("meter")[1]).toBeNull();
+  overlay.unmount();
+  split.rerender(quiet);
+  expect(split.result.current.levels[0].held).toBeUndefined();
+  expect(peakCheckpoint("meter")[1]).toBeNull();
+  const next = [-31];
+  runtime.ingest(next);
+  split.rerender({ ...live, values: next });
+  expect(peakCheckpoint("meter")[1]).toBe(-31);
+  split.unmount();
+  expect(peakCheckpoint("meter")).toBeUndefined();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("shares one pending animation per Workbench and preserves panel-local resets", () => {
+  vi.useFakeTimers();
+  const runtime = createPeakRuntime();
+  const live = { ...base, runtime, hold: "decay", values: [-2] };
+  const frames = createPanelFrames();
+  const wrapper = ({ children }) =>
+    createElement(PanelFramesContext.Provider, { value: frames }, children);
+  const a = renderHook(usePeakEnvelope, { wrapper, initialProps: live });
+  const b = renderHook(usePeakEnvelope, { wrapper, initialProps: { ...live, panelId: "second" } });
+  const quiet = { ...live, values: [-30] };
+  runtime.ingest(quiet.values);
+  a.rerender(quiet);
+  b.rerender({ ...quiet, panelId: "second" });
+  expect(vi.getTimerCount()).toBe(1);
+  act(() => vi.advanceTimersByTime(32));
+  expect(a.result.current.levels[0].bar).toEqual(b.result.current.levels[0].bar);
+  act(() => a.result.current.clear());
+  expect(peakCheckpoint("meter")[1]).toBeNull();
+  expect(peakCheckpoint("second")[1]).toBe(-2);
+  a.unmount();
+  expect(vi.getTimerCount()).toBe(1);
+  b.unmount();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("keeps falling through silent channels represented by null", () => {
+  vi.useFakeTimers();
+  const runtime = createPeakRuntime();
+  const live = { ...base, runtime, values: [-2], hold: "off" };
+  const view = renderHook(usePeakEnvelope, { initialProps: live });
+  const measurement = [null];
+  runtime.ingest(measurement);
+  view.rerender({ ...live, measurement, values: [-Infinity] });
+  act(() => vi.advanceTimersByTime(500));
+  expect(view.result.current.levels[0].bar).toBeCloseTo(-14, 0);
+});
+
+it("ignores an empty delivery and a repeated measurement after reset", () => {
+  const runtime = createPeakRuntime();
+  const live = { ...base, runtime, values: [-2], hold: "decay" };
+  const view = renderHook(usePeakEnvelope, { initialProps: live });
+  act(() => view.result.current.clear());
+  runtime.ingest([]);
+  runtime.ingest(live.values);
+  expect(peakCheckpoint("meter")).toEqual([-2, null, 0]);
+});
+
+it("updates the session Hold when a reset reuses the same peak frame across views", () => {
+  const runtime = createPeakRuntime();
+  const live = { ...base, runtime, measurement: [-40], hold: "hold", samplePeaks: [-4] };
+  const split = renderHook(usePeakEnvelope, { initialProps: live });
+  const overlay = renderHook(usePeakEnvelope, { initialProps: { ...live, values: [-40] } });
+  overlay.rerender({ ...live, values: [-40], samplePeaks: [] });
+  expect(peakCheckpoint("meter")[1]).toBeNull();
+  overlay.unmount();
+  split.rerender({ ...live, samplePeaks: [] });
+  expect(split.result.current.levels[0].line).toBe(-Infinity);
 });

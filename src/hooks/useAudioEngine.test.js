@@ -2,7 +2,9 @@
 import { standIn } from "../testing/standIn.js";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import { createPeakRuntime } from "../lib/peakRuntime.js";
+import { usePeakEnvelope } from "./usePeakEnvelope.js";
 import * as platform from "../lib/platform.js";
 import { useAudioEngine } from "./useAudioEngine.js";
 import { useCaptureTransport } from "./useCaptureTransport.js";
@@ -74,6 +76,7 @@ function useHarness({
   histMaxSamples = 10,
   visualMaxSamples = 10,
   selectedOffset = -1,
+  peakRuntime = null,
   ...props
 }) {
   const audioRef = useRef(null);
@@ -89,6 +92,7 @@ function useHarness({
   const dialogueGatingRef = useRef(false);
   const dialogueVadEngineRef = useRef("silero");
   const display = {
+    peakRuntime,
     frameRef,
     selectedOffsetRef,
     latestAudioRef,
@@ -139,6 +143,49 @@ describe("useAudioEngine", () => {
     });
     vi.mocked(startAudioCapture).mockReset().mockResolvedValue(undefined);
     vi.mocked(stopAudioCapture).mockResolvedValue(undefined);
+  });
+
+  it("retains a transient across batched Live frames and excludes Snapshot deliveries", async () => {
+    const peakRuntime = createPeakRuntime();
+    const intake = { reset: vi.fn(), pushFrame: vi.fn() };
+    const { result } = renderHook(() => {
+      const [audio, setAudio] = useState({ peakDb: [-60] });
+      const engine = useHarness({
+        peakRuntime,
+        intake,
+        setAudio,
+        raiseNotice: vi.fn(),
+        halt: vi.fn(),
+        setSelectedOffset: vi.fn(),
+        resetTimer: vi.fn(),
+        setShowClock: vi.fn(),
+      });
+      const peak = usePeakEnvelope({
+        runtime: peakRuntime,
+        panelId: "batch",
+        epoch: 0,
+        enabled: true,
+        values: audio.peakDb,
+        hold: "decay",
+        release: "medium",
+        min: -60,
+      });
+      return { engine, peak, audio };
+    });
+    await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(1));
+    const { onFrame } = vi.mocked(startAudioCapture).mock.lastCall[0];
+    act(() => {
+      onFrame({ seq: 1, peakDb: [-2] });
+      onFrame({ seq: 2, peakDb: [-30] });
+    });
+    expect(result.current.audio.peakDb).toEqual([-30]);
+    expect(result.current.peak.levels[0].held).toBe(-2);
+    result.current.engine.selectedOffsetRef.current = 0;
+    act(() => onFrame({ seq: 3, peakDb: [0] }));
+    result.current.engine.selectedOffsetRef.current = -1;
+    act(() => onFrame({ seq: 4, peakDb: [-40] }));
+    expect(result.current.peak.levels[0].held).toBe(-2);
+    expect(intake.pushFrame).toHaveBeenCalledTimes(4);
   });
 
   it("reports Automatic as the started Source instead of a fallback device row", async () => {

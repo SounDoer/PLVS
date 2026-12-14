@@ -1,3 +1,4 @@
+import { shouldMountSplitBody } from "./panelVisibility.js";
 import { measurePinSplits } from "./panelPlacementGeometry.js";
 import { useCallback, useMemo, useRef } from "react";
 import {
@@ -21,8 +22,8 @@ import {
 } from "@/lib/shellLayout";
 import { useWorkspaceStore } from "./WorkspaceContext.jsx";
 import { useDrag } from "./DragContext.jsx";
-import { PanelInstanceProvider, usePanelChromeData } from "./AudioDataContext.jsx";
-import { usePanelHistoryData } from "../hooks/usePanelHistoryData.js";
+import { PanelInstanceProvider, usePanelChromeData, useSnapshotMode } from "./AudioDataContext.jsx";
+import { PanelHistoryScope } from "./PanelHistoryScope.jsx";
 import { usePanelAxisViewports } from "./axisViewportHooks.js";
 import { HelpPopover } from "../components/HelpPopover.jsx";
 import { HoverTip } from "@/components/HoverTip";
@@ -214,10 +215,10 @@ export function LeafView({ node, path, style }) {
   const slotPinnedTitle = slotPinnedId ? resolvePanelDisplayName(state, slotPinnedId) : "";
   const pathAttr = JSON.stringify(path);
   const axisViewportData = usePanelAxisViewports(activeTab);
-  const panelHistoryData = usePanelHistoryData(activeModuleId, axisViewportData, panelControls);
+  const isSnapshot = useSnapshotMode();
   const helpItems = activeModuleId
     ? resolvePanelHelpItems(activeModuleId, panelControls, {
-        isSnapshot: panelHistoryData?.selectedOffset >= 0,
+        isSnapshot,
         hideAxesAndLabels: chromeData?.hideAxesAndLabels,
       })
     : null;
@@ -226,18 +227,11 @@ export function LeafView({ node, path, style }) {
       panelControls,
       onPanelControlsChange: activeTab ? onPanelControlsChange : undefined,
       ...axisViewportData,
-      historyData: panelHistoryData,
       panelVisible: !state.fullscreenId,
+      panelInFullscreen: Boolean(activeTab && activeTab === state.fullscreenId),
       panelId: activeTab,
     }),
-    [
-      activeTab,
-      axisViewportData,
-      onPanelControlsChange,
-      panelControls,
-      panelHistoryData,
-      state.fullscreenId,
-    ]
+    [activeTab, axisViewportData, onPanelControlsChange, panelControls, state.fullscreenId]
   );
 
   function getCurrentLeafSize() {
@@ -280,7 +274,7 @@ export function LeafView({ node, path, style }) {
     activeTab ? { show: () => setFullscreen(activeTab) } : {}
   );
 
-  return (
+  const content = (
     <div
       ref={leafRef}
       data-leaf
@@ -407,12 +401,21 @@ export function LeafView({ node, path, style }) {
       )}
       {/* Panel body */}
       <div data-leaf-body data-ui-part="body" className="flex min-h-0 flex-1 overflow-hidden">
-        {ActiveComponent && (
+        {ActiveComponent && shouldMountSplitBody(activeModuleId, state.fullscreenId) && (
           <PanelInstanceProvider value={panelInstanceData}>
             <ActiveComponent />
           </PanelInstanceProvider>
         )}
       </div>
     </div>
+  );
+  return (
+    <PanelHistoryScope
+      moduleId={activeModuleId}
+      axisViewportData={axisViewportData}
+      controls={panelControls}
+    >
+      {content}
+    </PanelHistoryScope>
   );
 }

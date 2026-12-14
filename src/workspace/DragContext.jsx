@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { resolvePanelDisplayName } from "./panelInstances.js";
 import { MODULE_REGISTRY } from "./registry.jsx";
@@ -163,10 +171,13 @@ export function DragProvider({ children, onDrop }) {
     };
   }, [fullscreenId, onDrop, setFullscreen]);
 
+  // The shell renders on audio updates. Notify tabs only when drag inputs change.
+  const value = useMemo(
+    () => ({ dragState, dragLabel, hoverDrop, onTabMouseDown, onCreateMouseDown }),
+    [dragState, dragLabel, hoverDrop, onTabMouseDown, onCreateMouseDown]
+  );
   return (
-    <DragContext.Provider
-      value={{ dragState, dragLabel, hoverDrop, onTabMouseDown, onCreateMouseDown }}
-    >
+    <DragContext.Provider value={value}>
       {children}
       {dragState && !hoverDrop && (
         <div

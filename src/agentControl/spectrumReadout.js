@@ -208,7 +208,8 @@ export function buildSpectrumReadout({
         row[`db${suffix}`] = levelOrNull(powerMeanDb(db, band.start, band.end));
         if (maxHold !== "off") {
           row[`maxDb${suffix}`] =
-            (Array.isArray(max) || max instanceof Float64Array) && max.length === centers.length
+            (Array.isArray(max) || max instanceof Float64Array || max instanceof Float32Array) &&
+            max.length === centers.length
               ? levelOrNull(powerMeanDb(max, band.start, band.end))
               : null;
         }

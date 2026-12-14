@@ -16,6 +16,7 @@ import { ChartCrosshair } from "./ChartCrosshair.jsx";
 import { getPeakMeterChannelLabels } from "../../math/peakMeterChannelLabels.js";
 import { sliceWaveformViewport, waveformBlockViewport } from "../../math/waveformMath.js";
 import { useChartHover } from "../../hooks/useChartHover";
+import { usePanelFrames } from "../../hooks/usePanelFrames.js";
 import { useCanvasBackingStore } from "../../hooks/useCanvasBackingStore.js";
 import { canvasCssScale, strokeCssWidth } from "../../lib/canvasCssScale.js";
 import { fitChannelLabelRail, measureChannelLabels } from "../../lib/channelLabelLayout.js";
@@ -729,18 +730,13 @@ function WaveformLane({
   const vertical = panelOrientation(orientation).vertical;
   const canvasRef = useRef(null);
   const drawParamsRef = useRef(null);
-  const rafRef = useRef(0);
-
-  const scheduleDraw = useCallback(() => {
-    if (rafRef.current) return;
-    rafRef.current = requestAnimationFrame(() => {
-      rafRef.current = 0;
-      const canvas = canvasRef.current;
-      const drawParams = drawParamsRef.current;
-      if (!canvas || !drawParams) return;
-      drawWaveformCanvas(canvas, drawParams);
-    });
+  const frames = usePanelFrames();
+  const paint = useCallback(() => {
+    const canvas = canvasRef.current;
+    const drawParams = drawParamsRef.current;
+    if (canvas && drawParams) drawWaveformCanvas(canvas, drawParams);
   }, []);
+  const scheduleDraw = useCallback(() => frames.request(paint), [frames, paint]);
 
   const onResize = useCallback(
     ({ width, height }) => {
@@ -800,15 +796,7 @@ function WaveformLane({
     orientation,
   ]);
 
-  useEffect(
-    () => () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      // StrictMode remounts on the same refs. A cancelled id left here makes `scheduleDraw` treat
-      // a frame as pending forever, and the lane never paints again.
-      rafRef.current = 0;
-    },
-    []
-  );
+  useEffect(() => () => frames.cancel(paint), [frames, paint]);
 
   return (
     <div

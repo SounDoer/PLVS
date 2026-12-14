@@ -7,6 +7,7 @@ import {
   HistoryDataProvider,
   PanelInstanceProvider,
 } from "../../workspace/AudioDataContext.jsx";
+import { SpectrumStateProvider } from "./SpectrumState.jsx";
 import { SpectrumPanel } from "./SpectrumPanel.jsx";
 import { UiSurfaceRegistryProvider } from "../../uiNavigation/UiNavigationContext.jsx";
 import { spectrumRequestKeyFromControls } from "../../analysis/analysisRequests.js";
@@ -959,6 +960,112 @@ describe("SpectrumPanel Max", () => {
   function contourFor(dbList) {
     return buildSpectrumSvgFromBandsAndDb(BANDS, dbList, RANGE);
   }
+
+  function workspaceFrame(db, { fullscreen = "", id = "meter", mounted = true } = {}) {
+    const panelControls = {
+      spectrumMaxHold: "hold",
+      spectrumView: "lr",
+      spectrumTiltDbPerOctave: 0,
+    };
+    const displayAudio = {
+      spectrumResultsByKey: {
+        [LR_KEY]: liveResult({
+          bandCentersHz: BANDS,
+          smoothDb: [db, -65],
+          smoothDbB: [-60, db - 5],
+        }),
+      },
+    };
+    const instance = { panelId: id, panelControls };
+    return (
+      <SpectrumStateProvider>
+        <FrameDataProvider value={{ displayAudio }}>
+          <HistoryDataProvider value={{ selectedOffset: -1 }}>
+            {mounted && (
+              <PanelInstanceProvider
+                value={{
+                  ...instance,
+                  panelVisible: !fullscreen,
+                  panelInFullscreen: fullscreen === id,
+                }}
+              >
+                <SpectrumPanel />
+              </PanelInstanceProvider>
+            )}
+            {fullscreen === id && (
+              <PanelInstanceProvider value={{ ...instance, panelVisible: true }}>
+                <SpectrumPanel />
+              </PanelInstanceProvider>
+            )}
+          </HistoryDataProvider>
+        </FrameDataProvider>
+      </SpectrumStateProvider>
+    );
+  }
+
+  it("keeps a tracked label when a prominent hidden peak is followed by a flat frame", () => {
+    const frame = (level, visible) => (
+      <FrameDataProvider
+        value={liveAudioData(
+          liveResult({
+            bandCentersHz: [100, 200, 400, 800, 1600],
+            smoothDb: [-60, -60, level, -60, -60],
+          })
+        )}
+      >
+        <HistoryDataProvider value={{ selectedOffset: -1 }}>
+          <PanelInstanceProvider
+            value={{
+              panelVisible: visible,
+              panelControls: { spectrumPeakMarkers: true, spectrumTiltDbPerOctave: 0 },
+            }}
+          >
+            <SpectrumPanel />
+          </PanelInstanceProvider>
+        </HistoryDataProvider>
+      </FrameDataProvider>
+    );
+    const { container, rerender } = render(frame(-20, false));
+    expect(container.querySelector("[data-spectrum-peak-marker]")).toBeNull();
+    rerender(frame(-60, true));
+    expect(container.querySelector("[data-spectrum-peak-marker]")?.textContent).toContain("400");
+  });
+
+  it("keeps both held curves while hidden without building SVG paths", () => {
+    const { container, rerender } = render(workspaceFrame(-50));
+    resetPanelCpuProfiler();
+    setPanelCpuProfilerEnabled(true);
+    rerender(workspaceFrame(-10, { fullscreen: "other" }));
+    rerender(workspaceFrame(-55, { fullscreen: "other" }));
+    expect(snapshotPanelCpuProfiler()["spectrum:buildDisplayData"]?.count).toBe(2);
+    expect(snapshotPanelCpuProfiler()["spectrum:buildPaths"]).toBeUndefined();
+    expect(container.querySelector("svg")).toBeNull();
+    rerender(workspaceFrame(-55));
+    expect(fillEdge(container)).toContain(contourFor([-10, -65]));
+    expect(fillEdge(container, "secondary")).toContain(contourFor([-60, -15]));
+  });
+
+  it("carries a hold into fullscreen and a reset back into the split slot", () => {
+    const { container, rerender } = render(workspaceFrame(-12));
+    rerender(workspaceFrame(-50, { fullscreen: "meter" }));
+    expect(container.querySelectorAll("[data-testid=spectrum-chart]")).toHaveLength(1);
+    expect(fillEdge(container)).toContain(contourFor([-12, -65]));
+    fireEvent.click(container.querySelector('[data-spectrum-max-hold-hit="primary"]'));
+    rerender(workspaceFrame(-57));
+    expect(fillEdge(container)).toContain(contourFor([-50, -65]));
+    expect(fillEdge(container, "secondary")).toContain(contourFor([-60, -55]));
+  });
+
+  it("releases state at the last view and isolates replacement panel ids", () => {
+    const { container, rerender } = render(workspaceFrame(-12, { fullscreen: "meter" }));
+    rerender(workspaceFrame(-42));
+    expect(fillEdge(container)).toContain(contourFor([-12, -65]));
+    rerender(workspaceFrame(-52, { id: "other" }));
+    expect(fillEdge(container)).toContain(contourFor([-52, -65]));
+    rerender(workspaceFrame(-42, { mounted: false }));
+    rerender(workspaceFrame(-55, { id: "other" }));
+    expect(fillEdge(container)).toContain(contourFor([-55, -65]));
+  });
 
   function twoFrames(mode, view = "combined", rest = {}) {
     const key = view === "lr" ? LR_KEY : LIVE_KEY;

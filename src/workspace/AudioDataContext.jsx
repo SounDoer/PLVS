@@ -1,4 +1,6 @@
-import { createContext, useContext } from "react";
+import { createPanelFrames } from "../lib/panelFrames.js";
+import { PanelFramesContext } from "../hooks/usePanelFrames.js";
+import { createContext, useContext, useState } from "react";
 
 /**
  * Provides panel data by update domain, eliminating prop-drilling through
@@ -13,6 +15,7 @@ import { createContext, useContext } from "react";
  *
  * @typedef {{
  *   displayAudio: any,
+ *   peakRuntime?: ReturnType<typeof import("../lib/peakRuntime.js").createPeakRuntime>,
  *   peakFrozen?: boolean,
  *   measurementResetEpoch?: number,
  *   hasTpMaxValue: boolean,
@@ -133,6 +136,7 @@ import { createContext, useContext } from "react";
  */
 
 const FrameDataContext = createContext(/** @type {FrameData | null} */ (null));
+const SnapshotModeContext = createContext(false);
 const HistoryDataContext = createContext(/** @type {PanelHistoryData | null} */ (null));
 const MetricsDataContext = createContext(/** @type {MetricsData | null} */ (null));
 // A panel instance may carry a history of its own (a file session); the rest of what it holds is
@@ -144,10 +148,13 @@ const PanelChromeContext = createContext(/** @type {PanelChromeData | null} */ (
 
 /** @param {{ value: Partial<FrameData>, children?: import("react").ReactNode }} props */
 export function FrameDataProvider({ value, children }) {
+  const [frames] = useState(createPanelFrames);
   return (
-    <FrameDataContext.Provider value={/** @type {FrameData} */ (value)}>
-      {children}
-    </FrameDataContext.Provider>
+    <PanelFramesContext.Provider value={frames}>
+      <FrameDataContext.Provider value={/** @type {FrameData} */ (value)}>
+        {children}
+      </FrameDataContext.Provider>
+    </PanelFramesContext.Provider>
   );
 }
 
@@ -158,10 +165,16 @@ export function useFrameData() {
 /** @param {{ value: Partial<PanelHistoryData>, children?: import("react").ReactNode }} props */
 export function HistoryDataProvider({ value, children }) {
   return (
-    <HistoryDataContext.Provider value={/** @type {PanelHistoryData} */ (value)}>
-      {children}
-    </HistoryDataContext.Provider>
+    <SnapshotModeContext.Provider value={value?.selectedOffset >= 0}>
+      <HistoryDataContext.Provider value={/** @type {PanelHistoryData} */ (value)}>
+        {children}
+      </HistoryDataContext.Provider>
+    </SnapshotModeContext.Provider>
   );
+}
+
+export function useSnapshotMode() {
+  return useContext(SnapshotModeContext);
 }
 
 export function useHistoryData() {

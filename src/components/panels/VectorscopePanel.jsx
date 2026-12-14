@@ -199,7 +199,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
           </div>
           <div
             data-vectorscope-correlation-rail
-            className="mt-[var(--ui-chart-axis-gap)] h-3 shrink-0"
+            className="mt-[var(--ui-chart-axis-gap)] h-3 shrink-0 [contain:layout_size]"
           >
             <div className="relative h-full w-full" aria-hidden>
               <div className="absolute inset-x-0 top-1/2 h-2.5 -translate-y-1/2">

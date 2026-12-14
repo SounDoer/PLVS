@@ -11,8 +11,9 @@ import { spectrumRequestKeyFromControls } from "../../analysis/analysisRequests.
 import { buildSpectrumDataSnapshot } from "../../lib/FrameIntake.js";
 import { normalizePanelControls } from "../../lib/panelControls.js";
 import { liveSpectrumDecay } from "../../math/spectrumDecay.js";
-import { accumulateSpectrumMaxHold } from "../../math/spectrumMaxHold.js";
+
 import { notifyPanelHoldClear } from "../../lib/panelHoldClear.js";
+import { useSpectrumState } from "./SpectrumState.jsx";
 import {
   applySpectrumTilt,
   buildSpectrumContour,
@@ -20,7 +21,6 @@ import {
   spectrumTiltOffsets,
 } from "../../math/spectrumMath.js";
 import {
-  createSpectrumPeakTracker,
   resetSpectrumPeakTracker,
   smoothDbList,
   uncrowdedPeakMarkers,
@@ -116,7 +116,16 @@ function smoothSpectrumResult(previous, next) {
 }
 
 /** @param {{ showAxes?: boolean, className?: string, compact?: boolean }} [props] */
-export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
+export function SpectrumPanel(props = {}) {
+  const { panelId, panelInFullscreen } = usePanelInstanceData();
+  const state = useSpectrumState(panelId);
+  if (!state || panelInFullscreen) return null;
+  return (
+    <SpectrumView showAxes={props.showAxes} className={props.className} spectrumState={state} />
+  );
+}
+
+function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
   const { showAxes, fitContainer } = usePanelPresentation(axesOverride);
   const {
     displayAudio,
@@ -135,7 +144,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
     fileDisplayIntake = null,
     sourceMode,
   } = useHistoryData();
-  const { panelId, panelControls, onPanelControlsChange } = usePanelInstanceData();
+  const { panelId, panelVisible, panelControls, onPanelControlsChange } = usePanelInstanceData();
   const normalizedPanelControls = useMemo(
     () => normalizePanelControls(panelControls),
     [panelControls]
@@ -246,14 +255,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
     [spectrumFreqTicks, spectrumRange.maxHz, spectrumRange.minHz]
   );
   const holdDisplaySpectrumResultRef = useRef(null);
-  // A new analysis key means a new band grid, and a hold from one grid means nothing on
-  // another; the clear key and the switch itself start a new hold the same way.
-  const maxHoldIdentityRef = useRef(null);
-  const maxHoldFileIntakeRef = useRef(null);
-  const maxHoldRef = useRef(null);
-  const maxHoldRefB = useRef(null);
-  const [maxHoldClearKey, setMaxHoldClearKey] = useState(0);
-  const spectrumPeakTrackerRef = useRef(createSpectrumPeakTracker());
+  const [, refresh] = useState(0);
   const spectrumKey = spectrumRequestKeyFromControls(effectivePanelControls);
   const isSnapshot = selectedOffset >= 0;
   // In snapshot mode each panel reads history for its own request key; in live mode it reads the
@@ -300,7 +302,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
     finishPanelCpuSample("spectrum", "buildDisplayData", startedAt);
     return data;
   }, [liveSpectrumResult, tiltDbPerOctave]);
-  const decayRef = useRef(null);
+  const decayRef = spectrumState.decay;
   const history =
     !isSnapshot && spectrumMaxHold === "decay" ? getSpectrogramSnapsForKey?.(spectrumKey) : null;
   const version = history?.version;
@@ -343,29 +345,14 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
     };
   }, [snapResolved, tiltDbPerOctave]);
   const panelSpectrumData = isSnapshot ? snapshotPanelSpectrumData : livePanelSpectrumData;
-  // The hold folds the smoothed curve this panel is about to draw, which is also what the visual
-  // history stores, so the live hold and the snapshot reconstruction fold the same numbers.
-  // Folding during render is safe under a double render: a maximum absorbs the same row twice.
-  // Reset during render, not in an effect: an effect runs after this render has already folded a
-  // frame in, so on mount it would throw away the first frame and leave the hold trailing by one.
-  const maxHoldIdentity = `${spectrumKey}|${maxHoldClearKey}|${maxHoldEnabled}|${measurementResetEpoch}`;
-  if (
-    maxHoldIdentityRef.current !== maxHoldIdentity ||
-    maxHoldFileIntakeRef.current !== fileDisplayIntake
-  ) {
-    maxHoldIdentityRef.current = maxHoldIdentity;
-    maxHoldFileIntakeRef.current = fileDisplayIntake;
-    maxHoldRef.current = null;
-    maxHoldRefB.current = null;
-  }
-  // Snapshot reads a separate historical envelope. Preserve the Live peaks in
-  // measurement space so editing Tilt also reshapes peaks captured earlier.
-  if (maxHoldEnabled && liveSpectrumResult?.smoothDb?.length) {
-    maxHoldRef.current = accumulateSpectrumMaxHold(maxHoldRef.current, liveSpectrumResult.smoothDb);
-    maxHoldRefB.current = liveSpectrumResult.smoothDbB?.length
-      ? accumulateSpectrumMaxHold(maxHoldRefB.current, liveSpectrumResult.smoothDbB)
-      : null;
-  }
+  // Tilt applies after accumulation. Snapshot has its own envelope and leaves Live intact.
+  const held = spectrumState.update(
+    spectrumKey,
+    fileDisplayIntake,
+    measurementResetEpoch,
+    maxHoldEnabled,
+    liveSpectrumResult
+  );
 
   // Live only: in a snapshot the fill is reconstructed from history, so there is nothing here to
   // clear.
@@ -374,9 +361,10 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
     isSnapshot
   );
   const clearHeld = useCallback(() => {
-    setMaxHoldClearKey((key) => key + 1);
+    spectrumState.clear();
+    refresh((key) => key + 1);
     notifyPanelHoldClear(panelId);
-  }, [panelId]);
+  }, [panelId, spectrumState]);
   const onMaxHoldClearClick = useCallback(
     (event) => {
       // The chart's own click captures a snapshot; this click is not that one.
@@ -391,11 +379,11 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
   // also why this lives here rather than in the bank: the backend has no idea what is visible.
   const spectrumPeakLabelList = useMemo(() => {
     if (!spectrumPeakMarkers || !panelSpectrumData?.bands?.length) {
-      resetSpectrumPeakTracker(spectrumPeakTrackerRef.current);
+      resetSpectrumPeakTracker(spectrumState.tracker);
       return [];
     }
     const liveDb = panelSpectrumData.dbList;
-    const tracked = updateSpectrumPeakTracker(spectrumPeakTrackerRef.current, {
+    const tracked = updateSpectrumPeakTracker(spectrumState.tracker, {
       bands: panelSpectrumData.bands,
       db: liveDb,
       minHz: spectrumRange.minHz,
@@ -410,14 +398,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
       top: spectrumDbToTopFrac(liveDb[peak.index] ?? peak.db, spectrumRange),
       freqLabel: formatSpectrumFreq(peak.freq),
     }));
-  }, [spectrumPeakMarkers, panelSpectrumData, spectrumRange]);
-  // Keep labels readable using the measured plot budget, independent of Dock height tiers.
-  // The dots retain their exact data positions even when a label must move inward.
-  const visiblePeakMarkers = uncrowdedPeakMarkers(
-    spectrumPeakLabelList,
-    spectrumXAxis.axisPx,
-    spectrumYAxis.axisPx
-  );
+  }, [spectrumPeakMarkers, panelSpectrumData, spectrumRange, spectrumState]);
   const spectrumSvgRef = useRef(null);
   const chartDragRef = useRef(null);
   const holdSmoothingTimerRef = useRef(null);
@@ -727,7 +708,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
   const envelope = isSnapshot
     ? snapResolved?.maxHold
     : maxHoldEnabled
-      ? { dbList: maxHoldRef.current, dbListB: maxHoldRefB.current }
+      ? { dbList: held.primary, dbListB: held.secondary }
       : livePanelSpectrumPeaks;
   const tilt = envelope ? spectrumTiltOffsets(panelSpectrumCenters, tiltDbPerOctave) : null;
   const readoutMaxDb = applySpectrumTilt(envelope?.dbList, tilt);
@@ -774,6 +755,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
     }),
   });
   const displayPaths = useMemo(() => {
+    if (panelVisible === false) return null;
     const startedAt = beginPanelCpuSample();
     const paths = {
       curve: buildSpectrumPathFromData(
@@ -800,6 +782,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
     finishPanelCpuSample("spectrum", "buildPaths", startedAt);
     return paths;
   }, [
+    panelVisible,
     panelSpectrumCenters,
     panelSpectrumData,
     clearMaxHoldOnClick,
@@ -807,6 +790,14 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
     readoutMaxDbB,
     spectrumRange,
   ]);
+  if (!displayPaths) return null;
+  // Keep labels readable using the measured plot budget, independent of Dock height tiers.
+  // The dots retain their exact data positions even when a label must move inward.
+  const visiblePeakMarkers = uncrowdedPeakMarkers(
+    spectrumPeakLabelList,
+    spectrumXAxis.axisPx,
+    spectrumYAxis.axisPx
+  );
   const displayPanelSpectrumPath = displayPaths.curve;
   const displayPanelSpectrumPathB = displayPaths.curveB;
   const maxHoldHitEdge = displayPaths.maxHold?.hitEdge;

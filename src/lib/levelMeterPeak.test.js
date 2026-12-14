@@ -63,3 +63,19 @@ it("expires the numeric hold without reporting the animated release as a measure
   });
   expect(step(-3, 1310)).toMatchObject({ captured: -3, held: -3 });
 });
+
+it.each([30, 60, 90, 120, 144, 240])("keeps draws and checkpoints read-only at %i Hz", (hz) => {
+  const env = createPeakEnvelope();
+  env.advance([-80, -2], "medium", "decay", 0);
+  env.advance([-2, -80], "medium", "decay", 100);
+  for (let i = 1; (i * 1000) / hz < 20; i++) {
+    const now = 100 + (i * 1000) / hz;
+    expect(env.sample(now)[0].bar).toBe(-2);
+    expect(env.checkpoint(now)[1]).toBe(-2);
+  }
+  env.advance([-80, -80], "medium", "decay", 120);
+  expect(env.sample(120)[0].bar).toBeCloseTo(-2.48, 8);
+  expect(env.checkpoint(600)[0]).toBeCloseTo(-14, 8);
+  expect(env.sample(3100)[0].held).toBeUndefined();
+  expect(env.sample(1400)[0].line).toBeCloseTo(-3.531218, 5);
+});

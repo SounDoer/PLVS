@@ -508,6 +508,39 @@ Loudness history continues on its own cadence, and Waveform Frequency Color and 
 separate spectral history. Existing File Mode checkpoints and legacy fixtures retain their
 row-based projection behind the same viewport reader.
 
+#### Panel rendering
+
+Each Workbench owns a Peak runtime keyed by Level Meter panel ID. Live measurements enter
+it before React batches display updates. Split and fullscreen views share the same peak
+state. Animation and Device Link checkpoints read that state at the current time without
+moving the measurement timestamps. Hidden views do not schedule Peak animation.
+
+Split and fullscreen headers subscribe to the Live or Snapshot flag. A separate
+history provider shares one viewport between the plot and its Time Range settings.
+History updates reach those readers without rebuilding the tab strip and menus.
+Moving the selection within Snapshot leaves the header subscription unchanged.
+
+The frame data provider owns one animation queue for Peak decay, Waveform lanes and
+2D and 3D Spectrogram draws. Each draw can cancel independently. All pending draws
+share a timestamp, and requests issued during a draw wait for the next frame.
+Measurement intake and history updates keep their own cadence.
+
+The Stats scroll viewport and the Vectorscope correlation rail use CSS layout and
+size containment. Their parents already allocate the available space, so changing
+digits or moving the marker need not trigger layout across neighboring panels.
+Keep containment on those allocated boxes. Applying size containment to content
+that determines its own height can collapse it. Check both changing and steady
+readouts when profiling, and compare fixed File snapshots at several panel sizes.
+
+During panel fullscreen, split geometry stays mounted. The hidden Loudness, Waveform
+and Spatial Scope bodies rebuild from shared data on return. Other modules stay mounted
+to preserve state such as Stereo Map peak timers and the Stats scroll position.
+
+Spectrum shares both Max Hold buffers and its peak tracker by panel ID within a split layout.
+The fullscreen view takes over from the split view for that panel. A Spectrum covered by
+another panel keeps processing curves and serving measurement readouts but skips SVG path
+construction. The last view to unmount releases the state.
+
 ---
 
 ## 5. Frontend/backend communication (IPC)

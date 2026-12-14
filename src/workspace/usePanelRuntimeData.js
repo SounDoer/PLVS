@@ -25,7 +25,7 @@ export function usePanelRuntimeData() {
   const meterRuntime = useMeterRuntime();
   const { sourceMode, running } = meterRuntime;
   const { selectedOffset, setSelectedOffset, selectSnapshot } = useMeterDisplayState();
-  const { routing } = useMeterRuntimeAssembly();
+  const { routing, display } = useMeterRuntimeAssembly();
   const { state: workspaceState } = useWorkspaceStore();
   const { sharedTimeViewport, setHistoryWindowSec, setHistoryOffsetSec } = useSharedTimeViewport();
   const { docked } = useDock();
@@ -95,9 +95,9 @@ export function usePanelRuntimeData() {
     spectrumChannelOptions.find((o) => o.key === spectrumValueKey)?.label ??
     spectrumChannelOptions[0]?.label ??
     "L/R";
-  const vectorscopeChannelLabels = getPeakMeterChannelLabels(
-    channelCount >= 2 ? channelCount : 2,
-    peakLabelContext
+  const vectorscopeChannelLabels = useMemo(
+    () => getPeakMeterChannelLabels(channelCount >= 2 ? channelCount : 2, peakLabelContext),
+    [channelCount, peakLabelContext]
   );
   const vectorscopeLiveLabel = formatVectorscopePairLabel({
     x: vectorscopePairUi.x,
@@ -158,6 +158,7 @@ export function usePanelRuntimeData() {
     // Peak
     displayAudio,
     measurementResetEpoch,
+    peakRuntime: display.peakRuntime,
     peakFrozen: selectedOffset >= 0 || sourceMode === "file",
     hasTpMaxValue,
     onResetTpMax: canResetPeaks ? meterRuntime.resetLiveTruePeakMax : null,

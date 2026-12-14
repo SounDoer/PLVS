@@ -6,6 +6,7 @@ export const PEAK_RELEASE = Object.freeze({ slow: 12, medium: 24, fast: 48 });
 export function createPeakEnvelope() {
   /** @type {{bar:number, line:number, until:number, captured:number, held?:number}[]} */
   let channels = [];
+  let input = [];
   let last = 0;
   let lastLine = 0;
   let previousRate = PEAK_RELEASE.medium;
@@ -43,6 +44,7 @@ export function createPeakEnvelope() {
   }
 
   function advance(values, release, maxHold, now, measured = true, samplePeaks = []) {
+    input = values;
     if (channels.length !== values.length) {
       channels = values.map(() => ({
         bar: -Infinity,
@@ -77,13 +79,28 @@ export function createPeakEnvelope() {
     return channels;
   }
 
+  // Project each paint from the last measurement. A second view or a Device Link
+  // read must not advance the measurement clock or restart the hold timer.
+  function sample(now) {
+    const dt = Math.max(0, now - last);
+    return channels.map((c, i) => {
+      const value = Number.isFinite(input[i]) ? input[i] : -Infinity;
+      const bar = Math.max(value, c.bar - (previousRate * dt) / 1000);
+      if (hold !== "decay") return { ...c, bar };
+      const line = Number.isFinite(c.line)
+        ? decayToward(c.line, value, c.until, lastLine, now)
+        : -Infinity;
+      return { ...c, bar, line, held: now < c.until ? c.captured : undefined };
+    });
+  }
+
   // Send sparse dB anchors, never pixels. They survive dropped intermediate Measures,
   // rebuilds and reconnects. -1 denotes indefinite hold, null denotes no signal.
   function checkpoint(now = performance.now(), decayAgeMs = undefined) {
     if (decayAgeMs)
       for (const { line, until } of channels)
         decayAgeMs.push(Number.isFinite(line) && until > 0 ? Math.max(0, now - until) : 0);
-    return channels.flatMap(({ bar, line, until }) => [
+    return sample(now).flatMap(({ bar, line, until }) => [
       Number.isFinite(bar) ? bar : null,
       Number.isFinite(line) ? line : null,
       until === Infinity ? -1 : Math.max(0, Math.ceil(until - now)),
@@ -92,10 +109,12 @@ export function createPeakEnvelope() {
   return {
     advance,
     replayDecay,
+    sample,
     resetHold,
     checkpoint,
     reset: () => {
       channels = [];
+      input = [];
       last = 0;
       lastLine = 0;
     },

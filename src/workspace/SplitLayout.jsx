@@ -9,9 +9,10 @@ import {
   RESIZE_HANDLE_LINE_CLASS,
 } from "@/lib/shellLayout";
 import { useWorkspaceStore } from "./WorkspaceContext.jsx";
+import { SpectrumStateProvider } from "../components/panels/SpectrumState.jsx";
 import { LeafView } from "./LeafView.jsx";
-import { PanelInstanceProvider, usePanelChromeData } from "./AudioDataContext.jsx";
-import { usePanelHistoryData } from "../hooks/usePanelHistoryData.js";
+import { PanelInstanceProvider, usePanelChromeData, useSnapshotMode } from "./AudioDataContext.jsx";
+import { PanelHistoryScope } from "./PanelHistoryScope.jsx";
 import { usePanelAxisViewports } from "./axisViewportHooks.js";
 import { HelpPopover } from "../components/HelpPopover.jsx";
 import { PanelSettingsMenu } from "../components/PanelSettingsMenu.jsx";
@@ -377,10 +378,10 @@ function FullscreenOverlay() {
     resetPanelControlsForPanel(fullscreenId);
   }, [fullscreenId, resetPanelControlsForPanel]);
   const axisViewportData = usePanelAxisViewports(fullscreenId);
-  const panelHistoryData = usePanelHistoryData(fullscreenModuleId, axisViewportData, panelControls);
+  const isSnapshot = useSnapshotMode();
   const helpItems = fullscreenModuleId
     ? resolvePanelHelpItems(fullscreenModuleId, panelControls, {
-        isSnapshot: panelHistoryData?.selectedOffset >= 0,
+        isSnapshot,
         hideAxesAndLabels: chromeData?.hideAxesAndLabels,
       })
     : null;
@@ -389,11 +390,10 @@ function FullscreenOverlay() {
       panelControls,
       onPanelControlsChange: fullscreenId ? onPanelControlsChange : undefined,
       ...axisViewportData,
-      historyData: panelHistoryData,
       panelVisible: true,
       panelId: fullscreenId,
     }),
-    [axisViewportData, fullscreenId, onPanelControlsChange, panelControls, panelHistoryData]
+    [axisViewportData, fullscreenId, onPanelControlsChange, panelControls]
   );
 
   const showing = Boolean(fullscreenId && def && Component);
@@ -417,7 +417,7 @@ function FullscreenOverlay() {
 
   if (!showing) return null;
 
-  return (
+  const content = (
     <div
       data-visual-panel-id={fullscreenId}
       data-ui-panel={fullscreenId}
@@ -472,6 +472,15 @@ function FullscreenOverlay() {
         </PanelInstanceProvider>
       </div>
     </div>
+  );
+  return (
+    <PanelHistoryScope
+      moduleId={fullscreenModuleId}
+      axisViewportData={axisViewportData}
+      controls={panelControls}
+    >
+      {content}
+    </PanelHistoryScope>
   );
 }
 
@@ -528,5 +537,9 @@ function SplitContent() {
 }
 
 export const SplitLayout = memo(function SplitLayout() {
-  return <SplitContent />;
+  return (
+    <SpectrumStateProvider>
+      <SplitContent />
+    </SpectrumStateProvider>
+  );
 });

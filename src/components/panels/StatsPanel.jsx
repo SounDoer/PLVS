@@ -254,7 +254,7 @@ export function StatsPanel() {
           ref={listRef}
           data-stats-viewport
           data-stats-mode={mode}
-          className="flex min-h-0 flex-1 flex-col gap-[var(--ui-metric-list-gap)] overflow-x-hidden overflow-y-auto"
+          className="flex min-h-0 flex-1 flex-col gap-[var(--ui-metric-list-gap)] overflow-x-hidden overflow-y-auto [contain:layout_size]"
         >
           {visibleMetrics.length > 0 ? (
             visibleMetrics.map((metric) => (

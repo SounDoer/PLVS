@@ -92,7 +92,8 @@ smoothing that would delay the windowed readings.
 each peak for one second, then falls from rest toward the current level. The speed
 approaches 18 dB/s. The bar's **Release** speed is independent.
 A new peak restarts the timer, including brief peaks received between screen updates.
-Click a Decay line to clear the lines in this panel only.
+Click a Decay line to clear the lines in this panel only. Entering or leaving fullscreen
+preserves this panel’s peaks and any reset made there.
 **Hold** shows each channel's **Sample Peak Max**. Turning the line off leaves the measurement
 and the number selection intact.
 
@@ -236,6 +237,8 @@ Each curve has a single fill at 16% opacity. **Off** fills to the current curve,
 to recent peaks and **Hold** to the highest levels since the last reset. Both curves keep
 their own fills in L/R and M/S, including in Snapshot and Dock.
 When the maximum trace lies on the lower limit, a thin line marks it at the edge.
+While another panel is fullscreen, **Max Hold** keeps tracking incoming curves. Opening or
+closing Spectrum fullscreen preserves the held peaks and any reset made there.
 Changing **Tilt** reshapes the held peaks along with the live curves. Inspecting a Snapshot
 preserves the Live Hold when you return. Click the visible **Max Hold** contour to clear the held peaks. Clicking the plot away from the
 contour uses the panel's normal Snapshot action when available.

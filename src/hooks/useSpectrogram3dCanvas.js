@@ -1,4 +1,5 @@
-﻿import { useEffect, useRef } from "react";
+﻿import { usePanelFrames } from "./usePanelFrames.js";
+import { useEffect, useRef } from "react";
 import { chartGuideWidth } from "../theme/cssTokens.js";
 import { DEFAULT_SPECTROGRAM_CANVAS_THEME } from "../theme/themeCanvasSelectors.js";
 import {
@@ -473,7 +474,7 @@ export function useSpectrogram3dCanvas({
   canvasSizeRevision = 0,
   enabled = true,
 }) {
-  const rafRef = useRef(null);
+  const frames = usePanelFrames();
   const paramsRef = useRef(/** @type {Record<string, any>} */ ({}));
   const cacheRef = useRef({
     pointCount: 0,
@@ -578,7 +579,6 @@ export function useSpectrogram3dCanvas({
     if (!enabled) return;
 
     function draw() {
-      rafRef.current = null;
       const canvas = canvasRef.current;
       if (!canvas) return;
       const W = canvas.width;
@@ -1050,21 +1050,23 @@ export function useSpectrogram3dCanvas({
     }
 
     recordPanelCpuEvent("spectrogram3d", "scheduled");
-    const frame = requestAnimationFrame(() => {
+    let pending = true;
+    const paint = () => {
+      pending = false;
       const startedAt = beginPanelCpuSample();
       recordPanelCpuEvent("spectrogram3d", "callback");
       draw();
       finishPanelCpuSample("spectrogram3d", "callbackDuration", startedAt);
-    });
-    rafRef.current = frame;
+    };
+    frames.request(paint);
     return () => {
-      if (rafRef.current === frame) {
+      if (pending) {
         recordPanelCpuEvent("spectrogram3d", "cancelled");
-        cancelAnimationFrame(frame);
-        rafRef.current = null;
+        frames.cancel(paint);
       }
     };
   }, [
+    frames,
     canvasRef,
     glCanvasRef,
     snapRef,

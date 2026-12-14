@@ -790,6 +790,7 @@ describe("WaveformPanel", () => {
     vi.spyOn(HTMLCanvasElement.prototype, "clientHeight", "get").mockReturnValue(40);
 
     render(<StrictMode>{waveformPanelTree({ channelCount: 2 })}</StrictMode>);
+    expect(frames.size).toBe(1);
     for (const [id, cb] of [...frames]) {
       frames.delete(id);
       cb();

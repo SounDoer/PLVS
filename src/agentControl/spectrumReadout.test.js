@@ -74,6 +74,23 @@ describe("spectrum readout bands", () => {
 });
 
 describe("spectrum readout", () => {
+  it.each(["full", "third"])(
+    "reads both Float32 Max Hold planes at %s resolution",
+    (resolution) => {
+      const result = build(
+        {
+          curveDbB: GRID.map(() => -60),
+          maxDb: new Float32Array(GRID.length).fill(-18),
+          maxDbB: new Float32Array(GRID.length).fill(-23),
+          display: { ...DISPLAY, maxHold: "hold", view: "lr" },
+        },
+        { resolution }
+      );
+      expect(result.bands.length).toBeGreaterThan(0);
+      expect(result.bands.every((row) => row.maxDb === -18 && row.maxDbB === -23)).toBe(true);
+    }
+  );
+
   it("reports a flat curve flat at every resolution, with the frame identity", () => {
     const result = build();
     expect(result).toMatchObject({
