@@ -51,7 +51,7 @@ topology PLVS reports before a device is known; channel choices widen with the r
 | `floatingValue` | boolean | - | `false` | - | inactive (nonLoudnessMode) |
 | `tpMaxMarker` | boolean | - | `false` | - | active |
 | `readoutByMode` | object | - | - | - | active |
-| `readoutByMode.peak` | string | - | - | "live", "maxHold", "playbackMax", "truePeakMax" | - |
+| `readoutByMode.peak` | string | - | - | "live", "samplePeakMax", "truePeakMax", "playbackMax" | - |
 | `readoutByMode.rms` | string | - | - | "live", "playbackMax" | - |
 | `readoutByMode.momentary` | string | - | - | "live", "playbackMax" | - |
 | `readoutByMode.shortTerm` | string | - | - | "live", "playbackMax" | - |

@@ -78,9 +78,9 @@ const LEVEL_METER_GRID =
  * The number on a bar. It takes the endpoint tick's height, so their centres share a line whatever
  * the two font sizes are.
  *
- * @param {{ text: string, align: string, className?: string, size?: string, reset?: () => void } & Record<string, unknown>} props
+ * @param {{ text: string, align: string, className?: string, size?: string, reset?: () => void, resetLabel?: string } & Record<string, unknown>} props
  */
-function LevelReadout({ text, align, className, reset, size = "display", ...props }) {
+function LevelReadout({ text, align, className, reset, resetLabel, size = "display", ...props }) {
   if (size === "hidden") return null;
   const Text = reset ? "button" : "span";
   return (
@@ -99,7 +99,7 @@ function LevelReadout({ text, align, className, reset, size = "display", ...prop
           {...(reset
             ? {
                 type: "button",
-                "aria-label": "reset max hold from readout",
+                "aria-label": resetLabel,
                 onClick: (event) => {
                   event.stopPropagation();
                   reset();
@@ -197,7 +197,7 @@ function LevelFill({
             data-hold-line=""
             style={{ opacity: lineOpacity, clipPath: holdClip(position, horizontal, reversed) }}
           />
-          {lineOpacity > 0 && (
+          {lineOpacity > 0 && clear && (
             <Button
               variant="ghost"
               aria-label="reset max hold"
@@ -228,6 +228,8 @@ function ChannelBar({
   channel,
   peak,
   clear,
+  resetReading,
+  holdMode,
   range,
   geometry,
   reading,
@@ -245,23 +247,29 @@ function ChannelBar({
   const lineFaded = opacity < 1;
   const showLine =
     Math.min(peak?.line ?? -Infinity, range.max) > Math.max(peak?.bar ?? -Infinity, range.min);
-  const canReset = readout === "maxHold" && (Number.isFinite(peak?.held) || showLine);
-
+  const canReset = Boolean(resetReading) && Number.isFinite(reading);
   const hasTip = (hover === "line" && showLine) || (hover === "number" && (lineFaded || canReset));
   const text = formatLevelValue(reading);
   const unit = readout === "truePeakMax" ? "dBTP" : "dBFS";
-  const held = hasTip ? formatLevelValue(peak?.captured) : "";
-  const includeReading = lineFaded && (readout !== "maxHold" || text !== held);
-  const label =
-    canReset && peak?.held === undefined
-      ? "Live"
-      : hasTip && LEVEL_METER_READOUT_OPTIONS.find((option) => option.id === readout)?.label;
+  const label = LEVEL_METER_READOUT_OPTIONS.find((option) => option.id === readout)?.label;
+  const sharedLine = holdMode === "hold";
+  const lineLabel = sharedLine ? "Sample Peak Max" : "Decay";
+  const includeLine = showLine && (hover === "line" || lineFaded);
+  const includeReading = !includeLine || (lineFaded && label !== lineLabel);
+  const resetNumber = hover === "number" && canReset;
+  const hint = resetNumber
+    ? "Click to reset " + label + " across all Level Meters"
+    : clear && includeLine
+      ? sharedLine
+        ? "Click line to reset Sample Peak Max across all Level Meters"
+        : "Click line to clear Decay in this panel"
+      : null;
   const tip = hasTip
     ? [
         channel.label,
-        includeReading ? `${label}  ${text} ${unit}` : null,
-        `Max Hold  ${held} dBFS`,
-        hover === "line" || canReset ? "Click to Reset All" : "Click Line to Reset All",
+        includeReading ? label + "  " + text + " " + unit : null,
+        includeLine ? lineLabel + "  " + formatLevelValue(peak.line) + " dBFS" : null,
+        hint,
       ]
         .filter(Boolean)
         .join("\n")
@@ -277,10 +285,7 @@ function ChannelBar({
     setHover(null);
     hideTip();
   };
-  const reset = () => {
-    leave();
-    clear();
-  };
+
   function enter(event) {
     const target = event.target.closest("[data-hold-target], [data-meter-number]");
     if (!target) {
@@ -299,7 +304,14 @@ function ChannelBar({
   const fill = (
     <LevelFill
       peak={peak}
-      clear={reset}
+      clear={
+        clear
+          ? () => {
+              leave();
+              clear();
+            }
+          : undefined
+      }
       lineOpacity={preview ? 1 : opacity}
       profileActive={profileActive}
       horizontal={horizontal}
@@ -314,7 +326,15 @@ function ChannelBar({
     <LevelReadout
       {...(horizontal ? { "data-level-value": true } : { "data-peak-value": true })}
       size={size}
-      reset={canReset ? reset : undefined}
+      resetLabel={"reset " + label?.toLowerCase() + " from readout"}
+      reset={
+        canReset
+          ? () => {
+              leave();
+              resetReading();
+            }
+          : undefined
+      }
       style={{ opacity: hideNumber ? 0 : 1, marginInline: overhang ? -overhang : undefined }}
       text={text}
       align={horizontal ? (reversed ? "justify-start" : "justify-end") : "justify-center"}
@@ -646,6 +666,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     peakLabelContext,
     hasTpMaxValue,
     onResetTpMax,
+    onResetSamplePeakMax,
     peakFrozen,
     measurementResetEpoch,
   } = useFrameData();
@@ -747,24 +768,41 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     maxWidth: `max(0px, calc(100cqw - ${verticalNames.length}px - var(--ui-chart-axis-gap)))`,
   };
   const channelValues = useMemo(() => channels.map((channel) => channel.valueDb), [channels]);
-  const peakMotion = usePeakEnvelope({
+  const holdMode = normalizedPanelControls.levelMeterMaxHold;
+  const motion = usePeakEnvelope({
     panelId,
     epoch: measurementResetEpoch,
     enabled: isPeak,
     frozen: peakFrozen,
     values: channelValues,
     measurement: displayAudio?.peakDb ?? displayAudio,
+    samplePeaks: holdMode === "hold" ? displayAudio?.samplePeakMaxByChannel : undefined,
     release: normalizedPanelControls.levelMeterRelease,
     hold: normalizedPanelControls.levelMeterMaxHold,
     min: levelMeterYRange.min,
   });
+  const livePeak = isPeak && !peakFrozen;
+  const resetSample =
+    livePeak && (holdMode === "hold" || readout === "samplePeakMax") ? onResetSamplePeakMax : null;
+  const resetTrue = livePeak && (truePeakMarker || readout === "truePeakMax") ? onResetTpMax : null;
+  const clearLine =
+    livePeak && holdMode === "decay" ? motion.clear : holdMode === "hold" ? resetSample : null;
   usePanelGestures({
-    resetTruePeakMax: truePeakMarker ? onResetTpMax : null,
-    clearMaxHold:
-      isPeak && !peakFrozen && normalizedPanelControls.levelMeterMaxHold !== "off"
-        ? peakMotion.clear
-        : null,
+    resetTruePeakMax: resetTrue,
+    resetSamplePeakMax: resetSample,
+    clearMaxHold: clearLine,
   });
+  // The runtime reports failures to the user. Agent Control receives the original rejection.
+  const click = (action) => (action ? () => void Promise.resolve(action()).catch(() => {}) : null);
+  const peakMotion = {
+    levels: motion.levels,
+    holdMode,
+    clear: click(clearLine),
+    resetReading: click(
+      readout === "samplePeakMax" ? resetSample : readout === "truePeakMax" ? resetTrue : null
+    ),
+  };
+
   const channelPlaybackMax = useLevelMeterPlaybackMaxChannels({
     enabled: isPeakFamily && showPlaybackMax,
     mode: levelMeterMode,
@@ -778,7 +816,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
         channels,
         channelPlaybackMax,
         displayAudio?.truePeakMaxByChannel,
-        peakMotion.levels
+        displayAudio?.samplePeakMaxByChannel
       )
     : [readoutValue];
   const markerValue = levelMeterAxisValue(
@@ -1008,6 +1046,8 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
                 channel={c}
                 peak={peakMotion.levels[idx]}
                 clear={peakMotion.clear}
+                resetReading={peakMotion.resetReading}
+                holdMode={peakMotion.holdMode}
                 range={levelMeterYRange}
                 geometry={verticalLayout.fit?.readoutGeometry}
                 overhang={verticalReadoutOverhang(verticalLayout.fit?.gap ?? 0)}
@@ -1169,6 +1209,8 @@ function HorizontalLevelMeter({
               channel={row}
               peak={peakMotion.levels[i]}
               clear={peakMotion.clear}
+              resetReading={peakMotion.resetReading}
+              holdMode={peakMotion.holdMode}
               range={range}
               geometry={channelFit?.readoutGeometry}
               size={channelFit?.readoutSize}

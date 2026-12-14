@@ -93,6 +93,7 @@ describe("agent-control app snapshots", () => {
         "measurement.waitUntil",
         "measurement.resetHold",
         "measurement.resetTruePeakMax",
+        "measurement.resetSamplePeakMax",
         "view.describe",
         "view.inspect",
         "view.update",

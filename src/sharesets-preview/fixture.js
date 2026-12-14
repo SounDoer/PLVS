@@ -180,6 +180,7 @@ export function buildSharesetsPreviewFixtureValues(
       peakLabelContext: { overrideLabels: fixture.audio.channelLabels },
       hasTpMaxValue: true,
       onResetTpMax: noop,
+      onResetSamplePeakMax: noop,
       correlation: displayAudio.correlation,
       vectorscopePairX: fixture.analysisRequests.vectorscope[0]?.x ?? 0,
       vectorscopePairY: fixture.analysisRequests.vectorscope[0]?.y ?? 1,

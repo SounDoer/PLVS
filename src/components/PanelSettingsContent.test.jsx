@@ -674,6 +674,12 @@ describe("PanelSettingsContent", () => {
       expect(marker.textContent).toBe("Off");
 
       fireEvent.click(readout);
+      const options = screen.getAllByRole("option").map((n) => n.textContent);
+      expect(options).toEqual(
+        mode === "peak"
+          ? ["Live", "Sample Peak Max", "True Peak Max", "Playback Max"]
+          : ["Live", "Playback Max"]
+      );
       expect(Boolean(screen.queryByRole("option", { name: "True Peak Max" }))).toBe(
         mode === "peak"
       );

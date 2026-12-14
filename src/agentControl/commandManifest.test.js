@@ -16,8 +16,8 @@ function changed(mutator) {
 describe("command manifest", () => {
   it("loads one immutable catalog without React or runtime state", () => {
     expect(commandManifest.manifestVersion).toBe(1);
-    expect(commandEntries).toHaveLength(170);
-    expect(runningAppCommandEntries).toHaveLength(164);
+    expect(commandEntries).toHaveLength(171);
+    expect(runningAppCommandEntries).toHaveLength(165);
     expect(Object.isFrozen(commandManifest)).toBe(true);
     expect(Object.isFrozen(commandEntries[0].wireParams)).toBe(true);
   });

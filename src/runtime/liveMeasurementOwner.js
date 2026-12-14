@@ -21,6 +21,8 @@ const AUDIO_FIELDS = Object.freeze([
 
 function freezeAudio(audio) {
   const frozen = {
+    samplePeakMaxByChannel: Object.freeze(Array.from(audio?.samplePeakMaxByChannel ?? [])),
+    truePeakMaxByChannel: Object.freeze(Array.from(audio?.truePeakMaxByChannel ?? [])),
     peakDb: Object.freeze(Array.from(audio?.peakDb ?? [])),
     rmsDb: Object.freeze(Array.from(audio?.rmsDb ?? [])),
     autoChannelRoles: Array.isArray(audio?.autoChannelRoles)
@@ -96,11 +98,26 @@ export function createLiveMeasurementOwner({ now = () => Date.now() } = {}) {
       }
       return record;
     },
+    resetSamplePeakMax() {
+      if (!latest) return;
+      latest = Object.freeze({
+        ...latest,
+        audio: Object.freeze({
+          ...latest.audio,
+          samplePeakMaxByChannel: Object.freeze([]),
+        }),
+      });
+      publish();
+    },
     resetTruePeakMax() {
       if (!latest) return;
       latest = Object.freeze({
         ...latest,
-        audio: Object.freeze({ ...latest.audio, tpMax: -Infinity, truePeakMaxByChannel: [] }),
+        audio: Object.freeze({
+          ...latest.audio,
+          tpMax: -Infinity,
+          truePeakMaxByChannel: Object.freeze([]),
+        }),
       });
       publish();
     },

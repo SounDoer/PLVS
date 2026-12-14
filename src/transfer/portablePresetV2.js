@@ -26,11 +26,11 @@ export function currentPresetControls(raw, issues) {
       }
       if (moduleId === "levelMeter") {
         const readout = controls.readoutByMode;
-        if (readout?.peak === "maxHold")
+        if (["maxHold", "samplePeakMax"].includes(readout?.peak))
           issues.push(
             packIssue("invalidEnum", path + ".readoutByMode.peak", "Invalid format 1 readout.")
           );
-        if (readout?.peak === "peakHold") readout.peak = "maxHold";
+        if (readout?.peak === "peakHold") readout.peak = "samplePeakMax";
         rename("peakHold", "maxHold");
         if (!Object.hasOwn(controls, "maxHold")) return;
         const mode = controls.maxHold;
@@ -66,8 +66,8 @@ function migrateRow(row) {
     result[key] = normalized[key];
   }
   replace("levelMeterMaxHold", ["levelMeterPeakHold"]);
-  if (row.levelMeterReadoutByMode?.peak === "peakHold")
-    result.levelMeterReadoutByMode = { ...row.levelMeterReadoutByMode, peak: "maxHold" };
+  if (["peakHold", "maxHold"].includes(row.levelMeterReadoutByMode?.peak))
+    result.levelMeterReadoutByMode = { ...row.levelMeterReadoutByMode, peak: "samplePeakMax" };
   replace("spectrumPeakMarkers", ["spectrumPeakLabels"]);
   replace("spectrumMaxHold", [
     "spectrumMaxMode",

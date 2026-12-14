@@ -1,6 +1,10 @@
 /** dB per second. Keep time and level independent of the visible scale. */
 export const PEAK_RELEASE = Object.freeze({ slow: 12, medium: 24, fast: 48 });
 
+// Independent of the bar Release setting. Shared motion tuning follows in the display envelope.
+const DECAY_DB_PER_SECOND = 10;
+const DECAY_HOLD_MS = 1000;
+
 export function createPeakEnvelope() {
   /** @type {{bar:number, line:number, until:number, captured:number, held?:number}[]} */
   let channels = [];
@@ -17,7 +21,7 @@ export function createPeakEnvelope() {
     }
   }
 
-  function advance(values, release, maxHold, now, measured = true) {
+  function advance(values, release, maxHold, now, measured = true, samplePeaks = []) {
     if (channels.length !== values.length) {
       channels = values.map(() => ({
         bar: -Infinity,
@@ -36,16 +40,25 @@ export function createPeakEnvelope() {
       const value = Number.isFinite(values[i]) ? values[i] : -Infinity;
       c.bar = Math.max(value, c.bar - (rate * dt) / 1000);
       if (hold === "off") continue;
+      if (hold === "hold") {
+        // Only the engine has seen every sample since the session's last reset.
+        const peak = samplePeaks?.[i];
+        c.line = Number.isFinite(peak) ? peak : -Infinity;
+        c.until = Number.isFinite(peak) ? Infinity : 0;
+        c.captured = c.line;
+        c.held = Number.isFinite(peak) ? peak : undefined;
+        continue;
+      }
       // A frame spanning expiry only falls for the part after the hold.
-      c.line -= (rate * Math.min(dt, Math.max(0, now - c.until))) / 1000;
+      c.line -= (DECAY_DB_PER_SECOND * Math.min(dt, Math.max(0, now - c.until))) / 1000;
       // Repainting may move an existing line but cannot capture a pre-reset sample.
       if (!measured && Number.isFinite(c.line)) c.line = Math.max(c.line, value);
       if (measured && value >= c.line && Number.isFinite(value)) {
         c.line = value;
         c.captured = value;
-        c.until = hold === "hold" ? Infinity : now + 3000;
+        c.until = now + DECAY_HOLD_MS;
       }
-      // The line keeps moving after expiry. Only its original measurement belongs in a tooltip.
+      // A timer also expires an off-scale checkpoint while the bar is idle.
       c.held = now < c.until ? c.captured : undefined;
     }
     last = now;

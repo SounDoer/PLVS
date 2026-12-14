@@ -472,7 +472,10 @@ display of a historical reading. Absent checkpoints leave the bar driven by Meas
 
 The display takes a higher Sample Peak immediately and falls at `releaseDb` using elapsed
 time. Checkpoints recover peaks between Measure updates and synchronize the hold state after
-a click or reconnect. A timed line falls at the same rate once its remaining time runs out.
+a click or reconnect. The desktop releases a timed line at 10 dB/s
+after the remaining time expires. The existing wire format carries only the bar rate.
+Older firmware may interpolate lines at the bar rate between checkpoints. Hold lines
+and Sample Peak Max numbers use the session maxima. Decay never overrides a number.
 The display maps both values to its own pixel range. RMS and loudness bars follow Measure
 directly because their measurement windows already integrate the signal.
 

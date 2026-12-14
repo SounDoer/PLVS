@@ -12,6 +12,7 @@ export function usePeakEnvelope({
   frozen,
   values,
   measurement = values,
+  samplePeaks = undefined,
   release,
   hold,
   min,
@@ -33,7 +34,14 @@ export function usePeakEnvelope({
   useLayoutEffect(() => {
     // Apply rate changes on the Live timeline without ingesting the selected Snapshot.
     if (enabled && frozen && liveValues.current)
-      envelope.advance(liveValues.current, release, hold, performance.now(), false);
+      envelope.advance(
+        liveValues.current.values,
+        release,
+        hold,
+        performance.now(),
+        false,
+        liveValues.current.samplePeaks
+      );
   }, [enabled, frozen, envelope, release, hold]);
   const [levels, setLevels] = useState([]);
   useLayoutEffect(() => {
@@ -50,7 +58,7 @@ export function usePeakEnvelope({
     let nextExpiry = Infinity;
     function paint(measured = false) {
       const now = performance.now();
-      const bars = envelope.advance(input, release, hold, now, measured);
+      const bars = envelope.advance(input, release, hold, now, measured, samplePeaks);
       if (now >= nextExpiry) notifyPeakChange(panelId);
       nextExpiry = Infinity;
       for (const channel of bars) {
@@ -88,13 +96,25 @@ export function usePeakEnvelope({
     }
     const measured = lastInput.current !== measurement;
     lastInput.current = measurement;
-    liveValues.current = input;
+    liveValues.current = { values: input, samplePeaks };
     paint(measured);
     return () => {
       if (frame !== undefined) cancelAnimationFrame(frame);
       if (timer !== undefined) clearTimeout(timer);
     };
-  }, [values, measurement, epoch, panelId, enabled, frozen, envelope, release, hold, min]);
+  }, [
+    values,
+    measurement,
+    samplePeaks,
+    epoch,
+    panelId,
+    enabled,
+    frozen,
+    envelope,
+    release,
+    hold,
+    min,
+  ]);
   const clear = () => {
     envelope.resetHold();
     setLevels((previous) => previous.map(({ bar }) => ({ bar, line: -Infinity })));

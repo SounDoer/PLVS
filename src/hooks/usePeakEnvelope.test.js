@@ -10,6 +10,7 @@ const base = {
   enabled: true,
   frozen: false,
   values: [-40],
+  samplePeaks: [],
   release: "medium",
   hold: "decay",
   min: -30,
@@ -22,7 +23,7 @@ it("expires a timed reading below the scale without another audio frame", () => 
   rerender({ ...base, values: [-60] });
   const listener = vi.fn();
   const unsubscribe = subscribePeakChange(listener);
-  act(() => vi.advanceTimersByTime(2999));
+  act(() => vi.advanceTimersByTime(999));
   expect(result.current.levels[0].held).toBe(-40);
   act(() => vi.advanceTimersByTime(1));
   expect(result.current.levels[0].held).toBeUndefined();
@@ -31,19 +32,21 @@ it("expires a timed reading below the scale without another audio frame", () => 
   expect(peakCheckpoint("meter")[2]).toBe(0);
 });
 
-it("clears an Infinite capture when toggled off and back on in Snapshot", () => {
-  const live = { ...base, hold: "hold" };
+it("restores a shared Hold after it is hidden when toggled off and back on in Snapshot", () => {
+  const live = { ...base, hold: "hold", samplePeaks: [-4] };
   const { result, rerender } = renderHook(usePeakEnvelope, { initialProps: live });
   rerender({ ...live, frozen: true });
   rerender({ ...live, frozen: true, hold: "off" });
   rerender({ ...live, frozen: true });
   rerender({ ...live, values: [-60] });
-  expect(result.current.levels[0].held).toBe(-60);
+  expect(result.current.levels[0].held).toBe(-4);
+  rerender({ ...live, samplePeaks: [] });
+  expect(result.current.levels[0].line).toBe(-Infinity);
 });
 
 it("keeps a reset clear while the bar falls until another measurement arrives", () => {
   vi.useFakeTimers();
-  const live = { ...base, hold: "hold", values: [-2] };
+  const live = { ...base, hold: "decay", values: [-2] };
   const { result, rerender } = renderHook(usePeakEnvelope, { initialProps: live });
   rerender({ ...live, values: [-20] });
   act(() => result.current.clear());
@@ -56,7 +59,7 @@ it("keeps a reset clear while the bar falls until another measurement arrives", 
 });
 
 it("does not treat a range or Release edit as a new sample after reset", () => {
-  const live = { ...base, hold: "hold" };
+  const live = { ...base, hold: "decay" };
   const { result, rerender } = renderHook(usePeakEnvelope, { initialProps: live });
   act(() => result.current.clear());
   rerender({ ...live, min: -60, release: "slow" });
@@ -67,12 +70,12 @@ it("reports remaining hold time at reconnect while the animation is idle", () =>
   vi.useFakeTimers();
   const { rerender } = renderHook(usePeakEnvelope, { initialProps: base });
   rerender({ ...base, values: [-60] });
-  act(() => vi.advanceTimersByTime(2000));
-  expect(peakCheckpoint("meter")[2]).toBe(1000);
+  act(() => vi.advanceTimersByTime(500));
+  expect(peakCheckpoint("meter")[2]).toBe(500);
 });
 
 it("does not recapture the same Live frame when leaving Snapshot", () => {
-  const live = { ...base, hold: "hold", measurement: {} };
+  const live = { ...base, hold: "decay", measurement: {} };
   const { result, rerender } = renderHook(usePeakEnvelope, { initialProps: live });
   act(() => result.current.clear());
   rerender({ ...live, frozen: true, measurement: {}, values: [-10] });
@@ -94,7 +97,7 @@ it("applies the previous release rate to time elapsed below the scale", () => {
 
 it("changes the release rate during Snapshot without sampling history", () => {
   vi.useFakeTimers();
-  const live = { ...base, hold: "hold", release: "slow", values: [-2] };
+  const live = { ...base, hold: "hold", samplePeaks: [-2], release: "slow", values: [-2] };
   const { result, rerender } = renderHook(usePeakEnvelope, { initialProps: live });
   const quiet = { ...live, values: [-80] };
   rerender(quiet);

@@ -28,6 +28,23 @@ function makeOptions(overrides = {}) {
 }
 
 describe("buildTauriFrameApply", () => {
+  it("uses the engine's sample maxima even when the peak happened between renders", () => {
+    const previous = { samplePeakMaxL: -Infinity, samplePeakMaxR: -Infinity };
+    const next = reduceMeterAudioFrame(previous, {
+      peakDb: [-35, -41],
+      samplePeakMaxByChannel: [-8, -6],
+      truePeakMaxByChannel: [-7, -5],
+    });
+    expect(next.samplePeakMaxByChannel).toEqual([-8, -6]);
+    expect(next.truePeakMaxByChannel).toEqual([-7, -5]);
+    const reset = reduceMeterAudioFrame(next, {
+      samplePeakMaxByChannel: [],
+      truePeakMaxByChannel: [-7, -5],
+    });
+    expect(reset.samplePeakMaxByChannel).toEqual([]);
+    expect(reset.truePeakMaxByChannel).toEqual([-7, -5]);
+  });
+
   it("exports the frame reducer as a pure function", () => {
     expect(tauriFrameApply.reduceMeterAudioFrame).toEqual(expect.any(Function));
     const previous = {

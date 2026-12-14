@@ -25,6 +25,7 @@ function snap(overrides = {}) {
     samplePeakMaxL: -2.5,
     samplePeakMaxR: -3,
     peakDb: [-6, -7],
+    samplePeakMaxByChannel: [-2.5, -3],
     rmsDb: [-24, -25],
     correlation: 0.75,
     sideToMidDb: -8,
@@ -44,6 +45,7 @@ describe("AudioSnapHistorySlab", () => {
     expect(row.dialogueActiveNow).toBe(true);
     expect(row.dialoguePercent).toBeCloseTo(70, 4);
     expect(Array.from(row.peakDb)).toEqual([-6, -7]);
+    expect(Array.from(row.samplePeakMaxByChannel)).toEqual([-2.5, -3]);
     expect(Array.from(row.rmsDb)).toEqual([-24, -25]);
     expect(row.correlation).toBeCloseTo(0.75, 4);
     expect(slab.timestampAt(0)).toBe(1000);

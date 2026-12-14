@@ -124,7 +124,7 @@ describe("Portable Preset format 2", () => {
       expect(controls("spectrum").maxHold).toBeUndefined();
       expect(controls("levelMeter")).toMatchObject({
         maxHold: "decay",
-        readoutByMode: { peak: "maxHold" },
+        readoutByMode: { peak: "samplePeakMax" },
       });
       expect(controls("vectorscope").maxHold).toBe("hold");
       expect(controls("stereo-map").maxHold).toBeUndefined();
@@ -187,18 +187,22 @@ describe("Portable Preset format 2", () => {
     expect(() => readPresetPackV2(upgraded)).toThrow();
   });
 
-  it("keeps a Level Meter peak readout and rejects it when Off", () => {
+  it("migrates the preview readout without modifying its source and keeps it with the line Off", () => {
     const pack = candidate();
     const controls = pack.items[0].dock.panels[0].controls;
     controls.maxHold = "decay";
     controls.readoutByMode = { peak: "maxHold" };
     const imported = readPresetPackV2(pack);
     expect(imported.items[0].dock.controlsByPanelId.levelMeter.levelMeterReadoutByMode.peak).toBe(
-      "maxHold"
+      "samplePeakMax"
     );
+    expect(controls.readoutByMode.peak).toBe("maxHold");
     expect(readPresetPackV2(writePresetPackV2(imported.items))).toEqual(imported);
     controls.maxHold = "off";
-    expect(() => readPresetPackV2(pack)).toThrow();
+    controls.readoutByMode.peak = "samplePeakMax";
+    expect(
+      readPresetPackV2(pack).items[0].dock.controlsByPanelId.levelMeter.levelMeterReadoutByMode.peak
+    ).toBe("samplePeakMax");
   });
 
   it("keeps the two Spectrum instances distinct and treats a real edit as a copy", () => {
@@ -262,7 +266,7 @@ describe("Portable Preset format 2", () => {
       const legacy = { app: "PLVS", kind: "preset-pack", version: 1, items: [item] };
       expect(
         readPresetPackV2(legacy).items[0].panelControlsById.levelMeter.levelMeterReadoutByMode.peak
-      ).toBe("maxHold");
+      ).toBe("samplePeakMax");
       expect(readPresetPackV2(legacy).items[0].panelControlsById.levelMeter.levelMeterMaxHold).toBe(
         mode
       );

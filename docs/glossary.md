@@ -157,6 +157,7 @@ screen, and the abbreviations on compact surfaces only make sense against the En
 | Short-term Max             | Highest Short-term loudness in the measurement                                        |
 | Loudness Range             | Spread of Short-term loudness across the measurement (LRA)                            |
 | True Peak                  | Inter-sample peak level                                                               |
+| Sample Peak Max            | Highest per-channel sample peak in the measurement, in dBFS                           |
 | True Peak Max              | Highest True Peak in the measurement                                                  |
 | Loudest Range              | Start and end of the loudness window that reached the maximum, shown within the track |
 | Window End                 | Exclusive end of a measured loudness window, relative to the audio track start        |
@@ -164,7 +165,7 @@ screen, and the abbreviations on compact surfaces only make sense against the En
 | Peak                       | Sample peak level                                                                     |
 | Axis Marker                | Level Meter marker on the value scale                                                 |
 | Readout                    | Level Meter setting that selects the value shown in the numbers                       |
-| Release                    | Speed at which the Sample Peak bar and an expired hold line fall, in dB/s             |
+| Release                    | Speed at which the Sample Peak bar falls, in dB/s                                     |
 | Max Hold                   | Retains recent or cumulative extremes over time in each meter                         |
 | Peak Markers               | Labels prominent peaks on the current Spectrum curve with their frequencies           |
 | Playback Max               | Level Meter readout showing the latest playback max while the bar stays live          |

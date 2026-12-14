@@ -151,14 +151,15 @@ per-panel stereo reading is the change to make if one is ever needed.
 
 ## Chart gesture resets
 
-`measurement reset-hold
---panel-id` clears a Spectrum's held curve, Stereo Map peaks, a Polar Level envelope or all
-Sample Peak hold lines in a live Peak Level Meter with Max Hold enabled. `measurement reset-true-peak-max --panel-id` resets TP Max, as clicking a
-peak Level Meter's TP Max marker does during Live monitoring. The reset succeeds after the engine
-has applied it and the frame channel has reached the reset boundary. Each is available exactly when the panel's gesture
-reference lists it; otherwise it fails with `controlUnavailable`. A panel that is not rendered
-fails with `panelNotFound`. Neither advances the global revision, and both require
-`--expected-revision`.
+Use `measurement reset-hold` for a Spectrum hold, Stereo Map extremes, a Polar Level
+envelope or a Level Meter Decay line. These resets affect one panel. A Level Meter Hold
+line resets shared Sample Peak Max, just like `measurement reset-sample-peak-max` from
+that line or the Sample Peak Max readout. Use `measurement reset-true-peak-max` from
+a True Peak Max readout or marker. Both session resets require running Live measurement
+and complete when the engine's reset boundary reaches the frame channel.
+
+Each command requires `--panel-id` and `--expected-revision` and leaves the revision unchanged.
+An unavailable gesture returns `controlUnavailable`. An unmounted panel returns `panelNotFound`.
 
 Every gesture in the gesture reference has a reproduction through Agent Control, listed in
 `src/agentControl/chartGestureCoverage.js` and guarded by its test: axis zoom, pan and reset through

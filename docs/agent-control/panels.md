@@ -135,7 +135,7 @@ Dock exposes the same semantics. Supported values and defaults are generated fro
 Spectrum, Stereo Map, Polar Level and Level Meter use `maxHold` with `off`, `decay` or `hold`. Use string modes even for former boolean switches. Spectrum uses `peakMarkers` for frequency annotations independently of Max Hold. See the [CLI migration notes](../user/cli.md).
 
 - `release` and `maxHold` are effective only in Peak mode. Slow, Medium and Fast release at
-  12, 24 and 48 dB/s. A timed hold falls at the same speed after three seconds.
+  12, 24 and 48 dB/s for the bar. Decay lines release independently at 10 dB/s after one second.
 
 - Peak and RMS use `levelRangeDbfs`; Momentary and Short-term use `loudnessRangeLufs`. Both are
   always returned.
@@ -146,8 +146,7 @@ Spectrum, Stereo Map, Polar Level and Level Meter use `maxHold` with `off`, `dec
   Missing modes fall back to the existing switches, then to Live and Off if those switches are off.
   An explicit choice makes its legacy switch inactive for that mode.
   The maps let an agent configure several modes without switching between them.
-  Setting `readoutByMode.peak` to `maxHold` requires `maxHold` to be `decay` or `hold`
-  after the patch. Turning hold off switches that readout to `live`.
+  Peak readouts are `live`, `samplePeakMax`, `truePeakMax` and `playbackMax`. Changing `maxHold` leaves the readout intact.
   `peakThresholdsDbfs` is effective for Peak and `rmsThresholdsDbfs` for RMS, both
   only under `barColors: "levelZones"`; otherwise they report `gradientBarColors`.
 - No panel-specific analysis status.

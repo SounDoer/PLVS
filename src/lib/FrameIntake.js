@@ -115,6 +115,7 @@ function buildAudioSnap(row) {
     truePeakR: Number.isFinite(row.truePeakR) ? row.truePeakR : -Infinity,
     tpMax: Number.isFinite(row.truePeakMaxDbtp) ? row.truePeakMaxDbtp : -Infinity,
     truePeakMaxByChannel: row.truePeakMaxByChannel ?? [],
+    samplePeakMaxByChannel: row.samplePeakMaxByChannel ?? [],
     samplePeak: Number.isFinite(row.truePeakMaxDbtp) ? row.truePeakMaxDbtp : -Infinity,
     tpL: Number.isFinite(row.sampleLDb) ? row.sampleLDb : -Infinity,
     tpR: Number.isFinite(row.sampleRDb) ? row.sampleRDb : -Infinity,

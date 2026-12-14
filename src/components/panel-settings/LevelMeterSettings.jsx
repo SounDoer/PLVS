@@ -41,11 +41,7 @@ export function LevelMeterSettings({ panelControls, onPanelControlsChange }) {
         >
           <SettingsChoiceSelect
             ariaLabel={label.toLowerCase()}
-            options={levelMeterChoiceOptions(options, mode).map((option) =>
-              option.id === "maxHold" && normalizedPanelControls.levelMeterMaxHold === "off"
-                ? { ...option, disabled: true }
-                : option
-            )}
+            options={levelMeterChoiceOptions(options, mode)}
             value={isReadout ? choices.readout : choices.axisMarker}
             open={openChoice === key}
             onOpenChange={(open) => setOpenChoice(open ? key : null)}

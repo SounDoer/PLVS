@@ -118,6 +118,22 @@ function migrateLegacyDockContent(raw) {
   return migrated;
 }
 
+// Early format 2 previews used maxHold for the numeric readout. Keep the source intact for hashing.
+function migratePreviewReadout(raw) {
+  let result = raw;
+  for (const surface of ["workspace", "dock"]) {
+    const panels = raw[surface]?.panels;
+    if (!Array.isArray(panels)) continue;
+    panels.forEach((panel, index) => {
+      if (panel?.moduleId !== "levelMeter" || panel.controls?.readoutByMode?.peak !== "maxHold")
+        return;
+      if (result === raw) result = structuredClone(raw);
+      result[surface].panels[index].controls.readoutByMode.peak = "samplePeakMax";
+    });
+  }
+  return result;
+}
+
 function dockControlsForImport(moduleId, controls) {
   if (moduleId !== "levelMeter" || !isPlainObject(controls) || !Object.hasOwn(controls, "readout"))
     return controls;
@@ -825,7 +841,7 @@ function compilePortablePreset(raw, { resolveDependencyId = (id) => id } = {}) {
   }
 
   const hasLoudnessReference = dependencyId !== null;
-  const current = legacy ? currentPresetControls(raw, issues) : raw;
+  const current = legacy ? currentPresetControls(raw, issues) : migratePreviewReadout(raw);
   const workspace = compileWorkspace(current.workspace, hasLoudnessReference, issues);
   const presentation = compilePresentation(raw.presentation, issues);
   const dock = compileDock(current.dock, hasLoudnessReference, issues, legacy);

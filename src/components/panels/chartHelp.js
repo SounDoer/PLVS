@@ -129,25 +129,23 @@ export const WAVEFORM_HELP = [
 ];
 
 function resolveLevelMeterHelp(controls, { isSnapshot = false } = {}) {
+  const peak = !isSnapshot && controls.levelMeterMode === "peak";
+  const readout = controls.levelMeterReadoutByMode.peak;
+  const tpMarker =
+    controls.levelMeterAxisMarkerByMode.peak ??
+    (controls.levelMeterTpMaxMarker ? "truePeakMax" : "off");
+  const actions = [];
+  if (peak && controls.levelMeterMaxHold === "decay")
+    actions.push(item("clear-max-hold", "left-click", "Clear Decay", "This Panel"));
+  if (peak && (controls.levelMeterMaxHold === "hold" || readout === "samplePeakMax"))
+    actions.push(
+      item("reset-sample-peak-max", "left-click", "Reset Sample Peak Max", "All Level Meters")
+    );
+  if (peak && (tpMarker === "truePeakMax" || readout === "truePeakMax"))
+    actions.push(item("reset-tp-max", "left-click", "Reset TP Max", "All Level Meters"));
   return [
     group("Axes", [...levelAxes, resetAxes]),
-    ...(!isSnapshot && controls.levelMeterMode === "peak" && controls.levelMeterMaxHold !== "off"
-      ? [
-          group("Max Hold", [
-            item(
-              "clear-max-hold",
-              "left-click",
-              "Clear Max Hold",
-              controls.levelMeterReadoutByMode.peak === "maxHold"
-                ? "Held Line or Max Hold Readout"
-                : "Held Line"
-            ),
-          ]),
-        ]
-      : []),
-    ...(controls.levelMeterMode === "peak" && controls.levelMeterTpMaxMarker
-      ? [group("Markers", [item("reset-tp-max", "left-click", "Reset TP Max", "Marker")])]
-      : []),
+    ...(actions.length ? [group("Peaks", actions)] : []),
   ];
 }
 

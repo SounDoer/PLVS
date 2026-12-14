@@ -290,7 +290,9 @@ export function MeterRuntimeProvider({ children }) {
       return false;
     }
   };
-  const resetLiveTruePeakMax = async () => {
+  const resetLivePeakMax = async (kind) => {
+    const sample = kind === "samplePeakMax";
+    const label = sample ? "Sample Peak Max" : "True Peak Max";
     const selection = sourceSelectionRef.current;
     const meter = audioRef.current?.meter;
     try {
@@ -301,24 +303,26 @@ export function MeterRuntimeProvider({ children }) {
         display.selectedOffsetRef.current >= 0 ||
         !meter
       ) {
-        throw new Error("Reset True Peak Max is available during a Live measurement.");
+        throw new Error("Reset " + label + " is available during a Live measurement.");
       }
-      await meter.resetMeter("truePeakMax", () => {
+      await meter.resetMeter(kind, () => {
         if (sourceSelectionRef.current !== selection || audioRef.current?.meter !== meter) {
           throw new Error("The Live source changed before the reset.");
         }
         const nextAudio = {
           ...display.latestAudioRef.current,
-          tpMax: -Infinity,
-          truePeakMaxByChannel: [],
+          ...(sample
+            ? { samplePeakMaxByChannel: [], samplePeakMaxL: -Infinity, samplePeakMaxR: -Infinity }
+            : { tpMax: -Infinity, truePeakMaxByChannel: [] }),
         };
         if (display.selectedOffsetRef.current < 0) display.setAudio(nextAudio);
         else display.latestAudioRef.current = nextAudio;
-        liveMeasurementOwnerRef.current.resetTruePeakMax();
+        if (sample) liveMeasurementOwnerRef.current.resetSamplePeakMax();
+        else liveMeasurementOwnerRef.current.resetTruePeakMax();
       });
     } catch (error) {
       if (sourceSelectionRef.current === selection) {
-        display.raiseNotice("error", "Could not reset True Peak Max", error?.message, {
+        display.raiseNotice("error", "Could not reset " + label, error?.message, {
           requiresAttention: true,
         });
       }
@@ -653,7 +657,8 @@ export function MeterRuntimeProvider({ children }) {
     clearActiveSource,
     clearLiveForControl,
     liveClearTarget,
-    resetLiveTruePeakMax,
+    resetLiveTruePeakMax: () => resetLivePeakMax("truePeakMax"),
+    resetLiveSamplePeakMax: () => resetLivePeakMax("samplePeakMax"),
     beginFileAnalysis,
     beginFileAnalysisForControl,
     reanalyzeFile,
@@ -686,6 +691,7 @@ export function MeterRuntimeProvider({ children }) {
       clearActiveSource: forward("clearActiveSource"),
       clearLiveForControl: forward("clearLiveForControl"),
       liveClearTarget: forward("liveClearTarget"),
+      resetLiveSamplePeakMax: forward("resetLiveSamplePeakMax"),
       resetLiveTruePeakMax: forward("resetLiveTruePeakMax"),
       beginFileAnalysis: forward("beginFileAnalysis"),
       beginFileAnalysisForControl: forward("beginFileAnalysisForControl"),

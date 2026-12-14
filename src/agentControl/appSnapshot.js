@@ -211,6 +211,7 @@ export function buildAgentControlCapabilities(runtime, revision) {
             chartGestures: {
               resetHold: true,
               resetTruePeakMax: hasMethod("measurement.resetTruePeakMax"),
+              resetSamplePeakMax: hasMethod("measurement.resetSamplePeakMax"),
               holdSlow: hasMethod("panel.holdSlow") ? { maximumDurationMs: 10000 } : false,
             },
           }

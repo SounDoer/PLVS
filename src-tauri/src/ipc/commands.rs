@@ -1049,6 +1049,16 @@ pub async fn reset_true_peak_max(
   reset_live_meter(stream_id, request_id, MeterResetKind::TruePeakMax, &state).await
 }
 
+/// Reset only the active Live session's Sample Peak Max hold.
+#[tauri::command]
+pub async fn reset_sample_peak_max(
+  stream_id: u32,
+  request_id: u32,
+  state: State<'_, AppState>,
+) -> Result<(), String> {
+  reset_live_meter(stream_id, request_id, MeterResetKind::SamplePeakMax, &state).await
+}
+
 async fn reset_live_meter(
   stream_id: u32,
   request_id: u32,

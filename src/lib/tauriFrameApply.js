@@ -23,6 +23,7 @@ export function reduceMeterAudioFrame(previous, frame) {
     samplePeak: Number.isFinite(frame.truePeakMaxDbtp) ? frame.truePeakMaxDbtp : -Infinity,
     tpMax: Number.isFinite(frame.truePeakMaxDbtp) ? frame.truePeakMaxDbtp : -Infinity,
     truePeakMaxByChannel: frame.truePeakMaxByChannel ?? [],
+    samplePeakMaxByChannel: frame.samplePeakMaxByChannel ?? [],
     tpL: Number.isFinite(frame.sampleLDb) ? frame.sampleLDb : -Infinity,
     tpR: Number.isFinite(frame.sampleRDb) ? frame.sampleRDb : -Infinity,
     sampleL: Number.isFinite(frame.sampleLDb) ? frame.sampleLDb : -Infinity,

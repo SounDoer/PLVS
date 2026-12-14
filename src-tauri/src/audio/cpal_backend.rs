@@ -1375,6 +1375,7 @@ fn apply_meter_reset(
       pipeline.clear_peak_and_history();
       return Ok(());
     }
+    MeterResetKind::SamplePeakMax => pipeline.reset_sample_peak_max(),
     MeterResetKind::TruePeakMax => pipeline.reset_true_peak_max(),
   }
   publish_marker()

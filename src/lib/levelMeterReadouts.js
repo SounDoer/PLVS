@@ -2,9 +2,9 @@ export const LEVEL_METER_MODES = ["peak", "rms", "momentary", "shortTerm"];
 
 export const LEVEL_METER_READOUT_OPTIONS = [
   { id: "live", label: "Live" },
-  { id: "maxHold", label: "Max Hold" },
-  { id: "playbackMax", label: "Playback Max" },
+  { id: "samplePeakMax", label: "Sample Peak Max" },
   { id: "truePeakMax", label: "True Peak Max" },
+  { id: "playbackMax", label: "Playback Max" },
 ];
 
 export const LEVEL_METER_MARKER_OPTIONS = [
@@ -21,7 +21,7 @@ export const LEVEL_METER_CHOICE_FIELDS = /** @type {const} */ ([
 export function levelMeterChoiceOptions(options, mode) {
   return mode === "peak"
     ? options
-    : options.filter(({ id }) => id !== "maxHold" && id !== "truePeakMax");
+    : options.filter(({ id }) => id !== "samplePeakMax" && id !== "truePeakMax");
 }
 
 export function normalizeLevelMeterChoices(value, options) {
@@ -62,9 +62,15 @@ export function levelMeterLegacyInactiveReasons(controls) {
   };
 }
 
-export function levelMeterChannelReadouts(readout, channels, playbackMax, truePeakMax, holds = []) {
+export function levelMeterChannelReadouts(
+  readout,
+  channels,
+  playbackMax,
+  truePeakMax,
+  samplePeakMax = []
+) {
   return channels.map(({ valueDb }, index) => {
-    if (readout === "maxHold") return holds[index]?.held ?? valueDb;
+    if (readout === "samplePeakMax") return samplePeakMax?.[index];
     if (readout === "truePeakMax") return truePeakMax?.[index];
     if (readout === "playbackMax" && Number.isFinite(playbackMax[index])) return playbackMax[index];
     return valueDb;

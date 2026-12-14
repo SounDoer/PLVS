@@ -148,19 +148,19 @@ export function usePanelRuntimeData() {
     ]
   );
 
+  const canResetPeaks =
+    sourceMode === "live" &&
+    meterRuntime.liveLifecycle === "running" &&
+    !meterRuntime.liveDeviceTransition &&
+    selectedOffset < 0;
   const frameData = {
     // Peak
     displayAudio,
     measurementResetEpoch,
     peakFrozen: selectedOffset >= 0 || sourceMode === "file",
     hasTpMaxValue,
-    onResetTpMax:
-      sourceMode === "live" &&
-      meterRuntime.liveLifecycle === "running" &&
-      !meterRuntime.liveDeviceTransition &&
-      selectedOffset < 0
-        ? meterRuntime.resetLiveTruePeakMax
-        : null,
+    onResetTpMax: canResetPeaks ? meterRuntime.resetLiveTruePeakMax : null,
+    onResetSamplePeakMax: canResetPeaks ? meterRuntime.resetLiveSamplePeakMax : null,
     // Vectorscope
     correlation,
     vectorscopePairX: vectorscopePairUi.x,

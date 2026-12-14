@@ -29,7 +29,12 @@ const SCALAR_FIELDS = /** @type {const} */ ([
   "vectorscopePairY",
 ]);
 /** Per-channel fields, whose length follows the device and so is stored ragged. */
-const CHANNEL_FIELDS = /** @type {const} */ (["peakDb", "rmsDb", "truePeakMaxByChannel"]);
+const CHANNEL_FIELDS = /** @type {const} */ ([
+  "peakDb",
+  "rmsDb",
+  "truePeakMaxByChannel",
+  "samplePeakMaxByChannel",
+]);
 const ROLE_INDEX = new Map(CHANNEL_ROLES.map((role, index) => [role.id, index]));
 
 function createChunk(sequenceStart) {

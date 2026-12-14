@@ -98,7 +98,8 @@ export function levelMeterReadings({ panelControls, displayAudio, peakLabelConte
     readout,
     channels,
     channelMax,
-    displayAudio?.truePeakMaxByChannel
+    displayAudio?.truePeakMaxByChannel,
+    displayAudio?.samplePeakMaxByChannel
   );
 }
 
@@ -129,13 +130,7 @@ export function buildDeviceLevelMeter({
   const loudness = mode === "momentary" || mode === "shortTerm";
   const truePeakMarker =
     axisMarker === "truePeakMax" || (axisMarker === "readout" && readout === "truePeakMax");
-  // The third checkpoint field is zero during animated release, -1 for Infinite.
-  // Frozen frames carry no checkpoint and keep their measured sample peaks.
-  const displayed =
-    readout === "maxHold" && envelope
-      ? readings.map((live, i) => (envelope[i * 3 + 2] ? (envelope[i * 3 + 1] ?? live) : live))
-      : readings;
-  const value = levelMeterAxisValue(axisMarker, displayed, displayAudio?.tpMax);
+  const value = levelMeterAxisValue(axisMarker, readings, displayAudio?.tpMax);
   const usesProfile = truePeakMarker || loudness;
   const status = usesProfile
     ? levelMeterMarkerStatus(profileDocument, truePeakMarker ? "truePeak" : mode, value)
@@ -151,7 +146,7 @@ export function buildDeviceLevelMeter({
     panel,
     data: {
       ...(mode === "peak" && envelope ? { peakEnvelope: envelope } : {}),
-      readouts: displayed.map((reading) => (replaced ? "" : fmtMetric(reading))),
+      readouts: readings.map((reading) => (replaced ? "" : fmtMetric(reading))),
       ...(marker
         ? {
             markerValue: value,

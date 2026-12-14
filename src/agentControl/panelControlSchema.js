@@ -154,12 +154,10 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
         effective: true,
       }),
       release: active(
-        field(
-          "string",
-          "Release",
-          "Peak bar and hold line fall at 12 (Slow), 24 (Medium) or 48 (Fast) dB/s.",
-          { default: defaults.release, options: ["slow", "medium", "fast"] }
-        ),
+        field("string", "Release", "Peak bars fall at 12 (Slow), 24 (Medium) or 48 (Fast) dB/s.", {
+          default: defaults.release,
+          options: ["slow", "medium", "fast"],
+        }),
         controls.levelMeterMode === "peak",
         "nonPeakMode"
       ),
@@ -167,7 +165,7 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
         field(
           "string",
           "Max Hold",
-          "Hold each channel’s sample peak for three seconds before falling, or until reset. Click a line to clear all holds in this panel.",
+          "Decay lines fall independently of Release. Hold lines show shared Sample Peak Max.",
           { default: defaults.maxHold, options: MAX_HOLD_IDS }
         ),
         controls.levelMeterMode === "peak",
@@ -210,7 +208,7 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
                     "string",
                     mode,
                     mode === "peak" && key === "readoutByMode"
-                      ? "The maxHold readout requires an enabled Max Hold. Turning it off restores Live."
+                      ? "Sample Peak Max and True Peak Max accumulate per channel independently of the line setting."
                       : `${title} for this mode.`,
                     {
                       options: levelMeterChoiceOptions(options, mode).map(({ id }) => id),

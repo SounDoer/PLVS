@@ -347,6 +347,7 @@ pub enum MeterResetKind {
     dialogue_vad_engine: crate::dsp::speech::VadEngineKind,
   },
   TruePeakMax,
+  SamplePeakMax,
 }
 
 pub struct MeterResetRequest {

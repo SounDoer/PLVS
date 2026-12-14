@@ -3,7 +3,7 @@ import { semanticFailure } from "../bridge/failures.js";
 export const HOLD_SLOW_MAX_MS = 10000;
 
 /**
- * Chart gestures with no other command: clearing Max Hold, resetting TP Max and press-and-hold
+ * Chart gestures with no other command: clearing Max Hold, resetting peak maxima and press-and-hold
  * Slow Trace. Each calls the same function as the gesture on the panel; none advances the revision.
  *
  * @param {import("../bridge/types.js").BridgeContext} ctx
@@ -36,7 +36,9 @@ async function run(ctx) {
       ? gestures.clearMaxHold
       : request.method === "measurement.resetTruePeakMax"
         ? gestures.resetTruePeakMax
-        : gestures.holdSlow;
+        : request.method === "measurement.resetSamplePeakMax"
+          ? gestures.resetSamplePeakMax
+          : gestures.holdSlow;
   if (!gesture) {
     throw semanticFailure(
       "controlUnavailable",
@@ -75,6 +77,7 @@ async function run(ctx) {
 export const gestureHandlers = {
   // Measurement methods answer outside the serialized queue, like the reads beside them.
   "measurement.resetHold": { run, lane: "direct" },
+  "measurement.resetSamplePeakMax": { run, lane: "direct" },
   "measurement.resetTruePeakMax": { run, lane: "direct" },
   "panel.holdSlow": { run },
 };

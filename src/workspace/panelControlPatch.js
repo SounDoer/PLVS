@@ -238,13 +238,6 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
     for (const key of ["playbackMax", "floatingValue", "tpMaxMarker"]) {
       if (hasOwn(patch, key)) validateBoolean(patch[key], `$.${key}`, issues);
     }
-    if (
-      patch.readoutByMode?.peak === "maxHold" &&
-      (patch.maxHold ?? current.levelMeterMaxHold) === "off"
-    )
-      issues.push(
-        issue("invalidEnum", "$.readoutByMode.peak", "Enable Max Hold before choosing its readout.")
-      );
     for (const [publicKey, , options] of LEVEL_METER_CHOICE_FIELDS) {
       if (!hasOwn(patch, publicKey)) continue;
       const value = patch[publicKey];
@@ -293,14 +286,6 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
         panelControls[internalKey] = patch[publicKey];
         changed.push(`controls.${publicKey}`);
       }
-    }
-    if (
-      patch.maxHold === "off" &&
-      !hasOwn(patch, "readoutByMode") &&
-      current.levelMeterReadoutByMode.peak === "maxHold"
-    ) {
-      panelControls.levelMeterReadoutByMode = { ...current.levelMeterReadoutByMode, peak: "live" };
-      changed.push("controls.readoutByMode");
     }
     for (const [publicKey, internalKey, options] of LEVEL_METER_CHOICE_FIELDS) {
       if (!hasOwn(patch, publicKey)) continue;

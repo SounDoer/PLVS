@@ -352,7 +352,7 @@ const CONTROLS = [
         { id: "medium", label: "Medium" },
         { id: "fast", label: "Fast" },
       ],
-      tooltip: "Peak bar and hold line fall at 12 (Slow), 24 (Medium) or 48 (Fast) dB/s.",
+      tooltip: "Peak bars fall at 12 (Slow), 24 (Medium) or 48 (Fast) dB/s.",
       showWhen: (controls) => controls.levelMeterMode === "peak",
     },
   },
@@ -374,7 +374,7 @@ const CONTROLS = [
       ariaLabel: "max hold",
       options: MAX_HOLD_OPTIONS,
       tooltip:
-        "Decay holds each sample peak for three seconds before it falls at the Release speed. Hold keeps it until reset. Click a line to clear all holds in this panel.",
+        "Decay shows a falling peak line. Click it to clear this panel. Hold shows Sample Peak Max. Clicking it resets that measurement across all Level Meters.",
       showWhen: (controls) => controls.levelMeterMode === "peak",
     },
   },
@@ -424,8 +424,8 @@ const CONTROLS = [
     normalize: (row, raw) => {
       const value = raw?.[row.key];
       return normalizeLevelMeterChoices(
-        row.key === "levelMeterReadoutByMode" && value?.peak === "peakHold"
-          ? { ...value, peak: "maxHold" }
+        row.key === "levelMeterReadoutByMode" && ["peakHold", "maxHold"].includes(value?.peak)
+          ? { ...value, peak: "samplePeakMax" }
           : value,
         options
       );
@@ -1304,11 +1304,6 @@ export function normalizePanelControls(raw) {
   for (const row of CONTROLS) {
     Object.assign(normalized, normalizeRow(row, raw));
   }
-  if (
-    normalized.levelMeterMaxHold === "off" &&
-    normalized.levelMeterReadoutByMode.peak === "maxHold"
-  )
-    normalized.levelMeterReadoutByMode.peak = "live";
   return normalized;
 }
 

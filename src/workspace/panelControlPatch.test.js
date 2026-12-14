@@ -800,10 +800,11 @@ it("stores Peak dynamics across modes and rejects invalid options atomically", (
   expect(patch({ maxHold: "1s" }).issues).toHaveLength(1);
 });
 
-it("requires an active hold and clears only the Peak readout override when it is disabled", () => {
-  const readoutByMode = { peak: "maxHold", rms: "playbackMax" };
+it("accepts Sample Peak Max independently of Max Hold and rejects the former readout", () => {
+  const readoutByMode = { peak: "samplePeakMax", rms: "playbackMax" };
   const patch = (controls, changes) => planPublicPanelControlPatch("levelMeter", controls, changes);
-  expect(patch(DEFAULT_PANEL_CONTROLS, { readoutByMode }).issues[0].path).toBe(
+  expect(patch(DEFAULT_PANEL_CONTROLS, { readoutByMode }).issues).toEqual([]);
+  expect(patch(DEFAULT_PANEL_CONTROLS, { readoutByMode: { peak: "maxHold" } }).issues[0].path).toBe(
     "$.readoutByMode.peak"
   );
   const enabled = patch(DEFAULT_PANEL_CONTROLS, { maxHold: "hold", readoutByMode });
@@ -812,5 +813,5 @@ it("requires an active hold and clears only the Peak readout override when it is
   const off = patch(enabled.panelControls, { maxHold: "off" });
   expect(
     patch(off.panelControls, { maxHold: "decay" }).panelControls.levelMeterReadoutByMode
-  ).toEqual({ peak: "live", rms: "playbackMax" });
+  ).toEqual(readoutByMode);
 });

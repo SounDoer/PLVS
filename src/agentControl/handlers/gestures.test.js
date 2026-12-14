@@ -5,7 +5,9 @@ import { gestureHandlers } from "./gestures.js";
 
 function context(method, params, gestures) {
   const state = {
-    uiNavigation: { getPanelGestures: (id) => (id === "spectrum" ? gestures : null) },
+    uiNavigation: {
+      getPanelGestures: (id) => (id === "spectrum" || id === "levelMeter" ? gestures : null),
+    },
   };
   return /** @type {any} */ ({
     requestId: "request-1",
@@ -18,7 +20,11 @@ function context(method, params, gestures) {
 
 describe("chart gesture commands", () => {
   it("clears Max Hold and resets TP Max through the panel's own gesture functions", async () => {
-    const gestures = { clearMaxHold: vi.fn(), resetTruePeakMax: vi.fn() };
+    const gestures = {
+      clearMaxHold: vi.fn(),
+      resetTruePeakMax: vi.fn(),
+      resetSamplePeakMax: vi.fn(),
+    };
     await gestureHandlers["measurement.resetHold"].run(
       context("measurement.resetHold", { panelId: "spectrum", expectedRevision: 0 }, gestures)
     );
@@ -29,6 +35,14 @@ describe("chart gesture commands", () => {
         gestures
       )
     );
+    await gestureHandlers["measurement.resetSamplePeakMax"].run(
+      context(
+        "measurement.resetSamplePeakMax",
+        { panelId: "levelMeter", expectedRevision: 0 },
+        gestures
+      )
+    );
+    expect(gestures.resetSamplePeakMax).toHaveBeenCalledOnce();
     expect(gestures.clearMaxHold).toHaveBeenCalledOnce();
     expect(gestures.resetTruePeakMax).toHaveBeenCalledOnce();
   });

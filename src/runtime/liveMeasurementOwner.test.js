@@ -29,6 +29,32 @@ describe("liveMeasurementOwner", () => {
     expect(Object.isFrozen(snapshot.record.audio.peakDb)).toBe(true);
   });
 
+  it("keeps channel maxima independent across metric resets", () => {
+    const owner = createLiveMeasurementOwner();
+    owner.capture(
+      { seq: 1, timestampMs: 0 },
+      { peakDb: [-20], samplePeakMaxByChannel: [-3], truePeakMaxByChannel: [-2], tpMax: -2 }
+    );
+    const original = owner.read().record.audio;
+    owner.resetSamplePeakMax();
+    expect(owner.read().record.audio).toMatchObject({
+      peakDb: [-20],
+      samplePeakMaxByChannel: [],
+      truePeakMaxByChannel: [-2],
+      tpMax: -2,
+    });
+    expect(original.samplePeakMaxByChannel).toEqual([-3]);
+    expect(Object.isFrozen(original.samplePeakMaxByChannel)).toBe(true);
+    owner.capture({ seq: 2, timestampMs: 16 }, original);
+    owner.resetTruePeakMax();
+    expect(owner.read().record.audio).toMatchObject({
+      peakDb: [-20],
+      samplePeakMaxByChannel: [-3],
+      truePeakMaxByChannel: [],
+      tpMax: -Infinity,
+    });
+  });
+
   it("retains the prior session after a failed restart", () => {
     const owner = createLiveMeasurementOwner();
     owner.beginSession();

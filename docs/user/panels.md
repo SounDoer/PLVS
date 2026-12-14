@@ -88,37 +88,35 @@ half a second, a quarter second or an eighth of a second respectively. RMS uses 
 window. RMS, Momentary and Short-term show their measured values directly, without extra
 smoothing that would delay the windowed readings.
 
-**Max Hold** defaults to Off. In Peak mode, **Decay** marks each channel's sample peak
-for three seconds before the line falls at the selected Release speed. A higher peak restarts
-the timer. **Hold** keeps the highest peak across playback gaps. Click any visible line
-to clear all held lines in that panel without changing Playback Max or True Peak Max.
-After a reset, the bar can keep falling. Only a new measurement can start another hold.
-Changing Release or Level Range leaves the reset in effect. Returning from Snapshot
-to the same Live frame also keeps it cleared. A new Release speed applies from the
-moment you change it, including during Snapshot.
-Read the held peak at the center of the line. At either end of the scale, the line stays
-fully inside the bar. It uses the Theme accent without a Loudness Profile and the foreground
-with one. The line fades near a visible number. On desktop, hover over the number
-to restore the line to full brightness. The number stays visible unless the line was
-completely hidden. The tooltip shows both readings when they differ. Hover over any
-line to see the captured sample peak in dBFS, even during its fall. Click the line to
-clear all holds in this panel.
-A sample peak in dBFS cannot indicate compliance with a true-peak limit in dBTP.
-Each panel remembers Release and Max Hold when you switch modes.
-File and Snapshot show the selected instant directly, without live falloff or held lines.
+**Max Hold** controls the horizontal line in Peak mode. **Off** hides it. **Decay** holds
+each peak for one second, then falls at 10 dB/s regardless of the bar's **Release** speed.
+A new peak restarts the timer. Click a Decay line to clear the lines in this panel only.
+**Hold** shows each channel's **Sample Peak Max**. Turning the line off leaves the measurement
+and the number selection intact.
 
-**Readout** selects what the numbers show while the bars stay live. **Live** is the default.
-In Peak mode, enable **Max Hold** to select it as the readout. **Decay** shows the
-captured sample peak for the hold period, then shows the live sample peak while the line
-falls. The timer also runs below the visible range. **Hold** keeps the captured value until reset. Click a Max Hold number to clear
-all holds in that panel. Turning Max Hold off clears the capture even in Snapshot and returns
-this readout to Live. File and Snapshot
-show the selected instant without changing your choice.
+The line appears above the bar and fades near a number. Hover over the number to reveal
+the line. A Decay line's tooltip follows its current position. The line uses the Theme accent
+without a Loudness Profile and the foreground with one.
 
-**Playback Max** holds the highest reading of the latest playback, per channel in Peak and RMS.
-A new playback starts when signal returns after at least 0.35 s of silence. The last playback's
-maximum stays visible during silence. In Peak mode, **True Peak Max** shows each channel's
-measurement maximum in dBTP, separately from the live Sample Peak bars in dBFS.
+**Readout** chooses the numbers independently of the bars and lines. Peak mode offers
+these choices in order.
+
+- **Live** shows the current sample peak in dBFS and is the default.
+- **Sample Peak Max** shows the highest sample peak per channel in dBFS.
+- **True Peak Max** shows the highest true peak per channel in dBTP. Use this reading to
+  check a true-peak limit.
+- **Playback Max** shows the highest reading of the latest playback. After at least 0.35 s
+  of silence, returning signal starts a new playback. The last maximum stays visible during
+  silence. Peak and RMS track playback maxima per channel.
+
+Sample Peak Max and True Peak Max accumulate throughout the measurement, even when hidden.
+During Live measurement, click either maximum's number to reset that metric for all channels
+in every Level Meter in this Workspace and its Dock. Clicking a Hold line performs the same
+reset as clicking Sample Peak Max. The other maximum and Playback Max stay intact.
+
+Snapshot and File show the readings at the selected time, including the maxima up to that
+point. They hide the lines and disable resets. Each panel remembers Release and Max Hold
+when you switch modes.
 
 **Axis Marker** defaults to **Off**. **Readout** marks the highest of the displayed channel numbers
 in Peak and RMS and places the single reading on the scale in Momentary and Short-term.

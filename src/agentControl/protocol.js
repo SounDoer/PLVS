@@ -517,6 +517,7 @@ export function normalizeAgentControlRequest(input) {
     [
       "measurement.resetHold",
       "measurement.resetTruePeakMax",
+      "measurement.resetSamplePeakMax",
       "panel.holdSlow",
       "panel.pin",
       "panel.unpin",

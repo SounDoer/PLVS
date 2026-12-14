@@ -2306,6 +2306,9 @@ fn parse_measurement_args(args: &[String]) -> Result<ControlCommand, String> {
     Some("reset-true-peak-max") => {
       return parse_panel_gesture_args("measurement.resetTruePeakMax", &args[1..])
     }
+    Some("reset-sample-peak-max") => {
+      return parse_panel_gesture_args("measurement.resetSamplePeakMax", &args[1..])
+    }
     Some("spectrum") => return parse_measurement_spectrum_args(&args[1..]),
     _ => {}
   }

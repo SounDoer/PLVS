@@ -118,31 +118,17 @@ describe("buildDeviceLevelMeter", () => {
   });
 });
 
-it("uses only active Max Hold samples for the P4 numbers and Readout marker", () => {
-  const send = (envelope) =>
-    buildDeviceLevelMeter({
-      generation: 1,
-      panel: 2,
-      envelope,
-      readings: [-30, -40],
-      displayAudio: {},
-      panelControls: {
-        levelMeterMode: "peak",
-        levelMeterMaxHold: "decay",
-        levelMeterReadoutByMode: { peak: "maxHold" },
-        levelMeterAxisMarkerByMode: { peak: "readout" },
-      },
-    }).data;
-  for (const time of [1, -1])
-    expect(send([-30, -3, time, -40, -7, time])).toMatchObject({
-      readouts: ["-3.0", "-7.0"],
-      markerValue: -3,
-    });
-  expect(send([-30, -8, 0, -40, -12, 300])).toMatchObject({
-    readouts: ["-30.0", "-12.0"],
-    markerValue: -12,
+it("keeps the shared Sample Peak Max independent of Decay and the bar", () => {
+  const send = session({
+    levelMeterMode: "peak",
+    levelMeterMaxHold: "decay",
+    levelMeterReadoutByMode: { peak: "samplePeakMax" },
+    levelMeterAxisMarkerByMode: { peak: "readout" },
   });
-  expect(send([])).toMatchObject({ readouts: ["-30.0", "-40.0"], markerValue: -30 });
+  expect(send({ peakDb: [-30, -40], samplePeakMaxByChannel: [-3, -7] }).data).toMatchObject({
+    readouts: ["-3.0", "-7.0"],
+    markerValue: -3,
+  });
 });
 
 it("limits held channels and the Readout marker while retaining all-channel TP Max", () => {
@@ -151,13 +137,13 @@ it("limits held channels and the Readout marker while retaining all-channel TP M
       generation: 1,
       panel: 1,
       display: displayFromHello({ limits: { maxChannels: 12 }, moduleChannels: { levelMeter: 2 } }),
-      readings: [-40, -30, -20],
+      readings: [-12, -9, -1],
       envelope: [-40, -12, -1, -30, -9, -1, -20, -1, -1],
       displayAudio: { tpMax: -0.1 },
       panelControls: {
         levelMeterMode: "peak",
         levelMeterMaxHold: "hold",
-        levelMeterReadoutByMode: { peak: "maxHold" },
+        levelMeterReadoutByMode: { peak: "samplePeakMax" },
         levelMeterAxisMarkerByMode: { peak: marker },
       },
     }).data;

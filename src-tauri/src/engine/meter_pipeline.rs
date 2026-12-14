@@ -145,6 +145,7 @@ struct PendingFileLoudnessCheckpoint {
   true_peak_r: f64,
   true_peak_max: f64,
   true_peak_max_by_channel: Vec<f64>,
+  sample_peak_max_by_channel: Vec<f64>,
   dialogue_integrated: f64,
   dialogue_lra: f64,
   dialogue_percent: f64,
@@ -379,6 +380,12 @@ impl MeterPipeline {
       self.shared_spectral_output_checkpoints.clear();
       self.shared_spectral_cached_snapshots.clear();
     }
+  }
+
+  pub fn reset_sample_peak_max(&mut self) {
+    self.loudness.reset_sample_peak_max();
+    self.sample_peak_max_l = f64::NEG_INFINITY;
+    self.sample_peak_max_r = f64::NEG_INFINITY;
   }
 
   /// Resets only the session True Peak Max hold, leaving momentary/short-term/sample-peak
@@ -1023,6 +1030,7 @@ impl MeterPipeline {
         true_peak_r: lb.true_peak_r,
         true_peak_max: self.tp_max_db,
         true_peak_max_by_channel: self.loudness.true_peak_max_by_channel(self.channels),
+        sample_peak_max_by_channel: self.loudness.sample_peak_max_by_channel(self.channels),
         dialogue_integrated: lb.dialogue_integrated,
         dialogue_lra: lb.dialogue_lra,
         dialogue_percent: lb.dialogue_percent,
@@ -1152,6 +1160,7 @@ impl MeterPipeline {
       .map(|(_, _, _, side_to_mid_db)| side_to_mid_db)
       .unwrap_or(f64::NEG_INFINITY);
 
+    let sample_peak_max_by_channel = self.loudness.sample_peak_max_by_channel(self.channels);
     let true_peak_max_by_channel = self.loudness.true_peak_max_by_channel(self.channels);
     // The live marker and the channel readouts include the same in-flight block.
     self.tp_max_db = self.tp_max_db.max(self.loudness.true_peak_max());
@@ -1202,6 +1211,7 @@ impl MeterPipeline {
         true_peak_r: tpr,
         true_peak_max_dbtp: self.tp_max_db,
         true_peak_max_by_channel: true_peak_max_by_channel.clone(),
+        sample_peak_max_by_channel: sample_peak_max_by_channel.clone(),
         sample_l_db: sl,
         sample_r_db: sr,
         sample_peak_max_l: self.sample_peak_max_l,
@@ -1281,6 +1291,7 @@ impl MeterPipeline {
             true_peak_r: checkpoint.true_peak_r,
             true_peak_max_dbtp: checkpoint.true_peak_max,
             true_peak_max_by_channel: checkpoint.true_peak_max_by_channel,
+            sample_peak_max_by_channel: checkpoint.sample_peak_max_by_channel,
             sample_l_db: sl,
             sample_r_db: sr,
             sample_peak_max_l: self.sample_peak_max_l,
@@ -1320,6 +1331,7 @@ impl MeterPipeline {
       rms_db,
       true_peak_max_dbtp: self.tp_max_db,
       true_peak_max_by_channel,
+      sample_peak_max_by_channel,
       lufs_momentary: lm,
       lufs_short_term: lst,
       lufs_m_max: self.m_max,
@@ -1398,6 +1410,7 @@ impl MeterPipeline {
         true_peak_r: lb.true_peak_r,
         true_peak_max,
         true_peak_max_by_channel: self.loudness.true_peak_max_by_channel(self.channels),
+        sample_peak_max_by_channel: self.loudness.sample_peak_max_by_channel(self.channels),
         dialogue_integrated: lb.dialogue_integrated,
         dialogue_lra: lb.dialogue_lra,
         dialogue_percent: lb.dialogue_percent,
@@ -2666,6 +2679,8 @@ mod tests {
       .expect("file checkpoint");
     let row = &frame.loudness_hist_batch[0];
     assert_eq!(row.timestamp_ms, 125);
+    assert!(row.sample_peak_max_by_channel[0] < -20.0);
+    assert!(row.sample_peak_max_by_channel[1] > -3.0);
     assert!(row.true_peak_max_by_channel[0] < -20.0);
     assert!(row.true_peak_max_by_channel[1] > -3.0);
     assert_eq!(row.true_peak_max_dbtp, row.true_peak_max_by_channel[1]);
@@ -2954,6 +2969,40 @@ mod tests {
     assert_eq!(
       pipeline.shared_runtime_lifecycle_for_test().total_fft_count,
       0
+    );
+  }
+
+  #[test]
+  fn sample_peak_max_is_per_channel_and_independent_of_true_peak() {
+    let mut meter = MeterPipeline::new(48000, 4);
+    let push = |meter: &mut MeterPipeline, values: [f32; 4]| {
+      meter.last_frame_emit = instant_ago(Duration::from_millis(FRAME_EMIT_MS as u64 + 1));
+      push_pcm_no_requests(meter, &values.repeat(480), None, false).unwrap()
+    };
+    let first = push(&mut meter, [1., 0.5, 0.25, 0.125]);
+    let peaks = first.sample_peak_max_by_channel;
+    assert_eq!(peaks, [1., 0.5, 0.25, 0.125].map(linear_peak_to_db));
+    meter.reset_true_peak_max();
+    let next = push(&mut meter, [0.01; 4]);
+    assert_eq!(next.sample_peak_max_by_channel, peaks);
+    let carry = meter.into_live_session_carry(48000);
+    let mut meter = MeterPipeline::new(48000, 4);
+    assert!(meter.resume_live_session(carry, 48000));
+    let resumed = push(&mut meter, [0.; 4]);
+    assert_eq!(resumed.sample_peak_max_by_channel, peaks);
+    meter.reset_sample_peak_max();
+    let reset = push(&mut meter, [0.; 4]);
+    assert_eq!(reset.sample_peak_max_by_channel, vec![f64::NEG_INFINITY; 4]);
+    assert_eq!(
+      reset.true_peak_max_by_channel,
+      resumed.true_peak_max_by_channel
+    );
+    assert!(reset.true_peak_max_by_channel[0].is_finite());
+    push(&mut meter, [0.5; 4]);
+    meter.clear_peak_and_history();
+    assert_eq!(
+      push(&mut meter, [0.; 4]).sample_peak_max_by_channel,
+      vec![f64::NEG_INFINITY; 4]
     );
   }
 

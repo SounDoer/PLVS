@@ -17,6 +17,7 @@ import { createContext, useContext } from "react";
  *   measurementResetEpoch?: number,
  *   hasTpMaxValue: boolean,
  *   onResetTpMax: (...args: any[]) => any,
+ *   onResetSamplePeakMax: (...args: any[]) => any,
  *   correlation: any,
  *   vectorscopePairX: number,
  *   vectorscopePairY: number,

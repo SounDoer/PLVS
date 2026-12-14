@@ -1153,7 +1153,7 @@ describe("Level Meter readout visibility", () => {
 });
 
 it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
-  "clears only held lines in %s",
+  "clears only local Decay lines in %s",
   async (orientation) => {
     const onResetTpMax = vi.fn();
     const props = {
@@ -1162,7 +1162,7 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
       panelControls: {
         levelMeterMode: "peak",
         levelMeterOrientation: orientation,
-        levelMeterMaxHold: "hold",
+        levelMeterMaxHold: "decay",
         levelMeterYMinDb: -40,
         levelMeterYMaxDb: 0,
         levelMeterTpMaxMarker: true,
@@ -1224,7 +1224,9 @@ it.each([33.99, 34, 35.75])(
       },
     };
     const view = renderPanel({ ...props, displayAudio: { peakDb: [-1, -1] } });
-    view.rerender(panel({ ...props, displayAudio: { peakDb: [-50, -50] } }));
+    view.rerender(
+      panel({ ...props, displayAudio: { peakDb: [-50, -50], samplePeakMaxByChannel: [-1, -1] } })
+    );
     await waitFor(() =>
       expect(view.container.querySelectorAll("[data-hold-line]")).toHaveLength(2)
     );
@@ -1238,16 +1240,17 @@ it.each([33.99, 34, 35.75])(
 );
 
 it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
-  "keeps Max Hold numbers visible while brightening a partially faded line in %s",
+  "keeps Sample Peak Max numbers visible while brightening a partially faded line in %s",
   async (orientation) => {
     mockMeterHoverGeometry();
     const props = {
       panelId: "hold-preview",
+      onResetSamplePeakMax: vi.fn(),
       panelControls: {
         levelMeterMode: "peak",
         levelMeterOrientation: orientation,
         levelMeterMaxHold: "hold",
-        levelMeterReadoutByMode: { peak: "maxHold" },
+        levelMeterReadoutByMode: { peak: "samplePeakMax" },
         levelMeterYMinDb: -60,
         levelMeterYMaxDb: 0,
       },
@@ -1255,7 +1258,9 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
     // With 200 px tracks the fade starts farther from the endpoint for horizontal text.
     const db = orientation.includes("left") ? -17 : -6;
     const view = renderPanel({ ...props, displayAudio: { peakDb: [db, -30] } });
-    view.rerender(panel({ ...props, displayAudio: { peakDb: [-48, -48] } }));
+    view.rerender(
+      panel({ ...props, displayAudio: { peakDb: [-48, -48], samplePeakMaxByChannel: [db, -30] } })
+    );
     await waitFor(() =>
       expect(view.container.querySelectorAll("[data-hold-line]")).toHaveLength(2)
     );
@@ -1273,9 +1278,11 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
       expect(number.style.opacity).toBe("1");
       expect(line.style.opacity).toBe("1");
       expect(screen.getByRole("tooltip").textContent).toContain(
-        "Max Hold  " + number.textContent + " dBFS"
+        "Sample Peak Max  " + number.textContent + " dBFS"
       );
-      expect(screen.getByRole("tooltip").textContent).toMatch(/Click to Reset All$/);
+      expect(screen.getByRole("tooltip").textContent).toMatch(
+        /Click to reset Sample Peak Max across all Level Meters$/
+      );
       fireEvent.mouseOut(target, { relatedTarget: document.body });
       expect(line.style.opacity).toBe(original);
       expect(screen.queryByRole("tooltip")).toBeNull();
@@ -1289,6 +1296,7 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
     mockMeterHoverGeometry();
     const props = {
       panelId: "readout-fade",
+      onResetSamplePeakMax: vi.fn(),
       panelControls: {
         levelMeterMode: "peak",
         levelMeterOrientation: orientation,
@@ -1298,7 +1306,9 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
       },
     };
     const view = renderPanel({ ...props, displayAudio: { peakDb: [-1, -30] } });
-    view.rerender(panel({ ...props, displayAudio: { peakDb: [-48, -48] } }));
+    view.rerender(
+      panel({ ...props, displayAudio: { peakDb: [-48, -48], samplePeakMaxByChannel: [-1, -30] } })
+    );
     await waitFor(() =>
       expect(view.container.querySelectorAll("[data-hold-line]")).toHaveLength(2)
     );
@@ -1313,37 +1323,88 @@ it.each(["bottom-to-top", "top-to-bottom", "left-to-right", "right-to-left"])(
     expect(number.style.opacity).toBe("0");
     expect(line.style.opacity).toBe("1");
     expect(screen.getByRole("tooltip").textContent).toContain("Live  -48.0 dBFS");
-    expect(screen.getByRole("tooltip").textContent).toContain("Max Hold  -1.0 dBFS");
-    expect(screen.getByRole("tooltip").textContent).toMatch(/Click Line to Reset All$/);
+    expect(screen.getByRole("tooltip").textContent).toContain("Sample Peak Max  -1.0 dBFS");
+    expect(screen.getByRole("tooltip").textContent).toMatch(
+      /Click line to reset Sample Peak Max across all Level Meters$/
+    );
     const button = screen.getAllByRole("button", { name: "reset max hold" })[0];
     fireEvent.mouseOver(button);
-    expect(screen.getByRole("tooltip").textContent).toMatch(/Click to Reset All$/);
+    expect(screen.getByRole("tooltip").textContent).toMatch(
+      /Click line to reset Sample Peak Max across all Level Meters$/
+    );
     fireEvent.click(button);
+    expect(props.onResetSamplePeakMax).toHaveBeenCalledOnce();
+    view.rerender(
+      panel({ ...props, displayAudio: { peakDb: [-48, -48], samplePeakMaxByChannel: [] } })
+    );
     expect(number.style.opacity).toBe("1");
     expect(screen.queryByRole("tooltip")).toBeNull();
     expect(view.container.querySelector("[data-hold-line]")).toBeNull();
   }
 );
 
-it("resets all held numbers by clicking one and shows live values in a frozen frame", async () => {
+it("shares Sample Peak Max across meters, hides only the line and waits for engine reset", () => {
+  const onResetSamplePeakMax = vi.fn();
+  const onResetTpMax = vi.fn();
+  const view = (maxima, frozen = false) => (
+    <>
+      {["off", "hold"].map((line) => (
+        <div key={line} data-testid={line}>
+          {panel({
+            panelId: line,
+            onResetSamplePeakMax,
+            onResetTpMax,
+            peakFrozen: frozen,
+            panelControls: {
+              levelMeterMode: "peak",
+              levelMeterMaxHold: line,
+              levelMeterReadoutByMode: { peak: "samplePeakMax" },
+            },
+            displayAudio: { peakDb: [-40, -45], samplePeakMaxByChannel: maxima },
+          })}
+        </div>
+      ))}
+    </>
+  );
+  const { rerender, container } = render(view([-4, -6]), { wrapper: LoudnessProfileProvider });
+  const numbers = () =>
+    Array.from(container.querySelectorAll("[data-peak-value]"), (n) => n.textContent);
+  expect(numbers()).toEqual(["-4.0", "-6.0", "-4.0", "-6.0"]);
+  expect(screen.getByTestId("off").querySelector("[data-hold-line]")).toBeNull();
+  expect(screen.getByTestId("hold").querySelectorAll("[data-hold-line]")).toHaveLength(2);
+  fireEvent.click(screen.getAllByRole("button", { name: "reset sample peak max from readout" })[0]);
+  expect(onResetSamplePeakMax).toHaveBeenCalledOnce();
+  expect(numbers()[0]).toBe("-4.0");
+  rerender(view([]));
+  expect(container.querySelector("[data-hold-line]")).toBeNull();
+  expect(numbers()).toEqual(["-", "-", "-", "-"]);
+  rerender(view([-8, -9], true));
+  expect(numbers()[0]).toBe("-8.0");
+  expect(container.querySelector("button[data-meter-number]")).toBeNull();
+  expect(container.querySelector("[data-hold-line]")).toBeNull();
+  expect(onResetTpMax).not.toHaveBeenCalled();
+});
+
+it("routes a True Peak Max number and a Decay line to independent resets", async () => {
+  const onResetTpMax = vi.fn(),
+    onResetSamplePeakMax = vi.fn();
   const props = {
-    panelId: "held",
+    onResetTpMax,
+    onResetSamplePeakMax,
     panelControls: {
       levelMeterMode: "peak",
-      levelMeterMaxHold: "hold",
-      levelMeterReadoutByMode: { peak: "maxHold" },
+      levelMeterMaxHold: "decay",
+      levelMeterReadoutByMode: { peak: "truePeakMax" },
     },
+    displayAudio: { truePeakMaxByChannel: [-1, -2], peakDb: [-30, -40] },
   };
-  const view = renderPanel(props);
-  const next = { ...props, displayAudio: { peakDb: [-34, -50] } };
-  view.rerender(panel(next));
-  const numbers = () =>
-    Array.from(view.container.querySelectorAll("[data-peak-value]"), (n) => n.textContent);
-  expect(numbers()).toEqual(["-9.9", "-10.0"]);
-  fireEvent.click(screen.getAllByRole("button", { name: "reset max hold from readout" })[0]);
-  expect(numbers()).toEqual(["-34.0", "-50.0"]);
-  view.rerender(panel(props));
-  view.rerender(panel({ ...next, peakFrozen: true }));
-  expect(numbers()).toEqual(["-34.0", "-50.0"]);
-  expect(screen.queryByRole("button", { name: "reset max hold from readout" })).toBeNull();
+  const { container, rerender } = renderPanel(props);
+  rerender(panel({ ...props, displayAudio: { ...props.displayAudio, peakDb: [-50, -55] } }));
+  fireEvent.click((await screen.findAllByRole("button", { name: "reset max hold" }))[0]);
+  expect(onResetTpMax).not.toHaveBeenCalled();
+  expect(container.querySelector("[data-hold-line]")).toBeNull();
+  fireEvent.click(screen.getAllByRole("button", { name: "reset true peak max from readout" })[0]);
+  expect(onResetTpMax).toHaveBeenCalledOnce();
+  expect(onResetSamplePeakMax).not.toHaveBeenCalled();
+  expect(container.querySelector("[data-peak-value]").textContent).toBe("-1.0");
 });

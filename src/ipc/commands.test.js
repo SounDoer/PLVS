@@ -231,6 +231,20 @@ describe("audio engine command seam", () => {
     expect(complete).toHaveBeenCalledOnce();
   });
 
+  it("resets only Sample Peak Max at the live stream boundary", async () => {
+    const apply = vi.fn();
+    const channel = await startAudioCapture({ deviceId: "default", onFrame: vi.fn() });
+    const reset = channel.resetMeter("samplePeakMax", apply);
+    expect(invoke).toHaveBeenLastCalledWith("reset_sample_peak_max", {
+      streamId: channel.id,
+      requestId: 1,
+    });
+    expect(apply).not.toHaveBeenCalled();
+    channel.onmessage({ meterReset: 1 });
+    await reset;
+    expect(apply).toHaveBeenCalledOnce();
+  });
+
   it("does not apply a failed reset or a late marker from a closed stream", async () => {
     const apply = vi.fn();
     const channel = await startAudioCapture({ deviceId: "default", onFrame: vi.fn() });

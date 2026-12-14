@@ -10,6 +10,7 @@ import { useUiNavigationTarget } from "./UiNavigationContext.jsx";
  *   holdSlow?: { start: () => void, stop: () => void } | null,
  *   clearMaxHold?: (() => void) | null,
  *   resetTruePeakMax?: (() => void) | null,
+ *   resetSamplePeakMax?: (() => void) | null,
  * }} gestures
  */
 export function usePanelGestures(gestures) {

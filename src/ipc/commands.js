@@ -93,7 +93,7 @@ export async function startAudioCapture({
     onFrame: onAudio,
   });
   return Object.assign(onAudio, {
-    /** @param {"history" | "truePeakMax"} kind @param {() => void} apply @param {object} [rules] */
+    /** @param {"history" | "truePeakMax" | "samplePeakMax"} kind @param {() => void} apply @param {object} [rules] */
     async resetMeter(kind, apply, rules) {
       if (closed) throw new Error("The Live source stopped before the reset.");
       if (pendingReset) throw new Error("A Live meter reset is already in progress.");
@@ -103,11 +103,18 @@ export async function startAudioCapture({
       });
       try {
         await Promise.all([
-          invoke(kind === "history" ? "clear_audio_history" : "reset_true_peak_max", {
-            streamId: onAudio.id,
-            requestId: resetId,
-            ...(rules ? { rules } : {}),
-          }),
+          invoke(
+            {
+              history: "clear_audio_history",
+              truePeakMax: "reset_true_peak_max",
+              samplePeakMax: "reset_sample_peak_max",
+            }[kind],
+            {
+              streamId: onAudio.id,
+              requestId: resetId,
+              ...(rules ? { rules } : {}),
+            }
+          ),
           applied,
         ]);
       } finally {

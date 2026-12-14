@@ -179,11 +179,13 @@ impl LoudnessMeter {
     self.async_dialogue = async_dialogue;
   }
 
-  /// Loudness channel selection does not change the session's True Peak hold.
+  /// Loudness channel selection preserves both session peak measurements.
   pub(crate) fn reset_for_channel_selection(&mut self) {
+    let sample_peaks = std::mem::take(&mut self.sample_peaks);
     let true_peaks = std::mem::take(&mut self.true_peaks);
     self.reset();
     self.true_peaks = true_peaks;
+    self.sample_peaks = sample_peaks;
   }
 
   /// Reset only the dialogue accumulators + speech detector (gating toggle), not main loudness.
@@ -229,10 +231,21 @@ impl LoudnessMeter {
     mx
   }
 
+  pub(crate) fn sample_peak_max_by_channel(&self, channels: u16) -> Vec<f64> {
+    Self::peak_db_by_channel(&self.sample_peaks, channels)
+  }
+
+  pub(crate) fn reset_sample_peak_max(&mut self) {
+    self.sample_peaks.fill(0.0);
+  }
+
   pub(crate) fn true_peak_max_by_channel(&self, channels: u16) -> Vec<f64> {
+    Self::peak_db_by_channel(&self.true_peaks, channels)
+  }
+
+  fn peak_db_by_channel(peaks: &[f64], channels: u16) -> Vec<f64> {
     let count = usize::from(channels.max(1));
-    self
-      .true_peaks
+    peaks
       .iter()
       .copied()
       .chain(std::iter::repeat(0.0))

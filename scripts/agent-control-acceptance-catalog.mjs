@@ -249,6 +249,7 @@ const groups = [
       "transport.snapshot.clear",
       "measurement.resetHold",
       "measurement.resetTruePeakMax",
+      "measurement.resetSamplePeakMax",
       "panel.holdSlow",
     ],
     owner: "capture",

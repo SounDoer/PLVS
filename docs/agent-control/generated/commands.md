@@ -59,6 +59,7 @@ Manifest version `1`. Entries are shown in stable presentation order.
 | `measurement.waitUntil` | `measurement wait-until` | runningApp / wait | none | no | none |  |
 | `measurement.resetHold` | `measurement reset-hold` | runningApp / action | required | no | none | risky |
 | `measurement.resetTruePeakMax` | `measurement reset-true-peak-max` | runningApp / action | required | no | none | risky |
+| `measurement.resetSamplePeakMax` | `measurement reset-sample-peak-max` | runningApp / action | required | no | none | risky |
 | `view.describe` | `view describe` | runningApp / query | none | no | none |  |
 | `view.inspect` | `view inspect` | runningApp / query | none | no | none |  |
 | `view.update` | `view update` | runningApp / mutation | required | yes | none | ordinary |
@@ -1479,7 +1480,7 @@ plvs-cli measurement wait-until <file|-> [--timeout-ms <n>] --json
 
 ## `measurement.resetHold`
 
-Clear Max Hold in one Spectrum, Stereo Map, Polar Level or Level Meter panel.
+Clear a panel hold. A Level Meter Hold line resets Sample Peak Max across all Level Meters. Decay clears locally.
 
 - CLI path: `measurement reset-hold`
 - Execution: `runningApp`; operation: `action`
@@ -1505,7 +1506,7 @@ None.
 
 ## `measurement.resetTruePeakMax`
 
-Reset TP Max as clicking a Level Meter's TP Max marker does.
+Reset shared True Peak Max from a Level Meter marker or readout.
 
 - CLI path: `measurement reset-true-peak-max`
 - Execution: `runningApp`; operation: `action`
@@ -1515,6 +1516,32 @@ Reset TP Max as clicking a Level Meter's TP Max marker does.
 
 ```text
 plvs-cli measurement reset-true-peak-max --panel-id <id> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--panel-id` | `panelId` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `measurement.resetSamplePeakMax`
+
+Reset shared Sample Peak Max from a Level Meter Hold line or readout.
+
+- CLI path: `measurement reset-sample-peak-max`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `measurement.resetSamplePeakMax`
+
+```text
+plvs-cli measurement reset-sample-peak-max --panel-id <id> --expected-revision <n> --json
 ```
 
 ### Positionals

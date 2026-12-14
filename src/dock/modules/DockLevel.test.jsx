@@ -21,6 +21,31 @@ function mount(controls, onResetTpMax = vi.fn()) {
   );
 }
 describe("DockLevel shared renderer", () => {
+  it("uses session maxima with the line off and forwards the shared number reset", () => {
+    const reset = vi.fn();
+    render(
+      <LoudnessProfileProvider>
+        <FrameDataProvider
+          value={{
+            displayAudio: { peakDb: [-24, -30], samplePeakMaxByChannel: [-3, -4] },
+            onResetSamplePeakMax: reset,
+            peakLabelContext: { resolvedLayout: "stereo" },
+          }}
+        >
+          <DockLevel
+            controls={{
+              levelMeterMode: "peak",
+              levelMeterMaxHold: "off",
+              levelMeterReadoutByMode: { peak: "samplePeakMax" },
+            }}
+          />
+        </FrameDataProvider>
+      </LoudnessProfileProvider>
+    );
+    fireEvent.click(screen.getByText("-3.0"));
+    expect(reset).toHaveBeenCalledOnce();
+  });
+
   it.each(["bottom-to-top", "left-to-right", "top-to-bottom", "right-to-left"])(
     "supports %s orientation and keeps channel readouts",
     (orientation) => {
