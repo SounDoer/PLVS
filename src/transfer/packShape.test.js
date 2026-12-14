@@ -355,6 +355,35 @@ describe("parsePack", () => {
     );
   });
 
+  it.each([
+    ["newer", 99, "This Preset requires a newer version of PLVS."],
+    ["zero", 0, "This Preset file contains invalid portable content."],
+    ["fractional", 99.5, "This Preset file contains invalid portable content."],
+    ["string", "99", "This Preset file contains invalid portable content."],
+  ])("reports a %s Preset format version without unknown fields", (_, version, message) => {
+    const pack = buildPack("presets", [
+      {
+        id: "mix",
+        name: "Mix",
+        ...structuredClone(DEFAULT_WORKSPACE_STATE),
+        dock: { enabled: false },
+        loudnessProfileActive: "off",
+      },
+    ]);
+    pack.items[0].formatVersion = version;
+    expect(() => parsePack(pack, "presets")).toThrowError(
+      expect.objectContaining({
+        message,
+        issues: expect.arrayContaining([
+          expect.objectContaining({
+            code: "unsupportedFormatVersion",
+            path: "$.items[0].formatVersion",
+          }),
+        ]),
+      })
+    );
+  });
+
   it("reports a Preset with an unknown field as needing a newer PLVS", () => {
     const preset = {
       id: "mix",

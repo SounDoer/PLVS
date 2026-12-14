@@ -437,7 +437,8 @@ does not apply it. When you later apply the Preset, PLVS adapts optional Dock, r
 Glass, display-size, and channel choices to the current machine without rewriting the saved Library
 item. Older Preset pack files remain importable. Module settings left at their defaults are not
 written into the file, so an earlier PLVS version can still import it unless the Preset changes a
-setting that version does not have.
+setting that version does not have. If a Preset uses a newer file format, PLVS asks you to
+update before importing it. The failed import leaves your Library unchanged.
 
 Before a shared file is added, the import review lists each Item as **Add**, **Already in your
 library**, or **Import as a copy**, shows bundled Loudness Profile dependencies, and calls out safe

@@ -747,7 +747,12 @@ function compilePortablePreset(raw, { resolveDependencyId = (id) => id } = {}) {
       packIssue(
         "unsupportedFormatVersion",
         "$.formatVersion",
-        `formatVersion must be ${PORTABLE_PRESET_FORMAT_VERSION}.`
+        `formatVersion must be ${PORTABLE_PRESET_FORMAT_VERSION}.`,
+        {
+          newer:
+            Number.isSafeInteger(raw.formatVersion) &&
+            raw.formatVersion > PORTABLE_PRESET_FORMAT_VERSION,
+        }
       )
     );
   }

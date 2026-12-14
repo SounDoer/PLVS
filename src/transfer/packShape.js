@@ -417,9 +417,10 @@ function parsePortablePresetItems(raw) {
     }
   });
   if (issues.length > 0) {
-    // Releases only add Preset fields, so an unknown one inside an item means a newer author.
-    const newer = issues.some(
-      (entry) => entry.code === "unknownField" && entry.path.startsWith("$.items[")
+    const newer = presets.issues.some(
+      (entry) =>
+        entry.code === "unknownField" ||
+        (entry.code === "unsupportedFormatVersion" && entry.details?.newer === true)
     );
     throw new PackValidationError(
       newer
