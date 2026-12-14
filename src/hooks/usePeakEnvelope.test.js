@@ -2,6 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { peakCheckpoint, subscribePeakChange } from "../lib/levelMeterPeak.js";
+import { FrameIntake } from "../lib/FrameIntake.js";
 import { usePeakEnvelope } from "./usePeakEnvelope.js";
 
 const base = {
@@ -19,22 +20,68 @@ afterEach(() => vi.useRealTimers());
 
 it("recovers a transient between paints without moving the bar or undoing a clear", () => {
   vi.useFakeTimers();
-  const history = {
-    version: 1,
-    length: 3,
-    timestampAt: (i) => i * 40,
-    rowAt: (i) => ({ timestampMs: i * 40, waveformMin: [i === 1 ? -1 : 0], waveformMax: [0] }),
+  const intake = new FrameIntake({ live: true });
+  const push = (timestampMs, peak, visual = false) => {
+    const frame = { timestampMs, peakDb: [peak] };
+    if (visual) {
+      frame.visualHistTick = { timestampMs, waveformMin: [], waveformMax: [] };
+      frame.waveformBlocks = [
+        { startMs: timestampMs - 40, blockMs: 40, channels: 1, pairs: [-1, 0] },
+      ];
+    }
+    intake.pushFrame(frame, 10, 48000, false, 10);
+    return { ...base, history: intake.livePeakFrames, values: frame.peakDb };
   };
-  const live = { ...base, history };
-  const { result, rerender } = renderHook(usePeakEnvelope, { initialProps: live });
+  const { result, rerender } = renderHook(usePeakEnvelope, { initialProps: push(0, -40) });
   act(() => vi.advanceTimersByTime(80));
-  history.version += 2;
-  rerender({ ...live, values: [-40] });
+  push(40, 0);
+  rerender(push(80, -40, true));
   expect(result.current.levels[0]).toMatchObject({ line: 0, bar: -40 });
   expect(peakCheckpoint("meter")[2]).toBe(960);
+  const queued = push(100, -40);
   act(() => result.current.clear());
-  rerender({ ...live, values: [-40] });
+  rerender(queued);
+  expect(result.current.levels[0].line).toBe(-Infinity);
+  rerender(push(120, -40, true));
   expect(result.current.levels[0].line).toBe(-40);
+  act(() => result.current.clear());
+  push(140, -3);
+  rerender(push(160, -40));
+  expect(result.current.levels[0]).toMatchObject({ line: -3, bar: -40 });
+  expect(peakCheckpoint("meter")[2]).toBe(980);
+  const delayed = push(180, -40);
+  push(200, -2);
+  rerender(delayed);
+  expect(result.current.levels[0].line).toBe(-3);
+  rerender(push(220, -40));
+  expect(result.current.levels[0].line).toBe(-2);
+  push(240, null);
+  rerender(push(260, -40));
+  expect(result.current.levels[0].line).toBe(-2);
+});
+
+it("replays only recent Live peaks after wraparound and drops old capture frames", () => {
+  vi.useFakeTimers();
+  const intake = new FrameIntake({ live: true });
+  const history = intake.livePeakFrames;
+  const push = (timestampMs, peak) => {
+    const peakDb = [peak, -48];
+    intake.pushFrame({ timestampMs, peakDb }, 5, 48000);
+    return { ...base, history, values: peakDb };
+  };
+  const { result, rerender } = renderHook(usePeakEnvelope, { initialProps: push(0, -40) });
+  for (let i = 1; i <= history.capacity; i++) push(i * 16, i === 1 ? 0 : -40);
+  const end = history.capacity * 16 + 32;
+  act(() => vi.advanceTimersByTime(end));
+  push(end - 16, -4);
+  rerender(push(end, -40));
+  expect(result.current.levels.map((c) => c.line)).toEqual([-4, -48]);
+  push(end + 16, 0);
+  intake.beginCaptureSession();
+  rerender(push(16, -40));
+  expect(result.current.levels[0].line).toBe(-4);
+  intake.reset();
+  expect(history.length).toBe(0);
 });
 
 it("expires a timed reading below the scale without another audio frame", () => {

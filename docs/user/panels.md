@@ -91,7 +91,8 @@ smoothing that would delay the windowed readings.
 **Max Hold** controls the horizontal line in Peak mode. **Off** hides it. **Decay** holds
 each peak for one second, then falls from rest toward the current level. The speed
 approaches 18 dB/s. The bar's **Release** speed is independent.
-A new peak restarts the timer. Click a Decay line to clear the lines in this panel only.
+A new peak restarts the timer, including brief peaks received between screen updates.
+Click a Decay line to clear the lines in this panel only.
 **Hold** shows each channel's **Sample Peak Max**. Turning the line off leaves the measurement
 and the number selection intact.
 
@@ -115,8 +116,8 @@ During Live measurement, click either maximum's number to reset that metric for 
 in every Level Meter in this Workspace and its Dock. Clicking a Hold line performs the same
 reset as clicking Sample Peak Max. The other maximum and Playback Max stay intact.
 
-Snapshot and File show the readings at the selected time, including the maxima up to that
-point. They hide the lines and disable resets. Each panel remembers Release and Max Hold
+Snapshot and File show each channel's readings at the selected time, including its maxima
+up to that point. They hide the lines and disable resets. Each panel remembers Release and Max Hold
 when you switch modes.
 
 **Axis Marker** defaults to **Off**. **Readout** marks the highest of the displayed channel numbers

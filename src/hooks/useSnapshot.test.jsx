@@ -3,10 +3,17 @@ import { describe, expect, it } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { useSnapshot } from "./useSnapshot.js";
 import { FrameIntake } from "../lib/FrameIntake.js";
+import { getPeakChannels } from "../math/peakChannelMath.js";
+import { levelMeterChannelReadouts } from "../lib/levelMeterReadouts.js";
 import { SpectrumHistorySlab } from "../lib/SpectrumHistorySlab.js";
 import { VectorscopeHistorySlab } from "../lib/VectorscopeHistorySlab.js";
 
 const emptyHist = { toArray: () => [] };
+
+/** @param {Partial<import("../ipc/types.js").MeterHistoryEntry>} fields */
+function historyTick(fields) {
+  return /** @type {import("../ipc/types.js").MeterHistoryEntry} */ (fields);
+}
 
 function createIntake(samples) {
   return {
@@ -51,6 +58,58 @@ function countingVisualView(rows) {
 }
 
 describe("useSnapshot", () => {
+  it("retains all six Live channels at the selected emit even with empty tick extrema", () => {
+    const intake = new FrameIntake({ live: true });
+    const push = (timestampMs, db) => {
+      const peakDb = Array.from({ length: 6 }, (_, i) => db - i);
+      const loudnessHistTick = historyTick({
+        timestampMs,
+        waveformMin: [],
+        waveformMax: [],
+        samplePeakMaxByChannel: peakDb.map((value) => value + 4),
+        truePeakMaxByChannel: peakDb.map((value) => value + 5),
+      });
+      intake.pushFrame({ timestampMs, peakDb, loudnessHistTick }, 8, 48000);
+    };
+    push(100, -20);
+    push(200, -10);
+    const { result, rerender } = renderHook(
+      (selectedOffset) => useSnapshot({ selectedOffset, sampleSec: 0.1, intake, audio: {} }),
+      { initialProps: 0 }
+    );
+    expect(result.current.displayAudio.peakDb).toEqual([-10, -11, -12, -13, -14, -15]);
+    push(300, -6);
+    rerender(0.1);
+    const audio = result.current.displayAudio;
+    const channels = getPeakChannels(audio);
+    const read = (choice) =>
+      levelMeterChannelReadouts(
+        choice,
+        channels,
+        [],
+        audio.truePeakMaxByChannel,
+        audio.samplePeakMaxByChannel
+      );
+    expect(read("live")).toEqual([-20, -21, -22, -23, -24, -25]);
+    expect(read("samplePeakMax")).toEqual([-16, -17, -18, -19, -20, -21]);
+    expect(read("truePeakMax")).toEqual([-15, -16, -17, -18, -19, -20]);
+  });
+
+  it("keeps File peaks local to each checkpoint in the same frame", () => {
+    const intake = new FrameIntake();
+    const loudnessHistBatch = [0.5, 0.25].map((value, i) =>
+      historyTick({
+        timestampMs: 100 * (i + 1),
+        waveformMin: [-value],
+        waveformMax: [0],
+      })
+    );
+    intake.pushFrame({ peakDb: [0, 0], loudnessHistBatch }, 8, 48000);
+    expect(intake.livePeakFrames).toBeNull();
+    expect(intake.getAudioSnap().rowAt(0).peakDb).toEqual([Math.fround(20 * Math.log10(0.5))]);
+    expect(intake.getAudioSnap().rowAt(1).peakDb).toEqual([Math.fround(20 * Math.log10(0.25))]);
+  });
+
   it.each([100, 300])("selects the nearest File checkpoint at %i ms cadence", (cadenceMs) => {
     const intake = new FrameIntake();
     for (let index = 0; index < 3; index += 1) {

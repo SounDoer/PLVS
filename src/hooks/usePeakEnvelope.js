@@ -1,5 +1,4 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { peakDbFromWaveformExtents } from "../math/peakChannelMath.js";
 import { decayStart, decayWindow } from "../math/peakDecay.js";
 import {
   createPeakEnvelope,
@@ -68,25 +67,23 @@ export function usePeakEnvelope({
         // A delayed paint can skip a transient entirely. Only replay the missed
         // measurements into the line. The bar retains its own Release clock.
         const prior = cursor.current;
-        const missed = prior?.history === history ? history.version - prior.version : 0;
-        if (missed > 1) {
-          const end = history.length - 1;
+        // The intake can already contain later frames when React commits this one.
+        let end = history.length - 1;
+        while (end >= 0 && history.rowAt(end).peakDb !== measurement) end--;
+        const version = history.version - (history.length - 1 - end);
+        const missed = prior?.history === history ? version - prior.version : 0;
+        if (end >= 0 && missed > 1) {
           const latest = history.timestampAt(end);
-          const first = decayStart(
-            history,
-            end,
-            decayWindow(160),
-            Math.max(0, history.length - missed)
-          );
-          for (let index = first; index <= end; index++) {
+          const first = decayStart(history, end, decayWindow(160), Math.max(0, end + 1 - missed));
+          // The latest frame is applied below with the current bar input.
+          for (let index = first; index < end; index++) {
             const row = history.rowAt(index);
-            envelope.replayDecay(
-              peakDbFromWaveformExtents(row.waveformMin, row.waveformMax),
-              now - (latest - row.timestampMs)
-            );
+            envelope.replayDecay(row.peakDb, now - (latest - row.timestampMs));
           }
         }
-        cursor.current = { history, version: history.version };
+        // A queued render from before a local clear must not recapture its peak.
+        if (prior?.history === history && missed <= 0) measured = false;
+        else if (end >= 0) cursor.current = { history, version };
       }
       const bars = envelope.advance(input, release, hold, now, measured, samplePeaks);
       if (now >= nextExpiry) notifyPeakChange(panelId);
@@ -147,7 +144,7 @@ export function usePeakEnvelope({
     min,
   ]);
   const clear = () => {
-    cursor.current = null;
+    cursor.current = history ? { history, version: history.version } : null;
     envelope.resetHold();
     setLevels((previous) => previous.map(({ bar }) => ({ bar, line: -Infinity })));
     notifyPeakChange(panelId);

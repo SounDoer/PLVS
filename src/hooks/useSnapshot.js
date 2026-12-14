@@ -392,6 +392,7 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
     loudnessDisplayIndex,
     waveformHistoryIndex,
     waveformBlocks,
+    livePeakFrames: intake.livePeakFrames,
     visualWaveformHist,
     frequencyMarkerIndex: snapSource
       ? snapSource.frequencyMarkerIndex

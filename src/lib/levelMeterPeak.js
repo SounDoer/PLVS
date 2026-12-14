@@ -35,7 +35,10 @@ export function createPeakEnvelope() {
 
   function replayDecay(values, now) {
     if (hold !== "decay" || !Number.isFinite(now) || values.length !== channels.length) return;
-    for (const [i, channel] of channels.entries()) advanceLine(channel, values[i], now, true);
+    for (const [i, channel] of channels.entries()) {
+      const value = values[i];
+      advanceLine(channel, Number.isFinite(value) ? value : -Infinity, now, true);
+    }
     lastLine = Math.max(lastLine, now);
   }
 

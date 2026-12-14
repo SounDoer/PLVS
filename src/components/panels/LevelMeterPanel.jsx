@@ -769,7 +769,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
   };
   const channelValues = useMemo(() => channels.map((channel) => channel.valueDb), [channels]);
   const holdMode = normalizedPanelControls.levelMeterMaxHold;
-  const history = useHistoryData()?.visualWaveformHist;
+  const history = useHistoryData()?.livePeakFrames;
   const motion = usePeakEnvelope({
     history,
     panelId,

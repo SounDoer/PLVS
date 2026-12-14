@@ -57,6 +57,7 @@ import { createContext, useContext } from "react";
  *   loudnessDisplayIndex: any,
  *   waveformHistoryIndex: any,
  *   waveformBlocks?: import("../lib/WaveformBlockHistory.js").WaveformBlockHistory | null,
+ *   livePeakFrames?: import("../lib/RingBuffer.js").RingBuffer | null,
  *   visualWaveformHist: any,
  *   snapshotSpectrumByKey: any,
  *   resolveSpectrumSnapshotForKey: (...args: any[]) => any,

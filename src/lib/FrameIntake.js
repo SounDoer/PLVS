@@ -1,4 +1,5 @@
 import { peakDbFromWaveformExtents } from "../math/peakChannelMath.js";
+import { RingBuffer } from "./RingBuffer.js";
 import { WaveformBlockHistory } from "./WaveformBlockHistory.js";
 import { SparseHistoryMarkers } from "./SparseHistoryMarkers.js";
 import { SpectrumHistorySlab, EMPTY_SPECTRUM_VIEW } from "./SpectrumHistorySlab.js";
@@ -80,7 +81,7 @@ export function buildSpectrumDataSnapshot(row) {
   };
 }
 
-function buildAudioSnap(row) {
+function buildAudioSnap(row, livePeaks) {
   return {
     momentary: Number.isFinite(row.lufsMomentary) ? row.lufsMomentary : -Infinity,
     shortTerm: Number.isFinite(row.lufsShortTerm) ? row.lufsShortTerm : -Infinity,
@@ -108,7 +109,9 @@ function buildAudioSnap(row) {
     sampleR: Number.isFinite(row.sampleRDb) ? row.sampleRDb : -Infinity,
     samplePeakMaxL: Number.isFinite(row.samplePeakMaxL) ? row.samplePeakMaxL : -Infinity,
     samplePeakMaxR: Number.isFinite(row.samplePeakMaxR) ? row.samplePeakMaxR : -Infinity,
-    peakDb: peakDbFromWaveformExtents(row.waveformMin, row.waveformMax),
+    peakDb: livePeaks?.length
+      ? livePeaks
+      : peakDbFromWaveformExtents(row.waveformMin, row.waveformMax),
     rmsDb: snapshotNumericArray(row.rmsDb),
     correlation: Number.isFinite(row.correlation) ? row.correlation : -Infinity,
     sideToMidDb: Number.isFinite(row.sideToMidDb) ? row.sideToMidDb : -Infinity,
@@ -147,6 +150,9 @@ function createTimestampDomain() {
 export class FrameIntake {
   constructor({ live = false } = {}) {
     this._live = live;
+    // At the native 16 ms frame cadence this covers the entire 160 dB Decay window.
+    // Keep only the frame peaks, shared by all panels, independent of history retention.
+    this.livePeakFrames = live ? new RingBuffer(1024) : null;
     this._waveformBlocks = null;
     this._waveformResumeFloorMs = NaN;
     this._histCapacity = 1;
@@ -197,6 +203,7 @@ export class FrameIntake {
   }
 
   beginCaptureSession() {
+    this.livePeakFrames?.clear();
     this._waveformResumeFloorMs = NaN;
     if (this._live) {
       // Live streams share the native capture epoch, which restarts near 0 ms. Place the whole
@@ -267,11 +274,21 @@ export class FrameIntake {
         this._visualTimestamp.offsetMs += shortfall;
       }
     }
+    // Live ticks carry no waveform extrema. The enclosing frame owns the peaks
+    // for this exact emit, even between the less frequent waveform batches.
+    const livePeaks = this._live ? frame.peakDb : undefined;
+    if (livePeaks?.length && Number.isFinite(frame.timestampMs)) {
+      this.livePeakFrames.push({ timestampMs: frame.timestampMs, peakDb: livePeaks });
+    }
     const loudnessTicks = frame.loudnessHistTick
       ? [frame.loudnessHistTick]
       : (frame.loudnessHistBatch ?? []);
     for (const tick of loudnessTicks) {
-      this.pushHistRow(tick, histMaxSamples);
+      this.pushHistRow(
+        tick,
+        histMaxSamples,
+        tick === frame.loudnessHistTick ? livePeaks : undefined
+      );
     }
     if (visualMaxSamples > 0) {
       const visualTicks = frame.visualHistTick
@@ -303,8 +320,9 @@ export class FrameIntake {
    * pushVisualHistRow); only shared numeric/audio snaps are kept here.
    * @param {Partial<import("../ipc/types.js").MeterHistoryEntry>} row MeterHistoryEntry
    * @param {number} histMaxSamples
+   * @param {number[]} [livePeaks]
    */
-  pushHistRow(row, histMaxSamples) {
+  pushHistRow(row, histMaxSamples, livePeaks) {
     if (histMaxSamples !== this._histCapacity) {
       this._rebuildScalarHistory(histMaxSamples);
     }
@@ -326,7 +344,7 @@ export class FrameIntake {
     this._waveformHistoryIndex?.append(loudnessRow);
     this._scalarHistory.append({
       loudness: loudnessRow,
-      audio: buildAudioSnap(row),
+      audio: buildAudioSnap(row, livePeaks),
       correlation: Number.isFinite(row.correlation) ? row.correlation : -Infinity,
     });
     this._sparseFrequencyChannelMarkers.push(this._pendingFrequencyMarker);
@@ -616,6 +634,7 @@ export class FrameIntake {
   }
 
   reset() {
+    this.livePeakFrames?.clear();
     this._scalarHistory.clear();
     this._loudnessDisplayIndex.clear();
     this._waveformHistoryIndex?.clear();
