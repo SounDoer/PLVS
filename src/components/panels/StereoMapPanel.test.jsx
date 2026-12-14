@@ -594,6 +594,42 @@ describe("StereoMapPanel", () => {
     expect(panel.container.textContent).toContain("Max Hold: " + expected);
   });
 
+  it("colours each correlation extreme and tracks Decay at a stationary pointer", () => {
+    const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+    const view = (c, choice = "decay") =>
+      stereoMapPanelTree(
+        baseAudioData({
+          displayAudio: {
+            stereoMapResultsByKey: {
+              [KEY]: { bandCentersHz: [100, 1000], pl: [1, 1], pr: [1, 1], c: [c, c] },
+            },
+          },
+          panelControls: {
+            stereoMapPair: { x: 0, y: 1 },
+            stereoMapMode: "correlation",
+            stereoMapMaxHold: choice,
+          },
+        })
+      );
+    const { container, rerender } = render(view(0.8));
+    fireEvent.pointerMove(screen.getByTestId("stereo-map-chart"), { clientX: 400, clientY: 130 });
+    const row = () => container.querySelector("[data-chart-hover-hud] .text-muted-foreground");
+    expect(row().textContent).toBe("Decay: +0.80 / -");
+    expect(row().querySelectorAll("[style]")).toHaveLength(1);
+    rerender(view(-0.3));
+    expect(row().textContent).toBe("Decay: +0.80 / -0.30");
+    const [high, low] = Array.from(row().querySelectorAll("[style]"), (node) =>
+      node.getAttribute("style")
+    );
+    expect(high).not.toBe(low);
+    clock.mockReturnValue(500);
+    rerender(view(-0.3));
+    expect(row().textContent).toBe("Decay: +0.60 / -0.30");
+    rerender(view(-0.3, "off"));
+    expect(row()).toBeNull();
+    clock.mockRestore();
+  });
+
   it("shows the current value and Hold on hover, and no energy readout", () => {
     const { container } = renderPanel(
       baseAudioData({

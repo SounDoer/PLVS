@@ -219,7 +219,10 @@ been measured, so a file shorter than that has no Integrated reading.
 An FFT-based real-time analyzer with a fixed reference view: per-band level in the dBFS domain,
 aligned with common DAW practice rather than IEC 61260 filter-bank metrology. View it **Combined**,
 as **L / R**, or as **M / S**; set **Max Hold** to **Off**, **Decay** or **Hold**; adjust tilt, octave
-smoothing, and speed. Hover to read frequency and musical note.
+smoothing, and speed. Hover to read frequency, current level and musical note. When a historical
+fill is available, **Decay** follows its moving edge and **Max Hold** reports the held level.
+Paired channels share one line, with each value in its curve colour. In Snapshot, Spectrum
+reconstructs Hold only. Decay falls back to the selected curve without an extra reading.
 
 **Peak Markers** shows the frequencies of prominent peaks on the current curve. You can
 turn it on with **Max Hold** off. The dots follow the current curve in all three modes.
@@ -291,8 +294,9 @@ between **Position**, **Correlation**, **Mono Loss**, and **M/S Ratio**, and use
 falls toward the current value or back to zero when the band goes quiet. **Hold** starts a
 fresh interval when selected.
 
-The fill starts at zero in each band. A dash in the hover readout means that direction has
-no recorded value.
+The fill starts at zero in each band. Hover to see the current value and, when enabled,
+**Decay** for the moving edge or **Max Hold** for the held extremes. Each value follows its
+own colour on the chart. A dash means that direction has no recorded value.
 
 - **Position** tracks left and right separately. Moving between R 40% and R 80% fills from
   centre to R 80%. Reaching L 40% later adds a fill on the left.

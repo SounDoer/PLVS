@@ -1,4 +1,4 @@
-import { ChartHoverHud } from "./ChartHoverHud.jsx";
+import { ChartHoverHud, maxHoldHudField } from "./ChartHoverHud.jsx";
 import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
 import { CHART_FILL_OPACITY } from "@/lib/chartFill.js";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -665,39 +665,41 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
     },
     [releaseHoldSmoothing]
   );
+  const hoverKey = useMemo(
+    () => ({ liveSpectrumResult, selectedOffset, spectrumKey, tiltDbPerOctave, spectrumRange }),
+    [liveSpectrumResult, selectedOffset, spectrumKey, tiltDbPerOctave, spectrumRange]
+  );
   const {
     hover: spectrumHover,
     onMove,
     onLeave: onSpectrumHoverLeave,
-  } = useChartHover(
-    (xFrac) => {
-      const data = panelSpectrumData;
-      if (!data?.bands?.length || !data?.dbList?.length) return null;
-      const nearestIdx = computeSpectrumHoverIndex(
-        xFrac,
-        data.bands,
-        spectrumRange.minHz,
-        spectrumRange.maxHz
-      );
-      const band = data.bands[nearestIdx];
-      const db = data.dbList[nearestIdx];
-      if (!band || !Number.isFinite(db)) return null;
-      const dbB = data.dbListB?.[nearestIdx];
-      // Below the display range is off the chart -- in silence, the bank's numerical floor --
-      // so it reads "-" and has no point to mark, like a curve that is not drawn there.
-      const floorDb = spectrumFloorDb(spectrumRange);
-      const onChart = db >= floorDb;
-      return {
-        leftPct: rangedFreqToXFrac(band.fCenter, spectrumRange.minHz, spectrumRange.maxHz) * 100,
-        topPct: onChart ? spectrumDbToTopFrac(db, spectrumRange) * 100 : null,
-        freqLabel: formatSpectrumFreq(band.fCenter),
-        dbLabel: onChart ? `${db.toFixed(1)} dB` : "-",
-        dbLabelB: Number.isFinite(dbB) ? (dbB >= floorDb ? `${dbB.toFixed(1)} dB` : "-") : null,
-        noteLabel: freqToNote(band.fCenter),
-      };
-    },
-    selectedOffset < 0 ? liveSpectrumResult : null
-  );
+  } = useChartHover((xFrac) => {
+    const data = panelSpectrumData;
+    if (!data?.bands?.length || !data?.dbList?.length) return null;
+    const nearestIdx = computeSpectrumHoverIndex(
+      xFrac,
+      data.bands,
+      spectrumRange.minHz,
+      spectrumRange.maxHz
+    );
+    const band = data.bands[nearestIdx];
+    const db = data.dbList[nearestIdx];
+    if (!band || !Number.isFinite(db)) return null;
+    const dbB = data.dbListB?.[nearestIdx];
+    // Below the display range is off the chart -- in silence, the bank's numerical floor --
+    // so it reads "-" and has no point to mark, like a curve that is not drawn there.
+    const floorDb = spectrumFloorDb(spectrumRange);
+    const onChart = db >= floorDb;
+    return {
+      index: nearestIdx,
+      leftPct: rangedFreqToXFrac(band.fCenter, spectrumRange.minHz, spectrumRange.maxHz) * 100,
+      topPct: onChart ? spectrumDbToTopFrac(db, spectrumRange) * 100 : null,
+      freqLabel: formatSpectrumFreq(band.fCenter),
+      dbLabel: onChart ? `${db.toFixed(1)} dB` : "-",
+      dbLabelB: Number.isFinite(dbB) ? (dbB >= floorDb ? `${dbB.toFixed(1)} dB` : "-") : null,
+      noteLabel: freqToNote(band.fCenter),
+    };
+  }, hoverKey);
   // A snapshot hold is folded from untilted history, so it is tilted here; the live hold folds
   // rows that were already tilted on the way in. Both are correct because a maximum and a
   // per-band offset commute.
@@ -820,6 +822,19 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
     selectedOffset >= 0 ? "var(--ui-spectrum-primary-snap)" : "var(--ui-spectrum-primary)";
   const secondaryInk =
     selectedOffset >= 0 ? "var(--ui-spectrum-secondary-snap)" : "var(--ui-spectrum-secondary)";
+  const hoverMaxField = () => {
+    if (spectrumMaxHold === "off" || !readoutMaxDb?.length) return null;
+    const pair = Boolean(hoverLegend && readoutMaxDbB?.length);
+    const reading = (values, channel, color) => {
+      const db = values?.[spectrumHover.index];
+      if (!Number.isFinite(db) || db < spectrumFloorDb(spectrumRange)) return null;
+      const label = pair ? hoverLegend[channel].label + " " : "";
+      return { text: label + db.toFixed(1), color };
+    };
+    const readings = [reading(readoutMaxDb, 0, primaryInk)];
+    if (pair) readings.push(reading(readoutMaxDbB, 1, secondaryInk));
+    return maxHoldHudField(spectrumMaxHold, readings, "dB");
+  };
   const primaryPeakFill =
     spectrumMaxHold !== "off"
       ? spectrumPeakFill(maxHoldEnabled ? displayPaths.maxHold : displayPaths.peak, primaryInk)
@@ -1049,10 +1064,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
                       style={
                         spectrumHover.dbLabelB
                           ? {
-                              color:
-                                selectedOffset >= 0
-                                  ? "var(--ui-spectrum-primary-snap)"
-                                  : "var(--ui-spectrum-primary)",
+                              color: primaryInk,
                             }
                           : undefined
                       }
@@ -1065,10 +1077,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
                       <div
                         className="font-[family-name:var(--ui-font-mono)] tabular-nums"
                         style={{
-                          color:
-                            selectedOffset >= 0
-                              ? "var(--ui-spectrum-secondary-snap)"
-                              : "var(--ui-spectrum-secondary)",
+                          color: secondaryInk,
                         }}
                       >
                         {hoverLegend
@@ -1076,6 +1085,7 @@ export function SpectrumPanel({ showAxes: axesOverride, className } = {}) {
                           : spectrumHover.dbLabelB}
                       </div>
                     ) : null}
+                    {hoverMaxField()}
                     <div className="font-[family-name:var(--ui-font-mono)] tabular-nums">
                       {spectrumHover.noteLabel}
                     </div>

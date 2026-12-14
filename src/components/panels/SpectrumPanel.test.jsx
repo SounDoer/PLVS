@@ -497,6 +497,65 @@ describe("SpectrumPanel", () => {
     expect(screen.getByText(secondary)).toBeTruthy();
   });
 
+  it.each(["lr", "ms"])(
+    "tracks the visible %s decay without moving the pointer",
+    (spectrumView) => {
+      stubHoverLayout();
+      const key = spectrumRequestKeyFromControls({ spectrumView });
+      const view = (peak, choice = "decay") =>
+        spectrumPanelTree({
+          selectedOffset: -1,
+          panelControls: { spectrumView, spectrumMaxHold: choice },
+          displayAudio: {
+            spectrumResultsByKey: {
+              [key]: liveResult({
+                bandCentersHz: BANDS,
+                smoothDb: [-45, -60],
+                smoothDbB: [-49, -70],
+                peakDb: [peak, -50],
+                peakDbB: [-28.1, -50],
+              }),
+            },
+          },
+        });
+      const { container, rerender } = render(view(-24.6));
+      fireEvent.pointerMove(screen.getByTestId("spectrum-chart"), { clientX: 0, clientY: 120 });
+      const [a, b] = spectrumView === "ms" ? ["M", "S"] : ["L", "R"];
+      const row = () => container.querySelector("[data-chart-hover-hud] .text-muted-foreground");
+      expect(row().textContent).toBe("Decay: " + a + " -24.6 / " + b + " -28.1 dB");
+      expect(screen.getByText(a + " -24.6").style.color).toBe("var(--ui-spectrum-primary)");
+      expect(screen.getByText(b + " -28.1").style.color).toBe("var(--ui-spectrum-secondary)");
+      rerender(view(-32));
+      expect(row().textContent).toContain(a + " -32.0");
+      rerender(view(-200));
+      expect(row().textContent).toBe("Decay: - / " + b + " -28.1 dB");
+      rerender(view(-32, "off"));
+      expect(row()).toBeNull();
+    }
+  );
+
+  it("reads a selected snapshot's held band and omits unavailable Decay", () => {
+    stubHoverLayout();
+    const view = (selectedOffset, choice) =>
+      spectrumPanelTree({
+        selectedOffset,
+        panelControls: { spectrumMaxHold: choice },
+        resolveSpectrumSnapshotForKey: () => ({
+          missing: false,
+          data: { bands: BANDS.map((fCenter) => ({ fCenter })), dbList: [-48, -50], dbListB: [] },
+          maxHold: { dbList: [-20 - selectedOffset, -30] },
+        }),
+      });
+    const { container, rerender } = render(view(1, "hold"));
+    fireEvent.pointerMove(screen.getByTestId("spectrum-chart"), { clientX: 0, clientY: 120 });
+    expect(container.textContent).toContain("Max Hold: -21.0 dB");
+    expect(screen.getByText("-21.0").style.color).toBe("var(--ui-spectrum-primary-snap)");
+    rerender(view(3, "hold"));
+    expect(container.textContent).toContain("Max Hold: -23.0 dB");
+    rerender(view(3, "decay"));
+    expect(container.textContent).not.toMatch(/Decay:|Max Hold:/);
+  });
+
   it("leaves a single-curve hover reading unlabelled", () => {
     stubHoverLayout();
     renderPanel(liveAudioData(liveResult({ bandCentersHz: BANDS, smoothDb: [-40, -40] })));

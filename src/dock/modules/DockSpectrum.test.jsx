@@ -46,6 +46,22 @@ function renderSpectrum(controls, result) {
 }
 
 describe("DockSpectrum", () => {
+  it("shows both M/S Decay values on one hover line", async () => {
+    const { getByTestId, findByText } = renderSpectrum(
+      flatControls({ spectrumView: "ms", spectrumMaxHold: "decay" }),
+      {
+        bandCentersHz: [100, 1000],
+        smoothDb: [-40, -40],
+        smoothDbB: [-45, -45],
+        peakDb: [-20, -20],
+        peakDbB: [-30, -30],
+      }
+    );
+    fireEvent.pointerMove(getByTestId("spectrum-chart"), { clientX: 0, clientY: 0 });
+    const row = await findByText(/^Decay:/);
+    expect(row.textContent).toBe("Decay: M -20.0 / S -30.0 dB");
+  });
+
   it("uses shared snapshot selection and exits on double-click at compact height", () => {
     const captureCurrentSnapshot = vi.fn();
     const setSelectedOffset = vi.fn();

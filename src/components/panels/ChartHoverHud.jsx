@@ -8,6 +8,23 @@ function fieldText(child) {
   return "";
 }
 
+// Return the actual field so fieldText can measure every coloured span before layout.
+export function maxHoldHudField(choice, readings, unit = "") {
+  if (choice === "off") return null;
+  return (
+    <div className="text-muted-foreground">
+      {choice === "decay" ? "Decay: " : "Max Hold: "}
+      {readings.map((reading, index) => (
+        <span key={index}>
+          {index > 0 && " / "}
+          {reading ? <span style={{ color: reading.color }}>{reading.text}</span> : "-"}
+        </span>
+      ))}
+      {unit && readings.some(Boolean) ? " " + unit : ""}
+    </div>
+  );
+}
+
 /**
  * Shared panel-local overlay: axes cannot paint over it, and pointer input passes through. It sits
  * in the plot's top-left corner and moves to the top-right one while the cursor is near it.

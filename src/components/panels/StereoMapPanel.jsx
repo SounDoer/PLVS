@@ -1,6 +1,6 @@
 import { liveStereoPeaks } from "../../math/maxHold.js";
 import { usePanelGestures } from "../../uiNavigation/usePanelGestures.js";
-import { ChartHoverHud } from "./ChartHoverHud.jsx";
+import { ChartHoverHud, maxHoldHudField } from "./ChartHoverHud.jsx";
 import { chartChannelName } from "../../lib/chartChannelName.js";
 import { resolveColors, segmentColor } from "../../lib/stereoMapColors.js";
 import { selectStereoMapCanvasColors } from "../../theme/themeCanvasSelectors.js";
@@ -84,23 +84,24 @@ const Y_VIEWPORT_BY_MODE = {
  * @param {string} firstLabel
  * @param {string} secondLabel
  */
-function formatHoldLabel(mode, hold, index, range, firstLabel, secondLabel) {
-  const label = (value) =>
-    formatStereoMapHoldValue(mode, value, range, { firstLabel, secondLabel });
-  if (mode === STEREO_MAP_MODES.MONO_LOSS_DB) return label(hold?.[index]);
+function stereoHoldField(choice, mode, hold, index, range, firstLabel, secondLabel, colors, blend) {
+  const reading = (value, prefix = "") => {
+    const text = formatStereoMapHoldValue(mode, value, range, { firstLabel, secondLabel });
+    if (text === "-") return null;
+    const clipped = Math.max(range.lowerBound, Math.min(range.upperBound, value));
+    return { text: prefix + text, color: segmentColor(mode, clipped, range, colors, blend) };
+  };
+  if (mode === STEREO_MAP_MODES.MONO_LOSS_DB)
+    return maxHoldHudField(choice, [reading(hold?.[index])]);
   const positive = hold?.maximum?.[index],
     negative = hold?.minimum?.[index];
-  const high =
+  const ms = mode === STEREO_MAP_MODES.MS_RATIO_DB;
+  return maxHoldHudField(choice, [
     positive > 0
-      ? (mode === STEREO_MAP_MODES.CORRELATION
-          ? "+"
-          : mode === STEREO_MAP_MODES.MS_RATIO_DB
-            ? "S "
-            : "") + label(positive)
-      : "-";
-  const low =
-    negative < 0 ? (mode === STEREO_MAP_MODES.MS_RATIO_DB ? "M " : "") + label(negative) : "-";
-  return high + " / " + low;
+      ? reading(positive, ms ? "S " : mode === STEREO_MAP_MODES.CORRELATION ? "+" : "")
+      : null,
+    negative < 0 ? reading(negative, ms ? "M " : "") : null,
+  ]);
 }
 
 /** @param {{ compact?: boolean, showAxes?: boolean, className?: string }} props */
@@ -298,8 +299,32 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
   }
 
   const hoverKey = useMemo(
-    () => ({ liveRow, selectedOffset, mode, maxHold, reset, range, liveHistoryVersion }),
-    [liveRow, selectedOffset, mode, maxHold, reset, range, liveHistoryVersion]
+    () => ({
+      liveRow,
+      selectedOffset,
+      mode,
+      maxHold,
+      reset,
+      range,
+      liveHistoryVersion,
+      xMinHz,
+      xMaxHz,
+      firstLabel,
+      secondLabel,
+    }),
+    [
+      liveRow,
+      selectedOffset,
+      mode,
+      maxHold,
+      reset,
+      range,
+      liveHistoryVersion,
+      xMinHz,
+      xMaxHz,
+      firstLabel,
+      secondLabel,
+    ]
   );
   const {
     hover: stereoMapHover,
@@ -311,15 +336,11 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
     const point = points[index];
     const hz = bandCentersHz[index];
     if (!point || !Number.isFinite(hz)) return null;
-    const holdLabel = holdVisible
-      ? formatHoldLabel(mode, holdValues, index, range, firstLabel, secondLabel)
-      : null;
     return {
       index,
       leftPct: rangedFreqToXFrac(hz, xMinHz, xMaxHz) * 100,
       freqLabel: formatSpectrumFreq(hz),
       valueLabel: formatStereoMapValue(mode, point, { firstLabel, secondLabel }),
-      holdLabel,
     };
   }, hoverKey);
 
@@ -592,20 +613,18 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
                     >
                       {stereoMapHover.valueLabel}
                     </div>
-                    {stereoMapHover.holdLabel ? (
-                      <div
-                        className="font-[family-name:var(--ui-font-mono)] tabular-nums"
-                        style={{
-                          color:
-                            stereoMapHover.holdLabel.includes("- / -") ||
-                            stereoMapHover.holdLabel === "-"
-                              ? undefined
-                              : hoverColors.primaryCss,
-                        }}
-                      >
-                        Max Hold: {stereoMapHover.holdLabel}
-                      </div>
-                    ) : null}
+                    {holdVisible &&
+                      stereoHoldField(
+                        maxHold,
+                        mode,
+                        holdValues,
+                        stereoMapHover.index,
+                        range,
+                        firstLabel,
+                        secondLabel,
+                        hoverColors,
+                        normalizedPanelControls.stereoMapColorBlendPercent
+                      )}
                   </ChartHoverHud>
                 </div>
               ) : null}

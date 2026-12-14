@@ -176,6 +176,18 @@ describe("dock module registration", () => {
 });
 
 describe("DockStereoMap", () => {
+  it("shows one held direction with a neutral missing side", async () => {
+    const { getByTestId, findByText } = renderWith({
+      result: { ...primitiveRow(), pl: [1, 1, 1], pr: [4, 4, 4] },
+      selectedControls: { ...controls, stereoMapMaxHold: "hold" },
+      historyData: { selectedOffset: -1 },
+    });
+    fireEvent.pointerMove(getByTestId("stereo-map-chart"), { clientX: 0, clientY: 0 });
+    const row = await findByText(/^Max Hold:/);
+    expect(row.textContent).toBe("Max Hold: - / R 60%");
+    expect(row.querySelectorAll("[style]")).toHaveLength(1);
+  });
+
   it("uses shared snapshot and frequency gestures while keeping axis rails hidden", () => {
     const captureCurrentSnapshot = vi.fn();
     const setSelectedOffset = vi.fn();
