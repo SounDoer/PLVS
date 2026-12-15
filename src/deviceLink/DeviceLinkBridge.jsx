@@ -37,7 +37,7 @@ import { normalizePanelControls } from "../lib/panelControls.js";
 import {
   getDeviceLinkInfo,
   onDeviceLinkEvent,
-  sendDeviceLink,
+  createDeviceLinkSender,
   startDeviceLink,
   stopDeviceLink,
 } from "../ipc/deviceLink.js";
@@ -213,6 +213,7 @@ export function DeviceLinkBridge() {
   /** The USB serial number of the display connected, null while none is. */
   const connectedDisplayRef = useRef(/** @type {string | null} */ (null));
   const activeConnectionRef = useRef(null);
+  const senderRef = useRef(null);
   const fileNameImageRef = useRef({ maxWidth: 0, name: null, fontPx: 0, id: 0, image: null });
   const receiveLinkEventRef = useRef(null);
   const linkEventRevisionRef = useRef(0);
@@ -392,7 +393,14 @@ export function DeviceLinkBridge() {
   // the bridge does no work per frame.
   const live = () => enabledRef.current && connectedRef.current;
   const send = (message) => {
-    void sendDeviceLink(message).catch(() => {});
+    const sender = senderRef.current;
+    void sender?.(message).catch(() => {
+      if (message.type !== "panelRows" || sender !== senderRef.current || !live()) return;
+      // Producers advance their cursors while building a row. Rebuild the
+      // affected window on the next update after an IPC failure.
+      spectrogramStreamsRef.current.restart(message.panel);
+      waveformStreamsRef.current.restart(message.panel);
+    });
   };
 
   const sendStatsViewports = () => {
@@ -924,6 +932,8 @@ export function DeviceLinkBridge() {
         if (activeConnectionRef.current === event.connectionId && connectedRef.current) return;
         activeConnectionRef.current = event.connectionId;
         connectedRef.current = true;
+        const sender = createDeviceLinkSender(() => live() && senderRef.current === sender);
+        senderRef.current = sender;
         connectedDisplayRef.current = event.hello.deviceId;
         fastP4LinkRef.current =
           event.hello.model === P4_DISPLAY_MODEL &&

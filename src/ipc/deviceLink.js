@@ -70,25 +70,37 @@ export function stopDeviceLink() {
   return invoke("device_link_stop");
 }
 
-// device_link_send resolves once Rust has enqueued the command. A replacement's
-// one-shot backfill must never run ahead of its Config, even with a full USB budget.
-/** @type {Promise<unknown> | undefined} */
-let queuedConfig;
-
 /**
- * Queues content for the display: `{ type: "config" | "state" | "measure" | "history" |
- * "panelData" | "panelRows" | "actionResult", ... }`. Dropped by Rust while no display is connected; Rust splits and paces
- * History.
- * @param {{ type: string, [key: string]: unknown }} message
+ * Rust acknowledges device_link_send after enqueueing the command. Preserve
+ * Config and row order across IPC, including palette changes in a retained
+ * stream. Other messages keep their independent pacing.
+ * @param {() => boolean} active
  */
-export function sendDeviceLink(message) {
-  const enqueue = () => invoke("device_link_send", { message });
-  if (message.type === "config") {
-    queuedConfig = enqueue();
-    return queuedConfig;
-  }
-  if (message.type === "panelRows" && queuedConfig) return queuedConfig.then(enqueue);
-  return enqueue();
+export function createDeviceLinkSender(active) {
+  let tail = Promise.resolve();
+  let pendingConfig;
+  const enqueue = (message) => invoke("device_link_send", { message });
+  return (message) => {
+    if (message.type !== "config" && message.type !== "panelRows") return enqueue(message);
+    const sent = tail.then(async () => {
+      if (!active()) return;
+      if (message.type === "config") pendingConfig = message;
+      if (pendingConfig) {
+        try {
+          await enqueue(pendingConfig);
+        } catch {
+          // Retry once even for a stopped source. Further failures leave the
+          // Config pending for the next row or a superseding layout.
+          if (!active()) return;
+          await enqueue(pendingConfig);
+        }
+        pendingConfig = undefined;
+      }
+      if (message.type === "panelRows" && active()) await enqueue(message);
+    });
+    tail = sent.catch(() => {});
+    return sent;
+  };
 }
 
 /**
