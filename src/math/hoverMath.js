@@ -3,7 +3,7 @@ import { LOUDNESS_HISTORY_LAYER_OPTIONS } from "../lib/panelControls.js";
 import { hzFromFrac } from "./spectrogramMath.js";
 import { inWindowRange, spectrogramTimeWindow } from "./spectrogramTimeline.js";
 import { STEREO_MAP_MODES } from "./stereoMapMath.js";
-import { nearestTimestampIndex } from "../lib/snapshotResolve.js";
+import { chartTimestampMs, nearestTimestampIndex } from "../lib/snapshotResolve.js";
 import { rowAt } from "../lib/historyRow.js";
 import { fileHistoryTimeAtFractionMs } from "./historyMath.js";
 import { formatClock } from "../hooks/useSessionTimer.js";
@@ -121,7 +121,7 @@ export function computeHistoryHoverPoint(
       sampleSec * 1000
     );
     if (!window) return null;
-    const targetMs = window.oldestMs + xFrac * (window.newestMs - window.oldestMs);
+    const targetMs = chartTimestampMs(window.oldestMs, window.newestMs, xFrac);
     if (targetMs < rowAt(histSourceList, 0).timestampMs) return null;
     hoverIndex = nearestTimestampIndex(histSourceList, targetMs);
     if (
@@ -262,7 +262,7 @@ export function computeSpectrogramHoverPoint(
 ) {
   if (!snaps || !snaps.length || !(newestMs > oldestMs)) return null;
 
-  const ts = oldestMs + xFrac * (newestMs - oldestMs);
+  const ts = chartTimestampMs(oldestMs, newestMs, xFrac);
   const { startIdx, endIdx } = inWindowRange(snaps, oldestMs, newestMs);
   if (endIdx < startIdx) return null;
   let hoverIndex = -1;
