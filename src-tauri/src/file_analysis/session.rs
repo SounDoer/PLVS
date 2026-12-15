@@ -1240,7 +1240,9 @@ mod tests {
         let mut chunker = FilePcmHistoryChunker::new(48_000, 2);
         let config = default_config();
         let mut rows = Vec::new();
+        let mut last_reading = None;
         let mut collect = |frame: AudioFramePayload| {
+          last_reading = Some((frame.peak_db[1], frame.sample_r_db));
           rows.extend(frame.loudness_hist_batch);
           Ok(())
         };
@@ -1254,6 +1256,11 @@ mod tests {
           collect(frame).unwrap();
         }
         assert!(pipeline.flush_file_batch(&config.requests).is_none());
+        let (peak, sample) = last_reading.unwrap();
+        assert!(
+          peak > -2.0 && sample > -2.0,
+          "{frames} frames, read {read}: {peak} / {sample}"
+        );
         assert_eq!(chunker.decoded_frames(), frames as u64);
         assert_eq!(
           rows.iter().map(|row| row.timestamp_ms).collect::<Vec<_>>(),

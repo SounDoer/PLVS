@@ -158,7 +158,10 @@ impl Rig {
 
   fn ask(&self, json: serde_json::Value) {
     let outgoing = serde_json::from_value(json).expect("an Outgoing message");
-    self.commands.send(Command::Send(outgoing)).unwrap();
+    self
+      .commands
+      .send(Command::Send(self.conn.unwrap_or_default(), outgoing))
+      .unwrap();
   }
 
   /// One round of the session, and what reached the display.
@@ -232,6 +235,23 @@ fn state(generation: u32) -> serde_json::Value {
     "type": "state", "generation": generation, "running": true, "elapsedMs": 0, "view": 0,
     "snapshotMs": null,
   })
+}
+
+#[test]
+fn stale_sender_cannot_replace_the_new_connections_state() {
+  let mut rig = Rig::connected(vec![]);
+  rig.ask(state(2));
+  rig.tick();
+  let stale = rig.conn.unwrap() + 1;
+  rig
+    .commands
+    .send(Command::Send(
+      stale,
+      serde_json::from_value(state(1)).unwrap(),
+    ))
+    .unwrap();
+  assert!(rig.tick().is_empty());
+  assert_eq!(rig.session.shown, Some(2));
 }
 
 fn measure() -> serde_json::Value {

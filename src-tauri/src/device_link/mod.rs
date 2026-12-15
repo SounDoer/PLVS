@@ -455,10 +455,10 @@ pub fn device_link_stop(app: AppHandle, state: State<'_, DeviceLinkState>) {
 /// Queues content for the display. Dropped silently when the link is not running or not
 /// connected; the frontend resends Config and State on every `connected` event.
 #[tauri::command]
-pub fn device_link_send(message: Outgoing, state: State<'_, DeviceLinkState>) {
+pub fn device_link_send(connection_id: u64, message: Outgoing, state: State<'_, DeviceLinkState>) {
   if let Ok(running) = state.running.lock() {
     if let Some(current) = running.as_ref() {
-      let _ = current.commands.send(Command::Send(message));
+      let _ = current.commands.send(Command::Send(connection_id, message));
     }
   }
 }

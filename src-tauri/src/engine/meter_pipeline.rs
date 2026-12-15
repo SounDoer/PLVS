@@ -186,6 +186,8 @@ pub struct MeterPipeline {
   /// shows `peak_db` without a hold, so a transient in a buffer that did not trigger a frame would
   /// otherwise never reach it. Sized once from `channels`; reset to zero on each emit.
   frame_peak_abs: Vec<f64>,
+  file_peaks_emitted: bool,
+  last_file_samples: Option<(f64, f64)>,
   rms_window: RmsWindow,
   t0: Instant,
   last_frame_emit: Instant,
@@ -270,6 +272,8 @@ impl MeterPipeline {
       sample_peak_max_l: f64::NEG_INFINITY,
       sample_peak_max_r: f64::NEG_INFINITY,
       frame_peak_abs: vec![0.0; channels.max(1) as usize],
+      file_peaks_emitted: false,
+      last_file_samples: None,
       rms_window: RmsWindow::new(sample_rate, channels, RMS_WINDOW_MS),
       t0: Instant::now(),
       last_frame_emit: Instant::now(),
@@ -352,6 +356,8 @@ impl MeterPipeline {
     self.sample_peak_max_l = f64::NEG_INFINITY;
     self.sample_peak_max_r = f64::NEG_INFINITY;
     self.frame_peak_abs.fill(0.0);
+    self.file_peaks_emitted = false;
+    self.last_file_samples = None;
     self.rms_window.reset();
     self.loudness.reset();
     self.shared_spectral_runtime.reset();
@@ -1114,6 +1120,15 @@ impl MeterPipeline {
     if sr.is_finite() {
       self.sample_peak_max_r = self.sample_peak_max_r.max(sr);
     }
+    // A checkpoint-only EOF flush must retain the previous frame's peaks.
+    // Start a fresh window only when the next real file samples arrive.
+    if self.is_file_mode() && !interleaved.is_empty() {
+      self.last_file_samples = Some((sl, sr));
+      if self.file_peaks_emitted {
+        self.frame_peak_abs.fill(0.0);
+        self.file_peaks_emitted = false;
+      }
+    }
     fold_sample_peak_abs_per_channel_interleaved(interleaved, &mut self.frame_peak_abs);
 
     // In file mode, pending_loudness_hist is never set (ticks go to the file timeline),
@@ -1166,7 +1181,13 @@ impl MeterPipeline {
       .copied()
       .map(linear_peak_to_db)
       .collect();
-    self.frame_peak_abs.fill(0.0);
+    let (sl, sr) = if self.is_file_mode() {
+      self.file_peaks_emitted = true;
+      self.last_file_samples.unwrap_or((sl, sr))
+    } else {
+      self.frame_peak_abs.fill(0.0);
+      (sl, sr)
+    };
     let rms_db = self.rms_window.db_per_channel();
 
     let dialogue_integrated = lb
@@ -3070,6 +3091,29 @@ mod tests {
       "mono peak {:?}",
       frame.peak_db
     );
+  }
+
+  #[test]
+  fn file_flush_preserves_the_last_window_and_a_real_silent_tail() {
+    let mut pipeline = MeterPipeline::new_for_file(48_000, 2);
+    let requests = AnalysisRequests::default();
+    for (ms, level) in [(10, 1.0), (20, 0.5), (30, 0.0)] {
+      if ms == 20 {
+        defer_next_frame(&mut pipeline);
+      }
+      pipeline.push_pcm_f32_with_requests_at_media_time(
+        &[level; 960],
+        &requests,
+        None,
+        false,
+        VadEngineKind::default(),
+        ms,
+      );
+    }
+    let frame = pipeline.flush_file_batch(&requests).unwrap();
+    assert!((frame.peak_db[0] - linear_peak_to_db(0.5)).abs() < 1e-6);
+    assert_eq!(frame.sample_l_db, f64::NEG_INFINITY);
+    assert_eq!(frame.sample_r_db, f64::NEG_INFINITY);
   }
 
   #[test]

@@ -69,7 +69,9 @@ unknown message types, so adding a field does not need a new protocol version.
 | 3   | body | map  | Type-specific body                                         |
 
 A receiver drops any message whose `conn` is not the current connection's, so nothing sent before
-a reconnect can act after it. An unavailable reading is CBOR `null`, shown as a dash. Readings
+a reconnect can act after it. The host also binds each IPC command to the connection that
+created it and checks that identity when draining the worker queue. Each generation advances
+its History cursor only after the previous batch reaches the queue. An unavailable reading is CBOR `null`, shown as a dash. Readings
 are float32 values, encoded in the shortest lossless width. Content carries the generation of the State it belongs to, and
 the display drops content of any other generation. PLVS therefore holds rows back until the State of
 their generation has gone out, and drops frames sent before it: the frontend's messages can overtake

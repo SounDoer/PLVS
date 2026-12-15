@@ -145,7 +145,7 @@ struct SentConfig {
 }
 
 pub enum Command {
-  Send(Outgoing),
+  Send(u64, Outgoing),
   ScreenPower {
     connection_id: u64,
     on: bool,
@@ -1483,8 +1483,12 @@ impl Session {
     let read = Instant::now();
     loop {
       match commands.try_recv() {
-        Ok(Command::Send(outgoing)) if !self.firmware_paused => self.send(outgoing)?,
-        Ok(Command::Send(_)) => {}
+        Ok(Command::Send(connection_id, outgoing))
+          if self.conn == Some(connection_id) && !self.firmware_paused =>
+        {
+          self.send(outgoing)?
+        }
+        Ok(Command::Send(..)) => {}
         Ok(Command::ScreenPower { connection_id, on }) => {
           if self.conn == Some(connection_id) && !self.firmware_paused {
             self.write(
@@ -1586,7 +1590,8 @@ fn wait(commands: &Receiver<Command>, duration: Duration) -> bool {
       Ok(Command::Firmware { result, .. }) => {
         let _ = result.send(Err("The Hardware Display is reconnecting.".into()));
       }
-      Ok(Command::Send(_) | Command::ScreenPower { .. } | Command::ResumeAfterFirmware { .. }) => {}
+      Ok(Command::Send(..) | Command::ScreenPower { .. } | Command::ResumeAfterFirmware { .. }) => {
+      }
       Ok(Command::Stop) | Err(RecvTimeoutError::Disconnected) => return false,
       Err(RecvTimeoutError::Timeout) => return true,
     }

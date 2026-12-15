@@ -1,11 +1,12 @@
 import { expect, it, vi } from "vitest";
 import { createDeviceLinkSender } from "./deviceLink.js";
+import { createHistoryDelivery } from "../deviceLink/deviceLinkContent.js";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 it("queues replacement rows only after Rust accepts Config, leaving action replies independent", async () => {
-  const sendDeviceLink = createDeviceLinkSender(() => true);
+  const sendDeviceLink = createDeviceLinkSender(41, () => true);
   let accept;
   const pending = new Promise((resolve) => {
     accept = resolve;
@@ -25,7 +26,7 @@ it("queues replacement rows only after Rust accepts Config, leaving action repli
 });
 
 it("keeps palette updates in order when consecutive Configs overlap", async () => {
-  const send = createDeviceLinkSender(() => true);
+  const send = createDeviceLinkSender(41, () => true);
   let accept;
   const pending = new Promise((resolve) => {
     accept = resolve;
@@ -49,7 +50,7 @@ it("keeps palette updates in order when consecutive Configs overlap", async () =
 });
 
 it("recovers on the next row after both Config attempts reject", async () => {
-  const send = createDeviceLinkSender(() => true);
+  const send = createDeviceLinkSender(41, () => true);
   invoke
     .mockReset()
     .mockRejectedValueOnce(Error("busy"))
@@ -69,7 +70,7 @@ it("recovers on the next row after both Config attempts reject", async () => {
 
 it("abandons pending rows when their connection ends", async () => {
   let active = true;
-  const send = createDeviceLinkSender(() => active);
+  const send = createDeviceLinkSender(41, () => active);
   invoke.mockReset().mockImplementation(async () => {
     active = false;
   });
@@ -78,7 +79,7 @@ it("abandons pending rows when their connection ends", async () => {
 });
 
 it("keeps Snapshot cursors and Stats behind Config and before the replacement backfill", async () => {
-  const send = createDeviceLinkSender(() => true);
+  const send = createDeviceLinkSender(41, () => true);
   const sent = [];
   invoke.mockReset().mockImplementation(async (_, { message }) => {
     if (message.type === "config") await Promise.resolve();
@@ -96,7 +97,7 @@ it("keeps Snapshot cursors and Stats behind Config and before the replacement ba
 it.each(["config", "state"])(
   "replays a failed %s before sending dependent history",
   async (type) => {
-    const send = createDeviceLinkSender(() => true);
+    const send = createDeviceLinkSender(41, () => true);
     invoke
       .mockReset()
       .mockRejectedValueOnce(Error("busy"))
@@ -118,7 +119,7 @@ it.each(["config", "state"])(
 it.each(["config", "state"])(
   "recovers a still display after repeated %s failures",
   async (type) => {
-    const send = createDeviceLinkSender(() => true);
+    const send = createDeviceLinkSender(41, () => true);
     invoke
       .mockReset()
       .mockRejectedValueOnce(Error("busy"))
@@ -139,7 +140,7 @@ it.each(["config", "state"])(
 );
 
 it("delivers the polar reset after a failed State before incremental samples", async () => {
-  const send = createDeviceLinkSender(() => true);
+  const send = createDeviceLinkSender(41, () => true);
   invoke
     .mockReset()
     .mockRejectedValueOnce(Error("busy"))
@@ -156,5 +157,57 @@ it("delivers the polar reset after a failed State before incremental samples", a
     "state",
     true,
     false,
+  ]);
+});
+
+it("retains the connection identity through IPC and retries a failed history prefix before its suffix", async () => {
+  const deliver = createHistoryDelivery();
+  const sender = createDeviceLinkSender(41, () => true);
+  const history = { length: 2, valueAt: (i) => i };
+  let reject;
+  const blocked = new Promise((_, fail) => {
+    reject = fail;
+  });
+  invoke.mockReset().mockReturnValueOnce(blocked).mockResolvedValue(undefined);
+  const prefix = deliver.send(1, history, sender);
+  history.length = 4;
+  await deliver.send(1, history, sender);
+  reject(Error("busy"));
+  await prefix;
+  await deliver.send(1, history, sender);
+  await deliver.send(1, history, sender);
+  expect(
+    invoke.mock.calls.map(([, { connectionId, message }]) => [
+      connectionId,
+      message.start,
+      message.momentary,
+    ])
+  ).toEqual([
+    [41, 0, [0, 1]],
+    [41, 0, [0, 1, 2, 3]],
+  ]);
+});
+
+it("isolates an unacknowledged history generation from its replacement", async () => {
+  const delivery = createHistoryDelivery();
+  const history = { length: 2, valueAt: (i) => i };
+  let release;
+  const old = delivery.send(
+    1,
+    history,
+    () =>
+      new Promise((resolve) => {
+        release = resolve;
+      })
+  );
+  const sent = vi.fn().mockResolvedValue(undefined);
+  await delivery.send(2, history, sent);
+  release();
+  await old;
+  history.length++;
+  await delivery.send(2, history, sent);
+  expect(sent.mock.calls.map(([m]) => [m.generation, m.start])).toEqual([
+    [2, 0],
+    [2, 2],
   ]);
 });

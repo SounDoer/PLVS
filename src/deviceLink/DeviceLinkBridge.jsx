@@ -54,7 +54,7 @@ import {
 import { useSourceActions } from "../runtime/SourceActionsContext.jsx";
 import {
   buildDeviceConfig,
-  buildDeviceHistory,
+  createHistoryDelivery,
   buildDeviceMeasure,
   buildDeviceState,
   buildDeviceStatsViewport,
@@ -219,7 +219,7 @@ export function DeviceLinkBridge() {
   const lastMeasureAtRef = useRef(0);
   const generationRef = useRef({ key: null, value: 1 });
   // Loudness history sent so far: of which generation, up to which row.
-  const historySentRef = useRef({ generation: 0, next: 0 });
+  const historySentRef = useRef(createHistoryDelivery());
   // Panels in the layout last sent, and when heavy panels last sent a frame.
   const layoutPanelsRef = useRef([]);
   /** @type {import("react").MutableRefObject<Map<number, { key: string, polarLayout: number }>>} */
@@ -386,9 +386,6 @@ export function DeviceLinkBridge() {
     const sender = senderRef.current;
     void sender?.(message).catch(() => {
       if (sender !== senderRef.current || !live()) return;
-      if (message.type === "history" && historySentRef.current.generation === message.generation) {
-        historySentRef.current.next = Math.min(historySentRef.current.next, message.start);
-      }
       if (message.polarEpoch != null) {
         polarStatesRef.current.reject(message.panel, message.polarEpoch);
       }
@@ -682,18 +679,8 @@ export function DeviceLinkBridge() {
   const sendHistory = () => {
     if (!live()) return;
     const now = latest.current;
-    const sent = historySentRef.current;
-    if (sent.generation !== now.generation) {
-      historySentRef.current = { generation: now.generation, next: 0 };
-    }
-    const next = buildDeviceHistory({
-      generation: now.generation,
-      history: now.histSourceList,
-      fromSequence: historySentRef.current.next,
-    });
-    if (!next) return;
-    historySentRef.current.next = next.nextSequence;
-    send(next.message);
+    const sender = senderRef.current;
+    if (sender) void historySentRef.current.send(now.generation, now.histSourceList, sender);
   };
 
   // Live advances Playback Max. Snapshot reads the same frozen prefix as the desktop.
@@ -939,7 +926,10 @@ export function DeviceLinkBridge() {
         if (activeConnectionRef.current === event.connectionId && connectedRef.current) return;
         activeConnectionRef.current = event.connectionId;
         connectedRef.current = true;
-        const sender = createDeviceLinkSender(() => live() && senderRef.current === sender);
+        const sender = createDeviceLinkSender(
+          event.connectionId,
+          () => live() && senderRef.current === sender
+        );
         senderRef.current = sender;
         connectedDisplayRef.current = event.hello.deviceId;
         fastP4LinkRef.current =
@@ -958,7 +948,7 @@ export function DeviceLinkBridge() {
         };
         // Reset wire cursors before the first replay. Keep panel-owned extrema and
         // correlation across reconnects. Identity and generation changes reset them.
-        historySentRef.current = { generation: 0, next: 0 };
+        historySentRef.current = createHistoryDelivery();
         spectrogramStreamsRef.current = createSpectrogramStreams();
         waveformStreamsRef.current = createWaveformStreams();
         restartStereoMapDelivery(stereoMapHoldsRef.current);

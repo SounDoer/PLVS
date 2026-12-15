@@ -74,14 +74,15 @@ export function stopDeviceLink() {
  * Rust acknowledges device_link_send after enqueueing the command. Preserve
  * Config and row order across IPC, including palette changes in a retained
  * stream. Other messages keep their independent pacing.
+ * @param {number} connectionId
  * @param {() => boolean} active
  */
-export function createDeviceLinkSender(active) {
+export function createDeviceLinkSender(connectionId, active) {
   let tail = Promise.resolve();
   let pendingConfig;
   let pendingState;
   let stateReady;
-  const enqueue = (message) => invoke("device_link_send", { message });
+  const enqueue = (message) => invoke("device_link_send", { connectionId, message });
   const enqueueLayout = async (message) => {
     try {
       await enqueue(message);

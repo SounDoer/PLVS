@@ -604,6 +604,32 @@ export function buildDeviceMeasure({
 }
 
 /**
+ * Allow only one outstanding batch per generation. A rejected prefix must be
+ * rebuilt before any suffix can reach the display. A reconnect gets a new cursor.
+ */
+export function createHistoryDelivery() {
+  let cursor = { generation: 0, next: 0, busy: false };
+  return {
+    async send(generation, history, enqueue) {
+      if (cursor.generation !== generation) cursor = { generation, next: 0, busy: false };
+      const current = cursor;
+      if (current.busy) return;
+      const batch = buildDeviceHistory({ generation, history, fromSequence: current.next });
+      if (!batch) return;
+      current.busy = true;
+      try {
+        await enqueue(batch.message);
+        current.next = batch.nextSequence;
+      } catch {
+        // The next refresh retries from the last acknowledgement, bounded by retention.
+      } finally {
+        current.busy = false;
+      }
+    },
+  };
+}
+
+/**
  * Loudness history rows not yet sent, as one `history` message, or null when there are none.
  * Rows are numbered by the history's lifetime sequence (`retainedStartSequence`), which keeps
  * counting as old rows expire, so the display anchors its drawing to rows.
