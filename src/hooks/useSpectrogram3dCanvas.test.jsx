@@ -6,10 +6,15 @@ import { standIn } from "../testing/standIn.js";
 
 import { pointCountFor, ridgeCountFor, useSpectrogram3dCanvas } from "./useSpectrogram3dCanvas.js";
 
+import { createSurfaceRenderer } from "./spectrogram3dGlRenderer.js";
+
+vi.mock("./spectrogram3dGlRenderer.js", () => ({ createSurfaceRenderer: vi.fn() }));
+
 const THEME_COLORS = {};
 
-function Harness({ sourceVersion = 0, enabled = true, canvasSize = null }) {
+function Harness({ sourceVersion = 0, enabled = true, canvasSize = null, mode = "lines" }) {
   const canvasRef = useRef(null);
+  const glCanvasRef = useRef(null);
   const projectionRef = useRef(null);
   const snaps = useMemo(
     () => ({ length: 0, version: sourceVersion, rowAt: () => undefined }),
@@ -37,15 +42,20 @@ function Harness({ sourceVersion = 0, enabled = true, canvasSize = null }) {
     heightGain: 1,
     colorize: true,
     floor: false,
-    mode: "lines",
+    mode,
     themeColors: THEME_COLORS,
     sourceVersion,
     canvasSize,
     enabled,
-    glCanvasRef: undefined,
+    glCanvasRef,
   });
 
-  return <canvas ref={canvasRef} width={2} height={1} />;
+  return (
+    <>
+      {mode === "surface" && <canvas ref={glCanvasRef} />}
+      <canvas ref={canvasRef} width={2} height={1} />
+    </>
+  );
 }
 
 describe("useSpectrogram3dCanvas scheduling", () => {
@@ -92,6 +102,40 @@ describe("useSpectrogram3dCanvas scheduling", () => {
     rerender(<Harness canvasSize={size} />);
     callbacks.shift()();
     expect(ctx.clearRect).toHaveBeenCalledTimes(2);
+  });
+
+  it("repaints a replacement Surface when the intervening Lines frame is cancelled", () => {
+    const pixel = { data: new Uint8ClampedArray(4) };
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(
+      standIn({
+        clearRect: vi.fn(),
+        setTransform: vi.fn(),
+        save: vi.fn(),
+        restore: vi.fn(),
+        fillRect: vi.fn(),
+        createImageData: () => pixel,
+        getImageData: () => pixel,
+      })
+    );
+    const renderer = () => ({
+      state: /** @type {const} */ ("ok"),
+      resize: vi.fn(),
+      draw: vi.fn(),
+      dispose: vi.fn(),
+    });
+    const first = renderer();
+    const second = renderer();
+    vi.mocked(createSurfaceRenderer).mockReturnValueOnce(first).mockReturnValueOnce(second);
+    const { rerender, unmount } = render(<Harness mode="surface" />);
+    callbacks.shift()();
+    expect(first.draw).toHaveBeenCalledOnce();
+    rerender(<Harness mode="lines" />);
+    rerender(<Harness mode="surface" />);
+    callbacks.at(-1)();
+    expect(second.draw).toHaveBeenCalledOnce();
+    expect(first.dispose).toHaveBeenCalledOnce();
+    unmount();
+    expect(second.dispose).toHaveBeenCalledOnce();
   });
 
   it("does not schedule while inactive and schedules once when activated", () => {

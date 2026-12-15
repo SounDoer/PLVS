@@ -566,15 +566,15 @@ export function useSpectrogram3dCanvas({
     themeColors,
   ]);
 
-  // The GL context outlives every repaint, so it has to be released on unmount rather than on the
-  // next draw -- there is no next draw.
+  // Surface owns a separate canvas. Leaving it must retire the current
+  // renderer even when the next mode's scheduled paint never runs.
   useEffect(() => {
-    const held = rendererRef.current;
+    if (mode !== "surface") return;
     return () => {
-      held.renderer?.dispose();
-      if (rendererRef.current === held) rendererRef.current = { canvas: null, renderer: null };
+      rendererRef.current.renderer?.dispose();
+      rendererRef.current = { canvas: null, renderer: null };
     };
-  }, []);
+  }, [mode]);
 
   useEffect(() => {
     if (!enabled) {
@@ -627,6 +627,7 @@ export function useSpectrogram3dCanvas({
         last.selectionXFrac === p.selectionXFrac &&
         last.floor === p.floor &&
         last.mode === p.mode &&
+        (p.mode !== "surface" || rendererRef.current.canvas === glCanvasRef?.current) &&
         last.themeColors === p.themeColors
       ) {
         recordPanelCpuEvent("spectrogram3d", "signatureSkip");
