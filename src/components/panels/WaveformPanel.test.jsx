@@ -1014,3 +1014,86 @@ describe("WaveformPanel", () => {
     expect(screen.getByText("0.0 dBFS")).toBeTruthy();
   });
 });
+
+const createRenderer = vi.hoisted(() => vi.fn());
+vi.mock("./waveformWebGL.js", () => ({ createWaveformWebGL: createRenderer }));
+
+describe("shared Waveform surface", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubEnv("VITE_WAVEFORM_WEBGL", "1");
+    vi.stubGlobal("WebGL2RenderingContext", class {});
+    vi.stubGlobal("devicePixelRatio", 1);
+    vi.spyOn(HTMLCanvasElement.prototype, "clientWidth", "get").mockReturnValue(123);
+    vi.spyOn(HTMLCanvasElement.prototype, "clientHeight", "get").mockReturnValue(47);
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    vi.spyOn(HTMLDivElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+      if (this.hasAttribute("data-waveform-lane")) {
+        const rows = [...this.parentElement.querySelectorAll("[data-waveform-lane]")];
+        const h = 47 / rows.length;
+        return new DOMRect(0, rows.indexOf(this) * h, 123, h);
+      }
+      return new DOMRect(0, 0, 123, 47);
+    });
+    createRenderer.mockReset();
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+  });
+
+  it("snaps shared edges, restores frozen data and cancels queued work on unmount", () => {
+    const draw = vi.fn(() => true),
+      dispose = vi.fn();
+    createRenderer.mockImplementation(() => ({ draw, dispose }));
+    const { container, unmount, rerender } = renderPanel({ channelCount: 3 });
+    act(() => vi.advanceTimersToNextFrame());
+    const canvas = container.querySelector("canvas");
+    expect(container.querySelectorAll("canvas")).toHaveLength(1);
+    expect(draw).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.objectContaining({ timePixels: 123 })]),
+      new Float32Array([16, 47 / 3, 0, 15, 47 / 3, 16, 16, 47 / 3, 31]),
+      expect.objectContaining({ timeCss: 123 })
+    );
+    const loss = new Event("webglcontextlost", { cancelable: true });
+    fireEvent(canvas, loss);
+    expect(loss.defaultPrevented).toBe(true);
+    expect(container.querySelectorAll("[data-waveform-lane] canvas")).toHaveLength(3);
+    rerender(waveformPanelTree({ channelCount: 2 }));
+    draw.mockClear();
+    fireEvent(canvas, new Event("webglcontextrestored"));
+    act(() => vi.advanceTimersToNextFrame());
+    expect(createRenderer).toHaveBeenCalledTimes(2);
+    expect(container.querySelectorAll("canvas")).toHaveLength(1);
+    expect(draw).toHaveBeenCalledWith(
+      expect.any(Array),
+      new Float32Array([24, 23.5, 0, 23, 23.5, 24]),
+      expect.any(Object)
+    );
+    rerender(waveformPanelTree({ channelCount: 3 }));
+    unmount();
+    draw.mockClear();
+    act(() => vi.advanceTimersToNextFrame());
+    expect(draw).not.toHaveBeenCalled();
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+
+  it("disposes a rejected renderer and continues with the matching Canvas projection", () => {
+    const dispose = vi.fn();
+    const draw = vi.fn(() => false);
+    createRenderer.mockReturnValue({ draw, dispose, glLost: () => false });
+    const { container } = renderPanel({ channelCount: 2 });
+    act(() => vi.advanceTimersToNextFrame());
+    expect(draw).toHaveBeenCalledOnce();
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(container.querySelectorAll("[data-waveform-lane] canvas")).toHaveLength(2);
+    expect(sliceWaveformSubHistoryMock).toHaveBeenLastCalledWith([], 0, 0, 2, 123);
+  });
+
+  it("falls back to lane canvases when WebGL cannot start", () => {
+    createRenderer.mockReturnValue(null);
+    const { container } = renderPanel({ channelCount: 2 });
+    expect(container.querySelectorAll("[data-waveform-lane] canvas")).toHaveLength(2);
+    expect(container.querySelectorAll("canvas")).toHaveLength(2);
+  });
+});

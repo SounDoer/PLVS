@@ -1,3 +1,4 @@
+import { WaveformSurface } from "./WaveformSurface.jsx";
 import { waveformColorScale } from "./waveformColorScale.js";
 import { ChartHoverHud } from "./ChartHoverHud.jsx";
 import { panelOrientation, orientationSvgTransform } from "../../math/panelOrientation.js";
@@ -514,6 +515,55 @@ function WaveformPanelContent({
   const [chartDragging, setChartDragging] = useState(null);
   const { isCtrlHover, notePointerMove, notePointerLeave } = useCtrlHoverState();
 
+  const [backend, setBackend] = useState(() =>
+    import.meta.env.VITE_WAVEFORM_WEBGL !== "1" || typeof WebGL2RenderingContext === "undefined"
+      ? "canvas"
+      : "webgl"
+  );
+  const selected = selectedOffset >= 0;
+  const lanes = useMemo(
+    () =>
+      Array.from({ length: effectiveChannels }, (_, ch) => ({
+        orientation,
+        mins: mins[ch],
+        maxes: maxes[ch],
+        bucketCount,
+        fracPhase,
+        firstBucket,
+        lastBucket,
+        gaps: gaps ?? null,
+        selected,
+        frequencyColor: controls.waveformFrequencyColor,
+        lowMidSplitHz: controls.waveformLowMidSplitHz,
+        midHighSplitHz: controls.waveformMidHighSplitHz,
+        dominantFrequencyHz: spectralMetrics.dominantFrequencyHz[ch],
+        spectralCentroidHz: spectralMetrics.spectralCentroidHz[ch],
+        tonality: spectralMetrics.tonality[ch],
+        centroid: controls.waveformCentroid,
+        themeColors,
+        timePixels: canvasW,
+      })),
+    [
+      effectiveChannels,
+      orientation,
+      mins,
+      maxes,
+      bucketCount,
+      fracPhase,
+      firstBucket,
+      lastBucket,
+      gaps,
+      selected,
+      controls.waveformFrequencyColor,
+      controls.waveformLowMidSplitHz,
+      controls.waveformMidHighSplitHz,
+      controls.waveformCentroid,
+      spectralMetrics,
+      themeColors,
+      canvasW,
+    ]
+  );
+
   return (
     <div
       data-chart-hud-boundary
@@ -551,7 +601,7 @@ function WaveformPanelContent({
         style={{ marginLeft: vertical && showAxes ? WAVEFORM_CHART_LEFT : undefined }}
       >
         {showAxes && <ChannelLabelProbes names={labels} probesRef={labelProbesRef} />}
-        {Array.from({ length: effectiveChannels }, (_, ch) => (
+        {lanes.map((lane, ch) => (
           <WaveformLane
             key={ch}
             orientation={orientation}
@@ -559,26 +609,21 @@ function WaveformPanelContent({
             reserveLabelRail={reserveLabelRail}
             labelVisible={visibleLabels?.[ch] !== false}
             label={labels[ch] ?? `Ch${ch + 1}`}
-            mins={mins[ch]}
-            maxes={maxes[ch]}
-            bucketCount={bucketCount}
-            fracPhase={fracPhase}
-            firstBucket={firstBucket}
-            lastBucket={lastBucket}
-            gaps={gaps ?? null}
-            selected={selectedOffset >= 0}
-            frequencyColor={controls.waveformFrequencyColor}
-            lowMidSplitHz={controls.waveformLowMidSplitHz}
-            midHighSplitHz={controls.waveformMidHighSplitHz}
-            dominantFrequencyHz={spectralMetrics.dominantFrequencyHz[ch]}
-            spectralCentroidHz={spectralMetrics.spectralCentroidHz[ch]}
-            tonality={spectralMetrics.tonality[ch]}
-            centroid={controls.waveformCentroid}
-            themeColors={themeColors}
-            timePixels={canvasW}
-            onBackingWidth={setCanvasW}
-          />
+          >
+            {backend !== "webgl" && <LaneCanvas {...lane} onBackingWidth={setCanvasW} />}
+          </WaveformLane>
         ))}
+        {backend !== "canvas" && (
+          <div className="pointer-events-none absolute inset-0" style={plotInsets}>
+            <WaveformSurface
+              lanes={lanes}
+              onBackingWidth={setCanvasW}
+              onBackend={setBackend}
+              lost={backend === "lost"}
+              maxRatio={WAVEFORM_MAX_DEVICE_PIXEL_RATIO}
+            />
+          </div>
+        )}
 
         <div className="pointer-events-none absolute inset-0" style={plotInsets}>
           <TimelineLatestEdgeHint
@@ -722,6 +767,47 @@ function WaveformLane({
   reserveLabelRail,
   labelVisible,
   label,
+  children,
+}) {
+  const vertical = panelOrientation(orientation).vertical;
+  return (
+    <div
+      data-waveform-lane
+      className={cn(
+        "relative flex min-h-0 min-w-0 flex-1 items-stretch",
+        reserveLabelRail && "gap-[var(--ui-chart-axis-gap)]",
+        vertical && "flex-col-reverse"
+      )}
+    >
+      {showLabels && (
+        <div
+          data-waveform-label-rail
+          className={cn(
+            vertical ? "h-[var(--ui-chart-x-axis-row-h)]" : W_LOUDNESS_Y_AXIS,
+            "flex min-w-0 shrink-0 items-center",
+            !vertical && "max-w-[calc(100%-var(--ui-chart-axis-gap)-1px)]",
+            // Keep the rail measurable so it can return after resizing.
+            !reserveLabelRail && "invisible absolute",
+            !reserveLabelRail && vertical && "inset-x-0 bottom-0"
+          )}
+        >
+          {labelVisible && (
+            <ChannelLabel
+              data-waveform-channel-label
+              text={label}
+              rail={!vertical}
+              className={vertical ? "text-center" : undefined}
+            />
+          )}
+        </div>
+      )}
+      <div className="relative min-h-0 min-w-0 flex-1">{children}</div>
+    </div>
+  );
+}
+
+function LaneCanvas({
+  orientation,
   mins,
   maxes,
   bucketCount,
@@ -834,40 +920,5 @@ function WaveformLane({
 
   useEffect(() => () => frames.cancel(paint), [frames, paint]);
 
-  return (
-    <div
-      data-waveform-lane
-      className={cn(
-        "relative flex min-h-0 min-w-0 flex-1 items-stretch",
-        reserveLabelRail && "gap-[var(--ui-chart-axis-gap)]",
-        vertical && "flex-col-reverse"
-      )}
-    >
-      {showLabels && (
-        <div
-          data-waveform-label-rail
-          className={cn(
-            vertical ? "h-[var(--ui-chart-x-axis-row-h)]" : W_LOUDNESS_Y_AXIS,
-            "flex min-w-0 shrink-0 items-center",
-            !vertical && "max-w-[calc(100%-var(--ui-chart-axis-gap)-1px)]",
-            // Keep the rail measurable so it can return after resizing.
-            !reserveLabelRail && "invisible absolute",
-            !reserveLabelRail && vertical && "inset-x-0 bottom-0"
-          )}
-        >
-          {labelVisible && (
-            <ChannelLabel
-              data-waveform-channel-label
-              text={label}
-              rail={!vertical}
-              className={vertical ? "text-center" : undefined}
-            />
-          )}
-        </div>
-      )}
-      <div className="relative min-h-0 min-w-0 flex-1">
-        <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
-      </div>
-    </div>
-  );
+  return <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />;
 }

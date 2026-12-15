@@ -761,11 +761,19 @@ Rules:
 - Backing stores re-measure when the box changes **and** when DPR changes with the box
   unchanged (`watchDevicePixelRatio`), for example after the window is dragged to a monitor with a
   different scale.
-- Waveform buckets are one per backing column, so the bucket count is the lane canvas's reported
-  backing width, never a width measured separately. Waveform uses `useCanvasSizeObserver`
+- Waveform buckets follow the painting canvas's measured backing extent along the time axis,
+  one bucket per column. Waveform uses `useCanvasSizeObserver`
   directly so it can apply the measured size together with the matching projection. Resizing
   clears the bitmap. On rotation, repaint during layout before the browser presents the new
   axes. Ordinary updates still use the workbench frame scheduler.
+  By default each lane uses Canvas 2D. Building with `VITE_WAVEFORM_WEBGL=1` enables a shared
+  WebGL2 surface per Waveform panel for native comparisons. Both paths use the same projected
+  data, orientation, frequency palette, stroke widths and gap markers. A single instanced draw
+  uses the measured lane boundaries to keep labels and traces aligned. The retained drawing
+  buffer keeps frozen views visible without a continuous repaint loop. A lost context switches
+  to lane canvases while the hidden WebGL canvas waits for restoration. An unavailable renderer
+  leaves the panel on Canvas 2D until remount. Compare the two builds using the same file and
+  viewport, then check live frame pacing and process costs separately.
   For packed PCM blocks, each mounted Waveform
   retains one projection. Whole interior columns on the same time grid reuse their extrema and
   gaps while the underlying batches remain retained. Recompute partial edges and newly visible

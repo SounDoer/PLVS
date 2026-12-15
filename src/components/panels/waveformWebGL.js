@@ -188,5 +188,5 @@ export function createWaveformWebGL(canvas) {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
     return true;
   }
-  return { draw, dispose };
+  return { draw, dispose, glLost: () => gl.isContextLost() };
 }
