@@ -61,6 +61,7 @@ function freezeSnapshot(intake, liveAudioFallback) {
 
 function releaseSnapshot(snapshot) {
   for (const view of [
+    snapshot.playback,
     snapshot.loudness,
     snapshot.audio,
     snapshot.corr,
@@ -157,6 +158,22 @@ export function useSnapshot({
     ]
   );
 
+  // A meter frame can precede the first loudness tick or outlive a delayed
+  // tick. Keep the independent meter channels without inventing scalar totals.
+  const meterIndex = snapSource?.playback
+    ? atOrBeforeTimestampIndex(snapSource.playback, resolved.targetTimestampMs)
+    : -1;
+  const displayAudio = useMemo(() => {
+    if (
+      resolved.snapIdx >= 0 ||
+      meterIndex < 0 ||
+      resolved.targetTimestampMs - historyTimestampAt(snapSource.playback, meterIndex) >
+        sampleSec * 1000
+    )
+      return resolved.displayAudio;
+    return { ...resolved.displayAudio, ...rowAt(snapSource.playback, meterIndex) };
+  }, [resolved, snapSource, meterIndex, sampleSec]);
+
   const playback = useMemo(
     () =>
       snapSource &&
@@ -168,18 +185,18 @@ export function useSnapshot({
   );
   const snapshotPlaybackMax = useMemo(() => {
     if (!playback) return null;
-    const through =
-      resolved.snapIdx < 0
+    const through = snapSource.playback
+      ? resolved.snapIdx < 0 && displayAudio === resolved.displayAudio
         ? -1
-        : atOrBeforeTimestampIndex(
-            snapSource.playback ?? histSourceList,
-            resolved.targetTimestampMs
-          );
+        : meterIndex
+      : resolved.snapIdx < 0
+        ? -1
+        : atOrBeforeTimestampIndex(histSourceList, resolved.targetTimestampMs);
     const values = new Map();
     return (mode) => {
       if (!values.has(mode)) {
         const value = playback(mode, through);
-        const levels = mode === "rms" ? resolved.displayAudio.rmsDb : resolved.displayAudio.peakDb;
+        const levels = mode === "rms" ? displayAudio.rmsDb : displayAudio.peakDb;
         values.set(
           mode,
           Array.isArray(value) ? (levels ?? []).map((_, i) => value[i] ?? -Infinity) : value
@@ -193,7 +210,9 @@ export function useSnapshot({
     histSourceList,
     resolved.snapIdx,
     resolved.targetTimestampMs,
+    displayAudio,
     resolved.displayAudio,
+    meterIndex,
   ]);
 
   // Per-request-key snapshot resolution: each Spectrum/Spectrogram/Vectorscope panel derives its
@@ -466,7 +485,7 @@ export function useSnapshot({
     frequencyMarkerIndex: snapSource
       ? snapSource.frequencyMarkerIndex
       : (intake.getSparseFrequencyChannelMarkers?.() ?? null),
-    displayAudio: resolved.displayAudio,
+    displayAudio,
     snapshotPlaybackMax,
     hasHistoryData: resolved.hasHistoryData,
     correlation: resolved.correlation,

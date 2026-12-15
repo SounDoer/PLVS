@@ -152,11 +152,12 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
     [fileHistory, historyData]
   );
   const selectMediaSnapshot = (fraction) => {
-    const timeSec =
-      fileTimeRange.startSec + fraction * (fileTimeRange.endSec - fileTimeRange.startSec);
+    const start = fileTimeRange.startSec * 1000;
+    const end = fileTimeRange.endSec * 1000;
+    const timeMs = start + fraction * (end - start);
     const latest =
       latestHistoryTimestampMs(fileHistory) ?? (fileHistory.length - 1) * HIST_SAMPLE_SEC * 1000;
-    historyData.selectSnapshot(Math.max(0, latest / 1000 - timeSec));
+    historyData.selectSnapshot(Math.max(0, (latest - timeMs) / 1000));
   };
   // Follow the same interval used by each plot. Waveform can extend beyond
   // the last scalar row. Keep the legacy nonnegative offset for CLI readers.

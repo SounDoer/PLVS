@@ -294,6 +294,14 @@ describe("AnalysisSessionProvider", () => {
     frame(10);
     expect(holds.read("spectrum", fallback)).toBeNull();
     expect(holds.read("spectrum", spectrumKey()).primary).toBeNull();
+    const wide = spectrumKey();
+    holds.ingest({ [wide]: { smoothDb: [-7] } });
+    act(() => seen.runtime.switchSource("file"));
+    frame(2);
+    expect(holds.read("spectrum", wide).primary[0]).toBe(-7);
+    act(() => seen.runtime.switchSource("live"));
+    frame(10);
+    expect(holds.read("spectrum", wide).primary[0]).toBe(-7);
     expect(spectrumChannels()).toEqual([{ type: "pair", x: 4, y: 5 }]);
     expect(stored()).toEqual({ type: "pair", x: 4, y: 5 });
     expect(workspaceStore.read().panelControlsById.spectrum.spectrumChannel).toEqual({

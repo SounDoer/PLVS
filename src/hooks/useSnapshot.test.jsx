@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { useSnapshot } from "./useSnapshot.js";
 import { FrameIntake } from "../lib/FrameIntake.js";
@@ -1277,4 +1277,22 @@ it("reconstructs File Playback Max from the selected prefix on backward seeks", 
   expect(result.current.snapshotPlaybackMax("peak")).toEqual([0]);
   rerender(0.1);
   expect(result.current.snapshotPlaybackMax("peak")[0]).toBeCloseTo(-18.06, 2);
+});
+
+it("resolves meter coverage before any scalar tick and releases retired playback storage", () => {
+  const intake = new FrameIntake({ live: true });
+  intake.pushFrame({ timestampMs: 20, peakDb: [-12] }, 5);
+  intake.pushFrame({ timestampMs: 40, peakDb: [-22] }, 5);
+  const freeze = vi.spyOn(intake, "snapshotPlaybackHistory");
+  const { result, rerender } = renderHook(
+    (selectedOffset) =>
+      useSnapshot({ selectedOffset, sampleSec: 0.1, requestedTimestampMs: 42, intake, audio: {} }),
+    { initialProps: 0 }
+  );
+  expect(result.current.displayAudio.peakDb).toEqual([-22]);
+  expect(result.current.snapshotPlaybackMax("peak")).toEqual([-12]);
+  const retained = freeze.mock.results[0].value;
+  expect(retained.length).toBe(2);
+  rerender(-1);
+  expect(retained.length).toBe(0);
 });

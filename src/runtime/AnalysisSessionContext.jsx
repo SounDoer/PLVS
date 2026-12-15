@@ -81,7 +81,7 @@ export function AnalysisSessionProvider({ children }) {
     liveClearTarget,
     deferLiveClear,
   } = useMeterRuntime();
-  const { setSelectedOffset, raiseNotice } = useMeterDisplayState();
+  const { selectedOffset, setSelectedOffset, raiseNotice } = useMeterDisplayState();
   const { channelCount, autoChannelRoles, hasCustomLayout } = useDisplayChannels();
   const {
     selectedSource,
@@ -226,14 +226,37 @@ export function AnalysisSessionProvider({ children }) {
       ),
     [effectiveWorkspace, channelCount, docked, effectiveDockPanelInstances]
   );
+  const liveTopologyRef = useRef(null);
+  const displayingLive = sourceMode === "live" && selectedOffset < 0;
   useLayoutEffect(() => {
-    const { peaks, levels } = livePanelSubscriptions(effectiveWorkspace, derivedAnalysisRequests);
+    // File and the empty display during source switches have their own channel
+    // choices. Still honor edits and closes against the last Live topology.
+    if (displayingLive && channelCount > 0) liveTopologyRef.current = channelTopology;
+    const topology = liveTopologyRef.current;
+    const liveWorkspace =
+      topology && topology !== channelTopology
+        ? effectiveWorkspaceState(workspaceState, topology)
+        : effectiveWorkspace;
+    const liveRequests =
+      liveWorkspace === effectiveWorkspace
+        ? derivedAnalysisRequests
+        : deriveAnalysisRequests(liveWorkspace, { channelCount: topology.channelCount });
+    const { peaks, levels } = livePanelSubscriptions(liveWorkspace, liveRequests);
     liveIntakeRef.current?.livePanelPeaks?.reconcile(peaks);
     liveIntakeRef.current?.peakRuntime?.reconcile(levels, measurementResetEpoch);
     liveIntakeRef.current?.liveSpectrumHolds?.reconcile(
-      spectrumHoldSubscriptions(effectiveWorkspace, derivedAnalysisRequests.spectrumRequests)
+      spectrumHoldSubscriptions(liveWorkspace, liveRequests.spectrumRequests)
     );
-  }, [liveIntakeRef, effectiveWorkspace, derivedAnalysisRequests, measurementResetEpoch]);
+  }, [
+    liveIntakeRef,
+    effectiveWorkspace,
+    derivedAnalysisRequests,
+    measurementResetEpoch,
+    channelCount,
+    displayingLive,
+    channelTopology,
+    workspaceState,
+  ]);
   const analysisRequests = useMemo(
     () => deriveBackendAnalysisRequests(derivedAnalysisRequests),
     [derivedAnalysisRequests]

@@ -183,6 +183,10 @@ describe("usePanelHistoryData", () => {
       };
       act(() => result.current.onHistoryPointerDown(event));
       expect(selectSnapshot).toHaveBeenLastCalledWith(2.25);
+      if (orientation === "right-to-left") {
+        act(() => result.current.onHistoryPointerMove({ ...event, clientX: 700 }));
+        expect(selectSnapshot).toHaveBeenLastCalledWith(0.9);
+      }
       act(() =>
         result.current.onHistoryPointerMove({ ...event, clientX: oldestX, clientY: oldestY })
       );
