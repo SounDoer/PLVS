@@ -1108,6 +1108,41 @@ fn a_new_generation_and_a_new_epoch_drop_the_rows_they_replace() {
 }
 
 #[test]
+fn config_replaces_row_formats_before_the_next_live_update() {
+  let mut rig = Rig::connected(vec![]);
+  rig.session.budget.bytes_per_sec = 1.0;
+  rig.session.budget.left = 0.0;
+  let mut layout = config(1, "Rows");
+  layout["panels"] = serde_json::json!([
+    {"id": 1, "module": "spectrogram"},
+    {"id": 2, "module": "spectrogram"}
+  ]);
+  rig.ask(layout.clone());
+  rig.ask(state(1));
+  rig.ask(rows(1, 1, 1, &[4], false));
+  rig.ask(rows(1, 1, 1, &[3], true));
+  rig.ask(rows(1, 2, 2, &[6], true));
+  rig.tick();
+  assert_eq!(rig.session.backfill.len(), 2);
+  layout["revision"] = 2.into();
+  layout["panels"][0]["module"] = "waveform".into();
+  layout["rowBoundary"] = serde_json::json!({"firstNew": 3, "retained": [2]});
+  rig.ask(layout);
+  rig.tick();
+  assert!(rig.session.history.is_empty());
+  assert_eq!(rig.session.backfill.len(), 1);
+  assert_eq!(rig.session.backfill[0].1, 2);
+  let mut wave = rows(1, 1, 3, &[8], false);
+  wave["rowBytes"] = 4.into();
+  wave["rows"] = serde_json::json!([1, 2, 3, 4]);
+  rig.ask(wave);
+  rig.ask(rows(1, 1, 1, &[5], false));
+  rig.tick();
+  assert_eq!(rig.session.history.len(), 1);
+  assert_eq!(rig.session.history[0].rows, Some((1, 3)));
+}
+
+#[test]
 fn empty_epoch_replaces_both_queues_without_touching_other_panels() {
   let mut rig = Rig::connected(vec![]);
   rig.session.budget.bytes_per_sec = 1.0;
@@ -1117,6 +1152,7 @@ fn empty_epoch_replaces_both_queues_without_touching_other_panels() {
   rig.ask(rows(1, 1, 1, &[3], true));
   rig.ask(rows(1, 2, 1, &[6], true));
   rig.ask(rows(1, 1, 2, &[], false));
+  rig.ask(rows(1, 1, 1, &[2], true)); // A delayed row must not undo the clear.
   rig.tick();
   let queued: Vec<_> = rig
     .session

@@ -85,6 +85,9 @@ export function createWaveformStreams() {
     restart(panelId) {
       streams.delete(panelId);
     },
+    epochs() {
+      return Array.from(streams.values(), (stream) => stream.epoch);
+    },
     /** Forgets panels no longer shown, whose buckets the display drops. */
     keep(panelIds) {
       const shown = new Set(panelIds);

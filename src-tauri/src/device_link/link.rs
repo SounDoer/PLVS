@@ -658,6 +658,8 @@ struct Session {
   /// For each panel whose rows were dropped, the newest epoch dropped: rows of that epoch or an
   /// earlier one still on their way are dropped too, until the frontend starts a newer one.
   stale_rows: BTreeMap<u64, u64>,
+  /// A delayed IPC call must not displace a newer stream already admitted for this slot.
+  latest_row_epoch: BTreeMap<u64, u64>,
   /// When the last Polar Sample message went: its two reset copies stay a pace apart, so one
   /// burst lost on the USB path cannot take both.
   last_polar: Instant,
@@ -712,6 +714,7 @@ impl Session {
       config: None,
       history: VecDeque::new(),
       stale_rows: BTreeMap::new(),
+      latest_row_epoch: BTreeMap::new(),
       last_polar: Instant::now(),
       polar_streams: BTreeMap::new(),
       backfill: VecDeque::new(),
@@ -810,6 +813,7 @@ impl Session {
       // The frontend sends the history again on `connected`.
       self.history.clear();
       self.stale_rows.clear();
+      self.latest_row_epoch.clear();
       self.polar_streams.clear();
       self.backfill.clear();
       self.max_message = hello.max_message;
@@ -962,6 +966,23 @@ impl Session {
       backfill,
     } = &outgoing
     {
+      if let Some(SentConfig {
+        config: Outgoing::Config {
+          row_boundary: Some(boundary),
+          ..
+        },
+        ..
+      }) = &self.config
+      {
+        if !boundary.accepts(*epoch) {
+          return Ok(());
+        }
+      }
+      let latest = self.latest_row_epoch.entry(*panel).or_default();
+      if *epoch < *latest {
+        return Ok(());
+      }
+      *latest = *epoch;
       match self.stale_rows.get(panel) {
         Some(dropped) if *epoch <= *dropped => return Ok(()),
         Some(_) => {
@@ -1004,6 +1025,7 @@ impl Session {
     if let Outgoing::Config {
       revision,
       polar_layouts,
+      row_boundary,
       ..
     } = &outgoing
     {
@@ -1013,6 +1035,16 @@ impl Session {
         .is_some_and(|sent| sent.revision > u64::from(*revision))
       {
         return Ok(());
+      }
+      // Retire old streams immediately, including backfill. A replacement's
+      // first row may already be waiting if its IPC call overtook Config.
+      if let Some(boundary) = row_boundary {
+        self
+          .history
+          .retain(|item| item.rows.is_none_or(|(_, epoch)| boundary.accepts(epoch)));
+        self
+          .backfill
+          .retain(|(_, _, epoch, _)| boundary.accepts(*epoch));
       }
       self.polar_streams.retain(|panel, stream| {
         let layout = stream.key.layout;

@@ -1,3 +1,4 @@
+import { panelRowBoundary } from "./panelRowEpoch.js";
 import { peakCheckpoint, subscribePeakChange } from "../lib/levelMeterPeak.js";
 import { subscribePanelHoldClear } from "../lib/panelHoldClear.js";
 import { clearDeviceHold } from "./deviceHoldClear.js";
@@ -535,7 +536,8 @@ export function DeviceLinkBridge() {
           ])
       )
     );
-    send({ ...config, polarLayouts });
+    const rowBoundary = panelRowBoundary(spectrogramStreamsRef.current, waveformStreamsRef.current);
+    send({ ...config, polarLayouts, rowBoundary });
     const { fontPx } = fileNameImageRef.current;
     if (
       reconnecting ||

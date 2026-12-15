@@ -157,6 +157,20 @@ struct FileNameImage {
 const FILE_NAME_IMAGE_MAX_WIDTH: u64 = 460;
 const FILE_NAME_IMAGE_HEIGHT: usize = 24;
 
+/// Row streams still valid when the frontend issued this layout.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RowBoundary {
+  pub first_new: u64,
+  pub retained: Vec<u64>,
+}
+
+impl RowBoundary {
+  pub fn accepts(&self, epoch: u64) -> bool {
+    epoch >= self.first_new || self.retained.contains(&epoch)
+  }
+}
+
 /// Content the frontend asks the link to send.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(
@@ -170,6 +184,9 @@ pub enum Outgoing {
     /// Host-side Polar Sample layout tokens, keyed by wire panel. Kept off the wire.
     #[serde(default)]
     polar_layouts: Vec<(u64, u32)>,
+    /// Host-only queue boundary. Never encoded in the device Config.
+    #[serde(default)]
+    row_boundary: Option<RowBoundary>,
     theme: BTreeMap<String, u32>,
     layout: Json,
     panels: Json,
