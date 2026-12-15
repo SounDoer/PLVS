@@ -9,6 +9,8 @@ import { transportHandlers } from "./handlers/transport.js";
 
 const transport = vi.hoisted(() => ({
   lifecycle: "stopped",
+  source: "live",
+  start: 0,
   stop: vi.fn(),
   restore: vi.fn(),
   switchSource: vi.fn(),
@@ -76,7 +78,7 @@ vi.mock("../settings/SettingsContext.jsx", () => ({
 }));
 vi.mock("../runtime/MeterRuntimeContext.jsx", () => ({
   useMeterRuntime: () => ({
-    sourceMode: "live",
+    sourceMode: transport.source,
     liveClearTarget: () => ({ selection: { mode: "live" } }),
     liveLifecycle: transport.lifecycle,
     stopLiveForControl: transport.stop,
@@ -142,7 +144,9 @@ vi.mock("./settingsControl.js", () => ({
   buildPublicSettings: (_settings, context) => ({ fromContext: context.channelCount }),
 }));
 vi.mock("../runtime/DisplaySnapshotContext.jsx", () => ({
-  useDisplaySnapshot: () => ({ histSourceList: [{ timestampMs: 0 }, { timestampMs: 90_000 }] }),
+  useDisplaySnapshot: () => ({
+    histSourceList: [{ timestampMs: transport.start }, { timestampMs: 90_000 }],
+  }),
 }));
 vi.mock("../hooks/SceneGuardContext.jsx", () => ({
   useSceneGuard: () => ({ activeBlockingEditors: [] }),
@@ -336,4 +340,20 @@ describe("AgentControlBridge", () => {
       clock.endBatch(revisionBatch);
     }
   });
+});
+
+it("allows File selection through media zero but keeps the retained Live bound", () => {
+  try {
+    transport.start = 100;
+    const { rerender } = render(<AgentControlBridge />);
+    const bound = () =>
+      useAgentControlBridge.mock.calls.at(-1)[0].transportContext.historyMaxOffsetSec;
+    expect(bound()).toBe(89.9);
+    transport.source = "file";
+    rerender(<AgentControlBridge />);
+    expect(bound()).toBe(90);
+  } finally {
+    transport.source = "live";
+    transport.start = 0;
+  }
 });

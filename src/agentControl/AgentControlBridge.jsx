@@ -757,10 +757,11 @@ export function AgentControlBridge() {
         timeMaxWindowSec: Math.max(60, availableDurationSec),
         timeMaxOffsetSec: Math.max(0, availableDurationSec - 5),
         historyAvailable: Number.isFinite(firstTimestampMs) && Number.isFinite(latestTimestampMs),
+        // File starts at media time zero, including the lead-in before the first tick.
         historyMaxOffsetSec:
-          Number.isFinite(firstTimestampMs) && Number.isFinite(latestTimestampMs)
-            ? Math.max(0, (latestTimestampMs - firstTimestampMs) / 1000)
-            : 0,
+          sourceMode === "file" && Number.isFinite(latestTimestampMs)
+            ? Math.max(0, latestTimestampMs / 1000)
+            : measuredDurationSec,
       };
     },
     // The history ring mutates in place; its version intentionally invalidates this snapshot.

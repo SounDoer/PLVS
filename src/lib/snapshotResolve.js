@@ -15,6 +15,13 @@ const CUMULATIVE_FIELDS = [
   "samplePeakMaxR",
 ];
 
+// Arithmetic on a fractional chart position or a seconds offset can land
+// one representable step either side of an integer millisecond.
+function normalizeMs(ms) {
+  const integer = Math.round(ms);
+  return Math.abs(ms - integer) <= Number.EPSILON * Math.abs(ms) ? integer : ms;
+}
+
 function lengthOf(entries) {
   return entries ? entries.length : 0;
 }
@@ -86,19 +93,14 @@ export function resolveSnapshotTime({
   }
   const first = historyTimestampAt(histSourceList, 0);
   const latest = latestHistoryTimestampMs(histSourceList);
-  // Undo seconds-to-ms roundoff at integer boundaries (e.g. 16.1 s).
-  // Preserve fractional selections, including those just before a checkpoint.
-  const rawMs = selectedOffset * 1000;
-  const integerMs = Math.round(rawMs);
-  const offsetMs =
-    Math.abs(rawMs - integerMs) <= Number.EPSILON * Math.abs(rawMs) ? integerMs : rawMs;
+  const offsetMs = normalizeMs(selectedOffset * 1000);
   const offsetTarget =
     Number.isFinite(latest) && Number.isFinite(first)
       ? Math.max(fileVisualCheckpoints ? 0 : first, latest - offsetMs)
       : null;
   const targetTimestampMs =
     !fileVisualCheckpoints && Number.isFinite(requestedTimestampMs)
-      ? requestedTimestampMs
+      ? normalizeMs(requestedTimestampMs)
       : offsetTarget;
   let snapIdx =
     targetTimestampMs != null && hasTimestampEntries(histSourceList)

@@ -437,3 +437,17 @@ it("allows a File cursor before the first measurement without advancing totals",
   expect(r.targetTimestampMs).toBe(50);
   expect(r.displayAudio).toMatchObject({ tpMax: -Infinity, momentary: -20 });
 });
+
+it("includes an exact plotted millisecond despite pointer arithmetic noise", () => {
+  const at = (requestedTimestampMs) =>
+    resolveSnapshot(
+      baseView({
+        selectedOffset: 0,
+        requestedTimestampMs,
+        histSourceList: [{ timestampMs: 760 }, { timestampMs: 860 }],
+        audioList: [{ tpMax: -20 }, { tpMax: -2 }],
+      })
+    );
+  expect(at((172 / 1000) * 5000).displayAudio.tpMax).toBe(-2);
+  expect(at(859.9999999).displayAudio.tpMax).toBe(-20);
+});
