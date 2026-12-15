@@ -31,3 +31,12 @@ it("keeps other slots and rows that overtake Config while retiring the replaced 
   expect(old).toBeLessThan(boundary.firstNew);
   expect(fresh).toBeGreaterThanOrEqual(boundary.firstNew);
 });
+
+it("retires the old encoding when the same module stays in the slot", () => {
+  const wave = createWaveformStreams();
+  const old = wave.get(1, "plain", null, 1).epoch;
+  wave.keep([1]);
+  const fresh = wave.get(1, "spectral", null, 1).epoch;
+  expect(panelRowBoundary(wave).retained).toEqual([fresh]);
+  expect(fresh).toBeGreaterThan(old);
+});

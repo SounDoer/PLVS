@@ -4,7 +4,7 @@ import { createDeviceLinkSender } from "./deviceLink.js";
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
-it("queues replacement rows only after Rust accepts Config, leaving other traffic independent", async () => {
+it("queues replacement rows only after Rust accepts Config, leaving action replies independent", async () => {
   const sendDeviceLink = createDeviceLinkSender(() => true);
   let accept;
   const pending = new Promise((resolve) => {
@@ -17,11 +17,11 @@ it("queues replacement rows only after Rust accepts Config, leaving other traffi
   });
   const config = sendDeviceLink({ type: "config", revision: 2 });
   const rows = sendDeviceLink({ type: "panelRows", backfill: true });
-  await sendDeviceLink({ type: "measure" });
-  expect(sent).toEqual(["measure"]);
+  await sendDeviceLink({ type: "actionResult" });
+  expect(sent).toEqual(["actionResult"]);
   accept();
   await Promise.all([config, rows]);
-  expect(sent).toEqual(["measure", "config", "panelRows"]);
+  expect(sent).toEqual(["actionResult", "config", "panelRows"]);
 });
 
 it("keeps palette updates in order when consecutive Configs overlap", async () => {
@@ -75,4 +75,20 @@ it("abandons pending rows when their connection ends", async () => {
   });
   await Promise.all([send({ type: "config" }), send({ type: "panelRows" })]);
   expect(invoke).toHaveBeenCalledTimes(1);
+});
+
+it("keeps Snapshot cursors and Stats behind Config and before the replacement backfill", async () => {
+  const send = createDeviceLinkSender(() => true);
+  const sent = [];
+  invoke.mockReset().mockImplementation(async (_, { message }) => {
+    if (message.type === "config") await Promise.resolve();
+    sent.push(message.type);
+  });
+  await Promise.all([
+    send({ type: "config", revision: 7 }),
+    send({ type: "state", selectionPositions: [7, 0.5] }),
+    send({ type: "panelData", data: { statsViewport: [7, 0, 2, 0, 1] } }),
+    send({ type: "panelRows", backfill: true }),
+  ]);
+  expect(sent).toEqual(["config", "state", "panelData", "panelRows"]);
 });

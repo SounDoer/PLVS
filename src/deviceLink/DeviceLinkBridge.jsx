@@ -435,6 +435,56 @@ export function DeviceLinkBridge() {
 
   // Keep row producers on the exact viewport announced in Config, even during a control debounce.
   const configuredTimes = useRef(new Map());
+  // During the layout debounce, encode new samples with the controls the
+  // receiver still has. Only sendConfig advances both to the new settings.
+  const rowWorkspace = useRef(workspace);
+  const buildRows = ({ id, panelId, moduleId }, now) => {
+    if (moduleId === "spectrogram") {
+      return buildDeviceSpectrogramRows({
+        generation: now.generation,
+        panel: id,
+        effectivePanelControls: resolveEffectiveChannelControls(
+          "spectrogram",
+          getPanelControls(rowWorkspace.current, panelId),
+          now.channelTopology
+        ).controls,
+        timeViewport: configuredTimes.current.get(panelId)?.time,
+        frequencyViewport: resolveAxisViewport(rowWorkspace.current, panelId, "frequency"),
+        // The panel's 40 ms rows, as the panel reads them (getSpectrogramSnapsForKey).
+        getHistory: (key) =>
+          now.snapshotActive
+            ? now.snapshotSpectrumByKey?.[key]
+            : routing.intakeRef.current?.getSpectrogramSnapsForKey?.(key),
+        // The meter history whose rows end the window when scrolled back.
+        masterHistory: now.histSourceList,
+        paletteStops: now.spectrogramPaletteStops,
+        streams: spectrogramStreamsRef.current,
+        layoutKey: layoutKeysRef.current.get(id),
+        timeExtent: timeExtentsRef.current.get(id),
+      });
+    }
+    if (moduleId === "waveform") {
+      // Use the same capture-time envelope as the desktop. File analysis supplies checkpoints.
+      return buildDeviceWaveformRows({
+        generation: now.generation,
+        panel: id,
+        panelControls: getPanelControls(rowWorkspace.current, panelId),
+        timeViewport: configuredTimes.current.get(panelId)?.time,
+        history: now.histSourceList,
+        waveformBlocks: now.waveformBlocks,
+        channelCount: now.channelLabels.length,
+        maxChannels: displayChannels(displayRef.current, "waveform"),
+        // The 40 ms history behind Frequency Color and Centroid, as the panel reads it.
+        visualHistory: now.visualWaveformHist,
+        themeColors: now.waveformThemeColors,
+        streams: waveformStreamsRef.current,
+        layoutKey: layoutKeysRef.current.get(id),
+        timeExtent: timeExtentsRef.current.get(id),
+      });
+    }
+    return [];
+  };
+
   const sendConfig = (reconnecting = false) => {
     if (!live()) return;
     const now = latest.current;
@@ -544,6 +594,10 @@ export function DeviceLinkBridge() {
           ])
       )
     );
+    // Resolve the actual encoding and viewport before retaining epochs. A
+    // format change can replace a stream without changing the slot or module.
+    rowWorkspace.current = now.workspace;
+    const rows = layoutPanelsRef.current.flatMap((panel) => buildRows(panel, now));
     const rowBoundary = panelRowBoundary(spectrogramStreamsRef.current, waveformStreamsRef.current);
     send({ ...config, polarLayouts, rowBoundary });
     const { fontPx } = fileNameImageRef.current;
@@ -555,11 +609,12 @@ export function DeviceLinkBridge() {
       sendState();
     }
     sendStatsViewports();
+    for (const message of rows) send(message);
     // A control may have changed a readout or marker with nothing playing to send it.
     levelMeterTrackersRef.current.keep(layoutPanelsRef.current.map(({ panelId }) => panelId));
     updateLevelMeters({ immediately: true });
     if (reconnecting || now.snapshotActive || !now.running || vectorscopeChanged)
-      sendPanelData({ immediately: true });
+      sendPanelData({ immediately: true, rowsSent: true });
   };
 
   const sendState = ({ resendFileNameImage = false } = {}) => {
@@ -692,7 +747,7 @@ export function DeviceLinkBridge() {
 
   // Heavy panels' frames: live, or the Snapshot's from its frozen history. In a Snapshot no later
   // frame follows, so the last one of a burst is sent once the interval has passed.
-  const sendPanelData = ({ immediately = false } = {}) => {
+  const sendPanelData = ({ immediately = false, rowsSent = false } = {}) => {
     if (!live()) return;
     const now = latest.current;
     const at = performance.now();
@@ -723,51 +778,9 @@ export function DeviceLinkBridge() {
       ) {
         continue;
       }
-      if (moduleId === "spectrogram") {
-        const messages = buildDeviceSpectrogramRows({
-          generation: now.generation,
-          panel: id,
-          effectivePanelControls: resolveEffectiveChannelControls(
-            "spectrogram",
-            getPanelControls(now.workspace, panelId),
-            now.channelTopology
-          ).controls,
-          timeViewport: configuredTimes.current.get(panelId)?.time,
-          frequencyViewport: resolveAxisViewport(now.workspace, panelId, "frequency"),
-          // The panel's 40 ms rows, as the panel reads them (getSpectrogramSnapsForKey).
-          getHistory: (key) =>
-            now.snapshotActive
-              ? now.snapshotSpectrumByKey?.[key]
-              : routing.intakeRef.current?.getSpectrogramSnapsForKey?.(key),
-          // The meter history whose rows end the window when scrolled back.
-          masterHistory: now.histSourceList,
-          paletteStops: now.spectrogramPaletteStops,
-          streams: spectrogramStreamsRef.current,
-          layoutKey: layoutKeysRef.current.get(id),
-          timeExtent: timeExtentsRef.current.get(id),
-        });
-        for (const message of messages) send(message);
-        continue;
-      }
-      if (moduleId === "waveform") {
-        // Use the same capture-time envelope as the desktop. File analysis supplies checkpoints.
-        const messages = buildDeviceWaveformRows({
-          generation: now.generation,
-          panel: id,
-          panelControls: getPanelControls(now.workspace, panelId),
-          timeViewport: configuredTimes.current.get(panelId)?.time,
-          history: now.histSourceList,
-          waveformBlocks: now.waveformBlocks,
-          channelCount: now.channelLabels.length,
-          maxChannels: displayChannels(displayRef.current, "waveform"),
-          // The 40 ms history behind Frequency Color and Centroid, as the panel reads it.
-          visualHistory: now.visualWaveformHist,
-          themeColors: now.waveformThemeColors,
-          streams: waveformStreamsRef.current,
-          layoutKey: layoutKeysRef.current.get(id),
-          timeExtent: timeExtentsRef.current.get(id),
-        });
-        for (const message of messages) send(message);
+      if (moduleId === "waveform" || moduleId === "spectrogram") {
+        if (!rowsSent)
+          for (const message of buildRows({ id, panelId, moduleId }, now)) send(message);
         continue;
       }
       if (moduleId === "vectorscope") {

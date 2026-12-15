@@ -79,9 +79,15 @@ export function stopDeviceLink() {
 export function createDeviceLinkSender(active) {
   let tail = Promise.resolve();
   let pendingConfig;
+  let stateReady;
   const enqueue = (message) => invoke("device_link_send", { message });
   return (message) => {
-    if (message.type !== "config" && message.type !== "panelRows") return enqueue(message);
+    const layout = message.type === "config" || message.type === "state";
+    const ordered = layout || message.type === "panelRows" || message.data?.statsViewport;
+    if (!ordered) {
+      if (!stateReady || message.type === "actionResult") return enqueue(message);
+      return stateReady.then(() => (active() ? enqueue(message) : undefined));
+    }
     const sent = tail.then(async () => {
       if (!active()) return;
       if (message.type === "config") pendingConfig = message;
@@ -96,9 +102,15 @@ export function createDeviceLinkSender(active) {
         }
         pendingConfig = undefined;
       }
-      if (message.type === "panelRows" && active()) await enqueue(message);
+      if (message.type !== "config" && active()) await enqueue(message);
     });
     tail = sent.catch(() => {});
+    if (layout) {
+      stateReady = sent;
+      void tail.then(() => {
+        if (stateReady === sent) stateReady = undefined;
+      });
+    }
     return sent;
   };
 }
