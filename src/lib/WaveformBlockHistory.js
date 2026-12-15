@@ -60,33 +60,53 @@ function emptyExtrema(channels) {
   };
 }
 
-/** One packed copy of the PCM extrema. The index only summarizes complete batches. */
+/** One packed copy of the PCM extrema. Only completed rows enter the index. */
 export class WaveformBlockHistory {
   constructor(capacity, channels, blockMs, frozen = null) {
     this.channels = channels;
     this.stride = channels * 2;
+    this.capacity = capacity;
+    // Gaps can close a row early. Only the capture clock can tell us which rows to expire.
+    const blocks = Math.min(64, Math.ceil(40 / blockMs));
     this.rows =
-      frozen?.rows ??
-      new ChunkedHistorySlab(capacity, schema(this.stride, Math.min(64, Math.ceil(48 / blockMs))));
-    this.index = frozen?.index ?? new PowerOfTwoMinMaxIndex(capacity);
+      frozen?.rows ?? new ChunkedHistorySlab(Number.MAX_SAFE_INTEGER, schema(this.stride, blocks));
+    this.index = frozen?.index ?? new PowerOfTwoMinMaxIndex(Number.MAX_SAFE_INTEGER);
+    this.tail = frozen?.tail ?? new Float32Array(blocks * this.stride);
+    this.used = frozen?.used ?? 0;
+    this.tailStart = frozen?.tailStart ?? NaN;
+    this.period = frozen?.period ?? blockMs;
+    this.cutoff = frozen?.cutoff ?? -Infinity;
   }
 
-  get capacity() {
-    return this.rows.capacity;
-  }
   get length() {
-    return this.rows.length;
+    return this.rows.length + Number(this.used > 0);
   }
   get firstMs() {
-    return this.length ? this._startAt(0) : NaN;
+    if (!this.length) return NaN;
+    return Math.max(this.cutoff, this.rows.length ? this._startAt(0) : this.tailStart);
   }
 
   get latestMs() {
-    return this.rows.timestampAt(this.rows.length - 1);
+    return this.timestampAt(this.length - 1);
   }
 
   timestampAt(index) {
+    if (index === this.rows.length && this.used)
+      return this.tailStart + (this.used / this.stride) * this.period;
     return this.rows.timestampAt(index);
+  }
+
+  _sealTail() {
+    const pairs = this.tail.subarray(0, this.used);
+    const extrema = emptyExtrema(this.channels);
+    accumulate(pairs, 0, this.used / this.stride, this.stride, extrema);
+    this.index.append(this.index.retainedEndSequence, extrema.mins, extrema.maxes);
+    this.rows.appendRow(this.latestMs, (chunk, row) => {
+      chunk.starts[row] = this.tailStart;
+      chunk.blockMs[row] = this.period;
+      chunk.pairs.append(pairs);
+    });
+    this.used = 0;
   }
 
   _startAt(index) {
@@ -100,6 +120,8 @@ export class WaveformBlockHistory {
    * @param {number} retentionMs
    */
   append(batch, offsetMs, retentionMs) {
+    if (!(this.rows instanceof ChunkedHistorySlab) || !this.tail.length)
+      throw new Error("Cannot append to retired or frozen history");
     const { blockMs } = batch;
     const previousEnd = this.latestMs;
     let startMs = batch.startMs + offsetMs;
@@ -113,29 +135,43 @@ export class WaveformBlockHistory {
         : pairs.subarray(overlap * this.stride);
     }
     if (!pairs.length) return;
-    if (Math.abs(startMs - previousEnd) <= TIMESTAMP_EPSILON_MS) startMs = previousEnd;
-    const endMs = startMs + (pairs.length / this.stride) * blockMs;
-    const extrema = emptyExtrema(this.channels);
-    accumulate(pairs, 0, pairs.length / this.stride, this.stride, extrema);
-    this.index.append(this.index.retainedEndSequence, extrema.mins, extrema.maxes);
-    this.rows.appendRow(endMs, (chunk, row) => {
-      chunk.starts[row] = startMs;
-      chunk.blockMs[row] = blockMs;
-      chunk.pairs.append(pairs);
-    });
-    const cutoff = endMs - retentionMs;
-    if (this.rows.timestampAt(0) <= cutoff) {
+    // Use tolerance only to detect continuity. Chaining rounded packet ends at 44.1 kHz
+    // eventually looks like overlap and would discard a whole block.
+    const gap = Math.abs(startMs - previousEnd) > TIMESTAMP_EPSILON_MS;
+    if (this.used && (gap || blockMs !== this.period)) this._sealTail();
+    for (let offset = 0; offset < pairs.length;) {
+      if (!this.used) {
+        this.tailStart = startMs + (offset / this.stride) * blockMs;
+        this.period = blockMs;
+      }
+      const count = Math.min(pairs.length - offset, this.tail.length - this.used);
+      for (let i = 0; i < count; i++) this.tail[this.used + i] = pairs[offset + i];
+      offset += count;
+      this.used += count;
+      if (this.used === this.tail.length) this._sealTail();
+    }
+    this.cutoff = this.latestMs - retentionMs;
+    if (this.rows.timestampAt(0) <= this.cutoff) {
       this.rows.discardLeadingRows(
-        lowerBound(this.rows.length, (index) => this.rows.timestampAt(index) > cutoff)
+        lowerBound(this.rows.length, (index) => this.rows.timestampAt(index) > this.cutoff)
       );
+      this.index.discardBefore(this.rows.retainedStartSequence);
     }
   }
 
   _accumulateRow(index, startMs, endMs, extrema) {
     const { chunk, row } = this.rows.chunkAt(index);
-    const start = chunk.starts[row];
-    const blockMs = chunk.blockMs[row];
-    const pairs = chunk.pairs.at(row);
+    this._accumulateBlocks(
+      chunk.starts[row],
+      chunk.blockMs[row],
+      chunk.pairs.at(row),
+      startMs,
+      endMs,
+      extrema
+    );
+  }
+
+  _accumulateBlocks(start, blockMs, pairs, startMs, endMs, extrema) {
     const first = Math.max(0, Math.floor((startMs - start + TIMESTAMP_EPSILON_MS) / blockMs));
     const last = Math.min(
       pairs.length / this.stride,
@@ -147,7 +183,28 @@ export class WaveformBlockHistory {
 
   /** Extrema of all PCM blocks intersecting the half-open time interval [startMs, endMs). */
   queryRange(startMs, endMs, channels = this.channels) {
+    startMs = Math.max(startMs, this.cutoff);
     if (!(endMs > startMs) || !this.length) return null;
+    const result = this._queryRows(startMs, endMs, channels);
+    if (
+      !this.used ||
+      endMs <= this.tailStart + TIMESTAMP_EPSILON_MS ||
+      startMs >= this.latestMs - TIMESTAMP_EPSILON_MS
+    )
+      return result;
+    const extrema = result ?? emptyExtrema(Math.min(channels, this.channels));
+    this._accumulateBlocks(
+      this.tailStart,
+      this.period,
+      this.tail.subarray(0, this.used),
+      startMs,
+      endMs,
+      extrema
+    );
+    return extrema;
+  }
+
+  _queryRows(startMs, endMs, channels) {
     const total = this.rows.length;
     const first = lowerBound(
       total,
@@ -179,10 +236,17 @@ export class WaveformBlockHistory {
     return new WaveformBlockHistory(this.capacity, this.channels, 1, {
       rows: new FrozenChunkedHistory(this.rows.freezeChunks()),
       index: this.index.freeze(),
+      tail: this.tail.slice(0, this.used),
+      used: this.used,
+      tailStart: this.tailStart,
+      period: this.period,
+      cutoff: this.cutoff,
     });
   }
 
   release() {
+    this.used = 0;
+    this.tail = new Float32Array(0);
     this.rows.release?.();
     this.index.release?.();
   }

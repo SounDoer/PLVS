@@ -340,7 +340,8 @@ shows the current reading with energy fade. Held areas have no extra outline.
 A DAW-style per-channel amplitude envelope over the session history. Optionally colour it by
 frequency content and show the spectral centroid.
 
-Waveform receives fresh peaks at the same rate across Live Time Ranges. Zoom in to see finer
+In Live, each meter update carries the latest completed waveform peaks at every Time Range.
+Faster updates preserve the same history duration. Zoom in to see finer
 detail in the same audio, including when panning or viewing a Snapshot. If audio stops arriving
 during capture, that stretch stays empty.
 

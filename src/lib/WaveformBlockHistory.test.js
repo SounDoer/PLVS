@@ -59,17 +59,70 @@ describe("Live waveform history", () => {
   it("shares sealed storage, trims elapsed history and releases frozen references independently", () => {
     const store = new WaveformBlockHistory(VISUAL_HISTORY_CHUNK_ROWS + 2, 1, 5);
     for (let i = 0; i <= VISUAL_HISTORY_CHUNK_ROWS; i += 1) {
-      store.append(batch(i * 5, [-0.5, 0.5]), 0, 50_000);
+      store.append(batch(i * 40, Array(8).fill([-0.5, 0.5]).flat()), 0, 50_000);
     }
     const frozen = store.freeze();
     expect(frozen.rows.storageStats()).toMatchObject({ sharedSealedChunks: 1, copiedTailRows: 1 });
-    store.append(batch(80_000, [-1, 1]), 0, 50_000);
+    store.append(batch(100_000, [-1, 1]), 0, 50_000);
     expect(store.length).toBe(1);
     expect(store.queryRange(0, 10)).toBeNull();
     expect(frozen.queryRange(0, 10)?.maxes).toEqual([0.5]);
     frozen.release();
     expect(frozen.length).toBe(0);
-    expect(store.queryRange(80_000, 80_005)?.maxes).toEqual([1]);
+    expect(store.queryRange(100_000, 100_005)?.maxes).toEqual([1]);
+  });
+
+  it("anchors 44.1 kHz rows to source time after a long continuous run", () => {
+    const period = 256000 / 44100;
+    const store = new WaveformBlockHistory(45002, 1, period);
+    const pairs = new Float32Array(6);
+    for (let i = 0; i < 270000; i += 3) {
+      store.append({ startMs: i * period, blockMs: period, pairs, channels: 1 }, 0, 1800000);
+    }
+    expect(store.latestMs).toBeCloseTo(270000 * period, 8);
+    expect(store.length).toBe(Math.ceil(270000 / 7));
+    expect(store.queryRange(259605 * period, 259606 * period)?.mins).toEqual([0]);
+  });
+
+  it.each([1, 3, 8, 19, 97])("retains the same PCM across packets of %i blocks", (size) => {
+    const intake = new FrameIntake({ live: true });
+    const push = (start, count) => {
+      for (let i = start; i < start + count; i += size) {
+        const pairs = [];
+        for (let j = i; j < Math.min(start + count, i + size); j++) {
+          pairs.push(j === 92 ? -1 : -0.25, j === 166 ? 1 : 0.125);
+        }
+        intake.pushFrame({ waveformBlocks: [batch(i * 5, pairs)] }, 10, 48000, false, 10);
+      }
+    };
+    push(0, 103);
+    push(115, 52);
+    const live = intake.getWaveformBlocks();
+    const frozen = live.freeze();
+    expect(live.firstMs).toBe(435);
+    expect(live.queryRange(0, 435)).toBeNull();
+    expect(live.queryRange(435, 835)).toEqual({ mins: [-1], maxes: [1] });
+    expect(live.queryRange(515, 575)).toBeNull();
+    // Replay the last two blocks, then force expiry of the entire frozen interval.
+    push(165, 90);
+    expect(live.queryRange(435, 835)).toBeNull();
+    expect(frozen.latestMs).toBe(835);
+    expect(frozen.queryRange(830, 835)).toEqual({ mins: [-0.25], maxes: [1] });
+    expect(frozen.queryRange(835, 900)).toBeNull();
+    expect(frozen.queryRange(515, 575)).toBeNull();
+    expect(frozen.queryRange(435, 830)).toEqual({ mins: [-1], maxes: [0.125] });
+  });
+
+  it("keeps short runs through expiry, an empty slab and a change in block duration", () => {
+    const store = new WaveformBlockHistory(3, 1, 5);
+    for (let i = 0; i < 3000; i++) store.append(batch(i * 6, [-0.5, 0.25]), 0, 120);
+    expect(store.queryRange(17880, 17885)?.maxes).toEqual([0.25]);
+    store.append(batch(20000, [-1, 0.5]), 0, 120);
+    expect(store.queryRange(0, 20000)).toBeNull();
+    store.append(batch(20005, [-0.25, 1], 10), 0, 120);
+    store.append(batch(20015, [-0.25, 0.25], 5), 0, 120);
+    expect(store.queryRange(20000, 20020)).toEqual({ mins: [-1], maxes: [1] });
+    expect(store.queryRange(20010, 20015)?.maxes).toEqual([1]);
   });
 
   it("normalizes resumed capture consistently across meter, visual and block history", () => {

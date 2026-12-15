@@ -390,7 +390,25 @@ export class PowerOfTwoMinMaxIndex extends MinMaxIndexView {
     }
 
     this._retainedEndSequence = sequence + 1;
-    this._retainedStartSequence = Math.max(0, this._retainedEndSequence - this._capacity);
+    this._retainedStartSequence = Math.max(
+      this._retainedStartSequence,
+      this._retainedEndSequence - this._capacity
+    );
+    this._version++;
+  }
+
+  /** Match time-based expiry in the source slab without changing bucket alignment. */
+  discardBefore(sequence) {
+    if (sequence <= this._retainedStartSequence) return;
+    this._retainedStartSequence = Math.min(sequence, this._retainedEndSequence);
+    for (let level = 1; level < this._levels.length; level++) {
+      const store = this._levels[level];
+      if (!store) break;
+      if (!store.length) continue;
+      const first = Math.floor(this._retainedStartSequence / 2 ** level);
+      const expired = first - store.timestampAt(0);
+      if (expired > 0) store.discardLeadingRows(expired);
+    }
     this._version++;
   }
 

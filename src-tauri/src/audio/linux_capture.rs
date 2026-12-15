@@ -17,14 +17,17 @@ use pulse::sample::{Format, Spec};
 use pulse::stream::{self, PeekResult, Stream};
 
 use super::cpal_backend::{
-  pooled_pcm_buffer_capacity, CaptureStreamArgs, PcmBufferPool, PcmCallbackForwarder,
-  PcmDeliveryQueue, PCM_QUEUE_CAP, STREAM_ERROR_AUDIO_SERVICE, STREAM_ERROR_DEVICE_UNAVAILABLE,
-  STREAM_ERROR_FORMAT, STREAM_ERROR_INVALIDATED, STREAM_ERROR_NONE, STREAM_ERROR_PERMISSION,
+  CaptureStreamArgs, PcmBufferPool, PcmCallbackForwarder, PcmDeliveryQueue, PCM_QUEUE_CAP,
+  STREAM_ERROR_AUDIO_SERVICE, STREAM_ERROR_DEVICE_UNAVAILABLE, STREAM_ERROR_FORMAT,
+  STREAM_ERROR_INVALIDATED, STREAM_ERROR_NONE, STREAM_ERROR_PERMISSION,
 };
 use super::linux_pulse_mix::Server;
 
 const OPEN_TIMEOUT: Duration = Duration::from_secs(2);
 const POLL: Duration = Duration::from_millis(2);
+const READS_PER_SECOND: usize = 50;
+// Keep the previous 64 × 100 ms of queue headroom with one 20 ms read per slot.
+const QUEUE_READS: usize = PCM_QUEUE_CAP * (READS_PER_SECOND / 10);
 
 fn capture_error_code(error: PAErr) -> u8 {
   // libpulse context errno is positive, unlike negative return codes from stream operations.
@@ -158,6 +161,24 @@ fn open_recording(
   }
 }
 
+// Pulse fragments and holes can split a read. Publish and enqueue the same complete
+// interleaved read immediately, without waiting for a loudness checkpoint.
+fn read_forwarder(
+  samples_per_read: usize,
+  forwarder: PcmCallbackForwarder,
+  mut publish: impl FnMut(&[f32]),
+) -> impl FnMut(f32) {
+  let mut pcm = Vec::with_capacity(samples_per_read);
+  move |sample| {
+    pcm.push(sample);
+    if pcm.len() == samples_per_read {
+      publish(&pcm);
+      forwarder.forward_f32(&pcm);
+      pcm.clear();
+    }
+  }
+}
+
 pub(crate) fn run_capture_stream<C>(args: CaptureStreamArgs, consumer: C) -> Result<(), String>
 where
   C: FnOnce(PcmDeliveryQueue, PcmBufferPool, u32, u16) + Send + 'static,
@@ -179,7 +200,7 @@ where
     rx: &stop_rx,
     requested: Cell::new(false),
   };
-  let frames_per_read = (sample_rate / 50).max(1) as usize;
+  let frames_per_read = (sample_rate as usize / READS_PER_SECOND).max(1);
   let Some((mut stream, mut server)) = open_recording(
     source_id.id(),
     sample_rate,
@@ -192,13 +213,11 @@ where
     return Ok(());
   };
 
-  let pcm_pool = PcmBufferPool::new(
-    PCM_QUEUE_CAP + 1,
-    pooled_pcm_buffer_capacity(sample_rate, channels),
-  );
+  let samples_per_read = frames_per_read * usize::from(channels);
+  let pcm_pool = PcmBufferPool::new(QUEUE_READS + 1, samples_per_read);
   let consumer_pool = pcm_pool.clone();
   let consumer_cleanup_pool = pcm_pool.clone();
-  let delivery = PcmDeliveryQueue::new(PCM_QUEUE_CAP);
+  let delivery = PcmDeliveryQueue::new(QUEUE_READS);
   let consumer_delivery = delivery.clone();
   let consumer_state = delivery.clone();
   let forwarder = PcmCallbackForwarder::new(delivery.producer(), pcm_pool, dropped_chunks.clone());
@@ -207,31 +226,16 @@ where
     consumer_state.consumer_finished(&consumer_cleanup_pool);
   });
 
-  // Preserve the existing native cadence for measured PCM and the bounded meter queue.
-  let samples_per_read = frames_per_read * usize::from(channels);
-  let meter_samples_per_chunk = (sample_rate / 10).max(1) as usize * usize::from(channels);
-  let mut pcm = Vec::with_capacity(samples_per_read);
-  let mut meter_pcm = Vec::with_capacity(meter_samples_per_chunk + samples_per_read);
   let mut measured_scratch = Vec::new();
-  let mut ingest_sample = |sample: f32| {
-    pcm.push(sample);
-    if pcm.len() < samples_per_read {
-      return;
-    }
+  let mut ingest_sample = read_forwarder(samples_per_read, forwarder, |pcm| {
     if let Some(measured_pcm) = measured_pcm.as_ref() {
       let (samples, monitored_channels) = match monitoring_plan.as_ref() {
-        Some(plan) => (plan.pcm(&pcm, &mut measured_scratch), plan.channels()),
-        None => (pcm.as_slice(), channels),
+        Some(plan) => (plan.pcm(pcm, &mut measured_scratch), plan.channels()),
+        None => (pcm, channels),
       };
       measured_pcm.publish(samples, sample_rate, monitored_channels);
     }
-    meter_pcm.extend_from_slice(&pcm);
-    pcm.clear();
-    if meter_pcm.len() >= meter_samples_per_chunk {
-      forwarder.forward_f32(&meter_pcm);
-      meter_pcm.clear();
-    }
-  };
+  });
 
   let outcome = (|| {
     while !stop.requested() {
@@ -281,9 +285,6 @@ where
     Ok(())
   })();
 
-  if !meter_pcm.is_empty() {
-    forwarder.forward_f32(&meter_pcm);
-  }
   let _ = stream.disconnect();
   drop(stream);
   delivery.stop_producer();
@@ -297,6 +298,40 @@ where
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn each_complete_read_reaches_the_meter_and_recorder_once() {
+    use std::sync::{atomic::AtomicU64, Arc};
+
+    let queue = PcmDeliveryQueue::new(QUEUE_READS);
+    let pool = PcmBufferPool::new(QUEUE_READS + 1, 4);
+    let dropped = Arc::new(AtomicU64::new(0));
+    let forwarder = PcmCallbackForwarder::new(queue.producer(), pool.clone(), dropped.clone());
+    let mut recorded = Vec::new();
+    let mut ingest = read_forwarder(4, forwarder, |pcm| recorded.extend_from_slice(pcm));
+    for n in 0..QUEUE_READS {
+      ingest(n as f32);
+      ingest(-0.25);
+      ingest(0.0);
+      if n == 0 {
+        assert!(queue.pop().is_none());
+      }
+      ingest(0.5);
+      if n == 0 {
+        let first = queue.pop().expect("first read must not wait for a second");
+        assert_eq!(first, [0.0, -0.25, 0.0, 0.5]);
+        pool.recycle(first);
+      }
+    }
+    ingest(1.0);
+    drop(ingest);
+    assert_eq!(recorded.len(), QUEUE_READS * 4);
+    for read in recorded[4..].chunks_exact(4) {
+      assert_eq!(queue.pop().unwrap(), read);
+    }
+    assert!(queue.pop().is_none());
+    assert_eq!(dropped.load(Ordering::Relaxed), 0);
+  }
 
   #[test]
   fn only_known_pulse_errors_receive_recovery_reasons() {

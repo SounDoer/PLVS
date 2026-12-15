@@ -36,6 +36,11 @@ that monitor is unavailable, capture reports an error instead of switching to a 
 Physical inputs use the same audio service. Direct ALSA capture is unavailable. See
 [Getting Started](getting-started.md#linux) for the Linux package.
 
+For a single system output or input, PLVS sends each complete audio buffer to the meters as
+soon as it is ready. On Linux this normally happens about every 20 ms. The visible update rate
+depends on the device and the workload. Loudness measurements keep the same timing on all
+three platforms.
+
 ASIO drivers bypass the Windows audio mixer, so loopback cannot hear them. See
 [DAW playback on Windows](#daw-playback-on-windows) for ways to measure a DAW.
 

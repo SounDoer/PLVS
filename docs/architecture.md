@@ -432,8 +432,8 @@ changes therefore start a fresh session instead of mixing accumulation across sc
 
 The plan is resolved once per capture session on an ordinary worker. Realtime callbacks remain
 unchanged and enqueue native PCM. The consumer projects it before metering and recording; Linux's
-20 ms recorder publisher uses the same plan as the batched meter consumer. The capture summary
-harness projects the same way before measurement and evidence recording. Inputs and file decoding
+recorder publisher and meter consumer use the same plan on each complete 20 ms read.
+The capture summary harness projects the same way before measurement and evidence recording. Inputs and file decoding
 retain their own topology. An unavailable or invalid system speaker mapping refuses capture; an
 unsupported role inside a valid scope remains unknown and retains the channels 1/2 loudness fallback.
 Manual roles apply within the monitored scope. Native roles stay out of persisted manual selections
@@ -506,11 +506,21 @@ PCM frames → parallel DSP → pack `MeteringFrame` → Channel (~60 Hz) to the
 - **File visual history**: the 100 ms blocks produce up to 10 checkpoints per second. Each checkpoint captures its own visual data before delivery batches drain. Spectrogram positions the rows by media timestamp, and the scrubber selects the nearest shared checkpoint before looking up each view's request key. The same rule works when long files use fewer checkpoints.
 - **Live does not use the chunker**: the capture source runs on the realtime-safe callback thread, which cannot perform the chunker's buffer allocation; live and file share the **contract** above, not the code path.
 
+Single-source Live capture queues each complete input buffer for analysis on Windows, macOS
+and Linux. PulseAudio fragments can split a Linux read. Once a read is complete, the recorder
+and meter both receive it without waiting for the next 100 ms loudness boundary. Linux uses
+320 read-sized queue slots to retain about 6.4 seconds of headroom while keeping the PCM
+storage budget close to the old 64 larger slots. The queue does not wait to fill before delivery.
+Mix retains its own clock.
+
 Live Waveform accumulates one Float32 min/max pair per channel for each complete 256-sample
-block on the meter worker. Batches travel alongside visual history at roughly 40 ms intervals.
+block on the meter worker. Each outgoing Live meter frame takes the completed blocks.
+Partial blocks stay on the worker, and visual metadata keeps its separate 40 ms gate.
 Within each contiguous PCM run the capture clock anchors the first block and sample counts locate
 the rest. Delivery timing does not stretch the blocks across gaps. The front end keeps one packed
-block history and a min/max index over complete batches. A column query reads indexed batches
+block history. It packs contiguous blocks into rows sized for about 40 ms of samples, closing
+a short row on a gap or period change. Expiration follows capture time because a packet count
+would shorten history on faster devices. A column query reads indexed rows, the unfinished row
 and the exact blocks at its boundaries. Snapshot shares sealed chunks and freezes the active tail.
 Loudness history continues on its own cadence, and Waveform Frequency Color and Centroid use the
 separate spectral history. Existing File Mode checkpoints and legacy fixtures retain their
@@ -1126,9 +1136,9 @@ reports an error if it is absent, without falling back to a microphone.
 Linux live capture uses a nonblocking system libpulse record stream rather than cpal's pure-Rust record stream:
 on Ubuntu 24.04 / PipeWire 1.0.5 that stream can be created successfully without ever delivering a
 buffer. The native reader requests 20 ms float PCM fragments at the source rate and channel count,
-publishes measured-source recording PCM on the reader clock, and batches five reads into the shared
-bounded pool and meter pipeline. Each iteration can observe Stop even if the server stops sending
-PCM. An explicit record stream is pinned to its source with `DONT_MOVE`.
+publishes measured-source recording PCM on the reader clock, and queues each read immediately
+for the meter worker. Each iteration can observe Stop even if the server stops sending PCM.
+An explicit record stream is pinned to its source with `DONT_MOVE`.
 
 The Ubuntu 24.04 x86_64 deb installs the application and CLI in `/usr/bin` and bundles checksum-
 pinned FFmpeg/FFprobe in an identity-private directory under `/usr/lib`. Every path is identity

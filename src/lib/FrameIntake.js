@@ -275,7 +275,7 @@ export class FrameIntake {
       }
     }
     // Live ticks carry no waveform extrema. The enclosing frame owns the peaks
-    // for this exact emit, even between the less frequent waveform batches.
+    // for this exact emit, independently of completed waveform blocks.
     const livePeaks = this._live ? frame.peakDb : undefined;
     if (livePeaks?.length && Number.isFinite(frame.timestampMs)) {
       this.livePeakFrames.push({ timestampMs: frame.timestampMs, peakDb: livePeaks });

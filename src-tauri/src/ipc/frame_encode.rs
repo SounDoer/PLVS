@@ -697,6 +697,37 @@ mod tests {
     );
   }
 
+  #[test]
+  fn waveform_delivery_keeps_the_same_pcm_payload_at_different_frame_rates() {
+    // Two seconds of stereo at 48 kHz. Measure incremental wire bytes on existing frames.
+    for hz in [10, 25, 50] {
+      let mut frame = frame_with_spectrum();
+      let baseline = encode_audio_frame(&frame).unwrap().len();
+      let mut blocks = 0;
+      let mut bytes = 0;
+      let block_ms = 256_000.0 / 48_000.0;
+      for tick in 1..=2 * hz {
+        let end = tick * 48_000 / (hz * 256);
+        frame.waveform_blocks = vec![crate::ipc::types::WaveformBlockBatch {
+          start_ms: blocks as f64 * block_ms,
+          block_ms,
+          channels: 2,
+          pairs: vec![0.25; (end - blocks) * 4],
+        }];
+        let encoded = encode_audio_frame(&frame).unwrap();
+        bytes += encoded.len() - baseline;
+        let envelope = envelope_of(&encoded);
+        assert!(envelope.get("visualHistTick").is_none());
+        blocks += envelope["waveformBlocks"][0]["pairs"]["len"]
+          .as_u64()
+          .unwrap() as usize
+          / 4;
+      }
+      assert_eq!(blocks, 375);
+      println!("{hz} Hz: {bytes} extra wire bytes in 2 s for {blocks} stereo blocks");
+    }
+  }
+
   /// A field added to `AudioFramePayload` and forgotten in `WireFrame` would simply stop reaching
   /// the UI, with nothing failing. Comparing the two key sets is what makes that loud.
   #[test]

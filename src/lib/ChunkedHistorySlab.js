@@ -180,6 +180,8 @@ export class ChunkedHistorySlab {
   _dropExpiredChunks() {
     while (
       this._chunks.length > 0 &&
+      // An emptied partial chunk still owns the next sequence and its column offsets.
+      this._chunks[0].sealed &&
       this._chunks[0].sequenceStart + this._chunks[0].rowCount <= this._startSequence
     ) {
       this._chunks.shift();

@@ -1315,14 +1315,12 @@ impl MeterPipeline {
         (Vec::new(), Vec::new())
       };
 
-    let waveform_blocks = if visual_hist_tick.is_some() {
-      self
-        .live_waveform
-        .as_mut()
-        .map_or_else(Vec::new, LiveWaveformAccumulator::take_batches)
-    } else {
-      Vec::new()
-    };
+    // The meter worker already has an outgoing frame. Drain complete PCM blocks even
+    // between visual checkpoints, leaving partial blocks for the next frame.
+    let waveform_blocks = self
+      .live_waveform
+      .as_mut()
+      .map_or_else(Vec::new, LiveWaveformAccumulator::take_batches);
     let frame = AudioFramePayload {
       // Stamped by the caller once the frame is known to be emitted; see the band-grid block there.
       band_grid_id: 0,
@@ -4880,6 +4878,68 @@ mod tests {
     let meter = frame.loudness_hist_tick.expect("loudness history tick");
     assert!(meter.waveform_min.is_empty());
     assert!(meter.waveform_sub_pairs.is_empty());
+  }
+
+  #[test]
+  fn live_waveform_drains_complete_blocks_between_visual_ticks() {
+    let mut pipeline = MeterPipeline::new(48_000, 1);
+    let mut emit = |pcm: &[f32]| {
+      pipeline.last_frame_emit = instant_ago(Duration::from_millis(FRAME_EMIT_MS as u64 + 1));
+      pipeline.last_visual_emit = Instant::now();
+      let frame = push_pcm_no_requests(&mut pipeline, pcm, None, false).expect("meter frame");
+      assert!(frame.visual_hist_tick.is_none());
+      frame.waveform_blocks
+    };
+    let first = emit(&[0.5; 320]);
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].pairs, [0.5, 0.5]);
+    assert!(emit(&[-0.25; 191]).is_empty());
+    let next = emit(&[1.0]);
+    assert_eq!(next.len(), 1);
+    assert_eq!(next[0].pairs, [-0.25, 1.0]);
+    assert_eq!(next[0].start_ms, first[0].start_ms + first[0].block_ms);
+  }
+
+  #[test]
+  fn live_waveform_and_loudness_are_independent_of_linux_read_batching() {
+    for rate in [44_100u32, 48_000] {
+      let pcm = deterministic_stereo(rate as usize * 2, 0);
+      let replay = |reads: usize| {
+        let mut pipeline = MeterPipeline::new(rate, 2);
+        let mut pairs = Vec::new();
+        let mut loudness = Vec::new();
+        let mut frames = 0;
+        for packet in pcm.chunks(2 * (rate as usize / 50) * reads) {
+          frames += packet.len() / 2;
+          let arrived = pipeline.t0 + Duration::from_secs_f64(frames as f64 / rate as f64);
+          pipeline.last_frame_emit = instant_ago(Duration::from_millis(FRAME_EMIT_MS as u64 + 1));
+          let frame = pipeline
+            .push_pcm_arrived_at(
+              packet,
+              &AnalysisRequests::default(),
+              None,
+              false,
+              VadEngineKind::default(),
+              arrived,
+            )
+            .expect("meter frame");
+          for batch in frame.waveform_blocks {
+            let expected = (pairs.len() / 4) as f64 * 256_000.0 / rate as f64;
+            assert!((batch.start_ms - expected).abs() < 1e-5);
+            pairs.extend(batch.pairs);
+          }
+          if let Some(tick) = frame.loudness_hist_tick {
+            loudness.push(tick.lufs_momentary.to_bits());
+          }
+        }
+        assert_eq!(pairs.len(), frames / 256 * 4);
+        assert_eq!(loudness.len(), 20);
+        (pairs, loudness)
+      };
+      let reference = replay(5);
+      assert!(replay(2) == reference);
+      assert!(replay(1) == reference);
+    }
   }
 
   #[test]
