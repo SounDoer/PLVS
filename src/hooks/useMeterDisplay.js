@@ -69,6 +69,7 @@ export function useMeterDisplay() {
   const [peakRuntime] = useState(createPeakRuntime);
   const [audio, setAudioState] = useState({ ...INITIAL_METER_AUDIO });
   const [selectedOffset, setSelectedOffsetState] = useState(-1);
+  const [requestedTimestampMs, setRequestedTimestampMs] = useState(null);
   const [selectedSnapshotTimeMs, setSelectedSnapshotTimeMs] = useState(null);
   const [notice, setNotice] = useState(null);
   const [mixCaptureStatus, setMixCaptureStatus] = useState(null);
@@ -90,17 +91,21 @@ export function useMeterDisplay() {
   }, []);
 
   const setSelectedOffset = useCallback(
-    (nextOffset) => {
+    (nextOffset, cursor = null) => {
       const previous = selectedOffsetRef.current;
       const value = typeof nextOffset === "function" ? nextOffset(previous) : nextOffset;
       selectedOffsetRef.current = value;
+      setRequestedTimestampMs(value >= 0 ? (cursor?.timestampMs ?? null) : null);
       if (value >= 0) {
         if (!Number.isFinite(snapshotBaseElapsedMsRef.current)) {
           // Derived from the start time, not the rAF-published value, which stops while the
           // window is hidden (for example during an Agent Control Snapshot selection).
           snapshotBaseElapsedMsRef.current = getElapsedMs();
         }
-        setSelectedSnapshotTimeMs(Math.max(0, snapshotBaseElapsedMsRef.current - value * 1000));
+        // The capture timeline and the UI clock have different origins. Measure the
+        // cursor's age from the frozen edge, even beyond the final scalar row.
+        const ageMs = cursor ? cursor.edgeMs - cursor.timestampMs : value * 1000;
+        setSelectedSnapshotTimeMs(Math.max(0, snapshotBaseElapsedMsRef.current - ageMs));
       } else {
         snapshotBaseElapsedMsRef.current = null;
         setSelectedSnapshotTimeMs(null);
@@ -114,8 +119,8 @@ export function useMeterDisplay() {
   );
 
   const selectSnapshot = useCallback(
-    (offsetSec) => {
-      setSelectedOffset(offsetSec);
+    (offsetSec, cursor = null) => {
+      setSelectedOffset(offsetSec, cursor);
     },
     [setSelectedOffset]
   );
@@ -231,6 +236,7 @@ export function useMeterDisplay() {
     setSelectedOffset,
     selectSnapshot,
     clearSnapshot,
+    requestedTimestampMs,
     selectedSnapshotTimeMs,
     selectedOffsetRef,
     frameRef,

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   PLAYBACK_SILENCE_HOLD_MS,
   createChannelPlaybackMaxTracker,
+  frozenPlaybackMax,
   createPlaybackMaxTracker,
   hasPlaybackSignal,
   updateChannelPlaybackMax,
@@ -115,4 +116,21 @@ describe("updateChannelPlaybackMax", () => {
       )
     ).toEqual([-30, -20]);
   });
+});
+
+it("replays frozen measurements through the cursor in either scrub direction", () => {
+  const rows = Array.from({ length: 520 }, (_, i) => ({
+    timestampMs: i * 100,
+    peakDb: [-20],
+    rmsDb: [i === 300 ? -1 : -25],
+    momentary: i === 300 ? -3 : -30,
+  }));
+  for (let i = 505; i < 514; i++) rows[i].peakDb = [-100];
+  const read = frozenPlaybackMax(rows, rows);
+  expect(read("momentary", 512)).toBe(-3);
+  expect(read("momentary", 514)).toBe(-30);
+  expect(read("momentary", 299)).toBe(-30);
+  expect(read("rms", 300)).toEqual([-1]);
+  expect(read("rms", 299)).toEqual([-25]);
+  expect(read("rms", -1)).toEqual([]);
 });

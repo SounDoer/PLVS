@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  atOrBeforeTimestampIndex,
   nearestTimestampIndex,
+  resolveSnapshotTime,
   resolveSnapshot,
   resolveKeyedVisualIndex,
 } from "./snapshotResolve.js";
@@ -318,4 +320,95 @@ describe("resolveKeyedVisualIndex", () => {
       missing: false,
     });
   });
+});
+
+describe("Snapshot cursor and observation times", () => {
+  const histSourceList = viewOf([{ timestampMs: 900 }, { timestampMs: 1000 }]);
+  const options = baseView({ selectedOffset: 0, histSourceList });
+  it.each([1020, 1050])(
+    "preserves a Waveform cursor at %i ms beyond the scalar tail",
+    (requestedTimestampMs) => {
+      const result = resolveSnapshot({ ...options, requestedTimestampMs });
+      expect(result).toMatchObject({
+        targetTimestampMs: requestedTimestampMs,
+        scalarTimestampMs: 1000,
+        visualTimestampMs: requestedTimestampMs,
+        snapIdx: 1,
+      });
+    }
+  );
+
+  it("separates nearest observations, cumulative values and unavailable visual rows", () => {
+    const { targetTimestampMs, scalarTimestampMs } = resolveSnapshotTime({
+      ...options,
+      requestedTimestampMs: 950,
+    });
+    expect(scalarTimestampMs).toBe(1000);
+    expect(atOrBeforeTimestampIndex(histSourceList, targetTimestampMs)).toBe(0);
+    expect(resolveKeyedVisualIndex(histSourceList, targetTimestampMs, 40).missing).toBe(true);
+  });
+
+  it("does not move a cumulative reading forward before the first measurement", () => {
+    const rows = viewOf([900, 900, 1000].map((timestampMs) => ({ timestampMs })));
+    expect(atOrBeforeTimestampIndex(rows, 899)).toBe(-1);
+    expect(atOrBeforeTimestampIndex(rows, 900)).toBe(1);
+    expect(atOrBeforeTimestampIndex(rows, 999)).toBe(1);
+    expect(atOrBeforeTimestampIndex(rows, 1001)).toBe(2);
+    expect(atOrBeforeTimestampIndex(rows, null)).toBe(-1);
+    expect(atOrBeforeTimestampIndex([], 900)).toBe(-1);
+  });
+
+  it("ignores a stale Live cursor after leaving Snapshot or entering File", () => {
+    const view = { ...options, requestedTimestampMs: 1050 };
+    expect(resolveSnapshotTime({ ...view, selectedOffset: -1 })).toMatchObject({
+      snapIdx: -1,
+      targetTimestampMs: null,
+      scalarTimestampMs: null,
+      visualTimestampMs: null,
+    });
+    const fileVisualCheckpoints = viewOf([{ timestampMs: 910 }, { timestampMs: 1030 }]);
+    expect(resolveSnapshotTime({ ...view, fileVisualCheckpoints })).toMatchObject({
+      targetTimestampMs: 1000,
+      scalarTimestampMs: 1000,
+      visualTimestampMs: 1030,
+    });
+    expect(
+      resolveSnapshotTime({ ...view, fileVisualCheckpoints, selectedOffset: 0.08 })
+    ).toMatchObject({ targetTimestampMs: 920, scalarTimestampMs: 900, visualTimestampMs: 910 });
+  });
+});
+
+it("keeps the later sampled point but never borrows its cumulative measurements", () => {
+  const view = baseView({
+    selectedOffset: 0,
+    sampleSec: 0.1,
+    histSourceList: [{ timestampMs: 900 }, { timestampMs: 1000 }],
+    audioList: [-30, -5].map((value) => ({
+      momentary: value,
+      integrated: value,
+      mMax: value,
+      tpMax: value,
+      truePeakMaxByChannel: [value],
+      dialoguePercent: -value,
+    })),
+  });
+  const at = (requestedTimestampMs) =>
+    resolveSnapshot({ ...view, requestedTimestampMs }).displayAudio;
+  expect(at(950)).toMatchObject({
+    momentary: -5,
+    integrated: -30,
+    mMax: -30,
+    tpMax: -30,
+    truePeakMaxByChannel: [-30],
+    dialoguePercent: 30,
+  });
+  expect(at(1000).tpMax).toBe(-5);
+  expect(at(899)).toMatchObject({
+    momentary: -30,
+    integrated: -Infinity,
+    truePeakMaxByChannel: [],
+    dialoguePercent: null,
+  });
+  expect(at(1200).momentary).toBeUndefined();
+  expect(at(1200).peak).toBeUndefined();
 });

@@ -72,7 +72,7 @@ export function levelMeterChannelReadouts(
   return channels.map(({ valueDb }, index) => {
     if (readout === "samplePeakMax") return samplePeakMax?.[index];
     if (readout === "truePeakMax") return truePeakMax?.[index];
-    if (readout === "playbackMax" && Number.isFinite(playbackMax[index])) return playbackMax[index];
+    if (readout === "playbackMax" && playbackMax[index] != null) return playbackMax[index];
     return valueDb;
   });
 }

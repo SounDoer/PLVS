@@ -1,7 +1,7 @@
 import { loudnessFromTopFrac, rangedFreqToXFrac } from "../config/scales";
 import { LOUDNESS_HISTORY_LAYER_OPTIONS } from "../lib/panelControls.js";
 import { hzFromFrac } from "./spectrogramMath.js";
-import { inWindowRange } from "./spectrogramTimeline.js";
+import { inWindowRange, spectrogramTimeWindow } from "./spectrogramTimeline.js";
 import { STEREO_MAP_MODES } from "./stereoMapMath.js";
 import { nearestTimestampIndex } from "../lib/snapshotResolve.js";
 import { rowAt } from "../lib/historyRow.js";
@@ -83,7 +83,7 @@ export function freqToNote(freq) {
  * Resolves the hover data for the loudness history chart from a normalized X fraction.
  *
  * @param {number} xFrac - normalized X position (0 = left, 1 = right)
- * @param {{ m: number, st: number }[]} histSourceList
+ * @param {{ m: number, st: number, timestampMs?: number }[]} histSourceList
  * @param {number} effectiveOffsetSamples
  * @param {number} visibleSamples
  * @param {number} sampleSec
@@ -114,14 +114,22 @@ export function computeHistoryHoverPoint(
   if (!fileMode && newest && Number.isFinite(newest.timestampMs)) {
     // Hovering past the earliest sample (window wider than the data collected so far) has no row
     // to show, same as the plain index path below -- nearestTimestampIndex would otherwise clamp.
-    if (fromEndSamples > histSourceList.length - 1) return null;
-    const targetMs = newest.timestampMs - fromEndSamples * sampleSec * 1000;
-    hoverIndex = nearestTimestampIndex(histSourceList, targetMs);
-    if (hoverIndex < 0) return null;
-    offsetSec = Math.max(
-      0,
-      (newest.timestampMs - rowAt(histSourceList, hoverIndex).timestampMs) / 1000
+    const window = spectrogramTimeWindow(
+      histSourceList,
+      effectiveOffsetSamples,
+      visibleSamples,
+      sampleSec * 1000
     );
+    if (!window) return null;
+    const targetMs = window.oldestMs + xFrac * (window.newestMs - window.oldestMs);
+    if (targetMs < rowAt(histSourceList, 0).timestampMs) return null;
+    hoverIndex = nearestTimestampIndex(histSourceList, targetMs);
+    if (
+      hoverIndex < 0 ||
+      Math.abs(rowAt(histSourceList, hoverIndex).timestampMs - targetMs) > sampleSec * 1000
+    )
+      return null;
+    offsetSec = Math.max(0, (newest.timestampMs - targetMs) / 1000);
   } else {
     hoverIndex = histSourceList.length - 1 - Math.round(fromEndSamples);
     if (hoverIndex < 0 || hoverIndex >= histSourceList.length) return null;

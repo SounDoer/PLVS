@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, render, fireEvent } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HistoryDataProvider } from "../workspace/AudioDataContext.jsx";
+import { useSnapshot } from "./useSnapshot.js";
+import { useMeterDisplay } from "./useMeterDisplay.js";
+import { FrameIntake } from "../lib/FrameIntake.js";
 import { WaveformBlockHistory } from "../lib/WaveformBlockHistory.js";
 import { usePanelHistoryData } from "./usePanelHistoryData.js";
 
@@ -268,4 +271,80 @@ describe("usePanelHistoryData", () => {
       offsetSec: 4,
     });
   });
+});
+
+it("keeps pointer down, drag and release on one frozen capture timeline until Live", () => {
+  const intake = new FrameIntake({ live: true });
+  const push = (timestampMs) => {
+    intake.pushHistRow({ timestampMs, lufsMomentary: -24 }, 20);
+    intake.pushWaveformBlocks(
+      {
+        startMs: timestampMs - 100,
+        blockMs: 10,
+        channels: 1,
+        pairs: Array(10).fill([-0.5, 0.5]).flat(),
+      },
+      50
+    );
+  };
+  push(1000);
+  intake.pushWaveformBlocks(
+    { startMs: 1000, blockMs: 10, channels: 1, pairs: Array(6).fill([-0.5, 0.5]).flat() },
+    50
+  );
+  let current;
+  let display;
+  function Plot() {
+    const history = usePanelHistoryData("waveform");
+    current = history;
+    return (
+      <div
+        data-testid="plot"
+        onPointerDown={history.onHistoryPointerDown}
+        onPointerMove={history.onHistoryPointerMove}
+        onPointerUp={history.onHistoryPointerUp}
+      />
+    );
+  }
+  function Session() {
+    display = useMeterDisplay();
+    const snapshot = useSnapshot({ ...display, sampleSec: 0.1, intake });
+    return (
+      <HistoryDataProvider
+        value={historyData({
+          ...display,
+          ...snapshot,
+          selectedMediaTimestampMs: snapshot.targetTimestampMs,
+          historyWindowSec: 5,
+          historyOffsetSec: 0,
+        })}
+      >
+        <Plot />
+      </HistoryDataProvider>
+    );
+  }
+  const { getByTestId } = render(<Session />);
+  const plot = getByTestId("plot");
+  plot.getBoundingClientRect = () => new DOMRect(0, 0, 5000, 200);
+  const send = (type, clientX) =>
+    fireEvent(plot, new MouseEvent(type, { bubbles: true, button: 0, clientX }));
+  send("pointerdown", 4960);
+  expect(current.selectedMediaTimestampMs).toBeCloseTo(1020);
+  expect(current.selLineX).toBeCloseTo(595.2);
+  const frozen = current.waveformBlocks;
+  push(1200);
+  send("pointermove", 4990);
+  expect(current.selectedMediaTimestampMs).toBeCloseTo(1050);
+  expect(current.selLineX).toBeCloseTo(598.8);
+  expect(current.waveformBlocks).toBe(frozen);
+  expect(current.scalarTimestampMs).toBe(1000);
+  send("pointerup", 4890);
+  expect(current.selectedMediaTimestampMs).toBeCloseTo(950);
+  expect(current.selectedOffset).toBeCloseTo(0.05);
+  act(() => display.selectSnapshot(0));
+  expect(current.selectedMediaTimestampMs).toBe(1000);
+  expect(display.requestedTimestampMs).toBeNull();
+  act(() => display.clearSnapshot());
+  expect(current.waveformBlocks.latestMs).toBe(1200);
+  expect(current.selectedMediaTimestampMs).toBeNull();
 });

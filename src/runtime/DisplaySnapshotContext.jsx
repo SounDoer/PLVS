@@ -47,7 +47,7 @@ export function DisplaySnapshotProvider({ children }) {
     preparingFileId,
     fileTaskBusy,
   } = useMeterRuntime();
-  const { selectedOffset, selectedSnapshotTimeMs } = useMeterDisplayState();
+  const { selectedOffset, selectedSnapshotTimeMs, requestedTimestampMs } = useMeterDisplayState();
   const { fileSession, fileImport, fileQueue } = useSourceActions();
   const { audio } = display;
   const { getElapsedMs, getElapsedSecond, subscribe } = display.clock;
@@ -58,6 +58,7 @@ export function DisplaySnapshotProvider({ children }) {
   );
   const snapshot = useSnapshot({
     selectedOffset,
+    requestedTimestampMs,
     sampleSec: HIST_SAMPLE_SEC,
     isFile: sourceMode === "file",
     intake: routing.intakeRef.current,

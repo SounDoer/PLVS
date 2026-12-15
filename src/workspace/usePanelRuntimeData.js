@@ -61,6 +61,7 @@ export function usePanelRuntimeData() {
   const {
     histSourceList,
     targetTimestampMs,
+    visualTimestampMs,
     loudnessDisplayIndex,
     waveformHistoryIndex,
     waveformBlocks,
@@ -68,6 +69,7 @@ export function usePanelRuntimeData() {
     visualWaveformHist,
     frequencyMarkerIndex,
     displayAudio,
+    snapshotPlaybackMax,
     hasHistoryData,
     correlation,
     channelMetadata,
@@ -157,6 +159,7 @@ export function usePanelRuntimeData() {
   const frameData = {
     // Peak
     displayAudio,
+    snapshotPlaybackMax,
     measurementResetEpoch,
     peakRuntime: display.peakRuntime,
     peakFrozen: selectedOffset >= 0 || sourceMode === "file",
@@ -175,6 +178,7 @@ export function usePanelRuntimeData() {
   const historyData = {
     selectedOffset,
     selectedMediaTimestampMs: targetTimestampMs,
+    visualTimestampMs,
     setSelectedOffset,
     selectSnapshot,
     // The Time Range settings row edits the viewport these describe. It reads the effective values

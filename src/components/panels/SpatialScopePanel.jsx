@@ -328,6 +328,7 @@ export function SpatialScopePanel() {
   const {
     visualWaveformHist,
     selectedMediaTimestampMs,
+    visualTimestampMs,
     selectedOffset,
     historyChartInteractive,
     totalSamples,
@@ -355,7 +356,11 @@ export function SpatialScopePanel() {
   });
   if (!scene) return <SnapshotEmptyState message="Speaker directions unavailable" />;
   const bands = frequency
-    ? spatialScopeBandRow(visualWaveformHist, selectedMediaTimestampMs, rms.length)
+    ? spatialScopeBandRow(
+        visualWaveformHist,
+        visualTimestampMs ?? selectedMediaTimestampMs,
+        rms.length
+      )
     : null;
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">

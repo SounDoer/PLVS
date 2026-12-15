@@ -1,5 +1,5 @@
 import { SPATIAL_BAND_COUNT } from "../lib/WaveformVisualHistorySlab.js";
-import { nearestTimestampIndex } from "../lib/snapshotResolve.js";
+import { resolveKeyedVisualIndex } from "../lib/snapshotResolve.js";
 import { rowAt } from "../lib/historyRow.js";
 import { spatialBalance, spatialSpokeHull } from "./spatialBalance.js";
 
@@ -54,7 +54,7 @@ export function spatialBandWidth(code) {
  */
 export function spatialScopeBandRow(visualWaveformHist, selectedMediaTimestampMs, channelCount) {
   const index = Number.isFinite(selectedMediaTimestampMs)
-    ? nearestTimestampIndex(visualWaveformHist, selectedMediaTimestampMs)
+    ? resolveKeyedVisualIndex(visualWaveformHist, selectedMediaTimestampMs, 40).index
     : (visualWaveformHist?.length ?? 0) - 1;
   const data = index < 0 ? null : rowAt(visualWaveformHist, index)?.spatialBands;
   return data?.length === channelCount * SPATIAL_BAND_COUNT ? data : null;

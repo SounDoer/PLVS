@@ -1123,3 +1123,104 @@ describe("useSnapshot", () => {
     expect(result.current.displayAudio).toBe(nextAudio);
   });
 });
+
+it("scrubs the frozen waveform tail without snapping the cursor to the last loudness row", () => {
+  const intake = new FrameIntake({ live: true });
+  const push = (timestampMs, scalar) =>
+    intake.pushFrame(
+      {
+        timestampMs,
+        peakDb: [-6],
+        ...(scalar ? { loudnessHistTick: historyTick({ timestampMs, lufsMomentary: -20 }) } : {}),
+        visualHistTick: {
+          timestampMs,
+          waveformMin: [],
+          waveformMax: [],
+          dominantFrequencyHz: [],
+          spectralCentroidHz: [],
+          tonality: [],
+          correlation: 0,
+          sideToMidDb: 0,
+          vectorscopeByKey: {},
+          stereoMapByKey: {},
+          spectrumByKey: {
+            key: { bandCentersHz: [100, 200], smoothDb: [scalar ? -30 : -6, -42], smoothDbB: [] },
+          },
+        },
+        waveformBlocks: [
+          { startMs: timestampMs - 20, blockMs: 10, channels: 1, pairs: [-0.5, 0.5, -1, 1] },
+        ],
+      },
+      10,
+      48000,
+      false,
+      25
+    );
+  push(1000, true);
+  push(1060, false);
+  const props = {
+    selectedOffset: 0,
+    sampleSec: 0.1,
+    intake,
+    audio: {},
+    requestedTimestampMs: 1020,
+  };
+  const { result, rerender } = renderHook(useSnapshot, { initialProps: props });
+  const frozen = result.current.waveformBlocks;
+  expect(result.current.targetTimestampMs).toBe(1020);
+  expect(result.current.scalarTimestampMs).toBe(1000);
+  expect(result.current.visualTimestampMs).toBe(1020);
+  expect(result.current.resolveSpectrumSnapshotForKey("key").data.dbList[0]).toBe(-30);
+  push(1100, true);
+  rerender({ ...props, requestedTimestampMs: 1050 });
+  expect(result.current.waveformBlocks).toBe(frozen);
+  expect(frozen.latestMs).toBe(1060);
+  expect(result.current.targetTimestampMs).toBe(1050);
+  expect(result.current.scalarTimestampMs).toBe(1000);
+  expect(result.current.visualTimestampMs).toBe(1050);
+  expect(result.current.resolveSpectrumSnapshotForKey("key").data.dbList[0]).toBe(-6);
+  for (const option of [{ withMaxHold: true }, { decay: true }]) {
+    const { maxHold } = result.current.resolveSpectrumSnapshotForKey("key", option);
+    expect(maxHold.dbList[0]).toBe(-30);
+  }
+  rerender({ ...props, selectedOffset: -1 });
+  expect(result.current.targetTimestampMs).toBeNull();
+  expect(result.current.waveformBlocks.latestMs).toBe(1100);
+});
+
+it("preserves missing keys even one tick away and excludes late Live packets", () => {
+  const intake = new FrameIntake({ live: true });
+  const push = (timestampMs, db) => {
+    intake.pushHistRow({ timestampMs, integrated: db }, 8);
+    intake.pushVisualHistRow(
+      {
+        timestampMs,
+        spectrumByKey: db == null ? {} : { key: { bandCentersHz: [100], smoothDb: [db] } },
+      },
+      8,
+      48000
+    );
+  };
+  push(1000, -30);
+  push(1040, null);
+  push(1080, -20);
+  push(1080, -12);
+  push(20, 0);
+  const props = {
+    intake,
+    audio: {},
+    selectedOffset: 0,
+    sampleSec: 0.1,
+    requestedTimestampMs: 1040,
+  };
+  const { result, rerender } = renderHook(useSnapshot, { initialProps: props });
+  expect(result.current.resolveSpectrumSnapshotForKey("key").missing).toBe(true);
+  expect(result.current.histSourceList.length).toBe(4);
+  rerender({ ...props, requestedTimestampMs: 1080 });
+  expect(result.current.displayAudio.integrated).toBe(-12);
+  expect(result.current.resolveSpectrumSnapshotForKey("key").data.dbList[0]).toBe(-12);
+  intake.beginCaptureSession();
+  push(20, -4);
+  rerender({ ...props, selectedOffset: -1 });
+  expect(result.current.histSourceList.timestampAt(4)).toBeGreaterThan(1080);
+});

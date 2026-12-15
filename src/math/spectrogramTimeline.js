@@ -69,7 +69,7 @@ function upperBound(view, target) {
  * Visible time window `[oldestMs, newestMs]` taken from the loudness history timeline (the master
  * clock the rest of the chart uses). Returns null when history carries no timestamps.
  *
- * @param {{ timestampMs: number }[]} historyEntries hist-rate rows, ascending by timestamp
+ * @param {{ timestampMs?: number }[]} historyEntries hist-rate rows, ascending by timestamp
  * @param {number} effectiveOffsetSamples history-sample offset back from the newest sample
  * @param {number} visibleSamples history-sample window width
  * @param {number} [historySampleMs] nominal hist-rate period; avoids amplifying timestamp jitter

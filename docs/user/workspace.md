@@ -131,8 +131,14 @@ Dropped** does the same thing as the toolbar's **Clear** and starts a fresh meas
 
 ## Snapshot
 
-Click any point on a history chart to freeze every meter at that moment, then return to live with one
-click. Useful for inspecting a peak you only heard go by.
+Click or drag on a Live history chart to inspect a moment. The cursor stays where you placed it,
+even between loudness readings or in the newest part of the Waveform. Each panel uses the nearest
+available sample for a point reading. Integrated loudness and peak maxima include only measurements
+up to the cursor. Playback Max uses the playback history still available in the frozen view.
+
+Dragging uses the same frozen history while Live capture continues. Click **Live** to see the
+latest measurements again. File analysis uses its recorded media checkpoints, including the final
+partial visual block.
 
 The default **Live / Snapshot** shortcut (`CmdOrCtrl+2`) freezes the latest retained Live
 moment when history exists, or returns an active Snapshot to the Live edge. It does not start or

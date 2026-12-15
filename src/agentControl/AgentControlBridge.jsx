@@ -170,7 +170,8 @@ export function AgentControlBridge() {
     selectFile,
     removeFile,
   } = meterRuntime;
-  const { selectedOffset, selectSnapshot, clearSnapshot } = useMeterDisplayState();
+  const { selectedOffset, requestedTimestampMs, selectSnapshot, clearSnapshot } =
+    useMeterDisplayState();
   const { histSourceList } = useDisplaySnapshot();
   const {
     snapshot: audioDeviceSnapshot,
@@ -874,6 +875,7 @@ export function AgentControlBridge() {
     applySettings: applyAgentControlSettings,
     transport: agentControlTransport,
     transportContext: {
+      requestedTimestampMs,
       docked,
       deviceTransitioning: meterRuntime.liveDeviceTransition !== null,
       historyAvailable: agentControlAnalysisContext.historyAvailable,

@@ -327,6 +327,9 @@ export class FrameIntake {
       this._rebuildScalarHistory(histMaxSamples);
     }
     const timestampMs = this._normalizeTimestampMs(row.timestampMs, this._histTimestamp);
+    // Late Live packets cannot be inserted into append-only timestamp indexes.
+    // An explicit resume already moved both clocks forward. Keep equal stamps.
+    if (this._live && timestampMs < this._histTimestamp.lastMs) return;
     const hm = Number.isFinite(row.lufsMomentary) ? row.lufsMomentary : -Infinity;
     const hst = Number.isFinite(row.lufsShortTerm) ? row.lufsShortTerm : -Infinity;
     // Transient: the slab and both indexes copy the values they need out of this within the call,
@@ -358,6 +361,7 @@ export class FrameIntake {
    */
   pushVisualHistRow(row, visualMaxSamples, defaultSampleRate, frameChannelCount = 0) {
     const timestampMs = this._normalizeTimestampMs(row.timestampMs, this._visualTimestamp);
+    if (this._live && timestampMs < this._visualTimestamp.lastMs) return;
     const visualChannelCount = Math.max(
       frameChannelCount,
       row.waveformMin?.length ?? 0,

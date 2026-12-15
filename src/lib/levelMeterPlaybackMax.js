@@ -1,3 +1,6 @@
+import { rowAt } from "./historyRow.js";
+import { historyTimestampAt } from "./historyTimestamps.js";
+
 /**
  * Level Meter Playback Max: the highest reading since playback started, where playback starts
  * when signal returns after at least PLAYBACK_SILENCE_HOLD_MS of silence.
@@ -129,4 +132,44 @@ export function updateChannelPlaybackMax(tracker, { enabled, mode, values, nowMs
   }
   if (tracker.active && tracker.silentSince == null) tracker.silentSince = nowMs;
   return tracker.playbackMax;
+}
+
+// Replay retained measurements in capture order, never in the order a user scrubs.
+// Keep one checkpoint every 256 rows per requested mode on this frozen view.
+export function frozenPlaybackMax(history, audio) {
+  const modes = new Map();
+  return (mode, through) => {
+    const channels = mode === "peak" || mode === "rms";
+    const create = () =>
+      channels ? createChannelPlaybackMaxTracker(mode) : createPlaybackMaxTracker(mode);
+    if (through < 0) return create().playbackMax;
+    if (!modes.has(mode)) modes.set(mode, [create()]);
+    const checkpoints = modes.get(mode);
+    const bucket = Math.min(Math.floor(through / 256), checkpoints.length - 1);
+    let tracker = { ...checkpoints[bucket] };
+    for (let i = bucket * 256; i <= through; i++) {
+      const sample = rowAt(audio, i);
+      const nowMs = historyTimestampAt(history, i);
+      if (!sample || !Number.isFinite(nowMs)) {
+        tracker = create();
+      } else if (channels) {
+        updateChannelPlaybackMax(tracker, {
+          enabled: true,
+          mode,
+          values: mode === "rms" ? sample.rmsDb : sample.peakDb,
+          nowMs,
+        });
+      } else {
+        updatePlaybackMax(tracker, {
+          enabled: true,
+          mode,
+          audible: hasPlaybackSignal(sample.peakDb),
+          value: sample[mode],
+          nowMs,
+        });
+      }
+      if ((i + 1) % 256 === 0) checkpoints[(i + 1) / 256] = { ...tracker };
+    }
+    return tracker.playbackMax;
+  };
 }

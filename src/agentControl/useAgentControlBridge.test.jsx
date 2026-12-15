@@ -278,6 +278,7 @@ function request(method, params = {}, id = "req-1") {
  *   agentDevelopmentPerformance?: any,
  *   applyAgentView?: (...args: any[]) => any,
  *   agentTransport?: any,
+ *   chartTimestampMs?: number,
  *   controlledAgentTransport?: boolean,
  *   agentDock?: any,
  *   agentDockContext?: any,
@@ -352,6 +353,7 @@ function Harness({
   agentDevelopmentPerformance = null,
   applyAgentView,
   agentTransport = transport,
+  chartTimestampMs = null,
   controlledAgentTransport = false,
   agentDock = dock,
   agentDockContext = {},
@@ -405,6 +407,7 @@ function Harness({
   const [viewState, setViewState] = useState(agentView);
   const effectiveSettings = controlledAgentSettings ? agentSettings : settingsState;
   const [transportState, setTransportState] = useState(agentTransport);
+  const [requestedTimestampMs, setRequestedTimestampMs] = useState(chartTimestampMs);
   const [deviceState, setDeviceState] = useState(() => structuredClone(agentDevice));
   const [deviceLiveState, setDeviceLiveState] = useState(agentDeviceLive);
   const [dockState, setDockState] = useState(agentDock);
@@ -499,6 +502,7 @@ function Harness({
           live: { ...current.live, state: "running", resolvedDeviceId: "device-1" },
         }));
       } else if (method === "transport.snapshot.select") {
+        setRequestedTimestampMs(null);
         setTransportState((current) => ({
           ...current,
           snapshot: { active: true, offsetSec: params.offsetSec },
@@ -581,6 +585,7 @@ function Harness({
     developmentPerformance: agentDevelopmentPerformance,
     transport: controlledAgentTransport ? agentTransport : transportState,
     transportContext: {
+      requestedTimestampMs,
       docked: dockState.enabled,
       historyAvailable: true,
       historyMaxOffsetSec: 90,
@@ -3491,6 +3496,30 @@ describe("useAgentControlBridge", () => {
       state: { transport: { source: "file" } },
     });
     expect(executeTransport).not.toHaveBeenCalled();
+  });
+
+  it("replaces a chart tail cursor on offset zero and waits for the revision even when the wire offset stays zero", async () => {
+    mount({
+      agentTransport: {
+        ...transport,
+        snapshot: { active: true, offsetSec: 0 },
+        live: { ...transport.live, atLiveEdge: false },
+      },
+      chartTimestampMs: 1050,
+    });
+    await waitUntilReady();
+    const select = (expectedRevision) =>
+      send(
+        request(
+          "transport.snapshot.select",
+          { offsetSec: 0, expectedRevision },
+          "tail-" + expectedRevision
+        )
+      );
+    const first = await select(0);
+    expect(first.result).toMatchObject({ changed: true, revision: 1 });
+    expect(first.result.state.transport.snapshot).toEqual({ active: true, offsetSec: 0 });
+    expect((await select(1)).result).toMatchObject({ changed: false, revision: 1 });
   });
 
   it.each([false, true])(

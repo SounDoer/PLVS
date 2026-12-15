@@ -237,8 +237,13 @@ const settings = {
 /** @type {Domain} */
 const transport = {
   name: "transport",
-  init: (inputs) => ({ signature: transportLifecycleSignature(inputs.transport) }),
-  deps: (inputs) => [inputs.transport],
+  init: (inputs) => ({
+    signature: transportLifecycleSignature(
+      inputs.transport,
+      inputs.transportContext?.requestedTimestampMs
+    ),
+  }),
+  deps: (inputs) => [inputs.transport, inputs.transportContext?.requestedTimestampMs],
   observe({ inputs, memory, clock, settlement, activeRecording }) {
     const visualControl = inputs.visual;
     const runtime = visualControl?.getRuntime?.() ?? {};
@@ -247,14 +252,18 @@ const transport = {
       visualControl,
       measuredAudioState(runtime, inputs.transport)
     );
-    const signature = transportLifecycleSignature(inputs.transport);
+    const signature = transportLifecycleSignature(
+      inputs.transport,
+      inputs.transportContext?.requestedTimestampMs
+    );
     if (signature !== memory.signature) {
       memory.signature = signature;
       clock.bump();
       clock.scheduleWake();
     }
     const pending = settlement.peek("transport");
-    if (pending && pending.matches(inputs.transport)) settlement.resolve("transport");
+    if (pending && pending.matches(inputs.transport, inputs.transportContext))
+      settlement.resolve("transport");
   },
 };
 

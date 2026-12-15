@@ -7,11 +7,12 @@ import { buildPolarLevelMaxHoldTable, polarLevelMaxHoldAt } from "../math/vector
 import { buildSpectrumMaxHoldTable, spectrumMaxHoldAt } from "../math/spectrumMaxHold.js";
 import { deriveStereoMapRow } from "../math/stereoMapMath.js";
 import {
-  nearestTimestampIndex,
+  atOrBeforeTimestampIndex,
   resolveSnapshot,
   resolveKeyedVisualIndex,
 } from "../lib/snapshotResolve.js";
-import { historyTimestampAt, latestHistoryTimestampMs } from "../lib/historyTimestamps.js";
+import { frozenPlaybackMax } from "../lib/levelMeterPlaybackMax.js";
+import { historyTimestampAt } from "../lib/historyTimestamps.js";
 import { rowAt } from "../lib/historyRow.js";
 
 const VECTORSCOPE_SIGNAL_FLOOR = 10 ** (-90 / 20);
@@ -85,7 +86,14 @@ function resultCacheForKey(cache, key, entries) {
   return record.values;
 }
 
-export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile = false }) {
+export function useSnapshot({
+  selectedOffset,
+  sampleSec,
+  intake,
+  audio,
+  isFile = false,
+  requestedTimestampMs = null,
+}) {
   const isSnapshotSelected = selectedOffset >= 0;
   // Freeze the live rings once on entering snapshot mode; scrubbing within resolves against
   // the frozen copy so ongoing live pushes don't move the displayed point.
@@ -118,13 +126,8 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
   const visualWaveformHist = snapSource
     ? snapSource.visualWaveform
     : (intake.getVisualWaveformHist?.() ?? []);
-  // In snapshot mode the live snap captured at freeze time is the fallback, and it is reached only
-  // when the frozen audio history holds no row at all: resolveSnapshot clamps the selected index
-  // into the frozen list, so a non-empty list always resolves to a retained row. Reading the newest
-  // retained row here would therefore be unreachable either way, and worse when it did run -- a
-  // retained row is AudioSnapHistorySlab's Float32 projection, the live snap is the full-precision
-  // object. (The former `.at(-1)` never ran at all: frozen history views reject a negative index
-  // instead of implementing Array.prototype.at's wrap-around.)
+  // Offset-only snapshots with no audio rows retain the original fallback.
+  // An explicit chart target with missing coverage never uses that fallback.
   const resolveLiveAudio = snapSource ? snapSource.liveAudioFallback : audio;
   const resolved = useMemo(
     () =>
@@ -138,32 +141,78 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
           ? snapSource.channelMetadata
           : (intake.getChannelMetadataSnap?.() ?? []),
         liveAudio: resolveLiveAudio,
+        requestedTimestampMs: isFile ? null : requestedTimestampMs,
+        fileVisualCheckpoints: isFile ? snapSource?.visualWaveform : null,
       }),
-    [selectedOffset, sampleSec, histSourceList, snapSource, resolveLiveAudio, intake]
+    [
+      selectedOffset,
+      sampleSec,
+      histSourceList,
+      snapSource,
+      resolveLiveAudio,
+      intake,
+      isFile,
+      requestedTimestampMs,
+    ]
   );
+
+  const playback = useMemo(
+    () => snapSource && frozenPlaybackMax(snapSource.loudness, snapSource.audio),
+    [snapSource]
+  );
+  const snapshotPlaybackMax = useMemo(() => {
+    if (!playback || isFile) return null;
+    const through =
+      resolved.snapIdx < 0
+        ? -1
+        : atOrBeforeTimestampIndex(histSourceList, resolved.targetTimestampMs);
+    const values = new Map();
+    return (mode) => {
+      if (!values.has(mode)) {
+        const value = playback(mode, through);
+        const levels = mode === "rms" ? resolved.displayAudio.rmsDb : resolved.displayAudio.peakDb;
+        values.set(
+          mode,
+          Array.isArray(value) ? (levels ?? []).map((_, i) => value[i] ?? -Infinity) : value
+        );
+      }
+      return values.get(mode);
+    };
+  }, [
+    playback,
+    isFile,
+    histSourceList,
+    resolved.snapIdx,
+    resolved.targetTimestampMs,
+    resolved.displayAudio,
+  ]);
 
   // Per-request-key snapshot resolution: each Spectrum/Spectrogram/Vectorscope panel derives its
   // own request key and looks up history for that key at the selected timestamp. A request that did
   // not exist at the selected time resolves to { missing: true } so the panel can show an empty
   // state instead of another request's data.
-  // File checkpoints are shared across keys and can be coarser than the Live tolerance.
-  // Select the checkpoint first so a missing key there cannot borrow data from another time.
-  const fileVisualCheckpoints = isFile ? snapSource?.visualWaveform : null;
-  const visualTimestampMs = useMemo(() => {
-    const target = resolved.targetTimestampMs;
-    if (!fileVisualCheckpoints) return target;
-    // Zero marks the end of the file. A final partial chunk can have a visual row
-    // after the last complete loudness block, which still anchors the scrub offsets.
-    if (selectedOffset === 0) return latestHistoryTimestampMs(fileVisualCheckpoints) ?? target;
-    if (!Number.isFinite(target)) return target;
-    return (
-      historyTimestampAt(
-        fileVisualCheckpoints,
-        nearestTimestampIndex(fileVisualCheckpoints, target)
-      ) ?? target
+  const { visualTimestampMs } = resolved;
+  const prefixIndex = useCallback(
+    (entries, index) =>
+      Number.isFinite(visualTimestampMs)
+        ? atOrBeforeTimestampIndex(entries, visualTimestampMs)
+        : index,
+    [visualTimestampMs]
+  );
+  // Every key in a visual tick shares the tick timestamp. If the nearest
+  // tick omitted this key, a neighbouring tick must not fill in the hole.
+  const visualRows = snapSource?.visualWaveform;
+  const matchTimeMs = useMemo(() => {
+    if (isFile || !visualRows?.length || !Number.isFinite(visualTimestampMs))
+      return visualTimestampMs;
+    const match = resolveKeyedVisualIndex(
+      visualRows,
+      visualTimestampMs,
+      VISUAL_HIST_SAMPLE_SEC * 1000
     );
-  }, [fileVisualCheckpoints, resolved.targetTimestampMs, selectedOffset]);
-  const keyToleranceMs = isFile ? 0 : VISUAL_HIST_SAMPLE_SEC * 1000;
+    return historyTimestampAt(visualRows, match.index) ?? visualTimestampMs;
+  }, [isFile, visualRows, visualTimestampMs]);
+  const keyToleranceMs = isFile || visualRows?.length ? 0 : VISUAL_HIST_SAMPLE_SEC * 1000;
   const snapshotSpectrumByKey = snapSource?.spectrumByKey ?? null;
   const keyedResultCache = useMemo(
     () => ({
@@ -205,26 +254,26 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
       const option = decay ? "decay" : withMaxHold;
       if (optionCache?.has(option)) return optionCache.get(option);
 
-      const { index, missing } = resolveKeyedVisualIndex(
-        entries,
-        visualTimestampMs,
-        keyToleranceMs
-      );
+      const { index, missing } = resolveKeyedVisualIndex(entries, matchTimeMs, keyToleranceMs);
       let result;
       if (missing) {
         result = { missing: true, data: null, maxHold: null };
       } else {
+        const through = decay || withMaxHold ? prefixIndex(entries, index) : -1;
         const snap = entries.rowAt(index);
         // Rows only, no paths: the panel owns the dB→y mapping because it owns the display range
         // and the slope tilt, and it rebuilds the path from these rows either way.
         result = {
           missing: false,
           data: { bands: snap.bands ?? [], dbList: snap.dbList ?? [], dbListB: snap.dbListB ?? [] },
-          maxHold: decay
-            ? spectrumDecayAt(entries, index)
-            : withMaxHold
-              ? spectrumMaxHoldFor(entries, index)
-              : null,
+          maxHold:
+            through < 0
+              ? null
+              : decay
+                ? spectrumDecayAt(entries, through)
+                : withMaxHold
+                  ? spectrumMaxHoldFor(entries, through)
+                  : null,
         };
       }
       if (targetCache) {
@@ -236,7 +285,15 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
       }
       return result;
     },
-    [keyToleranceMs, keyedResultCache.spectrum, snapSource, spectrumMaxHoldFor, visualTimestampMs]
+    [
+      matchTimeMs,
+      prefixIndex,
+      keyToleranceMs,
+      keyedResultCache.spectrum,
+      snapSource,
+      spectrumMaxHoldFor,
+      visualTimestampMs,
+    ]
   );
   // Polar Level Max hold in snapshot mode is reconstructed from the frozen history up to the
   // selected row (see vectorscopePolarMath). Only built when a Polar Level panel with Max hold on
@@ -261,11 +318,7 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
       const option = decay ? "decay" : withMaxHold;
       if (optionCache?.has(option)) return optionCache.get(option);
 
-      const { index, missing } = resolveKeyedVisualIndex(
-        entries,
-        visualTimestampMs,
-        keyToleranceMs
-      );
+      const { index, missing } = resolveKeyedVisualIndex(entries, matchTimeMs, keyToleranceMs);
       let result;
       if (missing) {
         result = {
@@ -276,17 +329,21 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
           maxHold: null,
         };
       } else {
+        const through = decay || withMaxHold ? prefixIndex(entries, index) : -1;
         const snap = rowAt(entries, index);
         const pairs = snap?.pairs ?? [];
         result = {
           missing: false,
           path: buildVectorscopeSvgFromPairs(pairs),
           pairs,
-          maxHold: decay
-            ? polarDecayAt(entries, index)
-            : withMaxHold
-              ? maxHoldEnvelopeFor(entries, index)
-              : null,
+          maxHold:
+            through < 0
+              ? null
+              : decay
+                ? polarDecayAt(entries, through)
+                : withMaxHold
+                  ? maxHoldEnvelopeFor(entries, through)
+                  : null,
           correlation: Number.isFinite(snap?.correlation) ? snap.correlation : -Infinity,
           hasSignal: vectorscopePairsHaveSignal(pairs),
         };
@@ -301,6 +358,8 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
       return result;
     },
     [
+      matchTimeMs,
+      prefixIndex,
       keyToleranceMs,
       keyedResultCache.vectorscope,
       maxHoldEnvelopeFor,
@@ -342,14 +401,11 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
       let optionCache = targetCache?.get(visualTimestampMs);
       let base = optionCache?.get(modeCacheKey);
       if (!base) {
-        const { index, missing } = resolveKeyedVisualIndex(
-          entries,
-          visualTimestampMs,
-          keyToleranceMs
-        );
+        const { index, missing } = resolveKeyedVisualIndex(entries, matchTimeMs, keyToleranceMs);
         if (missing) {
           base = { missing: true, mode, bandCentersHz: null, derived: null };
         } else {
+          const through = decay ? prefixIndex(entries, index) : -1;
           const row = entries.rowAt(index);
           const derived =
             typeof row?.derivedForMode === "function"
@@ -361,7 +417,9 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
                 mode,
                 bandCentersHz: row.bandCentersHz,
                 derived,
-                ...(decay ? { hold: stereoDecayAt(entries, index, mode, range) } : {}),
+                ...(decay
+                  ? { hold: through < 0 ? null : stereoDecayAt(entries, through, mode, range) }
+                  : {}),
               }
             : { missing: true, mode, bandCentersHz: null, derived: null };
         }
@@ -379,6 +437,8 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
       return { ...base, hold: holdValues ? (holdValues[mode] ?? null) : null };
     },
     [
+      matchTimeMs,
+      prefixIndex,
       keyToleranceMs,
       keyedResultCache.stereoMap,
       resolveStereoMapHold,
@@ -398,10 +458,12 @@ export function useSnapshot({ selectedOffset, sampleSec, intake, audio, isFile =
       ? snapSource.frequencyMarkerIndex
       : (intake.getSparseFrequencyChannelMarkers?.() ?? null),
     displayAudio: resolved.displayAudio,
+    snapshotPlaybackMax,
     hasHistoryData: resolved.hasHistoryData,
     correlation: resolved.correlation,
     channelMetadata: resolved.channelMetadata,
     targetTimestampMs: resolved.targetTimestampMs,
+    scalarTimestampMs: resolved.scalarTimestampMs,
     visualTimestampMs,
     snapshotSpectrumByKey,
     resolveSpectrumSnapshotForKey,

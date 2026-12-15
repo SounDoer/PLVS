@@ -15,6 +15,7 @@ import { createContext, use, useContext, useState } from "react";
  *
  * @typedef {{
  *   displayAudio: any,
+ *   snapshotPlaybackMax?: (mode: string) => any,
  *   peakRuntime?: ReturnType<typeof import("../lib/peakRuntime.js").createPeakRuntime>,
  *   peakFrozen?: boolean,
  *   measurementResetEpoch?: number,
@@ -38,6 +39,7 @@ import { createContext, use, useContext, useState } from "react";
  * @typedef {{
  *   selectedOffset: any,
  *   selectedMediaTimestampMs?: number | null,
+ *   visualTimestampMs?: number | null,
  *   setSelectedOffset: any,
  *   selectSnapshot: any,
  *   sourceMode: any,

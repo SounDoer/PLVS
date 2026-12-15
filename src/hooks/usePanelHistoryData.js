@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { UI_PREFERENCES } from "../uiPreferences.js";
 import {
   buildHistoryTimeAxisLabels,
@@ -13,6 +13,7 @@ import { useHistoryData } from "../workspace/AudioDataContext.jsx";
 import { HIST_SAMPLE_SEC } from "./useLoudnessHistory.js";
 import { useHistoryInteraction } from "./useHistoryInteraction.js";
 import { waveformBlockViewport } from "../math/waveformMath.js";
+import { spectrogramTimeWindow } from "../math/spectrogramTimeline.js";
 import { nearestTimestampIndex } from "../lib/snapshotResolve.js";
 import { historyTimestampAt, latestHistoryTimestampMs } from "../lib/historyTimestamps.js";
 
@@ -124,7 +125,6 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
     viewport.effectiveOffsetSamples,
     HIST_SAMPLE_SEC * 1000
   );
-  const waveformLatestMs = waveformBlocks?.latestMs;
   const waveformEndMs = waveformTime?.endMs;
   const waveformStartMs = waveformTime?.startMs;
   const selectedFileIndex = fileHistory
@@ -151,45 +151,60 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
     },
     [fileHistory, historyData]
   );
-  const selectMediaSnapshot = useCallback(
-    (fraction) => {
-      const timeSec =
-        fileTimeRange.startSec + fraction * (fileTimeRange.endSec - fileTimeRange.startSec);
-      const latest =
-        latestHistoryTimestampMs(fileHistory) ?? (fileHistory.length - 1) * HIST_SAMPLE_SEC * 1000;
-      historyData.selectSnapshot(Math.max(0, latest / 1000 - timeSec));
-    },
-    [fileHistory, fileTimeRange, historyData]
+  const selectMediaSnapshot = (fraction) => {
+    const timeSec =
+      fileTimeRange.startSec + fraction * (fileTimeRange.endSec - fileTimeRange.startSec);
+    const latest =
+      latestHistoryTimestampMs(fileHistory) ?? (fileHistory.length - 1) * HIST_SAMPLE_SEC * 1000;
+    historyData.selectSnapshot(Math.max(0, latest / 1000 - timeSec));
+  };
+  // Follow the same interval used by each plot. Waveform can extend beyond
+  // the last scalar row. Keep the legacy nonnegative offset for CLI readers.
+  const latestScalarMs = latestHistoryTimestampMs(historyData?.histSourceList);
+  const masterWindow =
+    !fileHistory && Number.isFinite(latestScalarMs)
+      ? spectrogramTimeWindow(
+          historyData.histSourceList,
+          viewport.effectiveOffsetSamples,
+          viewport.visibleSamples,
+          HIST_SAMPLE_SEC * 1000
+        )
+      : null;
+  const startMs = waveformStartMs ?? masterWindow?.oldestMs;
+  const endMs = waveformEndMs ?? masterWindow?.newestMs;
+  const edgeMs = Math.max(
+    latestScalarMs ?? -Infinity,
+    historyData?.waveformBlocks?.length ? historyData.waveformBlocks.latestMs : -Infinity
   );
-  const selectWaveformSnapshot = useCallback(
-    (fraction) => {
-      const latest = latestHistoryTimestampMs(historyData?.histSourceList) ?? waveformLatestMs;
-      const targetMs = waveformStartMs + fraction * (waveformEndMs - waveformStartMs);
-      historyData.selectSnapshot(Math.max(0, (latest - targetMs) / 1000));
-    },
-    [historyData, waveformLatestMs, waveformStartMs, waveformEndMs]
-  );
+  const selectCaptureSnapshot = (fraction) => {
+    const firstMs = waveformTime
+      ? waveformBlocks.firstMs
+      : historyTimestampAt(historyData.histSourceList, 0);
+    const timestampMs = Math.max(firstMs, startMs + fraction * (endMs - startMs));
+    const offset = Math.max(0, ((latestScalarMs ?? edgeMs) - timestampMs) / 1000);
+    if (fileHistory) historyData.selectSnapshot(offset);
+    else historyData.selectSnapshot(offset, { timestampMs, edgeMs });
+  };
   const targetMs = historyData?.selectedMediaTimestampMs;
-  const timedSelection = waveformTime && Number.isFinite(targetMs);
+  const timedSelection = endMs > startMs && Number.isFinite(targetMs);
   const hasValidSelection =
     historyData?.selectedOffset >= 0 &&
     totalSamples > 0 &&
-    selectedHistSteps >= 0 &&
-    selectedHistSteps < totalSamples;
+    (timedSelection || (selectedHistSteps >= 0 && selectedHistSteps < totalSamples));
   const firstVisibleSelectionStep = viewport.effectiveOffsetSamples;
   const lastVisibleSelectionStep =
     viewport.effectiveOffsetSamples + Math.max(0, viewport.visibleSamples - 1);
   const showSelLine =
     hasValidSelection &&
     (timedSelection
-      ? targetMs >= waveformStartMs && targetMs <= waveformEndMs
+      ? targetMs >= startMs && targetMs <= endMs
       : selectedHistSteps >= firstVisibleSelectionStep &&
         selectedHistSteps <= lastVisibleSelectionStep);
   const beforeView = timedSelection
-    ? targetMs < waveformStartMs
+    ? targetMs < startMs
     : selectedHistSteps > lastVisibleSelectionStep;
   const afterView = timedSelection
-    ? targetMs > waveformEndMs
+    ? targetMs > endMs
     : selectedHistSteps < firstVisibleSelectionStep;
   const selectionEdge = !hasValidSelection
     ? null
@@ -199,7 +214,7 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
         ? "left"
         : null;
   const selectionFraction = timedSelection
-    ? (targetMs - waveformStartMs) / (waveformEndMs - waveformStartMs)
+    ? (targetMs - startMs) / (endMs - startMs)
     : fileTimeRange && selectedFileIndex >= 0 && fileTimeRange.endSec > fileTimeRange.startSec
       ? (historyData.selectedMediaTimestampMs / 1000 - fileTimeRange.startSec) /
         (fileTimeRange.endSec - fileTimeRange.startSec)
@@ -208,14 +223,11 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
           Math.max(1, viewport.visibleSamples - 1);
   const selLineX = 600 * Math.max(0, Math.min(1, selectionFraction));
 
-  const liveTimeTicks = useMemo(
-    () =>
-      buildHistoryTimeAxisLabels(
-        viewport.effectiveOffsetSec,
-        viewport.visibleSamples * HIST_SAMPLE_SEC
-      ),
-    [viewport.effectiveOffsetSec, viewport.visibleSamples]
-  );
+  const axisOffsetSec =
+    masterWindow && !waveformTime ? (latestScalarMs - endMs) / 1000 : viewport.effectiveOffsetSec;
+  const axisSpanSec =
+    endMs > startMs ? (endMs - startMs) / 1000 : viewport.visibleSamples * HIST_SAMPLE_SEC;
+  const liveTimeTicks = buildHistoryTimeAxisLabels(axisOffsetSec, axisSpanSec);
 
   const interaction = useHistoryInteraction({
     orientation:
@@ -235,8 +247,8 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
     setSelectedOffset: historyData?.setSelectedOffset,
     selectSnapshot: historyData?.selectSnapshot ? selectTimelineSnapshot : undefined,
     selectSnapshotAtFraction:
-      waveformTime && historyData?.selectSnapshot
-        ? selectWaveformSnapshot
+      endMs > startMs && historyData?.selectSnapshot
+        ? selectCaptureSnapshot
         : fileTimeRange && historyData?.selectSnapshot
           ? selectMediaSnapshot
           : null,

@@ -155,6 +155,7 @@ function deviceTimeViewport(now, panelId, moduleId) {
 export function DeviceLinkBridge() {
   const {
     displayAudio,
+    snapshotPlaybackMax,
     histSourceList,
     channelCount: topologyChannelCount,
     targetTimestampMs,
@@ -269,14 +270,14 @@ export function DeviceLinkBridge() {
   const historyColors = snapshotActive && sourceMode !== "file";
   // Where the Snapshot stands, in meter-history rows before the newest, as the panels place their
   // selection line (usePanelHistoryData).
-  const selectedFileIndex =
-    snapshotActive && sourceMode === "file"
+  const selectedRow =
+    snapshotActive && Number.isFinite(targetTimestampMs)
       ? nearestTimestampIndex(histSourceList, targetTimestampMs)
       : -1;
   const selectionRows = !snapshotActive
     ? null
-    : selectedFileIndex >= 0
-      ? histSourceList.length - 1 - selectedFileIndex
+    : selectedRow >= 0
+      ? histSourceList.length - 1 - selectedRow
       : Math.max(0, Math.round(selectedOffset / HIST_SAMPLE_SEC));
 
   // The display follows the Workbench's Hide Axes & Labels; it shows no panel headers at all.
@@ -309,6 +310,7 @@ export function DeviceLinkBridge() {
     interfaceSize,
     generation,
     displayAudio,
+    snapshotPlaybackMax,
     histSourceList,
     // What the panels resolve their channels against (useEffectiveChannelControls).
     stereoMapThemeColors,
@@ -340,8 +342,8 @@ export function DeviceLinkBridge() {
     selectionRows,
     waveformBlocks,
     visualWaveformHist,
-    // Where Frequency Bands read the history, as the panels (selectedMediaTimestampMs).
-    targetTimestampMs,
+    // Frequency Bands use the same visual checkpoint as the panel.
+    visualTimestampMs: visualTimestampMs ?? targetTimestampMs,
     // Set while a Snapshot is shown: the retained rows the panels draw.
     snapshotSpectrumByKey,
     resolveSpectrumSnapshot: snapshotActive ? resolveSpectrumSnapshotForKey : null,
@@ -592,8 +594,7 @@ export function DeviceLinkBridge() {
     send(next.message);
   };
 
-  // Level Meter readouts and markers, in Snapshots too. Every displayed frame advances Playback
-  // Max; sending is paced, with the last frame of a burst sent once the interval has passed.
+  // Live advances Playback Max. Snapshot reads the same frozen prefix as the desktop.
   const updateLevelMeters = ({ immediately = false } = {}) => {
     if (!live()) return;
     const now = latest.current;
@@ -606,6 +607,7 @@ export function DeviceLinkBridge() {
           displayAudio: now.displayAudio,
           peakLabelContext: now.channelTopology.peakLabelContext,
           trackers: levelMeterTrackersRef.current.get(panelId),
+          snapshotPlaybackMax: now.snapshotPlaybackMax,
         });
         return { id, panelId, panelControls, readings };
       });
@@ -805,7 +807,7 @@ export function DeviceLinkBridge() {
           buildDeviceSpatialScope({
             ...input,
             visualWaveformHist: now.visualWaveformHist,
-            selectedMediaTimestampMs: now.targetTimestampMs,
+            selectedMediaTimestampMs: now.visualTimestampMs,
           })
         );
         continue;

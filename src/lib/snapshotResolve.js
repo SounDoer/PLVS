@@ -1,71 +1,126 @@
 import { rowAt } from "./historyRow.js";
+import { historyTimestampAt, latestHistoryTimestampMs } from "./historyTimestamps.js";
 
-/**
- * Two-timeline snapshot reconciliation, extracted from useSnapshot.
- *
- * History snaps fill at HIST_SAMPLE_SEC (10 Hz); visual snaps at VISUAL_HIST_SAMPLE_SEC
- * (25 Hz). When a history point is selected, each timeline is matched to the selected
- * timestamp independently (or by cadence when entries carry no timestamp). Band centers are
- * session-constant, so taking them from the hist-rate entry while taking dbList from the
- * visual-rate entry is intentional and time-safe.
- *
- * Pure: no React, no FrameIntake, no SVG. The hook builds SVG paths from the returned data
- * and owns the freeze lifecycle.
- */
+// This module only reads history. useSnapshot owns freezing and releasing the views.
+const CUMULATIVE_FIELDS = [
+  "mMax",
+  "stMax",
+  "integrated",
+  "lra",
+  "dialogueIntegrated",
+  "dialogueLra",
+  "tpMax",
+  "samplePeak",
+  "samplePeakMaxL",
+  "samplePeakMaxR",
+];
+
 function lengthOf(entries) {
   return entries ? entries.length : 0;
 }
 
-/**
- * @param {number} i
- */
-function timestampAt(entries, i) {
-  if (!entries) return undefined;
-  if (typeof entries.timestampAt === "function") return entries.timestampAt(i);
-  return rowAt(entries, i)?.timestampMs;
-}
-
 function hasTimestampEntries(entries) {
-  return lengthOf(entries) > 0 && Number.isFinite(timestampAt(entries, 0));
+  return lengthOf(entries) > 0 && Number.isFinite(historyTimestampAt(entries, 0));
 }
 
-function clampTimestampToEntries(entries, timestampMs) {
-  if (!hasTimestampEntries(entries) || !Number.isFinite(timestampMs)) return timestampMs;
-  const first = timestampAt(entries, 0);
-  const last = timestampAt(entries, lengthOf(entries) - 1);
-  return Math.max(first, Math.min(last, timestampMs));
+function upperBound(entries, value, low = 0) {
+  let high = lengthOf(entries);
+  while (low < high) {
+    const mid = low + Math.floor((high - low) / 2);
+    if (historyTimestampAt(entries, mid) <= value) low = mid + 1;
+    else high = mid;
+  }
+  return low;
 }
 
 export function nearestTimestampIndex(entries, targetMs) {
   if (!hasTimestampEntries(entries) || !Number.isFinite(targetMs)) return -1;
 
   const length = lengthOf(entries);
-  const upperBound = (/** @type {number} */ value, low = 0) => {
-    let high = length;
-    while (low < high) {
-      const mid = low + Math.floor((high - low) / 2);
-      if (timestampAt(entries, mid) <= value) {
-        low = mid + 1;
-      } else {
-        high = mid;
-      }
-    }
-    return low;
-  };
-
-  const afterTarget = upperBound(targetMs);
+  const afterTarget = upperBound(entries, targetMs);
+  const earlierIdx = afterTarget - 1;
   if (afterTarget === length) return length - 1;
 
-  const laterTimestamp = timestampAt(entries, afterTarget);
-  const earlierIdx = afterTarget - 1;
-  if (earlierIdx >= 0 && targetMs - timestampAt(entries, earlierIdx) < laterTimestamp - targetMs) {
+  const laterTimestamp = historyTimestampAt(entries, afterTarget);
+  if (
+    earlierIdx >= 0 &&
+    targetMs - historyTimestampAt(entries, earlierIdx) < laterTimestamp - targetMs
+  ) {
     return earlierIdx;
   }
 
-  if (afterTarget + 1 < length && timestampAt(entries, afterTarget + 1) === laterTimestamp) {
-    return upperBound(laterTimestamp, afterTarget + 1) - 1;
+  if (afterTarget + 1 < length && historyTimestampAt(entries, afterTarget + 1) === laterTimestamp) {
+    return upperBound(entries, laterTimestamp, afterTarget + 1) - 1;
   }
   return afterTarget;
+}
+
+/**
+ * A cumulative reading may include only observations through the cursor.
+ * Search within one continuous history segment. The last duplicate wins.
+ */
+export function atOrBeforeTimestampIndex(entries, targetMs) {
+  if (!hasTimestampEntries(entries) || !Number.isFinite(targetMs)) return -1;
+  return upperBound(entries, targetMs) - 1;
+}
+
+/**
+ * Offsets belong to the transport. An absolute Live selection belongs to the
+ * frozen capture timeline and can extend beyond the last loudness row.
+ * Keep the cursor separate from the row used to show a sampled reading.
+ */
+export function resolveSnapshotTime({
+  selectedOffset,
+  sampleSec,
+  histSourceList,
+  requestedTimestampMs = null,
+  fileVisualCheckpoints = null,
+}) {
+  if (!(selectedOffset >= 0)) {
+    return {
+      targetTimestampMs: null,
+      scalarTimestampMs: null,
+      visualTimestampMs: null,
+      snapIdx: -1,
+    };
+  }
+  const first = historyTimestampAt(histSourceList, 0);
+  const latest = latestHistoryTimestampMs(histSourceList);
+  const offsetTarget =
+    Number.isFinite(latest) && Number.isFinite(first)
+      ? Math.max(first, latest - selectedOffset * 1000)
+      : null;
+  const targetTimestampMs =
+    !fileVisualCheckpoints && Number.isFinite(requestedTimestampMs)
+      ? requestedTimestampMs
+      : offsetTarget;
+  let snapIdx =
+    targetTimestampMs != null && hasTimestampEntries(histSourceList)
+      ? nearestTimestampIndex(histSourceList, targetTimestampMs)
+      : Math.max(0, histSourceList.length - 1 - Math.round(selectedOffset / sampleSec));
+  let scalarTimestampMs = historyTimestampAt(histSourceList, snapIdx) ?? null;
+  if (
+    !fileVisualCheckpoints &&
+    Number.isFinite(targetTimestampMs) &&
+    (scalarTimestampMs == null ||
+      Math.abs(scalarTimestampMs - targetTimestampMs) > sampleSec * 1000)
+  ) {
+    snapIdx = -1;
+    scalarTimestampMs = null;
+  }
+  let visualTimestampMs = targetTimestampMs;
+  if (fileVisualCheckpoints) {
+    // File keys must share a checkpoint. Offset zero includes a final partial
+    // visual block after the last complete loudness measurement.
+    visualTimestampMs =
+      (selectedOffset === 0
+        ? latestHistoryTimestampMs(fileVisualCheckpoints)
+        : historyTimestampAt(
+            fileVisualCheckpoints,
+            nearestTimestampIndex(fileVisualCheckpoints, targetTimestampMs)
+          )) ?? targetTimestampMs;
+  }
+  return { targetTimestampMs, scalarTimestampMs, visualTimestampMs, snapIdx };
 }
 
 /**
@@ -90,7 +145,7 @@ export function resolveKeyedVisualIndex(entries, targetTimestampMs, toleranceMs 
   if (!hasTimestampEntries(entries)) return { index: -1, missing: true };
   if (!Number.isFinite(targetTimestampMs)) return { index: lengthOf(entries) - 1, missing: false };
   const index = nearestTimestampIndex(entries, targetTimestampMs);
-  if (index < 0 || Math.abs(timestampAt(entries, index) - targetTimestampMs) > toleranceMs) {
+  if (index < 0 || Math.abs(historyTimestampAt(entries, index) - targetTimestampMs) > toleranceMs) {
     return { index: -1, missing: true };
   }
   return { index, missing: false };
@@ -99,6 +154,8 @@ export function resolveKeyedVisualIndex(entries, targetTimestampMs, toleranceMs 
 /**
  * @param {object} view
  * @param {number} view.selectedOffset seconds back from live; < 0 means live (no snapshot)
+ * @param {number} [view.requestedTimestampMs] absolute Live cursor in milliseconds
+ * @param {object} [view.fileVisualCheckpoints] frozen File visual history
  * @param {number} view.sampleSec hist-rate sample period
  * @param {object[]} view.histSourceList loudness hist rows (carry timestampMs)
  * @param {object[]} view.audioList per-tick audio snaps (hist rate)
@@ -107,43 +164,43 @@ export function resolveKeyedVisualIndex(entries, targetTimestampMs, toleranceMs 
  * @param {object} view.liveAudio live audio fallback
  */
 export function resolveSnapshot(view) {
-  const {
-    selectedOffset,
-    sampleSec,
-    histSourceList,
-    audioList,
-    corrList,
-    channelMetadataList,
-    liveAudio,
-  } = view;
-
-  const rawTargetTimestampMs =
-    selectedOffset >= 0 && hasTimestampEntries(histSourceList)
-      ? rowAt(histSourceList, lengthOf(histSourceList) - 1).timestampMs - selectedOffset * 1000
-      : null;
-  const targetTimestampMs = clampTimestampToEntries(histSourceList, rawTargetTimestampMs);
-
-  const selectedHistSteps =
-    selectedOffset >= 0 ? Math.max(0, Math.round(selectedOffset / sampleSec)) : -1;
-  const fallbackSnapIdx =
-    selectedHistSteps >= 0 ? Math.max(0, histSourceList.length - 1 - selectedHistSteps) : -1;
-  const snapIdx =
-    targetTimestampMs != null
-      ? nearestTimestampIndex(histSourceList, targetTimestampMs)
-      : fallbackSnapIdx;
-
+  const { histSourceList, audioList, corrList, channelMetadataList, liveAudio } = view;
+  const time = resolveSnapshotTime(view);
+  const { snapIdx } = time;
   const audioSnapIdx = snapIdx >= 0 ? Math.min(lengthOf(audioList) - 1, snapIdx) : -1;
 
   const snapAudio = audioSnapIdx >= 0 ? rowAt(audioList, audioSnapIdx) : undefined;
-  const displayAudio = snapAudio ?? liveAudio;
+  const precise = !view.fileVisualCheckpoints && Number.isFinite(view.requestedTimestampMs);
+  const missing = view.selectedOffset >= 0 && (snapIdx < 0 || (precise && !snapAudio));
+  let displayAudio = missing
+    ? { peakDb: [], rmsDb: [], correlation: -Infinity }
+    : (snapAudio ?? liveAudio);
+  // A later point may be closer, but its engine totals include audio beyond
+  // the cursor. Copy only the cumulative columns from the previous checkpoint.
+  if (!view.fileVisualCheckpoints && snapAudio && time.scalarTimestampMs > time.targetTimestampMs) {
+    const prefix = atOrBeforeTimestampIndex(histSourceList, time.targetTimestampMs);
+    const prior =
+      prefix >= 0 &&
+      time.targetTimestampMs - historyTimestampAt(histSourceList, prefix) <= view.sampleSec * 1000
+        ? rowAt(audioList, prefix)
+        : null;
+    displayAudio = { ...snapAudio };
+    for (const field of CUMULATIVE_FIELDS) {
+      if (field in snapAudio) displayAudio[field] = prior?.[field] ?? -Infinity;
+    }
+    if ("dialoguePercent" in snapAudio)
+      displayAudio.dialoguePercent = prior?.dialoguePercent ?? null;
+    for (const field of ["truePeakMaxByChannel", "samplePeakMaxByChannel"]) {
+      if (field in snapAudio) displayAudio[field] = prior?.[field] ?? [];
+    }
+  }
   const snapCorrelation = rowAt(corrList, snapIdx);
   const correlation =
     snapIdx >= 0 && Number.isFinite(snapCorrelation) ? snapCorrelation : displayAudio.correlation;
   const channelMetadata = snapIdx >= 0 ? (rowAt(channelMetadataList, snapIdx) ?? null) : null;
 
   return {
-    snapIdx,
-    targetTimestampMs,
+    ...time,
     displayAudio,
     correlation,
     channelMetadata,

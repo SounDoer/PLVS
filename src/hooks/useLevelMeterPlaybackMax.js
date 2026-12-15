@@ -11,13 +11,14 @@ import {
 // React adapters for src/lib/levelMeterPlaybackMax.js, which owns the tracking rules. They
 // publish a new value only when the tracker's value changes.
 
-export function useLevelMeterPlaybackMax({ enabled, mode, value, displayAudio }) {
+export function useLevelMeterPlaybackMax({ frozen = false, enabled, mode, value, displayAudio }) {
   const [playbackMax, setPlaybackMax] = useState(-Infinity);
   const trackerRef = useRef(createPlaybackMaxTracker(mode));
 
   const signalKey = Array.isArray(displayAudio?.peakDb) ? displayAudio.peakDb.join("|") : "";
 
   useEffect(() => {
+    if (frozen) return;
     const tracker = trackerRef.current;
     const previous = tracker.playbackMax;
     const next = updatePlaybackMax(tracker, {
@@ -28,17 +29,18 @@ export function useLevelMeterPlaybackMax({ enabled, mode, value, displayAudio })
       nowMs: Date.now(),
     });
     if (!Object.is(next, previous)) setPlaybackMax(next);
-  }, [displayAudio, enabled, mode, signalKey, value]);
+  }, [frozen, displayAudio, enabled, mode, signalKey, value]);
 
   return playbackMax;
 }
 
-export function useLevelMeterPlaybackMaxChannels({ enabled, mode, values }) {
+export function useLevelMeterPlaybackMaxChannels({ frozen = false, enabled, mode, values }) {
   const [playbackMax, setPlaybackMax] = useState([]);
   const trackerRef = useRef(createChannelPlaybackMaxTracker(mode));
   const valuesKey = Array.isArray(values) ? values.join("|") : "";
 
   useEffect(() => {
+    if (frozen) return;
     const tracker = trackerRef.current;
     const previous = tracker.playbackMax;
     const next = updateChannelPlaybackMax(tracker, { enabled, mode, values, nowMs: Date.now() });
@@ -46,7 +48,7 @@ export function useLevelMeterPlaybackMaxChannels({ enabled, mode, values }) {
       next.length !== previous.length ||
       next.some((value, index) => !Object.is(value, previous[index]));
     if (changed) setPlaybackMax(next);
-  }, [enabled, mode, valuesKey]);
+  }, [frozen, enabled, mode, valuesKey]);
 
   return playbackMax;
 }

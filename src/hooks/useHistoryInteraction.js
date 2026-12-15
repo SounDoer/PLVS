@@ -247,11 +247,17 @@ export function useHistoryInteraction({
         ev.currentTarget.releasePointerCapture(ev.pointerId);
       } catch (_) {}
       if (!mode) return;
+      if (mode === "select" && enabled && ev.type === "pointerup") {
+        updateSelectionFromClientX(
+          timeCoordinate(ev),
+          timeRect(ev.currentTarget.getBoundingClientRect())
+        );
+      }
       if (mode === "pan") setIsTimeAxisActive(false);
       holdHistoryHud(false);
       showHistoryHud(900);
     },
-    [holdHistoryHud, showHistoryHud]
+    [enabled, holdHistoryHud, showHistoryHud, timeCoordinate, timeRect, updateSelectionFromClientX]
   );
 
   const onHistoryWheel = useCallback(

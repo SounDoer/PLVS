@@ -350,9 +350,12 @@ async function mutate(ctx) {
     clock.scheduleWake();
     result.revision = clock.current();
   } else {
-    const matches = (candidate) =>
+    const matches = (candidate, context) =>
+      (request.method !== "transport.snapshot.select" ||
+        !Number.isFinite(context?.requestedTimestampMs)) &&
       transportMutationMatches(request.method, request.params, execution, candidate);
-    if (matches(live().transport)) {
+    const current = live();
+    if (matches(current.transport, current.transportContext)) {
       result.revision = clock.current();
     } else {
       result.revision = await settlement.observed(

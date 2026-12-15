@@ -67,10 +67,16 @@ export function createLevelMeterTrackers() {
 /**
  * Advances a panel's Playback Max by one displayed frame and returns what its bars read out.
  * Call for every displayed frame, sent or not, as the desktop hooks run.
- * @param {{ panelControls: any, displayAudio: any, peakLabelContext: any, trackers: { single: any, channels: any } }} frame
+ * @param {{ panelControls: any, displayAudio: any, peakLabelContext: any, snapshotPlaybackMax?: (mode: string) => any, trackers: { single: any, channels: any } }} frame
  * @returns {number[]}
  */
-export function levelMeterReadings({ panelControls, displayAudio, peakLabelContext, trackers }) {
+export function levelMeterReadings({
+  panelControls,
+  displayAudio,
+  peakLabelContext,
+  trackers,
+  snapshotPlaybackMax,
+}) {
   const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
   const mode = controls.levelMeterMode;
   const { readout } = readLevelMeterChoices(controls);
@@ -80,6 +86,17 @@ export function levelMeterReadings({ panelControls, displayAudio, peakLabelConte
   const channels = getPeakChannels(displayAudio, peakLabelContext, isRms ? "rmsDb" : "peakDb");
   const nowMs = Date.now();
   const live = isPeakFamily ? undefined : displayAudio?.[mode];
+  if (snapshotPlaybackMax) {
+    const max = showMax ? snapshotPlaybackMax(mode) : null;
+    if (!isPeakFamily) return [max ?? live];
+    return levelMeterChannelReadouts(
+      readout,
+      channels,
+      max ?? [],
+      displayAudio?.truePeakMaxByChannel,
+      displayAudio?.samplePeakMaxByChannel
+    );
+  }
   const playbackMax = updatePlaybackMax(trackers.single, {
     enabled: !isPeakFamily && showMax,
     mode,

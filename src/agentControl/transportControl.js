@@ -77,7 +77,7 @@ export function buildTransportSnapshot(runtime, context = {}) {
   };
 }
 
-export function transportLifecycleSignature(snapshot) {
+export function transportLifecycleSignature(snapshot, requestedTimestampMs = null) {
   if (!snapshot) return "null";
   return JSON.stringify({
     source: snapshot.source,
@@ -89,6 +89,7 @@ export function transportLifecycleSignature(snapshot) {
       error: snapshot.live.error,
     },
     snapshot: snapshot.snapshot,
+    requestedTimestampMs,
     files: {
       activeId: snapshot.files.activeId,
       preparingId: snapshot.files.preparingId ?? null,
@@ -223,7 +224,13 @@ export function planTransportMutation(snapshot, method, params = {}, context = {
         ],
       });
     }
-    if (snapshot.snapshot.active && snapshot.snapshot.offsetSec === params.offsetSec) {
+    // A chart cursor beyond the scalar tail also reports zero. An explicit
+    // offset command must replace the chart cursor even when the offsets agree.
+    if (
+      snapshot.snapshot.active &&
+      snapshot.snapshot.offsetSec === params.offsetSec &&
+      !Number.isFinite(context.requestedTimestampMs)
+    ) {
       return result();
     }
     return result({ changed: ["transport.snapshot"] });

@@ -800,7 +800,10 @@ latest revision, and final state:
 
 Transport source live/file, live clear, snapshot select/clear, and file select/remove/clear are
 state mutations. They require `--expected-revision` and support `--dry-run`. Snapshot selection
-uses `--offset-sec <seconds>` as the distance back from the newest retained sample. It fails when
+uses `--offset-sec <seconds>` as the distance back from the newest retained loudness sample.
+A Live chart cursor can extend beyond that sample and still report offset zero. Selecting an
+offset explicitly replaces the chart cursor, even when the reported offset is unchanged.
+The command fails when
 the requested point is outside retained history instead of silently clamping; clearing returns to
 the LIVE edge or current FILE result.
 

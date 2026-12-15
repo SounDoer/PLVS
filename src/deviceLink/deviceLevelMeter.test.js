@@ -170,3 +170,24 @@ it("limits held channels and the Readout marker while retaining all-channel TP M
   });
   expect(send("truePeakMax").markerValue).toBe(-0.1);
 });
+
+it("uses the frozen Playback Max without feeding a scrub back to the Live tracker", () => {
+  const trackers = createLevelMeterTrackers().get("m");
+  const frame = {
+    panelControls: { levelMeterMode: "momentary", levelMeterPlaybackMax: true },
+    peakLabelContext: {},
+    trackers,
+    displayAudio: { peakDb: [-10], momentary: -14 },
+  };
+  expect(levelMeterReadings(frame)).toEqual([-14]);
+  expect(
+    levelMeterReadings({
+      ...frame,
+      snapshotPlaybackMax: () => -26,
+      displayAudio: { peakDb: [-1], momentary: -2 },
+    })
+  ).toEqual([-26]);
+  expect(levelMeterReadings({ ...frame, displayAudio: { peakDb: [-20], momentary: -21 } })).toEqual(
+    [-14]
+  );
+});

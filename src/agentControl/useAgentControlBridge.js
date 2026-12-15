@@ -58,6 +58,7 @@ import { themeStateSignature, loudnessProfileStateSignature } from "./bridge/sig
  * @typedef {{
  *   docked: boolean,
  *   deviceTransitioning: boolean,
+ *   requestedTimestampMs?: number | null,
  *   historyAvailable: boolean,
  *   historyMaxOffsetSec: number,
  * }} AgentControlTransportContext
