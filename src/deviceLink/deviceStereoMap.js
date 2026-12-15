@@ -46,7 +46,7 @@ export function stereoMapDeviceControls(
     freqRange: stereoMapFrequencyRange(controls, frequencyViewport),
     fillOpacity: CHART_FILL_OPACITY,
     hold: controls.stereoMapMaxHold !== "off",
-    // The Max Hold line's colour, which the desktop draws in its first channel's.
+    // Fallback for displays that predate the hold palette.
     colors: { primary: resolveColor(holdColor ?? "var(--primary)") },
   };
 }
@@ -180,19 +180,20 @@ const HOLD_REPEAT_MS = 1000;
 
 /**
  * Per panel, what hold was last sent and when. Recreate on every connection.
- * @returns {Map<number, { panelId?: string, text: string, atMs: number, checkedMs: number, peaks?: ReturnType<typeof liveStereoPeaks> }>}
+ * @returns {Map<number, { panelId?: string, paletteKey?: string, palette?: number[], text: string, atMs: number, checkedMs: number, peaks?: ReturnType<typeof liveStereoPeaks> }>}
  */
 export function createStereoMapHolds() {
   return new Map();
 }
 
 /** One value byte per band over the range, clipped to it as the panel clips its hold line. */
-function holdBytes(values, count, range) {
+function holdBytes(values, count, range, sign) {
   const span = range.upperBound - range.lowerBound;
   return Array.from({ length: count }, (_, index) => {
     const raw = values?.[index];
-    if (!Number.isFinite(raw)) return STEREO_MAP_GAP;
-    const clipped = Math.max(range.lowerBound, Math.min(range.upperBound, raw));
+    if (raw == null || Number.isNaN(raw)) return STEREO_MAP_GAP;
+    const directed = sign * raw > 0 ? raw : 0;
+    const clipped = Math.max(range.lowerBound, Math.min(range.upperBound, directed));
     return Math.round(((clipped - range.lowerBound) / span) * TOP);
   });
 }
@@ -207,6 +208,7 @@ function holdBytes(values, count, range) {
  *   effectivePanelControls: object,
  *   frequencyViewport?: Record<string, any> | null,
  *   stereoMapResultsByKey?: Record<string, any> | null,
+ *   themeColors?: object | null,
  *   panelId?: string,
  *   getHistory: (key: string) => any,
  *   holds: ReturnType<typeof createStereoMapHolds>,
@@ -221,6 +223,7 @@ export function buildDeviceStereoMapHold({
   frequencyViewport = null,
   stereoMapResultsByKey,
   panelId,
+  themeColors,
   getHistory,
   holds,
   nowMs,
@@ -233,7 +236,6 @@ export function buildDeviceStereoMapHold({
   }
   const cached = holds.get(panel);
   const last = cached?.panelId === panelId ? cached : null;
-  if (last && nowMs - last.checkedMs < HOLD_CHANGE_MS) return null;
   const key = stereoMapRequestKeyFromControls(effectivePanelControls);
   const mode = controls.stereoMapMode;
   const range = stereoMapRangeForMode(mode, controls);
@@ -264,17 +266,49 @@ export function buildDeviceStereoMapHold({
       derived,
       nowMs
     );
+    // Keep transients between sends. Throttle only the wire representation.
+    if (last && last.peaks?.state === peaks?.state && nowMs - last.checkedMs < HOLD_CHANGE_MS) {
+      last.peaks = peaks;
+      return null;
+    }
     held = peaks?.state.values;
   }
-  // Existing displays accept two curves only for Position. Keep their original
-  // Correlation minimum and M/S maximum without changing the wire contract.
-  if (mode === STEREO_MAP_MODES.CORRELATION) held = held?.minimum ?? held;
-  if (mode === STEREO_MAP_MODES.MS_RATIO_DB) held = held?.maximum ?? held;
-  const both = mode === STEREO_MAP_MODES.POSITION;
+  // Preserve the original first plane for older displays. Clip each side
+  // to zero before interpolation, just like StereoMapPlot's held runs.
+  const mono = mode === STEREO_MAP_MODES.MONO_LOSS_DB;
+  const lowerFirst = mono || mode === STEREO_MAP_MODES.CORRELATION;
+  const lower = holdBytes(mono ? held : held?.minimum, centers.length, range, -1);
+  const upper = mono ? null : holdBytes(held?.maximum, centers.length, range, 1);
+  /** @type {Record<string, number[]>} */
   const curves = {
-    holdA: holdBytes(both ? held?.maximum : held, centers.length, range),
-    ...(both ? { holdB: holdBytes(held?.minimum, centers.length, range) } : {}),
+    holdA: lowerFirst ? lower : upper,
+    ...(!mono && { holdB: lowerFirst ? upper : lower }),
   };
+  // A palette keeps two 958-band planes and their colours within 4 KiB.
+  const paletteKey =
+    themeColors && centers.length
+      ? JSON.stringify([
+          mode,
+          range,
+          controls.stereoMapColorBlendPercent,
+          Boolean(resolveSnapshot),
+          themeColors,
+        ])
+      : undefined;
+  if (paletteKey && last?.paletteKey === paletteKey && last.palette) {
+    curves.holdPalette = last.palette;
+  } else if (paletteKey) {
+    const colors = resolveColors(themeColors, resolveSnapshot ? "snap" : "live");
+    const palette = [];
+    for (let i = 0; i <= TOP; i++) {
+      const value = range.lowerBound + (i / TOP) * (range.upperBound - range.lowerBound);
+      const rgb = rgb565(
+        segmentColor(mode, value, range, colors, controls.stereoMapColorBlendPercent)
+      );
+      palette.push(rgb & 255, rgb >> 8);
+    }
+    curves.holdPalette = palette;
+  }
   const freq = stereoMapFrequencyRange(controls, frequencyViewport);
   // Without bands (a Snapshot with no row) an empty hold clears the last one.
   const x =
@@ -293,6 +327,14 @@ export function buildDeviceStereoMapHold({
   };
   const text = JSON.stringify(message);
   const due = !last || text !== last.text || nowMs - last.atMs >= HOLD_REPEAT_MS;
-  holds.set(panel, { panelId, peaks, text, atMs: due ? nowMs : last.atMs, checkedMs: nowMs });
+  holds.set(panel, {
+    panelId,
+    peaks,
+    paletteKey,
+    palette: curves.holdPalette,
+    text,
+    atMs: due ? nowMs : last.atMs,
+    checkedMs: nowMs,
+  });
   return due ? message : null;
 }

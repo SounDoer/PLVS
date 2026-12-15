@@ -902,6 +902,22 @@ fn polar_reset_keeps_its_rows_until_config_state_and_budget_allow_sending() {
 }
 
 #[test]
+fn polar_trail_tail_survives_live_coalescing() {
+  let mut rig = Rig::connected(vec![]);
+  rig.ask(polar_sample(1, 1, 1, true, 10));
+  let mut tail = polar_sample(1, 1, 1, false, 11);
+  tail["data"]["trailTail"] = json!(true);
+  rig.ask(tail);
+  rig.ask(polar_sample(1, 1, 1, false, 12));
+  rig.ask(polar_config(1, 1));
+  rig.ask(state(1));
+  assert_eq!(
+    polar_frames(&rig.drain()),
+    [(true, 10), (true, 10), (false, 11), (false, 12)]
+  );
+}
+
+#[test]
 fn a_new_polar_reset_replaces_the_previous_pending_rows() {
   let mut rig = Rig::connected(vec![]);
   rig.ask(polar_sample(1, 1, 1, true, 10));

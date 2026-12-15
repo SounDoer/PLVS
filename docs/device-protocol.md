@@ -472,8 +472,10 @@ display of a historical reading. Absent checkpoints leave the bar driven by Meas
 
 The display takes a higher Sample Peak immediately and falls at `releaseDb` using elapsed
 time. Checkpoints recover peaks between Measure updates and synchronize the hold state after
-a click or reconnect. The desktop releases a timed line at 10 dB/s
-after the remaining time expires. The existing wire format carries only the bar rate.
+a click or reconnect. A timed line holds for 1000 ms and falls independently of the bar.
+After expiry its speed is 18 × tanh(t / 500) dB/s, with t in milliseconds. Optional
+`decayAgeMs` gives elapsed time since expiry per channel (default zero). Use the integral
+between updates to continue acceleration from a checkpoint.
 Older firmware may interpolate lines at the bar rate between checkpoints. Hold lines
 and Sample Peak Max numbers use the session maxima. Decay never overrides a number.
 The display maps both values to its own pixel range. RMS and loudness bars follow Measure
@@ -520,19 +522,20 @@ The display draws the range over the plot's full height, a line in each band's c
 opacity, and a fill from the line to the zero baseline at that opacity times `fillOpacity`.
 
 PLVS computes Decay and Hold on the host. Both use the existing enabled flag and curve
-payloads, so the display does not need a new mode enum. Desktop Stereo Map tracks both signs
-for Correlation and M/S Ratio. To preserve the wire format, the host sends only the minimum
-Correlation and maximum M/S Ratio. Position retains both directions and Mono Loss its minimum.
+payloads. The display strokes the live curve over the fill between each held edge and zero.
+The host clips each edge to its side of zero. Correlation keeps its lower edge first for
+compatibility. Position and M/S Ratio use the upper edge first. Mono Loss has only a lower edge.
 
 Stereo Map Max Hold travels in PanelData of its own, since the panel's frames already fill a message.
 PLVS sends it when the held extremes change, at most 10 times a second, and repeats it every second.
 It leaves the panel's latest frame in place; the display keeps the two apart.
 
-| Name         | Type           | Meaning                                                          |
-| ------------ | -------------- | ---------------------------------------------------------------- |
-| `x`, `range` | [float, float] | As above                                                         |
-| `holdA`      | bytes          | The held value per band, `255` for none; the maximum in Position |
-| `holdB`      | bytes          | The held minimum per band, in Position only                      |
+| Name          | Type           | Meaning                                                                                                        |
+| ------------- | -------------- | -------------------------------------------------------------------------------------------------------------- |
+| `x`, `range`  | [float, float] | As above                                                                                                       |
+| `holdA`       | bytes          | First edge per band, `255` for none                                                                            |
+| `holdB`       | bytes          | Opposite edge per band, omitted for Mono Loss                                                                  |
+| `holdPalette` | bytes          | Optional RGB565 little-endian colours for level bytes 0 through 254, using the active Theme and Snapshot state |
 
 Vectorscope data, from what the desktop Vectorscope draws for the panel's effective pair:
 
@@ -557,8 +560,10 @@ Radii are on the panel's fixed dB scale (`polarRadiusFraction`: full scale of a 
 the arc, −48 dB at the centre); angles run from −90° to +90° over 0..254. Polar Level's envelope
 (attack 20 ms, release 220 ms over the newest 180 ms of rows) and Max hold run on PLVS's side with
 the panel's functions and restart with the panel, mode, analysis key or generation. The display
-receives separate level and hold curves. Existing firmware may stroke the hold. The desktop strokes the current level and fills to the hold when present. Polar Sample sends
-at most 18 new rows per message. A reset frame waits for its Config, State and the serial budget
+strokes the current level and fills to the hold when present, otherwise to the level.
+Clearing or changing Max Hold preserves the live envelope. Polar Sample sends at most 18
+rows per message. A longer window uses a second message in the same epoch. The host keeps
+this continuation separately from coalesced live updates and replays it after both reset copies. A reset frame waits for its Config, State and the serial budget
 before the link sends it, ahead of any following rows for that panel. The link keeps the reset
 and the newest following rows to replay after a Config retry. Returning to Live sends the
 current rows again with a reset. The display keeps recent rows and draws each row's dots at

@@ -17,6 +17,17 @@ it.each([
     expect(step(-80, 1400).line).toBeCloseTo(-4.531218, 5);
   }
 });
+it("checkpoints the elapsed acceleration separately for each channel", () => {
+  const env = createPeakEnvelope();
+  env.advance([-3, -50], "slow", "decay", 100);
+  env.advance([-60, -6], "fast", "decay", 1400);
+  const ages = [];
+  const checkpoint = env.checkpoint(1400, ages);
+  expect(ages).toEqual([300, 0]);
+  expect(checkpoint[1]).toBeCloseTo(-4.531218, 5);
+  expect(checkpoint[5]).toBe(1000);
+});
+
 it("restarts on a higher peak and accepts a new hit during fall", () => {
   const env = createPeakEnvelope();
   const step = (value, time) => env.advance([value], "medium", "decay", time)[0];

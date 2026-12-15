@@ -582,6 +582,9 @@ struct PolarStream {
   key: PolarStreamKey,
   reset: Option<ciborium::Value>,
   latest: Option<(f64, ciborium::Value)>,
+  // Protect the rest of a long trail from live coalescing during reset.
+  tail: Option<ciborium::Value>,
+  tail_waiting: bool,
   reset_copies_sent: u8,
   latest_waiting: bool,
 }
@@ -592,6 +595,8 @@ impl PolarStream {
       key,
       reset: None,
       latest: None,
+      tail: None,
+      tail_waiting: false,
       reset_copies_sent: 0,
       latest_waiting: false,
     }
@@ -605,7 +610,7 @@ impl PolarStream {
 
   fn pending(&self) -> bool {
     if self.reset_complete() {
-      self.latest_waiting
+      self.tail_waiting || self.latest_waiting
     } else {
       self.reset.is_some()
     }
@@ -617,12 +622,17 @@ impl PolarStream {
       self.reset_copies_sent += 1;
       return Some(reset);
     }
+    if self.tail_waiting {
+      self.tail_waiting = false;
+      return self.tail.clone();
+    }
     self.latest_waiting = false;
     self.latest.as_ref().map(|(_, body)| body.clone())
   }
 
   fn replay(&mut self) {
     self.reset_copies_sent = 0;
+    self.tail_waiting = self.tail.is_some();
     self.latest_waiting = self.latest.is_some();
   }
 }
@@ -1116,7 +1126,9 @@ impl Session {
     if !reset && latest_time.is_none() {
       return !ready || !stream.reset_complete() || stream.latest_waiting;
     }
+    let tail = data.get("trailTail").and_then(serde_json::Value::as_bool) == Some(true);
     if !reset
+      && !tail
       && stream
         .latest
         .as_ref()
@@ -1134,9 +1146,16 @@ impl Session {
       stream.replay();
       return true;
     }
+    if tail {
+      if stream.tail.is_none() {
+        stream.tail = Some(body);
+        stream.tail_waiting = true;
+      }
+      return true;
+    }
     if let Some(time) = latest_time {
       stream.latest = Some((time, body));
-      stream.latest_waiting |= !ready || !stream.reset_complete();
+      stream.latest_waiting |= !ready || !stream.reset_complete() || stream.tail_waiting;
     }
     stream.latest_waiting
   }

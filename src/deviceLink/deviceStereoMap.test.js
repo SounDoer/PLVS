@@ -134,7 +134,7 @@ describe("buildDeviceStereoMapHold", () => {
       [{ panelId: "v", moduleId: "vectorscope", id: 7 }],
       null,
       null,
-      { drop: (id) => events.push(id) },
+      { clearHold: (id) => events.push(id) },
       ({ immediately }) => events.push(immediately)
     );
     expect(events).toEqual([7, true]);
@@ -162,7 +162,7 @@ describe("buildDeviceStereoMapHold", () => {
     } finally {
       unsubscribe();
     }
-    expect(sent).toEqual([[254, 127, 0, STEREO_MAP_GAP]]);
+    expect(sent).toEqual([[127, 127, 0, STEREO_MAP_GAP]]);
     expect(hold(on, correlationRow(1), { holds, panel: 6, nowMs: 1100 }).curves.holdA[0]).toBe(0);
   });
 
@@ -176,21 +176,39 @@ describe("buildDeviceStereoMapHold", () => {
       holdB: [0, 127, 0, STEREO_MAP_GAP],
     });
   });
-  it("sends a single correlation curve and decays toward the new measurement", () => {
+  it("keeps both correlation directions while the negative edge decays", () => {
     const on = controls({ stereoMapMaxHold: "decay", stereoMapMode: "correlation" });
     const holds = createStereoMapHolds();
     expect(hold(on, correlationRow(-1), { holds }).curves).toEqual({
       holdA: [0, 127, 0, STEREO_MAP_GAP],
+      holdB: [127, 127, 127, STEREO_MAP_GAP],
     });
     expect(hold(on, correlationRow(1), { holds, nowMs: 1300 }).curves).toEqual({
       holdA: [6, 127, 0, STEREO_MAP_GAP],
+      holdB: [254, 127, 127, STEREO_MAP_GAP],
     });
+  });
+  it("keeps both M/S extremes including perfect cancellation", () => {
+    const on = controls({ stereoMapMaxHold: "hold", stereoMapMode: "msRatioDb" });
+    const holds = createStereoMapHolds();
+    hold(on, correlationRow(-1), { holds });
+    const { curves } = hold(on, correlationRow(1), { holds, nowMs: 120 });
+    expect(curves.holdA[0]).toBe(254);
+    expect(curves.holdB[0]).toBe(0);
+  });
+  it("keeps a transient between paced sends", () => {
+    const on = controls({ stereoMapMaxHold: "hold", stereoMapMode: "correlation" });
+    const holds = createStereoMapHolds();
+    hold(on, correlationRow(0), { holds });
+    expect(hold(on, correlationRow(1), { holds, nowMs: 50 })).toBeNull();
+    const sent = hold(on, correlationRow(0), { holds, nowMs: 120 });
+    expect(sent.curves.holdB[0]).toBe(254);
   });
   it("sends changes at most every 100 ms and repeats an unchanged hold every second", () => {
     const on = controls({ stereoMapMaxHold: "hold", stereoMapMode: "correlation" });
     const holds = createStereoMapHolds();
     const at = (nowMs, value) => hold(on, correlationRow(value), { holds, nowMs }) !== null;
-    expect(at(0, 0.5)).toBe(true);
+    expect(at(0, -0.5)).toBe(true);
     expect(at(50, 0.2)).toBe(false);
     expect(at(120, 0.2)).toBe(true);
     expect(at(300, 0.2)).toBe(false);
@@ -225,7 +243,10 @@ describe("buildDeviceStereoMap in a Snapshot", () => {
     expect(sent.curves.value).toEqual([254, 127]);
     const first = rgb565("rgb(148, 114, 0)");
     expect(sent.curves.color.slice(0, 2)).toEqual([first & 0xff, first >> 8]);
-    expect(buildDeviceStereoMapHold(input(resolved)).curves).toEqual({
+    const { holdPalette, ...edges } = buildDeviceStereoMapHold(input(resolved)).curves;
+    expect(holdPalette).toHaveLength(510);
+    expect(holdPalette.slice(-2)).toEqual([first & 255, first >> 8]);
+    expect(edges).toEqual({
       holdA: [254, 127],
       holdB: [127, 0],
     });

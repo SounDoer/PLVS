@@ -79,7 +79,10 @@ export function createPeakEnvelope() {
 
   // Send sparse dB anchors, never pixels. They survive dropped intermediate Measures,
   // rebuilds and reconnects. -1 denotes indefinite hold, null denotes no signal.
-  function checkpoint(now = performance.now()) {
+  function checkpoint(now = performance.now(), decayAgeMs = undefined) {
+    if (decayAgeMs)
+      for (const { line, until } of channels)
+        decayAgeMs.push(Number.isFinite(line) && until > 0 ? Math.max(0, now - until) : 0);
     return channels.flatMap(({ bar, line, until }) => [
       Number.isFinite(bar) ? bar : null,
       Number.isFinite(line) ? line : null,
@@ -109,8 +112,8 @@ export function registerPeakEnvelope(id, envelope) {
     if (panels.get(id) === envelope) panels.delete(id);
   };
 }
-export function peakCheckpoint(id) {
-  return panels.get(id)?.checkpoint();
+export function peakCheckpoint(id, decayAgeMs = undefined) {
+  return panels.get(id)?.checkpoint(performance.now(), decayAgeMs);
 }
 export function notifyPeakChange(id) {
   if (id) for (const listener of listeners) listener(id);

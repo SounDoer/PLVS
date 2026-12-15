@@ -75,7 +75,7 @@ import {
   createStereoMapHolds,
 } from "./deviceStereoMap.js";
 import {
-  buildDeviceVectorscope,
+  buildDeviceVectorscopeFrames,
   createCorrelationFilters,
   createPolarStates,
 } from "./deviceVectorscope.js";
@@ -619,13 +619,18 @@ export function DeviceLinkBridge() {
     }
     lastLevelMetersAtRef.current = performance.now();
     for (const { id, panelId, panelControls, readings } of meters) {
+      const decayAgeMs = [];
       send(
         buildDeviceLevelMeter({
           generation: now.generation,
           panel: id,
           panelControls,
           display: displayRef.current,
-          envelope: now.snapshotActive || now.sourceMode === "file" ? [] : peakCheckpoint(panelId),
+          envelope:
+            now.snapshotActive || now.sourceMode === "file"
+              ? []
+              : peakCheckpoint(panelId, decayAgeMs),
+          decayAgeMs,
           displayAudio: now.displayAudio,
           profileDocument: now.profileDocument,
           readings,
@@ -727,7 +732,7 @@ export function DeviceLinkBridge() {
           correlationFiltersRef.current.drop(id);
           continue;
         }
-        const message = buildDeviceVectorscope({
+        const messages = buildDeviceVectorscopeFrames({
           generation: now.generation,
           panel: id,
           panelId,
@@ -741,7 +746,7 @@ export function DeviceLinkBridge() {
           polarStates: polarStatesRef.current,
           resolveSnapshot: now.resolveVectorscopeSnapshot,
         });
-        if (message) {
+        for (const message of messages) {
           send(mode === "polarSample" ? { ...message, polarLayout: layout.polarLayout } : message);
         }
         continue;
@@ -761,6 +766,7 @@ export function DeviceLinkBridge() {
         };
         if (sending) {
           const hold = buildDeviceStereoMapHold({
+            themeColors: now.stereoMapThemeColors,
             panelId,
             ...input,
             // The panel's 40 ms history, which keeps its Max Hold (getStereoMapHistoryForKey).

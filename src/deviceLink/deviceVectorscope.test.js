@@ -3,6 +3,7 @@ import { vectorscopeRequestKeyFromControls } from "../analysis/analysisRequests.
 import { SNAPSHOT_NO_DATA_MESSAGE } from "../lib/panelEmptyMessages.js";
 import {
   buildDeviceVectorscope,
+  buildDeviceVectorscopeFrames,
   createCorrelationFilters,
   createPolarStates,
   quantisePath,
@@ -116,6 +117,52 @@ describe("buildDeviceVectorscope, polar modes", () => {
     expect(sent.curves.hold).toEqual(sent.curves.level);
   });
 
+  it("retains the live fan on a local clear or a Hold mode change", () => {
+    const states = createPolarStates();
+    const hold = polar("polarLevel", { vectorscopePolarLevelMaxHold: "hold" });
+    hold(slab(8), states);
+    const quiet = {
+      length: 1,
+      timestampAt: () => 1320,
+      rowAt: () => ({ pairs: Array(200).fill(0.001) }),
+    };
+    const before = hold(quiet, states).curves;
+    expect(before.hold).not.toEqual(before.level);
+    states.clearHold(9);
+    const after = hold(quiet, states).curves;
+    expect(after.level).toEqual(before.level);
+    expect(after.hold).toEqual(before.level);
+    const off = polar("polarLevel", { vectorscopePolarLevelMaxHold: "off" })(quiet, states);
+    expect(off.curves.level).toEqual(before.level);
+    expect(off.curves.hold).toBeUndefined();
+  });
+
+  it("restores the full one-second trail in two ordered USB frames", () => {
+    const input = {
+      generation: 2,
+      panel: 9,
+      panelId: "polar",
+      channelLabels: ["L", "R"],
+      effectivePanelControls: {
+        ...controls,
+        vectorscopeMode: "polarSample",
+        vectorscopePolarSamplePersistenceMs: 1000,
+      },
+      polarStates: createPolarStates(),
+      correlationFilters: createCorrelationFilters(),
+      getHistory: () => slab(26),
+    };
+    const frames = buildDeviceVectorscopeFrames(input);
+    expect(frames.map((f) => f.curves.dots.length)).toEqual([3600, 1600]);
+    expect(frames.flatMap((f) => f.data.rowTimes)).toEqual(
+      Array.from({ length: 26 }, (_, i) => i * 40)
+    );
+    expect(frames[0].polarEpoch).toBe(frames[1].polarEpoch);
+    expect(frames[0].data.reset).toBe(true);
+    expect(frames[1].data).toMatchObject({ reset: false, trailTail: true });
+    expect(buildDeviceVectorscopeFrames(input)[0].curves.dots).toBeUndefined();
+  });
+
   it("sends each Polar Sample row once, with its time", () => {
     const states = createPolarStates();
     const build = polar("polarSample", { vectorscopePolarSamplePersistenceMs: 400 });
@@ -178,6 +225,7 @@ describe("vectorscopeDeviceControls", () => {
     const resolveColor = (css) => css.length;
     const sent = vectorscopeDeviceControls({ vectorscopeMode: "polarLevel" }, resolveColor, true);
     expect(sent.mode).toBe("polarLevel");
+    expect(sent.fillOpacity).toBe(0.16);
     expect(sent.colors.trace).toBe("var(--ui-vectorscope-trace-snap)".length);
   });
 });

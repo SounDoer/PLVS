@@ -1,3 +1,4 @@
+import { CHART_FILL_OPACITY } from "../lib/chartFill.js";
 import { livePolarDecay } from "../math/maxHold.js";
 /**
  * The Vectorscope panel's frames for the hardware display (device protocol, PanelData), built
@@ -51,6 +52,7 @@ export function vectorscopeDeviceControls(panelControls, resolveColor, snapshot)
   const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
   return {
     mode: controls.vectorscopeMode,
+    ...(controls.vectorscopeMode === "polarLevel" && { fillOpacity: CHART_FILL_OPACITY }),
     colors: {
       trace: resolveColor(`var(--ui-vectorscope-trace${snapshot ? "-snap" : ""})`),
       guides: resolveColor("var(--ui-vectorscope-guides-stroke)"),
@@ -128,6 +130,13 @@ export function createPolarStates() {
       states.set(panelId, fresh);
       return fresh;
     },
+    clearHold(panel) {
+      const state = states.get(panel);
+      if (state) {
+        state.maxHold = null;
+        state.decay = null;
+      }
+    },
     drop(panel) {
       states.delete(panel);
     },
@@ -137,6 +146,11 @@ export function createPolarStates() {
 const radiusByte = (value) => Math.round(polarRadiusFraction(value) * TOP);
 
 function polarLevelCurves(state, history, maxHold) {
+  if (state.holdMode !== maxHold) {
+    state.maxHold = null;
+    state.decay = null;
+    state.holdMode = maxHold;
+  }
   const rows = selectPolarWindow(history, POLAR_LEVEL_WINDOW_MS).filter(
     (row) => !Number.isFinite(row.ageMs) || row.ageMs <= POLAR_LEVEL_WINDOW_MS
   );
@@ -174,10 +188,10 @@ function polarDots(row) {
 }
 
 function polarSampleFrame(state, history, persistenceMs) {
-  const rows = selectPolarWindow(history, persistenceMs).filter(
-    (row) => row.timestampMs > state.sentUntil
-  );
-  const fresh = rows.slice(-MAX_SAMPLE_ROWS);
+  const window = selectPolarWindow(history, persistenceMs);
+  const pending = window.filter((row) => row.timestampMs > state.sentUntil);
+  // A split recovery starts a new epoch. Include any still-visible old rows.
+  const fresh = pending.length > MAX_SAMPLE_ROWS ? window : pending;
   if (fresh.length === 0 && !state.reset) return { data: {}, curves: {} };
   const data = { rowTimes: [], ...(state.reset ? { reset: true } : {}) };
   state.reset = false;
@@ -308,10 +322,7 @@ export function buildDeviceVectorscope({
   const controls = normalizePanelControls(effectivePanelControls ?? DEFAULT_PANEL_CONTROLS);
   const mode = controls.vectorscopeMode;
   const panelKey = `${panelId}:${key}:${generation}`;
-  const polarState = polarStates.get(
-    panel,
-    controls.vectorscopePolarLevelMaxHold + `${panelKey}:${mode}`
-  );
+  const polarState = polarStates.get(panel, `${panelKey}:${mode}`);
   if (resolveSnapshot) {
     return buildSnapshotFrame({
       generation,
@@ -348,14 +359,52 @@ export function buildDeviceVectorscope({
       curves = polarLevelCurves(polarState, history, controls.vectorscopePolarLevelMaxHold);
     } else {
       const persistenceMs = controls.vectorscopePolarSamplePersistenceMs;
+      if (polarState.persistenceMs !== persistenceMs) {
+        polarState.persistenceMs = persistenceMs;
+        polarState.reset = true;
+        polarState.sentUntil = -Infinity;
+        polarState.base = null;
+      }
       if (polarState.reset) polarState.epoch = polarStates.nextEpoch();
       polarEpoch = polarState.epoch;
       const sample = polarSampleFrame(polarState, history, persistenceMs);
       curves = sample.curves;
       Object.assign(data, sample.data, { persistenceMs });
+      if (data.rowTimes?.length > MAX_SAMPLE_ROWS && !data.reset) {
+        polarState.epoch = polarEpoch = polarStates.nextEpoch();
+        data.reset = true;
+      }
     }
   }
   data.correlation = correlationFilters.step(panel, panelKey, marker);
   data.labels = [channelLabels[px] ?? `Ch ${px + 1}`, channelLabels[py] ?? `Ch ${py + 1}`];
   return { type: "panelData", generation, panel, polarEpoch, data, curves };
+}
+
+// At 40 ms per row a one-second window fits in two frames. Drain both now,
+// even if the source is stopped and there will be no next measurement.
+export function buildDeviceVectorscopeFrames(input) {
+  const frame = buildDeviceVectorscope(input);
+  if (!frame) return [];
+  const times = frame.data.rowTimes;
+  if (!times || times.length <= MAX_SAMPLE_ROWS) return [frame];
+  const dots = frame.curves.dots;
+  const cut = MAX_SAMPLE_ROWS * 200;
+  return [
+    {
+      ...frame,
+      data: { ...frame.data, rowTimes: times.slice(0, MAX_SAMPLE_ROWS) },
+      curves: { dots: dots.slice(0, cut) },
+    },
+    {
+      ...frame,
+      data: {
+        ...frame.data,
+        reset: false,
+        trailTail: true,
+        rowTimes: times.slice(MAX_SAMPLE_ROWS),
+      },
+      curves: { dots: dots.slice(cut) },
+    },
+  ];
 }

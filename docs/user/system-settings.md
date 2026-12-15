@@ -674,8 +674,14 @@ labels and grid lines fit the display's own plot. In File Mode, Waveform, Loudne
 label time as a position in the file. The Loudness chart also follows the active Loudness
 Profile's warning and critical colours for Momentary and Short-term traces.
 
-On the display, **Polar Sample** starts a fresh trail when switching from Snapshot back to Live.
-It can still clear the old trail if one reset frame is lost on USB.
+With current display firmware, **Stereo Map** and **Polar Level** draw the live trace over
+the filled Decay or Hold range. Stereo Map keeps both directions for Position, Correlation
+and M/S Ratio, and the loss direction for Mono Loss. Clearing Polar Level's Max Hold leaves
+the live fan in place. **Polar Sample** restores the selected Persistence window when you
+return to Live, including the full one-second setting.
+
+On **Level Meter**, Release controls the Peak bar. The Decay line holds for one second and
+then accelerates to 18 dB/s independently of Release.
 
 The Workbench's panel controls also apply on the display.
 

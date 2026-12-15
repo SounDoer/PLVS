@@ -131,6 +131,22 @@ it("keeps the shared Sample Peak Max independent of Decay and the bar", () => {
   });
 });
 
+it("sends per-channel acceleration ages only with an active timed checkpoint", () => {
+  const send = (envelope) =>
+    buildDeviceLevelMeter({
+      generation: 1,
+      panel: 1,
+      readings: [-20, -25],
+      panelControls: { levelMeterMode: "peak", levelMeterMaxHold: "decay" },
+      displayAudio: {},
+      envelope,
+      decayAgeMs: [300, 0, 500],
+      display: displayFromHello({ moduleChannels: { levelMeter: 2 } }),
+    }).data;
+  expect(send([-20, -8, 0, -25, -10, 500, -25, -18, 0]).decayAgeMs).toEqual([300, 0]);
+  expect(send([]).decayAgeMs).toBeUndefined();
+});
+
 it("limits held channels and the Readout marker while retaining all-channel TP Max", () => {
   const send = (marker) =>
     buildDeviceLevelMeter({
