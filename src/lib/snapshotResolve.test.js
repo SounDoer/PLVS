@@ -412,3 +412,15 @@ it("keeps the later sampled point but never borrows its cumulative measurements"
   expect(at(1200).momentary).toBeUndefined();
   expect(at(1200).peak).toBeUndefined();
 });
+
+it("keeps File totals behind a nearer future checkpoint and normalizes decimal offsets", () => {
+  const view = baseView({
+    histSourceList: [3900, 4000, 20000].map((timestampMs) => ({ timestampMs })),
+    audioList: [-30, -10, -5].map((tpMax) => ({ tpMax, momentary: tpMax })),
+    fileVisualCheckpoints: [],
+  });
+  const at = (selectedOffset) => resolveSnapshot({ ...view, selectedOffset });
+  expect(at(16.02).displayAudio).toMatchObject({ momentary: -10, tpMax: -30 });
+  expect(at(16.1).targetTimestampMs).toBe(3900);
+  expect(at(16.0999999).targetTimestampMs).toBeCloseTo(3900.0001, 6);
+});

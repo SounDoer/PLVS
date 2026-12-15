@@ -138,6 +138,12 @@ describe("useSnapshot", () => {
     expect(result.current.resolveSpectrumSnapshotForKey("spectrum").data.dbList[0]).toBe(-28);
     expect(result.current.resolveVectorscopeSnapshotForKey("vector").pairs[0]).toBeCloseTo(0.5);
 
+    const hold = () =>
+      result.current.resolveSpectrumSnapshotForKey("spectrum", { withMaxHold: true }).maxHold
+        .dbList[0];
+    expect(hold()).toBe(-30);
+    rerender({ ...props, isFile: true, selectedOffset: 0 });
+    expect(hold()).toBe(-28);
     rerender({ ...props, isFile: true, selectedOffset: (cadenceMs / 2 + 5) / 1000 });
     expect(result.current.resolveSpectrumSnapshotForKey("spectrum").missing).toBe(true);
     expect(result.current.resolveVectorscopeSnapshotForKey("vector").missing).toBe(true);
@@ -1238,6 +1244,7 @@ it("includes between-tick peaks only after their meter timestamp, even after a r
       },
       10
     );
+  push(20, -20);
   push(100, -30, true);
   push(140, -2);
   push(200, -25, true);
@@ -1249,7 +1256,7 @@ it("includes between-tick peaks only after their meter timestamp, even after a r
   expect(result.current.snapshotPlaybackMax("peak")).toEqual([-2]);
   push(220, -1);
   rerender(139);
-  expect(result.current.snapshotPlaybackMax("peak")).toEqual([-30]);
+  expect(result.current.snapshotPlaybackMax("peak")).toEqual([-20]);
   rerender(140);
   expect(result.current.snapshotPlaybackMax("rms")).toEqual([-5]);
   expect(result.current.snapshotPlaybackMax("momentary")).toBe(-8);

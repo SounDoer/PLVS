@@ -201,12 +201,12 @@ export function useSnapshot({
   // not exist at the selected time resolves to { missing: true } so the panel can show an empty
   // state instead of another request's data.
   const { visualTimestampMs } = resolved;
+  // File curves sample the nearest checkpoint. Only EOF includes the final partial block.
+  const prefixMs = isFile && selectedOffset === 0 ? visualTimestampMs : resolved.targetTimestampMs;
   const prefixIndex = useCallback(
     (entries, index) =>
-      Number.isFinite(visualTimestampMs)
-        ? atOrBeforeTimestampIndex(entries, visualTimestampMs)
-        : index,
-    [visualTimestampMs]
+      Number.isFinite(prefixMs) ? atOrBeforeTimestampIndex(entries, prefixMs) : index,
+    [prefixMs]
   );
   // Every key in a visual tick shares the tick timestamp. If the nearest
   // tick omitted this key, a neighbouring tick must not fill in the hole.
@@ -232,7 +232,7 @@ export function useSnapshot({
     }),
     // Discard cached projections when the frozen view, selected row, or matching rule changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [snapSource, visualTimestampMs, keyToleranceMs]
+    [snapSource, visualTimestampMs, prefixMs, keyToleranceMs]
   );
   // Cache the Max hold prefix table per frozen vectorscope view. The frozen view is stable for the
   // whole snapshot session, so the O(samples) table build runs once per key; scrubbing then costs a
@@ -391,13 +391,13 @@ export function useSnapshot({
       const cache = snapSource
         ? resultCacheForKey(keyedResultCache.stereoMapMaxHold, key, entries)
         : null;
-      if (cache?.has(visualTimestampMs)) return cache.get(visualTimestampMs);
-      const holdResult = entries.holdAtOrBeforeTimestamp(visualTimestampMs);
+      if (cache?.has(prefixMs)) return cache.get(prefixMs);
+      const holdResult = entries.holdAtOrBeforeTimestamp(prefixMs);
       const values = holdResult ? holdResult.values : null;
-      cache?.set(visualTimestampMs, values);
+      cache?.set(prefixMs, values);
       return values;
     },
-    [keyedResultCache.stereoMapMaxHold, snapSource, visualTimestampMs]
+    [keyedResultCache.stereoMapMaxHold, snapSource, prefixMs]
   );
   const resolveStereoMapSnapshotForKey = useCallback(
     (key, /** @type {string} */ mode, range, { withHold = false, decay = false } = {}) => {

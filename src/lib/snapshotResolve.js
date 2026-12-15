@@ -86,10 +86,14 @@ export function resolveSnapshotTime({
   }
   const first = historyTimestampAt(histSourceList, 0);
   const latest = latestHistoryTimestampMs(histSourceList);
+  // Undo seconds-to-ms roundoff at integer boundaries (e.g. 16.1 s).
+  // Preserve fractional selections, including those just before a checkpoint.
+  const rawMs = selectedOffset * 1000;
+  const integerMs = Math.round(rawMs);
+  const offsetMs =
+    Math.abs(rawMs - integerMs) <= Number.EPSILON * Math.abs(rawMs) ? integerMs : rawMs;
   const offsetTarget =
-    Number.isFinite(latest) && Number.isFinite(first)
-      ? Math.max(first, latest - selectedOffset * 1000)
-      : null;
+    Number.isFinite(latest) && Number.isFinite(first) ? Math.max(first, latest - offsetMs) : null;
   const targetTimestampMs =
     !fileVisualCheckpoints && Number.isFinite(requestedTimestampMs)
       ? requestedTimestampMs
@@ -177,11 +181,13 @@ export function resolveSnapshot(view) {
     : (snapAudio ?? liveAudio);
   // A later point may be closer, but its engine totals include audio beyond
   // the cursor. Copy only the cumulative columns from the previous checkpoint.
-  if (!view.fileVisualCheckpoints && snapAudio && time.scalarTimestampMs > time.targetTimestampMs) {
+  if (snapAudio && time.scalarTimestampMs > time.targetTimestampMs) {
     const prefix = atOrBeforeTimestampIndex(histSourceList, time.targetTimestampMs);
     const prior =
       prefix >= 0 &&
-      time.targetTimestampMs - historyTimestampAt(histSourceList, prefix) <= view.sampleSec * 1000
+      (view.fileVisualCheckpoints ||
+        time.targetTimestampMs - historyTimestampAt(histSourceList, prefix) <=
+          view.sampleSec * 1000)
         ? rowAt(audioList, prefix)
         : null;
     displayAudio = { ...snapAudio };

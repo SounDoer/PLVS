@@ -319,7 +319,8 @@ export class FrameIntake {
       this._playbackHistory.push(
         frame,
         frame.timestampMs + this._visualTimestamp.offsetMs,
-        this.getLoudnessHistory().timestampAt(0)
+        // The first checkpoint follows startup audio. Expire only after actual eviction.
+        this._loudnessHist.retainedStartSequence > 0 ? this._loudnessHist.timestampAt(0) : -Infinity
       );
     }
     if (visualMaxSamples > 0) {
