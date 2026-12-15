@@ -1,4 +1,8 @@
-import { panelRowBoundary, retainDrawableStreams } from "./panelRowEpoch.js";
+import {
+  createRowConfigRecovery,
+  panelRowBoundary,
+  retainDrawableStreams,
+} from "./panelRowEpoch.js";
 import { expect, it } from "vitest";
 import { createSpectrogramStreams } from "./deviceSpectrogram.js";
 import { createWaveformStreams } from "./deviceWaveform.js";
@@ -49,4 +53,24 @@ it("retires a capacity placeholder even if the slot reappears with identical geo
   expect(panelRowBoundary(spec, wave).retained).toEqual([]);
   retainDrawableStreams([{ id: 2, moduleId: "waveform" }], spec, wave);
   expect(wave.get(2, "same", null, 1).epoch).toBeGreaterThan(previous);
+});
+
+it("restarts still windows only once after a missed Config catches up", () => {
+  const recover = createRowConfigRecovery();
+  const streams = [createWaveformStreams(), createSpectrogramStreams()];
+  const epochs = () => streams.map((stream) => stream.get(1, "same", null, 1).epoch);
+  const old = epochs();
+  for (const [reported, expected] of [
+    [1, 1],
+    [1, 2],
+    [null, 2],
+    [2, 3],
+    [2, 3],
+  ]) {
+    expect(recover(reported, expected)).toBe(false);
+  }
+  expect(createRowConfigRecovery()(3, 3)).toBe(false);
+  if (recover(3, 3)) for (const stream of streams) stream.restart(1);
+  epochs().forEach((epoch, i) => expect(epoch).toBeGreaterThan(old[i]));
+  expect(recover(3, 3)).toBe(false);
 });

@@ -20,3 +20,15 @@ export function retainDrawableStreams(drawable, spectrogram, waveform) {
   spectrogram.keep(ids("spectrogram"));
   waveform.keep(ids("waveform"));
 }
+
+// Rows may have landed under an old layout while Rust retried a lost Config.
+// Replay once the receiver confirms the current layout, even for a still window.
+export function createRowConfigRecovery() {
+  let behind = false;
+  return (reported, expected) => {
+    if (reported == null) return false;
+    const recovered = behind && reported === expected;
+    behind = reported !== expected;
+    return recovered;
+  };
+}

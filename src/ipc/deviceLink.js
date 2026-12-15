@@ -82,6 +82,7 @@ export function createDeviceLinkSender(connectionId, active) {
   let pendingConfig;
   let pendingState;
   let stateReady;
+  let waiting = new Map();
   // One live/backfill pair and one replacement per slot. Rust's lag timer
   // starts only after invocation, so also bound work waiting for IPC here.
   const rows = new Map();
@@ -110,7 +111,18 @@ export function createDeviceLinkSender(connectionId, active) {
       message.data?.statsViewport;
     if (!ordered) {
       if (!stateReady || message.type === "actionResult") return enqueue(message);
-      return stateReady.then(() => (active() ? enqueue(message) : undefined));
+      // Keep only the latest frame per slot while the layout waits behind History.
+      // Spatial scenes and Stereo Map holds update separate receiver caches.
+      const part = message.curves?.ring ? "scene" : message.curves?.holdA ? "hold" : "frame";
+      const key = `${message.type}:${message.panel}:${part}`;
+      const pending = waiting.get(key);
+      if (pending) {
+        pending.message = message;
+        return Promise.resolve();
+      }
+      const latest = { message };
+      waiting.set(key, latest);
+      return stateReady.then(() => (active() ? enqueue(latest.message) : undefined));
     }
     let slot;
     if (message.type === "panelRows" || message.polarEpoch != null) {
@@ -150,8 +162,12 @@ export function createDeviceLinkSender(connectionId, active) {
     }
     if (layout || retry) {
       stateReady = sent;
+      waiting = new Map();
       void tail.then(() => {
-        if (stateReady === sent) stateReady = undefined;
+        if (stateReady === sent) {
+          stateReady = undefined;
+          waiting.clear();
+        }
       });
     }
     return sent;

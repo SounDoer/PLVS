@@ -1,4 +1,8 @@
-import { panelRowBoundary, retainDrawableStreams } from "./panelRowEpoch.js";
+import {
+  createRowConfigRecovery,
+  panelRowBoundary,
+  retainDrawableStreams,
+} from "./panelRowEpoch.js";
 import { peakCheckpoint, subscribePeakChange } from "../lib/levelMeterPeak.js";
 import { subscribePanelHoldClear } from "../lib/panelHoldClear.js";
 import { clearDeviceHold } from "./deviceHoldClear.js";
@@ -913,6 +917,14 @@ export function DeviceLinkBridge() {
   useEffect(() => {
     let disposed = false;
     let unlisten = null;
+    let recoverRows = createRowConfigRecovery();
+    const restartRows = (panels) => {
+      for (const panel of panels) {
+        spectrogramStreamsRef.current.restart(panel);
+        waveformStreamsRef.current.restart(panel);
+      }
+      if (panels.length) sendPanelData({ immediately: true });
+    };
     const receive = async (event) => {
       if (!enabledRef.current) return;
       if (event.state === "connected") {
@@ -952,6 +964,7 @@ export function DeviceLinkBridge() {
         };
         // Reset wire cursors before the first replay. Keep panel-owned extrema and
         // correlation across reconnects. Identity and generation changes reset them.
+        recoverRows = createRowConfigRecovery();
         historySentRef.current = createHistoryDelivery();
         spectrogramStreamsRef.current = createSpectrogramStreams();
         waveformStreamsRef.current = createWaveformStreams();
@@ -989,6 +1002,13 @@ export function DeviceLinkBridge() {
         live() &&
         event.connectionId === activeConnectionRef.current
       ) {
+        if (recoverRows(event.status.configRevision, configRevisionRef.current)) {
+          restartRows(
+            layoutPanelsRef.current
+              .filter(({ moduleId }) => moduleId === "waveform" || moduleId === "spectrogram")
+              .map(({ id }) => id)
+          );
+        }
         // The display reports the image it actually cached. A damaged State can leave
         // its text fallback in place until the next status report requests a retry.
         const { id, image } = fileNameImageRef.current;
@@ -1003,11 +1023,7 @@ export function DeviceLinkBridge() {
       ) {
         // The display fell behind these panels' rows and the link dropped them: send each
         // panel's window again rather than leave a gap.
-        for (const panel of event.panels) {
-          spectrogramStreamsRef.current.restart(panel);
-          waveformStreamsRef.current.restart(panel);
-        }
-        sendPanelData({ immediately: true });
+        restartRows(event.panels);
       }
     };
     const handleEvent = (event) => {

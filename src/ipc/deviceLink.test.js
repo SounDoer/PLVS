@@ -305,3 +305,35 @@ it.each([{ type: "panelRows" }, { type: "panelData", polarEpoch: 5 }])(
     }
   }
 );
+
+it("bounds live traffic behind History without merging scenes, holds or different slots", async () => {
+  const send = createDeviceLinkSender(41, () => true);
+  let release;
+  invoke
+    .mockReset()
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      })
+    )
+    .mockResolvedValue(undefined);
+  const work = [send({ type: "history" }), send({ type: "config" }), send({ type: "state" })];
+  const scene = { type: "panelData", panel: 1, curves: { ring: [] } };
+  const hold = { type: "panelData", panel: 2, curves: { holdA: [] } };
+  work.push(send(scene), send(hold));
+  const frames = (n) => [
+    { type: "measure", n },
+    ...[1, 2].map((panel) => ({ type: "panelData", panel, n })),
+  ];
+  for (let n = 0; n < 1000; n++) for (const frame of frames(n)) work.push(send(frame));
+  release();
+  await Promise.all(work);
+  expect(invoke.mock.calls.map(([, args]) => args.message)).toEqual([
+    { type: "history" },
+    { type: "config" },
+    { type: "state" },
+    scene,
+    hold,
+    ...frames(999),
+  ]);
+});
