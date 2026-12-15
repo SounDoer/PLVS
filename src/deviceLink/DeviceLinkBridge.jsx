@@ -168,7 +168,7 @@ export function DeviceLinkBridge() {
     resolveStereoMapSnapshotForKey,
   } = useDisplaySnapshot();
   const { display, routing } = useMeterRuntimeAssembly();
-  const { running, sourceMode, liveLifecycle, preparingFileId } = useMeterRuntime();
+  const { running, sourceMode, liveLifecycle, preparingFileId, liveIntakeRef } = useMeterRuntime();
   const { selectedOffset, selectedSnapshotTimeMs } = useMeterDisplayState();
   const {
     onSourceTransportAction,
@@ -311,6 +311,7 @@ export function DeviceLinkBridge() {
     generation,
     displayAudio,
     snapshotPlaybackMax,
+    livePanelPeaks: sourceMode === "live" ? liveIntakeRef?.current?.livePanelPeaks : null,
     histSourceList,
     // What the panels resolve their channels against (useEffectiveChannelControls).
     stereoMapThemeColors,
@@ -608,6 +609,7 @@ export function DeviceLinkBridge() {
           peakLabelContext: now.channelTopology.peakLabelContext,
           trackers: levelMeterTrackersRef.current.get(panelId),
           snapshotPlaybackMax: now.snapshotPlaybackMax,
+          livePlayback: now.livePanelPeaks?.read(panelId, panelControls.levelMeterMode),
         });
         return { id, panelId, panelControls, readings };
       });

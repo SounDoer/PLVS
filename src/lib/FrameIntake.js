@@ -1,3 +1,4 @@
+import { PlaybackHistory } from "./PlaybackHistory.js";
 import { createPeakRuntime } from "./peakRuntime.js";
 import { createLivePanelPeaks } from "./livePanelPeaks.js";
 import { createLiveSpectrumHolds } from "./liveSpectrumHolds.js";
@@ -158,6 +159,8 @@ export class FrameIntake {
     this.liveSpectrumHolds = live ? createLiveSpectrumHolds() : null;
     // At the native 16 ms frame cadence this covers the entire 160 dB Decay window.
     // Keep only the frame peaks, shared by all panels, independent of history retention.
+    this._playbackHistory = null;
+    this._lastMeterMs = NaN;
     this.livePeakFrames = live ? new RingBuffer(1024) : null;
     this._waveformBlocks = null;
     this._waveformResumeFloorMs = NaN;
@@ -209,6 +212,7 @@ export class FrameIntake {
   }
 
   beginCaptureSession() {
+    this._lastMeterMs = NaN;
     this.livePeakFrames?.clear();
     this._waveformResumeFloorMs = NaN;
     if (this._live) {
@@ -217,6 +221,7 @@ export class FrameIntake {
       // offset from its first row. PCM queued before the native epoch can begin below 0 ms; the
       // first batch then moves the shared epoch forward rather than landing before retained history.
       const retained = [
+        this._playbackHistory?.timestampAt(this._playbackHistory.length - 1),
         this._histTimestamp.lastMs,
         this._visualTimestamp.lastMs,
         this._waveformBlocks?.length ? this._waveformBlocks.latestMs : NaN,
@@ -265,6 +270,10 @@ export class FrameIntake {
     _freezeSpectrum = false,
     visualMaxSamples = 0
   ) {
+    if (this._live && Number.isFinite(frame.timestampMs)) {
+      if (frame.timestampMs < this._lastMeterMs) return;
+      this._lastMeterMs = frame.timestampMs;
+    }
     // Only a batch this frame ingests can settle the resume point.
     const firstBatchMs =
       visualMaxSamples > 0 ? frame.waveformBlocks?.find(isWaveformBlockBatch)?.startMs : undefined;
@@ -302,6 +311,15 @@ export class FrameIntake {
         tick,
         histMaxSamples,
         tick === frame.loudnessHistTick ? livePeaks : undefined
+      );
+    }
+    if (livePeaks?.length && Number.isFinite(frame.timestampMs) && histMaxSamples > 0) {
+      if (this._playbackHistory?.histMaxSamples !== histMaxSamples)
+        this._playbackHistory = new PlaybackHistory(histMaxSamples);
+      this._playbackHistory.push(
+        frame,
+        frame.timestampMs + this._visualTimestamp.offsetMs,
+        this.getLoudnessHistory().timestampAt(0)
       );
     }
     if (visualMaxSamples > 0) {
@@ -580,6 +598,9 @@ export class FrameIntake {
   snapshotSparseFrequencyChannelMarkers() {
     return this._sparseFrequencyChannelMarkers.freeze();
   }
+  snapshotPlaybackHistory() {
+    return this._playbackHistory?.freeze() ?? null;
+  }
   snapshotScalarHistory() {
     const scalar = this._scalarHistory.freeze();
     const channelMetadata = this._channelMetadataSnap.freeze();
@@ -653,6 +674,8 @@ export class FrameIntake {
   }
 
   reset() {
+    this._playbackHistory = null;
+    this._lastMeterMs = NaN;
     this.livePanelPeaks?.reset();
     this.peakRuntime?.reset();
     this.liveSpectrumHolds?.reset();

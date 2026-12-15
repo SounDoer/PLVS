@@ -37,6 +37,7 @@ function snapshotRows(view) {
 function freezeSnapshot(intake, liveAudioFallback) {
   const scalar = intake.snapshotScalarHistory?.() ?? null;
   return {
+    playback: intake.snapshotPlaybackHistory?.(),
     loudness: scalar?.loudness ?? snapshotRows(intake.getLoudnessHistory()),
     loudnessDisplayIndex:
       scalar?.loudnessDisplayIndex ?? intake.snapshotLoudnessDisplayIndex?.() ?? null,
@@ -157,15 +158,23 @@ export function useSnapshot({
   );
 
   const playback = useMemo(
-    () => snapSource && frozenPlaybackMax(snapSource.loudness, snapSource.audio),
+    () =>
+      snapSource &&
+      frozenPlaybackMax(
+        snapSource.playback ?? snapSource.loudness,
+        snapSource.playback ?? snapSource.audio
+      ),
     [snapSource]
   );
   const snapshotPlaybackMax = useMemo(() => {
-    if (!playback || isFile) return null;
+    if (!playback) return null;
     const through =
       resolved.snapIdx < 0
         ? -1
-        : atOrBeforeTimestampIndex(histSourceList, resolved.targetTimestampMs);
+        : atOrBeforeTimestampIndex(
+            snapSource.playback ?? histSourceList,
+            resolved.targetTimestampMs
+          );
     const values = new Map();
     return (mode) => {
       if (!values.has(mode)) {
@@ -180,7 +189,7 @@ export function useSnapshot({
     };
   }, [
     playback,
-    isFile,
+    snapSource,
     histSourceList,
     resolved.snapIdx,
     resolved.targetTimestampMs,

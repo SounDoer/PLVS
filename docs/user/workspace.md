@@ -135,6 +135,8 @@ Click or drag on a Live history chart to inspect a moment. The cursor stays wher
 even between loudness readings or in the newest part of the Waveform. Each panel uses the nearest
 available sample for a point reading. Integrated loudness and peak maxima include only measurements
 up to the cursor. Playback Max uses the playback history still available in the frozen view.
+In Live, this includes brief peaks between loudness updates. In File, seeking backward
+reconstructs Playback Max from the measurements up to the selected time.
 
 Dragging uses the same frozen history while Live capture continues. Click **Live** to see the
 latest measurements again. File analysis uses its recorded media checkpoints, including the final

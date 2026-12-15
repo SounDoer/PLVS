@@ -1617,3 +1617,59 @@ it("carries native roles from wire history ticks into Snapshot audio", () => {
   );
   expect(intake.getAudioSnap().at(0).autoChannelRoles).toEqual(["R", "L", "generic"]);
 });
+
+it("ignores late peaks after clear, accepts equal timestamps and rebases resumed meter history", () => {
+  const intake = new FrameIntake({ live: true });
+  const holds = intake.liveSpectrumHolds;
+  holds.reconcile([{ panelId: "a", key: "k" }]);
+  const push = (timestampMs, value) =>
+    intake.pushFrame(
+      {
+        timestampMs,
+        peakDb: [value],
+        spectrumResultsByKey: {
+          k: { smoothDb: [value], peakDb: [value], smoothDbB: [], peakDbB: [] },
+        },
+      },
+      5
+    );
+  push(200, -30);
+  const hold = holds.read("a", "k");
+  hold.clear();
+  push(180, -1);
+  expect(hold.primary).toBeNull();
+  expect(intake.livePeakFrames.length).toBe(1);
+  expect(intake.snapshotPlaybackHistory().length).toBe(1);
+  push(200, -40);
+  expect(hold.primary).toEqual(new Float32Array([-40]));
+  expect(intake.livePeakFrames.length).toBe(2);
+  intake.beginCaptureSession();
+  push(0, -10);
+  const history = intake.snapshotPlaybackHistory();
+  expect(history.timestampAt(2)).toBe(201);
+  intake.reset();
+  expect(intake.snapshotPlaybackHistory()).toBeNull();
+});
+
+it("expires playback rows with scalar history without changing a frozen prefix", () => {
+  const intake = new FrameIntake({ live: true });
+  const push = (timestampMs, db) =>
+    intake.pushFrame(
+      {
+        timestampMs,
+        peakDb: [db],
+        loudnessHistTick: /** @type {import("../ipc/types.js").MeterHistoryEntry} */ ({
+          timestampMs,
+        }),
+      },
+      2
+    );
+  push(100, -1);
+  push(200, -20);
+  const frozen = intake.snapshotPlaybackHistory();
+  push(300, -25);
+  const now = intake.snapshotPlaybackHistory();
+  expect(now.length).toBe(2);
+  expect(now.timestampAt(0)).toBe(200);
+  expect(frozen.rowAt(0).peakDb).toEqual([-1]);
+});

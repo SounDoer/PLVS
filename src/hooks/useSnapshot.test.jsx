@@ -1224,3 +1224,50 @@ it("preserves missing keys even one tick away and excludes late Live packets", (
   rerender({ ...props, selectedOffset: -1 });
   expect(result.current.histSourceList.timestampAt(4)).toBeGreaterThan(1080);
 });
+
+it("includes between-tick peaks only after their meter timestamp, even after a rewind", () => {
+  const intake = new FrameIntake({ live: true });
+  const push = (timestampMs, peak, tick = false) =>
+    intake.pushFrame(
+      {
+        timestampMs,
+        peakDb: [peak],
+        rmsDb: [peak - 3],
+        lufsMomentary: peak - 6,
+        ...(tick ? { loudnessHistTick: historyTick({ timestampMs, rmsDb: [peak - 3] }) } : {}),
+      },
+      10
+    );
+  push(100, -30, true);
+  push(140, -2);
+  push(200, -25, true);
+  const { result, rerender } = renderHook(
+    (requestedTimestampMs) =>
+      useSnapshot({ intake, audio: {}, selectedOffset: 0, sampleSec: 0.1, requestedTimestampMs }),
+    { initialProps: 200 }
+  );
+  expect(result.current.snapshotPlaybackMax("peak")).toEqual([-2]);
+  push(220, -1);
+  rerender(139);
+  expect(result.current.snapshotPlaybackMax("peak")).toEqual([-30]);
+  rerender(140);
+  expect(result.current.snapshotPlaybackMax("rms")).toEqual([-5]);
+  expect(result.current.snapshotPlaybackMax("momentary")).toBe(-8);
+});
+
+it("reconstructs File Playback Max from the selected prefix on backward seeks", () => {
+  const intake = new FrameIntake();
+  for (const [timestampMs, peak] of [
+    [100, 0.125],
+    [200, 1],
+  ])
+    intake.pushHistRow(historyTick({ timestampMs, waveformMin: [-peak], waveformMax: [peak] }), 5);
+  const { result, rerender } = renderHook(
+    (selectedOffset) =>
+      useSnapshot({ intake, audio: {}, selectedOffset, sampleSec: 0.1, isFile: true }),
+    { initialProps: 0 }
+  );
+  expect(result.current.snapshotPlaybackMax("peak")).toEqual([0]);
+  rerender(0.1);
+  expect(result.current.snapshotPlaybackMax("peak")[0]).toBeCloseTo(-18.06, 2);
+});
