@@ -191,9 +191,9 @@ pub enum Outgoing {
     elapsed_ms: u64,
     view: u8,
     snapshot_ms: Option<u64>,
-    /// Where a Snapshot stands, in meter-history rows before the newest.
+    /// Config revision (slot zero) and normalized cursor positions by panel slot.
     #[serde(default)]
-    selection_rows: Option<u64>,
+    selection_positions: Vec<[u32; 2]>,
     #[serde(default)]
     header: Option<DeviceHeader>,
   },
@@ -262,7 +262,7 @@ pub enum Outgoing {
 }
 
 /// Splits panel rows into PanelRows message bodies within the frame limit; the palette rides on
-/// the first. A palette with no rows still makes one message.
+/// the first. An empty epoch also travels so the receiver can clear a previous image.
 #[allow(clippy::too_many_arguments)] // The fields of one PanelRows message.
 pub fn panel_rows_chunks(
   generation: u32,
@@ -279,7 +279,7 @@ pub fn panel_rows_chunks(
   let mut chunks = Vec::new();
   let mut from = 0;
   let mut palette = palette;
-  while from < count || (chunks.is_empty() && palette.is_some()) {
+  while from < count || chunks.is_empty() {
     let budget = PANEL_ROWS_BUDGET - palette.map_or(0, |p| p.len().min(PANEL_ROWS_BUDGET / 2));
     let take = (budget / row_bytes)
       .clamp(1, PANEL_ROWS_MAX)
@@ -470,7 +470,7 @@ impl Outgoing {
         elapsed_ms,
         view,
         snapshot_ms,
-        selection_rows,
+        selection_positions,
         header,
       } => {
         let mut body = vec![
@@ -481,9 +481,6 @@ impl Outgoing {
         ];
         if let Some(ms) = snapshot_ms {
           body.push((5, int(*ms)));
-        }
-        if let Some(rows) = selection_rows {
-          body.push((6, int(*rows)));
         }
         if let Some(header) = header {
           let mut fields = vec![
@@ -512,6 +509,23 @@ impl Outgoing {
             }
           }
           body.push((7, int_map(fields)));
+        }
+        if *view == 1
+          && (2..=33).contains(&selection_positions.len())
+          && matches!(selection_positions.first(), Some([0, _]))
+          && selection_positions[1..]
+            .iter()
+            .all(|[id, pos]| (1..=32).contains(id) && *pos <= 1_000_002)
+        {
+          body.push((
+            8,
+            int_map(
+              selection_positions
+                .iter()
+                .map(|[id, pos]| (u64::from(*id), int(u64::from(*pos))))
+                .collect(),
+            ),
+          ));
         }
         (kind::STATE, int_map(body))
       }
@@ -859,6 +873,28 @@ mod tests {
     let outgoing: Outgoing = serde_json::from_value(invalid).unwrap();
     let (_, body) = outgoing.to_message();
     assert!(field(field(&body, 7).unwrap(), 9).is_none());
+  }
+
+  #[test]
+  fn snapshot_positions_are_bound_to_config_and_absent_in_live() {
+    let encode = |view, positions: Vec<[u32; 2]>| {
+      let state: Outgoing = serde_json::from_value(serde_json::json!({
+        "type":"state","generation":3,"running":false,"elapsedMs":0,
+        "view":view,"snapshotMs":1200,"selectionPositions":positions,
+      }))
+      .unwrap();
+      state.to_message().1
+    };
+    let positions = vec![[0, 43], [1, 0], [2, 123457], [32, 1000002]];
+    let body = encode(1, positions.clone());
+    let map = field(&body, 8).unwrap();
+    for [slot, pos] in &positions {
+      assert_eq!(uint(field(map, u64::from(*slot))), Some(u64::from(*pos)));
+    }
+    assert!(field(&body, 6).is_none());
+    assert!(field(&encode(0, positions), 8).is_none());
+    assert!(field(&encode(1, vec![[0, 43], [33, 0]]), 8).is_none());
+    assert!(field(&encode(1, vec![[0, 43], [1, 1000003]]), 8).is_none());
   }
 
   #[test]

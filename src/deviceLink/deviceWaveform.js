@@ -191,12 +191,31 @@ export function buildDeviceWaveformRows({
   const controls = normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS);
   const spectral = Boolean(controls.waveformFrequencyColor || controls.waveformCentroid);
   const total = waveformBlocks?.length ?? history?.length ?? 0;
-  if (total === 0) return [];
   // As the panel: at least two lanes unless the source has exactly one channel.
   const channels = Math.min(
     maxChannels,
     channelCount >= 2 ? channelCount : Math.max(1, channelCount || 2)
   );
+  if (total === 0) {
+    // A silent sender leaves the previous epoch on the receiver, even after Clear.
+    const empty = streams.get(panel, `empty|${generation}|${channels}|${layoutKey}`, null, 1);
+    if (empty.rows === 0) return [];
+    empty.rows = 0;
+    return [
+      {
+        type: "panelRows",
+        generation,
+        panel,
+        epoch: empty.epoch,
+        seqs: [],
+        times: [],
+        rowBytes: 2 * channels,
+        rows: [],
+        palette: null,
+        backfill: false,
+      },
+    ];
+  }
   const columns = Number.isFinite(timeExtent)
     ? Math.max(1, Math.round(timeExtent))
     : DEFAULT_COLUMNS;

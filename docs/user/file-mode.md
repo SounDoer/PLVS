@@ -156,6 +156,11 @@ loudness maxima include the final fraction of a second. Earlier selections exclu
 Spectrum, Vectorscope, and Stereo Map use the nearest visual checkpoint. A view shows no data when
 that checkpoint has no analysis for its current settings.
 
+Spectrum uses your **Speed** setting as the file is analyzed. Rise and fall follow
+time in the audio, so decoding the same file faster does not shorten a sound's
+effect on the curve. Set **Speed** to 0 before analysis for an unsmoothed time
+response. Frequency smoothing remains a separate control.
+
 The time axis, **Time Range** fields, and chart hover readouts use positions measured from the
 start of the file. Hover readouts show the file time in `HH:MM:SS.mmm`. Clicking or dragging in
 Spectrogram selects the time shown at that position, including when the file is shorter than the

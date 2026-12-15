@@ -1,11 +1,36 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildTransportSnapshot,
+  clearLiveMeasurement,
   planTransportMutation,
   projectTransportMutation,
   selectImportTrack,
   transportLifecycleSignature,
 } from "./transportControl.js";
+
+describe("clearLiveMeasurement", () => {
+  it.each(["live", "file"])("resets only the foreground Live display from %s", async (mode) => {
+    const target = { selection: { mode }, meter: {} };
+    const runtime = {
+      liveClearTarget: () => target,
+      clearLiveForControl: vi.fn().mockResolvedValue(true),
+    };
+    const reset = vi.fn();
+    await clearLiveMeasurement(runtime, reset);
+    expect(runtime.clearLiveForControl).toHaveBeenCalledExactlyOnceWith(target);
+    if (mode === "live") expect(reset).toHaveBeenCalledExactlyOnceWith(target);
+    else expect(reset).not.toHaveBeenCalled();
+  });
+  it("propagates strict failures without clearing the display", async () => {
+    const reset = vi.fn();
+    const runtime = {
+      liveClearTarget: () => ({ selection: { mode: "live" } }),
+      clearLiveForControl: vi.fn().mockRejectedValue(new Error("busy")),
+    };
+    await expect(clearLiveMeasurement(runtime, reset)).rejects.toThrow("busy");
+    expect(reset).not.toHaveBeenCalled();
+  });
+});
 
 const runtime = {
   sourceMode: "file",

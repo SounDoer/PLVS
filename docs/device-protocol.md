@@ -98,7 +98,7 @@ one another on their way to the link.
 | 17   | FirmwareUpdateResult | display → PLVS | Acknowledges a firmware operation on the current connection                          |
 | 18   | StatsScroll          | display → PLVS | Requests a relative position for one Stats panel                                     |
 
-The display shows Disconnected after 1 s without a valid message and starts sending Hello again.
+After 1 s without a valid message the display returns to Waiting for PLVS and resumes Hello.
 PLVS treats the display as disconnected after 3 s without one, or at once on a port error, and
 reopens the port. A reconnect is a full handshake followed by the full Config and State; neither
 side resumes a previous connection.
@@ -366,16 +366,23 @@ missing. When the message is longer than the display's `maxMessage`, PLVS sends 
 
 ### State
 
-| Key | Name          | Type | Meaning                                                                            |
-| --- | ------------- | ---- | ---------------------------------------------------------------------------------- |
-| 0   | generation    | uint | Increments on Clear, a source change and a new history; a Snapshot keeps it        |
-| 1   | running       | bool | Transport running                                                                  |
-| 2   | elapsedMs     | uint | Transport duration when sent; while running the display adds its own elapsed time  |
-| 3   | view          | uint | 0 Live, 1 Snapshot                                                                 |
-| 5   | snapshotMs    | uint | The Snapshot's position, shown in place of the running clock                       |
-| 6   | selectionRows | uint | Where a Snapshot stands, in meter-history rows before the newest; absent when Live |
+| Key | Name               | Type | Meaning                                                                           |
+| --- | ------------------ | ---- | --------------------------------------------------------------------------------- |
+| 0   | generation         | uint | Increments on Clear, a source change and a new history; a Snapshot keeps it       |
+| 1   | running            | bool | Transport running                                                                 |
+| 2   | elapsedMs          | uint | Transport duration when sent; while running the display adds its own elapsed time |
+| 3   | view               | uint | 0 Live, 1 Snapshot                                                                |
+| 5   | snapshotMs         | uint | The Snapshot's position, shown in place of the running clock                      |
+| 7   | header             | map  | Optional Header presentation. Older senders omit it and the display shows Live    |
+| 8   | selectionPositions | map  | Snapshot cursor positions scoped to a Config revision                             |
 
-| 7 | header | map | Optional Header presentation. Older senders omit it and the display shows Live |
+In field 8, key 0 identifies the Config revision. Keys 1 through 32 are panel slots.
+Values 1 through 1000001 span the plot from oldest to newest in millionths of its
+width or height. Values 0 and 1000002 request the older and newer edge hints.
+A missing slot, missing map, mismatched Config revision or Live view hides the cursor.
+The host projects the original selection time separately for each panel and resends
+State after a Snapshot layout change. The display applies orientation and pixel rounding.
+Desktop and firmware must both implement field 8 for cursor display.
 
 The Header map uses integer keys: `0` File mode (bool), `1` displayed filename (text, up to
 223 UTF-8 bytes), `2` status (text), `3` numeric readout (text), `4` transport busy (bool),
@@ -403,7 +410,7 @@ before a Clear never reappear, even when a frame was already on its way.
 PLVS sends what this Workbench displays, so a Snapshot sends the Snapshot's readings, and PanelData
 from the frozen history. A Snapshot sends no new rows; on return to Live the rows since follow. History
 panels scrolled back mark their newest edge, as the desktop does. History
-panels draw a dashed selection line at `selectionRows`, in their `colors.selection`. While
+panels draw a dashed selection line at their assigned position in `colors.selection`. While
 stopped, or in a Snapshot, PLVS repeats the last Measure and PanelData every second. A 2-channel Measure is about
 120 bytes, roughly 7 KiB/s at 60 a second.
 

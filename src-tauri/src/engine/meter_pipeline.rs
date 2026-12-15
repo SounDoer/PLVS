@@ -199,10 +199,6 @@ pub struct MeterPipeline {
   last_loudness_layout: (String, bool),
   /// Present only for pipelines created for offline file analysis.
   file_timeline: Option<PipelineFileTimeline>,
-  /// Maintainer fixture generation advances spectral ballistics from media time so the same PCM
-  /// produces byte-identical visual data independent of decode speed. Ordinary file analysis keeps
-  /// its established wall-clock display behaviour.
-  file_spectral_media_time: bool,
   #[cfg(test)]
   shared_spectral_last_dsp_time_sec: HashMap<String, f64>,
   #[cfg(test)]
@@ -285,7 +281,6 @@ impl MeterPipeline {
       last_dialogue_vad_engine: VadEngineKind::default(),
       last_loudness_layout: loudness_layout_meta(channels, None),
       file_timeline: None,
-      file_spectral_media_time: false,
       #[cfg(test)]
       shared_spectral_last_dsp_time_sec: HashMap::new(),
       #[cfg(test)]
@@ -427,24 +422,16 @@ impl MeterPipeline {
     pipeline
   }
 
-  pub(crate) fn new_for_deterministic_file_fixture(sample_rate: u32, channels: u16) -> Self {
-    let mut pipeline = Self::new_for_file(sample_rate, channels);
-    pipeline.file_spectral_media_time = true;
-    pipeline
-  }
-
+  // File Speed follows the decoded audio even when progress frames are coalesced.
+  // Live retains its continuous monotonic clock and sub-millisecond precision.
   fn spectral_now_sec(&self) -> f64 {
-    if self.file_spectral_media_time {
+    if self.file_timeline.is_some() {
       self.timestamp_ms() as f64 / 1000.0
     } else {
       self.t0.elapsed().as_secs_f64()
     }
   }
 
-  // Ordinary file mode overrides only emitted/stored timestamps with media time. Its spectral DSP
-  // clock intentionally stays wall-clock to preserve the established desktop display behaviour.
-  // The maintainer-only Fixture constructor opts into media-time spectral ballistics because a
-  // committed visual Fixture must not vary with machine or decode speed.
   fn timestamp_ms(&self) -> u64 {
     self
       .file_timeline
@@ -4007,7 +3994,7 @@ mod tests {
       pcm[0] = chunk_index as f32 / 8.0;
       pcm[1] = -pcm[0];
       clock += chunk_frames as u64;
-      let now_sec = chunk_index as f64 * 0.1;
+      let now_sec = (chunk_index * 100) as f64 / 1000.0;
       legacy.push_pair(
         &pcm,
         2,
@@ -4017,7 +4004,8 @@ mod tests {
       );
       let (_, legacy_visual) = legacy_payload_from_meter(&legacy);
       expected_spectrum.push(legacy_visual);
-      pipeline.set_dsp_time_for_test(SpectralDspTime::from_monotonic_seconds(now_sec));
+      // Exercise the production File clock with a deliberately unrelated host clock.
+      pipeline.t0 = Instant::now() - Duration::from_secs(10 + chunk_index);
       pipeline.last_frame_emit = Instant::now() + Duration::from_secs(60);
       assert!(pipeline
         .push_pcm_f32_with_requests_at_media_time(

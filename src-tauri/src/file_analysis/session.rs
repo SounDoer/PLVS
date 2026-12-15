@@ -37,7 +37,7 @@ pub(crate) struct WorkerConfig {
   pub(crate) channel_selection: Option<ChannelSelection>,
   pub(crate) dialogue_gating: bool,
   pub(crate) dialogue_vad_engine: VadEngineKind,
-  pub(crate) deterministic_spectral_time: bool,
+  pub(crate) fixed_fixture_cadence: bool,
 }
 
 #[cfg(test)]
@@ -47,7 +47,7 @@ fn default_file_worker_config() -> WorkerConfig {
     channel_selection: None,
     dialogue_gating: false,
     dialogue_vad_engine: VadEngineKind::default(),
-    deterministic_spectral_time: false,
+    fixed_fixture_cadence: false,
   }
 }
 
@@ -172,7 +172,7 @@ fn snapshot_config(app: &AppHandle) -> WorkerConfig {
     channel_selection: None,
     dialogue_gating,
     dialogue_vad_engine,
-    deterministic_spectral_time: false,
+    fixed_fixture_cadence: false,
   }
 }
 
@@ -208,7 +208,7 @@ impl FileAnalysisSession {
           channel_selection: None,
           dialogue_gating: settings.dialogue.enabled,
           dialogue_vad_engine,
-          deterministic_spectral_time: false,
+          fixed_fixture_cadence: false,
         }
       }
       None => snapshot_config(&app),
@@ -334,7 +334,7 @@ pub fn analyze_file_track_with_dialogue_and_layout(
     channel_selection,
     dialogue_gating: true,
     dialogue_vad_engine: vad_engine,
-    deterministic_spectral_time: false,
+    fixed_fixture_cadence: false,
   };
   let outcome = analyze_file_core(
     path,
@@ -446,8 +446,10 @@ fn analyze_file_with_process(
     missing_decoder
   });
 
-  let mut pipeline = if config.deterministic_spectral_time {
-    MeterPipeline::new_for_deterministic_file_fixture(sample_rate, channels)
+  // Preview fixtures have fixed checkpoint spacing even for long input.
+  // Spectrum Speed uses media time in both paths.
+  let mut pipeline = if config.fixed_fixture_cadence {
+    MeterPipeline::new_for_file(sample_rate, channels)
   } else {
     MeterPipeline::new_for_file_with_duration(sample_rate, channels, duration_ms)
   };

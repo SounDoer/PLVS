@@ -229,7 +229,7 @@ describe("buildDeviceSpectrum", () => {
     expect(sent.curves.fillB).toBeUndefined();
   });
 
-  it("sends nothing before the panel's analysis has a result", () => {
+  it("replaces old slot content when the new request has no result", () => {
     expect(
       buildDeviceSpectrum({
         generation: 1,
@@ -239,7 +239,7 @@ describe("buildDeviceSpectrum", () => {
         spectrumResultsByKey: {},
         holds: createSpectrumHolds(),
       })
-    ).toBeNull();
+    ).toMatchObject({ type: "panelData", data: {}, curves: {} });
   });
 });
 

@@ -4,12 +4,11 @@
  * derive them (`usePanelHistoryData`: `getHistoryViewport` over the meter history), and the time
  * axis label candidates for that window. The display fits them to its rendered plot.
  *
- * The desktop also clamps the offset so the window never starts before the oldest row. That only
- * matters while the history is shorter than the offset and the window together (after a Clear
- * while scrolled back), and the clamp changes with every new row, so the display takes the offset
- * as set instead: its Config, labels and rows stay consistent, at the cost of an empty stretch in
- * that case.
+ * Config labels and streamed rows both use the effective offset for the retained history.
  */
+import { historySelection } from "../math/historySelection.js";
+import { waveformBlockViewport } from "../math/waveformMath.js";
+import { spectrogramTimeWindow } from "../math/spectrogramTimeline.js";
 import { HIST_SAMPLE_SEC } from "../hooks/useLoudnessHistory.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import {
@@ -17,6 +16,7 @@ import {
   buildHistoryTimeAxisLabels,
   buildMediaTimeAxisLabels,
   getHistoryViewport,
+  historySampleCount,
   mediaTimeAxisRangeSec,
 } from "../math/historyMath.js";
 
@@ -50,6 +50,34 @@ export function deviceHistoryWindow(panelControls, timeViewport) {
   };
 }
 
+/** Bound Live and frozen windows by the same source and retention as usePanelHistoryData. */
+export function liveDeviceTimeViewport(
+  moduleId,
+  panelControls,
+  requested,
+  history,
+  waveformBlocks,
+  retentionSec
+) {
+  const total = historySampleCount(
+    history,
+    moduleId === "waveform" ? waveformBlocks : null,
+    HIST_SAMPLE_SEC * 1000
+  );
+  const { visibleSamples, effectiveOffsetSamples } = getHistoryViewport(
+    total,
+    requested?.windowSec ??
+      normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS).historyWindowSec,
+    requested?.offsetSec ?? 0,
+    HIST_SAMPLE_SEC,
+    retentionSec
+  );
+  return {
+    windowSec: visibleSamples * HIST_SAMPLE_SEC,
+    offsetSec: effectiveOffsetSamples * HIST_SAMPLE_SEC,
+  };
+}
+
 /** Resolve the File window once for the Config and the row producers. */
 export function fileDeviceTimeViewport(
   moduleId,
@@ -60,9 +88,7 @@ export function fileDeviceTimeViewport(
 ) {
   const requested = deviceHistoryWindow(panelControls, timeViewport);
   const blocks = moduleId === "waveform" ? waveformBlocks : null;
-  const totalSamples = blocks?.length
-    ? Math.ceil((blocks.latestMs - blocks.firstMs) / (HIST_SAMPLE_SEC * 1000))
-    : (history?.length ?? 0);
+  const totalSamples = historySampleCount(history, blocks, HIST_SAMPLE_SEC * 1000);
   const { visibleSamples, effectiveOffsetSamples: offsetSamples } = getHistoryViewport(
     totalSamples,
     timeViewport?.windowSec ?? requested.windowSec,
@@ -89,4 +115,43 @@ export function fileDeviceTimeViewport(
       mediaRange,
     },
   };
+}
+
+// Slot zero ties panel slots to the Config assigning them. Positions run
+// oldest to newest, with one extra code beyond each edge for off-screen hints.
+export function deviceSelectionPositions(now, panels, times, revision) {
+  if (!now.snapshotActive || !Number.isFinite(now.targetTimestampMs)) return [];
+  const positions = [[0, revision]];
+  const sampleMs = HIST_SAMPLE_SEC * 1000;
+  const file = now.sourceMode === "file";
+  for (const { id, panelId, moduleId } of panels) {
+    const configured = times.get(panelId);
+    if (!configured || configured.moduleId !== moduleId) continue;
+    const { visibleSamples, offsetSamples, mediaRange } = deviceHistoryWindow(
+      null,
+      configured.time
+    );
+    const blocks = moduleId === "waveform" ? now.waveformBlocks : null;
+    const waveform = waveformBlockViewport(blocks, visibleSamples, offsetSamples, sampleMs);
+    const master =
+      file || waveform
+        ? null
+        : spectrogramTimeWindow(now.histSourceList, offsetSamples, visibleSamples, sampleMs);
+    const { showSelLine, selectionEdge, selectionFraction } = historySelection({
+      active: true,
+      totalSamples: historySampleCount(now.histSourceList, blocks, sampleMs),
+      targetMs: now.targetTimestampMs,
+      startMs: waveform?.startMs ?? master?.oldestMs,
+      endMs: waveform?.endMs ?? master?.newestMs,
+      selectedHistSteps: now.selectedHistSteps,
+      viewport: { visibleSamples, effectiveOffsetSamples: offsetSamples },
+      fileTimeRange: mediaRange,
+      fileHistory: file ? now.histSourceList : null,
+      selectedFileIndex: file ? now.histSourceList.length - 1 - now.selectedHistSteps : -1,
+    });
+    if (selectionEdge) positions.push([id, selectionEdge === "left" ? 0 : 1000002]);
+    else if (showSelLine && Number.isFinite(selectionFraction))
+      positions.push([id, 1 + Math.round(Math.max(0, Math.min(1, selectionFraction)) * 1000000)]);
+  }
+  return positions.length > 1 ? positions : [];
 }

@@ -8,6 +8,7 @@ import {
   buildDeviceStereoMap,
   buildDeviceStereoMapHold,
   createStereoMapHolds,
+  restartStereoMapDelivery,
   rgb565,
   stereoMapDeviceControls,
 } from "./deviceStereoMap.js";
@@ -64,8 +65,12 @@ describe("buildDeviceStereoMap", () => {
     expect(sent.curves.color.slice(4, 6)).toEqual([second & 0xff, second >> 8]);
   });
 
-  it("sends nothing before the panel's analysis has a result", () => {
-    expect(build(controls(), { stereoMapResultsByKey: {} })).toBeNull();
+  it("replaces old slot content when the new request has no result", () => {
+    expect(build(controls(), { stereoMapResultsByKey: {} })).toMatchObject({
+      type: "panelData",
+      data: { message: "" },
+      curves: {},
+    });
   });
 });
 
@@ -119,6 +124,14 @@ describe("buildDeviceStereoMapHold", () => {
       ...extra,
     });
 
+  it("clears both held planes when the slot loses its analysis", () => {
+    const holds = createStereoMapHolds();
+    const on = controls({ stereoMapMaxHold: "hold" });
+    hold(on, row, { holds });
+    expect(hold(on, null, { holds }).curves).toEqual({ holdA: [], holdB: [] });
+    expect(hold(on, row, { holds }).curves.holdA).toHaveLength(4);
+  });
+
   it("reads the desktop extremes on reconnect and clears both planes with the panel", () => {
     const on = controls({ stereoMapMaxHold: "hold", stereoMapMode: "correlation" });
     const live = {
@@ -135,6 +148,17 @@ describe("buildDeviceStereoMapHold", () => {
     const clear = hold(on, correlationRow(-1), extra);
     expect(clear.curves.holdA[0]).toBe(STEREO_MAP_GAP);
     expect(clear.curves.holdB[0]).toBe(STEREO_MAP_GAP);
+  });
+
+  it("replays File extrema on reconnect without reseeding them from the last frame", () => {
+    const on = controls({ stereoMapMaxHold: "hold", stereoMapMode: "correlation" });
+    const holds = createStereoMapHolds();
+    hold(on, correlationRow(-1), { holds });
+    const both = hold(on, correlationRow(1), { holds, nowMs: 150 });
+    restartStereoMapDelivery(holds);
+    const replay = hold(on, correlationRow(1), { holds, nowMs: 151 });
+    expect(replay.curves).toEqual(both.curves);
+    expect(replay.curves).not.toEqual(hold(on, correlationRow(1)).curves);
   });
 
   it("sends fresh peaks immediately when another panel takes the slot", () => {

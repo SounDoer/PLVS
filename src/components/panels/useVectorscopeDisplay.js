@@ -188,7 +188,11 @@ export function useVectorscopeDisplay() {
     panelPairY = controlPair.y;
   } else if (liveVectorscopeResult) {
     panelVectorPath = liveVectorscopeResult.path;
-    panelCorrelation = liveVectorscopeResult.correlation;
+    panelCorrelation =
+      liveVectorscopeResult.correlation == null
+        ? null
+        : (fileDisplayIntake?.fileCorrelations?.get(vectorscopeKey) ??
+          liveVectorscopeResult.correlation);
     panelPairX = liveVectorscopeResult.pairX;
     panelPairY = liveVectorscopeResult.pairY;
   } else {
@@ -202,7 +206,7 @@ export function useVectorscopeDisplay() {
   // Hold slow mode: correlation low-pass (display-only).
   const gatedCorrelation = useSmoothedCorrelation(
     panelCorrelation,
-    isSnapshot || !holdSlowActive,
+    isSnapshot || !!fileDisplayIntake || !holdSlowActive,
     HOLD_SLOW_SMOOTHING_ALPHA
   );
   // Hold slow mode: phosphor persistence window — real samples from the recent history slab,
@@ -272,7 +276,7 @@ export function useVectorscopeDisplay() {
   }, [panelActive, persistenceActive, persistenceCanvasSize, persistenceRows, vectorscopeColors]);
   const displayCorrelation = useSmoothedCorrelation(
     canPlaceCorrelationMarker ? clampCorrelation(gatedCorrelation) : null,
-    isSnapshot,
+    isSnapshot || !!fileDisplayIntake,
     LIVE_CORRELATION_DISPLAY_ALPHA
   );
 

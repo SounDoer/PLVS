@@ -72,8 +72,12 @@ describe("buildDeviceVectorscope", () => {
     expect(next.data.correlation).toBeCloseTo(-0.8);
   });
 
-  it("sends nothing before the panel's analysis has a result", () => {
-    expect(build(result, { vectorscopeResultsByKey: {} })).toBeNull();
+  it("replaces old slot content when the new request has no result", () => {
+    expect(build(result, { vectorscopeResultsByKey: {} })).toMatchObject({
+      type: "panelData",
+      data: { correlation: null },
+      curves: {},
+    });
   });
 });
 

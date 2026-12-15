@@ -969,12 +969,14 @@ impl Session {
         }
         None => {}
       }
-      if *backfill {
-        // A newer epoch of the panel makes its earlier backfill stale.
-        self
-          .backfill
-          .retain(|(_, p, e, _)| *p != *panel || *e == *epoch);
-      }
+      // The first message of a new epoch can be an empty clear or a live row.
+      // Older queued rows must never repaint that slot after the replacement.
+      self
+        .backfill
+        .retain(|(_, p, e, _)| *p != *panel || *e == *epoch);
+      self
+        .history
+        .retain(|item| !matches!(item.rows, Some((p, e)) if p == *panel && e != *epoch));
       for body in message::panel_rows_chunks(
         *generation,
         *panel,

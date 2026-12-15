@@ -523,15 +523,14 @@ export function buildDeviceHeader({
 }
 
 /**
- * @param {{ generation: number, running: boolean, elapsedMs: number, snapshotMs?: number | null, selectionRows?: number | null, header?: DeviceHeader }} input
- *   `selectionRows`: how many meter-history rows before the newest the Snapshot stands
+ * @param {{ generation: number, running: boolean, elapsedMs: number, snapshotMs?: number | null, selectionPositions?: number[][], header?: DeviceHeader }} input
  */
 export function buildDeviceState({
   generation,
   running,
   elapsedMs,
   snapshotMs = null,
-  selectionRows = null,
+  selectionPositions = [],
   header,
 }) {
   const snapshot = Number.isFinite(snapshotMs);
@@ -542,7 +541,7 @@ export function buildDeviceState({
     elapsedMs: Math.max(0, Math.round(elapsedMs || 0)),
     view: snapshot ? 1 : 0,
     snapshotMs: snapshot ? Math.max(0, Math.round(snapshotMs)) : null,
-    ...(Number.isFinite(selectionRows) && selectionRows >= 0 ? { selectionRows } : {}),
+    ...(snapshot && selectionPositions.length ? { selectionPositions } : {}),
     ...(header ? { header } : {}),
   };
 }

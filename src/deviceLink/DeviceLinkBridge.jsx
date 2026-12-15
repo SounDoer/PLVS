@@ -73,6 +73,7 @@ import {
   buildDeviceStereoMap,
   buildDeviceStereoMapHold,
   createStereoMapHolds,
+  restartStereoMapDelivery,
 } from "./deviceStereoMap.js";
 import {
   buildDeviceVectorscopeFrames,
@@ -96,7 +97,11 @@ import { useAppSettings } from "../settings/SettingsContext.jsx";
 import { normalizePanelPresentation } from "../lib/panelPresentation.js";
 import { createThemeColorResolver } from "./themeColor.js";
 import { deviceInterfaceSize, displayWithInterfaceSize } from "./deviceInterface.js";
-import { fileDeviceTimeViewport } from "./deviceHistoryWindow.js";
+import {
+  deviceSelectionPositions,
+  fileDeviceTimeViewport,
+  liveDeviceTimeViewport,
+} from "./deviceHistoryWindow.js";
 import { renderDeviceFileName } from "./fileNameImage.js";
 
 /** Rounds below 60 Measures a second; the device redraws at about 30 fps anyway. */
@@ -137,7 +142,15 @@ function useThemeVersion() {
 
 function deviceTimeViewport(now, panelId, moduleId) {
   const viewport = resolveAxisViewport(now.workspace, panelId, "time");
-  if (now.sourceMode !== "file") return viewport;
+  if (now.sourceMode !== "file")
+    return liveDeviceTimeViewport(
+      moduleId,
+      getPanelControls(now.workspace, panelId),
+      viewport,
+      now.histSourceList,
+      now.waveformBlocks,
+      now.historyRetentionSec
+    );
   return fileDeviceTimeViewport(
     moduleId,
     getPanelControls(now.workspace, panelId),
@@ -168,7 +181,7 @@ export function DeviceLinkBridge() {
     resolveStereoMapSnapshotForKey,
   } = useDisplaySnapshot();
   const { display, routing } = useMeterRuntimeAssembly();
-  const { running, sourceMode, liveLifecycle, preparingFileId, liveIntakeRef } = useMeterRuntime();
+  const { running, sourceMode, liveLifecycle, preparingFileId } = useMeterRuntime();
   const { selectedOffset, selectedSnapshotTimeMs } = useMeterDisplayState();
   const {
     onSourceTransportAction,
@@ -274,7 +287,7 @@ export function DeviceLinkBridge() {
     snapshotActive && Number.isFinite(targetTimestampMs)
       ? nearestTimestampIndex(histSourceList, targetTimestampMs)
       : -1;
-  const selectionRows = !snapshotActive
+  const selectedHistSteps = !snapshotActive
     ? null
     : selectedRow >= 0
       ? histSourceList.length - 1 - selectedRow
@@ -282,7 +295,7 @@ export function DeviceLinkBridge() {
 
   // The display follows the Workbench's Hide Axes & Labels; it shows no panel headers at all.
   const { view: chromeView } = useWindowChrome();
-  const { focusView, interfaceSize } = useAppSettings();
+  const { focusView, interfaceSize, historyRetentionSec } = useAppSettings();
   const axes = !normalizePanelPresentation(chromeView?.panelPresentation, focusView).workspace
     .hideAxesAndLabels;
   const headerPositionMs = snapshotActive && sourceMode === "file" ? targetTimestampMs : null;
@@ -311,8 +324,8 @@ export function DeviceLinkBridge() {
     generation,
     displayAudio,
     snapshotPlaybackMax,
-    liveSpectrumHolds: sourceMode === "live" ? liveIntakeRef?.current?.liveSpectrumHolds : null,
-    livePanelPeaks: sourceMode === "live" ? liveIntakeRef?.current?.livePanelPeaks : null,
+    liveSpectrumHolds: routing.intakeRef.current?.liveSpectrumHolds ?? null,
+    livePanelPeaks: routing.intakeRef.current?.livePanelPeaks ?? null,
     histSourceList,
     // What the panels resolve their channels against (useEffectiveChannelControls).
     stereoMapThemeColors,
@@ -341,8 +354,10 @@ export function DeviceLinkBridge() {
       waveform: waveformThemeColors?.selection ?? null,
     },
     historyColors,
-    selectionRows,
+    selectedHistSteps,
+    targetTimestampMs,
     waveformBlocks,
+    historyRetentionSec,
     visualWaveformHist,
     // Frequency Bands use the same visual checkpoint as the panel.
     visualTimestampMs: visualTimestampMs ?? targetTimestampMs,
@@ -409,7 +424,9 @@ export function DeviceLinkBridge() {
     });
   };
 
-  const sendConfig = () => {
+  // Keep row producers on the exact viewport announced in Config, even during a control debounce.
+  const configuredTimes = useRef(new Map());
+  const sendConfig = (reconnecting = false) => {
     if (!live()) return;
     const now = latest.current;
     configRevisionRef.current += 1;
@@ -427,6 +444,7 @@ export function DeviceLinkBridge() {
     const frameSizes =
       "error" in layout ? new Map() : deviceFrameSizes(layout.layout, displayRef.current);
     frameSizesRef.current = frameSizes;
+    configuredTimes.current.clear();
     const config = buildDeviceConfig({
       revision: configRevisionRef.current,
       resolveColor: createThemeColorResolver(),
@@ -434,7 +452,15 @@ export function DeviceLinkBridge() {
       channelTopology: now.channelTopology,
       layout,
       getControls: (panelId) => getPanelControls(now.workspace, panelId),
-      getTimeViewport: (panelId, moduleId) => deviceTimeViewport(now, panelId, moduleId),
+      getTimeViewport: (panelId, moduleId) => {
+        const time = deviceTimeViewport(now, panelId, moduleId);
+        configuredTimes.current.set(panelId, {
+          moduleId,
+          time,
+          requested: resolveAxisViewport(now.workspace, panelId, "time"),
+        });
+        return time;
+      },
       getFrequencyViewport: (panelId) => resolveAxisViewport(now.workspace, panelId, "frequency"),
       profileDocument: now.profileDocument,
       spectrogramInks: now.spectrogramInks,
@@ -461,12 +487,13 @@ export function DeviceLinkBridge() {
       const panelId = layoutPanelsRef.current.find((panel) => panel.id === id)?.panelId;
       const key = `${panelId}:${controls.mode}`;
       const previous = previousVectorscopes.get(id);
-      if (previous?.key !== key) {
+      if (previous?.key !== key || (reconnecting && controls.mode === "polarSample")) {
         polarStatesRef.current.drop(id);
         correlationFiltersRef.current.drop(id);
         vectorscopeChanged = true;
       }
-      const polarLayout = previous?.key === key ? previous.polarLayout : config.revision;
+      const polarLayout =
+        !reconnecting && previous?.key === key ? previous.polarLayout : config.revision;
       vectorscopes.set(id, { key, polarLayout });
       if (controls.mode === "polarSample") polarLayouts.push([id, polarLayout]);
     }
@@ -510,14 +537,18 @@ export function DeviceLinkBridge() {
     );
     send({ ...config, polarLayouts });
     const { fontPx } = fileNameImageRef.current;
-    if (displayRef.current.followsInterfaceSize && now.fileName && fontPx && fontPx !== sizes[2]) {
+    if (
+      reconnecting ||
+      now.snapshotActive ||
+      (displayRef.current.followsInterfaceSize && now.fileName && fontPx && fontPx !== sizes[2])
+    ) {
       sendState();
     }
     sendStatsViewports();
     // A control may have changed a readout or marker with nothing playing to send it.
     levelMeterTrackersRef.current.keep(layoutPanelsRef.current.map(({ panelId }) => panelId));
     updateLevelMeters({ immediately: true });
-    if (now.snapshotActive || !now.running || vectorscopeChanged)
+    if (reconnecting || now.snapshotActive || !now.running || vectorscopeChanged)
       sendPanelData({ immediately: true });
   };
 
@@ -556,7 +587,12 @@ export function DeviceLinkBridge() {
         running: now.running,
         elapsedMs: now.getElapsedMs(),
         snapshotMs: now.snapshotMs,
-        selectionRows: now.selectionRows,
+        selectionPositions: deviceSelectionPositions(
+          now,
+          layoutPanelsRef.current,
+          configuredTimes.current,
+          configRevisionRef.current
+        ),
         header,
       })
     );
@@ -686,7 +722,7 @@ export function DeviceLinkBridge() {
             getPanelControls(now.workspace, panelId),
             now.channelTopology
           ).controls,
-          timeViewport: deviceTimeViewport(now, panelId, moduleId),
+          timeViewport: configuredTimes.current.get(panelId)?.time,
           frequencyViewport: resolveAxisViewport(now.workspace, panelId, "frequency"),
           // The panel's 40 ms rows, as the panel reads them (getSpectrogramSnapsForKey).
           getHistory: (key) =>
@@ -709,7 +745,7 @@ export function DeviceLinkBridge() {
           generation: now.generation,
           panel: id,
           panelControls: getPanelControls(now.workspace, panelId),
-          timeViewport: deviceTimeViewport(now, panelId, moduleId),
+          timeViewport: configuredTimes.current.get(panelId)?.time,
           history: now.histSourceList,
           waveformBlocks: now.waveformBlocks,
           channelCount: now.channelLabels.length,
@@ -746,6 +782,7 @@ export function DeviceLinkBridge() {
           peakDb: now.displayAudio?.peakDb,
           channelLabels: now.channelLabels,
           correlationFilters: correlationFiltersRef.current,
+          fileCorrelations: routing.intakeRef.current?.fileCorrelations,
           // The panel's 40 ms history rows, as the panel reads them (getVectorscopeHistoryForKey).
           getHistory: (key) => routing.intakeRef.current?.getVisualVectorscopeHistByKey?.(key),
           polarStates: polarStatesRef.current,
@@ -900,20 +937,15 @@ export function DeviceLinkBridge() {
           id: 0,
           image: null,
         };
-        polarStatesRef.current = createPolarStates();
-        correlationFiltersRef.current = createCorrelationFilters();
-        vectorscopeLayoutsRef.current = new Map();
-        // A new connection starts from the full configuration and state (decision 6).
-        sendConfig();
-        sendState();
-        sendStatsViewports();
-        sendMeasure();
-        updateLevelMeters({ immediately: true });
+        // Reset wire cursors before the first replay. Keep panel-owned extrema and
+        // correlation across reconnects. Identity and generation changes reset them.
         historySentRef.current = { generation: 0, next: 0 };
         spectrogramStreamsRef.current = createSpectrogramStreams();
         waveformStreamsRef.current = createWaveformStreams();
-        stereoMapHoldsRef.current = createStereoMapHolds();
+        restartStereoMapDelivery(stereoMapHoldsRef.current);
         spatialScopeScenesRef.current = createSpatialScopeScenes();
+        sendConfig(true);
+        sendMeasure();
         sendHistory();
       } else if (
         ["disconnected", "searching", "opened", "incompatible", "stopped"].includes(event.state)
@@ -1056,7 +1088,7 @@ export function DeviceLinkBridge() {
     sendState();
     sendStatsViewports();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sendState` reads `latest`.
-  }, [generation, running, snapshotMs, selectionRows, headerKey, fileName]);
+  }, [generation, running, snapshotMs, selectedHistSteps, targetTimestampMs, headerKey, fileName]);
 
   const statsVersion = useSyncExternalStore(subscribeStatsViewport, statsViewportVersion);
   useEffect(() => {
@@ -1106,6 +1138,7 @@ export function DeviceLinkBridge() {
     sourceMode,
     fileTimeline,
     fileTimelineLength,
+    historyRetentionSec,
     fileWaveformStart,
     fileWaveformEnd,
     themeVersion,
@@ -1157,6 +1190,17 @@ export function DeviceLinkBridge() {
 
   // One Measure per displayed frame, at most about 60 a second, and any new history rows.
   useEffect(() => {
+    // Only scrolled windows can move as retained rows arrive without a workspace edit.
+    if (live() && sourceMode !== "file") {
+      for (const [panelId, { moduleId, time, requested }] of configuredTimes.current) {
+        if (!(requested?.offsetSec > 0) || time.fileWindow) continue;
+        const effective = deviceTimeViewport(latest.current, panelId, moduleId);
+        if (effective.offsetSec !== time.offsetSec) {
+          sendConfig();
+          break;
+        }
+      }
+    }
     sendHistory();
     sendPanelData();
     updateLevelMeters();

@@ -130,7 +130,7 @@ export function buildDeviceStereoMap({
       points = deriveStereoMapRow(mode, row, range)?.points;
   }
   if (!centers || !points || centers.length < 2) {
-    return resolveSnapshot ? emptyFrame(generation, panel, SNAPSHOT_NO_DATA_MESSAGE) : null;
+    return emptyFrame(generation, panel, resolveSnapshot ? SNAPSHOT_NO_DATA_MESSAGE : "");
   }
   const colors = resolveColors(themeColors, resolveSnapshot ? "snap" : "live");
   const span = range.upperBound - range.lowerBound;
@@ -179,11 +179,19 @@ const HOLD_CHANGE_MS = 100;
 const HOLD_REPEAT_MS = 1000;
 
 /**
- * Per panel, what hold was last sent and when. Recreate on every connection.
+ * Per panel, local extrema and the last wire representation. A reconnect invalidates only delivery.
  * @returns {Map<number, { panelId?: string, paletteKey?: string, palette?: number[], text: string, atMs: number, checkedMs: number, managedState?: object, peaks?: ReturnType<typeof liveStereoPeaks> }>}
  */
 export function createStereoMapHolds() {
   return new Map();
+}
+
+/** Keep the current File extrema while forcing immediate delivery to the new receiver. */
+export function restartStereoMapDelivery(holds) {
+  for (const entry of holds.values()) {
+    entry.atMs = -Infinity;
+    entry.checkedMs = -Infinity;
+  }
 }
 
 /** One value byte per band over the range, clipped to it as the panel clips its hold line. */
@@ -256,8 +264,12 @@ export function buildDeviceStereoMapHold({
     held = resolved?.missing ? null : resolved?.hold;
   } else {
     centers = stereoMapResultsByKey?.[key]?.bandCentersHz;
-    if (!centers || centers.length < 2) return null;
-    if (livePanelPeaks && panelId) {
+    if (!centers || centers.length < 2) {
+      // The receiver stores held curves separately from the current frame.
+      centers = [];
+      held = null;
+      peaks = null;
+    } else if (livePanelPeaks && panelId) {
       const live = livePanelPeaks.read(panelId, key);
       if (live?.config.mode === mode && live.config.choice === controls.stereoMapMaxHold)
         managedState = live.peaks;

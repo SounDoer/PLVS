@@ -156,16 +156,16 @@ export function usePanelRuntimeData() {
     meterRuntime.liveLifecycle === "running" &&
     !meterRuntime.liveDeviceTransition &&
     selectedOffset < 0;
+  const panelIntake =
+    sourceMode === "file" ? routing.fileDisplayIntake : meterRuntime.liveIntakeRef.current;
   const frameData = {
     // Peak
     displayAudio,
     snapshotPlaybackMax,
     measurementResetEpoch,
     peakRuntime: meterRuntime.liveIntakeRef.current.peakRuntime,
-    livePanelPeaks:
-      sourceMode === "live" ? meterRuntime.liveIntakeRef.current.livePanelPeaks : null,
-    liveSpectrumHolds:
-      sourceMode === "live" ? meterRuntime.liveIntakeRef.current.liveSpectrumHolds : null,
+    livePanelPeaks: panelIntake?.livePanelPeaks ?? null,
+    liveSpectrumHolds: panelIntake?.liveSpectrumHolds ?? null,
     peakFrozen: selectedOffset >= 0 || sourceMode === "file",
     hasTpMaxValue,
     onResetTpMax: canResetPeaks ? meterRuntime.resetLiveTruePeakMax : null,

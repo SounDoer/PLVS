@@ -29,7 +29,11 @@ import {
   useHardwareDisplayOverview,
   useOwnHardwareDisplayStatus,
 } from "../deviceLink/useHardwareDisplay.js";
-import { buildTransportSnapshot, selectImportTrack } from "./transportControl.js";
+import {
+  buildTransportSnapshot,
+  clearLiveMeasurement,
+  selectImportTrack,
+} from "./transportControl.js";
 import { semanticFailure } from "./bridge/failures.js";
 import { getSuccessfulFileSession } from "../lib/fileAnalysisSessionRegistry.js";
 import { useAgentControlBridge } from "./useAgentControlBridge.js";
@@ -164,6 +168,7 @@ export function AgentControlBridge() {
     stopLiveForControl,
     startLiveForControl,
     clearLiveForControl,
+    liveClearTarget,
     beginFileAnalysisForControl,
     reanalyzeFileForControl,
     restoreFileHistoryForControl,
@@ -280,6 +285,7 @@ export function AgentControlBridge() {
     fileQueue,
     clearFileCollection,
     changeHistoryRetention,
+    resetLiveDisplayControls,
   } = useSourceActions();
   const agentControlTransport = useMemo(
     () =>
@@ -358,7 +364,10 @@ export function AgentControlBridge() {
         return {};
       }
       if (method === "transport.live.clear") {
-        await clearLiveForControl();
+        await clearLiveMeasurement(
+          { liveClearTarget, clearLiveForControl },
+          resetLiveDisplayControls
+        );
         return {};
       }
       if (method === "transport.snapshot.select") {
@@ -448,7 +457,9 @@ export function AgentControlBridge() {
       preparingFileId,
       beginFileAnalysisForControl,
       clearFileCollection,
+      liveClearTarget,
       clearLiveForControl,
+      resetLiveDisplayControls,
       clearSnapshot,
       currentFileAnalysisSettings,
       docked,
@@ -540,7 +551,7 @@ export function AgentControlBridge() {
   const { channelLabelOverride } = channelLabelRuntime;
   const { activeBlockingEditors, getSceneOperationBlockers } = useSceneGuard();
   const { historyRetentionSec, channelLabelOverrides } = settings;
-  const { sourceMode, running, fileSessions, liveClearTarget } = meterRuntime;
+  const { sourceMode, running, fileSessions } = meterRuntime;
   const settingsChannelCount = channelLayoutLocked ? sourceChannels.channelCount : channelCount;
   const settingsChannelRoles = channelLayoutLocked
     ? sourceChannels.roles

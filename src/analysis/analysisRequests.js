@@ -201,6 +201,14 @@ export function deriveAnalysisRequests(
   };
 }
 
+export function reconcileFilePanels(intake, state, requests) {
+  if (!intake) return;
+  // Level Meter playback maxima use the file's cumulative history.
+  const { peaks } = livePanelSubscriptions(state, requests);
+  intake.livePanelPeaks?.reconcile(peaks.filter((p) => p.kind !== "playback"));
+  intake.liveSpectrumHolds?.reconcile(spectrumHoldSubscriptions(state, requests.spectrumRequests));
+}
+
 export function livePanelSubscriptions(state, requests) {
   const peaks = [];
   const levels = [];

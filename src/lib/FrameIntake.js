@@ -1,5 +1,10 @@
 import { PlaybackHistory } from "./PlaybackHistory.js";
 import { createPeakRuntime } from "./peakRuntime.js";
+import {
+  clampCorrelation,
+  LIVE_CORRELATION_DISPLAY_ALPHA,
+  smoothCorrelation,
+} from "../math/vectorscopeMath.js";
 import { createLivePanelPeaks } from "./livePanelPeaks.js";
 import { createLiveSpectrumHolds } from "./liveSpectrumHolds.js";
 import { peakDbFromWaveformExtents } from "../math/peakChannelMath.js";
@@ -155,8 +160,9 @@ export class FrameIntake {
   constructor({ live = false } = {}) {
     this._live = live;
     this.peakRuntime = live ? createPeakRuntime() : null;
-    this.livePanelPeaks = live ? createLivePanelPeaks() : null;
-    this.liveSpectrumHolds = live ? createLiveSpectrumHolds() : null;
+    this.livePanelPeaks = createLivePanelPeaks();
+    this.liveSpectrumHolds = createLiveSpectrumHolds();
+    this.fileCorrelations = live ? null : new Map();
     // At the native 16 ms frame cadence this covers the entire 160 dB Decay window.
     // Keep only the frame peaks, shared by all panels, independent of history retention.
     this._playbackHistory = null;
@@ -291,11 +297,11 @@ export class FrameIntake {
     }
     // Fold only new results, after settling the resume offset and before
     // Snapshot suppresses display publication.
-    this.livePanelPeaks?.ingest(frame, frame.timestampMs + this._visualTimestamp.offsetMs);
-    this.liveSpectrumHolds?.ingest(
-      frame.spectrumResultsByKey,
-      frame.timestampMs + this._visualTimestamp.offsetMs
-    );
+    if (this._live) {
+      const time = frame.timestampMs + this._visualTimestamp.offsetMs;
+      this.livePanelPeaks.ingest(frame, time);
+      this.liveSpectrumHolds.ingest(frame.spectrumResultsByKey, time);
+    }
     // Live ticks carry no waveform extrema. The enclosing frame owns the peaks
     // for this exact emit, independently of completed waveform blocks.
     const livePeaks = this._live ? frame.peakDb : undefined;
@@ -429,6 +435,18 @@ export class FrameIntake {
       timestampMs,
     });
 
+    // File progress frames can coalesce arbitrarily. Fold each media row
+    // exactly once, including when no display is attached.
+    if (!this._live) {
+      this.livePanelPeaks.ingest(
+        {
+          spectrumResultsByKey: row.spectrumByKey,
+          stereoMapResultsByKey: row.stereoMapByKey,
+        },
+        timestampMs
+      );
+      this.liveSpectrumHolds.ingest(row.spectrumByKey, timestampMs);
+    }
     const spectrumByKey = row.spectrumByKey;
     if (spectrumByKey) {
       for (const key in spectrumByKey) {
@@ -452,6 +470,18 @@ export class FrameIntake {
     if (vectorscopeByKey) {
       for (const key in vectorscopeByKey) {
         const entry = vectorscopeByKey[key];
+        if (this.fileCorrelations) {
+          const marker = clampCorrelation(entry.correlation);
+          this.fileCorrelations.set(
+            key,
+            smoothCorrelation(
+              this.fileCorrelations.get(key),
+              marker,
+              false,
+              LIVE_CORRELATION_DISPLAY_ALPHA
+            )
+          );
+        }
         const pairValueCount = entry.pairs?.length ?? 0;
         if (pairValueCount === 0) continue;
         let slab = this._visualVectorscopeHistByKey.get(key);
@@ -677,7 +707,8 @@ export class FrameIntake {
   reset() {
     this._playbackHistory = null;
     this._lastMeterMs = NaN;
-    this.livePanelPeaks?.reset();
+    this.fileCorrelations?.clear();
+    this.livePanelPeaks.reset();
     this.peakRuntime?.reset();
     this.liveSpectrumHolds?.reset();
     this.livePeakFrames?.clear();

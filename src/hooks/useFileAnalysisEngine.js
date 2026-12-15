@@ -207,7 +207,8 @@ export function useFileAnalysisEngine({
         const runSettings = resolveFileAnalysisSettings(
           settings,
           requestInputs,
-          metadata.selectedTrack
+          metadata.selectedTrack,
+          intake
         );
         defaultSampleRateRef.current = metadata.selectedTrack?.sampleRateHz || 48000;
         updateFileSession(sessionId, (current) => ({

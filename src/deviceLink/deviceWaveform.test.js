@@ -258,3 +258,15 @@ describe("waveformDeviceControls", () => {
     expect(waveformDeviceControls({}, null, resolveColor, true).colors.trace).toBe(0x222222);
   });
 });
+
+it("clears stale rows once and starts a fresh epoch when data returns", () => {
+  const streams = createWaveformStreams();
+  const [before] = build(history(6), streams);
+  const [clear] = build([], streams);
+  expect(clear.epoch).not.toBe(before.epoch);
+  expect(clear.seqs).toEqual([]);
+  expect(build([], streams)).toEqual([]);
+  const [after] = build(history(6), streams);
+  expect(after.epoch).not.toBe(clear.epoch);
+  expect(after.seqs.length).toBeGreaterThan(0);
+});

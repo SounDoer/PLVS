@@ -17,6 +17,7 @@ import {
   deriveAnalysisRequests,
   spectrumHoldSubscriptions,
   livePanelSubscriptions,
+  reconcileFilePanels,
   deriveRetainedAnalysisKeys,
   unionRetainedAnalysisKeys,
 } from "../analysis/analysisRequests.js";
@@ -226,6 +227,10 @@ export function AnalysisSessionProvider({ children }) {
       ),
     [effectiveWorkspace, channelCount, docked, effectiveDockPanelInstances]
   );
+  useLayoutEffect(() => {
+    if (sourceMode === "file")
+      reconcileFilePanels(fileSession.intake, effectiveWorkspace, derivedAnalysisRequests);
+  }, [sourceMode, fileSession.intake, effectiveWorkspace, derivedAnalysisRequests]);
   const liveTopologyRef = useRef(null);
   const displayingLive = sourceMode === "live" && selectedOffset < 0;
   useLayoutEffect(() => {

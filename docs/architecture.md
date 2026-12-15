@@ -552,6 +552,22 @@ The frame data provider owns one animation queue for Peak decay, Waveform lanes 
 share a timestamp, and requests issued during a draw wait for the next frame.
 Measurement intake and history updates keep their own cadence.
 
+Each File analysis intake owns its Spectrum holds and markers, Stereo Map peaks,
+Vectorscope polar envelope, holds and correlation smoothing. Update these from the
+ordered visual rows on the media timeline before coalescing progress notifications.
+The Workbench and Device Link read the same state even on first attachment after EOF.
+Snapshot still resolves retained data at the selected time. Project the selection
+through each plot's time axis, including fractional row positions on index-based
+File plots. Only orientation and pixel placement depend on the display.
+
+Device Link uses the desktop's retained time span and viewport calculation for history
+panels. Send the same effective window to axis configuration and row producers. Frozen
+spectral history must expose its band grid so a reconnect can rebuild the image without
+reading Live. An empty selection or a cleared measurement can replace a populated slot.
+Send an explicit frame or a new row epoch even with no payload rows. Both native queues
+must retire the old epoch before it can overwrite the replacement. Stopping with valid
+measurements keeps the final observation.
+
 The Stats scroll viewport and the Vectorscope correlation rail use CSS layout and
 size containment. Their parents already allocate the available space, so changing
 digits or moving the marker need not trigger layout across neighboring panels.

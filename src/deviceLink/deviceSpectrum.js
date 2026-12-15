@@ -254,12 +254,12 @@ export function buildDeviceSpectrum({
     centers.length < 2
   ) {
     peaks?.delete(panel);
-    if (trackOnly || !resolveSnapshot) return null;
+    if (trackOnly) return null;
     return {
       type: "panelData",
       generation,
       panel,
-      data: { message: SNAPSHOT_NO_DATA_MESSAGE },
+      data: resolveSnapshot ? { message: SNAPSHOT_NO_DATA_MESSAGE } : {},
       curves: {},
     };
   }

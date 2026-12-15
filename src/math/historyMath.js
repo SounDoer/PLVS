@@ -112,6 +112,12 @@ export function mediaTimeAxisRangeSec(
   return { startSec, endSec };
 }
 
+export function historySampleCount(history, waveformBlocks, sampleMs) {
+  return waveformBlocks?.length
+    ? Math.ceil((waveformBlocks.latestMs - waveformBlocks.firstMs) / sampleMs)
+    : (history?.length ?? 0);
+}
+
 /**
  * @param {number} totalSamples
  * @param {number} historyWindowSec

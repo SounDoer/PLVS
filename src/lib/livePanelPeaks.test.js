@@ -171,3 +171,42 @@ it.each(["peak", "rms", "momentary", "shortTerm"])(
     expect(value()).toBeUndefined();
   }
 );
+
+it("folds File holds and correlation from visual rows before either display mounts", () => {
+  const intake = new FrameIntake();
+  const peaks = intake.livePanelPeaks;
+  peaks.reconcile([
+    { panelId: "map", key: "pair", kind: "stereo", mode: "correlation", choice: "hold" },
+    { panelId: "fan", key: "pair", kind: "polar", choice: "hold" },
+  ]);
+  intake.liveSpectrumHolds.reconcile([{ panelId: "spec", key: "fft", mode: "hold" }]);
+  const row = (timestampMs, c, db) => ({
+    timestampMs,
+    waveformMin: [],
+    waveformMax: [],
+    dominantFrequencyHz: [],
+    spectralCentroidHz: [],
+    tonality: [],
+    correlation: c,
+    sideToMidDb: 0,
+    stereoMapByKey: { pair: { bandCentersHz: [1000], pl: [1], pr: [1], c: [c] } },
+    vectorscopeByKey: {
+      pair: { pairs: [1, 1], correlation: c, sideToMidDb: 0, midEnergy: 1, sideEnergy: 0 },
+    },
+    spectrumByKey: { fft: { bandCentersHz: [1000], smoothDb: [db], smoothDbB: [] } },
+  });
+  intake.pushFrame(
+    { timestampMs: 80, visualHistBatch: [row(40, 1, -5), row(80, 0, -30)] },
+    10,
+    48000,
+    false,
+    10
+  );
+  expect(peaks.read("map", "pair").peaks.values.maximum[0]).toBe(1);
+  expect(peaks.read("fan", "pair").held).toBeTruthy();
+  expect(intake.liveSpectrumHolds.read("spec", "fft").primary[0]).toBe(-5);
+  expect(intake.fileCorrelations.get("pair")).toBe(0.75);
+  intake.reset();
+  expect(intake.fileCorrelations.size).toBe(0);
+  expect(peaks.read("map", "pair").peaks).toBeNull();
+});

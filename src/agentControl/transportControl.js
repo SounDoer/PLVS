@@ -3,6 +3,14 @@ import { withSelectedAudioTrack } from "../lib/fileAnalysisSource.js";
 import { fileImportTracks } from "../lib/fileImportPlan.js";
 import { semanticFailure } from "./bridge/failures.js";
 
+// Keep the strict backend error path. The same guarded reset as the Workbench
+// advances the display generation only for the Live source that was cleared.
+export async function clearLiveMeasurement(runtime, resetLiveDisplayControls) {
+  const target = runtime.liveClearTarget();
+  const cleared = await runtime.clearLiveForControl(target);
+  if (cleared && target.selection.mode === "live") resetLiveDisplayControls(target);
+}
+
 function cloneJson(value) {
   if (value == null) return value ?? null;
   return JSON.parse(JSON.stringify(value));

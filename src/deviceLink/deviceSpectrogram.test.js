@@ -1,3 +1,4 @@
+import { SpectrumHistorySlab } from "../lib/SpectrumHistorySlab.js";
 import { describe, expect, it } from "vitest";
 import { fileDeviceTimeViewport } from "./deviceHistoryWindow.js";
 import { buildSpectrogramLut, spectrogramColorFrac } from "../theme/spectrogramColormap.js";
@@ -326,4 +327,28 @@ it("resamples a fixed window when axis visibility changes the plot width", () =>
   expect(resized?.seqs).toHaveLength(320);
   expect(resized.epoch).not.toBe(first.epoch);
   expect(send(320)).toEqual([]);
+});
+
+it("clears stale rows once and starts a fresh epoch when data returns", () => {
+  const streams = createSpectrogramStreams();
+  const [before] = build(history(6), streams);
+  const [clear] = build(null, streams);
+  expect(clear.epoch).not.toBe(before.epoch);
+  expect(clear.seqs).toEqual([]);
+  expect(build(null, streams)).toEqual([]);
+  const after = backfillOf(build(history(6), streams));
+  expect(after.epoch).not.toBe(clear.epoch);
+  expect(after.seqs.length).toBeGreaterThan(0);
+});
+
+it("backfills the same bands and rows when reconnecting to a frozen intake", () => {
+  const slab = new SpectrumHistorySlab(8, bands);
+  for (let i = 0; i < 6; i++) {
+    slab.push({ bands, dbList: bands.map(() => -60 + 10 * i), timestampMs: 5000 + i * 48 });
+  }
+  const live = backfillOf(build(slab, createSpectrogramStreams()));
+  const frozen = slab.freeze();
+  const snapshot = backfillOf(build(frozen, createSpectrogramStreams()));
+  expect(snapshot).toMatchObject({ seqs: live.seqs, times: live.times, rows: live.rows });
+  frozen.release();
 });

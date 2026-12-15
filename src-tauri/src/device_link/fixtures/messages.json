@@ -4,7 +4,7 @@
 {"type":"state","generation":3,"running":true,"elapsedMs":1235,"view":0,"snapshotMs":null},
 {"type":"state","generation":3,"running":false,"elapsedMs":0,"view":0,"snapshotMs":null,"header":{"file":true,"name":"No File Selected","namePlaceholder":true,"status":"","value":"","busy":false,"canClear":false,"warning":false}},
 {"type":"state","generation":3,"running":false,"elapsedMs":0,"view":0,"snapshotMs":null,"header":{"file":true,"name":"Mix.wav","namePlaceholder":false,"status":"Duration","value":"00:01:36","busy":false,"canClear":false,"warning":false}},
-{"type":"state","generation":3,"running":false,"elapsedMs":0,"view":1,"snapshotMs":5000,"selectionRows":40},
+{"type":"state","generation":3,"running":false,"elapsedMs":0,"view":1,"snapshotMs":5000,"selectionPositions":[[0,3],[1,450001]]},
 {"type":"measure","generation":3,"peak":[-6,null],"rms":[-12,-18],"stats":{"1":-20,"2":null,"3":null,"4":null,"5":null,"6":null,"7":null,"8":null,"9":null,"10":null,"11":null,"12":null,"13":null,"14":null,"15":null},"status":{},"dialogueActive":false},
 {"type":"history","generation":3,"start":0,"momentary":[-20,null],"shortTerm":[-21,-21]},
 {"type":"panelData","generation":3,"panel":2,"data":{"statsViewport":[1,1,2,500,600],"statsTouch":0},"curves":{}},

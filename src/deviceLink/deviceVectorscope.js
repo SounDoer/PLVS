@@ -289,7 +289,7 @@ function buildSnapshotFrame({
 }
 
 /**
- * The PanelData message for one Vectorscope panel, or null before its analysis has a result.
+ * Replace the slot even while a new Vectorscope request is awaiting its first result.
  * @param {{
  *   generation: number,
  *   panel: number,
@@ -298,6 +298,7 @@ function buildSnapshotFrame({
  *   vectorscopeResultsByKey?: Record<string, any> | null,
  *   peakDb?: number[] | null,
  *   channelLabels: string[],
+ *   fileCorrelations?: Map<string,number|null> | null,
  *   correlationFilters: ReturnType<typeof createCorrelationFilters>,
  *   getHistory?: (key: string) => any,
  *   livePanelPeaks?: Pick<ReturnType<typeof import("../lib/livePanelPeaks.js").createLivePanelPeaks>, "read"> | null,
@@ -314,6 +315,7 @@ export function buildDeviceVectorscope({
   peakDb = null,
   channelLabels,
   correlationFilters,
+  fileCorrelations = null,
   getHistory = () => null,
   livePanelPeaks = null,
   polarStates = createPolarStates(),
@@ -344,7 +346,11 @@ export function buildDeviceVectorscope({
     });
   }
   const result = vectorscopeResultsByKey?.[key];
-  if (!result && mode !== "polarSample") return null;
+  if (!result && mode !== "polarSample") {
+    correlationFilters.drop(panel);
+    polarStates.drop(panel);
+    return { type: "panelData", generation, panel, data: { correlation: null }, curves: {} };
+  }
   const px = Number.isFinite(result?.pairX) ? result.pairX : (controls.vectorscopePair?.x ?? 0);
   const py = Number.isFinite(result?.pairY) ? result.pairY : (controls.vectorscopePair?.y ?? 1);
   const marker = hasPairSignal(peakDb, px, py) ? clampCorrelation(result?.correlation) : null;
@@ -386,7 +392,11 @@ export function buildDeviceVectorscope({
       }
     }
   }
-  data.correlation = correlationFilters.step(panel, panelKey, marker);
+  data.correlation = fileCorrelations
+    ? marker == null
+      ? null
+      : (fileCorrelations.get(key) ?? marker)
+    : correlationFilters.step(panel, panelKey, marker);
   data.labels = [channelLabels[px] ?? `Ch ${px + 1}`, channelLabels[py] ?? `Ch ${py + 1}`];
   return { type: "panelData", generation, panel, polarEpoch, data, curves };
 }

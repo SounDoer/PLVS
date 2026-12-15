@@ -411,8 +411,16 @@ describe("buildDeviceState", () => {
 
   it("carries where a Snapshot stands in the history", () => {
     const at = { generation: 3, running: true, elapsedMs: 0, snapshotMs: 4000 };
-    expect(buildDeviceState({ ...at, selectionRows: 12 }).selectionRows).toBe(12);
-    expect(buildDeviceState(at)).not.toHaveProperty("selectionRows");
+    const selectionPositions = [
+      [0, 3],
+      [2, 500001],
+    ];
+    expect(buildDeviceState({ ...at, selectionPositions }).selectionPositions).toEqual(
+      selectionPositions
+    );
+    expect(buildDeviceState({ ...at, snapshotMs: null, selectionPositions })).not.toHaveProperty(
+      "selectionPositions"
+    );
   });
 });
 

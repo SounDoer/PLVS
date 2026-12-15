@@ -1108,6 +1108,30 @@ fn a_new_generation_and_a_new_epoch_drop_the_rows_they_replace() {
 }
 
 #[test]
+fn empty_epoch_replaces_both_queues_without_touching_other_panels() {
+  let mut rig = Rig::connected(vec![]);
+  rig.session.budget.bytes_per_sec = 1.0;
+  rig.session.budget.left = 0.0;
+  rig.ask(state(1));
+  rig.ask(rows(1, 1, 1, &[4], false));
+  rig.ask(rows(1, 1, 1, &[3], true));
+  rig.ask(rows(1, 2, 1, &[6], true));
+  rig.ask(rows(1, 1, 2, &[], false));
+  rig.tick();
+  let queued: Vec<_> = rig
+    .session
+    .history
+    .iter()
+    .filter_map(|item| item.rows)
+    .collect();
+  assert_eq!(queued, [(1, 2)]);
+  let past: Vec<_> = rig.session.backfill.iter().map(|b| (b.1, b.2)).collect();
+  assert_eq!(past, [(2, 1)]);
+  rig.session.budget = Budget::new(None);
+  assert_eq!(seqs(&rig.drain()), [6]);
+}
+
+#[test]
 fn a_long_history_arrives_whole_and_in_order() {
   let mut rig = Rig::connected(vec![]);
   rig.ask(state(1));

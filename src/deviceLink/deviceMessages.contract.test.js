@@ -108,7 +108,10 @@ function messages() {
       running: false,
       elapsedMs: 0,
       snapshotMs: 5000,
-      selectionRows: 40,
+      selectionPositions: [
+        [0, 3],
+        [1, 450001],
+      ],
     }),
     buildDeviceMeasure({
       generation,

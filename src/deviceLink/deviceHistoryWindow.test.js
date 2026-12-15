@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { deviceHistoryWindow, fileDeviceTimeViewport } from "./deviceHistoryWindow.js";
+import {
+  deviceSelectionPositions,
+  deviceHistoryWindow,
+  fileDeviceTimeViewport,
+  liveDeviceTimeViewport,
+} from "./deviceHistoryWindow.js";
 
 describe("deviceHistoryWindow", () => {
   it("takes the window and the scroll-back offset in whole history rows, with the desktop's labels", () => {
@@ -17,6 +22,41 @@ describe("deviceHistoryWindow", () => {
   it("is the live end without a time viewport", () => {
     const view = deviceHistoryWindow({ historyWindowSec: 30 }, null);
     expect(view).toMatchObject({ windowSec: 30, offsetSec: 0, offsetSamples: 0 });
+  });
+});
+
+describe("Live and frozen display timelines", () => {
+  it.each(["loudness", "spectrogram", "waveform"])(
+    "bounds %s ticks and rows together as the window fills",
+    (moduleId) => {
+      const view = (length) =>
+        deviceHistoryWindow(
+          {},
+          liveDeviceTimeViewport(
+            moduleId,
+            {},
+            { windowSec: 60, offsetSec: 20 },
+            { length },
+            null,
+            3600
+          )
+        );
+      expect(view(100)).toEqual(deviceHistoryWindow({}, { windowSec: 60, offsetSec: 0 }));
+      expect(view(650).offsetSamples).toBe(50);
+      expect(view(900).offsetSamples).toBe(200);
+    }
+  );
+  it("uses PCM coverage for waveform and honors the Live retention limit", () => {
+    expect(
+      liveDeviceTimeViewport(
+        "waveform",
+        {},
+        { windowSec: 90, offsetSec: 20 },
+        { length: 100 },
+        { length: 1, firstMs: 1000, latestMs: 66500 },
+        60
+      )
+    ).toEqual({ windowSec: 60, offsetSec: 5.5 });
   });
 });
 
@@ -57,4 +97,85 @@ describe("File display timeline", () => {
       mediaRange: { startSec: 0, endSec: 2.3 },
     });
   });
+});
+
+it("projects two sub-row times and edge hints independently for each Config slot", () => {
+  const history = Array.from({ length: 101 }, (_, i) => ({ timestampMs: i * 100 }));
+  const panels = ["waveform", "loudness", "spectrogram"].map((moduleId, i) => ({
+    id: i + 1,
+    panelId: moduleId,
+    moduleId,
+  }));
+  const times = new Map(
+    panels.map(({ moduleId }) => [
+      moduleId,
+      { moduleId, time: { windowSec: 5, offsetSec: moduleId === "spectrogram" ? 5 : 0 } },
+    ])
+  );
+  const selection = (targetTimestampMs, snapshotActive = true) =>
+    deviceSelectionPositions(
+      {
+        snapshotActive,
+        targetTimestampMs,
+        selectedHistSteps: 20,
+        histSourceList: history,
+        waveformBlocks: { length: 100, firstMs: 0, latestMs: 10000 },
+        sourceMode: "live",
+      },
+      panels,
+      times,
+      42
+    );
+  expect(selection(8000)).toEqual([
+    [0, 42],
+    [1, 600001],
+    [2, 591838],
+    [3, 1000002],
+  ]);
+  expect(selection(8010)[1]).toEqual([1, 602001]);
+  expect(selection(1000)[1]).toEqual([1, 0]);
+  expect(selection(8000, false)).toEqual([]);
+});
+
+it("retains sub-row File positions through a short final interval", () => {
+  const history = Array.from({ length: 51 }, (_, i) => ({
+    timestampMs: i === 50 ? 4950 : i * 100,
+  }));
+  const panels = ["waveform", "loudness", "spectrogram"].map((moduleId, i) => ({
+    id: i + 1,
+    panelId: moduleId,
+    moduleId,
+  }));
+  const times = new Map(
+    panels.map(({ moduleId }) => [
+      moduleId,
+      { moduleId, time: fileDeviceTimeViewport(moduleId, {}, { windowSec: 5.1 }, history, null) },
+    ])
+  );
+  const selection = (targetTimestampMs) =>
+    deviceSelectionPositions(
+      {
+        snapshotActive: true,
+        targetTimestampMs,
+        selectedHistSteps: 0,
+        histSourceList: history,
+        waveformBlocks: null,
+        sourceMode: "file",
+      },
+      panels,
+      times,
+      9
+    );
+  expect(selection(4940)).toEqual([
+    [0, 9],
+    [1, 996001],
+    [2, 996001],
+    [3, 997981],
+  ]);
+  expect(selection(4950)).toEqual([
+    [0, 9],
+    [1, 1000001],
+    [2, 1000001],
+    [3, 1000001],
+  ]);
 });

@@ -669,8 +669,14 @@ Stats brightens labels for metrics watched by the Workbench's Loudness Profile a
 activity in the dot after **Dialogue Coverage**. Stats uses the same rules as the desktop to show
 a dash for readings that are unavailable or below the display floor.
 
-Charts follow the desktop's frequency, level and history ranges, including zoom and pan. Axis
-labels and grid lines fit the display's own plot. In File Mode, Waveform, Loudness and Spectrogram
+Charts follow the desktop's frequency, level and history ranges, including zoom and pan.
+When there is too little history to scroll back as far as requested, both screens use the
+oldest available window. A display reconnecting during Snapshot rebuilds the Spectrogram
+from the frozen history. Clearing the measurement removes the old plots, while stopping
+keeps the final readings. In File Mode, you can connect the display after analysis
+and see the same held peaks. Use matching display firmware for the Snapshot cursor.
+It follows the selected time between history samples on each chart.
+Axis labels and grid lines fit the display's own plot. In File Mode, Waveform, Loudness and Spectrogram
 label time as a position in the file. The Loudness chart also follows the active Loudness
 Profile's warning and critical colours for Momentary and Short-term traces.
 
@@ -688,8 +694,8 @@ The Workbench's panel controls also apply on the display.
 In Live Mode, the screen shows time on the left and **Start**, **Stop**, or **Live** on the right,
 with **Clear** at the far right. In File Mode, it shows the filename with the current analysis
 status, progress, duration, or selected position. Select files and control File analysis and
-position from the desktop. If the connection drops, the last view stays on screen with
-**Disconnected** on the right. On current firmware, connection and analysis feedback use the
+position from the desktop. If the connection drops, the screen returns to **Waiting for PLVS**.
+It restores the dashboard when PLVS reconnects. Connection and analysis feedback use the
 connected Workbench Theme's interface feedback colours. In both modes, the Header uses the
 Workbench's toolbar surface colour. In Live Mode, the Start, Stop, Live and Clear controls
 use the Workbench's button colours when pressed.

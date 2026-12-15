@@ -200,9 +200,8 @@ export function buildDeviceSpectrogramRows({
   const key = spectrumRequestKeyFromControls(effectivePanelControls);
   const source = getHistory(key);
   const ready = source?.length && Array.isArray(source.bands) && source.bands.length >= 2;
-  // A File selection without a slab still needs a clearing epoch. A zero-band
-  // identity also forces a fresh backfill as soon as the slab arrives.
-  if (!ready && !timeViewport?.fileWindow) return [];
+  // A missing slab must replace the previous slot image in every source mode.
+  // Zero bands start a clearing epoch and force a new backfill on arrival.
   const history = ready ? source : { length: 0, bands: [] };
   const bands = history.bands;
   const floor = controls.spectrogramDbFloor;

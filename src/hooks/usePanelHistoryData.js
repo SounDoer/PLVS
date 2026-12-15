@@ -5,7 +5,9 @@ import {
   buildHistoryTimeAxisLabels,
   buildMediaTimeAxisLabels,
   buildFileHistoryTimeAxisLabels,
+  fileHistoryTimeAtFractionMs,
   getHistoryViewport,
+  historySampleCount,
   HISTORY_MAX_WINDOW_SEC,
   HISTORY_MIN_WINDOW_SEC,
   mediaTimeAxisRangeSec,
@@ -13,6 +15,7 @@ import {
 import { useHistoryData } from "../workspace/AudioDataContext.jsx";
 import { HIST_SAMPLE_SEC } from "./useLoudnessHistory.js";
 import { useHistoryInteraction } from "./useHistoryInteraction.js";
+import { historySelection } from "../math/historySelection.js";
 import { waveformBlockViewport } from "../math/waveformMath.js";
 import { spectrogramTimeWindow } from "../math/spectrogramTimeline.js";
 import { nearestTimestampIndex } from "../lib/snapshotResolve.js";
@@ -54,9 +57,11 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
     historyData?.hasHistoryData ||
     waveformBlocks?.length
   );
-  const totalSamples = waveformBlocks?.length
-    ? Math.ceil((waveformBlocks.latestMs - waveformBlocks.firstMs) / (HIST_SAMPLE_SEC * 1000))
-    : (historyData?.histSourceList?.length ?? 0);
+  const totalSamples = historySampleCount(
+    historyData?.histSourceList,
+    waveformBlocks,
+    HIST_SAMPLE_SEC * 1000
+  );
   const fileHistory = historyData?.sourceMode === "file" ? historyData.histSourceList : null;
   const historyMaxWindowSec = fileHistory
     ? Math.max(HISTORY_MIN_WINDOW_SEC, totalSamples * HIST_SAMPLE_SEC)
@@ -158,9 +163,21 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
     [fileHistory, historyData]
   );
   const selectMediaSnapshot = (fraction) => {
-    const start = fileTimeRange.startSec * 1000;
-    const end = fileTimeRange.endSec * 1000;
-    const timeMs = chartTimestampMs(start, end, fraction);
+    const timeMs = fileTimeRange
+      ? chartTimestampMs(fileTimeRange.startSec * 1000, fileTimeRange.endSec * 1000, fraction)
+      : fileHistoryTimeAtFractionMs(
+          fileHistory,
+          viewport.effectiveOffsetSamples,
+          viewport.visibleSamples,
+          fraction
+        );
+    if (!Number.isFinite(timeMs)) {
+      selectTimelineSnapshot(
+        (viewport.effectiveOffsetSamples + (1 - fraction) * (viewport.visibleSamples - 1)) *
+          HIST_SAMPLE_SEC
+      );
+      return;
+    }
     const latest =
       latestHistoryTimestampMs(fileHistory) ?? (fileHistory.length - 1) * HIST_SAMPLE_SEC * 1000;
     historyData.selectSnapshot(Math.max(0, (latest - timeMs) / 1000));
@@ -193,41 +210,18 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
     else historyData.selectSnapshot(offset, { timestampMs, edgeMs });
   };
   const targetMs = historyData?.selectedMediaTimestampMs;
-  const timedSelection = endMs > startMs && Number.isFinite(targetMs);
-  const hasValidSelection =
-    historyData?.selectedOffset >= 0 &&
-    totalSamples > 0 &&
-    (timedSelection || (selectedHistSteps >= 0 && selectedHistSteps < totalSamples));
-  const firstVisibleSelectionStep = viewport.effectiveOffsetSamples;
-  const lastVisibleSelectionStep =
-    viewport.effectiveOffsetSamples + Math.max(0, viewport.visibleSamples - 1);
-  const showSelLine =
-    hasValidSelection &&
-    (timedSelection
-      ? targetMs >= startMs && targetMs <= endMs
-      : selectedHistSteps >= firstVisibleSelectionStep &&
-        selectedHistSteps <= lastVisibleSelectionStep);
-  const beforeView = timedSelection
-    ? targetMs < startMs
-    : selectedHistSteps > lastVisibleSelectionStep;
-  const afterView = timedSelection
-    ? targetMs > endMs
-    : selectedHistSteps < firstVisibleSelectionStep;
-  const selectionEdge = !hasValidSelection
-    ? null
-    : afterView
-      ? "right"
-      : beforeView
-        ? "left"
-        : null;
-  const selectionFraction = timedSelection
-    ? (targetMs - startMs) / (endMs - startMs)
-    : fileTimeRange && selectedFileIndex >= 0 && fileTimeRange.endSec > fileTimeRange.startSec
-      ? (historyData.selectedMediaTimestampMs / 1000 - fileTimeRange.startSec) /
-        (fileTimeRange.endSec - fileTimeRange.startSec)
-      : 1 -
-        (selectedHistSteps - viewport.effectiveOffsetSamples) /
-          Math.max(1, viewport.visibleSamples - 1);
+  const { showSelLine, selectionEdge, selectionFraction } = historySelection({
+    active: historyData?.selectedOffset >= 0,
+    totalSamples,
+    targetMs,
+    startMs,
+    endMs,
+    selectedHistSteps,
+    viewport,
+    fileTimeRange,
+    fileHistory,
+    selectedFileIndex,
+  });
   const selLineX = 600 * Math.max(0, Math.min(1, selectionFraction));
 
   const axisOffsetSec =
@@ -256,7 +250,7 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
     selectSnapshotAtFraction:
       endMs > startMs && historyData?.selectSnapshot
         ? selectCaptureSnapshot
-        : fileTimeRange && historyData?.selectSnapshot
+        : fileHistory?.length && historyData?.selectSnapshot
           ? selectMediaSnapshot
           : null,
     setHistoryOffsetSec,

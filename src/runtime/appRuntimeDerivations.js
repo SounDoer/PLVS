@@ -2,7 +2,7 @@ import { roleTokensToLabels, seedTokensFromLabels } from "../math/channelRoles.j
 import { layoutIdForRoles, standardLayoutIdForCount } from "../math/channelLayoutTable.js";
 import { getPeakMeterChannelLabels } from "../math/peakMeterChannelLabels.js";
 import { buildSpectrumChannelOptions } from "../math/spectrumChannelOptions.js";
-import { deriveAnalysisRequests } from "../analysis/analysisRequests.js";
+import { deriveAnalysisRequests, reconcileFilePanels } from "../analysis/analysisRequests.js";
 import {
   effectiveWorkspaceState,
   resolveEffectiveChannelControls,
@@ -57,7 +57,7 @@ export function resolveDockAnalysisPanels(panels, topology) {
   });
 }
 
-export function resolveFileAnalysisSettings(settings, requestInputs, selectedTrack) {
+export function resolveFileAnalysisSettings(settings, requestInputs, selectedTrack, intake = null) {
   // Restore History and callers with an explicit request list use the original settings.
   if (!requestInputs) return settings;
   const { workspaceState, dockPanels } = requestInputs;
@@ -72,9 +72,9 @@ export function resolveFileAnalysisSettings(settings, requestInputs, selectedTra
     peakLabelContext,
     spectrumChannelOptions: deriveSpectrumChannelOptions(channelCount, peakLabelContext),
   };
-  const derived = deriveAnalysisRequests(effectiveWorkspaceState(workspaceState, topology), {
-    channelCount,
-  });
+  const workspace = effectiveWorkspaceState(workspaceState, topology);
+  const derived = deriveAnalysisRequests(workspace, { channelCount });
+  reconcileFilePanels(intake, workspace, derived);
   const dock = dockPanels ? resolveDockAnalysisPanels(dockPanels, topology) : false;
   return {
     ...settings,

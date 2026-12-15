@@ -461,7 +461,7 @@ pub fn generate_sharesets_preview_fixture(
     channel_selection: None,
     dialogue_gating: layout.dialogue_gating(),
     dialogue_vad_engine: VadEngineKind::default(),
-    deterministic_spectral_time: true,
+    fixed_fixture_cadence: true,
   };
   let retain_until_ms = fixed_window_end_ms.unwrap_or(DIALOGUE_RETAIN_UNTIL_MS);
   // Homepage sources are long; frames well before the window cannot contribute and are dropped
@@ -827,7 +827,7 @@ mod tests {
   fn fixture_spectral_output_is_independent_of_decode_speed() {
     fn analyze() -> Vec<f32> {
       let sample_rate = 48_000_u32;
-      let mut pipeline = MeterPipeline::new_for_deterministic_file_fixture(sample_rate, 2);
+      let mut pipeline = MeterPipeline::new_for_file(sample_rate, 2);
       let pcm: Vec<f32> = (0..sample_rate)
         .flat_map(|sample| {
           let value =
