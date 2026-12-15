@@ -269,3 +269,19 @@ describe("Live waveform history", () => {
     expect(intake.getWaveformBlocks().queryRange(1001, 1006)?.maxes).toEqual([0.5]);
   });
 });
+
+it("keeps known gaps decisive when a requested interval extends beyond retained PCM", () => {
+  const period = 256 / 48;
+  const store = new WaveformBlockHistory(20, 1, period);
+  store.append(batch(1000, Array(8).fill([-0.5, 0.5]).flat(), period), 0, 2000);
+  store.append(batch(1050, Array(9).fill([-0.5, 0.5]).flat(), period), 0, 2000);
+  for (const view of [store, store.freeze()]) {
+    expect(view.latestMs).toBeCloseTo(1098);
+    for (const left of [999, 1000, 1010])
+      for (const right of [1044, 1055, 1098, 1099, 1100])
+        expect(view.continuousBetween(left, right)).toBe(false);
+    expect(view.continuousBetween(1050, 1099)).toBeNull();
+    expect(view.continuousBetween(999, 1040)).toBeNull();
+    expect(view.continuousBetween(1050, 1098)).toBe(true);
+  }
+});

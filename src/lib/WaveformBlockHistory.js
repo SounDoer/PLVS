@@ -181,22 +181,20 @@ export class WaveformBlockHistory {
     accumulate(pairs, first, last, this.stride, extrema);
   }
 
-  // Return null outside retained coverage. Within it, a gap or sample-rate
-  // change breaks continuity even when both endpoints have measurements.
+  // Inspect the retained overlap first. A known gap or sample-rate change
+  // rules out continuity even if the final PCM block is still in flight.
   continuousBetween(startMs, endMs) {
-    if (
-      !this.length ||
-      startMs < this.firstMs - TIMESTAMP_EPSILON_MS ||
-      endMs > this.latestMs + TIMESTAMP_EPSILON_MS
-    )
-      return null;
+    if (!this.length) return null;
+    const knownStart = Math.max(this.firstMs, startMs);
+    const knownEnd = Math.min(this.latestMs, endMs);
+    if (!(knownEnd > knownStart)) return null;
     const first = lowerBound(
       this.length,
-      (i) => this.timestampAt(i) > startMs + TIMESTAMP_EPSILON_MS
+      (i) => this.timestampAt(i) > knownStart + TIMESTAMP_EPSILON_MS
     );
-    let edge = startMs;
+    let edge = knownStart;
     let period;
-    for (let i = first; i < this.length && edge < endMs - TIMESTAMP_EPSILON_MS; i++) {
+    for (let i = first; i < this.length && edge < knownEnd - TIMESTAMP_EPSILON_MS; i++) {
       const found = this.rows.chunkAt(i);
       const start = found ? found.chunk.starts[found.row] : this.tailStart;
       const step = found ? found.chunk.blockMs[found.row] : this.period;
@@ -205,7 +203,9 @@ export class WaveformBlockHistory {
       period = step;
       edge = this.timestampAt(i);
     }
-    return edge >= endMs - TIMESTAMP_EPSILON_MS;
+    return knownStart <= startMs + TIMESTAMP_EPSILON_MS && knownEnd >= endMs - TIMESTAMP_EPSILON_MS
+      ? true
+      : null;
   }
 
   /** Extrema of all PCM blocks intersecting the half-open time interval [startMs, endMs). */
