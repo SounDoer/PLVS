@@ -83,3 +83,12 @@ it("replays only unconfirmed epochs when a superseding Config hides a loss", () 
   recovery.sent({ panel: 1, epoch: 5 }, 18);
   expect(recovery.confirm(19, 19)).toEqual([1]);
 });
+
+it("accepts intermediate confirmations without marking later slots behind", () => {
+  const recovery = createRowConfigRecovery();
+  recovery.confirm(11, 11);
+  recovery.sent({ panel: 1, epoch: 5 }, 12);
+  expect(recovery.confirm(12, 13)).toEqual([]);
+  recovery.sent({ panel: 2, epoch: 6 }, 14);
+  expect(recovery.confirm(14, 14)).toEqual([]);
+});
