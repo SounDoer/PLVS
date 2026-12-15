@@ -56,29 +56,30 @@ it("retires a capacity placeholder even if the slot reappears with identical geo
 });
 
 it("restarts still windows only once after a missed Config catches up", () => {
-  const recover = createRowConfigRecovery();
+  const recovery = createRowConfigRecovery();
   const streams = [createWaveformStreams(), createSpectrogramStreams()];
-  const epochs = () => streams.map((stream) => stream.get(1, "same", null, 1).epoch);
+  const epochs = () => streams.map((stream, i) => stream.get(i, "same", null, 1).epoch);
   const old = epochs();
-  for (const [reported, expected] of [
-    [1, 1],
-    [1, 2],
-    [null, 2],
-    [2, 3],
-    [2, 3],
-  ]) {
-    expect(recover(reported, expected)).toBe(false);
-  }
-  expect(createRowConfigRecovery(2)(3, 3)).toBe(false);
-  if (recover(3, 3)) for (const stream of streams) stream.restart(1);
+  old.forEach((epoch, panel) => recovery.sent({ panel, epoch }, 2));
+  expect(recovery.confirm(1, 2)).toEqual([]);
+  expect(recovery.confirm(null, 2)).toEqual([]);
+  expect(createRowConfigRecovery().confirm(2, 2)).toEqual([]);
+  for (const panel of recovery.confirm(2, 2)) streams[panel].restart(panel);
   epochs().forEach((epoch, i) => expect(epoch).toBeGreaterThan(old[i]));
-  expect(recover(3, 3)).toBe(false);
+  expect(recovery.confirm(2, 2)).toEqual([]);
 });
 
-it("replays once when a superseding Config hides a lost layout between reports", () => {
-  const recover = createRowConfigRecovery(10);
-  expect(recover(11, 11)).toBe(false);
-  expect(recover(13, 13)).toBe(true);
-  expect(recover(13, 13)).toBe(false);
-  expect(recover(14, 14)).toBe(false);
+it("replays only unconfirmed epochs when a superseding Config hides a loss", () => {
+  const recovery = createRowConfigRecovery();
+  recovery.sent({ panel: 1, epoch: 1 }, 11);
+  expect(recovery.confirm(11, 11)).toEqual([]);
+  recovery.sent({ panel: 1, epoch: 1 }, 12);
+  recovery.sent({ panel: 2, epoch: 2 }, 12);
+  recovery.sent({ panel: 3, epoch: 3 }, 13);
+  expect(recovery.confirm(13, 13)).toEqual([2]);
+  recovery.sent({ panel: 2, epoch: 4 }, 13);
+  expect(recovery.confirm(13, 13)).toEqual([]);
+  expect(recovery.confirm(17, 17)).toEqual([]);
+  recovery.sent({ panel: 1, epoch: 5 }, 18);
+  expect(recovery.confirm(19, 19)).toEqual([1]);
 });

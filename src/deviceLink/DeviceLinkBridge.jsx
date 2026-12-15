@@ -218,6 +218,7 @@ export function DeviceLinkBridge() {
   const receiveLinkEventRef = useRef(null);
   const linkEventRevisionRef = useRef(0);
   const configRevisionRef = useRef(0);
+  const rowRecoveryRef = useRef(createRowConfigRecovery());
   /** The layout in the Config last sent (`deviceLayoutSignature`). */
   const sentLayoutRef = useRef(/** @type {string | null} */ (null));
   const lastMeasureAtRef = useRef(0);
@@ -388,6 +389,8 @@ export function DeviceLinkBridge() {
   const live = () => enabledRef.current && connectedRef.current;
   const send = (message) => {
     const sender = senderRef.current;
+    if (message.type === "panelRows")
+      rowRecoveryRef.current.sent(message, configRevisionRef.current);
     void sender?.(message).catch(() => {
       if (sender !== senderRef.current || !live()) return;
       if (message.polarEpoch != null) {
@@ -917,7 +920,6 @@ export function DeviceLinkBridge() {
   useEffect(() => {
     let disposed = false;
     let unlisten = null;
-    let recoverRows = createRowConfigRecovery();
     const restartRows = (panels) => {
       for (const panel of panels) {
         spectrogramStreamsRef.current.restart(panel);
@@ -964,7 +966,7 @@ export function DeviceLinkBridge() {
         };
         // Reset wire cursors before the first replay. Keep panel-owned extrema and
         // correlation across reconnects. Identity and generation changes reset them.
-        recoverRows = createRowConfigRecovery(configRevisionRef.current);
+        rowRecoveryRef.current = createRowConfigRecovery();
         historySentRef.current = createHistoryDelivery();
         spectrogramStreamsRef.current = createSpectrogramStreams();
         waveformStreamsRef.current = createWaveformStreams();
@@ -1002,13 +1004,19 @@ export function DeviceLinkBridge() {
         live() &&
         event.connectionId === activeConnectionRef.current
       ) {
-        if (recoverRows(event.status.configRevision, configRevisionRef.current)) {
+        const replay = rowRecoveryRef.current.confirm(
+          event.status.configRevision,
+          configRevisionRef.current
+        );
+        if (replay.length)
           restartRows(
             layoutPanelsRef.current
-              .filter(({ moduleId }) => moduleId === "waveform" || moduleId === "spectrogram")
+              .filter(
+                ({ id, moduleId }) =>
+                  replay.includes(id) && (moduleId === "waveform" || moduleId === "spectrogram")
+              )
               .map(({ id }) => id)
           );
-        }
         // The display reports the image it actually cached. A damaged State can leave
         // its text fallback in place until the next status report requests a retry.
         const { id, image } = fileNameImageRef.current;
