@@ -1297,3 +1297,35 @@ it("resolves meter coverage before any scalar tick and releases retired playback
   rerender(-1);
   expect(retained.length).toBe(0);
 });
+
+it.each([
+  [1040, -12],
+  [1050, -Infinity],
+])(
+  "uses captured coverage for delayed loudness checkpoints with the next block at %i",
+  (startMs, expected) => {
+    const intake = new FrameIntake({ live: true });
+    for (const [timestampMs, truePeakMaxDbtp] of [
+      [1000, -12],
+      [1120, -1],
+    ])
+      intake.pushHistRow({ timestampMs, truePeakMaxDbtp }, 8);
+    const blocks = (startMs, count) =>
+      intake.pushWaveformBlocks(
+        { startMs, blockMs: 10, channels: 1, pairs: Array(count).fill([-0.5, 0.5]).flat() },
+        20
+      );
+    blocks(1000, 4);
+    blocks(startMs, 8);
+    const { result } = renderHook(() =>
+      useSnapshot({
+        selectedOffset: 0.01,
+        requestedTimestampMs: 1110,
+        sampleSec: 0.1,
+        intake,
+        audio: {},
+      })
+    );
+    expect(result.current.displayAudio.tpMax).toBe(expected);
+  }
+);

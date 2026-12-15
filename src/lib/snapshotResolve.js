@@ -174,6 +174,7 @@ export function resolveKeyedVisualIndex(entries, targetTimestampMs, toleranceMs 
  * @param {object} view
  * @param {number} view.selectedOffset seconds back from live; < 0 means live (no snapshot)
  * @param {number} [view.requestedTimestampMs] absolute Live cursor in milliseconds
+ * @param {import("./WaveformBlockHistory.js").WaveformBlockHistory} [view.waveformBlocks]
  * @param {object} [view.fileVisualCheckpoints] frozen File visual history
  * @param {number} view.sampleSec hist-rate sample period
  * @param {object[]} view.histSourceList loudness hist rows (carry timestampMs)
@@ -198,13 +199,17 @@ export function resolveSnapshot(view) {
   // the cursor. Copy only the cumulative columns from the previous checkpoint.
   if (snapAudio && time.scalarTimestampMs > time.targetTimestampMs) {
     const prefix = atOrBeforeTimestampIndex(histSourceList, time.targetTimestampMs);
-    const prior =
-      prefix >= 0 &&
-      (view.fileVisualCheckpoints ||
-        time.targetTimestampMs - historyTimestampAt(histSourceList, prefix) <=
-          view.sampleSec * 1000)
-        ? rowAt(audioList, prefix)
-        : null;
+    // Consecutive audio checkpoints can be delivered more than one nominal
+    // period apart. Extend the tolerance only across known continuous PCM.
+    const previousMs = historyTimestampAt(histSourceList, prefix);
+    const age = time.targetTimestampMs - previousMs;
+    const period = view.sampleSec * 1000;
+    const covered =
+      view.fileVisualCheckpoints ||
+      (age <= 2 * period &&
+        (view.waveformBlocks?.continuousBetween?.(previousMs, time.targetTimestampMs) ??
+          age <= period));
+    const prior = prefix >= 0 && covered ? rowAt(audioList, prefix) : null;
     displayAudio = { ...snapAudio };
     for (const field of CUMULATIVE_FIELDS) {
       if (field in snapAudio) displayAudio[field] = prior?.[field] ?? -Infinity;

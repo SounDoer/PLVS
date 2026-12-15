@@ -181,6 +181,33 @@ export class WaveformBlockHistory {
     accumulate(pairs, first, last, this.stride, extrema);
   }
 
+  // Return null outside retained coverage. Within it, a gap or sample-rate
+  // change breaks continuity even when both endpoints have measurements.
+  continuousBetween(startMs, endMs) {
+    if (
+      !this.length ||
+      startMs < this.firstMs - TIMESTAMP_EPSILON_MS ||
+      endMs > this.latestMs + TIMESTAMP_EPSILON_MS
+    )
+      return null;
+    const first = lowerBound(
+      this.length,
+      (i) => this.timestampAt(i) > startMs + TIMESTAMP_EPSILON_MS
+    );
+    let edge = startMs;
+    let period;
+    for (let i = first; i < this.length && edge < endMs - TIMESTAMP_EPSILON_MS; i++) {
+      const found = this.rows.chunkAt(i);
+      const start = found ? found.chunk.starts[found.row] : this.tailStart;
+      const step = found ? found.chunk.blockMs[found.row] : this.period;
+      if (start > edge + TIMESTAMP_EPSILON_MS || (period !== undefined && period !== step))
+        return false;
+      period = step;
+      edge = this.timestampAt(i);
+    }
+    return edge >= endMs - TIMESTAMP_EPSILON_MS;
+  }
+
   /** Extrema of all PCM blocks intersecting the half-open time interval [startMs, endMs). */
   queryRange(startMs, endMs, channels = this.channels) {
     startMs = Math.max(startMs, this.cutoff);

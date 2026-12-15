@@ -145,6 +145,7 @@ export function useSnapshot({
           : (intake.getChannelMetadataSnap?.() ?? []),
         liveAudio: resolveLiveAudio,
         requestedTimestampMs: isFile ? null : requestedTimestampMs,
+        waveformBlocks: snapSource?.waveformBlocks,
         fileVisualCheckpoints: isFile ? snapSource?.visualWaveform : null,
       }),
     [
