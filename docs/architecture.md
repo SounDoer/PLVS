@@ -528,8 +528,17 @@ row-based projection behind the same viewport reader.
 
 #### Panel rendering
 
-Each Workbench owns a Peak runtime keyed by Level Meter panel ID. Live measurements enter
-it before React batches display updates. Split and fullscreen views share the same peak
+The Live intake owns measurement state for open Workbench panels. AnalysisSession
+reconciles subscriptions on layout and control changes, including inactive tabs.
+A panel can have zero, one or two mounted views. Closing it retires its local state.
+A measurement reset clears the intake, while returning from Snapshot reads the Live
+state that continued to advance. File and standalone previews never feed this runtime.
+
+Level Meter envelopes receive channel peaks before React batches display updates.
+Release and Decay belong to the panel. Hold follows the engine's per-channel
+Sample Peak Max and its reset boundary. Playback Max follows capture time for
+each enabled Peak, RMS, Momentary or Short-term panel. A local trace clear does
+not start a new playback. Split and fullscreen views share the same peak
 state. Animation and Device Link checkpoints read that state at the current time without
 moving the measurement timestamps. Hidden views do not schedule Peak animation.
 
@@ -551,13 +560,28 @@ that determines its own height can collapse it. Check both changing and steady
 readouts when profiling, and compare fixed File snapshots at several panel sizes.
 
 During panel fullscreen, split geometry stays mounted. The hidden Loudness, Waveform
-and Spatial Scope bodies rebuild from shared data on return. Other modules stay mounted
-to preserve state such as Stereo Map peak timers and the Stats scroll position.
+and Spatial Scope bodies rebuild from shared data on return. Stats keeps its scroll position. Document visibility also
+gates panel drawing without changing analysis demand. The shared queue cancels hidden
+animation work and the Stereo Map canvas is released when covered.
 
-Spectrum shares both Max Hold buffers and its peak tracker by panel ID within a split layout.
-The fullscreen view takes over from the split view for that panel. A Spectrum covered by
-another panel keeps processing curves and serving measurement readouts but skips SVG path
-construction. The last view to unmount releases the state.
+Workbench Spectrum Hold and Decay follow the open panel ID and effective analysis key. The Live
+intake folds new untilted curves before display publication, so hidden tabs and Snapshot
+cannot miss peaks between paints. Matching requests share analysis. Each panel owns its
+two curve buffers. Decay advances on capture timestamps using the history codec precision,
+without a view timer. Clearing Hold affects only one panel. Closing a panel, switching modes or changing
+its key retires those buffers. A measurement reset or incompatible frequency grid clears them.
+Split and fullscreen read the same buffers. Temporary display smoothing and Tilt leave it intact.
+
+Spectrum Peak Markers track incoming tilted curves within each panel's frequency
+viewport. Snapshot finds markers on the selected curve alone, so scrubbing cannot
+train the Live tracker. File display holds stay local to the split layout. A covered
+Spectrum skips SVG path construction.
+
+Stereo Map folds eligible unprojected extremes by mode and effective request.
+Polar Level updates from each retained Vectorscope row. Its current fan uses the
+recent sample window, while only the newest row starts Decay timers. Both panels
+keep local clears separate from retained history. Neither needs a mounted canvas
+to keep measuring. Lissajous, Polar Sample and Spectrogram use retained data directly.
 
 ---
 

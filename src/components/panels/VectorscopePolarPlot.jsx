@@ -187,6 +187,7 @@ export function VectorscopePolarPlot({
   snapshotPairs = null,
   snapshotMaxHold = null,
   initialMaxHold = null,
+  livePolar = null,
   maxHoldEnabled = false,
   maxHoldDecay = false,
   maxHoldResetKey = 0,
@@ -283,6 +284,12 @@ export function VectorscopePolarPlot({
       return;
     }
 
+    if (livePolar) {
+      maxHoldRef.current = maxHoldEnabled ? livePolar.held : null;
+      drawPolarLevel(ctx, livePolar.envelope, maxHoldRef.current, geometry, traceColor, lineWidth);
+      return;
+    }
+
     const now = Number.isFinite(newestTimestamp) ? newestTimestamp : performance.now();
     const elapsedMs = Number.isFinite(lastTimestampRef.current)
       ? Math.max(0, now - lastTimestampRef.current)
@@ -316,6 +323,7 @@ export function VectorscopePolarPlot({
     history,
     enabled,
     initialMaxHold,
+    livePolar,
     maxHoldEnabled,
     maxHoldDecay,
     maxHoldResetKey,

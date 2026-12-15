@@ -1,0 +1,184 @@
+import {
+  createChannelPlaybackMaxTracker,
+  createPlaybackMaxTracker,
+  hasPlaybackSignal,
+  updateChannelPlaybackMax,
+  updatePlaybackMax,
+} from "./levelMeterPlaybackMax.js";
+import { polarDecay, stereoPeaks } from "../math/maxHold.js";
+import { deriveStereoMapRow } from "../math/stereoMapMath.js";
+import {
+  aggregatePolarLevel,
+  selectPolarWindow,
+  POLAR_LEVEL_WINDOW_MS,
+  updatePolarLevelEnvelope,
+  updatePolarMaxHold,
+} from "../math/vectorscopePolarMath.js";
+import {
+  createSpectrumPeakTracker,
+  updateSpectrumPeakTracker,
+} from "../math/spectrumPeakMarkers.js";
+import { applySpectrumTilt, spectrumTiltOffsets } from "../math/spectrumMath.js";
+
+function ingestPlayback(entry, frame, nowMs) {
+  if (!Number.isFinite(nowMs)) return;
+  const { mode } = entry.config;
+  if (mode === "peak" || mode === "rms") {
+    const values = mode === "peak" ? frame.peakDb : frame.rmsDb;
+    if (!values?.length) return;
+    if (entry.channels !== values.length) {
+      entry.channels = values.length;
+      entry.tracker = createChannelPlaybackMaxTracker(mode);
+    }
+    updateChannelPlaybackMax(entry.tracker, { enabled: true, mode, values, nowMs });
+  } else {
+    entry.tracker ??= createPlaybackMaxTracker(mode);
+    updatePlaybackMax(entry.tracker, {
+      enabled: true,
+      mode,
+      nowMs,
+      audible: hasPlaybackSignal(frame.peakDb),
+      value: mode === "momentary" ? frame.lufsMomentary : frame.lufsShortTerm,
+    });
+  }
+}
+
+function sameGrid(a, b) {
+  return a === b || (a?.length === b.length && b.every((hz, i) => hz === a[i]));
+}
+
+function createEntry(config) {
+  return {
+    config,
+    grid: null,
+    held: null,
+    peaks: null,
+    tracker: null,
+    envelope: null,
+    time: null,
+    history: null,
+  };
+}
+
+// Requests own the expensive analysis. Each open panel gets its own clear
+// boundary, including while no React view exists for that tab.
+export function createLivePanelPeaks() {
+  let panels = new Map();
+  function reconcile(subscriptions) {
+    const next = new Map();
+    for (const config of subscriptions) {
+      const old = panels.get(config.panelId);
+      const prev = old?.config;
+      const entry =
+        prev && prev.key === config.key && prev.kind === config.kind && prev.mode === config.mode
+          ? old
+          : createEntry(config);
+      if (prev?.choice !== config.choice) entry.peaks = entry.held = null;
+      if (prev?.tilt !== config.tilt || prev?.min !== config.min || prev?.max !== config.max)
+        entry.tracker = null;
+      entry.config = config;
+      next.set(config.panelId, entry);
+    }
+    panels = next;
+  }
+
+  function ingest(frame, time) {
+    let derived;
+    for (const entry of panels.values()) {
+      const { kind, key, mode, choice, tilt, min, max } = entry.config;
+      if (kind === "polar") continue;
+      if (kind === "playback") {
+        ingestPlayback(entry, frame, time);
+        continue;
+      }
+      const row =
+        kind === "markers" ? frame.spectrumResultsByKey?.[key] : frame.stereoMapResultsByKey?.[key];
+      const grid = row?.bandCentersHz;
+      if (!grid?.length) continue;
+      if (!sameGrid(entry.grid, grid)) {
+        entry.peaks = null;
+        entry.tracker = null;
+      }
+      entry.grid = grid;
+      if (kind === "markers") {
+        if (row.smoothDb?.length !== grid.length) continue;
+        if (!entry.tracker) {
+          entry.tracker = createSpectrumPeakTracker();
+          entry.bands = Array.from(grid, (fCenter) => ({ fCenter }));
+          entry.offsets = spectrumTiltOffsets(grid, tilt);
+        }
+        const db = applySpectrumTilt(row.smoothDb, entry.offsets);
+        updateSpectrumPeakTracker(entry.tracker, {
+          bands: entry.bands,
+          db: Array.isArray(db) ? db : Array.from(db),
+          minHz: min,
+          maxHz: max,
+        });
+      } else if (
+        Number.isFinite(time) &&
+        row.pl?.length === grid.length &&
+        row.pr?.length === grid.length &&
+        row.c?.length === grid.length
+      ) {
+        // Hold uses the unprojected values. A change of zoom must not clip them.
+        derived ??= new Map();
+        const id = key + ":" + mode;
+        if (!derived.has(id))
+          derived.set(id, deriveStereoMapRow(mode, row, { lowerBound: -96, upperBound: 48 }));
+        entry.peaks = stereoPeaks(
+          entry.peaks,
+          mode,
+          choice,
+          derived.get(id),
+          time,
+          choice === "decay"
+        );
+      }
+    }
+  }
+
+  function ingestPolar(key, history, time) {
+    let target, instant;
+    for (const entry of panels.values()) {
+      const config = entry.config;
+      if (config.kind !== "polar" || config.key !== key) continue;
+      if (entry.history !== history) {
+        Object.assign(entry, createEntry(config));
+        entry.history = history;
+      }
+      target ??= aggregatePolarLevel(selectPolarWindow(history, POLAR_LEVEL_WINDOW_MS));
+      const elapsed = entry.time === null ? 0 : Math.max(0, time - entry.time);
+      entry.time = time;
+      entry.envelope = updatePolarLevelEnvelope(entry.envelope, target, elapsed);
+      if (config.choice === "decay") {
+        // Only the current row starts timers. The wider fan window is visual.
+        instant ??= aggregatePolarLevel([history.rowAt(history.length - 1)]);
+        entry.peaks = polarDecay(entry.peaks, instant, time);
+        entry.held = entry.peaks.values.map((value, i) => Math.max(value, entry.envelope[i]));
+      } else {
+        entry.held = entry.peaks = updatePolarMaxHold(entry.peaks, entry.envelope, {
+          enabled: config.choice === "hold",
+        });
+      }
+    }
+  }
+
+  function read(panelId, key) {
+    const entry = panels.get(panelId);
+    return entry?.config.key === key ? entry : null;
+  }
+
+  return {
+    reconcile,
+    ingest,
+    ingestPolar,
+    read,
+    clear(panelId, key) {
+      const entry = read(panelId, key);
+      if (entry) entry.peaks = entry.held = null;
+    },
+    reset() {
+      for (const [id, entry] of panels) panels.set(id, createEntry(entry.config));
+    },
+  };
+}

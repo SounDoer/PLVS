@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
   PanelChromeProvider,
@@ -13,6 +13,32 @@ import {
 import { PanelDataProviders } from "./PanelDataProviders.jsx";
 
 describe("panel instance data seam", () => {
+  it("suspends paints on document hide and respects the split visibility on return", () => {
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    try {
+      const view = { panelVisible: true };
+      const wrapper = ({ children }) => (
+        <PanelDataProviders frameData={{}} historyData={{}} metricsData={{}} panelChromeData={{}}>
+          <PanelInstanceProvider value={view}>{children}</PanelInstanceProvider>
+        </PanelDataProviders>
+      );
+      const { result } = renderHook(usePanelInstanceData, { wrapper });
+      expect(result.current.panelVisible).toBe(true);
+      visibility.mockReturnValue("hidden");
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(result.current.panelVisible).toBe(false);
+      visibility.mockReturnValue("visible");
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(result.current).toBe(view);
+    } finally {
+      visibility.mockRestore();
+    }
+  });
+
   it("exposes frame, history, and metrics data independently", () => {
     const frame = {
       displayAudio: { momentary: -18 },

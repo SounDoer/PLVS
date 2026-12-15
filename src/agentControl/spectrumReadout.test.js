@@ -174,6 +174,26 @@ describe("spectrum readout", () => {
     expect(result.bands.every((band) => band.db === -40)).toBe(true);
   });
 
+  it.each(["snapshot", "file"])(
+    "reads both zero-tilt float curves and held levels in %s",
+    (displaySource) => {
+      const result = build(
+        {
+          displaySource,
+          offsetSec: 2,
+          display: { ...DISPLAY, view: "lr", maxHold: "hold" },
+          curveDb: new Float32Array(GRID.length).fill(-50),
+          curveDbB: new Float32Array(GRID.length).fill(-55),
+          maxDb: new Float32Array(GRID.length).fill(-20),
+          maxDbB: new Float64Array(GRID.length).fill(-25),
+        },
+        { hasLiveSample: false }
+      );
+      expect(result.unavailable).toBeNull();
+      expect(result.bands[0]).toMatchObject({ db: -50, dbB: -55, maxDb: -20, maxDbB: -25 });
+    }
+  );
+
   it("reports missing history or unavailable Live frames", () => {
     const cases = [
       { result: build({ displaySource: "snapshot", centers: null }), reason: "historyUnavailable" },

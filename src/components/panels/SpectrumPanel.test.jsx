@@ -7,6 +7,7 @@ import {
   HistoryDataProvider,
   PanelInstanceProvider,
 } from "../../workspace/AudioDataContext.jsx";
+import { createLiveSpectrumHolds } from "../../lib/liveSpectrumHolds.js";
 import { SpectrumStateProvider } from "./SpectrumState.jsx";
 import { SpectrumPanel } from "./SpectrumPanel.jsx";
 import { UiSurfaceRegistryProvider } from "../../uiNavigation/UiNavigationContext.jsx";
@@ -961,7 +962,10 @@ describe("SpectrumPanel Max", () => {
     return buildSpectrumSvgFromBandsAndDb(BANDS, dbList, RANGE);
   }
 
-  function workspaceFrame(db, { fullscreen = "", id = "meter", mounted = true } = {}) {
+  function workspaceFrame(
+    db,
+    { fullscreen = "", id = "meter", mounted = true, liveSpectrumHolds = null } = {}
+  ) {
     const panelControls = {
       spectrumMaxHold: "hold",
       spectrumView: "lr",
@@ -979,7 +983,7 @@ describe("SpectrumPanel Max", () => {
     const instance = { panelId: id, panelControls };
     return (
       <SpectrumStateProvider>
-        <FrameDataProvider value={{ displayAudio }}>
+        <FrameDataProvider value={{ displayAudio, liveSpectrumHolds }}>
           <HistoryDataProvider value={{ selectedOffset: -1 }}>
             {mounted && (
               <PanelInstanceProvider
@@ -1002,6 +1006,24 @@ describe("SpectrumPanel Max", () => {
       </SpectrumStateProvider>
     );
   }
+
+  it("keeps hidden tabs measuring and clears only the fullscreen panel", () => {
+    const liveSpectrumHolds = createLiveSpectrumHolds();
+    liveSpectrumHolds.reconcile(["a", "b"].map((panelId) => ({ panelId, key: LR_KEY })));
+    const tab = (id, fullscreen = "") => workspaceFrame(-55, { id, fullscreen, liveSpectrumHolds });
+    const { container, rerender } = render(tab("a"));
+    liveSpectrumHolds.ingest({ [LR_KEY]: { smoothDb: [-10, -65], smoothDbB: [-60, -15] } });
+    rerender(tab("b", "b"));
+    expect(fillEdge(container)).toContain(contourFor([-10, -65]));
+    fireEvent.click(container.querySelector('[data-spectrum-max-hold-hit="primary"]'));
+    liveSpectrumHolds.ingest({ [LR_KEY]: { smoothDb: [-45, -65], smoothDbB: [-60, -50] } });
+    rerender(tab("a"));
+    expect(fillEdge(container)).toContain(contourFor([-10, -65]));
+    expect(fillEdge(container, "secondary")).toContain(contourFor([-60, -15]));
+    rerender(tab("b"));
+    expect(fillEdge(container)).toContain(contourFor([-45, -65]));
+    expect(fillEdge(container, "secondary")).toContain(contourFor([-60, -50]));
+  });
 
   it("keeps a tracked label when a prominent hidden peak is followed by a flat frame", () => {
     const frame = (level, visible) => (

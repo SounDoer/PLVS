@@ -25,7 +25,7 @@ export function usePanelRuntimeData() {
   const meterRuntime = useMeterRuntime();
   const { sourceMode, running } = meterRuntime;
   const { selectedOffset, setSelectedOffset, selectSnapshot } = useMeterDisplayState();
-  const { routing, display } = useMeterRuntimeAssembly();
+  const { routing } = useMeterRuntimeAssembly();
   const { state: workspaceState } = useWorkspaceStore();
   const { sharedTimeViewport, setHistoryWindowSec, setHistoryOffsetSec } = useSharedTimeViewport();
   const { docked } = useDock();
@@ -161,7 +161,11 @@ export function usePanelRuntimeData() {
     displayAudio,
     snapshotPlaybackMax,
     measurementResetEpoch,
-    peakRuntime: display.peakRuntime,
+    peakRuntime: meterRuntime.liveIntakeRef.current.peakRuntime,
+    livePanelPeaks:
+      sourceMode === "live" ? meterRuntime.liveIntakeRef.current.livePanelPeaks : null,
+    liveSpectrumHolds:
+      sourceMode === "live" ? meterRuntime.liveIntakeRef.current.liveSpectrumHolds : null,
     peakFrozen: selectedOffset >= 0 || sourceMode === "file",
     hasTpMaxValue,
     onResetTpMax: canResetPeaks ? meterRuntime.resetLiveTruePeakMax : null,

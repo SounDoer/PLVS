@@ -60,6 +60,7 @@ export function useVectorscopeDisplay() {
     vectorscopePairX: pairX = 0,
     vectorscopePairY: pairY = 1,
     displayAudio,
+    livePanelPeaks,
   } = useFrameData();
   const {
     selectedOffset,
@@ -139,6 +140,7 @@ export function useVectorscopeDisplay() {
   }, [releaseHoldSlow]);
   const [maxHoldResetKey, setMaxHoldResetKey] = useState(0);
   function clearMaxHold() {
+    livePanelPeaks?.clear(panelId, vectorscopeKey);
     setMaxHoldResetKey((key) => key + 1);
     notifyPanelHoldClear(panelId);
   }
@@ -295,6 +297,7 @@ export function useVectorscopeDisplay() {
     snapResolved,
     liveVectorscopeResult,
     normalizedPanelControls,
+    livePolar: !isSnapshot ? livePanelPeaks?.read(panelId, vectorscopeKey) : null,
     maxHoldResetKey,
     vectorscopeResetEpoch,
     fileDisplayIntake,

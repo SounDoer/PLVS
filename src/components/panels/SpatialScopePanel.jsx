@@ -324,7 +324,7 @@ function SpatialPlot({
 export function SpatialScopePanel() {
   const { displayAudio, peakLabelContext } = useFrameData();
   const { showAxes } = usePanelPresentation();
-  const { panelControls, onPanelControlsChange } = usePanelInstanceData();
+  const { panelControls, onPanelControlsChange, panelVisible } = usePanelInstanceData();
   const {
     visualWaveformHist,
     selectedMediaTimestampMs,
@@ -335,6 +335,7 @@ export function SpatialScopePanel() {
     captureCurrentSnapshot,
     setSelectedOffset,
   } = useHistoryData();
+  if (panelVisible === false) return null;
   const frequency = panelControls?.spatialScopeFrequencyBands === true;
   const rms = displayAudio?.rmsDb ?? [];
   if (!rms.length) return <SnapshotEmptyState message="No channel readings" />;

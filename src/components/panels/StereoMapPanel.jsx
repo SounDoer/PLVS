@@ -108,7 +108,7 @@ function stereoHoldField(choice, mode, hold, index, range, firstLabel, secondLab
 /** @param {{ compact?: boolean, showAxes?: boolean, className?: string }} props */
 export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
   const { showAxes, fitContainer } = usePanelPresentation(axesOverride);
-  const { channelCount = 0, peakLabelContext, displayAudio } = useFrameData();
+  const { channelCount = 0, peakLabelContext, displayAudio, livePanelPeaks } = useFrameData();
   const {
     selectedOffset,
     resolveStereoMapSnapshotForKey,
@@ -118,7 +118,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
     setSelectedOffset,
     captureCurrentSnapshot,
   } = useHistoryData();
-  const { panelId, panelControls, onPanelControlsChange } = usePanelInstanceData();
+  const { panelId, panelControls, onPanelControlsChange, panelVisible } = usePanelInstanceData();
   const normalizedPanelControls = useMemo(
     () => normalizePanelControls(panelControls),
     [panelControls]
@@ -249,7 +249,10 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
       )
     : null;
   const snapshotMissing = snapResolved?.missing === true;
-  const liveRow = isSnapshot ? null : displayAudio?.stereoMapResultsByKey?.[stereoMapKey];
+  const liveRow =
+    isSnapshot || (livePanelPeaks && panelVisible === false)
+      ? null
+      : displayAudio?.stereoMapResultsByKey?.[stereoMapKey];
   const liveDerived = useMemo(() => {
     if (!liveRow) return null;
     const startedAt = beginPanelCpuSample();
@@ -260,11 +263,13 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
   const liveHistory = isSnapshot ? null : getStereoMapHistoryForKey?.(stereoMapKey);
   const liveHistoryVersion = liveHistory?.version ?? 0;
 
+  const managed = livePanelPeaks && panelId;
   const peakRef = useRef(null);
   const [reset, setReset] = useState(0);
   const clearHeld =
     !isSnapshot && holdVisible
       ? () => {
+          if (managed) livePanelPeaks.clear(panelId, stereoMapKey);
           peakRef.current = null;
           setReset((n) => n + 1);
           notifyPanelHoldClear(panelId);
@@ -281,17 +286,23 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
     }
     holdValues = snapResolved?.hold ?? null;
   } else {
-    peakRef.current = liveStereoPeaks(
-      peakRef.current,
-      liveHistory,
-      stereoMapKey,
-      mode,
-      maxHold,
-      range,
-      liveDerived,
-      performance.now()
-    );
-    holdValues = peakRef.current?.state.values ?? null;
+    if (managed) {
+      const live = livePanelPeaks.read(panelId, stereoMapKey);
+      if (live?.config.mode === mode && live.config.choice === maxHold)
+        holdValues = live.peaks?.values ?? null;
+    } else {
+      peakRef.current = liveStereoPeaks(
+        peakRef.current,
+        liveHistory,
+        stereoMapKey,
+        mode,
+        maxHold,
+        range,
+        liveDerived,
+        performance.now()
+      );
+      holdValues = peakRef.current?.state.values ?? null;
+    }
     if (liveDerived) {
       bandCentersHz = liveDerived.bandCentersHz;
       points = liveDerived.points;
@@ -459,6 +470,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
   const canCaptureCurrentSnapshot = historyChartInteractive && totalSamples > 0;
   const paletteKey = isSnapshot ? "snap" : "live";
 
+  if (panelVisible === false) return null;
   if (isMono) {
     return (
       <div

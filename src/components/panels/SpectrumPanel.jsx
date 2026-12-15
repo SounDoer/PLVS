@@ -21,6 +21,7 @@ import {
   spectrumTiltOffsets,
 } from "../../math/spectrumMath.js";
 import {
+  createSpectrumPeakTracker,
   resetSpectrumPeakTracker,
   smoothDbList,
   uncrowdedPeakMarkers,
@@ -132,6 +133,8 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     channelCount = 0,
     peakLabelContext,
     measurementResetEpoch,
+    liveSpectrumHolds,
+    livePanelPeaks,
   } = useFrameData();
   const {
     selectedOffset,
@@ -302,13 +305,19 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     finishPanelCpuSample("spectrum", "buildDisplayData", startedAt);
     return data;
   }, [liveSpectrumResult, tiltDbPerOctave]);
+  const managed = liveSpectrumHolds && panelId;
   const decayRef = spectrumState.decay;
   const history =
-    !isSnapshot && spectrumMaxHold === "decay" ? getSpectrogramSnapsForKey?.(spectrumKey) : null;
+    !managed && !isSnapshot && spectrumMaxHold === "decay"
+      ? getSpectrogramSnapsForKey?.(spectrumKey)
+      : null;
   const version = history?.version;
   const livePanelSpectrumPeaks = useMemo(() => {
-    if (spectrumMaxHold !== "decay") decayRef.current = null;
-    if (!liveSpectrumResult || spectrumMaxHold !== "decay") return null;
+    if (managed || spectrumMaxHold !== "decay") {
+      decayRef.current = null;
+      return null;
+    }
+    if (!liveSpectrumResult) return null;
     const state = liveSpectrumDecay(
       decayRef.current,
       spectrumKey,
@@ -321,6 +330,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     // The history slab appends in place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    managed,
     liveSpectrumResult,
     spectrumKey,
     spectrumMaxHold,
@@ -346,13 +356,17 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
   }, [snapResolved, tiltDbPerOctave]);
   const panelSpectrumData = isSnapshot ? snapshotPanelSpectrumData : livePanelSpectrumData;
   // Tilt applies after accumulation. Snapshot has its own envelope and leaves Live intact.
-  const held = spectrumState.update(
-    spectrumKey,
-    fileDisplayIntake,
-    measurementResetEpoch,
-    maxHoldEnabled,
-    liveSpectrumResult
-  );
+  // Live folds every incoming curve, even when this tab has no mounted view.
+  // File and standalone previews still own their local display state.
+  const held = managed
+    ? liveSpectrumHolds.read(panelId, spectrumKey, spectrumMaxHold)
+    : spectrumState.update(
+        spectrumKey,
+        fileDisplayIntake,
+        measurementResetEpoch,
+        maxHoldEnabled,
+        liveSpectrumResult
+      );
 
   // Live only: in a snapshot the fill is reconstructed from history, so there is nothing here to
   // clear.
@@ -361,10 +375,11 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     isSnapshot
   );
   const clearHeld = useCallback(() => {
-    spectrumState.clear();
+    if (managed) liveSpectrumHolds.read(panelId, spectrumKey)?.clear();
+    else spectrumState.clear();
     refresh((key) => key + 1);
     notifyPanelHoldClear(panelId);
-  }, [panelId, spectrumState]);
+  }, [managed, liveSpectrumHolds, panelId, spectrumKey, spectrumState]);
   const onMaxHoldClearClick = useCallback(
     (event) => {
       // The chart's own click captures a snapshot; this click is not that one.
@@ -383,12 +398,20 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
       return [];
     }
     const liveDb = panelSpectrumData.dbList;
-    const tracked = updateSpectrumPeakTracker(spectrumState.tracker, {
-      bands: panelSpectrumData.bands,
-      db: liveDb,
-      minHz: spectrumRange.minHz,
-      maxHz: spectrumRange.maxHz,
-    });
+    // A frozen selection is independent of the navigation path and cannot
+    // advance the Live frequency tracker or seed it with a historical peak.
+    const tracked =
+      !isSnapshot && livePanelPeaks && panelId
+        ? (livePanelPeaks.read(panelId, spectrumKey)?.tracker?.peaks ?? [])
+        : updateSpectrumPeakTracker(
+            isSnapshot ? createSpectrumPeakTracker() : spectrumState.tracker,
+            {
+              bands: panelSpectrumData.bands,
+              db: liveDb,
+              minHz: spectrumRange.minHz,
+              maxHz: spectrumRange.maxHz,
+            }
+          );
     return tracked.map((peak) => ({
       key: peak.index,
       left: rangedFreqToXFrac(peak.freq, spectrumRange.minHz, spectrumRange.maxHz),
@@ -398,7 +421,16 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
       top: spectrumDbToTopFrac(liveDb[peak.index] ?? peak.db, spectrumRange),
       freqLabel: formatSpectrumFreq(peak.freq),
     }));
-  }, [spectrumPeakMarkers, panelSpectrumData, spectrumRange, spectrumState]);
+  }, [
+    spectrumPeakMarkers,
+    panelSpectrumData,
+    spectrumRange,
+    spectrumState,
+    isSnapshot,
+    livePanelPeaks,
+    panelId,
+    spectrumKey,
+  ]);
   const spectrumSvgRef = useRef(null);
   const chartDragRef = useRef(null);
   const holdSmoothingTimerRef = useRef(null);
@@ -707,8 +739,8 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
   // The plot, HUD and Agent Control read the same tilted envelope.
   const envelope = isSnapshot
     ? snapResolved?.maxHold
-    : maxHoldEnabled
-      ? { dbList: held.primary, dbListB: held.secondary }
+    : managed || maxHoldEnabled
+      ? { dbList: held?.primary, dbListB: held?.secondary }
       : livePanelSpectrumPeaks;
   const tilt = envelope ? spectrumTiltOffsets(panelSpectrumCenters, tiltDbPerOctave) : null;
   const readoutMaxDb = applySpectrumTilt(envelope?.dbList, tilt);

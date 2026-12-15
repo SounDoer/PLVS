@@ -54,6 +54,12 @@ are reading. A reading that belongs to a channel starts with that channel's name
 L / R and M / S curves (for example `L -47.6 dB`) and Stereo Map Position (`L 42%`; equal energy
 reads `0%`).
 
+In the Workbench, switching tabs, opening a panel fullscreen or minimizing the window
+keeps Live measurements running while capture is active. You can inspect a Snapshot
+and return to the peaks measured in the meantime. Clearing a panel's local trace
+leaves other panels and Snapshot history intact. Level Meter **Hold** follows the
+shared **Sample Peak Max**, so clearing that measurement affects all its displays.
+
 ## Spatial Scope
 
 Spatial Scope shows how signal energy is distributed across the monitored speaker layout. It uses each channel's unweighted RMS level over the last 400 ms. The coloured contour uses a fixed scale from -84 to 0 dBFS.
@@ -237,10 +243,11 @@ Each curve has a single fill at 16% opacity. **Off** fills to the current curve,
 to recent peaks and **Hold** to the highest levels since the last reset. Both curves keep
 their own fills in L/R and M/S, including in Snapshot and Dock.
 When the maximum trace lies on the lower limit, a thin line marks it at the edge.
-While another panel is fullscreen, **Max Hold** keeps tracking incoming curves. Opening or
-closing Spectrum fullscreen preserves the held peaks and any reset made there.
-Changing **Tilt** reshapes the held peaks along with the live curves. Inspecting a Snapshot
-preserves the Live Hold when you return. Click the visible **Max Hold** contour to clear the held peaks. Clicking the plot away from the
+In the Workbench, each Spectrum panel keeps its own **Hold** or **Decay** peaks. Live peaks keep
+updating while its tab is hidden, another panel is fullscreen, or you inspect a Snapshot.
+Opening or closing fullscreen preserves the same peaks. Click the Live **Max Hold**
+contour to clear only that panel's peaks. This leaves Snapshot history intact.
+Changing **Tilt** reshapes the held peaks along with the live curves. Clicking the plot away from the
 contour uses the panel's normal Snapshot action when available.
 
 ## Spectrogram

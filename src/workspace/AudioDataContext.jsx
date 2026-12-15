@@ -1,6 +1,6 @@
 import { createPanelFrames } from "../lib/panelFrames.js";
 import { PanelFramesContext } from "../hooks/usePanelFrames.js";
-import { createContext, use, useContext, useState } from "react";
+import { createContext, use, useContext, useState, useSyncExternalStore } from "react";
 
 /**
  * Provides panel data by update domain, eliminating prop-drilling through
@@ -17,6 +17,8 @@ import { createContext, use, useContext, useState } from "react";
  *   displayAudio: any,
  *   snapshotPlaybackMax?: (mode: string) => any,
  *   peakRuntime?: ReturnType<typeof import("../lib/peakRuntime.js").createPeakRuntime>,
+ *   livePanelPeaks?: ReturnType<typeof import("../lib/livePanelPeaks.js").createLivePanelPeaks> | null,
+ *   liveSpectrumHolds?: ReturnType<typeof import("../lib/liveSpectrumHolds.js").createLiveSpectrumHolds> | null,
  *   peakFrozen?: boolean,
  *   measurementResetEpoch?: number,
  *   hasTpMaxValue: boolean,
@@ -149,15 +151,27 @@ const PanelInstanceContext = createContext(
 );
 const PanelChromeContext = createContext(/** @type {PanelChromeData | null} */ (null));
 
+const WindowVisibleContext = createContext(true);
+
+function subscribeVisibility(notify) {
+  document.addEventListener("visibilitychange", notify);
+  return () => document.removeEventListener("visibilitychange", notify);
+}
+
+const windowVisible = () => document.visibilityState !== "hidden";
+
 /** @param {{ value: Partial<FrameData>, children?: import("react").ReactNode }} props */
 export function FrameDataProvider({ value, children }) {
   const [frames] = useState(createPanelFrames);
+  const visible = useSyncExternalStore(subscribeVisibility, windowVisible, () => true);
   return (
-    <PanelFramesContext.Provider value={frames}>
-      <FrameDataContext.Provider value={/** @type {FrameData} */ (value)}>
-        {children}
-      </FrameDataContext.Provider>
-    </PanelFramesContext.Provider>
+    <WindowVisibleContext.Provider value={visible}>
+      <PanelFramesContext.Provider value={frames}>
+        <FrameDataContext.Provider value={/** @type {FrameData} */ (value)}>
+          {children}
+        </FrameDataContext.Provider>
+      </PanelFramesContext.Provider>
+    </WindowVisibleContext.Provider>
   );
 }
 
@@ -216,7 +230,12 @@ export function usePanelChromeData() {
 }
 
 export function PanelInstanceProvider({ value, children }) {
-  return <PanelInstanceContext.Provider value={value}>{children}</PanelInstanceContext.Provider>;
+  const visible = useContext(WindowVisibleContext);
+  return (
+    <PanelInstanceContext.Provider value={visible ? value : { ...value, panelVisible: false }}>
+      {children}
+    </PanelInstanceContext.Provider>
+  );
 }
 
 export function usePanelInstanceData() {

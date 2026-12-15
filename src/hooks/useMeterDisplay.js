@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createPeakRuntime } from "../lib/peakRuntime.js";
 import { useSessionTimer } from "./useSessionTimer.js";
 
 /**
@@ -66,7 +65,6 @@ export const CLEARED_METER_AUDIO = {
 };
 
 export function useMeterDisplay() {
-  const [peakRuntime] = useState(createPeakRuntime);
   const [audio, setAudioState] = useState({ ...INITIAL_METER_AUDIO });
   const [selectedOffset, setSelectedOffsetState] = useState(-1);
   const [requestedTimestampMs, setRequestedTimestampMs] = useState(null);
@@ -229,7 +227,6 @@ export function useMeterDisplay() {
 
   return {
     audio,
-    peakRuntime,
     setAudio,
     latestAudioRef,
     selectedOffset,

@@ -431,14 +431,7 @@ export function useAudioEngine({
             intake,
             frameRef,
             defaultSampleRateRef,
-            setAudio: (audio) => {
-              display.peakRuntime?.ingest(
-                audio.peakDb,
-                audio.samplePeakMaxByChannel,
-                intake.livePeakFrames
-              );
-              setAudio(audio);
-            },
+            setAudio,
             latestAudioRef,
             shouldPublishDisplay: () => selectedOffsetRef.current < 0,
             ackFrames: (seq) => {

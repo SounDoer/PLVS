@@ -668,6 +668,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     onResetTpMax,
     onResetSamplePeakMax,
     peakRuntime,
+    livePanelPeaks,
     peakFrozen,
     snapshotPlaybackMax,
     measurementResetEpoch,
@@ -751,8 +752,13 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
   );
   const liveLevelValue = displayAudio?.[modeMeta.field];
   const frozenMax = showPlaybackMax ? snapshotPlaybackMax?.(levelMeterMode) : null;
+  const managedPlayback = livePanelPeaks && panelId;
+  const playback =
+    managedPlayback && !peakFrozen && showPlaybackMax
+      ? livePanelPeaks.read(panelId, levelMeterMode)?.tracker?.playbackMax
+      : null;
   const playbackMaxValue = useLevelMeterPlaybackMax({
-    frozen: !!snapshotPlaybackMax,
+    frozen: !!snapshotPlaybackMax || !!managedPlayback,
     enabled: !isPeakFamily && showPlaybackMax,
     mode: levelMeterMode,
     value: liveLevelValue,
@@ -812,18 +818,20 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
   };
 
   const channelPlaybackMax = useLevelMeterPlaybackMaxChannels({
-    frozen: !!snapshotPlaybackMax,
+    frozen: !!snapshotPlaybackMax || !!managedPlayback,
     enabled: isPeakFamily && showPlaybackMax,
     mode: levelMeterMode,
     values: channelValues,
   });
 
-  const readoutValue = showPlaybackMax ? (frozenMax ?? playbackMaxValue) : liveLevelValue;
+  const readoutValue = showPlaybackMax
+    ? (frozenMax ?? playback ?? (managedPlayback ? liveLevelValue : playbackMaxValue))
+    : liveLevelValue;
   const readings = isPeakFamily
     ? levelMeterChannelReadouts(
         readout,
         channels,
-        frozenMax ?? channelPlaybackMax,
+        frozenMax ?? playback ?? (managedPlayback ? [] : channelPlaybackMax),
         displayAudio?.truePeakMaxByChannel,
         displayAudio?.samplePeakMaxByChannel
       )

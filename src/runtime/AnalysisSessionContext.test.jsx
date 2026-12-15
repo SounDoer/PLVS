@@ -260,11 +260,17 @@ describe("AnalysisSessionProvider", () => {
         ...DEFAULT_WORKSPACE_STATE.panelControlsById,
         spectrum: {
           ...DEFAULT_WORKSPACE_STATE.panelControlsById.spectrum,
+          spectrumMaxHold: "hold",
           spectrumChannel: { type: "pair", x: 4, y: 5 },
         },
       },
     });
     const seen = mount();
+    const holds = seen.assembly.liveIntakeRef.current.liveSpectrumHolds;
+    const spectrumKey = () =>
+      seen.session.derivedAnalysisRequests.spectrumRequests.find(({ panelIds }) =>
+        panelIds.includes("spectrum")
+      ).key;
     const spectrumChannels = () =>
       seen.session.derivedAnalysisRequests.spectrumRequests
         .filter(({ panelIds }) => panelIds.includes("spectrum"))
@@ -282,7 +288,12 @@ describe("AnalysisSessionProvider", () => {
     expect(spectrumChannels()).toEqual([{ type: "pair", x: 0, y: 1 }]);
     expect(stored()).toEqual({ type: "pair", x: 4, y: 5 });
 
+    const fallback = spectrumKey();
+    holds.ingest({ [fallback]: { smoothDb: [-10] } });
+    expect(holds.read("spectrum", fallback).primary[0]).toBe(-10);
     frame(10);
+    expect(holds.read("spectrum", fallback)).toBeNull();
+    expect(holds.read("spectrum", spectrumKey()).primary).toBeNull();
     expect(spectrumChannels()).toEqual([{ type: "pair", x: 4, y: 5 }]);
     expect(stored()).toEqual({ type: "pair", x: 4, y: 5 });
     expect(workspaceStore.read().panelControlsById.spectrum.spectrumChannel).toEqual({

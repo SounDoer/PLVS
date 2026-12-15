@@ -121,7 +121,7 @@ export function createPeakEnvelope() {
   };
 }
 
-// The mounted panel owns its envelope. Device Link samples it after layout effects,
+// Mounted views expose the panel envelope to Device Link after layout effects,
 // just as it samples the Stats viewport. No cross-panel or persisted measurement state.
 const panels = new Map();
 const listeners = new Set();

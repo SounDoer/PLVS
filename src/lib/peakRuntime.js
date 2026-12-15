@@ -1,9 +1,36 @@
 import { createPeakEnvelope, registerPeakEnvelope } from "./levelMeterPeak.js";
 
 // A Workbench can have two mounted views of one panel while fullscreen is open.
-// Neither view owns the measurements, and the last view releases the state.
+// A Workbench subscription survives both views. Standalone previews release on detach.
 export function createPeakRuntime() {
   const panels = new Map();
+
+  function resetPanel(panel) {
+    panel.envelope.reset();
+    panel.input = null;
+    panel.measurement = null;
+    panel.seen = new WeakSet();
+    panel.cursor = null;
+  }
+
+  function reconcile(subscriptions, epoch) {
+    const retained = new Set();
+    for (const { panelId, release, hold } of subscriptions) {
+      retained.add(panelId);
+      let panel = panels.get(panelId);
+      if (!panel) {
+        panel = { envelope: createPeakEnvelope(), views: 0, frozen: true };
+        panels.set(panelId, panel);
+      }
+      panel.retained = true;
+      configure(panel, epoch, release, hold, performance.now());
+    }
+    for (const [key, panel] of panels) {
+      if (!panel.retained || retained.has(key)) continue;
+      panel.retained = false;
+      if (!panel.views) panels.delete(key);
+    }
+  }
 
   function attach(id) {
     const key = id || Symbol();
@@ -18,7 +45,9 @@ export function createPeakRuntime() {
       detach() {
         if (--panel.views === 0) {
           panel.unregister?.();
-          panels.delete(key);
+          panel.unregister = null;
+          panel.frozen = true;
+          if (!panel.retained) panels.delete(key);
         }
       },
     };
@@ -65,21 +94,14 @@ export function createPeakRuntime() {
     if (!panels.size || !Array.isArray(values) || !values.length) return;
     const now = performance.now();
     for (const panel of panels.values()) {
-      if (!panel.frozen) accept(panel, values, values, samplePeaks, history, now);
+      if (panel.retained || !panel.frozen) accept(panel, values, values, samplePeaks, history, now);
     }
   }
 
-  function sync(
-    panel,
-    { panelId, epoch, release, hold, frozen, measurement, values, history, samplePeaks },
-    now
-  ) {
+  function configure(panel, epoch, release, hold, now) {
     if (!panel.seen || panel.epoch !== epoch) {
-      panel.envelope.reset();
-      panel.input = null;
+      resetPanel(panel);
       panel.epoch = epoch;
-      panel.seen = new WeakSet();
-      panel.cursor = null;
     } else if (panel.hold !== hold) {
       panel.seen = new WeakSet();
       panel.cursor = null;
@@ -90,6 +112,14 @@ export function createPeakRuntime() {
     }
     panel.release = release;
     panel.hold = hold;
+  }
+
+  function sync(
+    panel,
+    { panelId, epoch, release, hold, frozen, measurement, values, history, samplePeaks },
+    now
+  ) {
+    configure(panel, epoch, release, hold, now);
     if (panel.frozen !== frozen) {
       panel.frozen = frozen;
       panel.unregister?.();
@@ -103,5 +133,5 @@ export function createPeakRuntime() {
     accept(panel, measurement, values, samplePeaks, history, now);
   }
 
-  return { attach, ingest, sync };
+  return { attach, ingest, sync, reconcile, reset: () => panels.forEach(resetPanel) };
 }

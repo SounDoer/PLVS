@@ -50,6 +50,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
     snapResolved,
     liveVectorscopeResult,
     normalizedPanelControls,
+    livePolar,
     maxHoldResetKey,
     vectorscopeResetEpoch,
     fileDisplayIntake,
@@ -172,6 +173,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
                   >
                     <VectorscopePolarPlot
                       mode={vectorscopeMode}
+                      livePolar={livePolar}
                       rows={polarRows}
                       history={polarHistory}
                       snapshotPairs={isSnapshot ? snapResolved?.pairs : null}

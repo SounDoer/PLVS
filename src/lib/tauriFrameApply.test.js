@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { FrameIntake } from "./FrameIntake.js";
 import * as tauriFrameApply from "./tauriFrameApply.js";
 
 import { standIn } from "../testing/standIn.js";
@@ -28,6 +29,56 @@ function makeOptions(overrides = {}) {
 }
 
 describe("buildTauriFrameApply", () => {
+  it("records hidden Live peaks through Snapshot without replaying cached rows after clear", () => {
+    const intake = new FrameIntake({ live: true });
+    const holds = intake.liveSpectrumHolds;
+    const a = { panelId: "a", key: "shared" };
+    const b = { panelId: "b", key: "shared" };
+    holds.reconcile([a, b]);
+    const setAudio = vi.fn();
+    let frozen = true;
+    const { applyFrame } = buildTauriFrameApply({
+      ...makeOptions(),
+      intake,
+      setAudio,
+      ackFrames: vi.fn(),
+      shouldPublishDisplay: () => !frozen,
+    });
+    applyFrame({
+      bandGridId: 1,
+      bandGridCentersHz: [100],
+      spectrumResultsByKey: { shared: { smoothDb: [-5] } },
+    });
+    expect(setAudio).not.toHaveBeenCalled();
+    frozen = false;
+    holds.reconcile([b, a]);
+    holds.read("a", "shared").clear();
+    applyFrame({});
+    expect(holds.read("a", "shared").primary).toBeNull();
+    expect(holds.read("b", "shared").primary[0]).toBe(-5);
+    holds.reconcile([a]);
+    holds.reconcile([a, b]);
+    expect(holds.read("b", "shared").primary).toBeNull();
+    applyFrame({ bandGridId: 1, spectrumResultsByKey: { shared: { smoothDb: [-10] } } });
+    holds.reconcile([{ ...a, key: "new" }, b]);
+    expect(holds.read("a", "new").primary).toBeNull();
+    expect(holds.read("a", "shared")).toBeNull();
+    expect(holds.read("b", "shared").primary[0]).toBe(-10);
+    // A resend of the same grid preserves peaks. A new grid of equal size cannot.
+    for (const [id, center, expected] of [
+      [1, 100, -10],
+      [2, 200, -30],
+    ]) {
+      applyFrame({
+        bandGridId: id,
+        bandGridCentersHz: [center],
+        spectrumResultsByKey: { shared: { smoothDb: [-30] } },
+      });
+      expect(holds.read("b", "shared").primary[0]).toBe(expected);
+    }
+    intake.reset();
+    expect(holds.read("b", "shared").primary).toBeNull();
+  });
   it("uses the engine's sample maxima even when the peak happened between renders", () => {
     const previous = { samplePeakMaxL: -Infinity, samplePeakMaxR: -Infinity };
     const next = reduceMeterAudioFrame(previous, {

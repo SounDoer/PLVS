@@ -140,6 +140,9 @@ historyUnavailable  the selected history or File position has no curve for this 
 belowSignalFloor  every band is below -120 dB
 ```
 
+Snapshot and File return the displayed Spectrum curves at zero Tilt too.
+A local Hold clear affects subsequent Live readings only.
+
 Spectrogram is not read: its numbers are the same rows over time, which belong to history.
 
 Vectorscope has no readout by decision. Its meaningful numbers are already in `measurement inspect`:

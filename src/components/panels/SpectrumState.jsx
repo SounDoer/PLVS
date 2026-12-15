@@ -1,34 +1,28 @@
 import { createContext, useContext, useLayoutEffect, useMemo, useState } from "react";
-import { accumulateSpectrumMaxHold } from "../../math/spectrumMaxHold.js";
+import { createSpectrumHold } from "../../lib/liveSpectrumHolds.js";
 import { createSpectrumPeakTracker } from "../../math/spectrumPeakMarkers.js";
 
 function createSpectrumState() {
   let key;
   let intake;
   let epoch;
-  let primary = null;
-  let secondary = null;
-
-  function clear() {
-    primary = null;
-    secondary = null;
-  }
+  const hold = createSpectrumHold();
 
   function update(request, file, resetEpoch, enabled, data) {
-    if (request !== key || file !== intake || epoch !== resetEpoch || !enabled) clear();
+    if (request !== key || file !== intake || epoch !== resetEpoch || !enabled) hold.clear();
     epoch = resetEpoch;
     key = request;
     intake = file;
-    if (enabled && data?.smoothDb?.length) {
-      primary = accumulateSpectrumMaxHold(primary, data.smoothDb);
-      secondary = data.smoothDbB?.length
-        ? accumulateSpectrumMaxHold(secondary, data.smoothDbB)
-        : null;
-    }
-    return { primary, secondary };
+    if (enabled) hold.ingest(data);
+    return hold;
   }
 
-  return { update, clear, decay: { current: null }, tracker: createSpectrumPeakTracker() };
+  return {
+    update,
+    clear: hold.clear,
+    decay: { current: null },
+    tracker: createSpectrumPeakTracker(),
+  };
 }
 
 const SpectrumContext = createContext(null);

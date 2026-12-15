@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_WORKSPACE_STATE } from "../workspace/constants.js";
 import { DEFAULT_PANEL_CONTROLS } from "../lib/panelControls.js";
 import {
   deriveAnalysisRequests,
+  spectrumHoldSubscriptions,
   deriveRetainedAnalysisKeys,
   spectrumRequestKeyFromControls,
   stereoMapRequestKeyFromControls,
@@ -22,6 +24,32 @@ function state({ panelsById, panelOrder = Object.keys(panelsById), panelControls
     panelControlsById,
   };
 }
+
+it("subscribes Hold and Decay tabs to one computation, excluding Off and Spectrogram", () => {
+  const panelsById = Object.fromEntries(
+    ["a", "b", "c", "d", "e"].map((id) => [
+      id,
+      { id, moduleId: id === "c" ? "spectrogram" : "spectrum" },
+    ])
+  );
+  const workspace = state({
+    panelsById,
+    panelControlsById: Object.fromEntries(
+      Object.keys(panelsById).map((id) => [
+        id,
+        { spectrumMaxHold: id === "d" ? "decay" : id === "e" ? "off" : "hold" },
+      ])
+    ),
+  });
+  const { spectrumRequests } = deriveAnalysisRequests({ ...DEFAULT_WORKSPACE_STATE, ...workspace });
+  expect(spectrumRequests).toHaveLength(1);
+  const key = spectrumRequests[0].key;
+  expect(spectrumHoldSubscriptions(workspace, spectrumRequests)).toEqual([
+    { panelId: "a", key, mode: "hold" },
+    { panelId: "b", key, mode: "hold" },
+    { panelId: "d", key, mode: "decay" },
+  ]);
+});
 
 function stereoMapControls(first, second, overrides = {}) {
   return {

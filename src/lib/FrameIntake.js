@@ -1,3 +1,6 @@
+import { createPeakRuntime } from "./peakRuntime.js";
+import { createLivePanelPeaks } from "./livePanelPeaks.js";
+import { createLiveSpectrumHolds } from "./liveSpectrumHolds.js";
 import { peakDbFromWaveformExtents } from "../math/peakChannelMath.js";
 import { RingBuffer } from "./RingBuffer.js";
 import { WaveformBlockHistory } from "./WaveformBlockHistory.js";
@@ -150,6 +153,9 @@ function createTimestampDomain() {
 export class FrameIntake {
   constructor({ live = false } = {}) {
     this._live = live;
+    this.peakRuntime = live ? createPeakRuntime() : null;
+    this.livePanelPeaks = live ? createLivePanelPeaks() : null;
+    this.liveSpectrumHolds = live ? createLiveSpectrumHolds() : null;
     // At the native 16 ms frame cadence this covers the entire 160 dB Decay window.
     // Keep only the frame peaks, shared by all panels, independent of history retention.
     this.livePeakFrames = live ? new RingBuffer(1024) : null;
@@ -274,11 +280,19 @@ export class FrameIntake {
         this._visualTimestamp.offsetMs += shortfall;
       }
     }
+    // Fold only new results, after settling the resume offset and before
+    // Snapshot suppresses display publication.
+    this.livePanelPeaks?.ingest(frame, frame.timestampMs + this._visualTimestamp.offsetMs);
+    this.liveSpectrumHolds?.ingest(
+      frame.spectrumResultsByKey,
+      frame.timestampMs + this._visualTimestamp.offsetMs
+    );
     // Live ticks carry no waveform extrema. The enclosing frame owns the peaks
     // for this exact emit, independently of completed waveform blocks.
     const livePeaks = this._live ? frame.peakDb : undefined;
     if (livePeaks?.length && Number.isFinite(frame.timestampMs)) {
       this.livePeakFrames.push({ timestampMs: frame.timestampMs, peakDb: livePeaks });
+      this.peakRuntime?.ingest(livePeaks, frame.samplePeakMaxByChannel, this.livePeakFrames);
     }
     const loudnessTicks = frame.loudnessHistTick
       ? [frame.loudnessHistTick]
@@ -435,6 +449,7 @@ export class FrameIntake {
           correlation: Number.isFinite(entry.correlation) ? entry.correlation : -Infinity,
           timestampMs,
         });
+        this.livePanelPeaks?.ingestPolar(key, slab, timestampMs);
       }
     }
     const stereoMapByKey = row.stereoMapByKey;
@@ -638,6 +653,9 @@ export class FrameIntake {
   }
 
   reset() {
+    this.livePanelPeaks?.reset();
+    this.peakRuntime?.reset();
+    this.liveSpectrumHolds?.reset();
     this.livePeakFrames?.clear();
     this._scalarHistory.clear();
     this._loudnessDisplayIndex.clear();

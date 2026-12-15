@@ -15,6 +15,8 @@ import { useDock } from "../dock/DockContext.jsx";
 import { mergeDockAnalysisRequests, mergeDockRetainedKeys } from "../dock/dockAnalysisRequest.js";
 import {
   deriveAnalysisRequests,
+  spectrumHoldSubscriptions,
+  livePanelSubscriptions,
   deriveRetainedAnalysisKeys,
   unionRetainedAnalysisKeys,
 } from "../analysis/analysisRequests.js";
@@ -94,7 +96,8 @@ export function AnalysisSessionProvider({ children }) {
   const selectedMix = channelLayoutLocked
     ? sourceMixes.list.find(({ id }) => id === captureDeviceId)
     : null;
-  const { fileSession, dialogueGating, resetLiveDisplayControls } = useSourceActions();
+  const { fileSession, dialogueGating, resetLiveDisplayControls, measurementResetEpoch } =
+    useSourceActions();
   const { docked, layout: dockLayout } = useDock();
   const {
     historyRetentionSec,
@@ -223,6 +226,14 @@ export function AnalysisSessionProvider({ children }) {
       ),
     [effectiveWorkspace, channelCount, docked, effectiveDockPanelInstances]
   );
+  useLayoutEffect(() => {
+    const { peaks, levels } = livePanelSubscriptions(effectiveWorkspace, derivedAnalysisRequests);
+    liveIntakeRef.current?.livePanelPeaks?.reconcile(peaks);
+    liveIntakeRef.current?.peakRuntime?.reconcile(levels, measurementResetEpoch);
+    liveIntakeRef.current?.liveSpectrumHolds?.reconcile(
+      spectrumHoldSubscriptions(effectiveWorkspace, derivedAnalysisRequests.spectrumRequests)
+    );
+  }, [liveIntakeRef, effectiveWorkspace, derivedAnalysisRequests, measurementResetEpoch]);
   const analysisRequests = useMemo(
     () => deriveBackendAnalysisRequests(derivedAnalysisRequests),
     [derivedAnalysisRequests]

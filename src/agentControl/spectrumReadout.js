@@ -121,6 +121,12 @@ function curvePeaks(centers, db) {
     }));
 }
 
+// With zero Tilt the panel passes through packed history's decoded float
+// arrays. Live and tilted rows can also arrive as ordinary JS arrays.
+function isLevelRow(value) {
+  return Array.isArray(value) || value instanceof Float32Array || value instanceof Float64Array;
+}
+
 /** @param {string} value */
 function sourceState(value) {
   return ["starting", "running", "stopping", "stopped", "error"].includes(value)
@@ -159,8 +165,8 @@ export function buildSpectrumReadout({
   const state = sourceState(liveState);
   const frame = readout?.frame ?? {};
   const centers = Array.isArray(readout?.centers) ? readout.centers : [];
-  const curve = Array.isArray(readout?.curveDb) ? readout.curveDb : [];
-  const twoCurves = Array.isArray(readout?.curveDbB) && readout.curveDbB.length === curve.length;
+  const curve = isLevelRow(readout?.curveDb) ? readout.curveDb : [];
+  const twoCurves = isLevelRow(readout?.curveDbB) && readout.curveDbB.length === curve.length;
   const maxHold = readout?.display?.maxHold ?? "off";
   const hasCurve = centers.length > 0 && curve.length === centers.length;
 
@@ -208,8 +214,7 @@ export function buildSpectrumReadout({
         row[`db${suffix}`] = levelOrNull(powerMeanDb(db, band.start, band.end));
         if (maxHold !== "off") {
           row[`maxDb${suffix}`] =
-            (Array.isArray(max) || max instanceof Float64Array || max instanceof Float32Array) &&
-            max.length === centers.length
+            isLevelRow(max) && max.length === centers.length
               ? levelOrNull(powerMeanDb(max, band.start, band.end))
               : null;
         }

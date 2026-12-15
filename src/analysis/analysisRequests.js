@@ -3,6 +3,8 @@ import {
   normalizePanelControls,
   SPECTRUM_OCTAVE_SMOOTHING_OPTIONS,
 } from "../lib/panelControls.js";
+import { readLevelMeterChoices } from "../lib/levelMeterReadouts.js";
+import { resolveAxisViewport } from "../workspace/axisViewports.js";
 import { getPanelControls } from "../workspace/panelControlInstances.js";
 import { resolvePanelModuleId } from "../workspace/panelInstances.js";
 
@@ -197,6 +199,61 @@ export function deriveAnalysisRequests(
       : {}),
     spectralWaveform,
   };
+}
+
+export function livePanelSubscriptions(state, requests) {
+  const peaks = [];
+  const levels = [];
+  for (const panelId of collectPanelIdsFromTree(state.tree, state.panelsById)) {
+    if (resolvePanelModuleId(state, panelId) !== "levelMeter") continue;
+    const c = getPanelControls(state, panelId);
+    if (readLevelMeterChoices(c).readout === "playbackMax")
+      peaks.push({ kind: "playback", panelId, key: c.levelMeterMode, mode: c.levelMeterMode });
+    if (c.levelMeterMode === "peak")
+      levels.push({ panelId, release: c.levelMeterRelease, hold: c.levelMeterMaxHold });
+  }
+  for (const { key, panelIds } of [
+    ...requests.spectrumRequests,
+    ...requests.stereoMapRequests,
+    ...requests.vectorscopeRequests,
+  ]) {
+    for (const panelId of panelIds) {
+      const moduleId = resolvePanelModuleId(state, panelId);
+      if (!moduleId) continue;
+      const c = getPanelControls(state, panelId);
+      if (moduleId === "spectrum" && c.spectrumPeakMarkers) {
+        const range = resolveAxisViewport(state, panelId, "frequency");
+        if (!range || !("min" in range) || !("max" in range)) continue;
+        const { min, max } = range;
+        peaks.push({ kind: "markers", panelId, key, min, max, tilt: c.spectrumTiltDbPerOctave });
+      } else if (moduleId === "stereo-map" && c.stereoMapMaxHold !== "off") {
+        peaks.push({
+          kind: "stereo",
+          panelId,
+          key,
+          mode: c.stereoMapMode,
+          choice: c.stereoMapMaxHold,
+        });
+      } else if (moduleId === "vectorscope" && c.vectorscopeMode === "polarLevel") {
+        peaks.push({ kind: "polar", panelId, key, choice: c.vectorscopePolarLevelMaxHold });
+      }
+    }
+  }
+  return { peaks, levels };
+}
+
+// Reuse the effective request keys, including channel fallback. Spectrograms
+// and Dock requests can share the computation without owning a Workbench hold.
+export function spectrumHoldSubscriptions(state, spectrumRequests) {
+  const subscriptions = [];
+  for (const { key, panelIds } of spectrumRequests) {
+    for (const panelId of panelIds) {
+      if (resolvePanelModuleId(state, panelId) !== "spectrum") continue;
+      const mode = getPanelControls(state, panelId).spectrumMaxHold;
+      if (mode !== "off") subscriptions.push({ panelId, key, mode });
+    }
+  }
+  return subscriptions;
 }
 
 /**

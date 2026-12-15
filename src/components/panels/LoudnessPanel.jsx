@@ -22,7 +22,13 @@ import { normalizePanelControls } from "../../lib/panelControls.js";
 import { historyTimestampAt } from "../../lib/historyTimestamps.js";
 
 /** @param {{compact?: boolean, showAxes?: boolean, className?: string}} props */
-export function LoudnessPanel({ showAxes: axesOverride, className } = {}) {
+export function LoudnessPanel(props = {}) {
+  const { panelVisible } = usePanelInstanceData();
+  return panelVisible === false ? null : <LoudnessBody {...props} />;
+}
+
+/** @param {{compact?: boolean, showAxes?: boolean, className?: string}} props */
+function LoudnessBody({ showAxes: axesOverride, className } = {}) {
   const { showAxes, fitContainer } = usePanelPresentation(axesOverride);
   const historyTickSteps = HISTORY_TIME_TICK_STEPS;
   const {
