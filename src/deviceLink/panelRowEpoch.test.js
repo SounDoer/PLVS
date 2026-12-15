@@ -69,8 +69,16 @@ it("restarts still windows only once after a missed Config catches up", () => {
   ]) {
     expect(recover(reported, expected)).toBe(false);
   }
-  expect(createRowConfigRecovery()(3, 3)).toBe(false);
+  expect(createRowConfigRecovery(2)(3, 3)).toBe(false);
   if (recover(3, 3)) for (const stream of streams) stream.restart(1);
   epochs().forEach((epoch, i) => expect(epoch).toBeGreaterThan(old[i]));
   expect(recover(3, 3)).toBe(false);
+});
+
+it("replays once when a superseding Config hides a lost layout between reports", () => {
+  const recover = createRowConfigRecovery(10);
+  expect(recover(11, 11)).toBe(false);
+  expect(recover(13, 13)).toBe(true);
+  expect(recover(13, 13)).toBe(false);
+  expect(recover(14, 14)).toBe(false);
 });

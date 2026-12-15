@@ -964,7 +964,7 @@ export function DeviceLinkBridge() {
         };
         // Reset wire cursors before the first replay. Keep panel-owned extrema and
         // correlation across reconnects. Identity and generation changes reset them.
-        recoverRows = createRowConfigRecovery();
+        recoverRows = createRowConfigRecovery(configRevisionRef.current);
         historySentRef.current = createHistoryDelivery();
         spectrogramStreamsRef.current = createSpectrogramStreams();
         waveformStreamsRef.current = createWaveformStreams();

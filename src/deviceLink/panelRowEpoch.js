@@ -23,12 +23,19 @@ export function retainDrawableStreams(drawable, spectrogram, waveform) {
 
 // Rows may have landed under an old layout while Rust retried a lost Config.
 // Replay once the receiver confirms the current layout, even for a still window.
-export function createRowConfigRecovery() {
+export function createRowConfigRecovery(confirmed = 0) {
   let behind = false;
   return (reported, expected) => {
     if (reported == null) return false;
-    const recovered = behind && reported === expected;
-    behind = reported !== expected;
+    if (reported !== expected) {
+      behind = true;
+      return false;
+    }
+    // A later Config can retain an epoch established under a lost Config
+    // before the next status arrives. A matching latest revision hides that loss.
+    const recovered = behind || reported > confirmed + 1;
+    confirmed = reported;
+    behind = false;
     return recovered;
   };
 }

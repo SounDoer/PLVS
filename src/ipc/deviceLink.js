@@ -83,6 +83,7 @@ export function createDeviceLinkSender(connectionId, active) {
   let pendingState;
   let stateReady;
   let waiting = new Map();
+  const updates = new Map();
   // One live/backfill pair and one replacement per slot. Rust's lag timer
   // starts only after invocation, so also bound work waiting for IPC here.
   const rows = new Map();
@@ -138,7 +139,29 @@ export function createDeviceLinkSender(connectionId, active) {
       }
       slot.count++;
     }
+    // A scrub can issue a State and Stats viewport on every tick. Replace
+    // unsent updates in place, never across a Config, row or History boundary.
+    const updateKey =
+      message.type === "state"
+        ? "state"
+        : message.data?.statsViewport
+          ? `stats:${message.panel}`
+          : null;
+    const previous = updates.get(updateKey);
+    if (previous && previous.message.generation === message.generation) {
+      const header = previous.message.header;
+      if (header?.nameImage && header.nameImageId === message.header?.nameImageId) {
+        message = { ...message, header: { ...message.header, nameImage: header.nameImage } };
+      }
+      previous.message = message;
+      return Promise.resolve();
+    }
+    if (!updateKey || message.type === "state") updates.clear();
+    const update = { message };
+    if (updateKey) updates.set(updateKey, update);
     const sent = tail.then(async () => {
+      if (updates.get(updateKey) === update) updates.delete(updateKey);
+      message = update.message;
       if (!active()) return;
       if (message.type === "config") pendingConfig = message;
       if (message.type === "state") pendingState = message;

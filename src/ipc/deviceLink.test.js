@@ -337,3 +337,35 @@ it("bounds live traffic behind History without merging scenes, holds or differen
     ...frames(999),
   ]);
 });
+
+it("collapses a scrub behind History without losing the image or crossing a row", async () => {
+  const send = createDeviceLinkSender(41, () => true);
+  let release;
+  invoke
+    .mockReset()
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      })
+    )
+    .mockResolvedValue(undefined);
+  const work = [send({ type: "history" })];
+  for (let n = 0; n < 100; n++) {
+    const header = { nameImageId: 1, ...(n === 0 && { nameImage: [123] }) };
+    work.push(
+      send({ type: "state", generation: 1, header, n }),
+      send({ type: "measure", n }),
+      send({ type: "panelData", panel: 2, data: { statsViewport: [1, n] }, n })
+    );
+  }
+  work.push(
+    send({ type: "panelRows", panel: 1 }),
+    send({ type: "state", generation: 1, n: 100 }),
+    send({ type: "state", generation: 2, n: 101 })
+  );
+  release();
+  await Promise.all(work);
+  const sent = invoke.mock.calls.map(([, args]) => args.message);
+  expect(sent.map((m) => m.n ?? m.type)).toEqual(["history", 99, 99, 99, "panelRows", 100, 101]);
+  expect(sent[1].header.nameImage).toEqual([123]);
+});
