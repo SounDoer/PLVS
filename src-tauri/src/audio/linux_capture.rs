@@ -326,8 +326,10 @@ mod tests {
     ingest(1.0);
     drop(ingest);
     assert_eq!(recorded.len(), QUEUE_READS * 4);
-    for read in recorded[4..].chunks_exact(4) {
-      assert_eq!(queue.pop().unwrap(), read);
+    let (reads, remainder) = recorded[4..].as_chunks::<4>();
+    assert!(remainder.is_empty());
+    for read in reads {
+      assert_eq!(queue.pop().unwrap(), *read);
     }
     assert!(queue.pop().is_none());
     assert_eq!(dropped.load(Ordering::Relaxed), 0);
