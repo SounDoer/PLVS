@@ -1,4 +1,5 @@
-﻿import { usePanelFrames } from "./usePanelFrames.js";
+﻿import { applyCanvasBackingSize } from "./useCanvasBackingStore.js";
+import { usePanelFrames } from "./usePanelFrames.js";
 import { useEffect, useRef } from "react";
 import { chartGuideWidth } from "../theme/cssTokens.js";
 import { DEFAULT_SPECTROGRAM_CANVAS_THEME } from "../theme/themeCanvasSelectors.js";
@@ -373,7 +374,7 @@ function drawFloor(ctx, proj, grid, guideWidth) {
  * Font size is multiplied by the device pixel ratio because the canvas coordinate system is
  * device pixels (see "Screen-space sizes" in docs/architecture.md), not CSS pixels. The ratio is
  * derived from the canvas's own dimensions rather than read from window.devicePixelRatio, because
- * useCanvasBackingStore accepts options that can cap the ratio per axis, and reading the global
+ * useCanvasSizeObserver accepts options that can cap the ratio per axis, and reading the global
  * would then disagree with reality.
  *
  * This also means labels follow the Windows Accessibility text-size factor, which
@@ -443,7 +444,7 @@ function drawAxisLabels(ctx, proj, ink, dpr) {
  *   mode: string,
  *   themeColors: ReturnType<typeof import("../theme/useResolvedTheme.js").useResolvedTheme>,
  *   sourceVersion?: number,
- *   canvasSizeRevision?: number,
+ *   canvasSize?: { width: number, height: number } | null,
  *   enabled?: boolean,
  * }} options
  */
@@ -471,7 +472,7 @@ export function useSpectrogram3dCanvas({
   mode,
   themeColors,
   sourceVersion = 0,
-  canvasSizeRevision = 0,
+  canvasSize = null,
   enabled = true,
 }) {
   const frames = usePanelFrames();
@@ -576,11 +577,19 @@ export function useSpectrogram3dCanvas({
   }, []);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      // The other mode can overwrite the shared canvas with identical input data.
+      lastPaintRef.current.len = -1;
+      return;
+    }
 
     function draw() {
       const canvas = canvasRef.current;
       if (!canvas) return;
+      if (canvasSize) {
+        if (!canvasSize.width || !canvasSize.height) return;
+        applyCanvasBackingSize(canvas, canvasSize);
+      }
       const W = canvas.width;
       const H = canvas.height;
       if (W === 0 || H === 0) return;
@@ -1072,7 +1081,7 @@ export function useSpectrogram3dCanvas({
     snapRef,
     projectionRef,
     sourceVersion,
-    canvasSizeRevision,
+    canvasSize,
     enabled,
     oldestMs,
     newestMs,

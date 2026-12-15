@@ -802,7 +802,7 @@ Rules:
 - Derive the scale from the canvas itself (`canvas.width / canvas.clientWidth`, per axis), never
   from `window.devicePixelRatio` inside draw code. A capped backing store makes the global wrong.
 - Name constants with their unit (`*_CSS_PX`). A device-px value is a local derived at draw time.
-- Every 2D and WebGL canvas uses the box measurement shared by `useCanvasBackingStore`
+- Every 2D and WebGL canvas uses the box measurement shared by `useCanvasSizeObserver`
   (`src/hooks/useCanvasBackingStore.js`), which measures the canvas's own box. Where the browser
   reports `devicePixelContentBoxSize` (Chromium, WebView2) the backing store takes exactly the
   physical pixels the element covers, so it maps 1:1 onto the screen and is not resampled.
@@ -811,6 +811,10 @@ Rules:
 - Backing stores re-measure when the box changes **and** when DPR changes with the box
   unchanged (`watchDevicePixelRatio`), for example after the window is dragged to a monitor with a
   different scale.
+- Changing a canvas dimension clears its pixels. Apply a measured size together with the
+  matching paint. Vector and Stereo Map use `useCanvasBackingStoreSize` to resize during
+  React layout. Spectrogram resizes in its scheduled draw and invalidates the previous
+  paint when switching modes because the heatmap and 3D overlay share one canvas.
 - Waveform buckets follow the painting canvas's measured backing extent along the time axis,
   one bucket per column. Waveform uses `useCanvasSizeObserver`
   directly so it can apply the measured size together with the matching projection. Resizing

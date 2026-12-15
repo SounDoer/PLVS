@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { useLayoutEffect } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,7 +7,6 @@ import {
   applyCanvasBackingSize,
   canvasBackingSize,
   useCanvasSizeObserver,
-  useCanvasBackingStore,
   useCanvasBackingStoreSize,
 } from "./useCanvasBackingStore.js";
 
@@ -74,7 +74,7 @@ function entry(cssWidth, cssHeight, device) {
   };
 }
 
-describe("useCanvasBackingStore", () => {
+describe("canvas size observation and painting", () => {
   let notify;
   let observe;
   let disconnect;
@@ -153,7 +153,7 @@ describe("useCanvasBackingStore", () => {
 
   it("observes the canvas's device-pixel content box", () => {
     const canvas = makeCanvas();
-    renderHook(() => useCanvasBackingStore({ current: canvas }));
+    renderHook(() => useCanvasSizeObserver({ current: canvas }));
     expect(observe).toHaveBeenCalledWith(canvas, { box: "device-pixel-content-box" });
   });
 
@@ -162,18 +162,47 @@ describe("useCanvasBackingStore", () => {
       throw new TypeError("unsupported box");
     });
     const canvas = makeCanvas();
-    renderHook(() => useCanvasBackingStore({ current: canvas }));
+    renderHook(() => useCanvasSizeObserver({ current: canvas }));
     expect(observe).toHaveBeenLastCalledWith(canvas);
   });
 
   it("sizes the backing store synchronously on mount", () => {
     vi.stubGlobal("devicePixelRatio", 2);
     const canvas = makeCanvas(400, 300);
-    const onResize = vi.fn();
-    renderHook(() => useCanvasBackingStore({ current: canvas }, { onResize }));
+    const ref = { current: canvas };
+    const { result } = renderHook(() => useCanvasBackingStoreSize(ref));
     expect(canvas.width).toBe(800);
     expect(canvas.height).toBe(600);
-    expect(onResize).toHaveBeenCalledWith({ dpr: 2, width: 800, height: 600 });
+    expect(result.current).toEqual({ dpr: 2, width: 800, height: 600 });
+  });
+
+  it("keeps the bitmap until the layout paint commits a fractional size correction", () => {
+    vi.stubGlobal("devicePixelRatio", 2);
+    const canvas = makeCanvas(139, 72);
+    const ref = { current: canvas };
+    const paints = [];
+    const { rerender } = renderHook(
+      (enabled) => {
+        const size = useCanvasBackingStoreSize(ref, enabled);
+        useLayoutEffect(() => {
+          if (enabled && size.width) paints.push([canvas.width, canvas.height]);
+        }, [enabled, size]);
+      },
+      { initialProps: true }
+    );
+    notify(entry(139.375, 71.625));
+    act(() => {
+      rafCallbacks.shift()();
+      // The observer has run, but React has not committed the new size yet.
+      expect([canvas.width, canvas.height]).toEqual([278, 144]);
+    });
+    expect(paints.at(-1)).toEqual([279, 143]);
+    rerender(false);
+    rerender(true);
+    expect([canvas.width, canvas.height]).toEqual([279, 143]);
+    notify(entry(140, 72));
+    flushRaf();
+    expect(paints.at(-1)).toEqual([280, 144]);
   });
 
   it("can measure a new box without clearing the current bitmap before paint", () => {
@@ -194,8 +223,8 @@ describe("useCanvasBackingStore", () => {
   it("adopts the device-pixel size from the observer on the next frame", () => {
     vi.stubGlobal("devicePixelRatio", 1.25);
     const canvas = makeCanvas(400, 300);
-    const onResize = vi.fn();
-    renderHook(() => useCanvasBackingStore({ current: canvas }, { onResize }));
+    const ref = { current: canvas };
+    renderHook(() => useCanvasBackingStoreSize(ref));
 
     notify(entry(400.4, 300.2, [501, 375]));
     expect(canvas.width).toBe(500);
@@ -203,13 +232,13 @@ describe("useCanvasBackingStore", () => {
 
     expect(canvas.width).toBe(501);
     expect(canvas.height).toBe(375);
-    expect(onResize).toHaveBeenLastCalledWith({ dpr: 1.25, width: 501, height: 375 });
   });
 
   it("falls back to the fractional CSS box from the observer", () => {
     vi.stubGlobal("devicePixelRatio", 1.25);
     const canvas = makeCanvas(400, 300);
-    renderHook(() => useCanvasBackingStore({ current: canvas }));
+    const ref = { current: canvas };
+    renderHook(() => useCanvasBackingStoreSize(ref));
     notify(entry(400.4, 300.2));
     flushRaf();
     expect(canvas.width).toBe(501);
@@ -218,7 +247,8 @@ describe("useCanvasBackingStore", () => {
 
   it("coalesces several notifications into one animation frame", () => {
     const canvas = makeCanvas(400, 300);
-    renderHook(() => useCanvasBackingStore({ current: canvas }));
+    const ref = { current: canvas };
+    renderHook(() => useCanvasBackingStoreSize(ref));
     notify(entry(410, 300, [410, 300]));
     notify(entry(420, 300, [420, 300]));
     dprWatch.onChange();
@@ -230,32 +260,53 @@ describe("useCanvasBackingStore", () => {
   it("caps one axis while the other keeps device pixels", () => {
     vi.stubGlobal("devicePixelRatio", 2);
     const canvas = makeCanvas(400, 300);
-    renderHook(() => useCanvasBackingStore({ current: canvas }, { maxDevicePixelRatioX: 1 }));
-    expect(canvas.width).toBe(400);
-    expect(canvas.height).toBe(600);
+    const onResize = vi.fn();
+    renderHook(() =>
+      useCanvasSizeObserver({ current: canvas }, { onResize, maxDevicePixelRatioX: 1 })
+    );
+    expect(onResize).toHaveBeenLastCalledWith({ dpr: 2, width: 400, height: 600 });
     notify(entry(400.4, 300.2, [801, 600]));
     flushRaf();
-    expect(canvas.width).toBe(400);
-    expect(canvas.height).toBe(600);
+    expect(onResize).toHaveBeenLastCalledWith({ dpr: 2, width: 400, height: 600 });
+  });
+
+  it("measures the new capped time axis immediately when a waveform rotates", () => {
+    vi.stubGlobal("devicePixelRatio", 2);
+    const ref = { current: makeCanvas(400, 300) };
+    const onResize = vi.fn();
+    const { rerender } = renderHook(
+      (vertical) =>
+        useCanvasSizeObserver(ref, {
+          onResize,
+          maxDevicePixelRatioX: vertical ? undefined : 1,
+          maxDevicePixelRatioY: vertical ? 1 : undefined,
+        }),
+      { initialProps: false }
+    );
+    notify(entry(400, 300));
+    flushRaf();
+    expect(onResize).toHaveBeenLastCalledWith({ dpr: 2, width: 400, height: 600 });
+    rerender(true);
+    expect(onResize).toHaveBeenLastCalledWith({ dpr: 2, width: 800, height: 300 });
   });
 
   it("lets a per-axis cap win over the shared cap", () => {
     vi.stubGlobal("devicePixelRatio", 2);
     const canvas = makeCanvas(400, 300);
+    const onResize = vi.fn();
     renderHook(() =>
-      useCanvasBackingStore(
+      useCanvasSizeObserver(
         { current: canvas },
-        { maxDevicePixelRatio: 1, maxDevicePixelRatioY: 2 }
+        { onResize, maxDevicePixelRatio: 1, maxDevicePixelRatioY: 2 }
       )
     );
-    expect(canvas.width).toBe(400);
-    expect(canvas.height).toBe(600);
+    expect(onResize).toHaveBeenLastCalledWith({ dpr: 2, width: 400, height: 600 });
   });
 
   it("re-measures from the last CSS box when DPR changes and the box does not", () => {
     const canvas = makeCanvas(400, 300);
-    const onResize = vi.fn();
-    renderHook(() => useCanvasBackingStore({ current: canvas }, { onResize }));
+    const ref = { current: canvas };
+    const { result } = renderHook(() => useCanvasBackingStoreSize(ref));
     notify(entry(400.4, 300, [400, 300]));
     flushRaf();
 
@@ -266,13 +317,13 @@ describe("useCanvasBackingStore", () => {
 
     expect(canvas.width).toBe(601);
     expect(canvas.height).toBe(450);
-    expect(onResize).toHaveBeenLastCalledWith({ dpr: 1.5, width: 601, height: 450 });
+    expect(result.current).toEqual({ dpr: 1.5, width: 601, height: 450 });
   });
 
   it("reports only changes", () => {
     const canvas = makeCanvas(400, 300);
     const onResize = vi.fn();
-    renderHook(() => useCanvasBackingStore({ current: canvas }, { onResize }));
+    renderHook(() => useCanvasSizeObserver({ current: canvas }, { onResize }));
     notify(entry(400, 300, [400, 300]));
     flushRaf();
     expect(onResize).toHaveBeenCalledOnce();
@@ -280,14 +331,14 @@ describe("useCanvasBackingStore", () => {
 
   it("does nothing while disabled", () => {
     const canvas = makeCanvas(400, 300);
-    renderHook(() => useCanvasBackingStore({ current: canvas }, { enabled: false }));
+    renderHook(() => useCanvasSizeObserver({ current: canvas }, { enabled: false }));
     expect(observe).not.toHaveBeenCalled();
     expect(canvas.width).toBe(300);
   });
 
   it("disconnects and stops watching DPR on unmount", () => {
     const canvas = makeCanvas();
-    const { unmount } = renderHook(() => useCanvasBackingStore({ current: canvas }));
+    const { unmount } = renderHook(() => useCanvasSizeObserver({ current: canvas }));
     notify(entry(410, 300, [410, 300]));
     unmount();
     expect(disconnect).toHaveBeenCalledOnce();
@@ -301,7 +352,7 @@ describe("useCanvasBackingStore", () => {
     Object.defineProperty(canvas, "clientWidth", { configurable: true, get: widthRead });
     Object.defineProperty(canvas, "clientHeight", { configurable: true, value: 100 });
     const canvasRef = { current: canvas };
-    const { rerender } = renderHook(() => useCanvasBackingStore(canvasRef));
+    const { rerender } = renderHook(() => useCanvasSizeObserver(canvasRef));
     rerender();
     rerender();
     expect(widthRead).toHaveBeenCalledOnce();

@@ -22,7 +22,7 @@ function Harness({
   snaps,
   colormapLut,
   enabled = true,
-  canvasSizeRevision = 0,
+  canvasSize = null,
   dbFloor = SPECTROGRAM_DB_MIN,
 }) {
   const canvasRef = useRef(null);
@@ -40,7 +40,7 @@ function Harness({
     colormapLut,
     dbFloor,
     sourceVersion: snaps.version,
-    canvasSizeRevision,
+    canvasSize,
     enabled,
   });
 
@@ -183,18 +183,30 @@ describe("useSpectrogramCanvas", () => {
     expect(putImageData).toHaveBeenCalledTimes(1);
   });
 
-  it("invalidates once when only the canvas size revision changes", () => {
+  it("keeps the current image until the frame painting the resized heatmap", () => {
     const snaps = viewOf({ timestampMs: 0, bands: BANDS, dbList: [-20] });
     const colormapLut = new Uint8Array(256 * 3);
-    colormapLut.fill(255);
-    const { rerender } = render(
-      <Harness snaps={snaps} colormapLut={colormapLut} canvasSizeRevision={0} />
-    );
+    const { rerender, container } = render(<Harness snaps={snaps} colormapLut={colormapLut} />);
     rafCallback();
+    const canvas = container.querySelector("canvas");
+    rerender(
+      <Harness snaps={snaps} colormapLut={colormapLut} canvasSize={{ width: 4, height: 3 }} />
+    );
+    expect(canvas.width).toBe(2);
+    rafCallback();
+    expect([canvas.width, canvas.height]).toEqual([4, 3]);
+    expect(putImageData).toHaveBeenCalledTimes(2);
+  });
 
-    rerender(<Harness snaps={snaps} colormapLut={colormapLut} canvasSizeRevision={1} />);
-
-    expect(requestAnimationFrame).toHaveBeenCalledTimes(2);
+  it("repaints an unchanged file when 3D returns the shared canvas to the heatmap", () => {
+    const snaps = viewOf({ timestampMs: 0, bands: BANDS, dbList: [-20] });
+    const props = { snaps, colormapLut: new Uint8Array(256 * 3) };
+    const { rerender } = render(<Harness {...props} />);
+    rafCallback();
+    rerender(<Harness {...props} enabled={false} />);
+    rerender(<Harness {...props} />);
+    rafCallback();
+    expect(putImageData).toHaveBeenCalledTimes(2);
   });
 
   // The window does not move between these two paints, which is exactly what a stopped capture or

@@ -995,7 +995,7 @@ describe("SpectrogramPanel", () => {
     // Pins RIGHT_DOUBLE_CLICK_MS. Both clicks are stationary, so without the time bound the second
     // release satisfies every other condition and resets a viewpoint the user set minutes ago.
     // vi.useFakeTimers() also fakes requestAnimationFrame here; it is inert for this test, but
-    // useCanvasBackingStore and useChartHover both schedule rAF, so a test copied from this one
+    // useCanvasSizeObserver and useChartHover both schedule rAF, so a test copied from this one
     // that expects hover state to update would need to flush it explicitly.
     vi.useFakeTimers();
     try {

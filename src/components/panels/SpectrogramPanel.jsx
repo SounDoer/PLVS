@@ -17,7 +17,7 @@ import { ChartCrosshair } from "./ChartCrosshair.jsx";
 import { useAxisViewport } from "../../workspace/axisViewportHooks.js";
 import { useAxisActivePulse } from "../../hooks/useAxisActivePulse";
 import { useAxisInteraction } from "../../hooks/useAxisInteraction";
-import { useCanvasBackingStore } from "../../hooks/useCanvasBackingStore.js";
+import { useCanvasSizeObserver } from "../../hooks/useCanvasBackingStore.js";
 import { HISTORY_TIME_TICK_STEPS } from "../../math/historyMath";
 import {
   anchorFromPointer,
@@ -140,7 +140,7 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
   // the exact unprojection instead. Returns null outside 3D, or before the first 3D repaint has
   // published a projection.
   //
-  // The projection works in the canvas's coordinate system, which useCanvasBackingStore sizes in
+  // The projection works in the canvas's coordinate system, which the renderer sizes in
   // DEVICE pixels, while pointer events arrive in CSS pixels. Skipping this conversion leaves
   // everything offset on any scaled display.
   const cursorToFloor = useCallback(
@@ -267,12 +267,11 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
   // the handlers would rewrite interaction that has nothing to do with this renderer. Stacking is
   // DOM order -- this canvas is rendered first -- so it must stay the first child of the chart box.
   const glCanvasRef = useRef(null);
-  const [canvasSizeRevision, setCanvasSizeRevision] = useState(0);
+  const [canvasSize, setCanvasSize] = useState(null);
   const [chartDragging, setChartDragging] = useState(null);
   const { isCtrlHover, notePointerMove, notePointerLeave } = useCtrlHoverState();
-  useCanvasBackingStore(canvasRef, {
-    onResize: () => setCanvasSizeRevision((revision) => revision + 1),
-  });
+  // Both modes share the overlay. Only the active painter may resize it.
+  useCanvasSizeObserver(canvasRef, { onResize: setCanvasSize });
 
   // Spectrograms are request-keyed: resolve this panel's key once and read both the live rolling
   // history and the frozen snapshot history for that key only.
@@ -371,7 +370,7 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
     dbFloor: normalizedPanelControls.spectrogramDbFloor,
     tiltDbPerOctave: normalizedPanelControls.spectrumTiltDbPerOctave,
     sourceVersion: spectrogramSnaps.version,
-    canvasSizeRevision,
+    canvasSize,
     enabled: !is3d && panelVisible !== false,
   });
   useSpectrogram3dCanvas({
@@ -398,7 +397,7 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
     mode: spectrogramMode,
     themeColors: activeSpectrogramTheme,
     sourceVersion: spectrogramSnaps.version,
-    canvasSizeRevision,
+    canvasSize,
     enabled: is3d && panelVisible !== false,
   });
   const {

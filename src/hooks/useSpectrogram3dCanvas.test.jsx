@@ -2,12 +2,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
 import { useMemo, useRef } from "react";
+import { standIn } from "../testing/standIn.js";
 
 import { pointCountFor, ridgeCountFor, useSpectrogram3dCanvas } from "./useSpectrogram3dCanvas.js";
 
 const THEME_COLORS = {};
 
-function Harness({ sourceVersion = 0, enabled = true, canvasSizeRevision = 0 }) {
+function Harness({ sourceVersion = 0, enabled = true, canvasSize = null }) {
   const canvasRef = useRef(null);
   const projectionRef = useRef(null);
   const snaps = useMemo(
@@ -35,16 +36,16 @@ function Harness({ sourceVersion = 0, enabled = true, canvasSizeRevision = 0 }) 
     elevationDeg: 30,
     heightGain: 1,
     colorize: true,
-    floor: true,
+    floor: false,
     mode: "lines",
     themeColors: THEME_COLORS,
     sourceVersion,
-    canvasSizeRevision,
+    canvasSize,
     enabled,
     glCanvasRef: undefined,
   });
 
-  return null;
+  return <canvas ref={canvasRef} width={2} height={1} />;
 }
 
 describe("useSpectrogram3dCanvas scheduling", () => {
@@ -52,6 +53,7 @@ describe("useSpectrogram3dCanvas scheduling", () => {
 
   beforeEach(() => {
     callbacks = [];
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
       callbacks.push(callback);
       return callbacks.length;
@@ -77,14 +79,29 @@ describe("useSpectrogram3dCanvas scheduling", () => {
     expect(requestAnimationFrame).toHaveBeenCalledTimes(2);
   });
 
+  it("sizes and redraws the overlay on switching back from a static heatmap", () => {
+    const ctx = { clearRect: vi.fn(), setTransform: vi.fn() };
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(standIn(ctx));
+    const size = { width: 40, height: 30 };
+    const { container, rerender } = render(<Harness canvasSize={size} />);
+    const canvas = container.querySelector("canvas");
+    expect(canvas.width).toBe(2);
+    callbacks.shift()();
+    expect(ctx.clearRect).toHaveBeenCalledWith(0, 0, 40, 30);
+    rerender(<Harness canvasSize={size} enabled={false} />);
+    rerender(<Harness canvasSize={size} />);
+    callbacks.shift()();
+    expect(ctx.clearRect).toHaveBeenCalledTimes(2);
+  });
+
   it("does not schedule while inactive and schedules once when activated", () => {
     const { rerender } = render(<Harness sourceVersion={1} enabled={false} />);
     expect(requestAnimationFrame).not.toHaveBeenCalled();
 
-    rerender(<Harness sourceVersion={2} enabled={false} canvasSizeRevision={1} />);
+    rerender(<Harness sourceVersion={2} enabled={false} canvasSize={{ width: 4, height: 3 }} />);
     expect(requestAnimationFrame).not.toHaveBeenCalled();
 
-    rerender(<Harness sourceVersion={2} enabled canvasSizeRevision={1} />);
+    rerender(<Harness sourceVersion={2} enabled canvasSize={{ width: 4, height: 3 }} />);
     expect(requestAnimationFrame).toHaveBeenCalledTimes(1);
   });
 });

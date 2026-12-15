@@ -1,4 +1,5 @@
 import { panelOrientation } from "../math/panelOrientation.js";
+import { applyCanvasBackingSize } from "./useCanvasBackingStore.js";
 import { usePanelFrames } from "./usePanelFrames.js";
 import { useEffect, useRef } from "react";
 import { SPECTROGRAM_DB_MIN } from "../config/scales.js";
@@ -236,7 +237,7 @@ export function useSpectrogramCanvas({
   dbFloor = SPECTROGRAM_DB_MIN,
   tiltDbPerOctave = 0,
   sourceVersion = 0,
-  canvasSizeRevision = 0,
+  canvasSize = null,
   enabled = true,
 }) {
   const frames = usePanelFrames();
@@ -305,11 +306,19 @@ export function useSpectrogramCanvas({
   ]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      // The other mode can overwrite the shared canvas with identical input data.
+      lastPaintRef.current.len = -1;
+      return;
+    }
 
     function draw() {
       const canvas = canvasRef.current;
       if (!canvas) return;
+      if (canvasSize) {
+        if (!canvasSize.width || !canvasSize.height) return;
+        applyCanvasBackingSize(canvas, canvasSize);
+      }
       const geometry = panelOrientation(orientation);
       const W = geometry.vertical ? canvas.height : canvas.width;
       const H = geometry.vertical ? canvas.width : canvas.height;
@@ -545,7 +554,7 @@ export function useSpectrogramCanvas({
     canvasRef,
     snapRef,
     sourceVersion,
-    canvasSizeRevision,
+    canvasSize,
     enabled,
     oldestMs,
     newestMs,

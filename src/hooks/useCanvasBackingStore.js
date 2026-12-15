@@ -50,8 +50,13 @@ function observeDevicePixels(observer, canvas) {
   }
 }
 
+export function applyCanvasBackingSize(canvas, { width, height }) {
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+}
+
 /**
- * Keeps a canvas backing store sized to the canvas's own box. The single implementation behind
+ * Measures a canvas's own box without clearing the bitmap. Shared by
  * every PLVS canvas; see "Screen-space sizes" in docs/architecture.md.
  *
  * Sizes come from ResizeObserver after the initial layout read. With trackClientSize,
@@ -62,29 +67,17 @@ function observeDevicePixels(observer, canvas) {
  * `maxDevicePixelRatio` caps both axes; `maxDevicePixelRatioX` / `Y` cap one axis (the Waveform caps
  * width for decimation cost and keeps height sharp).
  */
-export function useCanvasBackingStore(canvasRef, options = {}) {
-  const { onResize } = options;
-  useCanvasSizeObserver(canvasRef, {
-    ...options,
-    onResize: (size) => {
-      applyCanvasBackingSize(canvasRef.current, size);
-      onResize?.(size);
-    },
-  });
-}
-
-export function applyCanvasBackingSize(canvas, { width, height }) {
-  if (canvas.width !== width) canvas.width = width;
-  if (canvas.height !== height) canvas.height = height;
-}
-
-// Renderers that schedule their own paint can defer the destructive resize
-// until that paint. Measurement and DPR handling stay identical.
 export function useCanvasSizeObserver(canvasRef, options = {}) {
-  const { onResize, enabled = true, trackClientSize = false } = options;
+  const {
+    onResize,
+    enabled = true,
+    trackClientSize = false,
+    preserveSizeOnResume = false,
+  } = options;
   const maxDprX = options.maxDevicePixelRatioX ?? options.maxDevicePixelRatio;
   const maxDprY = options.maxDevicePixelRatioY ?? options.maxDevicePixelRatio;
   const onResizeRef = useRef(onResize);
+  const hasObservedBox = useRef(false);
 
   useLayoutEffect(() => {
     onResizeRef.current = onResize;
@@ -129,7 +122,6 @@ export function useCanvasSizeObserver(canvasRef, options = {}) {
       if (!rafId) rafId = requestAnimationFrame(apply);
     };
 
-    apply();
     const observer =
       typeof ResizeObserver === "function"
         ? new ResizeObserver((entries) => {
@@ -141,9 +133,13 @@ export function useCanvasSizeObserver(canvasRef, options = {}) {
               deviceWidth: device?.inlineSize,
               deviceHeight: device?.blockSize,
             };
+            hasObservedBox.current = box.cssWidth > 0 && box.cssHeight > 0;
             schedule();
           })
         : null;
+    // On resume, keep the last precise size until the new observer reports.
+    // A rounded client box can move the plot by a device pixel for one frame.
+    if (!preserveSizeOnResume || !observer || !hasObservedBox.current) apply();
     if (observer) observeDevicePixels(observer, canvas);
     // Device-pixel observers can miss changes confined to the CSS box.
     const clientObserver =
@@ -165,12 +161,19 @@ export function useCanvasSizeObserver(canvasRef, options = {}) {
       clientObserver?.disconnect();
       unwatchDpr();
     };
-  }, [canvasRef, enabled, maxDprX, maxDprY, trackClientSize]);
+  }, [canvasRef, enabled, maxDprX, maxDprY, trackClientSize, preserveSizeOnResume]);
 }
 
-/** `useCanvasBackingStore` for renderers that draw from React state. */
+// Changing either dimension erases the bitmap. Resize in the same commit as
+// the caller's drawing layout effect, even when ResizeObserver corrects a
+// rounded client box one frame after the window becomes visible.
 export function useCanvasBackingStoreSize(canvasRef, enabled = true) {
   const [size, setSize] = useState(EMPTY_BACKING_SIZE);
-  useCanvasBackingStore(canvasRef, { enabled, onResize: setSize });
+  useCanvasSizeObserver(canvasRef, { enabled, onResize: setSize, preserveSizeOnResume: true });
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    if (enabled && canvas && size.width > 0 && size.height > 0)
+      applyCanvasBackingSize(canvas, size);
+  }, [canvasRef, enabled, size]);
   return size;
 }
