@@ -1265,6 +1265,12 @@ mod tests {
         assert!(prefix
           .iter()
           .all(|row| row.sample_peak_max_by_channel[1] < -39.0));
+        assert!(last.sample_r_db > -2.0);
+        assert!(prefix.iter().all(|row| row.sample_r_db < -39.0));
+        for row in &rows {
+          assert_eq!(row.sample_peak_max_l, row.sample_peak_max_by_channel[0]);
+          assert_eq!(row.sample_peak_max_r, row.sample_peak_max_by_channel[1]);
+        }
         if frames < 4800 {
           assert!(!last.integrated.is_finite());
           assert!(!last.lufs_momentary.is_finite());

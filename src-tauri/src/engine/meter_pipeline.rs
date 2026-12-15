@@ -1270,6 +1270,15 @@ impl MeterPipeline {
         let (pending_loudness, pending_visual) = timeline.drain();
         let mut loudness_batch = Vec::new();
         for checkpoint in pending_loudness {
+          // Batch delivery can lag several checkpoints. Mono mirrors its first channel.
+          let peaks = &checkpoint.sample_peak_max_by_channel;
+          let sample_peak_max_l = peaks[0];
+          let sample_peak_max_r = peaks.get(1).copied().unwrap_or(sample_peak_max_l);
+          let local_peak = |channel: usize| {
+            let wave = &checkpoint.waveform;
+            let magnitude = wave.min[channel].abs().max(wave.max[channel].abs());
+            linear_peak_to_db(f64::from(magnitude))
+          };
           loudness_batch.push(MeterHistoryEntry {
             timestamp_ms: checkpoint.timestamp_ms,
             rms_db: checkpoint.rms_db,
@@ -1287,11 +1296,11 @@ impl MeterPipeline {
             true_peak_r: checkpoint.true_peak_r,
             true_peak_max_dbtp: checkpoint.true_peak_max,
             true_peak_max_by_channel: checkpoint.true_peak_max_by_channel,
+            sample_l_db: local_peak(0),
+            sample_r_db: local_peak(usize::from(peaks.len() > 1)),
             sample_peak_max_by_channel: checkpoint.sample_peak_max_by_channel,
-            sample_l_db: sl,
-            sample_r_db: sr,
-            sample_peak_max_l: self.sample_peak_max_l,
-            sample_peak_max_r: self.sample_peak_max_r,
+            sample_peak_max_l,
+            sample_peak_max_r,
             correlation: corr,
             side_to_mid_db,
             vectorscope_pair_x: pair_x,
