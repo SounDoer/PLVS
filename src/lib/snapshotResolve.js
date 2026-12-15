@@ -195,9 +195,14 @@ export function resolveSnapshot(view) {
   let displayAudio = missing
     ? { peakDb: [], rmsDb: [], correlation: -Infinity }
     : (snapAudio ?? liveAudio);
-  // A later point may be closer, but its engine totals include audio beyond
-  // the cursor. Copy only the cumulative columns from the previous checkpoint.
-  if (snapAudio && time.scalarTimestampMs > time.targetTimestampMs) {
+  // The nearest row may follow the cursor or precede an audio gap. In
+  // either case its cumulative values cannot be used directly.
+  if (
+    snapAudio &&
+    time.scalarTimestampMs != null &&
+    time.targetTimestampMs != null &&
+    time.scalarTimestampMs !== time.targetTimestampMs
+  ) {
     const prefix = atOrBeforeTimestampIndex(histSourceList, time.targetTimestampMs);
     // Consecutive audio checkpoints can be delivered more than one nominal
     // period apart. Extend the tolerance only across known continuous PCM.
@@ -209,15 +214,18 @@ export function resolveSnapshot(view) {
       (age <= 2 * period &&
         (view.waveformBlocks?.continuousBetween?.(previousMs, time.targetTimestampMs) ??
           age <= period));
-    const prior = prefix >= 0 && covered ? rowAt(audioList, prefix) : null;
-    displayAudio = { ...snapAudio };
-    for (const field of CUMULATIVE_FIELDS) {
-      if (field in snapAudio) displayAudio[field] = prior?.[field] ?? -Infinity;
-    }
-    if ("dialoguePercent" in snapAudio)
-      displayAudio.dialoguePercent = prior?.dialoguePercent ?? null;
-    for (const field of ["truePeakMaxByChannel", "samplePeakMaxByChannel"]) {
-      if (field in snapAudio) displayAudio[field] = prior?.[field] ?? [];
+    const prior =
+      prefix >= 0 && covered ? (prefix === snapIdx ? snapAudio : rowAt(audioList, prefix)) : null;
+    if (prior !== snapAudio) {
+      displayAudio = { ...snapAudio };
+      for (const field of CUMULATIVE_FIELDS) {
+        if (field in snapAudio) displayAudio[field] = prior?.[field] ?? -Infinity;
+      }
+      if ("dialoguePercent" in snapAudio)
+        displayAudio.dialoguePercent = prior?.dialoguePercent ?? null;
+      for (const field of ["truePeakMaxByChannel", "samplePeakMaxByChannel"]) {
+        if (field in snapAudio) displayAudio[field] = prior?.[field] ?? [];
+      }
     }
   }
   const snapCorrelation = rowAt(corrList, snapIdx);

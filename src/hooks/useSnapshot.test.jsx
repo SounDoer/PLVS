@@ -1317,15 +1317,23 @@ it.each([
       );
     blocks(1000, 4);
     blocks(startMs, 8);
-    const { result } = renderHook(() =>
-      useSnapshot({
-        selectedOffset: 0.01,
-        requestedTimestampMs: 1110,
-        sampleSec: 0.1,
-        intake,
-        audio: {},
-      })
+    const { result, rerender } = renderHook(
+      (requestedTimestampMs) =>
+        useSnapshot({
+          selectedOffset: 0.01,
+          requestedTimestampMs,
+          sampleSec: 0.1,
+          intake,
+          audio: {},
+        }),
+      { initialProps: 1110 }
     );
     expect(result.current.displayAudio.tpMax).toBe(expected);
+    for (let ms = 1000; ms <= 1120; ms++) {
+      rerender(ms);
+      expect(result.current.displayAudio.tpMax).toBe(
+        ms === 1120 ? -1 : ms <= 1040 ? -12 : expected
+      );
+    }
   }
 );
