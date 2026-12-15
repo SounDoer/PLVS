@@ -95,7 +95,7 @@ export function createDeviceLinkSender(connectionId, active) {
       await enqueue(message);
     }
   };
-  return (message) => {
+  const send = (message) => {
     if (!active()) return Promise.resolve();
     const layout = message.type === "config" || message.type === "state";
     // A still display may only send Measure and PanelData after both IPC attempts
@@ -116,13 +116,12 @@ export function createDeviceLinkSender(connectionId, active) {
     if (message.type === "panelRows" || message.polarEpoch != null) {
       slot = rows.get(message.panel);
       if (!slot) {
-        slot = { count: 0, retired: false };
+        slot = { count: 0 };
         rows.set(message.panel, slot);
       }
-      if (slot.retired || slot.count >= maxPendingRows) {
-        // Retire the waiting suffix. The bridge restarts this stream from
-        // its current visible window instead of advancing across the gap.
-        slot.retired = true;
+      if (slot.count >= maxPendingRows) {
+        // Never cancel an accepted prefix. A slow History acknowledgement
+        // could otherwise starve every replacement before it gets sent.
         return Promise.reject(new Error("Display row backlog exceeded"));
       }
       slot.count++;
@@ -141,7 +140,7 @@ export function createDeviceLinkSender(connectionId, active) {
         await enqueueLayout(pendingState);
         pendingState = undefined;
       }
-      if (!layout && active() && !slot?.retired) await enqueue(message);
+      if (!layout && active()) await enqueue(message);
     });
     tail = sent.catch(() => {});
     if (slot) {
@@ -157,6 +156,10 @@ export function createDeviceLinkSender(connectionId, active) {
     }
     return sent;
   };
+  // Each producer emits at most two messages. Leave its cursor untouched
+  // until both halves fit. Config still establishes the new row boundary.
+  send.hasRowCapacity = (panel) => (rows.get(panel)?.count ?? 0) <= maxPendingRows - 2;
+  return send;
 }
 
 /**

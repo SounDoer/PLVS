@@ -261,7 +261,7 @@ it.each([{ type: "panelRows" }, { type: "panelData", polarEpoch: 2 }])(
     await send({ ...frame, panel: 1, seq: 100 });
     expect(
       invoke.mock.calls.map(([, { message }]) => message.seq ?? message.panel ?? message.type)
-    ).toEqual(["config", 2, 100]);
+    ).toEqual(["config", 0, 1, 2, 3, 2, 100]);
   }
 );
 
@@ -273,3 +273,35 @@ it("does not send a late action result through a retired connection", async () =
   await send({ type: "actionResult", request: 12 });
   expect(invoke).not.toHaveBeenCalled();
 });
+
+it.each([{ type: "panelRows" }, { type: "panelData", polarEpoch: 5 }])(
+  "makes progress on $type behind successive slow History acknowledgements",
+  async (frame) => {
+    const send = createDeviceLinkSender(41, () => true);
+    const accepted = [];
+    let release;
+    invoke.mockReset().mockImplementation(async (_, { message }) => {
+      if (message.type === "history")
+        await new Promise((resolve) => {
+          release = resolve;
+        });
+      else accepted.push(message.seq);
+    });
+    for (let cycle = 0; cycle < 8; cycle++) {
+      const history = send({ type: "history" });
+      await Promise.resolve();
+      const pending = [];
+      for (let tick = 0; tick < 8; tick++) {
+        if (!send.hasRowCapacity(1)) continue;
+        for (const part of [0, 1])
+          pending.push(send({ ...frame, panel: 1, seq: cycle * 100 + tick * 2 + part }));
+      }
+      expect(pending).toHaveLength(4);
+      expect(send.hasRowCapacity(1)).toBe(false);
+      release();
+      await Promise.all([history, ...pending]);
+      expect(accepted.slice(-4)).toEqual([0, 1, 2, 3].map((i) => cycle * 100 + i));
+      expect(send.hasRowCapacity(1)).toBe(true);
+    }
+  }
+);

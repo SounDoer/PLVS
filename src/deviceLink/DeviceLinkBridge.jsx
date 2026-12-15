@@ -765,7 +765,7 @@ export function DeviceLinkBridge() {
         continue;
       }
       if (moduleId === "waveform" || moduleId === "spectrogram") {
-        if (!rowsSent)
+        if (!rowsSent && senderRef.current?.hasRowCapacity(id))
           for (const message of buildRows({ id, panelId, moduleId }, now)) send(message);
         continue;
       }
@@ -781,6 +781,7 @@ export function DeviceLinkBridge() {
           polarStatesRef.current.drop(id);
           continue;
         }
+        if (mode === "polarSample" && !senderRef.current?.hasRowCapacity(id)) continue;
         const messages = buildDeviceVectorscopeFrames({
           generation: now.generation,
           panel: id,
