@@ -298,3 +298,49 @@ it("updates the session Hold when a reset reuses the same peak frame across view
   split.rerender({ ...live, samplePeaks: [] });
   expect(split.result.current.levels[0].line).toBe(-Infinity);
 });
+
+it.each([60, 90, 120, 144, 165, 240])(
+  "keeps meter release and Hold tied to elapsed time at %i Hz",
+  (hz) => {
+    let now = 0;
+    const frames = new Set();
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    const request = vi.spyOn(window, "requestAnimationFrame").mockImplementation((fn) => {
+      frames.add(fn);
+      return 1;
+    });
+    const cancel = vi
+      .spyOn(window, "cancelAnimationFrame")
+      .mockImplementation(() => frames.clear());
+    try {
+      const live = { ...base, values: [-3], min: -72 };
+      const meter = renderHook(usePeakEnvelope, { initialProps: live });
+      const quiet = { ...live, values: [-66] };
+      meter.rerender(quiet);
+      for (let tick = 1; tick <= hz; tick++) {
+        now = (tick * 1000) / hz;
+        expect(frames.size).toBe(1);
+        const [draw] = frames;
+        frames.clear();
+        act(() => draw(now));
+        const { bar, held } = meter.result.current.levels[0];
+        expect(bar).toBeCloseTo(-3 - (24 * now) / 1000, 8);
+        expect(held).toBe(tick === hz ? undefined : -3);
+      }
+      // Skip a quarter second of display callbacks. The next paint catches up once.
+      now = 1250;
+      const [draw] = frames;
+      frames.clear();
+      act(() => draw(now));
+      expect(meter.result.current.levels[0].bar).toBeCloseTo(-33, 8);
+      expect(meter.result.current.levels[0].line).toBeLessThan(-3);
+      meter.rerender({ ...quiet, visible: false });
+      expect(frames.size).toBe(0);
+      meter.unmount();
+    } finally {
+      cancel.mockRestore();
+      request.mockRestore();
+      clock.mockRestore();
+    }
+  }
+);

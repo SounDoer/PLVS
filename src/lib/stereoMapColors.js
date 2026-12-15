@@ -111,11 +111,11 @@ export function withAlpha(rgbCss, alpha) {
  */
 function mixColors(pctOfA, colorA, colorB) {
   const t = clamp01(pctOfA / 100);
-  return rgbToCss({
+  return {
     r: Math.round(colorA.r * t + colorB.r * (1 - t)),
     g: Math.round(colorA.g * t + colorB.g * (1 - t)),
     b: Math.round(colorA.b * t + colorB.b * (1 - t)),
-  });
+  };
 }
 
 /**
@@ -141,7 +141,7 @@ function threeStopSignalColor(t, warn, bad, good) {
 /**
  * @param {number} value
  */
-export function segmentColor(mode, value, range, colors, colorBlendPercent = 100) {
+function segmentRgb(mode, value, range, colors, colorBlendPercent) {
   switch (mode) {
     case STEREO_MAP_MODES.POSITION:
       return channelBlendColor(
@@ -162,10 +162,23 @@ export function segmentColor(mode, value, range, colors, colorBlendPercent = 100
       // Side-dominant (positive) reuses Spectrum's Mid/Side "secondary" token, Mid-dominant
       // (negative) reuses "primary" — the same pairing Spectrum's M/S view uses. Side is not
       // tinted as dangerous; it is simply the other side of the same pair of colors as Mid.
-      return value >= 0 ? colors.secondaryCss : colors.primaryCss;
+      return value >= 0 ? colors.secondary : colors.primary;
     default:
-      return colors.primaryCss;
+      return colors.primary;
   }
+}
+
+export function segmentColor(mode, value, range, colors, colorBlendPercent = 100) {
+  if (mode === STEREO_MAP_MODES.MS_RATIO_DB)
+    return value >= 0 ? colors.secondaryCss : colors.primaryCss;
+  return rgbToCss(segmentRgb(mode, value, range, colors, colorBlendPercent));
+}
+
+// A gradient needs one stop per band. Format RGBA directly so the canvas
+// never has to build and then parse an intermediate RGB string per stop.
+export function gradientStopColor(mode, value, range, colors, colorBlendPercent, alpha) {
+  const { r, g, b } = segmentRgb(mode, value, range, colors, colorBlendPercent);
+  return `rgba(${r}, ${g}, ${b}, ${clamp01(alpha)})`;
 }
 
 /**

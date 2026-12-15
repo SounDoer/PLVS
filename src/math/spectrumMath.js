@@ -29,7 +29,7 @@ const FLOOR_POINT_SUFFIX = ` ${FLOOR_Y}`;
 const X_STRING_CACHE_LIMIT = 8;
 const xStringCache = new Map();
 
-function spectrumXStrings(centers, range) {
+function spectrumGridStrings(centers, range) {
   const count = centers.length;
   const key = `${count}:${centers[0]}:${centers[count - 1]}:${range.minHz}:${range.maxHz}`;
   const cached = xStringCache.get(key);
@@ -39,8 +39,11 @@ function spectrumXStrings(centers, range) {
     xs[i] = (rangedFreqToXFrac(centers[i], range.minHz, range.maxHz) * SPECTRUM_VIEW_W).toFixed(2);
   }
   if (xStringCache.size >= X_STRING_CACHE_LIMIT) xStringCache.clear();
-  xStringCache.set(key, xs);
-  return xs;
+  // A narrow signal can leave most points pinned to the baseline. Keep their exact SVG
+  // coordinates in the same bounded cache as x, independent of the selected dB range.
+  const grid = { xs, floorPoints: xs.map((x) => x + FLOOR_POINT_SUFFIX) };
+  xStringCache.set(key, grid);
+  return grid;
 }
 
 export function buildSpectrumSvgFromBandsAndDb(centers, db, range = {}) {
@@ -82,6 +85,17 @@ function buildSpectrumHitEdge(xs, points, path) {
   return runs.join(" ");
 }
 
+// The SVG grid has only 26,001 possible ordinates at two decimal places.
+// Cache on demand. At a half step the multiplication can round a value
+// from just below the tie up to it, so let toFixed resolve those cases.
+const yStrings = new Array(SPEC_VIEW_H * 100 + 1);
+function spectrumYString(y) {
+  const scaled = y * 100;
+  const index = Math.round(scaled);
+  if (index - scaled === 0.5 || !(y >= 0 && y <= SPEC_VIEW_H)) return y.toFixed(2);
+  return (yStrings[index] ??= y.toFixed(2));
+}
+
 export function buildSpectrumContour(centers, db, range = {}, { includeHitEdge = false } = {}) {
   if (!centers.length || centers.length !== db?.length) return null;
   // Silence arrives as the bank's numerical floor (about -187 dB); drawn, it would clamp into a
@@ -89,16 +103,17 @@ export function buildSpectrumContour(centers, db, range = {}, { includeHitEdge =
   // not drawn at all.
   const floorDb = spectrumFloorDb(range);
   if (!db.some((value) => value >= floorDb)) return null;
-  const xs = spectrumXStrings(centers, range);
+  const { xs, floorPoints } = spectrumGridStrings(centers, range);
   const projectY = spectrumDbToYProjector(range);
   const pts = new Array(centers.length);
   let hasArea = false;
   let previousY = FLOOR_Y;
   for (let i = 0; i < centers.length; i += 1) {
-    const y = projectY(db[i]).toFixed(2);
+    const onFloor = db[i] <= floorDb;
+    const y = onFloor ? FLOOR_Y : spectrumYString(projectY(db[i]));
     // Clamping and rounding can collapse a segment to a single x coordinate or to the floor.
     hasArea ||= i > 0 && xs[i] !== xs[i - 1] && (y !== FLOOR_Y || previousY !== FLOOR_Y);
-    pts[i] = `${xs[i]} ${y}`;
+    pts[i] = onFloor ? floorPoints[i] : `${xs[i]} ${y}`;
     previousY = y;
   }
   if (!hasArea) {

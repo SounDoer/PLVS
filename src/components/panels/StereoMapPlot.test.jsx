@@ -317,6 +317,30 @@ describe("StereoMapPlot", () => {
     expect(ctx.fill).toHaveBeenCalledTimes(2);
   });
 
+  it("emits descending Position blend boundaries in left-to-right order", () => {
+    const ctx = contextStub();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
+    render(
+      <StereoMapPlot
+        mode={STEREO_MAP_MODES.POSITION}
+        bandCentersHz={[100, 10000]}
+        points={[
+          { value: 1, opacity: 1, state: "ok" },
+          { value: -1, opacity: 1, state: "ok" },
+        ]}
+        range={RANGE}
+        themeColors={TEST_CHANNEL_COLORS}
+        colorBlendPercent={50}
+      />
+    );
+    expect(ctx.gradients.at(-1).stops).toEqual([
+      { offset: 0, color: "rgba(255, 0, 0, 1)" },
+      { offset: expect.closeTo(0.25), color: "rgba(255, 0, 0, 1)" },
+      { offset: expect.closeTo(0.75), color: "rgba(0, 0, 255, 1)" },
+      { offset: 1, color: "rgba(0, 0, 255, 1)" },
+    ]);
+  });
+
   it("keeps the zero-width hard split when a Position band lands exactly on center", () => {
     const ctx = contextStub();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));

@@ -5,6 +5,7 @@ import {
   withAlpha,
   rgbToCss,
   segmentColor,
+  gradientStopColor,
   resolveColors,
 } from "../../lib/stereoMapColors.js";
 import { useLayoutEffect, useRef } from "react";
@@ -152,9 +153,13 @@ function drawGradientRun(
       const t = clamp01((point.x * scaleX - x0) / span);
       gradient.addColorStop(
         t,
-        withAlpha(segmentColor(mode, point.value, range, colors, colorBlendPercent), point.opacity)
+        gradientStopColor(mode, point.value, range, colors, colorBlendPercent, point.opacity)
       );
     };
+    const blendWidth = clamp01(colorBlendPercent / 100);
+    const rising = [-blendWidth, blendWidth];
+    const falling = [blendWidth, -blendWidth];
+    const split = [0];
     addPointStop(run[0]);
     for (let index = 1; index < run.length; index += 1) {
       const previous = run[index - 1];
@@ -163,22 +168,19 @@ function drawGradientRun(
         const previousPosition = normalizedChannelPosition(previous.value, range);
         const position = normalizedChannelPosition(point.value, range);
         const positionSpan = position - previousPosition;
-        const blendWidth = clamp01(colorBlendPercent / 100);
         if (positionSpan !== 0) {
           const hardSplitCrossed =
             blendWidth === 0 &&
             ((previousPosition < 0 && position >= 0) || (previousPosition >= 0 && position < 0));
-          const boundaries = hardSplitCrossed ? [0] : [-blendWidth, blendWidth];
-          const crossedBoundaries = boundaries
-            .filter((boundary) => {
-              if (hardSplitCrossed) return true;
-              return (
-                boundary > Math.min(previousPosition, position) &&
-                boundary < Math.max(previousPosition, position)
-              );
-            })
-            .sort((a, b) => (positionSpan > 0 ? a - b : b - a));
-          for (const boundary of crossedBoundaries) {
+          // Emit stops in x order without allocating and sorting an array per band.
+          const boundaries = hardSplitCrossed ? split : positionSpan > 0 ? rising : falling;
+          for (const boundary of boundaries) {
+            if (
+              !hardSplitCrossed &&
+              (boundary <= Math.min(previousPosition, position) ||
+                boundary >= Math.max(previousPosition, position))
+            )
+              continue;
             const fraction = (boundary - previousPosition) / positionSpan;
             const boundaryX = previous.x + (point.x - previous.x) * fraction;
             const boundaryOffset = clamp01((boundaryX * scaleX - x0) / span);

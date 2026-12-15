@@ -13,6 +13,7 @@ import { pathToFileURL } from "node:url";
 import { buildSpectrumDataSnapshot } from "../src/lib/FrameIntake.js";
 import {
   applySpectrumTilt,
+  buildSpectrumContour,
   buildSpectrumSvgFromBandsAndDb,
   findSpectrumPeakCandidates,
   spectrumTiltOffsets,
@@ -72,6 +73,9 @@ export function runBenchmark(log = console.log) {
   const centers = makeGrid();
   const tilt = spectrumTiltOffsets(centers, 3);
   const rows = [makeRow(centers, 0), makeRow(centers, 1)];
+  // Vary the dense input so repeated coordinates do not dominate the cache measurement.
+  const movingRows = Array.from({ length: FRAMES }, (_, i) => makeRow(centers, i * 0.013));
+  const narrow = centers.map((hz) => -24 - 480 * Math.abs(Math.log2(hz / 1000)));
   const data = buildSpectrumDataSnapshot({
     spectrumBandCentersHz: centers,
     spectrumSmoothDb: rows[0],
@@ -80,7 +84,9 @@ export function runBenchmark(log = console.log) {
   let hold = null;
   for (let i = 0; i < 10; i += 1) hold = accumulateSpectrumMaxHold(hold, data.dbList);
 
-  log(`Spectrum render cost — ${BANDS} bands, ${FRAMES} frames, ${FRAME_BUDGET_MS} ms frame budget`);
+  log(
+    `Spectrum render cost — ${BANDS} bands, ${FRAMES} frames, ${FRAME_BUDGET_MS} ms frame budget`
+  );
   log("");
   log("Per frame, one stage at a time:");
   const stages = [
@@ -94,6 +100,13 @@ export function runBenchmark(log = console.log) {
     ),
     bench("unwrap band centers", FRAMES, () => data.bands.map((band) => band.fCenter)),
     bench("one path", FRAMES, () => buildSpectrumSvgFromBandsAndDb(centers, data.dbList, RANGE)),
+    bench("moving dense path", FRAMES, (i) =>
+      buildSpectrumSvgFromBandsAndDb(centers, movingRows[i], RANGE)
+    ),
+    bench("narrow tone", FRAMES, () => buildSpectrumSvgFromBandsAndDb(centers, narrow, RANGE)),
+    bench("narrow tone with hit edge", FRAMES, () =>
+      buildSpectrumContour(centers, narrow, RANGE, { includeHitEdge: true })
+    ),
     bench("Max hold fold", FRAMES, () => accumulateSpectrumMaxHold(hold, data.dbList)),
     bench("peak label candidates", FRAMES, () =>
       findSpectrumPeakCandidates(data.bands, data.dbList, {
@@ -116,14 +129,14 @@ export function runBenchmark(log = console.log) {
     );
   }
 
-  const onePath = stages.find((stage) => stage.label === "one path").perFrame;
+  const onePath = stages.find((stage) => stage.label === "moving dense path").perFrame;
   log("");
-  log("A frame of one panel, by what it draws:");
+  log("Estimated dense path cost per panel, excluding optional hit edges:");
   for (const [label, paths] of [
     ["combined, Max off", 1],
-    ["combined, Max on", 3],
+    ["combined, Max on", 2],
     ["lr/ms, Max off", 2],
-    ["lr/ms, Max on", 6],
+    ["lr/ms, Max on", 4],
   ]) {
     const total = onePath * paths;
     log(
@@ -134,7 +147,9 @@ export function runBenchmark(log = console.log) {
 
   log("");
   log(`Path string: ${buildSpectrumSvgFromBandsAndDb(centers, data.dbList, RANGE).length} chars`);
-  log(`  strided to ${PANEL_CSS_WIDTH} px: ${pathStrided(centers, data.dbList, Math.ceil(BANDS / PANEL_CSS_WIDTH)).length} chars`);
+  log(
+    `  strided to ${PANEL_CSS_WIDTH} px: ${pathStrided(centers, data.dbList, Math.ceil(BANDS / PANEL_CSS_WIDTH)).length} chars`
+  );
   return stages;
 }
 

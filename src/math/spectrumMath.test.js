@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { spectrumDbToYViewBox } from "../config/scales.js";
 import {
   applySpectrumTilt,
   buildSpectrumContour,
@@ -77,6 +78,43 @@ describe("buildSpectrumSvgFromBandsAndDb", () => {
     expect(buildSpectrumSvgFromBandsAndDb([100, 1000], [-187.2, -60], range)).toMatch(/^M /);
     expect(buildSpectrumSvgFromBandsAndDb([100, 1000], [-96, -96], range)).toMatch(/^M /);
   });
+});
+
+it("keeps native rounding at half-cent boundaries regardless of cache order", () => {
+  const range = { minHz: 20, maxHz: 20000, yMinDb: -260, yMaxDb: 0 };
+  const values = Array.from({ length: 260 }, (_, i) => -(i + 0.005));
+  const centers = values.map((_, i) => 20 * 1000 ** (i / (values.length - 1)));
+  for (const shift of [0.001, 0, -0.001, 0]) {
+    const row = values.map((value) => value + shift);
+    const path = buildSpectrumSvgFromBandsAndDb(centers, row, range);
+    expect(
+      path
+        .slice(2)
+        .split(" L ")
+        .map((point) => point.split(" ")[1])
+    ).toEqual(row.map((db) => spectrumDbToYViewBox(db, range).toFixed(2)));
+  }
+});
+
+it("reuses only baseline coordinates when the signal and display floor change", () => {
+  const centers = [100, 1000, 10000];
+  const range = { minHz: 100, maxHz: 10000, yMinDb: -96, yMaxDb: -12 };
+  const row = new Float32Array([-120, -54, -96]);
+  expect(buildSpectrumContour(centers, row, range)?.path).toBe(
+    "M 0.00 260.00 L 500.00 130.00 L 1000.00 260.00"
+  );
+
+  row.set([-54, -120, -33]);
+  const contour = buildSpectrumContour(
+    centers,
+    row,
+    { ...range, yMinDb: -54 },
+    {
+      includeHitEdge: true,
+    }
+  );
+  expect(contour?.path).toBe("M 0.00 260.00 L 500.00 260.00 L 1000.00 130.00");
+  expect(contour?.hitEdge).toBe("M 500.00 260.00 L 1000.00 130.00");
 });
 
 it("keeps separate Max Hold hit paths on either side of a blank stretch at the floor", () => {
