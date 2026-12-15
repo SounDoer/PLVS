@@ -1,3 +1,4 @@
+import { chartTimestampMs } from "../lib/snapshotResolve.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { UI_PREFERENCES } from "../uiPreferences.js";
 import {
@@ -159,7 +160,7 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
   const selectMediaSnapshot = (fraction) => {
     const start = fileTimeRange.startSec * 1000;
     const end = fileTimeRange.endSec * 1000;
-    const timeMs = start + fraction * (end - start);
+    const timeMs = chartTimestampMs(start, end, fraction);
     const latest =
       latestHistoryTimestampMs(fileHistory) ?? (fileHistory.length - 1) * HIST_SAMPLE_SEC * 1000;
     historyData.selectSnapshot(Math.max(0, (latest - timeMs) / 1000));
@@ -186,7 +187,7 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
     const firstMs = waveformTime
       ? waveformBlocks.firstMs
       : historyTimestampAt(historyData.histSourceList, 0);
-    const timestampMs = Math.max(firstMs, startMs + fraction * (endMs - startMs));
+    const timestampMs = Math.max(firstMs, chartTimestampMs(startMs, endMs, fraction));
     const offset = Math.max(0, ((latestScalarMs ?? edgeMs) - timestampMs) / 1000);
     if (fileHistory) historyData.selectSnapshot(offset);
     else historyData.selectSnapshot(offset, { timestampMs, edgeMs });

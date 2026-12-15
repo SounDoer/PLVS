@@ -15,11 +15,19 @@ const CUMULATIVE_FIELDS = [
   "samplePeakMaxR",
 ];
 
-// Arithmetic on a fractional chart position or a seconds offset can land
-// one representable step either side of an integer millisecond.
-function normalizeMs(ms) {
+// Cancellation can leave a small result with the rounding error of a much
+// larger operand. Bound it using the input scale, never a fixed time step.
+function normalizeMs(ms, scale = Math.abs(ms)) {
   const integer = Math.round(ms);
-  return Math.abs(ms - integer) <= Number.EPSILON * Math.abs(ms) ? integer : ms;
+  return Math.abs(ms - integer) <= 4 * Number.EPSILON * scale ? integer : ms;
+}
+
+export function chartTimestampMs(startMs, endMs, fraction) {
+  const span = endMs - startMs;
+  return normalizeMs(
+    startMs + fraction * span,
+    Math.max(Math.abs(startMs), Math.abs(endMs), Math.abs(span))
+  );
 }
 
 function lengthOf(entries) {
@@ -96,7 +104,10 @@ export function resolveSnapshotTime({
   const offsetMs = normalizeMs(selectedOffset * 1000);
   const offsetTarget =
     Number.isFinite(latest) && Number.isFinite(first)
-      ? Math.max(fileVisualCheckpoints ? 0 : first, latest - offsetMs)
+      ? Math.max(
+          fileVisualCheckpoints ? 0 : first,
+          normalizeMs(latest - offsetMs, Math.max(Math.abs(latest), Math.abs(offsetMs)))
+        )
       : null;
   const targetTimestampMs =
     !fileVisualCheckpoints && Number.isFinite(requestedTimestampMs)

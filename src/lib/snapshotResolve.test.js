@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   atOrBeforeTimestampIndex,
+  chartTimestampMs,
   nearestTimestampIndex,
   resolveSnapshotTime,
   resolveSnapshot,
@@ -450,4 +451,13 @@ it("includes an exact plotted millisecond despite pointer arithmetic noise", () 
     );
   expect(at((172 / 1000) * 5000).displayAudio.tpMax).toBe(-2);
   expect(at(859.9999999).displayAudio.tpMax).toBe(-20);
+});
+
+it("preserves integer checkpoints across cancellation in a partially filled viewport", () => {
+  for (const start of [-3880, 0, 14395000]) {
+    for (let x = 0; x <= 1000; x++)
+      expect(chartTimestampMs(start, start + 5000, x / 1000)).toBe(start + 5 * x);
+  }
+  expect(chartTimestampMs(-3880, 1120, 0.81599999998)).toBeLessThan(200);
+  expect(chartTimestampMs(-3880, 1120, 0.816)).toBe(200);
 });
