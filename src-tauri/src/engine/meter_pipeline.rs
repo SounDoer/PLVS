@@ -1002,30 +1002,39 @@ impl MeterPipeline {
     let Some(timeline) = self.file_timeline.as_mut() else {
       return;
     };
-    let final_loudness_timestamp = timeline.final_loudness_checkpoint_due();
-
-    if let (Some(timestamp_ms), Some(lb)) = (final_loudness_timestamp, self.last_loudness.as_ref())
-    {
-      timeline.queue_loudness(PendingFileLoudnessCheckpoint {
-        momentary: lb.momentary,
-        short_term: lb.short_term,
-        integrated: lb.integrated,
-        lra: lb.lra,
-        m_max: self.m_max,
-        st_max: self.st_max,
-        true_peak_l: lb.true_peak_l,
-        true_peak_r: lb.true_peak_r,
-        true_peak_max: self.tp_max_db,
-        true_peak_max_by_channel: self.loudness.true_peak_max_by_channel(self.channels),
-        sample_peak_max_by_channel: self.loudness.sample_peak_max_by_channel(self.channels),
-        dialogue_integrated: lb.dialogue_integrated,
-        dialogue_lra: lb.dialogue_lra,
-        dialogue_percent: lb.dialogue_percent,
-        timestamp_ms,
-        rms_db: self.rms_window.db_per_channel(),
-        waveform: self.waveform.take_history(),
-      });
+    if let Some(timestamp_ms) = timeline.final_loudness_checkpoint_due() {
+      self.queue_file_meter_row(timestamp_ms);
     }
+  }
+
+  fn queue_file_meter_row(&mut self, timestamp_ms: u64) {
+    // Even a file shorter than one loudness block has measured peaks and a waveform.
+    let lb = self.last_loudness.as_ref();
+    let unavailable = f64::NEG_INFINITY;
+    let checkpoint = PendingFileLoudnessCheckpoint {
+      momentary: lb.map_or(unavailable, |l| l.momentary),
+      short_term: lb.map_or(unavailable, |l| l.short_term),
+      integrated: lb.map_or(unavailable, |l| l.integrated),
+      lra: lb.map_or(0.0, |l| l.lra),
+      m_max: self.m_max,
+      st_max: self.st_max,
+      true_peak_l: lb.map_or(unavailable, |l| l.true_peak_l),
+      true_peak_r: lb.map_or(unavailable, |l| l.true_peak_r),
+      true_peak_max: self.tp_max_db.max(self.loudness.true_peak_max()),
+      true_peak_max_by_channel: self.loudness.true_peak_max_by_channel(self.channels),
+      sample_peak_max_by_channel: self.loudness.sample_peak_max_by_channel(self.channels),
+      dialogue_integrated: lb.map_or(unavailable, |l| l.dialogue_integrated),
+      dialogue_lra: lb.map_or(unavailable, |l| l.dialogue_lra),
+      dialogue_percent: lb.map_or(unavailable, |l| l.dialogue_percent),
+      timestamp_ms,
+      rms_db: self.rms_window.db_per_channel(),
+      waveform: self.waveform.take_history(),
+    };
+    self
+      .file_timeline
+      .as_mut()
+      .expect("file timeline")
+      .queue_loudness(checkpoint);
   }
 
   #[allow(clippy::too_many_arguments)]
@@ -1382,32 +1391,10 @@ impl MeterPipeline {
       if !checkpoint_due {
         return;
       }
-      // The channel holds already include the part of this chunk beyond the last loudness block.
-      let true_peak_max = self.tp_max_db.max(self.loudness.true_peak_max());
-      let checkpoint = PendingFileLoudnessCheckpoint {
-        momentary: lb.momentary,
-        short_term: lb.short_term,
-        integrated: lb.integrated,
-        lra: lb.lra,
-        m_max: self.m_max,
-        st_max: self.st_max,
-        true_peak_l: lb.true_peak_l,
-        true_peak_r: lb.true_peak_r,
-        true_peak_max,
-        true_peak_max_by_channel: self.loudness.true_peak_max_by_channel(self.channels),
-        sample_peak_max_by_channel: self.loudness.sample_peak_max_by_channel(self.channels),
-        dialogue_integrated: lb.dialogue_integrated,
-        dialogue_lra: lb.dialogue_lra,
-        dialogue_percent: lb.dialogue_percent,
-        timestamp_ms: ts,
-        rms_db: self.rms_window.db_per_channel(),
-        waveform: self.waveform.take_history(),
-      };
-      self
-        .file_timeline
-        .as_mut()
-        .expect("file timeline")
-        .queue_loudness(checkpoint);
+      // The final chunk can include a sub-millisecond tail after the block boundary.
+      let (momentary, short_term) = self.loudness.partial_block_max();
+      self.fold_loudness_max(momentary, short_term);
+      self.queue_file_meter_row(ts);
       return;
     }
     // Live: every loudness block is exactly 100 ms of audio, so each one is a history row. Do not

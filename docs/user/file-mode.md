@@ -152,6 +152,8 @@ Analysis stays read-only and local to the current session. File history covers t
 does not use the Live **History Length** setting. Long files use fewer display checkpoints while
 remaining navigable from beginning to end. At the end of the file, cumulative peak and
 loudness maxima include the final fraction of a second. Earlier selections exclude later peaks.
+For files shorter than 100 ms, the end checkpoint shows measured peaks even when there
+is too little audio for a loudness reading.
 
 Spectrum, Vectorscope, and Stereo Map use the nearest visual checkpoint. A view shows no data when
 that checkpoint has no analysis for its current settings.

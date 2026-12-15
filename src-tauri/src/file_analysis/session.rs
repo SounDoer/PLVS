@@ -110,6 +110,10 @@ impl FilePcmHistoryChunker {
     self.push_chunk(pipeline, &chunk, config, on_frame)
   }
 
+  fn media_time_ms(&self, frames: u64) -> u64 {
+    ((frames as f64 / self.sample_rate as f64) * 1000.0).round() as u64
+  }
+
   fn drain_ready_chunks(
     &mut self,
     pipeline: &mut MeterPipeline,
@@ -119,6 +123,14 @@ impl FilePcmHistoryChunker {
     let mut consumed = 0_usize;
     while self.pending.len().saturating_sub(consumed) >= self.chunk_samples {
       let end = consumed + self.chunk_samples;
+      // Wait until a later millisecond is known before publishing a boundary.
+      // At EOF, flush folds a tied tail into this chunk, even across decoder reads.
+      let boundary = self.decoded_frames + (self.chunk_samples / self.channels) as u64;
+      let available =
+        self.decoded_frames + ((self.pending.len() - consumed) / self.channels) as u64;
+      if self.media_time_ms(boundary) == self.media_time_ms(available) {
+        break;
+      }
       let chunk = self.pending[consumed..end].to_vec();
       self.push_chunk(pipeline, &chunk, config, on_frame)?;
       consumed = end;
@@ -137,8 +149,7 @@ impl FilePcmHistoryChunker {
     on_frame: &mut impl FnMut(AudioFramePayload) -> Result<(), String>,
   ) -> Result<(), String> {
     self.decoded_frames += (chunk.len() / self.channels) as u64;
-    let media_time_ms =
-      ((self.decoded_frames as f64 / self.sample_rate as f64) * 1000.0).round() as u64;
+    let media_time_ms = self.media_time_ms(self.decoded_frames);
     if let Some(frame) = pipeline.push_pcm_f32_with_requests_at_media_time(
       chunk,
       &config.requests,
@@ -1211,6 +1222,55 @@ mod tests {
       big.2, small.2,
       "visual history row count must not depend on source chunk size"
     );
+  }
+
+  #[test]
+  fn file_pcm_chunker_preserves_terminal_peaks_at_rounded_boundaries() {
+    for (frames, expected) in [
+      (2400, vec![50]),
+      (4801, vec![100]),
+      (4823, vec![100]),
+      (4850, vec![100, 101]),
+      (9601, vec![100, 200]),
+    ] {
+      for read in [9600, 777, 32768] {
+        let mut pcm = vec![0.01; frames * 2];
+        pcm[frames * 2 - 1] = 0.875;
+        let mut pipeline = MeterPipeline::new_for_file(48_000, 2);
+        let mut chunker = FilePcmHistoryChunker::new(48_000, 2);
+        let config = default_config();
+        let mut rows = Vec::new();
+        let mut collect = |frame: AudioFramePayload| {
+          rows.extend(frame.loudness_hist_batch);
+          Ok(())
+        };
+        for samples in pcm.chunks(read) {
+          chunker
+            .push_pcm(&mut pipeline, samples, &config, &mut collect)
+            .unwrap();
+        }
+        chunker.flush(&mut pipeline, &config, &mut collect).unwrap();
+        if let Some(frame) = pipeline.flush_file_batch(&config.requests) {
+          collect(frame).unwrap();
+        }
+        assert!(pipeline.flush_file_batch(&config.requests).is_none());
+        assert_eq!(chunker.decoded_frames(), frames as u64);
+        assert_eq!(
+          rows.iter().map(|row| row.timestamp_ms).collect::<Vec<_>>(),
+          expected
+        );
+        let (last, prefix) = rows.split_last().unwrap();
+        assert!(last.sample_peak_max_by_channel[1] > -2.0, "{frames} frames");
+        assert!(last.sample_peak_max_by_channel[0] < -39.0);
+        assert!(prefix
+          .iter()
+          .all(|row| row.sample_peak_max_by_channel[1] < -39.0));
+        if frames < 4800 {
+          assert!(!last.integrated.is_finite());
+          assert!(!last.lufs_momentary.is_finite());
+        }
+      }
+    }
   }
 
   #[test]
