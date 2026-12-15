@@ -18,6 +18,7 @@
  * costs another panel a frame: the live end shows at once and keeps moving, and the past fills in
  * leftward as fast as the link allows.
  */
+import { nextPanelRowEpoch } from "./panelRowEpoch.js";
 import { spectrumRequestKeyFromControls } from "../analysis/analysisRequests.js";
 import { SPECTROGRAM_DB_MAX, SPECTROGRAM_DB_MIN } from "../config/scales.js";
 import { VISUAL_HIST_SAMPLE_SEC } from "../hooks/useLoudnessHistory.js";
@@ -99,9 +100,6 @@ function spectrogramFrequencyRange(controls, frequencyViewport) {
   };
 }
 
-// Never repeated, so that a display cannot take a new connection's epoch for one it still shows.
-let nextEpoch = Math.floor(Date.now() / 1000) % 0x3fffffff;
-
 /**
  * Each Spectrogram panel's stream: its epoch, the identity of what its rows encode, the last row
  * sent and the palette last sent.
@@ -126,7 +124,7 @@ export function createSpectrogramStreams() {
       if (previous && previous.identity === identity) return previous;
       const fresh = {
         identity,
-        epoch: nextEpoch++,
+        epoch: nextPanelRowEpoch(),
         sentUntil: -1,
         palette: null,
         lookup: null,

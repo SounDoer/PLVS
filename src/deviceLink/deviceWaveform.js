@@ -17,6 +17,7 @@
  * height, from the panel's own functions. Those come from the 40 ms visual history, whose rows
  * arrive apart from the meter history's, so the newest buckets are sent again for a few rows.
  */
+import { nextPanelRowEpoch } from "./panelRowEpoch.js";
 import { HIST_SAMPLE_SEC, VISUAL_HIST_SAMPLE_SEC } from "../hooks/useLoudnessHistory.js";
 import { rowAt } from "../lib/historyRow.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
@@ -73,9 +74,6 @@ export function waveformDeviceControls(
   };
 }
 
-// Never repeated, so that a display cannot take a new connection's epoch for one it still shows.
-let nextEpoch = Math.floor(Date.now() / 1000) % 0x3fffffff;
-
 /** Each Waveform panel's stream: its epoch and the oldest bucket that may still change. */
 export function createWaveformStreams() {
   const streams = new Map();
@@ -101,7 +99,7 @@ export function createWaveformStreams() {
         identity,
         waveformBlocks,
         originMs: waveformBlocks ? Math.floor(waveformBlocks.firstMs / bucketMs) * bucketMs : 0,
-        epoch: nextEpoch++,
+        epoch: nextPanelRowEpoch(),
         openBucket: -1,
         rows: -1,
         newest: NaN,
