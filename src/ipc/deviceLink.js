@@ -70,14 +70,25 @@ export function stopDeviceLink() {
   return invoke("device_link_stop");
 }
 
+// device_link_send resolves once Rust has enqueued the command. A replacement's
+// one-shot backfill must never run ahead of its Config, even with a full USB budget.
+/** @type {Promise<unknown> | undefined} */
+let queuedConfig;
+
 /**
  * Queues content for the display: `{ type: "config" | "state" | "measure" | "history" |
  * "panelData" | "panelRows" | "actionResult", ... }`. Dropped by Rust while no display is connected; Rust splits and paces
  * History.
- * @param {object} message
+ * @param {{ type: string, [key: string]: unknown }} message
  */
 export function sendDeviceLink(message) {
-  return invoke("device_link_send", { message });
+  const enqueue = () => invoke("device_link_send", { message });
+  if (message.type === "config") {
+    queuedConfig = enqueue();
+    return queuedConfig;
+  }
+  if (message.type === "panelRows" && queuedConfig) return queuedConfig.then(enqueue);
+  return enqueue();
 }
 
 /**
