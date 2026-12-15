@@ -119,6 +119,24 @@ describe("buildDeviceStereoMapHold", () => {
       ...extra,
     });
 
+  it("reads the desktop extremes on reconnect and clears both planes with the panel", () => {
+    const on = controls({ stereoMapMaxHold: "hold", stereoMapMode: "correlation" });
+    const live = {
+      config: { mode: "correlation", choice: "hold" },
+      peaks: { values: { minimum: [-1], maximum: [1] } },
+    };
+    const extra = {
+      panelId: "map",
+      livePanelPeaks: { read: (id) => (id === "map" ? live : null) },
+    };
+    const first = hold(on, correlationRow(-1), extra);
+    expect(first.curves.holdB[0]).toBe(254);
+    live.peaks = null;
+    const clear = hold(on, correlationRow(-1), extra);
+    expect(clear.curves.holdA[0]).toBe(STEREO_MAP_GAP);
+    expect(clear.curves.holdB[0]).toBe(STEREO_MAP_GAP);
+  });
+
   it("sends fresh peaks immediately when another panel takes the slot", () => {
     const on = controls({ stereoMapMaxHold: "hold", stereoMapMode: "correlation" });
     const holds = createStereoMapHolds();

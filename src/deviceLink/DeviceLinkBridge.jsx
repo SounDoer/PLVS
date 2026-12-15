@@ -311,6 +311,7 @@ export function DeviceLinkBridge() {
     generation,
     displayAudio,
     snapshotPlaybackMax,
+    liveSpectrumHolds: sourceMode === "live" ? liveIntakeRef?.current?.liveSpectrumHolds : null,
     livePanelPeaks: sourceMode === "live" ? liveIntakeRef?.current?.livePanelPeaks : null,
     histSourceList,
     // What the panels resolve their channels against (useEffectiveChannelControls).
@@ -666,7 +667,7 @@ export function DeviceLinkBridge() {
       sending || (fastStereoMap && at - lastStereoMapAtRef.current >= P4_STEREO_MAP_INTERVAL_MS);
     if (sendingStereoMap) lastStereoMapAtRef.current = at;
     for (const { id, panelId, moduleId } of layoutPanelsRef.current) {
-      // Spectrum holds and peak markers follow the displayed frames regardless of the USB cadence.
+      // Live holds belong to the intake. Keep view-local tracking for unmanaged sources.
       if (moduleId === "stereo-map") {
         if (!sendingStereoMap) continue;
       } else if (
@@ -748,6 +749,7 @@ export function DeviceLinkBridge() {
           // The panel's 40 ms history rows, as the panel reads them (getVectorscopeHistoryForKey).
           getHistory: (key) => routing.intakeRef.current?.getVisualVectorscopeHistByKey?.(key),
           polarStates: polarStatesRef.current,
+          livePanelPeaks: now.livePanelPeaks,
           resolveSnapshot: now.resolveVectorscopeSnapshot,
         });
         for (const message of messages) {
@@ -776,6 +778,7 @@ export function DeviceLinkBridge() {
             // The panel's 40 ms history, which keeps its Max Hold (getStereoMapHistoryForKey).
             getHistory: (key) => routing.intakeRef.current?.getVisualStereoMapHistByKey?.(key),
             holds: stereoMapHoldsRef.current,
+            livePanelPeaks: now.livePanelPeaks,
             nowMs: at,
           });
           if (hold) send(hold);
@@ -830,6 +833,8 @@ export function DeviceLinkBridge() {
         getHistory: (key) => routing.intakeRef.current?.getSpectrogramSnapsForKey?.(key),
         frameMs: now.displayAudio?.frameElapsedMs,
         holds: spectrumHoldsRef.current,
+        liveSpectrumHolds: now.liveSpectrumHolds,
+        livePanelPeaks: now.livePanelPeaks,
         peaks: spectrumPeaksRef.current,
         plot: deviceChartPlot(size, displayRef.current, moduleId),
         resolveSnapshot: now.resolveSpectrumSnapshot,

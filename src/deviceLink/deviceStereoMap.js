@@ -180,7 +180,7 @@ const HOLD_REPEAT_MS = 1000;
 
 /**
  * Per panel, what hold was last sent and when. Recreate on every connection.
- * @returns {Map<number, { panelId?: string, paletteKey?: string, palette?: number[], text: string, atMs: number, checkedMs: number, peaks?: ReturnType<typeof liveStereoPeaks> }>}
+ * @returns {Map<number, { panelId?: string, paletteKey?: string, palette?: number[], text: string, atMs: number, checkedMs: number, managedState?: object, peaks?: ReturnType<typeof liveStereoPeaks> }>}
  */
 export function createStereoMapHolds() {
   return new Map();
@@ -211,6 +211,7 @@ function holdBytes(values, count, range, sign) {
  *   themeColors?: object | null,
  *   panelId?: string,
  *   getHistory: (key: string) => any,
+ *   livePanelPeaks?: Pick<ReturnType<typeof import("../lib/livePanelPeaks.js").createLivePanelPeaks>, "read"> | null,
  *   holds: ReturnType<typeof createStereoMapHolds>,
  *   nowMs: number,
  *   resolveSnapshot?: ((key: string, mode: string, range: object, options?: object) => any) | null,
@@ -225,6 +226,7 @@ export function buildDeviceStereoMapHold({
   panelId,
   themeColors,
   getHistory,
+  livePanelPeaks = null,
   holds,
   nowMs,
   resolveSnapshot = null,
@@ -242,6 +244,7 @@ export function buildDeviceStereoMapHold({
   let centers;
   let held;
   let peaks = last?.peaks ?? null;
+  let managedState;
   if (resolveSnapshot) {
     const resolved = resolveSnapshot(
       key,
@@ -254,24 +257,40 @@ export function buildDeviceStereoMapHold({
   } else {
     centers = stereoMapResultsByKey?.[key]?.bandCentersHz;
     if (!centers || centers.length < 2) return null;
-    const history = getHistory(key);
-    const derived = deriveStereoMapRow(mode, stereoMapResultsByKey[key], range);
-    peaks = liveStereoPeaks(
-      peaks,
-      history,
-      key,
-      mode,
-      controls.stereoMapMaxHold,
-      range,
-      derived,
-      nowMs
-    );
-    // Keep transients between sends. Throttle only the wire representation.
-    if (last && last.peaks?.state === peaks?.state && nowMs - last.checkedMs < HOLD_CHANGE_MS) {
-      last.peaks = peaks;
-      return null;
+    if (livePanelPeaks && panelId) {
+      const live = livePanelPeaks.read(panelId, key);
+      if (live?.config.mode === mode && live.config.choice === controls.stereoMapMaxHold)
+        managedState = live.peaks;
+      // The intake keeps every transient. Pace encoding only while the same
+      // state is active, so a clear or a new subscription is visible at once.
+      if (
+        managedState &&
+        last?.managedState === managedState &&
+        nowMs - last.checkedMs < HOLD_CHANGE_MS
+      )
+        return null;
+      held = managedState?.values;
+      peaks = null;
+    } else {
+      const history = getHistory(key);
+      const derived = deriveStereoMapRow(mode, stereoMapResultsByKey[key], range);
+      peaks = liveStereoPeaks(
+        peaks,
+        history,
+        key,
+        mode,
+        controls.stereoMapMaxHold,
+        range,
+        derived,
+        nowMs
+      );
+      // Keep transients between sends. Throttle only the wire representation.
+      if (last && last.peaks?.state === peaks?.state && nowMs - last.checkedMs < HOLD_CHANGE_MS) {
+        last.peaks = peaks;
+        return null;
+      }
+      held = peaks?.state.values;
     }
-    held = peaks?.state.values;
   }
   // Preserve the original first plane for older displays. Clip each side
   // to zero before interpolation, just like StereoMapPlot's held runs.
@@ -335,6 +354,7 @@ export function buildDeviceStereoMapHold({
     text,
     atMs: due ? nowMs : last.atMs,
     checkedMs: nowMs,
+    managedState,
   });
   return due ? message : null;
 }

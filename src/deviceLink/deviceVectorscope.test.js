@@ -86,7 +86,7 @@ describe("buildDeviceVectorscope, polar modes", () => {
   });
   const polar = (mode, extra = {}) => {
     const panelControls = { ...controls, vectorscopeMode: mode, ...extra };
-    return (history, polarStates, panelId = "polar") =>
+    return (history, polarStates, panelId = "polar", livePanelPeaks = null) =>
       buildDeviceVectorscope({
         generation: 2,
         panel: 9,
@@ -104,8 +104,24 @@ describe("buildDeviceVectorscope, polar modes", () => {
         correlationFilters: createCorrelationFilters(),
         getHistory: () => history,
         polarStates,
+        livePanelPeaks,
       });
   };
+
+  it("uses the panel fan and isolated Hold after the wire slot changes", () => {
+    const send = polar("polarLevel", { vectorscopePolarLevelMaxHold: "hold" });
+    const live = {
+      config: { choice: "hold" },
+      envelope: Array(64).fill(0),
+      held: Array(64).fill(Math.SQRT2),
+    };
+    const read = (id) => (id === "scope" ? live : null);
+    const first = send(slab(1), createPolarStates(), "scope", { read });
+    expect(first.curves.level).toEqual(Array(64).fill(0));
+    expect(first.curves.hold).toEqual(Array(64).fill(254));
+    live.held = null;
+    expect(send(slab(2), createPolarStates(), "scope", { read }).curves.hold).toBeUndefined();
+  });
 
   it("sends Polar Level's 64 directions, loudest straight up, and its Max hold when on", () => {
     const states = createPolarStates();

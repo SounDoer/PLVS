@@ -1,3 +1,4 @@
+import { createLiveSpectrumHolds } from "../lib/liveSpectrumHolds.js";
 import { describe, expect, it } from "vitest";
 import { spectrumRequestKeyFromControls } from "../analysis/analysisRequests.js";
 import { SNAPSHOT_NO_DATA_MESSAGE } from "../lib/panelEmptyMessages.js";
@@ -43,6 +44,29 @@ const build = (
     holds,
     trackOnly,
   });
+
+it("uses the desktop panel peak even when no slot saw the loudest input", () => {
+  const c = controls({ spectrumMaxHold: "hold" });
+  const key = spectrumRequestKeyFromControls(c);
+  const liveSpectrumHolds = createLiveSpectrumHolds();
+  liveSpectrumHolds.reconcile(["A", "B"].map((panelId) => ({ panelId, key })));
+  const input = (db) => results(c, { smoothDb: centers.map(() => db) });
+  liveSpectrumHolds.ingest(input(-15), 100);
+  liveSpectrumHolds.read("B", key).clear();
+  liveSpectrumHolds.ingest(input(-65), 200);
+  const send = (panelId) =>
+    buildDeviceSpectrum({
+      panel: 1,
+      panelId,
+      generation: 1,
+      effectivePanelControls: c,
+      spectrumResultsByKey: results(c, { smoothDb: centers.map(() => -65) }),
+      holds: createSpectrumHolds(),
+      liveSpectrumHolds,
+    });
+  expect(send("B").curves.fill).toEqual(centers.map(() => 94));
+  expect(send("A").curves.fill).toEqual(centers.map(() => 245));
+});
 
 describe("quantiseLevels", () => {
   it("scales the range to 0..254, clamping, with unavailable values at the bottom", () => {

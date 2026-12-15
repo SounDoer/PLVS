@@ -300,6 +300,7 @@ function buildSnapshotFrame({
  *   channelLabels: string[],
  *   correlationFilters: ReturnType<typeof createCorrelationFilters>,
  *   getHistory?: (key: string) => any,
+ *   livePanelPeaks?: Pick<ReturnType<typeof import("../lib/livePanelPeaks.js").createLivePanelPeaks>, "read"> | null,
  *   polarStates?: ReturnType<typeof createPolarStates>,
  *   resolveSnapshot?: ((key: string, options?: object) => any) | null,
  * }} input `resolveSnapshot` while a Snapshot is shown
@@ -314,6 +315,7 @@ export function buildDeviceVectorscope({
   channelLabels,
   correlationFilters,
   getHistory = () => null,
+  livePanelPeaks = null,
   polarStates = createPolarStates(),
   resolveSnapshot = null,
 }) {
@@ -356,7 +358,15 @@ export function buildDeviceVectorscope({
   } else {
     const history = getHistory(key);
     if (mode === "polarLevel") {
-      curves = polarLevelCurves(polarState, history, controls.vectorscopePolarLevelMaxHold);
+      const live = livePanelPeaks?.read(panelId, key);
+      const choice = controls.vectorscopePolarLevelMaxHold;
+      if (live) {
+        if (live.envelope) curves.level = Array.from(live.envelope, radiusByte);
+        if (choice !== "off" && live.config.choice === choice && live.held)
+          curves.hold = Array.from(live.held, radiusByte);
+      } else {
+        curves = polarLevelCurves(polarState, history, choice);
+      }
     } else {
       const persistenceMs = controls.vectorscopePolarSamplePersistenceMs;
       if (polarState.persistenceMs !== persistenceMs) {

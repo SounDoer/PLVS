@@ -201,6 +201,8 @@ function peakLabelFields(state, line, range, min, max, plot) {
  *   spectrumResultsByKey?: Record<string, any> | null,
  *   getHistory?: (key: string) => any,
  *   frameMs?: number,
+ *   liveSpectrumHolds?: Pick<ReturnType<typeof import("../lib/liveSpectrumHolds.js").createLiveSpectrumHolds>, "read"> | null,
+ *   livePanelPeaks?: Pick<ReturnType<typeof import("../lib/livePanelPeaks.js").createLivePanelPeaks>, "read"> | null,
  *   holds: ReturnType<typeof createSpectrumHolds>,
  *   peaks?: ReturnType<typeof createSpectrumPeaks> | null,
  *   plot?: { width: number, height: number },
@@ -218,6 +220,8 @@ export function buildDeviceSpectrum({
   getHistory,
   frameMs,
   holds,
+  liveSpectrumHolds = null,
+  livePanelPeaks = null,
   peaks = null,
   plot = { width: 0, height: 0 },
   resolveSnapshot = null,
@@ -227,9 +231,10 @@ export function buildDeviceSpectrum({
   // As the panel keys its result: from the channels the source has, not only those requested.
   const key = spectrumRequestKeyFromControls(effectivePanelControls);
   const mode = controls.spectrumMaxHold;
-  const liveHold = mode === "hold" && !resolveSnapshot;
+  const managed = resolveSnapshot ? null : liveSpectrumHolds?.read(panelId, key, mode);
+  const liveHold = mode === "hold" && !resolveSnapshot && !managed;
   const trackLabels = peaks && controls.spectrumPeakMarkers;
-  const liveDecay = mode === "decay" && !resolveSnapshot;
+  const liveDecay = mode === "decay" && !resolveSnapshot && !managed;
   if (mode === "off") holds.drop(panel);
   if (!trackLabels) peaks?.delete(panel);
   if (trackOnly && !liveHold && !liveDecay && !trackLabels) return null;
@@ -270,7 +275,8 @@ export function buildDeviceSpectrum({
   const panelKey = `${panelId}|${key}|${generation}`;
   const held = liveHold ? holds.fold(panel, panelKey, smooth, result.smoothDbB) : null;
   const decay = liveDecay ? holds.decay(panel, panelKey, getHistory?.(key), result, frameMs) : null;
-  if (trackLabels && line) {
+  const markers = resolveSnapshot ? null : livePanelPeaks?.read(panelId, key);
+  if (trackLabels && line && !markers) {
     const labelKey = `${panelKey}|${range.min}|${range.max}|${controls.spectrumTiltDbPerOctave}|${Boolean(resolveSnapshot)}`;
     trackPeaks(peaks, panel, labelKey, identity, centers, line, range);
   }
@@ -301,7 +307,10 @@ export function buildDeviceSpectrum({
   };
   addLine("line", line);
   addLine("lineB", lineB);
-  if (decay) {
+  if (managed && mode !== "off") {
+    addFill("fill", tilt(managed.primary));
+    addFill("fillB", tilt(managed.secondary));
+  } else if (decay) {
     addFill("fill", tilt(decay.a?.values));
     addFill("fillB", tilt(decay.b?.values));
   } else if (mode !== "off" && resolveSnapshot) {
@@ -313,7 +322,15 @@ export function buildDeviceSpectrum({
   }
   // Only the primary line has an implicit fill on existing displays.
   if (!curves.fillB && curves.lineB) curves.fillB = curves.lineB;
-  const labels = peakLabelFields(peaks?.get(panel), line, range, min, max, plot);
+  const labelState = trackLabels && markers ? markers : peaks?.get(panel);
+  const labels = peakLabelFields(
+    labelState?.tracker ? labelState : null,
+    line,
+    range,
+    min,
+    max,
+    plot
+  );
   if (labels) {
     curves.peaks = labels.bytes;
     data.peakText = labels.text;
