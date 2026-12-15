@@ -319,9 +319,10 @@ whether each is on, and `colors` {`trace`, `centroid`}, the trace's Snapshot var
 Lanes follow the Config's `channels`. The envelope travels as PanelRows.
 
 Axis ticks: panels with a value or frequency axis (Level Meter, Loudness, Spectrum, Stereo Map,
-Spectrogram) carry `valueTicks` and `freqTicks`, each `[{v, label}]`. PLVS chooses them for the
-device's plot size and label dimensions (`src/deviceLink/deviceAxisTicks.js`) over the Workbench's
-effective range. Peak and RMS Level Meter and the Stereo Map dB modes prioritize 0 dB.
+Spectrogram) carry `valueTicks` and `freqTicks`, each `[{v, label}]`. PLVS generates candidates
+for the effective range and nominal plot length with the shared scale builders. The display
+measures its own text and fits labels to the actual plot at layout time. Label visibility
+does not change the grid. Peak and RMS Level Meter and the Stereo Map dB modes prioritize 0 dB.
 Stereo Map's Position and Correlation modes show labels as a group. An empty label preserves
 its tick value and position. Each tick list is limited to 24 entries. Without ticks, the display
 falls back to fixed steps. Time-axis labels retain their positions in the shared window; the

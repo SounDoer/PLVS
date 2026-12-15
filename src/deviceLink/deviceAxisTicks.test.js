@@ -1,8 +1,46 @@
 import { describe, expect, it } from "vitest";
 import { buildAdaptiveDbTicks, buildAdaptiveFreqTicks } from "../config/scales.js";
 import { deviceAxisTicks, deviceGrid, deviceTimeExtent } from "./deviceAxisTicks.js";
+import { displayFromHello } from "./deviceDisplay.js";
 
 const labels = (ticks) => ticks.map((t) => t.label);
+
+describe("display-owned label layout", () => {
+  const freqRange = { min: 20, max: 20000 };
+  const range = { min: -60, max: 3 };
+  const frame = { width: 167, height: 160 };
+  const display = displayFromHello({});
+
+  it.each([
+    ["levelMeter", { range, orientation: "left-to-right" }],
+    ["loudness", { range, orientation: "top-to-bottom" }],
+    ["spectrum", { range, freqRange }],
+    ["stereo-map", { mode: "correlation", range: { min: -1, max: 1 }, freqRange }],
+    ["spectrogram", { mode: "heatmap", orientation: "right-to-left", freqRange }],
+    ["spectrogram", { mode: "heatmap", orientation: "bottom-to-top", freqRange }],
+  ])("does not estimate label collisions for %s", (moduleId, controls) => {
+    const ticks = (device) => deviceAxisTicks(moduleId, controls, frame, {}, ["L", "R"], device);
+    const large = displayFromHello({ label: [100, 100] });
+    expect(ticks(large)).toEqual(ticks(display));
+    expect(
+      Object.values(ticks(large))
+        .flat()
+        .every((tick) => tick.label)
+    ).toBe(true);
+  });
+
+  it("preserves blank scale labels", () => {
+    const vertical = deviceAxisTicks(
+      "spectrogram",
+      { mode: "lines", freqRange: { min: 10300, max: 20000 } },
+      { width: 400, height: 340 },
+      {},
+      [],
+      display
+    );
+    expect(vertical.freqTicks[0]).toEqual({ v: 10300, label: "" });
+  });
+});
 
 describe("deviceAxisTicks", () => {
   it("thins a short Spectrum's dB labels to what fits, as the desktop does for that length", () => {
@@ -45,7 +83,7 @@ describe("deviceAxisTicks", () => {
     expect(labels(ticks.valueTicks)).toEqual(["11", "12"]);
   });
 
-  it("prioritizes the Stereo Map zero label over a nearby endpoint", () => {
+  it("sends Stereo Map zero alongside a nearby endpoint", () => {
     const controls = {
       mode: "msRatioDb",
       range: { min: -40, max: 4 },
@@ -53,7 +91,7 @@ describe("deviceAxisTicks", () => {
     };
     const short = deviceAxisTicks("stereo-map", controls, { width: 1008, height: 128 }, {}, []);
     expect(short.valueTicks).toEqual([
-      { v: 4, label: "" },
+      { v: 4, label: "+4" },
       { v: 0, label: "0" },
       { v: -40, label: "-40" },
     ]);
@@ -71,7 +109,7 @@ describe("deviceAxisTicks", () => {
       freqRange: { min: 20, max: 20000 },
     };
     const short = deviceAxisTicks("stereo-map", controls, { width: 400, height: 96 }, {}, []);
-    expect(labels(short.valueTicks)).toEqual(["", "", ""]);
+    expect(labels(short.valueTicks)).toEqual(["+1", "0", "-1"]);
     const tall = deviceAxisTicks("stereo-map", controls, { width: 400, height: 125 }, {}, []);
     expect(labels(tall.valueTicks)).toEqual(["+1", "0", "-1"]);
   });
@@ -88,16 +126,16 @@ describe("deviceAxisTicks", () => {
     const narrow = deviceAxisTicks("spectrum", controls, { width: 112, height: 160 }, {}, []);
     expect(narrow.freqTicks).toEqual([
       { v: 9800, label: "9.8k" },
-      { v: 19800, label: "" },
+      { v: 19800, label: "19.8k" },
     ]);
     const wide = deviceAxisTicks("spectrum", controls, { width: 250, height: 160 }, {}, []);
     expect(wide.freqTicks.at(-1)).toEqual({ v: 19800, label: "19.8k" });
   });
 
-  it("fits frequency labels against the plot edge and keeps the hidden tick in the grid", () => {
+  it("keeps a crowded frequency candidate in both the scale and the grid", () => {
     const controls = { range: { min: -84, max: -12 }, freqRange: { min: 20, max: 20000 } };
     const ticks = deviceAxisTicks("spectrum", controls, { width: 167, height: 160 }, {}, []);
-    expect(ticks.freqTicks).toContainEqual({ v: 100, label: "" });
+    expect(ticks.freqTicks).toContainEqual({ v: 100, label: "100" });
     expect(
       deviceGrid("spectrum", { ...controls, ...ticks }, { spectrumGrid: true }).grid.freqs
     ).toContain(100);
@@ -144,7 +182,7 @@ describe("deviceAxisTicks", () => {
   });
 
   it.each(["left-to-right", "right-to-left", "bottom-to-top", "top-to-bottom"])(
-    "prioritizes zero over a nearby Level Meter endpoint (%s)",
+    "sends zero alongside a nearby Level Meter endpoint (%s)",
     (orientation) => {
       const controls = { mode: "peak", orientation, range: { min: -60, max: 3 } };
       const { valueTicks } = deviceAxisTicks(
@@ -154,7 +192,7 @@ describe("deviceAxisTicks", () => {
         {},
         []
       );
-      expect(valueTicks[0]).toEqual({ v: 3, label: "" });
+      expect(valueTicks[0]).toEqual({ v: 3, label: "+3" });
       expect(labels(valueTicks)).toContain("0");
       expect(valueTicks.at(-1)).toEqual({ v: -60, label: "-60" });
     }
@@ -164,7 +202,7 @@ describe("deviceAxisTicks", () => {
     const controls = { range: { min: -60, max: 6 }, orientation: "right-to-left" };
     const short = deviceAxisTicks("loudness", controls, { width: 400, height: 120 }, {}, []);
     const tall = deviceAxisTicks("loudness", controls, { width: 400, height: 400 }, {}, []);
-    expect(labels(short.valueTicks).filter(Boolean)).toEqual(["0", "-60"]);
+    expect(labels(short.valueTicks)).toEqual(["+6", "0", "-60"]);
     expect(labels(tall.valueTicks)).toEqual(expect.arrayContaining(["+6", "0", "-20", "-60"]));
   });
 

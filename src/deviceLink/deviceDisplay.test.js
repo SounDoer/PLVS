@@ -101,7 +101,7 @@ describe("displayFromHello", () => {
     expect(displayWithAxes(DEFAULT_DISPLAY, false)).toBe(DEFAULT_DISPLAY);
   });
 
-  it("drives the axis lengths and how close labels may stand", () => {
+  it("drives axis lengths without deciding label visibility", () => {
     const size = { width: 400, height: 200 };
     /** @type {import("./deviceDisplay.js").DeviceDisplay} */
     const display = {
@@ -117,7 +117,7 @@ describe("displayFromHello", () => {
         .valueTicks.filter(({ label }) => label)
         .map(({ v }) => v);
     expect(ticks(DEFAULT_DISPLAY)).toEqual([0, -20, -40]);
-    // Zero is always kept, and the ends.
-    expect(ticks(display)).toEqual([0, -40]);
+    // The display measures its own text, even with a tall reported line height.
+    expect(ticks(display)).toEqual([0, -20, -40]);
   });
 });

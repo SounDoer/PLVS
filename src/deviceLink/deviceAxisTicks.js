@@ -1,12 +1,11 @@
 /**
  * The Workbench supplies the range. Choose ticks and grid lines for the device's own plot,
- * measured from its panel frame and the insets and label sizes reported by the display.
+ * using the reported insets. The display measures and fits the labels.
  */
 import { buildAdaptiveDbTicks, buildAdaptiveFreqTicks } from "../config/scales.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import { panelOrientation } from "../math/panelOrientation.js";
-import { STEREO_MAP_MODES, stereoMapYTicks } from "../math/stereoMapMath.js";
-import { axisTickPosition, layoutAxisLabels } from "../lib/axisLabelLayout.js";
+import { stereoMapYTicks } from "../math/stereoMapMath.js";
 import { chartChannelName } from "../lib/chartChannelName.js";
 import { DEFAULT_DISPLAY, insetHeight, insetWidth } from "./deviceDisplay.js";
 
@@ -14,7 +13,6 @@ import { DEFAULT_DISPLAY, insetHeight, insetWidth } from "./deviceDisplay.js";
 
 // Matches kMaxAxisTicks in PLVS Display firmware. Excess entries are ignored by its decoder.
 const MAX_AXIS_TICKS = 24;
-const HORIZONTAL_LABEL_GAP = 6;
 
 /**
  * The plot of a chart panel, in display pixels.
@@ -58,86 +56,23 @@ export function deviceTimeExtent(moduleId, controls, size, display = DEFAULT_DIS
 }
 
 /** `{v, lb}` ticks as the display reads them, value and label. */
-function deviceTicks(ticks, preferNamed = false) {
-  return limitDeviceTicks(ticks, preferNamed).map(({ v, lb }) => ({ v, label: String(lb) }));
+function deviceTicks(ticks) {
+  return limitDeviceTicks(ticks).map(({ v, lb }) => ({ v: v === 0 ? 0 : v, label: String(lb) }));
 }
 
-function limitDeviceTicks(ticks, preferNamed = false) {
+function limitDeviceTicks(ticks) {
   if (ticks.length <= MAX_AXIS_TICKS) return ticks;
-  let candidates = [];
+  const candidates = [];
   const kept = new Set([0, ticks.length - 1]);
   for (let index = 1; index < ticks.length - 1; index += 1) {
-    if (isZero(ticks[index])) kept.add(index);
+    if (ticks[index].v === 0) kept.add(index);
     else candidates.push(index);
-  }
-  if (preferNamed) {
-    const named = candidates.filter((index) => ticks[index].lb !== "");
-    if (named.length >= MAX_AXIS_TICKS - kept.size) {
-      candidates = named;
-    } else {
-      for (const index of named) kept.add(index);
-      candidates = candidates.filter((index) => !kept.has(index));
-    }
   }
   const slots = MAX_AXIS_TICKS - kept.size;
   for (let slot = 0; slot < slots; slot += 1) {
     kept.add(candidates[Math.floor(((slot + 0.5) * candidates.length) / slots)]);
   }
   return ticks.filter((_, index) => kept.has(index));
-}
-
-// Keep the frequency range ends and fit the intermediate rail labels between them.
-function fitVerticalFrequencyTicks(ticks, positionPx, lineHeight) {
-  if (ticks.length <= 2) return ticks;
-  const fits = (a, b) =>
-    a.lb === "" || b.lb === "" || Math.abs(positionPx(a.v) - positionPx(b.v)) >= lineHeight;
-  const last = ticks.at(-1);
-  const kept = [ticks[0]];
-  for (const tick of ticks.slice(1, -1)) {
-    if (kept.every((entry) => fits(entry, tick)) && fits(tick, last)) kept.push(tick);
-  }
-  return [...kept, last];
-}
-
-// The firmware centers each frequency label on its tick and clamps it inside the plot.
-function fitHorizontalFrequencyLabels(ticks, positionPx, width, charWidth) {
-  const sizes = ticks.map(({ lb }) => String(lb).length * charWidth);
-  const labels = ticks.flatMap(({ v }, index) => {
-    const size = sizes[index];
-    if (!(size > 0 && size <= width)) return [];
-    const center = Math.max(size / 2, Math.min(width - size / 2, positionPx(v)));
-    const frac = center / width;
-    return [{ key: v, frac, position: axisTickPosition(index, frac, ticks.length), size }];
-  });
-  const { hidden } = layoutAxisLabels(labels, width, { gap: HORIZONTAL_LABEL_GAP });
-  return ticks.map((tick, index) =>
-    sizes[index] > width || hidden.has(tick.v) ? { ...tick, lb: "" } : tick
-  );
-}
-
-/** Positions along a log frequency axis of `length` px over [min, max]. */
-const logarithmic = (min, max, length) => (f) =>
-  ((Math.log10(f) - Math.log10(min)) / (Math.log10(max) - Math.log10(min) || 1)) * length;
-const isZero = (tick) => tick.v === 0;
-
-// Firmware pins the first and last labels inside the plot and centers the others on their ticks.
-function fitValueLabels(candidates, range, extent, labelSize, fixed = false) {
-  const ticks = limitDeviceTicks(candidates);
-  const labels = ticks.map(({ v }, index) => {
-    const frac = (range.max - v) / (range.max - range.min);
-    return {
-      key: v,
-      frac,
-      position: axisTickPosition(index, frac, ticks.length),
-      size: labelSize(ticks[index]),
-    };
-  });
-  const { hidden } = layoutAxisLabels(labels, extent, {
-    policy: fixed ? "fixed" : "range",
-    referenceKey: fixed ? undefined : 0,
-  });
-  // Empty text keeps the endpoint anchors and the grid's tick values intact.
-  return ticks.map(({ v, lb }) => ({ v: v === 0 ? 0 : v, label: hidden.has(v) ? "" : String(lb) }));
 }
 
 /**
@@ -147,7 +82,7 @@ function fitValueLabels(candidates, range, extent, labelSize, fixed = false) {
  * @param {{ width: number, height: number } | undefined} size the panel's frame on the display
  * @param {object} panelControls the panel's PLVS controls
  * @param {string[]} channelLabels
- * @param {Pick<DeviceDisplay, "insets" | "label">} [display]
+ * @param {Pick<DeviceDisplay, "insets">} [display]
  * @returns {{ valueTicks?: { v: number, label: string }[], freqTicks?: { v: number, label: string }[] }}
  */
 export function deviceAxisTicks(
@@ -162,32 +97,20 @@ export function deviceAxisTicks(
   const { width: plotW, height: plotH } = deviceChartPlot(size, display, moduleId, controls);
   const range = controls.range;
   const freq = controls.freqRange;
-  const values = (length, horizontal = false) =>
-    fitValueLabels(buildAdaptiveDbTicks(range.min, range.max, length), range, length, ({ lb }) =>
-      horizontal ? String(lb).length * display.label.charWidth : display.label.lineHeight
-    );
-  const freqs = (length, horizontal) => {
-    const positionPx = logarithmic(freq.min, freq.max, length);
-    const ticks = buildAdaptiveFreqTicks(freq.min, freq.max, length, { wholeKilo: !horizontal });
-    if (horizontal) {
-      return deviceTicks(
-        fitHorizontalFrequencyLabels(ticks, positionPx, length, display.label.charWidth),
-        true
-      );
-    }
-    return deviceTicks(fitVerticalFrequencyTicks(ticks, positionPx, display.label.lineHeight));
-  };
+  const values = (length) => deviceTicks(buildAdaptiveDbTicks(range.min, range.max, length));
+  const freqs = (length, horizontal) =>
+    deviceTicks(buildAdaptiveFreqTicks(freq.min, freq.max, length, { wholeKilo: !horizontal }));
   if (moduleId === "levelMeter") {
     const horizontal =
       controls.orientation === "left-to-right" || controls.orientation === "right-to-left";
     const along = horizontal
       ? size.width - insetWidth(display.insets.meterHorizontal)
       : size.height - insetHeight(display.insets.meterVertical);
-    return { valueTicks: values(along, horizontal) };
+    return { valueTicks: values(along) };
   }
   if (moduleId === "loudness") {
     const across = verticalTime(moduleId, controls);
-    return { valueTicks: values(across ? plotW : plotH, across) };
+    return { valueTicks: values(across ? plotW : plotH) };
   }
   if (moduleId === "spectrum") {
     return { valueTicks: values(plotH), freqTicks: freqs(plotW, true) };
@@ -205,12 +128,7 @@ export function deviceAxisTicks(
       label(second),
       plotH
     );
-    const fixed =
-      controls.mode === STEREO_MAP_MODES.POSITION || controls.mode === STEREO_MAP_MODES.CORRELATION;
-    return {
-      valueTicks: fitValueLabels(ticks, range, plotH, () => display.label.lineHeight, fixed),
-      freqTicks: freqs(plotW, true),
-    };
+    return { valueTicks: deviceTicks(ticks), freqTicks: freqs(plotW, true) };
   }
   if (moduleId === "spectrogram") {
     // The frequency axis runs up the plot, or across it when time runs vertically.

@@ -197,6 +197,9 @@ current text size, including their positions when tucked against an edge. When s
 lower-priority text is hidden without changing the range, tick positions, grid, or plotted data.
 Labels return when space becomes available.
 
+The Hardware Display measures axis labels at its own text size. A smaller plot may show
+fewer labels than the same panel on the desktop.
+
 - Peak and RMS dBFS axes prioritize the 0 dB reference, then range endpoints, then intermediate labels.
 - LUFS, spectrum amplitude, and frequency axes prioritize endpoints. Frequency labels retain their
   logarithmic positions; zero has no automatic priority on these axes.
