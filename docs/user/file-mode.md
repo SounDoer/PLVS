@@ -150,7 +150,8 @@ delimiter instead.
 Move through the file's timeline and every panel updates to match, exactly like live monitoring.
 Analysis stays read-only and local to the current session. File history covers the complete file and
 does not use the Live **History Length** setting. Long files use fewer display checkpoints while
-remaining navigable from beginning to end.
+remaining navigable from beginning to end. At the end of the file, cumulative peak and
+loudness maxima include the final fraction of a second. Earlier selections exclude later peaks.
 
 Spectrum, Vectorscope, and Stereo Map use the nearest visual checkpoint. A view shows no data when
 that checkpoint has no analysis for its current settings.

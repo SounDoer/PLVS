@@ -1213,7 +1213,7 @@ mod tests {
 
   #[test]
   fn file_pcm_chunker_partial_tail_preserves_decoded_duration() {
-    // A sub-100 ms tail must count toward decoded duration but must not create a partial main row.
+    // The terminal checkpoint carries maxima without closing another main block.
     let sr = 48_000_u32;
     let channels = 2_u16;
     let period = sr as usize / 10; // 4800 frames = 100 ms
@@ -1228,13 +1228,10 @@ mod tests {
       "tail must be counted in decoded frames"
     );
     assert_eq!(
-      loudness_ticks, 20,
-      "the 50 ms tail must not close a 21st main block, got {loudness_ticks}"
+      loudness_ticks, 21,
+      "20 main observations plus the end checkpoint"
     );
-    assert!(
-      last_ts <= frames as u64 * 1000 / sr as u64,
-      "last history timestamp must stay within media duration, got {last_ts}"
-    );
+    assert_eq!(last_ts, 2050);
   }
 
   /// Level-stepped sine: distinct short-term levels so LRA and the gates are actually exercised

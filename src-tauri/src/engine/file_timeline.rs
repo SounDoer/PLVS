@@ -6,7 +6,6 @@ pub(super) struct FileTimeline<LoudnessCheckpoint, VisualCheckpoint> {
   visual_cadence_ms: u64,
   current_media_time_ms: Option<u64>,
   last_media_time_ms: Option<u64>,
-  last_loudness_observation_ms: Option<u64>,
   last_loudness_checkpoint_ms: Option<u64>,
   last_visual_checkpoint_ms: Option<u64>,
   pending_loudness: Vec<LoudnessCheckpoint>,
@@ -20,7 +19,6 @@ impl<LoudnessCheckpoint, VisualCheckpoint> FileTimeline<LoudnessCheckpoint, Visu
       visual_cadence_ms,
       current_media_time_ms: None,
       last_media_time_ms: None,
-      last_loudness_observation_ms: None,
       last_loudness_checkpoint_ms: None,
       last_visual_checkpoint_ms: None,
       pending_loudness: Vec::new(),
@@ -44,7 +42,6 @@ impl<LoudnessCheckpoint, VisualCheckpoint> FileTimeline<LoudnessCheckpoint, Visu
   }
 
   pub(super) fn loudness_checkpoint_due(&mut self, timestamp_ms: u64) -> bool {
-    self.last_loudness_observation_ms = Some(timestamp_ms);
     checkpoint_due(
       &mut self.last_loudness_checkpoint_ms,
       timestamp_ms,
@@ -62,7 +59,9 @@ impl<LoudnessCheckpoint, VisualCheckpoint> FileTimeline<LoudnessCheckpoint, Visu
 
   pub(super) fn final_loudness_checkpoint_due(&mut self) -> Option<u64> {
     final_checkpoint_due(
-      self.last_loudness_observation_ms,
+      // The last partial block can raise cumulative maxima after the last
+      // complete loudness observation. Never backdate those maxima.
+      self.last_media_time_ms,
       &mut self.last_loudness_checkpoint_ms,
     )
   }
@@ -97,7 +96,6 @@ impl<LoudnessCheckpoint, VisualCheckpoint> FileTimeline<LoudnessCheckpoint, Visu
   pub(super) fn reset(&mut self) {
     self.current_media_time_ms = None;
     self.last_media_time_ms = None;
-    self.last_loudness_observation_ms = None;
     self.last_loudness_checkpoint_ms = None;
     self.last_visual_checkpoint_ms = None;
     self.pending_loudness.clear();
@@ -174,7 +172,7 @@ mod tests {
     timeline.begin_push(2_000, true);
     timeline.end_push();
 
-    assert_eq!(timeline.final_loudness_checkpoint_due(), Some(1_900));
+    assert_eq!(timeline.final_loudness_checkpoint_due(), Some(2_000));
     assert_eq!(timeline.final_visual_checkpoint_due(), Some(2_000));
     assert_eq!(timeline.final_loudness_checkpoint_due(), None);
     assert_eq!(timeline.final_visual_checkpoint_due(), None);

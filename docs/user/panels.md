@@ -116,7 +116,8 @@ these choices in order.
   check a true-peak limit.
 - **Playback Max** shows the highest reading of the latest playback. After at least 0.35 s
   of silence, returning signal starts a new playback. The last maximum stays visible during
-  silence. Peak and RMS track playback maxima per channel.
+  silence. Peak and RMS track playback maxima per channel. In File mode, Playback Max
+  follows the selected file's history through the cursor or the end of the file in Result.
 
 Sample Peak Max and True Peak Max accumulate throughout the measurement, even when hidden.
 During Live measurement, click either maximum's number to reset that metric for all channels

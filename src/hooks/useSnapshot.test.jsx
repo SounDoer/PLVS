@@ -24,6 +24,29 @@ function createIntake(samples) {
   };
 }
 
+it("uses the active File history for Result and never carries a previous file maximum", () => {
+  const file = (value) =>
+    createIntake({
+      loudness: [{ timestampMs: 100 }, { timestampMs: 200 }],
+      audio: [value, -42].map((momentary) => ({ momentary, peakDb: [-12] })),
+      corr: [],
+    });
+  const first = file(-5);
+  const second = file(-26);
+  const props = { selectedOffset: -1, sampleSec: 0.1, intake: first, audio: {}, isFile: true };
+  const { result, rerender } = renderHook(useSnapshot, { initialProps: props });
+  const read = () => result.current.snapshotPlaybackMax?.("momentary");
+  expect(read()).toBe(-5);
+  rerender({ ...props, intake: second });
+  expect(read()).toBe(-26);
+  rerender({ ...props, intake: second, selectedOffset: 0 });
+  expect(read()).toBe(-26);
+  rerender({ ...props, intake: second });
+  expect(read()).toBe(-26);
+  rerender(props);
+  expect(read()).toBe(-5);
+});
+
 function countingTimestampRows(timestamps) {
   let reads = 0;
   return {

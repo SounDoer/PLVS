@@ -2655,6 +2655,33 @@ mod tests {
   }
 
   #[test]
+  fn file_tail_after_an_already_emitted_checkpoint_preserves_the_prefix() {
+    let mut pipeline = MeterPipeline::new_for_file(48_000, 2);
+    let requests = AnalysisRequests::default();
+    pipeline.last_frame_emit = Instant::now() + Duration::from_secs(60);
+    for (frames, level, ms) in [(4800, 0.025, 100), (3216, 0.7, 167)] {
+      pipeline.push_pcm_f32_with_requests_at_media_time(
+        &vec![level; frames * 2],
+        &requests,
+        None,
+        false,
+        VadEngineKind::default(),
+        ms,
+      );
+    }
+    let frame = pipeline.flush_file_batch(&requests).unwrap();
+    let rows = &frame.loudness_hist_batch;
+    assert_eq!(
+      rows.iter().map(|r| r.timestamp_ms).collect::<Vec<_>>(),
+      [100, 167]
+    );
+    assert!(rows[0].true_peak_max_dbtp < -25.0);
+    assert!(rows[1].true_peak_max_dbtp > -5.0);
+    assert!(rows[1].sample_peak_max_by_channel[0] > -5.0);
+    assert!(pipeline.flush_file_batch(&requests).is_none());
+  }
+
+  #[test]
   fn file_checkpoint_includes_partial_block_in_both_true_peak_readouts() {
     let mut pipeline = MeterPipeline::new_for_file(48_000, 2);
     let requests = AnalysisRequests::default();

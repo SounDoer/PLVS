@@ -173,20 +173,25 @@ export function useSnapshot({
     return { ...resolved.displayAudio, ...rowAt(meterRows, meterIndex) };
   }, [resolved.displayAudio, meterRows, meterIndex, meterCovered]);
 
-  const playback = useMemo(
-    () =>
-      snapSource &&
-      frozenPlaybackMax(
+  // File Result and scrubbing share the same media-clock playback rules.
+  // The append-only File history belongs to this intake, never to the view.
+  const fileAudio = isFile && !snapSource ? intake.getAudioSnap() : null;
+  const playback = useMemo(() => {
+    if (snapSource)
+      return frozenPlaybackMax(
         snapSource.playback ?? snapSource.loudness,
         snapSource.playback ?? snapSource.audio
-      ),
-    [snapSource]
-  );
+      );
+    return fileAudio ? frozenPlaybackMax(histSourceList, fileAudio) : null;
+  }, [snapSource, fileAudio, histSourceList]);
+  const resultEnd = fileAudio ? histSourceList.length - 1 : null;
   const snapshotPlaybackMax = useMemo(() => {
     if (!playback) return null;
-    const through = (meterRows ? meterCovered : resolved.snapIdx >= 0)
-      ? atOrBeforeTimestampIndex(meterRows ?? histSourceList, resolved.targetTimestampMs)
-      : -1;
+    const through =
+      resultEnd ??
+      ((meterRows ? meterCovered : resolved.snapIdx >= 0)
+        ? atOrBeforeTimestampIndex(meterRows ?? histSourceList, resolved.targetTimestampMs)
+        : -1);
     const values = new Map();
     return (mode) => {
       if (!values.has(mode)) {
@@ -201,6 +206,7 @@ export function useSnapshot({
     };
   }, [
     playback,
+    resultEnd,
     meterRows,
     meterCovered,
     histSourceList,
