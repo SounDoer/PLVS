@@ -79,11 +79,24 @@ export function stopDeviceLink() {
 export function createDeviceLinkSender(active) {
   let tail = Promise.resolve();
   let pendingConfig;
+  let pendingState;
   let stateReady;
   const enqueue = (message) => invoke("device_link_send", { message });
+  const enqueueLayout = async (message) => {
+    try {
+      await enqueue(message);
+    } catch (error) {
+      if (!active()) throw error;
+      await enqueue(message);
+    }
+  };
   return (message) => {
     const layout = message.type === "config" || message.type === "state";
-    const ordered = layout || message.type === "panelRows" || message.data?.statsViewport;
+    const ordered =
+      layout ||
+      message.type === "panelRows" ||
+      message.type === "history" ||
+      message.data?.statsViewport;
     if (!ordered) {
       if (!stateReady || message.type === "actionResult") return enqueue(message);
       return stateReady.then(() => (active() ? enqueue(message) : undefined));
@@ -91,18 +104,18 @@ export function createDeviceLinkSender(active) {
     const sent = tail.then(async () => {
       if (!active()) return;
       if (message.type === "config") pendingConfig = message;
+      if (message.type === "state") pendingState = message;
+      // A rejected layout remains pending. Retry before advancing dependent
+      // history, unless a more recent Config or State supersedes it.
       if (pendingConfig) {
-        try {
-          await enqueue(pendingConfig);
-        } catch {
-          // Retry once even for a stopped source. Further failures leave the
-          // Config pending for the next row or a superseding layout.
-          if (!active()) return;
-          await enqueue(pendingConfig);
-        }
+        await enqueueLayout(pendingConfig);
         pendingConfig = undefined;
       }
-      if (message.type !== "config" && active()) await enqueue(message);
+      if (pendingState && active()) {
+        await enqueueLayout(pendingState);
+        pendingState = undefined;
+      }
+      if (!layout && active()) await enqueue(message);
     });
     tail = sent.catch(() => {});
     if (layout) {

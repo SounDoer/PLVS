@@ -92,3 +92,25 @@ it("keeps Snapshot cursors and Stats behind Config and before the replacement ba
   ]);
   expect(sent).toEqual(["config", "state", "panelData", "panelRows"]);
 });
+
+it.each(["config", "state"])(
+  "replays a failed %s before sending dependent history",
+  async (type) => {
+    const send = createDeviceLinkSender(() => true);
+    invoke
+      .mockReset()
+      .mockRejectedValueOnce(Error("busy"))
+      .mockRejectedValueOnce(Error("busy"))
+      .mockResolvedValue(undefined);
+    const layout = send({ type });
+    const history = send({ type: "history", start: 0 });
+    await expect(layout).rejects.toThrow("busy");
+    await history;
+    expect(invoke.mock.calls.map(([, { message }]) => message.type)).toEqual([
+      type,
+      type,
+      type,
+      "history",
+    ]);
+  }
+);

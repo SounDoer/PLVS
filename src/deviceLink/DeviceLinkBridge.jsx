@@ -395,7 +395,11 @@ export function DeviceLinkBridge() {
   const send = (message) => {
     const sender = senderRef.current;
     void sender?.(message).catch(() => {
-      if (message.type !== "panelRows" || sender !== senderRef.current || !live()) return;
+      if (sender !== senderRef.current || !live()) return;
+      if (message.type === "history" && historySentRef.current.generation === message.generation) {
+        historySentRef.current.next = Math.min(historySentRef.current.next, message.start);
+      }
+      if (message.type !== "panelRows") return;
       // Producers advance their cursors while building a row. Rebuild the
       // affected window on the next update after an IPC failure.
       spectrogramStreamsRef.current.restart(message.panel);
@@ -438,7 +442,9 @@ export function DeviceLinkBridge() {
   // During the layout debounce, encode new samples with the controls the
   // receiver still has. Only sendConfig advances both to the new settings.
   const rowWorkspace = useRef(workspace);
+  const rowChannels = useRef(channelLabels.length);
   const buildRows = ({ id, panelId, moduleId }, now) => {
+    if (now.channelLabels.length !== rowChannels.current) return [];
     if (moduleId === "spectrogram") {
       return buildDeviceSpectrogramRows({
         generation: now.generation,
@@ -597,6 +603,7 @@ export function DeviceLinkBridge() {
     // Resolve the actual encoding and viewport before retaining epochs. A
     // format change can replace a stream without changing the slot or module.
     rowWorkspace.current = now.workspace;
+    rowChannels.current = now.channelLabels.length;
     const rows = layoutPanelsRef.current.flatMap((panel) => buildRows(panel, now));
     const rowBoundary = panelRowBoundary(spectrogramStreamsRef.current, waveformStreamsRef.current);
     send({ ...config, polarLayouts, rowBoundary });
@@ -1239,6 +1246,7 @@ export function DeviceLinkBridge() {
   useEffect(() => {
     if (running && !snapshotActive) return undefined;
     const timer = setInterval(() => {
+      sendHistory();
       sendPanelData({ immediately: true });
       updateLevelMeters({ immediately: true });
       sendMeasure();
