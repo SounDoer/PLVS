@@ -435,7 +435,11 @@ describe("Stereo Map hover readings", () => {
 });
 
 it("keeps the first measurement and a midpoint tie aligned with click during startup", () => {
-  const rows = Array.from({ length: 42 }, (_, i) => ({ timestampMs: (i + 1) * 100, m: -i - 1 }));
+  const rows = Array.from({ length: 42 }, (_, i) => ({
+    timestampMs: (i + 1) * 100,
+    m: -i - 1,
+    st: -20,
+  }));
   const hover = (x) => computeHistoryHoverPoint(x / 490, rows, 0, 50, 0.1);
   expect(hover(80)?.momentary).toBe(-1);
   expect(hover(135)?.momentary).toBe(-7);
