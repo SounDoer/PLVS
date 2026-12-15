@@ -1,3 +1,4 @@
+import { waveformColorScale } from "./waveformColorScale.js";
 import { ChartHoverHud } from "./ChartHoverHud.jsx";
 import { panelOrientation, orientationSvgTransform } from "../../math/panelOrientation.js";
 import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
@@ -38,10 +39,8 @@ import { normalizePanelControls } from "../../lib/panelControls.js";
 import {
   centroidYFraction,
   EMPTY_SPECTRAL_WAVEFORM_METRICS,
-  parseCssRgb,
   sliceSpectralWaveformMetrics,
   waveformFrequencyRgbInto,
-  waveformFrequencyScale,
 } from "../../math/spectralWaveformMath.js";
 import {
   DEFAULT_WAVEFORM_CANVAS_COLORS,
@@ -140,14 +139,6 @@ export function drawWaveformCanvas(
   const fillOpacity = CHART_FILL_OPACITY;
   // Stroke width is product-owned geometry and remains a CSS token.
   const envelopeWidth = chartEnvelopeWidth(root);
-  const spectralPalette = {
-    low: parseCssRgb(selected ? themeColors.frequencyLowHistory : themeColors.frequencyLow),
-    mid: parseCssRgb(selected ? themeColors.frequencyMidHistory : themeColors.frequencyMid),
-    high: parseCssRgb(selected ? themeColors.frequencyHighHistory : themeColors.frequencyHigh),
-    neutral: parseCssRgb(
-      selected ? themeColors.frequencyNeutralHistory : themeColors.frequencyNeutral
-    ),
-  };
   const centroidColor = themeColors.centroid;
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -164,10 +155,12 @@ export function drawWaveformCanvas(
   if (frequencyColor) {
     // One colour per pixel column, so the split-derived anchors are resolved once here and the
     // result is written into a single reused array. See `https://github.com/SounDoer/PLVS/blob/39a710db60eca7d478627d9e24806a45b10c0ba6/docs/history/notes/perf/waveform.md` §2.1.
-    const frequencyScale = waveformFrequencyScale(
-      { lowMidSplitHz, midHighSplitHz },
-      spectralPalette
-    );
+    const frequencyScale = waveformColorScale({
+      lowMidSplitHz,
+      midHighSplitHz,
+      selected,
+      themeColors,
+    });
     const color = [0, 0, 0];
     ctx.lineWidth = envelopeWidth;
     ctx.globalAlpha = 1;
