@@ -1,0 +1,8 @@
+[
+  { "span": 1012, "ratios": [1, 0], "lengths": [506, 506] },
+  { "span": 96, "ratios": [0.6, 0, 0.4], "lengths": [32, 32, 32] },
+  { "span": 97, "ratios": [0, 0, 0], "lengths": [32, 32, 33] },
+  { "span": 1012, "ratios": [0.25, 0.75], "lengths": [253, 759] },
+  { "span": 3, "ratios": [1, 1, 1, 1, 1, 1], "lengths": [1, 1, 1, 0, 0, 0] },
+  { "span": -2, "ratios": [1, 1], "lengths": [0, 0] }
+]

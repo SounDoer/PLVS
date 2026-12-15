@@ -7,10 +7,7 @@ import { VectorscopeLissajousGrid } from "./VectorscopeLissajousGrid.jsx";
 import { VectorscopePolarPlot, VectorscopePolarStage } from "./VectorscopePolarPlot.jsx";
 import { SnapshotEmptyState, SNAPSHOT_NO_DATA_MESSAGE } from "./SnapshotEmptyState.jsx";
 import { useVectorscopeDisplay } from "./useVectorscopeDisplay.js";
-function clampCorrelation(value) {
-  if (!Number.isFinite(value)) return null;
-  return Math.max(-1, Math.min(1, value));
-}
+import { clampCorrelation, correlationBand } from "../../math/vectorscopeMath.js";
 
 function correlationMarkerLeft(value) {
   const corr = clampCorrelation(value);
@@ -21,8 +18,9 @@ function correlationMarkerLeft(value) {
 function correlationMarkerClass(value) {
   const corr = clampCorrelation(value);
   if (corr === null) return "bg-[color:var(--muted-foreground)]";
-  if (corr < 0) return "bg-[color:var(--ui-vectorscope-correlation-critical)]";
-  if (corr < 0.35) return "bg-[color:var(--ui-vectorscope-correlation-warning)]";
+  const band = correlationBand(corr);
+  if (band === 0) return "bg-[color:var(--ui-vectorscope-correlation-critical)]";
+  if (band === 1) return "bg-[color:var(--ui-vectorscope-correlation-warning)]";
   return "bg-[color:var(--ui-vectorscope-correlation-safe)]";
 }
 

@@ -24,7 +24,7 @@ import {
 import { buildDeviceSpectrogramRows, createSpectrogramStreams } from "./deviceSpectrogram.js";
 import { buildDeviceSpectrum, createSpectrumHolds } from "./deviceSpectrum.js";
 import { buildDeviceStereoMap } from "./deviceStereoMap.js";
-import { buildDeviceVectorscope, createCorrelationFilters } from "./deviceVectorscope.js";
+import { buildDeviceVectorscope } from "./deviceVectorscope.js";
 import { buildDeviceWaveformRows, createWaveformStreams } from "./deviceWaveform.js";
 
 /**
@@ -197,7 +197,6 @@ function messages() {
       },
       peakDb: [-12, -14],
       channelLabels: ["L", "R"],
-      correlationFilters: createCorrelationFilters(),
     }),
     ...buildDeviceSpectrogramRows({
       generation,

@@ -15,7 +15,6 @@
  *   followsInterfaceSize?: boolean,
  *   insets: PanelInsets,
  *   insetsBare: PanelInsets | null,
- *   label: { charWidth: number, lineHeight: number },
  *   modulePanels: Record<string, number>,
  *   moduleChannels: Record<string, number>,
  * }} DeviceDisplay
@@ -34,7 +33,6 @@ export const DEFAULT_DISPLAY = Object.freeze({
   }),
   /** The insets with axes and labels hidden; null where the display always draws them. */
   insetsBare: null,
-  label: Object.freeze({ charWidth: 7, lineHeight: 14 }),
   /** Panels of one module it draws, where fewer than `maxPanels`. */
   modulePanels: Object.freeze({}),
   /** Channels a module draws, where fewer than `maxChannels`. */
@@ -63,7 +61,6 @@ export function displayFromHello(hello) {
   const base = DEFAULT_DISPLAY;
   const limit = (key) => (positive(hello?.[key]) ? hello[key] : base.limits[key]);
   const body = size(hello?.body);
-  const label = size(hello?.label);
   const inset = (key) => insets(hello?.insets?.[key]) ?? base.insets[key];
   const chartWithTopInset = insets(hello?.insets?.chartWithTopInset);
   const bareWithTopInset = insets(hello?.insetsBare?.chartWithTopInset);
@@ -94,7 +91,6 @@ export function displayFromHello(hello) {
           meterHorizontal: bare[2],
         }
       : null,
-    label: label ? { charWidth: label[0], lineHeight: label[1] } : base.label,
     modulePanels: counts(hello?.modulePanels, base.modulePanels),
     moduleChannels: counts(hello?.moduleChannels, base.moduleChannels),
   };

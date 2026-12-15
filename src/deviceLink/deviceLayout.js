@@ -187,15 +187,19 @@ export function deviceFrameSizes(layout, display = DEFAULT_DISPLAY) {
       return;
     }
     const row = node.split === "row";
-    const span = (row ? width : height) - display.gap * (node.children.length - 1);
+    const span = Math.max(0, (row ? width : height) - display.gap * (node.children.length - 1));
     // Firmware stores and adds these ratios in single precision.
-    const shares = node.ratios.map((ratio) => Math.fround(ratio > 0 ? ratio : 1));
+    // A pinned child can exhaust the source window. Keep every sibling visible.
+    const equal = node.ratios.some((ratio) => !(ratio > 0));
+    const shares = node.ratios.map((ratio) => (equal ? 1 : Math.fround(ratio)));
     const total = shares.reduce((sum, share) => Math.fround(sum + share), 0);
     let used = 0;
     node.children.forEach((child, i) => {
       const share = Math.fround(Math.fround(span * shares[i]) / total);
       const length =
-        i === node.children.length - 1 ? span - used : Math.trunc(Math.fround(share + 0.5));
+        i === node.children.length - 1
+          ? span - used
+          : Math.min(span - used, Math.trunc(Math.fround(share + 0.5)));
       walk(child, row ? length : width, row ? height : length);
       used += length;
     });

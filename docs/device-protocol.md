@@ -122,7 +122,7 @@ side resumes a previous connection.
 | 12  | body               | [uint, uint] | `[784, 424]` on current firmware, the panel area below the Header, in pixels                                               |
 | 13  | gap                | uint         | `4`, pixels between panels                                                                                                 |
 | 14  | insets             | map          | `{"chart": [40, 8, 12, 22], …}`, from a panel's frame to its plot: left, top, right, bottom                                |
-| 15  | label              | [uint, uint] | `[7, 14]`, about a character's width and a line's height of the axis labels                                                |
+| 15  | Reserved           | —            | Unused                                                                                                                     |
 | 16  | link               | [uint, uint] | `[200000, 12000]`, bytes a second PLVS may send, and bytes at once after a quiet spell                                     |
 | 17  | modulePanels       | map          | `{"spectrogram": 4, …}`, panels of one module it draws, where fewer than maxPanels                                         |
 | 18  | moduleChannels     | map          | `{"waveform": 16}`, channels a module draws; absent means `{"waveform": 8}`                                                |
@@ -197,7 +197,11 @@ ignores the extra roles. `headerSurface` resolves the desktop toolbar's `--ui-su
 button colours. The pressed roles apply while the control is touched.
 
 Layout node: `{"panel": <id>}` or `{"split": "row" | "column", "ratios": [float…], "children":
-[node…]}`. Panel: `{"id": uint, "module": text, "title": text, "controls": map}`, and optionally `"message": text`, shown in place of the
+[node…]}`. Both endpoints split the space left after gaps with float32 weights, rounding each
+child to the nearest pixel within the remaining space. The last child gets the remainder.
+If any weight is zero (a pin can exhaust the desktop width), the split uses equal weights.
+
+Panel: `{"id": uint, "module": text, "title": text, "controls": map}`, and optionally `"message": text`, shown in place of the
 content. `module` is the
 PLVS module id. The display shows no panel titles: the plot takes their room, as the desktop's
 Hide Panel Headers does. A panel of a module the display does not draw keeps its place and shows
@@ -494,16 +498,16 @@ A marker outside the range is pinned to that end, with an arrow pointing out of 
 Spectrum data, prepared by the desktop Spectrum panel's own functions: the band grid's rows after
 tilt, with Max mode's fill edges.
 
-| Name       | Type           | Meaning                                                                                                                                                          |
-| ---------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `x`        | [float, float] | Horizontal position of the first and last band as a fraction of the plot                                                                                         |
-| `range`    | [float, float] | The level range the values are scaled to                                                                                                                         |
-| `line`     | bytes          | The primary curve, one value per band                                                                                                                            |
-| `lineB`    | bytes          | The secondary curve (L/R or M/S view); absent otherwise                                                                                                          |
-| `fill`     | bytes          | Upper edge of the primary fill: peak (Decay) or hold (Hold); absent means `line`                                                                                 |
-| `fillB`    | bytes          | Upper edge of the secondary fill; matches `lineB` with Max Hold Off, absent when no area is visible                                                              |
-| `peaks`    | bytes          | Peak Markers with room in the plot, 3 bytes each: the dot's x over 65535 of the plot's width (little-endian uint16), and its level; absent with Peak Markers off |
-| `peakText` | [text]         | Each peak's frequency, as the desktop words it                                                                                                                   |
+| Name       | Type           | Meaning                                                                                                                                                                |
+| ---------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `x`        | [float, float] | Horizontal position of the first and last band as a fraction of the plot                                                                                               |
+| `range`    | [float, float] | The level range the values are scaled to                                                                                                                               |
+| `line`     | bytes          | The primary curve, one value per band                                                                                                                                  |
+| `lineB`    | bytes          | The secondary curve (L/R or M/S view); absent otherwise                                                                                                                |
+| `fill`     | bytes          | Upper edge of the primary fill: peak (Decay) or hold (Hold); absent means `line`                                                                                       |
+| `fillB`    | bytes          | Upper edge of the secondary fill; matches `lineB` with Max Hold Off, absent when no area is visible                                                                    |
+| `peaks`    | bytes          | Peak Marker candidates in priority order, 3 bytes each: the dot's x over 65535 of the plot's width (little-endian uint16), and its level; absent with Peak Markers off |
+| `peakText` | [text]         | Each peak's frequency, as the desktop words it                                                                                                                         |
 
 The band grid is log-uniform, so the display places band `i` of `n` at
 `x[0] + (x[1] − x[0]) · i / (n − 1)`, clamped to the plot, as the desktop clamps bands outside the
@@ -547,21 +551,21 @@ It leaves the panel's latest frame in place; the display keeps the two apart.
 
 Vectorscope data, from what the desktop Vectorscope draws for the panel's effective pair:
 
-| Name            | Type          | Meaning                                                                                                     |
-| --------------- | ------------- | ----------------------------------------------------------------------------------------------------------- |
-| `points`        | bytes         | Lissajous: the engine's trace (already auto-zoomed), x and y per point, one byte each over the 260-unit box |
-| `correlation`   | float or null | The marker's value after the panel's signal gate and display filter; `null` hides it                        |
-| `labels`        | [text, text]  | The pair's channel names                                                                                    |
-| `level`         | bytes         | Polar Level: the envelope's radius per direction, 64 bytes over the plot radius                             |
-| `hold`          | bytes         | Polar Level: the Max Hold's radius per direction, when Max Hold is on                                       |
-| `dots`          | bytes         | Polar Sample: new history rows, 100 (angle, radius) byte pairs each; `255, 255` is a pair below the floor   |
-| `rowTimes`      | [float]       | Polar Sample: each new row's time, ms, on a clock of its own                                                |
-| `persistenceMs` | float         | Polar Sample: the panel's persistence window                                                                |
-| `reset`         | bool          | Polar Sample: clear buffered rows before adding this frame's rows                                           |
+| Name              | Type          | Meaning                                                                                                     |
+| ----------------- | ------------- | ----------------------------------------------------------------------------------------------------------- |
+| `points`          | bytes         | Lissajous: the engine's trace (already auto-zoomed), x and y per point, one byte each over the 260-unit box |
+| `correlation`     | float or null | The marker's value after the panel's signal gate and display filter; `null` hides it                        |
+| `correlationBand` | uint          | Palette index for a visible marker (0 critical, 1 warning, 2 safe)                                          |
+| `labels`          | [text, text]  | The pair's channel names                                                                                    |
+| `level`           | bytes         | Polar Level: the envelope's radius per direction, 64 bytes over the plot radius                             |
+| `hold`            | bytes         | Polar Level: the Max Hold's radius per direction, when Max Hold is on                                       |
+| `dots`            | bytes         | Polar Sample: new history rows, 100 (angle, radius) byte pairs each; `255, 255` is a pair below the floor   |
+| `rowTimes`        | [float]       | Polar Sample: each new row's time, ms, on a clock of its own                                                |
+| `persistenceMs`   | float         | Polar Sample: the panel's persistence window                                                                |
+| `reset`           | bool          | Polar Sample: clear buffered rows before adding this frame's rows                                           |
 
 The display draws the trace in a square plot with the desktop's dashed corner-to-corner guides,
-and below it the correlation rail from −1 to +1, colouring the marker as the panel does (below 0
-critical, below 0.35 warning, otherwise safe).
+and below it the correlation rail from −1 to +1. PLVS advances the Live marker once per changed input before USB pacing. The display uses the supplied palette index.
 
 The polar modes draw on a half disc with the desktop's arc and baseline (`VectorscopePolarPlot`).
 Radii are on the panel's fixed dB scale (`polarRadiusFraction`: full scale of a clipped pair at

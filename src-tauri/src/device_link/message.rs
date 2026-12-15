@@ -82,8 +82,6 @@ pub struct Hello {
   /// The same with the Config's `axes` off (Hide Axes & Labels); absent from firmware that
   /// always shows them.
   pub insets_bare: BTreeMap<String, [u64; 4]>,
-  /// Axis labels: a character's width and a line's height, in pixels.
-  pub label: Option<[u64; 2]>,
   /// What the link may send: bytes a second, and bytes at once.
   pub link: Option<[u64; 2]>,
   /// Panels of one module the display draws, and channels of one, where fewer than the limits.
@@ -780,7 +778,6 @@ pub fn parse_hello(body: &Value) -> Hello {
     gap: uint(field(body, 13)),
     insets: text_map(field(body, 14), uints::<4>).unwrap_or_default(),
     insets_bare: text_map(field(body, 19), uints::<4>).unwrap_or_default(),
-    label: uints(field(body, 15)),
     link: uints(field(body, 16)),
     module_panels: text_map(field(body, 17), uint),
     module_channels: text_map(field(body, 18), uint),
@@ -1159,7 +1156,6 @@ mod tests {
           entry("text", Value::Text("no".into())),
         ]),
       ),
-      (15, ints(&[7, 14])),
       (16, ints(&[200_000, 12_000])),
       (
         17,
@@ -1180,7 +1176,6 @@ mod tests {
       parsed.insets_bare,
       BTreeMap::from([("chart".to_owned(), [8, 8, 8, 8])])
     );
-    assert_eq!(parsed.label, Some([7, 14]));
     assert_eq!(parsed.link, Some([200_000, 12_000]));
     let one = |count| Some(BTreeMap::from([("waveform".to_owned(), count)]));
     assert_eq!(parsed.module_panels, one(4));

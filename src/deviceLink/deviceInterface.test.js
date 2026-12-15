@@ -33,7 +33,6 @@ describe("display Interface Size", () => {
     const display = displayFromHello({ ...hello, interfaceSizing: true });
     const large = displayWithInterfaceSize(display, deviceInterfaceSize("large"));
     expect(large.body).toEqual({ width: 1016, height: 536 });
-    expect(large.label).toEqual({ charWidth: 8, lineHeight: 18 });
     expect(large.insets.chartWithTopInset).toEqual([31, 8, 8, 24]);
     expect(large.insets.meterHorizontal).toEqual([31, 4, 8, 20]);
     expect(displayWithAxes(large, false).insets.chart).toEqual([8, 4, 8, 4]);

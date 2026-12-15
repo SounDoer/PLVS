@@ -269,7 +269,7 @@ it("enlarges both live and fixed geometry only for manual label hiding", () => {
   const shown = buildDeviceSpatialScopeScene({ ...input, nowMs: 0 });
   const resized = buildDeviceSpatialScopeScene({
     ...input,
-    display: { ...DEFAULT_DISPLAY, label: { charWidth: 99, lineHeight: 100 } },
+    display: { ...DEFAULT_DISPLAY, body: { width: 99, height: 100 } },
     nowMs: 100,
   });
   const hidden = buildDeviceSpatialScopeScene({ ...input, showAxes: false, nowMs: 200 });

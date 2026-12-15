@@ -14,12 +14,7 @@ import {
   drawPersistenceWindow,
 } from "../../math/vectorscopePersistence.js";
 import { POLAR_LEVEL_WINDOW_MS, selectPolarWindow } from "../../math/vectorscopePolarMath.js";
-import {
-  LIVE_CORRELATION_DISPLAY_ALPHA,
-  clampCorrelation,
-  hasPairSignal,
-  smoothCorrelation,
-} from "../../math/vectorscopeMath.js";
+import { clampCorrelation, hasPairSignal, smoothCorrelation } from "../../math/vectorscopeMath.js";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
 import { chartTraceWidth } from "../../theme/cssTokens.js";
 import { useCanvasBackingStoreSize } from "../../hooks/useCanvasBackingStore.js";
@@ -192,6 +187,7 @@ export function useVectorscopeDisplay() {
       liveVectorscopeResult.correlation == null
         ? null
         : (fileDisplayIntake?.fileCorrelations?.get(vectorscopeKey) ??
+          livePanelPeaks?.correlation?.(vectorscopeKey) ??
           liveVectorscopeResult.correlation);
     panelPairX = liveVectorscopeResult.pairX;
     panelPairY = liveVectorscopeResult.pairY;
@@ -274,11 +270,7 @@ export function useVectorscopeDisplay() {
       windowMs: PERSISTENCE_WINDOW_MS,
     });
   }, [panelActive, persistenceActive, persistenceCanvasSize, persistenceRows, vectorscopeColors]);
-  const displayCorrelation = useSmoothedCorrelation(
-    canPlaceCorrelationMarker ? clampCorrelation(gatedCorrelation) : null,
-    isSnapshot || !!fileDisplayIntake,
-    LIVE_CORRELATION_DISPLAY_ALPHA
-  );
+  const displayCorrelation = canPlaceCorrelationMarker ? clampCorrelation(gatedCorrelation) : null;
 
   return {
     snapshotMissing,

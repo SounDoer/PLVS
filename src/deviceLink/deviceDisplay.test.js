@@ -44,7 +44,6 @@ describe("displayFromHello", () => {
       body: [1000, 500],
       gap: 0,
       insets: { chart: [50, 40, 10, 30] },
-      label: [9, 18],
       modulePanels: { waveform: 2 },
       moduleChannels: { waveform: 6 },
     });
@@ -58,7 +57,6 @@ describe("displayFromHello", () => {
     expect(display.gap).toBe(0);
     expect(display.insets.chart).toEqual([50, 40, 10, 30]);
     expect(display.insets.meterVertical).toEqual(DEFAULT_DISPLAY.insets.meterVertical);
-    expect(display.label).toEqual({ charWidth: 9, lineHeight: 18 });
     expect(display.modulePanels).toEqual({ waveform: 2 });
     expect(displayChannels(display, "waveform")).toBe(6);
     expect(displayChannels(display, "levelMeter")).toBe(12);
@@ -73,7 +71,6 @@ describe("displayFromHello", () => {
         gap: -1,
         insets: { chart: [1, 2, 3] },
         insetsBare: { chart: [8, 8, 8, 8] },
-        label: "7x14",
         modulePanels: null,
         moduleChannels: null,
       })
@@ -107,7 +104,6 @@ describe("displayFromHello", () => {
     const display = {
       ...DEFAULT_DISPLAY,
       insets: { ...DEFAULT_DISPLAY.insets, chart: [10, 20, 30, 40] },
-      label: { charWidth: 7, lineHeight: 60 },
     };
     expect(deviceChartPlot(size, display)).toEqual({ width: 360, height: 140 });
     const controls = { orientation: "right-to-left" };
@@ -117,7 +113,6 @@ describe("displayFromHello", () => {
         .valueTicks.filter(({ label }) => label)
         .map(({ v }) => v);
     expect(ticks(DEFAULT_DISPLAY)).toEqual([0, -20, -40]);
-    // The display measures its own text, even with a tall reported line height.
     expect(ticks(display)).toEqual([0, -20, -40]);
   });
 });

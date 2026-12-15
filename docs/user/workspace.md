@@ -198,7 +198,7 @@ lower-priority text is hidden without changing the range, tick positions, grid, 
 Labels return when space becomes available.
 
 The Hardware Display measures axis labels at its own text size. A smaller plot may show
-fewer labels than the same panel on the desktop. Spatial Scope keeps speaker names close
+fewer labels than the same panel on the desktop. Spectrum also fits Peak Markers to the display’s own text size, hiding markers that would overlap. Spatial Scope keeps speaker names close
 to their spokes and hides the entire group if they cannot fit. The rings stay the same size.
 
 - Peak and RMS dBFS axes prioritize the 0 dB reference, then range endpoints, then intermediate labels.

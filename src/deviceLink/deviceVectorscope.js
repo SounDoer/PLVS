@@ -27,11 +27,10 @@ import {
   updatePolarMaxHold,
 } from "../math/vectorscopePolarMath.js";
 import {
-  LIVE_CORRELATION_DISPLAY_ALPHA,
   VS_HALF,
   clampCorrelation,
   hasPairSignal,
-  smoothCorrelation,
+  correlationBand,
 } from "../math/vectorscopeMath.js";
 
 const BOX = 2 * VS_HALF;
@@ -72,32 +71,6 @@ export function quantisePath(path) {
     out[i] = Math.round((Math.min(BOX, Math.max(0, v)) / BOX) * TOP);
   }
   return out;
-}
-
-/**
- * Keeps each Vectorscope panel's correlation marker filter, as the panel keeps it in state: an
- * EMA per new value that restarts when the marker has no value.
- */
-export function createCorrelationFilters() {
-  const filters = new Map();
-  return {
-    step(panel, identity, value) {
-      const cached = filters.get(panel);
-      const previous = cached?.identity === identity ? cached : { value: undefined, display: null };
-      if (Object.is(previous.value, value)) return previous.display;
-      const display = smoothCorrelation(
-        previous.display,
-        value,
-        false,
-        LIVE_CORRELATION_DISPLAY_ALPHA
-      );
-      filters.set(panel, { identity, value, display });
-      return display;
-    },
-    drop(panel) {
-      filters.delete(panel);
-    },
-  };
 }
 
 /**
@@ -282,6 +255,10 @@ function buildSnapshotFrame({
       ...frameData,
       // As the panel: unfiltered, with the Snapshot row's own signal gate.
       correlation: resolved.hasSignal === true ? clampCorrelation(resolved.correlation) : null,
+      ...(resolved.hasSignal === true &&
+        clampCorrelation(resolved.correlation) !== null && {
+          correlationBand: correlationBand(resolved.correlation),
+        }),
       labels: [label(x), label(y)],
     },
     curves,
@@ -299,9 +276,8 @@ function buildSnapshotFrame({
  *   peakDb?: number[] | null,
  *   channelLabels: string[],
  *   fileCorrelations?: Map<string,number|null> | null,
- *   correlationFilters: ReturnType<typeof createCorrelationFilters>,
  *   getHistory?: (key: string) => any,
- *   livePanelPeaks?: Pick<ReturnType<typeof import("../lib/livePanelPeaks.js").createLivePanelPeaks>, "read"> | null,
+ *   livePanelPeaks?: Pick<ReturnType<typeof import("../lib/livePanelPeaks.js").createLivePanelPeaks>, "read" | "correlation"> | null,
  *   polarStates?: ReturnType<typeof createPolarStates>,
  *   resolveSnapshot?: ((key: string, options?: object) => any) | null,
  * }} input `resolveSnapshot` while a Snapshot is shown
@@ -314,7 +290,6 @@ export function buildDeviceVectorscope({
   vectorscopeResultsByKey,
   peakDb = null,
   channelLabels,
-  correlationFilters,
   fileCorrelations = null,
   getHistory = () => null,
   livePanelPeaks = null,
@@ -347,7 +322,6 @@ export function buildDeviceVectorscope({
   }
   const result = vectorscopeResultsByKey?.[key];
   if (!result && mode !== "polarSample") {
-    correlationFilters.drop(panel);
     polarStates.drop(panel);
     return { type: "panelData", generation, panel, data: { correlation: null }, curves: {} };
   }
@@ -396,7 +370,10 @@ export function buildDeviceVectorscope({
     ? marker == null
       ? null
       : (fileCorrelations.get(key) ?? marker)
-    : correlationFilters.step(panel, panelKey, marker);
+    : marker == null
+      ? null
+      : (livePanelPeaks?.correlation?.(key) ?? marker);
+  if (data.correlation != null) data.correlationBand = correlationBand(data.correlation);
   data.labels = [channelLabels[px] ?? `Ch ${px + 1}`, channelLabels[py] ?? `Ch ${py + 1}`];
   return { type: "panelData", generation, panel, polarEpoch, data, curves };
 }

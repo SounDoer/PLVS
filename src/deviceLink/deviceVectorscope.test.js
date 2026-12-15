@@ -1,10 +1,10 @@
+import { createLivePanelPeaks } from "../lib/livePanelPeaks.js";
 import { describe, expect, it } from "vitest";
 import { vectorscopeRequestKeyFromControls } from "../analysis/analysisRequests.js";
 import { SNAPSHOT_NO_DATA_MESSAGE } from "../lib/panelEmptyMessages.js";
 import {
   buildDeviceVectorscope,
   buildDeviceVectorscopeFrames,
-  createCorrelationFilters,
   createPolarStates,
   quantisePath,
   vectorscopeDeviceControls,
@@ -21,7 +21,6 @@ const build = (result, extra = {}) =>
     vectorscopeResultsByKey: { [vectorscopeRequestKeyFromControls(controls)]: result },
     peakDb: [-12, -14],
     channelLabels: ["L", "R"],
-    correlationFilters: createCorrelationFilters(),
     ...extra,
   });
 
@@ -47,29 +46,30 @@ describe("buildDeviceVectorscope", () => {
     expect(build(result, { peakDb: [-120, -120] }).data.correlation).toBeNull();
   });
 
-  it("smooths the marker with the panel's display filter", () => {
-    const filters = createCorrelationFilters();
-    build(result, { correlationFilters: filters });
-    const next = build({ ...result, correlation: 0 }, { correlationFilters: filters });
-    expect(next.data.correlation).toBeCloseTo(0.6);
-  });
-
-  it("starts the correlation marker over when the slot changes desktop panels", () => {
-    const filters = createCorrelationFilters();
-    build(result, { panelId: "first", correlationFilters: filters });
-    const next = build(
-      { ...result, correlation: -0.8 },
-      { panelId: "second", correlationFilters: filters }
+  it("uses every input even when the link skips a frame, and resets after silence", () => {
+    const livePanelPeaks = createLivePanelPeaks();
+    const key = vectorscopeRequestKeyFromControls(controls);
+    const ingest = (correlation, peakDb = [-12, -14]) =>
+      livePanelPeaks.ingest(
+        { peakDb, vectorscopeResultsByKey: { [key]: { ...result, correlation } } },
+        0
+      );
+    for (const value of [0, 1, 1, 0]) ingest(value);
+    expect(build({ ...result, correlation: 0 }, { livePanelPeaks }).data).toMatchObject({
+      correlation: 0.1875,
+      correlationBand: 1,
+    });
+    ingest(0, [-120, -120]);
+    ingest(-1);
+    expect(livePanelPeaks.correlation(key)).toBe(-1);
+    livePanelPeaks.ingest({ vectorscopeResultsByKey: {} }, 1);
+    expect(livePanelPeaks.correlation(key)).toBeUndefined();
+    ingest(0.35);
+    expect(build({ ...result, correlation: 0.35 }, { livePanelPeaks }).data.correlationBand).toBe(
+      2
     );
-    expect(next.data.correlation).toBeCloseTo(-0.8);
-  });
-
-  it("starts the correlation marker over after the slot is cleared and reused", () => {
-    const filters = createCorrelationFilters();
-    build(result, { correlationFilters: filters });
-    filters.drop(9);
-    const next = build({ ...result, correlation: -0.8 }, { correlationFilters: filters });
-    expect(next.data.correlation).toBeCloseTo(-0.8);
+    livePanelPeaks.reset();
+    expect(livePanelPeaks.correlation(key)).toBeUndefined();
   });
 
   it("replaces old slot content when the new request has no result", () => {
@@ -105,7 +105,6 @@ describe("buildDeviceVectorscope, polar modes", () => {
         },
         peakDb: [-12, -14],
         channelLabels: ["L", "R"],
-        correlationFilters: createCorrelationFilters(),
         getHistory: () => history,
         polarStates,
         livePanelPeaks,
@@ -169,7 +168,6 @@ describe("buildDeviceVectorscope, polar modes", () => {
         vectorscopePolarSamplePersistenceMs: 1000,
       },
       polarStates: createPolarStates(),
-      correlationFilters: createCorrelationFilters(),
       getHistory: () => slab(26),
     };
     const frames = buildDeviceVectorscopeFrames(input);

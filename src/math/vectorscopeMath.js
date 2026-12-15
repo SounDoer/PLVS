@@ -6,6 +6,11 @@ export const BASE_PLOT_RADIUS = VS_HALF - VS_SAFE_INSET;
 
 /** The correlation marker shows only while the pair's peak is above this. */
 export const CORRELATION_SIGNAL_FLOOR_DB = -90;
+// Palette order on both surfaces: critical, warning, safe.
+export function correlationBand(value) {
+  return value < 0 ? 0 : value < 0.35 ? 1 : 2;
+}
+
 /** The correlation marker's display filter, per new value. */
 export const LIVE_CORRELATION_DISPLAY_ALPHA = 0.25;
 

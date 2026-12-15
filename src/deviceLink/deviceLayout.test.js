@@ -212,3 +212,32 @@ describe("deviceFrameSizes", () => {
     expect([...sizes.values()].map(({ width }) => width)).toEqual([32, 32, 33]);
   });
 });
+
+import splits from "../../fixtures/display-splits.json";
+describe("display split parity", () => {
+  it.each(splits)("allocates $span pixels by $ratios", ({ span, ratios, lengths }) => {
+    const children = ratios.map((_, panel) => ({ panel }));
+    const sizes = deviceFrameSizes(
+      { split: "row", ratios, children },
+      { body: { width: span + 4 * (children.length - 1), height: 200 }, gap: 4 }
+    );
+    expect([...sizes.values()].map(({ width }) => width)).toEqual(lengths);
+  });
+  it("keeps the nested column visible when a pin consumes the desktop width", () => {
+    const { layout } = layoutOf({
+      tree: split("h", [leaf("a"), split("v", [leaf("b"), leaf("c")])]),
+      panelsById: panels([
+        ["a", "stats"],
+        ["b", "spectrum"],
+        ["c", "stats"],
+      ]),
+      pinnedPanelsById: { a: { width: 1001 } },
+    });
+    expect(layout.ratios).toEqual([1, 0]);
+    expect([...deviceFrameSizes(layout).values()]).toEqual([
+      { width: 390, height: 416 },
+      { width: 390, height: 206 },
+      { width: 390, height: 206 },
+    ]);
+  });
+});

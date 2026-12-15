@@ -264,7 +264,6 @@ describe("Peak Markers", () => {
       effectivePanelControls: panelControls,
       holds: createSpectrumHolds(),
       peaks: createSpectrumPeaks(),
-      plot: { width: 400, height: 200 },
     };
     for (const frame of frames.slice(0, -1)) {
       buildDeviceSpectrum({
@@ -279,6 +278,31 @@ describe("Peak Markers", () => {
     });
   };
 
+  it("keeps close candidates for the display to measure", () => {
+    const panelControls = controls({ spectrumPeakMarkers: true });
+    const sent = buildDeviceSpectrum({
+      generation: 1,
+      panel: 7,
+      panelId: "spectrum",
+      effectivePanelControls: panelControls,
+      spectrumResultsByKey: results(panelControls, { smoothDb }),
+      holds: createSpectrumHolds(),
+      peaks: createSpectrumPeaks(),
+      livePanelPeaks: {
+        read: () => ({
+          tracker: {
+            peaks: [
+              { index: 1, freq: 500, db: -54 },
+              { index: 2, freq: 510, db: -54 },
+            ],
+          },
+        }),
+      },
+    });
+    expect(sent.data.peakText).toHaveLength(2);
+    expect(sent.curves.peaks).toHaveLength(6);
+  });
+
   it("updates labels after zooming the same frozen result", () => {
     const panelControls = controls({ spectrumPeakMarkers: true });
     const input = {
@@ -289,7 +313,6 @@ describe("Peak Markers", () => {
       spectrumResultsByKey: results(panelControls, { smoothDb }),
       holds: createSpectrumHolds(),
       peaks: createSpectrumPeaks(),
-      plot: { width: 400, height: 200 },
     };
     const before = buildDeviceSpectrum(input);
     expect(before.data.peakText).toHaveLength(1);

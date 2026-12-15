@@ -20,7 +20,6 @@ import { SNAPSHOT_NO_DATA_MESSAGE } from "../lib/panelEmptyMessages.js";
 import { formatSpectrumFreq } from "../math/hoverMath.js";
 import {
   createSpectrumPeakTracker,
-  uncrowdedPeakMarkers,
   updateSpectrumPeakTracker,
 } from "../math/spectrumPeakMarkers.js";
 import { liveSpectrumDecay } from "../math/spectrumDecay.js";
@@ -166,26 +165,24 @@ function trackPeaks(peaks, panel, settingsKey, identity, centers, line, range) {
   peaks.set(panel, state);
 }
 
-/** The labels with room in the display's plot: 3 bytes each (x over 65535, then the level). */
-function peakLabelFields(state, line, range, min, max, plot) {
+/** Candidates in tracker priority order: 3 bytes each (x over 65535, then the level). */
+function peakLabelFields(state, line, range, min, max) {
   if (!state || !line) return null;
   const labels = state.tracker.peaks.map((peak) => {
     // At the live curve's level, so the dot rides the line; its place is the tracked frequency's.
     const level = quantiseLevels([line[peak.index] ?? peak.db], min, max)[0];
     return {
       left: rangedFreqToXFrac(peak.freq, range.min, range.max),
-      top: 1 - level / TOP,
       level,
       text: formatSpectrumFreq(peak.freq),
     };
   });
-  const shown = uncrowdedPeakMarkers(labels, plot.width, plot.height);
   return {
-    bytes: shown.flatMap(({ left, level }) => {
+    bytes: labels.flatMap(({ left, level }) => {
       const x = Math.round(Math.max(0, Math.min(1, left)) * 65535);
       return [x & 0xff, x >> 8, level];
     }),
-    text: shown.map(({ text }) => text),
+    text: labels.map(({ text }) => text),
   };
 }
 
@@ -205,7 +202,6 @@ function peakLabelFields(state, line, range, min, max, plot) {
  *   livePanelPeaks?: Pick<ReturnType<typeof import("../lib/livePanelPeaks.js").createLivePanelPeaks>, "read"> | null,
  *   holds: ReturnType<typeof createSpectrumHolds>,
  *   peaks?: ReturnType<typeof createSpectrumPeaks> | null,
- *   plot?: { width: number, height: number },
  *   resolveSnapshot?: ((key: string, options?: object) => any) | null,
  *   trackOnly?: boolean,
  * }} input `resolveSnapshot` while a Snapshot is shown; a Snapshot without a row blanks the panel
@@ -223,7 +219,6 @@ export function buildDeviceSpectrum({
   liveSpectrumHolds = null,
   livePanelPeaks = null,
   peaks = null,
-  plot = { width: 0, height: 0 },
   resolveSnapshot = null,
   trackOnly = false,
 }) {
@@ -323,14 +318,7 @@ export function buildDeviceSpectrum({
   // Only the primary line has an implicit fill on existing displays.
   if (!curves.fillB && curves.lineB) curves.fillB = curves.lineB;
   const labelState = trackLabels && markers ? markers : peaks?.get(panel);
-  const labels = peakLabelFields(
-    labelState?.tracker ? labelState : null,
-    line,
-    range,
-    min,
-    max,
-    plot
-  );
+  const labels = peakLabelFields(labelState?.tracker ? labelState : null, line, range, min, max);
   if (labels) {
     curves.peaks = labels.bytes;
     data.peakText = labels.text;

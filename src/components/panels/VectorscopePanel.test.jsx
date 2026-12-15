@@ -9,6 +9,7 @@ import {
 } from "../../workspace/AudioDataContext.jsx";
 import { VectorscopePanel } from "./VectorscopePanel.jsx";
 
+import { createLivePanelPeaks } from "../../lib/livePanelPeaks.js";
 import { standIn } from "../../testing/standIn.js";
 function renderPanel(audioData) {
   return render(vectorscopePanelTree(audioData));
@@ -24,6 +25,7 @@ function vectorscopePanelTree(audioData) {
     vectorscopePairY,
     displayAudio,
     panelVisible,
+    livePanelPeaks,
     ...historyData
   } = audioData;
   return (
@@ -35,6 +37,7 @@ function vectorscopePanelTree(audioData) {
         vectorscopePairX,
         vectorscopePairY,
         displayAudio,
+        livePanelPeaks,
       }}
     >
       <HistoryDataProvider value={historyData}>
@@ -341,33 +344,9 @@ describe("VectorscopePanel", () => {
   });
 
   it("smooths the live marker position and color but leaves snapshot markers immediate", () => {
-    const { container, rerender } = renderPanel({
-      selectedOffset: -1,
-      panelControls: { vectorscopePair: { x: 0, y: 1 } },
-      displayAudio: {
-        peakDb: [-12, -18],
-        vectorscopeResultsByKey: {
-          "vectorscope:pair:0:1": { path: "M 0 0 L 100 100", correlation: -1, pairX: 0, pairY: 1 },
-        },
-      },
-    });
-    rerender(
-      vectorscopePanelTree({
-        selectedOffset: -1,
-        panelControls: { vectorscopePair: { x: 0, y: 1 } },
-        displayAudio: {
-          peakDb: [-12, -18],
-          vectorscopeResultsByKey: {
-            "vectorscope:pair:0:1": {
-              path: "M 0 0 L 100 100",
-              correlation: 1,
-              pairX: 0,
-              pairY: 1,
-            },
-          },
-        },
-      })
-    );
+    const frame = liveFrames();
+    const { container, rerender } = renderPanel(frame(-1));
+    rerender(vectorscopePanelTree(frame(1)));
     const liveMarker = container.querySelector("[data-vectorscope-correlation-marker]");
 
     expect(liveMarker?.getAttribute("style")).toContain("left: 25%");
@@ -459,6 +438,15 @@ function holdAudioData(path, correlation = 0.5, overrides = {}) {
       },
     },
     ...overrides,
+  };
+}
+
+function liveFrames() {
+  const livePanelPeaks = createLivePanelPeaks();
+  return (value) => {
+    const data = holdAudioData("M 0 0 L 10 10", value);
+    livePanelPeaks.ingest(data.displayAudio, 0);
+    return { ...data, livePanelPeaks };
   };
 }
 
@@ -630,12 +618,13 @@ describe("VectorscopePanel hold slow mode", () => {
 
   it("smooths the correlation marker while held", () => {
     vi.useFakeTimers();
-    const { container, rerender } = renderPanel(holdAudioData("M 0 0 L 10 10", -1));
+    const frame = liveFrames();
+    const { container, rerender } = renderPanel(frame(-1));
     activateHold(container);
 
-    rerender(vectorscopePanelTree(holdAudioData("M 1 1 L 11 11", 1)));
+    rerender(vectorscopePanelTree(frame(1)));
     const marker = container.querySelector("[data-vectorscope-correlation-marker]");
-    // Hold alpha 0.06 then live display alpha 0.25: -1 -> -0.97 -> left 1.5%
+    // Live display alpha 0.25 then hold alpha 0.06: -1 -> -0.97 -> left 1.5%
     // (an unsmoothed jump to +1 would land at 25% through the live alpha alone).
     expect(marker?.getAttribute("style")).toContain("left: 1.5");
   });

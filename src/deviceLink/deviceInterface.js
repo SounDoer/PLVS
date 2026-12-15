@@ -46,9 +46,5 @@ export function displayWithInterfaceSize(display, sizes) {
       meterVertical: scaled(meterVertical, axis - 12),
       meterHorizontal: scaled(meterHorizontal),
     },
-    label: {
-      charWidth: Math.round((display.label.charWidth * axis) / 12),
-      lineHeight: axis + Math.ceil(axis / 4),
-    },
   };
 }

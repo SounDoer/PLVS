@@ -5,6 +5,12 @@ import {
   updateChannelPlaybackMax,
   updatePlaybackMax,
 } from "./levelMeterPlaybackMax.js";
+import {
+  clampCorrelation,
+  hasPairSignal,
+  LIVE_CORRELATION_DISPLAY_ALPHA,
+  smoothCorrelation,
+} from "../math/vectorscopeMath.js";
 import { polarDecay, stereoPeaks } from "../math/maxHold.js";
 import { deriveStereoMapRow } from "../math/stereoMapMath.js";
 import {
@@ -64,6 +70,34 @@ function createEntry(config) {
 // boundary, including while no React view exists for that tab.
 export function createLivePanelPeaks() {
   let panels = new Map();
+  // Advance once per changed input, independent of tab visibility and USB pacing.
+  const correlations = new Map();
+  function ingestCorrelations(frame) {
+    const results = frame.vectorscopeResultsByKey;
+    for (const key of correlations.keys()) {
+      if (!results?.[key]) correlations.delete(key);
+    }
+    for (const key in results) {
+      const row = results[key];
+      if (!row) continue;
+      const value = hasPairSignal(frame.peakDb, row.pairX ?? 0, row.pairY ?? 1)
+        ? clampCorrelation(row.correlation)
+        : null;
+      const previous = correlations.get(key);
+      if (value == null) correlations.delete(key);
+      else if (previous?.value !== value) {
+        correlations.set(key, {
+          value,
+          display: smoothCorrelation(
+            previous?.display,
+            value,
+            false,
+            LIVE_CORRELATION_DISPLAY_ALPHA
+          ),
+        });
+      }
+    }
+  }
   function reconcile(subscriptions) {
     const next = new Map();
     for (const config of subscriptions) {
@@ -83,6 +117,7 @@ export function createLivePanelPeaks() {
   }
 
   function ingest(frame, time) {
+    ingestCorrelations(frame);
     let derived;
     for (const entry of panels.values()) {
       const { kind, key, mode, choice, tilt, min, max } = entry.config;
@@ -172,12 +207,16 @@ export function createLivePanelPeaks() {
     reconcile,
     ingest,
     ingestPolar,
+    correlation(key) {
+      return correlations.get(key)?.display;
+    },
     read,
     clear(panelId, key) {
       const entry = read(panelId, key);
       if (entry) entry.peaks = entry.held = null;
     },
     reset() {
+      correlations.clear();
       for (const [id, entry] of panels) panels.set(id, createEntry(entry.config));
     },
   };

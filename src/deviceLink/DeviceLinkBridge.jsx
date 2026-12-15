@@ -16,7 +16,7 @@ import { resolveAxisViewport } from "../workspace/axisViewports.js";
 import { MODULE_CATALOG } from "../workspace/moduleCatalog.js";
 import { getPanelControls } from "../workspace/panelControlInstances.js";
 import { useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
-import { deviceChartPlot, deviceTimeExtent } from "./deviceAxisTicks.js";
+import { deviceTimeExtent } from "./deviceAxisTicks.js";
 import {
   DEFAULT_DISPLAY,
   displayChannels,
@@ -76,11 +76,7 @@ import {
   createStereoMapHolds,
   restartStereoMapDelivery,
 } from "./deviceStereoMap.js";
-import {
-  buildDeviceVectorscopeFrames,
-  createCorrelationFilters,
-  createPolarStates,
-} from "./deviceVectorscope.js";
+import { buildDeviceVectorscopeFrames, createPolarStates } from "./deviceVectorscope.js";
 import {
   buildDeviceSpatialScope,
   buildDeviceSpatialScopeScene,
@@ -240,8 +236,6 @@ export function DeviceLinkBridge() {
   const lastStereoMapAtRef = useRef(0);
   const fastP4LinkRef = useRef(false);
   const spectrumPeaksRef = useRef(createSpectrumPeaks());
-  /** @type {import("react").MutableRefObject<Map<number, { width: number, height: number }>>} */
-  const frameSizesRef = useRef(new Map());
   const spectrumHoldsRef = useRef(null);
   if (spectrumHoldsRef.current === null) spectrumHoldsRef.current = createSpectrumHolds();
   // Spectrogram streams: recreated on every connection, so a fresh display gets a full backfill.
@@ -255,10 +249,6 @@ export function DeviceLinkBridge() {
   const levelMeterTimerRef = useRef(null);
   const polarStatesRef = useRef(null);
   if (polarStatesRef.current === null) polarStatesRef.current = createPolarStates();
-  const correlationFiltersRef = useRef(null);
-  if (correlationFiltersRef.current === null) {
-    correlationFiltersRef.current = createCorrelationFilters();
-  }
 
   // A new generation whenever earlier readings stop being valid: Clear, a source change (decision
   // 6), or a new history object. The device drops Measures and History of any other, and forgets
@@ -508,7 +498,6 @@ export function DeviceLinkBridge() {
       "error" in layout ? [] : layout.panels.filter((panel) => !panel.message);
     const frameSizes =
       "error" in layout ? new Map() : deviceFrameSizes(layout.layout, displayRef.current);
-    frameSizesRef.current = frameSizes;
     configuredTimes.current.clear();
     const config = buildDeviceConfig({
       revision: configRevisionRef.current,
@@ -554,7 +543,6 @@ export function DeviceLinkBridge() {
       const previous = previousVectorscopes.get(id);
       if (previous?.key !== key || (reconnecting && controls.mode === "polarSample")) {
         polarStatesRef.current.drop(id);
-        correlationFiltersRef.current.drop(id);
         vectorscopeChanged = true;
       }
       const polarLayout =
@@ -800,7 +788,6 @@ export function DeviceLinkBridge() {
         const layout = vectorscopeLayoutsRef.current.get(id);
         if (layout?.key !== `${panelId}:${mode}`) {
           polarStatesRef.current.drop(id);
-          correlationFiltersRef.current.drop(id);
           continue;
         }
         const messages = buildDeviceVectorscopeFrames({
@@ -811,7 +798,6 @@ export function DeviceLinkBridge() {
           vectorscopeResultsByKey: now.displayAudio?.vectorscopeResultsByKey,
           peakDb: now.displayAudio?.peakDb,
           channelLabels: now.channelLabels,
-          correlationFilters: correlationFiltersRef.current,
           fileCorrelations: routing.intakeRef.current?.fileCorrelations,
           // The panel's 40 ms history rows, as the panel reads them (getVectorscopeHistoryForKey).
           getHistory: (key) => routing.intakeRef.current?.getVisualVectorscopeHistByKey?.(key),
@@ -884,7 +870,6 @@ export function DeviceLinkBridge() {
         continue;
       }
       if (moduleId !== "spectrum") continue;
-      const size = frameSizesRef.current.get(id) ?? { width: 0, height: 0 };
       const message = buildDeviceSpectrum({
         generation: now.generation,
         panel: id,
@@ -902,7 +887,6 @@ export function DeviceLinkBridge() {
         liveSpectrumHolds: now.liveSpectrumHolds,
         livePanelPeaks: now.livePanelPeaks,
         peaks: spectrumPeaksRef.current,
-        plot: deviceChartPlot(size, displayRef.current, moduleId),
         resolveSnapshot: now.resolveSpectrumSnapshot,
         trackOnly: !sending,
       });
@@ -1147,7 +1131,6 @@ export function DeviceLinkBridge() {
       const mode = normalizePanelControls(getPanelControls(workspace, panelId)).vectorscopeMode;
       if (vectorscopeLayoutsRef.current.get(id)?.key !== `${panelId}:${mode}`) {
         polarStatesRef.current.drop(id);
-        correlationFiltersRef.current.drop(id);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only panel controls can change the mode.
