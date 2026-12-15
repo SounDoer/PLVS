@@ -82,6 +82,10 @@ export function createDeviceLinkSender(connectionId, active) {
   let pendingConfig;
   let pendingState;
   let stateReady;
+  // One live/backfill pair and one replacement per slot. Rust's lag timer
+  // starts only after invocation, so also bound work waiting for IPC here.
+  const rows = new Map();
+  const maxPendingRows = 4;
   const enqueue = (message) => invoke("device_link_send", { connectionId, message });
   const enqueueLayout = async (message) => {
     try {
@@ -92,6 +96,7 @@ export function createDeviceLinkSender(connectionId, active) {
     }
   };
   return (message) => {
+    if (!active()) return Promise.resolve();
     const layout = message.type === "config" || message.type === "state";
     // A still display may only send Measure and PanelData after both IPC attempts
     // failed. Let the first refresh drain the pending layout before sending content.
@@ -107,6 +112,21 @@ export function createDeviceLinkSender(connectionId, active) {
       if (!stateReady || message.type === "actionResult") return enqueue(message);
       return stateReady.then(() => (active() ? enqueue(message) : undefined));
     }
+    let slot;
+    if (message.type === "panelRows" || message.polarEpoch != null) {
+      slot = rows.get(message.panel);
+      if (!slot) {
+        slot = { count: 0, retired: false };
+        rows.set(message.panel, slot);
+      }
+      if (slot.retired || slot.count >= maxPendingRows) {
+        // Retire the waiting suffix. The bridge restarts this stream from
+        // its current visible window instead of advancing across the gap.
+        slot.retired = true;
+        return Promise.reject(new Error("Display row backlog exceeded"));
+      }
+      slot.count++;
+    }
     const sent = tail.then(async () => {
       if (!active()) return;
       if (message.type === "config") pendingConfig = message;
@@ -121,9 +141,14 @@ export function createDeviceLinkSender(connectionId, active) {
         await enqueueLayout(pendingState);
         pendingState = undefined;
       }
-      if (!layout && active()) await enqueue(message);
+      if (!layout && active() && !slot?.retired) await enqueue(message);
     });
     tail = sent.catch(() => {});
+    if (slot) {
+      void tail.then(() => {
+        if (--slot.count === 0) rows.delete(message.panel);
+      });
+    }
     if (layout || retry) {
       stateReady = sent;
       void tail.then(() => {

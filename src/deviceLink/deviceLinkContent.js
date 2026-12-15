@@ -608,20 +608,30 @@ export function buildDeviceMeasure({
  * rebuilt before any suffix can reach the display. A reconnect gets a new cursor.
  */
 export function createHistoryDelivery() {
-  let cursor = { generation: 0, next: 0, busy: false };
+  let cursor = { generation: 0, next: 0, busy: false, pending: null };
   return {
     async send(generation, history, enqueue) {
-      if (cursor.generation !== generation) cursor = { generation, next: 0, busy: false };
+      if (cursor.generation !== generation)
+        cursor = { generation, next: 0, busy: false, pending: null };
       const current = cursor;
+      // Keep only the newest requested view while the prefix is in flight.
+      current.pending = history;
       if (current.busy) return;
-      const batch = buildDeviceHistory({ generation, history, fromSequence: current.next });
-      if (!batch) return;
       current.busy = true;
       try {
-        await enqueue(batch.message);
-        current.next = batch.nextSequence;
+        while (cursor === current && current.pending) {
+          const batch = buildDeviceHistory({
+            generation,
+            history: current.pending,
+            fromSequence: current.next,
+          });
+          current.pending = null;
+          if (!batch) break;
+          await enqueue(batch.message);
+          current.next = batch.nextSequence;
+        }
       } catch {
-        // The next refresh retries from the last acknowledgement, bounded by retention.
+        // Retry from the last acknowledgement on the next frame or heartbeat.
       } finally {
         current.busy = false;
       }

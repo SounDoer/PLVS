@@ -211,3 +211,65 @@ it("isolates an unacknowledged history generation from its replacement", async (
     [2, 2],
   ]);
 });
+
+it("drains the newest history requested during an acknowledgement even if capture stalls", async () => {
+  const delivery = createHistoryDelivery();
+  let release;
+  const sent = vi
+    .fn()
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      })
+    )
+    .mockResolvedValue(undefined);
+  const history = { length: 2, valueAt: (i) => i };
+  const first = delivery.send(1, history, sent);
+  await delivery.send(1, { ...history, length: 3 }, sent);
+  await delivery.send(1, { ...history, length: 5 }, sent);
+  release();
+  await first;
+  expect(sent.mock.calls.map(([m]) => [m.start, m.momentary])).toEqual([
+    [0, [0, 1]],
+    [2, [2, 3, 4]],
+  ]);
+});
+
+it.each([{ type: "panelRows" }, { type: "panelData", polarEpoch: 2 }])(
+  "bounds $type backlog and allows the replacement through",
+  async (frame) => {
+    const send = createDeviceLinkSender(41, () => true);
+    let release;
+    invoke
+      .mockReset()
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          release = resolve;
+        })
+      )
+      .mockResolvedValue(undefined);
+    const layout = send({ type: "config" });
+    const pending = Promise.allSettled(
+      Array.from({ length: 100 }, (_, seq) => send({ ...frame, panel: 1, seq }))
+    );
+    const other = send({ ...frame, panel: 2 });
+    release();
+    await layout;
+    const results = await pending;
+    expect(results.filter((result) => result.status === "rejected")).toHaveLength(96);
+    await other;
+    await send({ ...frame, panel: 1, seq: 100 });
+    expect(
+      invoke.mock.calls.map(([, { message }]) => message.seq ?? message.panel ?? message.type)
+    ).toEqual(["config", 2, 100]);
+  }
+);
+
+it("does not send a late action result through a retired connection", async () => {
+  let active = true;
+  const send = createDeviceLinkSender(41, () => active);
+  invoke.mockReset();
+  active = false;
+  await send({ type: "actionResult", request: 12 });
+  expect(invoke).not.toHaveBeenCalled();
+});

@@ -887,6 +887,7 @@ export function DeviceLinkBridge() {
 
   const runAction = async ({ request, action }) => {
     const now = latest.current;
+    const sender = senderRef.current;
     const plan = planDeviceAction(action, now);
     let outcome = 0;
     let message = null;
@@ -902,7 +903,9 @@ export function DeviceLinkBridge() {
         message = error instanceof Error ? error.message.slice(0, 40) : "Failed";
       }
     }
-    if (live()) send({ type: "actionResult", request, outcome, message });
+    // Request numbers are scoped to the connection that initiated the action.
+    if (live() && sender === senderRef.current)
+      send({ type: "actionResult", request, outcome, message });
   };
 
   // Link events, heard for as long as the bridge is mounted; they arrive only while the link runs.
@@ -1106,7 +1109,21 @@ export function DeviceLinkBridge() {
   }, [statsVersion]);
   useEffect(() => {
     // PanelData is droppable. Retry the most recent viewport even while the desktop list is still.
-    const timer = setInterval(sendStatsViewports, STILL_REPEAT_MS);
+    const timer = setInterval(() => {
+      sendStatsViewports();
+      // Capture can stall while still marked running. Recover the last
+      // history and any rejected row window even if no new frame arrives.
+      sendHistory();
+      if (
+        !latest.current.running ||
+        latest.current.snapshotActive ||
+        performance.now() - lastMeasureAtRef.current >= STILL_REPEAT_MS
+      ) {
+        sendPanelData({ immediately: true });
+        updateLevelMeters({ immediately: true });
+        sendMeasure();
+      }
+    }, STILL_REPEAT_MS);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the sender reads the current Config.
   }, []);
@@ -1216,20 +1233,6 @@ export function DeviceLinkBridge() {
     sendMeasure();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sendMeasure` reads `latest`.
   }, [displayAudio, generation, snapshotActive, targetTimestampMs, visualTimestampMs]);
-
-  // Whatever the display shows while nothing new arrives (a Snapshot, or a stopped source) is sent
-  // again every second: the link may drop a frame when its budget is spent, and none follows.
-  useEffect(() => {
-    if (running && !snapshotActive) return undefined;
-    const timer = setInterval(() => {
-      sendHistory();
-      sendPanelData({ immediately: true });
-      updateLevelMeters({ immediately: true });
-      sendMeasure();
-    }, STILL_REPEAT_MS);
-    return () => clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the senders read `latest`.
-  }, [running, snapshotActive]);
 
   return null;
 }
