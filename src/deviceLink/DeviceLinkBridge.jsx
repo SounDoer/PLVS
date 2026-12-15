@@ -1,4 +1,4 @@
-import { panelRowBoundary } from "./panelRowEpoch.js";
+import { panelRowBoundary, retainDrawableStreams } from "./panelRowEpoch.js";
 import { peakCheckpoint, subscribePeakChange } from "../lib/levelMeterPeak.js";
 import { subscribePanelHoldClear } from "../lib/panelHoldClear.js";
 import { clearDeviceHold } from "./deviceHoldClear.js";
@@ -389,6 +389,9 @@ export function DeviceLinkBridge() {
       if (message.type === "history" && historySentRef.current.generation === message.generation) {
         historySentRef.current.next = Math.min(historySentRef.current.next, message.start);
       }
+      if (message.polarEpoch != null) {
+        polarStatesRef.current.reject(message.panel, message.polarEpoch);
+      }
       if (message.type !== "panelRows") return;
       // Producers advance their cursors while building a row. Rebuild the
       // affected window on the next update after an IPC failure.
@@ -570,10 +573,11 @@ export function DeviceLinkBridge() {
         ]);
       })
     );
-    const idsOf = (moduleId) =>
-      config.panels.filter(({ module }) => module === moduleId).map(({ id }) => id);
-    spectrogramStreamsRef.current.keep(idsOf("spectrogram"));
-    waveformStreamsRef.current.keep(idsOf("waveform"));
+    retainDrawableStreams(
+      layoutPanelsRef.current,
+      spectrogramStreamsRef.current,
+      waveformStreamsRef.current
+    );
     statsRostersRef.current = new Map(
       config.panels
         .filter(({ module }) => module === "stats")

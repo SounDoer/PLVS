@@ -110,6 +110,9 @@ export function createPolarStates() {
         state.decay = null;
       }
     },
+    reject(panel, epoch) {
+      if (states.get(panel)?.epoch === epoch) states.delete(panel);
+    },
     drop(panel) {
       states.delete(panel);
     },

@@ -11,3 +11,12 @@ export function nextPanelRowEpoch() {
 export function panelRowBoundary(...streams) {
   return { firstNew: nextEpoch, retained: streams.flatMap((stream) => stream.epochs()) };
 }
+
+// A capacity placeholder has a Config module but receives no rows. Retire its
+// epoch so a restored slot gets a full backfill even when playback is stopped.
+export function retainDrawableStreams(drawable, spectrogram, waveform) {
+  const ids = (moduleId) =>
+    drawable.filter((panel) => panel.moduleId === moduleId).map(({ id }) => id);
+  spectrogram.keep(ids("spectrogram"));
+  waveform.keep(ids("waveform"));
+}

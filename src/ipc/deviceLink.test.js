@@ -114,3 +114,47 @@ it.each(["config", "state"])(
     ]);
   }
 );
+
+it.each(["config", "state"])(
+  "recovers a still display after repeated %s failures",
+  async (type) => {
+    const send = createDeviceLinkSender(() => true);
+    invoke
+      .mockReset()
+      .mockRejectedValueOnce(Error("busy"))
+      .mockRejectedValueOnce(Error("busy"))
+      .mockResolvedValue(undefined);
+    await expect(send({ type })).rejects.toThrow("busy");
+    await send({ type: "actionResult" });
+    await Promise.all([send({ type: "measure" }), send({ type: "panelData" })]);
+    expect(invoke.mock.calls.map(([, { message }]) => message.type)).toEqual([
+      type,
+      type,
+      "actionResult",
+      type,
+      "measure",
+      "panelData",
+    ]);
+  }
+);
+
+it("delivers the polar reset after a failed State before incremental samples", async () => {
+  const send = createDeviceLinkSender(() => true);
+  invoke
+    .mockReset()
+    .mockRejectedValueOnce(Error("busy"))
+    .mockRejectedValueOnce(Error("busy"))
+    .mockResolvedValue(undefined);
+  const state = send({ type: "state" });
+  const reset = send({ type: "panelData", polarEpoch: 3, data: { reset: true } });
+  const next = send({ type: "panelData", polarEpoch: 3, data: { reset: false } });
+  await expect(state).rejects.toThrow("busy");
+  await Promise.all([reset, next]);
+  expect(invoke.mock.calls.map(([, { message }]) => message.data?.reset ?? message.type)).toEqual([
+    "state",
+    "state",
+    "state",
+    true,
+    false,
+  ]);
+});

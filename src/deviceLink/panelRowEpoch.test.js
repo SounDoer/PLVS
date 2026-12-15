@@ -1,4 +1,4 @@
-import { panelRowBoundary } from "./panelRowEpoch.js";
+import { panelRowBoundary, retainDrawableStreams } from "./panelRowEpoch.js";
 import { expect, it } from "vitest";
 import { createSpectrogramStreams } from "./deviceSpectrogram.js";
 import { createWaveformStreams } from "./deviceWaveform.js";
@@ -39,4 +39,14 @@ it("retires the old encoding when the same module stays in the slot", () => {
   const fresh = wave.get(1, "spectral", null, 1).epoch;
   expect(panelRowBoundary(wave).retained).toEqual([fresh]);
   expect(fresh).toBeGreaterThan(old);
+});
+
+it("retires a capacity placeholder even if the slot reappears with identical geometry", () => {
+  const wave = createWaveformStreams();
+  const spec = createSpectrogramStreams();
+  const previous = wave.get(2, "same", null, 1).epoch;
+  retainDrawableStreams([{ id: 1, moduleId: "waveform" }], spec, wave);
+  expect(panelRowBoundary(spec, wave).retained).toEqual([]);
+  retainDrawableStreams([{ id: 2, moduleId: "waveform" }], spec, wave);
+  expect(wave.get(2, "same", null, 1).epoch).toBeGreaterThan(previous);
 });

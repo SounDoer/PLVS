@@ -92,8 +92,13 @@ export function createDeviceLinkSender(active) {
   };
   return (message) => {
     const layout = message.type === "config" || message.type === "state";
+    // A still display may only send Measure and PanelData after both IPC attempts
+    // failed. Let the first refresh drain the pending layout before sending content.
+    const retry = !stateReady && (pendingConfig || pendingState);
     const ordered =
       layout ||
+      (retry && message.type !== "actionResult") ||
+      message.polarEpoch != null ||
       message.type === "panelRows" ||
       message.type === "history" ||
       message.data?.statsViewport;
@@ -118,7 +123,7 @@ export function createDeviceLinkSender(active) {
       if (!layout && active()) await enqueue(message);
     });
     tail = sent.catch(() => {});
-    if (layout) {
+    if (layout || retry) {
       stateReady = sent;
       void tail.then(() => {
         if (stateReady === sent) stateReady = undefined;

@@ -230,6 +230,18 @@ describe("buildDeviceVectorscope, polar modes", () => {
     expect(resumed.curves.dots).toHaveLength(400);
   });
 
+  it("replays the entire polar window after rejection and ignores late failures", () => {
+    const states = createPolarStates();
+    const live = polar("polarSample");
+    const first = live(slab(2), states);
+    states.reject(first.panel, first.polarEpoch);
+    const recovered = live(slab(2), states);
+    expect(recovered.polarEpoch).toBeGreaterThan(first.polarEpoch);
+    expect(recovered.data).toMatchObject({ reset: true, rowTimes: [0, 40] });
+    states.reject(first.panel, first.polarEpoch);
+    expect(live(slab(2), states).data.reset).toBeUndefined();
+  });
+
   it("sends a reset for a fresh Polar Sample stream with no rows", () => {
     const states = createPolarStates();
     const live = polar("polarSample");
