@@ -198,7 +198,8 @@ lower-priority text is hidden without changing the range, tick positions, grid, 
 Labels return when space becomes available.
 
 The Hardware Display measures axis labels at its own text size. A smaller plot may show
-fewer labels than the same panel on the desktop.
+fewer labels than the same panel on the desktop. Spatial Scope keeps speaker names close
+to their spokes and hides the entire group if they cannot fit. The rings stay the same size.
 
 - Peak and RMS dBFS axes prioritize the 0 dB reference, then range endpoints, then intermediate labels.
 - LUFS, spectrum amplitude, and frequency axes prioritize endpoints. Frequency labels retain their

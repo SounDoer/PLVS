@@ -577,16 +577,18 @@ and the newest following rows to replay after a Config retry. Returning to Live 
 current rows again with a reset. The display keeps recent rows and draws each row's dots at
 `1 − age / persistenceMs` opacity, measured from the newest row.
 
-Spatial Scope data: the desktop panel's own scene (`spatialScopeScene`, `spatialScopeLabels`), so
-PLVS projects Top or 3D with the panel's camera and the display only draws. Points are 4 bytes each,
+Spatial Scope uses the desktop panel's scene (`spatialScopeScene`). PLVS projects Top or 3D
+with the panel's camera. The display lays out speaker names using its own font. Points are 4 bytes each,
 x then y as little-endian uint16 over the panel's 100-unit plot square: `0` its left or top edge,
 `65534` the other; `65535, 65535` is an absent point. The plot square's side is
 `min(width − 8, height − insets.chart[1] − 4)`, centred below the top inset.
 
 The ring radius is 40 plot units, or 45 when the user hides axes and labels. In 3D the
-projected rings and any overhead spoke determine the vertical centre. If the complete set of
-names cannot fit near the spokes, PLVS sends empty `labelText` and `labelPos` arrays without
-changing the radius. The display also checks the group against its actual font at pixel positions.
+projected rings and any overhead spoke determine the vertical centre. Names follow the spoke ends, pointing out
+from the listening position or, for upper speakers in 3D, the centre of the upper ring
+(the midpoint of opposite samples). The display keeps names within one font size of their
+anchors. If the group cannot fit, it hides all names without changing the radius. Repeated
+identical scenes do not trigger another layout.
 
 Each frame:
 
@@ -610,8 +612,7 @@ The fixed parts travel in PanelData of their own, as Stereo Map's Max Hold does:
 | `spokes`        | bytes  | Each speaker's spoke end on its ring                                  |
 | `upper`         | bytes  | One per speaker: `1` for an upper-bed speaker                         |
 | `centre`        | bytes  | The listening position                                                |
-| `labelText`     | [text] | Each speaker's label                                                  |
-| `labelPos`      | bytes  | Each label's centre, placed for the display's font (`label`, Hello)   |
+| `labelText`     | [text] | Speaker names in spoke order, empty when axes are disabled            |
 | `bandPos`       | bytes  | Each of the 30 bands' place along its spoke, over 0..254 of the spoke |
 | `bandHalfWidth` | float  | The widest band's half-width, in plot units                           |
 

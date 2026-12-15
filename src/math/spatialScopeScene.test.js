@@ -152,3 +152,70 @@ it("accepts a shared Top spoke at exactly the displacement limit across resizes"
     expect(labels).toHaveLength(4);
   }
 });
+
+// The display harness reads these projected points directly. Preserve the wire precision
+// for inputs and integer label boxes for outputs. No renderer-specific font is required.
+it("shares speaker layout cases with the firmware", async () => {
+  const cases = [];
+  function sample(name, directions, size, font, height, tilt, yaw = 0, widths = null) {
+    const projection = scene(tilt ?? 0, {
+      directions,
+      rmsDb: directions.map(() => -10),
+      layered: tilt == null,
+      azimuthDeg: yaw,
+    });
+    const measured = widths ?? directions.map((s) => Math.ceil(s.length * 0.59 * font) + 1);
+    const labels = spatialScopeLabels(projection, directions, {
+      size,
+      font,
+      height,
+      widths: measured,
+    });
+    const point = (xy) => xy.map((v) => Math.round((v / 100) * 65534));
+    const upper = projection.rings[1];
+    cases.push({
+      name,
+      size,
+      font,
+      height,
+      centre: point(projection.centre),
+      opposite: upper ? [point(upper[0]), point(upper[upper.length / 2])] : [],
+      speakers: projection.channels.map((ch) => [
+        ...point(ch.end),
+        Number(ch.upper),
+        measured[ch.channelIndex],
+      ]),
+      boxes: labels.map(({ x, y, channelIndex }) => [
+        Math.round((x * size) / 100 - measured[channelIndex] / 2),
+        Math.round((y * size) / 100 - height / 2),
+      ]),
+    });
+  }
+  sample("stereo", ["L", "R"], 148, 11, 14, null);
+  sample(
+    "unequal widths",
+    ["L", "R", "C", "LFE", "Ls", "Rs"],
+    184,
+    12,
+    15,
+    null,
+    0,
+    [8, 9, 9, 23, 16, 19]
+  );
+  sample("shared spoke", ["L", "R", "C", "Ctf"], 304, 12, 12, null, 0, [9, 9, 11, 33]);
+  sample("narrow", roles, 100, 16, 20, null);
+  sample("large", roles, 264, 16, 20, null);
+  sample("overhead", ["L", "R", "Ctm"], 240, 14, 18, 7);
+  for (const tilt of [7, 15, 30, 45, 60, 67.5, 80, 90]) {
+    sample(`tilt ${tilt}`, roles, 191, 12, 12, tilt, 16.04281826366305);
+  }
+  for (const yaw of [0, 45, 100, 180, 270]) {
+    sample(`yaw ${yaw}`, roles, 180, 12, 15, 30, yaw);
+  }
+  expect(cases.find((c) => c.name === "narrow").boxes).toEqual([]);
+  expect(cases.find((c) => c.name === "large").boxes).toHaveLength(11);
+  const lines = cases.map((c) => JSON.stringify(c));
+  await expect(`[\n${lines.join(",\n")}\n]\n`).toMatchFileSnapshot(
+    "../../fixtures/spatial-labels.json"
+  );
+});

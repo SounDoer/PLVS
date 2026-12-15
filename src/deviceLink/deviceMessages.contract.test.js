@@ -231,7 +231,6 @@ function messages() {
       panelControls: { spatialScopeView: "spatial" },
       rmsDb: [-12, -18],
       peakLabelContext: { overrideLabels: ["L", "R"] },
-      size: { width: 200, height: 160 },
       scenes: createSpatialScopeScenes(),
       nowMs: 0,
     }),

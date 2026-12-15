@@ -870,7 +870,6 @@ export function DeviceLinkBridge() {
         };
         const scene = buildDeviceSpatialScopeScene({
           ...input,
-          size: frameSizesRef.current.get(id),
           scenes: spatialScopeScenesRef.current,
           nowMs: at,
         });

@@ -15,7 +15,6 @@ import {
   SPATIAL_BAND_POSITIONS,
   spatialBandWidth,
   spatialScopeBandRow,
-  spatialScopeLabels,
   spatialScopeScene,
 } from "../math/spatialScopeScene.js";
 import { SPATIAL_BAND_COUNT } from "../lib/WaveformVisualHistorySlab.js";
@@ -25,10 +24,6 @@ import { DEFAULT_DISPLAY, displayChannels } from "./deviceDisplay.js";
 const FULL = 65534;
 /** A centre that is not shown (its bed below the display floor, or Energy Centers off). */
 const NONE = 0xffff;
-/** The display's margin around the plot square, below the title. */
-export const SPATIAL_SCOPE_PAD = 4;
-/** The desktop's label width estimate: a character is 0.65 of the font size. */
-const CHAR_EM = 0.65;
 /** Fixed parts are checked at most this often, and repeated after this long. */
 const SCENE_CHANGE_MS = 100;
 const SCENE_REPEAT_MS = 1000;
@@ -68,19 +63,6 @@ export function spatialScopeDeviceControls(resolveColor, snapshot, roleColors = 
     },
     fillOpacity: SPATIAL_SCOPE_FILL_OPACITY,
   };
-}
-
-/**
- * The plot square's side on the display, in pixels, for a panel frame of `size`.
- * @param {{ width: number, height: number }} size
- * @param {Pick<import("./deviceDisplay.js").DeviceDisplay, "insets">} [display]
- */
-export function spatialScopePlotSize(size, display = DEFAULT_DISPLAY) {
-  const top = display.insets.chart[1];
-  return Math.max(
-    0,
-    Math.min(size.width - 2 * SPATIAL_SCOPE_PAD, size.height - top - SPATIAL_SCOPE_PAD)
-  );
 }
 
 /** @param {number} value over 0..100 */
@@ -231,11 +213,10 @@ export function buildDeviceSpatialScope({
  *   rmsDb: number[] | null | undefined,
  *   peakLabelContext: any,
  *   showAxes?: boolean,
- *   size: { width: number, height: number } | undefined,
  *   display?: import("./deviceDisplay.js").DeviceDisplay,
  *   scenes: ReturnType<typeof createSpatialScopeScenes>,
  *   nowMs: number,
- * }} input `size` the panel's frame on the display
+ * }} input
  */
 export function buildDeviceSpatialScopeScene({
   generation,
@@ -244,7 +225,6 @@ export function buildDeviceSpatialScopeScene({
   rmsDb,
   peakLabelContext,
   showAxes = true,
-  size,
   display = DEFAULT_DISPLAY,
   scenes,
   nowMs,
@@ -252,38 +232,25 @@ export function buildDeviceSpatialScopeScene({
   const last = scenes.get(panel);
   if (last && nowMs - last.checkedMs < SCENE_CHANGE_MS) return null;
   const built = panelScene({ panelControls, rmsDb, peakLabelContext, showAxes });
-  const plotSize = size ? spatialScopePlotSize(size, display) : 0;
-  if (
-    !built.scene ||
-    !(plotSize > 0) ||
-    built.scene.channels.length > displayChannels(display, "spatial-scope")
-  ) {
+  if (!built.scene || built.scene.channels.length > displayChannels(display, "spatial-scope")) {
     scenes.delete(panel);
     return null;
   }
   const { scene, labels } = built;
-  const { charWidth, lineHeight } = display.label;
-  const placed = showAxes
-    ? spatialScopeLabels(scene, labels, {
-        size: plotSize,
-        font: charWidth / CHAR_EM,
-        height: lineHeight,
-        widths: labels.map((label) => label.length * charWidth),
-      })
-    : [];
+  // The display owns font measurement and collision handling. Keep spoke order, skipping LFE.
+  const labelText = showAxes ? scene.channels.map((ch) => labels[ch.channelIndex]) : [];
   const [ring, ringB] = scene.rings;
   const message = {
     type: "panelData",
     generation,
     panel,
-    data: { labelText: placed.map(({ label }) => label), bandHalfWidth: scene.bandHalfWidth },
+    data: { labelText, bandHalfWidth: scene.bandHalfWidth },
     curves: {
       ring: pointBytes(ring),
       ...(ringB ? { ringB: pointBytes(ringB) } : {}),
       spokes: pointBytes(scene.channels.map((ch) => ch.end)),
       upper: scene.channels.map((ch) => (ch.upper ? 1 : 0)),
       centre: pointBytes([scene.centre]),
-      labelPos: pointBytes(placed.map(({ x, y }) => [x, y])),
       bandPos: SPATIAL_BAND_POSITIONS.map((p) => Math.round(p * 254)),
     },
   };

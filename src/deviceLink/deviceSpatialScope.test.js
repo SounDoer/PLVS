@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   SPATIAL_BAND_POSITIONS,
   spatialBandWidth,
-  spatialScopeLabels,
   spatialScopeScene,
 } from "../math/spatialScopeScene.js";
 import { SPATIAL_BAND_COUNT } from "../lib/WaveformVisualHistorySlab.js";
@@ -16,7 +15,6 @@ import {
   buildDeviceSpatialScopeScene,
   createSpatialScopeScenes,
   spatialScopeDeviceControls,
-  spatialScopePlotSize,
 } from "./deviceSpatialScope.js";
 
 const ROLES_51 = ["L", "R", "C", "LFE", "Ls", "Rs"];
@@ -138,22 +136,18 @@ describe("Spatial Scope on the hardware display", () => {
     expect(manual.curves.active).toEqual([1, 1]);
   });
 
-  it("sends the fixed parts when they change and every second, with labels for the display's font", () => {
+  it("sends the fixed parts when they change and every second, with names in spoke order", () => {
     const scenes = createSpatialScopeScenes();
-    const size = { width: 300, height: 260 };
     const input = (nowMs, panelControls = {}) => ({
       generation: 1,
       panel: 3,
       panelControls,
       rmsDb: [-10, -20, -30, -40, -50, -60],
       peakLabelContext: context(ROLES_51),
-      size,
       scenes,
       nowMs,
     });
     const first = buildDeviceSpatialScopeScene(input(0));
-    const plot = spatialScopePlotSize(size);
-    expect(plot).toBe(Math.min(300 - 8, 260 - DEFAULT_DISPLAY.insets.chart[1] - 4));
     const scene = spatialScopeScene({
       directions: ROLES_51,
       rmsDb: [-10, -20, -30, -40, -50, -60],
@@ -161,17 +155,8 @@ describe("Spatial Scope on the hardware display", () => {
       azimuthDeg: 0,
       elevationDeg: 0,
     });
-    const labels = spatialScopeLabels(scene, ROLES_51, {
-      size: plot,
-      font: DEFAULT_DISPLAY.label.charWidth / 0.65,
-      height: DEFAULT_DISPLAY.label.lineHeight,
-      widths: ROLES_51.map((name) => name.length * DEFAULT_DISPLAY.label.charWidth),
-    });
-    expect(first.data.labelText).toEqual(labels.map(({ label }) => label));
-    close(
-      points(first.curves.labelPos),
-      labels.map(({ x, y }) => [x, y])
-    );
+    expect(first.data.labelText).toEqual(["Ls", "L", "C", "R", "Rs"]);
+    expect(first.curves).not.toHaveProperty("labelPos");
     close(points(first.curves.ring), scene.rings[0]);
     expect(first.curves.ringB).toBeUndefined();
     close(
@@ -203,7 +188,6 @@ describe("Spatial Scope on the hardware display", () => {
       panelControls: { spatialScopeView: "spatial" },
       rmsDb: Array(12).fill(-20),
       peakLabelContext: context(ROLES_714),
-      size: { width: 400, height: 400 },
       scenes: createSpatialScopeScenes(),
       nowMs: 0,
     });
@@ -281,21 +265,17 @@ it("enlarges both live and fixed geometry only for manual label hiding", () => {
     rmsDb: ROLES_714.map(() => 0),
     peakLabelContext: context(ROLES_714),
     scenes,
-    size: { width: 68, height: 200 },
   };
-  const small = buildDeviceSpatialScopeScene({ ...input, nowMs: 0 });
-  const shown = buildDeviceSpatialScopeScene({
+  const shown = buildDeviceSpatialScopeScene({ ...input, nowMs: 0 });
+  const resized = buildDeviceSpatialScopeScene({
     ...input,
-    size: { width: 300, height: 300 },
+    display: { ...DEFAULT_DISPLAY, label: { charWidth: 99, lineHeight: 100 } },
     nowMs: 100,
   });
   const hidden = buildDeviceSpatialScopeScene({ ...input, showAxes: false, nowMs: 200 });
-  expect(small.data.labelText).toEqual([]);
-  expect(small.curves.labelPos).toEqual([]);
+  expect(resized).toBeNull();
   expect(shown.data.labelText).toHaveLength(11);
-  expect(shown.curves.ring).toEqual(small.curves.ring);
   expect(hidden.data.labelText).toEqual([]);
-  expect(hidden.curves.labelPos).toEqual([]);
   expect(points(shown.curves.ring)[24][0]).toBeCloseTo(90);
   expect(points(hidden.curves.ring)[24][0]).toBeCloseTo(95);
   expect(hidden.data.bandHalfWidth).toBeCloseTo(45 * 0.09);
