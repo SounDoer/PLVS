@@ -93,7 +93,9 @@ export function resolveSnapshotTime({
   const offsetMs =
     Math.abs(rawMs - integerMs) <= Number.EPSILON * Math.abs(rawMs) ? integerMs : rawMs;
   const offsetTarget =
-    Number.isFinite(latest) && Number.isFinite(first) ? Math.max(first, latest - offsetMs) : null;
+    Number.isFinite(latest) && Number.isFinite(first)
+      ? Math.max(fileVisualCheckpoints ? 0 : first, latest - offsetMs)
+      : null;
   const targetTimestampMs =
     !fileVisualCheckpoints && Number.isFinite(requestedTimestampMs)
       ? requestedTimestampMs

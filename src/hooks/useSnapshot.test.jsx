@@ -1258,6 +1258,7 @@ it("includes between-tick peaks only after their meter timestamp, even after a r
   rerender(139);
   expect(result.current.snapshotPlaybackMax("peak")).toEqual([-20]);
   rerender(140);
+  expect(result.current.displayAudio.peakDb).toEqual([-2]);
   expect(result.current.snapshotPlaybackMax("rms")).toEqual([-5]);
   expect(result.current.snapshotPlaybackMax("momentary")).toBe(-8);
 });

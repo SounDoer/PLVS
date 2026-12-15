@@ -424,3 +424,16 @@ it("keeps File totals behind a nearer future checkpoint and normalizes decimal o
   expect(at(16.1).targetTimestampMs).toBe(3900);
   expect(at(16.0999999).targetTimestampMs).toBeCloseTo(3900.0001, 6);
 });
+
+it("allows a File cursor before the first measurement without advancing totals", () => {
+  const r = resolveSnapshot(
+    baseView({
+      fileVisualCheckpoints: [],
+      histSourceList: [{ timestampMs: 100 }, { timestampMs: 3000 }],
+      audioList: [{ tpMax: -5, momentary: -20 }, {}],
+      selectedOffset: 2.95,
+    })
+  );
+  expect(r.targetTimestampMs).toBe(50);
+  expect(r.displayAudio).toMatchObject({ tpMax: -Infinity, momentary: -20 });
+});

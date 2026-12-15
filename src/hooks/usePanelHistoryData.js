@@ -48,6 +48,11 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
   useEffect(() => () => clearTimeout(hudTimerRef.current), []);
 
   const waveformBlocks = moduleId === "waveform" ? historyData?.waveformBlocks : null;
+  const interactive = !!(
+    historyData?.running ||
+    historyData?.hasHistoryData ||
+    waveformBlocks?.length
+  );
   const totalSamples = waveformBlocks?.length
     ? Math.ceil((waveformBlocks.latestMs - waveformBlocks.firstMs) / (HIST_SAMPLE_SEC * 1000))
     : (historyData?.histSourceList?.length ?? 0);
@@ -235,7 +240,7 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
       moduleId === "spectrogram" && controls?.spectrogramMode !== "heatmap"
         ? "right-to-left"
         : (controls?.[`${moduleId}Orientation`] ?? "right-to-left"),
-    enabled: isTimelinePanel && (historyData?.running || historyData?.hasHistoryData),
+    enabled: isTimelinePanel && interactive,
     sampleSec: HIST_SAMPLE_SEC,
     minWindowSec: HISTORY_MIN_WINDOW_SEC,
     maxWindowSec: historyMaxWindowSec,
@@ -278,15 +283,14 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
     historyOffsetSec,
     setHistoryWindowSec,
     setHistoryOffsetSec,
-    historyChartInteractive: historyData?.running || historyData?.hasHistoryData,
+    historyChartInteractive: interactive,
     totalSamples,
     ...viewport,
     selectedHistSteps,
     showSelLine,
     selectionEdge,
     selLineX,
-    isHistoryHudVisible:
-      (historyData?.running || historyData?.hasHistoryData) && (historyHudHold || isHudTimerActive),
+    isHistoryHudVisible: interactive && (historyHudHold || isHudTimerActive),
     historyTimeTicks,
     fileTimeRange,
     holdHistoryHud: interaction.holdHistoryHud,

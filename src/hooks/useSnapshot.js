@@ -8,6 +8,7 @@ import { buildSpectrumMaxHoldTable, spectrumMaxHoldAt } from "../math/spectrumMa
 import { deriveStereoMapRow } from "../math/stereoMapMath.js";
 import {
   atOrBeforeTimestampIndex,
+  nearestTimestampIndex,
   resolveSnapshot,
   resolveKeyedVisualIndex,
 } from "../lib/snapshotResolve.js";
@@ -158,21 +159,18 @@ export function useSnapshot({
     ]
   );
 
-  // A meter frame can precede the first loudness tick or outlive a delayed
-  // tick. Keep the independent meter channels without inventing scalar totals.
-  const meterIndex = snapSource?.playback
-    ? atOrBeforeTimestampIndex(snapSource.playback, resolved.targetTimestampMs)
-    : -1;
+  // Sample the nearest meter observation independently of loudness. A cumulative
+  // readout has a separate cutoff and must never include a later observation.
+  const meterRows = snapSource?.playback;
+  const meterIndex = nearestTimestampIndex(meterRows, resolved.targetTimestampMs);
+  const meterCovered =
+    meterIndex >= 0 &&
+    Math.abs(resolved.targetTimestampMs - historyTimestampAt(meterRows, meterIndex)) <=
+      sampleSec * 1000;
   const displayAudio = useMemo(() => {
-    if (
-      resolved.snapIdx >= 0 ||
-      meterIndex < 0 ||
-      resolved.targetTimestampMs - historyTimestampAt(snapSource.playback, meterIndex) >
-        sampleSec * 1000
-    )
-      return resolved.displayAudio;
-    return { ...resolved.displayAudio, ...rowAt(snapSource.playback, meterIndex) };
-  }, [resolved, snapSource, meterIndex, sampleSec]);
+    if (!meterCovered) return resolved.displayAudio;
+    return { ...resolved.displayAudio, ...rowAt(meterRows, meterIndex) };
+  }, [resolved.displayAudio, meterRows, meterIndex, meterCovered]);
 
   const playback = useMemo(
     () =>
@@ -185,13 +183,9 @@ export function useSnapshot({
   );
   const snapshotPlaybackMax = useMemo(() => {
     if (!playback) return null;
-    const through = snapSource.playback
-      ? resolved.snapIdx < 0 && displayAudio === resolved.displayAudio
-        ? -1
-        : meterIndex
-      : resolved.snapIdx < 0
-        ? -1
-        : atOrBeforeTimestampIndex(histSourceList, resolved.targetTimestampMs);
+    const through = (meterRows ? meterCovered : resolved.snapIdx >= 0)
+      ? atOrBeforeTimestampIndex(meterRows ?? histSourceList, resolved.targetTimestampMs)
+      : -1;
     const values = new Map();
     return (mode) => {
       if (!values.has(mode)) {
@@ -206,13 +200,12 @@ export function useSnapshot({
     };
   }, [
     playback,
-    snapSource,
+    meterRows,
+    meterCovered,
     histSourceList,
     resolved.snapIdx,
     resolved.targetTimestampMs,
     displayAudio,
-    resolved.displayAudio,
-    meterIndex,
   ]);
 
   // Per-request-key snapshot resolution: each Spectrum/Spectrogram/Vectorscope panel derives its

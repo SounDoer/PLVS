@@ -352,3 +352,38 @@ it("keeps pointer down, drag and release on one frozen capture timeline until Li
   expect(current.waveformBlocks.latestMs).toBe(1200);
   expect(current.selectedMediaTimestampMs).toBeNull();
 });
+
+it("allows inspection of a stopped waveform before the first scalar checkpoint", () => {
+  const intake = new FrameIntake({ live: true });
+  intake.pushWaveformBlocks(
+    { startMs: 0, blockMs: 10, channels: 1, pairs: [-0.5, 0.5, -0.5, 0.5] },
+    50
+  );
+  const selectSnapshot = vi.fn();
+  const { result } = renderHook(() => usePanelHistoryData("waveform"), {
+    wrapper: wrapperFor(
+      historyData({
+        running: false,
+        hasHistoryData: false,
+        histSourceList: [],
+        waveformBlocks: intake.getWaveformBlocks(),
+        selectSnapshot,
+        historyWindowSec: 5,
+        historyOffsetSec: 0,
+      })
+    ),
+  });
+  expect(result.current.historyChartInteractive).toBe(true);
+  act(() =>
+    result.current.onHistoryPointerDown({
+      button: 0,
+      clientX: 999,
+      clientY: 125,
+      currentTarget: {
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 250 }),
+        setPointerCapture: vi.fn(),
+      },
+    })
+  );
+  expect(selectSnapshot).toHaveBeenCalled();
+});
