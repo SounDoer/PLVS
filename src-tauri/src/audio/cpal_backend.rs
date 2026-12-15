@@ -215,9 +215,30 @@ pub(crate) fn capture_stall_message(stream_error: u8) -> String {
 #[derive(Default)]
 pub(crate) struct CaptureActivity {
   count: AtomicU64,
+  pending_startup_xrun: AtomicBool,
 }
 
 impl CaptureActivity {
+  // WASAPI can start at a nonzero device position on a shared endpoint. CPAL may then
+  // report a discontinuity before delivering the first packet, even with continuous PCM.
+  fn note_input_error(&self, last_error: &AtomicU64, kind: cpal::ErrorKind) -> bool {
+    let count = self.count();
+    let previous = last_error.swap(count, Ordering::Relaxed);
+    if kind == cpal::ErrorKind::Xrun && count == 0 && previous == u64::MAX {
+      self.pending_startup_xrun.store(true, Ordering::Relaxed);
+      return true;
+    }
+    false
+  }
+
+  fn report_startup_xrun(&self) {
+    if self.pending_startup_xrun.swap(false, Ordering::Relaxed) {
+      log::warn!(
+        "WASAPI input reported an xrun before the first audio callback. Sample loss is unknown."
+      );
+    }
+  }
+
   fn note_callback(&self) {
     self.count.fetch_add(1, Ordering::Release);
   }
@@ -288,6 +309,7 @@ fn wait_for_stop_or_stall_with(
           return Err(capture_stall_message(error_code));
         }
         if let (Some(activity), Some(watch)) = (activity, watch.as_mut()) {
+          activity.report_startup_xrun();
           if watch.observe(activity.count(), Instant::now()) {
             let code = stream_error
               .compare_exchange(
@@ -407,6 +429,25 @@ mod capture_watch_tests {
   use std::time::{Duration, Instant};
 
   const TIMEOUT: Duration = Duration::from_secs(5);
+
+  #[test]
+  fn only_the_initial_input_xrun_is_reported_by_the_watchdog() {
+    let activity = CaptureActivity::default();
+    let last = AtomicU64::new(u64::MAX);
+    assert!(activity.note_input_error(&last, cpal::ErrorKind::Xrun));
+    assert_eq!(last.load(Ordering::Relaxed), 0);
+    assert!(activity.pending_startup_xrun.load(Ordering::Relaxed));
+    activity.report_startup_xrun();
+    assert!(!activity.pending_startup_xrun.load(Ordering::Relaxed));
+    assert!(!activity.note_input_error(&last, cpal::ErrorKind::Xrun));
+    activity.note_callback();
+    assert!(!activity.note_input_error(&AtomicU64::new(u64::MAX), cpal::ErrorKind::Xrun));
+    assert!(!activity.pending_startup_xrun.load(Ordering::Relaxed));
+    let other = CaptureActivity::default();
+    let last = AtomicU64::new(u64::MAX);
+    assert!(!other.note_input_error(&last, cpal::ErrorKind::DeviceNotAvailable));
+    assert!(!other.note_input_error(&last, cpal::ErrorKind::Xrun));
+  }
 
   #[test]
   fn a_sleep_during_capture_is_neither_a_stall_nor_a_failure() {
@@ -1527,9 +1568,11 @@ where
   let on_error = {
     let activity = activity.clone();
     let last_input_error_activity = last_input_error_activity.clone();
-    move |error| {
+    move |error: cpal::Error| {
       if let Some(last_error) = &last_input_error_activity {
-        last_error.store(activity.count(), Ordering::Relaxed);
+        if activity.note_input_error(last_error, error.kind()) {
+          return;
+        }
       }
       report_error(error);
     }
@@ -1605,6 +1648,7 @@ where
     &stream_error,
   );
   drop(stream);
+  activity.report_startup_xrun();
   if let (Err(_), Some(last_error)) = (&outcome, last_input_error_activity) {
     record_input_stall(
       &stream_error,
