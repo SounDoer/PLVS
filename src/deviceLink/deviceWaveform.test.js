@@ -292,3 +292,29 @@ it("places a short final File peak in the last transmitted column of the media w
   expect(latest.seqs).toEqual([701]);
   expect(latest.rows).toEqual([byte(-1), byte(1)]);
 });
+
+it("rescales both polarities before quantization and backfills unchanged history on zoom", () => {
+  const streams = createWaveformStreams();
+  const rows = history(20);
+  const send = (waveformAmplitudeRangeDbfs) =>
+    buildDeviceWaveformRows({
+      generation: 1,
+      panel: 4,
+      panelControls: { historyWindowSec: 10, waveformAmplitudeRangeDbfs },
+      history: rows,
+      channelCount: 2,
+      streams,
+      layoutKey: 0,
+      timeExtent: 100,
+    });
+  const [normal] = send(0);
+  const [zoom, past] = send(-20);
+  expect(zoom.epoch).not.toBe(normal.epoch);
+  expect(zoom.rows).toEqual([byte(-1), byte(1), byte(-0.95), byte(0.95)]);
+  expect(past.backfill).toBe(true);
+  expect(send(-20)).toEqual([]);
+  expect(
+    waveformDeviceControls({ waveformAmplitudeRangeDbfs: -48 }, null, () => 0).amplitudeLabel
+  ).toBe("-48");
+  expect(send(0)[0].rows).toEqual(normal.rows);
+});

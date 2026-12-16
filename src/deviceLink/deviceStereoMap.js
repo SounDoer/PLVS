@@ -1,3 +1,4 @@
+import { deviceBandGrid } from "./deviceBandGrid.js";
 import { liveStereoPeaks } from "../math/maxHold.js";
 /**
  * The Stereo Map panel's frames for the hardware display (device protocol, PanelData): what the
@@ -62,8 +63,8 @@ function stereoMapFrequencyRange(controls, frequencyViewport) {
   };
 }
 
-function logFraction(hz, min, max) {
-  return (Math.log10(hz) - Math.log10(min)) / (Math.log10(max) - Math.log10(min));
+function valid(point) {
+  return point && point.state !== "invalid";
 }
 
 /** `rgb(r, g, b)` (segmentColor's form) to RGB565. */
@@ -132,6 +133,21 @@ export function buildDeviceStereoMap({
   if (!centers || !points || centers.length < 2) {
     return emptyFrame(generation, panel, resolveSnapshot ? SNAPSHOT_NO_DATA_MESSAGE : "");
   }
+  const { x, project } = deviceBandGrid(
+    centers,
+    stereoMapFrequencyRange(controls, frequencyViewport)
+  );
+  points = project(
+    points,
+    (a, b) => (!valid(a) || !valid(b) ? null : Math.abs(a.value) >= Math.abs(b.value) ? a : b),
+    (a, b, t) =>
+      !valid(a) || !valid(b)
+        ? null
+        : {
+            value: a.value + (b.value - a.value) * t,
+            opacity: (a.opacity ?? 1) * (1 - t) + (b.opacity ?? 1) * t,
+          }
+  );
   const colors = resolveColors(themeColors, resolveSnapshot ? "snap" : "live");
   const span = range.upperBound - range.lowerBound;
   const value = new Array(points.length);
@@ -158,16 +174,12 @@ export function buildDeviceStereoMap({
     color[2 * i] = rgb & 0xff;
     color[2 * i + 1] = rgb >> 8;
   }
-  const freq = stereoMapFrequencyRange(controls, frequencyViewport);
   return {
     type: "panelData",
     generation,
     panel,
     data: {
-      x: [
-        logFraction(centers[0], freq.min, freq.max),
-        logFraction(centers[centers.length - 1], freq.min, freq.max),
-      ],
+      x,
       range: [range.lowerBound, range.upperBound],
     },
     curves: { value, alpha, color },
@@ -340,15 +352,20 @@ export function buildDeviceStereoMapHold({
     }
     curves.holdPalette = palette;
   }
-  const freq = stereoMapFrequencyRange(controls, frequencyViewport);
-  // Without bands (a Snapshot with no row) an empty hold clears the last one.
-  const x =
-    centers.length < 2
-      ? [0, 1]
-      : [
-          logFraction(centers[0], freq.min, freq.max),
-          logFraction(centers[centers.length - 1], freq.min, freq.max),
-        ];
+  const { x, project } = deviceBandGrid(
+    centers,
+    stereoMapFrequencyRange(controls, frequencyViewport)
+  );
+  for (const plane of ["holdA", "holdB"]) {
+    if (!curves[plane]) continue;
+    const extreme = (plane === "holdA") === lowerFirst ? Math.min : Math.max;
+    curves[plane] = project(
+      curves[plane],
+      (a, b) => (a === STEREO_MAP_GAP || b === STEREO_MAP_GAP ? STEREO_MAP_GAP : extreme(a, b)),
+      (a, b, t) =>
+        a === STEREO_MAP_GAP || b === STEREO_MAP_GAP ? STEREO_MAP_GAP : Math.round(a + (b - a) * t)
+    );
+  }
   const message = {
     type: "panelData",
     generation,

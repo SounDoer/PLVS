@@ -319,10 +319,12 @@ horizon rather than as a mesh, without anti-aliasing. `floorGrid` draws the floo
 scene redraws at about 7–8 frames a second: building it on the other core made the panel lose
 sync (PSRAM bandwidth), so it is built between redraws.
 
-Waveform controls: `orientation` (the display draws `right-to-left` and `left-to-right` so far),
+Waveform controls: `orientation` (all four time directions),
 `windowSec`, `offsetSec` and `timeTicks` as the Loudness panel's, `frequencyColor` and `centroid`,
 whether each is on, and `colors` {`trace`, `centroid`}, the trace's Snapshot variant in a Snapshot.
-Lanes follow the Config's `channels`. The envelope travels as PanelRows.
+Lanes follow the Config's `channels`. The envelope travels as PanelRows. An optional
+`amplitudeLabel` is the signed integer boundary in dBFS as text, from `-48` to `-1`.
+At 0 dBFS PLVS omits it. The display places it at the positive edge when the lane has room.
 
 Axis ticks: panels with a value or frequency axis (Level Meter, Loudness, Spectrum, Stereo Map,
 Spectrogram) carry `valueTicks` and `freqTicks`, each `[{v, label}]`. PLVS generates candidates
@@ -346,7 +348,7 @@ offset so its window never starts before the oldest row; the display takes the o
 after a Clear while scrolled back it shows an empty stretch until the history is long enough. The
 Loudness chart ends its window `offsetSec` before the newest History row. Spectrogram and Waveform
 rows are chosen by PLVS for that window: Spectrogram rows up to the meter-history row the window
-ends at (`spectrogramTimeWindow`), Waveform buckets from `sliceWaveformSubHistory` with the offset.
+ends at (`spectrogramTimeWindow`), Waveform buckets from the same time viewport as the desktop.
 File Mode uses clamped windows and absolute media labels from the desktop history functions.
 A Spectrogram with optional `fileSpanMs` in Config places its rows at milliseconds relative to the
 start of that fixed window. Without it, the window advances as new rows arrive.
@@ -511,7 +513,14 @@ tilt, with Max mode's fill edges.
 | `peaks`    | bytes          | Peak Marker candidates in priority order, 3 bytes each: the dot's x over 65535 of the plot's width (little-endian uint16), and its level; absent with Peak Markers off |
 | `peakText` | [text]         | Each peak's frequency, as the desktop words it                                                                                                                         |
 
-The band grid is log-uniform, so the display places band `i` of `n` at
+Spectrum and Stereo Map share a log-uniform **wire** grid. The analyzer's native centers
+are unevenly spaced. PLVS projects the visible range to at most 958 samples so four byte
+planes and Peak Markers fit a 4096-byte frame. Sparse spans interpolate in log frequency.
+Dense bins retain the highest tilted level for each Spectrum plane, the largest absolute
+Stereo Map value and each directed Hold extreme. Invalid Stereo Map points break the trace.
+Peak frequencies and Hold accumulation still use the native grid.
+
+The display places band `i` of `n` at
 `x[0] + (x[1] − x[0]) · i / (n − 1)`, clamped to the plot, as the desktop clamps bands outside the
 frequency range to its edges. Levels map onto the full plot height. PLVS leaves out each curve or
 fill the desktop would not draw (`buildSpectrumContour`), each on its own, so a Max fill stays
@@ -650,13 +659,18 @@ Waveform. A message carries at most 32 rows.
 
 Spectrogram rows are the 40 ms history rows (`getSpectrogramSnapsForKey`) of the panel's
 effective key, each as 256 colour steps over the frequency range, highest bin first. Each bin
-takes the band `buildYToBand` picks for it, plus the panel's tilt (`buildYTiltDb`), and the step
-`spectrogramColorFrac` gives against the panel's dB floor, as the desktop paints a canvas row. The
+uses the desktop's `heatmapProjection` and `heatmapLevel` to retain the strongest tilted
+sample or interpolate between sparse frequencies. Heatmap uses 256 intervals and the 3D mesh
+uses 255 to include both endpoints. `spectrogramColorFrac` maps the result against the dB floor. The
 palette is `buildSpectrogramLut` of the Theme's intensity stops; like the desktop, the display
 draws each step over the panel background at an opacity equal to the step.
 
 A new epoch starts after a connect, a new generation, a new Config, or a change to the analysis
-key, the frequency range, the floor, the tilt or the window. PLVS then backfills the window with the newest
+key, the frequency range, the floor, the tilt or the window. When a Snapshot or a stall
+leaves a full window of unsent rows, PLVS starts a new Spectrogram epoch with a fresh time
+origin and palette. Otherwise the display would treat all but the newest backfill row as
+duplicates inside the previous epoch. Shorter gaps catch up in ascending order.
+PLVS then backfills a new epoch with the newest
 row of each run of rows, anchored to sequence numbers. Runs hold `window ÷ columns` rows rounded
 up, where the window's rows come from the measured row period and the columns are the panel's
 plot width on the display (its frame width by the display's layout rule, less 52 px; 800 when
@@ -683,9 +697,10 @@ that is longer); those columns stay blank, as the desktop leaves gaps transparen
 older than everything placed extends the left end the same way: the row it precedes fills the
 columns between them.
 
-Waveform rows are the panel's own buckets (`sliceWaveformSubHistory` over the meter history at the
-panel's window): one row per pixel column of the panel's plot on the display (its frame width less
-52 px), holding each channel's min and max as signed bytes, ±127 being full scale, so `rowBytes`
+Waveform rows use `sliceWaveformViewport` or `sliceWaveformBlockViewport`, one bucket per
+time-axis pixel. PLVS scales both extrema by `10^(-boundaryDbfs/20)` before clipping and
+quantizing to signed bytes. ±127 represents the lane edges. A range change starts a fresh
+epoch and backfills existing history without scaling centroid or frequency color. `rowBytes`
 is twice the channel count (at most the channels `moduleChannels` gives the Waveform). With `frequencyColor` or `centroid` on, each channel
 has three bytes more, and `rowBytes` is five times the channel count: the bucket's colour (RGB565,
 little-endian) and its centroid's height, `1` at the lane's top to `255` at its bottom, `0` for none.

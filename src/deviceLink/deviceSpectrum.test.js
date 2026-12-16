@@ -377,3 +377,16 @@ describe("buildDeviceSpectrum in a Snapshot", () => {
     });
   });
 });
+
+it("places a narrow native peak and Hold on the log axis inside the frame budget", () => {
+  const c = controls({ spectrumXMinFreq: 20, spectrumXMaxFreq: 20000, spectrumMaxHold: "hold" });
+  const bandCentersHz = Array.from({ length: 1999 }, (_, i) => 20 + i * 10);
+  const smoothDb = bandCentersHz.map((hz) => (hz === 1000 ? -12 : -96));
+  const holds = createSpectrumHolds();
+  const first = build(c, { bandCentersHz, smoothDb }, holds);
+  const expected = Math.round((Math.log(50) / Math.log(1000)) * 957);
+  expect(first.curves.line).toHaveLength(958);
+  expect(first.curves.line.indexOf(254)).toBe(expected);
+  const next = build(c, { bandCentersHz, smoothDb: smoothDb.map(() => -60) }, holds);
+  expect(next.curves.fill.indexOf(254)).toBe(expected);
+});

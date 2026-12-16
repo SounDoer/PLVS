@@ -23,7 +23,7 @@ import { spectrumRequestKeyFromControls } from "../analysis/analysisRequests.js"
 import { SPECTROGRAM_DB_MAX, SPECTROGRAM_DB_MIN } from "../config/scales.js";
 import { VISUAL_HIST_SAMPLE_SEC } from "../hooks/useLoudnessHistory.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
-import { buildYTiltDb, buildYToBand } from "../math/spectrogramMath.js";
+import { heatmapLevel, heatmapProjection } from "../math/heatmapProjection.js";
 import { buildSpectrogramLut, spectrogramColorFrac } from "../theme/spectrogramColormap.js";
 import { rowAt } from "../lib/historyRow.js";
 import { deviceHistoryWindow } from "./deviceHistoryWindow.js";
@@ -157,8 +157,7 @@ function rowsUpTo(history, ms, inclusive = true) {
 function encodeRow(row, lookup, floor) {
   const out = new Array(SPECTROGRAM_BINS);
   for (let y = 0; y < SPECTROGRAM_BINS; y += 1) {
-    const raw = row.dbAt(lookup.yToBand[y]);
-    const db = lookup.tilt ? raw + lookup.tilt[y] : raw;
+    const db = heatmapLevel(lookup, row, y);
     out[y] = Math.round(spectrogramColorFrac(db, floor) * 255);
   }
   return out;
@@ -220,7 +219,10 @@ export function buildDeviceSpectrogramRows({
   const columns = Number.isFinite(timeExtent)
     ? Math.max(1, Math.round(timeExtent))
     : SPECTROGRAM_BACKFILL_COLUMNS;
+  const intervals =
+    controls.spectrogramMode === "heatmap" ? SPECTROGRAM_BINS : SPECTROGRAM_BINS - 1;
   const identity = [
+    intervals,
     columns,
     layoutKey,
     key,
@@ -235,12 +237,6 @@ export function buildDeviceSpectrogramRows({
     mediaEndMs,
     bands.length,
   ].join("|");
-  const stream = streams.get(panel, identity);
-  if (ready && !stream.lookup) {
-    const yToBand = buildYToBand(bands, SPECTROGRAM_BINS, range.min, range.max);
-    stream.lookup = { yToBand, tilt: buildYTiltDb(yToBand, bands, tilt) };
-  }
-
   const first = history.retainedStartSequence ?? 0;
   // Scrolled back, the desktop ends the window at the meter-history row that many rows before the
   // newest (`spectrogramTimeWindow`); rows after it wait until the window reaches them.
@@ -263,6 +259,27 @@ export function buildDeviceSpectrogramRows({
     1,
     Math.ceil((mediaRange ? mediaEndMs - mediaStartMs : windowSec * 1000) / periodMs)
   );
+  let stream = streams.get(panel, identity);
+  // A newest-first backfill can only extend the receiver's left edge. Reusing
+  // the old epoch after a long Snapshot would strand a gap between the two ends.
+  const missedWindow = stream.sentUntil >= 0 && end - stream.sentUntil > windowRows;
+  const changedGrid =
+    stream.lookup && !bands.every((band, i) => band.fCenter === stream.lookup.bands[i]?.fCenter);
+  if (missedWindow || changedGrid) {
+    streams.restart(panel);
+    stream = streams.get(panel, identity);
+  }
+  if (ready && !stream.lookup) {
+    stream.lookup = heatmapProjection(
+      bands,
+      SPECTROGRAM_BINS,
+      range.min,
+      range.max,
+      tilt,
+      intervals
+    );
+  }
+
   const encode = (seqs) => {
     const rows = [];
     // Each row's time: the desktop places columns by timestamp, and the engine emits these rows
@@ -294,7 +311,7 @@ export function buildDeviceSpectrogramRows({
 
   /** @type {number[]} */
   const past = [];
-  if (stream.sentUntil < 0 || end - stream.sentUntil > windowRows) {
+  if (stream.sentUntil < 0) {
     // Backfill: about one row per column, the newest of each run, anchored to sequence numbers.
     // Runs round up, so a backfill sends no more rows than the plot has columns. Rows up to two
     // columns apart join across the gap on the display.
@@ -315,8 +332,7 @@ export function buildDeviceSpectrogramRows({
         if ((seq + 1) % bucket === 0 || seq === end - 1) past.push(seq);
       }
     }
-    // Times count from the oldest row the epoch's first backfill may send; a later backfill (after
-    // a long stall) keeps that origin, which the display's columns are already placed by.
+    // Anchor this epoch to the oldest row in the replacement window.
     if (stream.base === undefined && from < end) {
       const oldest = history.timestampAt(from - first);
       if (Number.isFinite(oldest)) stream.base = mediaStartMs ?? oldest;

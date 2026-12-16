@@ -309,3 +309,37 @@ it("shows the panel's mono message for a single-channel source", () => {
   expect(sent.data.message).toBe("Mono input - Stereo Map requires a channel pair.");
   expect(build(controls(), { channelCount: 0 }).data.message).toBeUndefined();
 });
+
+it("projects Stereo Map, gaps and both Hold planes onto the linked log viewport", () => {
+  const c = controls({ stereoMapMaxHold: "hold" });
+  const bandCentersHz = [100, 180, 200, 400, 600, 800, 1200];
+  const frequencyViewport = { min: 200, max: 800 };
+  const resolveSnapshot = () => ({
+    bandCentersHz,
+    derived: {
+      points: [0, 0, 0, 1, null, 0, 0].map((value) =>
+        value === null ? { state: "invalid" } : { state: "finite", value }
+      ),
+    },
+    hold: { maximum: [0, 0, 0, 1, null, 0, 0], minimum: [0, 0, 0, -1, null, 0, 0] },
+  });
+  const sent = build(c, { resolveSnapshot, frequencyViewport });
+  const held = buildDeviceStereoMapHold({
+    generation: 3,
+    panel: 5,
+    effectivePanelControls: c,
+    getHistory: () => null,
+    holds: createStereoMapHolds(),
+    nowMs: 0,
+    resolveSnapshot,
+    frequencyViewport,
+  });
+  expect(sent.data.x).toEqual([0, 1]);
+  const middle = sent.curves.value.indexOf(254);
+  expect(middle / 957).toBeCloseTo(0.5, 2);
+  expect(held.curves.holdA[middle]).toBe(254);
+  expect(held.curves.holdB[middle]).toBe(0);
+  const gap = Math.round((Math.log(3) / Math.log(4)) * 957);
+  expect(sent.curves.value[gap]).toBe(STEREO_MAP_GAP);
+  expect(held.curves.holdA[gap]).toBe(STEREO_MAP_GAP);
+});

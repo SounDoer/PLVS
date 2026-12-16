@@ -8,7 +8,7 @@
  * PanelRows row is one bucket, its sequence number the bucket's absolute index, and the display
  * puts bucket `k` in plot column `k mod width`.
  *
- * Rows hold, per channel, the bucket's min and max as signed bytes (±127 is full scale). The newest
+ * Rows hold, per channel, the bucket's min and max as signed bytes (±127 is the lane boundary). The newest
  * bucket is usually still filling, so it is sent again with each new history row until a later
  * bucket starts. A new epoch (connect, generation, Config, window, channel count or plot width)
  * backfills the window, newest first and marked `backfill`, which the link sends last.
@@ -62,6 +62,9 @@ export function waveformDeviceControls(
   const { windowSec, offsetSec, timeTicks } = deviceHistoryWindow(panelControls, timeViewport);
   return {
     orientation: controls.waveformOrientation,
+    ...(controls.waveformAmplitudeRangeDbfs && {
+      amplitudeLabel: String(controls.waveformAmplitudeRangeDbfs),
+    }),
     windowSec,
     offsetSec,
     timeTicks,
@@ -225,7 +228,9 @@ export function buildDeviceWaveformRows({
     panelControls,
     timeViewport
   );
+  const amplitudeScale = 10 ** (-controls.waveformAmplitudeRangeDbfs / 20);
   const identity = [
+    controls.waveformAmplitudeRangeDbfs,
     layoutKey,
     generation,
     visibleSamples,
@@ -341,7 +346,10 @@ export function buildDeviceWaveformRows({
     const rows = [];
     for (const j of buckets) {
       for (let ch = 0; ch < channels; ch++) {
-        rows.push(signedByte(mins[ch][j]), signedByte(maxes[ch][j]));
+        rows.push(
+          signedByte(mins[ch][j] * amplitudeScale),
+          signedByte(maxes[ch][j] * amplitudeScale)
+        );
         if (overlay) rows.push(...overlay(ch, j));
       }
     }

@@ -138,15 +138,31 @@ describe("buildDeviceSpectrogramRows", () => {
     expect(seqs.at(-1)).toBeGreaterThanOrEqual(1000);
   });
 
-  it("keeps the epoch's time origin when a long stall restarts the backfill", () => {
+  it("starts a fresh epoch when returning from a Snapshot older than the visible window", () => {
     const streams = createSpectrogramStreams();
-    build(history(100), streams);
-    // 5 s of 48 ms rows is 105 rows; after 200 more, the window starts again at seq 195.
+    const frozen = history(100);
+    const before = backfillOf(build(frozen, streams));
+    expect(build(frozen, streams)).toEqual([]);
+    // The receiver extends only the two ends of an epoch. After row 299 arrives,
+    // the old epoch would reject rows 298..195 as already inside its time span.
     const later = build(history(300), streams);
-    expect(later).toHaveLength(1);
-    expect(later[0].backfill).toBe(true);
-    expect(later[0].seqs[0]).toBe(299);
-    expect(later[0].times[0]).toBe(48 * 299);
+    const past = backfillOf(later);
+    expect(past.epoch).toBeGreaterThan(before.epoch);
+    expect(later[0]).toMatchObject({ epoch: past.epoch, backfill: false, seqs: [] });
+    expect(later[0].palette).toHaveLength(768);
+    expect(past.seqs).toEqual(Array.from({ length: 105 }, (_, i) => 299 - i));
+    expect(past.times).toEqual(past.seqs.map((seq) => (seq - 195) * 48));
+    expect(build(history(301), streams)).toMatchObject([
+      { epoch: past.epoch, seqs: [300], times: [105 * 48], backfill: false },
+    ]);
+  });
+
+  it("continues a short Snapshot in order without clearing the retained image", () => {
+    const streams = createSpectrogramStreams();
+    const before = backfillOf(build(history(100), streams));
+    expect(build(history(103), streams)).toMatchObject([
+      { epoch: before.epoch, seqs: [100, 101, 102], backfill: false },
+    ]);
   });
 });
 
@@ -351,4 +367,18 @@ it("backfills the same bands and rows when reconnecting to a frozen intake", () 
   const snapshot = backfillOf(build(frozen, createSpectrogramStreams()));
   expect(snapshot).toMatchObject({ seqs: live.seqs, times: live.times, rows: live.rows });
   frozen.release();
+});
+
+it("keeps a narrow peak between row anchors and rebuilds the 3D endpoint grid", () => {
+  const streams = createSpectrogramStreams();
+  const slab = {
+    ...history(1),
+    bands: [20, 1000, 1001, 1002, 20000].map((fCenter) => ({ fCenter })),
+    rowAt: () => ({ dbAt: (i) => (i === 2 ? 0 : -100) }),
+  };
+  const heat = backfillOf(build(slab, streams));
+  expect(heat.rows[Math.round((256 * Math.log(20000 / 1001)) / Math.log(1000))]).toBe(255);
+  const surface = backfillOf(build(slab, streams, controls({ spectrogramMode: "surface" })));
+  expect(surface.epoch).not.toBe(heat.epoch);
+  expect(surface.rows[Math.round((255 * Math.log(20000 / 1001)) / Math.log(1000))]).toBe(255);
 });

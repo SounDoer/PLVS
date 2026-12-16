@@ -1,3 +1,4 @@
+import { deviceBandGrid } from "./deviceBandGrid.js";
 /**
  * The Spectrum panel's frames for the hardware display (device protocol, PanelData): what the
  * desktop Spectrum panel draws for one frame, built with the panel's own functions, at one byte
@@ -74,11 +75,6 @@ export function quantiseLevels(values, min, max) {
     out[i] = Math.round(((clamped - min) / span) * TOP);
   }
   return out;
-}
-
-/** Position on a log axis without clamping, so the display can interpolate band positions. */
-function logFraction(hz, min, max) {
-  return (Math.log10(hz) - Math.log10(min)) / (Math.log10(max) - Math.log10(min));
 }
 
 /**
@@ -277,11 +273,9 @@ export function buildDeviceSpectrum({
   }
   if (trackOnly) return null;
 
+  const { x, project } = deviceBandGrid(centers, range);
   const data = {
-    x: [
-      logFraction(centers[0], range.min, range.max),
-      logFraction(centers[centers.length - 1], range.min, range.max),
-    ],
+    x,
     range: [min, max],
   };
   const curves = {};
@@ -295,10 +289,10 @@ export function buildDeviceSpectrum({
         })
       : null;
   const addLine = (name, values) => {
-    if (contour(values)) curves[name] = quantiseLevels(values, min, max);
+    if (contour(values)) curves[name] = quantiseLevels(project(values), min, max);
   };
   const addFill = (name, values) => {
-    if (contour(values)?.fillEdge) curves[name] = quantiseLevels(values, min, max);
+    if (contour(values)?.fillEdge) curves[name] = quantiseLevels(project(values), min, max);
   };
   addLine("line", line);
   addLine("lineB", lineB);
