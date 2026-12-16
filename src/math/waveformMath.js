@@ -17,6 +17,15 @@ function carryForward(mins, maxes, hasData, channelCount, through) {
   return { firstJ, lastJ };
 }
 
+// Arithmetic on fractional row positions can land a few ulps either side
+// of an exact pixel boundary. Snap only within floating-point roundoff.
+function snapColumn(value) {
+  const nearest = Math.round(value);
+  return Math.abs(value - nearest) <= 8 * Number.EPSILON * Math.max(1, Math.abs(value))
+    ? nearest
+    : value;
+}
+
 // A short File tail shifts the opposite edge into a row. Reduce that row
 // separately so an indexed whole-row peak cannot leak across the viewport.
 function foldFileStart(rows, oldest, step, kStart, mins, maxes, hasData) {
@@ -30,8 +39,8 @@ function foldFileStart(rows, oldest, step, kStart, mins, maxes, hasData) {
   const base = historyStartSequence(rows);
   for (let i = 0; i < n; i++) {
     const pos = entry + (i + 0.5) / n;
-    if (pos < oldest) continue;
-    const j = Math.floor((base + pos) / step) - kStart;
+    if (pos < oldest && Math.abs(pos - oldest) > 8 * Number.EPSILON * rows.length) continue;
+    const j = Math.max(0, Math.floor(snapColumn((base + pos) / step)) - kStart);
     for (let ch = 0; ch < mins.length; ch++) {
       const offset = i * stride + ch * 2;
       const lo = detailed ? pairs[offset] : (row.waveformMin?.[ch] ?? 0);
@@ -84,10 +93,12 @@ export function sliceWaveformSubHistory(
 
   const startPosition = sequenceBase + oldestVisible;
   const endPosition = sequenceBase + newestVisible + 1;
-  const kStart = Math.floor(startPosition / coordsPerBucket);
+  const firstColumn =
+    tailScale < 1 ? snapColumn(startPosition / coordsPerBucket) : startPosition / coordsPerBucket;
+  const kStart = Math.floor(firstColumn);
   const kEnd = Math.floor(endPosition / coordsPerBucket);
   const bucketCount = Math.max(1, kEnd - kStart + 1);
-  const fracPhase = startPosition / coordsPerBucket - kStart;
+  const fracPhase = firstColumn - kStart;
 
   const mins = Array.from({ length: channelCount }, () => new Array(bucketCount).fill(0));
   const maxes = Array.from({ length: channelCount }, () => new Array(bucketCount).fill(0));
@@ -160,7 +171,9 @@ export function sliceWaveformSubHistory(
     foldFileStart(histSourceList, oldestVisible, coordsPerBucket, kStart, mins, maxes, hasData);
   // The partial File interval extends beyond its last checkpoint.
   const through =
-    off === 0 && tailScale < 1 ? Math.ceil(endPosition / coordsPerBucket) - kStart - 1 : -1;
+    off === 0 && tailScale < 1
+      ? Math.ceil(snapColumn(endPosition / coordsPerBucket)) - kStart - 1
+      : -1;
   const { firstJ, lastJ } = carryForward(mins, maxes, hasData, channelCount, through);
 
   return {
@@ -228,10 +241,12 @@ export function sliceWaveformSubHistoryFromIndex(
 
   const startPosition = sequenceBase + oldestVisible;
   const endPosition = sequenceBase + newestVisible + 1;
-  const kStart = Math.floor(startPosition / coordsPerBucket);
+  const firstColumn =
+    tailScale < 1 ? snapColumn(startPosition / coordsPerBucket) : startPosition / coordsPerBucket;
+  const kStart = Math.floor(firstColumn);
   const kEnd = Math.floor(endPosition / coordsPerBucket);
   const bucketCount = Math.max(1, kEnd - kStart + 1);
-  const fracPhase = startPosition / coordsPerBucket - kStart;
+  const fracPhase = firstColumn - kStart;
 
   const mins = Array.from({ length: channelCount }, () => new Array(bucketCount).fill(0));
   const maxes = Array.from({ length: channelCount }, () => new Array(bucketCount).fill(0));
@@ -294,7 +309,9 @@ export function sliceWaveformSubHistoryFromIndex(
     foldFileStart(histSourceList, oldestVisible, coordsPerBucket, kStart, mins, maxes, hasData);
   // The partial File interval extends beyond its last checkpoint.
   const through =
-    off === 0 && tailScale < 1 ? Math.ceil(endPosition / coordsPerBucket) - kStart - 1 : -1;
+    off === 0 && tailScale < 1
+      ? Math.ceil(snapColumn(endPosition / coordsPerBucket)) - kStart - 1
+      : -1;
   const { firstJ, lastJ } = carryForward(mins, maxes, hasData, channelCount, through);
 
   return {

@@ -498,7 +498,7 @@ describe("File Waveform media coordinates", () => {
   });
   it("covers the last visible column even with only whole-row File bounds", () => {
     const rows = steps(67);
-    rows[70] = { timestampMs: 7067, waveformMin: [-1], waveformMax: [1] };
+    rows[70] = { ...rows[70], waveformSubCount: 0, waveformSubPairs: new Float32Array(0) };
     const range = fileWaveformRange(rows, 50, 0, 100);
     const result = sliceWaveformViewport(rows, null, 50, 0, 1, 500, range);
     expect(result.lastBucket + result.kStart).toBe(706);
@@ -517,6 +517,22 @@ describe("File Waveform media coordinates", () => {
         expect(Math.max(...result.maxes[0].slice(0, width / 2))).toBe(sub === 9 ? 0.125 : 1);
       }
     }
+  });
+  it("includes a sub-block exactly at the left edge of a partial File window", () => {
+    const rows = steps(15);
+    const pairs = new Float32Array(20);
+    pairs[3] = 1;
+    rows[20] = { ...rows[20], waveformSubCount: 10, waveformSubPairs: pairs, waveformMax: [1] };
+    const range = fileWaveformRange(rows, 50, 0, 100);
+    const result = sliceWaveformViewport(rows, null, 50, 0, 1, 1000, range);
+    expect(result.maxes[0][0]).toBe(1);
+  });
+  it("excludes a column starting exactly at the end of a File", () => {
+    const rows = steps(40).slice(0, 65);
+    rows[64].timestampMs = 6440;
+    const range = fileWaveformRange(rows, 50, 0, 100);
+    const result = sliceWaveformViewport(rows, null, 50, 0, 1, 750, range);
+    expect(result.lastBucket + result.kStart).toBe(965);
   });
   it("keeps the partial peak in the indexed overview and removes it when panned away", () => {
     const rows = steps(12);
