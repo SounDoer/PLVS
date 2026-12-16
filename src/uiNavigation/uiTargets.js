@@ -39,13 +39,18 @@ function visibleRect(element, windowObject = globalThis.window) {
     const clipY = CLIPPING_OVERFLOW.has(clipping?.overflowY || clipping?.overflow);
     if (!clipX && !clipY) continue;
     const bounds = parent.getBoundingClientRect();
+    // Menu zoom transitions scale the border box but leave client metrics in layout pixels.
     if (clipX) {
-      left = Math.max(left, bounds.left + parent.clientLeft);
-      right = Math.min(right, bounds.left + parent.clientLeft + parent.clientWidth);
+      const scale = parent.offsetWidth ? bounds.width / parent.offsetWidth : 1;
+      const start = bounds.left + parent.clientLeft * scale;
+      left = Math.max(left, start);
+      right = Math.min(right, start + parent.clientWidth * scale);
     }
     if (clipY) {
-      top = Math.max(top, bounds.top + parent.clientTop);
-      bottom = Math.min(bottom, bounds.top + parent.clientTop + parent.clientHeight);
+      const scale = parent.offsetHeight ? bounds.height / parent.offsetHeight : 1;
+      const start = bounds.top + parent.clientTop * scale;
+      top = Math.max(top, start);
+      bottom = Math.min(bottom, start + parent.clientHeight * scale);
     }
     if (left >= right || top >= bottom) return null;
   }

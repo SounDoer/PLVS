@@ -12,6 +12,20 @@ afterEach(() => {
 });
 
 describe("UI targets", () => {
+  it("accounts for scaled clipping edges and borders during a menu transition", () => {
+    document.body.innerHTML = `<div style="overflow:hidden"><button data-ui-target="menu:item"></button></div>`;
+    const menu = rect(document.querySelector("div"), 40, 20, 100, 60);
+    Object.defineProperties(menu, {
+      offsetWidth: { value: 200 },
+      offsetHeight: { value: 120 },
+      clientLeft: { value: 4 },
+      clientTop: { value: 2 },
+      clientWidth: { value: 192 },
+      clientHeight: { value: 116 },
+    });
+    rect(document.querySelector("button"), 30, 10, 160, 100);
+    expect(locateUiTarget("menu:item").rect).toEqual({ x: 42, y: 21, width: 96, height: 58 });
+  });
   it("clips negative offsets even when the parent has no scroll range", () => {
     document.body.innerHTML = `<div style="overflow:hidden"><button data-ui-target="dock:transport"></button></div>`;
     const parent = rect(document.querySelector("div"), 100, 80, 120, 60);
