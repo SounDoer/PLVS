@@ -4,6 +4,7 @@ import {
   computeSpectrogramHoverPoint,
   hoverSegment,
   spectrumHoverValue,
+  spectrumHoverSegment,
   hoverValue,
   freqToNote,
   formatSpectrumFreq,
@@ -123,4 +124,17 @@ it("tracks clipped Spectrum segments without raising hidden readings to the floo
   expect(read([-20, -30])).toBeCloseTo(-25);
   expect(read(undefined)).toBeUndefined();
   expect(read([-30, -110], 1)).toBeLessThan(-60);
+});
+
+it("follows horizontal clipping at either end of a zoomed Spectrum", () => {
+  const range = { yMinDb: -60, yMaxDb: 0 };
+  for (const [min, max] of [
+    [150, 200],
+    [100, 175],
+    [110, 180],
+  ]) {
+    const segment = spectrumHoverSegment(0.5, grid(100, 200), min, max);
+    expect(spectrumHoverValue([-110, -30], segment, range)).toBeCloseTo(-45);
+    expect(segment.hz).toBeCloseTo(Math.sqrt(min * max));
+  }
 });

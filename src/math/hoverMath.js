@@ -473,6 +473,19 @@ export function hoverValue(values, { a, b, mix, index }) {
   return Number.isFinite(u) && Number.isFinite(v) ? u + (v - u) * mix : values?.[index];
 }
 
+// Spectrum clips both coordinates before joining endpoints. Zoom may place
+// one or both frequencies outside the viewport, even for an interior cursor.
+export function spectrumHoverSegment(x, bands, min, max) {
+  const segment = hoverSegment(x, bands, min, max);
+  const { a, b } = segment;
+  if (a === b) return segment;
+  const left = rangedFreqToXFrac(bands[a].fCenter, min, max);
+  const right = rangedFreqToXFrac(bands[b].fCenter, min, max);
+  if (right <= left) return segment;
+  const mix = Math.max(0, Math.min(1, (x - left) / (right - left)));
+  return { ...segment, mix, index: mix < 0.5 ? a : b };
+}
+
 // SVG joins projected endpoints. Keep exact samples and wholly hidden spans
 // at their measured levels so the HUD can still suppress readings below the floor.
 export function spectrumHoverValue(values, segment, { yMinDb, yMaxDb }) {

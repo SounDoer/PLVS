@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FrameDataProvider } from "../workspace/AudioDataContext.jsx";
 import { usePeakEnvelope } from "./usePeakEnvelope.js";
-import { render } from "@testing-library/react";
+import { useChartHover } from "./useChartHover.js";
+import { act, render } from "@testing-library/react";
 import { useMemo, useRef } from "react";
 
 import {
@@ -299,6 +300,67 @@ describe("useSpectrogramCanvas", () => {
     rafCallback();
 
     expect(oldestColumn()[3]).toBeGreaterThan(0);
+  });
+
+  it("refreshes a stationary pointer after the scheduled paint, including a cleared canvas", () => {
+    const lut = new Uint8Array(768).fill(255);
+    let move;
+    function Probe({ view }) {
+      const canvasRef = useRef(null);
+      const snapRef = useMemo(() => ({ current: view }), [view]);
+      const cache = useSpectrogramCanvas({
+        canvasRef,
+        snapRef,
+        oldestMs: 0,
+        newestMs: 40,
+        sampleMs: 40,
+        selectedOffset: -1,
+        frozenSnaps: null,
+        colormapLut: lut,
+        sourceVersion: view.version,
+        onPaint: () => refresh(),
+      });
+      const { onMove, hover, refresh } = useChartHover(
+        (x, y) =>
+          computeSpectrogramHoverPoint(
+            x,
+            y,
+            view,
+            0,
+            40,
+            40,
+            [],
+            20,
+            20000,
+            40,
+            false,
+            cache.current
+          ),
+        view.version
+      );
+      move = onMove;
+      return (
+        <>
+          <canvas ref={canvasRef} width={2} height={1} />
+          <output>{hover?.dbLabel}</output>
+        </>
+      );
+    }
+    const row = (version, db) => ({
+      ...viewOf({ timestampMs: 0, bands: BANDS, dbList: [db] }),
+      version,
+    });
+    const tree = render(<Probe view={row(1, -10)} />);
+    act(() => rafCallback());
+    act(() => move(1, 1, { width: 2, height: 2, left: 0, top: 0 }));
+    act(() => rafCallback());
+    expect(tree.container.textContent).toBe("-10.0 dB");
+    tree.rerender(<Probe view={row(2, -30)} />);
+    act(() => rafCallback());
+    expect(tree.container.textContent).toBe("-30.0 dB");
+    tree.rerender(<Probe view={{ ...row(3, -30), length: 0 }} />);
+    act(() => rafCallback());
+    expect(tree.container.textContent).toBe("");
   });
 
   function fixture(times, W, span) {

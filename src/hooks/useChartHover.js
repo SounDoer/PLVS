@@ -66,5 +66,13 @@ export function useChartHover(computeFn, refreshKey) {
     }
     setProbe(NO_HOVER);
   }, []);
-  return { hover: probe.hover, onMove, onLeave };
+  // A canvas can finish painting after React has refreshed the probe.
+  // Re-read only an active pointer, without waiting for another pointer event.
+  const refresh = useCallback(() => {
+    const move = probe.move;
+    if (!move) return;
+    const hover = computeRef.current(move.xFrac, move.yFrac);
+    setProbe((current) => (current.move === move ? { ...current, hover } : current));
+  }, [probe.move]);
+  return { hover: probe.hover, onMove, onLeave, refresh };
 }

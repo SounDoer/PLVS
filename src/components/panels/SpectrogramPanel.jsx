@@ -354,6 +354,7 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
   const paintOldestMs = paintTimeWindow?.oldestMs ?? NaN;
   const paintNewestMs = paintTimeWindow?.newestMs ?? NaN;
   const heatmapCache = useSpectrogramCanvas({
+    onPaint: () => refreshSpectrogramHover(),
     orientation,
     canvasRef,
     snapRef,
@@ -400,6 +401,7 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
   });
   const {
     hover: spectrogramHover,
+    refresh: refreshSpectrogramHover,
     onMove: onSpectrogramHoverMove,
     onLeave: onSpectrogramHoverLeave,
   } = useChartHover((xFrac, yFrac) => {

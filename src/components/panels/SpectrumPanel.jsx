@@ -36,7 +36,7 @@ import { useChartHover } from "../../hooks/useChartHover";
 import { useAxisActivePulse } from "../../hooks/useAxisActivePulse";
 import { useAxisInteraction } from "../../hooks/useAxisInteraction";
 import {
-  hoverSegment,
+  spectrumHoverSegment,
   spectrumHoverValue,
   formatSpectrumFreq,
   freqToNote,
@@ -712,7 +712,12 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
   } = useChartHover((xFrac) => {
     const data = panelSpectrumData;
     if (!data?.bands?.length || !data?.dbList?.length) return null;
-    const segment = hoverSegment(xFrac, data.bands, spectrumRange.minHz, spectrumRange.maxHz);
+    const segment = spectrumHoverSegment(
+      xFrac,
+      data.bands,
+      spectrumRange.minHz,
+      spectrumRange.maxHz
+    );
     const db = spectrumHoverValue(data.dbList, segment, spectrumRange);
     if (!Number.isFinite(db)) return null;
     const dbB = spectrumHoverValue(data.dbListB, segment, spectrumRange);

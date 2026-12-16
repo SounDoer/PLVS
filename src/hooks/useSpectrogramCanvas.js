@@ -1,7 +1,7 @@
 import { panelOrientation } from "../math/panelOrientation.js";
 import { applyCanvasBackingSize } from "./useCanvasBackingStore.js";
 import { usePanelFrames } from "./usePanelFrames.js";
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { SPECTROGRAM_DB_MIN } from "../config/scales.js";
 import { heatmapProjection, heatmapLevel } from "../math/heatmapProjection.js";
 import { spectrogramFrameEndMs } from "../math/spectrogramTimeline.js";
@@ -241,8 +241,10 @@ export function useSpectrogramCanvas({
   sourceVersion = 0,
   canvasSize = null,
   enabled = true,
+  onPaint = null,
 }) {
   const frames = usePanelFrames();
+  const notifyPaint = useEffectEvent(() => onPaint?.());
   const paramsRef = useRef(/** @type {Record<string, any>} */ ({}));
   const cacheRef = useRef(
     /** @type {Record<string, any>} */ ({
@@ -391,6 +393,7 @@ export function useSpectrogramCanvas({
         cache.paintedSnaps = null;
         cache.paintedOldestMs = NaN;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
+        notifyPaint();
         return;
       }
       if (
@@ -421,6 +424,7 @@ export function useSpectrogramCanvas({
         cache.paintedSnaps = null;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         cache.paintedOldestMs = NaN;
+        notifyPaint();
         return;
       }
 
@@ -533,6 +537,7 @@ export function useSpectrogramCanvas({
         ctx.drawImage(source, 0, 0);
         ctx.restore();
       }
+      notifyPaint();
     }
 
     recordPanelCpuEvent("spectrogram2d", "scheduled");
