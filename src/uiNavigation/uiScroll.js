@@ -4,6 +4,7 @@ import { createUiNavigationError } from "./uiNavigationModel.js";
 const dimensions = {
   x: {
     size: "width",
+    box: "offsetWidth",
     client: "clientWidth",
     border: "clientLeft",
     extent: "scrollWidth",
@@ -13,6 +14,7 @@ const dimensions = {
   },
   y: {
     size: "height",
+    box: "offsetHeight",
     client: "clientHeight",
     border: "clientTop",
     extent: "scrollHeight",
@@ -133,16 +135,20 @@ function revealPlans(target, parents) {
   return parents.flatMap(({ node, axes }) =>
     axes.map((axis) => {
       const { position, max } = range(node, axis);
-      const { start, border, client, size } = dimensions[axis];
-      const near = node.getBoundingClientRect()[start] + node[border];
-      const far = near + node[client];
+      const { start, border, client, size, box } = dimensions[axis];
+      const bounds = node.getBoundingClientRect();
+      // Menu zoom transitions scale the border box but leave client metrics and scroll
+      // offsets in layout pixels. Measure in screen pixels and move in layout pixels.
+      const scale = node[box] ? bounds[size] / node[box] : 1;
+      const near = bounds[start] + node[border] * scale;
+      const far = near + node[client] * scale;
       const first = projected[axis],
         last = first + rect[size];
       let delta = 0;
       if (first < near && last < far) delta = Math.max(first - near, last - far);
       if (last > far && first > near) delta = Math.min(first - near, last - far);
-      const next = Math.min(max, Math.max(0, position + delta));
-      projected[axis] -= next - position;
+      const next = Math.min(max, Math.max(0, position + (scale > 0 ? delta / scale : delta)));
+      projected[axis] -= (next - position) * scale;
       return { node, axis, position, next };
     })
   );

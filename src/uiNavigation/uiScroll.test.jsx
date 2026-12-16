@@ -108,6 +108,16 @@ describe("main WebView scroll navigation", () => {
     expect((await reveal()).changed).toBe(false);
     expect(document.activeElement).toBe(document.body);
   });
+  it("reveals a row inside a menu scaled by its zoom transition", async () => {
+    const { box, row } = fixture();
+    // At 95% scale the 100 px viewport covers 95 screen pixels; offsets stay in layout pixels.
+    Object.defineProperty(box, "offsetHeight", { value: 100 });
+    box.getBoundingClientRect = () => new DOMRect(0, 10, 95, 95);
+    row.getBoundingClientRect = () => new DOMRect(0, 10 + (400 - box.scrollTop) * 0.95, 47.5, 19);
+    await scrollUiTarget("ui.reveal", { target: "setting:example" });
+    expect(box.scrollTop).toBeCloseTo(320, 6);
+    expect(locateUiTarget("setting:example").visible).toBe(true);
+  });
   it("discovers both axes and reveals a vertically clipped row inside a horizontal strip", async () => {
     const { box, row } = fixture();
     const strip = document.createElement("div");
