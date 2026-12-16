@@ -27,7 +27,7 @@ export const SHARESETS_MINIMUM_APP_VERSION = "0.20.0";
 // so an Item's requirement follows the features it actually uses.
 export const SHARESETS_APP_FEATURES = {
   presetFormat2: {
-    minimumAppVersion: null,
+    minimumAppVersion: "0.29.0",
     introducedAfter: "0.28.2",
     uses: (pack) =>
       pack?.items?.some((item) => item.kind === "plvs-preset" && item.formatVersion >= 2),

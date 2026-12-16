@@ -184,7 +184,7 @@ or reset it. Hidden labels give their space back to the plot.
 The label column on the left of the charts has one fixed width, so every plot starts under its
 panel title and nothing moves while you zoom an axis. Waveform and Level Meter labels on the left
 can use the panel padding and half the gap beside the plot. Numbered channels show only their
-number (12 for Ch 12), on the Hardware Display too; in the Level Meter and Waveform, hover over one to
+number (12 for Ch 12). In Level Meter and Waveform, hover over a label to
 see the full name. When the Spectrogram's frequency axis is
 zoomed above 10 kHz, it labels whole kilohertz values only (11k, 12k, ...), with fractional
 kilohertz labels still available below 10 kHz. A range end such as
@@ -196,10 +196,6 @@ Axis labels use the same collision rules in the workspace and Dock. Labels are m
 current text size, including their positions when tucked against an edge. When space is tight,
 lower-priority text is hidden without changing the range, tick positions, grid, or plotted data.
 Labels return when space becomes available.
-
-The Hardware Display measures axis labels at its own text size. A smaller plot may show
-fewer labels than the same panel on the desktop. Spectrum also fits Peak Markers to the display’s own text size, hiding markers that would overlap. Spatial Scope keeps speaker names close
-to their spokes and hides the entire group if they cannot fit. The rings stay the same size.
 
 - Peak and RMS dBFS axes prioritize the 0 dB reference, then range endpoints, then intermediate labels.
 - LUFS, spectrum amplitude, and frequency axes prioritize endpoints. Frequency labels retain their

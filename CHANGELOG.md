@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-16
+
+### Added
+
+- Level Meter, Spectrum, Stereo Map and Polar Level now share three Max Hold choices
+  (Off, Decay and Hold). Hover over a chart to compare current and held readings in matching colours.
+- Level Meter lets you set Peak release per panel and show Sample Peak Max independently of the
+  hold line. Reset Sample Peak Max and True Peak Max separately across meters.
+
+### Changed
+
+- Live measurements keep updating while their panels are hidden behind another tab, another
+  panel is fullscreen or you are inspecting a Snapshot. Only visible panels need to redraw.
+- Waveform updates more frequently and keeps history by capture time. On Linux, Live analysis
+  now receives each complete audio buffer without waiting for a batch.
+- Charts use consistent line weights, fills and peak decay timing.
+- Workspace checks that existing panels have room before inserting a new one and explains when
+  a pinned size prevents placement.
+- Live stops when the computer sleeps. Select Start after waking to resume measurement.
+
+### Fixed
+
+- Snapshot preserves the selected chart time and excludes later measurements from cumulative
+  readings. Gaps in the audio remain visible.
+- Vectorscope and other charts redraw after resizing or returning to a hidden panel.
+  Spectrogram also restores its view when you switch modes.
+- File Mode restores Spectrum and Vectorscope data when seeking and keeps final peaks even
+  for very short files.
+
+### Compatibility
+
+- Exported Presets now use format 2 and require PLVS 0.29.0 or later. Older Presets still import.
+  Keep the original files when sharing with someone on an older version.
+- Agent Control scripts must update old peak hold fields and values. See the
+  [CLI guide](https://github.com/SounDoer/PLVS/blob/v0.29.0/docs/user/cli.md) for the new settings.
+
 ## [0.28.2] - 2026-12-08
 
 ### Fixed

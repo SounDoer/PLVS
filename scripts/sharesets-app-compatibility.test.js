@@ -19,7 +19,7 @@ const features = (minimumAppVersion) => ({
 describe("Sharesets app requirements", () => {
   it("requires format 2 support even with no explicit peak settings", () => {
     const item = { kind: "plvs-preset", formatVersion: 2 };
-    expect(sharesetsAppRequirement({ items: [item] })).toBe("Requires upcoming PLVS");
+    expect(sharesetsAppRequirement({ items: [item] })).toBe("Requires PLVS 0.29.0+");
     expect(sharesetsAppRequirement({ items: [{ ...item, formatVersion: 1 }] })).toBe(
       "Requires PLVS 0.20.0+"
     );

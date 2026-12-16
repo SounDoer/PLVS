@@ -401,7 +401,6 @@ replacing shared data; the workbench where you chose Import receives the instanc
 An incomplete configuration file is refused before any Workspace or Library data changes.
 When overwriting an export, PLVS replaces the existing file after the new contents are fully written.
 **Reset PLVS to Default** uses the same coordinated restart and restores a fresh installation.
-It turns off Hardware Display and forgets the selected screen and Workbench.
 The local Agent Control switch keeps its current setting.
 Complete Setup includes the workbench's last normal window placement and the placement stored in
 local Presets.
@@ -436,7 +435,7 @@ keeps the reference attached when both are imported. Import adds the content to 
 does not apply it. When you later apply the Preset, PLVS adapts optional Dock, reserved-space,
 Glass, display-size, and channel choices to the current machine without rewriting the saved Library
 item. Older Preset packs remain importable. PLVS converts their Max Hold choices on import.
-New exports use Preset format 2, even when you re-export an unchanged Preset. Keep the original
+New exports use Preset format 2 (PLVS 0.29.0 or later), even when you re-export an unchanged Preset. Keep the original
 file for recipients using older versions of PLVS. An older app may report invalid content when it
 receives format 2. Update the receiving app before trying again. If this version encounters a newer
 format, it asks you to update and leaves the Library unchanged.
@@ -631,127 +630,6 @@ mark or focus it with the keyboard for help.
   information only in memory until it quits.
 - Under **Prompt Starter**, select **Copy**, paste the prompt into your AI chat, and add your
   request. It tells the agent to inspect PLVS before it acts, using `plvs-cli` or the MCP tools.
-
-## Hardware Display
-
-**Hardware Display** is experimental and appears only in preview builds of PLVS. It shows one
-Workbench's panels on a compatible metering screen connected by USB. Hardware Display is off
-until you turn it on, and PLVS remembers the choice. The screen mirrors that Workbench's main
-window layout, scaled to the screen's proportions, along with its transport, Snapshot and Theme;
-the screen reports its own size, so the same layout fits any screen. Compatible screens follow
-the selected Workbench's **Interface Size** for text and Header height. Tap targets keep their
-minimum touch size. Panels fit ticks and visible rows to the remaining space on the screen.
-The screen shows no panel
-headers, and it follows the Workbench's **Hide Axes & Labels** in Views.
-
-An empty-state message replaces the panel's plot and axes. A panel that is too small to draw
-shows **Panel Too Small** or **Too Small** when the text fits.
-
-Horizontal **Level Meter** uses the Workbench's horizontal tick spacing where the display has
-room. Level Meter's Peak and RMS modes and Stereo Map's dB modes give the `0` label priority
-over a nearby range end. Stereo Map's Position and Correlation show their scale labels as a group
-when they fit.
-Horizontal frequency scales leave out an endpoint label if the two labels collide on the display.
-The visible frequency range stays the same.
-
-With current display firmware, **Stats** follows the Workbench's selected metrics and order. The
-display keeps the same text size and row height as you resize its panel. It shows as many
-whole rows as fit, even when the desktop panel is too small.
-When the display has more rows than it can show, its position indicator reflects that overflow.
-Scroll Stats on the desktop or swipe up or down anywhere in the list on a display that supports
-Stats touch scrolling. Both screens share the same relative position. Scroll to the bottom on
-either screen to see the last metric on both. If the desktop already shows all metrics, it
-remembers the position for when the panel gets smaller. On older displays without touch scrolling,
-enlarge the panel or select fewer metrics if only the display overflows.
-Each screen abbreviates metric names and then hides units as it
-runs out of room.
-Stats brightens labels for metrics watched by the Workbench's Loudness Profile and shows speech
-activity in the dot after **Dialogue Coverage**. Stats uses the same rules as the desktop to show
-a dash for readings that are unavailable or below the display floor.
-
-Charts follow the desktop's frequency, level and history ranges, including zoom and pan.
-When there is too little history to scroll back as far as requested, both screens use the
-oldest available window. A display reconnecting during Snapshot rebuilds the Spectrogram
-from the frozen history. Clearing the measurement removes the old plots, while stopping
-keeps the final readings. In File Mode, you can connect the display after analysis
-and see the same held peaks. Use matching display firmware for the Snapshot cursor.
-It follows the selected time between history samples on each chart.
-Axis labels and grid lines fit the display's own plot. In File Mode, Waveform, Loudness and Spectrogram
-label time as a position in the file. The Loudness chart also follows the active Loudness
-Profile's warning and critical colours for Momentary and Short-term traces.
-
-With current display firmware, **Stereo Map** and **Polar Level** draw the live trace over
-the filled Decay or Hold range. Stereo Map keeps both directions for Position, Correlation
-and M/S Ratio, and the loss direction for Mono Loss. Clearing Polar Level's Max Hold leaves
-the live fan in place. **Polar Sample** restores the selected Persistence window when you
-return to Live, including the full one-second setting.
-
-On **Level Meter**, Release controls the Peak bar. The Decay line holds for one second and
-then accelerates to 18 dB/s independently of Release.
-
-The Workbench's panel controls also apply on the display.
-
-In Live Mode, the screen shows time on the left and **Start**, **Stop**, or **Live** on the right,
-with **Clear** at the far right. In File Mode, it shows the filename with the current analysis
-status, progress, duration, or selected position. Select files and control File analysis and
-position from the desktop. If the connection drops, the screen returns to **Waiting for PLVS**.
-It restores the dashboard when PLVS reconnects. Connection and analysis feedback use the
-connected Workbench Theme's interface feedback colours. In both modes, the Header uses the
-Workbench's toolbar surface colour. In Live Mode, the Start, Stop, Live and Clear controls
-use the Workbench's button colours when pressed.
-
-On displays that support multilingual filenames, PLVS uses the computer's available fonts to
-show the name. Long names are shortened in the middle to keep the extension visible.
-
-With the switch on, **Device** chooses which screen to use. Once connected, the row shows the
-device name. While the connection needs attention, the status appears in the same row:
-
-- **None Connected**: connect a screen by USB.
-- **Choose a Display**: choose a screen when more than one board is available.
-- **Connecting** or **Reconnecting**: PLVS is establishing or restoring the connection.
-- **Disconnected**: the remembered screen is unplugged.
-- **In Use**: another app or Workbench holds the screen.
-- **Update Display Firmware** or **Update PLVS**: the screen and PLVS need compatible versions.
-
-On a display with power controls, **Turn Display Off** in the **Display** row switches off the backlight
-while the USB link, Live capture, and File analysis continue. In Settings the button changes
-to **Wake Display**. On a touch display, the first tap wakes the screen and the next tap can
-operate its controls. The display starts lit after a power cycle.
-
-In Settings, Hardware Display follows the PLVS update section. The **Firmware** row shows the
-installed version and update status. For a display that supports self-update, open Settings in the
-Workbench that drives it and select **Check** in that row. If an update is available, select **View Update** to
-review its version and release notes. PLVS downloads the firmware after you confirm, verifies
-it, and sends it to that display. Keep the USB cable connected while the display restarts.
-PLVS reports success after the same display reconnects and reports the selected version.
-If an online installation fails, use **Check** to refresh the offer.
-**No Update Published** means there is no public firmware catalog yet or the catalog has no release
-for that display model.
-
-When you turn on **Hardware Display** in Settings with no remembered screen, PLVS tries once
-if exactly one USB candidate is present. It remembers that screen only if the PLVS Display
-handshake succeeds. Other USB devices that share the same USB identity can appear as candidates.
-A trial can briefly open a candidate's serial port. If no candidate was present or the trial
-failed, choose the screen under **Device**. With two or more candidates, choose one from the
-dropdown. A connected screen reports its model. PLVS reconnects to a remembered screen by USB
-serial number.
-
-Turning the switch on shows the Workbench you turned it on in. With several Workbenches running,
-**Workbench** chooses which one the screen shows; the change takes a second or two while one
-Workbench hands the screen to the other. When the chosen Workbench is not running, the Main
-Workbench is shown meanwhile and Settings says so while PLVS still has that Workbench scheduled
-for recovery or relaunch. The screen returns to it when it runs again. If you choose
-**Quit Workbench** to remove that Workbench, the display switches to the Main Workbench and
-forgets the old choice. A new Workbench with the same name is a separate choice.
-
-Open **Hardware Display** in the Tray to **Enable** or **Disable** it. On a connected display that
-supports power controls, use **Turn Display Off** or **Wake Display** directly below it. When several
-Workbenches are running and Hardware Display is enabled, choose one from the same menu. A checkmark
-identifies the Workbench the display is showing. The menu also reports connection issues such as
-**Reconnecting**.
-
-The setting is shared by every Workbench on this computer. After importing **Complete Setup** on
-another computer, set up its screen under **Hardware Display**.
 
 ## Licenses
 
