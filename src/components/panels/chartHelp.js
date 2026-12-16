@@ -126,6 +126,7 @@ export const WAVEFORM_HELP = [
   group("Axes", [
     ...timeAxes,
     item("zoom-amplitude-rail", "wheel", "Zoom Amplitude", "Channel Labels"),
+    item("drag-amplitude", "left-drag", "Zoom Amplitude", "Channel Labels"),
     item("reset-amplitude", "left-double-click", "Reset Amplitude", "Channel Labels"),
     item("reset-time-axis", "left-double-click", "Reset Time", "Time Axis"),
   ]),

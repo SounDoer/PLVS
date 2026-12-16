@@ -23,7 +23,7 @@ describes available sources, panels and platform support.
 - Loudness follows ITU-R BS.1770, with EBU R128 production and gating terminology. Editable
   Loudness Profiles provide monitoring rules over the same measurements. Profiles with a
   published basis identify their sources and carry no certification or endorsement claim.
-- Spectrum is an FFT RTA reference with in-band levels in the dBFS domain. It makes no IEC 61260
+- Spectrum displays FFT levels in dB with a mid-band full-scale reference. It makes no IEC 61260
   filter-bank claim. [Architecture](architecture.md#4-audio-pipeline) defines the detectors and
   processing.
 - System output monitoring follows the configured speakers. Panels, analysis and measured-source

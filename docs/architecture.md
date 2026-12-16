@@ -383,15 +383,19 @@ the DTO carries the resulting identity and display data across the IPC boundary.
 
 ### DSP layer (`src-tauri/src/dsp/`)
 
-| Module               | Computes                                                                                                                                                             |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `peak.rs`            | Sample peak + True Peak (4× oversampling)                                                                                                                            |
-| `loudness.rs`        | K-weighting → gate → M / S / I / LRA (ITU-R BS.1770 / EBU R128); True Peak Max covers every channel                                                                  |
-| `sliding_window.rs`  | Momentary / Short-term maxima over every window position (per frame), shared by both loudness meters                                                                 |
-| `channel_layouts.rs` | Embeds `shared/channel-layouts.json` and provides layout order, roles and BS.1770-5 weights; shared by live, File and CLI                                            |
-| `channel_weights.rs` | Hot-path auto-detection by channel count for up to 8 channels; unknown layouts fall back to Ch1/Ch2 without allocating in the callback                               |
-| `spectrum.rs`        | rFFT + Hann window, hop=N/4, 4-frame incoherent averaging; in-band energy integrated over continuous Hz edges and fractional bin overlap (no integer-bin truncation) |
-| `vectorscope.rs`     | L/R → XY + correlation coefficient                                                                                                                                   |
+| Module               | Computes                                                                                                                               |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `peak.rs`            | Sample peak + True Peak (4× oversampling)                                                                                              |
+| `loudness.rs`        | K-weighting → gate → M / S / I / LRA (ITU-R BS.1770 / EBU R128); True Peak Max covers every channel                                    |
+| `sliding_window.rs`  | Momentary / Short-term maxima over every window position (per frame), shared by both loudness meters                                   |
+| `channel_layouts.rs` | Embeds `shared/channel-layouts.json` and provides layout order, roles and BS.1770-5 weights; shared by live, File and CLI              |
+| `channel_weights.rs` | Hot-path auto-detection by channel count for up to 8 channels; unknown layouts fall back to Ch1/Ch2 without allocating in the callback |
+| `spectrum.rs`        | Three FFT sizes blended around 200 Hz and 2 kHz. Power per Hz keeps broadband noise continuous across resolutions.                     |
+| `vectorscope.rs`     | L/R → XY + correlation coefficient                                                                                                     |
+
+Spectrum uses a fixed display offset calibrated near 0 dB for a full-scale 1 kHz sine at 48 kHz.
+Tone peaks depend on FFT bin width. The frontend applies Tilt to Live and Snapshot curves, so
+the display, hover and Max Hold report dB on that scale. See `spectrum_bank.rs` for the reference.
 
 Dialogue analysis is a sidechain on the same 100 ms K-weighted programme-energy timeline used by
 Live and File loudness. `speech.rs` owns detector-specific framing and resampling;

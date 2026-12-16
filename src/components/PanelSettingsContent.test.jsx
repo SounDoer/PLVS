@@ -258,7 +258,7 @@ describe("PanelSettingsContent time link toggle", () => {
 
 describe("PanelSettingsContent time range row", () => {
   it.each(["right-to-left", "top-to-bottom"])(
-    "keeps amplitude before time in %s and resets it independently",
+    "keeps amplitude before time in %s with one unit per range",
     (waveformOrientation) => {
       const change = vi.fn();
       const controls = {
@@ -279,7 +279,12 @@ describe("PanelSettingsContent time range row", () => {
           .compareDocumentPosition(screen.getByText("Time Range")) &
           Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy();
-      fireEvent.click(screen.getByLabelText("reset waveform amplitude range"));
+      expect(screen.queryByLabelText("reset waveform amplitude range")).toBeNull();
+      expect(screen.getByText("dBFS")).toBeTruthy();
+      expect(screen.getByText("s")).toBeTruthy();
+      const amplitude = screen.getByLabelText("waveform amplitude range");
+      fireEvent.change(amplitude, { target: { value: "0" } });
+      fireEvent.blur(amplitude);
       expect(change).toHaveBeenCalledWith({ ...controls, waveformAmplitudeRangeDbfs: 0 });
     }
   );
@@ -731,6 +736,9 @@ describe("PanelSettingsContent", () => {
         onPanelControlsChange={vi.fn()}
       />
     );
+    expect(screen.getByLabelText("level meter range max").parentElement.textContent).toContain(
+      "dBFS"
+    );
     expect(screen.getByLabelText("level meter range min").getAttribute("value")).toBe("-60");
     expect(screen.getByLabelText("level meter range max").getAttribute("value")).toBe("3");
   });
@@ -831,6 +839,9 @@ describe("PanelSettingsContent", () => {
         panelControls={{ ...DEFAULT_PANEL_CONTROLS, levelMeterMode: "momentary" }}
         onPanelControlsChange={onPanelControlsChange}
       />
+    );
+    expect(screen.getByLabelText("level meter range max").parentElement.textContent).toContain(
+      "LUFS"
     );
     expect(
       /** @type {HTMLInputElement} */ (screen.getByLabelText("level meter range min")).value
@@ -1813,6 +1824,12 @@ describe("PanelSettingsContent", () => {
     expect(
       /** @type {HTMLInputElement} */ (screen.getByLabelText("spectrum level range max")).value
     ).toBe("-12");
+    expect(
+      screen.getByLabelText("spectrum frequency range max").parentElement.textContent
+    ).toContain("Hz");
+    expect(screen.getByLabelText("spectrum level range max").parentElement.textContent).toMatch(
+      /dB$/
+    );
     expect(screen.getByLabelText("spectrum level range min").getAttribute("type")).toBe("text");
     expect(screen.getByLabelText("spectrum level range max").getAttribute("type")).toBe("text");
     expect(screen.getByLabelText("spectrum level range max").style.width).toBe("4.5ch");

@@ -70,6 +70,7 @@ export function AxisViewportRangeInput({
 
   return (
     <SettingsRangeInput
+      suffix="Hz"
       minAriaLabel={minAriaLabel}
       maxAriaLabel={maxAriaLabel}
       minValue={viewport.linkable ? viewport.min : controls[localKeys.minKey]}
@@ -109,6 +110,7 @@ export function TimeRangeRow() {
       controlAction={<AxisLinkToggle kindId="time" label="link time range" tipLabel="Time Range" />}
     >
       <SettingsRangeInput
+        suffix="s"
         minAriaLabel="time range min"
         maxAriaLabel="time range max"
         minValue={left}

@@ -743,6 +743,7 @@ const CONTROLS = [
     ui: {
       tab: "spectrum",
       label: "Level Range",
+      suffix: "dB",
       widget: "range",
       ariaLabel: "spectrum level range",
       order: 85,
@@ -908,6 +909,7 @@ const CONTROLS = [
     ui: {
       tab: "loudness",
       label: "Loudness Range",
+      suffix: "LUFS",
       widget: "range",
       ariaLabel: "loudness range",
       order: 30,
@@ -1146,6 +1148,7 @@ const CONTROLS = [
     ui: {
       tab: "stereo-map",
       label: "Level Range",
+      suffix: "dB",
       widget: "rangeMin",
       ariaLabel: "stereo map mono loss level range",
       order: 85,
@@ -1167,6 +1170,7 @@ const CONTROLS = [
     ui: {
       tab: "stereo-map",
       label: "Level Range",
+      suffix: "dB",
       widget: "range",
       ariaLabel: "stereo map m/s ratio level range",
       order: 85,
@@ -1235,7 +1239,6 @@ const CONTROLS = [
       suffix: "dBFS",
       ariaLabel: "waveform amplitude range",
       order: 40,
-      resettable: true,
       tooltip: "Level at both edges of each channel. Lower values enlarge the waveform.",
     },
   },

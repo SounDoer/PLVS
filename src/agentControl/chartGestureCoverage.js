@@ -29,6 +29,7 @@ export const CHART_GESTURE_REPRODUCTION = Object.freeze({
   "pan-loudness-axis": "axis.panel.update",
   "zoom-amplitude": "panel.update",
   "zoom-amplitude-rail": "panel.update",
+  "drag-amplitude": "panel.update",
   "reset-amplitude": "panel.update",
   "zoom-db": "axis.panel.update",
   "reset-axis": "axis.panel.reset",

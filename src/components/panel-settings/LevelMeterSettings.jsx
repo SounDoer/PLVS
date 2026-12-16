@@ -85,6 +85,7 @@ export function LevelMeterSettings({ panelControls, onPanelControlsChange }) {
           levelMeterYMinDb: (
             <SettingsRow label="Level Range">
               <SettingsRangeInput
+                suffix={isPeakFamilyMode ? "dBFS" : "LUFS"}
                 minAriaLabel="level meter range min"
                 maxAriaLabel="level meter range max"
                 minValue={levelMeterYMinDb}

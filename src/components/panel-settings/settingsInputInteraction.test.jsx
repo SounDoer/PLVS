@@ -8,6 +8,7 @@ describe("Settings numeric drafts", () => {
     const commit = vi.fn();
     render(
       <SettingsRangeInput
+        suffix="dB"
         minAriaLabel="minimum"
         maxAriaLabel="maximum"
         minValue={-60}
@@ -35,6 +36,7 @@ describe("Settings numeric drafts", () => {
     const commit = vi.fn();
     render(
       <SettingsRangeInput
+        suffix="dB"
         minAriaLabel="minimum"
         maxAriaLabel="maximum"
         minValue={-60}

@@ -24,6 +24,9 @@ visibility. Inapplicable operations and empty sections disappear; panels with no
 gestures have no question mark. Silence and empty history do not change the reference. Stats
 explains each metric through its own hover tip.
 
+Range settings show the unit once after the values. Time Range uses seconds even when axis
+labels show minutes. Frequency Range uses Hz even when the axis abbreviates thousands.
+
 Single-choice settings open floating dropdown menus, like System Settings, without moving the
 rows below them. Use the arrow keys to navigate, Enter to select, or Escape to dismiss the menu.
 Channel choices retain their group headings, including All Pairs, in one scrollable menu.
@@ -224,8 +227,13 @@ been measured, so a file shorter than that has no Integrated reading.
 
 ## Spectrum
 
-An FFT-based real-time analyzer with a fixed reference view: per-band level in the dBFS domain,
-aligned with common DAW practice rather than IEC 61260 filter-bank metrology. View it **Combined**,
+Spectrum shows a multi-resolution FFT in **dB**. Level Range, hover and Max Hold use the same
+display scale. With Tilt at 0 dB/oct and octave smoothing off, a full-scale 1 kHz sine at 48 kHz
+reads near 0 dB. The analyzer keeps broadband noise continuous across FFT resolutions, so tones
+with the same peak amplitude can read differently at different frequencies. Tilt and smoothing
+also affect the displayed levels. Use Level Meter in Peak mode to check sample peaks in dBFS.
+
+View the spectrum **Combined**,
 as **L / R**, or as **M / S**; set **Max Hold** to **Off**, **Decay** or **Hold**; adjust tilt, octave
 smoothing, and speed. Hover to read frequency, current level and musical note. When a historical
 fill is available, **Decay** follows its moving edge and **Max Hold** reports the held level.
@@ -359,8 +367,9 @@ scale around zero. Peaks beyond the edges are cropped. Hover reads the larger ab
 each time column, including peaks outside the visible range. Audio and spectral centroid stay unchanged.
 
 Use **Ctrl + Wheel** over the plot or scroll over the channel labels. Scrolling up lowers the
-boundary by 1 dB and enlarges the waveform. Double-click the channel label area or reset the
-setting to restore 0 dBFS. When space permits, each channel shows its non-default boundary
+boundary by 1 dB and enlarges the waveform. Drag the channel label area up (right for vertical
+time) to enlarge the waveform, or in the opposite direction to shrink it. Double-click the
+label area or enter 0 to restore 0 dBFS. When space permits, each channel shows its non-default boundary
 at the positive edge. Workspace and Dock panels remember their own ranges.
 
 **Orientation**, above Amplitude Range and Time Range, offers the same four time directions as Loudness, defaulting to

@@ -187,6 +187,7 @@ function renderPanelControlWidget(row, tab, controls, commit, openKey, setOpenKe
   if (ui.widget === "rangeMin") {
     return (
       <SettingsRangeInput
+        suffix={ui.suffix}
         minAriaLabel={`${ui.ariaLabel} min`}
         maxAriaLabel={`${ui.ariaLabel} max`}
         minValue={controls[row.key]}
@@ -221,6 +222,7 @@ function renderPanelControlWidget(row, tab, controls, commit, openKey, setOpenKe
   }
   return (
     <SettingsRangeInput
+      suffix={ui.suffix}
       minAriaLabel={`${ui.ariaLabel} min`}
       maxAriaLabel={`${ui.ariaLabel} max`}
       minValue={controls[row.minKey]}

@@ -602,6 +602,39 @@ describe("drawWaveformCanvas", () => {
 });
 
 describe("WaveformPanel", () => {
+  it.each([
+    ["right-to-left", "ns-resize", 0, -12],
+    ["bottom-to-top", "ew-resize", 12, 0],
+  ])(
+    "shares rail feedback and zooms away from zero in %s",
+    (waveformOrientation, cursor, dx, dy) => {
+      const change = vi.fn();
+      const { container } = renderPanel({
+        onPanelControlsChange: change,
+        panelControls: { waveformOrientation, waveformAmplitudeRangeDbfs: -6 },
+      });
+      const rails = container.querySelectorAll("[data-waveform-label-rail]");
+      const first = /** @type {HTMLElement} */ (rails[0]);
+      first.setPointerCapture = vi.fn();
+      expect(first.style.cursor).toBe(cursor);
+      fireEvent.pointerEnter(first);
+      expect(rails[1].classList.contains("bg-ui-hover")).toBe(true);
+      fireEvent.pointerDown(first, { button: 0, pointerId: 1, clientX: 50, clientY: 50 });
+      expect(rails[1].getAttribute("data-active")).toBe("true");
+      fireEvent.pointerMove(first, {
+        pointerId: 1,
+        clientX: 50 + Number(dx),
+        clientY: 50 + Number(dy),
+      });
+      expect(change).toHaveBeenCalledWith(
+        expect.objectContaining({ waveformAmplitudeRangeDbfs: -8 })
+      );
+      fireEvent.pointerCancel(first, { pointerId: 1 });
+      expect(rails[1].getAttribute("data-active")).toBe("false");
+      fireEvent.pointerLeave(first);
+      expect(rails[1].classList.contains("bg-ui-hover")).toBe(false);
+    }
+  );
   it("separates amplitude zoom and reset from timeline gestures", () => {
     const change = vi.fn();
     const onHistoryWheel = vi.fn();
@@ -616,6 +649,7 @@ describe("WaveformPanel", () => {
     fireEvent.wheel(plot, { deltaY: -100 });
     expect(change).not.toHaveBeenCalled();
     fireEvent.wheel(plot, { ctrlKey: true, deltaY: -100 });
+    expect(rail.getAttribute("data-active")).toBe("true");
     expect(change).toHaveBeenLastCalledWith(
       expect.objectContaining({ waveformAmplitudeRangeDbfs: -7 })
     );

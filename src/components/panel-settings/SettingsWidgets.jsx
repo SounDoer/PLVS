@@ -199,6 +199,7 @@ export function SettingsRangeInput({
   maxAriaLabel,
   minValue,
   maxValue,
+  suffix,
   step = 1,
   onCommit,
 }) {
@@ -281,6 +282,7 @@ export function SettingsRangeInput({
         className={inputClass}
         style={{ width: `${maxWidthCh}ch` }}
       />
+      <span className="ml-1 shrink-0 text-[color:var(--ui-text-annotation)]">{suffix}</span>
     </div>
   );
 }

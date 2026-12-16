@@ -35,6 +35,7 @@ import {
 } from "../../lib/channelLabelLayout.js";
 import { ChannelLabel, ChannelLabelProbes } from "./ChannelLabel.jsx";
 import { rowAt } from "../../lib/historyRow.js";
+import { useAxisActivePulse } from "../../hooks/useAxisActivePulse";
 import { useCtrlHoverState } from "../../hooks/useCtrlHoverState";
 import { computeWaveformHoverPoint } from "../../math/hoverMath";
 import { HIST_SAMPLE_SEC } from "../../hooks/useLoudnessHistory.js";
@@ -313,17 +314,12 @@ function WaveformPanelContent({
   const orientation = controls.waveformOrientation;
   const rangeDbfs = controls.waveformAmplitudeRangeDbfs;
   const amplitudeScale = 10 ** (-rangeDbfs / 20);
-  const setAmplitudeRange = (next) => {
-    if (next === rangeDbfs || !onPanelControlsChange) return;
-    const updated = normalizePanelControls({ ...controls, waveformAmplitudeRangeDbfs: next });
-    if (updated.waveformAmplitudeRangeDbfs !== rangeDbfs) onPanelControlsChange(updated);
-  };
-  const zoomAmplitude = (event) => {
-    event.preventDefault();
-    if (event.deltaY) setAmplitudeRange(rangeDbfs + Math.sign(event.deltaY));
-  };
   const geometry = panelOrientation(orientation);
   const vertical = geometry.vertical;
+  const amplitudeAxis = useAmplitudeAxis(rangeDbfs, vertical, (waveformAmplitudeRangeDbfs) => {
+    const updated = normalizePanelControls({ ...controls, waveformAmplitudeRangeDbfs });
+    if (updated.waveformAmplitudeRangeDbfs !== rangeDbfs) onPanelControlsChange?.(updated);
+  });
   const {
     histSourceList,
     sourceMode,
@@ -637,8 +633,7 @@ function WaveformPanelContent({
             key={ch}
             orientation={orientation}
             boundary={showBoundary && rangeDbfs !== 0 ? String(rangeDbfs) : null}
-            onAmplitudeWheel={zoomAmplitude}
-            onAmplitudeReset={() => setAmplitudeRange(0)}
+            amplitudeAxis={amplitudeAxis}
             showLabels={showAxes}
             reserveLabelRail={reserveLabelRail}
             labelVisible={visibleLabels?.[ch] !== false}
@@ -745,7 +740,9 @@ function WaveformPanelContent({
             holdHistoryHud(false);
             showHistoryHud(1200);
           }}
-          onWheel={(event) => (event.ctrlKey ? zoomAmplitude(event) : onHistoryWheel?.(event))}
+          onWheel={(event) =>
+            event.ctrlKey ? amplitudeAxis.handlers.onWheel(event) : onHistoryWheel?.(event)
+          }
           onPointerDown={(e) => {
             if (e.ctrlKey && e.button === 0) setChartDragging(orientation);
             onHistoryPointerDown(e);
@@ -795,10 +792,57 @@ function WaveformPanelContent({
   );
 }
 
+// One shared scale for all lanes. Keep drag sensitivity independent of channel count.
+const AMPLITUDE_DRAG_PX_PER_DB = 6;
+
+function useAmplitudeAxis(range, vertical, change) {
+  const drag = useRef(null);
+  const [hovered, setHovered] = useState(false);
+  const { active, pulse, hold, release } = useAxisActivePulse();
+  const position = (event) => (vertical ? -event.clientX : event.clientY);
+  const end = (event) => {
+    if (!drag.current || drag.current.id !== event.pointerId) return;
+    drag.current = null;
+    release();
+  };
+  return {
+    active,
+    hovered,
+    handlers: {
+      onPointerEnter: () => setHovered(true),
+      onPointerLeave: () => setHovered(false),
+      onWheel(event) {
+        if (!event.deltaY) return;
+        event.preventDefault();
+        change(range + Math.sign(event.deltaY));
+        pulse();
+      },
+      onDoubleClick() {
+        change(0);
+        pulse();
+      },
+      onPointerDown(event) {
+        if (event.button !== 0 || drag.current) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        drag.current = { id: event.pointerId, start: position(event), range };
+        hold();
+      },
+      onPointerMove(event) {
+        const start = drag.current;
+        if (!start || start.id !== event.pointerId) return;
+        const delta = Math.round((position(event) - start.start) / AMPLITUDE_DRAG_PX_PER_DB);
+        if (start.range + delta !== range) change(start.range + delta);
+      },
+      onPointerUp: end,
+      onPointerCancel: end,
+      onLostPointerCapture: end,
+    },
+  };
+}
+
 function WaveformLane({
   boundary,
-  onAmplitudeWheel,
-  onAmplitudeReset,
+  amplitudeAxis,
   orientation,
   showLabels,
   reserveLabelRail,
@@ -819,11 +863,13 @@ function WaveformLane({
       {showLabels && (
         <div
           data-waveform-label-rail
-          onWheel={onAmplitudeWheel}
-          onDoubleClick={onAmplitudeReset}
+          {...amplitudeAxis.handlers}
+          data-active={amplitudeAxis.active}
+          style={{ cursor: vertical ? "ew-resize" : "ns-resize" }}
           className={cn(
             vertical ? "h-[var(--ui-chart-x-axis-row-h)]" : W_LOUDNESS_Y_AXIS,
-            "flex min-w-0 shrink-0 items-center",
+            "flex min-w-0 shrink-0 touch-none select-none items-center",
+            amplitudeAxis.hovered && "bg-ui-hover",
             !vertical && "max-w-[calc(100%-var(--ui-chart-axis-gap)-1px)]",
             // Keep the rail measurable so it can return after resizing.
             reserveLabelRail ? "relative" : "invisible absolute",
@@ -835,7 +881,11 @@ function WaveformLane({
               data-waveform-boundary
               text={boundary}
               rail={!vertical}
-              className={vertical ? "absolute right-0 w-auto" : "absolute top-0"}
+              className={cn(
+                "cursor-[inherit]",
+                amplitudeAxis.active && "text-foreground",
+                vertical ? "absolute right-0 w-auto" : "absolute top-0"
+              )}
             />
           )}
           {labelVisible && (
@@ -843,7 +893,11 @@ function WaveformLane({
               data-waveform-channel-label
               text={label}
               rail={!vertical}
-              className={vertical ? "text-center" : undefined}
+              className={cn(
+                "cursor-[inherit]",
+                amplitudeAxis.active && "text-foreground",
+                vertical && "text-center"
+              )}
             />
           )}
         </div>
