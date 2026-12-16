@@ -3750,9 +3750,10 @@ mod tests {
     use crate::ipc::types::SpectrumAnalysisChannel;
 
     for &sample_rate in payload_parity_sample_rates() {
-      let fixture_frames = ((sample_rate as f64 * 1.1).ceil() as usize).max(FFT_BIG);
+      let window = FFT_BIG * crate::dsp::spectrum_bank::fft_scale(sample_rate as f64);
+      let fixture_frames = ((sample_rate as f64 * 1.1).ceil() as usize).max(window);
       let pcm = deterministic_stereo(fixture_frames, 0);
-      let readiness_split = (FFT_BIG - 1) * 2;
+      let readiness_split = (window - 1) * 2;
       let cases = [
         AnalysisRequests {
           spatial_frequency: false,
@@ -4264,6 +4265,7 @@ mod tests {
     use crate::ipc::types::SpectrumAnalysisChannel;
 
     for &sample_rate in payload_parity_sample_rates() {
+      let window = FFT_BIG * crate::dsp::spectrum_bank::fft_scale(sample_rate as f64);
       let request = spectrum_request(
         "single",
         SpectrumAnalysisChannel::Single { ch: 0 },
@@ -4276,7 +4278,7 @@ mod tests {
         vectorscope: vec![],
         stereo_map: Vec::new(),
       };
-      let pcm = deterministic_stereo(FFT_BIG, 0);
+      let pcm = deterministic_stereo(window, 0);
       let (_, legacy_visual) = legacy_spectrum_result(&request, sample_rate as f64, 2, &pcm, 1.0);
       let mut pipeline = MeterPipeline::new(sample_rate, 2);
       pipeline.set_dsp_time_for_test(SpectralDspTime::from_monotonic_seconds(1.0));

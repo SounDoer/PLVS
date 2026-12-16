@@ -322,7 +322,7 @@ describe("useSpectrogramCanvas", () => {
       0,
       length * 40,
       40,
-      new Int16Array([0]),
+      { rows: [{ first: 0, end: 1 }], offsets: [0] },
       colormapLut,
       SPECTROGRAM_DB_MIN
     );
@@ -352,7 +352,7 @@ describe("useSpectrogramCanvas", () => {
       0,
       6000,
       40,
-      new Int16Array([0]),
+      { rows: [{ first: 0, end: 1 }], offsets: [0] },
       colormapLut,
       SPECTROGRAM_DB_MIN
     );
@@ -386,7 +386,7 @@ describe("useSpectrogramCanvas", () => {
       0,
       40,
       40,
-      new Int16Array([0]),
+      { rows: [{ first: 0, end: 1 }], offsets: [0] },
       colormapLut,
       SPECTROGRAM_DB_MIN
     );
@@ -419,7 +419,7 @@ describe("useSpectrogramCanvas", () => {
       0,
       40,
       40,
-      new Int16Array([0]),
+      { rows: [{ first: 0, end: 1 }], offsets: [0] },
       colormapLut,
       SPECTROGRAM_DB_MIN
     );
@@ -433,7 +433,7 @@ describe("useSpectrogramCanvas", () => {
       0,
       40,
       40,
-      new Int16Array([0]),
+      { rows: [{ first: 0, end: 1 }], offsets: [0] },
       colormapLut,
       -60
     );
@@ -498,7 +498,13 @@ describe("sliding versus repainting", () => {
     }
     return table;
   })();
-  const yToBand = Int16Array.from({ length: H }, (_, y) => y % BAND_COUNT);
+  const yToBand = {
+    rows: Array.from({ length: H }, (_, y) => ({
+      first: y % BAND_COUNT,
+      end: (y % BAND_COUNT) + 1,
+    })),
+    offsets: new Float64Array(BAND_COUNT),
+  };
 
   function makeView(rowCount) {
     const rows = Array.from({ length: rowCount }, (_, i) => ({
@@ -536,7 +542,6 @@ describe("sliding versus repainting", () => {
       yToBand,
       lut,
       SPECTROGRAM_DB_MIN,
-      null,
       xFrom,
       W
     );
@@ -636,7 +641,6 @@ describe("sliding versus repainting", () => {
         yToBand,
         lut,
         SPECTROGRAM_DB_MIN,
-        null,
         xFrom,
         width
       );

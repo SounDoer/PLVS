@@ -145,6 +145,7 @@ export function createLivePanelPeaks() {
         const db = applySpectrumTilt(row.smoothDb, entry.offsets);
         updateSpectrumPeakTracker(entry.tracker, {
           bands: entry.bands,
+          octaveSmoothing: entry.config.octaveSmoothing,
           db: Array.isArray(db) ? db : Array.from(db),
           minHz: min,
           maxHz: max,

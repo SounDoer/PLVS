@@ -12,9 +12,9 @@ use rustfft::num_complex::Complex64;
 
 use super::spectral_transform::ComplexSpectralFrame;
 use super::spectrum_bank::{
-  analysis_average_sec_for_speed_percent, spectrum_frequency_bounds, LogGrid, OctaveSmoothing,
-  FFT_BIG, FFT_MID, FFT_SMALL, OVERLAP_BIG, OVERLAP_MID, OVERLAP_SMALL, XFADE_HALF_OCT,
-  XOVER_HI_HZ, XOVER_LO_HZ,
+  aligned_centers, analysis_average_sec_for_speed_percent, fft_scale, spectrum_frequency_bounds,
+  OctaveSmoothing, OctaveWeights, FFT_BIG, FFT_MID, FFT_SMALL, OVERLAP_BIG, OVERLAP_MID,
+  OVERLAP_SMALL, XFADE_HALF_OCT, XOVER_HI_HZ, XOVER_LO_HZ,
 };
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -148,13 +148,13 @@ struct PrimitiveGrid {
 
 impl PrimitiveGrid {
   fn new(sample_rate: f64, min_hz: f64, max_hz: f64) -> Self {
-    let frequencies = LogGrid::new(min_hz, max_hz).freqs;
+    let frequencies = aligned_centers(sample_rate, min_hz, max_hz);
     let taps = frequencies
       .iter()
       .map(|&frequency| PrimitiveGridTap {
-        big: PrimitiveBinTap::new(FFT_BIG, sample_rate, frequency),
-        mid: PrimitiveBinTap::new(FFT_MID, sample_rate, frequency),
-        small: PrimitiveBinTap::new(FFT_SMALL, sample_rate, frequency),
+        big: PrimitiveBinTap::new(FFT_BIG * fft_scale(sample_rate), sample_rate, frequency),
+        mid: PrimitiveBinTap::new(FFT_MID * fft_scale(sample_rate), sample_rate, frequency),
+        small: PrimitiveBinTap::new(FFT_SMALL * fft_scale(sample_rate), sample_rate, frequency),
         low_blend: crossover_blend(frequency, XOVER_LO_HZ),
         high_blend: crossover_blend(frequency, XOVER_HI_HZ),
       })
@@ -201,40 +201,10 @@ fn crossover_blend(frequency: f64, crossover_hz: f64) -> f64 {
   }
 }
 
-fn box_average_f64(values: &[f64], half_width: usize, output: &mut Vec<f64>) {
-  output.clear();
-  output.reserve(values.len().saturating_sub(output.capacity()));
-  output.extend((0..values.len()).map(|index| {
-    let low = index.saturating_sub(half_width);
-    let high = (index + half_width + 1).min(values.len());
-    values[low..high].iter().sum::<f64>() / (high - low) as f64
-  }));
-}
-
-fn box_average_complex(values: &[Complex64], half_width: usize, output: &mut Vec<Complex64>) {
-  output.clear();
-  output.reserve(values.len().saturating_sub(output.capacity()));
-  output.extend((0..values.len()).map(|index| {
-    let low = index.saturating_sub(half_width);
-    let high = (index + half_width + 1).min(values.len());
-    values[low..high].iter().sum::<Complex64>() / (high - low) as f64
-  }));
-}
-
-#[cfg(test)]
-fn box_average_into_f32(values: &[f32], half_width: usize, output: &mut Vec<f32>) {
-  output.clear();
-  output.reserve(values.len().saturating_sub(output.capacity()));
-  output.extend((0..values.len()).map(|index| {
-    let low = index.saturating_sub(half_width);
-    let high = (index + half_width + 1).min(values.len());
-    values[low..high].iter().sum::<f32>() / (high - low) as f32
-  }));
-}
-
 pub(crate) struct StereoMapConsumer {
   sample_rate: f64,
   analysis_average_sec: f64,
+  weights: Option<OctaveWeights>,
   octave_smoothing: OctaveSmoothing,
   big: PrimitiveAverage,
   mid: PrimitiveAverage,
@@ -261,10 +231,11 @@ impl StereoMapConsumer {
     Self {
       sample_rate,
       analysis_average_sec: analysis_average_sec_for_speed_percent(50.0),
+      weights: None,
       octave_smoothing: OctaveSmoothing::Off,
-      big: PrimitiveAverage::new(FFT_BIG, OVERLAP_BIG),
-      mid: PrimitiveAverage::new(FFT_MID, OVERLAP_MID),
-      small: PrimitiveAverage::new(FFT_SMALL, OVERLAP_SMALL),
+      big: PrimitiveAverage::new(FFT_BIG * fft_scale(sample_rate), OVERLAP_BIG),
+      mid: PrimitiveAverage::new(FFT_MID * fft_scale(sample_rate), OVERLAP_MID),
+      small: PrimitiveAverage::new(FFT_SMALL * fft_scale(sample_rate), OVERLAP_SMALL),
       grid,
       pl_row: Vec::new(),
       pr_row: Vec::new(),
@@ -292,7 +263,12 @@ impl StereoMapConsumer {
     octave_smoothing: OctaveSmoothing,
   ) {
     self.analysis_average_sec = analysis_average_sec_for_speed_percent(speed_percent);
-    self.octave_smoothing = octave_smoothing;
+    if self.octave_smoothing != octave_smoothing {
+      self.weights = octave_smoothing
+        .half_width_points()
+        .map(|half| OctaveWeights::new(&self.grid.frequencies, half));
+      self.octave_smoothing = octave_smoothing;
+    }
   }
 
   pub(crate) fn consume_aligned(
@@ -300,7 +276,7 @@ impl StereoMapConsumer {
     left: &ComplexSpectralFrame<'_>,
     right: &ComplexSpectralFrame<'_>,
   ) -> bool {
-    if !matches!(left.fft_size, FFT_BIG | FFT_MID | FFT_SMALL)
+    if ![self.big.fft_size, self.mid.fft_size, self.small.fft_size].contains(&left.fft_size)
       || right.fft_size != left.fft_size
       || right.sample_clock != left.sample_clock
       || left.bins.len() != left.fft_size / 2 + 1
@@ -309,9 +285,9 @@ impl StereoMapConsumer {
       return false;
     }
     let average = match left.fft_size {
-      FFT_BIG => &mut self.big,
-      FFT_MID => &mut self.mid,
-      FFT_SMALL => &mut self.small,
+      size if size == self.big.fft_size => &mut self.big,
+      size if size == self.mid.fft_size => &mut self.mid,
+      size if size == self.small.fft_size => &mut self.small,
       _ => unreachable!("validated FFT size"),
     };
     average.consume(left, right, self.sample_rate, self.analysis_average_sec);
@@ -331,10 +307,10 @@ impl StereoMapConsumer {
     self
       .grid
       .row_complex(&self.big.c, &self.mid.c, &self.small.c, &mut self.c_row);
-    let (pl, pr, c) = if let Some(half_width) = self.octave_smoothing.half_width_points() {
-      box_average_f64(&self.pl_row, half_width, &mut self.smoothed_pl);
-      box_average_f64(&self.pr_row, half_width, &mut self.smoothed_pr);
-      box_average_complex(&self.c_row, half_width, &mut self.smoothed_c);
+    let (pl, pr, c) = if let Some(w) = &self.weights {
+      w.smooth(&self.pl_row, &mut self.smoothed_pl);
+      w.smooth(&self.pr_row, &mut self.smoothed_pr);
+      w.smooth(&self.c_row, &mut self.smoothed_c);
       (&self.smoothed_pl, &self.smoothed_pr, &self.smoothed_c)
     } else {
       (&self.pl_row, &self.pr_row, &self.c_row)
@@ -411,7 +387,7 @@ impl StereoMapConsumer {
 #[cfg(test)]
 mod tests {
   /// The frame protocol sends one band grid for every row on it, Stereo Map's included, so this
-  /// pins the thing that makes that legal: the two are built from the same `LogGrid` over the same
+  /// pins the thing that makes that legal: the two are built from the same aligned grid over the same
   /// bounds, and a divergence here would misplace every Stereo Map band without failing anything
   /// else.
   #[test]
@@ -434,7 +410,7 @@ mod tests {
   use crate::dsp::shared_spectral_engine::allocation_counter;
   use crate::dsp::spectral_transform::ComplexSpectralFrame;
   use crate::dsp::spectrum_bank::{
-    box_average_into, FFT_BIG, FFT_MID, FFT_SMALL, OVERLAP_BIG, OVERLAP_MID, OVERLAP_SMALL,
+    FFT_BIG, FFT_MID, FFT_SMALL, OVERLAP_BIG, OVERLAP_MID, OVERLAP_SMALL,
   };
   use rustfft::num_complex::Complex32;
 
@@ -746,19 +722,22 @@ mod tests {
     let mut expected_pl = Vec::new();
     let mut expected_pr = Vec::new();
     let mut expected_c = Vec::new();
-    box_average_into_f32(&plain.pl, half, &mut expected_pl);
-    box_average_into_f32(&plain.pr, half, &mut expected_pr);
-    box_average_into(
-      &plain.c.iter().map(|&v| v as f64).collect::<Vec<_>>(),
-      half,
-      &mut expected_c,
-    );
-
+    let weights = OctaveWeights::new(&super::aligned_centers(SR, 20., 20000.), half);
+    let convert = |values: &[f32]| values.iter().map(|&v| v as f64).collect::<Vec<_>>();
+    weights.smooth(&convert(&plain.pl), &mut expected_pl);
+    weights.smooth(&convert(&plain.pr), &mut expected_pr);
+    weights.smooth(&convert(&plain.c), &mut expected_c);
     for (index, (&actual, &expected)) in actual.pl.iter().zip(&expected_pl).enumerate() {
-      assert!((actual - expected).abs() < 2e-6, "smoothed PL[{index}]");
+      assert!(
+        (actual - expected as f32).abs() < 2e-6,
+        "smoothed PL[{index}]"
+      );
     }
     for (index, (&actual, &expected)) in actual.pr.iter().zip(&expected_pr).enumerate() {
-      assert!((actual - expected).abs() < 2e-6, "smoothed PR[{index}]");
+      assert!(
+        (actual - expected as f32).abs() < 2e-6,
+        "smoothed PR[{index}]"
+      );
     }
     for (index, (&actual, expected)) in actual.c.iter().zip(expected_c).enumerate() {
       assert!(
@@ -810,7 +789,7 @@ mod tests {
       .half_width_points()
       .expect("smoothing width");
     let mut expected = Vec::new();
-    box_average_complex(&plain_c, half, &mut expected);
+    OctaveWeights::new(&plain.grid.frequencies, half).smooth(&plain_c, &mut expected);
     assert_eq!(actual_c.len(), expected.len());
     assert!(expected.iter().any(|value| value.im.abs() > 1e-5));
     for (index, (&actual, &expected)) in actual_c.iter().zip(&expected).enumerate() {

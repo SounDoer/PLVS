@@ -49,16 +49,17 @@ export function resetSpectrumPeakTracker(tracker) {
  * identity to carry.
  *
  * @param {ReturnType<typeof createSpectrumPeakTracker>} tracker
- * @param {{ bands: { fCenter: number }[], db: number[], minHz: number, maxHz: number }} frame
+ * @param {{ bands: { fCenter: number }[], db: number[], octaveSmoothing?:string,minHz: number, maxHz: number }} frame
  *   the curve as displayed, and the visible range its peaks must lie in
  */
-export function updateSpectrumPeakTracker(tracker, { bands, db, minHz, maxHz }) {
+export function updateSpectrumPeakTracker(tracker, { bands, db, minHz, maxHz, octaveSmoothing }) {
   tracker.detectDb = smoothDbList(tracker.detectDb, db, PEAK_LABEL_DETECT_SMOOTHING_ALPHA);
   const candidates = findSpectrumPeakCandidates(bands, tracker.detectDb, {
     // Nothing under the exit bar can be kept or entered, so there is no point costing out its
     // prominence.
     minProminenceDb: PEAK_LABEL_EXIT_PROMINENCE_DB,
     minHz,
+    octaveSmoothing,
     maxHz,
   });
   tracker.peaks = trackSpectrumPeaks(tracker.peaks, candidates, {

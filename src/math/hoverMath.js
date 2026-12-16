@@ -1,7 +1,12 @@
+import { heatmapLevel } from "./heatmapProjection.js";
 import { loudnessFromTopFrac, rangedFreqToXFrac } from "../config/scales";
 import { LOUDNESS_HISTORY_LAYER_OPTIONS } from "../lib/panelControls.js";
 import { hzFromFrac } from "./spectrogramMath.js";
-import { inWindowRange, spectrogramTimeWindow } from "./spectrogramTimeline.js";
+import {
+  inWindowRange,
+  spectrogramFrameEndMs,
+  spectrogramTimeWindow,
+} from "./spectrogramTimeline.js";
 import { STEREO_MAP_MODES } from "./stereoMapMath.js";
 import { chartTimestampMs, nearestTimestampIndex } from "../lib/snapshotResolve.js";
 import { rowAt } from "../lib/historyRow.js";
@@ -258,24 +263,36 @@ export function computeSpectrogramHoverPoint(
   minHz = 20,
   maxHz = 20000,
   ageReferenceMs = newestMs,
-  fileMode = false
+  fileMode = false,
+  painted = null
 ) {
   if (!snaps || !snaps.length || !(newestMs > oldestMs)) return null;
 
   const ts = chartTimestampMs(oldestMs, newestMs, xFrac);
-  const { startIdx, endIdx } = inWindowRange(snaps, oldestMs, newestMs);
-  if (endIdx < startIdx) return null;
-  let hoverIndex = -1;
-  let bestDist = Infinity;
-  for (let i = startIdx; i <= endIdx; i += 1) {
-    const dist = Math.abs(snaps.timestampAt(i) - ts);
-    if (dist < bestDist) {
-      bestDist = dist;
-      hoverIndex = i;
+  const projection = painted?.projection;
+  let snap;
+  if (projection && painted.paintedSnaps && painted.W > 0 && painted.paintedSpan > 0) {
+    // A column may contain several timestamps. Read the frame that actually
+    // covers its center, including the incremental renderer’s subpixel drift.
+    const view = painted.paintedSnaps;
+    const x = Math.max(0, Math.min(painted.W - 1, Math.floor(xFrac * painted.W)));
+    const target = painted.paintedOldestMs + ((x + 0.5) * painted.paintedSpan) / painted.W;
+    let lo = 0,
+      hi = view.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (view.timestampAt(mid) <= target) lo = mid + 1;
+      else hi = mid;
     }
+    if (!lo || target >= spectrogramFrameEndMs(view, lo - 1, sampleMs)) return null;
+    snap = view.rowAt(lo - 1);
+  } else {
+    const { startIdx, endIdx } = inWindowRange(snaps, oldestMs, newestMs);
+    if (endIdx < startIdx) return null;
+    const index = Math.max(startIdx, Math.min(endIdx, nearestTimestampIndex(snaps, ts)));
+    if (Math.abs(snaps.timestampAt(index) - ts) > sampleMs) return null;
+    snap = snaps.rowAt(index);
   }
-  if (hoverIndex < 0 || bestDist > sampleMs) return null; // hovering a gap
-  const snap = snaps.rowAt(hoverIndex);
   if (!snap) return null;
   // Work in relative durations so a large absolute timestamp cannot perturb decimal rounding.
   const offsetSec = Math.max(
@@ -283,28 +300,21 @@ export function computeSpectrogramHoverPoint(
     (ageReferenceMs - newestMs + (1 - xFrac) * (newestMs - oldestMs)) / 1000
   );
 
-  const { bands, dbList } = snap;
-  if (!bands?.length || !dbList?.length) return null;
+  const { bands } = snap;
+  if (!bands?.length || (!snap.dbAt && !snap.dbList?.length)) return null;
 
   // yFrac=0 (top) → 20kHz, yFrac=1 (bottom) → 20Hz; hzFromFrac(0)=20Hz, hzFromFrac(1)=20kHz
-  const hz = hzFromFrac(1 - yFrac, minHz, maxHz);
-
-  // Log-domain binary search for nearest band
-  let lo = 0,
-    hi = bands.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (bands[mid].fCenter < hz) lo = mid + 1;
-    else hi = mid;
+  const reading = {};
+  if (projection && projection.bands === bands) {
+    const n = projection.rows.length;
+    heatmapLevel(projection, snap, Math.min(n - 1, Math.max(0, Math.floor(yFrac * n))), reading);
+  } else {
+    const cursor = hzFromFrac(1 - yFrac, minHz, maxHz);
+    const i = computeSpectrumHoverIndex(1 - yFrac, bands, minHz, maxHz);
+    reading.hz = cursor;
+    reading.db = snap.dbAt ? snap.dbAt(i) : snap.dbList[i];
   }
-  if (
-    lo > 0 &&
-    Math.abs(Math.log(bands[lo - 1].fCenter) - Math.log(hz)) <
-      Math.abs(Math.log(bands[lo].fCenter) - Math.log(hz))
-  ) {
-    lo = lo - 1;
-  }
-  const db = dbList[lo];
+  const { hz, db } = reading;
   const markerNoteLabel = findMarkerNoteAtX(xFrac, markerNotes);
 
   return {
@@ -313,7 +323,7 @@ export function computeSpectrogramHoverPoint(
     timeLabel: fileMode ? formatFileHoverTime(ts) : formatHoverOffset(offsetSec),
     freqLabel: formatSpectrumFreq(hz),
     dbLabel: Number.isFinite(db) ? `${db.toFixed(1)} dB` : "-",
-    noteLabel: freqToNote(bands[lo]?.fCenter ?? hz),
+    noteLabel: freqToNote(hz),
     ...(markerNoteLabel ? { markerNoteLabel } : {}),
   };
 }
@@ -445,4 +455,29 @@ export function formatStereoMapHoldValue(mode, rawValue, range, labels = {}) {
     return formatStereoMapCorrelationValue(clipped.value);
   }
   return formatStereoMapDbValue(clipped);
+}
+
+// Interpolate along the same log-frequency axis as the displayed polyline.
+// A gap, a clipped point or a cancellation must never become a finite reading.
+export function hoverSegment(x, centers, min, max) {
+  const at = (i) => centers[i]?.fCenter ?? centers[i];
+  const hz = min * (max / min) ** x;
+  let low = 0,
+    high = centers.length - 1;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (at(mid) < hz) low = mid + 1;
+    else high = mid;
+  }
+  const a = Math.max(low - 1, 0),
+    b = low;
+  const mix =
+    a === b ? 0 : Math.max(0, Math.min(1, Math.log(hz / at(a)) / Math.log(at(b) / at(a))));
+  return { a, b, mix, hz: Math.min(at(b), Math.max(at(a), hz)), index: mix < 0.5 ? a : b };
+}
+
+export function hoverValue(values, { a, b, mix, index }) {
+  const u = values?.[a],
+    v = values?.[b];
+  return Number.isFinite(u) && Number.isFinite(v) ? u + (v - u) * mix : values?.[index];
 }

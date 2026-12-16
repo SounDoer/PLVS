@@ -1,0 +1,112 @@
+import { it, expect } from "vitest";
+import { heatmapProjection, heatmapLevel } from "./heatmapProjection.js";
+import {
+  computeSpectrogramHoverPoint,
+  hoverSegment,
+  hoverValue,
+  freqToNote,
+  formatSpectrumFreq,
+} from "./hoverMath.js";
+import { findSpectrumPeakCandidates, buildSpectrumSvgFromBandsAndDb } from "./spectrumMath.js";
+import { spectrumReadoutBands } from "../agentControl/spectrumReadout.js";
+
+const grid = (...hz) => hz.map((fCenter) => ({ fCenter }));
+it("reads the tilted winner's actual frequency, note and untilted level", () => {
+  const bands = grid(100, 200, 400, 800);
+  const dbList = [-18, -42, -70, -21];
+  const snap = { bands, dbList, timestampMs: 0, dbAt: (i) => dbList[i] };
+  const plan = heatmapProjection(bands, 1, 100, 800, 3);
+  const view = { length: 1, rowAt: () => snap, timestampAt: (i) => (i === 0 ? 0 : NaN) };
+  expect(heatmapLevel(plan, snap, 0)).toBeCloseTo(-21 + 3 * Math.log2(0.8));
+  const result = computeSpectrogramHoverPoint(0.1, 0.7, view, 0, 40, 40, [], 100, 800, 40, false, {
+    projection: plan,
+    paintedSnaps: view,
+    W: 20,
+    paintedSpan: 40,
+    paintedOldestMs: 0,
+  });
+  expect(result).toMatchObject({
+    freqLabel: formatSpectrumFreq(800),
+    noteLabel: freqToNote(800),
+    dbLabel: "-21.0 dB",
+  });
+});
+it("preserves each cell maximum including endpoints without promoting an out-of-view tone", () => {
+  const bands = grid(19, 20, 100, 18000, 19000, 19990, 20000, 21000);
+  for (const n of [1, 4, 128, 512, 2048]) {
+    const plan = heatmapProjection(bands, n, 20, 20000);
+    const snap = { dbList: [0, -30, -45, -50, -65, -12, -42, 0] };
+    expect(Math.max(...plan.rows.map((_, j) => heatmapLevel(plan, snap, j)))).toBe(-12);
+    for (let i = 1; i <= 6; i++) {
+      const y = Math.min(
+        n - 1,
+        Math.round((n * Math.log(20000 / bands[i].fCenter)) / Math.log(1000))
+      );
+      expect(heatmapLevel(plan, snap, y)).toBeGreaterThanOrEqual(snap.dbList[i]);
+    }
+  }
+});
+it("interpolates empty cells on log frequency, even on a zoom between centers", () => {
+  const bands = grid(100, 400);
+  for (const [lo, hi] of [
+    [100, 400],
+    [160, 250],
+  ]) {
+    const plan = heatmapProjection(bands, 4, lo, hi);
+    const reading = {};
+    expect(heatmapLevel(plan, { dbList: [-60, -20] }, 2, reading)).toBeCloseTo(-40);
+    expect(reading.hz).toBeCloseTo(200);
+  }
+  const plan = heatmapProjection(bands, 4, 250, 400);
+  expect(heatmapLevel(plan, { dbList: [-60, -20] }, 2)).toBe(-20);
+});
+it("keeps missing Hold samples and infinite ratios out of linear interpolation", () => {
+  const seg = hoverSegment(0.4, [100, 400], 100, 400);
+  expect(hoverValue([-1, 1], seg)).toBeCloseTo(-0.2);
+  expect(hoverValue([null, 1], seg)).toBeNull();
+  expect(hoverValue([-Infinity, 1], seg)).toBe(-Infinity);
+});
+it("fits unsmoothed tones on native neighbors, respecting one-sided edges", () => {
+  const bands = grid(
+    20,
+    984.375,
+    985,
+    990,
+    996,
+    996.09375,
+    997,
+    1007.8125,
+    19828.125,
+    19875,
+    19921.875,
+    19968.75,
+    20000
+  );
+  const db = [0, -45, -43, -25, -21, -20, -20.01, -28, -60, -60, -60, -60, -60];
+  const [peak] = findSpectrumPeakCandidates(bands, db);
+  expect(peak.freq).toBeCloseTo(996.09375 + (11.71875 * 0.5 * 17) / 33);
+  expect(findSpectrumPeakCandidates(bands, db, { octaveSmoothing: "1/3" })[0].freq).toBeLessThan(
+    997
+  );
+  expect(
+    findSpectrumPeakCandidates(
+      bands,
+      bands.map((_, i) => -i)
+    )
+  ).toEqual([]);
+});
+it("keeps grid boundaries contiguous and distinguishes two grids with the same endpoints", () => {
+  const rows = spectrumReadoutBands([20, 50, 200, 20000], "full");
+  expect(rows[0].lowHz).toBe(20);
+  expect(rows.at(-1).highHz).toBe(20000);
+  expect(rows[1].highHz).toBe(100);
+  for (let i = 1; i < rows.length; i++) expect(rows[i].lowHz).toBe(rows[i - 1].highHz);
+  const path = (f) => buildSpectrumSvgFromBandsAndDb([20, f, 20000], [-50, -10, -50]);
+  expect(path(500)).not.toBe(path(1500));
+});
+
+it("spaces mesh samples between both endpoints", () => {
+  const plan = heatmapProjection(grid(100, 400), 3, 100, 400, 0, 2);
+  const snap = { dbList: [-30, -10] };
+  expect([0, 1, 2].map((row) => heatmapLevel(plan, snap, row))).toEqual([-10, -20, -30]);
+});

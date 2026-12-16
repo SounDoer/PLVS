@@ -233,6 +233,11 @@ reads near 0 dB. The analyzer keeps broadband noise continuous across FFT resolu
 with the same peak amplitude can read differently at different frequencies. Tilt and smoothing
 also affect the displayed levels. Use Level Meter in Peak mode to check sample peaks in dBFS.
 
+At 88.2 and 96 kHz the analyzer doubles its FFT lengths. At 176.4 and 192 kHz it quadruples them.
+This keeps bass separation and response time close to those at 44.1 and 48 kHz respectively.
+Brief changes can now appear slower at high rates, including moving stereo positions and
+Waveform frequency colors. Hover follows the line between measured frequencies.
+
 View the spectrum **Combined**,
 as **L / R**, or as **M / S**; set **Max Hold** to **Off**, **Decay** or **Hold**; adjust tilt, octave
 smoothing, and speed. Hover to read frequency, current level and musical note. When a historical
@@ -266,7 +271,10 @@ theme. Choose the channel, tilt, smoothing, and level floor.
 
 In 2D Heatmap, the hover age follows the cursor's time-axis position relative to the latest
 history time, including any time scrolled out of view. It stays fixed when the history is frozen.
-Frequency and level readings use the nearest available spectrum frame; gaps show no readout.
+Each frequency row shows the strongest signal in its range after Tilt. This keeps narrow signals
+visible in a small panel, though noise can look brighter when many frequencies share a row.
+Hover reports the frequency, note and level before Tilt of the point that determined the color.
+Zooming in interpolates between measured points. Gaps in time show no reading.
 
 In Heatmap, **Orientation** appears above Frequency Range and offers the same four time directions
 as Loudness, defaulting to Right to Left. High frequencies stay at the top with horizontal time and
@@ -309,6 +317,8 @@ Lissajous **Hold Slow** keeps its fixed phosphor-style trail. Persistence is a P
 choice only: changing it does not restart analysis or create another history.
 
 ## Stereo Map
+
+Hover follows the curve between visible, finite readings.
 
 Stereo image plotted across the frequency spectrum, so you can see where the width lives. Switch
 between **Position**, **Correlation**, **Mono Loss**, and **M/S Ratio**, and use **Max Hold** to compare each band with its recent or cumulative extremes.

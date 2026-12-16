@@ -355,7 +355,7 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
     : timeWindow;
   const paintOldestMs = paintTimeWindow?.oldestMs ?? NaN;
   const paintNewestMs = paintTimeWindow?.newestMs ?? NaN;
-  useSpectrogramCanvas({
+  const heatmapCache = useSpectrogramCanvas({
     orientation,
     canvasRef,
     snapRef,
@@ -424,7 +424,8 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
       yMinFreq,
       yMaxFreq,
       ageReferenceMs,
-      sourceMode === "file"
+      sourceMode === "file",
+      heatmapCache?.current
     );
   }, `${sourceMode}:${orientation}:${is3d}:${spectrogramSnaps.version}:${oldestMs}:${newestMs}:${ageReferenceMs}:${sampleMs}:${yMinFreq}:${yMaxFreq}:${visibleFrequencyMarkers.length}`);
   const onSpectrogramChartPointerDown = useCallback(

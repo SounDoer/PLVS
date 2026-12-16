@@ -24,13 +24,56 @@ pub(crate) fn spectrum_frequency_bounds(sample_rate: f64) -> (f64, f64) {
   (20.0, 20_000.0_f64.min(sample_rate * 0.499))
 }
 
-/// The log-frequency grid every spectrum row is sampled on. It depends on nothing but the sample
-/// rate, which is why the frame protocol carries it out of band instead of repeating it beside
-/// every row: at 96 points per octave it is ~958 values, and a frame is emitted ~62 times a
-/// second. Stereo Map rows sit on this same grid.
+/// Keep analysis duration and hop time constant within the 44.1 and 48 kHz families.
+/// Pick the nearest octave for other rates. Bound the largest window at 65536 samples.
+pub(crate) fn fft_scale(rate: f64) -> usize {
+  if rate >= 128000. {
+    4
+  } else if rate >= 64000. {
+    2
+  } else {
+    1
+  }
+}
+
 pub(crate) fn spectrum_band_centers(sample_rate: f64) -> Vec<f64> {
-  let (min_hz, max_hz) = spectrum_frequency_bounds(sample_rate);
-  LogGrid::new(min_hz, max_hz).freqs
+  let (lo, hi) = spectrum_frequency_bounds(sample_rate);
+  aligned_centers(sample_rate, lo, hi)
+}
+
+/// Keep native centers through each crossover blend. Fill only wide gaps, so the
+/// interpolation budget never displaces a measured high-frequency bin.
+pub(crate) fn aligned_centers(rate: f64, lo: f64, hi: f64) -> Vec<f64> {
+  let scale = fft_scale(rate);
+  let c = 2_f64.powf(XFADE_HALF_OCT);
+  let mut anchors = vec![lo, hi];
+  for (size, start, end) in [
+    (FFT_BIG, lo, XOVER_LO_HZ * c),
+    (FFT_MID, XOVER_LO_HZ / c, XOVER_HI_HZ * c),
+    (FFT_SMALL, XOVER_HI_HZ / c, hi),
+  ] {
+    let step = rate / (size * scale) as f64;
+    for k in (lo.max(start) / step).ceil() as usize
+      ..=((hi.min(end) / step).floor() as usize).min(size * scale / 2)
+    {
+      let hz = k as f64 * step;
+      if hz > lo && hz < hi {
+        anchors.push(hz);
+      }
+    }
+  }
+  anchors.sort_by(f64::total_cmp);
+  anchors.dedup();
+  let mut points = vec![lo];
+  for pair in anchors.windows(2) {
+    let oct = (pair[1] / pair[0]).log2();
+    let steps = (oct * 56.).ceil() as usize;
+    for j in 1..steps {
+      points.push(pair[0] * 2_f64.powf(oct * j as f64 / steps as f64));
+    }
+    points.push(pair[1]);
+  }
+  points
 }
 
 pub(crate) fn attack_release_ms_for_speed_percent(percent: f64) -> (f64, f64) {
@@ -65,26 +108,6 @@ fn crossover_blend(hz: f64, crossover_hz: f64) -> f64 {
   }
 }
 
-/// Fixed log-frequency render grid spanning [min_hz, max_hz] at GRID_POINTS_PER_OCT points/octave.
-pub struct LogGrid {
-  pub freqs: Vec<f64>,
-}
-
-impl LogGrid {
-  pub fn new(min_hz: f64, max_hz: f64) -> Self {
-    let lo = min_hz.max(1.0);
-    let hi = max_hz.max(lo * 2.0);
-    let octaves = (hi / lo).log2();
-    let count = (octaves * GRID_POINTS_PER_OCT).ceil() as usize + 1;
-    let mut freqs = Vec::with_capacity(count);
-    for i in 0..count {
-      let frac = i as f64 / (count - 1) as f64;
-      freqs.push(lo * 2_f64.powf(frac * octaves));
-    }
-    Self { freqs }
-  }
-}
-
 /// One windowed-rFFT analyzer at a fixed size. Produces per-bin PSD (power / Hz),
 /// averaged by real time so different FFT sizes share comparable display ballistics.
 #[cfg(test)]
@@ -105,6 +128,7 @@ impl StftAnalyzer {
       FFT_SMALL => OVERLAP_SMALL,
       _ => OVERLAP_MID,
     };
+    let size = size * fft_scale(sample_rate);
     Self {
       size,
       transform: SpectralTransform::new(size, overlap, 0),
@@ -244,11 +268,8 @@ impl OctaveSmoothing {
     }
   }
 
-  /// Half-window in grid points, or None for `Off`.
-  ///
-  /// The grid is uniform in log frequency, so a fractional-octave window is a *constant* number
-  /// of points everywhere — 1/N octave spans `GRID_POINTS_PER_OCT / N`, half of that each side.
-  /// No per-point width search, and the same window at 30 Hz as at 15 kHz.
+  /// Reference half-width in the former 96-point/octave grid. Include both
+  /// outer half cells when integrating to preserve the old effective bandwidth.
   pub(crate) fn half_width_points(self) -> Option<usize> {
     let denom = match self {
       Self::Off => return None,
@@ -260,30 +281,54 @@ impl OctaveSmoothing {
   }
 }
 
-/// Box-average `src` over ±`half` points, truncating at the ends.
-///
-/// Summed directly rather than via prefix sums on purpose: PSD values span the full display
-/// range, so a running total sits near the loudest bin seen so far and adding a 1e-18 neighbour
-/// to it loses that neighbour entirely. Differencing two such totals then returns noise for
-/// quiet windows. At ~1k points and a ≤33-wide window the direct loop is not worth optimising
-/// into that bug.
-#[cfg(test)]
-fn box_average(src: &[f64], half: usize) -> Vec<f64> {
-  let mut output = Vec::with_capacity(src.len());
-  box_average_into(src, half, &mut output);
-  output
+// Integrate the interpolated primitive over a log-frequency window.
+// Positive weights sum to one. Use identical weights for both powers and the complex cross product.
+#[derive(Default)]
+pub(crate) struct OctaveWeights {
+  spans: Vec<(usize, usize, usize)>,
+  coeff: Vec<f64>,
 }
-
-pub(crate) fn box_average_into(src: &[f64], half: usize, output: &mut Vec<f64>) {
-  let n = src.len();
-  output.clear();
-  output.reserve(n.saturating_sub(output.capacity()));
-  output.extend((0..n).map(|i| {
-    let lo = i.saturating_sub(half);
-    let hi = (i + half + 1).min(n);
-    let sum: f64 = src[lo..hi].iter().sum();
-    sum / (hi - lo) as f64
-  }));
+impl OctaveWeights {
+  pub(crate) fn new(f: &[f64], half: usize) -> Self {
+    let mut result = Self::default();
+    let x: Vec<_> = f.iter().map(|v| v.log2()).collect();
+    let radius = (half as f64 + 0.5) / GRID_POINTS_PER_OCT;
+    for &v in &x {
+      let a = (v - radius).max(x[0]);
+      let b = (v + radius).min(*x.last().unwrap());
+      let i = x.partition_point(|&u| u <= a).saturating_sub(1);
+      let j = x.partition_point(|&u| u < b);
+      let off = result.coeff.len();
+      result.coeff.push(0.);
+      for k in i..j {
+        let l = x[k].max(a);
+        let r = x[k + 1].min(b);
+        let w = (r - l) / (b - a);
+        let frac = ((l + r) * 0.5 - x[k]) / (x[k + 1] - x[k]);
+        *result.coeff.last_mut().unwrap() += w * (1. - frac);
+        result.coeff.push(w * frac);
+      }
+      debug_assert!((result.coeff[off..].iter().sum::<f64>() - 1.).abs() < 1e-10);
+      result.spans.push((i, off, result.coeff.len()));
+    }
+    result.coeff.shrink_to_fit();
+    result.spans.shrink_to_fit();
+    result
+  }
+  pub(crate) fn smooth<T: Copy + std::ops::Mul<f64, Output = T> + std::iter::Sum>(
+    &self,
+    x: &[T],
+    y: &mut Vec<T>,
+  ) {
+    y.clear();
+    y.extend(self.spans.iter().map(|&(i, l, h)| {
+      x[i..]
+        .iter()
+        .zip(&self.coeff[l..h])
+        .map(|(&v, &w)| v * w)
+        .sum::<T>()
+    }));
+  }
 }
 
 /// One grid point's read plan: where each analyzer is sampled and the two crossover weights.
@@ -304,22 +349,19 @@ pub(crate) struct SpectrumGrid {
 
 impl SpectrumGrid {
   pub(crate) fn new(sample_rate: f64, min_hz: f64, max_hz: f64) -> Self {
-    let grid = LogGrid::new(min_hz, max_hz);
-    let taps = grid
-      .freqs
+    let freqs = aligned_centers(sample_rate, min_hz, max_hz);
+    let scale = fft_scale(sample_rate);
+    let taps = freqs
       .iter()
       .map(|&f| GridTap {
-        big: BinTap::new(FFT_BIG, sample_rate, f),
-        mid: BinTap::new(FFT_MID, sample_rate, f),
-        small: BinTap::new(FFT_SMALL, sample_rate, f),
+        big: BinTap::new(FFT_BIG * scale, sample_rate, f),
+        mid: BinTap::new(FFT_MID * scale, sample_rate, f),
+        small: BinTap::new(FFT_SMALL * scale, sample_rate, f),
         b_lo: crossover_blend(f, XOVER_LO_HZ),
         b_hi: crossover_blend(f, XOVER_HI_HZ),
       })
       .collect();
-    Self {
-      freqs: grid.freqs,
-      taps,
-    }
+    Self { freqs, taps }
   }
 
   pub(crate) fn freqs(&self) -> &[f64] {
@@ -411,7 +453,11 @@ impl MultiResBank {
     let lin = match smoothing.half_width_points() {
       // `Off` must stay bit-identical to the unsmoothed row, so it does not touch `lin` at all.
       None => lin,
-      Some(half) => box_average(&lin, half),
+      Some(half) => {
+        let mut out = vec![];
+        OctaveWeights::new(self.grid.freqs(), half).smooth(&lin, &mut out);
+        out
+      }
     };
     lin
       .iter()
@@ -490,16 +536,36 @@ mod tests {
   }
 
   #[test]
-  fn grid_spans_range_and_is_log_spaced() {
-    let g = LogGrid::new(20.0, 20000.0);
-    assert!((g.freqs[0] - 20.0).abs() < 1e-6);
-    assert!((g.freqs[g.freqs.len() - 1] - 20000.0).abs() < 1e-3);
-    // ~96 points/oct over ~9.97 octaves → ~958 points
-    assert!(g.freqs.len() > 900 && g.freqs.len() < 1010);
-    // log spacing: ratio between adjacent points is ~constant
-    let r0 = g.freqs[1] / g.freqs[0];
-    let r1 = g.freqs[100] / g.freqs[99];
-    assert!((r0 - r1).abs() < 1e-9);
+  fn aligned_grid_retains_centers_and_matches_rate_families() {
+    for (rate, count) in [(44100., 953), (48000., 911)] {
+      let f = spectrum_band_centers(rate);
+      assert_eq!(f.len(), count);
+      assert_eq!(f[0], 20.);
+      assert_eq!(f[count - 1], 20000.);
+      assert!(f
+        .windows(2)
+        .all(|w| w[1] > w[0] && (w[1] / w[0]).log2() <= 1. / 56. + 1e-12));
+      for factor in [2., 4.] {
+        assert_eq!(f, spectrum_band_centers(rate * factor));
+      }
+    }
+    assert!(spectrum_band_centers(48000.).contains(&19500.));
+    for rate in [8000., 32000., 64000., 128000., 384000.] {
+      let f = spectrum_band_centers(rate);
+      assert!(f.windows(2).all(|w| (w[0] as f32) < (w[1] as f32)));
+      assert!(f[f.len() - 1] < rate / 2.);
+    }
+  }
+  #[test]
+  fn integrate_linear_log_power_with_clipped_edges() {
+    let x = [0., 0.01, 0.04, 0.13, 0.18, 0.3];
+    let f = x.map(|v| 100. * 2_f64.powf(v));
+    let mut out = vec![];
+    OctaveWeights::new(&f, 4).smooth(&x, &mut out);
+    let r = 4.5 / 96.;
+    for (v, y) in x.iter().zip(out) {
+      assert!((y - ((v - r).max(0.) + (v + r).min(0.3)) * 0.5).abs() < 1e-10);
+    }
   }
 
   fn feed_bank_tone(bank: &mut MultiResBank, sr: f64, hz: f64, samples: usize) {

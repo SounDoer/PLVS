@@ -233,7 +233,15 @@ export function livePanelSubscriptions(state, requests) {
         const range = resolveAxisViewport(state, panelId, "frequency");
         if (!range || !("min" in range) || !("max" in range)) continue;
         const { min, max } = range;
-        peaks.push({ kind: "markers", panelId, key, min, max, tilt: c.spectrumTiltDbPerOctave });
+        peaks.push({
+          kind: "markers",
+          panelId,
+          key,
+          min,
+          max,
+          octaveSmoothing: c.spectrumOctaveSmoothing,
+          tilt: c.spectrumTiltDbPerOctave,
+        });
       } else if (moduleId === "stereo-map" && c.stereoMapMaxHold !== "off") {
         peaks.push({
           kind: "stereo",

@@ -33,7 +33,8 @@ import { useAxisActivePulse } from "../../hooks/useAxisActivePulse";
 import { useAxisInteraction } from "../../hooks/useAxisInteraction";
 import { useAxisSize } from "../../hooks/useAxisSize";
 import {
-  computeStereoMapHoverIndex,
+  hoverSegment,
+  hoverValue,
   formatSpectrumFreq,
   formatStereoMapValue,
   formatStereoMapHoldValue,
@@ -81,11 +82,21 @@ const Y_VIEWPORT_BY_MODE = {
 };
 
 /**
- * @param {number} index
+ * @param {ReturnType<typeof hoverSegment>} segment
  * @param {string} firstLabel
  * @param {string} secondLabel
  */
-function stereoHoldField(choice, mode, hold, index, range, firstLabel, secondLabel, colors, blend) {
+function stereoHoldField(
+  choice,
+  mode,
+  hold,
+  segment,
+  range,
+  firstLabel,
+  secondLabel,
+  colors,
+  blend
+) {
   const reading = (value, prefix = "") => {
     const text = formatStereoMapHoldValue(mode, value, range, { firstLabel, secondLabel });
     if (text === "-") return null;
@@ -93,9 +104,9 @@ function stereoHoldField(choice, mode, hold, index, range, firstLabel, secondLab
     return { text: prefix + text, color: segmentColor(mode, clipped, range, colors, blend) };
   };
   if (mode === STEREO_MAP_MODES.MONO_LOSS_DB)
-    return maxHoldHudField(choice, [reading(hold?.[index])]);
-  const positive = hold?.maximum?.[index],
-    negative = hold?.minimum?.[index];
+    return maxHoldHudField(choice, [reading(hoverValue(hold, segment))]);
+  const positive = hoverValue(hold?.maximum, segment),
+    negative = hoverValue(hold?.minimum, segment);
   const ms = mode === STEREO_MAP_MODES.MS_RATIO_DB;
   return maxHoldHudField(choice, [
     positive > 0
@@ -345,12 +356,23 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
     onLeave,
   } = useChartHover((xFrac) => {
     if (!bandCentersHz.length) return null;
-    const index = computeStereoMapHoverIndex(xFrac, bandCentersHz, xMinHz, xMaxHz);
-    const point = points[index];
-    const hz = bandCentersHz[index];
+    const segment = hoverSegment(xFrac, bandCentersHz, xMinHz, xMaxHz);
+    const { a, b, index } = segment;
+    const first = points[a],
+      second = points[b];
+    const interpolate =
+      first?.state === "finite" &&
+      second?.state === "finite" &&
+      first.opacity > 0 &&
+      second.opacity > 0;
+    const point = interpolate
+      ? { ...first, value: first.value + (second.value - first.value) * segment.mix }
+      : points[index];
+    const hz = interpolate ? segment.hz : bandCentersHz[index];
     if (!point || !Number.isFinite(hz)) return null;
     return {
-      index,
+      point,
+      segment: interpolate ? segment : { a: index, b: index, index, mix: 0 },
       leftPct: rangedFreqToXFrac(hz, xMinHz, xMaxHz) * 100,
       freqLabel: formatSpectrumFreq(hz),
       valueLabel: formatStereoMapValue(mode, point, { firstLabel, secondLabel }),
@@ -612,12 +634,12 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
                     <div>
                       {hudReading(
                         stereoMapHover.valueLabel,
-                        points[stereoMapHover.index]?.state === "invalid" ||
-                          !Number.isFinite(points[stereoMapHover.index]?.value)
+                        stereoMapHover.point?.state === "invalid" ||
+                          !Number.isFinite(stereoMapHover.point?.value)
                           ? undefined
                           : segmentColor(
                               mode,
-                              points[stereoMapHover.index].value,
+                              stereoMapHover.point.value,
                               range,
                               hoverColors,
                               normalizedPanelControls.stereoMapColorBlendPercent
@@ -629,7 +651,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
                         maxHold,
                         mode,
                         holdValues,
-                        stereoMapHover.index,
+                        stereoMapHover.segment,
                         range,
                         firstLabel,
                         secondLabel,

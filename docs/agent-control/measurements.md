@@ -112,11 +112,12 @@ Levels are in the dB of the Spectrum level axis. That axis is a power-density sc
 0 dBFS sine reads about 0 dB in the mid band; it is not dBFS, and a tone reads several dB higher on
 the low band and lower on the high band. Tilt is included, as drawn. Values are rounded to 0.01.
 
-`--resolution` merges the engine's 96-points-per-octave grid into fractional-octave bands centred on
-1 kHz × 2^(k/n): `octave`, `third` (the default, 31 bands from 20 Hz to 20 kHz), `sixth`, `twelfth`,
-or `full` for the grid itself (about 960 points). Each band is the power mean of the grid points
-inside it, which keeps broadband material level at every resolution but dilutes a lone tone by the
-band's width. `peaks` therefore lists up to five peaks per curve found on the full grid, with at
+`--resolution` integrates linear power over log frequency for fractional-octave bands centred on
+1 kHz × 2^(k/n). Choose `octave`, `third` (the default, 31 bands from 20 Hz to 20 kHz), `sixth`,
+`twelfth`, or `full` for the actual FFT-aligned grid. Full rows use geometric boundaries between
+centres, clipped at the ends. Read each frequency from the response because spacing varies and
+the number of points depends on sample rate. Averaging dilutes a lone tone by the band's width.
+`peaks` therefore lists up to five peaks per curve found on the full grid, with at
 least 9 dB of prominence — the bar a peak label must clear on the chart — whatever the panel's Peak
 Markers setting.
 

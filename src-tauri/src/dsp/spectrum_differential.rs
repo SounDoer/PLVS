@@ -23,16 +23,16 @@ const DIRECT_PEAK_TOLERANCE_DB: f64 = 0.0;
 const DIRECT_LOW_FLOOR_SMOOTH_TOLERANCE_DB: f64 = 0.0;
 const DIRECT_LOW_FLOOR_PEAK_TOLERANCE_DB: f64 = 0.0;
 // Physical M/S and physical-pair Combined combine already-rounded f32 bins, while legacy combines
-// f32 PCM before FFT. The exhaustive cancellation matrix measured 0.022409178746 dB above the
-// -120 dB analysis floor; 0.0225 dB is the smallest rounded route-specific bound. Smooth and peak
+// f32 PCM before FFT. The exhaustive cancellation matrix measured 0.024160055812 dB above the
+// -120 dB analysis floor; 0.0242 dB is the smallest rounded route-specific bound. Smooth and peak
 // share it because peak initializes from, and subsequently envelopes, the same projected row.
-const COMPLEX_SMOOTH_TOLERANCE_DB: f64 = 0.0225;
-const COMPLEX_PEAK_TOLERANCE_DB: f64 = 0.0225;
-// The exhaustive matrix measured 15.746407002962 dB in the explicitly named,
-// cancellation-dominated low-floor bands selected by `is_named_cancellation_output`. 15.75 dB is
+const COMPLEX_SMOOTH_TOLERANCE_DB: f64 = 0.0242;
+const COMPLEX_PEAK_TOLERANCE_DB: f64 = 0.0242;
+// The exhaustive matrix measured 15.757111466587 dB in the explicitly named,
+// cancellation-dominated low-floor bands selected by `is_named_cancellation_output`. 15.76 dB is
 // the smallest rounded bound for those bands only.
-const CANCELLATION_LOW_FLOOR_SMOOTH_TOLERANCE_DB: f64 = 15.75;
-const CANCELLATION_LOW_FLOOR_PEAK_TOLERANCE_DB: f64 = 15.75;
+const CANCELLATION_LOW_FLOOR_SMOOTH_TOLERANCE_DB: f64 = 15.76;
+const CANCELLATION_LOW_FLOOR_PEAK_TOLERANCE_DB: f64 = 15.76;
 
 #[derive(Debug, Clone, Copy)]
 enum NumericRoute {
@@ -199,7 +199,7 @@ impl SharedRunner {
       Vec::new()
     };
     let plan = plan_spectral_requests(2, &[request], &future_pair_needs);
-    let mut engine = SharedSpectralEngine::new();
+    let mut engine = SharedSpectralEngine::for_rate(sample_rate);
     engine.update_streams(plan.streams.iter().copied());
     let consumers = plan
       .consumers
@@ -356,7 +356,7 @@ fn is_named_cancellation_output(context: ComparisonContext) -> bool {
   // Their tiny residual powers therefore have a large relative ratio, making dB ill-conditioned.
   // EqualInPhase Side and AntiPhase Mid/Combined cancel exactly in both paths and measured zero,
   // so they deliberately do not receive this exception. The region check ensures that even the
-  // named curves use the normal 0.0225 dB bound outside their low-floor bands.
+  // named curves use the normal 0.0242 dB bound outside their low-floor bands.
   matches!(
     (context.fixture, context.view, context.curve),
     (
@@ -586,8 +586,9 @@ fn compare_chunkings(pcm: &StereoFixture, case: Case, chunkings: [Chunking; 3]) 
 fn compare_reset_timing(pcm: &StereoFixture, case: Case) {
   let mut legacy = LegacyRunner::new(pcm.sample_rate, case);
   let mut shared = SharedRunner::new(pcm.sample_rate, case);
-  let reset_block_frames = super::spectrum_bank::FFT_BIG / 8;
-  let warm_frames = super::spectrum_bank::FFT_BIG + reset_block_frames;
+  let reset_block_frames =
+    super::spectrum_bank::FFT_BIG * super::spectrum_bank::fft_scale(pcm.sample_rate) / 8;
+  let warm_frames = 9 * reset_block_frames;
   let warm_pcm = &pcm.interleaved[..warm_frames * 2];
   let expected = legacy.push(warm_pcm, warm_frames as f64 / pcm.sample_rate);
   shared.push_pcm(warm_pcm);
@@ -623,7 +624,9 @@ fn compare_all_ui_controls_by_route() -> usize {
   // panelControls.js defines the four smoothing values. Each axis is exhaustively crossed with
   // every projection route while the other two controls stay at representative non-edge values.
   let mut pcm = fixture(FixtureKind::IndependentNoise, 48_000.0);
-  pcm.interleaved.truncate(super::spectrum_bank::FFT_BIG * 2);
+  pcm
+    .interleaved
+    .truncate(super::spectrum_bank::FFT_BIG * super::spectrum_bank::fft_scale(pcm.sample_rate) * 2);
   let mut cases = 0;
   for route in projections() {
     for speed in 0..=100 {
@@ -692,7 +695,9 @@ fn all_pcm_fixtures_rates_chunkings_and_views_match_legacy() {
   for sample_rate in SAMPLE_RATES {
     for kind in ALL_FIXTURES {
       let mut pcm = fixture(kind, sample_rate);
-      pcm.interleaved.truncate(super::spectrum_bank::FFT_BIG * 2);
+      pcm.interleaved.truncate(
+        super::spectrum_bank::FFT_BIG * super::spectrum_bank::fft_scale(pcm.sample_rate) * 2,
+      );
       for chunking in ALL_CHUNKINGS {
         for case in projections() {
           let maxima = compare_case(&pcm, chunking, case);
@@ -883,7 +888,7 @@ fn named_cancellation_accepts_only_its_measured_low_floor_bound() {
   };
   assert_rows_equal_with_context(
     &[-130.0],
-    &[-130.0 - 15.746_407_002_962],
+    &[-130.0 - 15.757_111_466_587],
     context,
     RowKind::Smooth,
     "measured cancellation low-floor delta",
@@ -891,7 +896,7 @@ fn named_cancellation_accepts_only_its_measured_low_floor_bound() {
   let beyond_bound = std::panic::catch_unwind(|| {
     assert_rows_equal_with_context(
       &[-130.0],
-      &[-130.0 - 15.750_001],
+      &[-130.0 - 15.760_001],
       context,
       RowKind::Smooth,
       "beyond cancellation low-floor bound",

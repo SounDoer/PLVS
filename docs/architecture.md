@@ -397,6 +397,20 @@ Spectrum uses a fixed display offset calibrated near 0 dB for a full-scale 1 kHz
 Tone peaks depend on FFT bin width. The frontend applies Tilt to Live and Snapshot curves, so
 the display, hover and Max Hold report dB on that scale. See `spectrum_bank.rs` for the reference.
 
+Spectrum, Spectrogram and Stereo Map share FFT centers. The three base lengths
+(16384, 4096 and 1024) and their hops scale by two from 64 kHz and four from 128 kHz.
+This trades faster high-rate transients for consistent observation times within each rate family.
+Waveform frequency color and Spatial Scope reuse the scaled middle transform. Retain native
+centers across the crossover blends, filling gaps wider than 1/56 octave. Read the actual
+coordinates from frame metadata. Equal row lengths do not imply equal frequencies.
+Smoothing integrates linear powers and complex cross-power with identical log-frequency
+weights before ratios. A fixed point count would favor densely sampled ranges.
+
+The Spectrogram frequency projection takes the strongest tilted center assigned to each row.
+Empty rows interpolate dB along log frequency. This preserves sampled peaks without a prominence
+threshold and bounds changes by the input change at fixed geometry. Heatmap Hover uses that
+center's raw level, with the same interpolation for empty rows.
+
 Dialogue analysis is a sidechain on the same 100 ms K-weighted programme-energy timeline used by
 Live and File loudness. `speech.rs` owns detector-specific framing and resampling;
 `dialogue.rs` owns the detector-independent metric definitions. Dialogue Loudness applies only the

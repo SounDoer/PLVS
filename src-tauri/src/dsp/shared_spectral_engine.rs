@@ -8,7 +8,8 @@ use super::spectral_transform::{ComplexSpectralFrame, SpectralTransform};
 use super::spectral_waveform::{spectral_waveform_metric, SpectralWaveformMetric};
 use super::spectrum_bank::OctaveSmoothing;
 use super::spectrum_bank::{
-  spectrum_frequency_bounds, FFT_BIG, FFT_MID, FFT_SMALL, OVERLAP_BIG, OVERLAP_MID, OVERLAP_SMALL,
+  fft_scale, spectrum_frequency_bounds, FFT_BIG, FFT_MID, FFT_SMALL, OVERLAP_BIG, OVERLAP_MID,
+  OVERLAP_SMALL,
 };
 use super::spectrum_consumer::{SpectralConsumer, SpectralProjection};
 use super::stereo_map::{StereoMapConsumer, StereoMapPrimitiveRow};
@@ -205,23 +206,24 @@ struct StreamTransforms {
 }
 
 impl StreamTransforms {
-  fn new(sample_clock: u64, full_resolution: bool) -> Self {
+  fn new(sample_clock: u64, full_resolution: bool, scale: usize) -> Self {
     Self {
-      big: full_resolution.then(|| SpectralTransform::new(FFT_BIG, OVERLAP_BIG, sample_clock)),
-      mid: SpectralTransform::new(FFT_MID, OVERLAP_MID, sample_clock),
+      big: full_resolution
+        .then(|| SpectralTransform::new(FFT_BIG * scale, OVERLAP_BIG, sample_clock)),
+      mid: SpectralTransform::new(FFT_MID * scale, OVERLAP_MID, sample_clock),
       small: full_resolution
-        .then(|| SpectralTransform::new(FFT_SMALL, OVERLAP_SMALL, sample_clock)),
+        .then(|| SpectralTransform::new(FFT_SMALL * scale, OVERLAP_SMALL, sample_clock)),
     }
   }
 
-  fn set_full_resolution(&mut self, enabled: bool, sample_clock: u64) {
+  fn set_full_resolution(&mut self, enabled: bool, sample_clock: u64, scale: usize) {
     if enabled {
       self
         .big
-        .get_or_insert_with(|| SpectralTransform::new(FFT_BIG, OVERLAP_BIG, sample_clock));
-      self
-        .small
-        .get_or_insert_with(|| SpectralTransform::new(FFT_SMALL, OVERLAP_SMALL, sample_clock));
+        .get_or_insert_with(|| SpectralTransform::new(FFT_BIG * scale, OVERLAP_BIG, sample_clock));
+      self.small.get_or_insert_with(|| {
+        SpectralTransform::new(FFT_SMALL * scale, OVERLAP_SMALL, sample_clock)
+      });
     } else {
       self.big = None;
       self.small = None;
@@ -242,6 +244,8 @@ impl StreamTransforms {
 }
 
 pub(crate) struct SharedSpectralEngine {
+  // The planner keys resolutions by their base sizes. Frame payloads carry actual sizes.
+  scale: usize,
   sample_clock: u64,
   streams: BTreeMap<TransformStreamId, StreamTransforms>,
   #[cfg(test)]
@@ -267,8 +271,9 @@ impl SpectralFftTopology {
 }
 
 impl SharedSpectralEngine {
-  pub(crate) fn new() -> Self {
+  pub(crate) fn for_rate(rate: f64) -> Self {
     Self {
+      scale: fft_scale(rate),
       sample_clock: 0,
       streams: BTreeMap::new(),
       #[cfg(test)]
@@ -319,9 +324,17 @@ impl SharedSpectralEngine {
       .retain(|stream_id, _| desired.contains(stream_id));
     for stream_id in desired {
       let transforms = self.streams.entry(stream_id).or_insert_with(|| {
-        StreamTransforms::new(self.sample_clock, full_resolution.contains(&stream_id))
+        StreamTransforms::new(
+          self.sample_clock,
+          full_resolution.contains(&stream_id),
+          self.scale,
+        )
       });
-      transforms.set_full_resolution(full_resolution.contains(&stream_id), self.sample_clock);
+      transforms.set_full_resolution(
+        full_resolution.contains(&stream_id),
+        self.sample_clock,
+        self.scale,
+      );
       #[cfg(test)]
       for fft_size in if full_resolution.contains(&stream_id) {
         [Some(FFT_BIG), Some(FFT_MID), Some(FFT_SMALL)]
@@ -617,14 +630,15 @@ struct SpatialBand {
 }
 
 fn spatial_band_weights(sample_rate: f64) -> [SpatialBand; SPATIAL_BAND_COUNT] {
-  let nyquist = FFT_MID / 2;
+  let size = FFT_MID * fft_scale(sample_rate);
+  let nyquist = size / 2;
   let edge = |i| {
     let hz = match i {
       0 => 20.0,
       SPATIAL_BAND_COUNT => 20_000.0,
       _ => 1000.0 * 2.0_f64.powf((i as f64 - 16.5) / 3.0),
     };
-    (hz * FFT_MID as f64 / sample_rate).min(nyquist as f64)
+    (hz * size as f64 / sample_rate).min(nyquist as f64)
   };
   std::array::from_fn(|i| {
     let (lo, hi) = (edge(i), edge(i + 1));
@@ -668,7 +682,7 @@ impl SharedSpectralRuntime {
     Self {
       sample_rate,
       spatial_bands: std::sync::OnceLock::new(),
-      engine: SharedSpectralEngine::new(),
+      engine: SharedSpectralEngine::for_rate(sample_rate),
       current_plan: SpectralPlan {
         waveform_metrics_requested: false,
         streams: Vec::new(),
@@ -816,7 +830,7 @@ impl SharedSpectralRuntime {
       .push_interleaved(interleaved, channels, |frames| {
         if waveform_metrics_requested {
           frames.for_each_due(|frame| {
-            if frame.fft_size != FFT_MID {
+            if frame.fft_size != FFT_MID * fft_scale(sample_rate) {
               return;
             }
             if let TransformStreamId::Physical(channel) = frame.stream_id {
@@ -1437,7 +1451,7 @@ mod tests {
 
   #[test]
   fn empty_plan_advances_one_global_clock_without_fft_work() {
-    let mut engine = SharedSpectralEngine::new();
+    let mut engine = SharedSpectralEngine::for_rate(48000.);
     engine.update_streams([]);
     engine.push_interleaved(&[0.0; 12], 2, |_| panic!("empty plan emitted a frame"));
 
@@ -1449,7 +1463,7 @@ mod tests {
   #[test]
   fn physical_and_projection_streams_use_exact_time_domain_samples() {
     let streams = [physical(0), physical(1), combined(0, 1)];
-    let mut engine = SharedSpectralEngine::new();
+    let mut engine = SharedSpectralEngine::for_rate(48000.);
     engine.update_streams(streams);
     let left: Vec<f32> = (0..FFT_BIG).map(|i| (i as f32 * 0.13).sin()).collect();
     let right: Vec<f32> = (0..FFT_BIG)
@@ -1511,7 +1525,7 @@ mod tests {
 
   #[test]
   fn physical_pair_frames_are_aligned_at_every_resolution() {
-    let mut engine = SharedSpectralEngine::new();
+    let mut engine = SharedSpectralEngine::for_rate(48000.);
     engine.update_streams([physical(0), physical(1)]);
     let pcm = vec![0.0; FFT_BIG * 2];
     let mut events = Vec::new();
@@ -1549,7 +1563,7 @@ mod tests {
 
   #[test]
   fn one_frame_set_borrows_aligned_pair_into_existing_consumer() {
-    let mut engine = SharedSpectralEngine::new();
+    let mut engine = SharedSpectralEngine::for_rate(48000.);
     engine.update_streams([physical(0), physical(1)]);
     let pcm = vec![0.0; FFT_BIG * 2];
     let mut consumer =
@@ -1581,7 +1595,7 @@ mod tests {
 
   #[test]
   fn late_stream_inherits_hop_phase_and_warms_each_resolution_independently() {
-    let mut engine = SharedSpectralEngine::new();
+    let mut engine = SharedSpectralEngine::for_rate(48000.);
     engine.update_streams([physical(0)]);
     engine.push_interleaved(&vec![0.0; 777], 1, |_| {});
     engine.update_streams([physical(0), physical(1)]);
@@ -1630,7 +1644,7 @@ mod tests {
   #[test]
   fn consumer_accumulates_internal_warmup_without_becoming_publishable() {
     let stream = physical(0);
-    let mut engine = SharedSpectralEngine::new();
+    let mut engine = SharedSpectralEngine::for_rate(48000.);
     engine.update_streams([stream]);
     let mut consumer = SpectralConsumer::new(48_000.0, 20.0, 20_000.0);
     let mut warmup_frames = Vec::new();
@@ -1662,7 +1676,7 @@ mod tests {
 
   #[test]
   fn warmed_stream_keeps_emitting_while_new_stream_is_gated() {
-    let mut engine = SharedSpectralEngine::new();
+    let mut engine = SharedSpectralEngine::for_rate(48000.);
     engine.update_streams([physical(0)]);
     engine.push_interleaved(&vec![0.0; FFT_BIG], 1, |_| {});
     engine.update_streams([physical(0), physical(1)]);
@@ -1690,7 +1704,7 @@ mod tests {
 
   #[test]
   fn plan_updates_preserve_unchanged_history_and_remove_only_obsolete_streams() {
-    let mut engine = SharedSpectralEngine::new();
+    let mut engine = SharedSpectralEngine::for_rate(48000.);
     engine.update_streams([physical(0), physical(1)]);
     let prefill = vec![0.0; (FFT_BIG - 1) * 2];
     engine.push_interleaved(&prefill, 2, |_| {});
@@ -1721,7 +1735,7 @@ mod tests {
 
   #[test]
   fn warmed_steady_state_push_performs_zero_heap_allocations() {
-    let mut engine = SharedSpectralEngine::new();
+    let mut engine = SharedSpectralEngine::for_rate(48000.);
     engine.update_streams([physical(0), physical(1), combined(0, 1)]);
     let warmup = vec![0.0; FFT_BIG * 2];
     engine.push_interleaved(&warmup, 2, |_| {});
@@ -1736,7 +1750,7 @@ mod tests {
 
   #[test]
   fn removed_streams_stop_fft_work_and_due_hops_execute_at_most_once() {
-    let mut engine = SharedSpectralEngine::new();
+    let mut engine = SharedSpectralEngine::for_rate(48000.);
     engine.update_streams([physical(0), physical(1)]);
     let first_samples = FFT_BIG + 333;
     engine.push_interleaved(&vec![0.0; first_samples * 2], 2, |_| {});
@@ -1930,7 +1944,7 @@ mod tests {
         ..AnalysisRequests::default()
       },
     ));
-    let pcm: Vec<_> = (0..FFT_MID)
+    let pcm: Vec<_> = (0..FFT_MID * 2)
       .map(|i| (std::f64::consts::TAU * 31.5 * i as f64 / 96_000.0).sin() as f32)
       .collect();
     runtime.push_interleaved(&pcm, 1);

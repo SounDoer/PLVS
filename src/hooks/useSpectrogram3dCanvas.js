@@ -8,7 +8,7 @@ import {
   finishPanelCpuSample,
   recordPanelCpuEvent,
 } from "../dev/panelCpuProfiler.js";
-import { buildYToBand, buildYTiltDb } from "../math/spectrogramMath.js";
+import { heatmapProjection } from "../math/heatmapProjection.js";
 import { inWindowRange } from "../math/spectrogramTimeline.js";
 import {
   buildProjection,
@@ -483,8 +483,7 @@ export function useSpectrogram3dCanvas({
     maxHz: 0,
     tiltDbPerOctave: NaN,
     bands: null,
-    yToBand: null,
-    yTiltDb: null,
+    frequencyPlan: null,
   });
   const offscreenRef = useRef(null);
   const surfaceLutRef = useRef(
@@ -763,8 +762,14 @@ export function useSpectrogram3dCanvas({
         cache.tiltDbPerOctave !== p.tiltDbPerOctave ||
         cache.bands !== bands
       ) {
-        cache.yToBand = buildYToBand(bands, pointCount, p.minHz, p.maxHz);
-        cache.yTiltDb = buildYTiltDb(cache.yToBand, bands, p.tiltDbPerOctave);
+        cache.frequencyPlan = heatmapProjection(
+          bands,
+          pointCount,
+          p.minHz,
+          p.maxHz,
+          p.tiltDbPerOctave,
+          pointCount - 1 // The mesh includes both frequency endpoints.
+        );
         cache.pointCount = pointCount;
         cache.minHz = p.minHz;
         cache.maxHz = p.maxHz;
@@ -790,8 +795,7 @@ export function useSpectrogram3dCanvas({
         span,
         sampleMs: p.sampleMs,
         maxRidges,
-        yToBand: cache.yToBand,
-        yTiltDb: cache.yTiltDb,
+        frequencyPlan: cache.frequencyPlan,
         dbFloor: p.dbFloor,
         // Surface-only, like the two smoothers: it needs the newest frame present as a row so the
         // entering end morphs instead of swapping, where Lines would draw it as a twitching ridge.

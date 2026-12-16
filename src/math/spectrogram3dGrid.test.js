@@ -34,14 +34,18 @@ function evenly(startMs, endMs, step = SAMPLE_MS) {
   return out;
 }
 
-const Y_TO_BAND = Int16Array.from([0, 1]);
-
 const BASE = {
   oldestMs: 0,
   span: 400,
   sampleMs: SAMPLE_MS,
   maxRidges: 10,
-  yToBand: Y_TO_BAND,
+  frequencyPlan: {
+    rows: [
+      { first: 0, end: 1 },
+      { first: 1, end: 2 },
+    ],
+    offsets: [0, 0],
+  },
   dbFloor: SPECTROGRAM_DB_MIN,
 };
 

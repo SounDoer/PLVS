@@ -18,9 +18,6 @@ export const SPECTRUM_READOUT_PEAK_PROMINENCE_DB = 9;
 /// The lowest level the Spectrum level axis can show. Below it the bank is at its numerical floor
 /// (about -187 dB in silence), which the chart does not draw and the readout reports as null.
 export const SPECTRUM_READOUT_FLOOR_DB = -120;
-/// The engine grid is 96 points per octave; `full` bands reach halfway to each neighbour.
-const ENGINE_GRID_POINTS_PER_OCTAVE = 96;
-
 export const SPECTRUM_READOUT_UNAVAILABLE_REASONS = Object.freeze([
   "noSample",
   "notReady",
@@ -43,21 +40,28 @@ function levelOrNull(db) {
  * power keeps broadband material level across resolutions; a lone tone is diluted by the band's
  * width, which is what the peak list is for.
  *
- * @param {ArrayLike<number>} db
- * @param {number} start
- * @param {number} end exclusive
+ * Integrate linear power along log frequency with clipped trapezoids,
+ * so a denser region never gets extra weight just for containing more points.
  */
-function powerMeanDb(db, start, end) {
-  let sum = 0;
-  let count = 0;
-  for (let index = start; index < end; index += 1) {
-    const value = db[index];
-    if (!Number.isFinite(value)) continue;
-    sum += 10 ** (value / 10);
-    count += 1;
+function powerMeanDb(db, centers, band, full) {
+  const { start, end, lowHz, highHz } = band;
+  if (full || centers.length === 1) return db[start];
+  let area = 0,
+    width = 0;
+  for (let i = Math.max(0, start - 1); i < Math.min(end, centers.length - 1); i++) {
+    const left = centers[i],
+      right = centers[i + 1];
+    const lo = Math.max(lowHz, left),
+      hi = Math.min(highHz, right);
+    if (hi <= lo || !Number.isFinite(db[i]) || !Number.isFinite(db[i + 1])) continue;
+    const a = 10 ** (db[i] / 10),
+      b = 10 ** (db[i + 1] / 10);
+    const t = (Math.log(lo / left) + Math.log(hi / left)) / (2 * Math.log(right / left));
+    const weight = Math.log(hi / lo);
+    area += weight * ((1 - t) * a + t * b);
+    width += weight;
   }
-  if (count === 0 || sum <= 0) return null;
-  return 10 * Math.log10(sum / count);
+  return width && area > 0 ? 10 * Math.log10(area / width) : null;
 }
 
 /**
@@ -72,11 +76,10 @@ export function spectrumReadoutBands(centers, resolution) {
   if (!centers?.length) return [];
   const perOctave = SPECTRUM_READOUT_RESOLUTIONS[resolution];
   if (perOctave === null) {
-    const half = 2 ** (1 / (2 * ENGINE_GRID_POINTS_PER_OCTAVE));
     return centers.map((centerHz, index) => ({
       centerHz,
-      lowHz: centerHz / half,
-      highHz: centerHz * half,
+      lowHz: index ? Math.sqrt(centers[index - 1] * centerHz) : centerHz,
+      highHz: index + 1 < centers.length ? Math.sqrt(centers[index + 1] * centerHz) : centerHz,
       start: index,
       end: index + 1,
     }));
@@ -107,10 +110,11 @@ export function spectrumReadoutBands(centers, resolution) {
  * @param {number[]} centers
  * @param {number[]} db
  */
-function curvePeaks(centers, db) {
+function curvePeaks(centers, db, octaveSmoothing) {
   const bands = centers.map((fCenter) => ({ fCenter }));
   return findSpectrumPeakCandidates(bands, db, {
     minProminenceDb: SPECTRUM_READOUT_PEAK_PROMINENCE_DB,
+    octaveSmoothing,
   })
     .filter((peak) => peak.db >= SPECTRUM_READOUT_FLOOR_DB)
     .slice(0, SPECTRUM_READOUT_PEAK_COUNT)
@@ -211,18 +215,19 @@ export function buildSpectrumReadout({
       };
       curves.forEach(({ id, db, max }) => {
         const suffix = id === "primary" ? "" : "B";
-        row[`db${suffix}`] = levelOrNull(powerMeanDb(db, band.start, band.end));
+        row[`db${suffix}`] = levelOrNull(powerMeanDb(db, centers, band, resolution === "full"));
         if (maxHold !== "off") {
           row[`maxDb${suffix}`] =
             isLevelRow(max) && max.length === centers.length
-              ? levelOrNull(powerMeanDb(max, band.start, band.end))
+              ? levelOrNull(powerMeanDb(max, centers, band, resolution === "full"))
               : null;
         }
       });
       bands.push(row);
     }
     for (const { id, db } of curves) {
-      for (const peak of curvePeaks(centers, db)) peaks.push({ curve: id, ...peak });
+      for (const peak of curvePeaks(centers, db, readout.display?.octaveSmoothing))
+        peaks.push({ curve: id, ...peak });
     }
     if (!bands.some((band) => band.db !== null || band.dbB != null)) {
       unavailable = "belowSignalFloor";

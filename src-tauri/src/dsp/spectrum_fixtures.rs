@@ -73,9 +73,10 @@ pub(crate) fn fixture(kind: FixtureKind, sample_rate: f64) -> StereoFixture {
   let mut common_noise = 0xC0FF_EE11_u32;
   let mut left_noise = 0x1234_5678_u32;
   let mut right_noise = 0x8765_4321_u32;
-  let mut interleaved = Vec::with_capacity(FIXTURE_FRAMES * 2);
+  let mut interleaved =
+    Vec::with_capacity(FIXTURE_FRAMES * super::spectrum_bank::fft_scale(sample_rate) * 2);
 
-  for frame in 0..FIXTURE_FRAMES {
+  for frame in 0..FIXTURE_FRAMES * super::spectrum_bank::fft_scale(sample_rate) {
     let phase = TAU * aligned_hz * frame as f64 / sample_rate;
     let non_aligned_phase = TAU * non_aligned_hz * frame as f64 / sample_rate;
     let tone = (0.8 * phase.sin()) as f32;

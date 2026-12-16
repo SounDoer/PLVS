@@ -19,8 +19,8 @@ const FLOOR_POINT_SUFFIX = ` ${FLOOR_Y}`;
  */
 /**
  * The x of every point on the curve depends only on the grid and the frequency range, never on the
- * dB row -- so one frame's four to six paths, and every frame after it, project the same 958
- * values and format the same 958 strings. Caching them is where most of a path build's cost went:
+ * dB row -- so one frame's four to six paths, and every frame after it, project the same grid
+ * values and format the same grid strings. Caching them is where most of a path build's cost went:
  * measured at 0.20 ms per path before, 0.08 ms after, for byte-identical output.
  *
  * Keyed on the grid's shape rather than its identity, because the grid arrives as a fresh array.
@@ -33,7 +33,7 @@ function spectrumGridStrings(centers, range) {
   const count = centers.length;
   const key = `${count}:${centers[0]}:${centers[count - 1]}:${range.minHz}:${range.maxHz}`;
   const cached = xStringCache.get(key);
-  if (cached) return cached;
+  if (cached && cached.centers.every((hz, i) => hz === centers[i])) return cached;
   const xs = new Array(count);
   for (let i = 0; i < count; i += 1) {
     xs[i] = (rangedFreqToXFrac(centers[i], range.minHz, range.maxHz) * SPECTRUM_VIEW_W).toFixed(2);
@@ -41,7 +41,11 @@ function spectrumGridStrings(centers, range) {
   if (xStringCache.size >= X_STRING_CACHE_LIMIT) xStringCache.clear();
   // A narrow signal can leave most points pinned to the baseline. Keep their exact SVG
   // coordinates in the same bounded cache as x, independent of the selected dB range.
-  const grid = { xs, floorPoints: xs.map((x) => x + FLOOR_POINT_SUFFIX) };
+  const grid = {
+    centers: Array.from(centers),
+    xs,
+    floorPoints: xs.map((x) => x + FLOOR_POINT_SUFFIX),
+  };
   xStringCache.set(key, grid);
   return grid;
 }
@@ -179,12 +183,53 @@ function peakProminenceDb(db, i) {
  * @param {number} i
  * @returns {number} offset in grid points, within [-0.5, 0.5]
  */
-function subGridPeakOffset(db, i) {
-  const curvature = db[i - 1] - 2 * db[i] + db[i + 1];
+function subGridPeakOffset(db, i, left = i - 1, right = i + 1) {
+  const curvature = db[left] - 2 * db[i] + db[right];
   // Flat or dead straight: no vertex to find, and dividing by it would blow up.
   if (!(curvature < -1e-12)) return 0;
-  const offset = (0.5 * (db[i - 1] - db[i + 1])) / curvature;
+  const offset = (0.5 * (db[left] - db[right])) / curvature;
   return Math.max(-0.5, Math.min(0.5, offset));
+}
+
+// The upper range contains consecutive native short-window bins. Verify
+// their spacing and alignment before using that pitch on the other two
+// windows. Unrecognized grids and smoothed contours keep the local fit.
+function nativeStep(bands) {
+  const n = bands.length;
+  if (n < 5) return 0;
+  const hi = bands[n - 2].fCenter,
+    mid = bands[n - 3].fCenter,
+    lo = bands[n - 4].fCenter;
+  const step = hi - mid;
+  if (
+    lo < 2250 ||
+    step <= 0 ||
+    Math.abs(mid - lo - step) > 0.003 ||
+    Math.abs(hi - Math.round(hi / step) * step) > 0.003
+  )
+    return 0;
+  return hi / Math.round(hi / step);
+}
+
+function fittedPeakHz(bands, db, i, step) {
+  const f = bands[i].fCenter;
+  if (step) {
+    const pitch = step / (f < 200 ? 16 : f < 2000 ? 4 : 1);
+    let left = i - 1,
+      right = i + 1;
+    while (left > 0 && bands[left].fCenter > f - pitch + 0.003) left--;
+    while (right < bands.length - 1 && bands[right].fCenter < f + pitch - 0.003) right++;
+    if (
+      Math.abs(bands[left].fCenter - f + pitch) < 0.003 &&
+      Math.abs(bands[right].fCenter - f - pitch) < 0.003 &&
+      db[i] > db[left] &&
+      db[i] > db[right]
+    ) {
+      return f + pitch * subGridPeakOffset(db, i, left, right);
+    }
+  }
+  const offset = subGridPeakOffset(db, i);
+  return f * (bands[offset >= 0 ? i + 1 : i - 1].fCenter / f) ** Math.abs(offset);
 }
 
 /**
@@ -198,13 +243,15 @@ function subGridPeakOffset(db, i) {
  *
  * @param {{ fCenter: number }[]} bands
  * @param {number[]} db - dB per band, aligned with `bands`
- * @param {{ minProminenceDb?: number, minHz?: number, maxHz?: number }} [options]
+ * @param {{ minProminenceDb?: number, octaveSmoothing?:string, minHz?: number, maxHz?: number }} [options]
  * @returns {{ index: number, freq: number, db: number, prominenceDb: number }[]}
  */
 export function findSpectrumPeakCandidates(bands, db, options = {}) {
   const { minProminenceDb = 0, minHz = -Infinity, maxHz = Infinity } = options;
   if (!bands?.length || bands.length !== db?.length) return [];
 
+  const step =
+    !options.octaveSmoothing || options.octaveSmoothing === "off" ? nativeStep(bands) : 0;
   const candidates = [];
   // Endpoints are skipped: with only one neighbour there is no way to tell a summit from a
   // curve still on its way up or down past the edge of the view. The parabola needs both
@@ -216,11 +263,7 @@ export function findSpectrumPeakCandidates(bands, db, options = {}) {
     const prominenceDb = peakProminenceDb(db, i);
     if (prominenceDb < minProminenceDb) continue;
 
-    // The grid is uniform in log frequency, so a sub-grid offset is a plain interpolation
-    // between neighbouring log-frequencies.
-    const offset = subGridPeakOffset(db, i);
-    const neighbour = offset >= 0 ? bands[i + 1].fCenter : bands[i - 1].fCenter;
-    const freq = bands[i].fCenter * (neighbour / bands[i].fCenter) ** Math.abs(offset);
+    const freq = fittedPeakHz(bands, db, i, step);
     if (freq < minHz || freq > maxHz) continue;
     candidates.push({ index: i, freq, db: height, prominenceDb });
   }

@@ -3,9 +3,9 @@
 use super::spectral_transform::ComplexSpectralFrame;
 use super::spectrum::apply_envelope;
 use super::spectrum_bank::{
-  analysis_average_sec_for_speed_percent, attack_release_ms_for_speed_percent, box_average_into,
-  OctaveSmoothing, SpectrumGrid, CAL_OFFSET_DB, FFT_BIG, FFT_MID, FFT_SMALL, OVERLAP_BIG,
-  OVERLAP_MID, OVERLAP_SMALL,
+  analysis_average_sec_for_speed_percent, attack_release_ms_for_speed_percent, fft_scale,
+  OctaveSmoothing, OctaveWeights, SpectrumGrid, CAL_OFFSET_DB, FFT_BIG, FFT_MID, FFT_SMALL,
+  OVERLAP_BIG, OVERLAP_MID, OVERLAP_SMALL,
 };
 use rustfft::num_complex::Complex32;
 #[cfg(test)]
@@ -113,11 +113,11 @@ struct CurveState {
 }
 
 impl CurveState {
-  fn new() -> Self {
+  fn new(sample_rate: f64) -> Self {
     Self {
-      big: ResolutionAverage::new(FFT_BIG, OVERLAP_BIG),
-      mid: ResolutionAverage::new(FFT_MID, OVERLAP_MID),
-      small: ResolutionAverage::new(FFT_SMALL, OVERLAP_SMALL),
+      big: ResolutionAverage::new(FFT_BIG * fft_scale(sample_rate), OVERLAP_BIG),
+      mid: ResolutionAverage::new(FFT_MID * fft_scale(sample_rate), OVERLAP_MID),
+      small: ResolutionAverage::new(FFT_SMALL * fft_scale(sample_rate), OVERLAP_SMALL),
       linear_row: Vec::new(),
       smoothed_linear: Vec::new(),
       incoming_db: Vec::new(),
@@ -137,9 +137,9 @@ impl CurveState {
     analysis_average_sec: f64,
   ) {
     let average = match x.fft_size {
-      FFT_BIG => &mut self.big,
-      FFT_MID => &mut self.mid,
-      FFT_SMALL => &mut self.small,
+      size if size == self.big.fft_size => &mut self.big,
+      size if size == self.mid.fft_size => &mut self.mid,
+      size if size == self.small.fft_size => &mut self.small,
       _ => return,
     };
     average.consume_projected(x, y, projection, sample_rate, analysis_average_sec);
@@ -153,7 +153,7 @@ impl CurveState {
     release_ms: f64,
     peak_hold_sec: f64,
     peak_decay_db_per_sec: f64,
-    octave_smoothing: OctaveSmoothing,
+    weights: Option<&OctaveWeights>,
     now_sec: f64,
   ) -> Option<SpectralCurveOutput<'_>> {
     if !self.big.initialized || !self.mid.initialized || !self.small.initialized {
@@ -166,8 +166,8 @@ impl CurveState {
       &self.small.psd,
       &mut self.linear_row,
     );
-    let linear = if let Some(half) = octave_smoothing.half_width_points() {
-      box_average_into(&self.linear_row, half, &mut self.smoothed_linear);
+    let linear = if let Some(w) = weights {
+      w.smooth(&self.linear_row, &mut self.smoothed_linear);
       &self.smoothed_linear
     } else {
       &self.linear_row
@@ -250,6 +250,7 @@ pub(crate) struct SpectralConsumer {
   release_ms: f64,
   peak_hold_sec: f64,
   peak_decay_db_per_sec: f64,
+  weights: Option<OctaveWeights>,
   octave_smoothing: OctaveSmoothing,
   #[cfg(test)]
   state_epoch: u64,
@@ -272,13 +273,14 @@ impl SpectralConsumer {
       analysis_average_sec: analysis_average_sec_for_speed_percent(50.0),
       grid: SpectrumGrid::new(sample_rate, min_hz, max_hz),
       projection,
-      primary: CurveState::new(),
+      primary: CurveState::new(sample_rate),
       secondary: matches!(projection, SpectralProjection::Lr | SpectralProjection::Ms)
-        .then(CurveState::new),
+        .then(|| CurveState::new(sample_rate)),
       attack_ms: 30.0,
       release_ms: 150.0,
       peak_hold_sec: 1.5,
       peak_decay_db_per_sec: 8.0,
+      weights: None,
       octave_smoothing: OctaveSmoothing::Off,
       #[cfg(test)]
       state_epoch: NEXT_STATE_EPOCH.fetch_add(1, Ordering::Relaxed),
@@ -292,7 +294,12 @@ impl SpectralConsumer {
   ) {
     (self.attack_ms, self.release_ms) = attack_release_ms_for_speed_percent(speed_percent);
     self.analysis_average_sec = analysis_average_sec_for_speed_percent(speed_percent);
-    self.octave_smoothing = octave_smoothing;
+    if self.octave_smoothing != octave_smoothing {
+      self.weights = octave_smoothing
+        .half_width_points()
+        .map(|half| OctaveWeights::new(self.grid.freqs(), half));
+      self.octave_smoothing = octave_smoothing;
+    }
   }
 
   pub(crate) fn set_projection(&mut self, projection: SpectralProjection) {
@@ -301,7 +308,7 @@ impl SpectralConsumer {
     }
     let needs_secondary = matches!(projection, SpectralProjection::Lr | SpectralProjection::Ms);
     if needs_secondary && self.secondary.is_none() {
-      self.secondary = Some(CurveState::new());
+      self.secondary = Some(CurveState::new(self.sample_rate));
     } else if !needs_secondary {
       self.secondary = None;
     }
@@ -318,7 +325,12 @@ impl SpectralConsumer {
     y: Option<&ComplexSpectralFrame<'_>>,
   ) -> bool {
     let needs_pair = !matches!(self.projection, SpectralProjection::Single);
-    if !matches!(x.fft_size, FFT_BIG | FFT_MID | FFT_SMALL)
+    if ![
+      self.primary.big.fft_size,
+      self.primary.mid.fft_size,
+      self.primary.small.fft_size,
+    ]
+    .contains(&x.fft_size)
       || x.bins.len() != x.fft_size / 2 + 1
       || (needs_pair
         && !matches!(
@@ -365,7 +377,7 @@ impl SpectralConsumer {
         self.release_ms,
         self.peak_hold_sec,
         self.peak_decay_db_per_sec,
-        self.octave_smoothing,
+        self.weights.as_ref(),
         now_sec,
       )?),
       None => None,
@@ -376,7 +388,7 @@ impl SpectralConsumer {
       self.release_ms,
       self.peak_hold_sec,
       self.peak_decay_db_per_sec,
-      self.octave_smoothing,
+      self.weights.as_ref(),
       now_sec,
     )?;
 
@@ -485,8 +497,8 @@ mod tests {
   use crate::dsp::spectral_transform::{ComplexSpectralFrame, SpectralTransform};
   use crate::dsp::spectrum::SpectrumMeter;
   use crate::dsp::spectrum_bank::{
-    box_average_into, OctaveSmoothing, SpectrumGrid, CAL_OFFSET_DB, FFT_BIG, FFT_MID, FFT_SMALL,
-    OVERLAP_BIG, OVERLAP_MID, OVERLAP_SMALL,
+    OctaveSmoothing, SpectrumGrid, CAL_OFFSET_DB, FFT_BIG, FFT_MID, FFT_SMALL, OVERLAP_BIG,
+    OVERLAP_MID, OVERLAP_SMALL,
   };
   use rustfft::num_complex::Complex32;
 
@@ -718,7 +730,7 @@ mod tests {
       }
       let expected_linear = if let Some(half) = smoothing.half_width_points() {
         let mut smoothed = Vec::new();
-        box_average_into(&linear, half, &mut smoothed);
+        super::OctaveWeights::new(grid.freqs(), half).smooth(&linear, &mut smoothed);
         smoothed
       } else {
         linear.clone()
@@ -976,6 +988,16 @@ mod tests {
         }
       }
       let output = consumer.output(1.0).expect("projected output");
+      // Native centers expose the f32 rounding difference between mixing PCM and
+      // mixing complex FFT bins. This noise fixture peaks at 0.00012213 dB.
+      let tolerance = if matches!(
+        projection,
+        SpectralProjection::Combined | SpectralProjection::Ms
+      ) {
+        0.000123
+      } else {
+        1e-5
+      };
 
       let mut legacy = SpectrumMeter::new(SR);
       legacy.set_display_controls(0.0, OctaveSmoothing::Off);
@@ -1028,13 +1050,13 @@ mod tests {
       );
       for (actual, expected) in output.smooth_db.iter().zip(legacy_smooth) {
         assert!(
-          (actual - expected).abs() < 1e-5,
+          (actual - expected).abs() < tolerance,
           "{projection:?} primary smooth: {actual} vs {expected}"
         );
       }
       for (actual, expected) in output.peak_db.iter().zip(legacy_peak) {
         assert!(
-          (actual - expected).abs() < 1e-5,
+          (actual - expected).abs() < tolerance,
           "{projection:?} primary peak: {actual} vs {expected}"
         );
       }
@@ -1096,13 +1118,13 @@ mod tests {
           );
           for (actual, expected) in actual.smooth_db.iter().zip(legacy_smooth) {
             assert!(
-              (actual - expected).abs() < 1e-5,
+              (actual - expected).abs() < tolerance,
               "{projection:?} secondary smooth: {actual} vs {expected}"
             );
           }
           for (actual, expected) in actual.peak_db.iter().zip(legacy_peak) {
             assert!(
-              (actual - expected).abs() < 1e-5,
+              (actual - expected).abs() < tolerance,
               "{projection:?} secondary peak: {actual} vs {expected}"
             );
           }

@@ -3,7 +3,7 @@ import { applyCanvasBackingSize } from "./useCanvasBackingStore.js";
 import { usePanelFrames } from "./usePanelFrames.js";
 import { useEffect, useRef } from "react";
 import { SPECTROGRAM_DB_MIN } from "../config/scales.js";
-import { buildYToBand, buildYTiltDb } from "../math/spectrogramMath.js";
+import { heatmapProjection, heatmapLevel } from "../math/heatmapProjection.js";
 import { spectrogramFrameEndMs } from "../math/spectrogramTimeline.js";
 import { spectrogramColorFrac } from "../theme/spectrogramColormap.js";
 import {
@@ -48,14 +48,9 @@ function packedColormap(colormapLut) {
  * @param {number} xEnd
  * @param {number} dbFloor
  */
-function paintSpan(words, width, height, xStart, xEnd, snap, yToBand, packed, dbFloor, yTiltDb) {
+function paintSpan(words, width, height, xStart, xEnd, snap, projection, packed, dbFloor) {
   for (let y = 0; y < height; y++) {
-    const band = yToBand[y];
-    const raw =
-      (typeof snap.dbAt === "function" ? snap.dbAt(band) : snap.dbList?.[band]) ?? dbFloor;
-    // Rows are stored untilted; the slope tilt is display shaping, precomputed per canvas row
-    // because a row always reads the same band. See `spectrumTiltOffsets`.
-    const db = yTiltDb ? raw + yTiltDb[y] : raw;
+    const db = heatmapLevel(projection, snap, y);
     const word = packed[Math.round(spectrogramColorFrac(db, dbFloor) * 255)];
     const rowBase = y * width;
     for (let x = xStart; x < xEnd; x++) {
@@ -162,7 +157,6 @@ export function spectrogramStripRange(view, stripOldestMs, newestMs) {
  * @param {number} span
  * @param {number} sampleMs
  * @param {number} dbFloor
- * @param {ArrayLike<number>} [yTiltDb]
  */
 export function paintSpectrogramImageData(
   imageData,
@@ -172,10 +166,9 @@ export function paintSpectrogramImageData(
   oldestMs,
   span,
   sampleMs,
-  yToBand,
+  projection,
   colormapLut,
   dbFloor,
-  yTiltDb,
   xFrom = 0,
   xTo = imageData.width
 ) {
@@ -201,7 +194,7 @@ export function paintSpectrogramImageData(
       if (!snap || (!snap.dbAt && !snap.dbList) || !Number.isFinite(snap.timestampMs)) continue;
       const frameEndMs = spectrogramFrameEndMs(snaps, index, sampleMs);
       if (!(targetMs >= snap.timestampMs && targetMs < frameEndMs)) continue;
-      paintSpan(words, W, H, x, x + 1, snap, yToBand, packed, dbFloor, yTiltDb);
+      paintSpan(words, W, H, x, x + 1, snap, projection, packed, dbFloor);
     }
     return;
   }
@@ -218,7 +211,7 @@ export function paintSpectrogramImageData(
     const xEnd = Math.min(xTo, Math.round(((endMs - oldestMs) / span) * W));
     const colW = xEnd - xStart;
     if (colW <= 0) continue;
-    paintSpan(words, W, H, xStart, xEnd, snap, yToBand, packed, dbFloor, yTiltDb);
+    paintSpan(words, W, H, xStart, xEnd, snap, projection, packed, dbFloor);
   }
 }
 
@@ -246,8 +239,7 @@ export function useSpectrogramCanvas({
     /** @type {Record<string, any>} */ ({
       W: 0,
       H: 0,
-      yToBand: null,
-      yTiltDb: null,
+      projection: null,
       bands: null,
       tiltDbPerOctave: NaN,
       imageData: null,
@@ -398,10 +390,9 @@ export function useSpectrogramCanvas({
         cache.maxHz !== maxHz ||
         cache.tiltDbPerOctave !== tiltDbPerOctave ||
         cache.bands !== bands ||
-        !cache.yToBand
+        !cache.projection
       ) {
-        cache.yToBand = buildYToBand(bands, H, minHz, maxHz);
-        cache.yTiltDb = buildYTiltDb(cache.yToBand, bands, tiltDbPerOctave);
+        cache.projection = heatmapProjection(bands, H, minHz, maxHz, tiltDbPerOctave);
         cache.imageData = new ImageData(W, H);
         cache.W = W;
         cache.H = H;
@@ -496,10 +487,9 @@ export function useSpectrogramCanvas({
           paintedOldestMs,
           paintedSpan,
           sampleMs,
-          cache.yToBand,
+          cache.projection,
           colormapLut,
           dbFloor,
-          cache.yTiltDb,
           xFrom,
           W
         );
@@ -567,4 +557,5 @@ export function useSpectrogramCanvas({
     dbFloor,
     tiltDbPerOctave,
   ]);
+  return cacheRef;
 }

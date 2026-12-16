@@ -35,7 +35,7 @@ import { useAxisViewport } from "../../workspace/axisViewportHooks.js";
 import { useChartHover } from "../../hooks/useChartHover";
 import { useAxisActivePulse } from "../../hooks/useAxisActivePulse";
 import { useAxisInteraction } from "../../hooks/useAxisInteraction";
-import { computeSpectrumHoverIndex, formatSpectrumFreq, freqToNote } from "../../math/hoverMath";
+import { hoverSegment, hoverValue, formatSpectrumFreq, freqToNote } from "../../math/hoverMath";
 import { getPeakMeterChannelLabels } from "../../math/peakMeterChannelLabels.js";
 import { spectrumViewLegend } from "../../math/spectrumChannelViewOptions.js";
 import { cn } from "@/lib/utils";
@@ -408,6 +408,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
           {
             bands: panelSpectrumData.bands,
             db: liveDb,
+            octaveSmoothing: normalizedPanelControls.spectrumOctaveSmoothing,
             minHz: spectrumRange.minHz,
             maxHz: spectrumRange.maxHz,
           }
@@ -423,6 +424,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     }));
   }, [
     spectrumPeakMarkers,
+    normalizedPanelControls.spectrumOctaveSmoothing,
     panelSpectrumData,
     spectrumRange,
     spectrumState,
@@ -705,28 +707,22 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
   } = useChartHover((xFrac) => {
     const data = panelSpectrumData;
     if (!data?.bands?.length || !data?.dbList?.length) return null;
-    const nearestIdx = computeSpectrumHoverIndex(
-      xFrac,
-      data.bands,
-      spectrumRange.minHz,
-      spectrumRange.maxHz
-    );
-    const band = data.bands[nearestIdx];
-    const db = data.dbList[nearestIdx];
-    if (!band || !Number.isFinite(db)) return null;
-    const dbB = data.dbListB?.[nearestIdx];
+    const segment = hoverSegment(xFrac, data.bands, spectrumRange.minHz, spectrumRange.maxHz);
+    const db = hoverValue(data.dbList, segment);
+    if (!Number.isFinite(db)) return null;
+    const dbB = hoverValue(data.dbListB, segment);
     // Below the display range is off the chart -- in silence, the bank's numerical floor --
     // so it reads "-" and has no point to mark, like a curve that is not drawn there.
     const floorDb = spectrumFloorDb(spectrumRange);
     const onChart = db >= floorDb;
     return {
-      index: nearestIdx,
-      leftPct: rangedFreqToXFrac(band.fCenter, spectrumRange.minHz, spectrumRange.maxHz) * 100,
+      segment,
+      leftPct: rangedFreqToXFrac(segment.hz, spectrumRange.minHz, spectrumRange.maxHz) * 100,
       topPct: onChart ? spectrumDbToTopFrac(db, spectrumRange) * 100 : null,
-      freqLabel: formatSpectrumFreq(band.fCenter),
+      freqLabel: formatSpectrumFreq(segment.hz),
       dbLabel: onChart ? `${db.toFixed(1)} dB` : "-",
       dbLabelB: Number.isFinite(dbB) ? (dbB >= floorDb ? `${dbB.toFixed(1)} dB` : "-") : null,
-      noteLabel: freqToNote(band.fCenter),
+      noteLabel: freqToNote(segment.hz),
     };
   }, hoverKey);
   // Unwrapped once per frame rather than inside each of the six path builds below: the band
@@ -846,7 +842,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     if (spectrumMaxHold === "off" || !readoutMaxDb?.length) return null;
     const pair = Boolean(hoverLegend && readoutMaxDbB?.length);
     const reading = (values, channel, color) => {
-      const db = values?.[spectrumHover.index];
+      const db = hoverValue(values, spectrumHover.segment);
       if (!Number.isFinite(db) || db < spectrumFloorDb(spectrumRange)) return null;
       const label = pair ? hoverLegend[channel].label + " " : "";
       return { text: label + db.toFixed(1) + (pair ? "" : " dB"), color };

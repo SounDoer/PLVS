@@ -189,7 +189,7 @@ export function buildRowLut(tFracs, count, size, maxDistTFrac) {
  * Two 3-tap `[0.25, 0.5, 0.25]` passes along the frequency axis of every row, in place --
  * equivalent to one binomial 5-tap `[1, 4, 6, 4, 1] / 16`, but endpoints need handling once.
  *
- * The grid samples single FFT bins per point (`sampleWaterfallGrid` via `yToBand`), and raw bin
+ * The grid preserves the strongest visible center per frequency cell. Neighboring peak
  * levels jitter by 10+ dB between neighbours. The 2D heatmap reads that as texture; as a
  * heightfield every jittered bin becomes a tower of its own, and the headlight shading -- which
  * keys on the height delta -- turns the same jitter into salt-and-pepper. Bilinear interpolation
