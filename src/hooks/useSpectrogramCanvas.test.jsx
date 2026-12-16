@@ -358,7 +358,16 @@ describe("useSpectrogramCanvas", () => {
     tree.rerender(<Probe view={row(2, -30)} />);
     act(() => rafCallback());
     expect(tree.container.textContent).toBe("-30.0 dB");
-    tree.rerender(<Probe view={{ ...row(3, -30), length: 0 }} />);
+    tree.rerender(<Probe view={row(3, -45)} />);
+    const paint = rafCallback;
+    act(() => move(0, 1, { width: 2, height: 2, left: 0, top: 0 }));
+    // Both callbacks can run before React commits the new pointer position.
+    act(() => {
+      rafCallback();
+      paint();
+    });
+    expect(tree.container.textContent).toBe("-45.0 dB");
+    tree.rerender(<Probe view={{ ...row(4, -30), length: 0 }} />);
     act(() => rafCallback());
     expect(tree.container.textContent).toBe("");
   });

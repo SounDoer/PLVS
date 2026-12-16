@@ -6,7 +6,7 @@ export function useChartHover(computeFn, refreshKey) {
   const computeRef = useRef(computeFn);
   const refreshKeyRef = useRef(refreshKey);
   const rafRef = useRef(0);
-  const pendingMoveRef = useRef(null);
+  const latestMoveRef = useRef(null);
   useLayoutEffect(() => {
     computeRef.current = computeFn;
     refreshKeyRef.current = refreshKey;
@@ -35,44 +35,41 @@ export function useChartHover(computeFn, refreshKey) {
     []
   );
 
+  // The pointer and paint callbacks can run in either order before React
+  // commits. Both must use the latest position, including an uncommitted move.
+  const refresh = useCallback(() => {
+    const move = latestMoveRef.current;
+    if (!move) return;
+    setProbe({
+      move,
+      refreshKey: refreshKeyRef.current,
+      hover: computeRef.current(move.xFrac, move.yFrac),
+    });
+  }, []);
+
   const onMove = useCallback(
     (/** @type {number} */ clientX, /** @type {number} */ clientY, rect) => {
       const w = Math.max(1, rect.width);
       const h = Math.max(1, rect.height);
       const xFrac = Math.max(0, Math.min(1, (clientX - rect.left) / w));
       const yFrac = Math.max(0, Math.min(1, (clientY - rect.top) / h));
-      pendingMoveRef.current = { xFrac, yFrac };
+      latestMoveRef.current = { xFrac, yFrac };
       if (rafRef.current) return;
       rafRef.current = requestAnimationFrame(() => {
         rafRef.current = 0;
-        const pendingMove = pendingMoveRef.current;
-        pendingMoveRef.current = null;
-        if (!pendingMove) return;
-        setProbe({
-          move: pendingMove,
-          refreshKey: refreshKeyRef.current,
-          hover: computeRef.current(pendingMove.xFrac, pendingMove.yFrac),
-        });
+        refresh();
       });
     },
-    []
+    [refresh]
   );
 
   const onLeave = useCallback(() => {
-    pendingMoveRef.current = null;
+    latestMoveRef.current = null;
     if (rafRef.current) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = 0;
     }
     setProbe(NO_HOVER);
   }, []);
-  // A canvas can finish painting after React has refreshed the probe.
-  // Re-read only an active pointer, without waiting for another pointer event.
-  const refresh = useCallback(() => {
-    const move = probe.move;
-    if (!move) return;
-    const hover = computeRef.current(move.xFrac, move.yFrac);
-    setProbe((current) => (current.move === move ? { ...current, hover } : current));
-  }, [probe.move]);
   return { hover: probe.hover, onMove, onLeave, refresh };
 }
