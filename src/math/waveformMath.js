@@ -52,6 +52,49 @@ function foldFileStart(rows, oldest, step, kStart, mins, maxes, hasData) {
   }
 }
 
+function waveformGrid(histSourceList, windowSamples, effectiveOffsetSamples, W, fileTailScale) {
+  const total = histSourceList.length;
+  const tailScale = fileTailScale ?? 1;
+  const coordsPerBucket = windowSamples / W;
+  const off = Math.max(0, Math.min(Math.max(0, total - 1), effectiveOffsetSamples));
+  const newestVisible = total - 1 - off + (off === 0 ? tailScale - 1 : 0);
+  const oldestVisible =
+    off === 0 && tailScale < 1
+      ? total - 1 - windowSamples + tailScale
+      : newestVisible - windowSamples + 1; // may be negative at startup
+  const sequenceBase = historyStartSequence(histSourceList);
+
+  const startPosition = sequenceBase + oldestVisible;
+  const endPosition = sequenceBase + newestVisible + 1;
+  const firstColumn =
+    fileTailScale != null
+      ? snapColumn(startPosition / coordsPerBucket)
+      : startPosition / coordsPerBucket;
+  const kStart = Math.floor(firstColumn);
+  const kEnd = fileTailScale != null ? kStart + W : Math.floor(endPosition / coordsPerBucket);
+  const bucketCount = Math.max(1, kEnd - kStart + 1);
+  const fracPhase = firstColumn - kStart;
+
+  const clipped =
+    off === 0 && tailScale < 1 && oldestVisible > 0 && !Number.isInteger(oldestVisible);
+  const start = Math.max(0, clipped ? Math.ceil(oldestVisible) : Math.floor(oldestVisible));
+  const end = Math.min(total - 1, Math.ceil(newestVisible));
+  // Cover the File interval through its last intersecting column.
+  const through =
+    fileTailScale != null ? Math.ceil(snapColumn(endPosition / coordsPerBucket)) - kStart - 1 : -1;
+  return {
+    oldestVisible,
+    sequenceBase,
+    kStart,
+    bucketCount,
+    fracPhase,
+    clipped,
+    start,
+    end,
+    through,
+  };
+}
+
 /**
  * Decimate the visible sub-block history to one min/max bucket per device pixel,
  * with bucket boundaries anchored to the absolute (lifetime) row sequence so that
@@ -70,6 +113,7 @@ function foldFileStart(rows, oldest, step, kStart, mins, maxes, hasData) {
  * @param {number} effectiveOffsetSamples entries from the live edge (may be fractional)
  * @param {number} channelCount
  * @param {number} pixelWidth             canvas backing-store width in device px (W)
+ * @param {number|null} [fileTailScale] Final row duration in ticks, or null for non-File grids.
  * @returns {{ mins: number[][], maxes: number[][], bucketCount: number, fracPhase: number, firstBucket: number, lastBucket: number, kStart: number, gaps?: boolean[] | null }}
  *   `kStart` is bucket 0's absolute index: bucket `kStart + j` always covers the same rows.
  */
@@ -79,40 +123,31 @@ export function sliceWaveformSubHistory(
   effectiveOffsetSamples,
   channelCount,
   pixelWidth,
-  tailScale = 1
+  fileTailScale = null
 ) {
+  const tailScale = fileTailScale ?? 1;
   const W = Math.max(1, Math.floor(pixelWidth));
   const total = histSourceList.length;
   const windowSamples = Math.max(1, visibleSamples);
   const coordsPerBucket = windowSamples / W;
 
-  const off = Math.max(0, Math.min(Math.max(0, total - 1), effectiveOffsetSamples));
-  const newestVisible = total - 1 - off + (off === 0 ? tailScale - 1 : 0);
-  const oldestVisible =
-    off === 0 && tailScale < 1
-      ? total - 1 - windowSamples + tailScale
-      : newestVisible - windowSamples + 1; // may be negative at startup
-  const sequenceBase = historyStartSequence(histSourceList);
-
-  const startPosition = sequenceBase + oldestVisible;
-  const endPosition = sequenceBase + newestVisible + 1;
-  const firstColumn =
-    tailScale < 1 ? snapColumn(startPosition / coordsPerBucket) : startPosition / coordsPerBucket;
-  const kStart = Math.floor(firstColumn);
-  const kEnd = tailScale < 1 ? kStart + W : Math.floor(endPosition / coordsPerBucket);
-  const bucketCount = Math.max(1, kEnd - kStart + 1);
-  const fracPhase = firstColumn - kStart;
-
+  const {
+    oldestVisible,
+    sequenceBase,
+    kStart,
+    bucketCount,
+    fracPhase,
+    clipped,
+    start,
+    end,
+    through,
+  } = waveformGrid(histSourceList, windowSamples, effectiveOffsetSamples, W, fileTailScale);
   const mins = Array.from({ length: channelCount }, () => new Array(bucketCount).fill(0));
   const maxes = Array.from({ length: channelCount }, () => new Array(bucketCount).fill(0));
 
   if (total === 0)
     return { mins, maxes, bucketCount, fracPhase, firstBucket: -1, lastBucket: -1, kStart };
 
-  const clipped =
-    off === 0 && tailScale < 1 && oldestVisible > 0 && !Number.isInteger(oldestVisible);
-  const start = Math.max(0, clipped ? Math.ceil(oldestVisible) : Math.floor(oldestVisible));
-  const end = Math.min(total - 1, Math.ceil(newestVisible));
   if (end < start)
     return { mins, maxes, bucketCount, fracPhase, firstBucket: -1, lastBucket: -1, kStart };
 
@@ -152,7 +187,7 @@ export function sliceWaveformSubHistory(
       for (let s = 0; s < subCount; s++) {
         const absPos = startPosition + ((s + 0.5) / subCount) * span;
         const column = absPos / coordsPerBucket;
-        const j = Math.floor(tailScale < 1 ? snapColumn(column) : column) - kStart;
+        const j = Math.floor(fileTailScale != null ? snapColumn(column) : column) - kStart;
         if (j < 0 || j >= bucketCount) continue;
         const base = s * stride;
         for (let ch = 0; ch < channelCount; ch++) {
@@ -173,11 +208,6 @@ export function sliceWaveformSubHistory(
 
   if (clipped)
     foldFileStart(histSourceList, oldestVisible, coordsPerBucket, kStart, mins, maxes, hasData);
-  // The partial File interval extends beyond its last checkpoint.
-  const through =
-    off === 0 && tailScale < 1
-      ? Math.ceil(snapColumn(endPosition / coordsPerBucket)) - kStart - 1
-      : -1;
   const { firstJ, lastJ } = carryForward(mins, maxes, hasData, channelCount, through);
 
   return {
@@ -220,8 +250,9 @@ export function sliceWaveformSubHistoryFromIndex(
   effectiveOffsetSamples,
   channelCount,
   pixelWidth,
-  tailScale = 1
+  fileTailScale = null
 ) {
+  const tailScale = fileTailScale ?? 1;
   const W = Math.max(1, Math.floor(pixelWidth));
   const total = histSourceList.length;
   const windowSamples = Math.max(1, visibleSamples);
@@ -234,36 +265,26 @@ export function sliceWaveformSubHistoryFromIndex(
       effectiveOffsetSamples,
       channelCount,
       pixelWidth,
-      tailScale
+      fileTailScale
     );
   }
 
-  const off = Math.max(0, Math.min(Math.max(0, total - 1), effectiveOffsetSamples));
-  const newestVisible = total - 1 - off + (off === 0 ? tailScale - 1 : 0);
-  const oldestVisible =
-    off === 0 && tailScale < 1
-      ? total - 1 - windowSamples + tailScale
-      : newestVisible - windowSamples + 1;
-  const sequenceBase = historyStartSequence(histSourceList);
-
-  const startPosition = sequenceBase + oldestVisible;
-  const endPosition = sequenceBase + newestVisible + 1;
-  const firstColumn =
-    tailScale < 1 ? snapColumn(startPosition / coordsPerBucket) : startPosition / coordsPerBucket;
-  const kStart = Math.floor(firstColumn);
-  const kEnd = tailScale < 1 ? kStart + W : Math.floor(endPosition / coordsPerBucket);
-  const bucketCount = Math.max(1, kEnd - kStart + 1);
-  const fracPhase = firstColumn - kStart;
-
+  const {
+    oldestVisible,
+    sequenceBase,
+    kStart,
+    bucketCount,
+    fracPhase,
+    clipped,
+    start,
+    end,
+    through,
+  } = waveformGrid(histSourceList, windowSamples, effectiveOffsetSamples, W, fileTailScale);
   const mins = Array.from({ length: channelCount }, () => new Array(bucketCount).fill(0));
   const maxes = Array.from({ length: channelCount }, () => new Array(bucketCount).fill(0));
   if (total === 0)
     return { mins, maxes, bucketCount, fracPhase, firstBucket: -1, lastBucket: -1, kStart };
 
-  const clipped =
-    off === 0 && tailScale < 1 && oldestVisible > 0 && !Number.isInteger(oldestVisible);
-  const start = Math.max(0, clipped ? Math.ceil(oldestVisible) : Math.floor(oldestVisible));
-  const end = Math.min(total - 1, Math.ceil(newestVisible));
   if (end < start)
     return { mins, maxes, bucketCount, fracPhase, firstBucket: -1, lastBucket: -1, kStart };
 
@@ -281,7 +302,7 @@ export function sliceWaveformSubHistoryFromIndex(
       effectiveOffsetSamples,
       channelCount,
       pixelWidth,
-      tailScale
+      fileTailScale
     );
   }
   const hasData = new Array(bucketCount).fill(false);
@@ -314,11 +335,6 @@ export function sliceWaveformSubHistoryFromIndex(
 
   if (clipped)
     foldFileStart(histSourceList, oldestVisible, coordsPerBucket, kStart, mins, maxes, hasData);
-  // The partial File interval extends beyond its last checkpoint.
-  const through =
-    off === 0 && tailScale < 1
-      ? Math.ceil(snapColumn(endPosition / coordsPerBucket)) - kStart - 1
-      : -1;
   const { firstJ, lastJ } = carryForward(mins, maxes, hasData, channelCount, through);
 
   return {
@@ -487,7 +503,7 @@ export function sliceWaveformViewport(
     offsetSamples,
     channels,
     pixelWidth,
-    range?.tailScale ?? 1
+    range?.tailScale ?? null
   );
   const stepMs =
     range && pixelWidth > 0 ? ((range.endSec - range.startSec) * 1000) / pixelWidth : 0;

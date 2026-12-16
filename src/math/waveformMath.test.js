@@ -568,6 +568,41 @@ describe("File Waveform media coordinates", () => {
     expect(result.maxes[0][1400 - result.kStart]).toBe(0.125);
     expect(result.maxes[0][1401 - result.kStart]).toBe(1);
   });
+  it.each([0, 1])(
+    "extends a full File checkpoint through its last intersecting column at offset %i",
+    (offset) => {
+      const rows = steps(100).map(({ timestampMs, waveformMin, waveformMax }) => ({
+        timestampMs,
+        waveformMin,
+        waveformMax,
+      }));
+      const result = sliceWaveformViewport(
+        rows,
+        null,
+        50,
+        offset,
+        1,
+        500,
+        fileWaveformRange(rows, 50, offset, 100)
+      );
+      expect(result.lastBucket + result.kStart).toBe(709 - offset * 10);
+    }
+  );
+  it("assigns a full File row midpoint to its exact backing column", () => {
+    const rows = steps(100).slice(0, 50);
+    rows[37] = { ...spikeEntry(0.125, 1, 9), timestampMs: 3800 };
+    const result = sliceWaveformViewport(
+      rows,
+      null,
+      50,
+      0,
+      1,
+      544,
+      fileWaveformRange(rows, 50, 0, 100)
+    );
+    expect(result.maxes[0][408]).toBe(1);
+    expect(result.maxes[0][407]).toBe(0.125);
+  });
   it("keeps the partial peak in the indexed overview and removes it when panned away", () => {
     const rows = steps(12);
     const index = new WaveformHistoryIndex(rows.length);
