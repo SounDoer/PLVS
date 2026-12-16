@@ -15,6 +15,8 @@ import {
 import { SPECTROGRAM_DB_MIN } from "../config/scales.js";
 
 import { standIn } from "../testing/standIn.js";
+import { computeSpectrogramHoverPoint } from "../math/hoverMath.js";
+import { heatmapProjection } from "../math/heatmapProjection.js";
 const BANDS = [{ fCenter: 1000 }];
 
 function Harness({
@@ -299,6 +301,80 @@ describe("useSpectrogramCanvas", () => {
     expect(oldestColumn()[3]).toBeGreaterThan(0);
   });
 
+  function fixture(times, W, span) {
+    const projection = heatmapProjection(BANDS, 1, 20, 20000);
+    const view = {
+      length: times.length,
+      timestampAt: (i) => times[i] ?? NaN,
+      rowAt: (i) => ({ timestampMs: times[i], bands: BANDS, dbList: [-10 - i], dbListB: null }),
+    };
+    const image = new ImageData(W, 1);
+    const columnTimes = new Float64Array(W);
+    const draw = (start, from) =>
+      paintSpectrogramImageData(
+        image,
+        view,
+        0,
+        times.length - 1,
+        start,
+        span,
+        40,
+        projection,
+        new Uint8Array(768).fill(255),
+        -84,
+        from,
+        W,
+        columnTimes
+      );
+    draw(0, 0);
+    const hover = (x) =>
+      computeSpectrogramHoverPoint(
+        (x + 0.5) / W,
+        0.5,
+        view,
+        0,
+        span,
+        48,
+        [],
+        20,
+        20000,
+        span,
+        false,
+        { projection, paintedSnaps: view, W, paintedSpan: span, paintedOldestMs: 0, columnTimes }
+      );
+    return { image, columnTimes, hover, draw };
+  }
+  it("uses the painted frame at half columns and after scrolling", () => {
+    const a = fixture([0, 40, 80, 120], 10, 160);
+    expect(a.hover(2)?.dbLabel).toBe("-10.0 dB");
+    expect(a.hover(3)?.dbLabel).toBe("-11.0 dB");
+    scrollSpectrogramImageData(a.image, 1, a.columnTimes);
+    a.draw(16, 9);
+    expect(a.hover(2)?.dbLabel).toBe("-11.0 dB");
+    expect(a.hover(9)).toBeNull();
+  });
+  it("does not substitute a nearby frame after eviction", () => {
+    const times = [0, 40, 80, 120];
+    const a = fixture(times, 10, 160);
+    times.shift();
+    times.push(160);
+    expect(a.hover(0)).toBeNull();
+    expect(a.hover(3)?.dbLabel).toBe("-10.0 dB");
+  });
+  it("leaves gaps blank despite a delayed last interval", () => {
+    const a = fixture([0, 40, 148, 188, 236], 280, 280);
+    expect(a.image.data[96 * 4 + 3]).toBe(0);
+    expect(a.hover(96)).toBeNull();
+  });
+  it("uses the center sample on dense columns", () => {
+    const a = fixture(
+      Array.from({ length: 12 }, (_, i) => i * 40),
+      2,
+      480
+    );
+    expect(a.hover(0)?.dbLabel).toBe("-13.0 dB");
+    expect(a.hover(1)?.dbLabel).toBe("-19.0 dB");
+  });
   it("bounds dense long-window painting by canvas width", () => {
     const length = 10_000;
     const rowAt = vi.fn((index) => ({

@@ -33,7 +33,6 @@ import { hzFromFrac } from "../../math/spectrogramMath.js";
 import {
   spectrogramTimeWindow,
   spectrogramRenderTimeWindow,
-  resolveSpectrogramSampleMs,
   resolveStableSpectrogramSampleMs,
 } from "../../math/spectrogramTimeline";
 import { useChartHover } from "../../hooks/useChartHover";
@@ -318,12 +317,11 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
     () => buildSpectrogramLut(activeSpectrogramTheme.intensityStops),
     [activeSpectrogramTheme.intensityStops]
   );
-  const sampleMs = resolveSpectrogramSampleMs(spectrogramSnaps, VISUAL_HIST_SAMPLE_SEC * 1000);
   // The 3D waterfall quantises its decimation stride by this period, so it needs the cadence to hold
   // still between updates and matched to a producer's nominal cadence rather than using a raw
   // measurement -- see resolveStableSpectrogramSampleMs. The 2D painter needs it too: its gap test
   // scales with this period, and against the newest interval the same late row was a gap on one
-  // repaint and not the next (see spectrogramFrameEndMs). Hover keeps the plain one.
+  // repaint and not the next (see spectrogramFrameEndMs).
   const stableSampleMs = resolveStableSpectrogramSampleMs(
     spectrogramSnaps,
     VISUAL_HIST_SAMPLE_SEC * 1000
@@ -419,7 +417,7 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
       spectrogramSnaps,
       oldestMs,
       newestMs,
-      sampleMs,
+      stableSampleMs,
       markerNotes,
       yMinFreq,
       yMaxFreq,
@@ -427,7 +425,7 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
       sourceMode === "file",
       heatmapCache?.current
     );
-  }, `${sourceMode}:${orientation}:${is3d}:${spectrogramSnaps.version}:${oldestMs}:${newestMs}:${ageReferenceMs}:${sampleMs}:${yMinFreq}:${yMaxFreq}:${visibleFrequencyMarkers.length}`);
+  }, `${sourceMode}:${orientation}:${is3d}:${spectrogramSnaps.version}:${oldestMs}:${newestMs}:${ageReferenceMs}:${stableSampleMs}:${yMinFreq}:${yMaxFreq}:${visibleFrequencyMarkers.length}`);
   const onSpectrogramChartPointerDown = useCallback(
     (e) => {
       if (is3d && e.button === 2) {

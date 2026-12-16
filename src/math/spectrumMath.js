@@ -355,7 +355,7 @@ export const SPECTRUM_TILT_PIVOT_HZ = 1000;
 
 const LOG2_TILT_PIVOT = Math.log2(SPECTRUM_TILT_PIVOT_HZ);
 /**
- * @type {{ tilt: number; count: number; first: number; last: number; offsets: Float64Array<ArrayBuffer>; }}
+ * @type {{ tilt: number; centers: number[]; offsets: Float64Array<ArrayBuffer>; }}
  */
 let tiltOffsetsCache = null;
 
@@ -369,7 +369,7 @@ let tiltOffsetsCache = null;
  * fresh history slab, and it reshapes stored history along with the live curve.
  *
  * The grid is fixed for a given sample rate, but arrives as a fresh array each frame, so the
- * cache is keyed on the grid's shape rather than its identity.
+ * cache compares every frequency. Two rates can share the same length and endpoints.
  *
  * @param {number[]|Float32Array} centers band center frequencies in Hz
  * @param {number} tiltDbPerOctave
@@ -382,9 +382,8 @@ export function spectrumTiltOffsets(centers, tiltDbPerOctave) {
   if (
     cached &&
     cached.tilt === tiltDbPerOctave &&
-    cached.count === count &&
-    cached.first === centers[0] &&
-    cached.last === centers[count - 1]
+    cached.centers.length === count &&
+    cached.centers.every((hz, i) => hz === centers[i])
   ) {
     return cached.offsets;
   }
@@ -394,9 +393,7 @@ export function spectrumTiltOffsets(centers, tiltDbPerOctave) {
   }
   tiltOffsetsCache = {
     tilt: tiltDbPerOctave,
-    count,
-    first: centers[0],
-    last: centers[count - 1],
+    centers: Array.from(centers),
     offsets,
   };
   return offsets;

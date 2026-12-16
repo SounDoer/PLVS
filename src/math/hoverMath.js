@@ -2,11 +2,7 @@ import { heatmapLevel } from "./heatmapProjection.js";
 import { loudnessFromTopFrac, rangedFreqToXFrac } from "../config/scales";
 import { LOUDNESS_HISTORY_LAYER_OPTIONS } from "../lib/panelControls.js";
 import { hzFromFrac } from "./spectrogramMath.js";
-import {
-  inWindowRange,
-  spectrogramFrameEndMs,
-  spectrogramTimeWindow,
-} from "./spectrogramTimeline.js";
+import { inWindowRange, spectrogramTimeWindow } from "./spectrogramTimeline.js";
 import { STEREO_MAP_MODES } from "./stereoMapMath.js";
 import { chartTimestampMs, nearestTimestampIndex } from "../lib/snapshotResolve.js";
 import { rowAt } from "../lib/historyRow.js";
@@ -271,21 +267,16 @@ export function computeSpectrogramHoverPoint(
   const ts = chartTimestampMs(oldestMs, newestMs, xFrac);
   const projection = painted?.projection;
   let snap;
-  if (projection && painted.paintedSnaps && painted.W > 0 && painted.paintedSpan > 0) {
-    // A column may contain several timestamps. Read the frame that actually
-    // covers its center, including the incremental renderer’s subpixel drift.
+  if (painted) {
     const view = painted.paintedSnaps;
+    if (!projection || !view || !painted.columnTimes) return null;
     const x = Math.max(0, Math.min(painted.W - 1, Math.floor(xFrac * painted.W)));
-    const target = painted.paintedOldestMs + ((x + 0.5) * painted.paintedSpan) / painted.W;
-    let lo = 0,
-      hi = view.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (view.timestampAt(mid) <= target) lo = mid + 1;
-      else hi = mid;
-    }
-    if (!lo || target >= spectrogramFrameEndMs(view, lo - 1, sampleMs)) return null;
-    snap = view.rowAt(lo - 1);
+    const timestamp = painted.columnTimes[x];
+    if (!Number.isFinite(timestamp)) return null;
+    const index = nearestTimestampIndex(view, timestamp);
+    // A frame can expire between a paint and the next pointer event.
+    if (index < 0 || view.timestampAt(index) !== timestamp) return null;
+    snap = view.rowAt(index);
   } else {
     const { startIdx, endIdx } = inWindowRange(snaps, oldestMs, newestMs);
     if (endIdx < startIdx) return null;
@@ -480,4 +471,24 @@ export function hoverValue(values, { a, b, mix, index }) {
   const u = values?.[a],
     v = values?.[b];
   return Number.isFinite(u) && Number.isFinite(v) ? u + (v - u) * mix : values?.[index];
+}
+
+// SVG joins projected endpoints. Keep exact samples and wholly hidden spans
+// at their measured levels so the HUD can still suppress readings below the floor.
+export function spectrumHoverValue(values, segment, { yMinDb, yMaxDb }) {
+  const { a, b, mix } = segment;
+  const u = values?.[a],
+    v = values?.[b];
+  if (
+    !Number.isFinite(u) ||
+    !Number.isFinite(v) ||
+    mix === 0 ||
+    mix === 1 ||
+    Math.max(u, v) <= yMinDb ||
+    Math.min(u, v) >= yMaxDb
+  )
+    return hoverValue(values, segment);
+  const start = Math.max(yMinDb, Math.min(yMaxDb, u));
+  const end = Math.max(yMinDb, Math.min(yMaxDb, v));
+  return start + (end - start) * mix;
 }

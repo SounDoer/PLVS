@@ -3,6 +3,7 @@ import { heatmapProjection, heatmapLevel } from "./heatmapProjection.js";
 import {
   computeSpectrogramHoverPoint,
   hoverSegment,
+  spectrumHoverValue,
   hoverValue,
   freqToNote,
   formatSpectrumFreq,
@@ -22,6 +23,7 @@ it("reads the tilted winner's actual frequency, note and untilted level", () => 
     projection: plan,
     paintedSnaps: view,
     W: 20,
+    columnTimes: new Float64Array(20),
     paintedSpan: 40,
     paintedOldestMs: 0,
   });
@@ -109,4 +111,16 @@ it("spaces mesh samples between both endpoints", () => {
   const plan = heatmapProjection(grid(100, 400), 3, 100, 400, 0, 2);
   const snap = { dbList: [-30, -10] };
   expect([0, 1, 2].map((row) => heatmapLevel(plan, snap, row))).toEqual([-10, -20, -30]);
+});
+
+it("tracks clipped Spectrum segments without raising hidden readings to the floor", () => {
+  const read = (values, x = 0.5) =>
+    spectrumHoverValue(values, hoverSegment(x, [100, 200], 100, 200), { yMinDb: -60, yMaxDb: 0 });
+  expect(read([-30, -110])).toBeCloseTo(-45);
+  expect(read([-110, -30])).toBeCloseTo(-45);
+  expect(read([10, -20])).toBeCloseTo(-10);
+  expect(read([-100, -70])).toBeLessThan(-60);
+  expect(read([-20, -30])).toBeCloseTo(-25);
+  expect(read(undefined)).toBeUndefined();
+  expect(read([-30, -110], 1)).toBeLessThan(-60);
 });

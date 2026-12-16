@@ -35,7 +35,12 @@ import { useAxisViewport } from "../../workspace/axisViewportHooks.js";
 import { useChartHover } from "../../hooks/useChartHover";
 import { useAxisActivePulse } from "../../hooks/useAxisActivePulse";
 import { useAxisInteraction } from "../../hooks/useAxisInteraction";
-import { hoverSegment, hoverValue, formatSpectrumFreq, freqToNote } from "../../math/hoverMath";
+import {
+  hoverSegment,
+  spectrumHoverValue,
+  formatSpectrumFreq,
+  freqToNote,
+} from "../../math/hoverMath";
 import { getPeakMeterChannelLabels } from "../../math/peakMeterChannelLabels.js";
 import { spectrumViewLegend } from "../../math/spectrumChannelViewOptions.js";
 import { cn } from "@/lib/utils";
@@ -708,9 +713,9 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     const data = panelSpectrumData;
     if (!data?.bands?.length || !data?.dbList?.length) return null;
     const segment = hoverSegment(xFrac, data.bands, spectrumRange.minHz, spectrumRange.maxHz);
-    const db = hoverValue(data.dbList, segment);
+    const db = spectrumHoverValue(data.dbList, segment, spectrumRange);
     if (!Number.isFinite(db)) return null;
-    const dbB = hoverValue(data.dbListB, segment);
+    const dbB = spectrumHoverValue(data.dbListB, segment, spectrumRange);
     // Below the display range is off the chart -- in silence, the bank's numerical floor --
     // so it reads "-" and has no point to mark, like a curve that is not drawn there.
     const floorDb = spectrumFloorDb(spectrumRange);
@@ -842,7 +847,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     if (spectrumMaxHold === "off" || !readoutMaxDb?.length) return null;
     const pair = Boolean(hoverLegend && readoutMaxDbB?.length);
     const reading = (values, channel, color) => {
-      const db = hoverValue(values, spectrumHover.segment);
+      const db = spectrumHoverValue(values, spectrumHover.segment, spectrumRange);
       if (!Number.isFinite(db) || db < spectrumFloorDb(spectrumRange)) return null;
       const label = pair ? hoverLegend[channel].label + " " : "";
       return { text: label + db.toFixed(1) + (pair ? "" : " dB"), color };

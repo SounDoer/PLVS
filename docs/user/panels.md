@@ -236,7 +236,8 @@ also affect the displayed levels. Use Level Meter in Peak mode to check sample p
 At 88.2 and 96 kHz the analyzer doubles its FFT lengths. At 176.4 and 192 kHz it quadruples them.
 This keeps bass separation and response time close to those at 44.1 and 48 kHz respectively.
 Brief changes can now appear slower at high rates, including moving stereo positions and
-Waveform frequency colors. Hover follows the line between measured frequencies.
+Waveform frequency colors. Hover follows the visible line between measured frequencies, including where it meets the
+display limits. A segment entirely below the display floor has no reading.
 
 View the spectrum **Combined**,
 as **L / R**, or as **M / S**; set **Max Hold** to **Off**, **Decay** or **Hold**; adjust tilt, octave
@@ -274,7 +275,8 @@ history time, including any time scrolled out of view. It stays fixed when the h
 Each frequency row shows the strongest signal in its range after Tilt. This keeps narrow signals
 visible in a small panel, though noise can look brighter when many frequencies share a row.
 Hover reports the frequency, note and level before Tilt of the point that determined the color.
-Zooming in interpolates between measured points. Gaps in time show no reading.
+Zooming in interpolates between measured points. Hover uses the frame drawn in that column. Gaps in time
+show no reading.
 
 In Heatmap, **Orientation** appears above Frequency Range and offers the same four time directions
 as Loudness, defaulting to Right to Left. High frequencies stay at the top with horizontal time and

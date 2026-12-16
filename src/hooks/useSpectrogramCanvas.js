@@ -69,10 +69,12 @@ function paintSpan(words, width, height, xStart, xEnd, snap, projection, packed,
  * whole pixel has accrued, so the image lags the true window by less than one column and never
  * accumulates beyond it.
  * @param {number} shiftPx
+ * @param {Float64Array|null} [columnTimes] Source timestamps to slide with the pixels.
  */
-export function scrollSpectrogramImageData(imageData, shiftPx) {
+export function scrollSpectrogramImageData(imageData, shiftPx, columnTimes = null) {
   const { data, width: W, height: H } = imageData;
   if (!(shiftPx > 0) || shiftPx >= W) return false;
+  columnTimes?.copyWithin(0, shiftPx);
   const words = new Uint32Array(data.buffer, data.byteOffset, W * H);
   for (let y = 0; y < H; y++) {
     const rowBase = y * W;
@@ -157,6 +159,7 @@ export function spectrogramStripRange(view, stripOldestMs, newestMs) {
  * @param {number} span
  * @param {number} sampleMs
  * @param {number} dbFloor
+ * @param {Float64Array|null} [columnTimes] Frame timestamps per column, NaN in gaps.
  */
 export function paintSpectrogramImageData(
   imageData,
@@ -170,7 +173,8 @@ export function paintSpectrogramImageData(
   colormapLut,
   dbFloor,
   xFrom = 0,
-  xTo = imageData.width
+  xTo = imageData.width,
+  columnTimes = null
 ) {
   const { data, width: W, height: H } = imageData;
   const words = new Uint32Array(data.buffer, data.byteOffset, W * H);
@@ -180,6 +184,9 @@ export function paintSpectrogramImageData(
     const rowBase = y * W;
     words.fill(0, rowBase + xFrom, rowBase + xTo);
   }
+  // Keep each column's source timestamp alongside its pixels. A ring index
+  // would change as old frames expire, and a later strip may use a different cadence.
+  columnTimes?.fill(NaN, xFrom, xTo);
   const packed = packedColormap(colormapLut);
 
   // At long zoom levels, thousands of frames collapse into a few hundred physical pixels. Resolve
@@ -194,6 +201,7 @@ export function paintSpectrogramImageData(
       if (!snap || (!snap.dbAt && !snap.dbList) || !Number.isFinite(snap.timestampMs)) continue;
       const frameEndMs = spectrogramFrameEndMs(snaps, index, sampleMs);
       if (!(targetMs >= snap.timestampMs && targetMs < frameEndMs)) continue;
+      if (columnTimes) columnTimes[x] = snap.timestampMs;
       paintSpan(words, W, H, x, x + 1, snap, projection, packed, dbFloor);
     }
     return;
@@ -211,6 +219,7 @@ export function paintSpectrogramImageData(
     const xEnd = Math.min(xTo, Math.round(((endMs - oldestMs) / span) * W));
     const colW = xEnd - xStart;
     if (colW <= 0) continue;
+    columnTimes?.fill(ts, xStart, xEnd);
     paintSpan(words, W, H, xStart, xEnd, snap, projection, packed, dbFloor);
   }
 }
@@ -243,6 +252,7 @@ export function useSpectrogramCanvas({
       bands: null,
       tiltDbPerOctave: NaN,
       imageData: null,
+      columnTimes: null,
       // Which instant the leftmost painted column stands for, and the view it was painted from.
       // Together they say whether the image on screen can be slid instead of redrawn.
       paintedOldestMs: NaN,
@@ -394,6 +404,7 @@ export function useSpectrogramCanvas({
       ) {
         cache.projection = heatmapProjection(bands, H, minHz, maxHz, tiltDbPerOctave);
         cache.imageData = new ImageData(W, H);
+        cache.columnTimes = new Float64Array(W);
         cache.W = W;
         cache.H = H;
         cache.minHz = minHz;
@@ -407,6 +418,7 @@ export function useSpectrogramCanvas({
       // Including the row already in progress at the left edge: it owns the leftmost columns.
       const { startIdx, endIdx } = spectrogramStripRange(snaps, oldestMs, newestMs);
       if (endIdx < startIdx) {
+        cache.paintedSnaps = null;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         cache.paintedOldestMs = NaN;
         return;
@@ -461,7 +473,7 @@ export function useSpectrogramCanvas({
           cache.paintedNewestRowMs
         );
         if (plan.xFrom > 0) {
-          scrollSpectrogramImageData(cache.imageData, plan.shiftPx);
+          scrollSpectrogramImageData(cache.imageData, plan.shiftPx, cache.columnTimes);
           paintedSpan = cache.paintedSpan;
           paintedOldestMs = plan.paintedOldestMs;
           xFrom = plan.xFrom;
@@ -491,7 +503,8 @@ export function useSpectrogramCanvas({
           colormapLut,
           dbFloor,
           xFrom,
-          W
+          W,
+          cache.columnTimes
         );
       }
       cache.paintedOldestMs = paintedOldestMs;

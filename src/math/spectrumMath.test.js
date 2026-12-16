@@ -361,3 +361,13 @@ describe("applySpectrumTilt", () => {
     expect(applySpectrumTilt(row, spectrumTiltOffsets([500, 1000, 2000], 3))).toBe(row);
   });
 });
+
+it("invalidates Tilt when only interior grid centers change", () => {
+  const hz = new Float32Array([20, 500, 20000]);
+  const first = spectrumTiltOffsets(hz, 6);
+  hz[1] = 1000;
+  const next = spectrumTiltOffsets(hz, 6);
+  expect(next).not.toBe(first);
+  expect(next[1]).toBeCloseTo(0);
+  expect(spectrumTiltOffsets(Array.from(hz), 6)).toBe(next);
+});
