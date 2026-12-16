@@ -184,6 +184,7 @@ describe("panelControls", () => {
       waveformFrequencyColor: false,
       waveformLowMidSplitHz: 200,
       waveformMidHighSplitHz: 2000,
+      waveformAmplitudeRangeDbfs: 0,
       waveformCentroid: false,
       historyWindowSec: 60,
       historyOffsetSec: 0,
@@ -353,6 +354,7 @@ describe("panelControls", () => {
       waveformFrequencyColor: false,
       waveformLowMidSplitHz: 200,
       waveformMidHighSplitHz: 2000,
+      waveformAmplitudeRangeDbfs: 0,
       waveformCentroid: false,
       historyWindowSec: 60,
       historyOffsetSec: 0,
@@ -912,12 +914,22 @@ describe("grid controls", () => {
   });
 });
 
-describe("waveform spectral controls", () => {
+describe("waveform controls", () => {
+  it.each([
+    [-60, -48],
+    [-6.2, -6],
+    [1, 0],
+  ])("normalizes amplitude range %s", (input, expected) => {
+    expect(
+      normalizePanelControls({ waveformAmplitudeRangeDbfs: input }).waveformAmplitudeRangeDbfs
+    ).toBe(expected);
+  });
   it("defaults both overlays off with 200 Hz and 2 kHz splits", () => {
     expect(normalizePanelControls({})).toMatchObject({
       waveformFrequencyColor: false,
       waveformLowMidSplitHz: 200,
       waveformMidHighSplitHz: 2000,
+      waveformAmplitudeRangeDbfs: 0,
       waveformCentroid: false,
     });
   });

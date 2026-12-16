@@ -142,12 +142,14 @@ describe("readPublicPanelControls", () => {
         waveformFrequencyColor: true,
         waveformLowMidSplitHz: 300,
         waveformMidHighSplitHz: 3000,
+        waveformAmplitudeRangeDbfs: -12,
         waveformCentroid: true,
       })
     ).toEqual({
       orientation: "right-to-left",
       frequencyColor: true,
       frequencyBandsHz: { lowMid: 300, midHigh: 3000 },
+      amplitudeRangeDbfs: -12,
       centroid: true,
     });
   });

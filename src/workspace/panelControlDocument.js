@@ -104,6 +104,7 @@ export function readPublicPanelControls(moduleId, panelControls, context = {}) {
         lowMid: controls.waveformLowMidSplitHz,
         midHigh: controls.waveformMidHighSplitHz,
       },
+      amplitudeRangeDbfs: controls.waveformAmplitudeRangeDbfs,
       centroid: controls.waveformCentroid,
     };
   }

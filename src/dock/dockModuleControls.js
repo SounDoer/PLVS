@@ -128,6 +128,7 @@ const DOCK_MODULE_CONTROL_KEYS = Object.freeze(
       "waveformFrequencyColor",
       "waveformLowMidSplitHz",
       "waveformMidHighSplitHz",
+      "waveformAmplitudeRangeDbfs",
       "waveformCentroid",
     ],
   })

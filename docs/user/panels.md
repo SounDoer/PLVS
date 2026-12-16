@@ -353,7 +353,17 @@ Faster updates preserve the same history duration. Zoom in to see finer
 detail in the same audio, including when panning or viewing a Snapshot. If audio stops arriving
 during capture, that stretch stays empty.
 
-**Orientation**, above Time Range, offers the same four time directions as Loudness, defaulting to
+**Amplitude Range** sets the level at both edges of each channel from -48 to 0 dBFS (default).
+At -6 dBFS the waveform is about twice as tall. All channels in the panel share the same linear
+scale around zero. Peaks beyond the edges are cropped. Hover reads the larger absolute peak in
+each time column, including peaks outside the visible range. Audio and spectral centroid stay unchanged.
+
+Use **Ctrl + Wheel** over the plot or scroll over the channel labels. Scrolling up lowers the
+boundary by 1 dB and enlarges the waveform. Double-click the channel label area or reset the
+setting to restore 0 dBFS. When space permits, each channel shows its non-default boundary
+at the positive edge. Workspace and Dock panels remember their own ranges.
+
+**Orientation**, above Amplitude Range and Time Range, offers the same four time directions as Loudness, defaulting to
 Right to Left. Horizontal time uses stacked channel lanes with positive amplitude upward; vertical
 time uses side-by-side lanes with positive amplitude to the right. Channel order is preserved when
 reversing time, and labels remain upright. Vertical lane labels are centered below each waveform.

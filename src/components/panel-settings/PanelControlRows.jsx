@@ -12,6 +12,7 @@ import { usePanelInstanceData } from "@/workspace/AudioDataContext.jsx";
 import { AxisViewportRangeInput, RangeRowLinkToggle } from "./AxisRangeRows.jsx";
 import {
   SettingsChoiceSelect,
+  SettingsNumberInput,
   SettingsRangeInput,
   SettingsResetButton,
   SettingsRow,
@@ -154,6 +155,18 @@ function renderPanelControlWidget(row, tab, controls, commit, openKey, setOpenKe
         onOpenChange={onOpenChange}
         uiTarget={uiTarget}
         onChange={(id) => commit({ [row.key]: id })}
+      />
+    );
+  }
+  if (ui.widget === "number") {
+    return (
+      <SettingsNumberInput
+        ariaLabel={ui.ariaLabel}
+        value={controls[row.key]}
+        min={row.min}
+        max={row.max}
+        suffix={ui.suffix}
+        onCommit={(value) => commit({ [row.key]: value })}
       />
     );
   }

@@ -119,11 +119,14 @@ export const WAVEFORM_HELP = [
   snapshot,
   group("Viewport", [
     zoomTime,
+    item("zoom-amplitude", "wheel", "Zoom Amplitude", "", ["Ctrl"]),
     item("pan-timeline-ctrl", "left-drag", "Pan Timeline", "", ["Ctrl"]),
     ...panTimeline,
   ]),
   group("Axes", [
     ...timeAxes,
+    item("zoom-amplitude-rail", "wheel", "Zoom Amplitude", "Channel Labels"),
+    item("reset-amplitude", "left-double-click", "Reset Amplitude", "Channel Labels"),
     item("reset-time-axis", "left-double-click", "Reset Time", "Time Axis"),
   ]),
 ];

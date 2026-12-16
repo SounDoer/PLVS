@@ -204,6 +204,8 @@ Spectrum, Stereo Map, Polar Level and Level Meter use `maxHold` with `off`, `dec
 
 ### Waveform
 
+- `amplitudeRangeDbfs` sets the symmetric display boundary in integer dBFS from -48 to 0.
+  Each Workspace and Dock panel defaults to 0. The control leaves history and analysis unchanged.
 - The frequency split controls are effective only while `frequencyColor` is on; a touched
   `frequencyBandsHz` warns with reason `frequencyColorOff`. Turning Frequency Color off does not warn
   about untouched stored bands.

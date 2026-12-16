@@ -78,6 +78,10 @@ describe("DockModuleSettings", () => {
     expect(
       /** @type {HTMLInputElement} */ (screen.getByLabelText("waveform mid high split")).value
     ).toBe("2000");
+    const amplitude = screen.getByLabelText("waveform amplitude range");
+    fireEvent.change(amplitude, { target: { value: "-6" } });
+    fireEvent.blur(amplitude);
+    expect(onChange).toHaveBeenCalledWith({ ...controls, waveformAmplitudeRangeDbfs: -6 });
     fireEvent.click(screen.getByLabelText("waveform centroid"));
     expect(onChange).toHaveBeenCalledWith({ ...controls, waveformCentroid: true });
   });

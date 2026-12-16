@@ -195,6 +195,21 @@ describe("computeWaveformHoverPoint", () => {
     expect(r.leftPct).toBe(100);
   });
 
+  it("reports the larger absolute peak independently for each channel", () => {
+    const point = computeWaveformHoverPoint(
+      0,
+      [[-0.5], [-0.125]],
+      [[0.125], [0.25]],
+      1,
+      0,
+      1,
+      0.1,
+      ["L", "R"]
+    );
+    expect(point.channels[0].dbFs).toBeCloseTo(-6.02);
+    expect(point.channels[1].dbFs).toBeCloseTo(-12.04);
+  });
+
   it("reports a silent column as no reading rather than the log floor", () => {
     const columns = 4;
     const maxes = [new Array(columns).fill(0), new Array(columns).fill(1e-12)];

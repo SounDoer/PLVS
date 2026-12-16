@@ -294,12 +294,14 @@ describe("normalizeDockModuleControls", () => {
     expect(
       normalizeDockModuleControls("waveform", {
         waveformFrequencyColor: true,
+        waveformAmplitudeRangeDbfs: -12,
         waveformLowMidSplitHz: 315.4,
         waveformMidHighSplitHz: 4100.2,
         waveformCentroid: true,
       })
     ).toMatchObject({
       waveformFrequencyColor: true,
+      waveformAmplitudeRangeDbfs: -12,
       waveformLowMidSplitHz: 315,
       waveformMidHighSplitHz: 4100,
       waveformCentroid: true,

@@ -447,7 +447,12 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
 
   if (moduleId === "waveform") {
     const issues = [];
-    const allowed = new Set(["frequencyColor", "frequencyBandsHz", "centroid"]);
+    const allowed = new Set([
+      "frequencyColor",
+      "frequencyBandsHz",
+      "centroid",
+      "amplitudeRangeDbfs",
+    ]);
     for (const key of Object.keys(patch)) {
       if (!allowed.has(key)) {
         issues.push(issue("unknownControl", `$.${key}`, `Unknown Waveform control: ${key}.`));
@@ -455,6 +460,21 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
     }
     for (const key of ["frequencyColor", "centroid"]) {
       if (hasOwn(patch, key)) validateBoolean(patch[key], `$.${key}`, issues);
+    }
+    if (hasOwn(patch, "amplitudeRangeDbfs")) {
+      if (!Number.isInteger(patch.amplitudeRangeDbfs)) {
+        issues.push(
+          issue("invalidType", "$.amplitudeRangeDbfs", "Amplitude Range must be an integer.")
+        );
+      } else if (patch.amplitudeRangeDbfs < -48 || patch.amplitudeRangeDbfs > 0) {
+        issues.push(
+          issue(
+            "outOfRange",
+            "$.amplitudeRangeDbfs",
+            "Amplitude Range must be between -48 and 0 dBFS."
+          )
+        );
+      }
     }
     if (hasOwn(patch, "frequencyBandsHz")) {
       const bands = patch.frequencyBandsHz;
@@ -502,6 +522,13 @@ export function planPublicPanelControlPatch(moduleId, currentPanelControls, patc
         panelControls.waveformMidHighSplitHz = patch.frequencyBandsHz.midHigh;
         changed.push("controls.frequencyBandsHz.midHigh");
       }
+    }
+    if (
+      hasOwn(patch, "amplitudeRangeDbfs") &&
+      patch.amplitudeRangeDbfs !== current.waveformAmplitudeRangeDbfs
+    ) {
+      panelControls.waveformAmplitudeRangeDbfs = patch.amplitudeRangeDbfs;
+      changed.push("controls.amplitudeRangeDbfs");
     }
     if (hasOwn(patch, "centroid") && patch.centroid !== current.waveformCentroid) {
       panelControls.waveformCentroid = patch.centroid;

@@ -26,6 +26,7 @@ export const PANEL_CONTROL_PUBLIC_PATHS = Object.freeze({
   loudnessYMinDb: "loudnessRangeLufs",
   waveformFrequencyColor: "frequencyColor",
   waveformLowMidSplitHz: "frequencyBandsHz",
+  waveformAmplitudeRangeDbfs: "amplitudeRangeDbfs",
   waveformCentroid: "centroid",
   waveformOrientation: "orientation",
   spectrogramMode: "mode",

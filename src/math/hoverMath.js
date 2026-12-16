@@ -203,7 +203,7 @@ export function computeWaveformHoverPoint(
         )
       : formatHoverOffset(offsetSec),
     channels: labels.map((label, ch) => {
-      const amplitude = Math.abs(maxes[ch]?.[col] ?? 0);
+      const amplitude = Math.max(Math.abs(mins[ch]?.[col] ?? 0), Math.abs(maxes[ch]?.[col] ?? 0));
       return {
         label,
         dbFs: amplitude === 0 ? null : 20 * Math.log10(Math.max(1e-9, amplitude)),

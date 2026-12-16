@@ -322,6 +322,13 @@ export function buildPublicPanelControlSchema(moduleId, panelControls, context =
         "Direction of live history motion; new data enters from the opposite edge.",
         { default: defaults.orientation, options: [...PANEL_ORIENTATIONS], effective: true }
       ),
+      amplitudeRangeDbfs: field("integer", "Amplitude Range", "Peak level at each channel edge.", {
+        default: defaults.amplitudeRangeDbfs,
+        minimum: -48,
+        maximum: 0,
+        unit: "dBFS",
+        effective: true,
+      }),
       frequencyColor: field("boolean", "Frequency Color", "Color the waveform by spectral band.", {
         default: defaults.frequencyColor,
         effective: true,

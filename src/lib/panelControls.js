@@ -290,6 +290,7 @@ const AXIS_LINK_CONTROLS = Object.values(AXIS_VIEWPORTS).map((kind) => ({
  *   max?: number,
  *   step?: number,
  *   fixedMax?: number,
+ *   suffix?: string,
  *   format?: (value: number) => string,
  * }} PanelControlRowUi
  */
@@ -744,7 +745,7 @@ const CONTROLS = [
       label: "Level Range",
       widget: "range",
       ariaLabel: "spectrum level range",
-      order: 100,
+      order: 85,
     },
     /// The min was once stored as a span below the max (`spectrumYRangeDb`) rather than as an
     /// absolute bound. Convert before the shared range repair sees it.
@@ -1147,7 +1148,7 @@ const CONTROLS = [
       label: "Level Range",
       widget: "rangeMin",
       ariaLabel: "stereo map mono loss level range",
-      order: 100,
+      order: 85,
       // Mono Loss is a loss, so the upper bound is fixed at 0 dB; only the floor is editable.
       fixedMax: 0,
       showWhen: (controls) => controls.stereoMapMode === STEREO_MAP_MODES.MONO_LOSS_DB,
@@ -1168,7 +1169,7 @@ const CONTROLS = [
       label: "Level Range",
       widget: "range",
       ariaLabel: "stereo map m/s ratio level range",
-      order: 100,
+      order: 85,
       showWhen: (controls) => controls.stereoMapMode === STEREO_MAP_MODES.MS_RATIO_DB,
     },
     normalize(row, raw) {
@@ -1221,6 +1222,24 @@ const CONTROLS = [
     },
   },
   {
+    key: "waveformAmplitudeRangeDbfs",
+    kind: "number",
+    min: -48,
+    max: 0,
+    round: true,
+    default: 0,
+    ui: {
+      tab: "waveform",
+      label: "Amplitude Range",
+      widget: "number",
+      suffix: "dBFS",
+      ariaLabel: "waveform amplitude range",
+      order: 40,
+      resettable: true,
+      tooltip: "Level at both edges of each channel. Lower values enlarge the waveform.",
+    },
+  },
+  {
     key: "waveformCentroid",
     kind: "boolean",
     default: false,
@@ -1244,7 +1263,7 @@ const CONTROLS = [
     // One face per tab that has a time axis.
     ui: [
       { tab: "spectrogram", widget: "customRow", order: 100 },
-      { tab: "waveform", widget: "customRow", order: 40 },
+      { tab: "waveform", widget: "customRow", order: 41 },
       { tab: "loudness", widget: "customRow", order: 40 },
     ],
   },

@@ -104,6 +104,7 @@
  *   waveformFrequencyColor: boolean,
  *   waveformLowMidSplitHz: number,
  *   waveformMidHighSplitHz: number,
+ *   waveformAmplitudeRangeDbfs: number,
  *   waveformCentroid: boolean,
  *   historyWindowSec: number,
  *   historyOffsetSec: number,

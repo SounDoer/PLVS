@@ -100,7 +100,7 @@ function renderPanel(value = {}, props = {}) {
 }
 
 function waveformPanelTree(value = {}, props = {}) {
-  const { panelVisible = true, panelControls, ...shared } = value;
+  const { panelVisible = true, panelControls, onPanelControlsChange, ...shared } = value;
   const frameData = {
     channelCount:
       /** @type {Record<string, unknown>} */ (shared).channelCount ?? baseAudioData.channelCount,
@@ -111,7 +111,7 @@ function waveformPanelTree(value = {}, props = {}) {
   return (
     <FrameDataProvider value={frameData}>
       <HistoryDataProvider value={{ ...baseAudioData, ...shared }}>
-        <PanelInstanceProvider value={{ panelVisible, panelControls }}>
+        <PanelInstanceProvider value={{ panelVisible, panelControls, onPanelControlsChange }}>
           <WaveformPanel {...props} />
         </PanelInstanceProvider>
       </HistoryDataProvider>
@@ -602,6 +602,34 @@ describe("drawWaveformCanvas", () => {
 });
 
 describe("WaveformPanel", () => {
+  it("separates amplitude zoom and reset from timeline gestures", () => {
+    const change = vi.fn();
+    const onHistoryWheel = vi.fn();
+    const { container } = renderPanel({
+      historyChartInteractive: true,
+      onHistoryWheel,
+      onPanelControlsChange: change,
+      panelControls: { waveformAmplitudeRangeDbfs: -6 },
+    });
+    const plot = container.querySelector("[data-waveform-interaction-overlay]");
+    const rail = container.querySelector("[data-waveform-label-rail]");
+    fireEvent.wheel(plot, { deltaY: -100 });
+    expect(change).not.toHaveBeenCalled();
+    fireEvent.wheel(plot, { ctrlKey: true, deltaY: -100 });
+    expect(change).toHaveBeenLastCalledWith(
+      expect.objectContaining({ waveformAmplitudeRangeDbfs: -7 })
+    );
+    fireEvent.wheel(rail, { deltaY: 100 });
+    expect(change).toHaveBeenLastCalledWith(
+      expect.objectContaining({ waveformAmplitudeRangeDbfs: -5 })
+    );
+    fireEvent.doubleClick(rail);
+    expect(change).toHaveBeenLastCalledWith(
+      expect.objectContaining({ waveformAmplitudeRangeDbfs: 0 })
+    );
+    expect(onHistoryWheel).toHaveBeenCalledTimes(1);
+  });
+
   it("uses stereo labels for idle placeholder lanes", () => {
     renderPanel();
 
@@ -648,7 +676,7 @@ describe("WaveformPanel", () => {
       const { container } = renderPanel({
         channelCount: 12,
         peakLabelContext: { resolvedLayout: "7.1.4" },
-        panelControls: { waveformOrientation },
+        panelControls: { waveformOrientation, waveformAmplitudeRangeDbfs: -6 },
       });
       const visible = () =>
         container.querySelectorAll("[data-waveform-channel-label]:not([aria-hidden])");
@@ -679,9 +707,11 @@ describe("WaveformPanel", () => {
         expect(screen.queryByRole("tooltip")).toBeNull();
       }
 
-      span = 420;
+      expect(container.querySelector("[data-waveform-boundary]")).toBeNull();
+      span = 1200;
       act(() => resizeLanes());
       expect(visible()).toHaveLength(12);
+      expect(container.querySelectorAll("[data-waveform-boundary]")).toHaveLength(12);
       expect([...visible()].map((label) => label.textContent)).toContain("LFE");
       expect(container.querySelectorAll("[data-waveform-lane] canvas")).toHaveLength(12);
     }

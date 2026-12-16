@@ -1,5 +1,14 @@
 const LABEL_GAP = 3;
 
+// An edge annotation must leave the centred channel name readable in every lane.
+export function fitsChannelBoundary({ boundary, metrics, thickness, widthLimit, vertical }) {
+  if (!boundary || (!vertical && boundary.width > widthLimit)) return false;
+  return metrics.every(({ width, height }) => {
+    const free = (thickness - (vertical ? width : height)) / 2;
+    return free >= (vertical ? boundary.width : boundary.height) + LABEL_GAP;
+  });
+}
+
 export function minimumChannelLabels(count) {
   return count <= 2 ? count : Math.max(3, Math.ceil(count / 2));
 }

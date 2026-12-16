@@ -360,6 +360,7 @@ describe("planPublicPanelControlPatch", () => {
     const result = planPublicPanelControlPatch("waveform", DEFAULT_PANEL_CONTROLS, {
       frequencyColor: true,
       frequencyBandsHz: { lowMid: 300, midHigh: 3000 },
+      amplitudeRangeDbfs: -6,
       centroid: true,
     });
 
@@ -370,6 +371,7 @@ describe("planPublicPanelControlPatch", () => {
         "controls.frequencyColor",
         "controls.frequencyBandsHz.lowMid",
         "controls.frequencyBandsHz.midHigh",
+        "controls.amplitudeRangeDbfs",
         "controls.centroid",
       ],
     });
@@ -377,9 +379,22 @@ describe("planPublicPanelControlPatch", () => {
       waveformFrequencyColor: true,
       waveformLowMidSplitHz: 300,
       waveformMidHighSplitHz: 3000,
+      waveformAmplitudeRangeDbfs: -6,
       waveformCentroid: true,
     });
   });
+
+  it.each([-49, 1, -1.5, "0"])(
+    "rejects invalid amplitude range %s atomically",
+    (amplitudeRangeDbfs) => {
+      const plan = planPublicPanelControlPatch("waveform", DEFAULT_PANEL_CONTROLS, {
+        centroid: true,
+        amplitudeRangeDbfs,
+      });
+      expect(plan.issues).toMatchObject([{ path: "$.amplitudeRangeDbfs" }]);
+      expect(plan.changed).toEqual([]);
+    }
+  );
 
   it("rejects invalid Waveform bands and warns for dormant valid bands", () => {
     const invalid = planPublicPanelControlPatch("waveform", DEFAULT_PANEL_CONTROLS, {

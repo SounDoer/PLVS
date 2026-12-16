@@ -32,6 +32,17 @@ it("keeps classic peaks, one-sided extrema and history styling independent of ce
   expect([...data]).toEqual([0, 0.375, 0, 0x012345, 0.625, 1, -1, 0x012345]);
 });
 
+it("scales both extrema past the lane edges without scaling the centroid", () => {
+  const data = new Float32Array(8);
+  writeWaveformColumns(data, 0, {
+    ...lane,
+    amplitudeScale: 2,
+    centroid: true,
+    spectralCentroidHz: [24000, 0],
+  });
+  expect([...data]).toEqual([-0.5, 0.25, 0, 0xffffff, 0.75, 1.5, -1, 0xffffff]);
+});
+
 it("extends only the frequency body to zero and resolves the active palette", () => {
   const data = new Float32Array(8);
   const colored = { ...lane, frequencyColor: true, dominantFrequencyHz: [20, 0], tonality: [1, 0] };

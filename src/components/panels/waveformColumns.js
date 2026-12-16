@@ -10,6 +10,7 @@ import { waveformColorScale } from "./waveformColorScale.js";
 // The caller owns the reusable buffer and supplies an offset in floats.
 export function writeWaveformColumns(target, offset, lane) {
   const {
+    amplitudeScale = 1,
     bucketCount,
     firstBucket,
     lastBucket,
@@ -29,8 +30,8 @@ export function writeWaveformColumns(target, offset, lane) {
       continue;
     }
     // Frequency Color fills to zero. Classic preserves a one-sided signal.
-    target[i] = (1 - (scale ? Math.max(0, maxes[j]) : maxes[j])) / 2;
-    target[i + 1] = (1 - (scale ? Math.min(0, mins[j]) : mins[j])) / 2;
+    target[i] = (1 - amplitudeScale * (scale ? Math.max(0, maxes[j]) : maxes[j])) / 2;
+    target[i + 1] = (1 - amplitudeScale * (scale ? Math.min(0, mins[j]) : mins[j])) / 2;
     target[i + 2] = lane.centroid ? (centroidYFraction(lane.spectralCentroidHz?.[j]) ?? -1) : -1;
     if (scale)
       waveformFrequencyRgbInto(scale, lane.dominantFrequencyHz?.[j], lane.tonality?.[j], rgb);

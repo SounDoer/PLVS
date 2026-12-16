@@ -28,7 +28,11 @@ import {
   useCanvasSizeObserver,
 } from "../../hooks/useCanvasBackingStore.js";
 import { canvasCssScale } from "../../lib/canvasCssScale.js";
-import { fitChannelLabelRail, measureChannelLabels } from "../../lib/channelLabelLayout.js";
+import {
+  fitChannelLabelRail,
+  fitsChannelBoundary,
+  measureChannelLabels,
+} from "../../lib/channelLabelLayout.js";
 import { ChannelLabel, ChannelLabelProbes } from "./ChannelLabel.jsx";
 import { rowAt } from "../../lib/historyRow.js";
 import { useCtrlHoverState } from "../../hooks/useCtrlHoverState";
@@ -96,6 +100,7 @@ export function drawWaveformCanvas(
   canvas,
   {
     orientation = "right-to-left",
+    amplitudeScale = 1,
     mins,
     maxes,
     bucketCount,
@@ -146,6 +151,7 @@ export function drawWaveformCanvas(
 
   // No line is drawn at zero; the trace is still measured from it.
   const cy = H / 2;
+  const amplitudePixels = cy * amplitudeScale;
 
   if (firstBucket < 0 || !bucketCount || !mins?.length || !maxes?.length) return;
 
@@ -186,10 +192,10 @@ export function drawWaveformCanvas(
       const x = xFor(j);
       // The last bucket extends one column to the edge; one before a gap stops at its own column.
       const nextX = next !== j ? xFor(next) : following === j ? x + 1 : x;
-      const yMax = cy - Math.max(0, maxes[j]) * cy;
-      const yMin = cy - Math.min(0, mins[j]) * cy;
-      const nextYMax = cy - Math.max(0, maxes[next]) * cy;
-      const nextYMin = cy - Math.min(0, mins[next]) * cy;
+      const yMax = cy - Math.max(0, maxes[j]) * amplitudePixels;
+      const yMin = cy - Math.min(0, mins[j]) * amplitudePixels;
+      const nextYMax = cy - Math.max(0, maxes[next]) * amplitudePixels;
+      const nextYMin = cy - Math.min(0, mins[next]) * amplitudePixels;
       const fillLeft = x - 0.5;
       const fillRight = nextX + 0.5;
       ctx.beginPath();
@@ -216,13 +222,13 @@ export function drawWaveformCanvas(
       while (last < lastBucket && !isGap(last + 1)) last++;
       for (let j = first; j <= last; j++) {
         const x = xFor(j);
-        const y = cy - maxes[j] * cy;
+        const y = cy - maxes[j] * amplitudePixels;
         if (j === first) moveTo(x, y);
         else lineTo(x, y);
       }
       for (let j = last; j >= first; j--) {
         const x = xFor(j);
-        const y = cy - mins[j] * cy;
+        const y = cy - mins[j] * amplitudePixels;
         lineTo(x, y);
       }
       ctx.closePath();
@@ -266,7 +272,7 @@ export function WaveformPanel({ showAxes: axesOverride, className } = {}) {
   const themeColors = useResolvedTheme(selectWaveformCanvasColors);
   const frameData = useFrameData();
   const historyData = useHistoryData();
-  const { panelVisible, panelControls } = usePanelInstanceData();
+  const { panelVisible, panelControls, onPanelControlsChange } = usePanelInstanceData();
   const waveformControls = useMemo(() => normalizePanelControls(panelControls), [panelControls]);
   const panelData = useMemo(() => ({ ...historyData, ...frameData }), [frameData, historyData]);
   if (panelVisible === false) {
@@ -289,6 +295,7 @@ export function WaveformPanel({ showAxes: axesOverride, className } = {}) {
       className={className}
       audioData={panelData}
       controls={waveformControls}
+      onPanelControlsChange={onPanelControlsChange}
       themeColors={themeColors}
     />
   );
@@ -297,12 +304,24 @@ export function WaveformPanel({ showAxes: axesOverride, className } = {}) {
 function WaveformPanelContent({
   audioData,
   controls,
+  onPanelControlsChange,
   themeColors,
   showAxes,
   fitContainer,
   className,
 }) {
   const orientation = controls.waveformOrientation;
+  const rangeDbfs = controls.waveformAmplitudeRangeDbfs;
+  const amplitudeScale = 10 ** (-rangeDbfs / 20);
+  const setAmplitudeRange = (next) => {
+    if (next === rangeDbfs || !onPanelControlsChange) return;
+    const updated = normalizePanelControls({ ...controls, waveformAmplitudeRangeDbfs: next });
+    if (updated.waveformAmplitudeRangeDbfs !== rangeDbfs) onPanelControlsChange(updated);
+  };
+  const zoomAmplitude = (event) => {
+    event.preventDefault();
+    if (event.deltaY) setAmplitudeRange(rangeDbfs + Math.sign(event.deltaY));
+  };
   const geometry = panelOrientation(orientation);
   const vertical = geometry.vertical;
   const {
@@ -355,6 +374,7 @@ function WaveformPanelContent({
   const effectiveChannels = channelCount >= 2 ? channelCount : Math.max(1, channelCount || 2);
   const labels = getPeakMeterChannelLabels(effectiveChannels, peakLabelContext ?? {});
   const labelsKey = JSON.stringify(labels);
+  const [showBoundary, setShowBoundary] = useState(false);
   const lanesRef = useRef(null);
   const labelProbesRef = useRef(null);
   const [visibleLabels, setVisibleLabels] = useState(null);
@@ -376,11 +396,15 @@ function WaveformPanelContent({
       const span = vertical ? bounds.width : bounds.height;
       if (span <= 0) return;
       const { metrics, overhang } = measureChannelLabels(probes);
+      const boundary = rangeDbfs === 0 ? null : metrics.pop();
+      const thickness = span / effectiveChannels;
+      const widthLimit = rail.getBoundingClientRect().width + overhang;
+      setShowBoundary(fitsChannelBoundary({ boundary, metrics, thickness, widthLimit, vertical }));
       const visible = fitChannelLabelRail({
         placement: vertical ? "bottom" : "left",
         span,
-        thickness: span / effectiveChannels,
-        widthLimit: rail.getBoundingClientRect().width + overhang,
+        thickness,
+        widthLimit,
         metrics,
       });
       if (!visible) return;
@@ -397,7 +421,7 @@ function WaveformPanelContent({
     observer.observe(rail);
     for (const probe of probes.querySelectorAll("span")) observer.observe(probe);
     return () => observer.disconnect();
-  }, [showAxes, vertical, labelsKey, effectiveChannels]);
+  }, [showAxes, vertical, labelsKey, effectiveChannels, rangeDbfs]);
   const waveformHistoryWindow = timedWaveform
     ? null
     : getWaveformHistoryWindowBounds(
@@ -525,6 +549,7 @@ function WaveformPanelContent({
     () =>
       Array.from({ length: effectiveChannels }, (_, ch) => ({
         orientation,
+        amplitudeScale,
         mins: mins[ch],
         maxes: maxes[ch],
         bucketCount,
@@ -545,6 +570,7 @@ function WaveformPanelContent({
       })),
     [
       effectiveChannels,
+      amplitudeScale,
       orientation,
       mins,
       maxes,
@@ -600,11 +626,19 @@ function WaveformPanelContent({
         )}
         style={{ marginLeft: vertical && showAxes ? WAVEFORM_CHART_LEFT : undefined }}
       >
-        {showAxes && <ChannelLabelProbes names={labels} probesRef={labelProbesRef} />}
+        {showAxes && (
+          <ChannelLabelProbes
+            names={rangeDbfs === 0 ? labels : [...labels, String(rangeDbfs)]}
+            probesRef={labelProbesRef}
+          />
+        )}
         {lanes.map((lane, ch) => (
           <WaveformLane
             key={ch}
             orientation={orientation}
+            boundary={showBoundary && rangeDbfs !== 0 ? String(rangeDbfs) : null}
+            onAmplitudeWheel={zoomAmplitude}
+            onAmplitudeReset={() => setAmplitudeRange(0)}
             showLabels={showAxes}
             reserveLabelRail={reserveLabelRail}
             labelVisible={visibleLabels?.[ch] !== false}
@@ -711,7 +745,7 @@ function WaveformPanelContent({
             holdHistoryHud(false);
             showHistoryHud(1200);
           }}
-          onWheel={onHistoryWheel}
+          onWheel={(event) => (event.ctrlKey ? zoomAmplitude(event) : onHistoryWheel?.(event))}
           onPointerDown={(e) => {
             if (e.ctrlKey && e.button === 0) setChartDragging(orientation);
             onHistoryPointerDown(e);
@@ -762,6 +796,9 @@ function WaveformPanelContent({
 }
 
 function WaveformLane({
+  boundary,
+  onAmplitudeWheel,
+  onAmplitudeReset,
   orientation,
   showLabels,
   reserveLabelRail,
@@ -782,15 +819,25 @@ function WaveformLane({
       {showLabels && (
         <div
           data-waveform-label-rail
+          onWheel={onAmplitudeWheel}
+          onDoubleClick={onAmplitudeReset}
           className={cn(
             vertical ? "h-[var(--ui-chart-x-axis-row-h)]" : W_LOUDNESS_Y_AXIS,
             "flex min-w-0 shrink-0 items-center",
             !vertical && "max-w-[calc(100%-var(--ui-chart-axis-gap)-1px)]",
             // Keep the rail measurable so it can return after resizing.
-            !reserveLabelRail && "invisible absolute",
+            reserveLabelRail ? "relative" : "invisible absolute",
             !reserveLabelRail && vertical && "inset-x-0 bottom-0"
           )}
         >
+          {boundary && labelVisible && (
+            <ChannelLabel
+              data-waveform-boundary
+              text={boundary}
+              rail={!vertical}
+              className={vertical ? "absolute right-0 w-auto" : "absolute top-0"}
+            />
+          )}
           {labelVisible && (
             <ChannelLabel
               data-waveform-channel-label
@@ -807,6 +854,7 @@ function WaveformLane({
 }
 
 function LaneCanvas({
+  amplitudeScale,
   orientation,
   mins,
   maxes,
@@ -868,6 +916,7 @@ function LaneCanvas({
 
   useLayoutEffect(() => {
     drawParamsRef.current = {
+      amplitudeScale,
       timePixels,
       orientation,
       mins,
@@ -897,6 +946,7 @@ function LaneCanvas({
   }, [
     frames,
     paint,
+    amplitudeScale,
     timePixels,
     mins,
     maxes,

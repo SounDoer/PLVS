@@ -257,6 +257,32 @@ describe("PanelSettingsContent time link toggle", () => {
 });
 
 describe("PanelSettingsContent time range row", () => {
+  it.each(["right-to-left", "top-to-bottom"])(
+    "keeps amplitude before time in %s and resets it independently",
+    (waveformOrientation) => {
+      const change = vi.fn();
+      const controls = {
+        ...DEFAULT_PANEL_CONTROLS,
+        waveformOrientation,
+        waveformAmplitudeRangeDbfs: -12,
+      };
+      renderWithHistory(
+        <PanelSettingsContent
+          activeTab="waveform"
+          panelControls={controls}
+          onPanelControlsChange={change}
+        />
+      );
+      expect(
+        screen
+          .getByText("Amplitude Range")
+          .compareDocumentPosition(screen.getByText("Time Range")) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+      fireEvent.click(screen.getByLabelText("reset waveform amplitude range"));
+      expect(change).toHaveBeenCalledWith({ ...controls, waveformAmplitudeRangeDbfs: 0 });
+    }
+  );
   it.each([["loudness"], ["waveform"], ["spectrogram"]])(
     "offers the row on the %s panel, which has a time axis",
     (activeTab) => {
@@ -1298,6 +1324,9 @@ describe("PanelSettingsContent", () => {
         onPanelControlsChange={vi.fn()}
       />
     );
+    expect(container.textContent.indexOf("Level Range")).toBeLessThan(
+      container.textContent.indexOf("Frequency Range")
+    );
     expect(
       /** @type {HTMLInputElement} */ (
         screen.getByLabelText("stereo map mono loss level range min")
@@ -1320,6 +1349,9 @@ describe("PanelSettingsContent", () => {
         }}
         onPanelControlsChange={vi.fn()}
       />
+    );
+    expect(container.textContent.indexOf("Level Range")).toBeLessThan(
+      container.textContent.indexOf("Frequency Range")
     );
     expect(
       /** @type {HTMLInputElement} */ (
@@ -1756,7 +1788,7 @@ describe("PanelSettingsContent", () => {
     expect(
       smoothing.compareDocumentPosition(xRange) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
-    expect(xRange.compareDocumentPosition(yRange) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(yRange.compareDocumentPosition(xRange) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const speedSlider = screen.getByLabelText("spectrum speed");
     const tiltSlider = screen.getByLabelText("spectrum tilt");
     expect(speedSlider).toBeTruthy();

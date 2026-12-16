@@ -39,8 +39,9 @@ it.each([
   };
   drawWaveformCanvas(canvas, {
     orientation,
-    mins: [-0.5, -0.5],
-    maxes: [0.5, 0.5],
+    amplitudeScale: 2,
+    mins: [-0.25, -0.25],
+    maxes: [0.25, 0.25],
     bucketCount: 2,
     firstBucket: 0,
     lastBucket: 1,
