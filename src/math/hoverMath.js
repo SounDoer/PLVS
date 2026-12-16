@@ -3,7 +3,7 @@ import { loudnessFromTopFrac, rangedFreqToXFrac } from "../config/scales";
 import { LOUDNESS_HISTORY_LAYER_OPTIONS } from "../lib/panelControls.js";
 import { hzFromFrac } from "./spectrogramMath.js";
 import { inWindowRange, spectrogramTimeWindow } from "./spectrogramTimeline.js";
-import { STEREO_MAP_MODES } from "./stereoMapMath.js";
+import { STEREO_MAP_MODES, projectStereoHold } from "./stereoMapMath.js";
 import { chartTimestampMs, nearestTimestampIndex } from "../lib/snapshotResolve.js";
 import { rowAt } from "../lib/historyRow.js";
 import { fileHistoryTimeAtFractionMs } from "./historyMath.js";
@@ -479,21 +479,22 @@ export function spectrumHoverSegment(x, bands, min, max) {
   const segment = hoverSegment(x, bands, min, max);
   const { a, b } = segment;
   if (a === b) return segment;
-  const left = rangedFreqToXFrac(bands[a].fCenter, min, max);
-  const right = rangedFreqToXFrac(bands[b].fCenter, min, max);
+  const lo = bands[a]?.fCenter ?? bands[a];
+  const hi = bands[b]?.fCenter ?? bands[b];
+  const left = rangedFreqToXFrac(lo, min, max);
+  const right = rangedFreqToXFrac(hi, min, max);
   // Compare in pointer space before dividing by a narrow segment. Allow
   // screen-coordinate roundoff far below one SVG coordinate step (1e-5).
   const tolerance = 1e-10;
-  if (bands[a].fCenter >= min && Math.abs(x - left) <= tolerance) {
-    return { a, b: a, index: a, hz: bands[a].fCenter, mix: 0 };
+  if (lo >= min && Math.abs(x - left) <= tolerance) {
+    return { a, b: a, index: a, hz: lo, mix: 0 };
   }
-  if (bands[b].fCenter <= max && Math.abs(x - right) <= tolerance) {
-    return { a: b, b, index: b, hz: bands[b].fCenter, mix: 0 };
+  if (hi <= max && Math.abs(x - right) <= tolerance) {
+    return { a: b, b, index: b, hz: hi, mix: 0 };
   }
   if (right <= left) return segment;
   const mix = Math.max(0, Math.min(1, (x - left) / (right - left)));
-  const clippedEdge =
-    (mix === 0 && bands[a].fCenter < min) || (mix === 1 && bands[b].fCenter > max);
+  const clippedEdge = (mix === 0 && lo < min) || (mix === 1 && hi > max);
   return { ...segment, mix, index: mix < 0.5 ? a : b, clippedEdge };
 }
 
@@ -513,4 +514,18 @@ export function spectrumHoverValue(values, segment, { yMinDb, yMaxDb }) {
   const start = Math.max(yMinDb, Math.min(yMaxDb, u));
   const end = Math.max(yMinDb, Math.min(yMaxDb, v));
   return start + (end - start) * mix;
+}
+
+export function stereoHoldHoverValue(values, segment, range, sign) {
+  const { a, b, mix } = segment;
+  const u = values?.[a],
+    v = values?.[b];
+  if (
+    !Number.isFinite(u) ||
+    !Number.isFinite(v) ||
+    (!segment.clippedEdge && (mix === 0 || mix === 1))
+  )
+    return hoverValue(values, segment);
+  const start = projectStereoHold(u, range, sign);
+  return start + (projectStereoHold(v, range, sign) - start) * mix;
 }

@@ -397,3 +397,8 @@ export function stereoMapYTicks(mode, range, firstLabel, secondLabel, yAxisPx) {
   }
   return buildAdaptiveDbTicks(range.lowerBound, range.upperBound, yAxisPx);
 }
+
+// Each signed Hold lobe is drawn from the baseline to its clipped extremum.
+export function projectStereoHold(raw, range, sign) {
+  return sign * raw > 0 ? Math.max(range.lowerBound, Math.min(range.upperBound, raw)) : 0;
+}

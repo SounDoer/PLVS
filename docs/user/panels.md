@@ -321,7 +321,8 @@ choice only: changing it does not restart analysis or create another history.
 
 ## Stereo Map
 
-Hover follows the curve between visible, finite readings.
+Hover follows the curve between visible, finite readings. Between bands, the Hold readout
+follows the edge of the visible fill.
 
 Stereo image plotted across the frequency spectrum, so you can see where the width lives. Switch
 between **Position**, **Correlation**, **Mono Loss**, and **M/S Ratio**, and use **Max Hold** to compare each band with its recent or cumulative extremes.

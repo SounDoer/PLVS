@@ -358,6 +358,10 @@ describe("useSpectrogramCanvas", () => {
     tree.rerender(<Probe view={row(2, -30)} />);
     act(() => rafCallback());
     expect(tree.container.textContent).toBe("-30.0 dB");
+    // A second frozen request can have the same version, length and time interval.
+    tree.rerender(<Probe view={row(2, -35)} />);
+    act(() => rafCallback());
+    expect(tree.container.textContent).toBe("-35.0 dB");
     tree.rerender(<Probe view={row(3, -45)} />);
     const paint = rafCallback;
     act(() => move(0, 1, { width: 2, height: 2, left: 0, top: 0 }));

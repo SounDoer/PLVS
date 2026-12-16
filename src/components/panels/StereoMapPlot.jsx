@@ -11,7 +11,7 @@ import {
 import { useLayoutEffect, useRef } from "react";
 
 import { rangedFreqToXFrac, rangedHistY } from "../../config/scales";
-import { STEREO_MAP_MODES } from "../../math/stereoMapMath.js";
+import { STEREO_MAP_MODES, projectStereoHold } from "../../math/stereoMapMath.js";
 import { selectStereoMapCanvasColors } from "../../theme/themeCanvasSelectors.js";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
 import { chartTraceWidth, chartGuideWidth } from "../../theme/cssTokens.js";
@@ -87,8 +87,7 @@ function buildHoldRuns(bandCentersHz, values, xMinHz, xMaxHz, range, sign, point
       current = null;
       continue;
     }
-    const clipped =
-      sign * raw > 0 ? Math.max(range.lowerBound, Math.min(range.upperBound, raw)) : 0;
+    const clipped = projectStereoHold(raw, range, sign);
     const entry = {
       x: xFor(bandCentersHz[index], xMinHz, xMaxHz),
       y: yFor(clipped, range),

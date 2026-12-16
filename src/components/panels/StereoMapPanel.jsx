@@ -33,8 +33,8 @@ import { useAxisActivePulse } from "../../hooks/useAxisActivePulse";
 import { useAxisInteraction } from "../../hooks/useAxisInteraction";
 import { useAxisSize } from "../../hooks/useAxisSize";
 import {
-  hoverSegment,
-  hoverValue,
+  spectrumHoverSegment,
+  stereoHoldHoverValue,
   formatSpectrumFreq,
   formatStereoMapValue,
   formatStereoMapHoldValue,
@@ -82,7 +82,7 @@ const Y_VIEWPORT_BY_MODE = {
 };
 
 /**
- * @param {ReturnType<typeof hoverSegment>} segment
+ * @param {ReturnType<typeof spectrumHoverSegment>} segment
  * @param {string} firstLabel
  * @param {string} secondLabel
  */
@@ -104,9 +104,9 @@ function stereoHoldField(
     return { text: prefix + text, color: segmentColor(mode, clipped, range, colors, blend) };
   };
   if (mode === STEREO_MAP_MODES.MONO_LOSS_DB)
-    return maxHoldHudField(choice, [reading(hoverValue(hold, segment))]);
-  const positive = hoverValue(hold?.maximum, segment),
-    negative = hoverValue(hold?.minimum, segment);
+    return maxHoldHudField(choice, [reading(stereoHoldHoverValue(hold, segment, range, -1))]);
+  const positive = stereoHoldHoverValue(hold?.maximum, segment, range, 1),
+    negative = stereoHoldHoverValue(hold?.minimum, segment, range, -1);
   const ms = mode === STEREO_MAP_MODES.MS_RATIO_DB;
   return maxHoldHudField(choice, [
     positive > 0
@@ -356,7 +356,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
     onLeave,
   } = useChartHover((xFrac) => {
     if (!bandCentersHz.length) return null;
-    const segment = hoverSegment(xFrac, bandCentersHz, xMinHz, xMaxHz);
+    const segment = spectrumHoverSegment(xFrac, bandCentersHz, xMinHz, xMaxHz);
     const { a, b, index } = segment;
     const first = points[a],
       second = points[b];

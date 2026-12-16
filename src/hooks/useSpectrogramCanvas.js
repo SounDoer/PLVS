@@ -347,6 +347,7 @@ export function useSpectrogramCanvas({
       // Skip repaint when nothing changed.
       const last = lastPaintRef.current;
       if (
+        cacheRef.current.paintedSnaps === snaps &&
         last.orientation === orientation &&
         last.len === len &&
         last.version === version &&

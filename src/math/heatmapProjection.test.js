@@ -7,6 +7,7 @@ import {
   spectrumHoverValue,
   spectrumHoverSegment,
   hoverValue,
+  stereoHoldHoverValue,
   freqToNote,
   formatSpectrumFreq,
 } from "./hoverMath.js";
@@ -163,4 +164,19 @@ it("keeps an exact high-frequency point after a screen coordinate round trip", (
   const x = (500 + 400 * rangedFreqToXFrac(18000, 20, 20000) - 500) / 400;
   const segment = spectrumHoverSegment(x, grid(17990, 18000, 18010), 20, 20000);
   expect(spectrumHoverValue([2, 8, 3], segment, { yMinDb: -60, yMaxDb: 0 })).toBe(8);
+});
+
+it("interpolates the projected Stereo Map Hold lobes and keeps exact and nonfinite values", () => {
+  const range = { lowerBound: -12, upperBound: 12 };
+  const read = (values, sign, x = 0.5) =>
+    stereoHoldHoverValue(values, spectrumHoverSegment(x, [100, 200], 100, 200), range, sign);
+  expect(read([0, 30], 1)).toBeCloseTo(6);
+  expect(read([0, -30], -1)).toBeCloseTo(-6);
+  expect(read([-6, 30], 1)).toBeCloseTo(6);
+  expect(read([0, 30], 1, 1)).toBe(30);
+  expect(read([null, 30], 1, 0.1)).toBeNull();
+  expect(read([0, -Infinity], -1, 0.9)).toBe(-Infinity);
+  expect(
+    stereoHoldHoverValue([0, 30], spectrumHoverSegment(0.5, [100, 200], 150, 200), range, 1)
+  ).toBeCloseTo(6);
 });
