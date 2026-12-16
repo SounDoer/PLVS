@@ -483,7 +483,9 @@ export function spectrumHoverSegment(x, bands, min, max) {
   const right = rangedFreqToXFrac(bands[b].fCenter, min, max);
   if (right <= left) return segment;
   const mix = Math.max(0, Math.min(1, (x - left) / (right - left)));
-  return { ...segment, mix, index: mix < 0.5 ? a : b };
+  const clippedEdge =
+    (mix === 0 && bands[a].fCenter < min) || (mix === 1 && bands[b].fCenter > max);
+  return { ...segment, mix, index: mix < 0.5 ? a : b, clippedEdge };
 }
 
 // SVG joins projected endpoints. Keep exact samples and wholly hidden spans
@@ -495,10 +497,8 @@ export function spectrumHoverValue(values, segment, { yMinDb, yMaxDb }) {
   if (
     !Number.isFinite(u) ||
     !Number.isFinite(v) ||
-    mix === 0 ||
-    mix === 1 ||
-    Math.max(u, v) <= yMinDb ||
-    Math.min(u, v) >= yMaxDb
+    (!segment.clippedEdge && (mix === 0 || mix === 1)) ||
+    Math.max(u, v) <= yMinDb
   )
     return hoverValue(values, segment);
   const start = Math.max(yMinDb, Math.min(yMaxDb, u));

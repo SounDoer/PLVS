@@ -120,6 +120,8 @@ it("tracks clipped Spectrum segments without raising hidden readings to the floo
   expect(read([-30, -110])).toBeCloseTo(-45);
   expect(read([-110, -30])).toBeCloseTo(-45);
   expect(read([10, -20])).toBeCloseTo(-10);
+  expect(read([2, 8])).toBe(0);
+  expect(read([2, 8], 1)).toBe(8);
   expect(read([-100, -70])).toBeLessThan(-60);
   expect(read([-20, -30])).toBeCloseTo(-25);
   expect(read(undefined)).toBeUndefined();
@@ -128,6 +130,12 @@ it("tracks clipped Spectrum segments without raising hidden readings to the floo
 
 it("follows horizontal clipping at either end of a zoomed Spectrum", () => {
   const range = { yMinDb: -60, yMaxDb: 0 };
+  expect(spectrumHoverValue([2, 8], spectrumHoverSegment(0, grid(100, 200), 150, 200), range)).toBe(
+    0
+  );
+  expect(
+    spectrumHoverValue([-30, -110], spectrumHoverSegment(1, grid(100, 200), 100, 175), range)
+  ).toBe(-60);
   for (const [min, max] of [
     [150, 200],
     [100, 175],

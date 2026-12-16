@@ -237,7 +237,8 @@ At 88.2 and 96 kHz the analyzer doubles its FFT lengths. At 176.4 and 192 kHz it
 This keeps bass separation and response time close to those at 44.1 and 48 kHz respectively.
 Brief changes can now appear slower at high rates, including moving stereo positions and
 Waveform frequency colors. Hover follows the visible line between measured frequencies, including where it meets the
-display limits. A segment entirely below the display floor has no reading.
+display limits. At an exact sample above the ceiling, Hover retains its measured value.
+A segment entirely below the display floor has no reading.
 
 View the spectrum **Combined**,
 as **L / R**, or as **M / S**; set **Max Hold** to **Off**, **Decay** or **Hold**; adjust tilt, octave
