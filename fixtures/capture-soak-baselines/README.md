@@ -38,6 +38,20 @@ GitHub step summary. A larger historical spread produces an advisory warning, ne
 threshold or an automatic baseline update. A mismatch is an explicit comparison gap. Failed or
 interrupted evidence is never promoted. The regular capture verdict remains authoritative.
 
+## Unified Live delivery
+
+The [2026-12-16 run](https://github.com/SounDoer/PLVS/actions/runs/49653856056) on
+`dd99126abbff2518cca164c6d15b68b14b3f4a1e` adds the fourth reference per platform.
+The folder uses the Asia/Shanghai test date. The manifest keeps the original UTC timestamps.
+All three rigs passed smoke and captured 14,400 seconds with 1,440 samples and zero dropped
+chunks each. The signal, measurement contract and rig revisions are unchanged.
+
+| Platform | Settled integrated loudness spread (LU) | Initial RSS (MB) | Final RSS (MB) |
+| -------- | --------------------------------------: | ---------------: | -------------: |
+| Linux    |                            0.0001910882 |             48.6 |           49.2 |
+| macOS    |                            0.0000004999 |             17.2 |           14.5 |
+| Windows  |                            0.0005347967 |             17.3 |           18.0 |
+
 ## Updating references
 
 Only promote a recording after review, through an ordinary repository change:

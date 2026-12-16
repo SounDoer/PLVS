@@ -20,6 +20,24 @@ The two macOS recordings ended at 4,073 and 4,171 MiB of renderer RSS and peaked
 5,412 MiB, respectively. Some drops coincided with increased memory compression during the repeat
 run. Preserve the observed variation when comparing future results from this environment.
 
+## Unified Live delivery
+
+The [2026-12-16 run](https://github.com/SounDoer/PLVS/actions/runs/49598929619) on
+`dd99126abbff2518cca164c6d15b68b14b3f4a1e` is the first reviewed reference after Linux
+stopped batching five reads. Each platform recorded 7,201 samples with zero UI frame or
+audio chunk drops. Dates use the local test day in Asia/Shanghai.
+
+| Platform   | Native sends/s | Renderer at 1 h (MiB) | Renderer at 4 h (MiB) | Peak (MiB) |
+| ---------- | -------------: | --------------------: | --------------------: | ---------: |
+| Linux Xvfb |          44.97 |                 1,237 |                 4,404 |      4,425 |
+| macOS      |          50.00 |                 2,742 |                 4,132 |      4,599 |
+| Windows    |          49.27 |                   975 |                 2,788 |      2,789 |
+
+The two earlier Linux recordings used 10 sends/s. Keep them in `historical/` for investigation.
+The comparator reads only top-level recordings, so the Linux comparison now has one reference.
+The earlier macOS and Windows recordings remain comparable. Four hours fills the history
+window. These recordings do not establish memory behavior after eviction begins.
+
 ## Promote a reviewed reference
 
 1. Download the platform artifact from a successful Desktop Soak run. Confirm its source commit,
