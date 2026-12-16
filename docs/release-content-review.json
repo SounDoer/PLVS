@@ -1,45 +1,41 @@
 {
   "schemaVersion": 1,
-  "version": "0.28.2",
-  "baselineTag": "v0.28.1",
-  "baselineRevision": "3817eb1870cf7a3317e7f4557fd63eb8437ef248",
-  "candidateRevision": "3787fe04912a8fc5f4cf02f2c4f82f4d52ccf703",
-  "contentSha256": "31508a2745474b23ebda3916322e1df0b35a3ed70170d1be1a7109c23a3095c2",
-  "websiteSourceSha": "46672171962b9c7d88a9dfd59ecd67de5c4c799c",
+  "version": "0.29.0",
+  "baselineTag": "v0.28.2",
+  "baselineRevision": "ab03e16dd81668a7397e1b579980902ad9a55789",
+  "candidateRevision": "36b5cfdfb6cb04bda5bb84eb917e615c1b956b65",
+  "contentSha256": "107aac972005120f2ae7bd8d322498ade224601127b94045ea58929c2729933c",
+  "websiteSourceSha": "5051902378e5f41ffb8248ea471fd03fb924dd3b",
   "reviews": {
     "userGuide": {
       "status": "updated",
-      "rationale": "The Guide covers the released axis, channel-name and TP Max behavior. Its Hardware Display section continues to describe an experimental feature for preview builds.",
+      "rationale": "The stable guide covers the new meter settings, history behavior and Preset compatibility. It only offers settings available to stable users.",
       "evidence": [
-        "Reviewed the exact 0.28.1 baseline 3817eb18 through product candidate 3787fe04, including docs/user/panels.md, workspace.md and system-settings.md.",
-        "Compared the Windows settled TP Max result and the narrow Waveform and tall Spectrogram captures with the implementation. The patch restores the TP Max glyph row, preserves 6.3k and 8k in the 5–20 kHz example, and shows L… with the full name available on hover.",
-        "Reviewed the Hardware Display Config label fitting and 24-tick cap against the existing wire fixture. The stable identity keeps Hardware Display gated off."
+        "Compared docs/user/panels.md, workspace.md, signal-source.md and file-mode.md with FrameIntake, meter_pipeline, file_timeline, system_power and visible panel scheduling changes since v0.28.2.",
+        "Checked docs/user/cli.md and system-settings.md for Max Hold migration, separate resets and format 2. Verified the native device_link availability flag and Settings and Tray guards. The 39-page build contains no Hardware Display setting or section."
       ]
     },
     "readme": {
       "status": "unchanged",
-      "rationale": "The patch retains every panel, source mode and platform described by the README. Its hero already reads the image tracked in PLVS-Website main.",
+      "rationale": "The nine panels, Live and File sources, Snapshot, Dock, platform packages and local audio processing still match the highlights. The existing image link follows the updated website asset.",
       "evidence": [
-        "Compared the README highlights and download guidance with the three desktop fixes in CHANGELOG 0.28.2 and scripts/release-assets.mjs.",
-        "The linked landing-hero.webp was refreshed by PLVS-Website 4667217; the README URL and alt text still describe the same 7.1.4 scene."
+        "Compared README.md highlights and download links with CHANGELOG 0.29.0, scripts/release-assets.mjs and the new 7.1.4 landing-hero.webp at 5051902."
       ]
     },
     "website": {
       "status": "updated",
-      "rationale": "The homepage copy and downloads presentation still describe the release. Updated product imagery and the Guide built from the product tag bring the site in sync with the patch.",
+      "rationale": "The refreshed images and guide reflect the new charts. The existing homepage copy still describes the shipping features. Preset format 2 listings require 0.29.0.",
       "evidence": [
-        "Compared PLVS-Website bbe6392..4667217 and confirmed that the tracked differences are homepage image files, responsive variants and render provenance.",
-        "The website check passed 55 tests and built 38 HTML pages with the 0.28.2 inputs. Reviewed the homepage and passed the Dock responsive checks at 1440, 820 and 390 px.",
-        "Privacy review covers product baseline 3817eb18 through candidate 3787fe04 and the website asset diff. Desktop changes are label layout, local display Config, tests, version metadata, documentation and removal of scheduled maintainer diagnostics. No collection, consent, upload, recipient, retention, storage or deletion behavior changed. Hardware Display Config stays on the local serial link in dev and preview. Policy text, effective date and fingerprint are unchanged."
+        "Built PLVS-Website 5051902 with 36b5cfdf inputs. Both test suites passed (68 tests). Checked the 30 Catalogue entries, package links and responsive layout.",
+        "Privacy review from ab03e16dd81668a7397e1b579980902ad9a55789 to 36b5cfdfb6cb04bda5bb84eb917e615c1b956b65 compared the live f8b8da4e policy and site 27342920 with the candidate. The site diff contains only assets and provenance. Existing release-events.js opt-outs and credential-free requests remain covered by the December 10 revision 2 policy. Local meter history, Preset conversion and device link delivery introduce no new remote collection, consent, recipients, storage, retention or deletion rules. The optional update clarification retains the date and revision. See docs/privacy-review.json."
       ]
     },
     "screenshots": {
       "status": "updated",
-      "rationale": "Regenerated the rendered homepage and linked README images to reflect the current panel padding and label behavior.",
+      "rationale": "Changed fills, channel labels, line weights and the Polar Level outline warranted new images.",
       "evidence": [
-        "Rendered and compared all eight scenes with the maintained homepage recipe and committed audio-analysis fixtures. Reviewed the hero, both Dock strips, History, Frequency full and detail, Multichannel and Rules Editor before refreshing production assets.",
-        "The clean product render at 3b53ae60 matched the eight reviewed PNGs byte for byte. The subsequent 3787fe04 change is restricted to experimental Hardware Display Config and its unit test, outside the homepage renderer.",
-        "The owned PNGs and their full-size WebP exports were decoded and compared by the publication script. Reviewed the assembled website at 1440, 820 and 390 px and checked both Dock strips scroll on mobile."
+        "Compared the eight 65a94949 recipe renders with published originals including the hero, both Docks, history, frequency pair, multichannel and rules editor. The subsequent product change is limited to policy text and its review.",
+        "Inspected the built homepage at 1440, 820 and 390 px. All images decoded, no viewport overflow occurred and both mobile Dock strips passed the scrolling check. Catalogue previews remain as published."
       ]
     }
   }
