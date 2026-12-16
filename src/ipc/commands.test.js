@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { FRAME_WIRE_VERSION } from "./frameWire.js";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 
@@ -324,7 +325,7 @@ describe("audio engine command seam", () => {
     // behind it. The bridge has to hand `onFrame` the same object shape either way.
     const envelope = new TextEncoder().encode(
       JSON.stringify({
-        wireVersion: 1,
+        wireVersion: FRAME_WIRE_VERSION,
         seq: 11,
         spectrumResultsByKey: { k: { smoothDb: { $bin: 0, dtype: "f64", len: 2 } } },
       })

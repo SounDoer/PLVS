@@ -15,6 +15,11 @@
 //! element size divides. Every descriptor is written on every frame, deliberately -- frames are
 //! dropped when the webview falls behind, so a format announced once would take the session with it.
 //!
+//! Version 2: a `$bin` may appear more than once. Every descriptor naming it carries the same dtype
+//! and length and decodes to a view over the same bytes. [`FrameWire::push_or_reuse`] uses this for a
+//! row that is bit-for-bit the one an earlier section already holds, such as a live visual history
+//! tick, whose Spectrum and Stereo Map rows are clones of the frame's live rows.
+//!
 //! Counterpart: `src/ipc/frameWire.js`. The two are pinned to one another by a golden fixture, in
 //! `tests::golden_message_matches_the_bytes_the_frontend_test_decodes` here and by the same bytes
 //! in `src/ipc/frameWire.test.js`.
@@ -22,7 +27,7 @@
 use serde::Serialize;
 
 /// Bumped only if the layout above changes. Present so a mismatch fails loudly, not subtly.
-pub const FRAME_WIRE_VERSION: u32 = 1;
+pub const FRAME_WIRE_VERSION: u32 = 2;
 
 /// The section area starts here so every element size below divides its offset.
 const SECTION_AREA_ALIGNMENT: usize = 8;
@@ -80,6 +85,30 @@ impl WireSection<'_> {
     }
   }
 
+  /// Same dtype, same length and the same bit patterns. `-0.0` and `0.0` differ here, and a NaN
+  /// matches only an identical NaN, so a reused section decodes to exactly the values pushed.
+  fn same_bits(&self, other: &WireSection<'_>) -> bool {
+    match (self, other) {
+      (WireSection::U8(a), WireSection::U8(b)) => a == b,
+      (WireSection::I16(a), WireSection::I16(b)) => a == b,
+      (WireSection::F32(a), WireSection::F32(b)) => {
+        a.len() == b.len()
+          && a
+            .iter()
+            .zip(b.iter())
+            .all(|(x, y)| x.to_bits() == y.to_bits())
+      }
+      (WireSection::F64(a), WireSection::F64(b)) => {
+        a.len() == b.len()
+          && a
+            .iter()
+            .zip(b.iter())
+            .all(|(x, y)| x.to_bits() == y.to_bits())
+      }
+      _ => false,
+    }
+  }
+
   fn write_into(&self, out: &mut Vec<u8>) {
     match self {
       Self::U8(values) => out.extend_from_slice(values),
@@ -126,6 +155,20 @@ impl<'a> FrameWire<'a> {
     };
     self.sections.push(section);
     reference
+  }
+
+  /// Like [`Self::push`], but returns `earlier` itself when the section it names holds exactly the
+  /// bits of `section`, so the bytes cross once. Equality is checked, never assumed: a caller may
+  /// offer any earlier descriptor, and a row that differs in a single bit gets its own section.
+  pub fn push_or_reuse(&mut self, section: WireSection<'a>, earlier: Option<BinRef>) -> BinRef {
+    if let Some(earlier) = earlier {
+      if let Some(existing) = self.sections.get(earlier.bin as usize) {
+        if existing.same_bits(&section) {
+          return earlier;
+        }
+      }
+    }
+    self.push(section)
   }
 
   /// Lays the message out around an envelope whose descriptors came from [`Self::push`].
@@ -258,6 +301,73 @@ mod tests {
     );
   }
 
+  #[test]
+  fn an_identical_row_reuses_the_earlier_section() {
+    let live = [0.25f32, -0.5];
+    let history = live;
+    let mut wire = FrameWire::new();
+    let live_ref = wire.push(WireSection::F32(&live));
+    let history_ref = wire.push_or_reuse(WireSection::F32(&history), Some(live_ref));
+
+    assert_eq!(history_ref, live_ref);
+    let message = wire.encode(&envelope_with(&[live_ref, history_ref]));
+    let start = align_up(
+      4 + envelope_with(&[live_ref, history_ref]).len(),
+      SECTION_AREA_ALIGNMENT,
+    );
+    assert_eq!(message.len(), start + live.len() * 4);
+  }
+
+  #[test]
+  fn a_row_differing_in_one_bit_gets_its_own_section() {
+    let live = [0.0f32, 1.0];
+    let signed_zero = [-0.0f32, 1.0];
+    let longer = [0.0f32, 1.0, 2.0];
+    let nan = [f32::NAN, 1.0];
+    let other_nan = [f32::from_bits(f32::NAN.to_bits() ^ 1), 1.0];
+    let mut wire = FrameWire::new();
+    let live_ref = wire.push(WireSection::F32(&live));
+
+    assert_eq!(
+      wire
+        .push_or_reuse(WireSection::F32(&signed_zero), Some(live_ref))
+        .bin,
+      1
+    );
+    assert_eq!(
+      wire
+        .push_or_reuse(WireSection::F32(&longer), Some(live_ref))
+        .bin,
+      2
+    );
+    let nan_ref = wire.push(WireSection::F32(&nan));
+    assert_eq!(
+      wire
+        .push_or_reuse(WireSection::F32(&other_nan), Some(nan_ref))
+        .bin,
+      4
+    );
+    assert_eq!(
+      wire.push_or_reuse(WireSection::F32(&nan), Some(nan_ref)),
+      nan_ref
+    );
+  }
+
+  #[test]
+  fn a_reuse_never_crosses_dtypes() {
+    let bytes = [0u8, 0, 0, 0];
+    let floats = [0.0f32];
+    let mut wire = FrameWire::new();
+    let bytes_ref = wire.push(WireSection::U8(&bytes));
+
+    assert_eq!(
+      wire
+        .push_or_reuse(WireSection::F32(&floats), Some(bytes_ref))
+        .bin,
+      1
+    );
+  }
+
   /// Pins the exact bytes `src/ipc/frameWire.test.js` decodes. The two sides share no code, so this
   /// fixture is the only thing keeping them from drifting apart; change it in both places or not at
   /// all.
@@ -284,7 +394,7 @@ mod tests {
       100, 116, 121, 112, 101, 34, 58, 34, 105, 49, 54, 34, 44, 34, 108, 101, 110, 34, 58, 50, 125,
       44, 34, 115, 109, 111, 111, 116, 104, 68, 98, 34, 58, 123, 34, 36, 98, 105, 110, 34, 58, 48,
       44, 34, 100, 116, 121, 112, 101, 34, 58, 34, 102, 51, 50, 34, 44, 34, 108, 101, 110, 34, 58,
-      51, 125, 125, 125, 44, 34, 119, 105, 114, 101, 86, 101, 114, 115, 105, 111, 110, 34, 58, 49,
+      51, 125, 125, 125, 44, 34, 119, 105, 114, 101, 86, 101, 114, 115, 105, 111, 110, 34, 58, 50,
       125, 0, 0, 0, 0, 0, 0, 0, 0, 128, 62, 0, 0, 0, 191, 0, 0, 96, 63, 255, 255, 2, 0,
     ];
 

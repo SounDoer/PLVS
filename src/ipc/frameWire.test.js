@@ -129,6 +129,48 @@ describe("decodeFrameWire", () => {
     expect(Array.from(frame.b)).toEqual([1.5, 2.5]);
   });
 
+  it("gives every descriptor naming one section its own view over the same bytes", () => {
+    const row = Float32Array.from([0.25, -0.5]);
+    const after = Int16Array.from([3]);
+    const buffer = encode(
+      {
+        wireVersion: FRAME_WIRE_VERSION,
+        live: binRef(0, "f32", 2),
+        visualHistTick: { history: binRef(0, "f32", 2) },
+        after: binRef(1, "i16", 1),
+      },
+      [row, after]
+    );
+
+    /** @type {{live: Float32Array, after: Int16Array, visualHistTick: {history: Float32Array}}} */
+    const frame = decodeFrameWire(buffer);
+
+    expect(Array.from(frame.live)).toEqual([0.25, -0.5]);
+    expect(Array.from(frame.visualHistTick.history)).toEqual([0.25, -0.5]);
+    expect(frame.visualHistTick.history).not.toBe(frame.live);
+    expect(frame.visualHistTick.history.byteOffset).toBe(frame.live.byteOffset);
+    // The repeat did not consume a section: the next row still lands where it should.
+    expect(Array.from(frame.after)).toEqual([3]);
+  });
+
+  it("rejects one section described with two different shapes", () => {
+    const buffer = encode(
+      { wireVersion: FRAME_WIRE_VERSION, a: binRef(0, "f32", 2), b: binRef(0, "f32", 1) },
+      [Float32Array.from([0.25, 0.5])]
+    );
+
+    expect(() => decodeFrameWire(buffer)).toThrow(/two different ways/);
+  });
+
+  it("still rejects a gap in the section numbering", () => {
+    const buffer = encode(
+      { wireVersion: FRAME_WIRE_VERSION, a: binRef(0, "f32", 1), b: binRef(2, "f32", 1) },
+      [Float32Array.from([0.25]), Float32Array.from([0.5])]
+    );
+
+    expect(() => decodeFrameWire(buffer)).toThrow(/section 1 is missing/);
+  });
+
   it("rejects a version it was not built to read", () => {
     const buffer = encode({ wireVersion: FRAME_WIRE_VERSION + 1 }, []);
 
@@ -169,7 +211,7 @@ describe("the Rust encoder's golden message", () => {
     112, 101, 34, 58, 34, 105, 49, 54, 34, 44, 34, 108, 101, 110, 34, 58, 50, 125, 44, 34, 115, 109,
     111, 111, 116, 104, 68, 98, 34, 58, 123, 34, 36, 98, 105, 110, 34, 58, 48, 44, 34, 100, 116,
     121, 112, 101, 34, 58, 34, 102, 51, 50, 34, 44, 34, 108, 101, 110, 34, 58, 51, 125, 125, 125,
-    44, 34, 119, 105, 114, 101, 86, 101, 114, 115, 105, 111, 110, 34, 58, 49, 125, 0, 0, 0, 0, 0, 0,
+    44, 34, 119, 105, 114, 101, 86, 101, 114, 115, 105, 111, 110, 34, 58, 50, 125, 0, 0, 0, 0, 0, 0,
     0, 0, 128, 62, 0, 0, 0, 191, 0, 0, 96, 63, 255, 255, 2, 0,
   ]);
 

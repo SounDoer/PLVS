@@ -8,6 +8,9 @@
 //! Spectrum's dB are narrowed from the DSP's `f64` at the payload boundary, which
 //! [`crate::ipc::types::SpectrumFrameResult`] explains and a pairing test pins.
 //!
+//! A live visual history tick repeats the frame's live Spectrum and Stereo Map rows; those reuse
+//! the live sections instead of crossing twice (wire version 2, see `super::wire`).
+//!
 //! The mirror below has to name every field [`AudioFramePayload`] serializes. A field added there
 //! and forgotten here would silently stop reaching the UI, so
 //! `tests::the_envelope_names_every_field_the_payload_serializes` compares the two key sets.
@@ -22,7 +25,7 @@ use super::types::{
 };
 use super::wire::{BinRef, FrameWire, WireSection, FRAME_WIRE_VERSION};
 
-#[derive(Serialize)]
+#[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct WireSpectrumFrameResult {
   smooth_db: BinRef,
@@ -40,7 +43,7 @@ struct WireSpectrumVisualEntry {
 
 /// Stereo Map's three primitive rows. They are already `f32` in the pipeline, so unlike Spectrum
 /// there is no width question here at all.
-#[derive(Serialize)]
+#[derive(Clone, Copy, Serialize)]
 struct WireStereoMapRows {
   pl: BinRef,
   pr: BinRef,
@@ -130,28 +133,47 @@ struct WireFrame<'a> {
   visual_hist_batch: Vec<WireVisualHistEntry<'a>>,
 }
 
+/// The live rows a visual history tick may repeat. A live tick's Spectrum and Stereo Map rows are
+/// clones of the same frame's live rows (`engine::meter_pipeline`), so offering them lets those
+/// bytes cross once; [`FrameWire::push_or_reuse`] still checks every bit. File Mode batch entries
+/// describe other media times and are never offered live rows, so they always keep sections of
+/// their own even when silence makes them bit-identical.
+struct LiveRows<'a> {
+  spectrum: BTreeMap<&'a str, WireSpectrumFrameResult>,
+  stereo_map: BTreeMap<&'a str, WireStereoMapRows>,
+}
+
 fn wire_visual_entry<'a>(
   entry: &'a VisualHistEntry,
+  live: Option<&LiveRows<'_>>,
   wire: &mut FrameWire<'a>,
 ) -> WireVisualHistEntry<'a> {
   let mut spectrum_by_key = BTreeMap::new();
   for (key, sample) in &entry.spectrum_by_key {
+    let live_result = live.and_then(|live| live.spectrum.get(key.as_str()));
     spectrum_by_key.insert(
       key.as_str(),
       WireSpectrumVisualEntry {
-        smooth_db: wire.push(WireSection::F32(&sample.smooth_db)),
-        smooth_db_b: wire.push(WireSection::F32(&sample.smooth_db_b)),
+        smooth_db: wire.push_or_reuse(
+          WireSection::F32(&sample.smooth_db),
+          live_result.map(|result| result.smooth_db),
+        ),
+        smooth_db_b: wire.push_or_reuse(
+          WireSection::F32(&sample.smooth_db_b),
+          live_result.map(|result| result.smooth_db_b),
+        ),
       },
     );
   }
   let mut stereo_map_by_key = BTreeMap::new();
   for (key, sample) in &entry.stereo_map_by_key {
+    let live_rows = live.and_then(|live| live.stereo_map.get(key.as_str()));
     stereo_map_by_key.insert(
       key.as_str(),
       WireStereoMapRows {
-        pl: wire.push(WireSection::F32(&sample.pl)),
-        pr: wire.push(WireSection::F32(&sample.pr)),
-        c: wire.push(WireSection::F32(&sample.c)),
+        pl: wire.push_or_reuse(WireSection::F32(&sample.pl), live_rows.map(|rows| rows.pl)),
+        pr: wire.push_or_reuse(WireSection::F32(&sample.pr), live_rows.map(|rows| rows.pr)),
+        c: wire.push_or_reuse(WireSection::F32(&sample.c), live_rows.map(|rows| rows.c)),
       },
     );
   }
@@ -204,14 +226,18 @@ pub fn encode_audio_frame(frame: &AudioFramePayload) -> Result<Vec<u8>, serde_js
     );
   }
 
+  let live = LiveRows {
+    spectrum: spectrum_results_by_key.clone(),
+    stereo_map: stereo_map_results_by_key.clone(),
+  };
   let visual_hist_tick = frame
     .visual_hist_tick
     .as_ref()
-    .map(|entry| wire_visual_entry(entry, &mut wire));
+    .map(|entry| wire_visual_entry(entry, Some(&live), &mut wire));
   let visual_hist_batch = frame
     .visual_hist_batch
     .iter()
-    .map(|entry| wire_visual_entry(entry, &mut wire))
+    .map(|entry| wire_visual_entry(entry, None, &mut wire))
     .collect();
 
   let envelope = WireFrame {
@@ -499,6 +525,157 @@ mod tests {
     bins.dedup();
 
     assert_eq!(bins, (0..7).collect::<Vec<u64>>());
+  }
+
+  fn tick_repeating_live_rows(frame: &AudioFramePayload) -> VisualHistEntry {
+    let live_spectrum = &frame.spectrum_results_by_key["spectrum:a"];
+    let live_stereo = &frame.stereo_map_results_by_key["stereoMap:a"];
+    let mut entry = VisualHistEntry {
+      waveform_sub_pairs: Vec::new(),
+      timestamp_ms: 40,
+      waveform_min: vec![-0.5],
+      waveform_max: vec![0.5],
+      spatial_bands: Vec::new(),
+      dominant_frequency_hz: vec![440.0],
+      spectral_centroid_hz: vec![1000.0],
+      tonality: vec![0.5],
+      correlation: 0.25,
+      side_to_mid_db: -12.0,
+      spectrum_by_key: HashMap::new(),
+      vectorscope_by_key: HashMap::new(),
+      stereo_map_by_key: HashMap::new(),
+    };
+    entry.spectrum_by_key.insert(
+      "spectrum:a".to_string(),
+      SpectrumVisualEntry {
+        smooth_db: live_spectrum.smooth_db.clone(),
+        smooth_db_b: live_spectrum.smooth_db_b.clone(),
+      },
+    );
+    entry.stereo_map_by_key.insert(
+      "stereoMap:a".to_string(),
+      StereoMapVisualEntry {
+        pl: live_stereo.pl.clone(),
+        pr: live_stereo.pr.clone(),
+        c: live_stereo.c.clone(),
+      },
+    );
+    entry
+  }
+
+  fn frame_with_live_stereo_map() -> AudioFramePayload {
+    let mut frame = frame_with_spectrum();
+    frame.stereo_map_results_by_key.insert(
+      "stereoMap:a".to_string(),
+      StereoMapFrameResult {
+        pl: vec![0.25, 0.5],
+        pr: vec![0.125, 0.25],
+        c: vec![0.0625, -0.125],
+      },
+    );
+    frame
+  }
+
+  #[test]
+  fn a_live_tick_reuses_the_live_sections_it_repeats() {
+    let mut frame = frame_with_live_stereo_map();
+    let without_tick = encode_audio_frame(&frame).unwrap();
+    frame.visual_hist_tick = Some(tick_repeating_live_rows(&frame));
+
+    let message = encode_audio_frame(&frame).unwrap();
+    let envelope = envelope_of(&message);
+    let live_spectrum = &envelope["spectrumResultsByKey"]["spectrum:a"];
+    let live_stereo = &envelope["stereoMapResultsByKey"]["stereoMap:a"];
+    let tick = &envelope["visualHistTick"];
+
+    for field in ["smoothDb", "smoothDbB"] {
+      assert_eq!(
+        tick["spectrumByKey"]["spectrum:a"][field],
+        live_spectrum[field]
+      );
+    }
+    for field in ["pl", "pr", "c"] {
+      assert_eq!(
+        tick["stereoMapByKey"]["stereoMap:a"][field],
+        live_stereo[field]
+      );
+    }
+    // Only the envelope grew: no section bytes were added for the repeated rows.
+    let json_len = |m: &[u8]| u32::from_le_bytes(m[0..4].try_into().unwrap()) as usize;
+    let tail = |m: &[u8]| m.len() - (4 + json_len(m)).div_ceil(8) * 8;
+    assert_eq!(tail(&message), tail(&without_tick));
+  }
+
+  #[test]
+  fn a_tick_row_that_differs_from_live_keeps_its_own_section() {
+    let mut frame = frame_with_live_stereo_map();
+    let mut entry = tick_repeating_live_rows(&frame);
+    entry
+      .spectrum_by_key
+      .get_mut("spectrum:a")
+      .unwrap()
+      .smooth_db[1] = -0.75;
+    entry.stereo_map_by_key.get_mut("stereoMap:a").unwrap().c[0] = -0.0625;
+    frame.visual_hist_tick = Some(entry);
+
+    let envelope = envelope_of(&encode_audio_frame(&frame).unwrap());
+    let live_spectrum = &envelope["spectrumResultsByKey"]["spectrum:a"];
+    let live_stereo = &envelope["stereoMapResultsByKey"]["stereoMap:a"];
+    let tick = &envelope["visualHistTick"];
+
+    assert_ne!(
+      tick["spectrumByKey"]["spectrum:a"]["smoothDb"]["$bin"],
+      live_spectrum["smoothDb"]["$bin"]
+    );
+    assert_ne!(
+      tick["stereoMapByKey"]["stereoMap:a"]["c"]["$bin"],
+      live_stereo["c"]["$bin"]
+    );
+    // The rows that still match keep sharing.
+    assert_eq!(
+      tick["stereoMapByKey"]["stereoMap:a"]["pl"],
+      live_stereo["pl"]
+    );
+  }
+
+  #[test]
+  fn a_file_mode_batch_row_never_shares_a_live_section() {
+    let mut frame = frame_with_live_stereo_map();
+    frame.visual_hist_batch = vec![tick_repeating_live_rows(&frame)];
+
+    let envelope = envelope_of(&encode_audio_frame(&frame).unwrap());
+    let live_spectrum = &envelope["spectrumResultsByKey"]["spectrum:a"];
+    let live_stereo = &envelope["stereoMapResultsByKey"]["stereoMap:a"];
+    let batch = &envelope["visualHistBatch"][0];
+
+    assert_ne!(
+      batch["spectrumByKey"]["spectrum:a"]["smoothDb"]["$bin"],
+      live_spectrum["smoothDb"]["$bin"]
+    );
+    for field in ["pl", "pr", "c"] {
+      assert_ne!(
+        batch["stereoMapByKey"]["stereoMap:a"][field]["$bin"],
+        live_stereo[field]["$bin"]
+      );
+    }
+  }
+
+  #[test]
+  fn a_tick_row_is_never_matched_against_another_keys_live_row() {
+    let mut frame = frame_with_live_stereo_map();
+    let mut entry = tick_repeating_live_rows(&frame);
+    let sample = entry.spectrum_by_key.remove("spectrum:a").unwrap();
+    entry
+      .spectrum_by_key
+      .insert("spectrum:b".to_string(), sample);
+    frame.visual_hist_tick = Some(entry);
+
+    let envelope = envelope_of(&encode_audio_frame(&frame).unwrap());
+
+    assert_ne!(
+      envelope["visualHistTick"]["spectrumByKey"]["spectrum:b"]["smoothDb"]["$bin"],
+      envelope["spectrumResultsByKey"]["spectrum:a"]["smoothDb"]["$bin"]
+    );
   }
 
   #[test]

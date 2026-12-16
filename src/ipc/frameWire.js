@@ -13,10 +13,15 @@
  * Sections carry no offset table: they sit in `$bin` order, each starting at the next offset its
  * element size divides. The descriptor is self-describing on every frame by design -- frames are
  * dropped when the webview falls behind, so a format announced once would take the session with it.
+ *
+ * Version 2: a `$bin` may appear more than once, always with the same dtype and length. Each
+ * appearance becomes its own view over that one section's bytes. A live visual history tick uses
+ * this for Spectrum and Stereo Map rows that are bit-for-bit the frame's live rows. Nothing
+ * downstream writes into a decoded row; shared bytes rely on that.
  */
 
 /** Bumped only if the layout above changes. Present so a mismatch fails loudly, not subtly. */
-export const FRAME_WIRE_VERSION = 1;
+export const FRAME_WIRE_VERSION = 2;
 
 const SECTION_TYPES = {
   u8: { view: Uint8Array, bytesPerElement: 1 },
@@ -94,21 +99,30 @@ export function decodeFrameWire(buffer) {
   found.sort((left, right) => left.descriptor.$bin - right.descriptor.$bin);
 
   let offset = alignUp(4 + jsonLength, SECTION_AREA_ALIGNMENT);
+  let section = null;
   for (let index = 0; index < found.length; index += 1) {
     const { parent, key, descriptor } = found[index];
-    if (descriptor.$bin !== index) {
-      throw new Error(`frame wire: section ${index} is missing, found $bin ${descriptor.$bin}`);
-    }
-    const type = SECTION_TYPES[descriptor.dtype];
-    if (!type) throw new Error(`frame wire: unknown dtype ${descriptor.dtype}`);
+    if (section && descriptor.$bin === section.bin) {
+      if (descriptor.dtype !== section.dtype || descriptor.len !== section.len) {
+        throw new Error(`frame wire: section ${section.bin} is described two different ways`);
+      }
+    } else {
+      const bin = section ? section.bin + 1 : 0;
+      if (descriptor.$bin !== bin) {
+        throw new Error(`frame wire: section ${bin} is missing, found $bin ${descriptor.$bin}`);
+      }
+      const type = SECTION_TYPES[descriptor.dtype];
+      if (!type) throw new Error(`frame wire: unknown dtype ${descriptor.dtype}`);
 
-    offset = alignUp(offset, type.bytesPerElement);
-    const byteLength = descriptor.len * type.bytesPerElement;
-    if (offset + byteLength > buffer.byteLength) {
-      throw new Error(`frame wire: section ${index} runs past the end of the message`);
+      offset = alignUp(offset, type.bytesPerElement);
+      const byteLength = descriptor.len * type.bytesPerElement;
+      if (offset + byteLength > buffer.byteLength) {
+        throw new Error(`frame wire: section ${bin} runs past the end of the message`);
+      }
+      section = { bin, dtype: descriptor.dtype, len: descriptor.len, type, offset };
+      offset += byteLength;
     }
-    parent[key] = new type.view(buffer, offset, descriptor.len);
-    offset += byteLength;
+    parent[key] = new section.type.view(buffer, section.offset, section.len);
   }
 
   return frame;
