@@ -1,3 +1,4 @@
+import { heatmapProjection } from "./heatmapProjection.js";
 import { describe, expect, it } from "vitest";
 import { sampleWaterfallGrid } from "./spectrogram3dGrid.js";
 import { rowGapToleranceTFrac } from "./spectrogram3dMesh.js";
@@ -39,13 +40,7 @@ const BASE = {
   span: 400,
   sampleMs: SAMPLE_MS,
   maxRidges: 10,
-  frequencyPlan: {
-    rows: [
-      { first: 0, end: 1 },
-      { first: 1, end: 2 },
-    ],
-    offsets: [0, 0],
-  },
+  frequencyPlan: heatmapProjection([{ fCenter: 100 }, { fCenter: 1000 }], 2, 100, 1000, 0, 1),
   dbFloor: SPECTROGRAM_DB_MIN,
 };
 

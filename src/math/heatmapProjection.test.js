@@ -14,7 +14,7 @@ const grid = (...hz) => hz.map((fCenter) => ({ fCenter }));
 it("reads the tilted winner's actual frequency, note and untilted level", () => {
   const bands = grid(100, 200, 400, 800);
   const dbList = [-18, -42, -70, -21];
-  const snap = { bands, dbList, timestampMs: 0, dbAt: (i) => dbList[i] };
+  const snap = { bands, dbList, dbListB: null, timestampMs: 0, dbAt: (i) => dbList[i] };
   const plan = heatmapProjection(bands, 1, 100, 800, 3);
   const view = { length: 1, rowAt: () => snap, timestampAt: (i) => (i === 0 ? 0 : NaN) };
   expect(heatmapLevel(plan, snap, 0)).toBeCloseTo(-21 + 3 * Math.log2(0.8));
