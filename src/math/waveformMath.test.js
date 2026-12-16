@@ -534,6 +534,40 @@ describe("File Waveform media coordinates", () => {
     const result = sliceWaveformViewport(rows, null, 50, 0, 1, 750, range);
     expect(result.lastBucket + result.kStart).toBe(965);
   });
+  it("anchors a 15 ms start without subtracting large fractional row positions", () => {
+    const rows = steps(15)
+      .slice(20)
+      .map((row) => ({ ...row, timestampMs: row.timestampMs - 2000 }));
+    const pairs = new Float32Array(20);
+    pairs[3] = 1;
+    rows[0] = { ...rows[0], waveformSubCount: 10, waveformSubPairs: pairs, waveformMax: [1] };
+    const result = sliceWaveformViewport(
+      rows,
+      null,
+      50,
+      0,
+      1,
+      1000,
+      fileWaveformRange(rows, 50, 0, 100)
+    );
+    expect(result.kStart).toBe(3);
+    expect(result.maxes[0][0]).toBe(1);
+  });
+  it("places the 7005 ms midpoint in the column that starts at 7005 ms", () => {
+    const rows = steps(10);
+    rows[70] = { ...spikeEntry(0.125, 1, 9), timestampMs: 7010 };
+    const result = sliceWaveformViewport(
+      rows,
+      null,
+      50,
+      0,
+      1,
+      1000,
+      fileWaveformRange(rows, 50, 0, 100)
+    );
+    expect(result.maxes[0][1400 - result.kStart]).toBe(0.125);
+    expect(result.maxes[0][1401 - result.kStart]).toBe(1);
+  });
   it("keeps the partial peak in the indexed overview and removes it when panned away", () => {
     const rows = steps(12);
     const index = new WaveformHistoryIndex(rows.length);

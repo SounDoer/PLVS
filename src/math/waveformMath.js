@@ -88,7 +88,10 @@ export function sliceWaveformSubHistory(
 
   const off = Math.max(0, Math.min(Math.max(0, total - 1), effectiveOffsetSamples));
   const newestVisible = total - 1 - off + (off === 0 ? tailScale - 1 : 0);
-  const oldestVisible = newestVisible - windowSamples + 1; // may be negative at startup
+  const oldestVisible =
+    off === 0 && tailScale < 1
+      ? total - 1 - windowSamples + tailScale
+      : newestVisible - windowSamples + 1; // may be negative at startup
   const sequenceBase = historyStartSequence(histSourceList);
 
   const startPosition = sequenceBase + oldestVisible;
@@ -96,7 +99,7 @@ export function sliceWaveformSubHistory(
   const firstColumn =
     tailScale < 1 ? snapColumn(startPosition / coordsPerBucket) : startPosition / coordsPerBucket;
   const kStart = Math.floor(firstColumn);
-  const kEnd = Math.floor(endPosition / coordsPerBucket);
+  const kEnd = tailScale < 1 ? kStart + W : Math.floor(endPosition / coordsPerBucket);
   const bucketCount = Math.max(1, kEnd - kStart + 1);
   const fracPhase = firstColumn - kStart;
 
@@ -148,7 +151,8 @@ export function sliceWaveformSubHistory(
     if (!useWholeTickBounds && pairs && subCount > 0 && pairs.length >= subCount * stride) {
       for (let s = 0; s < subCount; s++) {
         const absPos = startPosition + ((s + 0.5) / subCount) * span;
-        const j = Math.floor(absPos / coordsPerBucket) - kStart;
+        const column = absPos / coordsPerBucket;
+        const j = Math.floor(tailScale < 1 ? snapColumn(column) : column) - kStart;
         if (j < 0 || j >= bucketCount) continue;
         const base = s * stride;
         for (let ch = 0; ch < channelCount; ch++) {
@@ -236,7 +240,10 @@ export function sliceWaveformSubHistoryFromIndex(
 
   const off = Math.max(0, Math.min(Math.max(0, total - 1), effectiveOffsetSamples));
   const newestVisible = total - 1 - off + (off === 0 ? tailScale - 1 : 0);
-  const oldestVisible = newestVisible - windowSamples + 1;
+  const oldestVisible =
+    off === 0 && tailScale < 1
+      ? total - 1 - windowSamples + tailScale
+      : newestVisible - windowSamples + 1;
   const sequenceBase = historyStartSequence(histSourceList);
 
   const startPosition = sequenceBase + oldestVisible;
@@ -244,7 +251,7 @@ export function sliceWaveformSubHistoryFromIndex(
   const firstColumn =
     tailScale < 1 ? snapColumn(startPosition / coordsPerBucket) : startPosition / coordsPerBucket;
   const kStart = Math.floor(firstColumn);
-  const kEnd = Math.floor(endPosition / coordsPerBucket);
+  const kEnd = tailScale < 1 ? kStart + W : Math.floor(endPosition / coordsPerBucket);
   const bucketCount = Math.max(1, kEnd - kStart + 1);
   const fracPhase = firstColumn - kStart;
 
