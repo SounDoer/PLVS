@@ -1,19 +1,24 @@
 {
   "schemaVersion": 1,
   "revision": 2,
-  "reviewedOn": "2026-12-10",
+  "reviewedOn": "2026-12-16",
   "effectiveDate": "2026-12-10",
   "previousEffectiveDate": "2026-12-10",
-  "dateDecision": "updated",
+  "dateDecision": "retained",
   "previousPolicy": {
-    "commit": "b91170333026cec6a58046c3e8cea746b217d6b9",
-    "contentSha256": "3f173ccc83d8be91b97a65a826ebf229f5071f93ce6e38ccf604d8a9d4d50269"
+    "commit": "f8b8da4e149d7b6dc7b8dc5189631954677ff413",
+    "contentSha256": "66d704db3c63ac2e54e1bc27ae100502874a98ec6a1df5d9048185e8631b583a"
   },
-  "contentSha256": "66d704db3c63ac2e54e1bc27ae100502874a98ec6a1df5d9048185e8631b583a",
-  "changeSummary": "Disclose tagged Documentation and Sharesets landing events, shared link codes, owner notes and browser-generated QR codes.",
-  "dateRationale": "A second material website change takes effect on December 10 after the earlier homepage rollout. The preceding live policy is identified by commit and fingerprint.",
-  "scope": "Independent website update from 60cf82ce to 27342920. Stable product and Catalogue remain ab03e16d.",
+  "contentSha256": "bf32e8206064d86daf08567f998ef0b221923ec3a3b9bed9c19a3d53c71fbca9",
+  "changeSummary": "Clarify that optional device update requests apply only in builds offering them. Preserve the catalog, local matching, confirmation and in-memory handling disclosures.",
+  "dateRationale": "This clarification changes no data handling. The December 10 effective date and revision 2 still apply.",
+  "scope": "PLVS 0.29.0 compared with stable ab03e16d and live policy f8b8da4e. Website changes since 27342920 are product imagery only.",
   "evidence": [
+    {
+      "source": "src-tauri/src/device_link/mod.rs, firmware.rs and firmware_catalog.rs, src/deviceLink/hardwareDisplay.js",
+      "revision": "65a9494996065a7ed1795542cf11b71872b55783",
+      "notes": "Stable excludes the setting. Supported builds use a signed GitHub catalog, local model matching and a user-confirmed package request. Changes to local rendering, USB delivery and Preset export add no remote collection or new recipients."
+    },
     {
       "source": "PLVS-Website: scripts/build-website.mjs, website/assets/release-events.js and website/analytics/links.js",
       "revision": "27342920a8b2373b2e41c2e8c0ad972520e85ed7",

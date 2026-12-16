@@ -60,10 +60,10 @@
       independently of automatic preferences.
     </p>
     <p>
-      In Hardware Display Settings, checking for firmware updates requests a signed public catalog
-      from GitHub. PLVS matches the board model locally and sends no display serial number in the
-      request. If you confirm an update, GitHub receives a request for that board model's firmware
-      package. PLVS holds the download in memory while checking and installing it over USB.
+      In builds that support optional device updates, checking for an update requests a
+      signed public catalog from GitHub. PLVS matches the model locally without sending a serial
+      number. If you confirm the update, GitHub receives a request for the model-specific package.
+      PLVS holds it in memory during verification and installation.
     </p>
   </section>
 
