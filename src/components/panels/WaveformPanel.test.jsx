@@ -618,7 +618,7 @@ describe("WaveformPanel", () => {
       first.setPointerCapture = vi.fn();
       expect(first.style.cursor).toBe(cursor);
       fireEvent.pointerEnter(first);
-      expect(rails[1].classList.contains("bg-ui-hover")).toBe(true);
+      expect(rails[1].getAttribute("data-hovered")).toBe("true");
       fireEvent.pointerDown(first, { button: 0, pointerId: 1, clientX: 50, clientY: 50 });
       expect(rails[1].getAttribute("data-active")).toBe("true");
       fireEvent.pointerMove(first, {
@@ -632,7 +632,7 @@ describe("WaveformPanel", () => {
       fireEvent.pointerCancel(first, { pointerId: 1 });
       expect(rails[1].getAttribute("data-active")).toBe("false");
       fireEvent.pointerLeave(first);
-      expect(rails[1].classList.contains("bg-ui-hover")).toBe(false);
+      expect(rails[1].getAttribute("data-hovered")).toBe("false");
     }
   );
   it("separates amplitude zoom and reset from timeline gestures", () => {

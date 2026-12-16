@@ -865,6 +865,7 @@ function WaveformLane({
           data-waveform-label-rail
           {...amplitudeAxis.handlers}
           data-active={amplitudeAxis.active}
+          data-hovered={amplitudeAxis.hovered}
           style={{ cursor: vertical ? "ew-resize" : "ns-resize" }}
           className={cn(
             vertical ? "h-[var(--ui-chart-x-axis-row-h)]" : W_LOUDNESS_Y_AXIS,
