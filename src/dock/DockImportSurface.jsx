@@ -11,7 +11,7 @@ import { useAppLifecycle } from "../hooks/AppLifecycleContext.jsx";
 
 export function DockImportSurface({ pack, settings, loudnessProfile, presets }) {
   const { docked, dockEdge, dockSuspended, exitDockRestoringAttributes } = useDock();
-  const { setImportActive } = useDockAccessories();
+  const { setImportActive, setImportGeometry } = useDockAccessories();
   const { updateControls } = useAppLifecycle();
   const [requested, setRequested] = useState(false);
   const [presentedKey, setPresentedKey] = useState(null);
@@ -127,8 +127,11 @@ export function DockImportSurface({ pack, settings, loudnessProfile, presets }) 
     return () => setImportActive(false);
   }, [docked, mode, setImportActive]);
   const onGeometry = useCallback(
-    (geometry) => setPresentedKey(geometry?.visible ? key : null),
-    [key]
+    (geometry) => {
+      setImportGeometry?.(geometry);
+      setPresentedKey(geometry?.visible ? key : null);
+    },
+    [key, setImportGeometry]
   );
   function runImportAction(type, requestedKey = key) {
     if (requestedKey !== key || handled.current === key) return;

@@ -13,6 +13,35 @@ function request(method, params = {}) {
 }
 
 describe("normalizeAgentControlRequest", () => {
+  it("requires exact scroll destinations, named targets and both UI tokens", () => {
+    const base = { target: "scroll:settings", expectedRevision: 1, expectedUiGeneration: 2 };
+    const valid = (params, method = "ui.scroll") =>
+      normalizeAgentControlRequest(request(method, { ...base, ...params })).ok;
+    for (const params of [
+      { to: "top" },
+      { to: "right" },
+      { axis: "x", by: -40 },
+      { by: -300 },
+      { percent: 100, durationMs: 3000 },
+    ])
+      expect(valid(params)).toBe(true);
+    for (const params of [
+      {},
+      { to: "left", axis: "y" },
+      { axis: "z", by: 1 },
+      { by: 1, percent: 0 },
+      { percent: 101 },
+      { by: 1.1 },
+      { by: 2, durationMs: 3001 },
+      { by: 1, target: "#settings" },
+      { by: 0, expectedRevision: undefined },
+      { to: "bottom", expectedUiGeneration: undefined },
+    ])
+      expect(valid(params)).toBe(false);
+    expect(valid({ by: 4 }, "ui.reveal")).toBe(false);
+    expect(valid({ durationMs: 200 }, "ui.reveal")).toBe(true);
+  });
+
   it("normalizes one safe canonical request for every manifest wire method", () => {
     const normalizedMethods = new Set();
     for (const entry of runningAppCommandEntries) {

@@ -267,6 +267,37 @@ editor is open. `next` is Next, or Finish on the last step, which records the to
 removes the surface. `back` is Back and is `uiActionUnavailable` on the first step. Each settles on
 the tour's next state. There is no command to jump to a step or to show the card by itself.
 
+## Scrolling and revealing controls
+
+Components declare named scroll containers with `data-ui-target="scroll:<name>"`.
+`ui targets` includes mounted, rendered scroll containers with their owning surface and
+`scroll.axes`. Check `maxLeft` and `maxTop` for actual overflow. A container may fit all
+its content at the current window size. Stats uses `scroll:stats:<panelId>` in both window
+forms and exposes each rendered metric as `stat:<panelId>:<metricId>`. The Dock strip
+declares `scroll:dock-strip` and its panels declare `dock-panel:<panelId>`.
+
+`ui.scroll` moves the nearest scroll container on the requested axis, starting at the named
+target itself. Choose exactly one of `to`, `by` (signed integer CSS pixels) or `percent`
+(integer percentage of the range). Left and right imply x, top and bottom imply y, and
+relative or percentage moves default to y. Conflicting axes are invalid. Offsets clamp to
+the range. A missing container returns `uiActionUnavailable`.
+
+`ui.reveal` scrolls the ancestors of a mounted target on both axes, from inner to outer.
+Callers may use a known offscreen ID even when it is absent from `ui targets`. Neither
+action opens surfaces, changes focus or injects input. Both use the navigation queue and
+tokens. They move immediately by default or animate for `durationMs`. Scrolling Settings
+can change the active section and advance the UI generation.
+
+The main WebView resolves its own targets first. For other targets it queries visible Dock
+accessories, checks both tokens again, and sends the action only to the owning WebView.
+Ambiguous or incomplete accessory lookups fail before motion. The same code measures and
+scrolls in the owning document. Measurements stay in local CSS pixels.
+
+Results include `changed`, `target`, `surface` and `scroll`. The latter reports `axes`,
+`top`, `maxTop`, `clientHeight`, `percent` (vertical), `left`, `maxLeft`, `clientWidth`
+and `percentX`, or null without a container. `ui.locate` reports the nearest container
+including for mounted controls outside its viewport.
+
 ## Targets and locate
 
 `ui targets` lists the named pointer targets currently on screen, and `ui locate --target <id>`

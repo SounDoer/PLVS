@@ -113,6 +113,7 @@ const SelectContent = React.forwardRef(
       >
         <SelectScrollUpButton />
         <SelectPrimitive.Viewport
+          data-ui-target="scroll:select"
           className={cn(
             "p-1",
             position === "popper" &&

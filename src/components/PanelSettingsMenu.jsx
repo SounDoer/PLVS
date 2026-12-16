@@ -119,6 +119,7 @@ export function PanelSettingsMenu({
         />
         <div
           data-panel-settings-scroll
+          data-ui-target={panelId ? `scroll:panel-settings:${panelId}` : undefined}
           className="min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain"
         >
           <PanelSettingsContent {...props} />

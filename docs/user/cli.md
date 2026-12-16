@@ -400,12 +400,32 @@ plvs-cli ui show add-panel --expected-revision <n> --expected-ui-generation <n> 
 plvs-cli ui show source-group --group <channels|mixes|output|input|applications> --expected-revision <n> --expected-ui-generation <n> --json
 plvs-cli ui show dropdown --control <target-id> --expected-revision <n> --expected-ui-generation <n> --json
 plvs-cli ui quick-tour <start|next|back> --expected-revision <n> --expected-ui-generation <n> --json
+plvs-cli ui scroll --target <target-id> [--axis <x|y>] (--to <top|bottom|left|right> | --by <px> | --percent <0..100>) [--duration-ms <0..3000>] --expected-revision <n> --expected-ui-generation <n> --json
+plvs-cli ui reveal --target <target-id> [--duration-ms <0..3000>] --expected-revision <n> --expected-ui-generation <n> --json
 plvs-cli ui targets --json
 plvs-cli ui locate --target <target-id> --json
 plvs-cli ui decide --surface-id <surface-id> --choice <id> --expected-revision <n> --expected-ui-generation <n> --json [--dry-run]
 plvs-cli ui close <surface-id> --expected-revision <n> --expected-ui-generation <n> --json
 plvs-cli ui cancel <surface-id> --expected-revision <n> --expected-ui-generation <n> --json
 ```
+
+Run `ui targets --json` and look for entries with `kind: "scroll"`. Each reports the
+window, supported axes and current range. Common targets include `scroll:settings`,
+`scroll:panel-settings:<panelId>`, `scroll:stats:<panelId>` and `scroll:dock-strip`.
+The same commands work in the main window and visible Dock accessories.
+
+Choose one destination for `ui scroll`. For example, `--by -200` moves up 200 CSS pixels,
+`--percent 50` moves halfway down, and `--to bottom` reaches the end. For horizontal
+scrolling use `--axis x --by 200`, `--to left` or `--to right`. Read the actual position
+with `ui locate --target scroll:settings --json`. A zero `maxLeft` or `maxTop` means the
+content already fits along that axis.
+
+Use `ui reveal` with a mounted target such as `setting:appearance.interfaceSize`,
+`stat:<panelId>:<metricId>` or `dock-panel:<panelId>` to bring it into view without
+focusing it. This can scroll nested areas in both directions. Both commands require
+the latest revision and UI generation. Add `--duration-ms 350` for a smooth transition.
+Use the returned tokens for the next command because scrolling Settings can change the
+active section.
 
 `app.inspect` remains the durable-state snapshot; `ui inspect` reports the selected workbench's
 transient window, blocking editors, mounted surfaces, status conditions, and process-local

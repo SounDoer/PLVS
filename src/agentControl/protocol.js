@@ -501,6 +501,50 @@ export function normalizeAgentControlRequest(input) {
     };
   }
 
+  if (input.method === "ui.scroll" || input.method === "ui.reveal") {
+    const destinations = input.method === "ui.scroll" ? ["to", "by", "percent"] : [];
+    const params = input.params;
+    const field = unknownField(
+      params,
+      new Set([
+        "target",
+        "durationMs",
+        "expectedRevision",
+        "expectedUiGeneration",
+        ...destinations,
+        ...(destinations.length ? ["axis"] : []),
+      ])
+    );
+    if (field) return invalidParams(`$.params.${field}`, `Unknown parameter: ${field}.`);
+    const conflict = validateExpectedRevision(params) ?? validateExpectedUiGeneration(params);
+    if (conflict) return conflict;
+    if (!isUiTargetId(params.target))
+      return invalidParams("$.params.target", "Expected a named UI target.");
+    if (
+      destinations.length &&
+      destinations.filter((key) => Object.hasOwn(params, key)).length !== 1
+    )
+      return invalidParams("$.params", "Choose exactly one of to, by or percent.");
+    if ("axis" in params && !["x", "y"].includes(params.axis))
+      return invalidParams("$.params.axis", "Expected x or y.");
+    if ("to" in params && !["top", "bottom", "left", "right"].includes(params.to))
+      return invalidParams("$.params.to", "Expected top, bottom, left or right.");
+    if (params.to && params.axis && (params.axis === "x") !== ["left", "right"].includes(params.to))
+      return invalidParams("$.params.axis", "Destination conflicts with axis.");
+    for (const [key, min, max] of [
+      ["durationMs", 0, 3000],
+      ["percent", 0, 100],
+      ["by", -2147483648, 2147483647],
+    ]) {
+      if (
+        key in params &&
+        (!Number.isInteger(params[key]) || params[key] < min || params[key] > max)
+      )
+        return invalidParams(`$.params.${key}`, `Expected an integer from ${min} to ${max}.`);
+    }
+    return { ok: true, request: { id: input.id, method: input.method, params } };
+  }
+
   if (input.method === "ui.locate") {
     const field = unknownField(input.params, new Set(["target"]));
     if (field) return invalidParams(`$.params.${field}`, `Unknown parameter: ${field}.`);

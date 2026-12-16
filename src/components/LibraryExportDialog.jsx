@@ -98,7 +98,10 @@ export function LibraryExportDialog({
       <DialogContent overlayProps={{ onClick: close }} aria-describedby={undefined}>
         <DialogTitle>Export Saved Items</DialogTitle>
 
-        <div className="my-3 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
+        <div
+          data-ui-target="scroll:library-export"
+          className="my-3 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto"
+        >
           {LIBRARY_TYPES.map(({ type, label }) => {
             const count = itemsByType[type]?.length ?? 0;
             return (

@@ -175,6 +175,7 @@ export function DeviceSelectionContent({
       ) : null}
       <div
         data-source-scroll
+        data-ui-target="scroll:sources"
         className="min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
       >
         {audioOutputs.length ? (

@@ -131,6 +131,12 @@ describe("DockStats", () => {
     expect(grid.getAttribute("data-column-count")).toBe("5");
     expect(screen.getAllByTestId("dock-stat").at(-1).style.gridRow).toBe("3");
   });
+  it("names the scroll container and metric by panel instance", () => {
+    renderWith(METRICS, { ...statsControls(["momentary"]), panelId: "second" });
+    expect(screen.getByTestId("dock-stats-grid").dataset.uiTarget).toBe("scroll:stats:second");
+    expect(screen.getByTestId("dock-stat").dataset.uiTarget).toBe("stat:second:momentary");
+  });
+
   it("renders the normal Stats defaults in canonical order", () => {
     renderWith(METRICS);
     const stats = screen.getAllByTestId("dock-stat");

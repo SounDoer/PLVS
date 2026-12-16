@@ -222,6 +222,7 @@ function PanelHelp({ items, panelId }) {
         onCloseAutoFocus={(event) => {
           if (!returnFocusRef.current) event.preventDefault();
         }}
+        data-ui-target="scroll:help"
         className="grid w-max max-w-[calc(100vw-4*var(--ui-shell-pad))] max-h-[var(--help-available-height,calc(100dvh-4*var(--ui-shell-pad)))] grid-cols-[minmax(0,max-content)_minmax(0,max-content)] gap-x-[var(--ui-metric-inline-gap)] gap-y-[var(--ui-drawer-gap)] overflow-y-auto overscroll-contain p-[var(--ui-drawer-pad)] text-[length:var(--ui-fs-metric-meta)]"
       >
         {items.map((group) => (

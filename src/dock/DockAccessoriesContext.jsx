@@ -97,6 +97,7 @@ const STATUS_FIXTURE_NAMES = {
  *   setSettingsGeometry: (value: any) => void,
  *   exportDockLibraryItemRef: import("react").MutableRefObject<any>,
  *   setSettingsTargets: (value: any) => void,
+ *   setImportGeometry: (value: any) => void,
  *   setUpdateGeometry: (value: any) => void,
  *   setImportActive: (value: boolean) => void,
  *   statusItems: import("../lib/appStatus.js").AppStatusItem[],
@@ -198,6 +199,7 @@ export function DockAccessoriesProvider({ children }) {
   // What Visual Capture may target right now. Written during render and read lazily when a capture
   // request arrives.
   const visualRuntimeRef = useRef(null);
+  const [importGeometry, setImportGeometry] = useState(null);
   const [updateGeometry, setUpdateGeometry] = useState(null);
   const [settingsGeometry, setSettingsGeometry] = useState(null);
   const settingsTargetsRef = useRef([]);
@@ -467,6 +469,7 @@ export function DockAccessoriesProvider({ children }) {
       : ["main", "workspace", "panel"],
     availableAudioSources: sourceMode === "live" ? ["none", "measuredSource"] : ["none"],
     accessoryGeometry: {
+      dockImport: importGeometry,
       dockUpdate: updateGeometry,
       dockSettings: settingsGeometry,
       dockHeader: {
@@ -1215,6 +1218,7 @@ export function DockAccessoriesProvider({ children }) {
         visibility: dockAccessoryVisibility,
         hoveredDockPanelId,
         visualRuntimeRef,
+        setImportGeometry,
         setUpdateGeometry,
         setSettingsGeometry,
         onSettingsError: onDockAccessoryError,

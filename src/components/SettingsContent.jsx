@@ -825,7 +825,7 @@ export function SettingsContent({
     const content = scroller?.firstElementChild;
     if (!content || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => node.scrollIntoView({ block: "start" }));
-    const inputs = ["wheel", "pointerdown", "keydown", "touchstart"];
+    const inputs = ["wheel", "pointerdown", "keydown", "touchstart", "plvs-scroll-start"];
     const release = () => {
       observer.disconnect();
       clearTimeout(timer);
@@ -920,7 +920,7 @@ export function SettingsContent({
     // effect may already have run.
     const scrollerOf = (target) =>
       target instanceof Element ? target.closest("[data-settings-scroll]") : null;
-    const inputs = ["wheel", "pointerdown", "keydown", "touchstart"];
+    const inputs = ["wheel", "pointerdown", "keydown", "touchstart", "plvs-scroll-start"];
     const markUserScroll = (event) => {
       if (scrollerOf(event.target)) userScrolledRef.current = true;
     };

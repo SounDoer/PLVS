@@ -44,6 +44,7 @@ export function SettingsSheetFrame({
             <motion.div
               key="settings-inner"
               data-settings-scroll
+              data-ui-target="scroll:settings"
               className={SCROLL_CLASS}
               initial={reduceMotion ? false : { opacity: 0, x: 18 }}
               animate={{ opacity: 1, x: 0 }}
@@ -101,7 +102,7 @@ export function SettingsWindowFrame({
           </IconAction>
         </header>
         {bodyVisible ? (
-          <div data-settings-scroll className={SCROLL_CLASS}>
+          <div data-settings-scroll data-ui-target="scroll:settings" className={SCROLL_CLASS}>
             {children}
           </div>
         ) : null}

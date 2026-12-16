@@ -1,3 +1,4 @@
+import { useDockScroll } from "./useDockScroll.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   emitDockAccessoryAction,
@@ -16,6 +17,7 @@ import {
 } from "../../uiPreferences.js";
 
 export function useAccessoryClient(surface) {
+  useDockScroll(surface);
   const revisionRef = useRef(-1);
   const interfaceSizeRef = useRef(null);
   const [payload, setPayload] = useState(null);

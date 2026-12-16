@@ -23,6 +23,27 @@ function visibleRect(element, windowObject = globalThis.window) {
   const viewport = { width: windowObject?.innerWidth, height: windowObject?.innerHeight };
   if (rect.right <= 0 || rect.bottom <= 0 || rect.left >= viewport.width) return null;
   if (rect.top >= viewport.height) return null;
+  // An inner list can clip a row while it is still inside the WebView.
+  let { left, right, top, bottom } = rect;
+  for (
+    let parent = element.parentElement;
+    parent && parent !== element.ownerDocument.body;
+    parent = parent.parentElement
+  ) {
+    if (parent.scrollHeight <= parent.clientHeight && parent.scrollWidth <= parent.clientWidth)
+      continue;
+    const clipping = windowObject?.getComputedStyle?.(parent);
+    const bounds = parent.getBoundingClientRect();
+    if (parent.clientWidth && ["auto", "scroll", "hidden", "clip"].includes(clipping?.overflowX)) {
+      left = Math.max(left, bounds.left + parent.clientLeft);
+      right = Math.min(right, bounds.left + parent.clientLeft + parent.clientWidth);
+    }
+    if (parent.clientHeight && ["auto", "scroll", "hidden", "clip"].includes(clipping?.overflowY)) {
+      top = Math.max(top, bounds.top + parent.clientTop);
+      bottom = Math.min(bottom, bounds.top + parent.clientTop + parent.clientHeight);
+    }
+    if (left >= right || top >= bottom) return null;
+  }
   return rect;
 }
 
@@ -41,7 +62,7 @@ function panelParts(root) {
   return entries;
 }
 
-function declaredTargets(root) {
+export function declaredTargets(root) {
   const entries = [];
   for (const element of root.querySelectorAll("[data-ui-target]")) {
     entries.push([element.getAttribute("data-ui-target"), element]);

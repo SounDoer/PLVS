@@ -1,3 +1,5 @@
+import { dockScrollTargets, locateDockTarget, scrollDockTarget } from "../dockScroll.js";
+import { readTargetScroll, scrollTargetInfo } from "../../uiNavigation/uiScroll.js";
 import { semanticFailure } from "../bridge/failures.js";
 import { isUiTargetId, listUiTargets, resolveUiTarget } from "../../uiNavigation/uiTargets.js";
 import { uiTargetBinding, uiTargetNavigation } from "../uiTargetBindings.js";
@@ -23,6 +25,10 @@ async function inspect(ctx) {
 /** @param {import("../bridge/types.js").BridgeContext} ctx */
 async function targets(ctx) {
   const { requestId, clock, live } = ctx;
+  const scrollTargets = [
+    ...scrollTargetInfo().map((target) => ({ ...target, surface: "main" })),
+    ...(await dockScrollTargets(live)),
+  ];
   const accessory = (live().pointerControl?.accessoryTargets?.() ?? []).map(
     ({ id, surface, options }) => ({
       id,
@@ -35,14 +41,14 @@ async function targets(ctx) {
     requestId,
     result: {
       revision: clock.current(),
-      targets: [
-        ...listUiTargets().map((target) => ({ ...target, surface: "main" })),
-        ...accessory,
-      ].map((target) => {
-        const binding = uiTargetBinding(target.id, target.surface);
-        const navigation = uiTargetNavigation(target.id);
-        return { ...target, ...(binding && { binding }), ...(navigation && { navigation }) };
-      }),
+      targets: [...listUiTargets().map((target) => ({ ...target, surface: "main" })), ...accessory]
+        .filter((target) => target.kind !== "scroll")
+        .concat(scrollTargets)
+        .map((target) => {
+          const binding = uiTargetBinding(target.id, target.surface);
+          const navigation = uiTargetNavigation(target.id);
+          return { ...target, ...(binding && { binding }), ...(navigation && { navigation }) };
+        }),
     },
   };
 }
@@ -51,9 +57,22 @@ async function targets(ctx) {
 async function locate(ctx) {
   const { request, requestId, clock, live } = ctx;
   const { target } = request.params;
-  const located = isUiTargetId(target)
-    ? resolveUiTarget(target, live().pointerControl?.accessoryTargets)
-    : { found: false };
+  let located = isUiTargetId(target) ? resolveUiTarget(target) : { found: false };
+  if (!located.found && isUiTargetId(target)) {
+    try {
+      located =
+        (await locateDockTarget(live, target)) ??
+        resolveUiTarget(target, live().pointerControl?.accessoryTargets);
+    } catch (error) {
+      throw semanticFailure(
+        error.reason ?? "uiNotSettled",
+        "$.params.target",
+        error.message,
+        -32042,
+        { target }
+      );
+    }
+  }
   if (!located.found) {
     throw semanticFailure(
       "uiTargetNotFound",
@@ -71,6 +90,7 @@ async function locate(ctx) {
       surface: located.surface,
       visible: located.visible,
       rect: located.rect,
+      scroll: located.surface === "main" ? readTargetScroll(target) : (located.scroll ?? null),
       viewport: located.viewport,
       ...("state" in located && located.state ? { state: located.state } : {}),
     },
@@ -101,42 +121,46 @@ async function navigate(ctx) {
   }
   try {
     const actionResult =
-      request.method === "ui.decide"
-        ? await uiNavigation.decideSurface(request.params)
-        : request.method === "ui.action"
-          ? await uiNavigation.runNamedAction(request.params)
-          : request.method === "ui.show.settings"
-            ? await uiNavigation.showSettings(request.params)
-            : request.method === "ui.show.panelSettings"
-              ? await uiNavigation.showPanelSettings(request.params)
-              : request.method === "ui.show.themeEditor"
-                ? await uiNavigation.showThemeEditor(request.params)
-                : request.method === "ui.show.loudnessProfileEditor"
-                  ? await uiNavigation.showLoudnessProfileEditor(request.params)
-                  : request.method === "ui.show.feedback"
-                    ? await uiNavigation.showFeedback(request.params)
-                    : request.method === "ui.show.toolbarMenu"
-                      ? await uiNavigation.showToolbarMenu(request.params)
-                      : request.method === "ui.show.dockToolbar"
-                        ? await uiNavigation.showDockToolbar(request.params)
-                        : request.method === "ui.show.panelHelp"
-                          ? await uiNavigation.showPanelHelp(request.params)
-                          : request.method === "ui.show.panelFullscreen"
-                            ? await uiNavigation.showPanelFullscreen(request.params)
-                            : request.method === "ui.show.addPanel"
-                              ? await uiNavigation.showAddPanel(request.params)
-                              : request.method === "ui.show.sourceGroup"
-                                ? await uiNavigation.showSourceGroup(request.params)
-                                : request.method === "ui.show.dropdown"
-                                  ? await uiNavigation.showDropdown(request.params)
-                                  : request.method.startsWith("ui.quickTour.")
-                                    ? await uiNavigation.stepQuickTour({
-                                        ...request.params,
-                                        action: request.method.slice("ui.quickTour.".length),
-                                      })
-                                    : request.method === "ui.close"
-                                      ? await uiNavigation.closeSurface(request.params)
-                                      : await uiNavigation.cancelSurface(request.params);
+      request.method === "ui.scroll" || request.method === "ui.reveal"
+        ? await uiNavigation.scrollTarget(request.method, request.params, (check) =>
+            scrollDockTarget(ctx.live, request.method, request.params, check)
+          )
+        : request.method === "ui.decide"
+          ? await uiNavigation.decideSurface(request.params)
+          : request.method === "ui.action"
+            ? await uiNavigation.runNamedAction(request.params)
+            : request.method === "ui.show.settings"
+              ? await uiNavigation.showSettings(request.params)
+              : request.method === "ui.show.panelSettings"
+                ? await uiNavigation.showPanelSettings(request.params)
+                : request.method === "ui.show.themeEditor"
+                  ? await uiNavigation.showThemeEditor(request.params)
+                  : request.method === "ui.show.loudnessProfileEditor"
+                    ? await uiNavigation.showLoudnessProfileEditor(request.params)
+                    : request.method === "ui.show.feedback"
+                      ? await uiNavigation.showFeedback(request.params)
+                      : request.method === "ui.show.toolbarMenu"
+                        ? await uiNavigation.showToolbarMenu(request.params)
+                        : request.method === "ui.show.dockToolbar"
+                          ? await uiNavigation.showDockToolbar(request.params)
+                          : request.method === "ui.show.panelHelp"
+                            ? await uiNavigation.showPanelHelp(request.params)
+                            : request.method === "ui.show.panelFullscreen"
+                              ? await uiNavigation.showPanelFullscreen(request.params)
+                              : request.method === "ui.show.addPanel"
+                                ? await uiNavigation.showAddPanel(request.params)
+                                : request.method === "ui.show.sourceGroup"
+                                  ? await uiNavigation.showSourceGroup(request.params)
+                                  : request.method === "ui.show.dropdown"
+                                    ? await uiNavigation.showDropdown(request.params)
+                                    : request.method.startsWith("ui.quickTour.")
+                                      ? await uiNavigation.stepQuickTour({
+                                          ...request.params,
+                                          action: request.method.slice("ui.quickTour.".length),
+                                        })
+                                      : request.method === "ui.close"
+                                        ? await uiNavigation.closeSurface(request.params)
+                                        : await uiNavigation.cancelSurface(request.params);
     const { afterResponse, ...result } = actionResult ?? {};
     const ui = uiNavigation.inspectUi();
     return {
@@ -177,6 +201,8 @@ async function navigate(ctx) {
 /** @type {Record<string, import("../bridge/types.js").HandlerEntry>} */
 export const uiHandlers = {
   "ui.inspect": { run: inspect },
+  "ui.scroll": { run: navigate },
+  "ui.reveal": { run: navigate },
   "ui.action": { run: navigate },
   "ui.show.settings": { run: navigate },
   "ui.show.panelSettings": { run: navigate },

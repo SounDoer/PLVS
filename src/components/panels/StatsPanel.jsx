@@ -82,7 +82,7 @@ function measureLabelMode(list) {
 /**
  * @typedef {ReturnType<typeof import("../../lib/statsCatalog.js").buildStatsMetrics>[number] & {
  *   shortLabel?: string, active?: boolean, status?: string, watched: boolean,
- *   mode: string, hasUnits: boolean
+ *   mode: string, hasUnits: boolean, panelId?: string
  * }} MetricRowProps
  */
 
@@ -90,6 +90,7 @@ function measureLabelMode(list) {
 // independently evaluated profile status so rounding never hides a warning.
 const MetricRow = memo(function MetricRow(
   /** @type {MetricRowProps} */ {
+    panelId,
     id,
     label,
     shortLabel,
@@ -180,6 +181,7 @@ const MetricRow = memo(function MetricRow(
     <HoverTip tip={hint} tipClassName="whitespace-normal w-max max-w-[15rem]">
       <div
         data-stats-row={id}
+        data-ui-target={panelId ? `stat:${panelId}:${id}` : undefined}
         aria-hidden={tooSmall || undefined}
         className={cn(METRIC_ROW_LAYOUT, tooSmall && "invisible")}
       >
@@ -263,6 +265,7 @@ export function StatsPanel() {
         )}
         <div
           ref={listRef}
+          data-ui-target={panelId ? `scroll:stats:${panelId}` : undefined}
           data-stats-viewport
           data-stats-mode={mode}
           className="flex min-h-0 flex-1 flex-col gap-[var(--ui-metric-list-gap)] overflow-x-hidden overflow-y-auto [contain:layout_size]"
@@ -272,6 +275,7 @@ export function StatsPanel() {
               <MetricRow
                 key={metric.id}
                 {...metric}
+                panelId={panelId}
                 mode={mode}
                 hasUnits={hasUnits}
                 status={statuses[metric.id]}

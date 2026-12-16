@@ -99,6 +99,10 @@ pub enum ControlCommand {
     expected_ui_generation: u64,
   },
   UiTargets,
+  UiScroll {
+    method: String,
+    params: Value,
+  },
   UiLocate {
     target: String,
   },
@@ -1046,7 +1050,7 @@ fn parse_ui_safe_integer(raw: Option<&String>, option: &str) -> Result<u64, Stri
 }
 
 fn parse_ui_args(args: &[String]) -> Result<ControlCommand, String> {
-  const USAGE: &str = "Usage:\n  plvs-cli ui inspect <--json|--format text>\n  plvs-cli ui show settings --section <section> --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui show panel-settings --panel-id <id> --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui show theme-editor --mode <create|edit|customize|duplicate> [--theme-id <id>] [--page <core|palettes|advanced>] --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui show loudness-profile-editor --mode <create|edit> [--profile-id <id>] --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui show feedback --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui show toolbar-menu --menu <sources|loudness-profile|panels|views|presets|status> --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui show dock-toolbar --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui show panel-help --panel-id <id> --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui show panel-fullscreen --panel-id <id> --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui show add-panel --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui show source-group --group <channels|mixes|output|input|applications> --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui show dropdown --control <target-id> --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui quick-tour <start|next|back> --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui action --target <target-id> --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui targets --json\n  plvs-cli ui locate --target <target-id> --json\n  plvs-cli ui decide --surface-id <surface-id> --choice <id> --expected-revision <n> --expected-ui-generation <n> --json [--dry-run]\n  plvs-cli ui close <surface-id> --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui cancel <surface-id> --expected-revision <n> --expected-ui-generation <n> --json";
+  const USAGE: &str = "Usage:\n  plvs-cli ui inspect <--json|--format text>\n  plvs-cli ui show settings --section <section> --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui show panel-settings --panel-id <id> --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui show theme-editor --mode <create|edit|customize|duplicate> [--theme-id <id>] [--page <core|palettes|advanced>] --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui show loudness-profile-editor --mode <create|edit> [--profile-id <id>] --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui show feedback --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui show toolbar-menu --menu <sources|loudness-profile|panels|views|presets|status> --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui show dock-toolbar --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui show panel-help --panel-id <id> --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui show panel-fullscreen --panel-id <id> --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui show add-panel --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui show source-group --group <channels|mixes|output|input|applications> --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui show dropdown --control <target-id> --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui quick-tour <start|next|back> --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui action --target <target-id> --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui scroll --target <target-id> [--axis <x|y>] (--to <top|bottom|left|right> | --by <px> | --percent <0..100>) [--duration-ms <0..3000>] --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui reveal --target <target-id> [--duration-ms <0..3000>] --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui targets --json\n  plvs-cli ui locate --target <target-id> --json\n  plvs-cli ui decide --surface-id <surface-id> --choice <id> --expected-revision <n> --expected-ui-generation <n> --json [--dry-run]\n  plvs-cli ui close <surface-id> --expected-revision <n> --expected-ui-generation <n> --json\n  plvs-cli ui cancel <surface-id> --expected-revision <n> --expected-ui-generation <n> --json";
   if args.iter().any(|arg| is_help(arg)) {
     return Ok(ControlCommand::FamilyHelp("ui".to_string()));
   }
@@ -1083,6 +1087,7 @@ fn parse_ui_args(args: &[String]) -> Result<ControlCommand, String> {
     {
       ("quick-tour", 2)
     }
+    [action, ..] if matches!(action.as_str(), "scroll" | "reveal") => (action.as_str(), 1),
     [action, ..] if action == "action" => ("action", 1),
     [decide, ..] if decide == "decide" => ("decide", 1),
     [close, ..] if close == "close" => ("close", 1),
@@ -1101,6 +1106,7 @@ fn parse_ui_args(args: &[String]) -> Result<ControlCommand, String> {
   let mut menu = None;
   let mut group = None;
   let mut control = None;
+  let mut scroll = Map::new();
   let mut expected_revision = None;
   let mut expected_ui_generation = None;
   let mut json = false;
@@ -1199,7 +1205,52 @@ fn parse_ui_args(args: &[String]) -> Result<ControlCommand, String> {
         );
         index += 2;
       }
-      "--target" if kind == "action" && control.is_none() => {
+      "--duration-ms"
+        if matches!(kind, "scroll" | "reveal") && !scroll.contains_key("durationMs") =>
+      {
+        let duration = parse_ui_safe_integer(args.get(index + 1), option)?;
+        if duration > 3000 {
+          return Err("Duration must be 0 to 3000 ms.".into());
+        }
+        scroll.insert("durationMs".into(), duration.into());
+        index += 2;
+      }
+      "--axis" if kind == "scroll" && !scroll.contains_key("axis") => {
+        let axis = args.get(index + 1).ok_or("Missing scroll axis.")?;
+        if !matches!(axis.as_str(), "x" | "y") {
+          return Err("Expected x or y.".into());
+        }
+        scroll.insert("axis".into(), Value::String(axis.clone()));
+        index += 2;
+      }
+      "--to" | "--by" | "--percent" if kind == "scroll" => {
+        if scroll
+          .keys()
+          .any(|key| matches!(key.as_str(), "to" | "by" | "percent"))
+        {
+          return Err("Choose exactly one scroll destination.".into());
+        }
+        let raw = args.get(index + 1).ok_or("Missing scroll destination.")?;
+        let value = match option {
+          "--to" if matches!(raw.as_str(), "top" | "bottom" | "left" | "right") => {
+            Value::String(raw.clone())
+          }
+          "--by" => raw
+            .parse::<i32>()
+            .map_err(|_| "Expected an integer CSS pixel offset.")?
+            .into(),
+          "--percent" => raw
+            .parse::<u8>()
+            .ok()
+            .filter(|v| *v <= 100)
+            .ok_or("Expected an integer from 0 to 100.")?
+            .into(),
+          _ => return Err("Expected top, bottom, left or right.".into()),
+        };
+        scroll.insert(option[2..].into(), value);
+        index += 2;
+      }
+      "--target" if matches!(kind, "action" | "scroll" | "reveal") && control.is_none() => {
         control = Some(
           args
             .get(index + 1)
@@ -1425,6 +1476,27 @@ fn parse_ui_args(args: &[String]) -> Result<ControlCommand, String> {
       expected_revision,
       expected_ui_generation,
     }),
+    "scroll" | "reveal" => {
+      if let (Some(axis), Some(to)) = (scroll.get("axis"), scroll.get("to")) {
+        if (axis == "x") != (to == "left" || to == "right") {
+          return Err("Destination conflicts with axis.".into());
+        }
+      }
+      if kind == "scroll"
+        && !scroll
+          .keys()
+          .any(|key| matches!(key.as_str(), "to" | "by" | "percent"))
+      {
+        return Err("Choose --to, --by or --percent.".into());
+      }
+      scroll.insert("target".into(), control.ok_or("Missing --target.")?.into());
+      scroll.insert("expectedRevision".into(), expected_revision.into());
+      scroll.insert("expectedUiGeneration".into(), expected_ui_generation.into());
+      Ok(ControlCommand::UiScroll {
+        method: format!("ui.{kind}"),
+        params: Value::Object(scroll),
+      })
+    }
     "action" => Ok(ControlCommand::UiShowNamed {
       method: "ui.action".to_string(),
       field: Some((
@@ -4462,7 +4534,9 @@ fn command_name(command: &ControlCommand) -> String {
     ControlCommand::UiShowToolbarMenu { .. } => "ui.show.toolbarMenu".to_string(),
     ControlCommand::UiShowDockToolbar { .. } => "ui.show.dockToolbar".to_string(),
     ControlCommand::UiQuickTour { action, .. } => format!("ui.quickTour.{action}"),
-    ControlCommand::UiShowNamed { method, .. } => method.clone(),
+    ControlCommand::UiScroll { method, .. } | ControlCommand::UiShowNamed { method, .. } => {
+      method.clone()
+    }
     ControlCommand::UiTargets => "ui.targets".to_string(),
     ControlCommand::UiLocate { .. } => "ui.locate".to_string(),
     ControlCommand::PointerMove { .. } => "pointer.move".to_string(),
@@ -4750,6 +4824,7 @@ fn request_for_command<R: Read>(
       "expectedRevision": expected_revision,
       "expectedUiGeneration": expected_ui_generation,
     }),
+    ControlCommand::UiScroll { params, .. } => params.clone(),
     ControlCommand::UiLocate { target } => serde_json::json!({ "target": target }),
     ControlCommand::UiShowNamed {
       field,
@@ -6367,6 +6442,37 @@ mod tests {
   }
 
   #[test]
+  fn scroll_destinations_are_exclusive() {
+    let parse = |extra: &[&str]| {
+      let mut argv = args(&[
+        "ui",
+        "scroll",
+        "--target",
+        "scroll:settings",
+        "--expected-revision",
+        "4",
+        "--expected-ui-generation",
+        "7",
+        "--json",
+      ]);
+      argv.extend(args(extra));
+      parse_control_args(&argv)
+    };
+    let cmd = parse(&["--by", "-45", "--duration-ms", "300"]).unwrap();
+    let params = request_for_command(&cmd, &mut Cursor::new([]))
+      .unwrap()
+      .params;
+    assert_eq!(params["by"], -45);
+    assert_eq!(params["durationMs"], 300);
+    assert!(parse(&[]).is_err());
+    assert!(parse(&["--percent", "101"]).is_err());
+    assert!(parse(&["--axis", "x", "--to", "right"]).is_ok());
+    assert!(parse(&["--to", "left", "--axis", "y"]).is_err());
+    assert!(parse(&["--axis", "x"]).is_err());
+    assert!(parse(&["--to", "bottom", "--by", "1"]).is_err());
+  }
+
+  #[test]
   fn parses_and_builds_ui_navigation_commands() {
     assert_eq!(
       parse_control_args(&args(&["ui", "inspect", "--json"])),
@@ -7421,6 +7527,21 @@ mod tests {
   }
 
   fn canonical_argv(entry: &crate::cli_manifest::CommandEntry) -> Vec<String> {
+    if entry.id == "ui.scroll" {
+      return args(&[
+        "ui",
+        "scroll",
+        "--target",
+        "scroll:settings",
+        "--to",
+        "bottom",
+        "--expected-revision",
+        "4",
+        "--expected-ui-generation",
+        "7",
+        "--json",
+      ]);
+    }
     if entry.id == "visual.screenshot" {
       return args(&[
         "visual",

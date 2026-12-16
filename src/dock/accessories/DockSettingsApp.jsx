@@ -1,3 +1,4 @@
+import { useDockScroll } from "./useDockScroll.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { FloatingPanelHostProvider } from "../../hooks/FloatingPanelHostContext.jsx";
@@ -47,6 +48,7 @@ const FILE_DIALOG_ACTIONS = new Set([
 
 /** Presentation only: no settings stores, capture engines, shortcuts, or native file operations. */
 export function DockSettingsApp({ surface = "dock-settings" }) {
+  useDockScroll(surface);
   useSuppressNativeContextMenu();
   const [payload, setPayload] = useState(null);
   const [error, setError] = useState("");

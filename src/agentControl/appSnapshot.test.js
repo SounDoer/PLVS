@@ -64,6 +64,8 @@ describe("agent-control app snapshots", () => {
         "ui.quickTour.next",
         "ui.quickTour.back",
         "ui.action",
+        "ui.scroll",
+        "ui.reveal",
         "ui.targets",
         "ui.locate",
         "ui.decide",
@@ -220,6 +222,8 @@ describe("agent-control app snapshots", () => {
         },
         uiNavigation: {
           inspect: true,
+          scroll: true,
+          reveal: true,
           close: true,
           show: {
             settings: {

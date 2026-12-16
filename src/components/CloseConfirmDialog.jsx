@@ -79,6 +79,7 @@ export function CloseConfirmDialog({
       }}
     >
       <DialogContent
+        data-ui-target="scroll:close-confirm"
         size="sm"
         className={
           docked

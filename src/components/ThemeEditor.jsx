@@ -418,6 +418,7 @@ export function ThemeEditor({
 
         <div
           data-settings-editor-body
+          data-ui-target="scroll:theme-editor"
           className="flex min-h-0 flex-col gap-3 overflow-y-auto px-3 py-2"
         >
           {page === "core" ? (

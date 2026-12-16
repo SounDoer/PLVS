@@ -460,6 +460,7 @@ function SummaryMetrics({ preferences, onChange, report, onJumpToTime, historyRe
               </HoverTip>
               <PopoverContent
                 align="end"
+                data-ui-target="scroll:file-overflow"
                 className="grid w-max max-h-[var(--radix-popover-content-available-height)] grid-cols-[minmax(0,1fr)_max-content_max-content] gap-x-[var(--ui-metric-inline-gap)] overflow-auto p-1"
               >
                 {hidden.map((metric) => (
@@ -496,6 +497,7 @@ function SummaryMetrics({ preferences, onChange, report, onJumpToTime, historyRe
         </HoverTip>
         <PopoverContent
           align="end"
+          data-ui-target="scroll:file-metrics"
           className="w-max min-w-[12em] max-w-[min(var(--ui-surface-compact-w),92vw)] max-h-[var(--radix-popover-content-available-height)] overflow-auto p-1 text-[length:var(--ui-fs-control)]"
         >
           <PanelSettingsHeader

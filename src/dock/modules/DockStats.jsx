@@ -74,6 +74,7 @@ function useDockStatsColumnCount(containerRef, ids) {
 }
 
 function DockStatCell({
+  panelId,
   id,
   label,
   accessibleLabel,
@@ -94,6 +95,7 @@ function DockStatCell({
     <div
       ref={anchorRef}
       data-testid="dock-stat"
+      data-ui-target={panelId ? `stat:${panelId}:${id}` : undefined}
       className="flex min-w-0 items-center overflow-hidden"
       style={{
         gridColumn: position.cellColumn,
@@ -174,6 +176,7 @@ export function DockStats({ controls }) {
       <div
         ref={containerRef}
         data-testid="dock-stats-grid"
+        data-ui-target={controls?.panelId ? `scroll:stats:${controls.panelId}` : undefined}
         data-column-count={columnCount}
         className="grid min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden text-[length:var(--ui-fs-metric-value)]"
         style={{
@@ -191,6 +194,7 @@ export function DockStats({ controls }) {
           const position = dockStatsGridPosition(metricIndex, columnCount);
           return (
             <DockStatCell
+              panelId={controls?.panelId}
               key={id}
               id={id}
               label={label}

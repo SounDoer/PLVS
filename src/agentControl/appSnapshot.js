@@ -135,6 +135,8 @@ export function buildAgentControlCapabilities(runtime, revision) {
                 : {}),
               targets: hasMethod("ui.targets"),
               locate: hasMethod("ui.locate"),
+              scroll: hasMethod("ui.scroll"),
+              reveal: hasMethod("ui.reveal"),
               quickTour: hasMethod("ui.quickTour.start")
                 ? { actions: ["start", "next", "back"] }
                 : false,

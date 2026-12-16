@@ -71,6 +71,7 @@ function TrackSelection({ selection, onConfirm, onCancel }) {
         <div
           role="radiogroup"
           aria-label="Audio Track"
+          data-ui-target="scroll:audio-tracks"
           className="my-3 min-h-0 overflow-y-auto"
           onKeyDown={(event) => {
             if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;

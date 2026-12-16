@@ -86,6 +86,7 @@ export function SourceChannels({
       <div
         id={contentId}
         hidden={!expanded}
+        data-ui-target="scroll:channels"
         className="max-h-[calc(var(--radix-popover-content-available-height)*0.45)] overflow-y-auto overscroll-contain pb-1 pl-7 pr-2"
       >
         {roles.map((role, index) => (

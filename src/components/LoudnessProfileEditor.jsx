@@ -492,6 +492,7 @@ export function LoudnessProfileEditor({
 
         <div
           data-settings-editor-body
+          data-ui-target="scroll:profile-editor"
           className="flex min-h-0 flex-col gap-2 overflow-y-auto px-3 py-1"
         >
           {/* Reference is the profile's anchor, not a rule -- it can never be dragged, so it is its

@@ -379,6 +379,7 @@ export function QuickTour({
         aria-labelledby={titleId}
         aria-describedby={bodyId}
         data-quick-tour
+        data-ui-target="scroll:quick-tour"
         className={`fixed ${LAYER_FLOATING} ${POPOVER_SURFACE_CLASS} w-[25em] max-w-[calc(100vw-1rem)] max-h-[calc(100vh-1rem)] overflow-auto p-3 text-[length:var(--ui-fs-control)]`}
         style={environment.position}
         onKeyDown={(event) => {

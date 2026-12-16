@@ -36,12 +36,14 @@ export function useAccessoryTargetReport(action) {
     mutations.observe(document.body, { subtree: true, childList: true, attributes: true });
     const resizes = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
     resizes?.observe(document.body);
+    document.addEventListener("scroll", schedule, true);
     window.addEventListener("resize", schedule);
     schedule();
     return () => {
       if (frame) cancelAnimationFrame(frame);
       mutations.disconnect();
       resizes?.disconnect();
+      document.removeEventListener("scroll", schedule, true);
       window.removeEventListener("resize", schedule);
     };
   }, [action]);

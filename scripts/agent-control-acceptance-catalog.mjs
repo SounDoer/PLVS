@@ -179,6 +179,8 @@ const groups = [
       "ui.show.sourceGroup",
       "ui.show.dropdown",
       "ui.action",
+      "ui.scroll",
+      "ui.reveal",
       "ui.quickTour.start",
       "ui.quickTour.next",
       "ui.quickTour.back",

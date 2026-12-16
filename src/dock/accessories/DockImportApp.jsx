@@ -48,7 +48,7 @@ export function DockImportApp() {
   const existingReview = allExisting && isSingleExistingReview(review);
   const single = mode === "complete" && review?.itemPlan?.length === 1;
   return (
-    <div className="max-h-screen overflow-y-auto">
+    <div className="max-h-screen overflow-y-auto" data-ui-target="scroll:dock-import">
       <main
         ref={rootRef}
         className="rounded-xl border border-border bg-card p-3 text-[length:var(--ui-fs-control)] text-foreground"

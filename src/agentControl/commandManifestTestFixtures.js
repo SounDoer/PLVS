@@ -37,7 +37,7 @@ function sampleForProperty(entry, name, schema) {
     target:
       entry.id === "ui.action"
         ? "help:docs"
-        : ["ui.locate", "pointer.move"].includes(entry.id)
+        : ["ui.scroll", "ui.reveal", "ui.locate", "pointer.move"].includes(entry.id)
           ? "toolbar:presets"
           : { kind: "main" },
     themeId: "custom-1",
@@ -61,5 +61,6 @@ export function canonicalManifestParams(entry) {
   }
   if (entry.dryRun) params.dryRun = true;
   if (entry.id === "measurement.waitUntil") params.timeoutMs = 100;
+  if (entry.id === "ui.scroll") params.to = "bottom";
   return params;
 }

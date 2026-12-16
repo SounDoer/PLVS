@@ -394,6 +394,7 @@ export function SourceMixEditor({
       </div>
       <div
         data-settings-editor-body
+        data-ui-target="scroll:mix-editor"
         className="min-h-0 min-w-0 overflow-y-auto px-3 py-2 text-[length:var(--ui-fs-control)]"
       >
         <fieldset disabled={saving} className="min-w-0">

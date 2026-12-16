@@ -26,6 +26,8 @@ Manifest version `1`. Entries are shown in stable presentation order.
 | `ui.quickTour.next` | `ui quick-tour next` | runningApp / action | required | no | none | ordinary |
 | `ui.quickTour.back` | `ui quick-tour back` | runningApp / action | required | no | none | ordinary |
 | `ui.action` | `ui action` | runningApp / action | required | no | none | ordinary |
+| `ui.scroll` | `ui scroll` | runningApp / action | required | no | none | ordinary |
+| `ui.reveal` | `ui reveal` | runningApp / action | required | no | none | ordinary |
 | `ui.targets` | `ui targets` | runningApp / query | none | no | none |  |
 | `ui.locate` | `ui locate` | runningApp / query | none | no | none |  |
 | `ui.decide` | `ui decide` | runningApp / action | required | yes | none | risky |
@@ -675,6 +677,66 @@ None.
 | Name | Maps to | Required | Value |
 | --- | --- | --- | --- |
 | `--target` | `target` | yes | string |
+| `--expected-revision` | `expectedRevision` | yes | integer |
+| `--expected-ui-generation` | `expectedUiGeneration` | yes | integer |
+| `--json` | local only | yes | boolean |
+
+## `ui.scroll`
+
+Scroll a named target along one axis. Supply exactly one of to, by or percent.
+
+- CLI path: `ui scroll`
+- Execution: `runningApp`; operation: `action`
+- Risk: `ordinary`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `ui.scroll`
+
+```text
+plvs-cli ui scroll --target <target-id> [--axis <x|y>] (--to <top|bottom|left|right> | --by <px> | --percent <0..100>) [--duration-ms <0..3000>] --expected-revision <n> --expected-ui-generation <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--target` | `target` | yes | string |
+| `--axis` | `axis` | no | string; one of "x", "y" |
+| `--to` | `to` | no | string; one of "top", "bottom", "left", "right" |
+| `--by` | `by` | no | integer; -2147483648 to 2147483647 |
+| `--percent` | `percent` | no | integer; 0 to 100 |
+| `--duration-ms` | `durationMs` | no | integer; 0 to 3000 |
+| `--expected-revision` | `expectedRevision` | yes | integer |
+| `--expected-ui-generation` | `expectedUiGeneration` | yes | integer |
+| `--json` | local only | yes | boolean |
+
+## `ui.reveal`
+
+Bring a mounted named target into view across both axes.
+
+- CLI path: `ui reveal`
+- Execution: `runningApp`; operation: `action`
+- Risk: `ordinary`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `ui.reveal`
+
+```text
+plvs-cli ui reveal --target <target-id> [--duration-ms <0..3000>] --expected-revision <n> --expected-ui-generation <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--target` | `target` | yes | string |
+| `--duration-ms` | `durationMs` | no | integer; 0 to 3000 |
 | `--expected-revision` | `expectedRevision` | yes | integer |
 | `--expected-ui-generation` | `expectedUiGeneration` | yes | integer |
 | `--json` | local only | yes | boolean |

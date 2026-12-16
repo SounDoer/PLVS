@@ -47,7 +47,11 @@ export function LoudnessLayersControl({ visibleLayerIds, onVisibleLayerIdsChange
         onToggle={() => setLayersOpen((open) => !open)}
       />
       {layersOpen ? (
-        <div data-settings-detail-surface className={SETTINGS_DETAIL_SURFACE_CLASS}>
+        <div
+          data-settings-detail-surface
+          data-ui-target="scroll:loudness-options"
+          className={SETTINGS_DETAIL_SURFACE_CLASS}
+        >
           <MultiSelectList
             label="Layers"
             options={layerOptions}

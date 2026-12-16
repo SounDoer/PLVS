@@ -60,6 +60,7 @@ export function AppStatusList({
   return (
     <section
       aria-label="status details"
+      data-ui-target="scroll:status"
       className={cn(
         "overflow-y-auto p-3 text-[length:var(--ui-fs-control)]",
         accessory ? "max-h-screen w-full" : "max-h-[min(28rem,80vh)]"

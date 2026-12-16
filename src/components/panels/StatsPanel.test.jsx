@@ -140,6 +140,12 @@ it("publishes the visible rows on scroll and releases the viewport when Stats cl
       panelControls: { statsVisibleIds: ids, statsOrder: ids },
       panelId,
     });
+    expect(container.querySelector("[data-stats-viewport]").dataset.uiTarget).toBe(
+      `scroll:stats:${panelId}`
+    );
+    expect(container.querySelector("[data-stats-row]").dataset.uiTarget).toBe(
+      `stat:${panelId}:${ids[0]}`
+    );
     expect(getStatsViewport(panelId)).toMatchObject({ ids, first: 0, count: 2, progress: 0 });
     scrollTop = 20;
     fireEvent.scroll(container.querySelector("[data-stats-viewport]"));

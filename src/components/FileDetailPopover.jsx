@@ -55,6 +55,7 @@ export function FileDetailPopover({ label, target, trigger, children, className,
         </Button>
       </PopoverTrigger>
       <PopoverContent
+        data-ui-target="scroll:file-detail"
         ref={content}
         aria-label={label}
         align={align}

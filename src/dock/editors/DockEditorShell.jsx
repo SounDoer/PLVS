@@ -32,7 +32,11 @@ export function DockEditorShell({
             {headerAction}
           </header>
         ))}
-      <div data-dock-editor-scroll className="min-h-0 flex-1 overflow-y-auto">
+      <div
+        data-dock-editor-scroll
+        data-ui-target="scroll:dock-editor"
+        className="min-h-0 flex-1 overflow-y-auto"
+      >
         <div data-dock-editor-content>{children}</div>
       </div>
     </section>

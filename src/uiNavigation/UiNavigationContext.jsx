@@ -1,3 +1,5 @@
+import { declaredTargets } from "./uiTargets.js";
+import { scrollUiTarget } from "./uiScroll.js";
 import { flushSync } from "react-dom";
 import {
   createContext,
@@ -367,6 +369,31 @@ export function UiNavigationProvider({
     },
     [settlementTimeoutMs]
   );
+  const scrollTarget = useCallback(
+    (method, params, remote = null) =>
+      enqueueAction(async () => {
+        const check = () => {
+          const { expectedRevision, expectedUiGeneration } = params;
+          const currentRevision = getRevision();
+          if (Number.isSafeInteger(currentRevision) && currentRevision !== expectedRevision)
+            throw Object.assign(new Error("The Agent Control revision changed."), {
+              reason: "revisionConflict",
+              details: { expectedRevision, currentRevision },
+            });
+          const { uiGeneration } = stateRef.current;
+          if (uiGeneration !== expectedUiGeneration)
+            throw createUiNavigationError("uiGenerationConflict", {
+              expectedUiGeneration,
+              currentUiGeneration: uiGeneration,
+            });
+        };
+        check();
+        if (remote && !declaredTargets(document).some(([id]) => id === params.target))
+          return remote(check);
+        return { ...(await scrollUiTarget(method, params)), surface: "main" };
+      }),
+    [enqueueAction, getRevision]
+  );
   const showTarget = useCallback(
     (kind, target, action, expectedRevision, expectedUiGeneration) =>
       enqueueAction(async () => {
@@ -730,6 +757,7 @@ export function UiNavigationProvider({
       showAddPanel,
       showSourceGroup,
       showDropdown,
+      scrollTarget,
       closeSurface,
       cancelSurface,
       decideSurface,
@@ -757,6 +785,7 @@ export function UiNavigationProvider({
       showAddPanel,
       showSourceGroup,
       showDropdown,
+      scrollTarget,
       state.uiGeneration,
       updateEnvironment,
     ]

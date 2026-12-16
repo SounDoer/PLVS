@@ -75,7 +75,11 @@ export function StatsMetricsSettingsRow({ visibleIds, orderedIds, onToggle, onRe
           onToggle={() => setOpen((current) => !current)}
         />
         {open ? (
-          <div data-settings-detail-surface className={SETTINGS_DETAIL_SURFACE_CLASS}>
+          <div
+            data-settings-detail-surface
+            data-ui-target="scroll:stats-options"
+            className={SETTINGS_DETAIL_SURFACE_CLASS}
+          >
             <SortableStatsList
               label="Metrics"
               options={STATS_OPTIONS}

@@ -296,7 +296,7 @@ export function ItemPickerDialog({
           ) : null}
         </div>
 
-        <div className="my-3 min-h-0 flex-1 overflow-y-auto">
+        <div data-ui-target="scroll:item-picker" className="my-3 min-h-0 flex-1 overflow-y-auto">
           {mode === "pick" ? (
             items.length === 0 ? (
               <p className="text-[length:var(--ui-fs-control)] text-muted-foreground">

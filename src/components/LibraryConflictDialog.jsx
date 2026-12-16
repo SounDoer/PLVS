@@ -97,6 +97,7 @@ export function LibraryConflictContent({ conflict, busy, error, onResolve, docke
   return (
     <Dialog open={conflict !== null}>
       <DialogContent
+        data-ui-target="scroll:library-conflict"
         layer={LAYER_CONFLICT}
         dimmed={!docked}
         data-dock-authoring-dialog={docked || undefined}

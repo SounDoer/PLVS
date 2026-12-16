@@ -862,6 +862,230 @@
       }
     },
     {
+      "id": "ui.scroll",
+      "family": "ui",
+      "path": ["ui", "scroll"],
+      "usage": "plvs-cli ui scroll --target <target-id> [--axis <x|y>] (--to <top|bottom|left|right> | --by <px> | --percent <0..100>) [--duration-ms <0..3000>] --expected-revision <n> --expected-ui-generation <n> --json",
+      "summary": "Scroll a named target along one axis. Supply exactly one of to, by or percent.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "ui.scroll",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "ordinary",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--target",
+          "mapsTo": "target",
+          "required": true,
+          "value": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "--axis",
+          "mapsTo": "axis",
+          "required": false,
+          "value": {
+            "type": "string",
+            "enum": ["x", "y"]
+          }
+        },
+        {
+          "name": "--to",
+          "mapsTo": "to",
+          "required": false,
+          "value": {
+            "type": "string",
+            "enum": ["top", "bottom", "left", "right"]
+          }
+        },
+        {
+          "name": "--by",
+          "mapsTo": "by",
+          "required": false,
+          "value": {
+            "type": "integer",
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          }
+        },
+        {
+          "name": "--percent",
+          "mapsTo": "percent",
+          "required": false,
+          "value": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          }
+        },
+        {
+          "name": "--duration-ms",
+          "mapsTo": "durationMs",
+          "required": false,
+          "value": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3000
+          }
+        },
+        {
+          "name": "--expected-revision",
+          "mapsTo": "expectedRevision",
+          "required": true,
+          "value": {
+            "type": "integer"
+          }
+        },
+        {
+          "name": "--expected-ui-generation",
+          "mapsTo": "expectedUiGeneration",
+          "required": true,
+          "value": {
+            "type": "integer"
+          }
+        },
+        {
+          "name": "--json",
+          "required": true,
+          "value": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["target", "expectedRevision", "expectedUiGeneration"],
+        "properties": {
+          "target": {
+            "type": "string"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "expectedUiGeneration": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "to": {
+            "type": "string",
+            "enum": ["top", "bottom", "left", "right"]
+          },
+          "by": {
+            "type": "integer",
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          },
+          "percent": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "durationMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3000
+          },
+          "axis": {
+            "type": "string",
+            "enum": ["x", "y"]
+          }
+        }
+      }
+    },
+    {
+      "id": "ui.reveal",
+      "family": "ui",
+      "path": ["ui", "reveal"],
+      "usage": "plvs-cli ui reveal --target <target-id> [--duration-ms <0..3000>] --expected-revision <n> --expected-ui-generation <n> --json",
+      "summary": "Bring a mounted named target into view across both axes.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "ui.reveal",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "ordinary",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--target",
+          "mapsTo": "target",
+          "required": true,
+          "value": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "--duration-ms",
+          "mapsTo": "durationMs",
+          "required": false,
+          "value": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3000
+          }
+        },
+        {
+          "name": "--expected-revision",
+          "mapsTo": "expectedRevision",
+          "required": true,
+          "value": {
+            "type": "integer"
+          }
+        },
+        {
+          "name": "--expected-ui-generation",
+          "mapsTo": "expectedUiGeneration",
+          "required": true,
+          "value": {
+            "type": "integer"
+          }
+        },
+        {
+          "name": "--json",
+          "required": true,
+          "value": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["target", "expectedRevision", "expectedUiGeneration"],
+        "properties": {
+          "target": {
+            "type": "string"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "expectedUiGeneration": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "durationMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3000
+          }
+        }
+      }
+    },
+    {
       "id": "ui.targets",
       "family": "ui",
       "path": ["ui", "targets"],

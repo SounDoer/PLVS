@@ -203,7 +203,10 @@ export function FileAnalysisHistoryMenu({
               </p>
             ) : null}
           </header>
-          <div className="min-h-0 max-h-[50dvh] overflow-auto overscroll-contain">
+          <div
+            data-ui-target="scroll:file-history"
+            className="min-h-0 max-h-[50dvh] overflow-auto overscroll-contain"
+          >
             {fileSessions.map((session) => {
               const active = session.id === activeFileId;
               const running = session.id === analyzingFileId;

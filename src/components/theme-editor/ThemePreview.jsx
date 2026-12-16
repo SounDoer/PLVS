@@ -278,7 +278,11 @@ export function ThemePreview({ draft, onClose, onJump }) {
             </TabButton>
           ))}
         </div>
-        <div data-history={history ? "" : undefined} className="overflow-y-auto p-4">
+        <div
+          data-history={history ? "" : undefined}
+          data-ui-target="scroll:theme-preview"
+          className="overflow-y-auto p-4"
+        >
           {page === "overview" ? (
             <OverviewScene />
           ) : page === "modules" ? (

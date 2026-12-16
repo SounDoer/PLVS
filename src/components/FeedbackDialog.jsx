@@ -69,6 +69,7 @@ export function FeedbackContent({
 
       <div
         data-settings-editor-body
+        data-ui-target="scroll:feedback"
         className="flex min-h-0 flex-col gap-2 overflow-y-auto px-3 py-2"
       >
         <textarea
@@ -134,6 +135,7 @@ export function FeedbackContent({
                 </span>
                 <pre
                   aria-label="diagnostics preview"
+                  data-ui-target="scroll:diagnostics"
                   className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border p-2 text-[length:var(--ui-fs-axis)]"
                 >
                   {JSON.stringify(diagnosticsPreview, null, 2)}

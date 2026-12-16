@@ -111,7 +111,10 @@ export function CrashReportDialog({
       >
         <DialogTitle>PLVS Quit Unexpectedly</DialogTitle>
 
-        <div className="my-3 flex min-h-0 flex-col gap-2 overflow-y-auto">
+        <div
+          data-ui-target="scroll:crash-report"
+          className="my-3 flex min-h-0 flex-col gap-2 overflow-y-auto"
+        >
           <textarea
             aria-label="Crash report note (optional)"
             value={note}
@@ -147,6 +150,7 @@ export function CrashReportDialog({
           {showPreview ? (
             <pre
               aria-label="Crash report payload"
+              data-ui-target="scroll:crash-payload"
               className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-muted p-3 font-mono text-[length:var(--ui-fs-axis)]"
             >
               {JSON.stringify(request, null, 2)}

@@ -136,6 +136,7 @@ export function DockStrip({
       <div className="flex h-full min-w-0 items-stretch">
         <div
           ref={viewportRef}
+          data-ui-target="scroll:dock-strip"
           tabIndex={0}
           role="region"
           aria-label="dock panels"
@@ -156,6 +157,7 @@ export function DockStrip({
               <div
                 key={panel.id}
                 data-testid="dock-module"
+                data-ui-target={`dock-panel:${panel.id}`}
                 data-module-id={dockModuleId}
                 data-panel-id={panel.id}
                 data-hover-highlighted={hoveredPanelId === panel.id ? "true" : undefined}
