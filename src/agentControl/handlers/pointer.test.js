@@ -31,6 +31,31 @@ afterEach(() => {
 });
 
 describe("pointer move", () => {
+  it("aims at the intersection of the viewport and nested scrolling areas", async () => {
+    document.body.innerHTML = `<div style="overflow-x:auto"><section style="overflow-y:auto">
+      <button data-ui-target="dock-panel:stats"></button></section></div>`;
+    const strip = document.querySelector("div");
+    const list = document.querySelector("section");
+    const button = document.querySelector("button");
+    Object.defineProperties(strip, { clientWidth: { value: 110 }, scrollWidth: { value: 500 } });
+    Object.defineProperties(list, { clientHeight: { value: 90 }, scrollHeight: { value: 300 } });
+    strip.getBoundingClientRect = () => new DOMRect(10, 0, 110, 100);
+    list.getBoundingClientRect = () => new DOMRect(90, -10, 100, 90);
+    button.getBoundingClientRect = () => new DOMRect(100, -100, 100, 120);
+    const pointerControl = control();
+    const move = () =>
+      pointerHandlers["pointer.move"].run(
+        context({ target: "dock-panel:stats", expectedRevision: 0 }, pointerControl)
+      );
+    expect((await move()).result).toMatchObject({
+      rect: { x: 100, y: 0, width: 20, height: 20 },
+      point: { x: 110, y: 10 },
+    });
+    expect(pointerControl.move).toHaveBeenCalledWith(expect.objectContaining({ x: 110, y: 10 }));
+    button.getBoundingClientRect = () => new DOMRect(120, 0, 100, 20);
+    await expect(move()).rejects.toMatchObject({ reason: "uiTargetNotVisible" });
+    expect(pointerControl.move).toHaveBeenCalledOnce();
+  });
   it("moves to the centre of a declared target and presses nothing", async () => {
     document.body.innerHTML = `<button data-ui-target="toolbar:presets"></button>`;
     document.querySelector("button").getBoundingClientRect = () => new DOMRect(700, 10, 28, 28);

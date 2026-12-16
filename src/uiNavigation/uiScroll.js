@@ -148,8 +148,13 @@ function revealPlans(target, parents) {
   );
 }
 
+function requireVisibleDocument() {
+  if (document.hidden) throw createUiNavigationError("uiTargetNotVisible");
+}
+
 export async function scrollUiTarget(method, params) {
   const target = resolve(params.target);
+  requireVisibleDocument();
   const reveal = method === "ui.reveal";
   const parents = containers(reveal ? target.parentElement : target);
   const axis = params.axis ?? (["left", "right"].includes(params.to) ? "x" : "y");
@@ -163,7 +168,7 @@ export async function scrollUiTarget(method, params) {
     const start = performance.now();
     const duration = params.durationMs ?? 0;
     for (;;) {
-      if (document.hidden) throw createUiNavigationError("uiTargetNotVisible");
+      requireVisibleDocument();
       const t = duration ? Math.min(1, (performance.now() - start) / duration) : 1;
       const progress = t * t * (3 - 2 * t);
       if (!target.isConnected || moves.some(({ node }) => !node.contains(target)))
@@ -177,7 +182,9 @@ export async function scrollUiTarget(method, params) {
     }
     // Settings follows scroll events on the next animation frame.
     await frame();
+    requireVisibleDocument();
     await frame();
+    requireVisibleDocument();
     if (resolve(params.target) !== target) throw createUiNavigationError("uiNotSettled");
   }
   if (reveal && !locateUiTarget(params.target).visible)

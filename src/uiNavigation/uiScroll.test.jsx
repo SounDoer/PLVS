@@ -24,6 +24,37 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe("main WebView scroll navigation", () => {
+  it("rejects hidden windows before no-op requests or scroll-start events", async () => {
+    const { box } = fixture();
+    const start = vi.fn();
+    box.addEventListener("plvs-scroll-start", start);
+    vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    const target = "scroll:settings";
+    for (const to of ["top", "bottom"]) {
+      await expect(scrollUiTarget("ui.scroll", { target, to })).rejects.toMatchObject({
+        reason: "uiTargetNotVisible",
+      });
+    }
+    await expect(scrollUiTarget("ui.reveal", { target })).rejects.toMatchObject({
+      reason: "uiTargetNotVisible",
+    });
+    expect(start).not.toHaveBeenCalled();
+    expect(box.scrollTop).toBe(0);
+  });
+  it.each([1, 2])("rejects a window hidden on settlement frame %i", async (hideAt) => {
+    const { box } = fixture();
+    let frame = 0;
+    vi.spyOn(document, "hidden", "get").mockImplementation(() => frame === hideAt);
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      frame++;
+      queueMicrotask(() => callback(performance.now()));
+      return frame;
+    });
+    await expect(scrollUiTarget("ui.reveal", { target: "setting:example" })).rejects.toMatchObject({
+      reason: "uiTargetNotVisible",
+    });
+    expect(box.scrollTop).toBe(320);
+  });
   it("reports the actual range, clamps offsets and skips redundant moves", async () => {
     const { box } = fixture();
     const start = vi.fn();

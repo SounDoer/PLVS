@@ -41,7 +41,9 @@ that window's position. A Dock editor reuses the same row names as the normal me
 ## Moving
 
 `pointer move --target <id> [--duration-ms <n>]` moves from wherever the pointer is to the centre
-of the target along an eased path and returns when it arrives. The default is 600 ms; 0 jumps.
+of the target's visible rectangle along an eased path and returns when it arrives.
+The owning WebView clips the rectangle to its viewport and enclosing scroll areas.
+The default is 600 ms. Set it to 0 to jump.
 With Auto-hide Controls on, a `toolbar:` target reveals the toolbar first, as a pointer reaching the
 top of the window does. Hidden targets fail with `uiTargetNotVisible` and undeclared ones with
 `uiTargetNotFound`. A move

@@ -380,7 +380,8 @@ without pressing anything; the operation itself is a separate command:
 plvs-cli pointer move --target <target-id> [--duration-ms <0..3000>] --expected-revision <n> --json
 ```
 
-See [Pointer Control](../agent-control/pointer.md).
+For a partially clipped target, `ui locate` reports the visible rectangle and
+`pointer move` aims at its center. See [Pointer Control](../agent-control/pointer.md).
 
 UI Navigation inspects and opens temporary application surfaces without exposing clicks, DOM
 selectors, or confirmation actions:
@@ -426,7 +427,9 @@ focusing it. This can scroll nested areas in both directions. Both commands requ
 the latest revision and UI generation. Add `--duration-ms 350` for a smooth transition.
 Use the returned tokens for the next command because scrolling Settings can change the
 active section. If the window is hidden or the target becomes hidden or inert, scrolling
-stops at its current position and the command reports `uiTargetNotVisible`.
+stops at its current position and the command reports `uiTargetNotVisible`. A hidden
+window also returns this error when the target is already in position or the last
+scroll update is still settling.
 
 `app.inspect` remains the durable-state snapshot; `ui inspect` reports the selected workbench's
 transient window, blocking editors, mounted surfaces, status conditions, and process-local

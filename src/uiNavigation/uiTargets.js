@@ -20,11 +20,12 @@ function visibleRect(element, windowObject = globalThis.window) {
   if (style && (style.visibility === "hidden" || style.display === "none")) return null;
   const rect = element.getBoundingClientRect();
   if (!(rect.width > 0 && rect.height > 0)) return null;
-  const viewport = { width: windowObject?.innerWidth, height: windowObject?.innerHeight };
-  if (rect.right <= 0 || rect.bottom <= 0 || rect.left >= viewport.width) return null;
-  if (rect.top >= viewport.height) return null;
+  let left = Math.max(0, rect.left);
+  let top = Math.max(0, rect.top);
+  let right = Math.min(windowObject?.innerWidth ?? Infinity, rect.right);
+  let bottom = Math.min(windowObject?.innerHeight ?? Infinity, rect.bottom);
+  if (left >= right || top >= bottom) return null;
   // An inner list can clip a row while it is still inside the WebView.
-  let { left, right, top, bottom } = rect;
   for (
     let parent = element.parentElement;
     parent && parent !== element.ownerDocument.body;
@@ -44,7 +45,7 @@ function visibleRect(element, windowObject = globalThis.window) {
     }
     if (left >= right || top >= bottom) return null;
   }
-  return rect;
+  return { left, top, width: right - left, height: bottom - top };
 }
 
 function panelParts(root) {

@@ -288,6 +288,8 @@ action opens surfaces, changes focus or injects input. Both use the navigation q
 tokens. They move immediately by default or animate for `durationMs`. Scrolling Settings
 can change the active section and advance the UI generation. Each animation frame checks
 that the document is visible and the target is rendered outside hidden or inert subtrees.
+Hidden documents reject even a no-op with `uiTargetNotVisible`. The same check runs
+after each of the two frames used to settle a move.
 
 The main WebView resolves its own targets first. For other targets it queries visible Dock
 accessories and sends the action only to the owning WebView. After registering the reply
@@ -304,7 +306,8 @@ including for mounted controls outside its viewport.
 ## Targets and locate
 
 `ui targets` lists the named pointer targets currently on screen, and `ui locate --target <id>`
-reports whether one is visible and its rectangle in CSS pixels relative to the main WebView,
+reports whether one is visible and its rectangle clipped to the viewport and enclosing
+scroll areas in CSS pixels relative to the owning WebView,
 together with the viewport size. Names are declared by the components that render them; see
 [Pointer Control](pointer.md) for the vocabulary. An undeclared name is `uiTargetNotFound`.
 
