@@ -14,6 +14,8 @@ export function isUiTargetId(value) {
   return typeof value === "string" && value.length <= 256 && TARGET_ID.test(value);
 }
 
+const CLIPPING_OVERFLOW = new Set(["auto", "scroll", "hidden", "clip"]);
+
 function visibleRect(element, windowObject = globalThis.window) {
   if (!element?.isConnected) return null;
   const style = windowObject?.getComputedStyle?.(element);
@@ -31,15 +33,17 @@ function visibleRect(element, windowObject = globalThis.window) {
     parent && parent !== element.ownerDocument.body;
     parent = parent.parentElement
   ) {
-    if (parent.scrollHeight <= parent.clientHeight && parent.scrollWidth <= parent.clientWidth)
-      continue;
+    // Negative offsets can clip a target without increasing the scroll extent.
     const clipping = windowObject?.getComputedStyle?.(parent);
+    const clipX = CLIPPING_OVERFLOW.has(clipping?.overflowX || clipping?.overflow);
+    const clipY = CLIPPING_OVERFLOW.has(clipping?.overflowY || clipping?.overflow);
+    if (!clipX && !clipY) continue;
     const bounds = parent.getBoundingClientRect();
-    if (parent.clientWidth && ["auto", "scroll", "hidden", "clip"].includes(clipping?.overflowX)) {
+    if (clipX) {
       left = Math.max(left, bounds.left + parent.clientLeft);
       right = Math.min(right, bounds.left + parent.clientLeft + parent.clientWidth);
     }
-    if (parent.clientHeight && ["auto", "scroll", "hidden", "clip"].includes(clipping?.overflowY)) {
+    if (clipY) {
       top = Math.max(top, bounds.top + parent.clientTop);
       bottom = Math.min(bottom, bounds.top + parent.clientTop + parent.clientHeight);
     }

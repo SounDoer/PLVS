@@ -12,6 +12,20 @@ afterEach(() => {
 });
 
 describe("UI targets", () => {
+  it("clips negative offsets even when the parent has no scroll range", () => {
+    document.body.innerHTML = `<div style="overflow:hidden"><button data-ui-target="dock:transport"></button></div>`;
+    const parent = rect(document.querySelector("div"), 100, 80, 120, 60);
+    Object.defineProperties(parent, {
+      clientWidth: { value: 120 },
+      scrollWidth: { value: 120 },
+      clientHeight: { value: 60 },
+      scrollHeight: { value: 60 },
+    });
+    const button = rect(document.querySelector("button"), 60, 50, 50, 40);
+    expect(locateUiTarget("dock:transport").rect).toEqual({ x: 100, y: 80, width: 10, height: 10 });
+    rect(button, 50, 50, 50, 40);
+    expect(locateUiTarget("dock:transport").visible).toBe(false);
+  });
   it("accepts only semantic ids", () => {
     expect(isUiTargetId("toolbar:presets")).toBe(true);
     expect(isUiTargetId("panel:spectrum-2:settings")).toBe(true);
