@@ -223,7 +223,7 @@ fn for_each_production_block(pcm: &[f32], channels: u16, mut visit: impl FnMut(&
 }
 
 fn shared_invocations(plan: &SpectralPlan, pcm: &[f32], channels: u16) -> u64 {
-  let mut engine = SharedSpectralEngine::new();
+  let mut engine = SharedSpectralEngine::for_rate(SAMPLE_RATE as f64);
   engine.update_streams(plan.streams.iter().copied());
   let topology = engine.fft_topology();
   assert_eq!(topology.stream_count, plan.streams.len());
