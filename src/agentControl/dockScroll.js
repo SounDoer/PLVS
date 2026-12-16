@@ -45,9 +45,13 @@ export async function locateDockTarget(live, target) {
 export async function scrollDockTarget(live, method, params, check) {
   const located = await locateDockTarget(live, params.target);
   if (!located) throw createUiNavigationError("uiTargetNotFound");
-  check();
-  if (!surfaces(live).includes(located.surface))
-    throw createUiNavigationError("surfaceUnavailable");
-  const result = await requestDockScroll(located.surface, method, params);
+  const checkOwner = () => {
+    check();
+    if (!surfaces(live).includes(located.surface))
+      throw createUiNavigationError("surfaceUnavailable");
+  };
+  checkOwner();
+  // Registering the reply listener yields to other UI changes.
+  const result = await requestDockScroll(located.surface, method, params, checkOwner);
   return { ...result, surface: located.surface };
 }

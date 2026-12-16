@@ -286,10 +286,12 @@ the range. A missing container returns `uiActionUnavailable`.
 Callers may use a known offscreen ID even when it is absent from `ui targets`. Neither
 action opens surfaces, changes focus or injects input. Both use the navigation queue and
 tokens. They move immediately by default or animate for `durationMs`. Scrolling Settings
-can change the active section and advance the UI generation.
+can change the active section and advance the UI generation. Each animation frame checks
+that the target is still rendered and outside hidden or inert subtrees before moving.
 
 The main WebView resolves its own targets first. For other targets it queries visible Dock
-accessories, checks both tokens again, and sends the action only to the owning WebView.
+accessories and sends the action only to the owning WebView. After registering the reply
+listener, it rechecks both tokens and the owner's visibility immediately before dispatch.
 Ambiguous or incomplete accessory lookups fail before motion. The same code measures and
 scrolls in the owning document. Measurements stay in local CSS pixels.
 

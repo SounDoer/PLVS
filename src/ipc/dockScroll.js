@@ -19,7 +19,7 @@ export function listenDockScroll(surface, run) {
   });
 }
 
-export async function requestDockScroll(surface, method, params) {
+export async function requestDockScroll(surface, method, params, beforeDispatch = null) {
   if (!DOCK_ACCESSORY_SURFACES.includes(surface))
     throw createUiNavigationError("surfaceUnavailable");
   const id = crypto.randomUUID();
@@ -34,6 +34,7 @@ export async function requestDockScroll(surface, method, params) {
   });
   try {
     timer = setTimeout(() => finish({ reason: "uiNotSettled" }), timeout);
+    beforeDispatch?.();
     await emitTo(surface, request, { id, surface, method, params, deadline: Date.now() + 1200 });
     const value = await response;
     if (value.reason) throw createUiNavigationError(value.reason);

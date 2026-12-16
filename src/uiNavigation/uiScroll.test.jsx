@@ -44,6 +44,30 @@ describe("main WebView scroll navigation", () => {
     expect((await move({ to: "bottom" })).changed).toBe(false);
     expect(start).toHaveBeenCalledTimes(3);
   });
+  it.each(["inert", "aria-hidden", "visibility"])(
+    "stops a reveal before the next movement when %s hides the target",
+    async (mode) => {
+      const { box } = fixture();
+      let time = 0;
+      vi.spyOn(performance, "now").mockImplementation(() => time);
+      let tick;
+      vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+        tick = callback;
+        return 1;
+      });
+      const pending = scrollUiTarget("ui.reveal", { target: "setting:example", durationMs: 100 });
+      time = 50;
+      tick(time);
+      await Promise.resolve();
+      expect(box.scrollTop).toBe(160);
+      if (mode === "visibility") box.style.visibility = "hidden";
+      else box.setAttribute(mode, "true");
+      time = 100;
+      tick(time);
+      await expect(pending).rejects.toMatchObject({ reason: "uiTargetNotVisible" });
+      expect(box.scrollTop).toBe(160);
+    }
+  );
   it("reveals an offscreen row once and keeps focus untouched", async () => {
     const { box } = fixture();
     const reveal = () => scrollUiTarget("ui.reveal", { target: "setting:example" });

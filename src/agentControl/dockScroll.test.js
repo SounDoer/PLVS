@@ -42,7 +42,7 @@ describe("Dock scroll routing", () => {
     });
     expect(
       vi.mocked(requestDockScroll).mock.calls.filter(([, method]) => method === "ui.scroll")
-    ).toEqual([["dock-authoring", "ui.scroll", params]]);
+    ).toEqual([["dock-authoring", "ui.scroll", params, expect.any(Function)]]);
   });
   it("does not move after ambiguous, stale or incomplete probes", async () => {
     const go = () =>
