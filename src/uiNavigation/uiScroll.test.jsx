@@ -44,7 +44,7 @@ describe("main WebView scroll navigation", () => {
     expect((await move({ to: "bottom" })).changed).toBe(false);
     expect(start).toHaveBeenCalledTimes(3);
   });
-  it.each(["inert", "aria-hidden", "visibility"])(
+  it.each(["inert", "aria-hidden", "visibility", "document.hidden"])(
     "stops a reveal before the next movement when %s hides the target",
     async (mode) => {
       const { box } = fixture();
@@ -60,7 +60,8 @@ describe("main WebView scroll navigation", () => {
       tick(time);
       await Promise.resolve();
       expect(box.scrollTop).toBe(160);
-      if (mode === "visibility") box.style.visibility = "hidden";
+      if (mode === "document.hidden") vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+      else if (mode === "visibility") box.style.visibility = "hidden";
       else box.setAttribute(mode, "true");
       time = 100;
       tick(time);

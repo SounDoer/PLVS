@@ -287,12 +287,13 @@ Callers may use a known offscreen ID even when it is absent from `ui targets`. N
 action opens surfaces, changes focus or injects input. Both use the navigation queue and
 tokens. They move immediately by default or animate for `durationMs`. Scrolling Settings
 can change the active section and advance the UI generation. Each animation frame checks
-that the target is still rendered and outside hidden or inert subtrees before moving.
+that the document is visible and the target is rendered outside hidden or inert subtrees.
 
 The main WebView resolves its own targets first. For other targets it queries visible Dock
 accessories and sends the action only to the owning WebView. After registering the reply
 listener, it rechecks both tokens and the owner's visibility immediately before dispatch.
-Ambiguous or incomplete accessory lookups fail before motion. The same code measures and
+Live accessory lookups take precedence over cached pointer reports, including when no
+window finds the target. Ambiguous or incomplete lookups fail before motion. The same code measures and
 scrolls in the owning document. Measurements stay in local CSS pixels.
 
 Results include `changed`, `target`, `surface` and `scroll`. The latter reports `axes`,

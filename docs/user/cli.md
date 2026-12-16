@@ -425,7 +425,7 @@ Use `ui reveal` with a mounted target such as `setting:appearance.interfaceSize`
 focusing it. This can scroll nested areas in both directions. Both commands require
 the latest revision and UI generation. Add `--duration-ms 350` for a smooth transition.
 Use the returned tokens for the next command because scrolling Settings can change the
-active section. If the target becomes hidden or inert during a transition, scrolling
+active section. If the window is hidden or the target becomes hidden or inert, scrolling
 stops at its current position and the command reports `uiTargetNotVisible`.
 
 `app.inspect` remains the durable-state snapshot; `ui inspect` reports the selected workbench's

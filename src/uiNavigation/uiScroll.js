@@ -163,8 +163,8 @@ export async function scrollUiTarget(method, params) {
     const start = performance.now();
     const duration = params.durationMs ?? 0;
     for (;;) {
-      const t =
-        duration && !document.hidden ? Math.min(1, (performance.now() - start) / duration) : 1;
+      if (document.hidden) throw createUiNavigationError("uiTargetNotVisible");
+      const t = duration ? Math.min(1, (performance.now() - start) / duration) : 1;
       const progress = t * t * (3 - 2 * t);
       if (!target.isConnected || moves.some(({ node }) => !node.contains(target)))
         throw createUiNavigationError("uiTargetNotFound");

@@ -60,9 +60,8 @@ async function locate(ctx) {
   let located = isUiTargetId(target) ? resolveUiTarget(target) : { found: false };
   if (!located.found && isUiTargetId(target)) {
     try {
-      located =
-        (await locateDockTarget(live, target)) ??
-        resolveUiTarget(target, live().pointerControl?.accessoryTargets);
+      // Pointer reports can lag behind the owning WebView by a frame.
+      located = (await locateDockTarget(live, target)) ?? located;
     } catch (error) {
       throw semanticFailure(
         error.reason ?? "uiNotSettled",

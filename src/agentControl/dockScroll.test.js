@@ -1,6 +1,8 @@
+/** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { requestDockScroll } from "../ipc/dockScroll.js";
 import { dockScrollTargets, scrollDockTarget } from "./dockScroll.js";
+import { uiHandlers } from "./handlers/ui.js";
 
 vi.mock("../ipc/dockScroll.js", () => ({ requestDockScroll: vi.fn() }));
 
@@ -43,6 +45,25 @@ describe("Dock scroll routing", () => {
     expect(
       vi.mocked(requestDockScroll).mock.calls.filter(([, method]) => method === "ui.scroll")
     ).toEqual([["dock-authoring", "ui.scroll", params, expect.any(Function)]]);
+  });
+  it("honors a live miss even when the pointer cache still lists the target", async () => {
+    vi.mocked(requestDockScroll).mockResolvedValue(null);
+    const ctx = /** @type {any} */ ({
+      request: { params },
+      clock: { current: () => 1 },
+      live: () => ({
+        ...live(),
+        pointerControl: {
+          accessoryTargets: () => [{ id: params.target, surface: "dock-header" }],
+        },
+      }),
+    });
+    await expect(uiHandlers["ui.locate"].run(ctx)).rejects.toMatchObject({
+      reason: "uiTargetNotFound",
+    });
+    expect(requestDockScroll).toHaveBeenCalledWith("dock-header", "ui.locate", {
+      target: params.target,
+    });
   });
   it("does not move after ambiguous, stale or incomplete probes", async () => {
     const go = () =>
