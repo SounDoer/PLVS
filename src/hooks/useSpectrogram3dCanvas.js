@@ -501,6 +501,7 @@ export function useSpectrogram3dCanvas({
   // into a canvas that is no longer in the tree.
   const rendererRef = useRef({ canvas: null, renderer: null });
   const lastPaintRef = useRef({
+    snaps: null,
     len: -1,
     version: -1,
     oldestMs: NaN,
@@ -578,6 +579,7 @@ export function useSpectrogram3dCanvas({
   useEffect(() => {
     if (!enabled) {
       // The other mode can overwrite the shared canvas with identical input data.
+      lastPaintRef.current.snaps = null;
       lastPaintRef.current.len = -1;
       return;
     }
@@ -607,6 +609,7 @@ export function useSpectrogram3dCanvas({
       // elevation, height gain, colorize) and the scrub position, not just the data.
       const last = lastPaintRef.current;
       if (
+        last.snaps === snaps &&
         last.len === len &&
         last.version === version &&
         last.oldestMs === p.oldestMs &&
@@ -634,6 +637,7 @@ export function useSpectrogram3dCanvas({
       }
       recordPanelCpuEvent("spectrogram3d", "dirtyPaint");
       lastPaintRef.current = {
+        snaps,
         len,
         version,
         oldestMs: p.oldestMs,
@@ -1098,6 +1102,7 @@ export function useSpectrogram3dCanvas({
     minHz,
     maxHz,
     dbFloor,
+    tiltDbPerOctave,
     azimuthDeg,
     elevationDeg,
     heightGain,

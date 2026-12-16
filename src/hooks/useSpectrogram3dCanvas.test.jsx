@@ -12,7 +12,14 @@ vi.mock("./spectrogram3dGlRenderer.js", () => ({ createSurfaceRenderer: vi.fn() 
 
 const THEME_COLORS = {};
 
-function Harness({ sourceVersion = 0, enabled = true, canvasSize = null, mode = "lines" }) {
+function Harness({
+  sourceVersion = 0,
+  enabled = true,
+  canvasSize = null,
+  mode = "lines",
+  tiltDbPerOctave = 0,
+  frozenSnaps = null,
+}) {
   const canvasRef = useRef(null);
   const glCanvasRef = useRef(null);
   const projectionRef = useRef(null);
@@ -32,7 +39,8 @@ function Harness({ sourceVersion = 0, enabled = true, canvasSize = null, mode = 
     sampleMs: 40,
     selectedOffset: -1,
     selectionXFrac: 1,
-    frozenSnaps: null,
+    frozenSnaps,
+    tiltDbPerOctave,
     colormapLut,
     minHz: 20,
     maxHz: 20000,
@@ -87,6 +95,24 @@ describe("useSpectrogram3dCanvas scheduling", () => {
 
     rerender(<Harness sourceVersion={2} />);
     expect(requestAnimationFrame).toHaveBeenCalledTimes(2);
+  });
+
+  it("repaints a new history with the same version and time window", () => {
+    const first = { length: 1, version: 1, rowAt: () => ({ dbList: [-10] }) };
+    const second = { ...first, rowAt: () => ({ dbList: [-40] }) };
+    const { rerender } = render(<Harness frozenSnaps={first} />);
+    callbacks[0]();
+    rerender(<Harness frozenSnaps={second} />);
+    callbacks[1]();
+    expect(HTMLCanvasElement.prototype.getContext).toHaveBeenCalledTimes(2);
+  });
+  it("repaints when only Tilt changes on a static file", () => {
+    const { rerender } = render(<Harness />);
+    callbacks[0]();
+    rerender(<Harness tiltDbPerOctave={3} />);
+    expect(callbacks).toHaveLength(2);
+    callbacks[1]();
+    expect(HTMLCanvasElement.prototype.getContext).toHaveBeenCalledTimes(2);
   });
 
   it("sizes and redraws the overlay on switching back from a static heatmap", () => {
