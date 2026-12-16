@@ -65,7 +65,12 @@ export function WaveformSurface({ lanes, onBackingWidth, onBackend, lost, maxRat
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
     const init = () => {
-      renderer.current = createWaveformWebGL(canvas);
+      try {
+        renderer.current = createWaveformWebGL(canvas);
+      } catch {
+        // Some WebViews throw when context creation is blocked.
+        renderer.current = null;
+      }
       if (!renderer.current) onBackend("canvas");
     };
     const lose = (event) => {

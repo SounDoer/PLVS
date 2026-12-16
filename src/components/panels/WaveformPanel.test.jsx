@@ -1103,7 +1103,7 @@ vi.mock("./waveformWebGL.js", () => ({ createWaveformWebGL: createRenderer }));
 describe("shared Waveform surface", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.stubEnv("VITE_WAVEFORM_WEBGL", "1");
+    vi.stubEnv("VITE_WAVEFORM_WEBGL", undefined);
     vi.stubGlobal("WebGL2RenderingContext", class {});
     vi.stubGlobal("devicePixelRatio", 1);
     vi.spyOn(HTMLCanvasElement.prototype, "clientWidth", "get").mockReturnValue(123);
@@ -1124,7 +1124,23 @@ describe("shared Waveform surface", () => {
     vi.useRealTimers();
   });
 
-  it("snaps shared edges, restores frozen data and cancels queued work on unmount", () => {
+  it("skips WebGL when the build forces Canvas", () => {
+    vi.stubEnv("VITE_WAVEFORM_WEBGL", "0");
+    const { container } = renderPanel({ channelCount: 2 });
+    expect(createRenderer).not.toHaveBeenCalled();
+    expect(container.querySelectorAll("[data-waveform-lane] canvas")).toHaveLength(2);
+  });
+
+  it("keeps the waveform visible if WebGL initialization throws", () => {
+    createRenderer.mockImplementation(() => {
+      throw new DOMException("Context blocked", "SecurityError");
+    });
+    const { container } = renderPanel({ channelCount: 2 });
+    expect(createRenderer).toHaveBeenCalledOnce();
+    expect(container.querySelectorAll("[data-waveform-lane] canvas")).toHaveLength(2);
+  });
+
+  it("defaults to WebGL, snaps shared edges, restores frozen data and cancels queued work on unmount", () => {
     const draw = vi.fn(() => true),
       dispose = vi.fn();
     createRenderer.mockImplementation(() => ({ draw, dispose }));

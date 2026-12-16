@@ -569,7 +569,7 @@ function WaveformPanelContent({
   const { isCtrlHover, notePointerMove, notePointerLeave } = useCtrlHoverState();
 
   const [backend, setBackend] = useState(() =>
-    import.meta.env.VITE_WAVEFORM_WEBGL !== "1" || typeof WebGL2RenderingContext === "undefined"
+    import.meta.env.VITE_WAVEFORM_WEBGL === "0" || typeof WebGL2RenderingContext === "undefined"
       ? "canvas"
       : "webgl"
   );

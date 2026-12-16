@@ -838,8 +838,9 @@ Rules:
   directly so it can apply the measured size together with the matching projection. Resizing
   clears the bitmap. On rotation, repaint during layout before the browser presents the new
   axes. Ordinary updates still use the workbench frame scheduler.
-  By default each lane uses Canvas 2D. Building with `VITE_WAVEFORM_WEBGL=1` enables a shared
-  WebGL2 surface per Waveform panel for native comparisons. Both paths use the same projected
+  Waveform defaults to one shared WebGL2 surface per panel. Building with
+  `VITE_WAVEFORM_WEBGL=0` forces per-lane Canvas 2D for comparisons and troubleshooting.
+  Both paths use the same projected
   data, orientation, frequency palette, stroke widths and gap markers. A single instanced draw
   uses the measured lane boundaries to keep labels and traces aligned. The retained drawing
   buffer keeps frozen views visible without a continuous repaint loop. A lost context switches
