@@ -496,6 +496,28 @@ describe("File Waveform media coordinates", () => {
     expect(result.maxes[0][result.lastBucket]).toBe(1);
     expect(result.mins[0][result.lastBucket]).toBe(-1);
   });
+  it("covers the last visible column even with only whole-row File bounds", () => {
+    const rows = steps(67);
+    rows[70] = { timestampMs: 7067, waveformMin: [-1], waveformMax: [1] };
+    const range = fileWaveformRange(rows, 50, 0, 100);
+    const result = sliceWaveformViewport(rows, null, 50, 0, 1, 500, range);
+    expect(result.lastBucket + result.kStart).toBe(706);
+    expect(result.maxes[0][result.lastBucket]).toBe(1);
+    expect(result.timestampAtBucket(result.lastBucket)).toBeCloseTo(7067);
+  });
+  it.each([9, 16])("clips the first File row before reducing sub-block %i", (sub) => {
+    const rows = steps(67);
+    rows[20] = { ...spikeEntry(0.125, 1, sub), timestampMs: 2100 };
+    const index = new WaveformHistoryIndex(rows.length);
+    rows.forEach((row) => index.append(row));
+    const range = fileWaveformRange(rows, 50, 0, 100);
+    for (const source of [null, index]) {
+      for (const width of [25, 50, 500]) {
+        const result = sliceWaveformViewport(rows, source, 50, 0, 1, width, range);
+        expect(Math.max(...result.maxes[0].slice(0, width / 2))).toBe(sub === 9 ? 0.125 : 1);
+      }
+    }
+  });
   it("keeps the partial peak in the indexed overview and removes it when panned away", () => {
     const rows = steps(12);
     const index = new WaveformHistoryIndex(rows.length);

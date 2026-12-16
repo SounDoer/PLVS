@@ -288,6 +288,7 @@ it("places a short final File peak in the last transmitted column of the media w
     streams: createWaveformStreams(),
     timeExtent: 500,
   });
-  expect(latest.seqs).toEqual([700]);
+  // The final 12 ms spans columns 700 and 701 at 10 ms per column.
+  expect(latest.seqs).toEqual([701]);
   expect(latest.rows).toEqual([byte(-1), byte(1)]);
 });

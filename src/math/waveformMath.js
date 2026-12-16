@@ -4,9 +4,9 @@ import { historyTimestampAt } from "../lib/historyTimestamps.js";
 const MAX_WAVEFORM_SUB_SAMPLES_PER_BUCKET = 16;
 
 /** Carry forward between file checkpoints to keep the legacy envelope continuous. */
-function carryForward(mins, maxes, hasData, channelCount) {
+function carryForward(mins, maxes, hasData, channelCount, through) {
   const firstJ = hasData.indexOf(true);
-  const lastJ = hasData.lastIndexOf(true);
+  const lastJ = firstJ < 0 ? -1 : Math.max(through, hasData.lastIndexOf(true));
   for (let j = firstJ + 1; firstJ >= 0 && j <= lastJ; j++) {
     if (hasData[j]) continue;
     for (let ch = 0; ch < channelCount; ch++) {
@@ -15,6 +15,32 @@ function carryForward(mins, maxes, hasData, channelCount) {
     }
   }
   return { firstJ, lastJ };
+}
+
+// A short File tail shifts the opposite edge into a row. Reduce that row
+// separately so an indexed whole-row peak cannot leak across the viewport.
+function foldFileStart(rows, oldest, step, kStart, mins, maxes, hasData) {
+  const entry = Math.floor(oldest);
+  const row = rowAt(rows, entry);
+  const pairs = row.waveformSubPairs;
+  const stride = 2 * mins.length;
+  const count = row.waveformSubCount | 0;
+  const detailed = count > 0 && pairs?.length >= count * stride;
+  const n = detailed ? count : 1;
+  const base = historyStartSequence(rows);
+  for (let i = 0; i < n; i++) {
+    const pos = entry + (i + 0.5) / n;
+    if (pos < oldest) continue;
+    const j = Math.floor((base + pos) / step) - kStart;
+    for (let ch = 0; ch < mins.length; ch++) {
+      const offset = i * stride + ch * 2;
+      const lo = detailed ? pairs[offset] : (row.waveformMin?.[ch] ?? 0);
+      const hi = detailed ? pairs[offset + 1] : (row.waveformMax?.[ch] ?? 0);
+      mins[ch][j] = hasData[j] ? Math.min(mins[ch][j], lo) : lo;
+      maxes[ch][j] = hasData[j] ? Math.max(maxes[ch][j], hi) : hi;
+    }
+    hasData[j] = true;
+  }
 }
 
 /**
@@ -69,7 +95,9 @@ export function sliceWaveformSubHistory(
   if (total === 0)
     return { mins, maxes, bucketCount, fracPhase, firstBucket: -1, lastBucket: -1, kStart };
 
-  const start = Math.max(0, Math.floor(oldestVisible));
+  const clipped =
+    off === 0 && tailScale < 1 && oldestVisible > 0 && !Number.isInteger(oldestVisible);
+  const start = Math.max(0, clipped ? Math.ceil(oldestVisible) : Math.floor(oldestVisible));
   const end = Math.min(total - 1, Math.ceil(newestVisible));
   if (end < start)
     return { mins, maxes, bucketCount, fracPhase, firstBucket: -1, lastBucket: -1, kStart };
@@ -128,7 +156,12 @@ export function sliceWaveformSubHistory(
     }
   }
 
-  const { firstJ, lastJ } = carryForward(mins, maxes, hasData, channelCount);
+  if (clipped)
+    foldFileStart(histSourceList, oldestVisible, coordsPerBucket, kStart, mins, maxes, hasData);
+  // The partial File interval extends beyond its last checkpoint.
+  const through =
+    off === 0 && tailScale < 1 ? Math.ceil(endPosition / coordsPerBucket) - kStart - 1 : -1;
+  const { firstJ, lastJ } = carryForward(mins, maxes, hasData, channelCount, through);
 
   return {
     mins,
@@ -205,7 +238,9 @@ export function sliceWaveformSubHistoryFromIndex(
   if (total === 0)
     return { mins, maxes, bucketCount, fracPhase, firstBucket: -1, lastBucket: -1, kStart };
 
-  const start = Math.max(0, Math.floor(oldestVisible));
+  const clipped =
+    off === 0 && tailScale < 1 && oldestVisible > 0 && !Number.isInteger(oldestVisible);
+  const start = Math.max(0, clipped ? Math.ceil(oldestVisible) : Math.floor(oldestVisible));
   const end = Math.min(total - 1, Math.ceil(newestVisible));
   if (end < start)
     return { mins, maxes, bucketCount, fracPhase, firstBucket: -1, lastBucket: -1, kStart };
@@ -255,7 +290,12 @@ export function sliceWaveformSubHistoryFromIndex(
     hasData[bucket] = true;
   }
 
-  const { firstJ, lastJ } = carryForward(mins, maxes, hasData, channelCount);
+  if (clipped)
+    foldFileStart(histSourceList, oldestVisible, coordsPerBucket, kStart, mins, maxes, hasData);
+  // The partial File interval extends beyond its last checkpoint.
+  const through =
+    off === 0 && tailScale < 1 ? Math.ceil(endPosition / coordsPerBucket) - kStart - 1 : -1;
+  const { firstJ, lastJ } = carryForward(mins, maxes, hasData, channelCount, through);
 
   return {
     mins,
