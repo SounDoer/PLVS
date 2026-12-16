@@ -846,6 +846,11 @@ Rules:
   to lane canvases while the hidden WebGL canvas waits for restoration. An unavailable renderer
   leaves the panel on Canvas 2D until remount. Compare the two builds using the same file and
   viewport, then check live frame pacing and process costs separately.
+  Standard File Waveform checkpoints mark interval ends. Project the last row and its
+  sub-blocks across the remaining media time so a short final interval does not shift all
+  earlier transients. Use that same window for the spectral overlay, hover, selection and
+  Device Link. Keep the row-based mapping for coarser histories, where one row may span
+  several loudness blocks.
   For packed PCM blocks, each mounted Waveform
   retains one projection. Whole interior columns on the same time grid reuse their extrema and
   gaps while the underlying batches remain retained. Recompute partial edges and newly visible

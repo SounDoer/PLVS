@@ -387,3 +387,36 @@ it("allows inspection of a stopped waveform before the first scalar checkpoint",
   );
   expect(selectSnapshot).toHaveBeenCalled();
 });
+
+it("selects and marks the same media coordinate on a File Waveform with a partial tail", () => {
+  const selectSnapshot = vi.fn();
+  const { result } = renderHook(() => usePanelHistoryData("waveform"), {
+    wrapper: wrapperFor(
+      historyData({
+        sourceMode: "file",
+        historyWindowSec: 5,
+        historyOffsetSec: 0,
+        running: false,
+        selectSnapshot,
+        selectedOffset: 2.067,
+        selectedMediaTimestampMs: 5000,
+        histSourceList: Array.from({ length: 71 }, (_, i) => ({
+          timestampMs: i === 70 ? 7067 : (i + 1) * 100,
+        })),
+      })
+    ),
+  });
+  expect(result.current.selLineX).toBeCloseTo((600 * 2933) / 5000);
+  act(() =>
+    result.current.onHistoryPointerDown({
+      button: 0,
+      clientX: 2933,
+      clientY: 50,
+      currentTarget: {
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 5000, height: 100 }),
+        setPointerCapture: vi.fn(),
+      },
+    })
+  );
+  expect(selectSnapshot).toHaveBeenLastCalledWith(2.067);
+});

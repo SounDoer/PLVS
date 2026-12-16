@@ -165,7 +165,7 @@ export function computeHistoryHoverPoint(
  * @param {number} [lastBucket]
  * @param {unknown} [fileHistory]
  * @param {boolean[] | null} [gaps] - Live gap columns, which have no reading
- * @param {{pixelWidth: number, fracPhase: number} | null} [timeGrid]
+ * @param {{pixelWidth: number, fracPhase: number, fileTimeRange?: {startSec:number, endSec:number} | null} | null} [timeGrid]
  * @returns {{ leftPct: number, timeLabel: string, channels: Array<{ label: string, dbFs: number | null }> } | null}
  *   `dbFs` is null for a silent column, which has no level to report.
  */
@@ -200,7 +200,21 @@ export function computeWaveformHoverPoint(
     leftPct: xFrac * 100,
     timeLabel: fileHistory
       ? formatFileHoverTime(
-          fileHistoryTimeAtFractionMs(fileHistory, effectiveOffsetSamples, visibleSamples, xFrac)
+          timeGrid?.fileTimeRange
+            ? Math.max(
+                0,
+                chartTimestampMs(
+                  timeGrid.fileTimeRange.startSec * 1000,
+                  timeGrid.fileTimeRange.endSec * 1000,
+                  xFrac
+                )
+              )
+            : fileHistoryTimeAtFractionMs(
+                fileHistory,
+                effectiveOffsetSamples,
+                visibleSamples,
+                xFrac
+              )
         )
       : formatHoverOffset(offsetSec),
     channels: labels.map((label, ch) => {

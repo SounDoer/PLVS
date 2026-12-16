@@ -179,3 +179,27 @@ it("retains sub-row File positions through a short final interval", () => {
     [3, 1000001],
   ]);
 });
+
+it("places a 5 s marker on the same partial-tail grid as the desktop Waveform", () => {
+  const history = Array.from({ length: 71 }, (_, i) => ({
+    timestampMs: i === 70 ? 7067 : (i + 1) * 100,
+  }));
+  const time = fileDeviceTimeViewport("waveform", {}, { windowSec: 5 }, history, null);
+  const positions = deviceSelectionPositions(
+    {
+      snapshotActive: true,
+      targetTimestampMs: 5000,
+      selectedHistSteps: 21,
+      histSourceList: history,
+      waveformBlocks: null,
+      sourceMode: "file",
+    },
+    [{ id: 1, panelId: "waveform", moduleId: "waveform" }],
+    new Map([["waveform", { moduleId: "waveform", time }]]),
+    9
+  );
+  expect(positions).toEqual([
+    [0, 9],
+    [1, 586601],
+  ]);
+});

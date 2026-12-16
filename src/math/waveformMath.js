@@ -1,4 +1,5 @@
 import { historyStartSequence, rowAt } from "../lib/historyRow.js";
+import { historyTimestampAt } from "../lib/historyTimestamps.js";
 
 const MAX_WAVEFORM_SUB_SAMPLES_PER_BUCKET = 16;
 
@@ -42,7 +43,8 @@ export function sliceWaveformSubHistory(
   visibleSamples,
   effectiveOffsetSamples,
   channelCount,
-  pixelWidth
+  pixelWidth,
+  tailScale = 1
 ) {
   const W = Math.max(1, Math.floor(pixelWidth));
   const total = histSourceList.length;
@@ -50,7 +52,7 @@ export function sliceWaveformSubHistory(
   const coordsPerBucket = windowSamples / W;
 
   const off = Math.max(0, Math.min(Math.max(0, total - 1), effectiveOffsetSamples));
-  const newestVisible = total - 1 - off;
+  const newestVisible = total - 1 - off + (off === 0 ? tailScale - 1 : 0);
   const oldestVisible = newestVisible - windowSamples + 1; // may be negative at startup
   const sequenceBase = historyStartSequence(histSourceList);
 
@@ -98,6 +100,7 @@ export function sliceWaveformSubHistory(
     const wmax = row.waveformMax ?? [];
     const hasWholeTickBounds = wmin.length > 0 || wmax.length > 0;
     const startPosition = sequenceBase + e;
+    const span = e === total - 1 ? tailScale : 1;
     const subSampleDensity = subCount * coordsPerBucket;
     const useWholeTickBounds =
       hasWholeTickBounds &&
@@ -105,7 +108,7 @@ export function sliceWaveformSubHistory(
 
     if (!useWholeTickBounds && pairs && subCount > 0 && pairs.length >= subCount * stride) {
       for (let s = 0; s < subCount; s++) {
-        const absPos = startPosition + (s + 0.5) / subCount;
+        const absPos = startPosition + ((s + 0.5) / subCount) * span;
         const j = Math.floor(absPos / coordsPerBucket) - kStart;
         if (j < 0 || j >= bucketCount) continue;
         const base = s * stride;
@@ -115,7 +118,7 @@ export function sliceWaveformSubHistory(
         hasData[j] = true;
       }
     } else {
-      const absPos = startPosition + 0.5;
+      const absPos = startPosition + 0.5 * span;
       const j = Math.floor(absPos / coordsPerBucket) - kStart;
       if (j < 0 || j >= bucketCount) continue;
       for (let ch = 0; ch < channelCount; ch++) {
@@ -166,7 +169,8 @@ export function sliceWaveformSubHistoryFromIndex(
   visibleSamples,
   effectiveOffsetSamples,
   channelCount,
-  pixelWidth
+  pixelWidth,
+  tailScale = 1
 ) {
   const W = Math.max(1, Math.floor(pixelWidth));
   const total = histSourceList.length;
@@ -179,12 +183,13 @@ export function sliceWaveformSubHistoryFromIndex(
       visibleSamples,
       effectiveOffsetSamples,
       channelCount,
-      pixelWidth
+      pixelWidth,
+      tailScale
     );
   }
 
   const off = Math.max(0, Math.min(Math.max(0, total - 1), effectiveOffsetSamples));
-  const newestVisible = total - 1 - off;
+  const newestVisible = total - 1 - off + (off === 0 ? tailScale - 1 : 0);
   const oldestVisible = newestVisible - windowSamples + 1;
   const sequenceBase = historyStartSequence(histSourceList);
 
@@ -197,11 +202,13 @@ export function sliceWaveformSubHistoryFromIndex(
 
   const mins = Array.from({ length: channelCount }, () => new Array(bucketCount).fill(0));
   const maxes = Array.from({ length: channelCount }, () => new Array(bucketCount).fill(0));
-  if (total === 0) return { mins, maxes, bucketCount, fracPhase, firstBucket: -1, lastBucket: -1 };
+  if (total === 0)
+    return { mins, maxes, bucketCount, fracPhase, firstBucket: -1, lastBucket: -1, kStart };
 
   const start = Math.max(0, Math.floor(oldestVisible));
   const end = Math.min(total - 1, Math.ceil(newestVisible));
-  if (end < start) return { mins, maxes, bucketCount, fracPhase, firstBucket: -1, lastBucket: -1 };
+  if (end < start)
+    return { mins, maxes, bucketCount, fracPhase, firstBucket: -1, lastBucket: -1, kStart };
 
   const retainedStart = index.retainedStartSequence;
   const retainedEnd = index.retainedEndSequence - 1;
@@ -216,13 +223,19 @@ export function sliceWaveformSubHistoryFromIndex(
       visibleSamples,
       effectiveOffsetSamples,
       channelCount,
-      pixelWidth
+      pixelWidth,
+      tailScale
     );
   }
   const hasData = new Array(bucketCount).fill(false);
 
-  const entryForBucket = (bucket) =>
-    firstEntryForWholeTickBucket(bucket, kStart, coordsPerBucket) - sequenceBase;
+  const tailBucket =
+    Math.floor((sequenceBase + total - 1 + tailScale / 2) / coordsPerBucket) - kStart;
+  const entryForBucket = (bucket) => {
+    const first = firstEntryForWholeTickBucket(bucket, kStart, coordsPerBucket) - sequenceBase;
+    // A shorter final row can move its midpoint into the preceding column.
+    return tailScale < 1 && bucket > tailBucket ? Math.max(first, total) : first;
+  };
   let nextEntry = entryForBucket(0);
   for (let bucket = 0; bucket < bucketCount; bucket += 1) {
     // firstEntryForWholeTickBucket works in absolute rows; convert back to ring indices.
@@ -251,6 +264,7 @@ export function sliceWaveformSubHistoryFromIndex(
     fracPhase,
     firstBucket: firstJ,
     lastBucket: lastJ,
+    kStart,
     gaps: null,
   };
 }
@@ -369,24 +383,58 @@ function projectBlocks(
   };
 }
 
-/** File checkpoints and legacy fixtures keep their original row-coordinate projection. */
+// Standard File checkpoints close an interval. Only the last one can be
+// short. Keep coarser histories and fixtures on their own row-based grid.
+export function fileWaveformRange(rows, visibleSamples, offsetSamples, sampleMs) {
+  if (!rows?.length) return null;
+  const count = rows.length - offsetSamples;
+  const endMs = historyTimestampAt(rows, count - 1);
+  const previousMs = (count - 1) * sampleMs;
+  if (
+    !Number.isFinite(endMs) ||
+    endMs <= previousMs ||
+    endMs > previousMs + sampleMs ||
+    (count > 1 &&
+      (historyTimestampAt(rows, 0) !== sampleMs ||
+        historyTimestampAt(rows, count - 2) !== previousMs))
+  )
+    return null;
+  return {
+    startSec: (endMs - visibleSamples * sampleMs) / 1000,
+    endSec: endMs / 1000,
+    tailScale: (endMs - previousMs) / sampleMs,
+  };
+}
+
+/** File projection shares its time grid with the spectral overlay. */
 export function sliceWaveformViewport(
   rows,
   index,
   visibleSamples,
   offsetSamples,
   channels,
-  pixelWidth
+  pixelWidth,
+  range = null
 ) {
+  const result = sliceWaveformSubHistoryFromIndex(
+    rows,
+    index,
+    visibleSamples,
+    offsetSamples,
+    channels,
+    pixelWidth,
+    range?.tailScale ?? 1
+  );
+  const stepMs =
+    range && pixelWidth > 0 ? ((range.endSec - range.startSec) * 1000) / pixelWidth : 0;
   return {
-    ...sliceWaveformSubHistoryFromIndex(
-      rows,
-      index,
-      visibleSamples,
-      offsetSamples,
-      channels,
-      pixelWidth
-    ),
-    timestampAtBucket: null,
+    ...result,
+    timestampAtBucket: stepMs
+      ? (column) =>
+          Math.min(
+            range.endSec * 1000,
+            range.startSec * 1000 + (column + 1 - result.fracPhase) * stepMs
+          )
+      : null,
   };
 }

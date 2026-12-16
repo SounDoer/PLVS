@@ -50,7 +50,7 @@ export function buildHistoryTimeAxisLabels(historyOffsetSec, windowSec) {
  */
 export function buildMediaTimeAxisLabels(startSec, endSec) {
   const span = Math.max(0, endSec - startSec);
-  return makeMediaTimeTicks((fraction) => startSec + span * fraction);
+  return makeMediaTimeTicks((fraction) => Math.max(0, startSec + span * fraction));
 }
 
 function makeMediaTimeTicks(timeAtFraction) {

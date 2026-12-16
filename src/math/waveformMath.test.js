@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { sliceWaveformSubHistory, sliceWaveformSubHistoryFromIndex } from "./waveformMath.js";
+import {
+  fileWaveformRange,
+  sliceWaveformViewport,
+  sliceWaveformSubHistory,
+  sliceWaveformSubHistoryFromIndex,
+} from "./waveformMath.js";
 import { WaveformHistoryIndex } from "./waveformHistoryIndex.js";
 import { LoudnessHistorySlab } from "../lib/LoudnessHistorySlab.js";
 
@@ -470,4 +475,48 @@ describe("waveform bucket anchoring", () => {
       expect(previous.bucketCount).toBeGreaterThan(0);
     });
   }
+});
+
+describe("File Waveform media coordinates", () => {
+  function steps(tailMs) {
+    return Array.from({ length: 71 }, (_, i) => ({
+      ...flatEntry(i < 50 ? 0.125 : i === 70 ? 1 : 0.5),
+      timestampMs: i === 70 ? 7000 + tailMs : (i + 1) * 100,
+    }));
+  }
+  it.each([1, 33, 67, 100])("keeps the 5 s transition in place with a %i ms tail", (tail) => {
+    const rows = steps(tail);
+    const range = fileWaveformRange(rows, 50, 0, 100);
+    const result = sliceWaveformViewport(rows, null, 50, 0, 1, 1000, range);
+    const first = result.maxes[0].findIndex((v) => v === 0.5);
+    expect(Math.abs(first - result.fracPhase - (3000 - tail) / 5)).toBeLessThan(1);
+    expect(result.timestampAtBucket(first)).toBeCloseTo(
+      5000 + (first + 1 - result.fracPhase) * 5 - (3000 - tail)
+    );
+    expect(result.maxes[0][result.lastBucket]).toBe(1);
+    expect(result.mins[0][result.lastBucket]).toBe(-1);
+  });
+  it("keeps the partial peak in the indexed overview and removes it when panned away", () => {
+    const rows = steps(12);
+    const index = new WaveformHistoryIndex(rows.length);
+    rows.forEach((row) => index.append(row));
+    for (const offset of [0, 1]) {
+      const range = fileWaveformRange(rows, 50, offset, 100);
+      for (const width of [1, 7, 23, 49, 50]) {
+        const actual = sliceWaveformViewport(rows, index, 50, offset, 1, width, range);
+        const reference = sliceWaveformViewport(rows, null, 50, offset, 1, width, range);
+        expect(actual.maxes).toEqual(reference.maxes);
+        expect(Math.max(...actual.maxes[0])).toBe(offset ? 0.5 : 1);
+      }
+    }
+  });
+  it("preserves short clips and leaves other checkpoint grids alone", () => {
+    expect(fileWaveformRange([{ timestampMs: 25 }], 50, 0, 100)).toEqual({
+      startSec: -4.975,
+      endSec: 0.025,
+      tailScale: 0.25,
+    });
+    expect(fileWaveformRange([{ timestampMs: 200 }, { timestampMs: 400 }], 50, 0, 100)).toBeNull();
+    expect(fileWaveformRange([{}], 50, 0, 100)).toBeNull();
+  });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { fileDeviceTimeViewport } from "./deviceHistoryWindow.js";
 import { WaveformBlockHistory } from "../lib/WaveformBlockHistory.js";
 import {
   buildDeviceWaveformRows,
@@ -269,4 +270,24 @@ it("clears stale rows once and starts a fresh epoch when data returns", () => {
   const [after] = build(history(6), streams);
   expect(after.epoch).not.toBe(clear.epoch);
   expect(after.seqs.length).toBeGreaterThan(0);
+});
+
+it("places a short final File peak in the last transmitted column of the media window", () => {
+  const rows = Array.from({ length: 71 }, (_, i) => ({
+    timestampMs: Math.min(7012, (i + 1) * 100),
+    waveformMin: [i === 70 ? -1 : -0.25],
+    waveformMax: [i === 70 ? 1 : 0.25],
+  }));
+  const [latest] = buildDeviceWaveformRows({
+    generation: 1,
+    panel: 4,
+    panelControls: { waveformFrequencyColor: false, waveformCentroid: false },
+    timeViewport: fileDeviceTimeViewport("waveform", {}, { windowSec: 5 }, rows, null),
+    history: rows,
+    channelCount: 1,
+    streams: createWaveformStreams(),
+    timeExtent: 500,
+  });
+  expect(latest.seqs).toEqual([700]);
+  expect(latest.rows).toEqual([byte(-1), byte(1)]);
 });

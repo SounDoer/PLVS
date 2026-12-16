@@ -7,7 +7,7 @@
  * Config labels and streamed rows both use the effective offset for the retained history.
  */
 import { historySelection } from "../math/historySelection.js";
-import { waveformBlockViewport } from "../math/waveformMath.js";
+import { fileWaveformRange, waveformBlockViewport } from "../math/waveformMath.js";
 import { spectrogramTimeWindow } from "../math/spectrogramTimeline.js";
 import { HIST_SAMPLE_SEC } from "../hooks/useLoudnessHistory.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
@@ -97,9 +97,17 @@ export function fileDeviceTimeViewport(
     totalSamples * HIST_SAMPLE_SEC
   );
   const mediaRange =
-    history?.length && moduleId === "spectrogram"
-      ? mediaTimeAxisRangeSec(totalSamples, offsetSamples, visibleSamples, HIST_SAMPLE_SEC, history)
-      : null;
+    moduleId === "waveform" && !blocks?.length
+      ? fileWaveformRange(history, visibleSamples, offsetSamples, HIST_SAMPLE_SEC * 1000)
+      : history?.length && moduleId === "spectrogram"
+        ? mediaTimeAxisRangeSec(
+            totalSamples,
+            offsetSamples,
+            visibleSamples,
+            HIST_SAMPLE_SEC,
+            history
+          )
+        : null;
   const timeTicks = mediaRange
     ? buildMediaTimeAxisLabels(mediaRange.startSec, mediaRange.endSec)
     : history?.length
@@ -141,8 +149,14 @@ export function deviceSelectionPositions(now, panels, times, revision) {
       active: true,
       totalSamples: historySampleCount(now.histSourceList, blocks, sampleMs),
       targetMs: now.targetTimestampMs,
-      startMs: waveform?.startMs ?? master?.oldestMs,
-      endMs: waveform?.endMs ?? master?.newestMs,
+      startMs:
+        moduleId === "waveform" && mediaRange
+          ? mediaRange.startSec * 1000
+          : (waveform?.startMs ?? master?.oldestMs),
+      endMs:
+        moduleId === "waveform" && mediaRange
+          ? mediaRange.endSec * 1000
+          : (waveform?.endMs ?? master?.newestMs),
       selectedHistSteps: now.selectedHistSteps,
       viewport: { visibleSamples, effectiveOffsetSamples: offsetSamples },
       fileTimeRange: mediaRange,

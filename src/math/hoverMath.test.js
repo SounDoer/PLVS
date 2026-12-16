@@ -460,3 +460,23 @@ it("keeps the first measurement and a midpoint tie aligned with click during sta
   expect(hover(135)?.momentary).toBe(-7);
   expect(hover(79.9999)).toBeNull();
 });
+
+it("reads File Waveform hover time and amplitude from the painted grid", () => {
+  const point = computeWaveformHoverPoint(
+    0.5,
+    [[0, 0, 0]],
+    [[0, 0.25, 1]],
+    3,
+    0,
+    50,
+    0.1,
+    ["L"],
+    0,
+    2,
+    [{ timestampMs: 7067 }],
+    null,
+    { pixelWidth: 2, fracPhase: 0.4, fileTimeRange: { startSec: 2.067, endSec: 7.067 } }
+  );
+  expect(point.timeLabel).toBe("00:00:04.567");
+  expect(point.channels[0].dbFs).toBeCloseTo(-12.0412);
+});

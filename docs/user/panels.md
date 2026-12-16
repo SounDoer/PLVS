@@ -375,6 +375,9 @@ Faster updates preserve the same history duration. Zoom in to see finer
 detail in the same audio, including when panning or viewing a Snapshot. If audio stops arriving
 during capture, that stretch stays empty.
 
+In File mode, a short final interval takes up only its actual duration on the standard
+100 ms timeline. The waveform, hover time and Snapshot marker use the same time scale.
+
 **Amplitude Range** sets the level at both edges of each channel from -48 to 0 dBFS (default).
 At -6 dBFS the waveform is about twice as tall. All channels in the panel share the same linear
 scale around zero. Peaks beyond the edges are cropped. Hover reads the larger absolute peak in

@@ -332,6 +332,7 @@ function WaveformPanelContent({
     histSourceList,
     sourceMode,
     waveformHistoryIndex,
+    fileTimeRange: fileRange,
     waveformBlocks,
     visualWaveformHist,
     visibleSamples,
@@ -360,6 +361,13 @@ function WaveformPanelContent({
   const [canvasW, setCanvasW] = useState(0);
 
   const waveformSourceList = histSourceList ?? EMPTY_WAVEFORM_HISTORY;
+  const fileStart = fileRange?.startSec;
+  const fileEnd = fileRange?.endSec;
+  const tailScale = fileRange?.tailScale;
+  const fileTimeRange = useMemo(
+    () => (tailScale ? { startSec: fileStart, endSec: fileEnd, tailScale } : null),
+    [fileStart, fileEnd, tailScale]
+  );
   const waveformVisibleSamples = visibleSamples ?? 0;
   const waveformOffsetSamples = effectiveOffsetSamples ?? 0;
   const latestBlockMs = waveformBlocks?.latestMs;
@@ -463,7 +471,8 @@ function WaveformPanelContent({
               waveformVisibleSamples,
               waveformOffsetSamples,
               effectiveChannels,
-              canvasW
+              canvasW,
+              fileTimeRange
             ),
       // Legacy history mutates in place and needs explicit invalidation by its visible bounds.
       // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -474,6 +483,7 @@ function WaveformPanelContent({
         waveformOffsetSamples,
         effectiveChannels,
         canvasW,
+        fileTimeRange,
         projectBlocks,
         timedWaveform,
         waveformHistoryWindow?.startIndex,
@@ -546,7 +556,9 @@ function WaveformPanelContent({
             lastBucket,
             sourceMode === "file" ? waveformSourceList : null,
             gaps,
-            timedWaveform ? { pixelWidth: canvasW, fracPhase } : null
+            timedWaveform || fileTimeRange
+              ? { pixelWidth: canvasW, fracPhase, fileTimeRange }
+              : null
           )
         : null,
     timedWaveform || selectedOffset < 0

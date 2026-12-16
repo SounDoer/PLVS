@@ -30,7 +30,7 @@ import {
 } from "../math/spectralWaveformMath.js";
 import {
   sliceWaveformBlockViewport,
-  sliceWaveformSubHistory,
+  sliceWaveformViewport,
   waveformBlockViewport,
 } from "../math/waveformMath.js";
 import { DEFAULT_DISPLAY } from "./deviceDisplay.js";
@@ -221,7 +221,10 @@ export function buildDeviceWaveformRows({
     ? Math.max(1, Math.round(timeExtent))
     : DEFAULT_COLUMNS;
   // Scrolled back, the buckets are the window that many rows before the newest, as the desktop's.
-  const { visibleSamples, offsetSamples } = deviceHistoryWindow(panelControls, timeViewport);
+  const { visibleSamples, offsetSamples, mediaRange } = deviceHistoryWindow(
+    panelControls,
+    timeViewport
+  );
   const identity = [
     layoutKey,
     generation,
@@ -299,10 +302,15 @@ export function buildDeviceWaveformRows({
         stream.originMs,
         fromBucket
       )
-    : {
-        ...sliceWaveformSubHistory(history, visibleSamples, offsetSamples, channels, columns),
-        timestampAtBucket: null,
-      };
+    : sliceWaveformViewport(
+        history,
+        null,
+        visibleSamples,
+        offsetSamples,
+        channels,
+        columns,
+        mediaRange
+      );
   if (firstBucket < 0) return [];
   const overlay = spectral
     ? spectralBytes({

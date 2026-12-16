@@ -16,7 +16,7 @@ import { useHistoryData } from "../workspace/AudioDataContext.jsx";
 import { HIST_SAMPLE_SEC } from "./useLoudnessHistory.js";
 import { useHistoryInteraction } from "./useHistoryInteraction.js";
 import { historySelection } from "../math/historySelection.js";
-import { waveformBlockViewport } from "../math/waveformMath.js";
+import { fileWaveformRange, waveformBlockViewport } from "../math/waveformMath.js";
 import { spectrogramTimeWindow } from "../math/spectrogramTimeline.js";
 import { nearestTimestampIndex } from "../lib/snapshotResolve.js";
 import { historyTimestampAt, latestHistoryTimestampMs } from "../lib/historyTimestamps.js";
@@ -120,15 +120,22 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
     historyMaxWindowSec
   );
   const fileTimeRange =
-    fileHistory?.length && moduleId === "spectrogram"
-      ? mediaTimeAxisRangeSec(
-          totalSamples,
-          viewport.effectiveOffsetSamples,
+    fileHistory?.length && moduleId === "waveform"
+      ? fileWaveformRange(
+          fileHistory,
           viewport.visibleSamples,
-          HIST_SAMPLE_SEC,
-          fileHistory
+          viewport.effectiveOffsetSamples,
+          HIST_SAMPLE_SEC * 1000
         )
-      : null;
+      : fileHistory?.length && moduleId === "spectrogram"
+        ? mediaTimeAxisRangeSec(
+            totalSamples,
+            viewport.effectiveOffsetSamples,
+            viewport.visibleSamples,
+            HIST_SAMPLE_SEC,
+            fileHistory
+          )
+        : null;
 
   const waveformTime = waveformBlockViewport(
     waveformBlocks,
@@ -180,7 +187,7 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
     }
     const latest =
       latestHistoryTimestampMs(fileHistory) ?? (fileHistory.length - 1) * HIST_SAMPLE_SEC * 1000;
-    historyData.selectSnapshot(Math.max(0, (latest - timeMs) / 1000));
+    historyData.selectSnapshot(Math.max(0, (latest - Math.max(0, timeMs)) / 1000));
   };
   // Follow the same interval used by each plot. Waveform can extend beyond
   // the last scalar row. Keep the legacy nonnegative offset for CLI readers.
@@ -214,8 +221,8 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
     active: historyData?.selectedOffset >= 0,
     totalSamples,
     targetMs,
-    startMs,
-    endMs,
+    startMs: moduleId === "waveform" && fileTimeRange ? fileTimeRange.startSec * 1000 : startMs,
+    endMs: moduleId === "waveform" && fileTimeRange ? fileTimeRange.endSec * 1000 : endMs,
     selectedHistSteps,
     viewport,
     fileTimeRange,
