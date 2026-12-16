@@ -479,6 +479,14 @@ export function spectrumHoverSegment(x, bands, min, max) {
   const segment = hoverSegment(x, bands, min, max);
   const { a, b } = segment;
   if (a === b) return segment;
+  // Conversion through logarithms can put an exact sample a few ulps off.
+  // Check both neighbors before dividing by a potentially tiny screen span.
+  for (const i of [a, b]) {
+    const hz = bands[i].fCenter;
+    if (hz >= min && hz <= max && Math.abs(segment.hz - hz) <= 8 * Number.EPSILON * hz) {
+      return { a: i, b: i, index: i, hz, mix: 0 };
+    }
+  }
   const left = rangedFreqToXFrac(bands[a].fCenter, min, max);
   const right = rangedFreqToXFrac(bands[b].fCenter, min, max);
   if (right <= left) return segment;

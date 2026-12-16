@@ -146,3 +146,14 @@ it("follows horizontal clipping at either end of a zoomed Spectrum", () => {
     expect(segment.hz).toBeCloseTo(Math.sqrt(min * max));
   }
 });
+
+it("keeps the measured level at an exact interior sample after log-axis round trips", () => {
+  const range = { yMinDb: -60, yMaxDb: 0 };
+  const bands = grid(390, 400, 410);
+  for (const x of [0.5, 0.5 + Number.EPSILON, 0.5 - Number.EPSILON]) {
+    expect(spectrumHoverValue([2, 8, 3], spectrumHoverSegment(x, bands, 40, 4000), range)).toBe(8);
+  }
+  expect(
+    spectrumHoverValue([2, 8, 3], spectrumHoverSegment(0.500001, bands, 40, 4000), range)
+  ).toBe(0);
+});
