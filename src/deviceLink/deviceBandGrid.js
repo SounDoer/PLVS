@@ -3,6 +3,17 @@
 const MAX_POINTS = 958;
 const plans = new Map();
 
+/**
+ * `Math.max` that skips an unavailable (NaN) sample, so one missing value in a dense bin cannot
+ * hide the bin's peak. A bin with no available sample stays NaN and sits at the bottom, as on the
+ * desktop.
+ */
+function strongestAvailable(a, b) {
+  if (Number.isNaN(a)) return b;
+  if (Number.isNaN(b)) return a;
+  return Math.max(a, b);
+}
+
 export function deviceBandGrid(centers, { min, max }) {
   if (centers.length < 2) return { x: [0, 1], project: (values) => values };
   const key = [min, max, centers.length].join("|");
@@ -50,7 +61,11 @@ export function deviceBandGrid(centers, { min, max }) {
 
   // Keep the strongest native peak in dense bins. Interpolate sparse spans in
   // log frequency, never bridging a gated Stereo Map sample.
-  function project(values, stronger = Math.max, interpolate = (a, b, t) => a + (b - a) * t) {
+  function project(
+    values,
+    stronger = strongestAvailable,
+    interpolate = (a, b, t) => a + (b - a) * t
+  ) {
     return bins.map(({ from, to, mix }) => {
       let value = values[from];
       if (to < 0) return interpolate(value, values[from + 1], mix);
