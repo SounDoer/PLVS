@@ -1,4 +1,5 @@
 import { it, expect } from "vitest";
+import { rangedFreqToXFrac } from "../config/scales.js";
 import { heatmapProjection, heatmapLevel } from "./heatmapProjection.js";
 import {
   computeSpectrogramHoverPoint,
@@ -156,4 +157,10 @@ it("keeps the measured level at an exact interior sample after log-axis round tr
   expect(
     spectrumHoverValue([2, 8, 3], spectrumHoverSegment(0.500001, bands, 40, 4000), range)
   ).toBe(0);
+});
+
+it("keeps an exact high-frequency point after a screen coordinate round trip", () => {
+  const x = (500 + 400 * rangedFreqToXFrac(18000, 20, 20000) - 500) / 400;
+  const segment = spectrumHoverSegment(x, grid(17990, 18000, 18010), 20, 20000);
+  expect(spectrumHoverValue([2, 8, 3], segment, { yMinDb: -60, yMaxDb: 0 })).toBe(8);
 });

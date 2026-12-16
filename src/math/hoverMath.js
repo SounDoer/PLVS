@@ -479,16 +479,17 @@ export function spectrumHoverSegment(x, bands, min, max) {
   const segment = hoverSegment(x, bands, min, max);
   const { a, b } = segment;
   if (a === b) return segment;
-  // Conversion through logarithms can put an exact sample a few ulps off.
-  // Check both neighbors before dividing by a potentially tiny screen span.
-  for (const i of [a, b]) {
-    const hz = bands[i].fCenter;
-    if (hz >= min && hz <= max && Math.abs(segment.hz - hz) <= 8 * Number.EPSILON * hz) {
-      return { a: i, b: i, index: i, hz, mix: 0 };
-    }
-  }
   const left = rangedFreqToXFrac(bands[a].fCenter, min, max);
   const right = rangedFreqToXFrac(bands[b].fCenter, min, max);
+  // Compare in pointer space before dividing by a narrow segment. Allow
+  // screen-coordinate roundoff far below one SVG coordinate step (1e-5).
+  const tolerance = 1e-10;
+  if (bands[a].fCenter >= min && Math.abs(x - left) <= tolerance) {
+    return { a, b: a, index: a, hz: bands[a].fCenter, mix: 0 };
+  }
+  if (bands[b].fCenter <= max && Math.abs(x - right) <= tolerance) {
+    return { a: b, b, index: b, hz: bands[b].fCenter, mix: 0 };
+  }
   if (right <= left) return segment;
   const mix = Math.max(0, Math.min(1, (x - left) / (right - left)));
   const clippedEdge =
