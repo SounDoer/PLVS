@@ -635,6 +635,24 @@ describe("WaveformPanel", () => {
       expect(rails[1].getAttribute("data-hovered")).toBe("false");
     }
   );
+  it("zooms on an idle lane without activating the timeline or browser zoom", () => {
+    const change = vi.fn();
+    const onHistoryWheel = vi.fn();
+    const { container } = renderPanel({
+      historyChartInteractive: false,
+      onHistoryWheel,
+      onPanelControlsChange: change,
+      panelControls: { waveformAmplitudeRangeDbfs: -6 },
+    });
+    const lane = container.querySelector("[data-waveform-lane] canvas");
+    fireEvent.wheel(lane, { deltaY: -100 });
+    expect(change).not.toHaveBeenCalled();
+    expect(fireEvent.wheel(lane, { ctrlKey: true, deltaY: -100, cancelable: true })).toBe(false);
+    expect(change).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ waveformAmplitudeRangeDbfs: -7 })
+    );
+    expect(onHistoryWheel).not.toHaveBeenCalled();
+  });
   it("separates amplitude zoom and reset from timeline gestures", () => {
     const change = vi.fn();
     const onHistoryWheel = vi.fn();

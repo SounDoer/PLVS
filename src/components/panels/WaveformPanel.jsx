@@ -4,7 +4,15 @@ import { ChartHoverHud } from "./ChartHoverHud.jsx";
 import { panelOrientation, orientationSvgTransform } from "../../math/panelOrientation.js";
 import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
 import { CHART_FILL_OPACITY } from "@/lib/chartFill.js";
-import { useRef, useEffect, useLayoutEffect, useState, useCallback, useMemo } from "react";
+import {
+  useRef,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useState,
+  useCallback,
+  useMemo,
+} from "react";
 import {
   useFrameData,
   useHistoryData,
@@ -372,6 +380,19 @@ function WaveformPanelContent({
   const labelsKey = JSON.stringify(labels);
   const [showBoundary, setShowBoundary] = useState(false);
   const lanesRef = useRef(null);
+  // Idle lanes bypass the history overlay. Cancel native zoom on the shared plot instead.
+  const onAmplitudeWheel = useEffectEvent((event) => {
+    if (!event.ctrlKey && !event.target.closest("[data-waveform-label-rail]")) return;
+    if (!event.deltaY) return;
+    event.preventDefault();
+    amplitudeAxis.step(Math.sign(event.deltaY));
+  });
+  useEffect(() => {
+    const lanes = lanesRef.current;
+    const wheel = (event) => onAmplitudeWheel(event);
+    lanes.addEventListener("wheel", wheel, { passive: false });
+    return () => lanes.removeEventListener("wheel", wheel);
+  }, []);
   const labelProbesRef = useRef(null);
   const [visibleLabels, setVisibleLabels] = useState(null);
   const reserveLabelRail = showAxes && (!visibleLabels || visibleLabels.some(Boolean));
@@ -740,9 +761,9 @@ function WaveformPanelContent({
             holdHistoryHud(false);
             showHistoryHud(1200);
           }}
-          onWheel={(event) =>
-            event.ctrlKey ? amplitudeAxis.handlers.onWheel(event) : onHistoryWheel?.(event)
-          }
+          onWheel={(event) => {
+            if (historyChartInteractive && !event.ctrlKey) onHistoryWheel?.(event);
+          }}
           onPointerDown={(e) => {
             if (e.ctrlKey && e.button === 0) setChartDragging(orientation);
             onHistoryPointerDown(e);
@@ -808,15 +829,13 @@ function useAmplitudeAxis(range, vertical, change) {
   return {
     active,
     hovered,
+    step(delta) {
+      change(range + delta);
+      pulse();
+    },
     handlers: {
       onPointerEnter: () => setHovered(true),
       onPointerLeave: () => setHovered(false),
-      onWheel(event) {
-        if (!event.deltaY) return;
-        event.preventDefault();
-        change(range + Math.sign(event.deltaY));
-        pulse();
-      },
       onDoubleClick() {
         change(0);
         pulse();

@@ -366,7 +366,8 @@ At -6 dBFS the waveform is about twice as tall. All channels in the panel share 
 scale around zero. Peaks beyond the edges are cropped. Hover reads the larger absolute peak in
 each time column, including peaks outside the visible range. Audio and spectral centroid stay unchanged.
 
-Use **Ctrl + Wheel** over the plot or scroll over the channel labels. Scrolling up lowers the
+Use **Ctrl + Wheel** over the plot or scroll over the channel labels. Both work even
+before capture starts with an empty history. Scrolling up lowers the
 boundary by 1 dB and enlarges the waveform. Drag the channel label area up (right for vertical
 time) to enlarge the waveform, or in the opposite direction to shrink it. Double-click the
 label area or enter 0 to restore 0 dBFS. When space permits, each channel shows its non-default boundary
