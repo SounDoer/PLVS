@@ -11,8 +11,8 @@ import {
 import { readHistoryGap } from "../ipc/historyGap.js";
 import { HIST_SAMPLE_SEC } from "./useLoudnessHistory.js";
 import { isMacOS, isLinux } from "../lib/platform.js";
-import { isRemoteDisplay, isTauri } from "../ipc/env.js";
-import { connectRemoteDisplayFrames, remoteDisplaySocketUrl } from "../ipc/remoteDisplayFrames.js";
+import { isTauri } from "../ipc/env.js";
+import { getRemoteDisplayConnection } from "../ipc/remoteDisplayConnection.js";
 import { onEngineStateChanged, onMixCaptureStatus } from "../ipc/events.js";
 import { buildTauriFrameApply, CLEARED_AUDIO_STATE } from "../lib/tauriFrameApply.js";
 import { resolveDevice } from "../lib/audioEngineCommands.js";
@@ -805,7 +805,8 @@ export function useAudioEngine({
           return;
         }
 
-        if (isRemoteDisplay()) {
+        const connection = getRemoteDisplayConnection();
+        if (connection) {
           // The desktop captures and analyses; this page renders the frames it forwards, through
           // the same intake and reducer as the desktop window. It owns no measurement session.
           if (clearAfterSourceCheck) clearLocalMeterStateForRestart();
@@ -821,17 +822,20 @@ export function useAudioEngine({
             shouldPublishDisplay: () => selectedOffsetRef.current < 0,
             ackFrames: null,
           });
+          const lost = () => {
+            if (mounted && !disconnected) {
+              stopForCaptureFailure("Remote Display lost its connection to PLVS.", undefined);
+            }
+          };
+          if (connection.isClosed()) {
+            lost();
+            return;
+          }
           unsubs.push(
-            connectRemoteDisplayFrames(remoteDisplaySocketUrl(window.location), {
-              onFrame: (frame) => {
-                if (mounted && !disconnected) remoteApply(frame);
-              },
-              onClose: () => {
-                if (mounted && !disconnected) {
-                  stopForCaptureFailure("Remote Display lost its connection to PLVS.", undefined);
-                }
-              },
-            })
+            connection.subscribeFrames((frame) => {
+              if (mounted && !disconnected) remoteApply(frame);
+            }),
+            connection.subscribeClose(lost)
           );
           liveAudio.mode = "remote";
           audioRef.current = liveAudio;

@@ -43,6 +43,7 @@ mod macos_dock_window;
 pub mod persistence;
 mod pointer;
 mod profile;
+mod remote_display;
 pub mod runtime_diagnostics;
 pub mod runtime_identity;
 mod runtime_logging;
