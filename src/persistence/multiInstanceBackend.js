@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { LOUDNESS_PROFILE_OFF, profileSelectionId } from "../lib/loudnessProfileCatalog.js";
+import { randomUuid } from "../lib/randomUuid.js";
 
 const FLUSH_DELAY_MS = 200;
 const REFRESH_INTERVAL_MS = 1000;
@@ -666,7 +667,7 @@ export function createMultiInstanceBackend() {
    */
   function resolveConflict(
     action,
-    { makeId = /** @type {() => string} */ (() => crypto.randomUUID()) } = {}
+    { makeId = /** @type {() => string} */ (() => randomUuid()) } = {}
   ) {
     activeConflictResolution ??= resolvePendingConflict(action, makeId).finally(() => {
       activeConflictResolution = null;

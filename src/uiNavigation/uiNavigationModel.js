@@ -1,4 +1,5 @@
 import { statusActionTarget, statusHelpTarget } from "../lib/appStatus.js";
+import { randomUuid } from "../lib/randomUuid.js";
 
 export const UI_SETTINGS_SECTIONS = Object.freeze([
   "behavior",
@@ -119,9 +120,9 @@ export function createUiNavigationState() {
   return Object.freeze({ uiGeneration: 0, surfaces: Object.freeze([]) });
 }
 
-/** @param {() => string} [randomUuid] */
-export function createUiSurfaceId(randomUuid = () => globalThis.crypto.randomUUID()) {
-  const entropy = String(randomUuid())
+/** @param {() => string} [makeUuid] */
+export function createUiSurfaceId(makeUuid = randomUuid) {
+  const entropy = String(makeUuid())
     .toLowerCase()
     .replace(/[^a-z0-9-]/g, "")
     .slice(0, 60);

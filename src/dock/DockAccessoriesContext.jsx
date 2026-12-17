@@ -68,6 +68,7 @@ import {
   reloadAfterProfileChange,
   subscribeConfigurationRestart,
 } from "../persistence/profile.js";
+import { randomUuid } from "../lib/randomUuid.js";
 
 /** The toolbar menu each Dock editor view is, and the header button that opens it. */
 const DOCK_MENUS = {
@@ -271,7 +272,7 @@ export function DockAccessoriesProvider({ children }) {
   const closeDockEditor = dockAccessoryVisibility.closeEditor;
   const editorView = dockAccessoryVisibility.editorView;
   const editorSession = useMemo(
-    () => (docked && editorView ? crypto.randomUUID() : null),
+    () => (docked && editorView ? randomUuid() : null),
     [docked, editorView]
   );
   const {

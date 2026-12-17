@@ -23,6 +23,7 @@
  *   attempt?: any,
  * }} FileSession
  */
+import { randomUuid } from "./randomUuid.js";
 
 /**
  * A file session as the UI is handed one: the app passes `{ state: "empty" }` when no file is
@@ -31,8 +32,7 @@
  */
 
 function generateFileSessionId() {
-  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
-  return `file-analysis-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return randomUuid();
 }
 
 function basename(path) {

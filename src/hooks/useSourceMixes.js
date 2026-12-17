@@ -10,6 +10,7 @@ import {
 } from "../lib/mixRouting.js";
 import { isLinux } from "../lib/platform.js";
 import { useBlockingEditor } from "./BlockingEditorsContext.jsx";
+import { randomUuid } from "../lib/randomUuid.js";
 
 export function useSourceMixes({
   supported,
@@ -65,7 +66,7 @@ export function useSourceMixes({
         ? { ...mix, inputs: mixInputs(mix), original: mix }
         : {
             id: null,
-            previewId: `mix-${crypto.randomUUID()}`,
+            previewId: `mix-${randomUuid()}`,
             name: "",
             members: [],
             inputs: [],

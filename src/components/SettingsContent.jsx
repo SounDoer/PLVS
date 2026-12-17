@@ -70,6 +70,7 @@ import {
   useOwnHardwareDisplayStatus,
   useRuntimeInstances,
 } from "../deviceLink/useHardwareDisplay.js";
+import { randomUuid } from "../lib/randomUuid.js";
 
 const MCP_SETUP_PROMPT = `Please connect to the PLVS app running on this computer.
 Use your current AI client's own method for registering a local stdio MCP server. The connection details below apply to any client that supports local stdio. Use the JSON as-is only if your client accepts that format.
@@ -519,7 +520,7 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
               current.displayId === null &&
               workbenchId === ownWorkspaceId() &&
               usesTransactionalPersistence
-                ? crypto.randomUUID()
+                ? randomUuid()
                 : undefined;
             setHardwareDisplay(
               enabled && !current.workbenchId

@@ -1,3 +1,4 @@
+import { randomUuid } from "../lib/randomUuid.js";
 export const CUSTOM_THEME_ID_PREFIX = "custom-";
 
 /** @param {unknown} id */
@@ -5,7 +6,7 @@ export function isCustomThemeId(id) {
   return typeof id === "string" && id.startsWith(CUSTOM_THEME_ID_PREFIX);
 }
 
-const defaultMakeId = () => `${CUSTOM_THEME_ID_PREFIX}${crypto.randomUUID()}`;
+const defaultMakeId = () => `${CUSTOM_THEME_ID_PREFIX}${randomUuid()}`;
 
 /** Snapshot a current Theme authoring document into a new unsaved custom-theme draft. */
 /**

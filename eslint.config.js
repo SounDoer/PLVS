@@ -54,5 +54,21 @@ export default [
     plugins: { "plvs-ui": { rules: { "desktop-controls": desktopControls } } },
     rules: { "plvs-ui/desktop-controls": "error" },
   },
+  {
+    // crypto.randomUUID exists only in secure contexts; the Remote Display page is served over
+    // plain http on the LAN. src/lib/randomUuid.js falls back to getRandomValues.
+    files: ["src/**/*.{js,jsx}"],
+    ignores: ["**/*.test.*", "src/lib/randomUuid.js"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "MemberExpression[property.name='randomUUID']",
+          message:
+            "Use randomUuid() from src/lib/randomUuid.js; randomUUID needs a secure context.",
+        },
+      ],
+    },
+  },
   { ignores: ["dist/", "public/"] },
 ];

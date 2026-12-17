@@ -19,6 +19,7 @@
 /// themselves.
 
 import { STATS_CANONICAL_ORDER, STATS_META } from "./statsCatalog.js";
+import { randomUuid } from "./randomUuid.js";
 
 /**
  * @typedef {{
@@ -90,7 +91,7 @@ export function createEmptyRule(metricId) {
 }
 
 /** @type {() => string} */
-const defaultMakeId = () => crypto.randomUUID();
+const defaultMakeId = () => randomUuid();
 
 export const DEFAULT_LOUDNESS_PROFILE_ID = "default";
 

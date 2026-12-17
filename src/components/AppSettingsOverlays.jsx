@@ -26,6 +26,7 @@ import {
   useMixDraftGeneration,
   useMixEditorDraftControl,
 } from "../agentControl/useMixEditorDraftControl.js";
+import { randomUuid } from "../lib/randomUuid.js";
 
 /**
  * @param {{
@@ -157,7 +158,7 @@ export function AppSettingsOverlays({
     dockPresentation?.suspended
   );
   const session = useMemo(
-    () => `${identity}:${handoff}:${presentationEnabled}:${crypto.randomUUID()}`,
+    () => `${identity}:${handoff}:${presentationEnabled}:${randomUuid()}`,
     [identity, handoff, presentationEnabled]
   );
   const authoring = Boolean(modalView) || ["theme", "profile", "feedback", "mix"].includes(view);

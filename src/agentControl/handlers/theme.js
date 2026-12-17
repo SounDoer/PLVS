@@ -2,6 +2,7 @@ import { BUILTIN_THEMES_V2 } from "../../theme/builtinThemesV2.js";
 import { listThemeSummaries } from "../../theme/themeLibrary.js";
 import { semanticFailure } from "../bridge/failures.js";
 import { themeStateSignature } from "../bridge/signatures.js";
+import { randomUuid } from "../../lib/randomUuid.js";
 
 function compactThemeState(state) {
   return {
@@ -106,7 +107,7 @@ async function mutate(ctx) {
   if (request.method !== "theme.reorder") control.assertAllowed(request.method);
 
   const dryRun = request.params.dryRun === true;
-  const makeId = () => `custom-${crypto.randomUUID()}`;
+  const makeId = () => `custom-${randomUuid()}`;
   const planned =
     request.method === "theme.select"
       ? control.planSelect(request.params.themeId)

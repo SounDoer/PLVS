@@ -10,6 +10,7 @@ import {
   serializePortableTheme,
   themeToPortable,
 } from "../theme/portableTheme.js";
+import { randomUuid } from "../lib/randomUuid.js";
 
 /// The conflict rules for importing a pack, as a pure function: no store, no React, no IO.
 ///
@@ -19,7 +20,7 @@ import {
 /// function produces the whole answer without touching the library.
 
 /** @type {() => string} */
-const defaultMakeId = () => crypto.randomUUID();
+const defaultMakeId = () => randomUuid();
 
 /// Value equality over the plain-JSON documents these libraries store. `JSON.stringify` would be
 /// shorter and wrong: a preset normalizer spreads the incoming object, so key order follows the

@@ -1,6 +1,7 @@
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { DOCK_ACCESSORY_SURFACES } from "../dock/accessoryProtocol.js";
 import { createUiNavigationError } from "../uiNavigation/uiNavigationModel.js";
+import { randomUuid } from "../lib/randomUuid.js";
 
 const request = "dock-accessory://scroll-request";
 const reply = "dock-accessory://scroll-result";
@@ -22,7 +23,7 @@ export function listenDockScroll(surface, run) {
 export async function requestDockScroll(surface, method, params, beforeDispatch = null) {
   if (!DOCK_ACCESSORY_SURFACES.includes(surface))
     throw createUiNavigationError("surfaceUnavailable");
-  const id = crypto.randomUUID();
+  const id = randomUuid();
   const timeout = 1200 + (params.durationMs ?? 0);
   let timer;
   let finish;

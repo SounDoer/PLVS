@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react";
 import { useBlockingEditors } from "../hooks/BlockingEditorsContext.jsx";
 import { useUiNavigation } from "../uiNavigation/UiNavigationContext.jsx";
+import { randomUuid } from "../lib/randomUuid.js";
 
 const DevelopmentEventFixturesContext = createContext(null);
 const DevelopmentEventFixtureRegistryContext = createContext(null);
@@ -22,9 +23,7 @@ function fixtureError(reason, details = {}) {
 }
 
 function fixtureId() {
-  const entropy =
-    globalThis.crypto?.randomUUID?.() ??
-    `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  const entropy = randomUuid();
   return `fixture-${entropy
     .toLowerCase()
     .replace(/[^a-z0-9-]/g, "")

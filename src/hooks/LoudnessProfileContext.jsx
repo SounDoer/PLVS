@@ -38,6 +38,7 @@ import {
   normalizeLoudnessProfiles,
   normalizeRuleDocument,
 } from "../lib/loudnessProfileNormalize.js";
+import { randomUuid } from "../lib/randomUuid.js";
 
 /// Session state for the active Loudness Profile plus the user library.
 ///
@@ -117,7 +118,7 @@ function readPresets() {
   };
 }
 
-const createDraftId = () => `profile-draft-${crypto.randomUUID()}`;
+const createDraftId = () => `profile-draft-${randomUuid()}`;
 
 function reconcileLoudnessProfileDraft(draft, profiles) {
   if (!draft?.editingId) return draft;
@@ -196,7 +197,7 @@ export function LoudnessProfileProvider({ children, seedColdStart = true }) {
   /// landing with the click -- would otherwise both see the pre-edit document.
   ///
   /// The alternative, reading the draft inside a `setDraft` updater, is not available: StrictMode
-  /// re-invokes updaters, so a `commit` (and its `crypto.randomUUID()`) in there inserts twice.
+  /// re-invokes updaters, so a `commit` (and its `randomUuid()`) in there inserts twice.
   const draftRef = useRef(null);
   const draftBaselineRef = useRef(null);
   const draftGenerationRef = useRef(0);
@@ -479,7 +480,7 @@ export function LoudnessProfileProvider({ children, seedColdStart = true }) {
   );
 
   const controlCreate = useCallback(
-    (document, { makeId = () => crypto.randomUUID() } = {}) => {
+    (document, { makeId = () => randomUuid() } = {}) => {
       assertProfileActionAllowed("loudnessProfile.create");
       return commitPlan(planCreate(document, { makeId }));
     },
@@ -551,7 +552,7 @@ export function LoudnessProfileProvider({ children, seedColdStart = true }) {
       const { id: _id, ...document } = normalized;
       const planned = current.editingId
         ? planUpdate(current.editingId, document)
-        : planCreate(document, { makeId: () => crypto.randomUUID() });
+        : planCreate(document, { makeId: () => randomUuid() });
       if (current.editingId && current.resumeSelection !== stateRef.current.active) {
         planned.loudnessProfiles = {
           ...planned.loudnessProfiles,

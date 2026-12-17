@@ -21,8 +21,9 @@ import {
 import { normalizeThemeEditorPos } from "../settings/defaults.js";
 import { useBlockingEditor } from "./BlockingEditorsContext.jsx";
 import { useThemeEditor } from "./useThemeEditor.js";
+import { randomUuid } from "../lib/randomUuid.js";
 
-const makeThemeId = () => `custom-${crypto.randomUUID()}`;
+const makeThemeId = () => `custom-${randomUuid()}`;
 
 export function useCustomThemeSettings({ themeSettings, setSettingsOpen, makeId = makeThemeId }) {
   const [editorPos, setEditorPos] = useState(() =>

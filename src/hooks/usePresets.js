@@ -18,6 +18,7 @@ import { DEFAULT_PRESET_NAME } from "../lib/defaultPreset.js";
 import { presetDiverges, sameValue } from "../lib/presetDivergence.js";
 import { isWindows, isDockReserveSpaceSupported } from "../lib/platform.js";
 import { normalizeSurfaceOpacity } from "../settings/defaults.js";
+import { randomUuid } from "../lib/randomUuid.js";
 
 const EMPTY_PRESETS = { list: [], activeId: null };
 
@@ -425,7 +426,7 @@ export function usePresets({
       const trimmed = String(name ?? "").trim();
       if (!trimmed) return null;
       const preset = {
-        id: `preset-${crypto.randomUUID()}`,
+        id: `preset-${randomUuid()}`,
         name: trimmed,
         ...snapshot,
       };

@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { exit } from "@tauri-apps/plugin-process";
 import { flushPersistence } from "../persistence/index.js";
 import { isTauri } from "../ipc/env.js";
+import { randomUuid } from "../lib/randomUuid.js";
 
 const COMMAND_POLL_MS = 250;
 const COMMAND_TIMEOUT_MS = 10_000;
@@ -14,7 +15,7 @@ const MEASUREMENT_RESUMED = "Measurement resumed while this workbench was prepar
 let lifecycle = null;
 
 function operationId() {
-  return globalThis.crypto?.randomUUID?.() ?? `operation-${Date.now()}-${Math.random()}`;
+  return randomUuid();
 }
 
 /**
