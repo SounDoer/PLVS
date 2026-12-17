@@ -269,6 +269,7 @@ pub fn run() {
         .build(),
     )
     .manage(AppState::default())
+    .manage(remote_display::RemoteDisplay::default())
     .manage(device_link::DeviceLinkState::default())
     .manage(file_analysis::probe::FileProbes::default())
     .manage(persistence::commands::PersistenceRuntime::default())
@@ -571,6 +572,8 @@ pub fn run() {
       app
         .state::<persistence::commands::PersistenceRuntime>()
         .install(session)?;
+      #[cfg(feature = "dev-identity")]
+      remote_display::start_from_environment(app.handle());
 
       let settings = hydrated.settings;
       let workspace = hydrated.workspace;

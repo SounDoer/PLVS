@@ -3677,6 +3677,7 @@ dependencies = [
  "getrandom 0.4.4",
  "gtk",
  "hound",
+ "httparse",
  "image",
  "infer",
  "libc",

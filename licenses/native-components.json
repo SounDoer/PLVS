@@ -49,7 +49,7 @@
   "inputs": [
     {
       "path": "src-tauri/Cargo.toml",
-      "sha256": "ec22d518bb0bf4e17a3943a5ec5be5e12d95419953b7f65091b5b8a4ae8e907f"
+      "sha256": "b78a8e8dfb1648032db44fb3b738063899f43e5c348d1a9d1e845a7154c2923c"
     },
     {
       "path": "scripts/fetch-ffmpeg-sidecar.mjs",

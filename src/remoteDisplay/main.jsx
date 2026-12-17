@@ -43,7 +43,7 @@ async function start() {
       import("../index.css"),
     ]);
   const container = bootstrap.getFrontendRoot();
-  bootstrap.initializeDocumentPresentation(null);
+  bootstrap.initializeDocumentPresentation();
   createRoot(container).render(
     <React.StrictMode>
       <AppCrashBoundary>

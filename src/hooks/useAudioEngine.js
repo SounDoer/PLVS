@@ -820,7 +820,6 @@ export function useAudioEngine({
             setAudio,
             latestAudioRef,
             shouldPublishDisplay: () => selectedOffsetRef.current < 0,
-            ackFrames: null,
           });
           const lost = () => {
             if (mounted && !disconnected) {

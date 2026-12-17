@@ -64,6 +64,8 @@ log = "0.4"
 serialport = { version = "4.10.1", default-features = false }
 ciborium = "0.2.2"
 crc32fast = "1.5"
+# Remote Display request parsing. Already shipped through hyper, so it adds no component.
+httparse = "1.10"
 tauri = { version = "2.12.1", features = ["tray-icon", "image-png", "macos-private-api"] }
 tauri-plugin-store = "2.4.3"
 tauri-plugin-log = "2"
