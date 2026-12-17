@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   LINUX_DEFAULT_EXE,
@@ -8,6 +10,7 @@ import {
   macConsoleIsLocked,
   matchCaptureDeviceId,
   parseRigArgs,
+  removeDesktopPerfProfile,
 } from "./desktop-perf-rig.mjs";
 
 describe("parseRigArgs", () => {
@@ -37,7 +40,10 @@ describe("parseRigArgs", () => {
 
   it("resolves a Linux monitor label to the listed device id", () => {
     const devices = [
-      { id: "lb-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", label: "Monitor of Built-in Audio Analog Stereo" },
+      {
+        id: "lb-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        label: "Monitor of Built-in Audio Analog Stereo",
+      },
       { id: "lb-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", label: "Monitor of plvs_rig_test" },
       { id: "cap-cccccccccccccccccccccccccccccccc", label: "Built-in Audio Analog Stereo" },
     ];
@@ -72,5 +78,28 @@ describe("parseRigArgs", () => {
   it("rejects an unknown scenario and non-positive timing", () => {
     expect(() => parseRigArgs(["--scenario", "unknown"])).toThrow(/scenario/);
     expect(() => parseRigArgs(["--seconds", "0"])).toThrow(/positive/);
+  });
+});
+
+describe("desktop performance profile cleanup", () => {
+  it("requests bounded filesystem retries and propagates a persistent lock", async () => {
+    const folder = join(tmpdir(), "plvs-desktop-perf-test");
+    const locked = Object.assign(new Error("busy"), { code: "EBUSY" });
+    const remove = vi.fn().mockRejectedValue(locked);
+    await expect(removeDesktopPerfProfile(folder, remove)).rejects.toBe(locked);
+    expect(remove).toHaveBeenCalledWith(folder, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 150,
+    });
+  });
+
+  it("never removes unrelated or nested directories", async () => {
+    const remove = vi.fn();
+    for (const folder of [tmpdir(), join(tmpdir(), "other", "plvs-desktop-perf-test")]) {
+      await expect(removeDesktopPerfProfile(folder, remove)).rejects.toThrow(/unexpected/);
+    }
+    expect(remove).not.toHaveBeenCalled();
   });
 });

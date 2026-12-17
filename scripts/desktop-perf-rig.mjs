@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import { open, mkdtemp, rm, writeFile } from "node:fs/promises";
+import process from "node:process";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
@@ -172,6 +173,34 @@ function safeTemporaryUserDataFolder(path) {
   );
 }
 
+export async function removeDesktopPerfProfile(folder, remove = rm) {
+  if (!safeTemporaryUserDataFolder(folder)) {
+    throw new Error(`refusing to remove unexpected temporary path: ${folder}`);
+  }
+  // WebView2 can briefly retain database handles after taskkill returns.
+  await remove(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+}
+
+async function releaseDesktopResources(route, folder) {
+  let releaseError;
+  try {
+    route?.release?.();
+  } catch (error) {
+    releaseError = error;
+  }
+  try {
+    await removeDesktopPerfProfile(folder);
+  } catch (error) {
+    if (releaseError) {
+      throw new AggregateError([releaseError, error], "Desktop rig cleanup failed", {
+        cause: error,
+      });
+    }
+    throw error;
+  }
+  if (releaseError) throw releaseError;
+}
+
 function assertLinuxPerformanceIsolation(executable) {
   const lock = spawnSync(
     "gdbus",
@@ -324,12 +353,7 @@ export async function launchDesktopPerfRig(options) {
     session?.close();
     await terminateOwnedApp(app);
     stopPlayer(player, { keepLease: options.keepLease });
-    try {
-      route?.release?.();
-    } finally {
-      if (safeTemporaryUserDataFolder(userDataFolder))
-        await rm(userDataFolder, { recursive: true, force: true });
-    }
+    await releaseDesktopResources(route, userDataFolder);
     throw app?.launchError ?? player?.launchError ?? error;
   }
 }
@@ -359,20 +383,7 @@ export async function stopDesktopPerfRig(rig) {
     rig.session?.close();
     await terminateOwnedApp(rig.app);
     stopPlayer(rig.player, { keepLease: rig.keepLease });
-    let releaseError = null;
-    try {
-      rig.route?.release?.();
-    } catch (error) {
-      releaseError = error;
-    }
-    if (!safeTemporaryUserDataFolder(rig.userDataFolder)) {
-      throw (
-        releaseError ??
-        new Error(`refusing to remove unexpected temporary path: ${rig.userDataFolder}`)
-      );
-    }
-    await rm(rig.userDataFolder, { recursive: true, force: true });
-    if (releaseError) throw releaseError;
+    await releaseDesktopResources(rig.route, rig.userDataFolder);
   }
 }
 
