@@ -109,7 +109,7 @@ import { renderDeviceFileName } from "./fileNameImage.js";
 const MIN_MEASURE_INTERVAL_MS = 14;
 /** Heavy panels' frames (PanelData): about the display's useful redraw rate. */
 const MIN_PANEL_DATA_INTERVAL_MS = 33;
-const P4_DISPLAY_MODEL = "waveshare-esp32-p4-wifi6-touch-lcd-7b";
+const P4_DISPLAY_MODELS = new Set(["waveshare-esp32-p4-wifi6-touch-lcd-7b", "guition-p4-10"]);
 const P4_STEREO_MAP_LINK_BYTES_PER_SEC = 300_000;
 const P4_STEREO_MAP_LINK_BURST_BYTES = 16_000;
 const P4_STEREO_MAP_INTERVAL_MS = 16;
@@ -951,7 +951,7 @@ export function DeviceLinkBridge() {
         senderRef.current = sender;
         connectedDisplayRef.current = event.hello.deviceId;
         fastP4LinkRef.current =
-          event.hello.model === P4_DISPLAY_MODEL &&
+          P4_DISPLAY_MODELS.has(event.hello.model) &&
           event.hello.link?.[0] >= P4_STEREO_MAP_LINK_BYTES_PER_SEC &&
           event.hello.link?.[1] >= P4_STEREO_MAP_LINK_BURST_BYTES;
         lastStereoMapAtRef.current = 0;

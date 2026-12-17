@@ -1,7 +1,7 @@
 # Device protocol
 
-How PLVS drives a hardware metering display: an 800×480 ESP32-S3 touch screen connected over
-USB. PLVS measures and prepares every value that carries meaning; the display lays them out,
+PLVS drives ESP32-S3 and ESP32-P4 touch displays over USB. Each board reports its
+logical dimensions in Hello. PLVS measures and prepares the values. The display lays them out,
 animates its bars and sends Header button presses back. The display receives numbers, not pixels.
 
 **Status** · Protocol version 1. Experimental: PLVS speaks it only while the Hardware Display

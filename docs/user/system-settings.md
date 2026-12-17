@@ -58,6 +58,12 @@ Profile rule fields retain their special empty value, meaning the bound is not j
 picker gestures and sliders still preview immediately, except analysis parameters that commit
 when adjustment finishes.
 
+## Hardware Display
+
+In dev and preview builds, **Hardware Display** connects a compatible USB screen
+running PLVS firmware. Select the device and the Workbench to display. For the
+Guition 10.1-inch P4, use the middle USB-C port and select **Guition ESP32-P4 10.1"**.
+
 ## Startup and closing
 
 **Open at Login** launches PLVS when you sign in. It is one shared preference when several

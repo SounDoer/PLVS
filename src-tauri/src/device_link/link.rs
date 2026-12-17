@@ -27,12 +27,18 @@ const USB_SERIAL_JTAG_PID: u16 = 0x1001;
 // The development firmware uses Espressif's shared TinyUSB PID. The product descriptor
 // distinguishes our display from generic TinyUSB CDC examples using the same VID/PID.
 const USB_TINYUSB_CDC_PID: u16 = 0x4001;
-const USB_P4_DISPLAY_PRODUCT: &str = "PLVS Display P4";
-const P4_DISPLAY_MODEL: &str = "waveshare-esp32-p4-wifi6-touch-lcd-7b";
+const P4_PRODUCTS: &[(&str, &str)] = &[
+  ("PLVS Display P4", "waveshare-esp32-p4-wifi6-touch-lcd-7b"),
+  ("PLVS Display P4 10", "guition-p4-10"),
+];
 
 fn p4_usb_model(pid: u16, product: Option<&str>) -> Option<&'static str> {
-  (pid == USB_TINYUSB_CDC_PID && product == Some(USB_P4_DISPLAY_PRODUCT))
-    .then_some(P4_DISPLAY_MODEL)
+  if pid != USB_TINYUSB_CDC_PID {
+    return None;
+  }
+  P4_PRODUCTS
+    .iter()
+    .find_map(|&(name, model)| (Some(name) == product).then_some(model))
 }
 
 fn is_display_usb(vid: u16, pid: u16, product: Option<&str>) -> bool {
@@ -46,14 +52,13 @@ fn candidate_usb_product(usb: &serialport::UsbPortInfo) -> Option<&str> {
     return usb
       .serial_number
       .as_deref()
-      .is_some_and(windows_p4_usb_product)
-      .then_some(USB_P4_DISPLAY_PRODUCT);
+      .and_then(windows_p4_usb_product);
   }
   usb.product.as_deref()
 }
 
 #[cfg(target_os = "windows")]
-fn windows_p4_usb_product(serial: &str) -> bool {
+fn windows_p4_usb_product(serial: &str) -> Option<&'static str> {
   use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
     CM_Get_DevNode_PropertyW, CM_Locate_DevNodeW, CM_LOCATE_DEVNODE_NORMAL, CR_SUCCESS,
   };
@@ -85,14 +90,17 @@ fn windows_p4_usb_product(serial: &str) -> bool {
         0,
       ) == CR_SUCCESS
   };
-  found
-    && property_type == DEVPROP_TYPE_STRING
-    && value.split(|unit| *unit == 0).next().is_some_and(|units| {
-      units
-        .iter()
-        .copied()
-        .eq(USB_P4_DISPLAY_PRODUCT.encode_utf16())
-    })
+  if !found || property_type != DEVPROP_TYPE_STRING {
+    return None;
+  }
+  let units = value.split(|unit| *unit == 0).next()?;
+  P4_PRODUCTS.iter().find_map(|&(name, _)| {
+    units
+      .iter()
+      .copied()
+      .eq(name.encode_utf16())
+      .then_some(name)
+  })
 }
 
 const STALE_INPUT: Duration = Duration::from_millis(300);
