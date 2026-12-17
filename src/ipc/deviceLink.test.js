@@ -5,62 +5,6 @@ import { createHistoryDelivery } from "../deviceLink/deviceLinkContent.js";
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
-it("bounds replaceable frames and discards unsent frames across a layout boundary", async () => {
-  const send = createDeviceLinkSender(41, () => true);
-  const releases = [];
-  invoke.mockReset().mockImplementation(async (_, { message }) => {
-    if (message.type === "measure") await new Promise((resolve) => releases.push(resolve));
-  });
-  const measure = (n) => send({ type: "measure", n });
-  const pending = [measure(1), measure(2), measure(3), measure(4)];
-  await send({ type: "history" });
-  releases.shift()();
-  await pending[0];
-  expect(invoke.mock.calls.map(([, { message: m }]) => m.n ?? m.type)).toEqual([
-    1,
-    2,
-    "history",
-    4,
-  ]);
-  await measure(5);
-  await send({ type: "config" });
-  for (const release of releases) release();
-  await Promise.all(pending);
-  expect(invoke).toHaveBeenCalledTimes(5);
-});
-
-it("sends Loudness while panel rows wait, then joins both streams before a new layout", async () => {
-  const send = createDeviceLinkSender(41, () => true);
-  let releaseRows;
-  let releaseHistory;
-  invoke.mockReset().mockImplementation(async (_, { message }) => {
-    if (message.type === "panelRows") await new Promise((resolve) => (releaseRows = resolve));
-    if (message.start === 1) await new Promise((resolve) => (releaseHistory = resolve));
-  });
-  const rows = send({ type: "panelRows", panel: 1 });
-  await send({ type: "history", start: 0 });
-  const first = send({ type: "history", start: 1 });
-  const second = send({ type: "history", start: 2 });
-  const layout = send({ type: "config" });
-  await Promise.resolve();
-  releaseRows();
-  await rows;
-  expect(invoke.mock.calls.map(([, { message: m }]) => m.start ?? m.type)).toEqual([
-    "panelRows",
-    0,
-    1,
-  ]);
-  releaseHistory();
-  await Promise.all([first, second, layout]);
-  expect(invoke.mock.calls.map(([, { message: m }]) => m.start ?? m.type)).toEqual([
-    "panelRows",
-    0,
-    1,
-    2,
-    "config",
-  ]);
-});
-
 it("queues replacement rows only after Rust accepts Config, leaving action replies independent", async () => {
   const sendDeviceLink = createDeviceLinkSender(41, () => true);
   let accept;

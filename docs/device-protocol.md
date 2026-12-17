@@ -446,12 +446,6 @@ message per 15 ms capped a heavy layout (five Spectrograms and a 12-channel Wave
 66 messages a second, so its queue grew while capture ran and the display kept scrolling for
 minutes after Stop.
 
-Inside PLVS, History has its own ordered IPC queue so a slow PanelRows acknowledgement
-does not delay Loudness. Config and State wait for both queues before changing the layout
-or generation. For replaceable Measure and PanelData frames, each slot permits two in-flight
-messages and keeps only the newest waiting frame. This limit excludes history rows, polar
-samples, Stats viewports and action replies. The wire format and USB budget are unchanged.
-
 The display keeps four hours of rows, the desktop's longest retention, and forgets them on a new
 generation. Rows between the ones it holds and new ones are stored as unavailable.
 
