@@ -14,17 +14,23 @@ import {
   useMeterRuntimeAssembly,
 } from "./MeterRuntimeContext.jsx";
 import { SourceActionsProvider } from "./SourceActionsContext.jsx";
-import { DisplaySnapshotProvider, useDisplaySnapshot } from "./DisplaySnapshotContext.jsx";
+import {
+  DisplaySnapshotProvider,
+  useDisplaySnapshot,
+  useDisplaySummary,
+} from "./DisplaySnapshotContext.jsx";
 
 function mount() {
   const seen = {
     assembly: /** @type {ReturnType<typeof useMeterRuntimeAssembly>} */ (null),
     runtime: /** @type {ReturnType<typeof useMeterRuntime>} */ (null),
+    summary: /** @type {ReturnType<typeof useDisplaySummary>} */ (null),
     snapshot: /** @type {ReturnType<typeof useDisplaySnapshot>} */ (null),
   };
   function Probe() {
     seen.assembly = useMeterRuntimeAssembly();
     seen.runtime = useMeterRuntime();
+    seen.summary = useDisplaySummary();
     seen.snapshot = useDisplaySnapshot();
     return null;
   }
@@ -71,10 +77,34 @@ describe("DisplaySnapshotProvider", () => {
     expect(seen.snapshot.displayAudio.peakDb).toEqual([-3, -4, -5]);
   });
 
+  it("keeps the summary stable across meter frames and follows in-place history writes", () => {
+    const seen = mount();
+    const initial = seen.summary;
+    const publish = () =>
+      act(() => seen.assembly.display.setAudio((current) => ({ ...current, peakDb: [-8, -4] })));
+    publish();
+    expect(seen.summary).toBe(initial);
+    expect(seen.snapshot.displayAudio.peakDb).toEqual([-8, -4]);
+    const intake = seen.assembly.routing.intakeRef.current;
+    intake.pushHistRow({ timestampMs: 100 }, 1);
+    publish();
+    const first = seen.summary;
+    expect(first).not.toBe(initial);
+    expect(first.hasHistoryData).toBe(true);
+    expect(first.histSourceList).toHaveLength(1);
+    intake.pushHistRow({ timestampMs: 200 }, 1);
+    publish();
+    expect(seen.summary.histSourceList).toBe(first.histSourceList);
+    expect(seen.summary.histSourceList).toHaveLength(1);
+    expect(seen.summary.histSourceList.at(0).timestampMs).toBe(200);
+    expect(seen.summary.historyVersion).toBeGreaterThan(first.historyVersion);
+    expect(seen.summary.sourceTransportState).toBe(first.sourceTransportState);
+  });
+
   it("describes the transport pill: ready, then running", () => {
     const seen = mount();
 
-    expect(seen.snapshot.sourceTransportState).toMatchObject({
+    expect(seen.summary.sourceTransportState).toMatchObject({
       sourceLabel: "Live",
       statusLabel: "Ready",
       actionKind: "startLive",
@@ -82,7 +112,7 @@ describe("DisplaySnapshotProvider", () => {
 
     act(() => seen.runtime.startLive());
 
-    expect(seen.snapshot.sourceTransportState).toMatchObject({
+    expect(seen.summary.sourceTransportState).toMatchObject({
       chromeState: "live",
       actionKind: "stopLive",
     });
@@ -96,19 +126,19 @@ describe("DisplaySnapshotProvider", () => {
         seen.runtime.startLive();
       });
 
-      expect(seen.snapshot.sourceTransportState.statusLabel).toBe("00:00:00");
+      expect(seen.summary.sourceTransportState.statusLabel).toBe("00:00:00");
       act(() => vi.advanceTimersByTime(2_200));
 
       expect(seen.snapshot.channelCount).toBe(0);
-      expect(seen.snapshot.sourceTransportState.statusLabel).toBe("00:00:02");
+      expect(seen.summary.sourceTransportState.statusLabel).toBe("00:00:02");
 
       act(() => seen.assembly.display.selectSnapshot(0.5));
-      const snapshotTime = seen.snapshot.sourceTransportState.statusLabel;
+      const snapshotTime = seen.summary.sourceTransportState.statusLabel;
       act(() => vi.advanceTimersByTime(2_000));
-      expect(seen.snapshot.sourceTransportState.statusLabel).toBe(snapshotTime);
+      expect(seen.summary.sourceTransportState.statusLabel).toBe(snapshotTime);
 
       act(() => seen.assembly.display.clearSnapshot());
-      expect(seen.snapshot.sourceTransportState.statusLabel).toBe("00:00:04");
+      expect(seen.summary.sourceTransportState.statusLabel).toBe("00:00:04");
     } finally {
       vi.useRealTimers();
     }

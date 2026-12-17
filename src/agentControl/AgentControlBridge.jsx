@@ -12,7 +12,7 @@ import { useSourceActions } from "../runtime/SourceActionsContext.jsx";
 import { useUiNavigation } from "../uiNavigation/UiNavigationContext.jsx";
 import { useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
 import { useAnalysisSession } from "../runtime/AnalysisSessionContext.jsx";
-import { useDisplaySnapshot } from "../runtime/DisplaySnapshotContext.jsx";
+import { useDisplaySummary } from "../runtime/DisplaySnapshotContext.jsx";
 import { useSceneGuard } from "../hooks/SceneGuardContext.jsx";
 import { firstHistoryTimestampMs, latestHistoryTimestampMs } from "../lib/historyTimestamps.js";
 import { getPeakMeterChannelLabels } from "../math/peakMeterChannelLabels.js";
@@ -177,7 +177,7 @@ export function AgentControlBridge() {
   } = meterRuntime;
   const { selectedOffset, requestedTimestampMs, selectSnapshot, clearSnapshot } =
     useMeterDisplayState();
-  const { histSourceList } = useDisplaySnapshot();
+  const { histSourceList } = useDisplaySummary();
   const {
     snapshot: audioDeviceSnapshot,
     captureDeviceId,

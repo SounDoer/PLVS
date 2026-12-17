@@ -231,7 +231,7 @@ never one it encloses. The reasons are in
 | SourceActions           | Start, stop, clear, shortcut dispatch and the file actions                                              | `useSourceActions`                                                   |
 | ShortcutSettings        | Configured bindings and coordinator-owned global registrations                                          | `useAppSettings` in the workbench                                    |
 | AppLifecycle            | Window visibility, tray, updates, close dialog, crash reports, global shortcuts                         | `useAppLifecycle`                                                    |
-| DisplaySnapshot         | What the panels and the transport pill show now, live or at the scrub position; changes per meter frame | `useDisplaySnapshot`, `useDisplayChannels`                           |
+| DisplaySnapshot         | What the panels and the transport pill show now, live or at the scrub position; changes per meter frame | `useDisplaySnapshot`, `useDisplaySummary`, `useDisplayChannels`      |
 | AnalysisSession         | Channel count and labels, analysis requests, their sync to the engine, panel-control clamps             | `useAnalysisSession`                                                 |
 | DockAccessories         | When each Dock accessory window is shown, the state published to them, what their actions do            | `useDockAccessories`                                                 |
 | AgentControlState       | Whether Agent Control is enabled, platform capture capabilities, the recording state                    | `useAgentControlState`                                               |
@@ -244,8 +244,18 @@ stable runtime references at the time of the action. Analysis configuration subs
 availability. Neither provider subscribes to level changes. Reordering channels or changing
 layout availability still updates analysis configuration even if the count stays the same.
 
-`AppContent` reads the owners and assembles the shell. `usePanelRuntimeData` builds the panel
-frame, history, metrics and chrome data from those owners. Only Loudness, Waveform and
+`AppContent`, Dock accessories and Agent Control read `useDisplaySummary`. It pairs transport
+state with history availability and the displayed scalar history. Its version changes even when
+the ring is full and its length stays constant. The summary and panel readings come from the
+same `useSnapshot` result, so selecting history and returning to Live need no second clock or
+independent cache.
+
+`AppContent` assembles the shell as children of `RuntimePanelDataProvider`. Only the provider
+reads `usePanelRuntimeData` to publish frame, history, metrics and chrome data. A meter update
+can reach subscribed panels while React reuses the shell children. The ShareSets preview supplies
+its fixture through the same `PanelDataProviders` without mounting the desktop runtime.
+
+Only Loudness, Waveform and
 Spectrogram subscribe to history at the panel scope to resolve a time viewport shared by the
 chart and its settings. Other panels read shared history directly when needed. The scope stays
 mounted across tab changes to preserve header focus. An instance-specific history takes

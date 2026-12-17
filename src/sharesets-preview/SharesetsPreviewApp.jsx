@@ -1,5 +1,6 @@
 import { normalizePanelPresentation } from "../lib/panelPresentation.js";
 import { useMemo, useState } from "react";
+import { PanelDataProviders } from "../workspace/PanelDataProviders.jsx";
 import { AppShell } from "../components/AppShell.jsx";
 import { ThemePreview } from "../components/theme-editor/ThemePreview.jsx";
 import { DockStrip } from "../dock/DockStrip.jsx";
@@ -222,27 +223,31 @@ function FullWorkspaceExample({
   return (
     <LoudnessProfilePreviewProvider document={profile}>
       <WorkspacePreviewProvider state={state}>
-        <AppShell
+        <PanelDataProviders
           frameData={values.frameData}
           historyData={historyData}
           metricsData={values.metricsData}
-          runtimeEnginesProps={null}
-          fileDropProps={null}
-          focusView={DEFAULT_FOCUS_VIEW}
-          focusControlsVisible
-          shellHandlers={shellHandlers}
-          headerProps={headerProps}
-          showFileAnalysisResult={false}
-          fileSummaryProps={null}
           panelChromeData={
             normalizePanelPresentation(state?.panelPresentation, state?.focusView).workspace
           }
-          footer={{
-            sourceLabel: scene.sourceLabel ?? "Preview Audio",
-            loudnessProfileName: profile?.name ?? null,
-            activePresetName: presetName,
-          }}
-        />
+        >
+          <AppShell
+            historyState={{ sourceMode: "live", selectedOffset: historyData.selectedOffset }}
+            runtimeEnginesProps={null}
+            fileDropProps={null}
+            focusView={DEFAULT_FOCUS_VIEW}
+            focusControlsVisible
+            shellHandlers={shellHandlers}
+            headerProps={headerProps}
+            showFileAnalysisResult={false}
+            fileSummaryProps={null}
+            footer={{
+              sourceLabel: scene.sourceLabel ?? "Preview Audio",
+              loudnessProfileName: profile?.name ?? null,
+              activePresetName: presetName,
+            }}
+          />
+        </PanelDataProviders>
       </WorkspacePreviewProvider>
     </LoudnessProfilePreviewProvider>
   );

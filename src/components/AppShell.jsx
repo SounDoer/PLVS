@@ -6,7 +6,6 @@ import { FileDropOverlay } from "./FileDropOverlay.jsx";
 import { SplitLayout } from "../workspace/SplitLayout.jsx";
 import { DragProvider } from "../workspace/DragContext.jsx";
 import { useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
-import { PanelDataProviders } from "../workspace/PanelDataProviders.jsx";
 import { DockStrip } from "../dock/DockStrip.jsx";
 import { RecordingIndicator } from "./RecordingIndicator.jsx";
 import { Button } from "./ui/button.jsx";
@@ -25,9 +24,7 @@ import {
 
 /**
  * @param {{
- *   frameData: Partial<import("../workspace/AudioDataContext.jsx").FrameData>,
- *   historyData: Partial<import("../workspace/AudioDataContext.jsx").HistoryData>,
- *   metricsData: Partial<import("../workspace/AudioDataContext.jsx").MetricsData>,
+ *   historyState: { sourceMode: string, selectedOffset: number },
  *   runtimeEnginesProps: Parameters<typeof MeterRuntimeEngines>[0] | null,
  *   fileDropProps: Parameters<typeof FileDropOverlay>[0] | null,
  *   focusView: import("../lib/focusView.js").FocusView,
@@ -37,7 +34,6 @@ import {
  *   showFileAnalysisResult: boolean,
  *   fileHistoryRestore?: { pending: boolean, disabled: boolean, onRestore: () => void } | null,
  *   fileSummaryProps: Parameters<typeof FileAnalysisSummary>[0] | null,
- *   panelChromeData: Partial<import("../workspace/AudioDataContext.jsx").PanelChromeData>,
  *   footer: { sourceLabel: string, loudnessProfileName: string | null, activePresetName: string | null },
  *   docked?: boolean,
  *   dockProps?: Omit<Parameters<typeof DockStrip>[0], "recordingState"> | null,
@@ -47,9 +43,7 @@ import {
  * }} props
  */
 export function AppShell({
-  frameData,
-  historyData,
-  metricsData,
+  historyState,
   runtimeEnginesProps,
   fileDropProps,
   focusView,
@@ -59,7 +53,6 @@ export function AppShell({
   showFileAnalysisResult,
   fileHistoryRestore = null,
   fileSummaryProps,
-  panelChromeData,
   footer,
   docked = false,
   dockProps = null,
@@ -76,17 +69,11 @@ export function AppShell({
     [moveTab, addPanelAt]
   );
 
-  // Providers/engines stay mounted in both forms so dock modules read the same
-  // frame/history contexts as panels. Settings ownership stays mounted across
-  // form changes; its presentation host decides where content can be shown.
+  // Engines and settings stay mounted across form changes. The settings host
+  // decides where its content can be shown.
   // Other dialogs (children) remain normal-form only.
   return (
-    <PanelDataProviders
-      frameData={frameData}
-      historyData={historyData}
-      metricsData={metricsData}
-      panelChromeData={panelChromeData}
-    >
+    <>
       {settingsOverlays}
       {runtimeEnginesProps ? <MeterRuntimeEngines {...runtimeEnginesProps} /> : null}
       {docked ? (
@@ -98,7 +85,9 @@ export function AppShell({
             data-visual-capture-surface="main"
             data-visual-capture-ready="true"
             data-history={
-              historyData.selectedOffset >= 0 && historyData.sourceMode !== "file" ? "" : undefined
+              historyState.selectedOffset >= 0 && historyState.sourceMode !== "file"
+                ? ""
+                : undefined
             }
             className={SHELL_PAGE}
           >
@@ -202,6 +191,6 @@ export function AppShell({
           </div>
         </>
       )}
-    </PanelDataProviders>
+    </>
   );
 }

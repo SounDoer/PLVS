@@ -22,7 +22,7 @@ import { useLoudnessProfile } from "../hooks/LoudnessProfileContext.jsx";
 import { usePresetLibrary } from "../hooks/PresetsContext.jsx";
 import { useMeterDisplayState, useMeterRuntime } from "../runtime/MeterRuntimeContext.jsx";
 import { useSourceActions } from "../runtime/SourceActionsContext.jsx";
-import { useDisplaySnapshot } from "../runtime/DisplaySnapshotContext.jsx";
+import { useDisplaySummary, useDisplayChannels } from "../runtime/DisplaySnapshotContext.jsx";
 import { useAnalysisSession } from "../runtime/AnalysisSessionContext.jsx";
 import {
   useUiNavigationTarget,
@@ -157,7 +157,8 @@ export function DockAccessoriesProvider({ children }) {
   } = useSource();
   const { sourceMode, liveAudioDrop, running } = useMeterRuntime();
   const { notice, mixCaptureStatus, raiseNotice, clearNotice } = useMeterDisplayState();
-  const { sourceTransportState, histSourceList, displayAudio } = useDisplaySnapshot();
+  const { sourceTransportState, histSourceList } = useDisplaySummary();
+  const { loudnessLayoutKnown, autoChannelRoles } = useDisplayChannels();
   const historyTotalSamples = histSourceList?.length ?? 0;
   const {
     channelCount,
@@ -515,20 +516,17 @@ export function DockAccessoriesProvider({ children }) {
                 episode: mixCaptureStatus.episode,
               }
             : null,
-          layoutUnknown:
-            sourceMode === "live" &&
-            channelCount > 0 &&
-            displayAudio?.loudnessLayoutKnown === false,
+          layoutUnknown: sourceMode === "live" && channelCount > 0 && loudnessLayoutKnown === false,
           layoutInferred:
             sourceMode === "live"
               ? inferredChannelLayout({
                   channelCount,
-                  loudnessLayoutKnown: displayAudio?.loudnessLayoutKnown,
-                  autoChannelRoles: displayAudio?.autoChannelRoles,
+                  loudnessLayoutKnown,
+                  autoChannelRoles,
                   manualRoles: channelLabelRuntime?.channelLabelOverride,
                 })
               : null,
-          autoChannelRoles: displayAudio?.autoChannelRoles,
+          autoChannelRoles,
           audioDrop: sourceMode === "live" ? liveAudioDrop : null,
           dismissed: dismissedStatus,
           update: dockUpdate,

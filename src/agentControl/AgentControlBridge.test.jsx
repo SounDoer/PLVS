@@ -144,7 +144,7 @@ vi.mock("./settingsControl.js", () => ({
   buildPublicSettings: (_settings, context) => ({ fromContext: context.channelCount }),
 }));
 vi.mock("../runtime/DisplaySnapshotContext.jsx", () => ({
-  useDisplaySnapshot: () => ({
+  useDisplaySummary: () => ({
     histSourceList: [{ timestampMs: transport.start }, { timestampMs: 90_000 }],
   }),
 }));

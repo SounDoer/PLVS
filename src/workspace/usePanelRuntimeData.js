@@ -5,9 +5,8 @@ import { getPanelControls } from "./panelControlInstances.js";
 import { useDock } from "../dock/DockContext.jsx";
 import { useLoudnessProfile } from "../hooks/LoudnessProfileContext.jsx";
 import { useLoudnessHistory } from "../hooks/useLoudnessHistory.js";
-import { useWindowChrome } from "../hooks/WindowChromeContext.jsx";
+import { useHistoryPerformanceHarness } from "../dev/useHistoryPerformanceHarness.js";
 import { normalizePanelControls } from "../lib/panelControls.js";
-import { normalizePanelPresentation } from "../lib/panelPresentation.js";
 import { getPeakMeterChannelLabels } from "../math/peakMeterChannelLabels.js";
 import { spectrumViewLegend } from "../math/spectrumChannelViewOptions.js";
 import { formatVectorscopePairLabel } from "../math/vectorscopePairMath.js";
@@ -21,19 +20,25 @@ import {
 import { useSourceActions } from "../runtime/SourceActionsContext.jsx";
 import { useAppSettings } from "../settings/SettingsContext.jsx";
 
-export function usePanelRuntimeData() {
+export function usePanelRuntimeData(panelPresentation) {
   const meterRuntime = useMeterRuntime();
   const { sourceMode, running } = meterRuntime;
   const { selectedOffset, setSelectedOffset, selectSnapshot } = useMeterDisplayState();
-  const { routing } = useMeterRuntimeAssembly();
+  const { display, routing } = useMeterRuntimeAssembly();
   const { state: workspaceState } = useWorkspaceStore();
   const { sharedTimeViewport, setHistoryWindowSec, setHistoryOffsetSec } = useSharedTimeViewport();
   const { docked } = useDock();
-  const { view: chromeView } = useWindowChrome();
-  const { focusView, resolvedThemeId, historyRetentionSec } = useAppSettings();
+  const { resolvedThemeId, historyRetentionSec } = useAppSettings();
   const loudnessProfile = useLoudnessProfile();
   const { vectorscopeResetEpoch, stereoMapResetEpoch, measurementResetEpoch } = useSourceActions();
-  const { peakLabelContext, vectorscopePairOptions, spectrumChannelOptions } = useAnalysisSession();
+  const { analysisRequests, peakLabelContext, vectorscopePairOptions, spectrumChannelOptions } =
+    useAnalysisSession();
+
+  useHistoryPerformanceHarness({
+    analysisRequests,
+    intakeRef: routing.intakeRef,
+    setAudio: display.setAudio,
+  });
 
   const normalizedPanelControls = useMemo(() => {
     const firstPanelId = workspaceState.panelOrder.find((id) => workspaceState.panelsById[id]);
@@ -123,10 +128,6 @@ export function usePanelRuntimeData() {
   const spectrumViewLegendValue = useMemo(
     () => spectrumViewLegend(spectrumViewUi, spectrumChannelUi, vectorscopeChannelLabels),
     [spectrumViewUi, spectrumChannelUi, vectorscopeChannelLabels]
-  );
-  const panelPresentation = useMemo(
-    () => normalizePanelPresentation(chromeView?.panelPresentation, focusView),
-    [chromeView?.panelPresentation, focusView]
   );
   const panelChromeData = useMemo(
     () => ({
@@ -227,5 +228,5 @@ export function usePanelRuntimeData() {
     () => ({ statsMetrics, dialogueActiveNow }),
     [statsMetrics, dialogueActiveNow]
   );
-  return { frameData, historyData, metricsData, panelChromeData, panelPresentation };
+  return { frameData, historyData, metricsData, panelChromeData };
 }

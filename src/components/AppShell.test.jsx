@@ -15,9 +15,6 @@ vi.mock("../workspace/DragContext.jsx", () => ({
 vi.mock("../workspace/WorkspaceContext.jsx", () => ({
   useWorkspaceStore: () => ({ moveTab: vi.fn(), addPanelAt: vi.fn() }),
 }));
-vi.mock("../workspace/PanelDataProviders.jsx", () => ({
-  PanelDataProviders: ({ children }) => <>{children}</>,
-}));
 vi.mock("../dock/DockStrip.jsx", () => ({ DockStrip: () => null }));
 vi.mock("./RecordingIndicator.jsx", () => ({ RecordingIndicator: () => null }));
 
@@ -34,9 +31,7 @@ const baseFooter = {
 // Every child these bundles are forwarded to is mocked above, so empty ones stand in for them.
 /** @type {import("react").ComponentProps<typeof AppShell>} */
 const baseProps = standIn({
-  frameData: {},
-  historyData: {},
-  metricsData: {},
+  historyState: { sourceMode: "live", selectedOffset: -1 },
   runtimeEnginesProps: {},
   fileDropProps: {},
   focusView: { autoHideControls: false, compactPanels: false, borderless: false },
@@ -45,7 +40,6 @@ const baseProps = standIn({
   headerProps: {},
   showFileAnalysisResult: false,
   fileSummaryProps: {},
-  panelChromeData: {},
 });
 
 describe("AppShell footer", () => {
@@ -88,13 +82,23 @@ describe("AppShell footer", () => {
 
   it("marks only the main workspace as History while a snapshot is selected", () => {
     const { rerender } = render(
-      <AppShell {...baseProps} historyData={{ selectedOffset: 2 }} footer={baseFooter} />
+      <AppShell
+        {...baseProps}
+        historyState={{ sourceMode: "live", selectedOffset: 2 }}
+        footer={baseFooter}
+      />
     );
     expect(
       document.querySelector('[data-visual-capture-surface="main"]')?.hasAttribute("data-history")
     ).toBe(true);
 
-    rerender(<AppShell {...baseProps} historyData={{ selectedOffset: -1 }} footer={baseFooter} />);
+    rerender(
+      <AppShell
+        {...baseProps}
+        historyState={{ sourceMode: "live", selectedOffset: -1 }}
+        footer={baseFooter}
+      />
+    );
     expect(
       document.querySelector('[data-visual-capture-surface="main"]')?.hasAttribute("data-history")
     ).toBe(false);
@@ -102,7 +106,7 @@ describe("AppShell footer", () => {
     rerender(
       <AppShell
         {...baseProps}
-        historyData={{ selectedOffset: 2, sourceMode: "file" }}
+        historyState={{ sourceMode: "file", selectedOffset: 2 }}
         footer={baseFooter}
       />
     );

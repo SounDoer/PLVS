@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import App from "./App.jsx";
 import * as panelMenus from "./components/PanelSettingsMenu.jsx";
+import * as headers from "./components/AppHeader.jsx";
 import * as leaves from "./workspace/LeafView.jsx";
 import * as panelRuntime from "./workspace/usePanelRuntimeData.js";
 import {
@@ -406,13 +407,16 @@ describe("App smoke", () => {
     });
   });
 
-  it("delivers Live frames without rerendering the nine split leaves or their menus", async () => {
+  it("delivers meter-only Live frames without rerendering the header, split leaves or their menus", async () => {
     vi.mocked(isTauri).mockReturnValue(true);
     vi.mocked(listAudioDevices).mockResolvedValue([
       { id: "test", label: "Test", isSystemOutputMonitor: true, channels: 2 },
     ]);
     const start = vi.mocked(startAudioCapture).mockClear();
     const runtime = vi.spyOn(panelRuntime, "usePanelRuntimeData");
+    // Keep a legitimate whole-second clock update out of the meter-only interval.
+    vi.spyOn(performance, "now").mockReturnValue(performance.now());
+    const header = vi.spyOn(headers, "AppHeader");
     const leaf = vi.spyOn(leaves, "LeafView");
     const menu = vi.spyOn(panelMenus, "PanelSettingsMenu");
     render(<App />);
@@ -432,6 +436,8 @@ describe("App smoke", () => {
     for (let seq = 1; seq <= 3; seq++) await send(seq);
     expect(leaf).toHaveBeenCalled();
     expect(menu).toHaveBeenCalled();
+    expect(header).toHaveBeenCalled();
+    header.mockClear();
     leaf.mockClear();
     menu.mockClear();
     runtime.mockClear();
@@ -441,6 +447,7 @@ describe("App smoke", () => {
         -20 - seq / 100
       );
     }
+    expect(header).not.toHaveBeenCalled();
     expect(leaf).not.toHaveBeenCalled();
     expect(menu).not.toHaveBeenCalled();
   });

@@ -1,15 +1,15 @@
 import { isDockSupported, isWindows, isMacOS } from "./lib/platform.js";
 import { QuickTour } from "./onboarding/QuickTour.jsx";
-import { useHistoryPerformanceHarness } from "./dev/useHistoryPerformanceHarness.js";
+import { PanelDataProviders } from "./workspace/PanelDataProviders.jsx";
 import { usePanelRuntimeData } from "./workspace/usePanelRuntimeData.js";
-import { useLayoutEffect, useState } from "react";
+import { normalizePanelPresentation } from "./lib/panelPresentation.js";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { WorkspaceProvider, useWorkspaceStore } from "./workspace/WorkspaceContext.jsx";
 import { workspaceUsesDefaults } from "./workspace/constants.js";
 import {
   MeterRuntimeProvider,
   useMeterDisplayState,
   useMeterRuntime,
-  useMeterRuntimeAssembly,
 } from "./runtime/MeterRuntimeContext.jsx";
 import { HIST_SAMPLE_SEC, VISUAL_HIST_SAMPLE_SEC } from "./hooks/useLoudnessHistory.js";
 import { SettingsProvider, useAppSettings } from "./settings/SettingsContext.jsx";
@@ -27,7 +27,7 @@ import { SourceProvider, useSource } from "./runtime/SourceContext.jsx";
 import { SourceMixEditor } from "./components/SourceMixEditor.jsx";
 import { SourceActionsProvider, useSourceActions } from "./runtime/SourceActionsContext.jsx";
 import { AppLifecycleProvider, useAppLifecycle } from "./hooks/AppLifecycleContext.jsx";
-import { DisplaySnapshotProvider, useDisplaySnapshot } from "./runtime/DisplaySnapshotContext.jsx";
+import { DisplaySnapshotProvider, useDisplaySummary } from "./runtime/DisplaySnapshotContext.jsx";
 import { AnalysisSessionProvider, useAnalysisSession } from "./runtime/AnalysisSessionContext.jsx";
 import { useLoudnessProfileStats } from "./hooks/useLoudnessProfileStats.js";
 import { DockAccessoriesProvider, useDockAccessories } from "./dock/DockAccessoriesContext.jsx";
@@ -125,6 +125,12 @@ export default function App() {
   );
 }
 
+// Frame updates reach panel subscribers while React can reuse the shell element.
+function RuntimePanelDataProvider({ panelPresentation, children }) {
+  const data = usePanelRuntimeData(panelPresentation);
+  return <PanelDataProviders {...data}>{children}</PanelDataProviders>;
+}
+
 function AppContent() {
   const [quickTourRequest, setQuickTourRequest] = useState(0);
   const meterRuntime = useMeterRuntime();
@@ -207,6 +213,7 @@ function AppContent() {
     onDockHeightChange,
   } = useDock();
   const {
+    view: chromeView,
     canResetWindowView,
     resetWindowView,
     setPinned,
@@ -279,10 +286,6 @@ function AppContent() {
     };
   }, [changeMenu, normalSourcesOpenerRef]);
 
-  const { display, routing } = useMeterRuntimeAssembly();
-  const { setAudio } = display;
-  const { intakeRef } = routing;
-
   const presets = usePresetLibrary();
   const { recordingState: visualRecordingState, setEnabled: setAgentControlEnabled } =
     useAgentControlState();
@@ -291,7 +294,7 @@ function AppContent() {
   const histMaxSamples = Math.round(historyRetentionSec / HIST_SAMPLE_SEC);
   const visualMaxSamples = Math.round(historyRetentionSec / VISUAL_HIST_SAMPLE_SEC);
 
-  const { histSourceList, hasHistoryData, sourceTransportState } = useDisplaySnapshot();
+  const { histSourceList, hasHistoryData, sourceTransportState } = useDisplaySummary();
   const totalSamples = histSourceList?.length ?? 0;
   const loudnessProfileStats = useLoudnessProfileStats();
   const showFileAnalysisResult =
@@ -308,9 +311,10 @@ function AppContent() {
     dialogueGatingRef,
     dialogueVadEngineRef,
   } = useAnalysisSession();
-  useHistoryPerformanceHarness({ analysisRequests, intakeRef, setAudio });
-  const { frameData, historyData, metricsData, panelChromeData, panelPresentation } =
-    usePanelRuntimeData();
+  const panelPresentation = useMemo(
+    () => normalizePanelPresentation(chromeView?.panelPresentation, focusView),
+    [chromeView?.panelPresentation, focusView]
+  );
   const activePreset = presets.list.find((preset) => preset.id === presets.activeId);
   const activePresetName = activePreset ? `${activePreset.name}${presets.dirty ? " *" : ""}` : null;
   // History Length sizes only the Live rings. File analysis owns fixed display budgets and adapts
@@ -560,96 +564,95 @@ function AppContent() {
         loudnessProfile={loudnessProfile}
         presets={presets}
       />
-      <AppShell
-        docked={docked}
-        dockProps={dockProps}
-        frameData={frameData}
-        historyData={historyData}
-        metricsData={metricsData}
-        runtimeEnginesProps={runtimeEnginesProps}
-        fileDropProps={fileDropProps}
-        focusView={focusView}
-        focusControlsVisible={focusControlsVisible}
-        shellHandlers={shellHandlers}
-        headerProps={headerProps}
-        showFileAnalysisResult={showFileAnalysisResult}
-        fileHistoryRestore={
-          sourceMode === "file" && activeFileSession?.historyReleased
-            ? {
-                pending: activeFileId === (meterRuntime.preparingFileId ?? analyzingFileId),
-                disabled:
-                  meterRuntime.fileTaskBusy ||
-                  fileQueue.active ||
-                  fileImport.importBusy ||
-                  Boolean(fileImport.selection),
-                onRestore: () => meterRuntime.restoreFileHistory(activeFileId),
-              }
-            : null
-        }
-        fileSummaryProps={fileSummaryProps}
-        panelChromeData={panelChromeData}
-        footer={footer}
-        recordingState={visualRecordingState}
-        settingsOverlays={
-          <AppSettingsOverlays
-            updateSetupPending={updateSetupPending}
-            presentationEnabled={!docked}
-            closeConfirmation={{
-              open: closeDialogOpen,
-              error: closeError,
-              busy: closing,
-              onConfirm: handleCloseConfirm,
-              onRetry: handleCloseRetry,
-              onCancel: handleCloseCancel,
-            }}
-            dockMixEditor={{
-              owner: sourceMixes,
-              mixPreviewActive,
-              applications: captureApplications,
-              inputs: audioInputs,
-              outputs: audioOutputs,
-              defaultOutputReference,
-            }}
-            dockPresentation={{
-              edge: dockEdge,
-              canClear,
-              onShortcut: dispatchShortcut,
-              suspended: dockSuspended,
-              onGeometry: setSettingsGeometry,
-              onTargets: setSettingsTargets,
-              onError: onSettingsError,
-              exportDockLibraryItemRef,
-            }}
-            settings={settings}
-            onHistoryRetentionChange={changeHistoryRetention}
-            onDialogueVadEngineChange={changeDialogueVadEngine}
-            crashReportSetting={crashReportSetting}
-            crashReporting={crashReporting}
-            packTransfer={packTransfer}
-            presets={presets}
-            loudnessProfile={loudnessProfile}
-            updateControls={updateControls}
-            appVersion={APP_VERSION}
-            onAgentControlEnabledChange={setAgentControlEnabled}
-            onOpenQuickTour={async () => {
-              if (docked && !(await exitDockRestoringAttributes()).ok) return;
-              setSettingsOpen(false);
-              setQuickTourRequest((value) => value + 1);
-            }}
-          />
-        }
-      >
-        {!docked && sourceMixes.draft ? (
-          <SourceMixEditor
-            owner={sourceMixes}
-            mixPreviewActive={mixPreviewActive}
-            applications={captureApplications}
-            inputs={audioInputs}
-            outputs={audioOutputs}
-            defaultOutputReference={defaultOutputReference}
-          />
-        ) : null}
-      </AppShell>
+      <RuntimePanelDataProvider panelPresentation={panelPresentation}>
+        <AppShell
+          historyState={{ sourceMode, selectedOffset }}
+          docked={docked}
+          dockProps={dockProps}
+          runtimeEnginesProps={runtimeEnginesProps}
+          fileDropProps={fileDropProps}
+          focusView={focusView}
+          focusControlsVisible={focusControlsVisible}
+          shellHandlers={shellHandlers}
+          headerProps={headerProps}
+          showFileAnalysisResult={showFileAnalysisResult}
+          fileHistoryRestore={
+            sourceMode === "file" && activeFileSession?.historyReleased
+              ? {
+                  pending: activeFileId === (meterRuntime.preparingFileId ?? analyzingFileId),
+                  disabled:
+                    meterRuntime.fileTaskBusy ||
+                    fileQueue.active ||
+                    fileImport.importBusy ||
+                    Boolean(fileImport.selection),
+                  onRestore: () => meterRuntime.restoreFileHistory(activeFileId),
+                }
+              : null
+          }
+          fileSummaryProps={fileSummaryProps}
+          footer={footer}
+          recordingState={visualRecordingState}
+          settingsOverlays={
+            <AppSettingsOverlays
+              updateSetupPending={updateSetupPending}
+              presentationEnabled={!docked}
+              closeConfirmation={{
+                open: closeDialogOpen,
+                error: closeError,
+                busy: closing,
+                onConfirm: handleCloseConfirm,
+                onRetry: handleCloseRetry,
+                onCancel: handleCloseCancel,
+              }}
+              dockMixEditor={{
+                owner: sourceMixes,
+                mixPreviewActive,
+                applications: captureApplications,
+                inputs: audioInputs,
+                outputs: audioOutputs,
+                defaultOutputReference,
+              }}
+              dockPresentation={{
+                edge: dockEdge,
+                canClear,
+                onShortcut: dispatchShortcut,
+                suspended: dockSuspended,
+                onGeometry: setSettingsGeometry,
+                onTargets: setSettingsTargets,
+                onError: onSettingsError,
+                exportDockLibraryItemRef,
+              }}
+              settings={settings}
+              onHistoryRetentionChange={changeHistoryRetention}
+              onDialogueVadEngineChange={changeDialogueVadEngine}
+              crashReportSetting={crashReportSetting}
+              crashReporting={crashReporting}
+              packTransfer={packTransfer}
+              presets={presets}
+              loudnessProfile={loudnessProfile}
+              updateControls={updateControls}
+              appVersion={APP_VERSION}
+              onAgentControlEnabledChange={setAgentControlEnabled}
+              onOpenQuickTour={async () => {
+                if (docked && !(await exitDockRestoringAttributes()).ok) return;
+                setSettingsOpen(false);
+                setQuickTourRequest((value) => value + 1);
+              }}
+            />
+          }
+        >
+          {!docked && sourceMixes.draft ? (
+            <SourceMixEditor
+              owner={sourceMixes}
+              mixPreviewActive={mixPreviewActive}
+              applications={captureApplications}
+              inputs={audioInputs}
+              outputs={audioOutputs}
+              defaultOutputReference={defaultOutputReference}
+            />
+          ) : null}
+        </AppShell>
+      </RuntimePanelDataProvider>
     </>
   );
 }
