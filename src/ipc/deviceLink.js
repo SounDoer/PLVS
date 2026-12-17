@@ -79,16 +79,44 @@ export function stopDeviceLink() {
  */
 export function createDeviceLinkSender(connectionId, active) {
   let tail = Promise.resolve();
+  let historyTail = tail;
   let pendingConfig;
   let pendingState;
   let stateReady;
   let waiting = new Map();
+  const frames = new Map();
   const updates = new Map();
   // One live/backfill pair and one replacement per slot. Rust's lag timer
   // starts only after invocation, so also bound work waiting for IPC here.
   const rows = new Map();
   const maxPendingRows = 4;
   const enqueue = (message) => invoke("device_link_send", { connectionId, message });
+  // Let a second frame overlap the first round trip. Beyond that, keep
+  // the freshest replacement instead of queuing obsolete frames in IPC.
+  const sendFrame = async (key, message) => {
+    let stream = frames.get(key);
+    if (!stream) {
+      stream = { count: 0, pending: null };
+      frames.set(key, stream);
+    }
+    if (stream.count >= 2) {
+      stream.pending = message;
+      return;
+    }
+    stream.count++;
+    try {
+      await enqueue(message);
+    } finally {
+      stream.count--;
+      if (stream.pending && frames.get(key) === stream && active()) {
+        const next = stream.pending;
+        stream.pending = null;
+        // The replacement's caller already returned. Keep acknowledgements
+        // independent even if this slot stays saturated for the whole session.
+        void sendFrame(key, next).catch(() => {});
+      }
+    }
+  };
   const enqueueLayout = async (message) => {
     try {
       await enqueue(message);
@@ -111,11 +139,16 @@ export function createDeviceLinkSender(connectionId, active) {
       message.type === "history" ||
       message.data?.statsViewport;
     if (!ordered) {
-      if (!stateReady || message.type === "actionResult") return enqueue(message);
+      if (message.type === "actionResult") return enqueue(message);
       // Keep only the latest frame per slot while the layout waits behind History.
       // Spatial scenes and Stereo Map holds update separate receiver caches.
       const part = message.curves?.ring ? "scene" : message.curves?.holdA ? "hold" : "frame";
       const key = `${message.type}:${message.panel}:${part}`;
+      if (!stateReady) {
+        return message.type === "measure" || message.type === "panelData"
+          ? sendFrame(key, message)
+          : enqueue(message);
+      }
       const pending = waiting.get(key);
       if (pending) {
         pending.message = message;
@@ -159,7 +192,18 @@ export function createDeviceLinkSender(connectionId, active) {
     if (!updateKey || message.type === "state") updates.clear();
     const update = { message };
     if (updateKey) updates.set(updateKey, update);
-    const sent = tail.then(async () => {
+    // Loudness has its own sequence and receiver. Waiting behind every
+    // spectrogram, waveform and polar acknowledgement makes it jump in
+    // batches. Join both queues at layout, recovery and viewport boundaries.
+    const independentHistory = message.type === "history" && !stateReady && !retry;
+    const barrier = !independentHistory && (!slot || retry);
+    const ready =
+      barrier && historyTail !== tail
+        ? Promise.all([tail, historyTail])
+        : independentHistory
+          ? historyTail
+          : tail;
+    const sent = ready.then(async () => {
       if (updates.get(updateKey) === update) updates.delete(updateKey);
       message = update.message;
       if (!active()) return;
@@ -177,13 +221,16 @@ export function createDeviceLinkSender(connectionId, active) {
       }
       if (!layout && active()) await enqueue(message);
     });
-    tail = sent.catch(() => {});
+    const settled = sent.catch(() => {});
+    if (!independentHistory) tail = settled;
+    if (independentHistory || barrier) historyTail = settled;
     if (slot) {
       void tail.then(() => {
         if (--slot.count === 0) rows.delete(message.panel);
       });
     }
     if (layout || retry) {
+      frames.clear();
       stateReady = sent;
       waiting = new Map();
       void tail.then(() => {

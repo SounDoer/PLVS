@@ -435,9 +435,9 @@ Loudness history rows, the same 10 Hz rows the desktop Loudness panel draws (`HI
 | 3   | shortTerm  | bytes | The same for Short-term; as many rows as `momentary`                          |
 
 Sequence numbers are the history's lifetime row numbers (`retainedStartSequence`), which keep
-counting as old rows expire, so the display anchors its drawing to rows rather than to the
-window's edge and its picture moves by whole pixels without re-sampling. After Welcome, and
-whenever the generation changes, PLVS sends every retained row of what this Workbench displays,
+counting as old rows expire. The display anchors its drawing to rows. Guition can blend
+adjacent pixels for horizontal Live scrolling without changing samples or timestamps.
+After Welcome and whenever the generation changes, PLVS sends every retained row this Workbench displays,
 then each new row as it arrives. The link splits rows into messages of at most 800 and sends
 them, with PanelRows, whenever the byte budget holds 4 KB, below what the display reliably
 receives, because its USB receive path drops overflow silently. Four hours of history arrive in
@@ -445,6 +445,12 @@ about three seconds. Pacing by bytes rather than by message lets short rows go o
 message per 15 ms capped a heavy layout (five Spectrograms and a 12-channel Waveform) at about
 66 messages a second, so its queue grew while capture ran and the display kept scrolling for
 minutes after Stop.
+
+Inside PLVS, History has its own ordered IPC queue so a slow PanelRows acknowledgement
+does not delay Loudness. Config and State wait for both queues before changing the layout
+or generation. For replaceable Measure and PanelData frames, each slot permits two in-flight
+messages and keeps only the newest waiting frame. This limit excludes history rows, polar
+samples, Stats viewports and action replies. The wire format and USB budget are unchanged.
 
 The display keeps four hours of rows, the desktop's longest retention, and forgets them on a new
 generation. Rows between the ones it holds and new ones are stored as unavailable.

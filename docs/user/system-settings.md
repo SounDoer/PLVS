@@ -64,6 +64,11 @@ In dev and preview builds, **Hardware Display** connects a compatible USB screen
 running PLVS firmware. Select the device and the Workbench to display. For the
 Guition 10.1-inch P4, use the middle USB-C port and select **Guition ESP32-P4 10.1"**.
 
+On Guition firmware with smooth scrolling, horizontal Live traces in Loudness,
+Waveform and the 2D Spectrogram can trail the latest received data by up to
+about a quarter of a second. Stop or enter Snapshot to view the original
+history positions. Scrolling does not change the measured values.
+
 ## Startup and closing
 
 **Open at Login** launches PLVS when you sign in. It is one shared preference when several
