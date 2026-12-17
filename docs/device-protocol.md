@@ -435,8 +435,7 @@ Loudness history rows, the same 10 Hz rows the desktop Loudness panel draws (`HI
 | 3   | shortTerm  | bytes | The same for Short-term; as many rows as `momentary`                          |
 
 Sequence numbers are the history's lifetime row numbers (`retainedStartSequence`), which keep
-counting as old rows expire. The display anchors its drawing to rows. Guition can blend
-adjacent pixels for horizontal Live scrolling without changing samples or timestamps.
+counting as old rows expire. The display anchors its drawing to rows and advances in whole columns.
 After Welcome and whenever the generation changes, PLVS sends every retained row this Workbench displays,
 then each new row as it arrives. The link splits rows into messages of at most 800 and sends
 them, with PanelRows, whenever the byte budget holds 4 KB, below what the display reliably
