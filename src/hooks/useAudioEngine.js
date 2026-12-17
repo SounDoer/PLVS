@@ -11,7 +11,8 @@ import {
 import { readHistoryGap } from "../ipc/historyGap.js";
 import { HIST_SAMPLE_SEC } from "./useLoudnessHistory.js";
 import { isMacOS, isLinux } from "../lib/platform.js";
-import { isTauri } from "../ipc/env.js";
+import { isRemoteDisplay, isTauri } from "../ipc/env.js";
+import { connectRemoteDisplayFrames, remoteDisplaySocketUrl } from "../ipc/remoteDisplayFrames.js";
 import { onEngineStateChanged, onMixCaptureStatus } from "../ipc/events.js";
 import { buildTauriFrameApply, CLEARED_AUDIO_STATE } from "../lib/tauriFrameApply.js";
 import { resolveDevice } from "../lib/audioEngineCommands.js";
@@ -801,6 +802,40 @@ export function useAudioEngine({
           liveAudio.meter = meter;
           audioRef.current = liveAudio;
           if (!retrying && !waitingOnApplicationMember) publishStarted();
+          return;
+        }
+
+        if (isRemoteDisplay()) {
+          // The desktop captures and analyses; this page renders the frames it forwards, through
+          // the same intake and reducer as the desktop window. It owns no measurement session.
+          if (clearAfterSourceCheck) clearLocalMeterStateForRestart();
+          defaultSampleRateRef.current = 48_000;
+          const { applyFrame: remoteApply } = buildTauriFrameApply({
+            histMaxSamples: histMaxSamplesRef,
+            visualMaxSamples: visualMaxSamplesRef,
+            intake,
+            frameRef,
+            defaultSampleRateRef,
+            setAudio,
+            latestAudioRef,
+            shouldPublishDisplay: () => selectedOffsetRef.current < 0,
+            ackFrames: null,
+          });
+          unsubs.push(
+            connectRemoteDisplayFrames(remoteDisplaySocketUrl(window.location), {
+              onFrame: (frame) => {
+                if (mounted && !disconnected) remoteApply(frame);
+              },
+              onClose: () => {
+                if (mounted && !disconnected) {
+                  stopForCaptureFailure("Remote Display lost its connection to PLVS.", undefined);
+                }
+              },
+            })
+          );
+          liveAudio.mode = "remote";
+          audioRef.current = liveAudio;
+          markStarted?.({ resolvedDeviceId: "default" });
           return;
         }
 

@@ -22,3 +22,13 @@ export function assertTauriBuildEnvironment(win = globalThis.window) {
     );
   }
 }
+
+/**
+ * True in the Remote Display build: the page PLVS serves to a tablet or phone on the LAN. That
+ * build never sees the Tauri environment, so `isTauri()` is false there as well.
+ */
+export function isRemoteDisplay() {
+  return Boolean(
+    typeof import.meta !== "undefined" && import.meta.env?.VITE_PLVS_REMOTE_DISPLAY === "1"
+  );
+}
