@@ -14,6 +14,7 @@ describe("real PLVS visual automation boundary", () => {
       "generate-sharesets-previews.mjs",
       "measure-surface-arm.mjs",
       "spectrogram-shimmer-probe.mjs",
+      "waveform-shimmer-probe.mjs",
       "webview-cpu-profile.mjs",
       "webview-dom-count.mjs",
       "webview-draw-count.mjs",

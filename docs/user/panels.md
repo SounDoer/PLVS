@@ -378,7 +378,8 @@ during capture, that stretch stays empty.
 In File mode, a short final interval takes up only its actual duration on the standard
 100 ms timeline. The waveform, hover time and Snapshot marker use the same time scale.
 
-Waveform uses WebGL2 by default and automatically switches to Canvas 2D if WebGL2 is
+Waveform uses WebGL2 by default and smooths the trace along the time axis to reduce
+flicker while scrolling. It automatically switches to Canvas 2D if WebGL2 is
 unavailable. If the graphics context is restored, Waveform resumes WebGL2 automatically.
 
 **Amplitude Range** sets the level at both edges of each channel from -48 to 0 dBFS (default).

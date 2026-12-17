@@ -38,30 +38,40 @@ const fragment = `#version 300 es
   vec2 v=b-a;
   return length(p-a-v*clamp(dot(p-a,v)/max(dot(v,v),1e-6),0.,1.));
  }
+ vec4 sampleStroke(vec4 a,vec4 b,float t,float y){
+  if(a.w<0.)return vec4(0.);
+  if(b.w<0.) { b=a; b.z=-1.; }
+  a.xyz*=lane.z;
+  b.xyz*=lane.z;
+  vec2 point=vec2(t*timeScale,y);
+  vec2 edge=mix(a.xy,b.xy,t);
+  float dist=min(distanceTo(point,vec2(0.,a.x),vec2(timeScale,b.x)),distanceTo(point,vec2(0.,a.y),vec2(timeScale,b.y)));
+  float aa=.5*(lane.z/lane.y);
+  float cov=1.-smoothstep(style.x*.5-aa,style.x*.5+aa,dist);
+  float fill=smoothstep(-aa,aa,min(y-edge.x,edge.y-y));
+  float opacity=mix(fill*style.z,1.,cov);
+  uint u=uint(a.w);
+  vec3 color=vec3((u>>16)&255u,(u>>8)&255u,u&255u)/255.;
+  float line=0.;
+  if(a.z>=0.&&b.z>=0.)line=1.-smoothstep(style.y*.5-aa,style.y*.5+aa,distanceTo(point,vec2(0.,a.z),vec2(timeScale,b.z)));
+  return mix(vec4(color*opacity,opacity),vec4(centroidColor,1.),line);
+ }
  void main(){
   vec2 p=vec2(gl_FragCoord.x,size.y-gl_FragCoord.y);
   if(vertical==1)p=vec2(p.y,lane.x+lane.y-p.x);else p.y-=lane.x;
   if(rev==1)p.x=(vertical==1?size.y:size.x)-p.x;
   p.x+=phase;p.y*=lane.z/lane.y;
-  int j=int(floor(p.x));
-  vec4 a=get(j);
-  if(a.w<0.){frag=vec4(0.);return;}
-  vec4 b=get(j+1);
-  if(b.w<0.) { b=a; b.z=-1.; }
-  a.xyz*=lane.z;
-  b.xyz*=lane.z;
-  float t=fract(p.x);
-  vec2 edge=mix(a.xy,b.xy,t);
-  float dist=min(distanceTo(vec2(t*timeScale,p.y),vec2(0.,a.x),vec2(timeScale,b.x)),distanceTo(vec2(t*timeScale,p.y),vec2(0.,a.y),vec2(timeScale,b.y)));
-  float aa=.5*(lane.z/lane.y);
-  float cov=1.-smoothstep(style.x*.5-aa,style.x*.5+aa,dist);
-  float fill=smoothstep(-aa,aa,min(p.y-edge.x,edge.y-p.y));
-  float opacity=mix(fill*style.z,1.,cov);
-  uint u=uint(a.w);
-  vec3 color=vec3((u>>16)&255u,(u>>8)&255u,u&255u)/255.;
-  float line=0.;
-  if(a.z>=0.&&b.z>=0.)line=1.-smoothstep(style.y*.5-aa,style.y*.5+aa,distanceTo(vec2(t*timeScale,p.y),vec2(0.,a.z),vec2(timeScale,b.z)));
-  frag=mix(vec4(color*opacity,opacity),vec4(centroidColor,1.),line);
+  // A single centre sample makes steep edges pulse together as phase advances.
+  // Average premultiplied ink across the time pixel, spanning at most two segments.
+  float left=p.x-.5;
+  int j=int(floor(left));
+  vec4 a=get(j),b=get(j+1),c=get(j+2);
+  vec4 ink=vec4(0.);
+  for(int i=0;i<4;i++){
+   float t=fract(left)+(float(i)+.5)*.25;
+   ink+=t<1.?sampleStroke(a,b,t,p.y):sampleStroke(b,c,t-1.,p.y);
+  }
+  frag=ink*.25;
  }`;
 
 // The panel owns context loss, canvas replacement and scheduling. The renderer
