@@ -1970,3 +1970,29 @@ it("rolls Live charts through a storage pause without adding unrecorded rows to 
   expect(intake.displayHistory).toBe(intake);
   expect(intake.getLoudnessHistory().timestampAt(1)).toBe(400);
 });
+
+it("bounds sparse Live charts by elapsed time during a storage pause", () => {
+  const intake = new FrameIntake({ live: true });
+  const push = (time, historySkipped) =>
+    intake.pushFrame(
+      makeFrame({
+        timestampMs: time,
+        historySkipped,
+        loudnessHistTick: makeRow({ timestampMs: time }),
+        visualHistTick: {
+          timestampMs: time,
+          spectrumByKey: { mono: { bandCentersHz: [100], smoothDb: [-20] } },
+        },
+      }),
+      1000,
+      48000,
+      false,
+      2500
+    );
+  push(100, true);
+  push(40100, true);
+  push(70100, true);
+  expect(intake.displayHistory.getLoudnessHistory().length).toBe(2);
+  expect(intake.displayHistory.getLoudnessHistory().timestampAt(0)).toBe(40100);
+  expect(intake.snapshotScalarHistory().loudness.length).toBe(0);
+});

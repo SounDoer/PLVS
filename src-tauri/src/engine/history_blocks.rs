@@ -345,12 +345,17 @@ impl Series {
 
   // Hold starts at the retained edge. The first and last partial blocks
   // must exclude expired rows and measurements after the selected time.
+  #[cfg(test)]
   pub(super) fn peak_through(&self, reader: &File, end: usize) -> io::Result<Vec<i16>> {
+    self.peak_range(reader, 0, end)
+  }
+
+  pub(super) fn peak_range(&self, reader: &File, start: usize, end: usize) -> io::Result<Vec<i16>> {
     if end > self.times.len() {
       return Err(io::ErrorKind::InvalidInput.into());
     }
     let mut peak = Vec::new();
-    let mut cursor = 0;
+    let mut cursor = start;
     while cursor < end {
       let position = cursor + self.skip;
       let count = (end - cursor).min(BLOCK_ROWS - position % BLOCK_ROWS);
@@ -582,6 +587,7 @@ fn sparse_series_hold_starts_at_the_time_boundary() {
       )
       .unwrap();
   }
+  assert_eq!(series.peak_range(&file.file, 1, 3).unwrap(), vec![-1400]);
   assert!(series.keep(1200, true, 0, 400));
   assert_eq!(series.times.len(), 2);
   assert_eq!(series.peak_through(&file.file, 2).unwrap(), vec![-1400]);

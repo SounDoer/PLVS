@@ -91,3 +91,20 @@ it("folds an uncommitted frozen tail on top of the archived peak", () => {
   expect([...sample.values]).toEqual([-300]);
   expect([...sample.peak]).toEqual([-20]);
 });
+
+it("includes pending peaks at the final committed timestamp", () => {
+  const view = {
+    columns: {},
+    length: 3,
+    timestampAt: (i) => [40, 40, 80][i],
+    chunkAt: () => ({ chunk: { dbA: true } }),
+    rowAt: (i) => ({ packedDbList: [[-200, -25, -300][i]], packedDbListB: [] }),
+  };
+  const pages = prepareHistoryPage(
+    [{ key: "M", bands: 1, before: [-220], rows: [[-200]], times: [40] }],
+    { M: view }
+  );
+  const [sample] = selectHistoryPage(pages, 80, 80);
+  expect([...sample.values]).toEqual([-300]);
+  expect([...sample.peak]).toEqual([-25]);
+});

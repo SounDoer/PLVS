@@ -520,8 +520,11 @@ export function setHistoryRetention(keys, graceMs, windowMs) {
 }
 
 /** @returns {Promise<{pages:any[]} | void>} */
-export async function readSpectrumPage(token, { time = null, viewport = null } = {}) {
-  const reply = await invoke("spectrum_page", { token, time, viewport });
+export async function readSpectrumPage(
+  token,
+  { time = null, viewport = null, firstByKey = null } = {}
+) {
+  const reply = await invoke("spectrum_page", { token, time, viewport, firstByKey });
   if (time == null) return;
   /** @type {{pages:any[]}} */
   const result = decodeFrameWire(reply);

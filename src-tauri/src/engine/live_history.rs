@@ -689,6 +689,7 @@ pub(crate) async fn spectrum_page(
   token: u32,
   time: Option<u64>,
   viewport: Option<[f64; 2]>,
+  first_by_key: Option<HashMap<String, u64>>,
 ) -> Result<tauri::ipc::Response, String> {
   use tauri::Manager;
   let session = window.try_state::<Session>().ok_or("history unavailable")?;
@@ -710,7 +711,8 @@ pub(crate) async fn spectrum_page(
       .lock()
       .map_err(|_| "history unavailable")?
       .freeze(&owner, token)?;
-    encode_page(&cut, stamp, viewport).map(tauri::ipc::Response::new)
+    encode_page(&cut, stamp, viewport, &first_by_key.unwrap_or_default())
+      .map(tauri::ipc::Response::new)
   })
   .await
   .map_err(|e| e.to_string())?
@@ -813,7 +815,12 @@ pub(crate) async fn spectrum_columns(
 }
 
 // Reuse live frame transport. Rows and prefix peaks stay in packed centi-dB.
-fn encode_page(cut: &Cut, stamp: u64, viewport: Option<[f64; 2]>) -> Result<Vec<u8>, String> {
+fn encode_page(
+  cut: &Cut,
+  stamp: u64,
+  viewport: Option<[f64; 2]>,
+  first_by_key: &HashMap<String, u64>,
+) -> Result<Vec<u8>, String> {
   let started = Instant::now();
   let mut pages = vec![];
   use crate::ipc::wire::{FrameWire, WireSection, FRAME_WIRE_VERSION};
@@ -823,20 +830,26 @@ fn encode_page(cut: &Cut, stamp: u64, viewport: Option<[f64; 2]>) -> Result<Vec<
   let limit = (8 * 1024 * 1024 / width.max(1)).clamp(1, 2048);
   for (key, series) in &cut.keys {
     let times = &series.times;
+    // A queued frame can advance the renderer's retained edge before
+    // publication. Hold and the displayed rows must share that edge.
+    let first = first_by_key
+      .get(key)
+      .map_or(0, |t| times.partition_point(|v| v < t));
     let (start, end) = page_bounds(times, stamp, viewport, limit);
+    let (start, end) = (start.max(first), end.max(first));
     let rows = series
       .range(&cut.file, start, end)
       .map_err(|e| e.to_string())?;
     let before = series
-      .peak_through(&cut.file, start)
+      .peak_range(&cut.file, first, start)
       .map_err(|e| e.to_string())?;
     let decay = series
       .decay_before(&cut.file, start)
       .map_err(|e| e.to_string())?;
-    data.push((key, series, start, end, rows, before, decay));
+    data.push((key, series, first, start, end, rows, before, decay));
   }
   let mut wire = FrameWire::new();
-  for (key, series, start, end, rows, before, decay) in &data {
+  for (key, series, first, start, end, rows, before, decay) in &data {
     let times = &series.times;
     let (start, end) = (*start, *end);
     let levels = wire.push(WireSection::F64(&decay.levels));
@@ -850,7 +863,7 @@ fn encode_page(cut: &Cut, stamp: u64, viewport: Option<[f64; 2]>) -> Result<Vec<
       "key": key, "bands": series.bands(), "rows": descriptors, "before": prefix,
       "decay": {"time":decay.time,"levels":levels,"until":until},
       "times": times.range(start..end).copied().collect::<Vec<_>>(),
-      "previous": start.checked_sub(1).map(|i| times[i]), "next": times.get(end),
+      "previous": (start > *first).then(|| times[start-1]), "next": times.get(end),
       "sealed": (start..end).take_while(|&i| series.sealed_at(i)).count()
     }));
   }
@@ -1092,7 +1105,7 @@ mod tests {
       sequence: 3200,
     };
     assert_eq!(cut.keys["ms"].times.len(), 3000);
-    let bytes = encode_page(&cut, 126000, Some([67960., 127960.])).unwrap();
+    let bytes = encode_page(&cut, 126000, Some([67960., 127960.]), &HashMap::new()).unwrap();
     let len = u32::from_le_bytes(bytes[..4].try_into().unwrap()) as usize;
     let meta: serde_json::Value = serde_json::from_slice(&bytes[4..4 + len]).unwrap();
     let mut offset = (len + 4).next_multiple_of(8);

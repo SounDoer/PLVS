@@ -19,6 +19,11 @@ function decode(values, bands) {
 // A frozen view owns one read at a time. A new position replaces demand,
 // not the in-flight read. Returning to the loaded page clears demand.
 function createReader(id, source, setPage, setFailed) {
+  const firstByKey = Object.fromEntries(
+    Object.entries(source.spectrumByKey ?? {})
+      .filter(([, view]) => view.length && typeof view.timestampAt === "function")
+      .map(([key, view]) => [key, view.timestampAt(0)])
+  );
   let wanted = null;
   let reading = false;
   return async (position) => {
@@ -30,7 +35,7 @@ function createReader(id, source, setPage, setFailed) {
       while (wanted) {
         const target = wanted;
 
-        const result = await readSpectrumPage(id, target).catch((error) => {
+        const result = await readSpectrumPage(id, { ...target, firstByKey }).catch((error) => {
           if (wanted !== target) return null;
           throw error;
         });

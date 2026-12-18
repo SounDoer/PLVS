@@ -398,6 +398,8 @@ export class FrameIntake {
         display._histTimestamp.offsetMs = this._histTimestamp.offsetMs;
         display._visualTimestamp.offsetMs = this._visualTimestamp.offsetMs;
         display.setRetainedVisualKeys(this._retainedVisualKeys, 60000);
+        const first = frame.timestampMs + display._visualTimestamp.offsetMs - 60000;
+        if (first > display._historyFloor) display._expireBefore(first);
         display._appendDisplayRows(
           frame,
           Math.min(histMaxSamples, 600),

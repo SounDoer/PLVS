@@ -36,12 +36,20 @@ export function prepareHistoryPage(pages, frozen = {}) {
       view?.columns &&
       metadata.next == null &&
       last != null &&
-      view.timestampAt(view.length - 1) > last
+      view.timestampAt(view.length - 1) >= last
     ) {
       let start = view.length;
-      while (start > 0 && view.timestampAt(start - 1) > last) start--;
-      rows = rows.slice();
-      metadata.times = Array.from(metadata.times);
+      while (start > 0 && view.timestampAt(start - 1) >= last) start--;
+      // Count committed equal timestamps in order. A timestamp alone
+      // cannot distinguish the final committed row from the next one.
+      for (let j = metadata.times.length - 1; j >= 0 && metadata.times[j] === last; j--) {
+        if (start >= view.length || view.timestampAt(start) !== last) break;
+        start++;
+      }
+      if (start < view.length) {
+        rows = rows.slice();
+        metadata.times = Array.from(metadata.times);
+      }
       for (let i = start; i < view.length; i++) {
         if (!view.chunkAt(i)?.chunk.dbA) break;
         const row = view.rowAt(i);
