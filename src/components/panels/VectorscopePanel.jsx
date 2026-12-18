@@ -5,7 +5,7 @@ import { AxisRail } from "./AxisRail.jsx";
 import { ANNOTATION_TEXT, CAPTION_TEXT, PANEL_MIN_SPECTRUM } from "@/lib/shellLayout";
 import { VectorscopeLissajousGrid } from "./VectorscopeLissajousGrid.jsx";
 import { VectorscopePolarPlot, VectorscopePolarStage } from "./VectorscopePolarPlot.jsx";
-import { SnapshotEmptyState, SNAPSHOT_NO_DATA_MESSAGE } from "./SnapshotEmptyState.jsx";
+import { SnapshotReadState } from "./SnapshotEmptyState.jsx";
 import { useVectorscopeDisplay } from "./useVectorscopeDisplay.js";
 import { clampCorrelation, correlationBand } from "../../math/vectorscopeMath.js";
 
@@ -29,6 +29,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
   const { showAxes, fitContainer } = usePanelPresentation(axesOverride);
   const {
     snapshotMissing,
+    snapshotReadState,
     isLissajous,
     canResetMaxHold,
     onTracePointerDown,
@@ -59,7 +60,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
     panelActive,
     displayCorrelation,
   } = useVectorscopeDisplay();
-  if (snapshotMissing) {
+  if (snapshotMissing || snapshotReadState) {
     return (
       <div
         className={cn(
@@ -68,7 +69,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
           className
         )}
       >
-        <SnapshotEmptyState message={SNAPSHOT_NO_DATA_MESSAGE} />
+        <SnapshotReadState state={snapshotReadState} />
       </div>
     );
   }

@@ -153,7 +153,15 @@ function createReader(id, source, setPage, setSingle, setFailed) {
 
 // In the native-only control the JS rows are an independent comparison
 // oracle. Only the band grid is shared with the displayed result.
-export function useHistoryProbe(source, time, through, resolve, axis = null, sampleSec = 0) {
+export function useHistoryProbe(
+  source,
+  time,
+  through,
+  resolve,
+  axis = null,
+  sampleSec = 0,
+  onToken = null
+) {
   const { windowSec, offsetSec } = axis ?? {};
   const viewport = useMemo(() => {
     if (!windowed || !source || windowSec == null || !sampleSec) return null;
@@ -198,6 +206,7 @@ export function useHistoryProbe(source, time, through, resolve, axis = null, sam
   useLayoutEffect(() => {
     if (!source) return;
     const id = ++nextToken;
+    onToken?.(id);
     const controller = new AbortController();
     if (import.meta.env.VITE_PLVS_HISTORY_SCRUB === "1") {
       const { signal } = controller;
@@ -222,6 +231,7 @@ export function useHistoryProbe(source, time, through, resolve, axis = null, sam
     )
       scrub.current = scheduleHistoryScrub(id, () => setHold(true), setBaseline);
     return () => {
+      onToken?.(null);
       controller.abort();
       request.current(null);
       request.current = null;
@@ -233,7 +243,7 @@ export function useHistoryProbe(source, time, through, resolve, axis = null, sam
       setHold(false);
       void historyProbe(id).catch(() => {});
     };
-  }, [source]);
+  }, [source, onToken]);
   // Axis motion alone does not change a frozen measurement. Sample the
   // latest bounds on selection, keeping a hit visible during a refill.
   const selectionDemand = useEffectEvent(() => {

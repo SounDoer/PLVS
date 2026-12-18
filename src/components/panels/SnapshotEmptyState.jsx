@@ -1,3 +1,4 @@
+import { SNAPSHOT_NO_DATA_MESSAGE } from "../../lib/panelEmptyMessages.js";
 import { cn } from "@/lib/utils";
 
 /**
@@ -18,4 +19,14 @@ export function SnapshotEmptyState({ message, className }) {
   );
 }
 
-export { SNAPSHOT_NO_DATA_MESSAGE } from "../../lib/panelEmptyMessages.js";
+export { SNAPSHOT_NO_DATA_MESSAGE };
+
+export function SnapshotReadState({ state }) {
+  const message =
+    state === "pending"
+      ? "Loading history…"
+      : state === "failed"
+        ? "Could not read history"
+        : SNAPSHOT_NO_DATA_MESSAGE;
+  return <SnapshotEmptyState message={message} />;
+}

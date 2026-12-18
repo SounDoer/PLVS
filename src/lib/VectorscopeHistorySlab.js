@@ -163,11 +163,12 @@ export class VectorscopeHistorySlab extends ChunkedHistorySlab {
    * @param {number} capacity
    * @param {number} pairValueCount
    */
-  constructor(capacity, pairValueCount) {
+  constructor(capacity, pairValueCount, archive = false) {
     if (pairValueCount <= 0) {
       throw new RangeError("VectorscopeHistorySlab pairValueCount must be > 0");
     }
     super(capacity, chunkSchema(pairValueCount));
+    this._archive = archive;
     this._pairValueCount = pairValueCount;
     this._polarRow = new Float64Array(POLAR_LEVEL_BIN_COUNT);
     this._decay = null;
@@ -204,6 +205,10 @@ export class VectorscopeHistorySlab extends ChunkedHistorySlab {
 
     this.decayFollowers.beforeAppend(this);
     this.appendRow(timestampMs, (chunk, row) => {
+      if (this._archive && row === 0 && this._chunks.length > 2) {
+        const i = this._chunks.length - 3;
+        this._chunks[i] = { ...this._chunks[i], archived: true, pairs: null };
+      }
       const offset = row * this._pairValueCount;
       for (let index = 0; index < this._pairValueCount; index += 1) {
         chunk.pairs[offset + index] = encodeNormalized(pairs[index]);
@@ -225,7 +230,7 @@ export class VectorscopeHistorySlab extends ChunkedHistorySlab {
   at(index) {
     const found = this.chunkAt(index);
     if (!found) return undefined;
-    return rowFrom(found.chunk, found.row, this._pairValueCount);
+    return found.chunk.archived ? undefined : rowFrom(found.chunk, found.row, this._pairValueCount);
   }
 
   /**
@@ -266,6 +271,20 @@ export class VectorscopeHistorySlab extends ChunkedHistorySlab {
 }
 
 export class FrozenVectorscopeHistory extends FrozenChunkedHistory {
+  restoreChunk(stored) {
+    const count = this._pairValueCount;
+    const chunk = { ...stored, archived: false, pairs: new Int16Array(stored.rowCount * count) };
+    return {
+      chunk,
+      write(row, entry) {
+        if (entry?.pairs?.length !== count) return false;
+        for (let i = 0; i < count; i++)
+          chunk.pairs[row * count + i] = encodeNormalized(entry.pairs[i]);
+        return true;
+      },
+    };
+  }
+
   /** @param {{ pairValueCount: any } & ConstructorParameters<typeof FrozenChunkedHistory>[0]} options */
   constructor({ pairValueCount, ...storage }) {
     super(storage);
@@ -286,7 +305,7 @@ export class FrozenVectorscopeHistory extends FrozenChunkedHistory {
   rowAt(index) {
     const found = this.chunkAt(index);
     if (!found) return undefined;
-    return rowFrom(found.chunk, found.row, this._pairValueCount);
+    return found.chunk.archived ? undefined : rowFrom(found.chunk, found.row, this._pairValueCount);
   }
 
   /**

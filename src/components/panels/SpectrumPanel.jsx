@@ -27,7 +27,7 @@ import {
   uncrowdedPeakMarkers,
   updateSpectrumPeakTracker,
 } from "../../math/spectrumPeakMarkers.js";
-import { SnapshotEmptyState, SNAPSHOT_NO_DATA_MESSAGE } from "./SnapshotEmptyState.jsx";
+import { SnapshotReadState } from "./SnapshotEmptyState.jsx";
 import { AxisRail } from "./AxisRail.jsx";
 import { ChartGrid } from "./ChartGrid.jsx";
 import { ChartCrosshair } from "./ChartCrosshair.jsx";
@@ -884,15 +884,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
           "flex min-h-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]"
         )}
       >
-        <SnapshotEmptyState
-          message={
-            snapResolved?.readState === "pending"
-              ? "Loading history…"
-              : snapResolved?.readState === "failed"
-                ? "Could not read history"
-                : SNAPSHOT_NO_DATA_MESSAGE
-          }
-        />
+        <SnapshotReadState state={snapResolved?.readState} />
       </div>
     );
   }

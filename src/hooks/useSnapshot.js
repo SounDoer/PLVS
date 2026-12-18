@@ -1,3 +1,4 @@
+import { useArchivedVisuals } from "./useArchivedVisuals.js";
 import { useHistoryProbe } from "./useHistoryProbe.js";
 import { spectrumDecayAt } from "../math/spectrumDecay.js";
 import { polarDecayAt, stereoDecayAt } from "../math/maxHold.js";
@@ -341,14 +342,22 @@ export function useSnapshot({
       visualTimestampMs,
     ]
   );
+  const tokenRef = useRef(null);
+  const onToken = useCallback((id) => {
+    tokenRef.current = id;
+  }, []);
+  const nativeSource =
+    import.meta.env.VITE_PLVS_HISTORY_PROBE === "1" && !isFile ? snapSource : null;
   const probeResolver = useHistoryProbe(
-    import.meta.env.VITE_PLVS_HISTORY_PROBE === "1" && !isFile ? snapSource : null,
+    nativeSource,
     matchTimeMs,
     prefixMs,
     resolveSpectrumSnapshotForKey,
     probeAxis,
-    sampleSec
+    sampleSec,
+    onToken
   );
+  const visualPages = useArchivedVisuals(nativeSource, tokenRef, matchTimeMs, prefixMs);
   // Polar Level Max hold in snapshot mode is reconstructed from the frozen history up to the
   // selected row (see vectorscopePolarMath). Only built when a Polar Level panel with Max hold on
   // asks for it (withMaxHold), so Lissajous/Sample scrubbing never pays for it.
@@ -364,7 +373,9 @@ export function useSnapshot({
   }, []);
   const resolveVectorscopeSnapshotForKey = useCallback(
     (key, { withMaxHold = false, decay = false } = {}) => {
-      const entries = snapSource?.vectorscopeByKey?.[key];
+      const frozen = snapSource?.vectorscopeByKey?.[key];
+      const entries = visualPages.get(frozen) ?? frozen;
+      if (entries?.readState) return { missing: false, readState: entries.readState };
       const targetCache = snapSource
         ? resultCacheForKey(keyedResultCache.vectorscope, key, entries)
         : null;
@@ -415,6 +426,7 @@ export function useSnapshot({
       matchTimeMs,
       prefixIndex,
       keyToleranceMs,
+      visualPages,
       keyedResultCache.vectorscope,
       maxHoldEnvelopeFor,
       snapSource,
@@ -446,7 +458,9 @@ export function useSnapshot({
   );
   const resolveStereoMapSnapshotForKey = useCallback(
     (key, /** @type {string} */ mode, range, { withHold = false, decay = false } = {}) => {
-      const entries = snapSource?.stereoMapByKey?.[key];
+      const frozen = snapSource?.stereoMapByKey?.[key];
+      const entries = visualPages.get(frozen) ?? frozen;
+      if (entries?.readState) return { missing: false, readState: entries.readState };
       const targetCache = snapSource
         ? resultCacheForKey(keyedResultCache.stereoMap, key, entries)
         : null;
@@ -494,6 +508,7 @@ export function useSnapshot({
       matchTimeMs,
       prefixIndex,
       keyToleranceMs,
+      visualPages,
       keyedResultCache.stereoMap,
       resolveStereoMapHold,
       snapSource,

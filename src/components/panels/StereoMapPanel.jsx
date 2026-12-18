@@ -27,7 +27,7 @@ import { ChartCrosshair } from "./ChartCrosshair.jsx";
 import { useAxisViewport } from "../../workspace/axisViewportHooks.js";
 import { StereoMapPlot, hitsStereoMapEdge } from "./StereoMapPlot.jsx";
 import { STEREO_MAP_MONO_MESSAGE } from "../../lib/panelEmptyMessages.js";
-import { SnapshotEmptyState, SNAPSHOT_NO_DATA_MESSAGE } from "./SnapshotEmptyState.jsx";
+import { SnapshotEmptyState, SnapshotReadState } from "./SnapshotEmptyState.jsx";
 import { useChartHover } from "../../hooks/useChartHover";
 import { useAxisActivePulse } from "../../hooks/useAxisActivePulse";
 import { useAxisInteraction } from "../../hooks/useAxisInteraction";
@@ -259,6 +259,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
         maxHold === "decay" ? { decay: true } : { withHold: holdVisible }
       )
     : null;
+  const snapshotReadState = snapResolved?.readState;
   const snapshotMissing = snapResolved?.missing === true;
   const liveRow =
     isSnapshot || (livePanelPeaks && panelVisible === false)
@@ -507,7 +508,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
     );
   }
 
-  if (snapshotMissing) {
+  if (snapshotMissing || snapshotReadState) {
     return (
       <div
         className={cn(
@@ -516,7 +517,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
           className
         )}
       >
-        <SnapshotEmptyState message={SNAPSHOT_NO_DATA_MESSAGE} />
+        <SnapshotReadState state={snapshotReadState} />
       </div>
     );
   }

@@ -92,6 +92,28 @@ function createChunk(sequenceStart, bandCount, modes) {
   };
 }
 
+function packStereoRow(chunk, row, bandCentersHz, modes, scratch, { pl, pr, c }) {
+  const bandCount = bandCentersHz.length;
+  const first = row * bandCount;
+  visitSelectedStereoMapDerivedPoints(
+    { bandCentersHz: bandCentersHz, pl, pr, c },
+    modes,
+    (mode, band, value, state) => {
+      const encoded = state === "valid" ? encodeStereoMapValue(mode, value) : INVALID;
+      writeStereoMapValueCode(chunk.modePlanes[mode], first + band, encoded);
+    },
+    scratch
+  );
+  const peakDb = scratch.fullGridPeakDb;
+  for (let band = 0; band < bandCount; band += 1) {
+    writeStereoMapOpacityCode(
+      chunk.opacity,
+      first + band,
+      encodeStereoMapOpacity(peakDb, scratch.energyDb[band])
+    );
+  }
+}
+
 function stepPackedStereo(previous, chunk, row, mode, values, summary = null) {
   if (!chunk.modeRows[mode]?.[row]) return previous;
   const start = row * chunk.bandCount;
@@ -197,7 +219,7 @@ function projectPoint(value, opacity, { lowerBound, upperBound }) {
 }
 
 function payloadBytes(chunk) {
-  let total = chunk.timestamps.byteLength + chunk.opacity.byteLength;
+  let total = chunk.timestamps.byteLength + (chunk.opacity?.byteLength ?? 0);
   for (const plane of Object.values(chunk.modePlanes)) total += stereoMapValuePlaneBytes(plane);
   for (const rows of Object.values(chunk.modeRows)) total += rows.byteLength;
   for (const summary of Object.values(chunk.holdSummaries)) {
@@ -299,6 +321,7 @@ class StereoMapModeHistoryView {
     const sequence = this._sequenceAt(index);
     if (sequence == null) return undefined;
     const chunk = this._find(sequence);
+    if (chunk.archived) return undefined;
     const row = sequence - chunk.sequenceStart;
     const bandCount = this._bandCentersHz.length;
     const first = row * bandCount;
@@ -419,6 +442,24 @@ class StereoMapModeHistoryView {
 
 class FrozenStereoMapModeHistory extends StereoMapModeHistoryView {
   /** @this {FrozenStereoMapModeHistory & StereoMapModeHistoryState} */
+  restoreChunk(stored) {
+    const grid = this._bandCentersHz;
+    const modes = new Set(Object.keys(stored.modeRows));
+    const scratch = createStereoMapDerivationScratch(grid.length);
+    const { modePlanes, opacity } = createChunk(stored.sequenceStart, grid.length, modes);
+    const chunk = { ...stored, modePlanes, opacity, archived: false };
+    return {
+      chunk,
+      write(row, entry) {
+        if (!entry || [entry.pl, entry.pr, entry.c].some((list) => list?.length !== grid.length))
+          return false;
+        packStereoRow(chunk, row, grid, modes, scratch, entry);
+        return true;
+      },
+    };
+  }
+
+  /** @this {FrozenStereoMapModeHistory & StereoMapModeHistoryState} */
   release() {
     this._chunks = [];
     this._startSequence = this._endSequence;
@@ -433,11 +474,12 @@ export class StereoMapModeHistorySlab extends StereoMapModeHistoryView {
   /**
    * @param {string[]} modes
    */
-  constructor(capacity, modes) {
+  constructor(capacity, modes, archive = false) {
     super();
     if (!Number.isInteger(capacity) || capacity <= 0)
       throw new RangeError("capacity must be positive");
     this._capacity = capacity;
+    this._archive = archive;
     this._modes = normalizedModes(modes);
     this._chunks = [];
     this._bandCentersHz = new Float32Array(0);
@@ -462,7 +504,7 @@ export class StereoMapModeHistorySlab extends StereoMapModeHistoryView {
   setRetainedModes(modes) {
     const next = normalizedModes(modes);
     this._chunks = this._chunks.map((storedChunk) => {
-      const removesMode = Object.keys(storedChunk.modePlanes).some((mode) => !next.has(mode));
+      const removesMode = Object.keys(storedChunk.modeRows).some((mode) => !next.has(mode));
       const chunk =
         storedChunk.sealed && removesMode
           ? {
@@ -473,7 +515,7 @@ export class StereoMapModeHistorySlab extends StereoMapModeHistoryView {
               holdSummaries: { ...storedChunk.holdSummaries },
             }
           : storedChunk;
-      for (const mode of Object.keys(chunk.modePlanes)) {
+      for (const mode of Object.keys(chunk.modeRows)) {
         if (!next.has(mode)) {
           delete chunk.decayStarts[mode];
           delete chunk.modePlanes[mode];
@@ -521,29 +563,16 @@ export class StereoMapModeHistorySlab extends StereoMapModeHistoryView {
     if (!chunk || chunk.sealed) {
       chunk = createChunk(this._endSequence, bandCount, this._modes);
       this._chunks.push(chunk);
+      if (this._archive && this._chunks.length > 2) {
+        const i = this._chunks.length - 3;
+        this._chunks[i] = { ...this._chunks[i], archived: true, modePlanes: {}, opacity: null };
+      }
     }
     for (const mode of this._modes) ensureModeInChunk(chunk, mode, bandCount);
     const row = chunk.rowCount;
-    const first = row * bandCount;
     chunk.timestamps[row] = timestampMs;
     for (const mode of this._modes) chunk.modeRows[mode][row] = 1;
-    visitSelectedStereoMapDerivedPoints(
-      { bandCentersHz: this._bandCentersHz, pl, pr, c },
-      this._modes,
-      (mode, band, value, state) => {
-        const encoded = state === "valid" ? encodeStereoMapValue(mode, value) : INVALID;
-        writeStereoMapValueCode(chunk.modePlanes[mode], first + band, encoded);
-      },
-      this._scratch
-    );
-    const peakDb = this._scratch.fullGridPeakDb;
-    for (let band = 0; band < bandCount; band += 1) {
-      writeStereoMapOpacityCode(
-        chunk.opacity,
-        first + band,
-        encodeStereoMapOpacity(peakDb, this._scratch.energyDb[band])
-      );
-    }
+    packStereoRow(chunk, row, this._bandCentersHz, this._modes, this._scratch, { pl, pr, c });
     for (const mode of this._modes) {
       if (row === 0) chunk.decayStarts[mode] = copyStereoDecay(this._decay[mode]);
       this._decay[mode] = stepPackedStereo(

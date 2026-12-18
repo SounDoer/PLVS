@@ -159,6 +159,11 @@ function createTimestampDomain() {
 export class FrameIntake {
   constructor({ live = false } = {}) {
     this._live = live;
+    this._archiveVisual =
+      live &&
+      import.meta.env?.VITE_PLVS_HISTORY_PROBE === "1" &&
+      import.meta.env?.VITE_PLVS_HISTORY_NATIVE_ONLY === "1" &&
+      import.meta.env?.VITE_PLVS_HISTORY_SINGLE === "1";
     this.peakRuntime = live ? createPeakRuntime() : null;
     this.livePanelPeaks = createLivePanelPeaks();
     this.liveSpectrumHolds = createLiveSpectrumHolds();
@@ -541,7 +546,7 @@ export class FrameIntake {
           slab.capacity !== visualMaxSamples ||
           !slab.matchesPairValueCount(pairValueCount)
         ) {
-          slab = new VectorscopeHistorySlab(visualMaxSamples, pairValueCount);
+          slab = new VectorscopeHistorySlab(visualMaxSamples, pairValueCount, this._archiveVisual);
           this._visualVectorscopeHistByKey.set(key, slab);
         }
         slab.push({
@@ -561,7 +566,7 @@ export class FrameIntake {
         let slab = this._visualStereoMapHistByKey.get(key);
         if (!slab || slab.capacity !== visualMaxSamples) {
           const modes = this._retainedVisualKeys?.stereoMapModesByKey?.get(key);
-          slab = new StereoMapModeHistorySlab(visualMaxSamples, modes);
+          slab = new StereoMapModeHistorySlab(visualMaxSamples, modes, this._archiveVisual);
           this._visualStereoMapHistByKey.set(key, slab);
         }
         const retainedModes = this._retainedVisualKeys?.stereoMapModesByKey?.get(key);

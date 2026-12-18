@@ -274,6 +274,7 @@ export function useVectorscopeDisplay() {
 
   return {
     snapshotMissing,
+    snapshotReadState: snapResolved?.readState,
     isLissajous,
     canResetMaxHold,
     onTracePointerDown,
