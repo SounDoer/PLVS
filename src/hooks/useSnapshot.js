@@ -1,3 +1,4 @@
+import { useHistoryProbe } from "./useHistoryProbe.js";
 import { spectrumDecayAt } from "../math/spectrumDecay.js";
 import { polarDecayAt, stereoDecayAt } from "../math/maxHold.js";
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
@@ -339,6 +340,12 @@ export function useSnapshot({
       visualTimestampMs,
     ]
   );
+  const probeResolver = useHistoryProbe(
+    import.meta.env.VITE_PLVS_HISTORY_PROBE === "1" && !isFile ? snapSource : null,
+    matchTimeMs,
+    prefixMs,
+    resolveSpectrumSnapshotForKey
+  );
   // Polar Level Max hold in snapshot mode is reconstructed from the frozen history up to the
   // selected row (see vectorscopePolarMath). Only built when a Polar Level panel with Max hold on
   // asks for it (withMaxHold), so Lissajous/Sample scrubbing never pays for it.
@@ -511,7 +518,10 @@ export function useSnapshot({
     scalarTimestampMs: resolved.scalarTimestampMs,
     visualTimestampMs,
     snapshotSpectrumByKey,
-    resolveSpectrumSnapshotForKey,
+    resolveSpectrumSnapshotForKey:
+      import.meta.env.VITE_PLVS_HISTORY_PROBE === "1"
+        ? probeResolver
+        : resolveSpectrumSnapshotForKey,
     resolveVectorscopeSnapshotForKey,
     resolveStereoMapSnapshotForKey,
   };

@@ -514,3 +514,8 @@ export function setCrashPromptEnabled(enabled) {
 export function readFeedbackDiagnostics(frontend = null) {
   return invoke("read_feedback_diagnostics", { frontend });
 }
+
+// Opt-in dual-read validation in an isolated dev build.
+export function historyProbe(token, { time = null, through = null, report = null } = {}) {
+  return invoke("history_probe", { token, time, through, report });
+}

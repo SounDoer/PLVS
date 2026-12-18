@@ -1234,6 +1234,10 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   let plan = super::source_layout::MonitoringPlan::new(channels, native_layout);
   let channels = plan.channels();
   let mut projected = Vec::new();
+  #[cfg(feature = "dev-identity")]
+  let mut history = app
+    .try_state::<crate::engine::history_probe::Probe>()
+    .and_then(|state| state.start(sample_rate));
   let mut pipeline = MeterPipeline::new(sample_rate, channels);
   pipeline.set_source_channel_roles(plan.roles.clone());
   pipeline.enable_async_dialogue();
@@ -1314,6 +1318,10 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
         );
         if resets_history && result.is_ok() {
           measurement_start = Some(last_report);
+          #[cfg(feature = "dev-identity")]
+          if let Some(probe) = history.as_mut() {
+            probe.clear();
+          }
         }
         let _ = request.completion.try_send(result);
       }
@@ -1379,6 +1387,10 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
     }
     let mut should_stop = false;
     if let Some(mut f) = frame {
+      #[cfg(feature = "dev-identity")]
+      if let (Some(probe), Some(tick)) = (history.as_mut(), f.visual_hist_tick.as_ref()) {
+        probe.offer(tick);
+      }
       // Backpressure: the UI Channel never blocks, so a stalled webview would let frames pile up
       // in the host process until OOM. Drop frames once too many are sent-but-unacked; sending
       // resumes automatically once the UI acks and the backlog clears.

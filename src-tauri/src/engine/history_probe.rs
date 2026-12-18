@@ -1,0 +1,195 @@
+//! Opt-in desktop comparison. Keep the ordinary JS intake as an independent oracle.
+//! One short capture epoch, with only the Spectrum family mirrored to a private file.
+use super::{
+  history_blocks::{Blocks, Series},
+  history_handoff::{self, Cursor, Producer, Sink},
+};
+use crate::ipc::types::{SpectrumVisualEntry, VisualHistEntry};
+use std::{
+  collections::HashMap,
+  fs::File,
+  sync::{Arc, Mutex},
+  time::Instant,
+};
+
+type Rows = HashMap<String, SpectrumVisualEntry>;
+type Index = HashMap<String, Series>;
+
+struct Cut {
+  file: Arc<File>,
+  keys: Index,
+  sequence: u64,
+}
+
+#[derive(Default)]
+struct Views {
+  live: Option<Arc<Cut>>,
+  frozen: Option<(u32, Arc<Cut>)>,
+}
+
+#[derive(Default)]
+pub(crate) struct Probe(Mutex<Arc<Mutex<Views>>>);
+
+struct Writer {
+  file: Blocks,
+  reader: Arc<File>,
+  grid: Vec<f64>,
+  index: Index,
+  views: Arc<Mutex<Views>>,
+  lost: u64,
+  count: u64,
+}
+
+pub(crate) struct Capture(Producer<(u64, Rows)>);
+
+impl Probe {
+  pub(crate) fn start(&self, sample_rate: u32) -> Option<Capture> {
+    let file = tempfile::tempfile().ok()?;
+    let reader = Arc::new(file.try_clone().ok()?);
+    let views = Arc::new(Mutex::new(Views::default()));
+    *self.0.lock().ok()? = views.clone();
+    let writer = Writer {
+      file: Blocks::from_file(file),
+      reader,
+      grid: crate::dsp::spectrum_band_centers(sample_rate as f64),
+      index: Index::new(),
+      views,
+      lost: 0,
+      count: 0,
+    };
+    let (producer, _worker) = history_handoff::start(64, 2 * 1024 * 1024, writer);
+    Some(Capture(producer))
+  }
+}
+
+impl Capture {
+  pub(crate) fn offer(&mut self, tick: &VisualHistEntry) {
+    let bytes = tick
+      .spectrum_by_key
+      .iter()
+      .map(|(key, s)| key.len() + 4 * (s.smooth_db.len() + s.smooth_db_b.len()))
+      .sum();
+    self
+      .0
+      .offer(bytes, || (tick.timestamp_ms, tick.spectrum_by_key.clone()));
+  }
+  pub(crate) fn clear(&mut self) {
+    self.0.clear();
+  }
+}
+
+impl Sink<(u64, Rows)> for Writer {
+  fn reset(&mut self, _: u64) {
+    self.index.clear();
+    if let Ok(mut state) = self.views.lock() {
+      *state = Views::default();
+    }
+  }
+  fn append(&mut self, at: Cursor, (time, rows): (u64, Rows)) -> bool {
+    for (key, row) in rows {
+      if row.smooth_db.is_empty() {
+        continue;
+      }
+      if row.smooth_db.len() != self.grid.len()
+        || (!row.smooth_db_b.is_empty() && row.smooth_db_b.len() != self.grid.len())
+      {
+        return false;
+      }
+      if !self.index.contains_key(&key) && self.index.len() >= 8 {
+        return false;
+      }
+      if self
+        .index
+        .entry(key)
+        .or_default()
+        .append(&mut self.file, time, &self.grid, &row)
+        .is_err()
+      {
+        return false;
+      }
+    }
+    self.count += 1;
+    let cut = Arc::new(Cut {
+      file: self.reader.clone(),
+      keys: self.index.clone(),
+      sequence: at.sequence,
+    });
+    let Ok(mut state) = self.views.lock() else {
+      return false;
+    };
+    state.live = Some(cut);
+    true
+  }
+  fn gap(&mut self, first: u64, last: u64) {
+    self.lost += last - first + 1;
+  }
+}
+
+impl Drop for Writer {
+  fn drop(&mut self) {
+    eprintln!(
+      "HISTORY_WRITER rows={} lost={} bytes={} keys={}",
+      self.count,
+      self.lost,
+      self.reader.metadata().map_or(0, |m| m.len()),
+      self.index.len()
+    );
+  }
+}
+
+#[derive(serde::Serialize)]
+struct Sample {
+  key: String,
+  time: u64,
+  values: Vec<i16>,
+  peak: Vec<i16>,
+  bands: usize,
+  from_file: bool,
+}
+
+#[tauri::command]
+pub(crate) async fn history_probe(
+  app: tauri::AppHandle,
+  token: u32,
+  time: Option<u64>,
+  through: Option<f64>,
+  report: Option<String>,
+) -> Result<serde_json::Value, String> {
+  use tauri::Manager;
+  let probe = app.try_state::<Probe>().ok_or("probe disabled")?;
+  if let Some(line) = report {
+    if line.len() <= 512 {
+      eprintln!("HISTORY_VIEW {}", line.escape_default());
+    }
+    return Ok(serde_json::Value::Null);
+  }
+  let views = probe.0.lock().map_err(|_| "probe unavailable")?.clone();
+  let cut = {
+    let mut state = views.lock().map_err(|_| "history unavailable")?;
+    if time.is_none() {
+      if state.frozen.as_ref().is_some_and(|(id, _)| *id == token) {
+        state.frozen = None;
+      }
+      return Ok(serde_json::Value::Null);
+    }
+    if state.frozen.as_ref().is_none_or(|(id, _)| *id != token) {
+      let live = state.live.clone().ok_or("no history")?;
+      state.frozen = Some((token, live));
+    }
+    state.frozen.as_ref().ok_or("no cut")?.1.clone()
+  };
+  let stamp = time.ok_or("missing time")?;
+  tauri::async_runtime::spawn_blocking(move ||{
+    let started=Instant::now();
+    let mut samples=vec![];
+    for (key,series) in &cut.keys {
+      let stop=series.times.partition_point(|t|*t<=stamp);
+      if stop==0 || series.times[stop-1]!=stamp {continue;}
+      let mut rows=series.range(&cut.file,stop-1,stop).map_err(|e|e.to_string())?;
+      let prefix=series.times.partition_point(|t|*t as f64<=through.unwrap_or(stamp as f64));
+      let peak=series.peak_through(&cut.file,prefix).map_err(|e|e.to_string())?;
+      samples.push(Sample{key:key.clone(),time:stamp,values:rows.remove(0),peak,bands:series.bands(),from_file:series.sealed_at(stop-1)});
+    }
+    Ok(serde_json::json!({"samples":samples,"sequence":cut.sequence,"readUs":started.elapsed().as_micros()}))
+  }).await.map_err(|e|e.to_string())?
+}

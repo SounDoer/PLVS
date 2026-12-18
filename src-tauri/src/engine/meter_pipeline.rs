@@ -1567,6 +1567,7 @@ impl MeterPipeline {
 
 #[cfg(test)]
 mod tests {
+  mod history_replay;
   use super::*;
 
   #[test]

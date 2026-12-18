@@ -309,6 +309,8 @@ pub fn run() {
       ipc::commands::set_channel_roles,
       ipc::commands::set_dialogue_gating,
       ipc::commands::set_dialogue_vad_engine,
+      #[cfg(feature = "dev-identity")]
+      engine::history_probe::history_probe,
       ipc::commands::ack_frames,
       ipc::commands::get_ui_frame_diagnostics,
       ipc::commands::audio_stop,
@@ -415,6 +417,10 @@ pub fn run() {
       ipc::commands::read_feedback_diagnostics,
     ])
     .setup(|app| {
+      #[cfg(feature = "dev-identity")]
+      if std::env::var_os("PLVS_HISTORY_PROBE").as_deref() == Some(std::ffi::OsStr::new("1")) {
+        app.manage(engine::history_probe::Probe::default());
+      }
       #[cfg(target_os = "linux")]
       linux_dock::initialize();
       audio::system_power::observe(Some(app.handle().clone()));
