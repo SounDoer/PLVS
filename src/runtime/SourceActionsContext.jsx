@@ -1,7 +1,6 @@
 import { UI_PREFERENCES } from "../uiPreferences.js";
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useState } from "react";
 import packageInfo from "../../package.json";
-import { useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
 import { useSharedTimeViewport } from "../workspace/useSharedTimeViewport.js";
 import { ShortcutSettingsProvider, useAppSettings } from "../settings/SettingsContext.jsx";
 import { useLoudnessProfile } from "../hooks/LoudnessProfileContext.jsx";
@@ -13,7 +12,7 @@ import { isTauri } from "../ipc/env.js";
 import { FileAudioTrackDialog } from "../components/FileAudioTrackDialog.jsx";
 import { ItemPickerDialog } from "../components/ItemPickerDialog.jsx";
 import { useFileStatisticsExport } from "../hooks/useFileStatisticsExport.js";
-import { deriveDialogueRuntime } from "./appRuntimeDerivations.js";
+import { deriveDialogueRuntime, displayDialogueEnabled } from "./appRuntimeDerivations.js";
 import { useMeterDisplayState, useMeterRuntime } from "./MeterRuntimeContext.jsx";
 
 const APP_VERSION = packageInfo.version;
@@ -27,6 +26,7 @@ const EMPTY_FILE_SESSION = Object.freeze({ state: "empty" });
  *   resetLiveDisplayControls: (target: ReturnType<ReturnType<typeof useMeterRuntime>["liveClearTarget"]>) => void,
  *   fileSession: any,
  *   dialogueGating: boolean,
+ *   displayDialogueDetection: boolean,
  *   currentFileAnalysisSettings: () => { dialogue: {
  *     enabled: boolean,
  *     engine: any,
@@ -52,7 +52,6 @@ const SourceActionsContext = createContext(/** @type {SourceActions | null} */ (
  * Shortcut inputs and History Length settings call the same actions as the source controls.
  */
 export function SourceActionsProvider({ children }) {
-  const { state: workspaceState } = useWorkspaceStore();
   const { setHistoryWindowSec, setHistoryOffsetSec } = useSharedTimeViewport();
   const {
     sourceMode,
@@ -98,7 +97,7 @@ export function SourceActionsProvider({ children }) {
   const [vectorscopeResetEpoch, setVectorscopeResetEpoch] = useState(0);
   const [stereoMapResetEpoch, setStereoMapResetEpoch] = useState(0);
   const fileSession = activeFileSession ?? EMPTY_FILE_SESSION;
-  const { dialogueGating } = useMemo(() => deriveDialogueRuntime(workspaceState), [workspaceState]);
+  const { dialogueGating } = deriveDialogueRuntime(settings);
   const currentFileAnalysisSettings = useCallback(
     () => ({
       requestInputs: fileRequestInputsRef.current,
@@ -252,6 +251,7 @@ export function SourceActionsProvider({ children }) {
         onExportFileStatistics: statistics.onOpen,
         fileSession,
         dialogueGating,
+        displayDialogueDetection: displayDialogueEnabled(sourceMode, settings, fileSession),
         currentFileAnalysisSettings,
         exportFileAnalysisReport,
         copyFileAnalysisReportMarkdown,

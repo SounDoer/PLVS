@@ -4,6 +4,20 @@ import { act, renderHook } from "@testing-library/react";
 import { useMeterDisplay, INITIAL_METER_AUDIO, CLEARED_METER_AUDIO } from "./useMeterDisplay.js";
 
 describe("useMeterDisplay", () => {
+  it("retires stale detector errors without dismissing unrelated notices", () => {
+    const { result } = renderHook(() => useMeterDisplay());
+    act(() =>
+      result.current.raiseNotice("error", "Detector stopped", "", {
+        helpTopic: "dialogue-detection",
+      })
+    );
+    act(() => result.current.clearDialogueNotice());
+    expect(result.current.notice).toBeNull();
+    act(() => result.current.raiseNotice("error", "Device lost"));
+    act(() => result.current.clearDialogueNotice());
+    expect(result.current.notice.text).toBe("Device lost");
+  });
+
   it("retains a partial Mix after recovery and clears it without accepting a delayed pre-Clear report", () => {
     vi.useFakeTimers();
     try {

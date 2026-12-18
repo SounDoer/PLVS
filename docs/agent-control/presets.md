@@ -50,7 +50,7 @@ existing GUI:
 4. **Loudness Profile selection:** only the selected Loudness Profile ID, not a copy of its rules or
    library.
 
-It does not capture Theme/Appearance, Dialogue Detection engine, History Length or other global
+It does not capture Theme/Appearance, Live Dialogue Detection, Dialogue Detector, History Length or other global
 Settings, audio device, capture state, open media, transport position, measurement/history data,
 accumulated maxima, Loudness Profile/Preset libraries, or transient UI state.
 

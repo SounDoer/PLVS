@@ -26,7 +26,7 @@ Fields, types, defaults and options are generated from the schema:
 runtime state, reported by `settings inspect` rather than documented here.
 
 The public fields correspond to Open at Login, Close Behavior, the configurable keyboard shortcuts,
-Interface Size, History Length, the Dialogue Detection engine, the File toolbar's Dialogue Detection
+Interface Size, History Length, Live Dialogue Detection, Dialogue Detector, the File toolbar's Dialogue Detection
 switch, File Summary Metrics, channel-role labels, Hardware Display, Auto Check and Auto Download Updates,
 and the Ask to Send Crash Reports.
 
@@ -155,13 +155,14 @@ A dry run performs no reset. A no-op needs no confirmation.
 ## Dialogue Detection engine
 
 `dialogueVadEngine` accepts exactly `firered` or `silero`, with `firered` as the default.
-Stats dialogue-metric demand determines whether Live requests the configured engine. The File
-toolbar switch determines whether a File analysis requests it. Inspection separates the configured
-setting from Live runtime `dialogueDetection.requested`, `active`, and effective `engine`.
+The boolean `liveDialogueDetection` defaults to true. The File toolbar has its own switch.
+Stats visibility only controls display. Inspection separates the configured setting from Live
+runtime `dialogueDetection.requested`, `active`, and effective `engine`.
 
-Changing the setting while no dialogue metrics request the runtime persists the new choice without
-starting VAD or restarting measurement. Changing it while Dialogue Detection is running invokes the
-whole-measurement restart needed to keep dialogue and overall loudness time windows coherent.
+Changing `liveDialogueDetection` resets the whole Live measurement. Changing
+`dialogueVadEngine` does the same only when Live detection is enabled. While File is displayed,
+any required Live reset is deferred until the return to Live. The Live switch never invalidates
+a File result. During Live, a patch that needs a reset follows the confirmation contract below.
 The new detector and the reset take effect together at the Live engine's measurement boundary.
 A real mutation in that state requires `--allow-measurement-restart`; without it the side-effect-free
 command fails with `confirmationRequired`. Dry-run needs no flag and reports both
@@ -173,7 +174,7 @@ no confirmation. The field is not captured by Presets and is unaffected by draft
 
 `fileDialogueDetection` controls the File toolbar's Dialogue Detection switch. It can be read or
 updated in either source mode. File imports and reanalysis snapshot it when they start and use
-`dialogueVadEngine` when it is enabled. The switch does not affect Live's Stats-driven detection,
+`dialogueVadEngine` when it is enabled. The switch does not affect Live detection,
 restart measurement, or change an in-progress File attempt. If a successful File result exists,
 changing the switch returns `fileReanalysisRequired`. Use `transport file reanalyze` to apply the
 current preference to an existing result. History restoration uses the original analysis settings.

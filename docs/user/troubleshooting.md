@@ -126,7 +126,7 @@ the measurement because the regular loudness readings may also be affected.
 
 A detector error affects dialogue-derived measurements. Use the regular
 loudness readings if you need to continue measuring. In Live, turn off
-**Dialogue Detection** and start a fresh measurement if needed. In File Mode,
+**Live Dialogue Detection** in System Settings to start a fresh measurement. In File Mode,
 turn it off before reanalyzing the file if you need a result without dialogue
 measurements. When sending diagnostics, include the detector and error code
 shown in Status. See [Dialogue-Gated Loudness](dialogue-gated-loudness.md).

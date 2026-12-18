@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PANEL_CONTROLS } from "../lib/panelControls.js";
 import { deriveAnalysisRequests } from "../analysis/analysisRequests.js";
 import fixtures from "../../shared/analysis-request-key-fixtures.json";
 import {
   deriveBackendAnalysisRequests,
   deriveChannelLabelRuntime,
   deriveDialogueRuntime,
+  displayDialogueEnabled,
 } from "./appRuntimeDerivations.js";
 
 /** @returns {import("../workspace/types.js").LeafNode} */
@@ -192,44 +192,24 @@ describe("app runtime derivations", () => {
     expect(runtime.channelLabelTokens).toEqual(Array.from({ length: 12 }, () => "generic"));
   });
 
-  it("keeps dialogue analysis enabled when dialogue stats are visible", () => {
+  it("uses an opt-out Live setting independent of Stats visibility", () => {
+    expect(deriveDialogueRuntime({})).toEqual({ dialogueGating: true });
     expect(
-      deriveDialogueRuntime(
-        workspace({
-          panelsById: {
-            "stats-hidden": { id: "stats-hidden", moduleId: "stats" },
-            stats: { id: "stats", moduleId: "stats" },
-          },
-          panelOrder: ["stats-hidden", "stats"],
-          panelControlsById: {
-            "stats-hidden": {
-              ...DEFAULT_PANEL_CONTROLS,
-              statsVisibleIds: ["integrated"],
-              dialogueVadEngine: "firered",
-            },
-            stats: {
-              ...DEFAULT_PANEL_CONTROLS,
-              statsVisibleIds: ["integrated", "dialogueCoverage"],
-              dialogueVadEngine: "silero",
-            },
-          },
-        })
-      )
-    ).toEqual({ dialogueGating: true });
+      deriveDialogueRuntime({ liveDialogueDetection: false, statsVisibleIds: ["dialogueCoverage"] })
+    ).toEqual({ dialogueGating: false });
   });
 
-  it("keeps dialogue analysis enabled when dialogue stats are absent", () => {
-    expect(
-      deriveDialogueRuntime(
-        workspace({
-          panelsById: { stats: { id: "stats", moduleId: "stats" } },
-          panelControlsById: {
-            stats: { ...DEFAULT_PANEL_CONTROLS, statsVisibleIds: ["integrated"] },
-          },
-        })
-      )
-    ).toEqual({ dialogueGating: true });
-  });
+  it.each([true, false])(
+    "uses the displayed File result with detection %s despite toolbar edits",
+    (enabled) => {
+      const settings = { liveDialogueDetection: !enabled, fileDialogueDetection: !enabled };
+      const result = { analysisSettings: { dialogue: { enabled } } };
+      expect(displayDialogueEnabled("file", settings, result)).toBe(enabled);
+      expect(displayDialogueEnabled("file", settings, { successfulResult: result })).toBe(enabled);
+      expect(displayDialogueEnabled("file", settings, null)).toBe(!enabled);
+      expect(displayDialogueEnabled("live", settings, result)).toBe(!enabled);
+    }
+  );
 });
 
 it("uses native partial roles for labels without persisting a manual selection", () => {

@@ -18,6 +18,7 @@ const current = {
   interfaceSize: "default",
   historyRetentionSec: 3600,
   dialogueVadEngine: "firered",
+  liveDialogueDetection: true,
   fileDialogueDetection: false,
   fileSummaryMetrics: normalizeFileSummaryMetrics(null),
   channelLabels: { channelCount: 2, mode: "auto", layout: "stereo", roles: ["L", "R"] },
@@ -104,6 +105,7 @@ describe("Settings Control", () => {
       interfaceSize: "large",
       historyRetentionSec: 7200,
       dialogueVadEngine: "silero",
+      liveDialogueDetection: true,
       fileDialogueDetection: false,
       fileSummaryMetrics: normalizeFileSummaryMetrics(null),
       hardwareDisplay: { enabled: false, displayId: null, workbenchId: null },
@@ -419,6 +421,35 @@ describe("Settings Control", () => {
         }
       ).refusal
     ).toEqual({ code: "controlUnavailable", reason: "shortcutCaptureActive" });
+  });
+
+  it("confirms one Live reset for either toggle direction and preserves completed File results", () => {
+    for (const enabled of [true, false]) {
+      const previous = { ...current, liveDialogueDetection: !enabled };
+      const patch = { liveDialogueDetection: enabled };
+      const plan = planSettingsUpdate(previous, patch, context);
+      expect(plan.effects).toEqual(["measurementRestart"]);
+      expect(plan.confirmation).toEqual({ requiredFlag: "allowMeasurementRestart" });
+      expect(plan.settings.fileDialogueDetection).toBe(false);
+      expect(planSettingsUpdate(plan.settings, patch, context).effects).toEqual([]);
+      const file = planSettingsUpdate(previous, patch, {
+        ...context,
+        sourceMode: "file",
+        hasCompletedFileAnalysis: true,
+      });
+      expect(file.effects).toEqual([]);
+      expect(file.warnings).toEqual([]);
+    }
+    expect(
+      planSettingsUpdate(current, { liveDialogueDetection: "off" }, context).issues[0].code
+    ).toBe("invalidType");
+    expect(
+      planSettingsUpdate(
+        { ...current, liveDialogueDetection: false },
+        { dialogueVadEngine: "silero" },
+        context
+      ).effects
+    ).toEqual([]);
   });
 
   it("requires confirmation only for effective measurement restarts", () => {

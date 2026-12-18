@@ -113,6 +113,13 @@ export const STATS_CANONICAL_ORDER = [
   "sideToMid",
 ];
 
+export const DIALOGUE_STAT_IDS = new Set([
+  "dialogueCoverage",
+  "dialogueIntegrated",
+  "dialogueRange",
+  "loudnessToDialogueRatio",
+]);
+
 /// Decimals the readout shows. Anything not listed goes through `fmtMetric`, which is fixed at 1.
 /// Editors round to this so a typed threshold can never be finer than the number it is judged
 /// against -- a rule of `-23.04` against a panel reading `-23.0` fails with nothing on screen to
@@ -179,9 +186,10 @@ export function isStatReadingVisible(metricId, value, displayAudio) {
  * be free to drift from what the panel actually shows.
  *
  * @param {Partial<ReturnType<typeof import("./tauriFrameApply.js").reduceMeterAudioFrame>>} displayAudio
+ * @param {boolean} [dialogueEnabled]
  * @returns {Record<string, number>} non-finite where the metric has no usable value
  */
-export function buildStatsValues(displayAudio) {
+export function buildStatsValues(displayAudio, dialogueEnabled = true) {
   const psr =
     Number.isFinite(displayAudio.tpMax) && Number.isFinite(displayAudio.shortTerm)
       ? displayAudio.tpMax - displayAudio.shortTerm
@@ -208,10 +216,10 @@ export function buildStatsValues(displayAudio) {
     lra: displayAudio.lra,
     psr,
     plr,
-    dialogueCoverage: displayAudio.dialoguePercent,
-    dialogueIntegrated: displayAudio.dialogueIntegrated,
-    dialogueRange,
-    loudnessToDialogueRatio,
+    dialogueCoverage: dialogueEnabled ? displayAudio.dialoguePercent : -Infinity,
+    dialogueIntegrated: dialogueEnabled ? displayAudio.dialogueIntegrated : -Infinity,
+    dialogueRange: dialogueEnabled ? dialogueRange : -Infinity,
+    loudnessToDialogueRatio: dialogueEnabled ? loudnessToDialogueRatio : -Infinity,
     truePeak: displayAudio.tpMax,
     correlation: displayAudio.correlation,
     sideToMid: displayAudio.sideToMidDb,

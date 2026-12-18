@@ -1,12 +1,6 @@
 import { getPanelControls } from "../workspace/panelControlInstances.js";
 import { resolveEffectiveChannelControls } from "../analysis/effectiveChannels.js";
-
-const DIALOGUE_METRICS = new Set([
-  "dialogueCoverage",
-  "dialogueIntegrated",
-  "dialogueRange",
-  "loudnessToDialogueRatio",
-]);
+import { DIALOGUE_STAT_IDS } from "../lib/statsCatalog.js";
 
 function channelIsAvailable(selection, channelCount) {
   const assumedCount = Number.isInteger(channelCount) && channelCount > 0 ? channelCount : 2;
@@ -65,7 +59,7 @@ export function readPublicPanelAnalysis(workspace, panelId, context = {}) {
   if (moduleId === "stats") {
     return {
       dialogueDetection: {
-        requestedByPanel: controls.statsVisibleIds.some((id) => DIALOGUE_METRICS.has(id)),
+        requestedByPanel: controls.statsVisibleIds.some((id) => DIALOGUE_STAT_IDS.has(id)),
         runtime: context.dialogueDetectionActive === true ? "active" : "notRequested",
       },
     };

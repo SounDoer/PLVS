@@ -30,7 +30,12 @@ export function usePanelRuntimeData(panelPresentation) {
   const { docked } = useDock();
   const { resolvedThemeId, historyRetentionSec } = useAppSettings();
   const loudnessProfile = useLoudnessProfile();
-  const { vectorscopeResetEpoch, stereoMapResetEpoch, measurementResetEpoch } = useSourceActions();
+  const {
+    vectorscopeResetEpoch,
+    stereoMapResetEpoch,
+    measurementResetEpoch,
+    displayDialogueDetection,
+  } = useSourceActions();
   const { analysisRequests, peakLabelContext, vectorscopePairOptions, spectrumChannelOptions } =
     useAnalysisSession();
 
@@ -223,10 +228,16 @@ export function usePanelRuntimeData(panelPresentation) {
   // frameData/historyData change at frame/history-sample rate by nature, so memoizing
   // them buys nothing; the low-frequency layers are metricsData (below), panelChromeData
   // and the memoized runtime object in MeterRuntimeContext.
+  const dialogueOffHint =
+    displayDialogueDetection !== false
+      ? undefined
+      : sourceMode === "file"
+        ? "Dialogue Detection is off for this file. Enable it in the File toolbar and analyze the file again."
+        : "Live Dialogue Detection is off. Turn it on in System Settings to measure this metric.";
   const dialogueActiveNow = displayAudio?.dialogueActiveNow ?? false;
   const metricsData = useMemo(
-    () => ({ statsMetrics, dialogueActiveNow }),
-    [statsMetrics, dialogueActiveNow]
+    () => ({ statsMetrics, dialogueActiveNow, dialogueOffHint }),
+    [statsMetrics, dialogueActiveNow, dialogueOffHint]
   );
   return { frameData, historyData, metricsData, panelChromeData };
 }

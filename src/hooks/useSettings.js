@@ -14,7 +14,21 @@ import { useFileSummaryMetrics } from "./useFileSummaryMetrics.js";
 import { settingsStore } from "../persistence/index.js";
 import { useHardwareDisplaySetting } from "../deviceLink/useHardwareDisplay.js";
 
+const readLiveDialogueDetection = () => settingsStore.read().liveDialogueDetection !== false;
 const readFileDialogueDetection = () => settingsStore.read().fileDialogueDetection === true;
+
+function useDialogueDetectionSetting(field, read) {
+  const [enabled, setEnabled] = useState(read);
+  useEffect(() => settingsStore.subscribe(() => setEnabled(read())), [read]);
+  const update = useCallback(
+    (next) => {
+      settingsStore.patch({ [field]: next });
+      setEnabled(next);
+    },
+    [field]
+  );
+  return [enabled, update];
+}
 
 export function useSettings() {
   const [settingsOpen, setOpen] = useState(false);
@@ -46,16 +60,14 @@ export function useSettings() {
   const updatePreferences = useUpdatePreferences();
   const fileSummary = useFileSummaryMetrics();
   const hardwareDisplaySetting = useHardwareDisplaySetting();
-  const [fileDialogueDetection, setFileDialogueDetectionState] =
-    useState(readFileDialogueDetection);
-  useEffect(
-    () => settingsStore.subscribe(() => setFileDialogueDetectionState(readFileDialogueDetection())),
-    []
+  const [liveDialogueDetection, setLiveDialogueDetection] = useDialogueDetectionSetting(
+    "liveDialogueDetection",
+    readLiveDialogueDetection
   );
-  const setFileDialogueDetection = (enabled) => {
-    settingsStore.patch({ fileDialogueDetection: enabled });
-    setFileDialogueDetectionState(enabled);
-  };
+  const [fileDialogueDetection, setFileDialogueDetection] = useDialogueDetectionSetting(
+    "fileDialogueDetection",
+    readFileDialogueDetection
+  );
 
   return {
     settingsOpen,
@@ -83,6 +95,8 @@ export function useSettings() {
     ...updatePreferences,
     ...fileSummary,
     ...hardwareDisplaySetting,
+    liveDialogueDetection,
+    setLiveDialogueDetection,
     fileDialogueDetection,
     setFileDialogueDetection,
     autostartEnabled,

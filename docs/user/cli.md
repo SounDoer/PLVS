@@ -598,6 +598,12 @@ separate generation token and do not advance the global revision. A running Live
 `--allow-measurement-restart`. See [Device Control](../agent-control/devices.md) for inventory fields,
 Automatic semantics, dry-run, persistence/restart settlement, and copyable workflows.
 
+### Live Dialogue Detection
+
+Use the boolean `liveDialogueDetection` in a Settings update to enable or disable Live detection.
+It defaults to on. In Live, changing it requires `--allow-measurement-restart` and starts a
+fresh measurement. The File toolbar setting is independent.
+
 ### File analysis automation
 
 To enable Dialogue Detection for subsequent File analysis, read the current revision with

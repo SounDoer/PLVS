@@ -135,9 +135,14 @@ export function deriveChannelLabelRuntime({
   };
 }
 
-/// Dialogue analysis is a measurement capability, not a rendering side effect. It remains active
-/// even when no Stats panel currently exposes one of its readings.
-export function deriveDialogueRuntime(workspaceState) {
-  void workspaceState;
-  return { dialogueGating: true };
+// Live detection is independent of panel visibility and the File toolbar.
+export function deriveDialogueRuntime(settings) {
+  return { dialogueGating: settings.liveDialogueDetection !== false };
+}
+
+// A toolbar edit configures the next analysis. A retained result owns its detector settings.
+export function displayDialogueEnabled(sourceMode, settings, fileSession) {
+  if (sourceMode !== "file") return deriveDialogueRuntime(settings).dialogueGating;
+  const result = fileSession?.successfulResult ?? fileSession;
+  return result?.analysisSettings?.dialogue?.enabled ?? settings.fileDialogueDetection === true;
 }

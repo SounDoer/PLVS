@@ -22,6 +22,7 @@ export const SETTINGS_SURFACE_CONTROLS = Object.freeze([
   { id: "appearance.theme", owner: "theme" },
   { id: "appearance.browseThemes", owner: "external" },
   { id: "analysis.historyRetention", owner: "settings", field: "historyRetentionSec" },
+  { id: "analysis.liveDialogueDetection", owner: "settings", field: "liveDialogueDetection" },
   { id: "analysis.dialogueVadEngine", owner: "settings", field: "dialogueVadEngine" },
   { id: "file.dialogueDetection", owner: "settings", field: "fileDialogueDetection" },
   { id: "file.summaryMetrics", owner: "settings", field: "fileSummaryMetrics" },

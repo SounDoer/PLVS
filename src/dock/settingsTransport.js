@@ -16,6 +16,7 @@ export const SETTINGS_ACTIONS = Object.freeze({
     "retryAutostart",
     "setCloseAction",
     "setHistoryRetentionSec",
+    "setLiveDialogueDetection",
     "setDialogueVadEngine",
     "setShortcutAccelerator",
     "setShortcutGlobal",
@@ -159,6 +160,7 @@ export function optimisticSettingsValue(view, model, name, args) {
       setAutostartEnabled: "autostartEnabled",
       setCloseAction: "closeAction",
       setHistoryRetentionSec: "historyRetentionSec",
+      setLiveDialogueDetection: "liveDialogueDetection",
       setDialogueVadEngine: "dialogueVadEngine",
       setUpdatePreferences: "updatePreferences",
     };

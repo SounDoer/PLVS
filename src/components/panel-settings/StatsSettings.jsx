@@ -3,7 +3,7 @@ import { DragHandle } from "@/components/ui/drag-handle";
 import { SortableList } from "@/components/ui/sortable-list.jsx";
 
 import { normalizePanelControls } from "@/lib/panelControls.js";
-import { STATS_OPTIONS } from "@/lib/statsCatalog.js";
+import { DIALOGUE_STAT_IDS, STATS_OPTIONS } from "@/lib/statsCatalog.js";
 
 import { PanelControlRows } from "./PanelControlRows.jsx";
 import { toggleId } from "./selectionKeys.js";
@@ -40,6 +40,11 @@ export function SortableStatsList({
             <DragHandle aria-label={`Reorder ${name}`} {...handle} />
             <SettingsOptionRow
               role="checkbox"
+              title={
+                DIALOGUE_STAT_IDS.has(id)
+                  ? "Requires Dialogue Detection. Selecting this metric does not enable detection."
+                  : undefined
+              }
               aria-checked={checked}
               className="min-w-0 flex-1 px-1 hover:bg-transparent"
               checked={checked}

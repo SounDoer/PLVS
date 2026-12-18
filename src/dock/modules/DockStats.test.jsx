@@ -188,6 +188,55 @@ describe("DockStats", () => {
     expect(screen.getByText("-")).toBeTruthy();
   });
 
+  it("keeps disabled dialogue metrics in place on both surfaces despite stale data", () => {
+    const ids = [
+      "dialogueCoverage",
+      "dialogueIntegrated",
+      "dialogueRange",
+      "loudnessToDialogueRatio",
+    ];
+    const statsMetrics = ids.map((id) => ({ id, ...STATS_META[id], value: "42" }));
+    const { container } = render(
+      <LoudnessProfileProvider>
+        <FrameDataProvider
+          value={{
+            displayAudio: {
+              dialogueIntegrated: -12,
+              integrated: -23,
+              dialoguePercent: 42,
+              dialogueLra: 3,
+            },
+          }}
+        >
+          <MetricsDataProvider
+            value={{ statsMetrics, dialogueOffHint: "Detection is off", dialogueActiveNow: true }}
+          >
+            <PanelInstanceProvider
+              value={{ panelControls: { statsVisibleIds: ids, statsOrder: ids } }}
+            >
+              <StatsPanel />
+            </PanelInstanceProvider>
+            <DockStats controls={statsControls(ids)} />
+          </MetricsDataProvider>
+        </FrameDataProvider>
+      </LoudnessProfileProvider>
+    );
+    for (const id of ids) {
+      const values = [...container.querySelectorAll('[data-stat-value="' + id + '"]')];
+      expect(values).toHaveLength(2);
+      for (const value of values) {
+        expect(value.textContent).toBe("Off");
+        expect(value.getAttribute("data-loudness-status")).toBe("off");
+        expect(value.classList.contains("text-muted-foreground")).toBe(true);
+      }
+    }
+    expect(container.querySelector("[data-stats-activity]").classList.contains("invisible")).toBe(
+      true
+    );
+    expect(screen.queryByTestId("dock-dialogue-active-dot")).toBeNull();
+    expect(container.querySelectorAll('[data-stats-unit][aria-hidden="true"]')).toHaveLength(4);
+  });
+
   it("shows dialogue activity on the Dialogue Coverage metric", () => {
     renderWith(
       [{ id: "dialogueCoverage", shortLabel: "Dlg Cov", value: "62" }],

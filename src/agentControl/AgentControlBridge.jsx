@@ -281,6 +281,7 @@ export function AgentControlBridge() {
   );
   const {
     currentFileAnalysisSettings,
+    displayDialogueDetection,
     dialogueGating,
     fileQueue,
     clearFileCollection,
@@ -625,6 +626,7 @@ export function AgentControlBridge() {
       let measurementReset = false;
       const target = liveClearTarget();
       const changesRules =
+        changed.includes("settings.liveDialogueDetection") ||
         changed.includes("settings.dialogueVadEngine") ||
         changed.includes("settings.channelLabels");
       try {
@@ -660,6 +662,9 @@ export function AgentControlBridge() {
         if (changesRules) {
           measurementReset = await applyMeasurementRules(
             {
+              ...(changed.includes("settings.liveDialogueDetection")
+                ? { dialogueGating: next.liveDialogueDetection }
+                : {}),
               ...(changed.includes("settings.dialogueVadEngine")
                 ? { dialogueVadEngine: next.dialogueVadEngine }
                 : {}),
@@ -691,6 +696,9 @@ export function AgentControlBridge() {
       }
       if (changed.includes("settings.dialogueVadEngine")) {
         settings.setDialogueVadEngine(next.dialogueVadEngine);
+      }
+      if (changed.includes("settings.liveDialogueDetection")) {
+        settings.setLiveDialogueDetection(next.liveDialogueDetection);
       }
       if (changed.includes("settings.fileDialogueDetection")) {
         settings.setFileDialogueDetection(next.fileDialogueDetection);
@@ -763,7 +771,7 @@ export function AgentControlBridge() {
         channelCount,
         channelTopology,
         channelLabels: channelLabelRuntime.channelAutoLabels,
-        dialogueDetectionActive: dialogueGating,
+        dialogueDetectionActive: displayDialogueDetection,
         spectralWaveformActive: derivedAnalysisRequests.spectralWaveform,
         timeMaxWindowSec: Math.max(60, availableDurationSec),
         timeMaxOffsetSec: Math.max(0, availableDurationSec - 5),
@@ -781,7 +789,7 @@ export function AgentControlBridge() {
       channelCount,
       channelTopology,
       channelLabelRuntime.channelAutoLabels,
-      dialogueGating,
+      displayDialogueDetection,
       derivedAnalysisRequests.spectralWaveform,
       fileDurationMs,
       histSourceList,

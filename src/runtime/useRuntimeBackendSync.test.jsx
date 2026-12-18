@@ -60,6 +60,28 @@ describe("useRuntimeBackendSync", () => {
     expect(props.clearLiveForControl).not.toHaveBeenCalled();
   });
 
+  it("clears on both Live toggle transitions and remembers the detector while disabled", async () => {
+    const { result, props } = renderSync();
+    const apply = result.current.applyMeasurementRules;
+    await expect(apply({ dialogueGating: false })).resolves.toBe(true);
+    await expect(apply({ dialogueVadEngine: "firered" })).resolves.toBe(false);
+    await expect(apply({ dialogueGating: true })).resolves.toBe(true);
+    expect(props.clearLiveForControl).toHaveBeenCalledTimes(2);
+    expect(props.clearLiveForControl.mock.calls[1][1]).toMatchObject({
+      dialogueGating: true,
+      dialogueVadEngine: "firered",
+    });
+    expect(props.resetLiveDisplayControls).toHaveBeenCalledTimes(2);
+  });
+
+  it("defers the Live reset while displaying a File", async () => {
+    const { result, props, target } = renderSync();
+    target.selection.mode = "file";
+    await result.current.applyMeasurementRules({ dialogueGating: false });
+    expect(props.deferLiveClear).toHaveBeenCalledOnce();
+    expect(props.clearLiveForControl).not.toHaveBeenCalled();
+  });
+
   it("applies combined edits at one boundary and exposes only acknowledged rules", async () => {
     const { result, props, target, rerender } = renderSync();
     const roles = ["L", "R"];

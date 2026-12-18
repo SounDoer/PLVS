@@ -66,6 +66,7 @@ export function buildPublicSettings(settings, context) {
     interfaceSize: settings.interfaceSize,
     historyRetentionSec: settings.historyRetentionSec,
     dialogueVadEngine: settings.dialogueVadEngine,
+    liveDialogueDetection: settings.liveDialogueDetection !== false,
     fileDialogueDetection: settings.fileDialogueDetection === true,
     fileSummaryMetrics: normalizeFileSummaryMetrics(settings.fileSummaryMetrics),
     hardwareDisplay: {
@@ -150,6 +151,11 @@ export function buildSettingsSchema(settings, context) {
       default: DEFAULT_DIALOGUE_VAD_ENGINE,
       current: settings.dialogueVadEngine,
       options: VAD_ENGINES,
+    },
+    liveDialogueDetection: {
+      type: "boolean",
+      default: true,
+      current: settings.liveDialogueDetection,
     },
     fileDialogueDetection: {
       type: "boolean",
@@ -520,6 +526,11 @@ export function planSettingsUpdate(current, patch, context, options = {}) {
       };
     }
   }
+  if ("liveDialogueDetection" in patch && typeof patch.liveDialogueDetection !== "boolean") {
+    issues.push(
+      issue("invalidType", "$.liveDialogueDetection", "liveDialogueDetection must be a boolean.")
+    );
+  }
   if ("fileDialogueDetection" in patch && typeof patch.fileDialogueDetection !== "boolean") {
     issues.push(
       issue("invalidType", "$.fileDialogueDetection", "fileDialogueDetection must be a boolean.")
@@ -735,6 +746,9 @@ export function planSettingsUpdate(current, patch, context, options = {}) {
     ...(Object.hasOwn(patch, "dialogueVadEngine")
       ? { dialogueVadEngine: patch.dialogueVadEngine }
       : {}),
+    ...(Object.hasOwn(patch, "liveDialogueDetection")
+      ? { liveDialogueDetection: patch.liveDialogueDetection }
+      : {}),
     ...(Object.hasOwn(patch, "fileDialogueDetection")
       ? { fileDialogueDetection: patch.fileDialogueDetection }
       : {}),
@@ -799,6 +813,12 @@ export function planSettingsUpdate(current, patch, context, options = {}) {
   );
   changedValue(
     changed,
+    "settings.liveDialogueDetection",
+    current.liveDialogueDetection,
+    settings.liveDialogueDetection
+  );
+  changedValue(
+    changed,
     "settings.fileDialogueDetection",
     current.fileDialogueDetection,
     settings.fileDialogueDetection
@@ -811,10 +831,14 @@ export function planSettingsUpdate(current, patch, context, options = {}) {
   );
 
   const effects = [];
-  if (changed.includes("settings.historyRetentionSec") && context.sourceMode === "live") {
-    effects.push("measurementRestart");
-  }
-  if (changed.includes("settings.dialogueVadEngine") && context.dialogueDetectionActive === true) {
+  if (
+    (context.sourceMode === "live" &&
+      (changed.includes("settings.historyRetentionSec") ||
+        changed.includes("settings.liveDialogueDetection"))) ||
+    (changed.includes("settings.dialogueVadEngine") &&
+      context.sourceMode !== "file" &&
+      (context.dialogueDetectionActive || context.dialogueDetectionRequested))
+  ) {
     effects.push("measurementRestart");
   }
   if (changed.includes("settings.channelLabels")) {

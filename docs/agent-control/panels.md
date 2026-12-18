@@ -167,9 +167,9 @@ Spectrum, Stereo Map, Polar Level and Level Meter use `maxHold` with `off`, `dec
 - `visible` is a complete set replacement of unique known IDs, may be empty, and is output sorted by
   `order`. It defaults to the first eight IDs of the canonical order.
 - `order` must be a full permutation of all 15 known IDs and defaults to the canonical order.
-- Dialogue Detection engine selection is a global setting owned by Settings Control
-  (`settings.dialogueVadEngine`), not a Stats control. Showing at least one dialogue metric requests
-  the shared analysis, reported as `analysis.dialogueDetection`.
+- `settings.liveDialogueDetection` and `settings.dialogueVadEngine` control Live detection.
+  `analysis.dialogueDetection.requestedByPanel` reports whether dialogue metrics are selected.
+  `runtime` follows detection for the displayed source independently of that selection.
 
 ### Vectorscope
 

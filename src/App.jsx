@@ -302,6 +302,7 @@ function AppContent() {
   const {
     sourceChannels,
     setSourceChannelsExpanded,
+    changeLiveDialogueDetection,
     changeDialogueVadEngine,
     setChannelLabelToken,
     setChannelLayout,
@@ -624,6 +625,7 @@ function AppContent() {
               }}
               settings={settings}
               onHistoryRetentionChange={changeHistoryRetention}
+              onLiveDialogueDetectionChange={changeLiveDialogueDetection}
               onDialogueVadEngineChange={changeDialogueVadEngine}
               crashReportSetting={crashReportSetting}
               crashReporting={crashReporting}

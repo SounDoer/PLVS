@@ -82,7 +82,7 @@ The **Dialogue Detection** button takes the place of **Sources** in the toolbar.
 off and PLVS remembers your choice. Toggle it to apply the change to the next Open, drop, or
 Reanalyze. Existing results keep their original analysis settings, shown in File Summary details.
 With detection off, PLVS still calculates programme loudness, peaks, and chart history. Dialogue
-readings are unavailable for that result.
+readings show **Off** in Stats for that result, even if you enable detection for the next file.
 
 ## File Summary
 
@@ -169,7 +169,7 @@ Spectrogram selects the time shown at that position, including when the file is 
 minimum timeline window.
 
 Changing Live History Length does not reset the File timeline's zoom, scroll, or selected time.
-Changing the Dialogue Detection engine in Settings also preserves File entries and results; a
+Changing **Dialogue Detector** in Settings also preserves File entries and results; a
 running analysis continues with the conditions captured when the run was requested, including
 while file metadata is being read. Reanalyze the file
 to use a different detector. Live measurements retain their existing reset behavior.

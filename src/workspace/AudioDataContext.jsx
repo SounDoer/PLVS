@@ -84,6 +84,7 @@ import { createContext, use, useContext, useState, useSyncExternalStore } from "
  * @typedef {{
  *   statsMetrics: any,
  *   dialogueActiveNow: any,
+ *   dialogueOffHint?: string,
  * }} MetricsData
  */
 

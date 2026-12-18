@@ -162,6 +162,7 @@ const SETTINGS_AT_DEFAULTS = {
   },
   interfaceSize: "default",
   historyRetentionSec: 3600,
+  liveDialogueDetection: true,
   dialogueVadEngine: "firered",
   channelLabels: { channelCount: 2, mode: "auto", roles: ["L", "R"] },
 };

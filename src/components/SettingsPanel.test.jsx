@@ -506,7 +506,7 @@ describe("SettingsPanel", () => {
   it("keeps the integrated selector action inside the Dialogue Detection row", () => {
     render(<SettingsPanel {...BASE_PROPS} appearance="fixed" fixedThemeSelectValue="plvs-dark" />);
 
-    const dialogueRow = screen.getByText("Dialogue Detection").closest("[data-settings-row]");
+    const dialogueRow = screen.getByText("Dialogue Detector").closest("[data-settings-row]");
     const dialogueValue = dialogueRow.querySelector("[data-settings-row-value]");
     const integratedControl = dialogueValue.querySelector("[data-integrated-select-action]");
     expect(integratedControl).toBeTruthy();
@@ -516,11 +516,11 @@ describe("SettingsPanel", () => {
         screen.getByRole("button", { name: "Open FireRedVAD official link" })
       )
     ).toBe(true);
-    expect(integratedControl.contains(screen.getByLabelText("Dialogue Detection"))).toBe(true);
+    expect(integratedControl.contains(screen.getByLabelText("dialogue detector"))).toBe(true);
     expect(
       dialogueValue.contains(screen.getByRole("button", { name: /Dialogue Detection help:/ }))
     ).toBe(false);
-    const dialogueTrigger = screen.getByLabelText("Dialogue Detection");
+    const dialogueTrigger = screen.getByLabelText("dialogue detector");
 
     expect(dialogueTrigger.contains(screen.getByRole("button", { name: /official link/ }))).toBe(
       false
@@ -1349,7 +1349,7 @@ describe("SettingsPanel", () => {
 
   it("renders Dialogue Detection with the two supported engines", () => {
     render(<SettingsPanel {...BASE_PROPS} {...DIALOGUE_PROPS} />);
-    fireEvent.click(screen.getByLabelText("Dialogue Detection"));
+    fireEvent.click(screen.getByLabelText("dialogue detector"));
     // Order matters: the default engine is offered first.
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
       "FireRedVAD",
@@ -1368,7 +1368,7 @@ describe("SettingsPanel", () => {
         setDialogueVadEngine={setDialogueVadEngine}
       />
     );
-    fireEvent.click(screen.getByLabelText("Dialogue Detection"));
+    fireEvent.click(screen.getByLabelText("dialogue detector"));
     fireEvent.click(screen.getByText("Silero VAD"));
     expect(setDialogueVadEngine).toHaveBeenCalledWith("silero");
   });

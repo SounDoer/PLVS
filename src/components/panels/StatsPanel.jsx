@@ -11,7 +11,7 @@ import { HoverTip } from "@/components/HoverTip";
 import { useLoudnessProfile } from "../../hooks/LoudnessProfileContext.jsx";
 import { loudnessProfileEvaluate } from "../../lib/loudnessProfileEvaluate.js";
 import { watchedMetricIds } from "../../lib/loudnessProfileCatalog.js";
-import { buildStatsValues } from "../../lib/statsCatalog.js";
+import { buildStatsValues, DIALOGUE_STAT_IDS } from "../../lib/statsCatalog.js";
 import { forgetStatsViewport, publishStatsViewport } from "../../lib/statsViewport.js";
 import {
   loudnessLabelClass,
@@ -82,7 +82,7 @@ function measureLabelMode(list) {
 /**
  * @typedef {ReturnType<typeof import("../../lib/statsCatalog.js").buildStatsMetrics>[number] & {
  *   shortLabel?: string, active?: boolean, status?: string, watched: boolean,
- *   mode: string, hasUnits: boolean, panelId?: string
+ *   offHint?: string, mode: string, hasUnits: boolean, panelId?: string
  * }} MetricRowProps
  */
 
@@ -98,6 +98,7 @@ const MetricRow = memo(function MetricRow(
     unit,
     active,
     hint,
+    offHint,
     status,
     watched,
     mode,
@@ -107,12 +108,12 @@ const MetricRow = memo(function MetricRow(
   const { valueColumnCh } = UI_PREFERENCES.modules.stats.metrics;
   const labelClass = cn(
     "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-left text-[length:var(--ui-fs-metric-meta)] font-medium tracking-wide leading-normal",
-    loudnessLabelClass(watched)
+    loudnessLabelClass(!offHint && watched)
   );
   const valueClass = cn(
     METRIC_NUMERIC,
     "shrink-0 text-right text-[length:var(--ui-fs-metric-value)] font-semibold leading-none",
-    loudnessStatusValueClass(status)
+    offHint ? "text-muted-foreground" : loudnessStatusValueClass(status)
   );
   const full = mode === "full";
   const tooSmall = mode === "too-small";
@@ -126,7 +127,7 @@ const MetricRow = memo(function MetricRow(
         <span className="flex min-w-0 max-w-full items-center">
           <span
             className={cn(labelClass, "relative")}
-            data-loudness-watched={watched ? "true" : "false"}
+            data-loudness-watched={!offHint && watched ? "true" : "false"}
           >
             <span
               data-stats-full
@@ -146,8 +147,12 @@ const MetricRow = memo(function MetricRow(
             </span>
           </span>
           {id === "dialogueCoverage" && (
-            <span data-stats-activity className="inline-flex shrink-0 items-center pl-1">
-              <DialogueActivityDot active={active} />
+            <span
+              data-stats-activity
+              className={cn("inline-flex shrink-0 items-center pl-1", offHint && "invisible")}
+              aria-hidden={!!offHint}
+            >
+              <DialogueActivityDot active={!offHint && active} />
             </span>
           )}
         </span>
@@ -157,16 +162,16 @@ const MetricRow = memo(function MetricRow(
             test can compare the two surfaces' colouring directly. */}
         <span
           data-stat-value={id}
-          data-loudness-status={status ?? "off"}
+          data-loudness-status={offHint ? "off" : (status ?? "off")}
           className={valueClass}
           style={{ width: `${valueColumnCh}ch` }}
         >
-          {value}
+          {offHint ? "Off" : value}
         </span>
         <span
           data-stats-unit
-          aria-hidden={hideUnit}
-          className={cn(unitClass, hideUnit && measureOnly)}
+          aria-hidden={hideUnit || !!offHint}
+          className={cn(unitClass, hideUnit && measureOnly, offHint && "invisible")}
           style={{ width: "var(--stats-unit-width, 0px)" }}
         >
           <span data-stats-unit-text className="inline-block">
@@ -178,7 +183,7 @@ const MetricRow = memo(function MetricRow(
   );
 
   return (
-    <HoverTip tip={hint} tipClassName="whitespace-normal w-max max-w-[15rem]">
+    <HoverTip tip={offHint ?? hint} tipClassName="whitespace-normal w-max max-w-[15rem]">
       <div
         data-stats-row={id}
         data-ui-target={panelId ? `stat:${panelId}:${id}` : undefined}
@@ -192,7 +197,7 @@ const MetricRow = memo(function MetricRow(
 });
 
 export function StatsPanel() {
-  const { statsMetrics, dialogueActiveNow } = useMetricsData();
+  const { statsMetrics, dialogueActiveNow, dialogueOffHint } = useMetricsData();
   const { displayAudio } = useFrameData() ?? {};
   const { panelControls, panelId, panelVisible } = usePanelInstanceData();
   const { document: loudnessProfileDocument } = useLoudnessProfile();
@@ -248,7 +253,7 @@ export function StatsPanel() {
     }
   }, [mode, panelId, panelVisible]);
 
-  const values = displayAudio ? buildStatsValues(displayAudio) : {};
+  const values = displayAudio ? buildStatsValues(displayAudio, !dialogueOffHint) : {};
   const statuses = loudnessProfileEvaluate(loudnessProfileDocument, {
     values,
     integratedReady: Number.isFinite(values.integrated),
@@ -276,6 +281,7 @@ export function StatsPanel() {
                 key={metric.id}
                 {...metric}
                 panelId={panelId}
+                offHint={DIALOGUE_STAT_IDS.has(metric.id) ? dialogueOffHint : undefined}
                 mode={mode}
                 hasUnits={hasUnits}
                 status={statuses[metric.id]}

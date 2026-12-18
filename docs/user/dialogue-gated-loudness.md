@@ -7,9 +7,15 @@ primary.
 
 ## Collection
 
-Dialogue Detection runs throughout Live measurements. In File Mode it defaults to off and can be
-enabled with the toolbar's **Dialogue Detection** button for the next analysis. Adding or hiding a
-dialogue row in Stats changes only the display.
+**Live Dialogue Detection** in [System Settings](system-settings.md) defaults to on. Switching
+it on or off resets the whole Live measurement so all readings cover the same time span.
+In File Mode the toolbar's **Dialogue Detection** button defaults to off and applies to the next
+analysis. Existing results keep their original setting.
+
+Stats and Dock Stats show **Off** for dialogue metrics when detection was disabled for the
+displayed measurement. The rows keep their positions and do not trigger profile warnings.
+You can select, hide, or reorder them without changing detection. A dash means the metric
+has no value yet or detection failed.
 
 For multichannel audio, PLVS analyzes non-LFE channels independently instead of averaging them.
 When the channel layout has a centre channel, detected centre speech takes priority; substantially
@@ -34,11 +40,10 @@ measurements.
 
 ## Choosing a detector
 
-**Dialogue Detection** in [System Settings](system-settings.md) chooses the engine: FireRedVAD (the
-default) or Silero VAD v6.3. Changing the detector clears and restarts the complete Live measurement
-so Programme Loudness and all dialogue values continue to cover the same time span; a change made
-while File Mode is shown clears Live when you return to it. File Mode locks the selected engine when
-analysis starts.
+**Dialogue Detector** in [System Settings](system-settings.md) selects FireRedVAD (default)
+or Silero VAD v6.3 for both modes. Changing it while Live detection is enabled resets Live.
+If you change Live measurement settings while viewing a file, any required Live reset occurs
+when you return to Live. File Mode locks the selected detector when analysis starts.
 
 In Live, detection runs beside the meters rather than in step with them, so dialogue readouts can
 trail the programme readouts by a fraction of a second; the values themselves are the same. If the

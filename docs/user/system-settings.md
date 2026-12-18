@@ -397,11 +397,16 @@ Module findings use the final overridden colours and link to the corresponding m
 
 **History Length** sets how far back Live history panels can be scrolled: 30, 60, 120, or 240
 minutes. Changing it clears the current Live measurement, exits Snapshot, and starts the measurement
-clock again while capture continues. File Mode is unaffected. **Dialogue Detection** chooses the
-engine behind the [dialogue readouts](dialogue-gated-loudness.md) in Live and in File Mode when the
-File toolbar's **Dialogue Detection** button is on. When Live uses dialogue detection, changing
-the engine starts a fresh measurement with the new engine. If PLVS cannot apply the engine,
-it reports the failure in Status Notices and keeps the previous setting. File analyses keep
+clock again while capture continues. File Mode is unaffected.
+
+**Live Dialogue Detection** is on by default. Turn it off to reduce processing load when you
+only need programme measurements. Switching it on or off starts a fresh Live measurement.
+The File toolbar has its own **Dialogue Detection** switch.
+
+**Dialogue Detector** selects the engine for [dialogue readouts](dialogue-gated-loudness.md)
+in both modes. You can choose a detector even with Live detection off. Changing the detector
+starts a fresh Live measurement only when Live detection is enabled. If the change fails,
+PLVS reports the failure in Status Notices and keeps the previous setting. File analyses keep
 the detection settings they started with.
 
 ## Import, export, and reset

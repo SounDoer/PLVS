@@ -2,7 +2,7 @@
 // Dedicated file, not the main AppSettingsOverlays.test.jsx: that file mocks SettingsPanel at
 // module scope for its own tests, which would only prove props reach a fake div here. This file
 // renders the real SettingsPanel end to end -- settingsStore -> useSettings -> AppSettingsOverlays
-// -> SettingsPanel's actual "Dialogue Detection" select -- so a typo'd prop name anywhere on that
+// -> SettingsPanel's actual "Dialogue Detector" select -- so a typo'd prop name anywhere on that
 // path fails this test.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -61,21 +61,40 @@ describe("AppSettingsOverlays: Dialogue Detection round trip through the real pa
     localStorage.clear();
   });
 
+  it("defaults Live on and keeps the detector selectable when Live is off", async () => {
+    settingsStore.patch({ fileDialogueDetection: true });
+    renderHarness();
+    const toggle = await screen.findByLabelText("live dialogue detection");
+    expect(toggle).toMatchObject({ checked: true });
+    fireEvent.click(toggle);
+    expect(settingsStore.read()).toMatchObject({
+      liveDialogueDetection: false,
+      fileDialogueDetection: true,
+    });
+    expect(toggle).toMatchObject({ checked: false });
+    fireEvent.click(screen.getByLabelText("dialogue detector"));
+    fireEvent.click(screen.getByText("Silero VAD"));
+    expect(settingsStore.read()).toMatchObject({
+      liveDialogueDetection: false,
+      dialogueVadEngine: "silero",
+    });
+  });
+
   it("reads a stored engine into the select and persists a new choice back to settingsStore", async () => {
     settingsStore.patch({ dialogueVadEngine: "firered" });
     renderHarness();
 
     await waitFor(() => {
-      expect(screen.getByLabelText("Dialogue Detection")).toBeTruthy();
+      expect(screen.getByLabelText("dialogue detector")).toBeTruthy();
     });
-    expect(screen.getByLabelText("Dialogue Detection").textContent).toBe("FireRedVAD");
+    expect(screen.getByLabelText("dialogue detector").textContent).toBe("FireRedVAD");
 
-    fireEvent.click(screen.getByLabelText("Dialogue Detection"));
+    fireEvent.click(screen.getByLabelText("dialogue detector"));
     fireEvent.click(screen.getByText("Silero VAD"));
 
     await waitFor(() => {
       expect(settingsStore.read().dialogueVadEngine).toBe("silero");
     });
-    expect(screen.getByLabelText("Dialogue Detection").textContent).toBe("Silero VAD");
+    expect(screen.getByLabelText("dialogue detector").textContent).toBe("Silero VAD");
   });
 });

@@ -28,6 +28,7 @@ describe("Settings surface authority catalogue", () => {
       "keyboardShortcuts",
       "interfaceSize",
       "historyRetentionSec",
+      "liveDialogueDetection",
       "dialogueVadEngine",
       "fileDialogueDetection",
       "fileSummaryMetrics",

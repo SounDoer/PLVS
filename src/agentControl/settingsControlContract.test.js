@@ -27,6 +27,7 @@ const RAW_SETTINGS = {
   },
   interfaceSize: DEFAULT_INTERFACE_SIZE,
   historyRetentionSec: DEFAULT_HISTORY_RETENTION_SEC,
+  liveDialogueDetection: true,
   dialogueVadEngine: DEFAULT_DIALOGUE_VAD_ENGINE,
   updatePreferences: { choiceMade: true, autoCheck: true, autoDownload: false },
 };

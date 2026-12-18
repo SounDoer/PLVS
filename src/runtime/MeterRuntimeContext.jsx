@@ -221,6 +221,7 @@ export function MeterRuntimeProvider({ children }) {
     display.clearMixMeasurement();
     transport.clearAudioDrop();
     if (sourceSelectionRef.current.mode === "live") {
+      display.clearDialogueNotice();
       if (preserveChannelTopology) {
         // Applying rules clears readings for the same source. Keep the channel controls
         // stable while waiting for the first frame under the new measurement rules.

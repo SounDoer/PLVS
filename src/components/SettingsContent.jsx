@@ -645,6 +645,8 @@ export function visibleSettingsSection(scroller, nodes) {
  *   setCloseAction?: (...args: any[]) => any,
  *   historyRetentionSec?: number,
  *   setHistoryRetentionSec?: (...args: any[]) => any,
+ *   liveDialogueDetection?: boolean,
+ *   setLiveDialogueDetection?: (enabled: boolean) => any,
  *   dialogueVadEngine?: string,
  *   setDialogueVadEngine?: (...args: any[]) => any,
  *   keyboardShortcuts?: ReturnType<typeof import("../hooks/useKeyboardShortcuts.js").useKeyboardShortcuts>["keyboardShortcuts"],
@@ -717,6 +719,8 @@ export function SettingsContent({
   setCloseAction = () => {},
   historyRetentionSec = 3600,
   setHistoryRetentionSec = () => {},
+  liveDialogueDetection = true,
+  setLiveDialogueDetection = () => {},
   dialogueVadEngine = DEFAULT_DIALOGUE_VAD_ENGINE,
   setDialogueVadEngine = () => {},
   keyboardShortcuts = DEFAULT_KEYBOARD_SHORTCUTS,
@@ -1303,8 +1307,23 @@ export function SettingsContent({
           <SettingsRow
             labelNode={
               <SettingsLabelWithTip
-                label="Dialogue Detection"
-                tip="Chooses the detector used in Live and when Dialogue Detection is enabled in the File toolbar. Changing the detector resets Live measurements. Existing File results keep their original detector."
+                label="Live Dialogue Detection"
+                tip="Detects speech in Live. Turning this on or off resets the Live measurement. File has its own switch in the toolbar."
+              />
+            }
+          >
+            <Switch
+              aria-label="live dialogue detection"
+              data-ui-target="setting:analysis.liveDialogueDetection"
+              checked={liveDialogueDetection}
+              onCheckedChange={setLiveDialogueDetection}
+            />
+          </SettingsRow>
+          <SettingsRow
+            labelNode={
+              <SettingsLabelWithTip
+                label="Dialogue Detector"
+                tip="Used by Live and File. Changing the detector resets the Live measurement only when Live Dialogue Detection is on. Existing File results keep their original detector."
               />
             }
           >
@@ -1318,7 +1337,7 @@ export function SettingsContent({
                 className="group relative rounded-md hover:bg-ui-hover has-[[data-state=open]]:bg-ui-hover"
               >
                 <SelectTrigger
-                  aria-label="Dialogue Detection"
+                  aria-label="dialogue detector"
                   variant="flush"
                   {...dialogueDropdown.triggerProps}
                   className="!gap-1 !pl-2 hover:bg-transparent"

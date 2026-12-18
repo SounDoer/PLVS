@@ -105,6 +105,7 @@ export function AnalysisSessionProvider({ children }) {
     dialogueVadEngine,
     channelLabelOverrides,
     setChannelLabelOverrides,
+    setLiveDialogueDetection,
     setDialogueVadEngine,
   } = useAppSettings();
 
@@ -332,6 +333,11 @@ export function AnalysisSessionProvider({ children }) {
     [applyMeasurementRules, raiseNotice]
   );
 
+  const changeLiveDialogueDetection = useCallback(
+    (enabled) =>
+      applyMeasurementEdit({ dialogueGating: enabled }, () => setLiveDialogueDetection(enabled)),
+    [applyMeasurementEdit, setLiveDialogueDetection]
+  );
   const changeDialogueVadEngine = useCallback(
     (engine) =>
       applyMeasurementEdit({ dialogueVadEngine: engine }, () => setDialogueVadEngine(engine)),
@@ -404,6 +410,7 @@ export function AnalysisSessionProvider({ children }) {
       sourceChannels,
       setSourceChannelsExpanded,
       peakLabelContext,
+      changeLiveDialogueDetection,
       changeDialogueVadEngine,
       setChannelLabelToken,
       setChannelLayout,
@@ -425,6 +432,7 @@ export function AnalysisSessionProvider({ children }) {
       channelLabelRuntime,
       sourceChannels,
       peakLabelContext,
+      changeLiveDialogueDetection,
       changeDialogueVadEngine,
       setChannelLabelToken,
       setChannelLayout,

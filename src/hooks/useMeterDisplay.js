@@ -150,6 +150,10 @@ export function useMeterDisplay() {
     setNotice(null);
   }, [clearGuardTimer]);
 
+  const clearDialogueNotice = useCallback(() => {
+    setNotice((current) => (current?.helpTopic === "dialogue-detection" ? null : current));
+  }, []);
+
   const raiseNotice = useCallback(
     /** @param {string} kind @param {string} text @param {string} [details] */
     (
@@ -244,6 +248,7 @@ export function useMeterDisplay() {
     clearMixMeasurement,
     raiseNotice,
     clearNotice,
+    clearDialogueNotice,
     showClock,
     setShowClock,
     clock,

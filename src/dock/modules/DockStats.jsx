@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useMetricsData } from "../../workspace/AudioDataContext.jsx";
-import { STATS_META, buildStatsValues } from "../../lib/statsCatalog.js";
+import { STATS_META, buildStatsValues, DIALOGUE_STAT_IDS } from "../../lib/statsCatalog.js";
 import { useLoudnessProfile } from "../../hooks/LoudnessProfileContext.jsx";
 import { loudnessProfileEvaluate } from "../../lib/loudnessProfileEvaluate.js";
 import { watchedMetricIds } from "../../lib/loudnessProfileCatalog.js";
@@ -80,13 +80,14 @@ function DockStatCell({
   accessibleLabel,
   value,
   hint,
+  offHint,
   dialogueActive,
   position,
   watched,
   status,
 }) {
   const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
-    tip: hint,
+    tip: offHint ?? hint,
     side: "top",
     tipClassName: DOCK_TIP_CLASS,
   });
@@ -103,26 +104,26 @@ function DockStatCell({
         gap: `${DOCK_STATS_INNER_GAP_PX}px`,
         height: `calc(var(--ui-fs-metric-value) + ${DOCK_STATS_ROW_EXTRA_PX}px)`,
       }}
-      aria-label={`${accessibleLabel} ${value}`}
+      aria-label={`${accessibleLabel} ${offHint ? "Off" : value}`}
       onMouseEnter={hint ? showTip : undefined}
       onMouseLeave={hint ? hideTip : undefined}
     >
       <span
         data-testid="dock-stat-label"
-        data-loudness-watched={watched ? "true" : "false"}
-        className={`flex min-w-0 flex-1 items-center gap-[var(--ui-dock-gap-column)] overflow-hidden font-[family-name:var(--ui-font-sans)] text-[length:var(--ui-fs-metric-meta)] font-medium leading-normal ${loudnessLabelClass(watched)}`}
+        data-loudness-watched={!offHint && watched ? "true" : "false"}
+        className={`flex min-w-0 flex-1 items-center gap-[var(--ui-dock-gap-column)] overflow-hidden font-[family-name:var(--ui-font-sans)] text-[length:var(--ui-fs-metric-meta)] font-medium leading-normal ${loudnessLabelClass(!offHint && watched)}`}
       >
         <span className="min-w-0 truncate">{label}</span>
-        {id === "dialogueCoverage" ? (
+        {!offHint && id === "dialogueCoverage" ? (
           <DialogueActivityDot active={dialogueActive} testId="dock-dialogue-active-dot" />
         ) : null}
       </span>
       <span
         data-stat-value={id}
-        data-loudness-status={status ?? "off"}
-        className={`w-[var(--ui-dock-readout-w)] shrink-0 whitespace-nowrap text-right font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-fs-metric-value)] font-semibold leading-none tabular-nums ${loudnessStatusValueClass(status)}`}
+        data-loudness-status={offHint ? "off" : (status ?? "off")}
+        className={`w-[var(--ui-dock-readout-w)] shrink-0 whitespace-nowrap text-right font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-fs-metric-value)] font-semibold leading-none tabular-nums ${offHint ? "text-muted-foreground" : loudnessStatusValueClass(status)}`}
       >
-        {value}
+        {offHint ? "Off" : value}
       </span>
       {tipNode}
     </div>
@@ -136,13 +137,13 @@ function DockStatCell({
  * needed, and the picker (modules editor) writes through useDockLayout.
  */
 export function DockStats({ controls }) {
-  const { statsMetrics, dialogueActiveNow } = useMetricsData() ?? {};
+  const { statsMetrics, dialogueActiveNow, dialogueOffHint } = useMetricsData() ?? {};
   const { displayAudio } = useFrameData() ?? {};
   const { document: loudnessProfileDocument } = useLoudnessProfile();
   const normalizedControls = normalizeDockModuleControls("stats", controls);
   // The dock is a second implementation of Stats, so it has to evaluate too: the same metric
   // under the same profile must not read as a breach here and neutral in the normal window.
-  const rawValues = displayAudio ? buildStatsValues(displayAudio) : {};
+  const rawValues = displayAudio ? buildStatsValues(displayAudio, !dialogueOffHint) : {};
   const statuses = loudnessProfileEvaluate(loudnessProfileDocument, {
     values: rawValues,
     integratedReady: Number.isFinite(rawValues.integrated),
@@ -201,6 +202,7 @@ export function DockStats({ controls }) {
               accessibleLabel={meta?.label ?? label}
               value={value}
               hint={meta?.hint}
+              offHint={DIALOGUE_STAT_IDS.has(id) ? dialogueOffHint : undefined}
               dialogueActive={dialogueActive}
               position={position}
               watched={watchedIds.has(id)}

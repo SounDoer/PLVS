@@ -179,6 +179,8 @@ screen, and the abbreviations on compact surfaces only make sense against the En
 | Channel Pair               | The two channels a stereo panel reads                                                 |
 | Dialogue-Gated Loudness    | The family of readouts based on detected speech                                       |
 | Dialogue Detection         | The on-device voice detector those readouts depend on                                 |
+| Live Dialogue Detection    | Enables speech detection during Live measurement                                      |
+| Dialogue Detector          | Selects the speech detection engine shared by Live and File                           |
 | Dialogue Loudness          | BS.1770 loudness over detected dialogue (DL)                                          |
 | Loudness-to-Dialogue Ratio | Programme loudness minus Dialogue Loudness (LDR)                                      |
 | Dialogue Coverage          | Detected dialogue duration as a share of measurement time                             |
