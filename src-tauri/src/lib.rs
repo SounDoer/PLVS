@@ -310,6 +310,8 @@ pub fn run() {
       ipc::commands::set_dialogue_gating,
       ipc::commands::set_dialogue_vad_engine,
       #[cfg(feature = "dev-identity")]
+      engine::history_probe::live_history_range,
+      #[cfg(feature = "dev-identity")]
       engine::history_probe::history_probe,
       #[cfg(feature = "dev-identity")]
       engine::history_probe::history_probe_retention,

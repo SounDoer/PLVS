@@ -1388,8 +1388,8 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
     let mut should_stop = false;
     if let Some(mut f) = frame {
       #[cfg(feature = "dev-identity")]
-      if let (Some(probe), Some(tick)) = (history.as_mut(), f.visual_hist_tick.as_ref()) {
-        probe.offer(tick);
+      if let Some(probe) = history.as_mut() {
+        probe.offer(&f);
       }
       // Backpressure: the UI Channel never blocks, so a stalled webview would let frames pile up
       // in the host process until OOM. Drop frames once too many are sent-but-unacked; sending

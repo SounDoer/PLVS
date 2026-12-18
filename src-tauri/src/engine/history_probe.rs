@@ -1,10 +1,11 @@
 //! Opt-in desktop comparison. Keep the ordinary JS intake as an independent oracle.
-//! One short capture epoch, with only the Spectrum family mirrored to a private file.
+//! A single ordered writer persists all observation families in the same private file.
 use super::{
   history_blocks::{Blocks, Series},
   history_handoff::{self, Cursor, Producer, Sink},
+  history_timeline::{Observation, Timeline},
 };
-use crate::ipc::types::{SpectrumVisualEntry, VisualHistEntry};
+use crate::ipc::types::{AudioFramePayload, SpectrumVisualEntry};
 use std::{
   collections::{HashMap, HashSet},
   fs::File,
@@ -17,6 +18,7 @@ type Index = HashMap<String, Series>;
 
 #[derive(Clone)]
 struct Cut {
+  timeline: Timeline,
   file: Arc<File>,
   keys: Index,
   sequence: u64,
@@ -25,11 +27,15 @@ struct Cut {
 #[derive(Default)]
 struct Views {
   live: Option<Arc<Cut>>,
+  released: HashMap<String, u32>,
   frozen: HashMap<String, (u32, Arc<Cut>)>,
 }
 
 impl Views {
   fn freeze(&mut self, owner: &str, token: u32) -> Result<Arc<Cut>, String> {
+    if self.released.get(owner).is_some_and(|&last| last >= token) {
+      return Err("released history selection".into());
+    }
     if let Some((id, cut)) = self.frozen.get(owner) {
       if *id == token {
         return Ok(cut.clone());
@@ -43,7 +49,9 @@ impl Views {
     Ok(cut)
   }
   fn release(&mut self, owner: &str, token: u32) {
-    if self.frozen.get(owner).is_some_and(|(id, _)| *id == token) {
+    let last = self.released.entry(owner.to_owned()).or_default();
+    *last = (*last).max(token);
+    if self.frozen.get(owner).is_some_and(|(id, _)| *id <= token) {
       self.frozen.remove(owner);
     }
   }
@@ -95,7 +103,7 @@ struct Writer {
   count: u64,
 }
 
-pub(crate) struct Capture(Producer<(u64, Rows)>);
+pub(crate) struct Capture(Producer<Observation>);
 
 impl Probe {
   pub(crate) fn new(cache: std::path::PathBuf) -> Self {
@@ -110,6 +118,7 @@ impl Probe {
     if let Ok(views) = self.views.lock() {
       if let Ok(mut state) = views.lock() {
         state.frozen.remove(label);
+        state.released.remove(label);
       }
     }
   }
@@ -158,29 +167,33 @@ impl Probe {
 }
 
 impl Capture {
-  pub(crate) fn offer(&mut self, tick: &VisualHistEntry) {
-    let bytes = tick
-      .spectrum_by_key
-      .iter()
-      .map(|(key, s)| key.len() + 4 * (s.smooth_db.len() + s.smooth_db_b.len()))
-      .sum();
+  pub(crate) fn offer(&mut self, frame: &AudioFramePayload) {
     self
       .0
-      .offer(bytes, || (tick.timestamp_ms, tick.spectrum_by_key.clone()));
+      .offer(Observation::bytes(frame), || Observation::capture(frame));
   }
   pub(crate) fn clear(&mut self) {
     self.0.clear();
   }
 }
 
+struct Measurement<'a> {
+  sequence: u64,
+  clock: u64,
+  encoded: &'a [u8],
+}
+
 fn append_measurement(
   file: &mut Blocks,
-  index: &mut Index,
+  live: &mut Cut,
+  measurement: &Measurement,
   grid: &[f64],
   time: u64,
   rows: &Rows,
   capacity: usize,
 ) -> std::io::Result<()> {
+  let block = live.timeline.prepare(file, measurement.encoded)?;
+  let index = &mut live.keys;
   let empty = Series::default();
   let mut staged = Vec::with_capacity(rows.len());
   for (key, row) in rows {
@@ -190,6 +203,12 @@ fn append_measurement(
     let prepared = index.get(key).unwrap_or(&empty).prepare(file, grid, row)?;
     staged.push((key, prepared));
   }
+  live.timeline.commit(
+    measurement.clock,
+    measurement.sequence,
+    measurement.encoded,
+    block,
+  );
   for (key, row) in staged {
     index
       .entry(key.clone())
@@ -227,20 +246,23 @@ fn record(
   time: u64,
   rows: &Rows,
   capacity: usize,
+  measurement: &Measurement,
 ) -> Status {
   let mut status = Status::Ready;
   loop {
-    match append_measurement(file, &mut live.keys, grid, time, rows, capacity) {
+    match append_measurement(file, live, measurement, grid, time, rows, capacity) {
       Ok(()) => return status,
       Err(e) if e.kind() == std::io::ErrorKind::StorageFull => {
         let Some(through) = live
           .keys
           .values()
           .filter_map(|s| s.oldest_recyclable(file.requested))
+          .chain(live.timeline.oldest_recyclable(file.requested))
           .min()
         else {
           return Status::Paused;
         };
+        live.timeline.expire_before(through.saturating_add(1));
         for series in live.keys.values_mut() {
           series.trim(series.times.len() - series.times.partition_point(|&t| t <= through));
         }
@@ -251,7 +273,7 @@ fn record(
   }
 }
 
-impl Sink<(u64, Rows)> for Writer {
+impl Sink<Observation> for Writer {
   fn reset(&mut self, _: u64) {
     self.retry = None;
     self.notify(Status::Ready);
@@ -259,7 +281,7 @@ impl Sink<(u64, Rows)> for Writer {
       *state = Views::default();
     }
   }
-  fn append(&mut self, at: Cursor, (time, rows): (u64, Rows)) -> bool {
+  fn append(&mut self, at: Cursor, observation: Observation) -> bool {
     let now = Instant::now();
     if self.retry.is_some_and(|at| now < at) {
       return false;
@@ -273,11 +295,22 @@ impl Sink<(u64, Rows)> for Writer {
       self.file.set_growth_limit(allowance);
       self.next_space_check = now + std::time::Duration::from_secs(1);
     }
+    let encoded = observation.encode();
+    let empty = Rows::new();
+    let time = observation
+      .visual
+      .as_ref()
+      .map_or(observation.time, |v| v.timestamp_ms);
+    let rows = observation
+      .visual
+      .as_ref()
+      .map_or(&empty, |v| &v.spectrum_by_key);
     let Ok(mut state) = self.views.lock() else {
       return false;
     };
     let published = state.live.get_or_insert_with(|| {
       Arc::new(Cut {
+        timeline: Timeline::default(),
         file: self.reader.clone(),
         keys: Index::new(),
         sequence: 0,
@@ -298,6 +331,7 @@ impl Sink<(u64, Rows)> for Writer {
       .min(policy.window_ms.div_ceil(40) as usize);
     if capacity == 0 {
       live.keys.clear();
+      live.timeline = Timeline::default();
       live.sequence = at.sequence;
       drop(guard);
       drop(state);
@@ -313,7 +347,22 @@ impl Sink<(u64, Rows)> for Writer {
         policy.window_ms,
       )
     });
-    let status = record(&mut self.file, live, &self.grid, time, &rows, capacity);
+    live
+      .timeline
+      .expire_before(observation.time.saturating_sub(policy.window_ms));
+    let status = record(
+      &mut self.file,
+      live,
+      &self.grid,
+      time,
+      rows,
+      capacity,
+      &Measurement {
+        sequence: at.sequence,
+        clock: observation.time,
+        encoded: &encoded,
+      },
+    );
     drop(guard);
     live.sequence = at.sequence;
     drop(state);
@@ -353,6 +402,55 @@ impl Drop for Writer {
         .unwrap_or(0)
     );
   }
+}
+
+#[tauri::command]
+pub(crate) async fn live_history_range(
+  window: tauri::WebviewWindow,
+  token: u32,
+  start: u64,
+  end: u64,
+  after: u64,
+) -> Result<tauri::ipc::Response, String> {
+  use crate::ipc::wire::{FrameWire, WireSection, FRAME_WIRE_VERSION};
+  use tauri::Manager;
+  let views = window
+    .try_state::<Probe>()
+    .ok_or("history unavailable")?
+    .views
+    .lock()
+    .map_err(|_| "history unavailable")?
+    .clone();
+  let owner = window.label().to_owned();
+  tauri::async_runtime::spawn_blocking(move || {
+    let cut = views
+      .lock()
+      .map_err(|_| "history unavailable")?
+      .freeze(&owner, token)?;
+    let (rows, more) = cut
+      .timeline
+      .page(&cut.file, start, end, after)
+      .map_err(|e| e.to_string())?;
+    let mut wire = FrameWire::new();
+    let frames = rows
+      .iter()
+      .map(|(sequence, data)| {
+        serde_json::json!({
+          "sequence": sequence,
+          "bytes": wire.push(WireSection::U8(data)),
+        })
+      })
+      .collect::<Vec<_>>();
+    let meta = serde_json::json!({
+      "wireVersion": FRAME_WIRE_VERSION,
+      "sequence": cut.sequence,
+      "frames": frames,
+      "more": more,
+    });
+    Ok(tauri::ipc::Response::new(wire.encode(&meta.to_string())))
+  })
+  .await
+  .map_err(|e| e.to_string())?
 }
 
 #[derive(serde::Serialize)]
@@ -479,6 +577,7 @@ mod tests {
   fn pressure_is_atomic_across_keys_and_preserves_frozen_rows() {
     let mut file = Blocks::new();
     let mut live = Cut {
+      timeline: Timeline::default(),
       file: Arc::new(file.file.try_clone().unwrap()),
       keys: Index::new(),
       sequence: 0,
@@ -495,7 +594,19 @@ mod tests {
     let grid = &[100.];
     for time in 0..31 {
       assert_eq!(
-        record(&mut file, &mut live, grid, time, &rows, 64),
+        record(
+          &mut file,
+          &mut live,
+          grid,
+          time,
+          &rows,
+          64,
+          &Measurement {
+            clock: time,
+            sequence: time + 1,
+            encoded: &[1]
+          }
+        ),
         Status::Ready
       );
     }
@@ -503,7 +614,19 @@ mod tests {
     // Only the first of the two sealed blocks fits.
     file.set_growth_limit(48);
     assert_eq!(
-      record(&mut file, &mut live, grid, 31, &rows, 64),
+      record(
+        &mut file,
+        &mut live,
+        grid,
+        31,
+        &rows,
+        64,
+        &Measurement {
+          clock: 31,
+          sequence: 31 + 1,
+          encoded: &[1]
+        }
+      ),
       Status::Paused
     );
     assert!(live.keys.values().all(|s| s.times.len() == 31));
@@ -513,7 +636,19 @@ mod tests {
       .all(|s| s.range(&frozen.file, 0, 31).unwrap() == vec![vec![-300]; 31]));
     drop(frozen);
     assert_eq!(
-      record(&mut file, &mut live, grid, 32, &rows, 64),
+      record(
+        &mut file,
+        &mut live,
+        grid,
+        32,
+        &rows,
+        64,
+        &Measurement {
+          clock: 32,
+          sequence: 32 + 1,
+          encoded: &[1]
+        }
+      ),
       Status::Shortened
     );
     assert!(live.keys.values().all(|s| s.times.len() == 16
@@ -523,7 +658,19 @@ mod tests {
     file.set_growth_limit(1024);
     for time in 33..65 {
       assert_eq!(
-        record(&mut file, &mut live, grid, time, &rows, 64),
+        record(
+          &mut file,
+          &mut live,
+          grid,
+          time,
+          &rows,
+          64,
+          &Measurement {
+            clock: time,
+            sequence: time + 1,
+            encoded: &[1]
+          }
+        ),
         Status::Ready
       );
     }
@@ -537,6 +684,7 @@ mod tests {
   fn independent_views_share_a_cut_and_release_without_invalidating_reads() {
     let mut views = Views {
       live: Some(Arc::new(Cut {
+        timeline: Timeline::default(),
         file: Arc::new(tempfile::tempfile().unwrap()),
         keys: Index::new(),
         sequence: 1,
@@ -558,6 +706,10 @@ mod tests {
     assert_eq!(views.frozen.len(), 1);
     views.release("one", 2);
     assert!(views.frozen.is_empty());
+    assert!(views.freeze("one", 2).is_err());
+    views.release("three", 3);
+    assert!(views.freeze("three", 3).is_err());
+    assert!(views.freeze("three", 4).is_ok());
   }
 
   #[test]
@@ -591,6 +743,7 @@ mod tests {
         .unwrap();
     }
     let cut = Cut {
+      timeline: Timeline::default(),
       file: Arc::new(file.file.try_clone().unwrap()),
       keys,
       sequence: 3200,
