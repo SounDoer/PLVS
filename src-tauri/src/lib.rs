@@ -419,10 +419,6 @@ pub fn run() {
       ipc::commands::read_feedback_diagnostics,
     ])
     .setup(|app| {
-      #[cfg(feature = "dev-identity")]
-      if std::env::var_os("PLVS_HISTORY_PROBE").as_deref() == Some(std::ffi::OsStr::new("1")) {
-        app.manage(engine::history_probe::Probe::default());
-      }
       #[cfg(target_os = "linux")]
       linux_dock::initialize();
       audio::system_power::observe(Some(app.handle().clone()));
@@ -437,6 +433,16 @@ pub fn run() {
       };
       std::fs::create_dir_all(&app_data_dir)
         .map_err(|error| format!("create app data directory: {error}"))?;
+      #[cfg(feature = "dev-identity")]
+      if std::env::var_os("PLVS_HISTORY_PROBE").as_deref() == Some(std::ffi::OsStr::new("1")) {
+        let cache = isolated_app_data
+          .as_ref()
+          .map(|dir| dir.join("cache"))
+          .or_else(|| app.path().app_cache_dir().ok());
+        if let Some(root) = cache {
+          app.manage(engine::history_probe::Probe::new(root));
+        }
+      }
       let artifact_store = visual_capture::artifacts::ArtifactStore::initialize(&app_data_dir)
         .map_err(|error| {
           log::warn!("Visual capture staging is unavailable: {error}");
@@ -817,8 +823,15 @@ pub fn run() {
 
       {
         let handle = app.handle().clone();
+        #[cfg(feature = "dev-identity")]
+        let label = window.label().to_owned();
         window.on_window_event(move |event| {
           if matches!(event, tauri::WindowEvent::Destroyed) {
+            #[cfg(feature = "dev-identity")]
+            if let Some(probe) = handle.try_state::<engine::history_probe::Probe>() {
+              probe.detach(&label);
+            }
+
             handle
               .state::<visual_capture::recording::RecordingController>()
               .shutdown_and_wait(Duration::from_secs(2));

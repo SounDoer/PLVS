@@ -1,108 +1,15 @@
+pub(super) use super::history_file::Blocks;
+use super::history_file::{read_at, write_at, Lease};
 use crate::ipc::types::SpectrumVisualEntry;
 #[cfg(test)]
 use serde_json::{json, Value};
-use std::{
-  collections::VecDeque,
-  fs::File,
-  io,
-  sync::{Arc, Weak},
-};
+use std::{collections::VecDeque, fs::File, io, sync::Arc};
 
 // Short diagnostic window to force rollover during desktop validation.
+#[cfg(test)]
 pub(super) const CAP: usize = 1030;
 
 const BLOCK_ROWS: usize = 16; // Deliberately short for rollover tests.
-
-#[derive(Debug)]
-struct Lease {
-  offset: u64,
-  bytes: usize,
-}
-
-pub(super) struct Blocks {
-  pub(super) file: File,
-  slots: Vec<(u64, usize, Weak<Lease>)>,
-  end: u64,
-}
-
-#[cfg(unix)]
-use std::os::unix::fs::FileExt;
-#[cfg(windows)]
-use std::os::windows::fs::FileExt;
-
-fn write_at(file: &File, mut data: &[u8], mut offset: u64) -> io::Result<()> {
-  while !data.is_empty() {
-    #[cfg(unix)]
-    let n = file.write_at(data, offset)?;
-    #[cfg(windows)]
-    let n = file.seek_write(data, offset)?;
-    if n == 0 {
-      return Err(io::ErrorKind::WriteZero.into());
-    }
-    data = &data[n..];
-    offset += n as u64;
-  }
-  Ok(())
-}
-
-fn read_at(file: &File, lease: &Lease) -> io::Result<Vec<u8>> {
-  let mut bytes = vec![0; lease.bytes];
-  let mut pos = 0;
-  while pos < bytes.len() {
-    let offset = lease.offset + pos as u64;
-    #[cfg(unix)]
-    let n = file.read_at(&mut bytes[pos..], offset)?;
-    #[cfg(windows)]
-    let n = file.seek_read(&mut bytes[pos..], offset)?;
-    if n == 0 {
-      return Err(io::ErrorKind::UnexpectedEof.into());
-    }
-    pos += n;
-  }
-  Ok(bytes)
-}
-
-impl Blocks {
-  #[cfg(test)]
-  pub(super) fn new() -> Self {
-    Self::from_file(tempfile::tempfile().unwrap())
-  }
-
-  pub(super) fn from_file(file: File) -> Self {
-    Self {
-      file,
-      slots: vec![],
-      end: 0,
-    }
-  }
-
-  fn seal(
-    &mut self,
-    bytes: &[u8],
-    write: impl FnOnce(&File, &[u8], u64) -> io::Result<()>,
-  ) -> io::Result<Arc<Lease>> {
-    let free = self
-      .slots
-      .iter_mut()
-      .filter(|(_, size, weak)| *size >= bytes.len() && weak.strong_count() == 0)
-      .min_by_key(|(_, size, _)| *size);
-    let offset = free.as_ref().map_or(self.end, |s| s.0);
-    write(&self.file, bytes, offset)?;
-    let lease = Arc::new(Lease {
-      offset,
-      bytes: bytes.len(),
-    });
-    if let Some(slot) = free {
-      slot.2 = Arc::downgrade(&lease);
-    } else {
-      self
-        .slots
-        .push((offset, bytes.len(), Arc::downgrade(&lease)));
-      self.end += bytes.len() as u64;
-    }
-    Ok(lease)
-  }
-}
 
 struct Sealed {
   lease: Arc<Lease>,
@@ -137,6 +44,13 @@ fn pack(x: f32) -> i16 {
   }
   // JS Math.round breaks ties towards positive infinity.
   ((f64::from(x) * 100. + 0.5).floor().clamp(-32767., 32767.)) as i16
+}
+
+// A completed disk write has no effect on the published index until
+// every key in the measurement has successfully prepared its row.
+pub(super) struct Prepared {
+  row: Vec<u8>,
+  lease: Option<Arc<Lease>>,
 }
 
 impl Series {
@@ -174,6 +88,7 @@ impl Series {
     self.append_bounded(file, time, grid, entry, CAP)
   }
 
+  #[cfg(test)]
   pub(super) fn append_bounded(
     &mut self,
     file: &mut Blocks,
@@ -182,6 +97,46 @@ impl Series {
     entry: &SpectrumVisualEntry,
     capacity: usize,
   ) -> io::Result<()> {
+    let prepared = self.prepare(file, grid, entry)?;
+    self.commit(time, grid, prepared, capacity);
+    Ok(())
+  }
+
+  pub(super) fn prepare(
+    &self,
+    file: &mut Blocks,
+    grid: &[f64],
+    entry: &SpectrumVisualEntry,
+  ) -> io::Result<Prepared> {
+    if grid.is_empty()
+      || entry.smooth_db.len() != grid.len()
+      || (!entry.smooth_db_b.is_empty() && entry.smooth_db_b.len() != grid.len())
+    {
+      return Err(io::ErrorKind::InvalidData.into());
+    }
+    let mut row = Vec::with_capacity(1 + 2 * (entry.smooth_db.len() + entry.smooth_db_b.len()));
+    row.push(u8::from(!entry.smooth_db_b.is_empty()));
+    for &v in entry.smooth_db.iter().chain(&entry.smooth_db_b) {
+      row.extend(pack(v).to_le_bytes());
+    }
+    let lease = if self.count + 1 == BLOCK_ROWS && self.grid == grid {
+      let mut block = Vec::with_capacity(self.tail.len() + row.len());
+      block.extend_from_slice(&self.tail);
+      block.extend_from_slice(&row);
+      Some(file.seal(&block, write_at)?)
+    } else {
+      None
+    };
+    Ok(Prepared { row, lease })
+  }
+
+  pub(super) fn commit(
+    &mut self,
+    time: u64,
+    grid: &[f64],
+    Prepared { row, lease }: Prepared,
+    capacity: usize,
+  ) {
     if grid != self.grid {
       *self = Self {
         grid: grid.to_vec(),
@@ -189,31 +144,9 @@ impl Series {
         ..Self::default()
       };
     }
-    let before = self.tail.len();
-    self.tail.push(u8::from(!entry.smooth_db_b.is_empty()));
-    for plane in [&entry.smooth_db, &entry.smooth_db_b] {
-      if plane.is_empty() {
-        continue;
-      }
-      assert_eq!(plane.len(), grid.len());
-      for &v in plane {
-        self.tail.extend(pack(v).to_le_bytes());
-      }
-    }
-    let lease = if self.count + 1 == BLOCK_ROWS {
-      match file.seal(&self.tail, write_at) {
-        Ok(lease) => Some(lease),
-        Err(e) => {
-          self.tail.truncate(before);
-          return Err(e);
-        }
-      }
-    } else {
-      None
-    };
     // A key may acquire a second plane later. Never underestimate its row width.
-    self.max_row_bytes = self.max_row_bytes.max(self.tail.len() - before - 1);
-    let samples = self.tail[before + 1..].as_chunks::<2>().0;
+    self.max_row_bytes = self.max_row_bytes.max(row.len() - 1);
+    let samples = row[1..].as_chunks::<2>().0;
     if self.tail_peak.len() < samples.len() {
       self.tail_peak.resize(samples.len(), i16::MIN);
     }
@@ -228,9 +161,14 @@ impl Series {
       self.tail.clear();
       self.count = 0;
     } else {
+      self.tail.extend_from_slice(&row);
       self.count += 1;
     }
     self.times.push_back(time);
+    self.trim(capacity);
+  }
+
+  pub(super) fn trim(&mut self, capacity: usize) {
     while self.times.len() > capacity {
       self.times.pop_front();
       self.skip += 1;
@@ -239,7 +177,15 @@ impl Series {
         self.skip = 0;
       }
     }
-    Ok(())
+  }
+
+  #[cfg(feature = "dev-identity")]
+  pub(super) fn oldest_recyclable(&self, bytes: usize) -> Option<u64> {
+    let i = self
+      .sealed
+      .iter()
+      .position(|block| Arc::strong_count(block) == 1 && block.lease.capacity >= bytes)?;
+    Some(self.times[(i + 1) * BLOCK_ROWS - self.skip - 1])
   }
 
   // The reader holds immutable leases for sealed blocks. Copy only the partial tail
@@ -343,37 +289,6 @@ impl Series {
       .collect();
     json!({"times":self.times,"rows":rows,"grid":self.grid,"queries":queries})
   }
-}
-
-#[test]
-fn live_history_leases_and_failed_writes() {
-  let mut blocks = Blocks::new();
-  let live = blocks.seal(&[1; 8], write_at).unwrap();
-  let frozen = live.clone();
-  let reading = frozen.clone();
-  drop(live);
-  drop(frozen);
-  let reader = blocks.file.try_clone().unwrap();
-  let next = blocks.seal(&[2; 8], write_at).unwrap();
-  assert_ne!(reading.offset, next.offset);
-  assert_eq!(read_at(&reader, &reading).unwrap(), [1; 8]);
-  let offset = reading.offset;
-  drop(reading);
-  let failed = blocks.seal(&[3; 8], |file, bytes, pos| {
-    assert_eq!(pos, offset);
-    write_at(file, &bytes[..3], pos)?;
-    Err(io::ErrorKind::WriteZero.into())
-  });
-  assert!(failed.is_err());
-  let recovered = blocks.seal(&[4; 6], write_at).unwrap();
-  assert_eq!(recovered.offset, offset);
-  assert_eq!(read_at(&reader, &recovered).unwrap(), [4; 6]);
-  assert_eq!(read_at(&reader, &next).unwrap(), [2; 8]);
-  blocks.file.set_len(next.offset + 1).unwrap();
-  assert_eq!(
-    read_at(&reader, &next).unwrap_err().kind(),
-    io::ErrorKind::UnexpectedEof
-  );
 }
 
 #[test]

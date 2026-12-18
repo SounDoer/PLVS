@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useLiveHistoryNotice } from "../hooks/useLiveHistoryNotice.js";
 import { useCaptureTransport } from "../hooks/useCaptureTransport.js";
 import { useFileSessionLedger } from "../hooks/useFileSessionLedger.js";
 import { useIntakeRouting } from "../hooks/useIntakeRouting.js";
@@ -774,9 +775,13 @@ export function MeterRuntimeProvider({ children }) {
     fileAnalysisAcceptanceRef,
   };
 
+  const historyNotice = useLiveHistoryNotice(
+    import.meta.env.VITE_PLVS_HISTORY_PROBE === "1" && isTauri()
+  );
+  const notice = display.notice ?? (sourceMode === "live" ? historyNotice : null);
   const displayState = useMemo(
     () => ({
-      notice: display.notice,
+      notice,
       mixCaptureStatus: display.mixCaptureStatus,
       raiseNotice: display.raiseNotice,
       clearNotice: display.clearNotice,
@@ -789,7 +794,7 @@ export function MeterRuntimeProvider({ children }) {
       showClock: display.showClock,
     }),
     [
-      display.notice,
+      notice,
       display.mixCaptureStatus,
       display.raiseNotice,
       display.clearNotice,

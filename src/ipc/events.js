@@ -95,3 +95,8 @@ export async function onDockInteractionElsewhere(handler) {
 export async function onDockNativeGeometryChanged(handler) {
   return listen("dock-native-geometry-changed", () => handler());
 }
+
+/** Session storage can recover independently of transport and measurement state. */
+export function onLiveHistoryStatus(handler) {
+  return listen("live-history-status", (event) => handler(event.payload));
+}

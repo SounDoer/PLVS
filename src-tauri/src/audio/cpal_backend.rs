@@ -1237,7 +1237,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   #[cfg(feature = "dev-identity")]
   let mut history = app
     .try_state::<crate::engine::history_probe::Probe>()
-    .and_then(|state| state.start(sample_rate));
+    .and_then(|state| state.start(&app, sample_rate));
   let mut pipeline = MeterPipeline::new(sample_rate, channels);
   pipeline.set_source_channel_roles(plan.roles.clone());
   pipeline.enable_async_dialogue();
