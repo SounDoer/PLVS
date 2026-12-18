@@ -597,6 +597,7 @@ export function useAudioEngine({
           if (!retrying) measurementOwner?.beginSession();
           try {
             opening = true;
+            const reportDrop = beginAudioDropStream?.(continueSession, retrying);
             nativeStart = startAudioCapture({
               deviceId: engineDeviceId,
               ...(exactDevice?.endpointKey && { endpointKey: exactDevice.endpointKey }),
@@ -611,7 +612,8 @@ export function useAudioEngine({
               ...(mixCaptureInputs ? { mixInputs: mixCaptureInputs } : {}),
               ...(mixRouting ? { mixRouting } : {}),
               continueSession,
-              onDroppedChunks: beginAudioDropStream?.(continueSession),
+              onDroppedChunks: reportDrop,
+              onSessionRestarted: reportDrop?.restart,
               onFrame: applyFrame,
             });
             meter = await nativeStart;

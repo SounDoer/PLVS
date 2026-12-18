@@ -200,17 +200,34 @@ describe("useCaptureTransport lifecycle", () => {
     expect(result.current.audioDrop.chunks).toBe(1);
   });
 
+  it("retires the previous count only when the owning stream rejects continuation", () => {
+    const { result } = setup();
+    const first = result.current.beginAudioDropStream();
+    act(() => first(7));
+    const resumed = result.current.beginAudioDropStream(true);
+    act(() => result.current.markStarted());
+    act(() => first.restart());
+    expect(result.current.audioDrop.chunks).toBe(7);
+    act(() => resumed.restart());
+    expect(result.current.audioDrop).toBeNull();
+    act(() => resumed(2));
+    expect(result.current.audioDrop.chunks).toBe(2);
+  });
+
   it("shows losses before the first recovery frame and never replays them across Clear", () => {
     const { result } = setup();
     act(() => result.current.markStarted());
     const initial = result.current.beginAudioDropStream();
     act(() => initial(10));
-    const recovered = result.current.beginAudioDropStream();
+    const failed = result.current.beginAudioDropStream(false, true);
+    act(() => failed(2));
+    expect(result.current.audioDrop.chunks).toBe(12);
+    const recovered = result.current.beginAudioDropStream(false, true);
     act(() => recovered(4));
-    expect(result.current.audioDrop.chunks).toBe(4);
+    expect(result.current.audioDrop.chunks).toBe(16);
     act(() => result.current.markStarted());
     expect(result.current.audioDrop.chunks).toBe(4);
-    const next = result.current.beginAudioDropStream();
+    const next = result.current.beginAudioDropStream(false, true);
     act(() => next(5));
     act(() => result.current.clearAudioDrop());
     act(() => result.current.markStarted());

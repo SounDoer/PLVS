@@ -237,6 +237,23 @@ describe("audio engine command seam", () => {
     expect(complete).toHaveBeenCalledOnce();
   });
 
+  it.each([true, false])(
+    "orders a rejected continuation before loss reports (resume %s)",
+    async (continueSession) => {
+      const observed = [];
+      const channel = await startAudioCapture({
+        deviceId: "default",
+        continueSession,
+        onSessionRestarted: () => observed.push("restart"),
+        onDroppedChunks: (n) => observed.push(n),
+        onFrame: () => observed.push("frame"),
+      });
+      channel.onmessage({ sessionRestarted: true });
+      channel.onmessage({ droppedChunks: 3 });
+      expect(observed).toEqual(continueSession ? ["restart", 3] : [3]);
+    }
+  );
+
   it("resets only Sample Peak Max at the live stream boundary", async () => {
     const apply = vi.fn();
     const channel = await startAudioCapture({ deviceId: "default", onFrame: vi.fn() });

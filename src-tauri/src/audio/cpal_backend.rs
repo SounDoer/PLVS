@@ -1242,12 +1242,18 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   let live_session_carry = app
     .try_state::<crate::state::AppState>()
     .map(|s| s.live_session_carry.clone());
-  if let Some(carry) = live_session_carry
+  let resumed = live_session_carry
     .as_ref()
     .and_then(|slot| slot.lock().ok().and_then(|mut carry| carry.take()))
-  {
-    if !pipeline.resume_live_session(carry, sample_rate) {
-      log::info!("Live session statistics restart: the Source format changed while stopped");
+    .is_some_and(|carry| pipeline.resume_live_session(carry, sample_rate));
+  // Confirm the actual carry before any loss or PCM can enter this stream's channel.
+  if !resumed {
+    if let Ok(subscribers) = frame_subscribers.lock() {
+      if let Some(main) = subscribers.get("main") {
+        let _ = main.send(tauri::ipc::InvokeResponseBody::Json(
+          r#"{"sessionRestarted":true}"#.into(),
+        ));
+      }
     }
   }
   let mut timing = super::performance::MeterWindow::default();

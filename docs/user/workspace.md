@@ -126,6 +126,9 @@ panels. Metric threshold colors remain attached to their readings.
 
 Live reports dropped audio even when no usable audio reaches the meters. A final count can
 arrive when capture stops. Resuming the same measurement keeps its accumulated drop count.
+If the device format changes while stopped, the new measurement starts with a fresh count.
+During automatic reconnection, the count includes losses from retry attempts until the first
+usable frame arrives. It then shows only losses from the successful connection.
 
 Use **Dismiss** on **Audio Dropped** or **Incomplete Mix Measurement** to hide that warning
 from the toolbar. If other notices remain, **Status** still shows details of the dismissed warning.

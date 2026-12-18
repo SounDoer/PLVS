@@ -123,6 +123,7 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     setAudioDrop(null);
   };
   const clearAudioDrop = () => {
+    if (dropStreamRef.current) dropStreamRef.current.pending = 0;
     if (lifecycleRef.current === "stopped" || lifecycleRef.current === "error") {
       dropStreamRef.current = null;
     }
@@ -131,17 +132,31 @@ export function useCaptureTransport({ display, getLiveIntake }) {
 
   // The stop command and the frame channel can settle in either order. Keep the
   // stopped stream eligible until Clear or the next stream takes ownership.
-  const beginAudioDropStream = (continueSession = false) => {
-    const stream = { preserveCount: continueSession };
+  const beginAudioDropStream = (continueSession = false, recovering = false) => {
+    const stream = {
+      preserveCount: continueSession || recovering,
+      recovering,
+      pending: 0,
+      since: 0,
+    };
     dropStreamRef.current = stream;
-    return (chunks) => {
+    const report = (chunks) => {
       if (dropStreamRef.current !== stream || !(chunks > 0)) return;
+      // Until the first usable recovery frame, the previous readings are still visible.
+      if (stream.recovering) {
+        if (!stream.pending) stream.since = Date.now();
+        stream.pending += chunks;
+      }
       if (!stream.preserveCount) {
         stream.preserveCount = true;
         setAudioDrop(null);
       }
       recordAudioDrop(chunks);
     };
+    report.restart = () => {
+      if (dropStreamRef.current === stream) resetDropCount();
+    };
+    return report;
   };
 
   /** @param {{ resolvedDeviceId?: string }} [options] */
@@ -150,7 +165,17 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     setStartedAt(Date.now());
     setLastError(null);
     // Recovery can lose every callback before it produces the first usable frame.
-    if (!dropStreamRef.current?.preserveCount) resetDropCount();
+    const stream = dropStreamRef.current;
+    if (stream?.recovering) {
+      stream.recovering = false;
+      if (stream.pending) {
+        setAudioDrop({
+          chunks: stream.pending,
+          since: stream.since,
+          version: ++audioDropVersionRef.current,
+        });
+      } else resetDropCount();
+    } else if (!stream?.preserveCount) resetDropCount();
     publishLifecycle("running");
     deviceTransitionRef.current = null;
     setDeviceTransition(null);
