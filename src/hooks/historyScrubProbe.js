@@ -3,6 +3,9 @@
 import { historyProbe } from "../ipc/commands.js";
 
 export function scheduleHistoryScrub(id, onHold, onBaseline) {
+  const edge = id === 2;
+  const label = edge ? "scrub edge" : "scrub";
+  const left = edge ? 482 : 760;
   let cancelled = false;
   let frame = 0;
   let baseline = false;
@@ -11,7 +14,7 @@ export function scheduleHistoryScrub(id, onHold, onBaseline) {
   const timer = setTimeout(async () => {
     try {
       // This command is available only in the explicitly enabled dev instance.
-      await historyProbe(id, { report: "scrub begin" });
+      await historyProbe(id, { report: label + " begin" });
       if (cancelled) return;
       const canvas = document.elementFromPoint(780, 230);
       if (!(canvas instanceof HTMLCanvasElement)) throw new Error("missing chart");
@@ -32,17 +35,22 @@ export function scheduleHistoryScrub(id, onHold, onBaseline) {
             cancelable: true,
           })
         );
-      for (const mode of ["baseline", "file", "file", "baseline"]) {
+      for (const mode of edge
+        ? ["baseline", "file", "reverse"]
+        : ["baseline", "file", "file", "baseline"]) {
         if (cancelled) return;
         baseline = mode === "baseline";
         onBaseline(baseline);
         const intervals = [];
+        const turns = mode === "reverse" ? 15 : 3;
+        let gap = 0,
+          longest = 0;
         const counts = { empty: 0, previous: 0, ready: 0 };
-        await historyProbe(id, { report: "scrub start " + mode });
+        await historyProbe(id, { report: label + " start " + mode });
         if (cancelled) return;
         const started = performance.now();
         let previous = started;
-        fire("pointerdown", 760);
+        fire("pointerdown", left);
         for (let i = 1; i <= 180; i++) {
           await new Promise((done) => {
             frame = requestAnimationFrame(done);
@@ -50,29 +58,39 @@ export function scheduleHistoryScrub(id, onHold, onBaseline) {
           if (cancelled) return;
           const now = performance.now();
           intervals.push(now - previous);
-          if (import.meta.env.VITE_PLVS_HISTORY_NATIVE_ONLY === "1" && !baseline) counts[status]++;
+          if (import.meta.env.VITE_PLVS_HISTORY_NATIVE_ONLY === "1" && !baseline) {
+            counts[status]++;
+            gap = status === "ready" ? 0 : gap + 1;
+            longest = Math.max(longest, gap);
+          }
           previous = now;
-          fire("pointermove", 760 + 42 * (0.5 - 0.5 * Math.cos((i / 180) * 3 * Math.PI)));
+          fire(
+            "pointermove",
+            left + (802 - left) * (0.5 - 0.5 * Math.cos((i / 180) * turns * Math.PI))
+          );
         }
         fire("pointerup", 802);
         const elapsed = performance.now() - started;
         if (import.meta.env.VITE_PLVS_HISTORY_NATIVE_ONLY === "1" && !baseline) {
           await historyProbe(id, {
             report: [
-              "scrub pending",
-              hold ? "hold" : "clear",
+              label + " pending",
+              edge ? mode : hold ? "hold" : "clear",
               counts.empty,
               counts.previous,
               counts.ready,
+              ...(edge ? [longest] : []),
             ].join(" "),
           });
-          hold = true;
-          onHold();
+          if (!edge) {
+            hold = true;
+            onHold();
+          }
         }
         intervals.sort((a, b) => a - b);
         await historyProbe(id, {
           report: [
-            "scrub end",
+            label + " end",
             mode,
             elapsed,
             intervals[89],
@@ -85,11 +103,12 @@ export function scheduleHistoryScrub(id, onHold, onBaseline) {
       }
       baseline = false;
       onBaseline(false);
-      await historyProbe(id, { report: "scrub complete" });
+      if (edge && status !== "ready") throw new Error("final target did not settle");
+      await historyProbe(id, { report: label + " complete" });
     } catch (error) {
       baseline = false;
       onBaseline(false);
-      void historyProbe(id, { report: "scrub failed " + String(error) }).catch(() => {});
+      void historyProbe(id, { report: label + " failed " + String(error) }).catch(() => {});
     }
   }, 2300);
   return {

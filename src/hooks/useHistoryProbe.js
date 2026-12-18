@@ -4,8 +4,9 @@ import { historyProbe } from "../ipc/commands.js";
 import { encodeCentiDb, decodeCentiDb } from "../lib/packedHistoryCodecs.js";
 import { atOrBeforeTimestampIndex } from "../lib/snapshotResolve.js";
 
-const nativeOnly = import.meta.env.VITE_PLVS_HISTORY_NATIVE_ONLY === "1";
 import { prepareHistoryPage, selectHistoryPage } from "./historyProbePage.js";
+
+const nativeOnly = import.meta.env.VITE_PLVS_HISTORY_NATIVE_ONLY === "1";
 const windowed = nativeOnly && import.meta.env.VITE_PLVS_HISTORY_PAGE === "1";
 let nextToken = 0;
 function matches(values, a, b) {
@@ -80,11 +81,58 @@ function compareReply(id, source, time, through, result, elapsed) {
   };
 }
 
+// A frozen view owns one read at a time. A new position replaces demand,
+// not the in-flight read. Returning to the loaded page clears demand.
+function createReader(id, source, setPage, setSingle) {
+  let wanted = null;
+  let reading = false;
+  return async (position) => {
+    wanted = position;
+    if (reading) return;
+    reading = true;
+    try {
+      while (wanted) {
+        const target = wanted;
+        const start = performance.now();
+        const result = await historyProbe(id, { ...target, page: windowed }).catch((error) => {
+          if (wanted !== target) return null;
+          throw error;
+        });
+        if (!result) continue;
+        if (!wanted) break;
+        const elapsed = performance.now() - start;
+        if (windowed) {
+          const pages = prepareHistoryPage(result.pages);
+          const count = pages.reduce((sum, p) => sum + p.times.length, 0);
+          void historyProbe(id, {
+            report: ["scrub page", id, target.time, count, result.readUs, elapsed.toFixed(2)].join(
+              " "
+            ),
+          }).catch(() => {});
+          if (!selectHistoryPage(pages, wanted.time, wanted.through)) {
+            if (wanted === target) throw new Error("History page missed its target");
+            continue;
+          }
+          setPage({ source, id, pages, sequence: result.sequence });
+        } else {
+          if (wanted !== target) continue;
+          setSingle(compareReply(id, source, target.time, target.through, result, elapsed));
+        }
+        break;
+      }
+    } catch {
+      if (wanted) void historyProbe(id, { report: "error" }).catch(() => {});
+    } finally {
+      reading = false;
+    }
+  };
+}
+
 // In the native-only control the JS rows are an independent comparison
 // oracle. Only the band grid is shared with the displayed result.
 export function useHistoryProbe(source, time, through, resolve) {
   const [hold, setHold] = useState(false);
-  const token = useRef(0);
+  const request = useRef(null);
   const scrub = useRef(null);
   const [single, setSingle] = useState(null);
   const [page, setPage] = useState(null);
@@ -109,10 +157,15 @@ export function useHistoryProbe(source, time, through, resolve) {
   useLayoutEffect(() => {
     if (!source) return;
     const id = ++nextToken;
-    token.current = id;
-    if (import.meta.env.VITE_PLVS_HISTORY_SCRUB === "1" && id === 1)
+    request.current = createReader(id, source, setPage, setSingle);
+    if (
+      import.meta.env.VITE_PLVS_HISTORY_SCRUB === "1" &&
+      (id === 1 || (id === 2 && import.meta.env.VITE_PLVS_HISTORY_EDGE === "1"))
+    )
       scrub.current = scheduleHistoryScrub(id, () => setHold(true), setBaseline);
     return () => {
+      request.current(null);
+      request.current = null;
       scrub.current?.cancel();
       scrub.current = null;
       setPage(null);
@@ -123,37 +176,8 @@ export function useHistoryProbe(source, time, through, resolve) {
     };
   }, [source]);
   useLayoutEffect(() => {
-    if (
-      hit ||
-      baseline ||
-      scrub.current?.baseline() ||
-      !source ||
-      !Number.isSafeInteger(time) ||
-      time < 0
-    )
-      return;
-    const id = token.current;
-    let cancelled = false;
-    const start = performance.now();
-    historyProbe(id, { time, through, page: windowed })
-      .then((result) => {
-        if (cancelled) return;
-        const elapsed = performance.now() - start;
-        if (windowed) {
-          const pages = prepareHistoryPage(result.pages);
-          const count = pages.reduce((sum, p) => sum + p.times.length, 0);
-          void historyProbe(id, {
-            report: ["scrub page", id, time, count, result.readUs, elapsed.toFixed(2)].join(" "),
-          }).catch(() => {});
-          setPage({ source, id, pages, sequence: result.sequence });
-        } else setSingle(compareReply(id, source, time, through, result, elapsed));
-      })
-      .catch(() => {
-        if (!cancelled) void historyProbe(id, { report: "error" }).catch(() => {});
-      });
-    return () => {
-      cancelled = true;
-    };
+    const wanted = !hit && !baseline && source && Number.isSafeInteger(time) && time >= 0;
+    request.current?.(wanted ? { time, through } : null);
   }, [source, time, through, hit, baseline]);
   useLayoutEffect(() => {
     if (!reply) return;
