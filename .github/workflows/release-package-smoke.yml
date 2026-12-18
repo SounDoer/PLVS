@@ -91,6 +91,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
 
       # The candidate is about 40 MB; allow slow runner connections time to finish.
       # Below the ignored artifacts/ directory, so the checkout stays clean for the evidence SHA.

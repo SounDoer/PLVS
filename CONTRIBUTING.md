@@ -6,6 +6,7 @@ Thanks for your interest in PLVS. This covers local development and CI conventio
 
 - **Node.js**: `.nvmrc` is the single version source, and CI's `setup-node` reads it too; `engines` in `package.json` only declares the lower bound.
 - **Rust**: stable (matching `rust-version` in `src-tauri/Cargo.toml`)
+- **npm** is pinned by `packageManager` in `package.json`. Run `npm install -g npm@12.2.3` and verify with `npm --version`. CI installs this version in the runner's temporary directory. Only the reviewed macOS `fsevents` version can build its native module. The root `prepare` script installs Git hooks, so the dependency's duplicate installer stays disabled.
 - **FFmpeg sidecar**: `npm run ffmpeg:fetch`. `src-tauri/binaries/` is not committed (sidecars ship as Release assets), so every fresh clone and worktree starts empty. `npm ci` automatically restores checksum-verified sidecars in linked worktrees, and supported npm Rust/desktop commands self-prepare before Cargo; use `npm run worktree:doctor` to diagnose the common environment. The build process is in [`docs/ffmpeg-sidecar-build.md`](docs/ffmpeg-sidecar-build.md).
 
 ## Common commands

@@ -39,6 +39,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Set up npm
+        shell: bash
+        run: bash scripts/setup-ci-npm.sh
       - name: Resolve and verify publication inputs
         id: plan
         env:

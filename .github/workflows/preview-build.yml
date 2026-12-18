@@ -84,6 +84,9 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: package-lock.json
+      - name: Set up npm
+        shell: bash
+        run: if [[ -f scripts/setup-ci-npm.sh ]]; then bash scripts/setup-ci-npm.sh; fi
 
       - name: Rust toolchain
         run: rustup toolchain install --no-self-update
@@ -131,6 +134,9 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: package-lock.json
+      - name: Set up npm
+        shell: bash
+        run: if [[ -f scripts/setup-ci-npm.sh ]]; then bash scripts/setup-ci-npm.sh; fi
 
       - name: Rust toolchain
         run: rustup toolchain install --no-self-update
@@ -214,6 +220,9 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: package-lock.json
+      - name: Set up npm
+        shell: bash
+        run: if [[ -f scripts/setup-ci-npm.sh ]]; then bash scripts/setup-ci-npm.sh; fi
 
       - name: Rust toolchain
         run: rustup toolchain install --no-self-update
@@ -279,6 +288,9 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: package-lock.json
+      - name: Set up npm
+        shell: bash
+        run: if [[ -f scripts/setup-ci-npm.sh ]]; then bash scripts/setup-ci-npm.sh; fi
       - name: Rust toolchain
         run: rustup toolchain install --no-self-update
       - name: Install build and clean-system test dependencies

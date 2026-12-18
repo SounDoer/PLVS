@@ -46,6 +46,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Set up npm
+        shell: bash
+        run: bash scripts/setup-ci-npm.sh
       - run: rustup toolchain install --no-self-update
       - run: npm ci
       - name: Build non-publishing Windows package candidate
@@ -85,6 +88,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Set up npm
+        shell: bash
+        run: bash scripts/setup-ci-npm.sh
       - run: rustup toolchain install --no-self-update
       - run: npm ci
       - name: Build unsigned non-publishing macOS package candidate
@@ -122,6 +128,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Set up npm
+        shell: bash
+        run: bash scripts/setup-ci-npm.sh
       - run: rustup toolchain install --no-self-update
       - name: Install package build and clean-system dependencies
         timeout-minutes: 10

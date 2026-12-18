@@ -27,6 +27,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Set up npm
+        shell: bash
+        run: bash scripts/setup-ci-npm.sh
       - name: Read the verified marker from the triggering deployment
         if: github.event_name == 'workflow_run'
         uses: actions/download-artifact@v8
