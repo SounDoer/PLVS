@@ -122,8 +122,7 @@ fn merge_peak(peak: &mut Vec<i16>, values: &[i16]) {
 pub(super) struct Series {
   grid: Vec<f64>,
   pub(super) times: VecDeque<u64>,
-  #[cfg(test)]
-  pub(super) unneeded: Option<u64>,
+  unneeded: Option<u64>,
   sealed: VecDeque<Arc<Sealed>>,
   tail_peak: Vec<i16>,
   skip: usize,
@@ -140,6 +139,20 @@ fn pack(x: f32) -> i16 {
 }
 
 impl Series {
+  // Called on visual ticks, even if this series had no row. Idle capture
+  // does not advance the grace period. Frozen cuts keep their own leases.
+  pub(super) fn keep(&mut self, time: u64, retained: bool, grace: u64, window: u64) -> bool {
+    if retained {
+      self.unneeded = None;
+    } else if time.saturating_sub(*self.unneeded.get_or_insert(time)) >= grace {
+      return false;
+    }
+    self
+      .times
+      .back()
+      .is_some_and(|&last| time.saturating_sub(last) <= window)
+  }
+
   #[cfg(feature = "dev-identity")]
   pub(super) fn bands(&self) -> usize {
     self.grid.len()
@@ -159,7 +172,6 @@ impl Series {
     if grid != self.grid {
       *self = Self {
         grid: grid.to_vec(),
-        #[cfg(test)]
         unneeded: self.unneeded,
         ..Self::default()
       };
@@ -426,4 +438,20 @@ fn peak_ignores_expired_and_future_rows() {
   assert_eq!(live.peak_through(&file.file, 2).unwrap(), [-4000]);
   assert_eq!(live.peak_through(&file.file, 98).unwrap(), [-600]);
   assert_eq!(live.peak_through(&file.file, 99).unwrap(), [-200]);
+}
+
+#[test]
+fn live_history_retention_uses_measurement_time_and_cancels_pending_eviction() {
+  let mut series = Series::default();
+  series.times.push_back(100);
+  let frozen = series.clone();
+  assert!(series.keep(200, false, 3000, 60_000));
+  assert!(series.keep(3199, false, 3000, 60_000));
+  assert!(series.keep(3200, true, 3000, 60_000));
+  assert!(series.keep(4000, false, 3000, 60_000));
+  assert!(!series.keep(7000, false, 3000, 60_000));
+  assert_eq!(frozen.unneeded, None);
+  assert_eq!(frozen.times[0], 100);
+  assert!(series.keep(60_100, true, 3000, 60_000));
+  assert!(!series.keep(60_101, true, 3000, 60_000));
 }

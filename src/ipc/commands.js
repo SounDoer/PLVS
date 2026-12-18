@@ -516,6 +516,10 @@ export function readFeedbackDiagnostics(frontend = null) {
 }
 
 // Opt-in dual-read validation in an isolated dev build.
+export function setHistoryProbeRetention(keys, graceMs, windowMs) {
+  return invoke("history_probe_retention", { keys: [...keys], graceMs, windowMs });
+}
+
 export function historyProbe(
   token,
   { time = null, through = null, page = false, report = null } = {}

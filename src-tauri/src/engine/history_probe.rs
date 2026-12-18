@@ -6,7 +6,7 @@ use super::{
 };
 use crate::ipc::types::{SpectrumVisualEntry, VisualHistEntry};
 use std::{
-  collections::HashMap,
+  collections::{HashMap, HashSet},
   fs::File,
   sync::{Arc, Mutex},
   time::Instant,
@@ -28,13 +28,40 @@ struct Views {
 }
 
 #[derive(Default)]
-pub(crate) struct Probe(Mutex<Arc<Mutex<Views>>>);
+pub(crate) struct Probe {
+  views: Mutex<Arc<Mutex<Views>>>,
+  retention: Arc<Mutex<Option<Retention>>>,
+}
+
+struct Retention {
+  keys: HashSet<String>,
+  grace_ms: u64,
+  window_ms: u64,
+}
+
+// Retention belongs to the union of open panels, even if the current
+// channel layout or Dock suppresses computation of some keys.
+#[tauri::command]
+pub(crate) fn history_probe_retention(
+  probe: tauri::State<'_, Probe>,
+  keys: HashSet<String>,
+  grace_ms: u64,
+  window_ms: u64,
+) -> Result<(), String> {
+  *probe.retention.lock().map_err(|_| "history unavailable")? = Some(Retention {
+    keys,
+    grace_ms,
+    window_ms,
+  });
+  Ok(())
+}
 
 struct Writer {
   file: Blocks,
   reader: Arc<File>,
   grid: Vec<f64>,
   index: Index,
+  retention: Arc<Mutex<Option<Retention>>>,
   views: Arc<Mutex<Views>>,
   lost: u64,
   count: u64,
@@ -47,12 +74,13 @@ impl Probe {
     let file = tempfile::tempfile().ok()?;
     let reader = Arc::new(file.try_clone().ok()?);
     let views = Arc::new(Mutex::new(Views::default()));
-    *self.0.lock().ok()? = views.clone();
+    *self.views.lock().ok()? = views.clone();
     let writer = Writer {
       file: Blocks::from_file(file),
       reader,
       grid: crate::dsp::spectrum_band_centers(sample_rate as f64),
       index: Index::new(),
+      retention: self.retention.clone(),
       views,
       lost: 0,
       count: 0,
@@ -106,6 +134,21 @@ impl Sink<(u64, Rows)> for Writer {
         .is_err()
       {
         return false;
+      }
+    }
+    {
+      let Ok(policy) = self.retention.lock() else {
+        return false;
+      };
+      if let Some(policy) = policy.as_ref() {
+        self.index.retain(|key, series| {
+          series.keep(
+            time,
+            policy.keys.contains(key),
+            policy.grace_ms,
+            policy.window_ms,
+          )
+        });
       }
     }
     self.count += 1;
@@ -164,7 +207,7 @@ pub(crate) async fn history_probe(
     }
     return Ok(serde_json::Value::Null);
   }
-  let views = probe.0.lock().map_err(|_| "probe unavailable")?.clone();
+  let views = probe.views.lock().map_err(|_| "probe unavailable")?.clone();
   let cut = {
     let mut state = views.lock().map_err(|_| "history unavailable")?;
     if time.is_none() {

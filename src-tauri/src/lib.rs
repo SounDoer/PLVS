@@ -311,6 +311,8 @@ pub fn run() {
       ipc::commands::set_dialogue_vad_engine,
       #[cfg(feature = "dev-identity")]
       engine::history_probe::history_probe,
+      #[cfg(feature = "dev-identity")]
+      engine::history_probe::history_probe_retention,
       ipc::commands::ack_frames,
       ipc::commands::get_ui_frame_diagnostics,
       ipc::commands::audio_stop,

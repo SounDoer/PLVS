@@ -8,6 +8,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { setHistoryProbeRetention } from "../ipc/commands.js";
+import { EVICTION_GRACE_MS } from "../lib/FrameIntake.js";
 import { useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
 import { useSharedTimeViewport } from "../workspace/useSharedTimeViewport.js";
 import { useAppSettings } from "../settings/SettingsContext.jsx";
@@ -299,7 +301,15 @@ export function AnalysisSessionProvider({ children }) {
   // A File attempt owns the complete histories of its accepted requests; applying current Live
   // settings here would silently truncate a long file or discard the very data being restored.
   useEffect(() => {
-    liveIntakeRef.current?.setRetainedVisualKeys(retainedAnalysisKeys, historyRetentionSec * 1000);
+    const windowMs = historyRetentionSec * 1000;
+    liveIntakeRef.current?.setRetainedVisualKeys(retainedAnalysisKeys, windowMs);
+    if (import.meta.env.VITE_PLVS_HISTORY_PROBE === "1") {
+      void setHistoryProbeRetention(
+        retainedAnalysisKeys.spectrum,
+        EVICTION_GRACE_MS,
+        windowMs
+      ).catch((error) => console.error("History probe retention update failed", error));
+    }
   }, [liveIntakeRef, retainedAnalysisKeys, historyRetentionSec]);
   const { channelRoles } = channelLabelRuntime;
   const { channelRolesRef, dialogueGatingRef, dialogueVadEngineRef, applyMeasurementRules } =

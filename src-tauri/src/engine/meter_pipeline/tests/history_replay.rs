@@ -56,14 +56,9 @@ impl Session {
       let series = self.keys.entry(key.clone()).or_default();
       series.append(file, time, &tick.grid, entry)?;
     }
-    self.keys.retain(|key, series| {
-      if tick.retained.contains(key) {
-        series.unneeded = None;
-      } else if time - *series.unneeded.get_or_insert(time) >= 3000 {
-        return false;
-      }
-      time - series.times[series.times.len() - 1] <= WINDOW
-    });
+    self
+      .keys
+      .retain(|key, series| series.keep(time, tick.retained.contains(key), 3000, WINDOW));
     Ok(())
   }
 
