@@ -11,6 +11,8 @@ export function scheduleHistoryScrub(id, onHold, onBaseline) {
   let baseline = false;
   let hold = false;
   let status = "empty";
+  let pendingSince = null;
+  let waits = [];
   const timer = setTimeout(async () => {
     try {
       // This command is available only in the explicitly enabled dev instance.
@@ -35,13 +37,20 @@ export function scheduleHistoryScrub(id, onHold, onBaseline) {
             cancelable: true,
           })
         );
-      for (const mode of edge
-        ? ["baseline", "file", "reverse"]
-        : ["baseline", "file", "file", "baseline"]) {
+      const paired = ["1", "control"].includes(import.meta.env.VITE_PLVS_HISTORY_SINGLE);
+      for (const mode of paired
+        ? edge
+          ? ["file", "reverse"]
+          : ["file", "file"]
+        : edge
+          ? ["baseline", "file", "reverse"]
+          : ["baseline", "file", "file", "baseline"]) {
         if (cancelled) return;
         baseline = mode === "baseline";
         onBaseline(baseline);
         const intervals = [];
+        waits = [];
+        pendingSince = null;
         const turns = mode === "reverse" ? 15 : 3;
         let gap = 0,
           longest = 0;
@@ -100,6 +109,14 @@ export function scheduleHistoryScrub(id, onHold, onBaseline) {
           ].join(" "),
         });
         await new Promise((done) => setTimeout(done, 300));
+        if (edge && !baseline) {
+          if (status !== "ready") throw new Error("unsettled sweep");
+          waits.sort((a, b) => a - b);
+          const p95 = waits[Math.ceil(waits.length * 0.95) - 1] ?? 0;
+          await historyProbe(id, {
+            report: [label, "waits", mode, waits.length, p95, waits.at(-1) ?? 0].join(" "),
+          });
+        }
       }
       baseline = false;
       onBaseline(false);
@@ -114,6 +131,11 @@ export function scheduleHistoryScrub(id, onHold, onBaseline) {
   return {
     baseline: () => baseline,
     committed: (next) => {
+      if (next !== "ready" && pendingSince === null) pendingSince = performance.now();
+      if (next === "ready" && pendingSince !== null) {
+        waits.push(performance.now() - pendingSince);
+        pendingSince = null;
+      }
       status = next;
     },
     cancel: () => {

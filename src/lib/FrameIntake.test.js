@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FrameIntake, buildSpectrumDataSnapshot, EVICTION_GRACE_MS } from "./FrameIntake.js";
 import { VISUAL_HISTORY_CHUNK_ROWS } from "./historyChunkConfig.js";
 import { LoudnessHistorySlab } from "./LoudnessHistorySlab.js";
@@ -1672,4 +1672,36 @@ it("expires playback rows with scalar history without changing a frozen prefix",
   expect(now.length).toBe(2);
   expect(now.timestampAt(0)).toBe(200);
   expect(frozen.rowAt(0).peakDb).toEqual([-1]);
+});
+
+it("limits only live dual-plane history in the single-owner desktop fixture", () => {
+  for (const name of ["SINGLE", "PROBE", "NATIVE_ONLY"])
+    vi.stubEnv("VITE_PLVS_HISTORY_" + name, "1");
+  try {
+    for (const live of [true, false]) {
+      const intake = new FrameIntake({ live });
+      for (let i = 0; i < 50; i++) {
+        const combined = { bandCentersHz: [100], smoothDb: [-i] };
+        intake.pushVisualHistRow(
+          {
+            timestampMs: 1000 + i * 40,
+            waveformMin: [0],
+            waveformMax: [0],
+            spectrumByKey: { combined, dual: { ...combined, smoothDbB: [-i - 1] } },
+          },
+          100
+        );
+      }
+      const { combined, dual } = intake.snapshotVisualSpectrumByKey();
+      expect(dual.hasSecondary).toBe(true);
+      expect(dual.length).toBe(live ? 1 : 50);
+      expect(dual.rowAt(dual.length - 1).dbListB[0]).toBe(-50);
+      expect(combined.length).toBe(50);
+      expect(combined.hasSecondary).toBe(false);
+      combined.release();
+      dual.release();
+    }
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

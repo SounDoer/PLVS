@@ -36,6 +36,8 @@ function compareReply(id, source, time, through, result, elapsed) {
         peak: sample.peak.length ? decode(sample.peak, sample.bands) : null,
       });
     }
+    // No JS reference exists for the dual-plane series in this control.
+    if (import.meta.env.VITE_PLVS_HISTORY_SINGLE === "1" && entries.hasSecondary) continue;
     const i = atOrBeforeTimestampIndex(entries, time);
     if (i < 0 || entries.timestampAt(i) !== time) continue;
     expected++;

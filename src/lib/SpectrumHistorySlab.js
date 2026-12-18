@@ -486,6 +486,10 @@ export class SpectrumHistorySlab extends ChunkedHistorySlab {
 }
 
 export class FrozenSpectrumHistory extends FrozenChunkedHistory {
+  get hasSecondary() {
+    return this._hasSecondary;
+  }
+
   // Device Link needs the same band grid to rebuild a frozen plot after reconnect.
   get bands() {
     return this._bands;
