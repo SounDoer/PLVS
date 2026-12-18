@@ -124,8 +124,10 @@ An unknown Live channel layout means loudness uses channels 1–2 only until you
 This condition and **Audio Dropped** appear in the shared status list rather than inside individual
 panels. Metric threshold colors remain attached to their readings.
 
-Use **Dismiss** on **Audio Dropped** or **Incomplete Mix Measurement** to quiet the toolbar
-warning and keep the details in **Status**. Readings, history, and any recorded drops are retained.
+Use **Dismiss** on **Audio Dropped** or **Incomplete Mix Measurement** to hide that warning
+from the toolbar. If other notices remain, **Status** still shows details of the dismissed warning.
+Dismissing the last notice closes **Status** and removes it from the toolbar. PLVS retains readings,
+history, and recorded drops.
 Another drop or Mix outage brings the relevant warning back. **Clear Measurement** in **Audio
 Dropped** does the same thing as the toolbar's **Clear** and starts a fresh measurement.
 

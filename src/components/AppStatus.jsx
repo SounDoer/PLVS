@@ -160,34 +160,28 @@ export function AppStatusList({
 
 /** @param {{ items: import("../lib/appStatus.js").AppStatusItem[], onClick?: (event: any) => void, [key: string]: any }} props */
 export function AppStatusSummary({ items, onClick, ...props }) {
-  if (!items.length) return null;
   const active = activeStatusItems(items);
   const first = active[0];
+  if (!first) return null;
   // No hover tip: a click opens the status details, which hold every notice in full.
   return (
     <LinkButton
       type="button"
-      aria-label={
-        first
-          ? `status: ${first.text}${active.length > 1 ? `, ${active.length} notices` : ""}`
-          : "status"
-      }
+      aria-label={`status: ${first.text}${active.length > 1 ? `, ${active.length} notices` : ""}`}
       onClick={onClick}
       className={cn(
         "flex min-w-0 max-w-[min(32rem,38vw)] items-center gap-2 text-[length:var(--ui-fs-status)] font-medium hover:underline",
         // Hover and open keep the status colour; the underline is the hover feedback.
-        !first
-          ? "text-muted-foreground"
-          : first.kind === "error"
-            ? "text-[color:var(--ui-feedback-danger)] hover:text-[color:var(--ui-feedback-danger)]"
-            : first.kind === "warning"
-              ? "text-[color:var(--ui-feedback-warning)] hover:text-[color:var(--ui-feedback-warning)]"
-              : "text-primary hover:text-primary"
+        first.kind === "error"
+          ? "text-[color:var(--ui-feedback-danger)] hover:text-[color:var(--ui-feedback-danger)]"
+          : first.kind === "warning"
+            ? "text-[color:var(--ui-feedback-warning)] hover:text-[color:var(--ui-feedback-warning)]"
+            : "text-primary hover:text-primary"
       )}
       {...props}
     >
-      {first ? <StatusIcon item={first} /> : null}
-      <span className="truncate">{first?.text ?? "Status"}</span>
+      <StatusIcon item={first} />
+      <span className="truncate">{first.text}</span>
       {active.length > 1 ? <span className="shrink-0">· {active.length}</span> : null}
     </LinkButton>
   );

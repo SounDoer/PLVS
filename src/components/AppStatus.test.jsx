@@ -86,7 +86,7 @@ describe("status details", () => {
     expect(onHelp).toHaveBeenCalledWith("channel-layout-unknown");
   });
 
-  it("keeps audio-drop details open after Dismiss and offers a separate measurement reset", () => {
+  it("closes Status after the last dismissal without clearing the measurement", () => {
     const audioDrop = { chunks: 5, since: 0, version: 1 };
     const onDismiss = vi.fn();
     const onClear = vi.fn();
@@ -108,7 +108,36 @@ describe("status details", () => {
         onClear={onClear}
       />
     );
-    expect(screen.getByRole("button", { name: "status" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^status/i })).toBeNull();
+    expect(screen.queryByRole("region", { name: "status details" })).toBeNull();
+    expect(onClear).not.toHaveBeenCalled();
+
+    rerender(
+      <AppStatusPopover
+        items={buildAppStatusItems({
+          audioDrop: { ...audioDrop, version: 2 },
+          dismissed: { "audio-drop": "1" },
+        })}
+      />
+    );
+    expect(screen.getByRole("button", { name: "status: Audio Dropped" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "status details" })).toBeNull();
+  });
+
+  it("shows the remaining warning and keeps Clear Measurement available in its list", () => {
+    const onClear = vi.fn();
+    render(
+      <AppStatusPopover
+        items={buildAppStatusItems({
+          audioDrop: { chunks: 5, since: 0, version: 1 },
+          dismissed: { "audio-drop": "1" },
+          layoutUnknown: true,
+        })}
+        onClear={onClear}
+        onDismiss={vi.fn()}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "status: Channel Layout Unknown" }));
     const details = within(screen.getByRole("region", { name: "status details" }));
     expect(details.getByText("Dismissed")).toBeTruthy();
     expect(details.queryByRole("button", { name: "Dismiss" })).toBeNull();

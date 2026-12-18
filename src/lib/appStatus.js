@@ -152,7 +152,7 @@ export function buildAppStatusItems({
       action: update.action ?? "update",
     });
   const priority = { error: 0, warning: 1, guard: 2, info: 3, update: 4 };
-  return items
+  const statuses = items
     .sort(
       (a, b) =>
         Number(b.requiresAttention === true) - Number(a.requiresAttention === true) ||
@@ -163,4 +163,6 @@ export function buildAppStatusItems({
         ? { ...item, dismissed: true }
         : item
     );
+  // Keep dismissed details available while another notice still needs the toolbar.
+  return statuses.some((item) => !item.dismissed) ? statuses : [];
 }

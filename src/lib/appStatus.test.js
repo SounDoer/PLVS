@@ -60,7 +60,7 @@ describe("current app status", () => {
   it("only dismisses the acknowledged incomplete Mix episode", () => {
     const mixCapture = { unavailable: [], total: 2, incomplete: true, episode: 3 };
     const dismissed = { "mix-capture": "3" };
-    expect(buildAppStatusItems({ mixCapture, dismissed })[0].dismissed).toBe(true);
+    expect(buildAppStatusItems({ mixCapture, dismissed })).toEqual([]);
     expect(
       buildAppStatusItems({ mixCapture: { ...mixCapture, unavailable: ["Player"] }, dismissed })[0]
         .dismissKey
