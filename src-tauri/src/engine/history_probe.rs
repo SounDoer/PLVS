@@ -1,7 +1,7 @@
 //! Opt-in desktop comparison. Keep the ordinary JS intake as an independent oracle.
 //! One short capture epoch, with only the Spectrum family mirrored to a private file.
 use super::{
-  history_blocks::{Blocks, Series},
+  history_blocks::{Blocks, Series, CAP},
   history_handoff::{self, Cursor, Producer, Sink},
 };
 use crate::ipc::types::{SpectrumVisualEntry, VisualHistEntry};
@@ -63,6 +63,7 @@ struct Writer {
   index: Index,
   retention: Arc<Mutex<Option<Retention>>>,
   views: Arc<Mutex<Views>>,
+  capacity: usize,
   lost: u64,
   count: u64,
 }
@@ -82,6 +83,11 @@ impl Probe {
       index: Index::new(),
       retention: self.retention.clone(),
       views,
+      capacity: std::env::var("PLVS_HISTORY_ROWS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .filter(|n| *n > 0)
+        .unwrap_or(CAP),
       lost: 0,
       count: 0,
     };
@@ -130,7 +136,7 @@ impl Sink<(u64, Rows)> for Writer {
         .index
         .entry(key)
         .or_default()
-        .append(&mut self.file, time, &self.grid, &row)
+        .append_bounded(&mut self.file, time, &self.grid, &row, self.capacity)
         .is_err()
       {
         return false;
@@ -249,9 +255,9 @@ fn encode_page(cut: &Cut, stamp: u64, viewport: Option<[f64; 2]>) -> Result<Vec<
   let mut pages = vec![];
   use crate::ipc::wire::{FrameWire, WireSection, FRAME_WIRE_VERSION};
   let mut data = vec![];
-  let width: usize = cut.keys.values().map(|s| s.bands() * 4).sum();
+  let width: usize = cut.keys.values().map(|s| s.max_row_bytes).sum();
   // Experimental per-view payload budget, independent of retention duration.
-  let limit = (8 * 1024 * 1024 / width.max(1)).clamp(128, 2048);
+  let limit = (8 * 1024 * 1024 / width.max(1)).clamp(1, 2048);
   for (key, series) in &cut.keys {
     let times = &series.times;
     let (start, end) = page_bounds(times, stamp, viewport, limit);
@@ -290,7 +296,7 @@ fn page_bounds(
   limit: usize,
 ) -> (usize, usize) {
   let center = times.partition_point(|t| *t < stamp);
-  let mut count = 128;
+  let mut count = 128.min(limit);
   if let Some([left, right]) = viewport.filter(|[a, b]| *a <= stamp as f64 && stamp as f64 <= *b) {
     // Include adjacent ticks so nearest-row and prefix selection agree at both edges.
     let start = times
@@ -309,6 +315,59 @@ fn page_bounds(
 #[cfg(test)]
 mod tests {
   use super::*;
+  #[test]
+  fn packed_minute_uses_observed_plane_counts_and_retains_prefix_after_rollover() {
+    let mut file = Blocks::new();
+    let grid = vec![100.; 911];
+    let mut keys = Index::new();
+    let mut entry = SpectrumVisualEntry {
+      smooth_db: vec![-20.; 911],
+      smooth_db_b: vec![],
+    };
+    for i in 0..3200u64 {
+      entry.smooth_db.fill(if i == 0 {
+        -1.
+      } else if i == 1000 {
+        -5.
+      } else {
+        -20.
+      });
+      entry.smooth_db_b.clear();
+      keys
+        .entry("combined".into())
+        .or_default()
+        .append_bounded(&mut file, i * 40, &grid, &entry, 3000)
+        .unwrap();
+      entry.smooth_db_b.resize(911, -30.);
+      keys
+        .entry("ms".into())
+        .or_default()
+        .append_bounded(&mut file, i * 40, &grid, &entry, 3000)
+        .unwrap();
+    }
+    let cut = Cut {
+      file: Arc::new(file.file.try_clone().unwrap()),
+      keys,
+      sequence: 3200,
+    };
+    assert_eq!(cut.keys["ms"].times.len(), 3000);
+    let bytes = encode_page(&cut, 126000, Some([67960., 127960.])).unwrap();
+    let len = u32::from_le_bytes(bytes[..4].try_into().unwrap()) as usize;
+    let meta: serde_json::Value = serde_json::from_slice(&bytes[4..4 + len]).unwrap();
+    let mut offset = (len + 4).next_multiple_of(8);
+    for page in meta["pages"].as_array().unwrap() {
+      assert_eq!(page["times"].as_array().unwrap().len(), 1502);
+      assert_eq!(page["times"][0], 67920);
+      assert_eq!(
+        i16::from_le_bytes(bytes[offset..offset + 2].try_into().unwrap()),
+        -500
+      );
+      offset += page["before"]["len"].as_u64().unwrap() as usize * 2 * 1503;
+    }
+    assert_eq!(offset, bytes.len());
+    assert!(bytes.len() < 9 * 1024 * 1024);
+  }
+
   #[test]
   fn viewport_covers_edges_and_bounds_wide_or_offscreen_requests() {
     let times = (0..5000).map(|i| i * 40).collect();

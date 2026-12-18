@@ -125,6 +125,7 @@ pub(super) struct Series {
   unneeded: Option<u64>,
   sealed: VecDeque<Arc<Sealed>>,
   tail_peak: Vec<i16>,
+  pub(super) max_row_bytes: usize,
   skip: usize,
   tail: Vec<u8>,
   count: usize,
@@ -162,12 +163,24 @@ impl Series {
     (index + self.skip) / BLOCK_ROWS < self.sealed.len()
   }
 
+  #[cfg(test)]
   pub(super) fn append(
     &mut self,
     file: &mut Blocks,
     time: u64,
     grid: &[f64],
     entry: &SpectrumVisualEntry,
+  ) -> io::Result<()> {
+    self.append_bounded(file, time, grid, entry, CAP)
+  }
+
+  pub(super) fn append_bounded(
+    &mut self,
+    file: &mut Blocks,
+    time: u64,
+    grid: &[f64],
+    entry: &SpectrumVisualEntry,
+    capacity: usize,
   ) -> io::Result<()> {
     if grid != self.grid {
       *self = Self {
@@ -198,6 +211,8 @@ impl Series {
     } else {
       None
     };
+    // A key may acquire a second plane later. Never underestimate its row width.
+    self.max_row_bytes = self.max_row_bytes.max(self.tail.len() - before - 1);
     let samples = self.tail[before + 1..].as_chunks::<2>().0;
     if self.tail_peak.len() < samples.len() {
       self.tail_peak.resize(samples.len(), i16::MIN);
@@ -216,7 +231,7 @@ impl Series {
       self.count += 1;
     }
     self.times.push_back(time);
-    if self.times.len() > CAP {
+    while self.times.len() > capacity {
       self.times.pop_front();
       self.skip += 1;
       if self.skip == BLOCK_ROWS {
