@@ -26,7 +26,6 @@ struct Cut {
 
 #[derive(Default)]
 struct Views {
-  retained: RetainedRows,
   generation: u64,
   live: Option<Arc<Cut>>,
   released: HashMap<String, u32>,
@@ -43,9 +42,7 @@ impl Views {
     for series in live.keys.values_mut() {
       series.trim(window_ms.div_ceil(40) as usize);
     }
-    live
-      .timeline
-      .expire_before(self.retained.earliest(window_ms));
+    live.timeline.retain_window(window_ms);
   }
 
   fn freeze(&mut self, owner: &str, token: u32) -> Result<Arc<Cut>, String> {
@@ -81,6 +78,11 @@ pub(crate) struct Session {
 }
 
 type Subscribers = Arc<Mutex<HashMap<String, tauri::ipc::Channel<u64>>>>;
+fn notify_readers(subscribers: &Subscribers, sequence: u64) {
+  if let Ok(mut clients) = subscribers.lock() {
+    clients.retain(|_, ch| ch.send(sequence).is_ok());
+  }
+}
 static NEXT_SESSION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 fn new_views() -> Views {
   Views {
@@ -125,6 +127,30 @@ pub(crate) fn set_history_retention(
   Ok(())
 }
 
+#[tauri::command]
+pub(crate) fn clear_stopped_history(
+  app: tauri::AppHandle,
+  state: tauri::State<'_, crate::state::AppState>,
+) -> Result<(), String> {
+  use tauri::Manager;
+  let source = state.source.lock().map_err(|_| "source unavailable")?;
+  if matches!(*source, crate::state::EngineSource::Live(_)) {
+    return Err("Live capture already restarted".into());
+  }
+  state
+    .live_session_carry
+    .lock()
+    .map_err(|_| "session unavailable")?
+    .take();
+  if let Some(session) = app.try_state::<Session>() {
+    *session.views.lock().map_err(|_| "history unavailable")? = Arc::new(Mutex::new(new_views()));
+    notify_readers(&session.subscribers, 0);
+    use tauri::Emitter;
+    let _ = app.emit("live-history-status", Status::Ready);
+  }
+  Ok(())
+}
+
 // Register before the initial catch-up. Readers request pages independently
 // and coalesce notifications while busy. The writer never waits for a UI reply.
 #[tauri::command]
@@ -160,86 +186,10 @@ pub(crate) fn unfollow_history(
   Ok(())
 }
 
-// The renderer counts samples. A visual stream can run below its nominal
-// cadence. Keep the block crossing its first retained row readable for Hold.
-#[derive(Default)]
-struct Boundaries {
-  blocks: std::collections::VecDeque<u64>,
-  last: u64,
-  used: usize,
-}
-
-impl Boundaries {
-  fn push(&mut self, time: u64) {
-    if self.used == 0 {
-      self.blocks.push_back(time);
-    }
-    self.used = (self.used + 1) % 1024;
-    self.last = time;
-  }
-
-  fn first(&mut self, capacity: usize) -> Option<u64> {
-    let tail = if self.used == 0 { 1024 } else { self.used };
-    let count = 1 + capacity.saturating_sub(tail).div_ceil(1024);
-    while self.blocks.len() > count {
-      self.blocks.pop_front();
-    }
-    self.blocks.front().copied()
-  }
-}
-
-#[derive(Default)]
-struct RetainedRows {
-  latest: u64,
-  meter: Boundaries,
-  stereo: HashMap<String, Boundaries>,
-  vectors: HashMap<String, Boundaries>,
-}
-
-impl RetainedRows {
-  fn observe(&mut self, row: &Observation) {
-    self.latest = row.time;
-    if row.meter.is_some() {
-      self.meter.push(row.time);
-    }
-    if let Some(v) = &row.visual {
-      for key in v.stereo_map_by_key.keys() {
-        self.stereo.entry(key.clone()).or_default().push(row.time);
-      }
-      for key in v.vectorscope_by_key.keys() {
-        self.vectors.entry(key.clone()).or_default().push(row.time);
-      }
-    }
-  }
-
-  fn earliest(&mut self, window_ms: u64) -> u64 {
-    let cutoff = self.latest.saturating_sub(window_ms);
-    let mut first = cutoff.min(
-      self
-        .meter
-        .first(window_ms.div_ceil(100) as usize)
-        .unwrap_or(cutoff),
-    );
-    for streams in [&mut self.stereo, &mut self.vectors] {
-      streams.retain(|_, stream| {
-        if stream.last < cutoff {
-          return false;
-        }
-        if let Some(time) = stream.first(window_ms.div_ceil(40) as usize) {
-          first = first.min(time);
-        }
-        true
-      });
-    }
-    first
-  }
-}
-
 // The meter worker must never wait on disk. Return known gaps and the last
 // pressure eviction boundary on the existing frame channel.
 #[derive(Default)]
 struct Availability {
-  paused: std::sync::atomic::AtomicBool,
   floor: std::sync::atomic::AtomicU64,
 }
 
@@ -259,7 +209,6 @@ struct Writer {
   cache: std::path::PathBuf,
   next_space_check: Instant,
   status: Status,
-  retry: Option<Instant>,
   constrained: bool,
   retention: Arc<Mutex<Retention>>,
   subscribers: Subscribers,
@@ -320,6 +269,7 @@ impl Session {
     // Retire the old generation even when cache creation fails.
     let views = Arc::new(Mutex::new(new_views()));
     *self.views.lock().ok()? = views.clone();
+    notify_readers(&self.subscribers, 0);
     let file = Blocks::create(&self.cache).ok()?;
     let reader = Arc::new(file.file.try_clone().ok()?);
     let events = Arc::new(Mutex::new(Some(app.clone())));
@@ -331,7 +281,6 @@ impl Session {
       grid: crate::dsp::spectrum_band_centers(sample_rate as f64),
       app: events.clone(),
       status: Status::Ready,
-      retry: None,
       constrained: false,
       cache: self.cache.clone(),
       next_space_check: Instant::now(),
@@ -372,7 +321,7 @@ impl Capture {
     use std::sync::atomic::Ordering;
     Progress {
       offset,
-      skipped: !queued || self.availability.paused.load(Ordering::Relaxed),
+      skipped: !queued,
       floor: self.availability.floor.load(Ordering::Relaxed),
     }
   }
@@ -493,21 +442,14 @@ impl Sink<Observation> for Writer {
       .availability
       .floor
       .store(0, std::sync::atomic::Ordering::Relaxed);
-    self
-      .availability
-      .paused
-      .store(false, std::sync::atomic::Ordering::Relaxed);
-    self.retry = None;
     self.notify(Status::Ready);
     if let Ok(mut state) = self.views.lock() {
       *state = new_views();
     }
+    notify_readers(&self.subscribers, 0);
   }
-  fn append(&mut self, at: Cursor, observation: Observation) -> bool {
+  fn append(&mut self, at: Cursor, observation: &Observation) -> bool {
     let now = Instant::now();
-    if self.retry.is_some_and(|at| now < at) {
-      return false;
-    }
     if now >= self.next_space_check {
       // Keep a reserve for the rest of the system. Reclaimed slots are
       // still usable without extending the file.
@@ -530,8 +472,7 @@ impl Sink<Observation> for Writer {
     let Ok(mut state) = self.views.lock() else {
       return false;
     };
-    let Views { live, retained, .. } = &mut *state;
-    let published = live.get_or_insert_with(|| {
+    let published = state.live.get_or_insert_with(|| {
       Arc::new(Cut {
         timeline: Timeline::default(),
         file: self.reader.clone(),
@@ -548,28 +489,14 @@ impl Sink<Observation> for Writer {
     let policy = &*guard;
     let capacity = policy.window_ms.div_ceil(40) as usize;
     if capacity == 0 {
-      *retained = RetainedRows::default();
       live.keys.clear();
       live.timeline = Timeline::default();
       live.sequence = at.sequence;
       drop(guard);
       drop(state);
-      self.retry = None;
       self.notify(Status::Ready);
       return true;
     }
-    live.keys.retain(|key, series| {
-      series.keep(
-        time,
-        policy.clients.values().any(|keys| keys.contains(key)),
-        policy.grace_ms,
-        policy.window_ms,
-      )
-    });
-    retained.observe(&observation);
-    live
-      .timeline
-      .expire_before(retained.earliest(policy.window_ms));
     let status = record(
       &mut self.file,
       live,
@@ -584,6 +511,19 @@ impl Sink<Observation> for Writer {
         waveform: &observation.waveform,
       },
     );
+    let accepted = matches!(status, Status::Ready | Status::Shortened);
+    if accepted {
+      live.keys.retain(|key, series| {
+        series.keep(
+          time,
+          policy.clients.values().any(|keys| keys.contains(key)),
+          policy.grace_ms,
+          policy.window_ms,
+        )
+      });
+      live.timeline.retain_window(policy.window_ms);
+      live.sequence = at.sequence;
+    }
     if matches!(status, Status::Shortened | Status::Paused) {
       self
         .availability
@@ -591,21 +531,10 @@ impl Sink<Observation> for Writer {
         .store(live.timeline.floor(), std::sync::atomic::Ordering::Relaxed);
     }
     drop(guard);
-    live.sequence = at.sequence;
     drop(state);
-    let accepted = matches!(status, Status::Ready | Status::Shortened);
-    self
-      .availability
-      .paused
-      .store(!accepted, std::sync::atomic::Ordering::Relaxed);
     if accepted {
-      if let Ok(mut clients) = self.subscribers.lock() {
-        clients.retain(|_, ch| ch.send(at.sequence).is_ok());
-      }
+      notify_readers(&self.subscribers, at.sequence);
       self.count += 1;
-      self.retry = None;
-    } else {
-      self.retry = Some(now + std::time::Duration::from_secs(1));
     }
     self.notify(
       if status == Status::Ready && self.constrained && self.status != Status::Ready {
@@ -682,6 +611,11 @@ pub(crate) async fn live_history_range(
       0
     } else {
       after
+    };
+    let start = if token.is_none() {
+      start.max(cut.timeline.visible_start())
+    } else {
+      start
     };
     let (rows, more) = cut
       .timeline
@@ -929,18 +863,6 @@ fn page_bounds(
 #[cfg(test)]
 mod tests {
   use super::*;
-  #[test]
-  fn retention_keeps_the_partial_leading_block_at_non_nominal_cadence() {
-    let mut stream = Boundaries::default();
-    for i in 0..2049 {
-      stream.push(i * 55);
-    }
-    assert_eq!(stream.first(2048), Some(0));
-    assert_eq!(stream.first(1025), Some(1024 * 55));
-    assert_eq!(stream.first(1), Some(2048 * 55));
-    assert_eq!(stream.first(4096), Some(2048 * 55));
-  }
-
   #[test]
   fn pressure_is_atomic_across_keys_and_preserves_frozen_rows() {
     let mut file = Blocks::new();

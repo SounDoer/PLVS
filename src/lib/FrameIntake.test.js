@@ -1902,3 +1902,26 @@ it("keeps Live peaks and frozen cuts while skipping rejected archive rows and ex
   expect(intake.getLoudnessHistory().timestampAt(0)).toBe(300);
   expect(intake.getLoudnessHistory().length).toBe(2);
 });
+
+it("forgets a pressure floor on Clear and never preserves an expired last reading", () => {
+  const intake = new FrameIntake({ live: true });
+  for (const t of [5000, 100]) {
+    intake.pushFrame(
+      makeFrame({ timestampMs: t, loudnessHistTick: makeRow({ timestampMs: t }) }),
+      10,
+      48000
+    );
+    intake.pushVisualHistRow(
+      { timestampMs: t, stereoMapByKey: { m: { bandCentersHz: [100], pl: [1], pr: [1], c: [1] } } },
+      25,
+      48000
+    );
+    intake.pushFrame(
+      makeFrame({ timestampMs: t + 5, historySkipped: true, historyFloorMs: t + 1 }),
+      10,
+      48000
+    );
+    expect(intake.getLoudnessHistory().length).toBe(0);
+    intake.reset();
+  }
+});

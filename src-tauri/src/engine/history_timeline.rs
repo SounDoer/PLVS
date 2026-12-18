@@ -44,7 +44,7 @@ pub(super) struct Observation {
   rms: Vec<f64>,
   momentary: f64,
   short_term: f64,
-  pub meter: Option<MeterHistoryEntry>,
+  meter: Option<MeterHistoryEntry>,
   pub visual: Option<VisualHistEntry>,
   pub waveform: Vec<WaveformBlockBatch>,
 }
@@ -221,6 +221,8 @@ struct Segment {
 
 #[derive(Clone, Default)]
 pub(super) struct Timeline {
+  latest: u64,
+  visible_first: u64,
   packets: Vec<Packet>,
   sealed: VecDeque<Arc<Segment>>,
   rows: Vec<Row>,
@@ -247,6 +249,7 @@ impl Timeline {
     lease: Option<Arc<Lease>>,
     waveform: &[WaveformBlockBatch],
   ) {
+    self.latest = time;
     // Waveform F32 sections are last, consecutive and aligned. Compute
     // offsets backwards so the variable metadata length is irrelevant.
     let mut offset = self.tail.len() + bytes.len();
@@ -342,6 +345,20 @@ impl Timeline {
       }
     }
     Ok(None)
+  }
+
+  // A frozen display may need the partial block crossing its left edge.
+  // Never let the slowest key extend retention for unrelated streams.
+  pub fn retain_window(&mut self, window_ms: u64) {
+    const OVERLAP_MS: u64 = 1024 * 100;
+    self.visible_first = self
+      .visible_first
+      .max(self.latest.saturating_sub(window_ms));
+    self.expire_before(self.visible_first.saturating_sub(OVERLAP_MS));
+  }
+
+  pub fn visible_start(&self) -> u64 {
+    self.visible_first.max(self.first)
   }
 
   pub fn floor(&self) -> u64 {
@@ -512,4 +529,15 @@ mod tests {
     );
     assert!(live.oldest_recyclable(1).is_none());
   }
+}
+
+#[test]
+fn slow_panels_cannot_pin_expired_history_or_expose_overlap_to_new_subscribers() {
+  let mut timeline = Timeline::default();
+  timeline.commit(9_000_000, 1, &[0], None, &[]);
+  timeline.retain_window(1_800_000);
+  assert_eq!(timeline.visible_start(), 7_200_000);
+  assert_eq!(timeline.floor(), 7_097_600);
+  timeline.retain_window(3_600_000);
+  assert_eq!(timeline.visible_start(), 7_200_000);
 }

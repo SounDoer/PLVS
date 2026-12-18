@@ -53,13 +53,13 @@ impl Sink<Tick> for Recorder {
     self.generation = generation;
     self.gaps.clear();
   }
-  fn append(&mut self, at: Cursor, tick: Tick) -> bool {
+  fn append(&mut self, at: Cursor, tick: &Tick) -> bool {
     assert_eq!(at.generation, self.generation);
     if let Some((started, release)) = self.pause.take() {
       started.send(()).unwrap();
       release.recv_timeout(Duration::from_secs(10)).unwrap();
     }
-    self.session.ingest(&mut self.file, &tick).is_ok()
+    self.session.ingest(&mut self.file, tick).is_ok()
   }
   fn gap(&mut self, first: u64, last: u64) {
     self.gaps.push((first, last));

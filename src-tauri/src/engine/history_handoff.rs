@@ -23,6 +23,7 @@ struct Shared<T> {
   generation: AtomicU64,
   final_sequence: AtomicU64,
   closed: AtomicBool,
+  paused: AtomicBool,
   flush: std::sync::Mutex<Option<Cursor>>,
 }
 
@@ -39,7 +40,10 @@ impl<T> Producer<T> {
   pub fn offer(&mut self, bytes: usize, create: impl FnOnce() -> T) -> bool {
     self.cursor.sequence += 1;
     let shared = &self.shared;
-    if shared.queue.is_full() || bytes > self.limit - shared.reserved.load(Ordering::Relaxed) {
+    if shared.paused.load(Ordering::Acquire)
+      || shared.queue.is_full()
+      || bytes > self.limit - shared.reserved.load(Ordering::Relaxed)
+    {
       return false;
     }
     // Sole producer. The only concurrent change can release more space.
@@ -93,7 +97,7 @@ impl<T> Drop for Producer<T> {
 
 pub(super) trait Sink<T> {
   fn reset(&mut self, generation: u64);
-  fn append(&mut self, at: Cursor, row: T) -> bool;
+  fn append(&mut self, at: Cursor, row: &T) -> bool;
   fn gap(&mut self, first: u64, last: u64);
   fn flushed(&mut self) {}
 }
@@ -109,6 +113,7 @@ pub(super) fn start<T: Send + 'static, S: Sink<T> + Send + 'static>(
     generation: AtomicU64::new(0),
     final_sequence: AtomicU64::new(0),
     closed: AtomicBool::new(false),
+    paused: AtomicBool::new(false),
     flush: Default::default(),
   });
   let input = shared.clone();
@@ -133,9 +138,23 @@ pub(super) fn start<T: Send + 'static, S: Sink<T> + Send + 'static>(
             sink.gap(cursor.sequence + 1, item.cursor.sequence - 1);
           }
           cursor = item.cursor;
-          if !sink.append(cursor, item.row) {
-            sink.gap(cursor.sequence, cursor.sequence);
+          // An admitted observation stays charged to the same bounded queue
+          // until committed. Only the writer waits. Clear and shutdown wake it.
+          while !sink.append(cursor, &item.row) {
+            input.paused.store(true, Ordering::Release);
+            if input.closed.load(Ordering::Acquire)
+              || input.generation.load(Ordering::Acquire) != generation
+            {
+              break;
+            }
+            thread::park_timeout(std::time::Duration::from_secs(1));
+            if input.closed.load(Ordering::Acquire)
+              || input.generation.load(Ordering::Acquire) != generation
+            {
+              break;
+            }
           }
+          input.paused.store(false, Ordering::Release);
         }
         input.reserved.fetch_sub(item.bytes, Ordering::Relaxed);
       } else if closed {
@@ -194,7 +213,7 @@ fn stop_reports_trailing_loss_once_then_resumes_the_same_sequence() {
     fn gap(&mut self, first: u64, last: u64) {
       self.2.push((first, last));
     }
-    fn append(&mut self, at: Cursor, _: ()) -> bool {
+    fn append(&mut self, at: Cursor, _: &()) -> bool {
       self.1.push(at.sequence);
       true
     }
@@ -213,4 +232,30 @@ fn stop_reports_trailing_loss_once_then_resumes_the_same_sequence() {
   let result = worker.join().unwrap();
   assert_eq!(result.1, [1, 3]);
   assert_eq!(result.2, [(2, 2)]);
+}
+
+#[cfg(test)]
+#[test]
+fn rejected_write_retries_the_same_observation_before_accepting_more() {
+  use std::sync::mpsc;
+  struct Retry(mpsc::Sender<u64>, bool);
+  impl Sink<u64> for Retry {
+    fn reset(&mut self, _: u64) {}
+    fn gap(&mut self, _: u64, _: u64) {}
+    fn append(&mut self, _: Cursor, row: &u64) -> bool {
+      self.0.send(*row).unwrap();
+      std::mem::replace(&mut self.1, true)
+    }
+  }
+  let (tx, rx) = mpsc::channel();
+  let (mut input, worker) = start(4, 4, Retry(tx, false));
+  assert!(input.offer(1, || 17));
+  for _ in 0..2 {
+    assert_eq!(
+      rx.recv_timeout(std::time::Duration::from_secs(4)).unwrap(),
+      17
+    );
+  }
+  drop(input);
+  worker.join().unwrap();
 }

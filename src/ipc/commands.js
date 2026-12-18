@@ -669,3 +669,7 @@ export async function readMeterRange(token, start, end) {
     after = page.after;
   }
 }
+
+export function clearStoppedHistory() {
+  return invoke("clear_stopped_history");
+}

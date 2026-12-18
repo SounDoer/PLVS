@@ -216,7 +216,7 @@ export class FrameIntake {
       return count;
     }
     const capacity = this._histCapacity;
-    const remaining = Math.max(1, this._loudnessHist.length - expired(this._loudnessHist));
+    const remaining = this._loudnessHist.length - expired(this._loudnessHist);
     if (remaining < this._loudnessHist.length) {
       for (const index of [
         this._scalarHistory,
@@ -224,8 +224,11 @@ export class FrameIntake {
         this._sparseFrequencyChannelMarkers,
         this._channelMetadataSnap,
       ]) {
-        index.resize(remaining);
-        index.resize(capacity);
+        if (remaining === 0) index.clear();
+        else {
+          index.resize(remaining);
+          index.resize(capacity);
+        }
       }
     }
     this._playbackHistory?.trim(first);
@@ -794,6 +797,7 @@ export class FrameIntake {
   }
 
   reset() {
+    this._historyFloor = 0;
     this._playbackHistory = null;
     this._lastMeterMs = NaN;
     this.fileCorrelations?.clear();

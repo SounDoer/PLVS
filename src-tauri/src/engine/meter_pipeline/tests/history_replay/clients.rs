@@ -41,8 +41,8 @@ impl Sink<Row> for Writer {
     self.cut = Cut::default();
   }
 
-  fn append(&mut self, at: Cursor, row: Row) -> bool {
-    if let Some(gate) = row.gate {
+  fn append(&mut self, at: Cursor, row: &Row) -> bool {
+    if let Some(gate) = &row.gate {
       gate.recv_timeout(Duration::from_secs(10)).unwrap();
     }
     let i = self.cut.end;

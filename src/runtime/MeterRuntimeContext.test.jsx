@@ -8,7 +8,11 @@ import {
   useMeterRuntimeAssembly,
 } from "./MeterRuntimeContext.jsx";
 
-const native = vi.hoisted(() => ({ enabled: false, clear: vi.fn() }));
+const native = vi.hoisted(() => ({ enabled: false, clear: vi.fn(), stopped: vi.fn() }));
+vi.mock("../ipc/commands.js", async (original) => ({
+  ...(await original()),
+  clearStoppedHistory: native.stopped,
+}));
 vi.mock("../ipc/env.js", async (original) => ({
   ...(await original()),
   isTauri: () => native.enabled,
@@ -277,6 +281,17 @@ describe("MeterRuntimeProvider", () => {
       expect(await rejected).toBeInstanceOf(Error);
     });
     expect(result.current.assembly.display.audio.tpMax).toBe(-5);
+  });
+
+  it("releases the stopped native measurement when clearing retained Live history", async () => {
+    const { result } = renderHook(() => useMeterRuntime(), { wrapper });
+    native.enabled = true;
+    try {
+      await act(() => result.current.clearLiveForControl());
+      expect(native.stopped).toHaveBeenCalledTimes(1);
+    } finally {
+      native.enabled = false;
+    }
   });
 
   it("can clear retained Live data while File remains selected", async () => {

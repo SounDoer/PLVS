@@ -1,4 +1,9 @@
-import { readMeterRange, readSpectrumColumns, readWaveformColumns } from "../ipc/commands.js";
+import {
+  clearStoppedHistory,
+  readMeterRange,
+  readSpectrumColumns,
+  readWaveformColumns,
+} from "../ipc/commands.js";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useLiveHistoryNotice } from "../hooks/useLiveHistoryNotice.js";
 import { useCaptureTransport } from "../hooks/useCaptureTransport.js";
@@ -287,6 +292,11 @@ export function MeterRuntimeProvider({ children }) {
           rules
         );
       } else {
+        if (isTauri()) {
+          await clearStoppedHistory();
+          if (sourceSelectionRef.current !== selection || audioRef.current?.meter !== meter)
+            throw new Error("The Live source changed before the reset.");
+        }
         clearLiveDisplay(Boolean(rules));
       }
       return true;

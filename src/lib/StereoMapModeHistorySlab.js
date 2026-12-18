@@ -597,7 +597,11 @@ export class StereoMapModeHistorySlab extends StereoMapModeHistoryView {
     if (!Number.isSafeInteger(capacity) || capacity < 1)
       throw new RangeError("Invalid history capacity");
     this._capacity = capacity;
-    this._startSequence = Math.max(this._startSequence, this._endSequence - capacity);
+    this.discardLeadingRows(Math.max(0, this.length - capacity));
+  }
+
+  discardLeadingRows(count) {
+    this._startSequence += Math.min(count, this.length);
     while (this._chunks[0]?.sequenceStart + this._chunks[0]?.rowCount <= this._startSequence)
       this._chunks.shift();
     this._version++;
