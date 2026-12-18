@@ -1280,7 +1280,7 @@ export function SettingsContent({
             labelNode={
               <SettingsLabelWithTip
                 label="History Length"
-                tip="How far back Live history can be inspected. Changing it clears the current Live measurement and starts again. File analysis is unaffected."
+                tip="How far back Live history can be inspected. Changing it preserves the current measurement and any open Snapshot. File analysis is unaffected."
               />
             }
           >

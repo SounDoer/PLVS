@@ -69,6 +69,7 @@ export function usePanelRuntimeData(panelPresentation) {
   const { intakeRef, getSpectrogramSnapsForKey } = routing;
 
   const {
+    frozenHistorySec,
     histSourceList,
     targetTimestampMs,
     visualTimestampMs,
@@ -195,7 +196,7 @@ export function usePanelRuntimeData(panelPresentation) {
     // rather than the stored window, because those are what the axis labels are built from.
     sourceMode,
     fileDisplayIntake: sourceMode === "file" ? routing.fileDisplayIntake : null,
-    historyMaxWindowSec: historyRetentionSec,
+    historyMaxWindowSec: frozenHistorySec ?? historyRetentionSec,
     historyWindowSec: sharedTimeViewport.windowSec,
     historyOffsetSec: sharedTimeViewport.offsetSec,
     setHistoryWindowSec,

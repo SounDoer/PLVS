@@ -396,8 +396,10 @@ Module findings use the final overridden colours and link to the corresponding m
 ## History and dialogue detection
 
 **History Length** sets how far back Live history panels can be scrolled: 30, 60, 120, or 240
-minutes. Changing it clears the current Live measurement, exits Snapshot, and starts the measurement
-clock again while capture continues. File Mode is unaffected.
+minutes. Shortening the window keeps the newest history. Increasing it lets more history accumulate
+from now on. Expired data cannot be recovered. Neither change interrupts capture, resets the clock
+or affects cumulative readings. An open Snapshot keeps its original range and selection until you
+return to Live. File Mode is unaffected.
 
 **Live Dialogue Detection** is on by default. Turn it off to reduce processing load when you
 only need programme measurements. Switching it on or off starts a fresh Live measurement.

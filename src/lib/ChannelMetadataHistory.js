@@ -113,6 +113,13 @@ export class ChannelMetadataHistory extends MetadataView {
     this._version = 0;
   }
 
+  resize(capacity) {
+    this._changes.resize(capacity);
+    this._capacity = capacity;
+    this._retainedStart = Math.max(this._retainedStart, this._nextSequence - capacity);
+    this._version++;
+  }
+
   get capacity() {
     return this._capacity;
   }

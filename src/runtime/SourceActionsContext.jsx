@@ -22,7 +22,7 @@ const EMPTY_FILE_SESSION = Object.freeze({ state: "empty" });
  * @typedef {ReturnType<typeof useSourceTransportActions> & {
  *   canClear: boolean,
  *   dispatchShortcut: (actionId: string) => any,
- *   changeHistoryRetention: (value: string | number, options?: { target?: any, strict?: boolean, reset?: boolean }) => Promise<boolean>,
+ *   changeHistoryRetention: (value: string | number) => Promise<boolean>,
  *   resetLiveDisplayControls: (target: ReturnType<ReturnType<typeof useMeterRuntime>["liveClearTarget"]>) => void,
  *   fileSession: any,
  *   dialogueGating: boolean,
@@ -68,7 +68,6 @@ export function SourceActionsProvider({ children }) {
     stopLive,
     switchSource,
     clearActiveSource,
-    clearLiveForControl,
     liveClearTarget,
     beginFileAnalysis: beginRuntimeFileAnalysis,
     reanalyzeFile,
@@ -218,25 +217,7 @@ export function SourceActionsProvider({ children }) {
     },
     [liveClearTarget, setHistoryOffsetSec, setHistoryWindowSec]
   );
-  const changeHistoryRetention = async (
-    value,
-    { target = liveClearTarget(), strict = false, reset = true } = {}
-  ) => {
-    const changed = setHistoryRetentionSec(value);
-    if (!changed || !reset || target.selection.mode !== "live") return changed;
-    try {
-      await clearLiveForControl(target);
-      resetLiveDisplayControls(target);
-    } catch (error) {
-      if (strict) throw error;
-      if (liveClearTarget().selection === target.selection) {
-        raiseNotice("error", "Could not clear the Live measurement", error.message, {
-          requiresAttention: true,
-        });
-      }
-    }
-    return true;
-  };
+  const changeHistoryRetention = async (value) => setHistoryRetentionSec(value);
   return (
     <SourceActionsContext.Provider
       value={{

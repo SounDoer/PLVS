@@ -18,6 +18,7 @@ import { useSourceActions } from "./SourceActionsContext.jsx";
 const DisplaySnapshotContext = createContext(/** @type {DisplaySnapshot | null} */ (null));
 
 /** @typedef {{
+ *   frozenHistorySec: number | null,
  *   histSourceList: DisplaySnapshot["histSourceList"],
  *   historyVersion: number | undefined,
  *   hasHistoryData: boolean,
@@ -150,10 +151,16 @@ function SnapshotProvider({ children, probeAxis = null }) {
 
   // The ring mutates in place even after its length stops growing.
   const historyVersion = histSourceList.version;
-  const { hasHistoryData } = snapshot;
+  const { hasHistoryData, frozenHistorySec } = snapshot;
   const summary = useMemo(
-    () => ({ histSourceList, historyVersion, hasHistoryData, sourceTransportState }),
-    [histSourceList, historyVersion, hasHistoryData, sourceTransportState]
+    () => ({
+      frozenHistorySec,
+      histSourceList,
+      historyVersion,
+      hasHistoryData,
+      sourceTransportState,
+    }),
+    [frozenHistorySec, histSourceList, historyVersion, hasHistoryData, sourceTransportState]
   );
   return (
     <DisplaySnapshotContext.Provider value={{ ...snapshot, channelCount }}>

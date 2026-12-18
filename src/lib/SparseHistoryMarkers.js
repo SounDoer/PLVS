@@ -61,6 +61,13 @@ export class SparseHistoryMarkers {
     this._lastQueryStats = emptyQueryStats();
   }
 
+  resize(capacity) {
+    this._markers.resize(capacity);
+    this._capacity = capacity;
+    this._retainedStart = Math.max(this._retainedStart, this._nextSequence - capacity);
+    this._version++;
+  }
+
   get capacity() {
     return this._capacity;
   }

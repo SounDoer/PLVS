@@ -343,10 +343,10 @@ describe("AnalysisSessionProvider", () => {
     }
   );
 
-  it("still exits Live Snapshot when Live retention changes", async () => {
+  it("keeps Live Snapshot when Live retention changes", async () => {
     const seen = mount();
     act(() => seen.assembly.display.setSelectedOffset(2));
     await act(async () => seen.settings.setHistoryRetentionSec(7200));
-    expect(seen.assembly.display.selectedOffset).toBe(-1);
+    expect(seen.assembly.display.selectedOffset).toBe(2);
   });
 });

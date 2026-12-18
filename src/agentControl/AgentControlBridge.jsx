@@ -177,7 +177,7 @@ export function AgentControlBridge() {
   } = meterRuntime;
   const { selectedOffset, requestedTimestampMs, selectSnapshot, clearSnapshot } =
     useMeterDisplayState();
-  const { histSourceList } = useDisplaySummary();
+  const { histSourceList, frozenHistorySec } = useDisplaySummary();
   const {
     snapshot: audioDeviceSnapshot,
     captureDeviceId,
@@ -621,9 +621,8 @@ export function AgentControlBridge() {
     [agentControlSettingsContext, settings]
   );
   const applyAgentControlSettings = useCallback(
-    async (next, { changed, effects }) => {
+    async (next, { changed }) => {
       const compensation = [];
-      let measurementReset = false;
       const target = liveClearTarget();
       const changesRules =
         changed.includes("settings.liveDialogueDetection") ||
@@ -660,7 +659,7 @@ export function AgentControlBridge() {
           );
         }
         if (changesRules) {
-          measurementReset = await applyMeasurementRules(
+          await applyMeasurementRules(
             {
               ...(changed.includes("settings.liveDialogueDetection")
                 ? { dialogueGating: next.liveDialogueDetection }
@@ -727,21 +726,7 @@ export function AgentControlBridge() {
         });
       }
       if (changed.includes("settings.historyRetentionSec")) {
-        try {
-          await changeHistoryRetention(next.historyRetentionSec, {
-            target,
-            strict: true,
-            reset: !measurementReset,
-          });
-        } catch (error) {
-          const failure = error instanceof Error ? error : new Error(String(error));
-          throw Object.assign(failure, {
-            partial: true,
-            rollback: "notPossible",
-            changed,
-            effects,
-          });
-        }
+        await changeHistoryRetention(next.historyRetentionSec);
       }
     },
     [
@@ -766,7 +751,7 @@ export function AgentControlBridge() {
       const availableDurationSec =
         sourceMode === "file" && Number.isFinite(fileDurationMs)
           ? Math.min(historyRetentionSec, fileDurationMs / 1000)
-          : Math.min(historyRetentionSec, measuredDurationSec);
+          : Math.min(frozenHistorySec ?? historyRetentionSec, measuredDurationSec);
       return {
         channelCount,
         channelTopology,
@@ -794,6 +779,7 @@ export function AgentControlBridge() {
       fileDurationMs,
       histSourceList,
       histSourceList.version,
+      frozenHistorySec,
       historyRetentionSec,
       sourceMode,
     ]

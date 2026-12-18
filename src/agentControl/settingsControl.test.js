@@ -470,14 +470,14 @@ describe("Settings Control", () => {
     ).toBeNull();
   });
 
-  it("treats a Live History Length change as a confirmed measurement restart", () => {
+  it("changes History Length without restarting measurement", () => {
     const unconfirmed = planSettingsUpdate(
       current,
       { historyRetentionSec: 7200 },
       { ...context, sourceMode: "live" }
     );
-    expect(unconfirmed.effects).toEqual(["measurementRestart"]);
-    expect(unconfirmed.confirmation).toEqual({ requiredFlag: "allowMeasurementRestart" });
+    expect(unconfirmed.effects).toEqual([]);
+    expect(unconfirmed.confirmation).toBeNull();
 
     const file = planSettingsUpdate(
       current,

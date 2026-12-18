@@ -143,12 +143,11 @@ reapply document sizing, and successful mutation waits for persistence.
 
 `historyRetentionSec` accepts only the numeric enum `1800`, `3600`, `7200`, or `14400`, with `3600`
 as the default. It does not accept numeric strings, clamp, or choose a nearest option. Changing it
-clears the current Live measurement and restarts its clock while capture continues. File results
-and their timeline are unaffected. If the Live source changes before the reset can be applied,
-the saved History Length is reported as a partial change and the replacement source is preserved.
+preserves the current Live measurement, clock and any open Snapshot. A shorter window immediately
+limits new Live reviews. Extending it cannot recover expired rows. File results are unaffected.
 
 The field is global, is not captured by Presets, does not dirty them, and is unaffected by draft
-editors. A change in Live requires `--allow-measurement-restart`. A reduction also reports
+editors. Changing this field alone requires no restart confirmation. A reduction also reports
 `historyRetentionReduced` with the previous and target values in both real and dry-run results.
 A dry run performs no reset. A no-op needs no confirmation.
 

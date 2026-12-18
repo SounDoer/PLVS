@@ -502,6 +502,10 @@ export function useSnapshot({
   );
 
   return {
+    frozenHistorySec:
+      !isFile && snapSource?.loudnessDisplayIndex?.capacity
+        ? snapSource.loudnessDisplayIndex.capacity * sampleSec
+        : null,
     histSourceList,
     loudnessDisplayIndex,
     waveformHistoryIndex,

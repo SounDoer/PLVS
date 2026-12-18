@@ -171,6 +171,7 @@ export function DeviceLinkBridge() {
     displayAudio,
     snapshotPlaybackMax,
     selectedSnapshotTimeMs,
+    frozenHistorySec,
     histSourceList,
     channelCount: topologyChannelCount,
     targetTimestampMs,
@@ -293,7 +294,8 @@ export function DeviceLinkBridge() {
 
   // The display follows the Workbench's Hide Axes & Labels; it shows no panel headers at all.
   const { view: chromeView } = useWindowChrome();
-  const { focusView, interfaceSize, historyRetentionSec } = useAppSettings();
+  const { focusView, interfaceSize, historyRetentionSec: configuredHistorySec } = useAppSettings();
+  const historyRetentionSec = frozenHistorySec ?? configuredHistorySec;
   const axes = !normalizePanelPresentation(chromeView?.panelPresentation, focusView).workspace
     .hideAxesAndLabels;
   const headerPositionMs = snapshotActive && sourceMode === "file" ? targetTimestampMs : null;

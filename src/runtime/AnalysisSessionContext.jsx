@@ -129,16 +129,6 @@ export function AnalysisSessionProvider({ children }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceMode, fileSession.id, fileDurationMs]);
 
-  const previousHistoryRetentionSecRef = useRef(historyRetentionSec);
-  useEffect(() => {
-    if (previousHistoryRetentionSecRef.current === historyRetentionSec) return;
-    previousHistoryRetentionSecRef.current = historyRetentionSec;
-    if (sourceMode !== "live") return;
-    setSelectedOffset(-1);
-    // Each panel clamps the persisted viewport against the new retention at render time. Keep the
-    // stored shared and dormant local values intact so increasing retention can reveal them again.
-  }, [historyRetentionSec, sourceMode, setSelectedOffset]);
-
   const channelLabelRuntime = useMemo(
     () =>
       deriveChannelLabelRuntime({

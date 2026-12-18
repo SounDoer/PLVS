@@ -157,7 +157,7 @@ export function DockAccessoriesProvider({ children }) {
   } = useSource();
   const { sourceMode, liveAudioDrop, running } = useMeterRuntime();
   const { notice, mixCaptureStatus, raiseNotice, clearNotice } = useMeterDisplayState();
-  const { sourceTransportState, histSourceList } = useDisplaySummary();
+  const { sourceTransportState, histSourceList, frozenHistorySec } = useDisplaySummary();
   const { loudnessLayoutKnown, autoChannelRoles } = useDisplayChannels();
   const historyTotalSamples = histSourceList?.length ?? 0;
   const {
@@ -806,7 +806,7 @@ export function DockAccessoriesProvider({ children }) {
       sharedFrequencyViewport: workspaceState.axisViewports.frequency,
       sharedTimeViewport: {
         ...workspaceState.axisViewports.time,
-        maxWindowSec: historyRetentionSec,
+        maxWindowSec: frozenHistorySec ?? historyRetentionSec,
         totalSamples: historyTotalSamples,
       },
       isDefault: layoutIsDefault,
@@ -858,6 +858,7 @@ export function DockAccessoriesProvider({ children }) {
       dockEdge,
       workspaceState.axisViewports.frequency,
       workspaceState.axisViewports.time,
+      frozenHistorySec,
       historyRetentionSec,
       historyTotalSamples,
       dockLayout.controlsByPanelId,

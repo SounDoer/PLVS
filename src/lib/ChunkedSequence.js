@@ -169,6 +169,14 @@ export class ChunkedSequence extends SequenceView {
     this._version = 0;
   }
 
+  resize(capacity) {
+    validatePositiveInteger(capacity, "ChunkedSequence capacity");
+    this._capacity = capacity;
+    this._startSequence = Math.max(this._startSequence, this._nextSequence - capacity);
+    this._dropExpiredChunks();
+    this._version++;
+  }
+
   get capacity() {
     return this._capacity;
   }

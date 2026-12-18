@@ -150,7 +150,12 @@ export class WaveformBlockHistory {
       this.used += count;
       if (this.used === this.tail.length) this._sealTail();
     }
-    this.cutoff = this.latestMs - retentionMs;
+    this.trim(retentionMs);
+  }
+
+  trim(retentionMs) {
+    if (!Number.isFinite(this.latestMs)) return;
+    this.cutoff = Math.max(this.cutoff, this.latestMs - retentionMs);
     if (this.rows.timestampAt(0) <= this.cutoff) {
       this.rows.discardLeadingRows(
         lowerBound(this.rows.length, (index) => this.rows.timestampAt(index) > this.cutoff)

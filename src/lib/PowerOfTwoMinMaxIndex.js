@@ -349,6 +349,17 @@ export class PowerOfTwoMinMaxIndex extends MinMaxIndexView {
     this._lastQueryStats = EMPTY_QUERY_STATS;
   }
 
+  resize(capacity) {
+    if (!Number.isSafeInteger(capacity) || capacity < 1)
+      throw new RangeError("Invalid index capacity");
+    this.discardBefore(this._retainedEndSequence - capacity);
+    this._capacity = capacity;
+    this._maxLevel = Math.floor(Math.log2(capacity));
+    this._pending.length = this._levels.length = this._maxLevel + 1;
+    this._levels.forEach((store, level) => store?.resize(Math.ceil(capacity / 2 ** level) + 2));
+    this._version++;
+  }
+
   append(sequence, mins, maxes) {
     if (!Number.isInteger(sequence) || sequence !== this._retainedEndSequence) {
       throw new RangeError(`expected sequence ${this._retainedEndSequence}, received ${sequence}`);
@@ -372,7 +383,9 @@ export class PowerOfTwoMinMaxIndex extends MinMaxIndexView {
     for (let level = 0; level <= this._maxLevel; level++) {
       const pending = this._pending[level];
       if (!pending) {
-        this._pending[level] = carry;
+        // After growing, the new level may start with the right half
+        // of a bucket. Its missing left half remains queryable below.
+        if (carry.start % 2 ** (level + 1) === 0) this._pending[level] = carry;
         break;
       }
       this._pending[level] = undefined;

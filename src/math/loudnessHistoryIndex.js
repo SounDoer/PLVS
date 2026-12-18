@@ -24,6 +24,11 @@ export class LoudnessHistoryIndex {
     this._batchQueryStats = emptyBatchStats();
   }
 
+  resize(capacity) {
+    if (this._frozen) throw new TypeError("Cannot resize a frozen index");
+    /** @type {PowerOfTwoMinMaxIndex} */ (this._index).resize(capacity);
+  }
+
   append(row) {
     if (this._frozen) throw new TypeError("cannot append to a frozen LoudnessHistoryIndex");
     const sequence = this._index.retainedEndSequence;

@@ -48,7 +48,7 @@ describe("SourceActionsProvider", () => {
     presetsStore.reset();
   });
 
-  it("clears the Live measurement after a History Length change", async () => {
+  it("preserves the Live measurement after a History Length change", async () => {
     const { result } = renderHook(
       () => ({ actions: useSourceActions(), settings: useAppSettings() }),
       { wrapper }
@@ -56,7 +56,7 @@ describe("SourceActionsProvider", () => {
     const before = result.current.actions.vectorscopeResetEpoch;
     await act(() => result.current.actions.changeHistoryRetention(7200));
     expect(result.current.settings.historyRetentionSec).toBe(7200);
-    expect(result.current.actions.vectorscopeResetEpoch).toBe(before + 1);
+    expect(result.current.actions.vectorscopeResetEpoch).toBe(before);
   });
 
   it("routes the Start / Stop shortcut through the Live lifecycle action", async () => {
@@ -150,7 +150,7 @@ describe("SourceActionsProvider", () => {
     }
   );
 
-  it("preserves File when a delayed History Length change belongs to an earlier Live source", async () => {
+  it("preserves the active File when Live retention changes", async () => {
     const { result } = renderHook(
       () => ({
         actions: useSourceActions(),
@@ -159,7 +159,6 @@ describe("SourceActionsProvider", () => {
       }),
       { wrapper }
     );
-    const target = result.current.runtime.liveClearTarget();
     act(() => {
       result.current.runtime.switchSource("file");
       result.current.runtime.beginFileAnalysis("/tmp/mix.wav", {});
@@ -167,9 +166,7 @@ describe("SourceActionsProvider", () => {
     const id = result.current.runtime.activeFileId;
     const epoch = result.current.actions.vectorscopeResetEpoch;
     await act(async () => {
-      await expect(
-        result.current.actions.changeHistoryRetention(7200, { target, strict: true })
-      ).rejects.toThrow("source changed");
+      await result.current.actions.changeHistoryRetention(7200);
     });
     expect(result.current.settings.historyRetentionSec).toBe(7200);
     expect(result.current.runtime.activeFileId).toBe(id);

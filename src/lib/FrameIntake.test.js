@@ -1705,3 +1705,54 @@ it("limits only live dual-plane history in the single-owner desktop fixture", ()
     vi.unstubAllEnvs();
   }
 });
+
+it("resizes Live review without clearing cumulative state or mutating an open Snapshot", () => {
+  const intake = new FrameIntake({ live: true });
+  const peaks = intake.peakRuntime;
+  function add(i, capacity) {
+    const timestampMs = i * 100;
+    const row = makeRow({ timestampMs, lufsMomentary: -i, waveformMin: [-1], waveformMax: [1] });
+    const visual = {
+      ...row,
+      spectrumByKey: { s: { bandCentersHz: [1000], smoothDb: [-i] } },
+      vectorscopeByKey: { v: { pairs: [0.5, 0], correlation: 0 } },
+      stereoMapByKey: { m: { bandCentersHz: [1000], pl: [1], pr: [0.5], c: [0.25] } },
+    };
+    intake.pushFrame(
+      makeFrame({ timestampMs, rmsDb: [-14, -13], loudnessHistTick: row, visualHistTick: visual }),
+      capacity,
+      SR,
+      false,
+      capacity
+    );
+  }
+  for (let i = 1; i <= 8; i++) add(i, 8);
+  const original = intake.snapshotScalarHistory();
+  const spectrum = intake.snapshotVisualSpectrumByKey().s;
+  const playback = intake.snapshotPlaybackHistory();
+  const stereo = intake.snapshotVisualStereoMapByKey().m;
+  intake.resizeLiveHistory(3, 3);
+  intake.resizeLiveHistory(16, 16);
+  add(9, 16);
+  for (const rows of [
+    intake.getLoudnessHistory(),
+    intake.getVisualWaveformHist(),
+    intake.getVisualSpectrumHistByKey("s"),
+    intake.getVisualVectorscopeHistByKey("v"),
+    intake.getVisualStereoMapHistByKey("m"),
+    intake.snapshotPlaybackHistory(),
+  ]) {
+    expect(rows.length).toBe(4);
+    expect(rows.timestampAt(0)).toBe(600);
+    expect(rows.timestampAt(3)).toBe(900);
+  }
+  for (const rows of [original.loudness, spectrum, stereo, playback]) {
+    expect(rows.length).toBe(8);
+    expect(rows.timestampAt(0)).toBe(100);
+    expect(rows.timestampAt(7)).toBe(800);
+  }
+  expect(intake.peakRuntime).toBe(peaks);
+  expect(intake.getAudioSnap().length).toBe(4);
+  expect(intake.getChannelMetadataSnap().length).toBe(4);
+  expect(intake.getCorrSnap().length).toBe(4);
+});

@@ -87,6 +87,16 @@ export class ChunkedHistorySlab {
     this._version += 1;
   }
 
+  resize(capacity) {
+    if (!Number.isSafeInteger(capacity) || capacity < 1)
+      throw new RangeError("Invalid history capacity");
+    this._cap = capacity;
+    if (this.length > capacity) {
+      this.discardLeadingRows(this.length - capacity);
+      this._version++;
+    }
+  }
+
   /** @param {number} count number of leading retained rows to expire */
   discardLeadingRows(count) {
     this._startSequence += Math.min(count, this.length);

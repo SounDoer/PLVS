@@ -833,8 +833,7 @@ export function planSettingsUpdate(current, patch, context, options = {}) {
   const effects = [];
   if (
     (context.sourceMode === "live" &&
-      (changed.includes("settings.historyRetentionSec") ||
-        changed.includes("settings.liveDialogueDetection"))) ||
+      changed.includes("settings.liveDialogueDetection")) ||
     (changed.includes("settings.dialogueVadEngine") &&
       context.sourceMode !== "file" &&
       (context.dialogueDetectionActive || context.dialogueDetectionRequested))

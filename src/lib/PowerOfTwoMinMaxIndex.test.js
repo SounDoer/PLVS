@@ -444,3 +444,22 @@ describe("PowerOfTwoMinMaxIndex", () => {
     expect(second.startSequence).toBe(2);
   });
 });
+
+it("preserves bucket alignment across arbitrary retention changes", () => {
+  const rows = [];
+  const index = new PowerOfTwoMinMaxIndex(3);
+  const random = makeRandom(123);
+  for (let i = 0; i < 2800; i++) {
+    if (i % 53 === 0) {
+      const limit = [2, 9, 27, 4096, 64, 1, 800][(i / 53) % 7];
+      index.resize(limit);
+      rows.splice(0, Math.max(0, rows.length - limit));
+    }
+    append(index, rows, i, [-Math.fround(random())], [Math.fround(random())]);
+    const first = i - Math.floor(random() * rows.length);
+    const last = first + Math.floor(random() * (i - first + 1));
+    expect(index.queryRange(first, last, (n) => rawRowAt(rows, n))).toEqual(
+      rawRange(rows, first, last, 1)
+    );
+  }
+});

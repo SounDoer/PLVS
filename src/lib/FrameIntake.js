@@ -200,6 +200,47 @@ export class FrameIntake {
     };
   }
 
+  // Retention affects review only. Keep the current measurement, all
+  // follower state and previously frozen views independent of this limit.
+  resizeLiveHistory(histMaxSamples, visualMaxSamples) {
+    if (!this._live || histMaxSamples <= 0 || visualMaxSamples <= 0) return;
+    if (histMaxSamples !== this._histCapacity) {
+      this._scalarHistory.resize(histMaxSamples);
+      this._loudnessDisplayIndex.resize(histMaxSamples);
+      this._sparseFrequencyChannelMarkers.resize(histMaxSamples);
+      this._channelMetadataSnap.resize(histMaxSamples);
+      this._histCapacity = histMaxSamples;
+      this._playbackHistory?.resizeWindow(histMaxSamples, this._loudnessHist.timestampAt(0));
+    }
+    if (this._waveformBlocks) {
+      this._waveformBlocks.capacity = visualMaxSamples + 2;
+      this._waveformBlocks.trim(visualMaxSamples * 40);
+    }
+    this._visualWaveformHist.resize(visualMaxSamples);
+    for (const slab of this._visualVectorscopeHistByKey.values()) slab.resize(visualMaxSamples);
+    for (const slab of this._visualStereoMapHistByKey.values()) slab.resize(visualMaxSamples);
+    for (const slab of this._visualSpectrumHistByKey.values())
+      slab.resize(this._spectrumCapacity(visualMaxSamples, slab.hasSecondary));
+  }
+
+  _spectrumCapacity(visualMaxSamples, secondary) {
+    // The opt-in short rollover trial must compare peaks over the same
+    // retained interval on both sides. File analysis keeps its own size.
+    const windowCapacity =
+      this._live && import.meta.env?.VITE_PLVS_HISTORY_COMPARE_WINDOW === "1"
+        ? Math.min(visualMaxSamples, 1030)
+        : visualMaxSamples;
+    // The nine-panel probe uses dual-plane Spectrum and single-plane
+    // Spectrogram. Keep only the current grid and row for the former.
+    return this._live &&
+      import.meta.env?.VITE_PLVS_HISTORY_SINGLE === "1" &&
+      import.meta.env?.VITE_PLVS_HISTORY_PROBE === "1" &&
+      import.meta.env?.VITE_PLVS_HISTORY_NATIVE_ONLY === "1" &&
+      secondary
+      ? 1
+      : windowCapacity;
+  }
+
   _rebuildScalarHistory(capacity) {
     const scalarHistory = new ScalarHistoryStore(capacity);
     const loudnessDisplayIndex = new LoudnessHistoryIndex(capacity);
@@ -453,22 +494,10 @@ export class FrameIntake {
         const entry = spectrumByKey[key];
         const bands = getBandsFromCenters(entry.bandCentersHz ?? []);
         if (bands.length === 0 || !entry.smoothDb?.length) continue;
-        // The opt-in short rollover trial must compare peaks over the same
-        // retained interval on both sides. File analysis keeps its own size.
-        const windowCapacity =
-          this._live && import.meta.env?.VITE_PLVS_HISTORY_COMPARE_WINDOW === "1"
-            ? Math.min(visualMaxSamples, 1030)
-            : visualMaxSamples;
-        // The nine-panel probe uses dual-plane Spectrum and single-plane
-        // Spectrogram. Keep only the current grid and row for the former.
-        const comparisonCapacity =
-          this._live &&
-          import.meta.env?.VITE_PLVS_HISTORY_SINGLE === "1" &&
-          import.meta.env?.VITE_PLVS_HISTORY_PROBE === "1" &&
-          import.meta.env?.VITE_PLVS_HISTORY_NATIVE_ONLY === "1" &&
+        const comparisonCapacity = this._spectrumCapacity(
+          visualMaxSamples,
           entry.smoothDbB?.length
-            ? 1
-            : windowCapacity;
+        );
         let slab = this._visualSpectrumHistByKey.get(key);
         if (!slab || slab.capacity !== comparisonCapacity || !slab.matchesBands(bands)) {
           slab = new SpectrumHistorySlab(comparisonCapacity, bands);

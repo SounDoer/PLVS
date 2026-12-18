@@ -59,6 +59,12 @@ export class PlaybackHistory extends ChunkedHistorySlab {
     this.histMaxSamples = histMaxSamples;
   }
 
+  resizeWindow(histMaxSamples, oldestMs) {
+    this.histMaxSamples = histMaxSamples;
+    this.resize(histMaxSamples * 7 + 1);
+    this.trim(oldestMs);
+  }
+
   push(frame, time, oldestMs) {
     this.appendRow(time, (c, i) => {
       c.peakDb.append(frame.peakDb);
@@ -66,6 +72,10 @@ export class PlaybackHistory extends ChunkedHistorySlab {
       c.momentary[i] = frame.lufsMomentary ?? -Infinity;
       c.shortTerm[i] = frame.lufsShortTerm ?? -Infinity;
     });
+    this.trim(oldestMs);
+  }
+
+  trim(oldestMs) {
     let count = 0;
     while (count < this.length && this.timestampAt(count) < oldestMs) count++;
     if (count) this.discardLeadingRows(count);

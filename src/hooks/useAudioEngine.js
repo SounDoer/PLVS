@@ -140,9 +140,10 @@ export function useAudioEngine({
   const applicationWaitRef = useRef(false);
 
   useEffect(() => {
+    intake.resizeLiveHistory?.(histMaxSamples, visualMaxSamples);
     histMaxSamplesRef.current = histMaxSamples;
     visualMaxSamplesRef.current = visualMaxSamples;
-  }, [histMaxSamples, visualMaxSamples]);
+  }, [intake, histMaxSamples, visualMaxSamples]);
 
   // A normal transport/device/configuration transition starts a new recovery budget. An automatic
   // recovery changes only `recoveryRevision`. The budget resets after the replacement has delivered

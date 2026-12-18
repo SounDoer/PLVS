@@ -285,3 +285,17 @@ it("keeps known gaps decisive when a requested interval extends beyond retained 
     expect(view.continuousBetween(1050, 1098)).toBe(true);
   }
 });
+
+it("never restores expired partial blocks when retention grows", () => {
+  const intake = new FrameIntake({ live: true });
+  intake.pushWaveformBlocks(batch(0, Array(54).fill(0.5)), 8);
+  const cut = intake.getWaveformBlocks().freeze();
+  intake.resizeLiveHistory(1, 1);
+  expect(intake.getWaveformBlocks().firstMs).toBe(95);
+  intake.resizeLiveHistory(8, 8);
+  intake.pushWaveformBlocks(batch(135, [0.25, 0.75]), 8);
+  expect(intake.getWaveformBlocks().firstMs).toBe(95);
+  expect(intake.getWaveformBlocks().latestMs).toBe(140);
+  expect(cut.firstMs).toBe(0);
+  expect(cut.latestMs).toBe(135);
+});

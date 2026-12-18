@@ -47,6 +47,12 @@ export class ScalarHistoryStore {
     this._correlation = new ChunkedSequence(capacity, options);
   }
 
+  resize(capacity) {
+    this._loudness.resize(capacity);
+    this._audio.resize(capacity);
+    this._correlation.resize(capacity);
+  }
+
   get capacity() {
     return this._loudness.capacity;
   }
