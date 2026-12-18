@@ -123,7 +123,9 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     setAudioDrop(null);
   };
   const clearAudioDrop = () => {
-    if (lifecycleRef.current === "stopped") dropStreamRef.current = null;
+    if (lifecycleRef.current === "stopped" || lifecycleRef.current === "error") {
+      dropStreamRef.current = null;
+    }
     resetDropCount();
   };
 

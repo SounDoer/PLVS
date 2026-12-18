@@ -201,11 +201,15 @@ describe("useCaptureTransport lifecycle", () => {
     expect(result.current.audioDrop.chunks).toBe(2);
   });
 
-  it("accepts final channel losses after Stop only until Clear or a replacement stream", () => {
+  it.each(["stopped", "error"])("retires the %s stream on Clear or replacement", (state) => {
     const { result } = setup();
     const first = result.current.beginAudioDropStream();
     act(() => result.current.markStarted());
-    act(() => result.current.markStopped());
+    act(() => {
+      if (state === "error") result.current.halt(new Error("Device lost"));
+      else result.current.markStopped();
+    });
+    expect(result.current.lifecycle).toBe(state);
     act(() => first(7));
     expect(result.current.audioDrop.chunks).toBe(7);
     act(() => result.current.clearAudioDrop());
