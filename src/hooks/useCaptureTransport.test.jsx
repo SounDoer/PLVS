@@ -225,8 +225,12 @@ describe("useCaptureTransport lifecycle", () => {
     const recovered = result.current.beginAudioDropStream(false, true);
     act(() => recovered(4));
     expect(result.current.audioDrop.chunks).toBe(16);
+    const dismissed = result.current.audioDrop.version;
     act(() => result.current.markStarted());
     expect(result.current.audioDrop.chunks).toBe(4);
+    expect(result.current.audioDrop.version).toBe(dismissed);
+    act(() => recovered(1));
+    expect(result.current.audioDrop.version).toBeGreaterThan(dismissed);
     const next = result.current.beginAudioDropStream(false, true);
     act(() => next(5));
     act(() => result.current.clearAudioDrop());

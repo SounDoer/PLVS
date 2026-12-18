@@ -172,7 +172,7 @@ export function useCaptureTransport({ display, getLiveIntake }) {
         setAudioDrop({
           chunks: stream.pending,
           since: stream.since,
-          version: ++audioDropVersionRef.current,
+          version: audioDropVersionRef.current,
         });
       } else resetDropCount();
     } else if (!stream?.preserveCount) resetDropCount();
