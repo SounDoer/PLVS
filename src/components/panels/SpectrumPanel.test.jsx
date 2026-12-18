@@ -481,7 +481,7 @@ describe("SpectrumPanel", () => {
       smoothDb: [-40, -40, -40],
       peakDb: [-30, -30, -30],
     });
-    const tree = (selectedOffset) => (
+    const tree = (selectedOffset, snapshot = null) => (
       <UiSurfaceRegistryProvider registry={registry}>
         <FrameDataProvider
           value={{
@@ -493,7 +493,13 @@ describe("SpectrumPanel", () => {
             },
           }}
         >
-          <HistoryDataProvider value={{ selectedOffset, sourceMode: "live" }}>
+          <HistoryDataProvider
+            value={{
+              selectedOffset,
+              sourceMode: "live",
+              resolveSpectrumSnapshotForKey: () => snapshot,
+            }}
+          >
             <PanelInstanceProvider
               value={{
                 panelId: "panel-1",
@@ -520,8 +526,24 @@ describe("SpectrumPanel", () => {
     expect(readout.curveDb[0]).toBeLessThan(-55);
     expect(readout.maxDb[1]).toBeCloseTo(-40, 5);
 
-    view.rerender(tree(3));
-    expect(targets.get("panelReadout:panel-1").current.read().displaySource).toBe("snapshot");
+    const read = () => targets.get("panelReadout:panel-1").current.read();
+    const snapshot = {
+      data: { bands: [{ fCenter: 1000 }], dbList: [-40], dbListB: [-50] },
+      maxHold: { dbList: [-30], dbListB: [-35] },
+    };
+    view.rerender(tree(3, snapshot));
+    expect(read()).toMatchObject({ displaySource: "snapshot", offsetSec: 3, centers: [1000] });
+    view.rerender(tree(80, { readState: "pending" }));
+    expect(read()).toMatchObject({
+      offsetSec: 80,
+      centers: null,
+      curveDb: null,
+      curveDbB: null,
+      maxDb: null,
+      maxDbB: null,
+    });
+    view.rerender(tree(80, snapshot));
+    expect(read().curveDb[0]).toBe(-40);
   });
 
   it("keeps one request key across tilt values", () => {

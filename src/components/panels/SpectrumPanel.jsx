@@ -755,6 +755,9 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
   const tilt = envelope ? spectrumTiltOffsets(panelSpectrumCenters, tiltDbPerOctave) : null;
   const readoutMaxDb = applySpectrumTilt(envelope?.dbList, tilt);
   const readoutMaxDbB = applySpectrumTilt(envelope?.dbListB, tilt);
+  // A retained drawing belongs to the previous offset. Publish the normal
+  // pending readout until measurements for the requested position arrive.
+  const measured = holding ? null : panelSpectrumData;
   usePanelReadout({
     moduleId: "spectrum",
     read: () => ({
@@ -765,11 +768,11 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
         elapsedMs: displayAudio?.frameElapsedMs ?? null,
         receivedAtMs: displayAudio?.frameReceivedAtMs ?? null,
       },
-      centers: panelSpectrumData?.bands?.map((band) => band.fCenter) ?? null,
-      curveDb: panelSpectrumData?.dbList ?? null,
-      curveDbB: panelSpectrumData?.dbListB?.length ? panelSpectrumData.dbListB : null,
-      maxDb: spectrumMaxHold === "off" ? null : (readoutMaxDb ?? null),
-      maxDbB: spectrumMaxHold === "off" ? null : (readoutMaxDbB ?? null),
+      centers: measured?.bands?.map((band) => band.fCenter) ?? null,
+      curveDb: measured?.dbList ?? null,
+      curveDbB: measured?.dbListB?.length ? measured.dbListB : null,
+      maxDb: holding || spectrumMaxHold === "off" ? null : (readoutMaxDb ?? null),
+      maxDbB: holding || spectrumMaxHold === "off" ? null : (readoutMaxDbB ?? null),
       display: {
         channel: { ...effectiveSpectrumChannel },
         view:
