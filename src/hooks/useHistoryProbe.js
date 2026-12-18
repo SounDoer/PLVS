@@ -1,3 +1,4 @@
+import { compareHistoryRange } from "./historyRangeComparison.js";
 import { getHistoryViewport } from "../math/historyMath.js";
 import { spectrogramTimeWindow } from "../math/spectrogramTimeline.js";
 import { scheduleHistoryScrub } from "./historyScrubProbe.js";
@@ -197,6 +198,23 @@ export function useHistoryProbe(source, time, through, resolve, axis = null, sam
   useLayoutEffect(() => {
     if (!source) return;
     const id = ++nextToken;
+    const controller = new AbortController();
+    if (import.meta.env.VITE_PLVS_HISTORY_SCRUB === "1") {
+      const { signal } = controller;
+      void compareHistoryRange(id, source, signal)
+        .then((stats) => {
+          if (stats && !signal.aborted)
+            return historyProbe(id, {
+              report: ["scrub range", id, ...Object.values(stats)].join(" "),
+            });
+        })
+        .catch((error) => {
+          if (!signal.aborted)
+            void historyProbe(id, {
+              report: "scrub range failed " + String(error).slice(0, 200),
+            }).catch(() => {});
+        });
+    }
     request.current = createReader(id, source, setPage, setSingle, setFailed);
     if (
       import.meta.env.VITE_PLVS_HISTORY_SCRUB === "1" &&
@@ -204,6 +222,7 @@ export function useHistoryProbe(source, time, through, resolve, axis = null, sam
     )
       scrub.current = scheduleHistoryScrub(id, () => setHold(true), setBaseline);
     return () => {
+      controller.abort();
       request.current(null);
       request.current = null;
       scrub.current?.cancel();

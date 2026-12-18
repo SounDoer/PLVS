@@ -528,3 +528,46 @@ export async function historyProbe(
   if (!page) return reply;
   return { ...decodeFrameWire(reply), wireBytes: reply.byteLength };
 }
+
+// Pages belong to one frozen selection. A clock value can occur more than
+// once, so only the writer sequence can be used as a continuation.
+export async function* readLiveHistoryRange(token, start, end, signal) {
+  let after = 0;
+  let previous = start;
+  let cut;
+  while (!signal.aborted) {
+    const raw = await invoke("live_history_range", { token, start, end, after });
+    if (signal.aborted) return;
+    /** @type {{sequence:number,frames:{sequence:number,bytes:Uint8Array}[],more:boolean}} */
+    const page = decodeFrameWire(raw);
+    cut ??= page.sequence;
+    if (
+      !Number.isSafeInteger(cut) ||
+      cut < 0 ||
+      page.sequence !== cut ||
+      typeof page.more !== "boolean" ||
+      (page.more && !page.frames.length)
+    )
+      throw new Error("Invalid history continuation");
+    const rows = [];
+    for (const { sequence, bytes } of page.frames) {
+      if (
+        !Number.isSafeInteger(sequence) ||
+        sequence <= after ||
+        sequence > cut ||
+        !(bytes instanceof Uint8Array)
+      )
+        throw new Error("Invalid history sequence");
+      // Nested wire sections are aligned relative to their own envelope.
+      const frame = decodeFrameWire(bytes.slice().buffer);
+      const time = frame.timestampMs;
+      if (!Number.isSafeInteger(time) || time < previous || time > end)
+        throw new Error("Invalid history time");
+      rows.push({ sequence, skipped: after ? sequence - after - 1 : 0, frame });
+      previous = time;
+      after = sequence;
+    }
+    yield { cut, rows };
+    if (!page.more) break;
+  }
+}
