@@ -14,6 +14,7 @@
 #import <CoreAudio/CATapDescription.h>
 #import <AudioToolbox/AudioToolbox.h>
 
+#import <pthread/qos.h>
 #import <stdint.h>
 #import <libproc.h>
 #import <stdio.h>
@@ -318,6 +319,11 @@ static OSStatus tap_io_proc(AudioObjectID inDevice, const AudioTimeStamp *inNow,
 
   tap->pcm_callback(tap->pcm_userdata, tap->interleave_buf, frame_count, total_ch, host_time);
   return noErr;
+}
+
+// Called once on the dedicated meter consumer, never on Core Audio's IOProc.
+int plvs_meter_thread_qos(void) {
+  return pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0);
 }
 
 void *macos_tap_create(const char *device_uid_utf8, intptr_t stream_index,

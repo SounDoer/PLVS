@@ -15,6 +15,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use std::sync::Arc;
+use std::time::Instant;
 
 use super::dialogue::DialogueIntegrator;
 use super::speech::{MultichannelSpeechDetector, VadEngineKind};
@@ -36,6 +37,7 @@ pub(crate) struct DialogueOutcome {
 
 /// One block of work: the block's interleaved source PCM and its programme mean square.
 struct DialogueJob {
+  submitted: Instant,
   pcm: Vec<f32>,
   channels: u16,
   mean_square: [f64; 2],
@@ -139,8 +141,9 @@ pub(crate) struct DialogueWorker {
   block_pcm: Vec<f32>,
   overloaded: bool,
   gap_pending: bool,
-  #[cfg(test)]
   outstanding: usize,
+  sample_rate: f64,
+  kind: VadEngineKind,
 }
 
 impl DialogueWorker {
@@ -176,15 +179,26 @@ impl DialogueWorker {
         if let Some(start) = start {
           let _ = start.recv();
         }
+        let mut slow_reported = false;
         while let Ok(job) = job_rx.recv() {
           if worker_cancelled.load(Ordering::Acquire) {
             break;
           }
+          let begin = Instant::now();
           if job.after_gap {
             session.restart_window();
           }
           session.push_interleaved(&job.pcm, job.channels);
           let outcome = session.settle_block(job.mean_square);
+          let elapsed = begin.elapsed();
+          let wait = begin.saturating_duration_since(job.submitted);
+          // One message per sustained slowdown, with hysteresis for short recoveries.
+          if !slow_reported && (wait.as_millis() >= 500 || elapsed.as_millis() >= 200) {
+            log::warn!("Live dialogue slow engine={} rate={sample_rate} channels={channels} queue_ms={} block_ms={}", kind.as_key(),wait.as_millis(),elapsed.as_millis());
+            slow_reported = true;
+          } else if wait.as_millis() < 100 && elapsed.as_millis() < 100 {
+            slow_reported = false;
+          }
           if outcome_tx.send(outcome).is_err() {
             break;
           }
@@ -200,8 +214,9 @@ impl DialogueWorker {
       block_pcm: Vec::new(),
       overloaded: false,
       gap_pending: false,
-      #[cfg(test)]
       outstanding: 0,
+      sample_rate,
+      kind,
     })
   }
 
@@ -241,19 +256,22 @@ impl DialogueWorker {
     next.clear();
     let pcm = std::mem::replace(&mut self.block_pcm, next);
     match self.jobs.try_send(DialogueJob {
+      submitted: Instant::now(),
       pcm,
       channels,
       mean_square,
       after_gap: std::mem::take(&mut self.gap_pending),
     }) {
       Ok(()) => {
-        #[cfg(test)]
-        {
-          self.outstanding += 1;
-        }
+        self.outstanding += 1;
         true
       }
-      Err(TrySendError::Full(_)) | Err(TrySendError::Disconnected(_)) => {
+      Err(error) => {
+        let reason = match error {
+          TrySendError::Full(_) => "queueFull",
+          TrySendError::Disconnected(_) => "workerDisconnected",
+        };
+        log::warn!("Live detectorOverloaded reason={reason} engine={} rate={} channels={channels} backlog_capacity={DIALOGUE_WORKER_BACKLOG_BLOCKS} pending_results={}", self.kind.as_key(),self.sample_rate,self.outstanding);
         self.overloaded = true;
         self.cancelled.store(true, Ordering::Release);
         self.block_pcm = Vec::new();
@@ -265,10 +283,7 @@ impl DialogueWorker {
   /// Outcomes finished since the last call, oldest first.
   pub(crate) fn drain(&mut self) -> Vec<DialogueOutcome> {
     let outcomes: Vec<_> = self.outcomes.try_iter().collect();
-    #[cfg(test)]
-    {
-      self.outstanding -= outcomes.len();
-    }
+    self.outstanding -= outcomes.len();
     outcomes
   }
 

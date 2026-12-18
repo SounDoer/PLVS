@@ -496,12 +496,25 @@ the inline path, so values are identical and only arrive a block or two later. I
 seconds behind, dialogue stops with `detectorOverloaded` until the next coherent reset rather than
 skipping blocks. File and CLI analysis run detection inline, where there is no deadline.
 
-Within a block, layouts with more than four detectors split their channels into groups of four on
-scoped threads (`MultichannelSpeechDetector`); channels share no state, so the split changes no
-value. Every detector, FireRed or Silero, owns a single-threaded ONNX session: no engine shares a
-session behind a lock, which would queue the groups again, and none starts a Runtime thread pool
-per channel. At 9.1.6 a block takes about 20 ms with FireRed (60 ms before) and about 2 ms with
-Silero on the development machine.
+For more than four detectors, `MultichannelSpeechDetector` can reuse a private Rayon pool across
+blocks. The pool targets two channels per worker, capped at four workers and half the available
+logical processors. A single worker or a failed pool creation uses serial execution. Each channel
+owns its resampling buffers and single-threaded ONNX session. All lanes finish before fusion in
+channel order. This avoids creating threads per block and keeps unrelated parallel jobs out of the
+pool. Run the ignored `live_block_cost` test in an optimized build for a synthetic comparison.
+It times detection and metering separately, without the device, IPC or real-time pacing.
+
+The dedicated Live meter consumer requests low relative priority in the Windows MMCSS Audio
+task, user-initiated QoS on macOS, or nice -1 on Linux when permitted from the default nice
+level. A rejected request leaves capture running. This thread also handles visual analysis and IPC,
+so it does not request hard real-time priority. The device callback never performs registration.
+
+On a capture loss the existing 480-chunk report includes the sampled queue high-water mark,
+maximum delivery age and meter processing p95, p99 and maximum in microseconds. Pool exhaustion,
+oversize input and rejected enqueue counters are lifetime totals for the buffer pool. Other backend
+losses may contribute to the interval count. The consumer gathers timings and sorts only on loss.
+Dialogue logs prolonged waits and slow blocks once per episode, and distinguishes a full queue
+from a disconnected worker on failure. These diagnostics contain no PCM.
 
 Dialogue collection is enabled independently of panel visibility. A detector or method change
 uses the normal coherent Live Clear path so Programme Loudness and dialogue-derived metrics keep a

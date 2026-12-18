@@ -899,8 +899,17 @@ struct RunCaptureArgs {
   stream_error: Arc<AtomicU8>,
 }
 
+// Lifetime totals avoid pairing separate callback counter updates across a report boundary.
+#[derive(Default)]
+struct PoolLosses {
+  empty: AtomicU64,
+  oversized: AtomicU64,
+  rejected: AtomicU64,
+}
+
 #[derive(Clone)]
 pub(crate) struct PcmBufferPool {
+  losses: Arc<PoolLosses>,
   buffers: Arc<ArrayQueue<Vec<f32>>>,
 }
 
@@ -912,7 +921,10 @@ impl PcmBufferPool {
         .push(Vec::with_capacity(buffer_capacity))
         .expect("new PCM pool has one slot per buffer");
     }
-    Self { buffers }
+    Self {
+      buffers,
+      losses: Arc::default(),
+    }
   }
 
   pub(crate) fn checkout(&self) -> Option<Vec<f32>> {
@@ -1034,6 +1046,7 @@ fn enqueue_pcm_buffer_or_count_drop(
   match producer.push(buffer) {
     Ok(()) => true,
     Err(buffer) => {
+      pool.losses.rejected.fetch_add(1, Ordering::Relaxed);
       dropped.fetch_add(1, Ordering::Relaxed);
       pool.recycle(buffer);
       false
@@ -1049,11 +1062,13 @@ pub(crate) fn copy_f32_pcm_to_pooled_buffer(
   let mut buffer = match pool.checkout() {
     Some(buffer) => buffer,
     None => {
+      pool.losses.empty.fetch_add(1, Ordering::Relaxed);
       dropped.fetch_add(1, Ordering::Relaxed);
       return None;
     }
   };
   if buffer.capacity() < data.len() {
+    pool.losses.oversized.fetch_add(1, Ordering::Relaxed);
     dropped.fetch_add(1, Ordering::Relaxed);
     pool.recycle(buffer);
     return None;
@@ -1070,11 +1085,13 @@ fn copy_i16_pcm_to_pooled_buffer(
   let mut buffer = match pool.checkout() {
     Some(buffer) => buffer,
     None => {
+      pool.losses.empty.fetch_add(1, Ordering::Relaxed);
       dropped.fetch_add(1, Ordering::Relaxed);
       return None;
     }
   };
   if buffer.capacity() < data.len() {
+    pool.losses.oversized.fetch_add(1, Ordering::Relaxed);
     dropped.fetch_add(1, Ordering::Relaxed);
     pool.recycle(buffer);
     return None;
@@ -1093,11 +1110,13 @@ fn copy_u16_pcm_to_pooled_buffer(
   let mut buffer = match pool.checkout() {
     Some(buffer) => buffer,
     None => {
+      pool.losses.empty.fetch_add(1, Ordering::Relaxed);
       dropped.fetch_add(1, Ordering::Relaxed);
       return None;
     }
   };
   if buffer.capacity() < data.len() {
+    pool.losses.oversized.fetch_add(1, Ordering::Relaxed);
     dropped.fetch_add(1, Ordering::Relaxed);
     pool.recycle(buffer);
     return None;
@@ -1183,6 +1202,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   native_layout: Option<super::source_layout::NativeLayout>,
   progress: Arc<CaptureProgress>,
 ) {
+  let _scheduling = super::scheduling::meter_thread();
   let dropped_worker = dropped_chunks.clone();
   // Shared UI ack counter (see AppState::frame_ack_seq). Cloned once so the loop only does an
   // atomic load per frame. Falls back to a private counter if state is somehow unmanaged.
@@ -1219,7 +1239,8 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       log::info!("Live session statistics restart: the Source format changed while stopped");
     }
   }
-  let mut recv_tick: u32 = 0;
+  let mut timing = super::performance::MeterWindow::default();
+  let mut first_chunk = true;
   // A sleep or wake since the session began ends its measurement: the WebView is stopping Live,
   // and audio from across the sleep must not join it. The buffers still drain and recycle.
   let mut asleep_logged = false;
@@ -1253,19 +1274,46 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       pcm_pool.recycle(floats);
       continue;
     }
+    timing.observe_queue(
+      (delivery.buffers.len() + 1).min(delivery.buffers.capacity()),
+      arrived_at.elapsed().as_micros() as u64,
+    );
     let samples = plan.pcm(&floats, &mut projected);
-    if recv_tick == 0 && !progress.received_pcm.swap(true, Ordering::Relaxed) {
+    if first_chunk && !progress.received_pcm.swap(true, Ordering::Relaxed) {
       log::info!(
         "Live capture received PCM (stream={:?})",
         progress.stream_id
       );
     }
-    recv_tick = recv_tick.wrapping_add(1);
-    if recv_tick.is_multiple_of(480) {
+    first_chunk = false;
+    if publish_measured_pcm {
+      measured_pcm.publish_arrived_at(samples, sample_rate, channels, arrived_at);
+    }
+    let requests = analysis_requests
+      .lock()
+      .map(|g| g.clone())
+      .unwrap_or_else(|_| AnalysisRequests::default());
+    let channel_selection = channel_selection.lock().map(|g| g.clone()).unwrap_or(None);
+    let dialogue_gating = dialogue_gating.lock().map(|g| *g).unwrap_or(false);
+    let dialogue_vad_engine = dialogue_vad_engine.lock().map(|g| *g).unwrap_or_default();
+    let dsp_begin = Instant::now();
+    let frame = pipeline.push_pcm_arrived_at(
+      samples,
+      &requests,
+      channel_selection,
+      dialogue_gating,
+      dialogue_vad_engine,
+      arrived_at,
+    );
+    if timing.record(dsp_begin.elapsed().as_micros() as u64) {
       let dropped = dropped_worker.swap(0, Ordering::Relaxed);
-      if dropped > 0 {
+      if let Some((depth, age, p95, p99, max)) = timing.finish(dropped > 0) {
         ui_frame_diagnostics.record_audio_dropped_chunks(dropped);
-        log::warn!("Capture dropped {dropped} audio chunks before analysis");
+        let losses = &pcm_pool.losses;
+        let empty = losses.empty.load(Ordering::Relaxed);
+        let oversized = losses.oversized.load(Ordering::Relaxed);
+        let rejected = losses.rejected.load(Ordering::Relaxed);
+        log::warn!("Capture dropped {dropped} audio chunks before analysis rate={sample_rate} channels={channels} queue_peak_sampled={depth}/{} oldest_us={age} dsp_us_p95={p95} p99={p99} max={max} pool_empty_total={empty} oversized_total={oversized} enqueue_rejected_total={rejected}", delivery.buffers.capacity());
         let _ = app.emit(
           "engine-backpressure",
           EngineBackpressurePayload {
@@ -1280,24 +1328,6 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
         dropped_frames = 0;
       }
     }
-    if publish_measured_pcm {
-      measured_pcm.publish_arrived_at(samples, sample_rate, channels, arrived_at);
-    }
-    let requests = analysis_requests
-      .lock()
-      .map(|g| g.clone())
-      .unwrap_or_else(|_| AnalysisRequests::default());
-    let channel_selection = channel_selection.lock().map(|g| g.clone()).unwrap_or(None);
-    let dialogue_gating = dialogue_gating.lock().map(|g| *g).unwrap_or(false);
-    let dialogue_vad_engine = dialogue_vad_engine.lock().map(|g| *g).unwrap_or_default();
-    let frame = pipeline.push_pcm_arrived_at(
-      samples,
-      &requests,
-      channel_selection,
-      dialogue_gating,
-      dialogue_vad_engine,
-      arrived_at,
-    );
     let mut should_stop = false;
     if let Some(mut f) = frame {
       // Backpressure: the UI Channel never blocks, so a stalled webview would let frames pile up
@@ -2302,6 +2332,7 @@ mod pcm_buffer_pool_tests {
 
     assert_eq!(allocations, 0);
     assert_eq!(dropped.load(Ordering::Relaxed), 1);
+    assert_eq!(pool.losses.empty.load(Ordering::Relaxed), 1);
   }
 
   #[test]
@@ -2360,6 +2391,7 @@ mod pcm_buffer_pool_tests {
     assert_eq!(recycled.capacity(), capacity);
     pool.recycle(recycled);
     pool.recycle(delivery.pop().expect("queued buffer"));
+    assert_eq!(pool.losses.rejected.load(Ordering::Relaxed), 1);
   }
 
   #[test]
@@ -2386,6 +2418,7 @@ mod pcm_buffer_pool_tests {
     assert_eq!(dropped.load(Ordering::Relaxed), 1);
     let recycled = pool.checkout().expect("recycled buffer");
     assert_eq!(recycled.capacity(), 1);
+    assert_eq!(pool.losses.oversized.load(Ordering::Relaxed), 1);
   }
 
   #[test]

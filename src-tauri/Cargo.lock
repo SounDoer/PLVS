@@ -3687,6 +3687,7 @@ dependencies = [
  "objc2-foundation",
  "ort",
  "pulseaudio",
+ "rayon",
  "realfft",
  "reqwest",
  "rmcp",

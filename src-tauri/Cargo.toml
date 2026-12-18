@@ -68,6 +68,7 @@ tauri = { version = "2.12.1", features = ["tray-icon", "image-png", "macos-priva
 tauri-plugin-store = "2.4.3"
 tauri-plugin-log = "2"
 cpal = "0.18.1"
+rayon = "1.12"
 realfft = "3.4.0"
 rustfft = "6.2.0"
 sha2 = "0.11"

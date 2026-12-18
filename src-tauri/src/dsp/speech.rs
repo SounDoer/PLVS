@@ -4,6 +4,7 @@
 //! fuses per-channel decisions without arithmetic downmix cancellation.
 
 use firered_vad::Vad as FireRedVad;
+use rayon::prelude::*;
 use rubato::audioadapter_buffers::direct::InterleavedSlice;
 use rubato::{
   Async, FixedAsync, Resampler, SincInterpolationParameters, SincInterpolationType, WindowFunction,
@@ -71,7 +72,7 @@ impl VadDecision {
 pub trait DialogueVadEngine: Send {
   fn kind(&self) -> VadEngineKind;
   fn frame_size(&self) -> usize;
-  fn predict(&mut self, frame: Vec<f32>) -> Result<Option<VadDecision>, ()>;
+  fn predict(&mut self, frame: &[f32]) -> Result<Option<VadDecision>, ()>;
 }
 
 struct SileroVadEngine {
@@ -99,8 +100,10 @@ impl DialogueVadEngine for SileroVadEngine {
     VAD_CHUNK
   }
 
-  fn predict(&mut self, frame: Vec<f32>) -> Result<Option<VadDecision>, ()> {
-    Ok(Some(VadDecision::speech(self.vad.predict(frame))))
+  fn predict(&mut self, frame: &[f32]) -> Result<Option<VadDecision>, ()> {
+    Ok(Some(VadDecision::speech(
+      self.vad.predict(frame.iter().copied()),
+    )))
   }
 }
 
@@ -141,8 +144,8 @@ impl DialogueVadEngine for FireRedVadEngine {
     firered_vad::FrameResult::FRAME_SHIFT_SAMPLES as usize
   }
 
-  fn predict(&mut self, frame: Vec<f32>) -> Result<Option<VadDecision>, ()> {
-    self.vad.push_samples(&frame).map_err(|_| ())?;
+  fn predict(&mut self, frame: &[f32]) -> Result<Option<VadDecision>, ()> {
+    self.vad.push_samples(frame).map_err(|_| ())?;
     let Some(frame) = self.vad.recent_frames().last() else {
       return Ok(None);
     };
@@ -180,6 +183,7 @@ pub struct SpeechDetector {
   /// Source-rate samples in one exact 100 ms dialogue/loudness block.
   resampler_input_frames: usize,
   in_buf: Vec<f32>,
+  scratch: Vec<f32>,
   /// Resampled 16 kHz samples, accumulating toward the current engine's frame size.
   chunk_buf: Vec<f32>,
   /// Aggregates engine frames into the in-progress 100ms loudness block.
@@ -203,9 +207,10 @@ impl SpeechDetector {
     let (resampler, resampler_input_frames) = Self::build_resampler(source_rate)?;
     Some(Self {
       engine,
+      scratch: vec![0.0; resampler.output_frames_max()],
       resampler,
       resampler_input_frames,
-      in_buf: Vec::new(),
+      in_buf: Vec::with_capacity(resampler_input_frames),
       chunk_buf: Vec::new(),
       aggregator: VadBlockAggregator::majority(),
       failed: false,
@@ -236,32 +241,38 @@ impl SpeechDetector {
 
   /// Feed mono samples (source rate). Resamples to 16 kHz, runs the selected VAD over completed
   /// engine-sized frames, and records each frame's speech decision into the current block.
+  #[allow(dead_code)] // Benchmark and independent reference detectors.
   pub fn push_mono(&mut self, mono: &[f32]) {
     if self.failed {
       return;
     }
     self.in_buf.extend_from_slice(mono);
+    self.process_buffered();
+  }
+
+  fn process_buffered(&mut self) {
     while self.in_buf.len() >= self.resampler_input_frames {
-      let block: Vec<f32> = self.in_buf.drain(..self.resampler_input_frames).collect();
+      let block = &self.in_buf[..self.resampler_input_frames];
       // rubato 1.0+ takes/returns `audioadapter` buffers instead of `Vec<Vec<f32>>`. Mono, so a
       // single-channel interleaved view over the flat slice on both ends; the output frame count
       // varies per call, so size the scratch to the resampler's max and keep only what it wrote.
-      let input = InterleavedSlice::new(&block[..], 1, self.resampler_input_frames).unwrap();
-      let max_out = self.resampler.output_frames_max();
-      let mut scratch = vec![0.0_f32; max_out];
+      let input = InterleavedSlice::new(block, 1, self.resampler_input_frames).unwrap();
+      let max_out = self.scratch.len();
       let nbr_out = {
-        let mut output = InterleavedSlice::new_mut(&mut scratch[..], 1, max_out).unwrap();
+        let mut output = InterleavedSlice::new_mut(&mut self.scratch[..], 1, max_out).unwrap();
         self
           .resampler
           .process_into_buffer(&input, &mut output, None)
           .map(|(_, out_frames)| out_frames)
           .unwrap_or(0)
       };
-      self.chunk_buf.extend_from_slice(&scratch[..nbr_out]);
+      self.in_buf.drain(..self.resampler_input_frames);
+      self.chunk_buf.extend_from_slice(&self.scratch[..nbr_out]);
       let frame_size = self.engine.frame_size();
       while self.chunk_buf.len() >= frame_size {
-        let chunk: Vec<f32> = self.chunk_buf.drain(..frame_size).collect();
-        match self.engine.predict(chunk) {
+        let decision = self.engine.predict(&self.chunk_buf[..frame_size]);
+        self.chunk_buf.drain(..frame_size);
+        match decision {
           Ok(Some(decision)) => self.aggregator.record(decision),
           Ok(None) => {}
           Err(()) => {
@@ -335,11 +346,14 @@ pub(crate) fn fuse_center_priority(
   Some(other_speech && strongest_other > energies[center] * CENTER_FALLBACK_ENERGY_RATIO)
 }
 
-/// Channel detectors one thread runs per block. Each FireRed detector runs its model on a single
-/// thread and costs several milliseconds of every 100 ms block, so a 9.1.6 layout's 15 detectors
-/// in series took most of a core and fell behind Live capture under load; larger layouts spread
-/// their channels over scoped threads instead.
-const DETECTORS_PER_THREAD: usize = 4;
+/// Keep up to four detectors inline. On a larger host aim for two channels per worker,
+/// with at most four workers and at most half the available logical processors.
+fn worker_count(detectors: usize, parallelism: usize) -> usize {
+  if detectors <= 4 {
+    return 1;
+  }
+  detectors.div_ceil(2).min((parallelism / 2).clamp(1, 4))
+}
 
 /// Production multichannel dialogue detector. Every eligible channel keeps an independent VAD
 /// state; LFE is excluded before inference, so phase cancellation and LFE dilution cannot hide
@@ -351,6 +365,8 @@ pub struct MultichannelSpeechDetector {
   block_energies: Vec<f64>,
   center_position: Option<usize>,
   invalid_input: bool,
+  pool: Option<rayon::ThreadPool>,
+  decisions: Vec<Option<bool>>,
 }
 
 impl MultichannelSpeechDetector {
@@ -376,7 +392,24 @@ impl MultichannelSpeechDetector {
     let detectors = (0..channel_indices.len())
       .map(|_| SpeechDetector::new_with_engine(source_rate, kind))
       .collect::<Option<Vec<_>>>()?;
+    let groups = worker_count(
+      detectors.len(),
+      std::thread::available_parallelism().map_or(1, usize::from),
+    );
+    // Keep small layouts inline. Avoid contention with unrelated global Rayon work.
+    let pool = if groups > 1 {
+      rayon::ThreadPoolBuilder::new()
+        .num_threads(groups)
+        .thread_name(|i| format!("plvs-vad-{i}"))
+        .build()
+        .map_err(|error| log::warn!("Dialogue pool unavailable, using serial detection: {error}"))
+        .ok()
+    } else {
+      None
+    };
     Some(Self {
+      pool,
+      decisions: vec![None; detectors.len()],
       source_channels,
       block_energies: vec![0.0; channel_indices.len()],
       channel_indices,
@@ -392,54 +425,50 @@ impl MultichannelSpeechDetector {
       self.invalid_input = true;
       return;
     }
-    let mut lanes: Vec<_> = self
-      .channel_indices
-      .iter()
-      .copied()
-      .zip(
-        self
-          .detectors
-          .iter_mut()
-          .zip(self.block_energies.iter_mut()),
-      )
-      .collect();
-    let push_lanes = |lanes: &mut [(usize, (&mut SpeechDetector, &mut f64))]| {
-      for (channel_index, (detector, energy)) in lanes {
-        let mut mono = Vec::with_capacity(interleaved.len() / channels);
-        for frame in interleaved.chunks_exact(channels) {
-          let sample = frame[*channel_index];
-          mono.push(sample);
-          **energy += sample as f64 * sample as f64;
-        }
-        detector.push_mono(&mono);
+    let push = |((detector, energy), &index): ((&mut SpeechDetector, &mut f64), &usize)| {
+      if detector.failed {
+        return;
       }
+      detector.in_buf.reserve(interleaved.len() / channels);
+      for frame in interleaved.chunks_exact(channels) {
+        let sample = frame[index];
+        detector.in_buf.push(sample);
+        *energy += sample as f64 * sample as f64;
+      }
+      detector.process_buffered();
     };
-    // Channels are independent, so splitting them across threads changes no value.
-    let mut groups = lanes.chunks_mut(DETECTORS_PER_THREAD);
-    let first = groups.next().unwrap_or_default();
-    std::thread::scope(|scope| {
-      for group in groups {
-        scope.spawn(move || push_lanes(group));
-      }
-      push_lanes(first);
-    });
+    let indices = &self.channel_indices;
+    let energies = &mut self.block_energies;
+    let detectors = &mut self.detectors;
+    if let Some(pool) = &self.pool {
+      pool.install(|| {
+        detectors
+          .par_iter_mut()
+          .zip(energies.par_iter_mut())
+          .zip(indices)
+          .for_each(push)
+      });
+    } else {
+      detectors
+        .iter_mut()
+        .zip(energies)
+        .zip(indices)
+        .for_each(push);
+    }
   }
 
   pub fn take_block_decision(&mut self) -> Option<bool> {
     if self.invalid_input {
       return None;
     }
-    let evidence = self
-      .detectors
-      .iter_mut()
-      .map(SpeechDetector::take_block_evidence)
-      .collect::<Result<Vec<_>, _>>()
-      .ok()?;
-    let decisions: Vec<Option<bool>> = evidence
-      .iter()
-      .map(|evidence| evidence.map(|evidence| evidence.active))
-      .collect();
-    let decision = fuse_center_priority(&decisions, &self.block_energies, self.center_position);
+    for (decision, detector) in self.decisions.iter_mut().zip(&mut self.detectors) {
+      *decision = detector
+        .take_block_evidence()
+        .ok()?
+        .map(|evidence| evidence.active);
+    }
+    let decision =
+      fuse_center_priority(&self.decisions, &self.block_energies, self.center_position);
     self.block_energies.fill(0.0);
     decision
   }
@@ -524,6 +553,47 @@ mod tests {
   }
 
   #[test]
+  fn multichannel_workers_leave_room_for_the_meter() {
+    assert_eq!(worker_count(4, 24), 1);
+    assert_eq!(worker_count(7, 1), 1);
+    assert_eq!(worker_count(7, 4), 2);
+    assert_eq!(worker_count(7, 24), 4);
+    assert_eq!(worker_count(15, 24), 4);
+  }
+
+  #[test]
+  fn high_rate_packets_match_serial_blocks_and_reuse_scratch() {
+    let roles = crate::dsp::channel_layouts::roles_for_layout("7.1").unwrap();
+    let build = || {
+      MultichannelSpeechDetector::new(192_000.0, VadEngineKind::FireRed, 8, Some(roles)).unwrap()
+    };
+    let mut packets = build();
+    let mut serial = build();
+    serial.pool = None;
+    let storage = |d: &MultichannelSpeechDetector| {
+      d.detectors
+        .iter()
+        .map(|lane| (lane.in_buf.as_ptr(), lane.scratch.as_ptr()))
+        .collect::<Vec<_>>()
+    };
+    let before = storage(&packets);
+    for n in 0..3 {
+      let pcm: Vec<_> = (0..19_200 * 8)
+        .map(|i| ((i + n) as f32 * 0.007).sin() * 0.15)
+        .collect();
+      for fragment in pcm.chunks(8 * 701) {
+        packets.push_interleaved(fragment, 8);
+      }
+      serial.push_interleaved(&pcm, 8);
+      assert_eq!(packets.block_energies, serial.block_energies);
+      let expected = serial.take_block_decision().unwrap();
+      assert_eq!(packets.take_block_decision(), Some(expected));
+      assert_eq!(packets.decisions, serial.decisions);
+      assert_eq!(storage(&packets), before);
+    }
+  }
+
+  #[test]
   fn threaded_channel_groups_match_independent_detectors() {
     for kind in [VadEngineKind::FireRed, VadEngineKind::Silero] {
       assert_threaded_groups_match_independent_detectors(kind);
@@ -539,7 +609,7 @@ mod tests {
     .to_vec();
     let mut detector =
       MultichannelSpeechDetector::new(48_000.0, kind, 16, Some(&roles)).expect("detector builds");
-    assert!(detector.detectors.len() > DETECTORS_PER_THREAD);
+    assert_eq!(detector.detectors.len(), 15);
     let mut independent: Vec<SpeechDetector> = (0..detector.detectors.len())
       .map(|_| SpeechDetector::new_with_engine(48_000.0, kind).unwrap())
       .collect();

@@ -11,6 +11,8 @@ mod ebu_conformance;
 mod ffmpeg_reference;
 pub mod filters;
 pub mod gating;
+#[cfg(test)]
+mod live_cost;
 pub mod loudness;
 pub mod max_locations;
 pub mod meter;

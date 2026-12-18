@@ -22,7 +22,9 @@ pub(crate) mod live_mix;
 pub mod macos;
 #[cfg(target_os = "macos")]
 pub mod macos_capture_apps;
+mod performance;
 mod platform_backend;
+mod scheduling;
 pub(crate) mod source_layout;
 #[cfg(any(test, target_os = "windows", target_os = "macos", target_os = "linux"))]
 mod stereo_mix_timeline;

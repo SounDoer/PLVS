@@ -64,7 +64,9 @@ Other apps on the same output can be measured again once the exclusive playback 
 Some audio did not reach the analyzer. Integrated Loudness, Loudness Range
 (LRA), and maximum readings may be affected. If the warning keeps appearing,
 try closing any apps using a lot of CPU. Use **Clear** and repeat the measurement
-once capture is stable.
+once capture is stable. If it happens again, open **Feedback** and select
+**Attach Diagnostics** soon afterward. Recent logs can include audio queue
+depth, processing times and counts of dropped buffers. They contain no audio samples.
 
 ## <span id="channel-layout-unknown"></span> Channel layout is unknown
 
@@ -117,6 +119,10 @@ try saving it to a file. If saving a single report fails, try copying it and
 pasting into a text editor. See [File Mode](file-mode.md) for export options.
 
 ## <span id="dialogue-detection"></span> Dialogue Detection failed
+
+If Status shows `detectorOverloaded`, reduce competing workloads and use
+**Clear** to restart detection. If **Audio Dropped** also appeared, repeat
+the measurement because the regular loudness readings may also be affected.
 
 A detector error affects dialogue-derived measurements. Use the regular
 loudness readings if you need to continue measuring. In Live, turn off

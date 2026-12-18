@@ -734,7 +734,7 @@ impl LoudnessMeter {
     let mut outcomes = Vec::new();
     if let Some(worker) = self.dialogue_worker.as_mut() {
       if worker.submit_block(channels, ms) {
-        outcomes.extend(worker.drain());
+        outcomes = worker.drain();
       } else {
         // Never skip a block: a gap would silently change every dialogue value.
         self.dialogue_worker = None;
