@@ -1,4 +1,36 @@
 import assert from "node:assert/strict";
+import { dirname, join } from "node:path";
+import sharp from "sharp";
+
+async function trayPixels({ target, artifact }) {
+  assert.equal(target.kind, "tray");
+  const { data, info } = await sharp(artifact.out)
+    .ensureAlpha()
+    .extractChannel("alpha")
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  assert.equal(info.width, artifact.width);
+  assert.equal(info.height, artifact.height);
+  // Ignore transparent margins and the translucent shadow between the surfaces.
+  const pixels = data.reduce((total, alpha) => total + Number(alpha >= 128), 0);
+  assert.ok(pixels > 0, "Empty Tray screenshot");
+  return pixels;
+}
+
+export async function assertTrayPickerCapture(root, expanded, itemCount) {
+  const [menuPixels, expandedPixels] = await Promise.all([trayPixels(root), trayPixels(expanded)]);
+  const dx = expanded.artifact.width - root.artifact.width;
+  const dy = expanded.artifact.height - root.artifact.height;
+  // The picker can sit beside or above/below the menu. Allow outward rounding of both
+  // crop edges, but require at least one average menu item's worth of new surface.
+  const rounding = 2;
+  assert.ok(
+    Math.min(dx, dy) >= -rounding &&
+      Math.max(dx, dy) > rounding &&
+      expandedPixels - menuPixels >= menuPixels / itemCount,
+    `Expected the Tray crop to include the Source picker, got ${root.artifact.width}×${root.artifact.height} → ${expanded.artifact.width}×${expanded.artifact.height} (${menuPixels} → ${expandedPixels} visible pixels)`
+  );
+}
 
 export async function runTrayContract({
   invoke,
@@ -38,25 +70,24 @@ export async function runTrayContract({
   assert.equal(initial.visible, supportsPanel ? false : null);
 
   if (supportsPanel) {
+    const screenshot = (state, path) =>
+      invoke(["visual", "screenshot", "--target", "tray", ...tokens(state), "--out", path]);
     const root = action("open");
     assert.equal(root.visible, true);
+    const rootCapture = screenshot(root, join(dirname(screenshotPath), "tray-root.png"));
     const openedSource = action("open", source.key);
     assert.equal(openedSource.navigation.pickerKey, source.key);
     action("activate", automatic.key, root, { expectedError: "uiGenerationConflict" });
     assert.equal(action("activate", automatic.key).visible, true);
     const group = source.items.find(({ kind }) => kind === "group");
     if (group) assert.deepEqual(action("open", group.key).navigation.groupKeys, [group.key]);
-    const captured = invoke([
-      "visual",
-      "screenshot",
-      "--target",
-      "tray",
-      ...tokens(inspect()),
-      "--out",
-      screenshotPath,
-    ]);
-    assert.equal(captured.target.kind, "tray");
-    assert.ok(captured.artifact.width > 400 && captured.artifact.height > 0);
+    const expanded = inspect();
+    assert.equal(expanded.navigation.pickerKey, source.key);
+    await assertTrayPickerCapture(
+      rootCapture,
+      screenshot(expanded, screenshotPath),
+      root.items.length
+    );
     assert.equal(action("open", profile.key).navigation.pickerKey, profile.key);
     assert.equal(action("activate", off.key).visible, true);
     await until(
