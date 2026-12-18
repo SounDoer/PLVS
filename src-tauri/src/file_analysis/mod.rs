@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod cost;
 pub mod ffmpeg;
 pub mod probe;
 mod process;
