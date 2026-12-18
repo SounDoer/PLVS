@@ -44,6 +44,7 @@ export async function loadVisualChunks(token, wanted, cache, signal) {
       family,
       key,
       stored: chunk,
+      retained: Math.max(0, view._startSequence - chunk.sequenceStart),
       start: chunk.timestamps[0],
       end: chunk.timestamps[chunk.rowCount - 1],
       row: 0,
@@ -64,7 +65,14 @@ export async function loadVisualChunks(token, wanted, cache, signal) {
         const v = frame.visualHistTick;
         if (!v) continue;
         for (const part of group) {
-          const { stored, row, key, family } = part;
+          const { stored, key, family } = part;
+          // Pressure can reclaim a leading partial block before this view
+          // released its display index. Never substitute silence for a gap.
+          while (part.row < part.retained && stored.timestamps[part.row] < v.timestampMs) {
+            part.row++;
+            part.chunk.firstAvailable = part.row;
+          }
+          const row = part.row;
           if (row >= stored.rowCount || stored.timestamps[row] !== v.timestampMs) continue;
           if (part.write(row, v[family]?.[key])) part.row++;
         }
@@ -72,8 +80,7 @@ export async function loadVisualChunks(token, wanted, cache, signal) {
     }
     if (signal.aborted) return null;
     for (const part of group) {
-      if (part.row !== part.stored.rowCount) throw new Error("Incomplete visual history");
-      ready.set(part.stored, part.chunk);
+      if (part.row === part.stored.rowCount) ready.set(part.stored, part.chunk);
     }
   }
   return ready;
@@ -128,7 +135,11 @@ export function useArchivedVisuals(source, tokenRef, time, through) {
     const current = result?.source === source && sameDemand(result.wanted, wanted);
     for (const { view } of wanted.values()) {
       if (views.has(view)) continue;
-      if (!current || !result.chunks) {
+      if (
+        !current ||
+        !result.chunks ||
+        [...wanted].some(([chunk, request]) => request.view === view && !result.chunks.has(chunk))
+      ) {
         views.set(view, { readState: current ? "failed" : "pending" });
         continue;
       }

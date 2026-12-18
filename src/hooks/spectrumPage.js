@@ -56,7 +56,7 @@ export function selectHistoryPage(pages, time, through) {
       (next != null && (time >= next || through >= next))
     )
       return null;
-    const i = times.indexOf(time);
+    const i = times.lastIndexOf(time);
     if (i === -1) continue;
     const prefix = times.findLastIndex((t) => t <= through) + 1;
     samples.push({

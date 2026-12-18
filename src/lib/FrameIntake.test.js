@@ -1674,7 +1674,7 @@ it("expires playback rows with scalar history without changing a frozen prefix",
   expect(frozen.rowAt(0).peakDb).toEqual([-1]);
 });
 
-it("keeps a single Live dual-plane row and preserves File history", () => {
+it("keeps the Spectrogram time index even for dual-plane requests", () => {
   for (const live of [true, false]) {
     const intake = new FrameIntake({ live, readColumns: async () => [] });
     for (let i = 0; i < 50; i++) {
@@ -1691,7 +1691,7 @@ it("keeps a single Live dual-plane row and preserves File history", () => {
     }
     const { combined, dual } = intake.snapshotVisualSpectrumByKey();
     expect(dual.hasSecondary).toBe(true);
-    expect(dual.length).toBe(live ? 1 : 50);
+    expect(dual.length).toBe(50);
     expect(dual.rowAt(dual.length - 1).dbListB[0]).toBe(-50);
     expect(combined.length).toBe(50);
     expect(combined.hasSecondary).toBe(false);
@@ -1826,6 +1826,7 @@ it("restores older scalar and transient readings without retaining raw meter chu
     },
   });
   const full = new FrameIntake({ live: true });
+  live.resizeLiveHistory(4000, 10000);
   for (let i = 0; i < 3300; i++) {
     const timestampMs = i * 100;
     const level = i > 1000 && i < 1026 ? -Infinity : -(i % 20) - 10;
@@ -1867,4 +1868,37 @@ it("restores older scalar and transient readings without retaining raw meter chu
   for (const mode of ["peak", "rms", "momentary", "shortTerm"])
     for (const i of [3222, 2047, 10]) expect(actual(mode, i)).toEqual(expected(mode, i));
   details.release();
+});
+
+it("preserves playback before the first checkpoint when resizing without eviction", () => {
+  const intake = new FrameIntake({ live: true });
+  intake.pushFrame(makeFrame({ timestampMs: 15 }), 10, 48000);
+  intake.pushFrame(
+    makeFrame({ timestampMs: 100, loudnessHistTick: makeRow({ timestampMs: 100 }) }),
+    10,
+    48000
+  );
+  intake.resizeLiveHistory(20, 50);
+  expect(intake.snapshotPlaybackHistory().timestampAt(0)).toBe(15);
+});
+
+it("keeps Live peaks and frozen cuts while skipping rejected archive rows and expiring pressure losses", () => {
+  const intake = new FrameIntake({ live: true });
+  const push = (timestampMs, fields = {}) =>
+    intake.pushFrame(
+      makeFrame({ timestampMs, loudnessHistTick: makeRow({ timestampMs }), ...fields }),
+      10,
+      48000
+    );
+  push(100);
+  push(200);
+  push(300);
+  const frozen = intake.snapshotScalarHistory();
+  push(400, { historySkipped: true, historyFloorMs: 250 });
+  expect(intake.livePeakFrames.length).toBe(4);
+  expect(frozen.audio.length).toBe(3);
+  expect(intake.getLoudnessHistory().length).toBe(1);
+  push(500);
+  expect(intake.getLoudnessHistory().timestampAt(0)).toBe(300);
+  expect(intake.getLoudnessHistory().length).toBe(2);
 });

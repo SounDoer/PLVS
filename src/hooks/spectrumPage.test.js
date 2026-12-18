@@ -61,3 +61,16 @@ it("replays both Decay curves from the previous page without leaking future peak
   expect(at(25).dbList[0]).toBeCloseTo(-5 - 9 * Math.log(Math.cosh(0.08)), 10);
   expect(Array.from(decay.levels)).toEqual([-5, -15]);
 });
+
+it("selects the last measurement at an equal clock timestamp", () => {
+  const pages = prepareHistoryPage([
+    {
+      key: "mono",
+      bands: 1,
+      rows: [new Int16Array([-50]), new Int16Array([-100])],
+      before: new Int16Array([-200]),
+      times: [42, 42],
+    },
+  ]);
+  expect(selectHistoryPage(pages, 42, 42)[0].values[0]).toBe(-100);
+});

@@ -26,6 +26,7 @@ struct Cut {
 
 #[derive(Default)]
 struct Views {
+  retained: RetainedRows,
   generation: u64,
   live: Option<Arc<Cut>>,
   released: HashMap<String, u32>,
@@ -33,6 +34,20 @@ struct Views {
 }
 
 impl Views {
+  // A stopped measurement has no future append to enforce a shorter range.
+  fn shorten(&mut self, window_ms: u64) {
+    let Some(cut) = self.live.as_mut() else {
+      return;
+    };
+    let live = Arc::make_mut(cut);
+    for series in live.keys.values_mut() {
+      series.trim(window_ms.div_ceil(40) as usize);
+    }
+    live
+      .timeline
+      .expire_before(self.retained.earliest(window_ms));
+  }
+
   fn freeze(&mut self, owner: &str, token: u32) -> Result<Arc<Cut>, String> {
     if self.released.get(owner).is_some_and(|&last| last >= token) {
       return Err("released history selection".into());
@@ -91,12 +106,21 @@ pub(crate) fn set_history_retention(
   grace_ms: u64,
   window_ms: u64,
 ) -> Result<(), String> {
+  let views = session
+    .views
+    .lock()
+    .map_err(|_| "history unavailable")?
+    .clone();
+  let mut state = views.lock().map_err(|_| "history unavailable")?;
   let mut retention = session
     .retention
     .lock()
     .map_err(|_| "history unavailable")?;
   retention.clients.insert(window.label().to_owned(), keys);
   retention.grace_ms = grace_ms;
+  if window_ms < retention.window_ms {
+    state.shorten(window_ms);
+  }
   retention.window_ms = window_ms;
   Ok(())
 }
@@ -166,23 +190,18 @@ impl Boundaries {
 
 #[derive(Default)]
 struct RetainedRows {
+  latest: u64,
   meter: Boundaries,
   stereo: HashMap<String, Boundaries>,
   vectors: HashMap<String, Boundaries>,
 }
 
 impl RetainedRows {
-  fn earliest(&mut self, row: &Observation, window_ms: u64) -> u64 {
-    let cutoff = row.time.saturating_sub(window_ms);
+  fn observe(&mut self, row: &Observation) {
+    self.latest = row.time;
     if row.meter.is_some() {
       self.meter.push(row.time);
     }
-    let mut first = cutoff.min(
-      self
-        .meter
-        .first(window_ms.div_ceil(100) as usize)
-        .unwrap_or(cutoff),
-    );
     if let Some(v) = &row.visual {
       for key in v.stereo_map_by_key.keys() {
         self.stereo.entry(key.clone()).or_default().push(row.time);
@@ -191,6 +210,16 @@ impl RetainedRows {
         self.vectors.entry(key.clone()).or_default().push(row.time);
       }
     }
+  }
+
+  fn earliest(&mut self, window_ms: u64) -> u64 {
+    let cutoff = self.latest.saturating_sub(window_ms);
+    let mut first = cutoff.min(
+      self
+        .meter
+        .first(window_ms.div_ceil(100) as usize)
+        .unwrap_or(cutoff),
+    );
     for streams in [&mut self.stereo, &mut self.vectors] {
       streams.retain(|_, stream| {
         if stream.last < cutoff {
@@ -206,8 +235,23 @@ impl RetainedRows {
   }
 }
 
+// The meter worker must never wait on disk. Return known gaps and the last
+// pressure eviction boundary on the existing frame channel.
+#[derive(Default)]
+struct Availability {
+  paused: std::sync::atomic::AtomicBool,
+  floor: std::sync::atomic::AtomicU64,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Progress {
+  pub offset: u64,
+  pub skipped: bool,
+  pub floor: u64,
+}
+
 struct Writer {
-  retained: RetainedRows,
+  availability: Arc<Availability>,
   file: Blocks,
   reader: Arc<File>,
   grid: Vec<f64>,
@@ -225,6 +269,7 @@ struct Writer {
 }
 
 pub(crate) struct Capture {
+  availability: Arc<Availability>,
   input: Producer<Observation>,
   clock: SessionClock,
   // A stopped session lives in AppState. Release the reverse reference
@@ -272,13 +317,15 @@ impl Session {
   }
 
   fn open(&self, app: &tauri::AppHandle, sample_rate: u32) -> Option<Capture> {
-    let file = Blocks::create(&self.cache).ok()?;
-    let reader = Arc::new(file.file.try_clone().ok()?);
+    // Retire the old generation even when cache creation fails.
     let views = Arc::new(Mutex::new(new_views()));
     *self.views.lock().ok()? = views.clone();
+    let file = Blocks::create(&self.cache).ok()?;
+    let reader = Arc::new(file.file.try_clone().ok()?);
     let events = Arc::new(Mutex::new(Some(app.clone())));
+    let availability = Arc::new(Availability::default());
     let writer = Writer {
-      retained: RetainedRows::default(),
+      availability: availability.clone(),
       file,
       reader,
       grid: crate::dsp::spectrum_band_centers(sample_rate as f64),
@@ -296,6 +343,7 @@ impl Session {
     };
     let (producer, _worker) = history_handoff::start(64, 2 * 1024 * 1024, writer);
     Some(Capture {
+      availability,
       input: producer,
       clock: SessionClock::default(),
       app: events,
@@ -314,17 +362,26 @@ impl Capture {
     self.clock.resume();
     self
   }
-  pub(crate) fn offer(&mut self, frame: &AudioFramePayload) -> u64 {
+  pub(crate) fn offer(&mut self, frame: &AudioFramePayload) -> Progress {
     let offset = self
       .clock
       .advance(frame.timestamp_ms, &frame.waveform_blocks);
-    self.input.offer(Observation::bytes(frame), || {
+    let queued = self.input.offer(Observation::bytes(frame), || {
       Observation::capture(frame, offset)
     });
-    offset
+    use std::sync::atomic::Ordering;
+    Progress {
+      offset,
+      skipped: !queued || self.availability.paused.load(Ordering::Relaxed),
+      floor: self.availability.floor.load(Ordering::Relaxed),
+    }
   }
   pub(crate) fn clear(&mut self) {
     self.clock = SessionClock::default();
+    self
+      .availability
+      .floor
+      .store(0, std::sync::atomic::Ordering::Relaxed);
     self.input.clear();
   }
 }
@@ -432,7 +489,14 @@ fn record(
 
 impl Sink<Observation> for Writer {
   fn reset(&mut self, _: u64) {
-    self.retained = RetainedRows::default();
+    self
+      .availability
+      .floor
+      .store(0, std::sync::atomic::Ordering::Relaxed);
+    self
+      .availability
+      .paused
+      .store(false, std::sync::atomic::Ordering::Relaxed);
     self.retry = None;
     self.notify(Status::Ready);
     if let Ok(mut state) = self.views.lock() {
@@ -466,7 +530,8 @@ impl Sink<Observation> for Writer {
     let Ok(mut state) = self.views.lock() else {
       return false;
     };
-    let published = state.live.get_or_insert_with(|| {
+    let Views { live, retained, .. } = &mut *state;
+    let published = live.get_or_insert_with(|| {
       Arc::new(Cut {
         timeline: Timeline::default(),
         file: self.reader.clone(),
@@ -483,7 +548,7 @@ impl Sink<Observation> for Writer {
     let policy = &*guard;
     let capacity = policy.window_ms.div_ceil(40) as usize;
     if capacity == 0 {
-      self.retained = RetainedRows::default();
+      *retained = RetainedRows::default();
       live.keys.clear();
       live.timeline = Timeline::default();
       live.sequence = at.sequence;
@@ -501,9 +566,10 @@ impl Sink<Observation> for Writer {
         policy.window_ms,
       )
     });
+    retained.observe(&observation);
     live
       .timeline
-      .expire_before(self.retained.earliest(&observation, policy.window_ms));
+      .expire_before(retained.earliest(policy.window_ms));
     let status = record(
       &mut self.file,
       live,
@@ -518,10 +584,20 @@ impl Sink<Observation> for Writer {
         waveform: &observation.waveform,
       },
     );
+    if matches!(status, Status::Shortened | Status::Paused) {
+      self
+        .availability
+        .floor
+        .store(live.timeline.floor(), std::sync::atomic::Ordering::Relaxed);
+    }
     drop(guard);
     live.sequence = at.sequence;
     drop(state);
     let accepted = matches!(status, Status::Ready | Status::Shortened);
+    self
+      .availability
+      .paused
+      .store(!accepted, std::sync::atomic::Ordering::Relaxed);
     if accepted {
       if let Ok(mut clients) = self.subscribers.lock() {
         clients.retain(|_, ch| ch.send(at.sequence).is_ok());
@@ -542,6 +618,9 @@ impl Sink<Observation> for Writer {
   }
   fn gap(&mut self, first: u64, last: u64) {
     self.lost += last - first + 1;
+    if self.status == Status::Ready {
+      self.notify(Status::Failed);
+    }
   }
   fn flushed(&mut self) {
     log::debug!(
@@ -971,6 +1050,34 @@ mod tests {
       .keys
       .values()
       .all(|s| s.times.len() == 48 && !s.times.contains(&31)));
+  }
+
+  #[test]
+  fn shrinking_while_stopped_only_changes_future_cuts() {
+    let mut file = Blocks::new();
+    let mut series = Series::default();
+    let entry = SpectrumVisualEntry {
+      smooth_db: vec![-10.],
+      smooth_db_b: vec![],
+    };
+    for time in [0, 40, 80] {
+      series
+        .append_bounded(&mut file, time, &[100.], &entry, 3)
+        .unwrap();
+    }
+    let mut views = Views {
+      live: Some(Arc::new(Cut {
+        timeline: Timeline::default(),
+        file: Arc::new(file.file.try_clone().unwrap()),
+        keys: Index::from([("key".into(), series)]),
+        sequence: 3,
+      })),
+      ..Default::default()
+    };
+    let before = views.freeze("one", 1).unwrap();
+    views.shorten(40);
+    assert_eq!(before.keys["key"].times.len(), 3);
+    assert_eq!(views.freeze("two", 1).unwrap().keys["key"].times.len(), 1);
   }
 
   #[test]

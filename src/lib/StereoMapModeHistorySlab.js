@@ -299,7 +299,7 @@ class StereoMapModeHistoryView {
     const chunk = this._find(sequence);
     let state = copyStereoDecay(chunk.decayStarts[mode]);
     const values = new Array(chunk.bandCount);
-    for (let row = 0; row <= sequence - chunk.sequenceStart; row++)
+    for (let row = chunk.firstAvailable ?? 0; row <= sequence - chunk.sequenceStart; row++)
       state = stepPackedStereo(state, chunk, row, mode, values);
     return state;
   }

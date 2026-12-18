@@ -344,6 +344,10 @@ impl Timeline {
     Ok(None)
   }
 
+  pub fn floor(&self) -> u64 {
+    self.first
+  }
+
   pub fn expire_before(&mut self, first: u64) {
     self.first = self.first.max(first);
     while self

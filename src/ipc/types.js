@@ -70,6 +70,8 @@
  * @property {Record<string, StereoMapFrameResult<BandRow>>} stereoMapResultsByKey
  * @property {string} loudnessLayout
  * @property {boolean} loudnessLayoutKnown
+ * @property {boolean} [historySkipped] Live delivery continues across unavailable archive rows.
+ * @property {number} [historyFloorMs] Earliest surviving measurement after a storage eviction.
  * @property {number} [historyOffsetMs] Shared Live measurement origin after a resumed capture.
  * @property {number} timestampMs
  * @property {number} [seq]

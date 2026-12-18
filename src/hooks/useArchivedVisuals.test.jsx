@@ -13,7 +13,7 @@ afterEach(() => {
   cleanup();
   vi.resetAllMocks();
 });
-function fixture(drop = -1) {
+function fixture(drop = -1, missingVector = -1) {
   const rows = [];
   const vector = new VectorscopeHistorySlab(N * 3 + 1, 4, true);
   const stereo = new StereoMapModeHistorySlab(N * 3 + 1, ["position"], true);
@@ -26,7 +26,11 @@ function fixture(drop = -1) {
     vector.push({ pairs, correlation: 0.25, timestampMs });
     stereo.append({ ...entry, bandCentersHz: [1000], timestampMs, sampleRateHz: 48000 });
     retained.append({ ...entry, bandCentersHz: [1000], timestampMs, sampleRateHz: 48000 });
-    rows.push({ timestampMs, vectorscopeByKey: { v: { pairs } }, stereoMapByKey: { m: entry } });
+    rows.push({
+      timestampMs,
+      vectorscopeByKey: timestampMs === missingVector ? {} : { v: { pairs } },
+      stereoMapByKey: { m: entry },
+    });
     if (i === N * 2 - 1) cut = { vector: vector.freeze(), stereo: stereo.freeze() };
   }
   vi.mocked(readLiveHistoryRange).mockImplementation(async function* (_token, start, end) {
@@ -77,4 +81,15 @@ it("rebuilds only demanded chunks, shares reads, and preserves prior cuts and de
 it("fails closed on missing rows without manufacturing a silent sample", async () => {
   const { v, result } = fixture(400);
   await waitFor(() => expect(result.current.get(v)?.readState).toBe("failed"));
+});
+
+it("does not discard stereo data when an independent vector row is missing", async () => {
+  const { v, m, result } = fixture(-1, 400);
+  await waitFor(() => expect(result.current.get(v)?.readState).toBe("failed"));
+  expect(result.current.get(m).rowAt(8)).toBeDefined();
+});
+it("restores the visible range when the discarded prefix was already recycled", async () => {
+  const { v, result, cut } = fixture(0);
+  await waitFor(() => expect(result.current.get(v)?.rowAt).toBeTypeOf("function"));
+  expect(result.current.get(v).rowAt(8).pairs).toEqual(cut.vector.rowAt(10).pairs);
 });

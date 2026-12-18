@@ -113,6 +113,10 @@ struct WireFrame<'a> {
   timestamp_ms: u64,
   #[serde(skip_serializing_if = "Option::is_none")]
   history_offset_ms: Option<u64>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  history_skipped: Option<bool>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  history_floor_ms: Option<u64>,
   band_grid_id: u64,
   #[serde(skip_serializing_if = "<[f64]>::is_empty")]
   band_grid_centers_hz: &'a [f64],
@@ -206,7 +210,7 @@ pub fn encode_audio_frame(frame: &AudioFramePayload) -> Result<Vec<u8>, serde_js
 
 pub(crate) fn encode_live_frame(
   frame: &AudioFramePayload,
-  history_offset_ms: Option<u64>,
+  history: Option<crate::engine::live_history::Progress>,
 ) -> Result<Vec<u8>, serde_json::Error> {
   let mut wire = FrameWire::new();
 
@@ -277,7 +281,9 @@ pub(crate) fn encode_live_frame(
     loudness_layout_known: frame.loudness_layout_known,
     auto_channel_roles: &frame.auto_channel_roles,
     timestamp_ms: frame.timestamp_ms,
-    history_offset_ms,
+    history_offset_ms: history.map(|h| h.offset),
+    history_skipped: history.filter(|h| h.skipped).map(|_| true),
+    history_floor_ms: history.map(|h| h.floor).filter(|&t| t > 0),
     band_grid_id: frame.band_grid_id,
     band_grid_centers_hz: &frame.band_grid_centers_hz,
     seq: frame.seq,

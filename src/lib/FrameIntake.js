@@ -175,8 +175,9 @@ export class FrameIntake {
     this.livePeakFrames = live ? new RingBuffer(1024) : null;
     this._waveformBlocks = null;
     this._waveformResumeFloorMs = NaN;
+    this._historyFloor = 0;
     this._histCapacity = 1;
-    this._scalarHistory = new ScalarHistoryStore(1);
+    this._scalarHistory = new ScalarHistoryStore(1, undefined, !!this._readMeters);
     this._loudnessHist = this._scalarHistory.loudness;
     this._loudnessDisplayIndex = new LoudnessHistoryIndex(1);
     this._waveformHistoryIndex = live ? null : new WaveformHistoryIndex(1);
@@ -205,6 +206,40 @@ export class FrameIntake {
     };
   }
 
+  // Storage pressure removes a common time prefix. Keep each display index
+  // aligned to the surviving rows, without changing the configured capacity.
+  _expireBefore(first) {
+    this._historyFloor = first;
+    function expired(view) {
+      let count = 0;
+      while (count < view.length && view.timestampAt(count) < first) count++;
+      return count;
+    }
+    const capacity = this._histCapacity;
+    const remaining = Math.max(1, this._loudnessHist.length - expired(this._loudnessHist));
+    if (remaining < this._loudnessHist.length) {
+      for (const index of [
+        this._scalarHistory,
+        this._loudnessDisplayIndex,
+        this._sparseFrequencyChannelMarkers,
+        this._channelMetadataSnap,
+      ]) {
+        index.resize(remaining);
+        index.resize(capacity);
+      }
+    }
+    this._playbackHistory?.trim(first);
+    if (this._waveformBlocks) this._waveformBlocks.trim(this._waveformBlocks.latestMs - first);
+    for (const slab of [
+      this._visualWaveformHist,
+      ...this._visualVectorscopeHistByKey.values(),
+      ...this._visualStereoMapHistByKey.values(),
+      ...this._visualSpectrumHistByKey.values(),
+    ]) {
+      slab.discardLeadingRows(expired(slab));
+    }
+  }
+
   // Retention affects review only. Keep the current measurement, all
   // follower state and previously frozen views independent of this limit.
   resizeLiveHistory(histMaxSamples, visualMaxSamples) {
@@ -215,7 +250,10 @@ export class FrameIntake {
       this._sparseFrequencyChannelMarkers.resize(histMaxSamples);
       this._channelMetadataSnap.resize(histMaxSamples);
       this._histCapacity = histMaxSamples;
-      this._playbackHistory?.resizeWindow(histMaxSamples, this._loudnessHist.timestampAt(0));
+      this._playbackHistory?.resizeWindow(
+        histMaxSamples,
+        this._loudnessHist.retainedStartSequence > 0 ? this._loudnessHist.timestampAt(0) : -Infinity
+      );
     }
     if (this._waveformBlocks) {
       this._waveformBlocks.capacity = visualMaxSamples + 2;
@@ -224,13 +262,7 @@ export class FrameIntake {
     this._visualWaveformHist.resize(visualMaxSamples);
     for (const slab of this._visualVectorscopeHistByKey.values()) slab.resize(visualMaxSamples);
     for (const slab of this._visualStereoMapHistByKey.values()) slab.resize(visualMaxSamples);
-    for (const slab of this._visualSpectrumHistByKey.values())
-      slab.resize(this._spectrumCapacity(visualMaxSamples, slab.hasSecondary));
-  }
-
-  _spectrumCapacity(visualMaxSamples, secondary) {
-    // Only combined analysis needs a time index for the spectrogram.
-    return this._archiveVisual && secondary ? 1 : visualMaxSamples;
+    for (const slab of this._visualSpectrumHistByKey.values()) slab.resize(visualMaxSamples);
   }
 
   _rebuildScalarHistory(capacity) {
@@ -347,6 +379,10 @@ export class FrameIntake {
     if (livePeaks?.length && Number.isFinite(frame.timestampMs)) {
       this.livePeakFrames.push({ timestampMs: frame.timestampMs, peakDb: livePeaks });
       this.peakRuntime?.ingest(livePeaks, frame.samplePeakMaxByChannel, this.livePeakFrames);
+    }
+    if (this._live) {
+      if (frame.historyFloorMs > this._historyFloor) this._expireBefore(frame.historyFloorMs);
+      if (frame.historySkipped) return;
     }
     const loudnessTicks = frame.loudnessHistTick
       ? [frame.loudnessHistTick]
@@ -498,15 +534,13 @@ export class FrameIntake {
         const entry = spectrumByKey[key];
         const bands = getBandsFromCenters(entry.bandCentersHz ?? []);
         if (bands.length === 0 || !entry.smoothDb?.length) continue;
-        const capacity = this._spectrumCapacity(visualMaxSamples, entry.smoothDbB?.length);
+        const capacity = visualMaxSamples;
         let slab = this._visualSpectrumHistByKey.get(key);
         if (!slab || slab.capacity !== capacity || !slab.matchesBands(bands)) {
           slab = new SpectrumHistorySlab(
             capacity,
             bands,
-            this._readColumns && !entry.smoothDbB?.length
-              ? (token, times) => this._readColumns(token, key, times)
-              : null
+            this._readColumns ? (token, times) => this._readColumns(token, key, times) : null
           );
           this._visualSpectrumHistByKey.set(key, slab);
         }

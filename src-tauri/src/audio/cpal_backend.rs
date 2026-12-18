@@ -1395,7 +1395,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
     }
     let mut should_stop = false;
     if let Some(mut f) = frame {
-      let history_offset = history.as_mut().map(|session| session.offer(&f));
+      let history_progress = history.as_mut().map(|session| session.offer(&f));
 
       // Backpressure: the UI Channel never blocks, so a stalled webview would let frames pile up
       // in the host process until OOM. Drop frames once too many are sent-but-unacked; sending
@@ -1414,7 +1414,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       f.seq = sent_seq;
       // Encode once for every subscriber. This also replaces the per-subscriber clone of the
       // payload -- cloning the encoded bytes copies one buffer instead of every band row's `Vec`.
-      let Ok(message) = crate::ipc::frame_encode::encode_live_frame(&f, history_offset) else {
+      let Ok(message) = crate::ipc::frame_encode::encode_live_frame(&f, history_progress) else {
         // The envelope cannot fail on data the pipeline produces, so this is not a frame to skip
         // and retry -- it means the payload itself is malformed. Stop rather than stream garbage.
         pcm_pool.recycle(floats);
