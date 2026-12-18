@@ -64,6 +64,10 @@ In dev and preview builds, **Hardware Display** connects a compatible USB screen
 running PLVS firmware. Select the device and the Workbench to display. For the
 Guition 10.1-inch P4, use the middle USB-C port and select **Guition ESP32-P4 10.1"**.
 
+When troubleshooting a disconnect, look for `current boot reason` in the PLVS connection
+log. It describes the display's most recent startup. If USB reconnects without a restart,
+the reason stays the same and the frame count continues. Older firmware may show `not reported`.
+
 On Guition, horizontal Live traces in Loudness, Waveform and the 2D Spectrogram
 move in whole pixels. A shorter time window makes each pixel cover less time,
 so the trace can move more often.

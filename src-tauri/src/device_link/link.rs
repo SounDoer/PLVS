@@ -804,10 +804,11 @@ impl Session {
       // A Hello while connected means the display restarted or gave PLVS up: start a new connection.
       let again = self.conn.is_some();
       log::info!(
-        "device link: connected to {} (firmware {}, {} a Hello while connected; frames since boot {:?}, body {:?}, budget {:?})",
+        "device link: connected to {} (firmware {}, {} a Hello while connected; current boot reason {}, frames since boot {:?}, body {:?}, budget {:?})",
         self.port_name,
         hello.firmware,
         if again { "after" } else { "not after" },
+        hello.boot_reason(),
         hello.frames,
         hello.body,
         hello.link

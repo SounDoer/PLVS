@@ -89,6 +89,9 @@ pub struct Hello {
   pub module_channels: Option<BTreeMap<String, u64>>,
   /// Frames received intact and damaged since the display booted; small after a restart.
   pub frames: Option<[u64; 2]>,
+  /// ESP-IDF reset cause for the current boot. A reconnect may reuse that boot.
+  #[serde(skip)]
+  pub reset_reason: Option<u64>,
   /// Maximum application-update chunk. An absent capability forbids updates.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub firmware_chunk_bytes: Option<u64>,
@@ -746,8 +749,38 @@ pub fn decode(bytes: &[u8]) -> Option<Envelope> {
   })
 }
 
+impl Hello {
+  pub fn boot_reason(&self) -> String {
+    let Some(code) = self.reset_reason else {
+      return "not reported".into();
+    };
+    // esp_reset_reason_t in ESP-IDF 5.5.5. Preserve unknown codes for newer firmware.
+    let name = match code {
+      0 => "UNKNOWN",
+      1 => "POWERON",
+      2 => "EXT",
+      3 => "SW",
+      4 => "PANIC",
+      5 => "INT_WDT",
+      6 => "TASK_WDT",
+      7 => "WDT",
+      8 => "DEEPSLEEP",
+      9 => "BROWNOUT",
+      10 => "SDIO",
+      11 => "USB",
+      12 => "JTAG",
+      13 => "EFUSE",
+      14 => "PWR_GLITCH",
+      15 => "CPU_LOCKUP",
+      _ => return format!("unrecognized ({code})"),
+    };
+    format!("ESP_RST_{name} ({code})")
+  }
+}
+
 pub fn parse_hello(body: &Value) -> Hello {
   Hello {
+    reset_reason: uint(field(body, 23)),
     protocol: uint(field(body, 0)).unwrap_or(0),
     firmware: text(field(body, 1)),
     interface_sizing: field(body, 22).and_then(Value::as_bool),
@@ -1138,6 +1171,17 @@ mod tests {
     }
     assert_eq!(joined, message);
     assert_eq!(parts(1, &message[..PART_BYTES]).len(), 1);
+  }
+
+  #[test]
+  fn boot_reason_is_optional_and_preserves_unknown_codes() {
+    let reason = |value| parse_hello(&int_map(vec![(23, value)])).boot_reason();
+    assert_eq!(parse_hello(&int_map(vec![])).boot_reason(), "not reported");
+    assert_eq!(reason(Value::Bool(true)), "not reported");
+    assert_eq!(reason(int(0)), "ESP_RST_UNKNOWN (0)");
+    assert_eq!(reason(int(4)), "ESP_RST_PANIC (4)");
+    assert_eq!(reason(int(9)), "ESP_RST_BROWNOUT (9)");
+    assert_eq!(reason(int(99)), "unrecognized (99)");
   }
 
   #[test]

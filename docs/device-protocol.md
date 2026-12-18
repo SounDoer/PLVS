@@ -130,6 +130,12 @@ side resumes a previous connection.
 | 18  | moduleChannels     | map          | `{"waveform": 16}`, channels a module draws; absent means `{"waveform": 8}`                                                |
 | 19  | insetsBare         | map          | `{"chart": [8, 8, 8, 8], …}`, the insets while Config's `axes` is false; absent if it always draws axes                    |
 | 20  | firmwareChunkBytes | uint         | Maximum firmware chunk size in bytes, up to 2048. Absent if self-update is unavailable.                                    |
+| 23  | resetReason        | uint         | Optional ESP-IDF `esp_reset_reason_t` code for the current boot. Older hosts ignore it.                                    |
+
+PLVS logs the reset reason alongside the frame counters on each connection. The same boot
+can span several USB connections, so a repeated reason alone cannot explain a disconnect.
+Missing means the display did not report a reason. Zero means the chip reported an unknown
+cause. Preserve unfamiliar numeric codes without rejecting the handshake.
 
 The display reports its own resolution and layout limits, and PLVS checks its layout against them
 rather than assuming any one display. A display that omits keys 7, 9 or 10 is taken to allow 8
