@@ -131,6 +131,10 @@ impl Feed {
   }
 
   fn new(catalog: Url, releases: Url, key: PublicKey, redirects: Policy) -> Result<Self, String> {
+    #[expect(
+      deprecated,
+      reason = "Keep the reviewed ring provider until a post-quantum backend is selected"
+    )]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let mut client = Client::builder()
       .redirect(redirects)

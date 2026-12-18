@@ -81,7 +81,10 @@ describe("HelpPopover", () => {
     });
     fireEvent.pointerDown(document.body, { button: 0 });
     fireEvent.pointerUp(document.body, { button: 0 });
-    fireEvent.click(document.body, { button: 0 });
+    // Radix defers dismissal to a microtask for synthetic clicks.
+    await act(async () => {
+      fireEvent.click(document.body, { button: 0 });
+    });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 

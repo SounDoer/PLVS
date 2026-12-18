@@ -10,10 +10,10 @@ SQLite 3.54.1 is compiled from libsqlite3-sys 0.40.0 bundled sources (rusqlite s
 FFmpeg 7.1.5 is shipped as independent executables under LGPL-2.1-or-later. Windows x86_64, macOS Apple Silicon and Linux x86_64 use one audio-only recipe with GPL, nonfree and external codec libraries disabled. Complete corresponding source, build records and binary hashes are provided at the immutable download below. Codec license compliance does not grant patent rights.
 Windows FFmpeg includes MinGW-w64/GCC runtime support. GCC runtime code is covered by GPL-3.0-or-later with the GCC Runtime Library Exception 3.1; the eligible GCC build does not make PLVS GPL-licensed. Original runtime notices and exception terms follow.
 Rust standard library 1.100.0: original standard-library copyright and dependency notices are in rust/COPYRIGHT-library.html, with the referenced license texts in rust/licenses/. These are copied from the pinned rustup toolchain distribution.
-Windows installers use unmodified NSIS 3.13, with the CPL-1.0 LZMA linking exception, and nsis-tauri-utils 0.5.3 (source revision 13d9edd27b69310e108d6fbd49f90992f8a05390). Their original notices follow. NSIS source is available at https://github.com/nsis-dev/nsis/tree/a4ba28e60bd9e7c271cd2bfc1558889ce3355653 and plugin source at https://github.com/tauri-apps/nsis-tauri-utils/tree/13d9edd27b69310e108d6fbd49f90992f8a05390. The installer tools are selected by the reviewed @tauri-apps/cli version; review their components on CLI upgrades.
+Windows installers use unmodified NSIS 3.13, with the CPL-1.0 LZMA linking exception, and nsis-tauri-utils 0.6.1 (source revision 0e7fc3e4bb8abef88a58c2f8a0644c75bf4334ab). Their original notices follow. NSIS source is available at https://github.com/nsis-dev/nsis/tree/a4ba28e60bd9e7c271cd2bfc1558889ce3355653 and plugin source at https://github.com/tauri-apps/nsis-tauri-utils/tree/0e7fc3e4bb8abef88a58c2f8a0644c75bf4334ab. The installer tools are selected by the reviewed @tauri-apps/cli version; review their components on CLI upgrades.
 Ubuntu stable and Preview debs dynamically use distribution ALSA, PulseAudio, GTK, WebKitGTK, AppIndicator, librsvg, OpenSSL and D-Bus libraries declared through package dependencies; PLVS does not bundle those native library binaries. FFmpeg/FFprobe are separate package-private executables and depend only on the distribution glibc, libm and ELF loader. The stable package's update installer is a separate Rust executable reviewed independently alongside the application dependency graph; it invokes distribution Polkit, dpkg and APT tools rather than bundling them.
 macOS Dock uses the unmodified crates.io tauri-nspanel 2.1.1 community plugin (MIT OR Apache-2.0) and pastey 0.2.3 (MIT OR Apache-2.0). Their original license texts are included in component notices. They add no build script, bundled binary, model, download or native provider. The AppKit Dock bridge is PLVS application code using system frameworks. Tao remains the upstream registry package on every target.
-Tauri Dialog 2.8.4 uses rfd 0.17.2 for desktop dialogs. The reviewed build uses AppKit on macOS, Win32 dialogs on Windows, and the distribution GTK3 library on Linux. The XDG Desktop Portal backend is disabled. Both rfd MIT notices, including the nested window-identifier notice, are reproduced in COMPONENT-NOTICES.txt.
+Tauri Dialog 2.9.0 uses rfd 0.18.0 for desktop dialogs. The reviewed build uses AppKit on macOS, Win32 dialogs on Windows, and the distribution GTK3 library on Linux. The XDG Desktop Portal backend is disabled. Both rfd MIT notices, including the nested window-identifier notice, are reproduced in COMPONENT-NOTICES.txt.
 The experimental hardware display link uses the unmodified crates.io serialport 4.10.1 (MPL-2.0) with default features off, so Linux enumerates USB serial devices through sysfs rather than linking libudev. Its platform bindings are nix 0.26.4, io-kit-sys 0.4.1 and mach2 0.4.3; ciborium 0.2.2 encodes CBOR. They add no bundled binary, model or download; io-kit-sys's build script only links the macOS IOKit system framework. Original license texts, including serialport's MPL-2.0 terms, are in component notices.
 
 ========================================================================
@@ -7384,9 +7384,9 @@ Igor Pavlov and Amir Szekely, the authors of the LZMA compression module for NSI
 
 
 ========================================================================
-nsis-tauri-utils 0.5.3 LICENSE_MIT
+nsis-tauri-utils 0.6.1 LICENSE_MIT
 License: MIT OR Apache-2.0
-Original notice: https://raw.githubusercontent.com/tauri-apps/nsis-tauri-utils/13d9edd27b69310e108d6fbd49f90992f8a05390/LICENSE_MIT
+Original notice: https://raw.githubusercontent.com/tauri-apps/nsis-tauri-utils/0e7fc3e4bb8abef88a58c2f8a0644c75bf4334ab/LICENSE_MIT
 
 MIT License
 
@@ -7412,9 +7412,9 @@ SOFTWARE.
 
 
 ========================================================================
-nsis-tauri-utils 0.5.3 LICENSE_APACHE-2.0
+nsis-tauri-utils 0.6.1 LICENSE_APACHE-2.0
 License: MIT OR Apache-2.0
-Original notice: https://raw.githubusercontent.com/tauri-apps/nsis-tauri-utils/13d9edd27b69310e108d6fbd49f90992f8a05390/LICENSE_APACHE-2.0
+Original notice: https://raw.githubusercontent.com/tauri-apps/nsis-tauri-utils/0e7fc3e4bb8abef88a58c2f8a0644c75bf4334ab/LICENSE_APACHE-2.0
 
 
                                  Apache License

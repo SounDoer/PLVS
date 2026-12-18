@@ -92,11 +92,11 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "af5501f23edf2f4d1050173b49e8fccae0e1c5255a5be09cb5b12a2d60dbafef"
     },
-    "rust:atk@0.18.2": {
+    "rust:atk@0.19.0": {
       "license": "MIT",
       "noticeSha256": "076a4ff05d4486c867f9e867814f17233d84dc950a80bb608b133d1a48af18f3"
     },
-    "rust:atk-sys@0.18.2": {
+    "rust:atk-sys@0.19.0": {
       "license": "MIT",
       "noticeSha256": "7890a2c3efb157a4ec9985fc3ee94dbcc94ca4cc5c07b656b22750fef57cf969"
     },
@@ -144,11 +144,11 @@
       "license": "Apache-2.0 OR MIT",
       "noticeSha256": "c791ab132a723fc0d143c250432dfd978a80c72020b62a1070c1a53b4f722ac8"
     },
-    "rust:bit-set@0.8.0": {
+    "rust:bit-set@0.11.1": {
       "license": "Apache-2.0 OR MIT",
       "noticeSha256": "ef170106d0c8016bc2f9d5735883cbec213766f12cafa1de7b4122c4777fd2d9"
     },
-    "rust:bit-vec@0.8.0": {
+    "rust:bit-vec@0.10.2": {
       "license": "Apache-2.0 OR MIT",
       "noticeSha256": "ef170106d0c8016bc2f9d5735883cbec213766f12cafa1de7b4122c4777fd2d9"
     },
@@ -159,10 +159,6 @@
     "rust:bitflags@2.13.1": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "56d52ca9aec8d9a059065c8164280520d727ef192db4b9e37259e119307263e0"
-    },
-    "rust:block-buffer@0.10.4": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "2ab95b671fabc53ecdce2a4e6feceeec27c13d397fed3d16689fc20e8372601a"
     },
     "rust:block-buffer@0.12.1": {
       "license": "MIT OR Apache-2.0",
@@ -191,10 +187,6 @@
       "license": "BSD-3-Clause/MIT",
       "noticeSha256": "ac3a5a94bc26a1cff321f2b0edfb6d7a038fd1819aa5835744fb7ee58dcd3358"
     },
-    "rust:bs58@0.5.1": {
-      "license": "MIT/Apache-2.0",
-      "noticeSha256": "b49040310ac7aec2d82996664bd9b5583c7cc6dde158b56b01c74f0b1be788f9"
-    },
     "rust:bumpalo@3.20.3": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "b9fd5a72d7579613e5377541b6dbeadb2944406bec66d5536969515a45d0ac9f"
@@ -215,11 +207,11 @@
       "license": "MIT",
       "noticeSha256": "38204b5695f37a9f4fc8b2e82989c9d311adae3c809ed4e757076997d6a21276"
     },
-    "rust:cairo-rs@0.18.5": {
+    "rust:cairo-rs@0.22.11": {
       "license": "MIT",
       "noticeSha256": "076a4ff05d4486c867f9e867814f17233d84dc950a80bb608b133d1a48af18f3"
     },
-    "rust:cairo-sys-rs@0.18.2": {
+    "rust:cairo-sys-rs@0.22.9": {
       "license": "MIT",
       "noticeSha256": "7890a2c3efb157a4ec9985fc3ee94dbcc94ca4cc5c07b656b22750fef57cf969"
     },
@@ -227,11 +219,11 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "a3b7109568db99f59a1a6d87c884feb555d3dfdaac4597b63d909b19efaf389d"
     },
-    "rust:cargo_metadata@0.19.2": {
+    "rust:cargo_metadata@0.23.1": {
       "license": "MIT",
       "noticeSha256": "8afdcd03bc04254ae18811d02383b8429d5e4cda1bf7141ec684e574a0ee420a"
     },
-    "rust:cargo-platform@0.1.9": {
+    "rust:cargo-platform@0.3.3": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "dc21632b49a5727812369ec518da2b62f1b4b07ba5ef4112084dedef9b5cab06"
     },
@@ -250,10 +242,6 @@
     "rust:chacha20@0.10.2": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "18bcda9a4421bd3326a4364e441b30ebffb8c55fe9a0d9826579e35676f02318"
-    },
-    "rust:chrono@0.4.45": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "cc2c7f027fae3d2cfa0b72dc10b46e0c3a9ef8e1154f1505c7055c8e0d0776e0"
     },
     "rust:ciborium-io@0.2.2": {
       "license": "Apache-2.0",
@@ -322,10 +310,6 @@
       "license": "Apache-2.0",
       "noticeSha256": "efb89dbc2d3e77d49f43d8104b337f051467534b62f8024d525bf09b21c361c8"
     },
-    "rust:cpufeatures@0.2.17": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "ea99715b025e1394f1cfbd9e8005f6b57d8114dc688e978ba5c78aa249ea8ef4"
-    },
     "rust:cpufeatures@0.3.1": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "fdd2e80380fdd9ce965e9bc3448db0645823739a9679e3aa741cbe3ef20ef540"
@@ -358,15 +342,11 @@
       "license": "MIT",
       "noticeSha256": "c0f6b7ef75782aff4414bad5712d402d8aee375a1912099c531465b8d3d1cc06"
     },
-    "rust:crypto-common@0.1.7": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "67576650473dedfa6b3cdca11fae8081116676363df75099fa94e0ef743c2922"
-    },
     "rust:crypto-common@0.2.2": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "b40b2f96a9a2f482cbc695a3a87c162fbc175b23557812e86414733f11951f54"
     },
-    "rust:cssparser@0.37.0": {
+    "rust:cssparser@0.38.0": {
       "license": "MPL-2.0",
       "noticeSha256": "8c3852c7ab95fe6de3e892cc540aaf43927d053ed09bd87a0e51d8e9dd3d2e87"
     },
@@ -410,30 +390,6 @@
       "license": "Apache-2.0/MIT",
       "noticeSha256": "f892b72df6a5ce8c48db0174a10c54d9c57ad115a02fb5b09a62893c6d953385"
     },
-    "rust:defmt@1.1.1": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "6013ff9a8de7b88ac5993c8ca9ae1cff6af311f841f77665d97f653c3764475d"
-    },
-    "rust:defmt-macros@1.1.1": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "6013ff9a8de7b88ac5993c8ca9ae1cff6af311f841f77665d97f653c3764475d"
-    },
-    "rust:defmt-parser@1.0.0": {
-      "license": "MIT OR Apache-2.0",
-      "supplements": [
-        {
-          "file": "licenses/upstream/8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90.txt",
-          "url": "https://raw.githubusercontent.com/knurling-rs/defmt/4a8cdb44891ed57b8ff5a023b6bec7137c48708f/LICENSE-APACHE",
-          "sha256": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90"
-        },
-        {
-          "file": "licenses/upstream/2710a622a896bba67356913d4d0492cab5465f61b2ecce6d880aeb483834fb50.txt",
-          "url": "https://raw.githubusercontent.com/knurling-rs/defmt/4a8cdb44891ed57b8ff5a023b6bec7137c48708f/LICENSE-MIT",
-          "sha256": "2710a622a896bba67356913d4d0492cab5465f61b2ecce6d880aeb483834fb50"
-        }
-      ],
-      "noticeSha256": "7ca580d3189658f9ecabaf5c23bf2717ff31d9ef2dbd399c8d5c5ba6200c3c92"
-    },
     "rust:der@0.8.1": {
       "license": "Apache-2.0 OR MIT",
       "noticeSha256": "fdd2e80380fdd9ce965e9bc3448db0645823739a9679e3aa741cbe3ef20ef540"
@@ -449,10 +405,6 @@
     "rust:derive_more-impl@2.1.1": {
       "license": "MIT",
       "noticeSha256": "5d1e8e7b804113fa5ec727366f3cd6779eee002ab4f3c7a8cb661824d42e9216"
-    },
-    "rust:digest@0.10.7": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "5fca80893cf23e619791615a284bded474fe8cfd26b5c5a347b761c30922991b"
     },
     "rust:digest@0.11.3": {
       "license": "MIT OR Apache-2.0",
@@ -507,7 +459,7 @@
       ],
       "noticeSha256": "01a1e2a0363a7dd96a918f47651988edee18c886cb4e3ddeda972ab676f52e34"
     },
-    "rust:dom_query@0.28.0": {
+    "rust:dom_query@0.30.0": {
       "license": "MIT",
       "noticeSha256": "0922016cc781fdb015005f963c50fc4e43ca0213edc2188734f801b69776320f"
     },
@@ -667,7 +619,7 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "20851f0e768d0a09f19fa0d27be04c5deb801187800c3ed1153b28f181ce32f0"
     },
-    "rust:fs4@1.1.0": {
+    "rust:fs4@1.1.1": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "1b227ec9569c9f75d0b6bf32c14b837fe5aa8f639322b8234d57403aa388482a"
     },
@@ -711,37 +663,33 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "ce5569cfe6213e04f66cd3b9963661067cdf063576dec5d29f697402cd537013"
     },
-    "rust:gdk@0.18.2": {
+    "rust:gdk@0.19.0": {
       "license": "MIT",
       "noticeSha256": "076a4ff05d4486c867f9e867814f17233d84dc950a80bb608b133d1a48af18f3"
     },
-    "rust:gdk-pixbuf@0.18.5": {
+    "rust:gdk-pixbuf@0.22.11": {
       "license": "MIT",
       "noticeSha256": "076a4ff05d4486c867f9e867814f17233d84dc950a80bb608b133d1a48af18f3"
     },
-    "rust:gdk-pixbuf-sys@0.18.0": {
+    "rust:gdk-pixbuf-sys@0.22.9": {
       "license": "MIT",
       "noticeSha256": "7890a2c3efb157a4ec9985fc3ee94dbcc94ca4cc5c07b656b22750fef57cf969"
     },
-    "rust:gdk-sys@0.18.2": {
+    "rust:gdk-sys@0.19.0": {
       "license": "MIT",
       "noticeSha256": "7890a2c3efb157a4ec9985fc3ee94dbcc94ca4cc5c07b656b22750fef57cf969"
     },
-    "rust:gdkwayland-sys@0.18.2": {
+    "rust:gdkwayland-sys@0.19.0": {
       "license": "MIT",
       "noticeSha256": "7890a2c3efb157a4ec9985fc3ee94dbcc94ca4cc5c07b656b22750fef57cf969"
     },
-    "rust:gdkx11@0.18.2": {
+    "rust:gdkx11@0.19.0": {
       "license": "MIT",
       "noticeSha256": "076a4ff05d4486c867f9e867814f17233d84dc950a80bb608b133d1a48af18f3"
     },
-    "rust:gdkx11-sys@0.18.2": {
+    "rust:gdkx11-sys@0.19.0": {
       "license": "MIT",
       "noticeSha256": "7890a2c3efb157a4ec9985fc3ee94dbcc94ca4cc5c07b656b22750fef57cf969"
-    },
-    "rust:generic-array@0.14.7": {
-      "license": "MIT",
-      "noticeSha256": "b5410cd7b1d85238cc6e91a04c1f0e103d86fd57c8a0224cd809ad4950f4e49a"
     },
     "rust:gethostname@1.1.0": {
       "license": "Apache-2.0",
@@ -755,27 +703,27 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "b4fc02d03a1bd7cb0a2840d8dcade4d214be0f01cd2964b571836ec9ea97cf10"
     },
-    "rust:getrandom@0.4.3": {
+    "rust:getrandom@0.4.4": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "32b28e4390c216bae30b022ca3b08f71d1a342331fa837eee5b74361c17977c3"
     },
-    "rust:gio@0.18.4": {
+    "rust:gio@0.22.11": {
       "license": "MIT",
       "noticeSha256": "076a4ff05d4486c867f9e867814f17233d84dc950a80bb608b133d1a48af18f3"
     },
-    "rust:gio-sys@0.18.1": {
+    "rust:gio-sys@0.22.11": {
       "license": "MIT",
       "noticeSha256": "7890a2c3efb157a4ec9985fc3ee94dbcc94ca4cc5c07b656b22750fef57cf969"
     },
-    "rust:glib@0.18.5": {
+    "rust:glib@0.22.11": {
       "license": "MIT",
       "noticeSha256": "076a4ff05d4486c867f9e867814f17233d84dc950a80bb608b133d1a48af18f3"
     },
-    "rust:glib-macros@0.18.5": {
+    "rust:glib-macros@0.22.11": {
       "license": "MIT",
       "noticeSha256": "076a4ff05d4486c867f9e867814f17233d84dc950a80bb608b133d1a48af18f3"
     },
-    "rust:glib-sys@0.18.1": {
+    "rust:glib-sys@0.22.11": {
       "license": "MIT",
       "noticeSha256": "7890a2c3efb157a4ec9985fc3ee94dbcc94ca4cc5c07b656b22750fef57cf969"
     },
@@ -787,19 +735,19 @@
       "license": "Apache-2.0 OR MIT",
       "noticeSha256": "65a80cd899c7248ed8d584d7bb471ded978b7e7217eeec15c9b5ecb5c3b97635"
     },
-    "rust:gobject-sys@0.18.0": {
+    "rust:gobject-sys@0.22.9": {
       "license": "MIT",
       "noticeSha256": "7890a2c3efb157a4ec9985fc3ee94dbcc94ca4cc5c07b656b22750fef57cf969"
     },
-    "rust:gtk@0.18.2": {
+    "rust:gtk@0.19.0": {
       "license": "MIT",
       "noticeSha256": "076a4ff05d4486c867f9e867814f17233d84dc950a80bb608b133d1a48af18f3"
     },
-    "rust:gtk-sys@0.18.2": {
+    "rust:gtk-sys@0.19.0": {
       "license": "MIT",
       "noticeSha256": "7890a2c3efb157a4ec9985fc3ee94dbcc94ca4cc5c07b656b22750fef57cf969"
     },
-    "rust:gtk3-macros@0.18.2": {
+    "rust:gtk3-macros@0.19.0": {
       "license": "MIT",
       "noticeSha256": "076a4ff05d4486c867f9e867814f17233d84dc950a80bb608b133d1a48af18f3"
     },
@@ -823,10 +771,6 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "bc4e161eb118fe73e5faf66d93ef55f659e3f36a09cec941c9a1ff2038bef36c"
     },
-    "rust:heck@0.4.1": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "1b227ec9569c9f75d0b6bf32c14b837fe5aa8f639322b8234d57403aa388482a"
-    },
     "rust:heck@0.5.0": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "1b227ec9569c9f75d0b6bf32c14b837fe5aa8f639322b8234d57403aa388482a"
@@ -839,7 +783,7 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "b558d960b9c0518103f67473edc5d6dfe95c773e75b72aee684ca9222fb44d2a"
     },
-    "rust:html5ever@0.39.0": {
+    "rust:html5ever@0.40.1": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "fdfb4e51d1060a382e8609290648cec1f12a52fa86134f848058fb3562be7c7e"
     },
@@ -875,15 +819,7 @@
       "license": "MIT",
       "noticeSha256": "4aafa53a9d55fcc3cbe4458a8a94c3eff0d7cff2a7b3d1586d84e972a92e8b4e"
     },
-    "rust:iana-time-zone@0.1.65": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "5c329af4e41bc6d9860d58fa4d052758892d0633e1f0280e71d519a088c9c080"
-    },
-    "rust:iana-time-zone-haiku@0.1.2": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "5c329af4e41bc6d9860d58fa4d052758892d0633e1f0280e71d519a088c9c080"
-    },
-    "rust:ico@0.5.0": {
+    "rust:ico@0.6.0": {
       "license": "MIT",
       "noticeSha256": "8b9d62ccc5cb4ffa2ac68f0ebe863702b15b804e3eb5a77525d305d9aae1c0f2"
     },
@@ -971,33 +907,13 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "af5501f23edf2f4d1050173b49e8fccae0e1c5255a5be09cb5b12a2d60dbafef"
     },
-    "rust:javascriptcore-rs@1.1.2": {
+    "rust:javascriptcore-rs@2.1.0": {
       "license": "MIT",
       "noticeSha256": "ba1225d494376eba9457dd69e1920dcde96fe5dac974b27cd5e09bfccdc9f65b"
     },
-    "rust:javascriptcore-rs-sys@1.1.1": {
+    "rust:javascriptcore-rs-sys@2.1.0": {
       "license": "MIT",
       "noticeSha256": "9b1eb6e0b7e989acc99d401656423c196f30d5ffbab38949fc1ec9f650d5cdb9"
-    },
-    "rust:jiff@0.2.35": {
-      "license": "Unlicense OR MIT",
-      "noticeSha256": "4b9ca102e90bb40547017ae4b985c6320c57359d55e39b92a1dc6b8ae7579a12"
-    },
-    "rust:jiff-core@0.1.0": {
-      "license": "Unlicense OR MIT",
-      "noticeSha256": "4b9ca102e90bb40547017ae4b985c6320c57359d55e39b92a1dc6b8ae7579a12"
-    },
-    "rust:jiff-static@0.2.35": {
-      "license": "Unlicense OR MIT",
-      "noticeSha256": "4b9ca102e90bb40547017ae4b985c6320c57359d55e39b92a1dc6b8ae7579a12"
-    },
-    "rust:jiff-tzdb@0.1.8": {
-      "license": "Unlicense OR MIT",
-      "noticeSha256": "4b9ca102e90bb40547017ae4b985c6320c57359d55e39b92a1dc6b8ae7579a12"
-    },
-    "rust:jiff-tzdb-platform@0.1.3": {
-      "license": "Unlicense OR MIT",
-      "noticeSha256": "4b9ca102e90bb40547017ae4b985c6320c57359d55e39b92a1dc6b8ae7579a12"
     },
     "rust:jni@0.21.1": {
       "license": "MIT/Apache-2.0",
@@ -1063,11 +979,11 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "bb1ba4f11c7846ea3200f681e1cb817c1e446d86be11a1a10aa3d376ef2d2afc"
     },
-    "rust:json-patch@4.2.0": {
+    "rust:json-patch@5.0.0": {
       "license": "MIT/Apache-2.0",
       "noticeSha256": "6f618d9c5f0a723e2d50161fc930f0ba4cad1b70c015ac16bf168a0c5268b357"
     },
-    "rust:jsonptr@0.7.1": {
+    "rust:jsonptr@0.8.2": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "429001d1172fbfc401271a4edd09732aa9bb594adffc29d8c3513c6428f71909"
     },
@@ -1087,25 +1003,25 @@
       "license": "MIT",
       "noticeSha256": "828a3212bffa93aa5d8b9418218a0950b2459d2be3c911673b636630f4f97797"
     },
-    "rust:libappindicator@0.9.0": {
+    "rust:libappindicator@0.10.0": {
       "license": "Apache-2.0 OR MIT",
       "noticeSha256": "84b44fb1b4f336d5cb9e208d4189077a0e95a79e18062c83a32349c94ab02e7e"
     },
-    "rust:libappindicator-sys@0.9.0": {
+    "rust:libappindicator-sys@0.10.0": {
       "license": "Apache-2.0 OR MIT",
       "supplements": [
         {
           "file": "licenses/upstream/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt",
-          "url": "https://raw.githubusercontent.com/tauri-apps/libappindicator-rs/eafd1e3682a1247f595410266091e9684021cb6f/LICENSE-APACHE",
+          "url": "https://raw.githubusercontent.com/tauri-apps/libappindicator-rs/d9cfa26a20f9f1f91869d0253acd7d5adeda9999/LICENSE-APACHE",
           "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
         },
         {
           "file": "licenses/upstream/eb227437252b2a7a9c1fc342c93ade1f3d7ce38cc6dd754f613db07d53ceff0b.txt",
-          "url": "https://raw.githubusercontent.com/tauri-apps/libappindicator-rs/eafd1e3682a1247f595410266091e9684021cb6f/LICENSE-MIT",
+          "url": "https://raw.githubusercontent.com/tauri-apps/libappindicator-rs/d9cfa26a20f9f1f91869d0253acd7d5adeda9999/LICENSE-MIT",
           "sha256": "eb227437252b2a7a9c1fc342c93ade1f3d7ce38cc6dd754f613db07d53ceff0b"
         }
       ],
-      "noticeSha256": "a528f058925454a0a44abba58938cba3803ac956a37ac96906ccc7c796a75cce"
+      "noticeSha256": "5af942ca5308c7bcf7a5322eb241d99d8b8a2fd5d19b5215062f8143f1369049"
     },
     "rust:libc@0.2.191": {
       "license": "MIT OR Apache-2.0",
@@ -1115,7 +1031,7 @@
       "license": "Apache-2.0/MIT",
       "noticeSha256": "293efcd30fde12e7eb3c5209d5b6f5b8a5c26db1f0077f834c998ddd844ed220"
     },
-    "rust:libloading@0.7.4": {
+    "rust:libloading@0.9.1": {
       "license": "ISC",
       "noticeSha256": "afb6db6c1684f7cf6dede588d9a3414a47b702f123a137559acb7fa7d13fb816"
     },
@@ -1159,7 +1075,7 @@
       "license": "BSD-2-Clause OR MIT OR Apache-2.0",
       "noticeSha256": "7f04dc246f088586d8874a7fb9adfc5bc6fd797b7800bcfa80d027a2e7a38cde"
     },
-    "rust:markup5ever@0.39.0": {
+    "rust:markup5ever@0.40.0": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "fdfb4e51d1060a382e8609290648cec1f12a52fa86134f848058fb3562be7c7e"
     },
@@ -1179,9 +1095,9 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "b5745472f7aa85eaf7e0ebf7870bd1f1c54e2fe051664b606da65e5368690a57"
     },
-    "rust:minisign-verify@0.3.0": {
+    "rust:minisign-verify@0.3.2": {
       "license": "MIT",
-      "noticeSha256": "c938a6625b8c50f4678b04bde255d066933f1febd9a9e3e328aceff22b445d8b"
+      "noticeSha256": "e762ad83a9ddaee408c2caff21528a11b8006f9289859cfff9521af5816cb57a"
     },
     "rust:miniz_oxide@0.8.9": {
       "license": "MIT OR Zlib OR Apache-2.0",
@@ -1199,7 +1115,7 @@
       "license": "BSD-3-Clause OR Apache-2.0",
       "noticeSha256": "58304ba413bd993a46d465156ca6ecfd25494058521e38eafd320ca62d49b205"
     },
-    "rust:muda@0.20.0": {
+    "rust:muda@0.22.3": {
       "license": "Apache-2.0 OR MIT",
       "noticeSha256": "65afb21bcca0a9c503461d8c16b43853985e7eefd471df7aaa67a1f23cb0d801"
     },
@@ -1640,11 +1556,11 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "68f6078e270eb7831cb4b7b9018f2d95b02c6992661f62bf8159fad69a4c4876"
     },
-    "rust:pango@0.18.3": {
+    "rust:pango@0.22.9": {
       "license": "MIT",
       "noticeSha256": "076a4ff05d4486c867f9e867814f17233d84dc950a80bb608b133d1a48af18f3"
     },
-    "rust:pango-sys@0.18.0": {
+    "rust:pango-sys@0.22.11": {
       "license": "MIT",
       "noticeSha256": "7890a2c3efb157a4ec9985fc3ee94dbcc94ca4cc5c07b656b22750fef57cf969"
     },
@@ -1672,19 +1588,19 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "6bca775b4de43866ec1ab126184cc8510f2667692a287a30c9504d822c744853"
     },
-    "rust:phf@0.13.1": {
+    "rust:phf@0.14.0": {
       "license": "MIT",
       "noticeSha256": "3331c4bd547cea38c2b32541d87cbfd0ac6cfe00ce7e1180354fb6cd8df281c4"
     },
-    "rust:phf_generator@0.13.1": {
+    "rust:phf_generator@0.14.0": {
       "license": "MIT",
       "noticeSha256": "3331c4bd547cea38c2b32541d87cbfd0ac6cfe00ce7e1180354fb6cd8df281c4"
     },
-    "rust:phf_macros@0.13.1": {
+    "rust:phf_macros@0.14.0": {
       "license": "MIT",
       "noticeSha256": "3331c4bd547cea38c2b32541d87cbfd0ac6cfe00ce7e1180354fb6cd8df281c4"
     },
-    "rust:phf_shared@0.13.1": {
+    "rust:phf_shared@0.14.0": {
       "license": "MIT",
       "noticeSha256": "3331c4bd547cea38c2b32541d87cbfd0ac6cfe00ce7e1180354fb6cd8df281c4"
     },
@@ -1707,10 +1623,6 @@
     "rust:plist@1.10.0": {
       "license": "MIT",
       "noticeSha256": "59e4b2e227534bfb1e99587f53d888b4c5ea7257d34427c9dca3d1aea16eaa5f"
-    },
-    "rust:png@0.17.16": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "2bc11edff68001bc9bf2cd9ed095e7d7482e5f416f0f3eb5dee6f849c4e2c4c2"
     },
     "rust:png@0.18.1": {
       "license": "MIT OR Apache-2.0",
@@ -1744,25 +1656,9 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "6d296e31b5721e5bab2c9350694df4ad8d2f2e13c77c4d9393d6db4bf4b560d8"
     },
-    "rust:proc-macro-crate@1.3.1": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "dc21632b49a5727812369ec518da2b62f1b4b07ba5ef4112084dedef9b5cab06"
-    },
-    "rust:proc-macro-crate@2.0.2": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "dc21632b49a5727812369ec518da2b62f1b4b07ba5ef4112084dedef9b5cab06"
-    },
     "rust:proc-macro-crate@3.5.0": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "dc21632b49a5727812369ec518da2b62f1b4b07ba5ef4112084dedef9b5cab06"
-    },
-    "rust:proc-macro-error@1.0.4": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "9575346e4bd37f53f65759bb5c42a81ee2246e6cd5cc5c8b2e68db6223717bea"
-    },
-    "rust:proc-macro-error-attr@1.0.4": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "9575346e4bd37f53f65759bb5c42a81ee2246e6cd5cc5c8b2e68db6223717bea"
     },
     "rust:proc-macro2@1.0.107": {
       "license": "MIT OR Apache-2.0",
@@ -1844,7 +1740,7 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "cdcefa253b963e5047987ce41dfa9ae6b496c5f31ca6e8551ec62beb0d540322"
     },
-    "rust:rfd@0.17.2": {
+    "rust:rfd@0.18.0": {
       "license": "MIT",
       "noticeSha256": "f4ea6b10738140cec1e142f91759d8234ba049e510af66fcf01c9b8b4ec0d400"
     },
@@ -1856,7 +1752,7 @@
       "license": "Apache-2.0",
       "noticeSha256": "b30a5c582feffc8e00b143e6ec069305e7fc3b536de1f201e5c47a1db5e8e82e"
     },
-    "rust:rubato@5.1.0": {
+    "rust:rubato@5.1.1": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "74f23b5edd51e77b6e1711f8bbc1bf219bc3faedf763fb2e56092842a4258dab"
     },
@@ -1876,7 +1772,7 @@
       "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
       "noticeSha256": "2722bc06006b2e754f368af5473f2821a6e22d2323de5eb80f1ced2b89e7918c"
     },
-    "rust:rustls@0.23.46": {
+    "rust:rustls@0.23.49": {
       "license": "Apache-2.0 OR ISC OR MIT",
       "noticeSha256": "31ce95410921b9e6df868385ca238ad8c9929e3a4058d46428592ec7b9c5f554"
     },
@@ -1909,10 +1805,6 @@
       "noticeSha256": "d1c9c80547653ae5b7a7c0bd902324a8104b9c0da359ce5eaa658cde4483bc38"
     },
     "rust:schemars@0.8.22": {
-      "license": "MIT",
-      "noticeSha256": "909b864ac01beb05aa77a48193a0e6cd28c1f287cdc9428e3ad0328b38f4f92f"
-    },
-    "rust:schemars@0.9.0": {
       "license": "MIT",
       "noticeSha256": "909b864ac01beb05aa77a48193a0e6cd28c1f287cdc9428e3ad0328b38f4f92f"
     },
@@ -1972,10 +1864,6 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "af5501f23edf2f4d1050173b49e8fccae0e1c5255a5be09cb5b12a2d60dbafef"
     },
-    "rust:serde_spanned@0.6.9": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "822f627219bd275384b1606cfa53fbb841b2329a54816fee757f6b4d97ad800f"
-    },
     "rust:serde_spanned@1.1.1": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "822f627219bd275384b1606cfa53fbb841b2329a54816fee757f6b4d97ad800f"
@@ -2004,13 +1892,9 @@
       "license": "MPL-2.0",
       "noticeSha256": "c14706604fdcea3b1acb75781651d50aa93dfa94244c53f5cac8b16581b0abbf"
     },
-    "rust:servo_arc@0.4.3": {
+    "rust:servo_arc@0.5.0": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "a3b7109568db99f59a1a6d87c884feb555d3dfdaac4597b63d909b19efaf389d"
-    },
-    "rust:sha2@0.10.9": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "c0e21038ea9d26641e297350b380ad82fa7458b11119277705d5a04fc6334a5f"
     },
     "rust:sha2@0.11.3": {
       "license": "MIT OR Apache-2.0",
@@ -2056,15 +1940,11 @@
       "license": "MIT/Apache-2.0",
       "noticeSha256": "ca868b398d9f1ac39e50fe9e06618197436cd7923d7e2d15cb53d6945e104339"
     },
-    "rust:softbuffer@0.4.8": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "0d74db460195ff0a5c1761be05a0e08abdab0a15702c1f9552f0ff0c32c95c1c"
-    },
-    "rust:soup3@0.5.0": {
+    "rust:soup3@0.9.0": {
       "license": "MIT",
       "noticeSha256": "9b1eb6e0b7e989acc99d401656423c196f30d5ffbab38949fc1ec9f650d5cdb9"
     },
-    "rust:soup3-sys@0.5.0": {
+    "rust:soup3-sys@0.9.0": {
       "license": "MIT",
       "noticeSha256": "9b1eb6e0b7e989acc99d401656423c196f30d5ffbab38949fc1ec9f650d5cdb9"
     },
@@ -2080,7 +1960,7 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "7d07fcbc56c9711befa717a5395e10707f7a2a453c4ac6953c54ba7871a9bea4"
     },
-    "rust:string_cache@0.9.0": {
+    "rust:string_cache@0.11.0": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "8586bba7f88d1ee5e52ee2893411115f6cca674f92c18a50bb18bb4612c323be"
     },
@@ -2092,13 +1972,9 @@
       "license": "BSD-3-Clause",
       "noticeSha256": "59e5b32a035c8745421e4d1e24a1638a3c0951a6e216555420b3fd84ce17e798"
     },
-    "rust:swift-rs@1.0.8": {
+    "rust:swift-rs@1.0.9": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "0d193993022812ee7db5c185b87e2c68cf55945fbb6925a550854d6124522b98"
-    },
-    "rust:syn@1.0.109": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "a3b7109568db99f59a1a6d87c884feb555d3dfdaac4597b63d909b19efaf389d"
     },
     "rust:syn@2.0.119": {
       "license": "MIT OR Apache-2.0",
@@ -2124,7 +2000,7 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "ade4b17d7ceabaf2ecbf9c486361e0f23c699913f13af0b399562f41253d3a00"
     },
-    "rust:tao@0.37.1": {
+    "rust:tao@0.38.0": {
       "license": "Apache-2.0",
       "noticeSha256": "4b59c07105562be3011042c81a6fa008b87bb34522e1eacf9687acc07b198f39"
     },
@@ -2136,15 +2012,15 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "ac963a05a71e6d1eb3db3bd31d91e7bbe0edb183b26e2d3c8899997b3b21ce31"
     },
-    "rust:tauri@2.12.2": {
+    "rust:tauri@2.13.1": {
       "license": "Apache-2.0 OR MIT",
       "noticeSha256": "34861012cff8d0d0063a7a745ec8c4cc8456b98079a68f7c2299e05f94f278b3"
     },
-    "rust:tauri-codegen@2.7.1": {
+    "rust:tauri-codegen@2.8.1": {
       "license": "Apache-2.0 OR MIT",
       "noticeSha256": "34861012cff8d0d0063a7a745ec8c4cc8456b98079a68f7c2299e05f94f278b3"
     },
-    "rust:tauri-macros@2.7.1": {
+    "rust:tauri-macros@2.8.1": {
       "license": "Apache-2.0 OR MIT",
       "noticeSha256": "34861012cff8d0d0063a7a745ec8c4cc8456b98079a68f7c2299e05f94f278b3"
     },
@@ -2156,11 +2032,11 @@
       "license": "Apache-2.0 OR MIT",
       "noticeSha256": "9b5429a4da28c54c2e76c2ff87a39b9a0d80078da3183fae859a22455e6be759"
     },
-    "rust:tauri-plugin-dialog@2.8.4": {
+    "rust:tauri-plugin-dialog@2.9.0": {
       "license": "Apache-2.0 OR MIT",
       "noticeSha256": "9b5429a4da28c54c2e76c2ff87a39b9a0d80078da3183fae859a22455e6be759"
     },
-    "rust:tauri-plugin-fs@2.7.1": {
+    "rust:tauri-plugin-fs@2.8.0": {
       "license": "Apache-2.0 OR MIT",
       "noticeSha256": "9b5429a4da28c54c2e76c2ff87a39b9a0d80078da3183fae859a22455e6be759"
     },
@@ -2188,15 +2064,15 @@
       "license": "Apache-2.0 OR MIT",
       "noticeSha256": "9b5429a4da28c54c2e76c2ff87a39b9a0d80078da3183fae859a22455e6be759"
     },
-    "rust:tauri-runtime@2.12.1": {
+    "rust:tauri-runtime@2.13.1": {
       "license": "Apache-2.0 OR MIT",
       "noticeSha256": "34861012cff8d0d0063a7a745ec8c4cc8456b98079a68f7c2299e05f94f278b3"
     },
-    "rust:tauri-runtime-wry@2.12.1": {
+    "rust:tauri-runtime-wry@2.14.0": {
       "license": "Apache-2.0 OR MIT",
       "noticeSha256": "34861012cff8d0d0063a7a745ec8c4cc8456b98079a68f7c2299e05f94f278b3"
     },
-    "rust:tauri-utils@2.10.1": {
+    "rust:tauri-utils@2.11.1": {
       "license": "Apache-2.0 OR MIT",
       "noticeSha256": "34861012cff8d0d0063a7a745ec8c4cc8456b98079a68f7c2299e05f94f278b3"
     },
@@ -2252,7 +2128,7 @@
       "license": "MIT OR Apache-2.0 OR Zlib",
       "noticeSha256": "08bfa093b3042d254f619202fd058390b7d5d444d11674d18f98068d7a4f7207"
     },
-    "rust:tokio@1.54.1": {
+    "rust:tokio@1.54.2": {
       "license": "MIT",
       "noticeSha256": "8b464877ffeb6d7741f56b00e32e0a9161256a4ed5e78dad5148a366cf99ce58"
     },
@@ -2272,19 +2148,7 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "822f627219bd275384b1606cfa53fbb841b2329a54816fee757f6b4d97ad800f"
     },
-    "rust:toml_datetime@0.6.3": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "bb1ba4f11c7846ea3200f681e1cb817c1e446d86be11a1a10aa3d376ef2d2afc"
-    },
     "rust:toml_datetime@1.1.1+spec-1.1.0": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "822f627219bd275384b1606cfa53fbb841b2329a54816fee757f6b4d97ad800f"
-    },
-    "rust:toml_edit@0.19.15": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "822f627219bd275384b1606cfa53fbb841b2329a54816fee757f6b4d97ad800f"
-    },
-    "rust:toml_edit@0.20.2": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "822f627219bd275384b1606cfa53fbb841b2329a54816fee757f6b4d97ad800f"
     },
@@ -2332,7 +2196,7 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "5f71ecb48c52e1d1840ac5aea4bfc9f0fc9b10788201de258e3d57bf992c70bb"
     },
-    "rust:tray-icon@0.25.1": {
+    "rust:tray-icon@0.27.0": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "1ad06fa1e8e513500316af6ccb49856306d5c4e154b5ad00df8bce4c18c96458"
     },
@@ -2500,7 +2364,7 @@
       "license": "MIT",
       "noticeSha256": "e2210edc3b74105325b5edafcd146a0385e1c588c8195c40276cf862b8343455"
     },
-    "rust:web_atoms@0.2.6": {
+    "rust:web_atoms@0.3.0": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "fdfb4e51d1060a382e8609290648cec1f12a52fa86134f848058fb3562be7c7e"
     },
@@ -2512,11 +2376,11 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "ae66c3d45b430cde2e02335d276b1332cc4791d4564212f7c9bb90b7156c1aa2"
     },
-    "rust:webkit2gtk@2.0.2": {
+    "rust:webkit2gtk@3.1.0": {
       "license": "MIT",
       "noticeSha256": "7ab6372fdbf24bc42e8a2faff0cc3a84252b7186ab07c4f479d63eba4c15c614"
     },
-    "rust:webkit2gtk-sys@2.0.2": {
+    "rust:webkit2gtk-sys@3.1.0": {
       "license": "MIT",
       "noticeSha256": "f666149d80d5120915b76c823b42c1e9b1337d3e49ad95e77e4c93532291837e"
     },
@@ -2621,19 +2485,11 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
     },
-    "rust:windows_aarch64_gnullvm@0.53.1": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
-    },
     "rust:windows_aarch64_msvc@0.42.2": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
     },
     "rust:windows_aarch64_msvc@0.52.6": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
-    },
-    "rust:windows_aarch64_msvc@0.53.1": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
     },
@@ -2645,15 +2501,7 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
     },
-    "rust:windows_i686_gnu@0.53.1": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
-    },
     "rust:windows_i686_gnullvm@0.52.6": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
-    },
-    "rust:windows_i686_gnullvm@0.53.1": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
     },
@@ -2665,19 +2513,11 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
     },
-    "rust:windows_i686_msvc@0.53.1": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
-    },
     "rust:windows_x86_64_gnu@0.42.2": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
     },
     "rust:windows_x86_64_gnu@0.52.6": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
-    },
-    "rust:windows_x86_64_gnu@0.53.1": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
     },
@@ -2689,19 +2529,11 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
     },
-    "rust:windows_x86_64_gnullvm@0.53.1": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
-    },
     "rust:windows_x86_64_msvc@0.42.2": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
     },
     "rust:windows_x86_64_msvc@0.52.6": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
-    },
-    "rust:windows_x86_64_msvc@0.53.1": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
     },
@@ -2761,7 +2593,7 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
     },
-    "rust:windows-sys@0.60.2": {
+    "rust:windows-sys@0.101.0": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
     },
@@ -2777,10 +2609,6 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
     },
-    "rust:windows-targets@0.53.5": {
-      "license": "MIT OR Apache-2.0",
-      "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
-    },
     "rust:windows-threading@0.2.1": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
@@ -2788,10 +2616,6 @@
     "rust:windows-version@0.1.7": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
-    },
-    "rust:winnow@0.5.40": {
-      "license": "MIT",
-      "noticeSha256": "da3423b7d43d8dd7ddb6d1a01cb4349b0a3ba09caabcd804d9616c9f485baf02"
     },
     "rust:winnow@1.0.4": {
       "license": "MIT",
@@ -2813,7 +2637,7 @@
       "license": "Unicode-3.0",
       "noticeSha256": "014fc74c644d81eab373ff3973f9f7c972bb860ec5ec07408a4fff61a38aee4d"
     },
-    "rust:wry@0.57.0": {
+    "rust:wry@0.58.2": {
       "license": "Apache-2.0 OR MIT",
       "noticeSha256": "d8ef52abfed6c481431506fd4422631d6889027523c434fb0919c39c842b76f3"
     },
@@ -2941,91 +2765,79 @@
       "license": "MIT",
       "noticeSha256": "18e22c57b354c4da3b7479f1e99c171e55e32396f68e78c0b8a9d65ea26ab2ab"
     },
-    "npm:@radix-ui/number@1.1.3": {
+    "npm:@radix-ui/react-arrow@1.1.20": {
       "license": "MIT",
       "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
     },
-    "npm:@radix-ui/react-arrow@1.1.17": {
+    "npm:@radix-ui/react-collection@1.2.3": {
       "license": "MIT",
       "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
     },
-    "npm:@radix-ui/react-collection@1.2.0": {
+    "npm:@radix-ui/react-compose-refs@1.1.7": {
       "license": "MIT",
       "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
     },
-    "npm:@radix-ui/react-compose-refs@1.1.5": {
+    "npm:@radix-ui/react-dialog@1.3.4": {
       "license": "MIT",
       "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
     },
-    "npm:@radix-ui/react-dialog@1.3.1": {
+    "npm:@radix-ui/react-direction@1.2.2": {
       "license": "MIT",
       "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
     },
-    "npm:@radix-ui/react-direction@1.2.0": {
+    "npm:@radix-ui/react-dismissable-layer@1.2.4": {
       "license": "MIT",
       "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
     },
-    "npm:@radix-ui/react-dismissable-layer@1.2.1": {
+    "npm:@radix-ui/react-focus-guards@1.2.2": {
       "license": "MIT",
       "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
     },
-    "npm:@radix-ui/react-focus-guards@1.2.0": {
+    "npm:@radix-ui/react-focus-scope@1.3.4": {
       "license": "MIT",
       "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
     },
-    "npm:@radix-ui/react-focus-scope@1.3.1": {
+    "npm:@radix-ui/react-id@1.1.6": {
       "license": "MIT",
       "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
     },
-    "npm:@radix-ui/react-id@1.1.4": {
+    "npm:@radix-ui/react-popover@1.3.4": {
       "license": "MIT",
       "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
     },
-    "npm:@radix-ui/react-popover@1.3.1": {
+    "npm:@radix-ui/react-popper@1.4.3": {
       "license": "MIT",
       "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
     },
-    "npm:@radix-ui/react-popper@1.4.0": {
+    "npm:@radix-ui/react-portal@1.2.3": {
       "license": "MIT",
       "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
     },
-    "npm:@radix-ui/react-portal@1.2.0": {
+    "npm:@radix-ui/react-presence@1.1.13": {
       "license": "MIT",
       "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
     },
-    "npm:@radix-ui/react-presence@1.1.11": {
+    "npm:@radix-ui/react-select@2.4.4": {
       "license": "MIT",
       "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
     },
-    "npm:@radix-ui/react-select@2.4.1": {
+    "npm:@radix-ui/react-use-callback-ref@1.1.7": {
       "license": "MIT",
       "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
     },
-    "npm:@radix-ui/react-use-callback-ref@1.1.5": {
+    "npm:@radix-ui/react-use-effect-event@0.0.7": {
       "license": "MIT",
       "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
     },
-    "npm:@radix-ui/react-use-effect-event@0.0.5": {
+    "npm:@radix-ui/react-use-layout-effect@1.1.6": {
       "license": "MIT",
       "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
     },
-    "npm:@radix-ui/react-use-layout-effect@1.1.4": {
+    "npm:@radix-ui/react-visually-hidden@1.2.16": {
       "license": "MIT",
       "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
     },
-    "npm:@radix-ui/react-use-rect@1.1.4": {
-      "license": "MIT",
-      "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
-    },
-    "npm:@radix-ui/react-visually-hidden@1.2.13": {
-      "license": "MIT",
-      "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
-    },
-    "npm:@radix-ui/rect@1.1.3": {
-      "license": "MIT",
-      "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
-    },
-    "npm:@tauri-apps/api@2.12.5": {
+    "npm:@tauri-apps/api@2.13.0": {
       "license": "Apache-2.0 OR MIT",
       "supplements": [
         {
@@ -3040,7 +2852,7 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "08f97ba258f731d682df354fde163db4c37bc6498820e97bb5c36988388104d8"
     },
-    "npm:@tauri-apps/plugin-dialog@2.8.4": {
+    "npm:@tauri-apps/plugin-dialog@2.9.0": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "08f97ba258f731d682df354fde163db4c37bc6498820e97bb5c36988388104d8"
     },
@@ -3067,10 +2879,6 @@
     "npm:@types/react-dom@19.3.0": {
       "license": "MIT",
       "noticeSha256": "8469624993b251875348362d60b3b2a443d658de533b5ff438728dfa6101ef64"
-    },
-    "npm:aria-hidden@1.2.6": {
-      "license": "MIT",
-      "noticeSha256": "c951f8bf34a69622f3d9c00e1977f40e0d57ab9c16540aea515c8cf6b839251a"
     },
     "npm:clsx@2.1.1": {
       "license": "MIT",
@@ -3164,19 +2972,19 @@
       "reason": "Upstream package omits a standalone license file. Preserve its original license declaration and attribution verbatim; standard license text is shipped separately. r-efi AUTHORS includes full terms; selectors source header explicitly grants MPL-2.0. Android package is conservatively inventoried but not shipped on supported targets.",
       "noticeSha256": "e8fd723c4557e57c9033a6440c9a597054c626331e5b776445b3e625c5ab4dbe"
     },
-    "rust:r-efi@6.0.0": {
+    "rust:r-efi@7.2.0": {
       "license": "MIT OR Apache-2.0 OR LGPL-2.1-or-later",
       "localFiles": [
         "AUTHORS"
       ],
       "reason": "Upstream package omits a standalone license file. Preserve its original license declaration and attribution verbatim; standard license text is shipped separately. r-efi AUTHORS includes full terms; selectors source header explicitly grants MPL-2.0. Android package is conservatively inventoried but not shipped on supported targets.",
-      "noticeSha256": "a6a962998ebfb110193b4b9e988da3e231510884f7a1b9d2b6b5d45fa74a4d91"
+      "noticeSha256": "7f664f7a1bd9967b1961c54082912acca89d46159bc858ca4791996adaba561d"
     },
     "rust:realfft@3.5.1": {
       "license": "MIT",
       "noticeSha256": "9d9a04be28fb0f317208165461dc250fd9c156a732638fb25a7db28ae4b5316e"
     },
-    "rust:selectors@0.38.0": {
+    "rust:selectors@0.41.0": {
       "license": "MPL-2.0",
       "localFiles": [
         "lib.rs"
@@ -3212,27 +3020,23 @@
       "reason": "Published package and declared gitHead omit/unavailable standalone LICENSE. Preserve the published author and MIT declaration without inventing a copyright year; full MIT terms are supplied separately.",
       "noticeSha256": "a51cb9b0a9d7100f5a1e9565be06db053142ddd7c4c99382ef449c5744bf5fa5"
     },
-    "npm:@radix-ui/primitive@1.2.0": {
+    "npm:@radix-ui/react-context@1.3.2": {
       "license": "MIT",
       "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
     },
-    "npm:@radix-ui/react-context@1.3.0": {
+    "npm:@radix-ui/react-primitive@2.2.3": {
       "license": "MIT",
       "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
     },
-    "npm:@radix-ui/react-primitive@2.2.0": {
+    "npm:@radix-ui/react-slot@1.5.3": {
       "license": "MIT",
       "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
     },
-    "npm:@radix-ui/react-slot@1.5.0": {
+    "npm:@radix-ui/react-use-controllable-state@1.3.3": {
       "license": "MIT",
       "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
     },
-    "npm:@radix-ui/react-use-controllable-state@1.3.0": {
-      "license": "MIT",
-      "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
-    },
-    "npm:@radix-ui/react-use-size@1.1.5": {
+    "npm:@radix-ui/react-use-size@1.1.7": {
       "license": "MIT",
       "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
     },
@@ -3270,6 +3074,25 @@
     "rust:xxhash-rust@0.8.21": {
       "license": "BSL-1.0",
       "noticeSha256": "da2525bfc9430f2bc8a88b17bcb9d84d8ef9719451c7a0bf06feb51251536c0d"
+    },
+    "npm:@radix-ui/utils@0.0.5": {
+      "license": "MIT",
+      "noticeSha256": "c054fe1030104a7dbe2c80d59086b32f72f4489acebc0228506e920ca69bd266"
+    },
+    "rust:objc2-uniform-type-identifiers@0.3.2": {
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "supplements": [
+        {
+          "file": "licenses/upstream/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt",
+          "url": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+        }
+      ],
+      "noticeSha256": "73ea560a54ac6f890cf4b4449e5f8b4317082616bc00eaef65d56574200a7056"
+    },
+    "rust:windows-link@0.101.0": {
+      "license": "MIT OR Apache-2.0",
+      "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
     }
   },
   "tools": {
@@ -3311,32 +3134,32 @@
     "npm:@humanwhocodes/module-importer@1.0.1": "Apache-2.0",
     "npm:@humanwhocodes/retry@0.4.3": "Apache-2.0",
     "npm:@img/colour@1.1.0": "MIT",
-    "npm:@img/sharp-darwin-arm64@0.35.5": "Apache-2.0",
-    "npm:@img/sharp-darwin-x64@0.35.5": "Apache-2.0",
-    "npm:@img/sharp-freebsd-wasm32@0.35.5": "Apache-2.0",
-    "npm:@img/sharp-libvips-darwin-arm64@1.3.4": "LGPL-3.0-or-later",
-    "npm:@img/sharp-libvips-darwin-x64@1.3.4": "LGPL-3.0-or-later",
-    "npm:@img/sharp-libvips-linux-arm@1.3.4": "LGPL-3.0-or-later",
-    "npm:@img/sharp-libvips-linux-arm64@1.3.4": "LGPL-3.0-or-later",
-    "npm:@img/sharp-libvips-linux-ppc64@1.3.4": "LGPL-3.0-or-later",
-    "npm:@img/sharp-libvips-linux-riscv64@1.3.4": "LGPL-3.0-or-later",
-    "npm:@img/sharp-libvips-linux-s390x@1.3.4": "LGPL-3.0-or-later",
-    "npm:@img/sharp-libvips-linux-x64@1.3.4": "LGPL-3.0-or-later",
-    "npm:@img/sharp-libvips-linuxmusl-arm64@1.3.4": "LGPL-3.0-or-later",
-    "npm:@img/sharp-libvips-linuxmusl-x64@1.3.4": "LGPL-3.0-or-later",
-    "npm:@img/sharp-linux-arm@0.35.5": "Apache-2.0",
-    "npm:@img/sharp-linux-arm64@0.35.5": "Apache-2.0",
-    "npm:@img/sharp-linux-ppc64@0.35.5": "Apache-2.0",
-    "npm:@img/sharp-linux-riscv64@0.35.5": "Apache-2.0",
-    "npm:@img/sharp-linux-s390x@0.35.5": "Apache-2.0",
-    "npm:@img/sharp-linux-x64@0.35.5": "Apache-2.0",
-    "npm:@img/sharp-linuxmusl-arm64@0.35.5": "Apache-2.0",
-    "npm:@img/sharp-linuxmusl-x64@0.35.5": "Apache-2.0",
-    "npm:@img/sharp-wasm32@0.35.5": "Apache-2.0 AND LGPL-3.0-or-later AND MIT",
-    "npm:@img/sharp-webcontainers-wasm32@0.35.5": "Apache-2.0",
-    "npm:@img/sharp-win32-arm64@0.35.5": "Apache-2.0 AND LGPL-3.0-or-later",
-    "npm:@img/sharp-win32-ia32@0.35.5": "Apache-2.0 AND LGPL-3.0-or-later",
-    "npm:@img/sharp-win32-x64@0.35.5": "Apache-2.0 AND LGPL-3.0-or-later",
+    "npm:@img/sharp-darwin-arm64@0.35.6": "Apache-2.0",
+    "npm:@img/sharp-darwin-x64@0.35.6": "Apache-2.0",
+    "npm:@img/sharp-freebsd-wasm32@0.35.6": "Apache-2.0",
+    "npm:@img/sharp-libvips-darwin-arm64@1.3.5": "LGPL-3.0-or-later",
+    "npm:@img/sharp-libvips-darwin-x64@1.3.5": "LGPL-3.0-or-later",
+    "npm:@img/sharp-libvips-linux-arm@1.3.5": "LGPL-3.0-or-later",
+    "npm:@img/sharp-libvips-linux-arm64@1.3.5": "LGPL-3.0-or-later",
+    "npm:@img/sharp-libvips-linux-ppc64@1.3.5": "LGPL-3.0-or-later",
+    "npm:@img/sharp-libvips-linux-riscv64@1.3.5": "LGPL-3.0-or-later",
+    "npm:@img/sharp-libvips-linux-s390x@1.3.5": "LGPL-3.0-or-later",
+    "npm:@img/sharp-libvips-linux-x64@1.3.5": "LGPL-3.0-or-later",
+    "npm:@img/sharp-libvips-linuxmusl-arm64@1.3.5": "LGPL-3.0-or-later",
+    "npm:@img/sharp-libvips-linuxmusl-x64@1.3.5": "LGPL-3.0-or-later",
+    "npm:@img/sharp-linux-arm@0.35.6": "Apache-2.0",
+    "npm:@img/sharp-linux-arm64@0.35.6": "Apache-2.0",
+    "npm:@img/sharp-linux-ppc64@0.35.6": "Apache-2.0",
+    "npm:@img/sharp-linux-riscv64@0.35.6": "Apache-2.0",
+    "npm:@img/sharp-linux-s390x@0.35.6": "Apache-2.0",
+    "npm:@img/sharp-linux-x64@0.35.6": "Apache-2.0",
+    "npm:@img/sharp-linuxmusl-arm64@0.35.6": "Apache-2.0",
+    "npm:@img/sharp-linuxmusl-x64@0.35.6": "Apache-2.0",
+    "npm:@img/sharp-wasm32@0.35.6": "Apache-2.0 AND LGPL-3.0-or-later AND MIT",
+    "npm:@img/sharp-webcontainers-wasm32@0.35.6": "Apache-2.0",
+    "npm:@img/sharp-win32-arm64@0.35.6": "Apache-2.0 AND LGPL-3.0-or-later",
+    "npm:@img/sharp-win32-ia32@0.35.6": "Apache-2.0 AND LGPL-3.0-or-later",
+    "npm:@img/sharp-win32-x64@0.35.6": "Apache-2.0 AND LGPL-3.0-or-later",
     "npm:@isaacs/nonrecursive-glob-match@1.1.0": "BlueOak-1.0.0",
     "npm:@jridgewell/gen-mapping@0.3.13": "MIT",
     "npm:@jridgewell/remapping@2.3.5": "MIT",
@@ -3346,23 +3169,23 @@
     "npm:@keyv/bigmap@1.3.1": "MIT",
     "npm:@keyv/serialize@1.1.1": "MIT",
     "npm:@napi-rs/wasm-runtime@1.2.2": "MIT",
-    "npm:@oxc-project/types@0.160.0": "MIT",
-    "npm:@rolldown/binding-android-arm-eabi@1.3.4": "MIT",
-    "npm:@rolldown/binding-android-arm64@1.3.4": "MIT",
-    "npm:@rolldown/binding-darwin-arm64@1.3.4": "MIT",
-    "npm:@rolldown/binding-darwin-x64@1.3.4": "MIT",
-    "npm:@rolldown/binding-freebsd-x64@1.3.4": "MIT",
-    "npm:@rolldown/binding-linux-arm-gnueabihf@1.3.4": "MIT",
-    "npm:@rolldown/binding-linux-arm64-gnu@1.3.4": "MIT",
-    "npm:@rolldown/binding-linux-arm64-musl@1.3.4": "MIT",
-    "npm:@rolldown/binding-linux-ppc64-gnu@1.3.4": "MIT",
-    "npm:@rolldown/binding-linux-s390x-gnu@1.3.4": "MIT",
-    "npm:@rolldown/binding-linux-x64-gnu@1.3.4": "MIT",
-    "npm:@rolldown/binding-linux-x64-musl@1.3.4": "MIT",
-    "npm:@rolldown/binding-openharmony-arm64@1.3.4": "MIT",
-    "npm:@rolldown/binding-wasm32-wasi@1.3.4": "MIT",
-    "npm:@rolldown/binding-win32-arm64-msvc@1.3.4": "MIT",
-    "npm:@rolldown/binding-win32-x64-msvc@1.3.4": "MIT",
+    "npm:@oxc-project/types@0.161.0": "MIT",
+    "npm:@rolldown/binding-android-arm-eabi@1.4.0": "MIT",
+    "npm:@rolldown/binding-android-arm64@1.4.0": "MIT",
+    "npm:@rolldown/binding-darwin-arm64@1.4.0": "MIT",
+    "npm:@rolldown/binding-darwin-x64@1.4.0": "MIT",
+    "npm:@rolldown/binding-freebsd-x64@1.4.0": "MIT",
+    "npm:@rolldown/binding-linux-arm-gnueabihf@1.4.0": "MIT",
+    "npm:@rolldown/binding-linux-arm64-gnu@1.4.0": "MIT",
+    "npm:@rolldown/binding-linux-arm64-musl@1.4.0": "MIT",
+    "npm:@rolldown/binding-linux-ppc64-gnu@1.4.0": "MIT",
+    "npm:@rolldown/binding-linux-s390x-gnu@1.4.0": "MIT",
+    "npm:@rolldown/binding-linux-x64-gnu@1.4.0": "MIT",
+    "npm:@rolldown/binding-linux-x64-musl@1.4.0": "MIT",
+    "npm:@rolldown/binding-openharmony-arm64@1.4.0": "MIT",
+    "npm:@rolldown/binding-wasm32-wasi@1.4.0": "MIT",
+    "npm:@rolldown/binding-win32-arm64-msvc@1.4.0": "MIT",
+    "npm:@rolldown/binding-win32-x64-msvc@1.4.0": "MIT",
     "npm:@rolldown/pluginutils@1.1.1": "MIT",
     "npm:@tailwindcss/node@4.3.5": "MIT",
     "npm:@tailwindcss/oxide-android-arm64@4.3.5": "MIT",
@@ -3379,25 +3202,24 @@
     "npm:@tailwindcss/oxide-win32-x64-msvc@4.3.5": "MIT",
     "npm:@tailwindcss/oxide@4.3.5": "MIT",
     "npm:@tailwindcss/vite@4.3.5": "MIT",
-    "npm:@tauri-apps/cli-darwin-arm64@2.12.6": "Apache-2.0 OR MIT",
-    "npm:@tauri-apps/cli-darwin-x64@2.12.6": "Apache-2.0 OR MIT",
-    "npm:@tauri-apps/cli-linux-arm-gnueabihf@2.12.6": "Apache-2.0 OR MIT",
-    "npm:@tauri-apps/cli-linux-arm64-gnu@2.12.6": "Apache-2.0 OR MIT",
-    "npm:@tauri-apps/cli-linux-arm64-musl@2.12.6": "Apache-2.0 OR MIT",
-    "npm:@tauri-apps/cli-linux-riscv64-gnu@2.12.6": "Apache-2.0 OR MIT",
-    "npm:@tauri-apps/cli-linux-x64-gnu@2.12.6": "Apache-2.0 OR MIT",
-    "npm:@tauri-apps/cli-linux-x64-musl@2.12.6": "Apache-2.0 OR MIT",
-    "npm:@tauri-apps/cli-win32-arm64-msvc@2.12.6": "Apache-2.0 OR MIT",
-    "npm:@tauri-apps/cli-win32-ia32-msvc@2.12.6": "Apache-2.0 OR MIT",
-    "npm:@tauri-apps/cli-win32-x64-msvc@2.12.6": "Apache-2.0 OR MIT",
-    "npm:@tauri-apps/cli@2.12.6": "Apache-2.0 OR MIT",
+    "npm:@tauri-apps/cli-darwin-arm64@2.13.1": "Apache-2.0 OR MIT",
+    "npm:@tauri-apps/cli-darwin-x64@2.13.1": "Apache-2.0 OR MIT",
+    "npm:@tauri-apps/cli-linux-arm-gnueabihf@2.13.1": "Apache-2.0 OR MIT",
+    "npm:@tauri-apps/cli-linux-arm64-gnu@2.13.1": "Apache-2.0 OR MIT",
+    "npm:@tauri-apps/cli-linux-arm64-musl@2.13.1": "Apache-2.0 OR MIT",
+    "npm:@tauri-apps/cli-linux-riscv64-gnu@2.13.1": "Apache-2.0 OR MIT",
+    "npm:@tauri-apps/cli-linux-x64-gnu@2.13.1": "Apache-2.0 OR MIT",
+    "npm:@tauri-apps/cli-linux-x64-musl@2.13.1": "Apache-2.0 OR MIT",
+    "npm:@tauri-apps/cli-win32-arm64-msvc@2.13.1": "Apache-2.0 OR MIT",
+    "npm:@tauri-apps/cli-win32-ia32-msvc@2.13.1": "Apache-2.0 OR MIT",
+    "npm:@tauri-apps/cli-win32-x64-msvc@2.13.1": "Apache-2.0 OR MIT",
+    "npm:@tauri-apps/cli@2.13.1": "Apache-2.0 OR MIT",
     "npm:@testing-library/dom@10.4.1": "MIT",
     "npm:@testing-library/react@16.3.3": "MIT",
     "npm:@tybys/wasm-util@0.10.3": "MIT",
     "npm:@types/aria-query@5.0.4": "MIT",
     "npm:@types/chai@5.2.3": "MIT",
     "npm:@types/deep-eql@4.0.2": "MIT",
-    "npm:@types/esrecurse@4.3.1": "MIT",
     "npm:@types/estree@1.0.8": "MIT",
     "npm:@types/json-schema@7.0.15": "MIT",
     "npm:@types/node@24.19.5": "MIT",
@@ -3469,13 +3291,12 @@
     "npm:escalade@3.2.0": "MIT",
     "npm:escape-string-regexp@4.0.0": "MIT",
     "npm:eslint-plugin-react-hooks@7.1.1": "MIT",
-    "npm:eslint-scope@9.1.2": "BSD-2-Clause",
+    "npm:eslint-scope@9.1.3": "BSD-2-Clause",
     "npm:eslint-visitor-keys@3.4.3": "Apache-2.0",
     "npm:eslint-visitor-keys@5.0.1": "Apache-2.0",
-    "npm:eslint@10.16.0": "MIT",
+    "npm:eslint@10.17.0": "MIT",
     "npm:espree@11.2.0": "BSD-2-Clause",
     "npm:esquery@1.7.0": "BSD-3-Clause",
-    "npm:esrecurse@4.3.0": "BSD-2-Clause",
     "npm:estraverse@5.3.0": "BSD-2-Clause",
     "npm:estree-walker@3.0.3": "MIT",
     "npm:esutils@2.0.3": "BSD-2-Clause",
@@ -3562,10 +3383,10 @@
     "npm:path-key@3.1.1": "MIT",
     "npm:picocolors@1.1.1": "ISC",
     "npm:picomatch@4.0.7": "MIT",
-    "npm:playwright-core@1.65.2": "Apache-2.0",
-    "npm:playwright@1.65.2": "Apache-2.0",
+    "npm:playwright-core@1.66.0": "Apache-2.0",
+    "npm:playwright@1.66.0": "Apache-2.0",
     "npm:pngjs@5.0.0": "MIT",
-    "npm:postcss@8.5.34": "MIT",
+    "npm:postcss@8.5.35": "MIT",
     "npm:prelude-ls@1.2.1": "MIT",
     "npm:prettier@3.10.2": "MIT",
     "npm:pretty-format@27.5.1": "MIT",
@@ -3575,12 +3396,12 @@
     "npm:react-is@17.0.2": "MIT",
     "npm:require-directory@2.1.1": "MIT",
     "npm:require-main-filename@2.0.0": "ISC",
-    "npm:rolldown@1.3.4": "MIT",
+    "npm:rolldown@1.4.0": "MIT",
     "npm:saxes@6.0.0": "ISC",
     "npm:semver@6.3.2": "ISC",
     "npm:semver@7.8.6": "ISC",
     "npm:set-blocking@2.0.0": "ISC",
-    "npm:sharp@0.35.5": "Apache-2.0",
+    "npm:sharp@0.35.6": "Apache-2.0",
     "npm:shebang-command@2.0.0": "MIT",
     "npm:shebang-regex@3.0.0": "MIT",
     "npm:simple-git-hooks@2.14.0": "MIT",
@@ -3606,7 +3427,7 @@
     "npm:undici@8.14.1": "MIT",
     "npm:update-browserslist-db@1.4.0": "MIT",
     "npm:uri-js@4.4.1": "BSD-2-Clause",
-    "npm:vite@8.4.1": "MIT",
+    "npm:vite@8.4.2": "MIT",
     "npm:vitest@5.1.2": "MIT",
     "npm:w3c-xmlserializer@6.0.0": "MIT",
     "npm:webidl-conversions@8.0.1": "BSD-2-Clause",
@@ -3633,33 +3454,34 @@
     "rust:autocfg@1.5.1": "Apache-2.0 OR MIT",
     "rust:cargo_toml@1.0.1": "Apache-2.0 OR MIT",
     "rust:cast@0.3.0": "MIT OR Apache-2.0",
-    "rust:cc@1.13.0": "MIT OR Apache-2.0",
+    "rust:cc@1.14.0": "MIT OR Apache-2.0",
     "rust:cfg_aliases@0.2.2": "MIT",
-    "rust:cfg-expr@0.15.8": "MIT OR Apache-2.0",
+    "rust:cfg-expr@0.20.11": "MIT OR Apache-2.0",
     "rust:clap_builder@4.6.6": "MIT OR Apache-2.0",
     "rust:clap_lex@1.1.0": "MIT OR Apache-2.0",
     "rust:clap@4.6.6": "MIT OR Apache-2.0",
     "rust:criterion-plot@0.8.2": "Apache-2.0 OR MIT",
     "rust:criterion@0.8.2": "Apache-2.0 OR MIT",
     "rust:embed-resource@3.0.11": "MIT",
-    "rust:find-msvc-tools@0.1.17": "MIT OR Apache-2.0",
+    "rust:find-msvc-tools@0.1.18": "MIT OR Apache-2.0",
     "rust:hmac-sha256@1.1.14": "ISC",
     "rust:itertools@0.13.0": "MIT OR Apache-2.0",
     "rust:lzma-rust2@0.15.8": "Apache-2.0",
     "rust:oorandom@11.1.5": "MIT",
     "rust:page_size@0.6.0": "MIT/Apache-2.0",
-    "rust:phf_codegen@0.13.1": "MIT",
+    "rust:phf_codegen@0.14.0": "MIT",
     "rust:pkg-config@0.3.34": "MIT OR Apache-2.0",
     "rust:rustc_version@0.4.1": "MIT OR Apache-2.0",
     "rust:shlex@2.0.1": "MIT OR Apache-2.0",
-    "rust:string_cache_codegen@0.6.1": "MIT OR Apache-2.0",
-    "rust:system-deps@6.2.2": "MIT OR Apache-2.0",
-    "rust:target-lexicon@0.12.16": "Apache-2.0 WITH LLVM-exception",
-    "rust:tauri-build@2.7.2": "Apache-2.0 OR MIT",
-    "rust:tauri-plugin@2.7.1": "Apache-2.0 OR MIT",
-    "rust:tauri-winres@0.3.6": "MIT",
+    "rust:static_vcruntime@3.0.0": "MIT OR Apache-2.0 OR Zlib",
+    "rust:string_cache_codegen@0.11.2": "MIT OR Apache-2.0",
+    "rust:system-deps@7.0.8": "MIT OR Apache-2.0",
+    "rust:system-deps@9.0.1": "MIT OR Apache-2.0",
+    "rust:target-lexicon@0.13.5": "Apache-2.0 WITH LLVM-exception",
+    "rust:tauri-build@2.8.1": "Apache-2.0 OR MIT",
+    "rust:tauri-plugin@2.8.1": "Apache-2.0 OR MIT",
+    "rust:tauri-winres@0.3.7": "MIT",
     "rust:tinytemplate@1.2.1": "Apache-2.0 OR MIT",
-    "rust:toml@0.8.2": "MIT OR Apache-2.0",
     "rust:vcpkg@0.2.15": "MIT/Apache-2.0",
     "rust:version_check@0.9.5": "MIT/Apache-2.0",
     "rust:version-compare@0.2.1": "MIT",
