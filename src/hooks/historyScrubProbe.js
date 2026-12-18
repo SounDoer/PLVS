@@ -2,7 +2,7 @@
 // handlers without capturing the user's pointer or reaching into React state.
 import { historyProbe } from "../ipc/commands.js";
 
-export function scheduleHistoryScrub(id, onHold) {
+export function scheduleHistoryScrub(id, onHold, onBaseline) {
   let cancelled = false;
   let frame = 0;
   let baseline = false;
@@ -35,6 +35,7 @@ export function scheduleHistoryScrub(id, onHold) {
       for (const mode of ["baseline", "file", "file", "baseline"]) {
         if (cancelled) return;
         baseline = mode === "baseline";
+        onBaseline(baseline);
         const intervals = [];
         const counts = { empty: 0, previous: 0, ready: 0 };
         await historyProbe(id, { report: "scrub start " + mode });
@@ -83,9 +84,11 @@ export function scheduleHistoryScrub(id, onHold) {
         await new Promise((done) => setTimeout(done, 300));
       }
       baseline = false;
+      onBaseline(false);
       await historyProbe(id, { report: "scrub complete" });
     } catch (error) {
       baseline = false;
+      onBaseline(false);
       void historyProbe(id, { report: "scrub failed " + String(error) }).catch(() => {});
     }
   }, 2300);

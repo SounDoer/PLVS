@@ -154,6 +154,7 @@ pub(crate) async fn history_probe(
   time: Option<u64>,
   through: Option<f64>,
   report: Option<String>,
+  page: Option<bool>,
 ) -> Result<serde_json::Value, String> {
   use tauri::Manager;
   let probe = app.try_state::<Probe>().ok_or("probe disabled")?;
@@ -181,6 +182,24 @@ pub(crate) async fn history_probe(
   let stamp = time.ok_or("missing time")?;
   tauri::async_runtime::spawn_blocking(move ||{
     let started=Instant::now();
+    if page == Some(true) {
+      let mut pages = vec![];
+      for (key, series) in &cut.keys {
+        let times = &series.times;
+        let center = times.partition_point(|t| *t < stamp);
+        let end = (center + 64).max(128).min(times.len());
+        let start = end.saturating_sub(128);
+        let rows = series.range(&cut.file, start, end).map_err(|e| e.to_string())?;
+        let before = series.peak_through(&cut.file, start).map_err(|e| e.to_string())?;
+        pages.push(serde_json::json!({
+          "key": key, "bands": series.bands(), "rows": rows, "before": before,
+          "times": times.range(start..end).copied().collect::<Vec<_>>(),
+          "previous": start.checked_sub(1).map(|i| times[i]), "next": times.get(end),
+          "sealed": (start..end).take_while(|&i| series.sealed_at(i)).count()
+        }));
+      }
+      return Ok(serde_json::json!({"pages":pages,"sequence":cut.sequence,"readUs":started.elapsed().as_micros()}));
+    }
     let mut samples=vec![];
     for (key,series) in &cut.keys {
       let stop=series.times.partition_point(|t|*t<=stamp);

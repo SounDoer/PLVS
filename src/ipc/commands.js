@@ -516,6 +516,9 @@ export function readFeedbackDiagnostics(frontend = null) {
 }
 
 // Opt-in dual-read validation in an isolated dev build.
-export function historyProbe(token, { time = null, through = null, report = null } = {}) {
-  return invoke("history_probe", { token, time, through, report });
+export function historyProbe(
+  token,
+  { time = null, through = null, page = false, report = null } = {}
+) {
+  return invoke("history_probe", { token, time, through, page, report });
 }
