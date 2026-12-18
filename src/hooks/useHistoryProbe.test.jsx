@@ -79,7 +79,7 @@ it("skips superseded pages and does not publish a late reply after a reversal", 
   move(22);
   await deliver(1);
   expect(requests.map((r) => r.time)).toEqual([5, 11, 22]);
-  expect(result.current.missing).toBe(true);
+  expect(result.current.readState).toBe("pending");
   move(6);
   await deliver(2);
   expect(result.current.data.dbList[0]).toBe(-94);
@@ -110,7 +110,7 @@ it("reads the latest position when a superseded read failed, without retrying th
   move(85);
   await act(async () => requests[2].reject(new Error("failed")));
   expect(requests).toHaveLength(3);
-  expect(result.current.missing).toBe(true);
+  expect(result.current.readState).toBe("failed");
 });
 
 it("passes the frozen shared timeline including pan and zoom to the binary reader", async () => {
@@ -145,4 +145,65 @@ it("passes the frozen shared timeline including pan and zoom to the binary reade
     [60000, 119900],
     [30000, 59900],
   ]);
+});
+
+it("only declares a gap after the requested page has arrived", async () => {
+  const { result, requests, move, deliver } = fixture();
+  expect(result.current).toMatchObject({ missing: false, readState: "pending", data: null });
+  await act(async () =>
+    requests[0].resolve({ pages: [{ key: "L", times: [], before: [], rows: [], next: 10 }] })
+  );
+  expect(result.current).toEqual({ missing: true, data: null, maxHold: null });
+  move(13);
+  await act(async () => requests[1].reject(new Error("unavailable")));
+  expect(result.current.readState).toBe("failed");
+  move(22);
+  expect(result.current.readState).toBe("pending");
+  await deliver(2);
+  expect(result.current.data.dbList[0]).toBe(-78);
+});
+
+it("loads an exposed range on overlapping pan without blanking a valid selection", async () => {
+  const source = {
+    loudness: { length: 1200, timestampAt: (i) => 100 * i },
+    spectrumByKey: { L: { bands: [1000], length: 0 } },
+  };
+  const requests = [];
+  vi.mocked(historyProbe).mockImplementation((_, args) =>
+    args?.time == null
+      ? Promise.resolve()
+      : new Promise((resolve) => requests.push({ args, resolve }))
+  );
+  const { result, rerender } = renderHook(
+    ({ offsetSec, time }) => {
+      const select = useHistoryProbe(
+        source,
+        time,
+        time,
+        vi.fn(),
+        { windowSec: 30, offsetSec },
+        0.1
+      );
+      return select("L", {});
+    },
+    { initialProps: { offsetSec: 0, time: 100000 } }
+  );
+  const deliver = async (i, previous, next) =>
+    act(async () =>
+      requests[i].resolve({
+        pages: [
+          { key: "L", bands: 1, times: [100000], rows: [[-100]], before: [], previous, next },
+        ],
+      })
+    );
+  await deliver(0, 89900, null);
+  rerender({ offsetSec: 5, time: 100000 });
+  expect(requests[1].args.viewport).toEqual([85000, 114900]);
+  expect(result.current.data.dbList[0]).toBe(-1);
+  rerender({ offsetSec: 10, time: 100000 });
+  await deliver(1, 84900, 115000);
+  expect(requests[2].args.viewport).toEqual([80000, 109900]);
+  await deliver(2, 79900, 110000);
+  expect(requests).toHaveLength(3);
+  expect(result.current.data.dbList[0]).toBe(-1);
 });

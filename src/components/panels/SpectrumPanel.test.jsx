@@ -369,6 +369,18 @@ describe("SpectrumPanel", () => {
     expect(screen.queryByText("S")).toBeNull();
   });
 
+  it.each([
+    ["pending", "Loading history…"],
+    ["failed", "Could not read history"],
+  ])("distinguishes a %s history read from a gap", (readState, label) => {
+    renderPanel({
+      selectedOffset: 2,
+      resolveSpectrumSnapshotForKey: () => ({ missing: false, readState, data: null }),
+    });
+    expect(screen.getByText(label)).toBeTruthy();
+    expect(screen.queryByText("No data for this view at selected time")).toBeNull();
+  });
+
   it("shows the no-data empty state when its request has no history at the selected time", () => {
     renderPanel({
       selectedOffset: 2,

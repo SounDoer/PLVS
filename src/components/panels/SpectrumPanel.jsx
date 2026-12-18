@@ -873,7 +873,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     (displayPanelSpectrumPathB ? { d: buildSpectrumAreaPath(displayPanelSpectrumPathB) } : null);
   const canCaptureCurrentSnapshot = historyChartInteractive && totalSamples > 0;
 
-  if (snapshotMissing) {
+  if (snapshotMissing || snapResolved?.readState) {
     return (
       <div
         onDoubleClick={() => {
@@ -884,7 +884,15 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
           "flex min-h-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]"
         )}
       >
-        <SnapshotEmptyState message={SNAPSHOT_NO_DATA_MESSAGE} />
+        <SnapshotEmptyState
+          message={
+            snapResolved?.readState === "pending"
+              ? "Loading history…"
+              : snapResolved?.readState === "failed"
+                ? "Could not read history"
+                : SNAPSHOT_NO_DATA_MESSAGE
+          }
+        />
       </div>
     );
   }

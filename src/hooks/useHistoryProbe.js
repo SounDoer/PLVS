@@ -87,11 +87,12 @@ function compareReply(id, source, time, through, result, elapsed) {
 
 // A frozen view owns one read at a time. A new position replaces demand,
 // not the in-flight read. Returning to the loaded page clears demand.
-function createReader(id, source, setPage, setSingle) {
+function createReader(id, source, setPage, setSingle, setFailed) {
   let wanted = null;
   let reading = false;
   return async (position) => {
     wanted = position;
+    setFailed(false);
     if (reading) return;
     reading = true;
     try {
@@ -102,10 +103,12 @@ function createReader(id, source, setPage, setSingle) {
           if (wanted !== target) return null;
           throw error;
         });
-        if (!result) continue;
+        if (!result && wanted !== target) continue;
+        if (!result) throw new Error("Missing history response");
         if (!wanted) break;
         const elapsed = performance.now() - start;
         if (windowed) {
+          if (target.viewport !== wanted.viewport) continue;
           const pages = prepareHistoryPage(result.pages);
           if (result.wireBytes) {
             void historyProbe(id, {
@@ -129,7 +132,7 @@ function createReader(id, source, setPage, setSingle) {
             if (wanted === target) throw new Error("History page missed its target");
             continue;
           }
-          setPage({ source, id, pages, sequence: result.sequence });
+          setPage({ source, id, pages, sequence: result.sequence, viewport: target.viewport });
         } else {
           if (wanted !== target) continue;
           setSingle(compareReply(id, source, target.time, target.through, result, elapsed));
@@ -137,7 +140,10 @@ function createReader(id, source, setPage, setSingle) {
         break;
       }
     } catch {
-      if (wanted) void historyProbe(id, { report: "error" }).catch(() => {});
+      if (wanted) {
+        setFailed(true);
+        void historyProbe(id, { report: "error" }).catch(() => {});
+      }
     } finally {
       reading = false;
     }
@@ -147,12 +153,13 @@ function createReader(id, source, setPage, setSingle) {
 // In the native-only control the JS rows are an independent comparison
 // oracle. Only the band grid is shared with the displayed result.
 export function useHistoryProbe(source, time, through, resolve, axis = null, sampleSec = 0) {
+  const { windowSec, offsetSec } = axis ?? {};
   const viewport = useMemo(() => {
-    if (!windowed || !source || !axis || !sampleSec) return null;
+    if (!windowed || !source || windowSec == null || !sampleSec) return null;
     const { visibleSamples, effectiveOffsetSamples } = getHistoryViewport(
       source.loudness.length,
-      axis.windowSec,
-      axis.offsetSec,
+      windowSec,
+      offsetSec,
       sampleSec
     );
     const range = spectrogramTimeWindow(
@@ -162,7 +169,8 @@ export function useHistoryProbe(source, time, through, resolve, axis = null, sam
       sampleSec * 1000
     );
     return range ? [range.oldestMs, range.newestMs] : null;
-  }, [source, axis, sampleSec]);
+  }, [source, windowSec, offsetSec, sampleSec]);
+  const [failed, setFailed] = useState(false);
   const [hold, setHold] = useState(false);
   const request = useRef(null);
   const scrub = useRef(null);
@@ -186,10 +194,22 @@ export function useHistoryProbe(source, time, through, resolve, axis = null, sam
     );
   }, [single, page, source, time, through, baseline]);
   const hit = windowed && !!reply;
+  // After an overlapping pan or zoom the cursor can still be on the old
+  // page. Keep its valid reading while fetching the newly exposed range.
+  const refresh =
+    hit &&
+    viewport &&
+    page.viewport !== viewport &&
+    time >= viewport[0] &&
+    time <= viewport[1] &&
+    page.pages.some(
+      ({ previous, next }) =>
+        (previous != null && previous >= viewport[0]) || (next != null && next <= viewport[1])
+    );
   useLayoutEffect(() => {
     if (!source) return;
     const id = ++nextToken;
-    request.current = createReader(id, source, setPage, setSingle);
+    request.current = createReader(id, source, setPage, setSingle, setFailed);
     if (
       import.meta.env.VITE_PLVS_HISTORY_SCRUB === "1" &&
       (id === 1 || (id === 2 && import.meta.env.VITE_PLVS_HISTORY_EDGE === "1"))
@@ -208,9 +228,10 @@ export function useHistoryProbe(source, time, through, resolve, axis = null, sam
     };
   }, [source]);
   useLayoutEffect(() => {
-    const wanted = !hit && !baseline && source && Number.isSafeInteger(time) && time >= 0;
+    const wanted =
+      (!hit || refresh) && !baseline && source && Number.isSafeInteger(time) && time >= 0;
     request.current?.(wanted ? { time, through, viewport } : null);
-  }, [source, time, through, hit, baseline, viewport]);
+  }, [source, time, through, hit, refresh, baseline, viewport]);
   useLayoutEffect(() => {
     if (!reply) return;
     void historyProbe(reply.id, { report: reply.details + " " + reply.used.size }).catch(() => {});
@@ -229,7 +250,16 @@ export function useHistoryProbe(source, time, through, resolve, axis = null, sam
       if (baseline) return resolve(key, options);
       if (nativeOnly && source && !options?.decay && !scrub.current?.baseline()) {
         const native = (ready || keep) && reply?.samples.get(key);
-        if (!native) return { missing: true, data: null, maxHold: null };
+        if (!native) {
+          if (windowed && !ready && Number.isSafeInteger(time) && time >= 0)
+            return {
+              readState: failed ? "failed" : "pending",
+              missing: false,
+              data: null,
+              maxHold: null,
+            };
+          return { missing: true, data: null, maxHold: null };
+        }
         reply.used.add(key);
         return {
           missing: false,
@@ -256,6 +286,6 @@ export function useHistoryProbe(source, time, through, resolve, axis = null, sam
           options?.withMaxHold && !options?.decay && native.peak ? native.peak : current.maxHold,
       };
     },
-    [source, time, through, resolve, reply, ready, keep, baseline]
+    [source, time, through, resolve, reply, ready, keep, baseline, failed]
   );
 }
