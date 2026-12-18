@@ -170,6 +170,7 @@ export function DeviceLinkBridge() {
   const {
     displayAudio,
     snapshotPlaybackMax,
+    selectedSnapshotTimeMs,
     histSourceList,
     channelCount: topologyChannelCount,
     targetTimestampMs,
@@ -183,7 +184,7 @@ export function DeviceLinkBridge() {
   } = useDisplaySnapshot();
   const { display, routing } = useMeterRuntimeAssembly();
   const { running, sourceMode, liveLifecycle, preparingFileId } = useMeterRuntime();
-  const { selectedOffset, selectedSnapshotTimeMs } = useMeterDisplayState();
+  const { selectedOffset } = useMeterDisplayState();
   const {
     onSourceTransportAction,
     clearAll,

@@ -176,20 +176,17 @@ describe("useMeterDisplay", () => {
       nowMs = 25 * 60_000;
 
       act(() => result.current.setSelectedOffset(0));
-      expect(result.current.selectedSnapshotTimeMs).toBe(25 * 60_000);
+      expect(result.current.snapshotBaseElapsedMs).toBe(25 * 60_000);
 
       nowMs = 26 * 60_000;
-      act(() => result.current.selectSnapshot(0, { timestampMs: 1020, edgeMs: 1060 }));
-      expect(result.current.selectedSnapshotTimeMs).toBe(25 * 60_000 - 40);
-      act(() => result.current.selectSnapshot(0, { timestampMs: 1050, edgeMs: 1060 }));
-      expect(result.current.selectedSnapshotTimeMs).toBe(25 * 60_000 - 10);
       act(() => result.current.setSelectedOffset(60));
-      expect(result.current.selectedSnapshotTimeMs).toBe(24 * 60_000);
+      expect(result.current.snapshotBaseElapsedMs).toBe(25 * 60_000);
 
       act(() => result.current.setSelectedOffset(-1));
+      expect(result.current.snapshotBaseElapsedMs).toBeNull();
       nowMs = 30 * 60_000;
       act(() => result.current.setSelectedOffset(0));
-      expect(result.current.selectedSnapshotTimeMs).toBe(30 * 60_000);
+      expect(result.current.snapshotBaseElapsedMs).toBe(30 * 60_000);
     } finally {
       nowSpy.mockRestore();
       rafSpy.mockRestore();

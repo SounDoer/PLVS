@@ -13,7 +13,7 @@ import {
   resolveKeyedVisualIndex,
 } from "../lib/snapshotResolve.js";
 import { frozenPlaybackMax } from "../lib/levelMeterPlaybackMax.js";
-import { historyTimestampAt } from "../lib/historyTimestamps.js";
+import { historyTimestampAt, latestHistoryTimestampMs } from "../lib/historyTimestamps.js";
 import { rowAt } from "../lib/historyRow.js";
 
 const VECTORSCOPE_SIGNAL_FLOOR = 10 ** (-90 / 20);
@@ -96,6 +96,7 @@ export function useSnapshot({
   audio,
   isFile = false,
   requestedTimestampMs = null,
+  snapshotBaseElapsedMs = null,
 }) {
   const isSnapshotSelected = selectedOffset >= 0;
   // Freeze the live rings once on entering snapshot mode; scrubbing within resolves against
@@ -159,6 +160,21 @@ export function useSnapshot({
       requestedTimestampMs,
     ]
   );
+
+  // The session clock and capture timestamps have different origins. Measure every
+  // Live target from the same frozen edge, including waveform samples past the last row.
+  let selectedSnapshotTimeMs = null;
+  if (snapSource && Number.isFinite(snapshotBaseElapsedMs)) {
+    let ageMs = selectedOffset * 1000;
+    if (!isFile && Number.isFinite(resolved.targetTimestampMs)) {
+      const edgeMs = Math.max(
+        latestHistoryTimestampMs(histSourceList) ?? -Infinity,
+        waveformBlocks?.length ? waveformBlocks.latestMs : -Infinity
+      );
+      if (Number.isFinite(edgeMs)) ageMs = Math.max(0, edgeMs - resolved.targetTimestampMs);
+    }
+    selectedSnapshotTimeMs = Math.max(0, snapshotBaseElapsedMs - ageMs);
+  }
 
   // Sample the nearest meter observation independently of loudness. A cumulative
   // readout has a separate cutoff and must never include a later observation.
@@ -490,6 +506,7 @@ export function useSnapshot({
     hasHistoryData: resolved.hasHistoryData,
     correlation: resolved.correlation,
     channelMetadata: resolved.channelMetadata,
+    selectedSnapshotTimeMs,
     targetTimestampMs: resolved.targetTimestampMs,
     scalarTimestampMs: resolved.scalarTimestampMs,
     visualTimestampMs,

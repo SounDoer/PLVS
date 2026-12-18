@@ -147,8 +147,10 @@ In Live, this includes brief peaks between loudness updates. In File, seeking ba
 reconstructs Playback Max from the measurements up to the selected time.
 
 Dragging uses the same frozen history while Live capture continues. Click **Live** to see the
-latest measurements again. File analysis uses its recorded media checkpoints, including the final
-partial visual block.
+latest measurements again. The Live Snapshot clock shows the same elapsed time for a given
+point whether you select it on a chart or through Agent Control. An offset of zero selects the
+latest loudness measurement. You can select newer waveform samples directly on the waveform.
+File analysis uses its recorded media checkpoints, including the final partial visual block.
 
 The default **Live / Snapshot** shortcut (`CmdOrCtrl+2`) freezes the latest retained Live
 moment when history exists, or returns an active Snapshot to the Live edge. It does not start or

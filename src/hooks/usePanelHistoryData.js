@@ -203,18 +203,14 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
       : null;
   const startMs = waveformStartMs ?? masterWindow?.oldestMs;
   const endMs = waveformEndMs ?? masterWindow?.newestMs;
-  const edgeMs = Math.max(
-    latestScalarMs ?? -Infinity,
-    historyData?.waveformBlocks?.length ? historyData.waveformBlocks.latestMs : -Infinity
-  );
   const selectCaptureSnapshot = (fraction) => {
     const firstMs = waveformTime
       ? waveformBlocks.firstMs
       : historyTimestampAt(historyData.histSourceList, 0);
     const timestampMs = Math.max(firstMs, chartTimestampMs(startMs, endMs, fraction));
-    const offset = Math.max(0, ((latestScalarMs ?? edgeMs) - timestampMs) / 1000);
+    const offset = Math.max(0, ((latestScalarMs ?? waveformBlocks.latestMs) - timestampMs) / 1000);
     if (fileHistory) historyData.selectSnapshot(offset);
-    else historyData.selectSnapshot(offset, { timestampMs, edgeMs });
+    else historyData.selectSnapshot(offset, { timestampMs });
   };
   const targetMs = historyData?.selectedMediaTimestampMs;
   const { showSelLine, selectionEdge, selectionFraction } = historySelection({

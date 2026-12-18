@@ -68,7 +68,7 @@ export function useMeterDisplay() {
   const [audio, setAudioState] = useState({ ...INITIAL_METER_AUDIO });
   const [selectedOffset, setSelectedOffsetState] = useState(-1);
   const [requestedTimestampMs, setRequestedTimestampMs] = useState(null);
-  const [selectedSnapshotTimeMs, setSelectedSnapshotTimeMs] = useState(null);
+  const [snapshotBaseElapsedMs, setSnapshotBaseElapsedMs] = useState(null);
   const [notice, setNotice] = useState(null);
   const [mixCaptureStatus, setMixCaptureStatus] = useState(null);
   const mixEpisodeRef = useRef(0);
@@ -76,7 +76,6 @@ export function useMeterDisplay() {
   const [showClock, setShowClock] = useState(false);
   const selectedOffsetRef = useRef(-1);
   const latestAudioRef = useRef(audio);
-  const snapshotBaseElapsedMsRef = useRef(null);
   const frameRef = useRef(0);
   const guardTimerRef = useRef(null);
   const clock = useSessionTimer();
@@ -94,19 +93,11 @@ export function useMeterDisplay() {
       const value = typeof nextOffset === "function" ? nextOffset(previous) : nextOffset;
       selectedOffsetRef.current = value;
       setRequestedTimestampMs(value >= 0 ? (cursor?.timestampMs ?? null) : null);
-      if (value >= 0) {
-        if (!Number.isFinite(snapshotBaseElapsedMsRef.current)) {
-          // Derived from the start time, not the rAF-published value, which stops while the
-          // window is hidden (for example during an Agent Control Snapshot selection).
-          snapshotBaseElapsedMsRef.current = getElapsedMs();
-        }
-        // The capture timeline and the UI clock have different origins. Measure the
-        // cursor's age from the frozen edge, even beyond the final scalar row.
-        const ageMs = cursor ? cursor.edgeMs - cursor.timestampMs : value * 1000;
-        setSelectedSnapshotTimeMs(Math.max(0, snapshotBaseElapsedMsRef.current - ageMs));
-      } else {
-        snapshotBaseElapsedMsRef.current = null;
-        setSelectedSnapshotTimeMs(null);
+      if (value >= 0 && previous < 0) {
+        // Read the session clock even when a hidden window has paused animation frames.
+        setSnapshotBaseElapsedMs(getElapsedMs());
+      } else if (value < 0) {
+        setSnapshotBaseElapsedMs(null);
       }
       setSelectedOffsetState(value);
       if (previous >= 0 && value < 0) {
@@ -238,7 +229,7 @@ export function useMeterDisplay() {
     selectSnapshot,
     clearSnapshot,
     requestedTimestampMs,
-    selectedSnapshotTimeMs,
+    snapshotBaseElapsedMs,
     selectedOffsetRef,
     frameRef,
     notice,

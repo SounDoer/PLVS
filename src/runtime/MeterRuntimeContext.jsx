@@ -30,7 +30,7 @@ const MeterRuntimeAssemblyContext = createContext(null);
  *   selectSnapshot: ReturnType<typeof useMeterDisplay>["selectSnapshot"],
  *   clearSnapshot: ReturnType<typeof useMeterDisplay>["clearSnapshot"],
  *   requestedTimestampMs: number | null,
- *   selectedSnapshotTimeMs: number | null,
+ *   snapshotBaseElapsedMs: number | null,
  *   showClock: boolean,
  * }} MeterDisplayState
  */
@@ -785,7 +785,7 @@ export function MeterRuntimeProvider({ children }) {
       selectSnapshot: display.selectSnapshot,
       clearSnapshot: display.clearSnapshot,
       requestedTimestampMs: display.requestedTimestampMs,
-      selectedSnapshotTimeMs: display.selectedSnapshotTimeMs,
+      snapshotBaseElapsedMs: display.snapshotBaseElapsedMs,
       showClock: display.showClock,
     }),
     [
@@ -798,7 +798,7 @@ export function MeterRuntimeProvider({ children }) {
       display.selectSnapshot,
       display.clearSnapshot,
       display.requestedTimestampMs,
-      display.selectedSnapshotTimeMs,
+      display.snapshotBaseElapsedMs,
       display.showClock,
     ]
   );

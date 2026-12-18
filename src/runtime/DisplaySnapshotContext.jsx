@@ -60,7 +60,7 @@ export function DisplaySnapshotProvider({ children }) {
     preparingFileId,
     fileTaskBusy,
   } = useMeterRuntime();
-  const { selectedOffset, selectedSnapshotTimeMs, requestedTimestampMs } = useMeterDisplayState();
+  const { selectedOffset, snapshotBaseElapsedMs, requestedTimestampMs } = useMeterDisplayState();
   const { fileSession, fileImport, fileQueue } = useSourceActions();
   const { audio } = display;
   const { getElapsedMs, getElapsedSecond, subscribe } = display.clock;
@@ -72,6 +72,7 @@ export function DisplaySnapshotProvider({ children }) {
   const snapshot = useSnapshot({
     selectedOffset,
     requestedTimestampMs,
+    snapshotBaseElapsedMs,
     sampleSec: HIST_SAMPLE_SEC,
     isFile: sourceMode === "file",
     intake: routing.intakeRef.current,
@@ -80,7 +81,7 @@ export function DisplaySnapshotProvider({ children }) {
         ? activeFileSession.successfulResult.audio
         : audio,
   });
-  const { displayAudio, histSourceList, targetTimestampMs } = snapshot;
+  const { displayAudio, histSourceList, targetTimestampMs, selectedSnapshotTimeMs } = snapshot;
   const displayChannelCount = Array.isArray(displayAudio.peakDb) ? displayAudio.peakDb.length : 0;
   const liveChannelCount = Array.isArray(audio.peakDb) ? audio.peakDb.length : 0;
   const channelCount = displayChannelCount > 0 ? displayChannelCount : liveChannelCount;

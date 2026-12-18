@@ -101,6 +101,50 @@ describe("DisplaySnapshotProvider", () => {
     expect(seen.summary.sourceTransportState).toBe(first.sourceTransportState);
   });
 
+  it("uses one frozen clock across chart, offset and latest-row selections", () => {
+    vi.useFakeTimers();
+    try {
+      const seen = mount();
+      const { display, routing } = seen.assembly;
+      const intake = routing.intakeRef.current;
+      for (let ms = 130805; ms <= 131405; ms += 100) intake.pushHistRow({ timestampMs: ms }, 10);
+      intake.pushWaveformBlocks(
+        { startMs: 131416, blockMs: 5, channels: 1, pairs: [-0.5, 0.5] },
+        8
+      );
+      act(() => display.clock.startTimer());
+      act(() => vi.advanceTimersByTime(131510));
+      const offset = 0.5016777266402787;
+      const timestampMs = 131405 - offset * 1000;
+      act(() => display.selectSnapshot(offset, { timestampMs }));
+      const point = {
+        targetTimestampMs: timestampMs,
+        scalarTimestampMs: 130905,
+        selectedSnapshotTimeMs: 131510 - (131421 - timestampMs),
+      };
+      expect(seen.snapshot).toMatchObject(point);
+      expect(seen.summary.sourceTransportState.statusLabel).toBe("00:02:10");
+      intake.pushHistRow({ timestampMs: 132405 }, 10);
+      act(() => vi.advanceTimersByTime(1000));
+      act(() => display.selectSnapshot(offset));
+      expect(seen.snapshot).toMatchObject(point);
+      expect(seen.summary.sourceTransportState.statusLabel).toBe("00:02:10");
+
+      act(() => display.setSelectedOffset(0));
+      expect(seen.snapshot.selectedSnapshotTimeMs).toBe(131494);
+      act(() => display.selectSnapshot(0, { timestampMs: 131415 }));
+      expect(seen.snapshot.selectedSnapshotTimeMs).toBe(131504);
+      act(() => display.selectSnapshot(0));
+      expect(seen.snapshot.selectedSnapshotTimeMs).toBe(131494);
+      act(() => display.clearSnapshot());
+      expect(seen.snapshot.selectedSnapshotTimeMs).toBeNull();
+      act(() => display.selectSnapshot(0));
+      expect(seen.snapshot.selectedSnapshotTimeMs).toBe(132510);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("describes the transport pill: ready, then running", () => {
     const seen = mount();
 
