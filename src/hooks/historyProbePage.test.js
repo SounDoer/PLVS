@@ -26,3 +26,21 @@ it("keeps peak context and selects the row and hold boundary independently", () 
   expect(select(30, 40)).toBeNull();
   expect(select(40, 39)).toBeNull();
 });
+
+it("keeps binary rows as views and never mutates packed input while folding peaks", () => {
+  const buffer = new Int16Array([-10, -60, -20, -40]);
+  const pages = prepareHistoryPage([
+    {
+      key: "M",
+      bands: 1,
+      times: [1, 2],
+      before: buffer.subarray(0, 0),
+      rows: [buffer.subarray(0, 2), buffer.subarray(2)],
+      sealed: 2,
+    },
+  ]);
+  const [sample] = selectHistoryPage(pages, 2, 2);
+  expect(sample.values.buffer).toBe(buffer.buffer);
+  expect([...sample.peak]).toEqual([-10, -40]);
+  expect([...buffer]).toEqual([-10, -60, -20, -40]);
+});

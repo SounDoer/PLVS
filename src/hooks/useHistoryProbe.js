@@ -1,3 +1,5 @@
+import { getHistoryViewport } from "../math/historyMath.js";
+import { spectrogramTimeWindow } from "../math/spectrogramTimeline.js";
 import { scheduleHistoryScrub } from "./historyScrubProbe.js";
 import { useCallback, useMemo, useLayoutEffect, useRef, useState } from "react";
 import { historyProbe } from "../ipc/commands.js";
@@ -105,6 +107,18 @@ function createReader(id, source, setPage, setSingle) {
         const elapsed = performance.now() - start;
         if (windowed) {
           const pages = prepareHistoryPage(result.pages);
+          if (result.wireBytes) {
+            void historyProbe(id, {
+              report: [
+                "scrub wire",
+                id,
+                target.time,
+                result.wireBytes,
+                ...(result.viewport ?? []),
+                (performance.now() - start).toFixed(2),
+              ].join(" "),
+            }).catch(() => {});
+          }
           const count = pages.reduce((sum, p) => sum + p.times.length, 0);
           void historyProbe(id, {
             report: ["scrub page", id, target.time, count, result.readUs, elapsed.toFixed(2)].join(
@@ -132,7 +146,23 @@ function createReader(id, source, setPage, setSingle) {
 
 // In the native-only control the JS rows are an independent comparison
 // oracle. Only the band grid is shared with the displayed result.
-export function useHistoryProbe(source, time, through, resolve) {
+export function useHistoryProbe(source, time, through, resolve, axis = null, sampleSec = 0) {
+  const viewport = useMemo(() => {
+    if (!windowed || !source || !axis || !sampleSec) return null;
+    const { visibleSamples, effectiveOffsetSamples } = getHistoryViewport(
+      source.loudness.length,
+      axis.windowSec,
+      axis.offsetSec,
+      sampleSec
+    );
+    const range = spectrogramTimeWindow(
+      source.loudness,
+      effectiveOffsetSamples,
+      visibleSamples,
+      sampleSec * 1000
+    );
+    return range ? [range.oldestMs, range.newestMs] : null;
+  }, [source, axis, sampleSec]);
   const [hold, setHold] = useState(false);
   const request = useRef(null);
   const scrub = useRef(null);
@@ -179,8 +209,8 @@ export function useHistoryProbe(source, time, through, resolve) {
   }, [source]);
   useLayoutEffect(() => {
     const wanted = !hit && !baseline && source && Number.isSafeInteger(time) && time >= 0;
-    request.current?.(wanted ? { time, through } : null);
-  }, [source, time, through, hit, baseline]);
+    request.current?.(wanted ? { time, through, viewport } : null);
+  }, [source, time, through, hit, baseline, viewport]);
   useLayoutEffect(() => {
     if (!reply) return;
     void historyProbe(reply.id, { report: reply.details + " " + reply.used.size }).catch(() => {});

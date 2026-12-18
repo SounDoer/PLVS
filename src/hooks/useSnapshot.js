@@ -98,6 +98,7 @@ export function useSnapshot({
   isFile = false,
   requestedTimestampMs = null,
   snapshotBaseElapsedMs = null,
+  probeAxis = null,
 }) {
   const isSnapshotSelected = selectedOffset >= 0;
   // Freeze the live rings once on entering snapshot mode; scrubbing within resolves against
@@ -344,7 +345,9 @@ export function useSnapshot({
     import.meta.env.VITE_PLVS_HISTORY_PROBE === "1" && !isFile ? snapSource : null,
     matchTimeMs,
     prefixMs,
-    resolveSpectrumSnapshotForKey
+    resolveSpectrumSnapshotForKey,
+    probeAxis,
+    sampleSec
   );
   // Polar Level Max hold in snapshot mode is reconstructed from the frozen history up to the
   // selected row (see vectorscopePolarMath). Only built when a Polar Level panel with Max hold on

@@ -198,14 +198,15 @@ pub(crate) async fn history_probe(
   through: Option<f64>,
   report: Option<String>,
   page: Option<bool>,
-) -> Result<serde_json::Value, String> {
+  viewport: Option<[f64; 2]>,
+) -> Result<tauri::ipc::InvokeResponseBody, String> {
   use tauri::Manager;
   let probe = app.try_state::<Probe>().ok_or("probe disabled")?;
   if let Some(line) = report {
     if line.len() <= 512 {
       eprintln!("HISTORY_VIEW {}", line.escape_default());
     }
-    return Ok(serde_json::Value::Null);
+    return Ok(tauri::ipc::InvokeResponseBody::Json("null".into()));
   }
   let views = probe.views.lock().map_err(|_| "probe unavailable")?.clone();
   let cut = {
@@ -214,7 +215,7 @@ pub(crate) async fn history_probe(
       if state.frozen.as_ref().is_some_and(|(id, _)| *id == token) {
         state.frozen = None;
       }
-      return Ok(serde_json::Value::Null);
+      return Ok(tauri::ipc::InvokeResponseBody::Json("null".into()));
     }
     if state.frozen.as_ref().is_none_or(|(id, _)| *id != token) {
       let live = state.live.clone().ok_or("no history")?;
@@ -226,22 +227,8 @@ pub(crate) async fn history_probe(
   tauri::async_runtime::spawn_blocking(move ||{
     let started=Instant::now();
     if page == Some(true) {
-      let mut pages = vec![];
-      for (key, series) in &cut.keys {
-        let times = &series.times;
-        let center = times.partition_point(|t| *t < stamp);
-        let end = (center + 64).max(128).min(times.len());
-        let start = end.saturating_sub(128);
-        let rows = series.range(&cut.file, start, end).map_err(|e| e.to_string())?;
-        let before = series.peak_through(&cut.file, start).map_err(|e| e.to_string())?;
-        pages.push(serde_json::json!({
-          "key": key, "bands": series.bands(), "rows": rows, "before": before,
-          "times": times.range(start..end).copied().collect::<Vec<_>>(),
-          "previous": start.checked_sub(1).map(|i| times[i]), "next": times.get(end),
-          "sealed": (start..end).take_while(|&i| series.sealed_at(i)).count()
-        }));
-      }
-      return Ok(serde_json::json!({"pages":pages,"sequence":cut.sequence,"readUs":started.elapsed().as_micros()}));
+      let bounds=viewport.filter(|_|std::env::var_os("PLVS_HISTORY_VIEWPORT").as_deref()==Some(std::ffi::OsStr::new("1")));
+      return encode_page(&cut,stamp,bounds).map(tauri::ipc::InvokeResponseBody::Raw);
     }
     let mut samples=vec![];
     for (key,series) in &cut.keys {
@@ -252,6 +239,93 @@ pub(crate) async fn history_probe(
       let peak=series.peak_through(&cut.file,prefix).map_err(|e|e.to_string())?;
       samples.push(Sample{key:key.clone(),time:stamp,values:rows.remove(0),peak,bands:series.bands(),from_file:series.sealed_at(stop-1)});
     }
-    Ok(serde_json::json!({"samples":samples,"sequence":cut.sequence,"readUs":started.elapsed().as_micros()}))
+    Ok(tauri::ipc::InvokeResponseBody::Json(serde_json::json!({"samples":samples,"sequence":cut.sequence,"readUs":started.elapsed().as_micros()}).to_string()))
   }).await.map_err(|e|e.to_string())?
+}
+
+// Reuse live frame transport. Rows and prefix peaks stay in packed centi-dB.
+fn encode_page(cut: &Cut, stamp: u64, viewport: Option<[f64; 2]>) -> Result<Vec<u8>, String> {
+  let started = Instant::now();
+  let mut pages = vec![];
+  use crate::ipc::wire::{FrameWire, WireSection, FRAME_WIRE_VERSION};
+  let mut data = vec![];
+  let width: usize = cut.keys.values().map(|s| s.bands() * 4).sum();
+  // Experimental per-view payload budget, independent of retention duration.
+  let limit = (8 * 1024 * 1024 / width.max(1)).clamp(128, 2048);
+  for (key, series) in &cut.keys {
+    let times = &series.times;
+    let (start, end) = page_bounds(times, stamp, viewport, limit);
+    let rows = series
+      .range(&cut.file, start, end)
+      .map_err(|e| e.to_string())?;
+    let before = series
+      .peak_through(&cut.file, start)
+      .map_err(|e| e.to_string())?;
+    data.push((key, series, start, end, rows, before));
+  }
+  let mut wire = FrameWire::new();
+  for (key, series, start, end, rows, before) in &data {
+    let times = &series.times;
+    let (start, end) = (*start, *end);
+    let prefix = wire.push(WireSection::I16(before));
+    let descriptors = rows
+      .iter()
+      .map(|row| wire.push(WireSection::I16(row)))
+      .collect::<Vec<_>>();
+    pages.push(serde_json::json!({
+      "key": key, "bands": series.bands(), "rows": descriptors, "before": prefix,
+      "times": times.range(start..end).copied().collect::<Vec<_>>(),
+      "previous": start.checked_sub(1).map(|i| times[i]), "next": times.get(end),
+      "sealed": (start..end).take_while(|&i| series.sealed_at(i)).count()
+    }));
+  }
+  let metadata = serde_json::json!({"wireVersion":FRAME_WIRE_VERSION,"pages":pages,"sequence":cut.sequence,"readUs":started.elapsed().as_micros(),"viewport":viewport});
+  Ok(wire.encode(&metadata.to_string()))
+}
+
+fn page_bounds(
+  times: &std::collections::VecDeque<u64>,
+  stamp: u64,
+  viewport: Option<[f64; 2]>,
+  limit: usize,
+) -> (usize, usize) {
+  let center = times.partition_point(|t| *t < stamp);
+  let mut count = 128;
+  if let Some([left, right]) = viewport.filter(|[a, b]| *a <= stamp as f64 && stamp as f64 <= *b) {
+    // Include adjacent ticks so nearest-row and prefix selection agree at both edges.
+    let start = times
+      .partition_point(|t| (*t as f64) < left)
+      .saturating_sub(1);
+    let end = (times.partition_point(|t| (*t as f64) <= right) + 1).min(times.len());
+    if end - start <= limit {
+      return (start, end);
+    }
+    count = limit;
+  }
+  let end = (center + count / 2).max(count).min(times.len());
+  (end.saturating_sub(count), end)
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  #[test]
+  fn viewport_covers_edges_and_bounds_wide_or_offscreen_requests() {
+    let times = (0..5000).map(|i| i * 40).collect();
+    assert_eq!(page_bounds(&times, 4000, None, 512), (36, 164));
+    assert_eq!(
+      page_bounds(&times, 4000, Some([2000., 8000.]), 512),
+      (49, 202)
+    );
+    assert_eq!(
+      page_bounds(&times, 40000, Some([0., 199000.]), 512),
+      (744, 1256)
+    );
+    assert_eq!(page_bounds(&times, 4000, Some([0., 100.]), 512), (36, 164));
+    assert_eq!(page_bounds(&times, 0, Some([-100., 0.]), 512), (0, 2));
+    assert_eq!(
+      page_bounds(&times, 200000, Some([199980., 200001.]), 512),
+      (4999, 5000)
+    );
+  }
 }

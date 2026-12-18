@@ -112,3 +112,37 @@ it("reads the latest position when a superseded read failed, without retrying th
   expect(requests).toHaveLength(3);
   expect(result.current.missing).toBe(true);
 });
+
+it("passes the frozen shared timeline including pan and zoom to the binary reader", async () => {
+  const source = { loudness: { length: 1200, timestampAt: (i) => 100 * i }, spectrumByKey: {} };
+  const seen = [];
+  vi.mocked(historyProbe).mockImplementation(async (_, args) => {
+    if (args?.time == null) return;
+    seen.push(args.viewport);
+    return {
+      pages: [
+        {
+          key: "M",
+          times: [args.time],
+          rows: [[-1]],
+          before: [],
+          previous: args.time - 1,
+          next: args.time + 1,
+        },
+      ],
+    };
+  });
+  const { rerender } = renderHook(
+    ({ time, axis }) => useHistoryProbe(source, time, time, vi.fn(), axis, 0.1),
+    {
+      initialProps: { time: 90000, axis: { windowSec: 60, offsetSec: 0 } },
+    }
+  );
+  await act(async () => {});
+  rerender({ time: 45000, axis: { windowSec: 30, offsetSec: 60 } });
+  await act(async () => {});
+  expect(seen).toEqual([
+    [60000, 119900],
+    [30000, 59900],
+  ]);
+});

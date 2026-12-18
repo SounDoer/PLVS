@@ -5,7 +5,7 @@ export function prepareHistoryPage(pages) {
     let peak = Int16Array.from(before);
     const peaks = [peak];
     const values = rows.map((row) => {
-      const packed = Int16Array.from(row);
+      const packed = row instanceof Int16Array ? row : Int16Array.from(row);
       const next = new Int16Array(Math.max(packed.length, peak.length));
       for (let i = 0; i < next.length; i++)
         next[i] = Math.max(peak[i] ?? -32768, packed[i] ?? -32768);

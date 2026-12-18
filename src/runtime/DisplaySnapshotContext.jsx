@@ -1,4 +1,5 @@
 import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
+import { useSharedTimeViewport } from "../workspace/useSharedTimeViewport.js";
 import { HIST_SAMPLE_SEC } from "../hooks/useLoudnessHistory.js";
 import { useSnapshot } from "../hooks/useSnapshot";
 import { deriveSourceTransportState } from "../lib/sourceTransportState.js";
@@ -49,7 +50,13 @@ export function useDisplayChannels() {
  * Panels receive every meter update. The shell summary and channel configuration each
  * have a separate subscription.
  */
-export function DisplaySnapshotProvider({ children }) {
+export const DisplaySnapshotProvider =
+  import.meta.env.VITE_PLVS_HISTORY_PROBE === "1" ? ProbeProvider : SnapshotProvider;
+function ProbeProvider({ children }) {
+  const { sharedTimeViewport } = useSharedTimeViewport();
+  return <SnapshotProvider probeAxis={sharedTimeViewport}>{children}</SnapshotProvider>;
+}
+function SnapshotProvider({ children, probeAxis = null }) {
   const { display, routing } = useMeterRuntimeAssembly();
   const {
     sourceMode,
@@ -70,6 +77,7 @@ export function DisplaySnapshotProvider({ children }) {
     liveClockVisible ? getElapsedSecond() : null
   );
   const snapshot = useSnapshot({
+    probeAxis,
     selectedOffset,
     requestedTimestampMs,
     snapshotBaseElapsedMs,

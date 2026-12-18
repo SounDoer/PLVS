@@ -520,9 +520,11 @@ export function setHistoryProbeRetention(keys, graceMs, windowMs) {
   return invoke("history_probe_retention", { keys: [...keys], graceMs, windowMs });
 }
 
-export function historyProbe(
+export async function historyProbe(
   token,
-  { time = null, through = null, page = false, report = null } = {}
+  { time = null, through = null, page = false, report = null, viewport = null } = {}
 ) {
-  return invoke("history_probe", { token, time, through, page, report });
+  const reply = await invoke("history_probe", { token, time, through, page, report, viewport });
+  if (!page) return reply;
+  return { ...decodeFrameWire(reply), wireBytes: reply.byteLength };
 }
