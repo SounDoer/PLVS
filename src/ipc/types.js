@@ -70,6 +70,7 @@
  * @property {Record<string, StereoMapFrameResult<BandRow>>} stereoMapResultsByKey
  * @property {string} loudnessLayout
  * @property {boolean} loudnessLayoutKnown
+ * @property {number} [historyOffsetMs] Shared Live measurement origin after a resumed capture.
  * @property {number} timestampMs
  * @property {number} [seq]
  * @property {number} [wireVersion]

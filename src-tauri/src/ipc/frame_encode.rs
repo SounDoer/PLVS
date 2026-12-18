@@ -111,6 +111,8 @@ struct WireFrame<'a> {
   #[serde(skip_serializing_if = "Option::is_none")]
   auto_channel_roles: &'a Option<Vec<String>>,
   timestamp_ms: u64,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  history_offset_ms: Option<u64>,
   band_grid_id: u64,
   #[serde(skip_serializing_if = "<[f64]>::is_empty")]
   band_grid_centers_hz: &'a [f64],
@@ -199,6 +201,13 @@ fn wire_visual_entry<'a>(
 /// Encodes one frame. Fails only if the envelope itself cannot be serialized, which would mean a
 /// non-finite value reached a field `serde_json` refuses -- not something a caller can recover from.
 pub fn encode_audio_frame(frame: &AudioFramePayload) -> Result<Vec<u8>, serde_json::Error> {
+  encode_live_frame(frame, None)
+}
+
+pub(crate) fn encode_live_frame(
+  frame: &AudioFramePayload,
+  history_offset_ms: Option<u64>,
+) -> Result<Vec<u8>, serde_json::Error> {
   let mut wire = FrameWire::new();
 
   let mut spectrum_results_by_key = BTreeMap::new();
@@ -268,6 +277,7 @@ pub fn encode_audio_frame(frame: &AudioFramePayload) -> Result<Vec<u8>, serde_js
     loudness_layout_known: frame.loudness_layout_known,
     auto_channel_roles: &frame.auto_channel_roles,
     timestamp_ms: frame.timestamp_ms,
+    history_offset_ms,
     band_grid_id: frame.band_grid_id,
     band_grid_centers_hz: &frame.band_grid_centers_hz,
     seq: frame.seq,

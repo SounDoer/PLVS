@@ -1235,9 +1235,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   let channels = plan.channels();
   let mut projected = Vec::new();
   #[cfg(feature = "dev-identity")]
-  let mut history = app
-    .try_state::<crate::engine::history_probe::Probe>()
-    .and_then(|state| state.start(&app, sample_rate));
+  let mut history = None;
   let mut pipeline = MeterPipeline::new(sample_rate, channels);
   pipeline.set_source_channel_roles(plan.roles.clone());
   pipeline.enable_async_dialogue();
@@ -1249,7 +1247,26 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   let resumed = live_session_carry
     .as_ref()
     .and_then(|slot| slot.lock().ok().and_then(|mut carry| carry.take()))
-    .is_some_and(|carry| pipeline.resume_live_session(carry, sample_rate));
+    .is_some_and(|carry| {
+      #[cfg(feature = "dev-identity")]
+      let (carry, previous) = {
+        let mut carry = carry;
+        let previous = carry.history.take();
+        (carry, previous)
+      };
+      let resumed = pipeline.resume_live_session(carry, sample_rate);
+      #[cfg(feature = "dev-identity")]
+      if resumed {
+        history = previous.map(|state| state.resume(&app));
+      }
+      resumed
+    });
+  #[cfg(feature = "dev-identity")]
+  let mut history = history.or_else(|| {
+    app
+      .try_state::<crate::engine::history_probe::Probe>()
+      .and_then(|state| state.start(&app, sample_rate))
+  });
   // Confirm the actual carry before any loss or PCM can enter this stream's channel.
   if !resumed {
     if let Ok(subscribers) = frame_subscribers.lock() {
@@ -1388,9 +1405,9 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
     let mut should_stop = false;
     if let Some(mut f) = frame {
       #[cfg(feature = "dev-identity")]
-      if let Some(probe) = history.as_mut() {
-        probe.offer(&f);
-      }
+      let history_offset = history.as_mut().map(|probe| probe.offer(&f));
+      #[cfg(not(feature = "dev-identity"))]
+      let history_offset = None;
       // Backpressure: the UI Channel never blocks, so a stalled webview would let frames pile up
       // in the host process until OOM. Drop frames once too many are sent-but-unacked; sending
       // resumes automatically once the UI acks and the backlog clears.
@@ -1408,7 +1425,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       f.seq = sent_seq;
       // Encode once for every subscriber. This also replaces the per-subscriber clone of the
       // payload -- cloning the encoded bytes copies one buffer instead of every band row's `Vec`.
-      let Ok(message) = crate::ipc::frame_encode::encode_audio_frame(&f) else {
+      let Ok(message) = crate::ipc::frame_encode::encode_live_frame(&f, history_offset) else {
         // The envelope cannot fail on data the pipeline produces, so this is not a frame to skip
         // and retry -- it means the payload itself is malformed. Stop rather than stream garbage.
         pcm_pool.recycle(floats);
@@ -1458,6 +1475,10 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   if let Some(slot) = live_session_carry {
     if let Ok(mut carry) = slot.lock() {
       *carry = Some(pipeline.into_live_session_carry(sample_rate));
+      #[cfg(feature = "dev-identity")]
+      if let Some(session) = carry.as_mut() {
+        session.history = history.map(|capture| capture.suspend());
+      }
     }
   }
 }

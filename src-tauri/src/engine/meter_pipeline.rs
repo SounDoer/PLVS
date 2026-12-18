@@ -216,6 +216,8 @@ pub struct MeterPipeline {
 /// What a stopped Live session leaves for the next Start of the same Source. See
 /// [`MeterPipeline::into_live_session_carry`].
 pub(crate) struct LiveSessionCarry {
+  #[cfg(feature = "dev-identity")]
+  pub(crate) history: Option<super::history_probe::Capture>,
   sample_rate: u32,
   channels: u16,
   source_channel_roles: Option<Vec<String>>,
@@ -308,6 +310,8 @@ impl MeterPipeline {
   /// the measurement rules they were measured under, and the format they belong to.
   pub(crate) fn into_live_session_carry(mut self, sample_rate: u32) -> LiveSessionCarry {
     LiveSessionCarry {
+      #[cfg(feature = "dev-identity")]
+      history: None,
       sample_rate,
       channels: self.channels,
       source_channel_roles: self.source_channel_roles.take(),

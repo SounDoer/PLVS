@@ -3,7 +3,7 @@
 use super::{
   history_blocks::{Blocks, Series},
   history_handoff::{self, Cursor, Producer, Sink},
-  history_timeline::{Observation, Timeline},
+  history_timeline::{Observation, SessionClock, Timeline},
 };
 use crate::ipc::types::{AudioFramePayload, SpectrumVisualEntry};
 use std::{
@@ -90,7 +90,7 @@ struct Writer {
   file: Blocks,
   reader: Arc<File>,
   grid: Vec<f64>,
-  app: tauri::AppHandle,
+  app: Arc<Mutex<Option<tauri::AppHandle>>>,
   cache: std::path::PathBuf,
   next_space_check: Instant,
   status: Status,
@@ -103,7 +103,13 @@ struct Writer {
   count: u64,
 }
 
-pub(crate) struct Capture(Producer<Observation>);
+pub(crate) struct Capture {
+  input: Producer<Observation>,
+  clock: SessionClock,
+  // A stopped session lives in AppState. Release the reverse reference
+  // to the app on Stop so the carry cannot keep the runtime alive.
+  app: Arc<Mutex<Option<tauri::AppHandle>>>,
+}
 
 impl Probe {
   pub(crate) fn new(cache: std::path::PathBuf) -> Self {
@@ -142,11 +148,12 @@ impl Probe {
     let reader = Arc::new(file.file.try_clone().ok()?);
     let views = Arc::new(Mutex::new(Views::default()));
     *self.views.lock().ok()? = views.clone();
+    let events = Arc::new(Mutex::new(Some(app.clone())));
     let writer = Writer {
       file,
       reader,
       grid: crate::dsp::spectrum_band_centers(sample_rate as f64),
-      app: app.clone(),
+      app: events.clone(),
       status: Status::Ready,
       retry: None,
       constrained: false,
@@ -162,18 +169,37 @@ impl Probe {
       count: 0,
     };
     let (producer, _worker) = history_handoff::start(64, 2 * 1024 * 1024, writer);
-    Some(Capture(producer))
+    Some(Capture {
+      input: producer,
+      clock: SessionClock::default(),
+      app: events,
+    })
   }
 }
 
 impl Capture {
-  pub(crate) fn offer(&mut self, frame: &AudioFramePayload) {
+  pub(crate) fn suspend(self) -> Self {
+    self.app.lock().unwrap_or_else(|e| e.into_inner()).take();
+    self.input.flush();
     self
-      .0
-      .offer(Observation::bytes(frame), || Observation::capture(frame));
+  }
+  pub(crate) fn resume(mut self, app: &tauri::AppHandle) -> Self {
+    *self.app.lock().unwrap_or_else(|e| e.into_inner()) = Some(app.clone());
+    self.clock.resume();
+    self
+  }
+  pub(crate) fn offer(&mut self, frame: &AudioFramePayload) -> u64 {
+    let offset = self
+      .clock
+      .advance(frame.timestamp_ms, &frame.waveform_blocks);
+    self.input.offer(Observation::bytes(frame), || {
+      Observation::capture(frame, offset)
+    });
+    offset
   }
   pub(crate) fn clear(&mut self) {
-    self.0.clear();
+    self.clock = SessionClock::default();
+    self.input.clear();
   }
 }
 
@@ -232,7 +258,10 @@ impl Writer {
     use tauri::Emitter;
     if self.status != status {
       self.status = status;
-      let _ = self.app.emit("live-history-status", status);
+      let app = self.app.lock().ok().and_then(|app| app.clone());
+      if let Some(app) = app {
+        let _ = app.emit("live-history-status", status);
+      }
     }
   }
 }
@@ -385,10 +414,7 @@ impl Sink<Observation> for Writer {
   fn gap(&mut self, first: u64, last: u64) {
     self.lost += last - first + 1;
   }
-}
-
-impl Drop for Writer {
-  fn drop(&mut self) {
+  fn flushed(&mut self) {
     eprintln!(
       "HISTORY_WRITER rows={} lost={} bytes={} keys={}",
       self.count,

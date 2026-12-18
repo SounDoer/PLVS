@@ -1756,3 +1756,28 @@ it("resizes Live review without clearing cumulative state or mutating an open Sn
   expect(intake.getChannelMetadataSnap().length).toBe(4);
   expect(intake.getCorrSnap().length).toBe(4);
 });
+
+it("uses the native origin after Stop even if the renderer missed the last frame", () => {
+  const intake = new FrameIntake({ live: true });
+  for (const historyOffsetMs of [0, 602]) {
+    intake.beginCaptureSession();
+    const tick = makeRow({ timestampMs: 100 });
+    intake.pushFrame(
+      makeFrame({
+        timestampMs: 100,
+        historyOffsetMs,
+        loudnessHistTick: tick,
+        visualHistTick: tick,
+        waveformBlocks: [{ startMs: -1.5, channels: 1, blockMs: 5, pairs: [-0.5, 0.25] }],
+      }),
+      20,
+      SR,
+      false,
+      50
+    );
+  }
+  expect(intake.getLoudnessHistory().timestampAt(1)).toBe(702);
+  expect(intake.getVisualWaveformHist().timestampAt(1)).toBe(702);
+  expect(intake.snapshotPlaybackHistory().timestampAt(1)).toBe(702);
+  expect(intake.getWaveformBlocks().latestMs).toBe(605.5);
+});

@@ -23,6 +23,7 @@ struct Shared<T> {
   generation: AtomicU64,
   final_sequence: AtomicU64,
   closed: AtomicBool,
+  flush: std::sync::Mutex<Option<Cursor>>,
 }
 
 pub(super) struct Producer<T> {
@@ -56,6 +57,14 @@ impl<T> Producer<T> {
     true
   }
 
+  // Stop transfers the producer to the continuation. Drain outstanding
+  // work asynchronously, including a trailing loss with no later row.
+  #[cfg(feature = "dev-identity")]
+  pub fn flush(&self) {
+    *self.shared.flush.lock().unwrap_or_else(|e| e.into_inner()) = Some(self.cursor);
+    self.writer.unpark();
+  }
+
   // Control must never compete for a slot with data. Consecutive empty resets
   // may coalesce. Readers reject any completion from an earlier generation.
   pub fn clear(&mut self) -> u64 {
@@ -87,6 +96,7 @@ pub(super) trait Sink<T> {
   fn reset(&mut self, generation: u64);
   fn append(&mut self, at: Cursor, row: T) -> bool;
   fn gap(&mut self, first: u64, last: u64);
+  fn flushed(&mut self) {}
 }
 
 pub(super) fn start<T: Send + 'static, S: Sink<T> + Send + 'static>(
@@ -100,6 +110,7 @@ pub(super) fn start<T: Send + 'static, S: Sink<T> + Send + 'static>(
     generation: AtomicU64::new(0),
     final_sequence: AtomicU64::new(0),
     closed: AtomicBool::new(false),
+    flush: Default::default(),
   });
   let input = shared.clone();
   let worker = thread::spawn(move || {
@@ -133,8 +144,29 @@ pub(super) fn start<T: Send + 'static, S: Sink<T> + Send + 'static>(
         if last > cursor.sequence {
           sink.gap(cursor.sequence + 1, last);
         }
+        sink.flushed();
         return sink;
       } else {
+        // Only Stop touches this slot on the producer side. Recheck
+        // the queue after acquiring the Stop cursor, in case a final
+        // offer raced the empty pop. A Clear invalidates older cursors.
+        let mut request = input.flush.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(stop) = request.take() {
+          if !input.queue.is_empty() || stop.generation > generation {
+            *request = Some(stop);
+            continue;
+          }
+          drop(request);
+          if stop.generation == generation {
+            if stop.sequence > cursor.sequence {
+              sink.gap(cursor.sequence + 1, stop.sequence);
+              cursor.sequence = stop.sequence;
+            }
+            sink.flushed();
+          }
+          continue;
+        }
+        drop(request);
         thread::park();
       }
     }
@@ -148,4 +180,38 @@ pub(super) fn start<T: Send + 'static, S: Sink<T> + Send + 'static>(
     },
     worker,
   )
+}
+
+#[cfg(all(test, feature = "dev-identity"))]
+#[test]
+fn stop_reports_trailing_loss_once_then_resumes_the_same_sequence() {
+  use std::sync::mpsc;
+  struct TestSink(mpsc::Sender<()>, Vec<u64>, Vec<(u64, u64)>);
+  impl Sink<()> for TestSink {
+    fn reset(&mut self, _: u64) {
+      self.1.clear();
+      self.2.clear();
+    }
+    fn gap(&mut self, first: u64, last: u64) {
+      self.2.push((first, last));
+    }
+    fn append(&mut self, at: Cursor, _: ()) -> bool {
+      self.1.push(at.sequence);
+      true
+    }
+    fn flushed(&mut self) {
+      self.0.send(()).unwrap();
+    }
+  }
+  let (tx, rx) = mpsc::channel();
+  let (mut input, worker) = start(4, 4, TestSink(tx, vec![], vec![]));
+  assert!(input.offer(1, || ()));
+  assert!(!input.offer(5, || ()));
+  input.flush();
+  rx.recv_timeout(std::time::Duration::from_secs(3)).unwrap();
+  assert!(input.offer(1, || ()));
+  drop(input);
+  let result = worker.join().unwrap();
+  assert_eq!(result.1, [1, 3]);
+  assert_eq!(result.2, [(2, 2)]);
 }

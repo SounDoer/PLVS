@@ -321,6 +321,12 @@ export class FrameIntake {
       if (frame.timestampMs < this._lastMeterMs) return;
       this._lastMeterMs = frame.timestampMs;
     }
+    // Native Live subscribers share the same measurement clock. Individual
+    // renderers may have missed the last frame before Stop.
+    if (this._live && Number.isSafeInteger(frame.historyOffsetMs)) {
+      this._visualTimestamp.offsetMs = this._histTimestamp.offsetMs = frame.historyOffsetMs;
+      this._waveformResumeFloorMs = NaN;
+    }
     // Only a batch this frame ingests can settle the resume point.
     const firstBatchMs =
       visualMaxSamples > 0 ? frame.waveformBlocks?.find(isWaveformBlockBatch)?.startMs : undefined;

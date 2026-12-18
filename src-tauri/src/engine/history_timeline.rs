@@ -7,6 +7,37 @@ use crate::ipc::{
 };
 use std::{collections::VecDeque, fs::File, io, sync::Arc};
 
+// The meter restarts its local clock at Start. One session offset applies
+// to every stream and every subscriber, even when a UI misses a frame.
+#[derive(Default)]
+pub(super) struct SessionClock {
+  end: Option<f64>,
+  floor: Option<u64>,
+  offset: u64,
+}
+
+impl SessionClock {
+  pub fn resume(&mut self) {
+    self.floor = self.end.map(|end| end.ceil() as u64 + 1);
+    self.offset = self.floor.unwrap_or(0);
+  }
+
+  pub fn advance(&mut self, stamp: u64, blocks: &[WaveformBlockBatch]) -> u64 {
+    if let (Some(floor), Some(batch)) = (self.floor, blocks.first()) {
+      // The first PCM packet can predate the new meter epoch.
+      self.offset = floor + (-batch.start_ms).max(0.).ceil() as u64;
+      self.floor = None;
+    }
+    let mut end = (stamp + self.offset) as f64;
+    for b in blocks {
+      let count = b.pairs.len() / (2 * usize::from(b.channels.max(1)));
+      end = end.max(self.offset as f64 + b.start_ms + b.block_ms * count as f64);
+    }
+    self.end = Some(end.max(self.end.unwrap_or(0.)));
+    self.offset
+  }
+}
+
 pub(super) struct Observation {
   pub time: u64,
   peaks: Vec<f64>,
@@ -60,9 +91,9 @@ impl Observation {
     bytes
   }
 
-  pub fn capture(f: &AudioFramePayload) -> Self {
-    Self {
-      time: f.timestamp_ms,
+  pub fn capture(f: &AudioFramePayload, offset: u64) -> Self {
+    let mut row = Self {
+      time: f.timestamp_ms + offset,
       peaks: f.peak_db.clone(),
       rms: f.rms_db.clone(),
       momentary: f.lufs_momentary,
@@ -70,7 +101,17 @@ impl Observation {
       meter: f.loudness_hist_tick.clone(),
       visual: f.visual_hist_tick.clone(),
       waveform: f.waveform_blocks.clone(),
+    };
+    if let Some(v) = &mut row.visual {
+      v.timestamp_ms += offset;
     }
+    if let Some(m) = &mut row.meter {
+      m.timestamp_ms += offset;
+    }
+    for b in &mut row.waveform {
+      b.start_ms += offset as f64;
+    }
+    row
   }
 
   // Spectrum has its own packed track in the same file. A second copy here
@@ -278,6 +319,25 @@ impl Timeline {
 #[cfg(test)]
 mod tests {
   use super::*;
+  #[test]
+  fn restart_respects_fractional_pcm_end_and_negative_lead_in() {
+    let mut clock = SessionClock::default();
+    let mut batch = WaveformBlockBatch {
+      start_ms: 88.5,
+      block_ms: 5.,
+      channels: 1,
+      pairs: vec![0.; 6],
+    };
+    assert_eq!(clock.advance(100, &[batch.clone()]), 0);
+    clock.resume();
+    assert_eq!(clock.advance(0, &[]), 105);
+    batch.start_ms = -3.75;
+    assert_eq!(clock.advance(10, &[batch.clone()]), 109);
+    assert_eq!(clock.advance(30, &[batch]), 109);
+    clock.resume();
+    assert_eq!(clock.advance(1, &[]), 140);
+  }
+
   #[test]
   fn sealed_and_tail_reads_keep_ties_gaps_and_frozen_ranges() {
     let mut live = Timeline::default();
