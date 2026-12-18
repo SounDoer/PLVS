@@ -1,3 +1,4 @@
+import { scheduleHistoryScrub } from "./historyScrubProbe.js";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { historyProbe } from "../ipc/commands.js";
 import { encodeCentiDb, decodeCentiDb } from "../lib/packedHistoryCodecs.js";
@@ -21,17 +22,22 @@ function decode(values, bands) {
 // the existing intake. No delayed reply may replace a newer cursor selection.
 export function useHistoryProbe(source, time, through, resolve) {
   const token = useRef(0);
+  const scrub = useRef(null);
   const [reply, setReply] = useState(null);
   useLayoutEffect(() => {
     if (!source) return;
     const id = ++nextToken;
     token.current = id;
+    if (import.meta.env.VITE_PLVS_HISTORY_SCRUB === "1" && id === 1)
+      scrub.current = scheduleHistoryScrub(id);
     return () => {
+      scrub.current?.cancel();
+      scrub.current = null;
       void historyProbe(id).catch(() => {});
     };
   }, [source]);
   useLayoutEffect(() => {
-    if (!source || !Number.isSafeInteger(time) || time < 0) return;
+    if (scrub.current?.baseline() || !source || !Number.isSafeInteger(time) || time < 0) return;
     const id = token.current;
     let cancelled = false;
     const start = performance.now();
