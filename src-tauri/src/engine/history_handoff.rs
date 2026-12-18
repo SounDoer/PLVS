@@ -59,7 +59,6 @@ impl<T> Producer<T> {
 
   // Stop transfers the producer to the continuation. Drain outstanding
   // work asynchronously, including a trailing loss with no later row.
-  #[cfg(feature = "dev-identity")]
   pub fn flush(&self) {
     *self.shared.flush.lock().unwrap_or_else(|e| e.into_inner()) = Some(self.cursor);
     self.writer.unpark();
@@ -182,7 +181,7 @@ pub(super) fn start<T: Send + 'static, S: Sink<T> + Send + 'static>(
   )
 }
 
-#[cfg(all(test, feature = "dev-identity"))]
+#[cfg(test)]
 #[test]
 fn stop_reports_trailing_loss_once_then_resumes_the_same_sequence() {
   use std::sync::mpsc;

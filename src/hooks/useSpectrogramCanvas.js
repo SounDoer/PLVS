@@ -450,7 +450,7 @@ export function useSpectrogramCanvas({
           ? "scrubbing"
           : frozenSnaps
             ? "frozen"
-            : cache.paintedSnaps !== snaps
+            : cache.paintedSnaps !== snaps || cache.columnsVersion !== snaps.columns?.version
               ? "newView"
               : cache.paintedColormapLut !== colormapLut || cache.paintedDbFloor !== dbFloor
                 ? "colourMapping"
@@ -515,6 +515,7 @@ export function useSpectrogramCanvas({
       cache.paintedOldestMs = paintedOldestMs;
       cache.paintedSpan = paintedSpan;
       cache.paintedSnaps = snaps;
+      cache.columnsVersion = snaps.columns?.version;
       cache.paintedColormapLut = colormapLut;
       cache.paintedDbFloor = dbFloor;
       cache.paintedNewestRowMs =

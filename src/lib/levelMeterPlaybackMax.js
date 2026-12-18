@@ -134,6 +134,62 @@ export function updateChannelPlaybackMax(tracker, { enabled, mode, values, nowMs
   return tracker.playbackMax;
 }
 
+// A whole block can be folded into an earlier tracker without keeping its
+// individual measurements. Silence crossing a boundary decides whether the
+// previous maximum participates. A channel removed mid-block loses its peak.
+export function summarizePlayback(times, read) {
+  const modes = {};
+  for (const mode of ["peak", "rms", "momentary", "shortTerm"]) {
+    const channels = mode === "peak" || mode === "rms";
+    const tracker = channels
+      ? createChannelPlaybackMaxTracker(mode)
+      : createPlaybackMaxTracker(mode);
+    modes[mode] = { tracker, first: null, restarted: false, common: Infinity };
+  }
+  for (let i = 0; i < times.length; i++) {
+    const nowMs = times[i],
+      sample = read(i);
+    for (const [mode, state] of Object.entries(modes)) {
+      const { tracker } = state;
+      const values = mode === "rms" ? sample.rmsDb : sample.peakDb;
+      const audible = hasPlaybackSignal(values);
+      if (audible) {
+        state.first ??= nowMs;
+        state.restarted ||= silenceElapsed(tracker, nowMs);
+        state.common = Math.min(state.common, values.length);
+      }
+      if (mode === "peak" || mode === "rms")
+        updateChannelPlaybackMax(tracker, { mode, enabled: true, values, nowMs });
+      else updatePlaybackMax(tracker, { mode, enabled: true, audible, value: sample[mode], nowMs });
+    }
+  }
+  return { modes, start: times[0], length: times.length };
+}
+
+function foldPlayback(previous, summary, mode) {
+  const state = summary.modes[mode];
+  if (!state) return previous;
+  const { tracker, first, common, restarted } = state;
+  if (!tracker.active) {
+    if (previous.active) previous.silentSince ??= summary.start;
+    return previous;
+  }
+  const silent = previous.silentSince ?? (first > summary.start ? summary.start : null);
+  if (
+    !previous.active ||
+    restarted ||
+    (silent != null && first - silent >= PLAYBACK_SILENCE_HOLD_MS)
+  )
+    return { ...tracker };
+  const maxima = tracker.playbackMax;
+  return {
+    ...tracker,
+    playbackMax: Array.isArray(maxima)
+      ? maxima.map((x, i) => (i < common ? Math.max(x, previous.playbackMax[i] ?? -Infinity) : x))
+      : Math.max(maxima, previous.playbackMax),
+  };
+}
+
 // Replay retained measurements in capture order, never in the order a user scrubs.
 // Keep one checkpoint every 256 rows per requested mode on this frozen view.
 export function frozenPlaybackMax(history, audio) {
@@ -145,10 +201,19 @@ export function frozenPlaybackMax(history, audio) {
     if (through < 0) return create().playbackMax;
     if (!modes.has(mode)) modes.set(mode, [create()]);
     const checkpoints = modes.get(mode);
-    const bucket = Math.min(Math.floor(through / 256), checkpoints.length - 1);
+    let bucket = Math.min(Math.floor(through / 256), checkpoints.length - 1);
+    while (!checkpoints[bucket]) bucket--;
     let tracker = { ...checkpoints[bucket] };
     for (let i = bucket * 256; i <= through; i++) {
+      const summary = history.summaryAt?.(i, through);
+      if (summary) {
+        tracker = foldPlayback(tracker, summary, mode);
+        i += summary.length - 1;
+        if ((i + 1) % 256 === 0) checkpoints[(i + 1) / 256] = { ...tracker };
+        continue;
+      }
       const sample = rowAt(audio, i);
+      if (!sample && history.details) return create().playbackMax;
       const nowMs = historyTimestampAt(history, i);
       if (!sample || !Number.isFinite(nowMs)) {
         tracker = create();

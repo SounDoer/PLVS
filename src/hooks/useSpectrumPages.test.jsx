@@ -1,19 +1,15 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, renderHook } from "@testing-library/react";
-import { afterAll, afterEach, expect, it, vi } from "vitest";
-import { historyProbe } from "../ipc/commands.js";
+import { afterEach, expect, it, vi } from "vitest";
+import { readSpectrumPage } from "../ipc/commands.js";
 
-vi.mock("../ipc/commands.js", () => ({ historyProbe: vi.fn() }));
-vi.stubEnv("VITE_PLVS_HISTORY_NATIVE_ONLY", "1");
-vi.stubEnv("VITE_PLVS_HISTORY_PAGE", "1");
-vi.stubEnv("VITE_PLVS_HISTORY_SCRUB", "0");
-const { useHistoryProbe } = await import("./useHistoryProbe.js");
-afterAll(() => vi.unstubAllEnvs());
+vi.mock("../ipc/commands.js", () => ({ readSpectrumPage: vi.fn() }));
+const { useSpectrumPages } = await import("./useSpectrumPages.js");
 afterEach(cleanup);
 
 function fixture() {
   const requests = [];
-  vi.mocked(historyProbe).mockImplementation((_token, args) => {
+  vi.mocked(readSpectrumPage).mockImplementation((_token, args) => {
     if (args?.time == null) return Promise.resolve();
     return new Promise((resolve, reject) => requests.push({ time: args.time, resolve, reject }));
   });
@@ -26,7 +22,7 @@ function fixture() {
   };
   const { result, rerender, unmount } = renderHook(
     ({ time, cut }) => {
-      const resolve = useHistoryProbe(cut, time, time, fallback);
+      const resolve = useSpectrumPages(cut, time, time, fallback);
       return resolve("L", { withMaxHold: true });
     },
     { initialProps: { time: 5, cut: source } }
@@ -116,7 +112,7 @@ it("reads the latest position when a superseded read failed, without retrying th
 it("passes the frozen shared timeline including pan and zoom to the binary reader", async () => {
   const source = { loudness: { length: 1200, timestampAt: (i) => 100 * i }, spectrumByKey: {} };
   const seen = [];
-  vi.mocked(historyProbe).mockImplementation(async (_, args) => {
+  vi.mocked(readSpectrumPage).mockImplementation(async (_, args) => {
     if (args?.time == null) return;
     seen.push(args.viewport);
     return {
@@ -133,7 +129,7 @@ it("passes the frozen shared timeline including pan and zoom to the binary reade
     };
   });
   const { rerender } = renderHook(
-    ({ time, axis }) => useHistoryProbe(source, time, time, vi.fn(), axis, 0.1),
+    ({ time, axis }) => useSpectrumPages(source, time, time, vi.fn(), axis, 0.1),
     {
       initialProps: { time: 90000, axis: { windowSec: 60, offsetSec: 0 } },
     }
@@ -169,14 +165,14 @@ it("waits for selection motion before refilling an overlapping pan and keeps the
     spectrumByKey: { L: { bands: [1000], length: 0 } },
   };
   const requests = [];
-  vi.mocked(historyProbe).mockImplementation((_, args) =>
+  vi.mocked(readSpectrumPage).mockImplementation((_, args) =>
     args?.time == null
       ? Promise.resolve()
       : new Promise((resolve) => requests.push({ args, resolve }))
   );
   const { result, rerender } = renderHook(
     ({ offsetSec, time }) => {
-      const select = useHistoryProbe(
+      const select = useSpectrumPages(
         source,
         time,
         time,

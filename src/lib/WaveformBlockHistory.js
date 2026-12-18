@@ -1,3 +1,4 @@
+import { HistoryColumns } from "./HistoryColumns.js";
 import { baseChunk, ChunkedHistorySlab, FrozenChunkedHistory } from "./ChunkedHistorySlab.js";
 import { VISUAL_HISTORY_CHUNK_ROWS } from "./historyChunkConfig.js";
 import { PowerOfTwoMinMaxIndex } from "./PowerOfTwoMinMaxIndex.js";
@@ -27,7 +28,7 @@ function schema(stride, columnsPerBatch) {
       chunk.timestamps.byteLength +
       chunk.starts.byteLength +
       chunk.blockMs.byteLength +
-      chunk.pairs.byteLength,
+      (chunk.pairs?.byteLength ?? 0),
   };
 }
 
@@ -62,7 +63,15 @@ function emptyExtrema(channels) {
 
 /** One packed copy of the PCM extrema. Only completed rows enter the index. */
 export class WaveformBlockHistory {
-  constructor(capacity, channels, blockMs, frozen = null) {
+  constructor(capacity, channels, blockMs, frozen = null, readWaveform = null) {
+    this.readWaveform = readWaveform;
+    this.columns = readWaveform
+      ? new HistoryColumns(
+          (token, times) => readWaveform(token, channels, times),
+          !!frozen,
+          Math.min(2048, Math.floor(16384 / channels))
+        )
+      : null;
     this.channels = channels;
     this.stride = channels * 2;
     this.capacity = capacity;
@@ -105,6 +114,10 @@ export class WaveformBlockHistory {
       chunk.starts[row] = this.tailStart;
       chunk.blockMs[row] = this.period;
       chunk.pairs.append(pairs);
+      if (this.columns && !row && this.rows._chunks.length > 2) {
+        const i = this.rows._chunks.length - 3;
+        this.rows._chunks[i] = { ...this.rows._chunks[i], pairs: null };
+      }
     });
     this.used = 0;
   }
@@ -166,14 +179,10 @@ export class WaveformBlockHistory {
 
   _accumulateRow(index, startMs, endMs, extrema) {
     const { chunk, row } = this.rows.chunkAt(index);
-    this._accumulateBlocks(
-      chunk.starts[row],
-      chunk.blockMs[row],
-      chunk.pairs.at(row),
-      startMs,
-      endMs,
-      extrema
-    );
+    const start = chunk.starts[row];
+    const pairs = chunk.pairs?.at(row) ?? this.columns?.get(start, [start, chunk.timestamps[row]]);
+    if (!pairs) return;
+    this._accumulateBlocks(start, chunk.blockMs[row], pairs, startMs, endMs, extrema);
   }
 
   _accumulateBlocks(start, blockMs, pairs, startMs, endMs, extrema) {
@@ -265,20 +274,27 @@ export class WaveformBlockHistory {
   }
 
   freeze() {
-    return new WaveformBlockHistory(this.capacity, this.channels, 1, {
-      rows: new FrozenChunkedHistory(this.rows.freezeChunks()),
-      index: this.index.freeze(),
-      tail: this.tail.slice(0, this.used),
-      used: this.used,
-      tailStart: this.tailStart,
-      period: this.period,
-      cutoff: this.cutoff,
-    });
+    return new WaveformBlockHistory(
+      this.capacity,
+      this.channels,
+      1,
+      {
+        rows: new FrozenChunkedHistory(this.rows.freezeChunks()),
+        index: this.index.freeze(),
+        tail: this.tail.slice(0, this.used),
+        used: this.used,
+        tailStart: this.tailStart,
+        period: this.period,
+        cutoff: this.cutoff,
+      },
+      this.readWaveform
+    );
   }
 
   release() {
     this.used = 0;
     this.tail = new Float32Array(0);
+    this.columns?.release();
     this.rows.release?.();
     this.index.release?.();
   }

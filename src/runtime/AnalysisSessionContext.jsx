@@ -1,3 +1,4 @@
+import { isTauri } from "../ipc/env.js";
 import {
   createContext,
   useCallback,
@@ -8,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { setHistoryProbeRetention } from "../ipc/commands.js";
+import { setHistoryRetention } from "../ipc/commands.js";
 import { EVICTION_GRACE_MS } from "../lib/FrameIntake.js";
 import { useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
 import { useSharedTimeViewport } from "../workspace/useSharedTimeViewport.js";
@@ -293,12 +294,10 @@ export function AnalysisSessionProvider({ children }) {
   useEffect(() => {
     const windowMs = historyRetentionSec * 1000;
     liveIntakeRef.current?.setRetainedVisualKeys(retainedAnalysisKeys, windowMs);
-    if (import.meta.env.VITE_PLVS_HISTORY_PROBE === "1") {
-      void setHistoryProbeRetention(
-        retainedAnalysisKeys.spectrum,
-        EVICTION_GRACE_MS,
-        windowMs
-      ).catch((error) => console.error("History probe retention update failed", error));
+    if (isTauri()) {
+      void setHistoryRetention(retainedAnalysisKeys.spectrum, EVICTION_GRACE_MS, windowMs).catch(
+        (error) => console.error("History retention update failed", error)
+      );
     }
   }, [liveIntakeRef, retainedAnalysisKeys, historyRetentionSec]);
   const { channelRoles } = channelLabelRuntime;

@@ -1,3 +1,4 @@
+import { useHistoryColumns } from "../../hooks/useHistoryColumns.js";
 import { WaveformSurface } from "./WaveformSurface.jsx";
 import { waveformColorScale } from "./waveformColorScale.js";
 import { ChartHoverHud } from "./ChartHoverHud.jsx";
@@ -456,9 +457,12 @@ function WaveformPanelContent({
       );
   const startTimestampMs = timedWaveform?.startMs ?? waveformHistoryWindow?.startRow?.timestampMs;
   const endTimestampMs = timedWaveform?.endMs ?? waveformHistoryWindow?.endRow?.timestampMs;
+  const columnVersion = useHistoryColumns(waveformBlocks);
   const projectBlocks = useMemo(
     () => createWaveformBlockProjector(waveformBlocks, effectiveChannels, canvasW),
-    [waveformBlocks, effectiveChannels, canvasW]
+    // A completed detail read invalidates buckets cached by the projector.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [waveformBlocks, effectiveChannels, canvasW, columnVersion]
   );
   const { mins, maxes, bucketCount, fracPhase, firstBucket, lastBucket, gaps, timestampAtBucket } =
     useMemo(

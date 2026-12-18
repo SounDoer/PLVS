@@ -44,9 +44,9 @@ pub(super) struct Observation {
   rms: Vec<f64>,
   momentary: f64,
   short_term: f64,
-  meter: Option<MeterHistoryEntry>,
+  pub meter: Option<MeterHistoryEntry>,
   pub visual: Option<VisualHistEntry>,
-  waveform: Vec<WaveformBlockBatch>,
+  pub waveform: Vec<WaveformBlockBatch>,
 }
 
 impl Observation {
@@ -198,13 +198,30 @@ struct Row {
   sequence: u64,
   end: usize,
 }
+// Packet coordinates refer to the same frozen binary record as the timeline.
+// Archived chart edges can read a few extrema without decoding a full meter frame.
+#[derive(Clone, Copy)]
+struct Packet {
+  start: f64,
+  period: f64,
+  channels: u16,
+  count: usize,
+  offset: usize,
+}
+impl Packet {
+  fn end(self) -> f64 {
+    self.start + self.period * self.count as f64
+  }
+}
 struct Segment {
+  packets: Vec<Packet>,
   rows: Vec<Row>,
   data: Arc<Lease>,
 }
 
 #[derive(Clone, Default)]
 pub(super) struct Timeline {
+  packets: Vec<Packet>,
   sealed: VecDeque<Arc<Segment>>,
   rows: Vec<Row>,
   tail: Vec<u8>,
@@ -222,7 +239,32 @@ impl Timeline {
     file.seal(&block, write_at).map(Some)
   }
 
-  pub fn commit(&mut self, time: u64, sequence: u64, bytes: &[u8], lease: Option<Arc<Lease>>) {
+  pub fn commit(
+    &mut self,
+    time: u64,
+    sequence: u64,
+    bytes: &[u8],
+    lease: Option<Arc<Lease>>,
+    waveform: &[WaveformBlockBatch],
+  ) {
+    // Waveform F32 sections are last, consecutive and aligned. Compute
+    // offsets backwards so the variable metadata length is irrelevant.
+    let mut offset = self.tail.len() + bytes.len();
+    let first = self.packets.len();
+    for batch in waveform.iter().rev() {
+      offset -= 4 * batch.pairs.len();
+      if batch.channels == 0 || batch.pairs.is_empty() || batch.block_ms <= 0. {
+        continue;
+      }
+      self.packets.push(Packet {
+        start: batch.start_ms,
+        period: batch.block_ms,
+        channels: batch.channels,
+        count: batch.pairs.len() / (2 * usize::from(batch.channels)),
+        offset,
+      });
+    }
+    self.packets[first..].reverse();
     self.rows.push(Row {
       time,
       sequence,
@@ -231,12 +273,75 @@ impl Timeline {
     if let Some(data) = lease {
       self.sealed.push_back(Arc::new(Segment {
         rows: std::mem::take(&mut self.rows),
+        packets: std::mem::take(&mut self.packets),
         data,
       }));
       self.tail.clear();
     } else {
       self.tail.extend_from_slice(bytes);
     }
+  }
+
+  pub fn waveform(
+    &self,
+    file: &File,
+    channels: u16,
+    start: f64,
+    end: f64,
+  ) -> io::Result<Option<Vec<f32>>> {
+    const EPS: f64 = 1e-6;
+    let stride = 2 * usize::from(channels);
+    let mut result = Vec::new();
+    let mut cursor = start;
+    let first = self.sealed.partition_point(|s| {
+      s.rows.last().is_some_and(|r| (r.time as f64) < start - EPS)
+        && s.packets.last().is_none_or(|p| p.end() <= start + EPS)
+    });
+    for seg in self
+      .sealed
+      .iter()
+      .skip(first)
+      .map(Some)
+      .chain(std::iter::once(None))
+    {
+      let packets = seg.map_or(self.packets.as_slice(), |s| s.packets.as_slice());
+      let from = packets.partition_point(|p| p.end() <= cursor + EPS);
+      for p in &packets[from..] {
+        if p.start > cursor + EPS || p.channels != channels {
+          return Ok(None);
+        }
+        let pos = ((cursor - p.start) / p.period).round() as usize;
+        if pos >= p.count {
+          continue;
+        }
+        let count = (p.count - pos).min(((end - cursor) / p.period).round() as usize);
+        if count == 0 || count > 64 || result.len() + count * stride > 64 * stride {
+          return Ok(None);
+        }
+        let offset = p.offset + pos * stride * 4;
+        let len = count * stride * 4;
+        let owned;
+        let bytes = if let Some(s) = seg {
+          owned = super::history_file::read_slice(file, &s.data, offset, len)?;
+          &owned[..]
+        } else {
+          &self.tail[offset..offset + len]
+        };
+        result.extend(
+          bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .copied()
+            .map(f32::from_le_bytes),
+        );
+        cursor = p.start + (pos + count) as f64 * p.period;
+        if (cursor - end).abs() <= EPS {
+          return Ok(Some(result));
+        }
+      }
+    }
+    Ok(None)
   }
 
   pub fn expire_before(&mut self, first: u64) {
@@ -320,6 +425,42 @@ impl Timeline {
 mod tests {
   use super::*;
   #[test]
+  fn archived_waveform_reads_preserve_packet_boundaries_and_gaps() {
+    let mut file = Blocks::new();
+    let mut live = Timeline::default();
+    for i in 0..=SEGMENT_ROWS {
+      let time = (i * 40) as u64;
+      let row = Observation {
+        time,
+        peaks: vec![],
+        rms: vec![],
+        momentary: 0.,
+        short_term: 0.,
+        meter: None,
+        visual: None,
+        waveform: vec![WaveformBlockBatch {
+          start_ms: time as f64,
+          block_ms: 20.,
+          channels: 1,
+          pairs: vec![-0.25, 0.25, -0.75, 0.5],
+        }],
+      };
+      let data = row.encode();
+      let lease = live.prepare(&mut file, &data).unwrap();
+      live.commit(time, time + 1, &data, lease, &row.waveform);
+    }
+    let at = (SEGMENT_ROWS * 40) as f64;
+    assert_eq!(
+      live.waveform(&file.file, 1, at - 20., at + 20.).unwrap(),
+      Some(vec![-0.75, 0.5, -0.25, 0.25])
+    );
+    assert_eq!(
+      live.waveform(&file.file, 2, at - 20., at + 20.).unwrap(),
+      None
+    );
+    assert_eq!(live.waveform(&file.file, 1, at, at + 60.).unwrap(), None);
+  }
+  #[test]
   fn restart_respects_fractional_pcm_end_and_negative_lead_in() {
     let mut clock = SessionClock::default();
     let mut batch = WaveformBlockBatch {
@@ -348,7 +489,7 @@ mod tests {
       }
       let bytes = [i as u8; 4];
       let lease = live.prepare(&mut blocks, &bytes).unwrap();
-      live.commit(i / 2, i, &bytes, lease);
+      live.commit(i / 2, i, &bytes, lease, &[]);
     }
     let frozen = live.clone();
     live.expire_before(70);

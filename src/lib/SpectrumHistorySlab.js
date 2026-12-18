@@ -1,3 +1,4 @@
+import { HistoryColumns } from "./HistoryColumns.js";
 import { DecayFollowers } from "../math/peakDecay.js";
 import { copySpectrumDecay, stepSpectrumDecay } from "../math/spectrumDecay.js";
 import { VISUAL_HISTORY_CHUNK_ROWS } from "./historyChunkConfig.js";
@@ -99,7 +100,7 @@ function chunkSchema(bands, bandCount) {
       /** @type {{ timestamps: { byteLength: any; }; dbA: { byteLength: any; }; maxA: { byteLength: any; }; dbB: { byteLength: any; }; maxB: { byteLength: any; }; hasB: { byteLength: any; }; }} */ chunk
     ) =>
       chunk.timestamps.byteLength +
-      chunk.dbA.byteLength +
+      (chunk.dbA?.byteLength ?? 0) +
       chunk.maxA.byteLength +
       (chunk.dbB?.byteLength ?? 0) +
       (chunk.maxB?.byteLength ?? 0) +
@@ -141,6 +142,7 @@ function maxHoldInChunks(
       continue;
     }
 
+    if (!chunk.dbA) return null;
     for (let sequence = firstSequence; sequence < endSequence; sequence += 1) {
       const row = chunkOffsetForSequence(sequence);
       const offset = row * bandCount;
@@ -174,11 +176,20 @@ function decodedRow(source, decode) {
  * @param {number} row
  * @param {number} bandCount
  */
-function rowFrom(chunk, row, bandCount, bands) {
+function rowFrom(chunk, row, bandCount, bands, columns) {
+  if (!chunk.dbA) {
+    const data = columns?.get(chunk.timestamps[row]);
+    if (!data || data.length !== bandCount) return undefined;
+    return packedRow(data, null, bands, chunk.timestamps[row]);
+  }
   const offset = row * bandCount;
   const primary = chunk.dbA.subarray(offset, offset + bandCount);
   const secondary =
     chunk.dbB && chunk.hasB?.[row] ? chunk.dbB.subarray(offset, offset + bandCount) : null;
+  return packedRow(primary, secondary, bands, chunk.timestamps[row]);
+}
+function packedRow(primary, secondary, bands, timestampMs) {
+  const bandCount = bands.length;
   let dbList;
   let dbListB;
   return {
@@ -207,7 +218,7 @@ function rowFrom(chunk, row, bandCount, bands) {
       if (!secondary || index < 0 || index >= bandCount) return undefined;
       return decodeSecondary(secondary[index]);
     },
-    timestampMs: chunk.timestamps[row],
+    timestampMs,
   };
 }
 
@@ -321,7 +332,7 @@ function stepPackedSpectrum(state, chunk, row) {
 
 function decayStateAt(slab, index) {
   const found = slab.chunkAt(index);
-  if (!found) return null;
+  if (!found?.chunk.dbA) return null;
   const state = copySpectrumDecay(found.chunk.decayStart);
   for (let i = 0; i <= found.row; i++) stepPackedSpectrum(state, found.chunk, i);
   return state;
@@ -331,9 +342,10 @@ export class SpectrumHistorySlab extends ChunkedHistorySlab {
   /**
    * @param {number} capacity
    */
-  constructor(capacity, bands) {
+  constructor(capacity, bands, readColumns = null) {
     const grid = bands ?? [];
     super(capacity, chunkSchema(grid, grid.length));
+    this.columns = readColumns ? new HistoryColumns(readColumns) : null;
     this._bands = grid;
     this._bandCount = grid.length;
     this._decay = copySpectrumDecay(null);
@@ -342,6 +354,9 @@ export class SpectrumHistorySlab extends ChunkedHistorySlab {
     this._lastGapQueryStats = emptyGapQueryStats();
   }
 
+  get version() {
+    return super.version + (this.columns?.version ?? 0);
+  }
   get bandCount() {
     return this._bandCount;
   }
@@ -422,6 +437,13 @@ export class SpectrumHistorySlab extends ChunkedHistorySlab {
       if (row === 0) chunk.decayStart = copySpectrumDecay(this._decay);
       stepPackedSpectrum(this._decay, chunk, row);
     });
+    // Replace the reference, never mutate a sealed chunk shared by a frozen view.
+    // Keep the current and previous chunks for continuous Live scrolling.
+    if (this.columns && this._chunks.length > 2) {
+      const i = this._chunks.length - 3;
+      const chunk = this._chunks[i];
+      if (chunk.dbA) this._chunks[i] = { ...chunk, dbA: null, dbB: null, decayStart: null };
+    }
   }
 
   /**
@@ -430,7 +452,7 @@ export class SpectrumHistorySlab extends ChunkedHistorySlab {
   at(index) {
     const found = this.chunkAt(index);
     if (!found) return undefined;
-    return rowFrom(found.chunk, found.row, this._bandCount, this._bands);
+    return rowFrom(found.chunk, found.row, this._bandCount, this._bands, this.columns);
   }
 
   /**
@@ -468,6 +490,7 @@ export class SpectrumHistorySlab extends ChunkedHistorySlab {
       bands: this._bands,
       bandCount: this._bandCount,
       hasSecondary: this._hasSecondary,
+      columns: this.columns ? new HistoryColumns(this.columns.read, true) : null,
       ...this.freezeChunks(),
     });
   }
@@ -486,6 +509,13 @@ export class SpectrumHistorySlab extends ChunkedHistorySlab {
 }
 
 export class FrozenSpectrumHistory extends FrozenChunkedHistory {
+  get version() {
+    return this.columns?.version ?? 0;
+  }
+  release() {
+    this.columns?.release();
+    super.release();
+  }
   get hasSecondary() {
     return this._hasSecondary;
   }
@@ -495,9 +525,10 @@ export class FrozenSpectrumHistory extends FrozenChunkedHistory {
     return this._bands;
   }
 
-  /** @param {{ bands: any, bandCount: any, hasSecondary: any } & ConstructorParameters<typeof FrozenChunkedHistory>[0]} options */
-  constructor({ bands, bandCount, hasSecondary, ...storage }) {
+  /** @param {{ bands: any, bandCount: any, hasSecondary: any, columns?: any } & ConstructorParameters<typeof FrozenChunkedHistory>[0]} options */
+  constructor({ bands, bandCount, hasSecondary, columns = null, ...storage }) {
     super(storage);
+    this.columns = columns;
     this._bands = bands ?? [];
     this._bandCount = bandCount;
     this._hasSecondary = hasSecondary;
@@ -543,7 +574,7 @@ export class FrozenSpectrumHistory extends FrozenChunkedHistory {
   rowAt(index) {
     const found = this.chunkAt(index);
     if (!found) return undefined;
-    return rowFrom(found.chunk, found.row, this._bandCount, this._bands);
+    return rowFrom(found.chunk, found.row, this._bandCount, this._bands, this.columns);
   }
 
   /**

@@ -178,7 +178,7 @@ export function resolveKeyedVisualIndex(entries, targetTimestampMs, toleranceMs 
  * @param {object} [view.fileVisualCheckpoints] frozen File visual history
  * @param {number} view.sampleSec hist-rate sample period
  * @param {object[]} view.histSourceList loudness hist rows (carry timestampMs)
- * @param {object[]} view.audioList per-tick audio snaps (hist rate)
+ * @param {object[] & {details?:object}} view.audioList per-tick audio snaps (hist rate)
  * @param {number[]} view.corrList per-tick correlation (hist rate)
  * @param {object[]} view.channelMetadataList per-tick channel metadata (hist rate)
  * @param {object} view.liveAudio live audio fallback
@@ -191,7 +191,8 @@ export function resolveSnapshot(view) {
 
   const snapAudio = audioSnapIdx >= 0 ? rowAt(audioList, audioSnapIdx) : undefined;
   const precise = !view.fileVisualCheckpoints && Number.isFinite(view.requestedTimestampMs);
-  const missing = view.selectedOffset >= 0 && (snapIdx < 0 || (precise && !snapAudio));
+  const missing =
+    view.selectedOffset >= 0 && (snapIdx < 0 || ((precise || audioList?.details) && !snapAudio));
   let displayAudio = missing
     ? { peakDb: [], rmsDb: [], correlation: -Infinity }
     : (snapAudio ?? liveAudio);

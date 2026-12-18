@@ -1,4 +1,4 @@
-//! Opt-in desktop comparison. Keep the ordinary JS intake as an independent oracle.
+//! Live measurement storage shared by independently frozen desktop views.
 //! A single ordered writer persists all observation families in the same private file.
 use super::{
   history_blocks::{Blocks, Series},
@@ -26,6 +26,7 @@ struct Cut {
 
 #[derive(Default)]
 struct Views {
+  generation: u64,
   live: Option<Arc<Cut>>,
   released: HashMap<String, u32>,
   frozen: HashMap<String, (u32, Arc<Cut>)>,
@@ -57,14 +58,25 @@ impl Views {
   }
 }
 
-pub(crate) struct Probe {
+pub(crate) struct Session {
   cache: std::path::PathBuf,
   views: Mutex<Arc<Mutex<Views>>>,
-  retention: Arc<Mutex<Option<Retention>>>,
+  retention: Arc<Mutex<Retention>>,
+  subscribers: Subscribers,
 }
 
+type Subscribers = Arc<Mutex<HashMap<String, tauri::ipc::Channel<u64>>>>;
+static NEXT_SESSION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+fn new_views() -> Views {
+  Views {
+    generation: NEXT_SESSION.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+    ..Views::default()
+  }
+}
+
+#[derive(Default)]
 struct Retention {
-  keys: HashSet<String>,
+  clients: HashMap<String, HashSet<String>>,
   grace_ms: u64,
   window_ms: u64,
 }
@@ -72,21 +84,130 @@ struct Retention {
 // Retention belongs to the union of open panels, even if the current
 // channel layout or Dock suppresses computation of some keys.
 #[tauri::command]
-pub(crate) fn history_probe_retention(
-  probe: tauri::State<'_, Probe>,
+pub(crate) fn set_history_retention(
+  window: tauri::WebviewWindow,
+  session: tauri::State<'_, Session>,
   keys: HashSet<String>,
   grace_ms: u64,
   window_ms: u64,
 ) -> Result<(), String> {
-  *probe.retention.lock().map_err(|_| "history unavailable")? = Some(Retention {
-    keys,
-    grace_ms,
-    window_ms,
-  });
+  let mut retention = session
+    .retention
+    .lock()
+    .map_err(|_| "history unavailable")?;
+  retention.clients.insert(window.label().to_owned(), keys);
+  retention.grace_ms = grace_ms;
+  retention.window_ms = window_ms;
   Ok(())
 }
 
+// Register before the initial catch-up. Readers request pages independently
+// and coalesce notifications while busy. The writer never waits for a UI reply.
+#[tauri::command]
+pub(crate) fn follow_history(
+  window: tauri::WebviewWindow,
+  session: tauri::State<'_, Session>,
+  updates: tauri::ipc::Channel<u64>,
+) -> Result<(), String> {
+  let mut clients = session
+    .subscribers
+    .lock()
+    .map_err(|_| "history unavailable")?;
+  clients.insert(window.label().to_owned(), updates);
+  Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn unfollow_history(
+  window: tauri::WebviewWindow,
+  session: tauri::State<'_, Session>,
+  id: u32,
+) -> Result<(), String> {
+  let mut clients = session
+    .subscribers
+    .lock()
+    .map_err(|_| "history unavailable")?;
+  if clients
+    .get(window.label())
+    .is_some_and(|client| client.id() == id)
+  {
+    clients.remove(window.label());
+  }
+  Ok(())
+}
+
+// The renderer counts samples. A visual stream can run below its nominal
+// cadence. Keep the block crossing its first retained row readable for Hold.
+#[derive(Default)]
+struct Boundaries {
+  blocks: std::collections::VecDeque<u64>,
+  last: u64,
+  used: usize,
+}
+
+impl Boundaries {
+  fn push(&mut self, time: u64) {
+    if self.used == 0 {
+      self.blocks.push_back(time);
+    }
+    self.used = (self.used + 1) % 1024;
+    self.last = time;
+  }
+
+  fn first(&mut self, capacity: usize) -> Option<u64> {
+    let tail = if self.used == 0 { 1024 } else { self.used };
+    let count = 1 + capacity.saturating_sub(tail).div_ceil(1024);
+    while self.blocks.len() > count {
+      self.blocks.pop_front();
+    }
+    self.blocks.front().copied()
+  }
+}
+
+#[derive(Default)]
+struct RetainedRows {
+  meter: Boundaries,
+  stereo: HashMap<String, Boundaries>,
+  vectors: HashMap<String, Boundaries>,
+}
+
+impl RetainedRows {
+  fn earliest(&mut self, row: &Observation, window_ms: u64) -> u64 {
+    let cutoff = row.time.saturating_sub(window_ms);
+    if row.meter.is_some() {
+      self.meter.push(row.time);
+    }
+    let mut first = cutoff.min(
+      self
+        .meter
+        .first(window_ms.div_ceil(100) as usize)
+        .unwrap_or(cutoff),
+    );
+    if let Some(v) = &row.visual {
+      for key in v.stereo_map_by_key.keys() {
+        self.stereo.entry(key.clone()).or_default().push(row.time);
+      }
+      for key in v.vectorscope_by_key.keys() {
+        self.vectors.entry(key.clone()).or_default().push(row.time);
+      }
+    }
+    for streams in [&mut self.stereo, &mut self.vectors] {
+      streams.retain(|_, stream| {
+        if stream.last < cutoff {
+          return false;
+        }
+        if let Some(time) = stream.first(window_ms.div_ceil(40) as usize) {
+          first = first.min(time);
+        }
+        true
+      });
+    }
+    first
+  }
+}
+
 struct Writer {
+  retained: RetainedRows,
   file: Blocks,
   reader: Arc<File>,
   grid: Vec<f64>,
@@ -96,9 +217,9 @@ struct Writer {
   status: Status,
   retry: Option<Instant>,
   constrained: bool,
-  retention: Arc<Mutex<Option<Retention>>>,
+  retention: Arc<Mutex<Retention>>,
+  subscribers: Subscribers,
   views: Arc<Mutex<Views>>,
-  capacity: Option<usize>,
   lost: u64,
   count: u64,
 }
@@ -111,16 +232,23 @@ pub(crate) struct Capture {
   app: Arc<Mutex<Option<tauri::AppHandle>>>,
 }
 
-impl Probe {
+impl Session {
   pub(crate) fn new(cache: std::path::PathBuf) -> Self {
     Self {
       cache,
       views: Default::default(),
       retention: Default::default(),
+      subscribers: Default::default(),
     }
   }
 
   pub(crate) fn detach(&self, label: &str) {
+    if let Ok(mut clients) = self.subscribers.lock() {
+      clients.remove(label);
+    }
+    if let Ok(mut retention) = self.retention.lock() {
+      retention.clients.remove(label);
+    }
     if let Ok(views) = self.views.lock() {
       if let Ok(mut state) = views.lock() {
         state.frozen.remove(label);
@@ -146,10 +274,11 @@ impl Probe {
   fn open(&self, app: &tauri::AppHandle, sample_rate: u32) -> Option<Capture> {
     let file = Blocks::create(&self.cache).ok()?;
     let reader = Arc::new(file.file.try_clone().ok()?);
-    let views = Arc::new(Mutex::new(Views::default()));
+    let views = Arc::new(Mutex::new(new_views()));
     *self.views.lock().ok()? = views.clone();
     let events = Arc::new(Mutex::new(Some(app.clone())));
     let writer = Writer {
+      retained: RetainedRows::default(),
       file,
       reader,
       grid: crate::dsp::spectrum_band_centers(sample_rate as f64),
@@ -160,11 +289,8 @@ impl Probe {
       cache: self.cache.clone(),
       next_space_check: Instant::now(),
       retention: self.retention.clone(),
+      subscribers: self.subscribers.clone(),
       views,
-      capacity: std::env::var("PLVS_HISTORY_ROWS")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .filter(|n| *n > 0),
       lost: 0,
       count: 0,
     };
@@ -207,6 +333,7 @@ struct Measurement<'a> {
   sequence: u64,
   clock: u64,
   encoded: &'a [u8],
+  waveform: &'a [crate::ipc::types::WaveformBlockBatch],
 }
 
 fn append_measurement(
@@ -234,6 +361,7 @@ fn append_measurement(
     measurement.sequence,
     measurement.encoded,
     block,
+    measurement.waveform,
   );
   for (key, row) in staged {
     index
@@ -304,10 +432,11 @@ fn record(
 
 impl Sink<Observation> for Writer {
   fn reset(&mut self, _: u64) {
+    self.retained = RetainedRows::default();
     self.retry = None;
     self.notify(Status::Ready);
     if let Ok(mut state) = self.views.lock() {
-      *state = Views::default();
+      *state = new_views();
     }
   }
   fn append(&mut self, at: Cursor, observation: Observation) -> bool {
@@ -351,14 +480,10 @@ impl Sink<Observation> for Writer {
     let Ok(guard) = self.retention.lock() else {
       return false;
     };
-    let Some(policy) = guard.as_ref() else {
-      return false;
-    };
-    let capacity = self
-      .capacity
-      .unwrap_or(usize::MAX)
-      .min(policy.window_ms.div_ceil(40) as usize);
+    let policy = &*guard;
+    let capacity = policy.window_ms.div_ceil(40) as usize;
     if capacity == 0 {
+      self.retained = RetainedRows::default();
       live.keys.clear();
       live.timeline = Timeline::default();
       live.sequence = at.sequence;
@@ -371,14 +496,14 @@ impl Sink<Observation> for Writer {
     live.keys.retain(|key, series| {
       series.keep(
         time,
-        policy.keys.contains(key),
+        policy.clients.values().any(|keys| keys.contains(key)),
         policy.grace_ms,
         policy.window_ms,
       )
     });
     live
       .timeline
-      .expire_before(observation.time.saturating_sub(policy.window_ms));
+      .expire_before(self.retained.earliest(&observation, policy.window_ms));
     let status = record(
       &mut self.file,
       live,
@@ -390,6 +515,7 @@ impl Sink<Observation> for Writer {
         sequence: at.sequence,
         clock: observation.time,
         encoded: &encoded,
+        waveform: &observation.waveform,
       },
     );
     drop(guard);
@@ -397,6 +523,9 @@ impl Sink<Observation> for Writer {
     drop(state);
     let accepted = matches!(status, Status::Ready | Status::Shortened);
     if accepted {
+      if let Ok(mut clients) = self.subscribers.lock() {
+        clients.retain(|_, ch| ch.send(at.sequence).is_ok());
+      }
       self.count += 1;
       self.retry = None;
     } else {
@@ -415,7 +544,7 @@ impl Sink<Observation> for Writer {
     self.lost += last - first + 1;
   }
   fn flushed(&mut self) {
-    eprintln!(
+    log::debug!(
       "HISTORY_WRITER rows={} lost={} bytes={} keys={}",
       self.count,
       self.lost,
@@ -433,7 +562,9 @@ impl Sink<Observation> for Writer {
 #[tauri::command]
 pub(crate) async fn live_history_range(
   window: tauri::WebviewWindow,
-  token: u32,
+  token: Option<u32>,
+  generation: Option<u64>,
+  meters: Option<bool>,
   start: u64,
   end: u64,
   after: u64,
@@ -441,7 +572,7 @@ pub(crate) async fn live_history_range(
   use crate::ipc::wire::{FrameWire, WireSection, FRAME_WIRE_VERSION};
   use tauri::Manager;
   let views = window
-    .try_state::<Probe>()
+    .try_state::<Session>()
     .ok_or("history unavailable")?
     .views
     .lock()
@@ -449,14 +580,52 @@ pub(crate) async fn live_history_range(
     .clone();
   let owner = window.label().to_owned();
   tauri::async_runtime::spawn_blocking(move || {
-    let cut = views
-      .lock()
-      .map_err(|_| "history unavailable")?
-      .freeze(&owner, token)?;
+    let (cut, epoch) = {
+      let mut state = views.lock().map_err(|_| "history unavailable")?;
+      let selected = match token {
+        Some(token) => state.freeze(&owner, token)?,
+        None => {
+          let Some(cut) = state.live.clone() else {
+            let meta = serde_json::json!({
+              "wireVersion": FRAME_WIRE_VERSION, "generation": state.generation,
+              "sequence": 0, "more": false, "frames": []
+            });
+            return Ok(tauri::ipc::Response::new(
+              FrameWire::new().encode(&meta.to_string()),
+            ));
+          };
+          cut
+        }
+      };
+      (selected, state.generation)
+    };
+    let after = if generation.is_some_and(|id| id != epoch) {
+      0
+    } else {
+      after
+    };
     let (rows, more) = cut
       .timeline
       .page(&cut.file, start, end, after)
       .map_err(|e| e.to_string())?;
+    // The meter projection shares observation storage. It does not transfer
+    // waveform, vector or stereo sections while scrolling numerical readouts.
+    if meters == Some(true) {
+      let mut values = Vec::new();
+      for (_, data) in &rows {
+        let size = data.get(..4).ok_or("short meter record")?;
+        let len = u32::from_le_bytes(size.try_into().unwrap()) as usize;
+        let mut header: serde_json::Value =
+          serde_json::from_slice(data.get(4..4 + len).ok_or("bad meter record")?)
+            .map_err(|e| e.to_string())?;
+        let fields = header.as_object_mut().ok_or("invalid meter header")?;
+        fields.remove("visualHistTick");
+        fields.remove("waveformBlocks");
+        values.push(header);
+      }
+      let body = serde_json::json!({"frames":values,"after":rows.last().map(|r|r.0),"more":more});
+      return Ok(tauri::ipc::Response::new(body.to_string()));
+    }
     let mut wire = FrameWire::new();
     let frames = rows
       .iter()
@@ -470,6 +639,7 @@ pub(crate) async fn live_history_range(
     let meta = serde_json::json!({
       "wireVersion": FRAME_WIRE_VERSION,
       "sequence": cut.sequence,
+      "generation":epoch,
       "frames": frames,
       "more": more,
     });
@@ -479,58 +649,133 @@ pub(crate) async fn live_history_range(
   .map_err(|e| e.to_string())?
 }
 
-#[derive(serde::Serialize)]
-struct Sample {
-  key: String,
-  time: u64,
-  values: Vec<i16>,
-  peak: Vec<i16>,
-  bands: usize,
-  from_file: bool,
-}
-
 #[tauri::command]
-pub(crate) async fn history_probe(
+pub(crate) async fn spectrum_page(
   window: tauri::WebviewWindow,
   token: u32,
   time: Option<u64>,
-  through: Option<f64>,
-  report: Option<String>,
-  page: Option<bool>,
   viewport: Option<[f64; 2]>,
-) -> Result<tauri::ipc::InvokeResponseBody, String> {
+) -> Result<tauri::ipc::Response, String> {
   use tauri::Manager;
-  let probe = window.try_state::<Probe>().ok_or("probe disabled")?;
-  if let Some(line) = report {
-    if line.len() <= 512 {
-      eprintln!("HISTORY_VIEW {}", line.escape_default());
-    }
-    return Ok(tauri::ipc::InvokeResponseBody::Json("null".into()));
-  }
-  let views = probe.views.lock().map_err(|_| "probe unavailable")?.clone();
+  let session = window.try_state::<Session>().ok_or("history unavailable")?;
+  let views = session
+    .views
+    .lock()
+    .map_err(|_| "history unavailable")?
+    .clone();
   let owner = window.label().to_owned();
-  tauri::async_runtime::spawn_blocking(move ||{
-    let Some(stamp)=time else {
-      views.lock().map_err(|_|"history unavailable")?.release(&owner,token);
-      return Ok(tauri::ipc::InvokeResponseBody::Json("null".into()));
+  tauri::async_runtime::spawn_blocking(move || {
+    let Some(stamp) = time else {
+      views
+        .lock()
+        .map_err(|_| "history unavailable")?
+        .release(&owner, token);
+      return Ok(tauri::ipc::Response::new(Vec::<u8>::new()));
     };
-    let cut=views.lock().map_err(|_|"history unavailable")?.freeze(&owner,token)?;
-    let started=Instant::now();
-    if page == Some(true) {
-      let bounds=viewport.filter(|_|std::env::var_os("PLVS_HISTORY_VIEWPORT").as_deref()==Some(std::ffi::OsStr::new("1")));
-      return encode_page(&cut,stamp,bounds).map(tauri::ipc::InvokeResponseBody::Raw);
-    }
-    let mut samples=vec![];
-    for (key,series) in &cut.keys {
-      let stop=series.times.partition_point(|t|*t<=stamp);
-      if stop==0 || series.times[stop-1]!=stamp {continue;}
-      let mut rows=series.range(&cut.file,stop-1,stop).map_err(|e|e.to_string())?;
-      let prefix=series.times.partition_point(|t|*t as f64<=through.unwrap_or(stamp as f64));
-      let peak=series.peak_through(&cut.file,prefix).map_err(|e|e.to_string())?;
-      samples.push(Sample{key:key.clone(),time:stamp,values:rows.remove(0),peak,bands:series.bands(),from_file:series.sealed_at(stop-1)});
-    }
-    Ok(tauri::ipc::InvokeResponseBody::Json(serde_json::json!({"samples":samples,"sequence":cut.sequence,"readUs":started.elapsed().as_micros()}).to_string()))
-  }).await.map_err(|e|e.to_string())?
+    let cut = views
+      .lock()
+      .map_err(|_| "history unavailable")?
+      .freeze(&owner, token)?;
+    encode_page(&cut, stamp, viewport).map(tauri::ipc::Response::new)
+  })
+  .await
+  .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn waveform_columns(
+  window: tauri::WebviewWindow,
+  token: Option<u32>,
+  channels: u16,
+  times: Vec<[f64; 2]>,
+) -> Result<tauri::ipc::Response, String> {
+  use crate::ipc::wire::{FrameWire, WireSection, FRAME_WIRE_VERSION};
+  use tauri::Manager;
+  if channels == 0
+    || channels > 128
+    || times.len() > 2048
+    || times.len() * usize::from(channels) > 16384
+    || times
+      .iter()
+      .any(|[a, b]| !a.is_finite() || !b.is_finite() || a >= b)
+  {
+    return Err("invalid column selection".into());
+  }
+  let session = window.try_state::<Session>().ok_or("history unavailable")?;
+  let views = session
+    .views
+    .lock()
+    .map_err(|_| "history unavailable")?
+    .clone();
+  let owner = window.label().to_owned();
+  tauri::async_runtime::spawn_blocking(move || {
+    let cut = {
+      let mut views = views.lock().map_err(|_| "history unavailable")?;
+      match token {
+        Some(id) => views.freeze(&owner, id)?,
+        None => views.live.clone().ok_or("no history")?,
+      }
+    };
+    let rows = times
+      .into_iter()
+      .map(|[start, end]| cut.timeline.waveform(&cut.file, channels, start, end))
+      .collect::<std::io::Result<Vec<_>>>()
+      .map_err(|e| e.to_string())?;
+    let mut wire = FrameWire::new();
+    let values = rows
+      .iter()
+      .map(|row| row.as_ref().map(|v| wire.push(WireSection::F32(v))))
+      .collect::<Vec<_>>();
+    let meta = serde_json::json!({"wireVersion":FRAME_WIRE_VERSION,"values":values});
+    Ok(tauri::ipc::Response::new(wire.encode(&meta.to_string())))
+  })
+  .await
+  .map_err(|e| e.to_string())?
+}
+
+// A wide spectrogram needs one row per sampled column. Group requests by
+// disk block so sparse reads never scan the measurements between columns.
+#[tauri::command]
+pub(crate) async fn spectrum_columns(
+  window: tauri::WebviewWindow,
+  token: Option<u32>,
+  key: String,
+  times: Vec<u64>,
+) -> Result<tauri::ipc::Response, String> {
+  use crate::ipc::wire::{FrameWire, WireSection, FRAME_WIRE_VERSION};
+  use tauri::Manager;
+  if times.len() > 2048 || !times.is_sorted() {
+    return Err("invalid column selection".into());
+  }
+  let session = window.try_state::<Session>().ok_or("history unavailable")?;
+  let views = session
+    .views
+    .lock()
+    .map_err(|_| "history unavailable")?
+    .clone();
+  let owner = window.label().to_owned();
+  tauri::async_runtime::spawn_blocking(move || {
+    let cut = {
+      let mut views = views.lock().map_err(|_| "history unavailable")?;
+      match token {
+        Some(id) => views.freeze(&owner, id)?,
+        None => views.live.clone().ok_or("no history")?,
+      }
+    };
+    let series = cut.keys.get(&key).ok_or("missing spectrum")?;
+    let rows = series
+      .columns(&cut.file, &times)
+      .map_err(|e| e.to_string())?;
+    let mut wire = FrameWire::new();
+    let values = rows
+      .iter()
+      .map(|row| row.as_ref().map(|v| wire.push(WireSection::I16(v))))
+      .collect::<Vec<_>>();
+    let meta = serde_json::json!({"wireVersion":FRAME_WIRE_VERSION,"values":values});
+    Ok(tauri::ipc::Response::new(wire.encode(&meta.to_string())))
+  })
+  .await
+  .map_err(|e| e.to_string())?
 }
 
 // Reuse live frame transport. Rows and prefix peaks stay in packed centi-dB.
@@ -540,7 +785,7 @@ fn encode_page(cut: &Cut, stamp: u64, viewport: Option<[f64; 2]>) -> Result<Vec<
   use crate::ipc::wire::{FrameWire, WireSection, FRAME_WIRE_VERSION};
   let mut data = vec![];
   let width: usize = cut.keys.values().map(|s| s.max_row_bytes).sum();
-  // Experimental per-view payload budget, independent of retention duration.
+  // Per-view payload budget, independent of retention duration.
   let limit = (8 * 1024 * 1024 / width.max(1)).clamp(1, 2048);
   for (key, series) in &cut.keys {
     let times = &series.times;
@@ -606,6 +851,18 @@ fn page_bounds(
 mod tests {
   use super::*;
   #[test]
+  fn retention_keeps_the_partial_leading_block_at_non_nominal_cadence() {
+    let mut stream = Boundaries::default();
+    for i in 0..2049 {
+      stream.push(i * 55);
+    }
+    assert_eq!(stream.first(2048), Some(0));
+    assert_eq!(stream.first(1025), Some(1024 * 55));
+    assert_eq!(stream.first(1), Some(2048 * 55));
+    assert_eq!(stream.first(4096), Some(2048 * 55));
+  }
+
+  #[test]
   fn pressure_is_atomic_across_keys_and_preserves_frozen_rows() {
     let mut file = Blocks::new();
     let mut live = Cut {
@@ -636,6 +893,7 @@ mod tests {
           &Measurement {
             clock: time,
             sequence: time + 1,
+            waveform: &[],
             encoded: &[1]
           }
         ),
@@ -656,6 +914,7 @@ mod tests {
         &Measurement {
           clock: 31,
           sequence: 31 + 1,
+          waveform: &[],
           encoded: &[1]
         }
       ),
@@ -678,6 +937,7 @@ mod tests {
         &Measurement {
           clock: 32,
           sequence: 32 + 1,
+          waveform: &[],
           encoded: &[1]
         }
       ),
@@ -700,6 +960,7 @@ mod tests {
           &Measurement {
             clock: time,
             sequence: time + 1,
+            waveform: &[],
             encoded: &[1]
           }
         ),

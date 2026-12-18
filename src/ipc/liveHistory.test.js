@@ -1,8 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { readLiveHistoryRange } from "./commands.js";
+import { followLiveHistory, readLiveHistoryRange } from "./commands.js";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(),
+  Channel: class {
+    id = 17;
+  },
+}));
 
 function encode(data, sections = []) {
   const json = new TextEncoder().encode(JSON.stringify({ wireVersion: 2, ...data }));
@@ -18,7 +23,7 @@ function encode(data, sections = []) {
   return buf;
 }
 
-function page(ids, more = false, sequence = 9) {
+function page(ids, more = false, sequence = 9, generation = 1) {
   const sections = ids.map(() =>
     encode(
       { timestampMs: 10, visualHistTick: { spatialBands: { $bin: 0, dtype: "u8", len: 1 } } },
@@ -27,6 +32,7 @@ function page(ids, more = false, sequence = 9) {
   );
   return encode(
     {
+      generation,
       sequence,
       more,
       frames: ids.map((id, i) => ({
@@ -83,4 +89,40 @@ describe("Live history range", () => {
     controller.abort();
     expect((await next).done).toBe(true);
   });
+});
+
+it("registers before catch-up, follows by sequence and releases on abort", async () => {
+  const received = [];
+  const control = new AbortController();
+  let updates;
+  vi.mocked(invoke).mockImplementation(async (command, input) => {
+    const args = /** @type {Record<string,any>} */ (input);
+    if (command === "follow_history") {
+      updates = args.updates;
+      return;
+    }
+    if (command === "unfollow_history") return;
+    if (args.generation == null) {
+      updates.onmessage(4);
+      return page([1, 2], false, 2);
+    }
+    if (args.generation === 1 && args.after === 2) {
+      return page([3, 4], false, 4);
+    }
+    return page([1], false, 1, 2);
+  });
+  await followLiveHistory({
+    signal: control.signal,
+    onPage: ({ reset, rows }) => {
+      received.push([reset, ...rows.map((r) => r.sequence)]);
+      if (received.length === 2) updates.onmessage(1);
+      if (received.length === 3) control.abort();
+    },
+  });
+  expect(received).toEqual([
+    [true, 1, 2],
+    [false, 3, 4],
+    [true, 1],
+  ]);
+  expect(invoke).toHaveBeenLastCalledWith("unfollow_history", { id: 17 });
 });

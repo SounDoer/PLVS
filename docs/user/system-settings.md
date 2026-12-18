@@ -401,6 +401,11 @@ from now on. Expired data cannot be recovered. Neither change interrupts capture
 or affects cumulative readings. An open Snapshot keeps its original range and selection until you
 return to Live. File Mode is unaffected.
 
+PLVS keeps Live measurements and waveform summaries in a temporary file in its local cache.
+The file contains no audio recording. Stop and Start keep the session available. Quitting PLVS
+releases it. On low disk space PLVS may shorten the available history or pause history recording.
+A status notice tells you when this happens. Live metering continues.
+
 **Live Dialogue Detection** is on by default. Turn it off to reduce processing load when you
 only need programme measurements. Switching it on or off starts a fresh Live measurement.
 The File toolbar has its own **Dialogue Detection** switch.

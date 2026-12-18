@@ -69,6 +69,7 @@ function cloneChunk(chunk) {
 }
 
 function payloadBytes(chunk) {
+  if (chunk.archived) return chunk.timestamps.byteLength;
   let bytes =
     chunk.timestamps.byteLength +
     chunk.dialoguePercent.byteLength +
@@ -86,6 +87,7 @@ const SCHEMA = { name: "AudioSnapHistorySlab", createChunk, cloneChunk, payloadB
  * @param {number} row
  */
 function rowFrom(chunk, row) {
+  if (chunk.archived) return undefined;
   const result = { timestampMs: chunk.timestamps[row] };
   for (const field of SCALAR_FIELDS) result[field] = chunk[field][row];
   const percent = chunk.dialoguePercent[row];
@@ -109,8 +111,9 @@ export class AudioSnapHistorySlab extends ChunkedHistorySlab {
   /**
    * @param {number} capacity
    */
-  constructor(capacity) {
+  constructor(capacity, archive = false) {
     super(capacity, SCHEMA);
+    this.archive = archive;
   }
 
   /**
@@ -150,6 +153,18 @@ export class AudioSnapHistorySlab extends ChunkedHistorySlab {
         for (const field of CHANNEL_FIELDS) chunk[field].append(snap?.[field]);
       }
     );
+    if (this.archive && this._chunks.length > 2) {
+      const index = this._chunks.length - 3;
+      const old = this._chunks[index];
+      if (!old.archived)
+        this._chunks[index] = {
+          archived: true,
+          sequenceStart: old.sequenceStart,
+          rowCount: old.rowCount,
+          sealed: true,
+          timestamps: old.timestamps,
+        };
+    }
   }
 
   /**
@@ -181,11 +196,13 @@ export class AudioSnapHistorySlab extends ChunkedHistorySlab {
 }
 
 export class FrozenAudioSnapHistory extends FrozenChunkedHistory {
+  details = null;
   /**
    * @param {number} index
    */
   rowAt(index) {
     const found = this.chunkAt(index);
+    if (found?.chunk.archived) return this.details?.sample(this, index, "audio");
     return found ? rowFrom(found.chunk, found.row) : undefined;
   }
 

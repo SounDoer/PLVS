@@ -114,11 +114,9 @@ impl Series {
       .is_some_and(|&last| time.saturating_sub(last) <= window)
   }
 
-  #[cfg(feature = "dev-identity")]
   pub(super) fn bands(&self) -> usize {
     self.grid.len()
   }
-  #[cfg(feature = "dev-identity")]
   pub(super) fn sealed_at(&self, index: usize) -> bool {
     (index + self.skip) / BLOCK_ROWS < self.sealed.len()
   }
@@ -234,13 +232,36 @@ impl Series {
     }
   }
 
-  #[cfg(feature = "dev-identity")]
   pub(super) fn oldest_recyclable(&self, bytes: usize) -> Option<u64> {
     let i = self
       .sealed
       .iter()
       .position(|block| Arc::strong_count(block) == 1 && block.lease.capacity >= bytes)?;
     Some(self.times[(i + 1) * BLOCK_ROWS - self.skip - 1])
+  }
+
+  pub(super) fn columns(&self, reader: &File, stamps: &[u64]) -> io::Result<Vec<Option<Vec<i16>>>> {
+    let mut cached = Vec::new();
+    let mut first = 0;
+    let mut result = Vec::with_capacity(stamps.len());
+    for stamp in stamps {
+      let index = self.times.partition_point(|time| time < stamp);
+      if self.times.get(index) != Some(stamp) {
+        result.push(None);
+        continue;
+      }
+      let pos = index + self.skip;
+      if pos < first || pos >= first + cached.len() {
+        first = pos / BLOCK_ROWS * BLOCK_ROWS;
+        cached = self.physical_rows(
+          reader,
+          first,
+          (first + BLOCK_ROWS).min(self.times.len() + self.skip),
+        )?;
+      }
+      result.push(Some(cached[pos - first][..self.grid.len()].to_vec()));
+    }
+    Ok(result)
   }
 
   // The reader holds immutable leases for sealed blocks. Copy only the partial tail
@@ -504,5 +525,37 @@ fn decay_preserves_partial_first_block_and_secondary_deadlines() {
       .unwrap()
       .time,
     2 * BLOCK_ROWS as u64 * 40
+  );
+}
+
+#[test]
+fn sparse_columns_skip_expired_rows_and_do_not_copy_the_secondary_plane() {
+  let mut file = Blocks::new();
+  let mut series = Series::default();
+  for i in 0..64 {
+    series
+      .append_bounded(
+        &mut file,
+        i * 40,
+        &[100.],
+        &SpectrumVisualEntry {
+          smooth_db: vec![-(i as f32)],
+          smooth_db_b: vec![-1.],
+        },
+        43,
+      )
+      .unwrap();
+  }
+  assert_eq!(
+    series
+      .columns(&file.file, &[0, 840, 880, 900, 2520])
+      .unwrap(),
+    vec![
+      None,
+      Some(vec![-2100]),
+      Some(vec![-2200]),
+      None,
+      Some(vec![-6300])
+    ]
   );
 }

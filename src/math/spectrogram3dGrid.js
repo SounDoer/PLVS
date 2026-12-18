@@ -40,7 +40,7 @@ import { SPECTROGRAM_DB_MAX } from "../config/scales.js";
 
 /**
  * @param {object} args
- * @param {{ length: number, rowAt: (i: number) => any, timestampAt: (i: number) => number }} args.view
+ * @param {{ length: number, columns?:object, rowAt: (i: number) => any, timestampAt: (i: number) => number }} args.view
  * @param {number} args.startIdx first in-window frame index, inclusive
  * @param {number} args.endIdx last in-window frame index, inclusive
  * @param {number} args.oldestMs window start, in ms
@@ -145,6 +145,9 @@ export function sampleWaterfallGrid({
 
     const bucket = Math.floor(ts / strideMs);
     if (bucket === lastBucket) continue;
+    // An archived column schedules a read. Do not request every subsequent
+    // row in the bucket while its selected column is pending.
+    if (view.columns) lastBucket = bucket;
     if (!writeRow(i, ts, count)) continue;
 
     lastBucket = bucket;

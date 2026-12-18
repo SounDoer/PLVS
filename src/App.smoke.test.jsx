@@ -55,6 +55,11 @@ vi.mock("./ipc/env.js", () => ({ isTauri: vi.fn(() => false) }));
 // IPC surface: everything resolves benignly. Add exports here if the mount throws
 // "No export named X" — keep resolutions inert, do not weaken assertions instead.
 vi.mock("./ipc/commands.js", () => ({
+  readMeterRange: vi.fn().mockResolvedValue([]),
+  readSpectrumColumns: vi.fn().mockResolvedValue([]),
+  readWaveformColumns: vi.fn().mockResolvedValue([]),
+  setHistoryRetention: vi.fn().mockResolvedValue(undefined),
+  readSpectrumPage: vi.fn().mockResolvedValue({ pages: [] }),
   applyWindowBounds: vi.fn().mockResolvedValue(undefined),
   resolveWindowBounds: vi.fn(async (bounds) => bounds),
   moveMainWindow: vi.fn().mockResolvedValue(undefined),

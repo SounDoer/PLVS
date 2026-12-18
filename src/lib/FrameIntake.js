@@ -1,3 +1,4 @@
+import { MeterDetails } from "./MeterDetails.js";
 import { PlaybackHistory } from "./PlaybackHistory.js";
 import { createPeakRuntime } from "./peakRuntime.js";
 import {
@@ -157,13 +158,12 @@ function createTimestampDomain() {
  * spectrumSnapRef / spectrumDataSnapRef / spectrumDataRef / histRef pattern.
  */
 export class FrameIntake {
-  constructor({ live = false } = {}) {
+  constructor({ live = false, readMeters = null, readWaveform = null, readColumns = null } = {}) {
     this._live = live;
-    this._archiveVisual =
-      live &&
-      import.meta.env?.VITE_PLVS_HISTORY_PROBE === "1" &&
-      import.meta.env?.VITE_PLVS_HISTORY_NATIVE_ONLY === "1" &&
-      import.meta.env?.VITE_PLVS_HISTORY_SINGLE === "1";
+    this._archiveVisual = live && !!readColumns;
+    this._readMeters = live ? readMeters : null;
+    this._readWaveform = live ? readWaveform : null;
+    this._readColumns = live ? readColumns : null;
     this.peakRuntime = live ? createPeakRuntime() : null;
     this.livePanelPeaks = createLivePanelPeaks();
     this.liveSpectrumHolds = createLiveSpectrumHolds();
@@ -229,25 +229,12 @@ export class FrameIntake {
   }
 
   _spectrumCapacity(visualMaxSamples, secondary) {
-    // The opt-in short rollover trial must compare peaks over the same
-    // retained interval on both sides. File analysis keeps its own size.
-    const windowCapacity =
-      this._live && import.meta.env?.VITE_PLVS_HISTORY_COMPARE_WINDOW === "1"
-        ? Math.min(visualMaxSamples, 1030)
-        : visualMaxSamples;
-    // The nine-panel probe uses dual-plane Spectrum and single-plane
-    // Spectrogram. Keep only the current grid and row for the former.
-    return this._live &&
-      import.meta.env?.VITE_PLVS_HISTORY_SINGLE === "1" &&
-      import.meta.env?.VITE_PLVS_HISTORY_PROBE === "1" &&
-      import.meta.env?.VITE_PLVS_HISTORY_NATIVE_ONLY === "1" &&
-      secondary
-      ? 1
-      : windowCapacity;
+    // Only combined analysis needs a time index for the spectrogram.
+    return this._archiveVisual && secondary ? 1 : visualMaxSamples;
   }
 
   _rebuildScalarHistory(capacity) {
-    const scalarHistory = new ScalarHistoryStore(capacity);
+    const scalarHistory = new ScalarHistoryStore(capacity, undefined, !!this._readMeters);
     const loudnessDisplayIndex = new LoudnessHistoryIndex(capacity);
     const waveformHistoryIndex = this._live ? null : new WaveformHistoryIndex(capacity);
     const sparseFrequencyChannelMarkers = new SparseHistoryMarkers(capacity);
@@ -373,7 +360,7 @@ export class FrameIntake {
     }
     if (livePeaks?.length && Number.isFinite(frame.timestampMs) && histMaxSamples > 0) {
       if (this._playbackHistory?.histMaxSamples !== histMaxSamples)
-        this._playbackHistory = new PlaybackHistory(histMaxSamples);
+        this._playbackHistory = new PlaybackHistory(histMaxSamples, !!this._readMeters);
       this._playbackHistory.push(
         frame,
         frame.timestampMs + this._visualTimestamp.offsetMs,
@@ -400,7 +387,13 @@ export class FrameIntake {
     const { channels, blockMs } = batch;
     const capacity = visualMaxSamples + 2;
     if (this._waveformBlocks?.capacity !== capacity || this._waveformBlocks.channels !== channels) {
-      this._waveformBlocks = new WaveformBlockHistory(capacity, channels, blockMs);
+      this._waveformBlocks = new WaveformBlockHistory(
+        capacity,
+        channels,
+        blockMs,
+        null,
+        this._readWaveform
+      );
     }
     this._waveformBlocks.append(batch, this._visualTimestamp.offsetMs, visualMaxSamples * 40);
   }
@@ -505,13 +498,16 @@ export class FrameIntake {
         const entry = spectrumByKey[key];
         const bands = getBandsFromCenters(entry.bandCentersHz ?? []);
         if (bands.length === 0 || !entry.smoothDb?.length) continue;
-        const comparisonCapacity = this._spectrumCapacity(
-          visualMaxSamples,
-          entry.smoothDbB?.length
-        );
+        const capacity = this._spectrumCapacity(visualMaxSamples, entry.smoothDbB?.length);
         let slab = this._visualSpectrumHistByKey.get(key);
-        if (!slab || slab.capacity !== comparisonCapacity || !slab.matchesBands(bands)) {
-          slab = new SpectrumHistorySlab(comparisonCapacity, bands);
+        if (!slab || slab.capacity !== capacity || !slab.matchesBands(bands)) {
+          slab = new SpectrumHistorySlab(
+            capacity,
+            bands,
+            this._readColumns && !entry.smoothDbB?.length
+              ? (token, times) => this._readColumns(token, key, times)
+              : null
+          );
           this._visualSpectrumHistByKey.set(key, slab);
         }
         slab.push({
@@ -684,6 +680,9 @@ export class FrameIntake {
   }
   snapshotSparseFrequencyChannelMarkers() {
     return this._sparseFrequencyChannelMarkers.freeze();
+  }
+  snapshotMeterDetails() {
+    return this._readMeters ? new MeterDetails(this._readMeters, buildAudioSnap) : null;
   }
   snapshotPlaybackHistory() {
     return this._playbackHistory?.freeze() ?? null;

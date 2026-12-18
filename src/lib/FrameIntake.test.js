@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { FrameIntake, buildSpectrumDataSnapshot, EVICTION_GRACE_MS } from "./FrameIntake.js";
 import { VISUAL_HISTORY_CHUNK_ROWS } from "./historyChunkConfig.js";
 import { LoudnessHistorySlab } from "./LoudnessHistorySlab.js";
@@ -1674,35 +1674,29 @@ it("expires playback rows with scalar history without changing a frozen prefix",
   expect(frozen.rowAt(0).peakDb).toEqual([-1]);
 });
 
-it("limits only live dual-plane history in the single-owner desktop fixture", () => {
-  for (const name of ["SINGLE", "PROBE", "NATIVE_ONLY"])
-    vi.stubEnv("VITE_PLVS_HISTORY_" + name, "1");
-  try {
-    for (const live of [true, false]) {
-      const intake = new FrameIntake({ live });
-      for (let i = 0; i < 50; i++) {
-        const combined = { bandCentersHz: [100], smoothDb: [-i] };
-        intake.pushVisualHistRow(
-          {
-            timestampMs: 1000 + i * 40,
-            waveformMin: [0],
-            waveformMax: [0],
-            spectrumByKey: { combined, dual: { ...combined, smoothDbB: [-i - 1] } },
-          },
-          100
-        );
-      }
-      const { combined, dual } = intake.snapshotVisualSpectrumByKey();
-      expect(dual.hasSecondary).toBe(true);
-      expect(dual.length).toBe(live ? 1 : 50);
-      expect(dual.rowAt(dual.length - 1).dbListB[0]).toBe(-50);
-      expect(combined.length).toBe(50);
-      expect(combined.hasSecondary).toBe(false);
-      combined.release();
-      dual.release();
+it("keeps a single Live dual-plane row and preserves File history", () => {
+  for (const live of [true, false]) {
+    const intake = new FrameIntake({ live, readColumns: async () => [] });
+    for (let i = 0; i < 50; i++) {
+      const combined = { bandCentersHz: [100], smoothDb: [-i] };
+      intake.pushVisualHistRow(
+        {
+          timestampMs: 1000 + i * 40,
+          waveformMin: [0],
+          waveformMax: [0],
+          spectrumByKey: { combined, dual: { ...combined, smoothDbB: [-i - 1] } },
+        },
+        100
+      );
     }
-  } finally {
-    vi.unstubAllEnvs();
+    const { combined, dual } = intake.snapshotVisualSpectrumByKey();
+    expect(dual.hasSecondary).toBe(true);
+    expect(dual.length).toBe(live ? 1 : 50);
+    expect(dual.rowAt(dual.length - 1).dbListB[0]).toBe(-50);
+    expect(combined.length).toBe(50);
+    expect(combined.hasSecondary).toBe(false);
+    combined.release();
+    dual.release();
   }
 });
 
@@ -1780,4 +1774,97 @@ it("uses the native origin after Stop even if the renderer missed the last frame
   expect(intake.getVisualWaveformHist().timestampAt(1)).toBe(702);
   expect(intake.snapshotPlaybackHistory().timestampAt(1)).toBe(702);
   expect(intake.getWaveformBlocks().latestMs).toBe(605.5);
+});
+
+it("reads only requested older Spectrogram columns and keeps independent frozen views", async () => {
+  const reads = [];
+  const intake = new FrameIntake({
+    live: true,
+    readColumns: async (token, key, times) => {
+      reads.push({ token, key, times });
+      return times.map((t) => Int16Array.of(-(t / 40)));
+    },
+  });
+  for (let i = 0; i < 3073; i++) {
+    intake.pushVisualHistRow(
+      {
+        timestampMs: i * 40,
+        waveformMin: [0],
+        waveformMax: [0],
+        spectrumByKey: { mono: { bandCentersHz: [100], smoothDb: [-i / 100] } },
+      },
+      4096
+    );
+  }
+  const live = intake.getSpectrogramSnapsForKey("mono");
+  const frozen = intake.snapshotVisualSpectrumByKey().mono;
+  expect(frozen.rowAt(3072).dbAt(0)).toBeCloseTo(-30.72);
+  expect(frozen.rowAt(0)).toBeUndefined();
+  expect(frozen.rowAt(1800)).toBeUndefined();
+  expect(frozen.rowAt(0)).toBeUndefined();
+  const loaded = new Promise((resolve) => frozen.columns.subscribe(() => resolve(true)));
+  frozen.columns.attach(7);
+  await loaded;
+  expect(reads).toEqual([{ token: 7, key: "mono", times: [0, 72000] }]);
+  expect(frozen.rowAt(1800).dbAt(0)).toBe(-18);
+  frozen.release();
+  expect(frozen.length).toBe(0);
+  expect(live.rowAt(1800)).toBeUndefined();
+  await new Promise((resolve) => live.columns.subscribe(() => resolve(true)));
+  expect(live.rowAt(1800).dbAt(0)).toBe(-18);
+  expect(reads.at(-1).token).toBe(null);
+});
+
+it("restores older scalar and transient readings without retaining raw meter chunks", async () => {
+  const frames = [];
+  const reads = [];
+  const live = new FrameIntake({
+    live: true,
+    readMeters: async (token, start, end) => {
+      reads.push([token, start, end]);
+      return frames.filter((f) => f.timestampMs >= start && f.timestampMs <= end);
+    },
+  });
+  const full = new FrameIntake({ live: true });
+  for (let i = 0; i < 3300; i++) {
+    const timestampMs = i * 100;
+    const level = i > 1000 && i < 1026 ? -Infinity : -(i % 20) - 10;
+    const tick = makeRow({
+      timestampMs,
+      lufsMomentary: level,
+      waveformMin: [0],
+      waveformMax: [0],
+      integrated: -25,
+    });
+    const f = {
+      timestampMs,
+      peakDb: [level],
+      rmsDb: [level - 3],
+      lufsMomentary: level - 1,
+      lufsShortTerm: level - 2,
+      loudnessHistTick: tick,
+    };
+    frames.push(f);
+    for (const intake of [live, full]) intake.pushFrame(makeFrame(f), 4000, 48000);
+  }
+  const details = live.snapshotMeterDetails();
+  const audio = live.snapshotScalarHistory().audio;
+  audio.details = details;
+  const playback = live.snapshotPlaybackHistory();
+  playback.details = details;
+  const reference = full.snapshotPlaybackHistory();
+  details.columns.attach(8);
+  const ready = new Promise((resolve) => details.columns.subscribe(() => resolve(true)));
+  expect(audio.rowAt(10)).toBeUndefined();
+  expect(playback.rowAt(10)).toBeUndefined();
+  await ready;
+  expect(reads).toEqual([[8, 0, 19999]]);
+  expect(audio.rowAt(10)).toEqual(full.snapshotScalarHistory().audio.rowAt(10));
+  expect(playback.rowAt(10)).toEqual(reference.rowAt(10));
+  const { frozenPlaybackMax } = await import("./levelMeterPlaybackMax.js");
+  const expected = frozenPlaybackMax(reference, reference);
+  const actual = frozenPlaybackMax(playback, playback);
+  for (const mode of ["peak", "rms", "momentary", "shortTerm"])
+    for (const i of [3222, 2047, 10]) expect(actual(mode, i)).toEqual(expected(mode, i));
+  details.release();
 });

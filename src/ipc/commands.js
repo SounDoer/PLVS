@@ -515,18 +515,24 @@ export function readFeedbackDiagnostics(frontend = null) {
   return invoke("read_feedback_diagnostics", { frontend });
 }
 
-// Opt-in dual-read validation in an isolated dev build.
-export function setHistoryProbeRetention(keys, graceMs, windowMs) {
-  return invoke("history_probe_retention", { keys: [...keys], graceMs, windowMs });
+export function setHistoryRetention(keys, graceMs, windowMs) {
+  return invoke("set_history_retention", { keys: [...keys], graceMs, windowMs });
 }
 
-export async function historyProbe(
-  token,
-  { time = null, through = null, page = false, report = null, viewport = null } = {}
-) {
-  const reply = await invoke("history_probe", { token, time, through, page, report, viewport });
-  if (!page) return reply;
-  return { ...decodeFrameWire(reply), wireBytes: reply.byteLength };
+/** @returns {Promise<{pages:any[]} | void>} */
+export async function readSpectrumPage(token, { time = null, viewport = null } = {}) {
+  const reply = await invoke("spectrum_page", { token, time, viewport });
+  if (time == null) return;
+  /** @type {{pages:any[]}} */
+  const result = decodeFrameWire(reply);
+  return result;
+}
+
+export async function readSpectrumColumns(token, key, times) {
+  const reply = await invoke("spectrum_columns", { token, key, times });
+  /** @type {{values:(Int16Array|null)[]}} */
+  const result = decodeFrameWire(reply);
+  return result.values;
 }
 
 // Pages belong to one frozen selection. A clock value can occur more than
@@ -549,25 +555,117 @@ export async function* readLiveHistoryRange(token, start, end, signal) {
       (page.more && !page.frames.length)
     )
       throw new Error("Invalid history continuation");
-    const rows = [];
-    for (const { sequence, bytes } of page.frames) {
-      if (
-        !Number.isSafeInteger(sequence) ||
-        sequence <= after ||
-        sequence > cut ||
-        !(bytes instanceof Uint8Array)
-      )
-        throw new Error("Invalid history sequence");
-      // Nested wire sections are aligned relative to their own envelope.
-      const frame = decodeFrameWire(bytes.slice().buffer);
-      const time = frame.timestampMs;
-      if (!Number.isSafeInteger(time) || time < previous || time > end)
-        throw new Error("Invalid history time");
-      rows.push({ sequence, skipped: after ? sequence - after - 1 : 0, frame });
-      previous = time;
-      after = sequence;
+    const rows = decodeHistoryRows(page.frames, after, cut, previous, end);
+    if (rows.length) {
+      after = rows.at(-1).sequence;
+      previous = rows.at(-1).frame.timestampMs;
     }
     yield { cut, rows };
     if (!page.more) break;
+  }
+}
+
+function decodeHistoryRows(frames, after, cut, previous, end) {
+  const rows = [];
+  for (const { sequence, bytes } of frames) {
+    if (
+      !Number.isSafeInteger(sequence) ||
+      sequence <= after ||
+      sequence > cut ||
+      !(bytes instanceof Uint8Array)
+    )
+      throw new Error("Invalid history sequence");
+    // Nested wire sections are aligned relative to their own envelope.
+    const frame = decodeFrameWire(bytes.slice().buffer);
+    const time = frame.timestampMs;
+    if (!Number.isSafeInteger(time) || time < previous || time > end)
+      throw new Error("Invalid history time");
+    rows.push({ sequence, skipped: after ? sequence - after - 1 : 0, frame });
+    previous = time;
+    after = sequence;
+  }
+
+  return rows;
+}
+
+// Each window owns its position. Subscribe before reading existing rows so
+// asynchronous page reads can never miss the transition to live capture.
+export async function followLiveHistory({ signal, onPage, start = 0 }) {
+  if (signal.aborted) return;
+  const updates = new Channel();
+  let dirty = true;
+  let wake;
+  let generation = null;
+  let after = 0;
+  let previous = start;
+  const notify = () => {
+    dirty = true;
+    wake?.();
+  };
+  updates.onmessage = notify;
+  signal.addEventListener("abort", notify);
+  try {
+    await invoke("follow_history", { updates });
+    while (!signal.aborted) {
+      if (!dirty)
+        await new Promise((resolve) => {
+          wake = resolve;
+        });
+      if (signal.aborted) break;
+      wake = null;
+      dirty = false;
+      const end = Number.MAX_SAFE_INTEGER;
+      const raw = await invoke("live_history_range", {
+        token: null,
+        generation,
+        after,
+        start,
+        end,
+      });
+      if (signal.aborted) break;
+      /** @type {{generation:number,sequence:number,frames:{sequence:number,bytes:Uint8Array}[],more:boolean}} */
+      const page = decodeFrameWire(raw);
+      if (
+        !Number.isSafeInteger(page.generation) ||
+        !Number.isSafeInteger(page.sequence) ||
+        (page.more && !page.frames.length)
+      )
+        throw new Error("Invalid session history");
+      const reset = generation !== page.generation;
+      if (reset) {
+        generation = page.generation;
+        after = 0;
+        previous = start;
+      }
+      const rows = decodeHistoryRows(page.frames, after, page.sequence, previous, end);
+      if (rows.length) {
+        after = rows.at(-1).sequence;
+        previous = rows.at(-1).frame.timestampMs;
+      }
+      if (reset || rows.length) await onPage({ generation, reset, rows });
+      dirty ||= page.more;
+    }
+  } finally {
+    signal.removeEventListener("abort", notify);
+    await invoke("unfollow_history", { id: updates.id });
+  }
+}
+
+export async function readWaveformColumns(token, channels, times) {
+  const raw = await invoke("waveform_columns", { token, channels, times });
+  /** @type {{values:(Float32Array|null)[]}} */
+  const result = decodeFrameWire(raw);
+  return result.values;
+}
+
+export async function readMeterRange(token, start, end) {
+  const result = [];
+  let after = 0;
+  for (;;) {
+    const page = await invoke("live_history_range", { token, start, end, after, meters: true });
+    result.push(...page.frames);
+    if (!page.more) return result;
+    if (!(page.after > after)) throw new Error("Missing meter continuation");
+    after = page.after;
   }
 }

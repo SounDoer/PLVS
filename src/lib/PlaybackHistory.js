@@ -1,3 +1,4 @@
+import { summarizePlayback } from "./levelMeterPlaybackMax.js";
 import { ChunkedHistorySlab, FrozenChunkedHistory, baseChunk } from "./ChunkedHistorySlab.js";
 import { VISUAL_HISTORY_CHUNK_ROWS as ROWS } from "./historyChunkConfig.js";
 import { RaggedFloatColumn } from "./RaggedFloatColumn.js";
@@ -27,6 +28,7 @@ const schema = {
     };
   },
   payloadBytes(c) {
+    if (c.summary) return c.timestamps.byteLength;
     return (
       c.timestamps.byteLength +
       c.momentary.byteLength +
@@ -37,25 +39,36 @@ const schema = {
   },
 };
 
+function playbackRow(chunk, row) {
+  return {
+    peakDb: Array.from(chunk.peakDb.at(row)),
+    rmsDb: Array.from(chunk.rmsDb.at(row)),
+    momentary: chunk.momentary[row],
+    shortTerm: chunk.shortTerm[row],
+  };
+}
 class FrozenPlayback extends FrozenChunkedHistory {
+  details = null;
+  summaryAt(index, through) {
+    const part = this.chunkAt(index);
+    return part?.row === 0 && index + part.chunk.rowCount <= through + 1
+      ? part.chunk.summary
+      : null;
+  }
   /** @param {number} index */
   rowAt(index) {
     const found = this.chunkAt(index);
     if (!found) return undefined;
     const { chunk, row } = found;
-    return {
-      peakDb: Array.from(chunk.peakDb.at(row)),
-      rmsDb: Array.from(chunk.rmsDb.at(row)),
-      momentary: chunk.momentary[row],
-      shortTerm: chunk.shortTerm[row],
-    };
+    return chunk.summary ? this.details?.sample(this, index, "playback") : playbackRow(chunk, row);
   }
 }
 
 export class PlaybackHistory extends ChunkedHistorySlab {
-  constructor(histMaxSamples) {
+  constructor(histMaxSamples, archive = false) {
     // Native meter frames are at least 16 ms apart. Bound equal-time bursts too.
     super(histMaxSamples * 7 + 1, schema);
+    this.archive = archive;
     this.histMaxSamples = histMaxSamples;
   }
 
@@ -67,6 +80,13 @@ export class PlaybackHistory extends ChunkedHistorySlab {
 
   push(frame, time, oldestMs) {
     this.appendRow(time, (c, i) => {
+      if (this.archive && !i && this._chunks.length > 2) {
+        const index = this._chunks.length - 3;
+        const old = this._chunks[index];
+        const { rowCount, sequenceStart, timestamps } = old;
+        const summary = summarizePlayback(timestamps, (j) => playbackRow(old, j));
+        this._chunks[index] = { rowCount, sequenceStart, timestamps, summary, sealed: true };
+      }
       c.peakDb.append(frame.peakDb);
       c.rmsDb.append(frame.rmsDb);
       c.momentary[i] = frame.lufsMomentary ?? -Infinity;

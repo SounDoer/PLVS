@@ -1,3 +1,4 @@
+import { useHistoryColumns } from "../../hooks/useHistoryColumns.js";
 import { ChartHoverHud } from "./ChartHoverHud.jsx";
 import { panelOrientation, orientationSvgTransform } from "../../math/panelOrientation.js";
 import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
@@ -304,6 +305,7 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
     selectedOffset >= 0
       ? (snapshotSpectrumByKey?.[spectrogramKey] ?? EMPTY_SPECTRUM_VIEW)
       : (snapRef.current ?? EMPTY_SPECTRUM_VIEW);
+  useHistoryColumns(spectrogramSnaps);
   const activeSpectrogramTheme =
     selectedOffset >= 0 && sourceMode !== "file"
       ? {

@@ -1234,7 +1234,6 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   let plan = super::source_layout::MonitoringPlan::new(channels, native_layout);
   let channels = plan.channels();
   let mut projected = Vec::new();
-  #[cfg(feature = "dev-identity")]
   let mut history = None;
   let mut pipeline = MeterPipeline::new(sample_rate, channels);
   pipeline.set_source_channel_roles(plan.roles.clone());
@@ -1247,24 +1246,17 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   let resumed = live_session_carry
     .as_ref()
     .and_then(|slot| slot.lock().ok().and_then(|mut carry| carry.take()))
-    .is_some_and(|carry| {
-      #[cfg(feature = "dev-identity")]
-      let (carry, previous) = {
-        let mut carry = carry;
-        let previous = carry.history.take();
-        (carry, previous)
-      };
+    .is_some_and(|mut carry| {
+      let previous = carry.history.take();
       let resumed = pipeline.resume_live_session(carry, sample_rate);
-      #[cfg(feature = "dev-identity")]
       if resumed {
         history = previous.map(|state| state.resume(&app));
       }
       resumed
     });
-  #[cfg(feature = "dev-identity")]
   let mut history = history.or_else(|| {
     app
-      .try_state::<crate::engine::history_probe::Probe>()
+      .try_state::<crate::engine::live_history::Session>()
       .and_then(|state| state.start(&app, sample_rate))
   });
   // Confirm the actual carry before any loss or PCM can enter this stream's channel.
@@ -1335,9 +1327,8 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
         );
         if resets_history && result.is_ok() {
           measurement_start = Some(last_report);
-          #[cfg(feature = "dev-identity")]
-          if let Some(probe) = history.as_mut() {
-            probe.clear();
+          if let Some(session) = history.as_mut() {
+            session.clear();
           }
         }
         let _ = request.completion.try_send(result);
@@ -1404,10 +1395,8 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
     }
     let mut should_stop = false;
     if let Some(mut f) = frame {
-      #[cfg(feature = "dev-identity")]
-      let history_offset = history.as_mut().map(|probe| probe.offer(&f));
-      #[cfg(not(feature = "dev-identity"))]
-      let history_offset = None;
+      let history_offset = history.as_mut().map(|session| session.offer(&f));
+
       // Backpressure: the UI Channel never blocks, so a stalled webview would let frames pile up
       // in the host process until OOM. Drop frames once too many are sent-but-unacked; sending
       // resumes automatically once the UI acks and the backlog clears.
@@ -1475,7 +1464,6 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   if let Some(slot) = live_session_carry {
     if let Ok(mut carry) = slot.lock() {
       *carry = Some(pipeline.into_live_session_carry(sample_rate));
-      #[cfg(feature = "dev-identity")]
       if let Some(session) = carry.as_mut() {
         session.history = history.map(|capture| capture.suspend());
       }

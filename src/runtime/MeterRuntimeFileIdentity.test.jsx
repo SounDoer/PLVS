@@ -9,7 +9,12 @@ import {
 import { startFileProbe } from "../ipc/commands.js";
 import { selectImportTrack } from "../agentControl/transportControl.js";
 vi.mock("../ipc/env.js", () => ({ isTauri: () => true }));
-vi.mock("../ipc/commands.js", () => ({ startFileProbe: vi.fn() }));
+vi.mock("../ipc/commands.js", () => ({
+  startFileProbe: vi.fn(),
+  readMeterRange: vi.fn(),
+  readSpectrumColumns: vi.fn(),
+  readWaveformColumns: vi.fn(),
+}));
 const probeFileAnalysis = vi.fn();
 const cancelProbe = vi.fn(async () => {});
 const sourceVersion = { canonicalPath: "C:/mix.mkv", byteLength: 10, sha256: "old" };
@@ -226,3 +231,8 @@ it.each([false, true])(
     expect(result.current.runtime.activeFileSession.summary.integratedLufs).toBe(-23);
   }
 );
+
+vi.mock("../ipc/events.js", async (load) => ({
+  ...(await load()),
+  onLiveHistoryStatus: vi.fn(async () => () => {}),
+}));

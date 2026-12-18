@@ -1,5 +1,7 @@
+import { useHistoryColumns } from "./useHistoryColumns.js";
+import { isTauri } from "../ipc/env.js";
 import { useArchivedVisuals } from "./useArchivedVisuals.js";
-import { useHistoryProbe } from "./useHistoryProbe.js";
+import { useSpectrumPages } from "./useSpectrumPages.js";
 import { spectrumDecayAt } from "../math/spectrumDecay.js";
 import { polarDecayAt, stereoDecayAt } from "../math/maxHold.js";
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
@@ -40,6 +42,7 @@ function snapshotRows(view) {
 function freezeSnapshot(intake, liveAudioFallback) {
   const scalar = intake.snapshotScalarHistory?.() ?? null;
   return {
+    details: intake.snapshotMeterDetails?.(),
     playback: intake.snapshotPlaybackHistory?.(),
     loudness: scalar?.loudness ?? snapshotRows(intake.getLoudnessHistory()),
     loudnessDisplayIndex:
@@ -64,6 +67,7 @@ function freezeSnapshot(intake, liveAudioFallback) {
 
 function releaseSnapshot(snapshot) {
   for (const view of [
+    snapshot.details,
     snapshot.playback,
     snapshot.loudness,
     snapshot.audio,
@@ -99,18 +103,27 @@ export function useSnapshot({
   isFile = false,
   requestedTimestampMs = null,
   snapshotBaseElapsedMs = null,
-  probeAxis = null,
+  historyAxis = null,
 }) {
   const isSnapshotSelected = selectedOffset >= 0;
   // Freeze the live rings once on entering snapshot mode; scrubbing within resolves against
   // the frozen copy so ongoing live pushes don't move the displayed point.
   const snapSource = useMemo(
-    () => (isSnapshotSelected ? freezeSnapshot(intake, audio) : null),
+    () => {
+      if (!isSnapshotSelected) return null;
+      const source = freezeSnapshot(intake, audio);
+      if (source.details) {
+        source.audio.details = source.details;
+        if (source.playback) source.playback.details = source.details;
+      }
+      return source;
+    },
     // `audio` is intentionally captured only when the snapshot session/source changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [intake, isSnapshotSelected]
   );
 
+  const meterVersion = useHistoryColumns(snapSource?.details);
   const committedSnapshotRef = useRef(null);
   useLayoutEffect(() => {
     // React can retain old event handlers and props after a clear. Retire their backing
@@ -152,10 +165,13 @@ export function useSnapshot({
         waveformBlocks: snapSource?.waveformBlocks,
         fileVisualCheckpoints: isFile ? snapSource?.visualWaveform : null,
       }),
+    // Old meter details arrive on the same immutable cut.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       selectedOffset,
       sampleSec,
       histSourceList,
+      meterVersion,
       snapSource,
       resolveLiveAudio,
       intake,
@@ -346,14 +362,13 @@ export function useSnapshot({
   const onToken = useCallback((id) => {
     tokenRef.current = id;
   }, []);
-  const nativeSource =
-    import.meta.env.VITE_PLVS_HISTORY_PROBE === "1" && !isFile ? snapSource : null;
-  const probeResolver = useHistoryProbe(
+  const nativeSource = isTauri() && !isFile ? snapSource : null;
+  const spectrumResolver = useSpectrumPages(
     nativeSource,
     matchTimeMs,
     prefixMs,
     resolveSpectrumSnapshotForKey,
-    probeAxis,
+    historyAxis,
     sampleSec,
     onToken
   );
@@ -540,10 +555,7 @@ export function useSnapshot({
     scalarTimestampMs: resolved.scalarTimestampMs,
     visualTimestampMs,
     snapshotSpectrumByKey,
-    resolveSpectrumSnapshotForKey:
-      import.meta.env.VITE_PLVS_HISTORY_PROBE === "1"
-        ? probeResolver
-        : resolveSpectrumSnapshotForKey,
+    resolveSpectrumSnapshotForKey: spectrumResolver,
     resolveVectorscopeSnapshotForKey,
     resolveStereoMapSnapshotForKey,
   };

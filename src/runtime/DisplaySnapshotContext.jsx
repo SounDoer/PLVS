@@ -51,13 +51,8 @@ export function useDisplayChannels() {
  * Panels receive every meter update. The shell summary and channel configuration each
  * have a separate subscription.
  */
-export const DisplaySnapshotProvider =
-  import.meta.env.VITE_PLVS_HISTORY_PROBE === "1" ? ProbeProvider : SnapshotProvider;
-function ProbeProvider({ children }) {
-  const { sharedTimeViewport } = useSharedTimeViewport();
-  return <SnapshotProvider probeAxis={sharedTimeViewport}>{children}</SnapshotProvider>;
-}
-function SnapshotProvider({ children, probeAxis = null }) {
+export function DisplaySnapshotProvider({ children }) {
+  const { sharedTimeViewport: historyAxis } = useSharedTimeViewport();
   const { display, routing } = useMeterRuntimeAssembly();
   const {
     sourceMode,
@@ -78,7 +73,7 @@ function SnapshotProvider({ children, probeAxis = null }) {
     liveClockVisible ? getElapsedSecond() : null
   );
   const snapshot = useSnapshot({
-    probeAxis,
+    historyAxis,
     selectedOffset,
     requestedTimestampMs,
     snapshotBaseElapsedMs,

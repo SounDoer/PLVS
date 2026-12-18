@@ -38,12 +38,12 @@ class FrozenScalarHistory {
 }
 
 export class ScalarHistoryStore {
-  constructor(capacity, options) {
+  constructor(capacity, options, archive = false) {
     // Loudness and audio do not take `options`: both slabs always use the shared history chunk
     // size, not a caller-supplied chunkRows, so neither will follow correlation if one is passed
     // here.
     this._loudness = new LoudnessHistorySlab(capacity);
-    this._audio = new AudioSnapHistorySlab(capacity);
+    this._audio = new AudioSnapHistorySlab(capacity, archive);
     this._correlation = new ChunkedSequence(capacity, options);
   }
 

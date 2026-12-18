@@ -1,3 +1,4 @@
+import { readMeterRange, readSpectrumColumns, readWaveformColumns } from "../ipc/commands.js";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useLiveHistoryNotice } from "../hooks/useLiveHistoryNotice.js";
 import { useCaptureTransport } from "../hooks/useCaptureTransport.js";
@@ -54,7 +55,13 @@ export function MeterRuntimeProvider({ children }) {
   const { fileHistory, fileSessions, activeFileSession, analyzingFileSession } = ledger;
 
   const liveIntakeRef = useRef(null);
-  if (liveIntakeRef.current === null) liveIntakeRef.current = new FrameIntake({ live: true });
+  if (liveIntakeRef.current === null)
+    liveIntakeRef.current = new FrameIntake({
+      live: true,
+      readMeters: isTauri() ? readMeterRange : null,
+      readWaveform: isTauri() ? readWaveformColumns : null,
+      readColumns: isTauri() ? readSpectrumColumns : null,
+    });
   /** The last stopped Live session the next Start may continue; a Clear discards it. */
   const liveContinuationRef = useRef(null);
   const liveMeasurementOwnerRef = useRef(null);
@@ -775,9 +782,7 @@ export function MeterRuntimeProvider({ children }) {
     fileAnalysisAcceptanceRef,
   };
 
-  const historyNotice = useLiveHistoryNotice(
-    import.meta.env.VITE_PLVS_HISTORY_PROBE === "1" && isTauri()
-  );
+  const historyNotice = useLiveHistoryNotice(isTauri());
   const notice = display.notice ?? (sourceMode === "live" ? historyNotice : null);
   const displayState = useMemo(
     () => ({

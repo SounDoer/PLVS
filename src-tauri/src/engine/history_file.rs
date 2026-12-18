@@ -58,10 +58,22 @@ pub(super) fn write_at(file: &File, mut data: &[u8], mut offset: u64) -> io::Res
 }
 
 pub(super) fn read_at(file: &File, lease: &Lease) -> io::Result<Vec<u8>> {
-  let mut bytes = vec![0; lease.bytes];
+  read_slice(file, lease, 0, lease.bytes)
+}
+
+pub(super) fn read_slice(
+  file: &File,
+  lease: &Lease,
+  start: usize,
+  len: usize,
+) -> io::Result<Vec<u8>> {
+  if start > lease.bytes || len > lease.bytes - start {
+    return Err(io::ErrorKind::UnexpectedEof.into());
+  }
+  let mut bytes = vec![0; len];
   let mut pos = 0;
   while pos < bytes.len() {
-    let offset = lease.offset + pos as u64;
+    let offset = lease.offset + (start + pos) as u64;
     #[cfg(unix)]
     let n = file.read_at(&mut bytes[pos..], offset)?;
     #[cfg(windows)]

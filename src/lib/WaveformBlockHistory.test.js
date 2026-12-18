@@ -299,3 +299,23 @@ it("never restores expired partial blocks when retention grows", () => {
   expect(cut.firstMs).toBe(0);
   expect(cut.latestMs).toBe(135);
 });
+
+it("restores partial PCM extrema from a frozen column after Live retires its chunk", async () => {
+  const reads = [];
+  const values = Float32Array.from([-0.25, 0.25, -0.75, 0.5]);
+  const live = new WaveformBlockHistory(4000, 1, 20, null, async (token, channels, times) => {
+    reads.push({ token, channels, times });
+    return times.map(() => values);
+  });
+  for (let i = 0; i < 2049; i++) live.append(batch(40 * i, values, 20), 0, 120000);
+  const cut = live.freeze();
+  cut.columns.attach(9);
+  const ready = new Promise((resolve) => cut.columns.subscribe(() => resolve(true)));
+  cut.queryRange(20, 40);
+  await ready;
+  expect(reads).toEqual([{ token: 9, channels: 1, times: [[0, 40]] }]);
+  expect(cut.queryRange(20, 40)).toEqual({ mins: [-0.75], maxes: [0.5] });
+  expect(cut.queryRange(0, 20)).toEqual({ mins: [-0.25], maxes: [0.25] });
+  cut.release();
+  expect(live.length).toBe(2049);
+});

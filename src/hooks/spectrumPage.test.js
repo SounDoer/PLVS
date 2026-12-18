@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { prepareHistoryPage, selectHistoryPage } from "./historyProbePage.js";
+import { prepareHistoryPage, selectHistoryPage } from "./spectrumPage.js";
 
 it("keeps peak context and selects the row and hold boundary independently", () => {
   const pages = prepareHistoryPage([

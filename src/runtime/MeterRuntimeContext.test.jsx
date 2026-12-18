@@ -556,3 +556,8 @@ describe("MeterRuntimeProvider", () => {
     }
   );
 });
+
+vi.mock("../ipc/events.js", async (load) => ({
+  ...(await load()),
+  onLiveHistoryStatus: vi.fn(async () => () => {}),
+}));

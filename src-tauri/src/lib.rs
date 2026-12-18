@@ -309,12 +309,13 @@ pub fn run() {
       ipc::commands::set_channel_roles,
       ipc::commands::set_dialogue_gating,
       ipc::commands::set_dialogue_vad_engine,
-      #[cfg(feature = "dev-identity")]
-      engine::history_probe::live_history_range,
-      #[cfg(feature = "dev-identity")]
-      engine::history_probe::history_probe,
-      #[cfg(feature = "dev-identity")]
-      engine::history_probe::history_probe_retention,
+      engine::live_history::live_history_range,
+      engine::live_history::spectrum_page,
+      engine::live_history::spectrum_columns,
+      engine::live_history::waveform_columns,
+      engine::live_history::set_history_retention,
+      engine::live_history::follow_history,
+      engine::live_history::unfollow_history,
       ipc::commands::ack_frames,
       ipc::commands::get_ui_frame_diagnostics,
       ipc::commands::audio_stop,
@@ -435,14 +436,13 @@ pub fn run() {
       };
       std::fs::create_dir_all(&app_data_dir)
         .map_err(|error| format!("create app data directory: {error}"))?;
-      #[cfg(feature = "dev-identity")]
-      if std::env::var_os("PLVS_HISTORY_PROBE").as_deref() == Some(std::ffi::OsStr::new("1")) {
+      {
         let cache = isolated_app_data
           .as_ref()
           .map(|dir| dir.join("cache"))
           .or_else(|| app.path().app_cache_dir().ok());
         if let Some(root) = cache {
-          app.manage(engine::history_probe::Probe::new(root));
+          app.manage(engine::live_history::Session::new(root));
         }
       }
       let artifact_store = visual_capture::artifacts::ArtifactStore::initialize(&app_data_dir)
@@ -825,15 +825,8 @@ pub fn run() {
 
       {
         let handle = app.handle().clone();
-        #[cfg(feature = "dev-identity")]
-        let label = window.label().to_owned();
         window.on_window_event(move |event| {
           if matches!(event, tauri::WindowEvent::Destroyed) {
-            #[cfg(feature = "dev-identity")]
-            if let Some(probe) = handle.try_state::<engine::history_probe::Probe>() {
-              probe.detach(&label);
-            }
-
             handle
               .state::<visual_capture::recording::RecordingController>()
               .shutdown_and_wait(Duration::from_secs(2));
@@ -999,6 +992,16 @@ pub fn run() {
     .build(update_runtime::app_context())
     .expect("error while building tauri application")
     .run(|app, event| {
+      if let tauri::RunEvent::WindowEvent {
+        label,
+        event: tauri::WindowEvent::Destroyed,
+        ..
+      } = &event
+      {
+        if let Some(session) = app.try_state::<engine::live_history::Session>() {
+          session.detach(label);
+        }
+      }
       if matches!(event, tauri::RunEvent::Exit) {
         if let Some(watch) = app.try_state::<coordinator::RuntimeCommandWatch>() {
           watch.stop();
