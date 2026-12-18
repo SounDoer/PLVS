@@ -1748,7 +1748,7 @@
       "license": "Apache-2.0 AND ISC",
       "noticeSha256": "d11955c9e79e9cda95dabe905d7a2de8f65befc65525213341cce4cb3c2c83e4"
     },
-    "rust:rmcp@3.13.0": {
+    "rust:rmcp@3.14.0": {
       "license": "Apache-2.0",
       "noticeSha256": "b30a5c582feffc8e00b143e6ec069305e7fc3b536de1f201e5c47a1db5e8e82e"
     },
@@ -2872,7 +2872,7 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "08f97ba258f731d682df354fde163db4c37bc6498820e97bb5c36988388104d8"
     },
-    "npm:@types/react@19.3.3": {
+    "npm:@types/react@19.3.4": {
       "license": "MIT",
       "noticeSha256": "8469624993b251875348362d60b3b2a443d658de533b5ff438728dfa6101ef64"
     },
@@ -2900,11 +2900,11 @@
       "license": "MIT",
       "noticeSha256": "ac9b9a8a8b75db9cd836b28cfa95de6d731dfb56d5491a27afe20e17e096a9ce"
     },
-    "npm:lucide-react@1.91.0": {
+    "npm:lucide-react@1.92.0": {
       "license": "ISC",
       "noticeSha256": "f1baa6938c4a4ebf345e5bbec966787283dcd8376bc9dd2c52a6d185f3688a0d"
     },
-    "npm:marked@18.4.1": {
+    "npm:marked@18.4.2": {
       "license": "MIT",
       "noticeSha256": "71028531f9f1cff3fd8cdb6f4a233a8a363924bcae3703566466deaec898290b"
     },
@@ -3388,7 +3388,7 @@
     "npm:pngjs@5.0.0": "MIT",
     "npm:postcss@8.5.35": "MIT",
     "npm:prelude-ls@1.2.1": "MIT",
-    "npm:prettier@3.10.2": "MIT",
+    "npm:prettier@3.10.3": "MIT",
     "npm:pretty-format@27.5.1": "MIT",
     "npm:punycode@2.3.1": "MIT",
     "npm:qified@0.10.1": "MIT",
@@ -3427,7 +3427,7 @@
     "npm:undici@8.14.1": "MIT",
     "npm:update-browserslist-db@1.4.0": "MIT",
     "npm:uri-js@4.4.1": "BSD-2-Clause",
-    "npm:vite@8.4.2": "MIT",
+    "npm:vite@8.4.3": "MIT",
     "npm:vitest@5.1.2": "MIT",
     "npm:w3c-xmlserializer@6.0.0": "MIT",
     "npm:webidl-conversions@8.0.1": "BSD-2-Clause",
