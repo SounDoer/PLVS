@@ -68,7 +68,7 @@ const CAPTURE_INVALIDATION_RETRY_STEP_MS = 300;
  *   dialogueVadEngineRef: { current: any },
  *   transport: Pick<
  *     ReturnType<typeof import("./useCaptureTransport.js").useCaptureTransport>,
- *     "running" | "lifecycle" | "halt" | "markStarted" | "markStopped" | "markStopFailed" | "markSourceWaiting" | "recordAudioDrop"
+ *     "running" | "lifecycle" | "halt" | "markStarted" | "markStopped" | "markStopFailed" | "markSourceWaiting" | "beginAudioDropStream"
  *   >,
  *   display: any,
  *   defaultSampleRateRef: { current: any },
@@ -108,7 +108,7 @@ export function useAudioEngine({
     markStopped,
     markStopFailed,
     markSourceWaiting,
-    recordAudioDrop,
+    beginAudioDropStream,
   } = transport;
   const stopInFlightRef = useRef(Promise.resolve());
   const {
@@ -248,9 +248,6 @@ export function useAudioEngine({
     let streamId;
     let opening = false;
     let nativeStart = null;
-    let lossesOpen = true;
-    let started = false;
-    let openingLosses = 0;
     let meter = null;
     const unsubs = [];
     const liveAudio = {
@@ -427,11 +424,6 @@ export function useAudioEngine({
             markStarted?.({
               resolvedDeviceId: isAutomatic ? "default" : (resolvedDevice.id ?? engineDeviceId),
             });
-            // markStarted clears the previous session's warning. Replay only this
-            // stream's losses, including those before the first recovered frame.
-            started = true;
-            if (openingLosses) recordAudioDrop?.(openingLosses);
-            openingLosses = 0;
           };
 
           const { applyFrame: baseApply } = buildTauriFrameApply({
@@ -619,11 +611,7 @@ export function useAudioEngine({
               ...(mixCaptureInputs ? { mixInputs: mixCaptureInputs } : {}),
               ...(mixRouting ? { mixRouting } : {}),
               continueSession,
-              onDroppedChunks: (count) => {
-                if (!lossesOpen || disconnected || recoveryScheduled) return;
-                if (started) recordAudioDrop?.(count);
-                else openingLosses += count;
-              },
+              onDroppedChunks: beginAudioDropStream?.(),
               onFrame: applyFrame,
             });
             meter = await nativeStart;
@@ -724,7 +712,6 @@ export function useAudioEngine({
         );
         stopInFlightRef.current = stopped;
         const releaseBarrier = () => {
-          lossesOpen = false;
           if (stopInFlightRef.current === stopped) stopInFlightRef.current = Promise.resolve();
         };
         void stopped.then(releaseBarrier, releaseBarrier);

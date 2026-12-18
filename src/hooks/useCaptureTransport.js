@@ -28,6 +28,7 @@ export function useCaptureTransport({ display, getLiveIntake }) {
   // readings, so it stays until a new session starts or Live is cleared, and survives STOP.
   const [audioDrop, setAudioDrop] = useState(null);
   const audioDropVersionRef = useRef(0);
+  const dropStreamRef = useRef(null);
   const lifecycleRef = useRef("stopped");
   const deviceTransitionRef = useRef(null);
   const pendingStartRef = useRef(null);
@@ -117,9 +118,28 @@ export function useCaptureTransport({ display, getLiveIntake }) {
 
   // Invalidate a displayed warning immediately, before React commits its next render.
   const isCurrentAudioDrop = useCallback((key) => String(audioDropVersionRef.current) === key, []);
-  const clearAudioDrop = () => {
+  const resetDropCount = () => {
     ++audioDropVersionRef.current;
     setAudioDrop(null);
+  };
+  const clearAudioDrop = () => {
+    if (lifecycleRef.current === "stopped") dropStreamRef.current = null;
+    resetDropCount();
+  };
+
+  // The stop command and the frame channel can settle in either order. Keep the
+  // stopped stream eligible until Clear or the next stream takes ownership.
+  const beginAudioDropStream = () => {
+    const stream = { received: false };
+    dropStreamRef.current = stream;
+    return (chunks) => {
+      if (dropStreamRef.current !== stream || !(chunks > 0)) return;
+      if (!stream.received) {
+        stream.received = true;
+        setAudioDrop(null);
+      }
+      recordAudioDrop(chunks);
+    };
   };
 
   /** @param {{ resolvedDeviceId?: string }} [options] */
@@ -127,7 +147,8 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     setResolvedDeviceId(nextDeviceId);
     setStartedAt(Date.now());
     setLastError(null);
-    clearAudioDrop();
+    // Recovery can lose every callback before it produces the first usable frame.
+    if (!dropStreamRef.current?.received) resetDropCount();
     publishLifecycle("running");
     deviceTransitionRef.current = null;
     setDeviceTransition(null);
@@ -266,6 +287,7 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     audioDrop,
     isCurrentAudioDrop,
     recordAudioDrop,
+    beginAudioDropStream,
     clearAudioDrop,
     halt,
     startLive,

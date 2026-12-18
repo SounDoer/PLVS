@@ -182,6 +182,42 @@ describe("useCaptureTransport lifecycle", () => {
     expect(result.current.running).toBe(false);
   });
 
+  it("shows losses before the first recovery frame and never replays them across Clear", () => {
+    const { result } = setup();
+    act(() => result.current.markStarted());
+    const initial = result.current.beginAudioDropStream();
+    act(() => initial(10));
+    const recovered = result.current.beginAudioDropStream();
+    act(() => recovered(4));
+    expect(result.current.audioDrop.chunks).toBe(4);
+    act(() => result.current.markStarted());
+    expect(result.current.audioDrop.chunks).toBe(4);
+    const next = result.current.beginAudioDropStream();
+    act(() => next(5));
+    act(() => result.current.clearAudioDrop());
+    act(() => result.current.markStarted());
+    expect(result.current.audioDrop).toBeNull();
+    act(() => next(2));
+    expect(result.current.audioDrop.chunks).toBe(2);
+  });
+
+  it("accepts final channel losses after Stop only until Clear or a replacement stream", () => {
+    const { result } = setup();
+    const first = result.current.beginAudioDropStream();
+    act(() => result.current.markStarted());
+    act(() => result.current.markStopped());
+    act(() => first(7));
+    expect(result.current.audioDrop.chunks).toBe(7);
+    act(() => result.current.clearAudioDrop());
+    act(() => first(9));
+    expect(result.current.audioDrop).toBeNull();
+    const old = result.current.beginAudioDropStream();
+    const current = result.current.beginAudioDropStream();
+    act(() => current(3));
+    act(() => old(9));
+    expect(result.current.audioDrop.chunks).toBe(3);
+  });
+
   it("keeps dropped-audio evidence until a new session starts or Live is cleared", () => {
     const { result } = setup();
     act(() => result.current.recordAudioDrop(0));
