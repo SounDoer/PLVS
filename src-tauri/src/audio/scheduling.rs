@@ -41,6 +41,32 @@ pub(super) fn meter_thread() -> Option<MeterScheduling> {
   Some(guard)
 }
 
+// Linux children inherit their creator's nice value. Only undo a boost PLVS applied.
+#[cfg(target_os = "linux")]
+thread_local! {
+  static METER_BOOSTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn meter_boosted() -> bool {
+  METER_BOOSTED.get()
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn reset_inherited_boost() {
+  // SAFETY: PRIO_PROCESS with id zero only affects the calling Linux thread.
+  unsafe {
+    if libc::getpriority(libc::PRIO_PROCESS, 0) == -1
+      && libc::setpriority(libc::PRIO_PROCESS, 0, 0) != 0
+    {
+      log::info!(
+        "Could not restore dialogue thread priority: {}",
+        std::io::Error::last_os_error()
+      );
+    }
+  }
+}
+
 // These changes expire with the dedicated consumer thread.
 #[cfg(not(target_os = "windows"))]
 pub(super) fn meter_thread() -> bool {
@@ -73,6 +99,7 @@ pub(super) fn meter_thread() -> bool {
         return false;
       }
     }
+    METER_BOOSTED.set(true);
     true
   }
   #[cfg(not(any(target_os = "linux", target_os = "macos")))]
@@ -83,6 +110,26 @@ pub(super) fn meter_thread() -> bool {
 
 #[cfg(test)]
 mod tests {
+  #[cfg(target_os = "linux")]
+  #[test]
+  fn dialogue_children_do_not_keep_a_meter_boost() {
+    std::thread::spawn(|| {
+      let boosted = super::meter_thread();
+      assert_eq!(super::meter_boosted(), boosted);
+      if boosted {
+        std::thread::spawn(|| {
+          super::reset_inherited_boost();
+          // SAFETY: read only the calling thread's nice value.
+          assert_eq!(unsafe { libc::getpriority(libc::PRIO_PROCESS, 0) }, 0);
+        })
+        .join()
+        .unwrap();
+      }
+    })
+    .join()
+    .unwrap();
+  }
+
   #[test]
   fn registration_or_fallback_allows_worker_exit() {
     std::thread::spawn(|| {

@@ -1203,7 +1203,6 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   progress: Arc<CaptureProgress>,
 ) {
   let _scheduling = super::scheduling::meter_thread();
-  let dropped_worker = dropped_chunks.clone();
   // Shared UI ack counter (see AppState::frame_ack_seq). Cloned once so the loop only does an
   // atomic load per frame. Falls back to a private counter if state is somehow unmanaged.
   let acked_seq = app
@@ -1240,11 +1239,36 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
     }
   }
   let mut timing = super::performance::MeterWindow::default();
+  let mut last_report = Instant::now();
+  let report_losses = |timing: &mut super::performance::MeterWindow| {
+    let dropped = dropped_chunks.swap(0, Ordering::Relaxed);
+    if let Some((depth, age, samples, p95, p99, max)) = timing.finish(dropped > 0) {
+      ui_frame_diagnostics.record_audio_dropped_chunks(dropped);
+      let losses = &pcm_pool.losses;
+      let empty = losses.empty.load(Ordering::Relaxed);
+      let oversized = losses.oversized.load(Ordering::Relaxed);
+      let rejected = losses.rejected.load(Ordering::Relaxed);
+      log::warn!("Capture dropped {dropped} audio chunks before analysis rate={sample_rate} channels={channels} queue_peak_sampled={depth}/{} oldest_us={age} dsp_samples={samples} dsp_us_p95={p95} p99={p99} max={max} pool_empty_total={empty} oversized_total={oversized} enqueue_rejected_total={rejected}", delivery.buffers.capacity());
+      let _ = app.emit(
+        "engine-backpressure",
+        EngineBackpressurePayload {
+          dropped_chunks: dropped,
+        },
+      );
+    }
+  };
   let mut first_chunk = true;
   // A sleep or wake since the session began ends its measurement: the WebView is stopping Live,
   // and audio from across the sleep must not join it. The buffers still drain and recycle.
   let mut asleep_logged = false;
   loop {
+    // Poll independently of successful deliveries. Oversized callbacks may all be rejected.
+    if dropped_chunks.load(Ordering::Relaxed) != 0
+      && last_report.elapsed() >= Duration::from_secs(1)
+    {
+      report_losses(&mut timing);
+      last_report = Instant::now();
+    }
     if delivery.producer_stopped.load(Ordering::Acquire) && delivery.buffers.is_empty() {
       break;
     }
@@ -1306,21 +1330,8 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       arrived_at,
     );
     if timing.record(dsp_begin.elapsed().as_micros() as u64) {
-      let dropped = dropped_worker.swap(0, Ordering::Relaxed);
-      if let Some((depth, age, p95, p99, max)) = timing.finish(dropped > 0) {
-        ui_frame_diagnostics.record_audio_dropped_chunks(dropped);
-        let losses = &pcm_pool.losses;
-        let empty = losses.empty.load(Ordering::Relaxed);
-        let oversized = losses.oversized.load(Ordering::Relaxed);
-        let rejected = losses.rejected.load(Ordering::Relaxed);
-        log::warn!("Capture dropped {dropped} audio chunks before analysis rate={sample_rate} channels={channels} queue_peak_sampled={depth}/{} oldest_us={age} dsp_us_p95={p95} p99={p99} max={max} pool_empty_total={empty} oversized_total={oversized} enqueue_rejected_total={rejected}", delivery.buffers.capacity());
-        let _ = app.emit(
-          "engine-backpressure",
-          EngineBackpressurePayload {
-            dropped_chunks: dropped,
-          },
-        );
-      }
+      report_losses(&mut timing);
+      last_report = Instant::now();
       if dropped_frames > 0 {
         log::warn!(
           "UI frame backlog at cap: dropped {dropped_frames} frames (webview not consuming)"
@@ -1393,6 +1404,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       break;
     }
   }
+  report_losses(&mut timing);
   if let Some(slot) = live_session_carry {
     if let Ok(mut carry) = slot.lock() {
       *carry = Some(pipeline.into_live_session_carry(sample_rate));

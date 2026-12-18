@@ -31,21 +31,28 @@ impl MeterWindow {
     self.count == WINDOW
   }
 
-  pub(super) fn finish(&mut self, lost: bool) -> Option<(usize, u64, u64, u64, u64)> {
-    if self.count != WINDOW {
-      return None;
-    }
-    self.count = 0;
+  // Losses can also end a window before it fills, even before the first valid callback.
+  pub(super) fn finish(&mut self, lost: bool) -> Option<(usize, u64, usize, u64, u64, u64)> {
+    let count = std::mem::take(&mut self.count);
     let depth = std::mem::take(&mut self.peak_queue);
     let age = std::mem::take(&mut self.max_age_us);
     lost.then(|| {
-      self.dsp_us.sort_unstable();
+      let samples = &mut self.dsp_us[..count];
+      samples.sort_unstable();
+      let percentile = |p: usize| {
+        if count == 0 {
+          0
+        } else {
+          samples[(count * p).div_ceil(100) - 1]
+        }
+      };
       (
         depth,
         age,
-        self.dsp_us[(WINDOW * 95).div_ceil(100) - 1],
-        self.dsp_us[(WINDOW * 99).div_ceil(100) - 1],
-        self.dsp_us[WINDOW - 1],
+        count,
+        percentile(95),
+        percentile(99),
+        percentile(100),
       )
     })
   }
@@ -55,19 +62,30 @@ impl MeterWindow {
 mod tests {
   use super::*;
   #[test]
+  fn partial_and_empty_loss_windows_ignore_previous_samples() {
+    let mut stats = MeterWindow::default();
+    for _ in 0..WINDOW {
+      stats.record(999);
+    }
+    assert_eq!(stats.finish(false), None);
+    stats.observe_queue(2, 45);
+    stats.record(23);
+    stats.record(10);
+    assert_eq!(stats.finish(true), Some((2, 45, 2, 23, 23, 23)));
+    assert_eq!(stats.finish(true), Some((0, 0, 0, 0, 0, 0)));
+  }
+
+  #[test]
   fn reports_only_the_affected_window() {
     let mut stats = MeterWindow::default();
     for (depth, lost) in [(61, false), (4, true), (2, true)] {
       for n in 1..=WINDOW {
         stats.observe_queue(if n == 1 { depth } else { 1 }, depth as u64 * 100);
         assert_eq!(stats.record((WINDOW + 1 - n) as u64), n == WINDOW);
-        if n < WINDOW {
-          assert!(stats.finish(lost).is_none());
-        }
       }
       assert_eq!(
         stats.finish(lost),
-        lost.then_some((depth, depth as u64 * 100, 456, 476, 480))
+        lost.then_some((depth, depth as u64 * 100, WINDOW, 456, 476, 480))
       );
     }
   }

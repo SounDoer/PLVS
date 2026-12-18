@@ -506,10 +506,13 @@ It times detection and metering separately, without the device, IPC or real-time
 
 The dedicated Live meter consumer requests low relative priority in the Windows MMCSS Audio
 task, user-initiated QoS on macOS, or nice -1 on Linux when permitted from the default nice
-level. A rejected request leaves capture running. This thread also handles visual analysis and IPC,
-so it does not request hard real-time priority. The device callback never performs registration.
+level. On Linux the dialogue worker restores the original nice value before starting its own
+workers if it inherited a boost from PLVS. A rejected request leaves capture running. The meter
+thread also handles visual analysis and IPC, so it does not request hard real-time priority. The device callback never performs registration.
 
-On a capture loss the existing 480-chunk report includes the sampled queue high-water mark,
+The consumer reports pending losses every 480 delivered chunks, after one second with pending
+losses, or at shutdown, whichever comes first. A zero sample count means no processing times
+were available in that interval. Reports include the sampled queue high-water mark,
 maximum delivery age and meter processing p95, p99 and maximum in microseconds. Pool exhaustion,
 oversize input and rejected enqueue counters are lifetime totals for the buffer pool. Other backend
 losses may contribute to the interval count. The consumer gathers timings and sorts only on loss.

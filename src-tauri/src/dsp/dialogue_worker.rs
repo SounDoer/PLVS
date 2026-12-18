@@ -172,9 +172,15 @@ impl DialogueWorker {
     let (spare_tx, spare) = mpsc::sync_channel(DIALOGUE_WORKER_BACKLOG_BLOCKS + 1);
     let cancelled = Arc::new(AtomicBool::new(false));
     let worker_cancelled = cancelled.clone();
+    #[cfg(target_os = "linux")]
+    let inherited_boost = crate::audio::scheduling::meter_boosted();
     std::thread::Builder::new()
       .name("plvs-dialogue".into())
       .spawn(move || {
+        #[cfg(target_os = "linux")]
+        if inherited_boost {
+          crate::audio::scheduling::reset_inherited_boost();
+        }
         let mut session = DialogueSession::new(sample_rate, kind, channels, roles.as_deref());
         if let Some(start) = start {
           let _ = start.recv();
