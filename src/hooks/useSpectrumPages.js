@@ -1,3 +1,4 @@
+import { atOrBeforeTimestampIndex } from "../lib/snapshotResolve.js";
 import { getHistoryViewport } from "../math/historyMath.js";
 import { spectrogramTimeWindow } from "../math/spectrogramTimeline.js";
 
@@ -134,7 +135,16 @@ export function useSpectrumPages(
           maxHold: null,
         };
       const sample = samples?.find((s) => s.key === key);
-      const bands = source.spectrumByKey[key]?.bands;
+      const view = source.spectrumByKey[key];
+      const bands = view?.bands;
+      // The queue can still be committing the last delivered observations.
+      // Only an exact row already owned by this frozen view is authoritative.
+      if (!sample && view?.columns) {
+        const index = atOrBeforeTimestampIndex(view, time);
+        if (index >= 0 && view.timestampAt(index) === time && view.chunkAt(index)?.chunk.dbA) {
+          return resolve(key, options ?? {});
+        }
+      }
       if (!sample || !bands || sample.bands !== bands.length)
         return { missing: true, data: null, maxHold: null };
       return {

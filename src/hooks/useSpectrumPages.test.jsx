@@ -214,3 +214,16 @@ it("waits for selection motion before refilling an overlapping pan and keeps the
   expect(requests).toHaveLength(3);
   expect(result.current.data.dbList[0]).toBe(-1);
 });
+
+it("keeps a frozen local tail readable when the writer has not published its row yet", async () => {
+  const { source, fallback, requests, result } = fixture();
+  Object.assign(source.spectrumByKey.L, {
+    columns: {},
+    chunkAt: () => ({ chunk: { dbA: new Int16Array([50]) } }),
+  });
+  const tail = { data: { dbList: [-21] }, missing: false };
+  fallback.mockReturnValue(tail);
+  await act(async () => requests[0].resolve({ pages: [] }));
+  expect(result.current).toBe(tail);
+  expect(fallback).toHaveBeenCalledWith("L", { withMaxHold: true });
+});

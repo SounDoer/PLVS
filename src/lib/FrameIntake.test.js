@@ -1925,3 +1925,18 @@ it("forgets a pressure floor on Clear and never preserves an expired last readin
     intake.reset();
   }
 });
+
+it("expires slow native visual rows by measurement time before their count limit", () => {
+  const intake = new FrameIntake({ live: true, readColumns: async () => [] });
+  intake.setRetainedVisualKeys({ spectrum: new Set(["mono"]) }, 400);
+  for (let i = 0; i < 15; i++)
+    intake.pushVisualHistRow(
+      { timestampMs: i * 80, spectrumByKey: { mono: { bandCentersHz: [100], smoothDb: [-15] } } },
+      10,
+      48000
+    );
+  const rows = intake.snapshotVisualSpectrumByKey().mono;
+  expect(rows.length).toBe(6);
+  expect(rows.timestampAt(0)).toBe(720);
+  rows.release();
+});

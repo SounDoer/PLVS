@@ -42,7 +42,17 @@ export class MeterDetails {
     const rows = this.columns.get(Math.floor(time / PAGE_MS) * PAGE_MS)?.[0].get(time)?.[family];
     if (!rows) return;
     let ordinal = 0;
-    while (index > 0 && view.timestampAt(--index) === time) ordinal++;
+    while (index > 0 && view.timestampAt(index - 1) === time) {
+      ordinal++;
+      index--;
+    }
+    // An eviction may split a run of equal times. The file contains
+    // the overlapping prefix, so align this run from its surviving end.
+    if (index === 0 && rows.length > 1 && view.length > rows.length) {
+      let end = ordinal + 1;
+      while (end < view.length && view.timestampAt(end) === time) end++;
+      ordinal += Math.max(0, rows.length - end);
+    }
     return rows[ordinal];
   }
 

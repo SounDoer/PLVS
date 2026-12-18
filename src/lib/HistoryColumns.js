@@ -53,10 +53,16 @@ export class HistoryColumns {
     try {
       for (let i = 0; i < times.length; i += this.batchSize) {
         const batch = times.slice(i, i + this.batchSize);
-        const values = await this.read(
-          token,
-          batch.map((t) => this.pending.get(t))
-        );
+        const requests = batch.map((t) => this.pending.get(t));
+        let values;
+        try {
+          values = await this.read(token, requests);
+        } catch {
+          if (this.released || token !== this.token) return;
+          // Retry only this batch. A permanent miss must not spin on every
+          // repaint or suppress notification of earlier successful batches.
+          values = await this.read(token, requests).catch(() => []);
+        }
         if (this.released || token !== this.token) return;
         for (let j = 0; j < batch.length; j++) {
           // Copy the individual column so one surviving hit never pins an IPC buffer.

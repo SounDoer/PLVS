@@ -217,6 +217,7 @@ pub struct MeterPipeline {
 /// [`MeterPipeline::into_live_session_carry`].
 pub(crate) struct LiveSessionCarry {
   pub(crate) history: Option<super::live_history::Capture>,
+  pub(crate) history_clock: super::live_history::SessionClock,
   sample_rate: u32,
   channels: u16,
   source_channel_roles: Option<Vec<String>>,
@@ -310,6 +311,7 @@ impl MeterPipeline {
   pub(crate) fn into_live_session_carry(mut self, sample_rate: u32) -> LiveSessionCarry {
     LiveSessionCarry {
       history: None,
+      history_clock: Default::default(),
       sample_rate,
       channels: self.channels,
       source_channel_roles: self.source_channel_roles.take(),

@@ -3,7 +3,7 @@
 use super::{
   history_blocks::{Blocks, Series},
   history_handoff::{self, Cursor, Producer, Sink},
-  history_timeline::{Observation, SessionClock, Timeline},
+  history_timeline::{Observation, Timeline},
 };
 use crate::ipc::types::{AudioFramePayload, SpectrumVisualEntry};
 use std::{
@@ -13,6 +13,7 @@ use std::{
   time::Instant,
 };
 
+pub(crate) use super::history_timeline::SessionClock;
 type Rows = HashMap<String, SpectrumVisualEntry>;
 type Index = HashMap<String, Series>;
 
@@ -205,7 +206,7 @@ struct Writer {
   file: Blocks,
   reader: Arc<File>,
   grid: Vec<f64>,
-  app: Arc<Mutex<Option<tauri::AppHandle>>>,
+  app: Arc<Mutex<Notice>>,
   cache: std::path::PathBuf,
   next_space_check: Instant,
   status: Status,
@@ -220,10 +221,9 @@ struct Writer {
 pub(crate) struct Capture {
   availability: Arc<Availability>,
   input: Producer<Observation>,
-  clock: SessionClock,
   // A stopped session lives in AppState. Release the reverse reference
   // to the app on Stop so the carry cannot keep the runtime alive.
-  app: Arc<Mutex<Option<tauri::AppHandle>>>,
+  app: Arc<Mutex<Notice>>,
 }
 
 impl Session {
@@ -272,7 +272,10 @@ impl Session {
     notify_readers(&self.subscribers, 0);
     let file = Blocks::create(&self.cache).ok()?;
     let reader = Arc::new(file.file.try_clone().ok()?);
-    let events = Arc::new(Mutex::new(Some(app.clone())));
+    let events = Arc::new(Mutex::new(Notice {
+      app: Some(app.clone()),
+      status: Status::Ready,
+    }));
     let availability = Arc::new(Availability::default());
     let writer = Writer {
       availability: availability.clone(),
@@ -294,7 +297,6 @@ impl Session {
     Some(Capture {
       availability,
       input: producer,
-      clock: SessionClock::default(),
       app: events,
     })
   }
@@ -302,19 +304,24 @@ impl Session {
 
 impl Capture {
   pub(crate) fn suspend(self) -> Self {
-    self.app.lock().unwrap_or_else(|e| e.into_inner()).take();
+    self
+      .app
+      .lock()
+      .unwrap_or_else(|e| e.into_inner())
+      .app
+      .take();
     self.input.flush();
     self
   }
-  pub(crate) fn resume(mut self, app: &tauri::AppHandle) -> Self {
-    *self.app.lock().unwrap_or_else(|e| e.into_inner()) = Some(app.clone());
-    self.clock.resume();
+  pub(crate) fn resume(self, app: &tauri::AppHandle) -> Self {
+    {
+      let mut notice = self.app.lock().unwrap_or_else(|e| e.into_inner());
+      notice.app = Some(app.clone());
+      notice.publish();
+    }
     self
   }
-  pub(crate) fn offer(&mut self, frame: &AudioFramePayload) -> Progress {
-    let offset = self
-      .clock
-      .advance(frame.timestamp_ms, &frame.waveform_blocks);
+  pub(crate) fn offer(&mut self, frame: &AudioFramePayload, offset: u64) -> Progress {
     let queued = self.input.offer(Observation::bytes(frame), || {
       Observation::capture(frame, offset)
     });
@@ -326,7 +333,6 @@ impl Capture {
     }
   }
   pub(crate) fn clear(&mut self) {
-    self.clock = SessionClock::default();
     self
       .availability
       .floor
@@ -387,14 +393,27 @@ enum Status {
   Failed,
 }
 
+struct Notice {
+  app: Option<tauri::AppHandle>,
+  status: Status,
+}
+
+impl Notice {
+  fn publish(&self) {
+    use tauri::Emitter;
+    if let Some(app) = &self.app {
+      let _ = app.emit("live-history-status", self.status);
+    }
+  }
+}
+
 impl Writer {
   fn notify(&mut self, status: Status) {
-    use tauri::Emitter;
     if self.status != status {
       self.status = status;
-      let app = self.app.lock().ok().and_then(|app| app.clone());
-      if let Some(app) = app {
-        let _ = app.emit("live-history-status", status);
+      if let Ok(mut notice) = self.app.lock() {
+        notice.status = status;
+        notice.publish();
       }
     }
   }

@@ -10,7 +10,7 @@ use std::{collections::VecDeque, fs::File, io, sync::Arc};
 // The meter restarts its local clock at Start. One session offset applies
 // to every stream and every subscriber, even when a UI misses a frame.
 #[derive(Default)]
-pub(super) struct SessionClock {
+pub(crate) struct SessionClock {
   end: Option<f64>,
   floor: Option<u64>,
   offset: u64,

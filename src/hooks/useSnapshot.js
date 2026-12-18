@@ -299,6 +299,7 @@ export function useSnapshot({
   // without the feature never pays for it.
   const spectrumMaxHoldFor = useCallback((entries, /** @type {number} */ index) => {
     if (!entries || index < 0) return null;
+    if (entries.columns) return entries.maxHoldAt(index);
     const cache = spectrumMaxHoldTableCacheRef.current;
     let table = cache.get(entries);
     if (!table) {

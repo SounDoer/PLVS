@@ -1234,6 +1234,8 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   let plan = super::source_layout::MonitoringPlan::new(channels, native_layout);
   let channels = plan.channels();
   let mut projected = Vec::new();
+  // The measurement clock survives even if opening the archive failed.
+  let mut history_clock = crate::engine::live_history::SessionClock::default();
   let mut history = None;
   let mut pipeline = MeterPipeline::new(sample_rate, channels);
   pipeline.set_source_channel_roles(plan.roles.clone());
@@ -1248,8 +1250,11 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
     .and_then(|slot| slot.lock().ok().and_then(|mut carry| carry.take()))
     .is_some_and(|mut carry| {
       let previous = carry.history.take();
+      let clock = std::mem::take(&mut carry.history_clock);
       let resumed = pipeline.resume_live_session(carry, sample_rate);
       if resumed {
+        history_clock = clock;
+        history_clock.resume();
         history = previous.map(|state| state.resume(&app));
       }
       resumed
@@ -1327,6 +1332,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
         );
         if resets_history && result.is_ok() {
           measurement_start = Some(last_report);
+          history_clock = Default::default();
           if let Some(session) = history.as_mut() {
             session.clear();
           }
@@ -1395,7 +1401,15 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
     }
     let mut should_stop = false;
     if let Some(mut f) = frame {
-      let history_progress = history.as_mut().map(|session| session.offer(&f));
+      let offset = history_clock.advance(f.timestamp_ms, &f.waveform_blocks);
+      let history_progress = Some(match history.as_mut() {
+        Some(session) => session.offer(&f, offset),
+        None => crate::engine::live_history::Progress {
+          offset,
+          skipped: true,
+          floor: 0,
+        },
+      });
 
       // Backpressure: the UI Channel never blocks, so a stalled webview would let frames pile up
       // in the host process until OOM. Drop frames once too many are sent-but-unacked; sending
@@ -1465,6 +1479,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
     if let Ok(mut carry) = slot.lock() {
       *carry = Some(pipeline.into_live_session_carry(sample_rate));
       if let Some(session) = carry.as_mut() {
+        session.history_clock = history_clock;
         session.history = history.map(|capture| capture.suspend());
       }
     }

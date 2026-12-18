@@ -624,6 +624,7 @@ export class FrameIntake {
   setRetainedVisualKeys(keysByFamily, windowMs) {
     this._retainedVisualKeys = keysByFamily ?? null;
     this._visualRetentionWindowMs = Number.isFinite(windowMs) ? windowMs : null;
+    if (this._archiveVisual) this._sweepVisualHistories(this._visualTimestamp.lastMs);
     for (const [key, slab] of this._visualStereoMapHistByKey) {
       const modes = keysByFamily?.stereoMapModesByKey?.get(key);
       if (modes) slab.setRetainedModes(modes);
@@ -670,6 +671,12 @@ export class FrameIntake {
       if (Number.isFinite(newestMs) && nowMs - newestMs > windowMs) {
         slabsByKey.delete(key);
         this._unneededVisualKeysSince.delete(key);
+      } else if (this._archiveVisual) {
+        // Visual ticks can arrive below the nominal rate. Keep the display
+        // range in measurement time so it cannot outlive the native rows.
+        let count = 0;
+        while (count < slab.length && slab.timestampAt(count) < nowMs - windowMs) count++;
+        if (count) slab.discardLeadingRows(count);
       }
     }
   }
