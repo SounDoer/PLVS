@@ -26,8 +26,32 @@ function decayReader(decay, times, bands, rows) {
 
 // One frozen Spectrum page per view. The incoming peak covers only rows
 // before this page. A cursor may lie just before the nearest visual tick.
-export function prepareHistoryPage(pages) {
+export function prepareHistoryPage(pages, frozen = {}) {
   return pages.map(({ rows, before, ...metadata }) => {
+    // The published cut may lag the frozen view by the writer queue.
+    // Complete only the final page, keeping its native Hold and Decay prefix.
+    const view = frozen[metadata.key];
+    const last = metadata.times.at(-1);
+    if (
+      view?.columns &&
+      metadata.next == null &&
+      last != null &&
+      view.timestampAt(view.length - 1) > last
+    ) {
+      let start = view.length;
+      while (start > 0 && view.timestampAt(start - 1) > last) start--;
+      rows = rows.slice();
+      metadata.times = Array.from(metadata.times);
+      for (let i = start; i < view.length; i++) {
+        if (!view.chunkAt(i)?.chunk.dbA) break;
+        const row = view.rowAt(i);
+        const packed = new Int16Array(row.packedDbList.length + row.packedDbListB.length);
+        packed.set(row.packedDbList);
+        packed.set(row.packedDbListB, row.packedDbList.length);
+        rows.push(packed);
+        metadata.times.push(view.timestampAt(i));
+      }
+    }
     let peak = Int16Array.from(before);
     const peaks = [peak];
     const values = rows.map((row) => {

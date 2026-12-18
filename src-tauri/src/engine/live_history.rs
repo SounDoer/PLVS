@@ -40,10 +40,12 @@ impl Views {
       return;
     };
     let live = Arc::make_mut(cut);
-    for series in live.keys.values_mut() {
-      series.trim(window_ms.div_ceil(40) as usize);
-    }
     live.timeline.retain_window(window_ms);
+    live.keys.retain(|_, series| {
+      series.trim(window_ms.div_ceil(40) as usize);
+      series.expire_before(live.timeline.visible_start());
+      !series.times.is_empty()
+    });
   }
 
   fn freeze(&mut self, owner: &str, token: u32) -> Result<Arc<Cut>, String> {
@@ -543,7 +545,7 @@ impl Sink<Observation> for Writer {
       live.timeline.retain_window(policy.window_ms);
       live.sequence = at.sequence;
     }
-    if matches!(status, Status::Shortened | Status::Paused) {
+    if accepted || status == Status::Paused {
       self
         .availability
         .floor

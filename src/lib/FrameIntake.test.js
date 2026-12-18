@@ -1940,3 +1940,33 @@ it("expires slow native visual rows by measurement time before their count limit
   expect(rows.timestampAt(0)).toBe(720);
   rows.release();
 });
+
+it("rolls Live charts through a storage pause without adding unrecorded rows to Snapshot", () => {
+  const intake = new FrameIntake({ live: true });
+  const push = (time, historySkipped) =>
+    intake.pushFrame(
+      makeFrame({
+        timestampMs: time,
+        historySkipped,
+        loudnessHistTick: makeRow({ timestampMs: time }),
+        visualHistTick: {
+          timestampMs: time,
+          spectrumByKey: { mono: { bandCentersHz: [100], smoothDb: [-20] } },
+        },
+      }),
+      1000,
+      48000,
+      false,
+      2500
+    );
+  push(100, false);
+  push(200, true);
+  push(300, true);
+  expect(intake.displayHistory.getLoudnessHistory().timestampAt(1)).toBe(300);
+  expect(intake.getSpectrogramSnapsForKey("mono").timestampAt(1)).toBe(300);
+  expect(intake.snapshotScalarHistory().loudness.length).toBe(1);
+  expect(intake.snapshotVisualSpectrumByKey().mono.length).toBe(1);
+  push(400, false);
+  expect(intake.displayHistory).toBe(intake);
+  expect(intake.getLoudnessHistory().timestampAt(1)).toBe(400);
+});

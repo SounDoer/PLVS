@@ -108,10 +108,8 @@ impl Series {
     } else if time.saturating_sub(*self.unneeded.get_or_insert(time)) >= grace {
       return false;
     }
-    self
-      .times
-      .back()
-      .is_some_and(|&last| time.saturating_sub(last) <= window)
+    self.expire_before(time.saturating_sub(window));
+    !self.times.is_empty()
   }
 
   pub(super) fn bands(&self) -> usize {
@@ -219,6 +217,12 @@ impl Series {
     }
     self.times.push_back(time);
     self.trim(capacity);
+  }
+
+  pub(super) fn expire_before(&mut self, first: u64) {
+    if self.times.front().is_some_and(|&t| t < first) {
+      self.trim(self.times.len() - self.times.partition_point(|&t| t < first));
+    }
   }
 
   pub(super) fn trim(&mut self, capacity: usize) {
@@ -558,4 +562,27 @@ fn sparse_columns_skip_expired_rows_and_do_not_copy_the_secondary_plane() {
       Some(vec![-6300])
     ]
   );
+}
+
+#[test]
+fn sparse_series_hold_starts_at_the_time_boundary() {
+  let mut series = Series::default();
+  let mut file = Blocks::new();
+  for (t, db) in [(0, -1.), (800, -14.), (1200, -20.)] {
+    series
+      .append_bounded(
+        &mut file,
+        t,
+        &[100.],
+        &SpectrumVisualEntry {
+          smooth_db: vec![db],
+          smooth_db_b: vec![],
+        },
+        10,
+      )
+      .unwrap();
+  }
+  assert!(series.keep(1200, true, 0, 400));
+  assert_eq!(series.times.len(), 2);
+  assert_eq!(series.peak_through(&file.file, 2).unwrap(), vec![-1400]);
 }

@@ -74,3 +74,20 @@ it("selects the last measurement at an equal clock timestamp", () => {
   ]);
   expect(selectHistoryPage(pages, 42, 42)[0].values[0]).toBe(-100);
 });
+
+it("folds an uncommitted frozen tail on top of the archived peak", () => {
+  const view = {
+    columns: {},
+    length: 3,
+    timestampAt: (i) => i * 40,
+    chunkAt: () => ({ chunk: { dbA: true } }),
+    rowAt: (i) => ({ packedDbList: [-150 * i], packedDbListB: [] }),
+  };
+  const pages = prepareHistoryPage(
+    [{ key: "M", bands: 1, before: [-20], rows: [[-110]], times: [0] }],
+    { M: view }
+  );
+  const [sample] = selectHistoryPage(pages, 80, 80);
+  expect([...sample.values]).toEqual([-300]);
+  expect([...sample.peak]).toEqual([-20]);
+});

@@ -39,7 +39,7 @@ function createReader(id, source, setPage, setFailed) {
         if (!wanted) break;
 
         if (target.viewport !== wanted.viewport) continue;
-        const pages = prepareHistoryPage(result.pages);
+        const pages = prepareHistoryPage(result.pages, source.spectrumByKey);
         if (!selectHistoryPage(pages, wanted.time, wanted.through)) {
           if (wanted === target) throw new Error("History page missed its target");
           continue;

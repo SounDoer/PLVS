@@ -133,19 +133,20 @@ export function useSnapshot({
     committedSnapshotRef.current = snapSource;
   }, [snapSource]);
 
-  const histSourceList = snapSource ? snapSource.loudness : intake.getLoudnessHistory();
+  const displayHistory = intake.displayHistory ?? intake;
+  const histSourceList = snapSource ? snapSource.loudness : displayHistory.getLoudnessHistory();
   const loudnessDisplayIndex = snapSource
     ? snapSource.loudnessDisplayIndex
-    : (intake.getLoudnessDisplayIndex?.() ?? null);
+    : (displayHistory.getLoudnessDisplayIndex?.() ?? null);
   const waveformHistoryIndex = snapSource
     ? snapSource.waveformHistoryIndex
-    : (intake.getWaveformHistoryIndex?.() ?? null);
+    : (displayHistory.getWaveformHistoryIndex?.() ?? null);
   const waveformBlocks = snapSource
     ? snapSource.waveformBlocks
-    : (intake.getWaveformBlocks?.() ?? null);
+    : (displayHistory.getWaveformBlocks?.() ?? null);
   const visualWaveformHist = snapSource
     ? snapSource.visualWaveform
-    : (intake.getVisualWaveformHist?.() ?? []);
+    : (displayHistory.getVisualWaveformHist?.() ?? []);
   // Offset-only snapshots with no audio rows retain the original fallback.
   // An explicit chart target with missing coverage never uses that fallback.
   const resolveLiveAudio = snapSource ? snapSource.liveAudioFallback : audio;

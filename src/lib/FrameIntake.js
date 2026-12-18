@@ -175,6 +175,7 @@ export class FrameIntake {
     this.livePeakFrames = live ? new RingBuffer(1024) : null;
     this._waveformBlocks = null;
     this._waveformResumeFloorMs = NaN;
+    this._displayOnly = null;
     this._historyFloor = 0;
     this._histCapacity = 1;
     this._scalarHistory = new ScalarHistoryStore(1, undefined, !!this._readMeters);
@@ -385,8 +386,52 @@ export class FrameIntake {
     }
     if (this._live) {
       if (frame.historyFloorMs > this._historyFloor) this._expireBefore(frame.historyFloorMs);
-      if (frame.historySkipped) return;
+      if (frame.historySkipped) {
+        // Only the unrecoverable interval needs a separate Live display.
+        // Reuse the panel intake, with no archive, for at most one minute.
+        // The review snapshot still freezes this intake's committed series.
+        if (!this._displayOnly) {
+          this._displayOnly = new FrameIntake({ live: true });
+          this._displayOnly.livePanelPeaks = this.livePanelPeaks;
+        }
+        const display = this._displayOnly;
+        display._histTimestamp.offsetMs = this._histTimestamp.offsetMs;
+        display._visualTimestamp.offsetMs = this._visualTimestamp.offsetMs;
+        display.setRetainedVisualKeys(this._retainedVisualKeys, 60000);
+        display._appendDisplayRows(
+          frame,
+          Math.min(histMaxSamples, 600),
+          Math.min(visualMaxSamples, 1500),
+          defaultSampleRate,
+          livePeaks,
+          false
+        );
+        return;
+      }
+      this._displayOnly = null;
     }
+    this._appendDisplayRows(
+      frame,
+      histMaxSamples,
+      visualMaxSamples,
+      defaultSampleRate,
+      livePeaks,
+      true
+    );
+  }
+
+  get displayHistory() {
+    return this._displayOnly ?? this;
+  }
+
+  _appendDisplayRows(
+    frame,
+    histMaxSamples,
+    visualMaxSamples,
+    defaultSampleRate,
+    livePeaks,
+    recordPlayback
+  ) {
     const loudnessTicks = frame.loudnessHistTick
       ? [frame.loudnessHistTick]
       : (frame.loudnessHistBatch ?? []);
@@ -397,7 +442,12 @@ export class FrameIntake {
         tick === frame.loudnessHistTick ? livePeaks : undefined
       );
     }
-    if (livePeaks?.length && Number.isFinite(frame.timestampMs) && histMaxSamples > 0) {
+    if (
+      recordPlayback &&
+      livePeaks?.length &&
+      Number.isFinite(frame.timestampMs) &&
+      histMaxSamples > 0
+    ) {
       if (this._playbackHistory?.histMaxSamples !== histMaxSamples)
         this._playbackHistory = new PlaybackHistory(histMaxSamples, !!this._readMeters);
       this._playbackHistory.push(
@@ -764,25 +814,25 @@ export class FrameIntake {
    * @param {string} key
    */
   getVisualSpectrumHistByKey(key) {
-    return this._visualSpectrumHistByKey.get(key) ?? null;
+    return this.displayHistory._visualSpectrumHistByKey.get(key) ?? null;
   }
   /**
    * @param {string} key
    */
   getVisualVectorscopeHistByKey(key) {
-    return this._visualVectorscopeHistByKey.get(key) ?? null;
+    return this.displayHistory._visualVectorscopeHistByKey.get(key) ?? null;
   }
   /**
    * @param {string} key
    */
   getVisualStereoMapHistByKey(key) {
-    return this._visualStereoMapHistByKey.get(key) ?? null;
+    return this.displayHistory._visualStereoMapHistByKey.get(key) ?? null;
   }
   /**
    * @param {string} key
    */
   getSpectrogramSnapsForKey(key) {
-    return this._visualSpectrumHistByKey.get(key) ?? EMPTY_SPECTRUM_VIEW;
+    return this.displayHistory._visualSpectrumHistByKey.get(key) ?? EMPTY_SPECTRUM_VIEW;
   }
   /** Freeze per-key spectrum history into read-only views for snapshot scrubbing. */
   snapshotVisualSpectrumByKey() {
@@ -804,6 +854,7 @@ export class FrameIntake {
   }
 
   reset() {
+    this._displayOnly = null;
     this._historyFloor = 0;
     this._playbackHistory = null;
     this._lastMeterMs = NaN;
