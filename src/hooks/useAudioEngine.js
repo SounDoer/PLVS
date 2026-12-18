@@ -611,7 +611,7 @@ export function useAudioEngine({
               ...(mixCaptureInputs ? { mixInputs: mixCaptureInputs } : {}),
               ...(mixRouting ? { mixRouting } : {}),
               continueSession,
-              onDroppedChunks: beginAudioDropStream?.(),
+              onDroppedChunks: beginAudioDropStream?.(continueSession),
               onFrame: applyFrame,
             });
             meter = await nativeStart;

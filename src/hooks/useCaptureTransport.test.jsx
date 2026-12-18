@@ -182,6 +182,24 @@ describe("useCaptureTransport lifecycle", () => {
     expect(result.current.running).toBe(false);
   });
 
+  it.each([0, 3])("retains losses on resume with %i early drops", (early) => {
+    const { result } = setup();
+    const first = result.current.beginAudioDropStream();
+    act(() => result.current.markStarted());
+    act(() => first(7));
+    act(() => result.current.markStopped());
+    const resumed = result.current.beginAudioDropStream(true);
+    act(() => first(9));
+    act(() => resumed(early));
+    act(() => result.current.markStarted());
+    expect(result.current.audioDrop.chunks).toBe(7 + early);
+    act(() => resumed(2));
+    expect(result.current.audioDrop.chunks).toBe(9 + early);
+    act(() => result.current.clearAudioDrop());
+    act(() => resumed(1));
+    expect(result.current.audioDrop.chunks).toBe(1);
+  });
+
   it("shows losses before the first recovery frame and never replays them across Clear", () => {
     const { result } = setup();
     act(() => result.current.markStarted());

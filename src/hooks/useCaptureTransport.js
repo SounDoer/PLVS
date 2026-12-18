@@ -131,13 +131,13 @@ export function useCaptureTransport({ display, getLiveIntake }) {
 
   // The stop command and the frame channel can settle in either order. Keep the
   // stopped stream eligible until Clear or the next stream takes ownership.
-  const beginAudioDropStream = () => {
-    const stream = { received: false };
+  const beginAudioDropStream = (continueSession = false) => {
+    const stream = { preserveCount: continueSession };
     dropStreamRef.current = stream;
     return (chunks) => {
       if (dropStreamRef.current !== stream || !(chunks > 0)) return;
-      if (!stream.received) {
-        stream.received = true;
+      if (!stream.preserveCount) {
+        stream.preserveCount = true;
         setAudioDrop(null);
       }
       recordAudioDrop(chunks);
@@ -150,7 +150,7 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     setStartedAt(Date.now());
     setLastError(null);
     // Recovery can lose every callback before it produces the first usable frame.
-    if (!dropStreamRef.current?.received) resetDropCount();
+    if (!dropStreamRef.current?.preserveCount) resetDropCount();
     publishLifecycle("running");
     deviceTransitionRef.current = null;
     setDeviceTransition(null);

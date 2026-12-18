@@ -1182,6 +1182,19 @@ impl PcmCallbackForwarder {
   }
 }
 
+// The bridge is the only reader that clears the counter. If a callback adds a loss
+// while we sample the PCM cutoff, retry before doing any logging or IPC.
+fn take_losses_at(counter: &AtomicU64, mut now: impl FnMut() -> Instant) -> (u64, Instant) {
+  let mut count = counter.load(Ordering::Relaxed);
+  loop {
+    let cutoff = now();
+    match counter.compare_exchange(count, 0, Ordering::Relaxed, Ordering::Relaxed) {
+      Ok(_) => return (count, cutoff),
+      Err(actual) => count = actual,
+    }
+  }
+}
+
 /// Feeds interleaved f32 PCM from the delivery queue into [`MeterPipeline`] until capture stops.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn run_meter_pipeline_bridge_thread(
@@ -1241,7 +1254,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   let mut last_report = Instant::now();
   let mut measurement_start = None;
   let report_losses = |timing: &mut super::performance::MeterWindow| {
-    let dropped = dropped_chunks.swap(0, Ordering::Relaxed);
+    let (dropped, cutoff) = take_losses_at(&dropped_chunks, Instant::now);
     if let Some((depth, age, samples, p95, p99, max)) = timing.finish(dropped > 0) {
       ui_frame_diagnostics.record_audio_dropped_chunks(dropped);
       let losses = &pcm_pool.losses;
@@ -1258,6 +1271,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
         }
       }
     }
+    cutoff
   };
   let mut first_chunk = true;
   // A sleep or wake since the session began ends its measurement: the WebView is stopping Live,
@@ -1281,8 +1295,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
           MeterResetKind::History | MeterResetKind::Rules { .. }
         );
         if resets_history {
-          report_losses(&mut timing);
-          last_report = Instant::now();
+          last_report = report_losses(&mut timing);
         }
         let result = apply_meter_reset(
           &mut pipeline,
@@ -1805,6 +1818,25 @@ mod backpressure_tests {
   use crate::state::UiFrameDiagnosticsCounters;
   use std::sync::atomic::{AtomicU64, Ordering};
   use std::sync::Arc;
+
+  #[test]
+  fn loss_during_cutoff_sampling_moves_the_pcm_boundary() {
+    let counter = AtomicU64::new(2);
+    let first = std::time::Instant::now();
+    let next = first + std::time::Duration::from_millis(1);
+    let mut attempts = 0;
+    let snapshot = super::take_losses_at(&counter, || {
+      attempts += 1;
+      if attempts == 1 {
+        counter.fetch_add(1, Ordering::Relaxed);
+        first
+      } else {
+        next
+      }
+    });
+    assert_eq!(snapshot, (3, next));
+    assert_eq!(counter.load(Ordering::Relaxed), 0);
+  }
 
   #[test]
   fn does_not_drop_while_ui_keeps_up() {

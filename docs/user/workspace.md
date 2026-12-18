@@ -125,7 +125,7 @@ This condition and **Audio Dropped** appear in the shared status list rather tha
 panels. Metric threshold colors remain attached to their readings.
 
 Live reports dropped audio even when no usable audio reaches the meters. A final count can
-arrive when capture stops.
+arrive when capture stops. Resuming the same measurement keeps its accumulated drop count.
 
 Use **Dismiss** on **Audio Dropped** or **Incomplete Mix Measurement** to hide that warning
 from the toolbar. If other notices remain, **Status** still shows details of the dismissed warning.
