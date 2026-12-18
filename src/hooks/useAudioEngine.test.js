@@ -13,7 +13,7 @@ vi.mock("../ipc/env.js", () => ({
   isTauri: () => true,
 }));
 
-const engineEvents = vi.hoisted(() => ({ state: null, backpressure: null, mixStatus: null }));
+const engineEvents = vi.hoisted(() => ({ state: null, mixStatus: null }));
 
 vi.mock("../ipc/events.js", () => ({
   onEngineStateChanged: vi.fn(async (handler) => {
@@ -22,10 +22,6 @@ vi.mock("../ipc/events.js", () => ({
   }),
   onMixCaptureStatus: vi.fn(async (handler) => {
     engineEvents.mixStatus = handler;
-    return () => {};
-  }),
-  onEngineBackpressure: vi.fn(async (handler) => {
-    engineEvents.backpressure = handler;
     return () => {};
   }),
 }));
@@ -1266,7 +1262,7 @@ describe("useAudioEngine", () => {
     renderHook((p) => useHarness(p), { initialProps: props });
     await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(1));
 
-    act(() => engineEvents.backpressure({ droppedChunks: 35 }));
+    act(() => vi.mocked(startAudioCapture).mock.calls[0][0].onDroppedChunks(35));
     expect(props.recordAudioDrop).toHaveBeenCalledWith(35);
   });
 

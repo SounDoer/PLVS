@@ -34,17 +34,6 @@ export async function onSystemPowerChanged(handler) {
   });
 }
 
-/**
- * Audio dropped before analysis during Live capture (low frequency, only when drops occurred).
- * @param {(payload: { droppedChunks: number }) => void} handler
- * @returns {Promise<() => void>}
- */
-export async function onEngineBackpressure(handler) {
-  return listen("engine-backpressure", (e) => {
-    handler(e.payload);
-  });
-}
-
 /** @param {(payload: { unavailable: string[], partialAt: number | null }) => void} handler */
 export function onMixCaptureStatus(handler) {
   return listen("mix-capture-status", (event) => handler(event.payload));

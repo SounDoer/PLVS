@@ -23,8 +23,7 @@ use super::system_power;
 use crate::dsp::speech::VadEngineKind;
 use crate::engine::MeterPipeline;
 use crate::ipc::types::{
-  AnalysisRequests, CaptureFailurePhase, CaptureFailureReason, EngineBackpressurePayload,
-  EngineStateChanged, FrameSubscribers,
+  AnalysisRequests, CaptureFailurePhase, CaptureFailureReason, EngineStateChanged, FrameSubscribers,
 };
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -1249,12 +1248,14 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       let oversized = losses.oversized.load(Ordering::Relaxed);
       let rejected = losses.rejected.load(Ordering::Relaxed);
       log::warn!("Capture dropped {dropped} audio chunks before analysis rate={sample_rate} channels={channels} queue_peak_sampled={depth}/{} oldest_us={age} dsp_samples={samples} dsp_us_p95={p95} p99={p99} max={max} pool_empty_total={empty} oversized_total={oversized} enqueue_rejected_total={rejected}", delivery.buffers.capacity());
-      let _ = app.emit(
-        "engine-backpressure",
-        EngineBackpressurePayload {
-          dropped_chunks: dropped,
-        },
-      );
+      // Use the same ordered channel as reset markers so old losses cannot arrive
+      // after the WebView starts a fresh measurement.
+      if let Ok(subscribers) = frame_subscribers.lock() {
+        if let Some(main) = subscribers.get("main") {
+          let marker = serde_json::json!({ "droppedChunks": dropped }).to_string();
+          let _ = main.send(tauri::ipc::InvokeResponseBody::Json(marker));
+        }
+      }
     }
   };
   let mut first_chunk = true;
@@ -1274,6 +1275,13 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
     }
     if let Ok(request) = meter_resets.try_recv() {
       if !request.completion.is_closed() {
+        if matches!(
+          &request.kind,
+          MeterResetKind::History | MeterResetKind::Rules { .. }
+        ) {
+          report_losses(&mut timing);
+          last_report = Instant::now();
+        }
         let result = apply_meter_reset(
           &mut pipeline,
           &frame_subscribers,

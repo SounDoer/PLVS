@@ -11,7 +11,7 @@ import {
 } from "../ipc/commands.js";
 import { isMacOS, isLinux } from "../lib/platform.js";
 import { isTauri } from "../ipc/env.js";
-import { onEngineBackpressure, onEngineStateChanged, onMixCaptureStatus } from "../ipc/events.js";
+import { onEngineStateChanged, onMixCaptureStatus } from "../ipc/events.js";
 import { buildTauriFrameApply } from "../lib/tauriFrameApply.js";
 import { resolveDevice } from "../lib/audioEngineCommands.js";
 import { DEFAULT_DIALOGUE_VAD_ENGINE } from "../settings/defaults.js";
@@ -555,16 +555,6 @@ export function useAudioEngine({
             releaseListeners();
             return;
           }
-          unsubs.push(
-            await onEngineBackpressure((payload) => {
-              if (mounted) recordAudioDrop?.(payload?.droppedChunks);
-            })
-          );
-
-          if (!mounted || disconnected) {
-            releaseListeners();
-            return;
-          }
           beginMixCapture?.(mixApplicationIds ? captureDeviceId : null, continueSession);
           if (mixApplicationIds || linuxApplication) {
             unsubs.push(
@@ -620,6 +610,9 @@ export function useAudioEngine({
               ...(mixCaptureInputs ? { mixInputs: mixCaptureInputs } : {}),
               ...(mixRouting ? { mixRouting } : {}),
               continueSession,
+              onDroppedChunks: (count) => {
+                if (mounted && !disconnected) recordAudioDrop?.(count);
+              },
               onFrame: applyFrame,
             });
             meter = await nativeStart;

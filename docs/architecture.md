@@ -511,7 +511,8 @@ workers if it inherited a boost from PLVS. A rejected request leaves capture run
 thread also handles visual analysis and IPC, so it does not request hard real-time priority. The device callback never performs registration.
 
 The consumer reports pending losses every 480 delivered chunks, after one second with pending
-losses, or at shutdown, whichever comes first. A zero sample count means no processing times
+losses, before a full measurement reset, or at shutdown, whichever comes first. Loss notifications
+share the ordered frame channel with reset markers so they stay with the correct measurement. A zero sample count means no processing times
 were available in that interval. Reports include the sampled queue high-water mark,
 maximum delivery age and meter processing p95, p99 and maximum in microseconds. Pool exhaustion,
 oversize input and rejected enqueue counters are lifetime totals for the buffer pool. Other backend

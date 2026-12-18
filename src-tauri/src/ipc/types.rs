@@ -129,13 +129,6 @@ pub struct EngineStateChanged {
   pub reason: Option<CaptureFailureReason>,
 }
 
-/// Backpressure / drop signal for user-visible meter health (low-frequency).
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EngineBackpressurePayload {
-  pub dropped_chunks: u64,
-}
-
 /// Read-only native-to-WebView frame bridge counters for performance diagnostics.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]

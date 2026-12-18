@@ -210,6 +210,7 @@ describe("audio engine command seam", () => {
     const channel = await startAudioCapture({
       deviceId: "default",
       onFrame: (frame) => observed.push(frame.seq),
+      onDroppedChunks: (count) => observed.push("loss " + count),
     });
     const complete = vi.fn();
     const rules = { channelRoles: ["R", "L"], dialogueGating: true, dialogueVadEngine: "silero" };
@@ -223,12 +224,14 @@ describe("audio engine command seam", () => {
     });
 
     channel.onmessage({ seq: 7 });
+    channel.onmessage({ droppedChunks: 5 });
     channel.onmessage({ meterReset: 2 });
     channel.onmessage({ meterReset: 1 });
     channel.onmessage({ seq: 8 });
+    channel.onmessage({ droppedChunks: 2 });
     await reset;
 
-    expect(observed).toEqual([7, "reset", 8]);
+    expect(observed).toEqual([7, "loss 5", "reset", 8, "loss 2"]);
     expect(complete).toHaveBeenCalledOnce();
   });
 
