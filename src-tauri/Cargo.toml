@@ -152,7 +152,7 @@ windows = { version = "0.62.2", features = [
 ] }
 windows-core = "0.62.2"
 winreg = "0.56"
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
   "Win32_Devices_Communication",
   "Win32_Devices_DeviceAndDriverInstallation",
   "Win32_Devices_Properties",
