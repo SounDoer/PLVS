@@ -59,6 +59,14 @@ enum Outgoing {
 struct Client {
   queue: SyncSender<Outgoing>,
   stream: TcpStream,
+  counters: Arc<PageCounters>,
+}
+
+/// Frames offered to one page since its last `stats` report.
+#[derive(Default)]
+struct PageCounters {
+  queued: AtomicU64,
+  dropped: AtomicU64,
 }
 
 struct Shared {
@@ -113,9 +121,13 @@ impl FrameSink {
     let message = Arc::new(message);
     clients.retain(
       |_, client| match client.queue.try_send(Outgoing::Frame(message.clone())) {
-        Ok(()) => true,
+        Ok(()) => {
+          client.counters.queued.fetch_add(1, Ordering::Relaxed);
+          true
+        }
         Err(TrySendError::Full(_)) => {
           self.0.dropped_frames.fetch_add(1, Ordering::Relaxed);
+          client.counters.dropped.fetch_add(1, Ordering::Relaxed);
           true
         }
         Err(TrySendError::Disconnected(_)) => false,
@@ -392,6 +404,11 @@ fn serve_socket(mut stream: TcpStream, shared: &Arc<Shared>, request: &Request) 
 
   let (queue, outgoing) = mpsc::sync_channel::<Outgoing>(QUEUE_FRAMES);
   let id = shared.next_client.fetch_add(1, Ordering::Relaxed);
+  let counters = Arc::new(PageCounters::default());
+  let peer = stream
+    .peer_addr()
+    .map(|address| address.ip().to_string())
+    .unwrap_or_default();
   {
     let mirror = shared
       .mirror
@@ -419,6 +436,7 @@ fn serve_socket(mut stream: TcpStream, shared: &Arc<Shared>, request: &Request) 
       Client {
         queue: queue.clone(),
         stream: stream.try_clone()?,
+        counters: counters.clone(),
       },
     );
   }
@@ -436,6 +454,13 @@ fn serve_socket(mut stream: TcpStream, shared: &Arc<Shared>, request: &Request) 
             let _ = queue.try_send(Outgoing::Pong(frame.payload));
           }
           Ok(frame) if frame.opcode == Opcode::Close => break,
+          Ok(frame) if frame.opcode == Opcode::Text => {
+            let queued = counters.queued.swap(0, Ordering::Relaxed);
+            let dropped = counters.dropped.swap(0, Ordering::Relaxed);
+            if let Some(line) = page_report(id, &peer, queued, dropped, &frame.payload) {
+              log::info!("{line}");
+            }
+          }
           Ok(_) => {}
           Err(_) => break,
         }
@@ -447,6 +472,30 @@ fn serve_socket(mut stream: TcpStream, shared: &Arc<Shared>, request: &Request) 
   shared.close_client(id);
   let _ = stream.shutdown(Shutdown::Both);
   result
+}
+
+/// One log line from a page's `stats` message and what PLVS did for that page in the same
+/// window: frames queued for it and frames it was too far behind to take. `None` for any other
+/// message.
+fn page_report(id: u64, peer: &str, queued: u64, dropped: u64, payload: &[u8]) -> Option<String> {
+  let stats: Value = serde_json::from_slice(payload).ok()?;
+  if stats.get("type")?.as_str()? != "stats" {
+    return None;
+  }
+  let field = |name: &str| stats.get(name).and_then(Value::as_u64).unwrap_or(0);
+  let seconds = (field("windowMs") as f64 / 1000.0).max(0.001);
+  Some(format!(
+    "Remote Display page {id} ({peer}) over {:.1} s: PLVS queued {queued}, dropped {dropped} | page received {} ({:.0} kB/s), late arrivals {}, longest gap {} ms | painted {} ({:.0}/s), long paints {}, longest paint gap {} ms",
+    seconds,
+    field("frames"),
+    field("bytes") as f64 / 1000.0 / seconds,
+    field("lateArrivals"),
+    field("maxArrivalGapMs"),
+    field("paints"),
+    field("paints") as f64 / seconds,
+    field("longPaints"),
+    field("maxPaintGapMs"),
+  ))
 }
 
 fn write_loop(
@@ -583,6 +632,17 @@ mod tests {
       std::thread::sleep(Duration::from_millis(10));
     }
     panic!("condition not reached");
+  }
+
+  #[test]
+  fn reports_a_page_window_in_one_line() {
+    let stats = br#"{"type":"stats","windowMs":5000,"frames":240,"bytes":5000000,"lateArrivals":2,"maxArrivalGapMs":180,"paints":300,"longPaints":1,"maxPaintGapMs":67}"#;
+    assert_eq!(
+      page_report(3, "192.168.1.9", 250, 10, stats).unwrap(),
+      "Remote Display page 3 (192.168.1.9) over 5.0 s: PLVS queued 250, dropped 10 | page received 240 (1000 kB/s), late arrivals 2, longest gap 180 ms | painted 300 (60/s), long paints 1, longest paint gap 67 ms"
+    );
+    assert!(page_report(3, "x", 0, 0, br#"{"type":"hello"}"#).is_none());
+    assert!(page_report(3, "x", 0, 0, b"not json").is_none());
   }
 
   #[test]

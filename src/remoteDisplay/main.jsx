@@ -4,6 +4,7 @@ import {
   remoteDisplaySocketUrl,
   setRemoteDisplayConnection,
 } from "../ipc/remoteDisplayConnection.js";
+import { startRemoteDisplayStats } from "../ipc/remoteDisplayStats.js";
 
 // Entry of the Remote Display build (`vite.remote-display.config.js`). The app is the desktop
 // React app. Persistence reads its boot state synchronously when its module loads, so the page
@@ -32,6 +33,7 @@ async function start() {
     hardwareDisplayAvailable: false,
   };
   setRemoteDisplayConnection(connection);
+  startRemoteDisplayStats(connection);
 
   const [{ default: React }, { createRoot }, { default: App }, { AppCrashBoundary }, bootstrap] =
     await Promise.all([

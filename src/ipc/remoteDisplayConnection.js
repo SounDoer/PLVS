@@ -27,6 +27,8 @@ export function remoteDisplaySocketUrl(location) {
  * @typedef {{
  *   snapshot: Promise<Record<string, any>>,
  *   subscribeFrames: (fn: (frame: object) => void) => () => void,
+ *   subscribeArrivals: (fn: (byteLength: number) => void) => () => void,
+ *   send: (message: object) => void,
  *   subscribeChanges: (fn: (key: string, value: any) => void) => () => void,
  *   subscribeClose: (fn: (event: { code: number, reason: string }) => void) => () => void,
  *   isClosed: () => boolean,
@@ -47,6 +49,7 @@ export function openRemoteDisplayConnection(url, { WebSocketImpl = globalThis.We
   const socket = new WebSocketImpl(url);
   socket.binaryType = "arraybuffer";
   const frameListeners = new Set();
+  const arrivalListeners = new Set();
   const changeListeners = new Set();
   const closeListeners = new Set();
   let closed = false;
@@ -70,6 +73,7 @@ export function openRemoteDisplayConnection(url, { WebSocketImpl = globalThis.We
   socket.onmessage = (event) => {
     if (closed) return;
     if (event.data instanceof ArrayBuffer) {
+      for (const listener of arrivalListeners) listener(event.data.byteLength);
       if (frameListeners.size === 0) return;
       const frame = decodeFrameWire(event.data);
       if (!frame || "meterReset" in frame) return;
@@ -98,6 +102,13 @@ export function openRemoteDisplayConnection(url, { WebSocketImpl = globalThis.We
   return {
     snapshot,
     subscribeFrames: subscribe(frameListeners),
+    /** Every binary message as it arrives, Live or not, for the page's statistics. */
+    subscribeArrivals: subscribe(arrivalListeners),
+    /** Sends a JSON control message; dropped when the socket is not open. */
+    send(message) {
+      if (closed || socket.readyState !== 1) return;
+      socket.send(JSON.stringify(message));
+    },
     subscribeChanges: subscribe(changeListeners),
     subscribeClose: subscribe(closeListeners),
     isClosed: () => closed,
