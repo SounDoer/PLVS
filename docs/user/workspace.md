@@ -146,6 +146,10 @@ up to the cursor. Playback Max uses the playback history still available in the 
 In Live, this includes brief peaks between loudness updates. In File, seeking backward
 reconstructs Playback Max from the measurements up to the selected time.
 
+When you jump to a distant point, Spectrum, Stereo Map and Vectorscope keep the previous Snapshot
+visible until the new reading arrives. A longer wait shows **Loading history…** over the previous
+reading. Wait for the update before interpreting the new position.
+
 Dragging uses the same frozen history while Live capture continues. Click **Live** to see the
 latest measurements again. The Live Snapshot clock shows the same elapsed time for a given
 point whether you select it on a chart or through Agent Control. An offset of zero selects the

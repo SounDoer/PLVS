@@ -748,6 +748,29 @@ describe("StereoMapPanel", () => {
     expect(ctx.fill).toHaveBeenCalled();
   });
 
+  it("keeps the canvas mounted only until a pending read resolves or fails", () => {
+    const tree = (offset, result) =>
+      stereoMapPanelTree(
+        baseAudioData({
+          selectedOffset: offset,
+          resolveStereoMapSnapshotForKey: () => result,
+        })
+      );
+    const ready = {
+      derived: deriveStereoMapRow("position", primitiveRow(), { lowerBound: -1, upperBound: 1 }),
+    };
+    const { container, rerender } = render(tree(1, ready));
+    const canvas = container.querySelector("canvas");
+    rerender(tree(80, { readState: "pending" }));
+    expect(canvas.isConnected).toBe(true);
+    rerender(tree(80, { readState: "failed" }));
+    expect(canvas.isConnected).toBe(false);
+    expect(screen.getByText("Could not read history")).toBeTruthy();
+    rerender(tree(1, ready));
+    rerender(tree(80, { missing: true }));
+    expect(container.querySelector("canvas")).toBeNull();
+  });
+
   it("shows the snapshot no-data state when its request key has no history at the selected time", () => {
     renderPanel(
       baseAudioData({

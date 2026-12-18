@@ -1,3 +1,4 @@
+import { useSnapshotFrame } from "./useSnapshotFrame.js";
 import { notifyPanelHoldClear } from "../../lib/panelHoldClear.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -152,17 +153,20 @@ export function useVectorscopeDisplay() {
       : null,
     clearMaxHold: canResetMaxHold ? clearMaxHold : null,
   });
-  const snapResolved = isSnapshot
-    ? resolveVectorscopeSnapshotForKey?.(vectorscopeKey, {
-        ...(vectorscopeMode === "polarLevel" &&
-        normalizedPanelControls.vectorscopePolarLevelMaxHold === "decay"
-          ? { decay: true }
-          : {}),
-        withMaxHold:
-          vectorscopeMode === "polarLevel" &&
-          normalizedPanelControls.vectorscopePolarLevelMaxHold === "hold",
-      })
-    : null;
+  const { frame: snapResolved, holding } = useSnapshotFrame(
+    `${vectorscopeKey}:${vectorscopeMode}:${normalizedPanelControls.vectorscopePolarLevelMaxHold}`,
+    isSnapshot
+      ? resolveVectorscopeSnapshotForKey?.(vectorscopeKey, {
+          ...(vectorscopeMode === "polarLevel" &&
+          normalizedPanelControls.vectorscopePolarLevelMaxHold === "decay"
+            ? { decay: true }
+            : {}),
+          withMaxHold:
+            vectorscopeMode === "polarLevel" &&
+            normalizedPanelControls.vectorscopePolarLevelMaxHold === "hold",
+        })
+      : null
+  );
   const snapshotMissing = snapResolved?.missing === true;
   const liveVectorscopeResult = isSnapshot
     ? null
@@ -275,6 +279,7 @@ export function useVectorscopeDisplay() {
   return {
     snapshotMissing,
     snapshotReadState: snapResolved?.readState,
+    holding,
     isLissajous,
     canResetMaxHold,
     onTracePointerDown,

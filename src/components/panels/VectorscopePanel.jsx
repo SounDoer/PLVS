@@ -5,7 +5,7 @@ import { AxisRail } from "./AxisRail.jsx";
 import { ANNOTATION_TEXT, CAPTION_TEXT, PANEL_MIN_SPECTRUM } from "@/lib/shellLayout";
 import { VectorscopeLissajousGrid } from "./VectorscopeLissajousGrid.jsx";
 import { VectorscopePolarPlot, VectorscopePolarStage } from "./VectorscopePolarPlot.jsx";
-import { SnapshotReadState } from "./SnapshotEmptyState.jsx";
+import { SnapshotReadState, SnapshotLoadingOverlay } from "./SnapshotEmptyState.jsx";
 import { useVectorscopeDisplay } from "./useVectorscopeDisplay.js";
 import { clampCorrelation, correlationBand } from "../../math/vectorscopeMath.js";
 
@@ -30,6 +30,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
   const {
     snapshotMissing,
     snapshotReadState,
+    holding,
     isLissajous,
     canResetMaxHold,
     onTracePointerDown,
@@ -75,12 +76,14 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
   }
   return (
     <div
+      aria-busy={holding || undefined}
       className={cn(
         !fitContainer && !compact && PANEL_MIN_SPECTRUM,
-        "@container flex min-h-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]",
+        "relative @container flex min-h-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]",
         className
       )}
     >
+      {holding && <SnapshotLoadingOverlay />}
       <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
         <div
           data-vectorscope-instrument

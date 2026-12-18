@@ -369,6 +369,42 @@ describe("SpectrumPanel", () => {
     expect(screen.queryByText("S")).toBeNull();
   });
 
+  it("keeps the committed curve across jumps and only signals a continuous slow read", () => {
+    vi.useFakeTimers();
+    try {
+      const tree = (selectedOffset, dbList) =>
+        spectrumPanelTree({
+          selectedOffset,
+          resolveSpectrumSnapshotForKey: () =>
+            dbList
+              ? { data: { bands: BANDS.map((fCenter) => ({ fCenter })), dbList, dbListB: [] } }
+              : { readState: "pending" },
+        });
+      const { container, rerender } = render(tree(1, [-30, -60]));
+      const curve = () => container.querySelector('path[stroke="var(--ui-spectrum-primary-snap)"]');
+      const first = curve();
+      const path = first.getAttribute("d");
+      rerender(tree(80));
+      act(() => vi.advanceTimersByTime(100));
+      rerender(tree(180));
+      act(() => vi.advanceTimersByTime(49));
+      expect(screen.queryByText("Loading history…")).toBeNull();
+      expect(curve()).toBe(first);
+      expect(first.getAttribute("d")).toBe(path);
+      act(() => vi.advanceTimersByTime(1));
+      expect(screen.getByText("Loading history…")).toBeTruthy();
+      rerender(tree(180, [-70, -20]));
+      expect(screen.queryByText("Loading history…")).toBeNull();
+      expect(curve().getAttribute("d")).not.toBe(path);
+      rerender(tree(3));
+      rerender(tree(3, [-32, -45]));
+      act(() => vi.advanceTimersByTime(200));
+      expect(screen.queryByText("Loading history…")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each([
     ["pending", "Loading history…"],
     ["failed", "Could not read history"],

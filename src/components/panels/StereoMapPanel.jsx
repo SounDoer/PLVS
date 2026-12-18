@@ -1,3 +1,4 @@
+import { useSnapshotFrame } from "./useSnapshotFrame.js";
 import { liveStereoPeaks } from "../../math/maxHold.js";
 import { usePanelGestures } from "../../uiNavigation/usePanelGestures.js";
 import { ChartHoverHud, hudReading, maxHoldHudField } from "./ChartHoverHud.jsx";
@@ -27,7 +28,11 @@ import { ChartCrosshair } from "./ChartCrosshair.jsx";
 import { useAxisViewport } from "../../workspace/axisViewportHooks.js";
 import { StereoMapPlot, hitsStereoMapEdge } from "./StereoMapPlot.jsx";
 import { STEREO_MAP_MONO_MESSAGE } from "../../lib/panelEmptyMessages.js";
-import { SnapshotEmptyState, SnapshotReadState } from "./SnapshotEmptyState.jsx";
+import {
+  SnapshotEmptyState,
+  SnapshotReadState,
+  SnapshotLoadingOverlay,
+} from "./SnapshotEmptyState.jsx";
 import { useChartHover } from "../../hooks/useChartHover";
 import { useAxisActivePulse } from "../../hooks/useAxisActivePulse";
 import { useAxisInteraction } from "../../hooks/useAxisInteraction";
@@ -251,14 +256,17 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
   );
   const gridVisible = normalizedPanelControls.stereoMapGrid;
 
-  const snapResolved = isSnapshot
-    ? resolveStereoMapSnapshotForKey?.(
-        stereoMapKey,
-        mode,
-        range,
-        maxHold === "decay" ? { decay: true } : { withHold: holdVisible }
-      )
-    : null;
+  const { frame: snapResolved, holding } = useSnapshotFrame(
+    `${stereoMapKey}:${mode}:${range.lowerBound}:${range.upperBound}:${maxHold}`,
+    isSnapshot
+      ? resolveStereoMapSnapshotForKey?.(
+          stereoMapKey,
+          mode,
+          range,
+          maxHold === "decay" ? { decay: true } : { withHold: holdVisible }
+        )
+      : null
+  );
   const snapshotReadState = snapResolved?.readState;
   const snapshotMissing = snapResolved?.missing === true;
   const liveRow =
@@ -525,12 +533,14 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
   return (
     <div
       data-chart-hud-boundary
+      aria-busy={holding || undefined}
       className={cn(
         !fitContainer && PANEL_MIN_SPECTRUM,
         "relative flex min-h-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]",
         className
       )}
     >
+      {holding && <SnapshotLoadingOverlay />}
       <div className="flex min-h-0 flex-1 flex-col gap-0">
         <div
           className={cn(
@@ -625,7 +635,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
                   yTicks={yAxisTicks}
                 />
               </div>
-              {stereoMapHover ? (
+              {!holding && stereoMapHover ? (
                 <div className="pointer-events-none absolute inset-0 z-10">
                   <ChartCrosshair leftPct={stereoMapHover.leftPct} />
                   <ChartHoverHud>

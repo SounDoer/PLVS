@@ -1,3 +1,4 @@
+import { useSnapshotFrame } from "./useSnapshotFrame.js";
 import { ChartHoverHud, hudReading, maxHoldHudField } from "./ChartHoverHud.jsx";
 import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
 import { CHART_FILL_OPACITY } from "@/lib/chartFill.js";
@@ -27,7 +28,7 @@ import {
   uncrowdedPeakMarkers,
   updateSpectrumPeakTracker,
 } from "../../math/spectrumPeakMarkers.js";
-import { SnapshotReadState } from "./SnapshotEmptyState.jsx";
+import { SnapshotReadState, SnapshotLoadingOverlay } from "./SnapshotEmptyState.jsx";
 import { AxisRail } from "./AxisRail.jsx";
 import { ChartGrid } from "./ChartGrid.jsx";
 import { ChartCrosshair } from "./ChartCrosshair.jsx";
@@ -268,12 +269,15 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
   const isSnapshot = selectedOffset >= 0;
   // In snapshot mode each panel reads history for its own request key; in live mode it reads the
   // request-keyed live result.
-  const snapResolved = isSnapshot
-    ? resolveSpectrumSnapshotForKey?.(
-        spectrumKey,
-        spectrumMaxHold === "decay" ? { decay: true } : { withMaxHold: maxHoldEnabled }
-      )
-    : null;
+  const { frame: snapResolved, holding } = useSnapshotFrame(
+    `${spectrumKey}:${spectrumMaxHold}`,
+    isSnapshot
+      ? resolveSpectrumSnapshotForKey?.(
+          spectrumKey,
+          spectrumMaxHold === "decay" ? { decay: true } : { withMaxHold: maxHoldEnabled }
+        )
+      : null
+  );
   const snapshotMissing = snapResolved?.missing === true;
   const rawLiveSpectrumResult = isSnapshot
     ? null
@@ -892,12 +896,14 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
   return (
     <div
       data-chart-hud-boundary
+      aria-busy={holding || undefined}
       className={cn(
         !fitContainer && PANEL_MIN_SPECTRUM,
         "relative flex min-h-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]",
         className
       )}
     >
+      {holding && <SnapshotLoadingOverlay />}
       <div className="flex min-h-0 flex-1 flex-col gap-0">
         <div
           className={cn(
@@ -1074,7 +1080,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
                   ))}
                 </div>
               ) : null}
-              {spectrumHover && !chartDragging ? (
+              {!holding && spectrumHover && !chartDragging ? (
                 <div className="pointer-events-none absolute inset-x-0 top-[var(--ui-chart-inset-top)] bottom-[var(--ui-chart-inset-bottom)] z-10">
                   <ChartCrosshair leftPct={spectrumHover.leftPct} topPct={spectrumHover.topPct} />
                   <ChartHoverHud>

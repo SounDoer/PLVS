@@ -93,6 +93,28 @@ describe("VectorscopePanel", () => {
     expect(screen.getByText("No data for this view at selected time")).toBeTruthy();
   });
 
+  it("holds a pending trace only for the same pair and never across Live", () => {
+    const tree = (offset, result, y = 1) =>
+      vectorscopePanelTree({
+        selectedOffset: offset,
+        channelCount: 4,
+        panelControls: { vectorscopePair: { x: 0, y } },
+        resolveVectorscopeSnapshotForKey: () => result,
+      });
+    const ready = { path: "M 10 10 L 250 250", correlation: 0.5 };
+    const pending = { readState: "pending" };
+    const { container, rerender } = render(tree(1, ready));
+    const trace = container.querySelector('path[stroke="var(--ui-vectorscope-trace-snap)"]');
+    rerender(tree(80, pending));
+    expect(trace.isConnected).toBe(true);
+    rerender(tree(80, pending, 2));
+    expect(trace.isConnected).toBe(false);
+    rerender(tree(1, ready));
+    rerender(tree(-1, null));
+    rerender(tree(50, pending));
+    expect(screen.getByText("Loading history…")).toBeTruthy();
+  });
+
   it("renders its own request key's snapshot trace in snapshot mode", () => {
     const path = "M 10 10 L 250 250";
     const { container } = renderPanel({
