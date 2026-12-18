@@ -1,7 +1,7 @@
 import { getHistoryViewport } from "../math/historyMath.js";
 import { spectrogramTimeWindow } from "../math/spectrogramTimeline.js";
 import { scheduleHistoryScrub } from "./historyScrubProbe.js";
-import { useCallback, useMemo, useLayoutEffect, useRef, useState } from "react";
+import { useEffectEvent, useCallback, useMemo, useLayoutEffect, useRef, useState } from "react";
 import { historyProbe } from "../ipc/commands.js";
 import { encodeCentiDb, decodeCentiDb } from "../lib/packedHistoryCodecs.js";
 import { atOrBeforeTimestampIndex } from "../lib/snapshotResolve.js";
@@ -194,18 +194,6 @@ export function useHistoryProbe(source, time, through, resolve, axis = null, sam
     );
   }, [single, page, source, time, through, baseline]);
   const hit = windowed && !!reply;
-  // After an overlapping pan or zoom the cursor can still be on the old
-  // page. Keep its valid reading while fetching the newly exposed range.
-  const refresh =
-    hit &&
-    viewport &&
-    page.viewport !== viewport &&
-    time >= viewport[0] &&
-    time <= viewport[1] &&
-    page.pages.some(
-      ({ previous, next }) =>
-        (previous != null && previous >= viewport[0]) || (next != null && next <= viewport[1])
-    );
   useLayoutEffect(() => {
     if (!source) return;
     const id = ++nextToken;
@@ -227,11 +215,25 @@ export function useHistoryProbe(source, time, through, resolve, axis = null, sam
       void historyProbe(id).catch(() => {});
     };
   }, [source]);
+  // Axis motion alone does not change a frozen measurement. Sample the
+  // latest bounds on selection, keeping a hit visible during a refill.
+  const selectionDemand = useEffectEvent(() => {
+    const refresh =
+      hit &&
+      viewport &&
+      page.viewport !== viewport &&
+      time >= viewport[0] &&
+      time <= viewport[1] &&
+      page.pages.some(
+        ({ previous, next }) =>
+          (previous != null && previous >= viewport[0]) || (next != null && next <= viewport[1])
+      );
+    return !hit || refresh ? { time, through, viewport } : null;
+  });
   useLayoutEffect(() => {
-    const wanted =
-      (!hit || refresh) && !baseline && source && Number.isSafeInteger(time) && time >= 0;
-    request.current?.(wanted ? { time, through, viewport } : null);
-  }, [source, time, through, hit, refresh, baseline, viewport]);
+    const active = !baseline && source && Number.isSafeInteger(time) && time >= 0;
+    request.current?.(active ? selectionDemand() : null);
+  }, [source, time, through, hit, baseline]);
   useLayoutEffect(() => {
     if (!reply) return;
     void historyProbe(reply.id, { report: reply.details + " " + reply.used.size }).catch(() => {});

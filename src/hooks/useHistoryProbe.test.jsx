@@ -163,7 +163,7 @@ it("only declares a gap after the requested page has arrived", async () => {
   expect(result.current.data.dbList[0]).toBe(-78);
 });
 
-it("loads an exposed range on overlapping pan without blanking a valid selection", async () => {
+it("waits for selection motion before refilling an overlapping pan and keeps the hit visible", async () => {
   const source = {
     loudness: { length: 1200, timestampAt: (i) => 100 * i },
     spectrumByKey: { L: { bands: [1000], length: 0 } },
@@ -192,14 +192,25 @@ it("loads an exposed range on overlapping pan without blanking a valid selection
     act(async () =>
       requests[i].resolve({
         pages: [
-          { key: "L", bands: 1, times: [100000], rows: [[-100]], before: [], previous, next },
+          {
+            key: "L",
+            bands: 1,
+            times: [100000, 100100],
+            rows: [[-100], [-100]],
+            before: [],
+            previous,
+            next,
+          },
         ],
       })
     );
   await deliver(0, 89900, null);
   rerender({ offsetSec: 5, time: 100000 });
+  expect(requests).toHaveLength(1);
+  rerender({ offsetSec: 5, time: 100100 });
   expect(requests[1].args.viewport).toEqual([85000, 114900]);
   expect(result.current.data.dbList[0]).toBe(-1);
+  rerender({ offsetSec: 10, time: 100100 });
   rerender({ offsetSec: 10, time: 100000 });
   await deliver(1, 84900, 115000);
   expect(requests[2].args.viewport).toEqual([80000, 109900]);
