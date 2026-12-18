@@ -26,7 +26,14 @@ export async function compareHistoryRange(token, source, signal) {
     vectors: 0,
     stereo: 0,
     blocks: 0,
-    mismatches: 0,
+    meterDifferences: 0,
+    visualDifferences: 0,
+    vectorDifferences: 0,
+    stereoDifferences: 0,
+    blockDifferences: 0,
+    playback: 0,
+    playbackDifferences: 0,
+    precisionChanges: 0,
   };
   const slabs = new Map();
   let cut;
@@ -42,16 +49,45 @@ export async function compareHistoryRange(token, source, signal) {
       for (const { frame, skipped } of page.rows) {
         stats.frames++;
         stats.gaps += skipped;
-        stats.blocks += frame.waveformBlocks.length;
+        const playback = source.playback;
+        if (playback?.length) {
+          const index = atOrBeforeTimestampIndex(playback, frame.timestampMs);
+          if (index >= 0 && playback.timestampAt(index) === frame.timestampMs) {
+            const ref = playback.rowAt(index);
+            stats.playback++;
+            if (
+              ["peakDb", "rmsDb"].some((field) =>
+                frame[field].some((x, i) => Math.fround(x ?? -Infinity) !== ref[field][i])
+              )
+            )
+              stats.playbackDifferences++;
+          }
+        }
+        for (const { pairs, startMs, blockMs, channels } of frame.waveformBlocks) {
+          const store = source.waveformBlocks;
+          for (let i = 0; i < pairs.length; i += channels * 2) {
+            const start = startMs + (blockMs * i) / (channels * 2);
+            if (!store || start < store.firstMs || start + blockMs > store.latestMs) continue;
+            const ref = store.queryRange(start, start + blockMs);
+            stats.blocks++;
+            if (
+              !ref ||
+              ref.mins.some(
+                (x, j) => x !== pairs[i + 2 * j] || ref.maxes[j] !== pairs[i + 2 * j + 1]
+              )
+            )
+              stats.blockDifferences++;
+          }
+        }
         const m = frame.loudnessHistTick;
         const loud = m && exact(source.loudness, m.timestampMs);
         if (loud) {
           stats.meter++;
-          if (
-            loud.m !== (m.lufsMomentary ?? -Infinity) ||
-            loud.st !== (m.lufsShortTerm ?? -Infinity)
-          )
-            stats.mismatches++;
+          const momentary = m.lufsMomentary ?? -Infinity;
+          const short = m.lufsShortTerm ?? -Infinity;
+          if (loud.m !== Math.fround(momentary) || loud.st !== Math.fround(short))
+            stats.meterDifferences++;
+          else if (loud.m !== momentary || loud.st !== short) stats.precisionChanges++;
         }
         const v = frame.visualHistTick;
         if (!v) continue;
@@ -67,7 +103,7 @@ export async function compareHistoryRange(token, source, signal) {
           "tonality",
         ]) {
           if (v[name].some((x, i) => !Object.is(Math.fround(x ?? NaN), wave[name][i])))
-            stats.mismatches++;
+            stats.visualDifferences++;
         }
         for (const [key, entry] of Object.entries(v.vectorscopeByKey)) {
           const ref = exact(source.vectorscopeByKey[key], time);
@@ -77,7 +113,7 @@ export async function compareHistoryRange(token, source, signal) {
             entry.pairs.length !== ref.packedPairs.length ||
             entry.pairs.some((x, i) => encodeNormalized(x) !== ref.packedPairs[i])
           )
-            stats.mismatches++;
+            stats.vectorDifferences++;
         }
         for (const [key, entry] of Object.entries(v.stereoMapByKey)) {
           const history = source.stereoMapByKey[key];
@@ -106,7 +142,7 @@ export async function compareHistoryRange(token, source, signal) {
               !actual ||
               expected.values.some((x, i) => !Object.is(x, actual.values[i]))
             )
-              stats.mismatches++;
+              stats.stereoDifferences++;
           }
         }
       }
