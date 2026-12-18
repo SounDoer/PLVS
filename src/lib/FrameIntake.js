@@ -453,9 +453,15 @@ export class FrameIntake {
         const entry = spectrumByKey[key];
         const bands = getBandsFromCenters(entry.bandCentersHz ?? []);
         if (bands.length === 0 || !entry.smoothDb?.length) continue;
+        // The opt-in short rollover trial must compare peaks over the same
+        // retained interval on both sides. File analysis keeps its own size.
+        const comparisonCapacity =
+          this._live && import.meta.env?.VITE_PLVS_HISTORY_COMPARE_WINDOW === "1"
+            ? Math.min(visualMaxSamples, 1030)
+            : visualMaxSamples;
         let slab = this._visualSpectrumHistByKey.get(key);
-        if (!slab || slab.capacity !== visualMaxSamples || !slab.matchesBands(bands)) {
-          slab = new SpectrumHistorySlab(visualMaxSamples, bands);
+        if (!slab || slab.capacity !== comparisonCapacity || !slab.matchesBands(bands)) {
+          slab = new SpectrumHistorySlab(comparisonCapacity, bands);
           this._visualSpectrumHistByKey.set(key, slab);
         }
         slab.push({
