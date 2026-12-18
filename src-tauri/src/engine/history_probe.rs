@@ -551,12 +551,17 @@ fn encode_page(cut: &Cut, stamp: u64, viewport: Option<[f64; 2]>) -> Result<Vec<
     let before = series
       .peak_through(&cut.file, start)
       .map_err(|e| e.to_string())?;
-    data.push((key, series, start, end, rows, before));
+    let decay = series
+      .decay_before(&cut.file, start)
+      .map_err(|e| e.to_string())?;
+    data.push((key, series, start, end, rows, before, decay));
   }
   let mut wire = FrameWire::new();
-  for (key, series, start, end, rows, before) in &data {
+  for (key, series, start, end, rows, before, decay) in &data {
     let times = &series.times;
     let (start, end) = (*start, *end);
+    let levels = wire.push(WireSection::F64(&decay.levels));
+    let until = wire.push(WireSection::F64(&decay.until));
     let prefix = wire.push(WireSection::I16(before));
     let descriptors = rows
       .iter()
@@ -564,6 +569,7 @@ fn encode_page(cut: &Cut, stamp: u64, viewport: Option<[f64; 2]>) -> Result<Vec<
       .collect::<Vec<_>>();
     pages.push(serde_json::json!({
       "key": key, "bands": series.bands(), "rows": descriptors, "before": prefix,
+      "decay": {"time":decay.time,"levels":levels,"until":until},
       "times": times.range(start..end).copied().collect::<Vec<_>>(),
       "previous": start.checked_sub(1).map(|i| times[i]), "next": times.get(end),
       "sealed": (start..end).take_while(|&i| series.sealed_at(i)).count()
@@ -782,6 +788,13 @@ mod tests {
     for page in meta["pages"].as_array().unwrap() {
       assert_eq!(page["times"].as_array().unwrap().len(), 1502);
       assert_eq!(page["times"][0], 67920);
+      assert_eq!(page["decay"]["time"], 67880);
+      offset = offset.next_multiple_of(8);
+      for field in ["levels", "until"] {
+        let count = page["decay"][field]["len"].as_u64().unwrap() as usize;
+        assert_eq!(count, page["before"]["len"].as_u64().unwrap() as usize);
+        offset += 8 * count;
+      }
       assert_eq!(
         i16::from_le_bytes(bytes[offset..offset + 2].try_into().unwrap()),
         -500

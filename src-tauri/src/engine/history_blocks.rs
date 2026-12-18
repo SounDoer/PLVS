@@ -9,10 +9,53 @@ use std::{collections::VecDeque, fs::File, io, sync::Arc};
 #[cfg(test)]
 pub(super) const CAP: usize = 1030;
 
-const BLOCK_ROWS: usize = 16; // Deliberately short for rollover tests.
+// Each block carries one decay checkpoint. Exercise faster rollover in unit tests.
+const BLOCK_ROWS: usize = if cfg!(test) { 16 } else { 256 };
+
+// Same hold and drag curve as peakDecay.js. Preserve both timers and levels
+// across expiry. Only the writer advances this state, never the audio callback.
+#[derive(Default, Clone)]
+pub(super) struct Decay {
+  pub time: u64,
+  pub levels: Vec<f64>,
+  pub until: Vec<f64>,
+}
+
+impl Decay {
+  fn advance(&mut self, time: u64, samples: impl ExactSizeIterator<Item = i16>) {
+    fn travel(ms: f64) -> f64 {
+      if ms <= 0. {
+        0.
+      } else if ms >= 10000. {
+        ms - 500. * std::f64::consts::LN_2
+      } else {
+        500. * (ms / 500.).cosh().ln()
+      }
+    }
+    self.levels.resize(samples.len(), f64::NEG_INFINITY);
+    self.until.resize(samples.len(), 0.);
+    for ((level, until), code) in self.levels.iter_mut().zip(&mut self.until).zip(samples) {
+      let live = if code == i16::MIN {
+        f64::NEG_INFINITY
+      } else {
+        f64::from(f32::from(code) / 100.)
+      };
+      if live < *level && time > self.time && time as f64 > *until {
+        *level -= 0.018 * (travel(time as f64 - *until) - travel(self.time as f64 - *until));
+      }
+      if live >= *level {
+        *level = live;
+        *until = time as f64 + 1000.;
+      }
+    }
+    self.time = time;
+  }
+}
 
 struct Sealed {
   lease: Arc<Lease>,
+  initial: Decay,
+  stamps: Vec<u64>,
   peak: Vec<i16>,
 }
 
@@ -32,6 +75,9 @@ pub(super) struct Series {
   unneeded: Option<u64>,
   sealed: VecDeque<Arc<Sealed>>,
   tail_peak: Vec<i16>,
+  initial: Decay,
+  decay: Decay,
+  stamps: Vec<u64>,
   pub(super) max_row_bytes: usize,
   skip: usize,
   tail: Vec<u8>,
@@ -147,6 +193,13 @@ impl Series {
     // A key may acquire a second plane later. Never underestimate its row width.
     self.max_row_bytes = self.max_row_bytes.max(row.len() - 1);
     let samples = row[1..].as_chunks::<2>().0;
+    if self.count == 0 {
+      self.initial = self.decay.clone();
+    }
+    self.stamps.push(time);
+    self
+      .decay
+      .advance(time, samples.iter().copied().map(i16::from_le_bytes));
     if self.tail_peak.len() < samples.len() {
       self.tail_peak.resize(samples.len(), i16::MIN);
     }
@@ -157,6 +210,8 @@ impl Series {
       self.sealed.push_back(Arc::new(Sealed {
         lease,
         peak: std::mem::take(&mut self.tail_peak),
+        stamps: std::mem::take(&mut self.stamps),
+        initial: std::mem::take(&mut self.initial),
       }));
       self.tail.clear();
       self.count = 0;
@@ -194,9 +249,38 @@ impl Series {
     if start > end || end > self.times.len() {
       return Err(io::ErrorKind::InvalidInput.into());
     }
-    let mut rows = Vec::with_capacity(end - start);
-    let mut cursor = start + self.skip;
-    let limit = end + self.skip;
+    self.physical_rows(reader, start + self.skip, end + self.skip)
+  }
+
+  // Only the leading partial block needs replay, even for a late page.
+  pub(super) fn decay_before(&self, reader: &File, start: usize) -> io::Result<Decay> {
+    if start == self.times.len() {
+      return Ok(self.decay.clone());
+    }
+    let end = self.skip + start;
+    let block = end / BLOCK_ROWS;
+    let (state, times) = self
+      .sealed
+      .get(block)
+      .map_or((&self.initial, &self.stamps), |s| (&s.initial, &s.stamps));
+    let mut state = state.clone();
+    for (row, &time) in self
+      .physical_rows(reader, block * BLOCK_ROWS, end)?
+      .into_iter()
+      .zip(times)
+    {
+      state.advance(time, row.into_iter());
+    }
+    Ok(state)
+  }
+
+  fn physical_rows(
+    &self,
+    reader: &File,
+    mut cursor: usize,
+    limit: usize,
+  ) -> io::Result<Vec<Vec<i16>>> {
+    let mut rows = Vec::with_capacity(limit - cursor);
     while cursor < limit {
       let block = cursor / BLOCK_ROWS;
       let owned;
@@ -384,4 +468,41 @@ fn live_history_retention_uses_measurement_time_and_cancels_pending_eviction() {
   assert_eq!(frozen.times[0], 100);
   assert!(series.keep(60_100, true, 3000, 60_000));
   assert!(!series.keep(60_101, true, 3000, 60_000));
+}
+
+#[test]
+fn decay_preserves_partial_first_block_and_secondary_deadlines() {
+  let mut file = Blocks::new();
+  let mut live = Series::default();
+  for i in 0..=2 * BLOCK_ROWS {
+    let entry = SpectrumVisualEntry {
+      smooth_db: vec![if i == 0 { -5. } else { -90. }],
+      smooth_db_b: vec![if i == 0 { -15. } else { -40. }],
+    };
+    live
+      .append_bounded(
+        &mut file,
+        i as u64 * 40,
+        &[100.],
+        &entry,
+        2 * BLOCK_ROWS - 1,
+      )
+      .unwrap();
+  }
+  let state = live.decay_before(&file.file, 0).unwrap();
+  assert_eq!(state.time, 40);
+  assert_eq!(state.levels, [-5., -15.]);
+  assert_eq!(state.until, [1000., 1000.]);
+  let state = live.decay_before(&file.file, 25).unwrap();
+  assert_eq!(state.time, 1040);
+  let drop = 9.0 * 0.08_f64.cosh().ln();
+  assert!((state.levels[0] + 5. + drop).abs() < 1e-10);
+  assert!((state.levels[1] + 15. + drop).abs() < 1e-10);
+  assert_eq!(
+    live
+      .decay_before(&file.file, live.times.len())
+      .unwrap()
+      .time,
+    2 * BLOCK_ROWS as u64 * 40
+  );
 }

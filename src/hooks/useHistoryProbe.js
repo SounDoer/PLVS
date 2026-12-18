@@ -36,6 +36,7 @@ function compareReply(id, source, time, through, result, elapsed) {
     if (nativeOnly && sample && sample.time === time && sample.bands === entries.bands.length) {
       samples.set(key, {
         data: { bands: entries.bands, ...decode(sample.values, sample.bands) },
+        decay: sample.decay,
         peak: sample.peak.length ? decode(sample.peak, sample.bands) : null,
       });
     }
@@ -279,7 +280,7 @@ export function useHistoryProbe(
   return useCallback(
     (key, options) => {
       if (baseline) return resolve(key, options);
-      if (nativeOnly && source && !options?.decay && !scrub.current?.baseline()) {
+      if (nativeOnly && source && (windowed || !options?.decay) && !scrub.current?.baseline()) {
         const native = (ready || keep) && reply?.samples.get(key);
         if (!native) {
           if (windowed && !ready && Number.isSafeInteger(time) && time >= 0)
@@ -295,7 +296,7 @@ export function useHistoryProbe(
         return {
           missing: false,
           data: native.data,
-          maxHold: options?.withMaxHold ? native.peak : null,
+          maxHold: options?.decay ? native.decay?.() : options?.withMaxHold ? native.peak : null,
         };
       }
       const current = resolve(key, options);

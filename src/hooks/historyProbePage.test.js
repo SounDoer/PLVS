@@ -44,3 +44,20 @@ it("keeps binary rows as views and never mutates packed input while folding peak
   expect([...sample.peak]).toEqual([-10, -40]);
   expect([...buffer]).toEqual([-10, -60, -20, -40]);
 });
+
+it("replays both Decay curves from the previous page without leaking future peaks on reverse drags", () => {
+  const times = Array.from({ length: 160 }, (_, i) => 40 * (i + 1));
+  const rows = times.map((_, i) => [i === 130 ? -100 : -9000, -4000]);
+  const decay = { time: 0, levels: Float64Array.of(-5, -15), until: Float64Array.of(1000, 1000) };
+  const pages = prepareHistoryPage([
+    { key: "ms", times, bands: 1, rows, before: [-500, -1500], decay },
+  ]);
+  const at = (i, through = times[i]) => selectHistoryPage(pages, times[i], through)[0].decay();
+  expect(at(130).dbList[0]).toBe(-1);
+  expect(at(130, times[129]).dbList[0]).toBeLessThan(-60);
+  expect(at(129).dbListB[0]).toBe(-40);
+  expect(at(0, 0).dbList[0]).toBe(-5);
+  expect(at(24).dbListB[0]).toBe(-15);
+  expect(at(25).dbList[0]).toBeCloseTo(-5 - 9 * Math.log(Math.cosh(0.08)), 10);
+  expect(Array.from(decay.levels)).toEqual([-5, -15]);
+});

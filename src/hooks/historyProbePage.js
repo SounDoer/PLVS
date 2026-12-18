@@ -1,3 +1,29 @@
+import { copySpectrumDecay, stepSpectrumDecay } from "../math/spectrumDecay.js";
+
+// Keep checkpoints local to the visible page. Hold-only views pay no replay cost.
+function decayReader(decay, times, bands, rows) {
+  if (!decay) return null;
+  const plane = (start) =>
+    decay.levels.length > start
+      ? {
+          values: decay.levels.subarray(start, start + bands),
+          until: decay.until.subarray(start, start + bands),
+        }
+      : null;
+  const checkpoints = [{ time: decay.time, a: plane(0), b: plane(bands) }];
+  const stride = 64;
+  return (end) => {
+    const bucket = Math.min(Math.floor(end / stride), checkpoints.length - 1);
+    const state = copySpectrumDecay(checkpoints[bucket]);
+    for (let i = bucket * stride; i < end; i++) {
+      const row = rows[i];
+      stepSpectrumDecay(state, row.subarray(0, bands), row.subarray(bands), times[i], true);
+      if (i + 1 === checkpoints.length * stride) checkpoints.push(copySpectrumDecay(state));
+    }
+    return state.a ? { dbList: state.a.values, dbListB: state.b?.values } : null;
+  };
+}
+
 // One frozen Spectrum page per view. The incoming peak covers only rows
 // before this page. A cursor may lie just before the nearest visual tick.
 export function prepareHistoryPage(pages) {
@@ -13,13 +39,18 @@ export function prepareHistoryPage(pages) {
       peaks.push(peak);
       return packed;
     });
-    return { ...metadata, values, peaks };
+    return {
+      ...metadata,
+      values,
+      peaks,
+      decayAt: decayReader(metadata.decay, metadata.times, metadata.bands, values),
+    };
   });
 }
 
 export function selectHistoryPage(pages, time, through) {
   const samples = [];
-  for (const { key, times, values, peaks, bands, previous, next, sealed } of pages) {
+  for (const { key, times, values, peaks, bands, previous, next, sealed, decayAt } of pages) {
     if (
       (previous != null && (time <= previous || through < previous)) ||
       (next != null && (time >= next || through >= next))
@@ -33,6 +64,7 @@ export function selectHistoryPage(pages, time, through) {
       time,
       values: values[i],
       peak: peaks[prefix],
+      decay: decayAt ? () => decayAt(prefix) : null,
       bands,
       from_file: i < sealed,
     });
