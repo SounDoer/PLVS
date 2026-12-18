@@ -665,7 +665,11 @@ function WaveformPanelContent({
           <WaveformLane
             key={ch}
             orientation={orientation}
-            boundary={showBoundary && rangeDbfs !== 0 ? String(rangeDbfs) : null}
+            boundary={
+              showBoundary && rangeDbfs !== 0 && (ch === 0 || amplitudeAxis.showAllBoundaries)
+                ? String(rangeDbfs)
+                : null
+            }
             amplitudeAxis={amplitudeAxis}
             showLabels={showAxes}
             reserveLabelRail={reserveLabelRail}
@@ -832,18 +836,24 @@ function useAmplitudeAxis(range, vertical, change) {
   const drag = useRef(null);
   const [hovered, setHovered] = useState(false);
   const { active, pulse, hold, release } = useAxisActivePulse();
+  const { active: lingering, pulse: linger } = useAxisActivePulse(false, 1000);
   const position = (event) => (vertical ? -event.clientX : event.clientY);
   const end = (event) => {
     if (!drag.current || drag.current.id !== event.pointerId) return;
     drag.current = null;
     release();
+    linger();
   };
   return {
     active,
+    showAllBoundaries: active || lingering,
     hovered,
     step(delta) {
       change(range + delta);
-      pulse();
+      if (!drag.current) {
+        pulse();
+        linger();
+      }
     },
     handlers: {
       onPointerEnter: () => setHovered(true),

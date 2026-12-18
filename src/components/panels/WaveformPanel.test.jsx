@@ -763,9 +763,39 @@ describe("WaveformPanel", () => {
       span = 1200;
       act(() => resizeLanes());
       expect(visible()).toHaveLength(12);
-      expect(container.querySelectorAll("[data-waveform-boundary]")).toHaveLength(12);
+      const boundaries = () => container.querySelectorAll("[data-waveform-boundary]");
+      const rails = container.querySelectorAll("[data-waveform-label-rail]");
+      expect(boundaries()).toHaveLength(1);
+      expect(rails[0].contains(boundaries()[0])).toBe(true);
       expect([...visible()].map((label) => label.textContent)).toContain("LFE");
       expect(container.querySelectorAll("[data-waveform-lane] canvas")).toHaveLength(12);
+
+      vi.useFakeTimers();
+      try {
+        const advance = (ms) => act(() => vi.advanceTimersByTime(ms));
+        const rail = /** @type {HTMLElement} */ (rails[1]);
+        fireEvent.wheel(rail, { deltaY: -1 });
+        advance(700);
+        expect(boundaries()).toHaveLength(12);
+        fireEvent.wheel(rail, { deltaY: -1 });
+        advance(999);
+        expect(boundaries()).toHaveLength(12);
+        advance(1);
+        expect(boundaries()).toHaveLength(1);
+
+        rail.setPointerCapture = vi.fn();
+        fireEvent.pointerDown(rail, { button: 0, pointerId: 1 });
+        fireEvent.pointerMove(rail, { pointerId: 1, clientX: 12, clientY: -12 });
+        advance(1500);
+        expect(boundaries()).toHaveLength(12);
+        fireEvent.pointerUp(rail, { pointerId: 1 });
+        advance(999);
+        expect(boundaries()).toHaveLength(12);
+        advance(1);
+        expect(boundaries()).toHaveLength(1);
+      } finally {
+        vi.useRealTimers();
+      }
     }
   );
 

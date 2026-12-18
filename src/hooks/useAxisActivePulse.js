@@ -12,8 +12,9 @@ import { ACTIVE_PULSE_MS } from "../math/axisInteractionMath";
 /**
  * @template {boolean | { x: boolean, y: boolean }} [T=boolean]
  * @param {T} [idle]
+ * @param {number} [durationMs]
  */
-export function useAxisActivePulse(idle = /** @type {T} */ (false)) {
+export function useAxisActivePulse(idle = /** @type {T} */ (false), durationMs = ACTIVE_PULSE_MS) {
   const timerRef = useRef(null);
   const [active, setActive] = useState(idle);
 
@@ -31,9 +32,9 @@ export function useAxisActivePulse(idle = /** @type {T} */ (false)) {
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null;
         setActive(idle);
-      }, ACTIVE_PULSE_MS);
+      }, durationMs);
     },
-    [clearTimer, idle]
+    [clearTimer, idle, durationMs]
   );
 
   const hold = useCallback(
