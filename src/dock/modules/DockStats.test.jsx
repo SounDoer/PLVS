@@ -226,6 +226,10 @@ describe("DockStats", () => {
       expect(values).toHaveLength(2);
       for (const value of values) {
         expect(value.textContent).toBe("Off");
+        expect(
+          value.firstElementChild.classList.contains("text-[length:var(--ui-fs-status)]")
+        ).toBe(true);
+        expect(value.firstElementChild.classList.contains("font-medium")).toBe(true);
         expect(value.getAttribute("data-loudness-status")).toBe("off");
         expect(value.classList.contains("text-muted-foreground")).toBe(true);
       }
@@ -234,7 +238,9 @@ describe("DockStats", () => {
       true
     );
     expect(screen.queryByTestId("dock-dialogue-active-dot")).toBeNull();
-    expect(container.querySelectorAll('[data-stats-unit][aria-hidden="true"]')).toHaveLength(4);
+    expect(
+      container.querySelectorAll('[data-stats-unit][aria-hidden="true"].order-first')
+    ).toHaveLength(4);
   });
 
   it("shows dialogue activity on the Dialogue Coverage metric", () => {

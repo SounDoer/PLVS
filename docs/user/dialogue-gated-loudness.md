@@ -12,8 +12,8 @@ it on or off resets the whole Live measurement so all readings cover the same ti
 In File Mode the toolbar's **Dialogue Detection** button defaults to off and applies to the next
 analysis. Existing results keep their original setting.
 
-Stats and Dock Stats show **Off** for dialogue metrics when detection was disabled for the
-displayed measurement. The rows keep their positions and do not trigger profile warnings.
+When detection was disabled for the displayed measurement, Stats and Dock Stats show a small
+**Off** label at the right edge of each dialogue readout. The rows keep their positions and do not trigger profile warnings.
 You can select, hide, or reorder them without changing detection. A dash means the metric
 has no value yet or detection failed.
 

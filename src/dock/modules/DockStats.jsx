@@ -21,6 +21,7 @@ import {
 } from "../dockStatsLayout.js";
 import { useHoverTip } from "../../components/HoverTip.jsx";
 import { DOCK_STATS_ROW_EXTRA_PX } from "../dockSizing.js";
+import { StatsOff } from "../../components/StatsOff.jsx";
 import { DialogueActivityDot } from "../../components/DialogueActivityDot.jsx";
 
 const DOCK_TIP_CLASS = "w-max max-w-[calc(100vw-1rem)] whitespace-normal";
@@ -121,9 +122,9 @@ function DockStatCell({
       <span
         data-stat-value={id}
         data-loudness-status={offHint ? "off" : (status ?? "off")}
-        className={`w-[var(--ui-dock-readout-w)] shrink-0 whitespace-nowrap text-right font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-fs-metric-value)] font-semibold leading-none tabular-nums ${offHint ? "text-muted-foreground" : loudnessStatusValueClass(status)}`}
+        className={`w-[var(--ui-dock-readout-w)] shrink-0 whitespace-nowrap text-right font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-fs-metric-value)] font-semibold leading-none tabular-nums ${offHint ? "flex items-center justify-end text-muted-foreground" : loudnessStatusValueClass(status)}`}
       >
-        {offHint ? "Off" : value}
+        {offHint ? <StatsOff /> : value}
       </span>
       {tipNode}
     </div>

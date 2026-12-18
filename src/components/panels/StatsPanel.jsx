@@ -1,5 +1,6 @@
 import { cn } from "@/lib/utils";
 import { memo, useLayoutEffect, useRef, useState } from "react";
+import { StatsOff } from "../StatsOff.jsx";
 import { DialogueActivityDot } from "../DialogueActivityDot.jsx";
 import { UI_PREFERENCES } from "../../uiPreferences";
 import {
@@ -166,12 +167,12 @@ const MetricRow = memo(function MetricRow(
           className={valueClass}
           style={{ width: `${valueColumnCh}ch` }}
         >
-          {offHint ? "Off" : value}
+          {offHint ? <StatsOff /> : value}
         </span>
         <span
           data-stats-unit
           aria-hidden={hideUnit || !!offHint}
-          className={cn(unitClass, hideUnit && measureOnly, offHint && "invisible")}
+          className={cn(unitClass, hideUnit && measureOnly, offHint && "invisible order-first")}
           style={{ width: "var(--stats-unit-width, 0px)" }}
         >
           <span data-stats-unit-text className="inline-block">
