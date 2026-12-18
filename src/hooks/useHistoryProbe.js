@@ -4,6 +4,7 @@ import { historyProbe } from "../ipc/commands.js";
 import { encodeCentiDb, decodeCentiDb } from "../lib/packedHistoryCodecs.js";
 import { atOrBeforeTimestampIndex } from "../lib/snapshotResolve.js";
 
+const nativeOnly = import.meta.env.VITE_PLVS_HISTORY_NATIVE_ONLY === "1";
 let nextToken = 0;
 function matches(values, a, b) {
   return (
@@ -18,9 +19,10 @@ function decode(values, bands) {
   };
 }
 
-// During the desktop trial, use a native row only after comparing it against
-// the existing intake. No delayed reply may replace a newer cursor selection.
+// In the native-only control the JS rows are an independent comparison
+// oracle. Only the band grid is shared with the displayed result.
 export function useHistoryProbe(source, time, through, resolve) {
+  const [hold, setHold] = useState(false);
   const token = useRef(0);
   const scrub = useRef(null);
   const [reply, setReply] = useState(null);
@@ -29,7 +31,7 @@ export function useHistoryProbe(source, time, through, resolve) {
     const id = ++nextToken;
     token.current = id;
     if (import.meta.env.VITE_PLVS_HISTORY_SCRUB === "1" && id === 1)
-      scrub.current = scheduleHistoryScrub(id);
+      scrub.current = scheduleHistoryScrub(id, () => setHold(true));
     return () => {
       scrub.current?.cancel();
       scrub.current = null;
@@ -51,10 +53,21 @@ export function useHistoryProbe(source, time, through, resolve) {
           disk = 0,
           peaks = 0;
         for (const [key, entries] of Object.entries(source.spectrumByKey)) {
+          const sample = result.samples.find((s) => s.key === key);
+          if (
+            nativeOnly &&
+            sample &&
+            sample.time === time &&
+            sample.bands === entries.bands.length
+          ) {
+            samples.set(key, {
+              data: { bands: entries.bands, ...decode(sample.values, sample.bands) },
+              peak: sample.peak.length ? decode(sample.peak, sample.bands) : null,
+            });
+          }
           const i = atOrBeforeTimestampIndex(entries, time);
           if (i < 0 || entries.timestampAt(i) !== time) continue;
           expected++;
-          const sample = result.samples.find((s) => s.key === key);
           const original = entries.rowAt(i);
           if (
             !sample ||
@@ -72,10 +85,11 @@ export function useHistoryProbe(source, time, through, resolve) {
             : !sample.peak.length;
           if (peakOK) peaks++;
           if (sample.from_file) disk++;
-          samples.set(key, {
-            data: { bands: original.bands, ...decode(sample.values, sample.bands) },
-            peak: peakOK && peak ? decode(sample.peak, sample.bands) : null,
-          });
+          if (!nativeOnly)
+            samples.set(key, {
+              data: { bands: original.bands, ...decode(sample.values, sample.bands) },
+              peak: peakOK && peak ? decode(sample.peak, sample.bands) : null,
+            });
         }
         setReply({
           source,
@@ -108,8 +122,27 @@ export function useHistoryProbe(source, time, through, resolve) {
     if (!reply) return;
     void historyProbe(reply.id, { report: reply.details + " " + reply.used.size }).catch(() => {});
   }, [reply]);
+  const sameCut = reply?.source === source;
+  const ready = sameCut && reply?.time === time && reply?.through === through;
+  const keep = sameCut && hold;
+  useLayoutEffect(() => {
+    if (!nativeOnly || !source || scrub.current?.baseline()) return;
+    scrub.current?.committed(
+      (ready || keep) && reply?.used.size ? (ready ? "ready" : "previous") : "empty"
+    );
+  }, [source, ready, keep, reply, time, through]);
   return useCallback(
     (key, options) => {
+      if (nativeOnly && source && !options?.decay && !scrub.current?.baseline()) {
+        const native = (ready || keep) && reply?.samples.get(key);
+        if (!native) return { missing: true, data: null, maxHold: null };
+        reply.used.add(key);
+        return {
+          missing: false,
+          data: native.data,
+          maxHold: options?.withMaxHold ? native.peak : null,
+        };
+      }
       const current = resolve(key, options);
       if (
         !source ||
@@ -129,6 +162,6 @@ export function useHistoryProbe(source, time, through, resolve) {
           options?.withMaxHold && !options?.decay && native.peak ? native.peak : current.maxHold,
       };
     },
-    [source, time, through, resolve, reply]
+    [source, time, through, resolve, reply, ready, keep]
   );
 }
