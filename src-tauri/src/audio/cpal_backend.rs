@@ -1239,6 +1239,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   }
   let mut timing = super::performance::MeterWindow::default();
   let mut last_report = Instant::now();
+  let mut measurement_start = None;
   let report_losses = |timing: &mut super::performance::MeterWindow| {
     let dropped = dropped_chunks.swap(0, Ordering::Relaxed);
     if let Some((depth, age, samples, p95, p99, max)) = timing.finish(dropped > 0) {
@@ -1275,10 +1276,11 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
     }
     if let Ok(request) = meter_resets.try_recv() {
       if !request.completion.is_closed() {
-        if matches!(
+        let resets_history = matches!(
           &request.kind,
           MeterResetKind::History | MeterResetKind::Rules { .. }
-        ) {
+        );
+        if resets_history {
           report_losses(&mut timing);
           last_report = Instant::now();
         }
@@ -1291,6 +1293,9 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
           &dialogue_gating,
           &dialogue_vad_engine,
         );
+        if resets_history && result.is_ok() {
+          measurement_start = Some(last_report);
+        }
         let _ = request.completion.try_send(result);
       }
     }
@@ -1306,10 +1311,6 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       pcm_pool.recycle(floats);
       continue;
     }
-    timing.observe_queue(
-      (delivery.buffers.len() + 1).min(delivery.buffers.capacity()),
-      arrived_at.elapsed().as_micros() as u64,
-    );
     let samples = plan.pcm(&floats, &mut projected);
     if first_chunk && !progress.received_pcm.swap(true, Ordering::Relaxed) {
       log::info!(
@@ -1321,6 +1322,16 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
     if publish_measured_pcm {
       measured_pcm.publish_arrived_at(samples, sample_rate, channels, arrived_at);
     }
+    // Recording stays continuous, but queued PCM from before a successful Clear
+    // must not join the new measurement after its loss warning has been retired.
+    if measurement_start.is_some_and(|start| arrived_at < start) {
+      pcm_pool.recycle(floats);
+      continue;
+    }
+    timing.observe_queue(
+      (delivery.buffers.len() + 1).min(delivery.buffers.capacity()),
+      arrived_at.elapsed().as_micros() as u64,
+    );
     let requests = analysis_requests
       .lock()
       .map(|g| g.clone())

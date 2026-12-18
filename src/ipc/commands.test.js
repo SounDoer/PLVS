@@ -231,7 +231,9 @@ describe("audio engine command seam", () => {
     channel.onmessage({ droppedChunks: 2 });
     await reset;
 
-    expect(observed).toEqual([7, "loss 5", "reset", 8, "loss 2"]);
+    channel.closeMeterResets();
+    channel.onmessage({ droppedChunks: 3 });
+    expect(observed).toEqual([7, "loss 5", "reset", 8, "loss 2", "loss 3"]);
     expect(complete).toHaveBeenCalledOnce();
   });
 

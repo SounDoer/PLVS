@@ -1248,6 +1248,49 @@ describe("useAudioEngine", () => {
     }
   );
 
+  it("preserves opening and shutdown losses only for the active measurement", async () => {
+    let releaseStop;
+    const transport = {
+      running: true,
+      lifecycle: "starting",
+      halt: vi.fn(),
+      markStarted: vi.fn(),
+      markStopped: vi.fn(),
+      recordAudioDrop: vi.fn(),
+    };
+    vi.mocked(startAudioCapture).mockImplementationOnce(async ({ onDroppedChunks }) => {
+      onDroppedChunks(4);
+      expect(transport.recordAudioDrop).not.toHaveBeenCalled();
+      return standIn({ closeMeterResets: vi.fn() });
+    });
+    vi.mocked(stopAudioCapture).mockReturnValueOnce(
+      new Promise((resolve) => {
+        releaseStop = resolve;
+      })
+    );
+    const props = {
+      intake: { reset: vi.fn() },
+      setAudio: vi.fn(),
+      raiseNotice: vi.fn(),
+      halt: transport.halt,
+      setSelectedOffset: vi.fn(),
+      resetTimer: vi.fn(),
+      setShowClock: vi.fn(),
+      transport,
+    };
+    const { rerender } = renderHook((p) => useHarness(p), { initialProps: props });
+    await waitFor(() => expect(transport.recordAudioDrop).toHaveBeenCalledWith(4));
+    expect(transport.markStarted).toHaveBeenCalledBefore(transport.recordAudioDrop);
+    const { onDroppedChunks } = vi.mocked(startAudioCapture).mock.calls[0][0];
+    rerender({ ...props, transport: { ...transport, running: false, lifecycle: "stopping" } });
+    await waitFor(() => expect(stopAudioCapture).toHaveBeenCalledOnce());
+    act(() => onDroppedChunks(7));
+    await act(async () => releaseStop());
+    await waitFor(() => expect(transport.markStopped).toHaveBeenCalledOnce());
+    act(() => onDroppedChunks(9));
+    expect(transport.recordAudioDrop.mock.calls).toEqual([[4], [7]]);
+  });
+
   it("records audio the engine dropped before analysis", async () => {
     const props = {
       intake: { reset: vi.fn() },

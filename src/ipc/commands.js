@@ -76,7 +76,8 @@ export async function startAudioCapture({
         pendingReset.reject(error);
       }
     } else if (frame && "droppedChunks" in frame) {
-      if (!closed) onDroppedChunks?.(frame.droppedChunks);
+      // Closing reset requests precedes the native stop and its final loss report.
+      onDroppedChunks?.(frame.droppedChunks);
     } else if (frame) {
       onFrame(frame);
     }
