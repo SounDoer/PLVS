@@ -9,7 +9,7 @@ const notices = {
 
 // Storage status is independent of transient notices. Recovery must never
 // clear an unrelated transport or device error.
-export function useLiveHistoryNotice(enabled) {
+export function useLiveHistoryNotice(enabled, visible = true) {
   const [status, setStatus] = useState(null);
   useEffect(() => {
     if (!enabled) return;
@@ -22,5 +22,6 @@ export function useLiveHistoryNotice(enabled) {
       void subscription.then((stop) => stop());
     };
   }, [enabled]);
-  return enabled ? status : null;
+  // Keep listening during Off and File so recovery cannot leave a stale warning.
+  return enabled && visible ? status : null;
 }

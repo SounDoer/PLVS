@@ -5,7 +5,6 @@ import {
   readWaveformColumns,
 } from "../ipc/commands.js";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { useLiveHistoryNotice } from "../hooks/useLiveHistoryNotice.js";
 import { useCaptureTransport } from "../hooks/useCaptureTransport.js";
 import { useFileSessionLedger } from "../hooks/useFileSessionLedger.js";
 import { useIntakeRouting } from "../hooks/useIntakeRouting.js";
@@ -792,8 +791,7 @@ export function MeterRuntimeProvider({ children }) {
     fileAnalysisAcceptanceRef,
   };
 
-  const historyNotice = useLiveHistoryNotice(isTauri());
-  const notice = display.notice ?? (sourceMode === "live" ? historyNotice : null);
+  const notice = display.notice;
   const displayState = useMemo(
     () => ({
       notice,

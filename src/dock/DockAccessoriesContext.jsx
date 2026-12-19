@@ -1,3 +1,5 @@
+import { useLiveHistoryNotice } from "../hooks/useLiveHistoryNotice.js";
+import { isTauri } from "../ipc/env.js";
 import { liveHistoryWindowSec } from "../math/historyMath.js";
 import { measurePlacementGeometry } from "../workspace/panelPlacementGeometry.js";
 import { KEYBOARD_SHORTCUT_ACTIONS } from "../data/keyboardShortcutActions.js";
@@ -157,7 +159,17 @@ export function DockAccessoriesProvider({ children }) {
     onSelectCaptureDevice,
   } = useSource();
   const { sourceMode, liveAudioDrop, running } = useMeterRuntime();
-  const { notice, mixCaptureStatus, raiseNotice, clearNotice } = useMeterDisplayState();
+  const {
+    notice: displayNotice,
+    mixCaptureStatus,
+    raiseNotice,
+    clearNotice,
+  } = useMeterDisplayState();
+  const historyNotice = useLiveHistoryNotice(
+    isTauri(),
+    sourceMode === "live" && historyRetentionSec !== 0
+  );
+  const notice = displayNotice ?? historyNotice;
   const { sourceTransportState, histSourceList, frozenHistorySec } = useDisplaySummary();
   const { loudnessLayoutKnown, autoChannelRoles } = useDisplayChannels();
   const historyTotalSamples = histSourceList?.length ?? 0;
