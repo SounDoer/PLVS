@@ -67,7 +67,6 @@ export function projectedScalarSnapshotCopyBounds(
  * Native Live intake payload at initial fill, excluding object overhead, open
  * snapshots and disk. Two recent chunks have packed rows. Older ones keep
  * timestamps and checkpoints for seven directions (Mono Loss has one).
- * Estimate one numeric slot each for the Decay value and deadline.
  */
 export function projectedStereoMapBytes(rows, { bands = STEREO_MAP_BANDS, keyCount = 1 } = {}) {
   const chunkCount = Math.ceil(rows / VISUAL_HISTORY_CHUNK_ROWS);
@@ -77,13 +76,11 @@ export function projectedStereoMapBytes(rows, { bands = STEREO_MAP_BANDS, keyCou
   const opacity = planeEntries / 2;
   const bandCenters = bands * Float32Array.BYTES_PER_ELEMENT;
   const holdIndex = chunkCount * bands * Uint16Array.BYTES_PER_ELEMENT * 7;
-  const decayIndex = Math.max(0, chunkCount - 1) * bands * Float64Array.BYTES_PER_ELEMENT * 7 * 2;
-  const perKeyTotal = timestamps + modeValues + opacity + bandCenters + holdIndex + decayIndex;
+  const perKeyTotal = timestamps + modeValues + opacity + bandCenters + holdIndex;
   return {
     timestamps,
     modeValues,
     opacity,
-    decayIndex,
     bandCenters,
     holdIndex,
     perKeyTotal,

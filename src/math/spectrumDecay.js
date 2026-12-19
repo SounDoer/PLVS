@@ -4,7 +4,7 @@ import { historyTimestampAt } from "../lib/historyTimestamps.js";
 
 // A request's two untilted curves have independent peaks and timers. Only
 // one level and deadline per band are carried across chunk boundaries.
-function advance(previous, samples, time, now, packed, quantize) {
+function advance(previous, samples, time, now, quantize) {
   if (!samples?.length) return null;
   const plane =
     previous?.values.length === samples.length
@@ -15,27 +15,24 @@ function advance(previous, samples, time, now, packed, quantize) {
         };
   const { values, until } = plane;
   for (let i = 0; i < samples.length; i++) {
-    // Match the Float32 row view without allocating decoded arrays while scrubbing.
-    const live = packed
-      ? Math.fround(decodeCentiDb(samples[i]))
-      : quantize
-        ? Math.fround(decodeCentiDb(encodeCentiDb(samples[i])))
-        : Number.isFinite(samples[i])
-          ? samples[i]
-          : -Infinity;
+    const live = quantize
+      ? Math.fround(decodeCentiDb(encodeCentiDb(samples[i])))
+      : Number.isFinite(samples[i])
+        ? samples[i]
+        : -Infinity;
     values[i] = decayToward(values[i], live, until[i], time, now);
     if (live >= values[i]) until[i] = now + DECAY_HOLD_MS;
   }
   return plane;
 }
 
-export function stepSpectrumDecay(state, a, b, now, packed = false, quantize = false) {
-  state.a = advance(state.a, a, state.time, now, packed, quantize);
-  state.b = advance(state.b, b, state.time, now, packed, quantize);
+export function stepSpectrumDecay(state, a, b, now, quantize = false) {
+  state.a = advance(state.a, a, state.time, now, quantize);
+  state.b = advance(state.b, b, state.time, now, quantize);
   state.time = now;
 }
 
-export function copySpectrumDecay(state) {
+function copySpectrumDecay(state) {
   return {
     time: state?.time ?? -Infinity,
     a: copyDecayPlane(state?.a),
@@ -49,14 +46,6 @@ function replay(state, history, first, end, now) {
     if (row)
       stepSpectrumDecay(state, row.dbList, row.dbListB, historyTimestampAt(history, i) ?? now);
   }
-}
-
-export function spectrumDecayAt(history, index) {
-  if (index < 0 || index >= history.length) return null;
-  const now = historyTimestampAt(history, index) ?? 0;
-  const state = history.decayStateAt?.(index) ?? { a: null, b: null, time: now };
-  if (!history.decayStateAt) replay(state, history, 0, index + 1, now);
-  return { dbList: state.a?.values, dbListB: state.b?.values };
 }
 
 function advanceMissedSpectrum(state, row) {
@@ -85,14 +74,7 @@ export function liveSpectrumDecay(previous, key, history, result, frameMs) {
   } else if (continuing && version > consumed && history?.length && history.rowAt) {
     replay(state, history, Math.max(0, history.length - (version - consumed)), history.length, now);
   }
-  stepSpectrumDecay(
-    state,
-    result.smoothDb,
-    result.smoothDbB,
-    now,
-    false,
-    !!history?.decayFollowers
-  );
+  stepSpectrumDecay(state, result.smoothDb, result.smoothDbB, now, !!history?.decayFollowers);
   state.cursor = history?.decayFollowers?.track(
     cursor,
     state,

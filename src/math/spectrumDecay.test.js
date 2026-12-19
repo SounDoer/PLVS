@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
-import { liveSpectrumDecay, spectrumDecayAt } from "./spectrumDecay.js";
+import { liveSpectrumDecay } from "./spectrumDecay.js";
 import { SpectrumHistorySlab } from "../lib/SpectrumHistorySlab.js";
 
-it("replays missed paired peaks in a full ring, freezes, and isolates reset boundaries", () => {
+it("replays missed paired peaks in a full ring, and isolates reset boundaries", () => {
   const bands = [{ fCenter: 1000 }];
   const history = new SpectrumHistorySlab(3, bands);
   const push = (timestampMs, a, b) =>
@@ -19,17 +19,11 @@ it("replays missed paired peaks in a full ring, freezes, and isolates reset boun
   expect(live.b.values[0]).toBeCloseTo(-20.399067, 5);
   expect(read(live).a.values[0]).toBeCloseTo(-24.55169, 5);
   expect(read(live, "ms").a.values[0]).toBe(-80);
-  const snap = history.freeze();
-  const selected = spectrumDecayAt(snap, 2);
-  expect(selected.dbList[0]).toBe(live.a.values[0]);
-  expect(selected.dbListB[0]).toBe(live.b.values[0]);
-  expect(spectrumDecayAt(snap, 0).dbListB[0]).toBe(-40);
   push(2300, 0, 0);
   expect(read(live).a.values[0]).toBe(0);
-  expect(selected.dbList[0]).toBeCloseTo(-24.55169, 5);
 });
 
-it("preserves the timer phase of a descending pair of transient trains across seeks and missed paints", () => {
+it("preserves the timer phase of a descending pair of transient trains across missed paints", () => {
   const bands = [{ fCenter: 1000 }];
   const history = new SpectrumHistorySlab(1100, bands);
   const sample = (i) => (i % 20 ? -90 : -10 - i / 10);
@@ -50,18 +44,12 @@ it("preserves the timer phase of a descending pair of transient trains across se
     push(i);
     live = read(live, i);
   }
-  const frozen = history.freeze();
-  const selected = spectrumDecayAt(frozen, 320);
   expect(live.a.values[0]).toBe(-42);
-  expect(selected.dbList[0]).toBe(-42);
-  expect(selected.dbListB[0]).toBe(-45);
   delayed = read(delayed, 320);
   expect(delayed.a.values[0]).toBe(-42);
-  expect(spectrumDecayAt(frozen, 280).dbList[0]).toBe(-38);
-  expect(selected.dbList[0]).toBe(-42);
 });
 
-it("carries both timers across chunk rollover, long gaps, frozen views and clear", () => {
+it("carries both timers across chunk rollover, long gaps, and clear", () => {
   const history = new SpectrumHistorySlab(2, [{ fCenter: 1000 }]);
   const push = (i) =>
     history.push({
@@ -75,19 +63,13 @@ it("carries both timers across chunk rollover, long gaps, frozen views and clear
   push(0);
   const first = read(null);
   for (let i = 1; i <= 1025; i++) push(i);
-  const frozen = history.freeze();
   const result = read(first);
   expect(result.a.values[0]).toBe(-10);
   expect(result.b.values[0]).toBe(-18);
   expect(read(null).a.values[0]).toBe(-90);
   history.clear();
   push(0);
-  expect(spectrumDecayAt(history, 0).dbList[0]).toBe(-90);
-  for (const i of [1, 0, 1]) {
-    const snap = spectrumDecayAt(frozen, i);
-    expect(snap.dbList[0]).toBe(-10);
-    expect(snap.dbListB[0]).toBe(-18);
-  }
+  expect(read(result).a.values[0]).toBe(-90);
 });
 
 it("keeps a local start through a long pause without importing an earlier timer", () => {
@@ -105,7 +87,7 @@ it("keeps a local start through a long pause without importing an earlier timer"
   expect(paused.a.values[0]).toBe(-61);
 });
 
-it("compares Live and frozen Spectrum peaks at centi-dB precision", () => {
+it("compares Live Spectrum peaks at centi-dB precision", () => {
   const history = new SpectrumHistorySlab(60, [{ fCenter: 1000 }]);
   let live;
   for (let i = 0; i <= 45; i++) {
@@ -114,5 +96,4 @@ it("compares Live and frozen Spectrum peaks at centi-dB precision", () => {
     live = liveSpectrumDecay(live, "key", history, { smoothDb }, i * 40);
   }
   expect(live.a.values[0]).toBe(-10);
-  expect(spectrumDecayAt(history.freeze(), 45).dbList[0]).toBe(-10);
 });

@@ -5,7 +5,6 @@ import { useArchivedVisuals } from "./useArchivedVisuals.js";
 import { readLiveHistoryRange } from "../ipc/commands.js";
 import { VectorscopeHistorySlab } from "../lib/VectorscopeHistorySlab.js";
 import { StereoMapModeHistorySlab } from "../lib/StereoMapModeHistorySlab.js";
-import { polarDecayAt } from "../math/maxHold.js";
 import { VISUAL_HISTORY_CHUNK_ROWS as N } from "../lib/historyChunkConfig.js";
 
 vi.mock("../ipc/commands.js", () => ({ readLiveHistoryRange: vi.fn() }));
@@ -54,21 +53,19 @@ function fixture(drop = -1, missingVector = -1) {
   const hook = renderHook((t) => useArchivedVisuals(source, ref, t, t), { initialProps: 400 });
   return { cut, v, m, retained, ...hook };
 }
-it("rebuilds only demanded chunks, shares reads, and preserves prior cuts and decay", async () => {
+it("rebuilds only demanded chunks, shares reads, and preserves prior cuts and Hold", async () => {
   const { cut, v, m, retained, result, rerender } = fixture();
   expect(v.rowAt(8)).toBeUndefined();
   expect(m.rowAt(8)).toBeUndefined();
   await waitFor(() => expect(result.current.get(v)?.rowAt).toBeTypeOf("function"));
   const vectors = result.current.get(v);
   expect(vectors.rowAt(8).pairs).toEqual(cut.vector.rowAt(10).pairs);
-  expect(polarDecayAt(vectors, 8)).toEqual(polarDecayAt(cut.vector, 10));
   const mode = result.current.get(m);
   const range = { lowerBound: -1, upperBound: 1 };
   for (const name of ["position", "correlation", "monoLossDb", "msRatioDb"]) {
     const restored = mode.rowAt(8).derivedForMode(name, range);
     expect(restored).toBeTruthy();
     expect(restored).toEqual(cut.stereo.rowAt(10).derivedForMode(name, range));
-    expect(mode.decayStateAt(8, name)).toEqual(cut.stereo.decayStateAt(10, name));
   }
   expect(mode.holdAt(8).values).toEqual(retained.holdAt(8).values);
   expect(mode.holdAt(8).values).not.toEqual(cut.stereo.holdAt(10).values);

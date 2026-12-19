@@ -1,3 +1,4 @@
+import { displayPeakControls } from "../../lib/displayPeakControls.js";
 import { useSnapshotFrame } from "./useSnapshotFrame.js";
 import { notifyPanelHoldClear } from "../../lib/panelHoldClear.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -59,6 +60,7 @@ export function useVectorscopeDisplay() {
     livePanelPeaks,
   } = useFrameData();
   const {
+    sourceMode,
     selectedOffset,
     resolveVectorscopeSnapshotForKey,
     historyChartInteractive,
@@ -68,7 +70,11 @@ export function useVectorscopeDisplay() {
   } = useHistoryData();
   const { panelId, panelControls, panelVisible } = usePanelInstanceData();
   const panelActive = panelVisible !== false;
-  const normalizedPanelControls = normalizePanelControls(panelControls);
+  const normalizedPanelControls = displayPeakControls(
+    normalizePanelControls(panelControls),
+    sourceMode,
+    selectedOffset >= 0
+  );
   const vectorscopeMode = normalizedPanelControls.vectorscopeMode;
   const isLissajous = vectorscopeMode === "lissajous";
   // What this panel analyses: the requested pair, or the fallback while the source lacks it.
@@ -157,10 +163,6 @@ export function useVectorscopeDisplay() {
     `${vectorscopeKey}:${vectorscopeMode}:${normalizedPanelControls.vectorscopePolarLevelMaxHold}`,
     isSnapshot
       ? resolveVectorscopeSnapshotForKey?.(vectorscopeKey, {
-          ...(vectorscopeMode === "polarLevel" &&
-          normalizedPanelControls.vectorscopePolarLevelMaxHold === "decay"
-            ? { decay: true }
-            : {}),
           withMaxHold:
             vectorscopeMode === "polarLevel" &&
             normalizedPanelControls.vectorscopePolarLevelMaxHold === "hold",

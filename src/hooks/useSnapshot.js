@@ -2,8 +2,6 @@ import { useHistoryColumns } from "./useHistoryColumns.js";
 import { isTauri } from "../ipc/env.js";
 import { useArchivedVisuals } from "./useArchivedVisuals.js";
 import { useSpectrumPages } from "./useSpectrumPages.js";
-import { spectrumDecayAt } from "../math/spectrumDecay.js";
-import { polarDecayAt, stereoDecayAt } from "../math/maxHold.js";
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { VISUAL_HIST_SAMPLE_SEC } from "./useLoudnessHistory.js";
 import { buildVectorscopeSvgFromPairs } from "../math/vectorscopeMath.js";
@@ -310,35 +308,27 @@ export function useSnapshot({
     return spectrumMaxHoldAt(table, index);
   }, []);
   const resolveSpectrumSnapshotForKey = useCallback(
-    (key, { withMaxHold = false, decay = false } = {}) => {
+    (key, { withMaxHold = false } = {}) => {
       const entries = snapSource?.spectrumByKey?.[key];
       const targetCache = snapSource
         ? resultCacheForKey(keyedResultCache.spectrum, key, entries)
         : null;
       let optionCache = targetCache?.get(visualTimestampMs);
-      const option = decay ? "decay" : withMaxHold;
-      if (optionCache?.has(option)) return optionCache.get(option);
+      if (optionCache?.has(withMaxHold)) return optionCache.get(withMaxHold);
 
       const { index, missing } = resolveKeyedVisualIndex(entries, matchTimeMs, keyToleranceMs);
       let result;
       if (missing) {
         result = { missing: true, data: null, maxHold: null };
       } else {
-        const through = decay || withMaxHold ? prefixIndex(entries, index) : -1;
+        const through = withMaxHold ? prefixIndex(entries, index) : -1;
         const snap = entries.rowAt(index);
         // Rows only, no paths: the panel owns the dB→y mapping because it owns the display range
         // and the slope tilt, and it rebuilds the path from these rows either way.
         result = {
           missing: false,
           data: { bands: snap.bands ?? [], dbList: snap.dbList ?? [], dbListB: snap.dbListB ?? [] },
-          maxHold:
-            through < 0
-              ? null
-              : decay
-                ? spectrumDecayAt(entries, through)
-                : withMaxHold
-                  ? spectrumMaxHoldFor(entries, through)
-                  : null,
+          maxHold: through < 0 ? null : spectrumMaxHoldFor(entries, through),
         };
       }
       if (targetCache) {
@@ -346,7 +336,7 @@ export function useSnapshot({
           optionCache = new Map();
           targetCache.set(visualTimestampMs, optionCache);
         }
-        optionCache.set(option, result);
+        optionCache.set(withMaxHold, result);
       }
       return result;
     },
@@ -389,7 +379,7 @@ export function useSnapshot({
     return polarLevelMaxHoldAt(table, index);
   }, []);
   const resolveVectorscopeSnapshotForKey = useCallback(
-    (key, { withMaxHold = false, decay = false } = {}) => {
+    (key, { withMaxHold = false } = {}) => {
       const frozen = snapSource?.vectorscopeByKey?.[key];
       const entries = visualPages.get(frozen) ?? frozen;
       if (entries?.readState) return { missing: false, readState: entries.readState };
@@ -397,8 +387,7 @@ export function useSnapshot({
         ? resultCacheForKey(keyedResultCache.vectorscope, key, entries)
         : null;
       let optionCache = targetCache?.get(visualTimestampMs);
-      const option = decay ? "decay" : withMaxHold;
-      if (optionCache?.has(option)) return optionCache.get(option);
+      if (optionCache?.has(withMaxHold)) return optionCache.get(withMaxHold);
 
       const { index, missing } = resolveKeyedVisualIndex(entries, matchTimeMs, keyToleranceMs);
       let result;
@@ -411,21 +400,14 @@ export function useSnapshot({
           maxHold: null,
         };
       } else {
-        const through = decay || withMaxHold ? prefixIndex(entries, index) : -1;
+        const through = withMaxHold ? prefixIndex(entries, index) : -1;
         const snap = rowAt(entries, index);
         const pairs = snap?.pairs ?? [];
         result = {
           missing: false,
           path: buildVectorscopeSvgFromPairs(pairs),
           pairs,
-          maxHold:
-            through < 0
-              ? null
-              : decay
-                ? polarDecayAt(entries, through)
-                : withMaxHold
-                  ? maxHoldEnvelopeFor(entries, through)
-                  : null,
+          maxHold: through < 0 ? null : maxHoldEnvelopeFor(entries, through),
           correlation: Number.isFinite(snap?.correlation) ? snap.correlation : -Infinity,
           hasSignal: vectorscopePairsHaveSignal(pairs),
         };
@@ -435,7 +417,7 @@ export function useSnapshot({
           optionCache = new Map();
           targetCache.set(visualTimestampMs, optionCache);
         }
-        optionCache.set(option, result);
+        optionCache.set(withMaxHold, result);
       }
       return result;
     },
@@ -474,15 +456,14 @@ export function useSnapshot({
     [keyedResultCache.stereoMapMaxHold, snapSource, prefixMs]
   );
   const resolveStereoMapSnapshotForKey = useCallback(
-    (key, /** @type {string} */ mode, range, { withHold = false, decay = false } = {}) => {
+    (key, /** @type {string} */ mode, range, { withHold = false } = {}) => {
       const frozen = snapSource?.stereoMapByKey?.[key];
       const entries = visualPages.get(frozen) ?? frozen;
       if (entries?.readState) return { missing: false, readState: entries.readState };
       const targetCache = snapSource
         ? resultCacheForKey(keyedResultCache.stereoMap, key, entries)
         : null;
-      const modeCacheKey =
-        (decay ? "decay:" : "") + `${mode}|${range?.lowerBound}|${range?.upperBound}`;
+      const modeCacheKey = `${mode}|${range?.lowerBound}|${range?.upperBound}`;
       let optionCache = targetCache?.get(visualTimestampMs);
       let base = optionCache?.get(modeCacheKey);
       if (!base) {
@@ -490,7 +471,6 @@ export function useSnapshot({
         if (missing) {
           base = { missing: true, mode, bandCentersHz: null, derived: null };
         } else {
-          const through = decay ? prefixIndex(entries, index) : -1;
           const row = entries.rowAt(index);
           const derived =
             typeof row?.derivedForMode === "function"
@@ -502,9 +482,6 @@ export function useSnapshot({
                 mode,
                 bandCentersHz: row.bandCentersHz,
                 derived,
-                ...(decay
-                  ? { hold: through < 0 ? null : stereoDecayAt(entries, through, mode, range) }
-                  : {}),
               }
             : { missing: true, mode, bandCentersHz: null, derived: null };
         }
@@ -517,13 +494,11 @@ export function useSnapshot({
         }
       }
 
-      if (decay) return base;
       const holdValues = withHold && !base.missing ? resolveStereoMapHold(key, entries) : null;
       return { ...base, hold: holdValues ? (holdValues[mode] ?? null) : null };
     },
     [
       matchTimeMs,
-      prefixIndex,
       keyToleranceMs,
       visualPages,
       keyedResultCache.stereoMap,

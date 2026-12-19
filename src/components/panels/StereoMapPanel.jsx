@@ -1,3 +1,4 @@
+import { displayPeakControls } from "../../lib/displayPeakControls.js";
 import { usePanelSnapshotHistory } from "../../hooks/usePanelSnapshotHistory.js";
 import { PanelNotice } from "./PanelNotice.jsx";
 import { useSnapshotFrame } from "./useSnapshotFrame.js";
@@ -125,6 +126,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
   const { channelCount = 0, peakLabelContext, displayAudio, livePanelPeaks } = useFrameData();
   const {
     panelNotice,
+    sourceMode,
     selectedOffset,
     resolveStereoMapSnapshotForKey,
     historyChartInteractive,
@@ -139,7 +141,11 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
     [panelControls]
   );
   const mode = normalizedPanelControls.stereoMapMode;
-  const maxHold = normalizedPanelControls.stereoMapMaxHold;
+  const maxHold = displayPeakControls(
+    normalizedPanelControls,
+    sourceMode,
+    selectedOffset >= 0
+  ).stereoMapMaxHold;
   const holdVisible = maxHold !== "off";
   // What this panel analyses: the requested pair, or the fallback while the source lacks it.
   const effectivePanelControls = useEffectiveChannelControls("stereo-map", panelControls);
@@ -258,12 +264,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
   const { frame: snapResolved, holding } = useSnapshotFrame(
     `${stereoMapKey}:${mode}:${range.lowerBound}:${range.upperBound}:${maxHold}`,
     isSnapshot
-      ? resolveStereoMapSnapshotForKey?.(
-          stereoMapKey,
-          mode,
-          range,
-          maxHold === "decay" ? { decay: true } : { withHold: holdVisible }
-        )
+      ? resolveStereoMapSnapshotForKey?.(stereoMapKey, mode, range, { withHold: holdVisible })
       : null
   );
   const snapshotReadState = snapResolved?.readState;

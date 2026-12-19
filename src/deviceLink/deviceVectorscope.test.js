@@ -269,6 +269,22 @@ describe("buildDeviceVectorscope in a Snapshot", () => {
       ...extra,
     });
 
+  it("keeps only the current Polar Level fan for Snapshot Decay", () => {
+    const frame = snap(
+      "polarLevel",
+      { ...row, maxHold: new Float64Array(64).fill(1) },
+      {
+        effectivePanelControls: {
+          ...controls,
+          vectorscopeMode: "polarLevel",
+          vectorscopePolarLevelMaxHold: "decay",
+        },
+      }
+    );
+    expect(frame.curves.level).toHaveLength(64);
+    expect(frame.curves.hold).toBeUndefined();
+  });
+
   it("sends the retained row's trace, with its own signal gate and no filter", () => {
     const sent = snap("lissajous", { ...row, hasSignal: true });
     expect(sent.curves.points).toEqual([127, 127, 254, 0]);

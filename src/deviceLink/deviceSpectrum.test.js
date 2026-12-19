@@ -357,6 +357,11 @@ describe("buildDeviceSpectrum in a Snapshot", () => {
     });
   const data = { bands, dbList: [-90, -54, -30, -60], dbListB: [] };
 
+  it("uses only the current curve for Snapshot Decay", () => {
+    const result = { missing: false, data, maxHold: { dbList: [-10, -10, -10, -10] } };
+    expect(snap(controls({ spectrumMaxHold: "decay" }), result)).toEqual(snap(controls(), result));
+  });
+
   it("sends the retained row, and the hold rebuilt for that moment", () => {
     const sent = snap(controls({ spectrumMaxHold: "hold" }), {
       missing: false,

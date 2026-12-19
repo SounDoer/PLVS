@@ -3,6 +3,8 @@ import { DEFAULT_WORKSPACE_STATE } from "../workspace/constants.js";
 import { DEFAULT_PANEL_CONTROLS } from "../lib/panelControls.js";
 import {
   deriveAnalysisRequests,
+  reconcileFilePanels,
+  livePanelSubscriptions,
   spectrumHoldSubscriptions,
   deriveRetainedAnalysisKeys,
   spectrumRequestKeyFromControls,
@@ -767,4 +769,41 @@ describe("analysisRequests", () => {
       }
     });
   });
+});
+
+it("keeps File Hold and the Polar fan without subscribing to Live Decay", () => {
+  const workspace = state({
+    panelsById: Object.fromEntries(
+      ["spectrum", "vectorscope", "stereo-map", "held"].map((id) => [
+        id,
+        { id, moduleId: id === "held" ? "spectrum" : id },
+      ])
+    ),
+    panelControlsById: {
+      spectrum: { spectrumMaxHold: "decay" },
+      held: { spectrumMaxHold: "hold" },
+      vectorscope: { vectorscopeMode: "polarLevel", vectorscopePolarLevelMaxHold: "decay" },
+      "stereo-map": { stereoMapMaxHold: "decay" },
+    },
+  });
+  const requests = deriveAnalysisRequests({ ...DEFAULT_WORKSPACE_STATE, ...workspace });
+  let peaks, holds;
+  reconcileFilePanels(
+    {
+      livePanelPeaks: { reconcile: (value) => (peaks = value) },
+      liveSpectrumHolds: { reconcile: (value) => (holds = value) },
+    },
+    workspace,
+    requests
+  );
+  expect(holds).toMatchObject([{ panelId: "held", mode: "hold" }]);
+  expect(peaks.filter((p) => p.kind !== "markers")).toMatchObject([
+    { kind: "polar", choice: "off" },
+  ]);
+  expect(
+    livePanelSubscriptions(workspace, requests).peaks.filter((p) => p.choice === "decay")
+  ).toHaveLength(2);
+  expect(
+    spectrumHoldSubscriptions(workspace, requests.spectrumRequests).map((s) => s.mode)
+  ).toContain("decay");
 });

@@ -22,7 +22,12 @@ import {
 } from "@/lib/shellLayout";
 import { useWorkspaceStore } from "./WorkspaceContext.jsx";
 import { useDrag } from "./DragContext.jsx";
-import { PanelInstanceProvider, usePanelChromeData, useSnapshotMode } from "./AudioDataContext.jsx";
+import {
+  PanelInstanceProvider,
+  usePanelChromeData,
+  useFileMode,
+  useSnapshotMode,
+} from "./AudioDataContext.jsx";
 import { PanelHistoryScope } from "./PanelHistoryScope.jsx";
 import { usePanelAxisViewports } from "./axisViewportHooks.js";
 import { HelpPopover } from "../components/HelpPopover.jsx";
@@ -216,9 +221,11 @@ export function LeafView({ node, path, style }) {
   const pathAttr = JSON.stringify(path);
   const axisViewportData = usePanelAxisViewports(activeTab);
   const isSnapshot = useSnapshotMode();
+  const isFile = useFileMode();
   const helpItems = activeModuleId
     ? resolvePanelHelpItems(activeModuleId, panelControls, {
         isSnapshot,
+        isFile,
         hideAxesAndLabels: chromeData?.hideAxesAndLabels,
       })
     : null;

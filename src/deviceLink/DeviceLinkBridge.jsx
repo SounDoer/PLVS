@@ -1,3 +1,4 @@
+import { displayPeakControls } from "../lib/displayPeakControls.js";
 import { liveHistoryWindowSec } from "../math/historyMath.js";
 import {
   createRowConfigRecovery,
@@ -140,6 +141,14 @@ function useThemeVersion() {
     return () => observer.disconnect();
   }, []);
   return version;
+}
+
+function devicePanelControls(now, panelId) {
+  return displayPeakControls(
+    getPanelControls(now.workspace, panelId),
+    now.sourceMode,
+    now.snapshotActive
+  );
 }
 
 function deviceTimeViewport(now, panelId, moduleId) {
@@ -516,7 +525,7 @@ export function DeviceLinkBridge() {
       channelLabels: now.channelLabels,
       channelTopology: now.channelTopology,
       layout,
-      getControls: (panelId) => getPanelControls(now.workspace, panelId),
+      getControls: (panelId) => devicePanelControls(now, panelId),
       getTimeViewport: (panelId, moduleId) => {
         const time = deviceTimeViewport(now, panelId, moduleId);
         configuredTimes.current.set(panelId, {
@@ -783,7 +792,7 @@ export function DeviceLinkBridge() {
       if (moduleId === "vectorscope") {
         const effective = resolveEffectiveChannelControls(
           "vectorscope",
-          getPanelControls(now.workspace, panelId),
+          devicePanelControls(now, panelId),
           now.channelTopology
         ).controls;
         const mode = normalizePanelControls(effective).vectorscopeMode;
@@ -819,7 +828,7 @@ export function DeviceLinkBridge() {
           panel: id,
           effectivePanelControls: resolveEffectiveChannelControls(
             "stereo-map",
-            getPanelControls(now.workspace, panelId),
+            devicePanelControls(now, panelId),
             now.channelTopology
           ).controls,
           frequencyViewport: resolveAxisViewport(now.workspace, panelId, "frequency"),
@@ -879,7 +888,7 @@ export function DeviceLinkBridge() {
         panelId,
         effectivePanelControls: resolveEffectiveChannelControls(
           "spectrum",
-          getPanelControls(now.workspace, panelId),
+          devicePanelControls(now, panelId),
           now.channelTopology
         ).controls,
         frequencyViewport: resolveAxisViewport(now.workspace, panelId, "frequency"),

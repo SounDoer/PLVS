@@ -1,8 +1,6 @@
 import { VISUAL_HIST_SAMPLE_SEC } from "../hooks/useLoudnessHistory.js";
 import { resolveKeyedVisualIndex } from "../lib/snapshotResolve.js";
 import { buildStatsMetrics } from "../lib/statsCatalog.js";
-import { polarDecayAt } from "../math/maxHold.js";
-import { spectrumDecayAt } from "../math/spectrumDecay.js";
 import { buildSpectrumMaxHoldTable, spectrumMaxHoldAt } from "../math/spectrumMaxHold.js";
 import { deriveStereoMapRow } from "../math/stereoMapMath.js";
 
@@ -128,8 +126,8 @@ export function buildSharesetsPreviewFixtureValues(
     : null;
   // Each fixture view is frozen at one timestamp. Reuse the reconstruction across paints.
   const spectrumSnapshots = new Map();
-  const resolveSpectrumSnapshotForKey = (key, { decay = false, withMaxHold = false } = {}) => {
-    const cacheKey = key + (decay ? ":decay" : withMaxHold ? ":hold" : ":off");
+  const resolveSpectrumSnapshotForKey = (key, { withMaxHold = false } = {}) => {
+    const cacheKey = key + (withMaxHold ? ":hold" : ":off");
     if (spectrumSnapshots.has(cacheKey)) return spectrumSnapshots.get(cacheKey);
     const rows = spectrogramByKey[key];
     const { index, missing } = resolveKeyedVisualIndex(
@@ -142,16 +140,12 @@ export function buildSharesetsPreviewFixtureValues(
     const result = {
       missing: false,
       data: { bands, dbList: row.dbList, dbListB: row.dbListB ?? [] },
-      maxHold: decay
-        ? spectrumDecayAt(rows, index)
-        : withMaxHold
-          ? spectrumMaxHoldAt(buildSpectrumMaxHoldTable(rows, 1000), index)
-          : null,
+      maxHold: withMaxHold ? spectrumMaxHoldAt(buildSpectrumMaxHoldTable(rows, 1000), index) : null,
     };
     spectrumSnapshots.set(cacheKey, result);
     return result;
   };
-  const resolveVectorscopeSnapshotForKey = (key, { withMaxHold = false, decay = false } = {}) => {
+  const resolveVectorscopeSnapshotForKey = (key, { withMaxHold = false } = {}) => {
     const result = vectorscopeResultsByKey[key];
     const history = vectorscopeHistoryByKey[key];
     const lastIndex = (history?.length ?? 0) - 1;
@@ -166,11 +160,7 @@ export function buildSharesetsPreviewFixtureValues(
       hasSignal: pairs.some(
         (sample) => Number.isFinite(sample) && Math.abs(sample) > 10 ** (-90 / 20)
       ),
-      maxHold: decay
-        ? polarDecayAt(history, lastIndex)
-        : withMaxHold
-          ? result.initialMaxHold
-          : null,
+      maxHold: withMaxHold ? result.initialMaxHold : null,
     };
   };
   const resolveStereoMapSnapshotForKey = (key, mode, range) => {

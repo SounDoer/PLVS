@@ -154,3 +154,16 @@ describe("contextual panel gestures", () => {
     }
   });
 });
+
+it.each([
+  ["stereo-map", { stereoMapMaxHold: "decay" }],
+  ["vectorscope", { vectorscopeMode: "polarLevel", vectorscopePolarLevelMaxHold: "decay" }],
+])("offers %s Decay clear only on the Live edge", (id, controls) => {
+  expect(effects(id, controls)).toContain("Clear Max Hold");
+  for (const context of [
+    { isSnapshot: true },
+    { isFile: true },
+    { isFile: true, isSnapshot: true },
+  ])
+    expect(effects(id, controls, context)).not.toContain("Clear Max Hold");
+});

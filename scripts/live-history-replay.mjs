@@ -10,7 +10,6 @@ import { deriveAnalysisRequests } from "../src/analysis/analysisRequests.js";
 import { FrameIntake } from "../src/lib/FrameIntake.js";
 import { encodeCentiDb } from "../src/lib/packedHistoryCodecs.js";
 import { nearestTimestampIndex, atOrBeforeTimestampIndex } from "../src/lib/snapshotResolve.js";
-import { copySpectrumDecay, stepSpectrumDecay } from "../src/math/spectrumDecay.js";
 
 function requests(gram) {
   return deriveAnalysisRequests({
@@ -54,8 +53,6 @@ function packed(row) {
   return [...row.dbList, ...row.dbListB].map(encodeCentiDb);
 }
 
-let checkpointRows;
-let decayChecks = 0;
 function compare(intake, { anchors, keys, targets }) {
   totals.cuts++;
   const scalar = intake.getLoudnessHistory();
@@ -86,24 +83,6 @@ function compare(intake, { anchors, keys, targets }) {
         assert.equal(atOrBeforeTimestampIndex(view, t), prefix);
         assert.deepEqual(packed(view.maxHoldAt(nearest)), max);
         totals.queries++;
-      }
-      // Preserve the expired prefix only in this oracle. Production needs a checkpoint
-      // at the left boundary so scrubbing does not replay the entire session.
-      if (times.length === 1025) checkpointRows = { times, rows };
-      if (times.length >= 1025) {
-        const state = copySpectrumDecay(null);
-        const step = (row, time) =>
-          stepSpectrumDecay(state, row.slice(0, grid.length), row.slice(grid.length), time, true);
-        const expired = checkpointRows.times.indexOf(times[0]);
-        assert.ok(expired >= 0);
-        for (let i = 0; i < expired; i++) step(checkpointRows.rows[i], checkpointRows.times[i]);
-        for (const [i, row] of rows.entries()) {
-          step(row, times[i]);
-          if (i === 0 || i === rows.length - 1 || Math.abs(i + expired - 1024) <= 1) {
-            assert.deepEqual(view.decayStateAt(i), state);
-            decayChecks++;
-          }
-        }
       }
     }
   } finally {
@@ -139,8 +118,7 @@ try {
   assert.equal(totals.sent, 130);
   assert.equal(totals.skipped, 20);
   assert.equal(totals.cuts, 13);
-  assert.ok(decayChecks > 0);
-  console.log("Live history parity", { ...totals, decayChecks });
+  console.log("Live history parity", totals);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

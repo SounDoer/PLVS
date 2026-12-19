@@ -74,11 +74,6 @@ it.each([undefined, 0, 1])(
     const held = resolve(msKey, { withMaxHold: true }).maxHold;
     expect(held.dbList[0]).toBe(snapshotOffsetSec === 1 ? -20 : -5);
     expect(held.dbListB[0]).toBe(-30);
-    const decay = resolve(msKey, { decay: true }).maxHold;
-    expect(decay.dbList[0]).toBe(snapshotOffsetSec === 1 ? -20 : -5);
-    expect(decay.dbListB[0]).toBeCloseTo(
-      snapshotOffsetSec === 1 ? -30 : -30 - 9 * Math.log(Math.cosh(2))
-    );
   }
 );
 
@@ -332,19 +327,18 @@ it("seeds a frozen live Spectrum from both measured planes without reviving regu
   expect(read({ ...history, frozenPreview: false }).a.values[0]).toBe(-60);
 });
 
-it("retains the Side curve and Polar Decay in actual stereo Snapshot previews", () => {
+it("retains the Side curve without Polar Decay in actual stereo Snapshot previews", () => {
   const { historyData } = buildSharesetsPreviewFixtureValues(SHARESETS_PREVIEW_STEREO_V1, {
     snapshot: true,
   });
-  for (const options of [{ decay: true }, { withMaxHold: true }]) {
+  for (const options of [{ withMaxHold: false }, { withMaxHold: true }]) {
     const spectrum = historyData.resolveSpectrumSnapshotForKey(msKey, options);
     expect(spectrum.data.dbListB.length).toBeGreaterThan(0);
-    expect(spectrum.maxHold.dbListB).toHaveLength(spectrum.data.dbList.length);
+    if (!options.withMaxHold) expect(spectrum.maxHold).toBeNull();
+    else expect(spectrum.maxHold.dbListB).toHaveLength(spectrum.data.dbList.length);
   }
   const polar = historyData.resolveVectorscopeSnapshotForKey(vectorscopeKey, {
-    decay: true,
     withMaxHold: false,
   });
-  expect(polar.maxHold).toHaveLength(64);
-  expect(Math.max(...polar.maxHold)).toBeGreaterThan(0);
+  expect(polar.maxHold).toBeNull();
 });

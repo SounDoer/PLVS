@@ -1,5 +1,4 @@
 import { DecayFollowers } from "../math/peakDecay.js";
-import { polarDecay } from "../math/maxHold.js";
 import { VISUAL_HISTORY_CHUNK_ROWS } from "./historyChunkConfig.js";
 import {
   ChunkedHistorySlab,
@@ -13,30 +12,6 @@ import {
   accumulatePairSourceIntoBins,
   smoothPolarBins,
 } from "../math/vectorscopePolarMath.js";
-
-function copyDecay(state) {
-  return { time: state.time, values: state.values.slice(), until: state.until.slice() };
-}
-
-function decayCheckpoint(slab, index) {
-  const found = slab.chunkAt(index);
-  if (!found) return null;
-  const { chunk, row } = found;
-  const first = index - row;
-  let state = chunk.polarDecayStart ? copyDecay(chunk.polarDecayStart) : null;
-  // The first retained row may be mid-chunk. Carry its original timer state
-  // forward just as the next chunk does, without exposing expired samples.
-  if (first < 0) {
-    const bins = new Float64Array(POLAR_LEVEL_BIN_COUNT);
-    for (let i = 0; i < -first; i++) {
-      const time = chunk.timestamps[i];
-      if (!Number.isFinite(time)) continue;
-      accumulatePackedPairs(chunk, i, slab._pairValueCount, bins.fill(0));
-      state = polarDecay(state, smoothPolarBins(bins), time);
-    }
-  }
-  return { first: Math.max(0, first), state };
-}
 
 function mergeMax(target, source) {
   for (let index = 0; index < target.length; index += 1) {
@@ -77,7 +52,6 @@ function chunkSchema(pairValueCount) {
       timestamps: chunk.timestamps.slice(0, chunk.rowCount),
       pairs: chunk.pairs.slice(0, chunk.rowCount * pairValueCount),
       polarMax: chunk.polarMax.slice(),
-      polarDecayStart: chunk.polarDecayStart,
       correlation: chunk.correlation.slice(0, chunk.rowCount),
     }),
     payloadBytes: (
@@ -171,16 +145,11 @@ export class VectorscopeHistorySlab extends ChunkedHistorySlab {
     this._archive = archive;
     this._pairValueCount = pairValueCount;
     this._polarRow = new Float64Array(POLAR_LEVEL_BIN_COUNT);
-    this._decay = null;
     this.decayFollowers = new DecayFollowers();
   }
 
   get pairValueCount() {
     return this._pairValueCount;
-  }
-
-  polarDecayCheckpoint(index) {
-    return decayCheckpoint(this, index);
   }
 
   get polarBinCount() {
@@ -189,7 +158,6 @@ export class VectorscopeHistorySlab extends ChunkedHistorySlab {
 
   clear() {
     super.clear();
-    this._decay = null;
     this.decayFollowers = new DecayFollowers();
   }
 
@@ -216,10 +184,6 @@ export class VectorscopeHistorySlab extends ChunkedHistorySlab {
       const bins = this._polarRow.fill(0);
       accumulatePackedPairs(chunk, row, this._pairValueCount, bins);
       mergeMax(chunk.polarMax, bins);
-      // Immutable across retention changes and shared with frozen tails.
-      if (row === 0 && this._decay) chunk.polarDecayStart = copyDecay(this._decay);
-      if (Number.isFinite(timestampMs))
-        this._decay = polarDecay(this._decay, smoothPolarBins(bins), timestampMs);
       chunk.correlation[row] = Number.isFinite(correlation) ? correlation : -Infinity;
     });
   }
@@ -289,10 +253,6 @@ export class FrozenVectorscopeHistory extends FrozenChunkedHistory {
   constructor({ pairValueCount, ...storage }) {
     super(storage);
     this._pairValueCount = pairValueCount;
-  }
-
-  polarDecayCheckpoint(index) {
-    return decayCheckpoint(this, index);
   }
 
   get polarBinCount() {

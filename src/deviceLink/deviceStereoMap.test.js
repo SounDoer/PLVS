@@ -280,6 +280,15 @@ describe("buildDeviceStereoMap in a Snapshot", () => {
     nowMs: 0,
   });
 
+  it("sends the current Stereo Map without a separate Decay edge", () => {
+    const frame = {
+      ...input(resolved),
+      effectivePanelControls: controls({ stereoMapMaxHold: "decay" }),
+    };
+    expect(buildDeviceStereoMap(frame).curves.value).toEqual([254, 127]);
+    expect(buildDeviceStereoMapHold(frame)).toBeNull();
+  });
+
   it("sends the retained row in the Snapshot colours, and its hold", () => {
     const sent = buildDeviceStereoMap(input(resolved));
     expect(sent.curves.value).toEqual([254, 127]);

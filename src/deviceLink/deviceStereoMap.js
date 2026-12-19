@@ -252,7 +252,10 @@ export function buildDeviceStereoMapHold({
   resolveSnapshot = null,
 }) {
   const controls = normalizePanelControls(effectivePanelControls ?? DEFAULT_PANEL_CONTROLS);
-  if (controls.stereoMapMaxHold === "off") {
+  if (
+    controls.stereoMapMaxHold === "off" ||
+    (resolveSnapshot && controls.stereoMapMaxHold !== "hold")
+  ) {
     holds.delete(panel);
     return null;
   }
@@ -266,12 +269,7 @@ export function buildDeviceStereoMapHold({
   let peaks = last?.peaks ?? null;
   let managedState;
   if (resolveSnapshot) {
-    const resolved = resolveSnapshot(
-      key,
-      mode,
-      range,
-      controls.stereoMapMaxHold === "decay" ? { decay: true } : { withHold: true }
-    );
+    const resolved = resolveSnapshot(key, mode, range, { withHold: true });
     centers = resolved?.bandCentersHz ?? [];
     held = resolved?.missing ? null : resolved?.hold;
   } else {

@@ -1,5 +1,4 @@
 import { DecayFollowers } from "../math/peakDecay.js";
-import { copyStereoDecay, stereoPeaks } from "../math/maxHold.js";
 import { VISUAL_HISTORY_CHUNK_ROWS } from "./historyChunkConfig.js";
 import {
   STEREO_MAP_VALUE_INVALID,
@@ -78,7 +77,6 @@ function createChunk(sequenceStart, bandCount, modes) {
   }
   return {
     sequenceStart,
-    decayStarts: {},
     bandCount,
     rowCount: 0,
     sealed: false,
@@ -111,20 +109,18 @@ function packStereoRow(chunk, row, bandCentersHz, modes, scratch, { pl, pr, c })
   }
 }
 
-function stepPackedStereo(previous, chunk, row, mode, values, summary = null) {
-  if (!chunk.modePlanes[mode]) return previous;
-  const start = row * chunk.bandCount;
-  for (let band = 0; band < chunk.bandCount; band++) {
-    const i = start + band;
-    if (readStereoMapOpacityCode(chunk.opacity, i) !== STEREO_MAP_OPACITY_OPAQUE) {
-      values[band] = null;
-      continue;
+function summarizeRow(chunk, row, modes, summaries) {
+  const first = row * chunk.bandCount;
+  for (const mode of modes) {
+    const plane = chunk.modePlanes[mode];
+    if (!plane) continue;
+    for (let band = 0; band < chunk.bandCount; band += 1) {
+      if (readStereoMapOpacityCode(chunk.opacity, first + band) !== STEREO_MAP_OPACITY_OPAQUE) {
+        continue;
+      }
+      updateSummary(summaries[mode], band, readStereoMapValueCode(plane, first + band));
     }
-    const code = readStereoMapValueCode(chunk.modePlanes[mode], i);
-    if (summary) updateSummary(summary, band, code);
-    values[band] = decodeStereoMapValue(mode, code);
   }
-  return stereoPeaks(previous, mode, "decay", { values }, chunk.timestamps[row]);
 }
 
 function cloneChunk(chunk) {
@@ -142,7 +138,6 @@ function cloneChunk(chunk) {
   }
   return {
     sequenceStart: chunk.sequenceStart,
-    decayStarts: { ...chunk.decayStarts },
     bandCount,
     rowCount: chunk.rowCount,
     sealed: true,
@@ -274,22 +269,6 @@ class StereoMapModeHistoryView {
   }
 
   /** @this {StereoMapModeHistoryView & StereoMapModeHistoryState} */
-  /**
-   * @this {StereoMapModeHistoryView & StereoMapModeHistoryState}
-   * @param {number} index
-   */
-  decayStateAt(index, mode) {
-    const sequence = this._sequenceAt(index);
-    if (sequence == null) return null;
-    const chunk = this._find(sequence);
-    let state = copyStereoDecay(chunk.decayStarts[mode]);
-    const values = new Array(chunk.bandCount);
-    for (let row = chunk.firstAvailable ?? 0; row <= sequence - chunk.sequenceStart; row++)
-      state = stepPackedStereo(state, chunk, row, mode, values);
-    return state;
-  }
-
-  /** @this {StereoMapModeHistoryView & StereoMapModeHistoryState} */
   timestampAt(index) {
     const sequence = this._sequenceAt(index);
     if (sequence == null) return NaN;
@@ -365,19 +344,7 @@ class StereoMapModeHistoryView {
       }
       for (let sequence = firstSequence; sequence < endSequence; sequence += 1) {
         const row = sequence - chunk.sequenceStart;
-        const first = row * this._bandCentersHz.length;
-        for (const mode of this._modes) {
-          const plane = chunk.modePlanes[mode];
-          if (!plane) continue;
-          for (let band = 0; band < this._bandCentersHz.length; band += 1) {
-            if (
-              readStereoMapOpacityCode(chunk.opacity, first + band) !== STEREO_MAP_OPACITY_OPAQUE
-            ) {
-              continue;
-            }
-            updateSummary(summaries[mode], band, readStereoMapValueCode(plane, first + band));
-          }
-        }
+        summarizeRow(chunk, row, this._modes, summaries);
         stats.scannedRows += 1;
       }
     }
@@ -474,9 +441,7 @@ export class StereoMapModeHistorySlab extends StereoMapModeHistoryView {
     this._epoch = 0;
     this._version = 0;
     this._scratch = null;
-    this._decay = {};
     this.decayFollowers = new DecayFollowers();
-    this._decayValues = [];
   }
 
   get capacity() {
@@ -508,9 +473,7 @@ export class StereoMapModeHistorySlab extends StereoMapModeHistoryView {
       this._bandCentersHz = Float32Array.from(bandCentersHz);
       this._sampleRateHz = sampleRateHz;
       this._scratch = createStereoMapDerivationScratch(bandCount);
-      this._decay = {};
       this.decayFollowers = new DecayFollowers();
-      this._decayValues = new Array(bandCount);
     }
     this.decayFollowers.beforeAppend(this);
     let chunk = this._chunks.at(-1);
@@ -525,17 +488,7 @@ export class StereoMapModeHistorySlab extends StereoMapModeHistoryView {
     const row = chunk.rowCount;
     chunk.timestamps[row] = timestampMs;
     packStereoRow(chunk, row, this._bandCentersHz, this._modes, this._scratch, { pl, pr, c });
-    for (const mode of this._modes) {
-      if (row === 0) chunk.decayStarts[mode] = copyStereoDecay(this._decay[mode]);
-      this._decay[mode] = stepPackedStereo(
-        this._decay[mode],
-        chunk,
-        row,
-        mode,
-        this._decayValues,
-        chunk.holdSummaries[mode]
-      );
-    }
+    summarizeRow(chunk, row, this._modes, chunk.holdSummaries);
     chunk.rowCount += 1;
     chunk.sealed = chunk.rowCount === VISUAL_HISTORY_CHUNK_ROWS;
     this._endSequence += 1;
@@ -597,9 +550,7 @@ export class StereoMapModeHistorySlab extends StereoMapModeHistoryView {
   }
 
   clear() {
-    this._decay = {};
     this.decayFollowers = new DecayFollowers();
-    this._decayValues = [];
     this._chunks = [];
     this._startSequence = 0;
     this._endSequence = 0;

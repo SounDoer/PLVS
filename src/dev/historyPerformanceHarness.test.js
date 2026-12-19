@@ -630,13 +630,11 @@ describe("history performance harness", () => {
 });
 
 describe("Stereo Map history benchmark projections", () => {
-  it("adds only timestamps and Hold and Decay checkpoints after two Live chunks", () => {
+  it("adds only timestamps and Hold summaries after two Live chunks", () => {
     const bands = 958;
     const before = projectedStereoMapBytes(2 * VISUAL_HISTORY_CHUNK_ROWS, { bands });
     const after = projectedStereoMapBytes(3 * VISUAL_HISTORY_CHUNK_ROWS, { bands });
-    expect(after.total - before.total).toBe(
-      VISUAL_HISTORY_CHUNK_ROWS * 8 + bands * 7 * (2 + 8 + 8)
-    );
+    expect(after.total - before.total).toBe(VISUAL_HISTORY_CHUNK_ROWS * 8 + bands * 7 * 2);
   });
 
   it("scales retained-byte projections linearly with key count across the retention sweep", () => {

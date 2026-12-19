@@ -48,7 +48,7 @@ export function livePolarDecay(previous, history, rows, envelope, now) {
   const cursor = continuing ? previous.cursor : null;
   let state = continuing ? (cursor?.pending ?? previous.state) : null;
   if (!state && history?.frozenPreview && history.length) {
-    state = polarStateAt(history, history.length - 1);
+    state = previewPolarDecay(history);
   } else if (state && version > previous.version && history?.length && history.rowAt) {
     // Streaming slabs advance the local cursor during pauses. Bound the
     // fallback for callers that provide only a row view.
@@ -165,44 +165,22 @@ export function stereoPeaks(previous, mode, choice, derived, now, quantize = fal
   return state;
 }
 
-export function copyStereoDecay(state) {
+function copyStereoDecay(state) {
   if (!state) return null;
   const a = copyDecayPlane(state.a);
   const b = copyDecayPlane(state.b);
   return { ...state, a, b, values: b ? { minimum: a.values, maximum: b.values } : a.values };
 }
 
-// A peak below the display floor can still have suppressed a later transient.
-// Resume from the selected chunk boundary to preserve those timer decisions.
-function polarStateAt(entries, index) {
-  if (!entries || index < 0 || index >= entries.length) return null;
-  const checkpoint = entries.polarDecayCheckpoint?.(index);
-  let state = checkpoint?.state ?? null;
-  for (let i = checkpoint?.first ?? 0; i <= index; i++) {
+function previewPolarDecay(entries) {
+  let state = null;
+  for (let i = 0; i < entries.length; i++) {
     const entry = rowAt(entries, i);
     const time = historyTimestampAt(entries, i);
     if (entry && Number.isFinite(time))
       state = polarDecay(state, aggregatePolarLevel([entry]), time);
   }
   return state;
-}
-
-export function polarDecayAt(entries, index) {
-  return polarStateAt(entries, index)?.values ?? null;
-}
-
-export function stereoDecayAt(entries, index, mode, range) {
-  if (entries?.decayStateAt) return entries.decayStateAt(index, mode)?.values ?? null;
-  let state = null;
-  for (let i = 0; i <= index; i++) {
-    const row = rowAt(entries, i);
-    if (!row) continue;
-    const data = row.derivedForMode
-      ? row.derivedForMode(mode, range)
-      : deriveStereoMapRow(mode, row, range);
-    if (data) state = stereoPeaks(state, mode, "decay", data, historyTimestampAt(entries, i));
-  }
-  return state?.values ?? null;
 }
 
 // Each panel owns its start/reset boundary. Consume retained measurements missed between

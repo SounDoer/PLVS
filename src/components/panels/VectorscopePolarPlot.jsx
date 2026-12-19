@@ -246,9 +246,10 @@ export function VectorscopePolarPlot({
     // hold from the current envelope. In snapshot the hold is drawn from snapshotMaxHold, so this
     // has no visible effect there.
     if (
-      maxHoldResetKeyRef.current !== maxHoldResetKey ||
-      lastModeRef.current.maxHoldEnabled !== maxHoldEnabled ||
-      lastModeRef.current.maxHoldDecay !== maxHoldDecay
+      !snapshot &&
+      (maxHoldResetKeyRef.current !== maxHoldResetKey ||
+        lastModeRef.current.maxHoldEnabled !== maxHoldEnabled ||
+        lastModeRef.current.maxHoldDecay !== maxHoldDecay)
     ) {
       lastModeRef.current = { maxHoldEnabled, maxHoldDecay };
       decayRef.current = null;

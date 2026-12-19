@@ -242,7 +242,7 @@ function buildSnapshotFrame({
       : polarSnapshotFrame(
           mode,
           resolved,
-          controls.vectorscopePolarLevelMaxHold !== "off",
+          controls.vectorscopePolarLevelMaxHold === "hold",
           controls.vectorscopePolarSamplePersistenceMs
         );
   /** @type {Record<string, number[]>} */
@@ -314,9 +314,6 @@ export function buildDeviceVectorscope({
       sampleState: polarState,
       channelLabels,
       resolved: resolveSnapshot(key, {
-        ...(mode === "polarLevel" && controls.vectorscopePolarLevelMaxHold === "decay"
-          ? { decay: true }
-          : {}),
         withMaxHold:
           controls.vectorscopeMode === "polarLevel" &&
           controls.vectorscopePolarLevelMaxHold === "hold",

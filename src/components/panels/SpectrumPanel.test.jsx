@@ -614,7 +614,7 @@ describe("SpectrumPanel", () => {
     }
   );
 
-  it("reads a selected snapshot's held band and reconstructed Decay", () => {
+  it("reads a selected snapshot's held band and hides Decay", () => {
     stubHoverLayout();
     const view = (selectedOffset, choice) =>
       spectrumPanelTree({
@@ -633,7 +633,8 @@ describe("SpectrumPanel", () => {
     rerender(view(3, "hold"));
     expect(container.textContent).toContain("Max Hold: -23.0 dB");
     rerender(view(3, "decay"));
-    expect(container.textContent).toContain("Decay: -33.0 dB");
+    expect(container.textContent).not.toContain("Decay:");
+    expect(container.textContent).not.toContain("Max Hold:");
   });
 
   it("leaves a single-curve hover reading unlabelled", () => {

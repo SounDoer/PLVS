@@ -123,10 +123,9 @@ function spectrumSource(key, spectrumResultsByKey, resolveSnapshot, mode) {
     const result = spectrumResultsByKey?.[key] ?? null;
     return { result, identity: result, maxHold: null };
   }
-  const { missing, data, maxHold } = resolveSnapshot(
-    key,
-    mode === "decay" ? { decay: true } : { withMaxHold: mode === "hold" }
-  ) ?? { missing: true };
+  const { missing, data, maxHold } = resolveSnapshot(key, { withMaxHold: mode === "hold" }) ?? {
+    missing: true,
+  };
   if (missing || !data?.bands?.length) return { result: null, identity: null, maxHold: null };
   return {
     result: {
@@ -302,7 +301,7 @@ export function buildDeviceSpectrum({
   } else if (decay) {
     addFill("fill", tilt(decay.a?.values));
     addFill("fillB", tilt(decay.b?.values));
-  } else if (mode !== "off" && resolveSnapshot) {
+  } else if (mode === "hold" && resolveSnapshot) {
     addFill("fill", tilt(maxHold?.dbList));
     addFill("fillB", tilt(maxHold?.dbListB));
   } else if (held) {

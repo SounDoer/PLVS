@@ -1,3 +1,4 @@
+import { displayPeakControls } from "../../lib/displayPeakControls.js";
 import { normalizePanelControls } from "../../lib/panelControls.js";
 import { STEREO_MAP_MODES } from "../../math/stereoMapMath.js";
 import {
@@ -211,13 +212,20 @@ export const PANEL_HELP_BY_MODULE_ID = {
 /**
  * @param {string} moduleId
  * @param {any} controls
- * @param {{ isSnapshot?: boolean, hideAxesAndLabels?: boolean }} [context]
+ * @param {{ isSnapshot?: boolean, isFile?: boolean, hideAxesAndLabels?: boolean }} [context]
  * @returns {PanelHelpGroup[] | null}
  */
 export function resolvePanelHelpItems(moduleId, controls, context = {}) {
   const resolve = PANEL_HELP_BY_MODULE_ID[moduleId];
   if (!resolve) return null;
-  const sections = resolve(normalizePanelControls(controls), context).filter(
+  const sections = resolve(
+    displayPeakControls(
+      normalizePanelControls(controls),
+      context.isFile ? "file" : "live",
+      context.isSnapshot
+    ),
+    context
+  ).filter(
     (section) => section.items.length && !(section.title === "Axes" && context.hideAxesAndLabels)
   );
   return sections.length ? sections : null;

@@ -1,14 +1,7 @@
 import { VectorscopeHistorySlab } from "../lib/VectorscopeHistorySlab.js";
 import { VISUAL_HISTORY_CHUNK_ROWS } from "../lib/historyChunkConfig.js";
 import { expect, it } from "vitest";
-import {
-  liveStereoPeaks,
-  livePolarDecay,
-  polarDecay,
-  polarDecayAt,
-  stereoDecayAt,
-  stereoPeaks,
-} from "./maxHold.js";
+import { liveStereoPeaks, livePolarDecay, polarDecay, stereoPeaks } from "./maxHold.js";
 
 const row = (value) => ({ points: [{ value, opacity: 1, state: "finite" }], values: [value] });
 
@@ -32,7 +25,6 @@ it("recovers a skipped polar transient without extending the timer by the fan wi
   const first = livePolarDecay(null, history, [rows[0]], envelope, 0);
   history.version = history.length = 3;
   const live = livePolarDecay(first, history, [rows[2]], envelope, 2190);
-  expect(live.values).toEqual(polarDecayAt(rows, 2));
   expect(Math.max(...live.values)).toBeCloseTo(Math.SQRT2 * 10 ** (-14.55169024 / 20));
 });
 
@@ -68,30 +60,6 @@ it("starts a new panel interval when switching from Decay to Hold or rewinding",
     maximum: [0],
   });
   expect(stereoPeaks(state, "position", "off", row(0), 1)).toBeNull();
-});
-
-it.each([
-  ["correlation", -1, 1, -0.51494365855],
-  ["msRatioDb", 10, -16, -4.55169024346],
-  ["monoLossDb", -24, 0, -9.44830975654],
-])("reconstructs %s Decay only through the selected row", (mode, start, end, held) => {
-  const data = [start, end, start].map((value, i) => ({
-    timestampMs: 2150 * i,
-    derivedForMode: () => row(value),
-  }));
-  const range = { lowerBound: -48, upperBound: 24 };
-  const side = (values) =>
-    mode === "monoLossDb" ? values : mode === "correlation" ? values.minimum : values.maximum;
-  expect(side(stereoDecayAt(data, 1, mode, range))[0]).toBeCloseTo(held, 10);
-  expect(side(stereoDecayAt(data, 0, mode, range))).toEqual([start]);
-});
-it("does not pick up a later polar peak or mutate an earlier reconstruction", () => {
-  const data = [
-    { timestampMs: 0, pairs: [0, 0] },
-    { timestampMs: 40, pairs: [1, 1] },
-  ];
-  expect(Math.max(...polarDecayAt(data, 1))).toBeGreaterThan(0);
-  expect(Math.max(...polarDecayAt(data, 0))).toBe(0);
 });
 
 it("replays skipped measurements independently for panels sharing a full history", () => {
@@ -146,19 +114,6 @@ it.each(["decay", "hold"])(
   }
 );
 
-it("does not revive a suppressed Polar transient when scrubbing past the old replay cutoff", () => {
-  const rows = Array.from({ length: 411 }, (_, i) => ({
-    timestampMs: i * 10,
-    pairs: [i === 0 ? 1 : i === 300 ? 10 ** (-32 / 20) : 0, 0],
-  }));
-  const snap = polarDecayAt(rows, 400);
-  const after = polarDecayAt(rows, 410);
-  expect(Math.max(...after)).toBeLessThan(10 ** (-48 / 20));
-  expect(Math.max(...after)).toBeLessThan(Math.max(...snap));
-  expect(polarDecayAt(rows, 400)).toEqual(snap);
-  expect(Math.max(...after)).toBeCloseTo(Math.max(...polarDecayAt([rows[0], rows[410]], 1)), 10);
-});
-
 it("seeds only a frozen Live Polar preview from history beyond the fan window", () => {
   const rows = [
     { timestampMs: 0, pairs: [1, 1] },
@@ -168,7 +123,7 @@ it("seeds only a frozen Live Polar preview from history beyond the fan window", 
   const read = (history) =>
     livePolarDecay(null, history, [rows[1]], new Float64Array(64), 400).values;
   expect(Math.max(...read(view))).toBe(0);
-  expect(read({ ...view, frozenPreview: true })).toEqual(polarDecayAt(rows, 1));
+  expect(Math.max(...read({ ...view, frozenPreview: true }))).toBeCloseTo(Math.SQRT2);
 });
 
 it("bounds Live catch-up after a long Snapshot and still records a recent transient", () => {
@@ -215,7 +170,6 @@ it("keeps the initial Mono Loss timer when a later transient was suppressed", ()
     );
   const first = read(null);
   history.length = history.version = rows.length;
-  expect(stereoDecayAt(rows, 118, "monoLossDb", {})[0]).toBe(0);
   expect(read(first).state.values[0]).toBe(0);
 });
 
@@ -237,5 +191,4 @@ it("keeps Polar dwell decisions before the last chunk during a long pause", () =
     if (i === 0 || i === 1041) delayed = read(delayed);
   }
   expect(delayed.values).toEqual(live.values);
-  expect(delayed.values).toEqual(polarDecayAt(history.freeze(), history.length - 1));
 });

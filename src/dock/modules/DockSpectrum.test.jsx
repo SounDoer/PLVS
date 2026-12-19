@@ -69,7 +69,7 @@ describe("DockSpectrum", () => {
     const captureCurrentSnapshot = vi.fn();
     const setSelectedOffset = vi.fn();
     const resolveSpectrumSnapshotForKey = vi.fn(() => ({ missing: true }));
-    const controls = flatControls({});
+    const controls = flatControls({ spectrumMaxHold: "decay" });
     const tree = (selectedOffset) => (
       <FrameDataProvider value={{ displayAudio: {} }}>
         <HistoryDataProvider
@@ -90,10 +90,9 @@ describe("DockSpectrum", () => {
     fireEvent.click(getByTestId("spectrum-chart"));
     expect(captureCurrentSnapshot).toHaveBeenCalledOnce();
     rerender(tree(0));
-    expect(resolveSpectrumSnapshotForKey).toHaveBeenCalledWith(
-      dockSpectrumKey(controls),
-      expect.anything()
-    );
+    expect(resolveSpectrumSnapshotForKey).toHaveBeenCalledWith(dockSpectrumKey(controls), {
+      withMaxHold: false,
+    });
     expect(container.querySelector("[data-spectrum-live]")).toBeNull();
     fireEvent.doubleClick(container.firstElementChild.firstElementChild);
     expect(setSelectedOffset).toHaveBeenCalledWith(-1);
@@ -191,6 +190,47 @@ describe("DockSpectrum", () => {
   function fillEdge(container) {
     return container.querySelector("svg path[data-spectrum-max-fill='primary']")?.getAttribute("d");
   }
+
+  it("keeps local Live Decay across Snapshot and hides it throughout File", () => {
+    const controls = holdControls("decay");
+    const key = dockSpectrumKey(controls);
+    const tree = (time, db, sourceMode = "live", selectedOffset = -1) => (
+      <BaseFrameDataProvider
+        value={{
+          displayAudio: {
+            frameElapsedMs: time,
+            spectrumResultsByKey: { [key]: { bandCentersHz: BANDS, smoothDb: [db, db] } },
+          },
+        }}
+      >
+        <HistoryDataProvider
+          value={{
+            sourceMode,
+            selectedOffset,
+            resolveSpectrumSnapshotForKey: () => ({
+              missing: false,
+              data: { bands: BANDS.map((fCenter) => ({ fCenter })), dbList: [db, db] },
+            }),
+          }}
+        >
+          <DockSpectrum controls={controls} />
+        </HistoryDataProvider>
+      </BaseFrameDataProvider>
+    );
+    const { container, rerender } = render(tree(0, -20));
+    const first = fillEdge(container);
+    expect(first).toBeTruthy();
+    rerender(tree(100, -60, "live", 0));
+    const current = fillEdge(container);
+    expect(current).toBeTruthy();
+    expect(current).not.toBe(first);
+    rerender(tree(200, -60));
+    expect(fillEdge(container)).toBe(first);
+    rerender(tree(300, -60, "file"));
+    expect(fillEdge(container)).toBe(current);
+    rerender(tree(400, -60, "file", 0));
+    expect(fillEdge(container)).toBe(current);
+  });
 
   it("fills to the cumulative hold in Hold mode", () => {
     const controls = holdControls("hold");

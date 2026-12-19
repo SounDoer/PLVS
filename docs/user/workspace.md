@@ -363,7 +363,7 @@ Waveform reports the number of omitted channels. Text size stays unchanged, and 
 do not introduce their own scrollbar or intercept chart gestures.
 Loudness hover readings use the matching Momentary and Short-term trace colors, including their
 snapshot colors when inspecting a snapshot.
-Spectrum and Stereo Map show Decay or Max Hold on one hover line. Each reading and its
+Spectrum and Stereo Map show Live Decay or Max Hold on one hover line. Each reading and its
 unit use the matching curve colour. In a paired Spectrum reading, the shared dB unit uses
 the same Annotation colour as the frequency, prefixes, separators and missing values.
 Both panels use crosshairs without an extra hover dot.

@@ -265,7 +265,11 @@ plvs-cli panel unpin --panel-id <id> --expected-revision <n> --json
 ```
 
 Spectrum, Stereo Map, Polar Level and Level Meter use the same `maxHold` panel setting.
-Use `off`, `decay` or `hold`. Replace Spectrum's `maxMode` with `maxHold`, map the old
+Use `off`, `decay` or `hold`. For Spectrum, Stereo Map and Polar Level, inspection keeps
+the configured `decay` value in Snapshot and File. The chart behaves as `off` and
+`measurement reset-hold` is unavailable for that setting until you return to Live.
+
+Replace Spectrum's `maxMode` with `maxHold`, map the old
 `maxHold` boolean to `off` or `hold`, and rename Level Meter's `peakHold` to `maxHold`. Replace `3s` and `infinite` with
 `decay` and `hold` respectively. Use `samplePeakMax` for the Level Meter readout in `readoutByMode.peak`
 and `peakMarkers` for Spectrum’s former `peakLabels` toggle. The CLI rejects the old fields and values.

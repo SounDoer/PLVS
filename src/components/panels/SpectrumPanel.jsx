@@ -1,3 +1,4 @@
+import { displayPeakControls } from "../../lib/displayPeakControls.js";
 import { usePanelSnapshotHistory } from "../../hooks/usePanelSnapshotHistory.js";
 import { PanelNotice } from "./PanelNotice.jsx";
 import { useSnapshotFrame } from "./useSnapshotFrame.js";
@@ -160,7 +161,11 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
   // What this panel analyses: the requested channels, or the fallback while the source lacks them.
   const effectivePanelControls = useEffectiveChannelControls("spectrum", panelControls);
   const [holdSmoothingActive, setHoldSmoothingActive] = useState(false);
-  const spectrumMaxHold = normalizedPanelControls.spectrumMaxHold;
+  const spectrumMaxHold = displayPeakControls(
+    normalizedPanelControls,
+    sourceMode,
+    selectedOffset >= 0
+  ).spectrumMaxHold;
   const maxHoldEnabled = spectrumMaxHold === "hold";
   const spectrumPeakMarkers = normalizedPanelControls.spectrumPeakMarkers;
   // Two overlaid curves name their channel in the hover readout; colour alone is not a label.
@@ -271,10 +276,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
   const { frame: snapResolved, holding } = useSnapshotFrame(
     `${spectrumKey}:${spectrumMaxHold}`,
     isSnapshot
-      ? resolveSpectrumSnapshotForKey?.(
-          spectrumKey,
-          spectrumMaxHold === "decay" ? { decay: true } : { withMaxHold: maxHoldEnabled }
-        )
+      ? resolveSpectrumSnapshotForKey?.(spectrumKey, { withMaxHold: maxHoldEnabled })
       : null
   );
   const snapshotMissing = snapResolved?.missing === true;
@@ -321,6 +323,8 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
       : null;
   const version = history?.version;
   const livePanelSpectrumPeaks = useMemo(() => {
+    // Standalone Dock followers keep tracking Live during Snapshot.
+    if (isSnapshot) return null;
     if (managed || spectrumMaxHold !== "decay") {
       decayRef.current = null;
       return null;
@@ -339,6 +343,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     managed,
+    isSnapshot,
     liveSpectrumResult,
     spectrumKey,
     spectrumMaxHold,

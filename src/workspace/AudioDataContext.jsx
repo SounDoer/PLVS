@@ -143,6 +143,10 @@ import { createContext, use, useContext, useState, useSyncExternalStore } from "
  */
 
 const FrameDataContext = createContext(/** @type {FrameData | null} */ (null));
+const FileModeContext = createContext(false);
+export function useFileMode() {
+  return useContext(FileModeContext);
+}
 const SnapshotModeContext = createContext(false);
 const HistoryDataContext = createContext(/** @type {PanelHistoryData | null} */ (null));
 export const TimelineHistoryContext = createContext(/** @type {PanelHistoryData | null} */ (null));
@@ -185,11 +189,13 @@ export function useFrameData() {
 /** @param {{ value: Partial<PanelHistoryData>, children?: import("react").ReactNode }} props */
 export function HistoryDataProvider({ value, children }) {
   return (
-    <SnapshotModeContext.Provider value={value?.selectedOffset >= 0}>
-      <HistoryDataContext.Provider value={/** @type {PanelHistoryData} */ (value)}>
-        {children}
-      </HistoryDataContext.Provider>
-    </SnapshotModeContext.Provider>
+    <FileModeContext.Provider value={value?.sourceMode === "file"}>
+      <SnapshotModeContext.Provider value={value?.selectedOffset >= 0}>
+        <HistoryDataContext.Provider value={/** @type {PanelHistoryData} */ (value)}>
+          {children}
+        </HistoryDataContext.Provider>
+      </SnapshotModeContext.Provider>
+    </FileModeContext.Provider>
   );
 }
 

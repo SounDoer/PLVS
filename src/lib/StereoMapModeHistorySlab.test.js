@@ -1,4 +1,4 @@
-import { stereoDecayAt, liveStereoPeaks } from "../math/maxHold.js";
+import { liveStereoPeaks } from "../math/maxHold.js";
 import { describe, expect, it } from "vitest";
 import { StereoMapModeHistorySlab } from "./StereoMapModeHistorySlab.js";
 
@@ -121,7 +121,7 @@ describe("StereoMapModeHistorySlab", () => {
   });
 });
 
-it("keeps directional timers across a frozen chunk boundary while the live window advances", () => {
+it("keeps directional timers across a chunk boundary while the live window advances", () => {
   const mode = "correlation",
     range = { lowerBound: -1, upperBound: 1 };
   const history = new StereoMapModeHistorySlab(3, [mode]);
@@ -141,16 +141,8 @@ it("keeps directional timers across a frozen chunk boundary while the live windo
   push(0);
   const first = read(null);
   for (let i = 1; i <= 1025; i++) push(i);
-  const frozen = history.freeze();
   expect(read(first).state.values.minimum[0]).toBeCloseTo(-1, 3);
   expect(read(null).state.values.minimum[0]).toBeCloseTo(0, 3);
-  push(1026);
-  expect(stereoDecayAt(history, 2, mode, range).minimum[0]).toBeCloseTo(-1, 3);
-  for (const index of [2, 0, 1]) {
-    const replay = stereoDecayAt(frozen, index, mode, range);
-    expect(replay.minimum[0]).toBeCloseTo(-1, 3);
-    expect(replay.maximum[1]).toBeCloseTo(1, 3);
-  }
 });
 
 it.each([true, false])(
@@ -185,9 +177,7 @@ it.each([true, false])(
       live = read(live);
       if (i === (paused ? 1 : 0) || i === end) delayed = read(delayed);
     }
-    const expected = paused
-      ? 270 / 2047
-      : stereoDecayAt(history.freeze(), end, mode, range).maximum[0];
+    const expected = paused ? 270 / 2047 : 1024 / 2047;
     expect(live.state.values.maximum[0]).toBeCloseTo(expected, 4);
     expect(delayed.state.values.maximum[0]).toBeCloseTo(expected, 4);
   }

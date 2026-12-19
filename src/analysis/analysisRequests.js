@@ -1,3 +1,4 @@
+import { displayPeakControls } from "../lib/displayPeakControls.js";
 import {
   normalizePanelControlValue,
   normalizePanelControls,
@@ -208,12 +209,15 @@ export function deriveAnalysisRequests(
 
 export function reconcileFilePanels(intake, state, requests) {
   if (!intake) return;
-  const { peaks } = livePanelSubscriptions(state, requests);
+  // Polar Level still needs the current fan when the peak overlay is off.
+  const { peaks } = livePanelSubscriptions(state, requests, "file");
   intake.livePanelPeaks?.reconcile(peaks);
-  intake.liveSpectrumHolds?.reconcile(spectrumHoldSubscriptions(state, requests.spectrumRequests));
+  intake.liveSpectrumHolds?.reconcile(
+    spectrumHoldSubscriptions(state, requests.spectrumRequests, "file")
+  );
 }
 
-export function livePanelSubscriptions(state, requests) {
+export function livePanelSubscriptions(state, requests, sourceMode = "live") {
   const peaks = [];
   const levels = [];
   for (const panelId of collectPanelIdsFromTree(state.tree, state.panelsById)) {
@@ -230,7 +234,7 @@ export function livePanelSubscriptions(state, requests) {
     for (const panelId of panelIds) {
       const moduleId = resolvePanelModuleId(state, panelId);
       if (!moduleId) continue;
-      const c = getPanelControls(state, panelId);
+      const c = displayPeakControls(getPanelControls(state, panelId), sourceMode, false);
       if (moduleId === "spectrum" && c.spectrumPeakMarkers) {
         const range = resolveAxisViewport(state, panelId, "frequency");
         if (!range || !("min" in range) || !("max" in range)) continue;
@@ -262,12 +266,16 @@ export function livePanelSubscriptions(state, requests) {
 
 // Reuse the effective request keys, including channel fallback. Spectrograms
 // and Dock requests can share the computation without owning a Workbench hold.
-export function spectrumHoldSubscriptions(state, spectrumRequests) {
+export function spectrumHoldSubscriptions(state, spectrumRequests, sourceMode = "live") {
   const subscriptions = [];
   for (const { key, panelIds } of spectrumRequests) {
     for (const panelId of panelIds) {
       if (resolvePanelModuleId(state, panelId) !== "spectrum") continue;
-      const mode = getPanelControls(state, panelId).spectrumMaxHold;
+      const mode = displayPeakControls(
+        getPanelControls(state, panelId),
+        sourceMode,
+        false
+      ).spectrumMaxHold;
       if (mode !== "off") subscriptions.push({ panelId, key, mode });
     }
   }

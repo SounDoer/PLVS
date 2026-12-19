@@ -155,11 +155,8 @@ export function useSpectrumPages(
       return {
         missing: false,
         data: { bands, ...decode(sample.values, sample.bands) },
-        maxHold: options?.decay
-          ? sample.decay?.()
-          : options?.withMaxHold && sample.peak.length
-            ? decode(sample.peak, sample.bands)
-            : null,
+        maxHold:
+          options?.withMaxHold && sample.peak.length ? decode(sample.peak, sample.bands) : null,
       };
     },
     [source, resolve, time, samples, failed]

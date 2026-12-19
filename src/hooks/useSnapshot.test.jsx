@@ -1208,10 +1208,10 @@ it("scrubs the frozen waveform tail without snapping the cursor to the last loud
   expect(result.current.scalarTimestampMs).toBe(1000);
   expect(result.current.visualTimestampMs).toBe(1050);
   expect(result.current.resolveSpectrumSnapshotForKey("key").data.dbList[0]).toBe(-6);
-  for (const option of [{ withMaxHold: true }, { decay: true }]) {
-    const { maxHold } = result.current.resolveSpectrumSnapshotForKey("key", option);
-    expect(maxHold.dbList[0]).toBe(-30);
-  }
+  expect(result.current.resolveSpectrumSnapshotForKey("key").maxHold).toBeNull();
+  expect(
+    result.current.resolveSpectrumSnapshotForKey("key", { withMaxHold: true }).maxHold.dbList[0]
+  ).toBe(-30);
   rerender({ ...props, selectedOffset: -1 });
   expect(result.current.targetTimestampMs).toBeNull();
   expect(result.current.waveformBlocks.latestMs).toBe(1100);

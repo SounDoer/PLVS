@@ -30,7 +30,7 @@ export function createSpectrumHold(mode = "hold") {
         if (!Number.isFinite(timestampMs)) return;
         decay ??= { time: timestampMs };
         if (timestampMs < decay.time) return;
-        stepSpectrumDecay(decay, data.smoothDb, data.smoothDbB, timestampMs, false, true);
+        stepSpectrumDecay(decay, data.smoothDb, data.smoothDbB, timestampMs, true);
         hold.primary = decay.a?.values;
         hold.secondary = decay.b?.values;
         return;

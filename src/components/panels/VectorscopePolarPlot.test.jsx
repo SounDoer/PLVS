@@ -469,6 +469,25 @@ describe("VectorscopePolarPlot", () => {
     vi.unstubAllGlobals();
   });
 
+  it("preserves local Live Decay while Snapshot shows only the selected fan", () => {
+    const ctx = contextStub();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
+    const live = (value, timestampMs) => (
+      <VectorscopePolarPlot
+        mode="polarLevel"
+        rows={[{ pairs: [value, value], ageMs: 0, timestampMs }]}
+        maxHoldEnabled
+        maxHoldDecay
+      />
+    );
+    const { rerender } = render(live(1, 100));
+    const loud = ctx.filledPaths.at(-1);
+    rerender(<VectorscopePolarPlot mode="polarLevel" snapshotPairs={[0.1, 0.1]} rows={[]} />);
+    expect(ctx.filledPaths.at(-1)).not.toEqual(loud);
+    rerender(live(0.1, 1000));
+    expect(ctx.filledPaths.at(-1)).toEqual(loud);
+  });
+
   it("resets the live Max Hold when maxHoldResetKey changes", () => {
     const ctx = contextStub();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));

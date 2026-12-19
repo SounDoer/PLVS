@@ -53,7 +53,6 @@ pub struct BinRef {
 pub enum WireSection<'a> {
   U8(&'a [u8]),
   F32(&'a [f32]),
-  F64(&'a [f64]),
   I16(&'a [i16]),
 }
 
@@ -62,7 +61,6 @@ impl WireSection<'_> {
     match self {
       Self::U8(_) => "u8",
       Self::F32(_) => "f32",
-      Self::F64(_) => "f64",
       Self::I16(_) => "i16",
     }
   }
@@ -71,7 +69,6 @@ impl WireSection<'_> {
     match self {
       Self::U8(_) => 1,
       Self::F32(_) => 4,
-      Self::F64(_) => 8,
       Self::I16(_) => 2,
     }
   }
@@ -80,7 +77,6 @@ impl WireSection<'_> {
     match self {
       Self::U8(values) => values.len(),
       Self::F32(values) => values.len(),
-      Self::F64(values) => values.len(),
       Self::I16(values) => values.len(),
     }
   }
@@ -98,13 +94,6 @@ impl WireSection<'_> {
             .zip(b.iter())
             .all(|(x, y)| x.to_bits() == y.to_bits())
       }
-      (WireSection::F64(a), WireSection::F64(b)) => {
-        a.len() == b.len()
-          && a
-            .iter()
-            .zip(b.iter())
-            .all(|(x, y)| x.to_bits() == y.to_bits())
-      }
       _ => false,
     }
   }
@@ -113,9 +102,6 @@ impl WireSection<'_> {
     match self {
       Self::U8(values) => out.extend_from_slice(values),
       Self::F32(values) => values
-        .iter()
-        .for_each(|v| out.extend_from_slice(&v.to_le_bytes())),
-      Self::F64(values) => values
         .iter()
         .for_each(|v| out.extend_from_slice(&v.to_le_bytes())),
       Self::I16(values) => values
@@ -248,22 +234,22 @@ mod tests {
 
   #[test]
   fn every_section_starts_where_its_element_size_divides() {
-    // An odd-length i16 row leaves the cursor two-byte aligned; the f64 row after it must still
-    // land on an eight-byte boundary or the frontend cannot take a view over it.
+    // An odd-length i16 row leaves the cursor two-byte aligned; the f32 row after it must still
+    // land on a four-byte boundary or the frontend cannot take a view over it.
     let odd = [1i16, 2, 3];
-    let wide = [1.5f64, 2.5];
+    let wide = [1.5f32, 2.5];
     let mut wire = FrameWire::new();
     wire.push(WireSection::I16(&odd));
-    wire.push(WireSection::F64(&wide));
+    wire.push(WireSection::F32(&wide));
 
     let message = wire.encode(&envelope_with(&[]));
     let mut offset = align_up(4 + envelope_with(&[]).len(), SECTION_AREA_ALIGNMENT);
     assert_eq!(offset % 2, 0);
     offset += odd.len() * 2;
-    let wide_offset = align_up(offset, 8);
+    let wide_offset = align_up(offset, 4);
 
-    assert_eq!(wide_offset % 8, 0);
-    assert_eq!(message.len(), wide_offset + wide.len() * 8);
+    assert_eq!(wide_offset % 4, 0);
+    assert_eq!(message.len(), wide_offset + wide.len() * 4);
   }
 
   #[test]

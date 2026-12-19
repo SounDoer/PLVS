@@ -244,11 +244,18 @@ A segment entirely below the display floor has no reading.
 
 View the spectrum **Combined**,
 as **L / R**, or as **M / S**; set **Max Hold** to **Off**, **Decay** or **Hold**; adjust tilt, octave
-smoothing, and speed. Hover to read frequency, current level and musical note. When a historical
-fill is available, **Decay** follows its moving edge and **Max Hold** reports the held level.
-Paired channels share one line, with each value in its curve colour. Snapshot and File
-reconstruct Decay and Hold up to the selected time. Scrubbing preserves the original
-Decay timer, even when an earlier peak has already fallen out of view. Decay keeps each band's peak for
+smoothing, and speed. Hover to read frequency, current level and musical note. Hovering over a peak
+fill also shows the moving **Decay** level or the **Max Hold** reading. Paired channels
+share one line, with each value in its curve colour.
+
+**Decay** works only in Live. In a Live Snapshot and throughout File, including analysis,
+Result and File Snapshot, the fill follows the current curve as it does with **Off**.
+There is no Decay edge to inspect or clear. Your setting stays selected. Live peaks
+continue updating while you inspect a Snapshot. **Hold** still shows peaks through
+the selected time. This also applies to Stereo Map and Vectorscope Polar Level in the
+Workspace, Dock and Hardware Display.
+
+In Live, Decay keeps each band's peak for
 one second, then accelerates smoothly toward 18 dB/s until it meets the current curve.
 
 **Peak Markers** shows the frequencies of prominent peaks on the current curve. You can
@@ -301,7 +308,8 @@ Phase and correlation between a pair of channels, defaulting to Front L/R. Displ
 
 The outline shows current levels. The 16% fill extends from the centre to the current outline
 when Max Hold is off, or to the recent or held levels when enabled. Click the outer edge of the
-fill to clear this panel. Snapshot shows the history up to the selected time and cannot clear it.
+fill to clear this panel. Snapshot and File use the current outline for **Decay**.
+In Snapshot, **Hold** shows peaks through the selected time and cannot be cleared.
 
 The plot and correlation rail form one centered instrument in both the workspace and Dock.
 Lissajous fits a square; Polar fits a semicircle with a 2:1 plot area and labels below it. The
@@ -342,7 +350,7 @@ fresh interval when selected.
 The fill starts at zero in each band. Hover to see the current value and, when enabled,
 **Decay** for the moving edge or **Max Hold** for the held extremes. Each value follows its
 own colour on the chart. A dash means that direction has no recorded value.
-Snapshot restores each band’s Decay timer at the selected time.
+In Snapshot and File, **Decay** fills to the current value and adds no hover reading.
 
 - **Position** tracks left and right separately. Moving between R 40% and R 80% fills from
   centre to R 80%. Reaching L 40% later adds a fill on the left.

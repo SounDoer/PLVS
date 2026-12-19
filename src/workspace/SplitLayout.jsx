@@ -11,7 +11,12 @@ import {
 import { useWorkspaceStore } from "./WorkspaceContext.jsx";
 import { SpectrumStateProvider } from "../components/panels/SpectrumState.jsx";
 import { LeafView } from "./LeafView.jsx";
-import { PanelInstanceProvider, usePanelChromeData, useSnapshotMode } from "./AudioDataContext.jsx";
+import {
+  PanelInstanceProvider,
+  usePanelChromeData,
+  useFileMode,
+  useSnapshotMode,
+} from "./AudioDataContext.jsx";
 import { PanelHistoryScope } from "./PanelHistoryScope.jsx";
 import { usePanelAxisViewports } from "./axisViewportHooks.js";
 import { HelpPopover } from "../components/HelpPopover.jsx";
@@ -379,9 +384,11 @@ function FullscreenOverlay() {
   }, [fullscreenId, resetPanelControlsForPanel]);
   const axisViewportData = usePanelAxisViewports(fullscreenId);
   const isSnapshot = useSnapshotMode();
+  const isFile = useFileMode();
   const helpItems = fullscreenModuleId
     ? resolvePanelHelpItems(fullscreenModuleId, panelControls, {
         isSnapshot,
+        isFile,
         hideAxesAndLabels: chromeData?.hideAxesAndLabels,
       })
     : null;
