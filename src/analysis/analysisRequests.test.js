@@ -693,7 +693,7 @@ describe("analysisRequests", () => {
       );
     });
 
-    it("retains only the Stereo Map modes currently displayed for each measurement key", () => {
+    it("shares the same retained measurement across Stereo Map modes", () => {
       const workspace = state({
         panelsById: {
           position: { moduleId: "stereo-map" },
@@ -707,7 +707,7 @@ describe("analysisRequests", () => {
       const retained = deriveRetainedAnalysisKeys(workspace);
       const key = stereoMapRequestKeyFromControls(DEFAULT_PANEL_CONTROLS);
 
-      expect(retained.stereoMapModesByKey.get(key)).toEqual(new Set(["position", "correlation"]));
+      expect(retained.stereoMap).toEqual(new Set([key]));
     });
 
     it("ignores panels that are not in the tree", () => {

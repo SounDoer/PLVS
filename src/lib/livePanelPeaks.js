@@ -26,24 +26,32 @@ import {
 } from "../math/spectrumPeakMarkers.js";
 import { applySpectrumTilt, spectrumTiltOffsets } from "../math/spectrumMath.js";
 
-function ingestPlayback(entry, frame, nowMs) {
-  if (!Number.isFinite(nowMs)) return;
-  const { mode } = entry.config;
-  if (mode === "peak" || mode === "rms") {
+// One capture clock and one maximum per mode, shared by every Live surface.
+function createPlaybackTrackers() {
+  return {
+    peak: createChannelPlaybackMaxTracker("peak"),
+    rms: createChannelPlaybackMaxTracker("rms"),
+    momentary: createPlaybackMaxTracker("momentary"),
+    shortTerm: createPlaybackMaxTracker("shortTerm"),
+  };
+}
+
+function ingestPlayback(playback, frame, nowMs) {
+  if (!Number.isFinite(nowMs) || !frame.peakDb?.length) return;
+  const audible = hasPlaybackSignal(frame.peakDb);
+  for (const mode of ["peak", "rms"]) {
     const values = mode === "peak" ? frame.peakDb : frame.rmsDb;
-    if (!values?.length) return;
-    if (entry.channels !== values.length) {
-      entry.channels = values.length;
-      entry.tracker = createChannelPlaybackMaxTracker(mode);
-    }
-    updateChannelPlaybackMax(entry.tracker, { enabled: true, mode, values, nowMs });
-  } else {
-    entry.tracker ??= createPlaybackMaxTracker(mode);
-    updatePlaybackMax(entry.tracker, {
+    if (!values?.length) continue;
+    const count = playback[mode].playbackMax.length;
+    if (count && count !== values.length) playback[mode] = createChannelPlaybackMaxTracker(mode);
+    updateChannelPlaybackMax(playback[mode], { enabled: true, mode, values, nowMs });
+  }
+  for (const mode of ["momentary", "shortTerm"]) {
+    updatePlaybackMax(playback[mode], {
       enabled: true,
       mode,
       nowMs,
-      audible: hasPlaybackSignal(frame.peakDb),
+      audible,
       value: mode === "momentary" ? frame.lufsMomentary : frame.lufsShortTerm,
     });
   }
@@ -70,6 +78,7 @@ function createEntry(config) {
 // boundary, including while no React view exists for that tab.
 export function createLivePanelPeaks() {
   let panels = new Map();
+  let playback = createPlaybackTrackers();
   // Advance once per changed input, independent of tab visibility and USB pacing.
   const correlations = new Map();
   function ingestCorrelations(frame) {
@@ -117,15 +126,12 @@ export function createLivePanelPeaks() {
   }
 
   function ingest(frame, time) {
+    ingestPlayback(playback, frame, time);
     ingestCorrelations(frame);
     let derived;
     for (const entry of panels.values()) {
       const { kind, key, mode, choice, tilt, min, max } = entry.config;
       if (kind === "polar") continue;
-      if (kind === "playback") {
-        ingestPlayback(entry, frame, time);
-        continue;
-      }
       const row =
         kind === "markers" ? frame.spectrumResultsByKey?.[key] : frame.stereoMapResultsByKey?.[key];
       const grid = row?.bandCentersHz;
@@ -208,6 +214,7 @@ export function createLivePanelPeaks() {
     reconcile,
     ingest,
     ingestPolar,
+    playbackMax: (mode) => playback[mode]?.playbackMax,
     correlation(key) {
       return correlations.get(key)?.display;
     },
@@ -217,6 +224,7 @@ export function createLivePanelPeaks() {
       if (entry) entry.peaks = entry.held = null;
     },
     reset() {
+      playback = createPlaybackTrackers();
       correlations.clear();
       for (const [id, entry] of panels) panels.set(id, createEntry(entry.config));
     },

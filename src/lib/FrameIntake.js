@@ -660,12 +660,11 @@ export class FrameIntake {
         if (!entry.bandCentersHz?.length || !entry.pl?.length) continue;
         let slab = this._visualStereoMapHistByKey.get(key);
         if (!slab || slab.capacity !== visualMaxSamples) {
-          const modes = this._retainedVisualKeys?.stereoMapModesByKey?.get(key);
-          slab = new StereoMapModeHistorySlab(visualMaxSamples, modes, this._archiveVisual);
+          // All modes share the same measurement. Older Live chunks keep only
+          // checkpoints and reconstruct their packed rows from native history.
+          slab = new StereoMapModeHistorySlab(visualMaxSamples, undefined, this._archiveVisual);
           this._visualStereoMapHistByKey.set(key, slab);
         }
-        const retainedModes = this._retainedVisualKeys?.stereoMapModesByKey?.get(key);
-        if (retainedModes) slab.setRetainedModes(retainedModes);
         slab.append({
           timestampMs,
           sampleRateHz,
@@ -687,10 +686,6 @@ export class FrameIntake {
     this._retainedVisualKeys = keysByFamily ?? null;
     this._visualRetentionWindowMs = Number.isFinite(windowMs) ? windowMs : null;
     if (this._archiveVisual) this._sweepVisualHistories(this._visualTimestamp.lastMs);
-    for (const [key, slab] of this._visualStereoMapHistByKey) {
-      const modes = keysByFamily?.stereoMapModesByKey?.get(key);
-      if (modes) slab.setRetainedModes(modes);
-    }
   }
 
   /**

@@ -708,7 +708,7 @@ export function DeviceLinkBridge() {
           peakLabelContext: now.channelTopology.peakLabelContext,
           trackers: levelMeterTrackersRef.current.get(panelId),
           snapshotPlaybackMax: now.snapshotPlaybackMax,
-          livePlayback: now.livePanelPeaks?.read(panelId, panelControls.levelMeterMode),
+          livePlayback: now.livePanelPeaks?.playbackMax,
         });
         return { id, panelId, panelControls, readings };
       });

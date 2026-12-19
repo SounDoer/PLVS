@@ -552,7 +552,7 @@ PCM frames → parallel DSP → pack `MeteringFrame` → Channel (~60 Hz) to the
 - **Historical reads** use the frame wire format for packed data. Spectrum uses a bounded page with Hold and Decay checkpoints. Spectrogram requests the displayed columns. Waveform uses extrema summaries and reads partial boundaries. Stereo Map and Vectorscope restore selected chunks. Numerical panels and Playback Max share short meter pages. A storage warning reports shortening or a pause when the writer cannot extend or recycle the file. With History Length Off the meter worker skips the writer queue. While Off or during rejection, the same intake code draws up to one minute of unrecorded Live data separately. Snapshot can never select this interval. The display buffer is dropped when recording resumes.
 - **Live emits one history row per loudness block**, with no wall-clock gate. Blocks are sample-clocked 100 ms of audio but close whenever PCM is drained; a slow build drains queued callbacks back to back, so the former 95 ms wall-clock gate dropped ~20% of rows in debug builds and compressed index-positioned panels against the timestamp-positioned spectrogram. `HIST_EMIT_MS = 95` remains only as the file-mode media-time checkpoint gate.
 - **File mode**: `FilePcmHistoryChunker` (`file_analysis/session.rs`) rectifies ffmpeg PCM of any size into one 100 ms block per call to the pipeline, so history row count depends only on media duration. It waits for a distinct rounded millisecond before emitting each boundary. A tied EOF tail joins the last chunk so one checkpoint includes all its peaks. A shorter first chunk still supplies a terminal meter row without a completed loudness block.
-- **Decay history** saves levels and timer deadlines at the start of each Spectrum, Stereo Map and Vectorscope chunk. Spectrum records both untilted curves. Stereo Map maintains separate states for the retained modes. An older peak can suppress a later transient even after falling below the visible floor. Snapshot resumes from a copy of that checkpoint to preserve that decision while limiting each seek to one chunk. A paused Live panel keeps a separate timer state because its local start or clear may differ from the session history. Before another row arrives, the slab advances only the unconsumed row for that panel. Weak references let abandoned panel states expire. Spectrum and Stereo Map use the history codec precision for Decay comparisons, leaving the measurement inputs unchanged. Level Meter replays missed measurements from its bounded Live frame ring after a pause.
+- **Decay history** saves levels and timer deadlines at the start of each Spectrum, Stereo Map and Vectorscope chunk. Spectrum records both untilted curves. Stereo Map checkpoints all four modes for each retained measurement key. An older peak can suppress a later transient even after falling below the visible floor. Snapshot resumes from a copy of that checkpoint to preserve that decision while limiting each seek to one chunk. A paused Live panel keeps a separate timer state because its local start or clear may differ from the session history. Before another row arrives, the slab advances only the unconsumed row for that panel. Weak references let abandoned panel states expire. Spectrum and Stereo Map use the history codec precision for Decay comparisons, leaving the measurement inputs unchanged. Level Meter replays missed measurements from its bounded Live frame ring after a pause.
 - **File visual history**: the 100 ms blocks produce up to 10 checkpoints per second. Each checkpoint captures its own visual data before delivery batches drain. Spectrogram positions the rows by media timestamp, and the scrubber selects the nearest shared checkpoint before looking up each view's request key. The same rule works when long files use fewer checkpoints.
 - **Live does not use the chunker**: the capture source runs on the realtime-safe callback thread, which cannot perform the chunker's buffer allocation; live and file share the **contract** above, not the code path.
 
@@ -588,8 +588,9 @@ state that continued to advance. File and standalone previews never feed this ru
 
 Level Meter envelopes receive channel peaks before React batches display updates.
 Release and Decay belong to the panel. Hold follows the engine's per-channel
-Sample Peak Max and its reset boundary. Playback Max follows capture time for
-each enabled Peak, RMS, Momentary or Short-term panel. A local trace clear does
+Sample Peak Max and its reset boundary. Playback Max tracks all four modes once per Live intake on capture time. Workspace,
+Dock and Device Link read the same maxima regardless of the selected readout. Only Peak and
+RMS scale with channel count. Snapshot and File still replay their own prefix. A local trace clear does
 not start a new playback. Split and fullscreen views share the same peak
 state. Animation and Device Link checkpoints read that state at the current time without
 moving the measurement timestamps. Hidden views do not schedule Peak animation.
@@ -646,6 +647,10 @@ train the Live tracker. File display holds stay local to the split layout. A cov
 Spectrum skips SVG path construction.
 
 Stereo Map folds eligible unprojected extremes by mode and effective request.
+The display mode never filters retained rows. Native Live keeps packed values for the two
+newest chunks, sharing visibility and timestamps across modes. Older chunks retain timestamps,
+Hold summaries and Decay checkpoints. Snapshot restores requested chunks from the same
+left power, right power and cross term, so changing mode needs no additional native read.
 Polar Level updates from each retained Vectorscope row. Its current fan uses the
 recent sample window, while only the newest row starts Decay timers. Both panels
 keep local clears separate from retained history. Neither needs a mounted canvas

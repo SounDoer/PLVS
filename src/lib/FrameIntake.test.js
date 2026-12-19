@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FrameIntake, buildSpectrumDataSnapshot, EVICTION_GRACE_MS } from "./FrameIntake.js";
 import { VISUAL_HISTORY_CHUNK_ROWS } from "./historyChunkConfig.js";
+import { deriveRetainedAnalysisKeys } from "../analysis/analysisRequests.js";
 import { LoudnessHistorySlab } from "./LoudnessHistorySlab.js";
 
 const HIST_MAX = 5;
@@ -1157,6 +1158,40 @@ describe("FrameIntake Stereo Map history", () => {
       ...overrides,
     };
   }
+
+  it("keeps the original Live row in every mode across a round trip and a frozen cut", () => {
+    const intake = new FrameIntake({ live: true, readColumns: async () => [] });
+    const select = (stereoMapMode) => {
+      const keys = deriveRetainedAnalysisKeys({
+        tree: { type: "leaf", tabs: ["map"], activeTab: "map" },
+        panelOrder: ["map"],
+        panelsById: { map: { id: "map", moduleId: "stereo-map" } },
+        panelControlsById: { map: { stereoMapMode } },
+      });
+      intake.setRetainedVisualKeys(keys, 600000);
+      return [...keys.stereoMap][0];
+    };
+    const key = select("position");
+    intake.pushVisualHistRow(
+      stereoMapRow({
+        timestampMs: 1000,
+        stereoMapByKey: { [key]: { bandCentersHz: [100], pl: [1], pr: [0.25], c: [0.25] } },
+      }),
+      10,
+      48000
+    );
+    const frozen = intake.snapshotVisualStereoMapByKey()[key];
+    for (const mode of ["correlation", "monoLossDb", "msRatioDb", "position"]) {
+      expect(select(mode)).toBe(key);
+      const range = { lowerBound: -100, upperBound: 100 };
+      const old = frozen.rowAt(0).derivedForMode(mode, range);
+      expect(old).toBeTruthy();
+      expect(intake.getVisualStereoMapHistByKey(key).rowAt(0).derivedForMode(mode, range)).toEqual(
+        old
+      );
+    }
+    frozen.release();
+  });
 
   it("pushVisualHistRow stores request-keyed Stereo Map history per key (live result map merges by key)", () => {
     const intake = new FrameIntake();

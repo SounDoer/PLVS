@@ -198,7 +198,7 @@ it("resumes with the intake maximum accumulated while inspecting Snapshot", () =
     peakLabelContext: {},
     trackers: createLevelMeterTrackers().get("m"),
     displayAudio: { peakDb: [-30], momentary: -32 },
-    livePlayback: { tracker: { playbackMax: -6 } },
+    livePlayback: () => -6,
   };
   expect(levelMeterReadings({ ...frame, snapshotPlaybackMax: () => -24 })).toEqual([-24]);
   expect(levelMeterReadings(frame)).toEqual([-6]);

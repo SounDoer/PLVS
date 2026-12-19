@@ -79,21 +79,6 @@ describe("StereoMapModeHistorySlab", () => {
     expect(derived).not.toHaveProperty("fullGridPeakDb");
   });
 
-  it("drops a deselected mode immediately and does not backfill a newly selected mode", () => {
-    const slab = new StereoMapModeHistorySlab(10, ["position"]);
-    append(slab, 1);
-    slab.setRetainedModes(["correlation"]);
-    append(slab, 2);
-
-    expect(slab.rowAt(0).derivedForMode("position", { lowerBound: -1, upperBound: 1 })).toBeNull();
-    expect(
-      slab.rowAt(0).derivedForMode("correlation", { lowerBound: -1, upperBound: 1 })
-    ).toBeNull();
-    expect(
-      slab.rowAt(1).derivedForMode("correlation", { lowerBound: -1, upperBound: 1 }).values[0]
-    ).toBeCloseTo(0.5, 3);
-  });
-
   it("releases a frozen view without changing the live slab or another snapshot", () => {
     const slab = new StereoMapModeHistorySlab(10, ["position"]);
     append(slab, 1);
@@ -136,7 +121,7 @@ describe("StereoMapModeHistorySlab", () => {
   });
 });
 
-it("keeps directional timers across a frozen chunk boundary without reviving a removed mode", () => {
+it("keeps directional timers across a frozen chunk boundary while the live window advances", () => {
   const mode = "correlation",
     range = { lowerBound: -1, upperBound: 1 };
   const history = new StereoMapModeHistorySlab(3, [mode]);
@@ -159,10 +144,8 @@ it("keeps directional timers across a frozen chunk boundary without reviving a r
   const frozen = history.freeze();
   expect(read(first).state.values.minimum[0]).toBeCloseTo(-1, 3);
   expect(read(null).state.values.minimum[0]).toBeCloseTo(0, 3);
-  history.setRetainedModes([]);
-  history.setRetainedModes([mode]);
   push(1026);
-  expect(stereoDecayAt(history, 2, mode, range).minimum[0]).toBeCloseTo(0, 3);
+  expect(stereoDecayAt(history, 2, mode, range).minimum[0]).toBeCloseTo(-1, 3);
   for (const index of [2, 0, 1]) {
     const replay = stereoDecayAt(frozen, index, mode, range);
     expect(replay.minimum[0]).toBeCloseTo(-1, 3);

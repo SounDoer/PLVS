@@ -1,3 +1,4 @@
+import { VISUAL_HISTORY_CHUNK_ROWS } from "../src/lib/historyChunkConfig.js";
 import { describe, expect, it } from "vitest";
 import packageInfo from "../package.json";
 import {
@@ -62,15 +63,11 @@ describe("scalarLiveHeapBudgetBytes", () => {
 });
 
 describe("projectedStereoMapBytes", () => {
-  it("projects half a byte of visibility per retained band", () => {
-    const rows = 360_000;
-    const bands = 958;
-    const projection = projectedStereoMapBytes(rows, { bands });
-    // Two bands per byte, and no row peak: the peak only existed so a stored energy could be
-    // turned back into a gate.
-    expect(projection.opacity).toBe((rows * bands + 1) >> 1);
-    expect(projection).not.toHaveProperty("rowPeaks");
-    // 867,512,696 before the visibility plane replaced the energy byte and the row peak.
-    expect(projection.perKeyTotal).toBe(694_352_696);
+  it("bounds four packed modes and shared visibility to two recent Live chunks", () => {
+    const projection = projectedStereoMapBytes(360_000, { bands: 958 });
+    const entries = 2 * VISUAL_HISTORY_CHUNK_ROWS * 958;
+    expect(projection.opacity).toBe(entries / 2);
+    expect(projection.modeValues).toBe(entries * 6);
+    expect(projection.perKeyTotal).toBeLessThan(60 * 1024 ** 2);
   });
 });

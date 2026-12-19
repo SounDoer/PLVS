@@ -3,7 +3,6 @@ import {
   normalizePanelControls,
   SPECTRUM_OCTAVE_SMOOTHING_OPTIONS,
 } from "../lib/panelControls.js";
-import { readLevelMeterChoices } from "../lib/levelMeterReadouts.js";
 import { resolveAxisViewport } from "../workspace/axisViewports.js";
 import { getPanelControls } from "../workspace/panelControlInstances.js";
 import { resolvePanelModuleId } from "../workspace/panelInstances.js";
@@ -209,9 +208,8 @@ export function deriveAnalysisRequests(
 
 export function reconcileFilePanels(intake, state, requests) {
   if (!intake) return;
-  // Level Meter playback maxima use the file's cumulative history.
   const { peaks } = livePanelSubscriptions(state, requests);
-  intake.livePanelPeaks?.reconcile(peaks.filter((p) => p.kind !== "playback"));
+  intake.livePanelPeaks?.reconcile(peaks);
   intake.liveSpectrumHolds?.reconcile(spectrumHoldSubscriptions(state, requests.spectrumRequests));
 }
 
@@ -221,8 +219,6 @@ export function livePanelSubscriptions(state, requests) {
   for (const panelId of collectPanelIdsFromTree(state.tree, state.panelsById)) {
     if (resolvePanelModuleId(state, panelId) !== "levelMeter") continue;
     const c = getPanelControls(state, panelId);
-    if (readLevelMeterChoices(c).readout === "playbackMax")
-      peaks.push({ kind: "playback", panelId, key: c.levelMeterMode, mode: c.levelMeterMode });
     if (c.levelMeterMode === "peak")
       levels.push({ panelId, release: c.levelMeterRelease, hold: c.levelMeterMaxHold });
   }
@@ -293,7 +289,6 @@ export function deriveRetainedAnalysisKeys(state) {
   const spectrum = new Set();
   const vectorscope = new Set();
   const stereoMap = new Set();
-  const stereoMapModesByKey = new Map();
 
   for (const panelId of orderedPanelIds) {
     const moduleId = resolvePanelModuleId(state, panelId);
@@ -303,34 +298,20 @@ export function deriveRetainedAnalysisKeys(state) {
       vectorscope.add(vectorscopeRequestKeyFromControls(getPanelControls(state, panelId)));
     } else if (moduleId === "stereo-map") {
       const controls = state.panelControlsById?.[panelId] ?? state.panelControls ?? undefined;
-      const key = stereoMapRequestKeyFromControls(controls);
-      const mode = normalizePanelControls(controls).stereoMapMode;
-      stereoMap.add(key);
-      const modes = stereoMapModesByKey.get(key) ?? new Set();
-      modes.add(mode);
-      stereoMapModesByKey.set(key, modes);
+      stereoMap.add(stereoMapRequestKeyFromControls(controls));
     }
   }
 
-  return { spectrum, vectorscope, stereoMap, stereoMapModesByKey };
+  return { spectrum, vectorscope, stereoMap };
 }
 
 /// Both sets of keys, for a panel whose effective channels differ from its request: the request's
 /// history comes back with a source that has those channels, and the fallback's is being recorded.
 export function unionRetainedAnalysisKeys(a, b) {
   if (!b) return a;
-  const stereoMapModesByKey = new Map(
-    [...(a.stereoMapModesByKey ?? [])].map(([key, modes]) => [key, new Set(modes)])
-  );
-  for (const [key, modes] of b.stereoMapModesByKey ?? []) {
-    const merged = stereoMapModesByKey.get(key) ?? new Set();
-    for (const mode of modes) merged.add(mode);
-    stereoMapModesByKey.set(key, merged);
-  }
   return {
     spectrum: new Set([...a.spectrum, ...b.spectrum]),
     vectorscope: new Set([...a.vectorscope, ...b.vectorscope]),
     stereoMap: new Set([...a.stereoMap, ...b.stereoMap]),
-    stereoMapModesByKey,
   };
 }

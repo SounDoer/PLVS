@@ -79,6 +79,15 @@ describe("updatePlaybackMax", () => {
 describe("updateChannelPlaybackMax", () => {
   const frame = (overrides) => ({ enabled: true, mode: "rms", ...overrides });
 
+  it("reuses unchanged maxima and preserves previous readings on a new peak", () => {
+    const tracker = createChannelPlaybackMaxTracker("rms");
+    const push = (values) => updateChannelPlaybackMax(tracker, frame({ values, nowMs: 10 }));
+    const first = push([-2, -8]);
+    expect(push([-10, -20])).toBe(first);
+    expect(push([-15, -1])).toEqual([-2, -1]);
+    expect(first).toEqual([-2, -8]);
+  });
+
   it("tracks each channel separately", () => {
     const tracker = createChannelPlaybackMaxTracker("rms");
     expect(updateChannelPlaybackMax(tracker, frame({ values: [-30, -40], nowMs: 0 }))).toEqual([

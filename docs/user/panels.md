@@ -119,7 +119,9 @@ these choices in order.
   check a true-peak limit.
 - **Playback Max** shows the highest reading of the latest playback. After at least 0.35 s
   of silence, returning signal starts a new playback. The last maximum stays visible during
-  silence. Peak and RMS track playback maxima per channel. In File mode, Playback Max
+  silence. Live tracks Peak and RMS per channel and Momentary and Short-term across the mix,
+  even when you choose another readout or close Level Meter. Switching modes preserves the
+  current playback's maxima. In File mode, Playback Max
   follows the selected file's history through the cursor or the end of the file in Result.
 
 Sample Peak Max and True Peak Max accumulate throughout the measurement, even when hidden.
@@ -326,6 +328,10 @@ follows the edge of the visible fill.
 
 Stereo image plotted across the frequency spectrum, so you can see where the width lives. Switch
 between **Position**, **Correlation**, **Mono Loss**, and **M/S Ratio**, and use **Max Hold** to compare each band with its recent or cumulative extremes.
+All four modes share the same history. You can change modes in Snapshot to inspect the same
+instant, even if you used a different mode during capture. Changing the channel pair, speed or
+octave smoothing selects a different analysis.
+
 **Off** shows the live curve and its fill. **Decay** holds each extreme for one second,
 then accelerates smoothly toward the current value or back to zero when the band goes quiet.
 Speed approaches 60 percentage points per second in Position, 0.6 per second in

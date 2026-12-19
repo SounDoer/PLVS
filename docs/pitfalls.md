@@ -159,8 +159,9 @@ cancel editors with `useBlockingEditor`, and test both the refusal and absence o
 
 ### Request keys allocate history slabs
 
-`FrameIntake` stores visual history one slab per analysis request key. At four-hour retention, a
-Spectrum slab is about 1.38 GB and a Stereo Map slab about 4.37 GB, so rapid key churn is expensive.
+`FrameIntake` stores visual history one slab per analysis request key. Native Live pages older
+visual rows from the session archive, but every additional key still costs analysis time,
+recent buffers and historical checkpoints. Stereo Map modes share one key.
 Controls that remain part of a request key, currently Spectrum Speed and Stereo Map Speed, commit on
 pointer release. Spectrum Tilt was removed from the key and no longer needs that workaround.
 

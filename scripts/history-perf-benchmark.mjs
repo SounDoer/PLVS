@@ -25,7 +25,7 @@ const VIEW_WIDTHS = [600, 1200];
 // Int16 mode plane plus one shared Uint8 relative-energy plane; live Rust primitives are never
 // retained.
 const STEREO_MAP_BANDS = SPECTRUM_BANDS;
-const STEREO_MAP_RETENTION_MINUTES = [30, 60, 120, 240];
+const STEREO_MAP_RETENTION_MINUTES = [10, 30, 60, 120, 240];
 const STEREO_MAP_ROWS_PER_MINUTE = 60 * 25; // 40 ms visual cadence -> 25 rows/second.
 let benchmarkSink;
 
@@ -64,29 +64,26 @@ export function projectedScalarSnapshotCopyBounds(
 }
 
 /**
- * Retained-byte projection for one Stereo Map key with one active Position mode: Float64
- * timestamps, one 12-bit value plane (a byte of high bits per entry plus a shared nibble), one
- * 4-bit visibility plane (two bands per byte), a row-presence bitmap, and two Uint16 Hold extrema
- * per chunk. Pure arithmetic, so the four-hour case is cheap.
- *
- * There is no row peak any more: it existed so the read side could rebuild the gate from a stored
- * energy, and storing visibility directly removed both.
+ * Native Live intake payload at initial fill, excluding object overhead, open
+ * snapshots and disk. Two recent chunks have packed rows. Older ones keep
+ * timestamps and checkpoints for seven directions (Mono Loss has one).
+ * Estimate one numeric slot each for the Decay value and deadline.
  */
 export function projectedStereoMapBytes(rows, { bands = STEREO_MAP_BANDS, keyCount = 1 } = {}) {
-  const timestamps = rows * Float64Array.BYTES_PER_ELEMENT;
-  const planeEntries = rows * bands;
-  const modeValues = planeEntries + ((planeEntries + 1) >> 1);
-  const opacity = (planeEntries + 1) >> 1;
-  const modeRows = rows * Uint8Array.BYTES_PER_ELEMENT;
-  const bandCenters = bands * Float32Array.BYTES_PER_ELEMENT;
   const chunkCount = Math.ceil(rows / VISUAL_HISTORY_CHUNK_ROWS);
-  const holdIndex = chunkCount * bands * Uint16Array.BYTES_PER_ELEMENT * 2;
-  const perKeyTotal = timestamps + modeValues + opacity + modeRows + bandCenters + holdIndex;
+  const timestamps = chunkCount * VISUAL_HISTORY_CHUNK_ROWS * Float64Array.BYTES_PER_ELEMENT;
+  const planeEntries = Math.min(2, chunkCount) * VISUAL_HISTORY_CHUNK_ROWS * bands;
+  const modeValues = planeEntries * 4 * 1.5;
+  const opacity = planeEntries / 2;
+  const bandCenters = bands * Float32Array.BYTES_PER_ELEMENT;
+  const holdIndex = chunkCount * bands * Uint16Array.BYTES_PER_ELEMENT * 7;
+  const decayIndex = Math.max(0, chunkCount - 1) * bands * Float64Array.BYTES_PER_ELEMENT * 7 * 2;
+  const perKeyTotal = timestamps + modeValues + opacity + bandCenters + holdIndex + decayIndex;
   return {
     timestamps,
     modeValues,
     opacity,
-    modeRows,
+    decayIndex,
     bandCenters,
     holdIndex,
     perKeyTotal,
@@ -95,7 +92,7 @@ export function projectedStereoMapBytes(rows, { bands = STEREO_MAP_BANDS, keyCou
   };
 }
 
-/** Projects retained bytes across the 30/60/120/240-minute retention windows for `keyCount` keys. */
+/** Projects retained bytes across the 10/30/60/120/240-minute retention windows for `keyCount` keys. */
 export function projectedStereoMapRetentionBytes(keyCount = 1) {
   return STEREO_MAP_RETENTION_MINUTES.map((minutes) => {
     const rows = minutes * STEREO_MAP_ROWS_PER_MINUTE;
@@ -366,7 +363,7 @@ function benchmarkStereoMapFreeze({ rows, bands, keyCount = 1 }) {
   const c = new Float32Array(bands).fill(0.05);
 
   const freezeOne = (key) => {
-    const slab = new StereoMapModeHistorySlab(rows, ["position"]);
+    const slab = new StereoMapModeHistorySlab(rows, undefined, true);
     for (let index = 0; index < rows; index += 1) {
       slab.append({ timestampMs: index * 40, sampleRateHz: 48_000, bandCentersHz, pl, pr, c });
     }
@@ -452,7 +449,6 @@ function benchmarkMixedKeyIntake({ rows, bands, spectrumKeyCount = 4, stereoMapK
     spectrum: new Set(spectrumKeys),
     vectorscope: new Set(),
     stereoMap: new Set(stereoMapKeys),
-    stereoMapModesByKey: new Map(stereoMapKeys.map((key) => [key, new Set(["position"])])),
   });
   let pushCalls = 0;
   const originalPush = intake.pushVisualHistRow.bind(intake);
@@ -693,8 +689,7 @@ export function runBenchmark({ fullVisual = false } = {}) {
       freeze,
     };
 
-    // The 240-minute Stereo Map allocation remains opt-in: one packed mode plus shared energy is
-    // much smaller than three primitive Float32 planes, but still intentionally retains every row.
+    // Full-duration checkpoint construction remains opt-in.
     const stereoMapMemoryBefore = measuredMemoryBytes();
     const stereoMapStarted = performance.now();
     const stereoMapFullFreeze = benchmarkStereoMapFreeze({

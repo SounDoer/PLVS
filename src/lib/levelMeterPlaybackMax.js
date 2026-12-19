@@ -121,13 +121,21 @@ export function updateChannelPlaybackMax(tracker, { enabled, mode, values, nowMs
     const startsNewPlayback = !tracker.active || elapsed;
     tracker.active = true;
     tracker.silentSince = null;
-    tracker.playbackMax = values.map((value, index) => {
-      if (startsNewPlayback) return Number.isFinite(value) ? value : -Infinity;
-      const previous = Number.isFinite(tracker.playbackMax[index])
-        ? tracker.playbackMax[index]
-        : -Infinity;
-      return Number.isFinite(value) ? Math.max(previous, value) : previous;
-    });
+    // Most frames set no record. Keep shared readouts and frozen checkpoints
+    // immutable without allocating a new channel array on every meter tick.
+    const previous = tracker.playbackMax;
+    let next =
+      startsNewPlayback || values.length !== previous.length ? new Array(values.length) : previous;
+    for (let i = 0; i < values.length; i++) {
+      const held = startsNewPlayback ? -Infinity : (previous[i] ?? -Infinity);
+      const value = Number.isFinite(values[i]) ? Math.max(held, values[i]) : held;
+      if (next === previous) {
+        if (value === held) continue;
+        next = previous.slice();
+      }
+      next[i] = value;
+    }
+    tracker.playbackMax = next;
     return tracker.playbackMax;
   }
   if (tracker.active && tracker.silentSince == null) tracker.silentSince = nowMs;

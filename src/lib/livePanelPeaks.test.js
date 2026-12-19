@@ -145,8 +145,7 @@ it.each(["peak", "rms", "momentary", "shortTerm"])(
   (mode) => {
     const intake = new FrameIntake({ live: true });
     const peaks = intake.livePanelPeaks;
-    peaks.reconcile([{ panelId: "meter", kind: "playback", mode, key: mode }]);
-    const value = () => peaks.read("meter", mode).tracker?.playbackMax;
+    const value = () => peaks.playbackMax(mode);
     const push = (timestampMs, level) =>
       intake.pushFrame(
         {
@@ -161,6 +160,7 @@ it.each(["peak", "rms", "momentary", "shortTerm"])(
     const expected = (level) =>
       ({ peak: [level], rms: [level - 1], momentary: level - 2, shortTerm: level - 3 })[mode];
     push(0, -10);
+    peaks.reconcile([]);
     push(100, -100);
     push(449, -30);
     expect(value()).toEqual(expected(-10));
@@ -168,9 +168,37 @@ it.each(["peak", "rms", "momentary", "shortTerm"])(
     push(850, -40);
     expect(value()).toEqual(expected(-40));
     intake.reset();
-    expect(value()).toBeUndefined();
+    expect(value()).toEqual(mode === "peak" || mode === "rms" ? [] : -Infinity);
   }
 );
+
+it("shares playback maxima across readout changes with history off and no panel mounted", () => {
+  const intake = new FrameIntake({ live: true });
+  const { playbackMax } = intake.livePanelPeaks;
+  const push = (timestampMs, v) =>
+    intake.pushFrame(
+      {
+        timestampMs,
+        peakDb: [v, v - 1],
+        rmsDb: [v - 2, v - 3],
+        lufsMomentary: v - 4,
+        lufsShortTerm: v - 5,
+      },
+      0,
+      48000,
+      false,
+      0
+    );
+  push(0, -10);
+  intake.livePanelPeaks.reconcile([]);
+  push(100, -2);
+  push(200, -20);
+  expect(playbackMax("peak")).toEqual([-2, -3]);
+  expect(playbackMax("rms")).toEqual([-4, -5]);
+  expect(playbackMax("momentary")).toBe(-6);
+  expect(playbackMax("shortTerm")).toBe(-7);
+  expect(intake.snapshotPlaybackHistory()).toBeNull();
+});
 
 it("folds File holds and correlation from visual rows before either display mounts", () => {
   const intake = new FrameIntake();

@@ -16,8 +16,8 @@ afterEach(() => {
 function fixture(drop = -1, missingVector = -1) {
   const rows = [];
   const vector = new VectorscopeHistorySlab(N * 3 + 1, 4, true);
-  const stereo = new StereoMapModeHistorySlab(N * 3 + 1, ["position"], true);
-  const retained = new StereoMapModeHistorySlab(N * 3 + 1, ["position"]);
+  const stereo = new StereoMapModeHistorySlab(N * 3 + 1, undefined, true);
+  const retained = new StereoMapModeHistorySlab(N * 3 + 1);
   let cut;
   for (let i = 0; i < N * 3 + 3; i++) {
     const timestampMs = i * 40;
@@ -64,10 +64,12 @@ it("rebuilds only demanded chunks, shares reads, and preserves prior cuts and de
   expect(polarDecayAt(vectors, 8)).toEqual(polarDecayAt(cut.vector, 10));
   const mode = result.current.get(m);
   const range = { lowerBound: -1, upperBound: 1 };
-  expect(mode.rowAt(8).derivedForMode("position", range)).toEqual(
-    cut.stereo.rowAt(10).derivedForMode("position", range)
-  );
-  expect(mode.decayStateAt(8, "position")).toEqual(cut.stereo.decayStateAt(10, "position"));
+  for (const name of ["position", "correlation", "monoLossDb", "msRatioDb"]) {
+    const restored = mode.rowAt(8).derivedForMode(name, range);
+    expect(restored).toBeTruthy();
+    expect(restored).toEqual(cut.stereo.rowAt(10).derivedForMode(name, range));
+    expect(mode.decayStateAt(8, name)).toEqual(cut.stereo.decayStateAt(10, name));
+  }
   expect(mode.holdAt(8).values).toEqual(retained.holdAt(8).values);
   expect(mode.holdAt(8).values).not.toEqual(cut.stereo.holdAt(10).values);
   rerender(440);
