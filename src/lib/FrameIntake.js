@@ -303,11 +303,14 @@ export class FrameIntake {
       // session right after the history retained now, whatever its sign, so every stream uses one
       // offset from its first row. PCM queued before the native epoch can begin below 0 ms; the
       // first batch then moves the shared epoch forward rather than landing before retained history.
+      const sources = this._displayOnly ? [this, this._displayOnly] : [this];
       const retained = [
         this._playbackHistory?.timestampAt(this._playbackHistory.length - 1),
-        this._histTimestamp.lastMs,
-        this._visualTimestamp.lastMs,
-        this._waveformBlocks?.length ? this._waveformBlocks.latestMs : NaN,
+        ...sources.flatMap((source) => [
+          source._histTimestamp.lastMs,
+          source._visualTimestamp.lastMs,
+          source._waveformBlocks?.length ? source._waveformBlocks.latestMs : NaN,
+        ]),
       ].filter(Number.isFinite);
       const resumeMs = retained.length ? Math.max(...retained) + 1 : NaN;
       for (const clock of [this._histTimestamp, this._visualTimestamp]) {
@@ -365,7 +368,9 @@ export class FrameIntake {
     }
     // Only a batch this frame ingests can settle the resume point.
     const firstBatchMs =
-      visualMaxSamples > 0 ? frame.waveformBlocks?.find(isWaveformBlockBatch)?.startMs : undefined;
+      visualMaxSamples > 0 || (this._live && histMaxSamples === 0)
+        ? frame.waveformBlocks?.find(isWaveformBlockBatch)?.startMs
+        : undefined;
     if (Number.isFinite(this._waveformResumeFloorMs) && Number.isFinite(firstBatchMs)) {
       const shortfall =
         this._waveformResumeFloorMs - (firstBatchMs + this._visualTimestamp.offsetMs);
@@ -402,8 +407,10 @@ export class FrameIntake {
         if (!this._displayOnly) {
           this._displayOnly = new FrameIntake({ live: true });
           this._displayOnly.livePanelPeaks = this.livePanelPeaks;
+          this._displayOnly._pendingFrequencyMarker = this._pendingFrequencyMarker;
         }
         const display = this._displayOnly;
+        display._currentChannelMetadata = this._currentChannelMetadata;
         display._histTimestamp.offsetMs = this._histTimestamp.offsetMs;
         display._visualTimestamp.offsetMs = this._visualTimestamp.offsetMs;
         const windowMs = LIVE_DISPLAY_ONLY_SEC * 1000;
@@ -742,6 +749,7 @@ export class FrameIntake {
     this._pendingFrequencyMarker = marker
       ? { type: "frequencyChannelChange", from: marker.from, to: marker.to }
       : null;
+    if (this._displayOnly) this._displayOnly._pendingFrequencyMarker = this._pendingFrequencyMarker;
   }
 
   setCurrentChannelMetadata(metadata) {

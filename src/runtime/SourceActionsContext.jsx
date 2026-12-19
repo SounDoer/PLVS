@@ -226,6 +226,10 @@ export function SourceActionsProvider({ children }) {
     if (crossesHistoryOff(settings.historyRetentionSec, next) && !control?.alreadyCleared) {
       const target = control?.target ?? liveClearTarget();
       if (target.selection.mode === "file") {
+        const current = liveClearTarget();
+        if (current.selection !== target.selection || current.meter !== target.meter) {
+          throw new Error("The Live source changed before the reset.");
+        }
         // File owns its own selection and Clear action. Reset Live on return.
         deferLiveClear();
       } else if (control) {

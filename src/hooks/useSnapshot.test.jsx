@@ -356,9 +356,15 @@ describe("useSnapshot", () => {
 
     expect(result.current.frequencyMarkerIndex).toBe(liveMarkers);
 
+    const rollingMarkers = { source: "rolling" };
+    intake.displayHistory = { ...intake, getSparseFrequencyChannelMarkers: () => rollingMarkers };
+    rerender({ ...baseProps, selectedOffset: -1 });
+    expect(result.current.frequencyMarkerIndex).toBe(rollingMarkers);
+
     rerender({ ...baseProps, selectedOffset: 0 });
     expect(result.current.frequencyMarkerIndex).toBe(frozenMarkers);
 
+    delete intake.displayHistory;
     rerender({ ...baseProps, selectedOffset: -1 });
     expect(result.current.frequencyMarkerIndex).toBe(liveMarkers);
   });

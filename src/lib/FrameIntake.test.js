@@ -1917,6 +1917,44 @@ it("preserves playback before the first checkpoint when resizing without evictio
   expect(intake.snapshotPlaybackHistory().timestampAt(0)).toBe(15);
 });
 
+it("places channel changes on the next rolling row while history is Off", () => {
+  const intake = new FrameIntake({ live: true });
+  const push = (timestampMs) =>
+    intake.pushFrame(
+      makeFrame({ timestampMs, loudnessHistTick: makeRow({ timestampMs }) }),
+      0,
+      48000
+    );
+  intake.setPendingFrequencyMarker({ from: "L", to: "R" });
+  push(100);
+  intake.setPendingFrequencyMarker({ from: "R", to: "C" });
+  push(200);
+  push(300);
+  expect(
+    intake.displayHistory
+      .getSparseFrequencyChannelMarkers()
+      .query(0, 3)
+      .map(({ logicalIndex, marker }) => [logicalIndex, marker.to])
+  ).toEqual([
+    [0, "R"],
+    [1, "C"],
+  ]);
+  expect(intake.getLoudnessHistory().length).toBe(0);
+});
+
+it("resumes Off charts after the last display row without a native history offset", () => {
+  const intake = new FrameIntake({ live: true });
+  for (const timestampMs of [5000, 100]) {
+    intake.beginCaptureSession();
+    intake.pushFrame(
+      makeFrame({ timestampMs, loudnessHistTick: makeRow({ timestampMs }) }),
+      0,
+      48000
+    );
+  }
+  expect(intake.displayHistory.getLoudnessHistory().timestampAt(1)).toBe(5101);
+});
+
 it("limits Off to a minute of display rows and starts review anew without clearing peaks or a frozen cut", () => {
   const intake = new FrameIntake({ live: true });
   const push = (timestampMs, enabled) =>

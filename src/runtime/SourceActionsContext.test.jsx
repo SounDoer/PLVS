@@ -77,23 +77,27 @@ describe("SourceActionsProvider", () => {
     expect(result.current.runtime.liveLifecycle).toBe(lifecycle);
   });
 
-  it("leaves the setting unchanged if the targeted Clear fails", async () => {
-    const { result } = renderHook(
-      () => ({
-        actions: useSourceActions(),
-        settings: useAppSettings(),
-        runtime: useMeterRuntime(),
-      }),
-      { wrapper }
-    );
-    const target = result.current.runtime.liveClearTarget();
-    const before = result.current.settings.historyRetentionSec;
-    act(() => result.current.runtime.switchSource("file"));
-    await expect(
-      result.current.actions.changeHistoryRetention(0, { target, alreadyCleared: false })
-    ).rejects.toThrow("Live source changed");
-    expect(result.current.settings.historyRetentionSec).toBe(before);
-  });
+  it.each(["live", "file"])(
+    "rejects an Off change after leaving the targeted %s source",
+    async (mode) => {
+      const { result } = renderHook(
+        () => ({
+          actions: useSourceActions(),
+          settings: useAppSettings(),
+          runtime: useMeterRuntime(),
+        }),
+        { wrapper }
+      );
+      if (mode === "file") act(() => result.current.runtime.switchSource("file"));
+      const target = result.current.runtime.liveClearTarget();
+      const before = result.current.settings.historyRetentionSec;
+      act(() => result.current.runtime.switchSource(mode === "live" ? "file" : "live"));
+      await expect(
+        result.current.actions.changeHistoryRetention(0, { target, alreadyCleared: false })
+      ).rejects.toThrow("Live source changed");
+      expect(result.current.settings.historyRetentionSec).toBe(before);
+    }
+  );
 
   it("preserves the Live measurement between timed History Length choices", async () => {
     const { result } = renderHook(

@@ -521,7 +521,7 @@ export function useSnapshot({
     visualWaveformHist,
     frequencyMarkerIndex: snapSource
       ? snapSource.frequencyMarkerIndex
-      : (intake.getSparseFrequencyChannelMarkers?.() ?? null),
+      : (displayHistory.getSparseFrequencyChannelMarkers?.() ?? null),
     displayAudio,
     snapshotPlaybackMax,
     hasHistoryData: resolved.hasHistoryData,
