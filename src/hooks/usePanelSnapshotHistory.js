@@ -5,7 +5,7 @@ import { useTransientStatus } from "./useTransientStatus.js";
 // Keep the refusal local to the panel that received the gesture.
 export function usePanelSnapshotHistory(enabled = true) {
   const history = useHistoryData(enabled);
-  // Allow 100 ms for entry and 1.5 s to read before PanelToast fades out.
+  // Allow 100 ms for entry and 1.5 s to read before PanelNotice fades out.
   const [notice, showNotice] = useTransientStatus(1600);
   if (!history?.historyOff) return history;
   const refuse = () => showNotice(HISTORY_OFF_MESSAGE);

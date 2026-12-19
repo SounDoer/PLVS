@@ -256,8 +256,10 @@ describe("StatsPanel", () => {
       check(155, "short");
       check(115, "no-unit");
       check(70, "too-small");
-      expect(screen.getByText("Panel Too Small")).toBeTruthy();
+      expect(screen.getByRole("status").textContent).toBe("Panel Too Small");
+      expect(list.classList.contains("invisible")).toBe(true);
       check(170, "full");
+      expect(list.classList.contains("invisible")).toBe(false);
       expect(screen.getByText("-20.0").style.width).toBe("5.5ch");
     } finally {
       vi.unstubAllGlobals();

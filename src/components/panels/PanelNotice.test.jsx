@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
-import { PanelToast } from "./PanelToast.jsx";
+import { PanelNotice } from "./PanelNotice.jsx";
 
 it.each([
   ["workspace", { "data-ui-panel": "spectrum" }, true],
@@ -12,7 +12,7 @@ it.each([
     <div {...attributes} data-testid="panel">
       {header && <header>Spectrum</header>}
       <div className="relative overflow-hidden">
-        <PanelToast>{notice}</PanelToast>
+        <PanelNotice>{notice}</PanelNotice>
       </div>
     </div>
   );

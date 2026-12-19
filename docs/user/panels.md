@@ -212,7 +212,8 @@ Vectorscope, or channels 1 and 2 when no Vectorscope is open; a mono source show
 
 Stats keeps the number column steady. When the selected metric names no longer fit, it abbreviates
 them together. If the abbreviations and units still do not fit, it hides the units. A panel without
-room for a readable row shows **Panel Too Small**.
+room for a readable row shows **Panel Too Small** at the centre of the entire panel, including
+the title bar, until the rows fit again.
 
 The dot after **Dialogue Coverage** fills when speech is detected in the displayed frame. The
 percentage reports dialogue coverage over the measurement.

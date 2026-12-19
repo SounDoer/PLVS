@@ -190,7 +190,7 @@ const MetricRow = memo(function MetricRow(
         data-stats-row={id}
         data-ui-target={panelId ? `stat:${panelId}:${id}` : undefined}
         aria-hidden={tooSmall || undefined}
-        className={cn(METRIC_ROW_LAYOUT, tooSmall && "invisible")}
+        className={METRIC_ROW_LAYOUT}
       >
         {content}
       </div>
@@ -212,10 +212,11 @@ export function StatsPanel() {
     ? statsOrder.map((id) => metricById.get(id)).filter(Boolean)
     : allMetrics;
   const visibleMetrics = orderedMetrics.filter((metric) => visibleIds.includes(metric.id));
+  const [mode, setMode] = useState("full");
+  const showTooSmall = mode === "too-small" && visibleMetrics.length > 0;
   const hasUnits = visibleMetrics.some(({ unit }) => Boolean(unit));
   const rowOrder = visibleMetrics.map(({ id }) => id).join("|");
   const listRef = useRef(null);
-  const [mode, setMode] = useState("full");
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!list || !panelId || panelVisible === false) return undefined;
@@ -265,15 +266,16 @@ export function StatsPanel() {
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] px-[calc(var(--ui-panel-pad-x)-var(--ui-metric-row-pad-x))]">
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-0">
-        {mode === "too-small" && visibleMetrics.length > 0 && (
-          <PanelNotice>Panel Too Small</PanelNotice>
-        )}
+        <PanelNotice>{showTooSmall ? "Panel Too Small" : ""}</PanelNotice>
         <div
           ref={listRef}
           data-ui-target={panelId ? `scroll:stats:${panelId}` : undefined}
           data-stats-viewport
           data-stats-mode={mode}
-          className="flex min-h-0 flex-1 flex-col gap-[var(--ui-metric-list-gap)] overflow-x-hidden overflow-y-auto [contain:layout_size]"
+          className={cn(
+            "flex min-h-0 flex-1 flex-col gap-[var(--ui-metric-list-gap)] overflow-x-hidden overflow-y-auto [contain:layout_size]",
+            showTooSmall && "invisible"
+          )}
         >
           {visibleMetrics.length > 0 ? (
             visibleMetrics.map((metric) => (
