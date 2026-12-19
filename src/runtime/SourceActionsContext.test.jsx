@@ -92,9 +92,9 @@ describe("SourceActionsProvider", () => {
       const target = result.current.runtime.liveClearTarget();
       const before = result.current.settings.historyRetentionSec;
       act(() => result.current.runtime.switchSource(mode === "live" ? "file" : "live"));
-      await expect(
-        result.current.actions.changeHistoryRetention(0, { target, alreadyCleared: false })
-      ).rejects.toThrow("Live source changed");
+      await expect(result.current.actions.changeHistoryRetention(0, { target })).rejects.toThrow(
+        "Live source changed"
+      );
       expect(result.current.settings.historyRetentionSec).toBe(before);
     }
   );
@@ -111,10 +111,30 @@ describe("SourceActionsProvider", () => {
     const delayed = result.current.actions.changeHistoryRetention;
     const target = result.current.runtime.liveClearTarget();
     await act(() => result.current.actions.changeHistoryRetention(0));
-    await expect(delayed(1800, { target, alreadyCleared: false })).rejects.toThrow(
-      "History Length changed"
-    );
+    const applyRules = vi.fn();
+    await expect(delayed(1800, { target, applyRules })).rejects.toThrow("History Length changed");
+    expect(applyRules).not.toHaveBeenCalled();
     expect(result.current.settings.historyRetentionSec).toBe(0);
+  });
+
+  it("reserves retention while combined rules perform the shared reset", async () => {
+    const { result } = renderHook(
+      () => ({
+        actions: useSourceActions(),
+        settings: useAppSettings(),
+        runtime: useMeterRuntime(),
+      }),
+      { wrapper }
+    );
+    const target = result.current.runtime.liveClearTarget();
+    const applyRules = vi.fn().mockResolvedValue(true);
+    await act(async () => {
+      const pending = result.current.actions.changeHistoryRetention(1800, { target, applyRules });
+      expect(await result.current.actions.changeHistoryRetention(0)).toBe(false);
+      await pending;
+    });
+    expect(applyRules).toHaveBeenCalledOnce();
+    expect(result.current.settings.historyRetentionSec).toBe(1800);
   });
 
   it("preserves the Live measurement between timed History Length choices", async () => {

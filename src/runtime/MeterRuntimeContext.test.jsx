@@ -294,6 +294,48 @@ describe("MeterRuntimeProvider", () => {
     }
   });
 
+  it("waits for a deferred native clear before restarting Live from File", async () => {
+    const { result } = renderHook(() => useMeterRuntime(), { wrapper });
+    let finish;
+    native.stopped.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
+    native.enabled = true;
+    try {
+      act(() => result.current.switchSource("file"));
+      act(() => {
+        result.current.deferLiveClear();
+        result.current.switchSource("live");
+        result.current.startLive();
+      });
+      expect(result.current.running).toBe(false);
+      await act(async () => finish());
+      expect(result.current.running).toBe(true);
+    } finally {
+      native.enabled = false;
+    }
+  });
+
+  it("refuses Agent Control Start if the deferred clear fails", async () => {
+    const { result } = renderHook(() => useMeterRuntime(), { wrapper });
+    native.stopped.mockRejectedValueOnce(new Error("reset failed"));
+    native.enabled = true;
+    try {
+      act(() => result.current.switchSource("file"));
+      await act(async () => {
+        result.current.deferLiveClear();
+        result.current.switchSource("live");
+        await expect(result.current.startLiveForControl()).rejects.toThrow("Could not clear");
+      });
+      expect(result.current.running).toBe(false);
+    } finally {
+      native.enabled = false;
+    }
+  });
+
   it("can clear retained Live data while File remains selected", async () => {
     const { result } = renderHook(() => useMeterRuntime(), { wrapper });
 

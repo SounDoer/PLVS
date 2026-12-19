@@ -262,14 +262,16 @@ describe("AgentControlBridge", () => {
     render(<AgentControlBridge />);
     const { applySettings } = useAgentControlBridge.mock.calls.at(-1)[0];
     transport.applyRules.mockResolvedValueOnce(true);
+    transport.changeRetention.mockImplementationOnce(async (_, { applyRules }) => applyRules());
     await applySettings(
       { historyRetentionSec: 0, liveDialogueDetection: true },
       { changed: ["settings.liveDialogueDetection", "settings.historyRetentionSec"] }
     );
     expect(transport.changeRetention).toHaveBeenCalledWith(
       0,
-      expect.objectContaining({ alreadyCleared: true })
+      expect.objectContaining({ applyRules: expect.any(Function) })
     );
+    expect(transport.applyRules).toHaveBeenCalledOnce();
   });
 
   it("keeps Live running when restoring File history fails source verification", async () => {

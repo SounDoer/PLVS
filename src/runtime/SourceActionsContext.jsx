@@ -1,6 +1,6 @@
 import { crossesHistoryOff, normalizeHistoryRetentionSec } from "../settings/defaults.js";
 import { UI_PREFERENCES } from "../uiPreferences.js";
-import { createContext, useCallback, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useRef, useState } from "react";
 import packageInfo from "../../package.json";
 import { useSharedTimeViewport } from "../workspace/useSharedTimeViewport.js";
 import { ShortcutSettingsProvider, useAppSettings } from "../settings/SettingsContext.jsx";
@@ -23,7 +23,7 @@ const EMPTY_FILE_SESSION = Object.freeze({ state: "empty" });
  * @typedef {ReturnType<typeof useSourceTransportActions> & {
  *   canClear: boolean,
  *   dispatchShortcut: (actionId: string) => any,
- *   changeHistoryRetention: (value: string | number, control?: {target: ReturnType<ReturnType<typeof useMeterRuntime>["liveClearTarget"]>, alreadyCleared: boolean}) => Promise<boolean>,
+ *   changeHistoryRetention: (value: string | number, control?: {target: ReturnType<ReturnType<typeof useMeterRuntime>["liveClearTarget"]>, applyRules?: () => Promise<boolean>}) => Promise<boolean>,
  *   resetLiveDisplayControls: (target: ReturnType<ReturnType<typeof useMeterRuntime>["liveClearTarget"]>) => void,
  *   fileSession: any,
  *   dialogueGating: boolean,
@@ -221,34 +221,41 @@ export function SourceActionsProvider({ children }) {
     },
     [liveClearTarget, setHistoryOffsetSec, setHistoryWindowSec]
   );
+  const changingRetention = useRef(false);
   const changeHistoryRetention = async (value, control = null) => {
+    if (changingRetention.current) {
+      if (control) throw new Error("History Length is already changing.");
+      return false;
+    }
     const next = normalizeHistoryRetentionSec(Number(value));
     // Agent Control may have awaited another setting while the UI changed retention.
     const previous = settings.getHistoryRetentionSec();
     if (control && previous !== settings.historyRetentionSec) {
       throw new Error("History Length changed before applying the requested setting.");
     }
-    if (crossesHistoryOff(previous, next) && !control?.alreadyCleared) {
-      const target = control?.target ?? liveClearTarget();
-      if (target.selection.mode === "file") {
-        const current = liveClearTarget();
-        if (current.selection !== target.selection || current.meter !== target.meter) {
-          throw new Error("The Live source changed before the reset.");
+    changingRetention.current = true;
+    try {
+      const alreadyCleared = control?.applyRules ? await control.applyRules() : false;
+      if (crossesHistoryOff(previous, next) && !alreadyCleared) {
+        const target = control?.target ?? liveClearTarget();
+        if (target.selection.mode === "file") {
+          const current = liveClearTarget();
+          if (current.selection !== target.selection || current.meter !== target.meter) {
+            throw new Error("The Live source changed before the reset.");
+          }
+          // File owns its own selection and Clear action. Reset Live on return.
+          deferLiveClear();
+        } else if (control) {
+          await clearLiveForControl(target);
+          resetLiveDisplayControls(target);
+        } else if (!(await actions.clearAll())) {
+          return false;
         }
-        // File owns its own selection and Clear action. Reset Live on return.
-        deferLiveClear();
-      } else if (control) {
-        await clearLiveForControl(target);
-        resetLiveDisplayControls(target);
-      } else if (!(await actions.clearAll())) {
-        return false;
       }
+      return setHistoryRetentionSec(next);
+    } finally {
+      changingRetention.current = false;
     }
-    if (settings.getHistoryRetentionSec() !== previous) {
-      if (control) throw new Error("History Length changed during the reset.");
-      return false;
-    }
-    return setHistoryRetentionSec(next);
   };
   return (
     <SourceActionsContext.Provider

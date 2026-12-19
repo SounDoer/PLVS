@@ -114,6 +114,7 @@ export function MeterRuntimeProvider({ children }) {
   const fileRequestInputsRef = useRef(null);
   const taskSessionRef = useRef(null);
   const liveClearPendingRef = useRef(false);
+  const returningClearRef = useRef(/** @type {Promise<boolean> | null} */ (null));
   const activeFileIdRef = useRef(null);
   useEffect(() => {
     activeFileIdRef.current = fileHistory.activeFileId;
@@ -179,13 +180,23 @@ export function MeterRuntimeProvider({ children }) {
     }
   };
   const startLiveForControl = async () => {
+    const selection = sourceSelectionRef.current;
     const pending = pendingFileStopRef.current;
     if (pending) await pending.promise;
+    if (selection.mode !== "live" || selection !== sourceSelectionRef.current) {
+      throw new Error("The source changed before Live capture started.");
+    }
+    if (liveClearPendingRef.current && !(await ensureReturningClear())) {
+      throw new Error("Could not clear the previous Live measurement.");
+    }
+    if (selection !== sourceSelectionRef.current || liveClearPendingRef.current) {
+      throw new Error("The source changed before Live capture started.");
+    }
     if (taskSessionRef.current) throw new Error("File analysis already in progress");
     return transport.startLiveForControl();
   };
   const startLive = () => {
-    if (pendingFileStopRef.current || taskSessionRef.current) {
+    if (pendingFileStopRef.current || taskSessionRef.current || liveClearPendingRef.current) {
       void stopFileAnalysis()
         .then(startLiveForControl)
         .catch(() => {});
@@ -219,7 +230,16 @@ export function MeterRuntimeProvider({ children }) {
     setSourceMode("live");
     // The Live clear owed by a measurement-method change made while File was shown runs here, in
     // the business function, because a clear dispatched while File is shown removes the File.
-    if (liveClearPendingRef.current) void clearLiveSource();
+    if (liveClearPendingRef.current) void ensureReturningClear();
+  };
+  // File → Live and an immediately following Start share the same native reset.
+  const ensureReturningClear = () => {
+    if (!returningClearRef.current) {
+      returningClearRef.current = clearLiveSource().finally(() => {
+        returningClearRef.current = null;
+      });
+    }
+    return returningClearRef.current;
   };
   /** A measurement-method change while File is shown: clear Live once it is shown again. */
   const deferLiveClear = () => {

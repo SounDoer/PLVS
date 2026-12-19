@@ -659,9 +659,8 @@ export function AgentControlBridge() {
             )
           );
         }
-        let alreadyCleared = false;
-        if (changesRules) {
-          alreadyCleared = await applyMeasurementRules(
+        const applyRules = () =>
+          applyMeasurementRules(
             {
               ...(changed.includes("settings.liveDialogueDetection")
                 ? { dialogueGating: next.liveDialogueDetection }
@@ -675,9 +674,13 @@ export function AgentControlBridge() {
             },
             target
           );
-        }
         if (changed.includes("settings.historyRetentionSec")) {
-          await changeHistoryRetention(next.historyRetentionSec, { target, alreadyCleared });
+          await changeHistoryRetention(next.historyRetentionSec, {
+            target,
+            applyRules: changesRules ? applyRules : undefined,
+          });
+        } else if (changesRules) {
+          await applyRules();
         }
       } catch (error) {
         let rollbackFailed = error?.rollback === "failed";
