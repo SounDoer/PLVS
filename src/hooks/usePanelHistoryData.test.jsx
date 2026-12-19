@@ -68,7 +68,7 @@ describe("usePanelHistoryData", () => {
     act(() => vi.advanceTimersByTime(1500));
     expect(result.current[0].panelNotice).toBe("History Is Off");
     expect(result.current[1].panelNotice).toBe("");
-    act(() => vi.advanceTimersByTime(500));
+    act(() => vi.advanceTimersByTime(100));
     expect(result.current[0].panelNotice).toBe("");
     expect(selectSnapshot).not.toHaveBeenCalled();
     expect(data.setSelectedOffset).not.toHaveBeenCalled();

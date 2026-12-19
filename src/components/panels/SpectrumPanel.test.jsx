@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import {
   FrameDataProvider,
@@ -694,8 +694,7 @@ describe("SpectrumPanel", () => {
     expect(hud.parentElement.hasAttribute("data-chart-hud-boundary")).toBe(true);
   });
 
-  it("keeps the chart mounted and briefly explains a blocked Snapshot while Off", () => {
-    vi.useFakeTimers();
+  it("keeps the chart mounted and briefly explains a blocked Snapshot while Off", async () => {
     const captureCurrentSnapshot = vi.fn();
     renderPanel(
       liveAudioData(liveResult(), {
@@ -710,8 +709,7 @@ describe("SpectrumPanel", () => {
     fireEvent.click(chart);
     expect(screen.getByText("History Is Off").getAttribute("role")).toBe("status");
     expect(captureCurrentSnapshot).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(2000));
-    expect(screen.queryByText("History Is Off")).toBeNull();
+    await waitFor(() => expect(screen.queryByText("History Is Off")).toBeNull(), { timeout: 3500 });
     expect(screen.getByTestId("spectrum-chart")).toBe(chart);
   });
 

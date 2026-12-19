@@ -1,4 +1,4 @@
-import { PanelNotice } from "./PanelNotice.jsx";
+import { PanelToast } from "./PanelToast.jsx";
 import { useHistoryColumns } from "../../hooks/useHistoryColumns.js";
 import { ChartHoverHud } from "./ChartHoverHud.jsx";
 import { panelOrientation, orientationSvgTransform } from "../../math/panelOrientation.js";
@@ -584,7 +584,7 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
         className
       )}
     >
-      <PanelNotice>{panelNotice}</PanelNotice>
+      <PanelToast>{panelNotice}</PanelToast>
       <div className="flex min-h-0 flex-1 flex-col gap-0">
         <div
           className={cn(

@@ -1,4 +1,4 @@
-import { PanelNotice } from "./PanelNotice.jsx";
+import { PanelToast } from "./PanelToast.jsx";
 import { useHistoryColumns } from "../../hooks/useHistoryColumns.js";
 import { WaveformSurface } from "./WaveformSurface.jsx";
 import { waveformColorScale } from "./waveformColorScale.js";
@@ -634,7 +634,7 @@ function WaveformPanelContent({
         className
       )}
     >
-      <PanelNotice>{audioData.panelNotice}</PanelNotice>
+      <PanelToast>{audioData.panelNotice}</PanelToast>
       {/* Channel lanes + interaction overlay */}
       {showAxes && vertical && (
         <TimeAxisRail

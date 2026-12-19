@@ -400,9 +400,10 @@ New workspaces start at 10 minutes. Existing workspaces keep their previous sett
 the former 60-minute default.
 
 **Off** stops recording Live history. Loudness, Spectrogram and Waveform still show up to one
-minute of rolling data. You can zoom in. Trying to open a new Snapshot briefly shows
-**History Is Off** in the panel or the header. Enabling history starts recording from that
-moment. You cannot review the interval when recording was off.
+minute of rolling data. You can zoom in. Trying to open a Snapshot from a chart briefly shows
+**History Is Off** centred over the entire panel, including its title bar. Requests from the app header
+show the message there instead. Enabling history starts recording from that moment.
+You cannot review the interval when recording was off.
 
 **Switching to or from Off clears the Live measurement and exits Live Snapshot.** The clock,
 cumulative readings and charts start together from zero. Capture continues if running and stays

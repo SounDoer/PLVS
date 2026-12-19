@@ -1,5 +1,5 @@
 import { usePanelSnapshotHistory } from "../../hooks/usePanelSnapshotHistory.js";
-import { PanelNotice } from "./PanelNotice.jsx";
+import { PanelToast } from "./PanelToast.jsx";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../../lib/panelControls.js";
 import { SPATIAL_SCOPE_FILL_OPACITY } from "../../lib/chartFill.js";
@@ -367,7 +367,7 @@ export function SpatialScopePanel() {
     : null;
   return (
     <div className="relative flex h-full min-h-0 flex-1 flex-col">
-      <PanelNotice>{panelNotice}</PanelNotice>
+      <PanelToast>{panelNotice}</PanelToast>
       <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
         <SpatialPlot
           layered={layered}

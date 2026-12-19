@@ -1,6 +1,6 @@
 import { displayPeakControls } from "../../lib/displayPeakControls.js";
 import { usePanelSnapshotHistory } from "../../hooks/usePanelSnapshotHistory.js";
-import { PanelNotice } from "./PanelNotice.jsx";
+import { PanelToast } from "./PanelToast.jsx";
 import { useSnapshotFrame } from "./useSnapshotFrame.js";
 import { liveStereoPeaks } from "../../math/maxHold.js";
 import { usePanelGestures } from "../../uiNavigation/usePanelGestures.js";
@@ -540,7 +540,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
         className
       )}
     >
-      <PanelNotice>{panelNotice}</PanelNotice>
+      <PanelToast>{panelNotice}</PanelToast>
       {holding && <SnapshotLoadingOverlay />}
       <div className="flex min-h-0 flex-1 flex-col gap-0">
         <div
