@@ -38,6 +38,23 @@ The comparator reads only top-level recordings, so the Linux comparison now has 
 The earlier macOS and Windows recordings remain comparable. Four hours fills the history
 window. These recordings do not establish memory behavior after eviction begins.
 
+## Native Live history
+
+The [2026-12-19 run](https://github.com/SounDoer/PLVS/actions/runs/50345779646) on
+`8de44076822124918fa2dc7c14abca0bc8a08e2f` is the first reviewed reference after the
+Live history migration. All three platforms recorded 7,201 samples over four hours with
+zero UI frame or audio chunk drops. The rig revision and measurement contract are unchanged.
+
+| Platform   | Renderer at 1 h (MiB) | Renderer at 4 h (MiB) | Host at 4 h (MiB) | Renderer peak (MiB) |
+| ---------- | --------------------: | --------------------: | ----------------: | ------------------: |
+| Linux Xvfb |                 538.3 |                 767.6 |             355.4 |               811.9 |
+| macOS      |                 663.6 |               1,042.1 |             204.7 |             1,042.1 |
+| Windows    |                 364.0 |                 484.5 |             216.4 |               560.0 |
+
+The comparison range includes earlier compatible runs. Use the December 19 series directly
+when checking for regressions relative to the migration. Sampling ended at the retention
+boundary, so these recordings do not establish steady-state memory beyond four hours.
+
 ## Promote a reviewed reference
 
 1. Download the platform artifact from a successful Desktop Soak run. Confirm its source commit,

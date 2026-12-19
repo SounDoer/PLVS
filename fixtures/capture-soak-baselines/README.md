@@ -10,6 +10,14 @@ rig revision and contract. Run `44232642119` on 2026-11-18, commit
 `1a1630d61741ac07fca8cefca1ad7b9345d19ca0`, added a third recording per platform under those
 conditions. The observed spreads cover this small set of reviewed runs.
 
+[December 16](https://github.com/SounDoer/PLVS/actions/runs/49653856056) and
+[December 19](https://github.com/SounDoer/PLVS/actions/runs/50345826172) added the fourth and
+fifth recordings per platform. The latter ran on `8de44076822124918fa2dc7c14abca0bc8a08e2f`
+after the Live history migration. Each platform completed 1,440 samples with zero dropped
+chunks. No post-warmup metric spread exceeded its previous same-rig maximum. See the
+[desktop recordings](../desktop-soak-baselines/README.md#native-live-history) for WebView
+and host memory under the nine-panel workload.
+
 `manifest.json` pins both gzip and decoded series hashes, the original artifact series hash,
 source commit, run ID/attempt, platform, runner, rig revision and measurement contract. Gzip
 files contain the original numeric samples and a final report with device IDs/names removed.
