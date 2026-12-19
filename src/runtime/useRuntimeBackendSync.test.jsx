@@ -106,6 +106,19 @@ describe("useRuntimeBackendSync", () => {
     expect(props.resetLiveDisplayControls).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the inactive detector unchanged when the combined Off reset fails", async () => {
+    const { result, props, target } = renderSync({ dialogueGating: false });
+    props.clearLiveForControl.mockRejectedValueOnce(new Error("reset failed"));
+    await expect(
+      result.current.applyMeasurementRules({ dialogueVadEngine: "firered" }, target, true)
+    ).rejects.toThrow("reset failed");
+    await result.current.applyMeasurementRules({ dialogueGating: true });
+    expect(props.clearLiveForControl).toHaveBeenLastCalledWith(
+      target,
+      expect.objectContaining({ dialogueVadEngine: "silero" })
+    );
+  });
+
   it("does not reset a replacement source and defers a File-mode edit to Live", async () => {
     const { result, props, target } = renderSync();
     const pending = result.current.applyMeasurementRules({ dialogueVadEngine: "firered" }, target);

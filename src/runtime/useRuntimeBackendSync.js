@@ -24,7 +24,7 @@ export function useRuntimeBackendSync({
   const scopeRef = useRef(null);
   const rulesTail = useRef(Promise.resolve());
   const applyMeasurementRules = useCallback(
-    (patch, target = liveClearTarget()) => {
+    (patch, target = liveClearTarget(), resetForHistory = false) => {
       const work = rulesTail.current.then(async () => {
         const current = liveClearTarget();
         if (current.selection !== target.selection || current.meter !== target.meter) {
@@ -43,11 +43,11 @@ export function useRuntimeBackendSync({
           next.dialogueGating !== previous.dialogueGating ||
           (next.dialogueGating && next.dialogueVadEngine !== previous.dialogueVadEngine);
         let reset = false;
-        if (measurementChanged && current.selection.mode === "live") {
+        if ((measurementChanged || resetForHistory) && current.selection.mode === "live") {
           await clearLiveForControl(target, next);
           resetLiveDisplayControls(target);
           reset = true;
-        } else if (measurementChanged) {
+        } else if (measurementChanged || resetForHistory) {
           deferLiveClear();
         }
         scopeRef.current = { meter: current.meter, key: JSON.stringify(next) };

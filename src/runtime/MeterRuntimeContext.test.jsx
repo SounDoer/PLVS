@@ -336,6 +336,32 @@ describe("MeterRuntimeProvider", () => {
     }
   });
 
+  it("retries the owed clear for a second Live selection after a stale reset settles", async () => {
+    const { result } = renderHook(() => useMeterRuntime(), { wrapper });
+    let finish;
+    const first = new Promise((resolve) => {
+      finish = resolve;
+    });
+    native.stopped.mockClear().mockReturnValueOnce(first);
+    native.enabled = true;
+    try {
+      act(() => {
+        result.current.switchSource("file");
+        result.current.deferLiveClear();
+        result.current.switchSource("live");
+        result.current.switchSource("file");
+        result.current.switchSource("live");
+        result.current.startLive();
+      });
+      expect(native.stopped).toHaveBeenCalledOnce();
+      await act(async () => finish());
+      expect(native.stopped).toHaveBeenCalledTimes(2);
+      expect(result.current.running).toBe(true);
+    } finally {
+      native.enabled = false;
+    }
+  });
+
   it("can clear retained Live data while File remains selected", async () => {
     const { result } = renderHook(() => useMeterRuntime(), { wrapper });
 

@@ -659,7 +659,7 @@ export function AgentControlBridge() {
             )
           );
         }
-        const applyRules = () =>
+        const applyRules = (resetForHistory = false) =>
           applyMeasurementRules(
             {
               ...(changed.includes("settings.liveDialogueDetection")
@@ -672,7 +672,8 @@ export function AgentControlBridge() {
                 ? { channelRoles: next.channelLabels.roles ?? null }
                 : {}),
             },
-            target
+            target,
+            resetForHistory
           );
         if (changed.includes("settings.historyRetentionSec")) {
           await changeHistoryRetention(next.historyRetentionSec, {

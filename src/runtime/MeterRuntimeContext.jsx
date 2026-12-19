@@ -114,7 +114,9 @@ export function MeterRuntimeProvider({ children }) {
   const fileRequestInputsRef = useRef(null);
   const taskSessionRef = useRef(null);
   const liveClearPendingRef = useRef(false);
-  const returningClearRef = useRef(/** @type {Promise<boolean> | null} */ (null));
+  const returningClearRef = useRef(
+    /** @type {{ selection: object, promise: Promise<boolean> } | null} */ (null)
+  );
   const activeFileIdRef = useRef(null);
   useEffect(() => {
     activeFileIdRef.current = fileHistory.activeFileId;
@@ -234,12 +236,20 @@ export function MeterRuntimeProvider({ children }) {
   };
   // File → Live and an immediately following Start share the same native reset.
   const ensureReturningClear = () => {
-    if (!returningClearRef.current) {
-      returningClearRef.current = clearLiveSource().finally(() => {
-        returningClearRef.current = null;
-      });
-    }
-    return returningClearRef.current;
+    const selection = sourceSelectionRef.current;
+    const previous = returningClearRef.current;
+    if (previous?.selection === selection) return previous.promise;
+    // Serialize native resets, but never let a stale selection settle the new one.
+    const run = async () => {
+      if (previous) await previous.promise;
+      if (selection !== sourceSelectionRef.current) return false;
+      return !liveClearPendingRef.current || clearLiveSource();
+    };
+    const promise = run().finally(() => {
+      if (returningClearRef.current?.selection === selection) returningClearRef.current = null;
+    });
+    returningClearRef.current = { selection, promise };
+    return promise;
   };
   /** A measurement-method change while File is shown: clear Live once it is shown again. */
   const deferLiveClear = () => {

@@ -23,7 +23,7 @@ const EMPTY_FILE_SESSION = Object.freeze({ state: "empty" });
  * @typedef {ReturnType<typeof useSourceTransportActions> & {
  *   canClear: boolean,
  *   dispatchShortcut: (actionId: string) => any,
- *   changeHistoryRetention: (value: string | number, control?: {target: ReturnType<ReturnType<typeof useMeterRuntime>["liveClearTarget"]>, applyRules?: () => Promise<boolean>}) => Promise<boolean>,
+ *   changeHistoryRetention: (value: string | number, control?: {target: ReturnType<ReturnType<typeof useMeterRuntime>["liveClearTarget"]>, applyRules?: (resetForHistory: boolean) => Promise<boolean>}) => Promise<boolean>,
  *   resetLiveDisplayControls: (target: ReturnType<ReturnType<typeof useMeterRuntime>["liveClearTarget"]>) => void,
  *   fileSession: any,
  *   dialogueGating: boolean,
@@ -235,8 +235,11 @@ export function SourceActionsProvider({ children }) {
     }
     changingRetention.current = true;
     try {
-      const alreadyCleared = control?.applyRules ? await control.applyRules() : false;
-      if (crossesHistoryOff(previous, next) && !alreadyCleared) {
+      const resetForHistory = crossesHistoryOff(previous, next);
+      if (control?.applyRules) {
+        // Commit the rules only after their shared reset succeeds.
+        await control.applyRules(resetForHistory);
+      } else if (resetForHistory) {
         const target = control?.target ?? liveClearTarget();
         if (target.selection.mode === "file") {
           const current = liveClearTarget();
