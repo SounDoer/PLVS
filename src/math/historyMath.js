@@ -1,6 +1,13 @@
 import { historyStartSequence, rowAt } from "../lib/historyRow.js";
 import { historyTimestampAt } from "../lib/historyTimestamps.js";
 
+export const LIVE_DISPLAY_ONLY_SEC = 60;
+
+// A frozen view owns its original range. With Off, only the rolling display remains.
+export function liveHistoryWindowSec(retentionSec, frozenSec) {
+  return frozenSec ?? (retentionSec === 0 ? LIVE_DISPLAY_ONLY_SEC : retentionSec);
+}
+
 export const HISTORY_MIN_WINDOW_SEC = 5;
 export const HISTORY_MAX_WINDOW_SEC = 7200;
 

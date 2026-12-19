@@ -1,9 +1,6 @@
 import { useState } from "react";
 import { settingsStore } from "../persistence/index.js";
-import {
-  DEFAULT_HISTORY_RETENTION_SEC,
-  normalizeHistoryRetentionSec,
-} from "../settings/defaults.js";
+import { normalizeHistoryRetentionSec } from "../settings/defaults.js";
 
 export function useHistoryRetentionSetting() {
   const [historyRetentionSec, setHistoryRetentionSecState] = useState(() =>
@@ -13,11 +10,8 @@ export function useHistoryRetentionSetting() {
   function setHistoryRetentionSec(value) {
     const next = normalizeHistoryRetentionSec(Number(value));
     if (next === historyRetentionSec) return false;
-    if (next === DEFAULT_HISTORY_RETENTION_SEC) {
-      settingsStore.unset("historyRetentionSec");
-    } else {
-      settingsStore.patch({ historyRetentionSec: next });
-    }
+    // Missing means the legacy one-hour default on the next desktop boot.
+    settingsStore.patch({ historyRetentionSec: next });
     setHistoryRetentionSecState(next);
     return true;
   }

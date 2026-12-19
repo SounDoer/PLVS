@@ -1,3 +1,4 @@
+import { liveHistoryWindowSec } from "../math/historyMath.js";
 import { useCallback, useEffect, useMemo } from "react";
 import { useWorkspaceStore } from "./WorkspaceContext.jsx";
 import { useSharedTimeViewport } from "./useSharedTimeViewport.js";
@@ -196,7 +197,8 @@ export function usePanelRuntimeData(panelPresentation) {
     // rather than the stored window, because those are what the axis labels are built from.
     sourceMode,
     fileDisplayIntake: sourceMode === "file" ? routing.fileDisplayIntake : null,
-    historyMaxWindowSec: frozenHistorySec ?? historyRetentionSec,
+    historyOff: sourceMode === "live" && selectedOffset < 0 && historyRetentionSec === 0,
+    historyMaxWindowSec: liveHistoryWindowSec(historyRetentionSec, frozenHistorySec),
     historyWindowSec: sharedTimeViewport.windowSec,
     historyOffsetSec: sharedTimeViewport.offsetSec,
     setHistoryWindowSec,

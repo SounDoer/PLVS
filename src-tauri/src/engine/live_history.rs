@@ -36,6 +36,10 @@ struct Views {
 impl Views {
   // A stopped measurement has no future append to enforce a shorter range.
   fn shorten(&mut self, window_ms: u64) {
+    if window_ms == 0 {
+      self.live = None;
+      return;
+    }
     let Some(cut) = self.live.as_mut() else {
       return;
     };
@@ -77,6 +81,7 @@ pub(crate) struct Session {
   cache: std::path::PathBuf,
   views: Mutex<Arc<Mutex<Views>>>,
   retention: Arc<Mutex<Retention>>,
+  recording: Arc<std::sync::atomic::AtomicBool>,
   subscribers: Subscribers,
 }
 
@@ -127,6 +132,9 @@ pub(crate) fn set_history_retention(
     state.shorten(window_ms);
   }
   retention.window_ms = window_ms;
+  session
+    .recording
+    .store(window_ms != 0, std::sync::atomic::Ordering::Relaxed);
   Ok(())
 }
 
@@ -221,6 +229,7 @@ struct Writer {
 }
 
 pub(crate) struct Capture {
+  recording: Arc<std::sync::atomic::AtomicBool>,
   availability: Arc<Availability>,
   input: Producer<Observation>,
   // A stopped session lives in AppState. Release the reverse reference
@@ -234,6 +243,7 @@ impl Session {
       cache,
       views: Default::default(),
       retention: Default::default(),
+      recording: Default::default(),
       subscribers: Default::default(),
     }
   }
@@ -297,6 +307,7 @@ impl Session {
     };
     let (producer, _worker) = history_handoff::start(64, 2 * 1024 * 1024, writer);
     Some(Capture {
+      recording: self.recording.clone(),
       availability,
       input: producer,
       app: events,
@@ -324,6 +335,15 @@ impl Capture {
     self
   }
   pub(crate) fn offer(&mut self, frame: &AudioFramePayload, offset: u64) -> Progress {
+    // Off still delivers every Live frame. Avoid copying observations into the
+    // writer queue or waiting for the retention lock on the meter worker.
+    if !self.recording.load(std::sync::atomic::Ordering::Relaxed) {
+      return Progress {
+        offset,
+        skipped: true,
+        floor: 0,
+      };
+    }
     let queued = self.input.offer(Observation::bytes(frame), || {
       Observation::capture(frame, offset)
     });
@@ -493,6 +513,17 @@ impl Sink<Observation> for Writer {
     let Ok(mut state) = self.views.lock() else {
       return false;
     };
+    let Ok(guard) = self.retention.lock() else {
+      return false;
+    };
+    let policy = &*guard;
+    let capacity = policy.window_ms.div_ceil(40) as usize;
+    if capacity == 0 {
+      drop(guard);
+      drop(state);
+      self.notify(Status::Ready);
+      return true;
+    }
     let published = state.live.get_or_insert_with(|| {
       Arc::new(Cut {
         timeline: Timeline::default(),
@@ -504,20 +535,6 @@ impl Sink<Observation> for Writer {
     // Usually there is a single owner. Only the first append after a
     // freeze copies the live index. Sealed payloads remain shared.
     let live = Arc::make_mut(published);
-    let Ok(guard) = self.retention.lock() else {
-      return false;
-    };
-    let policy = &*guard;
-    let capacity = policy.window_ms.div_ceil(40) as usize;
-    if capacity == 0 {
-      live.keys.clear();
-      live.timeline = Timeline::default();
-      live.sequence = at.sequence;
-      drop(guard);
-      drop(state);
-      self.notify(Status::Ready);
-      return true;
-    }
     let status = record(
       &mut self.file,
       live,
@@ -1034,6 +1051,9 @@ mod tests {
     views.shorten(40);
     assert_eq!(before.keys["key"].times.len(), 3);
     assert_eq!(views.freeze("two", 1).unwrap().keys["key"].times.len(), 1);
+    views.shorten(0);
+    assert!(views.freeze("three", 1).is_err());
+    assert!(Arc::ptr_eq(&before, &views.freeze("one", 1).unwrap()));
   }
 
   #[test]

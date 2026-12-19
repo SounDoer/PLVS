@@ -57,7 +57,7 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Live                       | Metering the current signal as it arrives                                                           | 实时               |                             |
 | Snapshot                   | Every meter frozen at one moment chosen from history; capture continues behind it                   | 快照               | inspect mode, freeze        |
 | History                    | The retained past of a Live measurement that history charts scroll through                          | 历史               |                             |
-| History Length             | How far back Live history reaches: 30, 60, 120 or 240 minutes                                       | 历史时长           | retention                   |
+| History Length             | Live review duration (Off, 10, 30, 60, 120 or 240 minutes)                                          | 历史时长           | retention                   |
 | File Mode                  | Measuring a local audio file instead of a live Source                                               | 文件模式           |                             |
 | Scrubbing                  | Moving through a file's timeline so every panel shows that position                                 | 拖动定位           | seeking                     |
 | Start / Stop               | Stop pauses Live capture; Start resumes it and continues the stopped measurement                    | 开始 / 停止        |                             |

@@ -1,3 +1,5 @@
+import { usePanelSnapshotHistory } from "../../hooks/usePanelSnapshotHistory.js";
+import { PanelNotice } from "./PanelNotice.jsx";
 import { useSnapshotFrame } from "./useSnapshotFrame.js";
 import { liveStereoPeaks } from "../../math/maxHold.js";
 import { usePanelGestures } from "../../uiNavigation/usePanelGestures.js";
@@ -9,11 +11,7 @@ import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
 import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { notifyPanelHoldClear } from "../../lib/panelHoldClear.js";
-import {
-  useFrameData,
-  useHistoryData,
-  usePanelInstanceData,
-} from "../../workspace/AudioDataContext.jsx";
+import { useFrameData, usePanelInstanceData } from "../../workspace/AudioDataContext.jsx";
 import { stereoMapRequestKeyFromControls } from "../../analysis/analysisRequests.js";
 import { normalizePanelControls } from "../../lib/panelControls.js";
 import {
@@ -126,6 +124,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
   const { showAxes, fitContainer } = usePanelPresentation(axesOverride);
   const { channelCount = 0, peakLabelContext, displayAudio, livePanelPeaks } = useFrameData();
   const {
+    panelNotice,
     selectedOffset,
     resolveStereoMapSnapshotForKey,
     historyChartInteractive,
@@ -133,7 +132,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
     totalSamples,
     setSelectedOffset,
     captureCurrentSnapshot,
-  } = useHistoryData();
+  } = usePanelSnapshotHistory();
   const { panelId, panelControls, onPanelControlsChange, panelVisible } = usePanelInstanceData();
   const normalizedPanelControls = useMemo(
     () => normalizePanelControls(panelControls),
@@ -540,6 +539,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
         className
       )}
     >
+      <PanelNotice>{panelNotice}</PanelNotice>
       {holding && <SnapshotLoadingOverlay />}
       <div className="flex min-h-0 flex-1 flex-col gap-0">
         <div

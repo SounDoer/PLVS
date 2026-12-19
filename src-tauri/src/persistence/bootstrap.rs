@@ -98,6 +98,17 @@ mod tests {
     assert_eq!(first, "default");
     let (second, peer) = open_ordinary_launch_workspace(&storage.root, true).unwrap();
     assert!(second.starts_with("workspace-"));
+    assert_eq!(
+      existing.hydrate().unwrap().settings["historyRetentionSec"],
+      3600
+    );
+    assert_eq!(peer.hydrate().unwrap().settings["historyRetentionSec"], 600);
+    peer
+      .save_instance_domain(
+        super::super::WorkspaceDomain::Settings,
+        &json!({"historyRetentionSec": 0}),
+      )
+      .unwrap();
     peer
       .save_workspace_value(
         super::super::WorkspaceValue::CaptureDeviceId,
@@ -117,6 +128,10 @@ mod tests {
     drop(new);
 
     let (restored, session) = open_ordinary_launch_workspace(&storage.root, false).unwrap();
+    assert_eq!(
+      session.hydrate().unwrap().settings["historyRetentionSec"],
+      0
+    );
     assert_eq!(restored, second);
     assert_eq!(
       session.hydrate().unwrap().capture_device_id,

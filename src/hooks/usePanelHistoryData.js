@@ -12,7 +12,7 @@ import {
   HISTORY_MIN_WINDOW_SEC,
   mediaTimeAxisRangeSec,
 } from "../math/historyMath.js";
-import { useHistoryData } from "../workspace/AudioDataContext.jsx";
+import { usePanelSnapshotHistory } from "./usePanelSnapshotHistory.js";
 import { HIST_SAMPLE_SEC } from "./useLoudnessHistory.js";
 import { useHistoryInteraction } from "./useHistoryInteraction.js";
 import { historySelection } from "../math/historySelection.js";
@@ -31,7 +31,7 @@ const TIMELINE_MODULE_IDS = new Set(["loudness", "spectrogram", "waveform"]);
  */
 export function usePanelHistoryData(moduleId, axisViewportData = null, controls = {}) {
   const isTimelinePanel = TIMELINE_MODULE_IDS.has(moduleId);
-  const historyData = useHistoryData(isTimelinePanel);
+  const historyData = usePanelSnapshotHistory(isTimelinePanel);
   const timeViewport = axisViewportData?.axisViewports?.time ?? null;
   const timeViewportRef = useRef(timeViewport);
   useEffect(() => {

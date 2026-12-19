@@ -66,6 +66,8 @@ pub fn hydrate_workspace(
   let source_mixes = json!({ "list": collections["sourceMix"].items.iter().map(|item| &item.document).collect::<Vec<_>>() });
 
   let mut settings = object_at(state, "plvs:settings");
+  // New workspaces always store their choice, including the default and Off.
+  settings.entry("historyRetentionSec").or_insert(json!(3600));
   if let Some(preference) = global_preferences.get("quickTour") {
     settings.insert("quickTour".to_string(), preference.clone());
   }

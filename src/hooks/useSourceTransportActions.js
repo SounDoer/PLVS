@@ -1,3 +1,4 @@
+import { HISTORY_OFF_MESSAGE } from "../lib/panelEmptyMessages.js";
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { UI_PREFERENCES } from "../uiPreferences.js";
 import { pickMediaFile } from "../ipc/fileDialog.js";
@@ -9,6 +10,7 @@ import { pickMediaFile } from "../ipc/fileDialog.js";
  *   liveClearTarget?: () => { selection: object, meter: unknown },
  *   running: boolean,
  *   liveLifecycle?: string,
+ *   historyOff?: boolean,
  *   hasLiveHistory?: boolean | (() => boolean),
  *   selectedOffset: number,
  *   setSelectedOffset: (...args: any[]) => any,
@@ -42,6 +44,7 @@ export function useSourceTransportActions({
   liveClearTarget,
   running,
   liveLifecycle = running ? "running" : "stopped",
+  historyOff = false,
   hasLiveHistory = false,
   selectedOffset,
   setSelectedOffset,
@@ -200,10 +203,22 @@ export function useSourceTransportActions({
       clearSnapshot();
       return;
     }
+    if (historyOff) {
+      raiseNotice?.("info", HISTORY_OFF_MESSAGE);
+      return;
+    }
     const historyAvailable =
       typeof hasLiveHistory === "function" ? hasLiveHistory() : hasLiveHistory;
     if (historyAvailable) selectSnapshot(0);
-  }, [clearSnapshot, hasLiveHistory, selectSnapshot, selectedOffset, sourceMode]);
+  }, [
+    clearSnapshot,
+    hasLiveHistory,
+    historyOff,
+    raiseNotice,
+    selectSnapshot,
+    selectedOffset,
+    sourceMode,
+  ]);
 
   const onSourceTransportAction = useCallback(
     async (/** @type {string} */ actionKind) => {

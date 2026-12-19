@@ -1,3 +1,4 @@
+import { liveHistoryWindowSec } from "../math/historyMath.js";
 import { useCallback, useMemo, useRef } from "react";
 import { readMonitorInventory } from "./monitorInventory.js";
 import { useDock } from "../dock/DockContext.jsx";
@@ -749,9 +750,14 @@ export function AgentControlBridge() {
           ? Math.max(0, (latestTimestampMs - firstTimestampMs) / 1000)
           : 0;
       const availableDurationSec =
-        sourceMode === "file" && Number.isFinite(fileDurationMs)
-          ? Math.min(historyRetentionSec, fileDurationMs / 1000)
-          : Math.min(frozenHistorySec ?? historyRetentionSec, measuredDurationSec);
+        sourceMode === "file"
+          ? Number.isFinite(fileDurationMs)
+            ? fileDurationMs / 1000
+            : measuredDurationSec
+          : Math.min(
+              liveHistoryWindowSec(historyRetentionSec, frozenHistorySec),
+              measuredDurationSec
+            );
       return {
         channelCount,
         channelTopology,
@@ -760,7 +766,10 @@ export function AgentControlBridge() {
         spectralWaveformActive: derivedAnalysisRequests.spectralWaveform,
         timeMaxWindowSec: Math.max(60, availableDurationSec),
         timeMaxOffsetSec: Math.max(0, availableDurationSec - 5),
-        historyAvailable: Number.isFinite(firstTimestampMs) && Number.isFinite(latestTimestampMs),
+        historyAvailable:
+          (sourceMode === "file" || historyRetentionSec !== 0 || selectedOffset >= 0) &&
+          Number.isFinite(firstTimestampMs) &&
+          Number.isFinite(latestTimestampMs),
         // File starts at media time zero, including the lead-in before the first tick.
         historyMaxOffsetSec:
           sourceMode === "file" && Number.isFinite(latestTimestampMs)
@@ -779,6 +788,7 @@ export function AgentControlBridge() {
       fileDurationMs,
       histSourceList,
       histSourceList.version,
+      selectedOffset,
       frozenHistorySec,
       historyRetentionSec,
       sourceMode,

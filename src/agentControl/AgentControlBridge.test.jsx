@@ -11,6 +11,8 @@ const transport = vi.hoisted(() => ({
   lifecycle: "stopped",
   source: "live",
   start: 0,
+  retention: 3600,
+  offset: -1,
   stop: vi.fn(),
   restore: vi.fn(),
   switchSource: vi.fn(),
@@ -61,7 +63,7 @@ vi.mock("../hooks/LoudnessProfileContext.jsx", () => ({
 vi.mock("../settings/SettingsContext.jsx", () => ({
   useAppSettings: () => ({
     customThemes: {},
-    historyRetentionSec: 3600,
+    historyRetentionSec: transport.retention,
     channelLabelOverrides: {},
     autostartReady: true,
     shortcutsReady: true,
@@ -94,7 +96,7 @@ vi.mock("../runtime/MeterRuntimeContext.jsx", () => ({
     analyzingFileId: null,
   }),
   useMeterDisplayState: () => ({
-    selectedOffset: -1,
+    selectedOffset: transport.offset,
     selectSnapshot: () => {},
     clearSnapshot: () => {},
   }),
@@ -145,6 +147,7 @@ vi.mock("./settingsControl.js", () => ({
 }));
 vi.mock("../runtime/DisplaySnapshotContext.jsx", () => ({
   useDisplaySummary: () => ({
+    frozenHistorySec: transport.offset >= 0 ? 3600 : null,
     histSourceList: [{ timestampMs: transport.start }, { timestampMs: 90_000 }],
   }),
 }));
@@ -340,6 +343,29 @@ describe("AgentControlBridge", () => {
       clock.endBatch(revisionBatch);
     }
   });
+});
+
+it("blocks new Live selections while Off but keeps frozen and File ranges available", () => {
+  try {
+    transport.retention = 0;
+    const { rerender } = render(<AgentControlBridge />);
+    const current = () => useAgentControlBridge.mock.calls.at(-1)[0];
+    expect(current().transportContext.historyAvailable).toBe(false);
+    expect(current().analysisContext.timeMaxWindowSec).toBe(60);
+    transport.offset = 10;
+    rerender(<AgentControlBridge />);
+    expect(current().transportContext.historyAvailable).toBe(true);
+    expect(current().analysisContext.timeMaxWindowSec).toBe(90);
+    transport.offset = -1;
+    transport.source = "file";
+    rerender(<AgentControlBridge />);
+    expect(current().transportContext.historyAvailable).toBe(true);
+    expect(current().analysisContext.timeMaxWindowSec).toBe(90);
+  } finally {
+    transport.retention = 3600;
+    transport.offset = -1;
+    transport.source = "live";
+  }
 });
 
 it("allows File selection through media zero but keeps the retained Live bound", () => {

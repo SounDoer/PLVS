@@ -1,13 +1,11 @@
+import { usePanelSnapshotHistory } from "../../hooks/usePanelSnapshotHistory.js";
+import { PanelNotice } from "./PanelNotice.jsx";
 import { useSnapshotFrame } from "./useSnapshotFrame.js";
 import { ChartHoverHud, hudReading, maxHoldHudField } from "./ChartHoverHud.jsx";
 import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
 import { CHART_FILL_OPACITY } from "@/lib/chartFill.js";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  useFrameData,
-  useHistoryData,
-  usePanelInstanceData,
-} from "../../workspace/AudioDataContext.jsx";
+import { useFrameData, usePanelInstanceData } from "../../workspace/AudioDataContext.jsx";
 import { spectrumRequestKeyFromControls } from "../../analysis/analysisRequests.js";
 import { buildSpectrumDataSnapshot } from "../../lib/FrameIntake.js";
 import { normalizePanelControls } from "../../lib/panelControls.js";
@@ -143,6 +141,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     livePanelPeaks,
   } = useFrameData();
   const {
+    panelNotice,
     selectedOffset,
     resolveSpectrumSnapshotForKey,
     getSpectrogramSnapsForKey,
@@ -152,7 +151,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     captureCurrentSnapshot,
     fileDisplayIntake = null,
     sourceMode,
-  } = useHistoryData();
+  } = usePanelSnapshotHistory();
   const { panelId, panelVisible, panelControls, onPanelControlsChange } = usePanelInstanceData();
   const normalizedPanelControls = useMemo(
     () => normalizePanelControls(panelControls),
@@ -906,6 +905,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
         className
       )}
     >
+      <PanelNotice>{panelNotice}</PanelNotice>
       {holding && <SnapshotLoadingOverlay />}
       <div className="flex min-h-0 flex-1 flex-col gap-0">
         <div

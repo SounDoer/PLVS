@@ -1882,6 +1882,31 @@ it("preserves playback before the first checkpoint when resizing without evictio
   expect(intake.snapshotPlaybackHistory().timestampAt(0)).toBe(15);
 });
 
+it("limits Off to a minute of display rows and starts review anew without clearing peaks or a frozen cut", () => {
+  const intake = new FrameIntake({ live: true });
+  const push = (timestampMs, enabled) =>
+    intake.pushFrame(
+      makeFrame({ timestampMs, loudnessHistTick: makeRow({ timestampMs }) }),
+      enabled ? 6000 : 0,
+      48000,
+      false,
+      enabled ? 15000 : 0
+    );
+  push(100, true);
+  const frozen = intake.snapshotScalarHistory();
+  intake.resizeLiveHistory(0, 0);
+  expect(intake.getLoudnessHistory().length).toBe(0);
+  for (let i = 2; i <= 602; i++) push(i * 100, false);
+  expect(intake.livePeakFrames.length).toBe(602);
+  expect(intake.displayHistory.getLoudnessHistory().length).toBe(600);
+  expect(intake.getLoudnessHistory().length).toBe(0);
+  intake.resizeLiveHistory(6000, 15000);
+  push(60300, true);
+  expect(intake.getLoudnessHistory().length).toBe(1);
+  expect(intake.getLoudnessHistory().timestampAt(0)).toBe(60300);
+  expect(frozen.loudness.timestampAt(0)).toBe(100);
+});
+
 it("keeps Live peaks and frozen cuts while skipping rejected archive rows and expiring pressure losses", () => {
   const intake = new FrameIntake({ live: true });
   const push = (timestampMs, fields = {}) =>

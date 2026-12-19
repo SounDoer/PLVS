@@ -1,3 +1,4 @@
+import { PanelNotice } from "./PanelNotice.jsx";
 import { panelOrientation } from "../../math/panelOrientation.js";
 import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
 import {
@@ -32,6 +33,7 @@ function LoudnessBody({ showAxes: axesOverride, className } = {}) {
   const { showAxes, fitContainer } = usePanelPresentation(axesOverride);
   const historyTickSteps = HISTORY_TIME_TICK_STEPS;
   const {
+    panelNotice,
     hasHistoryData,
     historyChartInteractive,
     setSelectedOffset,
@@ -201,6 +203,7 @@ function LoudnessBody({ showAxes: axesOverride, className } = {}) {
         className
       )}
     >
+      <PanelNotice>{panelNotice}</PanelNotice>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0">
         <LoudnessHistoryChart
           orientation={orientation}

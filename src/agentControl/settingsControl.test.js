@@ -137,9 +137,9 @@ describe("Settings Control", () => {
     });
     expect(schema.historyRetentionSec).toMatchObject({
       type: "enum",
-      default: 3600,
+      default: 600,
       current: 3600,
-      options: [1800, 3600, 7200, 14400],
+      options: [0, 600, 1800, 3600, 7200, 14400],
       unit: "s",
     });
   });

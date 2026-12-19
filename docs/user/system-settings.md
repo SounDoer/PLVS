@@ -395,13 +395,21 @@ Module findings use the final overridden colours and link to the corresponding m
 
 ## History and dialogue detection
 
-**History Length** sets how far back Live history panels can be scrolled: 30, 60, 120, or 240
-minutes. Shortening the window keeps the newest history. Increasing it lets more history accumulate
+**History Length** offers **Off**, **10 min**, **30 min**, **60 min**, **120 min** and **240 min**.
+New workspaces start at 10 minutes. Existing workspaces keep their previous setting, including
+the former 60-minute default.
+
+**Off** stops recording Live history. Loudness, Spectrogram and Waveform still show up to one
+minute of rolling data. You can zoom in. Trying to open a new Snapshot briefly shows
+**History Is Off** in the panel or the header. Enabling history starts recording from that
+moment. You cannot review the interval when recording was off.
+
+Shortening the window keeps the newest history. Increasing it lets more history accumulate
 from now on. Expired data cannot be recovered. Neither change interrupts capture, resets the clock
 or affects cumulative readings. An open Snapshot keeps its original range and selection until you
 return to Live. File Mode is unaffected.
 
-PLVS keeps Live measurements and waveform summaries in a temporary file in its local cache.
+With history enabled, PLVS keeps Live measurements and waveform summaries in a temporary file in its local cache.
 The file contains no audio recording. Stop and Start keep the session available. Quitting PLVS
 releases it. On low disk space PLVS may shorten the available history or pause history recording.
 A status notice tells you when this happens. Live metering continues.

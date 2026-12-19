@@ -693,6 +693,27 @@ describe("SpectrumPanel", () => {
     expect(hud.parentElement.hasAttribute("data-chart-hud-boundary")).toBe(true);
   });
 
+  it("keeps the chart mounted and briefly explains a blocked Snapshot while Off", () => {
+    vi.useFakeTimers();
+    const captureCurrentSnapshot = vi.fn();
+    renderPanel(
+      liveAudioData(liveResult(), {
+        historyOff: true,
+        historyChartInteractive: true,
+        totalSamples: 3,
+        captureCurrentSnapshot,
+      })
+    );
+    const chart = screen.getByTestId("spectrum-chart");
+    expect(screen.queryByText("History Is Off")).toBeNull();
+    fireEvent.click(chart);
+    expect(screen.getByText("History Is Off").getAttribute("role")).toBe("status");
+    expect(captureCurrentSnapshot).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(2000));
+    expect(screen.queryByText("History Is Off")).toBeNull();
+    expect(screen.getByTestId("spectrum-chart")).toBe(chart);
+  });
+
   it("captures the current snapshot when left-clicking the chart with history data", () => {
     const captureCurrentSnapshot = vi.fn();
     renderPanel(

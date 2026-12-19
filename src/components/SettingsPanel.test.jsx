@@ -1320,14 +1320,18 @@ describe("SettingsPanel", () => {
 
   it("explains what History Length preserves", () => {
     const tip =
-      "How far back Live history can be inspected. Changing it preserves the current measurement and any open Snapshot. File analysis is unaffected.";
+      "Off shows up to one minute of Live data without recording history. Changes preserve measurements, open Snapshots and File analysis.";
     render(<SettingsPanel {...BASE_PROPS} {...HISTORY_PROPS} />);
     expect(screen.queryByText(tip)).toBeNull();
     fireEvent.mouseEnter(screen.getByRole("button", { name: `History Length help: ${tip}` }));
     expect(screen.getByText(tip)).toBeTruthy();
   });
 
-  it("calls setHistoryRetentionSec when a new option is chosen", () => {
+  it.each([
+    ["Off", "0"],
+    ["10 min", "600"],
+    ["120 min", "7200"],
+  ])("selects History Length %s", (label, seconds) => {
     const setHistoryRetentionSec = vi.fn();
     render(
       <SettingsPanel
@@ -1337,8 +1341,8 @@ describe("SettingsPanel", () => {
       />
     );
     fireEvent.click(screen.getByLabelText("History Length"));
-    fireEvent.click(screen.getByText("120 min"));
-    expect(setHistoryRetentionSec).toHaveBeenCalledWith("7200");
+    fireEvent.click(screen.getByText(label));
+    expect(setHistoryRetentionSec).toHaveBeenCalledWith(seconds);
   });
 
   const DIALOGUE_PROPS = {

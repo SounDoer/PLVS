@@ -1,3 +1,4 @@
+import { liveHistoryWindowSec } from "../math/historyMath.js";
 import { measurePlacementGeometry } from "../workspace/panelPlacementGeometry.js";
 import { KEYBOARD_SHORTCUT_ACTIONS } from "../data/keyboardShortcutActions.js";
 import { useWindowChrome } from "../hooks/WindowChromeContext.jsx";
@@ -806,7 +807,7 @@ export function DockAccessoriesProvider({ children }) {
       sharedFrequencyViewport: workspaceState.axisViewports.frequency,
       sharedTimeViewport: {
         ...workspaceState.axisViewports.time,
-        maxWindowSec: frozenHistorySec ?? historyRetentionSec,
+        maxWindowSec: liveHistoryWindowSec(historyRetentionSec, frozenHistorySec),
         totalSamples: historyTotalSamples,
       },
       isDefault: layoutIsDefault,

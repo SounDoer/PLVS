@@ -110,6 +110,20 @@ describe("useSourceTransportActions", () => {
     expect(empty.props.selectSnapshot).not.toHaveBeenCalled();
   });
 
+  it("explains Off on the shortcut but still lets an open Snapshot exit", () => {
+    const raiseNotice = vi.fn();
+    const clearSnapshot = vi.fn();
+    const options = { historyOff: true, hasLiveHistory: true, raiseNotice, clearSnapshot };
+    const live = renderActions(options);
+    act(() => live.result.current.toggleLiveSnapshot());
+    expect(raiseNotice).toHaveBeenCalledWith("info", "History Is Off");
+    expect(live.props.selectSnapshot).not.toHaveBeenCalled();
+    const frozen = renderActions({ ...options, selectedOffset: 0 });
+    act(() => frozen.result.current.toggleLiveSnapshot());
+    expect(clearSnapshot).toHaveBeenCalledOnce();
+    expect(raiseNotice).toHaveBeenCalledOnce();
+  });
+
   it("returns an active Snapshot to Live without changing capture", () => {
     const clearSnapshot = vi.fn();
     const { result, props } = renderActions({

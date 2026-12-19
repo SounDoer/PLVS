@@ -142,7 +142,8 @@ impl WorkspaceCatalog {
       }
     };
     let opening = (|| {
-      store.save(&serde_json::json!({}))?;
+      // Seed the new default explicitly. Older workspaces omitted their one-hour default.
+      store.save(&serde_json::json!({"plvs:settings": {"historyRetentionSec": 600}}))?;
       let session = WorkspacePersistenceSession::open(&self.identity_root, &workspace_id)?;
       let mut connection = self
         .repository

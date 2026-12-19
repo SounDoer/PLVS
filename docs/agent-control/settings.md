@@ -141,8 +141,10 @@ reapply document sizing, and successful mutation waits for persistence.
 
 ## History length
 
-`historyRetentionSec` accepts only the numeric enum `1800`, `3600`, `7200`, or `14400`, with `3600`
-as the default. It does not accept numeric strings, clamp, or choose a nearest option. Changing it
+`historyRetentionSec` accepts only the numeric enum `0`, `600`, `1800`, `3600`, `7200`, or `14400`.
+New workspaces default to `600`. Older workspaces with an omitted value retain `3600`.
+Zero means Off. Live charts retain a one-minute display window. New Live Snapshot requests
+return `historyUnavailable` until recording resumes and measurements are available. It does not accept numeric strings, clamp, or choose a nearest option. Changing it
 preserves the current Live measurement, clock and any open Snapshot. A shorter window immediately
 limits new Live reviews. Extending it cannot recover expired rows. File results are unaffected.
 

@@ -19,7 +19,11 @@ import {
   KEYBOARD_SHORTCUT_ACTIONS,
   configuredShortcutConflict,
 } from "@/data/keyboardShortcutActions.js";
-import { INTERFACE_SIZE_OPTIONS } from "@/settings/defaults.js";
+import {
+  INTERFACE_SIZE_OPTIONS,
+  DEFAULT_HISTORY_RETENTION_SEC,
+  HISTORY_RETENTION_OPTIONS_SEC,
+} from "@/settings/defaults.js";
 import { ThemePicker } from "./ThemePicker.jsx";
 import { SharesetsBrowseButton } from "./SharesetsBrowseButton.jsx";
 import { DOCS_URL, RELEASES_INDEX_URL, SHARESETS_URL } from "../ipc/openExternal.js";
@@ -717,7 +721,7 @@ export function SettingsContent({
   retryAutostart = null,
   closeAction = "ask",
   setCloseAction = () => {},
-  historyRetentionSec = 3600,
+  historyRetentionSec = DEFAULT_HISTORY_RETENTION_SEC,
   setHistoryRetentionSec = () => {},
   liveDialogueDetection = true,
   setLiveDialogueDetection = () => {},
@@ -1280,7 +1284,7 @@ export function SettingsContent({
             labelNode={
               <SettingsLabelWithTip
                 label="History Length"
-                tip="How far back Live history can be inspected. Changing it preserves the current measurement and any open Snapshot. File analysis is unaffected."
+                tip="Off shows up to one minute of Live data without recording history. Changes preserve measurements, open Snapshots and File analysis."
               />
             }
           >
@@ -1297,10 +1301,11 @@ export function SettingsContent({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent position="popper" variant="flush">
-                <SelectItem value="1800">30 min</SelectItem>
-                <SelectItem value="3600">60 min</SelectItem>
-                <SelectItem value="7200">120 min</SelectItem>
-                <SelectItem value="14400">240 min</SelectItem>
+                {HISTORY_RETENTION_OPTIONS_SEC.map((seconds) => (
+                  <SelectItem key={seconds} value={String(seconds)}>
+                    {seconds === 0 ? "Off" : String(seconds / 60) + " min"}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </SettingsRow>

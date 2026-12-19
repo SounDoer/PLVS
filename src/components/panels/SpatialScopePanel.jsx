@@ -1,3 +1,5 @@
+import { usePanelSnapshotHistory } from "../../hooks/usePanelSnapshotHistory.js";
+import { PanelNotice } from "./PanelNotice.jsx";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../../lib/panelControls.js";
 import { SPATIAL_SCOPE_FILL_OPACITY } from "../../lib/chartFill.js";
@@ -5,7 +7,6 @@ import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
 import {
   useFrameData,
   usePanelPresentation,
-  useHistoryData,
   usePanelInstanceData,
 } from "../../workspace/AudioDataContext.jsx";
 import { getPeakMeterChannelLabels } from "../../math/peakMeterChannelLabels.js";
@@ -326,6 +327,7 @@ export function SpatialScopePanel() {
   const { showAxes } = usePanelPresentation();
   const { panelControls, onPanelControlsChange, panelVisible } = usePanelInstanceData();
   const {
+    panelNotice,
     visualWaveformHist,
     selectedMediaTimestampMs,
     visualTimestampMs,
@@ -334,7 +336,7 @@ export function SpatialScopePanel() {
     totalSamples,
     captureCurrentSnapshot,
     setSelectedOffset,
-  } = useHistoryData();
+  } = usePanelSnapshotHistory();
   if (panelVisible === false) return null;
   const frequency = panelControls?.spatialScopeFrequencyBands === true;
   const rms = displayAudio?.rmsDb ?? [];
@@ -364,7 +366,8 @@ export function SpatialScopePanel() {
       )
     : null;
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col">
+    <div className="relative flex h-full min-h-0 flex-1 flex-col">
+      <PanelNotice>{panelNotice}</PanelNotice>
       <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
         <SpatialPlot
           layered={layered}

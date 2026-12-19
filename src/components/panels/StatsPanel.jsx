@@ -1,3 +1,4 @@
+import { PanelNotice } from "./PanelNotice.jsx";
 import { cn } from "@/lib/utils";
 import { memo, useLayoutEffect, useRef, useState } from "react";
 import { StatsOff } from "../StatsOff.jsx";
@@ -265,9 +266,7 @@ export function StatsPanel() {
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] px-[calc(var(--ui-panel-pad-x)-var(--ui-metric-row-pad-x))]">
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-0">
         {mode === "too-small" && visibleMetrics.length > 0 && (
-          <div className="absolute inset-0 grid place-items-center px-1 text-center text-[length:var(--ui-fs-metric-meta)] text-muted-foreground">
-            Panel Too Small
-          </div>
+          <PanelNotice>Panel Too Small</PanelNotice>
         )}
         <div
           ref={listRef}

@@ -35,6 +35,46 @@ function wrapperFor(value) {
 describe("usePanelHistoryData", () => {
   afterEach(() => vi.useRealTimers());
 
+  it("shows a local, renewable Off notice without selecting or changing the saved viewport", () => {
+    vi.useFakeTimers();
+    const selectSnapshot = vi.fn();
+    const data = historyData({
+      historyOff: true,
+      selectedOffset: -1,
+      historyWindowSec: 600,
+      historyMaxWindowSec: 60,
+      selectSnapshot,
+    });
+    const { result } = renderHook(
+      () => [usePanelHistoryData("loudness"), usePanelHistoryData("spectrogram")],
+      { wrapper: wrapperFor(data) }
+    );
+    const click = () =>
+      act(() =>
+        result.current[0].onHistoryPointerDown({
+          button: 0,
+          clientX: 20,
+          clientY: 10,
+          currentTarget: {
+            getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 50 }),
+            setPointerCapture: vi.fn(),
+          },
+        })
+      );
+    expect(result.current[0].clampedWindowSec).toBe(60);
+    click();
+    act(() => vi.advanceTimersByTime(1500));
+    click();
+    act(() => vi.advanceTimersByTime(1500));
+    expect(result.current[0].panelNotice).toBe("History Is Off");
+    expect(result.current[1].panelNotice).toBe("");
+    act(() => vi.advanceTimersByTime(500));
+    expect(result.current[0].panelNotice).toBe("");
+    expect(selectSnapshot).not.toHaveBeenCalled();
+    expect(data.setSelectedOffset).not.toHaveBeenCalled();
+    expect(data.setHistoryWindowSec).not.toHaveBeenCalled();
+  });
+
   it("derives one timeline panel's effective viewport from the global history inputs", () => {
     const { result } = renderHook(() => usePanelHistoryData("loudness"), {
       wrapper: wrapperFor(historyData()),

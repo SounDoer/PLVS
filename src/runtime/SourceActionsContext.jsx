@@ -163,6 +163,7 @@ export function SourceActionsProvider({ children }) {
     getFileSourceToken,
     running,
     liveLifecycle,
+    historyOff: settings.historyRetentionSec === 0,
     hasLiveHistory: () => liveIntakeRef.current.getLoudnessHistory().length > 0,
     selectedOffset,
     setSelectedOffset,

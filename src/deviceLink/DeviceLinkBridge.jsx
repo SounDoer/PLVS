@@ -1,3 +1,4 @@
+import { liveHistoryWindowSec } from "../math/historyMath.js";
 import {
   createRowConfigRecovery,
   panelRowBoundary,
@@ -295,7 +296,7 @@ export function DeviceLinkBridge() {
   // The display follows the Workbench's Hide Axes & Labels; it shows no panel headers at all.
   const { view: chromeView } = useWindowChrome();
   const { focusView, interfaceSize, historyRetentionSec: configuredHistorySec } = useAppSettings();
-  const historyRetentionSec = frozenHistorySec ?? configuredHistorySec;
+  const historyRetentionSec = liveHistoryWindowSec(configuredHistorySec, frozenHistorySec);
   const axes = !normalizePanelPresentation(chromeView?.panelPresentation, focusView).workspace
     .hideAxesAndLabels;
   const headerPositionMs = snapshotActive && sourceMode === "file" ? targetTimestampMs : null;

@@ -1,3 +1,4 @@
+import { LIVE_DISPLAY_ONLY_SEC } from "../math/historyMath.js";
 import { MeterDetails } from "./MeterDetails.js";
 import { PlaybackHistory } from "./PlaybackHistory.js";
 import { createPeakRuntime } from "./peakRuntime.js";
@@ -247,7 +248,14 @@ export class FrameIntake {
   // Retention affects review only. Keep the current measurement, all
   // follower state and previously frozen views independent of this limit.
   resizeLiveHistory(histMaxSamples, visualMaxSamples) {
-    if (!this._live || histMaxSamples <= 0 || visualMaxSamples <= 0) return;
+    if (!this._live) return;
+    if (histMaxSamples === 0) {
+      // Off drops review data even while stopped. The existing frozen views own their rows.
+      this._clearReviewHistory();
+      return;
+    }
+    if (histMaxSamples < 0 || visualMaxSamples <= 0) return;
+    this._displayOnly = null;
     if (histMaxSamples !== this._histCapacity) {
       this._scalarHistory.resize(histMaxSamples);
       this._loudnessDisplayIndex.resize(histMaxSamples);
@@ -386,8 +394,9 @@ export class FrameIntake {
     }
     if (this._live) {
       if (frame.historyFloorMs > this._historyFloor) this._expireBefore(frame.historyFloorMs);
-      if (frame.historySkipped) {
-        // Only the unrecoverable interval needs a separate Live display.
+      const historyOff = histMaxSamples === 0;
+      if (historyOff || frame.historySkipped) {
+        // Off and skipped intervals both need Live graphics without review data.
         // Reuse the panel intake, with no archive, for at most one minute.
         // The review snapshot still freezes this intake's committed series.
         if (!this._displayOnly) {
@@ -397,13 +406,14 @@ export class FrameIntake {
         const display = this._displayOnly;
         display._histTimestamp.offsetMs = this._histTimestamp.offsetMs;
         display._visualTimestamp.offsetMs = this._visualTimestamp.offsetMs;
-        display.setRetainedVisualKeys(this._retainedVisualKeys, 60000);
-        const first = frame.timestampMs + display._visualTimestamp.offsetMs - 60000;
+        const windowMs = LIVE_DISPLAY_ONLY_SEC * 1000;
+        display.setRetainedVisualKeys(this._retainedVisualKeys, windowMs);
+        const first = frame.timestampMs + display._visualTimestamp.offsetMs - windowMs;
         if (first > display._historyFloor) display._expireBefore(first);
         display._appendDisplayRows(
           frame,
-          Math.min(histMaxSamples, 600),
-          Math.min(visualMaxSamples, 1500),
+          historyOff ? windowMs / 100 : Math.min(histMaxSamples, windowMs / 100),
+          historyOff ? windowMs / 40 : Math.min(visualMaxSamples, windowMs / 40),
           defaultSampleRate,
           livePeaks,
           false
@@ -858,13 +868,20 @@ export class FrameIntake {
   reset() {
     this._displayOnly = null;
     this._historyFloor = 0;
-    this._playbackHistory = null;
     this._lastMeterMs = NaN;
     this.fileCorrelations?.clear();
     this.livePanelPeaks.reset();
     this.peakRuntime?.reset();
     this.liveSpectrumHolds?.reset();
     this.livePeakFrames?.clear();
+    this._clearReviewHistory();
+    this._pendingFrequencyMarker = null;
+    this._histTimestamp = createTimestampDomain();
+    this._visualTimestamp = createTimestampDomain();
+  }
+
+  _clearReviewHistory() {
+    this._playbackHistory = null;
     this._scalarHistory.clear();
     this._loudnessDisplayIndex.clear();
     this._waveformHistoryIndex?.clear();
@@ -872,7 +889,6 @@ export class FrameIntake {
     this._waveformResumeFloorMs = NaN;
     this._sparseFrequencyChannelMarkers.clear();
     this._channelMetadataSnap.clear();
-    this._pendingFrequencyMarker = null;
     this._visualWaveformHist.clear();
     for (const histories of [
       this._visualSpectrumHistByKey,
@@ -883,7 +899,5 @@ export class FrameIntake {
       histories.clear();
     }
     this._unneededVisualKeysSince = new Map();
-    this._histTimestamp = createTimestampDomain();
-    this._visualTimestamp = createTimestampDomain();
   }
 }
