@@ -272,6 +272,7 @@ export function StatsPanel() {
           data-ui-target={panelId ? `scroll:stats:${panelId}` : undefined}
           data-stats-viewport
           data-stats-mode={mode}
+          aria-hidden={showTooSmall}
           className={cn(
             "flex min-h-0 flex-1 flex-col gap-[var(--ui-metric-list-gap)] overflow-x-hidden overflow-y-auto [contain:layout_size]",
             showTooSmall && "invisible"

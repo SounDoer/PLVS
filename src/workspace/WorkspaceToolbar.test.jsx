@@ -17,6 +17,7 @@ import { LoudnessProfileProvider } from "../hooks/LoudnessProfileContext.jsx";
 import { workspaceStore } from "../persistence/index.js";
 
 vi.mock("framer-motion", () => ({
+  AnimatePresence: ({ children }) => children,
   motion: {
     div: ({ children, ...props }) => <div {...props}>{children}</div>,
   },

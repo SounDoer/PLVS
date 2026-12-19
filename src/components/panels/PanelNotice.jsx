@@ -25,7 +25,7 @@ export const PanelNotice = memo(function PanelNotice(
         >
           <span
             role="status"
-            className={`${POPOVER_SURFACE_CLASS} min-w-0 max-w-full text-balance [overflow-wrap:anywhere] px-2.5 py-1.5 text-[length:var(--ui-fs-control)] font-medium`}
+            className={`${POPOVER_SURFACE_CLASS} min-w-0 max-w-full text-balance [overflow-wrap:anywhere] px-2 py-1 text-[length:var(--ui-fs-control)] font-medium`}
           >
             {children}
           </span>
