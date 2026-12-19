@@ -564,6 +564,27 @@ describe("MeterRuntimeProvider", () => {
     expect(result.current.runtime.fileSessions).toHaveLength(1);
   });
 
+  it("does not carry a queued Start to a replacement Live selection", async () => {
+    const { result } = renderHook(
+      () => ({ runtime: useMeterRuntime(), assembly: useMeterRuntimeAssembly() }),
+      { wrapper }
+    );
+    act(() => result.current.runtime.switchSource("file"));
+    act(() => result.current.runtime.beginFileAnalysis("C:/a.wav", {}));
+    let finishStop;
+    result.current.assembly.stopFileAnalysisRef.current = () =>
+      new Promise((resolve) => {
+        finishStop = resolve;
+      });
+    act(() => result.current.runtime.switchSource("live"));
+    act(() => result.current.runtime.startLive());
+    act(() => result.current.runtime.switchSource("file"));
+    act(() => result.current.runtime.switchSource("live"));
+    await act(async () => finishStop());
+    expect(result.current.runtime.running).toBe(false);
+    expect(result.current.runtime.fileTaskBusy).toBe(false);
+  });
+
   it("keeps the transport reserved until a pending stop settles after completion", async () => {
     const { result } = renderHook(
       () => ({ runtime: useMeterRuntime(), assembly: useMeterRuntimeAssembly() }),

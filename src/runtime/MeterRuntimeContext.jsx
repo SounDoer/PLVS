@@ -199,8 +199,11 @@ export function MeterRuntimeProvider({ children }) {
   };
   const startLive = () => {
     if (pendingFileStopRef.current || taskSessionRef.current || liveClearPendingRef.current) {
+      const selection = sourceSelectionRef.current;
       void stopFileAnalysis()
-        .then(startLiveForControl)
+        .then(() => {
+          if (sourceSelectionRef.current === selection) return startLiveForControl();
+        })
         .catch(() => {});
     } else {
       transport.startLive();
