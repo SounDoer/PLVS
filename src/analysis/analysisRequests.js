@@ -137,6 +137,7 @@ export function deriveAnalysisRequests(
   const vectorscopeByKey = new Map();
   const stereoMapByKey = new Map();
   let spectralWaveform = false;
+  let spatialFrequency = false;
 
   const addStereoMapRequest = (/** @type {string} */ panelId, controls) => {
     const measurement = stereoMapMeasurementControlsFromControls(controls);
@@ -160,6 +161,15 @@ export function deriveAnalysisRequests(
 
   for (const panelId of orderedPanelIds) {
     const moduleId = resolvePanelModuleId(state, panelId);
+    // Display toggles must not leave gaps in the shared spectral history.
+    if (moduleId === "waveform") {
+      spectralWaveform = true;
+      continue;
+    }
+    if (moduleId === "spatial-scope") {
+      spatialFrequency = true;
+      continue;
+    }
     const controls = getPanelControls(state, panelId);
     if (moduleId === "spectrum" || moduleId === "spectrogram") {
       const key = spectrumRequestKeyFromControls(controls);
@@ -180,8 +190,6 @@ export function deriveAnalysisRequests(
         panelId,
         state.panelControlsById?.[panelId] ?? state.panelControls ?? undefined
       );
-    } else if (moduleId === "waveform") {
-      spectralWaveform ||= controls.waveformFrequencyColor || controls.waveformCentroid;
     }
   }
 
@@ -194,9 +202,7 @@ export function deriveAnalysisRequests(
     spectrumRequests: [...spectrumByKey.values()],
     vectorscopeRequests: [...vectorscopeByKey.values()],
     stereoMapRequests: [...stereoMapByKey.values()],
-    ...(orderedPanelIds.some((id) => resolvePanelModuleId(state, id) === "spatial-scope")
-      ? { spatialFrequency: true }
-      : {}),
+    ...(spatialFrequency ? { spatialFrequency: true } : {}),
     spectralWaveform,
   };
 }

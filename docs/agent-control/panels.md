@@ -209,9 +209,9 @@ Spectrum, Stereo Map, Polar Level and Level Meter use `maxHold` with `off`, `dec
 - The frequency split controls are effective only while `frequencyColor` is on; a touched
   `frequencyBandsHz` warns with reason `frequencyColorOff`. Turning Frequency Color off does not warn
   about untouched stored bands.
-- Frequency Color and Centroid each request the shared `spectralWaveform` analysis, reported as
-  `analysis.spectralWaveform`. It is one shared boolean request, not a keyed family, and a reset that
-  removes the last requester leaves it unrequested.
+- Each open Waveform panel requests the shared boolean `spectralWaveform` analysis, reported as
+  `analysis.spectralWaveform`. Frequency Color and Centroid only affect display. Resetting controls
+  keeps the request active until the last Workspace or active Dock Waveform closes.
 - Time axis: read-only here.
 
 ### Stereo Map

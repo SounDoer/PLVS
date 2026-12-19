@@ -573,7 +573,9 @@ a short row on a gap or period change. Expiration follows capture time because a
 would shorten history on faster devices. A column query reads indexed rows, the unfinished row
 and the exact blocks at its boundaries. Snapshot shares sealed chunks and freezes the active tail.
 Loudness history continues on its own cadence, and Waveform Frequency Color and Centroid use the
-separate spectral history. Existing File Mode checkpoints and legacy fixtures retain their
+separate spectral history. A Waveform in the Workspace tree or active Dock requests these metrics
+even with both overlays hidden. This keeps history continuous across display changes and shares
+physical channel transforms with other spectral consumers. Existing File Mode checkpoints and legacy fixtures retain their
 row-based projection behind the same viewport reader.
 
 #### Panel rendering

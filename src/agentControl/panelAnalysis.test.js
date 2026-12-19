@@ -84,7 +84,7 @@ describe("readPublicPanelAnalysis", () => {
     });
   });
 
-  it("reports the spectral runtime as active but not requested when the Waveform panel has plain defaults", () => {
+  it("reports a Waveform request even with both overlays hidden", () => {
     const workspace = {
       ...DEFAULT_WORKSPACE_STATE,
       panelControlsById: {
@@ -98,7 +98,7 @@ describe("readPublicPanelAnalysis", () => {
         spectralWaveformActive: true,
       })
     ).toEqual({
-      spectralWaveform: { requestedByPanel: false, runtime: "active" },
+      spectralWaveform: { requestedByPanel: true, runtime: "active" },
     });
   });
 });

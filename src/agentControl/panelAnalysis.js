@@ -68,7 +68,7 @@ export function readPublicPanelAnalysis(workspace, panelId, context = {}) {
   if (moduleId === "waveform") {
     return {
       spectralWaveform: {
-        requestedByPanel: controls.waveformFrequencyColor || controls.waveformCentroid,
+        requestedByPanel: true,
         runtime: context.spectralWaveformActive === true ? "active" : "notRequested",
       },
     };

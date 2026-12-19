@@ -370,6 +370,11 @@ shows the current reading with energy fade. Held areas have no extra outline.
 A DAW-style per-channel amplitude envelope over the session history. Optionally colour it by
 frequency content and show the spectral centroid.
 
+While a Waveform panel is open, PLVS measures frequency content even when **Frequency Color**
+and **Centroid** are both off. Turn either on to see it across the available history, including
+in Snapshot. Live intervals captured with no Waveform panel lack these details. For a file
+analysed without Waveform, open the panel and reanalyse the file to add them.
+
 In Live, each meter update carries the latest completed waveform peaks at every Time Range.
 Faster updates preserve the same history duration. Zoom in to see finer
 detail in the same audio, including when panning or viewing a Snapshot. If audio stops arriving

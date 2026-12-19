@@ -133,32 +133,19 @@ describe("analysisRequests", () => {
     ).toBe(baseline);
   });
 
-  it("activates shared spectral Waveform analysis for either display toggle", () => {
-    const makeState = (controls) =>
-      state({
-        panelsById: { waveform: { id: "waveform", moduleId: "waveform" } },
-        panelControlsById: { waveform: { ...DEFAULT_PANEL_CONTROLS, ...controls } },
-      });
-
-    expect(
-      deriveAnalysisRequests(
-        /** @type {Parameters<typeof deriveAnalysisRequests>[0]} */ (makeState({}))
-      ).spectralWaveform
-    ).toBe(false);
-    expect(
+  it("keeps the same spectral request until the last Waveform leaves the tree", () => {
+    const panelsById = { w: { id: "w", moduleId: "waveform" } };
+    const requests = (controls, tree = leaf(["w"])) =>
       deriveAnalysisRequests(
         /** @type {Parameters<typeof deriveAnalysisRequests>[0]} */ (
-          makeState({ waveformFrequencyColor: true })
+          state({ panelsById, tree, panelControlsById: { w: controls } })
         )
-      ).spectralWaveform
-    ).toBe(true);
-    expect(
-      deriveAnalysisRequests(
-        /** @type {Parameters<typeof deriveAnalysisRequests>[0]} */ (
-          makeState({ waveformCentroid: true })
-        )
-      ).spectralWaveform
-    ).toBe(true);
+      );
+    const hidden = requests({ waveformFrequencyColor: false, waveformCentroid: false });
+    expect(hidden.spectralWaveform).toBe(true);
+    expect(requests({ waveformFrequencyColor: true })).toEqual(hidden);
+    expect(requests({ waveformCentroid: true })).toEqual(hidden);
+    expect(requests({}, leaf([])).spectralWaveform).toBe(false);
   });
 
   it("deduplicates identical spectrum requests", () => {

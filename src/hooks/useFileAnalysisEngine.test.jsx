@@ -234,7 +234,7 @@ describe("useFileAnalysisEngine", () => {
       spectrogram: { spectrumChannel: { type: "pair", x: 4, y: 5 } },
       vectorscope: { vectorscopePair: { x: 4, y: 5 } },
       "stereo-map": { stereoMapPair: { x: 4, y: 5 } },
-      waveform: { waveformFrequencyColor: true },
+      waveform: { waveformFrequencyColor: false, waveformCentroid: false },
     };
     const tabs = Object.keys(controls);
     const { updateFileSession } = renderHarness({

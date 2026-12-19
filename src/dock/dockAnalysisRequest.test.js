@@ -88,16 +88,18 @@ describe("mergeDockSpectrumRequest", () => {
 });
 
 describe("mergeDockAnalysisRequests", () => {
-  it("ORs Dock Waveform spectral needs into the shared request", () => {
-    const off = mergeDockAnalysisRequests(EMPTY_DERIVED, [
-      { panelId: "waveform", moduleId: "waveform", controls: {} },
-    ]);
-    expect(off.spectralWaveform).toBe(false);
-
-    const on = mergeDockAnalysisRequests(EMPTY_DERIVED, [
-      { panelId: "waveform", moduleId: "waveform", controls: { centroid: true } },
-    ]);
-    expect(on.spectralWaveform).toBe(true);
+  it("shares one request with Dock Waveform even when both overlays are hidden", () => {
+    const panels = [
+      {
+        panelId: "waveform",
+        moduleId: "waveform",
+        controls: { frequencyColor: false, centroid: false },
+      },
+    ];
+    const merged = mergeDockAnalysisRequests(EMPTY_DERIVED, panels);
+    expect(merged.spectralWaveform).toBe(true);
+    expect(mergeDockAnalysisRequests(merged, panels)).toBe(merged);
+    expect(mergeDockAnalysisRequests(EMPTY_DERIVED, []).spectralWaveform).toBe(false);
   });
 
   it("adds a configured Dock vectorscope request", () => {
