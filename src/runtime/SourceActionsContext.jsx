@@ -223,7 +223,12 @@ export function SourceActionsProvider({ children }) {
   );
   const changeHistoryRetention = async (value, control = null) => {
     const next = normalizeHistoryRetentionSec(Number(value));
-    if (crossesHistoryOff(settings.historyRetentionSec, next) && !control?.alreadyCleared) {
+    // Agent Control may have awaited another setting while the UI changed retention.
+    const previous = settings.getHistoryRetentionSec();
+    if (control && previous !== settings.historyRetentionSec) {
+      throw new Error("History Length changed before applying the requested setting.");
+    }
+    if (crossesHistoryOff(previous, next) && !control?.alreadyCleared) {
       const target = control?.target ?? liveClearTarget();
       if (target.selection.mode === "file") {
         const current = liveClearTarget();
@@ -238,6 +243,10 @@ export function SourceActionsProvider({ children }) {
       } else if (!(await actions.clearAll())) {
         return false;
       }
+    }
+    if (settings.getHistoryRetentionSec() !== previous) {
+      if (control) throw new Error("History Length changed during the reset.");
+      return false;
     }
     return setHistoryRetentionSec(next);
   };

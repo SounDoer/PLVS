@@ -177,6 +177,7 @@ export class FrameIntake {
     this._waveformBlocks = null;
     this._waveformResumeFloorMs = NaN;
     this._displayOnly = null;
+    this._historyOff = false;
     this._historyFloor = 0;
     this._histCapacity = 1;
     this._scalarHistory = new ScalarHistoryStore(1, undefined, !!this._readMeters);
@@ -251,11 +252,14 @@ export class FrameIntake {
     if (!this._live) return;
     if (histMaxSamples === 0) {
       // Off drops review data even while stopped. The existing frozen views own their rows.
+      this._historyOff = true;
       this._clearReviewHistory();
       return;
     }
     if (histMaxSamples < 0 || visualMaxSamples <= 0) return;
-    this._displayOnly = null;
+    // A timed resize must preserve the rolling view during a storage interruption.
+    if (this._historyOff) this._displayOnly = null;
+    this._historyOff = false;
     if (histMaxSamples !== this._histCapacity) {
       this._scalarHistory.resize(histMaxSamples);
       this._loudnessDisplayIndex.resize(histMaxSamples);

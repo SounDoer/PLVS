@@ -2041,7 +2041,7 @@ it("expires slow native visual rows by measurement time before their count limit
 
 it("rolls Live charts through a storage pause without adding unrecorded rows to Snapshot", () => {
   const intake = new FrameIntake({ live: true });
-  const push = (time, historySkipped) =>
+  const push = (time, historySkipped, capacity = 6000) =>
     intake.pushFrame(
       makeFrame({
         timestampMs: time,
@@ -2052,19 +2052,21 @@ it("rolls Live charts through a storage pause without adding unrecorded rows to 
           spectrumByKey: { mono: { bandCentersHz: [100], smoothDb: [-20] } },
         },
       }),
-      1000,
+      capacity,
       48000,
       false,
-      2500
+      capacity * 2.5
     );
   push(100, false);
   push(200, true);
   push(300, true);
   expect(intake.displayHistory.getLoudnessHistory().timestampAt(1)).toBe(300);
+  intake.resizeLiveHistory(18000, 45000);
+  expect(intake.displayHistory.getLoudnessHistory().timestampAt(1)).toBe(300);
   expect(intake.getSpectrogramSnapsForKey("mono").timestampAt(1)).toBe(300);
   expect(intake.snapshotScalarHistory().loudness.length).toBe(1);
   expect(intake.snapshotVisualSpectrumByKey().mono.length).toBe(1);
-  push(400, false);
+  push(400, false, 18000);
   expect(intake.displayHistory).toBe(intake);
   expect(intake.getLoudnessHistory().timestampAt(1)).toBe(400);
 });

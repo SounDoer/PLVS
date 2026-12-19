@@ -99,6 +99,24 @@ describe("SourceActionsProvider", () => {
     }
   );
 
+  it("rejects a delayed Agent Control duration change after the UI switches to Off", async () => {
+    const { result } = renderHook(
+      () => ({
+        actions: useSourceActions(),
+        settings: useAppSettings(),
+        runtime: useMeterRuntime(),
+      }),
+      { wrapper }
+    );
+    const delayed = result.current.actions.changeHistoryRetention;
+    const target = result.current.runtime.liveClearTarget();
+    await act(() => result.current.actions.changeHistoryRetention(0));
+    await expect(delayed(1800, { target, alreadyCleared: false })).rejects.toThrow(
+      "History Length changed"
+    );
+    expect(result.current.settings.historyRetentionSec).toBe(0);
+  });
+
   it("preserves the Live measurement between timed History Length choices", async () => {
     const { result } = renderHook(
       () => ({ actions: useSourceActions(), settings: useAppSettings() }),
