@@ -404,10 +404,14 @@ minute of rolling data. You can zoom in. Trying to open a new Snapshot briefly s
 **History Is Off** in the panel or the header. Enabling history starts recording from that
 moment. You cannot review the interval when recording was off.
 
+**Switching to or from Off clears the Live measurement and exits Live Snapshot.** The clock,
+cumulative readings and charts start together from zero. Capture continues if running and stays
+stopped otherwise. In File Mode, the file and its selection stay intact. PLVS clears Live when
+you return to it.
+
+Switching between time limits preserves the clock, cumulative readings and any open Snapshot.
 Shortening the window keeps the newest history. Increasing it lets more history accumulate
-from now on. Expired data cannot be recovered. Neither change interrupts capture, resets the clock
-or affects cumulative readings. An open Snapshot keeps its original range and selection until you
-return to Live. File Mode is unaffected.
+from now on. Expired data cannot be recovered.
 
 With history enabled, PLVS keeps Live measurements and waveform summaries in a temporary file in its local cache.
 The file contains no audio recording. Stop and Start keep the session available. Quitting PLVS

@@ -1284,7 +1284,7 @@ export function SettingsContent({
             labelNode={
               <SettingsLabelWithTip
                 label="History Length"
-                tip="Off shows up to one minute of Live data without recording history. Changes preserve measurements, open Snapshots and File analysis."
+                tip="Switching to or from Off clears the Live measurement and exits Snapshot. Switching between time limits preserves both. File analysis is unaffected."
               />
             }
           >

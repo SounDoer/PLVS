@@ -12,6 +12,8 @@ const transport = vi.hoisted(() => ({
   source: "live",
   start: 0,
   retention: 3600,
+  changeRetention: vi.fn(),
+  applyRules: vi.fn().mockResolvedValue(false),
   offset: -1,
   stop: vi.fn(),
   restore: vi.fn(),
@@ -64,6 +66,7 @@ vi.mock("../settings/SettingsContext.jsx", () => ({
   useAppSettings: () => ({
     customThemes: {},
     historyRetentionSec: transport.retention,
+    setLiveDialogueDetection: vi.fn(),
     channelLabelOverrides: {},
     autostartReady: true,
     shortcutsReady: true,
@@ -111,6 +114,7 @@ vi.mock("../runtime/SourceContext.jsx", () => ({
 }));
 vi.mock("../runtime/SourceActionsContext.jsx", () => ({
   useSourceActions: () => ({
+    changeHistoryRetention: transport.changeRetention,
     currentFileAnalysisSettings: () => ({ dialogue: { enabled: false, engine: null } }),
     dialogueGating: false,
   }),
@@ -139,7 +143,7 @@ vi.mock("../runtime/AnalysisSessionContext.jsx", () => ({
     derivedAnalysisRequests: { spectralWaveform: false },
     analysisRequests: { vectorscope: [] },
     fileDurationMs: undefined,
-    applyMeasurementRules: async () => false,
+    applyMeasurementRules: transport.applyRules,
   }),
 }));
 vi.mock("./settingsControl.js", () => ({
@@ -254,6 +258,20 @@ describe("AgentControlBridge", () => {
     expect(passed.theme.state).toEqual({ appearance: {}, themes: [] });
   });
 
+  it("shares one Clear with measurement rules changed in the same settings patch", async () => {
+    render(<AgentControlBridge />);
+    const { applySettings } = useAgentControlBridge.mock.calls.at(-1)[0];
+    transport.applyRules.mockResolvedValueOnce(true);
+    await applySettings(
+      { historyRetentionSec: 0, liveDialogueDetection: true },
+      { changed: ["settings.liveDialogueDetection", "settings.historyRetentionSec"] }
+    );
+    expect(transport.changeRetention).toHaveBeenCalledWith(
+      0,
+      expect.objectContaining({ alreadyCleared: true })
+    );
+  });
+
   it("keeps Live running when restoring File history fails source verification", async () => {
     transport.lifecycle = "running";
     transport.stop.mockClear();
@@ -345,18 +363,20 @@ describe("AgentControlBridge", () => {
   });
 });
 
-it("blocks new Live selections while Off but keeps frozen and File ranges available", () => {
+it("blocks Live selections while Off but keeps File and timed Snapshot ranges available", () => {
   try {
     transport.retention = 0;
     const { rerender } = render(<AgentControlBridge />);
     const current = () => useAgentControlBridge.mock.calls.at(-1)[0];
     expect(current().transportContext.historyAvailable).toBe(false);
     expect(current().analysisContext.timeMaxWindowSec).toBe(60);
+    transport.retention = 600;
     transport.offset = 10;
     rerender(<AgentControlBridge />);
     expect(current().transportContext.historyAvailable).toBe(true);
     expect(current().analysisContext.timeMaxWindowSec).toBe(90);
     transport.offset = -1;
+    transport.retention = 0;
     transport.source = "file";
     rerender(<AgentControlBridge />);
     expect(current().transportContext.historyAvailable).toBe(true);

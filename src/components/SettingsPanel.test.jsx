@@ -1318,9 +1318,9 @@ describe("SettingsPanel", () => {
     expect(screen.getByLabelText("History Length")).toBeTruthy();
   });
 
-  it("explains what History Length preserves", () => {
+  it("explains when History Length clears Live and exits Snapshot", () => {
     const tip =
-      "Off shows up to one minute of Live data without recording history. Changes preserve measurements, open Snapshots and File analysis.";
+      "Switching to or from Off clears the Live measurement and exits Snapshot. Switching between time limits preserves both. File analysis is unaffected.";
     render(<SettingsPanel {...BASE_PROPS} {...HISTORY_PROPS} />);
     expect(screen.queryByText(tip)).toBeNull();
     fireEvent.mouseEnter(screen.getByRole("button", { name: `History Length help: ${tip}` }));

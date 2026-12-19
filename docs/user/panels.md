@@ -414,7 +414,7 @@ unaffected.
 ## Reading history
 
 Every chart can be zoomed, panned, and scrubbed, with a live hover probe. How far back history goes
-is set by **History Length** in [System Settings](system-settings.md). With **Off**, Live charts show up to one minute and new Snapshot selections are unavailable. You can still browse an open Snapshot until you return to Live.
+is set by **History Length** in [System Settings](system-settings.md). With **Off**, Live charts show up to one minute and new Snapshot selections are unavailable. Switching to or from Off exits Live Snapshot and clears the Live measurement. Switching between time limits keeps an open Snapshot intact.
 
 Crosshair and latest-time edge guides use Secondary Text at 60% opacity. Off-window selection
 edge lines use the selection color at 60%. Their directional fading bands remain unchanged.

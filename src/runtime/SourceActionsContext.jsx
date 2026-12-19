@@ -1,3 +1,4 @@
+import { crossesHistoryOff, normalizeHistoryRetentionSec } from "../settings/defaults.js";
 import { UI_PREFERENCES } from "../uiPreferences.js";
 import { createContext, useCallback, useContext, useState } from "react";
 import packageInfo from "../../package.json";
@@ -22,7 +23,7 @@ const EMPTY_FILE_SESSION = Object.freeze({ state: "empty" });
  * @typedef {ReturnType<typeof useSourceTransportActions> & {
  *   canClear: boolean,
  *   dispatchShortcut: (actionId: string) => any,
- *   changeHistoryRetention: (value: string | number) => Promise<boolean>,
+ *   changeHistoryRetention: (value: string | number, control?: {target: ReturnType<ReturnType<typeof useMeterRuntime>["liveClearTarget"]>, alreadyCleared: boolean}) => Promise<boolean>,
  *   resetLiveDisplayControls: (target: ReturnType<ReturnType<typeof useMeterRuntime>["liveClearTarget"]>) => void,
  *   fileSession: any,
  *   dialogueGating: boolean,
@@ -68,6 +69,8 @@ export function SourceActionsProvider({ children }) {
     stopLive,
     switchSource,
     clearActiveSource,
+    clearLiveForControl,
+    deferLiveClear,
     liveClearTarget,
     beginFileAnalysis: beginRuntimeFileAnalysis,
     reanalyzeFile,
@@ -218,7 +221,22 @@ export function SourceActionsProvider({ children }) {
     },
     [liveClearTarget, setHistoryOffsetSec, setHistoryWindowSec]
   );
-  const changeHistoryRetention = async (value) => setHistoryRetentionSec(value);
+  const changeHistoryRetention = async (value, control = null) => {
+    const next = normalizeHistoryRetentionSec(Number(value));
+    if (crossesHistoryOff(settings.historyRetentionSec, next) && !control?.alreadyCleared) {
+      const target = control?.target ?? liveClearTarget();
+      if (target.selection.mode === "file") {
+        // File owns its own selection and Clear action. Reset Live on return.
+        deferLiveClear();
+      } else if (control) {
+        await clearLiveForControl(target);
+        resetLiveDisplayControls(target);
+      } else if (!(await actions.clearAll())) {
+        return false;
+      }
+    }
+    return setHistoryRetentionSec(next);
+  };
   return (
     <SourceActionsContext.Provider
       value={{

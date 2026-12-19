@@ -15,6 +15,7 @@ import {
   rolesForLayout,
 } from "../math/channelLayoutTable.js";
 import {
+  crossesHistoryOff,
   CLOSE_ACTION_OPTIONS,
   DEFAULT_CLOSE_ACTION,
   DEFAULT_DIALOGUE_VAD_ENGINE,
@@ -832,7 +833,9 @@ export function planSettingsUpdate(current, patch, context, options = {}) {
 
   const effects = [];
   if (
-    (context.sourceMode === "live" && changed.includes("settings.liveDialogueDetection")) ||
+    (context.sourceMode === "live" &&
+      (changed.includes("settings.liveDialogueDetection") ||
+        crossesHistoryOff(current.historyRetentionSec, settings.historyRetentionSec))) ||
     (changed.includes("settings.dialogueVadEngine") &&
       context.sourceMode !== "file" &&
       (context.dialogueDetectionActive || context.dialogueDetectionRequested))

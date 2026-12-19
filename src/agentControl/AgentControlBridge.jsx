@@ -659,8 +659,9 @@ export function AgentControlBridge() {
             )
           );
         }
+        let alreadyCleared = false;
         if (changesRules) {
-          await applyMeasurementRules(
+          alreadyCleared = await applyMeasurementRules(
             {
               ...(changed.includes("settings.liveDialogueDetection")
                 ? { dialogueGating: next.liveDialogueDetection }
@@ -674,6 +675,9 @@ export function AgentControlBridge() {
             },
             target
           );
+        }
+        if (changed.includes("settings.historyRetentionSec")) {
+          await changeHistoryRetention(next.historyRetentionSec, { target, alreadyCleared });
         }
       } catch (error) {
         let rollbackFailed = error?.rollback === "failed";
@@ -726,9 +730,6 @@ export function AgentControlBridge() {
           return updated;
         });
       }
-      if (changed.includes("settings.historyRetentionSec")) {
-        await changeHistoryRetention(next.historyRetentionSec);
-      }
     },
     [
       agentControlSettings,
@@ -767,7 +768,7 @@ export function AgentControlBridge() {
         timeMaxWindowSec: Math.max(60, availableDurationSec),
         timeMaxOffsetSec: Math.max(0, availableDurationSec - 5),
         historyAvailable:
-          (sourceMode === "file" || historyRetentionSec !== 0 || selectedOffset >= 0) &&
+          (sourceMode === "file" || historyRetentionSec !== 0) &&
           Number.isFinite(firstTimestampMs) &&
           Number.isFinite(latestTimestampMs),
         // File starts at media time zero, including the lead-in before the first tick.
@@ -788,7 +789,6 @@ export function AgentControlBridge() {
       fileDurationMs,
       histSourceList,
       histSourceList.version,
-      selectedOffset,
       frozenHistorySec,
       historyRetentionSec,
       sourceMode,

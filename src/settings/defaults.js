@@ -58,6 +58,10 @@ export function normalizeGlassEnabled(raw) {
   return raw === true;
 }
 
+export function crossesHistoryOff(previous, next) {
+  return (previous === 0) !== (next === 0);
+}
+
 export function normalizeHistoryRetentionSec(raw) {
   return HISTORY_RETENTION_OPTIONS_SEC.includes(raw) ? raw : DEFAULT_HISTORY_RETENTION_SEC;
 }

@@ -470,7 +470,25 @@ describe("Settings Control", () => {
     ).toBeNull();
   });
 
-  it("changes History Length without restarting measurement", () => {
+  it.each([
+    [600, 0],
+    [0, 3600],
+  ])("requires Live restart consent for %s to %s seconds", (from, to) => {
+    const before = { ...current, historyRetentionSec: from };
+    const patch = { historyRetentionSec: to };
+    const plan = planSettingsUpdate(before, patch, context);
+    expect(plan.effects).toEqual(["measurementRestart"]);
+    expect(plan.confirmation).toEqual({ requiredFlag: "allowMeasurementRestart" });
+    expect(
+      planSettingsUpdate(before, patch, context, { allowMeasurementRestart: true }).confirmation
+    ).toBeNull();
+    expect(planSettingsUpdate(before, patch, { ...context, sourceMode: "file" }).effects).toEqual(
+      []
+    );
+    expect(planSettingsUpdate(before, { historyRetentionSec: from }, context).effects).toEqual([]);
+  });
+
+  it("changes timed History Length choices without restarting measurement", () => {
     const unconfirmed = planSettingsUpdate(
       current,
       { historyRetentionSec: 7200 },

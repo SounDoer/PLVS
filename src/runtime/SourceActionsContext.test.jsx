@@ -48,7 +48,54 @@ describe("SourceActionsProvider", () => {
     presetsStore.reset();
   });
 
-  it("preserves the Live measurement after a History Length change", async () => {
+  it("clears once in each direction across Off, exits Snapshot and leaves capture running", async () => {
+    const { result } = renderHook(
+      () => ({
+        actions: useSourceActions(),
+        settings: useAppSettings(),
+        runtime: useMeterRuntime(),
+        assembly: useMeterRuntimeAssembly(),
+      }),
+      { wrapper }
+    );
+    act(() => result.current.runtime.startLive());
+    act(() => result.current.assembly.display.selectSnapshot(3));
+    const epoch = result.current.actions.measurementResetEpoch;
+    await act(() => result.current.actions.changeHistoryRetention("1800"));
+    expect(result.current.assembly.display.selectedOffset).toBe(3);
+    expect(result.current.actions.measurementResetEpoch).toBe(epoch);
+    const lifecycle = result.current.runtime.liveLifecycle;
+    await act(() => result.current.actions.changeHistoryRetention("0"));
+    expect(result.current.assembly.display.selectedOffset).toBe(-1);
+    expect(result.current.settings.historyRetentionSec).toBe(0);
+    expect(result.current.runtime.liveLifecycle).toBe(lifecycle);
+    expect(result.current.actions.measurementResetEpoch).toBe(epoch + 1);
+    await act(() => result.current.actions.changeHistoryRetention(0));
+    expect(result.current.actions.measurementResetEpoch).toBe(epoch + 1);
+    await act(() => result.current.actions.changeHistoryRetention(600));
+    expect(result.current.actions.measurementResetEpoch).toBe(epoch + 2);
+    expect(result.current.runtime.liveLifecycle).toBe(lifecycle);
+  });
+
+  it("leaves the setting unchanged if the targeted Clear fails", async () => {
+    const { result } = renderHook(
+      () => ({
+        actions: useSourceActions(),
+        settings: useAppSettings(),
+        runtime: useMeterRuntime(),
+      }),
+      { wrapper }
+    );
+    const target = result.current.runtime.liveClearTarget();
+    const before = result.current.settings.historyRetentionSec;
+    act(() => result.current.runtime.switchSource("file"));
+    await expect(
+      result.current.actions.changeHistoryRetention(0, { target, alreadyCleared: false })
+    ).rejects.toThrow("Live source changed");
+    expect(result.current.settings.historyRetentionSec).toBe(before);
+  });
+
+  it("preserves the Live measurement between timed History Length choices", async () => {
     const { result } = renderHook(
       () => ({ actions: useSourceActions(), settings: useAppSettings() }),
       { wrapper }
@@ -150,29 +197,51 @@ describe("SourceActionsProvider", () => {
     }
   );
 
-  it("preserves the active File when Live retention changes", async () => {
+  it("defers an Off reset until returning to Live and preserves File Snapshot", async () => {
     const { result } = renderHook(
       () => ({
         actions: useSourceActions(),
         runtime: useMeterRuntime(),
-        settings: useAppSettings(),
+        assembly: useMeterRuntimeAssembly(),
       }),
       { wrapper }
     );
-    act(() => {
-      result.current.runtime.switchSource("file");
-      result.current.runtime.beginFileAnalysis("/tmp/mix.wav", {});
-    });
-    const id = result.current.runtime.activeFileId;
-    const epoch = result.current.actions.vectorscopeResetEpoch;
-    await act(async () => {
-      await result.current.actions.changeHistoryRetention(7200);
-    });
-    expect(result.current.settings.historyRetentionSec).toBe(7200);
-    expect(result.current.runtime.activeFileId).toBe(id);
-    expect(result.current.runtime.fileSessions).toHaveLength(1);
-    expect(result.current.actions.vectorscopeResetEpoch).toBe(epoch);
+    const reset = vi.spyOn(result.current.assembly.liveIntakeRef.current, "reset");
+    act(() => result.current.runtime.switchSource("file"));
+    act(() => result.current.assembly.display.selectSnapshot(4));
+    await act(() => result.current.actions.changeHistoryRetention(0));
+    expect(result.current.assembly.display.selectedOffset).toBe(4);
+    expect(reset).not.toHaveBeenCalled();
+    act(() => result.current.runtime.switchSource("live"));
+    expect(reset).toHaveBeenCalledOnce();
   });
+
+  it.each([0, 7200])(
+    "preserves the active File when Live retention changes to %s",
+    async (seconds) => {
+      const { result } = renderHook(
+        () => ({
+          actions: useSourceActions(),
+          runtime: useMeterRuntime(),
+          settings: useAppSettings(),
+        }),
+        { wrapper }
+      );
+      act(() => {
+        result.current.runtime.switchSource("file");
+        result.current.runtime.beginFileAnalysis("/tmp/mix.wav", {});
+      });
+      const id = result.current.runtime.activeFileId;
+      const epoch = result.current.actions.vectorscopeResetEpoch;
+      await act(async () => {
+        await result.current.actions.changeHistoryRetention(seconds);
+      });
+      expect(result.current.settings.historyRetentionSec).toBe(seconds);
+      expect(result.current.runtime.activeFileId).toBe(id);
+      expect(result.current.runtime.fileSessions).toHaveLength(1);
+      expect(result.current.actions.vectorscopeResetEpoch).toBe(epoch);
+    }
+  );
 
   it.each([false, true])(
     "ignores a picker opened before leaving File (returned to File: %s)",

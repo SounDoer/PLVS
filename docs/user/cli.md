@@ -598,6 +598,12 @@ separate generation token and do not advance the global revision. A running Live
 `--allow-measurement-restart`. See [Device Control](../agent-control/devices.md) for inventory fields,
 Automatic semantics, dry-run, persistence/restart settlement, and copyable workflows.
 
+### History Length
+
+Set `historyRetentionSec` in a Settings update. In Live, switching between Off (`0`) and a
+positive duration requires `--allow-measurement-restart`. This clears Live and exits Snapshot.
+Switching between positive durations preserves both. See [History length](../agent-control/settings.md#history-length).
+
 ### Live Dialogue Detection
 
 Use the boolean `liveDialogueDetection` in a Settings update to enable or disable Live detection.

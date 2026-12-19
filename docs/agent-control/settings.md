@@ -144,12 +144,17 @@ reapply document sizing, and successful mutation waits for persistence.
 `historyRetentionSec` accepts only the numeric enum `0`, `600`, `1800`, `3600`, `7200`, or `14400`.
 New workspaces default to `600`. Older workspaces with an omitted value retain `3600`.
 Zero means Off. Live charts retain a one-minute display window. New Live Snapshot requests
-return `historyUnavailable` until recording resumes and measurements are available. It does not accept numeric strings, clamp, or choose a nearest option. Changing it
-preserves the current Live measurement, clock and any open Snapshot. A shorter window immediately
-limits new Live reviews. Extending it cannot recover expired rows. File results are unaffected.
+return `historyUnavailable` until recording resumes and measurements are available. Numeric
+strings and values outside the enum are rejected.
+
+In Live, switching to or from zero requires `--allow-measurement-restart` and reports
+`measurementRestart`. Clear exits Snapshot and resets elapsed time and cumulative readings
+without stopping capture. In File mode, the Live reset is deferred until returning to Live.
+File results and selections are unaffected. Switching between positive durations preserves
+the Live measurement and any open Snapshot. Extending the window cannot recover expired rows.
 
 The field is global, is not captured by Presets, does not dirty them, and is unaffected by draft
-editors. Changing this field alone requires no restart confirmation. A reduction also reports
+editors. A reduction also reports
 `historyRetentionReduced` with the previous and target values in both real and dry-run results.
 A dry run performs no reset. A no-op needs no confirmation.
 
