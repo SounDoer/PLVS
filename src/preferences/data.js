@@ -1,9 +1,12 @@
+import { interfaceScale } from "./interfaceScale.js";
+
 /**
  * Default layout, typography, iconography, radii, and per-module **non-theme** tuning (`UI_PREFERENCES`).
  * Instrument colours are derived from theme seeds; chart geometry and meter gradient geometry live here.
  */
 
 export const UI_PREFERENCES = {
+  scale: interfaceScale("small"),
   // Spacing is on a 4px grid: every value below is 0, 0.25, 0.5 or 0.75rem. Those are the only
   // steps that land on whole device pixels at every display scale; anything between them is
   // rounded differently from one gap to the next. See Spacing Tokens in design-tokens.md.

@@ -30,3 +30,4 @@ export {
   resolveInterfacePreferences,
   resolveInterfacePreferencesForSurface,
 } from "./preferences/interfaceSize.js";
+export { interfaceScale } from "./preferences/interfaceScale.js";

@@ -1,3 +1,4 @@
+import { interfaceScale } from "./interfaceScale.js";
 import { settingsStore } from "../persistence/index.js";
 import { isDockAccessorySurface } from "../dock/accessoryProtocol.js";
 import {
@@ -9,6 +10,7 @@ import { UI_PREFERENCES } from "./data.js";
 
 export { DEFAULT_INTERFACE_SIZE, INTERFACE_SIZE_OPTIONS, normalizeInterfaceSize };
 
+// Legacy role geometry stays in place until the owning components migrate.
 const PROFILES = Object.freeze({
   default: {
     controlHeightPx: 24,
@@ -94,6 +96,7 @@ export function resolveInterfacePreferences(prefs = UI_PREFERENCES, rawSize) {
   const profile = PROFILES[size];
   return {
     ...prefs,
+    scale: interfaceScale(size),
     layout: {
       ...prefs.layout,
       surfaces: profile.surfaces,
@@ -131,6 +134,7 @@ export function resolveInterfacePreferencesForSurface(prefs, rawSize, surface) {
   return isDockAccessorySurface(surface) && !["dock-settings", "dock-authoring"].includes(surface)
     ? {
         ...prefs,
+        scale: resolved.scale,
         layout: { ...prefs.layout, surfaces: resolved.layout.surfaces },
         typography: resolved.typography,
       }

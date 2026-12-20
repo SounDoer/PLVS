@@ -16,6 +16,10 @@ function setCssVar(name, value) {
  */
 export function applyLayoutToDocument(prefs = UI_PREFERENCES) {
   if (typeof document === "undefined") return;
+  for (const [key, value] of Object.entries(prefs.scale)) {
+    const suffix = key.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase());
+    setCssVar("--ui-" + suffix, value + "px");
+  }
   const { typography, iconography, radii } = prefs;
   const { shell, splitters, header, footer, articlePadding, spacingRem, heightsRem, widthsPx } =
     prefs.layout;
