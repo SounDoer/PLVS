@@ -1,3 +1,5 @@
+import { FrameIntake } from "./FrameIntake.js";
+import { frozenPlaybackMax } from "./levelMeterPlaybackMax.js";
 import { expect, it, vi } from "vitest";
 import { createSnapshotController } from "./snapshotController.js";
 import { restoreSnapshot } from "./restoreSnapshot.js";
@@ -86,12 +88,12 @@ it("inspects a lost reply and detaches without releasing the Workbench cut", asy
   expect(publish).toHaveBeenCalledExactlyOnceWith(state(1, 100), move(100));
 });
 
-it("rebuilds a bounded interval on late join and drops a released read", async () => {
+it("rebuilds the retained prefix in bounded pages and drops a released read", async () => {
   const selected = state(2, 80000);
   const abort = new AbortController();
   const read = vi.fn(async ({ after }) => ({
     through: after + 2,
-    rows: [{ frame: { timestampMs: 79000 + after * 500, peakDb: [-1] } }],
+    rows: [{ frame: { timestampMs: after ? 80000 : 50, peakDb: [after ? -22 : -1] } }],
   }));
   const restored = await restoreSnapshot(selected, ["key"], read, abort.signal);
   expect(read.mock.calls[1][0]).toEqual({
@@ -99,9 +101,11 @@ it("rebuilds a bounded interval on late join and drops a released read", async (
     after: 2,
     before: 5,
     keys: ["key"],
-    frozen: [20, 20000, 100000],
+    frozen: [20, 0, 100000],
   });
   expect(restored.intake.snapshotPlaybackHistory().length).toBe(2);
+  expect(restored.intake.snapshotPlaybackHistory().rowAt(0).peakDb).toEqual([-1]);
+  expect(restored.intake.livePeakFrames.length).toBe(0);
   const delayed = restoreSnapshot(selected, [], read, abort.signal);
   abort.abort();
   expect(await delayed).toBeNull();
@@ -117,4 +121,36 @@ it("does not release another reader's selection when cancelling during inspectio
   await done;
   expect(request).toHaveBeenCalledTimes(1);
   expect(publish).toHaveBeenCalledExactlyOnceWith(peer, null);
+});
+
+it("carries an early peak through compacted pages when a reader joins near the end", async () => {
+  const source = new FrameIntake({ live: true, readMeters: vi.fn() });
+  const sequence = 36000;
+  const selected = state(3, 599950);
+  Object.assign(selected.position, { endMs: 600000, sequence });
+  const read = async ({ after }) => {
+    const through = Math.min(sequence, after + 256);
+    const rows = Array.from({ length: through - after }, (_, i) => {
+      const n = after + i;
+      return {
+        frame: {
+          timestampMs: Math.floor((n * 1000) / 60),
+          peakDb: [n === 12 ? -1 : -32, -48],
+          rmsDb: [-42, -58],
+        },
+      };
+    });
+    return { through, rows };
+  };
+  const view = await restoreSnapshot(
+    selected,
+    [],
+    read,
+    new AbortController().signal,
+    source.createReviewIndex()
+  );
+  const playback = view.intake.snapshotPlaybackHistory();
+  expect(playback.length).toBe(sequence);
+  expect(frozenPlaybackMax(playback, playback)("peak", sequence - 1)).toEqual([-1, -48]);
+  expect(source.snapshotPlaybackHistory()).toBeNull();
 });

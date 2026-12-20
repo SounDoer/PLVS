@@ -236,10 +236,14 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
   useEffect(() => {
     if (!liveIntakeRef || !sourceSelectionRef || !isTauri()) return;
     let restored = null;
+    let loading = null;
     const instance = createSnapshotController({
       request: liveSnapshot,
       publish(state, intent) {
-        restore.current?.abort();
+        if (loading && loading.token !== state?.position?.token) {
+          loading.abort.abort();
+          loading = null;
+        }
         if (sourceSelectionRef.current.mode !== "live") return;
         if (!state) {
           restored = null;
@@ -261,34 +265,36 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
             elapsedMs: intent?.elapsedMs ?? endMs,
           });
         };
-        if (restored?.token === token && targetMs >= restored.start && targetMs <= restored.end) {
-          return show(restored.intake);
+        if (restored?.token === token) return show(restored.intake);
+        if (loading?.token === token && !loading.abort.signal.aborted) {
+          loading.show = show;
+          return;
         }
-        const first = historyTimestampAt(live.getLoudnessHistory(), 0);
-        if (
-          live.historyGeneration === generation &&
-          (intent || (first != null && first <= startMs + 100)) &&
-          restored?.token !== token
-        ) {
-          restored = null;
+        if (intent && live.historyGeneration === generation) {
+          restored = { token, intake: null };
           return show(null);
         }
         const abort = new AbortController();
         restore.current = abort;
+        loading = { token, show, abort };
         void restoreSnapshot(
           state,
           Array.from(live.spectrumKeys() ?? []),
           readHistoryGap,
-          abort.signal
+          abort.signal,
+          live.createReviewIndex()
         )
           .then((view) => {
             if (!view || abort.signal.aborted || controller.current !== instance) return;
             if (live.historyGeneration != null && live.historyGeneration !== generation) return;
             restored = view;
-            show(view.intake);
+            loading.show(view.intake);
           })
           .catch((error) => {
             if (!abort.signal.aborted) raiseNotice("error", "Snapshot Unavailable", String(error));
+          })
+          .finally(() => {
+            if (loading?.abort === abort) loading = null;
           });
       },
       failed(error) {

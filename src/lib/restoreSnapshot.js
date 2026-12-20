@@ -1,12 +1,20 @@
 import { FrameIntake } from "./FrameIntake.js";
 
-// A late attachment has no local time index. Read a bounded interval on the
-// pinned cut and keep it separate from the append-only Live intake.
-export async function restoreSnapshot(state, keys, read, signal) {
-  const { token, targetMs, startMs, endMs, sequence, sampleRate } = state.position;
-  const start = Math.floor(Math.max(startMs, targetMs - 60000));
-  const end = Math.ceil(Math.min(endMs, targetMs + 60000));
-  const intake = new FrameIntake({ live: true });
+// Build the whole retained index in bounded pages. A short window around
+// the target loses earlier Playback Max and Hold observations. The caller
+// reuses this work if a seek arrives while the same cut is loading.
+export async function restoreSnapshot(
+  state,
+  keys,
+  read,
+  signal,
+  intake = new FrameIntake({ live: true })
+) {
+  const { token, startMs, endMs, sequence, sampleRate } = state.position;
+  const start = Math.floor(startMs);
+  const end = Math.ceil(endMs);
+  const scalarCapacity = Math.ceil((end - start) / 100) + 2;
+  const visualCapacity = Math.ceil((end - start) / 40) + 2;
   let after = 0;
   while (!signal.aborted && after < sequence) {
     const page = await read({
@@ -19,7 +27,7 @@ export async function restoreSnapshot(state, keys, read, signal) {
     if (signal.aborted) return null;
     if (page.through <= after) throw new Error("Missing Snapshot continuation");
     for (const { frame } of page.rows) {
-      intake.pushFrame(frame, 1202, sampleRate, false, 3002);
+      intake.appendFrozenRow(frame, scalarCapacity, visualCapacity, sampleRate);
     }
     after = page.through;
   }

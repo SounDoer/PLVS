@@ -2,12 +2,15 @@
 import { expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { useMeterDisplay } from "./useMeterDisplay.js";
-import { liveSnapshot } from "../ipc/liveSnapshot.js";
+import { FrameIntake } from "../lib/FrameIntake.js";
+import { readHistoryGap } from "../ipc/historyGap.js";
+import { liveSnapshot, onLiveSnapshot } from "../ipc/liveSnapshot.js";
 
+vi.mock("../ipc/historyGap.js", () => ({ readHistoryGap: vi.fn() }));
 vi.mock("../ipc/env.js", () => ({ isTauri: () => true }));
 vi.mock("../ipc/liveSnapshot.js", () => ({
   liveSnapshot: vi.fn(),
-  onLiveSnapshot: async () => () => {},
+  onLiveSnapshot: vi.fn(async () => () => {}),
 }));
 
 it("anchors reverse seeks to the accepted cut and keeps File local", async () => {
@@ -52,4 +55,43 @@ it("anchors reverse seeks to the accepted cut and keeps File local", async () =>
   await act(async () => result.current.selectSnapshot(1, { timestampMs: 123 }));
   expect(result.current.requestedTimestampMs).toBe(123);
   expect(revision).toBe(4);
+});
+
+it("joins an existing selection and finishes the same pages at the most recent peer seek", async () => {
+  const live = { current: new FrameIntake({ live: true }) };
+  const source = { current: { mode: "live" } };
+  let observe, resolve;
+  vi.mocked(onLiveSnapshot).mockImplementation(async (listener) => {
+    observe = listener;
+    return () => {};
+  });
+  const state = (revision, targetMs) => ({
+    stamp: { generation: 5, revision },
+    position: { token: 20, startMs: 0, endMs: 150000, targetMs, sequence: 3, sampleRate: 48000 },
+  });
+  vi.mocked(liveSnapshot).mockResolvedValue(state(1, 70000));
+  vi.mocked(readHistoryGap).mockImplementation(
+    () =>
+      new Promise((done) => {
+        resolve = done;
+      })
+  );
+  const { result } = renderHook(() => useMeterDisplay(live, source));
+  await act(async () => {});
+  await act(async () => {
+    observe(state(2, 1000));
+  });
+  expect(readHistoryGap).toHaveBeenCalledTimes(1);
+  expect(result.current.snapshotToken).toBeNull();
+  await act(async () => {
+    resolve({ through: 3, rows: [{ frame: { timestampMs: 500, peakDb: [-2] } }] });
+  });
+  expect(result.current.snapshotToken).toBe(20);
+  expect(result.current.snapshotTargetMs).toBe(1000);
+  expect(result.current.snapshotIntake.snapshotPlaybackHistory().length).toBe(1);
+  expect(live.current.snapshotPlaybackHistory()).toBeNull();
+  await act(async () => {
+    observe({ ...state(3, 0), position: null });
+  });
+  expect(result.current.snapshotIntake).toBeNull();
 });

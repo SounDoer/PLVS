@@ -523,6 +523,28 @@ export class FrameIntake {
     }
   }
 
+  // A late join needs the same prefix summaries and lazy detail readers as
+  // Desktop. Rebuild indexes independently, without replaying Live followers.
+  createReviewIndex() {
+    return new FrameIntake({
+      live: true,
+      readMeters: this._readMeters,
+      readColumns: this._readColumns,
+      readWaveform: this._readWaveform,
+    });
+  }
+
+  appendFrozenRow(frame, histMaxSamples, visualMaxSamples, defaultSampleRate) {
+    this._appendReview({
+      frame,
+      histMaxSamples,
+      visualMaxSamples,
+      defaultSampleRate,
+      recovered: true,
+      metadata: this._currentChannelMetadata,
+    });
+  }
+
   finishHistory() {
     return this._recovery?.finish();
   }
