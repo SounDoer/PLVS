@@ -1542,6 +1542,23 @@ describe("useAudioEngine", () => {
       );
     });
 
+    it.each([false, true])(
+      "uses native eligibility when App Stop beats delivery (%s)",
+      async (continuable) => {
+        vi.spyOn(platform, "isLinux").mockReturnValue(true);
+        const props = { ...baseProps({ current: null }), captureDeviceId: "app-" + "a".repeat(32) };
+        vi.mocked(stopAudioCapture).mockResolvedValueOnce({ continuable });
+        const { rerender } = await runThenStop(props);
+        expect(vi.mocked(stopAudioCapture).mock.calls[0][1]).not.toBe(false);
+        expect(props.continuationRef.current.continuable).toBe(continuable);
+        rerender({ ...props, transport: transportFor(true) });
+        await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2));
+        expect(startAudioCapture).toHaveBeenLastCalledWith(
+          expect.objectContaining({ continueSession: continuable })
+        );
+      }
+    );
+
     it("invalidates saved continuation on an inventory-driven App wait", async () => {
       vi.spyOn(platform, "isLinux").mockReturnValue(true);
       const applicationId = "app-" + "c".repeat(32);

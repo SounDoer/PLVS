@@ -234,7 +234,7 @@ export function useAudioEngine({
             continuationRef.current = {
               deviceId: captureDeviceId,
               format: captureFormatSignature,
-              continuable: continuable && stoppedAt?.continuable !== false,
+              continuable: lifecycle !== "error" && (stoppedAt?.continuable ?? continuable),
             };
           }
           if (lifecycle !== "error" && lifecycle !== "stopped") markStopped?.();
@@ -857,7 +857,10 @@ export function useAudioEngine({
             const failed =
               disconnected ||
               recoveryScheduled ||
-              !liveAudio.continuable ||
+              // A fresh Linux App can already have supplied PCM to native
+              // delivery before this document sees its first frame.
+              (!liveAudio.continuable &&
+                (!linuxApplication || waitingOnApplicationMember || retrying)) ||
               lifecycleRef.current === "error";
             if (failed) forgetPause();
             const stoppedAt = failed
