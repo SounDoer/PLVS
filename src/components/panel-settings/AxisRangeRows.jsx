@@ -43,7 +43,7 @@ export function AxisLinkToggle({ kindId, label, tipLabel }) {
           viewport.linked && "text-foreground"
         )}
       >
-        <Icon className="size-[length:var(--ui-icon-panel-action)]" />
+        <Icon className="size-[length:var(--ui-icon)]" />
       </IconAction>
     </HoverTip>
   );

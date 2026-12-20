@@ -75,10 +75,10 @@ function Action({ label, tip, icon, onClick, className = undefined }) {
 
 function ThemeRow({ theme, selected, onSelect, actions }) {
   return (
-    <div className="group flex min-h-[var(--ui-row-h)] items-center gap-1 rounded-xs px-1 hover:bg-ui-hover focus-within:bg-ui-hover">
-      <RowAction onClick={() => onSelect(theme.id)} className="text-[length:var(--ui-fs-control)]">
+    <div className="group flex min-h-[var(--ui-height-m)] items-center gap-1 rounded-xs px-1 hover:bg-ui-hover focus-within:bg-ui-hover">
+      <RowAction onClick={() => onSelect(theme.id)} className="text-[length:var(--ui-font-m)]">
         <span className="flex size-4 items-center justify-center">
-          {selected ? <Check className="size-[length:var(--ui-icon-management-action)]" /> : null}
+          {selected ? <Check className="size-[length:var(--ui-icon)]" /> : null}
         </span>
         <ThemeSwatch theme={theme} />
         <span className="min-w-0 flex-1 truncate">{theme.name}</span>
@@ -138,11 +138,11 @@ export function ThemePicker({
           data-control-field="true"
           data-ui-target={uiTarget}
           disabled={disabled}
-          className="flex h-[var(--ui-control-h)] items-center gap-2 rounded-md border border-transparent bg-transparent py-0 pr-0 pl-2 text-[length:var(--ui-fs-control)] hover:bg-ui-hover disabled:opacity-50"
+          className="flex h-[var(--ui-height-s)] items-center gap-2 rounded-xs border border-transparent bg-transparent py-0 pr-0 pl-2 text-[length:var(--ui-font-m)] hover:bg-ui-hover disabled:opacity-50"
         >
           {selected ? <ThemeSwatch theme={selected} /> : null}
           <span>{selected?.name ?? "Theme"}</span>
-          <ChevronDown className="size-[1.15em] shrink-0 text-muted-foreground" />
+          <ChevronDown className="size-[1em] shrink-0 text-muted-foreground" />
         </button>
       </PopoverTrigger>
       {/* Sized to the names it holds, capped at the width it used to be fixed at:
@@ -150,9 +150,9 @@ export function ThemePicker({
           wide enough to read as two separate columns. Long names still truncate. */}
       <PopoverContent
         align="end"
-        className="w-auto min-w-[12em] max-w-[min(var(--ui-surface-compact-w),calc(100vw-1rem))] p-1 text-[length:var(--ui-fs-control)]"
+        className="w-auto min-w-[12em] max-w-[min(var(--ui-surface-compact-w),calc(100vw-1rem))] p-1 text-[length:var(--ui-font-m)]"
       >
-        <div className="px-2 py-1 text-[length:var(--ui-fs-metric-meta)] font-semibold text-muted-foreground">
+        <div className="px-2 py-1 text-[length:var(--ui-font-m)] font-semibold text-muted-foreground">
           Built-in
         </div>
         {builtins.map((theme) => (
@@ -168,13 +168,13 @@ export function ThemePicker({
               <Action
                 label={`Customize ${theme.name}`}
                 tip="Customize"
-                icon={<Copy className="size-[length:var(--ui-icon-management-action)]" />}
+                icon={<Copy className="size-[length:var(--ui-icon)]" />}
                 onClick={() => onCustomize(theme.id)}
               />
             }
           />
         ))}
-        <div className="mt-1 px-2 py-1 text-[length:var(--ui-fs-metric-meta)] font-semibold text-muted-foreground">
+        <div className="mt-1 px-2 py-1 text-[length:var(--ui-font-m)] font-semibold text-muted-foreground">
           Custom
         </div>
         {customThemes.map((theme) => (
@@ -191,21 +191,19 @@ export function ThemePicker({
                 <Action
                   label={`Edit ${theme.name}`}
                   tip="Edit"
-                  icon={
-                    <SlidersHorizontal className="size-[length:var(--ui-icon-management-action)]" />
-                  }
+                  icon={<SlidersHorizontal className="size-[length:var(--ui-icon)]" />}
                   onClick={() => onEdit(theme.id)}
                 />
                 <Action
                   label={`Duplicate ${theme.name}`}
                   tip="Duplicate"
-                  icon={<Copy className="size-[length:var(--ui-icon-management-action)]" />}
+                  icon={<Copy className="size-[length:var(--ui-icon)]" />}
                   onClick={() => onDuplicate(theme.id)}
                 />
                 <Action
                   label={`Export ${theme.name}`}
                   tip="Export"
-                  icon={<Download className="size-[length:var(--ui-icon-management-action)]" />}
+                  icon={<Download className="size-[length:var(--ui-icon)]" />}
                   onClick={() => onExport(theme.id)}
                 />
                 <InlineConfirm
@@ -222,7 +220,7 @@ export function ThemePicker({
                     <Action
                       label={`Delete ${theme.name}`}
                       tip="Delete"
-                      icon={<Trash2 className="size-[length:var(--ui-icon-management-action)]" />}
+                      icon={<Trash2 className="size-[length:var(--ui-icon)]" />}
                       className="hover:text-destructive"
                       onClick={() => {
                         confirmingDeleteRef.current = true;

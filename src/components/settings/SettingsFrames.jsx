@@ -27,7 +27,7 @@ export function SettingsSheetFrame({
         className="settings-sheet gap-0 overflow-hidden border-border bg-card p-0"
       >
         <div data-settings-header className={HEADER_CLASS}>
-          <SheetTitle className="text-[length:var(--ui-fs-panel-title)]">Settings</SheetTitle>
+          <SheetTitle className="text-[length:var(--ui-font-m)]">Settings</SheetTitle>
           <SheetClose asChild>
             <IconAction
               aria-label="Close settings"
@@ -35,7 +35,7 @@ export function SettingsSheetFrame({
               showTipOnFocus={false}
               className="p-1"
             >
-              <X className="size-[length:var(--ui-icon-shell-action)]" />
+              <X className="size-[length:var(--ui-icon)]" />
             </IconAction>
           </SheetClose>
         </div>
@@ -90,7 +90,7 @@ export function SettingsWindowFrame({
         className="flex h-screen min-h-0 flex-col overflow-hidden bg-card text-foreground [container-type:inline-size]"
       >
         <header data-settings-header className={HEADER_CLASS}>
-          <h1 className="text-[length:var(--ui-fs-panel-title)]">Settings</h1>
+          <h1 className="text-[length:var(--ui-font-m)]">Settings</h1>
           <IconAction
             aria-label="Close settings"
             tip="Close Settings"
@@ -98,7 +98,7 @@ export function SettingsWindowFrame({
             className="p-1"
             onClick={() => onOpenChange(false)}
           >
-            <X className="size-[length:var(--ui-icon-shell-action)]" />
+            <X className="size-[length:var(--ui-icon)]" />
           </IconAction>
         </header>
         {bodyVisible ? (

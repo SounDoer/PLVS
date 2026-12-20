@@ -36,7 +36,7 @@ export function SortableStatsList({
         const name = labelById.get(id) ?? id;
         const checked = selectedIds.includes(id);
         return (
-          <div className="flex min-h-[var(--ui-control-h)] items-center gap-1 rounded-xs px-1 hover:bg-ui-hover">
+          <div className="flex min-h-[var(--ui-height-s)] items-center gap-1 rounded-xs px-1 hover:bg-ui-hover">
             <DragHandle aria-label={`Reorder ${name}`} {...handle} />
             <SettingsOptionRow
               role="checkbox"

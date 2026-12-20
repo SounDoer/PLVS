@@ -1833,7 +1833,7 @@ describe("PanelSettingsContent", () => {
     );
     expect(screen.getByLabelText("spectrum level range min").getAttribute("type")).toBe("text");
     expect(screen.getByLabelText("spectrum level range max").getAttribute("type")).toBe("text");
-    expect(screen.getByLabelText("spectrum level range max").style.width).toBe("4.5ch");
+    expect(screen.getByLabelText("spectrum level range max").style.width).toBe("calc(4ch + 18px)");
     expect(screen.queryByText("50%")).toBeNull();
     expect(screen.queryByText("4.50 dB/oct")).toBeNull();
     expect(screen.queryByText("-12 dB")).toBeNull();
@@ -1964,7 +1964,7 @@ describe("PanelSettingsContent", () => {
     expect(
       /** @type {HTMLInputElement} */ (screen.getByLabelText("spectrum level range min")).value
     ).toBe("-64");
-    expect(screen.getByLabelText("spectrum level range min").style.width).toBe("4.5ch");
+    expect(screen.getByLabelText("spectrum level range min").style.width).toBe("calc(4ch + 18px)");
   });
 
   it("has no Max row on the spectrogram tab", () => {

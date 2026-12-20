@@ -4,6 +4,15 @@ import { describe, it, expect, vi } from "vitest";
 import { SettingsRangeInput, SettingsNumberInput } from "./SettingsWidgets.jsx";
 
 describe("Settings numeric drafts", () => {
+  it("keeps room for the signed limit while editing", () => {
+    render(
+      <SettingsNumberInput ariaLabel="number" value={5} min={-100.5} max={10} onCommit={vi.fn()} />
+    );
+    const input = screen.getByLabelText("number");
+    expect(input.style.width).toBe("calc(6ch + 18px)");
+    fireEvent.change(input, { target: { value: "-" } });
+    expect(input.style.width).toBe("calc(6ch + 18px)");
+  });
   it("cancels a range edit without committing on blur", () => {
     const commit = vi.fn();
     render(

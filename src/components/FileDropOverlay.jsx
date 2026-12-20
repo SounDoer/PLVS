@@ -63,7 +63,7 @@ export function FileDropOverlay({ active, onDropFile, showScrim = true }) {
       <div
         className={cn(
           POPOVER_SURFACE_CLASS,
-          "flex min-w-0 items-center gap-3 px-4 py-3 text-[length:var(--ui-fs-body)]"
+          "flex min-w-0 items-center gap-3 px-4 py-3 text-[length:var(--ui-font-m)]"
         )}
       >
         <FileAudio aria-hidden="true" className="size-[1.25em] shrink-0 text-primary" />

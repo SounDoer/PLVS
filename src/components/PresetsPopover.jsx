@@ -90,7 +90,7 @@ export function PresetsPopoverContent({
   };
 
   return (
-    <div className="min-w-[calc(15em+4rem)] text-[length:var(--ui-fs-control)]">
+    <div className="min-w-[calc(15em+4rem)] text-[length:var(--ui-font-m)]">
       {showTitle ? (
         <header className={POPOVER_HEADER_CLASS}>
           <p className={`flex-1 ${POPOVER_TITLE_CLASS}`}>Presets</p>
@@ -128,12 +128,12 @@ export function PresetsPopoverContent({
                       // pushing the shrink-0 confirm/cancel buttons off-panel.
                       size={1}
                       autoFocus
-                      className="plvs-input h-[var(--ui-control-h)] min-w-0 flex-1 rounded-md border border-input bg-transparent px-2 py-1 text-[length:var(--ui-fs-control)]"
+                      className="plvs-input min-w-0 flex-1"
                     />
                     <ManagementIconAction
                       label="Save rename"
                       tip="Save"
-                      icon={<Check className="size-[length:var(--ui-icon-management-action)]" />}
+                      icon={<Check className="size-[length:var(--ui-icon)]" />}
                       onClick={() => commitRename(preset.id)}
                       disabled={!(drafts[preset.id] ?? "").trim()}
                       className="shrink-0"
@@ -141,7 +141,7 @@ export function PresetsPopoverContent({
                     <ManagementIconAction
                       label="Cancel rename"
                       tip="Cancel"
-                      icon={<X className="size-[length:var(--ui-icon-management-action)]" />}
+                      icon={<X className="size-[length:var(--ui-icon)]" />}
                       onClick={cancelRename}
                       className="shrink-0"
                     />
@@ -149,7 +149,7 @@ export function PresetsPopoverContent({
                 ) : (
                   <div
                     data-ui-target={`preset:${preset.id}`}
-                    className="flex min-h-[var(--ui-row-h)] items-center gap-1 rounded-xs text-[length:var(--ui-fs-control)] hover:bg-ui-hover focus-within:bg-ui-hover"
+                    className="flex min-h-[var(--ui-height-m)] items-center gap-1 rounded-xs text-[length:var(--ui-font-m)] hover:bg-ui-hover focus-within:bg-ui-hover"
                   >
                     <DragHandle aria-label={`Reorder ${preset.name}`} {...handle} />
                     <RowAction
@@ -177,9 +177,7 @@ export function PresetsPopoverContent({
                       <ManagementIconAction
                         label={`Update preset ${preset.name}`}
                         tip="Update Preset"
-                        icon={
-                          <RefreshCw className="size-[length:var(--ui-icon-management-action)]" />
-                        }
+                        icon={<RefreshCw className="size-[length:var(--ui-icon)]" />}
                         onClick={(e) => {
                           e.stopPropagation();
                           runPresetAction(presets.update(preset.id));
@@ -189,9 +187,7 @@ export function PresetsPopoverContent({
                       <ManagementIconAction
                         label={`Export preset ${preset.name}`}
                         tip="Export"
-                        icon={
-                          <Download className="size-[length:var(--ui-icon-management-action)]" />
-                        }
+                        icon={<Download className="size-[length:var(--ui-icon)]" />}
                         onClick={(e) => {
                           e.stopPropagation();
                           onExport(preset.id);
@@ -200,7 +196,7 @@ export function PresetsPopoverContent({
                       <ManagementIconAction
                         label={`Rename preset ${preset.name}`}
                         tip="Rename"
-                        icon={<Pencil className="size-[length:var(--ui-icon-management-action)]" />}
+                        icon={<Pencil className="size-[length:var(--ui-icon)]" />}
                         onClick={(e) => {
                           e.stopPropagation();
                           startRename(preset);
@@ -214,9 +210,7 @@ export function PresetsPopoverContent({
                           <ManagementIconAction
                             label={`Delete preset ${preset.name}`}
                             tip="Delete"
-                            icon={
-                              <Trash2 className="size-[length:var(--ui-icon-management-action)]" />
-                            }
+                            icon={<Trash2 className="size-[length:var(--ui-icon)]" />}
                             onClick={(e) => {
                               e.stopPropagation();
                               arm();
@@ -253,7 +247,7 @@ export function PresetsPopoverContent({
           placeholder={newPresetPlaceholder}
           // `size={1}` + `flex-1`: fill the Presets surface without typed text growing it.
           size={1}
-          className="plvs-input h-[var(--ui-control-h)] min-w-0 flex-1 rounded-md border border-input bg-transparent px-2 py-1 text-[length:var(--ui-fs-control)] placeholder:text-muted-foreground"
+          className="plvs-input min-w-0 flex-1 placeholder:text-muted-foreground"
         />
         <AddButton
           label="Add Preset"

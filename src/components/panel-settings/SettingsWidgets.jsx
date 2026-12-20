@@ -19,7 +19,7 @@ import { MenuRow } from "@/components/ui/row";
 import { useDropdownNavigation } from "../../uiNavigation/useDropdownNavigation.js";
 
 const SETTINGS_SELECT_TRIGGER_CLASS =
-  "h-[var(--ui-control-h)] max-w-none rounded-md border px-2 py-0 text-[length:var(--ui-fs-control)] text-popover-foreground shadow-none outline-none";
+  "h-[var(--ui-height-s)] max-w-none rounded-xs border px-2 py-0 text-[length:var(--ui-font-m)] text-popover-foreground shadow-none outline-none";
 
 const SETTINGS_VALUE_IDLE_CLASS =
   "border-transparent bg-transparent hover:bg-ui-hover hover:text-foreground";
@@ -32,7 +32,7 @@ export const SETTINGS_DETAIL_SURFACE_CLASS = cn(
 );
 
 const SETTINGS_CHOICE_ROW_CLASS =
-  "min-h-[var(--ui-control-h)] min-w-0 gap-1 py-0 text-popover-foreground outline-none hover:text-foreground focus-visible:bg-ui-hover focus-visible:text-foreground";
+  "min-h-[var(--ui-height-m)] min-w-0 gap-1 py-0 text-popover-foreground outline-none hover:text-foreground focus-visible:bg-ui-hover focus-visible:text-foreground";
 
 const SETTINGS_CHOICE_CHECK_CLASS = "flex size-3 items-center justify-center text-primary";
 
@@ -58,16 +58,16 @@ export function SettingsRow({ label, tooltip, action, controlAction, uiTarget, c
     tip: tooltip,
     side: "top",
     align: "start",
-    tipClassName: "w-48 whitespace-normal rounded-md border-border leading-snug",
+    tipClassName: "w-48 whitespace-normal rounded-xs border-border leading-snug",
   });
 
   return (
-    <div className="grid min-h-[var(--ui-shell-h)] grid-cols-[max-content_minmax(0,1fr)] items-start gap-2 rounded-md px-2 text-[length:var(--ui-fs-control)]">
+    <div className="grid min-h-[var(--ui-height-m)] grid-cols-[max-content_minmax(0,1fr)] items-start gap-2 rounded-xs px-2 text-[length:var(--ui-font-m)]">
       <span
         ref={anchorRef}
         onMouseEnter={tooltip ? showTip : undefined}
         onMouseLeave={tooltip ? hideTip : undefined}
-        className="flex h-[var(--ui-shell-h)] items-center gap-1 whitespace-nowrap font-medium text-muted-foreground"
+        className="flex h-[var(--ui-height-m)] items-center gap-1 whitespace-nowrap font-normal text-muted-foreground"
       >
         {label}
         {action}
@@ -75,7 +75,7 @@ export function SettingsRow({ label, tooltip, action, controlAction, uiTarget, c
       </span>
       <div
         data-ui-target={uiTarget}
-        className="flex min-h-[var(--ui-shell-h)] min-w-0 items-center justify-end gap-2"
+        className="flex min-h-[var(--ui-height-m)] min-w-0 items-center justify-end gap-2"
       >
         {controlAction}
         {children}
@@ -98,7 +98,7 @@ export function SettingsResetButton({ ariaLabel, tip, atDefault, onReset }) {
       onClick={onReset}
       className={cn("outline-none", atDefault && "invisible")}
     >
-      <RotateCcw className="size-[length:var(--ui-icon-panel-action)]" />
+      <RotateCcw className="size-[length:var(--ui-icon)]" />
     </IconAction>
   );
 }
@@ -194,6 +194,15 @@ export function SettingsSlider({
   );
 }
 
+const numberClass =
+  "plvs-input shrink-0 text-right font-[family-name:var(--ui-font-mono)] tabular-nums text-popover-foreground outline-none";
+
+// Reserve the committed format throughout an edit, including invalid intermediate drafts.
+function numberWidth(...values) {
+  const chars = Math.max(4, ...values.map((value) => String(value).length));
+  return "calc(" + chars + "ch + 18px)";
+}
+
 export function SettingsRangeInput({
   minAriaLabel,
   maxAriaLabel,
@@ -248,10 +257,6 @@ export function SettingsRangeInput({
     }
     commit();
   };
-  const minWidthCh = Math.min(7, Math.max(4.5, draftMin.length + 1.5));
-  const maxWidthCh = Math.min(7, Math.max(4.5, draftMax.length + 1.5));
-  const inputClass =
-    "plvs-input h-[var(--ui-control-h)] rounded-md border border-border bg-transparent px-1 py-0 text-right font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-fs-axis)] tabular-nums text-popover-foreground outline-none";
 
   return (
     <div className="flex min-w-0 items-center gap-0">
@@ -265,8 +270,8 @@ export function SettingsRangeInput({
         onChange={(event) => setDraftMin(event.target.value)}
         onBlur={commitOnBlur}
         onKeyDown={commitOnEnter}
-        className={inputClass}
-        style={{ width: `${minWidthCh}ch` }}
+        className={numberClass}
+        style={{ width: numberWidth(formatDraftValue(minValue), formatDraftValue(maxValue)) }}
       />
       <span className="text-muted-foreground">-</span>
       <input
@@ -279,8 +284,8 @@ export function SettingsRangeInput({
         onChange={(event) => setDraftMax(event.target.value)}
         onBlur={commitOnBlur}
         onKeyDown={commitOnEnter}
-        className={inputClass}
-        style={{ width: `${maxWidthCh}ch` }}
+        className={numberClass}
+        style={{ width: numberWidth(formatDraftValue(minValue), formatDraftValue(maxValue)) }}
       />
       <span className="ml-1 shrink-0 text-[color:var(--ui-text-annotation)]">{suffix}</span>
     </div>
@@ -325,7 +330,6 @@ export function SettingsNumberInput({ ariaLabel, value, min, max, step = 1, suff
     }
     setDraft(formatDraftValue(nextValue));
   };
-  const widthCh = Math.min(8, Math.max(4.5, draft.length + 1.5));
 
   return (
     <div className="flex min-w-0 items-baseline gap-1">
@@ -360,8 +364,8 @@ export function SettingsNumberInput({ ariaLabel, value, min, max, step = 1, suff
             event.currentTarget.blur();
           }
         }}
-        className="plvs-input h-[var(--ui-control-h)] rounded-md border border-border bg-transparent px-1 py-0 text-right font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-fs-axis)] tabular-nums text-popover-foreground outline-none"
-        style={{ width: `${widthCh}ch` }}
+        className={numberClass}
+        style={{ width: numberWidth(min, max, value) }}
       />
       {suffix ? <span className="text-[color:var(--ui-text-annotation)]">{suffix}</span> : null}
     </div>

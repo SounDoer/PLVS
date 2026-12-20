@@ -51,7 +51,7 @@ function ThemeEditorPlaceholder({
       >
         <p
           role={unavailable ? "alert" : "status"}
-          className="px-3 py-2 text-[length:var(--ui-fs-control)]"
+          className="px-3 py-2 text-[length:var(--ui-font-m)]"
         >
           {unavailable ? "Could not load the theme editor." : "Loading theme editor…"}
         </p>

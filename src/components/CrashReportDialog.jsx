@@ -122,7 +122,7 @@ export function CrashReportDialog({
             maxLength={2000}
             rows={3}
             placeholder="What were you doing when PLVS quit? (optional)"
-            className="resize-none rounded-md border border-input bg-transparent px-2 py-1 text-[length:var(--ui-fs-control)] outline-none"
+            className="resize-none rounded-xs border border-input bg-transparent px-2 py-1 text-[length:var(--ui-font-m)] outline-none"
           />
           <input
             aria-label="Your email (optional)"
@@ -131,7 +131,7 @@ export function CrashReportDialog({
             onInput={(event) => setEmail(/** @type {HTMLInputElement} */ (event.target).value)}
             onBlur={() => setEmailTouched(true)}
             placeholder="you@example.com (optional)"
-            className="rounded-md border border-input bg-transparent px-2 py-1 text-[length:var(--ui-fs-control)] outline-none"
+            className="rounded-xs border border-input bg-transparent px-2 py-1 text-[length:var(--ui-font-m)] outline-none"
           />
           {emailTouched && emailInvalid ? (
             <span className="text-[length:var(--ui-fs-axis)] text-destructive">
@@ -139,11 +139,11 @@ export function CrashReportDialog({
             </span>
           ) : null}
 
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[length:var(--ui-fs-control)]">
-            <LinkButton className="font-medium" onClick={() => setShowPreview((value) => !value)}>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[length:var(--ui-font-m)]">
+            <LinkButton className="font-normal" onClick={() => setShowPreview((value) => !value)}>
               {showPreview ? "Hide Report" : "View Report"}
             </LinkButton>
-            <LinkButton className="font-medium" onClick={() => openExternalUrl(PRIVACY_POLICY_URL)}>
+            <LinkButton className="font-normal" onClick={() => openExternalUrl(PRIVACY_POLICY_URL)}>
               Privacy Policy
             </LinkButton>
           </div>
@@ -151,14 +151,14 @@ export function CrashReportDialog({
             <pre
               aria-label="Crash report payload"
               data-ui-target="scroll:crash-payload"
-              className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-muted p-3 font-mono text-[length:var(--ui-fs-axis)]"
+              className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-xs border border-border bg-muted p-3 font-mono text-[length:var(--ui-fs-axis)]"
             >
               {JSON.stringify(request, null, 2)}
             </pre>
           ) : null}
 
           {sendError ? (
-            <span className="text-[length:var(--ui-fs-control)] text-destructive">{error}</span>
+            <span className="text-[length:var(--ui-font-m)] text-destructive">{error}</span>
           ) : null}
         </div>
 

@@ -18,6 +18,9 @@ Dialogue Coverage and Dialogue Range are PLVS auxiliary metrics. A Custom Profil
 but a profile claiming a published standard should use only metrics and limits supported by that
 standard's source.
 
+In a narrow editor, a rule’s threshold and severity move below its metric. You can
+resize the window while editing without losing the current entry.
+
 ## Where profiles apply
 
 - The Loudness panel's reference line

@@ -60,7 +60,7 @@ export function FileDetailPopover({ label, target, trigger, children, className,
         aria-label={label}
         align={align}
         className={cn(
-          "max-h-[var(--radix-popover-content-available-height)] w-max max-w-[min(var(--ui-surface-compact-w),calc(100vw-1rem))] select-text overflow-auto overscroll-contain p-0 text-[length:var(--ui-fs-control)]",
+          "max-h-[var(--radix-popover-content-available-height)] w-max max-w-[min(var(--ui-surface-compact-w),calc(100vw-1rem))] select-text overflow-auto overscroll-contain p-0 text-[length:var(--ui-font-m)]",
           COMPACT_HOVER_PADDING_CLASS
         )}
         onMouseEnter={cancelClose}

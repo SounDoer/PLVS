@@ -59,7 +59,7 @@ export function SourceChannels({
               )}
             />
           </span>
-          <span className="font-medium">Channels</span>
+          <span className="font-normal">Channels</span>
           {channelCount > 0 && !showLayoutMenu ? (
             <span className="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap text-muted-foreground tabular-nums">
               {locked ? (
@@ -92,7 +92,7 @@ export function SourceChannels({
         {roles.map((role, index) => (
           <div
             key={index}
-            className="flex min-h-[var(--ui-control-h)] items-center justify-between gap-2"
+            className="flex min-h-[var(--ui-height-s)] items-center justify-between gap-2"
           >
             <span className="font-mono tabular-nums text-muted-foreground">{index + 1}</span>
             <Select value={role} disabled={locked} onValueChange={(value) => onRole(index, value)}>
@@ -149,7 +149,7 @@ function SourceLayoutMenu({ summary, alternatives, canReset, onLayout, onReset, 
       <PopoverContent
         align="end"
         aria-label="Channel Layout"
-        className="w-max min-w-[var(--radix-popover-trigger-width)] p-1 [&>button]:min-h-[var(--ui-shell-h)]"
+        className="w-max min-w-[var(--radix-popover-trigger-width)] p-1 [&>button]:min-h-[var(--ui-height-m)]"
         data-dock-editor-menu=""
         onOpenAutoFocus={(event) => {
           if (!keyboardOpen.current) event.preventDefault();

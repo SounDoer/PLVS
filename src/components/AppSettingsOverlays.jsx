@@ -686,7 +686,7 @@ export function AppSettingsOverlays({
       {!settings.settingsOpen && !pack.review && !pack.completion && pack.status ? (
         <div
           role="status"
-          className={`fixed bottom-4 left-1/2 ${LAYER_PRIORITY} -translate-x-1/2 rounded-md border border-border bg-popover px-3 py-2 text-[length:var(--ui-fs-control)] text-popover-foreground shadow-raised`}
+          className={`fixed bottom-4 left-1/2 ${LAYER_PRIORITY} -translate-x-1/2 rounded-md border border-border bg-popover px-3 py-2 text-[length:var(--ui-font-m)] text-popover-foreground shadow-raised`}
         >
           {pack.status}
         </div>

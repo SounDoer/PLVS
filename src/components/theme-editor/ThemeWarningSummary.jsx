@@ -6,12 +6,12 @@ export function ThemeVisualReview({ warnings, onJump }) {
     <section aria-labelledby="theme-visual-review-title" className="flex flex-col gap-3">
       <div>
         <div className="flex items-center gap-1">
-          <ClipboardCheck className="size-[length:var(--ui-icon-management-action)]" />
+          <ClipboardCheck className="size-[length:var(--ui-icon)]" />
           <h2 id="theme-visual-review-title" className="font-semibold">
             Visual Review
           </h2>
         </div>
-        <p className="mt-1 text-[length:var(--ui-fs-metric-meta)] text-muted-foreground">
+        <p className="mt-1 text-[length:var(--ui-font-m)] text-muted-foreground">
           Recommendations don’t block saving.
         </p>
       </div>
@@ -19,9 +19,7 @@ export function ThemeVisualReview({ warnings, onJump }) {
         <div className="flex flex-col gap-2">
           {warnings.map((warning) => (
             <article key={warning.id} className="rounded-md border border-border bg-card p-3">
-              <div className="text-[length:var(--ui-fs-metric-meta)] font-medium">
-                {warning.title}
-              </div>
+              <div className="text-[length:var(--ui-font-m)] font-normal">{warning.title}</div>
               <p className="mt-0 text-[length:var(--ui-fs-axis)] leading-snug text-muted-foreground">
                 {warning.message} Affects {warning.consumers.join(", ")}.
               </p>
@@ -35,7 +33,7 @@ export function ThemeVisualReview({ warnings, onJump }) {
               </p>
               <LinkButton
                 onClick={() => onJump(warning.target)}
-                className="mt-1 text-[length:var(--ui-fs-axis)] font-medium text-primary hover:text-primary hover:underline"
+                className="mt-1 text-[length:var(--ui-fs-axis)] font-normal text-primary hover:text-primary hover:underline"
               >
                 Review {warning.target.id}
               </LinkButton>
@@ -43,8 +41,8 @@ export function ThemeVisualReview({ warnings, onJump }) {
           ))}
         </div>
       ) : (
-        <div className="flex items-center gap-2 rounded-md border border-border bg-card p-3 text-[length:var(--ui-fs-metric-meta)]">
-          <CircleCheck className="size-[length:var(--ui-icon-management-action)] text-[color:var(--ui-feedback-success)]" />
+        <div className="flex items-center gap-2 rounded-md border border-border bg-card p-3 text-[length:var(--ui-font-m)]">
+          <CircleCheck className="size-[length:var(--ui-icon)] text-[color:var(--ui-feedback-success)]" />
           All checked relationships meet their recommended targets.
         </div>
       )}

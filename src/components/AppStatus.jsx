@@ -62,7 +62,7 @@ export function AppStatusList({
       aria-label="status details"
       data-ui-target="scroll:status"
       className={cn(
-        "overflow-y-auto p-3 text-[length:var(--ui-fs-control)]",
+        "overflow-y-auto p-3 text-[length:var(--ui-font-m)]",
         accessory ? "max-h-screen w-full" : "max-h-[min(28rem,80vh)]"
       )}
     >
@@ -83,7 +83,7 @@ export function AppStatusList({
               <p
                 tabIndex={-1}
                 className={cn(
-                  "font-medium",
+                  "font-normal",
                   item.kind === "error" && "text-[color:var(--ui-feedback-danger)]"
                 )}
               >
@@ -170,7 +170,7 @@ export function AppStatusSummary({ items, onClick, ...props }) {
       aria-label={`status: ${first.text}${active.length > 1 ? `, ${active.length} notices` : ""}`}
       onClick={onClick}
       className={cn(
-        "flex min-w-0 max-w-[min(32rem,38vw)] items-center gap-2 text-[length:var(--ui-fs-status)] font-medium hover:underline",
+        "flex min-w-0 max-w-[min(32rem,38vw)] items-center gap-2 text-[length:var(--ui-fs-status)] font-normal hover:underline",
         // Hover and open keep the status colour; the underline is the hover feedback.
         first.kind === "error"
           ? "text-[color:var(--ui-feedback-danger)] hover:text-[color:var(--ui-feedback-danger)]"

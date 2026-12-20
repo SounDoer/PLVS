@@ -109,12 +109,12 @@ export function LibraryExportDialog({
                 key={type}
                 disabled={count === 0}
                 onClick={() => setSelectedType(type)}
-                className="justify-between gap-3 pl-0 disabled:pointer-events-none disabled:opacity-40"
+                className="justify-between gap-3 pl-0 disabled:pointer-events-none disabled:opacity-50"
               >
                 <span>{label}</span>
                 <span className="flex items-center gap-1 text-muted-foreground">
                   {itemCountLabel(count)}
-                  <ChevronRight className="size-[1.15em] shrink-0" aria-hidden="true" />
+                  <ChevronRight className="size-[1em] shrink-0" aria-hidden="true" />
                 </span>
               </MenuRow>
             );

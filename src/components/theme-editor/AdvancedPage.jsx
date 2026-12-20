@@ -83,14 +83,14 @@ function AdvancedRole({ role, override, resolved, onOverride, warnings }) {
         tipClassName="w-max max-w-64 whitespace-normal"
       >
         <ThemeEditorSwatch color={resolvedColor(resolved)} />
-        <div className="min-w-0 flex-1 truncate text-[length:var(--ui-fs-metric-meta)] font-medium">
+        <div className="min-w-0 flex-1 truncate text-[length:var(--ui-font-m)] font-normal">
           {role.advanced.label}
         </div>
         {warnings.length ? (
           <HoverTip tip={warningText} side="top" tipClassName="w-max max-w-72 whitespace-normal">
             <TriangleAlert
               aria-label={`${warnings.length} visual warning${warnings.length === 1 ? "" : "s"}`}
-              className="size-[length:var(--ui-icon-management-action)] text-[color:var(--ui-feedback-warning)]"
+              className="size-[length:var(--ui-icon)] text-[color:var(--ui-feedback-warning)]"
             />
           </HoverTip>
         ) : null}
@@ -231,18 +231,18 @@ export function AdvancedPage({
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-[length:var(--ui-fs-metric-meta)] text-muted-foreground">
+      <p className="text-[length:var(--ui-font-m)] text-muted-foreground">
         Keep roles on Auto unless one specific part of the app should differ from the theme.
       </p>
-      <label className="flex items-center gap-2 rounded-md border border-input px-2 py-1 text-muted-foreground">
-        <Search className="size-[length:var(--ui-icon-management-action)]" aria-hidden="true" />
+      <label className="flex items-center gap-2 rounded-xs border border-input px-2 py-1 text-muted-foreground">
+        <Search className="size-[length:var(--ui-icon)]" aria-hidden="true" />
         <input
           type="search"
           aria-label="Search Advanced roles"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search roles"
-          className="min-w-0 flex-1 bg-transparent text-[length:var(--ui-fs-metric-meta)] text-foreground outline-none placeholder:text-muted-foreground"
+          className="min-w-0 flex-1 bg-transparent text-[length:var(--ui-font-m)] text-foreground outline-none placeholder:text-muted-foreground"
         />
       </label>
       {ADVANCED_SECTIONS.map(([section, sectionRoles]) => {
@@ -267,7 +267,7 @@ export function AdvancedPage({
           warnings: warningsByRole.get(role.id) ?? [],
         });
         return (
-          <section key={section} className="rounded-md border border-border">
+          <section key={section} className="rounded-xs border border-border">
             <div className="flex items-center gap-1 px-2 py-1">
               <RowAction
                 aria-label={section}
@@ -280,10 +280,10 @@ export function AdvancedPage({
                     return next;
                   })
                 }
-                className="gap-1 text-[length:var(--ui-fs-metric-meta)] font-semibold"
+                className="gap-1 text-[length:var(--ui-font-m)] font-semibold"
               >
                 <ChevronDown
-                  className={`size-[length:var(--ui-icon-management-action)] transition-transform ${isExpanded ? "" : "-rotate-90"}`}
+                  className={`size-[length:var(--ui-icon)] transition-transform ${isExpanded ? "" : "-rotate-90"}`}
                 />
                 <span className="truncate">{section}</span>
                 {customized ? (
@@ -316,7 +316,7 @@ export function AdvancedPage({
         );
       })}
       {normalizedQuery && !hasMatches ? (
-        <p className="py-4 text-center text-[length:var(--ui-fs-metric-meta)] text-muted-foreground">
+        <p className="py-4 text-center text-[length:var(--ui-font-m)] text-muted-foreground">
           No Advanced roles match “{query}”.
         </p>
       ) : null}

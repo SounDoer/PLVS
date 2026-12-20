@@ -28,41 +28,22 @@ import { DragHandle } from "@/components/ui/drag-handle";
 /// from the row's own metric select.
 const DEFAULT_RULE_METRIC = "integrated";
 
-// Matches the compact, borderless-until-hover selects the other panels use (see FocusViewPopover).
-// No width here on purpose for the metric select: its trigger is `w-full`, so it fills the grid's
-// flexible column. The operator and severity selects add an explicit width (below) instead, because
-// they sit in a grid instance separate from Reference's own row (see GRID_TEMPLATE_CLASS) and a bare
-// `auto` column would size independently in each, breaking the value/unit alignment between them.
-// `gap-1` tightens the base `gap-2` between label and chevron (tailwind-merge keeps this one).
+// Intrinsic wrapping keeps the same controls mounted and in tab order during resize.
+// Reserve the final action on the first line, and group the value with its unit.
 const TRIGGER_CLASS = "gap-1";
 const CONTENT_CLASS = "[&_[data-slot=select-item]]:pr-8";
+const RULE_CLASS =
+  "relative flex flex-wrap items-center gap-1 pr-[var(--ui-height-s)] text-[length:var(--ui-font-m)]";
+const METRIC_GROUP = "flex min-w-0 flex-[1_1_calc(7em+var(--ui-height-s))] items-center gap-1";
+const CONDITION_GROUP = "flex min-w-0 max-w-full flex-wrap items-center gap-1";
+const GRIP_COL_CLASS = "w-[var(--ui-height-s)]";
+const OP_COL_CLASS = "w-[calc(2em+22px)]";
+const UNIT_COL_CLASS = "w-[2.8em]";
+const SEVERITY_COL_CLASS = "w-[calc(3.7em+22px)]";
 
-// Motion moves each rule as a row. Repeat the same column widths in each row and in Reference
-// so controls stay aligned even though every row has its own grid.
-const GRID_TEMPLATE_CLASS =
-  "grid grid-cols-[auto_minmax(0,1fr)_auto_auto_auto_auto_auto] items-center gap-x-1 text-[length:var(--ui-fs-control)]";
-const GRIP_COL_CLASS = "w-5";
-// Both selects hold their label plus the chevron, and both scale: the text and
-// the icon follow --ui-fs-control while the trigger's padding and gap stay in
-// rem. A width in px can therefore only fit one Interface Size -- w-14 held
-// "Warn" at none of them, clipping it to "Wa" even at Default -- so these are
-// part em, part rem. The rem share is exact -- px-2 plus gap-1 -- while the em
-// share is the widest label plus the 1.15em chevron, with a little headroom
-// since a proportional label's width is not something CSS can be told.
-const OP_COL_CLASS = "w-[calc(2.1em+1.25rem)]";
-const UNIT_COL_CLASS = "w-[3.2em]";
-const SEVERITY_COL_CLASS = "w-[calc(3.9em+1.25rem)]";
-const REMOVE_COL_CLASS = "w-5";
-
-// Sized in `ch`, not rem: the field's font-size is `--ui-fs-control`, which grows with the
-// Interface Size preference, so a fixed rem width clips its own value at the larger settings and
-// only there. 7ch clears the widest thing `fmtMetric` can produce (`-100.0`). The spinner goes
-// because stepping a delivery threshold by 1 is never what anyone wants, and it overlaps the text.
-// The muted icon buttons in the editor header (rename pencil, and the confirm/cancel that replace it
-// while renaming). `onPointerDown` on each stops the drag handle from grabbing the click.
-
+// Six Mono characters fit -100.0. Suppress the browser spinner to keep the value visible.
 const NUM_INPUT_CLASS =
-  "plvs-input h-[var(--ui-control-h)] w-[7ch] rounded-md border border-transparent bg-transparent px-1 py-0 text-right font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-fs-control)] tabular-nums [appearance:textfield] hover:bg-ui-hover [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
+  "plvs-input w-[calc(6ch+18px)] shrink-0 text-right font-[family-name:var(--ui-font-mono)] tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
 
 /**
  * One numeric field, committed on blur or Enter.
@@ -155,7 +136,7 @@ function MetricSelect({ position, rule, onPatch }) {
           onMouseEnter={() => showIfClipped(anchorRef.current?.querySelector(":scope > span"))}
           onMouseLeave={hideTip}
           variant="inline"
-          className={`${TRIGGER_CLASS} w-full min-w-0`}
+          className={`${TRIGGER_CLASS} min-w-0 flex-1 shrink`}
         >
           <SelectValue />
         </SelectTrigger>
@@ -181,60 +162,64 @@ function RuleRow({ position, rule, handle, onPatch, onRemove }) {
   const meta = STATS_META[rule.metricId];
 
   return (
-    <div className={GRID_TEMPLATE_CLASS}>
-      <DragHandle aria-label={`Reorder rule ${position}`} {...handle} className="-ml-1" />
+    <div className={RULE_CLASS}>
+      <div className={METRIC_GROUP}>
+        <DragHandle aria-label={`Reorder rule ${position}`} {...handle} />
 
-      <MetricSelect position={position} rule={rule} onPatch={onPatch} />
+        <MetricSelect position={position} rule={rule} onPatch={onPatch} />
+      </div>
+      <div className={CONDITION_GROUP}>
+        <Select value={rule.op} onValueChange={(value) => onPatch({ op: value })}>
+          <SelectTrigger
+            aria-label={`Rule ${position} operator`}
+            variant="inline"
+            className={cn(TRIGGER_CLASS, OP_COL_CLASS)}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent variant="inline" className={CONTENT_CLASS}>
+            <SelectItem value=">">&gt;</SelectItem>
+            <SelectItem value="<">&lt;</SelectItem>
+          </SelectContent>
+        </Select>
 
-      <Select value={rule.op} onValueChange={(value) => onPatch({ op: value })}>
-        <SelectTrigger
-          aria-label={`Rule ${position} operator`}
-          variant="inline"
-          className={cn(TRIGGER_CLASS, OP_COL_CLASS)}
+        <div className="flex items-center gap-1">
+          <RuleNumber
+            ariaLabel={`Rule ${position} value`}
+            metricId={rule.metricId}
+            value={rule.value ?? null}
+            onCommit={(next) => onPatch({ value: next ?? undefined })}
+          />
+
+          <span className={cn(UNIT_COL_CLASS, "text-[color:var(--ui-text-annotation)]")}>
+            {meta?.unit}
+          </span>
+        </div>
+
+        <Select
+          value={rule.severity ?? "warn"}
+          onValueChange={(value) => onPatch({ severity: value })}
         >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent variant="inline" className={CONTENT_CLASS}>
-          <SelectItem value=">">&gt;</SelectItem>
-          <SelectItem value="<">&lt;</SelectItem>
-        </SelectContent>
-      </Select>
-
-      <RuleNumber
-        ariaLabel={`Rule ${position} value`}
-        metricId={rule.metricId}
-        value={rule.value ?? null}
-        onCommit={(next) => onPatch({ value: next ?? undefined })}
-      />
-
-      <span className={cn(UNIT_COL_CLASS, "text-[color:var(--ui-text-annotation)]")}>
-        {meta?.unit}
-      </span>
-
-      <Select
-        value={rule.severity ?? "warn"}
-        onValueChange={(value) => onPatch({ severity: value })}
-      >
-        <SelectTrigger
-          aria-label={`Rule ${position} severity`}
-          variant="inline"
-          className={cn(TRIGGER_CLASS, SEVERITY_COL_CLASS)}
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent variant="inline" className={CONTENT_CLASS}>
-          <SelectItem value="fail">Fail</SelectItem>
-          <SelectItem value="warn">Warn</SelectItem>
-        </SelectContent>
-      </Select>
-
+          <SelectTrigger
+            aria-label={`Rule ${position} severity`}
+            variant="inline"
+            className={cn(TRIGGER_CLASS, SEVERITY_COL_CLASS)}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent variant="inline" className={CONTENT_CLASS}>
+            <SelectItem value="fail">Fail</SelectItem>
+            <SelectItem value="warn">Warn</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
       <IconAction
         aria-label={`Remove rule ${position}`}
         tip="Remove Rule"
         onClick={onRemove}
-        className={cn(REMOVE_COL_CLASS, "flex items-center justify-center")}
+        className="absolute top-0 right-0"
       >
-        <X className="size-[length:var(--ui-icon-management-action)]" />
+        <X className="size-[length:var(--ui-icon)]" />
       </IconAction>
     </div>
   );
@@ -435,7 +420,7 @@ export function LoudnessProfileEditor({
                   }
                 }}
                 onBlur={commitName}
-                className="plvs-input h-[var(--ui-control-h)] min-w-0 flex-1 rounded-md border border-input bg-transparent px-2 text-[length:var(--ui-fs-panel-title)] font-semibold"
+                className="plvs-input min-w-0 flex-1 font-semibold"
               />
               {/* `preventDefault` on mousedown keeps the input focused so the click commits/cancels
                   explicitly rather than racing the input's blur. */}
@@ -447,7 +432,7 @@ export function LoudnessProfileEditor({
                 onClick={commitName}
                 className="shrink-0"
               >
-                <Check className="size-[length:var(--ui-icon-management-action)]" />
+                <Check className="size-[length:var(--ui-icon)]" />
               </IconAction>
               <IconAction
                 aria-label="Cancel rename"
@@ -457,12 +442,12 @@ export function LoudnessProfileEditor({
                 onClick={cancelName}
                 className="shrink-0"
               >
-                <X className="size-[length:var(--ui-icon-management-action)]" />
+                <X className="size-[length:var(--ui-icon)]" />
               </IconAction>
             </>
           ) : (
             <>
-              <span className="min-w-0 flex-1 truncate text-[length:var(--ui-fs-panel-title)] font-semibold">
+              <span className="min-w-0 flex-1 truncate text-[length:var(--ui-font-m)] font-semibold">
                 {ruleDocument.name?.trim() ? (
                   ruleDocument.name
                 ) : (
@@ -476,7 +461,7 @@ export function LoudnessProfileEditor({
                   onClick={startRename}
                   className="shrink-0"
                 >
-                  <Pencil className="size-[length:var(--ui-icon-management-action)]" />
+                  <Pencil className="size-[length:var(--ui-icon)]" />
                 </IconAction>
               </HoverTip>
             </>
@@ -484,7 +469,7 @@ export function LoudnessProfileEditor({
         </div>
 
         {draft.stale ? (
-          <p className="border-l-2 border-[color:var(--ui-feedback-warning)] bg-secondary px-3 py-2 text-[length:var(--ui-fs-control)] text-foreground">
+          <p className="border-l-2 border-[color:var(--ui-feedback-warning)] bg-secondary px-3 py-2 text-[length:var(--ui-font-m)] text-foreground">
             This Loudness Profile changed in another PLVS workbench. Saving will ask whether to
             reload it or keep this draft as a copy.
           </p>
@@ -495,30 +480,32 @@ export function LoudnessProfileEditor({
           data-ui-target="scroll:profile-editor"
           className="flex min-h-0 flex-col gap-2 overflow-y-auto px-3 py-1"
         >
-          {/* Reference is the profile's anchor, not a rule -- it can never be dragged, so it is its
-              own grid instance rather than sharing a container with the reorderable rule list below
-              (see GRID_TEMPLATE_CLASS for why every column but the flexible one still lines up). It
-              reads as the plain first row: metric and value columns filled, the rest empty. */}
-          <div className={GRID_TEMPLATE_CLASS}>
-            <span className={cn(GRIP_COL_CLASS, "-ml-1")} />
-            {/* `px-2` matches the metric trigger's text inset so Reference lines up with the metric
+          {/* Reference reserves the same columns as each sortable rule. */}
+          <div className={RULE_CLASS}>
+            <div className={METRIC_GROUP}>
+              <span className={GRIP_COL_CLASS} />
+              {/* `px-2` matches the metric trigger's text inset so Reference lines up with the metric
                 names below; no color class means it inherits the same foreground they use. */}
-            <span className="px-2">Reference</span>
-            <span className={OP_COL_CLASS} />
-            <RuleNumber
-              ariaLabel="Loudness Profile reference"
-              metricId="integrated"
-              value={ruleDocument.referenceLufs ?? null}
-              onCommit={(/** @type {number} */ next) => {
-                if (onReference) onReference(next);
-                else onEdit((d) => withReferenceLufs(d, next));
-              }}
-            />
-            <span className={cn(UNIT_COL_CLASS, "text-[color:var(--ui-text-annotation)]")}>
-              LUFS
-            </span>
-            <span className={SEVERITY_COL_CLASS} />
-            <span className={REMOVE_COL_CLASS} />
+              <span className="px-2">Reference</span>
+            </div>
+            <div className={CONDITION_GROUP}>
+              <span className={OP_COL_CLASS} />
+              <div className="flex items-center gap-1">
+                <RuleNumber
+                  ariaLabel="Loudness Profile reference"
+                  metricId="integrated"
+                  value={ruleDocument.referenceLufs ?? null}
+                  onCommit={(/** @type {number} */ next) => {
+                    if (onReference) onReference(next);
+                    else onEdit((d) => withReferenceLufs(d, next));
+                  }}
+                />
+                <span className={cn(UNIT_COL_CLASS, "text-[color:var(--ui-text-annotation)]")}>
+                  LUFS
+                </span>
+              </div>
+              <span className={SEVERITY_COL_CLASS} />
+            </div>
           </div>
 
           {rules.length > 0 ? (

@@ -113,7 +113,7 @@ export function LibraryConflictContent({ conflict, busy, error, onResolve, docke
         </DialogTitle>
         <DialogDescription>{description}</DialogDescription>
         {error ? (
-          <p className="mt-2 text-[length:var(--ui-fs-control)] text-destructive">{error}</p>
+          <p className="mt-2 text-[length:var(--ui-font-m)] text-destructive">{error}</p>
         ) : null}
         <DialogFooter className="mt-3">
           <Button variant="ghost" disabled={busy} onClick={() => void onResolve("reload")}>

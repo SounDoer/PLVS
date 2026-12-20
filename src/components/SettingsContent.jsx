@@ -105,19 +105,19 @@ ${json}`;
 const AGENT_CONTROL_PROMPT_STARTER =
   "Use PLVS’s built-in Agent Control: the PLVS MCP tools if they are connected, otherwise the `plvs-cli` command. First inspect the available capabilities and current app state, then help me...";
 
-const BODY_CLASS = "flex flex-col gap-[var(--ui-drawer-gap)] text-[length:var(--ui-fs-control)]";
+const BODY_CLASS = "flex flex-col gap-[var(--ui-drawer-gap)] text-[length:var(--ui-font-m)]";
 
 const SECTION_CLASS = "flex flex-col gap-[var(--ui-drawer-row-gap)]";
 
 const ROW_CLASS =
-  "flex min-h-[var(--ui-shell-h)] flex-wrap items-center gap-x-2 gap-y-1 rounded-xs px-2";
+  "flex min-h-[var(--ui-height-m)] flex-wrap items-center gap-x-2 gap-y-1 rounded-xs px-2";
 
-const ROW_LABEL_CLASS = "min-w-0 text-[length:var(--ui-fs-control)] text-muted-foreground";
+const ROW_LABEL_CLASS = "min-w-0 text-[length:var(--ui-font-m)] text-muted-foreground";
 
 const ROW_VALUE_CLASS = "ml-auto flex min-w-0 max-w-full items-center justify-end";
 
 const FOOTER_LINK_CLASS =
-  "inline-flex items-center gap-1 whitespace-nowrap text-[length:var(--ui-fs-metric-meta)] cursor-pointer outline-none disabled:cursor-default disabled:opacity-50";
+  "inline-flex items-center gap-1 whitespace-nowrap text-[length:var(--ui-font-m)] cursor-pointer outline-none disabled:cursor-default disabled:opacity-50";
 
 function SettingsBody({ children }) {
   return (
@@ -1181,7 +1181,7 @@ export function SettingsContent({
               <div
                 role="group"
                 aria-label="Theme picker"
-                className="flex min-h-[var(--ui-control-h)] items-center gap-1 px-2"
+                className="flex min-h-[var(--ui-height-s)] items-center gap-1 px-2"
               >
                 <span className={ROW_LABEL_CLASS}>Theme</span>
                 <div className="flex-1" />
@@ -1339,7 +1339,7 @@ export function SettingsContent({
             >
               <div
                 data-integrated-select-action
-                className="group relative rounded-md hover:bg-ui-hover has-[[data-state=open]]:bg-ui-hover"
+                className="group relative rounded-xs hover:bg-ui-hover has-[[data-state=open]]:bg-ui-hover"
               >
                 <SelectTrigger
                   aria-label="dialogue detector"
@@ -1353,7 +1353,7 @@ export function SettingsContent({
                 <IconAction
                   aria-label={`Open ${selectedDialogueVadEngine.label} official link`}
                   tip={`Open ${selectedDialogueVadEngine.label} Official Site`}
-                  className="absolute top-1/2 right-[calc(1.15em+0.25rem)] -translate-y-1/2 p-1"
+                  className="absolute top-1/2 right-[calc(1em+0.25rem)] -translate-y-1/2 p-1"
                   onClick={() => openExternalUrl(selectedDialogueVadEngine.url)}
                 >
                   <ExternalLink className="size-[1em]" />

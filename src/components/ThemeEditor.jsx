@@ -305,7 +305,7 @@ export function ThemeEditor({
                   }
                 }}
                 onBlur={commitName}
-                className="plvs-input h-[var(--ui-control-h)] min-w-0 flex-1 rounded-md border border-input bg-transparent px-2 text-[length:var(--ui-fs-panel-title)] font-semibold"
+                className="plvs-input min-w-0 flex-1 font-semibold"
               />
               {/* `preventDefault` on mousedown keeps the input focused so the click commits/cancels
                   explicitly rather than racing the input's blur. */}
@@ -317,7 +317,7 @@ export function ThemeEditor({
                 onClick={commitName}
                 className="shrink-0"
               >
-                <Check className="size-[length:var(--ui-icon-management-action)]" />
+                <Check className="size-[length:var(--ui-icon)]" />
               </IconAction>
               <IconAction
                 aria-label="Cancel rename"
@@ -327,12 +327,12 @@ export function ThemeEditor({
                 onClick={cancelName}
                 className="shrink-0"
               >
-                <X className="size-[length:var(--ui-icon-management-action)]" />
+                <X className="size-[length:var(--ui-icon)]" />
               </IconAction>
             </>
           ) : (
             <>
-              <span className="min-w-0 flex-1 truncate text-[length:var(--ui-fs-panel-title)] font-semibold">
+              <span className="min-w-0 flex-1 truncate text-[length:var(--ui-font-m)] font-semibold">
                 {draft.name?.trim() ? (
                   draft.name
                 ) : (
@@ -342,7 +342,7 @@ export function ThemeEditor({
               <div
                 role="group"
                 aria-label="Theme appearance"
-                className="flex rounded-md border border-border bg-muted p-1"
+                className="flex rounded-xs border border-border bg-muted p-1"
                 onPointerDown={(event) => event.stopPropagation()}
               >
                 {["dark", "light"].map((scheme) => (
@@ -365,7 +365,7 @@ export function ThemeEditor({
                   onClick={onUndo}
                   className="shrink-0 disabled:opacity-50"
                 >
-                  <Undo2 className="size-[length:var(--ui-icon-management-action)]" />
+                  <Undo2 className="size-[length:var(--ui-icon)]" />
                 </IconAction>
               </HoverTip>
               <HoverTip tip="Redo" className="shrink-0">
@@ -376,7 +376,7 @@ export function ThemeEditor({
                   onClick={onRedo}
                   className="shrink-0 disabled:opacity-50"
                 >
-                  <Redo2 className="size-[length:var(--ui-icon-management-action)]" />
+                  <Redo2 className="size-[length:var(--ui-icon)]" />
                 </IconAction>
               </HoverTip>
               <HoverTip tip="Rename" className="shrink-0">
@@ -386,7 +386,7 @@ export function ThemeEditor({
                   onClick={startRename}
                   className="shrink-0"
                 >
-                  <Pencil className="size-[length:var(--ui-icon-management-action)]" />
+                  <Pencil className="size-[length:var(--ui-icon)]" />
                 </IconAction>
               </HoverTip>
             </>
@@ -394,7 +394,7 @@ export function ThemeEditor({
         </div>
 
         {stale ? (
-          <p className="border-l-2 border-[color:var(--ui-feedback-warning)] bg-secondary px-3 py-2 text-[length:var(--ui-fs-control)] text-foreground">
+          <p className="border-l-2 border-[color:var(--ui-feedback-warning)] bg-secondary px-3 py-2 text-[length:var(--ui-font-m)] text-foreground">
             This Theme changed in another PLVS workbench. Saving will ask whether to reload it or
             keep this draft as a copy.
           </p>
@@ -439,7 +439,7 @@ export function ThemeEditor({
                     cancelLabel="Cancel reset Core Colors"
                   />
                 </div>
-                <p className="mt-0 text-[length:var(--ui-fs-metric-meta)] text-muted-foreground">
+                <p className="mt-0 text-[length:var(--ui-font-m)] text-muted-foreground">
                   Related colors are generated automatically.
                 </p>
               </div>

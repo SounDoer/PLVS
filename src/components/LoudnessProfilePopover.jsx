@@ -16,7 +16,7 @@ import { RowAction } from "@/components/ui/row";
 import { SharesetsBrowseButton } from "./SharesetsBrowseButton.jsx";
 
 const ROW_CLASS =
-  "flex min-h-[var(--ui-row-h)] items-center gap-1 rounded-xs text-[length:var(--ui-fs-control)] hover:bg-ui-hover focus-within:bg-ui-hover";
+  "flex min-h-[var(--ui-height-m)] items-center gap-1 rounded-xs text-[length:var(--ui-font-m)] hover:bg-ui-hover focus-within:bg-ui-hover";
 
 // `pl-1 pr-2`, not the shorthand `px-2`: this button sits right after the drag handle (or,
 // on the Off row, the same-size spacer that stands in for it), so the left side only needs enough
@@ -121,16 +121,14 @@ export function LoudnessProfilePopoverContent({
                     // the tip that tells them apart is not reliably announced.
                     label={`Edit ${entry.name} rules`}
                     tip="Edit Rules"
-                    icon={
-                      <SlidersHorizontal className="size-[length:var(--ui-icon-management-action)]" />
-                    }
+                    icon={<SlidersHorizontal className="size-[length:var(--ui-icon)]" />}
                     onClick={() => profile.beginEdit(entry.id)}
                     disabled={blocked}
                   />
                   <ManagementIconAction
                     label={`Export ${entry.name}`}
                     tip="Export"
-                    icon={<Download className="size-[length:var(--ui-icon-management-action)]" />}
+                    icon={<Download className="size-[length:var(--ui-icon)]" />}
                     onClick={() => onExport(entry.id)}
                   />
                   <InlineConfirm
@@ -141,7 +139,7 @@ export function LoudnessProfilePopoverContent({
                       <ManagementIconAction
                         label={`Delete ${entry.name}`}
                         tip="Delete"
-                        icon={<Trash2 className="size-[length:var(--ui-icon-management-action)]" />}
+                        icon={<Trash2 className="size-[length:var(--ui-icon)]" />}
                         onClick={(event) => {
                           event.stopPropagation();
                           arm();

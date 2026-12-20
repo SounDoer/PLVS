@@ -33,7 +33,7 @@ export function SourceGroupHeading({ label, count, open, selectedSummary }) {
           )}
         />
       </span>
-      <span className="shrink-0 font-medium text-muted-foreground">{label}</span>
+      <span className="shrink-0 font-normal text-muted-foreground">{label}</span>
       {!open && selectedSummary ? (
         <>
           <SelectionDot selected />

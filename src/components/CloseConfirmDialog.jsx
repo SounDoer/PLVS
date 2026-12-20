@@ -11,7 +11,7 @@ import {
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { useUiSurface } from "../uiNavigation/UiNavigationContext.jsx";
 
-const ROW_LABEL_CLASS = "text-[length:var(--ui-fs-control)] font-medium text-muted-foreground";
+const ROW_LABEL_CLASS = "text-[length:var(--ui-font-m)] font-normal text-muted-foreground";
 
 /**
  * @param {{
@@ -92,12 +92,10 @@ export function CloseConfirmDialog({
       >
         <DialogTitle>Close PLVS?</DialogTitle>
         {error ? (
-          <div className="mb-3 mt-2 text-[length:var(--ui-fs-control)] text-destructive">
-            {error}
-          </div>
+          <div className="mb-3 mt-2 text-[length:var(--ui-font-m)] text-destructive">{error}</div>
         ) : (
           <div className="mb-3 mt-4 flex flex-col gap-1">
-            <div className="flex min-h-[var(--ui-shell-h)] items-center justify-between gap-4">
+            <div className="flex min-h-[var(--ui-height-m)] items-center justify-between gap-4">
               <span className={ROW_LABEL_CLASS}>Close Action</span>
               <Select value={action} onValueChange={setAction}>
                 <SelectTrigger
@@ -114,7 +112,7 @@ export function CloseConfirmDialog({
               </Select>
             </div>
 
-            <div className="flex min-h-[var(--ui-shell-h)] items-center justify-between gap-4">
+            <div className="flex min-h-[var(--ui-height-m)] items-center justify-between gap-4">
               <span className={ROW_LABEL_CLASS}>Remember This Choice</span>
               <Switch
                 aria-label="remember this choice"

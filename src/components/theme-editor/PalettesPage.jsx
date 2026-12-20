@@ -111,7 +111,7 @@ function SimplePalette({ title, description, kind, palette, colors, onColor, onA
         <h3 className={LABEL_TEXT_CLASS}>{title}</h3>
         <PalettePresetControl kind={kind} palette={palette} onApplyPreset={onApplyPreset} />
       </div>
-      <p className="text-[length:var(--ui-fs-metric-meta)] text-muted-foreground">{description}</p>
+      <p className="text-[length:var(--ui-font-m)] text-muted-foreground">{description}</p>
       <PaletteStrip colors={colors.map(([key]) => palette[key])} />
       <div className="grid grid-cols-3 gap-2">
         {colors.map(([key, label]) => (
@@ -213,7 +213,7 @@ function IntensityPalette({ palette, onStop, onStops, onApplyPreset }) {
           />
         </div>
       </div>
-      <p className="text-[length:var(--ui-fs-metric-meta)] text-muted-foreground">
+      <p className="text-[length:var(--ui-font-m)] text-muted-foreground">
         Maps quiet-to-strong Spectrogram energy. Positions between stops blend automatically.
       </p>
       <div
@@ -264,20 +264,20 @@ function IntensityPalette({ palette, onStop, onStops, onApplyPreset }) {
                 }}
                 className="plvs-range min-w-0 flex-1"
               />
-              <span className="w-[3em] text-right text-[length:var(--ui-fs-metric-meta)] text-muted-foreground">
+              <span className="w-[3em] text-right text-[length:var(--ui-font-m)] text-muted-foreground">
                 {Math.round(stop.position * 100)}%
               </span>
               {!endpoint ? (
                 <IconButton
                   aria-label={`Remove stop ${index + 1}`}
                   tip="Remove Stop"
-                  icon={<Trash2 className="size-[length:var(--ui-icon-management-action)]" />}
+                  icon={<Trash2 className="size-[length:var(--ui-icon)]" />}
                   onClick={() =>
                     onStops(palette.stops.filter((_, itemIndex) => itemIndex !== index))
                   }
                 />
               ) : (
-                <span className="w-[length:var(--ui-icon-management-action)]" />
+                <span className="w-[var(--ui-height-s)]" />
               )}
             </div>
           );

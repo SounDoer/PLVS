@@ -86,7 +86,7 @@ export function PanelSettingsMenu({
           data-ui-part="settings"
           className={PANEL_HEADER_ACTION_BUTTON}
         >
-          <Settings2 className="size-[length:var(--ui-icon-panel-action)]" />
+          <Settings2 className="size-[length:var(--ui-icon)]" />
         </IconAction>
       </PopoverTrigger>
       <PopoverContent

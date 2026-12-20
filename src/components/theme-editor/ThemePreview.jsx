@@ -13,8 +13,8 @@ import { TabButton } from "../ui/tab-button.jsx";
 
 function PreviewCard({ title, children }) {
   return (
-    <section className="min-h-24 rounded-md border border-border bg-card p-3 text-card-foreground">
-      <div className="mb-2 text-[length:var(--ui-fs-metric-meta)] font-semibold">{title}</div>
+    <section className="min-h-24 rounded-xs border border-border bg-card p-3 text-card-foreground">
+      <div className="mb-2 text-[length:var(--ui-font-m)] font-semibold">{title}</div>
       {children}
     </section>
   );
@@ -33,7 +33,7 @@ function OverviewScene() {
       </PreviewCard>
       <PreviewCard title="Text & Content">
         <p className="text-foreground">Primary value −14.2 LUFS</p>
-        <p className="text-[length:var(--ui-fs-metric-meta)] text-muted-foreground">
+        <p className="text-[length:var(--ui-font-m)] text-muted-foreground">
           Secondary description and metadata
         </p>
         <div className="mt-2 flex flex-wrap gap-1 text-[length:var(--ui-fs-axis)]">
@@ -50,7 +50,7 @@ function OverviewScene() {
         </div>
       </PreviewCard>
       <PreviewCard title="Feedback & Transport">
-        <div className="flex flex-col gap-1 text-[length:var(--ui-fs-metric-meta)]">
+        <div className="flex flex-col gap-1 text-[length:var(--ui-font-m)]">
           <span className="text-[color:var(--ui-feedback-success)]">Export complete</span>
           <span className="text-[color:var(--ui-feedback-warning)]">History truncated</span>
           <span className="text-[color:var(--ui-feedback-danger)]">Audio unavailable</span>

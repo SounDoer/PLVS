@@ -140,7 +140,7 @@ export function MixSourceRouting({ draft, source, format, setRoutes }) {
       {source.lanes.map(({ key, label }) => (
         <div
           key={key}
-          className="flex min-h-[var(--ui-control-h)] items-center justify-between gap-2 pl-2"
+          className="flex min-h-[var(--ui-height-s)] items-center justify-between gap-2 pl-2"
         >
           <span className="text-muted-foreground">{label}</span>
           <MixRouteSelect
@@ -156,7 +156,7 @@ export function MixSourceRouting({ draft, source, format, setRoutes }) {
       {orphanedMixLanes(draft, source).map((key) => (
         <div
           key={key}
-          className="flex min-h-[var(--ui-control-h)] items-center justify-between gap-2 pl-2"
+          className="flex min-h-[var(--ui-height-s)] items-center justify-between gap-2 pl-2"
         >
           <span className="text-muted-foreground">{key} · Unavailable</span>
           <Select value="unavailable" onValueChange={() => setRoutes(source.id, [[key, null]])}>

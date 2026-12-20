@@ -73,7 +73,7 @@ function MixCheckRow({
           onMouseLeave={tip ? hideTip : undefined}
           onFocus={tip ? showTip : undefined}
           onBlur={tip ? hideTip : undefined}
-          className="flex min-h-[var(--ui-row-h)] min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-xs px-2 hover:bg-ui-hover focus-within:bg-ui-hover"
+          className="flex min-h-[var(--ui-height-m)] min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-xs px-2 hover:bg-ui-hover focus-within:bg-ui-hover"
         >
           <Checkbox checked={checked} onChange={onChange} />
           <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -370,11 +370,11 @@ export function SourceMixEditor({
                 event.currentTarget.blur();
               }
             }}
-            className="plvs-input h-[var(--ui-control-h)] min-w-0 flex-1 rounded-md border border-input bg-transparent px-2 text-[length:var(--ui-fs-panel-title)] font-semibold"
+            className="plvs-input min-w-0 flex-1 font-semibold"
           />
         ) : (
           <>
-            <span className="min-w-0 flex-1 truncate text-[length:var(--ui-fs-panel-title)] font-semibold">
+            <span className="min-w-0 flex-1 truncate text-[length:var(--ui-font-m)] font-semibold">
               {sourceMixName(draft)}
             </span>
             <IconAction
@@ -387,7 +387,7 @@ export function SourceMixEditor({
                 setRenaming(true);
               }}
             >
-              <Pencil className="size-[length:var(--ui-icon-management-action)]" />
+              <Pencil className="size-[length:var(--ui-icon)]" />
             </IconAction>
           </>
         )}
@@ -395,7 +395,7 @@ export function SourceMixEditor({
       <div
         data-settings-editor-body
         data-ui-target="scroll:mix-editor"
-        className="min-h-0 min-w-0 overflow-y-auto px-3 py-2 text-[length:var(--ui-fs-control)]"
+        className="min-h-0 min-w-0 overflow-y-auto px-3 py-2 text-[length:var(--ui-font-m)]"
       >
         <fieldset disabled={saving} className="min-w-0">
           <MixGroup
@@ -475,7 +475,7 @@ export function SourceMixEditor({
             })}
           </MixGroup>
           <div className="flex items-center gap-2 border-t border-border px-2 py-2">
-            <span className="flex-1 font-medium">Mix Format</span>
+            <span className="flex-1 font-normal">Mix Format</span>
             <Select
               value={draft.format ?? "follow"}
               onValueChange={setFormat}

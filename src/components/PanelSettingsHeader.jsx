@@ -11,7 +11,7 @@ export function PanelSettingsHeader({ title, onBack, onReset, isDefault = false 
     <header data-panel-settings-header className={POPOVER_HEADER_CLASS}>
       {onBack ? (
         <ManagementIconAction
-          icon={<ArrowLeft className="size-[length:var(--ui-icon-management-action)]" />}
+          icon={<ArrowLeft className="size-[length:var(--ui-icon)]" />}
           label="Back"
           tip="Back"
           onClick={onBack}

@@ -64,7 +64,7 @@ export function FeedbackContent({
         {...dragHandlers}
         className="flex shrink-0 cursor-move items-center justify-between border-b border-border px-3 py-2"
       >
-        <span className="text-[length:var(--ui-fs-panel-title)] font-semibold">Send Feedback</span>
+        <span className="text-[length:var(--ui-font-m)] font-semibold">Send Feedback</span>
       </div>
 
       <div
@@ -78,7 +78,7 @@ export function FeedbackContent({
           onInput={(e) => setContent(/** @type {HTMLTextAreaElement} */ (e.target).value)}
           rows={5}
           placeholder="What's on your mind?"
-          className="resize-none rounded-md border border-input bg-transparent px-2 py-1 text-[length:var(--ui-fs-control)] outline-none"
+          className="resize-none rounded-xs border border-input bg-transparent px-2 py-1 text-[length:var(--ui-font-m)] outline-none"
         />
         <input
           aria-label="Your email (optional)"
@@ -87,9 +87,9 @@ export function FeedbackContent({
           onInput={(e) => setEmail(/** @type {HTMLInputElement} */ (e.target).value)}
           onBlur={() => setEmailTouched(true)}
           placeholder="you@example.com (optional)"
-          className="h-[var(--ui-control-h)] rounded-md border border-input bg-transparent px-2 py-0 text-[length:var(--ui-fs-control)] outline-none"
+          className="h-[var(--ui-height-s)] rounded-xs border border-input bg-transparent px-2 py-0 text-[length:var(--ui-font-m)] outline-none"
         />
-        <div className="flex items-center gap-1 text-[length:var(--ui-fs-control)]">
+        <div className="flex items-center gap-1 text-[length:var(--ui-font-m)]">
           <label className="flex items-center gap-2">
             <Checkbox
               aria-label="attach diagnostics"
@@ -102,7 +102,7 @@ export function FeedbackContent({
               }}
               disabled={busy}
             />
-            <span className="font-medium">Attach Diagnostics</span>
+            <span className="font-normal">Attach Diagnostics</span>
           </label>
           <HoverTip
             tip={DIAGNOSTICS_HELP}
@@ -136,7 +136,7 @@ export function FeedbackContent({
                 <pre
                   aria-label="diagnostics preview"
                   data-ui-target="scroll:diagnostics"
-                  className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border p-2 text-[length:var(--ui-fs-axis)]"
+                  className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-xs border border-border p-2 text-[length:var(--ui-fs-axis)]"
                 >
                   {JSON.stringify(diagnosticsPreview, null, 2)}
                 </pre>
