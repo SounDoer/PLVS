@@ -80,6 +80,7 @@ export function createLatestDockAccessoryUpdater({ command = setDockAccessoriesW
  *   active: boolean,
  *   edge: string,
  *   geometryVersion: number,
+ *   headerHeight?: number,
  *   forceHeaderVisible?: boolean,
  *   preserveOnBlur?: boolean,
  *   snapshotActive?: boolean,
@@ -88,6 +89,7 @@ export function createLatestDockAccessoryUpdater({ command = setDockAccessoriesW
  * }} options
  */
 export function useDockAccessoryVisibility({
+  headerHeight,
   active,
   edge,
   geometryVersion,
@@ -411,6 +413,7 @@ export function useDockAccessoryVisibility({
       {
         edge,
         headerVisible: nativeHeaderVisible,
+        headerHeight,
         editorVisible: active && editorView !== null && measuredEditorView !== null,
         editorWidth: editorSize.width,
         editorHeight: editorSize.height,
@@ -426,6 +429,7 @@ export function useDockAccessoryVisibility({
     editorAnchorX,
     editorView,
     geometryVersion,
+    headerHeight,
     nativeGeometryVersion,
     headerVisible,
     measuredEditorView,

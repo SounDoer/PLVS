@@ -327,8 +327,9 @@ Oversized heights are fitted again when entering Dock on another display or rest
 Dock text follows **Interface Size**, using the same readout and label sizes as the normal
 workspace. Resizing the strip changes the available chart space and spacing, not the font size.
 Stats labels leave room for descenders, including the “g” in **Dlg Rng** and **Dlg Cov**,
-with a normal label line height. The strip's minimum height accounts for the full row height.
-The toolbar and panel settings also follow the selected text size. Stats adapts its columns and
+with a normal label line height. The strip reserves enough height for three complete Stats rows, the three centered
+controls and their keyboard focus outlines. A horizontal scrollbar adds its actual height.
+The toolbar height and panel settings follow Interface Size. Stats adapts its columns and
 rows to the available space and text size, with scrolling when all selected readings cannot fit.
 Stats automatically reserves enough width for three rows of its selected readings at the current
 text size. Stats fills as many readable columns as its width permits, then wraps into additional rows.

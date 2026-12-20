@@ -1,11 +1,11 @@
 .dock-strip {
   /* One set at every strip height; DOCK_PAD_X/Y and DOCK_STATS_ROW_GAP in dockSizing.js match. */
-  --ui-dock-pad-x: 6px;
+  --ui-dock-pad-x: 8px;
   --ui-dock-pad-y: 4px;
   --ui-dock-gap-column: 4px;
-  --ui-dock-gap-row: 3px;
+  --ui-dock-gap-row: 4px;
   --ui-dock-readout-w: 5ch;
-  --ui-dock-toolbar-toggle-w: 24px;
+  --ui-dock-toolbar-toggle-w: calc(var(--ui-height-s) + 7px);
 }
 
 .dock-control-area {
@@ -14,28 +14,28 @@
   width: var(--ui-dock-toolbar-toggle-w);
   flex-direction: column;
   align-items: center;
-  /* Three fixed chips spread over the strip height; at the minimum they sit one per Stats row. */
-  justify-content: space-evenly;
+  /* One divider plus 3px of outline clearance per side. */
+  justify-content: center;
   border-left: 1px solid var(--border);
 }
 
 /* One chip shape for every control; the transport chip is tinted by its state instead. */
 .dock-control-area .dock-control-button,
 .dock-control-area .dock-transport {
-  width: 20px;
-  height: 20px;
+  width: var(--ui-height-s);
+  height: var(--ui-height-s);
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
 }
 
 .dock-control-area .dock-control-button {
-  background: var(--secondary);
+  background: transparent;
   color: var(--muted-foreground);
 }
 
 .dock-control-area .dock-control-button:hover,
 .dock-control-area .dock-control-button[aria-pressed="true"] {
-  background: var(--ui-secondary-hover);
+  background: var(--ui-neutral-hover);
   color: var(--foreground);
 }
 
@@ -50,4 +50,5 @@
 
 .dock-transport .dock-transport-action {
   height: 100%;
+  width: 100%;
 }

@@ -103,7 +103,7 @@ function DockStatCell({
         gridColumn: position.cellColumn,
         gridRow: position.row,
         gap: `${DOCK_STATS_INNER_GAP_PX}px`,
-        height: `calc(var(--ui-fs-metric-value) + ${DOCK_STATS_ROW_EXTRA_PX}px)`,
+        height: `calc(var(--ui-font-l) + ${DOCK_STATS_ROW_EXTRA_PX}px)`,
       }}
       aria-label={`${accessibleLabel} ${offHint ? "Off" : value}`}
       onMouseEnter={hint ? showTip : undefined}
@@ -112,7 +112,7 @@ function DockStatCell({
       <span
         data-testid="dock-stat-label"
         data-loudness-watched={!offHint && watched ? "true" : "false"}
-        className={`flex min-w-0 flex-1 items-center gap-[var(--ui-dock-gap-column)] overflow-hidden font-[family-name:var(--ui-font-sans)] text-[length:var(--ui-fs-metric-meta)] font-medium leading-normal ${loudnessLabelClass(!offHint && watched)}`}
+        className={`flex min-w-0 flex-1 items-center gap-[var(--ui-dock-gap-column)] overflow-hidden font-[family-name:var(--ui-font-sans)] text-[length:var(--ui-font-m)] font-normal leading-normal ${loudnessLabelClass(!offHint && watched)}`}
       >
         <span className="min-w-0 truncate">{label}</span>
         {!offHint && id === "dialogueCoverage" ? (
@@ -122,7 +122,7 @@ function DockStatCell({
       <span
         data-stat-value={id}
         data-loudness-status={offHint ? "off" : (status ?? "off")}
-        className={`w-[var(--ui-dock-readout-w)] shrink-0 whitespace-nowrap text-right font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-fs-metric-value)] font-semibold leading-none tabular-nums ${offHint ? "flex items-center justify-end text-muted-foreground" : loudnessStatusValueClass(status)}`}
+        className={`w-[var(--ui-dock-readout-w)] shrink-0 whitespace-nowrap text-right font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-font-l)] font-semibold leading-none tabular-nums ${offHint ? "flex items-center justify-end text-muted-foreground" : loudnessStatusValueClass(status)}`}
       >
         {offHint ? <StatsOff /> : value}
       </span>
@@ -164,7 +164,7 @@ export function DockStats({ controls }) {
 
   if (orderedMetrics.length === 0) {
     return (
-      <div className="flex h-full min-w-0 items-center px-[var(--ui-dock-pad-x)] text-[length:var(--ui-fs-metric-meta)] font-medium text-muted-foreground">
+      <div className="flex h-full min-w-0 items-center px-[var(--ui-dock-pad-x)] text-[length:var(--ui-font-m)] font-normal text-muted-foreground">
         No stats selected
       </div>
     );
@@ -180,7 +180,7 @@ export function DockStats({ controls }) {
         data-testid="dock-stats-grid"
         data-ui-target={controls?.panelId ? `scroll:stats:${controls.panelId}` : undefined}
         data-column-count={columnCount}
-        className="grid min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden text-[length:var(--ui-fs-metric-value)]"
+        className="grid min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden text-[length:var(--ui-font-l)]"
         style={{
           gridTemplateColumns: dockStatsGridTemplate(columnCount, cellWidth),
           gridTemplateRows: `repeat(${Math.ceil(visibleMetrics.length / columnCount)}, max-content)`,

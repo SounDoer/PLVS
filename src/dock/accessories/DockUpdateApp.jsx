@@ -44,7 +44,7 @@ export function DockUpdateApp() {
     <div className="max-h-screen overflow-y-auto" data-ui-target="scroll:dock-update">
       <main
         ref={rootRef}
-        className="rounded-md border border-border bg-card p-3 text-[length:var(--ui-fs-control)] text-foreground"
+        className="rounded-md border border-border bg-card p-3 text-[length:var(--ui-font-m)] text-foreground"
         data-dock-update
       >
         {payload.kind === "setup" ? (

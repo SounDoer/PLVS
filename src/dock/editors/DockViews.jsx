@@ -35,7 +35,7 @@ export function DockViews({ state, onAction }) {
     >
       <div className="grid gap-1 p-1">
         <div className="flex items-center justify-between gap-3 px-2 py-1">
-          <span className="min-w-0 text-[length:var(--ui-fs-control)] leading-none font-normal text-foreground">
+          <span className="min-w-0 text-[length:var(--ui-font-m)] leading-none font-normal text-foreground">
             Dock
           </span>
           <SettingsSelect
@@ -76,7 +76,7 @@ export function DockViews({ state, onAction }) {
         <div className="flex items-center justify-between gap-3 px-2 py-1">
           <Label
             htmlFor="dock-surface-opacity"
-            className="min-w-0 text-[length:var(--ui-fs-control)] font-normal text-foreground"
+            className="min-w-0 text-[length:var(--ui-font-m)] font-normal text-foreground"
           >
             Surface Opacity
           </Label>

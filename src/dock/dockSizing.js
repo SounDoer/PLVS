@@ -1,13 +1,12 @@
-import { UI_PREFERENCES } from "../preferences/data.js";
-import { resolveInterfacePreferences } from "../preferences/interfaceSize.js";
+import { interfaceScale } from "../preferences/interfaceScale.js";
 
 /// Legacy wire-format lower bound, matching Rust's DOCK_MIN_LOGICAL_HEIGHT. The rendered strip
 /// uses dockMinHeight() to reserve three complete Stats rows at the current Interface Size.
 export const DOCK_MIN_HEIGHT = 68;
 /// Dock module padding and Stats row gap, in CSS px. Shared by the CSS tokens and the minimum.
-export const DOCK_PAD_X = 6;
+export const DOCK_PAD_X = 8;
 export const DOCK_PAD_Y = 4;
-export const DOCK_STATS_ROW_GAP = 3;
+export const DOCK_STATS_ROW_GAP = 4;
 // Room for a normal label line box beside the larger numeric readout, at every Interface Size.
 export const DOCK_STATS_ROW_EXTRA_PX = 4;
 
@@ -19,21 +18,16 @@ export function dockStatsRowHeight(font) {
 export const DOCK_DEFAULT_HEIGHT = 150;
 // Wire-format bound only; native geometry fits requests to the current display.
 export const DOCK_MAX_HEIGHT = 0xffffffff;
-/// Height of the Dock toolbar window. Matches Rust's DOCK_HEADER_LOGICAL_HEIGHT, and is what the
-/// shell header classes come to at the Small interface profile accessory WebViews are pinned to.
-export const DOCK_HEADER_HEIGHT = 36;
-
 /**
- * The strip's minimum for an interface size: three single-line Stats rows, so the minimum follows
- * the global text size instead of a fixed pixel value.
+ * Reserve three complete Stats rows or three toolbar targets with focus clearance, whichever is taller.
  *
  * @param {string} [interfaceSize]
  */
 export function dockMinHeight(interfaceSize) {
-  const { metricValue } = resolveInterfacePreferences(UI_PREFERENCES, interfaceSize).typography
-    .sizesPx;
+  const { fontL: metricValue, heightS } = interfaceScale(interfaceSize);
   return Math.max(
     DOCK_MIN_HEIGHT,
+    3 * heightS + 6, // 2px keyboard outline and 1px offset at both ends.
     3 * dockStatsRowHeight({ metricValue }) + 2 * DOCK_STATS_ROW_GAP + 2 * DOCK_PAD_Y
   );
 }

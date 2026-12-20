@@ -44,7 +44,7 @@ import { useDockEditorNavigation } from "./useDockEditorNavigation.js";
 import { DEFAULT_SURFACE_OPACITY } from "../settings/defaults.js";
 import { getPeakMeterChannelLabels } from "../math/peakMeterChannelLabels.js";
 import { useDockAccessoryVisibility } from "./useDockAccessoryVisibility.js";
-import { DOCK_HEADER_HEIGHT } from "./dockSizing.js";
+import { interfaceScale } from "../preferences/interfaceScale.js";
 import {
   buildAppStatusItems,
   inferredChannelLayout,
@@ -254,7 +254,9 @@ export function DockAccessoriesProvider({ children }) {
   const headerForced = statusFixture
     ? ["capture-failed", "speaker-layout"].includes(statusFixture.phase)
     : notice?.requiresAttention === true;
+  const headerHeight = interfaceScale(interfaceSize).heightL;
   const dockAccessoryVisibility = useDockAccessoryVisibility({
+    headerHeight,
     preserveOnBlur:
       Boolean(updateControls.details) || importActive || statusFixture?.phase === "speaker-layout",
     active: docked && !dockSuspended,
@@ -489,7 +491,7 @@ export function DockAccessoriesProvider({ children }) {
       dockHeader: {
         visible: docked && !dockSuspended && dockAccessoryVisibility.headerVisible,
         width: window.innerWidth,
-        height: DOCK_HEADER_HEIGHT,
+        height: headerHeight,
       },
       dockEditor: {
         visible: docked && !dockSuspended && dockAccessoryVisibility.editorVisible,

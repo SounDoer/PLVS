@@ -37,7 +37,7 @@ export function DockControlArea({
         statusItems={statusItems}
       />
       <IconButton
-        icon={<Maximize2 className="size-3.5" absoluteStrokeWidth strokeWidth={1.75} />}
+        icon={<Maximize2 className="size-[length:var(--ui-icon)]" />}
         tip="Return to Normal Window"
         aria-label="return to normal window"
         data-ui-target="dock:restore"

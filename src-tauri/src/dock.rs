@@ -26,12 +26,13 @@ pub const DOCK_MIN_LOGICAL_HEIGHT: u32 = 68;
 pub const DOCK_DEFAULT_LOGICAL_HEIGHT: u32 = 150;
 // Transport bound only. The actual limit is derived from the destination work area.
 pub const DOCK_MAX_LOGICAL_HEIGHT: u32 = u32::MAX;
-pub const DOCK_HEADER_LOGICAL_HEIGHT: f64 = 36.0;
+// Budget for the largest profile before the accessory WebViews have initialized.
+pub const DOCK_MAX_HEADER_HEIGHT: f64 = 40.0;
 pub const DOCK_EDITOR_MIN_LOGICAL_WIDTH: f64 = 176.0;
 // Menus remain content-sized; event dialogs also use this host and grow with Interface Size.
 pub const DOCK_EDITOR_MAX_LOGICAL_WIDTH: f64 = 768.0;
 pub const DOCK_EDITOR_MIN_LOGICAL_HEIGHT: f64 = 80.0;
-pub const DOCK_EDITOR_MAX_LOGICAL_HEIGHT: f64 = 640.0;
+pub const DOCK_EDITOR_MAX_LOGICAL_HEIGHT: f64 = 720.0;
 pub const DOCK_EDITOR_LOGICAL_INSET: f64 = 8.0;
 
 pub fn is_supported_platform() -> bool {
@@ -115,7 +116,7 @@ pub fn clamp_dock_height(height: u32) -> u32 {
 /// Leave enough adjacent space for the toolbar, an editor viewport and its inset.
 pub(crate) fn fit_dock_height(height: u32, available_height: u32, scale: f64) -> u32 {
   let available = (available_height as f64 / scale.max(0.1)).floor() as u32;
-  let accessory_space = (DOCK_HEADER_LOGICAL_HEIGHT
+  let accessory_space = (DOCK_MAX_HEADER_HEIGHT
     + DOCK_EDITOR_MIN_LOGICAL_HEIGHT
     + 2.0 * DOCK_EDITOR_LOGICAL_INSET) as u32;
   clamp_dock_height(height).min(
@@ -164,16 +165,22 @@ fn scaled_px(logical: f64, scale: f64) -> u32 {
 /// `devicePixelRatio` on top of the monitor's DPI scale. A monitor scale factor
 /// misses that factor entirely, so the windows come out short by exactly the
 /// text-scaling ratio and clip their own content.
+#[allow(clippy::too_many_arguments)]
 pub fn dock_accessory_rects(
   monitor: MonitorRect,
   strip: WindowBounds,
   edge: DockEdge,
   webview_scale: f64,
+  header_logical_height: f64,
   editor_logical_width: f64,
   editor_logical_height: f64,
   editor_anchor_logical_x: Option<f64>,
 ) -> DockAccessoryRects {
-  let header_height = scaled_px(DOCK_HEADER_LOGICAL_HEIGHT, webview_scale).min(monitor.height);
+  let header_height = scaled_px(
+    header_logical_height.clamp(32.0, DOCK_MAX_HEADER_HEIGHT),
+    webview_scale,
+  )
+  .min(monitor.height);
   let requested_editor_width =
     editor_logical_width.clamp(DOCK_EDITOR_MIN_LOGICAL_WIDTH, DOCK_EDITOR_MAX_LOGICAL_WIDTH);
   let preferred_editor_width = scaled_px(requested_editor_width, webview_scale);
@@ -1543,9 +1550,19 @@ mod tests {
     assert_eq!(clamp_dock_height(72), 72);
     assert_eq!(clamp_dock_height(999), 999);
     assert_eq!(fit_dock_height(900, 1080, 1.0), 900);
-    assert_eq!(fit_dock_height(u32::MAX, 1080, 1.0), 948);
-    assert_eq!(fit_dock_height(999, 1080, 1.5), 588);
+    assert_eq!(fit_dock_height(u32::MAX, 1080, 1.0), 944);
+    assert_eq!(fit_dock_height(999, 1080, 1.5), 584);
     assert_eq!(fit_dock_height(56, 100, 1.0), DOCK_MIN_LOGICAL_HEIGHT);
+  }
+
+  #[test]
+  fn header_follows_the_css_profile_at_webview_scale() {
+    let strip = dock_strip_rect(wa(), DockEdge::Top, 120);
+    for height in [32.0, 34.0, 36.0, 40.0] {
+      let rects = dock_accessory_rects(wa(), strip, DockEdge::Top, 1.5, height, 400.0, 300.0, None);
+      assert_eq!(rects.header.height, (height * 1.5) as u32);
+      assert_eq!(rects.editor.y, rects.header.y + rects.header.height as i32);
+    }
   }
 
   #[test]
@@ -1556,6 +1573,7 @@ mod tests {
       strip,
       DockEdge::Bottom,
       1.0,
+      36.0,
       400.0,
       480.0,
       Some(1200.0),
@@ -1583,7 +1601,16 @@ mod tests {
   #[test]
   fn top_accessories_open_below_the_strip_at_scaled_size() {
     let strip = dock_strip_rect(wa(), DockEdge::Top, 108);
-    let rects = dock_accessory_rects(wa(), strip, DockEdge::Top, 1.5, 400.0, 300.0, Some(1000.0));
+    let rects = dock_accessory_rects(
+      wa(),
+      strip,
+      DockEdge::Top,
+      1.5,
+      36.0,
+      400.0,
+      300.0,
+      Some(1000.0),
+    );
     assert_eq!((rects.header.y, rects.header.height), (108, 54));
     assert_eq!(
       (rects.editor.y, rects.editor.width, rects.editor.height),
@@ -1606,6 +1633,7 @@ mod tests {
       strip,
       DockEdge::Top,
       1.0,
+      36.0,
       400.0,
       400.0,
       Some(600.0),
@@ -1629,6 +1657,7 @@ mod tests {
       strip,
       DockEdge::Bottom,
       1.0,
+      36.0,
       400.0,
       640.0,
       Some(160.0),
@@ -1642,11 +1671,12 @@ mod tests {
   fn text_surfaces_grow_beyond_the_former_menu_cap_and_stay_on_the_monitor() {
     let monitor = wa();
     let strip = dock_strip_rect(monitor, DockEdge::Top, 72);
-    let large = dock_accessory_rects(monitor, strip, DockEdge::Top, 1.5, 672.0, 300.0, None);
+    let large = dock_accessory_rects(monitor, strip, DockEdge::Top, 1.5, 36.0, 672.0, 300.0, None);
     assert_eq!(large.editor.width, 1008);
     assert!(large.editor.x >= monitor.x);
     assert!(large.editor.x + large.editor.width as i32 <= monitor.x + monitor.width as i32);
-    let oversized = dock_accessory_rects(monitor, strip, DockEdge::Top, 4.0, 672.0, 300.0, None);
+    let oversized =
+      dock_accessory_rects(monitor, strip, DockEdge::Top, 4.0, 36.0, 672.0, 300.0, None);
     assert_eq!(oversized.editor.width, monitor.width - 64);
   }
 }

@@ -332,6 +332,7 @@ pub fn set_dock_update_window<R: tauri::Runtime>(
   visible: bool,
   edge: DockEdge,
   webview_scale: f64,
+  header_height: f64,
   content_height: f64,
   content_width: f64,
 ) -> Result<Option<WindowBounds>, String> {
@@ -366,6 +367,7 @@ pub fn set_dock_update_window<R: tauri::Runtime>(
     strip,
     edge,
     webview_scale,
+    header_height,
     content_width,
     content_height.min(2000.0),
     None,
@@ -381,6 +383,7 @@ pub fn set_dock_import_window<R: tauri::Runtime>(
   visible: bool,
   edge: DockEdge,
   webview_scale: f64,
+  header_height: f64,
   content_height: f64,
   content_width: f64,
 ) -> Result<Option<WindowBounds>, String> {
@@ -415,6 +418,7 @@ pub fn set_dock_import_window<R: tauri::Runtime>(
     strip,
     edge,
     webview_scale,
+    header_height,
     content_width,
     content_height.min(2000.0),
     None,
@@ -429,6 +433,7 @@ pub fn set_dock_import_window<R: tauri::Runtime>(
 pub fn set_dock_accessories<R: tauri::Runtime>(
   window: WebviewWindow<R>,
   edge: DockEdge,
+  header_height: f64,
   header_visible: bool,
   editor_visible: bool,
   editor_width: f64,
@@ -459,6 +464,7 @@ pub fn set_dock_accessories<R: tauri::Runtime>(
     strip,
     edge,
     scale,
+    header_height,
     editor_width,
     editor_height,
     editor_anchor_x,
@@ -520,6 +526,7 @@ pub struct EditorHeightPolicy {
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsWindowLayout {
+  header_height: f64,
   logical_width: f64,
   logical_height: f64,
   preview: bool,
@@ -540,6 +547,7 @@ pub fn set_dock_settings_window<R: tauri::Runtime>(
     return Err("Only main owns Settings presentation.".into());
   }
   let SettingsWindowLayout {
+    header_height,
     logical_width,
     logical_height,
     preview,
@@ -575,6 +583,7 @@ pub fn set_dock_settings_window<R: tauri::Runtime>(
       edge,
       webview_scale,
       SettingsWindowLayout {
+        header_height,
         logical_width,
         logical_height,
         preview,
@@ -588,6 +597,7 @@ pub fn set_dock_settings_window<R: tauri::Runtime>(
         strip,
         edge,
         webview_scale,
+        header_height,
         logical_width,
         (800.0 * webview_scale).round() as u32,
       ),
@@ -618,10 +628,21 @@ fn settings_window_bounds(
   strip: WindowBounds,
   edge: DockEdge,
   scale: f64,
+  header_height: f64,
   logical_width: f64,
   preferred_height: u32,
 ) -> WindowBounds {
-  let header = dock_accessory_rects(monitor, strip, edge, scale, 400.0, 400.0, None).header;
+  let header = dock_accessory_rects(
+    monitor,
+    strip,
+    edge,
+    scale,
+    header_height,
+    400.0,
+    400.0,
+    None,
+  )
+  .header;
   let inset = (8.0 * scale).round().max(1.0) as u32;
   let width = ((logical_width * scale).round() as u32)
     .min(monitor.width.saturating_sub(2 * inset))
@@ -665,7 +686,7 @@ mod settings_tests {
         height: 150,
         is_maximized: false,
       };
-      let bounds = settings_window_bounds(monitor, strip, edge, 1.25, 640.0, 1000);
+      let bounds = settings_window_bounds(monitor, strip, edge, 1.25, 36.0, 640.0, 1000);
       assert_eq!(bounds.width, 800);
       assert!(bounds.height > 0 && bounds.y >= monitor.y);
       assert!(
@@ -840,6 +861,7 @@ fn authoring_window_bounds<R: tauri::Runtime>(
   layout: SettingsWindowLayout,
 ) -> Result<(WindowBounds, Option<WindowBounds>), String> {
   let SettingsWindowLayout {
+    header_height,
     logical_width: width,
     logical_height: height,
     preview,
@@ -890,7 +912,7 @@ fn authoring_window_bounds<R: tauri::Runtime>(
     preview,
     editor_height_policy.as_ref(),
   )?;
-  let rect = settings_window_bounds(monitor, strip, edge, scale, width, height);
+  let rect = settings_window_bounds(monitor, strip, edge, scale, header_height, width, height);
   let previous_bounds = placement.previous_bounds(current);
   Ok((
     placement.place(rect, monitor, height, previous_bounds, preview),
@@ -921,7 +943,8 @@ fn authoring_height(
   policy: Option<&EditorHeightPolicy>,
 ) -> Result<u32, String> {
   let gutter = (16.0 * scale).round() as u32;
-  let mut limit = monitor_height.saturating_sub(gutter).max(1);
+  // The requested outer height already contains the transparent frame.
+  let mut limit = monitor_height.max(1);
   if !preview {
     if let Some(policy) = policy {
       if !policy.max_height_px.is_finite()
@@ -972,9 +995,10 @@ mod authoring_height_tests {
         height: 150,
         is_maximized: false,
       };
-      let header = dock_accessory_rects(monitor, strip, edge, scale, 400.0, 400.0, None).header;
+      let header =
+        dock_accessory_rects(monitor, strip, edge, scale, 36.0, 400.0, 400.0, None).header;
       for height in [500, 310, 1000] {
-        let default = settings_window_bounds(monitor, strip, edge, scale, 400.0, height);
+        let default = settings_window_bounds(monitor, strip, edge, scale, 36.0, 400.0, height);
         let rect = placement.place(default, monitor, height, None, false);
         match edge {
           DockEdge::Bottom => assert_eq!(rect.y + rect.height as i32, header.y),
@@ -1000,7 +1024,7 @@ mod authoring_height_tests {
       is_maximized: false,
     };
     let edge = DockEdge::Bottom;
-    let default = settings_window_bounds(monitor, strip, edge, 1.25, 400.0, 310);
+    let default = settings_window_bounds(monitor, strip, edge, 1.25, 36.0, 400.0, 310);
     let mut placement = AuthoringPlacement {
       applied_position: None,
       moved_position: None,
@@ -1009,7 +1033,7 @@ mod authoring_height_tests {
     };
     placement.record_applied(default, false);
 
-    let taller = settings_window_bounds(monitor, strip, edge, 1.25, 400.0, 500);
+    let taller = settings_window_bounds(monitor, strip, edge, 1.25, 36.0, 400.0, 500);
     let attempted = placement.place(taller, monitor, 500, Some(default), false);
     assert_ne!(attempted.y, default.y);
     for observed in [default, attempted] {
@@ -1099,10 +1123,10 @@ mod authoring_height_tests {
   }
 
   #[test]
-  fn long_pages_use_the_shared_cap_and_small_monitors_use_the_viewport_fraction() {
+  fn long_pages_fit_the_monitor_with_one_transparent_gutter() {
     let policy = EditorHeightPolicy {
       max_height_px: 600.0,
-      max_viewport_fraction: 0.8,
+      max_viewport_fraction: 1.0,
     };
     assert_eq!(
       authoring_height(1200.0, 2.0, 2160, false, Some(&policy)).unwrap(),
@@ -1110,7 +1134,7 @@ mod authoring_height_tests {
     );
     assert_eq!(
       authoring_height(1200.0, 2.0, 800, false, Some(&policy)).unwrap(),
-      672
+      800
     );
     assert_eq!(
       authoring_height(388.0, 2.0, 2160, false, Some(&policy)).unwrap(),

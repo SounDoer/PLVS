@@ -244,7 +244,7 @@ export function DockEditorApp() {
         (payload.view === "modules" || payload.view?.startsWith("module:")) && "p-1",
         // Library menus grow with their rows and Interface Size. No cap here is viewport-relative: this
         // window is resized to what is measured, so a `vw` cap would feed back into itself.
-        "text-[length:var(--ui-fs-control)]",
+        "text-[length:var(--ui-font-m)]",
         payload.view === "status"
           ? "w-[var(--ui-width-m)]"
           : payload.view === "loudness-profile" || payload.view === "modules"

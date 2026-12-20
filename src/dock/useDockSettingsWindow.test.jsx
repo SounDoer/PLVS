@@ -443,7 +443,7 @@ it("resizes an authoring host using its reported scale without stealing focus ag
         visible: true,
         focus: false,
         webviewScale: 1.25,
-        layout: { logicalWidth: 432, logicalHeight: 500, preview: false },
+        layout: { headerHeight: 34, logicalWidth: 432, logicalHeight: 500, preview: false },
       })
     )
   );

@@ -110,9 +110,18 @@ export function DockStrip({
   const minHeight = dockMinHeight(interfaceSize) + scrollbarHeight;
   // A larger interface size or an overflowing panel row raises the minimum; grow a shorter strip.
   useEffect(() => {
+    // Initial preferred widths can overflow for one render before fitting.
+    // Never persist the scrollbar from that stale measurement.
+    const viewport = viewportRef.current;
+    if (
+      viewport &&
+      (viewport.clientWidth !== availableWidth ||
+        Math.max(0, viewport.offsetHeight - viewport.clientHeight) !== scrollbarHeight)
+    )
+      return;
     if (Number.isFinite(height) && height < minHeight && !heightResizeDisabled)
       void Promise.resolve(onHeightChange?.(minHeight, { persist: true })).catch(() => {});
-  }, [height, minHeight, heightResizeDisabled, onHeightChange]);
+  }, [height, minHeight, heightResizeDisabled, onHeightChange, availableWidth, scrollbarHeight]);
   const history = useHistoryData();
   const isSnapshot = history?.selectedOffset >= 0;
   return (

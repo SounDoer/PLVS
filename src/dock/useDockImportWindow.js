@@ -28,6 +28,7 @@ export function useDockImportWindow({
   const [error, setError] = useState(null);
   const [prepared, setPrepared] = useState(false);
   const serializedPayload = JSON.stringify(payload);
+  const headerHeight = interfaceScale(payload.interfaceSize).heightL;
   const contentWidth = interfaceScale(payload.interfaceSize).widthM;
   useLayoutEffect(() => {
     latest.current = { payload, onAction };
@@ -124,6 +125,7 @@ export function useDockImportWindow({
       webviewScale: window.devicePixelRatio,
       contentHeight: contentSize.key === payload.key ? contentSize.height : 240,
       contentWidth,
+      headerHeight,
     })
       .then((rect) => {
         if (!cancelled)
@@ -143,6 +145,6 @@ export function useDockImportWindow({
     return () => {
       cancelled = true;
     };
-  }, [active, edge, payload.key, readyKey, contentSize, contentWidth, onGeometry]);
+  }, [active, edge, payload.key, readyKey, contentSize, contentWidth, headerHeight, onGeometry]);
   return { error, clearError: () => setError(null) };
 }

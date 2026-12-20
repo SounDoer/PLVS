@@ -4,7 +4,7 @@ import { STATS_META } from "../lib/statsCatalog.js";
 // Fallback geometry before a layout is measured. Running panels pass selected-label measurements.
 export const DOCK_STATS_MIN_CELL_WIDTH_PX = 84;
 export const DOCK_STATS_COMFORTABLE_CELL_WIDTH_PX = 92;
-export const DOCK_STATS_INNER_GAP_PX = 2;
+export const DOCK_STATS_INNER_GAP_PX = 4;
 export const DOCK_STATS_GROUP_GAP_PX = 12;
 export const DOCK_STATS_ACTIVITY_SLOT_PX = 10;
 const measuredWidths = new Map();
@@ -42,12 +42,12 @@ export function dockStatsCellWidth(font, ids = Object.keys(STATS_META)) {
     0,
     ...ids.map(
       (id) =>
-        measure(STATS_META[id]?.shortLabel ?? id, font.metricMeta, 500, sans) +
+        measure(STATS_META[id]?.shortLabel ?? id, font.metricMeta, 400, sans) +
         (id === "dialogueCoverage" ? DOCK_STATS_ACTIVITY_SLOT_PX : 0)
     )
   );
   if (ids.length === 0) {
-    return Math.ceil(measure("No stats selected", font.metricMeta, 500, sans)) + 2;
+    return Math.ceil(measure("No stats selected", font.metricMeta, 400, sans)) + 2;
   }
   const readoutWidth = 5 * measure("0", font.metricValue, 600, mono);
   const width = Math.ceil(labelWidth + DOCK_STATS_INNER_GAP_PX + readoutWidth + 2);

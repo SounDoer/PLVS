@@ -30,6 +30,7 @@ export function useDockUpdateWindow({
   const [prepared, setPrepared] = useState(false);
   const serializedPayload = JSON.stringify(payload);
   const widths = interfaceScale(payload.interfaceSize);
+  const headerHeight = interfaceScale(payload.interfaceSize).heightL;
   const contentWidth = payload.kind === "setup" ? widths.widthS : widths.widthL;
   useLayoutEffect(() => {
     latest.current = { payload, onAction };
@@ -121,6 +122,7 @@ export function useDockUpdateWindow({
       webviewScale: window.devicePixelRatio,
       contentHeight: contentSize.key === payload.key ? contentSize.height : 240,
       contentWidth,
+      headerHeight,
     })
       .then((rect) => {
         if (!cancelled)
@@ -140,6 +142,6 @@ export function useDockUpdateWindow({
     return () => {
       cancelled = true;
     };
-  }, [active, edge, payload.key, readyKey, contentSize, contentWidth, onGeometry]);
+  }, [active, edge, payload.key, readyKey, contentSize, contentWidth, headerHeight, onGeometry]);
   return { error };
 }

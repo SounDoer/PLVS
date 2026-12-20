@@ -1,5 +1,4 @@
-import { UI_PREFERENCES } from "../preferences/data.js";
-import { resolveInterfacePreferences } from "../preferences/interfaceSize.js";
+import { interfaceScale } from "../preferences/interfaceScale.js";
 import { vectorDockMinWidth } from "../lib/vectorscopeSizing.js";
 import { normalizeDockModuleControls } from "./dockModuleControls.js";
 import { dockStatsCellWidth, recommendedDockStatsWidth } from "./dockStatsLayout.js";
@@ -28,7 +27,7 @@ export const DOCK_PANEL_SIZING_BY_MODULE_ID = Object.freeze({
     growthPolicy: "flexible",
   },
   vectorscope: {
-    minWidth: vectorDockMinWidth(UI_PREFERENCES.typography.sizesPx.axis),
+    minWidth: vectorDockMinWidth(interfaceScale("small").fontS),
     defaultWidth: 220,
     maxPreferredWidth: DOCK_MAX_PREFERRED_WIDTH,
     growthPolicy: "fixed",
@@ -80,8 +79,8 @@ export function getDockPanelSizing(
   options = {}
 ) {
   const normalized = LEGACY_MODULE_ID[moduleId] ?? moduleId;
-  const { typography } = resolveInterfacePreferences(UI_PREFERENCES, interfaceSize);
-  const font = typography.sizesPx;
+  const { fontS: axis, fontM: metricMeta, fontL: metricValue } = interfaceScale(interfaceSize);
+  const font = { axis, metricMeta, metricValue };
   const base = DOCK_PANEL_SIZING_BY_MODULE_ID[normalized] ?? {
     minWidth: 100,
     defaultWidth: 180,
@@ -107,14 +106,14 @@ export function getDockPanelSizing(
       growthPolicy: horizontal ? "flexible" : "fixed",
       minWidth: horizontal
         ? plotMinimum
-        : Math.ceil(16 + (showAxes ? 2 * font.axis : 0) + channels * (3 * font.metricValue + 3)),
+        : Math.ceil(16 + (showAxes ? 2 * font.axis : 0) + channels * (3 * metricMeta + 4)),
     };
   }
   if (normalized === "stats") {
     const controls = normalizeDockModuleControls("stats", options.controls);
     return {
       ...base,
-      minWidth: dockStatsCellWidth(font, controls.statsVisibleIds) + 12,
+      minWidth: dockStatsCellWidth(font, controls.statsVisibleIds) + 16,
       // Keep the last column across fractional CSS/device-pixel rounding during native resizing.
       defaultWidth:
         recommendedDockStatsWidth(

@@ -471,6 +471,7 @@ describe("dock command seam", () => {
       webviewScale: 1.25,
     });
     expect(invoke).toHaveBeenCalledWith("set_dock_accessories", {
+      headerHeight: 34,
       edge: "bottom",
       headerVisible: true,
       editorVisible: true,

@@ -95,7 +95,7 @@ export function SourceTransportCluster({
       )}
     >
       {vertical ? (
-        <ActionIcon className="size-3.5" absoluteStrokeWidth strokeWidth={1.75} />
+        <ActionIcon className="size-[length:var(--ui-icon)]" />
       ) : (
         <ActionIcon className="size-[1em] shrink-0" aria-hidden="true" />
       )}

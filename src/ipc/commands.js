@@ -1,3 +1,4 @@
+import { interfaceScale } from "../preferences/interfaceScale.js";
 /**
  * All `invoke` calls for the Rust backend. UI code must import from here, not `@tauri-apps/api` directly.
  */
@@ -275,6 +276,7 @@ export function destroyDockAccessories() {
  * folds into the ratio, which sizes the accessory windows short of their content.
  */
 export function setDockAccessories({
+  headerHeight = interfaceScale("default").heightL,
   edge,
   headerVisible,
   editorVisible = false,
@@ -284,6 +286,7 @@ export function setDockAccessories({
   webviewScale = globalThis.devicePixelRatio ?? null,
 }) {
   return invoke("set_dock_accessories", {
+    headerHeight,
     edge,
     headerVisible,
     editorVisible,

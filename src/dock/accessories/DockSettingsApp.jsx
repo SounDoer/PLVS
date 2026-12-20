@@ -204,7 +204,7 @@ export function DockSettingsApp({ surface = "dock-settings" }) {
       {error ? (
         <div
           role="alert"
-          className={`${LAYER_PRIORITY} absolute inset-x-0 bottom-0 border border-destructive bg-card p-2 text-[length:var(--ui-fs-control)]`}
+          className={`${LAYER_PRIORITY} absolute inset-x-0 bottom-0 border border-destructive bg-card p-2 text-[length:var(--ui-font-m)]`}
         >
           {error}
         </div>

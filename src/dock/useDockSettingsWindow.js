@@ -413,6 +413,7 @@ export function useDockSettingsWindow(options) {
       : preferences.scale.widthS;
   const logicalHeight = surface === "dock-authoring" ? (reportedLayout?.height ?? 400) : 800;
   const preview = reportedLayout?.preview ?? false;
+  const headerHeight = preferences.scale.heightL;
   const maxHeightPx = preferences.scale.heightCap;
   const maxViewportFraction = 1;
   const webviewScale = reportedLayout?.webviewScale ?? window.devicePixelRatio;
@@ -428,6 +429,7 @@ export function useDockSettingsWindow(options) {
       layout: {
         logicalWidth,
         logicalHeight,
+        headerHeight,
         preview,
         ...(["theme", "profile", "mix"].includes(options.view)
           ? { editorHeightPolicy: { maxHeightPx, maxViewportFraction } }
@@ -470,6 +472,7 @@ export function useDockSettingsWindow(options) {
     logicalWidth,
     logicalHeight,
     maxHeightPx,
+    headerHeight,
     maxViewportFraction,
     options.view,
     webviewScale,

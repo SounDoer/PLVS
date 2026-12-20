@@ -151,7 +151,7 @@ describe("DockStats", () => {
       `minmax(0, ${testCellWidth(STATS_CANONICAL_ORDER.slice(0, 8))}px)`
     );
 
-    expect(stats[0].style.gap).toBe("2px");
+    expect(stats[0].style.gap).toBe("4px");
     expect(
       /** @type {HTMLElement} */ (screen.getByText("M").closest("[data-testid='dock-stat-label']"))
         ?.title

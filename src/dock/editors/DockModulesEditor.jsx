@@ -65,17 +65,17 @@ function DockModuleRow({
           // `size={1}`, not the default 20: keeps the input's intrinsic width from widening the
           // shrink-to-fit editor; `flex-1` fills the width the module rows already set.
           size={1}
-          className="flex h-[var(--ui-control-h)] min-w-0 flex-1 rounded-md border border-input bg-transparent px-2 py-1 text-xs"
+          className="flex h-[var(--ui-height-s)] min-w-0 flex-1 rounded-md border border-input bg-transparent px-2 py-1 text-xs"
           autoFocus
         />
         <ManagementIconAction
-          icon={<Check className="size-[length:var(--ui-icon-management-action)]" />}
+          icon={<Check className="size-[length:var(--ui-icon)]" />}
           label={`Save ${title} name`}
           tip="Save"
           onClick={commitRename}
         />
         <ManagementIconAction
-          icon={<X className="size-[length:var(--ui-icon-management-action)]" />}
+          icon={<X className="size-[length:var(--ui-icon)]" />}
           label={`Cancel ${title} rename`}
           tip="Cancel"
           onClick={() => setEditing(false)}
@@ -102,14 +102,14 @@ function DockModuleRow({
         {dockEntry?.settingsFamily &&
         (panel.moduleId !== "vectorscope" || vectorscopeSettingsAvailable) ? (
           <ManagementIconAction
-            icon={<Settings2 className="size-[length:var(--ui-icon-management-action)]" />}
+            icon={<Settings2 className="size-[length:var(--ui-icon)]" />}
             label={`${title} settings`}
             tip="Settings"
             onClick={() => onOpenSettings(panel.id)}
           />
         ) : null}
         <ManagementIconAction
-          icon={<Pencil className="size-[length:var(--ui-icon-management-action)]" />}
+          icon={<Pencil className="size-[length:var(--ui-icon)]" />}
           label={`Rename ${title}`}
           tip="Rename"
           onClick={startRename}
@@ -120,7 +120,7 @@ function DockModuleRow({
           cancelLabel={`Cancel delete ${title}`}
           trigger={(arm) => (
             <ManagementIconAction
-              icon={<Trash2 className="size-[length:var(--ui-icon-management-action)]" />}
+              icon={<Trash2 className="size-[length:var(--ui-icon)]" />}
               label={`Delete ${title}`}
               tip="Delete"
               onClick={arm}
@@ -270,7 +270,7 @@ export function DockModulesEditor({
             )}
           />
         ) : (
-          <p className="px-2 py-1 text-[length:var(--ui-fs-control)] text-muted-foreground">
+          <p className="px-2 py-1 text-[length:var(--ui-font-m)] text-muted-foreground">
             No panels
           </p>
         )}

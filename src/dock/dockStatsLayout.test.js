@@ -91,12 +91,16 @@ it("fills readable columns across the width before wrapping and never creates em
 it.each(["small", "default", "large", "extra-large"])(
   "fits exactly three full Stats rows at the %s minimum without charging a trailing gap",
   (size) => {
-    const font = resolveInterfacePreferences(UI_PREFERENCES, size).typography.sizesPx;
+    const { fontM: metricMeta, fontL: metricValue } = resolveInterfacePreferences(
+      UI_PREFERENCES,
+      size
+    ).scale;
+    const font = { metricMeta, metricValue };
     const height = dockMinHeight(size);
     const rowHeight = dockStatsRowHeight(font);
     const width = recommendedDockStatsWidth(height, 15, font);
     const columns = fitDockStatsColumns(
-      width - 12,
+      width - 16,
       15,
       (DOCK_STATS_MIN_CELL_WIDTH_PX * font.metricValue) / 13
     );

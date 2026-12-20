@@ -28,9 +28,9 @@ describe("dock panel sizing", () => {
         })
       ).toMatchObject({ minWidth: 180, growthPolicy: "flexible" });
     }
-    expect(
-      getDockPanelSizing("levelMeter", "small", true, { channelCount: 8 }).minWidth
-    ).toBeGreaterThan(400);
+    expect(getDockPanelSizing("levelMeter", "small", true, { channelCount: 8 }).minWidth).toBe(
+      16 + 2 * 10 + 8 * (3 * 12 + 4)
+    );
     expect(
       getDockPanelSizing("levelMeter", "small", true, {
         channelCount: 8,
@@ -75,10 +75,10 @@ describe("dock panel sizing", () => {
     ).toBe(5);
   });
   it.each([
-    ["small", 71],
-    ["default", 76],
-    ["large", 86],
-    ["extra-large", 96],
+    ["small", 66],
+    ["default", 71],
+    ["large", 81],
+    ["extra-large", 91],
   ])(
     "uses readable Vector widths for %s without changing the preferred width",
     (interfaceSize, minWidth) => {
@@ -116,7 +116,7 @@ describe("dock panel sizing", () => {
 
   it("allows Level Meter to grow beyond its original narrow preferred range", () => {
     expect(getDockPanelSizing("levelMeter")).toMatchObject({
-      minWidth: 140,
+      minWidth: 116,
       defaultWidth: 180,
       maxPreferredWidth: DOCK_MAX_PREFERRED_WIDTH,
     });
@@ -162,7 +162,7 @@ describe("dock panel sizing", () => {
         rightWidth: 200,
         delta: -999,
       })
-    ).toEqual({ level: 140, spectrum: 210 });
+    ).toEqual({ level: 116, spectrum: 234 });
   });
 
   it("allows manual resizing beyond the old arbitrary maxima", () => {
@@ -186,7 +186,7 @@ describe("dock panel sizing", () => {
         rightWidth: 940,
         delta: -100,
       })
-    ).toEqual({ level: 140, spectrum: 980 });
+    ).toEqual({ level: 116, spectrum: 1004 });
   });
 
   it("resets only the requested pair", () => {

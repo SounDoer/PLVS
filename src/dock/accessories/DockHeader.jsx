@@ -20,7 +20,7 @@ import { SourceTransportCluster } from "../../components/SourceTransportCluster.
 import { FOOTER_LABEL, FOOTER_VALUE, FOOTER_DIVIDER } from "../../lib/shellLayout.js";
 import { AppStatusSummary } from "../../components/AppStatus.jsx";
 
-const ACTION_ICON_CLASS = "size-[length:var(--ui-icon-shell-action)]";
+const ACTION_ICON_CLASS = "size-[length:var(--ui-icon)]";
 const UPDATE_ICONS = {
   available: Download,
   downloading: LoaderCircle,
@@ -84,7 +84,7 @@ export function DockHeader({ state, onAction }) {
           >
             <span
               className={cn(
-                "block truncate text-[length:var(--ui-fs-status)] font-medium",
+                "block truncate text-[length:var(--ui-font-s)] font-normal",
                 state.notice.kind === "error"
                   ? "text-[color:var(--ui-feedback-danger)]"
                   : "text-muted-foreground"
@@ -187,7 +187,7 @@ function DockHeaderUpdate({ update, onAction }) {
       data-phase={update.phase}
       onClick={() => onAction("open-update")}
       className={cn(
-        "flex shrink-0 items-center gap-1 text-[length:var(--ui-fs-status)] font-medium hover:underline",
+        "flex shrink-0 items-center gap-1 text-[length:var(--ui-font-s)] font-normal hover:underline",
         update.phase === "error"
           ? "text-[color:var(--ui-feedback-danger)] hover:text-[color:var(--ui-feedback-danger)]"
           : update.phase === "downloading"
@@ -239,7 +239,7 @@ function DockContextSummary({ footer }) {
   return (
     <div
       data-testid="dock-header-context"
-      className="flex min-w-0 flex-1 items-center overflow-hidden text-[length:var(--ui-fs-status)]"
+      className="flex min-w-0 flex-1 items-center overflow-hidden text-[length:var(--ui-font-s)]"
     >
       {items.map(([label, value], index) => (
         <div key={label} className="flex min-w-0 items-center">

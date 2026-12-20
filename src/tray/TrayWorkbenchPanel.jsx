@@ -33,7 +33,7 @@ const ROW = "disabled:pointer-events-none disabled:text-muted-foreground";
 const CHEVRON = "size-[1em] shrink-0 text-muted-foreground";
 const PICKER_HEIGHT_LIMIT = "max-h-[calc(9*var(--ui-row-h)+10px)]";
 const PICKER_MEASUREMENT_WIDTH =
-  "w-max min-w-[12em] max-w-[var(--ui-width-s)] text-[length:var(--ui-fs-control)]";
+  "w-max min-w-[12em] max-w-[var(--ui-width-s)] text-[length:var(--ui-font-m)]";
 const PICKER_OPEN_DELAY_MS = 200;
 const PICKER_CLOSE_DELAY_MS = 350;
 const initialBounds = { left: 0, top: 0, width: "var(--ui-width-s)", height: "100dvh" };
@@ -180,7 +180,7 @@ function TrayRows({
         return (
           <li key={item.key}>
             <MenuRow
-              className={cn(ROW, !picker && "font-medium")}
+              className={cn(ROW, !picker && "font-normal")}
               data-tray-menu-key={item.key}
               aria-controls={picker ? (expanded ? "tray-workbench-picker" : undefined) : id}
               aria-expanded={expanded}
@@ -667,7 +667,7 @@ export function TrayWorkbenchPanel() {
           {notice && (
             <p
               role="status"
-              className="break-words px-2 py-1 text-[length:var(--ui-fs-status)] text-muted-foreground"
+              className="break-words px-2 py-1 text-[length:var(--ui-font-s)] text-muted-foreground"
             >
               {notice}
             </p>
