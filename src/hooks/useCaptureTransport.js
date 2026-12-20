@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState, useEffect, useEffectEvent } from "react";
+import { HIST_SAMPLE_SEC, VISUAL_HIST_SAMPLE_SEC } from "./useLoudnessHistory.js";
 import { takeLiveReload } from "../ipc/liveReload.js";
 
 /**
@@ -66,6 +67,7 @@ export function useCaptureTransport({ display, getLiveIntake }) {
   };
 
   const rejoinRef = useRef(null);
+  const [, refreshHistory] = useState(0);
   const resumeReload = useEffectEvent((attachment) => {
     if (attachment?.error) {
       display.raiseNotice("error", "Live Session Unavailable", attachment.error, {
@@ -75,7 +77,20 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     }
     if (!attachment?.boundary || lifecycleRef.current !== "stopped" || deviceTransitionRef.current)
       return;
-    const { boundary, continuable } = attachment;
+    const { boundary, continuable, history } = attachment;
+    if (!boundary.streamId && history?.sampleRate && history.retentionSec > 0) {
+      void getLiveIntake()
+        .restoreStoppedHistory(
+          history.generation,
+          history.sampleRate,
+          Math.round(history.retentionSec / HIST_SAMPLE_SEC),
+          Math.round(history.retentionSec / VISUAL_HIST_SAMPLE_SEC)
+        )
+        .then((restored) => {
+          if (restored && lifecycleRef.current === "stopped")
+            refreshHistory((version) => version + 1);
+        });
+    }
     if (!boundary.streamId && !continuable) return;
     rejoinRef.current = attachment;
     if (!boundary.streamId && boundary.droppedChunks) recordAudioDrop(boundary.droppedChunks);

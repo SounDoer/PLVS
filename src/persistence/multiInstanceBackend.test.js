@@ -46,6 +46,20 @@ function seed() {
 }
 
 describe("multiInstanceBackend", () => {
+  it.each([0, 1800])(
+    "seeds native history retention without persisting stale settings (%s)",
+    async (seconds) => {
+      seed();
+      const { createMultiInstanceBackend } = await import("./multiInstanceBackend.js");
+      const backend = createMultiInstanceBackend();
+      const current = backend.get("plvs:settings");
+      invoke.mockClear();
+      backend.seedLiveRetention(seconds);
+      expect(backend.get("plvs:settings")).toEqual({ ...current, historyRetentionSec: seconds });
+      await backend.flush();
+      expect(invoke).not.toHaveBeenCalled();
+    }
+  );
   it("persists saved Mixes in the Library and refreshes them from a peer", async () => {
     seed();
     const { createMultiInstanceBackend } = await import("./multiInstanceBackend.js");

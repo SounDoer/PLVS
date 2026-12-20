@@ -506,7 +506,7 @@ export class FrameIntake {
     const oldMeter = this._histTimestamp.offsetMs;
     const prior = this._currentChannelMetadata;
     const marker = this._pendingFrequencyMarker;
-    this._currentChannelMetadata = metadata;
+    this._currentChannelMetadata = metadata ?? this._recordedLabels(frame);
     if (recovered) this._pendingFrequencyMarker = null;
     this._visualTimestamp.offsetMs = this._histTimestamp.offsetMs = offset;
     try {
@@ -593,6 +593,15 @@ export class FrameIntake {
       this._recovery?.last === position.sequence &&
       this._playbackHistory?.length === position.sequence
     );
+  }
+
+  restoreStoppedHistory(generation, defaultSampleRate, histMaxSamples, visualMaxSamples) {
+    if (!this._recovery || this._historyOff || !histMaxSamples) return Promise.resolve(false);
+    return this._recovery.restoreStopped(generation, {
+      histMaxSamples,
+      visualMaxSamples,
+      defaultSampleRate,
+    });
   }
 
   finishHistory() {

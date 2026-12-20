@@ -23,6 +23,13 @@ it("waits out a source transition and adopts the running device just once", asyn
   expect(takeLiveReload()).toBeNull();
 });
 
+it.each([0, 1800])("adopts the active retention before mounting (%s)", async (retentionSec) => {
+  vi.mocked(liveAttachment).mockResolvedValue({ history: { retentionSec } });
+  const seed = vi.fn();
+  await prepareLiveReload(seed);
+  expect(seed).toHaveBeenCalledExactlyOnceWith(retentionSec);
+});
+
 it("preserves a newer stopped source selection", async () => {
   vi.mocked(liveAttachment).mockResolvedValue({
     boundary: { streamId: null },

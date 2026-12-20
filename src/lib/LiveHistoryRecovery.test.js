@@ -111,6 +111,26 @@ it("flushes the real frames when the requested archive has retired", async () =>
   expect(history.timestampAt(1)).toBe(1120);
 });
 
+it("restores a stopped archive without a new frame and keeps it seekable after releasing a cut", async () => {
+  const { intake, complete } = fixture();
+  const restored = intake.restoreStoppedHistory(7, 48000, 600, 1500);
+  await complete();
+  expect(await restored).toBe(true);
+  expect(intake.historyGeneration).toBe(7);
+  expect(intake.getLoudnessHistory().length).toBe(1);
+  expect(intake.livePeakFrames.length).toBe(0);
+  expect(await intake.restoreStoppedHistory(7, 48000, 600, 1500)).toBe(false);
+});
+it("does not repopulate a cleared measurement from a stopped reload", async () => {
+  const { intake, complete } = fixture();
+  const restored = intake.restoreStoppedHistory(7, 48000, 600, 1500);
+  await Promise.resolve();
+  intake.reset();
+  await complete();
+  expect(await restored).toBe(false);
+  expect(intake.getLoudnessHistory().length).toBe(0);
+});
+
 it("keeps the in-flight Stop read through a positive retention change", async () => {
   const { intake, push, complete } = fixture();
   push(1);

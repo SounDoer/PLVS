@@ -970,6 +970,7 @@ pub struct LiveMeterRules {
 
 #[tauri::command]
 pub fn live_attachment(
+  app: AppHandle,
   state: State<'_, AppState>,
   runtime: State<'_, crate::persistence::commands::PersistenceRuntime>,
 ) -> Result<serde_json::Value, String> {
@@ -1009,7 +1010,12 @@ pub fn live_attachment(
   } else {
     None
   };
+  let history = app
+    .try_state::<crate::engine::live_history::Session>()
+    .map(|session| session.reload_history())
+    .transpose()?;
   Ok(serde_json::json!({
+    "history":history,
     "boundary": boundary,
     "channelRoles": roles,
     "continuationKey": key,

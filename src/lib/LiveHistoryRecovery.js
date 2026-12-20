@@ -23,6 +23,16 @@ export class LiveHistoryRecovery {
     this.generation = null;
   }
 
+  // A reloaded stopped reader has no incoming frame to reveal its gap.
+  // Rebuild the retained prefix, independently of the selected frozen cut.
+  async restoreStopped(generation, context) {
+    if (this.generation != null || !Number.isSafeInteger(generation)) return false;
+    this.generation = generation;
+    this.context = context;
+    await this.readTail(context);
+    return this.context === context && this.last > 0;
+  }
+
   // The first tail read waits for native writer publication. A stalled
   // renderer may receive no subsequent frame to expose the final gap.
   async finish() {

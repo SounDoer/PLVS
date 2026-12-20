@@ -28,7 +28,10 @@ fn fixture() -> Writer {
     next_space_check: Instant::now() + std::time::Duration::from_secs(3600),
     status: Status::Ready,
     constrained: false,
-    retention: Arc::new(Mutex::new(Retention { window_ms: 60000 })),
+    retention: Arc::new(Mutex::new(Retention {
+      configured: true,
+      window_ms: 60000,
+    })),
     subscribers: Arc::default(),
     views: Arc::new(Mutex::new(new_views())),
     lost: 0,

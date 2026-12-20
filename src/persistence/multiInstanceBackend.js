@@ -826,6 +826,11 @@ export function createMultiInstanceBackend() {
   }
 
   return {
+    // Before React mounts, adopt the policy already applied to this Workbench.
+    // This seed correction must not persist a launch-time settings document.
+    seedLiveRetention(historyRetentionSec) {
+      cache.set("plvs:settings", { ...cache.get("plvs:settings"), historyRetentionSec });
+    },
     /**
      * @param {string} key
      */

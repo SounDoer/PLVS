@@ -105,6 +105,7 @@ fn new_views() -> Views {
 
 #[derive(Default)]
 struct Retention {
+  configured: bool,
   window_ms: u64,
 }
 
@@ -127,6 +128,7 @@ pub(crate) fn set_history_retention(
   if window_ms < retention.window_ms {
     state.shorten(window_ms);
   }
+  retention.configured = true;
   retention.window_ms = window_ms;
   session
     .recording
@@ -253,6 +255,21 @@ pub(crate) struct Capture {
 }
 
 impl Session {
+  pub(crate) fn reload_history(&self) -> Result<serde_json::Value, String> {
+    let views = self
+      .views
+      .lock()
+      .map_err(|_| "history unavailable")?
+      .clone();
+    let state = views.lock().map_err(|_| "history unavailable")?;
+    let policy = self.retention.lock().map_err(|_| "history unavailable")?;
+    Ok(serde_json::json!({
+       "retentionSec": policy.configured.then_some(policy.window_ms / 1000),
+       "generation": state.generation,
+       "sampleRate": state.live.as_ref().map(|cut| cut.sample_rate)
+    }))
+  }
+
   pub(crate) fn new(cache: std::path::PathBuf) -> Self {
     Self {
       cache,
