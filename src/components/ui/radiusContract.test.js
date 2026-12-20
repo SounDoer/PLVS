@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * Two rungs off `--radius` plus the pill — see design-tokens.md. The ladder is
+ * Two rungs off `--radius` plus the pill — see design-system.md. The ladder is
  * unenforceable by eye: `rounded` and `rounded-sm` are two pixels apart, so a
  * wrong rung never looks wrong enough for anyone to notice, and the app had
  * drifted to eight distinct radii before this was written down.

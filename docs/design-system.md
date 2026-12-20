@@ -1,20 +1,414 @@
-# Design Token Specification
+# PLVS Design System
 
-PLVS desktop UI components, Theme bindings, and layout tokens. The
+This reference covers desktop components, theme bindings and layout. The
 [website design system](https://github.com/SounDoer/PLVS-Website/blob/main/DESIGN.md) has its own reference.
 
-## Where to start
+For a new control, start with [Components](#4-components). For a new surface, start
+with [Layout](#5-layout). All dimensions are CSS pixels unless specified otherwise.
 
-- For a desktop control or floating surface, start with [Buttons](#buttons), [Selects](#selects),
-  [Tooltips and Popovers](#tooltips-and-popovers), or [Dialogs](#dialogs). Look for an applicable
-  component in `src/components/ui/` or an existing use of the same interaction.
-- For layout and sizing, use [Scaling with Interface Size](#scaling-with-interface-size),
-  [Control Height](#control-height), [Typography Tokens](#typography-tokens), and
-  [Spacing Tokens](#spacing-tokens).
-- For appearance, use [Color Tokens](#color-tokens), [Shadows](#shadows),
-  [Radius Tokens](#radius-tokens), [Focus](#focus), and [Motion](#motion).
-- For specialized surfaces, see [Dock Tokens](#dock-tokens) and
-  [Dataviz Style Tokens](#dataviz-style-tokens).
+## 1. Principles
+
+| Owner            | Responsibility                                          | Example                                   |
+| ---------------- | ------------------------------------------------------- | ----------------------------------------- |
+| Foundation       | Define reusable values and relationships                | Font M is 14 at Default                   |
+| Shared component | Select values, combine states and implement interaction | Button uses Font M, Height S and Radius S |
+| View             | Supply content, behavior and layout                     | An editor places Save beside Cancel       |
+
+Name sizes by property and scale. A change to Font M reaches all its consumers.
+A change specific to buttons belongs in the shared button variant. Keep semantic
+names for meaning such as warning, focus, a theme override or an instrument trace.
+Document recurring text combinations here. Do not add a second library of named
+text styles for the same choices.
+
+Protect the accuracy of measurements. A layout can adapt to limited space, but
+it must never turn a clipped or interpolated number into a plausible reading.
+Preserve the same interaction and feedback in normal, fullscreen and Dock views.
+
+## 2. Foundations
+
+### Typography
+
+The four Interface Size profiles each supply three font sizes. Select the size
+independently of weight, family and color.
+
+| Use                                                                  | Size | Family | Weight | Line height |
+| -------------------------------------------------------------------- | ---- | ------ | -----: | ----------: |
+| Compact captions and footer status                                   | S    | Sans   |    400 |         1.5 |
+| Numeric axis ticks                                                   | S    | Mono   |    400 |         1.0 |
+| Panel titles, labels, controls, prose and ordinary tooltips          | M    | Sans   |    400 |         1.5 |
+| Dialog and editor titles, primary transport action, file drop prompt | M    | Sans   |    600 |         1.5 |
+| Metric names and units                                               | M    | Sans   |    400 |         1.5 |
+| Numeric input                                                        | M    | Mono   |    400 |         1.5 |
+| Level Meter readouts and markers                                     | M    | Mono   |    400 |         1.0 |
+| Primary Stats values                                                 | L    | Mono   |    600 |         1.0 |
+
+Sans uses Inter. Mono uses JetBrains Mono. Use tabular figures for measurements.
+Reserve Tight (1.0) for compact single-line technical text. Use Normal (1.5)
+for wrapping content. Center text within fixed controls. Line height controls the
+text box and does not set the control height.
+
+Use Title Case for visible labels, sentence case for explanatory copy and the
+established casing for units and abbreviations. Keep accessibility labels lowercase
+where required by the component convention. Preserve the source chip's uppercase
+visual treatment.
+
+### Spacing and shape
+
+| Spacing step | Value | Typical use                                            |
+| ------------ | ----: | ------------------------------------------------------ |
+| 0            |     0 | Adjacent header icon buttons                           |
+| 1            |     4 | Icon to label, panel gaps, compact row gaps            |
+| 2            |     8 | Field insets, text action gaps, surface safety margins |
+| 3            |    12 | Dialog, editor and Settings horizontal insets          |
+
+Spacing stays fixed across profiles. Count nested padding once. For example,
+4 on a wrapper and 4 on its row give an 8px visible inset. Give a resize handle
+a usable target independently of the visible gap.
+
+Use Radius S (4) for controls, menu items and icon buttons, M (8) for standard
+containers, and Full for pills, tracks and circles. Keep square edges where
+adjacent regions meet. Use 1px borders and dividers across all profiles.
+
+### Emphasis and elevation
+
+- Use Primary, Secondary and Tertiary in descending order. Their default text
+  contributions are 100%, 80% and 65% in both built-in themes. See [Theme](#7-theme).
+- Use one disabled foreground at 50% strength for labels, counts and icons on
+  the same surface. Apply it once. Preserve muted fill colors and checked cues.
+- Flat omits the shadow. Define only one shared shadow. Raised uses the shared popover shadow for all standard
+  floating surfaces, including Settings, menus, tooltips, editors and dialogs.
+  Its two layers use x, y, blur and spread of 0 8 24 −8 and 0 2 8 −4. Keep
+  geometry fixed. Default shadow opacity is 50% in Dark and 18% in Light.
+- Keep the black modal scrim at 60%. Apply 4px backdrop blur to Settings only.
+  Preserve each surface's existing modal behavior.
+
+## 3. Interface Size
+
+Small, Default, Large and Extra Large are user preferences. Default is the
+startup choice. Font, Height and Width each use their own S, M and L levels.
+
+### Five independent scales
+
+| Property        | Small | Default | Large | Extra Large | Basis    |
+| --------------- | ----: | ------: | ----: | ----------: | -------- |
+| Font S          |    10 |      11 |    13 |          15 | Explicit |
+| Font M          |    12 |      14 |    15 |          18 | Explicit |
+| Font L          |    16 |      18 |    21 |          24 | Explicit |
+| Height S        |    24 |      26 |    28 |          32 | Explicit |
+| Standalone icon |    14 |      14 |    16 |          18 | Explicit |
+
+### Derived dimensions
+
+| Property                                      | Small | Default | Large | Extra Large | Basis                                                     |
+| --------------------------------------------- | ----: | ------: | ----: | ----------: | --------------------------------------------------------- |
+| Height M                                      |    28 |      30 |    32 |          36 | Height S + 4                                              |
+| Height L                                      |    32 |      34 |    36 |          40 | Height S + 8                                              |
+| Width S                                       |   288 |     336 |   360 |         432 | 24 × Font M                                               |
+| Width M                                       |   384 |     448 |   480 |         576 | 32 × Font M                                               |
+| Width L                                       |   480 |     560 |   600 |         720 | 40 × Font M                                               |
+| Switch height, checkbox side and slider thumb |    16 |      18 |    18 |          22 | Two thirds of Height S, rounded to the nearest even pixel |
+| Switch width                                  |    28 |      32 |    32 |          40 | Twice switch height − 4                                   |
+| Switch thumb                                  |    12 |      14 |    14 |          18 | Switch height − 4                                         |
+| Slider track thickness                        |     8 |       9 |     9 |          11 | Half the slider thumb                                     |
+| Editor and dialog height cap                  |   560 |     600 |   640 |         720 | 20 × Height M                                             |
+
+Store the explicit rows once. Compute the other rows from the active profile.
+A local font override must not change a window width. At Default, a tooltip
+with a smaller text fragment still has a width limit of 336.
+
+## 4. Components
+
+### Controls and actions
+
+Use this table as a component guide. Keep the actual choices in shared components.
+
+| Component                     | Font                  | Height    | Radius               | Horizontal inset                                 |
+| ----------------------------- | --------------------- | --------- | -------------------- | ------------------------------------------------ |
+| Button, Input, Select trigger | M                     | S         | S                    | 8                                                |
+| Standalone icon button        | Standalone icon scale | S, square | S                    | Centered                                         |
+| Menu option                   | M                     | Minimum M | S                    | 8 for ordinary text, reserve room for indicators |
+| Panel title                   | M                     | S         | Inherited from panel | Follow the panel                                 |
+| Tooltip                       | M                     | Content   | M                    | 8                                                |
+
+- Use Height S for buttons, inputs, select triggers, transport controls and
+  panel headers. Use 8px on each side of a text control and center vertically.
+  Use a minimum of Height M for options, ordinary menus and management rows.
+- Use the shared Button, Select, Switch, Checkbox and RangeInput behaviors.
+  Share visual defaults across IconButton, IconAction and the icon button
+  variant. Preserve their tooltip, focus, reset and accessibility behavior.
+- Center standalone icons inside a Height S square. The hover fill covers
+  the full target. At Default a 14px icon sits inside a 26px button. Adjacent
+  header icon actions have zero gap. Leave 8px between text action buttons.
+- Use 1em for an icon paired with text, including a module icon beside its
+  panel title. Leave 4px between them. Use Lucide's stroke of 2 on a 24-unit
+  canvas for ordinary glyphs. Preserve specialized marks such as checkmarks.
+- Use the switch, checkbox and slider dimensions in the profile table.
+  Size their surrounding rows independently. Retain native thin scrollbars,
+  a muted foreground thumb and a transparent track.
+
+### Fields and state
+
+Keep ordinary fields unframed at rest. Show a neutral fill on hover, a border
+while editing or open and a Danger border on invalid input. Keep persistent
+boundaries for search, multiline fields and floating surfaces.
+
+Share text and numeric field styling. Preserve each editor's commit, cancel,
+validation and draft behavior. Reserve the widest expected formatted number,
+including the sign and decimal point, plus 16px total horizontal padding and
+2px total border. For example, a six-character Mono field for −100.0 needs
+at least 6ch + 18px at the input's font. Allow for any inset controls separately.
+Keep the field stable while typing. Allow horizontal scrolling during exceptional
+long edits. Preserve enough room to identify the edited metric.
+
+Keep complex forms on one line while their contents fit. Reflow related
+fields together when the available width cannot accommodate the controls
+and an identifiable label. Use the component's measured space and active
+font metrics. There is no global breakpoint. In a narrow Loudness Profile
+rule, put the drag handle, metric and remove action on the first line.
+Keep the operator, value, unit and severity together below it. Allow further
+wrapping between groups if necessary, keeping the value and unit together.
+Restore the single row when it fits again. Preserve the same draft, focus,
+tab order, selection and drag identity during resize. Scroll the form body
+as needed and leave Save and Cancel reachable.
+
+Show keyboard focus immediately with a 2px focus ring and 1px offset. Tab
+enables keyboard navigation and pointer press clears that mode. Retain the
+theme's focus color and intentional keyboard-tip opt-outs. Never wait for a
+tooltip before showing focus or activating a control.
+
+## 5. Layout
+
+### Workspace and Dock
+
+Use a 4px gap between measurement panels and 4px vertical and 8px horizontal
+panel insets. Preserve internal chart geometry, including the centered square
+in Spatial Scope. Keep workspace panels and shell bars unframed.
+
+The app header uses Height L, including 4px above and below Height S controls.
+The footer uses Height L as its minimum. Both use 8px horizontal padding.
+A panel header uses Height S. Popover and dialog title rows use Height S as a
+minimum inside their own padding.
+
+Apply the shared font, icon, spacing and height scales in Dock. Keep 4px
+between Stats rows. Center three adjoining Height S square actions vertically
+in a quiet toolbar with transparent resting fills. Derive the rail, minimum
+strip height and native header window from the actual layout. Allow for
+three complete Stats rows and three full action targets. Preserve monitor
+constraints and verify the native window and web content together.
+
+Use the larger of the Stats and toolbar height requirements. Include the
+actual horizontal scrollbar height where it consumes row space. For centered
+targets reserve the 3px outline clearance at both ends and on both sides.
+At Default the toolbar needs at least 3 × 26 + 6 = 84px before any other
+insets. Verify that focus on either end remains fully visible.
+
+### Surface selection
+
+Widths are preferred outer widths. Limit them to the available space. The
+following component assignments are the working defaults for visual validation.
+
+| Surface                                        | Width               | Height and scrolling                            |
+| ---------------------------------------------- | ------------------- | ----------------------------------------------- |
+| Ordinary tooltip                               | Fit content up to S | Wrap full text inside the window                |
+| Compact popover, including Presets and Sources | Fit content up to S | Use available space on the placement side       |
+| Status popover                                 | M                   | Same placement rule as compact popovers         |
+| Settings drawer                                | S                   | Full height, fixed title and close action       |
+| Short confirmation                             | S                   | Dialog cap                                      |
+| Feedback                                       | S                   | Check anchored placement in a short window      |
+| Standard dialog and item picker                | M                   | Dialog cap                                      |
+| Theme, Loudness Profile and Source Mix editors | M                   | Editor cap                                      |
+| Update details and crash report                | L                   | Dialog cap                                      |
+| Theme Preview                                  | Viewport dependent  | Preserve dedicated preview and restore behavior |
+
+- For native Dock menus, measure intrinsic content before fitting it to the
+  monitor. Avoid a width limit based on the menu's own viewport. Authoring
+  windows request their profile width even when the old viewport is narrower.
+  Verify growth and shrinkage when changing profiles.
+- Leave 8px to the window edge for ordinary popovers. Account for the trigger
+  location. Popovers and Settings keep existing titles and action areas visible
+  while the body scrolls independently. In Presets the list scrolls between
+  the title and Add Preset. In very short windows ensure every action can
+  still be reached, even if a fixed region must become scrollable.
+- For a dialog or editor, take the smallest of natural height, 20 × Height M
+  and available height minus 16px. Include all chrome in that budget.
+  At Default a 400px window allows 384px and a 900px window allows 600px.
+  Keep titles, tabs and actions reachable. Scroll the body.
+- For native Dock authoring, use the containing monitor as the height
+  reference. Count the transparent 16px frame gutter once. Recalculating
+  against a window being resized can make it shrink repeatedly.
+- Apply 8px vertically and 12px horizontally around a simple dialog or each
+  distinct editor header, body and footer. At Default the padded header
+  content occupies 42px before dividers. Retain the existing tab strip.
+- In Settings align the title, labels and trailing controls 12px from the
+  edges. Allow 4px between rows and 8px on each side of a 1px section divider.
+
+### Overflow
+
+| Content                              | When space runs out                                                                                                                                |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| User names for saved items and paths | Middle ellipsis, preserving both ends and version suffixes                                                                                         |
+| Ordinary labels and menu options     | End ellipsis on a single line                                                                                                                      |
+| Explanations, errors and tooltips    | Wrap, including unbroken paths when necessary                                                                                                      |
+| Measurements                         | Never truncate the number. Keep units by default and follow the explicit Stats and Dock exceptions in [Data visualization](#8-data-visualization). |
+
+Reveal truncated identifying text after 300ms on hover or intentional
+keyboard navigation. Provide an equivalent keyboard route when the label
+cannot receive focus. Preserve the full accessible name and original editing
+and storage values. A focus restoration or programmatic focus change alone
+must not open a tip. Explanatory focus opt-outs do not remove access to an
+identifier. Test both ellipsis styles.
+
+Keep ordinary tips noninteractive. Use Font M, cap width at Width S and
+wrap unbroken text within available space. Do not automatically promote a
+tooltip to a popover based on length. When a feature needs lengthy details,
+give it an explicit, keyboard-accessible detail view, reusing the existing
+interactive popover pattern. Keep essential information reachable without
+requiring scrolling inside a tooltip.
+
+## 6. Interaction
+
+### Timing
+
+| Event                                                      | Timing       | Behavior                                                                                          |
+| ---------------------------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------- |
+| Hover, press, focus, selection, validation, checkbox state | Instant      | Render state immediately                                                                          |
+| Menus, popovers, dialogs and editors                       | Instant      | Open and dismiss without a visual transition                                                      |
+| Switch thumb, disclosure arrow, Settings slide             | Short, 100ms | One transition in total. Preserve close callbacks                                                 |
+| Drag and reorder                                           | Direct       | Follow the pointer. Neighbors move aside within 100ms. Commit on release                          |
+| Explanatory tooltip                                        | 300ms        | Same dwell on pointer hover and eligible keyboard focus. Cancel on exit or blur. Hide immediately |
+| Interactive previews                                       | 300ms        | Wait on hover and allow 300ms to cross into the preview. Cancel dismissal on re-entry             |
+| Tray picker                                                | 300ms        | Apply to hover entry and exit. Cancel when the pointer reaches the submenu                        |
+| Chart probes, slider feedback and explicit actions         | Instant      | Data updates must not restart a tip timer                                                         |
+
+Share only Instant (0ms), Short (100ms) and Delay (300ms). The Snapshot
+loading threshold, Locate cue and Esc preview time belong to their features.
+Components and hooks own cancellation, pinning and dismissal. Explicit preview opening and dismissal are immediate.
+Keep panel gesture help, file details and interactive warning previews consistent.
+Respect reduced motion. Preserve the ongoing download spinner, indeterminate
+progress and the 1.2-second Workbench Locate cue with the smaller Dock glow.
+Reduced motion keeps a static locate edge.
+
+### Auto-hidden bars
+
+Reveal the top and bottom bars independently on pointer entry. Keep 12px edge zones. Verify pointer access to panel actions after layout changes. Hide after 300ms away from the bars,
+including window exit. Cancel on return. Preserve menu and drag holds.
+Route Esc from the active editing control to the topmost open child menu or
+popover, then to its containing dialog or editor, then to the workspace.
+Stop after the first handler consumes it. Preserve unsaved-change guards.
+Only an unhandled workspace Esc reveals both bars for three seconds of inactivity. A second
+unhandled workspace Esc dismisses them immediately. Suspend timed dismissal when the pointer enters a bar or a
+menu opens. Leave permanently visible bars alone.
+
+### Stacking
+
+| Layer        | Order | Purpose                                                 |
+| ------------ | ----: | ------------------------------------------------------- |
+| Floating     |    50 | Menus, tooltips, Settings, ordinary dialogs and editors |
+| Confirmation |    60 | Shared confirmations above the originating surface      |
+| Priority     |    70 | Theme Preview, crash report and transfer status         |
+| Conflict     |    80 | Cross-workbench Library conflict                        |
+| Indicator    |    90 | Passive recording and locate indicators                 |
+
+Use shared layer constants. Keep the scrim and its dialog together. Within
+a shared stacking context, portal order lets later menus cover their parent.
+Keep panel-local overlays below 50. The separate close dialog uses Floating. See `src/components/ui/layers.js`.
+
+### History and panel messages
+
+- Keep PanelNotice local to the full panel, including the header. Preserve
+  its status announcement, click-through behavior and wrapping. Show and dismiss it immediately.
+- Use Font M for readable empty, loading and failure messages. Preserve
+  Snapshot's 150ms delay before showing a loading overlay to avoid flicker
+  on short reads. It is a wait threshold, independent of motion duration.
+- Exercise History Length Off and the 10 min default. Keep storage warnings
+  distinct from transport errors. Recovery must clear only the relevant
+  warning. Check panel help for Live, File and Snapshot separately.
+
+## 7. Theme
+
+The Theme compiler owns color recipes, inheritance and compatibility.
+Preserve existing override identifiers and custom themes.
+Use opaque mixes of text and surface colors for built-in text emphasis.
+Map the former Annotation role to Secondary and former Secondary to Tertiary
+by meaning. Avoid applying the ratios as opacity to a whole element.
+
+Require at least 4.5:1 contrast for enabled ordinary text in the built-in
+themes on actual panel, menu and input backgrounds. Measure resolved colors
+in Dark and Light. Mixing percentages alone do not guarantee contrast.
+Check custom overrides separately without silently rewriting user colors. Test small
+captions and annotations first. Keep monitored metrics, warnings, critical
+readings and other semantic signals distinct. Check DOM and canvas bindings
+against the same resolved theme. Preserve structural transparency separately
+from text contrast, disabled controls, shadows and modal scrims.
+
+| Text level | Advanced override key       | CSS binding            |
+| ---------- | --------------------------- | ---------------------- |
+| Primary    | `interface.text.primary`    | `--foreground`         |
+| Secondary  | `interface.text.annotation` | `--ui-text-annotation` |
+| Tertiary   | `interface.text.secondary`  | `--muted-foreground`   |
+
+Stored names predate these levels. Preserve them on import, export and reset.
+Light mixes Tertiary with a darker neutral base to keep ordinary text readable
+on controls as well as panels. See [Color Tokens](#color-tokens).
+
+## 8. Data visualization
+
+The instrument components own trace widths, grid and axis geometry,
+instrument-specific spacing, label placement and measurement cues. Retain
+existing chart recipes until individually reviewed.
+
+- Level Meter uses M for readouts. When channels narrow, step down together
+  to S and then hide the optional readout if necessary. Keep the bars.
+- Preserve workspace Stats behavior for metrics with units. Use a full label,
+  number and unit while they fit. Then use the short label with the unit,
+  followed by the short label and full number without the unit. When even
+  the minimum identifying label and number cannot fit, show Panel Too Small.
+  Preserve the existing list-wide mode selection and vertical scrolling.
+- Dock Stats keeps its compact labels and omits units by design. Keep the
+  full value readable. Do not apply this exception to ordinary numeric fields.
+- Render correlation position and band color together without CSS interpolation
+  in the workspace and Dock. Keep instrument response in its measuring panel.
+- Update text measurement, axis reserves and native geometry alongside font
+  choices. Verify narrow and wide layouts against the same signal.
+
+## 9. Implementation and acceptance
+
+[interfaceScale.js](../src/preferences/interfaceScale.js) resolves the five explicit rows and all derived
+dimensions. [applyLayoutToDocument](../src/preferences/applyDocumentTheme.js) publishes them
+on every desktop surface, including native accessory WebViews. For example, use `--ui-font-m`,
+`--ui-height-s` and `--ui-width-l`. Other variables include
+`--ui-icon`, `--ui-height-cap` and the toggle and slider dimensions. Use
+`--ui-space-0` through `--ui-space-3` or matching Tailwind utilities.
+Use `rounded-xs`, `rounded-md` and `rounded-full` for S, M and Full.
+Use [motion.js](../src/lib/motion.js) for routine timing. P4 hardware has a
+[separate protocol mapping](device-protocol.md).
+
+Keep the profile source shared by CSS, JavaScript layout and native hosts.
+Reuse existing component variants before introducing a new one. Share behavior
+in the owning component and keep view-specific placement local. Verify usage
+before deleting a legacy variable. Update its source, consumers, tests and
+documentation in the same migration.
+
+### Acceptance checks
+
+1. Exercise each profile in Dark and Light plus a representative custom theme.
+   Check labels, signed decimals, keyboard focus, disabled state and action reachability.
+2. Compare Agent Control screenshots before and after panel changes. Include
+   narrow panels, six-channel readings, Stats, fullscreen, short windows, long
+   names, overflowing editors and Dock at its minimum and expanded sizes.
+3. Test keyboard and pointer behavior directly where needed. Cover tooltip
+   cancellation, menu holds, Esc, edge access, frameless drag, scrolling and
+   reduced motion. Verify the 12px edge zones against header action targets.
+4. Test the scale formulas and shared component states. Check native dimensions
+   at display scale, monitor changes and restored window geometry.
+5. Verify both sides of every Stats width transition, unitless Dock Stats,
+   horizontal scrollbar space, first and last toolbar focus, independent
+   popover scrolling, keyboard label disclosure and Esc consumption.
+6. At Default compare the same Loudness Profile rules at 448px and 304px
+   outer width, then resize through the actual fit boundary at each profile.
+   Check negative decimals, active edits, keyboard traversal and reordering.
+   Test long application titles and download errors near window edges. Verify
+   ordinary help stays passive and dedicated details remain reachable.
 
 ## Changing desktop UI
 
@@ -95,10 +489,8 @@ Bindings     themeRuntime publishes semantic CSS tokens, component colors, and r
              src/preferences/data.js holds the Small layout baseline. interfaceSize.js resolves
              the selected profile, and applyLayoutToDocument() publishes layout and tuning tokens.
              index.css derives shared geometry and state styles. src/dock/dockTokens.css owns
-             strip-specific spacing and control geometry.
+             strip-specific controls and readout geometry.
 ```
-
----
 
 ## Focus
 
@@ -115,53 +507,6 @@ Theme authors can override it under **Advanced → Interface → Effects → Foc
 automatic ring needs more contrast. Menu and list keyboard highlighting is a background change
 (`focus:bg-ui-hover`) and is unaffected.
 
-## Annotation Text
-
-`interface.text.annotation` publishes `--ui-text-annotation`. It is the compact technical-text
-role: chart axes, units, channel/mode labels, hover HUD readouts, and other labels that annotate a
-measurement. Explanatory copy and supporting UI labels stay on `interface.text.secondary`.
-
-The 3D spectrogram cannot inherit a DOM text colour, so its `spectrogram.axisLabel` canvas role
-follows Annotation Text by default. Other axes and technical labels consume the CSS token directly.
-
-PLVS has three UI text colors: Primary (`foreground`), Secondary (`muted-foreground`), and
-Annotation (`--ui-text-annotation`). Disabled is a 50% state applied once to the whole control, not
-a fourth text color. Do not create local `/N` text or icon variants to manufacture extra hierarchy;
-if these roles stop being sufficient, add a new role through a separate design decision.
-
-## Scaling with Interface Size
-
-Size text containers using intrinsic layout, font-relative units, or a shared profile width.
-Fixed widths in `px` or `rem` stay constant as Interface Size increases the type scale.
-
-| Situation                    | Use                                                                                                                                                   |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Column holding a known label | `w-[calc(<label>em + <padding>rem)]` — the em share covers the text and any icon, the rem share the padding and gaps                                  |
-| Numeric field                | `w-[7ch]` — `ch` follows the font                                                                                                                     |
-| Column holding a short unit  | `w-[3.2em]`                                                                                                                                           |
-| Chart axis rail              | `max(<px floor>, calc(var(--ui-fs-axis) * <ratio>))`, as `--ui-chart-y-axis-rail-w` does (see Panel → Chart)                                          |
-| Floating editor panel        | `--ui-editor-w`, set by Interface Size; `--ui-editor-height-cap` (600px) and `--ui-editor-max-h` (at most 80vh) share the Theme/Profile height policy |
-
-Use [Control Height](#control-height) for fixed-height rows and controls.
-
-Text surfaces use shared preferred widths in CSS pixels. All widths are bounded by the available
-viewport (or the monitor for native Dock hosts); menus retain intrinsic widths rather than filling
-their maximum. `layout.surfaces` in the Interface Size profiles owns these values:
-
-| Token                    | Small | Default | Large | Extra Large | Used by                                                               |
-| ------------------------ | ----: | ------: | ----: | ----------: | --------------------------------------------------------------------- |
-| `--ui-surface-compact-w` |   288 |     320 |   368 |         416 | Welcome, confirmation dialogs, Feedback, library menu limits          |
-| `--ui-surface-dialog-w`  |   384 |     448 |   512 |         576 | Import/export, saved-item selection, save conflicts, Dock menu limits |
-| `--ui-surface-wide-w`    |   480 |     544 |   608 |         672 | Update details and crash reports                                      |
-| `--ui-surface-status-w`  |   320 |     384 |   432 |         480 | Status lists                                                          |
-
-Settings uses `--ui-drawer-w`, and Theme/Profile editors use `--ui-editor-w`. See the
-[profile matrix](#interface-size-profiles) for their widths. Native Dock content receives the
-same surface widths even where its chrome stays compact.
-Intrinsic Dock menus must not use viewport-relative width limits, since the native host follows
-their measurement. Authoring windows request their profile's preferred width rather than their
-currently clipped content width, so forms can both grow with Interface Size and fit a small monitor.
-
 ## Grid Lines
 
 Every optional panel Grid and every always-visible Vectorscope guide resolves from `data.grid`.
@@ -175,28 +520,6 @@ Vectorscope's orientation geometry is classified as Guides and stays visible. Wa
 a Grid nor a centre reference line. Stereo Map has no unconditional zero reference line.
 Dock's shared Loudness, Spectrum, and Stereo Map panels carry their Grid controls through
 `src/dock/dockModuleControls.js`.
-
-Draw grid lines at 1 CSS px to preserve the resolved line weight.
-
-## Shadows
-
-`interface.shadow` publishes `--ui-shadow-color`. Product surfaces use three elevation levels:
-
-- **Flat:** no shadow. Workspace panels, Dock modules, shell chrome, controls, ordinary cards and
-  chart HUDs live here.
-- **Raised:** `shadow-raised`. Tooltips, popovers, dropdowns, panel settings, drag previews, toasts
-  and the file-drop prompt use it.
-- **Modal:** `shadow-modal`. Settings, editors and dialogs use it.
-
-Raised and Modal own their geometry and strength in `index.css`; components do not choose from a
-shadow-size ladder. Both take their color from the Theme-owned Shadow role.
-
-A shadow has to be darker than what it falls on, so it cannot simply track a core colour: on a
-light theme the workspace is the palest thing there is. The recipe takes whichever of `workspace`
-and `text` is darker — workspace on a dark theme, text on a light one — which keeps it dark while
-still letting the theme tint it. The colour scheme sets the weight: 50% on dark, 18% on light.
-Contrast outlines around the color picker and recording indicator are not elevation and remain
-local to those components.
 
 ## Structural Surface Opacity
 
@@ -212,39 +535,16 @@ overlays and editors remain opaque so their content has a stable reading surface
 At `100%`, the authored semantic hierarchy is the deterministic visual baseline. Lower values
 expose the native window compositor without weakening the foreground information layer.
 
-## Modal Scrim
-
-Dimmed modals and the file-drop target use the shared `SCRIM_CLASS` in
-`src/components/ui/surfaceStyles.js`. It applies 60% black across Themes. The Settings Sheet adds
-`backdrop-blur-sm` to the scrim and keeps the drawer opaque. Theme Preview uses an unpainted modal
-overlay while temporarily hiding its editor. Use the shared [layer constants](#layers).
-
-## Control Height
-
-Interface Size sets `--ui-control-h`. The other control heights derive from it in `index.css`.
-
-| Token            | Small / Default | Large | Extra Large | Used by                                                                                                                                                                                 |
-| ---------------- | --------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--ui-control-h` | 24px            | 28px  | 32px        | Form controls: text buttons, the add control, text and number inputs, the shortcut key cap, all select variants, a panel's choice rows, and the rows and labels that align to a control |
-| `--ui-shell-h`   | 28px            | 32px  | 36px        | Shell chrome and compact dropdown options: header icon buttons, Source Transport, panel headers, popover title bars, and options in Select or the Sources channel layout dropdown       |
-| `--ui-row-h`     | 32px            | 36px  | 40px        | List and navigation rows in menus, pickers and managed lists, whether the row itself is the click target (`MenuRow`) or holds a `RowAction` beside a handle and trailing actions        |
-| `--ui-switch-h`  | 16px            | 18px  | 22px        | Every switch; its width and thumb are derived from it. Two thirds of the control height, rounded to 2px                                                                                 |
-
-Use these heights for the listed controls. Multiline fields size to their content.
-`src/components/ui/controlHeightContract.test.js` rejects
-a fixed height above 24px written in a class string, and checks that the shared primitives read
-these tokens.
-
 ## Buttons
 
 Choose the primitive by the button's role and placement.
 
 | Primitive    | Where                           | Use                                                                                                                                    |
 | ------------ | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `Button`     | `components/ui/button.jsx`      | Text actions at Control size or square icon actions with `size="icon"`. Both use the control height                                    |
+| `Button`     | `components/ui/button.jsx`      | Text actions at Font M or square icon actions with `size="icon"`. Both use Height S                                                    |
 | `IconButton` | `components/IconButton.jsx`     | Shell-level icon actions with a neutral hover fill and a tooltip                                                                       |
 | `IconAction` | `components/ui/icon-action.jsx` | Icon actions inline in a row or header. Colour change only; panel header actions add a hover fill through `PANEL_HEADER_ACTION_BUTTON` |
-| `LinkButton` | `components/ui/link-button.jsx` | Text that reads as a link: no box, Secondary text that turns Primary on hover                                                          |
+| `LinkButton` | `components/ui/link-button.jsx` | Text that reads as a link: no box, Tertiary text that turns Primary on hover                                                           |
 | `MenuRow`    | `components/ui/row.jsx`         | A full-width row that is itself the click target: menu items, picker options, disclosure headers                                       |
 | `RowAction`  | `components/ui/row.jsx`         | The main click target of a row whose container paints the hover and holds a handle or trailing actions                                 |
 | `TabButton`  | `components/ui/tab-button.jsx`  | One tab in an underlined tab strip                                                                                                     |
@@ -271,19 +571,10 @@ control of the same kind is the signal to add a primitive.
 
 ## Selects
 
-`SelectTrigger` and `SelectContent` in `src/components/ui/select.jsx` take a `variant`, and a call
-site passes the same one to both. All three take the control height; `inline` and `flush` differ only in edge treatment, and `field` is one text size smaller; a call
-site does not restyle one with its own class string.
-
-| Variant  | Text              | Used by                                                                                                                        |
-| -------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `inline` | Control           | Values inside a popover, dialog or editor row: panel settings, Focus View, the Loudness Profile editor, the close confirmation |
-| `flush`  | Control           | Settings rows; no right padding, so the chevron sits on the row's right edge                                                   |
-| `field`  | Metric Annotation | The Theme Editor's denser rows                                                                                                 |
-
-All three are transparent at rest and take the neutral hover fill; the shared field rule in
-`index.css` reveals the border on keyboard focus and while the menu is open. Width, column sizing
-and a surface-specific text colour stay with the caller.
+Pass the same variant to `SelectTrigger` and `SelectContent` in
+[select.jsx](../src/components/ui/select.jsx). All use Height S and Font M.
+Use `inline` in ordinary rows, `flush` for Settings and `field` for the bordered
+Theme Editor control. Keep width and column placement in the caller.
 
 ## Tooltips and Popovers
 
@@ -294,7 +585,7 @@ and a surface-specific text colour stay with the caller.
 - For an inline icon button, pass `tip` to `IconAction` to anchor its tooltip to the button while
   preserving its position and accessible name.
 - Use [`TruncatingLabel`](../src/components/TruncatingLabel.jsx) for a single line with an end
-  ellipsis. It reveals the full label on hover only when the text is clipped. For a custom label,
+  ellipsis. It reveals the full label on hover or keyboard navigation when the text is clipped. For a custom label,
   `useTruncationTip` can measure the clipping element, or `useHoverTip` can display the result of
   a custom clipping check.
 - Use [`Popover`, `PopoverTrigger`, and `PopoverContent`](../src/components/ui/popover.jsx) for
@@ -308,33 +599,18 @@ When information is needed to identify an item or complete an action, provide a 
 keyboard-accessible way to reach it. Use hover for optional help or to reveal text whose full
 content is already available to assistive technology.
 
-## Layers
-
-Everything that floats above the workspace takes its z-index from a named constant in
-`src/components/ui/layers.js`. A surface states what it must sit above instead of choosing a number.
-
-| Constant             | Used by                                                                                          |
-| -------------------- | ------------------------------------------------------------------------------------------------ |
-| `LAYER_FLOATING`     | Popovers, menus, tooltips, the Settings sheet, floating editors, drag previews, ordinary dialogs |
-| `LAYER_ABOVE_EDITOR` | A confirmation raised from a floating editor                                                     |
-| `LAYER_PRIORITY`     | Theme Preview, the crash report, transfer status                                                 |
-| `LAYER_CONFLICT`     | The cross-workbench Library conflict                                                             |
-| `LAYER_INDICATOR`    | Passive indicators such as the recording mark                                                    |
-
-Within one layer, DOM order decides, so a menu opened inside a dialog covers it without a layer of
-its own. Panels and the shell keep small local values below 50 for their internal stacking; those
-are not layers. `src/components/ui/layersContract.test.js` rejects a z-index of 50 or more written
-anywhere else.
+Use [MiddleTruncatedText](../src/components/MiddleTruncatedText.jsx) to preserve identifying suffixes.
+The single-row Dock header centers tips within its native height. It can use
+the remaining window width and clips exceptionally long details to one line.
+Settings exposes the complete download error in a selectable disclosure.
 
 ## Dialogs
 
-Modal dialogs render through `DialogContent` in `src/components/ui/dialog.jsx`, which owns the
-scrim, layer, centring, Modal surface, `rounded-xl` and `p-3` padding. Width follows Interface Size:
-`sm` uses `--ui-surface-compact-w`, `md` (the default) uses `--ui-surface-dialog-w`, and `lg`
-uses `--ui-surface-wide-w`. These widths leave a 1rem margin on each side of the viewport.
-With `size="custom"`, the caller owns the width and its cap. `DialogTitle` uses the Control size in
-semibold, `DialogDescription` the Metric Annotation size in Secondary text, and `DialogFooter`
-right-aligns actions with a `gap-2`, adding a rule above them when the body scrolls.
+[DialogContent](../src/components/ui/dialog.jsx) owns the scrim, layer, centering,
+Radius M and the 12px horizontal and 8px vertical insets. The sizes `sm`, `md`
+and `lg` map to Width S, M and L. With `custom`, the caller owns both the width
+and its cap. Use DialogTitle, DialogDescription and DialogFooter. A divided
+footer separates the actions from scrolling content.
 
 Draggable, non-modal windows (the Theme and Loudness Profile editors, the feedback form) share
 `FLOATING_WINDOW_CLASS` from `surfaceStyles.js` and add only their own width and height.
@@ -347,7 +623,7 @@ Text so the state gains contrast in either colour scheme. Open menus
 retain their trigger highlight until closed; active configuration does not brighten a closed
 entry. Select options paint the same neutral fill for native pointer hover, Radix highlight, and
 keyboard focus. Auxiliary actions may change only their text color. Filled action buttons retain their
-own opaque derived Hover colors. No state requires an outer focus ring or scale animation.
+own opaque derived Hover colors. Keep keyboard focus visible independently of the fill.
 
 Small persistent marks use Primary: single- and multi-choice checks, checked switch tracks,
 and slider progress. Switch hover/focus adds an inset Border stroke to the thumb. Slider
@@ -361,30 +637,6 @@ Destructive borders. Read-only content
 remains readable; disabled controls apply 50% once and do not react to hover. Search and multiline
 fields retain their own boundaries. Workspace resize rails remain hidden at rest, Border on
 hover, and Primary during dragging.
-
-## Motion
-
-| Kind              | Examples                                                                                   | Rule                                                                          |
-| ----------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
-| State feedback    | Hover, press, selection, validity: colour, fill, border, opacity, shadow                   | Instant. No transition                                                        |
-| Spatial change    | The Settings drawer sliding in, a menu appearing, a chevron turning, a switch thumb moving | Use the framework default duration for transitions                            |
-| Tooltip entry     | The shared tooltip appearing                                                               | `HoverTip` owns its entry delay and opacity transition                        |
-| Locate cue        | The Tray briefly marks the selected Workbench                                              | Show the accent edge immediately, then fade the edge and inward glow together |
-| Data smoothing    | The Level Meter fill, the correlation marker gliding along its rail                        | Owned by the instrument; not a UI transition                                  |
-| Looping indicator | The indeterminate update bar                                                               | Keyframes in `index.css`                                                      |
-
-Reduced motion makes CSS transitions and animations effectively instant in `index.css` and
-disables the indeterminate update animation. The Locate cue becomes a brief static accent edge.
-Entry delays remain. The Level Meter spring reads
-the system preference separately.
-
-Use `SortableList` and `DragHandle` for vertical list reordering. The pressed row immediately uses
-a one-pixel Primary ring. Motion animates the dragged row and its neighbors, and the list applies
-the pointer's final order on release. Reduced motion makes the layout transition instant.
-
-`src/components/ui/motionContract.test.js` rejects `transition-colors`, `transition-all`,
-`transition-shadow`, an opacity transition outside the tooltip, and any `duration-*` utility
-outside the correlation marker.
 
 ## Borders, Tracks, and State
 
@@ -437,7 +689,7 @@ the authored inputs are in `src/theme/builtinThemesV2.js`.
 | `--secondary`              | Control surface               |
 | `--secondary-foreground`   | Text on secondary surface     |
 | `--muted`                  | Muted surface                 |
-| `--muted-foreground`       | Secondary / muted text        |
+| `--muted-foreground`       | Tertiary / muted text         |
 | `--border`                 | Borders and dividers          |
 | `--input`                  | Shared control border         |
 | `--ring`                   | Global keyboard focus outline |
@@ -552,235 +804,22 @@ traces use the resolved instrument colors above.
 
 ---
 
-## Typography Tokens
-
-Two font families:
-
-```css
---ui-font-sans: "Inter", system-ui, sans-serif; /* Inter 4.1 is bundled */
---ui-font-mono: "JetBrains Mono", ui-monospace, monospace; /* JetBrains Mono 2.304 is bundled */
-```
-
-Live-changing measurement readouts use `--ui-font-mono` with `tabular-nums`. Static UI text uses
-`--ui-font-sans`. Transport timecodes and analysis percentages use Inter SemiBold with tabular
-digits on the desktop and the hardware display.
-
-The application ships upright Inter weights 400–700 as one variable WOFF2 and JetBrains Mono
-Regular/SemiBold as two static WOFF2 files. The system families are safety fallbacks only; local
-font installation does not determine normal rendering.
-
-### Normal-mode Text Roles and Sizes
-
-Application surfaces, including Dock, use semantic typography roles instead of fixed Tailwind
-font-size utilities or component-local pixel values. The sizes in this table are the **Small** profile baseline; the
-Default profile is generally 1px larger (Metric Value is 2px larger). The complete profile matrix
-appears below.
-
-| Role                  | Token                  | Small baseline | Typical use                                                                                         |
-| --------------------- | ---------------------- | -------------: | --------------------------------------------------------------------------------------------------- |
-| **Caption**           | `--ui-fs-caption`      |           10px | Menu groups, compact metadata, drag/drop overlay labels                                             |
-| **Axis Annotation**   | `--ui-fs-axis`         |           11px | Chart ticks, secondary hints, validation and tooltip text                                           |
-| **Status**            | `--ui-fs-status`       |           11px | Header/footer state and compact status chips                                                        |
-| **Control**           | `--ui-fs-control`      |           12px | Buttons, selects, inputs, management rows, and every settings surface including the Settings drawer |
-| **Metric Annotation** | `--ui-fs-metric-meta`  |           12px | Metric names and units                                                                              |
-| **Panel Title**       | `--ui-fs-panel-title`  |           12px | Panel, popover, editor and dialog titles                                                            |
-| **Dynamic Display**   | `--ui-fs-display`      |           13px | Live chart values                                                                                   |
-| **Body**              | `--ui-fs-body`         |           14px | General descriptions, empty states and standard UI controls                                         |
-| **Metric Value**      | `--ui-fs-metric-value` |           16px | Primary metric values; mono with tabular numerals                                                   |
-
-Relative `em` sizes are allowed inside a semantic parent when they express a local hierarchy.
-
-## Icon Tokens
-
-Normal application surfaces create icon tokens only for roles with an independent scaling policy.
-Do not introduce a generic icon size scale.
-
-| Role                  | Token                         | Small baseline | Usage                                                   |
-| --------------------- | ----------------------------- | -------------: | ------------------------------------------------------- |
-| Panel Action          | `--ui-icon-panel-action`      |           12px | Panel settings, help, pin, fullscreen and close actions |
-| Management Action     | `--ui-icon-management-action` |           14px | Rename, delete, save, cancel and reset actions          |
-| Shell Action          | `--ui-icon-shell-action`      |           14px | Icon-only actions in the normal application header      |
-| Panel Module Identity | `--ui-icon-panel-module`      |           14px | Module identity next to a normal panel title            |
-
-Icons paired with text use local `em` sizing instead of global tokens: inline indicators use `1em`,
-button-leading icons use `1.15em`, and module-list icons use `1.25em`. Module definitions own only
-the Lucide glyph; each rendering context owns its presentation size.
-
-Status dots, switch thumbs, drag handles, resize rails, control containers and data visualizations
-are component geometry, not iconography tokens. Dock is excluded and keeps its self-contained
-responsive contract in `src/dock/dockTokens.css`.
-
-## Interface Size Profiles
-
-The global `settingsStore.interfaceSize` setting selects one of four profiles. The Small
-baseline comes from [data.js](../src/preferences/data.js), with the other profiles defined in
-[interfaceSize.js](../src/preferences/interfaceSize.js). The profiles set individual values for
-text, icons, and geometry. See [Control Height](#control-height) for the row and control heights.
-
-| Role                       | Small | Default | Large | Extra Large |
-| -------------------------- | ----: | ------: | ----: | ----------: |
-| Caption                    |  10px |    11px |  12px |        14px |
-| Axis / Status              |  11px |    12px |  14px |        16px |
-| Control / Panel Title      |  12px |    13px |  15px |        17px |
-| Dynamic Display            |  13px |    14px |  16px |        18px |
-| Body                       |  14px |    15px |  17px |        19px |
-| Metric Value               |  16px |    18px |  21px |        24px |
-| Panel Action Icon          |  12px |    13px |  15px |        17px |
-| Management / Shell Icon    |  14px |    15px |  17px |        19px |
-| Panel Module Identity Icon |  14px |    15px |  17px |        19px |
-| Settings Drawer Width      | 320px |   336px | 368px |       400px |
-| Theme/Profile Editor Width | 416px |   416px | 448px |       480px |
-
-Every document applies the selected typography profile before first render. Dock header and
-editor accessory documents retain compact Small geometry and icons to fit their native windows,
-but receive the selected typography profile at startup and through accessory state publications.
-
----
-
-## Spacing Tokens
-
-Property vocabulary: `pad-x` / `pad-y` / `pad`, `gap`, `inset`, `min-h`, `w`.
-
-Keep shared shell and panel padding, gaps, and insets on a 4 CSS px grid. These increments resolve
-to whole device pixels at 100%, 125%, 150%, and 200% scale.
-
-The same grid applies to the padding, margin and gap utilities written in components: `gap-1`,
-`px-2` and `py-1`, never the half steps (`gap-0.5`, `px-1.5`) or a one-pixel gap. Items that sit
-flush, such as the rows of a list or the icon actions of a header, use `gap-0` and carry their own
-padding. `src/components/ui/spacingClassContract.test.js` guards these utilities. The Dock strip
-uses its own [spacing tokens](#strip-geometry).
-
-Form rows, the label-and-control rows of the Settings drawer and the panel settings, are one
-`--ui-shell-h` tall and add no vertical padding of their own.
-
-The space between two panels is the split resize rail, which takes `--ui-shell-gap`, so it always
-equals the space around the panels. `src/preferences/spacingGridContract.test.js` rejects a spacing
-value off the grid.
-
-### Shell
-
-```
---ui-shell-pad       0.25rem   Outer padding
---ui-shell-gap       0.25rem   Gap between shell regions and between panels
-```
-
-### Header
-
-```
---ui-header-pad-x       0.5rem    Horizontal padding
---ui-header-pad-y       0.25rem   Vertical padding
---ui-header-action-gap  0.25rem   Gap between action buttons
-```
-
-### Footer
-
-```
---ui-footer-pad-x    0.5rem    Horizontal padding
---ui-footer-pad-y    0.25rem   Vertical padding
-```
-
-The footer's minimum height is the header's height (`--ui-shell-h` plus twice `--ui-header-pad-y`),
-so the two bars match although the footer holds only a line of status text.
-
-### Panel
-
-```
---ui-panel-pad-x              0.5rem    Horizontal padding inside each Card panel; matches the header icon and actions
---ui-panel-pad-y              0.25rem   Vertical padding inside each Card panel
---ui-splitter-bar-thickness   1px       Visual width of draggable splitter bar
-```
-
-#### Panel → Chart (sub-namespace)
-
-```
---ui-chart-inset-top     0.25rem  Top inset within chart display area
---ui-chart-inset-bottom  0rem     Bottom inset within chart display area
---ui-chart-axis-gap      0.25rem  Gap between axis label column and chart area
---ui-chart-hud-inset     0.25rem  Inset for floating HUD / tooltip boxes
---ui-chart-x-axis-row-h      max(0.8rem, axis * 1.15)  Height of the x-axis label row
---ui-chart-y-axis-rail-w     max(20px, axis * 1.65) + 0.25rem - panel pad x    Width of the y-axis label rail
-```
-
-`--ui-chart-y-axis-rail-w` is fixed, and at the default sizes it puts the plot's left edge under
-the panel title's text (panel padding + rail + axis gap equals the header insets, the module icon
-and its gap). It is measured net of the panel padding: the padding is 0.5rem so content lines up
-with the header's icon and actions, and the rail gives back the extra 0.25rem. Never set it
-locally and never size it from content: zooming must not move a chart.
-Labels end half the axis gap into the gap and may extend left into the panel padding, which gives
-each label 26px at the default sizes; the widest, `-120`, is 25.3px in Inter. Everything a rail
-shows is kept within that: charts show a numbered channel as its number (`12` for `Ch 12`, full
-name on hover), and the Spectrogram's frequency rail labels only whole kilohertz above 10 kHz
-(`buildAdaptiveFreqTicks(..., { wholeKilo: true })`), leaving a range end such as 10.3k unnamed.
-
-#### Panel → Module Spacing
-
-```
---ui-peak-channel-gap       0.25rem  Gap between peak meter channels
---ui-meter-chart-inset-x    0.5rem   Horizontal inset inside meter chart area
---ui-vector-outer-inset     0rem     Outer inset around vectorscope plot
-```
-
-#### Panel → Minimum Heights
-
-```
---ui-min-h-history        10rem    Loudness history panel minimum height
---ui-min-h-spectrum       10rem    Spectrum panel minimum height
---ui-min-h-history-chart  8rem     Loudness history chart area minimum height
-```
-
-### Metric Row
-
-```
---ui-metric-row-pad-x    0.25rem   Horizontal padding inside each metric row
---ui-metric-row-gap      0.5rem    Gap between sibling metric rows
---ui-metric-row-min-h    1.25rem   Minimum row height
---ui-metric-list-gap     0rem      Gap managed by the scroll container
---ui-metric-inline-gap   0.5rem    Gap between inline label + value pairs
-```
-
-### Drawer (Settings Sheet)
-
-```
---ui-drawer-pad          0.75rem   Inner padding of the settings drawer
---ui-drawer-gap          0.75rem   Gap between settings sections
---ui-drawer-row-gap      0.25rem   Gap between rows within a section
-```
-
 ## Dock Tokens
 
 ### Strip geometry
 
-[src/dock/dockTokens.css](../src/dock/dockTokens.css) scopes one set of values to the Dock strip at
-every height.
-
-| Token                        | Value | Use                     |
-| ---------------------------- | ----: | ----------------------- |
-| `--ui-dock-pad-x`            |   6px | Module horizontal inset |
-| `--ui-dock-pad-y`            |   4px | Module vertical inset   |
-| `--ui-dock-gap-column`       |   4px | Column spacing          |
-| `--ui-dock-gap-row`          |   3px | Row spacing             |
-| `--ui-dock-readout-w`        |   5ch | Numeric readout track   |
-| `--ui-dock-toolbar-toggle-w` |  24px | Control rail width      |
-
-The first-run height is 150 CSS px. The stored height has a 68 CSS px lower bound.
-[dockMinHeight()](../src/dock/dockSizing.js) computes the strip's actual resize floor from three
-Stats rows at the selected Interface Size, the shared row gaps, and vertical padding. The strip
-also accounts for its horizontal scrollbar. Native display fitting sets the upper bound.
-Keep the CSS padding and row gap in sync with the constants used for sizing.
-
-### Typography roles
-
-Use the normal panel's semantic typography in Dock. Interface Size selects the font sizes at
-every strip height. Live chart readouts use Dynamic Display. Stats numbers use Metric Value,
-and their labels use Metric Annotation. Live numbers use the shared mono family and tabular
-numerals. Level Meter readouts step from Dynamic Display to the axis size, then hide, where a bar is
-too narrow.
+[dockTokens.css](../src/dock/dockTokens.css) reserves 5ch for readouts and
+Height S + 7px for the rail, including a divider and two 3px clearances.
+The first-run height is 150 CSS px. The stored height retains a 68px lower bound.
+[dockMinHeight()](../src/dock/dockSizing.js) computes the larger runtime minimum.
+Native display fitting sets the upper bound. Convert CSS lengths with the reported
+WebView scale once. Stored window geometry remains in physical pixels.
 
 ### Vectorscope readable width
 
 With axes visible, the correlation rail reserves five mono glyph advances for `-1`, `0`, and
 `+1`, plus two 1em gaps. JetBrains Mono advances 0.6em per glyph, yielding a 5em floor at the
-Axis Annotation size. With axes hidden, the floor fits three 4px reference dots and two
+Font S size. With axes hidden, the floor fits three 4px reference dots and two
 axis-font-sized gaps. Both calculations reserve 16 CSS px of horizontal clearance.
 [Dock panel sizing](../src/dock/dockPanelSizing.js) applies the current floor while preserving
 the saved preferred width.
@@ -869,33 +908,6 @@ CHART_FILL_OPACITY             0.16   Fixed classic envelope fill opacity
 `CHART_FILL_OPACITY` from `src/lib/chartFill.js` is shared by Workspace, Dock, Live, Snapshot,
 and Theme Preview, and applies only while **Frequency Color** is off. Frequency Color remains fully opaque because its palette is the waveform body rather
 than an overlay; Spectral Centroid is unaffected.
-
----
-
-## Radius Tokens
-
-Three rungs, all derived from `--radius` (`0.625rem`), plus the pill.
-
-| Utility        | Value  | Owner                                                           |
-| -------------- | ------ | --------------------------------------------------------------- |
-| `rounded-xs`   | `4px`  | Items nested in a `p-1` container; icon-only actions            |
-| `rounded-md`   | `8px`  | Surfaces — panels, popovers, menus — and form controls          |
-| `rounded-xl`   | `12px` | Floating windows: the draggable editors and the centred dialogs |
-| `rounded-full` | pill   | Switches, sliders, resize rails, dots                           |
-
-Two rules decide the rung, in this order:
-
-1. **Concentric.** A child sitting on its parent's corner takes `parent − padding`. A menu row in a
-   `p-1` popover is `8 − 4 = 4`, which is exactly `xs`. Break this and the two arcs stop being
-   concentric, which reads as a seam nobody can name.
-2. **Kind.** Otherwise a form control (button, input, select) takes `md` at the control height, the
-   same value as the surface it sits on. An icon-only action has no box of its own until it is
-   hovered or focused, so it takes `xs`, which keeps that small box from reading as a pill.
-
-Use the shared radius utilities. `src/components/ui/radiusContract.test.js` guards against bare
-`rounded`, unused intermediate rungs, and unapproved fixed radii. Keep `rounded-sm` and
-`rounded-lg` defined in CSS so Tailwind's defaults do not replace them.
-`src/preferences/uiTokenContract.test.js` checks for undefined `--ui-*` references.
 
 ---
 

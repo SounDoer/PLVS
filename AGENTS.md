@@ -11,7 +11,7 @@ This file records only what an agent cannot infer from the code. Details live in
 | Agent Control CLI commands and JSON contract | `docs/user/cli.md`             |
 | Agent Control implementation contract        | `docs/agent-control/README.md` |
 | Product scope and boundaries                 | `docs/prd.md`                  |
-| Design tokens                                | `docs/design-tokens.md`        |
+| Design System                                | `docs/design-system.md`        |
 | User-facing terms, Chinese subtitle forms    | `docs/glossary.md`             |
 | Local dev, CI, versioning                    | `CONTRIBUTING.md`              |
 | Specialized maintainer workflows             | `docs/README.md`               |
@@ -98,7 +98,7 @@ Only the directories that carry rules are listed; the rest of the tree speaks fo
 ## Code style
 
 Before changing desktop UI, check for and reuse applicable PLVS components and design tokens.
-See [Design Token Specification](docs/design-tokens.md) for the detailed rules.
+See [Design System](docs/design-system.md) for the detailed rules.
 
 Documentation, comments, commit messages and PRs are in English. String literals that must match localized OS/UI text are the exception.
 Line endings are LF (`.editorconfig`, `.gitattributes`). Formatting and lint are enforced by `npm run check` — no need to memorize the rules.

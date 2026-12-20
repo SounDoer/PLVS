@@ -2,7 +2,7 @@
 
 > **Purpose**: the technical map of PLVS — stack, directory layout, audio pipeline, frontend/backend communication, theme system.  
 > **Audience**: the project author and AI agents. The **implementation on `main`** is authoritative; when this document and the code disagree, the code wins.  
-> See [product scope](prd.md), [design tokens](design-tokens.md), and the [documentation index](README.md).
+> See [product scope](prd.md), [Design System](design-system.md), and the [documentation index](README.md).
 
 ---
 
@@ -682,7 +682,7 @@ First-paint flow (`src/main.jsx`):
 4. `compileTheme` validates typed recipe inputs/outputs and compiles Core Colors, Palettes and sparse Advanced overrides into a complete Resolved Theme
 5. `themeRuntime` publishes that one result with an increasing revision: CSS is written to the DOM and Canvas subscribes through selectors; `applyLayoutToDocument` handles layout, font size, geometry, and non-Theme product tuning
 
-**Token layers** (see [`design-tokens.md`](design-tokens.md)):
+**Token layers** (see [`design-system.md`](design-system.md)):
 
 | Layer            | Output                                                                                                                      | Defined / published in                                                      |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
@@ -690,7 +690,7 @@ First-paint flow (`src/main.jsx`):
 | Resolved roles   | Complete `solidColor`, `colorEffect`, `colorScale`, and bounded visual `number` roles                                       | `themeRoleRegistry.js` + `themeRecipes.js` → `compileTheme.js`              |
 | CSS / SVG        | `--background`, `--foreground`, `--primary`, and Theme-owned `--ui-*` colour or visual-composition tokens                   | Resolved Theme `css` → `themeRuntime.js`                                    |
 | Canvas           | Colour and bounded visual-composition bundles for Waveform, Vectorscope, Stereo Map, Spectrogram, etc.                      | Resolved Theme `canvas` → `themeCanvasSelectors.js` / `useResolvedTheme.js` |
-| UI layout        | Product-owned `--ui-*`: font size, spacing, radius, line width, and non-Theme tuning                                        | `data.js` → `applyLayoutToDocument`                                         |
+| UI layout        | Product-owned `--ui-*`: font size, spacing, radius, line width, and non-Theme tuning                                        | `interfaceScale.js` + `data.js` → `applyLayoutToDocument`                   |
 
 First-paint placeholder variables are written by `npm run theme:generate` to `src/generated/theme-fallbacks.css` (from the same source as the default dark semantics).
 

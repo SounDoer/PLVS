@@ -26,7 +26,7 @@ export const AddButton = React.forwardRef(function AddButton(
       className={cn(ADD_BUTTON_CLASS, className)}
       {...props}
     >
-      {/* A button-leading icon (paired with text) sizes in `em`, per design-tokens.md; the
+      {/* A button-leading icon (paired with text) sizes in `em`, per design-system.md; the
           management-action token is for icon-only actions. */}
       <Plus className="size-[1em]" />
       {label}
