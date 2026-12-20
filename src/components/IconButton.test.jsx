@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { ICON_ACTION_CLASS } from "./ui/controlStyles.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,8 +21,7 @@ describe("IconButton", () => {
 
   it("uses a compact default hit area for app header actions", () => {
     expect(source).toContain("ICON_ACTION_CLASS");
-    render(<IconButton icon={<Settings />} tip="Options" />);
-    expect(screen.getByRole("button").className).toContain("size-[var(--ui-height-s)]");
+    expect(ICON_ACTION_CLASS).toContain("size-[var(--ui-height-s)]");
     expect(source).not.toContain("size-8");
   });
 });

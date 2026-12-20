@@ -160,7 +160,8 @@ describe("Sharesets preview browser harness", () => {
     expect(screen.getAllByText("L").length).toBeGreaterThan(0);
     expect(screen.getAllByText("LFE").length).toBeGreaterThan(0);
     expect(preview.container.querySelector('[data-spectrum-live="primary"]')).toBeTruthy();
-    expect(screen.getByText("Multichannel Monitoring")).toBeTruthy();
+    // The footer preserves the name across both parts of a middle ellipsis.
+    expect(screen.getByRole("contentinfo").textContent).toContain("Multichannel Monitoring");
   });
 
   it("renders workspace Theme scenes inside the real Header and Footer shell", async () => {
