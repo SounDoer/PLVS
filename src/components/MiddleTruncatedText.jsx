@@ -1,6 +1,11 @@
 import { cn } from "../lib/utils.js";
 import { useHoverTip, useIdentifierFocus } from "./HoverTip.jsx";
 
+function clipped(target) {
+  const segments = target.childElementCount ? Array.from(target.children) : [target];
+  return segments.some((segment) => segment.scrollWidth > segment.clientWidth);
+}
+
 // File names usually differ at the end (cue numbers, versions, extension), so the
 // ellipsis goes in the middle and this many stem characters stay visible with the extension.
 const TAIL_STEM_CHARS = 7;
@@ -30,10 +35,7 @@ export function MiddleTruncatedText({ text, className }) {
     tipClassName: "max-w-[calc(100vw_-_16px)] whitespace-pre-wrap [overflow-wrap:anywhere]",
   });
   const parts = splitTail(text);
-  const clipped = (target) => {
-    const segments = parts ? Array.from(target.children) : [target];
-    return segments.some((segment) => segment.scrollWidth > segment.clientWidth);
-  };
+
   useIdentifierFocus(anchorRef, clipped, showTip, hideTip, text);
   const checkTruncation = (event) => {
     if (clipped(event.currentTarget)) showTip();

@@ -64,6 +64,24 @@ describe("MiddleTruncatedText", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
+  it("keeps its observer through parent layout updates", () => {
+    const observe = vi.fn();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe = observe;
+        disconnect() {}
+      }
+    );
+    try {
+      const { rerender } = render(<MiddleTruncatedText text={LONG} />);
+      rerender(<MiddleTruncatedText text={LONG} className="flex-1" />);
+      expect(observe).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("clears the previous filename's tooltip when the displayed file changes", () => {
     mockOverflow(true);
     const { container, rerender } = render(<MiddleTruncatedText text={LONG} />);

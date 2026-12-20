@@ -254,8 +254,9 @@ export function usePanelInstanceData() {
 /** Shared rendering policy; explicit props remain useful for isolated previews. */
 export function usePanelPresentation(showAxes) {
   const chrome = usePanelChromeData();
+  const panel = usePanelInstanceData();
   return {
-    showAxes: showAxes ?? !chrome?.hideAxesAndLabels,
+    showAxes: showAxes ?? (!chrome?.hideAxesAndLabels && !panel?.axesCollapsed),
     fitContainer: chrome?.docked === true,
   };
 }

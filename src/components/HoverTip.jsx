@@ -123,7 +123,7 @@ export function useHoverTip({
     (event = undefined) => {
       if (event?.type === "focus" && !isNavigating()) return;
       const anchor = anchorRef.current;
-      if (!anchor || timer.current !== null || open) return;
+      if (!anchor || timer.current !== null || blur.current) return;
       blur.current = hideTip;
       window.addEventListener("blur", hideTip);
       const reveal = () => {
@@ -135,7 +135,7 @@ export function useHoverTip({
       if (immediate) reveal();
       else timer.current = window.setTimeout(reveal, DELAY_MS);
     },
-    [updatePosition, immediate, open, hideTip, cancel]
+    [updatePosition, immediate, hideTip, cancel]
   );
 
   useEffect(() => {

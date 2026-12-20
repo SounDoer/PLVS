@@ -460,6 +460,11 @@ exceptions. Update the affected section when its rule changes.
 
 ### Designing a narrow instrument panel
 
+For split plots with a bottom axis, reserve the measured row, gaps and panel insets.
+Vectorscope also reserves its correlation rail and, in Polar mode, the pair label.
+If less than one CSS pixel of plot height remains, use the panel's existing axes-hidden
+presentation locally until it fits again. Preserve the saved Views choice and the plot instance.
+
 Start with the measurement someone needs to read at a glance. Use that task to decide
 what gets smaller or drops out as the panel narrows:
 

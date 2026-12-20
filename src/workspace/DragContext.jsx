@@ -154,7 +154,8 @@ export function DragProvider({ children, onDrop }) {
     }
 
     function onKey(e) {
-      if (e.key === "Escape" && activeRef.current) {
+      if (!e.defaultPrevented && e.key === "Escape" && activeRef.current) {
+        e.preventDefault();
         clearDrag();
       }
     }
@@ -162,12 +163,12 @@ export function DragProvider({ children, onDrop }) {
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
     window.addEventListener("blur", clearDrag);
-    window.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
       window.removeEventListener("blur", clearDrag);
-      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey);
     };
   }, [fullscreenId, onDrop, setFullscreen]);
 

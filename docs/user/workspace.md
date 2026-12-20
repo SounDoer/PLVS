@@ -195,6 +195,9 @@ Clipped footer names also reveal their full text on hover or keyboard focus.
 For panel gestures and file details, move into the preview within 300 ms to keep it open,
 or activate the trigger to pin it immediately. Slider feedback and chart readings are immediate.
 
+When a split panel is too short to fit both the bottom axis and its plot, PLVS temporarily hides
+the axes and labels for that plot. Making the panel taller restores them without changing Views.
+
 **Hide Panel Headers** hides each Workspace panel's title, tabs and action row. **Hide Axes & Labels**
 hides chart scales and channel/mode labels, including L/R, M/ST and Vector correlation tick numbers.
 Readings, Stats metric names, hover information and graph reference geometry remain visible. Both

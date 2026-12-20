@@ -434,7 +434,6 @@ function FullscreenOverlay() {
         LAYER_FLOATING,
         PANEL_SURFACE_CLASS
       )}
-      onKeyDown={(e) => e.key === "Escape" && setFullscreen(null)}
       tabIndex={-1}
     >
       {!(chromeData?.hidePanelHeaders ?? chromeData?.compactPanels) && (
@@ -505,15 +504,23 @@ function SplitContent() {
 
   useEffect(() => {
     function onKeyDown(e) {
-      if (e.target.matches('input, textarea, select, [contenteditable="true"]')) return;
+      if (e.defaultPrevented || e.repeat || e.key !== "Escape") return;
+      if (
+        e.target.closest?.(
+          'input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"]'
+        )
+      )
+        return;
       const { state: s, setFullscreen: full } = shortcutRef.current;
 
-      if (e.key === "Escape" && s.fullscreenId) {
+      if (s.fullscreenId) {
+        e.preventDefault();
         full(null);
       }
     }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    // Consume after child controls and before the window-level workspace shortcut.
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
   }, []);
 
   return (
