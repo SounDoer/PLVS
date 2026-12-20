@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
+import { useSnapshot } from "./useSnapshot.js";
 import { useMeterDisplay } from "./useMeterDisplay.js";
 import { FrameIntake } from "../lib/FrameIntake.js";
 import { readHistoryGap } from "../ipc/historyGap.js";
@@ -52,16 +53,6 @@ it("anchors reverse seeks to the accepted cut and keeps File local", async () =>
   await act(async () => result.current.selectSnapshot(2, { timestampMs: 1999.5 }));
   expect(result.current.requestedTimestampMs).toBe(1999.5);
   expect(result.current.snapshotTargetMs).toBe(1999.5);
-  source.current.mode = "file";
-  act(() => result.current.changeDisplayedSource());
-  expect(result.current.snapshotToken).toBeNull();
-  await act(async () => result.current.selectSnapshot(1, { timestampMs: 123 }));
-  await act(async () => result.current.clearSnapshot());
-  expect(revision).toBe(3);
-  source.current.mode = "live";
-  act(() => result.current.changeDisplayedSource());
-  expect(result.current.snapshotTargetMs).toBe(1999.5);
-  expect(result.current.snapshotToken).toBe(7);
   await act(async () => result.current.clearSnapshot());
   expect(result.current.snapshotToken).toBeNull();
   source.current.mode = "file";
@@ -149,7 +140,20 @@ it.each([1, 2, 3])(
         through: 2,
         rows: [1, 2].map((n) => ({ frame: { timestampMs: n * 100, peakDb: [-n] } })),
       });
-    const { result } = renderHook(() => useMeterDisplay(live, source));
+    const { result } = renderHook(() => {
+      const display = useMeterDisplay(live, source);
+      useSnapshot({
+        selectedOffset: display.selectedOffset,
+        audio: display.audio,
+        sampleSec: 0.1,
+        snapshotToken: display.snapshotToken,
+        acceptedSource: display.acceptedSource,
+        requestedTimestampMs: display.snapshotTargetMs,
+        intake: display.snapshotIntake ?? live.current,
+        isFile: source.current.mode === "file",
+      });
+      return display;
+    });
     await act(async () => {});
     await act(async () => {
       await result.current.selectSnapshot(0, { timestampMs: 100 });
@@ -161,5 +165,18 @@ it.each([1, 2, 3])(
       result.current.snapshotIntake.snapshotPlaybackHistory();
     expect(rows.length).toBe(2);
     expect(rows.rowAt(1).peakDb).toEqual([-2]);
+    source.current.mode = "file";
+    act(() => result.current.changeDisplayedSource());
+    expect(result.current.snapshotToken).toBeNull();
+    await act(async () => result.current.clearSnapshot());
+    push(count + 2);
+    source.current.mode = "live";
+    await act(async () => result.current.changeDisplayedSource());
+    expect(result.current.snapshotToken).toBe(90);
+    expect(result.current.snapshotTargetMs).toBe(100);
+    expect(result.current.acceptedSource).toBeNull();
+    const reopened = result.current.snapshotIntake.snapshotPlaybackHistory();
+    expect(reopened.length).toBe(2);
+    expect(reopened.rowAt(1).peakDb).toEqual([-2]);
   }
 );

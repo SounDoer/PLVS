@@ -81,6 +81,7 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
   const [acceptedSource, setAcceptedSource] = useState(null);
   const [snapshotIntake, setSnapshotIntake] = useState(null);
   const restore = useRef(null);
+  const restored = useRef(null);
   const [audio, setAudioState] = useState({ ...INITIAL_METER_AUDIO });
   const [selectedOffset, setSelectedOffsetState] = useState(-1);
   const [requestedTimestampMs, setRequestedTimestampMs] = useState(null);
@@ -144,6 +145,7 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
         typeof nextOffset === "function" ? nextOffset(selectedOffsetRef.current) : nextOffset;
       const remote = controller.current;
       if (offset < 0) {
+        restored.current = null;
         anchor.current = null;
         restore.current?.abort();
         commitOffset(offset);
@@ -179,6 +181,9 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
   );
 
   const changeDisplayedSource = useCallback(() => {
+    // useSnapshot releases its committed backing views as soon as File
+    // replaces Live. Keep the native cut, never reuse those detached views.
+    restored.current = null;
     anchor.current = null;
     restore.current?.abort();
     commitOffset(-1);
@@ -247,7 +252,6 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
 
   useEffect(() => {
     if (!liveIntakeRef || !sourceSelectionRef || !isTauri()) return;
-    let restored = null;
     let loading = null;
     const instance = createSnapshotController({
       request: liveSnapshot,
@@ -257,11 +261,11 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
           loading = null;
         }
         if (sourceSelectionRef.current.mode !== "live") {
-          if (restored?.token !== state?.position?.token) restored = null;
+          if (restored.current?.token !== state?.position?.token) restored.current = null;
           return;
         }
         if (!state) {
-          restored = null;
+          restored.current = null;
           anchor.current = null;
           if (selectedOffsetRef.current >= 0) commitOffset(-1);
           return;
@@ -277,18 +281,22 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
             targetMs,
             token,
             intake,
-            acceptedSource: restored?.source,
+            acceptedSource: restored.current?.source,
             elapsedMs: endMs,
           });
         };
-        if (restored?.token === token) return show(restored.intake);
+        if (restored.current?.token === token) return show(restored.current.intake);
         if (loading?.token === token && !loading.abort.signal.aborted) {
           loading.show = show;
           return;
         }
         if (intent && live.matchesPublication(state)) {
           // No render or await between checking the sequence and freezing.
-          restored = { token, intake: null, source: freezeSnapshot(live, latestAudioRef.current) };
+          restored.current = {
+            token,
+            intake: null,
+            source: freezeSnapshot(live, latestAudioRef.current),
+          };
           return show(null);
         }
         const abort = new AbortController();
@@ -304,7 +312,7 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
           .then((view) => {
             if (!view || abort.signal.aborted || controller.current !== instance) return;
             if (live.historyGeneration != null && live.historyGeneration !== generation) return;
-            restored = view;
+            restored.current = view;
             loading.show(view.intake);
           })
           .catch((error) => {
@@ -331,6 +339,7 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
       .catch(() => {});
     return () => {
       controller.current = null;
+      restored.current = null;
       restore.current?.abort();
       instance.dispose();
       detach?.();
