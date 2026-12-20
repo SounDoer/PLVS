@@ -9,7 +9,7 @@ export async function prepareLiveReload(seedSettings = null) {
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
     try {
       pending = await liveAttachment();
-      await seedSettings?.(pending?.history?.retentionSec);
+      await seedSettings?.(pending?.history?.retentionSec, pending?.measurementSettings);
       return;
     } catch (error) {
       pending = { error: String(error) };

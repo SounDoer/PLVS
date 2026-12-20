@@ -120,6 +120,26 @@ impl WorkspacePersistenceSession {
     Ok(Value::Object(domain_value))
   }
 
+  // Read the leased Workspace directly. Reload must not depend on a
+  // second hydration of the shared Library or global preferences.
+  pub(crate) fn live_measurement_settings(&self) -> Result<Map<String, Value>, String> {
+    let state = self
+      .state
+      .lock()
+      .map_err(|_| "Workspace persistence session is unavailable.".to_string())?;
+    let settings = state.get(WorkspaceDomain::Settings.key());
+    Ok(
+      [
+        "channelLabelOverrides",
+        "dialogueVadEngine",
+        "liveDialogueDetection",
+      ]
+      .into_iter()
+      .filter_map(|key| Some((key.to_owned(), settings?.get(key)?.clone())))
+      .collect(),
+    )
+  }
+
   pub(crate) fn workspace_snapshot(&self) -> Result<Map<String, Value>, String> {
     self
       .state
@@ -199,5 +219,35 @@ impl WorkspacePersistenceSession {
     self.store.save(&Value::Object(next.clone()))?;
     *state = next;
     Ok(())
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use serde_json::json;
+
+  #[test]
+  fn live_reload_reads_current_workspace_rules_including_removals() {
+    let root = tempfile::tempdir().unwrap();
+    let session = WorkspacePersistenceSession::open(root.path(), "default").unwrap();
+    let rules = json!({
+      "channelLabelOverrides": { "2": ["R", "L"] },
+      "dialogueVadEngine": "silero",
+      "liveDialogueDetection": false
+    });
+    let mut settings = rules.clone();
+    settings["referenceLufs"] = json!(-18);
+    session
+      .save_instance_domain(WorkspaceDomain::Settings, &settings)
+      .unwrap();
+    assert_eq!(
+      Value::Object(session.live_measurement_settings().unwrap()),
+      rules
+    );
+    session
+      .save_instance_domain(WorkspaceDomain::Settings, &json!({}))
+      .unwrap();
+    assert!(session.live_measurement_settings().unwrap().is_empty());
   }
 }

@@ -1005,7 +1005,12 @@ pub fn live_attachment(
       .is_some();
   // The startup script still contains the launch-time preferences. A stopped
   // Workbench may have selected a different source since the previous Start.
-  let selected = if boundary.stream_id.is_none() && runtime.is_installed() {
+  let measurement_settings = if runtime.is_installed() {
+    Some(runtime.with_session_raw(|session| session.live_measurement_settings())?)
+  } else {
+    None
+  };
+  let selected = if boundary.stream_id.is_none() && measurement_settings.is_some() {
     runtime.workspace_value(crate::persistence::WorkspaceValue::CaptureDeviceId)?
   } else {
     None
@@ -1020,6 +1025,7 @@ pub fn live_attachment(
     "channelRoles": roles,
     "continuationKey": key,
     "selectedDeviceId": selected,
+    "measurementSettings": measurement_settings,
     "continuable": continuable
   }))
 }

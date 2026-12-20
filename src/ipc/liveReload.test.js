@@ -24,10 +24,11 @@ it("waits out a source transition and adopts the running device just once", asyn
 });
 
 it.each([0, 1800])("adopts the active retention before mounting (%s)", async (retentionSec) => {
-  vi.mocked(liveAttachment).mockResolvedValue({ history: { retentionSec } });
+  const measurementSettings = { channelLabelOverrides: { 2: ["R", "L"] } };
+  vi.mocked(liveAttachment).mockResolvedValue({ history: { retentionSec }, measurementSettings });
   const seed = vi.fn();
   await prepareLiveReload(seed);
-  expect(seed).toHaveBeenCalledExactlyOnceWith(retentionSec);
+  expect(seed).toHaveBeenCalledExactlyOnceWith(retentionSec, measurementSettings);
 });
 
 it("preserves a newer stopped source selection", async () => {

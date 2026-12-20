@@ -537,7 +537,9 @@ one outstanding wakeup, rearmed by its next acknowledged range read.
 
 A reloaded document adopts the active native retention policy and reads the
 Workbench’s current role overrides and dialogue settings before mounting settings
-synchronization. Neither an unknown channel count nor a File layout replaces the
+synchronization. Native inspection returns these rules directly from the leased
+Workspace so a shared Library read failure cannot restore obsolete launch settings.
+Neither an unknown channel count nor a File layout replaces the
 last known Live roles, including a Stop before the first delivered frame. A stopped reader repopulates its Live indexes from
 retained pages independently of any frozen selection. Clear or the first resumed
 frame invalidates an outstanding page.

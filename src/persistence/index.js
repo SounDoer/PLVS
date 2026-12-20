@@ -17,8 +17,8 @@ const transactionalBackend = usesTransactionalPersistence ? createMultiInstanceB
 const backend =
   transactionalBackend ?? (isTauri() ? createPluginStoreBackend() : createLocalStorageBackend());
 
-export function seedLiveSettings(seconds) {
-  return transactionalBackend?.seedLiveSettings(seconds);
+export function seedLiveSettings(seconds, rules) {
+  return transactionalBackend?.seedLiveSettings(seconds, rules);
 }
 
 export const WORKSPACE_DOMAIN_VERSION = 1;

@@ -59,15 +59,18 @@ describe("multiInstanceBackend", () => {
         dialogueVadEngine: "silero",
         liveDialogueDetection: false,
       };
-      invoke.mockResolvedValueOnce({ settings: { ...current, ...rules } });
-      await backend.seedLiveSettings(seconds);
+      invoke.mockRejectedValueOnce(new Error("Library unavailable"));
+      await backend.seedLiveSettings(seconds, rules);
       expect(backend.get("plvs:settings")).toEqual({
         ...current,
         ...rules,
         historyRetentionSec: seconds,
       });
       await backend.flush();
-      expect(invoke).toHaveBeenCalledExactlyOnceWith("persistence_hydrate");
+      expect(invoke).not.toHaveBeenCalled();
+      await backend.seedLiveSettings(seconds, {});
+      expect(backend.get("plvs:settings")).toEqual({ ...current, historyRetentionSec: seconds });
+      invoke.mockReset();
     }
   );
   it("persists saved Mixes in the Library and refreshes them from a peer", async () => {
