@@ -338,3 +338,187 @@ fn production_reader_replay() {
   // A delayed completion can still own a valid old cut after Clear.
   assert_eq!(cut.sequence, 160);
 }
+
+// Run one case per process to measure CPU and resident memory independently.
+// A synthetic 48 kHz signal drives real DSP, delivery and a rolling disk archive.
+#[test]
+#[ignore = "manual multi-reader cost and retention comparison"]
+fn reader_cost() {
+  use crate::ipc::types::{AnalysisRequests, VectorscopeAnalysisRequest};
+  use std::time::Duration;
+  let mode = std::env::var("PLVS_READER_CASE").unwrap_or_else(|_| "single".into());
+  assert!(matches!(
+    mode.as_str(),
+    "single" | "same" | "different" | "stalled"
+  ));
+  let request = |x: u16| {
+    let y = 1 - x;
+    AnalysisRequests {
+      vectorscope: vec![VectorscopeAnalysisRequest {
+        x,
+        y,
+        key: format!("vectorscope:pair:{x}:{y}"),
+      }],
+      ..Default::default()
+    }
+  };
+  let session = LiveSession::default();
+  session
+    .requests
+    .lock()
+    .unwrap()
+    .desktop(request(0))
+    .unwrap();
+  let (first, wire) = output(&session, session.begin_delivery(10).unwrap());
+  let (mut delivery, worker) = Delivery::desktop(
+    session.requests.clone(),
+    first.clone(),
+    Arc::default(),
+    true,
+  )
+  .unwrap();
+  let mut probes = vec![Probe {
+    output: first,
+    wire,
+    worker,
+  }];
+  if mode != "single" {
+    let (second, wire) = output(&session, StreamProgress::new(11));
+    let reader = delivery
+      .attach(
+        second.progress.clone(),
+        Some(request(u16::from(mode == "different"))),
+      )
+      .unwrap();
+    let sink = second.clone();
+    let worker = std::thread::spawn(move || reader.serve(&sink, &Default::default(), true));
+    probes.push(Probe {
+      output: second,
+      wire,
+      worker,
+    });
+  }
+  let plan = session.requests.lock().unwrap().plan.clone();
+  let mut writer = fixture();
+  writer.grid = crate::dsp::spectrum_band_centers(48000.);
+  let views = writer.views.clone();
+  let availability = writer.availability.clone();
+  let app = writer.app.clone();
+  let (input, worker) = history_handoff::start(256, 16 * 1024 * 1024, writer);
+  let mut capture = Capture {
+    stop: Default::default(),
+    generation: views.lock().unwrap().generation,
+    input,
+    availability,
+    app,
+    recording: Arc::new(true.into()),
+  };
+  let mut pipeline = MeterPipeline::new(48000, 2);
+  let pcm: Vec<f32> = (0..1920)
+    .flat_map(|i| [(i as f32 * 0.13).sin() * 0.2, (i as f32 * 0.07).cos() * 0.1])
+    .collect();
+  let mut wire_bytes = [0usize; 2];
+  let mut frames = [0u64; 2];
+  let mut sizes = Vec::new();
+  let mut token = None;
+  let start = Instant::now();
+  for seq in 1..=6000 {
+    pipeline.expire_frame_throttle();
+    let mut frame = pipeline
+      .push_pcm_arrived_at(
+        &pcm,
+        &plan.union,
+        None,
+        false,
+        Default::default(),
+        start + Duration::from_millis(seq * 40),
+      )
+      .unwrap();
+    // Live frame emission uses wall time. Replay at fixed PCM boundaries.
+    frame.timestamp_ms = seq * 40;
+    frame.visual_hist_tick.as_mut().unwrap().timestamp_ms = seq * 40;
+    let progress = capture.offer(&frame, 0);
+    assert!(!progress.skipped);
+    assert_eq!(
+      delivery.publish(frame, progress, Boundary::default(), &plan),
+      Some(true)
+    );
+    for (i, probe) in probes.iter().enumerate() {
+      if i == 1 && mode == "stalled" && seq > 120 {
+        continue;
+      }
+      let bytes = probe.wire.recv_timeout(Duration::from_secs(3)).unwrap();
+      wire_bytes[i] += bytes.len();
+      frames[i] += 1;
+      let p = &probe.output.progress;
+      if i == 0 || mode != "stalled" {
+        p.acknowledge(p.id, seq);
+      }
+    }
+    if seq % 1500 == 0 {
+      capture
+        .input
+        .flush()
+        .recv_timeout(Duration::from_secs(3))
+        .unwrap();
+      let mut state = views.lock().unwrap();
+      let live = state.live.as_ref().unwrap();
+      assert_eq!(live.sequence, seq);
+      sizes.push(live.file.metadata().unwrap().len());
+      let stamp = state.snapshot().stamp;
+      let selected = state.select(stamp, Some(1000.)).unwrap().position.unwrap();
+      assert_eq!(*token.get_or_insert(selected.token), selected.token);
+      let cut = state.selected(selected.token).unwrap();
+      assert_eq!(cut.sequence, 1500);
+      let mut after = 0;
+      loop {
+        let (page, more) = cut.timeline.page(&cut.file, 0, 60000, after).unwrap();
+        for (sequence, _) in page {
+          after += 1;
+          assert_eq!(sequence, after);
+        }
+        if !more {
+          break;
+        }
+      }
+      assert_eq!(after, 1500);
+      if seq == 6000 {
+        let mut seeks = Vec::new();
+        for i in 0..100 {
+          let target = 40 + (i * 3571) % 59000;
+          let now = Instant::now();
+          let (page, _) = cut
+            .timeline
+            .page(&cut.file, target, target + 960, 0)
+            .unwrap();
+          assert!(!page.is_empty());
+          seeks.push(now.elapsed().as_micros());
+        }
+        seeks.sort_unstable();
+        println!(
+          "timeline_page_us p50={} p95={} max={}",
+          seeks[49], seeks[94], seeks[99]
+        );
+      }
+    }
+  }
+  drop(capture);
+  worker.join().unwrap();
+  drop(delivery);
+  for (i, probe) in probes.into_iter().enumerate() {
+    probe.worker.join().unwrap().unwrap();
+    assert!(probe.wire.try_recv().is_err());
+    assert_eq!(
+      frames[i],
+      if i == 1 && mode == "stalled" {
+        120
+      } else {
+        6000
+      }
+    );
+  }
+  println!(
+    "mode={mode} keys={} frames={frames:?} wire={wire_bytes:?} file={sizes:?}",
+    plan.union.vectorscope.len()
+  );
+}

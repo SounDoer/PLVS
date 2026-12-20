@@ -513,6 +513,12 @@ impl MeterPipeline {
     Some(selection)
   }
 
+  #[cfg(test)]
+  pub(crate) fn expire_frame_throttle(&mut self) {
+    self.last_visual_emit = instant_ago(Duration::from_millis(VISUAL_EMIT_MS as u64 + 1));
+    self.last_frame_emit = instant_ago(Duration::from_millis(FRAME_EMIT_MS as u64 + 1));
+  }
+
   pub fn push_pcm_f32_with_requests(
     &mut self,
     interleaved: &[f32],
