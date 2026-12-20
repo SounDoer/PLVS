@@ -42,6 +42,7 @@ import {
   previewAudioDevice,
   startAudioCapture,
   stopAudioCapture,
+  setChannelRoles,
 } from "../ipc/commands.js";
 
 /**
@@ -137,6 +138,40 @@ describe("useAudioEngine", () => {
     });
     vi.mocked(startAudioCapture).mockReset().mockResolvedValue(undefined);
     vi.mocked(stopAudioCapture).mockResolvedValue(undefined);
+  });
+
+  it.each([42, null])("reclaims native roles across reload with stream %s", async (streamId) => {
+    const roles = ["R", "L"];
+    const channelRolesRef = { current: null };
+    const rejoinRef = {
+      current: {
+        boundary: { streamId },
+        continuable: streamId == null,
+        channelRoles: roles,
+        continuationKey: ["default", "2:48000"],
+      },
+    };
+    renderHook(() =>
+      useHarness({
+        captureDeviceId: "default",
+        captureFormatSignature: "2:48000",
+        channelRolesRef,
+        intake: new FrameIntake({ live: true }),
+        transport: { running: true, lifecycle: "running", rejoinRef, halt: vi.fn() },
+        halt: vi.fn(),
+        setAudio: vi.fn(),
+        raiseNotice: vi.fn(),
+        setSelectedOffset: vi.fn(),
+        resetTimer: vi.fn(),
+        setShowClock: vi.fn(),
+      })
+    );
+    await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());
+    expect(startAudioCapture).toHaveBeenCalledWith(
+      expect.objectContaining(streamId == null ? { continueSession: true } : { rejoinId: 42 })
+    );
+    expect(setChannelRoles).not.toHaveBeenCalled();
+    expect(channelRolesRef.current).toEqual(roles);
   });
 
   it("retains transients across batched frames and Snapshot without publishing frozen audio", async () => {

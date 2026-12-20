@@ -300,6 +300,7 @@ pub fn audio_start(
   mix_inputs: Option<Vec<crate::audio::capture::MixInput>>,
   mix_routing: Option<crate::audio::capture::MixRouting>,
   continue_session: Option<bool>,
+  continuation_key: Option<(String, String)>,
   on_frame: tauri::ipc::Channel<tauri::ipc::InvokeResponseBody>,
   state: State<'_, AppState>,
 ) -> Result<(), String> {
@@ -560,6 +561,11 @@ pub fn audio_start(
       .source
       .lock()
       .map_err(|_| "state lock poisoned".to_string())?;
+    *state
+      .live
+      .identity
+      .lock()
+      .map_err(|_| "source identity unavailable")? = continuation_key;
     *source = EngineSource::Live {
       id: stream_id,
       session,
@@ -870,10 +876,10 @@ pub fn audio_stop(
   app: AppHandle,
   stream_id: u32,
   state: State<'_, AppState>,
-) -> Result<(), String> {
-  if !state.stop_live(stream_id)? {
-    return Ok(());
-  }
+) -> Result<Option<crate::engine::live_session::Boundary>, String> {
+  let Some(final_boundary) = state.stop_live(stream_id)? else {
+    return Ok(None);
+  };
   let _ = app.emit(
     "engine-state-changed",
     EngineStateChanged {
@@ -884,7 +890,7 @@ pub fn audio_stop(
       reason: None,
     },
   );
-  Ok(())
+  Ok(Some(final_boundary))
 }
 
 #[tauri::command]
@@ -959,6 +965,43 @@ pub struct LiveMeterRules {
   channel_roles: Option<Vec<String>>,
   dialogue_gating: bool,
   dialogue_vad_engine: String,
+}
+
+#[tauri::command]
+pub fn live_attachment(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+  let _transition = state.begin_transition()?;
+  let boundary = state
+    .live
+    .control
+    .lock()
+    .map_err(|_| "Live state unavailable")?
+    .inspect();
+  let roles = state
+    .channel_selection
+    .lock()
+    .map_err(|_| "channel selection unavailable")?
+    .as_ref()
+    .map(|v| v.roles.clone());
+  let key = state
+    .live
+    .identity
+    .lock()
+    .map_err(|_| "source identity unavailable")?
+    .clone();
+  let stopped = matches!(
+    *state.source.lock().map_err(|_| "source unavailable")?,
+    EngineSource::Stopped
+  );
+  let continuable = stopped
+    && state
+      .live
+      .carry
+      .lock()
+      .map_err(|_| "Live carry unavailable")?
+      .is_some();
+  Ok(
+    serde_json::json!({"boundary":boundary,"channelRoles":roles,"continuationKey":key,"continuable":continuable}),
+  )
 }
 
 #[tauri::command]

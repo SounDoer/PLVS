@@ -66,7 +66,7 @@ const CAPTURE_INVALIDATION_RETRY_STEP_MS = 300;
  *   channelRolesRef: { current: any },
  *   dialogueGatingRef: { current: any },
  *   dialogueVadEngineRef: { current: any },
- *   transport: {rejoinRef?: {current: number | null}} & Pick<
+ *   transport: {rejoinRef?: {current: any}} & Pick<
  *     ReturnType<typeof import("./useCaptureTransport.js").useCaptureTransport>,
  *     "running" | "lifecycle" | "halt" | "markStarted" | "markStopped" | "markStopFailed" | "markSourceWaiting" | "beginAudioDropStream"
  *   >,
@@ -224,9 +224,19 @@ export function useAudioEngine({
     }
     const rebindingApplication = application?.waiting === true;
     if (rebindingApplication) recoveryPendingRef.current = true;
-    const rejoinId = transport.rejoinRef?.current;
+    const attachment = transport.rejoinRef?.current;
+    const rejoinId = attachment?.boundary?.streamId;
+    const [previousDeviceId, previousFormat] = attachment?.continuationKey ?? [];
     let restoreClock = rejoinId != null;
-    const continuation = continuationRef?.current ?? null;
+    const continuation =
+      continuationRef?.current ??
+      (attachment?.continuable
+        ? {
+            deviceId: previousDeviceId,
+            format: previousFormat,
+            continuable: true,
+          }
+        : null);
     if (continuationRef) continuationRef.current = null;
     const retrying = recoveryPendingRef.current;
     const continueSession =
@@ -513,9 +523,17 @@ export function useAudioEngine({
             }
           };
 
-          await setChannelRoles(channelRolesRef?.current ?? null);
-          await setDialogueGating(dialogueGatingRef?.current ?? false);
-          await setDialogueVadEngine(dialogueVadEngineRef?.current ?? DEFAULT_DIALOGUE_VAD_ENGINE);
+          if (rejoinId != null || (attachment && continueSession)) {
+            // Boot has no channel count yet. A null override here would erase
+            // the native measurement before the first topology frame.
+            if (channelRolesRef) channelRolesRef.current = attachment.channelRoles ?? null;
+          } else {
+            await setChannelRoles(channelRolesRef?.current ?? null);
+            await setDialogueGating(dialogueGatingRef?.current ?? false);
+            await setDialogueVadEngine(
+              dialogueVadEngineRef?.current ?? DEFAULT_DIALOGUE_VAD_ENGINE
+            );
+          }
 
           if (!mounted || disconnected) return;
           // Subscribed before start: a capture can fail right after `audio_start` returns, or
@@ -604,11 +622,16 @@ export function useAudioEngine({
           if (!retrying) measurementOwner?.beginSession();
           try {
             opening = true;
-            const reportDrop = beginAudioDropStream?.(continueSession, retrying);
+            const reportDrop = beginAudioDropStream?.(
+              continueSession || rejoinId != null,
+              retrying
+            );
             if (transport.rejoinRef) transport.rejoinRef.current = null;
             nativeStart = startAudioCapture({
               ...(rejoinId != null && { rejoinId }),
               deviceId: engineDeviceId,
+              continuationKey: [captureDeviceId, captureFormatSignature],
+              onLossTotal: reportDrop?.total,
               ...(exactDevice?.endpointKey && { endpointKey: exactDevice.endpointKey }),
               ...(retrying && { recoveryAttempt: recoveryAttemptsRef.current }),
               shouldOpen: () => mounted && !disconnected && !recoveryScheduled,
@@ -720,7 +743,8 @@ export function useAudioEngine({
         // A stop or replacement must wait for this exact native start, even before it is visible.
         const stopped = nativeStart.then(
           async () => {
-            await stopAudioCapture(streamId);
+            const stoppedAt = await stopAudioCapture(streamId);
+            meter?.reconcileLoss?.(stoppedAt);
             await intake.finishHistory?.();
           },
           () => {}

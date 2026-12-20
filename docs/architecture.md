@@ -524,6 +524,12 @@ resolves against the edge of the accepted native cut. Rebuilt labels use matchin
 local timestamps or the archived meter pair and roles. Each history follower has
 one outstanding wakeup, rearmed by its next acknowledged range read.
 
+A reloaded view adopts the native channel selection before its first topology frame.
+Stopped continuation requires the original device and format. Loss notifications coalesce
+when their credit is exhausted. Each measurement boundary carries the cumulative dropped
+chunk count, including the final Stop reply, so a stalled or reloaded reader can recover
+the warning without counting a notification twice. Clear retires that count.
+
 A compatible restart reuses the Live carry and measurement ID. Clear changes the measurement
 ID. Peak resets advance the reset version while preserving that ID. The meter worker commits
 the boundary even without new PCM. The command response and subsequent frames report how many

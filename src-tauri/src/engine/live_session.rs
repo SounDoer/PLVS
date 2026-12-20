@@ -16,6 +16,7 @@ pub(crate) struct LiveSession {
   tickets: Mutex<StreamTickets>,
   progress: Mutex<Option<Arc<StreamProgress>>>,
   pub requests: Arc<Mutex<demand::Registry>>,
+  pub identity: Mutex<Option<(String, String)>>,
   pub carry: Arc<Mutex<Option<LiveSessionCarry>>>,
 }
 

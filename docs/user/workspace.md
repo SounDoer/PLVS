@@ -169,6 +169,8 @@ latest measurements again. The Live Snapshot clock shows the same elapsed time f
 point whether you select it on a chart or through Agent Control. Offsets count back from the end of the frozen history.
 An offset of zero selects the latest retained moment. When the Workbench display reloads
 during Live capture, it reconnects to the running measurement and restores the selected moment.
+A Dock layout change also keeps that selection. Any warning about lost audio remains with
+the measurement until you clear it or begin a new measurement.
 File analysis uses its recorded media checkpoints, including the final partial visual block.
 
 The default **Live / Snapshot** shortcut (`CmdOrCtrl+2`) freezes the latest retained Live

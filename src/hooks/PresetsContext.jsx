@@ -22,7 +22,7 @@ const PresetsContext = createContext(
  */
 export function PresetsProvider({ children }) {
   const { sourceMode } = useMeterRuntime();
-  const { clearNotice, raiseNotice, setSelectedOffset } = useMeterDisplayState();
+  const { clearNotice, raiseNotice } = useMeterDisplayState();
   const { activeBlockingEditors, assertSceneOperationAllowed } = useSceneGuard();
   const loudnessProfile = useLoudnessProfile();
   const {
@@ -137,9 +137,8 @@ export function PresetsProvider({ children }) {
   const commitDockLayout = useCallback(
     (layout) => {
       dockLayout.setPanels(layout);
-      setSelectedOffset(-1);
     },
-    [dockLayout, setSelectedOffset]
+    [dockLayout]
   );
 
   const onPresetApplyError = useCallback(

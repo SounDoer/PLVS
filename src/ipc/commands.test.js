@@ -156,6 +156,22 @@ describe("audio engine command seam", () => {
     expect(invoke).toHaveBeenLastCalledWith("reset_true_peak_max", { streamId: 42, requestId: 4 });
   });
 
+  it("reconciles the final cumulative loss count only once across Clear and delayed reports", async () => {
+    const onLossTotal = vi.fn();
+    const meter = await startAudioCapture({ deviceId: "default", onFrame: vi.fn(), onLossTotal });
+    for (const [measurementId, droppedChunks] of [
+      [3, 4],
+      [3, 4],
+      [3, 6],
+      [4, 0],
+      [3, 8],
+      [4, 1],
+    ]) {
+      meter.reconcileLoss({ measurementId, droppedChunks });
+    }
+    expect(onLossTotal.mock.calls).toEqual([[4], [6], [1]]);
+  });
+
   it("never opens a stale or invalid reservation", async () => {
     const options = { deviceId: "default", onFrame: vi.fn() };
     await expect(startAudioCapture({ ...options, shouldOpen: () => false })).rejects.toThrow(

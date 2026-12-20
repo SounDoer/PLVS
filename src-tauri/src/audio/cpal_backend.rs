@@ -1288,6 +1288,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       let oversized = losses.oversized.load(Ordering::Relaxed);
       let rejected = losses.rejected.load(Ordering::Relaxed);
       log::warn!("Capture dropped {dropped} audio chunks before analysis rate={sample_rate} channels={channels} queue_peak_sampled={depth}/{} oldest_us={age} dsp_samples={samples} dsp_us_p95={p95} p99={p99} max={max} pool_empty_total={empty} oversized_total={oversized} enqueue_rejected_total={rejected}", delivery.buffers.capacity());
+      boundary.set(control().report_loss(dropped));
       readers.losses(dropped, boundary.get());
     }
     cutoff

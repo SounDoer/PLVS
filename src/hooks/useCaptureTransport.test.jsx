@@ -17,6 +17,30 @@ function setup() {
 }
 
 describe("useCaptureTransport lifecycle", () => {
+  it("preserves a Snapshot at Stop and reconciles cumulative losses once", async () => {
+    const { result, display } = setup();
+    let starting, stopping;
+    act(() => {
+      starting = result.current.startLiveForControl();
+      result.current.markStarted();
+    });
+    await starting;
+    const report = result.current.beginAudioDropStream();
+    act(() => {
+      report.total(3);
+      report.total(8);
+      report.total(8);
+    });
+    expect(result.current.audioDrop.chunks).toBe(8);
+    act(() => {
+      stopping = result.current.stopLiveForControl();
+      result.current.markStopped();
+    });
+    await stopping;
+    expect(display.setSelectedOffset).not.toHaveBeenCalled();
+    expect(result.current.audioDrop.chunks).toBe(8);
+  });
+
   it("stops a running Live for system sleep like an ordinary Stop and says why", async () => {
     const { result, display } = setup();
     let starting;

@@ -149,9 +149,24 @@ impl AppState {
     Ok(Transition(&self.transition))
   }
 
-  pub(crate) fn stop_live(&self, stream_id: u32) -> Result<bool, String> {
+  pub(crate) fn stop_live(
+    &self,
+    stream_id: u32,
+  ) -> Result<Option<crate::engine::live_session::Boundary>, String> {
     let _transition = self.begin_transition()?;
-    self.retire_source(|source| matches!(source, EngineSource::Live { id, .. } if stream_id == *id))
+    if !self
+      .retire_source(|source| matches!(source, EngineSource::Live { id, .. } if stream_id == *id))?
+    {
+      return Ok(None);
+    }
+    Ok(Some(
+      self
+        .live
+        .control
+        .lock()
+        .map_err(|_| "Live state unavailable")?
+        .inspect(),
+    ))
   }
 
   // Drop the old handle outside the mutex. Dropping can join the meter worker.
@@ -281,10 +296,10 @@ mod source_tests {
     assert!(state.stop_live(2).is_err());
     assert!(state.begin_transition().is_err());
     drop(opening);
-    assert!(!state.stop_live(1).unwrap());
+    assert!(state.stop_live(1).unwrap().is_none());
     assert!(!rx.is_closed());
-    assert!(state.stop_live(2).unwrap());
+    assert!(state.stop_live(2).unwrap().is_some());
     assert!(rx.is_closed());
-    assert!(!state.stop_live(2).unwrap());
+    assert!(state.stop_live(2).unwrap().is_none());
   }
 }

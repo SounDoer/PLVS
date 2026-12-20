@@ -306,6 +306,7 @@ pub fn run() {
       ipc::commands::migrate_capture_device_id,
       ipc::commands::rejoin_audio_stream,
       ipc::commands::reserve_audio_stream,
+      ipc::commands::live_attachment,
       ipc::commands::inspect_live_boundary,
       ipc::commands::audio_start,
       ipc::commands::set_analysis_requests,

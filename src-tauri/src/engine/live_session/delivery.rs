@@ -165,6 +165,7 @@ struct Subscription {
   progress: Arc<StreamProgress>,
   frames: u64,
   losses: u64,
+  pending_loss: Option<(u64, u64)>,
   charged: VecDeque<(u64, usize)>,
   bytes: usize,
   skipped: u64,
@@ -177,12 +178,43 @@ impl Subscription {
   fn ordered(&mut self, mut current: Boundary) -> Boundary {
     if let Some(last) = self.boundary {
       if last.reset_version == current.reset_version {
-        return last;
+        current.after_messages = last.after_messages;
+        return current;
       }
     }
     current.after_messages = self.frames + self.losses;
     self.boundary = Some(current);
     current
+  }
+
+  fn report(&mut self, chunks: u64, boundary: Boundary) {
+    // At most one coalesced count. Clear retires the old measurement, while
+    // peak-only resets leave its loss warning intact.
+    let previous = self
+      .pending_loss
+      .filter(|(id, _)| *id == boundary.measurement_id)
+      .map_or(0, |(_, count)| count);
+    let chunks = previous.saturating_add(chunks);
+    self.pending_loss = None;
+    if chunks == 0 {
+      return;
+    }
+    self.pending_loss = Some((boundary.measurement_id, chunks));
+    let boundary = self.ordered(boundary);
+    let seq = self.losses + 1;
+    if self.losses - self.progress.losses_acked.load(Ordering::Acquire) < LOSS_LIMIT
+      && self
+        .outgoing
+        .try_send(Message::Loss {
+          seq,
+          chunks,
+          boundary,
+        })
+        .is_ok()
+    {
+      self.losses = seq;
+      self.pending_loss = None;
+    }
   }
 
   fn frame(
@@ -193,6 +225,9 @@ impl Subscription {
     bytes: usize,
     plan: &Plan,
   ) -> bool {
+    if self.pending_loss.is_some() {
+      self.report(0, boundary);
+    }
     let boundary = self.ordered(boundary);
     let ack = self.progress.acknowledged.load(Ordering::Acquire);
     while self.charged.front().is_some_and(|(seq, _)| *seq <= ack) {
@@ -284,6 +319,7 @@ impl Delivery {
       progress: progress.clone(),
       frames: 0,
       losses: 0,
+      pending_loss: None,
       charged: VecDeque::with_capacity(MAX_FRAMES_INFLIGHT as usize),
       bytes: 0,
       skipped: 0,
@@ -298,20 +334,7 @@ impl Delivery {
 
   pub fn losses(&mut self, chunks: u64, boundary: Boundary) {
     for reader in &mut self.readers {
-      let boundary = reader.ordered(boundary);
-      let seq = reader.losses + 1;
-      if reader.losses - reader.progress.losses_acked.load(Ordering::Acquire) < LOSS_LIMIT
-        && reader
-          .outgoing
-          .try_send(Message::Loss {
-            seq,
-            chunks,
-            boundary,
-          })
-          .is_ok()
-      {
-        reader.losses = seq;
-      }
+      reader.report(chunks, boundary);
     }
   }
 
@@ -410,8 +433,10 @@ mod tests {
     session.acknowledge_loss(1, 2);
     delivery.losses(3, boundary);
     assert_eq!(delivery.desktop_messages(), 3 + LOSS_LIMIT);
+    assert_eq!(delivery.readers[0].pending_loss, Some((0, 6)));
     session.acknowledge_loss(1, 1);
     delivery.losses(3, boundary);
+    assert_eq!(delivery.readers[0].pending_loss, None);
     assert_eq!(delivery.desktop_messages(), 4 + LOSS_LIMIT);
     assert_eq!(session.acknowledged(), 1);
   }

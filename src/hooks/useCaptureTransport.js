@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, useEffect, useEffectEvent } from "react";
-import { inspectLiveBoundary } from "../ipc/commands.js";
+import { liveAttachment } from "../ipc/commands.js";
 import { isTauri } from "../ipc/env.js";
 
 /**
@@ -67,13 +67,17 @@ export function useCaptureTransport({ display, getLiveIntake }) {
   };
 
   const rejoinRef = useRef(null);
-  const resumeReload = useEffectEvent((boundary) => {
-    if (!boundary?.streamId || lifecycleRef.current !== "stopped" || deviceTransitionRef.current)
+  const resumeReload = useEffectEvent((attachment) => {
+    if (!attachment?.boundary || lifecycleRef.current !== "stopped" || deviceTransitionRef.current)
       return;
-    rejoinRef.current = boundary.streamId;
-    void startLiveForControl().catch(() => {
-      rejoinRef.current = null;
-    });
+    const { boundary, continuable } = attachment;
+    if (!boundary.streamId && !continuable) return;
+    rejoinRef.current = attachment;
+    if (boundary.droppedChunks) recordAudioDrop(boundary.droppedChunks);
+    if (boundary.streamId)
+      void startLiveForControl().catch(() => {
+        rejoinRef.current = null;
+      });
   });
   useEffect(() => {
     // Only a reloaded document may reclaim the already-open stream. Cold
@@ -83,7 +87,7 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     );
     if (!isTauri() || navigation?.type !== "reload") return;
     let active = true;
-    void inspectLiveBoundary()
+    void liveAttachment()
       .then((boundary) => {
         if (active) resumeReload(boundary);
       })
@@ -106,14 +110,12 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     if (lifecycleRef.current === "error") {
       // The failure already halted capture and `running` is false, so the engine has nothing to
       // shut down and will never acknowledge a stop. Waiting for one hangs forever.
-      display.setSelectedOffset(-1);
       display.clock.stopTimer();
       markStopped();
       return Promise.resolve();
     }
     publishLifecycle("stopping");
     setRunning(false);
-    display.setSelectedOffset(-1);
     display.clock.stopTimer();
     return new Promise((resolve, reject) => {
       pendingStopRef.current = { resolve, reject };
@@ -152,6 +154,7 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     setAudioDrop(null);
   };
   const clearAudioDrop = () => {
+    if (!running) rejoinRef.current = null;
     if (dropStreamRef.current) dropStreamRef.current.pending = 0;
     if (lifecycleRef.current === "stopped" || lifecycleRef.current === "error") {
       dropStreamRef.current = null;
@@ -181,6 +184,25 @@ export function useCaptureTransport({ display, getLiveIntake }) {
         setAudioDrop(null);
       }
       recordAudioDrop(chunks);
+    };
+    // Native totals include observations sent to a previous document and
+    // reports coalesced while the reader had no remaining loss credit.
+    report.total = (chunks) => {
+      if (dropStreamRef.current !== stream || !(chunks > 0)) return;
+      if (stream.recovering) {
+        stream.pending = Math.max(stream.pending, chunks);
+        stream.since ||= Date.now();
+        return;
+      }
+      const version = ++audioDropVersionRef.current;
+      const since = Date.now();
+      const preserve = stream.preserveCount;
+      stream.preserveCount = true;
+      setAudioDrop((previous) => ({
+        chunks: Math.max(chunks, preserve ? (previous?.chunks ?? 0) : 0),
+        since: preserve ? (previous?.since ?? since) : since,
+        version,
+      }));
     };
     report.restart = () => {
       if (dropStreamRef.current === stream) resetDropCount();
@@ -302,7 +324,6 @@ export function useCaptureTransport({ display, getLiveIntake }) {
       display.clearNotice();
       publishLifecycle("stopping");
       setRunning(false);
-      display.setSelectedOffset(-1);
       display.clock.stopTimer();
       return;
     }

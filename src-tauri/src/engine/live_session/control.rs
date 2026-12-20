@@ -8,6 +8,7 @@ use serde::Serialize;
 pub struct Boundary {
   pub stream_id: Option<u32>,
   pub measurement_id: u64,
+  pub dropped_chunks: u64,
   pub reset_version: u64,
   pub request_id: u32,
   // Ordered frame and loss messages preceding this reset on the desktop stream.
@@ -27,6 +28,11 @@ pub(crate) struct Control {
 }
 
 impl Control {
+  pub fn report_loss(&mut self, chunks: u64) -> Boundary {
+    self.current.dropped_chunks = self.current.dropped_chunks.saturating_add(chunks);
+    self.current
+  }
+
   pub fn last_request(&self) -> u32 {
     self
       .last
@@ -89,6 +95,7 @@ impl Control {
     let result = apply(&kind).map(|()| {
       if matches!(kind, MeterResetKind::History | MeterResetKind::Rules { .. }) {
         self.current.measurement_id += 1;
+        self.current.dropped_chunks = 0;
       }
       self.current.reset_version += 1;
       self.current.request_id = id;
@@ -108,6 +115,22 @@ impl Control {
 mod tests {
   use super::*;
   use MeterResetKind::*;
+
+  #[test]
+  fn loss_survives_stop_and_rejoin_but_not_measurement_reset() {
+    let mut state = Control::default();
+    state.open(1, false);
+    assert_eq!(state.report_loss(7).dropped_chunks, 7);
+    state.close(1);
+    assert_eq!(state.open(2, true).dropped_chunks, 7);
+    assert_eq!(
+      state
+        .reset(2, 1, History, 0, |_| Ok(()))
+        .unwrap()
+        .dropped_chunks,
+      0
+    );
+  }
 
   #[test]
   fn silent_clear_is_observable_and_cannot_be_reapplied() {

@@ -43,11 +43,13 @@ export function migrateCaptureDeviceId(deviceId) {
 /**
  * `continueSession` resumes the statistics of the last stopped Live session (Stop then Start of
  * the same Source); otherwise the engine starts a fresh measurement.
- * @param {{ deviceId: string; rejoinId?: number; endpointKey?: string; recoveryAttempt?: number; onStreamId?: (id: number) => void; shouldOpen?: () => boolean; processId?: number | null; applicationId?: string | null; mixApplicationIds?: string[]; mixOutputId?: string; mixInputs?: { id: string, channels: number[] }[]; mixRouting?: { roles: string[], routes: Record<string, any>, outputRoles?: string[], applicationChannels?: number, applicationRoles?: Record<string, string[]> }; mixInput?: { id: string, channels: number[] }; continueSession?: boolean; onSessionRestarted?: () => void; onDroppedChunks?: (count: number) => void; onFrame: (payload: Partial<import("./types.js").AudioFramePayload>) => void }} opts
+ * @param {{ deviceId: string; rejoinId?: number; continuationKey?: string[]; onLossTotal?: (chunks:number)=>void; endpointKey?: string; recoveryAttempt?: number; onStreamId?: (id: number) => void; shouldOpen?: () => boolean; processId?: number | null; applicationId?: string | null; mixApplicationIds?: string[]; mixOutputId?: string; mixInputs?: { id: string, channels: number[] }[]; mixRouting?: { roles: string[], routes: Record<string, any>, outputRoles?: string[], applicationChannels?: number, applicationRoles?: Record<string, string[]> }; mixInput?: { id: string, channels: number[] }; continueSession?: boolean; onSessionRestarted?: () => void; onDroppedChunks?: (count: number) => void; onFrame: (payload: Partial<import("./types.js").AudioFramePayload>) => void }} opts
  */
 export async function startAudioCapture({
   deviceId,
   rejoinId,
+  continuationKey,
+  onLossTotal,
   endpointKey,
   recoveryAttempt,
   onStreamId,
@@ -73,6 +75,21 @@ export async function startAudioCapture({
   let nextResetId = 0;
   let pendingReset = null;
   let received = 0;
+  let reported = 0;
+  let measurement = null;
+  const reconcileLoss = (boundary) => {
+    if (!onLossTotal || !Number.isSafeInteger(boundary?.droppedChunks)) return false;
+    if (measurement != null && boundary.measurementId < measurement) return true;
+    if (measurement !== boundary.measurementId) {
+      measurement = boundary.measurementId;
+      reported = 0;
+    }
+    if (boundary.droppedChunks > reported) {
+      reported = boundary.droppedChunks;
+      onLossTotal(reported);
+    }
+    return true;
+  };
   let appliedVersion = 0;
   let closed = false;
 
@@ -109,9 +126,10 @@ export async function startAudioCapture({
       return;
     }
     received++;
+    const cumulative = reconcileLoss(boundary);
     if ("droppedChunks" in frame) {
       // Closing reset requests precedes the native stop and its final loss report.
-      onDroppedChunks?.(frame.droppedChunks);
+      if (!cumulative) onDroppedChunks?.(frame.droppedChunks);
       if (frame.lossSeq) void invoke("ack_frames", { streamId, seq: 0, lossSeq: frame.lossSeq });
     } else {
       onFrame(frame);
@@ -141,10 +159,12 @@ export async function startAudioCapture({
       ...(mixInputs && { mixInputs }),
       ...(mixRouting && { mixRouting }),
       continueSession,
+      ...(continuationKey && { continuationKey }),
       onFrame: onAudio,
     });
   return Object.assign(onAudio, {
     streamId,
+    reconcileLoss,
     /** @param {"history" | "truePeakMax" | "samplePeakMax"} kind @param {() => void} apply @param {object} [rules] */
     async resetMeter(kind, apply, rules) {
       if (closed) throw new Error("The Live source stopped before the reset.");
@@ -181,6 +201,10 @@ export async function startAudioCapture({
       pendingReset = null;
     },
   });
+}
+
+export function liveAttachment() {
+  return invoke("live_attachment");
 }
 
 export function inspectLiveBoundary() {
