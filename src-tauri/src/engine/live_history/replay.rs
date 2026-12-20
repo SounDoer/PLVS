@@ -100,7 +100,22 @@ fn reloading_desktop_retires_old_credit_replays_grid_and_keeps_the_stream() {
     .unwrap();
   let (new, rx) = output(&session, progress);
   assert!(session.rejoin(9, new.main.clone()).is_err());
-  assert_eq!(session.rejoin(10, new.main.clone()).unwrap(), (1, 0));
+  let committed = session
+    .control
+    .lock()
+    .unwrap()
+    .reset(
+      10,
+      1,
+      crate::audio::capture::MeterResetKind::History,
+      1,
+      |_| Ok(()),
+    )
+    .unwrap();
+  assert_eq!(
+    session.rejoin(10, new.main.clone()).unwrap(),
+    (1, 1, committed)
+  );
   frame.band_grid_centers_hz.clear();
   assert_eq!(publish(&mut delivery, frame), Some(true));
   let bytes = rx.recv_timeout(std::time::Duration::from_secs(2)).unwrap();

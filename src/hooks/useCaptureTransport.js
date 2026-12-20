@@ -78,11 +78,8 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     const { boundary, continuable } = attachment;
     if (!boundary.streamId && !continuable) return;
     rejoinRef.current = attachment;
-    if (boundary.droppedChunks) recordAudioDrop(boundary.droppedChunks);
-    if (boundary.streamId)
-      void startLiveForControl().catch(() => {
-        rejoinRef.current = null;
-      });
+    if (!boundary.streamId && boundary.droppedChunks) recordAudioDrop(boundary.droppedChunks);
+    if (boundary.streamId) void startLiveForControl().catch(() => {});
   });
   useEffect(() => {
     // Consume after Strict Mode has discarded its probe mount.

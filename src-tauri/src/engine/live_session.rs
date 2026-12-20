@@ -107,7 +107,7 @@ impl LiveSession {
     &self,
     id: u32,
     channel: Channel<InvokeResponseBody>,
-  ) -> Result<(u64, u32), String> {
+  ) -> Result<(u64, u32, Boundary), String> {
     let current = self.progress.lock().map_err(|_| "delivery unavailable")?;
     let progress = current
       .as_ref()
@@ -129,7 +129,7 @@ impl LiveSession {
     progress.losses_acked.fetch_max(losses, Ordering::Release);
     progress.resend_grid.store(true, Ordering::Release);
     *target = Some(channel);
-    Ok((frames + losses, control.last_request()))
+    Ok((frames + losses, control.last_request(), control.inspect()))
   }
 
   pub fn acknowledge(&self, id: u32, seq: u64) {

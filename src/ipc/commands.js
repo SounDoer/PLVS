@@ -111,7 +111,7 @@ export async function startAudioCapture({
     }
     return true;
   };
-  onAudio.onmessage = (msg) => {
+  const deliver = (msg) => {
     const frame = frameFromChannelMessage(msg);
     if (!frame) return;
     if ("sessionRestarted" in frame) {
@@ -121,11 +121,14 @@ export async function startAudioCapture({
     const boundary = frame.liveBoundary;
     if (boundary && boundary.streamId !== streamId) return;
     acceptBoundary(boundary);
+    received++;
     if (boundary && boundary.resetVersion < appliedVersion) {
+      // Discard stale content without withholding credit or a reset barrier.
       if (frame.seq) void ackFrames(frame.seq, streamId);
+      if (frame.lossSeq) void invoke("ack_frames", { streamId, seq: 0, lossSeq: frame.lossSeq });
+      acceptBoundary(pendingReset?.boundary);
       return;
     }
-    received++;
     const cumulative = reconcileLoss(boundary);
     if ("droppedChunks" in frame) {
       // Closing reset requests precedes the native stop and its final loss report.
@@ -137,14 +140,22 @@ export async function startAudioCapture({
     }
     acceptBoundary(pendingReset?.boundary);
   };
+  onAudio.onmessage = deliver;
   if (rejoinId != null) {
-    const [priorMessages, priorRequest] = await invoke("rejoin_audio_stream", {
+    // Withhold acknowledgements until the atomic channel swap returns its
+    // committed boundary. Native reader credit bounds the early messages.
+    const early = [];
+    onAudio.onmessage = (msg) => early.push(msg);
+    const [priorMessages, priorRequest, committed] = await invoke("rejoin_audio_stream", {
       streamId,
       onFrame: onAudio,
     });
-    // Messages on the replacement channel can beat the invoke response.
-    received += priorMessages;
+    received = priorMessages;
     nextResetId = priorRequest;
+    appliedVersion = committed.resetVersion;
+    reconcileLoss(committed);
+    onAudio.onmessage = deliver;
+    for (const message of early) deliver(message);
   } else
     await invoke("audio_start", {
       streamId,

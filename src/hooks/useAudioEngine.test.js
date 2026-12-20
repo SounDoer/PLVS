@@ -178,29 +178,39 @@ describe("useAudioEngine", () => {
     expect(resetTimer).toHaveBeenCalledWith({ restart: true, elapsedMs: 5040 });
   });
 
-  it("never publishes a rejoin under a different Source", async () => {
-    const rejoinRef = {
-      current: { boundary: { streamId: 45 }, continuationKey: ["lb-main", "2:48000"] },
-    };
-    const halt = vi.fn();
-    renderHook(() =>
-      useHarness({
-        captureDeviceId: "default",
-        captureFormatSignature: "2:48000",
-        transport: { running: true, lifecycle: "starting", rejoinRef, halt },
-        halt,
-        intake: new FrameIntake({ live: true }),
-        setAudio: vi.fn(),
-        raiseNotice: vi.fn(),
-        setSelectedOffset: vi.fn(),
-        resetTimer: vi.fn(),
-        setShowClock: vi.fn(),
-      })
-    );
-    await waitFor(() => expect(halt).toHaveBeenCalledOnce());
-    expect(stopAudioCapture).toHaveBeenCalledWith(45, false);
-    expect(startAudioCapture).not.toHaveBeenCalled();
-  });
+  it.each(["mismatch", "discovery", "channel"])(
+    "retires an unclaimed native stream on rejoin failure (%s)",
+    async (failure) => {
+      if (failure === "discovery")
+        vi.mocked(listAudioDevices).mockRejectedValueOnce(new Error("Device lookup failed"));
+      if (failure === "channel")
+        vi.mocked(startAudioCapture).mockRejectedValueOnce(new Error("Channel unavailable"));
+      const rejoinRef = {
+        current: {
+          boundary: { streamId: 45 },
+          continuationKey: [failure === "mismatch" ? "lb-main" : "default", "2:48000"],
+        },
+      };
+      const halt = vi.fn();
+      renderHook(() =>
+        useHarness({
+          captureDeviceId: "default",
+          captureFormatSignature: "2:48000",
+          transport: { running: true, lifecycle: "starting", rejoinRef, halt },
+          halt,
+          intake: new FrameIntake({ live: true }),
+          setAudio: vi.fn(),
+          raiseNotice: vi.fn(),
+          setSelectedOffset: vi.fn(),
+          resetTimer: vi.fn(),
+          setShowClock: vi.fn(),
+        })
+      );
+      await waitFor(() => expect(halt).toHaveBeenCalledOnce());
+      expect(stopAudioCapture).toHaveBeenCalledExactlyOnceWith(45, false);
+      expect(startAudioCapture).toHaveBeenCalledTimes(failure === "channel" ? 1 : 0);
+    }
+  );
 
   it("retains transients across batched frames and Snapshot without publishing frozen audio", async () => {
     const intake = new FrameIntake({ live: true });

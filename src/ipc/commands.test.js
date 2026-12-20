@@ -141,7 +141,7 @@ describe("audio engine command seam", () => {
 
   it("rejoins without reserving a source and carries reset and message counters forward", async () => {
     invoke.mockImplementation(async (command) => {
-      if (command === "rejoin_audio_stream") return [80, 3];
+      if (command === "rejoin_audio_stream") return [80, 3, { resetVersion: 8 }];
       if (command === "reset_true_peak_max")
         return { streamId: 42, requestId: 4, afterMessages: 80, resetVersion: 9 };
     });
@@ -154,6 +154,36 @@ describe("audio engine command seam", () => {
     await meter.resetMeter("truePeakMax", apply);
     expect(apply).toHaveBeenCalledOnce();
     expect(invoke).toHaveBeenLastCalledWith("reset_true_peak_max", { streamId: 42, requestId: 4 });
+  });
+
+  it("acknowledges pre-Clear rejoin messages without replaying their data or loss", async () => {
+    const old = { streamId: 42, resetVersion: 7, measurementId: 2, droppedChunks: 9 };
+    const current = { ...old, resetVersion: 8, measurementId: 3, droppedChunks: 0 };
+    invoke.mockImplementation(async (command, args) => {
+      if (command === "rejoin_audio_stream") {
+        args.onFrame.onmessage({ seq: 81, liveBoundary: old });
+        args.onFrame.onmessage({ lossSeq: 1, droppedChunks: 9, liveBoundary: old });
+        args.onFrame.onmessage({ seq: 82, liveBoundary: current });
+        return [80, 3, current];
+      }
+      if (command === "reset_true_peak_max")
+        return { streamId: 42, requestId: 4, afterMessages: 83, resetVersion: 9 };
+    });
+    const onLossTotal = vi.fn();
+    const onFrame = vi.fn();
+    const meter = await startAudioCapture({
+      deviceId: "default",
+      rejoinId: 42,
+      onFrame,
+      onLossTotal,
+    });
+    expect(onFrame).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ seq: 82 }));
+    expect(onLossTotal).not.toHaveBeenCalled();
+    expect(invoke).toHaveBeenCalledWith("ack_frames", { streamId: 42, seq: 81 });
+    expect(invoke).toHaveBeenCalledWith("ack_frames", { streamId: 42, seq: 0, lossSeq: 1 });
+    const apply = vi.fn();
+    await meter.resetMeter("truePeakMax", apply);
+    expect(apply).toHaveBeenCalledOnce();
   });
 
   it("reconciles the final cumulative loss count only once across Clear and delayed reports", async () => {

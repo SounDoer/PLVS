@@ -519,7 +519,11 @@ A File job takes its own validated settings before replacing the source.
 On WebView reload, Desktop inspects the current stream and replaces only its delivery
 channel under the source transition guard. The delivery worker transfers the issued
 message count and releases old credit, leaving queued frames, reset numbering, DSP
-and history intact. The next publication repeats the frequency grid. A relative seek
+and history intact. The swap returns the committed reset boundary. Older queued
+messages count toward delivery and return their credit without publishing stale
+frames or loss warnings. If inspection succeeds but reattachment fails, Desktop
+retires only the identified stream. Paused Live carry remains available even when
+the source slot holds a finished File worker. The next publication repeats the frequency grid. A relative seek
 resolves against the edge of the accepted native cut. Rebuilt labels use matching
 local timestamps or the archived meter pair and roles. Each history follower has
 one outstanding wakeup, rearmed by its next acknowledged range read.

@@ -270,7 +270,7 @@ pub fn rejoin_audio_stream(
   state: State<'_, AppState>,
   stream_id: u32,
   on_frame: tauri::ipc::Channel<tauri::ipc::InvokeResponseBody>,
-) -> Result<(u64, u32), String> {
+) -> Result<(u64, u32, crate::engine::live_session::Boundary), String> {
   let _transition = state.begin_transition()?;
   let source = state.source.lock().map_err(|_| "source unavailable")?;
   if !matches!(&*source,EngineSource::Live{id,..} if *id==stream_id) {
@@ -992,11 +992,9 @@ pub fn live_attachment(
     .lock()
     .map_err(|_| "source identity unavailable")?
     .clone();
-  let stopped = matches!(
-    *state.source.lock().map_err(|_| "source unavailable")?,
-    EngineSource::Stopped
-  );
-  let continuable = stopped
+  // The source slot can still own a completed File worker. Only Live
+  // owns the paused measurement, its identity and its continuation.
+  let continuable = boundary.stream_id.is_none()
     && key.is_some()
     && state
       .live

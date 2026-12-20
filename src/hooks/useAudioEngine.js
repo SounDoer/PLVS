@@ -182,7 +182,20 @@ export function useAudioEngine({
   // immutability rule is disabled here alongside exhaustive-deps.
   /* eslint-disable react-hooks/exhaustive-deps, react-hooks/immutability */
   useEffect(() => {
+    const trackStop = (stopped) => {
+      stopInFlightRef.current = stopped;
+      const release = () => {
+        if (stopInFlightRef.current === stopped) stopInFlightRef.current = Promise.resolve();
+      };
+      void stopped.then(release, release);
+    };
     if (!running) {
+      // Stop may cancel a rejoin while discovery is still pending.
+      const unclaimed = transport.rejoinRef?.current?.boundary?.streamId;
+      if (unclaimed != null && lifecycle !== "stopped") {
+        transport.rejoinRef.current = null;
+        trackStop(stopAudioCapture(unclaimed, lifecycle !== "error"));
+      }
       const stopResult = stopInFlightRef.current;
       const endedSession = audioRef.current?.mode === "tauri";
       const continuable = lifecycle !== "error" && audioRef.current?.continuable !== false;
@@ -211,6 +224,11 @@ export function useAudioEngine({
     const attachment = transport.rejoinRef?.current;
     const rejoinId = attachment?.boundary?.streamId;
     const [previousDeviceId, previousFormat] = attachment?.continuationKey ?? [];
+    const releaseRejoin = () => {
+      if (rejoinId == null || transport.rejoinRef.current !== attachment) return;
+      transport.rejoinRef.current = null;
+      trackStop(stopAudioCapture(rejoinId, false));
+    };
     if (
       rejoinId != null &&
       (previousDeviceId !== captureDeviceId ||
@@ -221,13 +239,7 @@ export function useAudioEngine({
       // A reloaded document may still be enumerating devices. Never publish
       // the active native stream under a different device or format.
       const rejectRejoin = () => {
-        transport.rejoinRef.current = null;
-        const stopping = stopAudioCapture(rejoinId, false);
-        stopInFlightRef.current = stopping;
-        const release = () => {
-          if (stopInFlightRef.current === stopping) stopInFlightRef.current = Promise.resolve();
-        };
-        void stopping.then(release, release);
+        releaseRejoin();
         const message = "The active audio source changed during reload. Select Start to retry.";
         halt(new Error(message));
         stopTimer?.();
@@ -310,6 +322,7 @@ export function useAudioEngine({
       }
     };
     const stopForDisconnectedSource = () => {
+      releaseRejoin();
       disconnected = true;
       halt(new Error("Source Disconnected"));
       if (!recoveryPendingRef.current) stopTimer?.();
@@ -324,6 +337,7 @@ export function useAudioEngine({
       );
     };
     const stopForCaptureFailure = (message, reason) => {
+      releaseRejoin();
       disconnected = true;
       halt(new Error(message));
       if (!recoveryPendingRef.current) stopTimer?.();
@@ -685,6 +699,14 @@ export function useAudioEngine({
               },
               onFrame: applyFrame,
             });
+            if (rejoinId != null) {
+              // Once the swap starts it owns retirement, including cancellation
+              // during the IPC round trip. Keep the Stop barrier until it settles.
+              nativeStart = nativeStart.catch(async (error) => {
+                await stopAudioCapture(rejoinId, false);
+                throw error;
+              });
+            }
             meter = await nativeStart;
             opening = false;
           } catch (error) {
@@ -721,6 +743,10 @@ export function useAudioEngine({
       } catch (err) {
         releaseListeners();
         if (!mounted || disconnected || recoveryScheduled) return;
+        if (rejoinId != null) {
+          stopForCaptureFailure(err?.message || "Live session unavailable", undefined);
+          return;
+        }
         // The server probes again at startup; its result can be newer than the UI inventory.
         // Known transient Linux preflight outcomes wait; other startup failures remain errors.
         if (
@@ -792,11 +818,7 @@ export function useAudioEngine({
           },
           () => {}
         );
-        stopInFlightRef.current = stopped;
-        const releaseBarrier = () => {
-          if (stopInFlightRef.current === stopped) stopInFlightRef.current = Promise.resolve();
-        };
-        void stopped.then(releaseBarrier, releaseBarrier);
+        trackStop(stopped);
       }
     };
   }, [
