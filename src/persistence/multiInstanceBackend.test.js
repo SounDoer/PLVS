@@ -54,10 +54,20 @@ describe("multiInstanceBackend", () => {
       const backend = createMultiInstanceBackend();
       const current = backend.get("plvs:settings");
       invoke.mockClear();
-      backend.seedLiveRetention(seconds);
-      expect(backend.get("plvs:settings")).toEqual({ ...current, historyRetentionSec: seconds });
+      const rules = {
+        channelLabelOverrides: { 2: ["R", "L"] },
+        dialogueVadEngine: "silero",
+        liveDialogueDetection: false,
+      };
+      invoke.mockResolvedValueOnce({ settings: { ...current, ...rules } });
+      await backend.seedLiveSettings(seconds);
+      expect(backend.get("plvs:settings")).toEqual({
+        ...current,
+        ...rules,
+        historyRetentionSec: seconds,
+      });
       await backend.flush();
-      expect(invoke).not.toHaveBeenCalled();
+      expect(invoke).toHaveBeenCalledExactlyOnceWith("persistence_hydrate");
     }
   );
   it("persists saved Mixes in the Library and refreshes them from a peer", async () => {

@@ -68,8 +68,12 @@ export function useRuntimeBackendSync({
   const channelRolesKey = JSON.stringify(channelRoles);
   useEffect(() => {
     const target = liveClearTarget();
+    // A missing topology during reload or Stop supplies no information
+    // about Live roles. File labels also belong to a different source.
     const roles =
-      running && channelCount === 0 ? channelRolesRef.current : JSON.parse(channelRolesKey);
+      channelCount === 0 || target.selection.mode === "file"
+        ? channelRolesRef.current
+        : JSON.parse(channelRolesKey);
     const next = { channelRoles: roles, dialogueGating, dialogueVadEngine };
     const key = JSON.stringify(next);
     if (!running || !isTauri()) {

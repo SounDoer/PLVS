@@ -7,6 +7,7 @@ import { FrameIntake } from "../lib/FrameIntake.js";
 import { usePeakEnvelope } from "./usePeakEnvelope.js";
 import * as platform from "../lib/platform.js";
 import { useAudioEngine } from "./useAudioEngine.js";
+import { useRuntimeBackendSync } from "../runtime/useRuntimeBackendSync.js";
 import { useCaptureTransport } from "./useCaptureTransport.js";
 
 vi.mock("../ipc/env.js", () => ({
@@ -31,6 +32,7 @@ vi.mock("../ipc/commands.js", () => ({
   previewAudioDevice: vi.fn(),
   startAudioCapture: vi.fn(),
   stopAudioCapture: vi.fn(),
+  setAnalysisRequests: vi.fn(async () => {}),
   setChannelRoles: vi.fn(),
   setDialogueGating: vi.fn(),
   setDialogueVadEngine: vi.fn(),
@@ -1766,6 +1768,49 @@ describe("useAudioEngine", () => {
       expect(props.resetTimer).toHaveBeenCalledWith({ restart: true });
     });
 
+    it("keeps native roles across rejoin, Stop before the first frame, File and ordinary Start", async () => {
+      const props = baseProps({ current: null });
+      const roles = ["R", "L"];
+      const rejoinRef = {
+        current: {
+          boundary: { streamId: 42 },
+          channelRoles: roles,
+          continuationKey: ["lb-main", "2:48000"],
+        },
+      };
+      const view = renderHook(
+        ({ running, mode }) => {
+          const sync = useRuntimeBackendSync({
+            analysisRequests: {},
+            channelRoles: null,
+            channelCount: mode === "file" ? 2 : 0,
+            dialogueGating: false,
+            dialogueVadEngine: "silero",
+            running,
+            ready: true,
+            liveClearTarget: () => ({ selection: { mode }, meter: null }),
+            clearLiveForControl: vi.fn(),
+            deferLiveClear: vi.fn(),
+            resetLiveDisplayControls: vi.fn(),
+            raiseNotice: vi.fn(),
+          });
+          useHarness({ ...props, ...sync, transport: { ...transportFor(running), rejoinRef } });
+          return sync;
+        },
+        { initialProps: { running: true, mode: "live" } }
+      );
+      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());
+      expect(view.result.current.channelRolesRef.current).toEqual(roles);
+      view.rerender({ running: false, mode: "live" });
+      await waitFor(() => expect(props.continuationRef.current?.continuable).toBe(true));
+      view.rerender({ running: false, mode: "file" });
+      view.rerender({ running: true, mode: "live" });
+      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2));
+      expect(setChannelRoles).toHaveBeenLastCalledWith(roles);
+      expect(startAudioCapture).toHaveBeenLastCalledWith(
+        expect.objectContaining({ continueSession: true })
+      );
+    });
     it("continues the measurement and its history", async () => {
       const props = baseProps({ current: null });
       const { rerender } = await runThenStop(props);

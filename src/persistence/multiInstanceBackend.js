@@ -828,8 +828,20 @@ export function createMultiInstanceBackend() {
   return {
     // Before React mounts, adopt the policy already applied to this Workbench.
     // This seed correction must not persist a launch-time settings document.
-    seedLiveRetention(historyRetentionSec) {
-      cache.set("plvs:settings", { ...cache.get("plvs:settings"), historyRetentionSec });
+    async seedLiveSettings(historyRetentionSec) {
+      const settings = { ...cache.get("plvs:settings") };
+      // The first topology frame must resolve against current Workbench
+      // measurement rules, even if they changed after the app launched.
+      const hydrated = await invoke("persistence_hydrate").catch(() => null);
+      if (hydrated?.settings) {
+        for (const key of ["channelLabelOverrides", "dialogueVadEngine", "liveDialogueDetection"]) {
+          if (Object.hasOwn(hydrated.settings, key)) settings[key] = clone(hydrated.settings[key]);
+          else delete settings[key];
+        }
+      }
+      if (Number.isSafeInteger(historyRetentionSec) && historyRetentionSec >= 0)
+        settings.historyRetentionSec = historyRetentionSec;
+      cache.set("plvs:settings", settings);
     },
     /**
      * @param {string} key

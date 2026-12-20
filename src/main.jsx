@@ -1,7 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { isTauri } from "./ipc/env.js";
-import { seedLiveRetention } from "./persistence/index.js";
+import { seedLiveSettings } from "./persistence/index.js";
 import { prepareLiveReload } from "./ipc/liveReload.js";
 import App from "./App";
 import "./index.css";
@@ -43,5 +43,5 @@ const navigation = /** @type {PerformanceNavigationTiming} */ (
   performance.getEntriesByType?.("navigation")[0]
 );
 if (!DOCK_ACCESSORY_SURFACES.includes(surface) && isTauri() && navigation?.type === "reload")
-  void prepareLiveReload(seedLiveRetention).then(mount);
+  void prepareLiveReload(seedLiveSettings).then(mount);
 else mount();
