@@ -258,6 +258,9 @@ export class FrameIntake {
     }
     if (histMaxSamples < 0 || visualMaxSamples <= 0) return;
     this._recovery?.flush();
+    if (this._recovery?.context) {
+      this._recovery.context = { ...this._recovery.context, histMaxSamples, visualMaxSamples };
+    }
     // A timed resize must preserve the rolling view during a storage interruption.
     if (this._historyOff) this._displayOnly = null;
     this._historyOff = false;
@@ -518,6 +521,10 @@ export class FrameIntake {
       this._currentChannelMetadata = prior;
       if (recovered) this._pendingFrequencyMarker = marker;
     }
+  }
+
+  finishHistory() {
+    return this._recovery?.finish();
   }
 
   get historyGeneration() {

@@ -76,7 +76,7 @@ export function DisplaySnapshotProvider({ children }) {
     historyAxis,
     snapshotToken: display.snapshotToken,
     selectedOffset,
-    requestedTimestampMs,
+    requestedTimestampMs: display.snapshotTargetMs ?? requestedTimestampMs,
     snapshotBaseElapsedMs,
     sampleSec: HIST_SAMPLE_SEC,
     isFile: sourceMode === "file",

@@ -711,7 +711,10 @@ export function useAudioEngine({
       if (nativeStart) {
         // A stop or replacement must wait for this exact native start, even before it is visible.
         const stopped = nativeStart.then(
-          () => stopAudioCapture(streamId),
+          async () => {
+            await stopAudioCapture(streamId);
+            await intake.finishHistory?.();
+          },
           () => {}
         );
         stopInFlightRef.current = stopped;

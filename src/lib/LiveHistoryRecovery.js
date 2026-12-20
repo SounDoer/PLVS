@@ -9,6 +9,7 @@ export class LiveHistoryRecovery {
     this.append = append;
     this.reading = false;
     this.last = 0;
+    this.context = null;
     this.generation = null;
     this.pending = null;
   }
@@ -16,7 +17,52 @@ export class LiveHistoryRecovery {
   reset() {
     this.pending = null;
     this.last = 0;
+    this.context = null;
     this.generation = null;
+  }
+
+  // Native Stop flushes the archive writer before it returns. A stalled
+  // renderer may receive no subsequent frame to expose the final gap.
+  async finish() {
+    // A blocked archive must not hold the next Start behind Stop indefinitely.
+    // Retire a late response, preserving the gap for normal recovery on resume.
+    const context = this.context;
+    if (!context) return;
+    let timeout;
+    try {
+      await Promise.race([
+        this.readTail(context),
+        new Promise((resolve) => {
+          timeout = setTimeout(() => {
+            if (context === this.context) this.context = null;
+            resolve(undefined);
+          }, 1000);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  async readTail(context) {
+    const current = () => context === this.context;
+    try {
+      await this.repairing;
+      while (current()) {
+        const after = this.last;
+        const { through, rows } = await this.read({
+          generation: this.generation,
+          after,
+          before: Number.MAX_SAFE_INTEGER,
+        });
+        if (!current() || this.last !== after || through <= after) break;
+        for (const { frame } of rows) this.append({ ...context, frame, recovered: true });
+        this.last = through;
+        if (!rows.length) break;
+      }
+    } catch {
+      // Storage failure leaves a gap. Stop is still effective.
+    }
   }
 
   flush() {
@@ -37,6 +83,8 @@ export class LiveHistoryRecovery {
       this.reset();
       this.generation = generation;
     }
+    const { histMaxSamples, visualMaxSamples, defaultSampleRate, metadata } = item;
+    this.context = { histMaxSamples, visualMaxSamples, defaultSampleRate, metadata };
     if (this.pending?.length >= MAX_PENDING) this.flush();
     if (this.pending) {
       this.pending.push(item);
@@ -46,7 +94,7 @@ export class LiveHistoryRecovery {
       this.commit(item);
     } else {
       this.pending = [item];
-      void this.repair(this.pending);
+      this.repairing = this.repair(this.pending);
     }
   }
 

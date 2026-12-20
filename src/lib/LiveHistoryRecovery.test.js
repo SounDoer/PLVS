@@ -110,3 +110,43 @@ it("flushes the real frames when the requested archive has retired", async () =>
   expect(history.length).toBe(2);
   expect(history.timestampAt(1)).toBe(1120);
 });
+
+it("recovers the stopped tail without a later Live frame or a Live peak", async () => {
+  const { intake, push, complete, readGap } = fixture();
+  push(1);
+  const stopped = intake.finishHistory();
+  await complete();
+  await stopped;
+  expect(readGap).toHaveBeenCalledWith(
+    expect.objectContaining({ generation: 7, after: 1, before: Number.MAX_SAFE_INTEGER })
+  );
+  expect(intake.getLoudnessHistory().length).toBe(2);
+  expect(intake.livePeakFrames.length).toBe(1);
+  expect(intake.snapshotPlaybackHistory().rowAt(1).peakDb).toEqual([-1]);
+});
+
+it("rejects a stopped tail arriving after Clear", async () => {
+  const { intake, push, complete } = fixture();
+  push(1);
+  const stopped = intake.finishHistory();
+  await Promise.resolve();
+  intake.reset();
+  await complete();
+  await stopped;
+  expect(intake.snapshotPlaybackHistory()).toBeNull();
+});
+
+it("bounds Stop when storage stalls and ignores the expired read", async () => {
+  vi.useFakeTimers();
+  try {
+    const { intake, push, complete } = fixture();
+    push(1);
+    const stopped = intake.finishHistory();
+    await vi.advanceTimersByTimeAsync(1000);
+    await stopped;
+    await complete();
+    expect(intake.getLoudnessHistory().length).toBe(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});

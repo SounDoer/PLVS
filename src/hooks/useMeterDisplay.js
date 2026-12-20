@@ -73,6 +73,9 @@ export const CLEARED_METER_AUDIO = {
 export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null) {
   const controller = useRef(null);
   const anchor = useRef(null);
+  // A relative Transport command has no explicit chart timestamp. Keep
+  // its accepted native position for rendering without changing that contract.
+  const [snapshotTargetMs, setSnapshotTargetMs] = useState(null);
   const [snapshotToken, setSnapshotToken] = useState(null);
   const [snapshotIntake, setSnapshotIntake] = useState(null);
   const restore = useRef(null);
@@ -115,6 +118,7 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
       const value = typeof nextOffset === "function" ? nextOffset(previous) : nextOffset;
       selectedOffsetRef.current = value;
       setSnapshotToken(cursor?.token ?? null);
+      setSnapshotTargetMs(cursor?.targetMs ?? null);
       setSnapshotIntake(cursor?.intake ?? null);
       setRequestedTimestampMs(value >= 0 ? (cursor?.timestampMs ?? null) : null);
       if (value >= 0 && previous < 0) {
@@ -159,7 +163,13 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
       }
       const { first, edge, elapsedMs } = anchor.current;
       const targetMs = cursor?.timestampMs ?? Math.max(first, edge - offset * 1000);
-      return remote.select({ generation, targetMs, offset, elapsedMs });
+      return remote.select({
+        generation,
+        targetMs,
+        offset,
+        elapsedMs,
+        relative: cursor?.timestampMs == null,
+      });
     },
     [commitOffset, getElapsedMs, liveIntakeRef, sourceSelectionRef]
   );
@@ -244,7 +254,8 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
         if (!intent) anchor.current = { generation, first: startMs, edge: endMs, elapsedMs: endMs };
         const show = (intake) => {
           commitOffset(intent?.offset ?? Math.max(0, endMs - targetMs) / 1000, {
-            timestampMs: targetMs,
+            timestampMs: intent?.relative ? null : targetMs,
+            targetMs,
             token,
             intake,
             elapsedMs: intent?.elapsedMs ?? endMs,
@@ -358,6 +369,7 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
     selectSnapshot,
     clearSnapshot,
     requestedTimestampMs,
+    snapshotTargetMs,
     snapshotToken,
     snapshotIntake,
     snapshotBaseElapsedMs,
