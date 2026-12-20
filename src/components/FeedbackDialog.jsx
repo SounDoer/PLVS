@@ -1,3 +1,4 @@
+import { floatingPosition } from "../lib/dragClamp.js";
 import { useRef, useState } from "react";
 import { useFeedbackDraft } from "../hooks/useFeedbackDraft.js";
 import { FLOATING_WINDOW_CLASS } from "@/components/ui/surfaceStyles.js";
@@ -57,8 +58,8 @@ export function FeedbackContent({
       role="dialog"
       data-settings-editor
       aria-label="Send feedback"
-      className={`${FLOATING_WINDOW_CLASS} w-[var(--ui-surface-compact-w)] max-w-[calc(100vw-2rem)] gap-2`}
-      style={{ left: pos.x, top: pos.y, maxHeight: `calc(100vh - ${pos.y + 12}px)` }}
+      className={`${FLOATING_WINDOW_CLASS} w-[var(--ui-width-s)] max-h-[min(var(--ui-height-cap),calc(100dvh-16px))] overflow-y-auto max-w-[calc(100vw-16px)] gap-2`}
+      style={floatingPosition(pos)}
     >
       <div
         {...dragHandlers}

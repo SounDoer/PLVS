@@ -24,6 +24,6 @@ describe("UI_PREFERENCES shell density", () => {
 
 describe("UI_PREFERENCES settings drawer", () => {
   it("uses the Small profile width as the compact baseline", () => {
-    expect(UI_PREFERENCES.layout.drawer.preferredWidthPx).toBe(320);
+    expect(UI_PREFERENCES.scale.widthS).toBe(288);
   });
 });

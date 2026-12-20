@@ -37,7 +37,7 @@ const SheetOverlay = React.forwardRef(({ className, ...props }, ref) => (
       SCRIM_CLASS,
       LAYER_FLOATING,
       "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out data-[state=open]:fade-in",
-      "backdrop-blur-sm",
+      "backdrop-blur-[4px]",
       className
     )}
     {...props}

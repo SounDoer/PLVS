@@ -24,11 +24,11 @@ export const POPOVER_HEADER_CLASS =
 
 export const POPOVER_TITLE_CLASS = "text-[length:var(--ui-font-m)] font-normal text-foreground";
 
-export const MODAL_SURFACE_BASE_CLASS = "border-border bg-card text-card-foreground shadow-modal";
+export const MODAL_SURFACE_BASE_CLASS = "border-border bg-card text-card-foreground shadow-raised";
 export const MODAL_SURFACE_CLASS = `border ${MODAL_SURFACE_BASE_CLASS}`;
 
 /** A draggable, non-modal window: the editors and the feedback form. Callers add width and height. */
 export const FLOATING_WINDOW_CLASS = `fixed ${LAYER_FLOATING} flex flex-col overflow-hidden rounded-md ${MODAL_SURFACE_CLASS}`;
 
 /** Theme and Profile share one bounded frame; only their middle content scrolls. */
-export const FLOATING_EDITOR_CLASS = `${FLOATING_WINDOW_CLASS} floating-editor max-h-[var(--ui-editor-max-h)] w-[var(--ui-editor-w)] max-w-[calc(100vw-2rem)]`;
+export const FLOATING_EDITOR_CLASS = `${FLOATING_WINDOW_CLASS} floating-editor max-h-[min(var(--ui-height-cap),calc(100dvh-16px))] w-[var(--ui-width-m)] max-w-[calc(100vw-16px)]`;

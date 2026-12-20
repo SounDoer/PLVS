@@ -31,14 +31,14 @@ it("remeasures the main menu after its visible rows change and keeps the picker 
   await publish([peer("Automatic")]);
   expect(invoke).toHaveBeenCalledWith(
     "layout_tray_workbench_panel",
-    expect.objectContaining({ width: 160, pickerWidthLimit: 320 })
+    expect.objectContaining({ width: 160, pickerWidthLimit: 336 })
   );
 
   fireEvent.click(screen.getByRole("button", { name: "Peer Workbench" }));
   await waitFor(() =>
     expect(invoke).toHaveBeenCalledWith(
       "layout_tray_workbench_panel",
-      expect.objectContaining({ width: 220, pickerWidthLimit: 320 })
+      expect.objectContaining({ width: 220, pickerWidthLimit: 336 })
     )
   );
 });

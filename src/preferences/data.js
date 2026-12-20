@@ -31,23 +31,10 @@ export const UI_PREFERENCES = {
     control: {
       heightPx: 24,
     },
-    /** Theme/Profile editors: Interface Size controls width; both forms share the height policy. */
-    editor: {
-      preferredWidthPx: 416,
-      maxHeightPx: 600,
-      maxViewportFraction: 0.8,
-    },
     drawer: {
-      preferredWidthPx: 320,
       paddingRem: 0.75,
       sectionGapRem: 0.75,
       rowGapRem: 0.25,
-    },
-    surfaces: {
-      compactWidthPx: 288,
-      dialogWidthPx: 384,
-      wideWidthPx: 480,
-      statusWidthPx: 320,
     },
     articlePadding: {
       defaultXRem: 0.5,

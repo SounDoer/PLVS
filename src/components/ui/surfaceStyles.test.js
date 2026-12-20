@@ -72,7 +72,7 @@ describe("surface roles", () => {
     }
 
     expect(MODAL_SURFACE_CLASS).toContain("bg-card");
-    expect(MODAL_SURFACE_CLASS).toContain("shadow-modal");
+    expect(MODAL_SURFACE_CLASS).toContain("shadow-raised");
     expect(MODAL_SURFACE_CLASS).not.toMatch(/bg-card\//);
   });
 

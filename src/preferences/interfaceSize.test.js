@@ -14,7 +14,7 @@ describe("interface size profiles", () => {
     // Interface Size while a fixed panel width would not: the rule rows ran out
     // of room for the metric names at extra-large before this scaled too.
     const widths = ["default", "large", "extra-large"].map(
-      (size) => resolveInterfacePreferences(UI_PREFERENCES, size).layout.editor.preferredWidthPx
+      (size) => resolveInterfacePreferences(UI_PREFERENCES, size).scale.widthM
     );
 
     expect(widths).toEqual([...widths].sort((a, b) => a - b));
@@ -61,7 +61,7 @@ describe("interface size profiles", () => {
     const resolved = resolveInterfacePreferences(UI_PREFERENCES, "small");
 
     expect(resolved).toBe(UI_PREFERENCES);
-    expect(resolved.layout.drawer.preferredWidthPx).toBe(320);
+    expect(resolved.scale.widthS).toBe(288);
   });
 
   it("resolves the enlarged Default profile", () => {
@@ -84,7 +84,7 @@ describe("interface size profiles", () => {
       shellAction: 15,
       panelModule: 15,
     });
-    expect(resolved.layout.drawer.preferredWidthPx).toBe(336);
+    expect(resolved.scale.widthS).toBe(336);
   });
 
   it("resolves the hand-tuned Large profile", () => {
@@ -107,7 +107,7 @@ describe("interface size profiles", () => {
       shellAction: 17,
       panelModule: 17,
     });
-    expect(resolved.layout.drawer.preferredWidthPx).toBe(368);
+    expect(resolved.scale.widthS).toBe(360);
   });
 
   it("resolves the hand-tuned Extra Large profile", () => {
@@ -130,7 +130,7 @@ describe("interface size profiles", () => {
       shellAction: 19,
       panelModule: 19,
     });
-    expect(resolved.layout.drawer.preferredWidthPx).toBe(400);
+    expect(resolved.scale.widthS).toBe(432);
   });
 
   it("shares text profiles with Dock accessories while preserving compact native geometry", () => {
@@ -144,7 +144,7 @@ describe("interface size profiles", () => {
         resolveInterfacePreferences(UI_PREFERENCES, "extra-large").typography.sizesPx
       );
       expect(resolved.iconography.sizesPx).toEqual(UI_PREFERENCES.iconography.sizesPx);
-      expect(resolved.layout.drawer.preferredWidthPx).toBe(320);
+      expect(resolved.scale.widthS).toBe(432);
     }
 
     expect(

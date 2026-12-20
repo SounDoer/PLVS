@@ -90,7 +90,7 @@ export function PresetsPopoverContent({
   };
 
   return (
-    <div className="min-w-[calc(15em+4rem)] text-[length:var(--ui-font-m)]">
+    <div className="flex min-h-0 min-w-[min(calc(15em+4rem),100%)] flex-col overflow-y-auto text-[length:var(--ui-font-m)]">
       {showTitle ? (
         <header className={POPOVER_HEADER_CLASS}>
           <p className={`flex-1 ${POPOVER_TITLE_CLASS}`}>Presets</p>
@@ -104,7 +104,7 @@ export function PresetsPopoverContent({
         <SortableList
           ids={presetIds}
           onReorder={presets.reorder}
-          className="grid grid-cols-1 gap-0 p-1"
+          className="grid min-h-0 grid-cols-1 gap-0 overflow-y-auto overscroll-contain p-1"
           renderRow={(id, _index, handle) => {
             const preset = presetsById.get(id);
             const isActive = preset.id === presets.activeId;
@@ -233,7 +233,7 @@ export function PresetsPopoverContent({
           Finish or cancel the active editor first.
         </p>
       ) : null}
-      <div className="flex items-center gap-2 px-2 py-1">
+      <div className="flex shrink-0 items-center gap-2 px-2 py-1">
         <input
           type="text"
           aria-label="New preset name"

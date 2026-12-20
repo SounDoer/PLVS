@@ -105,12 +105,12 @@ ${json}`;
 const AGENT_CONTROL_PROMPT_STARTER =
   "Use PLVS’s built-in Agent Control: the PLVS MCP tools if they are connected, otherwise the `plvs-cli` command. First inspect the available capabilities and current app state, then help me...";
 
-const BODY_CLASS = "flex flex-col gap-[var(--ui-drawer-gap)] text-[length:var(--ui-font-m)]";
+const BODY_CLASS = "flex flex-col gap-2 text-[length:var(--ui-font-m)]";
 
-const SECTION_CLASS = "flex flex-col gap-[var(--ui-drawer-row-gap)]";
+const SECTION_CLASS = "flex flex-col gap-1";
 
 const ROW_CLASS =
-  "flex min-h-[var(--ui-height-m)] flex-wrap items-center gap-x-2 gap-y-1 rounded-xs px-2";
+  "flex min-h-[var(--ui-height-m)] flex-wrap items-center gap-x-2 gap-y-1 rounded-xs";
 
 const ROW_LABEL_CLASS = "min-w-0 text-[length:var(--ui-font-m)] text-muted-foreground";
 

@@ -89,9 +89,7 @@ describe("SourceTransportCluster", () => {
   });
 
   it("renders source, status, and action as one continuous pill", () => {
-    expect(source).toContain(
-      "relative inline-flex max-w-full shrink-0 items-center overflow-hidden"
-    );
+    expect(source).toContain("relative inline-flex max-w-full items-center overflow-hidden");
     expect(source).toContain("h-[var(--ui-height-s)] w-");
     expect(source).toContain("p-1");
     expect(source).toContain("rounded-full px-2");
@@ -101,6 +99,10 @@ describe("SourceTransportCluster", () => {
     expect(source).not.toContain("rounded-xs px-3 text-[length:var(--ui-font-s)]");
   });
 
+  it("allows the pill to shrink alongside the header actions", () => {
+    expect(source).toContain("transport-pill");
+    expect(source).toContain("transport-action-label");
+  });
   it("sizes the source menu from content and trigger instead of a fixed width", () => {
     expect(source).toContain("min-w-[var(--radix-popover-trigger-width)]");
     expect(source).not.toContain("w-44");

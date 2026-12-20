@@ -150,7 +150,7 @@ export function ThemePicker({
           wide enough to read as two separate columns. Long names still truncate. */}
       <PopoverContent
         align="end"
-        className="w-auto min-w-[12em] max-w-[min(var(--ui-surface-compact-w),calc(100vw-1rem))] p-1 text-[length:var(--ui-font-m)]"
+        className="w-auto min-w-[12em] max-w-[min(var(--ui-width-s),calc(100vw-1rem))] p-1 text-[length:var(--ui-font-m)]"
       >
         <div className="px-2 py-1 text-[length:var(--ui-font-m)] font-semibold text-muted-foreground">
           Built-in

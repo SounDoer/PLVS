@@ -1,3 +1,4 @@
+import { floatingPosition } from "../lib/dragClamp.js";
 import { FLOATING_EDITOR_CLASS } from "@/components/ui/surfaceStyles.js";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, Eye, Pencil, Redo2, Undo2, X } from "lucide-react";
@@ -281,7 +282,7 @@ export function ThemeEditor({
         aria-label="Theme editor"
         className={FLOATING_EDITOR_CLASS}
         inert={previewOpen}
-        style={{ left: pos.x, top: pos.y, visibility: previewOpen ? "hidden" : undefined }}
+        style={{ ...floatingPosition(pos), visibility: previewOpen ? "hidden" : undefined }}
       >
         <div
           {...dragHandlers}

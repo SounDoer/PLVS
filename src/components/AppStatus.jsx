@@ -222,7 +222,7 @@ export function AppStatusPopover({
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-[var(--ui-surface-status-w)] max-w-[calc(100vw-1rem)] p-0"
+        className="w-[var(--ui-width-m)] max-w-[calc(100vw-1rem)] p-0"
         onCloseAutoFocus={(event) => {
           // An action such as Open Channels can move focus before Status finishes closing.
           if (document.activeElement !== document.body) event.preventDefault();

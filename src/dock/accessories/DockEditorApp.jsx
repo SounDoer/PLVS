@@ -152,7 +152,7 @@ export function DockEditorApp() {
         // Make room even when the underlying Panels menu is empty or has only a few rows.
         const styles = getComputedStyle(root.ownerDocument.documentElement);
         const margin = 2 * (Number.parseFloat(styles.fontSize) || 16);
-        const width = Number.parseFloat(styles.getPropertyValue("--ui-surface-compact-w"));
+        const width = Number.parseFloat(styles.getPropertyValue("--ui-width-s"));
         next.width = Math.max(next.width, Math.ceil((width || dialog.scrollWidth) + margin));
         next.height = Math.max(next.height, Math.ceil(dialog.scrollHeight + margin + 2));
       }
@@ -246,10 +246,10 @@ export function DockEditorApp() {
         // window is resized to what is measured, so a `vw` cap would feed back into itself.
         "text-[length:var(--ui-fs-control)]",
         payload.view === "status"
-          ? "w-[var(--ui-surface-status-w)]"
+          ? "w-[var(--ui-width-m)]"
           : payload.view === "loudness-profile" || payload.view === "modules"
-            ? "w-max min-w-[12em] max-w-[var(--ui-surface-compact-w)]"
-            : "w-max min-w-[12em] max-w-[var(--ui-surface-dialog-w)]"
+            ? "w-max min-w-[12em] max-w-[var(--ui-width-s)]"
+            : "w-max min-w-[12em] max-w-[var(--ui-width-m)]"
       )}
     >
       {payload.view === "status" ? (

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { deriveAuthoringLayout } from "./authoringLayout.js";
-import { UI_PREFERENCES } from "../uiPreferences.js";
+import { interfaceScale } from "../preferences/interfaceScale.js";
 
 const content = {
   width: 416,
@@ -14,7 +14,7 @@ const content = {
 it("keeps short pages compact and caps long pages even after their viewport grows", () => {
   expect(deriveAuthoringLayout(content).height).toBe(404);
   const long = deriveAuthoringLayout({ ...content, bodyScrollHeight: 1600 });
-  expect(long.height).toBe(UI_PREFERENCES.layout.editor.maxHeightPx + 16);
+  expect(long.height).toBe(interfaceScale(content.interfaceSize).heightCap + 16);
   const resized = deriveAuthoringLayout({
     ...content,
     height: 600,
@@ -29,7 +29,7 @@ it("shares the same cap across Theme/Profile pages and Interface Sizes", () => {
     for (const interfaceSize of ["small", "default", "large", "extra-large"])
       expect(
         deriveAuthoringLayout({ ...content, view, interfaceSize, bodyScrollHeight: 4000 }).height
-      ).toBe(616);
+      ).toBe(interfaceScale(interfaceSize).heightCap + 16);
 });
 it("retains the separate preview viewport and the Feedback sizing behavior", () => {
   expect(
@@ -40,9 +40,9 @@ it("retains the separate preview viewport and the Feedback sizing behavior", () 
 
 it("grows and shrinks authoring windows independently of their currently clipped contents", () => {
   for (const [view, small, large] of [
-    ["feedback", 304, 432],
-    ["theme", 432, 496],
-    ["profile", 432, 496],
+    ["feedback", 304, 448],
+    ["theme", 400, 592],
+    ["profile", 400, 592],
   ]) {
     expect(
       deriveAuthoringLayout({ ...content, view, interfaceSize: "extra-large", width: 250 }).width

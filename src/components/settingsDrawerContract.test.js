@@ -8,7 +8,7 @@ const indexCss = readFileSync(join(srcDir, "index.css"), "utf8");
 
 describe("settings drawer responsive contract", () => {
   it("clamps the preferred width while preserving a dismissible backdrop gutter", () => {
-    expect(indexCss).toContain("width: min(var(--ui-drawer-w), calc(100dvw - 2rem));");
+    expect(indexCss).toContain("width: min(var(--ui-width-s), calc(100dvw - 16px));");
   });
 
   it("uses a full-width fallback only for extremely narrow windows", () => {

@@ -25,9 +25,9 @@ import { cn } from "@/lib/utils";
 import { AppStatusPopover } from "./AppStatus.jsx";
 
 const TOOLBAR_POPOVER_CLASS =
-  "w-max min-w-[12em] max-w-[min(var(--ui-surface-compact-w),92vw)] p-1 text-[length:var(--ui-font-m)]";
+  "w-max min-w-[12em] max-w-[min(var(--ui-width-s),calc(100vw-16px))] p-1 text-[length:var(--ui-font-m)]";
 const SOURCES_POPOVER_CLASS =
-  "flex max-h-[var(--radix-popover-content-available-height)] w-max min-w-[calc(10em+2rem)] max-w-[min(calc(24em+1.5rem),92vw)] flex-col overflow-hidden p-1 text-[length:var(--ui-font-m)]";
+  "flex max-h-[var(--radix-popover-content-available-height)] w-max min-w-[calc(10em+2rem)] max-w-[min(var(--ui-width-s),calc(100vw-16px))] flex-col overflow-hidden p-1 text-[length:var(--ui-font-m)]";
 // Matches DockHeader's pressed-while-open treatment for its editor triggers: the trigger's `span`
 // wrapper picks up Radix's `data-state` via `asChild`, so `group` + `group-data-` needs no state of
 // its own and stays true to Popover's actual open/closed status.
@@ -404,7 +404,7 @@ export function AppHeader({
           <PopoverContent
             align="end"
             sideOffset={6}
-            className={cn(TOOLBAR_POPOVER_CLASS, "max-w-[92vw]")}
+            className={cn(TOOLBAR_POPOVER_CLASS, "flex flex-col overflow-hidden")}
           >
             <PresetsPopoverContent
               presets={presets}

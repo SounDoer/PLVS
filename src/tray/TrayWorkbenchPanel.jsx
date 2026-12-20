@@ -33,10 +33,10 @@ const ROW = "disabled:pointer-events-none disabled:text-muted-foreground";
 const CHEVRON = "size-[1em] shrink-0 text-muted-foreground";
 const PICKER_HEIGHT_LIMIT = "max-h-[calc(9*var(--ui-row-h)+10px)]";
 const PICKER_MEASUREMENT_WIDTH =
-  "w-max min-w-[12em] max-w-[var(--ui-surface-compact-w)] text-[length:var(--ui-fs-control)]";
+  "w-max min-w-[12em] max-w-[var(--ui-width-s)] text-[length:var(--ui-fs-control)]";
 const PICKER_OPEN_DELAY_MS = 200;
 const PICKER_CLOSE_DELAY_MS = 350;
-const initialBounds = { left: 0, top: 0, width: "var(--ui-surface-compact-w)", height: "100dvh" };
+const initialBounds = { left: 0, top: 0, width: "var(--ui-width-s)", height: "100dvh" };
 
 /** @param {{ item: TrayPanelItem, named?: boolean, checkmark?: boolean, onAction: (item: TrayPanelItem) => void }} props */
 function ChoiceRow({ item, named, checkmark, onAction }) {
@@ -392,7 +392,7 @@ export function TrayWorkbenchPanel() {
     let frame;
     function applyLayout() {
       const styles = getComputedStyle(main);
-      const pickerWidthLimit = parseFloat(styles.getPropertyValue("--ui-surface-compact-w"));
+      const pickerWidthLimit = parseFloat(styles.getPropertyValue("--ui-width-s"));
       const webviewScale = window.devicePixelRatio;
       const mainRect = main.getBoundingClientRect();
       const contentsRect = contents.getBoundingClientRect();
@@ -679,7 +679,7 @@ export function TrayWorkbenchPanel() {
         ref={mainMeasurementRef}
         inert
         aria-hidden="true"
-        className={cn(SURFACE, "invisible w-max max-w-[var(--ui-surface-compact-w)] p-1")}
+        className={cn(SURFACE, "invisible w-max max-w-[var(--ui-width-s)] p-1")}
       >
         <TrayRows
           items={snapshot.items}

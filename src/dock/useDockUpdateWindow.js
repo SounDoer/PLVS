@@ -8,7 +8,7 @@ import {
 } from "../ipc/dockAccessoryEvents.js";
 import { createAccessorySnapshot, normalizeAccessoryAction } from "./accessoryProtocol.js";
 import { createThemePublication, themeRuntime } from "../theme/themeRuntime.js";
-import { resolveSurfaceWidths } from "../preferences/interfaceSize.js";
+import { interfaceScale } from "../preferences/interfaceScale.js";
 
 /**
  * The native window is created on demand (`prepare`): before a click whenever an update or setup
@@ -29,8 +29,8 @@ export function useDockUpdateWindow({
   const [error, setError] = useState(null);
   const [prepared, setPrepared] = useState(false);
   const serializedPayload = JSON.stringify(payload);
-  const widths = resolveSurfaceWidths(payload.interfaceSize);
-  const contentWidth = payload.kind === "setup" ? widths.compactWidthPx : widths.wideWidthPx;
+  const widths = interfaceScale(payload.interfaceSize);
+  const contentWidth = payload.kind === "setup" ? widths.widthS : widths.widthL;
   useLayoutEffect(() => {
     latest.current = { payload, onAction };
   }, [payload, onAction]);

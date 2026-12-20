@@ -59,7 +59,6 @@
   /* Keep Tailwind aliases on the two product radii, including unused utilities. */
   /* Product elevation has two semantic levels. Flat surfaces omit shadows. */
   --shadow-raised: 0 8px 24px -8px var(--ui-shadow-color), 0 2px 8px -4px var(--ui-shadow-color);
-  --shadow-modal: 0 24px 56px -16px var(--ui-shadow-color), 0 8px 24px -12px var(--ui-shadow-color);
 
   --radius-xs: calc(var(--radius) / 2);
   --radius-sm: var(--radius-xs);
@@ -129,8 +128,8 @@ body {
 }
 
 .settings-sheet {
-  width: min(var(--ui-drawer-w), calc(100vw - 2rem));
-  width: min(var(--ui-drawer-w), calc(100dvw - 2rem));
+  width: min(var(--ui-width-s), calc(100vw - 16px));
+  width: min(var(--ui-width-s), calc(100dvw - 16px));
   max-width: none;
   container-type: inline-size;
 }
@@ -518,6 +517,7 @@ html[data-keyboard-nav="true"] button:not(:disabled):focus-visible[class~="hover
 html[data-surface="dock-authoring"] [data-settings-editor] {
   position: relative;
   inset: auto !important;
+  translate: none !important;
   max-width: 100%;
   max-height: calc(100vh - 16px) !important;
 }
@@ -529,5 +529,35 @@ html[data-surface="dock-authoring"] [data-settings-editor] {
 
 /* A native host budgets against its monitor, rather than recursively against its own window. */
 html[data-surface="dock-authoring"] .floating-editor {
-  max-height: min(var(--ui-editor-height-cap), calc(100vh - 16px)) !important;
+  max-height: min(var(--ui-height-cap), calc(100vh - 16px)) !important;
+}
+
+/* Keep the source and transport targets in the header as the action rail fills up. */
+.transport-pill {
+  container: transport / inline-size;
+  min-width: calc(2 * var(--ui-height-s));
+}
+@container transport (width < 13em) {
+  .transport-pill [data-ui-target="toolbar:transport"] {
+    width: var(--ui-height-s);
+    margin-left: auto;
+  }
+  .transport-action-label,
+  .transport-source-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .transport-source {
+    width: var(--ui-height-s);
+    padding: 0;
+    justify-content: center;
+  }
+}
+@container transport (width < 7em) {
+  .transport-status {
+    display: none;
+  }
 }

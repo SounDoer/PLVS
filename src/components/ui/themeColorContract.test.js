@@ -245,7 +245,7 @@ describe("theme color contract", () => {
     const theme = css.match(/@theme[^{]*\{[\s\S]*?\n\}/)?.[0] ?? "";
 
     expect(theme).toMatch(/--shadow-raised:[^;]*var\(--ui-shadow-color\)/);
-    expect(theme).toMatch(/--shadow-modal:[^;]*var\(--ui-shadow-color\)/);
+    expect(theme).not.toContain("--shadow-modal:");
   });
 
   it("uses the destructive foreground token for destructive badges", () => {

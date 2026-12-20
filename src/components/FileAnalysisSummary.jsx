@@ -495,7 +495,7 @@ function SummaryMetrics({ preferences, onChange, report, onJumpToTime, historyRe
         <PopoverContent
           align="end"
           data-ui-target="scroll:file-metrics"
-          className="w-max min-w-[12em] max-w-[min(var(--ui-surface-compact-w),92vw)] max-h-[var(--radix-popover-content-available-height)] overflow-auto p-1 text-[length:var(--ui-font-m)]"
+          className="w-max min-w-[12em] max-w-[min(var(--ui-width-s),calc(100vw-16px))] max-h-[var(--radix-popover-content-available-height)] overflow-auto p-1 text-[length:var(--ui-font-m)]"
         >
           <PanelSettingsHeader
             title="Summary Metrics"
@@ -575,7 +575,7 @@ export function FileAnalysisSummary({
       <div
         className={cn(
           // Grows into width the metrics leave unused; never shrinks below the old fixed width.
-          "flex max-w-max min-w-[min(40%,var(--ui-surface-compact-w))] flex-[1_1_0px] items-center",
+          "flex max-w-max min-w-[min(40%,var(--ui-width-s))] flex-[1_1_0px] items-center",
           inlineGap
         )}
       >

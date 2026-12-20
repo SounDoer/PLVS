@@ -14,13 +14,13 @@
 export const LAYER_FLOATING = "z-50";
 
 /** A confirmation raised from a floating editor, which must cover that editor. */
-export const LAYER_ABOVE_EDITOR = "z-[60]";
+export const LAYER_CONFIRMATION = "z-[60]";
 
 /** Surfaces that outrank an editor and its confirmation: Theme Preview, the crash report, transfer status. */
 export const LAYER_PRIORITY = "z-[70]";
 
 /** The cross-workbench Library conflict, which can interrupt anything the user had open. */
-export const LAYER_CONFLICT = "z-[90]";
+export const LAYER_CONFLICT = "z-[80]";
 
 /** Passive indicators that stay visible over every surface, such as the recording mark. */
-export const LAYER_INDICATOR = "z-[100]";
+export const LAYER_INDICATOR = "z-[90]";

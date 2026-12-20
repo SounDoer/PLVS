@@ -8,7 +8,7 @@ import {
 } from "../ipc/dockAccessoryEvents.js";
 import { createAccessorySnapshot, normalizeAccessoryAction } from "./accessoryProtocol.js";
 import { createThemePublication, themeRuntime } from "../theme/themeRuntime.js";
-import { resolveSurfaceWidths } from "../preferences/interfaceSize.js";
+import { interfaceScale } from "../preferences/interfaceScale.js";
 
 /**
  * The native window is created on demand only when an import needs presentation.
@@ -28,7 +28,7 @@ export function useDockImportWindow({
   const [error, setError] = useState(null);
   const [prepared, setPrepared] = useState(false);
   const serializedPayload = JSON.stringify(payload);
-  const contentWidth = resolveSurfaceWidths(payload.interfaceSize).dialogWidthPx;
+  const contentWidth = interfaceScale(payload.interfaceSize).widthM;
   useLayoutEffect(() => {
     latest.current = { payload, onAction };
   }, [payload, onAction]);

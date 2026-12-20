@@ -17,9 +17,9 @@ function Dialog(props) {
 }
 
 const DIALOG_WIDTH_CLASS = {
-  sm: "w-[min(var(--ui-surface-compact-w),calc(100vw-2rem))]",
-  md: "w-[min(var(--ui-surface-dialog-w),calc(100vw-2rem))]",
-  lg: "w-[min(var(--ui-surface-wide-w),calc(100vw-2rem))]",
+  sm: "w-[min(var(--ui-width-s),calc(100vw-16px))]",
+  md: "w-[min(var(--ui-width-m),calc(100vw-16px))]",
+  lg: "w-[min(var(--ui-width-l),calc(100vw-16px))]",
   custom: "",
 };
 
@@ -80,7 +80,7 @@ const DialogContent = React.forwardRef(function DialogContent(
         <DialogPrimitive.Content
           ref={ref}
           className={cn(
-            "fixed flex max-h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-md p-3",
+            "fixed flex max-h-[min(var(--ui-height-cap),calc(100dvh-16px))] flex-col overflow-hidden rounded-md px-3 py-2",
             centered && "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2",
             DIALOG_WIDTH_CLASS[size],
             MODAL_SURFACE_CLASS,

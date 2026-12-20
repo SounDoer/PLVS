@@ -42,7 +42,7 @@ it("resizes the native host when the same setup or details changes Interface Siz
   await waitFor(() =>
     expect(mock.invoke).toHaveBeenLastCalledWith(
       "set_dock_update_window",
-      expect.objectContaining({ contentWidth: 416 })
+      expect.objectContaining({ contentWidth: 432 })
     )
   );
   rerender({
@@ -52,7 +52,7 @@ it("resizes the native host when the same setup or details changes Interface Siz
   await waitFor(() =>
     expect(mock.invoke).toHaveBeenLastCalledWith(
       "set_dock_update_window",
-      expect.objectContaining({ contentWidth: 672 })
+      expect.objectContaining({ contentWidth: 720 })
     )
   );
 });

@@ -6,7 +6,7 @@ import {
   DialogFooter,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { LAYER_ABOVE_EDITOR } from "@/components/ui/layers.js";
+import { LAYER_CONFIRMATION } from "@/components/ui/layers.js";
 import { useRef } from "react";
 import { useUiSurface } from "../uiNavigation/UiNavigationContext.jsx";
 import { useEditorDraftDecision } from "../agentControl/EditorDraftContext.jsx";
@@ -87,7 +87,7 @@ export function ConfirmDialog({
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent role="alertdialog" size="sm" layer={LAYER_ABOVE_EDITOR}>
+      <DialogContent role="alertdialog" size="sm" layer={LAYER_CONFIRMATION}>
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
         <DialogFooter className="mt-3">

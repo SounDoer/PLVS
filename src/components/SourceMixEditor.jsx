@@ -1,3 +1,4 @@
+import { floatingPosition } from "../lib/dragClamp.js";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight, Pencil } from "lucide-react";
 import { useFloatingPanelDrag } from "../hooks/useFloatingPanelDrag.js";
@@ -345,8 +346,8 @@ export function SourceMixEditor({
       aria-label="mix editor"
       tabIndex={-1}
       data-settings-editor
-      className={`${FLOATING_EDITOR_CLASS} ${docked || position ? "" : "top-16 left-1/2 -translate-x-1/2"}`}
-      style={position ? { left: position.x, top: position.y } : undefined}
+      className={FLOATING_EDITOR_CLASS}
+      style={docked ? undefined : floatingPosition(position)}
     >
       <div
         {...drag}

@@ -409,11 +409,12 @@ export function useDockSettingsWindow(options) {
   const reportedLayout = layout?.session === options.session ? layout : null;
   const logicalWidth =
     surface === "dock-authoring"
-      ? (reportedLayout?.width ?? preferences.layout.editor.preferredWidthPx + 16)
-      : preferences.layout.drawer.preferredWidthPx;
+      ? (reportedLayout?.width ?? preferences.scale.widthM + 16)
+      : preferences.scale.widthS;
   const logicalHeight = surface === "dock-authoring" ? (reportedLayout?.height ?? 400) : 800;
   const preview = reportedLayout?.preview ?? false;
-  const { maxHeightPx, maxViewportFraction } = preferences.layout.editor;
+  const maxHeightPx = preferences.scale.heightCap;
+  const maxViewportFraction = 1;
   const webviewScale = reportedLayout?.webviewScale ?? window.devicePixelRatio;
   const visible = needed && !options.suspended && ready === options.session;
   useEffect(() => {

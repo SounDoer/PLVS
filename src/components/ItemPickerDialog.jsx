@@ -1,3 +1,4 @@
+import { floatingPosition } from "../lib/dragClamp.js";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -277,7 +278,7 @@ export function ItemPickerDialog({
         centered={!pos}
         overlayProps={{ onClick: handleDismiss }}
         {...(!statistics && mode !== "review" ? { "aria-describedby": undefined } : {})}
-        style={pos ? { left: pos.x, top: pos.y } : undefined}
+        style={pos ? floatingPosition(pos) : undefined}
       >
         <div data-testid="item-picker-drag-handle" {...dragHandlers} className="cursor-move">
           <DialogTitle>{title}</DialogTitle>

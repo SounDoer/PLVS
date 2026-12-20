@@ -103,7 +103,7 @@ export function LibraryConflictContent({ conflict, busy, error, onResolve, docke
         data-dock-authoring-dialog={docked || undefined}
         className={
           docked
-            ? "max-h-[calc(100vh-16px)] w-[min(var(--ui-surface-dialog-w),calc(100vw-16px))] overflow-y-auto"
+            ? "max-h-[calc(100vh-16px)] w-[min(var(--ui-width-m),calc(100vw-16px))] overflow-y-auto"
             : undefined
         }
       >

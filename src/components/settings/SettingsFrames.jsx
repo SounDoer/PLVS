@@ -4,9 +4,8 @@ import { X } from "lucide-react";
 import { Sheet, SheetClose, SheetContent, SheetTitle } from "../ui/sheet";
 import { IconAction } from "../ui/icon-action";
 
-const HEADER_CLASS =
-  "flex shrink-0 items-center justify-between border-b border-border px-[var(--ui-drawer-pad)] py-2";
-const SCROLL_CLASS = "min-h-0 flex-1 overflow-y-auto p-[var(--ui-drawer-pad)]";
+const HEADER_CLASS = "flex shrink-0 items-center justify-between border-b border-border px-3 py-2";
+const SCROLL_CLASS = "min-h-0 flex-1 overflow-y-auto px-3 py-2";
 
 /** Keeps the existing normal-window Sheet framing and exit animation. */
 export function SettingsSheetFrame({

@@ -30,7 +30,7 @@ const ICON_VARS = {
 const CHART_AXIS_ROW_HEIGHT = "max(0.8rem, calc(var(--ui-fs-axis) * 1.15))";
 const CHART_Y_AXIS_RAIL_WIDTH =
   "calc(max(20px, calc(var(--ui-fs-axis) * 1.65)) + 0.25rem - var(--ui-panel-pad-x))";
-const DRAWER_WIDTH_VAR = "--ui-drawer-w";
+const DRAWER_WIDTH_VAR = "--ui-width-s";
 
 describe("normal-mode typography variables", () => {
   afterEach(() => {
@@ -76,7 +76,7 @@ describe("normal-mode typography variables", () => {
   it("applies the preferred settings drawer width", () => {
     applyLayoutToDocument(UI_PREFERENCES);
 
-    expect(document.documentElement.style.getPropertyValue(DRAWER_WIDTH_VAR)).toBe("320px");
+    expect(document.documentElement.style.getPropertyValue(DRAWER_WIDTH_VAR)).toBe("288px");
   });
 
   it("publishes shared chart widths in CSS pixels", () => {
@@ -88,33 +88,19 @@ describe("normal-mode typography variables", () => {
   });
 });
 
-it("publishes the shared editor height policy for ordinary floating frames", () => {
-  applyLayoutToDocument(UI_PREFERENCES);
-  expect(document.documentElement.style.getPropertyValue("--ui-editor-height-cap")).toBe(
-    `${UI_PREFERENCES.layout.editor.maxHeightPx}px`
-  );
-  expect(document.documentElement.style.getPropertyValue("--ui-editor-max-h")).toBe(
-    `min(var(--ui-editor-height-cap), ${UI_PREFERENCES.layout.editor.maxViewportFraction * 100}vh)`
-  );
-});
-
-it("publishes the same text-surface widths in normal and compact Dock hosts", () => {
-  const sizes = ["small", "default", "large", "extra-large"];
-  const widths = { compact: [], dialog: [], wide: [], status: [] };
-  for (const size of sizes) {
-    const normal = resolveInterfacePreferences(UI_PREFERENCES, size);
+it("publishes identical widths and height caps across normal and native surfaces", () => {
+  for (const size of ["small", "default", "large", "extra-large"]) {
+    const { scale } = resolveInterfacePreferences(UI_PREFERENCES, size);
     for (const surface of [null, "dock-editor", "dock-update", "dock-import", "dock-authoring"]) {
       applyLayoutToDocument(resolveInterfacePreferencesForSurface(UI_PREFERENCES, size, surface));
-      for (const kind of Object.keys(widths)) {
-        expect(document.documentElement.style.getPropertyValue(`--ui-surface-${kind}-w`)).toBe(
-          `${normal.layout.surfaces[`${kind}WidthPx`]}px`
-        );
-      }
+      const style = document.documentElement.style;
+      expect(
+        ["width-s", "width-m", "width-l", "height-cap"].map((key) =>
+          style.getPropertyValue("--ui-" + key)
+        )
+      ).toEqual(
+        [scale.widthS, scale.widthM, scale.widthL, scale.heightCap].map((value) => value + "px")
+      );
     }
-    for (const kind of Object.keys(widths))
-      widths[kind].push(normal.layout.surfaces[`${kind}WidthPx`]);
   }
-  expect(widths.compact).toEqual([288, 320, 368, 416]);
-  for (const values of Object.values(widths))
-    expect(values.every((width, i) => i === 0 || width > values[i - 1])).toBe(true);
 });

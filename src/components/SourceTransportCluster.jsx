@@ -99,7 +99,7 @@ export function SourceTransportCluster({
       ) : (
         <ActionIcon className="size-[1em] shrink-0" aria-hidden="true" />
       )}
-      <span className={vertical ? "sr-only" : undefined}>{state.actionLabel}</span>
+      <span className={vertical ? "sr-only" : "transport-action-label"}>{state.actionLabel}</span>
     </button>
   );
 
@@ -107,16 +107,16 @@ export function SourceTransportCluster({
     <div
       data-chrome={vertical ? state.chromeState : undefined}
       className={cn(
-        "relative inline-flex max-w-full shrink-0 items-center overflow-hidden",
+        "relative inline-flex max-w-full items-center overflow-hidden",
         vertical
-          ? "dock-transport w-full flex-col rounded-xs"
-          : "h-[var(--ui-height-s)] w-[calc(12em+5rem)] rounded-full leading-normal text-[length:var(--ui-font-m)]",
+          ? "dock-transport shrink-0 w-full flex-col rounded-xs"
+          : "transport-pill h-[var(--ui-height-s)] w-[calc(12em+5rem)] rounded-full leading-normal text-[length:var(--ui-font-m)]",
         chrome.shell
       )}
     >
       {vertical ? null : sourceLocked ? (
         <span className="flex h-full shrink-0 items-center rounded-full px-2 text-[length:var(--ui-font-s)] font-semibold uppercase tracking-[0.08em]">
-          <span>{state.sourceLabel}</span>
+          <span className="transport-source-label">{state.sourceLabel}</span>
         </span>
       ) : (
         <Popover open={open} onOpenChange={setOpen}>
@@ -125,9 +125,9 @@ export function SourceTransportCluster({
               ref={triggerRef}
               type="button"
               aria-label={`Source: ${state.sourceLabel}`}
-              className="flex h-full shrink-0 items-center gap-1 rounded-full px-2 text-[length:var(--ui-font-s)] font-semibold uppercase tracking-[0.08em] hover:bg-ui-hover"
+              className="transport-source flex h-full shrink-0 items-center gap-1 rounded-full px-2 text-[length:var(--ui-font-s)] font-semibold uppercase tracking-[0.08em] hover:bg-ui-hover"
             >
-              <span>{state.sourceLabel}</span>
+              <span className="transport-source-label">{state.sourceLabel}</span>
               <ChevronDown className="size-[1em]" />
             </button>
           </PopoverTrigger>
@@ -170,7 +170,7 @@ export function SourceTransportCluster({
         <TruncatingLabel
           text={state.statusLabel}
           side="bottom"
-          className="min-w-0 flex-1 px-1 text-[length:var(--ui-font-s)] font-normal tabular-nums"
+          className="transport-status min-w-0 flex-1 px-1 text-[length:var(--ui-font-s)] font-normal tabular-nums"
         />
       )}
 

@@ -1,3 +1,4 @@
+import { floatingPosition } from "../lib/dragClamp.js";
 import { FLOATING_EDITOR_CLASS } from "@/components/ui/surfaceStyles.js";
 import { useEffect, useRef, useState } from "react";
 import { Check, Pencil, X } from "lucide-react";
@@ -33,13 +34,13 @@ const DEFAULT_RULE_METRIC = "integrated";
 const TRIGGER_CLASS = "gap-1";
 const CONTENT_CLASS = "[&_[data-slot=select-item]]:pr-8";
 const RULE_CLASS =
-  "relative flex flex-wrap items-center gap-1 pr-[var(--ui-height-s)] text-[length:var(--ui-font-m)]";
+  "relative flex flex-wrap items-center gap-1 pr-[calc(var(--ui-height-s)-4px)] text-[length:var(--ui-font-m)]";
 const METRIC_GROUP = "flex min-w-0 flex-[1_1_calc(7em+var(--ui-height-s))] items-center gap-1";
 const CONDITION_GROUP = "flex min-w-0 max-w-full flex-wrap items-center gap-1";
 const GRIP_COL_CLASS = "w-[var(--ui-height-s)]";
-const OP_COL_CLASS = "w-[calc(2em+22px)]";
-const UNIT_COL_CLASS = "w-[2.8em]";
-const SEVERITY_COL_CLASS = "w-[calc(3.7em+22px)]";
+const OP_COL_CLASS = "w-[calc(1.9em+22px)]";
+const UNIT_COL_CLASS = "w-[2.7em]";
+const SEVERITY_COL_CLASS = "w-[calc(3.6em+22px)]";
 
 // Six Mono characters fit -100.0. Suppress the browser spinner to keep the value visible.
 const NUM_INPUT_CLASS =
@@ -217,7 +218,7 @@ function RuleRow({ position, rule, handle, onPatch, onRemove }) {
         aria-label={`Remove rule ${position}`}
         tip="Remove Rule"
         onClick={onRemove}
-        className="absolute top-0 right-0"
+        className="absolute top-0 -right-1"
       >
         <X className="size-[length:var(--ui-icon)]" />
       </IconAction>
@@ -396,7 +397,7 @@ export function LoudnessProfileEditor({
         data-settings-editor
         aria-label="Loudness Profile editor"
         className={`${FLOATING_EDITOR_CLASS} gap-2`}
-        style={{ left: pos.x, top: pos.y }}
+        style={floatingPosition(pos)}
       >
         <div
           {...dragHandlers}

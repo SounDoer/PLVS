@@ -191,7 +191,7 @@ export function FileAnalysisHistoryMenu({
         </HoverTip>
         <PopoverContent
           align="start"
-          className="flex max-h-[var(--radix-popover-content-available-height)] w-[var(--ui-surface-compact-w)] flex-col overflow-hidden p-1"
+          className="flex max-h-[var(--radix-popover-content-available-height)] w-[var(--ui-width-s)] flex-col overflow-hidden p-1"
           aria-label="Files"
         >
           <header className="shrink-0 px-2 py-1">

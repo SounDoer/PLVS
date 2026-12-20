@@ -83,7 +83,7 @@ export function CloseConfirmDialog({
         size="sm"
         className={
           docked
-            ? "max-h-[calc(100vh-16px)] w-[min(var(--ui-surface-compact-w),calc(100vw-16px))] overflow-y-auto"
+            ? "max-h-[calc(100vh-16px)] w-[min(var(--ui-width-s),calc(100vw-16px))] overflow-y-auto"
             : "overflow-y-auto"
         }
         aria-describedby={undefined}
