@@ -284,6 +284,34 @@ describe("usePresets", () => {
     expect(presetsStore.read().list).toEqual([newer]);
   });
 
+  it("preserves an independent move even if the in-flight bounds event arrives later", async () => {
+    mocks.isTauri.mockReturnValue(true);
+    const { result } = renderPresetHook();
+    await act(async () => {
+      await result.current.presets.save("Original");
+    });
+    const base = result.current.presets.list[0];
+    const moved = { ...base.windowBounds, x: 522 };
+    const saved = { ...base, windowBounds: { ...base.windowBounds, x: 317 } };
+    let finish;
+    mocks.applyWindowBounds.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    await act(async () => {
+      presetsStore.patch({ list: [saved] });
+    });
+    expect(mocks.applyWindowBounds).toHaveBeenCalledWith(saved.windowBounds);
+    await act(async () => {
+      mocks.windowBoundsHandler(moved);
+      mocks.windowBoundsHandler(saved.windowBounds);
+      finish();
+    });
+    expect(mocks.applyWindowBounds).toHaveBeenLastCalledWith(moved);
+    expect(presetsStore.read().appliedPreset.windowBounds).toEqual(base.windowBounds);
+  });
+
   it("restores native chrome and geometry after a superseded bounds write", async () => {
     mocks.isTauri.mockReturnValue(true);
     const { result } = renderPresetHook();

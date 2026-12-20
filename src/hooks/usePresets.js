@@ -61,6 +61,15 @@ function matchesSettings(a, b) {
 
 // During a native transition React can observe either the old value or a
 // completed step. Layout and appearance are never written by those steps.
+function samePlacement(a, b) {
+  return (
+    a === b ||
+    Boolean(
+      a && b && ["x", "y", "width", "height", "isMaximized"].every((key) => a[key] === b[key])
+    )
+  );
+}
+
 const dockGeometry = ["enabled", "edge", "monitor", "reserveSpace", "aboveFullScreen", "height"];
 function unchangedScene(before, current, nativeDock) {
   const dock = { ...current.dock };
@@ -213,6 +222,9 @@ export function usePresets({
   const applyingFailureCommitRef = useRef(null);
   // The bounds Rust last persisted, which already leave out minimised and docked windows. Undefined
   // outside Tauri, where bounds are not compared.
+  // Published positions can arrive before React renders. Remember an independent
+  // move even when the preset's own final bounds event subsequently overtakes it.
+  const moving = useRef(null);
   const [windowBounds, setWindowBounds] = useState(undefined);
   const [displayVersion, setDisplayVersion] = useState(0);
 
@@ -264,6 +276,14 @@ export function usePresets({
     let heardEvent = false;
     onWindowBoundsChanged((bounds) => {
       heardEvent = true;
+      const operation = moving.current;
+      if (
+        bounds &&
+        operation &&
+        !samePlacement(bounds, operation.expected) &&
+        !samePlacement(bounds, operation.start)
+      )
+        operation.local = bounds;
       if (bounds) setWindowBounds(bounds);
     }).then((fn) => {
       if (disposed) {
@@ -486,14 +506,19 @@ export function usePresets({
   const applyPreparedSnapshot = useCallback(
     async (id, { preset, presetDock }, applyWorkspace, stillCurrent) => {
       const prior = scene.dock;
+      const placement = { start: windowBounds, expected: null, local: null };
+      if (stillCurrent && isTauri()) moving.current = placement;
       const transition = {
         dock: prior,
-        current: () => !stillCurrent || stillCurrent(transition.dock),
+        current: () => !stillCurrent || (!placement.local && stillCurrent(transition.dock)),
       };
       const priorBounds =
         stillCurrent && !prior.enabled && isTauri()
           ? ((await readWindowBounds()) ?? windowBounds)
           : undefined;
+      if (!transition.current()) return false;
+      const targetBounds =
+        stillCurrent && isTauri() ? await resolvePresetWindowBounds(preset) : null;
       if (!transition.current()) return false;
       let changedChrome = false;
       let changedBounds = false;
@@ -533,14 +558,16 @@ export function usePresets({
             }
             await applyDockPreset(restore, {
               fromDock: transition.dock,
-              bounds: priorBounds,
+              bounds: placement.local ?? priorBounds,
               focusView: focus,
               pinned: latest.windowPinned,
             });
           }
           if (changedChrome)
             await setWindowDecorations(!(focus.autoHideControls || focus.borderless));
-          if ((changedBounds || changedChrome) && priorBounds) await applyWindowBounds(priorBounds);
+          const restoreBounds = placement.local ?? priorBounds;
+          if ((changedBounds || changedChrome) && restoreBounds)
+            await applyWindowBounds(restoreBounds);
         } finally {
           await rollbackSurfaceOpacityShadow();
         }
@@ -550,6 +577,7 @@ export function usePresets({
       let windowBoundsAppliedByDockExit;
 
       try {
+        if (prior.enabled && !presetDock.enabled) placement.expected = targetBounds;
         windowBoundsAppliedByDockExit = await applyDockPreset(presetDock, {
           bounds: preset.windowBounds,
           focusView: presetFocusView ?? undefined,
@@ -588,6 +616,7 @@ export function usePresets({
             await setWindowDecorations(nextDecorations);
             if (!transition.current()) return rollback();
           }
+          placement.expected = targetBounds;
           changedBounds = true;
           await applyWindowBounds(preset.windowBounds);
         } catch (error) {
@@ -693,6 +722,7 @@ export function usePresets({
         }
         throw error;
       } finally {
+        moving.current = null;
         applyingPresetRef.current = false;
       }
     },
