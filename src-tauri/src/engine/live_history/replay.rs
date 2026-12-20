@@ -1,9 +1,16 @@
 //! Exercise the actual writer and both binary page encoders without an app or device.
 //! scripts/live-session-replay.mjs decodes the same pages with the frontend.
 use super::*;
-use crate::engine::MeterPipeline;
+use crate::engine::live_session::{delivery::Delivery, Boundary, LiveOutput};
+use crate::engine::{
+  live_session::{LiveSession, StreamProgress},
+  MeterPipeline,
+};
 use crate::ipc::types::VectorscopeVisualEntry;
 use std::path::Path;
+use std::sync::mpsc::{channel, Receiver};
+use std::thread::JoinHandle;
+use tauri::ipc::{Channel, InvokeResponseBody};
 
 fn fixture() -> Writer {
   let file = Blocks::new();
@@ -38,9 +45,155 @@ fn export(name: &str, bytes: Vec<u8>) {
   }
 }
 
+// Both readers run the production transport loop. Hold one reader's credit for
+// 56 warm-up messages and the first 64 samples, then resume at observation 81.
+struct Probe {
+  output: Arc<LiveOutput>,
+  wire: Receiver<Vec<u8>>,
+  worker: JoinHandle<Result<(), String>>,
+}
+
+fn output(
+  session: &LiveSession,
+  progress: Arc<StreamProgress>,
+) -> (Arc<LiveOutput>, Receiver<Vec<u8>>) {
+  let (tx, rx) = channel();
+  let output = LiveOutput {
+    control: session.control.clone(),
+    progress,
+    main: Channel::new(move |body| {
+      let InvokeResponseBody::Raw(bytes) = body else {
+        panic!("unexpected marker")
+      };
+      tx.send(bytes).unwrap();
+      Ok(())
+    }),
+  };
+  (Arc::new(output), rx)
+}
+
+struct Pair {
+  delivery: Delivery,
+  readers: [Probe; 2],
+  stalled: usize,
+}
+
+impl Pair {
+  fn new(stalled: usize, frame: &AudioFramePayload) -> Self {
+    let session = LiveSession::default();
+    let (desktop, wire) = output(&session, session.begin_delivery(10).unwrap());
+    let (mut delivery, worker) = Delivery::desktop(desktop.clone(), Arc::default(), true).unwrap();
+    let first = Probe {
+      output: desktop,
+      wire,
+      worker,
+    };
+    let (second, wire) = output(&session, StreamProgress::new(11));
+    let reader = delivery.attach(second.progress.clone());
+    let worker_output = second.clone();
+    let worker =
+      std::thread::spawn(move || reader.serve(&worker_output, &Default::default(), true));
+    let mut pair = Self {
+      delivery,
+      readers: [
+        first,
+        Probe {
+          output: second,
+          wire,
+          worker,
+        },
+      ],
+      stalled,
+    };
+    for _ in 0..56 {
+      pair.offer(
+        frame,
+        Progress {
+          sequence: Some(0),
+          ..Default::default()
+        },
+      );
+    }
+    pair
+  }
+
+  fn offer(&mut self, frame: &AudioFramePayload, progress: Progress) {
+    let number = progress.sequence.unwrap();
+    let accepted = self
+      .delivery
+      .publish(frame.clone(), progress, Boundary::default());
+    let skipped = (65..=80).contains(&number);
+    assert_eq!(accepted, Some(self.stalled != 0 || !skipped));
+    for (i, probe) in self.readers.iter().enumerate() {
+      let p = &probe.output.progress;
+      if i == self.stalled && skipped {
+        assert!(probe.wire.try_recv().is_err());
+        if number == 80 {
+          p.acknowledge(p.id, 120);
+        }
+        continue;
+      }
+      let bytes = probe
+        .wire
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .unwrap();
+      let length = u32::from_le_bytes(bytes[..4].try_into().unwrap()) as usize;
+      let header: serde_json::Value = serde_json::from_slice(&bytes[4..4 + length]).unwrap();
+      assert_eq!(header["historySequence"], number);
+      assert_eq!(
+        header["historySkipped"].as_bool().unwrap_or(false),
+        number == 103
+      );
+      let seq = header["seq"].as_u64().unwrap();
+      if i != self.stalled || number > 80 {
+        p.acknowledge(p.id, seq);
+      }
+      if number == 75 && self.stalled == 0 {
+        export("healthy", bytes);
+        continue;
+      }
+      if number == 81 && i == self.stalled {
+        assert_eq!(seq, 121);
+        export(if i == 0 { "desktop" } else { "observer" }, bytes);
+      }
+    }
+  }
+
+  fn finish(self) {
+    drop(self.delivery);
+    for probe in self.readers {
+      probe.worker.join().unwrap().unwrap();
+    }
+  }
+}
+
 #[test]
 fn production_reader_replay() {
-  let mut writer = fixture();
+  let writer = fixture();
+  let views = writer.views.clone();
+  let availability = writer.availability.clone();
+  let app = writer.app.clone();
+  let (input, worker) = history_handoff::start(256, 2 * 1024 * 1024, writer);
+  let mut capture = Capture {
+    input,
+    availability,
+    app,
+    recording: Arc::new(true.into()),
+  };
+  let published = |sequence| {
+    let deadline = Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+      let guard = views.lock().unwrap();
+      if let Some(cut) = &guard.live {
+        if cut.sequence == sequence {
+          return (cut.clone(), guard.generation);
+        }
+      }
+      drop(guard);
+      assert!(Instant::now() < deadline, "writer never reached {sequence}");
+      std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+  };
   let mut pipeline = MeterPipeline::new(48000, 2);
   let mut frame = pipeline
     .push_pcm_f32_with_requests(
@@ -54,14 +207,9 @@ fn production_reader_replay() {
   frame.auto_channel_roles = Some(vec!["L".to_owned(), "R".to_owned()]);
   frame.waveform_blocks.clear();
   frame.loudness_hist_tick = None;
+  let mut pairs = [Pair::new(0, &frame), Pair::new(1, &frame)];
   let mut clock = SessionClock::default();
-  let mut cursor = Cursor::default();
   for seq in 1..=160 {
-    cursor.sequence = seq;
-    if seq == 103 {
-      writer.gap(seq, seq);
-      continue;
-    }
     if seq == 81 {
       clock.resume();
     }
@@ -91,20 +239,31 @@ fn production_reader_replay() {
         ..Default::default()
       },
     )]);
-    assert!(writer.append(cursor, &Observation::capture(&frame, offset)));
+    if seq == 103 {
+      // The actual history queue rejects an oversized row. Both displays still see it.
+      tick
+        .vectorscope_by_key
+        .get_mut(pair)
+        .unwrap()
+        .pairs
+        .resize(550_000, 0.);
+    }
+    let progress = capture.offer(&frame, offset);
+    assert_eq!(progress.skipped, seq == 103);
+    for pair in &mut pairs {
+      pair.offer(&frame, progress);
+    }
     if seq == 64 {
-      let views = writer.views.lock().unwrap();
-      let cut = views.live.as_ref().unwrap();
+      let (cut, epoch) = published(seq);
       let (rows, more) = cut.timeline.page(&cut.file, 0, 10000, 0).unwrap();
       assert_eq!(rows.len(), 64);
-      export("early", encode_range(&rows, views.generation, cut, more));
+      export("early", encode_range(&rows, epoch, &cut, more));
     }
   }
-  assert_eq!(writer.lost, 1);
-  let (cut, epoch) = {
-    let views = writer.views.lock().unwrap();
-    (views.live.clone().unwrap(), views.generation)
-  };
+  for pair in pairs {
+    pair.finish();
+  }
+  let (cut, epoch) = published(160);
   for (name, after) in [("late", 0), ("catchup", 64)] {
     let (rows, more) = cut.timeline.page(&cut.file, 0, 10000, after).unwrap();
     assert_eq!(rows.len() as u64, 159 - after);
@@ -122,7 +281,12 @@ fn production_reader_replay() {
     )
     .unwrap(),
   );
-  writer.gap(161, 163);
+  for _ in 161..=163 {
+    assert!(!capture.input.offer(3 * 1024 * 1024, || unreachable!()));
+  }
+  drop(capture);
+  let mut writer = worker.join().unwrap();
+  assert_eq!(writer.lost, 4);
   let trailing = writer.views.lock().unwrap().live.clone().unwrap();
   assert_eq!(cut.timeline.processed_sequence, 160);
   assert_eq!(trailing.timeline.processed_sequence, 163);

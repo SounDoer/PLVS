@@ -35,6 +35,9 @@ pub(super) struct Producer<T> {
 }
 
 impl<T> Producer<T> {
+  pub fn sequence(&self) -> u64 {
+    self.cursor.sequence
+  }
   // The payload budget includes the write in progress. The fixed queue allocation
   // separately bounds the number of headers, including zero-length measurements.
   pub fn offer(&mut self, bytes: usize, create: impl FnOnce() -> T) -> bool {

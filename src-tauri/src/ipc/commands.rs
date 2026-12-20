@@ -826,8 +826,17 @@ pub fn set_dialogue_vad_engine(engine: String, state: State<'_, AppState>) -> Re
 /// bridge reads it to bound how many frames it sends ahead of a possibly-stalled UI. Monotonic:
 /// out-of-order or stale acks are ignored.
 #[tauri::command]
-pub fn ack_frames(stream_id: u32, seq: u64, state: State<'_, AppState>) -> Result<(), String> {
-  state.live.acknowledge(stream_id, seq);
+pub fn ack_frames(
+  stream_id: u32,
+  seq: u64,
+  loss_seq: Option<u64>,
+  state: State<'_, AppState>,
+) -> Result<(), String> {
+  if let Some(loss) = loss_seq {
+    state.live.acknowledge_loss(stream_id, loss);
+  } else {
+    state.live.acknowledge(stream_id, seq);
+  }
   Ok(())
 }
 

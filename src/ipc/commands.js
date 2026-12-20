@@ -111,8 +111,10 @@ export async function startAudioCapture({
     if ("droppedChunks" in frame) {
       // Closing reset requests precedes the native stop and its final loss report.
       onDroppedChunks?.(frame.droppedChunks);
+      if (frame.lossSeq) void invoke("ack_frames", { streamId, seq: 0, lossSeq: frame.lossSeq });
     } else {
       onFrame(frame);
+      if (frame.ackRequested) void ackFrames(frame.seq, streamId);
     }
     acceptBoundary(pendingReset?.boundary);
   };

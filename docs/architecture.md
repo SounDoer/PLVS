@@ -508,7 +508,7 @@ The dedicated Live meter consumer requests low relative priority in the Windows 
 task, user-initiated QoS on macOS, or nice -1 on Linux when permitted from the default nice
 level. On Linux the dialogue worker restores the original nice value before starting its own
 workers if it inherited a boost from PLVS. A rejected request leaves capture running. The meter
-thread also handles visual analysis and IPC, so it does not request hard real-time priority. The device callback never performs registration.
+thread also handles visual analysis and queues display frames, so it does not request hard real-time priority. The device callback never performs registration.
 
 Each Workbench owns a native Live session and one source slot shared with File analysis.
 A single-use native reservation identifies a capture stream before the device opens. Stop,
@@ -522,6 +522,21 @@ the boundary even without new PCM. The command response and subsequent frames re
 ordered frames and loss messages preceded the change. Desktop applies the result once at that
 position. If a response fails in transit, Desktop inspects the last boundary without repeating
 the reset. Each stream remembers the last reset outcome and rejects older or conflicting IDs.
+
+The meter offers each observation to history before publishing one immutable frame to the
+display queues. Each reader has independent sequence numbers and a transport worker. The
+desktop worker encodes FrameWire and sends on its ordered Tauri channel. A stalled reader
+can hold at most 120 frames and 64 MiB of frame reservations, including messages already
+sent but awaiting acknowledgement. An individual reservation is limited to half the budget.
+At half capacity the encoder requests immediate acknowledgement so the normal six-frame
+heartbeat cannot strand credit. The bridge accounts for PCM loss markers separately with
+120 reserved slots. Diagnostics still count every lost chunk when marker credit is exhausted.
+
+A Live frame carries the history observation sequence when recording is enabled. That sequence
+advances even on a rejected history write. Each reader's delivery sequence advances only
+for admitted frames. A skipped display frame may still have an archived observation.
+A reader joining midstream gets the cached frequency grid and its own reset message count.
+The desktop owns the runtime lifetime. A secondary reader can leave without stopping capture.
 
 The consumer reports pending losses every 480 delivered chunks, after one second with pending
 losses, before a full measurement reset, or at shutdown, whichever comes first. Loss notifications

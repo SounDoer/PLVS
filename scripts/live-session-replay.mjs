@@ -42,6 +42,15 @@ try {
     ["test", "--manifest-path", "src-tauri/Cargo.toml", "--lib", "production_reader_replay"],
     { stdio: "inherit", env: { ...process.env, PLVS_SESSION_TRACE: dir } }
   );
+  const healthy = read("healthy");
+  assert.equal(healthy.historySequence, 75);
+  assert.equal(healthy.peakDb[0], -1);
+  for (const name of ["desktop", "observer"]) {
+    const recovered = read(name);
+    assert.equal(recovered.seq, 121);
+    assert.equal(recovered.historySequence, 81);
+    assert.equal(recovered.peakDb[0], -32);
+  }
   const early = read("early");
   const late = read("late");
   const catchup = read("catchup");

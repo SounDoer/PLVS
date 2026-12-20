@@ -1,5 +1,6 @@
 //! Workbench-owned Live state. A stream may end without ending a measurement.
 mod control;
+pub(crate) mod delivery;
 use super::meter_pipeline::LiveSessionCarry;
 use crate::ipc::types::AnalysisRequests;
 pub use control::Boundary;
@@ -29,18 +30,28 @@ pub struct LiveOutput {
   pub progress: Arc<StreamProgress>,
 }
 
+#[derive(Default)]
 pub struct StreamProgress {
+  losses_sent: AtomicU64,
+  losses_acked: AtomicU64,
   pub id: u32,
   sent: AtomicU64,
   pub acknowledged: AtomicU64,
 }
 
 impl StreamProgress {
+  pub(crate) fn new(id: u32) -> Arc<Self> {
+    Arc::new(Self {
+      id,
+      ..Default::default()
+    })
+  }
+
   pub fn issued(&self, sequence: u64) {
     self.sent.store(sequence, Ordering::Release);
   }
 
-  fn acknowledge(&self, id: u32, sequence: u64) {
+  pub(crate) fn acknowledge(&self, id: u32, sequence: u64) {
     if id == self.id && sequence <= self.sent.load(Ordering::Acquire) {
       self.acknowledged.fetch_max(sequence, Ordering::Relaxed);
     }
@@ -82,11 +93,7 @@ impl LiveSession {
   }
 
   pub fn begin_delivery(&self, id: u32) -> Result<Arc<StreamProgress>, String> {
-    let progress = Arc::new(StreamProgress {
-      id,
-      sent: AtomicU64::new(0),
-      acknowledged: AtomicU64::new(0),
-    });
+    let progress = StreamProgress::new(id);
     *self.progress.lock().map_err(|_| "delivery unavailable")? = Some(progress.clone());
     Ok(progress)
   }
@@ -99,6 +106,19 @@ impl LiveSession {
       .as_ref()
     {
       p.acknowledge(id, seq);
+    }
+  }
+
+  pub fn acknowledge_loss(&self, id: u32, seq: u64) {
+    if let Some(p) = self
+      .progress
+      .lock()
+      .unwrap_or_else(|e| e.into_inner())
+      .as_ref()
+    {
+      if p.id == id && seq <= p.losses_sent.load(Ordering::Acquire) {
+        p.losses_acked.fetch_max(seq, Ordering::Release);
+      }
     }
   }
 

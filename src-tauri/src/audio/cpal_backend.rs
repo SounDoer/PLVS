@@ -1212,7 +1212,6 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   progress: Arc<CaptureProgress>,
 ) {
   let _scheduling = super::scheduling::meter_thread();
-  let acked_seq = &frame_subscribers.progress.acknowledged;
   let ui_frame_diagnostics = app
     .try_state::<crate::state::AppState>()
     .map(|s| s.ui_frame_diagnostics.clone())
@@ -1221,7 +1220,6 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
     .try_state::<crate::state::AppState>()
     .map(|s| s.live.requests.clone())
     .unwrap_or_else(|| Arc::new(Mutex::new(AnalysisRequests::default())));
-  let mut sent_seq: u64 = 0;
   let mut dropped_frames: u64 = 0;
   let plan = super::source_layout::MonitoringPlan::new(channels, native_layout);
   let channels = plan.channels();
@@ -1264,19 +1262,23 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       .unwrap_or_else(|e| e.into_inner())
   };
   let boundary = std::cell::Cell::new(control().open(stream_id, resumed));
-  let sent_losses = std::cell::Cell::new(0u64);
-  // Confirm the actual carry before any loss or PCM can enter this stream's channel.
-  if !resumed {
-    let _ = frame_subscribers
-      .main
-      .send(tauri::ipc::InvokeResponseBody::Json(
-        r#"{"sessionRestarted":true}"#.into(),
-      ));
-  }
+  use crate::engine::live_session::delivery::Delivery;
+  let (mut readers, desktop) = match Delivery::desktop(
+    frame_subscribers.clone(),
+    ui_frame_diagnostics.clone(),
+    resumed,
+  ) {
+    Ok(pair) => pair,
+    Err(error) => {
+      log::error!("Unable to start desktop delivery: {error}");
+      control().close(stream_id);
+      return;
+    }
+  };
   let mut timing = super::performance::MeterWindow::default();
   let mut last_report = Instant::now();
   let mut measurement_start = None;
-  let report_losses = |timing: &mut super::performance::MeterWindow| {
+  let report_losses = |timing: &mut super::performance::MeterWindow, readers: &mut Delivery| {
     let (dropped, cutoff) = take_losses_at(&dropped_chunks, Instant::now);
     if let Some((depth, age, samples, p95, p99, max)) = timing.finish(dropped > 0) {
       ui_frame_diagnostics.record_audio_dropped_chunks(dropped);
@@ -1285,15 +1287,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       let oversized = losses.oversized.load(Ordering::Relaxed);
       let rejected = losses.rejected.load(Ordering::Relaxed);
       log::warn!("Capture dropped {dropped} audio chunks before analysis rate={sample_rate} channels={channels} queue_peak_sampled={depth}/{} oldest_us={age} dsp_samples={samples} dsp_us_p95={p95} p99={p99} max={max} pool_empty_total={empty} oversized_total={oversized} enqueue_rejected_total={rejected}", delivery.buffers.capacity());
-      let marker =
-        serde_json::json!({ "droppedChunks": dropped, "liveBoundary": boundary.get() }).to_string();
-      if frame_subscribers
-        .main
-        .send(tauri::ipc::InvokeResponseBody::Json(marker))
-        .is_ok()
-      {
-        sent_losses.set(sent_losses.get() + 1);
-      }
+      readers.losses(dropped, boundary.get());
     }
     cutoff
   };
@@ -1306,7 +1300,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
     if dropped_chunks.load(Ordering::Relaxed) != 0
       && last_report.elapsed() >= Duration::from_secs(1)
     {
-      report_losses(&mut timing);
+      report_losses(&mut timing, &mut readers);
       last_report = Instant::now();
     }
     if delivery.producer_stopped.load(Ordering::Acquire) && delivery.buffers.is_empty() {
@@ -1319,13 +1313,13 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
           MeterResetKind::History | MeterResetKind::Rules { .. }
         );
         if resets_history {
-          last_report = report_losses(&mut timing);
+          last_report = report_losses(&mut timing, &mut readers);
         }
         let result = control().reset(
           stream_id,
           request.request_id,
           request.kind,
-          sent_seq + sent_losses.get(),
+          readers.desktop_messages(),
           |kind| {
             apply_meter_reset(
               &mut pipeline,
@@ -1400,7 +1394,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       arrived_at,
     );
     if timing.record(dsp_begin.elapsed().as_micros() as u64) {
-      report_losses(&mut timing);
+      report_losses(&mut timing, &mut readers);
       last_report = Instant::now();
       if dropped_frames > 0 {
         log::warn!(
@@ -1410,49 +1404,23 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       }
     }
     let mut should_stop = false;
-    if let Some(mut f) = frame {
+    if let Some(f) = frame {
       let offset = history_clock.advance(f.timestamp_ms, &f.waveform_blocks);
-      let history_progress = Some(match history.as_mut() {
+      let history_progress = match history.as_mut() {
         Some(session) => session.offer(&f, offset),
         None => crate::engine::live_history::Progress {
           offset,
           skipped: true,
-          floor: 0,
+          ..Default::default()
         },
-      });
-
-      // Backpressure: the UI Channel never blocks, so a stalled webview would let frames pile up
-      // in the host process until OOM. Drop frames once too many are sent-but-unacked; sending
-      // resumes automatically once the UI acks and the backlog clears.
-      if frame_inflight_exceeds(
-        sent_seq,
-        acked_seq.load(Ordering::Relaxed),
-        MAX_FRAMES_INFLIGHT,
-      ) {
-        dropped_frames += 1;
-        ui_frame_diagnostics.record_dropped();
-        pcm_pool.recycle(floats);
-        continue;
-      }
-      sent_seq += 1;
-      f.seq = sent_seq;
-      let Ok(message) =
-        crate::ipc::frame_encode::encode_live_frame(&f, history_progress, Some(boundary.get()))
-      else {
-        // The envelope cannot fail on data the pipeline produces, so this is not a frame to skip
-        // and retry -- it means the payload itself is malformed. Stop rather than stream garbage.
-        pcm_pool.recycle(floats);
-        break;
       };
-      frame_subscribers.progress.issued(sent_seq);
-      if frame_subscribers
-        .main
-        .send(tauri::ipc::InvokeResponseBody::Raw(message))
-        .is_err()
-      {
-        should_stop = true;
-      } else {
-        ui_frame_diagnostics.record_sent(sent_seq, acked_seq.load(Ordering::Relaxed));
+      match readers.publish(f, history_progress, boundary.get()) {
+        Some(true) => {}
+        Some(false) => {
+          dropped_frames += 1;
+          ui_frame_diagnostics.record_dropped();
+        }
+        None => should_stop = true,
       }
     }
     pcm_pool.recycle(floats);
@@ -1460,7 +1428,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       break;
     }
   }
-  report_losses(&mut timing);
+  report_losses(&mut timing, &mut readers);
   if let Some(slot) = live_session_carry {
     if let Ok(mut carry) = slot.lock() {
       *carry = Some(pipeline.into_live_session_carry(sample_rate));
@@ -1469,6 +1437,12 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
         session.history = history.map(|capture| capture.suspend());
       }
     }
+  }
+  drop(readers);
+  match desktop.join() {
+    Ok(Ok(())) => {}
+    Ok(Err(error)) => log::warn!("Live desktop disconnected: {error}"),
+    Err(_) => log::error!("Live desktop delivery worker panicked"),
   }
   control().close(stream_id);
 }

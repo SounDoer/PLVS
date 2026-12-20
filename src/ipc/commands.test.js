@@ -160,6 +160,14 @@ describe("audio engine command seam", () => {
     expect(invoke).toHaveBeenCalledWith("audio_stop", { streamId: 71 });
   });
 
+  it("releases large frame and loss credit independently on the owning stream", async () => {
+    const channel = await startAudioCapture({ deviceId: "default", onFrame: vi.fn() });
+    channel.onmessage({ seq: 2, ackRequested: true });
+    channel.onmessage({ droppedChunks: 3, lossSeq: 1 });
+    expect(invoke).toHaveBeenCalledWith("ack_frames", { streamId: 71, seq: 2 });
+    expect(invoke).toHaveBeenCalledWith("ack_frames", { streamId: 71, seq: 0, lossSeq: 1 });
+  });
+
   it("lists capture applications through the native boundary", async () => {
     await listCaptureApplications();
     expect(invoke).toHaveBeenCalledWith("list_capture_applications");

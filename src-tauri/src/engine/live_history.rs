@@ -208,8 +208,9 @@ struct Availability {
   floor: std::sync::atomic::AtomicU64,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub(crate) struct Progress {
+  pub sequence: Option<u64>,
   pub offset: u64,
   pub skipped: bool,
   pub floor: u64,
@@ -340,6 +341,7 @@ impl Capture {
     // writer queue or waiting for the retention lock on the meter worker.
     if !self.recording.load(std::sync::atomic::Ordering::Relaxed) {
       return Progress {
+        sequence: None,
         offset,
         skipped: true,
         floor: 0,
@@ -350,6 +352,7 @@ impl Capture {
     });
     use std::sync::atomic::Ordering;
     Progress {
+      sequence: Some(self.input.sequence()),
       offset,
       skipped: !queued,
       floor: self.availability.floor.load(Ordering::Relaxed),
