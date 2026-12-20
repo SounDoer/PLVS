@@ -155,3 +155,24 @@ it("bounds Stop when storage stalls and ignores the expired read", async () => {
     vi.useRealTimers();
   }
 });
+
+it("retires an in-flight gap on Stop timeout without dropping delivered rows or blocking resume", async () => {
+  vi.useFakeTimers();
+  try {
+    const { intake, push, complete, readGap } = fixture();
+    push(1);
+    push(3);
+    const stopped = intake.finishHistory();
+    await vi.advanceTimersByTimeAsync(1000);
+    await stopped;
+    expect(intake.snapshotPlaybackHistory().timestampAt(1)).toBe(1120);
+    readGap.mockResolvedValueOnce({ through: 4, rows: [] });
+    push(5);
+    expect(readGap).toHaveBeenCalledTimes(2);
+    await complete();
+    expect(intake.snapshotPlaybackHistory().length).toBe(3);
+    expect(intake.snapshotPlaybackHistory().timestampAt(2)).toBe(1200);
+  } finally {
+    vi.useRealTimers();
+  }
+});

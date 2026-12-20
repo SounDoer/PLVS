@@ -154,3 +154,24 @@ it("carries an early peak through compacted pages when a reader joins near the e
   expect(frozenPlaybackMax(playback, playback)("peak", sequence - 1)).toEqual([-1, -48]);
   expect(source.snapshotPlaybackHistory()).toBeNull();
 });
+
+it("rebuilds archived channel labels and preserves exact matching local labels", async () => {
+  const { FrameIntake } = await import("./FrameIntake.js");
+  const live = new FrameIntake({ live: true });
+  const row = (timestampMs) => ({
+    timestampMs,
+    peakDb: [-10, -11, -12],
+    autoChannelRoles: ["L", "R", "C"],
+    loudnessHistTick: { timestampMs, vectorscopePairX: 2, vectorscopePairY: 1 },
+  });
+  live.setCurrentChannelMetadata({ frequencyLabel: "C", vectorscopePairLabel: "Center/Right" });
+  live.pushFrame(/** @type {any} */ (row(100)), 600, 48000, false, 1500);
+  const review = live.createReviewIndex();
+  review.appendFrozenRow(row(100), 600, 1500, 48000);
+  review.appendFrozenRow(row(200), 600, 1500, 48000);
+  expect(review.getChannelMetadataSnap().rowAt(0)).toEqual({
+    frequencyLabel: "C",
+    vectorscopePairLabel: "Center/Right",
+  });
+  expect(review.getChannelMetadataSnap().rowAt(1).vectorscopePairLabel).toBe("C/R");
+});

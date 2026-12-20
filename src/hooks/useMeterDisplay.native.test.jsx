@@ -15,7 +15,7 @@ vi.mock("../ipc/liveSnapshot.js", () => ({
 
 it("anchors reverse seeks to the accepted cut and keeps File local", async () => {
   let revision = 0;
-  let edge = 4000;
+  let edge = 3200;
   const live = {
     current: {
       historyGeneration: 3,
@@ -30,12 +30,12 @@ it("anchors reverse seeks to the accepted cut and keeps File local", async () =>
     stamp: { generation: 3, revision },
     position: targetMs == null ? null : { token: 7, startMs: 40, endMs: 4000, targetMs },
   });
-  vi.mocked(liveSnapshot).mockImplementation(async (expected, targetMs) => {
+  vi.mocked(liveSnapshot).mockImplementation(async (expected, targetMs, offsetMs) => {
     if (expected) {
       expect(expected.revision).toBe(revision);
       revision++;
     }
-    return state(targetMs);
+    return state(offsetMs == null ? targetMs : 4000 - offsetMs);
   });
   const { result } = renderHook(() => useMeterDisplay(live, source));
   await act(async () => {});

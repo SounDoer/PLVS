@@ -264,6 +264,21 @@ fn normalize_process_capture_format(sample_rate: u32, channels: u16) -> (u32, u1
   (sample_rate, channels)
 }
 
+/// Replace a reloaded desktop's channel without reopening the device.
+#[tauri::command]
+pub fn rejoin_audio_stream(
+  state: State<'_, AppState>,
+  stream_id: u32,
+  on_frame: tauri::ipc::Channel<tauri::ipc::InvokeResponseBody>,
+) -> Result<(u64, u32), String> {
+  let _transition = state.begin_transition()?;
+  let source = state.source.lock().map_err(|_| "source unavailable")?;
+  if !matches!(&*source,EngineSource::Live{id,..} if *id==stream_id) {
+    return Err("Live source changed".into());
+  }
+  state.live.rejoin(stream_id, on_frame)
+}
+
 #[tauri::command]
 pub fn reserve_audio_stream(state: State<'_, AppState>) -> Result<u32, String> {
   state.live.reserve()

@@ -70,10 +70,29 @@ pub(crate) struct Session {
   subscribers: Subscribers,
 }
 
-type Subscribers = Arc<Mutex<HashMap<String, tauri::ipc::Channel<u64>>>>;
+struct Follower {
+  updates: tauri::ipc::Channel<u64>,
+  outstanding: bool,
+}
+
+type Subscribers = Arc<Mutex<HashMap<String, Follower>>>;
+fn acknowledge_wakeup(subscribers: &Subscribers, label: &str, id: u32) {
+  if let Ok(mut clients) = subscribers.lock() {
+    if let Some(client) = clients.get_mut(label).filter(|c| c.updates.id() == id) {
+      client.outstanding = false;
+    }
+  }
+}
+
 fn notify_readers(subscribers: &Subscribers, sequence: u64) {
   if let Ok(mut clients) = subscribers.lock() {
-    clients.retain(|_, ch| ch.send(sequence).is_ok());
+    clients.retain(|_, client| {
+      if client.outstanding {
+        return true;
+      }
+      client.outstanding = true;
+      client.updates.send(sequence).is_ok()
+    });
   }
 }
 static NEXT_SESSION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -159,7 +178,13 @@ pub(crate) fn follow_history(
     .subscribers
     .lock()
     .map_err(|_| "history unavailable")?;
-  clients.insert(window.label().to_owned(), updates);
+  clients.insert(
+    window.label().to_owned(),
+    Follower {
+      updates,
+      outstanding: false,
+    },
+  );
   Ok(())
 }
 
@@ -175,7 +200,7 @@ pub(crate) fn unfollow_history(
     .map_err(|_| "history unavailable")?;
   if clients
     .get(window.label())
-    .is_some_and(|client| client.id() == id)
+    .is_some_and(|client| client.updates.id() == id)
   {
     clients.remove(window.label());
   }
@@ -626,6 +651,7 @@ impl Sink<Observation> for Writer {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn live_history_range(
   window: tauri::WebviewWindow,
   token: Option<u64>,
@@ -634,12 +660,17 @@ pub(crate) async fn live_history_range(
   start: u64,
   end: u64,
   after: u64,
+  wakeup: Option<u32>,
 ) -> Result<tauri::ipc::Response, String> {
   use crate::ipc::wire::{FrameWire, FRAME_WIRE_VERSION};
   use tauri::Manager;
-  let views = window
-    .try_state::<Session>()
-    .ok_or("history unavailable")?
+  let session = window.try_state::<Session>().ok_or("history unavailable")?;
+  // Re-arm before taking the cut. A racing publication is either in this
+  // page or covered by the next (single) outstanding wakeup.
+  if let Some(id) = wakeup {
+    acknowledge_wakeup(&session.subscribers, window.label(), id);
+  }
+  let views = session
     .views
     .lock()
     .map_err(|_| "history unavailable")?
@@ -947,6 +978,33 @@ mod replay;
 #[cfg(test)]
 mod tests {
   use super::*;
+  #[test]
+  fn stalled_followers_hold_only_one_wakeup_and_old_ids_cannot_rearm() {
+    let clients = Subscribers::default();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let updates = tauri::ipc::Channel::new(move |_| {
+      tx.send(()).unwrap();
+      Ok(())
+    });
+    let id = updates.id();
+    clients.lock().unwrap().insert(
+      "main".into(),
+      Follower {
+        updates,
+        outstanding: false,
+      },
+    );
+    for n in 0..10000 {
+      notify_readers(&clients, n);
+    }
+    acknowledge_wakeup(&clients, "main", id.wrapping_add(1));
+    notify_readers(&clients, 10000);
+    assert_eq!(rx.try_iter().count(), 1);
+    acknowledge_wakeup(&clients, "main", id);
+    notify_readers(&clients, 10001);
+    assert_eq!(rx.try_iter().count(), 1);
+  }
+
   #[test]
   fn pressure_is_atomic_across_keys_and_preserves_frozen_rows() {
     let mut file = Blocks::new();

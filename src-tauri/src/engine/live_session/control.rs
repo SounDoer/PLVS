@@ -27,6 +27,13 @@ pub(crate) struct Control {
 }
 
 impl Control {
+  pub fn last_request(&self) -> u32 {
+    self
+      .last
+      .as_ref()
+      .map_or(self.current.request_id, |last| last.id)
+  }
+
   pub fn inspect(&self) -> Boundary {
     self.current
   }

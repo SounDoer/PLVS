@@ -1,4 +1,6 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, useEffect, useEffectEvent } from "react";
+import { inspectLiveBoundary } from "../ipc/commands.js";
+import { isTauri } from "../ipc/env.js";
 
 /**
  * @param {string} lifecycle
@@ -63,6 +65,33 @@ export function useCaptureTransport({ display, getLiveIntake }) {
       pendingStartRef.current = { resolve, reject };
     });
   };
+
+  const rejoinRef = useRef(null);
+  const resumeReload = useEffectEvent((boundary) => {
+    if (!boundary?.streamId || lifecycleRef.current !== "stopped" || deviceTransitionRef.current)
+      return;
+    rejoinRef.current = boundary.streamId;
+    void startLiveForControl().catch(() => {
+      rejoinRef.current = null;
+    });
+  });
+  useEffect(() => {
+    // Only a reloaded document may reclaim the already-open stream. Cold
+    // launches and ordinary React remounts never open an audio source here.
+    const navigation = /** @type {PerformanceNavigationTiming} */ (
+      performance.getEntriesByType?.("navigation")[0]
+    );
+    if (!isTauri() || navigation?.type !== "reload") return;
+    let active = true;
+    void inspectLiveBoundary()
+      .then((boundary) => {
+        if (active) resumeReload(boundary);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const stopLiveForControl = () => {
     if (lifecycleRef.current === "stopped") return Promise.resolve();
@@ -304,6 +333,7 @@ export function useCaptureTransport({ display, getLiveIntake }) {
   }
 
   return {
+    rejoinRef,
     running,
     lifecycle,
     getResetLifecycle: () => deviceTransitionRef.current ?? lifecycleRef.current,

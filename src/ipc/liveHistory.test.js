@@ -103,10 +103,12 @@ it("registers before catch-up, follows by sequence and releases on abort", async
     }
     if (command === "unfollow_history") return;
     if (args.generation == null) {
+      expect(args.wakeup).toBeNull();
       updates.onmessage(4);
       return page([1, 2], false, 2);
     }
     if (args.generation === 1 && args.after === 2) {
+      expect(args.wakeup).toBe(17);
       return page([3, 4], false, 4);
     }
     return page([1], false, 1, 2);

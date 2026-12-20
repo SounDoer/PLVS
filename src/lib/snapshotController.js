@@ -47,7 +47,11 @@ export function createSnapshotController({ request, publish, failed }) {
         if (intent && (release || latest)) continue;
         if (intent && state.stamp.generation !== intent.generation) continue;
         if (!intent && !state.position) continue;
-        state = await request(state.stamp, intent?.targetMs ?? null);
+        state = await request(
+          state.stamp,
+          intent?.targetMs ?? null,
+          intent?.relative ? intent.offset * 1000 : null
+        );
       } catch (error) {
         // A reply can be lost after commit. Reconcile once, never retry a
         // stale action against a different reader's selection.
@@ -70,7 +74,14 @@ export function createSnapshotController({ request, publish, failed }) {
       if (!latest && !release) {
         publish(
           state?.position ? state : null,
-          state?.position?.targetMs === intent?.targetMs ? intent : null
+          intent?.relative
+            ? state?.position &&
+              Math.abs(state.position.endMs - state.position.targetMs - intent.offset * 1000) < 1e-6
+              ? intent
+              : null
+            : state?.position?.targetMs === intent?.targetMs
+              ? intent
+              : null
         );
       }
     }

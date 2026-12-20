@@ -97,14 +97,37 @@ impl Session {
     &self,
     expected: Option<Stamp>,
     target: Option<f64>,
+    offset: Option<f64>,
   ) -> Result<SnapshotState, String> {
+    // Resolve relative gestures against the exact publication selected below.
+    // A renderer can be behind or have a coarser clock than the waveform.
     // Hold the slot until the decision commits. A replacement cannot silently
     // accept an action against the retired archive, even across a WebView reload.
     let slot = self.views.lock().map_err(|_| "history unavailable")?;
     let mut views = slot.lock().map_err(|_| "history unavailable")?;
     match expected {
       None => Ok(views.snapshot()),
-      Some(stamp) => views.select(stamp, target),
+      Some(stamp) => {
+        let target = if let Some(distance) = offset {
+          if !distance.is_finite() || distance < 0. {
+            return Err("invalid Snapshot offset".into());
+          }
+          let edge = if let Some(selection) = &views.selection {
+            selection.position.end_ms
+          } else {
+            views
+              .live
+              .as_ref()
+              .and_then(|cut| cut.timeline.selection_bounds())
+              .ok_or("no history")?
+              .1
+          };
+          Some(edge - distance)
+        } else {
+          target
+        };
+        views.select(stamp, target)
+      }
     }
   }
 }
@@ -115,9 +138,10 @@ pub(crate) fn live_snapshot(
   session: tauri::State<'_, Session>,
   expected: Option<Stamp>,
   target_ms: Option<f64>,
+  offset_ms: Option<f64>,
 ) -> Result<SnapshotState, String> {
   use tauri::Emitter;
-  let state = session.update_snapshot(expected, target_ms)?;
+  let state = session.update_snapshot(expected, target_ms, offset_ms)?;
   if expected.is_some() {
     let _ = app.emit("live-snapshot-changed", state);
   }
@@ -145,13 +169,30 @@ mod tests {
   }
 
   #[test]
+  fn relative_selection_uses_the_frozen_edge_instead_of_the_local_clock() {
+    let session = Session::new(std::env::temp_dir());
+    let archive = session.views.lock().unwrap().clone();
+    archive.lock().unwrap().live = Some(publication());
+    let initial = session.update_snapshot(None, None, None).unwrap();
+    let selected = session
+      .update_snapshot(Some(initial.stamp), Some(42.), Some(30.))
+      .unwrap();
+    assert_eq!(selected.position.unwrap().target_ms, 170.);
+    archive.lock().unwrap().live = None;
+    let moved = session
+      .update_snapshot(Some(selected.stamp), None, Some(40.))
+      .unwrap();
+    assert_eq!(moved.position.unwrap().target_ms, 160.);
+  }
+
+  #[test]
   fn late_reader_after_detach_and_rollover_observes_the_same_snapshot() {
     let session = Session::new(std::env::temp_dir());
     let archive = session.views.lock().unwrap().clone();
     archive.lock().unwrap().live = Some(publication());
-    let initial = session.update_snapshot(None, None).unwrap();
+    let initial = session.update_snapshot(None, None, None).unwrap();
     let enter = session
-      .update_snapshot(Some(initial.stamp), Some(119.5))
+      .update_snapshot(Some(initial.stamp), Some(119.5), None)
       .unwrap();
     let token = enter.position.unwrap().token;
     session.detach("desktop");
@@ -163,20 +204,24 @@ mod tests {
       views.shorten(40);
       assert_eq!(views.selected(token).unwrap().sequence, 5);
     }
-    assert_eq!(session.update_snapshot(None, None).unwrap(), enter);
+    assert_eq!(session.update_snapshot(None, None, None).unwrap(), enter);
     let seek = session
-      .update_snapshot(Some(enter.stamp), Some(9999.))
+      .update_snapshot(Some(enter.stamp), Some(9999.), None)
       .unwrap();
     assert_eq!(seek.position.unwrap().target_ms, 200.);
     assert_eq!(seek.position.unwrap().token, token);
-    assert!(session.update_snapshot(Some(enter.stamp), None).is_err());
+    assert!(session
+      .update_snapshot(Some(enter.stamp), None, None)
+      .is_err());
     let back = session
-      .update_snapshot(Some(seek.stamp), Some(60.))
+      .update_snapshot(Some(seek.stamp), Some(60.), None)
       .unwrap();
     assert_eq!(back.position.unwrap().target_ms, 60.);
     let delayed = archive.lock().unwrap().selected(token).unwrap();
     let released = Arc::downgrade(&delayed);
-    session.update_snapshot(Some(back.stamp), None).unwrap();
+    session
+      .update_snapshot(Some(back.stamp), None, None)
+      .unwrap();
     assert!(archive.lock().unwrap().selected(token).is_err());
     assert_eq!(delayed.sequence, 5);
     drop(delayed);

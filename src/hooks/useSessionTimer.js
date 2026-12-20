@@ -83,12 +83,12 @@ export function useSessionTimer() {
   }, [updateElapsed]);
 
   const resetTimer = useCallback(
-    ({ restart = false } = {}) => {
+    ({ restart = false, elapsedMs = 0 } = {}) => {
       cancelAnimationFrame(rafIdRef.current);
-      accumulatedMsRef.current = 0;
+      accumulatedMsRef.current = elapsedMs;
       runStartedAtRef.current = restart ? performance.now() : null;
       lastTickMsRef.current = 0;
-      updateElapsed(0);
+      updateElapsed(elapsedMs);
       if (restart) rafIdRef.current = requestAnimationFrame(loopRef.current);
     },
     [updateElapsed]

@@ -258,15 +258,15 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
         const { generation } = state.stamp;
         if (live.historyGeneration != null && generation !== live.historyGeneration) return;
         const { token, targetMs, startMs, endMs } = state.position;
-        if (!intent) anchor.current = { generation, first: startMs, edge: endMs, elapsedMs: endMs };
+        anchor.current = { generation, first: startMs, edge: endMs, elapsedMs: endMs };
         const show = (intake) => {
-          commitOffset(intent?.offset ?? Math.max(0, endMs - targetMs) / 1000, {
+          commitOffset(intent?.relative ? intent.offset : Math.max(0, endMs - targetMs) / 1000, {
             timestampMs: intent?.relative ? null : targetMs,
             targetMs,
             token,
             intake,
             acceptedSource: restored?.source,
-            elapsedMs: intent?.elapsedMs ?? endMs,
+            elapsedMs: endMs,
           });
         };
         if (restored?.token === token) return show(restored.intake);

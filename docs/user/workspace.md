@@ -166,8 +166,9 @@ reading. Wait for the update before interpreting the new position.
 
 Dragging uses the same frozen history while Live capture continues. Click **Live** to see the
 latest measurements again. The Live Snapshot clock shows the same elapsed time for a given
-point whether you select it on a chart or through Agent Control. An offset of zero selects the
-latest loudness measurement. You can select newer waveform samples directly on the waveform.
+point whether you select it on a chart or through Agent Control. Offsets count back from the end of the frozen history.
+An offset of zero selects the latest retained moment. When the Workbench display reloads
+during Live capture, it reconnects to the running measurement and restores the selected moment.
 File analysis uses its recorded media checkpoints, including the final partial visual block.
 
 The default **Live / Snapshot** shortcut (`CmdOrCtrl+2`) freezes the latest retained Live

@@ -93,11 +93,29 @@ impl Reader {
     diagnostics: &UiFrameDiagnosticsCounters,
     resumed: bool,
   ) -> Result<(), String> {
-    let send = |body| output.main.send(body).map_err(|e| e.to_string());
+    let send = |body, frame, loss| {
+      let channel = {
+        let target = self
+          .progress
+          .replacement
+          .lock()
+          .map_err(|_| "delivery unavailable")?;
+        if let Some(seq) = frame {
+          self.progress.issued(seq);
+        }
+        if let Some(seq) = loss {
+          self.progress.losses_sent.store(seq, Ordering::Release);
+        }
+        target.as_ref().unwrap_or(&output.main).clone()
+      };
+      channel.send(body).map_err(|e| e.to_string())
+    };
     if !resumed {
-      send(InvokeResponseBody::Json(
-        r#"{"sessionRestarted":true}"#.into(),
-      ))?;
+      send(
+        InvokeResponseBody::Json(r#"{"sessionRestarted":true}"#.into()),
+        None,
+        None,
+      )?;
     }
     while let Ok(message) = self.incoming.recv() {
       match message {
@@ -118,8 +136,7 @@ impl Reader {
           if body.len() > bytes {
             return Err("Live frame exceeded its reserved wire size".into());
           }
-          self.progress.issued(seq);
-          send(InvokeResponseBody::Raw(body))?;
+          send(InvokeResponseBody::Raw(body), Some(seq), None)?;
           diagnostics.record_sent(seq, self.progress.acknowledged.load(Ordering::Relaxed));
         }
         Message::Loss {
@@ -129,8 +146,11 @@ impl Reader {
         } => {
           let marker =
             serde_json::json!({"droppedChunks":chunks,"lossSeq":seq,"liveBoundary":boundary});
-          self.progress.losses_sent.store(seq, Ordering::Release);
-          send(InvokeResponseBody::Json(marker.to_string()))?;
+          send(
+            InvokeResponseBody::Json(marker.to_string()),
+            None,
+            Some(seq),
+          )?;
         }
       }
     }
@@ -305,10 +325,16 @@ impl Delivery {
   ) -> Option<bool> {
     let _owner = self.readers[0].lease.upgrade()?;
     self.readers.retain(|r| r.lease.strong_count() != 0);
+    let rejoined = self.readers[0]
+      .progress
+      .resend_grid
+      .swap(false, Ordering::AcqRel);
     if !frame.band_grid_centers_hz.is_empty() {
       self.grid.clone_from(&frame.band_grid_centers_hz);
       self.grid_id = frame.band_grid_id;
-    } else if self.grid_id == frame.band_grid_id && self.readers.iter().any(|r| r.frames == 0) {
+    } else if self.grid_id == frame.band_grid_id
+      && (rejoined || self.readers.iter().any(|r| r.frames == 0))
+    {
       frame.band_grid_centers_hz.clone_from(&self.grid);
     }
     let bytes = reservation(&frame);

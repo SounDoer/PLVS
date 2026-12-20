@@ -73,6 +73,47 @@ fn output(
   (Arc::new(output), rx)
 }
 
+#[test]
+fn reloading_desktop_retires_old_credit_replays_grid_and_keeps_the_stream() {
+  let session = LiveSession::default();
+  let progress = session.begin_delivery(10).unwrap();
+  let boundary = session.control.lock().unwrap().open(10, false);
+  let (desktop, wire) = output(&session, progress.clone());
+  let (mut delivery, worker) =
+    Delivery::desktop(session.requests.clone(), desktop, Arc::default(), true).unwrap();
+  let mut frame = MeterPipeline::new(48000, 2)
+    .push_pcm_f32_with_requests(
+      &[0.1; 9600],
+      &Default::default(),
+      None,
+      false,
+      Default::default(),
+    )
+    .unwrap();
+  frame.band_grid_centers_hz = vec![100., 200.];
+  let publish = |delivery: &mut Delivery, f| {
+    delivery.publish(f, Default::default(), boundary, &Default::default())
+  };
+  assert_eq!(publish(&mut delivery, frame.clone()), Some(true));
+  wire
+    .recv_timeout(std::time::Duration::from_secs(2))
+    .unwrap();
+  let (new, rx) = output(&session, progress);
+  assert!(session.rejoin(9, new.main.clone()).is_err());
+  assert_eq!(session.rejoin(10, new.main.clone()).unwrap(), (1, 0));
+  frame.band_grid_centers_hz.clear();
+  assert_eq!(publish(&mut delivery, frame), Some(true));
+  let bytes = rx.recv_timeout(std::time::Duration::from_secs(2)).unwrap();
+  let len = u32::from_le_bytes(bytes[..4].try_into().unwrap()) as usize;
+  let meta: serde_json::Value = serde_json::from_slice(&bytes[4..4 + len]).unwrap();
+  assert_eq!(meta["seq"], 2);
+  assert!(!meta["bandGridCentersHz"].is_null());
+  assert_eq!(session.acknowledged(), 1);
+  assert!(wire.try_recv().is_err());
+  drop(delivery);
+  worker.join().unwrap().unwrap();
+}
+
 struct Pair {
   delivery: Delivery,
   readers: [Probe; 2],

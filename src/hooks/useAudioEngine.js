@@ -66,7 +66,7 @@ const CAPTURE_INVALIDATION_RETRY_STEP_MS = 300;
  *   channelRolesRef: { current: any },
  *   dialogueGatingRef: { current: any },
  *   dialogueVadEngineRef: { current: any },
- *   transport: Pick<
+ *   transport: {rejoinRef?: {current: number | null}} & Pick<
  *     ReturnType<typeof import("./useCaptureTransport.js").useCaptureTransport>,
  *     "running" | "lifecycle" | "halt" | "markStarted" | "markStopped" | "markStopFailed" | "markSourceWaiting" | "beginAudioDropStream"
  *   >,
@@ -224,6 +224,8 @@ export function useAudioEngine({
     }
     const rebindingApplication = application?.waiting === true;
     if (rebindingApplication) recoveryPendingRef.current = true;
+    const rejoinId = transport.rejoinRef?.current;
+    let restoreClock = rejoinId != null;
     const continuation = continuationRef?.current ?? null;
     if (continuationRef) continuationRef.current = null;
     const retrying = recoveryPendingRef.current;
@@ -453,6 +455,10 @@ export function useAudioEngine({
           });
           const applyFrame = (f) => {
             if (!mounted || disconnected || recoveryScheduled || waitingOnApplicationMember) return;
+            if (restoreClock && Number.isFinite(f.timestampMs)) {
+              restoreClock = false;
+              resetTimer({ restart: true, elapsedMs: f.timestampMs + (f.historyOffsetMs ?? 0) });
+            }
             if (linuxApplication) {
               liveAudio.continuable = true;
             }
@@ -599,7 +605,9 @@ export function useAudioEngine({
           try {
             opening = true;
             const reportDrop = beginAudioDropStream?.(continueSession, retrying);
+            if (transport.rejoinRef) transport.rejoinRef.current = null;
             nativeStart = startAudioCapture({
+              ...(rejoinId != null && { rejoinId }),
               deviceId: engineDeviceId,
               ...(exactDevice?.endpointKey && { endpointKey: exactDevice.endpointKey }),
               ...(retrying && { recoveryAttempt: recoveryAttemptsRef.current }),

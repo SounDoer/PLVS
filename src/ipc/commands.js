@@ -43,10 +43,11 @@ export function migrateCaptureDeviceId(deviceId) {
 /**
  * `continueSession` resumes the statistics of the last stopped Live session (Stop then Start of
  * the same Source); otherwise the engine starts a fresh measurement.
- * @param {{ deviceId: string; endpointKey?: string; recoveryAttempt?: number; onStreamId?: (id: number) => void; shouldOpen?: () => boolean; processId?: number | null; applicationId?: string | null; mixApplicationIds?: string[]; mixOutputId?: string; mixInputs?: { id: string, channels: number[] }[]; mixRouting?: { roles: string[], routes: Record<string, any>, outputRoles?: string[], applicationChannels?: number, applicationRoles?: Record<string, string[]> }; mixInput?: { id: string, channels: number[] }; continueSession?: boolean; onSessionRestarted?: () => void; onDroppedChunks?: (count: number) => void; onFrame: (payload: Partial<import("./types.js").AudioFramePayload>) => void }} opts
+ * @param {{ deviceId: string; rejoinId?: number; endpointKey?: string; recoveryAttempt?: number; onStreamId?: (id: number) => void; shouldOpen?: () => boolean; processId?: number | null; applicationId?: string | null; mixApplicationIds?: string[]; mixOutputId?: string; mixInputs?: { id: string, channels: number[] }[]; mixRouting?: { roles: string[], routes: Record<string, any>, outputRoles?: string[], applicationChannels?: number, applicationRoles?: Record<string, string[]> }; mixInput?: { id: string, channels: number[] }; continueSession?: boolean; onSessionRestarted?: () => void; onDroppedChunks?: (count: number) => void; onFrame: (payload: Partial<import("./types.js").AudioFramePayload>) => void }} opts
  */
 export async function startAudioCapture({
   deviceId,
+  rejoinId,
   endpointKey,
   recoveryAttempt,
   onStreamId,
@@ -63,7 +64,7 @@ export async function startAudioCapture({
   onSessionRestarted,
   onFrame,
 }) {
-  const streamId = await invoke("reserve_audio_stream");
+  const streamId = rejoinId ?? (await invoke("reserve_audio_stream"));
   if (!Number.isInteger(streamId) || streamId < 1 || streamId > 0xffffffff)
     throw new Error("Invalid native stream ID.");
   if (shouldOpen && !shouldOpen()) throw new Error("Live start cancelled.");
@@ -118,21 +119,30 @@ export async function startAudioCapture({
     }
     acceptBoundary(pendingReset?.boundary);
   };
-  await invoke("audio_start", {
-    streamId,
-    deviceId,
-    ...(endpointKey && { endpointKey }),
-    ...(recoveryAttempt && { recoveryAttempt }),
-    processId,
-    applicationId,
-    ...(mixApplicationIds && { mixApplicationIds }),
-    ...(mixInput && { mixInput }),
-    ...(mixOutputId && { mixOutputId }),
-    ...(mixInputs && { mixInputs }),
-    ...(mixRouting && { mixRouting }),
-    continueSession,
-    onFrame: onAudio,
-  });
+  if (rejoinId != null) {
+    const [priorMessages, priorRequest] = await invoke("rejoin_audio_stream", {
+      streamId,
+      onFrame: onAudio,
+    });
+    // Messages on the replacement channel can beat the invoke response.
+    received += priorMessages;
+    nextResetId = priorRequest;
+  } else
+    await invoke("audio_start", {
+      streamId,
+      deviceId,
+      ...(endpointKey && { endpointKey }),
+      ...(recoveryAttempt && { recoveryAttempt }),
+      processId,
+      applicationId,
+      ...(mixApplicationIds && { mixApplicationIds }),
+      ...(mixInput && { mixInput }),
+      ...(mixOutputId && { mixOutputId }),
+      ...(mixInputs && { mixInputs }),
+      ...(mixRouting && { mixRouting }),
+      continueSession,
+      onFrame: onAudio,
+    });
   return Object.assign(onAudio, {
     streamId,
     /** @param {"history" | "truePeakMax" | "samplePeakMax"} kind @param {() => void} apply @param {object} [rules] */
@@ -651,7 +661,11 @@ export async function followLiveHistory({ signal, onPage, start = 0 }) {
     dirty = true;
     wake?.();
   };
-  updates.onmessage = notify;
+  let notified = false;
+  updates.onmessage = () => {
+    notified = true;
+    notify();
+  };
   signal.addEventListener("abort", notify);
   try {
     await invoke("follow_history", { updates });
@@ -664,7 +678,10 @@ export async function followLiveHistory({ signal, onPage, start = 0 }) {
       wake = null;
       dirty = false;
       const end = Number.MAX_SAFE_INTEGER;
+      const wakeup = notified ? updates.id : null;
+      notified = false;
       const raw = await invoke("live_history_range", {
+        wakeup,
         token: null,
         generation,
         after,

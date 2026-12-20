@@ -516,6 +516,14 @@ frame acknowledgements and meter resets target that stream. A File stop targets 
 The source coordinator serializes replacement and joins the old worker outside the source lock.
 A File job takes its own validated settings before replacing the source.
 
+On WebView reload, Desktop inspects the current stream and replaces only its delivery
+channel under the source transition guard. The delivery worker transfers the issued
+message count and releases old credit, leaving queued frames, reset numbering, DSP
+and history intact. The next publication repeats the frequency grid. A relative seek
+resolves against the edge of the accepted native cut. Rebuilt labels use matching
+local timestamps or the archived meter pair and roles. Each history follower has
+one outstanding wakeup, rearmed by its next acknowledged range read.
+
 A compatible restart reuses the Live carry and measurement ID. Clear changes the measurement
 ID. Peak resets advance the reset version while preserving that ID. The meter worker commits
 the boundary even without new PCM. The command response and subsequent frames report how many

@@ -1,3 +1,5 @@
+import { getPeakMeterChannelLabels } from "../math/peakMeterChannelLabels.js";
+import { formatVectorscopePairLabel } from "../math/vectorscopePairMath.js";
 import { LIVE_DISPLAY_ONLY_SEC } from "../math/historyMath.js";
 import { MeterDetails } from "./MeterDetails.js";
 import { LiveHistoryRecovery } from "./LiveHistoryRecovery.js";
@@ -203,6 +205,7 @@ export class FrameIntake {
     this._visualRetentionWindowMs = null;
     this._histTimestamp = createTimestampDomain();
     this._visualTimestamp = createTimestampDomain();
+    this._localLabels = null;
     this._currentChannelMetadata = {
       frequencyLabel: "L/R",
       vectorscopePairLabel: "L/R",
@@ -526,12 +529,47 @@ export class FrameIntake {
   // A late join needs the same prefix summaries and lazy detail readers as
   // Desktop. Rebuild indexes independently, without replaying Live followers.
   createReviewIndex() {
-    return new FrameIntake({
+    const review = new FrameIntake({
       live: true,
       readMeters: this._readMeters,
       readColumns: this._readColumns,
       readWaveform: this._readWaveform,
     });
+    // A local label belongs to its display, never to another display's layout.
+    // Keep a lookup only during reconstruction. A reloaded reader can still
+    // reconstruct the recorded primary pair from the archived meter tick.
+    const generation = this.historyGeneration;
+    review._localLabels = (time) => {
+      if (generation !== this.historyGeneration) return null;
+      const list = this._loudnessHist;
+      let lo = 0,
+        hi = list.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (list.timestampAt(mid) < time) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo < list.length && list.timestampAt(lo) === time
+        ? this._channelMetadataSnap.rowAt(lo)
+        : null;
+    };
+    return review;
+  }
+
+  _recordedLabels(frame) {
+    const tick = frame.loudnessHistTick;
+    if (!tick) return {};
+    const local = this._localLabels?.(tick.timestampMs);
+    if (local) return local;
+    const { vectorscopePairX: x, vectorscopePairY: y } = tick;
+    if (!Number.isInteger(x) || !Number.isInteger(y)) return {};
+    const roles = tick.autoChannelRoles ?? frame.autoChannelRoles;
+    const count = Math.max(frame.peakDb?.length ?? 0, roles?.length ?? 0, x + 1, y + 1);
+    const channelLabels = getPeakMeterChannelLabels(count, {
+      overrideLabels: roles,
+      resolvedLayout: tick.loudnessLayout ?? frame.loudnessLayout,
+    });
+    return { vectorscopePairLabel: formatVectorscopePairLabel({ x, y, channelLabels }) };
   }
 
   appendFrozenRow(frame, histMaxSamples, visualMaxSamples, defaultSampleRate) {
@@ -541,7 +579,7 @@ export class FrameIntake {
       visualMaxSamples,
       defaultSampleRate,
       recovered: true,
-      metadata: this._currentChannelMetadata,
+      metadata: this._recordedLabels(frame),
     });
   }
 

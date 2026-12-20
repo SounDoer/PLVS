@@ -33,6 +33,9 @@ pub struct LiveOutput {
 
 #[derive(Default)]
 pub struct StreamProgress {
+  // Only the delivery worker and the reload command touch this lock.
+  replacement: Mutex<Option<Channel<InvokeResponseBody>>>,
+  resend_grid: std::sync::atomic::AtomicBool,
   losses_sent: AtomicU64,
   losses_acked: AtomicU64,
   pub id: u32,
@@ -97,6 +100,35 @@ impl LiveSession {
     let progress = StreamProgress::new(id);
     *self.progress.lock().map_err(|_| "delivery unavailable")? = Some(progress.clone());
     Ok(progress)
+  }
+
+  pub fn rejoin(
+    &self,
+    id: u32,
+    channel: Channel<InvokeResponseBody>,
+  ) -> Result<(u64, u32), String> {
+    let current = self.progress.lock().map_err(|_| "delivery unavailable")?;
+    let progress = current
+      .as_ref()
+      .filter(|p| p.id == id)
+      .ok_or("Live stream changed")?;
+    let control = self.control.lock().map_err(|_| "Live state unavailable")?;
+    if control.inspect().stream_id != Some(id) {
+      return Err("Live stream changed".into());
+    }
+    let mut target = progress
+      .replacement
+      .lock()
+      .map_err(|_| "delivery unavailable")?;
+    let frames = progress.sent.load(Ordering::Acquire);
+    let losses = progress.losses_sent.load(Ordering::Acquire);
+    // Retire only credit issued to the old channel. Queued messages are
+    // still delivered in order. Keep stream, measurement and reset IDs.
+    progress.acknowledged.fetch_max(frames, Ordering::Release);
+    progress.losses_acked.fetch_max(losses, Ordering::Release);
+    progress.resend_grid.store(true, Ordering::Release);
+    *target = Some(channel);
+    Ok((frames + losses, control.last_request()))
   }
 
   pub fn acknowledge(&self, id: u32, seq: u64) {

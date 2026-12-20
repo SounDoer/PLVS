@@ -7,7 +7,7 @@ export class LiveHistoryRecovery {
   constructor(read, append) {
     this.read = read;
     this.append = append;
-    this.reading = false;
+    this.reading = null;
     this.last = 0;
     this.context = null;
     this.generation = null;
@@ -16,6 +16,8 @@ export class LiveHistoryRecovery {
 
   reset() {
     this.pending = null;
+    this.reading = null;
+    this.repairing = null;
     this.last = 0;
     this.context = null;
     this.generation = null;
@@ -34,7 +36,12 @@ export class LiveHistoryRecovery {
         this.readTail(context),
         new Promise((resolve) => {
           timeout = setTimeout(() => {
-            if (context === this.context) this.context = null;
+            if (context === this.context) {
+              this.context = null;
+              this.reading = null;
+              this.repairing = null;
+              this.flush();
+            }
             resolve(undefined);
           }, 1000);
         }),
@@ -100,7 +107,7 @@ export class LiveHistoryRecovery {
   }
 
   async repair(pending) {
-    this.reading = true;
+    this.reading = pending;
     try {
       while (this.pending === pending && pending.length) {
         const next = pending[0];
@@ -122,7 +129,7 @@ export class LiveHistoryRecovery {
     } catch {
       // Clear, low disk or an unavailable archive leaves a real gap.
     } finally {
-      this.reading = false;
+      if (this.reading === pending) this.reading = null;
       if (this.pending === pending) this.flush();
     }
   }

@@ -139,6 +139,23 @@ describe("audio engine command seam", () => {
     );
   });
 
+  it("rejoins without reserving a source and carries reset and message counters forward", async () => {
+    invoke.mockImplementation(async (command) => {
+      if (command === "rejoin_audio_stream") return [80, 3];
+      if (command === "reset_true_peak_max")
+        return { streamId: 42, requestId: 4, afterMessages: 80, resetVersion: 9 };
+    });
+    const meter = await startAudioCapture({ deviceId: "default", rejoinId: 42, onFrame: vi.fn() });
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("rejoin_audio_stream", {
+      streamId: 42,
+      onFrame: meter,
+    });
+    const apply = vi.fn();
+    await meter.resetMeter("truePeakMax", apply);
+    expect(apply).toHaveBeenCalledOnce();
+    expect(invoke).toHaveBeenLastCalledWith("reset_true_peak_max", { streamId: 42, requestId: 4 });
+  });
+
   it("never opens a stale or invalid reservation", async () => {
     const options = { deviceId: "default", onFrame: vi.fn() };
     await expect(startAudioCapture({ ...options, shouldOpen: () => false })).rejects.toThrow(
