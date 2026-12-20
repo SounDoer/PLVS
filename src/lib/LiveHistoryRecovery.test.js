@@ -1,0 +1,112 @@
+import { expect, it, vi } from "vitest";
+import { FrameIntake } from "./FrameIntake.js";
+
+function fixture() {
+  let resolve, reject;
+  const promise = new Promise((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  const gate = { promise, resolve, reject };
+  const readGap = vi.fn(() => gate.promise);
+  const intake = new FrameIntake({ live: true, readGap });
+  const push = (historySequence, historyGeneration = 7, historySkipped = false) => {
+    const timestampMs = historySequence * 40;
+    intake.pushFrame(
+      {
+        timestampMs,
+        historySequence,
+        historyGeneration,
+        historySkipped,
+        historyOffsetMs: 1000,
+        peakDb: [-32],
+        loudnessHistTick: /** @type {import("../ipc/types.js").MeterHistoryEntry} */ ({
+          timestampMs,
+        }),
+        visualHistTick: /** @type {import("../ipc/types.js").VisualHistEntry} */ ({ timestampMs }),
+      },
+      600,
+      48000,
+      false,
+      1500
+    );
+  };
+  const complete = async () => {
+    gate.resolve({
+      through: 2,
+      rows: [
+        {
+          frame: {
+            timestampMs: 1080,
+            peakDb: [-1],
+            loudnessHistTick: { timestampMs: 1080 },
+            visualHistTick: { timestampMs: 1080 },
+          },
+        },
+      ],
+    });
+    await gate.promise;
+  };
+  return { intake, readGap, push, complete, gate };
+}
+
+it("does not replay a repaired peak into Live and appends the waiting rows in order", async () => {
+  const { intake, readGap, push, complete } = fixture();
+  push(1);
+  push(3);
+  push(4);
+  expect(intake.livePeakFrames.length).toBe(3);
+  expect(intake.snapshotPlaybackHistory().length).toBe(1);
+  await complete();
+  expect(readGap).toHaveBeenCalledTimes(1);
+  const history = intake.snapshotPlaybackHistory();
+  expect(history.length).toBe(4);
+  expect(history.rowAt(1).peakDb).toEqual([-1]);
+  expect(Array.from({ length: 4 }, (_, i) => history.timestampAt(i))).toEqual([
+    1040, 1080, 1120, 1160,
+  ]);
+  expect(intake.livePeakFrames.length).toBe(3);
+  expect(intake.getLoudnessHistory().length).toBe(4);
+});
+
+it("discards a late page on Clear or History Off", async () => {
+  for (const clear of [true, false]) {
+    const { intake, push, complete } = fixture();
+    push(1);
+    push(3);
+    if (clear) intake.reset();
+    else intake.resizeLiveHistory(0, 0);
+    await complete();
+    expect(intake.snapshotPlaybackHistory()).toBeNull();
+    if (clear) {
+      push(1, 8);
+      expect(intake.snapshotPlaybackHistory().length).toBe(1);
+    }
+  }
+});
+
+it("leaves rejected observations missing and keeps appending during a stalled disk read", async () => {
+  const { intake, push, complete, readGap } = fixture();
+  push(1);
+  push(2, 7, true);
+  push(3);
+  expect(readGap).not.toHaveBeenCalled();
+  for (let n = 5; n <= 50; n++) push(n);
+  await complete();
+  expect(readGap).toHaveBeenCalledOnce();
+  const history = intake.snapshotPlaybackHistory();
+  expect(history.length).toBe(48);
+  expect(history.timestampAt(1)).toBe(1120);
+  expect(history.timestampAt(47)).toBe(3000);
+});
+
+it("flushes the real frames when the requested archive has retired", async () => {
+  const { intake, push, gate } = fixture();
+  push(1);
+  push(3);
+  gate.reject(new Error("history changed"));
+  await gate.promise.catch(() => {});
+  const history = intake.snapshotPlaybackHistory();
+  expect(history.length).toBe(2);
+  expect(history.timestampAt(1)).toBe(1120);
+});

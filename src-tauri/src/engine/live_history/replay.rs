@@ -175,6 +175,7 @@ fn production_reader_replay() {
   let app = writer.app.clone();
   let (input, worker) = history_handoff::start(256, 2 * 1024 * 1024, writer);
   let mut capture = Capture {
+    generation: views.lock().unwrap().generation,
     input,
     availability,
     app,
@@ -264,6 +265,14 @@ fn production_reader_replay() {
     pair.finish();
   }
   let (cut, epoch) = published(160);
+  export(
+    "gap",
+    recovery::page(&cut, epoch, 64, 81, &HashSet::from(["lr".to_owned()])).unwrap(),
+  );
+  export(
+    "rejected",
+    recovery::page(&cut, epoch, 102, 105, &HashSet::new()).unwrap(),
+  );
   for (name, after) in [("late", 0), ("catchup", 64)] {
     let (rows, more) = cut.timeline.page(&cut.file, 0, 10000, after).unwrap();
     assert_eq!(rows.len() as u64, 159 - after);
@@ -291,7 +300,7 @@ fn production_reader_replay() {
   assert_eq!(cut.timeline.processed_sequence, 160);
   assert_eq!(trailing.timeline.processed_sequence, 163);
   export("trailing", encode_range(&[], epoch, &trailing, false));
-  writer.reset(1);
+  writer.reset(epoch + 1);
   let views = writer.views.lock().unwrap();
   assert_ne!(views.generation, epoch);
   assert!(views.live.is_none());

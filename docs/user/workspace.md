@@ -146,6 +146,10 @@ up to the cursor. Playback Max uses the playback history still available in the 
 In Live, this includes brief peaks between loudness updates. In File, seeking backward
 reconstructs Playback Max from the measurements up to the selected time.
 
+After a display stall, PLVS tries to restore missed readings from the retained Live history.
+Capture continues during recovery. If a reading was never recorded, has expired, or cannot
+be loaded in time, a gap may remain. Clear starts a new history.
+
 When you jump to a distant point, Spectrum, Stereo Map and Vectorscope keep the previous Snapshot
 visible until the new reading arrives. A longer wait shows **Loading history…** over the previous
 reading. Wait for the update before interpreting the new position.

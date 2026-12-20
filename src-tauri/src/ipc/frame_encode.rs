@@ -116,6 +116,8 @@ struct WireFrame<'a> {
   #[serde(skip_serializing_if = "Option::is_none")]
   history_sequence: Option<u64>,
   #[serde(skip_serializing_if = "Option::is_none")]
+  history_generation: Option<u64>,
+  #[serde(skip_serializing_if = "Option::is_none")]
   ack_requested: Option<bool>,
   #[serde(skip_serializing_if = "Option::is_none")]
   history_skipped: Option<bool>,
@@ -297,6 +299,7 @@ pub(crate) fn encode_live_frame(
     band_grid_centers_hz: &frame.band_grid_centers_hz,
     seq,
     history_sequence: history.and_then(|h| h.sequence),
+    history_generation: history.and_then(|h| h.generation),
     ack_requested: eager_ack.then_some(true),
     live_boundary,
     loudness_hist_tick: &frame.loudness_hist_tick,

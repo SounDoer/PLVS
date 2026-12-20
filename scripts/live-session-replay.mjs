@@ -5,6 +5,10 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
+import { setImmediate } from "node:timers/promises";
+import { FrameIntake } from "../src/lib/FrameIntake.js";
+import { frozenPlaybackMax } from "../src/lib/levelMeterPlaybackMax.js";
+import { decodeHistoryGap } from "../src/ipc/historyGap.js";
 import { prepareHistoryPage, selectHistoryPage } from "../src/hooks/spectrumPage.js";
 import { decodeHistoryRows } from "../src/ipc/commands.js";
 import { decodeFrameWire } from "../src/ipc/frameWire.js";
@@ -62,6 +66,58 @@ try {
   const resumed = first.concat(decode(catchup, early.sequence, first.at(-1).frame.timestampMs));
   verify(resumed);
   assert.deepEqual(resumed, decode(late));
+
+  // Drive the production desktop intake, including the native repair wire.
+  const gap = read("gap");
+  const rejected = read("rejected");
+  assert.throws(() =>
+    decodeHistoryGap(gap, { generation: early.generation + 1, after: 64, before: 81 })
+  );
+  const calls = [];
+  const intake = new FrameIntake({
+    live: true,
+    readGap: async (request) => {
+      calls.push(request);
+      return decodeHistoryGap(request.after === 64 ? gap : rejected, request);
+    },
+  });
+  intake.setRetainedVisualKeys(
+    { vectorscope: new Set(["0:1", "1:0"]), spectrum: new Set(["lr"]), stereoMap: new Set() },
+    60000
+  );
+  for (const { frame, sequence } of resumed) {
+    if ((sequence > 64 && sequence <= 80) || sequence === 104) continue;
+    intake.pushFrame(
+      {
+        ...frame,
+        historyGeneration: early.generation,
+        historySequence: sequence,
+        historyOffsetMs: 0,
+      },
+      600,
+      48000,
+      false,
+      1500
+    );
+    if (sequence === 81 || sequence === 105) await setImmediate();
+  }
+  assert.deepEqual(
+    calls.map(({ after, before, keys }) => [after, before, keys]),
+    [
+      [64, 81, ["lr"]],
+      [102, 105, ["lr"]],
+    ]
+  );
+  const history = intake.snapshotPlaybackHistory();
+  assert.equal(history.length, 159);
+  assert.equal(intake.livePeakFrames.length, 142);
+  assert.equal(intake.getVisualVectorscopeHistByKey("0:1").length, 80);
+  assert.equal(intake.getVisualVectorscopeHistByKey("1:0").length, 79);
+  assert.equal(intake.getVisualSpectrumHistByKey("lr").rowAt(10).dbList[0], -1);
+  const maximum = frozenPlaybackMax(history, history);
+  assert.deepEqual(maximum("peak", history.length - 1), [-1, -48]);
+  assert.deepEqual(maximum("peak", 63), [-32, -48]);
+  assert.equal(history.timestampAt(102), 4081);
 
   // Force the oracle to distinguish a delivery stall from an actual recording gap.
   assert.throws(() => verify(resumed.filter((row) => row.sequence !== 75)), assert.AssertionError);

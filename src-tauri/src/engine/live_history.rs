@@ -14,11 +14,13 @@ use std::{
 };
 
 pub(crate) use super::history_timeline::SessionClock;
+pub(crate) mod recovery;
 type Rows = HashMap<String, SpectrumVisualEntry>;
 type Index = HashMap<String, Series>;
 
 #[derive(Clone)]
 struct Cut {
+  grid: Arc<[f64]>,
   timeline: Timeline,
   file: Arc<File>,
   keys: Index,
@@ -210,6 +212,7 @@ struct Availability {
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Progress {
+  pub generation: Option<u64>,
   pub sequence: Option<u64>,
   pub offset: u64,
   pub skipped: bool,
@@ -234,6 +237,7 @@ struct Writer {
 }
 
 pub(crate) struct Capture {
+  generation: u64,
   recording: Arc<std::sync::atomic::AtomicBool>,
   availability: Arc<Availability>,
   input: Producer<Observation>,
@@ -281,7 +285,9 @@ impl Session {
 
   fn open(&self, app: &tauri::AppHandle, sample_rate: u32) -> Option<Capture> {
     // Retire the old generation even when cache creation fails.
-    let views = Arc::new(Mutex::new(new_views()));
+    let initial = new_views();
+    let generation = initial.generation;
+    let views = Arc::new(Mutex::new(initial));
     *self.views.lock().ok()? = views.clone();
     notify_readers(&self.subscribers, 0);
     let file = Blocks::create(&self.cache).ok()?;
@@ -309,6 +315,7 @@ impl Session {
     };
     let (producer, _worker) = history_handoff::start(64, 2 * 1024 * 1024, writer);
     Some(Capture {
+      generation,
       recording: self.recording.clone(),
       availability,
       input: producer,
@@ -341,6 +348,7 @@ impl Capture {
     // writer queue or waiting for the retention lock on the meter worker.
     if !self.recording.load(std::sync::atomic::Ordering::Relaxed) {
       return Progress {
+        generation: None,
         sequence: None,
         offset,
         skipped: true,
@@ -352,6 +360,7 @@ impl Capture {
     });
     use std::sync::atomic::Ordering;
     Progress {
+      generation: Some(self.generation),
       sequence: Some(self.input.sequence()),
       offset,
       skipped: !queued,
@@ -363,7 +372,9 @@ impl Capture {
       .availability
       .floor
       .store(0, std::sync::atomic::Ordering::Relaxed);
-    self.input.clear();
+    self.generation = self
+      .input
+      .clear_to(NEXT_SESSION.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
   }
 }
 
@@ -417,7 +428,7 @@ fn append_measurement(
     index
       .entry(key.clone())
       .or_default()
-      .commit(time, grid, row, capacity);
+      .commit(measurement.sequence, time, grid, row, capacity);
   }
   Ok(())
 }
@@ -449,6 +460,7 @@ impl Writer {
   fn published<'a>(&self, state: &'a mut Views) -> &'a mut Arc<Cut> {
     state.live.get_or_insert_with(|| {
       Arc::new(Cut {
+        grid: self.grid.clone().into(),
         timeline: Timeline::default(),
         file: self.reader.clone(),
         keys: Index::new(),
@@ -506,14 +518,17 @@ fn record(
 }
 
 impl Sink<Observation> for Writer {
-  fn reset(&mut self, _: u64) {
+  fn reset(&mut self, generation: u64) {
     self
       .availability
       .floor
       .store(0, std::sync::atomic::Ordering::Relaxed);
     self.notify(Status::Ready);
     if let Ok(mut state) = self.views.lock() {
-      *state = new_views();
+      *state = Views {
+        generation,
+        ..Default::default()
+      };
     }
     notify_readers(&self.subscribers, 0);
   }
@@ -965,6 +980,7 @@ mod tests {
   fn pressure_is_atomic_across_keys_and_preserves_frozen_rows() {
     let mut file = Blocks::new();
     let mut live = Cut {
+      grid: Arc::default(),
       timeline: Timeline::default(),
       file: Arc::new(file.file.try_clone().unwrap()),
       keys: Index::new(),
@@ -1087,6 +1103,7 @@ mod tests {
     }
     let mut views = Views {
       live: Some(Arc::new(Cut {
+        grid: Arc::default(),
         timeline: Timeline::default(),
         file: Arc::new(file.file.try_clone().unwrap()),
         keys: Index::from([("key".into(), series)]),
@@ -1107,6 +1124,7 @@ mod tests {
   fn independent_views_share_a_cut_and_release_without_invalidating_reads() {
     let mut views = Views {
       live: Some(Arc::new(Cut {
+        grid: Arc::default(),
         timeline: Timeline::default(),
         file: Arc::new(tempfile::tempfile().unwrap()),
         keys: Index::new(),
@@ -1139,6 +1157,7 @@ mod tests {
   fn short_lived_keys_expire_and_do_not_inflate_an_unrelated_page() {
     let mut file = Blocks::new();
     let mut cut = Cut {
+      grid: Arc::default(),
       timeline: Timeline::default(),
       file: Arc::new(file.file.try_clone().unwrap()),
       keys: Index::new(),
@@ -1217,6 +1236,7 @@ mod tests {
         .unwrap();
     }
     let cut = Cut {
+      grid: Arc::default(),
       timeline: Timeline::default(),
       file: Arc::new(file.file.try_clone().unwrap()),
       keys,

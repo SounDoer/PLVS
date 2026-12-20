@@ -73,9 +73,14 @@ impl<T> Producer<T> {
 
   // Control must never compete for a slot with data. Consecutive empty resets
   // may coalesce. Readers reject any completion from an earlier generation.
+  #[cfg(test)]
   pub fn clear(&mut self) -> u64 {
+    self.clear_to(self.cursor.generation + 1)
+  }
+
+  pub fn clear_to(&mut self, generation: u64) -> u64 {
     self.cursor = Cursor {
-      generation: self.cursor.generation + 1,
+      generation,
       sequence: 0,
     };
     self

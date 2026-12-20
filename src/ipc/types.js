@@ -72,6 +72,7 @@
  * @property {boolean} loudnessLayoutKnown
  * @property {boolean} [historySkipped] Live delivery continues across unavailable archive rows.
  * @property {number} [historyFloorMs] Earliest surviving measurement after a storage eviction.
+ * @property {number} [historyGeneration] Archive identity, renewed on Clear.
  * @property {number} [historySequence] Observation sequence before archive admission.
  * @property {boolean} [ackRequested] Release byte credit before the next regular heartbeat.
  * @property {number} [historyOffsetMs] Shared Live measurement origin after a resumed capture.

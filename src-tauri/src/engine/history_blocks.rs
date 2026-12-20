@@ -30,6 +30,7 @@ fn merge_peak(peak: &mut Vec<i16>, values: &[i16]) {
 pub(super) struct Series {
   grid: Vec<f64>,
   pub(super) times: VecDeque<u64>,
+  pub(super) sequences: VecDeque<u64>,
   parked: Option<Arc<Lease>>,
   sealed: VecDeque<Arc<Sealed>>,
   tail_peak: Vec<i16>,
@@ -106,7 +107,7 @@ impl Series {
     capacity: usize,
   ) -> io::Result<()> {
     let prepared = self.prepare(file, grid, entry)?;
-    self.commit(time, grid, prepared, capacity);
+    self.commit(time, time, grid, prepared, capacity);
     Ok(())
   }
 
@@ -154,6 +155,7 @@ impl Series {
 
   pub(super) fn commit(
     &mut self,
+    sequence: u64,
     time: u64,
     grid: &[f64],
     Prepared {
@@ -193,6 +195,7 @@ impl Series {
       self.tail.extend_from_slice(&row);
       self.count += 1;
     }
+    self.sequences.push_back(sequence);
     self.times.push_back(time);
     self.trim(capacity);
   }
@@ -206,6 +209,7 @@ impl Series {
   pub(super) fn trim(&mut self, capacity: usize) {
     while self.times.len() > capacity {
       self.times.pop_front();
+      self.sequences.pop_front();
       self.skip += 1;
       if self.skip == BLOCK_ROWS {
         self.sealed.pop_front();

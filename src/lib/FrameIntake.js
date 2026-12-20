@@ -1,5 +1,6 @@
 import { LIVE_DISPLAY_ONLY_SEC } from "../math/historyMath.js";
 import { MeterDetails } from "./MeterDetails.js";
+import { LiveHistoryRecovery } from "./LiveHistoryRecovery.js";
 import { PlaybackHistory } from "./PlaybackHistory.js";
 import { createPeakRuntime } from "./peakRuntime.js";
 import { clampCorrelation } from "../math/vectorscopeMath.js";
@@ -147,8 +148,21 @@ function createTimestampDomain() {
  * spectrumSnapRef / spectrumDataSnapRef / spectrumDataRef / histRef pattern.
  */
 export class FrameIntake {
-  constructor({ live = false, readMeters = null, readWaveform = null, readColumns = null } = {}) {
+  constructor({
+    live = false,
+    readGap = null,
+    readMeters = null,
+    readWaveform = null,
+    readColumns = null,
+  } = {}) {
     this._live = live;
+    this._recovery =
+      live && readGap
+        ? new LiveHistoryRecovery(
+            (request) => readGap({ ...request, keys: Array.from(this.spectrumKeys() ?? []) }),
+            (item) => this._appendReview(item)
+          )
+        : null;
     this._archiveVisual = live && !!readColumns;
     this._readMeters = live ? readMeters : null;
     this._readWaveform = live ? readWaveform : null;
@@ -241,6 +255,7 @@ export class FrameIntake {
       return;
     }
     if (histMaxSamples < 0 || visualMaxSamples <= 0) return;
+    this._recovery?.flush();
     // A timed resize must preserve the rolling view during a storage interruption.
     if (this._historyOff) this._displayOnly = null;
     this._historyOff = false;
@@ -283,6 +298,7 @@ export class FrameIntake {
   }
 
   beginCaptureSession() {
+    this._recovery?.flush();
     this._lastMeterMs = NaN;
     this.livePeakFrames?.clear();
     this._waveformResumeFloorMs = NaN;
@@ -388,6 +404,19 @@ export class FrameIntake {
     if (this._live) {
       if (frame.historyFloorMs > this._historyFloor) this._expireBefore(frame.historyFloorMs);
       const historyOff = histMaxSamples === 0;
+      const ordered =
+        !historyOff &&
+        this._recovery &&
+        Number.isSafeInteger(frame.historyGeneration) &&
+        Number.isSafeInteger(frame.historySequence);
+      if (ordered)
+        this._recovery.offer({
+          frame,
+          histMaxSamples,
+          visualMaxSamples,
+          defaultSampleRate,
+          metadata: this._currentChannelMetadata,
+        });
       if (historyOff || frame.historySkipped) {
         // Off and skipped intervals both need Live graphics without review data.
         // Reuse the panel intake, with no archive, for at most one minute.
@@ -416,6 +445,7 @@ export class FrameIntake {
         return;
       }
       this._displayOnly = null;
+      if (ordered) return;
     }
     this._appendDisplayRows(
       frame,
@@ -425,6 +455,41 @@ export class FrameIntake {
       livePeaks,
       true
     );
+  }
+
+  _appendReview({
+    frame,
+    histMaxSamples,
+    visualMaxSamples,
+    defaultSampleRate,
+    metadata,
+    recovered,
+  }) {
+    const offset = recovered ? 0 : (frame.historyOffsetMs ?? 0);
+    if (frame.timestampMs + offset < this._historyFloor) return;
+    const oldVisual = this._visualTimestamp.offsetMs;
+    const oldMeter = this._histTimestamp.offsetMs;
+    const prior = this._currentChannelMetadata;
+    const marker = this._pendingFrequencyMarker;
+    this._currentChannelMetadata = metadata;
+    if (recovered) this._pendingFrequencyMarker = null;
+    this._visualTimestamp.offsetMs = this._histTimestamp.offsetMs = offset;
+    try {
+      this._appendDisplayRows(
+        frame,
+        histMaxSamples,
+        visualMaxSamples,
+        defaultSampleRate,
+        frame.peakDb,
+        true,
+        recovered
+      );
+    } finally {
+      this._visualTimestamp.offsetMs = oldVisual;
+      this._histTimestamp.offsetMs = oldMeter;
+      this._currentChannelMetadata = prior;
+      if (recovered) this._pendingFrequencyMarker = marker;
+    }
   }
 
   get displayHistory() {
@@ -437,7 +502,8 @@ export class FrameIntake {
     visualMaxSamples,
     defaultSampleRate,
     livePeaks,
-    recordPlayback
+    recordPlayback,
+    recovered = false
   ) {
     const loudnessTicks = frame.loudnessHistTick
       ? [frame.loudnessHistTick]
@@ -469,7 +535,13 @@ export class FrameIntake {
         ? [frame.visualHistTick]
         : (frame.visualHistBatch ?? []);
       for (const tick of visualTicks) {
-        this.pushVisualHistRow(tick, visualMaxSamples, defaultSampleRate, frame.peakDb?.length);
+        this.pushVisualHistRow(
+          tick,
+          visualMaxSamples,
+          defaultSampleRate,
+          frame.peakDb?.length,
+          recovered
+        );
       }
       for (const batch of frame.waveformBlocks ?? []) {
         this.pushWaveformBlocks(batch, visualMaxSamples);
@@ -539,7 +611,13 @@ export class FrameIntake {
    * @param {number} visualMaxSamples
    * @param {number} [defaultSampleRate]
    */
-  pushVisualHistRow(row, visualMaxSamples, defaultSampleRate, frameChannelCount = 0) {
+  pushVisualHistRow(
+    row,
+    visualMaxSamples,
+    defaultSampleRate,
+    frameChannelCount = 0,
+    recovered = false
+  ) {
     const timestampMs = this._normalizeTimestampMs(row.timestampMs, this._visualTimestamp);
     if (this._live && timestampMs < this._visualTimestamp.lastMs) return;
     const visualChannelCount = Math.max(
@@ -635,7 +713,7 @@ export class FrameIntake {
           correlation: Number.isFinite(entry.correlation) ? entry.correlation : -Infinity,
           timestampMs,
         });
-        this.livePanelPeaks?.ingestPolar(key, slab, timestampMs);
+        if (!recovered) this.livePanelPeaks?.ingestPolar(key, slab, timestampMs);
       }
     }
     const stereoMapByKey = row.stereoMapByKey;
@@ -854,6 +932,7 @@ export class FrameIntake {
   }
 
   _clearReviewHistory() {
+    this._recovery?.reset();
     this._playbackHistory = null;
     this._scalarHistory.clear();
     this._loudnessDisplayIndex.clear();

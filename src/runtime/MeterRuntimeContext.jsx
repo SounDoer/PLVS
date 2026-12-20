@@ -15,6 +15,7 @@ import { errorMessage } from "../lib/errorDetails.js";
 import { sameFileSourceVersion, withSelectedAudioTrack } from "../lib/fileAnalysisSource.js";
 import { fileImportTracks } from "../lib/fileImportPlan.js";
 import { isTauri } from "../ipc/env.js";
+import { readHistoryGap } from "../ipc/historyGap.js";
 import { FrameIntake } from "../lib/FrameIntake.js";
 import { getSuccessfulFileSession } from "../lib/fileAnalysisSessionRegistry.js";
 import { createLiveMeasurementOwner } from "./liveMeasurementOwner.js";
@@ -62,6 +63,7 @@ export function MeterRuntimeProvider({ children }) {
   if (liveIntakeRef.current === null)
     liveIntakeRef.current = new FrameIntake({
       live: true,
+      readGap: isTauri() ? readHistoryGap : null,
       readMeters: isTauri() ? readMeterRange : null,
       readWaveform: isTauri() ? readWaveformColumns : null,
       readColumns: isTauri() ? readSpectrumColumns : null,

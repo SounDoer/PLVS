@@ -312,6 +312,7 @@ pub fn run() {
       ipc::commands::set_dialogue_gating,
       ipc::commands::set_dialogue_vad_engine,
       engine::live_history::live_history_range,
+      engine::live_history::recovery::live_history_gap,
       engine::live_history::spectrum_page,
       engine::live_history::spectrum_columns,
       engine::live_history::waveform_columns,
