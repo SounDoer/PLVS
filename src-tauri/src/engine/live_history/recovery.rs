@@ -12,6 +12,7 @@ pub(crate) async fn live_history_gap(
   after: u64,
   before: u64,
   keys: HashSet<String>,
+  frozen: Option<[u64; 3]>,
 ) -> Result<tauri::ipc::Response, String> {
   let views = session
     .views
@@ -23,10 +24,21 @@ pub(crate) async fn live_history_gap(
     if state.generation != generation {
       return Err("history changed".into());
     }
-    state.live.clone().ok_or("history unavailable")?
+    match frozen {
+      Some([token, _, _]) => state.selected(token)?,
+      None => state.live.clone().ok_or("history unavailable")?,
+    }
   };
   tauri::async_runtime::spawn_blocking(move || {
-    page(&cut, generation, after, before, &keys).map(tauri::ipc::Response::new)
+    page(
+      &cut,
+      generation,
+      after,
+      before,
+      frozen.map(|[_, start, end]| (start, end)),
+      &keys,
+    )
+    .map(tauri::ipc::Response::new)
   })
   .await
   .map_err(|e| e.to_string())?
@@ -37,6 +49,7 @@ pub(super) fn page(
   generation: u64,
   after: u64,
   before: u64,
+  interval: Option<(u64, u64)>,
   keys: &HashSet<String>,
 ) -> Result<Vec<u8>, String> {
   if before <= after || before - after < 2 {
@@ -50,9 +63,15 @@ pub(super) fn page(
   // The general timeline has its own 8 MiB limit. Bound appended band rows
   // separately and continue from the last returned sequence.
   let count = (8 * 1024 * 1024 / width.max(1)).clamp(1, 256);
+  let (start, end) = interval.unwrap_or((0, u64::MAX));
   let (mut rows, more) = cut
     .timeline
-    .page(&cut.file, cut.timeline.visible_start(), u64::MAX, after)
+    .page(
+      &cut.file,
+      cut.timeline.visible_start().max(start),
+      end,
+      after,
+    )
     .map_err(|e| e.to_string())?;
   let available = rows.partition_point(|(seq, _)| *seq < before);
   let limited = available > count || (more && available == rows.len());
@@ -63,12 +82,14 @@ pub(super) fn page(
     cut.timeline.processed_sequence.min(before - 1)
   };
   let mut tracks = Vec::new();
+  let first = rows.first().map_or(u64::MAX, |row| row.0);
+  let last = rows.last().map_or(0, |row| row.0);
   for key in keys {
     let Some(series) = cut.keys.get(key) else {
       continue;
     };
-    let start = series.sequences.partition_point(|&seq| seq <= after);
-    let end = series.sequences.partition_point(|&seq| seq <= through);
+    let start = series.sequences.partition_point(|&seq| seq < first);
+    let end = series.sequences.partition_point(|&seq| seq <= last);
     if start >= end {
       continue;
     }

@@ -1,4 +1,4 @@
-//! Live measurement storage shared by independently frozen desktop views.
+//! Live measurement storage shared by the Workbench and its attached readers.
 //! A single ordered writer persists all observation families in the same private file.
 use super::{
   history_blocks::{Blocks, Series},
@@ -15,11 +15,13 @@ use std::{
 
 pub(crate) use super::history_timeline::SessionClock;
 pub(crate) mod recovery;
+pub(crate) mod selection;
 type Rows = HashMap<String, SpectrumVisualEntry>;
 type Index = HashMap<String, Series>;
 
 #[derive(Clone)]
 struct Cut {
+  sample_rate: u32,
   grid: Arc<[f64]>,
   timeline: Timeline,
   file: Arc<File>,
@@ -31,14 +33,16 @@ struct Cut {
 struct Views {
   generation: u64,
   live: Option<Arc<Cut>>,
-  released: HashMap<String, u32>,
-  frozen: HashMap<String, (u32, Arc<Cut>)>,
+  revision: u64,
+  selection: Option<selection::Selection>,
 }
 
 impl Views {
   // A stopped measurement has no future append to enforce a shorter range.
   fn shorten(&mut self, window_ms: u64) {
     if window_ms == 0 {
+      self.revision += 1;
+      self.selection = None;
       self.live = None;
       return;
     }
@@ -52,34 +56,6 @@ impl Views {
       series.expire_before(live.timeline.visible_start());
       !series.times.is_empty()
     });
-  }
-
-  fn freeze(&mut self, owner: &str, token: u32) -> Result<Arc<Cut>, String> {
-    if self.released.get(owner).is_some_and(|&last| last >= token) {
-      return Err("released history selection".into());
-    }
-    if let Some((id, cut)) = self.frozen.get(owner) {
-      if *id == token {
-        return Ok(cut.clone());
-      }
-      if *id > token {
-        return Err("superseded history selection".into());
-      }
-    }
-    let cut = self
-      .live
-      .clone()
-      .filter(|cut| cut.sequence > 0)
-      .ok_or("no history")?;
-    self.frozen.insert(owner.to_owned(), (token, cut.clone()));
-    Ok(cut)
-  }
-  fn release(&mut self, owner: &str, token: u32) {
-    let last = self.released.entry(owner.to_owned()).or_default();
-    *last = (*last).max(token);
-    if self.frozen.get(owner).is_some_and(|(id, _)| *id <= token) {
-      self.frozen.remove(owner);
-    }
   }
 }
 
@@ -220,6 +196,7 @@ pub(crate) struct Progress {
 }
 
 struct Writer {
+  sample_rate: u32,
   availability: Arc<Availability>,
   file: Blocks,
   reader: Arc<File>,
@@ -261,12 +238,6 @@ impl Session {
     if let Ok(mut clients) = self.subscribers.lock() {
       clients.remove(label);
     }
-    if let Ok(views) = self.views.lock() {
-      if let Ok(mut state) = views.lock() {
-        state.frozen.remove(label);
-        state.released.remove(label);
-      }
-    }
   }
 
   pub(crate) fn start(&self, app: &tauri::AppHandle, sample_rate: u32) -> Option<Capture> {
@@ -298,6 +269,7 @@ impl Session {
     }));
     let availability = Arc::new(Availability::default());
     let writer = Writer {
+      sample_rate,
       availability: availability.clone(),
       file,
       reader,
@@ -460,6 +432,7 @@ impl Writer {
   fn published<'a>(&self, state: &'a mut Views) -> &'a mut Arc<Cut> {
     state.live.get_or_insert_with(|| {
       Arc::new(Cut {
+        sample_rate: self.sample_rate,
         grid: self.grid.clone().into(),
         timeline: Timeline::default(),
         file: self.reader.clone(),
@@ -646,7 +619,7 @@ impl Sink<Observation> for Writer {
 #[tauri::command]
 pub(crate) async fn live_history_range(
   window: tauri::WebviewWindow,
-  token: Option<u32>,
+  token: Option<u64>,
   generation: Option<u64>,
   meters: Option<bool>,
   start: u64,
@@ -662,12 +635,11 @@ pub(crate) async fn live_history_range(
     .lock()
     .map_err(|_| "history unavailable")?
     .clone();
-  let owner = window.label().to_owned();
   tauri::async_runtime::spawn_blocking(move || {
     let (cut, epoch) = {
-      let mut state = views.lock().map_err(|_| "history unavailable")?;
+      let state = views.lock().map_err(|_| "history unavailable")?;
       let selected = match token {
-        Some(token) => state.freeze(&owner, token)?,
+        Some(token) => state.selected(token)?,
         None => {
           let Some(cut) = state.live.clone() else {
             let meta = serde_json::json!({
@@ -752,8 +724,8 @@ fn encode_range(rows: &[(u64, Vec<u8>)], epoch: u64, cut: &Cut, more: bool) -> V
 #[tauri::command]
 pub(crate) async fn spectrum_page(
   window: tauri::WebviewWindow,
-  token: u32,
-  time: Option<u64>,
+  token: u64,
+  time: u64,
   viewport: Option<[f64; 2]>,
   first_by_key: Option<HashMap<String, u64>>,
   keys: HashSet<String>,
@@ -765,22 +737,14 @@ pub(crate) async fn spectrum_page(
     .lock()
     .map_err(|_| "history unavailable")?
     .clone();
-  let owner = window.label().to_owned();
   tauri::async_runtime::spawn_blocking(move || {
-    let Some(stamp) = time else {
-      views
-        .lock()
-        .map_err(|_| "history unavailable")?
-        .release(&owner, token);
-      return Ok(tauri::ipc::Response::new(Vec::<u8>::new()));
-    };
     let cut = views
       .lock()
       .map_err(|_| "history unavailable")?
-      .freeze(&owner, token)?;
+      .selected(token)?;
     encode_page(
       &cut,
-      stamp,
+      time,
       viewport,
       &first_by_key.unwrap_or_default(),
       &keys,
@@ -794,7 +758,7 @@ pub(crate) async fn spectrum_page(
 #[tauri::command]
 pub(crate) async fn waveform_columns(
   window: tauri::WebviewWindow,
-  token: Option<u32>,
+  token: Option<u64>,
   channels: u16,
   times: Vec<[f64; 2]>,
 ) -> Result<tauri::ipc::Response, String> {
@@ -816,12 +780,11 @@ pub(crate) async fn waveform_columns(
     .lock()
     .map_err(|_| "history unavailable")?
     .clone();
-  let owner = window.label().to_owned();
   tauri::async_runtime::spawn_blocking(move || {
     let cut = {
-      let mut views = views.lock().map_err(|_| "history unavailable")?;
+      let views = views.lock().map_err(|_| "history unavailable")?;
       match token {
-        Some(id) => views.freeze(&owner, id)?,
+        Some(id) => views.selected(id)?,
         None => views.live.clone().ok_or("no history")?,
       }
     };
@@ -847,7 +810,7 @@ pub(crate) async fn waveform_columns(
 #[tauri::command]
 pub(crate) async fn spectrum_columns(
   window: tauri::WebviewWindow,
-  token: Option<u32>,
+  token: Option<u64>,
   key: String,
   times: Vec<u64>,
 ) -> Result<tauri::ipc::Response, String> {
@@ -862,12 +825,11 @@ pub(crate) async fn spectrum_columns(
     .lock()
     .map_err(|_| "history unavailable")?
     .clone();
-  let owner = window.label().to_owned();
   tauri::async_runtime::spawn_blocking(move || {
     let cut = {
-      let mut views = views.lock().map_err(|_| "history unavailable")?;
+      let views = views.lock().map_err(|_| "history unavailable")?;
       match token {
-        Some(id) => views.freeze(&owner, id)?,
+        Some(id) => views.selected(id)?,
         None => views.live.clone().ok_or("no history")?,
       }
     };
@@ -980,6 +942,7 @@ mod tests {
   fn pressure_is_atomic_across_keys_and_preserves_frozen_rows() {
     let mut file = Blocks::new();
     let mut live = Cut {
+      sample_rate: 48000,
       grid: Arc::default(),
       timeline: Timeline::default(),
       file: Arc::new(file.file.try_clone().unwrap()),
@@ -1103,6 +1066,7 @@ mod tests {
     }
     let mut views = Views {
       live: Some(Arc::new(Cut {
+        sample_rate: 48000,
         grid: Arc::default(),
         timeline: Timeline::default(),
         file: Arc::new(file.file.try_clone().unwrap()),
@@ -1111,52 +1075,20 @@ mod tests {
       })),
       ..Default::default()
     };
-    let before = views.freeze("one", 1).unwrap();
+    let before = views.live.clone().unwrap();
     views.shorten(40);
     assert_eq!(before.keys["key"].times.len(), 3);
-    assert_eq!(views.freeze("two", 1).unwrap().keys["key"].times.len(), 1);
+    assert_eq!(views.live.as_ref().unwrap().keys["key"].times.len(), 1);
     views.shorten(0);
-    assert!(views.freeze("three", 1).is_err());
-    assert!(Arc::ptr_eq(&before, &views.freeze("one", 1).unwrap()));
-  }
-
-  #[test]
-  fn independent_views_share_a_cut_and_release_without_invalidating_reads() {
-    let mut views = Views {
-      live: Some(Arc::new(Cut {
-        grid: Arc::default(),
-        timeline: Timeline::default(),
-        file: Arc::new(tempfile::tempfile().unwrap()),
-        keys: Index::new(),
-        sequence: 1,
-      })),
-      ..Default::default()
-    };
-    let first = views.freeze("one", 1).unwrap();
-    let other = views.freeze("two", 1).unwrap();
-    assert!(Arc::ptr_eq(&first, &other));
-    Arc::make_mut(views.live.as_mut().unwrap()).sequence += 1;
-    let later = views.freeze("one", 2).unwrap();
-    assert_eq!(later.sequence, 2);
-    assert_eq!(views.freeze("two", 1).unwrap().sequence, 1);
-    views.release("one", 1);
-    assert!(views.freeze("one", 1).is_err());
-    views.release("two", 1);
-    views.release("two", 1);
-    assert_eq!(first.sequence, 1);
-    assert_eq!(views.frozen.len(), 1);
-    views.release("one", 2);
-    assert!(views.frozen.is_empty());
-    assert!(views.freeze("one", 2).is_err());
-    views.release("three", 3);
-    assert!(views.freeze("three", 3).is_err());
-    assert!(views.freeze("three", 4).is_ok());
+    assert!(views.live.is_none());
+    assert_eq!(before.keys["key"].times.len(), 3);
   }
 
   #[test]
   fn short_lived_keys_expire_and_do_not_inflate_an_unrelated_page() {
     let mut file = Blocks::new();
     let mut cut = Cut {
+      sample_rate: 48000,
       grid: Arc::default(),
       timeline: Timeline::default(),
       file: Arc::new(file.file.try_clone().unwrap()),
@@ -1236,6 +1168,7 @@ mod tests {
         .unwrap();
     }
     let cut = Cut {
+      sample_rate: 48000,
       grid: Arc::default(),
       timeline: Timeline::default(),
       file: Arc::new(file.file.try_clone().unwrap()),

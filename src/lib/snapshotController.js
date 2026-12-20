@@ -1,0 +1,115 @@
+// Serialize one origin's gestures. A return to Live is an ordering boundary:
+// a new click after it must get a new cut even if a seek is still in flight.
+export function createSnapshotController({ request, publish, failed }) {
+  let state = null;
+  let latest = null;
+  let release = false;
+  let active = null;
+  let disposed = false;
+  let event = null;
+
+  function newer(a, b) {
+    if (!a) return false;
+    if (!b) return true;
+    return a.stamp.generation !== b.stamp.generation
+      ? a.stamp.generation > b.stamp.generation
+      : a.stamp.revision > b.stamp.revision;
+  }
+
+  function observe(update) {
+    if (disposed || !newer(update, state)) return;
+    if (active) {
+      if (newer(update, event)) event = update;
+      return;
+    }
+    state = update;
+    if (update.position) publish(update, null);
+    else publish(null, null);
+  }
+
+  async function run() {
+    while (!disposed && (release || latest)) {
+      const intent = release ? null : latest;
+      if (release) release = false;
+      else latest = null;
+      try {
+        if (!intent && !state) continue;
+        if (!state || (intent && state.stamp.generation !== intent.generation)) {
+          state = await request();
+          // Cancelling an unsubmitted entry cannot release a peer's cut.
+          if (release && intent) {
+            release = false;
+            if (!latest && state.position && !disposed) publish(state, null);
+            continue;
+          }
+        }
+        if (disposed) return;
+        if (intent && (release || latest)) continue;
+        if (intent && state.stamp.generation !== intent.generation) continue;
+        if (!intent && !state.position) continue;
+        state = await request(state.stamp, intent?.targetMs ?? null);
+      } catch (error) {
+        // A reply can be lost after commit. Reconcile once, never retry a
+        // stale action against a different reader's selection.
+        try {
+          state = await request();
+        } catch {
+          state = null;
+        }
+        latest = null;
+        release = false;
+        if (!disposed && (!state || (intent && !state.position))) failed(error);
+      }
+      if (disposed) return;
+      if (newer(event, state)) {
+        state = event;
+        latest = null;
+        release = false;
+      }
+      event = null;
+      if (!latest && !release) {
+        publish(
+          state?.position ? state : null,
+          state?.position?.targetMs === intent?.targetMs ? intent : null
+        );
+      }
+    }
+  }
+
+  function schedule() {
+    if (!active) {
+      active = Promise.resolve()
+        .then(run)
+        .finally(() => {
+          active = null;
+          if (event) {
+            const pending = event;
+            event = null;
+            observe(pending);
+          }
+          if (!disposed && (release || latest)) return schedule();
+        });
+    }
+    return active;
+  }
+
+  return {
+    observe,
+    select(intent) {
+      latest = intent;
+      return schedule();
+    },
+    clear() {
+      if (!active && !state?.position) {
+        latest = null;
+        return;
+      }
+      latest = null;
+      release = Boolean(state?.position || active);
+      return schedule();
+    },
+    dispose() {
+      disposed = true;
+    },
+  };
+}

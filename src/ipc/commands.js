@@ -565,13 +565,12 @@ export function setHistoryRetention(windowMs) {
   return invoke("set_history_retention", { windowMs });
 }
 
-/** @returns {Promise<{pages:any[],bandCentersHz?:number[]} | void>} */
+/** @returns {Promise<{pages:any[],bandCentersHz?:number[]}>} */
 export async function readSpectrumPage(
   token,
   { time = null, viewport = null, firstByKey = null, keys = [] } = {}
 ) {
   const reply = await invoke("spectrum_page", { token, time, viewport, firstByKey, keys });
-  if (time == null) return;
   /** @type {{pages:any[],bandCentersHz?:number[]}} */
   const result = decodeFrameWire(reply);
   return result;

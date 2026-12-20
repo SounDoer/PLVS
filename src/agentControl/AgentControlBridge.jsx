@@ -373,11 +373,11 @@ export function AgentControlBridge() {
         return {};
       }
       if (method === "transport.snapshot.select") {
-        selectSnapshot(params.offsetSec);
+        await selectSnapshot(params.offsetSec);
         return {};
       }
       if (method === "transport.snapshot.clear") {
-        clearSnapshot();
+        await clearSnapshot();
         return {};
       }
       if (method === "transport.file.analyze") {

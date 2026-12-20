@@ -10,7 +10,6 @@ afterEach(cleanup);
 function fixture() {
   const requests = [];
   vi.mocked(readSpectrumPage).mockImplementation((_token, args) => {
-    if (args?.time == null) return Promise.resolve();
     return new Promise((resolve, reject) => requests.push({ time: args.time, resolve, reject }));
   });
   const fallback = vi.fn();
@@ -113,7 +112,6 @@ it("passes the frozen shared timeline including pan and zoom to the binary reade
   const source = { loudness: { length: 1200, timestampAt: (i) => 100 * i }, spectrumByKey: {} };
   const seen = [];
   vi.mocked(readSpectrumPage).mockImplementation(async (_, args) => {
-    if (args?.time == null) return;
     seen.push(args.viewport);
     return {
       pages: [
@@ -165,10 +163,8 @@ it("waits for selection motion before refilling an overlapping pan and keeps the
     spectrumByKey: { L: { bands: [1000], length: 0 } },
   };
   const requests = [];
-  vi.mocked(readSpectrumPage).mockImplementation((_, args) =>
-    args?.time == null
-      ? Promise.resolve()
-      : new Promise((resolve) => requests.push({ args, resolve }))
+  vi.mocked(readSpectrumPage).mockImplementation(
+    (_, args) => new Promise((resolve) => requests.push({ args, resolve }))
   );
   const { result, rerender } = renderHook(
     ({ offsetSec, time }) => {
@@ -230,9 +226,8 @@ it("keeps a frozen local tail readable when the writer has not published its row
 
 it("changes requested keys on one frozen cut and uses the native grid for an unseen key", async () => {
   const calls = [];
-  const source = { spectrumByKey: { missing: { length: 1, timestampAt: () => 2 } } };
+  const source = { token: 83, spectrumByKey: { missing: { length: 1, timestampAt: () => 2 } } };
   vi.mocked(readSpectrumPage).mockImplementation(async (token, args) => {
-    if (!args) return;
     calls.push([token, args.keys, args.firstByKey]);
     return {
       bandCentersHz: [1000],
@@ -260,7 +255,7 @@ it("changes requested keys on one frozen cut and uses the native grid for an uns
   await act(async () => {});
   expect(result.current.data.dbList[0]).toBeCloseTo(-12.34);
   expect(calls).toEqual([
-    [calls[0][0], ["left"], {}],
-    [calls[0][0], ["right"], {}],
+    [83, ["left"], {}],
+    [83, ["right"], {}],
   ]);
 });

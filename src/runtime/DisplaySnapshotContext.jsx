@@ -74,12 +74,13 @@ export function DisplaySnapshotProvider({ children }) {
   );
   const snapshot = useSnapshot({
     historyAxis,
+    snapshotToken: display.snapshotToken,
     selectedOffset,
     requestedTimestampMs,
     snapshotBaseElapsedMs,
     sampleSec: HIST_SAMPLE_SEC,
     isFile: sourceMode === "file",
-    intake: routing.intakeRef.current,
+    intake: (sourceMode === "live" && display.snapshotIntake) || routing.intakeRef.current,
     audio:
       sourceMode === "file" && activeFileSession?.successfulResult?.audio
         ? activeFileSession.successfulResult.audio

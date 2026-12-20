@@ -492,6 +492,10 @@ export class FrameIntake {
     }
   }
 
+  get historyGeneration() {
+    return this._recovery?.generation ?? null;
+  }
+
   get displayHistory() {
     return this._displayOnly ?? this;
   }

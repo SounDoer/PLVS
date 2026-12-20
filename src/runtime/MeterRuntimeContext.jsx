@@ -49,7 +49,6 @@ const MeterDisplayStateContext = createContext(/** @type {MeterDisplayState | nu
  * and lifecycle verbs only through the public runtime interface.
  */
 export function MeterRuntimeProvider({ children }) {
-  const display = useMeterDisplay();
   const [sourceMode, setSourceMode] = useState("live");
   const sourceSelectionRef = useRef({ mode: "live", fileToken: null });
   const [preparingFileId, setPreparingFileId] = useState(null);
@@ -68,6 +67,7 @@ export function MeterRuntimeProvider({ children }) {
       readWaveform: isTauri() ? readWaveformColumns : null,
       readColumns: isTauri() ? readSpectrumColumns : null,
     });
+  const display = useMeterDisplay(liveIntakeRef, sourceSelectionRef);
   /** The last stopped Live session the next Start may continue; a Clear discards it. */
   const liveContinuationRef = useRef(null);
   const liveMeasurementOwnerRef = useRef(null);

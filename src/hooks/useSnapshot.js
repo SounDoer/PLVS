@@ -102,6 +102,7 @@ export function useSnapshot({
   audio,
   isFile = false,
   requestedTimestampMs = null,
+  snapshotToken = null,
   snapshotBaseElapsedMs = null,
   historyAxis = null,
 }) {
@@ -111,7 +112,7 @@ export function useSnapshot({
   const snapSource = useMemo(
     () => {
       if (!isSnapshotSelected) return null;
-      const source = freezeSnapshot(intake, audio);
+      const source = { ...freezeSnapshot(intake, audio), token: snapshotToken };
       if (source.details) {
         source.audio.details = source.details;
         if (source.playback) source.playback.details = source.details;
@@ -120,7 +121,7 @@ export function useSnapshot({
     },
     // `audio` is intentionally captured only when the snapshot session/source changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [intake, isSnapshotSelected]
+    [intake, isSnapshotSelected, snapshotToken]
   );
 
   const meterVersion = useHistoryColumns(snapSource?.details);
@@ -356,7 +357,7 @@ export function useSnapshot({
   const onToken = useCallback((id) => {
     tokenRef.current = id;
   }, []);
-  const nativeSource = isTauri() && !isFile ? snapSource : null;
+  const nativeSource = isTauri() && !isFile && snapshotToken != null ? snapSource : null;
   const keys = useSyncExternalStore(
     (nativeSource && intake.subscribeSpectrumKeys) || noSubscription,
     (nativeSource && intake.spectrumKeys) || noKeys

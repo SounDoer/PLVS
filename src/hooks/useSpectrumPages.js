@@ -8,7 +8,6 @@ import { decodeCentiDb } from "../lib/packedHistoryCodecs.js";
 
 import { prepareHistoryPage, selectHistoryPage } from "./spectrumPage.js";
 
-let nextToken = 0;
 function decode(values, bands) {
   return {
     dbList: Float32Array.from(values.slice(0, bands), decodeCentiDb),
@@ -106,7 +105,7 @@ export function useSpectrumPages(
   const hit = !!samples;
   useLayoutEffect(() => {
     if (!source) return;
-    const id = ++nextToken;
+    const id = source.token;
     onToken?.(id);
     source.waveformBlocks?.columns?.attach(id);
     source.details?.columns.attach(id);
@@ -117,7 +116,6 @@ export function useSpectrumPages(
       request.current(null);
       request.current = null;
       setPage(null);
-      void readSpectrumPage(id).catch(() => {});
     };
   }, [source, onToken]);
   // Axis motion alone does not change a frozen measurement. Sample the

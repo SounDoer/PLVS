@@ -15,6 +15,7 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 fn fixture() -> Writer {
   let file = Blocks::new();
   Writer {
+    sample_rate: 48000,
     availability: Arc::default(),
     reader: Arc::new(file.file.try_clone().unwrap()),
     file,
@@ -258,6 +259,9 @@ fn production_reader_replay() {
       let (cut, epoch) = published(seq);
       let (rows, more) = cut.timeline.page(&cut.file, 0, 10000, 0).unwrap();
       assert_eq!(rows.len(), 64);
+      let mut v = views.lock().unwrap();
+      let stamp = v.snapshot().stamp;
+      v.select(stamp, Some(160.)).unwrap();
       export("early", encode_range(&rows, epoch, &cut, more));
     }
   }
@@ -265,13 +269,30 @@ fn production_reader_replay() {
     pair.finish();
   }
   let (cut, epoch) = published(160);
+  let frozen = {
+    let mut v = views.lock().unwrap();
+    let state = v.snapshot();
+    let token = state.position.unwrap().token;
+    let pinned = v.selected(token).unwrap();
+    assert_eq!(pinned.sequence, 64);
+    let moved = v.select(state.stamp, Some(80.)).unwrap();
+    assert_eq!(moved.position.unwrap().token, token);
+    v.select(moved.stamp, None).unwrap();
+    assert!(v.selected(token).is_err());
+    pinned
+  };
+  let interval = Some((0, 10000));
+  assert_eq!(
+    recovery::page(&frozen, epoch, 0, 65, interval, &HashSet::new()).unwrap(),
+    recovery::page(&cut, epoch, 0, 65, interval, &HashSet::new()).unwrap()
+  );
   export(
     "gap",
-    recovery::page(&cut, epoch, 64, 81, &HashSet::from(["lr".to_owned()])).unwrap(),
+    recovery::page(&cut, epoch, 64, 81, None, &HashSet::from(["lr".to_owned()])).unwrap(),
   );
   export(
     "rejected",
-    recovery::page(&cut, epoch, 102, 105, &HashSet::new()).unwrap(),
+    recovery::page(&cut, epoch, 102, 105, None, &HashSet::new()).unwrap(),
   );
   for (name, after) in [("late", 0), ("catchup", 64)] {
     let (rows, more) = cut.timeline.page(&cut.file, 0, 10000, after).unwrap();

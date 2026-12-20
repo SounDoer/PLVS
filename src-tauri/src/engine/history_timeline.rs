@@ -378,6 +378,25 @@ impl Timeline {
     self.expire_before(self.visible_first.saturating_sub(OVERLAP_MS));
   }
 
+  pub fn selection_bounds(&self) -> Option<(f64, f64)> {
+    let (_, first, last) = self.visible_bounds()?;
+    let tail = self
+      .packets
+      .last()
+      .or_else(|| self.sealed.back()?.packets.last());
+    let start = self
+      .packets
+      .first()
+      .filter(|_| self.sealed.is_empty())
+      .or_else(|| self.sealed.front()?.packets.first());
+    Some((
+      start.map_or(first as f64, |p| {
+        p.start.min(first as f64).max(self.visible_start() as f64)
+      }),
+      tail.map_or(last as f64, |p| p.end().max(last as f64)),
+    ))
+  }
+
   pub fn visible_bounds(&self) -> Option<(u64, u64, u64)> {
     let start = self.visible_start();
     let first = self

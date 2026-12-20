@@ -1,4 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isTauri } from "../ipc/env.js";
+import { readHistoryGap } from "../ipc/historyGap.js";
+import { restoreSnapshot } from "../lib/restoreSnapshot.js";
+import { liveSnapshot, onLiveSnapshot } from "../ipc/liveSnapshot.js";
+import { createSnapshotController } from "../lib/snapshotController.js";
+import { historyTimestampAt, latestHistoryTimestampMs } from "../lib/historyTimestamps.js";
 import { useSessionTimer } from "./useSessionTimer.js";
 
 /**
@@ -64,7 +70,12 @@ export const CLEARED_METER_AUDIO = {
   correlation: -Infinity,
 };
 
-export function useMeterDisplay() {
+export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null) {
+  const controller = useRef(null);
+  const anchor = useRef(null);
+  const [snapshotToken, setSnapshotToken] = useState(null);
+  const [snapshotIntake, setSnapshotIntake] = useState(null);
+  const restore = useRef(null);
   const [audio, setAudioState] = useState({ ...INITIAL_METER_AUDIO });
   const [selectedOffset, setSelectedOffsetState] = useState(-1);
   const [requestedTimestampMs, setRequestedTimestampMs] = useState(null);
@@ -87,15 +98,17 @@ export function useMeterDisplay() {
     setAudioState(next);
   }, []);
 
-  const setSelectedOffset = useCallback(
+  const commitOffset = useCallback(
     (nextOffset, cursor = null) => {
       const previous = selectedOffsetRef.current;
       const value = typeof nextOffset === "function" ? nextOffset(previous) : nextOffset;
       selectedOffsetRef.current = value;
+      setSnapshotToken(cursor?.token ?? null);
+      setSnapshotIntake(cursor?.intake ?? null);
       setRequestedTimestampMs(value >= 0 ? (cursor?.timestampMs ?? null) : null);
       if (value >= 0 && previous < 0) {
         // Read the session clock even when a hidden window has paused animation frames.
-        setSnapshotBaseElapsedMs(getElapsedMs());
+        setSnapshotBaseElapsedMs(cursor?.elapsedMs ?? getElapsedMs());
       } else if (value < 0) {
         setSnapshotBaseElapsedMs(null);
       }
@@ -107,16 +120,41 @@ export function useMeterDisplay() {
     [getElapsedMs, setAudio]
   );
 
-  const selectSnapshot = useCallback(
-    (offsetSec, cursor = null) => {
-      setSelectedOffset(offsetSec, cursor);
+  const setSelectedOffset = useCallback(
+    (nextOffset, cursor = null) => {
+      const offset =
+        typeof nextOffset === "function" ? nextOffset(selectedOffsetRef.current) : nextOffset;
+      const remote = controller.current;
+      if (offset < 0) {
+        anchor.current = null;
+        restore.current?.abort();
+        commitOffset(offset);
+        return remote?.clear();
+      }
+      if (!liveIntakeRef || !sourceSelectionRef) return commitOffset(offset, cursor);
+      const intake = liveIntakeRef.current;
+      const generation = anchor.current?.generation ?? intake?.historyGeneration;
+      if (!remote || sourceSelectionRef.current.mode !== "live" || generation == null) {
+        return commitOffset(offset, cursor);
+      }
+      if (anchor.current?.generation !== generation) {
+        const rows = intake.getLoudnessHistory();
+        anchor.current = {
+          generation,
+          first: historyTimestampAt(rows, 0) ?? 0,
+          edge: latestHistoryTimestampMs(rows) ?? intake.getWaveformBlocks()?.latestMs ?? 0,
+          elapsedMs: getElapsedMs(),
+        };
+      }
+      const { first, edge, elapsedMs } = anchor.current;
+      const targetMs = cursor?.timestampMs ?? Math.max(first, edge - offset * 1000);
+      return remote.select({ generation, targetMs, offset, elapsedMs });
     },
-    [setSelectedOffset]
+    [commitOffset, getElapsedMs, liveIntakeRef, sourceSelectionRef]
   );
 
-  const clearSnapshot = useCallback(() => {
-    setSelectedOffset(-1);
-  }, [setSelectedOffset]);
+  const selectSnapshot = setSelectedOffset;
+  const clearSnapshot = useCallback(() => setSelectedOffset(-1), [setSelectedOffset]);
 
   useEffect(() => {
     selectedOffsetRef.current = selectedOffset;
@@ -174,6 +212,86 @@ export function useMeterDisplay() {
     [clearGuardTimer]
   );
 
+  useEffect(() => {
+    if (!liveIntakeRef || !sourceSelectionRef || !isTauri()) return;
+    let restored = null;
+    const instance = createSnapshotController({
+      request: liveSnapshot,
+      publish(state, intent) {
+        restore.current?.abort();
+        if (sourceSelectionRef.current.mode !== "live") return;
+        if (!state) {
+          restored = null;
+          anchor.current = null;
+          if (selectedOffsetRef.current >= 0) commitOffset(-1);
+          return;
+        }
+        const live = liveIntakeRef.current;
+        const { generation } = state.stamp;
+        if (live.historyGeneration != null && generation !== live.historyGeneration) return;
+        const { token, targetMs, startMs, endMs } = state.position;
+        if (!intent) anchor.current = { generation, first: startMs, edge: endMs, elapsedMs: endMs };
+        const show = (intake) => {
+          commitOffset(intent?.offset ?? Math.max(0, endMs - targetMs) / 1000, {
+            timestampMs: targetMs,
+            token,
+            intake,
+            elapsedMs: intent?.elapsedMs ?? endMs,
+          });
+        };
+        if (restored?.token === token && targetMs >= restored.start && targetMs <= restored.end) {
+          return show(restored.intake);
+        }
+        const first = historyTimestampAt(live.getLoudnessHistory(), 0);
+        if (
+          live.historyGeneration === generation &&
+          (intent || (first != null && first <= startMs + 100)) &&
+          restored?.token !== token
+        ) {
+          restored = null;
+          return show(null);
+        }
+        const abort = new AbortController();
+        restore.current = abort;
+        void restoreSnapshot(
+          state,
+          Array.from(live.spectrumKeys() ?? []),
+          readHistoryGap,
+          abort.signal
+        )
+          .then((view) => {
+            if (!view || abort.signal.aborted || controller.current !== instance) return;
+            if (live.historyGeneration != null && live.historyGeneration !== generation) return;
+            restored = view;
+            show(view.intake);
+          })
+          .catch((error) => {
+            if (!abort.signal.aborted) raiseNotice("error", "Snapshot Unavailable", String(error));
+          });
+      },
+      failed(error) {
+        anchor.current = null;
+        raiseNotice("error", "Snapshot Unavailable", String(error));
+      },
+    });
+    controller.current = instance;
+    let detach;
+    void onLiveSnapshot(instance.observe)
+      .then(async (release) => {
+        if (controller.current !== instance) return release();
+        detach = release;
+        const initial = await liveSnapshot();
+        if (initial.position) instance.observe(initial);
+      })
+      .catch(() => {});
+    return () => {
+      controller.current = null;
+      restore.current?.abort();
+      instance.dispose();
+      detach?.();
+    };
+  }, [liveIntakeRef, sourceSelectionRef, commitOffset, raiseNotice]);
+
   const clearAudio = useCallback(() => setAudio({ ...CLEARED_METER_AUDIO }), [setAudio]);
   const beginMixCapture = useCallback((sourceId, continued) => {
     if (!continued) mixClearTimeRef.current = Date.now();
@@ -229,6 +347,8 @@ export function useMeterDisplay() {
     selectSnapshot,
     clearSnapshot,
     requestedTimestampMs,
+    snapshotToken,
+    snapshotIntake,
     snapshotBaseElapsedMs,
     selectedOffsetRef,
     frameRef,
