@@ -16,7 +16,7 @@ const SelectValue = SelectPrimitive.Value;
  * The three shapes a select takes in PLVS. Trigger and menu share the name so a call site picks
  * one and passes it to both.
  *
- * Every variant takes the control height; they differ in edge treatment and, for `field`, text size.
+ * Every variant uses Height S and Font M. The field variant reserves a visible edge.
  *
  * - `inline`: Control size. A value inside a popover, dialog or editor row.
  * - `flush`: Control size, no right padding. A Settings row, where the chevron sits on the row's

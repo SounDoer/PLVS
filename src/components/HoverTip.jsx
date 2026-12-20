@@ -160,6 +160,8 @@ export function useHoverTip({
     updatePosition();
   }, [open, tip, updatePosition]);
 
+  const singleRow =
+    typeof document !== "undefined" && document.documentElement.dataset.surface === "dock-header";
   const tipNode =
     tip && open && position
       ? createPortal(
@@ -170,13 +172,19 @@ export function useHoverTip({
               LAYER_FLOATING,
               "fixed opacity-100 pointer-events-none",
               "text-[length:var(--ui-font-m)] text-foreground bg-popover",
-              "border border-border rounded-xs",
+              "border border-border rounded-md",
               COMPACT_HOVER_PADDING_CLASS,
               "shadow-raised",
               tipClassName,
-              "max-h-[calc(100vh-16px)] overflow-hidden w-max max-w-[min(var(--ui-width-s),calc(100vw-16px))] whitespace-pre-wrap [overflow-wrap:anywhere]"
+              singleRow
+                ? "whitespace-nowrap leading-none w-max max-w-[calc(100vw-16px)] overflow-hidden text-ellipsis"
+                : "max-h-[calc(100vh-16px)] overflow-hidden w-max max-w-[min(var(--ui-width-s),calc(100vw-16px))] whitespace-pre-wrap [overflow-wrap:anywhere]"
             )}
-            style={{ left: position.left, top: position.top }}
+            style={{
+              left: position.left,
+              top: singleRow ? "50%" : position.top,
+              transform: singleRow ? "translateY(-50%)" : undefined,
+            }}
           >
             {tip}
           </span>,
@@ -197,7 +205,7 @@ export function useIdentifierFocus(anchorRef, clipped, show, hide, identifier) {
     const anchor = anchorRef.current;
     if (!anchor) return;
     const owner =
-      anchor.closest("button, a[href], input, [tabindex], [role=option], [role=menuitem]") ??
+      anchor.closest('button, a[href], input, [tabindex="0"], [role=option], [role=menuitem]') ??
       anchor;
     const standalone =
       owner === anchor &&
@@ -223,7 +231,7 @@ export function useIdentifierFocus(anchorRef, clipped, show, hide, identifier) {
       owner.removeEventListener("focus", focus);
       owner.removeEventListener("blur", hide);
     };
-  }, [anchorRef, clipped, show, hide]);
+  }, [anchorRef, clipped, show, hide, identifier]);
 }
 
 /** @param {{tip?: string, side?: "bottom" | "top" | "left" | "right", align?: "start" | "center" | "end"}} opts */

@@ -215,13 +215,12 @@ function DockContextItem({ label, value }) {
   });
   return (
     <span
-      ref={anchorRef}
       className="flex min-w-0 items-center gap-2"
-      onMouseEnter={() => showIfClipped(anchorRef.current?.querySelector("[data-context-value]"))}
+      onMouseEnter={() => showIfClipped()}
       onMouseLeave={hideTip}
     >
       <span className={cn(FOOTER_LABEL, "shrink-0")}>{label}</span>
-      <span data-context-value className={FOOTER_VALUE}>
+      <span ref={anchorRef} data-context-value className={FOOTER_VALUE}>
         {value}
       </span>
       {tipNode}

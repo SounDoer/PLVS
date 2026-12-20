@@ -1,4 +1,4 @@
-import { useHoverTip } from "../HoverTip.jsx";
+import { useHoverTip, useIdentifierFocus } from "../HoverTip.jsx";
 import { cn } from "@/lib/utils";
 import { chartChannelName } from "@/lib/chartChannelName.js";
 
@@ -21,6 +21,16 @@ export function ChannelLabel({ text: name, rail = false, className, ...props }) 
     side: "top",
     align: "start",
   });
+  const clipped = (target) => {
+    const label = target.firstElementChild;
+    const glyphs = rail ? label.firstElementChild : label;
+    const clip = rail ? label : target;
+    return (
+      shortened ||
+      glyphs.getBoundingClientRect().width > clip.getBoundingClientRect().width + LAYOUT_ROUNDING_PX
+    );
+  };
+  useIdentifierFocus(anchorRef, clipped, showTip, hideTip, name);
   return (
     <span
       {...props}
@@ -37,17 +47,7 @@ export function ChannelLabel({ text: name, rail = false, className, ...props }) 
         className
       )}
       onMouseEnter={({ currentTarget }) => {
-        // Compare layout widths so a fractionally clipped glyph can still open the tip.
-        const label = currentTarget.firstElementChild;
-        const text = rail ? label.firstElementChild : label;
-        const clip = rail ? label : currentTarget;
-        if (
-          shortened ||
-          text.getBoundingClientRect().width >
-            clip.getBoundingClientRect().width + LAYOUT_ROUNDING_PX
-        ) {
-          showTip();
-        }
+        if (clipped(currentTarget)) showTip();
       }}
       onMouseLeave={hideTip}
     >

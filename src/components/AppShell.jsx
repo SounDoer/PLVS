@@ -1,3 +1,5 @@
+import { TruncatingLabel } from "./TruncatingLabel.jsx";
+import { MiddleTruncatedText } from "./MiddleTruncatedText.jsx";
 import { useCallback } from "react";
 import { MeterRuntimeEngines } from "../runtime/MeterRuntimeEngines.jsx";
 import { AppHeader } from "./AppHeader.jsx";
@@ -157,7 +159,7 @@ export function AppShell({
                     onPointerLeave={autoHideControls ? shellHandlers.hideFooterLater : undefined}
                   >
                     <span className={FOOTER_LABEL}>Source</span>
-                    <span className={FOOTER_VALUE}>{footer.sourceLabel}</span>
+                    <TruncatingLabel className={FOOTER_VALUE} text={footer.sourceLabel} />
                     {/* Which regime you are monitoring under is the fact worth a permanent slot;
                       the reference value is already drawn on the chart as the line it describes.
                       Labelled Loudness, not Profile: that word belongs to Configuration Profile,
@@ -166,14 +168,20 @@ export function AppShell({
                       <>
                         <div className={FOOTER_DIVIDER} />
                         <span className={FOOTER_LABEL}>Loudness</span>
-                        <span className={FOOTER_VALUE}>{footer.loudnessProfileName}</span>
+                        <MiddleTruncatedText
+                          className={FOOTER_VALUE}
+                          text={footer.loudnessProfileName}
+                        />
                       </>
                     ) : null}
                     {footer.activePresetName ? (
                       <>
                         <div className={FOOTER_DIVIDER} />
                         <span className={FOOTER_LABEL}>Preset</span>
-                        <span className={FOOTER_VALUE}>{footer.activePresetName}</span>
+                        <MiddleTruncatedText
+                          className={FOOTER_VALUE}
+                          text={footer.activePresetName}
+                        />
                       </>
                     ) : null}
                   </footer>

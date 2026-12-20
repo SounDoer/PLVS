@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { pointerForTip } from "@/testing/dwell.js";
+import { pointerForTip, tabForTip } from "@/testing/dwell.js";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MiddleTruncatedText } from "./MiddleTruncatedText.jsx";
@@ -46,6 +46,21 @@ describe("MiddleTruncatedText", () => {
 
     mockOverflow(false);
     pointerForTip(root);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("discloses a clipped name from its row without adding a second tab stop", () => {
+    mockOverflow(true);
+    render(
+      <button>
+        <MiddleTruncatedText text={LONG} />
+      </button>
+    );
+    const button = screen.getByRole("button");
+    expect(button.firstElementChild.hasAttribute("tabindex")).toBe(false);
+    tabForTip(button);
+    expect(screen.getByRole("tooltip").textContent).toBe(LONG);
+    fireEvent.blur(button);
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
 

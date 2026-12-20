@@ -191,6 +191,7 @@ or a window drag keeps the toolbar visible. Escape shows both bars for three sec
 Press Escape again to hide both. Editors, menus and dialogs handle Escape first.
 
 Hover over a control or use Tab to focus it for 300 ms to read its hint where available.
+Clipped footer names also reveal their full text on hover or keyboard focus.
 For panel gestures and file details, move into the preview within 300 ms to keep it open,
 or activate the trigger to pin it immediately. Slider feedback and chart readings are immediate.
 
