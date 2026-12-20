@@ -229,7 +229,7 @@ export function PresetsPopoverContent({
       ) : null}
 
       {blocked ? (
-        <p className="px-2 py-1 text-[length:var(--ui-fs-caption)] leading-snug text-muted-foreground">
+        <p className="px-2 py-1 text-[length:var(--ui-font-s)] leading-snug text-muted-foreground">
           Finish or cancel the active editor first.
         </p>
       ) : null}

@@ -329,7 +329,7 @@ function MetricColumn({ metric, report }) {
   return (
     <span className="flex w-max min-w-max flex-col items-start -my-1 px-[var(--ui-shell-pad)] py-1 whitespace-nowrap">
       <span className={METRIC_ANNOTATION}>{metric.label}</span>
-      <span className="text-[length:var(--ui-fs-metric-value)] leading-normal">
+      <span className="text-[length:var(--ui-font-l)] leading-normal">
         <span className="font-[family-name:var(--ui-font-mono)] font-semibold tabular-nums text-foreground">
           {available ? metricNumber(metric, value) : NO_MEASUREMENT}
         </span>
@@ -360,7 +360,7 @@ function MetricTrigger({ metric, report, inOverflow = false, onJumpToTime, histo
         inOverflow ? (
           <>
             <span className={cn("min-w-0 truncate", METRIC_ANNOTATION)}>{metric.label}</span>
-            <span className="text-right font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-fs-metric-value)] font-semibold tabular-nums text-foreground">
+            <span className="text-right font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-font-l)] font-semibold tabular-nums text-foreground">
               {available ? metricNumber(metric, value) : NO_MEASUREMENT}
             </span>
             <span className={cn("text-right", METRIC_ANNOTATION)}>
@@ -614,7 +614,7 @@ export function FileAnalysisSummary({
               </FileDetailPopover>
             ) : null}
           </div>
-          <div className="min-w-0 text-[length:var(--ui-fs-caption)] text-muted-foreground [contain:inline-size]">
+          <div className="min-w-0 text-[length:var(--ui-font-s)] text-muted-foreground [contain:inline-size]">
             <FileDetailPopover
               label="file details"
               target="file-summary:details"

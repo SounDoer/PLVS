@@ -457,7 +457,7 @@ export function LoudnessHistoryChart({
             }
           />
           {!hasSelectedLayer ? (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[length:var(--ui-fs-axis)] text-muted-foreground">
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[length:var(--ui-font-m)] text-muted-foreground">
               No layers selected
             </div>
           ) : null}

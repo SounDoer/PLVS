@@ -538,7 +538,7 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
               {screenFailure?.connectionId === screen.connectionId ? (
                 <div
                   role="alert"
-                  className="px-2 text-right text-[length:var(--ui-fs-axis)] text-destructive"
+                  className="px-2 text-right text-[length:var(--ui-font-m)] text-destructive"
                 >
                   {screenFailure.detail}
                 </div>
@@ -579,7 +579,7 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
           />
           <DisplayFirmwareSettings status={status} managed={!ownStatus} />
           {standIn ? (
-            <div className="px-2 text-right text-[length:var(--ui-fs-axis)] text-muted-foreground">
+            <div className="px-2 text-right text-[length:var(--ui-font-m)] text-muted-foreground">
               {`The chosen Workbench is not running; ${standIn} is shown meanwhile.`}
             </div>
           ) : null}
@@ -1061,7 +1061,7 @@ export function SettingsContent({
             />
           </SettingsRow>
           {autostartError ? (
-            <div className="flex items-center justify-end gap-2 px-2 text-right text-[length:var(--ui-fs-axis)]">
+            <div className="flex items-center justify-end gap-2 px-2 text-right text-[length:var(--ui-font-m)]">
               <span role="status" className="text-destructive">
                 {autostartError}
               </span>
@@ -1111,7 +1111,7 @@ export function SettingsContent({
             />
           </SettingsRow>
           {crashReportSettingError ? (
-            <span className="px-2 text-right text-[length:var(--ui-fs-axis)] text-destructive">
+            <span className="px-2 text-right text-[length:var(--ui-font-m)] text-destructive">
               Could not update crash-report settings.
             </span>
           ) : null}
@@ -1151,7 +1151,7 @@ export function SettingsContent({
             </Select>
           </SettingsRow>
           {themeControlsDisabled ? (
-            <span className="px-2 text-[length:var(--ui-fs-axis)] text-muted-foreground">
+            <span className="px-2 text-[length:var(--ui-font-m)] text-muted-foreground">
               Finish editing the current theme before changing theme settings.
             </span>
           ) : null}
@@ -1263,10 +1263,7 @@ export function SettingsContent({
                     />
                   </div>
                   {saveError || registrationError ? (
-                    <span
-                      role="status"
-                      className="text-[length:var(--ui-fs-axis)] text-destructive"
-                    >
+                    <span role="status" className="text-[length:var(--ui-font-m)] text-destructive">
                       {saveError || "Combo unavailable, try another"}
                     </span>
                   ) : null}
@@ -1388,7 +1385,7 @@ export function SettingsContent({
                 />
               </SettingsRow>
               {agentControlSilent ? (
-                <div className="px-2 text-right text-[length:var(--ui-fs-axis)] text-destructive">
+                <div className="px-2 text-right text-[length:var(--ui-font-m)] text-destructive">
                   {agentControlStartError
                     ? `Enabled, but not listening: ${agentControlStartError}`
                     : "Enabled, but not listening."}
@@ -1468,7 +1465,7 @@ export function SettingsContent({
             </div>
           </SettingsRow>
           {packStatus ? (
-            <div className="px-2 text-right text-[length:var(--ui-fs-axis)] text-muted-foreground">
+            <div className="px-2 text-right text-[length:var(--ui-font-m)] text-muted-foreground">
               {packStatus}
             </div>
           ) : null}
@@ -1516,7 +1513,7 @@ export function SettingsContent({
           {configurationStatus ? (
             <div
               role="status"
-              className="px-2 text-right text-[length:var(--ui-fs-axis)] text-muted-foreground"
+              className="px-2 text-right text-[length:var(--ui-font-m)] text-muted-foreground"
             >
               {configurationStatus}
             </div>

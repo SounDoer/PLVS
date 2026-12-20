@@ -561,3 +561,23 @@ html[data-surface="dock-authoring"] .floating-editor {
     display: none;
   }
 }
+
+/* Narrow panels exhaust the title first, then reduce horizontal target padding. */
+[data-tab-pill]:not(:has(button)) {
+  overflow: hidden;
+}
+.panel-actions > * {
+  flex: 0 1 var(--ui-height-s);
+  min-width: var(--ui-icon);
+}
+.panel-actions button {
+  max-width: 100%;
+  padding: 0;
+}
+.panel-actions {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.panel-actions button:focus-visible {
+  outline-offset: -2px;
+}

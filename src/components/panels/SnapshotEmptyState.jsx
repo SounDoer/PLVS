@@ -11,7 +11,7 @@ export function SnapshotEmptyState({ message, className }) {
   return (
     <div
       className={cn(
-        "flex min-h-0 flex-1 items-center justify-center px-4 text-center text-[length:var(--ui-fs-axis)] text-muted-foreground",
+        "flex min-h-0 flex-1 items-center justify-center px-4 text-center text-[length:var(--ui-font-m)] text-muted-foreground",
         className
       )}
     >

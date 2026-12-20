@@ -98,7 +98,7 @@ export function ShortcutCapture({
             : "Not Set"}
       </Button>
       {hint ? (
-        <span className="text-[length:var(--ui-fs-axis)] text-destructive">{hint}</span>
+        <span className="text-[length:var(--ui-font-m)] text-destructive">{hint}</span>
       ) : null}
     </div>
   );

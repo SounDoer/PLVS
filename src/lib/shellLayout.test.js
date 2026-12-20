@@ -19,19 +19,19 @@ import {
 } from "./shellLayout";
 
 describe("shellLayout token names", () => {
-  it("CAPTION_TEXT uses --ui-fs-axis (not the retired --ui-fs-axis-value)", () => {
-    expect(CAPTION_TEXT).toContain("--ui-fs-axis");
+  it("CAPTION_TEXT uses the compact scale", () => {
+    expect(CAPTION_TEXT).toContain("--ui-font-s");
     expect(CAPTION_TEXT).not.toContain("--ui-fs-axis-value");
     expect(CAPTION_TEXT).toContain("--ui-text-annotation");
     expect(ANNOTATION_TEXT).toContain("--ui-text-annotation");
   });
 
-  it("SHELL_FOOTER uses --ui-fs-status", () => {
-    expect(SHELL_FOOTER).toContain("--ui-fs-status");
+  it("SHELL_FOOTER uses --ui-font-s", () => {
+    expect(SHELL_FOOTER).toContain("--ui-font-s");
   });
 
   it("footer item helpers share the status typography token", () => {
-    expect(FOOTER_LABEL).toContain("--ui-fs-status");
+    expect(FOOTER_LABEL).toContain("--ui-font-s");
     expect(FOOTER_VALUE).toContain("text-muted-foreground");
     for (const className of [FOOTER_LABEL, FOOTER_VALUE]) {
       expect(className).not.toContain("text-[10px]");

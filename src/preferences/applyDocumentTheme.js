@@ -53,7 +53,7 @@ export function applyLayoutToDocument(prefs = UI_PREFERENCES) {
   setCssVar("--ui-min-h-history-chart", `${heightsRem.historyChartMin}rem`);
   setCssVar(
     "--ui-chart-x-axis-row-h",
-    `max(${heightsRem.chartXAxisRowRem}rem, calc(var(--ui-fs-axis) * 1.15))`
+    `max(${heightsRem.chartXAxisRowRem}rem, calc(var(--ui-font-s) * 1.15))`
   );
 
   setCssVar(
@@ -61,7 +61,7 @@ export function applyLayoutToDocument(prefs = UI_PREFERENCES) {
     // The label column is the panel padding plus this rail. It keeps the 0.25rem + max(20px, 1.65
     // axis font sizes) it had before the padding grew to 0.5rem, so plots still start under the
     // panel title's text and every label keeps its room.
-    `calc(max(${widthsPx.yAxisRailMin}px, calc(var(--ui-fs-axis) * 1.65)) + 0.25rem - var(--ui-panel-pad-x))`
+    `calc(max(${widthsPx.yAxisRailMin}px, calc(var(--ui-font-s) * 1.65)) + 0.25rem - var(--ui-panel-pad-x))`
   );
 
   setCssVar("--ui-splitter-bar-thickness", `${splitters.barThicknessPx}px`);

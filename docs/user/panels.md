@@ -312,6 +312,7 @@ when Max Hold is off, or to the recent or held levels when enabled. Click the ou
 fill to clear this panel. Snapshot and File use the current outline for **Decay**.
 In Snapshot, **Hold** shows peaks through the selected time and cannot be cleared.
 
+The marker position and color update together without an animated transition.
 The plot and correlation rail form one centered instrument in both the workspace and Dock.
 Lissajous fits a square; Polar fits a semicircle with a 2:1 plot area and labels below it. The
 correlation rail follows the plot width, with a minimum readable width for its three ticks when

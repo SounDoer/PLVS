@@ -36,7 +36,7 @@ function FileRowName({ name, error = null }) {
         <MiddleTruncatedText text={name} />
       </span>
       {error ? (
-        <span className="block break-words text-[length:var(--ui-fs-caption)] text-muted-foreground">
+        <span className="block break-words text-[length:var(--ui-font-s)] text-muted-foreground">
           {error}
         </span>
       ) : null}
@@ -197,9 +197,7 @@ export function FileAnalysisHistoryMenu({
           <header className="shrink-0 px-2 py-1">
             <p className={POPOVER_TITLE_CLASS}>Files</p>
             {(fileQueue?.active || trackCount > 0) && queueStatus ? (
-              <p className="text-[length:var(--ui-fs-caption)] text-muted-foreground">
-                {queueStatus}
-              </p>
+              <p className="text-[length:var(--ui-font-s)] text-muted-foreground">{queueStatus}</p>
             ) : null}
           </header>
           <div
@@ -260,7 +258,7 @@ export function FileAnalysisHistoryMenu({
                         <FileStatusIcon label="Failed" icon={CircleAlert} />
                       ) : null}
                       {running && successful ? (
-                        <span className="text-[length:var(--ui-fs-caption)] tabular-nums text-muted-foreground">
+                        <span className="text-[length:var(--ui-font-s)] tabular-nums text-muted-foreground">
                           {progress}
                         </span>
                       ) : null}
@@ -274,7 +272,7 @@ export function FileAnalysisHistoryMenu({
                         />
                       </div>
                     ) : running ? (
-                      <span className="col-span-2 col-start-1 row-start-1 justify-self-end text-[length:var(--ui-fs-caption)] tabular-nums text-muted-foreground">
+                      <span className="col-span-2 col-start-1 row-start-1 justify-self-end text-[length:var(--ui-font-s)] tabular-nums text-muted-foreground">
                         {progress}
                       </span>
                     ) : null}

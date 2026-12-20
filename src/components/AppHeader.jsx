@@ -219,7 +219,7 @@ export function AppHeader({
         >
           <div
             className={cn(
-              "truncate text-[length:var(--ui-fs-status)] font-normal",
+              "truncate text-[length:var(--ui-font-s)] font-normal",
               notice.kind === "error"
                 ? "text-[color:var(--ui-feedback-danger)]"
                 : "text-muted-foreground"

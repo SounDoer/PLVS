@@ -92,13 +92,13 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
             // Reserve the correlation rail, its labels and gaps before fitting the plot.
             // Polar needs a separate pair-label strip; Lissajous labels sit inside its square.
             width: showAxes
-              ? `min(100cqw, max(var(--vector-plot-width), calc(var(--ui-fs-axis) * ${VECTOR_CORRELATION_MIN_EM})))`
+              ? `min(100cqw, max(var(--vector-plot-width), calc(var(--ui-font-s) * ${VECTOR_CORRELATION_MIN_EM})))`
               : "var(--vector-plot-width)",
             "--vector-plot-width": !showAxes
               ? `min(100cqw, max(0px, calc(${isLissajous ? 1 : 2} * (100cqh - 0.75rem - var(--ui-chart-axis-gap)))))`
               : isLissajous
                 ? "min(100cqw, max(0px, calc(100cqh - 0.75rem - var(--ui-chart-x-axis-row-h) - 2 * var(--ui-chart-axis-gap))))"
-                : "min(100cqw, max(0px, calc(2 * (100cqh - 0.75rem - var(--ui-chart-x-axis-row-h) - var(--ui-fs-axis) - 3 * var(--ui-chart-axis-gap)))))",
+                : "min(100cqw, max(0px, calc(2 * (100cqh - 0.75rem - var(--ui-chart-x-axis-row-h) - var(--ui-font-s) - 3 * var(--ui-chart-axis-gap)))))",
           }}
         >
           <div
@@ -108,7 +108,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
               width: "var(--vector-plot-width)",
               aspectRatio: isLissajous ? "1 / 1" : "2 / 1",
               paddingBottom:
-                isLissajous || !showAxes ? 0 : "calc(var(--ui-fs-axis) + var(--ui-chart-axis-gap))",
+                isLissajous || !showAxes ? 0 : "calc(var(--ui-font-s) + var(--ui-chart-axis-gap))",
             }}
           >
             <div
@@ -125,7 +125,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
                 {isLissajous ? (
                   <>
                     <VectorscopeLissajousGrid
-                      labelSize={showAxes ? "var(--ui-fs-axis)" : null}
+                      labelSize={showAxes ? "var(--ui-font-s)" : null}
                       labelGap="var(--ui-chart-axis-gap)"
                       labelClassName={ANNOTATION_TEXT}
                       firstLabel={axisXLabel}
@@ -165,7 +165,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
                 )}
                 {!isLissajous ? (
                   <VectorscopePolarStage
-                    labelSize={showAxes ? "var(--ui-fs-axis)" : null}
+                    labelSize={showAxes ? "var(--ui-font-s)" : null}
                     labelGap="var(--ui-chart-axis-gap)"
                     labelClassName={ANNOTATION_TEXT}
                     firstLabel={axisXLabel}
@@ -217,7 +217,6 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
                   data-vectorscope-correlation-marker
                   className={cn(
                     "absolute top-1/2 h-3 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full",
-                    !isSnapshot && "transition-[left,background-color] duration-100 ease-out",
                     correlationMarkerClass(displayCorrelation)
                   )}
                   style={{ left: correlationMarkerLeft(displayCorrelation) }}

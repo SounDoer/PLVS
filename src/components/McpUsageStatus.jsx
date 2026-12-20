@@ -28,7 +28,7 @@ export function McpUsageStatus() {
   }, [usage]);
   if (!usage) return null;
   return (
-    <div role="status" className="px-2 text-[length:var(--ui-fs-axis)] text-muted-foreground">
+    <div role="status" className="px-2 text-[length:var(--ui-font-m)] text-muted-foreground">
       {`Last used by ${usage.client} ${formatElapsed(now - usage.at)}`}
     </div>
   );

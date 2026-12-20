@@ -29,8 +29,8 @@ export function LoudnessLayoutMarker({ known, dense = false, className }) {
           WARN_CHIP_BG,
           WARN_CHIP_BORDER,
           dense
-            ? "px-1 font-[family-name:var(--ui-font-sans)] text-[length:var(--ui-fs-caption)] font-normal"
-            : "px-1 font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-fs-caption)]"
+            ? "px-1 font-[family-name:var(--ui-font-sans)] text-[length:var(--ui-font-s)] font-normal"
+            : "px-1 font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-font-s)]"
         )}
       >
         Ch 1–2

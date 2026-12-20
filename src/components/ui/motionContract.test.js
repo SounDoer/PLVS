@@ -19,12 +19,6 @@ const STATE_FEEDBACK_TRANSITION =
 const DURATION = /(?<![\w-])duration-(?:\[[^\]]+\]|\d+)(?![\w-])/g;
 const OPACITY_TRANSITION = /(?<![\w-])transition-opacity(?![\w-])/g;
 
-/** The correlation marker glides along its rail as the measured value changes: data smoothing. */
-const DATA_SMOOTHING = "transition-[left,background-color] duration-100 ease-out";
-const DATA_SMOOTHING_FILES = new Set([
-  "components/panels/VectorscopePanel.jsx",
-  "dock/modules/DockVectorscope.jsx",
-]);
 /** The tooltip's delayed fade is an enter animation. */
 const OPACITY_TRANSITION_FILES = new Set(["components/HoverTip.jsx"]);
 
@@ -37,8 +31,7 @@ function offenders(dir = SRC, out = []) {
     }
     if (!/\.jsx?$/.test(entry) || entry.includes(".test.")) continue;
     const relative = path.slice(SRC.length).split(sep).join("/");
-    let source = readFileSync(path, "utf8");
-    if (DATA_SMOOTHING_FILES.has(relative)) source = source.split(DATA_SMOOTHING).join("");
+    const source = readFileSync(path, "utf8");
     const found = [
       ...(source.match(STATE_FEEDBACK_TRANSITION) ?? []),
       ...(source.match(DURATION) ?? []),

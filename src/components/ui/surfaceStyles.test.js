@@ -52,7 +52,7 @@ describe("surface roles", () => {
     expect(POPOVER_TITLE_CLASS).toContain("font-normal");
     expect(POPOVER_TITLE_CLASS).not.toContain("font-semibold");
     expect(POPOVER_TITLE_CLASS).toContain("text-foreground");
-    expect(POPOVER_TITLE_CLASS).not.toContain("var(--ui-fs-caption)");
+    expect(POPOVER_TITLE_CLASS).not.toContain("var(--ui-font-s)");
     expect(POPOVER_TITLE_CLASS).not.toContain("text-muted-foreground");
   });
 

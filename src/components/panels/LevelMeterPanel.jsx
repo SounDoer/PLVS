@@ -59,14 +59,14 @@ const LEVEL_METER_VALUE_MARKER_POSITION = {
 
 const LEVEL_MARKER_TEXT =
   "whitespace-nowrap font-[family-name:var(--ui-font-mono)] leading-none tabular-nums select-none";
-const LEVEL_MARKER_DISPLAY = "text-[length:var(--ui-fs-display)]";
-const LEVEL_MARKER_AXIS = "text-[length:var(--ui-fs-axis)]";
+const LEVEL_MARKER_DISPLAY = "text-[length:var(--ui-font-m)]";
+const LEVEL_MARKER_AXIS = "text-[length:var(--ui-font-s)]";
 const HORIZONTAL_MARKER_EDGE_PX = 1;
 // Sized in the marker's own font, not the rail's: five monospace characters at 0.6em each, the
 // widest reading fmtMetric prints ("-16.9"). Like the tick labels, the marker may run into the
 // panel's left padding and ends half the axis gap into the gap, so the rail holds only the rest.
 const LEVEL_METER_Y_AXIS_WITH_MARKER =
-  "w-[max(var(--ui-chart-y-axis-rail-w),calc(var(--ui-fs-display)*3-var(--ui-panel-pad-x)-var(--ui-chart-axis-gap)*0.5))] max-w-[100cqw]";
+  "w-[max(var(--ui-chart-y-axis-rail-w),calc(var(--ui-font-m)*3-var(--ui-panel-pad-x)-var(--ui-chart-axis-gap)*0.5))] max-w-[100cqw]";
 const LEVEL_METER_BAR_INSET_X = "0.1rem";
 // One font size step, then nothing: a smaller reading would not be legible. 3em holds the widest
 // reading fmtMetric prints, as above; each container's em is the font size it is named for. Bars
@@ -86,11 +86,11 @@ function LevelReadout({ text, align, className, reset, resetLabel, size = "displ
   return (
     <div
       {...props}
-      className={cn("@container/readout-axis text-[length:var(--ui-fs-axis)]", className)}
+      className={cn("@container/readout-axis text-[length:var(--ui-font-s)]", className)}
     >
       <div
         className={cn(
-          "@container/readout-display flex h-[var(--ui-fs-axis)] items-center text-[length:var(--ui-fs-display)]",
+          "@container/readout-display flex h-[var(--ui-font-s)] items-center text-[length:var(--ui-font-m)]",
           align
         )}
       >
@@ -109,8 +109,8 @@ function LevelReadout({ text, align, className, reset, resetLabel, size = "displ
           className={cn(
             reset ? "cursor-pointer" : "cursor-default",
             "select-none whitespace-nowrap font-[family-name:var(--ui-font-mono)] leading-none tabular-nums text-[color:var(--ui-text-annotation)]",
-            "hidden text-[length:var(--ui-fs-axis)] @min-[3em]/readout-axis:inline-block",
-            size === "display" && "@min-[3em]/readout-display:text-[length:var(--ui-fs-display)]"
+            "hidden text-[length:var(--ui-font-s)] @min-[3em]/readout-axis:inline-block",
+            size === "display" && "@min-[3em]/readout-display:text-[length:var(--ui-font-m)]"
           )}
         >
           {text}
@@ -133,8 +133,8 @@ function ChannelLayoutProbes({ probesRef, names }) {
     >
       <span className="block w-[var(--ui-chart-axis-gap)]" />
       <span className="block w-[var(--ui-chart-y-axis-rail-w)]" />
-      <span className="block h-[var(--ui-fs-axis)]" />
-      <span className="block h-[var(--ui-fs-display)]" />
+      <span className="block h-[var(--ui-font-s)]" />
+      <span className="block h-[var(--ui-font-m)]" />
       <ChannelLabelProbes names={names} />
     </div>
   );
@@ -506,7 +506,7 @@ function useAxisTrackMetrics() {
       const style = getComputedStyle(track);
       const trackPx = track.getBoundingClientRect().height;
       const tickPx = parseFloat(style.fontSize);
-      const markerPx = parseFloat(style.getPropertyValue("--ui-fs-display"));
+      const markerPx = parseFloat(style.getPropertyValue("--ui-font-m"));
       if (!(trackPx > 0 && tickPx > 0 && markerPx > 0)) return;
       setMetrics((prev) =>
         prev?.trackPx === trackPx && prev.tickPx === tickPx && prev.markerPx === markerPx
@@ -1079,7 +1079,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
               style={{ gridTemplateColumns: columns, columnGap: channelGap }}
             >
               {channels.map((channel, index) => (
-                <div key={index} className="relative h-[var(--ui-fs-axis)] min-w-0">
+                <div key={index} className="relative h-[var(--ui-font-s)] min-w-0">
                   {labelVisibility?.[index] !== false && (
                     <ChannelLabel
                       data-peak-channel-label
@@ -1239,7 +1239,7 @@ function HorizontalLevelMeter({
       </div>
       {placement && (
         <div
-          className="relative col-start-2 h-[var(--ui-fs-display)] shrink-0"
+          className="relative col-start-2 h-[var(--ui-font-m)] shrink-0"
           style={{
             maxHeight:
               "max(0px, calc(100cqh - var(--level-min-bar-space) - var(--level-axis-height)))",

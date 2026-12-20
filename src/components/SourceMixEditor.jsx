@@ -43,7 +43,7 @@ function MixGroup({ label, open, onToggle, count, unavailable = false, children 
         />
         <span className="min-w-0 flex-1 truncate">{label}</span>{" "}
         {unavailable || (!open && count > 0) ? (
-          <span className="shrink-0 text-[length:var(--ui-fs-caption)] text-muted-foreground">
+          <span className="shrink-0 text-[length:var(--ui-font-s)] text-muted-foreground">
             {unavailable ? "Unavailable" : `${count} Selected`}
           </span>
         ) : null}
@@ -514,7 +514,7 @@ export function SourceMixEditor({
         {mixNotice && (
           <div
             role="status"
-            className="min-w-0 flex-1 text-[length:var(--ui-fs-caption)] text-muted-foreground"
+            className="min-w-0 flex-1 text-[length:var(--ui-font-s)] text-muted-foreground"
           >
             {mixNotice}
           </div>

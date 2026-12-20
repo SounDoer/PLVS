@@ -27,9 +27,9 @@ export const SHELL_HEADER_ACTIONS = "flex items-center gap-0";
 // status text, so it takes the same height as a minimum to read as the header's counterpart.
 const SHELL_BAR_MIN_H = "min-h-[var(--ui-height-l)]";
 
-export const SHELL_FOOTER = `${SHELL_BAR_MIN_H} flex shrink-0 overflow-hidden items-center gap-x-2 rounded-md bg-[color:var(--ui-surface-panel)] px-[var(--ui-footer-pad-x)] py-[var(--ui-footer-pad-y)] text-[length:var(--ui-fs-status)] leading-normal text-muted-foreground`;
+export const SHELL_FOOTER = `${SHELL_BAR_MIN_H} flex shrink-0 overflow-hidden items-center gap-x-2 rounded-md bg-[color:var(--ui-surface-panel)] px-[var(--ui-footer-pad-x)] py-[var(--ui-footer-pad-y)] text-[length:var(--ui-font-s)] leading-normal text-muted-foreground`;
 
-export const SHELL_FOOTER_OVERLAY = `${SHELL_BAR_MIN_H} absolute bottom-[var(--ui-shell-pad)] left-[var(--ui-shell-pad)] right-[var(--ui-shell-pad)] flex shrink-0 overflow-hidden items-center gap-x-2 rounded-md bg-popover px-[var(--ui-footer-pad-x)] py-[var(--ui-footer-pad-y)] text-[length:var(--ui-fs-status)] leading-normal text-muted-foreground shadow-raised z-30`;
+export const SHELL_FOOTER_OVERLAY = `${SHELL_BAR_MIN_H} absolute bottom-[var(--ui-shell-pad)] left-[var(--ui-shell-pad)] right-[var(--ui-shell-pad)] flex shrink-0 overflow-hidden items-center gap-x-2 rounded-md bg-popover px-[var(--ui-footer-pad-x)] py-[var(--ui-footer-pad-y)] text-[length:var(--ui-font-s)] leading-normal text-muted-foreground shadow-raised z-30`;
 
 export const SHELL_TOP_REVEAL_HOT_ZONE = "absolute left-0 right-0 top-0 z-20 h-3 cursor-move";
 
@@ -38,7 +38,8 @@ export const SHELL_BOTTOM_REVEAL_HOT_ZONE = "absolute bottom-0 left-0 right-0 z-
 export const PANEL_HEADER_BAR =
   "@container relative flex h-[var(--ui-height-s)] shrink-0 items-center gap-0 px-1 text-[length:var(--ui-font-m)] font-normal";
 
-export const PANEL_HEADER_ACTIONS = "ml-auto flex shrink-0 items-center gap-0 pl-1";
+export const PANEL_HEADER_ACTIONS =
+  "panel-actions ml-auto flex max-w-full shrink-0 items-center gap-0 pl-1";
 
 export const PANEL_HEADER_ACTION_BUTTON =
   "p-1 hover:bg-ui-hover disabled:pointer-events-none disabled:opacity-50";
@@ -53,7 +54,7 @@ export const PANEL_HEADER_TITLE_GROUP =
   "@max-[80px]:hidden flex min-w-0 items-center gap-1 overflow-hidden px-1 py-0 text-[length:var(--ui-font-m)] font-normal";
 
 export const FOOTER_LABEL =
-  "text-[length:var(--ui-fs-status)] tracking-[0.06em] text-muted-foreground";
+  "text-[length:var(--ui-font-s)] tracking-[0.06em] text-muted-foreground";
 
 export const FOOTER_VALUE = "min-w-0 truncate tabular-nums text-muted-foreground";
 
@@ -61,7 +62,7 @@ export const FOOTER_DIVIDER = "mx-2 h-3 w-px shrink-0 bg-border";
 
 /** Axis tick / caption text (replaces former `.ui-caption`). */
 export const ANNOTATION_TEXT = "text-[color:var(--ui-text-annotation)]";
-export const CAPTION_TEXT = `text-[length:var(--ui-fs-axis)] ${ANNOTATION_TEXT}`;
+export const CAPTION_TEXT = `text-[length:var(--ui-font-s)] ${ANNOTATION_TEXT}`;
 
 /**
  * Bottom metric line shared by panels whose chart area sits above an inline
@@ -71,7 +72,7 @@ export const CAPTION_TEXT = `text-[length:var(--ui-fs-axis)] ${ANNOTATION_TEXT}`
  * to align its bottom with the neighbours' x-axis bottom.
  */
 export const PANEL_METRIC_FOOTER =
-  "@max-[220px]:hidden mt-[var(--ui-chart-axis-gap)] flex h-[var(--ui-chart-x-axis-row-h)] shrink-0 items-start justify-center text-[length:var(--ui-fs-axis)]";
+  "@max-[220px]:hidden mt-[var(--ui-chart-axis-gap)] flex h-[var(--ui-chart-x-axis-row-h)] shrink-0 items-start justify-center text-[length:var(--ui-font-s)]";
 
 export const PANEL_MIN_HISTORY = "min-h-[var(--ui-min-h-history)]";
 export const PANEL_MIN_SPECTRUM = "min-h-[var(--ui-min-h-spectrum)]";

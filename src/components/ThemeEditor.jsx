@@ -352,7 +352,7 @@ export function ThemeEditor({
                     type="button"
                     aria-pressed={draft.colorScheme === scheme}
                     onClick={() => onColorScheme(scheme)}
-                    className={`rounded-xs px-2 py-0 text-[length:var(--ui-fs-axis)] capitalize ${draft.colorScheme === scheme ? "bg-ui-hover text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                    className={`rounded-xs px-2 py-0 text-[length:var(--ui-font-s)] capitalize ${draft.colorScheme === scheme ? "bg-ui-hover text-foreground" : "text-muted-foreground hover:text-foreground"}`}
                   >
                     {scheme}
                   </button>

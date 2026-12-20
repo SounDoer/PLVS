@@ -316,7 +316,7 @@ function argbToRgba(argb) {
  */
 function drawSurfaceError(ctx, width, height, ink) {
   const dpr = Math.max(1, width / Math.max(1, ctx.canvas.clientWidth));
-  const fontPx = parseFloat(cssVar(ctx.canvas, "--ui-fs-axis", "11")) || 11;
+  const fontPx = parseFloat(cssVar(ctx.canvas, "--ui-font-s", "11")) || 11;
   ctx.save();
   ctx.fillStyle = ink;
   ctx.font = `${fontPx * dpr}px ${cssVar(ctx.canvas, "--ui-font-mono", "monospace")}`;
@@ -390,7 +390,7 @@ function drawAxisLabels(ctx, proj, ink, dpr) {
   const fontFamily = cssVar(ctx.canvas, "--ui-font-mono", "monospace");
   // Same token the DOM axis labels on every other chart read, so these track
   // Interface Size with them instead of sitting at a fixed 10px.
-  const fontPx = parseFloat(cssVar(ctx.canvas, "--ui-fs-axis", "11")) || 11;
+  const fontPx = parseFloat(cssVar(ctx.canvas, "--ui-font-s", "11")) || 11;
 
   const { timeAtF, freqAtT } = labelEdges(proj);
   const edges = [

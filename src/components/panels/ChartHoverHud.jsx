@@ -109,7 +109,7 @@ export function ChartHoverHud({ children, channelOverflow = false }) {
       data-chart-hover-hud
       data-layout={layout.horizontal ? "horizontal" : "vertical"}
       data-side={side}
-      className="pointer-events-none absolute z-40 rounded-xs bg-secondary/40 backdrop-blur-[2px] px-2 py-1 font-[family-name:var(--ui-font-mono)] tabular-nums text-[length:var(--ui-fs-axis)] text-[color:var(--ui-text-annotation)]"
+      className="pointer-events-none absolute z-40 rounded-xs bg-secondary/40 backdrop-blur-[2px] px-2 py-1 font-[family-name:var(--ui-font-mono)] tabular-nums text-[length:var(--ui-font-s)] text-[color:var(--ui-text-annotation)]"
       style={{
         ...(side === "right" ? { right: geometry?.right ?? 4 } : { left: geometry?.left ?? 4 }),
         top: geometry?.top ?? 4,
@@ -143,7 +143,7 @@ export function ChartHoverHud({ children, channelOverflow = false }) {
     <>
       <span
         ref={anchor}
-        className="pointer-events-none absolute h-[1em] w-[1em] text-[length:var(--ui-fs-axis)]"
+        className="pointer-events-none absolute h-[1em] w-[1em] text-[length:var(--ui-font-s)]"
       />
       {geometry?.root ? createPortal(box, geometry.root) : box}
     </>

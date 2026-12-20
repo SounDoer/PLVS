@@ -170,7 +170,7 @@ function SectionRoles({ section, roles, roleProps }) {
     if (!grouped.length) return null;
     return (
       <div key={group}>
-        <div className="px-1 pt-2 pb-1 text-[length:var(--ui-fs-axis)] font-semibold tracking-wide text-muted-foreground uppercase">
+        <div className="px-1 pt-2 pb-1 text-[length:var(--ui-font-s)] font-semibold tracking-wide text-muted-foreground uppercase">
           {group}
         </div>
         {grouped.map((role) => (
@@ -287,12 +287,12 @@ export function AdvancedPage({
                 />
                 <span className="truncate">{section}</span>
                 {customized ? (
-                  <span className="rounded-full bg-muted px-2 text-[length:var(--ui-fs-axis)] text-muted-foreground">
+                  <span className="rounded-full bg-muted px-2 text-[length:var(--ui-font-s)] text-muted-foreground">
                     {customized} Custom
                   </span>
                 ) : null}
                 {sectionWarnings ? (
-                  <span className="inline-flex items-center gap-0 text-[length:var(--ui-fs-axis)] text-[color:var(--ui-feedback-warning)]">
+                  <span className="inline-flex items-center gap-0 text-[length:var(--ui-font-s)] text-[color:var(--ui-feedback-warning)]">
                     <TriangleAlert className="size-[1em]" /> {sectionWarnings}
                   </span>
                 ) : null}

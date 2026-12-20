@@ -169,7 +169,7 @@ export function LoudnessProfilePopoverContent({
       ) : null}
 
       {blocked ? (
-        <p className="px-2 py-1 text-[length:var(--ui-fs-caption)] leading-snug text-muted-foreground">
+        <p className="px-2 py-1 text-[length:var(--ui-font-s)] leading-snug text-muted-foreground">
           Finish editing to switch profiles.
         </p>
       ) : null}
@@ -179,7 +179,7 @@ export function LoudnessProfilePopoverContent({
           {/* Deliberately says nothing about dialogue gating: showing those rows is what enables
               the sidechain, but that is an implementation detail, not a thing to ask the user
               to reason about. */}
-          <p className="text-[length:var(--ui-fs-caption)] text-muted-foreground">
+          <p className="text-[length:var(--ui-font-s)] text-muted-foreground">
             {`Missing stats: ${missingIds.map((id) => STATS_META[id]?.label ?? id).join(", ")}`}
           </p>
           <Button type="button" variant="secondary" className="mt-1" onClick={stats.onShowMissing}>

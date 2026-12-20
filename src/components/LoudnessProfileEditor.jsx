@@ -531,7 +531,7 @@ export function LoudnessProfileEditor({
               }}
             />
           ) : (
-            <p className="px-1 py-1 text-[length:var(--ui-fs-caption)] text-muted-foreground">
+            <p className="px-1 py-1 text-[length:var(--ui-font-s)] text-muted-foreground">
               No rules — this profile does not judge any metrics.
             </p>
           )}

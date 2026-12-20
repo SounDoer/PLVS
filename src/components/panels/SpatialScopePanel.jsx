@@ -273,7 +273,7 @@ function SpatialPlot({
       <span
         ref={fontProbe}
         aria-hidden
-        className="pointer-events-none invisible absolute inset-0 overflow-hidden text-[length:var(--ui-fs-axis)]"
+        className="pointer-events-none invisible absolute inset-0 overflow-hidden text-[length:var(--ui-font-s)]"
       >
         {channelLabels.map((name, index) => (
           <span
@@ -285,7 +285,7 @@ function SpatialPlot({
       </span>
       <svg
         ref={labelSvg}
-        className="pointer-events-none absolute inset-0 size-full select-none text-[length:var(--ui-fs-axis)]"
+        className="pointer-events-none absolute inset-0 size-full select-none text-[length:var(--ui-font-s)]"
         aria-hidden="true"
       >
         {energyCenters &&
@@ -403,7 +403,7 @@ export function SpatialScopePanel() {
         />
       </div>
       {frequency && !bands && (
-        <div className="text-center text-[length:var(--ui-fs-axis)] text-muted-foreground">
+        <div className="text-center text-[length:var(--ui-font-m)] text-muted-foreground">
           No frequency data at this time
         </div>
       )}

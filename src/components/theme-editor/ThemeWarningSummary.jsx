@@ -20,20 +20,20 @@ export function ThemeVisualReview({ warnings, onJump }) {
           {warnings.map((warning) => (
             <article key={warning.id} className="rounded-md border border-border bg-card p-3">
               <div className="text-[length:var(--ui-font-m)] font-normal">{warning.title}</div>
-              <p className="mt-0 text-[length:var(--ui-fs-axis)] leading-snug text-muted-foreground">
+              <p className="mt-0 text-[length:var(--ui-font-m)] leading-snug text-muted-foreground">
                 {warning.message} Affects {warning.consumers.join(", ")}.
               </p>
               {warning.standard ? (
-                <p className="mt-0 text-[length:var(--ui-fs-axis)] text-muted-foreground">
+                <p className="mt-0 text-[length:var(--ui-font-m)] text-muted-foreground">
                   Reference: {warning.standard}
                 </p>
               ) : null}
-              <p className="mt-0 text-[length:var(--ui-fs-axis)] text-muted-foreground">
+              <p className="mt-0 text-[length:var(--ui-font-m)] text-muted-foreground">
                 Roles: {warning.roleIds.join(" · ")}
               </p>
               <LinkButton
                 onClick={() => onJump(warning.target)}
-                className="mt-1 text-[length:var(--ui-fs-axis)] font-normal text-primary hover:text-primary hover:underline"
+                className="mt-1 text-[length:var(--ui-font-m)] font-normal text-primary hover:text-primary hover:underline"
               >
                 Review {warning.target.id}
               </LinkButton>

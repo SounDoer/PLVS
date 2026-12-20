@@ -131,7 +131,7 @@ function DropHint({ Icon, label, panelTitle, className }) {
       <div className="max-w-full truncate text-[length:var(--ui-font-m)] font-semibold text-foreground">
         {panelTitle}
       </div>
-      <div className="mt-0 flex items-center gap-1 whitespace-nowrap text-[length:var(--ui-fs-caption)] font-normal text-primary">
+      <div className="mt-0 flex items-center gap-1 whitespace-nowrap text-[length:var(--ui-font-s)] font-normal text-primary">
         <Icon className="size-[length:var(--ui-icon)] shrink-0" />
         <span>{label}</span>
       </div>

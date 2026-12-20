@@ -170,7 +170,7 @@ export function AppStatusSummary({ items, onClick, ...props }) {
       aria-label={`status: ${first.text}${active.length > 1 ? `, ${active.length} notices` : ""}`}
       onClick={onClick}
       className={cn(
-        "flex min-w-0 max-w-[min(32rem,38vw)] items-center gap-2 text-[length:var(--ui-fs-status)] font-normal hover:underline",
+        "flex min-w-0 max-w-[min(32rem,38vw)] items-center gap-2 text-[length:var(--ui-font-s)] font-normal hover:underline",
         // Hover and open keep the status colour; the underline is the hover feedback.
         first.kind === "error"
           ? "text-[color:var(--ui-feedback-danger)] hover:text-[color:var(--ui-feedback-danger)]"

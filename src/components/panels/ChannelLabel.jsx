@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { chartChannelName } from "@/lib/chartChannelName.js";
 
 const ANNOTATION =
-  "font-[family-name:var(--ui-font-sans)] text-[length:var(--ui-fs-axis)] leading-none text-[color:var(--ui-text-annotation)]";
+  "font-[family-name:var(--ui-font-sans)] text-[length:var(--ui-font-s)] leading-none text-[color:var(--ui-text-annotation)]";
 const RAIL_OVERHANG =
   "[--channel-label-overhang:calc(var(--ui-panel-pad-x)+var(--ui-chart-axis-gap)*0.5)]";
 const LAYOUT_ROUNDING_PX = 1 / 64;

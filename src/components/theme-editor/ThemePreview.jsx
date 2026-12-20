@@ -24,7 +24,7 @@ function OverviewScene() {
   return (
     <div className="grid grid-cols-2 gap-3">
       <PreviewCard title="Surfaces">
-        <div className="grid grid-cols-3 gap-1 text-[length:var(--ui-fs-axis)]">
+        <div className="grid grid-cols-3 gap-1 text-[length:var(--ui-font-s)]">
           <div className="rounded-xs bg-card p-2">Panel</div>
           <div className="rounded-xs bg-popover p-2">Raised</div>
           <div className="rounded-xs bg-secondary p-2">Control</div>
@@ -36,7 +36,7 @@ function OverviewScene() {
         <p className="text-[length:var(--ui-font-m)] text-muted-foreground">
           Secondary description and metadata
         </p>
-        <div className="mt-2 flex flex-wrap gap-1 text-[length:var(--ui-fs-axis)]">
+        <div className="mt-2 flex flex-wrap gap-1 text-[length:var(--ui-font-s)]">
           <span className="rounded-xs bg-primary px-2 py-1 text-primary-foreground">Accent</span>
           <span className="rounded-xs bg-[color:var(--ui-interface-success)] px-2 py-1 text-[color:var(--ui-content-on-success)]">
             Success
@@ -65,7 +65,7 @@ function OverviewScene() {
           <span className="h-6 w-4 rounded-xs bg-[color:var(--ui-level-safe)]" />
           <span className="h-9 w-4 rounded-xs bg-[color:var(--ui-level-warning)]" />
           <span className="h-12 w-4 rounded-xs bg-[color:var(--ui-level-critical)]" />
-          <div className="ml-2 flex flex-col text-[length:var(--ui-fs-axis)]">
+          <div className="ml-2 flex flex-col text-[length:var(--ui-font-s)]">
             <span className="text-[color:var(--ui-stats-warning-value)]">−16.9 LUFS</span>
             <span className="text-[color:var(--ui-stats-critical-value)]">−0.2 dBTP</span>
           </div>
@@ -139,7 +139,7 @@ function ModulesScene({ intensityGradient, gridColors, resolved, history }) {
         />
       </PreviewCard>
       <PreviewCard title="Stats">
-        <div className="grid grid-cols-2 text-[length:var(--ui-fs-axis)]">
+        <div className="grid grid-cols-2 text-[length:var(--ui-font-s)]">
           <span className="text-muted-foreground">Integrated</span>
           <span className="text-right text-[color:var(--ui-stats-warning-value)]">−16.9 LUFS</span>
           <span className="text-muted-foreground">TP Max</span>
@@ -238,7 +238,7 @@ export function ThemePreview({ draft, onClose, onJump }) {
         <header className="flex items-center gap-2 border-b border-border px-4 py-3">
           <div className="min-w-0 flex-1">
             <PreviewTitle className="font-semibold">Theme Preview</PreviewTitle>
-            <PreviewDescription className="text-[length:var(--ui-fs-axis)] text-muted-foreground">
+            <PreviewDescription className="text-[length:var(--ui-font-s)] text-muted-foreground">
               Controlled scenes from the current unsaved Draft
             </PreviewDescription>
           </div>

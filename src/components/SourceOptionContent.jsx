@@ -43,7 +43,7 @@ export function SourceGroupHeading({ label, count, open, selectedSummary }) {
           </span>
         </>
       ) : null}
-      <span className="ml-auto shrink-0 text-[length:var(--ui-fs-caption)] tabular-nums text-muted-foreground">
+      <span className="ml-auto shrink-0 text-[length:var(--ui-font-s)] tabular-nums text-muted-foreground">
         {count}
       </span>
     </>

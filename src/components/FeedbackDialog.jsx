@@ -120,7 +120,7 @@ export function FeedbackContent({
         {attachDiagnostics && (
           <>
             <LinkButton
-              className="self-start text-[length:var(--ui-fs-axis)]"
+              className="self-start text-[length:var(--ui-font-m)]"
               disabled={busy}
               onClick={() =>
                 showDiagnostics ? setShowDiagnostics(false) : void previewDiagnostics()
@@ -130,14 +130,14 @@ export function FeedbackContent({
             </LinkButton>
             {showDiagnostics && diagnosticsPreview && (
               <div className="flex flex-col gap-1">
-                <span className="text-[length:var(--ui-fs-axis)] text-muted-foreground">
+                <span className="text-[length:var(--ui-font-m)] text-muted-foreground">
                   This snapshot will be attached when you send. Missing sections and shortened
                   records are marked in the file.
                 </span>
                 <pre
                   aria-label="diagnostics preview"
                   data-ui-target="scroll:diagnostics"
-                  className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-xs border border-border p-2 text-[length:var(--ui-fs-axis)]"
+                  className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-xs border border-border p-2 text-[length:var(--ui-font-m)]"
                 >
                   {JSON.stringify(diagnosticsPreview, null, 2)}
                 </pre>
@@ -154,28 +154,28 @@ export function FeedbackContent({
           </>
         )}
         <LinkButton
-          className="self-start text-[length:var(--ui-fs-axis)] underline-offset-4 hover:underline"
+          className="self-start text-[length:var(--ui-font-m)] underline-offset-4 hover:underline"
           onClick={onPrivacy}
         >
           Privacy Policy
         </LinkButton>
         {emailInvalid ? (
-          <span className="text-[length:var(--ui-fs-axis)] text-destructive">
+          <span className="text-[length:var(--ui-font-m)] text-destructive">
             Enter a valid email or leave it blank.
           </span>
         ) : null}
         {status === "error" ? (
-          <span className="text-[length:var(--ui-fs-axis)] text-destructive">
+          <span className="text-[length:var(--ui-font-m)] text-destructive">
             Feedback delivery could not be confirmed. You can try again.
           </span>
         ) : null}
         {status === "diagnostics-error" ? (
-          <span className="text-[length:var(--ui-fs-axis)] text-destructive">
+          <span className="text-[length:var(--ui-font-m)] text-destructive">
             Could not prepare diagnostics. Nothing was sent.
           </span>
         ) : null}
         {status === "sent" ? (
-          <span className="text-[length:var(--ui-fs-axis)] text-muted-foreground">
+          <span className="text-[length:var(--ui-font-m)] text-muted-foreground">
             Thanks! Feedback sent.
           </span>
         ) : null}

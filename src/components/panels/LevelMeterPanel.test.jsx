@@ -713,7 +713,7 @@ describe("LevelMeterPanel", () => {
         }
         return {
           fontSize: "12px",
-          getPropertyValue: (name) => (name === "--ui-fs-display" ? "14px" : ""),
+          getPropertyValue: (name) => (name === "--ui-font-m" ? "14px" : ""),
         };
       });
     }

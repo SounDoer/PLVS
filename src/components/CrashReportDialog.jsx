@@ -134,7 +134,7 @@ export function CrashReportDialog({
             className="rounded-xs border border-input bg-transparent px-2 py-1 text-[length:var(--ui-font-m)] outline-none"
           />
           {emailTouched && emailInvalid ? (
-            <span className="text-[length:var(--ui-fs-axis)] text-destructive">
+            <span className="text-[length:var(--ui-font-m)] text-destructive">
               Enter a valid email or leave it blank.
             </span>
           ) : null}
@@ -151,7 +151,7 @@ export function CrashReportDialog({
             <pre
               aria-label="Crash report payload"
               data-ui-target="scroll:crash-payload"
-              className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-xs border border-border bg-muted p-3 font-mono text-[length:var(--ui-fs-axis)]"
+              className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-xs border border-border bg-muted p-3 font-mono text-[length:var(--ui-font-m)]"
             >
               {JSON.stringify(request, null, 2)}
             </pre>

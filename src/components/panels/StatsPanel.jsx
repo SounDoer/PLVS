@@ -109,12 +109,12 @@ const MetricRow = memo(function MetricRow(
 ) {
   const { valueColumnCh } = UI_PREFERENCES.modules.stats.metrics;
   const labelClass = cn(
-    "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-left text-[length:var(--ui-fs-metric-meta)] font-medium tracking-wide leading-normal",
+    "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-left text-[length:var(--ui-font-m)] font-normal tracking-wide leading-normal",
     loudnessLabelClass(!offHint && watched)
   );
   const valueClass = cn(
     METRIC_NUMERIC,
-    "shrink-0 text-right text-[length:var(--ui-fs-metric-value)] font-semibold leading-none",
+    "shrink-0 text-right text-[length:var(--ui-font-l)] font-semibold leading-none",
     offHint ? "text-muted-foreground" : loudnessStatusValueClass(status)
   );
   const full = mode === "full";
@@ -122,7 +122,7 @@ const MetricRow = memo(function MetricRow(
   const hideUnit = !hasUnits || mode === "no-unit" || tooSmall;
   const measureOnly = "invisible pointer-events-none absolute left-0 top-0";
   const unitClass =
-    "shrink-0 text-right text-[length:var(--ui-fs-metric-meta)] font-medium leading-none text-muted-foreground";
+    "shrink-0 text-right text-[length:var(--ui-font-m)] font-normal leading-normal text-muted-foreground";
   const content = (
     <>
       <span data-stats-label-box className="flex min-w-0 flex-1 items-baseline">
@@ -293,7 +293,7 @@ export function StatsPanel() {
               />
             ))
           ) : (
-            <div className="px-[var(--ui-metric-row-pad-x)] text-[length:var(--ui-fs-metric-meta)] font-medium text-muted-foreground">
+            <div className="px-[var(--ui-metric-row-pad-x)] text-[length:var(--ui-font-m)] font-normal text-muted-foreground">
               No stats selected
             </div>
           )}

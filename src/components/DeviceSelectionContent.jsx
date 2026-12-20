@@ -164,12 +164,12 @@ export function DeviceSelectionContent({
         onSelect={() => onSelect("default")}
       />
       {isUnavailableApplicationSource(safeAudioDeviceId, captureApplications) ? (
-        <p className="px-2 py-1 text-[length:var(--ui-fs-caption)] text-muted-foreground">
+        <p className="px-2 py-1 text-[length:var(--ui-font-s)] text-muted-foreground">
           Selected Application Unavailable
         </p>
       ) : null}
       {sourceMixes?.supported && isSourceMixId(safeAudioDeviceId) && !selectedMix ? (
-        <p className="px-2 py-1 text-[length:var(--ui-fs-caption)] text-muted-foreground">
+        <p className="px-2 py-1 text-[length:var(--ui-font-s)] text-muted-foreground">
           Selected Mix Unavailable
         </p>
       ) : null}
