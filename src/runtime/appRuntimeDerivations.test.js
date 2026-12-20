@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { deriveAnalysisRequests } from "../analysis/analysisRequests.js";
 import fixtures from "../../shared/analysis-request-key-fixtures.json";
 import {
+  deriveDisplayAnalysis,
   deriveBackendAnalysisRequests,
   deriveChannelLabelRuntime,
   deriveDialogueRuntime,
@@ -239,4 +240,20 @@ it("keeps user overrides ahead of system labels and rejects stale native topolog
       autoChannelRoles: ["C"],
     }).channelAutoLabels
   ).toEqual(["L", "R"]);
+});
+
+it("keeps equal panel IDs local and resolves channel fallback per display", () => {
+  const state = (x, y) =>
+    workspace({
+      panelsById: { p: { moduleId: "vectorscope" } },
+      panelControlsById: { p: { vectorscopePair: { x, y } } },
+    });
+  const wide = { channelCount: 6 };
+  const narrow = { channelCount: 2 };
+  const other = state(4, 5);
+  const get = (s, t) => deriveDisplayAnalysis(s, t).requests.vectorscope[0].key;
+  expect(get(state(0, 1), wide)).toBe("vectorscope:pair:0:1");
+  expect(get(other, wide)).toBe("vectorscope:pair:4:5");
+  expect(get(other, narrow)).toBe("vectorscope:pair:0:1");
+  expect(get(other, wide)).toBe("vectorscope:pair:4:5");
 });

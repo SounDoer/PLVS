@@ -707,7 +707,7 @@ fn validate_analysis_request_key(key: &str, label: &str) -> Result<(), String> {
   Ok(())
 }
 
-fn validate_analysis_requests(requests: &AnalysisRequests) -> Result<(), String> {
+pub(crate) fn validate_analysis_requests(requests: &AnalysisRequests) -> Result<(), String> {
   for request in &requests.spectrum {
     validate_analysis_request_key(&request.key, "spectrum")?;
     let expected = expected_spectrum_request_key(
@@ -762,15 +762,13 @@ pub fn set_analysis_requests(
   requests: AnalysisRequests,
   state: State<'_, AppState>,
 ) -> Result<(), String> {
-  validate_analysis_requests(&requests)?;
   let mut g = state
     .inner()
     .live
     .requests
     .lock()
     .map_err(|_| "analysis requests lock poisoned".to_string())?;
-  *g = requests;
-  Ok(())
+  g.desktop(requests)
 }
 
 pub(crate) fn apply_dialogue_gating(flag: &std::sync::Arc<std::sync::Mutex<bool>>, enabled: bool) {

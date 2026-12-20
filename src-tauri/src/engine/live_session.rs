@@ -1,8 +1,9 @@
 //! Workbench-owned Live state. A stream may end without ending a measurement.
 mod control;
 pub(crate) mod delivery;
+pub(crate) mod demand;
 use super::meter_pipeline::LiveSessionCarry;
-use crate::ipc::types::AnalysisRequests;
+
 pub use control::Boundary;
 use control::Control;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -14,7 +15,7 @@ pub(crate) struct LiveSession {
   pub control: Arc<Mutex<Control>>,
   tickets: Mutex<StreamTickets>,
   progress: Mutex<Option<Arc<StreamProgress>>>,
-  pub requests: Arc<Mutex<AnalysisRequests>>,
+  pub requests: Arc<Mutex<demand::Registry>>,
   pub carry: Arc<Mutex<Option<LiveSessionCarry>>>,
 }
 

@@ -6,7 +6,6 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import { setHistoryRetention } from "../ipc/commands.js";
@@ -14,25 +13,22 @@ import { useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
 import { useSharedTimeViewport } from "../workspace/useSharedTimeViewport.js";
 import { useAppSettings } from "../settings/SettingsContext.jsx";
 import { useDock } from "../dock/DockContext.jsx";
-import { mergeDockAnalysisRequests, mergeDockRetainedKeys } from "../dock/dockAnalysisRequest.js";
+import { mergeDockRetainedKeys } from "../dock/dockAnalysisRequest.js";
 import {
-  deriveAnalysisRequests,
   spectrumHoldSubscriptions,
   livePanelSubscriptions,
   reconcileFilePanels,
   deriveRetainedAnalysisKeys,
   unionRetainedAnalysisKeys,
 } from "../analysis/analysisRequests.js";
-import { effectiveWorkspaceState } from "../analysis/effectiveChannels.js";
 import { buildVectorscopePairOptions } from "../math/vectorscopePairMath.js";
 import { CHANNEL_ROLE_VOCABULARY, seedTokensFromLabels } from "../math/channelRoles.js";
 import { layoutIdForRoles, rolesForLayout } from "../math/channelLayoutTable.js";
 import { resolveMixFormat } from "../lib/mixRouting.js";
 import {
-  deriveBackendAnalysisRequests,
   deriveChannelLabelRuntime,
   deriveSpectrumChannelOptions,
-  resolveDockAnalysisPanels,
+  deriveDisplayAnalysis,
 } from "./appRuntimeDerivations.js";
 import { useMeterDisplayState, useMeterRuntime } from "./MeterRuntimeContext.jsx";
 import { useSource } from "./SourceContext.jsx";
@@ -55,8 +51,8 @@ import { UI_PREFERENCES } from "../uiPreferences.js";
  *   vectorscopePairOptions: any[],
  *   spectrumChannelOptions: any[],
  *   channelTopology: import("../analysis/effectiveChannels.js").ChannelTopology,
- *   derivedAnalysisRequests: ReturnType<typeof mergeDockAnalysisRequests>,
- *   analysisRequests: ReturnType<typeof deriveBackendAnalysisRequests>,
+ *   derivedAnalysisRequests: ReturnType<typeof deriveDisplayAnalysis>["derived"],
+ *   analysisRequests: ReturnType<typeof deriveDisplayAnalysis>["requests"],
  *   fileDurationMs: number | undefined,
  * }} AnalysisSession
  */
@@ -194,11 +190,6 @@ export function AnalysisSessionProvider({ children }) {
     () => ({ channelCount, spectrumChannelOptions, peakLabelContext }),
     [channelCount, spectrumChannelOptions, peakLabelContext]
   );
-  const effectiveWorkspace = useMemo(
-    () => effectiveWorkspaceState(workspaceState, channelTopology),
-    [workspaceState, channelTopology]
-  );
-
   const dockPanelInstances = useMemo(
     () =>
       dockLayout.panels.map((panel) => ({
@@ -208,57 +199,62 @@ export function AnalysisSessionProvider({ children }) {
       })),
     [dockLayout.panels, dockLayout.controlsByPanelId]
   );
-  const effectiveDockPanelInstances = useMemo(
-    () => resolveDockAnalysisPanels(dockPanelInstances, channelTopology),
-    [dockPanelInstances, channelTopology]
+  const view = useMemo(
+    () => deriveDisplayAnalysis(workspaceState, channelTopology, dockPanelInstances, docked),
+    [workspaceState, channelTopology, dockPanelInstances, docked]
   );
-  const derivedAnalysisRequests = useMemo(
-    () =>
-      mergeDockAnalysisRequests(
-        deriveAnalysisRequests(effectiveWorkspace, { channelCount }),
-        docked ? effectiveDockPanelInstances : false
-      ),
-    [effectiveWorkspace, channelCount, docked, effectiveDockPanelInstances]
-  );
+  const {
+    workspace: effectiveWorkspace,
+    dock: effectiveDockPanelInstances,
+    derived: derivedAnalysisRequests,
+    requests: analysisRequests,
+  } = view;
   useLayoutEffect(() => {
     if (sourceMode === "file")
       reconcileFilePanels(fileSession.intake, effectiveWorkspace, derivedAnalysisRequests);
   }, [sourceMode, fileSession.intake, effectiveWorkspace, derivedAnalysisRequests]);
-  const liveTopologyRef = useRef(null);
-  const displayingLive = sourceMode === "live" && selectedOffset < 0;
+  const [input, setInput] = useState(null);
+  useLayoutEffect(() => liveIntakeRef.current?.subscribeLiveTopology?.(setInput), [liveIntakeRef]);
+  const liveTopology = useMemo(() => {
+    if (
+      !input ||
+      (sourceMode === "live" && selectedOffset < 0 && channelCount === input.channelCount)
+    )
+      return channelTopology;
+    const { peakLabelContext } = deriveChannelLabelRuntime({
+      ...input,
+      channelLabelOverrides: channelLayoutLocked ? {} : channelLabelOverrides,
+    });
+    return {
+      channelCount: input.channelCount,
+      peakLabelContext,
+      spectrumChannelOptions: deriveSpectrumChannelOptions(input.channelCount, peakLabelContext),
+    };
+  }, [
+    input,
+    sourceMode,
+    selectedOffset,
+    channelCount,
+    channelTopology,
+    channelLayoutLocked,
+    channelLabelOverrides,
+  ]);
+  const live = useMemo(
+    () =>
+      liveTopology === channelTopology
+        ? view
+        : deriveDisplayAnalysis(workspaceState, liveTopology, dockPanelInstances, docked),
+    [view, liveTopology, channelTopology, workspaceState, dockPanelInstances, docked]
+  );
   useLayoutEffect(() => {
-    // File and the empty display during source switches have their own channel
-    // choices. Still honor edits and closes against the last Live topology.
-    if (displayingLive && channelCount > 0) liveTopologyRef.current = channelTopology;
-    const topology = liveTopologyRef.current;
-    const liveWorkspace =
-      topology && topology !== channelTopology
-        ? effectiveWorkspaceState(workspaceState, topology)
-        : effectiveWorkspace;
-    const liveRequests =
-      liveWorkspace === effectiveWorkspace
-        ? derivedAnalysisRequests
-        : deriveAnalysisRequests(liveWorkspace, { channelCount: topology.channelCount });
+    const { workspace: liveWorkspace, derived: liveRequests } = live;
     const { peaks, levels } = livePanelSubscriptions(liveWorkspace, liveRequests);
     liveIntakeRef.current?.livePanelPeaks?.reconcile(peaks);
     liveIntakeRef.current?.peakRuntime?.reconcile(levels, measurementResetEpoch);
     liveIntakeRef.current?.liveSpectrumHolds?.reconcile(
       spectrumHoldSubscriptions(liveWorkspace, liveRequests.spectrumRequests)
     );
-  }, [
-    liveIntakeRef,
-    effectiveWorkspace,
-    derivedAnalysisRequests,
-    measurementResetEpoch,
-    channelCount,
-    displayingLive,
-    channelTopology,
-    workspaceState,
-  ]);
-  const analysisRequests = useMemo(
-    () => deriveBackendAnalysisRequests(derivedAnalysisRequests),
-    [derivedAnalysisRequests]
-  );
+  }, [liveIntakeRef, live, measurementResetEpoch]);
   useLayoutEffect(() => {
     fileRequestInputsRef.current = {
       workspaceState,
@@ -271,19 +267,28 @@ export function AnalysisSessionProvider({ children }) {
     () =>
       mergeDockRetainedKeys(
         unionRetainedAnalysisKeys(
-          deriveRetainedAnalysisKeys(workspaceState),
+          unionRetainedAnalysisKeys(
+            deriveRetainedAnalysisKeys(workspaceState),
+            live.workspace === effectiveWorkspace
+              ? null
+              : deriveRetainedAnalysisKeys(live.workspace)
+          ),
           effectiveWorkspace === workspaceState
             ? null
             : deriveRetainedAnalysisKeys(effectiveWorkspace)
         ),
         [
           ...dockPanelInstances,
+          ...live.dock.filter(
+            (panel, index) =>
+              panel !== dockPanelInstances[index] && panel !== effectiveDockPanelInstances[index]
+          ),
           ...effectiveDockPanelInstances.filter(
             (panel, index) => panel !== dockPanelInstances[index]
           ),
         ]
       ),
-    [workspaceState, effectiveWorkspace, dockPanelInstances, effectiveDockPanelInstances]
+    [workspaceState, effectiveWorkspace, dockPanelInstances, effectiveDockPanelInstances, live]
   );
   // Live follows the open panels and its own rolling window even when File is displayed.
   // A File attempt owns the complete histories of its accepted requests; applying current Live
@@ -302,13 +307,16 @@ export function AnalysisSessionProvider({ children }) {
   const { channelRoles } = channelLabelRuntime;
   const { channelRolesRef, dialogueGatingRef, dialogueVadEngineRef, applyMeasurementRules } =
     useRuntimeBackendSync({
-      analysisRequests,
-      channelRoles,
+      analysisRequests: live.requests,
+      channelRoles:
+        input && sourceMode === "live" && !channelLayoutLocked
+          ? (channelLabelOverrides[input.channelCount] ?? null)
+          : channelRoles,
       dialogueGating,
       dialogueVadEngine,
       running,
       ready: liveLifecycle === "running",
-      channelCount,
+      channelCount: liveTopology.channelCount,
       clearLiveForControl,
       liveClearTarget,
       deferLiveClear,

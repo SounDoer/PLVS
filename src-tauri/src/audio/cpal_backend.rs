@@ -23,7 +23,7 @@ use super::system_power;
 use crate::dsp::speech::VadEngineKind;
 use crate::engine::MeterPipeline;
 use crate::ipc::types::{
-  AnalysisRequests, CaptureFailurePhase, CaptureFailureReason, EngineStateChanged, FrameSubscribers,
+  CaptureFailurePhase, CaptureFailureReason, EngineStateChanged, FrameSubscribers,
 };
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -1219,7 +1219,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   let analysis_requests = app
     .try_state::<crate::state::AppState>()
     .map(|s| s.live.requests.clone())
-    .unwrap_or_else(|| Arc::new(Mutex::new(AnalysisRequests::default())));
+    .unwrap_or_default();
   let mut dropped_frames: u64 = 0;
   let plan = super::source_layout::MonitoringPlan::new(channels, native_layout);
   let channels = plan.channels();
@@ -1264,6 +1264,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   let boundary = std::cell::Cell::new(control().open(stream_id, resumed));
   use crate::engine::live_session::delivery::Delivery;
   let (mut readers, desktop) = match Delivery::desktop(
+    analysis_requests.clone(),
     frame_subscribers.clone(),
     ui_frame_diagnostics.clone(),
     resumed,
@@ -1379,15 +1380,15 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
     );
     let requests = analysis_requests
       .lock()
-      .map(|g| g.clone())
-      .unwrap_or_else(|_| AnalysisRequests::default());
+      .map(|g| g.plan.clone())
+      .unwrap_or_default();
     let channel_selection = channel_selection.lock().map(|g| g.clone()).unwrap_or(None);
     let dialogue_gating = dialogue_gating.lock().map(|g| *g).unwrap_or(false);
     let dialogue_vad_engine = dialogue_vad_engine.lock().map(|g| *g).unwrap_or_default();
     let dsp_begin = Instant::now();
     let frame = pipeline.push_pcm_arrived_at(
       samples,
-      &requests,
+      &requests.union,
       channel_selection,
       dialogue_gating,
       dialogue_vad_engine,
@@ -1414,7 +1415,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
           ..Default::default()
         },
       };
-      match readers.publish(f, history_progress, boundary.get()) {
+      match readers.publish(f, history_progress, boundary.get(), &requests) {
         Some(true) => {}
         Some(false) => {
           dropped_frames += 1;

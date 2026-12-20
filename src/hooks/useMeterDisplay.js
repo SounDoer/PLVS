@@ -92,11 +92,22 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
   const clock = useSessionTimer();
   const { getElapsedMs } = clock;
 
-  const setAudio = useCallback((nextAudio) => {
-    const next = typeof nextAudio === "function" ? nextAudio(latestAudioRef.current) : nextAudio;
-    latestAudioRef.current = next;
-    setAudioState(next);
-  }, []);
+  const setAudio = useCallback(
+    (nextAudio) => {
+      const next = typeof nextAudio === "function" ? nextAudio(latestAudioRef.current) : nextAudio;
+      if (
+        liveIntakeRef &&
+        sourceSelectionRef &&
+        sourceSelectionRef.current.mode === "live" &&
+        selectedOffsetRef.current < 0
+      ) {
+        liveIntakeRef.current?.observeLiveTopology?.(next);
+      }
+      latestAudioRef.current = next;
+      setAudioState(next);
+    },
+    [liveIntakeRef, sourceSelectionRef]
+  );
 
   const commitOffset = useCallback(
     (nextOffset, cursor = null) => {

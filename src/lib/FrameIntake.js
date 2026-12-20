@@ -173,6 +173,8 @@ export class FrameIntake {
     this.fileCorrelations = live ? null : new Map();
     // At the native 16 ms frame cadence this covers the entire 160 dB Decay window.
     // Keep only the frame peaks, shared by all panels, independent of history retention.
+    this._topologyListeners = new Set();
+    this._liveTopology = null;
     this._playbackHistory = null;
     this._lastMeterMs = NaN;
     this.livePeakFrames = live ? new RingBuffer(1024) : null;
@@ -345,6 +347,31 @@ export class FrameIntake {
     return normalized;
   }
 
+  observeLiveTopology(frame) {
+    // Source topology follows Live even when Snapshot suppresses display frames.
+    if (this._live && this._topologyListeners.size && frame.peakDb?.length) {
+      const n = frame.peakDb.length;
+      const roles = frame.autoChannelRoles ?? null;
+      const previous = this._liveTopology;
+      if (
+        previous?.channelCount !== n ||
+        previous.autoChannelRoles?.length !== roles?.length ||
+        roles?.some((role, i) => role !== previous.autoChannelRoles[i])
+      ) {
+        this._liveTopology = { channelCount: n, autoChannelRoles: roles };
+        for (const listener of this._topologyListeners) listener(this._liveTopology);
+      }
+    }
+  }
+
+  subscribeLiveTopology(listener) {
+    this._topologyListeners.add(listener);
+    if (this._liveTopology) listener(this._liveTopology);
+    return () => {
+      this._topologyListeners.delete(listener);
+    };
+  }
+
   /**
    * Process a live audio frame.
    * @param {Partial<import("../ipc/types.js").AudioFramePayload>} frame AudioFramePayload from Tauri
@@ -364,6 +391,7 @@ export class FrameIntake {
       if (frame.timestampMs < this._lastMeterMs) return;
       this._lastMeterMs = frame.timestampMs;
     }
+    this.observeLiveTopology(frame);
     // Native Live subscribers share the same measurement clock. Individual
     // renderers may have missed the last frame before Stop.
     if (this._live && Number.isSafeInteger(frame.historyOffsetMs)) {

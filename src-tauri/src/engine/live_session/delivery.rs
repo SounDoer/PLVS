@@ -1,12 +1,15 @@
 //! One meter producer. Every attachment owns its own queue and cumulative credit.
 //! No encoder, transport call or wait for a reader runs on the meter worker.
+use super::demand::{self, Plan, Registry};
 use super::{Boundary, LiveOutput, StreamProgress};
+use crate::ipc::types::AnalysisRequests;
 use crate::{
   audio::cpal_backend::{frame_inflight_exceeds, MAX_FRAMES_INFLIGHT},
   engine::{history_timeline::Observation, live_history::Progress},
   ipc::{frame_encode::encode_live_frame, types::AudioFramePayload},
   state::UiFrameDiagnosticsCounters,
 };
+use std::sync::Mutex;
 use std::{
   collections::VecDeque,
   sync::{
@@ -57,6 +60,7 @@ enum Message {
   Frame {
     seq: u64,
     frame: Arc<AudioFramePayload>,
+    projection: Option<Arc<AnalysisRequests>>,
     history: Progress,
     boundary: Boundary,
     eager_ack: bool,
@@ -73,6 +77,7 @@ pub(crate) struct Reader {
   incoming: Receiver<Message>,
   progress: Arc<StreamProgress>,
   _lease: Arc<()>,
+  _demand: Option<demand::Lease>,
 }
 
 impl Reader {
@@ -94,12 +99,16 @@ impl Reader {
       match message {
         Message::Frame {
           seq,
-          frame,
+          mut frame,
+          projection,
           history,
           boundary,
           eager_ack,
           bytes,
         } => {
+          if let Some(r) = projection {
+            demand::project(Arc::make_mut(&mut frame), &r);
+          }
           let body = encode_live_frame(&frame, Some(history), Some(boundary), seq, eager_ack)
             .map_err(|e| e.to_string())?;
           if body.len() > bytes {
@@ -126,6 +135,7 @@ impl Reader {
 }
 
 struct Subscription {
+  display: u64,
   outgoing: SyncSender<Message>,
   lease: Weak<()>,
   progress: Arc<StreamProgress>,
@@ -157,6 +167,7 @@ impl Subscription {
     history: Progress,
     boundary: Boundary,
     bytes: usize,
+    plan: &Plan,
   ) -> bool {
     let boundary = self.ordered(boundary);
     let ack = self.progress.acknowledged.load(Ordering::Acquire);
@@ -175,6 +186,7 @@ impl Subscription {
           history,
           boundary,
           bytes,
+          projection: plan.projection(self.display),
           eager_ack: self.bytes + bytes >= BYTE_LIMIT / 2,
         })
         .is_err()
@@ -192,28 +204,43 @@ impl Subscription {
 #[derive(Default)]
 pub(crate) struct Delivery {
   readers: Vec<Subscription>,
+  registry: Arc<Mutex<Registry>>,
   grid: Vec<f64>,
   grid_id: u64,
 }
 
 impl Delivery {
   pub fn desktop(
+    registry: Arc<Mutex<Registry>>,
     output: Arc<LiveOutput>,
     diagnostics: Arc<UiFrameDiagnosticsCounters>,
     resumed: bool,
   ) -> std::io::Result<(Self, JoinHandle<Result<(), String>>)> {
-    let mut delivery = Self::default();
-    let reader = delivery.attach(output.progress.clone());
+    let mut delivery = Self {
+      registry,
+      ..Default::default()
+    };
+    let reader = delivery
+      .attach(output.progress.clone(), None)
+      .map_err(std::io::Error::other)?;
     let worker = thread::Builder::new()
       .name("live-desktop".into())
       .spawn(move || reader.serve(&output, &diagnostics, resumed))?;
     Ok((delivery, worker))
   }
 
-  pub(crate) fn attach(&mut self, progress: Arc<StreamProgress>) -> Reader {
+  pub(crate) fn attach(
+    &mut self,
+    progress: Arc<StreamProgress>,
+    requests: Option<AnalysisRequests>,
+  ) -> Result<Reader, String> {
+    let demand = requests
+      .map(|r| demand::Lease::attach(&self.registry, r))
+      .transpose()?;
     let (outgoing, incoming) = sync_channel((MAX_FRAMES_INFLIGHT + LOSS_LIMIT) as usize);
     let lease = Arc::new(());
     self.readers.push(Subscription {
+      display: demand.as_ref().map_or(0, |lease| lease.id),
       outgoing,
       lease: Arc::downgrade(&lease),
       progress: progress.clone(),
@@ -224,11 +251,12 @@ impl Delivery {
       skipped: 0,
       boundary: None,
     });
-    Reader {
+    Ok(Reader {
+      _demand: demand,
       incoming,
       progress,
       _lease: lease,
-    }
+    })
   }
 
   pub fn desktop_messages(&self) -> u64 {
@@ -260,6 +288,7 @@ impl Delivery {
     mut frame: AudioFramePayload,
     history: Progress,
     boundary: Boundary,
+    plan: &Plan,
   ) -> Option<bool> {
     let _owner = self.readers[0].lease.upgrade()?;
     self.readers.retain(|r| r.lease.strong_count() != 0);
@@ -273,7 +302,7 @@ impl Delivery {
     let frame = Arc::new(frame);
     let mut desktop = false;
     for (index, reader) in self.readers.iter_mut().enumerate() {
-      let accepted = reader.frame(&frame, history, boundary, bytes);
+      let accepted = reader.frame(&frame, history, boundary, bytes, plan);
       if index == 0 {
         desktop = accepted;
       }
@@ -303,12 +332,19 @@ mod tests {
     let mut delivery = Delivery::default();
     let session = super::super::LiveSession::default();
     let progress = session.begin_delivery(1).unwrap();
-    let desktop = delivery.attach(progress.clone());
+    let desktop = delivery.attach(progress.clone(), None).unwrap();
     let frame = Arc::new(frame());
     let boundary = Boundary::default();
     let reader = &mut delivery.readers[0];
-    let send =
-      |r: &mut Subscription| r.frame(&frame, Progress::default(), boundary, BYTE_LIMIT / 2);
+    let send = |r: &mut Subscription| {
+      r.frame(
+        &frame,
+        Progress::default(),
+        boundary,
+        BYTE_LIMIT / 2,
+        &Plan::default(),
+      )
+    };
     assert!(send(reader));
     assert!(send(reader));
     progress.acknowledge(1, 2);
@@ -344,19 +380,19 @@ mod tests {
   #[test]
   fn rejoining_readers_get_grid_and_local_reset_position_without_inheriting_credit() {
     let mut delivery = Delivery::default();
-    let desktop = delivery.attach(StreamProgress::new(1));
+    let desktop = delivery.attach(StreamProgress::new(1), None).unwrap();
     let mut f = frame();
     f.band_grid_id = 48;
     f.band_grid_centers_hz = vec![100., 200.];
     let first = Boundary::default();
     delivery
-      .publish(f.clone(), Progress::default(), first)
+      .publish(f.clone(), Progress::default(), first, &Plan::default())
       .unwrap();
     f.band_grid_centers_hz.clear();
     let mut old = StreamProgress::new(2);
     for id in 3..60 {
       let fresh = StreamProgress::new(id);
-      let reader = delivery.attach(fresh.clone());
+      let reader = delivery.attach(fresh.clone(), None).unwrap();
       old.acknowledge(old.id, 1);
       let reset = Boundary {
         reset_version: u64::from(id),
@@ -364,7 +400,7 @@ mod tests {
         ..first
       };
       assert_eq!(
-        delivery.publish(f.clone(), Progress::default(), reset),
+        delivery.publish(f.clone(), Progress::default(), reset, &Plan::default()),
         Some(true)
       );
       let Message::Frame {
@@ -385,7 +421,10 @@ mod tests {
       old = fresh;
     }
     drop(desktop);
-    let _observer = delivery.attach(StreamProgress::new(61));
-    assert_eq!(delivery.publish(f, Progress::default(), first), None);
+    let _observer = delivery.attach(StreamProgress::new(61), None).unwrap();
+    assert_eq!(
+      delivery.publish(f, Progress::default(), first, &Plan::default()),
+      None
+    );
   }
 }

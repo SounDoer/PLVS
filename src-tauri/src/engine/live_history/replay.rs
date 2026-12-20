@@ -83,14 +83,20 @@ impl Pair {
   fn new(stalled: usize, frame: &AudioFramePayload) -> Self {
     let session = LiveSession::default();
     let (desktop, wire) = output(&session, session.begin_delivery(10).unwrap());
-    let (mut delivery, worker) = Delivery::desktop(desktop.clone(), Arc::default(), true).unwrap();
+    let (mut delivery, worker) = Delivery::desktop(
+      session.requests.clone(),
+      desktop.clone(),
+      Arc::default(),
+      true,
+    )
+    .unwrap();
     let first = Probe {
       output: desktop,
       wire,
       worker,
     };
     let (second, wire) = output(&session, StreamProgress::new(11));
-    let reader = delivery.attach(second.progress.clone());
+    let reader = delivery.attach(second.progress.clone(), None).unwrap();
     let worker_output = second.clone();
     let worker =
       std::thread::spawn(move || reader.serve(&worker_output, &Default::default(), true));
@@ -120,9 +126,12 @@ impl Pair {
 
   fn offer(&mut self, frame: &AudioFramePayload, progress: Progress) {
     let number = progress.sequence.unwrap();
-    let accepted = self
-      .delivery
-      .publish(frame.clone(), progress, Boundary::default());
+    let accepted = self.delivery.publish(
+      frame.clone(),
+      progress,
+      Boundary::default(),
+      &Default::default(),
+    );
     let skipped = (65..=80).contains(&number);
     assert_eq!(accepted, Some(self.stalled != 0 || !skipped));
     for (i, probe) in self.readers.iter().enumerate() {

@@ -57,6 +57,18 @@ export function resolveDockAnalysisPanels(panels, topology) {
   });
 }
 
+// Resolve each display in its own panel namespace. Only canonical analysis
+// keys and feature flags cross the native boundary.
+export function deriveDisplayAnalysis(state, topology, panels = [], docked = false) {
+  const workspace = effectiveWorkspaceState(state, topology);
+  const dock = resolveDockAnalysisPanels(panels, topology);
+  const derived = mergeDockAnalysisRequests(
+    deriveAnalysisRequests(workspace, { channelCount: topology.channelCount }),
+    docked ? dock : false
+  );
+  return { workspace, dock, derived, requests: deriveBackendAnalysisRequests(derived) };
+}
+
 export function resolveFileAnalysisSettings(settings, requestInputs, selectedTrack, intake = null) {
   // Restore History and callers with an explicit request list use the original settings.
   if (!requestInputs) return settings;
