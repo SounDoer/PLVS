@@ -48,6 +48,8 @@ export class SceneOperationBlockedError extends SceneOperationRefusedError {
 /// The message is per operation and reason because a refusal the user cannot act on is barely
 /// better than none: it has to name both what was refused and what to change.
 const UNAVAILABLE_MESSAGES = {
+  "preset.update:presetChanged":
+    "The saved preset changed. Review the latest version and try again.",
   "dock.enter:fileMode": "Dock is unavailable in FILE mode.",
   "preset.apply:fileMode": "Preset needs Dock, which is unavailable in FILE mode.",
   "preset.apply:alreadyApplying": "A preset is already being applied. Try again when it finishes.",

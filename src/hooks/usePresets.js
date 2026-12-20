@@ -59,6 +59,17 @@ function matchesSettings(a, b) {
   return a === b || Boolean(a && b && sameValue({ ...a, name: b.name }, b));
 }
 
+// During a native transition React can observe either the old value or a
+// completed step. Layout and appearance are never written by those steps.
+const dockGeometry = ["enabled", "edge", "monitor", "reserveSpace", "aboveFullScreen", "height"];
+function unchangedScene(before, current, nativeDock) {
+  const dock = { ...current.dock };
+  for (const key of dockGeometry) {
+    if (dock[key] === nativeDock?.[key]) dock[key] = before.dock[key];
+  }
+  return sameValue({ ...current, dock }, before);
+}
+
 /// First run: no workspace has been stored, the library holds no preset, and the installation has
 /// not settled this before. The first-run scene is then saved as the "PLVS Default" preset, so a new
 /// user has a named way back to it. An existing user always has a stored workspace; a new
@@ -460,8 +471,33 @@ export function usePresets({
     [assertCanApplySnapshot, dockPresetUnavailableReason]
   );
 
+  // Recheck after native awaits. A newer Library save, local edit, deletion
+  // or editor opened during a transition takes precedence over the old reply.
+  const pendingScene = useRef(null);
+  const attempted = useRef(null);
+  const [settled, setSettled] = useState(0);
+  useLayoutEffect(() => {
+    pendingScene.current = { scene, blocked: blockingEditors.length > 0 };
+    return () => {
+      pendingScene.current = null;
+    };
+  }, [scene, blockingEditors.length]);
+
   const applyPreparedSnapshot = useCallback(
     async (id, { preset, presetDock }, applyWorkspace, stillCurrent) => {
+      const prior = scene.dock;
+      const transition = {
+        dock: prior,
+        current: () => !stillCurrent || stillCurrent(transition.dock),
+      };
+      const priorBounds =
+        stillCurrent && !prior.enabled && isTauri()
+          ? ((await readWindowBounds()) ?? windowBounds)
+          : undefined;
+      if (!transition.current()) return false;
+      let changedChrome = false;
+      let changedBounds = false;
+      let changedDock = false;
       const presetFocusView = preset.focusView ? normalizeFocusView(preset.focusView) : null;
       const presetSurfaceOpacity =
         typeof preset.surfaceOpacity === "number" ? preset.surfaceOpacity : null;
@@ -479,23 +515,57 @@ export function usePresets({
       const rollbackSurfaceOpacityShadow = async () => {
         if (!surfaceOpacityShadowApplied) return;
         try {
-          await applySurfaceOpacity(surfaceOpacity);
+          await applySurfaceOpacity(pendingScene.current?.scene.surfaceOpacity ?? surfaceOpacity);
         } catch (_) {
           // Preserve the original transition failure. The normal React effect
           // retries the persisted opacity's native state on the next boundary.
         }
       };
+      const rollback = async () => {
+        const latest = pendingScene.current?.scene ?? scene;
+        const focus = latest.focusView;
+        try {
+          if (changedDock) {
+            const restore = { ...prior };
+            // Preserve a newer independent geometry change.
+            for (const key of dockGeometry) {
+              if (latest.dock[key] !== transition.dock[key]) restore[key] = latest.dock[key];
+            }
+            await applyDockPreset(restore, {
+              fromDock: transition.dock,
+              bounds: priorBounds,
+              focusView: focus,
+              pinned: latest.windowPinned,
+            });
+          }
+          if (changedChrome)
+            await setWindowDecorations(!(focus.autoHideControls || focus.borderless));
+          if ((changedBounds || changedChrome) && priorBounds) await applyWindowBounds(priorBounds);
+        } finally {
+          await rollbackSurfaceOpacityShadow();
+        }
+        return false;
+      };
+      if (!transition.current()) return rollback();
       let windowBoundsAppliedByDockExit;
+
       try {
         windowBoundsAppliedByDockExit = await applyDockPreset(presetDock, {
           bounds: preset.windowBounds,
           focusView: presetFocusView ?? undefined,
           pinned: preset.windowPinned,
+          ...(stillCurrent ? { transition } : {}),
         });
+        if (transition.dock === prior) transition.dock = presetDock;
+        changedDock = prior.enabled || presetDock.enabled;
       } catch (error) {
-        await rollbackSurfaceOpacityShadow();
+        changedDock = transition.dock !== prior;
+        if (stillCurrent) await rollback();
+        else await rollbackSurfaceOpacityShadow();
+        if (!transition.current()) return false;
         throw presetApplyError(error, "dock");
       }
+      if (!transition.current()) return rollback();
       if (
         !presetDock.enabled &&
         preset.windowBounds &&
@@ -514,10 +584,18 @@ export function usePresets({
           // to the client and growing the window by that much. The dock path
           // already gets this right by passing decorations into exit_dock.
           if (presetFocusView) {
+            changedChrome = nextDecorations !== previousDecorations;
             await setWindowDecorations(nextDecorations);
+            if (!transition.current()) return rollback();
           }
+          changedBounds = true;
           await applyWindowBounds(preset.windowBounds);
         } catch (error) {
+          if (stillCurrent) {
+            await rollback();
+            if (!transition.current()) return false;
+            throw presetApplyError(error, "window");
+          }
           if (presetFocusView && nextDecorations !== previousDecorations) {
             // The native decoration can already have changed when chrome synchronization fails.
             await setWindowDecorations(previousDecorations).catch(() => {});
@@ -526,17 +604,16 @@ export function usePresets({
           throw presetApplyError(error, "window");
         }
       }
+      if (!transition.current()) return rollback();
       try {
         assertSceneOperationAllowed(SCENE_OPERATIONS.presetApply);
       } catch (error) {
-        await rollbackSurfaceOpacityShadow();
+        if (stillCurrent) await rollback();
+        else await rollbackSurfaceOpacityShadow();
         // Native window operations may have completed while an editor was opening.
         throw presetApplyError(error, "scene");
       }
-      if (stillCurrent && !stillCurrent()) {
-        await rollbackSurfaceOpacityShadow();
-        return false;
-      }
+
       applyLoudnessProfileSnapshot(preset);
       if (presetDock.enabled) commitDockLayout(presetDock);
       if (applyWorkspace) {
@@ -582,6 +659,8 @@ export function usePresets({
       applySurfaceOpacity,
       surfaceOpacity,
       applyLoudnessProfileSnapshot,
+      scene,
+      windowBounds,
       write,
     ]
   );
@@ -602,6 +681,7 @@ export function usePresets({
       try {
         return await applyPreparedSnapshot(id, preflight, applyWorkspace, stillCurrent);
       } catch (error) {
+        if (stillCurrent && !stillCurrent()) throw error;
         // Report a partial application after the shell has published its actual scene.
         if (awaitFailureCommit) {
           await new Promise((resolve) => {
@@ -619,17 +699,6 @@ export function usePresets({
     [applyPreparedSnapshot, preflightApplySnapshot, write]
   );
 
-  // Recheck after native awaits. A newer Library save, local edit, deletion
-  // or editor opened during a transition takes precedence over the old reply.
-  const pendingScene = useRef(null);
-  const attempted = useRef(null);
-  const [settled, setSettled] = useState(0);
-  useLayoutEffect(() => {
-    pendingScene.current = { scene, blocked: blockingEditors.length > 0 };
-    return () => {
-      pendingScene.current = null;
-    };
-  }, [scene, blockingEditors.length]);
   useEffect(() => {
     if (!saved || matchesSettings(activePreset, saved) || dirty || blockingEditors.length) {
       attempted.current = null;
@@ -644,7 +713,7 @@ export function usePresets({
       (!windowBounds || resolvedWindow?.preset !== activePreset)
     )
       return;
-    const stillCurrent = () => {
+    const stillCurrent = (nativeDock = scene.dock) => {
       const current = readSelection();
       const latest = pendingScene.current;
       return (
@@ -653,10 +722,7 @@ export function usePresets({
         current.activeId === saved.id &&
         matchesSettings(current.saved, saved) &&
         matchesSettings(current.applied, activePreset) &&
-        // Dock mode and geometry can already reflect this transition.
-        sameValue({ ...latest.scene, dock: scene.dock }, scene) &&
-        sameValue(latest.scene.dock.controlsByPanelId, scene.dock.controlsByPanelId) &&
-        sameValue(latest.scene.dock.panelsById, scene.dock.panelsById)
+        unchangedScene(scene, latest.scene, nativeDock)
       );
     };
     if (!stillCurrent()) return;
@@ -711,9 +777,14 @@ export function usePresets({
 
   const updateSnapshot = useCallback(
     (id, snapshot) => {
+      // Keep the version the caller saw before awaiting native bounds.
+      const expected = presets.list.find((p) => p.id === id);
       const current = normalizePresets(presetsStore.read());
       const existing = current.list.find((p) => p.id === id);
       if (!existing) return null;
+      if (!sameValue(existing, expected)) {
+        throw new SceneOperationUnavailableError(SCENE_OPERATIONS.presetUpdate, "presetChanged");
+      }
       const updated = { id, name: existing.name, ...snapshot };
       write({
         list: current.list.map((p) => (p.id === id ? updated : p)),
@@ -721,7 +792,7 @@ export function usePresets({
       });
       return updated;
     },
-    [write]
+    [presets.list, write]
   );
 
   const update = useCallback(

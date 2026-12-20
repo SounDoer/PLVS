@@ -61,11 +61,25 @@ export function PresetsProvider({ children }) {
   const applyDockPreset = useCallback(
     async (presetDock, normalWindow = {}) => {
       clearNotice();
+      const { transition, fromDock } = normalWindow;
+      const from = fromDock ?? {
+        enabled: dockEnabled,
+        edge: dockEdge,
+        monitor: dockMonitor,
+        reserveSpace,
+        aboveFullScreen,
+        height: dockHeight,
+      };
+      const completed = (patch) => {
+        if (!transition) return true;
+        transition.dock = { ...transition.dock, ...patch };
+        return transition.current();
+      };
       if (presetDock.enabled) {
         const requiresDockTransition =
-          !dockEnabled || dockEdge !== presetDock.edge || dockMonitor !== presetDock.monitor;
+          !from.enabled || from.edge !== presetDock.edge || from.monitor !== presetDock.monitor;
         if (requiresDockTransition) {
-          await enterDockMode(
+          const effective = await enterDockMode(
             presetDock.edge,
             presetDock.reserveSpace,
             presetDock.monitor,
@@ -73,18 +87,22 @@ export function PresetsProvider({ children }) {
             "preset",
             presetDock.aboveFullScreen
           );
+          completed(effective ?? presetDock);
         } else {
-          if (presetDock.reserveSpace !== reserveSpace) {
+          if (presetDock.reserveSpace !== from.reserveSpace) {
             await setReserveSpace(presetDock.reserveSpace, presetDock.edge, "preset");
+            if (!completed({ reserveSpace: presetDock.reserveSpace })) return false;
           }
-          if (presetDock.aboveFullScreen !== aboveFullScreen) {
+          if (presetDock.aboveFullScreen !== from.aboveFullScreen) {
             await setAboveFullScreen(presetDock.aboveFullScreen, "preset");
+            if (!completed({ aboveFullScreen: presetDock.aboveFullScreen })) return false;
           }
-          if (Number.isFinite(presetDock.height) && presetDock.height !== dockHeight) {
+          if (Number.isFinite(presetDock.height) && presetDock.height !== from.height) {
             await resizeDockHeight(presetDock.height, { persist: true, origin: "preset" });
+            if (!completed({ height: presetDock.height })) return false;
           }
         }
-      } else if (dockEnabled) {
+      } else if (from.enabled) {
         const result = await exitDockRestoringAttributes({
           reportError: false,
           origin: "preset",
@@ -95,6 +113,7 @@ export function PresetsProvider({ children }) {
           alwaysOnTop: typeof normalWindow.pinned === "boolean" ? normalWindow.pinned : undefined,
         });
         if (!result.ok) throw result.error;
+        completed({ enabled: false });
         return true;
       }
       return false;

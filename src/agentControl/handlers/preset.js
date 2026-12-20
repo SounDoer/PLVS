@@ -55,8 +55,8 @@ async function describe(ctx) {
 async function saveOrUpdate(ctx) {
   const { request, requestId, clock, settlement, flush } = ctx;
   const { presets } = ctx.snap;
-  const assertRevisions = () => {
-    if (request.params.expectedRevision !== clock.current()) {
+  const assertRevisions = (targetChanged = false) => {
+    if (targetChanged || request.params.expectedRevision !== clock.current()) {
       throw semanticFailure(
         "revisionConflict",
         "$.params.expectedRevision",
@@ -124,7 +124,14 @@ async function saveOrUpdate(ctx) {
     signature: presetLibrarySignature(planned.presets),
   });
   if (request.method === "preset.update") {
-    const updated = presets.updateSnapshot(request.params.presetId, snapshot);
+    let updated;
+    try {
+      updated = presets.updateSnapshot(request.params.presetId, snapshot);
+    } catch (error) {
+      settlement.clear("presets");
+      if (error?.reason === "presetChanged") assertRevisions(true);
+      throw error;
+    }
     if (!updated) {
       settlement.clear("presets");
       throw semanticFailure("presetNotFound", "$.params.presetId", "Preset was not found.", -32020);

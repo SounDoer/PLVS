@@ -814,6 +814,15 @@ import matches it by content identity against the whole custom library and mints
 for new content; Theme Pack items keep the ID-based merge rules. Theme Pack V1 remains readable
 through the legacy migration path, but no invalid Theme entry is silently discarded.
 
+### Following a shared Preset
+
+The Workbench compares its scene with the last applied version. The Library can change
+while native geometry is being read or written. Update therefore compares its original
+target with the current Library entry immediately before writing. Automatic apply
+checks the selection and local edits after native steps, allowing only geometry changes
+from those steps. A superseded transition restores the previous Dock or normal window
+before attempting the newer save. Dock order, sizes and opacity remain user edits.
+
 ### Portable Preset
 
 `src/transfer/portablePreset.js` converts saved Presets into strict `plvs-preset` documents built

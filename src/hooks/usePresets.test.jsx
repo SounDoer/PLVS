@@ -261,6 +261,92 @@ describe("usePresets", () => {
     }
   );
 
+  it("refuses to overwrite a Library save received while fetching bounds", async () => {
+    mocks.isTauri.mockReturnValue(true);
+    const { result } = renderPresetHook();
+    await act(async () => {
+      await result.current.presets.save("Original");
+    });
+    const base = result.current.presets.list[0];
+    const newer = { ...base, surfaceOpacity: 55 };
+    let finish;
+    mocks.currentWindowBounds.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    await act(async () => {
+      const update = result.current.presets.update(base.id);
+      presetsStore.patch({ list: [newer] });
+      finish(base.windowBounds);
+      await expect(update).rejects.toMatchObject({ reason: "presetChanged" });
+    });
+    expect(presetsStore.read().list).toEqual([newer]);
+  });
+
+  it("restores native chrome and geometry after a superseded bounds write", async () => {
+    mocks.isTauri.mockReturnValue(true);
+    const { result } = renderPresetHook();
+    await act(async () => {
+      await result.current.presets.save("Original");
+    });
+    const base = result.current.presets.list[0];
+    let finish;
+    mocks.applyWindowBounds.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    mocks.isDecorated.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    const next = {
+      ...base,
+      windowBounds: { ...base.windowBounds, x: 200 },
+      focusView: { ...base.focusView, borderless: true },
+    };
+    await act(async () => {
+      presetsStore.patch({ list: [next] });
+    });
+    expect(mocks.applyWindowBounds).toHaveBeenCalledWith(next.windowBounds);
+    await act(async () => {
+      presetsStore.patch({ list: [] });
+      finish();
+    });
+    expect(mocks.applyWindowBounds).toHaveBeenLastCalledWith(base.windowBounds);
+    expect(mocks.setDecorations).toHaveBeenLastCalledWith(true);
+    expect(result.current.presets.activeId).toBeNull();
+  });
+
+  it.each([
+    { surfaceOpacity: 40 },
+    { panelOrder: ["second", "first"] },
+    { panelSizesById: { first: 220 } },
+  ])("keeps local Dock edits during an automatic Dock transition %j", async (edit) => {
+    let finish;
+    const commitDockLayout = vi.fn();
+    const applyDockPreset = vi.fn().mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    const { result, rerender } = renderHook(
+      (dock) => usePresets({ dock, applyDockPreset, commitDockLayout }),
+      { wrapper, initialProps: { enabled: false, edge: "bottom" } }
+    );
+    await act(async () => {
+      await result.current.save("Original");
+    });
+    const base = result.current.list[0];
+    await act(async () => {
+      presetsStore.patch({ list: [{ ...base, dock: { ...base.dock, enabled: true } }] });
+    });
+    rerender({ ...base.dock, enabled: true, ...edit });
+    await act(async () => {
+      finish();
+    });
+    expect(commitDockLayout).not.toHaveBeenCalled();
+    expect(applyDockPreset.mock.calls.map(([target]) => target.enabled)).toEqual([true, false]);
+  });
+
   it("refuses a second preset application before changing the workspace", async () => {
     let finishFirst = () => {};
     const applyDockPreset = vi

@@ -70,6 +70,7 @@ return to the same settings.
 If another Workbench saves changes to your selected Preset, PLVS applies them automatically
 when your layout still matches the version you applied. An open editor delays the update.
 Local modifications stay in place. Select the Preset again to load the latest saved version.
+If another Workbench saves the same Preset during **Update Preset**, PLVS refuses the conflicting update. Review the latest version before trying again.
 Deleting the selected Preset keeps your current layout and clears the selection.
 
 Hover over a Preset's icons to identify **Update Preset**, **Export**, **Rename**, and **Delete**.
