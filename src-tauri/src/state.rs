@@ -133,6 +133,13 @@ pub struct AppState {
   pub measured_pcm: Arc<MeasuredPcmSubscriptions>,
 }
 
+#[derive(serde::Serialize)]
+pub struct StoppedLive {
+  #[serde(flatten)]
+  pub boundary: crate::engine::live_session::Boundary,
+  pub continuable: bool,
+}
+
 pub(crate) struct Transition<'a>(&'a AtomicBool);
 impl Drop for Transition<'_> {
   fn drop(&mut self) {
@@ -153,7 +160,7 @@ impl AppState {
     &self,
     stream_id: u32,
     continuable: bool,
-  ) -> Result<Option<crate::engine::live_session::Boundary>, String> {
+  ) -> Result<Option<StoppedLive>, String> {
     let _transition = self.begin_transition()?;
     if !self
       .retire_source(|source| matches!(source, EngineSource::Live { id, .. } if stream_id == *id))?
@@ -162,28 +169,38 @@ impl AppState {
     }
     // Joining the worker can publish carry even on failure. Invalidate it
     // under the same guard, and only for the stream we actually retired.
+    let mut identity = self
+      .live
+      .identity
+      .lock()
+      .map_err(|_| "source identity unavailable")?;
+    let mut carry = self
+      .live
+      .carry
+      .lock()
+      .map_err(|_| "Live carry unavailable")?;
+    // An App can supply its first PCM between reload inspection and Stop.
+    // Evaluate the retired worker, after both DSP and delivery have joined.
+    let application = cfg!(target_os = "linux")
+      && identity
+        .as_ref()
+        .is_some_and(|(id, _)| id.starts_with("app-"));
+    let continuable = continuable
+      && carry.is_some()
+      && (!application || self.live.has_measurement(Some(stream_id)));
     if !continuable {
-      self
-        .live
-        .carry
-        .lock()
-        .map_err(|_| "Live carry unavailable")?
-        .take();
-      self
-        .live
-        .identity
-        .lock()
-        .map_err(|_| "source identity unavailable")?
-        .take();
+      carry.take();
+      identity.take();
     }
-    Ok(Some(
-      self
+    Ok(Some(StoppedLive {
+      boundary: self
         .live
         .control
         .lock()
         .map_err(|_| "Live state unavailable")?
         .inspect(),
-    ))
+      continuable,
+    }))
   }
 
   // Drop the old handle outside the mutex. Dropping can join the meter worker.

@@ -877,7 +877,7 @@ pub fn audio_stop(
   continuable: Option<bool>,
   stream_id: u32,
   state: State<'_, AppState>,
-) -> Result<Option<crate::engine::live_session::Boundary>, String> {
+) -> Result<Option<crate::state::StoppedLive>, String> {
   let Some(final_boundary) = state.stop_live(stream_id, continuable.unwrap_or(true))? else {
     return Ok(None);
   };
@@ -1014,7 +1014,6 @@ pub fn live_attachment(
     "channelRoles": roles,
     "continuationKey": key,
     "selectedDeviceId": selected,
-    "hasMeasurement": state.live.has_measurement(boundary.stream_id),
     "continuable": continuable
   }))
 }

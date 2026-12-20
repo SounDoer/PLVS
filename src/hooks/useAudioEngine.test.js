@@ -1654,12 +1654,13 @@ describe("useAudioEngine", () => {
       ["swap", "stopped"],
       ["resume", "stopping"],
       ["linux", "stopping"],
+      ["empty", "stopping"],
       ["ordinary", "stopping"],
     ])(
       "cancels reload during %s via %s without losing the paused measurement",
       async (phase, lifecycle) => {
         const props = baseProps({ current: null });
-        if (phase === "linux") {
+        if (phase === "linux" || phase === "empty") {
           vi.spyOn(platform, "isLinux").mockReturnValue(true);
           props.captureDeviceId = "app-" + "a".repeat(32);
         }
@@ -1675,7 +1676,6 @@ describe("useAudioEngine", () => {
               ? null
               : {
                   boundary: { streamId: phase === "resume" ? null : 42, droppedChunks: 2 },
-                  hasMeasurement: true,
                   continuable: phase === "resume",
                   continuationKey: [props.captureDeviceId, "2:48000"],
                 },
@@ -1686,7 +1686,11 @@ describe("useAudioEngine", () => {
           rejoinRef,
           beginAudioDropStream: () => ({ total }),
         });
-        vi.mocked(stopAudioCapture).mockResolvedValueOnce({ streamId: null, droppedChunks: 5 });
+        vi.mocked(stopAudioCapture).mockResolvedValueOnce({
+          streamId: null,
+          droppedChunks: 5,
+          continuable: phase !== "empty",
+        });
         let release;
         const pending = new Promise((resolve) => {
           release = resolve;
@@ -1720,7 +1724,7 @@ describe("useAudioEngine", () => {
         view.rerender(transport(true, "starting"));
         await waitFor(() =>
           expect(startAudioCapture).toHaveBeenLastCalledWith(
-            expect.objectContaining({ continueSession: true })
+            expect.objectContaining({ continueSession: phase !== "empty" })
           )
         );
         expect(vi.mocked(startAudioCapture).mock.lastCall[0].rejoinId).toBeUndefined();

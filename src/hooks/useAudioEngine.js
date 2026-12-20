@@ -116,7 +116,9 @@ export function useAudioEngine({
     markSourceWaiting,
     beginAudioDropStream,
   } = transport;
-  const stopInFlightRef = useRef(Promise.resolve());
+  const stopInFlightRef = useRef(
+    /** @type {Promise<{continuable?: boolean} | undefined>} */ (Promise.resolve(undefined))
+  );
   const {
     frameRef,
     selectedOffsetRef,
@@ -191,7 +193,8 @@ export function useAudioEngine({
     const trackStop = (stopped) => {
       stopInFlightRef.current = stopped;
       const release = () => {
-        if (stopInFlightRef.current === stopped) stopInFlightRef.current = Promise.resolve();
+        if (stopInFlightRef.current === stopped)
+          stopInFlightRef.current = Promise.resolve(undefined);
       };
       void stopped.then(release, release);
     };
@@ -201,11 +204,7 @@ export function useAudioEngine({
       if (unclaimed != null) {
         // File switching uses halt(), which publishes stopped directly.
         const inspected = transport.rejoinRef.current;
-        const emptyApp =
-          isLinux() &&
-          /^app-[0-9a-f]{32}$/.test(inspected.continuationKey?.[0]) &&
-          !inspected.hasMeasurement;
-        const paused = lifecycle === "error" || emptyApp ? null : pausedAttachment(inspected);
+        const paused = lifecycle === "error" ? null : pausedAttachment(inspected);
         const reporter = beginAudioDropStream?.(true);
         transport.rejoinRef.current = paused;
         trackStop(
@@ -213,6 +212,8 @@ export function useAudioEngine({
             .then((finalBoundary) => {
               const boundary = finalBoundary ?? inspected.boundary;
               reporter?.total?.(boundary.droppedChunks);
+              if (finalBoundary?.continuable === false && transport.rejoinRef.current === paused)
+                transport.rejoinRef.current = null;
             })
             .catch((error) => {
               if (transport.rejoinRef.current === paused) transport.rejoinRef.current = null;
@@ -225,7 +226,7 @@ export function useAudioEngine({
       const continuable = lifecycle !== "error" && audioRef.current?.continuable !== false;
       let mounted = true;
       void stopResult
-        .then(() => {
+        .then((stoppedAt) => {
           if (!mounted) return;
           if (audioRef.current?.mode === "tauri") audioRef.current = null;
           // Stop pauses: the next Start of this Source continues the measurement. A failure ends it.
@@ -233,7 +234,7 @@ export function useAudioEngine({
             continuationRef.current = {
               deviceId: captureDeviceId,
               format: captureFormatSignature,
-              continuable,
+              continuable: continuable && stoppedAt?.continuable !== false,
             };
           }
           if (lifecycle !== "error" && lifecycle !== "stopped") markStopped?.();
@@ -332,7 +333,6 @@ export function useAudioEngine({
     let streamId;
     let opening = false;
     let nativeStart = null;
-    const hasMeasurement = continueSession || (rejoinId != null && attachment.hasMeasurement);
     const paused =
       rejoinId != null ? pausedAttachment(attachment) : continueSession ? attachment : null;
     const forgetPause = () => {
@@ -346,7 +346,12 @@ export function useAudioEngine({
       mode: "tauri",
       unsubs,
       meter: null,
-      continuable: (!linuxApplication || hasMeasurement) && !retrying && !deferSourceReset,
+      // A rejoin may not have delivered any PCM to this document. Native
+      // Stop checks the complete worker lifetime, including discovery.
+      continuable:
+        (!linuxApplication || continueSession || rejoinId != null) &&
+        !retrying &&
+        !deferSourceReset,
     };
     const releaseListeners = () => {
       for (const unlisten of unsubs.splice(0)) {
@@ -858,8 +863,10 @@ export function useAudioEngine({
             const stoppedAt = failed
               ? await stopAudioCapture(streamId, false)
               : await stopAudioCapture(streamId);
+            if (stoppedAt?.continuable === false) forgetPause();
             meter?.reconcileLoss?.(stoppedAt);
             await intake.finishHistory?.();
+            return stoppedAt;
           },
           () => {}
         );
