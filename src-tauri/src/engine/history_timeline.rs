@@ -40,6 +40,10 @@ impl SessionClock {
 
 pub(super) struct Observation {
   pub time: u64,
+  roles: Option<Vec<String>>,
+  layout: String,
+  layout_known: bool,
+  grid_id: u64,
   peaks: Vec<f64>,
   rms: Vec<f64>,
   momentary: f64,
@@ -54,6 +58,13 @@ impl Observation {
   // fixed number of slots separately limits per-frame structs.
   pub fn bytes(f: &AudioFramePayload) -> usize {
     let mut bytes = 8 * (f.peak_db.len() + f.rms_db.len());
+    bytes += f.loudness_layout.len()
+      + f
+        .auto_channel_roles
+        .iter()
+        .flatten()
+        .map(|s| std::mem::size_of::<String>() + s.len())
+        .sum::<usize>();
     if let Some(m) = &f.loudness_hist_tick {
       bytes += 8
         * (m.rms_db.len() + m.true_peak_max_by_channel.len() + m.sample_peak_max_by_channel.len())
@@ -94,6 +105,10 @@ impl Observation {
   pub fn capture(f: &AudioFramePayload, offset: u64) -> Self {
     let mut row = Self {
       time: f.timestamp_ms + offset,
+      roles: f.auto_channel_roles.clone(),
+      layout: f.loudness_layout.clone(),
+      layout_known: f.loudness_layout_known,
+      grid_id: f.band_grid_id,
       peaks: f.peak_db.clone(),
       rms: f.rms_db.clone(),
       momentary: f.lufs_momentary,
@@ -174,6 +189,10 @@ impl Observation {
     let meta = json!({
       "wireVersion": FRAME_WIRE_VERSION,
       "timestampMs": self.time,
+      "autoChannelRoles": self.roles,
+      "loudnessLayout": self.layout,
+      "loudnessLayoutKnown": self.layout_known,
+      "bandGridId": self.grid_id,
       "peakDb": self.peaks,
       "rmsDb": self.rms,
       "lufsMomentary": self.momentary,
@@ -221,6 +240,7 @@ struct Segment {
 
 #[derive(Clone, Default)]
 pub(super) struct Timeline {
+  pub processed_sequence: u64,
   latest: u64,
   visible_first: u64,
   packets: Vec<Packet>,
@@ -250,6 +270,7 @@ impl Timeline {
     waveform: &[WaveformBlockBatch],
   ) {
     self.latest = time;
+    self.processed_sequence = sequence;
     // Waveform F32 sections are last, consecutive and aligned. Compute
     // offsets backwards so the variable metadata length is irrelevant.
     let mut offset = self.tail.len() + bytes.len();
@@ -357,6 +378,19 @@ impl Timeline {
     self.expire_before(self.visible_first.saturating_sub(OVERLAP_MS));
   }
 
+  pub fn visible_bounds(&self) -> Option<(u64, u64, u64)> {
+    let start = self.visible_start();
+    let first = self
+      .sealed
+      .partition_point(|block| block.rows.last().is_some_and(|row| row.time < start));
+    let rows = self
+      .sealed
+      .get(first)
+      .map_or(self.rows.as_slice(), |segment| segment.rows.as_slice());
+    let row = rows.get(rows.partition_point(|row| row.time < start))?;
+    Some((row.sequence, row.time, self.latest))
+  }
+
   pub fn visible_start(&self) -> u64 {
     self.visible_first.max(self.first)
   }
@@ -453,6 +487,10 @@ mod tests {
       let time = (i * 40) as u64;
       let row = Observation {
         time,
+        roles: None,
+        layout: String::new(),
+        layout_known: false,
+        grid_id: 0,
         peaks: vec![],
         rms: vec![],
         momentary: 0.,

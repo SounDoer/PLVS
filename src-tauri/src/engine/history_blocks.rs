@@ -30,7 +30,7 @@ fn merge_peak(peak: &mut Vec<i16>, values: &[i16]) {
 pub(super) struct Series {
   grid: Vec<f64>,
   pub(super) times: VecDeque<u64>,
-  unneeded: Option<u64>,
+  parked: Option<Arc<Lease>>,
   sealed: VecDeque<Arc<Sealed>>,
   tail_peak: Vec<i16>,
   pub(super) max_row_bytes: usize,
@@ -51,20 +51,31 @@ fn pack(x: f32) -> i16 {
 // every key in the measurement has successfully prepared its row.
 pub(super) struct Prepared {
   row: Vec<u8>,
+  restored: Option<Vec<u8>>,
   lease: Option<Arc<Lease>>,
 }
 
 impl Series {
-  // Called on visual ticks, even if this series had no row. Idle capture
-  // does not advance the grace period. Frozen cuts keep their own leases.
-  pub(super) fn keep(&mut self, time: u64, retained: bool, grace: u64, window: u64) -> bool {
-    if retained {
-      self.unneeded = None;
-    } else if time.saturating_sub(*self.unneeded.get_or_insert(time)) >= grace {
-      return false;
-    }
+  // Retired requests have the same measurement window as active requests.
+  pub(super) fn keep(&mut self, time: u64, window: u64) -> bool {
     self.expire_before(time.saturating_sub(window));
     !self.times.is_empty()
+  }
+
+  // Spill the partial block once, on the writer thread. It stays immutable
+  // while a frozen cut or an in-flight page holds its lease.
+  pub(super) fn park(&mut self, file: &mut Blocks) -> io::Result<()> {
+    if self.tail.is_empty() {
+      self.tail = Vec::new();
+      return Ok(());
+    }
+    self.parked = Some(file.seal(&self.tail, write_at)?);
+    self.tail = Vec::new();
+    Ok(())
+  }
+
+  pub(super) fn centers(&self) -> &[f64] {
+    &self.grid
   }
 
   pub(super) fn bands(&self) -> usize {
@@ -116,30 +127,51 @@ impl Series {
     for &v in entry.smooth_db.iter().chain(&entry.smooth_db_b) {
       row.extend(pack(v).to_le_bytes());
     }
+    let restored = if self.grid == grid {
+      self
+        .parked
+        .as_ref()
+        .map(|lease| read_at(&file.file, lease))
+        .transpose()?
+    } else {
+      None
+    };
     let lease = if self.count + 1 == BLOCK_ROWS && self.grid == grid {
-      let mut block = Vec::with_capacity(self.tail.len() + row.len());
-      block.extend_from_slice(&self.tail);
+      let previous = restored.as_ref().unwrap_or(&self.tail);
+      let mut block = Vec::with_capacity(previous.len() + row.len());
+      block.extend_from_slice(previous);
       block.extend_from_slice(&row);
       Some(file.seal(&block, write_at)?)
     } else {
       None
     };
-    Ok(Prepared { row, lease })
+    Ok(Prepared {
+      row,
+      lease,
+      restored,
+    })
   }
 
   pub(super) fn commit(
     &mut self,
     time: u64,
     grid: &[f64],
-    Prepared { row, lease }: Prepared,
+    Prepared {
+      row,
+      lease,
+      restored,
+    }: Prepared,
     capacity: usize,
   ) {
     if grid != self.grid {
       *self = Self {
         grid: grid.to_vec(),
-        unneeded: self.unneeded,
         ..Self::default()
       };
+    }
+    self.parked = None;
+    if let Some(restored) = restored {
+      self.tail = restored;
     }
     // A key may acquire a second plane later. Never underestimate its row width.
     self.max_row_bytes = self.max_row_bytes.max(row.len() - 1);
@@ -183,11 +215,17 @@ impl Series {
   }
 
   pub(super) fn oldest_recyclable(&self, bytes: usize) -> Option<u64> {
-    let i = self
+    if let Some(i) = self
       .sealed
       .iter()
-      .position(|block| Arc::strong_count(block) == 1 && block.lease.capacity >= bytes)?;
-    Some(self.times[(i + 1) * BLOCK_ROWS - self.skip - 1])
+      .position(|block| Arc::strong_count(block) == 1 && block.lease.capacity >= bytes)
+    {
+      return Some(self.times[(i + 1) * BLOCK_ROWS - self.skip - 1]);
+    }
+    let lease = self.parked.as_ref()?;
+    (Arc::strong_count(lease) == 1 && lease.capacity >= bytes)
+      .then(|| self.times.back().copied())
+      .flatten()
   }
 
   pub(super) fn columns(&self, reader: &File, stamps: &[u64]) -> io::Result<Vec<Option<Vec<i16>>>> {
@@ -235,6 +273,9 @@ impl Series {
       let owned;
       let mut bytes = if let Some(sealed) = self.sealed.get(block) {
         owned = read_at(reader, &sealed.lease)?;
+        owned.as_slice()
+      } else if let Some(lease) = self.parked.as_ref() {
+        owned = read_at(reader, lease)?;
         owned.as_slice()
       } else {
         self.tail.as_slice()
@@ -409,19 +450,46 @@ fn peak_ignores_expired_and_future_rows() {
 }
 
 #[test]
-fn live_history_retention_uses_measurement_time_and_cancels_pending_eviction() {
+fn inactive_history_expires_by_measurement_time_and_resumes_after_compaction() {
+  let mut file = Blocks::new();
   let mut series = Series::default();
-  series.times.push_back(100);
+  for i in 0..(BLOCK_ROWS * 3 + 2) {
+    let row = SpectrumVisualEntry {
+      smooth_db: vec![if i == 1 { -1. } else { -40. }],
+      smooth_db_b: vec![-10.],
+    };
+    series
+      .append(&mut file, i as u64 * 4000, &[100.], &row)
+      .unwrap();
+    series.park(&mut file).unwrap();
+    assert_eq!(series.tail.capacity(), 0);
+  }
   let frozen = series.clone();
-  assert!(series.keep(200, false, 3000, 60_000));
-  assert!(series.keep(3199, false, 3000, 60_000));
-  assert!(series.keep(3200, true, 3000, 60_000));
-  assert!(series.keep(4000, false, 3000, 60_000));
-  assert!(!series.keep(7000, false, 3000, 60_000));
-  assert_eq!(frozen.unneeded, None);
-  assert_eq!(frozen.times[0], 100);
-  assert!(series.keep(60_100, true, 3000, 60_000));
-  assert!(!series.keep(60_101, true, 3000, 60_000));
+  let end = *series.times.back().unwrap();
+  assert!(series.keep(end + 60000, 60000));
+  assert_eq!(series.times.len(), 1);
+  assert!(!series.keep(end + 60001, 60000));
+  assert_eq!(
+    frozen.peak_through(&file.file, frozen.times.len()).unwrap(),
+    [-100, -1000]
+  );
+  let rows = frozen.range(&file.file, 0, frozen.times.len()).unwrap();
+  assert_eq!(rows[1], [-100, -1000]);
+  assert_eq!(rows.last().unwrap(), &[-4000, -1000]);
+}
+
+#[test]
+fn a_failed_spill_preserves_the_published_tail() {
+  let mut file = Blocks::new();
+  let mut series = Series::default();
+  let entry = SpectrumVisualEntry {
+    smooth_db: vec![-12.],
+    smooth_db_b: vec![],
+  };
+  series.append(&mut file, 0, &[100.], &entry).unwrap();
+  file.set_growth_limit(0);
+  assert!(series.park(&mut file).is_err());
+  assert_eq!(series.range(&file.file, 0, 1).unwrap(), vec![vec![-1200]]);
 }
 
 #[test]
@@ -475,7 +543,7 @@ fn sparse_series_hold_starts_at_the_time_boundary() {
       .unwrap();
   }
   assert_eq!(series.peak_range(&file.file, 1, 3).unwrap(), vec![-1400]);
-  assert!(series.keep(1200, true, 0, 400));
+  assert!(series.keep(1200, 400));
   assert_eq!(series.times.len(), 2);
   assert_eq!(series.peak_through(&file.file, 2).unwrap(), vec![-1400]);
 }

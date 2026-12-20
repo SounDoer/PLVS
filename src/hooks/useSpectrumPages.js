@@ -19,11 +19,6 @@ function decode(values, bands) {
 // A frozen view owns one read at a time. A new position replaces demand,
 // not the in-flight read. Returning to the loaded page clears demand.
 function createReader(id, source, setPage, setFailed) {
-  const firstByKey = Object.fromEntries(
-    Object.entries(source.spectrumByKey ?? {})
-      .filter(([, view]) => view.length && typeof view.timestampAt === "function")
-      .map(([key, view]) => [key, view.timestampAt(0)])
-  );
   let wanted = null;
   let reading = false;
   return async (position) => {
@@ -35,6 +30,12 @@ function createReader(id, source, setPage, setFailed) {
       while (wanted) {
         const target = wanted;
 
+        const firstByKey = {};
+        for (const key of target.keys) {
+          const view = source.spectrumByKey?.[key];
+          if (view?.length && typeof view.timestampAt === "function")
+            firstByKey[key] = view.timestampAt(0);
+        }
         const result = await readSpectrumPage(id, { ...target, firstByKey }).catch((error) => {
           if (wanted !== target) return null;
           throw error;
@@ -43,13 +44,14 @@ function createReader(id, source, setPage, setFailed) {
         if (!result) throw new Error("Missing history response");
         if (!wanted) break;
 
-        if (target.viewport !== wanted.viewport) continue;
+        if (target.keys !== wanted.keys || target.viewport !== wanted.viewport) continue;
         const pages = prepareHistoryPage(result.pages, source.spectrumByKey);
         if (!selectHistoryPage(pages, wanted.time, wanted.through)) {
           if (wanted === target) throw new Error("History page missed its target");
           continue;
         }
-        setPage({ source, pages, viewport: target.viewport });
+        const bands = result.bandCentersHz?.map((fc) => ({ fLow: fc, fHigh: fc, fCenter: fc }));
+        setPage({ source, pages, bands, keys: target.keys, viewport: target.viewport });
         break;
       }
     } catch {
@@ -67,8 +69,13 @@ export function useSpectrumPages(
   resolve,
   axis = null,
   sampleSec = 0,
-  onToken = null
+  onToken = null,
+  requestedKeys = null
 ) {
+  const keys = useMemo(
+    () => (requestedKeys ? [...requestedKeys] : Object.keys(source?.spectrumByKey ?? {})),
+    [requestedKeys, source]
+  );
   const { windowSec, offsetSec } = axis ?? {};
   const viewport = useMemo(() => {
     if (!source || windowSec == null || !sampleSec) return null;
@@ -90,8 +97,11 @@ export function useSpectrumPages(
   const request = useRef(null);
   const [page, setPage] = useState(null);
   const samples = useMemo(
-    () => (source && page?.source === source ? selectHistoryPage(page.pages, time, through) : null),
-    [source, page, time, through]
+    () =>
+      source && page?.source === source && page.keys === keys
+        ? selectHistoryPage(page.pages, time, through)
+        : null,
+    [source, page, time, through, keys]
   );
   const hit = !!samples;
   useLayoutEffect(() => {
@@ -123,12 +133,12 @@ export function useSpectrumPages(
         ({ previous, next }) =>
           (previous != null && previous >= viewport[0]) || (next != null && next <= viewport[1])
       );
-    return !hit || refresh ? { time, through, viewport } : null;
+    return !hit || refresh ? { time, through, viewport, keys } : null;
   });
   useLayoutEffect(() => {
     const active = source && Number.isSafeInteger(time) && time >= 0;
     request.current?.(active ? selectionDemand() : null);
-  }, [source, time, through, hit]);
+  }, [source, time, through, hit, keys]);
   return useCallback(
     (key, options = null) => {
       if (!source) return resolve(key, options ?? {});
@@ -141,7 +151,7 @@ export function useSpectrumPages(
         };
       const sample = samples?.find((s) => s.key === key);
       const view = source.spectrumByKey[key];
-      const bands = view?.bands;
+      const bands = view?.bands ?? page?.bands;
       // The queue can still be committing the last delivered observations.
       // Only an exact row already owned by this frozen view is authoritative.
       if (!sample && view?.columns) {
@@ -159,6 +169,6 @@ export function useSpectrumPages(
           options?.withMaxHold && sample.peak.length ? decode(sample.peak, sample.bands) : null,
       };
     },
-    [source, resolve, time, samples, failed]
+    [source, resolve, time, samples, failed, page]
   );
 }

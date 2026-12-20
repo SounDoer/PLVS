@@ -165,10 +165,12 @@ recent buffers and historical checkpoints. Stereo Map modes share one key.
 Controls that remain part of a request key, currently Spectrum Speed and Stereo Map Speed, commit on
 pointer release. Spectrum Tilt was removed from the key and no longer needs that workaround.
 
-Retained keys come from `deriveRetainedAnalysisKeys`, not the Rust request list. The request list
-depends on dock state and on the live frame shape, so using it for retention would erase history
-during device blips or dock changes. Apply the retained set to every intake that
-ingests frames (`ingestingIntakes`), not merely the displayed `intakeRef`.
+Use measurement time and History Length for recorded data. The last request for a key can
+disappear while a panel is hidden, its channel pair is unavailable or the user changes settings.
+Keep the earlier rows and leave the gap empty. `deriveRetainedAnalysisKeys` identifies the display's
+warm buffers and Spectrum page requests. Inactive partial chunks can be compacted and resumed.
+Restore them into fresh storage because a Snapshot may still own the compact copy. File attempts
+keep the requests they accepted and never take the Live retention window.
 
 ### Retired display snapshots can keep history alive
 

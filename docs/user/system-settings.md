@@ -434,6 +434,10 @@ Switching between time limits preserves the clock, cumulative readings and any o
 Shortening the window keeps the newest history. Increasing it lets more history accumulate
 from now on. Expired data cannot be recovered.
 
+Changing a panel's channel pair or analysis settings keeps earlier readings until they
+expire. Switch back to the original settings to review those readings. If no panel used
+those settings for part of the recording, that interval stays empty.
+
 With history enabled, PLVS keeps Live measurements and waveform summaries in a temporary file in its local cache.
 The file contains no audio recording. Stop and Start keep the session available. Quitting PLVS
 releases it. On low disk space PLVS may shorten the available history or pause history recording.

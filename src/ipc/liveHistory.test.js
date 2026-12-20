@@ -126,3 +126,31 @@ it("registers before catch-up, follows by sequence and releases on abort", async
   ]);
   expect(invoke).toHaveBeenLastCalledWith("unfollow_history", { id: 17 });
 });
+
+it("reports a trailing gap after Stop even if there is no next recorded row", async () => {
+  const control = new AbortController();
+  let updates;
+  const seen = [];
+  vi.mocked(invoke).mockImplementation(async (command, input) => {
+    const args = /** @type {Record<string,any>} */ (input);
+    if (command === "follow_history") {
+      updates = args.updates;
+      return;
+    }
+    if (command === "unfollow_history") return;
+    if (!args.after) return page([1, 2], false, 2);
+    return encode({ generation: 1, sequence: 2, processedSequence: 5, more: false, frames: [] });
+  });
+  await followLiveHistory({
+    signal: control.signal,
+    onPage: ({ rows, processedSequence, trailingSkipped }) => {
+      seen.push([rows.length, processedSequence, trailingSkipped]);
+      if (seen.length === 1) updates.onmessage(5);
+      else control.abort();
+    },
+  });
+  expect(seen).toEqual([
+    [2, 2, 0],
+    [0, 5, 3],
+  ]);
+});

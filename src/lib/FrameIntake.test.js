@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FrameIntake, buildSpectrumDataSnapshot, EVICTION_GRACE_MS } from "./FrameIntake.js";
+import { FrameIntake, buildSpectrumDataSnapshot } from "./FrameIntake.js";
 import { VISUAL_HISTORY_CHUNK_ROWS } from "./historyChunkConfig.js";
 import { deriveRetainedAnalysisKeys } from "../analysis/analysisRequests.js";
 import { LoudnessHistorySlab } from "./LoudnessHistorySlab.js";
@@ -1440,43 +1440,49 @@ describe("visual history eviction", () => {
     return { spectrum: new Set(keys), vectorscope: new Set(), stereoMap: new Set() };
   }
 
-  it("keeps a key that a panel still needs", () => {
+  it("keeps an inactive dual Spectrum across a gap, including the frozen prefix", () => {
     const intake = new FrameIntake();
-    intake.setRetainedVisualKeys(retain([SPEC_KEY]), WIDE_WINDOW_MS);
-    intake.pushVisualHistRow(spectrumRow(1000, SPEC_KEY), 10);
-    intake.pushVisualHistRow(spectrumRow(1000 + EVICTION_GRACE_MS * 10, SPEC_KEY), 10);
-    expect(intake.getVisualSpectrumHistByKey(SPEC_KEY)).not.toBeNull();
+    intake.setRetainedVisualKeys(retain([SPEC_KEY]), 10000);
+    const first = spectrumRow(1000, SPEC_KEY);
+    Object.assign(first.spectrumByKey[SPEC_KEY], { smoothDbB: [-3, -8] });
+    intake.pushVisualHistRow(first, 10);
+    const series = intake.getVisualSpectrumHistByKey(SPEC_KEY);
+    intake.setRetainedVisualKeys(retain([OTHER_KEY]), 10000);
+    intake.pushVisualHistRow(spectrumRow(6000, OTHER_KEY), 10);
+    const snapshot = intake.snapshotVisualSpectrumByKey()[SPEC_KEY];
+    expect(series._chunks[0].dbA.length).toBe(2);
+    expect(series._chunks[0].dbB.length).toBe(2);
+    intake.setRetainedVisualKeys(retain([SPEC_KEY]), 10000);
+    intake.pushVisualHistRow(spectrumRow(8000, SPEC_KEY), 10);
+    expect([series.timestampAt(0), series.timestampAt(1)]).toEqual([1000, 8000]);
+    expect(Array.from(series.rowAt(0).dbListB)).toEqual([-3, -8]);
+    expect(snapshot.length).toBe(1);
+    expect(Array.from(snapshot.rowAt(0).dbListB)).toEqual([-3, -8]);
+    intake.pushVisualHistRow(spectrumRow(16001, SPEC_KEY), 10);
+    expect(intake.getVisualSpectrumHistByKey(OTHER_KEY)).toBeNull();
   });
 
-  it("keeps an unneeded key inside the grace window and drops it after", () => {
+  it("compacts and resumes Stereo Map and Vectorscope without inventing rows", () => {
     const intake = new FrameIntake();
-    intake.setRetainedVisualKeys(retain([SPEC_KEY]), WIDE_WINDOW_MS);
-    intake.pushVisualHistRow(spectrumRow(1000, SPEC_KEY), 10);
-
-    // The panel moves to a new setting: SPEC_KEY is no longer needed, OTHER_KEY is.
-    intake.setRetainedVisualKeys(retain([OTHER_KEY]), WIDE_WINDOW_MS);
-    intake.pushVisualHistRow(spectrumRow(2000, OTHER_KEY), 10);
-    expect(intake.getVisualSpectrumHistByKey(SPEC_KEY)).not.toBeNull();
-
-    intake.pushVisualHistRow(spectrumRow(2000 + EVICTION_GRACE_MS - 1, OTHER_KEY), 10);
-    expect(intake.getVisualSpectrumHistByKey(SPEC_KEY)).not.toBeNull();
-
-    intake.pushVisualHistRow(spectrumRow(2000 + EVICTION_GRACE_MS, OTHER_KEY), 10);
-    expect(intake.getVisualSpectrumHistByKey(SPEC_KEY)).toBeNull();
-    expect(intake.getVisualSpectrumHistByKey(OTHER_KEY)).not.toBeNull();
-  });
-
-  it("restarts the grace window when an unneeded key is needed again", () => {
-    const intake = new FrameIntake();
-    intake.setRetainedVisualKeys(retain([SPEC_KEY]), WIDE_WINDOW_MS);
-    intake.pushVisualHistRow(spectrumRow(1000, SPEC_KEY), 10);
-
-    intake.setRetainedVisualKeys(retain([OTHER_KEY]), WIDE_WINDOW_MS);
-    intake.pushVisualHistRow(spectrumRow(2000, OTHER_KEY), 10);
-
-    intake.setRetainedVisualKeys(retain([SPEC_KEY, OTHER_KEY]), WIDE_WINDOW_MS);
-    intake.pushVisualHistRow(spectrumRow(2000 + EVICTION_GRACE_MS * 2, OTHER_KEY), 10);
-    expect(intake.getVisualSpectrumHistByKey(SPEC_KEY)).not.toBeNull();
+    intake.setRetainedVisualKeys(retain([]), 9000);
+    const row = (time) => ({ ...vectorscopeRow(time, "vs"), ...stereoMapRow(time, "sm") });
+    intake.pushVisualHistRow(row(1000), 10, 48000);
+    intake.pushVisualHistRow(spectrumRow(6000, OTHER_KEY), 10, 48000);
+    const vs = intake.getVisualVectorscopeHistByKey("vs");
+    const sm = intake.getVisualStereoMapHistByKey("sm");
+    expect(vs._chunks[0].pairs.length).toBe(2);
+    expect(sm._chunks[0].timestamps.length).toBe(1);
+    const frozen = [vs.freeze(), sm.freeze()];
+    intake.pushVisualHistRow(row(7500), 10, 48000);
+    for (const [index, series] of [vs, sm].entries()) {
+      expect(series.length).toBe(2);
+      expect([series.timestampAt(0), series.timestampAt(1)]).toEqual([1000, 7500]);
+      expect(frozen[index].length).toBe(1);
+      expect(frozen[index].timestampAt(0)).toBe(1000);
+    }
+    intake.pushVisualHistRow(spectrumRow(17000, OTHER_KEY), 10, 48000);
+    expect(intake.getVisualStereoMapHistByKey("sm")).toBeNull();
+    expect(intake.getVisualVectorscopeHistByKey("vs")).toBeNull();
   });
 
   it("drops a needed slab whose newest row has left the retention window", () => {
@@ -1496,12 +1502,6 @@ describe("visual history eviction", () => {
   });
 
   it("setRetainedVisualKeys alone does not evict a key", () => {
-    // This only shows that one call to setRetainedVisualKeys, with a wide window, does not by
-    // itself drop SPEC_KEY -- it does not prove eviction is frame-gated, since a single sweep
-    // never deletes under Rule 1 regardless of when it runs (the grace window has to elapse
-    // first). The real guarantee is structural: _sweepVisualHistories is only ever called from
-    // pushVisualHistRow, which is what makes eviction pause while capture is stopped -- no frames
-    // arrive, so no sweep runs.
     const intake = new FrameIntake();
     intake.setRetainedVisualKeys(retain([SPEC_KEY]), WIDE_WINDOW_MS);
     intake.pushVisualHistRow(spectrumRow(1000, SPEC_KEY), 10);
@@ -1512,7 +1512,7 @@ describe("visual history eviction", () => {
   it("sweeps nothing until a retained set has been supplied", () => {
     const intake = new FrameIntake();
     intake.pushVisualHistRow(spectrumRow(1000, SPEC_KEY), 10);
-    intake.pushVisualHistRow(spectrumRow(1000 + EVICTION_GRACE_MS * 10, SPEC_KEY), 10);
+    intake.pushVisualHistRow(spectrumRow(31000, SPEC_KEY), 10);
     expect(intake.getVisualSpectrumHistByKey(SPEC_KEY)).not.toBeNull();
   });
 
@@ -1526,46 +1526,25 @@ describe("visual history eviction", () => {
     expect(intake.getVisualSpectrumHistByKey(SPEC_KEY)).not.toBeNull();
 
     intake.pushVisualHistRow(
-      { timestampMs: 1000 + EVICTION_GRACE_MS, waveformMin: [0], waveformMax: [0] },
+      { timestampMs: 1001 + WIDE_WINDOW_MS, waveformMin: [0], waveformMax: [0] },
       10
     );
     expect(intake.getVisualSpectrumHistByKey(SPEC_KEY)).toBeNull();
   });
 
-  it("clears the unneeded-since bookkeeping on reset, so a reappearing key gets a fresh grace window", () => {
+  it("releases inactive keys on reset or capacity replacement", () => {
     const intake = new FrameIntake();
     intake.setRetainedVisualKeys(retain([]), WIDE_WINDOW_MS);
     intake.pushVisualHistRow(spectrumRow(1000, SPEC_KEY), 10);
-
+    intake.pushVisualHistRow(spectrumRow(5000, OTHER_KEY), 10);
     intake.reset();
-    // SPEC_KEY reappears while it is still unneeded. If reset() left the stale "since 1000"
-    // bookkeeping in place, this push would see nowMs - since already past EVICTION_GRACE_MS and
-    // delete the slab it just created, in the same call.
-    intake.pushVisualHistRow(spectrumRow(5000, SPEC_KEY), 10);
-    expect(intake.getVisualSpectrumHistByKey(SPEC_KEY)).not.toBeNull();
-
-    intake.pushVisualHistRow(spectrumRow(5000 + EVICTION_GRACE_MS - 1, SPEC_KEY), 10);
-    expect(intake.getVisualSpectrumHistByKey(SPEC_KEY)).not.toBeNull();
+    expect(intake.getVisualSpectrumHistByKey(SPEC_KEY)).toBeNull();
+    intake.pushVisualHistRow(spectrumRow(6000, SPEC_KEY), 10);
+    intake.pushVisualHistRow(spectrumRow(7000, OTHER_KEY), 20);
+    expect(intake.getVisualSpectrumHistByKey(SPEC_KEY)).toBeNull();
   });
 
-  it("clears the unneeded-since bookkeeping on a capacity change, so a reappearing key gets a fresh grace window", () => {
-    const intake = new FrameIntake();
-    intake.setRetainedVisualKeys(retain([]), WIDE_WINDOW_MS);
-    intake.pushVisualHistRow(spectrumRow(1000, SPEC_KEY), 10);
-
-    // A different visualMaxSamples triggers the capacity-change branch, which recreates the keyed
-    // maps. SPEC_KEY reappears here while still unneeded; a stale "since 1000" surviving the
-    // capacity change would delete it immediately instead of restarting its grace window.
-    intake.pushVisualHistRow(spectrumRow(5000, SPEC_KEY), 20);
-    expect(intake.getVisualSpectrumHistByKey(SPEC_KEY)).not.toBeNull();
-  });
-
-  it("Rule 1 (need) applies to the vectorscope family, not just spectrum", () => {
-    // retained.vectorscope keeps VS_KEY needed for the whole test, while retained.stereoMap stays
-    // empty throughout. If the sweep ever fed the vectorscope family the stereoMap retained set
-    // (or vice versa), VS_KEY would read as unneeded from the start and age out -- this is a
-    // deliberately stark mismatch between the two sets so a family swap can't coincidentally
-    // still pass.
+  it("keeps active Vectorscope buffers available for appends", () => {
     const VS_KEY = "vectorscope:pair:0:1";
     const intake = new FrameIntake();
     intake.setRetainedVisualKeys(
@@ -1573,11 +1552,11 @@ describe("visual history eviction", () => {
       WIDE_WINDOW_MS
     );
     intake.pushVisualHistRow(vectorscopeRow(1000, VS_KEY), 10);
-    intake.pushVisualHistRow(vectorscopeRow(1000 + EVICTION_GRACE_MS * 10, VS_KEY), 10);
+    intake.pushVisualHistRow(vectorscopeRow(31000, VS_KEY), 10);
     expect(intake.getVisualVectorscopeHistByKey(VS_KEY)).not.toBeNull();
   });
 
-  it("Rule 2 (age) applies to the stereoMap family, whose slab is not a ChunkedHistorySlab", () => {
+  it("expires Stereo Map slabs at the same measurement boundary", () => {
     const SM_KEY = "stereoMap:pair:0:1:sp50:sm12";
     const OTHER_SM_KEY = "stereoMap:pair:2:3:sp50:sm12";
     const intake = new FrameIntake();

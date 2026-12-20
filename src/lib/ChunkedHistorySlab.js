@@ -18,8 +18,9 @@ export class ChunkedHistorySlab {
    * @param {number} capacity retained row count; older rows expire
    * @param {{
    *   name: string,
-   *   createChunk: (sequenceStart: number) => object,
+   *   createChunk: (sequenceStart: number) => {rowCount:number, timestamps: Float64Array},
    *   cloneChunk: (chunk: object) => object,
+   *   restoreTail?: (target: any, compact: any) => void,
    *   payloadBytes: (chunk: object) => number,
    * }} schema
    */
@@ -63,6 +64,14 @@ export class ChunkedHistorySlab {
     return found.chunk.timestamps[found.row];
   }
 
+  // An inactive request keeps exactly its recorded rows. Treat the packed tail as
+  // immutable so frozen readers can share it even after this request resumes.
+  compactTail() {
+    const tail = this._chunks.at(-1);
+    if (!tail || tail.sealed || !this._schema.restoreTail) return;
+    this._chunks[this._chunks.length - 1] = this._schema.cloneChunk(tail);
+  }
+
   /**
    * Appends one row. `writeRow(chunk, row)` fills in the metric's own fields; the timestamp and
    * all the bookkeeping around it are written here.
@@ -70,7 +79,13 @@ export class ChunkedHistorySlab {
   appendRow(timestampMs, writeRow) {
     const sequence = this._nextSequence;
     let active = this._chunks[this._chunks.length - 1];
-    if (!active || active.sealed) {
+    if (active?.sealed && active.rowCount < VISUAL_HISTORY_CHUNK_ROWS) {
+      const restored = this._schema.createChunk(active.sequenceStart);
+      restored.rowCount = active.rowCount;
+      restored.timestamps.set(active.timestamps);
+      this._schema.restoreTail(restored, active);
+      this._chunks[this._chunks.length - 1] = active = restored;
+    } else if (!active || active.sealed) {
       active = this._schema.createChunk(sequence);
       if (this._chunks.length === 0) this._firstChunkId = chunkIdForSequence(sequence);
       this._chunks.push(active);
@@ -191,7 +206,7 @@ export class ChunkedHistorySlab {
     while (
       this._chunks.length > 0 &&
       // An emptied partial chunk still owns the next sequence and its column offsets.
-      this._chunks[0].sealed &&
+      this._chunks[0].rowCount === VISUAL_HISTORY_CHUNK_ROWS &&
       this._chunks[0].sequenceStart + this._chunks[0].rowCount <= this._startSequence
     ) {
       this._chunks.shift();

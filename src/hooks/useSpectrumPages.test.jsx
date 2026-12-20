@@ -227,3 +227,40 @@ it("keeps a frozen local tail readable when the writer has not published its row
   expect(result.current).toBe(tail);
   expect(fallback).toHaveBeenCalledWith("L", { withMaxHold: true });
 });
+
+it("changes requested keys on one frozen cut and uses the native grid for an unseen key", async () => {
+  const calls = [];
+  const source = { spectrumByKey: { missing: { length: 1, timestampAt: () => 2 } } };
+  vi.mocked(readSpectrumPage).mockImplementation(async (token, args) => {
+    if (!args) return;
+    calls.push([token, args.keys, args.firstByKey]);
+    return {
+      bandCentersHz: [1000],
+      pages: [
+        {
+          key: args.keys[0],
+          bands: 1,
+          times: [10],
+          rows: [[-1234]],
+          before: [],
+        },
+      ],
+    };
+  });
+  const { result, rerender } = renderHook(
+    ({ keys }) => {
+      const select = useSpectrumPages(source, 10, 10, vi.fn(), null, 0, null, keys);
+      return select([...keys][0]);
+    },
+    { initialProps: { keys: new Set(["left"]) } }
+  );
+  await act(async () => {});
+  expect(result.current.data.bands[0].fCenter).toBe(1000);
+  rerender({ keys: new Set(["right"]) });
+  await act(async () => {});
+  expect(result.current.data.dbList[0]).toBeCloseTo(-12.34);
+  expect(calls).toEqual([
+    [calls[0][0], ["left"], {}],
+    [calls[0][0], ["right"], {}],
+  ]);
+});

@@ -559,18 +559,18 @@ export function readFeedbackDiagnostics(frontend = null) {
   return invoke("read_feedback_diagnostics", { frontend });
 }
 
-export function setHistoryRetention(keys, graceMs, windowMs) {
-  return invoke("set_history_retention", { keys: [...keys], graceMs, windowMs });
+export function setHistoryRetention(windowMs) {
+  return invoke("set_history_retention", { windowMs });
 }
 
-/** @returns {Promise<{pages:any[]} | void>} */
+/** @returns {Promise<{pages:any[],bandCentersHz?:number[]} | void>} */
 export async function readSpectrumPage(
   token,
-  { time = null, viewport = null, firstByKey = null } = {}
+  { time = null, viewport = null, firstByKey = null, keys = [] } = {}
 ) {
-  const reply = await invoke("spectrum_page", { token, time, viewport, firstByKey });
+  const reply = await invoke("spectrum_page", { token, time, viewport, firstByKey, keys });
   if (time == null) return;
-  /** @type {{pages:any[]}} */
+  /** @type {{pages:any[],bandCentersHz?:number[]}} */
   const result = decodeFrameWire(reply);
   return result;
 }
@@ -612,7 +612,7 @@ export async function* readLiveHistoryRange(token, start, end, signal) {
   }
 }
 
-function decodeHistoryRows(frames, after, cut, previous, end) {
+export function decodeHistoryRows(frames, after, cut, previous, end) {
   const rows = [];
   for (const { sequence, bytes } of frames) {
     if (
@@ -643,6 +643,7 @@ export async function followLiveHistory({ signal, onPage, start = 0 }) {
   let dirty = true;
   let wake;
   let generation = null;
+  let processed = 0;
   let after = 0;
   let previous = start;
   const notify = () => {
@@ -670,7 +671,7 @@ export async function followLiveHistory({ signal, onPage, start = 0 }) {
         end,
       });
       if (signal.aborted) break;
-      /** @type {{generation:number,sequence:number,frames:{sequence:number,bytes:Uint8Array}[],more:boolean}} */
+      /** @type {{generation:number,sequence:number,processedSequence?:number,bounds?:{firstSequence:number,startMs:number,endMs:number},frames:{sequence:number,bytes:Uint8Array}[],more:boolean}} */
       const page = decodeFrameWire(raw);
       if (
         !Number.isSafeInteger(page.generation) ||
@@ -689,7 +690,24 @@ export async function followLiveHistory({ signal, onPage, start = 0 }) {
         after = rows.at(-1).sequence;
         previous = rows.at(-1).frame.timestampMs;
       }
-      if (reset || rows.length) await onPage({ generation, reset, rows });
+      const published = page.processedSequence ?? page.sequence;
+      if (
+        !Number.isSafeInteger(published) ||
+        published < page.sequence ||
+        (!reset && published < processed)
+      )
+        throw new Error("Invalid history progress");
+      if (reset || rows.length || published !== processed) {
+        await onPage({
+          generation,
+          reset,
+          rows,
+          bounds: page.bounds,
+          processedSequence: published,
+          trailingSkipped: page.more ? 0 : published - page.sequence,
+        });
+      }
+      processed = published;
       dirty ||= page.more;
     }
   } finally {

@@ -56,9 +56,7 @@ impl Session {
       let series = self.keys.entry(key.clone()).or_default();
       series.append(file, time, &tick.grid, entry)?;
     }
-    self
-      .keys
-      .retain(|key, series| series.keep(time, tick.retained.contains(key), 3000, WINDOW));
+    self.keys.retain(|_, series| series.keep(time, WINDOW));
     Ok(())
   }
 

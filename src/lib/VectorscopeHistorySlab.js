@@ -45,6 +45,11 @@ function chunkSchema(pairValueCount) {
       polarMax: new Float64Array(POLAR_LEVEL_BIN_COUNT),
       correlation: new Float64Array(VISUAL_HISTORY_CHUNK_ROWS),
     }),
+    restoreTail(target, compact) {
+      target.pairs.set(compact.pairs);
+      target.polarMax.set(compact.polarMax);
+      target.correlation.set(compact.correlation);
+    },
     cloneChunk: (chunk) => ({
       sequenceStart: chunk.sequenceStart,
       rowCount: chunk.rowCount,

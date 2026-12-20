@@ -10,7 +10,6 @@ import {
   useState,
 } from "react";
 import { setHistoryRetention } from "../ipc/commands.js";
-import { EVICTION_GRACE_MS } from "../lib/FrameIntake.js";
 import { useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
 import { useSharedTimeViewport } from "../workspace/useSharedTimeViewport.js";
 import { useAppSettings } from "../settings/SettingsContext.jsx";
@@ -266,10 +265,8 @@ export function AnalysisSessionProvider({ children }) {
       dockPanels: docked ? dockPanelInstances : null,
     };
   }, [fileRequestInputsRef, workspaceState, docked, dockPanelInstances]);
-  // Which histories survive is a different question from what Rust computes, so this is derived
-  // from the open panels rather than from `analysisRequests` -- and deliberately without `docked`,
-  // because AppShell renders the strip or the panels and whichever is hidden comes back intact.
-  // A panel falling back keeps both keys: its request's history returns with the wider source.
+  // Keep append buffers warm and request Snapshot pages for open panels and
+  // their channel fallbacks. The recording itself ages only with measurement time.
   const retainedAnalysisKeys = useMemo(
     () =>
       mergeDockRetainedKeys(
@@ -294,12 +291,14 @@ export function AnalysisSessionProvider({ children }) {
   useEffect(() => {
     const windowMs = historyRetentionSec * 1000;
     liveIntakeRef.current?.setRetainedVisualKeys(retainedAnalysisKeys, windowMs);
+  }, [liveIntakeRef, retainedAnalysisKeys, historyRetentionSec]);
+  useEffect(() => {
     if (isTauri()) {
-      void setHistoryRetention(retainedAnalysisKeys.spectrum, EVICTION_GRACE_MS, windowMs).catch(
-        (error) => console.error("History retention update failed", error)
+      void setHistoryRetention(historyRetentionSec * 1000).catch((error) =>
+        console.error("History retention update failed", error)
       );
     }
-  }, [liveIntakeRef, retainedAnalysisKeys, historyRetentionSec]);
+  }, [historyRetentionSec]);
   const { channelRoles } = channelLabelRuntime;
   const { channelRolesRef, dialogueGatingRef, dialogueVadEngineRef, applyMeasurementRules } =
     useRuntimeBackendSync({

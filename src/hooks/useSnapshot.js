@@ -2,7 +2,7 @@ import { useHistoryColumns } from "./useHistoryColumns.js";
 import { isTauri } from "../ipc/env.js";
 import { useArchivedVisuals } from "./useArchivedVisuals.js";
 import { useSpectrumPages } from "./useSpectrumPages.js";
-import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { VISUAL_HIST_SAMPLE_SEC } from "./useLoudnessHistory.js";
 import { buildVectorscopeSvgFromPairs } from "../math/vectorscopeMath.js";
 import { buildPolarLevelMaxHoldTable, polarLevelMaxHoldAt } from "../math/vectorscopePolarMath.js";
@@ -18,6 +18,8 @@ import { frozenPlaybackMax } from "../lib/levelMeterPlaybackMax.js";
 import { historyTimestampAt, latestHistoryTimestampMs } from "../lib/historyTimestamps.js";
 import { rowAt } from "../lib/historyRow.js";
 
+const noKeys = () => null;
+const noSubscription = () => () => {};
 const VECTORSCOPE_SIGNAL_FLOOR = 10 ** (-90 / 20);
 
 /** 40 s of visual rows per bucket. See spectrumMaxHoldFor. */
@@ -355,6 +357,10 @@ export function useSnapshot({
     tokenRef.current = id;
   }, []);
   const nativeSource = isTauri() && !isFile ? snapSource : null;
+  const keys = useSyncExternalStore(
+    (nativeSource && intake.subscribeSpectrumKeys) || noSubscription,
+    (nativeSource && intake.spectrumKeys) || noKeys
+  );
   const spectrumResolver = useSpectrumPages(
     nativeSource,
     matchTimeMs,
@@ -362,7 +368,8 @@ export function useSnapshot({
     resolveSpectrumSnapshotForKey,
     historyAxis,
     sampleSec,
-    onToken
+    onToken,
+    keys
   );
   const visualPages = useArchivedVisuals(nativeSource, tokenRef, matchTimeMs, prefixMs);
   // Polar Level Max hold in snapshot mode is reconstructed from the frozen history up to the

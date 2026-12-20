@@ -443,6 +443,12 @@ export class StereoMapModeHistorySlab extends StereoMapModeHistoryView {
     return this._capacity;
   }
 
+  compactTail() {
+    const last = this._chunks.at(-1);
+    if (!last || last.sealed) return;
+    this._chunks[this._chunks.length - 1] = cloneChunk(last);
+  }
+
   append({ timestampMs, sampleRateHz, bandCentersHz, pl, pr, c }) {
     if (!Number.isFinite(timestampMs) || !Number.isFinite(sampleRateHz) || sampleRateHz <= 0)
       return;
@@ -472,7 +478,21 @@ export class StereoMapModeHistorySlab extends StereoMapModeHistoryView {
     }
     this.decayFollowers.beforeAppend(this);
     let chunk = this._chunks.at(-1);
-    if (!chunk || chunk.sealed) {
+    if (chunk?.sealed && chunk.rowCount < VISUAL_HISTORY_CHUNK_ROWS) {
+      const restored = createChunk(chunk.sequenceStart, bandCount, this._modes);
+      restored.rowCount = chunk.rowCount;
+      restored.timestamps.set(chunk.timestamps);
+      restored.opacity.set(chunk.opacity);
+      for (const mode of this._modes) {
+        const plane = chunk.modePlanes[mode];
+        restored.modePlanes[mode].hi.set(plane.hi);
+        restored.modePlanes[mode].lo.set(plane.lo);
+        const summary = chunk.holdSummaries[mode];
+        restored.holdSummaries[mode].minimum.set(summary.minimum);
+        if (summary.maximum) restored.holdSummaries[mode].maximum.set(summary.maximum);
+      }
+      this._chunks[this._chunks.length - 1] = chunk = restored;
+    } else if (!chunk || chunk.sealed) {
       chunk = createChunk(this._endSequence, bandCount, this._modes);
       this._chunks.push(chunk);
       if (this._archive && this._chunks.length > 2) {

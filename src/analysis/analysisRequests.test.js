@@ -725,11 +725,7 @@ describe("analysisRequests", () => {
   });
 
   describe("subset invariant: every computed key is retained", () => {
-    // The load-bearing property of the whole eviction feature: deriveAnalysisRequests' output must
-    // always be a subset of deriveRetainedAnalysisKeys' output, for every request-producing module.
-    // If a key Rust is actively computing is ever missing from the retained set, FrameIntake's
-    // sweep deletes that slab every grace period -- silently, with no error and no failing test
-    // other than this one.
+    // An active request must keep its append buffer warm across panel changes.
     const FAMILIES = [
       { requestField: "spectrumRequests", retainedField: "spectrum" },
       { requestField: "vectorscopeRequests", retainedField: "vectorscope" },

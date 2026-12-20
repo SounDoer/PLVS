@@ -80,6 +80,18 @@ function chunkSchema(bands, bandCount) {
       dbB: null,
       hasB: null,
     }),
+    restoreTail(target, compact) {
+      target.maxInternalTimestampDeltaMs = compact.maxInternalTimestampDeltaMs;
+      target.dbA.set(compact.dbA);
+      target.maxA.set(compact.maxA);
+      if (compact.dbB) {
+        target.dbB = new Int16Array(target.rowCapacity * bandCount);
+        target.dbB.set(compact.dbB);
+        target.maxB = compact.maxB.slice();
+        target.hasB = new Uint8Array(target.rowCapacity);
+        target.hasB.set(compact.hasB);
+      }
+    },
     cloneChunk: (chunk) => ({
       sequenceStart: chunk.sequenceStart,
       rowCapacity: chunk.rowCapacity,

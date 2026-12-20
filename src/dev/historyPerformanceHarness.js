@@ -129,10 +129,7 @@ function visualPayload(fullVisual) {
   };
 }
 
-// Keys not derived from a real workspace (deriveRetainedAnalysisKeys) are not in the retained set,
-// so the visual-history sweep evicts them a grace period in and that family's measurement silently
-// reports on an empty slab thereafter. Warn once per family instead of lying quietly -- this
-// harness is the tool used to validate the eviction fix itself, so a hobbled run should be loud.
+// Match active panel keys to measure normal append and render costs.
 const warnedEmptyKeyFamilies = new Set();
 
 /**
@@ -146,8 +143,7 @@ function keyedEntries(keys, fallbackKey, value, familyLabel) {
       console.warn(
         `[historyPerformanceHarness] no ${familyLabel}Keys supplied; synthesizing under the ` +
           `default key "${fallbackKey}". Unless a real ${familyLabel} panel with matching ` +
-          `controls is open, that key is not in the retained set and the visual-history sweep ` +
-          `will evict it after the grace period -- pass ${familyLabel}Keys derived from a real ` +
+          `controls is open, it will not render that data. Pass ${familyLabel}Keys derived from a real ` +
           `workspace to measure this family accurately.`
       );
     }

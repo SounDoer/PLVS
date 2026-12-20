@@ -64,7 +64,11 @@ impl Views {
         return Err("superseded history selection".into());
       }
     }
-    let cut = self.live.clone().ok_or("no history")?;
+    let cut = self
+      .live
+      .clone()
+      .filter(|cut| cut.sequence > 0)
+      .ok_or("no history")?;
     self.frozen.insert(owner.to_owned(), (token, cut.clone()));
     Ok(cut)
   }
@@ -101,19 +105,13 @@ fn new_views() -> Views {
 
 #[derive(Default)]
 struct Retention {
-  clients: HashMap<String, HashSet<String>>,
-  grace_ms: u64,
   window_ms: u64,
 }
 
-// Retention belongs to the union of open panels, even if the current
-// channel layout or Dock suppresses computation of some keys.
+// Workbench policy is independent of any reader's current analysis demand.
 #[tauri::command]
 pub(crate) fn set_history_retention(
-  window: tauri::WebviewWindow,
   session: tauri::State<'_, Session>,
-  keys: HashSet<String>,
-  grace_ms: u64,
   window_ms: u64,
 ) -> Result<(), String> {
   let views = session
@@ -126,8 +124,6 @@ pub(crate) fn set_history_retention(
     .retention
     .lock()
     .map_err(|_| "history unavailable")?;
-  retention.clients.insert(window.label().to_owned(), keys);
-  retention.grace_ms = grace_ms;
   if window_ms < retention.window_ms {
     state.shorten(window_ms);
   }
@@ -260,9 +256,6 @@ impl Session {
     if let Ok(mut clients) = self.subscribers.lock() {
       clients.remove(label);
     }
-    if let Ok(mut retention) = self.retention.lock() {
-      retention.clients.remove(label);
-    }
     if let Ok(views) = self.views.lock() {
       if let Ok(mut state) = views.lock() {
         state.frozen.remove(label);
@@ -387,6 +380,18 @@ fn append_measurement(
   rows: &Rows,
   capacity: usize,
 ) -> std::io::Result<()> {
+  // Use a short idle interval to avoid cycling partial blocks on the
+  // ordinary non-visual frames between ticks. Never discard an idle row.
+  for (key, series) in &mut live.keys {
+    if !rows.contains_key(key)
+      && series
+        .times
+        .back()
+        .is_some_and(|&last| time.saturating_sub(last) >= 3000)
+    {
+      series.park(file)?;
+    }
+  }
   let block = live.timeline.prepare(file, measurement.encoded)?;
   let index = &mut live.keys;
   let empty = Series::default();
@@ -438,6 +443,17 @@ impl Notice {
 }
 
 impl Writer {
+  fn published<'a>(&self, state: &'a mut Views) -> &'a mut Arc<Cut> {
+    state.live.get_or_insert_with(|| {
+      Arc::new(Cut {
+        timeline: Timeline::default(),
+        file: self.reader.clone(),
+        keys: Index::new(),
+        sequence: 0,
+      })
+    })
+  }
+
   fn notify(&mut self, status: Status) {
     if self.status != status {
       self.status = status;
@@ -475,9 +491,10 @@ fn record(
           return Status::Paused;
         };
         live.timeline.expire_before(through.saturating_add(1));
-        for series in live.keys.values_mut() {
-          series.trim(series.times.len() - series.times.partition_point(|&t| t <= through));
-        }
+        live.keys.retain(|_, series| {
+          series.expire_before(through.saturating_add(1));
+          !series.times.is_empty()
+        });
         status = Status::Shortened;
       }
       Err(_) => return Status::Failed,
@@ -532,14 +549,7 @@ impl Sink<Observation> for Writer {
       self.notify(Status::Ready);
       return true;
     }
-    let published = state.live.get_or_insert_with(|| {
-      Arc::new(Cut {
-        timeline: Timeline::default(),
-        file: self.reader.clone(),
-        keys: Index::new(),
-        sequence: 0,
-      })
-    });
+    let published = self.published(&mut state);
     // Usually there is a single owner. Only the first append after a
     // freeze copies the live index. Sealed payloads remain shared.
     let live = Arc::make_mut(published);
@@ -559,14 +569,9 @@ impl Sink<Observation> for Writer {
     );
     let accepted = matches!(status, Status::Ready | Status::Shortened);
     if accepted {
-      live.keys.retain(|key, series| {
-        series.keep(
-          time,
-          policy.clients.values().any(|keys| keys.contains(key)),
-          policy.grace_ms,
-          policy.window_ms,
-        )
-      });
+      live
+        .keys
+        .retain(|_, series| series.keep(time, policy.window_ms));
       live.timeline.retain_window(policy.window_ms);
       live.sequence = at.sequence;
     }
@@ -593,6 +598,13 @@ impl Sink<Observation> for Writer {
   }
   fn gap(&mut self, first: u64, last: u64) {
     self.lost += last - first + 1;
+    // A Stop can flush a final rejection without a later accepted row. Advance
+    // processed progress independently while preserving every frozen boundary.
+    if let Ok(mut state) = self.views.lock() {
+      let cut = Arc::make_mut(self.published(&mut state));
+      cut.timeline.processed_sequence = last;
+    }
+    notify_readers(&self.subscribers, last);
     if self.status == Status::Ready {
       self.notify(Status::Failed);
     }
@@ -623,7 +635,7 @@ pub(crate) async fn live_history_range(
   end: u64,
   after: u64,
 ) -> Result<tauri::ipc::Response, String> {
-  use crate::ipc::wire::{FrameWire, WireSection, FRAME_WIRE_VERSION};
+  use crate::ipc::wire::{FrameWire, FRAME_WIRE_VERSION};
   use tauri::Manager;
   let views = window
     .try_state::<Session>()
@@ -642,7 +654,7 @@ pub(crate) async fn live_history_range(
           let Some(cut) = state.live.clone() else {
             let meta = serde_json::json!({
               "wireVersion": FRAME_WIRE_VERSION, "generation": state.generation,
-              "sequence": 0, "more": false, "frames": []
+              "sequence": 0, "processedSequence": 0, "bounds": null, "more": false, "frames": []
             });
             return Ok(tauri::ipc::Response::new(
               FrameWire::new().encode(&meta.to_string()),
@@ -685,27 +697,38 @@ pub(crate) async fn live_history_range(
       let body = serde_json::json!({"frames":values,"after":rows.last().map(|r|r.0),"more":more});
       return Ok(tauri::ipc::Response::new(body.to_string()));
     }
-    let mut wire = FrameWire::new();
-    let frames = rows
-      .iter()
-      .map(|(sequence, data)| {
-        serde_json::json!({
-          "sequence": sequence,
-          "bytes": wire.push(WireSection::U8(data)),
-        })
-      })
-      .collect::<Vec<_>>();
-    let meta = serde_json::json!({
-      "wireVersion": FRAME_WIRE_VERSION,
-      "sequence": cut.sequence,
-      "generation":epoch,
-      "frames": frames,
-      "more": more,
-    });
-    Ok(tauri::ipc::Response::new(wire.encode(&meta.to_string())))
+    Ok(tauri::ipc::Response::new(encode_range(
+      &rows, epoch, &cut, more,
+    )))
   })
   .await
   .map_err(|e| e.to_string())?
+}
+
+fn encode_range(rows: &[(u64, Vec<u8>)], epoch: u64, cut: &Cut, more: bool) -> Vec<u8> {
+  use crate::ipc::wire::{FrameWire, WireSection, FRAME_WIRE_VERSION};
+  let mut wire = FrameWire::new();
+  let frames = rows
+    .iter()
+    .map(|(sequence, data)| {
+      serde_json::json!({
+        "sequence": sequence,
+        "bytes": wire.push(WireSection::U8(data)),
+      })
+    })
+    .collect::<Vec<_>>();
+  let meta = serde_json::json!({
+    "wireVersion": FRAME_WIRE_VERSION,
+    "sequence": cut.sequence,
+    "processedSequence": cut.timeline.processed_sequence,
+    "bounds": cut.timeline.visible_bounds().map(|(first, start, end)| serde_json::json!({
+      "firstSequence": first, "startMs": start, "endMs": end,
+    })),
+    "generation":epoch,
+    "frames": frames,
+    "more": more,
+  });
+  wire.encode(&meta.to_string())
 }
 
 #[tauri::command]
@@ -715,6 +738,7 @@ pub(crate) async fn spectrum_page(
   time: Option<u64>,
   viewport: Option<[f64; 2]>,
   first_by_key: Option<HashMap<String, u64>>,
+  keys: HashSet<String>,
 ) -> Result<tauri::ipc::Response, String> {
   use tauri::Manager;
   let session = window.try_state::<Session>().ok_or("history unavailable")?;
@@ -736,8 +760,14 @@ pub(crate) async fn spectrum_page(
       .lock()
       .map_err(|_| "history unavailable")?
       .freeze(&owner, token)?;
-    encode_page(&cut, stamp, viewport, &first_by_key.unwrap_or_default())
-      .map(tauri::ipc::Response::new)
+    encode_page(
+      &cut,
+      stamp,
+      viewport,
+      &first_by_key.unwrap_or_default(),
+      &keys,
+    )
+    .map(tauri::ipc::Response::new)
   })
   .await
   .map_err(|e| e.to_string())?
@@ -845,15 +875,19 @@ fn encode_page(
   stamp: u64,
   viewport: Option<[f64; 2]>,
   first_by_key: &HashMap<String, u64>,
+  requested: &HashSet<String>,
 ) -> Result<Vec<u8>, String> {
   let started = Instant::now();
   let mut pages = vec![];
   use crate::ipc::wire::{FrameWire, WireSection, FRAME_WIRE_VERSION};
   let mut data = vec![];
-  let width: usize = cut.keys.values().map(|s| s.max_row_bytes).sum();
+  let selected = requested
+    .iter()
+    .filter_map(|key| cut.keys.get_key_value(key));
+  let width: usize = selected.clone().map(|(_, s)| s.max_row_bytes).sum();
   // Per-view payload budget, independent of retention duration.
   let limit = (8 * 1024 * 1024 / width.max(1)).clamp(1, 2048);
-  for (key, series) in &cut.keys {
+  for (key, series) in selected {
     let times = &series.times;
     // A queued frame can advance the renderer's retained edge before
     // publication. Hold and the displayed rows must share that edge.
@@ -886,7 +920,12 @@ fn encode_page(
       "sealed": (start..end).take_while(|&i| series.sealed_at(i)).count()
     }));
   }
-  let metadata = serde_json::json!({"wireVersion":FRAME_WIRE_VERSION,"pages":pages,"sequence":cut.sequence,"readUs":started.elapsed().as_micros(),"viewport":viewport});
+  let metadata = serde_json::json!({
+    "wireVersion":FRAME_WIRE_VERSION, "pages":pages,
+    "sequence":cut.sequence, "processedSequence":cut.timeline.processed_sequence,
+    "bandCentersHz": data.first().map(|(_,series,..)| series.centers()),
+    "readUs":started.elapsed().as_micros(), "viewport":viewport
+  });
   Ok(wire.encode(&metadata.to_string()))
 }
 
@@ -912,6 +951,9 @@ fn page_bounds(
   let end = (center + count / 2).max(count).min(times.len());
   (end.saturating_sub(count), end)
 }
+
+#[cfg(test)]
+mod replay;
 
 #[cfg(test)]
 mod tests {
@@ -1091,6 +1133,57 @@ mod tests {
   }
 
   #[test]
+  fn short_lived_keys_expire_and_do_not_inflate_an_unrelated_page() {
+    let mut file = Blocks::new();
+    let mut cut = Cut {
+      timeline: Timeline::default(),
+      file: Arc::new(file.file.try_clone().unwrap()),
+      keys: Index::new(),
+      sequence: 0,
+    };
+    let entry = SpectrumVisualEntry {
+      smooth_db: vec![-12., -14.],
+      smooth_db_b: vec![],
+    };
+    for i in 1..=600 {
+      let time = i * 100;
+      let key = format!("k{i}");
+      let status = record(
+        &mut file,
+        &mut cut,
+        &[100., 200.],
+        time,
+        &Rows::from([(key, entry.clone())]),
+        100,
+        &Measurement {
+          sequence: i,
+          clock: time,
+          encoded: &[0],
+          waveform: &[],
+        },
+      );
+      assert_eq!(status, Status::Ready);
+      cut.keys.retain(|_, series| series.keep(time, 10000));
+      assert!(cut.keys.len() <= 101);
+      cut.sequence = i;
+    }
+    let selected = HashSet::from(["k510".to_owned()]);
+    let page = encode_page(&cut, 51000, None, &HashMap::new(), &selected).unwrap();
+    let len = u32::from_le_bytes(page[..4].try_into().unwrap()) as usize;
+    let meta: serde_json::Value = serde_json::from_slice(&page[4..4 + len]).unwrap();
+    assert_eq!(meta["pages"].as_array().unwrap().len(), 1);
+    assert_eq!(meta["pages"][0]["key"], "k510");
+    assert_eq!(meta["pages"][0]["times"][0], 51000);
+    assert!(page.len() < 1024);
+    assert!(!cut.keys.contains_key("k499"));
+    assert!(cut.keys.contains_key("k500"));
+    assert_eq!(
+      cut.keys["k510"].range(&cut.file, 0, 1).unwrap(),
+      vec![vec![-1200, -1400]]
+    );
+  }
+
+  #[test]
   fn packed_minute_uses_observed_plane_counts_and_retains_prefix_after_rollover() {
     let mut file = Blocks::new();
     let grid = vec![100.; 911];
@@ -1127,7 +1220,14 @@ mod tests {
       sequence: 3200,
     };
     assert_eq!(cut.keys["ms"].times.len(), 3000);
-    let bytes = encode_page(&cut, 126000, Some([67960., 127960.]), &HashMap::new()).unwrap();
+    let bytes = encode_page(
+      &cut,
+      126000,
+      Some([67960., 127960.]),
+      &HashMap::new(),
+      &cut.keys.keys().cloned().collect(),
+    )
+    .unwrap();
     let len = u32::from_le_bytes(bytes[..4].try_into().unwrap()) as usize;
     let meta: serde_json::Value = serde_json::from_slice(&bytes[4..4 + len]).unwrap();
     let mut offset = (len + 4).next_multiple_of(8);

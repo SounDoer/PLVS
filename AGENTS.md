@@ -204,8 +204,8 @@ rules below are the working set; the incident history and rationale live there.
 - **Scene editors:** blocking is based on an editor being open, not dirty. Guard scene operations in
   the business function before mutation; never discard a draft to make an operation proceed.
 - **Analysis history:** changing a request key creates a history slab. Key-changing sliders commit
-  on release, retention comes from `deriveRetainedAnalysisKeys`, and eviction targets every
-  ingesting intake. Use exactly representable Float32 values in exact-equality fixtures.
+  on release, History Length controls recorded rows, and `deriveRetainedAnalysisKeys`
+  selects warm buffers and Spectrum page demand. Use exactly representable Float32 values in exact-equality fixtures.
 - **Dock presets:** a dock-disabled preset deliberately does not restore the strip layout stored in
   its snapshot.
 - **Rendering changes:** visual sizes are CSS px (`docs/architecture.md`, "Screen-space sizes").
