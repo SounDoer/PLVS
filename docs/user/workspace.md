@@ -185,8 +185,14 @@ the window frame fails, PLVS attempts to restore the previous native frame.
 On Windows 11, **Hide Window Frame** also hides the outer system window outline; turning it off restores
 the system outline. **Auto-hide Controls** also uses a chromeless window, so the outline stays hidden
 while that mode is enabled. Normal windows retain their native shadow in either mode.
-When **Auto-hide Controls** is on, Escape shows or hides the toolbar. Open menus and dialogs
-handle Escape first.
+With **Auto-hide Controls** on, move to the top edge for the toolbar or the bottom edge
+for the footer. Each bar hides 300 ms after you leave it or the window. An open menu
+or a window drag keeps the toolbar visible. Escape shows both bars for three seconds.
+Press Escape again to hide both. Editors, menus and dialogs handle Escape first.
+
+Hover over a control or use Tab to focus it for 300 ms to read its hint where available.
+For panel gestures and file details, move into the preview within 300 ms to keep it open,
+or activate the trigger to pin it immediately. Slider feedback and chart readings are immediate.
 
 **Hide Panel Headers** hides each Workspace panel's title, tabs and action row. **Hide Axes & Labels**
 hides chart scales and channel/mode labels, including L/R, M/ST and Vector correlation tick numbers.

@@ -229,7 +229,10 @@ function AppContent() {
       controlsVisible: focusControlsVisible,
       showControls: showFocusControls,
       hideControlsLater: hideFocusControlsLater,
-      hideControlsNow: hideFocusControlsNow,
+      footerVisible,
+      showFooter,
+      hideFooterLater,
+      leaveWindow,
       holdControls: holdFocusControls,
       releaseControlsHold: releaseFocusControlsHold,
       handleWindowDrag,
@@ -343,7 +346,9 @@ function AppContent() {
   };
   const shellHandlers = {
     showFocusControls,
-    hideFocusControlsNow,
+    showFooter,
+    hideFooterLater,
+    leaveWindow,
     hideFocusControlsLater,
     handleWindowDrag,
     releaseFocusControlsHold,
@@ -574,6 +579,7 @@ function AppContent() {
           fileDropProps={fileDropProps}
           focusView={focusView}
           focusControlsVisible={focusControlsVisible}
+          footerVisible={footerVisible}
           shellHandlers={shellHandlers}
           headerProps={headerProps}
           showFileAnalysisResult={showFileAnalysisResult}

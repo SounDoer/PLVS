@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { hoverForTip } from "@/testing/dwell.js";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { FileAnalysisSummary } from "./FileAnalysisSummary.jsx";
@@ -70,7 +71,7 @@ describe("File summary", () => {
     const metadata = screen.getByText("Stereo · 48 kHz · 32-bit Float · 00:03:00");
     expect(info.contains(metadata)).toBe(true);
     expect(info.querySelector("svg")).toBeNull();
-    fireEvent.mouseEnter(metadata);
+    hoverForTip(metadata);
     const popover = screen.getByRole("dialog", { name: "file details" });
     expect(Array.from(popover.querySelectorAll("dt"), (row) => row.textContent)).toEqual([
       "Path",
@@ -182,7 +183,7 @@ describe("File summary", () => {
     render(<FileAnalysisSummary {...props} fileSession={session} fileSessions={[session]} />);
     const details = screen.getByRole("button", { name: "file details" });
     expect(details.textContent).toContain(example.compact);
-    fireEvent.mouseEnter(details);
+    hoverForTip(details);
     expect(screen.getByText("Source Layout").nextElementSibling.textContent).toBe(example.source);
     const calculation = screen.getByText("Calculation Layout").nextElementSibling.textContent;
     if (example.calculation instanceof RegExp) expect(calculation).toMatch(example.calculation);
@@ -190,7 +191,7 @@ describe("File summary", () => {
     const icon = screen.queryByRole("button", { name: "file analysis warning" });
     if (example.warning) {
       expect(icon).toBeTruthy();
-      fireEvent.mouseEnter(icon);
+      hoverForTip(icon);
       expect(screen.getByText(example.warning)).toBeTruthy();
     } else expect(icon).toBeNull();
   });
@@ -271,7 +272,7 @@ describe("File summary", () => {
       "-16.2 LUFS"
     );
     expect(screen.queryByText(/changed since this result/)).toBeNull();
-    fireEvent.mouseEnter(screen.getByRole("button", { name: "file analysis warning" }));
+    hoverForTip(screen.getByRole("button", { name: "file analysis warning" }));
     expect(screen.getByText(/Dialogue Detection changed since this result/)).toBeTruthy();
   });
 

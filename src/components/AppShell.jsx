@@ -29,7 +29,8 @@ import {
  *   fileDropProps: Parameters<typeof FileDropOverlay>[0] | null,
  *   focusView: import("../lib/focusView.js").FocusView,
  *   focusControlsVisible: boolean,
- *   shellHandlers: Record<"hideFocusControlsNow" | "hideFocusControlsLater" | "showFocusControls" | "handleWindowDrag" | "releaseFocusControlsHold", (...args: any[]) => any>,
+ *   footerVisible: boolean,
+ *   shellHandlers: Record<"leaveWindow" | "showFooter" | "hideFooterLater" | "hideFocusControlsLater" | "showFocusControls" | "handleWindowDrag" | "releaseFocusControlsHold", (...args: any[]) => any>,
  *   headerProps: Parameters<typeof AppHeader>[0],
  *   showFileAnalysisResult: boolean,
  *   fileHistoryRestore?: { pending: boolean, disabled: boolean, onRestore: () => void } | null,
@@ -48,6 +49,7 @@ export function AppShell({
   fileDropProps,
   focusView,
   focusControlsVisible,
+  footerVisible,
   shellHandlers,
   headerProps,
   showFileAnalysisResult,
@@ -94,12 +96,13 @@ export function AppShell({
             <DragProvider onDrop={onDrop}>
               <div
                 className={autoHideControls ? SHELL_INNER_FOCUS : SHELL_INNER}
-                onPointerLeave={autoHideControls ? shellHandlers.hideFocusControlsNow : undefined}
+                onPointerLeave={autoHideControls ? shellHandlers.leaveWindow : undefined}
               >
                 {autoHideControls ? (
                   <div
                     className={SHELL_TOP_REVEAL_HOT_ZONE}
                     onPointerEnter={shellHandlers.showFocusControls}
+                    onPointerLeave={shellHandlers.hideFocusControlsLater}
                     onPointerDown={shellHandlers.handleWindowDrag}
                     onPointerUp={shellHandlers.releaseFocusControlsHold}
                     onPointerCancel={shellHandlers.releaseFocusControlsHold}
@@ -147,13 +150,11 @@ export function AppShell({
                   <SplitLayout />
                 )}
 
-                {controlsVisible ? (
+                {!autoHideControls || footerVisible ? (
                   <footer
                     className={autoHideControls ? SHELL_FOOTER_OVERLAY : SHELL_FOOTER}
-                    onPointerEnter={autoHideControls ? shellHandlers.showFocusControls : undefined}
-                    onPointerLeave={
-                      autoHideControls ? shellHandlers.hideFocusControlsLater : undefined
-                    }
+                    onPointerEnter={autoHideControls ? shellHandlers.showFooter : undefined}
+                    onPointerLeave={autoHideControls ? shellHandlers.hideFooterLater : undefined}
                   >
                     <span className={FOOTER_LABEL}>Source</span>
                     <span className={FOOTER_VALUE}>{footer.sourceLabel}</span>
@@ -180,7 +181,8 @@ export function AppShell({
                 {autoHideControls ? (
                   <div
                     className={SHELL_BOTTOM_REVEAL_HOT_ZONE}
-                    onPointerEnter={shellHandlers.showFocusControls}
+                    onPointerEnter={shellHandlers.showFooter}
+                    onPointerLeave={shellHandlers.hideFooterLater}
                   />
                 ) : null}
               </div>

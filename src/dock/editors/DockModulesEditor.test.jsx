@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { hoverForTip, tabForTip } from "@/testing/dwell.js";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { DockModulesEditor } from "./DockModulesEditor.jsx";
@@ -77,7 +78,7 @@ describe("DockModulesEditor", () => {
     const onHover = vi.fn();
     render(<DockModulesEditor {...BASE_PROPS} onHover={onHover} />);
     const row = screen.getByTestId("dock-panel-row-spectrum");
-    fireEvent.mouseEnter(row);
+    hoverForTip(row);
     fireEvent.mouseLeave(row);
     expect(onHover).toHaveBeenNthCalledWith(1, "spectrum");
     expect(onHover).toHaveBeenNthCalledWith(2, null);
@@ -103,22 +104,22 @@ describe("DockModulesEditor", () => {
 
     const settings = screen.getByRole("button", { name: "Spectrum settings" });
     expect(settings.title).toBe("");
-    fireEvent.mouseEnter(settings);
+    hoverForTip(settings);
     expect(screen.getByRole("tooltip").textContent).toBe("Settings");
     fireEvent.mouseLeave(settings);
 
     const rename = screen.getByRole("button", { name: "Rename Spectrum" });
-    fireEvent.mouseEnter(rename);
+    hoverForTip(rename);
     expect(screen.getByRole("tooltip").textContent).toBe("Rename");
     fireEvent.click(rename);
 
     const save = screen.getByRole("button", { name: "Save Spectrum name" });
-    fireEvent.focus(save);
+    tabForTip(save);
     expect(screen.getByRole("tooltip").textContent).toBe("Save");
     fireEvent.blur(save);
 
     const cancel = screen.getByRole("button", { name: "Cancel Spectrum rename" });
-    fireEvent.mouseEnter(cancel);
+    hoverForTip(cancel);
     expect(screen.getByRole("tooltip").textContent).toBe("Cancel");
   });
 
@@ -126,13 +127,13 @@ describe("DockModulesEditor", () => {
     render(<DockModulesEditor {...BASE_PROPS} />);
 
     const remove = screen.getByRole("button", { name: "Delete Spectrum" });
-    fireEvent.mouseEnter(remove);
+    hoverForTip(remove);
     expect(screen.getByRole("tooltip").textContent).toBe("Delete");
     fireEvent.mouseLeave(remove);
 
     const reset = screen.getByRole("button", { name: "Reset layout" });
     expect(reset.title).toBe("");
-    fireEvent.mouseEnter(reset);
+    hoverForTip(reset);
     expect(screen.getByRole("tooltip").textContent).toBe("Reset Layout");
   });
 

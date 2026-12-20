@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { hoverForTip, tabForTip } from "@/testing/dwell.js";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { DockHeaderApp } from "./DockHeaderApp.jsx";
 
@@ -16,8 +17,8 @@ describe("DockHeaderApp", () => {
       client.payload = { visible: true, presentationId: 10 };
       const { rerender } = render(<DockHeaderApp />);
       const settings = screen.getByRole("button", { name: "Settings" });
-      if (trigger === "hover") fireEvent.mouseEnter(settings);
-      else act(() => settings.focus());
+      if (trigger === "hover") hoverForTip(settings);
+      else tabForTip(settings);
       expect(screen.getByRole("tooltip").textContent).toBe("Settings");
 
       client.payload = { ...client.payload, visible: false, presentationId: 11 };
@@ -27,7 +28,7 @@ describe("DockHeaderApp", () => {
       client.payload = { ...client.payload, visible: true, presentationId: 12 };
       rerender(<DockHeaderApp />);
       expect(screen.queryByRole("tooltip")).toBeNull();
-      fireEvent.mouseEnter(screen.getByRole("button", { name: "Panels" }));
+      hoverForTip(screen.getByRole("button", { name: "Panels" }));
       expect(screen.getByRole("tooltip").textContent).toBe("Panels");
       client.payload = null;
     }
@@ -127,7 +128,7 @@ describe("DockHeaderApp", () => {
     };
     render(<DockHeaderApp />);
     const modules = screen.getByRole("button", { name: "Panels" });
-    act(() => modules.focus());
+    tabForTip(modules);
     expect(screen.getByRole("tooltip").textContent).toBe("Panels");
 
     fireEvent.blur(window);

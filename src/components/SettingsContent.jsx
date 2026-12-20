@@ -165,30 +165,38 @@ function SettingsRow({ children, label, labelNode, className, uiTarget, ...props
 
 function SettingsUpdateRow({ version, message, alert = false, tip = undefined, children }) {
   return (
-    <SettingsRow
-      className="flex-nowrap"
-      labelNode={
-        <HoverTip
-          tip={tip}
-          side="top"
-          className="min-w-0"
-          tipClassName="max-w-[min(18rem,calc(100vw-1rem))] whitespace-normal"
-        >
-          <div className="flex min-w-0 items-baseline gap-1 text-muted-foreground">
-            <span className="shrink-0">{version}</span>
-            <span aria-hidden="true">·</span>
-            <span
-              role={alert ? "alert" : "status"}
-              className={cn("min-w-0 break-words", alert && "text-destructive")}
-            >
-              {message}
-            </span>
-          </div>
-        </HoverTip>
-      }
-    >
-      {children}
-    </SettingsRow>
+    <>
+      <SettingsRow
+        className="flex-nowrap"
+        labelNode={
+          <HoverTip
+            tip={tip}
+            side="top"
+            className="min-w-0"
+            tipClassName="max-w-[min(18rem,calc(100vw-1rem))] whitespace-normal"
+          >
+            <div className="flex min-w-0 items-baseline gap-1 text-muted-foreground">
+              <span className="shrink-0">{version}</span>
+              <span aria-hidden="true">·</span>
+              <span
+                role={alert ? "alert" : "status"}
+                className={cn("min-w-0 break-words", alert && "text-destructive")}
+              >
+                {message}
+              </span>
+            </div>
+          </HoverTip>
+        }
+      >
+        {children}
+      </SettingsRow>
+      {tip && (
+        <details className="min-w-0 px-2 text-[length:var(--ui-font-m)]">
+          <summary className="cursor-pointer">Download Error Details</summary>
+          <p className="select-text whitespace-pre-wrap [overflow-wrap:anywhere]">{tip}</p>
+        </details>
+      )}
+    </>
   );
 }
 

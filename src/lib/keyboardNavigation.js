@@ -10,16 +10,39 @@
 
 const ATTRIBUTE = "data-keyboard-nav";
 
+// A focus ring can persist across a dialog round trip. A hint requires a
+// navigation keystroke in this turn, not just the persistent ring attribute.
+const navigating = new WeakSet();
+export function isNavigating(target = document) {
+  return navigating.has(target);
+}
+
 export function installKeyboardNavigationTracking(target = document) {
   const root = target.documentElement;
+  let expiry;
+  const clear = () => {
+    clearTimeout(expiry);
+    navigating.delete(target);
+  };
   const onKeyDown = (event) => {
+    clear();
+    if (
+      ["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)
+    ) {
+      navigating.add(target);
+      expiry = setTimeout(clear, 0);
+    }
     if (event.key === "Tab") root.setAttribute(ATTRIBUTE, "true");
   };
-  const onPointerDown = () => root.removeAttribute(ATTRIBUTE);
+  const onPointerDown = () => {
+    clear();
+    root.removeAttribute(ATTRIBUTE);
+  };
 
   target.addEventListener("keydown", onKeyDown, true);
   target.addEventListener("pointerdown", onPointerDown, true);
   return () => {
+    clear();
     target.removeEventListener("keydown", onKeyDown, true);
     target.removeEventListener("pointerdown", onPointerDown, true);
     root.removeAttribute(ATTRIBUTE);

@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { hoverForTip } from "@/testing/dwell.js";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { ResetAction } from "./ResetAction.jsx";
@@ -8,7 +9,7 @@ it("stays visible but disabled while the controlled values use defaults", () => 
 
   const reset = screen.getByRole("button", { name: "Reset layout" });
   expect(/** @type {HTMLButtonElement} */ (reset).disabled).toBe(true);
-  fireEvent.mouseEnter(reset.parentElement);
+  hoverForTip(reset.parentElement);
   expect(screen.getByRole("tooltip").textContent).toBe("Using Defaults");
 });
 

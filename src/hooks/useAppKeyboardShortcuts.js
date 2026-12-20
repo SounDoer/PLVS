@@ -66,7 +66,7 @@ export function useAppKeyboardShortcuts({
         if (configuredAction !== "clear" || clearAvailable) dispatch(configuredAction);
         return;
       }
-      if (e.key === "Escape" && autoHide && !editable) {
+      if (e.key === "Escape" && autoHide && !editable && !e.repeat) {
         e.preventDefault();
         toggleFocus();
         return;

@@ -197,8 +197,8 @@ preferences. **Quick Tour** and **Feedback** share the first footer row. **Docs*
 and **Releases** are on the second row and open in your browser.
 The question-mark icon beside **Auto Download Updates** explains download availability, the **Auto Check for Updates**
 dependency, and installation confirmation on hover or keyboard focus. The version status row shows
-background download progress, a ready package, or a failed download. A failed replacement download
-does not erase an older verified ready package. Update details use **What’s New in vX.Y.Z** for a
+background download progress, a ready package, or a failed download. Expand **Download Error Details** to read or copy the entire error, including long paths.
+A failed replacement download does not erase an older verified ready package. Update details use **What’s New in vX.Y.Z** for a
 single release and **What’s New Since vX.Y.Z** for notes covering multiple releases since the
 installed version. The title and actions appear while the release notes load. If formatting is
 unavailable, the notes are shown as plain text.

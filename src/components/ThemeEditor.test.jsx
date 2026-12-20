@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { hoverForTip } from "@/testing/dwell.js";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { ThemeEditor } from "./ThemeEditor.jsx";
@@ -303,7 +304,7 @@ describe("ThemeEditor", () => {
     render(<ThemeEditor {...BASE_PROPS} />);
     const workspace = screen.getByRole("button", { name: "Workspace" });
     expect(workspace.getAttribute("aria-describedby")).toBeTruthy();
-    fireEvent.mouseEnter(workspace);
+    hoverForTip(workspace);
     const tooltip = screen.getByRole("tooltip");
     expect(tooltip.textContent).toContain("app canvas behind panels");
   });
@@ -491,7 +492,7 @@ describe("ThemeEditor", () => {
 
     const rename = screen.getByRole("button", { name: "Rename theme" });
     expect(rename.title).toBe("");
-    fireEvent.mouseEnter(rename);
+    hoverForTip(rename);
     expect(screen.getByRole("tooltip").textContent).toBe("Rename");
   });
 

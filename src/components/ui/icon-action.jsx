@@ -32,7 +32,7 @@ const IconAction = React.forwardRef(function IconAction(
     if (!tip) return handler;
     return (event) => {
       handler?.(event);
-      updateTip();
+      updateTip(event);
     };
   }
 

@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { hoverForTip } from "@/testing/dwell.js";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { ChannelLabel, ChannelLabelProbes } from "./ChannelLabel.jsx";
@@ -7,7 +8,7 @@ describe("ChannelLabel", () => {
   it("renders the chart name", () => {
     const { container } = render(<ChannelLabel text="Ch 64" rail />);
     expect(container.firstElementChild.textContent).toBe("64");
-    fireEvent.mouseEnter(container.firstElementChild);
+    hoverForTip(container.firstElementChild);
     expect(screen.getByRole("tooltip").textContent).toBe("Ch 64");
   });
 
@@ -19,12 +20,12 @@ describe("ChannelLabel", () => {
     vi.spyOn(clip, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 26, 12));
     const textRect = vi.spyOn(text, "getBoundingClientRect");
     textRect.mockReturnValue(new DOMRect(0, 0, 22, 12));
-    fireEvent.mouseEnter(label);
+    hoverForTip(label);
     expect(screen.queryByRole("tooltip")).toBeNull();
 
     fireEvent.mouseLeave(label);
     textRect.mockReturnValue(new DOMRect(0, 0, 26.25, 12));
-    fireEvent.mouseEnter(label);
+    hoverForTip(label);
     expect(screen.getByRole("tooltip").textContent).toBe("LFE");
   });
 

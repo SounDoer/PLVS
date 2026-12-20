@@ -1,6 +1,5 @@
-import { useState } from "react";
 import { cn } from "../lib/utils.js";
-import { useHoverTip } from "./HoverTip.jsx";
+import { useHoverTip, useIdentifierFocus } from "./HoverTip.jsx";
 
 // File names usually differ at the end (cue numbers, versions, extension), so the
 // ellipsis goes in the middle and this many stem characters stay visible with the extension.
@@ -25,20 +24,19 @@ function splitTail(text) {
  * @param {{ text: string, className?: string }} props
  */
 export function MiddleTruncatedText({ text, className }) {
-  const [hoveredText, setHoveredText] = useState(undefined);
   const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
-    tip: hoveredText === text ? text : undefined,
+    tip: text,
     align: "start",
     tipClassName: "max-w-[calc(100vw_-_16px)] whitespace-pre-wrap [overflow-wrap:anywhere]",
   });
   const parts = splitTail(text);
-  const checkTruncation = (event) => {
-    const target = event.currentTarget;
+  const clipped = (target) => {
     const segments = parts ? Array.from(target.children) : [target];
-    if (segments.some((segment) => segment.scrollWidth > segment.clientWidth)) {
-      setHoveredText(text);
-      showTip();
-    }
+    return segments.some((segment) => segment.scrollWidth > segment.clientWidth);
+  };
+  useIdentifierFocus(anchorRef, clipped, showTip, hideTip, text);
+  const checkTruncation = (event) => {
+    if (clipped(event.currentTarget)) showTip();
   };
   return (
     <span

@@ -2,6 +2,7 @@
 import { applyLayoutToDocument } from "./applyDocumentTheme.js";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 
+import { cwd } from "node:process";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -15,7 +16,7 @@ import { describe, expect, it } from "vitest";
  * Walks the tree rather than using `import.meta.glob`, which does not pick up the
  * `.css` files that define most of these tokens.
  */
-const SRC = join(process.cwd(), "src");
+const SRC = join(cwd(), "src");
 
 function sources(dir = SRC, out = []) {
   for (const entry of readdirSync(dir)) {

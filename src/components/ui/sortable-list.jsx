@@ -1,3 +1,4 @@
+import { SHORT_MS, INSTANT_MS } from "../../lib/motion.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Reorder, useDragControls, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
@@ -16,7 +17,7 @@ function SortableRow({ id, pressed, positionalIds, startDrag, children }) {
       dragListener={false}
       dragControls={controls}
       layout="position"
-      transition={reduceMotion ? { duration: 0 } : undefined}
+      transition={{ duration: (reduceMotion ? INSTANT_MS : SHORT_MS) / 1000 }}
       {...(positionalIds ? { tabIndex: -1 } : {})}
       data-reorder-pressed={pressed || undefined}
       className={cn("relative min-w-0 rounded-xs", pressed && "ring-1 ring-primary")}

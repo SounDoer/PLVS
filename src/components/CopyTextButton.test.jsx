@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { hoverForTip } from "@/testing/dwell.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { CopyTextButton } from "./CopyTextButton.jsx";
@@ -21,7 +22,7 @@ describe("CopyTextButton", () => {
 
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith(VALUE));
     expect(copy.getAttribute("data-copy-state")).toBe("copied");
-    fireEvent.mouseEnter(copy.parentElement);
+    hoverForTip(copy.parentElement);
     expect(screen.getByRole("tooltip").textContent).toBe("Copied");
   });
 
@@ -35,7 +36,7 @@ describe("CopyTextButton", () => {
     fireEvent.click(copy);
 
     await waitFor(() => expect(copy.getAttribute("data-copy-state")).toBe("failed"));
-    fireEvent.mouseEnter(copy.parentElement);
+    hoverForTip(copy.parentElement);
     expect(screen.getByRole("tooltip").textContent).toBe("Copy Failed");
   });
 });

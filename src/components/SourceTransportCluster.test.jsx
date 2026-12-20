@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { hoverForTip } from "@/testing/dwell.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -137,11 +138,11 @@ describe("SourceTransportCluster", () => {
     expect(label.hasAttribute("title")).toBe(false);
     Object.defineProperty(label, "clientWidth", { value: 80 });
     Object.defineProperty(label, "scrollWidth", { configurable: true, value: 80 });
-    fireEvent.mouseEnter(label);
+    hoverForTip(label);
     expect(screen.queryByRole("tooltip")).toBeNull();
     fireEvent.mouseLeave(label);
     Object.defineProperty(label, "scrollWidth", { value: 100 });
-    fireEvent.mouseEnter(label);
+    hoverForTip(label);
     expect(screen.getByRole("tooltip").textContent).toBe("Ready");
     fireEvent.mouseLeave(label);
     expect(screen.queryByRole("tooltip")).toBeNull();

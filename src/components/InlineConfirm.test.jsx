@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { hoverForTip, tabForTip } from "@/testing/dwell.js";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { InlineConfirm } from "./InlineConfirm.jsx";
@@ -78,10 +79,10 @@ describe("InlineConfirm", () => {
     const cancel = screen.getByRole("button", { name: "Cancel action" });
     const confirm = screen.getByRole("button", { name: "Confirm action" });
     expect(screen.queryByRole("tooltip")).toBeNull();
-    fireEvent.mouseEnter(cancel);
+    hoverForTip(cancel);
     expect(screen.getByRole("tooltip").textContent).toBe("Cancel");
     fireEvent.mouseLeave(cancel);
-    fireEvent.focus(confirm);
+    tabForTip(confirm);
     expect(screen.getByRole("tooltip").textContent).toBe("Confirm");
     fireEvent.blur(confirm);
     expect(screen.queryByRole("tooltip")).toBeNull();

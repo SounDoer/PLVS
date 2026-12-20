@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { hoverForTip } from "@/testing/dwell.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
@@ -153,7 +154,7 @@ describe("AppHeader", () => {
     const notice = screen.getByText("Error: Audio unavailable");
 
     expect(notice.title).toBe("");
-    fireEvent.mouseEnter(notice);
+    hoverForTip(notice);
     expect(screen.getByRole("tooltip").textContent).toBe("audio_start: device unavailable");
   });
 

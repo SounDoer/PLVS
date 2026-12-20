@@ -1,3 +1,5 @@
+import { DELAY_MS } from "../lib/motion.js";
+import { isNavigating } from "../lib/keyboardNavigation.js";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
@@ -86,9 +88,15 @@ function getTipPosition(anchor, tip, side, align) {
  * anchor must be an existing element with its own positioning/layout (e.g. an
  * absolutely-positioned marker); otherwise prefer the `HoverTip` wrapper component below.
  *
- * @param {{ tip?: string, side?: "bottom" | "top" | "left" | "right", align?: "start" | "center" | "end", tipClassName?: string }} [opts]
+ * @param {{ tip?: string, side?: "bottom" | "top" | "left" | "right", align?: "start" | "center" | "end", tipClassName?: string, immediate?: boolean }} [opts]
  */
-export function useHoverTip({ tip, side = "bottom", align = "center", tipClassName } = {}) {
+export function useHoverTip({
+  tip,
+  side = "bottom",
+  align = "center",
+  tipClassName,
+  immediate = false,
+} = {}) {
   const anchorRef = useRef(null);
   const tipRef = useRef(null);
   const [open, setOpen] = useState(false);
@@ -99,30 +107,49 @@ export function useHoverTip({ tip, side = "bottom", align = "center", tipClassNa
     setPosition(getTipPosition(anchorRef.current, tipRef.current, side, align));
   }, [align, side]);
 
-  const showTip = useCallback(() => {
-    updatePosition();
-    setOpen(true);
-  }, [updatePosition]);
-
-  const hideTip = useCallback(() => {
-    setOpen(false);
+  const timer = useRef(null);
+  const blur = useRef(null);
+  const cancel = useCallback(() => {
+    if (blur.current) window.removeEventListener("blur", blur.current);
+    blur.current = null;
+    window.clearTimeout(timer.current);
+    timer.current = null;
   }, []);
+  const hideTip = useCallback(() => {
+    cancel();
+    setOpen(false);
+  }, [cancel]);
+  const showTip = useCallback(
+    (event = undefined) => {
+      if (event?.type === "focus" && !isNavigating()) return;
+      const anchor = anchorRef.current;
+      if (!anchor || timer.current !== null || open) return;
+      blur.current = hideTip;
+      window.addEventListener("blur", hideTip);
+      const reveal = () => {
+        timer.current = null;
+        if (anchorRef.current !== anchor || !anchor.isConnected) return cancel();
+        updatePosition();
+        setOpen(true);
+      };
+      if (immediate) reveal();
+      else timer.current = window.setTimeout(reveal, DELAY_MS);
+    },
+    [updatePosition, immediate, open, hideTip, cancel]
+  );
 
   useEffect(() => {
     if (!tip) hideTip();
   }, [tip, hideTip]);
 
+  useEffect(() => cancel, [cancel]);
+
   useEffect(() => {
     if (!open) return undefined;
-
-    updatePosition();
-    // Native accessory windows can lose focus without sending the anchor a mouseleave.
-    window.addEventListener("blur", hideTip);
     window.addEventListener("resize", updatePosition);
     window.addEventListener("scroll", updatePosition, true);
 
     return () => {
-      window.removeEventListener("blur", hideTip);
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };
@@ -142,12 +169,12 @@ export function useHoverTip({ tip, side = "bottom", align = "center", tipClassNa
             className={cn(
               LAYER_FLOATING,
               "fixed opacity-100 pointer-events-none",
-              "transition-opacity delay-100",
-              "text-[length:var(--ui-fs-axis)] text-foreground bg-popover",
+              "text-[length:var(--ui-font-m)] text-foreground bg-popover",
               "border border-border rounded-xs",
               COMPACT_HOVER_PADDING_CLASS,
-              "whitespace-nowrap shadow-raised",
-              tipClassName
+              "shadow-raised",
+              tipClassName,
+              "max-h-[calc(100vh-16px)] overflow-hidden w-max max-w-[min(var(--ui-width-s),calc(100vw-16px))] whitespace-pre-wrap [overflow-wrap:anywhere]"
             )}
             style={{ left: position.left, top: position.top }}
           >
@@ -160,21 +187,51 @@ export function useHoverTip({ tip, side = "bottom", align = "center", tipClassNa
   return { anchorRef, showTip, hideTip, tipNode };
 }
 
-/**
- * `useHoverTip` that reveals only when text is actually clipped -- the tip is the escape hatch for a
- * name too long for its column, so a name that fits needs none. Mouse-only, never focus: a focus tip
- * would latch open when focus returns to the anchor (e.g. a Radix trigger after a pick).
- *
- * `showIfClipped(el)` measures `el` (default: the anchor) and shows the tip when its content
- * overflows its box. Callers whose clipped text is a descendant (a Select's value span) pass that
- * element instead of the anchor.
- *
- * @param {{ tip: string, side?: "bottom" | "top" | "left" | "right", align?: "start" | "center" | "end" }} opts
- */
+const isClipped = (el) => el.scrollWidth > el.clientWidth + 1;
+
+// Reuse an interactive row's tab stop. Give a standalone clipped label
+// its own stop only while it needs a disclosure.
+export function useIdentifierFocus(anchorRef, clipped, show, hide, identifier) {
+  useLayoutEffect(() => hide, [identifier, hide]);
+  useLayoutEffect(() => {
+    const anchor = anchorRef.current;
+    if (!anchor) return;
+    const owner =
+      anchor.closest("button, a[href], input, [tabindex], [role=option], [role=menuitem]") ??
+      anchor;
+    const standalone =
+      owner === anchor &&
+      !anchor.hasAttribute("tabindex") &&
+      !anchor.matches("button, a[href], input");
+    const update = () => {
+      if (!standalone) return;
+      if (clipped(anchor)) anchor.tabIndex = 0;
+      else anchor.removeAttribute("tabindex");
+    };
+    update();
+    const observer =
+      standalone && typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+    observer?.observe(anchor);
+    const focus = () => {
+      if (isNavigating() && clipped(anchor)) show();
+    };
+    owner.addEventListener("focus", focus);
+    owner.addEventListener("blur", hide);
+    return () => {
+      observer?.disconnect();
+      if (standalone) anchor.removeAttribute("tabindex");
+      owner.removeEventListener("focus", focus);
+      owner.removeEventListener("blur", hide);
+    };
+  }, [anchorRef, clipped, show, hide]);
+}
+
+/** @param {{tip?: string, side?: "bottom" | "top" | "left" | "right", align?: "start" | "center" | "end"}} opts */
 export function useTruncationTip({ tip, side = "top", align = "start" }) {
   const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({ tip, side, align });
+  useIdentifierFocus(anchorRef, isClipped, showTip, hideTip, tip);
   const showIfClipped = (el = anchorRef.current) => {
-    if (el && el.scrollWidth > el.clientWidth + 1) showTip();
+    if (el && isClipped(el)) showTip();
   };
   return { anchorRef, showIfClipped, hideTip, tipNode };
 }

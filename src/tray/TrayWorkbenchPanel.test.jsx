@@ -371,7 +371,7 @@ it("opens only pickers on mouse dwell and keeps the current picker open during d
   await advance(400);
   expect(source.getAttribute("aria-expanded")).toBe("false");
   fireEvent.pointerOver(source, mouse);
-  await advance(220);
+  await advance(300);
   const side = screen.getByRole("region", { name: "Source" });
   expect(side.contains(document.activeElement)).toBe(false);
   fireEvent.click(source, { detail: 1 });
@@ -393,7 +393,7 @@ it("opens only pickers on mouse dwell and keeps the current picker open during d
   expect(source.getAttribute("aria-expanded")).toBe("false");
   expect(workbench.getAttribute("aria-expanded")).toBe("true");
   fireEvent.pointerOver(preset, mouse);
-  await advance(220);
+  await advance(300);
   expect(screen.getByRole("region", { name: "Preset" })).toBeTruthy();
 });
 

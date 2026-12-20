@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { hoverForTip } from "@/testing/dwell.js";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { PresetsPopoverContent } from "./PresetsPopover.jsx";
@@ -382,7 +383,7 @@ describe("PresetsPopoverContent", () => {
       ["Reorder Focus", "Drag to Reorder"],
     ]) {
       const button = screen.getByRole("button", { name });
-      fireEvent.mouseEnter(button);
+      hoverForTip(button);
       expect(screen.getByRole("tooltip").textContent).toBe(tip);
       fireEvent.mouseLeave(button);
       expect(screen.queryByRole("tooltip")).toBeNull();

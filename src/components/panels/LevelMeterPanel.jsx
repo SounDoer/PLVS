@@ -276,6 +276,7 @@ function ChannelBar({
     : undefined;
   const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
     tip,
+    immediate: true,
     tipClassName: "whitespace-pre tabular-nums",
   });
   const preview = lineFaded && Boolean(tipNode);

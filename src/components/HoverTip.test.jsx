@@ -1,9 +1,63 @@
 /** @vitest-environment jsdom */
-import { describe, expect, it } from "vitest";
+import { hoverForTip } from "@/testing/dwell.js";
+import { installKeyboardNavigationTracking } from "../lib/keyboardNavigation.js";
+import { act } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { HoverTip } from "./HoverTip.jsx";
 
 describe("HoverTip", () => {
+  it.each(["hover", "Tab"])(
+    "waits for uninterrupted %s and clears pending or visible tips",
+    (method) => {
+      vi.useFakeTimers();
+      const dispose = installKeyboardNavigationTracking();
+      try {
+        const { unmount } = render(
+          <HoverTip tip="History Length">
+            <button>Info</button>
+          </HoverTip>
+        );
+        const anchor = screen.getByRole("button");
+        const advance = (ms) => act(() => vi.advanceTimersByTime(ms));
+        const enter = () => {
+          if (method === "hover") fireEvent.mouseEnter(anchor);
+          else {
+            fireEvent.keyDown(document, { key: "Tab" });
+            fireEvent.focus(anchor);
+          }
+        };
+        const leave = () =>
+          method === "hover" ? fireEvent.mouseLeave(anchor) : fireEvent.blur(anchor);
+        enter();
+        advance(299);
+        expect(screen.queryByRole("tooltip")).toBeNull();
+        leave();
+        advance(1);
+        expect(screen.queryByRole("tooltip")).toBeNull();
+        enter();
+        advance(299);
+        expect(screen.queryByRole("tooltip")).toBeNull();
+        advance(1);
+        expect(screen.getByRole("tooltip").textContent).toBe("History Length");
+        leave();
+        fireEvent.focus(anchor);
+        advance(300);
+        expect(screen.queryByRole("tooltip")).toBeNull();
+        enter();
+        fireEvent.blur(window);
+        advance(300);
+        expect(screen.queryByRole("tooltip")).toBeNull();
+        enter();
+        unmount();
+        advance(300);
+        expect(screen.queryByRole("tooltip")).toBeNull();
+      } finally {
+        dispose();
+        vi.useRealTimers();
+      }
+    }
+  );
   it("waits for a new hover after a menu suppresses its tip and restores trigger focus", () => {
     const tip = (text) => (
       <HoverTip tip={text} showOnFocus={false}>
@@ -12,7 +66,7 @@ describe("HoverTip", () => {
     );
     const { rerender } = render(tip("Open files"));
     const trigger = screen.getByRole("button", { name: "Files" });
-    fireEvent.mouseEnter(trigger);
+    hoverForTip(trigger);
     expect(screen.getByRole("tooltip")).toBeTruthy();
 
     rerender(tip(""));
@@ -21,7 +75,7 @@ describe("HoverTip", () => {
     fireEvent.focus(trigger);
     expect(screen.queryByRole("tooltip")).toBeNull();
     fireEvent.mouseLeave(trigger);
-    fireEvent.mouseEnter(trigger);
+    hoverForTip(trigger);
     expect(screen.getByRole("tooltip")).toBeTruthy();
   });
 
@@ -32,14 +86,14 @@ describe("HoverTip", () => {
       </HoverTip>
     );
     const child = screen.getByRole("button", { name: "Child" });
-    fireEvent.mouseEnter(child);
+    hoverForTip(child);
     expect(document.activeElement).toBe(document.body);
     expect(screen.getByRole("tooltip")).toBeTruthy();
     fireEvent.blur(window);
     expect(screen.queryByRole("tooltip")).toBeNull();
     fireEvent.focus(window);
     expect(screen.queryByRole("tooltip")).toBeNull();
-    fireEvent.mouseEnter(child);
+    hoverForTip(child);
     expect(screen.getByRole("tooltip")).toBeTruthy();
   });
 
@@ -54,7 +108,7 @@ describe("HoverTip", () => {
     expect(child).toBeTruthy();
     expect(screen.queryByText("Explain me")).toBeNull();
 
-    fireEvent.mouseEnter(child);
+    hoverForTip(child);
     expect(screen.getByText("Explain me")).toBeTruthy();
   });
 
@@ -65,7 +119,7 @@ describe("HoverTip", () => {
       </HoverTip>
     );
 
-    fireEvent.mouseEnter(screen.getByRole("button", { name: "Child" }));
+    hoverForTip(screen.getByRole("button", { name: "Child" }));
 
     const tip = screen.getByRole("tooltip");
     expect(tip.parentElement).toBe(document.body);
@@ -94,7 +148,7 @@ describe("HoverTip", () => {
       toJSON: () => {},
     });
 
-    fireEvent.mouseEnter(child);
+    hoverForTip(child);
 
     expect(screen.getByRole("tooltip").style.left).toBe("8px");
   });

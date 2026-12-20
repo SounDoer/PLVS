@@ -18,8 +18,16 @@ import { cn } from "../lib/utils.js";
  */
 export function FileDetailPopover({ label, target, trigger, children, className, align = "end" }) {
   const content = useRef(null);
-  const { mode, modeRef, returnFocusRef, cancelClose, changeMode, scheduleClose, onEscape } =
-    usePreviewPin();
+  const {
+    mode,
+    modeRef,
+    returnFocusRef,
+    schedulePreview,
+    cancelClose,
+    changeMode,
+    scheduleClose,
+    onEscape,
+  } = usePreviewPin();
   const navigation = useDropdownNavigation(target, {
     open: mode !== "closed",
     onOpenChange: (open) => changeMode(open ? "pinned" : "closed"),
@@ -40,10 +48,7 @@ export function FileDetailPopover({ label, target, trigger, children, className,
             mode === "pinned" && "bg-ui-hover",
             className
           )}
-          onMouseEnter={() => {
-            cancelClose();
-            if (modeRef.current === "closed") changeMode("preview");
-          }}
+          onMouseEnter={schedulePreview}
           onMouseLeave={scheduleClose}
           onKeyDown={onEscape}
           onClick={(event) => {

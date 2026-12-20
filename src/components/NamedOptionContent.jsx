@@ -1,4 +1,4 @@
-import { TruncatingLabel } from "./TruncatingLabel.jsx";
+import { MiddleTruncatedText } from "./MiddleTruncatedText.jsx";
 import { SelectionDot } from "./ui/row.jsx";
 import { cn } from "../lib/utils.js";
 
@@ -15,7 +15,7 @@ export function NamedOptionContent({
     <>
       <SelectionDot selected={selected} label={selectionLabel} />
       {showTruncationTip ? (
-        <TruncatingLabel text={text} className={labelClass} />
+        <MiddleTruncatedText text={text} className={labelClass} />
       ) : (
         <span className={cn("truncate", labelClass)}>{text}</span>
       )}

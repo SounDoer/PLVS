@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
+import { hoverForTip } from "@/testing/dwell.js";
 import { describe, expect, it } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { LoudnessLayoutMarker, UNKNOWN_LAYOUT_TIP } from "./LoudnessLayoutMarker.jsx";
 
 describe("LoudnessLayoutMarker", () => {
@@ -15,7 +16,7 @@ describe("LoudnessLayoutMarker", () => {
     render(<LoudnessLayoutMarker known={false} />);
     const marker = screen.getByTestId("loudness-layout-marker");
     expect(marker.textContent).toBe("Ch 1–2");
-    fireEvent.mouseEnter(marker);
+    hoverForTip(marker);
     expect(screen.getByText(UNKNOWN_LAYOUT_TIP)).toBeTruthy();
   });
 });

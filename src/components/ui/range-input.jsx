@@ -35,6 +35,7 @@ export const RangeInput = forwardRef(function RangeInput(
   const hovering = useRef(false);
   const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
     tip: valueLabel,
+    immediate: true,
     side: "top",
     align: "end",
   });

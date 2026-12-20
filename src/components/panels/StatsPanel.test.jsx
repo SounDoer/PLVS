@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { hoverForTip } from "@/testing/dwell.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import {
@@ -197,7 +198,7 @@ describe("StatsPanel", () => {
   it("exposes the hover hint for a visible metric", () => {
     renderPanel(["integrated"]);
 
-    fireEvent.mouseEnter(screen.getByText("Integrated"));
+    hoverForTip(screen.getByText("Integrated"));
 
     expect(screen.getByText("Loudness over the whole program, gated below −70 LUFS")).toBeTruthy();
   });

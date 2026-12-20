@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { hoverForTip } from "@/testing/dwell.js";
+import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STATS_CANONICAL_ORDER, STATS_META } from "../../lib/statsCatalog.js";
 import {
@@ -163,7 +164,7 @@ describe("DockStats", () => {
 
     const stat = screen.getByTestId("dock-stat");
     expect(stat.title).toBe("");
-    fireEvent.mouseEnter(stat);
+    hoverForTip(stat);
 
     const tooltip = screen.getByRole("tooltip");
     expect(tooltip.textContent).toBe(STATS_META.momentary.hint);

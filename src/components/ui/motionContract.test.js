@@ -19,9 +19,6 @@ const STATE_FEEDBACK_TRANSITION =
 const DURATION = /(?<![\w-])duration-(?:\[[^\]]+\]|\d+)(?![\w-])/g;
 const OPACITY_TRANSITION = /(?<![\w-])transition-opacity(?![\w-])/g;
 
-/** The tooltip's delayed fade is an enter animation. */
-const OPACITY_TRANSITION_FILES = new Set(["components/HoverTip.jsx"]);
-
 function offenders(dir = SRC, out = []) {
   for (const entry of readdirSync(dir)) {
     const path = join(dir, entry);
@@ -35,7 +32,7 @@ function offenders(dir = SRC, out = []) {
     const found = [
       ...(source.match(STATE_FEEDBACK_TRANSITION) ?? []),
       ...(source.match(DURATION) ?? []),
-      ...(OPACITY_TRANSITION_FILES.has(relative) ? [] : (source.match(OPACITY_TRANSITION) ?? [])),
+      ...(source.match(OPACITY_TRANSITION) ?? []),
     ];
     for (const token of found) out.push(`${relative}: ${token}`);
   }

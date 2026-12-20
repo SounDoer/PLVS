@@ -104,8 +104,16 @@ function Operation({ item }) {
 }
 
 function PanelHelp({ items, panelId }) {
-  const { mode, modeRef, returnFocusRef, cancelClose, changeMode, scheduleClose, onEscape } =
-    usePreviewPin();
+  const {
+    mode,
+    modeRef,
+    returnFocusRef,
+    schedulePreview,
+    cancelClose,
+    changeMode,
+    scheduleClose,
+    onEscape,
+  } = usePreviewPin();
   const [trigger, setTrigger] = useState(null);
   const contentRef = useRef(null);
   // Floating UI observes the real trigger and content. The virtual anchor can move a long
@@ -183,10 +191,7 @@ function PanelHelp({ items, panelId }) {
           aria-label="Shortcuts and gestures"
           data-ui-part="help"
           aria-pressed={mode === "pinned"}
-          onMouseEnter={() => {
-            cancelClose();
-            if (modeRef.current !== "pinned") changeMode("preview");
-          }}
+          onMouseEnter={schedulePreview}
           onMouseLeave={scheduleClose}
           onKeyDown={onEscape}
           onClick={(event) => {

@@ -32,6 +32,47 @@ describe("useViewsChromeReveal", () => {
     vi.useRealTimers();
   });
 
+  const renderBars = () =>
+    renderHook(() => useViewsChromeReveal({ autoHideControls: true, frameless: true }));
+  it("reveals either edge independently, cancels leave on return and delays window exit", () => {
+    const { result } = renderBars();
+    const advance = (ms) => act(() => vi.advanceTimersByTime(ms));
+    act(() => result.current.showFooter());
+    expect(result.current.footerVisible).toBe(true);
+    expect(result.current.controlsVisible).toBe(false);
+    act(() => result.current.hideFooterLater());
+    advance(299);
+    expect(result.current.footerVisible).toBe(true);
+    act(() => result.current.showFooter());
+    advance(1);
+    expect(result.current.footerVisible).toBe(true);
+    act(() => result.current.leaveWindow());
+    advance(300);
+    expect(result.current.footerVisible).toBe(false);
+    act(() => result.current.showControls());
+    expect(result.current.footerVisible).toBe(false);
+    act(() => result.current.leaveWindow());
+    advance(299);
+    expect(result.current.controlsVisible).toBe(true);
+    advance(1);
+    expect(result.current.controlsVisible).toBe(false);
+  });
+  it("uses Esc for both bars and lets a menu outlive the preview", () => {
+    const { result } = renderBars();
+    act(() => result.current.toggleControls());
+    expect(result.current.footerVisible).toBe(true);
+    act(() => result.current.toggleControls());
+    expect(result.current.footerVisible).toBe(false);
+    expect(result.current.controlsVisible).toBe(false);
+    act(() => result.current.toggleControls());
+    act(() => result.current.holdControls(true));
+    act(() => vi.advanceTimersByTime(3000));
+    expect(result.current.footerVisible).toBe(false);
+    expect(result.current.controlsVisible).toBe(true);
+    act(() => result.current.holdControls(false));
+    act(() => vi.advanceTimersByTime(300));
+    expect(result.current.controlsVisible).toBe(false);
+  });
   it("reveals controls and auto-hides them after Escape-style toggle", () => {
     const { result } = renderHook(() =>
       useViewsChromeReveal({ autoHideControls: true, frameless: false })
@@ -70,7 +111,7 @@ describe("useViewsChromeReveal", () => {
 
     act(() => {
       result.current.hideControlsLater();
-      vi.advanceTimersByTime(900);
+      vi.advanceTimersByTime(300);
     });
 
     expect(result.current.controlsVisible).toBe(false);
@@ -90,7 +131,7 @@ describe("useViewsChromeReveal", () => {
     act(() => {
       result.current.hideControlsNow();
       result.current.hideControlsLater();
-      vi.advanceTimersByTime(900);
+      vi.advanceTimersByTime(300);
     });
 
     expect(result.current.controlsVisible).toBe(true);
@@ -98,7 +139,7 @@ describe("useViewsChromeReveal", () => {
     act(() => {
       result.current.holdControls(false);
       result.current.hideControlsLater();
-      vi.advanceTimersByTime(900);
+      vi.advanceTimersByTime(300);
     });
 
     expect(result.current.controlsVisible).toBe(false);

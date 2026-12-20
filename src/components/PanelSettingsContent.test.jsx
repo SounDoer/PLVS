@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { hoverForTip, tabForTip } from "@/testing/dwell.js";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { fireEvent, render as renderInDom, screen } from "@testing-library/react";
 
@@ -173,7 +174,7 @@ describe("PanelSettingsContent frequency link toggle", () => {
 
     const toggle = screen.getByLabelText("link frequency range");
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
-    fireEvent.mouseEnter(toggle);
+    hoverForTip(toggle);
     expect(screen.getByText("Unlink Frequency Range").getAttribute("role")).toBe("tooltip");
   });
 
@@ -208,7 +209,7 @@ describe("PanelSettingsContent frequency link toggle", () => {
     const toggle = screen.getByLabelText("link frequency range");
 
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
-    fireEvent.mouseEnter(toggle);
+    hoverForTip(toggle);
     expect(screen.getByText("Link Frequency Range").getAttribute("role")).toBe("tooltip");
     fireEvent.click(toggle);
 
@@ -249,7 +250,7 @@ describe("PanelSettingsContent time link toggle", () => {
 
       const toggle = screen.getByRole("button", { name: "link time range" });
       expect(toggle.getAttribute("aria-pressed")).toBe("true");
-      fireEvent.mouseEnter(toggle);
+      hoverForTip(toggle);
       expect(screen.getByText("Unlink Time Range").getAttribute("role")).toBe("tooltip");
       fireEvent.click(toggle);
       expect(setAxisViewportLinked).toHaveBeenCalledWith("time", false);
@@ -1854,14 +1855,14 @@ describe("PanelSettingsContent", () => {
     );
 
     const speed = screen.getByLabelText("spectrum speed");
-    fireEvent.mouseEnter(speed);
+    hoverForTip(speed);
     expect(screen.getByText("25%")).toBeTruthy();
     expect(screen.queryByText("Speed: 25%")).toBeNull();
     fireEvent.mouseLeave(speed);
     expect(screen.queryByText("25%")).toBeNull();
 
     const tilt = screen.getByLabelText("spectrum tilt");
-    fireEvent.focus(tilt);
+    tabForTip(tilt);
     expect(screen.getByText("3.00 dB/oct")).toBeTruthy();
     expect(screen.queryByText("Tilt: 3.00 dB/oct")).toBeNull();
 
@@ -1990,7 +1991,7 @@ describe("PanelSettingsContent", () => {
       />
     );
 
-    fireEvent.mouseEnter(screen.getByText("Readout"));
+    hoverForTip(screen.getByText("Readout"));
     const tip = screen.getByRole("tooltip");
     expect(view.container.contains(tip)).toBe(false);
   });
@@ -2008,7 +2009,7 @@ describe("PanelSettingsContent", () => {
       />
     );
 
-    fireEvent.mouseEnter(screen.getByLabelText("spectrogram tilt"));
+    hoverForTip(screen.getByLabelText("spectrogram tilt"));
     const tip = screen.getByRole("tooltip");
     expect(tip.textContent).toBe("3.00 dB/oct");
     expect(view.container.contains(tip)).toBe(false);
@@ -2028,7 +2029,7 @@ describe("PanelSettingsContent", () => {
       const label = [...view.container.querySelectorAll("span")].find(
         (node) => node.firstChild?.nodeValue === "Tilt"
       );
-      if (label) fireEvent.mouseEnter(label);
+      if (label) hoverForTip(label);
       const text = screen.queryByRole("tooltip")?.textContent ?? null;
       view.unmount();
       return text;
@@ -2530,7 +2531,7 @@ describe("PanelSettingsContent", () => {
     const slotPinButton = screen
       .getAllByRole("button", { name: "Pin panel size" })
       .find((button) => {
-        fireEvent.mouseEnter(button);
+        hoverForTip(button);
         const isLocked = Boolean(screen.queryByText(/locked by Spectrum/));
         fireEvent.mouseLeave(button);
         return isLocked;

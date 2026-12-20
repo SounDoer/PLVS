@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { tabForTip } from "@/testing/dwell.js";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
@@ -241,10 +242,10 @@ it("shows single-line application names and reveals distinct window context on f
   fireEvent.click(screen.getByRole("button", { name: /^Applications/ }));
   const music = screen.getByRole("button", { name: "Apple Music application audio" });
   expect(music.textContent).toBe("Apple Music");
-  fireEvent.focus(music);
+  tabForTip(music);
   expect(screen.queryByRole("tooltip")).toBeNull();
   const chrome = screen.getByRole("button", { name: "Chrome application audio" });
   expect(chrome.textContent).toBe("Chrome");
-  fireEvent.focus(chrome);
+  tabForTip(chrome);
   expect(screen.getByRole("tooltip").textContent).toBe("Audio Meter Reference");
 });

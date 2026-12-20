@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { hoverForTip } from "@/testing/dwell.js";
 import { useState } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -61,14 +62,19 @@ describe("shared Settings content", () => {
     );
     const close = screen.getByRole("button", { name: "Close settings" });
     expect(screen.queryByRole("tooltip")).toBeNull();
-    fireEvent.mouseEnter(close);
+    hoverForTip(close);
     expect(screen.getByRole("tooltip").textContent).toBe("Close Settings");
     fireEvent.mouseLeave(close);
 
     const status = screen.getByText("Update Ready · Download Failed");
     expect(status.getAttribute("title")).toBeNull();
-    fireEvent.mouseEnter(status);
+    hoverForTip(status);
     expect(screen.getByRole("tooltip").textContent).toBe("Disk full");
+    fireEvent.mouseLeave(status);
+    const summary = screen.getByText("Download Error Details");
+    fireEvent.click(summary);
+    expect(summary.parentElement.open).toBe(true);
+    expect(summary.parentElement.textContent).toContain("Disk full");
   });
 
   it("renders identical settings sections and controls through both frames", () => {

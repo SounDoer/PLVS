@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { pointerForTip } from "@/testing/dwell.js";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MiddleTruncatedText } from "./MiddleTruncatedText.jsx";
@@ -32,11 +33,11 @@ describe("MiddleTruncatedText", () => {
     mockOverflow(false);
     const { container } = render(<MiddleTruncatedText text={LONG} />);
     const root = container.firstElementChild;
-    fireEvent.pointerEnter(root);
+    pointerForTip(root);
     expect(screen.queryByRole("tooltip")).toBeNull();
 
     mockOverflow(true);
-    fireEvent.pointerEnter(root);
+    pointerForTip(root);
     expect(screen.getByRole("tooltip").textContent).toBe(LONG);
     expect(root.getAttribute("title")).toBeNull();
 
@@ -44,7 +45,7 @@ describe("MiddleTruncatedText", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
 
     mockOverflow(false);
-    fireEvent.pointerEnter(root);
+    pointerForTip(root);
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
@@ -52,12 +53,12 @@ describe("MiddleTruncatedText", () => {
     mockOverflow(true);
     const { container, rerender } = render(<MiddleTruncatedText text={LONG} />);
     const root = container.firstElementChild;
-    fireEvent.pointerEnter(root);
+    pointerForTip(root);
     expect(screen.getByRole("tooltip").textContent).toBe(LONG);
 
     rerender(<MiddleTruncatedText text="final.wav" />);
     expect(screen.queryByRole("tooltip")).toBeNull();
-    fireEvent.pointerEnter(root);
+    pointerForTip(root);
     expect(screen.getByRole("tooltip").textContent).toBe("final.wav");
   });
 });

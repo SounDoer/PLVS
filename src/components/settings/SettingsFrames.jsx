@@ -1,3 +1,4 @@
+import { SHORT_MS, INSTANT_MS } from "../../lib/motion.js";
 import { useEffect } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { X } from "lucide-react";
@@ -45,18 +46,13 @@ export function SettingsSheetFrame({
               data-settings-scroll
               data-ui-target="scroll:settings"
               className={SCROLL_CLASS}
-              initial={reduceMotion ? false : { opacity: 0, x: 18 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={
-                reduceMotion
-                  ? { opacity: 1 }
-                  : { opacity: 0, x: 14, transition: { duration: 0.12, ease: "easeIn" } }
-              }
-              transition={
-                reduceMotion
-                  ? { duration: 0 }
-                  : { type: "spring", stiffness: 420, damping: 36, mass: 0.35 }
-              }
+              initial={reduceMotion ? false : { x: 18 }}
+              animate={{ x: 0 }}
+              exit={{ x: reduceMotion ? 0 : 18 }}
+              transition={{
+                duration: (reduceMotion ? INSTANT_MS : SHORT_MS) / 1000,
+                ease: "easeOut",
+              }}
             >
               {children}
             </motion.div>

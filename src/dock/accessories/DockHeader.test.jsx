@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { hoverForTip } from "@/testing/dwell.js";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { DockViews } from "../editors/DockViews.jsx";
@@ -78,12 +79,12 @@ describe("DockHeader", () => {
     expect(context.querySelector("[title]")).toBeNull();
 
     const value = screen.getByText("EBU R128");
-    fireEvent.mouseEnter(value);
+    hoverForTip(value);
     expect(screen.queryByRole("tooltip")).toBeNull();
     fireEvent.mouseLeave(value);
     Object.defineProperty(value, "scrollWidth", { configurable: true, value: 120 });
     Object.defineProperty(value, "clientWidth", { configurable: true, value: 40 });
-    fireEvent.mouseEnter(value);
+    hoverForTip(value);
     expect(screen.getByRole("tooltip").textContent).toBe("Loudness: EBU R128");
     expect(screen.getByTestId("dock-header-context").querySelector("button")).toBeNull();
     rerender(
@@ -214,7 +215,7 @@ describe("DockHeader", () => {
     const notice = screen.getByText("Screen Space Not Reserved");
 
     expect(notice.title).toBe("");
-    fireEvent.mouseEnter(notice);
+    hoverForTip(notice);
     const tooltip = screen.getByRole("tooltip");
     expect(tooltip.textContent).toBe("ABM_NEW rejected the appbar registration");
   });

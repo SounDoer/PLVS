@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { hoverForTip, tabForTip } from "@/testing/dwell.js";
 import { useState } from "react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
@@ -465,7 +466,7 @@ describe("SettingsPanel", () => {
     expect(
       screen.queryByText("Adjusts text and related interface icons. Dock is unaffected.")
     ).toBeNull();
-    fireEvent.mouseEnter(interfaceSizeHelp);
+    hoverForTip(interfaceSizeHelp);
     expect(
       screen.getByText("Adjusts text and related interface icons. Dock is unaffected.")
     ).toBeTruthy();
@@ -587,7 +588,7 @@ describe("SettingsPanel", () => {
     const help = screen.getByRole("button", {
       name: "Agent Control help: Lets AI agents and scripts on this machine control PLVS through plvs-cli.",
     });
-    fireEvent.mouseEnter(help);
+    hoverForTip(help);
     expect(
       screen.getByText("Lets AI agents and scripts on this machine control PLVS through plvs-cli.")
     ).toBeTruthy();
@@ -760,13 +761,13 @@ describe("SettingsPanel", () => {
     expect(labels).toEqual(["MCP Setup", "Prompt Starter"]);
 
     const mcpHelp = screen.getByRole("button", { name: /^MCP Setup help:/i });
-    fireEvent.mouseEnter(mcpHelp);
+    hoverForTip(mcpHelp);
     expect(screen.getByRole("tooltip").textContent).toMatch(/connect it to PLVS through MCP/);
     fireEvent.mouseLeave(mcpHelp);
     expect(screen.queryByRole("tooltip")).toBeNull();
 
     const promptHelp = screen.getByRole("button", { name: /^Prompt Starter help:/i });
-    fireEvent.focus(promptHelp);
+    tabForTip(promptHelp);
     expect(screen.getByRole("tooltip").textContent).toMatch(/inspect PLVS first/);
     fireEvent.blur(promptHelp);
     expect(screen.queryByRole("tooltip")).toBeNull();
@@ -1059,7 +1060,7 @@ describe("SettingsPanel", () => {
 
     // The name stays in the accessible name, which has to tell the rows apart.
     const edit = screen.getByRole("button", { name: "Edit Custom Theme" });
-    fireEvent.mouseEnter(edit);
+    hoverForTip(edit);
 
     expect(screen.getByText("Edit")).toBeTruthy();
     expect(screen.queryByText("Edit Custom Theme")).toBeNull();
@@ -1323,7 +1324,7 @@ describe("SettingsPanel", () => {
       "Switching to or from Off clears the Live measurement and exits Snapshot. Switching between time limits preserves both. File analysis is unaffected.";
     render(<SettingsPanel {...BASE_PROPS} {...HISTORY_PROPS} />);
     expect(screen.queryByText(tip)).toBeNull();
-    fireEvent.mouseEnter(screen.getByRole("button", { name: `History Length help: ${tip}` }));
+    hoverForTip(screen.getByRole("button", { name: `History Length help: ${tip}` }));
     expect(screen.getByText(tip)).toBeTruthy();
   });
 
@@ -1428,7 +1429,7 @@ describe("SettingsPanel", () => {
     expect(screen.getByLabelText("Clear shortcut")).toBeTruthy();
     const scope = screen.getByRole("switch", { name: "Clear works outside PLVS" });
     expect(scope).toBeTruthy();
-    fireEvent.mouseEnter(scope.closest(".relative"));
+    hoverForTip(scope.closest(".relative"));
     expect(screen.getByRole("tooltip").textContent).toBe("Works Outside PLVS");
   });
 
@@ -1473,7 +1474,7 @@ describe("SettingsPanel", () => {
 
     const libraryTip =
       "Loudness Profiles, Presets and Themes. Export lets you choose saved items; Import adds them without replacing your current setup.";
-    fireEvent.mouseEnter(screen.getByRole("button", { name: `Saved Items help: ${libraryTip}` }));
+    hoverForTip(screen.getByRole("button", { name: `Saved Items help: ${libraryTip}` }));
     expect(screen.getByText(libraryTip)).toBeTruthy();
 
     const rows = Array.from(document.querySelectorAll("[data-settings-row]"));
@@ -1556,6 +1557,6 @@ it("shows transfer progress, cached readiness and replacement failure in the exi
   );
   const status = screen.getByText("Update Ready · Download Failed");
   expect(status.title).toBe("");
-  fireEvent.mouseEnter(status);
+  hoverForTip(status);
   expect(screen.getByRole("tooltip").textContent).toBe("Disk full");
 });

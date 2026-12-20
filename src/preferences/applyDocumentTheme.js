@@ -1,3 +1,4 @@
+import { SHORT_MS } from "../lib/motion.js";
 import { themeRuntime } from "../theme/themeRuntime.js";
 import { UI_PREFERENCES } from "./data.js";
 
@@ -16,6 +17,7 @@ function setCssVar(name, value) {
  */
 export function applyLayoutToDocument(prefs = UI_PREFERENCES) {
   if (typeof document === "undefined") return;
+  setCssVar("--default-transition-duration", SHORT_MS + "ms");
   for (const [key, value] of Object.entries(prefs.scale)) {
     const suffix = key.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase());
     setCssVar("--ui-" + suffix, value + "px");

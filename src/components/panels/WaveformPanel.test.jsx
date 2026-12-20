@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { hoverForTip, pointerForTip } from "@/testing/dwell.js";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
@@ -617,7 +618,7 @@ describe("WaveformPanel", () => {
       const first = /** @type {HTMLElement} */ (rails[0]);
       first.setPointerCapture = vi.fn();
       expect(first.style.cursor).toBe(cursor);
-      fireEvent.pointerEnter(first);
+      pointerForTip(first);
       expect(rails[1].getAttribute("data-hovered")).toBe("true");
       fireEvent.pointerDown(first, { button: 0, pointerId: 1, clientX: 50, clientY: 50 });
       expect(rails[1].getAttribute("data-active")).toBe("true");
@@ -750,12 +751,12 @@ describe("WaveformPanel", () => {
         Object.defineProperty(clipped.firstElementChild, "getBoundingClientRect", {
           value: textRect,
         });
-        fireEvent.mouseEnter(clipped);
+        hoverForTip(clipped);
         expect(screen.getByRole("tooltip").textContent).toBe(clipped.textContent);
         fireEvent.mouseLeave(clipped);
         expect(screen.queryByRole("tooltip")).toBeNull();
         textRect.mockReturnValue(new DOMRect(0, 0, 12.01, 12));
-        fireEvent.mouseEnter(clipped);
+        hoverForTip(clipped);
         expect(screen.queryByRole("tooltip")).toBeNull();
       }
 

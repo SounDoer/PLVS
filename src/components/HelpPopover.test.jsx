@@ -21,9 +21,13 @@ const spectrum = (controls = {}, context = {}) =>
 
 describe("HelpPopover", () => {
   it("starts closed and previews on hover without pinning", () => {
+    vi.useFakeTimers();
     render(<HelpPopover items={spectrum()} />);
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.mouseEnter(trigger());
+    act(() => vi.advanceTimersByTime(299));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
     expect(help()).toBeTruthy();
     expect(trigger().getAttribute("aria-pressed")).toBe("false");
   });
@@ -32,13 +36,18 @@ describe("HelpPopover", () => {
     vi.useFakeTimers();
     render(<HelpPopover items={spectrum()} />);
     fireEvent.mouseEnter(trigger());
+    act(() => vi.advanceTimersByTime(299));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
     fireEvent.mouseLeave(trigger());
     act(() => vi.advanceTimersByTime(100));
     fireEvent.mouseEnter(help());
     act(() => vi.advanceTimersByTime(300));
     expect(help()).toBeTruthy();
     fireEvent.mouseLeave(help());
-    act(() => vi.advanceTimersByTime(200));
+    act(() => vi.advanceTimersByTime(299));
+    expect(help()).toBeTruthy();
+    act(() => vi.advanceTimersByTime(1));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -46,6 +55,9 @@ describe("HelpPopover", () => {
     vi.useFakeTimers();
     render(<HelpPopover items={spectrum()} />);
     fireEvent.mouseEnter(trigger());
+    act(() => vi.advanceTimersByTime(299));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
     fireEvent.mouseLeave(trigger());
     fireEvent.click(trigger());
     expect(trigger().getAttribute("aria-pressed")).toBe("true");

@@ -1,3 +1,4 @@
+import { DELAY_MS } from "../lib/motion.js";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
@@ -34,8 +35,6 @@ const CHEVRON = "size-[1em] shrink-0 text-muted-foreground";
 const PICKER_HEIGHT_LIMIT = "max-h-[calc(9*var(--ui-row-h)+10px)]";
 const PICKER_MEASUREMENT_WIDTH =
   "w-max min-w-[12em] max-w-[var(--ui-width-s)] text-[length:var(--ui-font-m)]";
-const PICKER_OPEN_DELAY_MS = 200;
-const PICKER_CLOSE_DELAY_MS = 350;
 const initialBounds = { left: 0, top: 0, width: "var(--ui-width-s)", height: "100dvh" };
 
 /** @param {{ item: TrayPanelItem, named?: boolean, checkmark?: boolean, onAction: (item: TrayPanelItem) => void }} props */
@@ -596,7 +595,7 @@ export function TrayWorkbenchPanel() {
       const trigger = event.currentTarget;
       pickerHoverTimer.current = window.setTimeout(() => {
         if (trigger.isConnected && !trigger.matches(":disabled")) openPicker(key, false);
-      }, PICKER_OPEN_DELAY_MS);
+      }, DELAY_MS);
     } else if (pickerKey) {
       // The pointer can cross the gap or briefly pass over another row on its way to the picker.
       pickerHoverTimer.current = window.setTimeout(() => {
@@ -605,7 +604,7 @@ export function TrayWorkbenchPanel() {
           findMenuTrigger(mainRef.current, pickerKey)?.focus({ preventScroll: true });
         }
         setNavigation({ branchKey });
-      }, PICKER_CLOSE_DELAY_MS);
+      }, DELAY_MS);
     }
   }
 

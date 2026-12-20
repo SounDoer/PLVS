@@ -166,7 +166,9 @@ function FullWorkspaceExample({
   const loudnessProfile = useMemo(() => previewLibrary(profile), [profile]);
   const shellHandlers = useMemo(
     () => ({
-      hideFocusControlsNow: noop,
+      showFooter: noop,
+      hideFooterLater: noop,
+      leaveWindow: noop,
       hideFocusControlsLater: noop,
       showFocusControls: noop,
       handleWindowDrag: noop,
@@ -237,6 +239,7 @@ function FullWorkspaceExample({
             fileDropProps={null}
             focusView={DEFAULT_FOCUS_VIEW}
             focusControlsVisible
+            footerVisible
             shellHandlers={shellHandlers}
             headerProps={headerProps}
             showFileAnalysisResult={false}

@@ -1,3 +1,4 @@
+import { DELAY_MS } from "../lib/motion.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isTauri } from "../ipc/env.js";
@@ -5,58 +6,107 @@ import { isTauri } from "../ipc/env.js";
 const DOUBLE_PRESS_MAX_DELAY_MS = 500;
 const DOUBLE_PRESS_MAX_DISTANCE_PX = 8;
 
+const ESC_PREVIEW_MS = 3000;
+
+function useRevealBar(enabled) {
+  const [visible, setVisible] = useState(false);
+  const timer = useRef(0);
+  const inside = useRef(false);
+  // Menu content is portaled. Its pointerup can bubble into a drag release.
+  const menu = useRef(false);
+  const drag = useRef(false);
+  const reveal = useCallback(() => {
+    window.clearTimeout(timer.current);
+    setVisible(true);
+  }, []);
+  const enter = useCallback(() => {
+    inside.current = true;
+    reveal();
+  }, [reveal]);
+  const hide = useCallback(() => {
+    if (menu.current || drag.current) return;
+    window.clearTimeout(timer.current);
+    setVisible(false);
+  }, []);
+  const leave = useCallback(() => {
+    inside.current = false;
+    window.clearTimeout(timer.current);
+    if (!menu.current && !drag.current) timer.current = window.setTimeout(hide, DELAY_MS);
+  }, [hide]);
+  const preview = useCallback(() => {
+    reveal();
+    if (!inside.current) timer.current = window.setTimeout(hide, ESC_PREVIEW_MS);
+  }, [reveal, hide]);
+  const hold = useCallback(
+    (/** @type {boolean} */ open) => {
+      menu.current = open;
+      if (open) reveal();
+      else if (!inside.current) leave();
+    },
+    [leave, reveal]
+  );
+  const beginDrag = useCallback(() => {
+    drag.current = true;
+    reveal();
+  }, [reveal]);
+  const release = useCallback(() => {
+    if (!drag.current) return;
+    drag.current = false;
+    if (!inside.current) leave();
+  }, [leave]);
+
+  useEffect(() => {
+    if (!enabled) {
+      inside.current = menu.current = drag.current = false;
+      timer.current = window.setTimeout(hide, 0);
+    }
+    return () => window.clearTimeout(timer.current);
+  }, [enabled, hide]);
+  return { visible: enabled && visible, enter, leave, hide, preview, hold, beginDrag, release };
+}
+
 export function useViewsChromeReveal({ autoHideControls, frameless }) {
-  const [controlsVisible, setControlsVisible] = useState(false);
-  // Two independent reasons to keep the controls up. They must not share one flag: portaled
-  // popover content is a React child of the header, so a click inside a popover bubbles its
-  // pointerup to the header's drag-release handler, which used to drop the popover's hold too.
-  const popoverHeldRef = useRef(false);
-  const dragHeldRef = useRef(false);
-  const hideTimerRef = useRef(0);
+  const {
+    visible: controlsVisible,
+    enter: showControls,
+    leave: hideControlsLater,
+    hide: hideControlsNow,
+    preview: previewHeader,
+    hold: holdControls,
+    beginDrag,
+    release: releaseControlsHold,
+  } = useRevealBar(autoHideControls);
+  const {
+    visible: footerVisible,
+    enter: showFooter,
+    leave: hideFooterLater,
+    hide: hideFooter,
+    preview: previewFooter,
+  } = useRevealBar(autoHideControls);
   const dragTimerRef = useRef(0);
   const lastDragPressRef = useRef(null);
-
-  const showControls = useCallback(() => {
-    window.clearTimeout(hideTimerRef.current);
-    setControlsVisible(true);
-  }, []);
-
-  const hideControlsLater = useCallback(() => {
-    if (popoverHeldRef.current || dragHeldRef.current) return;
-    window.clearTimeout(hideTimerRef.current);
-    hideTimerRef.current = window.setTimeout(() => {
-      setControlsVisible(false);
-    }, 900);
-  }, []);
-
-  const hideControlsNow = useCallback(() => {
-    if (popoverHeldRef.current || dragHeldRef.current) return;
-    window.clearTimeout(hideTimerRef.current);
-    setControlsVisible(false);
-  }, []);
-
   const toggleControls = useCallback(() => {
-    if (controlsVisible) {
+    if (!autoHideControls) return;
+    if (controlsVisible && footerVisible) {
       hideControlsNow();
+      hideFooter();
     } else {
-      showControls();
-      hideTimerRef.current = window.setTimeout(() => {
-        setControlsVisible(false);
-      }, 3000);
+      previewHeader();
+      previewFooter();
     }
-  }, [controlsVisible, hideControlsNow, showControls]);
-
-  const holdControls = useCallback((/** @type {boolean} */ open) => {
-    popoverHeldRef.current = open;
-    if (open) {
-      window.clearTimeout(hideTimerRef.current);
-      setControlsVisible(true);
-    }
-  }, []);
-
-  const releaseControlsHold = useCallback(() => {
-    dragHeldRef.current = false;
-  }, []);
+  }, [
+    autoHideControls,
+    controlsVisible,
+    footerVisible,
+    hideControlsNow,
+    hideFooter,
+    previewHeader,
+    previewFooter,
+  ]);
+  const leaveWindow = useCallback(() => {
+    hideControlsLater();
+    hideFooterLater();
+  }, [hideControlsLater, hideFooterLater]);
 
   const handleWindowDrag = useCallback(
     async (event) => {
@@ -95,9 +145,7 @@ export function useViewsChromeReveal({ autoHideControls, frameless }) {
           if (typeof win.toggleMaximize === "function") await win.toggleMaximize();
           return;
         }
-        dragHeldRef.current = true;
-        window.clearTimeout(hideTimerRef.current);
-        setControlsVisible(true);
+        beginDrag();
         const signal = dragListeners.signal;
         window.addEventListener("pointerup", releaseAfterDrag, {
           once: true,
@@ -117,30 +165,16 @@ export function useViewsChromeReveal({ autoHideControls, frameless }) {
         releaseAfterDrag();
       }
     },
-    [frameless, releaseControlsHold]
+    [frameless, releaseControlsHold, beginDrag]
   );
 
-  useEffect(() => {
-    if (autoHideControls) return undefined;
-    window.clearTimeout(hideTimerRef.current);
-    popoverHeldRef.current = false;
-    dragHeldRef.current = false;
-    const resetTimer = window.setTimeout(() => {
-      setControlsVisible(false);
-    }, 0);
-    return () => window.clearTimeout(resetTimer);
-  }, [autoHideControls]);
-
-  useEffect(
-    () => () => {
-      window.clearTimeout(hideTimerRef.current);
-      window.clearTimeout(dragTimerRef.current);
-    },
-    []
-  );
-
+  useEffect(() => () => window.clearTimeout(dragTimerRef.current), []);
   return {
-    controlsVisible: autoHideControls ? controlsVisible : false,
+    controlsVisible,
+    footerVisible,
+    showFooter,
+    hideFooterLater,
+    leaveWindow,
     showControls,
     hideControlsLater,
     hideControlsNow,

@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { tabForTip } from "@/testing/dwell.js";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { FeedbackDialog } from "./FeedbackDialog.jsx";
@@ -72,7 +73,7 @@ describe("FeedbackDialog", () => {
     ).toBe(false);
     const help = screen.getByRole("button", { name: /Attach Diagnostics help/i });
     expect(screen.queryByRole("tooltip")).toBeNull();
-    fireEvent.focus(help);
+    tabForTip(help);
     expect(screen.getByRole("tooltip").textContent).toMatch(
       /recent Dock operations, and up to 500 log lines/i
     );

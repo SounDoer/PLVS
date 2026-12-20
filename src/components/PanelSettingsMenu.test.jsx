@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { hoverForTip } from "@/testing/dwell.js";
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
@@ -105,7 +106,7 @@ describe("PanelSettingsMenu", () => {
       />
     );
     const trigger = screen.getByRole("button", { name: "Panel settings" });
-    fireEvent.mouseEnter(trigger);
+    hoverForTip(trigger);
     expect(screen.getByRole("tooltip").textContent).toBe("Panel Settings");
     fireEvent.click(trigger);
     fireEvent.mouseLeave(trigger);
