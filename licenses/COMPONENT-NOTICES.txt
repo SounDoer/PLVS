@@ -5,9 +5,9 @@ This is a conservative cross-platform inventory; presence does not imply inclusi
 For MPL-2.0 components, the Source URL provides the corresponding unmodified source under MPL-2.0.
 
 ========================================================================
-npm:@floating-ui/core@1.8.0
+npm:@floating-ui/core@1.8.1
 Declared license: MIT
-Source: https://registry.npmjs.org/@floating-ui/core/-/core-1.8.0.tgz
+Source: https://registry.npmjs.org/@floating-ui/core/-/core-1.8.1.tgz
 
 --- LICENSE ---
 MIT License
@@ -33,9 +33,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
 ========================================================================
-npm:@floating-ui/dom@1.8.0
+npm:@floating-ui/dom@1.8.1
 Declared license: MIT
-Source: https://registry.npmjs.org/@floating-ui/dom/-/dom-1.8.0.tgz
+Source: https://registry.npmjs.org/@floating-ui/dom/-/dom-1.8.1.tgz
 
 --- LICENSE ---
 MIT License
@@ -61,9 +61,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
 ========================================================================
-npm:@floating-ui/react-dom@2.1.9
+npm:@floating-ui/react-dom@2.1.10
 Declared license: MIT
-Source: https://registry.npmjs.org/@floating-ui/react-dom/-/react-dom-2.1.9.tgz
+Source: https://registry.npmjs.org/@floating-ui/react-dom/-/react-dom-2.1.10.tgz
 
 --- LICENSE ---
 MIT License
@@ -89,9 +89,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
 ========================================================================
-npm:@floating-ui/utils@0.2.12
+npm:@floating-ui/utils@0.2.13
 Declared license: MIT
-Source: https://registry.npmjs.org/@floating-ui/utils/-/utils-0.2.12.tgz
+Source: https://registry.npmjs.org/@floating-ui/utils/-/utils-0.2.13.tgz
 
 --- LICENSE ---
 MIT License
@@ -117,9 +117,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
 ========================================================================
-npm:@radix-ui/react-arrow@1.1.20
+npm:@radix-ui/react-arrow@1.1.21
 Declared license: MIT
-Source: https://registry.npmjs.org/@radix-ui/react-arrow/-/react-arrow-1.1.20.tgz
+Source: https://registry.npmjs.org/@radix-ui/react-arrow/-/react-arrow-1.1.21.tgz
 
 --- LICENSE ---
 MIT License
@@ -146,9 +146,9 @@ SOFTWARE.
 
 
 ========================================================================
-npm:@radix-ui/react-collection@1.2.3
+npm:@radix-ui/react-collection@1.2.4
 Declared license: MIT
-Source: https://registry.npmjs.org/@radix-ui/react-collection/-/react-collection-1.2.3.tgz
+Source: https://registry.npmjs.org/@radix-ui/react-collection/-/react-collection-1.2.4.tgz
 
 --- LICENSE ---
 MIT License
@@ -233,9 +233,9 @@ SOFTWARE.
 
 
 ========================================================================
-npm:@radix-ui/react-dialog@1.3.4
+npm:@radix-ui/react-dialog@1.3.6
 Declared license: MIT
-Source: https://registry.npmjs.org/@radix-ui/react-dialog/-/react-dialog-1.3.4.tgz
+Source: https://registry.npmjs.org/@radix-ui/react-dialog/-/react-dialog-1.3.6.tgz
 
 --- LICENSE ---
 MIT License
@@ -291,9 +291,9 @@ SOFTWARE.
 
 
 ========================================================================
-npm:@radix-ui/react-dismissable-layer@1.2.4
+npm:@radix-ui/react-dismissable-layer@1.2.5
 Declared license: MIT
-Source: https://registry.npmjs.org/@radix-ui/react-dismissable-layer/-/react-dismissable-layer-1.2.4.tgz
+Source: https://registry.npmjs.org/@radix-ui/react-dismissable-layer/-/react-dismissable-layer-1.2.5.tgz
 
 --- LICENSE ---
 MIT License
@@ -349,9 +349,9 @@ SOFTWARE.
 
 
 ========================================================================
-npm:@radix-ui/react-focus-scope@1.3.4
+npm:@radix-ui/react-focus-scope@1.3.5
 Declared license: MIT
-Source: https://registry.npmjs.org/@radix-ui/react-focus-scope/-/react-focus-scope-1.3.4.tgz
+Source: https://registry.npmjs.org/@radix-ui/react-focus-scope/-/react-focus-scope-1.3.5.tgz
 
 --- LICENSE ---
 MIT License
@@ -378,9 +378,9 @@ SOFTWARE.
 
 
 ========================================================================
-npm:@radix-ui/react-id@1.1.6
+npm:@radix-ui/react-id@1.1.7
 Declared license: MIT
-Source: https://registry.npmjs.org/@radix-ui/react-id/-/react-id-1.1.6.tgz
+Source: https://registry.npmjs.org/@radix-ui/react-id/-/react-id-1.1.7.tgz
 
 --- LICENSE ---
 MIT License
@@ -407,9 +407,9 @@ SOFTWARE.
 
 
 ========================================================================
-npm:@radix-ui/react-popover@1.3.4
+npm:@radix-ui/react-popover@1.4.1
 Declared license: MIT
-Source: https://registry.npmjs.org/@radix-ui/react-popover/-/react-popover-1.3.4.tgz
+Source: https://registry.npmjs.org/@radix-ui/react-popover/-/react-popover-1.4.1.tgz
 
 --- LICENSE ---
 MIT License
@@ -436,9 +436,9 @@ SOFTWARE.
 
 
 ========================================================================
-npm:@radix-ui/react-popper@1.4.3
+npm:@radix-ui/react-popper@1.5.1
 Declared license: MIT
-Source: https://registry.npmjs.org/@radix-ui/react-popper/-/react-popper-1.4.3.tgz
+Source: https://registry.npmjs.org/@radix-ui/react-popper/-/react-popper-1.5.1.tgz
 
 --- LICENSE ---
 MIT License
@@ -465,9 +465,9 @@ SOFTWARE.
 
 
 ========================================================================
-npm:@radix-ui/react-portal@1.2.3
+npm:@radix-ui/react-portal@1.3.1
 Declared license: MIT
-Source: https://registry.npmjs.org/@radix-ui/react-portal/-/react-portal-1.2.3.tgz
+Source: https://registry.npmjs.org/@radix-ui/react-portal/-/react-portal-1.3.1.tgz
 
 --- LICENSE ---
 MIT License
@@ -494,9 +494,9 @@ SOFTWARE.
 
 
 ========================================================================
-npm:@radix-ui/react-presence@1.1.13
+npm:@radix-ui/react-presence@1.1.15
 Declared license: MIT
-Source: https://registry.npmjs.org/@radix-ui/react-presence/-/react-presence-1.1.13.tgz
+Source: https://registry.npmjs.org/@radix-ui/react-presence/-/react-presence-1.1.15.tgz
 
 --- LICENSE ---
 MIT License
@@ -523,9 +523,9 @@ SOFTWARE.
 
 
 ========================================================================
-npm:@radix-ui/react-primitive@2.2.3
+npm:@radix-ui/react-primitive@2.2.4
 Declared license: MIT
-Source: https://registry.npmjs.org/@radix-ui/react-primitive/-/react-primitive-2.2.3.tgz
+Source: https://registry.npmjs.org/@radix-ui/react-primitive/-/react-primitive-2.2.4.tgz
 
 --- LICENSE ---
 MIT License
@@ -552,9 +552,9 @@ SOFTWARE.
 
 
 ========================================================================
-npm:@radix-ui/react-select@2.4.4
+npm:@radix-ui/react-select@2.5.1
 Declared license: MIT
-Source: https://registry.npmjs.org/@radix-ui/react-select/-/react-select-2.4.4.tgz
+Source: https://registry.npmjs.org/@radix-ui/react-select/-/react-select-2.5.1.tgz
 
 --- LICENSE ---
 MIT License
@@ -581,9 +581,9 @@ SOFTWARE.
 
 
 ========================================================================
-npm:@radix-ui/react-slot@1.5.3
+npm:@radix-ui/react-slot@1.5.4
 Declared license: MIT
-Source: https://registry.npmjs.org/@radix-ui/react-slot/-/react-slot-1.5.3.tgz
+Source: https://registry.npmjs.org/@radix-ui/react-slot/-/react-slot-1.5.4.tgz
 
 --- LICENSE ---
 MIT License
@@ -639,9 +639,9 @@ SOFTWARE.
 
 
 ========================================================================
-npm:@radix-ui/react-use-controllable-state@1.3.3
+npm:@radix-ui/react-use-controllable-state@1.3.4
 Declared license: MIT
-Source: https://registry.npmjs.org/@radix-ui/react-use-controllable-state/-/react-use-controllable-state-1.3.3.tgz
+Source: https://registry.npmjs.org/@radix-ui/react-use-controllable-state/-/react-use-controllable-state-1.3.4.tgz
 
 --- LICENSE ---
 MIT License
@@ -726,9 +726,9 @@ SOFTWARE.
 
 
 ========================================================================
-npm:@radix-ui/react-use-size@1.1.7
+npm:@radix-ui/react-use-size@1.1.8
 Declared license: MIT
-Source: https://registry.npmjs.org/@radix-ui/react-use-size/-/react-use-size-1.1.7.tgz
+Source: https://registry.npmjs.org/@radix-ui/react-use-size/-/react-use-size-1.1.8.tgz
 
 --- LICENSE ---
 MIT License
@@ -755,9 +755,9 @@ SOFTWARE.
 
 
 ========================================================================
-npm:@radix-ui/react-visually-hidden@1.2.16
+npm:@radix-ui/react-visually-hidden@1.2.17
 Declared license: MIT
-Source: https://registry.npmjs.org/@radix-ui/react-visually-hidden/-/react-visually-hidden-1.2.16.tgz
+Source: https://registry.npmjs.org/@radix-ui/react-visually-hidden/-/react-visually-hidden-1.2.17.tgz
 
 --- LICENSE ---
 MIT License
@@ -784,9 +784,9 @@ SOFTWARE.
 
 
 ========================================================================
-npm:@radix-ui/utils@0.0.5
+npm:@radix-ui/utils@0.0.6
 Declared license: MIT
-Source: https://registry.npmjs.org/@radix-ui/utils/-/utils-0.0.5.tgz
+Source: https://registry.npmjs.org/@radix-ui/utils/-/utils-0.0.6.tgz
 
 --- LICENSE ---
 MIT License
@@ -1396,9 +1396,9 @@ SOFTWARE.
 
 
 ========================================================================
-npm:lucide-react@1.92.0
+npm:lucide-react@1.94.0
 Declared license: ISC
-Source: https://registry.npmjs.org/lucide-react/-/lucide-react-1.92.0.tgz
+Source: https://registry.npmjs.org/lucide-react/-/lucide-react-1.94.0.tgz
 
 --- LICENSE ---
 ISC License
@@ -1956,9 +1956,9 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 
 ========================================================================
-npm:tw-animate-css@1.4.0
+npm:tw-animate-css@1.5.0
 Declared license: MIT
-Source: https://registry.npmjs.org/tw-animate-css/-/tw-animate-css-1.4.0.tgz
+Source: https://registry.npmjs.org/tw-animate-css/-/tw-animate-css-1.5.0.tgz
 
 --- LICENSE ---
 MIT License
@@ -62733,9 +62733,9 @@ limitations under the License.
 
 
 ========================================================================
-rust:rmcp@3.14.0
+rust:rmcp@3.15.0
 Declared license: Apache-2.0
-Source: https://crates.io/api/v1/crates/rmcp/3.14.0/download
+Source: https://crates.io/api/v1/crates/rmcp/3.15.0/download
 
 --- LICENSE ---
 The MCP project is undergoing a licensing transition from the MIT License to the Apache License, Version 2.0 ("Apache-2.0"). All new code and specification contributions to the project are licensed under Apache-2.0. Documentation contributions (excluding specifications) are licensed under CC-BY-4.0.
