@@ -6,43 +6,42 @@ use crate::ipc::{
 };
 use std::{
   collections::BTreeMap,
-  sync::{Arc, Mutex},
+  sync::{Arc, Mutex, Weak},
 };
 
 #[derive(Default)]
 pub(crate) struct Plan {
   pub union: AnalysisRequests,
-  projections: BTreeMap<u64, Arc<AnalysisRequests>>,
+  projections: BTreeMap<u64, Option<Arc<AnalysisRequests>>>,
 }
 
 impl Plan {
   pub(super) fn projection(&self, id: u64) -> Option<Arc<AnalysisRequests>> {
-    self.projections.get(&id).cloned()
+    // Follow Desktop has no independent slot. A present None means
+    // this attachment needs the entire union and can skip filtering.
+    self
+      .projections
+      .get(&id)
+      .or_else(|| self.projections.get(&0))
+      .cloned()
+      .flatten()
   }
 }
 
 #[derive(Default)]
 pub(crate) struct Registry {
   next: u64,
-  slots: BTreeMap<u64, (u64, Arc<AnalysisRequests>)>,
+  versions: BTreeMap<u64, u64>,
+  slots: BTreeMap<u64, Arc<AnalysisRequests>>,
   pub plan: Arc<Plan>,
 }
 
 impl Registry {
   pub fn desktop(&mut self, requests: AnalysisRequests) -> Result<(), String> {
-    self
-      .replace(0, self.slots.get(&0).map_or(0, |s| s.0), requests)
-      .map(|_| ())
-  }
-
-  fn replace(&mut self, id: u64, version: u64, requests: AnalysisRequests) -> Result<u64, String> {
     validate_analysis_requests(&requests)?;
-    if self.slots.get(&id).map_or(0, |s| s.0) != version {
-      return Err("Display settings changed".into());
-    }
-    self.slots.insert(id, (version + 1, Arc::new(requests)));
+    self.slots.insert(0, Arc::new(requests));
     self.compile();
-    Ok(version + 1)
+    Ok(())
   }
 
   fn compile(&mut self) {
@@ -50,11 +49,8 @@ impl Registry {
     let union = &mut plan.union;
     // With no desktop pair the scalar measurement still defaults to L/R.
     // An observer requesting R/L must not silently become the primary pair.
-    if self
-      .slots
-      .get(&0)
-      .is_none_or(|(_, r)| r.vectorscope.is_empty())
-      && self.slots.values().any(|(_, r)| !r.vectorscope.is_empty())
+    if self.slots.get(&0).is_none_or(|r| r.vectorscope.is_empty())
+      && self.slots.values().any(|r| !r.vectorscope.is_empty())
     {
       union.vectorscope.push(VectorscopeAnalysisRequest {
         key: "vectorscope:pair:0:1".into(),
@@ -62,7 +58,7 @@ impl Registry {
         y: 1,
       });
     }
-    for (_, r) in self.slots.values() {
+    for r in self.slots.values() {
       for row in &r.spectrum {
         if !union.spectrum.iter().any(|v| v.key == row.key) {
           union.spectrum.push(row.clone())
@@ -81,13 +77,13 @@ impl Registry {
       union.spatial_frequency |= r.spatial_frequency;
       union.spectral_waveform |= r.spectral_waveform;
     }
-    for (&id, (_, r)) in &self.slots {
-      if **r != *union {
-        plan.projections.insert(id, r.clone());
-      }
+    for (&id, r) in &self.slots {
+      plan
+        .projections
+        .insert(id, (**r != *union).then(|| r.clone()));
     }
     if !self.slots.contains_key(&0) && *union != AnalysisRequests::default() {
-      plan.projections.insert(0, Arc::default());
+      plan.projections.insert(0, Some(Arc::default()));
     }
     self.plan = Arc::new(plan);
   }
@@ -100,27 +96,56 @@ pub(super) struct Lease {
   registry: Arc<Mutex<Registry>>,
 }
 
+// Configuration handles may outlive the connection. They never own demand.
+#[derive(Clone)]
+pub(crate) struct Configuration(Weak<Lease>);
+
+impl Configuration {
+  pub fn replace(&self, expected: u64, requests: Option<AnalysisRequests>) -> Result<u64, String> {
+    if let Some(r) = &requests {
+      validate_analysis_requests(r)?;
+    }
+    let lease = self.0.upgrade().ok_or("Display detached")?;
+    let mut registry = lease
+      .registry
+      .lock()
+      .map_err(|_| "analysis registry unavailable")?;
+    // Compare and advance the revision under the same lock as plan publication.
+    let version = registry.versions.entry(lease.id).or_default();
+    if *version != expected {
+      return Err("Display settings changed".into());
+    }
+    *version += 1;
+    if let Some(r) = requests {
+      registry.slots.insert(lease.id, Arc::new(r));
+    } else {
+      registry.slots.remove(&lease.id);
+    }
+    registry.compile();
+    Ok(expected + 1)
+  }
+}
+
 impl Lease {
-  pub fn attach(
-    registry: &Arc<Mutex<Registry>>,
-    requests: AnalysisRequests,
-  ) -> Result<Self, String> {
+  pub fn new(registry: &Arc<Mutex<Registry>>) -> Result<Arc<Self>, String> {
     let mut g = registry
       .lock()
       .map_err(|_| "analysis registry unavailable")?;
     g.next += 1;
-    let id = g.next;
-    g.replace(id, 0, requests)?;
-    Ok(Self {
-      id,
+    Ok(Arc::new(Self {
+      id: g.next,
       registry: registry.clone(),
-    })
+    }))
+  }
+  pub fn configuration(self: &Arc<Self>) -> Configuration {
+    Configuration(Arc::downgrade(self))
   }
 }
 
 impl Drop for Lease {
   fn drop(&mut self) {
     if let Ok(mut registry) = self.registry.lock() {
+      registry.versions.remove(&self.id);
       registry.slots.remove(&self.id);
       registry.compile();
     }
@@ -170,14 +195,16 @@ mod tests {
   fn equal_keys_share_a_single_tick_and_distinct_views_get_only_requested_rows() {
     let registry = Arc::new(Mutex::new(Registry::default()));
     registry.lock().unwrap().desktop(request(1)).unwrap();
-    let same = Lease::attach(&registry, request(1)).unwrap();
+    let same = Lease::new(&registry).unwrap();
+    same.configuration().replace(0, Some(request(1))).unwrap();
     let duplicate = registry.lock().unwrap().plan.clone();
     assert_eq!(duplicate.union, request(1));
     assert!(duplicate.projection(same.id).is_none());
     let mut extra = request(0);
     extra.spatial_frequency = true;
     extra.spectral_waveform = true;
-    let other = Lease::attach(&registry, extra).unwrap();
+    let other = Lease::new(&registry).unwrap();
+    other.configuration().replace(0, Some(extra)).unwrap();
     let plan = registry.lock().unwrap().plan.clone();
     assert_eq!(plan.union.vectorscope.len(), 2);
     assert_eq!(plan.union.vectorscope[0].x, 1);
@@ -212,18 +239,18 @@ mod tests {
   #[test]
   fn observer_cannot_replace_default_primary_or_overwrite_a_newer_configuration() {
     let registry = Arc::new(Mutex::new(Registry::default()));
-    let peer = Lease::attach(&registry, request(1)).unwrap();
-    {
-      let mut g = registry.lock().unwrap();
-      assert_eq!(g.plan.union.vectorscope[0].x, 0);
-      assert_eq!(g.replace(peer.id, 1, request(0)), Ok(2));
-      assert!(g.replace(peer.id, 1, request(1)).is_err());
-      let mut invalid = request(1);
-      invalid.vectorscope[0].key = "invalid".into();
-      assert!(g.replace(peer.id, 2, invalid).is_err());
-      assert_eq!(g.plan.union, request(0));
-    }
+    let peer = Lease::new(&registry).unwrap();
+    peer.configuration().replace(0, Some(request(1))).unwrap();
+    let handle = peer.configuration();
+    assert_eq!(registry.lock().unwrap().plan.union.vectorscope[0].x, 0);
+    assert_eq!(handle.replace(1, Some(request(0))), Ok(2));
+    assert!(handle.replace(1, Some(request(1))).is_err());
+    let mut invalid = request(1);
+    invalid.vectorscope[0].key = "invalid".into();
+    assert!(handle.replace(2, Some(invalid)).is_err());
+    assert_eq!(registry.lock().unwrap().plan.union, request(0));
     drop(peer);
+    assert!(handle.replace(2, Some(request(1))).is_err());
     assert_eq!(
       registry.lock().unwrap().plan.union,
       AnalysisRequests::default()

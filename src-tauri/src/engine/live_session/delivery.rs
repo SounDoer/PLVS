@@ -77,10 +77,14 @@ pub(crate) struct Reader {
   incoming: Receiver<Message>,
   progress: Arc<StreamProgress>,
   _lease: Arc<()>,
-  _demand: Option<demand::Lease>,
+  demand: Option<Arc<demand::Lease>>,
 }
 
 impl Reader {
+  pub fn configuration(&self) -> Option<demand::Configuration> {
+    self.demand.as_ref().map(|lease| lease.configuration())
+  }
+
   // Mark the sequence issued only at the transport boundary. A queued message
   // that this reader has never seen cannot be acknowledged ahead of time.
   pub(crate) fn serve(
@@ -234,13 +238,27 @@ impl Delivery {
     progress: Arc<StreamProgress>,
     requests: Option<AnalysisRequests>,
   ) -> Result<Reader, String> {
-    let demand = requests
-      .map(|r| demand::Lease::attach(&self.registry, r))
-      .transpose()?;
+    let demand = if self.readers.is_empty() {
+      None
+    } else {
+      Some(demand::Lease::new(&self.registry)?)
+    };
     let (outgoing, incoming) = sync_channel((MAX_FRAMES_INFLIGHT + LOSS_LIMIT) as usize);
     let lease = Arc::new(());
+    let display = demand.as_ref().map_or(0, |lease| lease.id);
+    let reader = Reader {
+      incoming,
+      progress: progress.clone(),
+      _lease: lease.clone(),
+      demand,
+    };
+    if let Some(configuration) = reader.configuration() {
+      configuration.replace(0, requests)?;
+    } else if requests.is_some() {
+      return Err("Desktop requests belong to the Live session".into());
+    }
     self.readers.push(Subscription {
-      display: demand.as_ref().map_or(0, |lease| lease.id),
+      display,
       outgoing,
       lease: Arc::downgrade(&lease),
       progress: progress.clone(),
@@ -251,12 +269,7 @@ impl Delivery {
       skipped: 0,
       boundary: None,
     });
-    Ok(Reader {
-      _demand: demand,
-      incoming,
-      progress,
-      _lease: lease,
-    })
+    Ok(reader)
   }
 
   pub fn desktop_messages(&self) -> u64 {
@@ -375,6 +388,60 @@ mod tests {
     delivery.losses(3, boundary);
     assert_eq!(delivery.desktop_messages(), 4 + LOSS_LIMIT);
     assert_eq!(session.acknowledged(), 1);
+  }
+
+  #[test]
+  fn changing_demand_does_not_replace_a_reader_or_relabel_queued_frames() {
+    let mut delivery = Delivery::default();
+    let _desktop = delivery.attach(StreamProgress::new(1), None).unwrap();
+    let peer = delivery.attach(StreamProgress::new(2), None).unwrap();
+    delivery
+      .registry
+      .lock()
+      .unwrap()
+      .desktop(AnalysisRequests {
+        spectral_waveform: true,
+        ..Default::default()
+      })
+      .unwrap();
+    let handle = peer.configuration().unwrap();
+    let extra = AnalysisRequests {
+      spatial_frequency: true,
+      ..Default::default()
+    };
+    assert_eq!(handle.replace(1, Some(extra)), Ok(2));
+    let plan = delivery.registry.lock().unwrap().plan.clone();
+    assert!(plan.union.spatial_frequency);
+    assert!(plan.projection(0).is_some());
+    assert!(delivery
+      .publish(frame(), Progress::default(), Boundary::default(), &plan)
+      .unwrap());
+    assert_eq!(handle.replace(2, None), Ok(3));
+    let next = delivery.registry.lock().unwrap().plan.clone();
+    assert!(!next.union.spatial_frequency);
+    assert!(delivery
+      .publish(frame(), Progress::default(), Boundary::default(), &next)
+      .unwrap());
+    assert!(matches!(
+      peer.incoming.try_recv(),
+      Ok(Message::Frame {
+        seq: 1,
+        projection: Some(first),
+        ..
+      }) if first.spatial_frequency && !first.spectral_waveform
+    ));
+    assert!(matches!(
+      peer.incoming.try_recv(),
+      Ok(Message::Frame {
+        seq: 2,
+        projection: None,
+        ..
+      })
+    ));
+    drop(peer);
+    assert!(handle
+      .replace(3, Some(AnalysisRequests::default()))
+      .is_err());
   }
 
   #[test]
