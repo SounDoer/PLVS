@@ -562,7 +562,6 @@ fn check_cli_host_layout() -> DoctorCheck {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use std::time::{SystemTime, UNIX_EPOCH};
 
   #[cfg(target_os = "linux")]
   #[test]
@@ -648,29 +647,19 @@ mod tests {
 
   #[test]
   fn writable_dir_check_creates_and_removes_probe_file() {
-    let dir = env::temp_dir().join(format!(
-      "plvs-doctor-test-{}",
-      SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_nanos()
-    ));
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("probe");
     let result = check_writable_dir("test-dir", "OK", "Error", &dir);
     assert_eq!(result.status, DoctorStatus::Ok);
     assert!(dir.exists());
     assert!(!dir.join(DOCTOR_WRITE_TEST_FILE).exists());
-    fs::remove_dir_all(dir).unwrap();
+    root.close().unwrap();
   }
 
   #[test]
   fn writable_dir_check_reports_error_when_path_is_file() {
-    let dir = env::temp_dir().join(format!(
-      "plvs-doctor-test-{}",
-      SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_nanos()
-    ));
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("probe");
     fs::create_dir_all(&dir).unwrap();
     let file_path = dir.join("not-a-directory");
     fs::write(&file_path, b"plvs doctor").unwrap();
@@ -682,7 +671,7 @@ mod tests {
     assert_eq!(result.details["exists"], true);
     assert_eq!(result.details["writable"], false);
 
-    fs::remove_dir_all(dir).unwrap();
+    root.close().unwrap();
   }
 
   #[test]
@@ -716,13 +705,8 @@ mod tests {
 
   #[test]
   fn sidecar_check_reports_warning_for_missing_sidecar_path() {
-    let dir = env::temp_dir().join(format!(
-      "plvs-doctor-test-{}",
-      SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_nanos()
-    ));
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("probe");
     fs::create_dir_all(&dir).unwrap();
     let sidecar_path = dir.join(crate::sidecar::sidecar_binary_name("ffmpeg"));
 
@@ -736,6 +720,6 @@ mod tests {
     assert_eq!(result.details["runnable"], false);
     assert_eq!(result.details["fileAnalysisAvailable"], false);
 
-    fs::remove_dir_all(dir).unwrap();
+    root.close().unwrap();
   }
 }
