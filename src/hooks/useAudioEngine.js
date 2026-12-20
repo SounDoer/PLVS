@@ -200,13 +200,24 @@ export function useAudioEngine({
       const unclaimed = transport.rejoinRef?.current?.boundary?.streamId;
       if (unclaimed != null) {
         // File switching uses halt(), which publishes stopped directly.
-        const paused = lifecycle === "error" ? null : pausedAttachment(transport.rejoinRef.current);
+        const inspected = transport.rejoinRef.current;
+        const emptyApp =
+          isLinux() &&
+          /^app-[0-9a-f]{32}$/.test(inspected.continuationKey?.[0]) &&
+          !inspected.hasMeasurement;
+        const paused = lifecycle === "error" || emptyApp ? null : pausedAttachment(inspected);
+        const reporter = beginAudioDropStream?.(true);
         transport.rejoinRef.current = paused;
         trackStop(
-          stopAudioCapture(unclaimed, Boolean(paused)).catch((error) => {
-            if (transport.rejoinRef.current === paused) transport.rejoinRef.current = null;
-            throw error;
-          })
+          stopAudioCapture(unclaimed, Boolean(paused))
+            .then((finalBoundary) => {
+              const boundary = finalBoundary ?? inspected.boundary;
+              reporter?.total?.(boundary.droppedChunks);
+            })
+            .catch((error) => {
+              if (transport.rejoinRef.current === paused) transport.rejoinRef.current = null;
+              throw error;
+            })
         );
       }
       const stopResult = stopInFlightRef.current;
@@ -294,13 +305,15 @@ export function useAudioEngine({
             continuable: true,
           }
         : null);
-    if (continuationRef) continuationRef.current = null;
     const retrying = recoveryPendingRef.current;
     const continueSession =
       !retrying &&
       continuation?.continuable === true &&
       continuation.deviceId === captureDeviceId &&
       continuation.format === captureFormatSignature;
+    // Keep compatible continuation metadata until the replacement actually
+    // commits. A cancelled discovery or start must leave the next Start usable.
+    if (!continueSession && continuationRef) continuationRef.current = null;
     let restoreClock = rejoinId != null || (attachment?.continuable && continueSession);
     const clearAfterSourceCheck =
       !retrying &&
@@ -319,8 +332,12 @@ export function useAudioEngine({
     let streamId;
     let opening = false;
     let nativeStart = null;
-    const paused = rejoinId != null ? pausedAttachment(attachment) : null;
+    const hasMeasurement = continueSession || (rejoinId != null && attachment.hasMeasurement);
+    const paused =
+      rejoinId != null ? pausedAttachment(attachment) : continueSession ? attachment : null;
     const forgetPause = () => {
+      if (continuationRef && continuationRef.current === continuation)
+        continuationRef.current = null;
       if (paused && transport.rejoinRef.current === paused) transport.rejoinRef.current = null;
     };
     let meter = null;
@@ -329,7 +346,7 @@ export function useAudioEngine({
       mode: "tauri",
       unsubs,
       meter: null,
-      continuable: !linuxApplication && !retrying && !deferSourceReset,
+      continuable: (!linuxApplication || hasMeasurement) && !retrying && !deferSourceReset,
     };
     const releaseListeners = () => {
       for (const unlisten of unsubs.splice(0)) {
@@ -339,6 +356,7 @@ export function useAudioEngine({
       }
     };
     const stopForDisconnectedSource = () => {
+      forgetPause();
       releaseRejoin();
       disconnected = true;
       halt(new Error("Source Disconnected"));
@@ -354,6 +372,7 @@ export function useAudioEngine({
       );
     };
     const stopForCaptureFailure = (message, reason) => {
+      forgetPause();
       releaseRejoin();
       disconnected = true;
       halt(new Error(message));
@@ -712,6 +731,8 @@ export function useAudioEngine({
               onDroppedChunks: reportDrop,
               onSessionRestarted: () => {
                 restoreClock = false;
+                forgetPause();
+                if (linuxApplication) liveAudio.continuable = false;
                 reportDrop?.restart?.();
                 // Native validates actual PCM topology after frontend preflight.
                 // Refused carry starts a new timeline before its first frame.

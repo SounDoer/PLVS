@@ -275,6 +275,7 @@ impl Delivery {
     diagnostics: Arc<UiFrameDiagnosticsCounters>,
     resumed: bool,
   ) -> std::io::Result<(Self, JoinHandle<Result<(), String>>)> {
+    output.progress.resumed.store(resumed, Ordering::Release);
     let mut delivery = Self {
       registry,
       ..Default::default()

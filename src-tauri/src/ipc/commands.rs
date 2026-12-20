@@ -1014,6 +1014,7 @@ pub fn live_attachment(
     "channelRoles": roles,
     "continuationKey": key,
     "selectedDeviceId": selected,
+    "hasMeasurement": state.live.has_measurement(boundary.stream_id),
     "continuable": continuable
   }))
 }

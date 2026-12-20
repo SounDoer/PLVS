@@ -37,6 +37,7 @@ pub struct StreamProgress {
   // Only the delivery worker and the reload command touch this lock.
   replacement: Mutex<Option<Channel<InvokeResponseBody>>>,
   resend_grid: std::sync::atomic::AtomicBool,
+  resumed: std::sync::atomic::AtomicBool,
   losses_sent: AtomicU64,
   losses_acked: AtomicU64,
   pub id: u32,
@@ -156,6 +157,20 @@ impl LiveSession {
     }
   }
 
+  // A new application stream may still be waiting for its first PCM.
+  // A resumed stream already owns a measurement even before the first frame.
+  pub fn has_measurement(&self, stream: Option<u32>) -> bool {
+    self
+      .progress
+      .lock()
+      .unwrap_or_else(|e| e.into_inner())
+      .as_ref()
+      .is_some_and(|p| {
+        Some(p.id) == stream
+          && (p.resumed.load(Ordering::Acquire) || p.sent.load(Ordering::Acquire) > 0)
+      })
+  }
+
   pub fn acknowledged(&self) -> u64 {
     self
       .progress
@@ -169,6 +184,20 @@ impl LiveSession {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn attachment_distinguishes_an_empty_application_from_a_measured_stream() {
+    let session = LiveSession::default();
+    let first = session.begin_delivery(1).unwrap();
+    assert!(!session.has_measurement(Some(1)));
+    first.issued(1);
+    assert!(session.has_measurement(Some(1)));
+    let second = session.begin_delivery(2).unwrap();
+    assert!(!session.has_measurement(Some(1)));
+    second.resumed.store(true, Ordering::Release);
+    assert!(session.has_measurement(Some(2)));
+    assert!(!session.has_measurement(None));
+  }
 
   #[test]
   fn a_superseded_or_used_start_cannot_replace_the_current_source() {

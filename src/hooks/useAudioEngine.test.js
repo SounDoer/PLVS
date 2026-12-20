@@ -1652,14 +1652,41 @@ describe("useAudioEngine", () => {
       ["discovery", "stopped"],
       ["swap", "stopping"],
       ["swap", "stopped"],
+      ["resume", "stopping"],
+      ["linux", "stopping"],
+      ["ordinary", "stopping"],
     ])(
       "cancels reload during %s via %s without losing the paused measurement",
       async (phase, lifecycle) => {
         const props = baseProps({ current: null });
+        if (phase === "linux") {
+          vi.spyOn(platform, "isLinux").mockReturnValue(true);
+          props.captureDeviceId = "app-" + "a".repeat(32);
+        }
+        if (phase === "ordinary")
+          props.continuationRef.current = {
+            deviceId: props.captureDeviceId,
+            format: "2:48000",
+            continuable: true,
+          };
         const rejoinRef = {
-          current: { boundary: { streamId: 42 }, continuationKey: ["lb-main", "2:48000"] },
+          current:
+            phase === "ordinary"
+              ? null
+              : {
+                  boundary: { streamId: phase === "resume" ? null : 42, droppedChunks: 2 },
+                  hasMeasurement: true,
+                  continuable: phase === "resume",
+                  continuationKey: [props.captureDeviceId, "2:48000"],
+                },
         };
-        const transport = (running, state) => ({ ...transportFor(running, state), rejoinRef });
+        const total = vi.fn();
+        const transport = (running, state) => ({
+          ...transportFor(running, state),
+          rejoinRef,
+          beginAudioDropStream: () => ({ total }),
+        });
+        vi.mocked(stopAudioCapture).mockResolvedValueOnce({ streamId: null, droppedChunks: 5 });
         let release;
         const pending = new Promise((resolve) => {
           release = resolve;
@@ -1688,6 +1715,8 @@ describe("useAudioEngine", () => {
         await waitFor(() => expect(stopAudioCapture).toHaveBeenCalledOnce());
         expect(vi.mocked(stopAudioCapture).mock.calls[0][0]).toBe(42);
         expect(vi.mocked(stopAudioCapture).mock.calls[0][1]).not.toBe(false);
+        if (phase === "discovery") expect(total).toHaveBeenCalledExactlyOnceWith(5);
+        vi.mocked(startAudioCapture).mockClear();
         view.rerender(transport(true, "starting"));
         await waitFor(() =>
           expect(startAudioCapture).toHaveBeenLastCalledWith(
