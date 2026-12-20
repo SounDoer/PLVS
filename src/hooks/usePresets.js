@@ -354,11 +354,25 @@ export function usePresets({
     ]
   );
 
+  const applyingPresetRef = useRef(false);
+  const applicationRevision = useRef(0);
+  const capturedAt = useRef(new WeakMap());
+  const assertCaptureCurrent = useCallback((revision = applicationRevision.current) => {
+    if (applyingPresetRef.current || revision !== applicationRevision.current)
+      throw new SceneOperationUnavailableError(SCENE_OPERATIONS.presetApply, "alreadyApplying");
+  }, []);
   const captureSnapshot = useCallback(async () => {
+    const revision = applicationRevision.current;
+    assertCaptureCurrent(revision);
     const bounds = await readWindowBounds();
+    assertCaptureCurrent(revision);
     const snapshot = clone(scene);
-    return bounds ? { ...snapshot, windowBounds: bounds } : snapshot;
-  }, [scene]);
+    if (bounds) snapshot.windowBounds = bounds;
+    // Agent Control can separate capture and commit. Never serialize this
+    // process-local version into the shared Library or an exported Preset.
+    capturedAt.current.set(snapshot, revision);
+    return snapshot;
+  }, [scene, assertCaptureCurrent]);
 
   const { applied: activePreset, saved } = presets;
   useEffect(() => {
@@ -407,6 +421,7 @@ export function usePresets({
 
   const saveSnapshot = useCallback(
     (name, snapshot) => {
+      assertCaptureCurrent(capturedAt.current.get(snapshot));
       const trimmed = String(name ?? "").trim();
       if (!trimmed) return null;
       const preset = {
@@ -418,7 +433,7 @@ export function usePresets({
       write({ list: [...current.list, preset], activeId: preset.id });
       return preset;
     },
-    [write]
+    [write, assertCaptureCurrent]
   );
 
   // Decided during the first render: the workspace provider stores its state right after mount,
@@ -429,12 +444,14 @@ export function usePresets({
     if (defaultPresetSeededRef.current) return;
     defaultPresetSeededRef.current = true;
     if (seedDefaultPreset) {
-      captureSnapshot().then((snapshot) => saveSnapshot(DEFAULT_PRESET_NAME, snapshot));
+      captureSnapshot()
+        .then((snapshot) => saveSnapshot(DEFAULT_PRESET_NAME, snapshot))
+        .catch(onApplyError);
     }
     // Settled either way: an installation that already existed must not be seeded later from a
     // new workspace. Losing the write to another window settling it at the same moment is fine.
     markStarterItemsSeeded().catch(() => {});
-  }, [seedDefaultPreset, captureSnapshot, saveSnapshot]);
+  }, [seedDefaultPreset, captureSnapshot, saveSnapshot, onApplyError]);
 
   const save = useCallback(
     async (name) => {
@@ -448,7 +465,6 @@ export function usePresets({
     [assertSceneOperationAllowed, captureSnapshot, saveSnapshot]
   );
 
-  const applyingPresetRef = useRef(false);
   const assertCanApplySnapshot = useCallback(() => {
     assertSceneOperationAllowed(SCENE_OPERATIONS.presetApply);
     if (applyingPresetRef.current) {
@@ -707,6 +723,7 @@ export function usePresets({
       const preflight = preflightApplySnapshot(id, { presetOverride });
       if (!preflight) return false;
       applyingPresetRef.current = true;
+      applicationRevision.current += 1;
       try {
         return await applyPreparedSnapshot(id, preflight, applyWorkspace, stillCurrent);
       } catch (error) {
@@ -807,6 +824,7 @@ export function usePresets({
 
   const updateSnapshot = useCallback(
     (id, snapshot) => {
+      assertCaptureCurrent(capturedAt.current.get(snapshot));
       // Keep the version the caller saw before awaiting native bounds.
       const expected = presets.list.find((p) => p.id === id);
       const current = normalizePresets(presetsStore.read());
@@ -822,7 +840,7 @@ export function usePresets({
       });
       return updated;
     },
-    [presets.list, write]
+    [presets.list, write, assertCaptureCurrent]
   );
 
   const update = useCallback(

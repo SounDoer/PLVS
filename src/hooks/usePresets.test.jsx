@@ -312,6 +312,51 @@ describe("usePresets", () => {
     expect(presetsStore.read().appliedPreset.windowBounds).toEqual(base.windowBounds);
   });
 
+  it("refuses capture or commit across an automatic native window transition", async () => {
+    mocks.isTauri.mockReturnValue(true);
+    const { result } = renderPresetHook();
+    await act(async () => {
+      await result.current.presets.save("Original");
+    });
+    const base = result.current.presets.list[0];
+    const snapshot = await result.current.presets.captureSnapshot();
+    let read, finish;
+    mocks.currentWindowBounds.mockReturnValueOnce(
+      new Promise((resolve) => {
+        read = resolve;
+      })
+    );
+    const pending = result.current.presets.save("Pending");
+    mocks.applyWindowBounds.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    const next = { ...base, windowBounds: { ...base.windowBounds, x: 200 } };
+    await act(async () => {
+      presetsStore.patch({ list: [next] });
+    });
+    expect(mocks.applyWindowBounds).toHaveBeenCalledWith(next.windowBounds);
+    await expect(result.current.presets.update(base.id)).rejects.toMatchObject({
+      reason: "alreadyApplying",
+    });
+    await expect(result.current.presets.save("Mixed")).rejects.toMatchObject({
+      reason: "alreadyApplying",
+    });
+    await act(async () => {
+      finish();
+    });
+    read(base.windowBounds);
+    await expect(pending).rejects.toMatchObject({ reason: "alreadyApplying" });
+    expect(() => result.current.presets.saveSnapshot("Stale", snapshot)).toThrow();
+    expect(() => result.current.presets.updateSnapshot(base.id, snapshot)).toThrow();
+    expect(presetsStore.read().list).toEqual([next]);
+    await act(async () => {
+      await result.current.presets.save("After");
+    });
+    expect(result.current.presets.list).toHaveLength(2);
+  });
+
   it("restores native chrome and geometry after a superseded bounds write", async () => {
     mocks.isTauri.mockReturnValue(true);
     const { result } = renderPresetHook();
