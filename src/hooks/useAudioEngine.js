@@ -72,7 +72,7 @@ const CAPTURE_INVALIDATION_RETRY_STEP_MS = 300;
  *   channelRolesRef: { current: any },
  *   dialogueGatingRef: { current: any },
  *   dialogueVadEngineRef: { current: any },
- *   transport: {rejoinRef?: {current: any}} & Pick<
+ *   transport: {rejoinRef?: {current: any},restoreStoppedHistory?: (history:any)=>void} & Pick<
  *     ReturnType<typeof import("./useCaptureTransport.js").useCaptureTransport>,
  *     "running" | "lifecycle" | "halt" | "markStarted" | "markStopped" | "markStopFailed" | "markSourceWaiting" | "beginAudioDropStream"
  *   >,
@@ -212,6 +212,7 @@ export function useAudioEngine({
             .then((finalBoundary) => {
               const boundary = finalBoundary ?? inspected.boundary;
               reporter?.total?.(boundary.droppedChunks);
+              transport.restoreStoppedHistory?.(inspected.history);
               if (finalBoundary?.continuable === false && transport.rejoinRef.current === paused)
                 transport.rejoinRef.current = null;
             })
@@ -315,7 +316,9 @@ export function useAudioEngine({
     // Keep compatible continuation metadata until the replacement actually
     // commits. A cancelled discovery or start must leave the next Start usable.
     if (!continueSession && continuationRef) continuationRef.current = null;
-    let restoreClock = rejoinId != null || (attachment?.continuable && continueSession);
+    // The first delivered frame owns the clock, even when Stop beat the
+    // previous channel's first message and only ordinary carry survived.
+    let restoreClock = rejoinId != null || continueSession;
     const clearAfterSourceCheck =
       !retrying &&
       !captureDeviceUnavailable &&
@@ -868,7 +871,9 @@ export function useAudioEngine({
               : await stopAudioCapture(streamId);
             if (stoppedAt?.continuable === false) forgetPause();
             meter?.reconcileLoss?.(stoppedAt);
-            await intake.finishHistory?.();
+            if (rejoinId != null && intake.historyGeneration == null)
+              transport.restoreStoppedHistory?.(attachment.history);
+            else await intake.finishHistory?.();
             return stoppedAt;
           },
           () => {}

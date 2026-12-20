@@ -68,17 +68,8 @@ export function useCaptureTransport({ display, getLiveIntake }) {
 
   const rejoinRef = useRef(null);
   const [, refreshHistory] = useState(0);
-  const resumeReload = useEffectEvent((attachment) => {
-    if (attachment?.error) {
-      display.raiseNotice("error", "Live Session Unavailable", attachment.error, {
-        requiresAttention: true,
-      });
-      return;
-    }
-    if (!attachment?.boundary || lifecycleRef.current !== "stopped" || deviceTransitionRef.current)
-      return;
-    const { boundary, continuable, history } = attachment;
-    if (!boundary.streamId && history?.sampleRate && history.retentionSec > 0) {
+  const restoreStoppedHistory = (history) => {
+    if (history?.sampleRate && history.retentionSec > 0) {
       void getLiveIntake()
         .restoreStoppedHistory(
           history.generation,
@@ -91,6 +82,18 @@ export function useCaptureTransport({ display, getLiveIntake }) {
             refreshHistory((version) => version + 1);
         });
     }
+  };
+  const resumeReload = useEffectEvent((attachment) => {
+    if (attachment?.error) {
+      display.raiseNotice("error", "Live Session Unavailable", attachment.error, {
+        requiresAttention: true,
+      });
+      return;
+    }
+    if (!attachment?.boundary || lifecycleRef.current !== "stopped" || deviceTransitionRef.current)
+      return;
+    const { boundary, continuable, history } = attachment;
+    if (!boundary.streamId) restoreStoppedHistory(history);
     if (!boundary.streamId && !continuable) return;
     rejoinRef.current = attachment;
     if (!boundary.streamId && boundary.droppedChunks) recordAudioDrop(boundary.droppedChunks);
@@ -365,6 +368,7 @@ export function useCaptureTransport({ display, getLiveIntake }) {
 
   return {
     rejoinRef,
+    restoreStoppedHistory,
     running,
     lifecycle,
     getResetLifecycle: () => deviceTransitionRef.current ?? lifecycleRef.current,

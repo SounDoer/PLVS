@@ -1687,11 +1687,14 @@ describe("useAudioEngine", () => {
             format: "2:48000",
             continuable: true,
           };
+        const restoreStoppedHistory = vi.fn();
+        const history = { generation: 4, sampleRate: 48000, retentionSec: 600 };
         const rejoinRef = {
           current:
             phase === "ordinary"
               ? null
               : {
+                  history,
                   boundary: { streamId: phase === "resume" ? null : 42, droppedChunks: 2 },
                   continuable: phase === "resume",
                   continuationKey: [props.captureDeviceId, "2:48000"],
@@ -1701,6 +1704,7 @@ describe("useAudioEngine", () => {
         const transport = (running, state) => ({
           ...transportFor(running, state),
           rejoinRef,
+          restoreStoppedHistory,
           beginAudioDropStream: () => ({ total }),
         });
         vi.mocked(stopAudioCapture).mockResolvedValueOnce({
@@ -1737,6 +1741,8 @@ describe("useAudioEngine", () => {
         expect(vi.mocked(stopAudioCapture).mock.calls[0][0]).toBe(42);
         expect(vi.mocked(stopAudioCapture).mock.calls[0][1]).not.toBe(false);
         if (phase === "discovery") expect(total).toHaveBeenCalledExactlyOnceWith(5);
+        if (phase === "discovery" || phase === "swap")
+          expect(restoreStoppedHistory).toHaveBeenCalledExactlyOnceWith(history);
         vi.mocked(startAudioCapture).mockClear();
         view.rerender(transport(true, "starting"));
         await waitFor(() =>
@@ -1776,6 +1782,9 @@ describe("useAudioEngine", () => {
       );
       expect(props.intake.reset).not.toHaveBeenCalled();
       expect(props.continuationRef.current).toBeNull();
+      const { onFrame } = vi.mocked(startAudioCapture).mock.lastCall[0];
+      act(() => onFrame({ seq: 1, timestampMs: 20, historyOffsetMs: 6300, peakDb: [-12] }));
+      expect(props.resetTimer).toHaveBeenCalledWith({ restart: true, elapsedMs: 6320 });
     });
 
     it("starts fresh, history included, when the Source changed while stopped", async () => {
