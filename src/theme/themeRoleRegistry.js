@@ -122,7 +122,7 @@ const RAW_THEME_ROLE_REGISTRY = [
     recipe: "text-secondary",
     dependencies: ["core.text", "core.surface"],
     bindings: { css: ["--muted-foreground"] },
-    advanced: colorOverride("Interface", "Secondary Text", "Supporting labels and descriptions."),
+    advanced: colorOverride("Interface", "Tertiary Text", "Supporting labels and descriptions."),
   }),
   role("interface.text.annotation", {
     kind: "color",
@@ -130,11 +130,7 @@ const RAW_THEME_ROLE_REGISTRY = [
     recipe: "text-annotation",
     dependencies: ["core.text", "core.surface"],
     bindings: { css: ["--ui-text-annotation"] },
-    advanced: colorOverride(
-      "Interface",
-      "Annotation Text",
-      "Units, axes, and compact annotations."
-    ),
+    advanced: colorOverride("Interface", "Secondary Text", "Units, axes, and compact annotations."),
   }),
   role("interface.content.onAccent", {
     kind: "color",

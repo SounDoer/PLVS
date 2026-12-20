@@ -191,7 +191,8 @@ describe("ThemeEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Interface" }));
 
     expect(screen.getByText("Panel Surface")).toBeTruthy();
-    expect(screen.getByText("Annotation Text")).toBeTruthy();
+    expect(screen.getByText("Secondary Text")).toBeTruthy();
+    expect(screen.getByText("Tertiary Text")).toBeTruthy();
     expect(screen.getByText("Focus Ring")).toBeTruthy();
     expect(screen.getByText("Waveform")).toBeTruthy();
     expect(screen.queryByText(/--/)).toBeNull();

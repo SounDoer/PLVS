@@ -55,10 +55,10 @@ describe("Theme Role Registry", () => {
     expect(getThemeRole("waveform.grid")).toBeNull();
   });
 
-  it("publishes Annotation Text and the keyboard focus ring to theme authors", () => {
+  it("publishes Secondary Text and the keyboard focus ring to theme authors", () => {
     expect(getThemeRole("interface.text.annotation")).toMatchObject({
       bindings: { css: ["--ui-text-annotation"] },
-      advanced: { label: "Annotation Text" },
+      advanced: { label: "Secondary Text" },
     });
     expect(getThemeRole("spectrogram.axisLabel").dependencies).toEqual([
       "interface.text.annotation",

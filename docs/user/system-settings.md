@@ -328,7 +328,9 @@ active, but appear dimmed and cannot be armed until there is something to restor
 
 **Advanced → Interface → Primary Text** also supplies ordinary text on panels, raised surfaces,
 neutral controls, and selected surfaces. Text on solid Accent, Success, Warning, and Danger areas
-has separate controls.
+has separate controls. **Secondary Text** covers units, axes and compact annotations.
+**Tertiary Text** covers supporting labels and descriptions. Themes saved with the former
+Annotation Text and Secondary Text names retain their overrides for the same elements.
 Advanced opens with every role group collapsed. **Live & Snapshot** contains the shared History
 Primary and History Secondary data colours plus the two transport indicators. A module's History
 exception remains flat in that module's group, directly after its corresponding Live role; Auto is

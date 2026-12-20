@@ -84,7 +84,7 @@ export const THEME_CONTRAST_CHECKS = [
     standard: WCAG_TEXT_CONTRAST,
   },
   {
-    label: "Secondary Text on Panel",
+    label: "Tertiary Text on Panel",
     foreground: "interface.text.secondary",
     background: "interface.surface.panel",
     targetRatio: 4.5,
@@ -94,7 +94,7 @@ export const THEME_CONTRAST_CHECKS = [
     standard: WCAG_TEXT_CONTRAST,
   },
   {
-    label: "Annotation Text on Panel",
+    label: "Secondary Text on Panel",
     foreground: "interface.text.annotation",
     background: "interface.surface.panel",
     targetRatio: 4.5,

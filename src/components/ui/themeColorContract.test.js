@@ -61,7 +61,7 @@ describe("theme color contract", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("routes technical annotations through the public Annotation Text role", () => {
+  it("routes technical annotations through the public Secondary Text role", () => {
     const registry = readFileSync(
       new URL("../../theme/themeRoleRegistry.js", import.meta.url),
       "utf8"

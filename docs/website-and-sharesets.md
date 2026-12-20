@@ -32,7 +32,7 @@ Sharesets intake uses `assessPortableThemeSharesetsPublication()` after strict p
 validation. A malformed, incompatible, or unresolvable Theme is invalid rather than a visual
 finding. For a valid Theme, visual analysis retains the established WCAG 2.2 reference targets:
 
-- SC 1.4.3 at 4.5:1 for the small text pairs the analyser covers, including Annotation Text;
+- SC 1.4.3 at 4.5:1 for the small text pairs the analyser covers, including Secondary Text;
 - SC 1.4.11 at 3:1 for the essential data and snapshot graphics the analyser covers.
 
 Contrast findings and PLVS-specific OKLab separation, surface hierarchy, and Intensity-stop

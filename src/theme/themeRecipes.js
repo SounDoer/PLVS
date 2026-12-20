@@ -118,7 +118,7 @@ export const THEME_RECIPES = Object.freeze({
     mixHex(surface, text, SURFACE_STEP[context.colorScheme].muted)
   ),
   "text-primary": recipe([[SOLID], [SOLID, SOLID, SOLID]], SOLID, ([text]) => text),
-  // Stored keys predate the three levels. Secondary is the quietest level.
+  // Stored keys predate the three levels. The old secondary key supplies Tertiary Text.
   // Light needs a darker neutral base for legibility on menus and hovered controls.
   "text-secondary": recipe([[SOLID, SOLID]], SOLID, ([text, surface], context) => {
     const base =
