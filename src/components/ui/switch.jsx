@@ -33,7 +33,7 @@ export const Switch = forwardRef(function Switch(
       <span
         aria-hidden="true"
         data-slot="switch-thumb"
-        className={`pointer-events-none absolute left-px rounded-full transition-transform ${COMPACT_SWITCH_THUMB_CLASS}`}
+        className={`pointer-events-none absolute left-[2px] rounded-full transition-transform ${COMPACT_SWITCH_THUMB_CLASS}`}
       />
     </span>
   );

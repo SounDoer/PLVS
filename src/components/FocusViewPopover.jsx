@@ -186,7 +186,7 @@ export function FocusViewPopoverContent({
             Dock
           </Label>
           {/* Keep the switch-row spacing; the full-height select uses its vertical padding. */}
-          <div className="flex h-[var(--ui-switch-h)] items-center">
+          <div className="flex h-[var(--ui-toggle)] items-center">
             <Select
               value={dockEdge ?? "off"}
               onValueChange={(value) => onDockChange(value === "off" ? null : value)}

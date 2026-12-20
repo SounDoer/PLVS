@@ -87,6 +87,10 @@ function effect(color, opacity) {
   return { color, opacity };
 }
 
+function neutralEdge(surface, scheme) {
+  return scheme === "dark" ? mixHex(surface, "#ffffff", 0.12) : mixHex(surface, "#000000", 0.1);
+}
+
 const SOLID = THEME_VALUE_KINDS.SOLID_COLOR;
 const EFFECT = THEME_VALUE_KINDS.COLOR_EFFECT;
 
@@ -114,18 +118,18 @@ export const THEME_RECIPES = Object.freeze({
     mixHex(surface, text, SURFACE_STEP[context.colorScheme].muted)
   ),
   "text-primary": recipe([[SOLID], [SOLID, SOLID, SOLID]], SOLID, ([text]) => text),
-  "text-secondary": recipe([[SOLID, SOLID]], SOLID, ([text, surface], context) =>
-    mixHex(surface, text, context.colorScheme === "light" ? 0.62 : 0.58)
-  ),
+  // Stored keys predate the three levels. Secondary is the quietest level.
+  // Light needs a darker neutral base for legibility on menus and hovered controls.
+  "text-secondary": recipe([[SOLID, SOLID]], SOLID, ([text, surface], context) => {
+    const base =
+      context.colorScheme === "light" ? neutralEdge(surface, context.colorScheme) : surface;
+    return mixHex(base, text, 0.65);
+  }),
   "text-annotation": recipe([[SOLID, SOLID]], SOLID, ([text, surface]) =>
-    mixHex(surface, text, 0.7)
+    mixHex(surface, text, 0.8)
   ),
   border: recipe([[SOLID]], SOLID, ([surface], context) =>
-    mixHex(
-      surface,
-      context.colorScheme === "dark" ? "#ffffff" : "#000000",
-      context.colorScheme === "dark" ? 0.12 : 0.1
-    )
+    neutralEdge(surface, context.colorScheme)
   ),
   "focus-ring": recipe([[SOLID, SOLID]], SOLID, ([accent]) => accent),
   shadow: recipe([[SOLID, SOLID]], EFFECT, ([workspace, text], context) =>

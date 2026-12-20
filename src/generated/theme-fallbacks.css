@@ -10,8 +10,8 @@
   --secondary: #323232;
   --muted: #222222;
   --foreground: #f2f2f2;
-  --muted-foreground: #989898;
-  --ui-text-annotation: #b2b2b2;
+  --muted-foreground: #a7a7a7;
+  --ui-text-annotation: #c7c7c7;
   --primary-foreground: #f2f2f2;
   --card-foreground: #f2f2f2;
   --popover-foreground: #f2f2f2;
@@ -36,7 +36,7 @@
   --ui-loudness-momentary-snap: #947200;
   --ui-loudness-shortterm: #008ad9;
   --ui-loudness-shortterm-snap: #5a62b3;
-  --ui-loudness-reference: #b2b2b2;
+  --ui-loudness-reference: #c7c7c7;
   --ui-loudness-selection: #d8b726;
   --ui-loudness-grid: #2e2e2e;
   --ui-spectrum-primary: #d97700;

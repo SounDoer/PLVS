@@ -81,9 +81,6 @@
      shell and the switches grow with the text beside them. See Control Height in design-tokens.md. */
   --ui-shell-h: calc(var(--ui-control-h) + 4px);
   --ui-row-h: calc(var(--ui-control-h) + 8px);
-  --ui-switch-h: round(calc(var(--ui-control-h) * 2 / 3), 2px);
-  --ui-switch-w: calc(var(--ui-switch-h) * 2 - 4px);
-  --ui-switch-thumb: calc(var(--ui-switch-h) - 4px);
 
   --ui-font-mono:
     "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -292,7 +289,7 @@ html[data-keyboard-nav="true"] button:not(:disabled):focus-visible[class~="hover
   --range-thumb: var(--background);
   -webkit-appearance: none;
   appearance: none;
-  height: 1rem;
+  height: var(--ui-toggle);
   background: transparent;
   cursor: pointer;
 }
@@ -305,7 +302,7 @@ html[data-keyboard-nav="true"] button:not(:disabled):focus-visible[class~="hover
 }
 
 .plvs-range::-webkit-slider-runnable-track {
-  height: 0.5rem;
+  height: var(--ui-slider-track);
   border-radius: 9999px;
   background: linear-gradient(
     to right,
@@ -319,30 +316,30 @@ html[data-keyboard-nav="true"] button:not(:disabled):focus-visible[class~="hover
 .plvs-range::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 1rem;
-  height: 1rem;
-  margin-top: -0.25rem;
+  width: var(--ui-toggle);
+  height: var(--ui-toggle);
+  margin-top: calc((var(--ui-slider-track) - var(--ui-toggle)) / 2);
   border: 2px solid var(--primary);
   border-radius: 9999px;
   background-color: var(--range-thumb);
 }
 
 .plvs-range::-moz-range-track {
-  height: 0.5rem;
+  height: var(--ui-slider-track);
   border: 0;
   border-radius: 9999px;
   background: var(--range-track);
 }
 
 .plvs-range::-moz-range-progress {
-  height: 0.5rem;
+  height: var(--ui-slider-track);
   border-radius: 9999px;
   background: var(--primary);
 }
 
 .plvs-range::-moz-range-thumb {
-  width: 1rem;
-  height: 1rem;
+  width: var(--ui-toggle);
+  height: var(--ui-toggle);
   border: 2px solid var(--primary);
   border-radius: 9999px;
   background-color: var(--range-thumb);
