@@ -44,6 +44,12 @@ const CLEARED_AUDIO_STATE = {
   dialogueDetectionError: null,
 };
 
+// A cancelled reload is a pause of the original measurement. Preserve the
+// original identity for the next Start, but never try to swap a retired channel.
+function pausedAttachment(attachment) {
+  return { ...attachment, boundary: { ...attachment.boundary, streamId: null }, continuable: true };
+}
+
 const CAPTURE_RECOVERY_STABILITY_MS = 2_000;
 const CAPTURE_INVALIDATION_RETRY_LIMIT = 3;
 const CAPTURE_INVALIDATION_RETRY_STEP_MS = 300;
@@ -192,9 +198,16 @@ export function useAudioEngine({
     if (!running) {
       // Stop may cancel a rejoin while discovery is still pending.
       const unclaimed = transport.rejoinRef?.current?.boundary?.streamId;
-      if (unclaimed != null && lifecycle !== "stopped") {
-        transport.rejoinRef.current = null;
-        trackStop(stopAudioCapture(unclaimed, lifecycle !== "error"));
+      if (unclaimed != null) {
+        // File switching uses halt(), which publishes stopped directly.
+        const paused = lifecycle === "error" ? null : pausedAttachment(transport.rejoinRef.current);
+        transport.rejoinRef.current = paused;
+        trackStop(
+          stopAudioCapture(unclaimed, Boolean(paused)).catch((error) => {
+            if (transport.rejoinRef.current === paused) transport.rejoinRef.current = null;
+            throw error;
+          })
+        );
       }
       const stopResult = stopInFlightRef.current;
       const endedSession = audioRef.current?.mode === "tauri";
@@ -306,6 +319,10 @@ export function useAudioEngine({
     let streamId;
     let opening = false;
     let nativeStart = null;
+    const paused = rejoinId != null ? pausedAttachment(attachment) : null;
+    const forgetPause = () => {
+      if (paused && transport.rejoinRef.current === paused) transport.rejoinRef.current = null;
+    };
     let meter = null;
     const unsubs = [];
     const liveAudio = {
@@ -673,7 +690,7 @@ export function useAudioEngine({
               continueSession || rejoinId != null,
               retrying
             );
-            if (transport.rejoinRef) transport.rejoinRef.current = null;
+            if (transport.rejoinRef) transport.rejoinRef.current = paused;
             nativeStart = startAudioCapture({
               ...(rejoinId != null && { rejoinId }),
               deviceId: engineDeviceId,
@@ -696,6 +713,10 @@ export function useAudioEngine({
               onSessionRestarted: () => {
                 restoreClock = false;
                 reportDrop?.restart?.();
+                // Native validates actual PCM topology after frontend preflight.
+                // Refused carry starts a new timeline before its first frame.
+                if (continueSession && mounted && !disconnected && !recoveryScheduled)
+                  clearLocalMeterStateForRestart();
               },
               onFrame: applyFrame,
             });
@@ -703,6 +724,7 @@ export function useAudioEngine({
               // Once the swap starts it owns retirement, including cancellation
               // during the IPC round trip. Keep the Stop barrier until it settles.
               nativeStart = nativeStart.catch(async (error) => {
+                forgetPause();
                 await stopAudioCapture(rejoinId, false);
                 throw error;
               });
@@ -725,6 +747,7 @@ export function useAudioEngine({
           }
           if (!retrying && !linuxApplication && !deferSourceReset && !waitingOnApplicationMember)
             measurementOwner?.commitSession();
+          forgetPause();
           activeDeviceRef.current = exactDevice;
           if (applicationId && !rebindingApplication && !waitingOnApplicationMember)
             applicationRef.current = { id: applicationId, waiting: false };
@@ -810,6 +833,7 @@ export function useAudioEngine({
               recoveryScheduled ||
               !liveAudio.continuable ||
               lifecycleRef.current === "error";
+            if (failed) forgetPause();
             const stoppedAt = failed
               ? await stopAudioCapture(streamId, false)
               : await stopAudioCapture(streamId);
@@ -818,7 +842,12 @@ export function useAudioEngine({
           },
           () => {}
         );
-        trackStop(stopped);
+        trackStop(
+          stopped.catch((error) => {
+            forgetPause();
+            throw error;
+          })
+        );
       }
     };
   }, [

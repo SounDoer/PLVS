@@ -522,7 +522,10 @@ message count and releases old credit, leaving queued frames, reset numbering, D
 and history intact. The swap returns the committed reset boundary. Older queued
 messages count toward delivery and return their credit without publishing stale
 frames or loss warnings. If inspection succeeds but reattachment fails, Desktop
-retires only the identified stream. Paused Live carry remains available even when
+retires only the identified stream. User cancellation during discovery or channel
+replacement preserves its identity for continuation after Stop or a File visit.
+If native topology validation rejects that continuation, the first message resets
+local history, selection and time before any new samples. Paused Live carry remains available even when
 the source slot holds a finished File worker. The next publication repeats the frequency grid. A relative seek
 resolves against the edge of the accepted native cut. Rebuilt labels use matching
 local timestamps or the archived meter pair and roles. Each history follower has

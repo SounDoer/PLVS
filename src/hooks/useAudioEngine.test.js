@@ -1647,6 +1647,69 @@ describe("useAudioEngine", () => {
       expect(props.resetTimer).toHaveBeenCalledWith({ restart: true });
     });
 
+    it.each([
+      ["discovery", "stopping"],
+      ["discovery", "stopped"],
+      ["swap", "stopping"],
+      ["swap", "stopped"],
+    ])(
+      "cancels reload during %s via %s without losing the paused measurement",
+      async (phase, lifecycle) => {
+        const props = baseProps({ current: null });
+        const rejoinRef = {
+          current: { boundary: { streamId: 42 }, continuationKey: ["lb-main", "2:48000"] },
+        };
+        const transport = (running, state) => ({ ...transportFor(running, state), rejoinRef });
+        let release;
+        const pending = new Promise((resolve) => {
+          release = resolve;
+        });
+        if (phase === "discovery")
+          vi.mocked(listAudioDevices).mockImplementationOnce(async () => {
+            await pending;
+            return [];
+          });
+        else
+          vi.mocked(startAudioCapture).mockImplementationOnce(async ({ onStreamId }) => {
+            onStreamId(42);
+            await pending;
+            return undefined;
+          });
+        const view = renderHook((t) => useHarness({ ...props, transport: t }), {
+          initialProps: transport(true, "starting"),
+        });
+        await waitFor(() =>
+          expect(
+            phase === "discovery" ? listAudioDevices : startAudioCapture
+          ).toHaveBeenCalledOnce()
+        );
+        view.rerender(transport(false, lifecycle));
+        await act(async () => release());
+        await waitFor(() => expect(stopAudioCapture).toHaveBeenCalledOnce());
+        expect(vi.mocked(stopAudioCapture).mock.calls[0][0]).toBe(42);
+        expect(vi.mocked(stopAudioCapture).mock.calls[0][1]).not.toBe(false);
+        view.rerender(transport(true, "starting"));
+        await waitFor(() =>
+          expect(startAudioCapture).toHaveBeenLastCalledWith(
+            expect.objectContaining({ continueSession: true })
+          )
+        );
+        expect(vi.mocked(startAudioCapture).mock.lastCall[0].rejoinId).toBeUndefined();
+        expect(props.intake.reset).not.toHaveBeenCalled();
+      }
+    );
+
+    it("drops local history, selection and elapsed time when native refuses continuation", async () => {
+      const props = baseProps({ current: null });
+      const view = await runThenStop(props);
+      view.rerender({ ...props, transport: transportFor(true) });
+      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2));
+      act(() => vi.mocked(startAudioCapture).mock.lastCall[0].onSessionRestarted());
+      expect(props.intake.reset).toHaveBeenCalledOnce();
+      expect(props.setSelectedOffset).toHaveBeenCalledWith(-1);
+      expect(props.resetTimer).toHaveBeenCalledWith({ restart: true });
+    });
+
     it("continues the measurement and its history", async () => {
       const props = baseProps({ current: null });
       const { rerender } = await runThenStop(props);
