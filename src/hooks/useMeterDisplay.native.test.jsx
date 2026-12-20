@@ -52,6 +52,16 @@ it("anchors reverse seeks to the accepted cut and keeps File local", async () =>
   await act(async () => result.current.selectSnapshot(2, { timestampMs: 1999.5 }));
   expect(result.current.requestedTimestampMs).toBe(1999.5);
   expect(result.current.snapshotTargetMs).toBe(1999.5);
+  source.current.mode = "file";
+  act(() => result.current.changeDisplayedSource());
+  expect(result.current.snapshotToken).toBeNull();
+  await act(async () => result.current.selectSnapshot(1, { timestampMs: 123 }));
+  await act(async () => result.current.clearSnapshot());
+  expect(revision).toBe(3);
+  source.current.mode = "live";
+  act(() => result.current.changeDisplayedSource());
+  expect(result.current.snapshotTargetMs).toBe(1999.5);
+  expect(result.current.snapshotToken).toBe(7);
   await act(async () => result.current.clearSnapshot());
   expect(result.current.snapshotToken).toBeNull();
   source.current.mode = "file";

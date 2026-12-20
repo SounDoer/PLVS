@@ -106,6 +106,11 @@ export function createSnapshotController({ request, publish, failed }) {
 
   return {
     observe,
+    redisplay() {
+      // Source navigation does not own the Live cursor. An in-flight
+      // operation publishes its own result when it settles.
+      if (!disposed && !active && state?.position) publish(state, null);
+    },
     select(intent) {
       latest = intent;
       return schedule();

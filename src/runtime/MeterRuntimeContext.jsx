@@ -220,7 +220,7 @@ export function MeterRuntimeProvider({ children }) {
 
     display.clearNotice();
     display.clearAudio();
-    display.setSelectedOffset(-1);
+    display.changeDisplayedSource();
 
     if (nextMode === "file") {
       if (transport.running) {

@@ -147,7 +147,8 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
         anchor.current = null;
         restore.current?.abort();
         commitOffset(offset);
-        return remote?.clear();
+        if (sourceSelectionRef?.current.mode === "live") return remote?.clear();
+        return;
       }
       if (!liveIntakeRef || !sourceSelectionRef) return commitOffset(offset, cursor);
       const intake = liveIntakeRef.current;
@@ -176,6 +177,14 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
     },
     [commitOffset, getElapsedMs, liveIntakeRef, sourceSelectionRef]
   );
+
+  const changeDisplayedSource = useCallback(() => {
+    anchor.current = null;
+    restore.current?.abort();
+    commitOffset(-1);
+    if (sourceSelectionRef && sourceSelectionRef.current.mode === "live")
+      controller.current?.redisplay();
+  }, [commitOffset, sourceSelectionRef]);
 
   const selectSnapshot = setSelectedOffset;
   const clearSnapshot = useCallback(() => setSelectedOffset(-1), [setSelectedOffset]);
@@ -247,7 +256,10 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
           loading.abort.abort();
           loading = null;
         }
-        if (sourceSelectionRef.current.mode !== "live") return;
+        if (sourceSelectionRef.current.mode !== "live") {
+          if (restored?.token !== state?.position?.token) restored = null;
+          return;
+        }
         if (!state) {
           restored = null;
           anchor.current = null;
@@ -377,6 +389,7 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
     latestAudioRef,
     selectedOffset,
     setSelectedOffset,
+    changeDisplayedSource,
     selectSnapshot,
     clearSnapshot,
     requestedTimestampMs,
