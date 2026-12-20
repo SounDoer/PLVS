@@ -981,6 +981,15 @@ Declared exceptions (device px on purpose):
 | **windowBounds**    | Rust-owned workbench value with the exact physical rectangle and optional display-relative placement. Local Preset snapshots use the same shape. |
 | **dockState**       | Rust-owned workbench value for the Dock form, edge and display. Normal window placement stays separate while docked.                             |
 
+### Preset updates across Workbenches
+
+The Library owns the shared list. Each Workspace keeps its active ID and one applied Preset
+snapshot. Comparing the scene with that snapshot distinguishes local edits from a Library
+update, including after restart. Startup placement uses the same baseline. A clean scene
+follows the latest saved settings via the guarded Apply path. An editor delays application
+until the scene can be checked again. Deletion detaches the scene. The existing Library
+revision checks still arbitrate concurrent saves.
+
 ### Dock three-window boundary
 
 Linux Dock uses the actual GTK backend and EWMH capability discovery at startup. An XWayland

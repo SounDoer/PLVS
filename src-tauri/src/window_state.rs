@@ -227,11 +227,19 @@ fn clean_active_preset(presets: &Value) -> Option<&Value> {
     return None;
   }
   let active_id = presets.get("activeId").and_then(Value::as_str)?;
-  presets
+  let saved = presets
     .get("list")
     .and_then(Value::as_array)?
     .iter()
-    .find(|preset| preset.get("id").and_then(Value::as_str) == Some(active_id))
+    .find(|preset| preset.get("id").and_then(Value::as_str) == Some(active_id))?;
+  // Let the guarded scene workflow reconcile newer Library settings after
+  // hydration. Applying their geometry first would manufacture a local edit.
+  Some(
+    presets
+      .get("appliedPreset")
+      .filter(|preset| preset.get("id").and_then(Value::as_str) == Some(active_id))
+      .unwrap_or(saved),
+  )
 }
 
 fn clean_active_preset_window_bounds(presets: &Value) -> Option<WindowPlacement> {
@@ -1267,6 +1275,18 @@ mod tests {
     assert_eq!(value["height"], 4);
     assert_eq!(value["isMaximized"], true);
     assert!(value.get("is_maximized").is_none());
+  }
+
+  #[test]
+  fn startup_uses_applied_placement_until_the_scene_can_reconcile_a_library_update() {
+    let mut presets = json!({"activeId":"mix","list":[{"id":"mix","windowPinned":true}],
+      "appliedPreset":{"id":"mix","windowPinned":false}});
+    assert_eq!(
+      clean_active_preset(&presets).unwrap()["windowPinned"],
+      false
+    );
+    presets["list"] = json!([]);
+    assert!(clean_active_preset(&presets).is_none());
   }
 
   #[test]

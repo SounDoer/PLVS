@@ -1,5 +1,5 @@
 import { normalizePanelPresentation } from "../lib/panelPresentation.js";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { applyWindowBounds, currentWindowBounds, resolveWindowBounds } from "../ipc/commands.js";
 import { isTauri } from "../ipc/env.js";
 import { onWindowBoundsChanged, onWindowDisplaysChanged } from "../ipc/events.js";
@@ -15,7 +15,7 @@ import { SCENE_OPERATIONS, SceneOperationUnavailableError } from "../lib/sceneOp
 import { useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
 import { normalizeAxisViewportsState } from "../workspace/axisViewports.js";
 import { DEFAULT_PRESET_NAME } from "../lib/defaultPreset.js";
-import { presetDiverges } from "../lib/presetDivergence.js";
+import { presetDiverges, sameValue } from "../lib/presetDivergence.js";
 import { isWindows, isDockReserveSpaceSupported } from "../lib/platform.js";
 import { normalizeSurfaceOpacity } from "../settings/defaults.js";
 
@@ -40,6 +40,23 @@ export function normalizePresets(raw) {
   const rawActiveId = typeof raw.activeId === "string" ? raw.activeId : null;
   const activeId = list.some((preset) => preset.id === rawActiveId) ? rawActiveId : null;
   return { list, activeId };
+}
+
+// The Library list is shared. This one comparison baseline is part of the
+// Workspace, so a saved update received while closed can be reconciled at boot.
+function readSelection() {
+  const raw = presetsStore.read();
+  const normalized = normalizePresets(raw);
+  const saved = normalized.list.find((p) => p.id === normalized.activeId) ?? null;
+  const applied =
+    saved && raw.appliedPreset?.id === saved.id && hasKnownModulesOnly(raw.appliedPreset)
+      ? raw.appliedPreset
+      : saved;
+  return { ...normalized, applied, saved };
+}
+
+function matchesSettings(a, b) {
+  return a === b || Boolean(a && b && sameValue({ ...a, name: b.name }, b));
 }
 
 /// First run: no workspace has been stored, the library holds no preset, and the installation has
@@ -181,7 +198,7 @@ export function usePresets({
   blockingEditors = [],
 } = {}) {
   const { state: workspaceState, setView } = useWorkspaceStore();
-  const [presets, setPresets] = useState(() => normalizePresets(presetsStore.read()));
+  const [presets, setPresets] = useState(readSelection);
   const applyingFailureCommitRef = useRef(null);
   // The bounds Rust last persisted, which already leave out minimised and docked windows. Undefined
   // outside Tauri, where bounds are not compared.
@@ -198,14 +215,23 @@ export function usePresets({
   useEffect(
     () =>
       presetsStore.subscribe(() => {
-        setPresets(normalizePresets(presetsStore.read()));
+        setPresets(readSelection());
       }),
     []
   );
 
-  const write = useCallback((next) => {
+  const write = useCallback((next, applied = null) => {
+    if (Object.hasOwn(next, "activeId")) {
+      const list = next.list ?? presetsStore.read().list ?? [];
+      const saved = list.find((p) => p.id === next.activeId);
+      next = {
+        ...next,
+        activeId: saved?.id ?? null,
+        appliedPreset: saved ? (applied ?? saved) : null,
+      };
+    }
     presetsStore.patch(next);
-    setPresets(normalizePresets(presetsStore.read()));
+    setPresets(readSelection());
   }, []);
 
   useEffect(() => {
@@ -303,10 +329,20 @@ export function usePresets({
     return bounds ? { ...snapshot, windowBounds: bounds } : snapshot;
   }, [scene]);
 
-  const activePreset = useMemo(
-    () => presets.list.find((preset) => preset.id === presets.activeId) ?? null,
-    [presets.activeId, presets.list]
-  );
+  const { applied: activePreset, saved } = presets;
+  useEffect(() => {
+    const raw = presetsStore.read();
+    if (
+      raw.activeId &&
+      raw.activeId === presets.activeId &&
+      activePreset &&
+      raw.appliedPreset?.id !== raw.activeId
+    ) {
+      presetsStore.patch({ appliedPreset: activePreset });
+    } else if (raw.activeId && !presets.activeId && !raw.list?.some((p) => p.id === raw.activeId)) {
+      presetsStore.patch({ activeId: null, appliedPreset: null });
+    }
+  }, [activePreset, presets.activeId]);
   const [resolvedWindow, setResolvedWindow] = useState(null);
   useEffect(() => {
     if (!activePreset?.windowBounds || activePreset.dock?.enabled || dock.enabled) return;
@@ -425,7 +461,7 @@ export function usePresets({
   );
 
   const applyPreparedSnapshot = useCallback(
-    async (id, { preset, presetDock }, applyWorkspace) => {
+    async (id, { preset, presetDock }, applyWorkspace, stillCurrent) => {
       const presetFocusView = preset.focusView ? normalizeFocusView(preset.focusView) : null;
       const presetSurfaceOpacity =
         typeof preset.surfaceOpacity === "number" ? preset.surfaceOpacity : null;
@@ -497,6 +533,10 @@ export function usePresets({
         // Native window operations may have completed while an editor was opening.
         throw presetApplyError(error, "scene");
       }
+      if (stillCurrent && !stillCurrent()) {
+        await rollbackSurfaceOpacityShadow();
+        return false;
+      }
       applyLoudnessProfileSnapshot(preset);
       if (presetDock.enabled) commitDockLayout(presetDock);
       if (applyWorkspace) {
@@ -523,7 +563,7 @@ export function usePresets({
       }
       // Like the strip's layout, a preset that does not dock leaves the Dock's look alone.
       if (presetDock.enabled) setDockSurfaceOpacity(presetDock.surfaceOpacity);
-      write({ activeId: id });
+      write({ activeId: id }, preset);
       return true;
     },
     [
@@ -549,13 +589,18 @@ export function usePresets({
   const applySnapshot = useCallback(
     async (
       id,
-      { applyWorkspace = true, presetOverride = null, awaitFailureCommit = false } = {}
+      {
+        applyWorkspace = true,
+        presetOverride = null,
+        awaitFailureCommit = false,
+        stillCurrent = null,
+      } = {}
     ) => {
       const preflight = preflightApplySnapshot(id, { presetOverride });
       if (!preflight) return false;
       applyingPresetRef.current = true;
       try {
-        return await applyPreparedSnapshot(id, preflight, applyWorkspace);
+        return await applyPreparedSnapshot(id, preflight, applyWorkspace, stillCurrent);
       } catch (error) {
         // Report a partial application after the shell has published its actual scene.
         if (awaitFailureCommit) {
@@ -573,6 +618,70 @@ export function usePresets({
     },
     [applyPreparedSnapshot, preflightApplySnapshot, write]
   );
+
+  // Recheck after native awaits. A newer Library save, local edit, deletion
+  // or editor opened during a transition takes precedence over the old reply.
+  const pendingScene = useRef(null);
+  const attempted = useRef(null);
+  const [settled, setSettled] = useState(0);
+  useLayoutEffect(() => {
+    pendingScene.current = { scene, blocked: blockingEditors.length > 0 };
+    return () => {
+      pendingScene.current = null;
+    };
+  }, [scene, blockingEditors.length]);
+  useEffect(() => {
+    if (!saved || matchesSettings(activePreset, saved) || dirty || blockingEditors.length) {
+      attempted.current = null;
+      return;
+    }
+    if (applyingPresetRef.current || attempted.current === saved) return;
+    if (
+      isTauri() &&
+      activePreset.windowBounds &&
+      !activePreset.dock?.enabled &&
+      !dock.enabled &&
+      (!windowBounds || resolvedWindow?.preset !== activePreset)
+    )
+      return;
+    const stillCurrent = () => {
+      const current = readSelection();
+      const latest = pendingScene.current;
+      return (
+        latest &&
+        !latest.blocked &&
+        current.activeId === saved.id &&
+        matchesSettings(current.saved, saved) &&
+        matchesSettings(current.applied, activePreset) &&
+        // Dock mode and geometry can already reflect this transition.
+        sameValue({ ...latest.scene, dock: scene.dock }, scene) &&
+        sameValue(latest.scene.dock.controlsByPanelId, scene.dock.controlsByPanelId) &&
+        sameValue(latest.scene.dock.panelsById, scene.dock.panelsById)
+      );
+    };
+    if (!stillCurrent()) return;
+    attempted.current = saved;
+    void applySnapshot(saved.id, { stillCurrent })
+      .then((applied) => {
+        if (!applied && attempted.current === saved) attempted.current = null;
+      })
+      .catch(onApplyError)
+      .finally(() => {
+        if (pendingScene.current) setSettled((value) => value + 1);
+      });
+  }, [
+    activePreset,
+    saved,
+    dirty,
+    blockingEditors.length,
+    applySnapshot,
+    onApplyError,
+    dock.enabled,
+    windowBounds,
+    resolvedWindow,
+    scene,
+    settled,
+  ]);
 
   const activateSnapshot = useCallback(
     (id) => {
@@ -643,7 +752,7 @@ export function usePresets({
       const current = normalizePresets(presetsStore.read());
       write({
         list: current.list.filter((p) => p.id !== id),
-        activeId: current.activeId === id ? null : current.activeId,
+        ...(current.activeId === id ? { activeId: null } : {}),
       });
     },
     [write]

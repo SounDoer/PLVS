@@ -915,7 +915,12 @@ describe("usePresets", () => {
     act(() => result.current.presets.rename("p1", "Renamed"));
     expect(presetsStore.read().list[0].name).toBe("Renamed");
     act(() => result.current.presets.remove("p1"));
-    expect(presetsStore.read()).toEqual({ list: [], activeId: null, version: 1 });
+    expect(presetsStore.read()).toEqual({
+      list: [],
+      activeId: null,
+      appliedPreset: null,
+      version: 1,
+    });
   });
 
   describe("dock in presets", () => {
@@ -1550,6 +1555,25 @@ describe("usePresets under an active blocking editor", () => {
     );
   });
 
+  it("defers Library updates until the editor closes and only applies the latest", async () => {
+    mocks.isTauri.mockReturnValue(false);
+    const view = renderGuardedPresets();
+    await act(async () => {
+      await view.result.current.presets.save("Saved");
+    });
+    view.openEditor();
+    const base = presetsStore.read().list[0];
+    for (const surfaceOpacity of [65, 55]) {
+      await act(async () => {
+        presetsStore.patch({ list: [{ ...base, surfaceOpacity }] });
+      });
+    }
+    expect(view.spies.applyDockPreset).not.toHaveBeenCalled();
+    view.closeEditor();
+    await act(async () => {});
+    expect(view.spies.setSurfaceOpacity).toHaveBeenCalledExactlyOnceWith(55);
+  });
+
   it("still allows the library actions that neither read nor replace the scene", async () => {
     const view = renderGuardedPresets();
     await act(async () => {
@@ -1691,6 +1715,75 @@ describe("usePresets modified state", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
+  });
+
+  it("follows a saved update, keeps Modified settings and detaches on deletion", async () => {
+    const { result } = renderWiredPresets();
+    await act(async () => {
+      await result.current.presets.save("Saved");
+    });
+    const base = presetsStore.read().list[0];
+    const publish = async (surfaceOpacity) =>
+      act(async () => {
+        presetsStore.patch({ list: [{ ...base, surfaceOpacity }] });
+      });
+    await publish(60);
+    expect(result.current.view.surfaceOpacity).toBe(60);
+    expect(result.current.presets.dirty).toBe(false);
+    act(() => result.current.view.setSurfaceOpacity(75));
+    await publish(50);
+    expect(result.current.view.surfaceOpacity).toBe(75);
+    expect(result.current.presets.dirty).toBe(true);
+    expect(presetsStore.read().appliedPreset.surfaceOpacity).toBe(60);
+    await act(async () => {
+      await result.current.presets.apply(base.id);
+    });
+    expect(result.current.view.surfaceOpacity).toBe(50);
+    await act(async () => {
+      presetsStore.patch({ list: [] });
+    });
+    expect(result.current.view.surfaceOpacity).toBe(50);
+    expect(result.current.presets.activeId).toBeNull();
+    expect(presetsStore.read().appliedPreset).toBeNull();
+  });
+
+  it("uses the previous Workspace baseline after a Library change while closed", async () => {
+    const first = renderWiredPresets();
+    await act(async () => {
+      await first.result.current.presets.save("Saved");
+    });
+    first.unmount();
+    const base = presetsStore.read().list[0];
+    presetsStore.patch({ list: [{ ...base, surfaceOpacity: 65 }] });
+    const second = renderWiredPresets();
+    await act(async () => {});
+    expect(second.result.current.view.surfaceOpacity).toBe(65);
+    expect(second.result.current.presets.dirty).toBe(false);
+  });
+
+  it("does not commit an outdated scene when a second save arrives during native apply", async () => {
+    let unlock;
+    const wait = new Promise((resolve) => {
+      unlock = resolve;
+    });
+    const setSurfaceOpacity = vi.fn();
+    const applyDockPreset = vi.fn(async () => {
+      await wait;
+    });
+    const { result } = renderPresetHook({ applyDockPreset, setSurfaceOpacity });
+    await act(async () => {
+      await result.current.presets.save("Saved");
+    });
+    const base = presetsStore.read().list[0];
+    for (const surfaceOpacity of [55, 65]) {
+      await act(async () => {
+        presetsStore.patch({ list: [{ ...base, surfaceOpacity }] });
+      });
+    }
+    await act(async () => {
+      unlock();
+    });
+    expect(setSurfaceOpacity).toHaveBeenCalledExactlyOnceWith(65);
   });
 
   it("is clean right after Save and Update", async () => {

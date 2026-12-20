@@ -67,6 +67,11 @@ Preset, enter a name at the bottom of the menu and select **Add Preset**. The se
 while anything it restores differs from the current layout, and the mark clears as soon as you
 return to the same settings.
 
+If another Workbench saves changes to your selected Preset, PLVS applies them automatically
+when your layout still matches the version you applied. An open editor delays the update.
+Local modifications stay in place. Select the Preset again to load the latest saved version.
+Deleting the selected Preset keeps your current layout and clears the selection.
+
 Hover over a Preset's icons to identify **Update Preset**, **Export**, **Rename**, and **Delete**.
 The six-dot handle reorders the list. The same tips are available in the Dock Presets menu.
 
