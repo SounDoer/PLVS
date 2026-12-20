@@ -1,3 +1,4 @@
+import { ICON_ACTION_CLASS } from "./ui/controlStyles.js";
 import { cn } from "@/lib/utils";
 import { HoverTip } from "@/components/HoverTip";
 
@@ -44,12 +45,7 @@ export function IconButton({
         disabled={disabled}
         onClick={onClick}
         onMouseDown={onMouseDown}
-        className={cn(
-          "flex items-center justify-center size-[var(--ui-shell-h)] rounded-md",
-          "text-muted-foreground bg-transparent",
-          disabled ? "opacity-50 cursor-default" : "hover:bg-ui-hover hover:text-foreground",
-          className
-        )}
+        className={cn(ICON_ACTION_CLASS, className)}
       >
         {icon}
       </button>

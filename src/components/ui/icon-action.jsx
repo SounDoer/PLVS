@@ -1,15 +1,10 @@
+import { ICON_ACTION_CLASS } from "./controlStyles.js";
 import * as React from "react";
 
 import { useHoverTip } from "@/components/HoverTip";
 import { cn } from "@/lib/utils";
 
-/**
- * An icon-only action that sits inline in a row or header: muted at rest, Primary Text on hover,
- * with no fill of its own. Padding, visibility and disabled treatment belong to the caller, because
- * they depend on the row the action sits in.
- *
- * Shell-level icon buttons that paint a hover fill use `IconButton` instead.
- */
+/** Square action with optional hover and keyboard disclosure. */
 /** @type {React.ForwardRefExoticComponent<React.ComponentPropsWithoutRef<"button"> & { tip?: string, tipSide?: "top" | "bottom" | "left" | "right", tipAlign?: "start" | "center" | "end", showTipOnFocus?: boolean } & React.RefAttributes<HTMLButtonElement>>} */
 const IconAction = React.forwardRef(function IconAction(
   {
@@ -46,7 +41,7 @@ const IconAction = React.forwardRef(function IconAction(
       <button
         ref={anchorRef}
         type="button"
-        className={cn("rounded-xs text-muted-foreground hover:text-foreground", className)}
+        className={cn(ICON_ACTION_CLASS, className)}
         onMouseEnter={withTip(onMouseEnter, showTip)}
         onMouseLeave={withTip(onMouseLeave, hideTip)}
         onFocus={showTipOnFocus ? withTip(onFocus, showTip) : onFocus}

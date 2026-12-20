@@ -274,9 +274,7 @@ export function DeviceSelectionContent({
                         <ManagementIconAction
                           label={`edit ${mix.name}`}
                           tip="Edit"
-                          icon={
-                            <SlidersHorizontal className="size-[length:var(--ui-icon-management-action)]" />
-                          }
+                          icon={<SlidersHorizontal className="size-[length:var(--ui-icon)]" />}
                           onClick={() => sourceMixes.open(mix)}
                         />
                         <InlineConfirm
@@ -287,9 +285,7 @@ export function DeviceSelectionContent({
                             <ManagementIconAction
                               label={`delete ${mix.name}`}
                               tip="Delete"
-                              icon={
-                                <Trash2 className="size-[length:var(--ui-icon-management-action)]" />
-                              }
+                              icon={<Trash2 className="size-[length:var(--ui-icon)]" />}
                               onClick={() => arm()}
                               className="hover:text-destructive"
                             />

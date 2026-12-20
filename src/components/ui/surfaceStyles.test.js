@@ -48,8 +48,8 @@ describe("scrim", () => {
 
 describe("surface roles", () => {
   it("gives popover titles the shared title hierarchy", () => {
-    expect(POPOVER_TITLE_CLASS).toContain("var(--ui-fs-panel-title)");
-    expect(POPOVER_TITLE_CLASS).toContain("font-medium");
+    expect(POPOVER_TITLE_CLASS).toContain("var(--ui-font-m)");
+    expect(POPOVER_TITLE_CLASS).toContain("font-normal");
     expect(POPOVER_TITLE_CLASS).not.toContain("font-semibold");
     expect(POPOVER_TITLE_CLASS).toContain("text-foreground");
     expect(POPOVER_TITLE_CLASS).not.toContain("var(--ui-fs-caption)");
@@ -57,7 +57,7 @@ describe("surface roles", () => {
   });
 
   it("uses one borderless title row across popovers", () => {
-    expect(POPOVER_HEADER_CLASS).toContain("min-h-[var(--ui-shell-h)]");
+    expect(POPOVER_HEADER_CLASS).toContain("min-h-[var(--ui-height-s)]");
     expect(POPOVER_HEADER_CLASS).toContain("px-2");
     expect(POPOVER_HEADER_CLASS).toContain("py-1");
     expect(POPOVER_HEADER_CLASS).not.toContain("border");

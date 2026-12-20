@@ -87,7 +87,7 @@ export function SourceTransportCluster({
       aria-label={vertical ? state.actionLabel.toLowerCase() : undefined}
       onClick={() => onPrimaryAction(state.actionKind)}
       className={cn(
-        "flex shrink-0 items-center justify-center gap-1 font-bold tracking-[0.06em] disabled:cursor-default disabled:opacity-50",
+        "flex shrink-0 items-center justify-center gap-1 text-[length:var(--ui-font-m)] font-semibold tracking-[0.06em] disabled:cursor-default disabled:opacity-50",
         vertical
           ? "dock-transport-action w-full"
           : "ml-1 h-full w-[calc(4.6em+1.875rem)] rounded-full px-1",
@@ -106,17 +106,16 @@ export function SourceTransportCluster({
   return (
     <div
       data-chrome={vertical ? state.chromeState : undefined}
-      style={{ fontSize: "var(--ui-fs-status)" }}
       className={cn(
         "relative inline-flex max-w-full shrink-0 items-center overflow-hidden",
         vertical
-          ? "dock-transport w-full flex-col rounded-md"
-          : "h-[var(--ui-control-h)] w-[calc(12em+5rem)] rounded-full leading-normal",
+          ? "dock-transport w-full flex-col rounded-xs"
+          : "h-[var(--ui-height-s)] w-[calc(12em+5rem)] rounded-full leading-normal text-[length:var(--ui-font-m)]",
         chrome.shell
       )}
     >
       {vertical ? null : sourceLocked ? (
-        <span className="flex h-full shrink-0 items-center rounded-full px-3 text-[length:var(--ui-fs-status)] font-bold uppercase tracking-[0.08em]">
+        <span className="flex h-full shrink-0 items-center rounded-full px-2 text-[length:var(--ui-font-s)] font-semibold uppercase tracking-[0.08em]">
           <span>{state.sourceLabel}</span>
         </span>
       ) : (
@@ -126,7 +125,7 @@ export function SourceTransportCluster({
               ref={triggerRef}
               type="button"
               aria-label={`Source: ${state.sourceLabel}`}
-              className="flex h-full shrink-0 items-center gap-1 rounded-full px-3 text-[length:var(--ui-fs-status)] font-bold uppercase tracking-[0.08em] hover:bg-ui-hover"
+              className="flex h-full shrink-0 items-center gap-1 rounded-full px-2 text-[length:var(--ui-font-s)] font-semibold uppercase tracking-[0.08em] hover:bg-ui-hover"
             >
               <span>{state.sourceLabel}</span>
               <ChevronDown className="size-[1em]" />
@@ -150,7 +149,7 @@ export function SourceTransportCluster({
                   setOpen(false);
                   if (option.id !== sourceMode) onSourceModeChange(option.id);
                 }}
-                className="flex w-full items-center gap-2 rounded-xs px-2 py-1 text-left text-[length:var(--ui-fs-metric-meta)] hover:bg-ui-hover"
+                className="flex w-full items-center gap-2 rounded-xs px-2 py-1 text-left text-[length:var(--ui-font-m)] hover:bg-ui-hover"
               >
                 <span
                   aria-hidden="true"
@@ -161,7 +160,7 @@ export function SourceTransportCluster({
                       : "border-muted-foreground bg-transparent"
                   )}
                 />
-                <span className="min-w-0 font-medium text-foreground">{option.label}</span>
+                <span className="min-w-0 font-normal text-foreground">{option.label}</span>
               </button>
             ))}
           </PopoverContent>
@@ -171,7 +170,7 @@ export function SourceTransportCluster({
         <TruncatingLabel
           text={state.statusLabel}
           side="bottom"
-          className="min-w-0 flex-1 pl-1.2 pr-1 font-semibold tabular-nums"
+          className="min-w-0 flex-1 px-1 text-[length:var(--ui-font-s)] font-normal tabular-nums"
         />
       )}
 

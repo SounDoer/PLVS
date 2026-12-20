@@ -15,7 +15,7 @@ const DragHandle = React.forwardRef(function DragHandle(
       ref={ref}
       tip={dragging ? undefined : tip}
       className={cn(
-        "flex size-5 shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing",
+        "flex shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing",
         dragging && "text-foreground",
         className
       )}

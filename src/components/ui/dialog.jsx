@@ -80,7 +80,7 @@ const DialogContent = React.forwardRef(function DialogContent(
         <DialogPrimitive.Content
           ref={ref}
           className={cn(
-            "fixed flex max-h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-xl p-3",
+            "fixed flex max-h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-md p-3",
             centered && "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2",
             DIALOG_WIDTH_CLASS[size],
             MODAL_SURFACE_CLASS,
@@ -101,7 +101,7 @@ const DialogTitle = React.forwardRef(function DialogTitle({ className, ...props 
   return (
     <DialogPrimitive.Title
       ref={ref}
-      className={cn("text-[length:var(--ui-fs-control)] font-semibold text-foreground", className)}
+      className={cn("text-[length:var(--ui-font-m)] font-semibold text-foreground", className)}
       {...props}
     />
   );
@@ -115,7 +115,7 @@ const DialogDescription = React.forwardRef(function DialogDescription(
   return (
     <DialogPrimitive.Description
       ref={ref}
-      className={cn("mt-0 text-[length:var(--ui-fs-metric-meta)] text-muted-foreground", className)}
+      className={cn("mt-0 text-[length:var(--ui-font-m)] text-muted-foreground", className)}
       {...props}
     />
   );

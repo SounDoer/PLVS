@@ -294,6 +294,7 @@ and hidden in chromeless views. Native shadows, rounded corners, and window resi
 available in normal windows. Older Windows versions keep their default outline behaviour.
 
 **Interface Size** scales the whole interface, including switches, checkboxes and slider thumbs.
+Buttons and fields share a height, and icon buttons keep a square target.
 Settings, editors, confirmation and import/export
 dialogs, feedback, update details, and status lists adjust their widths with the selected size.
 Menus fit their content within size-aware limits. Dock windows follow the same widths and remain

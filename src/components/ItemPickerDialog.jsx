@@ -63,7 +63,7 @@ export function isSingleExistingReview(review) {
 export function PlanRow({ entry, completed = false }) {
   const labels = completed ? COMPLETED_DISPOSITION_LABEL : DISPOSITION_LABEL;
   return (
-    <li className="flex items-center justify-between gap-3 py-1 text-[length:var(--ui-fs-control)]">
+    <li className="flex items-center justify-between gap-3 py-1 text-[length:var(--ui-font-m)]">
       <span className="truncate">{entry.name}</span>
       <span className="shrink-0 text-muted-foreground">{labels[entry.disposition]}</span>
     </li>
@@ -80,10 +80,10 @@ export function PlanRow({ entry, completed = false }) {
 export function AlsoIncluded({ children }) {
   return (
     <section className="mt-3">
-      <h3 className="text-[length:var(--ui-fs-metric-meta)] font-semibold text-muted-foreground">
+      <h3 className="text-[length:var(--ui-font-m)] font-semibold text-muted-foreground">
         Also Included: Loudness Profiles
       </h3>
-      <p className="mt-0 text-[length:var(--ui-fs-metric-meta)] text-muted-foreground">
+      <p className="mt-0 text-[length:var(--ui-font-m)] text-muted-foreground">
         Presets reference these, so they travel together.
       </p>
       <ul className="mt-2 flex flex-col gap-0">{children}</ul>
@@ -299,14 +299,14 @@ export function ItemPickerDialog({
         <div data-ui-target="scroll:item-picker" className="my-3 min-h-0 flex-1 overflow-y-auto">
           {mode === "pick" ? (
             items.length === 0 ? (
-              <p className="text-[length:var(--ui-fs-control)] text-muted-foreground">
+              <p className="text-[length:var(--ui-font-m)] text-muted-foreground">
                 {statistics ? "No completed analyses to export." : EMPTY_MESSAGE[type]}
               </p>
             ) : (
               <ul className="flex flex-col gap-0">
                 {items.map((item) => (
                   <li key={item.id}>
-                    <label className="flex min-h-[var(--ui-row-h)] items-center gap-2 rounded-xs px-1 text-[length:var(--ui-fs-control)] hover:bg-ui-hover">
+                    <label className="flex min-h-[var(--ui-height-m)] items-center gap-2 rounded-xs px-1 text-[length:var(--ui-font-m)] hover:bg-ui-hover">
                       <Checkbox
                         aria-label={item.name}
                         checked={!item.disabled && selected.has(item.id)}
@@ -333,7 +333,7 @@ export function ItemPickerDialog({
           {mode === "pick" && shownDependencies.length > 0 ? (
             <AlsoIncluded>
               {shownDependencies.map((dep) => (
-                <li key={dep.id} className="text-[length:var(--ui-fs-control)]">
+                <li key={dep.id} className="text-[length:var(--ui-font-m)]">
                   {dep.name}
                 </li>
               ))}
@@ -350,14 +350,14 @@ export function ItemPickerDialog({
 
           {mode === "review" && warnings.length > 0 ? (
             <section className="mt-3" aria-label="Import Warnings">
-              <h3 className="text-[length:var(--ui-fs-metric-meta)] font-semibold text-muted-foreground">
+              <h3 className="text-[length:var(--ui-font-m)] font-semibold text-muted-foreground">
                 Adaptations
               </h3>
               <ul className="mt-2 flex flex-col gap-1">
                 {warnings.map((warning, index) => (
                   <li
                     key={`${warning.code}-${warning.path}-${index}`}
-                    className="text-[length:var(--ui-fs-metric-meta)] text-muted-foreground"
+                    className="text-[length:var(--ui-font-m)] text-muted-foreground"
                   >
                     {warning.message}
                   </li>

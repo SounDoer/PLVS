@@ -21,22 +21,22 @@ export const SHELL_HEADER = `${SHELL_HEADER_BAR} ${SHELL_SURFACE_BASE}`;
 
 export const SHELL_HEADER_OVERLAY = `absolute left-[var(--ui-shell-pad)] right-[var(--ui-shell-pad)] top-[var(--ui-shell-pad)] flex shrink-0 items-center gap-3 bg-popover py-[var(--ui-header-pad-y)] shadow-raised z-30 ${SHELL_SURFACE_BASE}`;
 
-export const SHELL_HEADER_ACTIONS = "flex items-center gap-[var(--ui-header-action-gap)]";
+export const SHELL_HEADER_ACTIONS = "flex items-center gap-0";
 
 // The header is as tall as its tallest control plus its padding. The footer holds only a line of
 // status text, so it takes the same height as a minimum to read as the header's counterpart.
-const SHELL_BAR_MIN_H = "min-h-[calc(var(--ui-shell-h)+2*var(--ui-header-pad-y))]";
+const SHELL_BAR_MIN_H = "min-h-[var(--ui-height-l)]";
 
-export const SHELL_FOOTER = `${SHELL_BAR_MIN_H} flex shrink-0 overflow-hidden items-center gap-x-2 rounded-md bg-[color:var(--ui-surface-panel)] px-[var(--ui-footer-pad-x)] py-[var(--ui-footer-pad-y)] text-[length:var(--ui-fs-status)] leading-[1.35] text-muted-foreground`;
+export const SHELL_FOOTER = `${SHELL_BAR_MIN_H} flex shrink-0 overflow-hidden items-center gap-x-2 rounded-md bg-[color:var(--ui-surface-panel)] px-[var(--ui-footer-pad-x)] py-[var(--ui-footer-pad-y)] text-[length:var(--ui-fs-status)] leading-normal text-muted-foreground`;
 
-export const SHELL_FOOTER_OVERLAY = `${SHELL_BAR_MIN_H} absolute bottom-[var(--ui-shell-pad)] left-[var(--ui-shell-pad)] right-[var(--ui-shell-pad)] flex shrink-0 overflow-hidden items-center gap-x-2 rounded-md bg-popover px-[var(--ui-footer-pad-x)] py-[var(--ui-footer-pad-y)] text-[length:var(--ui-fs-status)] leading-[1.35] text-muted-foreground shadow-raised z-30`;
+export const SHELL_FOOTER_OVERLAY = `${SHELL_BAR_MIN_H} absolute bottom-[var(--ui-shell-pad)] left-[var(--ui-shell-pad)] right-[var(--ui-shell-pad)] flex shrink-0 overflow-hidden items-center gap-x-2 rounded-md bg-popover px-[var(--ui-footer-pad-x)] py-[var(--ui-footer-pad-y)] text-[length:var(--ui-fs-status)] leading-normal text-muted-foreground shadow-raised z-30`;
 
 export const SHELL_TOP_REVEAL_HOT_ZONE = "absolute left-0 right-0 top-0 z-20 h-3 cursor-move";
 
 export const SHELL_BOTTOM_REVEAL_HOT_ZONE = "absolute bottom-0 left-0 right-0 z-20 h-3";
 
 export const PANEL_HEADER_BAR =
-  "@container relative flex h-[var(--ui-shell-h)] shrink-0 items-center gap-0 px-1 text-[length:var(--ui-fs-control)] font-medium";
+  "@container relative flex h-[var(--ui-height-s)] shrink-0 items-center gap-0 px-1 text-[length:var(--ui-font-m)] font-normal";
 
 export const PANEL_HEADER_ACTIONS = "ml-auto flex shrink-0 items-center gap-0 pl-1";
 
@@ -47,10 +47,10 @@ export const RESIZE_HANDLE_LINE_CLASS =
   "bg-transparent group-hover:bg-border group-focus-visible:bg-border group-data-[dragging=true]:bg-primary";
 
 /** Optical compensation for Lucide Pin / PinOff, whose drawing fills more of the viewBox. */
-export const PANEL_HEADER_PIN_ICON = "size-[calc(var(--ui-icon-panel-action)*0.9)]";
+export const PANEL_HEADER_PIN_ICON = "size-[calc(var(--ui-icon)*0.9)]";
 
 export const PANEL_HEADER_TITLE_GROUP =
-  "@max-[80px]:hidden flex min-w-0 items-center gap-1 overflow-hidden px-1 py-0 text-[length:var(--ui-fs-panel-title)] font-medium";
+  "@max-[80px]:hidden flex min-w-0 items-center gap-1 overflow-hidden px-1 py-0 text-[length:var(--ui-font-m)] font-normal";
 
 export const FOOTER_LABEL =
   "text-[length:var(--ui-fs-status)] tracking-[0.06em] text-muted-foreground";

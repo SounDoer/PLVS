@@ -25,20 +25,20 @@ const SelectValue = SelectPrimitive.Value;
  */
 const SELECT_TRIGGER_VARIANT_CLASS = {
   inline:
-    "h-[var(--ui-control-h)] w-auto shrink-0 rounded-md border border-transparent bg-transparent px-2 py-0 text-[length:var(--ui-fs-control)] shadow-none hover:bg-ui-hover",
+    "h-[var(--ui-height-s)] w-auto shrink-0 rounded-xs border border-transparent bg-transparent px-2 py-0 text-[length:var(--ui-font-m)] shadow-none hover:bg-ui-hover",
   flush:
-    "h-[var(--ui-control-h)] w-auto shrink-0 rounded-md border border-transparent bg-transparent py-0 !pr-0 !pl-2 text-[length:var(--ui-fs-control)] shadow-none hover:bg-ui-hover",
+    "h-[var(--ui-height-s)] w-auto shrink-0 rounded-xs border border-transparent bg-transparent py-0 px-2 text-[length:var(--ui-font-m)] shadow-none hover:bg-ui-hover",
   field:
-    "h-[var(--ui-control-h)] w-auto shrink-0 gap-1 rounded-md border border-input bg-transparent px-2 py-0 text-[length:var(--ui-fs-metric-meta)] shadow-none hover:bg-ui-hover",
+    "h-[var(--ui-height-s)] w-auto shrink-0 gap-1 rounded-xs border border-input bg-transparent px-2 py-0 text-[length:var(--ui-font-m)] shadow-none hover:bg-ui-hover",
 };
 
 const SELECT_CONTENT_VARIANT_CLASS = {
   inline:
-    "min-w-[var(--radix-select-trigger-width)] [&_[data-slot=select-item]]:py-1 [&_[data-slot=select-item]]:pr-6 [&_[data-slot=select-item]]:pl-2 [&_[data-slot=select-item]]:text-[length:var(--ui-fs-control)]",
+    "min-w-[var(--radix-select-trigger-width)] [&_[data-slot=select-item]]:py-1 [&_[data-slot=select-item]]:pr-6 [&_[data-slot=select-item]]:pl-2 [&_[data-slot=select-item]]:text-[length:var(--ui-font-m)]",
   flush:
-    "min-w-[var(--radix-select-trigger-width)] [&_[data-slot=select-item]]:py-1 [&_[data-slot=select-item]]:pr-6 [&_[data-slot=select-item]]:pl-2 [&_[data-slot=select-item]]:text-[length:var(--ui-fs-control)]",
+    "min-w-[var(--radix-select-trigger-width)] [&_[data-slot=select-item]]:py-1 [&_[data-slot=select-item]]:pr-6 [&_[data-slot=select-item]]:pl-2 [&_[data-slot=select-item]]:text-[length:var(--ui-font-m)]",
   field:
-    "min-w-[var(--radix-select-trigger-width)] [&_[data-slot=select-item]]:py-1 [&_[data-slot=select-item]]:pr-6 [&_[data-slot=select-item]]:pl-2 [&_[data-slot=select-item]]:text-[length:var(--ui-fs-metric-meta)]",
+    "min-w-[var(--radix-select-trigger-width)] [&_[data-slot=select-item]]:py-1 [&_[data-slot=select-item]]:pr-6 [&_[data-slot=select-item]]:pl-2 [&_[data-slot=select-item]]:text-[length:var(--ui-font-m)]",
 };
 
 /** @type {React.ForwardRefExoticComponent<React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger> & { variant?: "inline" | "flush" | "field" } & React.RefAttributes<React.ElementRef<typeof SelectPrimitive.Trigger>>>} */
@@ -48,7 +48,7 @@ const SelectTrigger = React.forwardRef(({ variant, className, children, ...props
     data-slot="select-trigger"
     data-control-field="true"
     className={cn(
-      "border-input bg-background ring-offset-background data-[placeholder]:text-muted-foreground flex h-[var(--ui-control-h)] w-full items-center justify-between gap-2 rounded-md border px-2 py-0 text-[length:var(--ui-fs-control)] whitespace-nowrap outline-none disabled:cursor-default disabled:opacity-50 [&>span]:line-clamp-1",
+      "border-input bg-background ring-offset-background data-[placeholder]:text-muted-foreground flex h-[var(--ui-height-s)] w-full items-center justify-between gap-1 rounded-xs border px-2 py-0 text-[length:var(--ui-font-m)] leading-normal whitespace-nowrap outline-none disabled:cursor-default disabled:opacity-50 [&>span]:line-clamp-1",
       SELECT_TRIGGER_VARIANT_CLASS[variant],
       className
     )}
@@ -56,7 +56,7 @@ const SelectTrigger = React.forwardRef(({ variant, className, children, ...props
   >
     {children}
     <SelectPrimitive.Icon asChild>
-      <ChevronDown className="size-[1.15em] shrink-0 text-muted-foreground" />
+      <ChevronDown className="size-[1em] shrink-0 text-muted-foreground" />
     </SelectPrimitive.Icon>
   </SelectPrimitive.Trigger>
 ));
@@ -72,7 +72,7 @@ const SelectScrollUpButton = React.forwardRef(({ className, ...props }, ref) => 
     )}
     {...props}
   >
-    <ChevronUp className="size-[1.15em]" />
+    <ChevronUp className="size-[1em]" />
   </SelectPrimitive.ScrollUpButton>
 ));
 SelectScrollUpButton.displayName = SelectPrimitive.ScrollUpButton.displayName;
@@ -87,7 +87,7 @@ const SelectScrollDownButton = React.forwardRef(({ className, ...props }, ref) =
     )}
     {...props}
   >
-    <ChevronDown className="size-[1.15em]" />
+    <ChevronDown className="size-[1em]" />
   </SelectPrimitive.ScrollDownButton>
 ));
 SelectScrollDownButton.displayName = SelectPrimitive.ScrollDownButton.displayName;
@@ -134,7 +134,7 @@ const SelectLabel = React.forwardRef(({ className, ...props }, ref) => (
   <SelectPrimitive.Label
     ref={ref}
     className={cn(
-      "px-2 py-1 text-[length:var(--ui-fs-control)] font-semibold text-muted-foreground",
+      "px-2 py-1 text-[length:var(--ui-font-m)] font-semibold text-muted-foreground",
       className
     )}
     {...props}
@@ -149,14 +149,14 @@ const SelectItem = React.forwardRef(({ className, children, ...props }, ref) => 
     data-slot="select-item"
     data-select-value={props.value}
     className={cn(
-      "hover:bg-ui-hover data-[highlighted]:bg-ui-hover focus:bg-ui-hover relative flex w-full cursor-default select-none items-center rounded-xs min-h-[var(--ui-shell-h)] py-1 pr-8 pl-2 text-[length:var(--ui-fs-control)] outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      "hover:bg-ui-hover data-[highlighted]:bg-ui-hover focus:bg-ui-hover relative flex w-full cursor-default select-none items-center rounded-xs min-h-[var(--ui-height-m)] py-1 pr-8 pl-2 text-[length:var(--ui-font-m)] outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
       className
     )}
     {...props}
   >
     <span className="absolute right-2 flex size-3.5 items-center justify-center">
       <SelectPrimitive.ItemIndicator>
-        <Check className="size-[1.15em] text-primary" />
+        <Check className="size-[1em] text-primary" />
       </SelectPrimitive.ItemIndicator>
     </span>
     <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>

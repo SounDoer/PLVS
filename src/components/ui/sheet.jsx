@@ -74,7 +74,7 @@ const SheetContent = React.forwardRef(
             type="button"
             className="ring-offset-background absolute top-4 right-4 rounded-xs text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
           >
-            <X className="size-[length:var(--ui-icon-shell-action)]" />
+            <X className="size-[length:var(--ui-icon)]" />
             <span className="sr-only">Close</span>
           </SheetPrimitive.Close>
         )}
@@ -114,7 +114,7 @@ function SheetDescription({ className, ...props }) {
   return (
     <SheetPrimitive.Description
       data-slot="sheet-description"
-      className={cn("text-muted-foreground text-[length:var(--ui-fs-body)]", className)}
+      className={cn("text-muted-foreground text-[length:var(--ui-font-m)]", className)}
       {...props}
     />
   );

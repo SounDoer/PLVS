@@ -24,11 +24,10 @@ import { IconAction } from "./ui/icon-action.jsx";
 import { cn } from "../lib/utils.js";
 import { formatFileEntryName } from "../lib/fileAnalysisDisplay.js";
 
-const actionSize = "size-[length:var(--ui-icon-management-action)]";
+const actionSize = "size-[length:var(--ui-icon)]";
 const fileActionsClass =
-  "grid shrink-0 grid-cols-[auto_repeat(3,var(--ui-icon-management-action))] items-center justify-items-center gap-1 pr-2";
-const fileNameClass =
-  "block min-w-0 text-[length:var(--ui-fs-control)] font-medium text-foreground";
+  "grid shrink-0 grid-cols-[auto_repeat(3,var(--ui-height-s))] items-center justify-items-center gap-1 pr-2";
+const fileNameClass = "block min-w-0 text-[length:var(--ui-font-m)] font-normal text-foreground";
 
 function FileRowName({ name, error = null }) {
   return (
@@ -186,7 +185,7 @@ export function FileAnalysisHistoryMenu({
         >
           <PopoverTrigger asChild>
             <Button variant="quiet" size="icon" {...navigation.triggerProps} aria-label="files">
-              <FileStack className="size-[length:var(--ui-icon-shell-action)]" aria-hidden="true" />
+              <FileStack className="size-[length:var(--ui-icon)]" aria-hidden="true" />
             </Button>
           </PopoverTrigger>
         </HoverTip>
@@ -225,7 +224,7 @@ export function FileAnalysisHistoryMenu({
               return (
                 <div
                   key={session.id}
-                  className="group flex min-h-[var(--ui-row-h)] min-w-0 items-center gap-1 rounded-xs hover:bg-ui-hover focus-within:bg-ui-hover"
+                  className="group flex min-h-[var(--ui-height-m)] min-w-0 items-center gap-1 rounded-xs hover:bg-ui-hover focus-within:bg-ui-hover"
                 >
                   <RowAction
                     aria-label={"show file " + name}
@@ -357,7 +356,7 @@ export function FileAnalysisHistoryMenu({
               .map((item) => (
                 <div
                   key={item.id}
-                  className="flex min-h-[var(--ui-row-h)] min-w-0 items-center gap-1 rounded-xs pl-2 hover:bg-ui-hover focus-within:bg-ui-hover"
+                  className="flex min-h-[var(--ui-height-m)] min-w-0 items-center gap-1 rounded-xs pl-2 hover:bg-ui-hover focus-within:bg-ui-hover"
                 >
                   <span aria-hidden="true" className="mr-1 size-1.5 shrink-0" />
                   <FileRowName name={item.fileName} error={item.error} />

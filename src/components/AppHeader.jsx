@@ -25,9 +25,9 @@ import { cn } from "@/lib/utils";
 import { AppStatusPopover } from "./AppStatus.jsx";
 
 const TOOLBAR_POPOVER_CLASS =
-  "w-max min-w-[12em] max-w-[min(var(--ui-surface-compact-w),92vw)] p-1 text-[length:var(--ui-fs-control)]";
+  "w-max min-w-[12em] max-w-[min(var(--ui-surface-compact-w),92vw)] p-1 text-[length:var(--ui-font-m)]";
 const SOURCES_POPOVER_CLASS =
-  "flex max-h-[var(--radix-popover-content-available-height)] w-max min-w-[calc(10em+2rem)] max-w-[min(calc(24em+1.5rem),92vw)] flex-col overflow-hidden p-1 text-[length:var(--ui-fs-control)]";
+  "flex max-h-[var(--radix-popover-content-available-height)] w-max min-w-[calc(10em+2rem)] max-w-[min(calc(24em+1.5rem),92vw)] flex-col overflow-hidden p-1 text-[length:var(--ui-font-m)]";
 // Matches DockHeader's pressed-while-open treatment for its editor triggers: the trigger's `span`
 // wrapper picks up Radix's `data-state` via `asChild`, so `group` + `group-data-` needs no state of
 // its own and stays true to Popover's actual open/closed status.
@@ -219,7 +219,7 @@ export function AppHeader({
         >
           <div
             className={cn(
-              "truncate text-[length:var(--ui-fs-status)] font-medium",
+              "truncate text-[length:var(--ui-fs-status)] font-normal",
               notice.kind === "error"
                 ? "text-[color:var(--ui-feedback-danger)]"
                 : "text-muted-foreground"
@@ -231,7 +231,7 @@ export function AppHeader({
       ) : null}
       <div className={SHELL_HEADER_ACTIONS}>
         <IconButton
-          icon={<Trash2 className="size-[length:var(--ui-icon-shell-action)]" />}
+          icon={<Trash2 className="size-[length:var(--ui-icon)]" />}
           tip="Clear"
           data-tour-target="clear"
           data-ui-target="toolbar:clear"
@@ -241,12 +241,7 @@ export function AppHeader({
         {isTauriApp &&
           (sourceMode === "file" ? (
             <IconButton
-              icon={
-                <DialogueIcon
-                  className="size-[length:var(--ui-icon-shell-action)]"
-                  aria-hidden="true"
-                />
-              }
+              icon={<DialogueIcon className="size-[length:var(--ui-icon)]" aria-hidden="true" />}
               tip={fileDialogueDetection ? "Dialogue Detection On" : "Dialogue Detection Off"}
               aria-label="dialogue detection"
               aria-pressed={fileDialogueDetection}
@@ -265,9 +260,7 @@ export function AppHeader({
               <PopoverTrigger asChild>
                 <span className="group">
                   <IconButton
-                    icon={
-                      <Volume2 className="size-[length:var(--ui-icon-shell-action)] shrink-0" />
-                    }
+                    icon={<Volume2 className="size-[length:var(--ui-icon)] shrink-0" />}
                     tip="Sources"
                     data-tour-target="sources"
                     data-ui-target="toolbar:sources"
@@ -315,7 +308,7 @@ export function AppHeader({
           <PopoverTrigger asChild>
             <span className="group">
               <IconButton
-                icon={<Gauge className="size-[length:var(--ui-icon-shell-action)]" />}
+                icon={<Gauge className="size-[length:var(--ui-icon)]" />}
                 tip="Loudness Profile"
                 data-tour-target="profile"
                 data-ui-target="toolbar:loudness-profile"
@@ -335,7 +328,7 @@ export function AppHeader({
           <PopoverTrigger asChild>
             <span className="group">
               <IconButton
-                icon={<LayoutGrid className="size-[length:var(--ui-icon-shell-action)]" />}
+                icon={<LayoutGrid className="size-[length:var(--ui-icon)]" />}
                 tip="Panels"
                 data-tour-target="modules"
                 data-ui-target="toolbar:panels"
@@ -364,7 +357,7 @@ export function AppHeader({
           <PopoverTrigger asChild>
             <span className="group">
               <IconButton
-                icon={<Focus className="size-[length:var(--ui-icon-shell-action)]" />}
+                icon={<Focus className="size-[length:var(--ui-icon)]" />}
                 tip="Views"
                 data-tour-target="views"
                 data-ui-target="toolbar:views"
@@ -400,7 +393,7 @@ export function AppHeader({
           <PopoverTrigger asChild>
             <span className="group">
               <IconButton
-                icon={<Bookmark className="size-[length:var(--ui-icon-shell-action)]" />}
+                icon={<Bookmark className="size-[length:var(--ui-icon)]" />}
                 tip="Presets"
                 data-tour-target="presets"
                 data-ui-target="toolbar:presets"
@@ -420,7 +413,7 @@ export function AppHeader({
           </PopoverContent>
         </Popover>
         <IconButton
-          icon={<Settings className="size-[length:var(--ui-icon-shell-action)]" />}
+          icon={<Settings className="size-[length:var(--ui-icon)]" />}
           tip="Settings"
           data-tour-target="settings"
           data-ui-target="toolbar:settings"

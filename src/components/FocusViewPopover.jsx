@@ -22,7 +22,7 @@ export function FocusSwitch({ id, label, checked, onCheckedChange, uiTarget }) {
     <div className="flex items-center justify-between gap-3 rounded-xs px-2 py-1">
       <Label
         htmlFor={id}
-        className="min-w-0 text-[length:var(--ui-fs-control)] font-normal text-foreground"
+        className="min-w-0 text-[length:var(--ui-font-m)] font-normal text-foreground"
       >
         {label}
       </Label>
@@ -147,7 +147,7 @@ export function FocusViewPopoverContent({
       <div className="flex items-center justify-between gap-3 rounded-xs px-2 py-1">
         <Label
           htmlFor="surface-opacity"
-          className="min-w-0 text-[length:var(--ui-fs-control)] font-normal text-foreground"
+          className="min-w-0 text-[length:var(--ui-font-m)] font-normal text-foreground"
         >
           Surface Opacity
         </Label>
@@ -181,7 +181,7 @@ export function FocusViewPopoverContent({
         <div className="flex items-center justify-between gap-3 rounded-xs px-2 py-1">
           <Label
             htmlFor="focus-view-dock"
-            className="min-w-0 text-[length:var(--ui-fs-control)] font-normal text-foreground"
+            className="min-w-0 text-[length:var(--ui-font-m)] font-normal text-foreground"
           >
             Dock
           </Label>

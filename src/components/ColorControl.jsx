@@ -50,7 +50,7 @@ export function ColorControl({ label, value, onChange, allowAlpha = true, descri
             className="-ml-1 flex items-center gap-2 rounded-xs px-1 py-0 text-left hover:bg-ui-hover focus-visible:bg-ui-hover data-[state=open]:bg-ui-hover"
           >
             <ThemeEditorSwatch color={value} />
-            <span className="text-[length:var(--ui-fs-metric-meta)]">{label}</span>
+            <span className="text-[length:var(--ui-font-m)]">{label}</span>
           </button>
         </PopoverTrigger>
         <PopoverContent className="flex w-56 flex-col gap-3 p-3">
@@ -106,7 +106,7 @@ export function ColorControl({ label, value, onChange, allowAlpha = true, descri
               }}
               // `min-w-0` lets the field shrink past a text input's intrinsic width
               // (default `size=20`), which otherwise pushes it out of the popover.
-              className="plvs-input min-w-0 flex-1 rounded-xs border border-input bg-transparent px-2 py-1 text-[length:var(--ui-fs-metric-meta)]"
+              className="plvs-input min-w-0 flex-1"
             />
           </div>
         </PopoverContent>

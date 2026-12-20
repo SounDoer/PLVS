@@ -55,14 +55,14 @@ export function ResetAction({
       data-armed={armed || undefined}
       className={cn(
         "flex shrink-0 justify-end",
-        compact && !armed ? "w-[calc(var(--ui-icon-management-action)+0.25rem)]" : "w-10",
+        compact && !armed ? "w-[var(--ui-height-s)]" : "w-[calc(2*var(--ui-height-s))]",
         className
       )}
       {...props}
     >
       <InlineConfirm
         confirmation={confirmation}
-        className="w-10 shrink-0 justify-end"
+        className="w-[calc(2*var(--ui-height-s))] shrink-0 justify-end"
         onConfirm={onReset}
         confirmLabel={confirmLabel}
         cancelLabel={cancelLabel}
@@ -74,7 +74,7 @@ export function ResetAction({
         trigger={(arm) => (
           <HoverTip tip={isDefault ? defaultTip : tip} side={side} align={align}>
             <ManagementIconAction
-              icon={<RotateCcw className="size-[length:var(--ui-icon-management-action)]" />}
+              icon={<RotateCcw className="size-[length:var(--ui-icon)]" />}
               label={label}
               disabled={isDefault}
               onClick={arm}

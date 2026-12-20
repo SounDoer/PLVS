@@ -465,7 +465,7 @@ function FullscreenOverlay() {
               tip="Exit Fullscreen"
               data-ui-part="fullscreen"
             >
-              <Minimize2 className="size-[length:var(--ui-icon-panel-action)]" />
+              <Minimize2 className="size-[length:var(--ui-icon)]" />
             </IconAction>
             {helpItems ? (
               <HelpPopover key={fullscreenId} items={helpItems} panelId={fullscreenId} />
@@ -534,7 +534,7 @@ function SplitContent() {
           }}
         />
       ) : (
-        <div className="flex flex-1 items-center justify-center text-[length:var(--ui-fs-body)] text-muted-foreground">
+        <div className="flex flex-1 items-center justify-center text-[length:var(--ui-font-m)] text-muted-foreground">
           No panels
         </div>
       )}

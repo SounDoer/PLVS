@@ -127,7 +127,7 @@ export function AppShell({
                   <main
                     data-visual-capture-surface="workspace"
                     data-visual-capture-ready="true"
-                    className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[var(--ui-shell-pad)] px-4 text-center text-[length:var(--ui-fs-body)] text-muted-foreground"
+                    className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[var(--ui-shell-pad)] px-4 text-center text-[length:var(--ui-font-m)] text-muted-foreground"
                   >
                     <p role="status">
                       {fileHistoryRestore.pending

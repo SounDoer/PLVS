@@ -3,7 +3,7 @@ import { clsx } from "clsx";
 import { cn } from "@/lib/utils";
 
 const BADGE_CLASS =
-  "inline-flex items-center rounded-md border px-2 py-0 text-[length:var(--ui-fs-status)] font-semibold uppercase tracking-wide";
+  "inline-flex items-center rounded-xs border px-2 py-0 text-[length:var(--ui-fs-status)] font-semibold uppercase tracking-wide";
 
 const BADGE_VARIANTS = {
   default:

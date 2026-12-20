@@ -7,7 +7,7 @@ export function PanelTitleGroup({ icon: Icon, title, className, ...props }) {
     <div data-panel-title-group className={cn(PANEL_HEADER_TITLE_GROUP, className)} {...props}>
       {Icon ? (
         <span data-panel-title-icon className="flex shrink-0">
-          <Icon className="size-[length:var(--ui-icon-panel-module)]" />
+          <Icon className="size-[1em]" />
         </span>
       ) : null}
       <span className="truncate max-w-[8rem]">{title}</span>

@@ -30,7 +30,7 @@ export function PanelsMenuHeader({
         <HoverTip tip={isDefault ? "Using Defaults" : "Reset Layout"} align="end">
           <ManagementIconAction
             label="Reset layout"
-            icon={<RotateCcw className="size-[length:var(--ui-icon-management-action)]" />}
+            icon={<RotateCcw className="size-[length:var(--ui-icon)]" />}
             disabled={isDefault}
             onClick={() => setOpen(true)}
           />

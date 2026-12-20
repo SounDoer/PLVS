@@ -56,19 +56,16 @@
   --color-ring: var(--ring);
   --color-ui-hover: var(--ui-neutral-hover);
 
-  /* Radius ladder -- see design-tokens.md. Only xs / md / xl are in use: items
-     and small controls, surfaces and standard controls, floating windows. sm and
-     lg stay defined because dropping them would hand those utilities back to
-     Tailwind's own defaults, which do not follow --radius at all. */
+  /* Keep Tailwind aliases on the two product radii, including unused utilities. */
   /* Product elevation has two semantic levels. Flat surfaces omit shadows. */
   --shadow-raised: 0 8px 24px -8px var(--ui-shadow-color), 0 2px 8px -4px var(--ui-shadow-color);
   --shadow-modal: 0 24px 56px -16px var(--ui-shadow-color), 0 8px 24px -12px var(--ui-shadow-color);
 
-  --radius-xs: calc(var(--radius) - 6px);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  --radius-xs: calc(var(--radius) / 2);
+  --radius-sm: var(--radius-xs);
+  --radius-md: var(--radius);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 2px);
+  --radius-xl: var(--radius);
 }
 
 /* Defaults aligned with --ui-* tokens injected by `applyLayoutToDocument` / `applyThemeToDocument` */
@@ -239,7 +236,15 @@ html[data-keyboard-nav="true"] :focus-visible {
   outline-offset: 1px;
 }
 
-/* State feedback uses existing opaque theme roles, without introducing focus rings. */
+/* Shared field geometry. Components own width, alignment and editing behavior. */
+.plvs-input {
+  height: var(--ui-height-s);
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  font-size: var(--ui-font-m);
+  line-height: 1.5;
+}
 :is(.plvs-input, [data-control-field]) {
   border-color: transparent;
   background-color: transparent;

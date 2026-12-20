@@ -2,7 +2,7 @@
 /* First-paint tokens compiled from plvs-dark; runtime republishes the active theme */
 
 :root {
-  --radius: 0.625rem;
+  --radius: 8px;
   --background: #070707;
   --primary: #d97700;
   --card: #1c1c1c;

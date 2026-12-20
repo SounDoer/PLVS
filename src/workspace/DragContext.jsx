@@ -183,7 +183,7 @@ export function DragProvider({ children, onDrop }) {
         <div
           data-drag-ghost
           data-drop-valid="false"
-          className={`pointer-events-none fixed ${LAYER_FLOATING} whitespace-nowrap text-[length:var(--ui-fs-control)] font-medium text-destructive`}
+          className={`pointer-events-none fixed ${LAYER_FLOATING} whitespace-nowrap text-[length:var(--ui-font-m)] font-normal text-destructive`}
           style={{ left: dragState.x + 14, top: dragState.y - 8 }}
         >
           {dragLabel} · No Drop Target

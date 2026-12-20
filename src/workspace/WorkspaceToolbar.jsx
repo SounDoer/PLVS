@@ -54,20 +54,20 @@ function PanelRow({ panelId }) {
           // popover; `min-w-0` scrolls a long value inside the field instead of pushing the
           // shrink-0 confirm/cancel buttons off-panel.
           size={1}
-          className="h-[var(--ui-control-h)] min-w-0 flex-1 rounded-md border border-input bg-transparent px-2 py-1 text-[length:var(--ui-fs-control)]"
+          className="h-[var(--ui-height-s)] min-w-0 flex-1 rounded-xs border border-input bg-transparent px-2 py-1 text-[length:var(--ui-font-m)]"
           autoFocus
         />
         <ManagementIconAction
           label={`Save ${title} name`}
           tip="Save"
-          icon={<Check className="size-[length:var(--ui-icon-management-action)]" />}
+          icon={<Check className="size-[length:var(--ui-icon)]" />}
           className="shrink-0"
           onClick={commitRename}
         />
         <ManagementIconAction
           label={`Cancel ${title} rename`}
           tip="Cancel"
-          icon={<X className="size-[length:var(--ui-icon-management-action)]" />}
+          icon={<X className="size-[length:var(--ui-icon)]" />}
           className="shrink-0"
           onClick={() => setEditing(false)}
         />
@@ -92,7 +92,7 @@ function PanelRow({ panelId }) {
         <ManagementIconAction
           label={`Rename ${title}`}
           tip="Rename"
-          icon={<Pencil className="size-[length:var(--ui-icon-management-action)]" />}
+          icon={<Pencil className="size-[length:var(--ui-icon)]" />}
           onClick={startRename}
         />
         <InlineConfirm
@@ -103,7 +103,7 @@ function PanelRow({ panelId }) {
             <ManagementIconAction
               label={`Delete ${title}`}
               tip="Delete"
-              icon={<Trash2 className="size-[length:var(--ui-icon-management-action)]" />}
+              icon={<Trash2 className="size-[length:var(--ui-icon)]" />}
               className="hover:text-destructive"
               onClick={arm}
             />
@@ -210,7 +210,7 @@ export function ModulesPopoverContent({ resetConfirmation, onClose } = {}) {
           <PanelRow key={panelId} panelId={panelId} />
         ))}
         {panelIds.length === 0 ? (
-          <p className="px-2 py-1 text-[length:var(--ui-fs-control)] text-muted-foreground">
+          <p className="px-2 py-1 text-[length:var(--ui-font-m)] text-muted-foreground">
             No panels
           </p>
         ) : null}

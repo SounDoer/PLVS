@@ -24,7 +24,7 @@ const GESTURE_LABELS = {
 function GestureIcon({ gesture }) {
   const common = {
     viewBox: "0 0 24 24",
-    className: "size-[length:var(--ui-icon-panel-module)] shrink-0 text-muted-foreground",
+    className: "size-[1em] shrink-0 text-muted-foreground",
     fill: "none",
     stroke: "currentColor",
     strokeWidth: 2,
@@ -86,7 +86,7 @@ function Operation({ item }) {
     <span className="flex min-w-0 flex-wrap items-center gap-[var(--ui-shell-gap)] text-muted-foreground">
       {item.modifiers.map((modifier) => (
         <Fragment key={modifier}>
-          <kbd className="rounded-xs border border-border bg-background px-[var(--ui-shell-pad)] font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-fs-metric-meta)]">
+          <kbd className="rounded-xs border border-border bg-background px-[var(--ui-shell-pad)] font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-font-m)]">
             {modifier}
           </kbd>
           <span className="text-muted-foreground">+</span>
@@ -195,7 +195,7 @@ function PanelHelp({ items, panelId }) {
             changeMode(modeRef.current === "pinned" ? "closed" : "pinned");
           }}
         >
-          <CircleHelp className="size-[length:var(--ui-icon-panel-action)]" aria-hidden />
+          <CircleHelp className="size-[length:var(--ui-icon)]" aria-hidden />
         </IconAction>
       </PopoverTrigger>
       {/* Register after the trigger so its initial default anchor cannot override this one. */}
@@ -223,7 +223,7 @@ function PanelHelp({ items, panelId }) {
           if (!returnFocusRef.current) event.preventDefault();
         }}
         data-ui-target="scroll:help"
-        className="grid w-max max-w-[calc(100vw-4*var(--ui-shell-pad))] max-h-[var(--help-available-height,calc(100dvh-4*var(--ui-shell-pad)))] grid-cols-[minmax(0,max-content)_minmax(0,max-content)] gap-x-[var(--ui-metric-inline-gap)] gap-y-[var(--ui-drawer-gap)] overflow-y-auto overscroll-contain p-[var(--ui-drawer-pad)] text-[length:var(--ui-fs-metric-meta)]"
+        className="grid w-max max-w-[calc(100vw-4*var(--ui-shell-pad))] max-h-[var(--help-available-height,calc(100dvh-4*var(--ui-shell-pad)))] grid-cols-[minmax(0,max-content)_minmax(0,max-content)] gap-x-[var(--ui-metric-inline-gap)] gap-y-[var(--ui-drawer-gap)] overflow-y-auto overscroll-contain p-[var(--ui-drawer-pad)] text-[length:var(--ui-font-m)]"
       >
         {items.map((group) => (
           <section
@@ -231,7 +231,7 @@ function PanelHelp({ items, panelId }) {
             className="col-span-2 grid grid-cols-subgrid"
             aria-label={group.title}
           >
-            <h3 className="col-span-2 mb-[var(--ui-drawer-row-gap)] text-[length:var(--ui-fs-metric-meta)] font-medium text-foreground">
+            <h3 className="col-span-2 mb-[var(--ui-drawer-row-gap)] text-[length:var(--ui-font-m)] font-normal text-foreground">
               {group.title}
             </h3>
             <dl className="col-span-2 grid grid-cols-subgrid items-start gap-y-[var(--ui-drawer-row-gap)]">

@@ -1,5 +1,7 @@
+/** @vitest-environment jsdom */
+import { applyLayoutToDocument } from "./applyDocumentTheme.js";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -13,7 +15,7 @@ import { describe, expect, it } from "vitest";
  * Walks the tree rather than using `import.meta.glob`, which does not pick up the
  * `.css` files that define most of these tokens.
  */
-const SRC = fileURLToPath(new URL("..", import.meta.url));
+const SRC = join(process.cwd(), "src");
 
 function sources(dir = SRC, out = []) {
   for (const entry of readdirSync(dir)) {
@@ -28,8 +30,10 @@ describe("ui token contract", () => {
   it("defines every --ui-* token the app reads", () => {
     const files = sources();
 
-    const defined = new Set();
-    for (const [, source] of files) {
+    applyLayoutToDocument();
+    const defined = new Set(Array.from(document.documentElement.style));
+    for (const [path, source] of files) {
+      if (path.includes(".test.")) continue;
       // `--ui-x: value` in CSS, and the quoted name JS passes to setCssVar.
       for (const m of source.matchAll(/(--ui-[a-z0-9-]+)\s*:/g)) defined.add(m[1]);
       for (const m of source.matchAll(/"(--ui-[a-z0-9-]+)"/g)) defined.add(m[1]);

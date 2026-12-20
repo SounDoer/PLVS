@@ -125,7 +125,7 @@ export const UI_PREFERENCES = {
 
   /** `card` is used for `--radius` at runtime and for generated first-paint CSS (`scripts/generate-theme-fallbacks.mjs`). */
   radii: {
-    card: "0.625rem",
+    card: "8px",
   },
 
   chart: { traceWidth: 1.5, envelopeWidth: 1, guideWidth: 1 },

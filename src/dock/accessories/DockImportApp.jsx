@@ -51,7 +51,7 @@ export function DockImportApp() {
     <div className="max-h-screen overflow-y-auto" data-ui-target="scroll:dock-import">
       <main
         ref={rootRef}
-        className="rounded-xl border border-border bg-card p-3 text-[length:var(--ui-fs-control)] text-foreground"
+        className="rounded-md border border-border bg-card p-3 text-[length:var(--ui-fs-control)] text-foreground"
         data-dock-import
       >
         <h1 className="font-semibold">

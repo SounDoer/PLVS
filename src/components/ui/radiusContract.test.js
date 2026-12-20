@@ -5,12 +5,12 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * Three rungs off `--radius` plus the pill — see design-tokens.md. The ladder is
+ * Two rungs off `--radius` plus the pill — see design-tokens.md. The ladder is
  * unenforceable by eye: `rounded` and `rounded-sm` are two pixels apart, so a
  * wrong rung never looks wrong enough for anyone to notice, and the app had
  * drifted to eight distinct radii before this was written down.
  */
-const ALLOWED = new Set(["rounded-xs", "rounded-md", "rounded-xl", "rounded-full"]);
+const ALLOWED = new Set(["rounded-xs", "rounded-md", "rounded-full"]);
 const SRC = fileURLToPath(new URL("../..", import.meta.url));
 
 /** Any `rounded*` utility, including the side-scoped and arbitrary-value forms. */

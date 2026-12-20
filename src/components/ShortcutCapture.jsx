@@ -83,7 +83,7 @@ export function ShortcutCapture({
         variant="outline"
         disabled={disabled}
         aria-label={label}
-        className="h-[var(--ui-control-h)] px-3 font-mono text-[length:var(--ui-fs-control)]"
+        className="h-[var(--ui-height-s)] px-3 font-mono text-[length:var(--ui-font-m)]"
         onClick={() => {
           setRecording(true);
           setHint("");

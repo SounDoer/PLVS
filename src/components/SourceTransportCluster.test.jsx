@@ -23,8 +23,8 @@ describe("SourceTransportCluster", () => {
   });
 
   it("uses typography tokens instead of hard-coded transport text sizes", () => {
-    expect(source).toContain("text-[length:var(--ui-fs-status)]");
-    expect(source).toContain("text-[length:var(--ui-fs-metric-meta)]");
+    expect(source).toContain("text-[length:var(--ui-font-s)]");
+    expect(source).toContain("text-[length:var(--ui-font-m)]");
     expect(source).not.toContain("text-[11px]");
     expect(source).not.toContain("text-[11.5px]");
     expect(source).not.toContain("text-xs");
@@ -71,18 +71,18 @@ describe("SourceTransportCluster", () => {
   });
 
   it("uses compact header control sizing", () => {
-    expect(source).toContain("h-[var(--ui-control-h)]");
+    expect(source).toContain("h-[var(--ui-height-s)]");
     expect(source).toContain("w-[calc(12em+5rem)] rounded-full leading-normal");
-    expect(source).toContain('style={{ fontSize: "var(--ui-fs-status)" }}');
+    expect(source).toContain("font-semibold");
     expect(source).toContain("px-2");
-    expect(source).toContain("pl-1.2 pr-1");
+    expect(source).toContain("px-1");
     expect(source).toContain("w-[calc(4.6em+1.875rem)] rounded-full px-1");
     expect(source).toContain("items-center justify-center gap-1");
-    expect(source).toContain("px-3");
+    expect(source).toContain("text-[length:var(--ui-font-s)]");
     expect(source).not.toContain("w-[104px]");
     expect(source).not.toContain("w-[224px]");
     expect(source).not.toContain("min-w-[86px]");
-    expect(source).not.toContain("var(--ui-fs-status)*");
+    expect(source).not.toContain("var(--ui-font-s)*");
     expect(source).not.toContain("max-w-[340px]");
     expect(source).not.toContain("h-8");
     expect(source).not.toContain("px-3.5");
@@ -92,13 +92,13 @@ describe("SourceTransportCluster", () => {
     expect(source).toContain(
       "relative inline-flex max-w-full shrink-0 items-center overflow-hidden"
     );
-    expect(source).toContain("h-[var(--ui-control-h)] w-");
+    expect(source).toContain("h-[var(--ui-height-s)] w-");
     expect(source).toContain("p-1");
-    expect(source).toContain("rounded-full px-3");
+    expect(source).toContain("rounded-full px-2");
     expect(source).not.toContain("relative inline-flex items-center gap-1.5");
     expect(source).not.toContain("h-[1em] w-px bg-current opacity-30");
     expect(source).not.toContain("border-l border-current/20");
-    expect(source).not.toContain("rounded-md px-3 text-[length:var(--ui-fs-status)]");
+    expect(source).not.toContain("rounded-xs px-3 text-[length:var(--ui-font-s)]");
   });
 
   it("sizes the source menu from content and trigger instead of a fixed width", () => {

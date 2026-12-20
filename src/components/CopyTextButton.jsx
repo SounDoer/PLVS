@@ -77,7 +77,7 @@ export function CopyTextButton({
           copyState === "failed" && "text-[color:var(--ui-feedback-danger)]"
         )}
       >
-        <CopyIcon className="size-[length:var(--ui-icon-management-action)]" aria-hidden />
+        <CopyIcon className="size-[length:var(--ui-icon)]" aria-hidden />
       </IconAction>
     </HoverTip>
   );

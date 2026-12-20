@@ -29,7 +29,7 @@ import { DIALOGUE_VAD_ENGINE_OPTIONS } from "../lib/dialogueVadEngines.js";
 const DEFAULT_METRICS = normalizeFileSummaryMetrics(null);
 const inlineGap = "gap-[var(--ui-metric-inline-gap)]";
 const metricGap = "gap-[var(--ui-shell-gap)]";
-const icon = "size-[length:var(--ui-icon-management-action)] shrink-0";
+const icon = "size-[length:var(--ui-icon)] shrink-0";
 const detailButton =
   "flex shrink-0 items-center p-1 text-muted-foreground hover:bg-ui-hover hover:text-foreground";
 
@@ -100,7 +100,7 @@ function FileInfo({ session, layout }) {
     <dl className="grid gap-[var(--ui-drawer-row-gap)] [overflow-wrap:anywhere]">
       {details.map(([label, value]) => (
         <div key={label}>
-          <dt className="font-medium text-foreground">{label}</dt>
+          <dt className="font-normal text-foreground">{label}</dt>
           <dd className="text-muted-foreground">{value}</dd>
         </div>
       ))}
@@ -149,7 +149,7 @@ function warningDetails(session, result, settings, activeTask, layoutWarning) {
 }
 
 const NO_MEASUREMENT = "-";
-const METRIC_ANNOTATION = "text-[length:var(--ui-fs-metric-meta)] text-muted-foreground";
+const METRIC_ANNOTATION = "text-[length:var(--ui-font-m)] text-muted-foreground";
 
 function metricNumber(metric, value) {
   return value.toFixed(metric.id === "samplePeakMax" ? 1 : statDecimals(metric.id));
@@ -232,7 +232,7 @@ function MetricDetail({ metric, report, onJump, historyReleased }) {
   return (
     <div className="grid gap-[var(--ui-drawer-row-gap)]">
       <p className="flex items-baseline justify-between gap-x-[var(--ui-metric-inline-gap)]">
-        <span className={cn("font-medium", METRIC_ANNOTATION)}>{metric.label}</span>{" "}
+        <span className={cn("font-normal", METRIC_ANNOTATION)}>{metric.label}</span>{" "}
         <span className="shrink-0 text-right">
           <DetailReading
             value={Number.isFinite(value) ? metricNumber(metric, value) : null}
@@ -266,13 +266,13 @@ function MetricDetail({ metric, report, onJump, historyReleased }) {
         <table className="w-full text-left tabular-nums">
           <thead>
             <tr>
-              <th scope="col" className={cn("pr-2 font-medium", METRIC_ANNOTATION)}>
+              <th scope="col" className={cn("pr-2 font-normal", METRIC_ANNOTATION)}>
                 Channel
               </th>
-              <th scope="col" className={cn("pr-2 text-right font-medium", METRIC_ANNOTATION)}>
+              <th scope="col" className={cn("pr-2 text-right font-normal", METRIC_ANNOTATION)}>
                 Maximum
               </th>
-              <th scope="col" className={cn("text-right font-medium", METRIC_ANNOTATION)}>
+              <th scope="col" className={cn("text-right font-normal", METRIC_ANNOTATION)}>
                 Time
               </th>
             </tr>
@@ -354,7 +354,7 @@ function MetricTrigger({ metric, report, inOverflow = false, onJumpToTime, histo
       className={cn(
         "shrink-0 text-left hover:bg-ui-hover",
         inOverflow &&
-          "col-span-3 grid min-h-[var(--ui-control-h)] grid-cols-subgrid items-baseline gap-x-[var(--ui-metric-inline-gap)] px-2"
+          "col-span-3 grid min-h-[var(--ui-height-s)] grid-cols-subgrid items-baseline gap-x-[var(--ui-metric-inline-gap)] px-2"
       )}
       trigger={
         inOverflow ? (
@@ -438,7 +438,7 @@ function SummaryMetrics({ preferences, onChange, report, onJumpToTime, historyRe
               <MetricColumn key={metric.id} metric={metric} report={report} />
             ))}
           </div>
-          <span ref={overflowSizer} className="absolute w-[var(--ui-control-h)]" />
+          <span ref={overflowSizer} className="absolute w-[var(--ui-height-s)]" />
         </div>
         <div className={cn("absolute inset-0 flex items-center justify-end", metricGap)}>
           {visible.map((metric) => (
@@ -488,17 +488,14 @@ function SummaryMetrics({ preferences, onChange, report, onJumpToTime, historyRe
               {...options.triggerProps}
               aria-label="summary metrics"
             >
-              <SlidersHorizontal
-                className="size-[length:var(--ui-icon-shell-action)]"
-                aria-hidden="true"
-              />
+              <SlidersHorizontal className="size-[length:var(--ui-icon)]" aria-hidden="true" />
             </Button>
           </PopoverTrigger>
         </HoverTip>
         <PopoverContent
           align="end"
           data-ui-target="scroll:file-metrics"
-          className="w-max min-w-[12em] max-w-[min(var(--ui-surface-compact-w),92vw)] max-h-[var(--radix-popover-content-available-height)] overflow-auto p-1 text-[length:var(--ui-fs-control)]"
+          className="w-max min-w-[12em] max-w-[min(var(--ui-surface-compact-w),92vw)] max-h-[var(--radix-popover-content-available-height)] overflow-auto p-1 text-[length:var(--ui-font-m)]"
         >
           <PanelSettingsHeader
             title="Summary Metrics"
@@ -570,7 +567,7 @@ export function FileAnalysisSummary({
       aria-label="File Summary"
       data-ui-target="file-summary:bar"
       className={cn(
-        "flex w-full min-w-0 items-center bg-[color:var(--ui-surface-panel)] py-[var(--ui-shell-pad)] text-[length:var(--ui-fs-control)]",
+        "flex w-full min-w-0 items-center bg-[color:var(--ui-surface-panel)] py-[var(--ui-shell-pad)] text-[length:var(--ui-font-m)]",
         inlineGap,
         SHELL_SURFACE_BASE
       )}
@@ -600,7 +597,7 @@ export function FileAnalysisSummary({
           }}
         />
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex min-h-[var(--ui-control-h)] min-w-0 items-center">
+          <div className="flex min-h-[var(--ui-height-s)] min-w-0 items-center">
             <MiddleTruncatedText text={fileName} className="font-semibold text-foreground" />
             {details.length ? (
               <FileDetailPopover

@@ -59,8 +59,8 @@ describe("shellLayout token names", () => {
     }
   });
 
-  it("header actions use the header action gap variable", () => {
-    expect(SHELL_HEADER_ACTIONS).toContain("--ui-header-action-gap");
+  it("header actions have adjacent targets", () => {
+    expect(SHELL_HEADER_ACTIONS).toContain("gap-0");
     expect(SHELL_HEADER_ACTIONS).not.toContain("gap-1");
   });
 
@@ -91,11 +91,11 @@ describe("shellLayout token names", () => {
     expect(PANEL_HEADER_TITLE_GROUP).toContain("min-w-0");
     expect(PANEL_HEADER_TITLE_GROUP).toContain("overflow-hidden");
     expect(PANEL_HEADER_TITLE_GROUP).toContain("@max-[80px]:hidden");
-    expect(PANEL_HEADER_TITLE_GROUP).toContain("--ui-fs-panel-title");
+    expect(PANEL_HEADER_TITLE_GROUP).toContain("--ui-font-m");
   });
 
   it("optically scales pin icons against the shared panel action size", () => {
-    expect(PANEL_HEADER_PIN_ICON).toContain("--ui-icon-panel-action");
+    expect(PANEL_HEADER_PIN_ICON).toContain("--ui-icon");
     expect(PANEL_HEADER_PIN_ICON).toContain("*0.9");
   });
 

@@ -92,7 +92,7 @@ function TabPill({ tabId, isActive, path, slotTabIndex, showClose }) {
             isActive && "opacity-100"
           )}
         >
-          <X className="size-[length:var(--ui-icon-panel-action)]" />
+          <X className="size-[length:var(--ui-icon)]" />
         </IconAction>
       ) : null}
     </div>
@@ -128,11 +128,11 @@ function DropHint({ Icon, label, panelTitle, className }) {
         className
       )}
     >
-      <div className="max-w-full truncate text-[length:var(--ui-fs-control)] font-semibold text-foreground">
+      <div className="max-w-full truncate text-[length:var(--ui-font-m)] font-semibold text-foreground">
         {panelTitle}
       </div>
-      <div className="mt-0 flex items-center gap-1 whitespace-nowrap text-[length:var(--ui-fs-caption)] font-medium text-primary">
-        <Icon className="size-[length:var(--ui-icon-panel-action)] shrink-0" />
+      <div className="mt-0 flex items-center gap-1 whitespace-nowrap text-[length:var(--ui-fs-caption)] font-normal text-primary">
+        <Icon className="size-[length:var(--ui-icon)] shrink-0" />
         <span>{label}</span>
       </div>
     </div>
@@ -389,7 +389,7 @@ export function LeafView({ node, path, style }) {
               className={PANEL_HEADER_ACTION_BUTTON}
               onClick={() => activeTab && setFullscreen(activeTab)}
             >
-              <Maximize2 className="size-[length:var(--ui-icon-panel-action)]" />
+              <Maximize2 className="size-[length:var(--ui-icon)]" />
             </IconAction>
             {helpItems ? (
               <HelpPopover key={activeTab} items={helpItems} panelId={activeTab} />
@@ -401,7 +401,7 @@ export function LeafView({ node, path, style }) {
               className={PANEL_HEADER_ACTION_BUTTON}
               onClick={() => visibleTabs.forEach((id) => removePanel(id))}
             >
-              <X className="size-[length:var(--ui-icon-panel-action)]" />
+              <X className="size-[length:var(--ui-icon)]" />
             </IconAction>
           </div>
         </div>

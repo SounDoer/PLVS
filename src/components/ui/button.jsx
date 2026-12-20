@@ -1,10 +1,11 @@
+import { ICON_TARGET_CLASS } from "./controlStyles.js";
 import * as React from "react";
 import { clsx } from "clsx";
 
 import { cn } from "@/lib/utils";
 
 const BUTTON_CLASS =
-  "inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-md text-[length:var(--ui-fs-control)] font-medium disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-[1.15em] shrink-0 [&_svg]:shrink-0 outline-none aria-invalid:border-destructive";
+  "inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-xs text-[length:var(--ui-font-m)] font-normal leading-normal disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none shrink-0 [&_svg]:shrink-0 outline-none aria-invalid:border-destructive";
 
 const BUTTON_VARIANTS = {
   default:
@@ -22,8 +23,8 @@ const BUTTON_VARIANTS = {
 
 // Match the height of form controls; icon buttons use the square counterpart.
 const BUTTON_SIZES = {
-  default: "h-[var(--ui-control-h)] px-2",
-  icon: "size-[var(--ui-control-h)]",
+  default: "h-[var(--ui-height-s)] px-2 [&_svg]:size-[1em]",
+  icon: ICON_TARGET_CLASS,
 };
 
 /** @param {{variant?: keyof typeof BUTTON_VARIANTS | null, size?: keyof typeof BUTTON_SIZES | null, className?: string}} [options] */

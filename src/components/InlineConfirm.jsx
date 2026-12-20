@@ -95,7 +95,7 @@ export function InlineConfirm({
   const confirmation = (
     <span
       className={cn(
-        "flex items-center gap-1",
+        "flex items-center gap-0",
         preserveTriggerSize && "absolute inset-0 justify-end",
         !preserveTriggerSize && className
       )}
@@ -112,7 +112,7 @@ export function InlineConfirm({
         }}
         className="py-1"
       >
-        <X className="size-[length:var(--ui-icon-management-action)]" />
+        <X className="size-[length:var(--ui-icon)]" />
       </IconAction>
       <IconAction
         aria-label={confirmLabel}
@@ -127,7 +127,7 @@ export function InlineConfirm({
         }}
         className="py-1 text-foreground"
       >
-        <Check className="size-[length:var(--ui-icon-management-action)]" />
+        <Check className="size-[length:var(--ui-icon)]" />
       </IconAction>
     </span>
   );
