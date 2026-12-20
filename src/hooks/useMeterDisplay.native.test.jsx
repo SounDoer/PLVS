@@ -19,6 +19,9 @@ it("anchors reverse seeks to the accepted cut and keeps File local", async () =>
   const live = {
     current: {
       historyGeneration: 3,
+      matchesPublication: () => true,
+      getCorrSnap: () => [],
+      getAudioSnap: () => [],
       getLoudnessHistory: () => [{ timestampMs: 40 }, { timestampMs: edge }],
     },
   };
@@ -95,3 +98,58 @@ it("joins an existing selection and finishes the same pages at the most recent p
   });
   expect(result.current.snapshotIntake).toBeNull();
 });
+
+it.each([1, 2, 3])(
+  "freezes exactly the native publication at two rows when local delivery has %i",
+  async (count) => {
+    const live = { current: new FrameIntake({ live: true, readGap: vi.fn() }) };
+    const source = { current: { mode: "live" } };
+    const push = (n) =>
+      live.current.pushFrame(
+        {
+          timestampMs: n * 100,
+          peakDb: [-n],
+          historyGeneration: 7,
+          historySequence: n,
+        },
+        600,
+        48000,
+        false,
+        1500
+      );
+    for (let i = 1; i <= count; i++) push(i);
+    vi.mocked(onLiveSnapshot).mockResolvedValue(() => {});
+    vi.mocked(liveSnapshot).mockImplementation(async (expected) => ({
+      stamp: { generation: 7, revision: expected ? 1 : 0 },
+      position: expected
+        ? {
+            targetMs: 100,
+            token: 90,
+            startMs: 100,
+            endMs: 200,
+            firstSequence: 1,
+            sequence: 2,
+            sampleRate: 48000,
+          }
+        : null,
+    }));
+    vi.mocked(readHistoryGap)
+      .mockClear()
+      .mockResolvedValue({
+        through: 2,
+        rows: [1, 2].map((n) => ({ frame: { timestampMs: n * 100, peakDb: [-n] } })),
+      });
+    const { result } = renderHook(() => useMeterDisplay(live, source));
+    await act(async () => {});
+    await act(async () => {
+      await result.current.selectSnapshot(0, { timestampMs: 100 });
+      push(count + 1);
+    });
+    expect(readHistoryGap).toHaveBeenCalledTimes(count === 2 ? 0 : 1);
+    const rows =
+      result.current.acceptedSource?.playback ??
+      result.current.snapshotIntake.snapshotPlaybackHistory();
+    expect(rows.length).toBe(2);
+    expect(rows.rowAt(1).peakDb).toEqual([-2]);
+  }
+);

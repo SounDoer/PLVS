@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { freezeSnapshot } from "../lib/freezeSnapshot.js";
 import { isTauri } from "../ipc/env.js";
 import { readHistoryGap } from "../ipc/historyGap.js";
 import { restoreSnapshot } from "../lib/restoreSnapshot.js";
@@ -77,6 +78,7 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
   // its accepted native position for rendering without changing that contract.
   const [snapshotTargetMs, setSnapshotTargetMs] = useState(null);
   const [snapshotToken, setSnapshotToken] = useState(null);
+  const [acceptedSource, setAcceptedSource] = useState(null);
   const [snapshotIntake, setSnapshotIntake] = useState(null);
   const restore = useRef(null);
   const [audio, setAudioState] = useState({ ...INITIAL_METER_AUDIO });
@@ -120,6 +122,7 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
       setSnapshotToken(cursor?.token ?? null);
       setSnapshotTargetMs(cursor?.targetMs ?? null);
       setSnapshotIntake(cursor?.intake ?? null);
+      setAcceptedSource(cursor?.acceptedSource ?? null);
       setRequestedTimestampMs(value >= 0 ? (cursor?.timestampMs ?? null) : null);
       if (value >= 0 && previous < 0) {
         // Read the session clock even when a hidden window has paused animation frames.
@@ -262,6 +265,7 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
             targetMs,
             token,
             intake,
+            acceptedSource: restored?.source,
             elapsedMs: intent?.elapsedMs ?? endMs,
           });
         };
@@ -270,8 +274,9 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
           loading.show = show;
           return;
         }
-        if (intent && live.historyGeneration === generation) {
-          restored = { token, intake: null };
+        if (intent && live.matchesPublication(state)) {
+          // No render or await between checking the sequence and freezing.
+          restored = { token, intake: null, source: freezeSnapshot(live, latestAudioRef.current) };
           return show(null);
         }
         const abort = new AbortController();
@@ -376,6 +381,7 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
     clearSnapshot,
     requestedTimestampMs,
     snapshotTargetMs,
+    acceptedSource,
     snapshotToken,
     snapshotIntake,
     snapshotBaseElapsedMs,

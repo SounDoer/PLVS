@@ -21,7 +21,7 @@ export class LiveHistoryRecovery {
     this.generation = null;
   }
 
-  // Native Stop flushes the archive writer before it returns. A stalled
+  // The first tail read waits for native writer publication. A stalled
   // renderer may receive no subsequent frame to expose the final gap.
   async finish() {
     // A blocked archive must not hold the next Start behind Stop indefinitely.
@@ -54,6 +54,7 @@ export class LiveHistoryRecovery {
           generation: this.generation,
           after,
           before: Number.MAX_SAFE_INTEGER,
+          stopped: true,
         });
         if (!current() || this.last !== after || through <= after) break;
         for (const { frame } of rows) this.append({ ...context, frame, recovered: true });

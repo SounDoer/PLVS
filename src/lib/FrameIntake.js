@@ -545,6 +545,17 @@ export class FrameIntake {
     });
   }
 
+  matchesPublication({ stamp, position }) {
+    // Only a complete prefix can be proven identical without a native read.
+    // Once retention has advanced, rebuild from the exact pinned boundary.
+    return (
+      this.historyGeneration === stamp.generation &&
+      position.firstSequence === 1 &&
+      this._recovery?.last === position.sequence &&
+      this._playbackHistory?.length === position.sequence
+    );
+  }
+
   finishHistory() {
     return this._recovery?.finish();
   }

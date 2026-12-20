@@ -118,7 +118,12 @@ it("recovers the stopped tail without a later Live frame or a Live peak", async 
   await complete();
   await stopped;
   expect(readGap).toHaveBeenCalledWith(
-    expect.objectContaining({ generation: 7, after: 1, before: Number.MAX_SAFE_INTEGER })
+    expect.objectContaining({
+      generation: 7,
+      after: 1,
+      before: Number.MAX_SAFE_INTEGER,
+      stopped: true,
+    })
   );
   expect(intake.getLoudnessHistory().length).toBe(2);
   expect(intake.livePeakFrames.length).toBe(1);

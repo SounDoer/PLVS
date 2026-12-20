@@ -17,6 +17,11 @@ struct Pending<T> {
   row: T,
 }
 
+struct Flush {
+  cursor: Cursor,
+  published: std::sync::mpsc::Sender<()>,
+}
+
 struct Shared<T> {
   queue: ArrayQueue<Pending<T>>,
   reserved: AtomicUsize,
@@ -24,7 +29,7 @@ struct Shared<T> {
   final_sequence: AtomicU64,
   closed: AtomicBool,
   paused: AtomicBool,
-  flush: std::sync::Mutex<Option<Cursor>>,
+  flush: std::sync::Mutex<Option<Flush>>,
 }
 
 pub(super) struct Producer<T> {
@@ -66,9 +71,14 @@ impl<T> Producer<T> {
 
   // Stop transfers the producer to the continuation. Drain outstanding
   // work asynchronously, including a trailing loss with no later row.
-  pub fn flush(&self) {
-    *self.shared.flush.lock().unwrap_or_else(|e| e.into_inner()) = Some(self.cursor);
+  pub fn flush(&self) -> std::sync::mpsc::Receiver<()> {
+    let (published, completion) = std::sync::mpsc::channel();
+    *self.shared.flush.lock().unwrap_or_else(|e| e.into_inner()) = Some(Flush {
+      cursor: self.cursor,
+      published,
+    });
     self.writer.unpark();
+    completion
   }
 
   // Control must never compete for a slot with data. Consecutive empty resets
@@ -177,9 +187,10 @@ pub(super) fn start<T: Send + 'static, S: Sink<T> + Send + 'static>(
         // the queue after acquiring the Stop cursor, in case a final
         // offer raced the empty pop. A Clear invalidates older cursors.
         let mut request = input.flush.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(stop) = request.take() {
+        if let Some(flush) = request.take() {
+          let stop = flush.cursor;
           if !input.queue.is_empty() || stop.generation > generation {
-            *request = Some(stop);
+            *request = Some(flush);
             continue;
           }
           drop(request);
@@ -189,6 +200,7 @@ pub(super) fn start<T: Send + 'static, S: Sink<T> + Send + 'static>(
               cursor.sequence = stop.sequence;
             }
             sink.flushed();
+            let _ = flush.published.send(());
           }
           continue;
         }
@@ -233,7 +245,10 @@ fn stop_reports_trailing_loss_once_then_resumes_the_same_sequence() {
   let (mut input, worker) = start(4, 4, TestSink(tx, vec![], vec![]));
   assert!(input.offer(1, || ()));
   assert!(!input.offer(5, || ()));
-  input.flush();
+  let completed = input.flush();
+  completed
+    .recv_timeout(std::time::Duration::from_secs(3))
+    .unwrap();
   rx.recv_timeout(std::time::Duration::from_secs(3)).unwrap();
   assert!(input.offer(1, || ()));
   drop(input);
@@ -265,5 +280,39 @@ fn rejected_write_retries_the_same_observation_before_accepting_more() {
     );
   }
   drop(input);
+  worker.join().unwrap();
+}
+
+#[test]
+fn stop_completion_follows_the_final_append_and_gap() {
+  use std::sync::mpsc;
+  struct Slow(mpsc::Receiver<()>, mpsc::Sender<u64>);
+  impl Sink<()> for Slow {
+    fn reset(&mut self, _: u64) {}
+    fn append(&mut self, at: Cursor, _: &()) -> bool {
+      self.0.recv().unwrap();
+      self.1.send(at.sequence).unwrap();
+      true
+    }
+    fn gap(&mut self, _: u64, last: u64) {
+      self.1.send(last).unwrap();
+    }
+  }
+  let (release, gate) = mpsc::channel();
+  let (tx, rx) = mpsc::channel();
+  let (mut producer, worker) = start(2, 2, Slow(gate, tx));
+  assert!(producer.offer(1, || ()));
+  assert!(!producer.offer(3, || ()));
+  let published = producer.flush();
+  assert!(matches!(
+    published.try_recv(),
+    Err(mpsc::TryRecvError::Empty)
+  ));
+  release.send(()).unwrap();
+  published
+    .recv_timeout(std::time::Duration::from_secs(3))
+    .unwrap();
+  assert_eq!(rx.try_iter().collect::<Vec<_>>(), [1, 2]);
+  drop(producer);
   worker.join().unwrap();
 }

@@ -17,6 +17,7 @@ pub(crate) struct Position {
   pub target_ms: f64,
   start_ms: f64,
   end_ms: f64,
+  first_sequence: u64,
   sequence: u64,
   sample_rate: u32,
 }
@@ -75,6 +76,7 @@ impl Views {
             token: NEXT_SESSION.fetch_add(1, Ordering::Relaxed),
             start_ms,
             end_ms,
+            first_sequence: cut.timeline.visible_bounds().ok_or("no history")?.0,
             sequence: cut.sequence,
             sample_rate: cut.sample_rate,
             target_ms: target.clamp(start_ms, end_ms),

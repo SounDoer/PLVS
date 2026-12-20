@@ -59,7 +59,10 @@ impl Views {
   }
 }
 
+type StopBarrier = Arc<Mutex<Option<(u64, std::sync::mpsc::Receiver<()>)>>>;
+
 pub(crate) struct Session {
+  stop: StopBarrier,
   cache: std::path::PathBuf,
   views: Mutex<Arc<Mutex<Views>>>,
   retention: Arc<Mutex<Retention>>,
@@ -214,6 +217,7 @@ struct Writer {
 }
 
 pub(crate) struct Capture {
+  stop: StopBarrier,
   generation: u64,
   recording: Arc<std::sync::atomic::AtomicBool>,
   availability: Arc<Availability>,
@@ -227,6 +231,7 @@ impl Session {
   pub(crate) fn new(cache: std::path::PathBuf) -> Self {
     Self {
       cache,
+      stop: Default::default(),
       views: Default::default(),
       retention: Default::default(),
       recording: Default::default(),
@@ -287,6 +292,7 @@ impl Session {
     };
     let (producer, _worker) = history_handoff::start(64, 2 * 1024 * 1024, writer);
     Some(Capture {
+      stop: self.stop.clone(),
       generation,
       recording: self.recording.clone(),
       availability,
@@ -304,7 +310,10 @@ impl Capture {
       .unwrap_or_else(|e| e.into_inner())
       .app
       .take();
-    self.input.flush();
+    // Only the review reader waits for disk publication. Neither the meter
+    // nor the capture callback waits for the writer at Stop.
+    *self.stop.lock().unwrap_or_else(|e| e.into_inner()) =
+      Some((self.generation, self.input.flush()));
     self
   }
   pub(crate) fn resume(self, app: &tauri::AppHandle) -> Self {

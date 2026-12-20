@@ -185,6 +185,7 @@ fn production_reader_replay() {
   let app = writer.app.clone();
   let (input, worker) = history_handoff::start(256, 2 * 1024 * 1024, writer);
   let mut capture = Capture {
+    stop: Default::default(),
     generation: views.lock().unwrap().generation,
     input,
     availability,

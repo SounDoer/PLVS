@@ -13,23 +13,35 @@ pub(crate) async fn live_history_gap(
   before: u64,
   keys: HashSet<String>,
   frozen: Option<[u64; 3]>,
+  stopped: Option<bool>,
 ) -> Result<tauri::ipc::Response, String> {
   let views = session
     .views
     .lock()
     .map_err(|_| "history unavailable")?
     .clone();
-  let cut = {
-    let state = views.lock().map_err(|_| "history unavailable")?;
-    if state.generation != generation {
-      return Err("history changed".into());
-    }
-    match frozen {
-      Some([token, _, _]) => state.selected(token)?,
-      None => state.live.clone().ok_or("history unavailable")?,
-    }
+  let barrier = if stopped == Some(true) && frozen.is_none() {
+    let mut slot = session.stop.lock().map_err(|_| "history unavailable")?;
+    slot.take_if(|(id, _)| *id == generation).map(|(_, rx)| rx)
+  } else {
+    None
   };
   tauri::async_runtime::spawn_blocking(move || {
+    if let Some(completion) = barrier {
+      completion
+        .recv_timeout(std::time::Duration::from_millis(900))
+        .map_err(|_| "history publication unavailable")?;
+    }
+    let cut = {
+      let state = views.lock().map_err(|_| "history unavailable")?;
+      if state.generation != generation {
+        return Err("history changed".into());
+      }
+      match frozen {
+        Some([token, _, _]) => state.selected(token)?,
+        None => state.live.clone().ok_or("history unavailable")?,
+      }
+    };
     page(
       &cut,
       generation,

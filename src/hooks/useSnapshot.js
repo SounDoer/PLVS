@@ -1,3 +1,4 @@
+import { freezeSnapshot } from "../lib/freezeSnapshot.js";
 import { useHistoryColumns } from "./useHistoryColumns.js";
 import { isTauri } from "../ipc/env.js";
 import { useArchivedVisuals } from "./useArchivedVisuals.js";
@@ -31,38 +32,6 @@ function vectorscopePairsHaveSignal(pairs) {
     if (Number.isFinite(sample) && Math.abs(sample) > VECTORSCOPE_SIGNAL_FLOOR) return true;
   }
   return false;
-}
-
-function snapshotRows(view) {
-  if (!view) return [];
-  if (typeof view.toArray === "function") return view.toArray();
-  return Array.from(view);
-}
-
-function freezeSnapshot(intake, liveAudioFallback) {
-  const scalar = intake.snapshotScalarHistory?.() ?? null;
-  return {
-    details: intake.snapshotMeterDetails?.(),
-    playback: intake.snapshotPlaybackHistory?.(),
-    loudness: scalar?.loudness ?? snapshotRows(intake.getLoudnessHistory()),
-    loudnessDisplayIndex:
-      scalar?.loudnessDisplayIndex ?? intake.snapshotLoudnessDisplayIndex?.() ?? null,
-    waveformHistoryIndex:
-      scalar?.waveformHistoryIndex ?? intake.snapshotWaveformHistoryIndex?.() ?? null,
-    waveformBlocks: intake.getWaveformBlocks?.()?.freeze() ?? null,
-    visualWaveform:
-      intake.getVisualWaveformHist?.()?.freeze?.() ??
-      snapshotRows(intake.getVisualWaveformHist?.()),
-    corr: scalar?.correlation ?? snapshotRows(intake.getCorrSnap()),
-    audio: scalar?.audio ?? snapshotRows(intake.getAudioSnap()),
-    channelMetadata: scalar?.channelMetadata ?? snapshotRows(intake.getChannelMetadataSnap?.()),
-    frequencyMarkerIndex:
-      scalar?.frequencyMarkerIndex ?? intake.snapshotSparseFrequencyChannelMarkers?.() ?? null,
-    spectrumByKey: intake.snapshotVisualSpectrumByKey?.() ?? {},
-    vectorscopeByKey: intake.snapshotVisualVectorscopeByKey?.() ?? {},
-    stereoMapByKey: intake.snapshotVisualStereoMapByKey?.() ?? {},
-    liveAudioFallback,
-  };
 }
 
 function releaseSnapshot(snapshot) {
@@ -103,6 +72,8 @@ export function useSnapshot({
   isFile = false,
   requestedTimestampMs = null,
   snapshotToken = null,
+  acceptedSource = null,
+  demandIntake = intake,
   snapshotBaseElapsedMs = null,
   historyAxis = null,
 }) {
@@ -112,7 +83,7 @@ export function useSnapshot({
   const snapSource = useMemo(
     () => {
       if (!isSnapshotSelected) return null;
-      const source = { ...freezeSnapshot(intake, audio), token: snapshotToken };
+      const source = { ...(acceptedSource ?? freezeSnapshot(intake, audio)), token: snapshotToken };
       if (source.details) {
         source.audio.details = source.details;
         if (source.playback) source.playback.details = source.details;
@@ -121,7 +92,7 @@ export function useSnapshot({
     },
     // `audio` is intentionally captured only when the snapshot session/source changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [intake, isSnapshotSelected, snapshotToken]
+    [intake, isSnapshotSelected, snapshotToken, acceptedSource]
   );
 
   const meterVersion = useHistoryColumns(snapSource?.details);
@@ -359,8 +330,8 @@ export function useSnapshot({
   }, []);
   const nativeSource = isTauri() && !isFile && snapshotToken != null ? snapSource : null;
   const keys = useSyncExternalStore(
-    (nativeSource && intake.subscribeSpectrumKeys) || noSubscription,
-    (nativeSource && intake.spectrumKeys) || noKeys
+    (nativeSource && demandIntake.subscribeSpectrumKeys) || noSubscription,
+    (nativeSource && demandIntake.spectrumKeys) || noKeys
   );
   const spectrumResolver = useSpectrumPages(
     nativeSource,
