@@ -1,0 +1,149 @@
+//! The meter worker is the sole writer during capture. Stopped changes run under
+//! the source transition guard after the previous worker has joined.
+use crate::audio::capture::MeterResetKind;
+use serde::Serialize;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Boundary {
+  pub stream_id: Option<u32>,
+  pub measurement_id: u64,
+  pub reset_version: u64,
+  pub request_id: u32,
+  // Ordered frame and loss messages preceding this reset on the desktop stream.
+  pub after_messages: u64,
+}
+
+struct Outcome {
+  id: u32,
+  kind: MeterResetKind,
+  result: Result<Boundary, String>,
+}
+
+#[derive(Default)]
+pub(crate) struct Control {
+  current: Boundary,
+  last: Option<Outcome>,
+}
+
+impl Control {
+  pub fn inspect(&self) -> Boundary {
+    self.current
+  }
+
+  pub fn open(&mut self, stream_id: u32, resumed: bool) -> Boundary {
+    if !resumed || self.current.measurement_id == 0 {
+      self.clear_stopped();
+    }
+    self.current.stream_id = Some(stream_id);
+    self.current.request_id = 0;
+    self.current.after_messages = 0;
+    self.last = None;
+    self.current
+  }
+
+  pub fn close(&mut self, id: u32) {
+    if self.current.stream_id == Some(id) {
+      self.current.stream_id = None;
+      self.last = None;
+    }
+  }
+
+  pub fn clear_stopped(&mut self) {
+    self.current = Boundary {
+      measurement_id: self.current.measurement_id + 1,
+      reset_version: self.current.reset_version + 1,
+      ..Default::default()
+    };
+    self.last = None;
+  }
+
+  // Desktop serializes requests. Keep only the last outcome, including a failed
+  // validation. Older retries cannot be applied again after cache replacement.
+  pub fn reset(
+    &mut self,
+    stream: u32,
+    id: u32,
+    kind: MeterResetKind,
+    after_messages: u64,
+    apply: impl FnOnce(&MeterResetKind) -> Result<(), String>,
+  ) -> Result<Boundary, String> {
+    if self.current.stream_id != Some(stream) || id == 0 {
+      return Err("Invalid Live reset target".into());
+    }
+    if let Some(last) = &self.last {
+      if last.id == id && last.kind == kind {
+        return last.result.clone();
+      }
+      if last.id >= id {
+        return Err("Stale or conflicting Live reset".into());
+      }
+    }
+    let result = apply(&kind).map(|()| {
+      if matches!(kind, MeterResetKind::History | MeterResetKind::Rules { .. }) {
+        self.current.measurement_id += 1;
+      }
+      self.current.reset_version += 1;
+      self.current.request_id = id;
+      self.current.after_messages = after_messages;
+      self.current
+    });
+    self.last = Some(Outcome {
+      id,
+      kind,
+      result: result.clone(),
+    });
+    result
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use MeterResetKind::*;
+
+  #[test]
+  fn silent_clear_is_observable_and_cannot_be_reapplied() {
+    let mut control = Control::default();
+    let initial = control.open(7, false);
+    let receipt = control.reset(7, 1, History, 0, |_| Ok(())).unwrap();
+    assert_ne!(initial.measurement_id, receipt.measurement_id);
+    assert_eq!(control.inspect(), receipt);
+    assert_eq!(control.reset(7, 1, History, 19, |_| panic!()), Ok(receipt));
+    assert!(control.reset(7, 1, SamplePeakMax, 0, |_| panic!()).is_err());
+    let peak = control.reset(7, 2, TruePeakMax, 5, |_| Ok(())).unwrap();
+    assert_eq!(peak.measurement_id, receipt.measurement_id);
+    assert_eq!(peak.reset_version, receipt.reset_version + 1);
+    assert_eq!(peak.after_messages, 5);
+    assert!(control.reset(7, 1, History, 7, |_| panic!()).is_err());
+  }
+
+  #[test]
+  fn failed_rules_and_old_stream_requests_do_not_mutate_the_measurement() {
+    let mut control = Control::default();
+    let start = control.open(1, false);
+    let rules = || Rules {
+      channel_selection: None,
+      dialogue_gating: true,
+      dialogue_vad_engine: Default::default(),
+    };
+    assert!(control
+      .reset(1, 1, rules(), 0, |_| Err("bad rules".into()))
+      .is_err());
+    assert!(control.reset(1, 1, rules(), 0, |_| panic!()).is_err());
+    assert_eq!(control.inspect(), start);
+    control.close(1);
+    let resumed = control.open(2, true);
+    assert_eq!(resumed.measurement_id, start.measurement_id);
+    control.close(1);
+    assert!(control.reset(1, 2, History, 0, |_| panic!()).is_err());
+    assert_eq!(control.inspect(), resumed);
+    control.close(2);
+    let fresh = control.open(3, false);
+    assert_ne!(fresh.measurement_id, start.measurement_id);
+    control.close(3);
+    control.clear_stopped();
+    assert!(control.inspect().stream_id.is_none());
+    assert_ne!(control.inspect().measurement_id, fresh.measurement_id);
+  }
+}

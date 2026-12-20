@@ -43,13 +43,14 @@ export function migrateCaptureDeviceId(deviceId) {
 /**
  * `continueSession` resumes the statistics of the last stopped Live session (Stop then Start of
  * the same Source); otherwise the engine starts a fresh measurement.
- * @param {{ deviceId: string; endpointKey?: string; recoveryAttempt?: number; onStreamId?: (id: number) => void; processId?: number | null; applicationId?: string | null; mixApplicationIds?: string[]; mixOutputId?: string; mixInputs?: { id: string, channels: number[] }[]; mixRouting?: { roles: string[], routes: Record<string, any>, outputRoles?: string[], applicationChannels?: number, applicationRoles?: Record<string, string[]> }; mixInput?: { id: string, channels: number[] }; continueSession?: boolean; onSessionRestarted?: () => void; onDroppedChunks?: (count: number) => void; onFrame: (payload: Partial<import("./types.js").AudioFramePayload>) => void }} opts
+ * @param {{ deviceId: string; endpointKey?: string; recoveryAttempt?: number; onStreamId?: (id: number) => void; shouldOpen?: () => boolean; processId?: number | null; applicationId?: string | null; mixApplicationIds?: string[]; mixOutputId?: string; mixInputs?: { id: string, channels: number[] }[]; mixRouting?: { roles: string[], routes: Record<string, any>, outputRoles?: string[], applicationChannels?: number, applicationRoles?: Record<string, string[]> }; mixInput?: { id: string, channels: number[] }; continueSession?: boolean; onSessionRestarted?: () => void; onDroppedChunks?: (count: number) => void; onFrame: (payload: Partial<import("./types.js").AudioFramePayload>) => void }} opts
  */
 export async function startAudioCapture({
   deviceId,
   endpointKey,
   recoveryAttempt,
   onStreamId,
+  shouldOpen,
   processId = null,
   applicationId = null,
   mixApplicationIds,
@@ -62,31 +63,61 @@ export async function startAudioCapture({
   onSessionRestarted,
   onFrame,
 }) {
+  const streamId = await invoke("reserve_audio_stream");
+  if (!Number.isInteger(streamId) || streamId < 1 || streamId > 0xffffffff)
+    throw new Error("Invalid native stream ID.");
+  if (shouldOpen && !shouldOpen()) throw new Error("Live start cancelled.");
   const onAudio = new Channel();
-  onStreamId?.(onAudio.id);
+  onStreamId?.(streamId);
   let nextResetId = 0;
   let pendingReset = null;
+  let received = 0;
+  let appliedVersion = 0;
   let closed = false;
+
+  // A command reply can overtake older messages. A newer frame may also arrive
+  // first. Both carry the same committed boundary, including the old loss reports.
+  const acceptBoundary = (boundary) => {
+    const pending = pendingReset;
+    if (!pending || boundary?.streamId !== streamId || boundary.requestId !== pending.id)
+      return false;
+    pending.boundary = boundary;
+    if (received < boundary.afterMessages) return true;
+    pendingReset = null;
+    appliedVersion = boundary.resetVersion;
+    try {
+      pending.apply();
+      pending.resolve();
+    } catch (error) {
+      pending.reject(error);
+    }
+    return true;
+  };
   onAudio.onmessage = (msg) => {
     const frame = frameFromChannelMessage(msg);
-    if (frame && "meterReset" in frame) {
-      if (pendingReset?.id !== frame.meterReset) return;
-      try {
-        pendingReset.apply();
-        pendingReset.resolve();
-      } catch (error) {
-        pendingReset.reject(error);
-      }
-    } else if (frame && "sessionRestarted" in frame) {
+    if (!frame) return;
+    if ("sessionRestarted" in frame) {
       if (continueSession) onSessionRestarted?.();
-    } else if (frame && "droppedChunks" in frame) {
+      return;
+    }
+    const boundary = frame.liveBoundary;
+    if (boundary && boundary.streamId !== streamId) return;
+    acceptBoundary(boundary);
+    if (boundary && boundary.resetVersion < appliedVersion) {
+      if (frame.seq) void ackFrames(frame.seq, streamId);
+      return;
+    }
+    received++;
+    if ("droppedChunks" in frame) {
       // Closing reset requests precedes the native stop and its final loss report.
       onDroppedChunks?.(frame.droppedChunks);
-    } else if (frame) {
+    } else {
       onFrame(frame);
     }
+    acceptBoundary(pendingReset?.boundary);
   };
   await invoke("audio_start", {
+    streamId,
     deviceId,
     ...(endpointKey && { endpointKey }),
     ...(recoveryAttempt && { recoveryAttempt }),
@@ -101,33 +132,36 @@ export async function startAudioCapture({
     onFrame: onAudio,
   });
   return Object.assign(onAudio, {
+    streamId,
     /** @param {"history" | "truePeakMax" | "samplePeakMax"} kind @param {() => void} apply @param {object} [rules] */
     async resetMeter(kind, apply, rules) {
       if (closed) throw new Error("The Live source stopped before the reset.");
       if (pendingReset) throw new Error("A Live meter reset is already in progress.");
       const resetId = ++nextResetId;
-      const applied = new Promise((resolve, reject) => {
+      const command = {
+        history: "clear_audio_history",
+        truePeakMax: "reset_true_peak_max",
+        samplePeakMax: "reset_sample_peak_max",
+      }[kind];
+      return new Promise((resolve, reject) => {
         pendingReset = { id: resetId, apply, resolve, reject };
+        const fail = (error) => {
+          if (pendingReset?.id !== resetId) return;
+          pendingReset = null;
+          reject(error);
+        };
+        void invoke(command, { streamId, requestId: resetId, ...(rules ? { rules } : {}) }).then(
+          (boundary) => {
+            if (!acceptBoundary(boundary)) fail(new Error("Invalid Live reset response."));
+          },
+          async (error) => {
+            if (pendingReset?.id !== resetId) return;
+            // Inspect an ambiguous result. Never repeat a destructive command.
+            const current = await inspectLiveBoundary().catch(() => null);
+            if (!acceptBoundary(current)) fail(error);
+          }
+        );
       });
-      try {
-        await Promise.all([
-          invoke(
-            {
-              history: "clear_audio_history",
-              truePeakMax: "reset_true_peak_max",
-              samplePeakMax: "reset_sample_peak_max",
-            }[kind],
-            {
-              streamId: onAudio.id,
-              requestId: resetId,
-              ...(rules ? { rules } : {}),
-            }
-          ),
-          applied,
-        ]);
-      } finally {
-        pendingReset = null;
-      }
     },
     closeMeterResets() {
       closed = true;
@@ -137,17 +171,23 @@ export async function startAudioCapture({
   });
 }
 
-export function stopAudioCapture() {
-  return invoke("audio_stop");
+export function inspectLiveBoundary() {
+  return invoke("inspect_live_boundary");
+}
+
+/** @param {number} streamId */
+export function stopAudioCapture(streamId) {
+  return invoke("audio_stop", { streamId });
 }
 
 /**
  * Heartbeat ack: tells the native engine the highest frame `seq` the UI has processed, so the
  * capture bridge can bound how far ahead it sends and drop frames if the UI stalls. Fire-and-forget.
  * @param {number} seq
+ * @param {number} streamId
  */
-export function ackFrames(seq) {
-  return invoke("ack_frames", { seq });
+export function ackFrames(seq, streamId) {
+  return invoke("ack_frames", { streamId, seq });
 }
 
 /**
@@ -470,7 +510,7 @@ export function startFileProbe(path, { signal } = {}) {
   };
 }
 
-/** @param {{ path: string; probe: object; runId?: string; settings?: {requests?: import("./types.js").AnalysisRequests} & Record<string, unknown>; onFrame: (payload: Partial<import("./types.js").AudioFramePayload>) => void }} opts */
+/** @param {{ path: string; probe: object; runId: string; settings: {requests?: import("./types.js").AnalysisRequests, dialogue: { enabled: boolean, engine?: string | null }} & Record<string, unknown>; onFrame: (payload: Partial<import("./types.js").AudioFramePayload>) => void }} opts */
 export async function startFileAnalysis({ path, probe, runId, settings, onFrame }) {
   const onAudio = new Channel();
   onAudio.onmessage = (msg) => {
@@ -481,8 +521,9 @@ export async function startFileAnalysis({ path, probe, runId, settings, onFrame 
   return onAudio;
 }
 
-export function stopFileAnalysis() {
-  return invoke("file_analysis_stop");
+/** @param {string} runId */
+export function stopFileAnalysis(runId) {
+  return invoke("file_analysis_stop", { runId });
 }
 
 export function recordFrontendCrash(input) {

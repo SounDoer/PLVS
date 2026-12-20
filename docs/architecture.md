@@ -510,9 +510,22 @@ level. On Linux the dialogue worker restores the original nice value before star
 workers if it inherited a boost from PLVS. A rejected request leaves capture running. The meter
 thread also handles visual analysis and IPC, so it does not request hard real-time priority. The device callback never performs registration.
 
+Each Workbench owns a native Live session and one source slot shared with File analysis.
+A single-use native reservation identifies a capture stream before the device opens. Stop,
+frame acknowledgements and meter resets target that stream. A File stop targets its own run.
+The source coordinator serializes replacement and joins the old worker outside the source lock.
+A File job takes its own validated settings before replacing the source.
+
+A compatible restart reuses the Live carry and measurement ID. Clear changes the measurement
+ID. Peak resets advance the reset version while preserving that ID. The meter worker commits
+the boundary even without new PCM. The command response and subsequent frames report how many
+ordered frames and loss messages preceded the change. Desktop applies the result once at that
+position. If a response fails in transit, Desktop inspects the last boundary without repeating
+the reset. Each stream remembers the last reset outcome and rejects older or conflicting IDs.
+
 The consumer reports pending losses every 480 delivered chunks, after one second with pending
 losses, before a full measurement reset, or at shutdown, whichever comes first. Loss notifications
-share the ordered frame channel with reset markers so they stay with the correct measurement.
+share the ordered frame channel and identify their committed measurement boundary.
 A full reset excludes queued PCM delivered before the boundary from the new meter readings
 while preserving continuous PCM delivery to recording subscribers. A zero sample count means no processing times
 were available in that interval. Reports include the sampled queue high-water mark,

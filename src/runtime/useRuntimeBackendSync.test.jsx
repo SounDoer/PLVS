@@ -47,7 +47,7 @@ describe("useRuntimeBackendSync", () => {
     expect(mocks.setAnalysisRequests).not.toHaveBeenCalled();
   });
 
-  it("sends requests before Live starts so File can use them and retries a failed send", async () => {
+  it("stages requests before Live starts and retries a failed send", async () => {
     const analysisRequests = { spectrum: [{ key: "s1" }], vectorscope: [] };
     mocks.setAnalysisRequests
       .mockRejectedValueOnce(new Error("ipc failed"))

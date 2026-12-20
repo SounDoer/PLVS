@@ -85,7 +85,7 @@ export function useFileAnalysisEngine({
           return false;
         }
         if (!canStop()) return false;
-        await stopFileAnalysis();
+        await stopFileAnalysis(run.token);
         if (!canStop()) return false;
       }
       return markCancelled();
@@ -122,6 +122,7 @@ export function useFileAnalysisEngine({
       pendingDisplayAudio = null;
     };
     const task = {
+      token,
       cancelDisplay,
       cancelled: false,
       terminal: false,

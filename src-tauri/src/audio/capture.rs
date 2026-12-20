@@ -339,6 +339,7 @@ impl Drop for MeasuredPcmReceiver {
   }
 }
 
+#[derive(Debug, PartialEq)]
 pub enum MeterResetKind {
   History,
   Rules {
@@ -353,7 +354,8 @@ pub enum MeterResetKind {
 pub struct MeterResetRequest {
   pub kind: MeterResetKind,
   pub request_id: u32,
-  pub completion: tauri::async_runtime::Sender<Result<(), String>>,
+  pub completion:
+    tauri::async_runtime::Sender<Result<crate::engine::live_session::Boundary, String>>,
 }
 
 /// One active capture session; removing it from `AppState` and dropping it stops the stream.

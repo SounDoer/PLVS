@@ -144,21 +144,29 @@ pub(crate) fn clear_stopped_history(
   state: tauri::State<'_, crate::state::AppState>,
 ) -> Result<(), String> {
   use tauri::Manager;
+  let _transition = state.begin_transition()?;
   let source = state.source.lock().map_err(|_| "source unavailable")?;
-  if matches!(*source, crate::state::EngineSource::Live(_)) {
+  if matches!(*source, crate::state::EngineSource::Live { .. }) {
     return Err("Live capture already restarted".into());
   }
   state
-    .live_session_carry
+    .live
+    .carry
     .lock()
     .map_err(|_| "session unavailable")?
     .take();
+  let mut control = state
+    .live
+    .control
+    .lock()
+    .map_err(|_| "Live state unavailable")?;
   if let Some(session) = app.try_state::<Session>() {
     *session.views.lock().map_err(|_| "history unavailable")? = Arc::new(Mutex::new(new_views()));
     notify_readers(&session.subscribers, 0);
     use tauri::Emitter;
     let _ = app.emit("live-history-status", Status::Ready);
   }
+  control.clear_stopped();
   Ok(())
 }
 

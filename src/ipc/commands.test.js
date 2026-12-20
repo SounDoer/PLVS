@@ -27,6 +27,8 @@ import {
   setDockSuspended,
   setChannelRoles,
   startAudioCapture,
+  stopAudioCapture,
+  ackFrames,
   startVisualRecording,
   inspectVisualRecording,
   updateVisualRecordingGeometry,
@@ -131,6 +133,33 @@ describe("crash-report command seam", () => {
 });
 
 describe("audio engine command seam", () => {
+  beforeEach(() => {
+    invoke.mockImplementation(async (command) =>
+      command === "reserve_audio_stream" ? 71 : undefined
+    );
+  });
+
+  it("never opens a stale or invalid reservation", async () => {
+    const options = { deviceId: "default", onFrame: vi.fn() };
+    await expect(startAudioCapture({ ...options, shouldOpen: () => false })).rejects.toThrow(
+      "cancelled"
+    );
+    invoke.mockResolvedValueOnce(0);
+    await expect(startAudioCapture(options)).rejects.toThrow("Invalid native stream");
+    expect(invoke.mock.calls.map(([command]) => command)).toEqual([
+      "reserve_audio_stream",
+      "reserve_audio_stream",
+    ]);
+  });
+
+  it("targets the original stream for cleanup and frame credit", async () => {
+    const channel = await startAudioCapture({ deviceId: "default", onFrame: vi.fn() });
+    await ackFrames(20, channel.streamId);
+    await stopAudioCapture(channel.streamId);
+    expect(invoke).toHaveBeenCalledWith("ack_frames", { streamId: 71, seq: 20 });
+    expect(invoke).toHaveBeenCalledWith("audio_stop", { streamId: 71 });
+  });
+
   it("lists capture applications through the native boundary", async () => {
     await listCaptureApplications();
     expect(invoke).toHaveBeenCalledWith("list_capture_applications");
@@ -141,6 +170,7 @@ describe("audio engine command seam", () => {
     const channel = await startAudioCapture({ deviceId: "default", processId: 4242, onFrame });
 
     expect(invoke).toHaveBeenCalledWith("audio_start", {
+      streamId: 71,
       deviceId: "default",
       processId: 4242,
       applicationId: null,
@@ -158,9 +188,10 @@ describe("audio engine command seam", () => {
       onStreamId,
       onFrame: vi.fn(),
     });
-    expect(onStreamId).toHaveBeenCalledWith(channel.id);
+    expect(channel.streamId).toBe(71);
+    expect(onStreamId).toHaveBeenCalledWith(71);
     expect(onStreamId.mock.invocationCallOrder[0]).toBeLessThan(
-      vi.mocked(invoke).mock.invocationCallOrder[0]
+      vi.mocked(invoke).mock.invocationCallOrder[1]
     );
     expect(invoke).toHaveBeenCalledWith(
       "audio_start",
@@ -176,6 +207,7 @@ describe("audio engine command seam", () => {
       onFrame: vi.fn(),
     });
     expect(invoke).toHaveBeenCalledWith("audio_start", {
+      streamId: 71,
       deviceId: "default",
       processId: null,
       applicationId: null,
@@ -195,6 +227,7 @@ describe("audio engine command seam", () => {
       onFrame: vi.fn(),
     });
     expect(invoke).toHaveBeenCalledWith("audio_start", {
+      streamId: 71,
       deviceId: "default",
       processId: null,
       applicationId: null,
@@ -205,7 +238,40 @@ describe("audio engine command seam", () => {
     });
   });
 
-  it("applies the reset between older and newer frames and waits for its marker", async () => {
+  const receipt = (afterMessages = 0) => ({
+    streamId: 71,
+    requestId: 1,
+    resetVersion: 2,
+    measurementId: 2,
+    afterMessages,
+  });
+
+  it("applies a receipt after outstanding frames and loss reports", async () => {
+    const channel = await startAudioCapture({ deviceId: "default", onFrame: vi.fn() });
+    invoke.mockResolvedValueOnce(receipt(2));
+    const apply = vi.fn();
+    const done = channel.resetMeter("history", apply);
+    await Promise.resolve();
+    channel.onmessage({ seq: 1 });
+    expect(apply).not.toHaveBeenCalled();
+    channel.onmessage({ droppedChunks: 3 });
+    await done;
+    expect(apply).toHaveBeenCalledOnce();
+  });
+
+  it("reconciles a lost receipt during silence without issuing a second Clear", async () => {
+    const channel = await startAudioCapture({ deviceId: "default", onFrame: vi.fn() });
+    invoke.mockRejectedValueOnce(new Error("lost reply")).mockResolvedValueOnce(receipt());
+    const apply = vi.fn();
+    await channel.resetMeter("history", apply);
+    expect(apply).toHaveBeenCalledOnce();
+    expect(invoke.mock.calls.slice(-2).map(([command]) => command)).toEqual([
+      "clear_audio_history",
+      "inspect_live_boundary",
+    ]);
+  });
+
+  it("applies a newer frame's boundary even before the invoke reply", async () => {
     const observed = [];
     const channel = await startAudioCapture({
       deviceId: "default",
@@ -213,21 +279,27 @@ describe("audio engine command seam", () => {
       onDroppedChunks: (count) => observed.push("loss " + count),
     });
     const complete = vi.fn();
+    let resolveReply;
+    invoke.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveReply = resolve;
+      })
+    );
     const rules = { channelRoles: ["R", "L"], dialogueGating: true, dialogueVadEngine: "silero" };
     const reset = channel.resetMeter("history", () => observed.push("reset"), rules).then(complete);
     await Promise.resolve();
     expect(complete).not.toHaveBeenCalled();
     expect(invoke).toHaveBeenLastCalledWith("clear_audio_history", {
-      streamId: channel.id,
+      streamId: 71,
       requestId: 1,
       rules,
     });
 
     channel.onmessage({ seq: 7 });
     channel.onmessage({ droppedChunks: 5 });
-    channel.onmessage({ meterReset: 2 });
-    channel.onmessage({ meterReset: 1 });
-    channel.onmessage({ seq: 8 });
+    channel.onmessage({ seq: 8, liveBoundary: receipt(2) });
+    resolveReply(receipt(2));
+    channel.onmessage({ seq: 7, liveBoundary: { ...receipt(), resetVersion: 1 } });
     channel.onmessage({ droppedChunks: 2 });
     await reset;
 
@@ -257,13 +329,13 @@ describe("audio engine command seam", () => {
   it("resets only Sample Peak Max at the live stream boundary", async () => {
     const apply = vi.fn();
     const channel = await startAudioCapture({ deviceId: "default", onFrame: vi.fn() });
+    invoke.mockResolvedValueOnce(receipt());
     const reset = channel.resetMeter("samplePeakMax", apply);
     expect(invoke).toHaveBeenLastCalledWith("reset_sample_peak_max", {
-      streamId: channel.id,
+      streamId: 71,
       requestId: 1,
     });
     expect(apply).not.toHaveBeenCalled();
-    channel.onmessage({ meterReset: 1 });
     await reset;
     expect(apply).toHaveBeenCalledOnce();
   });
@@ -273,12 +345,12 @@ describe("audio engine command seam", () => {
     const channel = await startAudioCapture({ deviceId: "default", onFrame: vi.fn() });
     invoke.mockRejectedValueOnce(new Error("reset failed"));
     await expect(channel.resetMeter("truePeakMax", apply)).rejects.toThrow("reset failed");
-    channel.onmessage({ meterReset: 1 });
+    channel.onmessage({ seq: 1, liveBoundary: receipt() });
 
     const reset = channel.resetMeter("truePeakMax", apply);
     channel.closeMeterResets();
     await expect(reset).rejects.toThrow("stopped");
-    channel.onmessage({ meterReset: 2 });
+    channel.onmessage({ seq: 2, liveBoundary: { ...receipt(), requestId: 2 } });
     expect(apply).not.toHaveBeenCalled();
   });
 
@@ -307,14 +379,14 @@ describe("audio engine command seam", () => {
   it("maps file probing and stopping to native commands", async () => {
     invoke.mockResolvedValueOnce(3);
     await startFileProbe("C:\\audio.wav").result;
-    await stopFileAnalysis();
+    await stopFileAnalysis("file-1:2");
 
     expect(invoke).toHaveBeenNthCalledWith(1, "file_analysis_reserve_probe");
     expect(invoke).toHaveBeenNthCalledWith(2, "file_analysis_probe", {
       path: "C:\\audio.wav",
       probeId: 3,
     });
-    expect(invoke).toHaveBeenNthCalledWith(3, "file_analysis_stop");
+    expect(invoke).toHaveBeenNthCalledWith(3, "file_analysis_stop", { runId: "file-1:2" });
   });
 
   it("bridges file-analysis Channel messages to frame payloads", async () => {
@@ -322,14 +394,18 @@ describe("audio engine command seam", () => {
     invoke.mockResolvedValue(undefined);
 
     const channel = await startFileAnalysis({
+      runId: "file-1:2",
       path: "C:\\audio.wav",
       probe: { durationMs: 1000 },
+      settings: { dialogue: { enabled: false } },
       onFrame,
     });
 
     expect(invoke).toHaveBeenCalledWith("file_analysis_start", {
+      runId: "file-1:2",
       path: "C:\\audio.wav",
       probe: { durationMs: 1000 },
+      settings: { dialogue: { enabled: false } },
       onFrame: channel,
     });
 
@@ -360,7 +436,13 @@ describe("audio engine command seam", () => {
 
     const onFrame = vi.fn();
     invoke.mockResolvedValue(undefined);
-    const channel = await startFileAnalysis({ path: "C:\\audio.wav", onFrame, probe: undefined });
+    const channel = await startFileAnalysis({
+      runId: "file-1:2",
+      path: "C:\\audio.wav",
+      onFrame,
+      probe: undefined,
+      settings: { dialogue: { enabled: false } },
+    });
 
     channel.onmessage({ message });
 

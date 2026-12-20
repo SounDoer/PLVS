@@ -437,7 +437,7 @@ export function useAudioEngine({
             latestAudioRef,
             shouldPublishDisplay: () => selectedOffsetRef.current < 0,
             ackFrames: (seq) => {
-              void ackFrames(seq);
+              void ackFrames(seq, streamId);
             },
             onReducedFrame: (frame, nextAudio) =>
               measurementOwner?.capture(frame, nextAudio, {
@@ -603,6 +603,7 @@ export function useAudioEngine({
               deviceId: engineDeviceId,
               ...(exactDevice?.endpointKey && { endpointKey: exactDevice.endpointKey }),
               ...(retrying && { recoveryAttempt: recoveryAttemptsRef.current }),
+              shouldOpen: () => mounted && !disconnected && !recoveryScheduled,
               onStreamId: (id) => {
                 streamId = id;
               },
@@ -710,7 +711,7 @@ export function useAudioEngine({
       if (nativeStart) {
         // A stop or replacement must wait for this exact native start, even before it is visible.
         const stopped = nativeStart.then(
-          () => stopAudioCapture(),
+          () => stopAudioCapture(streamId),
           () => {}
         );
         stopInFlightRef.current = stopped;

@@ -152,6 +152,21 @@ describe("useSourceTransportActions", () => {
     expect(clearSnapshot).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["startLive", { running: true }],
+    ["stopLive", { running: false }],
+    ["stopLive", { running: true, selectedOffset: 0 }],
+    ["startLive", { sourceMode: "file" }],
+    ["startLive", { liveLifecycle: "restarting" }],
+  ])("never turns stale %s into another action", async (action, options) => {
+    const clearSnapshot = vi.fn();
+    const { result, props } = renderActions({ ...options, clearSnapshot });
+    await act(() => result.current.onSourceTransportAction(action));
+    expect(props.startLive).not.toHaveBeenCalled();
+    expect(props.stopLive).not.toHaveBeenCalled();
+    expect(clearSnapshot).not.toHaveBeenCalled();
+  });
+
   it.each(["returnToLive", "returnToFileResult"])(
     "routes %s through the shared snapshot business action",
     async (actionKind) => {

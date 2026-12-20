@@ -1176,6 +1176,7 @@ describe("useAudioEngine", () => {
     act(() => engineEvents.state({ state: "error", reason: "deviceInvalidated", streamId: 71 }));
     await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2));
 
+    expect(stopAudioCapture).toHaveBeenCalledWith(71);
     act(() => engineEvents.state({ state: "error", error: "Old stream failed", streamId: 71 }));
     expect(props.halt).not.toHaveBeenCalled();
     act(() => engineEvents.state({ state: "error", error: "Replacement failed", streamId: 72 }));

@@ -116,8 +116,7 @@ export function useRuntimeBackendSync({
       lastSentAnalysisRequestsKeyRef.current = "";
       return;
     }
-    // Sync request keys whenever they change, not only during live capture. The file analysis
-    // worker snapshots these at start, so a fresh launch can analyze files before live capture.
+    // Stage demand before the first Live frame. File jobs carry their own frozen inputs.
     const key = JSON.stringify(analysisRequests);
     if (lastSentAnalysisRequestsKeyRef.current === key) return;
     lastSentAnalysisRequestsKeyRef.current = key;

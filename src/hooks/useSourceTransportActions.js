@@ -227,7 +227,10 @@ export function useSourceTransportActions({
         return;
       }
       if (actionKind === "startLive" || actionKind === "stopLive") {
-        runLiveStartAction();
+        if (sourceMode !== "live" || selectedOffset >= 0 || liveLifecycle === "stopping") return;
+        if (actionKind === "stopLive" && running) stopLive();
+        if (actionKind === "startLive" && !running && ["stopped", "error"].includes(liveLifecycle))
+          startLive();
         return;
       }
       if (actionKind === "returnToFileResult") {
@@ -259,7 +262,12 @@ export function useSourceTransportActions({
       activeFileSession,
       openFile,
       reanalyzeActiveFile,
-      runLiveStartAction,
+      sourceMode,
+      selectedOffset,
+      liveLifecycle,
+      running,
+      startLive,
+      stopLive,
       clearSnapshot,
       stopFileAnalysis,
       fileTaskBusy,

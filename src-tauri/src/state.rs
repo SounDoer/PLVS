@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex};
 
 use crate::audio::capture::{AudioCaptureSession, MeasuredPcmSubscriptions};
 use crate::dsp::speech::VadEngineKind;
+use crate::engine::live_session::LiveSession;
 use crate::file_analysis::session::FileAnalysisSession;
-use crate::ipc::types::{AnalysisRequests, FrameSubscribers};
 
 /// Session-local counters for the native-to-WebView frame bridge. These are diagnostic only: they
 /// observe the existing backpressure policy without changing when a frame is sent or dropped.
@@ -105,7 +105,10 @@ impl UiFrameDiagnosticsCounters {
 pub enum EngineSource {
   #[default]
   Stopped,
-  Live(Box<dyn AudioCaptureSession>),
+  Live {
+    id: u32,
+    session: Box<dyn AudioCaptureSession>,
+  },
   // The session is held only so its `Drop` stops the file-analysis worker when the source is
   // replaced; it is never read back out, hence the `dead_code` allow on the field.
   File(#[allow(dead_code)] FileAnalysisSession),
@@ -113,15 +116,12 @@ pub enum EngineSource {
 
 pub struct AppState {
   pub source: Mutex<EngineSource>,
-  /// `Some` while the native engine is running; stores the primary UI frame channel.
-  pub frame_subscribers: Mutex<Option<FrameSubscribers>>,
-  /// Highest frame `seq` the UI has acknowledged (via `ack_frames`). The capture bridge compares
-  /// it against frames sent to bound the unacked backlog on the backpressure-free UI Channel.
-  pub frame_ack_seq: Arc<AtomicU64>,
+  pub(crate) live: LiveSession,
+  // Reject competing source changes while the old worker joins or a device opens.
+  // The worker never acquires this guard.
+  transition: AtomicBool,
   /// Diagnostic-only counters for frames successfully sent to or dropped before the primary UI.
   pub ui_frame_diagnostics: Arc<UiFrameDiagnosticsCounters>,
-  /// Active per-instance analysis requests requested by the workspace UI.
-  pub analysis_requests: Arc<Mutex<AnalysisRequests>>,
   /// The user's channel-role selection, with its weights and layout id derived when it arrives.
   pub channel_selection: Arc<Mutex<Option<crate::dsp::channel_layouts::ChannelSelection>>>,
   /// Dialogue gating enabled flag. Updated by UI.
@@ -131,25 +131,57 @@ pub struct AppState {
   /// Worker-side fan-out for bounded consumers of the current Live source PCM. File analysis never
   /// publishes here.
   pub measured_pcm: Arc<MeasuredPcmSubscriptions>,
-  /// Statistics of the last stopped Live session. The meter bridge stores them when it ends and
-  /// resumes them on the next start only when `audio_start` asks to continue the session.
-  pub(crate) live_session_carry:
-    Arc<Mutex<Option<crate::engine::meter_pipeline::LiveSessionCarry>>>,
+}
+
+pub(crate) struct Transition<'a>(&'a AtomicBool);
+impl Drop for Transition<'_> {
+  fn drop(&mut self) {
+    self.0.store(false, Ordering::Release);
+  }
+}
+
+impl AppState {
+  pub(crate) fn begin_transition(&self) -> Result<Transition<'_>, String> {
+    self
+      .transition
+      .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+      .map_err(|_| "Another source change is in progress")?;
+    Ok(Transition(&self.transition))
+  }
+
+  pub(crate) fn stop_live(&self, stream_id: u32) -> Result<bool, String> {
+    let _transition = self.begin_transition()?;
+    self.retire_source(|source| matches!(source, EngineSource::Live { id, .. } if stream_id == *id))
+  }
+
+  // Drop the old handle outside the mutex. Dropping can join the meter worker.
+  pub(crate) fn retire_source(
+    &self,
+    matches: impl FnOnce(&EngineSource) -> bool,
+  ) -> Result<bool, String> {
+    let previous = {
+      let mut source = self.source.lock().map_err(|_| "source unavailable")?;
+      if !matches(&source) {
+        return Ok(false);
+      }
+      std::mem::take(&mut *source)
+    };
+    drop(previous);
+    Ok(true)
+  }
 }
 
 impl Default for AppState {
   fn default() -> Self {
     Self {
       source: Mutex::new(EngineSource::Stopped),
-      frame_subscribers: Mutex::new(None),
-      frame_ack_seq: Arc::new(AtomicU64::new(0)),
+      live: LiveSession::default(),
+      transition: AtomicBool::new(false),
       ui_frame_diagnostics: Arc::new(UiFrameDiagnosticsCounters::default()),
-      analysis_requests: Arc::new(Mutex::new(AnalysisRequests::default())),
       channel_selection: Arc::new(Mutex::new(None)),
       dialogue_gating_enabled: Arc::new(Mutex::new(false)),
       dialogue_vad_engine: Arc::new(Mutex::new(VadEngineKind::default())),
       measured_pcm: Arc::new(MeasuredPcmSubscriptions::default()),
-      live_session_carry: Arc::new(Mutex::new(None)),
     }
   }
 }
@@ -222,5 +254,37 @@ mod tests {
         mix_drops: None,
       }
     );
+  }
+}
+
+#[cfg(test)]
+mod source_tests {
+  use super::*;
+  use crate::audio::capture::MeterResetRequest;
+
+  struct TestStream(tauri::async_runtime::Sender<MeterResetRequest>);
+  impl AudioCaptureSession for TestStream {
+    fn meter_resets(&self) -> &tauri::async_runtime::Sender<MeterResetRequest> {
+      &self.0
+    }
+  }
+
+  #[test]
+  fn an_old_stop_cannot_retire_a_replacement_or_race_a_transition() {
+    let state = AppState::default();
+    let (tx, rx) = tauri::async_runtime::channel(1);
+    *state.source.lock().unwrap() = EngineSource::Live {
+      id: 2,
+      session: Box::new(TestStream(tx)),
+    };
+    let opening = state.begin_transition().unwrap();
+    assert!(state.stop_live(2).is_err());
+    assert!(state.begin_transition().is_err());
+    drop(opening);
+    assert!(!state.stop_live(1).unwrap());
+    assert!(!rx.is_closed());
+    assert!(state.stop_live(2).unwrap());
+    assert!(rx.is_closed());
+    assert!(!state.stop_live(2).unwrap());
   }
 }

@@ -6,6 +6,7 @@ mod history_file;
 mod history_handoff;
 mod history_timeline;
 pub(crate) mod live_history;
+pub(crate) mod live_session;
 pub mod meter_pipeline;
 mod waveform_accumulator;
 

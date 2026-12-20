@@ -364,7 +364,12 @@ export async function stopDesktopPerfRig(rig) {
       await stopAgentControlLiveCapture(rig.session).catch(() => {});
     } else {
       await rig.session
-        ?.evaluate('window.__TAURI_INTERNALS__.invoke("audio_stop")')
+        ?.evaluate(
+          `(async () => {
+          const {streamId} = await window.__TAURI_INTERNALS__.invoke("inspect_live_boundary");
+          if (streamId) await window.__TAURI_INTERNALS__.invoke("audio_stop", { streamId });
+        })()`
+        )
         .catch(() => {});
     }
     if (rig.session?.platform !== "darwin" && rig.session?.captureDeviceRestoreLabel) {

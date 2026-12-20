@@ -368,10 +368,7 @@ pub(crate) struct CaptureProgress {
 impl CaptureProgress {
   pub(crate) fn new(subscribers: &FrameSubscribers) -> Arc<Self> {
     Arc::new(Self {
-      stream_id: subscribers
-        .lock()
-        .ok()
-        .and_then(|pool| pool.get("main").map(|channel| channel.id())),
+      stream_id: Some(subscribers.progress.id),
       received_pcm: AtomicBool::new(false),
       power: system_power::transitions(),
     })
@@ -1215,19 +1212,14 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   progress: Arc<CaptureProgress>,
 ) {
   let _scheduling = super::scheduling::meter_thread();
-  // Shared UI ack counter (see AppState::frame_ack_seq). Cloned once so the loop only does an
-  // atomic load per frame. Falls back to a private counter if state is somehow unmanaged.
-  let acked_seq = app
-    .try_state::<crate::state::AppState>()
-    .map(|s| s.frame_ack_seq.clone())
-    .unwrap_or_else(|| Arc::new(AtomicU64::new(0)));
+  let acked_seq = &frame_subscribers.progress.acknowledged;
   let ui_frame_diagnostics = app
     .try_state::<crate::state::AppState>()
     .map(|s| s.ui_frame_diagnostics.clone())
     .unwrap_or_default();
   let analysis_requests = app
     .try_state::<crate::state::AppState>()
-    .map(|s| s.analysis_requests.clone())
+    .map(|s| s.live.requests.clone())
     .unwrap_or_else(|| Arc::new(Mutex::new(AnalysisRequests::default())));
   let mut sent_seq: u64 = 0;
   let mut dropped_frames: u64 = 0;
@@ -1244,7 +1236,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   // asks for a fresh measurement. Taking it also guarantees a carry is never resumed twice.
   let live_session_carry = app
     .try_state::<crate::state::AppState>()
-    .map(|s| s.live_session_carry.clone());
+    .map(|s| s.live.carry.clone());
   let resumed = live_session_carry
     .as_ref()
     .and_then(|slot| slot.lock().ok().and_then(|mut carry| carry.take()))
@@ -1264,15 +1256,22 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       .try_state::<crate::engine::live_history::Session>()
       .and_then(|state| state.start(&app, sample_rate))
   });
+  let stream_id = frame_subscribers.progress.id;
+  let control = || {
+    frame_subscribers
+      .control
+      .lock()
+      .unwrap_or_else(|e| e.into_inner())
+  };
+  let boundary = std::cell::Cell::new(control().open(stream_id, resumed));
+  let sent_losses = std::cell::Cell::new(0u64);
   // Confirm the actual carry before any loss or PCM can enter this stream's channel.
   if !resumed {
-    if let Ok(subscribers) = frame_subscribers.lock() {
-      if let Some(main) = subscribers.get("main") {
-        let _ = main.send(tauri::ipc::InvokeResponseBody::Json(
-          r#"{"sessionRestarted":true}"#.into(),
-        ));
-      }
-    }
+    let _ = frame_subscribers
+      .main
+      .send(tauri::ipc::InvokeResponseBody::Json(
+        r#"{"sessionRestarted":true}"#.into(),
+      ));
   }
   let mut timing = super::performance::MeterWindow::default();
   let mut last_report = Instant::now();
@@ -1286,13 +1285,14 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       let oversized = losses.oversized.load(Ordering::Relaxed);
       let rejected = losses.rejected.load(Ordering::Relaxed);
       log::warn!("Capture dropped {dropped} audio chunks before analysis rate={sample_rate} channels={channels} queue_peak_sampled={depth}/{} oldest_us={age} dsp_samples={samples} dsp_us_p95={p95} p99={p99} max={max} pool_empty_total={empty} oversized_total={oversized} enqueue_rejected_total={rejected}", delivery.buffers.capacity());
-      // Use the same ordered channel as reset markers so old losses cannot arrive
-      // after the WebView starts a fresh measurement.
-      if let Ok(subscribers) = frame_subscribers.lock() {
-        if let Some(main) = subscribers.get("main") {
-          let marker = serde_json::json!({ "droppedChunks": dropped }).to_string();
-          let _ = main.send(tauri::ipc::InvokeResponseBody::Json(marker));
-        }
+      let marker =
+        serde_json::json!({ "droppedChunks": dropped, "liveBoundary": boundary.get() }).to_string();
+      if frame_subscribers
+        .main
+        .send(tauri::ipc::InvokeResponseBody::Json(marker))
+        .is_ok()
+      {
+        sent_losses.set(sent_losses.get() + 1);
       }
     }
     cutoff
@@ -1321,21 +1321,31 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
         if resets_history {
           last_report = report_losses(&mut timing);
         }
-        let result = apply_meter_reset(
-          &mut pipeline,
-          &frame_subscribers,
-          request.kind,
+        let result = control().reset(
+          stream_id,
           request.request_id,
-          &channel_selection,
-          &dialogue_gating,
-          &dialogue_vad_engine,
+          request.kind,
+          sent_seq + sent_losses.get(),
+          |kind| {
+            apply_meter_reset(
+              &mut pipeline,
+              kind,
+              &channel_selection,
+              &dialogue_gating,
+              &dialogue_vad_engine,
+            )?;
+            if resets_history {
+              measurement_start = Some(last_report);
+              history_clock = Default::default();
+              if let Some(session) = history.as_mut() {
+                session.clear();
+              }
+            }
+            Ok(())
+          },
         );
-        if resets_history && result.is_ok() {
-          measurement_start = Some(last_report);
-          history_clock = Default::default();
-          if let Some(session) = history.as_mut() {
-            session.clear();
-          }
+        if let Ok(committed) = result.as_ref() {
+          boundary.set(*committed);
         }
         let _ = request.completion.try_send(result);
       }
@@ -1426,47 +1436,23 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       }
       sent_seq += 1;
       f.seq = sent_seq;
-      // Encode once for every subscriber. This also replaces the per-subscriber clone of the
-      // payload -- cloning the encoded bytes copies one buffer instead of every band row's `Vec`.
-      let Ok(message) = crate::ipc::frame_encode::encode_live_frame(&f, history_progress) else {
+      let Ok(message) =
+        crate::ipc::frame_encode::encode_live_frame(&f, history_progress, Some(boundary.get()))
+      else {
         // The envelope cannot fail on data the pipeline produces, so this is not a frame to skip
         // and retry -- it means the payload itself is malformed. Stop rather than stream garbage.
         pcm_pool.recycle(floats);
         break;
       };
-      if let Ok(mut m) = frame_subscribers.lock() {
-        {
-          // Stop capture if the main stream drops.
-          let main_ok = match m.get_mut("main") {
-            Some(tx) => tx
-              .send(tauri::ipc::InvokeResponseBody::Raw(message.clone()))
-              .is_ok(),
-            None => false,
-          };
-          if !main_ok {
-            should_stop = true;
-          } else {
-            ui_frame_diagnostics.record_sent(sent_seq, acked_seq.load(Ordering::Relaxed));
-          }
-        }
-        // Avoid per-key remove/insert on every frame; drop dead subscribers lazily.
-        let mut to_remove: Vec<String> = Vec::new();
-        for (id, tx) in m.iter_mut() {
-          if id == "main" {
-            continue;
-          }
-          if tx
-            .send(tauri::ipc::InvokeResponseBody::Raw(message.clone()))
-            .is_err()
-          {
-            to_remove.push(id.clone());
-          }
-        }
-        for id in to_remove {
-          m.remove(&id);
-        }
-      } else {
+      frame_subscribers.progress.issued(sent_seq);
+      if frame_subscribers
+        .main
+        .send(tauri::ipc::InvokeResponseBody::Raw(message))
+        .is_err()
+      {
         should_stop = true;
+      } else {
+        ui_frame_diagnostics.record_sent(sent_seq, acked_seq.load(Ordering::Relaxed));
       }
     }
     pcm_pool.recycle(floats);
@@ -1484,29 +1470,16 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       }
     }
   }
+  control().close(stream_id);
 }
 
 fn apply_meter_reset(
   pipeline: &mut MeterPipeline,
-  subscribers: &crate::ipc::types::FrameSubscribers,
-  kind: MeterResetKind,
-  request_id: u32,
+  kind: &MeterResetKind,
   channel_selection: &Mutex<Option<crate::dsp::channel_layouts::ChannelSelection>>,
   dialogue_gating: &Mutex<bool>,
   dialogue_vad_engine: &Mutex<VadEngineKind>,
 ) -> Result<(), String> {
-  let subscribers = subscribers
-    .lock()
-    .map_err(|_| "meter subscribers lock poisoned")?;
-  let main = subscribers.get("main").ok_or("Live meter stream closed")?;
-  // This marker shares the ordered frame channel, so the WebView applies the reset after
-  // all older frames and before any newer frames. It does not occupy a frame sequence number.
-  let publish_marker = || {
-    let marker = serde_json::json!({ "meterReset": request_id }).to_string();
-    main
-      .send(tauri::ipc::InvokeResponseBody::Json(marker))
-      .map_err(|_| "Could not publish the Live meter reset".to_string())
-  };
   match kind {
     MeterResetKind::History => pipeline.clear_peak_and_history(),
     MeterResetKind::Rules {
@@ -1523,19 +1496,15 @@ fn apply_meter_reset(
       let mut dialogue_vad_engine = dialogue_vad_engine
         .lock()
         .map_err(|_| "dialogue engine lock poisoned")?;
-      // Validate the delivery before committing the new rules. The worker cannot emit a frame
-      // between this marker and the reset, and acknowledges the command after both are complete.
-      publish_marker()?;
-      *channel_selection = selection;
-      *dialogue_gating = gating;
-      *dialogue_vad_engine = engine;
+      *channel_selection = selection.clone();
+      *dialogue_gating = *gating;
+      *dialogue_vad_engine = *engine;
       pipeline.clear_peak_and_history();
-      return Ok(());
     }
     MeterResetKind::SamplePeakMax => pipeline.reset_sample_peak_max(),
     MeterResetKind::TruePeakMax => pipeline.reset_true_peak_max(),
   }
-  publish_marker()
+  Ok(())
 }
 
 /// Create a zero-filled output stream on the same device as capture. Windows keeps it for the

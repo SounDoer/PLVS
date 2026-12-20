@@ -1,6 +1,6 @@
 //! `#[tauri::command]` handlers (Phase 2: capture + DSP → Channel / Events).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -265,9 +265,15 @@ fn normalize_process_capture_format(sample_rate: u32, channels: u16) -> (u32, u1
 }
 
 #[tauri::command]
+pub fn reserve_audio_stream(state: State<'_, AppState>) -> Result<u32, String> {
+  state.live.reserve()
+}
+
+#[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub fn audio_start(
   app: AppHandle,
+  stream_id: u32,
   device_id: String,
   endpoint_key: Option<String>,
   recovery_attempt: Option<u32>,
@@ -326,57 +332,26 @@ pub fn audio_start(
   {
     return Err("Invalid capture application ID.".into());
   }
-  {
-    // Stop any active source (live or file) before starting live capture; only one runs at a time.
-    let mut source = state
-      .inner()
-      .source
-      .lock()
-      .map_err(|_| "state lock poisoned".to_string())?;
-    *source = EngineSource::Stopped;
-  }
-  // Dropping a running Live session above has just stored its statistics, so a fresh start must
-  // discard the carry only after that stop.
+  let _transition = state.begin_transition()?;
+  state.live.consume(stream_id)?;
+  state.retire_source(|_| true)?;
+  // Joining the previous worker returns its carry before a fresh start discards it.
   if continue_session != Some(true) {
-    *state
-      .inner()
-      .live_session_carry
+    state
+      .live
+      .carry
       .lock()
-      .map_err(|_| "live session lock poisoned".to_string())? = None;
+      .map_err(|_| "live session lock poisoned")?
+      .take();
   }
-  {
-    let mut s = state
-      .inner()
-      .frame_subscribers
-      .lock()
-      .map_err(|_| "frame subscribers lock poisoned".to_string())?;
-    *s = None;
-  }
-  // Fresh session: frame seq restarts at 0 in the bridge, so the ack counter must too — otherwise
-  // a leftover high ack from the previous session would mask the new backlog.
-  state
-    .inner()
-    .frame_ack_seq
-    .store(0, std::sync::atomic::Ordering::Relaxed);
-  state.inner().ui_frame_diagnostics.reset();
-  let pool: FrameSubscribers = Arc::new(std::sync::Mutex::new(HashMap::new()));
-  let stream_id = on_frame.id();
+  state.ui_frame_diagnostics.reset();
+  let pool: FrameSubscribers = Arc::new(crate::engine::live_session::LiveOutput {
+    control: state.live.control.clone(),
+    main: on_frame,
+    progress: state.live.begin_delivery(stream_id)?,
+  });
   if let Some(attempt) = recovery_attempt {
     log::info!("Opening replacement capture (stream={stream_id}, attempt={attempt})");
-  }
-  {
-    let mut p = pool
-      .lock()
-      .map_err(|_| "frame subscriber map poisoned".to_string())?;
-    p.insert("main".to_string(), on_frame);
-  }
-  {
-    let mut slot = state
-      .inner()
-      .frame_subscribers
-      .lock()
-      .map_err(|_| "frame subscribers lock poisoned".to_string())?;
-    *slot = Some(pool.clone());
   }
   let channel_selection = state.inner().channel_selection.clone();
   let dialogue_gating = state.inner().dialogue_gating_enabled.clone();
@@ -570,7 +545,10 @@ pub fn audio_start(
       .source
       .lock()
       .map_err(|_| "state lock poisoned".to_string())?;
-    *source = EngineSource::Live(session);
+    *source = EngineSource::Live {
+      id: stream_id,
+      session,
+    };
   }
   if is_mix || linux_app {
     let _ = app.emit("sample-rate-changed", 48_000u32);
@@ -787,7 +765,8 @@ pub fn set_analysis_requests(
   validate_analysis_requests(&requests)?;
   let mut g = state
     .inner()
-    .analysis_requests
+    .live
+    .requests
     .lock()
     .map_err(|_| "analysis requests lock poisoned".to_string())?;
   *g = requests;
@@ -847,21 +826,15 @@ pub fn set_dialogue_vad_engine(engine: String, state: State<'_, AppState>) -> Re
 /// bridge reads it to bound how many frames it sends ahead of a possibly-stalled UI. Monotonic:
 /// out-of-order or stale acks are ignored.
 #[tauri::command]
-pub fn ack_frames(seq: u64, state: State<'_, AppState>) -> Result<(), String> {
-  state
-    .inner()
-    .frame_ack_seq
-    .fetch_max(seq, std::sync::atomic::Ordering::Relaxed);
+pub fn ack_frames(stream_id: u32, seq: u64, state: State<'_, AppState>) -> Result<(), String> {
+  state.live.acknowledge(stream_id, seq);
   Ok(())
 }
 
 /// Hidden, read-only performance diagnostic. It is intentionally not wired to React or normal UI.
 #[tauri::command]
 pub fn get_ui_frame_diagnostics(state: State<'_, AppState>) -> Result<UiFrameDiagnostics, String> {
-  let acked_frames = state
-    .inner()
-    .frame_ack_seq
-    .load(std::sync::atomic::Ordering::Relaxed);
+  let acked_frames = state.live.acknowledged();
   Ok(
     state
       .inner()
@@ -871,32 +844,19 @@ pub fn get_ui_frame_diagnostics(state: State<'_, AppState>) -> Result<UiFrameDia
 }
 
 #[tauri::command]
-pub fn audio_stop(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-  {
-    let mut source = state
-      .inner()
-      .source
-      .lock()
-      .map_err(|_| "state lock poisoned".to_string())?;
-    // Live shutdown can arrive after File Mode has already started a different session.
-    if matches!(*source, EngineSource::File(_)) {
-      return Ok(());
-    }
-    *source = EngineSource::Stopped;
-  }
-  {
-    let mut s = state
-      .inner()
-      .frame_subscribers
-      .lock()
-      .map_err(|_| "frame subscribers lock poisoned".to_string())?;
-    *s = None;
+pub fn audio_stop(
+  app: AppHandle,
+  stream_id: u32,
+  state: State<'_, AppState>,
+) -> Result<(), String> {
+  if !state.stop_live(stream_id)? {
+    return Ok(());
   }
   let _ = app.emit(
     "engine-state-changed",
     EngineStateChanged {
       state: "stopped".into(),
-      stream_id: None,
+      stream_id: Some(stream_id),
       phase: None,
       error: None,
       reason: None,
@@ -940,45 +900,19 @@ pub fn file_analysis_start(
   app: AppHandle,
   path: String,
   probe: Option<FileAnalysisProbeResult>,
-  run_id: Option<String>,
-  settings: Option<crate::file_analysis::types::FileAnalysisRunSettings>,
+  run_id: String,
+  settings: crate::file_analysis::types::FileAnalysisRunSettings,
   on_frame: tauri::ipc::Channel<tauri::ipc::InvokeResponseBody>,
   state: State<'_, AppState>,
 ) -> Result<(), String> {
-  if let Some(settings) = settings.as_ref() {
-    crate::file_analysis::session::validate_run_settings(settings)?;
-  }
-  {
-    // Stop any active source (live or a previous file run) before starting a new file analysis.
-    let mut source = state
-      .inner()
-      .source
-      .lock()
-      .map_err(|_| "state lock poisoned".to_string())?;
-    *source = EngineSource::Stopped;
-  }
-  state
-    .inner()
-    .frame_ack_seq
-    .store(0, std::sync::atomic::Ordering::Relaxed);
-  state.inner().ui_frame_diagnostics.reset();
-  let pool: FrameSubscribers = Arc::new(std::sync::Mutex::new(HashMap::new()));
-  {
-    let mut p = pool
-      .lock()
-      .map_err(|_| "frame subscriber map poisoned".to_string())?;
-    p.insert("main".to_string(), on_frame);
-  }
-  {
-    let mut slot = state
-      .inner()
-      .frame_subscribers
-      .lock()
-      .map_err(|_| "frame subscribers lock poisoned".to_string())?;
-    *slot = Some(pool.clone());
-  }
+  validate_analysis_requests(&settings.requests)?;
+  let config = crate::file_analysis::session::file_config(settings)?;
+  let _transition = state.begin_transition()?;
+  state.live.invalidate_pending()?;
+  state.retire_source(|_| true)?;
+  state.ui_frame_diagnostics.reset();
   let session = crate::file_analysis::session::FileAnalysisSession::start(
-    path, probe, run_id, settings, pool, app,
+    path, probe, run_id, config, on_frame, app,
   )?;
   let mut source = state
     .inner()
@@ -990,21 +924,10 @@ pub fn file_analysis_start(
 }
 
 #[tauri::command]
-pub fn file_analysis_stop(state: State<'_, AppState>) -> Result<(), String> {
-  {
-    let mut source = state
-      .inner()
-      .source
-      .lock()
-      .map_err(|_| "state lock poisoned".to_string())?;
-    *source = EngineSource::Stopped;
-  }
-  let mut subscribers = state
-    .inner()
-    .frame_subscribers
-    .lock()
-    .map_err(|_| "frame subscribers lock poisoned".to_string())?;
-  *subscribers = None;
+pub fn file_analysis_stop(run_id: String, state: State<'_, AppState>) -> Result<(), String> {
+  let _transition = state.begin_transition()?;
+  state
+    .retire_source(|source| matches!(source, EngineSource::File(file) if file.run_id == run_id))?;
   Ok(())
 }
 
@@ -1016,6 +939,20 @@ pub struct LiveMeterRules {
   dialogue_vad_engine: String,
 }
 
+#[tauri::command]
+pub fn inspect_live_boundary(
+  state: State<'_, AppState>,
+) -> Result<crate::engine::live_session::Boundary, String> {
+  Ok(
+    state
+      .live
+      .control
+      .lock()
+      .map_err(|_| "Live state unavailable")?
+      .inspect(),
+  )
+}
+
 /// Reset the current Live measurement and optionally apply new measurement rules.
 #[tauri::command]
 pub async fn clear_audio_history(
@@ -1023,7 +960,7 @@ pub async fn clear_audio_history(
   request_id: u32,
   rules: Option<LiveMeterRules>,
   state: State<'_, AppState>,
-) -> Result<(), String> {
+) -> Result<crate::engine::live_session::Boundary, String> {
   let kind = match rules {
     Some(rules) => MeterResetKind::Rules {
       channel_selection: rules
@@ -1045,7 +982,7 @@ pub async fn reset_true_peak_max(
   stream_id: u32,
   request_id: u32,
   state: State<'_, AppState>,
-) -> Result<(), String> {
+) -> Result<crate::engine::live_session::Boundary, String> {
   reset_live_meter(stream_id, request_id, MeterResetKind::TruePeakMax, &state).await
 }
 
@@ -1055,7 +992,7 @@ pub async fn reset_sample_peak_max(
   stream_id: u32,
   request_id: u32,
   state: State<'_, AppState>,
-) -> Result<(), String> {
+) -> Result<crate::engine::live_session::Boundary, String> {
   reset_live_meter(stream_id, request_id, MeterResetKind::SamplePeakMax, &state).await
 }
 
@@ -1064,24 +1001,14 @@ async fn reset_live_meter(
   request_id: u32,
   kind: MeterResetKind,
   state: &AppState,
-) -> Result<(), String> {
+) -> Result<crate::engine::live_session::Boundary, String> {
   let (completion, mut result) = tauri::async_runtime::channel(1);
   {
     let source = state.source.lock().map_err(|_| "state lock poisoned")?;
-    let EngineSource::Live(session) = &*source else {
+    let EngineSource::Live { id, session } = &*source else {
       return Err("There is no active Live measurement to reset".to_string());
     };
-    let subscribers = state
-      .frame_subscribers
-      .lock()
-      .map_err(|_| "meter subscribers lock poisoned")?;
-    if !subscribers.as_ref().is_some_and(|subscribers| {
-      subscribers.lock().is_ok_and(|subscribers| {
-        subscribers
-          .get("main")
-          .is_some_and(|main| main.id() == stream_id)
-      })
-    }) {
+    if *id != stream_id {
       return Err("The Live source changed before the reset".to_string());
     }
     session
@@ -1109,7 +1036,7 @@ pub fn get_engine_state(state: State<'_, AppState>) -> Result<String, String> {
     .map_err(|_| "state lock poisoned".to_string())?;
   // Only live capture maps to the "running" engine state the UI reconciles against; file analysis
   // is a separate, self-completing source and reports as stopped here, matching prior behavior.
-  Ok(if matches!(&*g, EngineSource::Live(_)) {
+  Ok(if matches!(&*g, EngineSource::Live { .. }) {
     "running".into()
   } else {
     "stopped".into()

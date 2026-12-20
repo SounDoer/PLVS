@@ -4,7 +4,8 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::{AppHandle, Emitter};
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -25,7 +26,7 @@ use crate::file_analysis::types::{
 };
 use crate::ipc::types::{
   AnalysisRequests, AudioFramePayload, FileAnalysisCompletedPayload, FileAnalysisErrorPayload,
-  FileAnalysisProgressPayload, FrameSubscribers,
+  FileAnalysisProgressPayload,
 };
 
 #[cfg(windows)]
@@ -164,76 +165,50 @@ impl FilePcmHistoryChunker {
   }
 }
 
-fn snapshot_config(app: &AppHandle) -> WorkerConfig {
-  let state = app.try_state::<crate::state::AppState>();
-  let requests = state
-    .as_ref()
-    .and_then(|s| s.analysis_requests.lock().ok().map(|g| g.clone()))
-    .unwrap_or_default();
-  let dialogue_gating = state
-    .as_ref()
-    .and_then(|s| s.dialogue_gating_enabled.lock().ok().map(|g| *g))
-    .unwrap_or(false);
-  let dialogue_vad_engine = state
-    .as_ref()
-    .and_then(|s| s.dialogue_vad_engine.lock().ok().map(|g| *g))
-    .unwrap_or_default();
-  WorkerConfig {
-    requests,
-    channel_selection: None,
-    dialogue_gating,
-    dialogue_vad_engine,
-    fixed_fixture_cadence: false,
-  }
-}
-
 pub struct FileAnalysisSession {
+  pub(crate) run_id: String,
   process: Arc<FileProcess>,
   worker: Option<JoinHandle<()>>,
 }
 
-pub(crate) fn validate_run_settings(settings: &FileAnalysisRunSettings) -> Result<(), String> {
+// Freeze the file's own inputs before touching the current source. Live readers may
+// join or leave while decoding and must never contribute requests to this job.
+pub(crate) fn file_config(settings: FileAnalysisRunSettings) -> Result<WorkerConfig, String> {
   let engine = settings.dialogue.engine.as_deref().unwrap_or("firered");
-  VadEngineKind::from_key(engine).ok_or_else(|| format!("unknown VAD engine: {engine}"))?;
-  Ok(())
+  let dialogue_vad_engine =
+    VadEngineKind::from_key(engine).ok_or_else(|| format!("unknown VAD engine: {engine}"))?;
+  Ok(WorkerConfig {
+    requests: settings.requests,
+    channel_selection: None,
+    dialogue_gating: settings.dialogue.enabled,
+    dialogue_vad_engine,
+    fixed_fixture_cadence: false,
+  })
 }
 
 impl FileAnalysisSession {
-  pub fn start(
+  pub(crate) fn start(
     path: String,
     probe: Option<FileAnalysisProbeResult>,
-    run_id: Option<String>,
-    settings: Option<FileAnalysisRunSettings>,
-    frame_subscribers: FrameSubscribers,
+    run_id: String,
+    config: WorkerConfig,
+    on_frame: Channel<InvokeResponseBody>,
     app: AppHandle,
   ) -> Result<Self, String> {
     // The frontend normally passes the just-probed metadata so the worker can start ffmpeg without
     // launching ffprobe a second time. If unavailable or stale, the worker falls back internally.
-    let config = match settings {
-      Some(settings) => {
-        let engine = settings.dialogue.engine.as_deref().unwrap_or("firered");
-        let dialogue_vad_engine =
-          VadEngineKind::from_key(engine).ok_or_else(|| format!("unknown VAD engine: {engine}"))?;
-        WorkerConfig {
-          requests: settings.requests,
-          channel_selection: None,
-          dialogue_gating: settings.dialogue.enabled,
-          dialogue_vad_engine,
-          fixed_fixture_cadence: false,
-        }
-      }
-      None => snapshot_config(&app),
-    };
     let process = Arc::new(FileProcess::default());
     let worker_process = Arc::clone(&process);
     let worker_path = path.clone();
+    let token = run_id.clone();
     let worker = thread::Builder::new()
       .name("file-analysis-worker".into())
       .spawn(move || {
+        let run_id = Some(run_id);
         let result = run_file_worker(
           worker_path.clone(),
           probe,
-          frame_subscribers,
+          on_frame,
           app.clone(),
           &worker_process,
           run_id.clone(),
@@ -256,6 +231,7 @@ impl FileAnalysisSession {
       .map_err(|err| format!("Unable to start file analysis worker: {err}"))?;
 
     Ok(Self {
+      run_id: token,
       process,
       worker: Some(worker),
     })
@@ -272,20 +248,14 @@ impl Drop for FileAnalysisSession {
 }
 
 fn send_frame(
-  frame_subscribers: &FrameSubscribers,
+  on_frame: &Channel<InvokeResponseBody>,
   frame: AudioFramePayload,
 ) -> Result<(), String> {
   let message = crate::ipc::frame_encode::encode_audio_frame(&frame)
     .map_err(|e| format!("file analysis frame could not be encoded: {e}"))?;
-  let mut map = frame_subscribers
-    .lock()
-    .map_err(|_| "frame subscriber map poisoned".to_string())?;
-  match map.get_mut("main") {
-    Some(tx) => tx
-      .send(tauri::ipc::InvokeResponseBody::Raw(message))
-      .map_err(|_| "file analysis frame subscriber disconnected".to_string()),
-    None => Err("file analysis frame subscriber missing".to_string()),
-  }
+  on_frame
+    .send(InvokeResponseBody::Raw(message))
+    .map_err(|_| "file analysis frame subscriber disconnected".to_string())
 }
 
 /// Headless file analysis with dialogue gating (CLI / automation). Uses the same
@@ -591,7 +561,7 @@ fn analyze_file_with_process(
 fn run_file_worker(
   path: String,
   probe: Option<FileAnalysisProbeResult>,
-  frame_subscribers: FrameSubscribers,
+  on_frame: Channel<InvokeResponseBody>,
   app: AppHandle,
   process: &FileProcess,
   run_id: Option<String>,
@@ -605,7 +575,7 @@ fn run_file_worker(
     |mut frame| {
       seq += 1;
       frame.seq = seq;
-      send_frame(&frame_subscribers, frame)
+      send_frame(&on_frame, frame)
     },
     |mut progress| {
       progress.run_id = run_id.clone();
@@ -640,11 +610,16 @@ mod tests {
       "dialogue": {"enabled": true, "engine": "firered"}
     }))
     .unwrap();
-    assert!(validate_run_settings(&settings).is_ok());
+    assert!(file_config(settings.clone()).is_ok());
     settings.dialogue.engine = Some("unsupported".into());
-    assert!(validate_run_settings(&settings).is_err());
+    assert!(file_config(settings.clone()).is_err());
     settings.dialogue.engine = Some("silero".into());
-    assert!(validate_run_settings(&settings).is_ok());
+    settings.requests.spectral_waveform = true;
+    let config = file_config(settings.clone()).unwrap();
+    settings.requests.spectral_waveform = false;
+    assert!(config.requests.spectral_waveform);
+    assert_ne!(config.requests, settings.requests);
+    assert!(config.dialogue_gating);
   }
   use crate::file_analysis::probe::probe_file;
   use crate::file_analysis::summary::analyze_file_track_to_summary_with_layout;
