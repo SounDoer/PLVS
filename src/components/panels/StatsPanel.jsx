@@ -21,7 +21,7 @@ import {
 } from "../../lib/loudnessProfileStatusClasses.js";
 
 const METRIC_ROW_LAYOUT =
-  "flex min-h-[var(--ui-metric-row-min-h)] items-baseline gap-[var(--ui-metric-row-gap)] px-[var(--ui-metric-row-pad-x)]";
+  "flex min-h-[var(--ui-metric-row-min-h)] items-baseline gap-[var(--ui-space-2)] px-[var(--ui-space-1)]";
 
 const METRIC_NUMERIC = "font-[family-name:var(--ui-font-mono)] tabular-nums";
 
@@ -159,7 +159,7 @@ const MetricRow = memo(function MetricRow(
           )}
         </span>
       </span>
-      <span className="relative flex shrink-0 items-baseline gap-[var(--ui-metric-row-gap)]">
+      <span className="relative flex shrink-0 items-baseline gap-[var(--ui-space-2)]">
         {/* data-stat-value: the one thing Stats and Dock Stats must agree on, addressable so a
             test can compare the two surfaces' colouring directly. */}
         <span
@@ -264,7 +264,7 @@ export function StatsPanel() {
   const watchedIds = new Set(watchedMetricIds(loudnessProfileDocument));
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] px-[calc(var(--ui-panel-pad-x)-var(--ui-metric-row-pad-x))]">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden py-[var(--ui-space-1)] px-[calc(var(--ui-space-2)-var(--ui-space-1))]">
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-0">
         <PanelNotice>{showTooSmall ? "Panel Too Small" : ""}</PanelNotice>
         <div
@@ -274,7 +274,7 @@ export function StatsPanel() {
           data-stats-mode={mode}
           aria-hidden={showTooSmall}
           className={cn(
-            "flex min-h-0 flex-1 flex-col gap-[var(--ui-metric-list-gap)] overflow-x-hidden overflow-y-auto [contain:layout_size]",
+            "flex min-h-0 flex-1 flex-col gap-[var(--ui-space-0)] overflow-x-hidden overflow-y-auto [contain:layout_size]",
             showTooSmall && "invisible"
           )}
         >
@@ -293,7 +293,7 @@ export function StatsPanel() {
               />
             ))
           ) : (
-            <div className="px-[var(--ui-metric-row-pad-x)] text-[length:var(--ui-font-m)] font-normal text-muted-foreground">
+            <div className="px-[var(--ui-space-1)] text-[length:var(--ui-font-m)] font-normal text-muted-foreground">
               No stats selected
             </div>
           )}

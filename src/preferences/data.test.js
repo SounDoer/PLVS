@@ -7,21 +7,9 @@ describe("UI_PREFERENCES loudness history", () => {
   });
 });
 
-describe("UI_PREFERENCES header density", () => {
-  it("keeps the app header lightly compact", () => {
-    expect(UI_PREFERENCES.layout.header.paddingXRem).toBe(0.5);
-    expect(UI_PREFERENCES.layout.header.paddingYRem).toBe(0.25);
-    expect(UI_PREFERENCES.layout.header.actionGapRem).toBe(0.25);
-  });
+it("shares the four spacing steps with layout calculations", () => {
+  expect(UI_PREFERENCES.spaceRem.map((rem) => rem * 16)).toEqual([0, 4, 8, 12]);
 });
-
-describe("UI_PREFERENCES shell density", () => {
-  it("keeps the shell region gap compact", () => {
-    expect(UI_PREFERENCES.layout.shell.paddingRem.base).toBe(0.25);
-    expect(UI_PREFERENCES.layout.shell.gapRem.base).toBe(0.25);
-  });
-});
-
 describe("UI_PREFERENCES settings drawer", () => {
   it("uses the Small profile width as the compact baseline", () => {
     expect(UI_PREFERENCES.scale.widthS).toBe(288);

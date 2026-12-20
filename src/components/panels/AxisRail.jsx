@@ -10,7 +10,7 @@ const RAIL_HOVER = "hover:bg-ui-hover";
 // or its labels name positions the plot draws elsewhere. Passing `inset` is how a rail declares it
 // is paired with such a plot -- the spectrogram's canvas fills its box edge to edge, so its rail
 // leaves this off.
-const SCALE_INSET = "top-[var(--ui-chart-inset-top)] bottom-[var(--ui-chart-inset-bottom)]";
+const SCALE_INSET = "top-[var(--ui-chart-inset-top)] bottom-[var(--ui-space-0)]";
 
 // The first and last labels are tucked against their edges instead of being centred on their
 // value, so that neither overhangs the plot. Which edge a pinned tick belongs to comes from its

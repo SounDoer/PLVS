@@ -112,7 +112,7 @@ function DockStatCell({
       <span
         data-testid="dock-stat-label"
         data-loudness-watched={!offHint && watched ? "true" : "false"}
-        className={`flex min-w-0 flex-1 items-center gap-[var(--ui-dock-gap-column)] overflow-hidden font-[family-name:var(--ui-font-sans)] text-[length:var(--ui-font-m)] font-normal leading-normal ${loudnessLabelClass(!offHint && watched)}`}
+        className={`flex min-w-0 flex-1 items-center gap-[var(--ui-space-1)] overflow-hidden font-[family-name:var(--ui-font-sans)] text-[length:var(--ui-font-m)] font-normal leading-normal ${loudnessLabelClass(!offHint && watched)}`}
       >
         <span className="min-w-0 truncate">{label}</span>
         {!offHint && id === "dialogueCoverage" ? (
@@ -164,7 +164,7 @@ export function DockStats({ controls }) {
 
   if (orderedMetrics.length === 0) {
     return (
-      <div className="flex h-full min-w-0 items-center px-[var(--ui-dock-pad-x)] text-[length:var(--ui-font-m)] font-normal text-muted-foreground">
+      <div className="flex h-full min-w-0 items-center px-[var(--ui-space-2)] text-[length:var(--ui-font-m)] font-normal text-muted-foreground">
         No stats selected
       </div>
     );
@@ -173,7 +173,7 @@ export function DockStats({ controls }) {
   return (
     <div
       className="flex h-full min-h-0 min-w-0 flex-col"
-      style={{ padding: "var(--ui-dock-pad-y) var(--ui-dock-pad-x)" }}
+      style={{ padding: "var(--ui-space-1) var(--ui-space-2)" }}
     >
       <div
         ref={containerRef}
@@ -186,7 +186,7 @@ export function DockStats({ controls }) {
           gridTemplateRows: `repeat(${Math.ceil(visibleMetrics.length / columnCount)}, max-content)`,
           alignContent: "safe center",
           justifyContent: "center",
-          rowGap: "var(--ui-dock-gap-row)",
+          rowGap: "var(--ui-space-1)",
         }}
       >
         {visibleMetrics.map(({ id, metric, meta }, metricIndex) => {

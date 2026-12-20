@@ -73,7 +73,7 @@ describe("shared Settings content", () => {
     fireEvent.mouseLeave(status);
     const summary = screen.getByText("Download Error Details");
     fireEvent.click(summary);
-    expect(summary.parentElement.open).toBe(true);
+    expect(summary.parentElement.hasAttribute("open")).toBe(true);
     expect(summary.parentElement.textContent).toContain("Disk full");
   });
 

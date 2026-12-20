@@ -83,16 +83,16 @@ function GestureIcon({ gesture }) {
 
 function Operation({ item }) {
   return (
-    <span className="flex min-w-0 flex-wrap items-center gap-[var(--ui-shell-gap)] text-muted-foreground">
+    <span className="flex min-w-0 flex-wrap items-center gap-[var(--ui-space-1)] text-muted-foreground">
       {item.modifiers.map((modifier) => (
         <Fragment key={modifier}>
-          <kbd className="rounded-xs border border-border bg-background px-[var(--ui-shell-pad)] font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-font-m)]">
+          <kbd className="rounded-xs border border-border bg-background px-[var(--ui-space-1)] font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-font-m)]">
             {modifier}
           </kbd>
           <span className="text-muted-foreground">+</span>
         </Fragment>
       ))}
-      <span className="inline-flex min-w-0 items-center gap-[var(--ui-shell-gap)]">
+      <span className="inline-flex min-w-0 items-center gap-[var(--ui-space-1)]">
         <GestureIcon gesture={item.gesture} />
         <span className="min-w-0 [overflow-wrap:anywhere]">
           {item.target ? `${item.target} · ` : ""}
@@ -126,8 +126,8 @@ function PanelHelp({ items, panelId }) {
           const rect = trigger?.getBoundingClientRect();
           if (!rect) return new DOMRect();
           const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-          const gap = UI_PREFERENCES.layout.shell.gapRem.base * rem;
-          const margin = UI_PREFERENCES.layout.shell.paddingRem.base * rem * 2;
+          const gap = UI_PREFERENCES.spaceRem[1] * rem;
+          const margin = UI_PREFERENCES.spaceRem[1] * rem * 2;
           const height = contentRef.current
             ? contentRef.current.scrollHeight +
               contentRef.current.offsetHeight -
@@ -228,7 +228,7 @@ function PanelHelp({ items, panelId }) {
           if (!returnFocusRef.current) event.preventDefault();
         }}
         data-ui-target="scroll:help"
-        className="grid w-max max-w-[calc(100vw-4*var(--ui-shell-pad))] max-h-[var(--help-available-height,calc(100dvh-4*var(--ui-shell-pad)))] grid-cols-[minmax(0,max-content)_minmax(0,max-content)] gap-x-[var(--ui-metric-inline-gap)] gap-y-[var(--ui-drawer-gap)] overflow-y-auto overscroll-contain p-[var(--ui-drawer-pad)] text-[length:var(--ui-font-m)]"
+        className="grid w-max max-w-[calc(100vw-4*var(--ui-space-1))] max-h-[var(--help-available-height,calc(100dvh-4*var(--ui-space-1)))] grid-cols-[minmax(0,max-content)_minmax(0,max-content)] gap-x-[var(--ui-space-2)] gap-y-[var(--ui-space-3)] overflow-y-auto overscroll-contain p-[var(--ui-space-3)] text-[length:var(--ui-font-m)]"
       >
         {items.map((group) => (
           <section
@@ -236,10 +236,10 @@ function PanelHelp({ items, panelId }) {
             className="col-span-2 grid grid-cols-subgrid"
             aria-label={group.title}
           >
-            <h3 className="col-span-2 mb-[var(--ui-drawer-row-gap)] text-[length:var(--ui-font-m)] font-normal text-foreground">
+            <h3 className="col-span-2 mb-[var(--ui-space-1)] text-[length:var(--ui-font-m)] font-normal text-foreground">
               {group.title}
             </h3>
-            <dl className="col-span-2 grid grid-cols-subgrid items-start gap-y-[var(--ui-drawer-row-gap)]">
+            <dl className="col-span-2 grid grid-cols-subgrid items-start gap-y-[var(--ui-space-1)]">
               {group.items.map((item) => (
                 <Fragment key={item.id}>
                   <dt className="min-w-0">

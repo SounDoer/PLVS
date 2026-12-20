@@ -6,20 +6,20 @@
 export const SHELL_PAGE = "flex h-[100dvh] min-h-0 w-full flex-col overflow-hidden text-foreground";
 
 export const SHELL_INNER =
-  "flex min-h-0 w-full flex-1 select-none flex-col gap-[var(--ui-shell-gap)] p-[var(--ui-shell-pad)]";
+  "flex min-h-0 w-full flex-1 select-none flex-col gap-[var(--ui-space-1)] p-[var(--ui-space-1)]";
 
 export const SHELL_INNER_FOCUS =
-  "relative flex min-h-0 w-full flex-1 select-none flex-col p-[var(--ui-shell-pad)]";
+  "relative flex min-h-0 w-full flex-1 select-none flex-col p-[var(--ui-space-1)]";
 
-export const SHELL_SURFACE_BASE = "rounded-md px-[var(--ui-header-pad-x)]";
+export const SHELL_SURFACE_BASE = "rounded-md px-[var(--ui-space-2)]";
 
 /** The header's row without the shell card's corners and side padding; Dock's toolbar spans its window. */
 export const SHELL_HEADER_BAR =
-  "flex shrink-0 items-center gap-1 bg-[color:var(--ui-surface-panel)] py-[var(--ui-header-pad-y)] z-10";
+  "flex shrink-0 items-center gap-1 bg-[color:var(--ui-surface-panel)] py-[var(--ui-space-1)] z-10";
 
 export const SHELL_HEADER = `${SHELL_HEADER_BAR} ${SHELL_SURFACE_BASE}`;
 
-export const SHELL_HEADER_OVERLAY = `absolute left-[var(--ui-shell-pad)] right-[var(--ui-shell-pad)] top-[var(--ui-shell-pad)] flex shrink-0 items-center gap-1 bg-popover py-[var(--ui-header-pad-y)] shadow-raised z-30 ${SHELL_SURFACE_BASE}`;
+export const SHELL_HEADER_OVERLAY = `absolute left-[var(--ui-space-1)] right-[var(--ui-space-1)] top-[var(--ui-space-1)] flex shrink-0 items-center gap-1 bg-popover py-[var(--ui-space-1)] shadow-raised z-30 ${SHELL_SURFACE_BASE}`;
 
 export const SHELL_HEADER_ACTIONS = "flex items-center gap-0";
 
@@ -27,9 +27,9 @@ export const SHELL_HEADER_ACTIONS = "flex items-center gap-0";
 // status text, so it takes the same height as a minimum to read as the header's counterpart.
 const SHELL_BAR_MIN_H = "min-h-[var(--ui-height-l)]";
 
-export const SHELL_FOOTER = `${SHELL_BAR_MIN_H} flex shrink-0 overflow-hidden items-center gap-x-2 rounded-md bg-[color:var(--ui-surface-panel)] px-[var(--ui-footer-pad-x)] py-[var(--ui-footer-pad-y)] text-[length:var(--ui-font-s)] leading-normal text-muted-foreground`;
+export const SHELL_FOOTER = `${SHELL_BAR_MIN_H} flex shrink-0 overflow-hidden items-center gap-x-2 rounded-md bg-[color:var(--ui-surface-panel)] px-[var(--ui-space-2)] py-[var(--ui-space-1)] text-[length:var(--ui-font-s)] leading-normal text-muted-foreground`;
 
-export const SHELL_FOOTER_OVERLAY = `${SHELL_BAR_MIN_H} absolute bottom-[var(--ui-shell-pad)] left-[var(--ui-shell-pad)] right-[var(--ui-shell-pad)] flex shrink-0 overflow-hidden items-center gap-x-2 rounded-md bg-popover px-[var(--ui-footer-pad-x)] py-[var(--ui-footer-pad-y)] text-[length:var(--ui-font-s)] leading-normal text-muted-foreground shadow-raised z-30`;
+export const SHELL_FOOTER_OVERLAY = `${SHELL_BAR_MIN_H} absolute bottom-[var(--ui-space-1)] left-[var(--ui-space-1)] right-[var(--ui-space-1)] flex shrink-0 overflow-hidden items-center gap-x-2 rounded-md bg-popover px-[var(--ui-space-2)] py-[var(--ui-space-1)] text-[length:var(--ui-font-s)] leading-normal text-muted-foreground shadow-raised z-30`;
 
 export const SHELL_TOP_REVEAL_HOT_ZONE = "absolute left-0 right-0 top-0 z-20 h-3 cursor-move";
 
@@ -72,7 +72,7 @@ export const CAPTION_TEXT = `text-[length:var(--ui-font-s)] ${ANNOTATION_TEXT}`;
  * to align its bottom with the neighbours' x-axis bottom.
  */
 export const PANEL_METRIC_FOOTER =
-  "@max-[220px]:hidden mt-[var(--ui-chart-axis-gap)] flex h-[var(--ui-chart-x-axis-row-h)] shrink-0 items-start justify-center text-[length:var(--ui-font-s)]";
+  "@max-[220px]:hidden mt-[var(--ui-space-1)] flex h-[var(--ui-chart-x-axis-row-h)] shrink-0 items-start justify-center text-[length:var(--ui-font-s)]";
 
 export const PANEL_MIN_HISTORY = "min-h-[var(--ui-min-h-history)]";
 export const PANEL_MIN_SPECTRUM = "min-h-[var(--ui-min-h-spectrum)]";
@@ -82,5 +82,3 @@ export const PANEL_MIN_WAVEFORM = "min-h-[80px]";
 export const W_PEAK_TICKS = "w-[var(--ui-chart-y-axis-rail-w)]";
 export const W_LOUDNESS_Y_AXIS = "w-[var(--ui-chart-y-axis-rail-w)]";
 export const W_SPECTRUM_Y_AXIS = "w-[var(--ui-chart-y-axis-rail-w)]";
-
-export const CHART_INSET_MIN_H = "min-h-[var(--ui-min-h-history-chart)]";

@@ -48,7 +48,7 @@ export function DockHeader({ state, onAction }) {
       className={cn(
         SHELL_HEADER_BAR,
         // A window-wide bar against the screen edge, not a card inside a padded shell.
-        "h-screen w-screen select-none px-[var(--ui-header-pad-x)] text-foreground"
+        "h-screen w-screen select-none px-[var(--ui-space-2)] text-foreground"
       )}
     >
       {state.sourceTransportState ? (

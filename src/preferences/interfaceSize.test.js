@@ -5,7 +5,6 @@ import {
   INTERFACE_SIZE_OPTIONS,
   normalizeInterfaceSize,
   resolveInterfacePreferences,
-  resolveInterfacePreferencesForSurface,
 } from "./interfaceSize.js";
 
 describe("interface size profiles", () => {
@@ -25,17 +24,14 @@ describe("interface size profiles", () => {
     // A fixed 24px control clipped 17px and 18px text at the larger sizes, which is why the
     // Settings select once carried its own "grow to fit" exception.
     const heights = ["small", "default", "large", "extra-large"].map(
-      (size) => resolveInterfacePreferences(UI_PREFERENCES, size).layout.control.heightPx
+      (size) => resolveInterfacePreferences(UI_PREFERENCES, size).scale.heightS
     );
 
-    expect(heights).toEqual([24, 24, 28, 32]);
+    expect(heights).toEqual([24, 26, 28, 32]);
     for (const size of ["small", "default", "large", "extra-large"]) {
       const resolved = resolveInterfacePreferences(UI_PREFERENCES, size);
-      const tallestText = Math.max(
-        resolved.typography.sizesPx.control,
-        resolved.typography.sizesPx.display
-      );
-      expect(resolved.layout.control.heightPx).toBeGreaterThanOrEqual(Math.ceil(tallestText * 1.5));
+      const tallestText = resolved.scale.fontM;
+      expect(resolved.scale.heightS).toBeGreaterThanOrEqual(Math.ceil(tallestText * 1.5));
     }
   });
 
@@ -64,97 +60,11 @@ describe("interface size profiles", () => {
     expect(resolved.scale.widthS).toBe(288);
   });
 
-  it("resolves the enlarged Default profile", () => {
-    const resolved = resolveInterfacePreferences(UI_PREFERENCES, "default");
-
-    expect(resolved.typography.sizesPx).toEqual({
-      caption: 11,
-      axis: 12,
-      status: 12,
-      control: 13,
-      metricMeta: 13,
-      panelTitle: 13,
-      display: 14,
-      body: 15,
-      metricValue: 18,
-    });
-    expect(resolved.iconography.sizesPx).toEqual({
-      panelAction: 13,
-      managementAction: 15,
-      shellAction: 15,
-      panelModule: 15,
-    });
-    expect(resolved.scale.widthS).toBe(336);
-  });
-
-  it("resolves the hand-tuned Large profile", () => {
-    const resolved = resolveInterfacePreferences(UI_PREFERENCES, "large");
-
-    expect(resolved.typography.sizesPx).toEqual({
-      caption: 12,
-      axis: 14,
-      status: 14,
-      control: 15,
-      metricMeta: 15,
-      panelTitle: 15,
-      display: 16,
-      body: 17,
-      metricValue: 21,
-    });
-    expect(resolved.iconography.sizesPx).toEqual({
-      panelAction: 15,
-      managementAction: 17,
-      shellAction: 17,
-      panelModule: 17,
-    });
-    expect(resolved.scale.widthS).toBe(360);
-  });
-
-  it("resolves the hand-tuned Extra Large profile", () => {
-    const resolved = resolveInterfacePreferences(UI_PREFERENCES, "extra-large");
-
-    expect(resolved.typography.sizesPx).toEqual({
-      caption: 14,
-      axis: 16,
-      status: 16,
-      control: 17,
-      metricMeta: 17,
-      panelTitle: 17,
-      display: 18,
-      body: 19,
-      metricValue: 24,
-    });
-    expect(resolved.iconography.sizesPx).toEqual({
-      panelAction: 17,
-      managementAction: 19,
-      shellAction: 19,
-      panelModule: 19,
-    });
-    expect(resolved.scale.widthS).toBe(432);
-  });
-
-  it("shares text profiles with Dock accessories while preserving compact native geometry", () => {
-    for (const surface of ["dock-header", "dock-editor"]) {
-      const resolved = resolveInterfacePreferencesForSurface(
-        UI_PREFERENCES,
-        "extra-large",
-        surface
-      );
-      expect(resolved.typography.sizesPx).toEqual(
-        resolveInterfacePreferences(UI_PREFERENCES, "extra-large").typography.sizesPx
-      );
-      expect(resolved.iconography.sizesPx).toEqual(UI_PREFERENCES.iconography.sizesPx);
-      expect(resolved.scale.widthS).toBe(432);
-    }
-
-    expect(
-      resolveInterfacePreferencesForSurface(UI_PREFERENCES, "extra-large", null).typography.sizesPx
-        .body
-    ).toBe(19);
-    expect(
-      resolveInterfacePreferencesForSurface(UI_PREFERENCES, "extra-large", "unknown").typography
-        .sizesPx.body
-    ).toBe(19);
+  it("defaults to one scale without mutating the baseline", () => {
+    expect(resolveInterfacePreferences(UI_PREFERENCES, "invalid").scale).toEqual(
+      resolveInterfacePreferences(UI_PREFERENCES, "default").scale
+    );
+    expect(UI_PREFERENCES.scale.widthS).toBe(288);
   });
 
   it("keeps axis geometry profile-independent", () => {
@@ -163,10 +73,4 @@ describe("interface size profiles", () => {
       expect(resolved.layout.widthsPx).toBe(UI_PREFERENCES.layout.widthsPx);
     }
   });
-});
-
-it("uses the normal Settings control and editor geometry in the stable Dock Settings host", () => {
-  expect(
-    resolveInterfacePreferencesForSurface(UI_PREFERENCES, "extra-large", "dock-settings")
-  ).toEqual(resolveInterfacePreferences(UI_PREFERENCES, "extra-large"));
 });

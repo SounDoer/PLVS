@@ -22,37 +22,15 @@ export function applyLayoutToDocument(prefs = UI_PREFERENCES) {
     const suffix = key.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase());
     setCssVar("--ui-" + suffix, value + "px");
   }
-  const { typography, iconography, radii } = prefs;
-  const { shell, splitters, header, footer, articlePadding, spacingRem, heightsRem, widthsPx } =
-    prefs.layout;
-
+  const { typography, radii, spaceRem } = prefs;
+  const { heightsRem, widthsPx } = prefs.layout;
   setCssVar("--ui-font-sans", typography.fontFamily);
-
-  const s = typography.sizesPx;
-  setCssVar("--ui-fs-caption", `${s.caption}px`);
-  setCssVar("--ui-fs-axis", `${s.axis}px`);
-  setCssVar("--ui-fs-status", `${s.status}px`);
-  setCssVar("--ui-fs-control", `${s.control}px`);
-  setCssVar("--ui-fs-metric-meta", `${s.metricMeta}px`);
-  setCssVar("--ui-fs-panel-title", `${s.panelTitle}px`);
-  setCssVar("--ui-fs-display", `${s.display}px`);
-  setCssVar("--ui-fs-body", `${s.body}px`);
-  setCssVar("--ui-fs-metric-value", `${s.metricValue}px`);
-
-  const icons = iconography.sizesPx;
-  setCssVar("--ui-icon-panel-action", `${icons.panelAction}px`);
-  setCssVar("--ui-icon-management-action", `${icons.managementAction}px`);
-  setCssVar("--ui-icon-shell-action", `${icons.shellAction}px`);
-  setCssVar("--ui-icon-panel-module", `${icons.panelModule}px`);
-
   setCssVar("--radius", radii.card);
-
-  setCssVar("--ui-shell-pad", `${shell.paddingRem.base}rem`);
-  setCssVar("--ui-shell-gap", `${shell.gapRem.base}rem`);
-
+  spaceRem.forEach((rem, i) => setCssVar("--ui-space-" + i, rem + "rem"));
+  // The Dock supplies its own outer padding, so only the top inset needs a local override.
+  setCssVar("--ui-chart-inset-top", "var(--ui-space-1)");
   setCssVar("--ui-min-h-history", `${heightsRem.historyModuleMin}rem`);
   setCssVar("--ui-min-h-spectrum", `${heightsRem.spectrumModuleMin}rem`);
-  setCssVar("--ui-min-h-history-chart", `${heightsRem.historyChartMin}rem`);
   setCssVar(
     "--ui-chart-x-axis-row-h",
     `max(${heightsRem.chartXAxisRowRem}rem, calc(var(--ui-font-s) * 1.15))`
@@ -63,45 +41,14 @@ export function applyLayoutToDocument(prefs = UI_PREFERENCES) {
     // The label column is the panel padding plus this rail. It keeps the 0.25rem + max(20px, 1.65
     // axis font sizes) it had before the padding grew to 0.5rem, so plots still start under the
     // panel title's text and every label keeps its room.
-    `calc(max(${widthsPx.yAxisRailMin}px, calc(var(--ui-font-s) * 1.65)) + 0.25rem - var(--ui-panel-pad-x))`
+    `calc(max(${widthsPx.yAxisRailMin}px, calc(var(--ui-font-s) * 1.65)) + 0.25rem - var(--ui-space-2))`
   );
-
-  setCssVar("--ui-splitter-bar-thickness", `${splitters.barThicknessPx}px`);
 
   const sm = prefs.modules.stats.metrics;
   setCssVar("--ui-chart-trace-width", String(prefs.chart.traceWidth));
   setCssVar("--ui-chart-envelope-width", String(prefs.chart.envelopeWidth));
   setCssVar("--ui-chart-guide-width", String(prefs.chart.guideWidth));
   setCssVar("--ui-metric-row-min-h", `${sm.rowMinHeightRem}rem`);
-  setCssVar("--ui-metric-row-pad-x", `${sm.rowPaddingXRem}rem`);
-  setCssVar("--ui-metric-row-gap", `${sm.rowGapRem}rem`);
-
-  setCssVar("--ui-header-pad-x", `${header.paddingXRem}rem`);
-  setCssVar("--ui-header-pad-y", `${header.paddingYRem}rem`);
-  setCssVar("--ui-header-action-gap", `${header.actionGapRem}rem`);
-
-  setCssVar("--ui-panel-pad-x", `${articlePadding.defaultXRem}rem`);
-  setCssVar("--ui-panel-pad-y", `${articlePadding.defaultYRem}rem`);
-
-  setCssVar("--ui-metric-list-gap", `${spacingRem.metricsListGap}rem`);
-  setCssVar("--ui-chart-axis-gap", `${spacingRem.chartAxisGap}rem`);
-  setCssVar("--ui-metric-inline-gap", `${spacingRem.inlineValueGap}rem`);
-  setCssVar("--ui-peak-channel-gap", `${spacingRem.peakChannelGap}rem`);
-  setCssVar("--ui-chart-inset-top", `${spacingRem.chartInsetTop}rem`);
-  setCssVar("--ui-chart-inset-bottom", `${spacingRem.chartInsetBottom}rem`);
-  setCssVar("--ui-meter-chart-inset-x", `${spacingRem.meterChartInsetX}rem`);
-  setCssVar("--ui-vector-outer-inset", `${spacingRem.vectorOuterInset}rem`);
-  setCssVar("--ui-chart-hud-inset", `${spacingRem.hudInset}rem`);
-
-  setCssVar("--ui-footer-pad-x", `${footer.paddingXRem}rem`);
-  setCssVar("--ui-footer-pad-y", `${footer.paddingYRem}rem`);
-
-  const drawer = prefs.layout.drawer;
-  setCssVar("--ui-control-h", `${prefs.layout.control.heightPx}px`);
-  setCssVar("--ui-drawer-pad", `${drawer.paddingRem}rem`);
-  setCssVar("--ui-drawer-gap", `${drawer.sectionGapRem}rem`);
-  setCssVar("--ui-drawer-row-gap", `${drawer.rowGapRem}rem`);
-
   setCssVar("--ui-vectorscope-grid-dash", prefs.modules.vectorscope.gridDiagDash);
 }
 

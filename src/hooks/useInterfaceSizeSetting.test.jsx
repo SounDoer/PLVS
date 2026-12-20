@@ -13,7 +13,7 @@ describe("useInterfaceSizeSetting", () => {
     const { result } = renderHook(() => useInterfaceSizeSetting());
 
     expect(result.current.interfaceSize).toBe("default");
-    expect(document.documentElement.style.getPropertyValue("--ui-fs-body")).toBe("15px");
+    expect(document.documentElement.style.getPropertyValue("--ui-font-m")).toBe("14px");
   });
 
   it("persists and applies a selected profile", async () => {
@@ -24,10 +24,8 @@ describe("useInterfaceSizeSetting", () => {
     await waitFor(() => {
       expect(result.current.interfaceSize).toBe("extra-large");
       expect(JSON.parse(localStorage.getItem("plvs:settings")).interfaceSize).toBe("extra-large");
-      expect(document.documentElement.style.getPropertyValue("--ui-fs-body")).toBe("19px");
-      expect(document.documentElement.style.getPropertyValue("--ui-icon-panel-action")).toBe(
-        "17px"
-      );
+      expect(document.documentElement.style.getPropertyValue("--ui-font-m")).toBe("18px");
+      expect(document.documentElement.style.getPropertyValue("--ui-icon")).toBe("18px");
     });
   });
 

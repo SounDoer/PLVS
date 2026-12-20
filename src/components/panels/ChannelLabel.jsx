@@ -4,8 +4,7 @@ import { chartChannelName } from "@/lib/chartChannelName.js";
 
 const ANNOTATION =
   "font-[family-name:var(--ui-font-sans)] text-[length:var(--ui-font-s)] leading-none text-[color:var(--ui-text-annotation)]";
-const RAIL_OVERHANG =
-  "[--channel-label-overhang:calc(var(--ui-panel-pad-x)+var(--ui-chart-axis-gap)*0.5)]";
+const RAIL_OVERHANG = "[--channel-label-overhang:calc(var(--ui-space-2)+var(--ui-space-1)*0.5)]";
 const LAYOUT_ROUNDING_PX = 1 / 64;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -32,7 +31,7 @@ export function ChannelLabel({ text: name, rail = false, className, ...props }) 
         rail
           ? cn(
               RAIL_OVERHANG,
-              "-ml-[var(--channel-label-overhang)] flex w-[calc(100%+var(--channel-label-overhang))] shrink-0 translate-x-[calc(var(--ui-chart-axis-gap)*0.5)] justify-end whitespace-nowrap"
+              "-ml-[var(--channel-label-overhang)] flex w-[calc(100%+var(--channel-label-overhang))] shrink-0 translate-x-[calc(var(--ui-space-1)*0.5)] justify-end whitespace-nowrap"
             )
           : "block w-full truncate",
         className

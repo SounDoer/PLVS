@@ -303,7 +303,7 @@ export function LoudnessHistoryChart({
       data-chart-hud-boundary
       className={cn(
         !showAxes && "!grid-cols-1 !grid-rows-[minmax(0,1fr)]",
-        "relative grid min-h-0 h-full grid-cols-[var(--ui-chart-y-axis-rail-w)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_var(--ui-chart-x-axis-row-h)] gap-x-[var(--ui-chart-axis-gap)] gap-y-[var(--ui-chart-axis-gap)] items-stretch"
+        "relative grid min-h-0 h-full grid-cols-[var(--ui-chart-y-axis-rail-w)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_var(--ui-chart-x-axis-row-h)] gap-x-[var(--ui-space-1)] gap-y-[var(--ui-space-1)] items-stretch"
       )}
     >
       {/* Y-axis labels */}
@@ -369,7 +369,7 @@ export function LoudnessHistoryChart({
           preserveAspectRatio="none"
           className={cn(
             "relative z-[1] h-full w-full",
-            !vertical && "pt-[var(--ui-chart-inset-top)] pb-[var(--ui-chart-inset-bottom)]"
+            !vertical && "pt-[var(--ui-chart-inset-top)] pb-[var(--ui-space-0)]"
           )}
         >
           <g transform={orientationSvgTransform(orientation, 600, 220)}>
@@ -441,9 +441,7 @@ export function LoudnessHistoryChart({
           data-testid="loudness-chart-overlay"
           className={cn(
             "pointer-events-none absolute inset-x-0 z-10",
-            vertical
-              ? "inset-y-0"
-              : "top-[var(--ui-chart-inset-top)] bottom-[var(--ui-chart-inset-bottom)]"
+            vertical ? "inset-y-0" : "top-[var(--ui-chart-inset-top)] bottom-[var(--ui-space-0)]"
           )}
         >
           <TimelineLatestEdgeHint active={showLatestEdgeHint} edge={geometry.newestEdge} />

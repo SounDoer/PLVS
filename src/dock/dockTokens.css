@@ -1,9 +1,4 @@
 .dock-strip {
-  /* One set at every strip height; DOCK_PAD_X/Y and DOCK_STATS_ROW_GAP in dockSizing.js match. */
-  --ui-dock-pad-x: 8px;
-  --ui-dock-pad-y: 4px;
-  --ui-dock-gap-column: 4px;
-  --ui-dock-gap-row: 4px;
   --ui-dock-readout-w: 5ch;
   --ui-dock-toolbar-toggle-w: calc(var(--ui-height-s) + 7px);
 }

@@ -66,7 +66,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
       <div
         className={cn(
           !fitContainer && !compact && PANEL_MIN_SPECTRUM,
-          "@container flex min-h-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]",
+          "@container flex min-h-0 flex-1 flex-col overflow-hidden py-[var(--ui-space-1)] pl-[var(--ui-space-2)] pr-[var(--ui-space-2)]",
           className
         )}
       >
@@ -79,7 +79,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
       aria-busy={holding || undefined}
       className={cn(
         !fitContainer && !compact && PANEL_MIN_SPECTRUM,
-        "relative @container flex min-h-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]",
+        "relative @container flex min-h-0 flex-1 flex-col overflow-hidden py-[var(--ui-space-1)] pl-[var(--ui-space-2)] pr-[var(--ui-space-2)]",
         className
       )}
     >
@@ -95,10 +95,10 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
               ? `min(100cqw, max(var(--vector-plot-width), calc(var(--ui-font-s) * ${VECTOR_CORRELATION_MIN_EM})))`
               : "var(--vector-plot-width)",
             "--vector-plot-width": !showAxes
-              ? `min(100cqw, max(0px, calc(${isLissajous ? 1 : 2} * (100cqh - 0.75rem - var(--ui-chart-axis-gap)))))`
+              ? `min(100cqw, max(0px, calc(${isLissajous ? 1 : 2} * (100cqh - 0.75rem - var(--ui-space-1)))))`
               : isLissajous
-                ? "min(100cqw, max(0px, calc(100cqh - 0.75rem - var(--ui-chart-x-axis-row-h) - 2 * var(--ui-chart-axis-gap))))"
-                : "min(100cqw, max(0px, calc(2 * (100cqh - 0.75rem - var(--ui-chart-x-axis-row-h) - var(--ui-font-s) - 3 * var(--ui-chart-axis-gap)))))",
+                ? "min(100cqw, max(0px, calc(100cqh - 0.75rem - var(--ui-chart-x-axis-row-h) - 2 * var(--ui-space-1))))"
+                : "min(100cqw, max(0px, calc(2 * (100cqh - 0.75rem - var(--ui-chart-x-axis-row-h) - var(--ui-font-s) - 3 * var(--ui-space-1)))))",
           }}
         >
           <div
@@ -108,7 +108,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
               width: "var(--vector-plot-width)",
               aspectRatio: isLissajous ? "1 / 1" : "2 / 1",
               paddingBottom:
-                isLissajous || !showAxes ? 0 : "calc(var(--ui-font-s) + var(--ui-chart-axis-gap))",
+                isLissajous || !showAxes ? 0 : "calc(var(--ui-font-s) + var(--ui-space-1))",
             }}
           >
             <div
@@ -121,12 +121,12 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
               onPointerCancel={onTracePointerUp}
               onPointerLeave={onTracePointerUp}
             >
-              <div className="absolute inset-[var(--ui-vector-outer-inset)] z-0 min-h-0 min-w-0 overflow-hidden">
+              <div className="absolute inset-[var(--ui-space-0)] z-0 min-h-0 min-w-0 overflow-hidden">
                 {isLissajous ? (
                   <>
                     <VectorscopeLissajousGrid
                       labelSize={showAxes ? "var(--ui-font-s)" : null}
-                      labelGap="var(--ui-chart-axis-gap)"
+                      labelGap="var(--ui-space-1)"
                       labelClassName={ANNOTATION_TEXT}
                       firstLabel={axisXLabel}
                       secondLabel={axisYLabel}
@@ -166,7 +166,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
                 {!isLissajous ? (
                   <VectorscopePolarStage
                     labelSize={showAxes ? "var(--ui-font-s)" : null}
-                    labelGap="var(--ui-chart-axis-gap)"
+                    labelGap="var(--ui-space-1)"
                     labelClassName={ANNOTATION_TEXT}
                     firstLabel={axisXLabel}
                     secondLabel={axisYLabel}
@@ -203,7 +203,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
           </div>
           <div
             data-vectorscope-correlation-rail
-            className="mt-[var(--ui-chart-axis-gap)] h-3 shrink-0 [contain:layout_size]"
+            className="mt-[var(--ui-space-1)] h-3 shrink-0 [contain:layout_size]"
           >
             <div className="relative h-full w-full" aria-hidden>
               <div className="absolute inset-x-0 top-1/2 h-2.5 -translate-y-1/2">
@@ -238,7 +238,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
               className={cn(
                 CAPTION_TEXT,
                 "font-[family-name:var(--ui-font-mono)] tabular-nums",
-                "mt-[var(--ui-chart-axis-gap)] h-[var(--ui-chart-x-axis-row-h)] w-full shrink-0"
+                "mt-[var(--ui-space-1)] h-[var(--ui-chart-x-axis-row-h)] w-full shrink-0"
               )}
             />
           )}

@@ -66,7 +66,7 @@ import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
 import { chartTraceWidth, chartEnvelopeWidth } from "../../theme/cssTokens.js";
 
 const WAVEFORM_AXIS_WIDTH_VAR = "--ui-chart-y-axis-rail-w";
-const WAVEFORM_CHART_LEFT = `calc(var(${WAVEFORM_AXIS_WIDTH_VAR}) + var(--ui-chart-axis-gap))`;
+const WAVEFORM_CHART_LEFT = `calc(var(${WAVEFORM_AXIS_WIDTH_VAR}) + var(--ui-space-1))`;
 const WAVEFORM_MAX_DEVICE_PIXEL_RATIO = 1;
 const EMPTY_WAVEFORM_HISTORY = Object.freeze([]);
 /**
@@ -292,7 +292,7 @@ export function WaveformPanel({ showAxes: axesOverride, className } = {}) {
         className={cn(
           !fitContainer && PANEL_MIN_WAVEFORM,
           "@container relative flex min-h-0 flex-1 flex-col overflow-hidden",
-          "py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]",
+          "py-[var(--ui-space-1)] pl-[var(--ui-space-2)] pr-[var(--ui-space-2)]",
           className
         )}
       />
@@ -407,7 +407,7 @@ function WaveformPanelContent({
   const [visibleLabels, setVisibleLabels] = useState(null);
   const reserveLabelRail = showAxes && (!visibleLabels || visibleLabels.some(Boolean));
   const labelFooter = reserveLabelRail
-    ? "calc(var(--ui-chart-x-axis-row-h) + var(--ui-chart-axis-gap))"
+    ? "calc(var(--ui-chart-x-axis-row-h) + var(--ui-space-1))"
     : "0px";
   const plotInsets = vertical
     ? { bottom: labelFooter }
@@ -629,8 +629,8 @@ function WaveformPanelContent({
       data-chart-hud-boundary
       className={cn(
         !fitContainer && PANEL_MIN_WAVEFORM,
-        "@container relative flex min-h-0 flex-1 flex-col gap-[var(--ui-chart-axis-gap)] overflow-hidden",
-        "py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]",
+        "@container relative flex min-h-0 flex-1 flex-col gap-[var(--ui-space-1)] overflow-hidden",
+        "py-[var(--ui-space-1)] pl-[var(--ui-space-2)] pr-[var(--ui-space-2)]",
         className
       )}
     >
@@ -639,8 +639,8 @@ function WaveformPanelContent({
       {showAxes && vertical && (
         <TimeAxisRail
           axis="y"
-          className="absolute left-[var(--ui-panel-pad-x)] top-[var(--ui-panel-pad-y)] w-[var(--ui-chart-y-axis-rail-w)]"
-          style={{ bottom: `calc(var(--ui-panel-pad-y) + ${labelFooter})` }}
+          className="absolute left-[var(--ui-space-2)] top-[var(--ui-space-1)] w-[var(--ui-chart-y-axis-rail-w)]"
+          style={{ bottom: `calc(var(--ui-space-1) + ${labelFooter})` }}
           interaction={timeAxisInteraction(historyTimeAxisHandlers, true)}
           active={historyTimeAxisActive}
           ticks={(historyTimeTicks ?? []).map((label, i) => ({
@@ -811,7 +811,7 @@ function WaveformPanelContent({
       </div>
 
       {showAxes && !vertical && (
-        <div className="flex h-[var(--ui-chart-x-axis-row-h)] shrink-0 items-start gap-[var(--ui-chart-axis-gap)]">
+        <div className="flex h-[var(--ui-chart-x-axis-row-h)] shrink-0 items-start gap-[var(--ui-space-1)]">
           {reserveLabelRail && (
             <div data-waveform-x-axis-spacer className={cn(W_LOUDNESS_Y_AXIS, "shrink-0")} />
           )}
@@ -903,7 +903,7 @@ function WaveformLane({
       data-waveform-lane
       className={cn(
         "relative flex min-h-0 min-w-0 flex-1 items-stretch",
-        reserveLabelRail && "gap-[var(--ui-chart-axis-gap)]",
+        reserveLabelRail && "gap-[var(--ui-space-1)]",
         vertical && "flex-col-reverse"
       )}
     >
@@ -918,7 +918,7 @@ function WaveformLane({
             vertical ? "h-[var(--ui-chart-x-axis-row-h)]" : W_LOUDNESS_Y_AXIS,
             "flex min-w-0 shrink-0 touch-none select-none items-center",
             amplitudeAxis.hovered && "bg-ui-hover",
-            !vertical && "max-w-[calc(100%-var(--ui-chart-axis-gap)-1px)]",
+            !vertical && "max-w-[calc(100%-var(--ui-space-1)-1px)]",
             // Keep the rail measurable so it can return after resizing.
             reserveLabelRail ? "relative" : "invisible absolute",
             !reserveLabelRail && vertical && "inset-x-0 bottom-0"

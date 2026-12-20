@@ -35,9 +35,12 @@ describe("ui token contract", () => {
     const defined = new Set(Array.from(document.documentElement.style));
     for (const [path, source] of files) {
       if (path.includes(".test.")) continue;
-      // `--ui-x: value` in CSS, and the quoted name JS passes to setCssVar.
+      // Count declarations and setters, never a bare string used by a reader.
       for (const m of source.matchAll(/(--ui-[a-z0-9-]+)\s*:/g)) defined.add(m[1]);
-      for (const m of source.matchAll(/"(--ui-[a-z0-9-]+)"/g)) defined.add(m[1]);
+      for (const m of source.matchAll(
+        /(?:setCssVar\(|setProperty\(|^\s*)"(--ui-[a-z0-9-]+)"(?=[:,])/gm
+      ))
+        defined.add(m[1]);
     }
 
     const dangling = {};

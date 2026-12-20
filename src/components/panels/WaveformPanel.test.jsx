@@ -806,7 +806,7 @@ describe("WaveformPanel", () => {
     const interactionOverlay = container.querySelector("[data-waveform-interaction-overlay]");
 
     expect(/** @type {HTMLElement} */ (interactionOverlay)?.style.left).toBe(
-      "calc(var(--ui-chart-y-axis-rail-w) + var(--ui-chart-axis-gap))"
+      "calc(var(--ui-chart-y-axis-rail-w) + var(--ui-space-1))"
     );
   });
 

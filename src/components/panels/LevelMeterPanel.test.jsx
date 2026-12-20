@@ -104,7 +104,7 @@ describe("LevelMeterPanel", () => {
     const channelGrid = /** @type {HTMLElement} */ (
       container.querySelector("[data-level-meter-channel-grid]")
     );
-    expect(channelGrid.style.columnGap).toBe("var(--ui-chart-axis-gap)");
+    expect(channelGrid.style.columnGap).toBe("var(--ui-space-1)");
   });
 
   it("does not reserve a bottom metric footer", () => {

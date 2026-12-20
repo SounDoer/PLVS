@@ -5,8 +5,7 @@ function measureAddBounds() {
   const workspace = document.querySelector('[data-visual-capture-surface="workspace"]');
   const width = workspace?.getBoundingClientRect().width;
   const dividerWidth =
-    parseFloat(getComputedStyle(document.documentElement).fontSize) *
-    UI_PREFERENCES.layout.shell.gapRem.base;
+    parseFloat(getComputedStyle(document.documentElement).fontSize) * UI_PREFERENCES.spaceRem[1];
   return { availableWidth: width > 0 ? width - dividerWidth : undefined, dividerWidth };
 }
 

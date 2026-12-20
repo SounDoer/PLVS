@@ -13,7 +13,7 @@ import { applyResolvedThemeToDocument, isThemePublication } from "../../theme/th
 import {
   UI_PREFERENCES,
   applyLayoutToDocument,
-  resolveInterfacePreferencesForSurface,
+  resolveInterfacePreferences,
 } from "../../uiPreferences.js";
 
 export function useAccessoryClient(surface) {
@@ -38,11 +38,7 @@ export function useAccessoryClient(surface) {
       ) {
         interfaceSizeRef.current = accepted.payload.interfaceSize;
         applyLayoutToDocument(
-          resolveInterfacePreferencesForSurface(
-            UI_PREFERENCES,
-            accepted.payload.interfaceSize,
-            surface
-          )
+          resolveInterfacePreferences(UI_PREFERENCES, accepted.payload.interfaceSize)
         );
       }
       setPayload(accepted.payload);

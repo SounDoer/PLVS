@@ -74,7 +74,7 @@ describe("useAccessoryClient", () => {
     act(() => {
       stateHandler({ surface: "dock-editor", revision: 1, payload: { interfaceSize: "small" } });
     });
-    expect(document.documentElement.style.getPropertyValue("--ui-fs-display")).toBe("13px");
+    expect(document.documentElement.style.getPropertyValue("--ui-font-m")).toBe("12px");
     act(() => {
       stateHandler({
         surface: "dock-editor",
@@ -83,7 +83,7 @@ describe("useAccessoryClient", () => {
       });
       stateHandler({ surface: "dock-editor", revision: 2, payload: { interfaceSize: "small" } });
     });
-    expect(document.documentElement.style.getPropertyValue("--ui-fs-display")).toBe("18px");
+    expect(document.documentElement.style.getPropertyValue("--ui-font-m")).toBe("18px");
     unmount();
   });
 

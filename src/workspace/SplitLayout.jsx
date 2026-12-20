@@ -31,9 +31,9 @@ import { IconAction } from "@/components/ui/icon-action";
 import { UI_PREFERENCES } from "../preferences/data.js";
 import { useUiNavigationTarget, useUiSurface } from "../uiNavigation/UiNavigationContext.jsx";
 
-// The resize rail is as wide as the shell gap (it renders at `--ui-shell-gap`), so the sizing math
+// The resize rail is as wide as the shell gap (it renders at `--ui-space-1`), so the sizing math
 // below reads the same value the stylesheet publishes.
-const SPLIT_DIVIDER_SIZE_REM = UI_PREFERENCES.layout.shell.gapRem.base;
+const SPLIT_DIVIDER_SIZE_REM = UI_PREFERENCES.spaceRem[1];
 const SPLIT_SNAP_THRESHOLD_PX = 10;
 const SPLIT_SNAP_RELEASE_THRESHOLD_PX = 18;
 
@@ -284,8 +284,8 @@ function SplitDivider({
       className={cn(
         "group relative z-10 flex shrink-0 items-center justify-center before:absolute before:content-['']",
         isH
-          ? "w-[var(--ui-shell-gap)] cursor-ew-resize before:inset-y-0 before:-inset-x-0.5"
-          : "h-[var(--ui-shell-gap)] cursor-ns-resize before:inset-x-0 before:-inset-y-0.5"
+          ? "w-[var(--ui-space-1)] cursor-ew-resize before:inset-y-0 before:-inset-x-0.5"
+          : "h-[var(--ui-space-1)] cursor-ns-resize before:inset-x-0 before:-inset-y-0.5"
       )}
       onMouseDown={handleMouseDown}
     >

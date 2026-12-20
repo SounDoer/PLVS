@@ -14,10 +14,10 @@ describe("text baseline contract", () => {
 
   it("aligns Stats labels, values, and units while keeping the activity dot centered", () => {
     expect(statsPanel).toContain(
-      '"flex min-h-[var(--ui-metric-row-min-h)] items-baseline gap-[var(--ui-metric-row-gap)]'
+      '"flex min-h-[var(--ui-metric-row-min-h)] items-baseline gap-[var(--ui-space-2)]'
     );
     expect(statsPanel).toContain(
-      'className="relative flex shrink-0 items-baseline gap-[var(--ui-metric-row-gap)]"'
+      'className="relative flex shrink-0 items-baseline gap-[var(--ui-space-2)]"'
     );
     expect(readFileSync(new URL("./DialogueActivityDot.jsx", import.meta.url), "utf8")).toContain(
       '"inline-block h-1.5 w-1.5 shrink-0 self-center rounded-full border"'

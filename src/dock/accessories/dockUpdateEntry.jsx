@@ -5,7 +5,7 @@ import { getFrontendRoot, initializeDocumentPresentation } from "../../lib/front
 import { DockUpdateApp } from "./DockUpdateApp.jsx";
 
 const root = getFrontendRoot();
-initializeDocumentPresentation("dock-update");
+initializeDocumentPresentation();
 createRoot(root).render(
   <StrictMode>
     <DockUpdateApp />

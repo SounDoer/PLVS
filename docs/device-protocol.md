@@ -186,7 +186,8 @@ A display that reports Hello key 22 (`interfaceSizing`, true) accepts optional C
 (`interfaceSizes`). It is an array of seven pixel sizes from the selected Workbench's Interface
 Size profile, in order: Axis, Status, Control, Dynamic Display, Metric Annotation, Metric Value,
 and Control Height. Hello continues to report the base geometry. For P4, that geometry uses the
-Default profile. Header and touch controls gain the difference from the base 24 px Control
+display's Default profile. The seven sizes are fixed by the display mapping in
+`src/deviceLink/deviceInterface.js` so desktop CSS changes do not alter the board geometry. Header and touch controls gain the difference from the base 24 px Control
 Height, while the axis rails and label spacing fit the requested Axis size. Older peers fall
 back to the display's built-in sizes.
 

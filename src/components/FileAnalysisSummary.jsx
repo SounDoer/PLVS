@@ -27,8 +27,8 @@ import { cn } from "../lib/utils.js";
 import { DIALOGUE_VAD_ENGINE_OPTIONS } from "../lib/dialogueVadEngines.js";
 
 const DEFAULT_METRICS = normalizeFileSummaryMetrics(null);
-const inlineGap = "gap-[var(--ui-metric-inline-gap)]";
-const metricGap = "gap-[var(--ui-shell-gap)]";
+const inlineGap = "gap-[var(--ui-space-2)]";
+const metricGap = "gap-[var(--ui-space-1)]";
 const icon = "size-[length:var(--ui-icon)] shrink-0";
 const detailButton =
   "flex shrink-0 items-center p-1 text-muted-foreground hover:bg-ui-hover hover:text-foreground";
@@ -97,7 +97,7 @@ function FileInfo({ session, layout }) {
     ],
   ].filter(([, value]) => value != null);
   return (
-    <dl className="grid gap-[var(--ui-drawer-row-gap)] [overflow-wrap:anywhere]">
+    <dl className="grid gap-[var(--ui-space-1)] [overflow-wrap:anywhere]">
       {details.map(([label, value]) => (
         <div key={label}>
           <dt className="font-normal text-foreground">{label}</dt>
@@ -230,8 +230,8 @@ function MetricDetail({ metric, report, onJump, historyReleased }) {
   const reasonKey =
     metric.id === "truePeak" ? "truePeakMaxUnavailableReason" : "samplePeakMaxUnavailableReason";
   return (
-    <div className="grid gap-[var(--ui-drawer-row-gap)]">
-      <p className="flex items-baseline justify-between gap-x-[var(--ui-metric-inline-gap)]">
+    <div className="grid gap-[var(--ui-space-1)]">
+      <p className="flex items-baseline justify-between gap-x-[var(--ui-space-2)]">
         <span className={cn("font-normal", METRIC_ANNOTATION)}>{metric.label}</span>{" "}
         <span className="shrink-0 text-right">
           <DetailReading
@@ -246,7 +246,7 @@ function MetricDetail({ metric, report, onJump, historyReleased }) {
         </p>
       ) : null}
       {metric.location ? (
-        <p className="flex items-baseline justify-between gap-x-[var(--ui-metric-inline-gap)]">
+        <p className="flex items-baseline justify-between gap-x-[var(--ui-space-2)]">
           <span className={METRIC_ANNOTATION}>{peak ? "First Maximum" : "Loudest Range"}</span>{" "}
           <span className="text-right">
             {peak ? (
@@ -327,7 +327,7 @@ function MetricColumn({ metric, report }) {
   const value = report?.summary[metric.field];
   const available = Number.isFinite(value);
   return (
-    <span className="flex w-max min-w-max flex-col items-start -my-1 px-[var(--ui-shell-pad)] py-1 whitespace-nowrap">
+    <span className="flex w-max min-w-max flex-col items-start -my-1 px-[var(--ui-space-1)] py-1 whitespace-nowrap">
       <span className={METRIC_ANNOTATION}>{metric.label}</span>
       <span className="text-[length:var(--ui-font-l)] leading-normal">
         <span className="font-[family-name:var(--ui-font-mono)] font-semibold tabular-nums text-foreground">
@@ -354,7 +354,7 @@ function MetricTrigger({ metric, report, inOverflow = false, onJumpToTime, histo
       className={cn(
         "shrink-0 text-left hover:bg-ui-hover",
         inOverflow &&
-          "col-span-3 grid min-h-[var(--ui-height-s)] grid-cols-subgrid items-baseline gap-x-[var(--ui-metric-inline-gap)] px-2"
+          "col-span-3 grid min-h-[var(--ui-height-s)] grid-cols-subgrid items-baseline gap-x-[var(--ui-space-2)] px-2"
       )}
       trigger={
         inOverflow ? (
@@ -429,7 +429,7 @@ function SummaryMetrics({ preferences, onChange, report, onJumpToTime, historyRe
   const hidden = metrics.slice(visibleCount);
   const overflow = useDropdownNavigation(hidden.length ? "file-summary:overflow" : null);
   return (
-    <div className="ml-auto flex min-w-0 items-center gap-[var(--ui-header-action-gap)]">
+    <div className="ml-auto flex min-w-0 items-center gap-[var(--ui-space-1)]">
       <div ref={area} className="relative flex min-w-0 flex-auto justify-end">
         {/* Reserve the natural width of all selected metrics before the filename grows. */}
         <div aria-hidden="true" className="pointer-events-none invisible shrink-0">
@@ -461,7 +461,7 @@ function SummaryMetrics({ preferences, onChange, report, onJumpToTime, historyRe
               <PopoverContent
                 align="end"
                 data-ui-target="scroll:file-overflow"
-                className="grid w-max max-h-[var(--radix-popover-content-available-height)] grid-cols-[minmax(0,1fr)_max-content_max-content] gap-x-[var(--ui-metric-inline-gap)] overflow-auto p-1"
+                className="grid w-max max-h-[var(--radix-popover-content-available-height)] grid-cols-[minmax(0,1fr)_max-content_max-content] gap-x-[var(--ui-space-2)] overflow-auto p-1"
               >
                 {hidden.map((metric) => (
                   <MetricTrigger
@@ -567,7 +567,7 @@ export function FileAnalysisSummary({
       aria-label="File Summary"
       data-ui-target="file-summary:bar"
       className={cn(
-        "flex w-full min-w-0 items-center bg-[color:var(--ui-surface-panel)] py-[var(--ui-shell-pad)] text-[length:var(--ui-font-m)]",
+        "flex w-full min-w-0 items-center bg-[color:var(--ui-surface-panel)] py-[var(--ui-space-1)] text-[length:var(--ui-font-m)]",
         inlineGap,
         SHELL_SURFACE_BASE
       )}
@@ -606,7 +606,7 @@ export function FileAnalysisSummary({
                 className={cn(detailButton, "text-[color:var(--ui-feedback-warning)]")}
                 trigger={<CircleAlert className={icon} aria-hidden="true" />}
               >
-                <ul className="grid gap-[var(--ui-drawer-row-gap)]">
+                <ul className="grid gap-[var(--ui-space-1)]">
                   {details.map((detail) => (
                     <li key={detail}>{detail}</li>
                   ))}

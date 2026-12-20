@@ -7,7 +7,7 @@ import {
   readPersistedInterfaceSize,
   readPersistedShellThemeFields,
   readSystemPrefersDark,
-  resolveInterfacePreferencesForSurface,
+  resolveInterfacePreferences,
   resolveThemeId,
 } from "../uiPreferences.js";
 import { installKeyboardNavigationTracking } from "./keyboardNavigation.js";
@@ -25,15 +25,12 @@ export function getFrontendRoot() {
   return root;
 }
 
-/** @param {string | null} surface */
-export function initializeDocumentPresentation(surface) {
+export function initializeDocumentPresentation() {
   const shell = readPersistedShellThemeFields();
   const interfaceSize = readPersistedInterfaceSize();
   const customThemes = listCustomThemes();
   const themeId = resolveThemeId(shell, readSystemPrefersDark(), customThemes);
-  applyLayoutToDocument(
-    resolveInterfacePreferencesForSurface(UI_PREFERENCES, interfaceSize, surface)
-  );
+  applyLayoutToDocument(resolveInterfacePreferences(UI_PREFERENCES, interfaceSize));
   applyThemeToDocument(themeId, customThemes);
   installKeyboardNavigationTracking();
 }

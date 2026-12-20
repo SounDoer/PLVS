@@ -14,7 +14,7 @@ import { cn } from "../lib/utils.js";
 import { applyResolvedThemeToDocument, isThemePublication } from "../theme/themeRuntime.js";
 import {
   applyLayoutToDocument,
-  resolveInterfacePreferencesForSurface,
+  resolveInterfacePreferences,
   UI_PREFERENCES,
 } from "../uiPreferences.js";
 import "../index.css";
@@ -32,7 +32,7 @@ import {
 const SURFACE = cn(POPOVER_SURFACE_CLASS, "absolute overflow-x-hidden");
 const ROW = "disabled:pointer-events-none disabled:text-muted-foreground";
 const CHEVRON = "size-[1em] shrink-0 text-muted-foreground";
-const PICKER_HEIGHT_LIMIT = "max-h-[calc(9*var(--ui-row-h)+10px)]";
+const PICKER_HEIGHT_LIMIT = "max-h-[calc(9*var(--ui-height-m)+10px)]";
 const PICKER_MEASUREMENT_WIDTH =
   "w-max min-w-[12em] max-w-[var(--ui-width-s)] text-[length:var(--ui-font-m)]";
 const initialBounds = { left: 0, top: 0, width: "var(--ui-width-s)", height: "100dvh" };
@@ -314,9 +314,7 @@ export function TrayWorkbenchPanel() {
           appliedThemeRevision.current = revision;
         }
         if (interfaceSize !== appliedInterfaceSize.current) {
-          applyLayoutToDocument(
-            resolveInterfacePreferencesForSurface(UI_PREFERENCES, interfaceSize, null)
-          );
+          applyLayoutToDocument(resolveInterfacePreferences(UI_PREFERENCES, interfaceSize));
           appliedInterfaceSize.current = interfaceSize;
         }
         if (presentation !== receivedPresentation.current) {

@@ -10,7 +10,7 @@ const surface =
     ? "dock-authoring"
     : "dock-settings";
 document.documentElement.dataset.surface = surface;
-initializeDocumentPresentation(surface);
+initializeDocumentPresentation();
 createRoot(root).render(
   <StrictMode>
     <DockSettingsApp surface={surface} />

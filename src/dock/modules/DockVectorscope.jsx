@@ -12,7 +12,7 @@ export function DockVectorscope({ controls = {} }) {
         <VectorscopePanel
           showAxes={usePanelChromeData()?.hideAxesAndLabels !== true}
           compact
-          className="px-[var(--ui-dock-pad-x)] py-[var(--ui-dock-pad-y)] [--ui-chart-axis-gap:var(--ui-dock-gap-row)] [--ui-chart-x-axis-row-h:var(--ui-font-s)] [--ui-vector-outer-inset:0px]"
+          className="px-[var(--ui-space-2)] py-[var(--ui-space-1)] [--ui-chart-x-axis-row-h:var(--ui-font-s)]"
         />
       </PanelInstanceProvider>
     </div>

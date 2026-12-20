@@ -199,7 +199,7 @@ function LoudnessBody({ showAxes: axesOverride, className } = {}) {
     <div
       className={cn(
         !fitContainer && PANEL_MIN_HISTORY,
-        "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]",
+        "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden py-[var(--ui-space-1)] pl-[var(--ui-space-2)] pr-[var(--ui-space-2)]",
         className
       )}
     >

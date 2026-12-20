@@ -145,7 +145,7 @@ describe("useSettings", () => {
 
     await waitFor(() => {
       expect(JSON.parse(localStorage.getItem("plvs:settings")).interfaceSize).toBe("extra-large");
-      expect(document.documentElement.style.getPropertyValue("--ui-fs-body")).toBe("19px");
+      expect(document.documentElement.style.getPropertyValue("--ui-font-m")).toBe("18px");
     });
 
     act(() => {
@@ -154,7 +154,7 @@ describe("useSettings", () => {
 
     await waitFor(() => {
       expect(result.current.interfaceSize).toBe("extra-large");
-      expect(document.documentElement.style.getPropertyValue("--ui-fs-body")).toBe("19px");
+      expect(document.documentElement.style.getPropertyValue("--ui-font-m")).toBe("18px");
     });
   });
 

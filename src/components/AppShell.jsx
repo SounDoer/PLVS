@@ -114,7 +114,7 @@ export function AppShell({
                   <div
                     className={
                       autoHideControls
-                        ? "absolute left-[var(--ui-shell-pad)] right-[var(--ui-shell-pad)] top-[calc(var(--ui-shell-pad)+2.75rem)] z-30"
+                        ? "absolute left-[var(--ui-space-1)] right-[var(--ui-space-1)] top-[calc(var(--ui-space-1)+2.75rem)] z-30"
                         : "shrink-0"
                     }
                     onPointerEnter={autoHideControls ? shellHandlers.showFocusControls : undefined}
@@ -130,7 +130,7 @@ export function AppShell({
                   <main
                     data-visual-capture-surface="workspace"
                     data-visual-capture-ready="true"
-                    className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[var(--ui-shell-pad)] px-4 text-center text-[length:var(--ui-font-m)] text-muted-foreground"
+                    className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[var(--ui-space-1)] px-4 text-center text-[length:var(--ui-font-m)] text-muted-foreground"
                   >
                     <p role="status">
                       {fileHistoryRestore.pending

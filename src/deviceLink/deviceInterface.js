@@ -1,18 +1,16 @@
-import { UI_PREFERENCES, resolveInterfacePreferences } from "../uiPreferences.js";
+import { normalizeInterfaceSize } from "../settings/defaults.js";
 
-/** The desktop's text roles and control height, in the order used by Config. */
+// P4 Hello assumes a 24px base control and 12px axis. These are display
+// protocol values, independent of the desktop's CSS sizing and density.
+/** @type {Record<string, [number, number, number, number, number, number, number]>} */
+const DISPLAY_SIZES = {
+  small: [11, 11, 12, 13, 12, 16, 24],
+  default: [12, 12, 13, 14, 13, 18, 24],
+  large: [14, 14, 15, 16, 15, 21, 28],
+  "extra-large": [16, 16, 17, 18, 17, 24, 32],
+};
 export function deviceInterfaceSize(size) {
-  const { typography, layout } = resolveInterfacePreferences(UI_PREFERENCES, size);
-  const { axis, status, control, display, metricMeta, metricValue } = typography.sizesPx;
-  return /** @type {[number, number, number, number, number, number, number]} */ ([
-    axis,
-    status,
-    control,
-    display,
-    metricMeta,
-    metricValue,
-    layout.control.heightPx,
-  ]);
+  return DISPLAY_SIZES[normalizeInterfaceSize(size)];
 }
 
 /**

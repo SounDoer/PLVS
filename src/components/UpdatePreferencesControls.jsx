@@ -22,7 +22,7 @@ export function UpdatePreferencesControls({
       ? "Turn on Auto Check for Updates to enable automatic downloads."
       : "Download updates in the background. PLVS asks before installing on the next launch.";
   return (
-    <div className="flex flex-col gap-[var(--ui-drawer-row-gap)] text-[length:var(--ui-font-m)]">
+    <div className="flex flex-col gap-[var(--ui-space-1)] text-[length:var(--ui-font-m)]">
       <label className="flex min-h-[var(--ui-height-m)] items-center justify-between gap-4 text-muted-foreground">
         <span>Auto Check for Updates</span>
         <Switch
@@ -124,7 +124,7 @@ export function UpdateSetupContent({
 }) {
   return (
     <>
-      <div className="mt-3 flex flex-col gap-[var(--ui-drawer-row-gap)] text-[length:var(--ui-font-m)]">
+      <div className="mt-3 flex flex-col gap-[var(--ui-space-1)] text-[length:var(--ui-font-m)]">
         <div className="flex min-h-[var(--ui-height-m)] items-center justify-between gap-4 text-muted-foreground">
           <span>Interface Size</span>
           <Select value={interfaceSize} onValueChange={onInterfaceSizeChange} disabled={busy}>

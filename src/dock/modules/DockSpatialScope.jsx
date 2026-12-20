@@ -5,7 +5,7 @@ import { normalizeDockModuleControls } from "../dockModuleControls.js";
 /** @param {{ controls?: import("../dockModuleControls.js").DockModuleProps<"spatial-scope"> }} props */
 export function DockSpatialScope({ controls }) {
   return (
-    <div className="flex h-full min-h-0 min-w-0 px-[var(--ui-dock-pad-x)] py-[var(--ui-dock-pad-y)]">
+    <div className="flex h-full min-h-0 min-w-0 px-[var(--ui-space-2)] py-[var(--ui-space-1)]">
       <PanelInstanceProvider
         value={{
           panelControls: normalizeDockModuleControls("spatial-scope", controls),

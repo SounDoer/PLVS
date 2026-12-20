@@ -28,19 +28,10 @@ describe("spacing grid contract", () => {
     spacingValues(UI_PREFERENCES.modules ?? {}, ["modules"])
   );
 
-  it("finds the spacing values it is meant to guard", () => {
-    expect(values.length).toBeGreaterThanOrEqual(20);
+  it("keeps role-specific spacing out of layout and module preferences", () => {
+    expect(values).toEqual([]);
   });
-
-  it("keeps every spacing value on the 4px grid", () => {
-    const offGrid = values.filter(([, rem]) => !Number.isInteger(rem / STEP_REM));
-
-    expect(offGrid).toEqual([]);
-  });
-
-  it("uses only a handful of steps", () => {
-    expect([...new Set(values.map(([, rem]) => rem))].sort((a, b) => a - b)).toEqual([
-      0, 0.25, 0.5, 0.75,
-    ]);
+  it("uses consecutive steps from zero through three", () => {
+    expect(UI_PREFERENCES.spaceRem.map((value) => value / STEP_REM)).toEqual([0, 1, 2, 3]);
   });
 });

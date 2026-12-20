@@ -28,6 +28,5 @@ export {
   normalizeInterfaceSize,
   readPersistedInterfaceSize,
   resolveInterfacePreferences,
-  resolveInterfacePreferencesForSurface,
 } from "./preferences/interfaceSize.js";
 export { interfaceScale } from "./preferences/interfaceScale.js";

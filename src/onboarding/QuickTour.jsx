@@ -380,7 +380,7 @@ export function QuickTour({
         aria-describedby={bodyId}
         data-quick-tour
         data-ui-target="scroll:quick-tour"
-        className={`fixed ${LAYER_FLOATING} ${POPOVER_SURFACE_CLASS} w-[25em] max-w-[calc(100vw-1rem)] max-h-[calc(100vh-1rem)] overflow-auto p-3 text-[length:var(--ui-fs-control)]`}
+        className={`fixed ${LAYER_FLOATING} ${POPOVER_SURFACE_CLASS} w-[var(--ui-width-s)] max-w-[calc(100vw-1rem)] max-h-[calc(100vh-1rem)] overflow-auto px-3 py-2 text-[length:var(--ui-font-m)]`}
         style={environment.position}
         onKeyDown={(event) => {
           if (event.key === "Escape") {

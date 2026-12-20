@@ -19,7 +19,7 @@ const surface = applyDocumentSurface(window.location.search);
 if (!DOCK_ACCESSORY_SURFACES.includes(surface)) {
   migrateDialogueVadEngine();
 }
-initializeDocumentPresentation(surface);
+initializeDocumentPresentation();
 
 const root =
   surface === "dock-editor" ? (

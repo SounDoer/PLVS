@@ -28,7 +28,7 @@ export function DockSpectrum({ controls }) {
       >
         <SpectrumPanel
           showAxes={usePanelChromeData()?.hideAxesAndLabels !== true}
-          className="px-[var(--ui-dock-pad-x)] py-[var(--ui-dock-pad-y)] [--ui-chart-inset-top:0px] [--ui-chart-inset-bottom:0px]"
+          className="px-[var(--ui-space-2)] py-[var(--ui-space-1)] [--ui-chart-inset-top:0px]"
         />
       </PanelInstanceProvider>
     </div>

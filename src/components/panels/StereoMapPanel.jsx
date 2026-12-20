@@ -507,7 +507,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
       <div
         className={cn(
           !fitContainer && PANEL_MIN_SPECTRUM,
-          "flex min-h-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]",
+          "flex min-h-0 flex-1 flex-col overflow-hidden py-[var(--ui-space-1)] pl-[var(--ui-space-2)] pr-[var(--ui-space-2)]",
           className
         )}
       >
@@ -521,7 +521,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
       <div
         className={cn(
           !fitContainer && PANEL_MIN_SPECTRUM,
-          "flex min-h-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]",
+          "flex min-h-0 flex-1 flex-col overflow-hidden py-[var(--ui-space-1)] pl-[var(--ui-space-2)] pr-[var(--ui-space-2)]",
           className
         )}
       >
@@ -536,7 +536,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
       aria-busy={holding || undefined}
       className={cn(
         !fitContainer && PANEL_MIN_SPECTRUM,
-        "relative flex min-h-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]",
+        "relative flex min-h-0 flex-1 flex-col overflow-hidden py-[var(--ui-space-1)] pl-[var(--ui-space-2)] pr-[var(--ui-space-2)]",
         className
       )}
     >
@@ -547,7 +547,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
           className={cn(
             "grid min-h-0 flex-1 items-stretch",
             showAxes
-              ? "grid-cols-[var(--ui-chart-y-axis-rail-w)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_var(--ui-chart-x-axis-row-h)] gap-x-[var(--ui-chart-axis-gap)] gap-y-[var(--ui-chart-axis-gap)]"
+              ? "grid-cols-[var(--ui-chart-y-axis-rail-w)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_var(--ui-chart-x-axis-row-h)] gap-x-[var(--ui-space-1)] gap-y-[var(--ui-space-1)]"
               : "grid-cols-1 grid-rows-[minmax(0,1fr)]"
           )}
         >

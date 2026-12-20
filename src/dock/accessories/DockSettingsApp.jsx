@@ -27,7 +27,7 @@ import { applyResolvedThemeToDocument, isThemePublication } from "../../theme/th
 import {
   UI_PREFERENCES,
   applyLayoutToDocument,
-  resolveInterfacePreferencesForSurface,
+  resolveInterfacePreferences,
 } from "../../uiPreferences.js";
 import { settingsActionArguments, optimisticSettingsValue } from "../settingsTransport.js";
 import { useAccessoryKeyboardShortcuts } from "./useAccessoryKeyboardShortcuts.js";
@@ -83,11 +83,7 @@ export function DockSettingsApp({ surface = "dock-settings" }) {
       if (value.session && value.session !== latest.current?.session) setError("");
       if (isThemePublication(value.theme)) applyResolvedThemeToDocument(value.theme);
       applyLayoutToDocument(
-        resolveInterfacePreferencesForSurface(
-          UI_PREFERENCES,
-          value.interfaceSize ?? "default",
-          surface
-        )
+        resolveInterfacePreferences(UI_PREFERENCES, value.interfaceSize ?? "default")
       );
       if (value.reply) {
         const id = value.reply.sequence;

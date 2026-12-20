@@ -66,13 +66,13 @@ const HORIZONTAL_MARKER_EDGE_PX = 1;
 // widest reading fmtMetric prints ("-16.9"). Like the tick labels, the marker may run into the
 // panel's left padding and ends half the axis gap into the gap, so the rail holds only the rest.
 const LEVEL_METER_Y_AXIS_WITH_MARKER =
-  "w-[max(var(--ui-chart-y-axis-rail-w),calc(var(--ui-font-m)*3-var(--ui-panel-pad-x)-var(--ui-chart-axis-gap)*0.5))] max-w-[100cqw]";
+  "w-[max(var(--ui-chart-y-axis-rail-w),calc(var(--ui-font-m)*3-var(--ui-space-2)-var(--ui-space-1)*0.5))] max-w-[100cqw]";
 const LEVEL_METER_BAR_INSET_X = "0.1rem";
 // One font size step, then nothing: a smaller reading would not be legible. 3em holds the widest
 // reading fmtMetric prints, as above; each container's em is the font size it is named for. Bars
 // share their width, so every readout of a panel steps together.
 const LEVEL_METER_GRID =
-  "grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-[var(--ui-chart-axis-gap)]";
+  "grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-[var(--ui-space-1)]";
 
 /**
  * The number on a bar. It takes the endpoint tick's height, so their centres share a line whatever
@@ -122,7 +122,7 @@ function LevelReadout({ text, align, className, reset, resetLabel, size = "displ
 
 // The end of a vertical bar the readout stands at, level with that end's tick.
 const LEVEL_READOUT_END = "absolute inset-x-0 top-[var(--ui-chart-inset-top)]";
-const LEVEL_READOUT_END_REVERSED = "absolute inset-x-0 bottom-[var(--ui-chart-inset-bottom)]";
+const LEVEL_READOUT_END_REVERSED = "absolute inset-x-0 bottom-[var(--ui-space-0)]";
 
 function ChannelLayoutProbes({ probesRef, names }) {
   return (
@@ -131,7 +131,7 @@ function ChannelLayoutProbes({ probesRef, names }) {
       aria-hidden="true"
       className="pointer-events-none invisible absolute inset-0 overflow-hidden"
     >
-      <span className="block w-[var(--ui-chart-axis-gap)]" />
+      <span className="block w-[var(--ui-space-1)]" />
       <span className="block w-[var(--ui-chart-y-axis-rail-w)]" />
       <span className="block h-[var(--ui-font-s)]" />
       <span className="block h-[var(--ui-font-m)]" />
@@ -361,7 +361,7 @@ function ChannelBar({
         <div
           data-level-meter-bar-fill
           data-level-meter-fill-value={formatLevelValue(channel.valueDb)}
-          className="absolute inset-x-0 bottom-[var(--ui-chart-inset-bottom)] top-[var(--ui-chart-inset-top)]"
+          className="absolute inset-x-0 bottom-[var(--ui-space-0)] top-[var(--ui-chart-inset-top)]"
         >
           {fill}
         </div>
@@ -604,11 +604,11 @@ function AxisValueMarker({
       className={cn(
         // The marker's room: the rail, the panel's left padding and half the axis gap, as the tick
         // labels have.
-        "pointer-events-none absolute inset-y-0 -left-[var(--ui-panel-pad-x)] font-semibold",
+        "pointer-events-none absolute inset-y-0 -left-[var(--ui-space-2)] font-semibold",
         // An endpoint arrow can use the space before the bar without changing the tick column.
         outOfRange
-          ? "w-[calc(100%+var(--ui-panel-pad-x)+var(--ui-chart-axis-gap))]"
-          : "w-[calc(100%+var(--ui-panel-pad-x)+var(--ui-chart-axis-gap)*0.5)]"
+          ? "w-[calc(100%+var(--ui-space-2)+var(--ui-space-1))]"
+          : "w-[calc(100%+var(--ui-space-2)+var(--ui-space-1)*0.5)]"
       )}
     >
       <LevelMarkerProbes probeRef={probeRef} label={label} />
@@ -772,7 +772,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
   const labelVisibility = verticalLayout.fit?.visible;
   const showChannelNames = showAxes && (!labelVisibility || labelVisibility.some(Boolean));
   const verticalAxisStyle = {
-    maxWidth: `max(0px, calc(100cqw - ${verticalNames.length}px - var(--ui-chart-axis-gap)))`,
+    maxWidth: `max(0px, calc(100cqw - ${verticalNames.length}px - var(--ui-space-1)))`,
   };
   const channelValues = useMemo(() => channels.map((channel) => channel.valueDb), [channels]);
   const holdMode = normalizedPanelControls.levelMeterMaxHold;
@@ -894,7 +894,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     return (
       <div
         className={cn(
-          "@container relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]",
+          "@container relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden py-[var(--ui-space-1)] pl-[var(--ui-space-2)] pr-[var(--ui-space-2)]",
           className
         )}
       >
@@ -947,7 +947,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
                 <div
                   data-level-meter-bar-fill
                   data-level-meter-fill-value={formatLevelValue(liveLevelValue)}
-                  className="absolute inset-x-[var(--ui-level-meter-bar-inset-x)] bottom-[var(--ui-chart-inset-bottom)] top-[var(--ui-chart-inset-top)]"
+                  className="absolute inset-x-[var(--ui-level-meter-bar-inset-x)] bottom-[var(--ui-space-0)] top-[var(--ui-chart-inset-top)]"
                   style={{
                     "--ui-level-meter-bar-inset-x": LEVEL_METER_BAR_INSET_X,
                   }}
@@ -988,14 +988,12 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
   const showMarker = Number.isFinite(markerValue);
   const peakYAxisWidthClass =
     axisMarker !== "off" ? LEVEL_METER_Y_AXIS_WITH_MARKER : showAxes ? W_PEAK_TICKS : "w-0";
-  const channelGap = verticalLayout.fit
-    ? `${verticalLayout.fit.gap}px`
-    : "var(--ui-chart-axis-gap)";
+  const channelGap = verticalLayout.fit ? `${verticalLayout.fit.gap}px` : "var(--ui-space-1)";
   const columns = `repeat(${channels.length}, minmax(0, 1fr))`;
   return (
     <div
       className={cn(
-        "@container relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]",
+        "@container relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden py-[var(--ui-space-1)] pl-[var(--ui-space-2)] pr-[var(--ui-space-2)]",
         className
       )}
     >
@@ -1156,7 +1154,7 @@ function HorizontalLevelMeter({
   const { barsRef, probesRef, fit: channelFit } = useLevelMeterChannelLayout(names, true);
   const labelVisibility = channelFit?.visible;
   const showChannelNames = showAxes && (!labelVisibility || labelVisibility.some(Boolean));
-  const channelGap = channelFit ? `${channelFit.gap}px` : "var(--ui-chart-axis-gap)";
+  const channelGap = channelFit ? `${channelFit.gap}px` : "var(--ui-space-1)";
   const placement = axisMarkerPlacement(value, range);
   const { probeRef, fit } = useLevelMarkerFit(HORIZONTAL_MARKER_EDGE_PX, true);
   const markerVisible = placement && fit?.size !== "hidden";
@@ -1186,7 +1184,7 @@ function HorizontalLevelMeter({
       }}
       data-level-meter-orientation={controls.levelMeterOrientation}
       className={cn(
-        "relative grid min-h-0 min-w-0 flex-1 grid-cols-[var(--level-label-rail)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-x-[var(--ui-chart-axis-gap)] overflow-hidden px-[var(--ui-panel-pad-x)] py-[var(--ui-panel-pad-y)] [container-type:size]",
+        "relative grid min-h-0 min-w-0 flex-1 grid-cols-[var(--level-label-rail)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-x-[var(--ui-space-1)] overflow-hidden px-[var(--ui-space-2)] py-[var(--ui-space-1)] [container-type:size]",
         className
       )}
     >
@@ -1199,7 +1197,7 @@ function HorizontalLevelMeter({
           rowGap: channelGap,
           gridTemplateRows: `repeat(${rows.length}, minmax(0, 1fr))`,
         }}
-        className="col-span-2 grid min-h-0 grid-cols-[var(--level-label-rail)_minmax(0,1fr)] gap-x-[var(--ui-chart-axis-gap)]"
+        className="col-span-2 grid min-h-0 grid-cols-[var(--level-label-rail)_minmax(0,1fr)] gap-x-[var(--ui-space-1)]"
       >
         {rows.map((row, i) => (
           <Fragment key={i}>

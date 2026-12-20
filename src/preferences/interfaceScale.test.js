@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import {
   applyLayoutToDocument,
   interfaceScale,
-  resolveInterfacePreferencesForSurface,
+  resolveInterfacePreferences,
   UI_PREFERENCES,
 } from "../uiPreferences.js";
 
@@ -18,16 +18,13 @@ const expected = {
   "extra-large": [15, 18, 24, 32, 18, 36, 40, 432, 576, 720, 22, 40, 18, 11, 720],
 };
 
-it.each(["main", "dock-settings", "dock-authoring", "dock-menu", "tray"])(
-  "publishes the full profile before and after resizing %s",
-  (surface) => {
-    for (const size of [...Object.keys(expected), "small", undefined]) {
-      const prefs = resolveInterfacePreferencesForSurface(UI_PREFERENCES, size, surface);
-      expect(prefs.scale).toBe(interfaceScale(size));
-      applyLayoutToDocument(prefs);
-      expect(
-        keys.map((key) => document.documentElement.style.getPropertyValue("--ui-" + key))
-      ).toEqual(expected[size ?? "default"].map((n) => n + "px"));
-    }
+it("republishes the complete scale across size changes and fallback", () => {
+  for (const size of [...Object.keys(expected), "small", undefined]) {
+    const prefs = resolveInterfacePreferences(UI_PREFERENCES, size);
+    expect(prefs.scale).toBe(interfaceScale(size));
+    applyLayoutToDocument(prefs);
+    expect(
+      keys.map((key) => document.documentElement.style.getPropertyValue("--ui-" + key))
+    ).toEqual(expected[size ?? "default"].map((n) => n + "px"));
   }
-);
+});

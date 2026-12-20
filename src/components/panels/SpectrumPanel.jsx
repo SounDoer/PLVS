@@ -892,7 +892,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
         }}
         className={cn(
           !fitContainer && PANEL_MIN_SPECTRUM,
-          "flex min-h-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]"
+          "flex min-h-0 flex-1 flex-col overflow-hidden py-[var(--ui-space-1)] pl-[var(--ui-space-2)] pr-[var(--ui-space-2)]"
         )}
       >
         <SnapshotReadState state={snapResolved?.readState} />
@@ -906,7 +906,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
       aria-busy={holding || undefined}
       className={cn(
         !fitContainer && PANEL_MIN_SPECTRUM,
-        "relative flex min-h-0 flex-1 flex-col overflow-hidden py-[var(--ui-panel-pad-y)] pl-[var(--ui-panel-pad-x)] pr-[var(--ui-panel-pad-x)]",
+        "relative flex min-h-0 flex-1 flex-col overflow-hidden py-[var(--ui-space-1)] pl-[var(--ui-space-2)] pr-[var(--ui-space-2)]",
         className
       )}
     >
@@ -917,7 +917,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
           className={cn(
             "grid min-h-0 flex-1 items-stretch",
             showAxes
-              ? "grid-cols-[var(--ui-chart-y-axis-rail-w)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_var(--ui-chart-x-axis-row-h)] gap-x-[var(--ui-chart-axis-gap)] gap-y-[var(--ui-chart-axis-gap)]"
+              ? "grid-cols-[var(--ui-chart-y-axis-rail-w)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_var(--ui-chart-x-axis-row-h)] gap-x-[var(--ui-space-1)] gap-y-[var(--ui-space-1)]"
               : "grid-cols-1 grid-rows-[minmax(0,1fr)]"
           )}
         >
@@ -967,7 +967,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
               onPointerUp={onSpectrumChartPointerUp}
               onPointerCancel={onSpectrumChartPointerUp}
             >
-              <div className="absolute inset-0 min-h-0 min-w-0 pt-[var(--ui-chart-inset-top)] pb-[var(--ui-chart-inset-bottom)]">
+              <div className="absolute inset-0 min-h-0 min-w-0 pt-[var(--ui-chart-inset-top)] pb-[var(--ui-space-0)]">
                 {/* Allow the centered trace strokes at the top and bottom edges. */}
                 <svg
                   ref={spectrumSvgRef}
@@ -1060,7 +1060,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
                 </svg>
               </div>
               {spectrumPeakLabelList.length ? (
-                <div className="pointer-events-none absolute inset-x-0 top-[var(--ui-chart-inset-top)] bottom-[var(--ui-chart-inset-bottom)] z-[9]">
+                <div className="pointer-events-none absolute inset-x-0 top-[var(--ui-chart-inset-top)] bottom-[var(--ui-space-0)] z-[9]">
                   {visiblePeakMarkers.map((peak) => (
                     <Fragment key={peak.key}>
                       <div
@@ -1089,7 +1089,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
                 </div>
               ) : null}
               {!holding && spectrumHover && !chartDragging ? (
-                <div className="pointer-events-none absolute inset-x-0 top-[var(--ui-chart-inset-top)] bottom-[var(--ui-chart-inset-bottom)] z-10">
+                <div className="pointer-events-none absolute inset-x-0 top-[var(--ui-chart-inset-top)] bottom-[var(--ui-space-0)] z-10">
                   <ChartCrosshair leftPct={spectrumHover.leftPct} topPct={spectrumHover.topPct} />
                   <ChartHoverHud>
                     <div className="font-[family-name:var(--ui-font-mono)] tabular-nums">

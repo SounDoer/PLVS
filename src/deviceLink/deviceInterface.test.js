@@ -25,7 +25,7 @@ describe("display Interface Size", () => {
     ["default", [12, 12, 13, 14, 13, 18, 24]],
     ["large", [14, 14, 15, 16, 15, 21, 28]],
     ["extra-large", [16, 16, 17, 18, 17, 24, 32]],
-  ])("uses desktop text roles for %s", (size, expected) => {
+  ])("preserves the P4 Config tuple for %s", (size, expected) => {
     expect(deviceInterfaceSize(size)).toEqual(expected);
   });
 

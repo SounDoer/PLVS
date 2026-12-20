@@ -5,7 +5,7 @@ import { getFrontendRoot, initializeDocumentPresentation } from "../../lib/front
 import { DockHeaderApp } from "./DockHeaderApp.jsx";
 
 const root = getFrontendRoot();
-initializeDocumentPresentation("dock-header");
+initializeDocumentPresentation();
 createRoot(root).render(
   <StrictMode>
     <DockHeaderApp />

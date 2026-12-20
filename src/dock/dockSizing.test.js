@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { UI_PREFERENCES } from "../preferences/data.js";
-import { resolveInterfacePreferencesForSurface } from "../preferences/interfaceSize.js";
+import { resolveInterfacePreferences } from "../preferences/interfaceSize.js";
 import {
   DOCK_DEFAULT_HEIGHT,
   clampDockHeight,
@@ -70,8 +70,7 @@ describe("dock sizing", () => {
 describe("Dock header height", () => {
   it("shares the active scale and native maximum", () => {
     const heights = ["small", "default", "large", "extra-large"].map(
-      (size) =>
-        resolveInterfacePreferencesForSurface(UI_PREFERENCES, size, "dock-header").scale.heightL
+      (size) => resolveInterfacePreferences(UI_PREFERENCES, size).scale.heightL
     );
     expect(heights).toEqual([32, 34, 36, 40]);
     const here = dirname(fileURLToPath(import.meta.url));

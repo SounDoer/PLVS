@@ -440,7 +440,7 @@ export function DeviceLinkBridge() {
       state: now.workspace,
       width: window.innerWidth,
       height: window.innerHeight,
-      dividerPx: UI_PREFERENCES.layout.shell.gapRem.base * remPx,
+      dividerPx: UI_PREFERENCES.spaceRem[1] * remPx,
       limits: displayRef.current.limits,
       modulePanels: displayRef.current.modulePanels,
       moduleTitle,
