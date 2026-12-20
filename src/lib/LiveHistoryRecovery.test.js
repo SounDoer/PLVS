@@ -111,6 +111,18 @@ it("flushes the real frames when the requested archive has retired", async () =>
   expect(history.timestampAt(1)).toBe(1120);
 });
 
+it("keeps the in-flight Stop read through a positive retention change", async () => {
+  const { intake, push, complete } = fixture();
+  push(1);
+  const stopped = intake.finishHistory();
+  await Promise.resolve();
+  intake.resizeLiveHistory(1200, 3000);
+  await complete();
+  await stopped;
+  expect(intake.getLoudnessHistory().length).toBe(2);
+  expect(intake.livePeakFrames.length).toBe(1);
+});
+
 it("recovers the stopped tail without a later Live frame or a Live peak", async () => {
   const { intake, push, complete, readGap } = fixture();
   push(1);

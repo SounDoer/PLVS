@@ -109,6 +109,8 @@ the maxima and the dialogue readouts keep accumulating, so a break, or a visit t
 not cost the time already measured. Momentary and Short-term readings begin again from the new
 audio rather than spanning the pause. Start begins a fresh measurement instead when the Source or
 its format changed while stopped, or when the previous capture ended with an error.
+These rules also apply if the desktop view reloads while PLVS stays open. A running
+measurement keeps its Source and elapsed time across the reload.
 
 During a Live measurement, **Clear** waits for the audio engine to reset the measurement before
 clearing the displayed history. After stopping, **Clear** removes the retained history, and the

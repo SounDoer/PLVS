@@ -1,6 +1,5 @@
 import { useCallback, useRef, useState, useEffect, useEffectEvent } from "react";
-import { liveAttachment } from "../ipc/commands.js";
-import { isTauri } from "../ipc/env.js";
+import { takeLiveReload } from "../ipc/liveReload.js";
 
 /**
  * @param {string} lifecycle
@@ -68,6 +67,12 @@ export function useCaptureTransport({ display, getLiveIntake }) {
 
   const rejoinRef = useRef(null);
   const resumeReload = useEffectEvent((attachment) => {
+    if (attachment?.error) {
+      display.raiseNotice("error", "Live Session Unavailable", attachment.error, {
+        requiresAttention: true,
+      });
+      return;
+    }
     if (!attachment?.boundary || lifecycleRef.current !== "stopped" || deviceTransitionRef.current)
       return;
     const { boundary, continuable } = attachment;
@@ -80,18 +85,11 @@ export function useCaptureTransport({ display, getLiveIntake }) {
       });
   });
   useEffect(() => {
-    // Only a reloaded document may reclaim the already-open stream. Cold
-    // launches and ordinary React remounts never open an audio source here.
-    const navigation = /** @type {PerformanceNavigationTiming} */ (
-      performance.getEntriesByType?.("navigation")[0]
-    );
-    if (!isTauri() || navigation?.type !== "reload") return;
+    // Consume after Strict Mode has discarded its probe mount.
     let active = true;
-    void liveAttachment()
-      .then((boundary) => {
-        if (active) resumeReload(boundary);
-      })
-      .catch(() => {});
+    queueMicrotask(() => {
+      if (active) resumeReload(takeLiveReload());
+    });
     return () => {
       active = false;
     };

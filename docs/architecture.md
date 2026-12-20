@@ -524,7 +524,11 @@ resolves against the edge of the accepted native cut. Rebuilt labels use matchin
 local timestamps or the archived meter pair and roles. Each history follower has
 one outstanding wakeup, rearmed by its next acknowledged range read.
 
-A reloaded view adopts the native channel selection before its first topology frame.
+The main document retries inspection while a source transition holds the guard.
+A reloaded view adopts the running device before preference hydration and checks the
+format before replacing the channel. It restores the clock from the first native
+frame and adopts the native channel selection before its first topology frame.
+A failed Stop path discards the retired worker’s carry under the transition guard.
 Stopped continuation requires the original device and format. Loss notifications coalesce
 when their credit is exhausted. Each measurement boundary carries the cumulative dropped
 chunk count, including the final Stop reply, so a stalled or reloaded reader can recover

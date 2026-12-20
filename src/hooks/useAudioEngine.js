@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import {
   listAudioDevices,
   previewAudioDevice,
@@ -170,6 +170,11 @@ export function useAudioEngine({
     setShowClock?.(true);
   };
 
+  const lifecycleRef = useRef(lifecycle);
+  useLayoutEffect(() => {
+    lifecycleRef.current = lifecycle;
+  }, [lifecycle]);
+
   // Only capture, source, format, and recovery changes should restart the native stream.
   // History capacities and capture settings are read from refs without restarting this effect.
   // `defaultSampleRateRef` may be a ref lifted from the parent (shared with the file-analysis
@@ -194,7 +199,7 @@ export function useAudioEngine({
               continuable,
             };
           }
-          if (lifecycle !== "error") markStopped?.();
+          if (lifecycle !== "error" && lifecycle !== "stopped") markStopped?.();
         })
         .catch((error) => {
           if (mounted) markStopFailed?.(error);
@@ -202,6 +207,37 @@ export function useAudioEngine({
       return () => {
         mounted = false;
       };
+    }
+    const attachment = transport.rejoinRef?.current;
+    const rejoinId = attachment?.boundary?.streamId;
+    const [previousDeviceId, previousFormat] = attachment?.continuationKey ?? [];
+    if (
+      rejoinId != null &&
+      (previousDeviceId !== captureDeviceId ||
+        previousFormat !== captureFormatSignature ||
+        captureDeviceUnavailable ||
+        captureApplicationUnavailable)
+    ) {
+      // A reloaded document may still be enumerating devices. Never publish
+      // the active native stream under a different device or format.
+      const rejectRejoin = () => {
+        transport.rejoinRef.current = null;
+        const stopping = stopAudioCapture(rejoinId, false);
+        stopInFlightRef.current = stopping;
+        const release = () => {
+          if (stopInFlightRef.current === stopping) stopInFlightRef.current = Promise.resolve();
+        };
+        void stopping.then(release, release);
+        const message = "The active audio source changed during reload. Select Start to retry.";
+        halt(new Error(message));
+        stopTimer?.();
+        raiseNotice("error", "Live Session Unavailable", message, { requiresAttention: true });
+      };
+      const timer = window.setTimeout(
+        rejectRejoin,
+        previousDeviceId === captureDeviceId ? 2500 : 0
+      );
+      return () => window.clearTimeout(timer);
     }
     const waitForApplication = () => {
       if (continuationRef) continuationRef.current = null;
@@ -224,10 +260,6 @@ export function useAudioEngine({
     }
     const rebindingApplication = application?.waiting === true;
     if (rebindingApplication) recoveryPendingRef.current = true;
-    const attachment = transport.rejoinRef?.current;
-    const rejoinId = attachment?.boundary?.streamId;
-    const [previousDeviceId, previousFormat] = attachment?.continuationKey ?? [];
-    let restoreClock = rejoinId != null;
     const continuation =
       continuationRef?.current ??
       (attachment?.continuable
@@ -244,6 +276,7 @@ export function useAudioEngine({
       continuation?.continuable === true &&
       continuation.deviceId === captureDeviceId &&
       continuation.format === captureFormatSignature;
+    let restoreClock = rejoinId != null || (attachment?.continuable && continueSession);
     const clearAfterSourceCheck =
       !retrying &&
       !captureDeviceUnavailable &&
@@ -646,7 +679,10 @@ export function useAudioEngine({
               ...(mixRouting ? { mixRouting } : {}),
               continueSession,
               onDroppedChunks: reportDrop,
-              onSessionRestarted: reportDrop?.restart,
+              onSessionRestarted: () => {
+                restoreClock = false;
+                reportDrop?.restart?.();
+              },
               onFrame: applyFrame,
             });
             meter = await nativeStart;
@@ -743,7 +779,14 @@ export function useAudioEngine({
         // A stop or replacement must wait for this exact native start, even before it is visible.
         const stopped = nativeStart.then(
           async () => {
-            const stoppedAt = await stopAudioCapture(streamId);
+            const failed =
+              disconnected ||
+              recoveryScheduled ||
+              !liveAudio.continuable ||
+              lifecycleRef.current === "error";
+            const stoppedAt = failed
+              ? await stopAudioCapture(streamId, false)
+              : await stopAudioCapture(streamId);
             meter?.reconcileLoss?.(stoppedAt);
             await intake.finishHistory?.();
           },

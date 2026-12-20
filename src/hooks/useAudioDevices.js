@@ -12,6 +12,7 @@ import {
   saveCaptureDeviceId,
 } from "../ipc/capturePrefs.js";
 import { onDeviceListChanged } from "../ipc/events.js";
+import { reloadDevice } from "../ipc/liveReload.js";
 import { isTauri } from "../ipc/env.js";
 import { isSourceMixId, readSourceMixes } from "../lib/sourceMixes.js";
 import { sourceMixesStore } from "../persistence/index.js";
@@ -42,6 +43,8 @@ function normalizeCaptureApplications(applications) {
 }
 
 function initialRequestedId() {
+  const reloadedDevice = reloadDevice();
+  if (reloadedDevice) return reloadedDevice;
   const boot = typeof window !== "undefined" ? window.__PLVS_INITIAL_STATE__ : undefined;
   if (boot?.multiInstancePersistence) {
     if (typeof boot.captureDeviceId === "string") return boot.captureDeviceId;
@@ -84,6 +87,7 @@ export function useAudioDevices({
   beginDeviceRestartForControl = null,
 } = {}) {
   const [snapshot, setSnapshot] = useState(emptyInventory);
+  const [restoringDevice] = useState(reloadDevice);
   const snapshotRef = useRef(snapshot);
   const refreshSequenceRef = useRef(0);
   const applicationRefreshSequenceRef = useRef(0);
@@ -418,7 +422,7 @@ export function useAudioDevices({
   }, [refreshInventory]);
 
   useEffect(() => {
-    if (!isTauri()) return;
+    if (!isTauri() || restoringDevice) return;
     let cancelled = false;
     const sequence = selectionSequenceRef.current;
     void loadCaptureDeviceId().then((requestedId) => {
@@ -435,7 +439,7 @@ export function useAudioDevices({
     return () => {
       cancelled = true;
     };
-  }, [updateSnapshot]);
+  }, [updateSnapshot, restoringDevice]);
 
   useEffect(() => {
     if (

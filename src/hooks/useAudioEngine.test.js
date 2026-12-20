@@ -141,6 +141,7 @@ describe("useAudioEngine", () => {
   });
 
   it.each([42, null])("reclaims native roles across reload with stream %s", async (streamId) => {
+    const resetTimer = vi.fn();
     const roles = ["R", "L"];
     const channelRolesRef = { current: null };
     const rejoinRef = {
@@ -162,7 +163,7 @@ describe("useAudioEngine", () => {
         setAudio: vi.fn(),
         raiseNotice: vi.fn(),
         setSelectedOffset: vi.fn(),
-        resetTimer: vi.fn(),
+        resetTimer,
         setShowClock: vi.fn(),
       })
     );
@@ -172,6 +173,33 @@ describe("useAudioEngine", () => {
     );
     expect(setChannelRoles).not.toHaveBeenCalled();
     expect(channelRolesRef.current).toEqual(roles);
+    const { onFrame } = vi.mocked(startAudioCapture).mock.lastCall[0];
+    act(() => onFrame({ seq: 1, timestampMs: 40, historyOffsetMs: 5000, peakDb: [-2] }));
+    expect(resetTimer).toHaveBeenCalledWith({ restart: true, elapsedMs: 5040 });
+  });
+
+  it("never publishes a rejoin under a different Source", async () => {
+    const rejoinRef = {
+      current: { boundary: { streamId: 45 }, continuationKey: ["lb-main", "2:48000"] },
+    };
+    const halt = vi.fn();
+    renderHook(() =>
+      useHarness({
+        captureDeviceId: "default",
+        captureFormatSignature: "2:48000",
+        transport: { running: true, lifecycle: "starting", rejoinRef, halt },
+        halt,
+        intake: new FrameIntake({ live: true }),
+        setAudio: vi.fn(),
+        raiseNotice: vi.fn(),
+        setSelectedOffset: vi.fn(),
+        resetTimer: vi.fn(),
+        setShowClock: vi.fn(),
+      })
+    );
+    await waitFor(() => expect(halt).toHaveBeenCalledOnce());
+    expect(stopAudioCapture).toHaveBeenCalledWith(45, false);
+    expect(startAudioCapture).not.toHaveBeenCalled();
   });
 
   it("retains transients across batched frames and Snapshot without publishing frozen audio", async () => {
@@ -1211,7 +1239,7 @@ describe("useAudioEngine", () => {
     act(() => engineEvents.state({ state: "error", reason: "deviceInvalidated", streamId: 71 }));
     await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2));
 
-    expect(stopAudioCapture).toHaveBeenCalledWith(71);
+    expect(stopAudioCapture).toHaveBeenCalledWith(71, false);
     act(() => engineEvents.state({ state: "error", error: "Old stream failed", streamId: 71 }));
     expect(props.halt).not.toHaveBeenCalled();
     act(() => engineEvents.state({ state: "error", error: "Replacement failed", streamId: 72 }));
@@ -1645,7 +1673,12 @@ describe("useAudioEngine", () => {
 
     it("starts fresh after a failure ends the session", async () => {
       const props = baseProps({ current: null });
+      vi.mocked(startAudioCapture).mockImplementationOnce(async ({ onStreamId }) => {
+        onStreamId(73);
+        return undefined;
+      });
       const { rerender } = await runThenStop(props, "error");
+      expect(stopAudioCapture).toHaveBeenLastCalledWith(73, false);
       expect(props.continuationRef.current?.continuable).toBe(false);
 
       rerender({ ...props, transport: transportFor(true) });

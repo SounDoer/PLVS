@@ -874,10 +874,11 @@ pub fn get_ui_frame_diagnostics(state: State<'_, AppState>) -> Result<UiFrameDia
 #[tauri::command]
 pub fn audio_stop(
   app: AppHandle,
+  continuable: Option<bool>,
   stream_id: u32,
   state: State<'_, AppState>,
 ) -> Result<Option<crate::engine::live_session::Boundary>, String> {
-  let Some(final_boundary) = state.stop_live(stream_id)? else {
+  let Some(final_boundary) = state.stop_live(stream_id, continuable.unwrap_or(true))? else {
     return Ok(None);
   };
   let _ = app.emit(
@@ -968,7 +969,10 @@ pub struct LiveMeterRules {
 }
 
 #[tauri::command]
-pub fn live_attachment(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+pub fn live_attachment(
+  state: State<'_, AppState>,
+  runtime: State<'_, crate::persistence::commands::PersistenceRuntime>,
+) -> Result<serde_json::Value, String> {
   let _transition = state.begin_transition()?;
   let boundary = state
     .live
@@ -993,15 +997,27 @@ pub fn live_attachment(state: State<'_, AppState>) -> Result<serde_json::Value, 
     EngineSource::Stopped
   );
   let continuable = stopped
+    && key.is_some()
     && state
       .live
       .carry
       .lock()
       .map_err(|_| "Live carry unavailable")?
       .is_some();
-  Ok(
-    serde_json::json!({"boundary":boundary,"channelRoles":roles,"continuationKey":key,"continuable":continuable}),
-  )
+  // The startup script still contains the launch-time preferences. A stopped
+  // Workbench may have selected a different source since the previous Start.
+  let selected = if boundary.stream_id.is_none() && runtime.is_installed() {
+    runtime.workspace_value(crate::persistence::WorkspaceValue::CaptureDeviceId)?
+  } else {
+    None
+  };
+  Ok(serde_json::json!({
+    "boundary": boundary,
+    "channelRoles": roles,
+    "continuationKey": key,
+    "selectedDeviceId": selected,
+    "continuable": continuable
+  }))
 }
 
 #[tauri::command]

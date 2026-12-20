@@ -262,7 +262,8 @@ export class FrameIntake {
     if (histMaxSamples < 0 || visualMaxSamples <= 0) return;
     this._recovery?.flush();
     if (this._recovery?.context) {
-      this._recovery.context = { ...this._recovery.context, histMaxSamples, visualMaxSamples };
+      // A pending Stop read owns this context until the final tail arrives.
+      Object.assign(this._recovery.context, { histMaxSamples, visualMaxSamples });
     }
     // A timed resize must preserve the rolling view during a storage interruption.
     if (this._historyOff) this._displayOnly = null;

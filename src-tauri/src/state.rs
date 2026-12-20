@@ -152,12 +152,29 @@ impl AppState {
   pub(crate) fn stop_live(
     &self,
     stream_id: u32,
+    continuable: bool,
   ) -> Result<Option<crate::engine::live_session::Boundary>, String> {
     let _transition = self.begin_transition()?;
     if !self
       .retire_source(|source| matches!(source, EngineSource::Live { id, .. } if stream_id == *id))?
     {
       return Ok(None);
+    }
+    // Joining the worker can publish carry even on failure. Invalidate it
+    // under the same guard, and only for the stream we actually retired.
+    if !continuable {
+      self
+        .live
+        .carry
+        .lock()
+        .map_err(|_| "Live carry unavailable")?
+        .take();
+      self
+        .live
+        .identity
+        .lock()
+        .map_err(|_| "source identity unavailable")?
+        .take();
     }
     Ok(Some(
       self
@@ -293,13 +310,16 @@ mod source_tests {
       session: Box::new(TestStream(tx)),
     };
     let opening = state.begin_transition().unwrap();
-    assert!(state.stop_live(2).is_err());
+    assert!(state.stop_live(2, false).is_err());
     assert!(state.begin_transition().is_err());
     drop(opening);
-    assert!(state.stop_live(1).unwrap().is_none());
+    *state.live.identity.lock().unwrap() = Some(("default".into(), "stereo".into()));
+    assert!(state.stop_live(1, false).unwrap().is_none());
+    assert!(state.live.identity.lock().unwrap().is_some());
     assert!(!rx.is_closed());
-    assert!(state.stop_live(2).unwrap().is_some());
+    assert!(state.stop_live(2, false).unwrap().is_some());
+    assert!(state.live.identity.lock().unwrap().is_none());
     assert!(rx.is_closed());
-    assert!(state.stop_live(2).unwrap().is_none());
+    assert!(state.stop_live(2, true).unwrap().is_none());
   }
 }

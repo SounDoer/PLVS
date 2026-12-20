@@ -263,6 +263,7 @@ export function MeterRuntimeProvider({ children }) {
   const clearLiveDisplay = (preserveChannelTopology = false) => {
     liveClearPendingRef.current = false;
     liveContinuationRef.current = null;
+    transport.rejoinRef.current = null;
     liveIntakeRef.current.reset();
     liveMeasurementOwnerRef.current.clear();
     display.clearMixMeasurement();

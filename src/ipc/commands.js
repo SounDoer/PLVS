@@ -212,8 +212,8 @@ export function inspectLiveBoundary() {
 }
 
 /** @param {number} streamId */
-export function stopAudioCapture(streamId) {
-  return invoke("audio_stop", { streamId });
+export function stopAudioCapture(streamId, continuable = true) {
+  return invoke("audio_stop", { streamId, ...(!continuable && { continuable }) });
 }
 
 /**

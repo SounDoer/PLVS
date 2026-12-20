@@ -1,5 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
+import { isTauri } from "./ipc/env.js";
+import { prepareLiveReload } from "./ipc/liveReload.js";
 import App from "./App";
 import "./index.css";
 import { DockEditorApp } from "./dock/accessories/DockEditorApp.jsx";
@@ -32,4 +34,13 @@ const root =
     </AppCrashBoundary>
   );
 
-createRoot(container).render(<React.StrictMode>{root}</React.StrictMode>);
+function mount() {
+  createRoot(container).render(<React.StrictMode>{root}</React.StrictMode>);
+}
+
+const navigation = /** @type {PerformanceNavigationTiming} */ (
+  performance.getEntriesByType?.("navigation")[0]
+);
+if (!DOCK_ACCESSORY_SURFACES.includes(surface) && isTauri() && navigation?.type === "reload")
+  void prepareLiveReload().then(mount);
+else mount();
