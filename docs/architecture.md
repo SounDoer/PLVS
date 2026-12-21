@@ -647,6 +647,39 @@ hardware bridge still consumes Desktop state until its own adapter migrates.
   Attachment confers no transport control. Guarded actions still use the Workbench
   frontend. Independent queues do not isolate JavaScript work in a shared WebView.
 
+#### Frontend reader contract
+
+`openLiveReader` in `src/runtime/liveReader.js` accepts an attachment function,
+resolved Workbench settings, a publication callback and optional scheduling,
+clock and cancellation adapters. `attachLiveReader` in `src/ipc/liveReader.js`
+binds one native channel and scopes all reads and acknowledgements to its registration.
+The reader has no React, USB or network lifecycle. Desktop uses the shared analysis
+and Snapshot helpers while its capture hook still owns the original channel.
+
+- Supply the workspace, history retention in seconds, optional Dock panels and state,
+  channel overrides and resolved Profile document (null for Off). A Follow Desktop
+  reader receives the current desktop settings and passes null demand. Other readers
+  submit canonical requests resolved against the input format. Only a demand change
+  requires a native configuration revision. Await `configure` before the next edit.
+- Each attachment owns a `FrameIntake`, panel trackers, band grid and Snapshot caches.
+  The scheduler coalesces paints. The measurement time comes from the frame and
+  session offset. Peak-only resets carry separate last-reset versions so a coalesced
+  wakeup can clear either or both maxima even in silence. A measurement reset retires
+  pending pages and the old cursor before the writer finishes clearing its archive.
+- `read()` exposes the current view. During Snapshot loading the selected position
+  stays visible and display audio is unavailable. Live continues ingesting behind it.
+  `src/lib/snapshotReader.js` restores the pinned prefix in pages and reuses it on
+  seek. `src/lib/snapshotView.js` supplies the same meter, Playback Max and keyed
+  visual lookups as the desktop hook. Missing observations stay missing.
+- Call `detach()` or abort the supplied signal to release the registration. Local
+  Hold clearing affects only that reader. Measurement controls, File jobs and
+  Preset reconciliation remain with their existing owners.
+
+Run `node scripts/live-session-replay.mjs` to check the native observer wire and
+archive against the frontend intake without starting the app. The in-memory
+tests in `src/runtime/liveReader.test.js` exercise independent schedules and
+concurrent reader settings. Neither test establishes hidden-window performance.
+
 ### Orchestration layer (`src-tauri/src/engine/meter_pipeline.rs`)
 
 PCM frames → parallel DSP → pack `MeteringFrame` → Channel (~60 Hz) to the frontend; slow loudness / state → Event (~2 Hz) broadcast.

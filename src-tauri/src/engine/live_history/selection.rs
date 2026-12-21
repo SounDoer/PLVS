@@ -175,6 +175,30 @@ mod tests {
   }
 
   #[test]
+  fn reader_attaching_between_clear_and_publication_cannot_restore_the_old_cut() {
+    let session = Session::new(std::env::temp_dir());
+    let archive = session.views.lock().unwrap().clone();
+    archive.lock().unwrap().live = Some(publication());
+    let stamp = session.reader_position().unwrap().snapshot.stamp;
+    session
+      .update_snapshot(Some(stamp), Some(80.), None)
+      .unwrap();
+    let views = archive.lock().unwrap();
+    views
+      .availability
+      .requested_generation
+      .store(7, Ordering::Release);
+    drop(views);
+    let position = session.reader_position().unwrap();
+    assert_eq!(position.snapshot.stamp.generation, 7);
+    assert!(position.snapshot.position.is_none());
+    assert_eq!(
+      serde_json::to_value(position).unwrap()["processedSequence"],
+      0
+    );
+  }
+
+  #[test]
   fn relative_selection_uses_the_frozen_edge_instead_of_the_local_clock() {
     let session = Session::new(std::env::temp_dir());
     let archive = session.views.lock().unwrap().clone();

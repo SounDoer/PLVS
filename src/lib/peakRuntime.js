@@ -2,7 +2,7 @@ import { createPeakEnvelope, registerPeakEnvelope } from "./levelMeterPeak.js";
 
 // A Workbench can have two mounted views of one panel while fullscreen is open.
 // A Workbench subscription survives both views. Standalone previews release on detach.
-export function createPeakRuntime() {
+export function createPeakRuntime(clock = () => performance.now()) {
   const panels = new Map();
 
   function resetPanel(panel) {
@@ -23,7 +23,7 @@ export function createPeakRuntime() {
         panels.set(panelId, panel);
       }
       panel.retained = true;
-      configure(panel, epoch, release, hold, performance.now());
+      configure(panel, epoch, release, hold, clock());
     }
     for (const [key, panel] of panels) {
       if (!panel.retained || retained.has(key)) continue;
@@ -92,7 +92,7 @@ export function createPeakRuntime() {
   // returning from Snapshot so only undelivered measurements are replayed.
   function ingest(values, samplePeaks, history) {
     if (!panels.size || !Array.isArray(values) || !values.length) return;
-    const now = performance.now();
+    const now = clock();
     for (const panel of panels.values()) {
       if (panel.retained || !panel.frozen) accept(panel, values, values, samplePeaks, history, now);
     }
@@ -133,5 +133,22 @@ export function createPeakRuntime() {
     accept(panel, measurement, values, samplePeaks, history, now);
   }
 
-  return { attach, ingest, sync, reconcile, reset: () => panels.forEach(resetPanel) };
+  return {
+    attach,
+    ingest,
+    sync,
+    reconcile,
+    checkpoint: (id, decayAgeMs = undefined) =>
+      panels.get(id)?.envelope.checkpoint(clock(), decayAgeMs),
+    resetSamplePeakMax() {
+      for (const panel of panels.values()) {
+        if (panel.hold === "hold") {
+          panel.samplePeaks = [];
+          panel.envelope.resetHold();
+        }
+      }
+    },
+    clearHold: (id) => panels.get(id)?.envelope.resetHold(),
+    reset: () => panels.forEach(resetPanel),
+  };
 }

@@ -1,3 +1,11 @@
+export function newerSnapshot(a, b) {
+  if (!a) return false;
+  if (!b) return true;
+  return a.stamp.generation !== b.stamp.generation
+    ? a.stamp.generation > b.stamp.generation
+    : a.stamp.revision > b.stamp.revision;
+}
+
 // Serialize one origin's gestures. A return to Live is an ordering boundary:
 // a new click after it must get a new cut even if a seek is still in flight.
 export function createSnapshotController({ request, publish, failed }) {
@@ -18,18 +26,10 @@ export function createSnapshotController({ request, publish, failed }) {
     );
   }
 
-  function newer(a, b) {
-    if (!a) return false;
-    if (!b) return true;
-    return a.stamp.generation !== b.stamp.generation
-      ? a.stamp.generation > b.stamp.generation
-      : a.stamp.revision > b.stamp.revision;
-  }
-
   function observe(update) {
-    if (disposed || !newer(update, state)) return;
+    if (disposed || !newerSnapshot(update, state)) return;
     if (active) {
-      if (newer(update, event)) event = update;
+      if (newerSnapshot(update, event)) event = update;
       return;
     }
     state = update;
@@ -102,7 +102,7 @@ export function createSnapshotController({ request, publish, failed }) {
         if (!disposed && (!state || (intent && !state.position))) failed(error);
       }
       if (disposed) return;
-      if (newer(event, state)) {
+      if (newerSnapshot(event, state)) {
         state = event;
         latest = null;
         release = false;

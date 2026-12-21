@@ -7,7 +7,9 @@ const MAX_PENDING = 12;
 const PUBLICATION_DELAYS_MS = [8, 16, 32, 64, 128];
 
 export class LiveHistoryRecovery {
-  constructor(read, append) {
+  constructor(read, append, onRecovered = null) {
+    this.onRecovered = onRecovered;
+    this.joining = false;
     this.read = read;
     this.append = append;
     this.reading = null;
@@ -18,12 +20,24 @@ export class LiveHistoryRecovery {
   }
 
   reset() {
+    this.joining = false;
     this.pending = null;
     this.reading = null;
     this.repairing = null;
     this.last = 0;
     this.context = null;
     this.generation = null;
+  }
+
+  // Attach can land in a quiet interval. Read the published prefix once,
+  // merging any overlapping channel deliveries by observation sequence.
+  prime(generation, through, context) {
+    if (this.generation != null || !through) return;
+    this.generation = generation;
+    this.context = context;
+    this.joining = true;
+    this.pending = [];
+    this.repairing = this.repair(this.pending, through);
   }
 
   // A reloaded stopped reader has no incoming frame to reveal its gap.
@@ -98,10 +112,12 @@ export class LiveHistoryRecovery {
     const pending = this.pending;
     if (!pending) return;
     this.pending = null;
+    this.joining = false;
     for (const item of pending) this.commit(item);
   }
 
   commit(item) {
+    if (item.frame.historySequence <= this.last) return;
     this.last = item.frame.historySequence;
     if (!item.frame.historySkipped) this.append(item);
   }
@@ -114,7 +130,12 @@ export class LiveHistoryRecovery {
     }
     const { histMaxSamples, visualMaxSamples, defaultSampleRate, metadata } = item;
     this.context = { histMaxSamples, visualMaxSamples, defaultSampleRate, metadata };
-    if (this.pending?.length >= MAX_PENDING) this.flush();
+    if (this.pending?.length >= MAX_PENDING) {
+      // A joining reader may have hours of prefix to load. Keep only the
+      // newest provisional rows and page through the rest from the archive.
+      if (this.joining) this.pending.shift();
+      else this.flush();
+    }
     if (this.pending) {
       this.pending.push(item);
     } else if (sequence <= this.last) {
@@ -127,12 +148,13 @@ export class LiveHistoryRecovery {
     }
   }
 
-  async repair(pending) {
+  async repair(pending, prefix = 0) {
     let waits = 0;
     try {
-      while (this.pending === pending && pending.length) {
-        const next = pending[0];
-        const before = next.frame.historySequence;
+      while (this.pending === pending && (this.last < prefix || pending.length)) {
+        const joining = this.last < prefix;
+        const next = joining ? this.context : pending[0];
+        const before = joining ? prefix + 1 : next.frame.historySequence;
         if (this.last + 1 < before) {
           // Only an outstanding read owns the slot. A sleeping retry is
           // guarded by pending identity and must not block a later gap.
@@ -153,6 +175,7 @@ export class LiveHistoryRecovery {
           }
           for (const { frame } of rows) this.append({ ...next, frame, recovered: true });
           this.last = through;
+          this.onRecovered?.();
           continue;
         }
         this.commit(pending.shift());
@@ -161,7 +184,11 @@ export class LiveHistoryRecovery {
       // Clear, low disk or an unavailable archive leaves a real gap.
     } finally {
       if (this.reading === pending) this.reading = null;
-      if (this.pending === pending) this.flush();
+      if (this.pending === pending) {
+        this.joining = false;
+        this.flush();
+        this.onRecovered?.();
+      }
     }
   }
 }

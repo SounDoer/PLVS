@@ -12,7 +12,7 @@ import { decodeFrameWire } from "./frameWire.js";
  * as an ArrayBuffer, so what reaches `onFrame` is the same frame shape as before, with those rows
  * as typed array views.
  */
-function frameFromChannelMessage(message) {
+export function frameFromChannelMessage(message) {
   const body =
     message && typeof message === "object" && "message" in message ? message.message : message;
   if (body instanceof ArrayBuffer) return decodeFrameWire(body);
@@ -626,16 +626,24 @@ export function setHistoryRetention(windowMs) {
 /** @returns {Promise<{pages:any[],bandCentersHz?:number[]}>} */
 export async function readSpectrumPage(
   token,
-  { time = null, viewport = null, firstByKey = null, keys = [] } = {}
+  { time = null, viewport = null, firstByKey = null, keys = [] } = {},
+  readerId = undefined
 ) {
-  const reply = await invoke("spectrum_page", { token, time, viewport, firstByKey, keys });
+  const reply = await invoke("spectrum_page", {
+    readerId,
+    token,
+    time,
+    viewport,
+    firstByKey,
+    keys,
+  });
   /** @type {{pages:any[],bandCentersHz?:number[]}} */
   const result = decodeFrameWire(reply);
   return result;
 }
 
-export async function readSpectrumColumns(token, key, times) {
-  const reply = await invoke("spectrum_columns", { token, key, times });
+export async function readSpectrumColumns(token, key, times, readerId = undefined) {
+  const reply = await invoke("spectrum_columns", { readerId, token, key, times });
   /** @type {{values:(Int16Array|null)[]}} */
   const result = decodeFrameWire(reply);
   return result.values;
@@ -643,12 +651,12 @@ export async function readSpectrumColumns(token, key, times) {
 
 // Pages belong to one frozen selection. A clock value can occur more than
 // once, so only the writer sequence can be used as a continuation.
-export async function* readLiveHistoryRange(token, start, end, signal) {
+export async function* readLiveHistoryRange(token, start, end, signal, readerId = undefined) {
   let after = 0;
   let previous = start;
   let cut;
   while (!signal.aborted) {
-    const raw = await invoke("live_history_range", { token, start, end, after });
+    const raw = await invoke("live_history_range", { readerId, token, start, end, after });
     if (signal.aborted) return;
     /** @type {{sequence:number,frames:{sequence:number,bytes:Uint8Array}[],more:boolean}} */
     const page = decodeFrameWire(raw);
@@ -696,7 +704,7 @@ export function decodeHistoryRows(frames, after, cut, previous, end) {
 
 // Each window owns its position. Subscribe before reading existing rows so
 // asynchronous page reads can never miss the transition to live capture.
-export async function followLiveHistory({ signal, onPage, start = 0 }) {
+export async function followLiveHistory({ signal, onPage, start = 0, readerId = undefined }) {
   if (signal.aborted) return;
   const updates = new Channel();
   let dirty = true;
@@ -716,7 +724,7 @@ export async function followLiveHistory({ signal, onPage, start = 0 }) {
   };
   signal.addEventListener("abort", notify);
   try {
-    await invoke("follow_history", { updates });
+    await invoke("follow_history", { updates, readerId });
     while (!signal.aborted) {
       if (!dirty)
         await new Promise((resolve) => {
@@ -729,6 +737,7 @@ export async function followLiveHistory({ signal, onPage, start = 0 }) {
       const wakeup = notified ? updates.id : null;
       notified = false;
       const raw = await invoke("live_history_range", {
+        readerId,
         wakeup,
         token: null,
         generation,
@@ -778,22 +787,29 @@ export async function followLiveHistory({ signal, onPage, start = 0 }) {
     }
   } finally {
     signal.removeEventListener("abort", notify);
-    await invoke("unfollow_history", { id: updates.id });
+    await invoke("unfollow_history", { id: updates.id, readerId });
   }
 }
 
-export async function readWaveformColumns(token, channels, times) {
-  const raw = await invoke("waveform_columns", { token, channels, times });
+export async function readWaveformColumns(token, channels, times, readerId = undefined) {
+  const raw = await invoke("waveform_columns", { readerId, token, channels, times });
   /** @type {{values:(Float32Array|null)[]}} */
   const result = decodeFrameWire(raw);
   return result.values;
 }
 
-export async function readMeterRange(token, start, end) {
+export async function readMeterRange(token, start, end, readerId = undefined) {
   const result = [];
   let after = 0;
   for (;;) {
-    const page = await invoke("live_history_range", { token, start, end, after, meters: true });
+    const page = await invoke("live_history_range", {
+      readerId,
+      token,
+      start,
+      end,
+      after,
+      meters: true,
+    });
     result.push(...page.frames);
     if (!page.more) return result;
     if (!(page.after > after)) throw new Error("Missing meter continuation");

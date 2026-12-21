@@ -33,6 +33,7 @@ struct Cut {
 
 #[derive(Default)]
 struct Views {
+  availability: Arc<Availability>,
   generation: u64,
   live: Option<Arc<Cut>>,
   revision: u64,
@@ -318,6 +319,8 @@ pub(crate) fn unfollow_history(
 // pressure eviction boundary on the existing frame channel.
 #[derive(Default)]
 struct Availability {
+  // The meter commits Clear before the history writer reaches its marker.
+  requested_generation: std::sync::atomic::AtomicU64,
   floor: std::sync::atomic::AtomicU64,
 }
 
@@ -443,7 +446,7 @@ impl Session {
       app: app.cloned(),
       status: Status::Ready,
     }));
-    let availability = Arc::new(Availability::default());
+    let availability = views.lock().ok()?.availability.clone();
     let writer = Writer {
       sample_rate,
       availability: availability.clone(),
@@ -530,6 +533,10 @@ impl Capture {
     self.generation = self
       .input
       .clear_to(NEXT_SESSION.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    self
+      .availability
+      .requested_generation
+      .store(self.generation, std::sync::atomic::Ordering::Release);
   }
 }
 
@@ -706,6 +713,7 @@ impl Sink<Observation> for Writer {
       .store(0, std::sync::atomic::Ordering::Relaxed);
     self.notify(Status::Ready);
     let initial = Views {
+      availability: self.availability.clone(),
       generation,
       ..Default::default()
     };

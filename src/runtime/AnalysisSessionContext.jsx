@@ -14,14 +14,8 @@ import { useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
 import { useSharedTimeViewport } from "../workspace/useSharedTimeViewport.js";
 import { useAppSettings } from "../settings/SettingsContext.jsx";
 import { useDock } from "../dock/DockContext.jsx";
-import { mergeDockRetainedKeys } from "../dock/dockAnalysisRequest.js";
-import {
-  spectrumHoldSubscriptions,
-  livePanelSubscriptions,
-  reconcileFilePanels,
-  deriveRetainedAnalysisKeys,
-  unionRetainedAnalysisKeys,
-} from "../analysis/analysisRequests.js";
+import { reconcileFilePanels } from "../analysis/analysisRequests.js";
+import { reconcileLivePanels, retainedDisplayKeys, liveChannelTopology } from "./displayConfig.js";
 import { buildVectorscopePairOptions } from "../math/vectorscopePairMath.js";
 import { CHANNEL_ROLE_VOCABULARY, seedTokensFromLabels } from "../math/channelRoles.js";
 import { layoutIdForRoles, rolesForLayout } from "../math/channelLayoutTable.js";
@@ -206,7 +200,6 @@ export function AnalysisSessionProvider({ children }) {
   );
   const {
     workspace: effectiveWorkspace,
-    dock: effectiveDockPanelInstances,
     derived: derivedAnalysisRequests,
     requests: analysisRequests,
   } = view;
@@ -222,15 +215,7 @@ export function AnalysisSessionProvider({ children }) {
       (sourceMode === "live" && selectedOffset < 0 && channelCount === input.channelCount)
     )
       return channelTopology;
-    const { peakLabelContext } = deriveChannelLabelRuntime({
-      ...input,
-      channelLabelOverrides: channelLayoutLocked ? {} : channelLabelOverrides,
-    });
-    return {
-      channelCount: input.channelCount,
-      peakLabelContext,
-      spectrumChannelOptions: deriveSpectrumChannelOptions(input.channelCount, peakLabelContext),
-    };
+    return liveChannelTopology(input, channelLayoutLocked ? {} : channelLabelOverrides);
   }, [
     input,
     sourceMode,
@@ -248,13 +233,7 @@ export function AnalysisSessionProvider({ children }) {
     [view, liveTopology, channelTopology, workspaceState, dockPanelInstances, docked]
   );
   useLayoutEffect(() => {
-    const { workspace: liveWorkspace, derived: liveRequests } = live;
-    const { peaks, levels } = livePanelSubscriptions(liveWorkspace, liveRequests);
-    liveIntakeRef.current?.livePanelPeaks?.reconcile(peaks);
-    liveIntakeRef.current?.peakRuntime?.reconcile(levels, measurementResetEpoch);
-    liveIntakeRef.current?.liveSpectrumHolds?.reconcile(
-      spectrumHoldSubscriptions(liveWorkspace, liveRequests.spectrumRequests)
-    );
+    reconcileLivePanels(liveIntakeRef.current, live, measurementResetEpoch);
   }, [liveIntakeRef, live, measurementResetEpoch]);
   useLayoutEffect(() => {
     fileRequestInputsRef.current = {
@@ -265,31 +244,8 @@ export function AnalysisSessionProvider({ children }) {
   // Keep append buffers warm and request Snapshot pages for open panels and
   // their channel fallbacks. The recording itself ages only with measurement time.
   const retainedAnalysisKeys = useMemo(
-    () =>
-      mergeDockRetainedKeys(
-        unionRetainedAnalysisKeys(
-          unionRetainedAnalysisKeys(
-            deriveRetainedAnalysisKeys(workspaceState),
-            live.workspace === effectiveWorkspace
-              ? null
-              : deriveRetainedAnalysisKeys(live.workspace)
-          ),
-          effectiveWorkspace === workspaceState
-            ? null
-            : deriveRetainedAnalysisKeys(effectiveWorkspace)
-        ),
-        [
-          ...dockPanelInstances,
-          ...live.dock.filter(
-            (panel, index) =>
-              panel !== dockPanelInstances[index] && panel !== effectiveDockPanelInstances[index]
-          ),
-          ...effectiveDockPanelInstances.filter(
-            (panel, index) => panel !== dockPanelInstances[index]
-          ),
-        ]
-      ),
-    [workspaceState, effectiveWorkspace, dockPanelInstances, effectiveDockPanelInstances, live]
+    () => retainedDisplayKeys(workspaceState, dockPanelInstances, live, view),
+    [workspaceState, dockPanelInstances, live, view]
   );
   // Live follows the open panels and its own rolling window even when File is displayed.
   // A File attempt owns the complete histories of its accepted requests; applying current Live

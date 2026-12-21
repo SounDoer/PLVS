@@ -1,3 +1,13 @@
+import { atOrBeforeTimestampIndex } from "../lib/snapshotResolve.js";
+import { decodeCentiDb } from "../lib/packedHistoryCodecs.js";
+
+function decode(values, bands) {
+  return {
+    dbList: Float32Array.from(values.slice(0, bands), decodeCentiDb),
+    dbListB: Float32Array.from(values.slice(bands), (x) => (x === -32768 ? NaN : decodeCentiDb(x))),
+  };
+}
+
 // One frozen Spectrum page per view. The incoming peak covers only rows
 // before this page. A cursor may lie just before the nearest visual tick.
 export function prepareHistoryPage(pages, frozen = {}) {
@@ -74,4 +84,36 @@ export function selectHistoryPage(pages, time, through) {
     });
   }
   return samples;
+}
+
+export function resolveSpectrumPage(
+  { source, time, samples, failed, page, resolve },
+  key,
+  options
+) {
+  if (!samples && Number.isSafeInteger(time) && time >= 0)
+    return {
+      readState: failed ? "failed" : "pending",
+      missing: false,
+      data: null,
+      maxHold: null,
+    };
+  const sample = samples?.find((s) => s.key === key);
+  const view = source.spectrumByKey[key];
+  const bands = view?.bands ?? page?.bands;
+  // The queue can still be committing the last delivered observations.
+  // Only an exact row already owned by this frozen view is authoritative.
+  if (!sample && view?.columns) {
+    const index = atOrBeforeTimestampIndex(view, time);
+    if (index >= 0 && view.timestampAt(index) === time && view.chunkAt(index)?.chunk.dbA) {
+      return resolve(key, options ?? {});
+    }
+  }
+  if (!sample || !bands || sample.bands !== bands.length)
+    return { missing: true, data: null, maxHold: null };
+  return {
+    missing: false,
+    data: { bands, ...decode(sample.values, sample.bands) },
+    maxHold: options?.withMaxHold && sample.peak.length ? decode(sample.peak, sample.bands) : null,
+  };
 }

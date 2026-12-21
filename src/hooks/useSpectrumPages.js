@@ -1,19 +1,10 @@
-import { atOrBeforeTimestampIndex } from "../lib/snapshotResolve.js";
+import { attachSnapshotColumns } from "../lib/snapshotView.js";
 import { getHistoryViewport } from "../math/historyMath.js";
 import { spectrogramTimeWindow } from "../math/spectrogramTimeline.js";
 
 import { useEffectEvent, useCallback, useMemo, useLayoutEffect, useRef, useState } from "react";
 import { readSpectrumPage } from "../ipc/commands.js";
-import { decodeCentiDb } from "../lib/packedHistoryCodecs.js";
-
-import { prepareHistoryPage, selectHistoryPage } from "./spectrumPage.js";
-
-function decode(values, bands) {
-  return {
-    dbList: Float32Array.from(values.slice(0, bands), decodeCentiDb),
-    dbListB: Float32Array.from(values.slice(bands), (x) => (x === -32768 ? NaN : decodeCentiDb(x))),
-  };
-}
+import { prepareHistoryPage, selectHistoryPage, resolveSpectrumPage } from "./spectrumPage.js";
 
 // A frozen view owns one read at a time. A new position replaces demand,
 // not the in-flight read. Returning to the loaded page clears demand.
@@ -107,9 +98,7 @@ export function useSpectrumPages(
     if (!source) return;
     const id = source.token;
     onToken?.(id);
-    source.waveformBlocks?.columns?.attach(id);
-    source.details?.columns.attach(id);
-    for (const view of Object.values(source.spectrumByKey)) view.columns?.attach(id);
+    attachSnapshotColumns(source);
     request.current = createReader(id, source, setPage, setFailed);
     return () => {
       onToken?.(null);
@@ -140,32 +129,7 @@ export function useSpectrumPages(
   return useCallback(
     (key, options = null) => {
       if (!source) return resolve(key, options ?? {});
-      if (!samples && Number.isSafeInteger(time) && time >= 0)
-        return {
-          readState: failed ? "failed" : "pending",
-          missing: false,
-          data: null,
-          maxHold: null,
-        };
-      const sample = samples?.find((s) => s.key === key);
-      const view = source.spectrumByKey[key];
-      const bands = view?.bands ?? page?.bands;
-      // The queue can still be committing the last delivered observations.
-      // Only an exact row already owned by this frozen view is authoritative.
-      if (!sample && view?.columns) {
-        const index = atOrBeforeTimestampIndex(view, time);
-        if (index >= 0 && view.timestampAt(index) === time && view.chunkAt(index)?.chunk.dbA) {
-          return resolve(key, options ?? {});
-        }
-      }
-      if (!sample || !bands || sample.bands !== bands.length)
-        return { missing: true, data: null, maxHold: null };
-      return {
-        missing: false,
-        data: { bands, ...decode(sample.values, sample.bands) },
-        maxHold:
-          options?.withMaxHold && sample.peak.length ? decode(sample.peak, sample.bands) : null,
-      };
+      return resolveSpectrumPage({ source, time, samples, failed, page, resolve }, key, options);
     },
     [source, resolve, time, samples, failed, page]
   );

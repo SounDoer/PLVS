@@ -33,6 +33,24 @@ impl Session {
   pub(crate) fn reader_position(&self) -> Result<ReaderPosition, String> {
     let slot = self.views.lock().map_err(|_| "history unavailable")?;
     let views = slot.lock().map_err(|_| "history unavailable")?;
+    // Never pair a newly cleared measurement with a pre-Clear cursor or
+    // prefix, even on attach in silence while the writer is still behind.
+    let generation = views
+      .availability
+      .requested_generation
+      .load(Ordering::Acquire);
+    if generation > views.generation {
+      return Ok(ReaderPosition {
+        snapshot: super::Views {
+          generation,
+          ..Default::default()
+        }
+        .snapshot(),
+        sequence: 0,
+        processed_sequence: 0,
+        bounds: None,
+      });
+    }
     let cut = views.live.as_ref();
     Ok(ReaderPosition {
       snapshot: views.snapshot(),

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { setImmediate } from "node:timers/promises";
+import { openLiveReader } from "../src/runtime/liveReader.js";
 import { FrameIntake } from "../src/lib/FrameIntake.js";
 import { frozenPlaybackMax } from "../src/lib/levelMeterPlaybackMax.js";
 import { decodeHistoryGap } from "../src/ipc/historyGap.js";
@@ -73,6 +74,53 @@ try {
   assert.throws(() =>
     decodeHistoryGap(gap, { generation: early.generation + 1, after: 64, before: 81 })
   );
+  // Feed the real observer envelope and its writer pages through the
+  // transport-neutral reader, with the first 64 records already published.
+  const observer = read("observer");
+  assert.equal(observer.readerVersion, 1);
+  let deliver;
+  const reader = await openLiveReader({
+    settings: {
+      workspace: { tree: null, panelsById: {}, panelOrder: [] },
+      followDesktop: true,
+      historyRetentionSec: 60,
+    },
+    publish() {},
+    attach: async (requests, receive) => {
+      assert.equal(requests, null);
+      deliver = receive;
+      return {
+        state: {
+          readerId: 1,
+          version: 1,
+          boundary: observer.liveBoundary,
+          format: { channels: 2, sampleRate: 48000 },
+          history: {
+            snapshot: { stamp: { generation: early.generation, revision: 0 }, position: null },
+            processedSequence: early.sequence,
+          },
+        },
+        readGap: async (request) =>
+          request.after === 0
+            ? { through: early.sequence, rows: first }
+            : decodeHistoryGap(gap, request),
+        ack: async () => {},
+        detach: async () => {},
+      };
+    },
+  });
+  deliver(observer);
+  await setImmediate();
+  const resumedView = reader.read();
+  assert.equal(resumedView.measurementTimeMs, 3161);
+  assert.equal(resumedView.displayAudio.peakDb[0], -32);
+  assert.equal(resumedView.intake.livePeakFrames.length, 1);
+  const prefix = resumedView.intake.snapshotPlaybackHistory();
+  assert.equal(prefix.length, 81);
+  assert.deepEqual(frozenPlaybackMax(prefix, prefix)("peak", 80), [-1, -48]);
+  prefix.release();
+  await reader.detach();
+
   const calls = [];
   const intake = new FrameIntake({
     live: true,

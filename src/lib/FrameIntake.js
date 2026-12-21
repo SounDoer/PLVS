@@ -29,7 +29,9 @@ function getBandsFromCenters(centers) {
     centers.length > 0 ? `${centers.length}:${centers[0]}:${centers[centers.length - 1]}` : "";
   let cached = _bandsFromCentersCache.get(key);
   if (!cached) {
-    cached = centers.map((fc) => ({ fLow: fc, fHigh: fc, fCenter: fc }));
+    cached = Object.freeze(
+      Array.from(centers, (fc) => Object.freeze({ fLow: fc, fHigh: fc, fCenter: fc }))
+    );
     _bandsFromCentersCache.set(key, cached);
   }
   return cached;
@@ -152,7 +154,9 @@ function createTimestampDomain() {
 export class FrameIntake {
   constructor({
     live = false,
+    clock = undefined,
     readGap = null,
+    onRecovered = null,
     readMeters = null,
     readWaveform = null,
     readColumns = null,
@@ -162,14 +166,15 @@ export class FrameIntake {
       live && readGap
         ? new LiveHistoryRecovery(
             (request) => readGap({ ...request, keys: Array.from(this.spectrumKeys() ?? []) }),
-            (item) => this._appendReview(item)
+            (item) => this._appendReview(item),
+            onRecovered
           )
         : null;
     this._archiveVisual = live && !!readColumns;
     this._readMeters = live ? readMeters : null;
     this._readWaveform = live ? readWaveform : null;
     this._readColumns = live ? readColumns : null;
-    this.peakRuntime = live ? createPeakRuntime() : null;
+    this.peakRuntime = live ? createPeakRuntime(clock) : null;
     this.livePanelPeaks = createLivePanelPeaks();
     this.liveSpectrumHolds = createLiveSpectrumHolds();
     this.fileCorrelations = live ? null : new Map();
@@ -591,6 +596,15 @@ export class FrameIntake {
       this._recovery?.last === position.sequence &&
       this._playbackHistory?.length === position.sequence
     );
+  }
+
+  joinHistory(generation, through, defaultSampleRate, histMaxSamples, visualMaxSamples) {
+    if (!this._historyOff && histMaxSamples)
+      this._recovery?.prime(generation, through, {
+        histMaxSamples,
+        visualMaxSamples,
+        defaultSampleRate,
+      });
   }
 
   restoreStoppedHistory(generation, defaultSampleRate, histMaxSamples, visualMaxSamples) {

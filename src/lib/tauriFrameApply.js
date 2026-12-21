@@ -1,6 +1,34 @@
 import { SPECTRUM_SETTINGS } from "../config/scales.js";
 import { dialogueDetectionErrorMessage } from "./dialogueDetectionError.js";
 
+export const CLEARED_AUDIO_STATE = {
+  peakDb: [],
+  momentary: -Infinity,
+  shortTerm: -Infinity,
+  integrated: -Infinity,
+  mMax: -Infinity,
+  stMax: -Infinity,
+  lra: -Infinity,
+  tpL: -Infinity,
+  tpR: -Infinity,
+  truePeakL: -Infinity,
+  truePeakR: -Infinity,
+  tpMax: -Infinity,
+  samplePeakMaxL: -Infinity,
+  samplePeakMaxR: -Infinity,
+  sampleL: -Infinity,
+  sampleR: -Infinity,
+  samplePeak: -Infinity,
+  correlation: -Infinity,
+  vectorscopePairX: 0,
+  vectorscopePairY: 1,
+  dialogueIntegrated: -Infinity,
+  dialogueLra: -Infinity,
+  dialoguePercent: null,
+  dialogueActiveNow: false,
+  dialogueDetectionError: null,
+};
+
 function currentValue(value) {
   return value && typeof value === "object" && "current" in value ? value.current : value;
 }

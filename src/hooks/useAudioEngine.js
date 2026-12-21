@@ -13,37 +13,9 @@ import { HIST_SAMPLE_SEC } from "./useLoudnessHistory.js";
 import { isMacOS, isLinux } from "../lib/platform.js";
 import { isTauri } from "../ipc/env.js";
 import { onEngineStateChanged, onMixCaptureStatus } from "../ipc/events.js";
-import { buildTauriFrameApply } from "../lib/tauriFrameApply.js";
+import { buildTauriFrameApply, CLEARED_AUDIO_STATE } from "../lib/tauriFrameApply.js";
 import { resolveDevice } from "../lib/audioEngineCommands.js";
 import { DEFAULT_DIALOGUE_VAD_ENGINE } from "../settings/defaults.js";
-
-const CLEARED_AUDIO_STATE = {
-  peakDb: [],
-  momentary: -Infinity,
-  shortTerm: -Infinity,
-  integrated: -Infinity,
-  mMax: -Infinity,
-  stMax: -Infinity,
-  lra: -Infinity,
-  tpL: -Infinity,
-  tpR: -Infinity,
-  truePeakL: -Infinity,
-  truePeakR: -Infinity,
-  tpMax: -Infinity,
-  samplePeakMaxL: -Infinity,
-  samplePeakMaxR: -Infinity,
-  sampleL: -Infinity,
-  sampleR: -Infinity,
-  samplePeak: -Infinity,
-  correlation: -Infinity,
-  vectorscopePairX: 0,
-  vectorscopePairY: 1,
-  dialogueIntegrated: -Infinity,
-  dialogueLra: -Infinity,
-  dialoguePercent: null,
-  dialogueActiveNow: false,
-  dialogueDetectionError: null,
-};
 
 // A cancelled reload is a pause of the original measurement. Preserve the
 // original identity for the next Start, but never try to swap a retired channel.

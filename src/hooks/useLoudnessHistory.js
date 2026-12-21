@@ -3,8 +3,7 @@ import { LOUDNESS_TICKS } from "../config/scales";
 import { buildStatsMetrics } from "@/lib/statsCatalog.js";
 import { DEFAULT_REFERENCE_LUFS } from "../settings/defaults.js";
 
-export const HIST_SAMPLE_SEC = 0.1;
-export const VISUAL_HIST_SAMPLE_SEC = 0.04;
+export { HIST_SAMPLE_SEC, VISUAL_HIST_SAMPLE_SEC } from "../lib/historyCadence.js";
 
 /**
  * Globally meaningful history facts and loudness metrics shared by the workspace.
