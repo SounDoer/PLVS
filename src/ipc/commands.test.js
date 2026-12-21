@@ -317,6 +317,42 @@ describe("audio engine command seam", () => {
     afterMessages,
   });
 
+  it.each([true, false])(
+    "settles Clear from the final Stop boundary (committed: %s)",
+    async (committed) => {
+      const apply = vi.fn();
+      const onLossTotal = vi.fn();
+      const channel = await startAudioCapture({
+        deviceId: "default",
+        onFrame: vi.fn(),
+        onLossTotal,
+      });
+      let reply;
+      invoke.mockReturnValueOnce(
+        new Promise((resolve) => {
+          reply = resolve;
+        })
+      );
+      const reset = channel.resetMeter("history", apply);
+      channel.beginStop();
+      const final = {
+        ...receipt(5),
+        streamId: null,
+        requestId: committed ? 1 : 0,
+        droppedChunks: 2,
+      };
+      channel.closeMeterResets(final);
+      channel.reconcileLoss(final);
+      if (committed) await reset;
+      else await expect(reset).rejects.toThrow("stopped");
+      reply(receipt(5));
+      channel.onmessage({ droppedChunks: 7, liveBoundary: { ...receipt(), measurementId: 1 } });
+      await Promise.resolve();
+      expect(apply).toHaveBeenCalledTimes(committed ? 1 : 0);
+      expect(onLossTotal).toHaveBeenCalledExactlyOnceWith(2);
+    }
+  );
+
   it("applies a receipt after outstanding frames and loss reports", async () => {
     const channel = await startAudioCapture({ deviceId: "default", onFrame: vi.fn() });
     invoke.mockResolvedValueOnce(receipt(2));

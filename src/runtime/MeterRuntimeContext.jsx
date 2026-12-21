@@ -283,14 +283,15 @@ export function MeterRuntimeProvider({ children }) {
     );
     return registeringClearRef.current;
   };
-  const clearLiveDisplay = (preserveChannelTopology = false) => {
-    liveClearPendingRef.current = false;
+  const clearLiveDisplay = (preserveChannelTopology = false, fromStop = false) => {
+    // A later File settings change may already have registered its own Clear.
+    if (!fromStop) liveClearPendingRef.current = false;
     liveContinuationRef.current = null;
     transport.rejoinRef.current = null;
     liveIntakeRef.current.reset();
     liveMeasurementOwnerRef.current.clear();
     display.clearMixMeasurement();
-    transport.clearAudioDrop();
+    transport.clearAudioDrop(fromStop);
     if (sourceSelectionRef.current.mode === "live") {
       display.clearDialogueNotice();
       if (preserveChannelTopology) {
@@ -341,11 +342,18 @@ export function MeterRuntimeProvider({ children }) {
         }
         await meter.resetMeter(
           "history",
-          () => {
-            if (sourceSelectionRef.current !== selection || audioRef.current?.meter !== meter) {
+          (fromStop = false) => {
+            // File can already own the display by the time Live Stop replies.
+            // A replacement Live meter must never accept the old reset.
+            const inFile = sourceSelectionRef.current.mode === "file";
+            const sameMeter = audioRef.current?.meter === meter;
+            if (
+              (!sameMeter && !(fromStop && audioRef.current?.mode === "file")) ||
+              (!fromStop && !inFile && sourceSelectionRef.current !== selection)
+            ) {
               throw new Error("The Live source changed before the reset.");
             }
-            clearLiveDisplay(Boolean(rules));
+            clearLiveDisplay(Boolean(rules), fromStop || inFile);
           },
           rules
         );

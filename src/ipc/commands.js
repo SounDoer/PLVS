@@ -92,19 +92,24 @@ export async function startAudioCapture({
   };
   let appliedVersion = 0;
   let closed = false;
+  let stopping = false;
 
   // A command reply can overtake older messages. A newer frame may also arrive
   // first. Both carry the same committed boundary, including the old loss reports.
-  const acceptBoundary = (boundary) => {
+  const acceptBoundary = (boundary, final = false) => {
     const pending = pendingReset;
-    if (!pending || boundary?.streamId !== streamId || boundary.requestId !== pending.id)
+    if (
+      !pending ||
+      boundary?.streamId !== (final ? null : streamId) ||
+      boundary.requestId !== pending.id
+    )
       return false;
     pending.boundary = boundary;
-    if (received < boundary.afterMessages) return true;
+    if (!final && (stopping || received < boundary.afterMessages)) return true;
     pendingReset = null;
     appliedVersion = boundary.resetVersion;
     try {
-      pending.apply();
+      pending.apply(final);
       pending.resolve();
     } catch (error) {
       pending.reject(error);
@@ -112,6 +117,7 @@ export async function startAudioCapture({
     return true;
   };
   const deliver = (msg) => {
+    if (stopping) return;
     const frame = frameFromChannelMessage(msg);
     if (!frame) return;
     if ("sessionRestarted" in frame) {
@@ -176,7 +182,7 @@ export async function startAudioCapture({
   return Object.assign(onAudio, {
     streamId,
     reconcileLoss,
-    /** @param {"history" | "truePeakMax" | "samplePeakMax"} kind @param {() => void} apply @param {object} [rules] */
+    /** @param {"history" | "truePeakMax" | "samplePeakMax"} kind @param {(fromStop: boolean) => void} apply @param {object} [rules] */
     async resetMeter(kind, apply, rules) {
       if (closed) throw new Error("The Live source stopped before the reset.");
       if (pendingReset) throw new Error("A Live meter reset is already in progress.");
@@ -189,7 +195,7 @@ export async function startAudioCapture({
       return new Promise((resolve, reject) => {
         pendingReset = { id: resetId, apply, resolve, reject };
         const fail = (error) => {
-          if (pendingReset?.id !== resetId) return;
+          if (stopping || pendingReset?.id !== resetId) return;
           pendingReset = null;
           reject(error);
         };
@@ -198,7 +204,7 @@ export async function startAudioCapture({
             if (!acceptBoundary(boundary)) fail(new Error("Invalid Live reset response."));
           },
           async (error) => {
-            if (pendingReset?.id !== resetId) return;
+            if (stopping || pendingReset?.id !== resetId) return;
             // Inspect an ambiguous result. Never repeat a destructive command.
             const current = await inspectLiveBoundary().catch(() => null);
             if (!acceptBoundary(current)) fail(error);
@@ -206,8 +212,15 @@ export async function startAudioCapture({
         );
       });
     },
-    closeMeterResets() {
+    // During teardown the renderer stops consuming frames. Only the joined
+    // worker's final boundary can settle a reset that was still in flight.
+    beginStop() {
       closed = true;
+      stopping = true;
+    },
+    closeMeterResets(finalBoundary = null) {
+      closed = true;
+      if (stopping && finalBoundary) acceptBoundary(finalBoundary, true);
       pendingReset?.reject(new Error("The Live source stopped before the reset."));
       pendingReset = null;
     },

@@ -1547,6 +1547,42 @@ describe("useAudioEngine", () => {
       transport: transportFor(true),
     });
 
+    it("restores an archive stopped before the first frame without losing continuation", async () => {
+      const props = baseProps({ current: null });
+      const history = { generation: 9, sampleRate: 48000 };
+      const intake = new FrameIntake({
+        live: true,
+        readGap: vi.fn(async () => ({
+          through: 1,
+          rows: [{ frame: { timestampMs: 100, peakDb: [-3] } }],
+        })),
+      });
+      const restoreStoppedHistory = vi.fn(({ generation, sampleRate }) =>
+        intake.restoreStoppedHistory(generation, sampleRate, 10, 10)
+      );
+      vi.mocked(stopAudioCapture).mockResolvedValueOnce({ continuable: true, history });
+      const view = renderHook(
+        (running) =>
+          useHarness({
+            ...props,
+            intake,
+            transport: { ...transportFor(running), restoreStoppedHistory },
+          }),
+        { initialProps: true }
+      );
+      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());
+      view.rerender(false);
+      await waitFor(() => expect(props.continuationRef.current?.continuable).toBe(true));
+      expect(restoreStoppedHistory).toHaveBeenCalledOnce();
+      expect(intake.snapshotPlaybackHistory().rowAt(0).peakDb).toEqual([-3]);
+      view.rerender(true);
+      await waitFor(() =>
+        expect(startAudioCapture).toHaveBeenLastCalledWith(
+          expect.objectContaining({ continueSession: true })
+        )
+      );
+    });
+
     async function runThenStop(props, stoppedLifecycle = "stopped") {
       const view = renderHook((p) => useHarness(p), { initialProps: props });
       await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());

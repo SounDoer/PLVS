@@ -317,3 +317,31 @@ it.each(["live", "peer", "reset"])(
     );
   }
 );
+
+it.each(["unchanged", "peer", "reset"])(
+  "honors Return to Live after a rejected seek only for the original selection (%s)",
+  async (outcome) => {
+    const { controller, pending, publish } = fixture();
+    controller.observe(state(1, 10));
+    const done = controller.select(move(60));
+    await Promise.resolve();
+    controller.clear();
+    pending[0].reject(new Error("seek failed"));
+    await Promise.resolve();
+    const inspected =
+      outcome === "reset"
+        ? { stamp: { generation: 4, revision: 1 }, position: null }
+        : outcome === "peer"
+          ? state(2, 10)
+          : state(1, 10);
+    pending[1].resolve(inspected);
+    await Promise.resolve();
+    if (outcome === "unchanged") {
+      expect(pending[2]?.expected).toEqual(inspected.stamp);
+      expect(pending[2].targetMs).toBeNull();
+      pending[2].resolve(state(2));
+    } else expect(pending).toHaveLength(2);
+    await done;
+    expect(publish.mock.lastCall[0]).toEqual(outcome === "peer" ? inspected : null);
+  }
+);

@@ -302,7 +302,7 @@ struct Writer {
 
 pub(crate) struct Capture {
   stop: StopBarrier,
-  generation: u64,
+  pub(super) generation: u64,
   recording: Arc<std::sync::atomic::AtomicBool>,
   availability: Arc<Availability>,
   input: Producer<Observation>,

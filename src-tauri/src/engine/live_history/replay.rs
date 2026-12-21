@@ -56,6 +56,35 @@ fn stop_keeps_retirement_pending_until_the_last_queued_clear_is_visible() {
   assert_eq!(writer.app.lock().unwrap().detach_after, None);
 }
 
+#[test]
+fn stopped_history_uses_the_producer_even_before_a_publication() {
+  let writer = fixture();
+  let availability = writer.availability.clone();
+  let app = writer.app.clone();
+  let generation = writer.views.lock().unwrap().generation;
+  let (input, worker) = history_handoff::start(2, 1024, writer);
+  let mut capture = Capture {
+    stop: Default::default(),
+    generation,
+    input,
+    availability,
+    app,
+    recording: Arc::new(true.into()),
+  };
+  capture.clear();
+  let expected = capture.generation;
+  assert_ne!(generation, expected);
+  let mut carry = MeterPipeline::new(44100, 2).into_live_session_carry(44100);
+  assert!(carry.stopped_history().is_none());
+  carry.history = Some(capture.suspend());
+  assert_eq!(
+    serde_json::to_value(carry.stopped_history()).unwrap(),
+    serde_json::json!({"generation":expected,"sampleRate":44100})
+  );
+  drop(carry);
+  worker.join().unwrap();
+}
+
 fn export(name: &str, bytes: Vec<u8>) {
   if let Some(dir) = std::env::var_os("PLVS_SESSION_TRACE") {
     use std::io::Write;

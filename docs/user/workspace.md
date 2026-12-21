@@ -117,6 +117,10 @@ During a Live measurement, **Clear** waits for the audio engine to reset the mea
 clearing the displayed history. After stopping, **Clear** removes the retained history, and the
 next **Start** begins a fresh measurement. If clearing the Live measurement fails, the history
 stays visible and you can retry **Clear**.
+If you stop or switch to File immediately after **Clear**, PLVS checks whether the audio
+engine applied the reset. Only readings and audio drops after a successful reset carry over.
+Even if you stop before the first screen update, you can review readings already recorded
+in Live history.
 
 In Dock, the toolbar button in the right control column shows a status icon while closed. Open the
 toolbar to see the summary, then click it for the same list in a floating window toward the inside
@@ -160,7 +164,8 @@ Switch back to Live Mode to see it again.
 
 Clearing the measurement or turning history off returns all following displays to Live.
 If a display cannot load a Snapshot, it reports **Snapshot Unavailable**. Select a moment
-again to try with the latest history.
+again to try with the latest history. If a seek fails while you are returning to Live,
+PLVS completes the return unless another display has changed the shared selection.
 
 Click or drag on a Live history chart to inspect a moment. The cursor stays where you placed it,
 even between loudness readings or in the newest part of the Waveform. Each panel uses the nearest

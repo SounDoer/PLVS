@@ -135,6 +135,7 @@ pub struct AppState {
 
 #[derive(serde::Serialize)]
 pub struct StoppedLive {
+  pub(crate) history: Option<crate::engine::meter_pipeline::StoppedHistory>,
   #[serde(flatten)]
   pub boundary: crate::engine::live_session::Boundary,
   pub continuable: bool,
@@ -188,11 +189,13 @@ impl AppState {
     let continuable = continuable
       && carry.is_some()
       && (!application || self.live.has_measurement(Some(stream_id)));
+    let history = carry.as_ref().and_then(|session| session.stopped_history());
     if !continuable {
       carry.take();
       identity.take();
     }
     Ok(Some(StoppedLive {
+      history,
       boundary: self
         .live
         .control

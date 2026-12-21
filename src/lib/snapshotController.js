@@ -42,6 +42,7 @@ export function createSnapshotController({ request, publish, failed }) {
       const intent = release ? null : latest;
       if (release) release = false;
       else latest = null;
+      let attempted = null;
       try {
         if (!intent && !state) continue;
         if (!state || (intent && state.stamp.generation !== intent.generation)) {
@@ -64,6 +65,7 @@ export function createSnapshotController({ request, publish, failed }) {
           continue;
         }
         if (!intent && !state.position) continue;
+        attempted = state;
         state = await request(
           state.stamp,
           intent?.targetMs ?? null,
@@ -81,9 +83,22 @@ export function createSnapshotController({ request, publish, failed }) {
         }
         // A confirmed return to Live still orders a later click after the
         // release, even if its reply was lost. Never seek over a peer's cut.
-        if (intent || !state || state.position || latest?.generation !== state.stamp.generation)
+        // A rejected seek must not swallow a subsequent Return to Live.
+        // Only release the exact revision we tried to move.
+        release = Boolean(
+          release &&
+          intent &&
+          attempted?.position &&
+          state?.position &&
+          attempted.stamp.generation === state.stamp.generation &&
+          attempted.stamp.revision === state.stamp.revision
+        );
+        if (
+          !state ||
+          latest?.generation !== state.stamp.generation ||
+          (!release && (intent || state.position))
+        )
           latest = null;
-        release = false;
         if (!disposed && (!state || (intent && !state.position))) failed(error);
       }
       if (disposed) return;

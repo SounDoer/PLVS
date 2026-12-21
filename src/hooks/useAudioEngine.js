@@ -9,6 +9,7 @@ import {
   setDialogueVadEngine,
   ackFrames,
 } from "../ipc/commands.js";
+import { HIST_SAMPLE_SEC } from "./useLoudnessHistory.js";
 import { isMacOS, isLinux } from "../lib/platform.js";
 import { isTauri } from "../ipc/env.js";
 import { onEngineStateChanged, onMixCaptureStatus } from "../ipc/events.js";
@@ -118,7 +119,9 @@ export function useAudioEngine({
   } = transport;
   const pauseRef = useRef(/** @type {Promise<void> | null} */ (null));
   const stopInFlightRef = useRef(
-    /** @type {Promise<{continuable?: boolean} | undefined>} */ (Promise.resolve(undefined))
+    /** @type {Promise<{continuable?: boolean, history?: {generation:number}} | undefined>} */ (
+      Promise.resolve(undefined)
+    )
   );
   const {
     frameRef,
@@ -191,6 +194,14 @@ export function useAudioEngine({
   // immutability rule is disabled here alongside exhaustive-deps.
   /* eslint-disable react-hooks/exhaustive-deps, react-hooks/immutability */
   const syncCapture = () => {
+    const restoreAtStop = (boundary, fallback) => {
+      const history = boundary?.history;
+      transport.restoreStoppedHistory?.(
+        history
+          ? { ...history, retentionSec: histMaxSamplesRef.current * HIST_SAMPLE_SEC }
+          : fallback
+      );
+    };
     const trackStop = (stopped) => {
       stopInFlightRef.current = stopped;
       const release = () => {
@@ -213,7 +224,7 @@ export function useAudioEngine({
             .then((finalBoundary) => {
               const boundary = finalBoundary ?? inspected.boundary;
               reporter?.total?.(boundary.droppedChunks);
-              transport.restoreStoppedHistory?.(inspected.history);
+              restoreAtStop(finalBoundary, inspected.history);
               if (finalBoundary?.continuable === false && transport.rejoinRef.current === paused)
                 transport.rejoinRef.current = null;
             })
@@ -232,7 +243,11 @@ export function useAudioEngine({
       const pause = stopResult.then((stoppedAt) => {
         if (ended && audioRef.current === ended) {
           audioRef.current = null;
-          if (continuationRef && generation === intake.historyGeneration) {
+          if (
+            continuationRef &&
+            (generation === intake.historyGeneration ||
+              stoppedAt?.history?.generation === intake.historyGeneration)
+          ) {
             continuationRef.current = {
               deviceId: captureDeviceId,
               format: captureFormatSignature,
@@ -646,7 +661,7 @@ export function useAudioEngine({
               if (!mounted || disconnected || recoveryScheduled || payload?.state !== "error")
                 return;
               if (payload.streamId !== undefined && payload.streamId !== streamId) return;
-              meter?.closeMeterResets();
+              meter?.beginStop?.();
               const message = payload.error || "Audio capture stopped";
               if (recoveringStalledInput()) {
                 if (payload.reason === "deviceDisconnected") stopForDisconnectedSource();
@@ -863,7 +878,7 @@ export function useAudioEngine({
         !retrying
       )
         measurementOwner?.abortSession();
-      meter?.closeMeterResets();
+      meter?.beginStop?.();
       releaseListeners();
       if (nativeStart) {
         // A stop or replacement must wait for this exact native start, even before it is visible.
@@ -878,13 +893,20 @@ export function useAudioEngine({
                 (!linuxApplication || waitingOnApplicationMember || retrying)) ||
               lifecycleRef.current === "error";
             if (failed) forgetPause();
-            const stoppedAt = failed
-              ? await stopAudioCapture(streamId, false)
-              : await stopAudioCapture(streamId);
+            let stoppedAt;
+            try {
+              stoppedAt = failed
+                ? await stopAudioCapture(streamId, false)
+                : await stopAudioCapture(streamId);
+            } finally {
+              meter?.closeMeterResets(stoppedAt);
+            }
             if (stoppedAt?.continuable === false) forgetPause();
             meter?.reconcileLoss?.(stoppedAt);
-            if (rejoinId != null && intake.historyGeneration == null)
-              transport.restoreStoppedHistory?.(attachment.history);
+            // Stop can beat the first renderer frame, even on a fresh Start.
+            // Use the producer's final generation, including any queued Clear.
+            if (intake.historyGeneration == null && (stoppedAt?.history || rejoinId != null))
+              restoreAtStop(stoppedAt, attachment?.history);
             else await intake.finishHistory?.();
             return stoppedAt;
           },

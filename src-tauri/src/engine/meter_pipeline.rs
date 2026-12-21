@@ -232,6 +232,24 @@ pub(crate) struct LiveSessionCarry {
   last_dialogue_vad_engine: VadEngineKind,
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct StoppedHistory {
+  generation: u64,
+  sample_rate: u32,
+}
+
+impl LiveSessionCarry {
+  // Use the producer's final generation. The writer may still be processing
+  // a Clear or the first observation when the desktop receives Stop.
+  pub(crate) fn stopped_history(&self) -> Option<StoppedHistory> {
+    self.history.as_ref().map(|capture| StoppedHistory {
+      generation: capture.generation,
+      sample_rate: self.sample_rate,
+    })
+  }
+}
+
 pub struct PipelineSummary {
   pub integrated_lufs: f64,
   pub lra: f64,

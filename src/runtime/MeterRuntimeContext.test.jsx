@@ -256,6 +256,52 @@ describe("MeterRuntimeProvider", () => {
     }
   });
 
+  it("settles a committed Live Clear after switching to File without clearing File data", async () => {
+    const { result } = renderHook(
+      () => ({ runtime: useMeterRuntime(), assembly: useMeterRuntimeAssembly() }),
+      { wrapper }
+    );
+    let commit;
+    native.enabled = true;
+    try {
+      act(() => {
+        result.current.runtime.startLive();
+        result.current.assembly.audioRef.current = {
+          mode: "tauri",
+          meter: {
+            resetMeter: (_kind, apply) =>
+              new Promise((resolve, reject) => {
+                commit = () =>
+                  Promise.resolve()
+                    .then(() => apply(true))
+                    .then(resolve, reject);
+              }),
+          },
+        };
+        result.current.assembly.transport.markStarted();
+        result.current.assembly.transport.recordAudioDrop(7);
+      });
+      const report = result.current.assembly.transport.beginAudioDropStream(true);
+      let done;
+      await act(async () => {
+        done = result.current.runtime.clearActiveSource();
+        result.current.runtime.switchSource("file");
+        result.current.assembly.audioRef.current = { mode: "file" };
+        result.current.assembly.display.setAudio({ tpMax: -5 });
+      });
+      await act(async () => {
+        await commit();
+        expect(await done).toBe(true);
+      });
+      expect(result.current.runtime.liveAudioDrop).toBeNull();
+      act(() => report.total(2));
+      expect(result.current.runtime.liveAudioDrop.chunks).toBe(2);
+      expect(result.current.assembly.display.audio.tpMax).toBe(-5);
+    } finally {
+      native.enabled = false;
+    }
+  });
+
   it("does not clear File display data when an older Live reset completes", async () => {
     const { result } = renderHook(
       () => ({ runtime: useMeterRuntime(), assembly: useMeterRuntimeAssembly() }),
