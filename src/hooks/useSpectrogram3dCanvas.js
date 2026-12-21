@@ -1,6 +1,6 @@
 ﻿import { applyCanvasBackingSize } from "./useCanvasBackingStore.js";
 import { usePanelFrames } from "./usePanelFrames.js";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { chartGuideWidth } from "../theme/cssTokens.js";
 import { DEFAULT_SPECTROGRAM_CANVAS_THEME } from "../theme/themeCanvasSelectors.js";
 import {
@@ -305,27 +305,6 @@ function argbToRgba(argb) {
   ];
 }
 
-/**
- * What a dead GL context leaves on screen.
- *
- * One line, on the 2D canvas, in place of the surface. The panel deliberately does NOT fall back to
- * another mode: a meter that quietly starts showing something other than what was asked for is
- * worse than one that says it is broken, and switching back is the user's action to take.
- * @param {number} width
- * @param {number} height
- */
-function drawSurfaceError(ctx, width, height, ink) {
-  const dpr = Math.max(1, width / Math.max(1, ctx.canvas.clientWidth));
-  const fontPx = parseFloat(cssVar(ctx.canvas, "--ui-font-s", "11")) || 11;
-  ctx.save();
-  ctx.fillStyle = ink;
-  ctx.font = `${fontPx * dpr}px ${cssVar(ctx.canvas, "--ui-font-mono", "monospace")}`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText("3D surface unavailable: graphics context lost", width / 2, height / 2);
-  ctx.restore();
-}
-
 const FLOOR_DIVISIONS = 4;
 
 /**
@@ -485,6 +464,7 @@ export function useSpectrogram3dCanvas({
     bands: null,
     frequencyPlan: null,
   });
+  const [unavailable, setUnavailable] = useState(false);
   const offscreenRef = useRef(null);
   const surfaceLutRef = useRef(
     /** @type {Record<string, any>} */ ({
@@ -717,6 +697,7 @@ export function useSpectrogram3dCanvas({
           }
           rendererRef.current = held;
         }
+        setUnavailable(!held.renderer || held.renderer.state === "dead");
         return held.renderer;
       };
 
@@ -731,7 +712,6 @@ export function useSpectrogram3dCanvas({
           const renderer = getSurfaceRenderer();
           if (renderer === undefined) return;
           if (!renderer || renderer.state === "dead") {
-            drawSurfaceError(ctx, W, H, axisLabelColor);
             return;
           }
           if (renderer.state !== "ok") return;
@@ -852,7 +832,6 @@ export function useSpectrogram3dCanvas({
         // a different meter than the one the user asked for is worse than saying it is broken, and
         // leaving Surface stays their action.
         if (!renderer || renderer.state === "dead") {
-          drawSurfaceError(ctx, W, H, axisLabelColor);
           return;
         }
         if (renderer.state !== "ok") return;
@@ -1111,4 +1090,5 @@ export function useSpectrogram3dCanvas({
     mode,
     themeColors,
   ]);
+  return mode === "surface" && enabled && unavailable;
 }

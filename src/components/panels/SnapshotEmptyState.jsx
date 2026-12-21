@@ -11,7 +11,7 @@ export function SnapshotEmptyState({ message, className }) {
   return (
     <div
       className={cn(
-        "flex min-h-0 flex-1 items-center justify-center px-4 text-center text-[length:var(--ui-font-m)] text-muted-foreground",
+        "flex min-h-0 flex-1 items-center justify-center px-4 text-center text-[length:var(--ui-font-m)] font-normal text-[color:var(--ui-text-annotation)]",
         className
       )}
     >
@@ -34,13 +34,13 @@ export function SnapshotReadState({ state }) {
 
 // Mount once per uninterrupted wait so continued scrubbing cannot
 // indefinitely postpone the loading notice.
-export function SnapshotLoadingOverlay() {
+export function SnapshotLoadingOverlay({ suppressed = false } = {}) {
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setVisible(true), 150);
     return () => clearTimeout(timer);
   }, []);
-  if (!visible) return null;
+  if (!visible || suppressed) return null;
   return (
     <div className="pointer-events-none absolute inset-0 z-10 flex bg-card/90">
       <SnapshotReadState state="pending" />

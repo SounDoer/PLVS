@@ -207,14 +207,13 @@ function LoudnessBody({ showAxes: axesOverride, className } = {}) {
       <PanelNotice>{panelNotice}</PanelNotice>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0">
         <LoudnessHistoryChart
+          suppressEmpty={!!panelNotice}
           orientation={orientation}
           showAxes={showAxes}
           plotAreaRef={plotAreaRef}
-
           loudnessYMinDb={normalizedPanelControls.loudnessYMinDb}
           loudnessYMaxDb={normalizedPanelControls.loudnessYMaxDb}
           onLoudnessYRangeChange={onLoudnessYRangeChange}
-
           historyChartInteractive={historyChartInteractive}
           setSelectedOffset={setSelectedOffset}
           holdHistoryHud={holdHistoryHud}

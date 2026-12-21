@@ -342,7 +342,12 @@ export function SpatialScopePanel() {
   if (panelVisible === false) return null;
   const frequency = panelControls?.spatialScopeFrequencyBands === true;
   const rms = displayAudio?.rmsDb ?? [];
-  if (!rms.length) return <SnapshotEmptyState message="No channel readings" />;
+  if (!rms.length)
+    return panelNotice ? (
+      <PanelNotice>{panelNotice}</PanelNotice>
+    ) : (
+      <SnapshotEmptyState message="No channel readings" />
+    );
   const labels = getPeakMeterChannelLabels(rms.length, peakLabelContext);
   const directions =
     peakLabelContext?.spatialDirectionLabels?.length === rms.length
@@ -359,7 +364,12 @@ export function SpatialScopePanel() {
     elevationDeg:
       panelControls?.spatialScopeElevationDeg ?? DEFAULT_PANEL_CONTROLS.spatialScopeElevationDeg,
   });
-  if (!scene) return <SnapshotEmptyState message="Speaker directions unavailable" />;
+  if (!scene)
+    return panelNotice ? (
+      <PanelNotice>{panelNotice}</PanelNotice>
+    ) : (
+      <SnapshotEmptyState message="Speaker directions unavailable" />
+    );
   const bands = frequency
     ? spatialScopeBandRow(
         visualWaveformHist,

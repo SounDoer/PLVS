@@ -23,3 +23,12 @@ it.each([
   rerender(tree(""));
   await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
 });
+
+it("restores the unavailable message after a refusal", () => {
+  const tree = (notice) => <PanelNotice unavailable="3D Surface unavailable">{notice}</PanelNotice>;
+  const { rerender } = render(tree("History Is Off"));
+  expect(screen.getByRole("status").textContent).toBe("History Is Off");
+  expect(screen.queryByText("3D Surface unavailable")).toBeNull();
+  rerender(tree(""));
+  expect(screen.getByRole("status").textContent).toBe("3D Surface unavailable");
+});

@@ -511,7 +511,11 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
           className
         )}
       >
-        <SnapshotEmptyState message={STEREO_MAP_MONO_MESSAGE} />
+        {panelNotice ? (
+          <PanelNotice>{panelNotice}</PanelNotice>
+        ) : (
+          <SnapshotEmptyState message={STEREO_MAP_MONO_MESSAGE} />
+        )}
       </div>
     );
   }
@@ -525,7 +529,11 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
           className
         )}
       >
-        <SnapshotReadState state={snapshotReadState} />
+        {panelNotice ? (
+          <PanelNotice>{panelNotice}</PanelNotice>
+        ) : (
+          <SnapshotReadState state={snapshotReadState} />
+        )}
       </div>
     );
   }
@@ -541,7 +549,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
       )}
     >
       <PanelNotice>{panelNotice}</PanelNotice>
-      {holding && <SnapshotLoadingOverlay />}
+      {holding && <SnapshotLoadingOverlay suppressed={!!panelNotice} />}
       <div className="flex min-h-0 flex-1 flex-col gap-0">
         <div
           className={cn(

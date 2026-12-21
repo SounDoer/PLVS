@@ -878,7 +878,11 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
           "flex min-h-0 flex-1 flex-col overflow-hidden py-[var(--ui-space-1)] pl-[var(--ui-space-2)] pr-[var(--ui-space-2)]"
         )}
       >
-        <SnapshotReadState state={snapResolved?.readState} />
+        {panelNotice ? (
+          <PanelNotice>{panelNotice}</PanelNotice>
+        ) : (
+          <SnapshotReadState state={snapResolved?.readState} />
+        )}
       </div>
     );
   }
@@ -894,7 +898,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
       )}
     >
       <PanelNotice>{panelNotice}</PanelNotice>
-      {holding && <SnapshotLoadingOverlay />}
+      {holding && <SnapshotLoadingOverlay suppressed={!!panelNotice} />}
       <div className="flex min-h-0 flex-1 flex-col gap-0">
         <div
           className={cn(

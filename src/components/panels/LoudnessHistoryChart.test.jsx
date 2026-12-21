@@ -367,3 +367,25 @@ it.each([-40, 0, -16.5, -65, 2])(
     expect(screen.getByText("-23").className).not.toContain("font-semibold");
   }
 );
+
+it.each(["top-to-bottom", "bottom-to-top", "left-to-right", "right-to-left"])(
+  "gives Selection priority only on the same edge (%s)",
+  (orientation) => {
+    const { container, rerender } = renderChart(["momentary"], {
+      orientation,
+      showLatestEdgeHint: true,
+      selectionEdge: "right",
+    });
+    expect(screen.getByTestId("timeline-selection-edge-hint")).toBeTruthy();
+    expect(container.querySelector("[data-timeline-latest-edge-hint]")).toBeNull();
+    rerender(
+      <LoudnessHistoryChart
+        {...baseProps}
+        orientation={orientation}
+        selectionEdge="left"
+        showLatestEdgeHint
+      />
+    );
+    expect(container.querySelector("[data-timeline-latest-edge-hint]")).toBeTruthy();
+  }
+);

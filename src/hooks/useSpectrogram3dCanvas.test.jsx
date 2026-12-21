@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { render, act } from "@testing-library/react";
 import { useMemo, useRef } from "react";
 import { standIn } from "../testing/standIn.js";
 
@@ -30,7 +30,7 @@ function Harness({
   const snapRef = useMemo(() => ({ current: snaps }), [snaps]);
   const colormapLut = useMemo(() => new Uint8Array(256 * 3), []);
 
-  useSpectrogram3dCanvas({
+  const unavailable = useSpectrogram3dCanvas({
     canvasRef,
     snapRef,
     projectionRef,
@@ -61,7 +61,7 @@ function Harness({
   return (
     <>
       {mode === "surface" && <canvas ref={glCanvasRef} />}
-      <canvas ref={canvasRef} width={2} height={1} />
+      <canvas data-unavailable={unavailable} ref={canvasRef} width={2} height={1} />
     </>
   );
 }
@@ -130,7 +130,7 @@ describe("useSpectrogram3dCanvas scheduling", () => {
     expect(ctx.clearRect).toHaveBeenCalledTimes(2);
   });
 
-  it("repaints a replacement Surface when the intervening Lines frame is cancelled", () => {
+  function mockCanvas() {
     const pixel = { data: new Uint8ClampedArray(4) };
     vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(
       standIn({
@@ -143,6 +143,23 @@ describe("useSpectrogram3dCanvas scheduling", () => {
         getImageData: () => pixel,
       })
     );
+  }
+  it("reports a dead context through the panel and drops the status in Lines", () => {
+    mockCanvas();
+    vi.mocked(createSurfaceRenderer).mockReturnValueOnce(
+      standIn({ state: "dead", dispose: vi.fn() })
+    );
+    const { container, rerender } = render(<Harness mode="surface" />);
+    act(() => {
+      callbacks.shift()();
+    });
+    expect(container.querySelector("[data-unavailable=true]")).toBeTruthy();
+    rerender(<Harness mode="lines" />);
+    expect(container.querySelector("[data-unavailable=true]")).toBeNull();
+  });
+
+  it("repaints a replacement Surface when the intervening Lines frame is cancelled", () => {
+    mockCanvas();
     const renderer = () => ({
       state: /** @type {const} */ ("ok"),
       resize: vi.fn(),

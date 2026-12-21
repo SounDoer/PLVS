@@ -3,9 +3,10 @@ import { cn } from "@/lib/utils";
 const LATEST_EDGE_FADE_CLASS = "from-background/60";
 const LATEST_EDGE_LINE_CLASS = "border-foreground/40";
 
-/** @param {{ active: boolean, className?: string, edge?: string }} props */
-export function TimelineLatestEdgeHint({ active, className, edge = "right" }) {
-  if (!active) return null;
+/** @param {{ active: boolean, className?: string, edge?: string, selectionEdge?: string|null }} props */
+export function TimelineLatestEdgeHint({ active, className, edge = "right", selectionEdge }) {
+  // The timeline's logical right maps to newestEdge in every orientation.
+  if (!active || selectionEdge === "right") return null;
 
   const vertical = edge === "top" || edge === "bottom";
   return (

@@ -33,11 +33,10 @@ const METRIC_NUMERIC = "font-[family-name:var(--ui-font-mono)] tabular-nums";
  *   showAxes?: boolean,
  *   plotAreaRef: { current: any },
  *   historyYAxisTicks?: any[],
-
+ *   suppressEmpty?: boolean,
  *   loudnessYMinDb?: number,
  *   loudnessYMaxDb?: number,
  *   onLoudnessYRangeChange: (...args: any[]) => any,
-
  *   historyChartInteractive: boolean,
  *   setSelectedOffset: (...args: any[]) => any,
  *   holdHistoryHud: (...args: any[]) => any,
@@ -74,6 +73,7 @@ export function LoudnessHistoryChart({
   showAxes = true,
   plotAreaRef,
   historyYAxisTicks: historyYAxisTicksProp,
+  suppressEmpty = false,
 
   loudnessYMinDb = -64,
   loudnessYMaxDb = 0,
@@ -455,7 +455,11 @@ export function LoudnessHistoryChart({
             vertical ? "inset-y-0" : "top-[var(--ui-chart-inset-top)] bottom-[var(--ui-space-0)]"
           )}
         >
-          <TimelineLatestEdgeHint active={showLatestEdgeHint} edge={geometry.newestEdge} />
+          <TimelineLatestEdgeHint
+            active={showLatestEdgeHint}
+            edge={geometry.newestEdge}
+            selectionEdge={selectionEdge}
+          />
           <TimelineSelectionEdgeHint
             direction={
               selectionEdge === "left"
@@ -465,8 +469,8 @@ export function LoudnessHistoryChart({
                   : null
             }
           />
-          {!hasSelectedLayer ? (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[length:var(--ui-font-m)] text-muted-foreground">
+          {!suppressEmpty && !hasSelectedLayer ? (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[length:var(--ui-font-m)] font-normal text-[color:var(--ui-text-annotation)]">
               No layers selected
             </div>
           ) : null}

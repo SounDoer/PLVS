@@ -290,6 +290,7 @@ In 3D, a changed **Elevation** or **Azimuth** has a reset button to its right af
 
 In 2D Heatmap, the hover age follows the cursor's time-axis position relative to the latest
 history time, including any time scrolled out of view. It stays fixed when the history is frozen.
+If Surface cannot render, the panel shows **3D Surface unavailable** and keeps the selected mode.
 Each frequency row shows the strongest signal in its range after Tilt. This keeps narrow signals
 visible in a small panel, though noise can look brighter when many frequencies share a row.
 Hover reports the frequency, note and level after Tilt of the point that determined the color.
@@ -445,7 +446,7 @@ unaffected.
 ## Reading history
 
 Every chart can be zoomed, panned, and scrubbed, with a live hover probe. How far back history goes
-is set by **History Length** in [System Settings](system-settings.md). With **Off**, Live charts show up to one minute and new Snapshot selections are unavailable. Switching to or from Off exits Live Snapshot and clears the Live measurement. Switching between time limits keeps an open Snapshot intact.
+is set by **History Length** in [System Settings](system-settings.md). When the latest time and the selection lie beyond the same edge, only the selection arrow appears there. With **Off**, Live charts show up to one minute and new Snapshot selections are unavailable. Switching to or from Off exits Live Snapshot and clears the Live measurement. Switching between time limits keeps an open Snapshot intact.
 
 Crosshair and latest-time edge guides use Primary Text at 40% opacity. Off-window selection
 edge lines use the selection color at 60%. Their directional fading bands remain unchanged.

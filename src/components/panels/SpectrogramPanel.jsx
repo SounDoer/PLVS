@@ -377,7 +377,7 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
     canvasSize,
     enabled: !is3d && panelVisible !== false,
   });
-  useSpectrogram3dCanvas({
+  const surfaceUnavailable = useSpectrogram3dCanvas({
     canvasRef,
     glCanvasRef,
     snapRef,
@@ -586,7 +586,9 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
         className
       )}
     >
-      <PanelNotice>{panelNotice}</PanelNotice>
+      <PanelNotice unavailable={surfaceUnavailable ? "3D Surface unavailable" : undefined}>
+        {panelNotice}
+      </PanelNotice>
       <div className="flex min-h-0 flex-1 flex-col gap-0">
         <div
           className={cn(
@@ -704,6 +706,7 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
               <TimelineLatestEdgeHint
                 active={(effectiveOffsetSamples ?? 0) > 0}
                 edge={geometry.newestEdge}
+                selectionEdge={selectionEdge}
               />
               <TimelineSelectionEdgeHint
                 direction={

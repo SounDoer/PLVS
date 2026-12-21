@@ -704,6 +704,7 @@ function WaveformPanelContent({
           <TimelineLatestEdgeHint
             active={(effectiveOffsetSamples ?? 0) > 0}
             edge={geometry.newestEdge}
+            selectionEdge={selectionEdge}
           />
           <TimelineSelectionEdgeHint
             direction={
