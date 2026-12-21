@@ -76,13 +76,24 @@ fn stopped_history_uses_the_producer_even_before_a_publication() {
   assert_ne!(generation, expected);
   let mut carry = MeterPipeline::new(44100, 2).into_live_session_carry(44100);
   assert!(carry.stopped_history().is_none());
-  carry.history = Some(capture.suspend());
+  let session = Session::new(std::env::temp_dir());
+  capture.stop = session.stop.clone();
+  carry.history = Some(capture.suspend(44100));
+  let reload = session.reload_history().unwrap();
+  assert_eq!(reload["generation"], expected);
+  assert_eq!(reload["sampleRate"], 44100);
   assert_eq!(
     serde_json::to_value(carry.stopped_history()).unwrap(),
     serde_json::json!({"generation":expected,"sampleRate":44100})
   );
   drop(carry);
   worker.join().unwrap();
+  let tail = session.stop.lock().unwrap().clone().unwrap();
+  tail.wait().unwrap();
+  tail.wait().unwrap();
+  assert_eq!(session.reload_history().unwrap(), reload);
+  *session.views.lock().unwrap() = Arc::new(Mutex::new(new_views()));
+  assert!(session.reload_history().unwrap()["sampleRate"].is_null());
 }
 
 fn export(name: &str, bytes: Vec<u8>) {

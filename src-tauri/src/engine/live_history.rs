@@ -59,7 +59,28 @@ impl Views {
   }
 }
 
-type StopBarrier = Arc<Mutex<Option<(u64, std::sync::mpsc::Receiver<()>)>>>;
+// Stop and a reloaded document can inspect the same unpublished tail.
+// Keep the producer metadata after the first reader observes completion.
+struct StoppedArchive {
+  generation: u64,
+  sample_rate: u32,
+  completion: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
+}
+
+impl StoppedArchive {
+  fn wait(&self) -> Result<(), String> {
+    let start = Instant::now();
+    let mut pending = self.completion.lock().map_err(|_| "history unavailable")?;
+    if let Some(rx) = pending.as_ref() {
+      rx.recv_timeout(std::time::Duration::from_millis(900).saturating_sub(start.elapsed()))
+        .map_err(|_| "history publication unavailable")?;
+      *pending = None;
+    }
+    Ok(())
+  }
+}
+
+type StopBarrier = Arc<Mutex<Option<Arc<StoppedArchive>>>>;
 
 pub(crate) struct Session {
   stop: StopBarrier,
@@ -318,11 +339,16 @@ impl Session {
       .map_err(|_| "history unavailable")?
       .clone();
     let state = views.lock().map_err(|_| "history unavailable")?;
+    let stopped = self.stop.lock().map_err(|_| "history unavailable")?;
+    // A subsequent Clear or new capture owns a strictly newer generation.
+    let tail = stopped
+      .as_ref()
+      .filter(|tail| tail.generation >= state.generation);
     let policy = self.retention.lock().map_err(|_| "history unavailable")?;
     Ok(serde_json::json!({
        "retentionSec": policy.configured.then_some(policy.window_ms / 1000),
-       "generation": state.generation,
-       "sampleRate": state.live.as_ref().map(|cut| cut.sample_rate)
+       "generation": tail.map_or(state.generation, |t| t.generation),
+       "sampleRate": tail.map(|t| t.sample_rate).or_else(|| state.live.as_ref().map(|cut| cut.sample_rate))
     }))
   }
 
@@ -405,7 +431,7 @@ impl Session {
 }
 
 impl Capture {
-  pub(crate) fn suspend(self) -> Self {
+  pub(crate) fn suspend(self, sample_rate: u32) -> Self {
     self
       .app
       .lock()
@@ -413,8 +439,11 @@ impl Capture {
       .suspend(self.generation);
     // Only the review reader waits for disk publication. Neither the meter
     // nor the capture callback waits for the writer at Stop.
-    *self.stop.lock().unwrap_or_else(|e| e.into_inner()) =
-      Some((self.generation, self.input.flush()));
+    *self.stop.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(StoppedArchive {
+      generation: self.generation,
+      sample_rate,
+      completion: Mutex::new(Some(self.input.flush())),
+    }));
     self
   }
   pub(crate) fn resume(self, app: &tauri::AppHandle) -> Self {

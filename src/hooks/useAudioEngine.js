@@ -73,7 +73,7 @@ const CAPTURE_INVALIDATION_RETRY_STEP_MS = 300;
  *   channelRolesRef: { current: any },
  *   dialogueGatingRef: { current: any },
  *   dialogueVadEngineRef: { current: any },
- *   transport: {rejoinRef?: {current: any},restoreStoppedHistory?: (history:any)=>void} & Pick<
+ *   transport: {rejoinRef?: {current: any},restoreStoppedHistory?: (history:any)=>void,clearReplacedMeasurement?:()=>void} & Pick<
  *     ReturnType<typeof import("./useCaptureTransport.js").useCaptureTransport>,
  *     "running" | "lifecycle" | "halt" | "markStarted" | "markStopped" | "markStopFailed" | "markSourceWaiting" | "beginAudioDropStream"
  *   >,
@@ -902,7 +902,14 @@ export function useAudioEngine({
               meter?.closeMeterResets(stoppedAt);
             }
             if (stoppedAt?.continuable === false) forgetPause();
+            // A Linux App replacement defers retirement until it actually
+            // measures. Stop may be the first proof that the worker did so.
+            if (pendingSourceReset && stoppedAt?.continuable) {
+              transport.clearReplacedMeasurement?.();
+              pendingSourceReset = false;
+            }
             meter?.reconcileLoss?.(stoppedAt);
+            if (pendingSourceReset) return stoppedAt;
             // Stop can beat the first renderer frame, even on a fresh Start.
             // Use the producer's final generation, including any queued Clear.
             if (intake.historyGeneration == null && (stoppedAt?.history || rejoinId != null))

@@ -847,7 +847,7 @@ export function MeterRuntimeProvider({ children }) {
     display,
     sourceMode,
     ledger,
-    transport,
+    transport: { ...transport, clearReplacedMeasurement: () => clearLiveDisplay(false, true) },
     routing,
     liveIntakeRef,
     liveContinuationRef,

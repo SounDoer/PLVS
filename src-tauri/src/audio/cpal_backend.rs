@@ -1436,7 +1436,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       *carry = Some(pipeline.into_live_session_carry(sample_rate));
       if let Some(session) = carry.as_mut() {
         session.history_clock = history_clock;
-        session.history = history.map(|capture| capture.suspend());
+        session.history = history.map(|capture| capture.suspend(sample_rate));
       }
     }
   }

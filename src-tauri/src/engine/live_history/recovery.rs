@@ -21,16 +21,17 @@ pub(crate) async fn live_history_gap(
     .map_err(|_| "history unavailable")?
     .clone();
   let barrier = if stopped == Some(true) && frozen.is_none() {
-    let mut slot = session.stop.lock().map_err(|_| "history unavailable")?;
-    slot.take_if(|(id, _)| *id == generation).map(|(_, rx)| rx)
+    let slot = session.stop.lock().map_err(|_| "history unavailable")?;
+    slot
+      .as_ref()
+      .filter(|stop| stop.generation == generation)
+      .cloned()
   } else {
     None
   };
   tauri::async_runtime::spawn_blocking(move || {
     if let Some(completion) = barrier {
-      completion
-        .recv_timeout(std::time::Duration::from_millis(900))
-        .map_err(|_| "history publication unavailable")?;
+      completion.wait()?;
     }
     let cut = {
       let state = views.lock().map_err(|_| "history unavailable")?;

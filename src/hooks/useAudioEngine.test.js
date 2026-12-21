@@ -1646,6 +1646,41 @@ describe("useAudioEngine", () => {
     });
 
     it.each([false, true])(
+      "retires the old App history only when Stop confirms the replacement (%s)",
+      async (continuable) => {
+        vi.spyOn(platform, "isLinux").mockReturnValue(true);
+        const props = baseProps({
+          current: { deviceId: "lb-main", format: "2:48000", continuable: true },
+        });
+        const intake = { ...props.intake, historyGeneration: 3 };
+        const clearReplacedMeasurement = vi.fn(() => {
+          intake.historyGeneration = null;
+        });
+        const restoreStoppedHistory = vi.fn(({ generation }) => {
+          intake.historyGeneration = generation;
+        });
+        vi.mocked(stopAudioCapture).mockResolvedValueOnce({
+          continuable,
+          history: { generation: 5, sampleRate: 48000 },
+        });
+        const input = {
+          ...props,
+          captureDeviceId: "app-" + "a".repeat(32),
+          intake,
+          transport: { ...props.transport, clearReplacedMeasurement, restoreStoppedHistory },
+        };
+        const view = renderHook((p) => useHarness(p), { initialProps: input });
+        await waitFor(() => expect(props.transport.markStarted).toHaveBeenCalledOnce());
+        expect(intake.historyGeneration).toBe(3);
+        view.rerender({ ...input, transport: { ...input.transport, ...transportFor(false) } });
+        await waitFor(() => expect(props.continuationRef.current?.continuable).toBe(continuable));
+        expect(intake.historyGeneration).toBe(continuable ? 5 : 3);
+        expect(clearReplacedMeasurement).toHaveBeenCalledTimes(continuable ? 1 : 0);
+        expect(restoreStoppedHistory).toHaveBeenCalledTimes(continuable ? 1 : 0);
+      }
+    );
+
+    it.each([false, true])(
       "uses native eligibility when App Stop beats delivery (%s)",
       async (continuable) => {
         vi.spyOn(platform, "isLinux").mockReturnValue(true);

@@ -181,6 +181,13 @@ pub(super) fn start<T: Send + 'static, S: Sink<T> + Send + 'static>(
           sink.gap(cursor.sequence + 1, last);
         }
         sink.flushed();
+        // Stop can drop a non-continuable producer before the writer drains.
+        // Its final publication still satisfies readers waiting on that Stop.
+        if let Some(flush) = input.flush.lock().unwrap_or_else(|e| e.into_inner()).take() {
+          if flush.cursor.generation == generation && flush.cursor.sequence <= last {
+            let _ = flush.published.send(());
+          }
+        }
         return sink;
       } else {
         // Only Stop touches this slot on the producer side. Recheck
@@ -285,6 +292,12 @@ fn rejected_write_retries_the_same_observation_before_accepting_more() {
 
 #[test]
 fn stop_completion_follows_the_final_append_and_gap() {
+  check_stop_completion(false);
+  check_stop_completion(true);
+}
+
+#[cfg(test)]
+fn check_stop_completion(drop_before_publication: bool) {
   use std::sync::mpsc;
   struct Slow(mpsc::Receiver<()>, mpsc::Sender<u64>);
   impl Sink<()> for Slow {
@@ -308,11 +321,12 @@ fn stop_completion_follows_the_final_append_and_gap() {
     published.try_recv(),
     Err(mpsc::TryRecvError::Empty)
   ));
+  let retained = (!drop_before_publication).then_some(producer);
   release.send(()).unwrap();
   published
     .recv_timeout(std::time::Duration::from_secs(3))
     .unwrap();
   assert_eq!(rx.try_iter().collect::<Vec<_>>(), [1, 2]);
-  drop(producer);
+  drop(retained);
   worker.join().unwrap();
 }

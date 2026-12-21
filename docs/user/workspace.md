@@ -120,7 +120,8 @@ stays visible and you can retry **Clear**.
 If you stop or switch to File immediately after **Clear**, PLVS checks whether the audio
 engine applied the reset. Only readings and audio drops after a successful reset carry over.
 Even if you stop before the first screen update, you can review readings already recorded
-in Live history.
+in Live history. On Linux, switching to another application keeps the previous readings
+until the new application has supplied audio, even if you stop before the display updates.
 
 In Dock, the toolbar button in the right control column shows a status icon while closed. Open the
 toolbar to see the summary, then click it for the same list in a floating window toward the inside
