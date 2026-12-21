@@ -129,12 +129,25 @@ describe("theme color contract", () => {
     expect(select.match(/hover:bg-ui-hover/g)).toHaveLength(6);
   });
 
-  it("derives neutral hover by moving Panel toward the scheme foreground", () => {
+  it("derives neutral hover from the nearest opaque surface, including portaled menus", () => {
     const css = readFileSync(new URL("../../index.css", import.meta.url), "utf8");
-
-    expect(css).toMatch(
-      /--ui-neutral-hover:\s*color-mix\(in srgb, var\(--card\) 90%, var\(--foreground\)\)/
-    );
+    const rules = css.split("}");
+    for (const [selector, base] of [
+      [".bg-card", "card"],
+      ["--ui-surface-panel", "card"],
+      [".bg-popover", "popover"],
+      ["--ui-surface-dock", "popover"],
+      [".bg-muted", "muted"],
+      [".bg-background", "background"],
+    ]) {
+      const rule = rules.find(
+        (rule) => rule.split("{")[0].includes(selector) && rule.includes("--ui-neutral-hover:")
+      );
+      expect(rule, selector).toContain(
+        "--ui-neutral-hover: color-mix(in srgb, var(--" + base + ") 90%, var(--foreground))"
+      );
+    }
+    expect(css).toMatch(/\.bg-secondary\s*\{\s*--ui-neutral-hover: var\(--ui-secondary-hover\)/);
   });
 
   it("keeps transparent field borders hidden on pointer hover", () => {

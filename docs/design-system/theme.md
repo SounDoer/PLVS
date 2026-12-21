@@ -78,7 +78,11 @@ do not gate a built-in Theme. These simulations are comparison aids. Review the 
 
 - [Raised shadows](foundations.md#opacity-and-elevation) use `--ui-shadow-color`.
   Default color is black. Opacity is 50% in Dark and 20% in Light.
-- `--ui-neutral-hover` mixes Panel Surface 10% toward Primary Text in [index.css](../../src/index.css).
+- `--ui-neutral-hover` mixes the nearest surface 10% toward Primary Text in [index.css](../../src/index.css).
+  Transparent controls inherit the mix. Use Raised for popovers, menus and Dock, Panel for
+  panels and editors, and the local fill for Workspace, Muted and Control. Nested surfaces
+  reset the base. Window opacity stays out of the mix. A global Panel mix left only two
+  percentage points of separation on default Raised surfaces.
   See [control states](components.md#states-and-motion) for use. Filled Primary, Secondary and Destructive buttons mix their own fill 10% toward Primary Text.
 - `interface.focusRing` supplies `--ring`. It follows Interface Accent unless overridden
   under **Advanced → Interface → Effects → Focus Ring**. See [Focus](components.md#focus).

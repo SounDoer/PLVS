@@ -81,7 +81,6 @@
 :root,
 .theme-preview {
   /* Opaque interaction colours. Keep these scoped to the draft as well as the app. */
-  --ui-neutral-hover: color-mix(in srgb, var(--card) 90%, var(--foreground));
   --ui-primary-hover: color-mix(in srgb, var(--primary) 90%, var(--foreground));
   --ui-destructive-hover: color-mix(in srgb, var(--destructive) 90%, var(--foreground));
   --ui-secondary-hover: color-mix(in srgb, var(--secondary) 90%, var(--foreground));
@@ -93,6 +92,33 @@
   --ui-snapshot-surface: color-mix(in srgb, var(--ui-activity-snapshot) 10%, var(--secondary));
   --ui-snapshot-active: color-mix(in srgb, var(--ui-activity-snapshot) 24%, var(--secondary));
   --ui-snapshot-hover: color-mix(in srgb, var(--ui-activity-snapshot) 36%, var(--secondary));
+}
+
+/* Recompute at each painted surface so transparent controls inherit the nearest fill.
+   Use opaque theme colors even when the window itself is translucent. */
+:root,
+.theme-preview,
+.bg-card,
+[class~="bg-[color:var(--ui-surface-panel)]"] {
+  --ui-neutral-hover: color-mix(in srgb, var(--card) 90%, var(--foreground));
+}
+
+body,
+.bg-background:not([data-control-field]) {
+  --ui-neutral-hover: color-mix(in srgb, var(--background) 90%, var(--foreground));
+}
+
+.bg-popover,
+[class~="bg-[color:var(--ui-surface-dock)]"] {
+  --ui-neutral-hover: color-mix(in srgb, var(--popover) 90%, var(--foreground));
+}
+
+.bg-muted {
+  --ui-neutral-hover: color-mix(in srgb, var(--muted) 90%, var(--foreground));
+}
+
+.bg-secondary {
+  --ui-neutral-hover: var(--ui-secondary-hover);
 }
 
 html {

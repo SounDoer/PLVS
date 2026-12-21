@@ -367,7 +367,7 @@ prospective space is shown with a translucent Accent fill and no separate outlin
 beneath visible. Directional placement and tab insertion share the same unframed two-line hint. The
 preview itself identifies the dragged panel; invalid areas show a brief pointer label instead. Input
 fields retain their
-existing boundary cues. Hover colours are generated as opaque colours; disabled controls retain
+existing boundary cues. Hover on a transparent control mixes 10% Primary Text into the surface beneath it. The result stays opaque; disabled controls retain
 their reduced opacity. Automatic borders mix Panel Surface 16% toward Primary Text. These interaction rules do not add Theme Editor settings.
 Panel title-bar buttons use opaque secondary text by default, with primary text and a subtle
 background on hover, matching the header toolbar. Disabled buttons retain reduced opacity.
