@@ -1,3 +1,4 @@
+import { dismissOnHeaderPress } from "../lib/popoverDismissal.js";
 import { shouldMountSplitBody } from "./panelVisibility.js";
 import { measurePinSplits } from "./panelPlacementGeometry.js";
 import { useCallback, useLayoutEffect, useState, useMemo, useRef } from "react";
@@ -346,7 +347,7 @@ export function LeafView({ node, path, style }) {
 
       {/* Panel Header: tabs and actions */}
       {!hidePanelHeaders && (
-        <div data-leaf-tabs className={PANEL_HEADER_BAR}>
+        <div data-leaf-tabs className={PANEL_HEADER_BAR} onPointerDown={dismissOnHeaderPress}>
           {/* Tab placement hint */}
           {isDragging && zoneHint === "tabs" && (
             <DropHint

@@ -2,6 +2,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { FloatingPanelHostProvider } from "../../hooks/FloatingPanelHostContext.jsx";
+import { useFloatingPanelDrag } from "../../hooks/useFloatingPanelDrag.js";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover.jsx";
 import { holdNavigationSurfaces, resetNavigationHold } from "../../uiNavigation/navigationHold.js";
 
@@ -16,6 +18,31 @@ function TestPopover(props) {
 
 describe("Popover", () => {
   afterEach(() => resetNavigationHold());
+
+  it("dismisses a popover when a native editor drag takes over the mouse press", () => {
+    function EditorHeader() {
+      const drag = useFloatingPanelDrag({ current: null }, vi.fn());
+      return (
+        <div {...drag}>
+          <span>Editor title</span>
+          <button>Rename</button>
+        </div>
+      );
+    }
+    const startDragging = vi.fn();
+    render(
+      <FloatingPanelHostProvider startDragging={startDragging}>
+        <EditorHeader />
+        <TestPopover defaultOpen />
+      </FloatingPanelHostProvider>
+    );
+    fireEvent.mouseDown(screen.getByText("Rename"), { button: 0 });
+    expect(screen.getByText("Popover content")).toBeTruthy();
+    expect(startDragging).not.toHaveBeenCalled();
+    fireEvent.mouseDown(screen.getByText("Editor title"), { button: 0 });
+    expect(screen.queryByText("Popover content")).toBeNull();
+    expect(startDragging).toHaveBeenCalledOnce();
+  });
 
   it("stays open across window blur when Agent Control opened it, until the user uses the window", () => {
     const onOpenChange = vi.fn();

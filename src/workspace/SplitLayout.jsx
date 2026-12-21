@@ -1,4 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef } from "react";
+import { dismissOnHeaderPress } from "../lib/popoverDismissal.js";
 import { Minimize2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PANEL_SURFACE_CLASS } from "@/components/ui/surfaceStyles.js";
@@ -437,7 +438,7 @@ function FullscreenOverlay() {
       tabIndex={-1}
     >
       {!(chromeData?.hidePanelHeaders ?? chromeData?.compactPanels) && (
-        <div className={PANEL_HEADER_BAR}>
+        <div className={PANEL_HEADER_BAR} onPointerDown={dismissOnHeaderPress}>
           <PanelTitleGroup icon={def.Icon} title={resolvePanelDisplayName(state, fullscreenId)} />
           <div className={PANEL_HEADER_ACTIONS}>
             <PanelInstanceProvider value={panelInstanceData}>

@@ -1,5 +1,6 @@
 import { useCallback, useRef } from "react";
 import { useFloatingPanelHost } from "./FloatingPanelHostContext.jsx";
+import { dismissPopovers } from "../lib/popoverDismissal.js";
 import { clampPanelPos } from "../lib/dragClamp.js";
 
 export function useFloatingPanelDrag(panelRef, onMove) {
@@ -33,6 +34,7 @@ export function useFloatingPanelDrag(panelRef, onMove) {
       )
         return;
       event.preventDefault();
+      dismissPopovers();
       void startDragging();
     },
     [startDragging]

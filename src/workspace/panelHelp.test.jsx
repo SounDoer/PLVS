@@ -68,6 +68,10 @@ describe.each([false, true])("panel help in fullscreen=%s", (fullscreen) => {
     );
     fireEvent.click(trigger);
     expect(screen.getByText("Clear Max Hold")).toBeTruthy();
+    fireEvent.pointerDown(trigger.closest(".compact-actions"), { button: 0 });
+    expect(screen.queryByRole("dialog", { name: "Panel gestures" })).toBeNull();
+    fireEvent.click(trigger);
+    expect(screen.getByText("Clear Max Hold")).toBeTruthy();
     rerender(renderLayout(0));
     expect(screen.queryByRole("button", { name: "Shortcuts and gestures" })).toBeNull();
     expect(screen.queryByRole("dialog", { name: "Panel gestures" })).toBeNull();

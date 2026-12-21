@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { POPOVER_SURFACE_CLASS } from "./surfaceStyles.js";
 import { LAYER_FLOATING } from "./layers.js";
 import { UiSurfaceScope } from "../../uiNavigation/uiSurfaceScope.jsx";
+import { DISMISS_POPOVERS } from "../../lib/popoverDismissal.js";
 import { navigationSurfacesHeld } from "../../uiNavigation/navigationHold.js";
 
 /** @param {{ open?: boolean, defaultOpen?: boolean, onOpenChange?: (...args: any[]) => any, [key: string]: any }} props */
@@ -27,8 +28,13 @@ function Popover({ open: controlledOpen, defaultOpen = false, onOpenChange, ...p
     const closeOnWindowBlur = () => {
       if (!navigationSurfacesHeld()) setOpen(false);
     };
+    const dismiss = () => setOpen(false);
+    window.addEventListener(DISMISS_POPOVERS, dismiss);
     window.addEventListener("blur", closeOnWindowBlur);
-    return () => window.removeEventListener("blur", closeOnWindowBlur);
+    return () => {
+      window.removeEventListener(DISMISS_POPOVERS, dismiss);
+      window.removeEventListener("blur", closeOnWindowBlur);
+    };
   }, [open, setOpen]);
 
   return (

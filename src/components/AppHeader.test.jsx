@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 
+import { PanelSettingsMenu } from "./PanelSettingsMenu.jsx";
+import { DEFAULT_PANEL_CONTROLS } from "../lib/panelControls.js";
 import { AppHeader } from "./AppHeader.jsx";
 import { useToolbarMenuNavigation } from "../uiNavigation/useToolbarMenuNavigation.js";
 import { buildAppStatusItems } from "../lib/appStatus.js";
@@ -369,6 +371,32 @@ describe("AppHeader", () => {
       .map((button) => button.ariaLabel);
 
     expect(buttons.indexOf("Views")).toBeLessThan(buttons.indexOf("Presets"));
+  });
+
+  it("dismisses panel settings on a bare app header press without waiting for click", () => {
+    const { container, props } = renderHeader();
+    const header = container.querySelector("header");
+    const onChange = vi.fn();
+    render(
+      <PanelSettingsMenu
+        activeTab="levelMeter"
+        panelTitle="Meter settings"
+        panelControls={DEFAULT_PANEL_CONTROLS}
+        onPanelControlsChange={onChange}
+        onPanelControlsReset={vi.fn()}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Panel settings" }));
+    const title = screen.getByRole("heading", { name: "Meter settings" });
+    fireEvent.pointerDown(title, { button: 0 });
+    fireEvent.pointerDown(header, { button: 2 });
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Panels" }), { button: 0 });
+    expect(title.isConnected).toBe(true);
+    props.onPointerDown.mockClear();
+    fireEvent.pointerDown(header, { button: 0 });
+    expect(title.isConnected).toBe(false);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(props.onPointerDown).toHaveBeenCalledOnce();
   });
 
   it("dismisses a toolbar menu on header press even when native dragging consumes the click", () => {

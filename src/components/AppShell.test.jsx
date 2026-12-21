@@ -19,6 +19,7 @@ vi.mock("../dock/DockStrip.jsx", () => ({ DockStrip: () => null }));
 vi.mock("./RecordingIndicator.jsx", () => ({ RecordingIndicator: () => null }));
 
 import { AppShell } from "./AppShell.jsx";
+import { Popover, PopoverContent } from "./ui/popover.jsx";
 
 const baseFooter = {
   sourceLabel: "Output · Test Device",
@@ -40,6 +41,27 @@ const baseProps = standIn({
   headerProps: {},
   showFileAnalysisResult: false,
   fileSummaryProps: {},
+});
+
+it("dismisses a popover before the auto-hidden toolbar has appeared and keeps drag available", () => {
+  const handleWindowDrag = vi.fn();
+  const { container } = render(
+    <AppShell
+      {...baseProps}
+      focusView={{ ...baseProps.focusView, autoHideControls: true }}
+      focusControlsVisible={false}
+      shellHandlers={{ ...baseProps.shellHandlers, handleWindowDrag }}
+      footer={baseFooter}
+    >
+      <Popover defaultOpen>
+        <PopoverContent>File details</PopoverContent>
+      </Popover>
+    </AppShell>
+  );
+  expect(screen.getByText("File details")).toBeTruthy();
+  fireEvent.pointerDown(container.querySelector(".cursor-move"), { button: 0 });
+  expect(screen.queryByText("File details")).toBeNull();
+  expect(handleWindowDrag).toHaveBeenCalledOnce();
 });
 
 describe("AppShell footer", () => {

@@ -1,3 +1,4 @@
+import { dismissOnHeaderPress } from "../lib/popoverDismissal.js";
 import { DeviceSelectionContent } from "./DeviceSelectionContent.jsx";
 import {
   Bookmark,
@@ -184,10 +185,7 @@ export function AppHeader({
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
       onPointerDown={(event) => {
-        // Native window dragging can consume the click Radix waits for to dismiss a popover.
-        if (event.target === event.currentTarget && event.button === 0 && openMenu) {
-          onMenuOpenChange(openMenu, false);
-        }
+        dismissOnHeaderPress(event);
         onPointerDown?.(event);
       }}
       onPointerUp={onPointerUp}

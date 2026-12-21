@@ -1,3 +1,4 @@
+import { dismissOnHeaderPress } from "../lib/popoverDismissal.js";
 import { TruncatingLabel } from "./TruncatingLabel.jsx";
 import { MiddleTruncatedText } from "./MiddleTruncatedText.jsx";
 import { useCallback } from "react";
@@ -105,7 +106,10 @@ export function AppShell({
                     className={SHELL_TOP_REVEAL_HOT_ZONE}
                     onPointerEnter={shellHandlers.showFocusControls}
                     onPointerLeave={shellHandlers.hideFocusControlsLater}
-                    onPointerDown={shellHandlers.handleWindowDrag}
+                    onPointerDown={(event) => {
+                      dismissOnHeaderPress(event);
+                      shellHandlers.handleWindowDrag(event);
+                    }}
                     onPointerUp={shellHandlers.releaseFocusControlsHold}
                     onPointerCancel={shellHandlers.releaseFocusControlsHold}
                   />

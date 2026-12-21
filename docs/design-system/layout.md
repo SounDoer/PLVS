@@ -27,8 +27,12 @@ control at the right edge. Rows without an action use the full width.
 
 ## Auto-hidden bars
 
-[AppHeader](../../src/components/AppHeader.jsx) dismisses the open toolbar menu on
-primary press on empty header space. Native window dragging can consume the later click.
+On primary press in empty [toolbar](../../src/components/AppHeader.jsx) or panel
+header space, dismiss open [popovers](../../src/components/ui/popover.jsx) in that
+window. Include the top reveal zone and native editor title drags. Use the
+[shared dismissal signal](../../src/lib/popoverDismissal.js) before native dragging
+can consume the click. Leave buttons, popover content and modal dialogs to their
+own handlers.
 
 [Bar visibility](../../src/hooks/useViewsChromeReveal.js) uses the shared
 [Delay](foundations.md#motion) and a separate Esc preview.

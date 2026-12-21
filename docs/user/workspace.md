@@ -114,7 +114,6 @@ toolbar to see the summary, then click it for the same list in a floating window
 of the screen. Capture interruptions and failures of enabled dialogue detection show the toolbar
 automatically. Channel-layout limits, screen-space reservation failures and update state do not.
 Opening Settings from the list opens the Dock Settings window and keeps Dock active.
-Press the empty area of the top toolbar to close its open menu, even when starting a window drag.
 Toolbar hover tips clear when the toolbar loses focus or hides; reopening it starts with no retained
 tip from the previous presentation.
 On macOS, button hover tips are available as soon as the Dock toolbar opens, without an initial
@@ -186,6 +185,11 @@ the window frame fails, PLVS attempts to restore the previous native frame.
 On Windows 11, **Hide Window Frame** also hides the outer system window outline; turning it off restores
 the system outline. **Auto-hide Controls** also uses a chromeless window, so the outline stays hidden
 while that mode is enabled. Normal windows retain their native shadow in either mode.
+Press an empty area of the top toolbar or a panel header to close an open popover
+such as Panel Settings or gesture help. You can start dragging the window from the
+toolbar in the same press. Dragging a Dock editor window by its title also closes
+popovers in that window.
+
 With **Auto-hide Controls** on, move to the top edge for the toolbar or the bottom edge
 for the footer. Each bar hides 300 ms after you leave it or the window. An open menu
 or a window drag keeps the toolbar visible. Escape shows both bars for three seconds.
