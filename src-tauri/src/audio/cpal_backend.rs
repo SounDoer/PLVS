@@ -2405,21 +2405,17 @@ mod pcm_buffer_pool_tests {
   }
 
   #[test]
-  fn checkout_returns_none_instead_of_blocking_when_pool_is_busy() {
+  fn exhausted_pool_returns_none_until_a_buffer_is_recycled() {
     let pool = PcmBufferPool::new(1, 4);
-    let _checked_out = pool.checkout().expect("buffer");
-    let worker_pool = pool.clone();
-    let (tx, rx) = std::sync::mpsc::channel();
+    let checked_out = pool.checkout().expect("buffer");
 
-    std::thread::spawn(move || {
-      tx.send(worker_pool.checkout().is_none())
-        .expect("send result");
-    });
+    // Keep the only buffer checked out on this thread: testing an empty pop does not need
+    // another thread to be scheduled within a wall-clock deadline.
+    assert!(pool.checkout().is_none());
 
-    assert_eq!(
-      rx.recv_timeout(std::time::Duration::from_millis(50)),
-      Ok(true)
-    );
+    pool.recycle(checked_out);
+    let _checked_out_again = pool.checkout().expect("recycled buffer");
+    assert!(pool.checkout().is_none(), "pool exceeded fixed capacity");
   }
 
   #[test]
