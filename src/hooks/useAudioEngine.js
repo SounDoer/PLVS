@@ -116,6 +116,7 @@ export function useAudioEngine({
     markSourceWaiting,
     beginAudioDropStream,
   } = transport;
+  const pauseRef = useRef(/** @type {Promise<void> | null} */ (null));
   const stopInFlightRef = useRef(
     /** @type {Promise<{continuable?: boolean} | undefined>} */ (Promise.resolve(undefined))
   );
@@ -189,7 +190,7 @@ export function useAudioEngine({
   // engine); writing its `.current` inside the effect is the intended ref-box mutation, so the
   // immutability rule is disabled here alongside exhaustive-deps.
   /* eslint-disable react-hooks/exhaustive-deps, react-hooks/immutability */
-  useEffect(() => {
+  const syncCapture = () => {
     const trackStop = (stopped) => {
       stopInFlightRef.current = stopped;
       const release = () => {
@@ -223,26 +224,33 @@ export function useAudioEngine({
         );
       }
       const stopResult = stopInFlightRef.current;
-      const endedSession = audioRef.current?.mode === "tauri";
-      const continuable = lifecycle !== "error" && audioRef.current?.continuable !== false;
+      // File navigation publishes stopped immediately. Keep the actual Stop
+      // decision alive even if its React effect is superseded by another Start.
+      const ended = audioRef.current?.mode === "tauri" ? audioRef.current : null;
+      const generation = intake.historyGeneration;
       let mounted = true;
-      void stopResult
-        .then((stoppedAt) => {
-          if (!mounted) return;
-          if (audioRef.current?.mode === "tauri") audioRef.current = null;
-          // Stop pauses: the next Start of this Source continues the measurement. A failure ends it.
-          if (endedSession && continuationRef) {
+      const pause = stopResult.then((stoppedAt) => {
+        if (ended && audioRef.current === ended) {
+          audioRef.current = null;
+          if (continuationRef && generation === intake.historyGeneration) {
             continuationRef.current = {
               deviceId: captureDeviceId,
               format: captureFormatSignature,
-              continuable: lifecycle !== "error" && (stoppedAt?.continuable ?? continuable),
+              continuable:
+                lifecycle !== "error" && (stoppedAt?.continuable ?? ended.continuable !== false),
             };
           }
-          if (lifecycle !== "error" && lifecycle !== "stopped") markStopped?.();
-        })
-        .catch((error) => {
-          if (mounted) markStopFailed?.(error);
-        });
+        }
+        if (mounted && lifecycle !== "error" && lifecycle !== "stopped") markStopped?.();
+      });
+      pauseRef.current = pause;
+      const release = () => {
+        if (pauseRef.current === pause) pauseRef.current = null;
+      };
+      void pause.then(release, (error) => {
+        release();
+        if (mounted) markStopFailed?.(error);
+      });
       return () => {
         mounted = false;
       };
@@ -885,6 +893,26 @@ export function useAudioEngine({
           })
         );
       }
+    };
+  };
+
+  useEffect(() => {
+    const pause = pauseRef.current;
+    if (!running || !pause) return syncCapture();
+    // Decide continuation only after native Stop and the final history read.
+    let active = true;
+    let dispose;
+    void pause.then(
+      () => {
+        if (active) dispose = syncCapture();
+      },
+      (error) => {
+        if (active) markStopFailed?.(error);
+      }
+    );
+    return () => {
+      active = false;
+      dispose?.();
     };
   }, [
     running,

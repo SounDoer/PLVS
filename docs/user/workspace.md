@@ -151,6 +151,9 @@ Dropped** does the same thing as the toolbar's **Clear** and starts a fresh meas
 All displays following the same Workbench share one Live history cursor. Selecting a moment,
 moving the cursor or returning to Live updates that Workbench. Other Workbenches and File
 playback keep their own positions. Visiting File Mode leaves your Live Snapshot in place.
+If you return immediately and press Start, PLVS waits for the previous capture to
+finish stopping before resuming the same measurement. A change to Live settings
+that requires a reset still clears the previous measurement.
 Switch back to Live Mode to see it again.
 
 Click or drag on a Live history chart to inspect a moment. The cursor stays where you placed it,

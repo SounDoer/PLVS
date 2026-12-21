@@ -1519,6 +1519,32 @@ describe("useAudioEngine", () => {
       return view;
     }
 
+    it.each([true, false])(
+      "waits for a File pause and history tail before deciding continuation (%s)",
+      async (continuable) => {
+        const props = baseProps({ current: null });
+        let release;
+        const tail = new Promise((resolve) => {
+          release = resolve;
+        });
+        const finishHistory = vi.fn(() => tail);
+        const input = { ...props, intake: { ...props.intake, finishHistory } };
+        vi.mocked(stopAudioCapture).mockResolvedValueOnce({ continuable });
+        const view = renderHook((p) => useHarness(p), { initialProps: input });
+        await waitFor(() => expect(props.transport.markStarted).toHaveBeenCalledOnce());
+        view.rerender({ ...input, transport: transportFor(false) });
+        await waitFor(() => expect(finishHistory).toHaveBeenCalledOnce());
+        view.rerender({ ...input, transport: transportFor(true) });
+        expect(startAudioCapture).toHaveBeenCalledOnce();
+        await act(async () => release());
+        await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2));
+        expect(startAudioCapture).toHaveBeenLastCalledWith(
+          expect.objectContaining({ continueSession: continuable })
+        );
+        if (continuable) expect(props.intake.reset).not.toHaveBeenCalled();
+      }
+    );
+
     it.each([false, true])("only continues a fresh App after healthy PCM (%s)", async (healthy) => {
       vi.spyOn(platform, "isLinux").mockReturnValue(true);
       const continuationRef = { current: null };
