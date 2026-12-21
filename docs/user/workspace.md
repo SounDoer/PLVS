@@ -134,7 +134,9 @@ This condition and **Audio Dropped** appear in the shared status list rather tha
 panels. Metric threshold colors remain attached to their readings.
 
 Live reports dropped audio even when no usable audio reaches the meters. A final count can
-arrive when capture stops. Resuming the same measurement keeps its accumulated drop count.
+arrive when capture stops. Reloading a stopped Workbench restores the drop count even if
+the previous capture failed and cannot resume. Resuming the same measurement keeps its
+accumulated drop count.
 If the device format changes while stopped, the new measurement starts with a fresh count.
 During automatic reconnection, the count includes losses from retry attempts until the first
 usable frame arrives. It then shows only losses from the successful connection.
@@ -155,6 +157,10 @@ If you return immediately and press Start, PLVS waits for the previous capture t
 finish stopping before resuming the same measurement. A change to Live settings
 that requires a reset still clears the previous measurement.
 Switch back to Live Mode to see it again.
+
+Clearing the measurement or turning history off returns all following displays to Live.
+If a display cannot load a Snapshot, it reports **Snapshot Unavailable**. Select a moment
+again to try with the latest history.
 
 Click or drag on a Live history chart to inspect a moment. The cursor stays where you placed it,
 even between loudness readings or in the newest part of the Waveform. Each panel uses the nearest

@@ -175,3 +175,145 @@ it("rebuilds archived channel labels and preserves exact matching local labels",
   });
   expect(review.getChannelMetadataSnap().rowAt(1).vectorscopePairLabel).toBe("C/R");
 });
+
+it("does not release a peer's cut on read failure or retire a later peer seek", async () => {
+  const { controller, request, pending } = fixture();
+  const original = state(1, 10);
+  controller.observe(original);
+  await controller.restoreFailed(original);
+  expect(request).not.toHaveBeenCalled();
+  const newer = state(2, 50);
+  controller.observe(newer);
+  await controller.restoreFailed(original);
+  expect(request).not.toHaveBeenCalled();
+  const done = controller.select(move(60));
+  await Promise.resolve();
+  expect(pending[0].targetMs).toBe(60);
+  pending[0].resolve(state(3, 60));
+  await done;
+});
+
+it("does not release a seek that commits while the previous read fails", async () => {
+  const { controller, request, pending } = fixture();
+  const original = state(1, 10);
+  controller.observe(original);
+  const done = controller.select(move(60));
+  await Promise.resolve();
+  const rejected = controller.restoreFailed(original);
+  pending[0].resolve(state(2, 60));
+  await done;
+  await rejected;
+  expect(request).toHaveBeenCalledOnce();
+});
+
+it("releases an unreadable peer cut only on the next explicit local selection", async () => {
+  const { controller, request, pending } = fixture();
+  const original = state(1, 10);
+  controller.observe(original);
+  await controller.restoreFailed(original);
+  expect(request).not.toHaveBeenCalled();
+  const done = controller.select(move(60));
+  await Promise.resolve();
+  expect(pending[0].targetMs).toBeNull();
+  pending[0].resolve(state(2));
+  await Promise.resolve();
+  expect(pending[1].targetMs).toBe(60);
+  pending[1].resolve(state(3, 60, 21));
+  await done;
+});
+
+it.each(["event", "reconcile"])(
+  "keeps a peer selection at identical coordinates after %s",
+  async (path) => {
+    const { controller, request, pending, publish } = fixture();
+    const done = controller.select(move(10));
+    await Promise.resolve();
+    const peer = state(2, 10);
+    if (path === "event") {
+      controller.observe(peer);
+      pending[0].resolve(state(1, 10));
+    } else {
+      pending[0].reject(new Error("Snapshot changed"));
+      await Promise.resolve();
+      pending[1].resolve(peer);
+    }
+    await done;
+    expect(publish.mock.lastCall[0]).toBe(peer);
+    await controller.restoreFailed(peer);
+    expect(request).toHaveBeenCalledTimes(path === "event" ? 1 : 2);
+  }
+);
+
+it("keeps the original cut after redisplay successfully retries a failed follower read", async () => {
+  const { controller, pending, publish } = fixture();
+  const original = state(1, 10);
+  controller.observe(original);
+  await controller.restoreFailed(original);
+  controller.redisplay();
+  controller.restored(publish.mock.lastCall[0]);
+  const done = controller.select(move(60));
+  await Promise.resolve();
+  expect(pending[0].targetMs).toBe(60);
+  pending[0].resolve(state(2, 60));
+  await done;
+});
+
+it.each([false, true])(
+  "checks the failed stamp after both release and inspection fail (peer advanced: %s)",
+  async (advanced) => {
+    const { controller, pending, publish } = fixture();
+    const selection = controller.select(move(10));
+    await Promise.resolve();
+    pending[0].resolve(state(1, 10));
+    await selection;
+    const cleanup = controller.restoreFailed(publish.mock.lastCall[0]);
+    await Promise.resolve();
+    pending[1].reject(new Error("release failed"));
+    await Promise.resolve();
+    pending[2].reject(new Error("inspection failed"));
+    await cleanup;
+    const done = controller.select(move(90));
+    await Promise.resolve();
+    expect(pending[3].expected).toBeUndefined();
+    pending[3].resolve(advanced ? state(2, 50) : state(1, 10));
+    await Promise.resolve();
+    if (!advanced) {
+      expect(pending[4].targetMs).toBeNull();
+      pending[4].resolve(state(2));
+      await Promise.resolve();
+    }
+    expect(pending.at(-1).targetMs).toBe(90);
+    pending.at(-1).resolve(state(3, 90, advanced ? 20 : 21));
+    await done;
+  }
+);
+
+it.each(["live", "peer", "reset"])(
+  "reconciles a lost cleanup reply before a queued seek (%s)",
+  async (outcome) => {
+    const { controller, pending, publish } = fixture();
+    const first = controller.select(move(10));
+    await Promise.resolve();
+    pending[0].resolve(state(1, 10));
+    await first;
+    const cleanup = controller.restoreFailed(publish.mock.lastCall[0]);
+    await Promise.resolve();
+    const next = controller.select(move(90));
+    pending[1].reject(new Error("lost reply"));
+    await Promise.resolve();
+    const inspected =
+      outcome === "reset"
+        ? { stamp: { generation: 4, revision: 0 }, position: null }
+        : state(2, outcome === "peer" ? 50 : null);
+    pending[2].resolve(inspected);
+    await Promise.resolve();
+    if (outcome === "live") {
+      expect(pending[3].targetMs).toBe(90);
+      pending[3].resolve(state(3, 90, 21));
+    } else expect(pending).toHaveLength(3);
+    await Promise.all([cleanup, next]);
+    expect(publish.mock.lastCall[0]?.position?.targetMs).toBe(
+      outcome === "live" ? 90 : outcome === "peer" ? 50 : undefined
+    );
+  }
+);

@@ -142,6 +142,45 @@ describe("useAudioEngine", () => {
     vi.mocked(stopAudioCapture).mockResolvedValue(undefined);
   });
 
+  it("retires the failed measurement before accepting a fresh Start after reload", async () => {
+    const intake = new FrameIntake({
+      live: true,
+      readGap: vi.fn(async () => ({
+        through: 1,
+        rows: [{ frame: { timestampMs: 5000, peakDb: [-9] } }],
+      })),
+    });
+    await intake.restoreStoppedHistory(3, 48000, 600, 1500);
+    expect(intake.snapshotPlaybackHistory().length).toBe(1);
+    const rejoinRef = { current: null };
+    renderHook(() =>
+      useHarness({
+        captureFormatSignature: "2:48000",
+        intake,
+        transport: { running: true, lifecycle: "starting", rejoinRef, halt: vi.fn() },
+        setAudio: vi.fn(),
+        setSelectedOffset: vi.fn(),
+        setShowClock: vi.fn(),
+        resetTimer: vi.fn(),
+        raiseNotice: vi.fn(),
+        halt: vi.fn(),
+      })
+    );
+    await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());
+    expect(vi.mocked(startAudioCapture).mock.lastCall[0].continueSession).toBe(false);
+    expect(intake.historyGeneration).toBeNull();
+    intake.pushFrame(
+      { timestampMs: 100, peakDb: [-2], historyGeneration: 4, historySequence: 1 },
+      600,
+      48000,
+      false,
+      1500
+    );
+    const rows = intake.snapshotPlaybackHistory();
+    expect(rows.length).toBe(1);
+    expect(rows.rowAt(0).peakDb).toEqual([-2]);
+  });
+
   it.each([42, null])("reclaims native roles across reload with stream %s", async (streamId) => {
     const resetTimer = vi.fn();
     const roles = ["R", "L"];

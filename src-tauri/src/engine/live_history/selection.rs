@@ -33,6 +33,13 @@ pub(crate) struct SnapshotState {
   pub position: Option<Position>,
 }
 
+impl SnapshotState {
+  pub(super) fn broadcast(self, app: &tauri::AppHandle) {
+    use tauri::Emitter;
+    let _ = app.emit("live-snapshot-changed", self);
+  }
+}
+
 impl Views {
   pub(super) fn snapshot(&self) -> SnapshotState {
     SnapshotState {
@@ -140,10 +147,9 @@ pub(crate) fn live_snapshot(
   target_ms: Option<f64>,
   offset_ms: Option<f64>,
 ) -> Result<SnapshotState, String> {
-  use tauri::Emitter;
   let state = session.update_snapshot(expected, target_ms, offset_ms)?;
   if expected.is_some() {
-    let _ = app.emit("live-snapshot-changed", state);
+    state.broadcast(&app);
   }
   Ok(state)
 }

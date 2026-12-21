@@ -2,6 +2,9 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useCaptureTransport } from "./useCaptureTransport.js";
+import { takeLiveReload } from "../ipc/liveReload.js";
+
+vi.mock("../ipc/liveReload.js", () => ({ takeLiveReload: vi.fn() }));
 
 function setup() {
   const display = {
@@ -11,12 +14,27 @@ function setup() {
     setShowClock: vi.fn(),
     clock: { startTimer: vi.fn(), stopTimer: vi.fn() },
   };
-  const intake = { beginCaptureSession: vi.fn() };
+  const intake = { beginCaptureSession: vi.fn(), restoreStoppedHistory: vi.fn(async () => true) };
   const hook = renderHook(() => useCaptureTransport({ display, getLiveIntake: () => intake }));
   return { ...hook, display, intake };
 }
 
 describe("useCaptureTransport lifecycle", () => {
+  it("restores recorded loss for stopped review even when native carry is unavailable", async () => {
+    const attachment = {
+      boundary: { streamId: null, droppedChunks: 7 },
+      continuable: false,
+      history: { sampleRate: 48000, generation: 3, retentionSec: 60 },
+    };
+    vi.mocked(takeLiveReload).mockReturnValueOnce(attachment);
+    const { result, intake } = setup();
+    await act(async () => {});
+    expect(intake.restoreStoppedHistory).toHaveBeenCalledOnce();
+    expect(result.current.audioDrop?.chunks).toBe(7);
+    expect(result.current.rejoinRef.current).toBeNull();
+    expect(result.current.running).toBe(false);
+  });
+
   it("preserves a Snapshot at Stop and reconciles cumulative losses once", async () => {
     const { result, display } = setup();
     let starting, stopping;

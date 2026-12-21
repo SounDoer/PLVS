@@ -95,30 +95,36 @@ it("joins an existing selection and finishes the same pages at the most recent p
   expect(result.current.snapshotIntake.snapshotPlaybackHistory().length).toBe(1);
   expect(live.current.snapshotPlaybackHistory()).toBeNull();
   await act(async () => {
-    observe({ ...state(3, 0), position: null });
+    observe({ stamp: { generation: 6, revision: 0 }, position: null });
+    observe(state(3, 2000));
   });
   expect(result.current.snapshotIntake).toBeNull();
 });
 
+function liveFixture(count) {
+  const live = { current: new FrameIntake({ live: true, readGap: vi.fn() }) };
+  const source = { current: { mode: "live" } };
+  const push = (n) =>
+    live.current.pushFrame(
+      {
+        timestampMs: n * 100,
+        peakDb: [-n],
+        historyGeneration: 7,
+        historySequence: n,
+      },
+      600,
+      48000,
+      false,
+      1500
+    );
+  for (let i = 1; i <= count; i++) push(i);
+  return { live, source, push };
+}
+
 it.each([1, 2, 3])(
   "freezes exactly the native publication at two rows when local delivery has %i",
   async (count) => {
-    const live = { current: new FrameIntake({ live: true, readGap: vi.fn() }) };
-    const source = { current: { mode: "live" } };
-    const push = (n) =>
-      live.current.pushFrame(
-        {
-          timestampMs: n * 100,
-          peakDb: [-n],
-          historyGeneration: 7,
-          historySequence: n,
-        },
-        600,
-        48000,
-        false,
-        1500
-      );
-    for (let i = 1; i <= count; i++) push(i);
+    const { live, source, push } = liveFixture(count);
     vi.mocked(onLiveSnapshot).mockResolvedValue(() => {});
     vi.mocked(liveSnapshot).mockImplementation(async (expected) => ({
       stamp: { generation: 7, revision: expected ? 1 : 0 },
@@ -180,3 +186,41 @@ it.each([1, 2, 3])(
     expect(reopened.rowAt(1).peakDb).toEqual([-2]);
   }
 );
+
+it("releases an unreadable local cut so the next seek can reach newer audio", async () => {
+  const { live, source, push } = liveFixture(3);
+  let cut = null;
+  let revision = 0;
+  let edge = 200;
+  vi.mocked(onLiveSnapshot).mockResolvedValue(() => {});
+  vi.mocked(liveSnapshot).mockImplementation(async (expected, targetMs) => {
+    if (expected) {
+      expect(expected.revision).toBe(revision);
+      revision++;
+      cut =
+        targetMs == null
+          ? null
+          : {
+              targetMs: Math.min(targetMs, cut?.endMs ?? edge),
+              token: cut?.token ?? revision,
+              startMs: 100,
+              endMs: cut?.endMs ?? edge,
+              firstSequence: 1,
+              sequence: cut?.sequence ?? edge / 100,
+              sampleRate: 48000,
+            };
+    }
+    return { stamp: { generation: 7, revision }, position: cut };
+  });
+  vi.mocked(readHistoryGap).mockClear().mockRejectedValueOnce(new Error("read failed"));
+  const { result } = renderHook(() => useMeterDisplay(live, source));
+  await act(async () => {});
+  await act(async () => result.current.selectSnapshot(0, { timestampMs: 100 }));
+  expect(readHistoryGap).toHaveBeenCalledOnce();
+  expect(result.current.selectedOffset).toBe(-1);
+  expect(cut).toBeNull();
+  edge = 400;
+  push(4);
+  await act(async () => result.current.selectSnapshot(0, { timestampMs: 400 }));
+  expect(result.current.snapshotTargetMs).toBe(400);
+});

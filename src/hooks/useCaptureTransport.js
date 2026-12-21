@@ -93,10 +93,12 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     if (!attachment?.boundary || lifecycleRef.current !== "stopped" || deviceTransitionRef.current)
       return;
     const { boundary, continuable, history } = attachment;
-    if (!boundary.streamId) restoreStoppedHistory(history);
-    if (!boundary.streamId && !continuable) return;
+    if (boundary.streamId == null) {
+      recordAudioDrop(boundary.droppedChunks);
+      restoreStoppedHistory(history);
+      if (!continuable) return;
+    }
     rejoinRef.current = attachment;
-    if (!boundary.streamId && boundary.droppedChunks) recordAudioDrop(boundary.droppedChunks);
     if (boundary.streamId) void startLiveForControl().catch(() => {});
   });
   useEffect(() => {

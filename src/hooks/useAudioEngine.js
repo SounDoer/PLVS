@@ -332,7 +332,11 @@ export function useAudioEngine({
       !captureDeviceUnavailable &&
       (applicationWaitRef.current ||
         (isTauri() && audioRef.current?.mode === "tauri") ||
-        (continuation && !continueSession));
+        // Stopped review can survive reload without any native carry.
+        // Retire that archive, including a pending read, on a fresh Start.
+        (rejoinId == null &&
+          !continueSession &&
+          (continuation || intake.historyGeneration != null)));
     const deferSourceReset = linuxApplication && clearAfterSourceCheck;
     let pendingSourceReset = deferSourceReset;
     let pendingApplicationMeasurement = linuxApplication;

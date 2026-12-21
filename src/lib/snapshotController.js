@@ -7,6 +7,16 @@ export function createSnapshotController({ request, publish, failed }) {
   let active = null;
   let disposed = false;
   let event = null;
+  let unreadable = null;
+  let accepted = null;
+
+  function isUnreadable(selection) {
+    return (
+      unreadable != null &&
+      selection?.stamp.generation === unreadable.generation &&
+      selection.stamp.revision === unreadable.revision
+    );
+  }
 
   function newer(a, b) {
     if (!a) return false;
@@ -46,12 +56,21 @@ export function createSnapshotController({ request, publish, failed }) {
         if (disposed) return;
         if (intent && (release || latest)) continue;
         if (intent && state.stamp.generation !== intent.generation) continue;
+        // A lost release and a failed inspection leave state unknown. Compare
+        // the newly inspected stamp before seeking into that same frozen cut.
+        if (intent && isUnreadable(state)) {
+          latest = intent;
+          release = true;
+          continue;
+        }
         if (!intent && !state.position) continue;
         state = await request(
           state.stamp,
           intent?.targetMs ?? null,
           intent?.relative ? intent.offset * 1000 : null
         );
+        // A matching time after reconciliation does not prove ownership.
+        accepted = intent ? state : null;
       } catch (error) {
         // A reply can be lost after commit. Reconcile once, never retry a
         // stale action against a different reader's selection.
@@ -60,7 +79,10 @@ export function createSnapshotController({ request, publish, failed }) {
         } catch {
           state = null;
         }
-        latest = null;
+        // A confirmed return to Live still orders a later click after the
+        // release, even if its reply was lost. Never seek over a peer's cut.
+        if (intent || !state || state.position || latest?.generation !== state.stamp.generation)
+          latest = null;
         release = false;
         if (!disposed && (!state || (intent && !state.position))) failed(error);
       }
@@ -110,6 +132,20 @@ export function createSnapshotController({ request, publish, failed }) {
       // Source navigation does not own the Live cursor. An in-flight
       // operation publishes its own result when it settles.
       if (!disposed && !active && state?.position) publish(state, null);
+    },
+    restored(selection) {
+      if (isUnreadable(selection)) unreadable = null;
+    },
+    async restoreFailed(selection) {
+      // A failed follower must not dismiss another display's Snapshot.
+      // Only release our own unchanged selection, using its original stamp.
+      if (active) await active;
+      if (disposed || state !== selection || active || latest || release || event) return;
+      unreadable = selection.stamp;
+      if (selection === accepted) {
+        release = true;
+        return schedule();
+      }
     },
     select(intent) {
       latest = intent;

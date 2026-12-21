@@ -112,6 +112,7 @@ struct Retention {
 // Workbench policy is independent of any reader's current analysis demand.
 #[tauri::command]
 pub(crate) fn set_history_retention(
+  app: tauri::AppHandle,
   session: tauri::State<'_, Session>,
   window_ms: u64,
 ) -> Result<(), String> {
@@ -125,6 +126,7 @@ pub(crate) fn set_history_retention(
     .retention
     .lock()
     .map_err(|_| "history unavailable")?;
+  let turning_off = window_ms == 0 && retention.window_ms > 0;
   if window_ms < retention.window_ms {
     state.shorten(window_ms);
   }
@@ -133,6 +135,12 @@ pub(crate) fn set_history_retention(
   session
     .recording
     .store(window_ms != 0, std::sync::atomic::Ordering::Relaxed);
+  if turning_off {
+    let snapshot = state.snapshot();
+    drop(retention);
+    drop(state);
+    snapshot.broadcast(&app);
+  }
   Ok(())
 }
 
@@ -167,7 +175,8 @@ pub(crate) fn clear_paused_live(
 ) -> Result<(), String> {
   use tauri::{Emitter, Manager};
   let session = app.try_state::<Session>();
-  if reset_paused_live(state, session.as_deref(), only_deferred)? && session.is_some() {
+  if let Some(snapshot) = reset_paused_live(state, session.as_deref(), only_deferred)? {
+    snapshot.broadcast(app);
     let _ = app.emit("live-history-status", Status::Ready);
   }
   Ok(())
@@ -177,7 +186,7 @@ fn reset_paused_live(
   state: &crate::state::AppState,
   session: Option<&Session>,
   only_deferred: bool,
-) -> Result<bool, String> {
+) -> Result<Option<selection::SnapshotState>, String> {
   if only_deferred
     && !state
       .live
@@ -186,7 +195,7 @@ fn reset_paused_live(
       .map_err(|_| "Live state unavailable")?
       .deferred_clear()
   {
-    return Ok(false);
+    return Ok(None);
   }
   let source = state.source.lock().map_err(|_| "source unavailable")?;
   if matches!(*source, crate::state::EngineSource::Live { .. }) {
@@ -203,12 +212,17 @@ fn reset_paused_live(
     .control
     .lock()
     .map_err(|_| "Live state unavailable")?;
-  if let Some(session) = session {
-    *session.views.lock().map_err(|_| "history unavailable")? = Arc::new(Mutex::new(new_views()));
+  let snapshot = if let Some(session) = session {
+    let initial = new_views();
+    let snapshot = initial.snapshot();
+    *session.views.lock().map_err(|_| "history unavailable")? = Arc::new(Mutex::new(initial));
     notify_readers(&session.subscribers, 0);
-  }
+    Some(snapshot)
+  } else {
+    None
+  };
   control.clear_stopped();
-  Ok(true)
+  Ok(snapshot)
 }
 
 // Register before the initial catch-up. Readers request pages independently
@@ -292,8 +306,7 @@ pub(crate) struct Capture {
   recording: Arc<std::sync::atomic::AtomicBool>,
   availability: Arc<Availability>,
   input: Producer<Observation>,
-  // A stopped session lives in AppState. Release the reverse reference
-  // to the app on Stop so the carry cannot keep the runtime alive.
+  // A paused carry must release the app once any queued Clear is published.
   app: Arc<Mutex<Notice>>,
 }
 
@@ -348,12 +361,16 @@ impl Session {
     // Retire the old generation even when cache creation fails.
     let initial = new_views();
     let generation = initial.generation;
+    let snapshot = initial.snapshot();
     let views = Arc::new(Mutex::new(initial));
     *self.views.lock().ok()? = views.clone();
+    snapshot.broadcast(app);
     notify_readers(&self.subscribers, 0);
     let file = Blocks::create(&self.cache).ok()?;
     let reader = Arc::new(file.file.try_clone().ok()?);
     let events = Arc::new(Mutex::new(Notice {
+      generation,
+      detach_after: None,
       app: Some(app.clone()),
       status: Status::Ready,
     }));
@@ -393,8 +410,7 @@ impl Capture {
       .app
       .lock()
       .unwrap_or_else(|e| e.into_inner())
-      .app
-      .take();
+      .suspend(self.generation);
     // Only the review reader waits for disk publication. Neither the meter
     // nor the capture callback waits for the writer at Stop.
     *self.stop.lock().unwrap_or_else(|e| e.into_inner()) =
@@ -404,6 +420,7 @@ impl Capture {
   pub(crate) fn resume(self, app: &tauri::AppHandle) -> Self {
     {
       let mut notice = self.app.lock().unwrap_or_else(|e| e.into_inner());
+      notice.detach_after = None;
       notice.app = Some(app.clone());
       notice.publish();
     }
@@ -509,12 +526,37 @@ enum Status {
 }
 
 struct Notice {
+  generation: u64,
+  detach_after: Option<u64>,
   app: Option<tauri::AppHandle>,
   status: Status,
 }
 
 impl Notice {
+  fn suspend(&mut self, generation: u64) {
+    // The writer can lag Stop. Keep the emitter only through the pending
+    // reset so readers attaching in between also receive the retirement.
+    if self.generation == generation {
+      self.app = None;
+    } else {
+      self.detach_after = Some(generation);
+    }
+  }
+
+  fn reset(&mut self, generation: u64) -> Option<tauri::AppHandle> {
+    self.generation = generation;
+    if self.detach_after == Some(generation) {
+      self.detach_after = None;
+      self.app.take()
+    } else {
+      self.app.clone()
+    }
+  }
+
   fn publish(&self) {
+    if self.detach_after.is_some() {
+      return;
+    }
     use tauri::Emitter;
     if let Some(app) = &self.app {
       let _ = app.emit("live-history-status", self.status);
@@ -591,11 +633,21 @@ impl Sink<Observation> for Writer {
       .floor
       .store(0, std::sync::atomic::Ordering::Relaxed);
     self.notify(Status::Ready);
+    let initial = Views {
+      generation,
+      ..Default::default()
+    };
+    let snapshot = initial.snapshot();
     if let Ok(mut state) = self.views.lock() {
-      *state = Views {
-        generation,
-        ..Default::default()
-      };
+      *state = initial;
+    }
+    let app = self
+      .app
+      .lock()
+      .unwrap_or_else(|e| e.into_inner())
+      .reset(generation);
+    if let Some(app) = app {
+      snapshot.broadcast(&app);
     }
     notify_readers(&self.subscribers, 0);
   }
@@ -1048,12 +1100,24 @@ mod tests {
     assert!(control.lock().unwrap().defer_clear().is_err());
     control.lock().unwrap().close(7);
     let before = control.lock().unwrap().inspect();
-    assert!(!reset_paused_live(&state, Some(&session), true).unwrap());
+    assert!(reset_paused_live(&state, Some(&session), true)
+      .unwrap()
+      .is_none());
     assert!(Arc::ptr_eq(&old, &session.views.lock().unwrap()));
     control.lock().unwrap().defer_clear().unwrap();
-    assert!(reset_paused_live(&state, Some(&session), true).unwrap());
+    let retired = reset_paused_live(&state, Some(&session), true)
+      .unwrap()
+      .unwrap();
+    assert_eq!(
+      retired,
+      session.views.lock().unwrap().lock().unwrap().snapshot()
+    );
+    assert_ne!(retired.stamp, old.lock().unwrap().snapshot().stamp);
+    assert!(retired.position.is_none());
     assert!(!Arc::ptr_eq(&old, &session.views.lock().unwrap()));
-    assert!(!reset_paused_live(&state, Some(&session), true).unwrap());
+    assert!(reset_paused_live(&state, Some(&session), true)
+      .unwrap()
+      .is_none());
     assert_eq!(
       control.lock().unwrap().inspect().measurement_id,
       before.measurement_id + 1

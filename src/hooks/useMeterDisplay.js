@@ -288,6 +288,7 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
         if (restored.current?.token === token) return show(restored.current.intake);
         if (loading?.token === token && !loading.abort.signal.aborted) {
           loading.show = show;
+          loading.selection = state;
           return;
         }
         if (intent && live.matchesPublication(state)) {
@@ -301,7 +302,7 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
         }
         const abort = new AbortController();
         restore.current = abort;
-        loading = { token, show, abort };
+        loading = { token, show, abort, selection: state };
         void restoreSnapshot(
           state,
           Array.from(live.spectrumKeys() ?? []),
@@ -312,11 +313,19 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
           .then((view) => {
             if (!view || abort.signal.aborted || controller.current !== instance) return;
             if (live.historyGeneration != null && live.historyGeneration !== generation) return;
+            instance.restored(loading.selection);
             restored.current = view;
             loading.show(view.intake);
           })
           .catch((error) => {
-            if (!abort.signal.aborted) raiseNotice("error", "Snapshot Unavailable", String(error));
+            if (abort.signal.aborted || loading?.abort !== abort) return;
+            const { selection } = loading;
+            loading = null;
+            restored.current = null;
+            anchor.current = null;
+            commitOffset(-1);
+            raiseNotice("error", "Snapshot Unavailable", String(error));
+            void instance.restoreFailed(selection);
           })
           .finally(() => {
             if (loading?.abort === abort) loading = null;

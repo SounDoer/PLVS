@@ -21,6 +21,8 @@ fn fixture() -> Writer {
     file,
     grid: vec![100., 200.],
     app: Arc::new(Mutex::new(Notice {
+      generation: 0,
+      detach_after: None,
       app: None,
       status: Status::Ready,
     })),
@@ -37,6 +39,21 @@ fn fixture() -> Writer {
     lost: 0,
     count: 0,
   }
+}
+
+#[test]
+fn stop_keeps_retirement_pending_until_the_last_queued_clear_is_visible() {
+  let mut writer = fixture();
+  let generation = writer.views.lock().unwrap().generation;
+  writer.app.lock().unwrap().suspend(generation + 2);
+  writer.reset(generation + 1);
+  assert_eq!(
+    writer.app.lock().unwrap().detach_after,
+    Some(generation + 2)
+  );
+  writer.reset(generation + 2);
+  assert_eq!(writer.views.lock().unwrap().generation, generation + 2);
+  assert_eq!(writer.app.lock().unwrap().detach_after, None);
 }
 
 fn export(name: &str, bytes: Vec<u8>) {
@@ -391,6 +408,7 @@ fn production_reader_replay() {
   assert_eq!(trailing.timeline.processed_sequence, 163);
   export("trailing", encode_range(&[], epoch, &trailing, false));
   writer.reset(epoch + 1);
+  assert_eq!(writer.app.lock().unwrap().generation, epoch + 1);
   let views = writer.views.lock().unwrap();
   assert_ne!(views.generation, epoch);
   assert!(views.live.is_none());
