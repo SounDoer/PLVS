@@ -379,7 +379,11 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
   // labelled follows what is on screen — including when the user zooms in on one band. That is
   // also why this lives here rather than in the bank: the backend has no idea what is visible.
   const spectrumPeakLabelList = useMemo(() => {
-    if (!spectrumPeakMarkers || !panelSpectrumData?.bands?.length) {
+    if (
+      !spectrumPeakMarkers ||
+      !panelSpectrumData?.bands?.length ||
+      !panelSpectrumData.dbList?.length
+    ) {
       resetSpectrumPeakTracker(spectrumState.tracker);
       return [];
     }
@@ -701,7 +705,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     onLeave: onSpectrumHoverLeave,
   } = useChartHover((xFrac) => {
     const data = panelSpectrumData;
-    if (!data?.bands?.length || !data?.dbList?.length) return null;
+    if (!data?.bands?.length || (!data.dbList?.length && !data.dbListB?.length)) return null;
     const segment = spectrumHoverSegment(
       xFrac,
       data.bands,
@@ -728,7 +732,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
       topPct: guide == null ? null : spectrumDbToTopFrac(guide, spectrumRange) * 100,
       freqLabel: formatSpectrumFreq(segment.hz),
       dbLabel: label(db),
-      dbLabelB: data.dbListB?.length ? label(dbB) : null,
+      dbLabelB: hoverLegend || data.dbListB?.length ? label(dbB) : null,
       noteLabel: freqToNote(segment.hz),
     };
   }, hoverKey);
@@ -841,8 +845,8 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
   const secondaryInk =
     selectedOffset >= 0 ? "var(--ui-spectrum-secondary-snap)" : "var(--ui-spectrum-secondary)";
   const hoverMaxField = () => {
-    if (spectrumMaxHold === "off" || !readoutMaxDb?.length) return null;
-    const pair = Boolean(hoverLegend && readoutMaxDbB?.length);
+    if (spectrumMaxHold === "off" || (!readoutMaxDb?.length && !readoutMaxDbB?.length)) return null;
+    const pair = Boolean(hoverLegend);
     const reading = (values, channel, color) => {
       const db = spectrumHoverValue(
         values,

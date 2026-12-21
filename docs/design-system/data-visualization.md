@@ -19,7 +19,7 @@ signal at full width and at the narrowest supported size.
 
 Leave 4px between ticks and plot. Prefer steps of 6 and 12 dB (6 LU for a 30 LU range) and adjust to available length. Keep the regular zero-based scale independent of the reference. See [panel alignment](layout.md#workspace-and-panels).
 
-Time rails choose natural time steps from the usable length. Place each label at its timestamp, including irregular file rows. Split complete vertical times into unit lines. Reduce density before abbreviating values.
+Time rails choose natural time steps from the usable length. Place each label at its timestamp, including irregular file rows. Split complete vertical times into unit lines. Reduce density to preserve complete values.
 
 For split plots with a bottom axis, reserve the measured row, gaps and panel insets.
 Vectorscope also reserves its correlation rail and, in Polar mode, the pair label.
@@ -49,12 +49,7 @@ independently from interface Border. Render the resolved color directly at full 
 
 Use 4px dashes and 4px gaps for every dashed measurement guide, including events,
 selection, crosshairs, spatial guides and timeline edge hints. Keep ordinary grid lines solid.
-Connect samples in log frequency and displayed dB before clipping. Hide the peak dot and label together outside the plot. Anchor dots to the current curve at the tracked frequency and displace labels only.
-Keep a 10px click target on visible Spectrum Hold edges. Exclude clipped closures and zero-area fills. Hover retains measured post-Tilt values beyond the plot. Use a dash for unavailable values, including readings at the calibrated bank floor.
-
-Spectrum peak labels share the hover HUD's 40% Control surface and 2px backdrop blur.
-
-Crosshair and latest-time lines draw Primary Text at 40% opacity. Off-window selection lines draw the resolved Selection at 60%. These overlays let traces show through.
+Crosshair and latest-time lines draw Primary Text at 40% opacity. Off-window selection lines draw the resolved Selection at 60%. If both edge cues point to the same side, show Selection alone. Preserve both on opposite sides.
 
 Optional Grid is available in Loudness (Y axis), Spectrum (X and Y axes), Stereo Map (one choice
 shared across modes), and the two 3D Spectrogram modes (one shared choice). It defaults off. The
@@ -70,7 +65,7 @@ from [UI_PREFERENCES.chart](../../src/preferences/data.js) and stay fixed across
 
 ```
 --ui-chart-trace-width      1.5   Main data curves, Spatial Scope outlines and Spectral Centroid
---ui-chart-envelope-width   1     Waveform edges and held data contours
+--ui-chart-envelope-width   1     Waveform edges
 --ui-chart-guide-width      1     Grids, reference lines and selection markers
 ```
 
@@ -93,11 +88,37 @@ each live fill. Spatial Scope uses the same 16% for its speaker field.
 
 Use Primary Text for unevaluated markers, including Sample Peak. A Profile can color
 an evaluated reading. Keep Level Zones independent. Level Meter peak lines are 1.5px.
+Keep the dynamic marker anchored and fade nearby tick labels continuously as clearance
+decreases. Preserve the readout's priority over the peak line.
 Use a 2px diameter for Polar Sample and lone Spatial Scope points, 6px solid data dots
 for Spectrum peaks and 8px outer diameters for Spatial Scope energy centers. Keep the
 main bed solid and the upper bed hollow with a 1.5px stroke.
 
+## Inspection and clipping
+
+Use JetBrains Mono S with tabular numbers and Secondary Text for context. Use series colors
+for valid readings. Spectrum peak labels share the HUD's 40% Control surface and 2px backdrop blur.
+Keep only enabled layers and applicable Hold readings. Show a dash for invalid or unavailable
+values. A missing history frame can suppress the whole HUD.
+
+Connect finite samples in plot coordinates before clipping. Break at missing samples. This
+keeps the interpolated level independent of zoom. Hide the value guide when neither trace
+is visible at the pointer. Preserve the time or frequency guide and valid readings outside
+the range. Align straight rails to device pixels where practical. Preserve measured positions.
+
 ## Instrument details
+
+### Spectrum and Spectrogram
+
+Interpolate Spectrum in log frequency. The value guide follows Primary, then Secondary.
+Hide a peak dot and its label together outside the plot before collision layout. Anchor dots
+to the current curve at the tracked frequency and displace labels only. Keep a 10px click
+target on visible Hold edges. Exclude clipped closures and zero-area fills.
+
+Use post-Tilt levels for both instruments. Spectrogram uses the painted column and reports
+the frequency, note and adjusted level of the same cell winner. Check validity
+before Tilt. The calibrated bank floor represents a saturated measurement, so it cannot
+distinguish exact silence from a weaker signal.
 
 ### Loudness
 

@@ -637,6 +637,29 @@ describe("SpectrumPanel", () => {
     expect(container.textContent).not.toContain("Max Hold:");
   });
 
+  it.each([{ levels: [] }, { levels: [NaN, NaN] }, { levels: [-110, -110] }])(
+    "uses the secondary guide when the first curve is absent or hidden (%#)",
+    ({ levels }) => {
+      stubHoverLayout();
+      const key = spectrumRequestKeyFromControls({ spectrumView: "lr" });
+      const { container } = renderPanel({
+        selectedOffset: -1,
+        panelControls: { spectrumView: "lr", spectrumMaxHold: "off" },
+        displayAudio: {
+          spectrumResultsByKey: {
+            [key]: liveResult({ bandCentersHz: BANDS, smoothDb: levels, smoothDbB: [-54, -54] }),
+          },
+        },
+      });
+      fireEvent.pointerMove(screen.getByTestId("spectrum-chart"), { clientX: 0, clientY: 120 });
+      expect(screen.getByText("R -54.0 dB")).toBeTruthy();
+      expect(screen.getByText(levels[0] === -110 ? "L -110.0 dB" : "L -")).toBeTruthy();
+      expect(
+        container.querySelector('[data-chart-crosshair="horizontal"]').getAttribute("style")
+      ).toContain("50%");
+    }
+  );
+
   it("leaves a single-curve hover reading unlabelled", () => {
     stubHoverLayout();
     renderPanel(liveAudioData(liveResult({ bandCentersHz: BANDS, smoothDb: [-40, -40] })));
