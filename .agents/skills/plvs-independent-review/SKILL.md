@@ -13,7 +13,8 @@ unbounded loop of full-range reviews keeps finding new corners instead of conver
    range and use the candidate commit as `--head`. For a push or merge, include the complete outgoing
    range. If the request is review-only and the intended changes are uncommitted, ask for a commit
    range or explain that the command reviews committed changes. Split a range that spans unrelated
-   concerns into one review per concern, or narrow the focus with `--include`.
+   concerns into one review per concern by choosing narrower commit ranges; `--include` adds
+   context and does not narrow the diff.
 2. State the expected user-visible behavior as `--intent`. Keep it the same across rounds: it
    describes the behavior, not the fix history. Use the relevant PLVS acceptance evidence after
    behavior validation, with the tested commit or environment and material gaps clear. Include
