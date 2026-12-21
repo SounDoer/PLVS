@@ -254,6 +254,8 @@ following component assignments are the working defaults for visual validation.
 - Apply 8px vertically and 12px horizontally around a simple dialog or each
   distinct editor header, body and footer. At Default the padded header
   content occupies 42px before dividers. Retain the existing tab strip.
+- In panel settings put Compact axis links and single-value resets after the
+  control at the right edge. Rows without an action use the full width.
 - In Settings align the title, labels and trailing controls 12px from the
   edges. Allow 4px between rows and 8px on each side of a 1px section divider.
 

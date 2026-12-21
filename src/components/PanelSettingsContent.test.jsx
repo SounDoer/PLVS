@@ -142,7 +142,9 @@ describe("PanelSettingsContent frequency link toggle", () => {
         axisViewportInstance()
       );
 
-      expect(screen.getByLabelText("link frequency range")).toBeTruthy();
+      const toggle = screen.getByLabelText("link frequency range");
+      const max = screen.getByLabelText(/frequency range max$/);
+      expect(max.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
   );
 
@@ -249,6 +251,8 @@ describe("PanelSettingsContent time link toggle", () => {
       );
 
       const toggle = screen.getByRole("button", { name: "link time range" });
+      const end = screen.getByLabelText("time range max");
+      expect(end.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(toggle.getAttribute("aria-pressed")).toBe("true");
       hoverForTip(toggle);
       expect(screen.getByText("Unlink Time Range").getAttribute("role")).toBe("tooltip");
@@ -2197,6 +2201,33 @@ describe("PanelSettingsContent", () => {
 
     expect(screen.queryByRole("button", { name: "reset spectrogram 3d elevation" })).toBeNull();
     expect(screen.getByRole("button", { name: "reset spectrogram 3d azimuth" })).toBeTruthy();
+  });
+
+  it("keeps the angle slider in place until the pointer is released", () => {
+    const view = (azimuth) => (
+      <PanelSettingsContent
+        activeTab="spectrogram"
+        panelControls={{
+          ...DEFAULT_PANEL_CONTROLS,
+          spectrogramMode: "lines",
+          spectrogram3dAzimuthDeg: azimuth,
+        }}
+        onPanelControlsChange={vi.fn()}
+      />
+    );
+    const { rerender } = render(view(135));
+    const slider = screen.getByLabelText("spectrogram 3d azimuth");
+    const reset = () => screen.queryByLabelText("reset spectrogram 3d azimuth");
+    fireEvent.pointerDown(slider, { button: 0 });
+    rerender(view(120));
+    expect(reset()).toBeNull();
+    fireEvent.pointerUp(slider);
+    expect(reset()).toBeTruthy();
+    fireEvent.pointerDown(slider, { button: 0 });
+    rerender(view(135));
+    expect(reset()).toBeTruthy();
+    fireEvent.pointerCancel(slider);
+    expect(reset()).toBeNull();
   });
 
   it("resets one view angle at a time, leaving the other and every other control untouched", () => {

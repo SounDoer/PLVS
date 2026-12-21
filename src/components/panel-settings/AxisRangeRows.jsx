@@ -19,13 +19,7 @@ import { SettingsRangeInput, SettingsRow } from "./SettingsWidgets.jsx";
 // The two inputs are the values at the ends of the rail, not the window and offset stored
 // underneath -- see timeViewportEdges. Rendering nothing without a history context keeps Dock, which
 // composes its own settings from the exported rows, and bare test renders unaffected.
-/**
- * Rides the `action` slot of the range row it governs, rather than taking a row of its own: the
- * spectrogram carries one of these per axis, in a panel that already has nine rows.
- *
- * Like SettingsResetButton it must hold its width in both states -- the label column is
- * `max-content`, so a control that changed size here would shift the input beside it.
- */
+// A non-linkable axis renders no trailing button or spacer.
 export function AxisLinkToggle({ kindId, label, tipLabel }) {
   const viewport = useAxisViewportLink(kindId);
   if (!viewport.linkable) return null;
@@ -33,7 +27,7 @@ export function AxisLinkToggle({ kindId, label, tipLabel }) {
   const Icon = viewport.linked ? Link2 : Link2Off;
   const tip = `${viewport.linked ? "Unlink" : "Link"} ${tipLabel}`;
   return (
-    <HoverTip tip={tip} side="top">
+    <HoverTip tip={tip} side="top" className="compact-actions shrink-0">
       <IconAction
         aria-label={label}
         aria-pressed={viewport.linked}
@@ -107,7 +101,7 @@ export function TimeRangeRow() {
   return (
     <SettingsRow
       label="Time Range"
-      controlAction={<AxisLinkToggle kindId="time" label="link time range" tipLabel="Time Range" />}
+      action={<AxisLinkToggle kindId="time" label="link time range" tipLabel="Time Range" />}
     >
       <SettingsRangeInput
         suffix="s"

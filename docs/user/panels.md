@@ -280,6 +280,8 @@ contour uses the panel's normal Snapshot action when available.
 
 Frequency content over time, as a **2D Heatmap**, **3D Lines**, or **3D Surface**, coloured by your
 theme. Choose the channel, tilt, smoothing, and level floor.
+The link buttons sit to the right of **Frequency Range** and **Time Range** when available.
+In 3D, a changed **Elevation** or **Azimuth** has a reset button to its right after adjustment.
 
 In 2D Heatmap, the hover age follows the cursor's time-axis position relative to the latest
 history time, including any time scrolled out of view. It stays fixed when the history is frozen.

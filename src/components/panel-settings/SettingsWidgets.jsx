@@ -48,12 +48,11 @@ export function SettingsGroup({ children }) {
  *   label: string,
  *   tooltip?: string,
  *   action?: import("react").ReactNode,
- *   controlAction?: import("react").ReactNode,
  *   uiTarget?: string,
  *   children: import("react").ReactNode,
  * }} props
  */
-export function SettingsRow({ label, tooltip, action, controlAction, uiTarget, children }) {
+export function SettingsRow({ label, tooltip, action, uiTarget, children }) {
   const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
     tip: tooltip,
     side: "top",
@@ -70,36 +69,16 @@ export function SettingsRow({ label, tooltip, action, controlAction, uiTarget, c
         className="flex h-[var(--ui-height-m)] items-center gap-1 whitespace-nowrap font-normal text-muted-foreground"
       >
         {label}
-        {action}
         {tipNode}
       </span>
       <div
         data-ui-target={uiTarget}
         className="flex min-h-[var(--ui-height-m)] min-w-0 items-center justify-end gap-2"
       >
-        {controlAction}
         {children}
+        {action}
       </div>
     </div>
-  );
-}
-
-// Rendered invisible rather than omitted while the value sits at its default. The label column is
-// `max-content`, so a button that comes and goes resizes it and shifts the control beside it — the
-// jump would land exactly as the slider leaves its default. `invisible` keeps the width and still
-// takes the control out of the accessibility tree.
-export function SettingsResetButton({ ariaLabel, tip, atDefault, onReset }) {
-  return (
-    <IconAction
-      aria-label={ariaLabel}
-      tip={atDefault ? undefined : tip}
-      aria-hidden={atDefault || undefined}
-      tabIndex={atDefault ? -1 : 0}
-      onClick={onReset}
-      className={cn("outline-none", atDefault && "invisible")}
-    >
-      <RotateCcw className="size-[length:var(--ui-icon)]" />
-    </IconAction>
   );
 }
 
@@ -130,8 +109,13 @@ export function SettingsSlider({
   formatValue,
   onCommit,
   commitOnRelease = false,
+  reset = undefined,
 }) {
   const [draftValue, setDraftValue] = useState(value);
+  // Keep the track under the pointer when a live drag crosses the default value.
+  const [resetAtDragStart, setResetAtDragStart] = useState(/** @type {boolean | null} */ (null));
+  const canReset = reset && value !== reset.defaultValue;
+  const finishDrag = () => setResetAtDragStart(null);
   const displayValue = formatValue(draftValue);
   const draftPercent = rangePercent(draftValue, min, max);
 
@@ -175,8 +159,15 @@ export function SettingsSlider({
     : null;
 
   return (
-    <div className="flex min-w-0 items-center justify-end">
+    <div className="compact-actions flex min-w-0 items-center justify-end gap-2">
       <RangeInput
+        onPointerDown={(event) => {
+          if (reset && event.button === 0) setResetAtDragStart(canReset);
+        }}
+        onPointerUpCapture={finishDrag}
+        onPointerCancelCapture={finishDrag}
+        onLostPointerCapture={finishDrag}
+        onBlur={finishDrag}
         aria-label={ariaLabel}
         aria-valuetext={displayValue}
         valueLabel={displayValue}
@@ -190,6 +181,15 @@ export function SettingsSlider({
         className="plvs-range w-16"
         style={{ "--range-pct": `${draftPercent}%` }}
       />
+      {reset && (resetAtDragStart ?? canReset) && (
+        <IconAction
+          aria-label={`reset ${ariaLabel}`}
+          tip={`Reset ${reset.label}`}
+          onClick={() => onCommit(reset.defaultValue)}
+        >
+          <RotateCcw className="size-[length:var(--ui-icon)]" />
+        </IconAction>
+      )}
     </div>
   );
 }

@@ -14,7 +14,6 @@ import {
   SettingsChoiceSelect,
   SettingsNumberInput,
   SettingsRangeInput,
-  SettingsResetButton,
   SettingsRow,
   SettingsSelect,
   SettingsSlider,
@@ -63,17 +62,9 @@ export function ControlRows({ rows, tab, controls, onChange: commit, slots = {} 
           </SettingsRow>
         );
       }
-      const action = ui.resettable ? (
-        <SettingsResetButton
-          ariaLabel={`reset ${ui.ariaLabel}`}
-          tip={`Reset ${ui.label}`}
-          atDefault={controls[row.key] === DEFAULT_PANEL_CONTROLS[row.key]}
-          onReset={() => commit({ [row.key]: DEFAULT_PANEL_CONTROLS[row.key] })}
-        />
-      ) : null;
-      const controlAction = ui.resettable ? null : (
+      const action = axisKindForRangeRow(tab, row.minKey) ? (
         <RangeRowLinkToggle moduleId={tab} minKey={row.minKey} label={ui.label} />
-      );
+      ) : null;
 
       return (
         <SettingsRow
@@ -81,7 +72,6 @@ export function ControlRows({ rows, tab, controls, onChange: commit, slots = {} 
           label={ui.label}
           tooltip={ui.tooltip}
           action={action}
-          controlAction={controlAction}
           // A dropdown names its own trigger, so `ui show dropdown` and the pointer agree.
           uiTarget={SELECT_WIDGETS.has(ui.widget) ? undefined : targetFor(rowKey)}
         >
@@ -179,6 +169,14 @@ function renderPanelControlWidget(row, tab, controls, commit, openKey, setOpenKe
         step={ui.step}
         value={controls[row.key]}
         formatValue={ui.format}
+        reset={
+          ui.resettable
+            ? {
+                label: ui.label,
+                defaultValue: DEFAULT_PANEL_CONTROLS[row.key],
+              }
+            : undefined
+        }
         onCommit={(value) => commit({ [row.key]: value })}
         commitOnRelease={ui.commitOnRelease === true}
       />
