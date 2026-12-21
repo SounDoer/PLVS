@@ -39,5 +39,7 @@ describe("control visual semantics", () => {
 
     expect(transport).not.toMatch(/ui-activity-(?:live|snapshot)[^\n]*transparent/);
     expect(transport).not.toContain("shadow-[");
+    expect(transport).toMatch(/transport-clock-space[^"]*tabular-nums/);
+    expect(transport).toMatch(/transport-status[^"]*tabular-nums/);
   });
 });

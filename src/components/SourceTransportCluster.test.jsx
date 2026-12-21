@@ -132,12 +132,6 @@ describe("SourceTransportCluster", () => {
       expect(container.querySelector('[data-label^="0"]').getAttribute("data-label")).toBe(
         "0".repeat(digits - 6) + ":00:00"
       );
-      expect(
-        container.querySelector(".transport-clock-space").classList.contains("tabular-nums")
-      ).toBe(true);
-      expect(container.querySelector(".transport-status").classList.contains("tabular-nums")).toBe(
-        true
-      );
       expect(screen.getByText(label)).toBeTruthy();
     }
   });
