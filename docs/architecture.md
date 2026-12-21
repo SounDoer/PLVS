@@ -587,7 +587,9 @@ The writer indexes Spectrum by observation sequence alongside time to disambigua
 Recovery pages join only requested keys to the timeline. The review indexes buffer up to
 12 incoming frames during a read. Changing a positive retention limit updates
 queued rows in place. A compatible Start keeps any outstanding repair. The Live meter, acknowledgement loop and peak followers
-continue independently. A delayed page cannot cross Clear. If the buffer fills, the reader
+continue independently. If the published cut has not advanced yet, the reader retries
+with up to 248 ms of total backoff. Clear, a new generation or a full queue invalidates
+the pending repair. A delayed page cannot cross Clear. If the buffer fills, the reader
 resumes from the delivered data and leaves a gap. A new observation after a stall is needed
 to detect a gap on this path.
 

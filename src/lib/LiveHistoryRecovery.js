@@ -2,6 +2,9 @@
 // transport, peak followers and acknowledgements continue on the normal path.
 // Abandon an unavailable prefix instead of growing an unbounded secondary queue.
 const MAX_PENDING = 12;
+// The archive writer can lag the delivery channel. Only the review index
+// waits, with a total delay below the Stop tail budget even without new frames.
+const PUBLICATION_DELAYS_MS = [8, 16, 32, 64, 128];
 
 export class LiveHistoryRecovery {
   constructor(read, append) {
@@ -126,6 +129,7 @@ export class LiveHistoryRecovery {
 
   async repair(pending) {
     this.reading = pending;
+    let waits = 0;
     try {
       while (this.pending === pending && pending.length) {
         const next = pending[0];
@@ -137,7 +141,13 @@ export class LiveHistoryRecovery {
             before,
           });
           if (this.pending !== pending) return;
-          if (through <= this.last) break;
+          if (through <= this.last) {
+            if (waits >= PUBLICATION_DELAYS_MS.length) break;
+            const delay = PUBLICATION_DELAYS_MS[waits++];
+            await new Promise((resolve) => setTimeout(resolve, delay));
+            // The loop checks the pending identity again after Clear or overflow.
+            continue;
+          }
           for (const { frame } of rows) this.append({ ...next, frame, recovered: true });
           this.last = through;
           continue;

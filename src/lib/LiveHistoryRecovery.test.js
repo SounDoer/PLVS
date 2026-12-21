@@ -250,3 +250,49 @@ it.each(["resize", "resume"])("preserves the pending gap on %s", async (action) 
   ]);
   if (action === "resize") expect(intake.getLoudnessHistory().capacity).toBe(1200);
 });
+
+it("waits for the writer when the published cut has not reached a gap", async () => {
+  vi.useFakeTimers();
+  try {
+    const { intake, push, readGap, complete } = fixture();
+    readGap.mockResolvedValueOnce({ through: 1, rows: [] });
+    push(1);
+    push(3);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(intake.snapshotPlaybackHistory().length).toBe(1);
+    expect(intake.livePeakFrames.length).toBe(2);
+    await complete();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(readGap).toHaveBeenCalledTimes(2);
+    const history = intake.snapshotPlaybackHistory();
+    expect(Array.from({ length: history.length }, (_, i) => history.timestampAt(i))).toEqual([
+      1040, 1080, 1120,
+    ]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each(["clear", "timeout"])("bounds publication retries on %s", async (mode) => {
+  vi.useFakeTimers();
+  try {
+    const { intake, push, readGap } = fixture();
+    readGap.mockResolvedValue({ through: 1, rows: [] });
+    push(1);
+    push(3);
+    await vi.advanceTimersByTimeAsync(0);
+    if (mode === "clear") intake.reset();
+    await vi.advanceTimersByTimeAsync(500);
+    const count = readGap.mock.calls.length;
+    if (mode === "clear") expect(count).toBe(1);
+    else {
+      expect(count).toBeGreaterThan(1);
+      expect(count).toBeLessThan(10);
+      expect(intake.snapshotPlaybackHistory().length).toBe(2);
+    }
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(readGap).toHaveBeenCalledTimes(count);
+  } finally {
+    vi.useRealTimers();
+  }
+});
