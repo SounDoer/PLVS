@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, renderHook } from "@testing-library/react";
 import { WorkspaceProvider } from "../workspace/WorkspaceContext.jsx";
 import { BlockingEditorsProvider } from "../hooks/BlockingEditorsContext.jsx";
@@ -8,6 +8,7 @@ import { LoudnessProfileProvider } from "../hooks/LoudnessProfileContext.jsx";
 import { SettingsProvider, useAppSettings } from "../settings/SettingsContext.jsx";
 import { SceneGuardProvider } from "../hooks/SceneGuardContext.jsx";
 import { DockProvider } from "../dock/DockContext.jsx";
+import * as persistence from "../persistence/index.js";
 import { presetsStore, settingsStore, workspaceStore } from "../persistence/index.js";
 import { stubMatchMedia } from "../testing/matchMedia.js";
 import {
@@ -111,6 +112,53 @@ describe("AnalysisSessionProvider", () => {
     settingsStore.reset();
     workspaceStore.reset();
     presetsStore.reset();
+  });
+
+  it("waits for persistence before acknowledging a File-mode Live edit", async () => {
+    const seen = mount();
+    act(() => seen.runtime.switchSource("file"));
+    let saved;
+    const barrier = new Promise((resolve) => {
+      saved = resolve;
+    });
+    const flush = vi.spyOn(persistence, "flushPersistence").mockImplementation(async () => {
+      await barrier;
+    });
+    try {
+      await act(async () => {
+        let completed = false;
+        const change = seen.session.changeLiveDialogueDetection(false).then((ok) => {
+          completed = ok;
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(flush).toHaveBeenCalled();
+        expect(settingsStore.read().liveDialogueDetection).toBe(false);
+        expect(completed).toBe(false);
+        saved();
+        await change;
+        expect(completed).toBe(true);
+      });
+    } finally {
+      saved();
+      flush.mockRestore();
+    }
+  });
+
+  it("reports a failed save separately from a rejected measurement change", async () => {
+    const seen = mount();
+    act(() => seen.runtime.switchSource("file"));
+    const flush = vi
+      .spyOn(persistence, "flushPersistence")
+      .mockRejectedValueOnce(new Error("write failed"));
+    try {
+      await act(async () => {
+        expect(await seen.session.changeLiveDialogueDetection(false)).toBe(false);
+      });
+      expect(seen.settings.liveDialogueDetection).toBe(false);
+      expect(settingsStore.read().liveDialogueDetection).toBe(false);
+    } finally {
+      flush.mockRestore();
+    }
   });
 
   it("preserves a File attempt's original computed views while current panels differ", () => {

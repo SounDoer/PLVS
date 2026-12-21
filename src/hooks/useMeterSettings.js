@@ -11,16 +11,13 @@ export function useMeterSettings() {
   );
 
   const setChannelLabelOverrides = useCallback((nextOverrides) => {
-    setChannelLabelOverridesState((prev) =>
-      sanitizeChannelLabelOverrides(
-        typeof nextOverrides === "function" ? nextOverrides(prev) : nextOverrides
-      )
+    const previous = sanitizeChannelLabelOverrides(settingsStore.read().channelLabelOverrides);
+    const next = sanitizeChannelLabelOverrides(
+      typeof nextOverrides === "function" ? nextOverrides(previous) : nextOverrides
     );
+    settingsStore.patch({ channelLabelOverrides: next });
+    setChannelLabelOverridesState(next);
   }, []);
-
-  useEffect(() => {
-    settingsStore.patch({ channelLabelOverrides });
-  }, [channelLabelOverrides]);
 
   useEffect(
     () =>

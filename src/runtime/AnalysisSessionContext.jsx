@@ -1,3 +1,4 @@
+import { flushPersistence } from "../persistence/index.js";
 import { isTauri } from "../ipc/env.js";
 import {
   createContext,
@@ -328,11 +329,26 @@ export function AnalysisSessionProvider({ children }) {
       try {
         await applyMeasurementRules(patch);
         commit();
-        return true;
       } catch (error) {
         raiseNotice("error", "Could not apply the Live measurement settings", error?.message, {
           requiresAttention: true,
         });
+        return false;
+      }
+      // A reload reads the leased Workspace. Wait for the queued change
+      // before reporting success. A failed save cannot undo a meter reset.
+      try {
+        await flushPersistence();
+        return true;
+      } catch (error) {
+        raiseNotice(
+          "error",
+          "Could not confirm the Live measurement settings were saved",
+          error?.message,
+          {
+            requiresAttention: true,
+          }
+        );
         return false;
       }
     },

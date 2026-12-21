@@ -450,9 +450,10 @@ The File toolbar has its own **Dialogue Detection** switch.
 
 **Dialogue Detector** selects the engine for [dialogue readouts](dialogue-gated-loudness.md)
 in both modes. You can choose a detector even with Live detection off. Changing the detector
-starts a fresh Live measurement only when Live detection is enabled. If the change fails,
-PLVS reports the failure in Status Notices and keeps the previous setting. File analyses keep
-the detection settings they started with.
+starts a fresh Live measurement only when Live detection is enabled. File analyses keep
+the detection settings they started with. If PLVS cannot apply a change, it keeps the
+previous setting and reports the failure in Status Notices. If saving fails after the
+change took effect, the new setting remains active but may be lost on reload.
 
 ## Import, export, and reset
 
