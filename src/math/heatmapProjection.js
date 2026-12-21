@@ -1,4 +1,4 @@
-import { SPECTRUM_TILT_PIVOT_HZ } from "./spectrumMath.js";
+import { SPECTRUM_BANK_MIN_DB, SPECTRUM_TILT_PIVOT_HZ } from "./spectrumMath.js";
 
 // In canonical canvas coordinates high frequencies are at the top. Split the
 // log axis halfway between row anchors, so each visible center belongs to one row.
@@ -45,7 +45,7 @@ function level(snap, k) {
   return typeof snap.dbAt === "function" ? snap.dbAt(k) : snap.dbList[k];
 }
 
-// Return the tilted display value. Only Hover requests the underlying measurement.
+// Return the tilted display value. Hover uses the same winner and checks validity before Tilt.
 export function heatmapLevel(plan, snap, y, reading) {
   const row = plan.rows[y];
   const { offsets, bands } = plan;
@@ -70,7 +70,7 @@ export function heatmapLevel(plan, snap, y, reading) {
   }
   if (reading) {
     reading.hz = row.hz || bands[winner].fCenter;
-    reading.db = raw;
+    reading.db = raw > SPECTRUM_BANK_MIN_DB ? db : NaN;
   }
   return db;
 }

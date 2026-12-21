@@ -15,7 +15,7 @@ import { findSpectrumPeakCandidates, buildSpectrumSvgFromBandsAndDb } from "./sp
 import { spectrumReadoutBands } from "../agentControl/spectrumReadout.js";
 
 const grid = (...hz) => hz.map((fCenter) => ({ fCenter }));
-it("reads the tilted winner's actual frequency, note and untilted level", () => {
+it("reads the tilted winner's actual frequency, note and displayed level", () => {
   const bands = grid(100, 200, 400, 800);
   const dbList = [-18, -42, -70, -21];
   const snap = { bands, dbList, dbListB: null, timestampMs: 0, dbAt: (i) => dbList[i] };
@@ -33,7 +33,7 @@ it("reads the tilted winner's actual frequency, note and untilted level", () => 
   expect(result).toMatchObject({
     freqLabel: formatSpectrumFreq(800),
     noteLabel: freqToNote(800),
-    dbLabel: "-21.0 dB",
+    dbLabel: "-22.0 dB",
   });
 });
 it("preserves each cell maximum including endpoints without promoting an out-of-view tone", () => {
@@ -182,4 +182,21 @@ it("interpolates the projected Stereo Map Hold lobes and keeps exact and nonfini
   expect(
     stereoHoldHoverValue([0, 30], spectrumHoverSegment(0.5, [100, 200], 150, 200), range, 1)
   ).toBeCloseTo(12 * Math.log2(Math.sqrt(150 * 200) / 100));
+});
+
+it.each([
+  [1000, -40, "-40.0 dB"],
+  [8000, -40, "-31.0 dB"],
+  [8000, -183.5, "-"],
+])("matches Tilt at %s Hz in both hover paths", (hz, raw, label) => {
+  const bands = grid(hz),
+    snap = { bands, dbList: [raw], timestampMs: 0 };
+  const view = { length: 1, rowAt: () => snap, timestampAt: (i) => (i === 0 ? 0 : NaN) };
+  const projection = heatmapProjection(bands, 1, 20, 20000, 3);
+  for (const cache of [null, { projection, paintedSnaps: view, W: 1, columnTimes: [0] }]) {
+    expect(
+      computeSpectrogramHoverPoint(0, 0.5, view, 0, 40, 40, [], 20, 20000, 40, false, cache, 3)
+        ?.dbLabel
+    ).toBe(label);
+  }
 });

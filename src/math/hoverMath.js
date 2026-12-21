@@ -1,4 +1,4 @@
-import { SPECTRUM_BANK_MIN_DB } from "./spectrumMath.js";
+import { SPECTRUM_BANK_MIN_DB, SPECTRUM_TILT_PIVOT_HZ } from "./spectrumMath.js";
 import { heatmapLevel } from "./heatmapProjection.js";
 import {
   LOUDNESS_DB_MIN,
@@ -285,7 +285,8 @@ export function computeSpectrogramHoverPoint(
   maxHz = 20000,
   ageReferenceMs = newestMs,
   fileMode = false,
-  painted = null
+  painted = null,
+  tiltDbPerOctave = 0
 ) {
   if (!snaps || !snaps.length || !(newestMs > oldestMs)) return null;
 
@@ -328,7 +329,11 @@ export function computeSpectrogramHoverPoint(
     const cursor = hzFromFrac(1 - yFrac, minHz, maxHz);
     const i = computeSpectrumHoverIndex(1 - yFrac, bands, minHz, maxHz);
     reading.hz = cursor;
-    reading.db = snap.dbAt ? snap.dbAt(i) : snap.dbList[i];
+    const raw = snap.dbAt ? snap.dbAt(i) : snap.dbList[i];
+    reading.db =
+      raw > SPECTRUM_BANK_MIN_DB
+        ? raw + tiltDbPerOctave * Math.log2(bands[i].fCenter / SPECTRUM_TILT_PIVOT_HZ)
+        : NaN;
   }
   const { hz, db } = reading;
   const markerNoteLabel = findMarkerNoteAtX(xFrac, markerNotes);

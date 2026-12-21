@@ -430,9 +430,10 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
       yMaxFreq,
       ageReferenceMs,
       sourceMode === "file",
-      heatmapCache?.current
+      heatmapCache?.current,
+      normalizedPanelControls.spectrumTiltDbPerOctave
     );
-  }, `${sourceMode}:${orientation}:${is3d}:${spectrogramSnaps.version}:${oldestMs}:${newestMs}:${ageReferenceMs}:${stableSampleMs}:${yMinFreq}:${yMaxFreq}:${visibleFrequencyMarkers.length}`);
+  }, `${sourceMode}:${orientation}:${is3d}:${spectrogramSnaps.version}:${oldestMs}:${newestMs}:${ageReferenceMs}:${stableSampleMs}:${yMinFreq}:${yMaxFreq}:${visibleFrequencyMarkers.length}:${normalizedPanelControls.spectrumTiltDbPerOctave}`);
   const onSpectrogramChartPointerDown = useCallback(
     (e) => {
       if (is3d && e.button === 2) {

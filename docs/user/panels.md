@@ -292,7 +292,7 @@ In 2D Heatmap, the hover age follows the cursor's time-axis position relative to
 history time, including any time scrolled out of view. It stays fixed when the history is frozen.
 Each frequency row shows the strongest signal in its range after Tilt. This keeps narrow signals
 visible in a small panel, though noise can look brighter when many frequencies share a row.
-Hover reports the frequency, note and level before Tilt of the point that determined the color.
+Hover reports the frequency, note and level after Tilt of the point that determined the color.
 Zooming in interpolates between measured points. Hover uses the frame drawn in that column. Gaps in time
 show no reading.
 
