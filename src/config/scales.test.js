@@ -302,3 +302,15 @@ describe("buildRtaBands", () => {
     expect(bands[bands.length - 1].fHigh).toBeLessThanOrEqual(20001);
   });
 });
+
+it("fits five equal intervals in 180px on dB and LU scales", () => {
+  for (const step of [6, 12])
+    expect(buildAdaptiveDbTicks(-5 * step, 0, 180).map((t) => t.v)).toEqual([
+      0,
+      -step,
+      -2 * step,
+      -3 * step,
+      -4 * step,
+      -5 * step,
+    ]);
+});

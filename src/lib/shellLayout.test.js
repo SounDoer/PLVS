@@ -23,7 +23,7 @@ describe("shellLayout token names", () => {
     expect(CAPTION_TEXT).toContain("--ui-font-s");
     expect(CAPTION_TEXT).not.toContain("--ui-fs-axis-value");
     expect(CAPTION_TEXT).toContain("--ui-font-sans");
-    expect(CAPTION_TEXT).toContain("tabular-nums");
+    expect(CAPTION_TEXT).toContain("proportional-nums");
     expect(CAPTION_TEXT).toContain("text-muted-foreground");
     expect(ANNOTATION_TEXT).toContain("--ui-text-annotation");
   });

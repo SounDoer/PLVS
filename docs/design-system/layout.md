@@ -11,6 +11,8 @@ Use a 4px gap between measurement panels and 4px vertical and 8px horizontal
 panel insets. Preserve internal chart geometry, including the centered square
 in Spatial Scope. Keep workspace panels and shell bars unframed.
 
+For left-axis plots, align the title text and plot start at 28, 32, 36 or 40px from the panel edge across the four profiles. This includes the 8px inset and 4px gap. Level Meter may widen the rail for a dynamic marker, reserving five Mono M characters plus 4px on each side (44, 50, 53 or 62px in total). Keep the common start when disabled.
+
 The app header uses Height L, including 4px above and below Height S controls.
 The footer uses Height L as its minimum. Both use 8px horizontal padding.
 A panel header uses Height S. Popover and dialog title rows use Height S as a

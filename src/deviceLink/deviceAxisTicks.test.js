@@ -203,7 +203,7 @@ describe("deviceAxisTicks", () => {
     const short = deviceAxisTicks("loudness", controls, { width: 400, height: 120 }, {}, []);
     const tall = deviceAxisTicks("loudness", controls, { width: 400, height: 400 }, {}, []);
     expect(labels(short.valueTicks)).toEqual(["+6", "0", "-60"]);
-    expect(labels(tall.valueTicks)).toEqual(expect.arrayContaining(["+6", "0", "-20", "-60"]));
+    expect(labels(tall.valueTicks)).toEqual(expect.arrayContaining(["+6", "0", "-24", "-60"]));
   });
 
   it("leaves the reference value out of the Loudness grid while its line is shown", () => {

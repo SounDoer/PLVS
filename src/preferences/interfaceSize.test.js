@@ -67,10 +67,11 @@ describe("interface size profiles", () => {
     expect(UI_PREFERENCES.scale.widthS).toBe(288);
   });
 
-  it("keeps axis geometry profile-independent", () => {
-    for (const size of INTERFACE_SIZE_OPTIONS.map(({ id }) => id)) {
-      const resolved = resolveInterfacePreferences(UI_PREFERENCES, size);
-      expect(resolved.layout.widthsPx).toBe(UI_PREFERENCES.layout.widthsPx);
-    }
+  it("aligns titles with the chart start in each profile", () => {
+    expect(
+      INTERFACE_SIZE_OPTIONS.map(
+        ({ id }) => resolveInterfacePreferences(UI_PREFERENCES, id).scale.chartStart
+      )
+    ).toEqual([28, 32, 36, 40]);
   });
 });

@@ -160,6 +160,7 @@ the channels in wider layouts. The bars use that space until the labels fit agai
 controls this rail together with numeric axes in Workspace and Dock. Momentary and Short-term use
 the same rail for M/ST and follow the same visibility choice. Enabling TP Max keeps the per-channel
 readings available in both orientations. Horizontal meters show the marker in a row under the bars.
+Enabling a dynamic marker can widen the scale to keep readings stable as digits change.
 In every direction, axis markers use
 the smaller axis font when their full label, including any arrow, needs more room. If it still
 cannot fit, the marker hides. Horizontal markers stay inside their rail at either end of the range.

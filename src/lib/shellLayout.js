@@ -63,7 +63,7 @@ export const FOOTER_DIVIDER = "mx-2 h-3 w-px shrink-0 bg-border";
 /** Keep technical annotations separate from the quieter axis ticks. */
 export const ANNOTATION_TEXT = "text-[color:var(--ui-text-annotation)]";
 export const CAPTION_TEXT =
-  "text-[length:var(--ui-font-s)] font-[family-name:var(--ui-font-sans)] font-normal tabular-nums leading-none text-muted-foreground";
+  "text-[length:var(--ui-font-s)] font-[family-name:var(--ui-font-sans)] font-normal proportional-nums leading-none text-muted-foreground";
 
 /**
  * Bottom metric line shared by panels whose chart area sits above an inline

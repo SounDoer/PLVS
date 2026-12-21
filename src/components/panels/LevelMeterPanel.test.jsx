@@ -746,47 +746,47 @@ describe("LevelMeterPanel", () => {
     it("fades the tick under the TP Max marker by how far it clears the reading", async () => {
       stubAxisLayout();
       const { container } = renderPanel({
-        displayAudio: { peakDb: [-9, -9], tpMax: -6.6 },
+        displayAudio: { peakDb: [-9, -9], tpMax: -7.6 },
         panelControls: { levelMeterMode: "peak", levelMeterTpMaxMarker: true },
       });
 
-      // Marker centre 96px, -5 tick centre 80px: 3px of clearance past touching, a quarter of a
+      // Marker centre 106px, -6 tick centre 90px: 3px of clearance past touching, a quarter of a
       // 12px tick height.
-      await waitFor(() => expect(tickByLabel(container, "-5").style.opacity).toBe("0.25"));
-      expect(tickByLabel(container, "-10").style.opacity).toBe("");
+      await waitFor(() => expect(tickByLabel(container, "-6").style.opacity).toBe("0.25"));
+      expect(tickByLabel(container, "-12").style.opacity).toBe("");
       expect(tickByLabel(container, "0").style.opacity).toBe("");
     });
 
     it("hides a tick the TP Max marker sits on", async () => {
       stubAxisLayout();
       const { container } = renderPanel({
-        displayAudio: { peakDb: [-9, -9], tpMax: -4.6 },
+        displayAudio: { peakDb: [-9, -9], tpMax: -5.6 },
         panelControls: { levelMeterMode: "peak", levelMeterTpMaxMarker: true },
       });
 
-      await waitFor(() => expect(tickByLabel(container, "-5").style.opacity).toBe("0"));
+      await waitFor(() => expect(tickByLabel(container, "-6").style.opacity).toBe("0"));
     });
 
     it("fades the tick under the loudness value marker the same way", async () => {
       stubAxisLayout();
       const { container } = renderPanel({
-        displayAudio: { peakDb: [-9, -9], momentary: -20 },
+        displayAudio: { peakDb: [-9, -9], momentary: -18 },
         panelControls: { levelMeterMode: "momentary", levelMeterValueMarker: true },
       });
 
-      await waitFor(() => expect(tickByLabel(container, "-20").style.opacity).toBe("0"));
+      await waitFor(() => expect(tickByLabel(container, "-18").style.opacity).toBe("0"));
       expect(tickByLabel(container, "-30").style.opacity).toBe("");
     });
 
     it("leaves every tick alone when no marker is shown", async () => {
       stubAxisLayout();
       const { container } = renderPanel({
-        displayAudio: { peakDb: [-9, -9], tpMax: -4.6 },
+        displayAudio: { peakDb: [-9, -9], tpMax: -5.6 },
         panelControls: { levelMeterMode: "peak", levelMeterTpMaxMarker: false },
       });
 
       const scale = container.querySelector("[data-level-meter-y-axis-scale]");
-      await waitFor(() => expect(tickByLabel(container, "-5")).toBeTruthy());
+      await waitFor(() => expect(tickByLabel(container, "-6")).toBeTruthy());
       for (const tick of scale.children)
         expect(/** @type {HTMLElement} */ (tick).style.opacity).toBe("");
     });

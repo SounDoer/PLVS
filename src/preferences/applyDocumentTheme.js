@@ -23,7 +23,7 @@ export function applyLayoutToDocument(prefs = UI_PREFERENCES) {
     setCssVar("--ui-" + suffix, value + "px");
   }
   const { typography, radii, spaceRem } = prefs;
-  const { heightsRem, widthsPx } = prefs.layout;
+  const { heightsRem } = prefs.layout;
   setCssVar("--ui-font-sans", typography.fontFamily);
   setCssVar("--radius", radii.card);
   spaceRem.forEach((rem, i) => setCssVar("--ui-space-" + i, rem + "rem"));
@@ -38,10 +38,8 @@ export function applyLayoutToDocument(prefs = UI_PREFERENCES) {
 
   setCssVar(
     "--ui-chart-y-axis-rail-w",
-    // The label column is the panel padding plus this rail. It keeps the 0.25rem + max(20px, 1.65
-    // axis font sizes) it had before the padding grew to 0.5rem, so plots still start under the
-    // panel title's text and every label keeps its room.
-    `calc(max(${widthsPx.yAxisRailMin}px, calc(var(--ui-font-s) * 1.65)) + 0.25rem - var(--ui-space-2))`
+    // The panel supplies the left inset and the gap to the plot.
+    "calc(var(--ui-chart-start) - var(--ui-space-2) - var(--ui-space-1))"
   );
 
   const sm = prefs.modules.stats.metrics;

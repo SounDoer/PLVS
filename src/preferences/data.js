@@ -15,9 +15,6 @@ export const UI_PREFERENCES = {
       spectrumModuleMin: 10,
       chartXAxisRowRem: 0.8,
     },
-    widthsPx: {
-      yAxisRailMin: 20,
-    },
   },
 
   typography: {

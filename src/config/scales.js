@@ -272,8 +272,8 @@ export const FREQ_LABELS = [
 
 const ADAPTIVE_TICK_MIN_GAP_PX = 24;
 
-/** dB step ladder (1-2-5 decade pattern); ticks land on multiples so 0 and round values always hit. */
-const DB_NICE_STEPS = [1, 2, 5, 10, 20, 50, 100];
+/** Prefer 6 dB and its multiples. Keep finer steps for short spans. */
+const DB_NICE_STEPS = [1, 2, 3, 6, 12, 24, 48, 96];
 
 /**
  * Frequency "nice number" tiers, coarse to fine. Each entry is the per-decade mantissa set, so the
@@ -311,7 +311,7 @@ export function formatFreqLabel(hz) {
  */
 export function buildAdaptiveDbTicks(minDb, maxDb, axisPx = 300) {
   if (!(maxDb > minDb)) return [{ v: maxDb, lb: formatDb(maxDb) }];
-  const maxTicks = Math.max(2, Math.floor(axisPx / 32));
+  const maxTicks = Math.max(2, 1 + Math.floor(axisPx / 32));
   const roundedMin = Math.round(minDb);
   const roundedMax = Math.round(maxDb);
   if (!(roundedMax > roundedMin)) {
@@ -320,7 +320,7 @@ export function buildAdaptiveDbTicks(minDb, maxDb, axisPx = 300) {
   const span = roundedMax - roundedMin;
   const step =
     DB_NICE_STEPS.find(
-      (s) => Math.floor(roundedMax / s) - Math.ceil(roundedMin / s) + 1 <= maxTicks
+      (s) => Math.ceil(roundedMax / s) - Math.floor(roundedMin / s) + 1 <= maxTicks
     ) ?? span;
   // Endpoints are always labeled; interior ticks land on multiples of the chosen step (0 included).
   const byValue = new Map([

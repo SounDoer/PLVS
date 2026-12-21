@@ -1,6 +1,6 @@
 import { normalizeInterfaceSize } from "../settings/defaults.js";
 
-function scale(fontS, fontM, fontL, heightS, icon) {
+function scale(fontS, fontM, fontL, heightS, icon, chartStart) {
   const heightM = heightS + 4;
   const toggle = 2 * Math.round(heightS / 3);
   return Object.freeze({
@@ -19,15 +19,16 @@ function scale(fontS, fontM, fontL, heightS, icon) {
     toggleThumb: toggle - 4,
     sliderTrack: toggle / 2,
     heightCap: heightM * 20,
+    chartStart,
   });
 }
 
 // CSS pixels. Resolve once per profile so JS geometry and CSS share the same rounding.
 const scales = {
-  small: scale(10, 12, 16, 24, 14),
-  default: scale(11, 14, 18, 26, 14),
-  large: scale(13, 15, 21, 28, 16),
-  "extra-large": scale(15, 18, 24, 32, 18),
+  small: scale(10, 12, 16, 24, 14, 28),
+  default: scale(11, 14, 18, 26, 14, 32),
+  large: scale(13, 15, 21, 28, 16, 36),
+  "extra-large": scale(15, 18, 24, 32, 18, 40),
 };
 
 export function interfaceScale(size) {

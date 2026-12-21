@@ -58,7 +58,7 @@ Choose size independently of weight, family and color.
 | Level Meter readouts and markers                                     | M    | Mono   |    400 |         1.0 |
 | Primary Stats values                                                 | L    | Mono   |    600 |         1.0 |
 
-Sans uses Inter. Mono uses JetBrains Mono. Use tabular figures for measurements.
+Sans uses Inter. Mono uses JetBrains Mono. Use tabular figures for measurement readouts. Ordinary chart ticks use proportional figures to keep signed labels within the rail.
 Reserve Tight (1.0) for compact single-line technical text. Use Normal (1.5)
 for wrapping content. Center text within fixed controls. Line height controls the
 text box and does not set the control height.

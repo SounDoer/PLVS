@@ -5,14 +5,14 @@ import { chartChannelName } from "@/lib/chartChannelName.js";
 
 const ANNOTATION =
   "font-[family-name:var(--ui-font-sans)] text-[length:var(--ui-font-s)] leading-none text-[color:var(--ui-text-annotation)]";
-const RAIL_OVERHANG = "[--channel-label-overhang:calc(var(--ui-space-2)+var(--ui-space-1)*0.5)]";
+const RAIL_OVERHANG = "[--channel-label-overhang:var(--ui-space-1)]";
 const LAYOUT_ROUNDING_PX = 1 / 64;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /**
  * @param {{ text: string, rail?: boolean } & import("react").ComponentPropsWithoutRef<"span">} props
- *   `rail`: the label sits in the shared label rail, right-aligned with the value labels, half the
- *   axis gap into it. Its box includes the left padding available to the text.
+ *   `rail`: the label sits in the shared label rail, right-aligned with the value labels, with 4px
+ *   of the panel padding available to the text.
  */
 export function ChannelLabel({ text: name, rail = false, className, ...props }) {
   const text = chartChannelName(name);
@@ -46,7 +46,7 @@ export function ChannelLabel({ text: name, rail = false, className, ...props }) 
         rail
           ? cn(
               RAIL_OVERHANG,
-              "-ml-[var(--channel-label-overhang)] flex w-[calc(100%+var(--channel-label-overhang))] shrink-0 translate-x-[calc(var(--ui-space-1)*0.5)] justify-end whitespace-nowrap"
+              "-ml-[var(--channel-label-overhang)] flex w-[calc(100%+var(--channel-label-overhang))] shrink-0 justify-end whitespace-nowrap"
             )
           : "block w-full truncate",
         className

@@ -12,10 +12,12 @@ Use [typography](foundations.md#typography) for type combinations and
 
 ## Axes and readouts
 
-Use tabular figures and Tertiary for resting numeric ticks, including the default
+Use proportional Inter S and Tertiary for resting numeric ticks, including the default
 3D spectrogram axes. Highlight interactive rails with Primary. When changing fonts,
 update text measurement, axis reserves and native geometry together. Check the same
 signal at full width and at the narrowest supported size.
+
+Leave 4px between ticks and plot. Prefer steps of 6 and 12 dB (6 LU for a 30 LU range) and adjust to available length. Keep the regular zero-based scale independent of the reference. See [panel alignment](layout.md#workspace-and-panels).
 
 For split plots with a bottom axis, reserve the measured row, gaps and panel insets.
 Vectorscope also reserves its correlation rail and, in Polar mode, the pair label.

@@ -6,7 +6,7 @@ import { applyLayoutToDocument } from "./applyDocumentTheme.js";
 import { resolveInterfacePreferences } from "./interfaceSize.js";
 const CHART_AXIS_ROW_HEIGHT = "max(0.8rem, calc(var(--ui-font-s) * 1.15))";
 const CHART_Y_AXIS_RAIL_WIDTH =
-  "calc(max(20px, calc(var(--ui-font-s) * 1.65)) + 0.25rem - var(--ui-space-2))";
+  "calc(var(--ui-chart-start) - var(--ui-space-2) - var(--ui-space-1))";
 const DRAWER_WIDTH_VAR = "--ui-width-s";
 
 describe("normal-mode typography variables", () => {
