@@ -27,7 +27,7 @@ export const TEXT_MIX = Object.freeze({
   "text-annotation": 0.8,
   "text-secondary": 0.65,
   border: 0.16,
-  grid: 0.08,
+  grid: 0.1,
 });
 
 function historyColor(hex, surface, palette = false) {

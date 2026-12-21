@@ -622,3 +622,21 @@ html[data-surface="dock-authoring"] .floating-editor {
 .panel-actions button:focus-visible {
   outline-offset: -2px;
 }
+
+/* SVG dash lists and DOM guide masks share the same CSS-pixel period. */
+:root {
+  --ui-chart-dash-length: 4px;
+  --ui-chart-dash: var(--ui-chart-dash-length) var(--ui-chart-dash-length);
+}
+.chart-dash {
+  border-style: solid;
+  --dash-direction: to bottom;
+  mask-image: repeating-linear-gradient(
+    var(--dash-direction),
+    black 0 var(--ui-chart-dash-length),
+    transparent var(--ui-chart-dash-length) calc(2 * var(--ui-chart-dash-length))
+  );
+}
+.chart-dash:is(.border-t, .border-b) {
+  --dash-direction: to right;
+}

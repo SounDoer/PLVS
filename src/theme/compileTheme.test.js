@@ -96,7 +96,7 @@ describe("compileTheme", () => {
     const resolved = compileTheme(authoringTheme());
 
     expect(resolved.css["--ui-loudness-grid"]).toBe(resolved.roles["loudness.grid"]);
-    expect(resolved.css["--ui-loudness-grid"]).toBe("#272727");
+    expect(resolved.css["--ui-loudness-grid"]).toBe("#2b2b2b");
   });
 
   it.each(["dark", "light"])(
@@ -112,7 +112,7 @@ describe("compileTheme", () => {
         })
       );
 
-      const expected = "#131313";
+      const expected = "#181818";
       for (const role of [
         "data.grid",
         "loudness.grid",

@@ -27,7 +27,7 @@ export function TimelineLatestEdgeHint({ active, className, edge = "right" }) {
       />
       <div
         className={cn(
-          "absolute border-dashed",
+          "absolute chart-dash",
           vertical ? "inset-x-0 border-t" : "inset-y-0 border-l",
           LATEST_EDGE_LINE_CLASS
         )}

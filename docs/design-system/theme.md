@@ -89,7 +89,7 @@ do not gate a built-in Theme. These simulations are comparison aids. Review the 
 - `--border` is opaque and `--input` aliases it. Use these directly on boundaries,
   dividers, outlines, range tracks and unchecked switches. Auto mixes Panel Surface
   16% toward Primary Text. Muted, Raised and Control mix 4%, 8% and 12% respectively. Advanced Border Color sets
-  the final color. [Grid lines](data-visualization.md#grid-lines) use a separate role.
+  the final color. [Grid lines](data-visualization.md#grid-lines) use a separate role. Grid mixes Panel Surface toward Primary Text independently of Border and renders at full opacity.
 
 ## Structural surface opacity
 

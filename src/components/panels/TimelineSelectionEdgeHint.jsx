@@ -49,7 +49,7 @@ export function TimelineSelectionEdgeHint({
       />
       <div
         className={cn(
-          "absolute border-dashed",
+          "absolute chart-dash",
           vertical ? "inset-x-0" : "inset-y-0",
           SELECTION_EDGE_LINE_CLASS,
           vertical

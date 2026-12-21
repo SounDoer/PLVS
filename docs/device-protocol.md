@@ -299,7 +299,7 @@ Spatial Scope controls: `colors` {`primary`, `secondary`, `grid`, `axisLabel`}: 
 beds' colours (`--primary` and the Theme's `core.secondaryData`, the Snapshot variants in a
 Snapshot), the rings' (`data.grid`) and the labels', and `band`, `bandB`, the two beds' Frequency
 Bands fills (`--ui-spectrum-primary` and `--ui-spectrum-secondary`, the beds' Snapshot colours in a
-Snapshot), drawn at `fillOpacity` (`SPATIAL_SCOPE_FILL_OPACITY`, 0.2). The view, the camera, Energy Centers
+Snapshot), drawn at `fillOpacity` (`CHART_FILL_OPACITY`, 0.16). The view, the camera, Energy Centers
 and Frequency Bands are in the geometry PLVS sends.
 
 Spectrogram controls; the rows themselves travel as PanelRows, the same rows in every mode:

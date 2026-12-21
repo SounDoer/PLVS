@@ -2,7 +2,7 @@ import { usePanelSnapshotHistory } from "../../hooks/usePanelSnapshotHistory.js"
 import { PanelNotice } from "./PanelNotice.jsx";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../../lib/panelControls.js";
-import { SPATIAL_SCOPE_FILL_OPACITY } from "../../lib/chartFill.js";
+import { CHART_FILL_OPACITY } from "../../lib/chartFill.js";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
 import {
   useFrameData,
@@ -196,8 +196,8 @@ function SpatialPlot({
                       y2={y}
                       stroke={roles["data.grid"]}
                       strokeWidth="var(--ui-chart-guide-width)"
-                      strokeDasharray="3 3"
-                      strokeDashoffset={ch.radius > 0 ? 3 : 0}
+                      strokeDasharray="var(--ui-chart-dash)"
+                      strokeDashoffset={ch.radius > 0 ? "var(--ui-chart-dash-length)" : 0}
                       vectorEffect="non-scaling-stroke"
                     />
                     {ch.radius > 0 && (
@@ -228,7 +228,7 @@ function SpatialPlot({
                         d={path}
                         transform={`translate(${centre[0]} ${centre[1]}) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI}) scale(${length / plotRadius} 1)`}
                         fill={ink}
-                        fillOpacity={SPATIAL_SCOPE_FILL_OPACITY}
+                        fillOpacity={CHART_FILL_OPACITY}
                         stroke="none"
                       />
                     )

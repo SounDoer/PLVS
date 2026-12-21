@@ -49,7 +49,6 @@ export function applyLayoutToDocument(prefs = UI_PREFERENCES) {
   setCssVar("--ui-chart-envelope-width", String(prefs.chart.envelopeWidth));
   setCssVar("--ui-chart-guide-width", String(prefs.chart.guideWidth));
   setCssVar("--ui-metric-row-min-h", `${sm.rowMinHeightRem}rem`);
-  setCssVar("--ui-vectorscope-grid-dash", prefs.modules.vectorscope.gridDiagDash);
 }
 
 /**

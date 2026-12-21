@@ -190,7 +190,7 @@ describe("SpectrogramPanel", () => {
       ink: "#a7a7a7",
       surfaceInk: "#f2f2f2",
       axisLabel: "#a7a7a7",
-      grid: "#2d2d2d",
+      grid: "#313131",
     });
   });
 
@@ -325,7 +325,7 @@ describe("SpectrogramPanel", () => {
       visibleSamples: 3,
     });
 
-    expect(container.querySelector('line[stroke-dasharray="2 4"]')).toBeNull();
+    expect(container.querySelector("line[data-frequency-change]")).toBeNull();
   });
 
   it("shows frequency change markers when the channel chip is selectable", () => {
@@ -342,7 +342,7 @@ describe("SpectrogramPanel", () => {
       visibleSamples: 3,
     });
 
-    expect(container.querySelector('line[stroke-dasharray="2 4"]')).toBeTruthy();
+    expect(container.querySelector("line[data-frequency-change]")).toBeTruthy();
   });
 
   it("queries sparse frequency markers and preserves their exact x positions", () => {
@@ -366,7 +366,7 @@ describe("SpectrogramPanel", () => {
       visibleSamples: 4,
     });
 
-    const lines = Array.from(container.querySelectorAll('line[stroke-dasharray="2 4"]'));
+    const lines = Array.from(container.querySelectorAll("line[data-frequency-change]"));
     expect(lines.map((line) => Number(line.getAttribute("x1")))).toEqual([0, 2000 / 3]);
     expect(lines.every((line) => line.getAttribute("opacity") === null)).toBe(true);
     expect(lines.map((line) => line.querySelector("title")?.textContent)).toEqual([
@@ -397,7 +397,7 @@ describe("SpectrogramPanel", () => {
       visibleSamples: 100,
     });
 
-    expect(container.querySelector('line[stroke-dasharray="2 4"]')).toBeTruthy();
+    expect(container.querySelector("line[data-frequency-change]")).toBeTruthy();
     expect(frequencyMarkerIndex.lastQueryStats()).toMatchObject({
       markersReturned: 1,
       markersInspected: 1,
@@ -573,7 +573,7 @@ describe("SpectrogramPanel", () => {
     };
 
     const twoD = renderPanel({ ...commonProps, panelControls });
-    expect(twoD.container.querySelector('line[stroke-dasharray="5 4"]')).toBeTruthy();
+    expect(twoD.container.querySelector("line[data-time-selection]")).toBeTruthy();
     twoD.unmount();
 
     const threeD = renderPanel({

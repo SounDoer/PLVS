@@ -397,7 +397,7 @@ export function LoudnessHistoryChart({
                 y2={refTopFrac * 220}
                 stroke="var(--ui-loudness-reference)"
                 strokeWidth="var(--ui-chart-guide-width)"
-                strokeDasharray="4 4"
+                strokeDasharray="var(--ui-chart-dash)"
                 vectorEffect="non-scaling-stroke"
               />
             ) : null}
@@ -429,7 +429,7 @@ export function LoudnessHistoryChart({
                 y2={220}
                 stroke="var(--ui-loudness-selection)"
                 strokeWidth="var(--ui-chart-guide-width)"
-                strokeDasharray="5 4"
+                strokeDasharray="var(--ui-chart-dash)"
                 vectorEffect="non-scaling-stroke"
               />
             ) : null}

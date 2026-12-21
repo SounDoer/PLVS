@@ -38,15 +38,15 @@
   --ui-loudness-shortterm-snap: #5864b8;
   --ui-loudness-reference: #c7c7c7;
   --ui-loudness-selection: #d97700;
-  --ui-loudness-grid: #2d2d2d;
+  --ui-loudness-grid: #313131;
   --ui-spectrum-primary: #d97700;
   --ui-spectrum-primary-snap: #9a7300;
   --ui-spectrum-secondary: #008ad9;
   --ui-spectrum-secondary-snap: #5864b8;
-  --ui-spectrum-grid: #2d2d2d;
+  --ui-spectrum-grid: #313131;
   --ui-vectorscope-trace: #d97700;
   --ui-vectorscope-trace-snap: #9a7300;
-  --ui-vectorscope-guides-stroke: #2d2d2d;
+  --ui-vectorscope-guides-stroke: #313131;
   --ui-vectorscope-correlation-safe: #34d399;
   --ui-vectorscope-correlation-warning: #fbbf24;
   --ui-vectorscope-correlation-critical: #f97373;

@@ -45,7 +45,6 @@ export const UI_PREFERENCES = {
     },
     vectorscope: {
       plotRadius: 240,
-      gridDiagDash: "2.6 3.4",
     },
   },
 };

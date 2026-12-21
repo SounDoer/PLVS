@@ -39,14 +39,18 @@ presentation locally until it fits again. Preserve the saved Views choice and th
 ## Grid lines
 
 Every optional panel Grid and every always-visible Vectorscope guide resolves from `data.grid`.
-The default recipe mixes the resolved Panel Surface 8% toward Primary Text,
+The default recipe mixes the resolved Panel Surface 10% toward Primary Text,
 independently from interface Border. Render the resolved color directly at full opacity.
 [Theme contract tests](../../src/components/ui/themeColorContract.test.js) guard this separation.
 
+Use 4px dashes and 4px gaps for every dashed measurement guide, including events,
+selection, crosshairs, spatial guides and timeline edge hints. Keep ordinary grid lines solid.
+Spectrum peak labels share the hover HUD's 40% Control surface and 2px backdrop blur.
+
 Crosshair and latest-time lines draw Primary Text at 40% opacity. Off-window selection lines draw the resolved Selection at 60%. These overlays let traces show through.
 
-Optional Grid is available in Loudness (Y axis), Spectrum (X and Y axes), Stereo Map (a separate
-choice for each mode), and the two 3D Spectrogram modes (one shared choice). It defaults off. The
+Optional Grid is available in Loudness (Y axis), Spectrum (X and Y axes), Stereo Map (one choice
+shared across modes), and the two 3D Spectrogram modes (one shared choice). It defaults off. The
 Vectorscope's orientation geometry is classified as Guides and stays visible. Waveform has neither
 a Grid nor a centre reference line. Stereo Map has no unconditional zero reference line.
 Dock's shared Loudness, Spectrum, and Stereo Map panels carry their Grid controls through
@@ -76,7 +80,7 @@ Spectrogram 3D Lines mesh retains its one-device-pixel performance exception.
 Polar Level, Stereo Map and classic Waveform across live and Snapshot views, Dock
 and Theme Preview. Constant alpha keeps levels equally visible at different heights
 and preserves overlapping Spectrum curves without a separate history layer on
-each live fill. Spatial Scope keeps its 20% speaker field.
+each live fill. Spatial Scope uses the same 16% for its speaker field.
 
 ## Instrument details
 
@@ -90,10 +94,6 @@ Reference LUFS drives an over-reference gradient on both traces. It adds no
 line, band or dedicated Y-axis tick.
 
 ### Vectorscope
-
-```
---ui-vectorscope-grid-dash       "2.6 3.4"  Diagonal grid dash pattern
-```
 
 Polar Sample draws the newest samples at full Trace opacity and fades linearly
 to transparent over the panel's **Persistence** duration. A Snapshot uses the

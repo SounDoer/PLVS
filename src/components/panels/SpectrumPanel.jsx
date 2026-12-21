@@ -1076,7 +1076,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
                       />
                       <div
                         data-spectrum-peak-marker
-                        className="absolute -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-xs border border-border bg-secondary px-1 py-0 font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-font-s)] tabular-nums text-[color:var(--ui-text-annotation)]"
+                        className="absolute -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-xs bg-secondary/40 backdrop-blur-[2px] px-1 py-0 font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-font-s)] tabular-nums text-[color:var(--ui-text-annotation)]"
                         style={{
                           left: `clamp(4ch, ${peak.left * 100}%, calc(100% - 4ch))`,
                           top: `max(1.6em, calc(${peak.top * 100}% - 7px))`,

@@ -754,7 +754,7 @@ function WaveformPanelContent({
                 y2={1}
                 stroke={themeColors.selection}
                 strokeWidth="var(--ui-chart-guide-width)"
-                strokeDasharray="5 4"
+                strokeDasharray="var(--ui-chart-dash)"
                 vectorEffect="non-scaling-stroke"
               />
             </svg>

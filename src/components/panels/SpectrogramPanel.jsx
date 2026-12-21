@@ -674,9 +674,10 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
                         x2={x}
                         y1={0}
                         y2={1000}
+                        data-frequency-change=""
                         stroke="var(--muted-foreground)"
                         strokeWidth="var(--ui-chart-guide-width)"
-                        strokeDasharray="2 4"
+                        strokeDasharray="var(--ui-chart-dash)"
                         vectorEffect="non-scaling-stroke"
                       >
                         <title>{`Frequency channel changed: ${marker.from} -> ${marker.to}`}</title>
@@ -688,9 +689,10 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
                         x2={selLineSvgX}
                         y1={0}
                         y2={1000}
+                        data-time-selection=""
                         stroke={spectrogramTheme.selection}
                         strokeWidth="var(--ui-chart-guide-width)"
-                        strokeDasharray="5 4"
+                        strokeDasharray="var(--ui-chart-dash)"
                         vectorEffect="non-scaling-stroke"
                       />
                     ) : null}

@@ -54,7 +54,7 @@ describe("Spatial Scope on the hardware display", () => {
         band: "var(--ui-spectrum-primary)",
         bandB: "var(--ui-spectrum-secondary)",
       },
-      fillOpacity: 0.2,
+      fillOpacity: 0.16,
     });
     expect(spatialScopeDeviceControls(resolve, true, roles).colors).toMatchObject({
       primary: "var(--ui-spectrum-primary-snap)",

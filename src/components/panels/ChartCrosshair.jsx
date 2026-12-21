@@ -1,4 +1,4 @@
-export const CHART_CROSSHAIR_CLASS = "border-dashed border-foreground/40";
+export const CHART_CROSSHAIR_CLASS = "chart-dash border-foreground/40";
 
 /** @param {{ leftPct: number, topPct?: number }} props */
 export function ChartCrosshair({ leftPct, topPct }) {
