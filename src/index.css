@@ -529,13 +529,31 @@ html[data-surface="dock-authoring"] .floating-editor {
 
 /* Keep the source and transport targets in the header as the action rail fills up. */
 .transport-pill {
-  container: transport / inline-size;
-  min-width: calc(2 * var(--ui-height-s));
+  min-width: calc(2 * var(--ui-height-s) + 2px);
 }
-@container transport (width < 13em) {
-  .transport-pill [data-ui-target="toolbar:transport"] {
+.transport-clock-space {
+  font-family: var(--ui-font-mono);
+}
+.transport-sizing [data-label]::before {
+  content: attr(data-label);
+}
+.transport-content:not([data-compact]) {
+  .transport-source,
+  .transport-source-locked {
+    width: var(--source-width);
+  }
+  .transport-action {
+    width: var(--action-width);
+  }
+}
+.transport-content[data-compact] {
+  .transport-action {
     width: var(--ui-height-s);
     margin-left: auto;
+    padding: 0;
+  }
+  .transport-source-locked {
+    display: none;
   }
   .transport-action-label,
   .transport-source-label {
@@ -551,10 +569,8 @@ html[data-surface="dock-authoring"] .floating-editor {
     justify-content: center;
   }
 }
-@container transport (width < 7em) {
-  .transport-status {
-    display: none;
-  }
+.transport-content[data-hide-status] .transport-status {
+  display: none;
 }
 
 /* Narrow panels exhaust the title first, then reduce horizontal target padding. */

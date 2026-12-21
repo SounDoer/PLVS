@@ -42,6 +42,14 @@ independently of weight, family and color.
 | Level Meter readouts and markers                                     | M    | Mono   |    400 |         1.0 |
 | Primary Stats values                                                 | L    | Mono   |    600 |         1.0 |
 
+The horizontal transport pill uses Height S and Font M. Size its three regions
+from LIVE, nine Mono characters and CANCEL, including icons and gaps. Reserve
+space through 999:59:59 and expand by one character per additional hour digit. The source has 12px left and 8px right
+padding. Center the readout and action with 4px and 8px padding per side,
+respectively. Use Sans 600 for source and action labels, Mono 400 for timecodes and Sans 400 for other
+status text. As space runs out, collapse the controls to icons first, then
+hide the entire status readout.
+
 Sans uses Inter. Mono uses JetBrains Mono. Use tabular figures for measurements.
 Reserve Tight (1.0) for compact single-line technical text. Use Normal (1.5)
 for wrapping content. Center text within fixed controls. Line height controls the

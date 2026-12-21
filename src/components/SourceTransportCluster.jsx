@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, FolderOpen, Play, Radio, RotateCw, Square } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -66,6 +66,40 @@ export function SourceTransportCluster({
         ? RotateCw
         : chrome.Icon;
   const vertical = presentation === "dock";
+  const isTimecode = /^\d+:\d{2}:\d{2}$/.test(state.statusLabel);
+  const clockDigits = isTimecode ? Math.max(9, state.statusLabel.length) : 9;
+  const clockRef = useRef(null);
+  const sizingRef = useRef(null);
+  const layoutRef = useRef(null);
+
+  // The sizing row stays at its natural width even when the header compresses the pill.
+  useLayoutEffect(() => {
+    const sizing = sizingRef.current;
+    const content = layoutRef.current;
+    const clock = clockRef.current;
+    if (!clock || !sizing || !content || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const width = sizing.getBoundingClientRect().width;
+      const available = content.getBoundingClientRect().width;
+      const iconWidth = sizing.parentElement.getBoundingClientRect().height;
+      const compactWidth = clock.getBoundingClientRect().width + iconWidth * (sourceLocked ? 1 : 2);
+      content.toggleAttribute("data-compact", available < width);
+      content.toggleAttribute("data-hide-status", available < compactWidth);
+      content.style.setProperty(
+        "--source-width",
+        `${sizing.firstElementChild.getBoundingClientRect().width}px`
+      );
+      content.style.setProperty(
+        "--action-width",
+        `${sizing.lastElementChild.getBoundingClientRect().width}px`
+      );
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(content);
+    observer.observe(sizing);
+    measure();
+    return () => observer.disconnect();
+  }, [vertical, sourceLocked]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -90,7 +124,7 @@ export function SourceTransportCluster({
         "flex shrink-0 items-center justify-center gap-1 text-[length:var(--ui-font-m)] font-semibold tracking-[0.06em] disabled:cursor-default disabled:opacity-50",
         vertical
           ? "dock-transport-action w-full"
-          : "ml-1 h-full w-[calc(4.6em+1.875rem)] rounded-full px-1",
+          : "transport-action ml-1 h-full rounded-full px-2",
         chrome.action
       )}
     >
@@ -110,78 +144,105 @@ export function SourceTransportCluster({
         "relative inline-flex max-w-full items-center overflow-hidden",
         vertical
           ? "dock-transport shrink-0 w-full flex-col rounded-xs"
-          : "transport-pill h-[var(--ui-height-s)] w-[calc(12em+5rem)] rounded-full leading-normal text-[length:var(--ui-font-m)]",
+          : "transport-pill h-[var(--ui-height-s)] rounded-full leading-normal text-[length:var(--ui-font-m)]",
         chrome.shell
       )}
     >
-      {vertical ? null : sourceLocked ? (
-        <span className="flex h-full shrink-0 items-center rounded-full px-2 text-[length:var(--ui-font-s)] font-semibold uppercase tracking-[0.08em]">
-          <span className="transport-source-label">{state.sourceLabel}</span>
-        </span>
-      ) : (
-        <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger asChild>
-            <button
-              ref={triggerRef}
-              type="button"
-              aria-label={`Source: ${state.sourceLabel}`}
-              className="transport-source flex h-full shrink-0 items-center gap-1 rounded-full px-2 text-[length:var(--ui-font-s)] font-semibold uppercase tracking-[0.08em] hover:bg-ui-hover"
-            >
-              <span className="transport-source-label">{state.sourceLabel}</span>
-              <ChevronDown className="size-[1em]" />
-            </button>
-          </PopoverTrigger>
-          <PopoverContent
-            ref={contentRef}
-            role="menu"
-            aria-label="Source"
-            align="start"
-            sideOffset={6}
-            className="w-auto min-w-[var(--radix-popover-trigger-width)] p-1"
-          >
-            {SOURCE_OPTIONS.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                role="menuitemradio"
-                aria-checked={sourceMode === option.id}
-                onClick={() => {
-                  setOpen(false);
-                  if (option.id !== sourceMode) onSourceModeChange(option.id);
-                }}
-                className="flex w-full items-center gap-2 rounded-xs px-2 py-1 text-left text-[length:var(--ui-font-m)] hover:bg-ui-hover"
-              >
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "size-1.5 shrink-0 rounded-full border",
-                    sourceMode === option.id
-                      ? "border-primary bg-primary"
-                      : "border-muted-foreground bg-transparent"
-                  )}
-                />
-                <span className="min-w-0 font-normal text-foreground">{option.label}</span>
-              </button>
-            ))}
-          </PopoverContent>
-        </Popover>
-      )}
       {!vertical && (
-        <TruncatingLabel
-          text={state.statusLabel}
-          side="bottom"
-          className="transport-status min-w-0 flex-1 px-1 text-[length:var(--ui-font-s)] font-normal tabular-nums"
-        />
+        <div
+          ref={sizingRef}
+          aria-hidden="true"
+          className="transport-sizing invisible flex w-max shrink-0 select-none font-semibold"
+        >
+          <span className="flex items-center pl-3 pr-2 tracking-[0.08em]" data-label="LIVE">
+            {!sourceLocked && <span className="ml-1 size-[1em]" />}
+          </span>
+          <span
+            ref={clockRef}
+            className="transport-clock-space px-1 font-normal"
+            data-label={"0".repeat(clockDigits)}
+          />
+          <span className="ml-1 flex items-center gap-1 px-2 tracking-[0.06em]" data-label="CANCEL">
+            <span className="size-[1em]" />
+          </span>
+        </div>
       )}
+      <div
+        ref={layoutRef}
+        className={vertical ? "contents" : "transport-content absolute inset-0 flex items-center"}
+      >
+        {vertical ? null : sourceLocked ? (
+          <span className="transport-source-locked flex justify-center h-full shrink-0 items-center rounded-full pl-3 pr-2 font-semibold uppercase tracking-[0.08em]">
+            <span className="transport-source-label">{state.sourceLabel}</span>
+          </span>
+        ) : (
+          <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger asChild>
+              <button
+                ref={triggerRef}
+                type="button"
+                aria-label={`Source: ${state.sourceLabel}`}
+                className="transport-source flex justify-center h-full shrink-0 items-center gap-1 rounded-full pl-3 pr-2 font-semibold uppercase tracking-[0.08em] hover:bg-ui-hover"
+              >
+                <span className="transport-source-label">{state.sourceLabel}</span>
+                <ChevronDown className="size-[1em]" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent
+              ref={contentRef}
+              role="menu"
+              aria-label="Source"
+              align="start"
+              sideOffset={6}
+              className="w-auto min-w-[var(--radix-popover-trigger-width)] p-1"
+            >
+              {SOURCE_OPTIONS.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={sourceMode === option.id}
+                  onClick={() => {
+                    setOpen(false);
+                    if (option.id !== sourceMode) onSourceModeChange(option.id);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-xs px-2 py-1 text-left text-[length:var(--ui-font-m)] hover:bg-ui-hover"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "size-1.5 shrink-0 rounded-full border",
+                      sourceMode === option.id
+                        ? "border-primary bg-primary"
+                        : "border-muted-foreground bg-transparent"
+                    )}
+                  />
+                  <span className="min-w-0 font-normal text-foreground">{option.label}</span>
+                </button>
+              ))}
+            </PopoverContent>
+          </Popover>
+        )}
+        {!vertical && (
+          <TruncatingLabel
+            text={state.statusLabel}
+            side="bottom"
+            className={cn(
+              "transport-status min-w-0 flex-1 px-1 text-center font-normal tabular-nums",
+              isTimecode && "font-[family-name:var(--ui-font-mono)]"
+            )}
+          />
+        )}
 
-      {vertical ? (
-        // Dock shows no label; match the hover tips of the neighbouring Dock controls.
-        <HoverTip tip={dockActionTip(state)} side="left" align="center" className="size-full">
-          {actionButton}
-        </HoverTip>
-      ) : (
-        actionButton
-      )}
+        {vertical ? (
+          // Dock shows no label; match the hover tips of the neighbouring Dock controls.
+          <HoverTip tip={dockActionTip(state)} side="left" align="center" className="size-full">
+            {actionButton}
+          </HoverTip>
+        ) : (
+          actionButton
+        )}
+      </div>
     </div>
   );
 }

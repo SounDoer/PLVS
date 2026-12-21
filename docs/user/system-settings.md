@@ -299,8 +299,10 @@ Settings, editors, confirmation and import/export
 dialogs, feedback, update details, and status lists adjust their widths with the selected size.
 Menus fit their content within size-aware limits. In short windows, the Presets list scrolls
 between its title and Add Preset. Floating editors adjust their height to the window and
-scroll long pages inside the frame. In a narrow header, the source and transport controls
-can switch to icons to keep the toolbar accessible. Dock windows follow the same widths and remain
+scroll long pages inside the frame. The timer reserves space for three hour digits and expands for longer sessions.
+In a narrow header, the source and transport controls
+switch to icons. If space gets tighter, the time or status disappears so both controls remain
+accessible. Dock windows follow the same widths and remain
 bounded by their monitor; the Dock strip layout remains independent. **Appearance** follows the system theme by default or
 uses a fixed theme. Light and Dark use three levels of text emphasis. The theme editor lets you build and save
 your own themes. The first time you open the editor in a window, it may briefly show a loading message.

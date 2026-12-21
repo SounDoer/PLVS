@@ -23,9 +23,10 @@ describe("SourceTransportCluster", () => {
     expect(source).not.toMatch(/rounded-full p-0\.5 transition-/);
   });
 
-  it("uses typography tokens instead of hard-coded transport text sizes", () => {
-    expect(source).toContain("text-[length:var(--ui-font-s)]");
-    expect(source).toContain("text-[length:var(--ui-font-m)]");
+  it("uses Font M throughout the transport pill", () => {
+    expect(source).toMatch(/transport-pill[^"]*var\(--ui-font-m\)/);
+    expect(source).toContain("var(--ui-font-mono)");
+    expect(source).not.toContain("--ui-font-s");
     expect(source).not.toContain("text-[11px]");
     expect(source).not.toContain("text-[11.5px]");
     expect(source).not.toContain("text-xs");
@@ -73,17 +74,17 @@ describe("SourceTransportCluster", () => {
 
   it("uses compact header control sizing", () => {
     expect(source).toContain("h-[var(--ui-height-s)]");
-    expect(source).toContain("w-[calc(12em+5rem)] rounded-full leading-normal");
+    expect(source).toContain('data-label="LIVE"');
+    expect(source).toContain('data-label="CANCEL"');
+    expect(source).toContain("transport-clock-space");
     expect(source).toContain("font-semibold");
-    expect(source).toContain("px-2");
+    expect(source).toContain("pl-3 pr-2");
     expect(source).toContain("px-1");
-    expect(source).toContain("w-[calc(4.6em+1.875rem)] rounded-full px-1");
+    expect(source).toContain("transport-action ml-1 h-full rounded-full px-2");
     expect(source).toContain("items-center justify-center gap-1");
-    expect(source).toContain("text-[length:var(--ui-font-s)]");
     expect(source).not.toContain("w-[104px]");
     expect(source).not.toContain("w-[224px]");
     expect(source).not.toContain("min-w-[86px]");
-    expect(source).not.toContain("var(--ui-font-s)*");
     expect(source).not.toContain("max-w-[340px]");
     expect(source).not.toContain("h-8");
     expect(source).not.toContain("px-3.5");
@@ -91,9 +92,9 @@ describe("SourceTransportCluster", () => {
 
   it("renders source, status, and action as one continuous pill", () => {
     expect(source).toContain("relative inline-flex max-w-full items-center overflow-hidden");
-    expect(source).toContain("h-[var(--ui-height-s)] w-");
+    expect(source).toContain("h-[var(--ui-height-s)] rounded-full");
     expect(source).toContain("p-1");
-    expect(source).toContain("rounded-full px-2");
+    expect(source).toContain("rounded-full pl-3 pr-2");
     expect(source).not.toContain("relative inline-flex items-center gap-1.5");
     expect(source).not.toContain("h-[1em] w-px bg-current opacity-30");
     expect(source).not.toContain("border-l border-current/20");
@@ -108,6 +109,31 @@ describe("SourceTransportCluster", () => {
     expect(source).toContain("min-w-[var(--radix-popover-trigger-width)]");
     expect(source).not.toContain("w-44");
     expect(source).not.toContain("w-72");
+  });
+
+  it("reserves three hour digits and grows only for longer clocks", () => {
+    const pill = (statusLabel) => (
+      <SourceTransportCluster
+        sourceMode="live"
+        onPrimaryAction={vi.fn()}
+        onSourceModeChange={vi.fn()}
+        state={{ ...baseState, statusLabel }}
+      />
+    );
+    const { container, rerender } = render(pill("Ready"));
+    for (const [label, digits] of /** @type {const} */ ([
+      ["Ready", 9],
+      ["999:59:59", 9],
+      ["1000:00:00", 10],
+      ["10000:00:00", 11],
+      ["00:00:00", 9],
+    ])) {
+      rerender(pill(label));
+      expect(container.querySelector('[data-label^="0"]').getAttribute("data-label")).toBe(
+        "0".repeat(digits)
+      );
+      expect(screen.getByText(label)).toBeTruthy();
+    }
   });
 
   it("renders source, status, and primary action", () => {
