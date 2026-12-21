@@ -10,11 +10,22 @@
           "path": { "type": "string" },
           "line": { "type": "integer" },
           "title": { "type": "string" },
+          "severity": { "type": "string", "enum": ["blocker", "should-fix", "edge"] },
+          "origin": { "type": "string", "enum": ["change", "pre-existing"] },
           "trigger": { "type": "string" },
           "impact": { "type": "string" },
           "reasoning": { "type": "string" }
         },
-        "required": ["path", "line", "title", "trigger", "impact", "reasoning"],
+        "required": [
+          "path",
+          "line",
+          "title",
+          "severity",
+          "origin",
+          "trigger",
+          "impact",
+          "reasoning"
+        ],
         "additionalProperties": false
       }
     },

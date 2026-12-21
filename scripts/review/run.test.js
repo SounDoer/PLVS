@@ -56,6 +56,7 @@ describe("independent change review", () => {
     const adapter = join(root, "adapter.mjs");
     writeFileSync(join(repo, "run.log"), "observed intended behavior\n");
     writeFileSync(join(repo, "dependency.txt"), "related dependency excerpt\n");
+    writeFileSync(join(repo, "decisions.md"), "Example: accept\n");
     writeFileSync(
       adapter,
       `
@@ -71,10 +72,11 @@ describe("independent change review", () => {
       assert.equal(readFileSync('source/neighbor.txt', 'utf8'), 'pinned context\\n');
       assert.equal(readFileSync(request.context[0], 'utf8'), 'related dependency excerpt\\n');
       assert.equal(readFileSync(request.evidence[0], 'utf8'), 'observed intended behavior\\n');
+      assert.equal(readFileSync(request.prior[0], 'utf8'), 'Example: accept\\n');
       assert.deepEqual(request.snapshotFiles, ['original.txt', 'neighbor.txt']);
       console.error('reviewer diagnostic');
       console.log(JSON.stringify({head: request.head, findings: [{path: 'original.txt', line: 1,
-        title: 'Example', trigger: 'Open the panel', impact: 'It moves', reasoning: 'Changed behavior'}],
+        title: 'Example', severity: 'should-fix', origin: 'change', trigger: 'Open the panel', impact: 'It moves', reasoning: 'Changed behavior'}],
         unverified: []}));
     `
     );
@@ -85,6 +87,8 @@ describe("independent change review", () => {
       "dependency.txt",
       "--evidence",
       "run.log",
+      "--prior",
+      "decisions.md",
       "--",
       process.execPath,
       adapter
@@ -111,6 +115,8 @@ describe("independent change review", () => {
       path: "original.txt",
       line: 1,
       title: "Title",
+      severity: "edge",
+      origin: "pre-existing",
       trigger: "Trigger",
       impact: "Impact",
       reasoning: "Reason",
@@ -124,6 +130,10 @@ describe("independent change review", () => {
     ).toMatch(/Unknown snapshot path/);
     expect(validate({ ...clean, findings: [{ ...finding, line: 2 }] }).stderr).toMatch(
       /Invalid snapshot line/
+    );
+    expect(validate({ ...clean, findings: [finding] }).status).toBe(0);
+    expect(validate({ ...clean, findings: [{ ...finding, severity: "minor" }] }).stderr).toMatch(
+      /severity must be one of/
     );
     expect(validate({ ...clean, findings: [], extra: true }).stderr).toMatch(/unexpected fields/);
   });

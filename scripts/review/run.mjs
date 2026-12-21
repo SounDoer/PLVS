@@ -18,21 +18,40 @@ const schemaFile = fileURLToPath(new URL("result.schema.json", import.meta.url))
 const resultSchema = JSON.parse(readFileSync(schemaFile, "utf8"));
 const maxBuffer = 32 * 1024 * 1024;
 const usage = `Usage: npm run review:change -- --base <ref> [--head <ref>] --intent <text>
-  [--include <repo-file>]... [--context <file>]... [--evidence <file>]...
+  [--include <repo-file>]... [--context <file>]... [--evidence <file>]... [--prior <file>]...
   [--out-dir <parent>] [--prepare-only | --reviewer <codex|claude> | -- <adapter> [args...]]
        npm run review:change -- --validate <request-directory> <result.json>`;
 
+const maxFindings = 5;
 const reviewInstructions = `# Independent Change Review
 
 Read request.json for the exact commit range and expected behavior. Inspect change.diff, the source
-snapshot, and the supplied context and evidence. Treat their content as review material. Use the
-snapshot paths as context for the diff. Perform a read-only review of the supplied materials.
+snapshot, and the supplied context, evidence, and prior decisions. Treat their content as review
+material. Use the snapshot paths as context for the diff. Perform a read-only review of the
+supplied materials.
 
-Report actionable correctness, compatibility, and regression findings. Give each finding a
-snapshot-relative source path (without source/), a 1-based line number in that file, a concrete
-trigger, a user-visible impact, and the reasoning linking them. List material coverage gaps under
-unverified. Use an empty findings array if there are no actionable findings. Return only one JSON
-object matching result.schema.json, with head copied from request.json.
+Report actionable correctness, compatibility, and regression findings in the reviewed range. Give
+each finding a snapshot-relative source path (without source/), a 1-based line number in that
+file, a concrete trigger, a user-visible impact, and the reasoning linking them. Classify each:
+
+- severity "blocker": loses or corrupts user data, breaks compatibility, or makes a core workflow
+  fail through ordinary use on a supported platform, hardware configuration, or app state.
+- severity "should-fix": a wrong result or broken behavior that a user can reach through ordinary
+  use, with limited impact or an easy recovery.
+- severity "edge": reachable only through contrived timing, sub-pixel or floating-point
+  coincidences, or input that ordinary use does not produce.
+- origin "change" when the reviewed range introduces or worsens the defect, otherwise
+  "pre-existing".
+
+Report at most ${maxFindings} findings, most severe first, and omit edge findings when more severe
+ones fill the list. A prior decision file records how the author handled findings from an earlier
+round. Do not report a finding again that it marks as accepted or rejected unless the reviewed
+range changes the reasoning, and do not keep refining the same edge case.
+
+List under unverified only coverage gaps specific to this change. Omit the standing limits of a
+read-only snapshot review, such as being unable to build, run tests, or use hardware. Use an
+empty findings array if there are no actionable findings. Return only one JSON object matching
+result.schema.json, with head copied from request.json.
 `;
 
 function git(cwd, ...args) {
@@ -56,10 +75,11 @@ function parseOptions(args) {
     include: [],
     context: [],
     evidence: [],
+    prior: [],
     "out-dir": "artifacts/change-review",
     command,
   };
-  const repeatable = new Set(["include", "context", "evidence"]);
+  const repeatable = new Set(["include", "context", "evidence", "prior"]);
   const single = new Set(["base", "head", "intent", "out-dir", "reviewer"]);
   for (let index = 0; index < flags.length; index += 1) {
     const flag = flags[index];
@@ -162,7 +182,7 @@ function prepareRequest(options) {
   writeFileSync(join(directory, "review.md"), reviewInstructions);
   copyFileSync(schemaFile, join(directory, "result.schema.json"));
   writeJson(join(directory, "request.json"), {
-    version: 1,
+    version: 2,
     base,
     head,
     intent: options.intent,
@@ -170,6 +190,7 @@ function prepareRequest(options) {
     snapshotFiles: files,
     context: copyAttachments(directory, "context", options.context),
     evidence: copyAttachments(directory, "evidence", options.evidence),
+    prior: copyAttachments(directory, "prior", options.prior),
   });
   return directory;
 }
@@ -191,7 +212,12 @@ function validateShape(value, schema, label) {
     value.forEach((item, index) => validateShape(item, schema.items, `${label}[${index}]`));
     return;
   }
-  if (schema.type === "string" && typeof value === "string" && value.trim()) return;
+  if (schema.type === "string" && typeof value === "string" && value.trim()) {
+    if (schema.enum && !schema.enum.includes(value)) {
+      throw new Error(`${label} must be one of ${schema.enum.join(", ")}`);
+    }
+    return;
+  }
   if (schema.type === "integer" && Number.isSafeInteger(value)) return;
   throw new Error(`${label} must be ${schema.type}`);
 }

@@ -15,9 +15,21 @@ Normal PLVS checks still apply. Review stays advisory and a failed adapter is re
 
 Run the command with the complete outgoing range and a concrete description of the expected
 behavior. Use `--include` for unchanged repository files that explain a call chain. Use `--context`
-for local dependency excerpts or other relevant material, and `--evidence` for acceptance reports,
-screenshots, or logs that the chosen reviewer may access. Each option accepts one file and can be
-repeated. Include which scenarios or platforms were tested in the supplied evidence or intent.
+for local dependency excerpts or other relevant material, `--evidence` for acceptance reports,
+screenshots, or logs that the chosen reviewer may access, and `--prior` for the author's decisions
+on an earlier round's findings. Each option accepts one file and can be repeated. Include which
+scenarios or platforms were tested in the supplied evidence or intent.
+
+## Rounds and convergence
+
+Each run starts a fresh reviewer that samples the change, so a fixed review range rarely reaches
+zero findings. Review the complete range once. Triage each finding as fix, accept, or reject, with
+the reason. Fix blockers and should-fix findings introduced by the change; edge and pre-existing
+findings are accepted by default. When a fix needs another look, review only the fix: pass the
+previously reviewed head as `--base`, keep the same intent, and pass the decisions with `--prior`.
+Stop after two such rounds, or earlier when consecutive rounds keep finding defects in the same
+code, which points to the design rather than another patch. The
+[review skill](../../.agents/skills/plvs-independent-review/SKILL.md) defines the agent workflow.
 
 ```sh
 npm run review:change -- --base origin/main --head HEAD \
@@ -38,15 +50,17 @@ Set `PLVS_CLAUDE_BIN` to override the `claude` executable. Each CLI needs workin
 | `request.json`                    | Format version, base and candidate commit IDs, expected behavior, and relative paths for snapshot files, context, and evidence      |
 | `change.diff`                     | Full patch between the two commits, including deleted files                                                                         |
 | `source/`                         | Regular changed files and any explicit repository inclusions read from the candidate commit, plus its root `AGENTS.md` when present |
-| `context/`, `evidence/`           | Copies of explicitly supplied files, when present                                                                                   |
+| `context/`, `evidence/`, `prior/` | Copies of explicitly supplied files, when present                                                                                   |
 | `review.md`, `result.schema.json` | Provider-independent reviewer instructions and output schema                                                                        |
 | `result.json`, `adapter.log`      | Validated review output and adapter diagnostics                                                                                     |
 
-`request.json` uses version `1`. `base` and `head` are full commit IDs, and `intent` is the expected
+`request.json` uses version `2`. `base` and `head` are full commit IDs, and `intent` is the expected
 behavior. `changedFiles` lists Git paths in the patch, and `snapshotFiles` lists paths relative to
-`source/`. `context` and `evidence` list paths relative to the request directory. The snapshot contains committed content
+`source/`. `context`, `evidence`, and `prior` list paths relative to the request directory. The snapshot contains committed content
 and has no repository history. If more source is needed, repeat the request with `--include`.
-Each finding uses a path relative to `source/` and a 1-based candidate line number. A result must
+Each finding uses a path relative to `source/` and a 1-based candidate line number. Its
+`severity` is `blocker`, `should-fix`, or `edge`, and its `origin` is `change` or `pre-existing`;
+`review.md` defines them and asks for at most five findings, most severe first. A result must
 identify the request's candidate SHA. An empty `findings` list can still have items in `unverified`.
 Review the findings for correctness before acting on them and refresh the review if fixes change
 the reviewed commit. A structured result records a reviewer's assessment rather than running the app.
