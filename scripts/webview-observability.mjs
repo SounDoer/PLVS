@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
+import process from "node:process";
 
 import { pickTarget } from "./webview-cpu-profile.mjs";
 
@@ -316,13 +317,18 @@ export function selectMacPlvsProcesses(rows, appPid, readOpenFiles, rendererPid)
 }
 
 function readDesktopProcessRows() {
-  const processList = spawnSync("ps", ["-axo", "pid=,ppid=,rss=,time=,command="], {
-    encoding: "utf8",
-  });
-  if (processList.status !== 0) {
-    throw new Error(processList.stderr?.trim() || "ps failed");
+  const { status, signal, error, stdout, stderr } = spawnSync("ps", [
+    "-axo",
+    "pid=,ppid=,rss=,time=,command=",
+  ]);
+  if (error || status !== 0) {
+    // Soak logs persist the message. Keep byte counts, never process arguments or raw errors.
+    throw new Error(
+      `ps failed (status=${status}, signal=${signal}, code=${error?.code ?? null}, ` +
+        `stdoutBytes=${stdout?.length ?? 0}, stderrBytes=${stderr?.length ?? 0})`
+    );
   }
-  return parseMacProcessRows(processList.stdout);
+  return parseMacProcessRows(stdout);
 }
 
 export function macWebContentPids() {

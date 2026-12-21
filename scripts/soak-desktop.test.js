@@ -1,11 +1,72 @@
-import { describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 
+import { launchDesktopPerfRig, stopDesktopPerfRig } from "./desktop-perf-rig.mjs";
+import { leasePath, machineLeaseDirectory } from "./rig-lease.mjs";
 import {
   desktopMemorySummary,
   desktopSurfaceFailure,
   MAX_VISIBLE_FRAME_GAP_MS,
+  runDesktopSoak,
   stereoCaptureFailure,
 } from "./soak-desktop.mjs";
+
+vi.mock("node:child_process", () => ({ spawnSync: vi.fn() }));
+vi.mock("./rig-lease.mjs", async (importOriginal) => ({
+  ...(await importOriginal()),
+  machineLeaseDirectory: vi.fn(),
+}));
+vi.mock("./desktop-perf-rig.mjs", () => ({
+  launchDesktopPerfRig: vi.fn(),
+  configureScenario: vi.fn(),
+  startLiveCapture: vi.fn(),
+  stopDesktopPerfRig: vi.fn(),
+  parseRigArgs: vi.fn(),
+}));
+
+it("records a failed ps sample, stops the desktop rig and releases its lease", async ({
+  onTestFinished,
+}) => {
+  const root = await mkdtemp(join(tmpdir(), "plvs-soak-"));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  vi.mocked(machineLeaseDirectory).mockReturnValue(root);
+  const out = join(root, "run", "samples.jsonl");
+  const rig = {
+    app: { pid: 100, exitCode: null, signalCode: null },
+    player: { exitCode: null, signalCode: null },
+    session: {
+      platform: "darwin",
+      control: () => ({ features: { window: { minimize: true } } }),
+      readPerformanceSnapshot: () => ({ renderer: { animationFrame: {} } }),
+    },
+  };
+  vi.mocked(launchDesktopPerfRig).mockImplementationOnce(async () => {
+    expect(existsSync(leasePath(root))).toBe(true);
+    return rig;
+  });
+  vi.mocked(spawnSync).mockImplementation((command) => {
+    if (command === "git") return { stdout: "commit" };
+    expect(command).toBe("ps");
+    return { status: null, signal: "SIGTERM", error: { code: "ENOBUFS" } };
+  });
+  const reason =
+    "ps failed (status=null, signal=SIGTERM, code=ENOBUFS, stdoutBytes=0, stderrBytes=0)";
+  await expect(
+    runDesktopSoak({ scenario: "heavy", seconds: 1, every: 1, out }, vi.fn())
+  ).rejects.toThrow(reason);
+  const rows = (await readFile(out, "utf8"))
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  expect(rows).toMatchObject([{ type: "meta" }, { type: "failure", reason }]);
+  expect(existsSync(join(root, "run", "result.json"))).toBe(false);
+  expect(stopDesktopPerfRig).toHaveBeenCalledExactlyOnceWith(rig);
+  expect(existsSync(leasePath(root))).toBe(false);
+});
 
 function sample(runtime = {}) {
   return {

@@ -1,12 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { Buffer } from "node:buffer";
+import { spawnSync } from "node:child_process";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   classifyWebViewProcess,
   parseMacProcessRows,
+  readProcessTree,
   selectMacPlvsProcesses,
   summarizeDesktopSoak,
   verifyBackpressurePhases,
 } from "./webview-observability.mjs";
+
+vi.mock("node:child_process", () => ({ spawnSync: vi.fn() }));
 
 const diagnostics = (overrides = {}) => ({
   sentFrames: 0,
@@ -113,6 +118,50 @@ describe("verifyBackpressurePhases", () => {
       failures: ["renderer animation frames were stale after recovery"],
     });
   });
+});
+
+describe("desktop process sampling", () => {
+  it.each([
+    { status: 1, signal: null, code: null },
+    { status: null, signal: "SIGKILL", code: null },
+    { status: null, signal: null, code: "ENOENT" },
+    { status: null, signal: "SIGTERM", code: "ENOBUFS" },
+    { status: 0, signal: null, code: "ENOBUFS" },
+  ])(
+    "reports status=$status signal=$signal code=$code without process data",
+    async ({ status, signal, code }) => {
+      const stdout =
+        code === "ENOENT" ? null : Buffer.from("100 1 1024 00:01 /private --token=secret");
+      const stderr = code === "ENOBUFS" ? Buffer.from("private") : null;
+      vi.mocked(spawnSync).mockReturnValueOnce({
+        status,
+        signal,
+        error: code ? Object.assign(new Error("private launch detail"), { code }) : undefined,
+        stdout,
+        stderr,
+      });
+      await expect(readProcessTree(100, "darwin")).rejects.toEqual(
+        new Error(
+          `ps failed (status=${status}, signal=${signal}, code=${code}, ` +
+            `stdoutBytes=${stdout?.length ?? 0}, stderrBytes=${stderr?.length ?? 0})`
+        )
+      );
+    }
+  );
+
+  it.each(["darwin", "linux"])(
+    "reads %s process metrics without command lines",
+    async (platform) => {
+      vi.mocked(spawnSync).mockReturnValueOnce({
+        status: 0,
+        signal: null,
+        stdout: Buffer.from("100 1 1024 00:01 /private --token=secret\n"),
+      });
+      await expect(readProcessTree(100, platform)).resolves.toEqual([
+        { pid: 100, parentPid: 1, kind: "host", workingSetMb: 1, cpuMs: 1000, privateMb: null },
+      ]);
+    }
+  );
 });
 
 describe("process classification", () => {
