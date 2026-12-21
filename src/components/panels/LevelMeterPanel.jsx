@@ -582,6 +582,7 @@ function AxisValueMarker({
 }) {
   const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
     tip: fit?.size !== "hidden" ? tooltip : undefined,
+    immediate: true,
     side: "bottom",
   });
   const placement = axisMarkerPlacement(value, yRange, reversed);
@@ -1165,6 +1166,7 @@ function HorizontalLevelMeter({
     controls.levelMeterAxisMarkerByMode[controls.levelMeterMode] === "readout";
   const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
     tip: markerVisible ? markerTooltip : undefined,
+    immediate: true,
     side: "top",
   });
   const markerPercent = placement ? (reversed ? placement.frac : 1 - placement.frac) * 100 : 0;

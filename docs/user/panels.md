@@ -139,7 +139,7 @@ All axis markers use the Theme accent when no Loudness Profile is active. With a
 Sample Peak and RMS markers use the Theme foreground color.
 In Peak mode, **TP Max** shows the highest True Peak across all channels independently of the
 selected readout. The active [Loudness Profile](loudness-profiles.md) evaluates the True Peak
-marker. Hover for its unit. Click it during a Live measurement to reset both the all-channel and
+marker. Hover to see its value and unit immediately. Click it during a Live measurement to reset both the all-channel and
 individual True Peak maxima. This reset is unavailable in Snapshot and File views or after stopping
 the measurement. If it fails, PLVS keeps the current readings and shows a notice.
 Workspace and Dock remember the two selections separately for each mode and panel.

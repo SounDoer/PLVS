@@ -19,7 +19,8 @@ but a profile claiming a published standard should use only metrics and limits s
 standard's source.
 
 In a narrow editor, a rule’s threshold and severity move below its metric. You can
-resize the window while editing without losing the current entry.
+resize the window while editing without losing the current entry. If a metric name is
+cut off, hover over the selector or Tab to it to read the full name.
 
 ## Where profiles apply
 

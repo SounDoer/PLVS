@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { installKeyboardNavigationTracking } from "../lib/keyboardNavigation.js";
 import { LoudnessProfileEditor } from "./LoudnessProfileEditor.jsx";
 
 const sortable = vi.hoisted(() => ({ onReorder: null }));
@@ -75,6 +76,26 @@ describe("LoudnessProfileEditor", () => {
     });
 
     expect(screen.getByText(/changed in another PLVS workbench/i)).toBeTruthy();
+  });
+
+  it("reveals the clipped metric value on Tab even when the trigger fits", () => {
+    vi.useFakeTimers();
+    const dispose = installKeyboardNavigationTracking();
+    try {
+      renderEditor();
+      const trigger = screen.getByRole("combobox", { name: "Rule 1 metric" });
+      const value = trigger.querySelector(":scope > span");
+      Object.defineProperties(value, { scrollWidth: { value: 120 }, clientWidth: { value: 40 } });
+      fireEvent.keyDown(document, { key: "Tab" });
+      fireEvent.focus(trigger);
+      act(() => vi.advanceTimersByTime(300));
+      expect(screen.getByRole("tooltip").textContent).toContain("Integrated");
+      fireEvent.blur(trigger);
+      expect(screen.queryByRole("tooltip")).toBeNull();
+    } finally {
+      dispose();
+      vi.useRealTimers();
+    }
   });
 
   it("lists a row per rule, in the profile's own order", () => {

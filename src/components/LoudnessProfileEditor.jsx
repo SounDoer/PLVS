@@ -118,9 +118,8 @@ function RuleNumber({ ariaLabel, metricId, value, onCommit }) {
   );
 }
 
-/// The metric select, with a themed tip that appears only when the label is too long for this
-/// narrow column. Mouse-only, never focus: a focus tip would latch open when Radix returns focus to
-/// the trigger after a pick. The tip shows the full name the clamp is hiding.
+// Measure the clipped SelectValue for both pointer and keyboard disclosure.
+// The enclosing trigger remains the keyboard focus owner.
 function MetricSelect({ position, rule, onPatch }) {
   const meta = STATS_META[rule.metricId];
   const { anchorRef, showIfClipped, hideTip, tipNode } = useTruncationTip({
@@ -131,15 +130,13 @@ function MetricSelect({ position, rule, onPatch }) {
     <>
       <Select value={rule.metricId} onValueChange={(value) => onPatch({ metricId: value })}>
         <SelectTrigger
-          ref={anchorRef}
           aria-label={`Rule ${position} metric`}
-          // The clamped text is the SelectValue span inside the trigger, not the trigger itself.
-          onMouseEnter={() => showIfClipped(anchorRef.current?.querySelector(":scope > span"))}
+          onMouseEnter={() => showIfClipped()}
           onMouseLeave={hideTip}
           variant="inline"
           className={`${TRIGGER_CLASS} min-w-0 flex-1 shrink`}
         >
-          <SelectValue />
+          <SelectValue ref={anchorRef} />
         </SelectTrigger>
         <SelectContent variant="inline" className={CONTENT_CLASS}>
           {RULEABLE_METRIC_IDS.map((id) => (

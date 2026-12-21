@@ -1085,6 +1085,22 @@ describe("Level Meter readout visibility", () => {
     }
   );
 
+  it.each(["bottom-to-top", "left-to-right"])(
+    "immediately reveals the TP Max reading in %s",
+    (orientation) => {
+      const { container } = renderPanel({
+        displayAudio: { peakDb: [-20.1, -20.1], tpMax: -20.1 },
+        panelControls: {
+          levelMeterMode: "peak",
+          levelMeterOrientation: orientation,
+          levelMeterTpMaxMarker: true,
+        },
+      });
+      fireEvent.mouseEnter(container.querySelector("[data-level-tp-max-marker]"));
+      expect(screen.getByRole("tooltip").textContent).toContain("True Peak Max: -20.1 dBTP");
+    }
+  );
+
   it.each([
     ["peak", "bottom-to-top", "▲"],
     ["peak", "left-to-right", "▶"],
