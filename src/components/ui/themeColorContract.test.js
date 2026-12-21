@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
+import { BUILTIN_THEMES_V2 } from "../../theme/builtinThemesV2.js";
+import { compileTheme } from "../../theme/compileTheme.js";
 import { badgeVariants } from "./badge.jsx";
 import { buttonVariants } from "./button.jsx";
 
@@ -61,6 +63,14 @@ describe("theme color contract", () => {
     expect(offenders).toEqual([]);
   });
 
+  it.each(Object.values(BUILTIN_THEMES_V2))(
+    "uses Tertiary Text for 3D spectrogram ticks in $id",
+    (theme) => {
+      const { css, canvas } = compileTheme(theme);
+      expect(canvas["spectrogram.axisLabel"]).toBe(css["--muted-foreground"]);
+    }
+  );
+
   it("routes technical annotations through the public Secondary Text role", () => {
     const registry = readFileSync(
       new URL("../../theme/themeRoleRegistry.js", import.meta.url),
@@ -75,7 +85,6 @@ describe("theme color contract", () => {
     ];
 
     expect(registry).toContain('css: ["--ui-text-annotation"]');
-    expect(registry).toMatch(/"spectrogram\.axisLabel"[\s\S]*?"interface\.text\.annotation"/);
     for (const path of consumers) {
       expect(readFileSync(new URL(path, import.meta.url), "utf8"), path).toContain(
         "--ui-text-annotation"

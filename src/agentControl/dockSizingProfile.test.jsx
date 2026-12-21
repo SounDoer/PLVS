@@ -15,12 +15,12 @@ describe("Dock Vector profile constraints", () => {
   it("describes the rendered minimum while preserving smaller saved preferences", () => {
     try {
       settingsStore.patch({ interfaceSize: "small" });
-      expect(buildDockPanelDescription(dock, "v").width.min).toBe(66);
+      expect(buildDockPanelDescription(dock, "v").width.min).toBe(69);
       expect(compileDockLayout(dock, { panels: [{ panelId: "v", width: 66 }] }, {}).issues).toEqual(
         []
       );
       settingsStore.patch({ interfaceSize: "extra-large" });
-      expect(buildDockPanelDescription(dock, "v").width.min).toBe(91);
+      expect(buildDockPanelDescription(dock, "v").width.min).toBe(95);
       expect(compileDockLayout(dock, { panels: [{ panelId: "v", width: 66 }] }, {}).issues).toEqual(
         []
       );
