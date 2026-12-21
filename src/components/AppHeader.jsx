@@ -70,6 +70,7 @@ const TOOLBAR_TRIGGER_OPEN_CLASS =
  *   sourceChannels?: import("react").ComponentProps<typeof import("./SourceChannels.jsx").SourceChannels>,
  *   safeAudioDeviceId: string,
  *   setCaptureDeviceId: (...args: any[]) => any,
+ *   onSourceSelectorOpenChange?: (open: boolean) => void,
  *   openMenu?: string | null,
  *   onMenuOpenChange?: (menu: string, open: boolean) => void,
  *   panelsReset?: { armed: boolean, setArmed: (armed: boolean) => void },
@@ -132,6 +133,7 @@ export function AppHeader({
   sourceChannels,
   safeAudioDeviceId,
   setCaptureDeviceId,
+  onSourceSelectorOpenChange,
   openMenu = null,
   onMenuOpenChange = () => {},
   panelsReset,
@@ -189,6 +191,7 @@ export function AppHeader({
         state={sourceTransportState}
         sourceMode={sourceMode}
         onSourceModeChange={onSourceModeChange}
+        onOpenChange={onSourceSelectorOpenChange}
         onPrimaryAction={handlePrimaryAction}
       />
       <div className="flex-1" />

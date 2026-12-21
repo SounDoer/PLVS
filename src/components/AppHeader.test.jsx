@@ -105,6 +105,7 @@ function HeaderWithMenus({ holdFocusControls = vi.fn(), onRefreshSources, ...pro
   return (
     <AppHeader
       {...props}
+      onSourceSelectorOpenChange={holdFocusControls}
       openMenu={toolbarMenu.openMenu}
       onMenuOpenChange={toolbarMenu.changeMenu}
       sourceChannels={
@@ -123,6 +124,15 @@ function HeaderWithMenus({ holdFocusControls = vi.fn(), onRefreshSources, ...pro
 describe("AppHeader", () => {
   beforeEach(() => {
     vi.spyOn(window.navigator, "platform", "get").mockReturnValue("Win32");
+  });
+
+  it("holds the auto-hidden toolbar until the source selector closes", () => {
+    const holdFocusControls = vi.fn();
+    renderHeader({ autoHideControls: true, holdFocusControls });
+    fireEvent.click(screen.getByRole("button", { name: "Source: LIVE" }));
+    expect(holdFocusControls).toHaveBeenLastCalledWith(true);
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "FILE" }));
+    expect(holdFocusControls).toHaveBeenLastCalledWith(false);
   });
 
   it("renders the source transport cluster and toolbar actions", () => {

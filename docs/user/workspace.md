@@ -188,7 +188,9 @@ while that mode is enabled. Normal windows retain their native shadow in either 
 With **Auto-hide Controls** on, move to the top edge for the toolbar or the bottom edge
 for the footer. Each bar hides 300 ms after you leave it or the window. An open menu
 or a window drag keeps the toolbar visible. Escape shows both bars for three seconds.
-Press Escape again to hide both. Editors, menus and dialogs handle Escape first.
+Press Escape again during the preview to hide both, even if one has already disappeared.
+The LIVE/FILE selector keeps the toolbar visible like other open menus. Editors, menus and
+dialogs handle Escape first.
 
 Hover over a control or use Tab to focus it for 300 ms to read its hint where available.
 Clipped footer names also reveal their full text on hover or keyboard focus.

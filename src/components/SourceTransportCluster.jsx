@@ -50,6 +50,7 @@ export function SourceTransportCluster({
   state,
   sourceMode,
   sourceLocked = false,
+  onOpenChange = null,
   onSourceModeChange,
   onPrimaryAction,
   presentation = "horizontal",
@@ -100,6 +101,12 @@ export function SourceTransportCluster({
     measure();
     return () => observer.disconnect();
   }, [vertical, sourceLocked]);
+
+  useEffect(() => {
+    if (!open || !onOpenChange) return undefined;
+    onOpenChange(true);
+    return () => onOpenChange(false);
+  }, [open, onOpenChange]);
 
   useEffect(() => {
     if (!open) return undefined;

@@ -57,6 +57,37 @@ describe("useViewsChromeReveal", () => {
     advance(1);
     expect(result.current.controlsVisible).toBe(false);
   });
+  it("keeps the toolbar open across overlapping source and toolbar menus", () => {
+    const { result } = renderBars();
+    act(() => result.current.holdSourceSelector(true));
+    act(() => result.current.hideControlsLater());
+    act(() => vi.advanceTimersByTime(300));
+    expect(result.current.controlsVisible).toBe(true);
+    act(() => result.current.holdControls(true));
+    act(() => result.current.holdSourceSelector(false));
+    act(() => vi.advanceTimersByTime(300));
+    expect(result.current.controlsVisible).toBe(true);
+    act(() => result.current.holdControls(false));
+    act(() => vi.advanceTimersByTime(300));
+    expect(result.current.controlsVisible).toBe(false);
+  });
+
+  it("dismisses an Esc preview even after one bar has already hidden", () => {
+    const { result } = renderBars();
+    act(() => result.current.toggleControls());
+    act(() => result.current.showFooter());
+    act(() => result.current.hideFooterLater());
+    act(() => vi.advanceTimersByTime(300));
+    expect(result.current.footerVisible).toBe(false);
+    expect(result.current.controlsVisible).toBe(true);
+    act(() => result.current.toggleControls());
+    expect(result.current.footerVisible).toBe(false);
+    expect(result.current.controlsVisible).toBe(false);
+    act(() => result.current.showFooter());
+    act(() => result.current.toggleControls());
+    expect(result.current.controlsVisible).toBe(true);
+  });
+
   it("expires the next Esc preview after hiding a hovered bar without a leave event", () => {
     const { result } = renderBars();
     act(() => result.current.toggleControls());
