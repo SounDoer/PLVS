@@ -1697,6 +1697,51 @@ describe("useAudioEngine", () => {
       }
     );
 
+    it.each([false, true])(
+      "recovers native replacement before renderer delivery (App rebind: %s)",
+      async (rebind) => {
+        vi.spyOn(platform, "isLinux").mockReturnValue(true);
+        const deviceId = rebind ? "app-" + "c".repeat(32) : "lb-main";
+        const props = baseProps({ current: { deviceId, format: "2:48000", continuable: true } });
+        const intake = { ...props.intake, historyGeneration: 3 };
+        const clearReplacedMeasurement = vi.fn(() => {
+          intake.historyGeneration = null;
+        });
+        const restoreStoppedHistory = vi.fn(({ generation }) => {
+          intake.historyGeneration = generation;
+        });
+        const input = {
+          ...props,
+          intake,
+          captureDeviceId: deviceId,
+          transport: { ...props.transport, clearReplacedMeasurement, restoreStoppedHistory },
+        };
+        vi.mocked(stopAudioCapture).mockResolvedValueOnce({
+          continuable: true,
+          history: { generation: 5, sampleRate: 48000 },
+        });
+        const view = renderHook((p) => useHarness(p), {
+          initialProps: { ...input, captureApplicationUnavailable: rebind },
+        });
+        if (rebind) view.rerender({ ...input, captureApplicationUnavailable: false });
+        await waitFor(() =>
+          expect(startAudioCapture).toHaveBeenCalledWith(
+            expect.objectContaining({ continueSession: !rebind })
+          )
+        );
+        view.rerender({
+          ...input,
+          transport: { ...input.transport, ...transportFor(false) },
+          captureApplicationUnavailable: false,
+        });
+        await waitFor(() => expect(props.continuationRef.current?.continuable).toBe(true));
+        expect(vi.mocked(stopAudioCapture).mock.lastCall[1]).not.toBe(false);
+        expect(intake.historyGeneration).toBe(5);
+        expect(clearReplacedMeasurement).toHaveBeenCalledOnce();
+        expect(restoreStoppedHistory).toHaveBeenCalledOnce();
+      }
+    );
+
     it("invalidates saved continuation on an inventory-driven App wait", async () => {
       vi.spyOn(platform, "isLinux").mockReturnValue(true);
       const applicationId = "app-" + "c".repeat(32);

@@ -369,35 +369,51 @@ impl Session {
     }
   }
 
-  pub(crate) fn start(&self, app: &tauri::AppHandle, sample_rate: u32) -> Option<Capture> {
+  // Allocate the writer before processing PCM. Dropping the unpublished
+  // replacement leaves both the shared Snapshot and reload on the old archive.
+  pub(crate) fn prepare<'a>(
+    &'a self,
+    app: Option<&'a tauri::AppHandle>,
+    sample_rate: u32,
+  ) -> impl FnOnce() -> Option<Capture> + 'a {
     use tauri::Emitter;
-    let result = self.open(app, sample_rate);
-    let _ = app.emit(
-      "live-history-status",
-      if result.is_some() {
-        Status::Ready
-      } else {
-        Status::Failed
-      },
-    );
-    result
-  }
-
-  fn open(&self, app: &tauri::AppHandle, sample_rate: u32) -> Option<Capture> {
-    // Retire the old generation even when cache creation fails.
     let initial = new_views();
     let generation = initial.generation;
     let snapshot = initial.snapshot();
     let views = Arc::new(Mutex::new(initial));
-    *self.views.lock().ok()? = views.clone();
-    snapshot.broadcast(app);
-    notify_readers(&self.subscribers, 0);
+    let result = self.open(app, sample_rate, views.clone(), generation);
+    move || {
+      // Retire the old generation even when cache creation fails.
+      *self.views.lock().ok()? = views;
+      if let Some(app) = app {
+        snapshot.broadcast(app);
+        let _ = app.emit(
+          "live-history-status",
+          if result.is_some() {
+            Status::Ready
+          } else {
+            Status::Failed
+          },
+        );
+      }
+      notify_readers(&self.subscribers, 0);
+      result
+    }
+  }
+
+  fn open(
+    &self,
+    app: Option<&tauri::AppHandle>,
+    sample_rate: u32,
+    views: Arc<Mutex<Views>>,
+    generation: u64,
+  ) -> Option<Capture> {
     let file = Blocks::create(&self.cache).ok()?;
     let reader = Arc::new(file.file.try_clone().ok()?);
     let events = Arc::new(Mutex::new(Notice {
       generation,
       detach_after: None,
-      app: Some(app.clone()),
+      app: app.cloned(),
       status: Status::Ready,
     }));
     let availability = Arc::new(Availability::default());
@@ -1119,6 +1135,25 @@ mod replay;
 #[cfg(test)]
 mod tests {
   use super::*;
+  #[test]
+  fn unpublished_replacement_preserves_the_shared_archive_until_measurement() {
+    let session = Session::new(std::env::temp_dir());
+    let original = session.prepare(None, 48000)().unwrap().suspend(48000);
+    let old = session.views.lock().unwrap().clone();
+    let before = session.reload_history().unwrap();
+    drop(session.prepare(None, 44100));
+    assert!(Arc::ptr_eq(&old, &session.views.lock().unwrap()));
+    assert_eq!(session.reload_history().unwrap(), before);
+    let publish = session.prepare(None, 44100);
+    assert_eq!(session.reload_history().unwrap(), before);
+    let replacement = publish().unwrap();
+    assert_ne!(original.generation, replacement.generation);
+    assert_eq!(
+      session.reload_history().unwrap()["generation"],
+      replacement.generation
+    );
+  }
+
   #[test]
   fn reload_settles_a_file_rule_change_once_before_returning_stopped_history() {
     let state = crate::state::AppState::default();

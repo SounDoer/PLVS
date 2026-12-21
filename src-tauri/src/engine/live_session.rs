@@ -27,6 +27,7 @@ struct StreamTickets {
 }
 
 pub struct LiveOutput {
+  pub(crate) defer_history: bool,
   pub(crate) control: Arc<Mutex<Control>>,
   pub main: Channel<InvokeResponseBody>,
   pub progress: Arc<StreamProgress>,

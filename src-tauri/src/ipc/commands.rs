@@ -362,6 +362,7 @@ pub fn audio_start(
   }
   state.ui_frame_diagnostics.reset();
   let pool: FrameSubscribers = Arc::new(crate::engine::live_session::LiveOutput {
+    defer_history: cfg!(target_os = "linux") && application_id.is_some(),
     control: state.live.control.clone(),
     main: on_frame,
     progress: state.live.begin_delivery(stream_id)?,

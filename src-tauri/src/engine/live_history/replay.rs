@@ -120,6 +120,7 @@ fn output(
 ) -> (Arc<LiveOutput>, Receiver<Vec<u8>>) {
   let (tx, rx) = channel();
   let output = LiveOutput {
+    defer_history: false,
     control: session.control.clone(),
     progress,
     main: Channel::new(move |body| {

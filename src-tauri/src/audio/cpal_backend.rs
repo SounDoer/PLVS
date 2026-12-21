@@ -1249,11 +1249,16 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       }
       resumed
     });
-  let mut history = history.or_else(|| {
-    app
-      .try_state::<crate::engine::live_history::Session>()
-      .and_then(|state| state.start(&app, sample_rate))
-  });
+  let archive = app.try_state::<crate::engine::live_history::Session>();
+  let mut pending_history = archive
+    .as_deref()
+    .filter(|_| history.is_none())
+    .map(|session| session.prepare(Some(&app), sample_rate));
+  if !frame_subscribers.defer_history || resumed {
+    if let Some(publish) = pending_history.take() {
+      history = publish();
+    }
+  }
   let stream_id = frame_subscribers.progress.id;
   let control = || {
     frame_subscribers
@@ -1333,6 +1338,9 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
             if resets_history {
               measurement_start = Some(last_report);
               history_clock = Default::default();
+              if let Some(publish) = pending_history.take() {
+                history = publish();
+              }
               if let Some(session) = history.as_mut() {
                 session.clear();
               }
@@ -1407,6 +1415,9 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
     }
     let mut should_stop = false;
     if let Some(f) = frame {
+      if let Some(publish) = pending_history.take() {
+        history = publish();
+      }
       let offset = history_clock.advance(f.timestamp_ms, &f.waveform_blocks);
       let history_progress = match history.as_mut() {
         Some(session) => session.offer(&f, offset),

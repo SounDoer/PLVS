@@ -890,7 +890,9 @@ export function useAudioEngine({
               // A fresh Linux App can already have supplied PCM to native
               // delivery before this document sees its first frame.
               (!liveAudio.continuable &&
-                (!linuxApplication || waitingOnApplicationMember || retrying)) ||
+                (!linuxApplication ||
+                  waitingOnApplicationMember ||
+                  (retrying && !rebindingApplication))) ||
               lifecycleRef.current === "error";
             if (failed) forgetPause();
             let stoppedAt;
@@ -904,7 +906,15 @@ export function useAudioEngine({
             if (stoppedAt?.continuable === false) forgetPause();
             // A Linux App replacement defers retirement until it actually
             // measures. Stop may be the first proof that the worker did so.
-            if (pendingSourceReset && stoppedAt?.continuable) {
+            const waitingForReplacement =
+              pendingSourceReset || (rebindingApplication && pendingApplicationMeasurement);
+            // Native may also reject continuation for an incompatible layout.
+            // Stop can close the channel before sessionRestarted is delivered.
+            const changedArchive =
+              stoppedAt?.history != null &&
+              intake.historyGeneration != null &&
+              stoppedAt.history.generation !== intake.historyGeneration;
+            if (waitingForReplacement ? stoppedAt?.continuable : changedArchive) {
               transport.clearReplacedMeasurement?.();
               pendingSourceReset = false;
             }

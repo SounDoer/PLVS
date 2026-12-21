@@ -256,6 +256,15 @@ describe("useCaptureTransport lifecycle", () => {
     expect(result.current.audioDrop.chunks).toBe(2);
   });
 
+  it("accepts final loss totals when Stop confirms a recovered measurement", () => {
+    const { result } = setup();
+    const recovered = result.current.beginAudioDropStream(false, true);
+    act(() => recovered(2));
+    act(() => result.current.clearAudioDrop(true));
+    act(() => recovered.total(5));
+    expect(result.current.audioDrop?.chunks).toBe(5);
+  });
+
   it("shows losses before the first recovery frame and never replays them across Clear", () => {
     const { result } = setup();
     act(() => result.current.markStarted());

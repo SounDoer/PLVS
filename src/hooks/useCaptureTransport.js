@@ -170,7 +170,10 @@ export function useCaptureTransport({ display, getLiveIntake }) {
   };
   const clearAudioDrop = (fromStop = false) => {
     if (!running) rejoinRef.current = null;
-    if (dropStreamRef.current) dropStreamRef.current.pending = 0;
+    if (dropStreamRef.current) {
+      dropStreamRef.current.pending = 0;
+      if (fromStop) dropStreamRef.current.recovering = false;
+    }
     // A Stop receipt can include losses from after a committed Clear.
     if (!fromStop && (lifecycleRef.current === "stopped" || lifecycleRef.current === "error")) {
       dropStreamRef.current = null;
