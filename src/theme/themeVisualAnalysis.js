@@ -172,6 +172,16 @@ export const THEME_CONTRAST_CHECKS = [
         ? WCAG_TEXT_CONTRAST
         : WCAG_NON_TEXT_CONTRAST,
   })),
+  ...["muted", "raised", "control"].map((key) => ({
+    label: "Tertiary Text on " + key[0].toUpperCase() + key.slice(1),
+    foreground: "interface.text.secondary",
+    background: "interface.surface." + key,
+    targetRatio: 4.5,
+    target: targetFor("interface.text.secondary"),
+    section: "Interface",
+    consumers: ["supporting labels"],
+    standard: WCAG_TEXT_CONTRAST,
+  })),
   ...[
     ["Workspace", "core.workspace", "interface.text.primary"],
     ["Raised", "interface.surface.raised", "interface.content.onRaised"],
@@ -297,7 +307,7 @@ export function analyzeResolvedThemeVisuals(resolved) {
       warning({
         code: "intensityCollision",
         title: `Intensity stops ${index} and ${index + 1} are difficult to distinguish`,
-        message: `Adjacent Intensity stops measure ${distance.toFixed(3)} OKLab distance; the recommended target is 0.04.`,
+        message: `Adjacent Intensity stops measure ${distance.toFixed(3)} OKLab distance; the recommended target is 0.035.`,
         roleIds: ["palette.intensity.stops"],
         target: { page: "palettes", id: `palette.intensity.stops.${index}` },
         section: "Palettes",

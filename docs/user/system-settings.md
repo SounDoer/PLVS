@@ -307,21 +307,33 @@ bounded by their monitor; the Dock strip layout remains independent. **Appearanc
 uses a fixed theme. Light and Dark use three levels of text emphasis. The theme editor lets you build and save
 your own themes. The first time you open the editor in a window, it may briefly show a loading message.
 PLVS uses Inter with equal-width digits for chart ticks. It bundles Inter for interface text and JetBrains Mono for numeric readouts,
-so their layout does not depend on fonts installed on the computer. A custom theme keeps its Dark
-or Light appearance beside its name; **Core** holds the
-main identity colors, **Palettes** controls shared data scales, and **Advanced** contains optional
-per-interface and per-module overrides. Advanced roles stay on **Auto** unless you customize them,
-and can be searched or reset to Auto a section at a time. Advanced exposes color customization,
-not fill-opacity controls. Defaults remain 20% / 2% for Spectrum, 20% for Stereo Map, and 12% for
-classic Waveform. Fill opacity is fixed by the app and is not stored in or exported with Themes.
-Palette stop positions, the theme name, and Dark / Light appearance remain editable.
-Core Colors can be reset together to the built-in defaults for the Theme's current Dark or Light
-appearance; the reset is recorded as one undoable edit.
+so their layout does not depend on fonts installed on the computer.
+
+New themes use **Auto** appearance. A darker panel than primary text selects Dark,
+a lighter one selects Light. An exact tie keeps the previous appearance. Choose Dark or
+Light to pin it without changing your colors. Duplicates keep the source mode and old
+themes keep their explicit appearance. **Reset Core Colors** restores the displayed
+appearance's defaults in one undoable edit.
+
+**Core** sets the six main colors. **Palettes** sets shared data and feedback scales.
+**Advanced** has optional overrides. Hover a name for its purpose or a mode for its
+source. **Auto** follows the current default rule, **Follow** links to a selected color,
+and **Custom** fixes the color. Click a swatch to edit it directly. The left half of
+the comparison restores the opening color and mode. Copy the HEX value or choose
+a Theme Color to copy its current value without linking. Fill opacity is fixed by the
+app and is not stored in or exported with Themes.
+
+Search and **Modified** work together. A section reset only affects matching overrides.
+Clearing filters restores your expanded sections. Search, expansion, scroll positions
+and preview choices last for the current editing session.
+
 Inferno, Viridis, and Magma use eleven evenly sampled anchors from their standard Matplotlib color
 maps; Monochrome needs only its black and white endpoints. Selecting a palette stores an editable
 snapshot in the Theme, so later app updates do not recolor a saved custom Theme. After you edit the
 Intensity stops, that Custom version remains available while you compare other presets; **Reset
-Custom** is the explicit action that discards it. **Add Stop** sits after the stop list.
+Custom** is the explicit action that discards it. Click the gradient to sample and add a stop, or use **Add Stop** for the widest gap.
+Drag a handle, enter its percentage or use the arrow keys. Stops stay ordered. Delete
+removes an interior stop. Endpoint colors remain editable at 0% and 100%.
 Status, Frequency, and Interface each offer one **PLVS** palette shared by Dark and Light. Changing
 Dark / Light appearance does not rewrite an already selected palette. Their preset dropdowns stay
 hidden because there is only one choice; after you customize one of these palettes, **Reset to
@@ -330,17 +342,16 @@ active, but appear dimmed and cannot be armed until there is something to restor
 
 **Advanced → Interface → Primary Text** also supplies ordinary text on panels, raised surfaces,
 neutral controls, and selected surfaces. Text on solid Accent, Success, Warning, and Danger areas
-has separate controls. **Secondary Text** covers units, axes and compact annotations.
-**Tertiary Text** covers supporting labels and descriptions. Themes saved with the former
+has separate controls. **Secondary Text** covers units and compact annotations.
+**Tertiary Text** covers axes, supporting labels and descriptions. Themes saved with the former
 Annotation Text and Secondary Text names retain their overrides for the same elements.
 Advanced opens with every role group collapsed. **Live & Snapshot** contains the shared History
 Primary and History Secondary data colours plus the two transport indicators. A module's History
-exception remains flat in that module's group, directly after its corresponding Live role; Auto is
-shown as **Follow History Primary** or **Follow History Secondary** there.
+exception remains flat in that module's group, directly after its corresponding Live role; Auto uses the shared History color there.
 
 **Advanced → Interface → Border Color** sets one opaque colour for ordinary interface separators
 and control outlines, including input fields. It does not change chart Grid or Guides colours;
-these follow the plot surface by default and retain their per-module Advanced controls. Older
+these mix 8% Primary Text into Panel Surface by default and retain their per-module Advanced controls. Older
 themes preserve an authored border's appearance against Panel Surface and any inherited Grid
 colours when imported or loaded. Input outlines now share the ordinary Border colour.
 **Advanced → Interface → Effects → Focus Ring** controls the outline shown while navigating with
@@ -357,8 +368,7 @@ beneath visible. Directional placement and tab insertion share the same unframed
 preview itself identifies the dragged panel; invalid areas show a brief pointer label instead. Input
 fields retain their
 existing boundary cues. Hover colours are generated as opaque colours; disabled controls retain
-their reduced opacity. Automatic borders use scheme-specific contrast so Dark and Light preserve
-the same visible state hierarchy. These interaction rules do not add Theme Editor settings.
+their reduced opacity. Automatic borders mix Panel Surface 16% toward Primary Text. These interaction rules do not add Theme Editor settings.
 Panel title-bar buttons use opaque secondary text by default, with primary text and a subtle
 background on hover, matching the header toolbar. Disabled buttons retain reduced opacity.
 The icons at the end of a row in the Presets, Loudness Profile, Theme, module, and file history
@@ -389,18 +399,19 @@ continue to follow the Level Meter's Status colours in Snapshot. Per-module Adva
 remain available for an intentional trace exception; the built-in Light and Dark themes use none.
 Measurement colors therefore keep the same meanings and visual identity in both appearances.
 
-**Open Theme Preview** shows controlled overview and module scenes from the current unsaved draft
-without changing Workspace data or layout. Use its **Live / Snapshot** switch to compare the two
-data states; the switch is not saved in the Theme. The module scenes include representative optional Grid
-lines and always-visible Vectorscope guides so their resolved colours can be reviewed. Its
-Spectrum, Stereo Map, and classic Waveform examples show their fixed fill opacity, and the
-overview includes ordinary, selected, and disabled controls. These are illustrative scenes; use the
-real panels to judge geometry and data-dependent rendering. The
-**Visual Review** page reports recommended contrast,
-color-separation, surface, and Intensity targets and can jump back to an affected control. These
-findings are advisory: they do not interrupt editing or block saving, built-in Themes, or
-sharing. Invalid Theme structure and unsupported versions remain errors.
-Module findings use the final overridden colours and link to the corresponding module control.
+**Open Theme Preview** starts on Overview with Draft and Live selected. Choose Original
+to compare the draft against the start of the session. Use **Live / Snapshot** to compare
+data states. The switches leave Workspace data and layout untouched and stay out of
+the saved Theme.
+
+Overview includes ordinary, selected and disabled controls. Panels shows optional Grid
+lines, always-visible Vectorscope guides and the fixed fills on Spectrum, Stereo Map and
+classic Waveform. Use real panels to judge geometry and data-dependent rendering.
+
+**Visual Review** shows measured and recommended values for contrast, color separation,
+surfaces and Intensity. It uses final colors, groups shared causes across panels and disables
+the data switch. In Draft, follow a finding back to the relevant control. Findings never
+block saving or sharing. Invalid Theme structure and unsupported versions remain errors.
 
 ## History and dialogue detection
 

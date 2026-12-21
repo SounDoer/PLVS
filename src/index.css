@@ -81,10 +81,10 @@
 :root,
 .theme-preview {
   /* Opaque interaction colours. Keep these scoped to the draft as well as the app. */
-  --ui-neutral-hover: color-mix(in srgb, var(--muted) 94%, var(--foreground));
+  --ui-neutral-hover: color-mix(in srgb, var(--card) 90%, var(--foreground));
   --ui-primary-hover: color-mix(in srgb, var(--primary) 90%, var(--foreground));
   --ui-destructive-hover: color-mix(in srgb, var(--destructive) 90%, var(--foreground));
-  --ui-secondary-hover: color-mix(in srgb, var(--secondary) 88%, var(--foreground));
+  --ui-secondary-hover: color-mix(in srgb, var(--secondary) 90%, var(--foreground));
   --ui-live-border: color-mix(in srgb, var(--ui-activity-live) 50%, var(--secondary));
   --ui-live-surface: color-mix(in srgb, var(--ui-activity-live) 10%, var(--secondary));
   --ui-live-active: color-mix(in srgb, var(--ui-activity-live) 24%, var(--secondary));

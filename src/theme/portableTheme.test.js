@@ -29,6 +29,22 @@ describe("portable Theme contract", () => {
     expect(PORTABLE_THEME_SEMANTICS_VERSION).toBe(THEME_SEMANTICS_VERSION);
   });
 
+  it("retains explicit appearance and old axis links while migrating generation 5", () => {
+    const portable = themeToPortable(storedTheme());
+    expect(portable.appearanceMode).toBe("auto");
+    delete portable.appearanceMode;
+    portable.semanticsVersion = 5;
+    portable.colorScheme = "light";
+    portable.overrides["spectrogram.axisLabel"] = {
+      kind: "reference",
+      source: "interface.text.annotation",
+    };
+    const imported = portableToStoredTheme(portable, "custom-old");
+    expect(imported.appearanceMode).toBeUndefined();
+    expect(imported.colorScheme).toBe("light");
+    expect(imported.overrides).toEqual(portable.overrides);
+  });
+
   it("imports retired selection colors without weakening unknown-role validation", () => {
     const raw = themeToPortable(storedTheme());
     raw.overrides["interface.surface.selected"] = { kind: "color", value: "#123456" };
@@ -64,7 +80,7 @@ describe("portable Theme contract", () => {
     expect(portable).toMatchObject({
       kind: PORTABLE_THEME_KIND,
       formatVersion: PORTABLE_THEME_FORMAT_VERSION,
-      semanticsVersion: 5,
+      semanticsVersion: 6,
       name: "Studio",
       colorScheme: "dark",
     });
@@ -111,13 +127,13 @@ describe("portable Theme contract", () => {
     expect(serializePortableTheme(firstPortable)).toBe(serializePortableTheme(secondPortable));
     expect(await hashPortableTheme(firstPortable)).toBe(await hashPortableTheme(secondPortable));
     expect(await hashPortableTheme(firstPortable)).toBe(
-      "sha256:e6068517e7bcdfb0e5f287b91f54df1141957413974b52e134316e2a4cd46078"
+      "sha256:a804e34c46bd36ffd2c8f804e29db0ff29b3b0736a41c5febd9dda59493eafbd"
     );
   });
 
   it("aggregates shape, version, provenance, role, and override errors", () => {
     const portable = themeToPortable(storedTheme());
-    portable.extra = true;
+    Object.assign(portable, { extra: true });
     portable.formatVersion = 99;
     portable.semanticsVersion = 999;
     portable.palettes.status.presetId = "status-default";
@@ -150,7 +166,7 @@ describe("portable Theme contract", () => {
     };
 
     expect(validatePortableTheme(portable)).toMatchObject({
-      semanticsVersion: 5,
+      semanticsVersion: 6,
       overrides: { "vectorscope.guides": { kind: "color", value: "#123456" } },
     });
     expect(validatePortableTheme(portable).overrides).not.toHaveProperty("waveform.grid");

@@ -7,5 +7,5 @@ import { normalizeThemeDocumentShape } from "../themeSchema.js";
  */
 export function migrateThemeSemantics3(raw) {
   if (raw?.formatVersion !== 2 || raw?.semanticsVersion !== 3) return null;
-  return normalizeThemeDocumentShape({ ...raw, semanticsVersion: 5 });
+  return normalizeThemeDocumentShape({ ...raw, semanticsVersion: 6 });
 }

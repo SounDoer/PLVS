@@ -1,7 +1,8 @@
+import { relativeLuminance } from "./colorMetrics.js";
 import { normalizeOpaqueColor } from "./themeColorMath.js";
 
 export const THEME_FORMAT_VERSION = 2;
-export const THEME_SEMANTICS_VERSION = 5;
+export const THEME_SEMANTICS_VERSION = 6;
 export const THEME_NAME_MAX_LENGTH = 64;
 
 export const CORE_COLOR_KEYS = Object.freeze([
@@ -134,12 +135,30 @@ function normalizeOverrides(raw) {
  *   semanticsVersion: number,
  *   id: string,
  *   name: string,
+ *   appearanceMode?: "auto",
  *   colorScheme: "light" | "dark",
  *   core: Record<string, any>,
  *   palettes: { status: any, intensity: any, frequency: any, interface: any },
  *   overrides: Record<string, any>,
  * }} ThemeDocument
  */
+
+// Absence of the optional flag preserves the explicit scheme in existing libraries.
+export function resolveThemeAppearance(theme) {
+  if (theme.appearanceMode !== "auto") return theme;
+  const panel = theme.overrides["interface.surface.panel"]?.value ?? theme.core.surface;
+  const text = theme.overrides["interface.text.primary"]?.value ?? theme.core.text;
+  const difference = relativeLuminance(panel) - relativeLuminance(text);
+  if (!difference) return theme;
+  return { ...theme, colorScheme: difference < 0 ? "dark" : "light" };
+}
+
+export function setThemeAppearance(theme, mode) {
+  if (mode === "auto") return resolveThemeAppearance({ ...theme, appearanceMode: "auto" });
+  const next = { ...theme, colorScheme: mode };
+  delete next.appearanceMode;
+  return next;
+}
 
 /**
  * Normalize the current Theme authoring shape. Registry compatibility is a separate boundary;
@@ -154,6 +173,7 @@ export function normalizeThemeDocumentShape(raw) {
   const doc = /** @type {Record<string, unknown>} */ (raw);
   const palettes = /** @type {Record<string, unknown> | null | undefined} */ (doc.palettes);
   if (
+    (doc.appearanceMode !== undefined && doc.appearanceMode !== "auto") ||
     doc.formatVersion !== THEME_FORMAT_VERSION ||
     doc.semanticsVersion !== THEME_SEMANTICS_VERSION
   ) {
@@ -173,16 +193,17 @@ export function normalizeThemeDocumentShape(raw) {
   }
   const interfacePalette = normalizeSimplePalette(palettes?.interface, INTERFACE_COLOR_KEYS);
   if (!interfacePalette) return null;
-  return {
+  return resolveThemeAppearance({
     formatVersion: THEME_FORMAT_VERSION,
     semanticsVersion: THEME_SEMANTICS_VERSION,
     id,
     name,
     colorScheme,
+    ...(doc.appearanceMode === "auto" ? { appearanceMode: "auto" } : {}),
     core,
     palettes: { status, intensity, frequency, interface: interfacePalette },
     overrides,
-  };
+  });
 }
 
 export function isCurrentThemeDocument(raw) {

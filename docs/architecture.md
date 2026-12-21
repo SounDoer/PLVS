@@ -678,7 +678,7 @@ First-paint flow (`src/main.jsx`):
 
 1. Read `appearance` (`system`|`fixed`) and `themeId` through `settingsStore` (under Tauri, Rust pre-injects `window.__PLVS_INITIAL_STATE__`; the browser dev environment uses `localStorage`)
 2. `resolveThemeId` (with `prefers-color-scheme`) → current `themeId`
-3. `themeRegistry` returns the built-in or migrated current authoring document (`formatVersion: 2`, `semanticsVersion: 4`)
+3. `themeRegistry` returns the built-in or migrated current authoring document (`formatVersion: 2`, `semanticsVersion: 6`)
 4. `compileTheme` validates typed recipe inputs/outputs and compiles Core Colors, Palettes and sparse Advanced overrides into a complete Resolved Theme
 5. `themeRuntime` publishes that one result with an increasing revision: CSS is written to the DOM and Canvas subscribes through selectors; `applyLayoutToDocument` handles layout, font size, geometry, and non-Theme product tuning
 
@@ -717,7 +717,7 @@ Short-term use Primary and Secondary Data, transport Live uses Status Critical, 
 uses Primary Snapshot, and Interface feedback inherits its Interface Palette seed directly.
 Semantics 1, 2, and 3 documents migrate at the existing persistence/import ingress. Explicit
 Advanced overrides survive; automatic roles adopt the current relationships. Portable themes
-retain format 1 and now emit semantics 4. See
+retain format 1 and now emit semantics 6. See
 [ADR 0021](https://github.com/SounDoer/PLVS/blob/421b7333059d94f36a41197ae9c7a0de11c96a66/docs/adr/0021-align-automatic-theme-role-semantics.md).
 
 Semantics 5 models a selected Snapshot as a History data state with shared History Primary and
@@ -729,6 +729,11 @@ corrected, so existing local semantics 5 documents are intentionally recompiled 
 additional migration. See
 [ADR 0025](https://github.com/SounDoer/PLVS/blob/421b7333059d94f36a41197ae9c7a0de11c96a66/docs/adr/0025-model-snapshot-as-history-data-state.md) and
 [ADR 0026](https://github.com/SounDoer/PLVS/blob/421b7333059d94f36a41197ae9c7a0de11c96a66/docs/adr/0026-prioritize-core-data-and-unify-palette-history.md).
+
+Semantics 6 adds optional automatic appearance. Stored and portable documents through
+semantics 5 retain their explicit scheme, colors and links. Automatic roles adopt the
+[shared recipes](design-system/theme.md). The new generation keeps earlier strict readers from
+mistaking Auto for an explicit scheme. Release preparation assigns its first supported version.
 
 Theme colour roles resolve to opaque colours. Chart fill opacity is fixed product composition,
 shared by panels, Dock, and Theme Preview through `src/lib/chartFill.js` (ADR 0019). The
@@ -752,7 +757,7 @@ New consumers must not import them.
 
 The persisted authoring document, portable sharing document, and compiled result are separate
 contracts (ADR 0009). A portable `plvs-theme` document contains only stable authoring meaning:
-name, Dark/Light scheme, literal Core and Palette colours, and explicit public Advanced color, reference, and effect overrides.
+name, effective Dark/Light scheme, optional Auto mode, literal Core and Palette colours, and explicit public Advanced color, reference, and effect overrides.
 It has its own `formatVersion` and `semanticsVersion` and never contains a local Theme ID, palette
 preset provenance, recipes, dependencies, resolved roles, CSS variables, Canvas keys, or native
 bindings.

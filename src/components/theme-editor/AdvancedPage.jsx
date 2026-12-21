@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, Search, TriangleAlert } from "lucide-react";
 import { ColorControl } from "../ColorControl.jsx";
 import { HoverTip } from "../HoverTip.jsx";
@@ -7,23 +7,12 @@ import { THEME_ROLE_REGISTRY } from "../../theme/themeRoleRegistry.js";
 import { MODULE_CATALOG } from "../../workspace/moduleCatalog.js";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select.jsx";
 
+import { TEXT_MIX } from "../../theme/themeRecipes.js";
+import { roleLabel, roleById, sourceId } from "./roleLabels.js";
+import { Button } from "../ui/button.jsx";
 import { ThemeEditorSwatch } from "./ThemeEditorSwatch.jsx";
 import { ResetAction } from "../ResetAction.jsx";
 import { RowAction } from "../ui/row.jsx";
-
-const REFERENCE_LABELS = {
-  "core.text": "Follow Text",
-  "core.primaryData": "Follow Primary Data",
-  "core.secondaryData": "Follow Secondary Data",
-  "data.history.primary": "Follow History Primary",
-  "data.history.secondary": "Follow History Secondary",
-  "palette.status.safe": "Follow Status Safe",
-  "palette.status.warning": "Follow Status Warning",
-  "palette.status.critical": "Follow Status Critical",
-  "palette.frequency.low": "Follow Frequency Low",
-  "palette.frequency.mid": "Follow Frequency Mid",
-  "palette.frequency.high": "Follow Frequency High",
-};
 
 const SECTION_ORDER = [
   "Interface",
@@ -63,37 +52,74 @@ function selectedMode(override) {
   return "custom";
 }
 
-function automaticModeLabel(role) {
-  if (role.dependencies[0] === "data.history.primary") return "Follow History Primary";
-  if (role.dependencies[0] === "data.history.secondary") return "Follow History Secondary";
-  return "Auto";
+function ModeTip({ role, override, values }) {
+  const result = values[role.id];
+  const inputs = override
+    ? override.kind === "reference"
+      ? [override.source]
+      : []
+    : role.dependencies;
+  const ids = inputs.map(sourceId);
+  const formula = ids.length === 1 && ids[0] === "data.grid" ? roleById.get(ids[0]) : role;
+  const mix = TEXT_MIX[formula.recipe];
+  const sources = mix ? formula.dependencies : role.recipe === "centroid" ? ids.slice(0, 1) : ids;
+  return (
+    <span className="flex flex-col gap-1">
+      {!override &&
+        sources.map((id, i) => (
+          <span key={id} className="flex items-center gap-1">
+            <ThemeEditorSwatch color={values[id]} />
+            {roleLabel(id)} {mix ? Math.round(100 * (i ? mix : 1 - mix)) + "%" : ""}{" "}
+            {values[id].toUpperCase()}
+          </span>
+        ))}
+      {override?.kind === "reference" && <span>Follow {roleLabel(override.source)}</span>}
+      {!override && role.recipe === "history" && (
+        <span>20% toward Panel · 85% chroma · +30° except near gray</span>
+      )}
+      {!override && role.recipe === "frequency-neutral" && (
+        <span>50% desaturated frequency average</span>
+      )}
+      <span className="flex items-center gap-1">
+        <ThemeEditorSwatch color={resolvedColor(result)} />
+        Result {resolvedColor(result).toUpperCase()}{" "}
+        {result.opacity ? Math.round(100 * result.opacity) + "%" : ""}
+      </span>
+    </span>
+  );
 }
 
-function AdvancedRole({ role, override, resolved, onOverride, warnings }) {
+function AdvancedRole({ role, override, values, onOverride, warnings }) {
+  const resolved = values[role.id];
   const mode = selectedMode(override);
-  const descriptionId = useId();
-  const warningText = warnings.map((item) => item.message).join(" ");
+  const autoSource = role.recipe === "identity" ? sourceId(role.dependencies[0]) : null;
+  const references = new Set(
+    (role.advanced.editorReferences ?? role.advanced.references).filter(
+      (id) => sourceId(id) !== autoSource
+    )
+  );
+  if (override?.kind === "reference") references.add(override.source);
   return (
-    <div data-theme-target={role.id} className="flex flex-col gap-1 py-2">
+    <div data-theme-target={role.id} className="flex items-center justify-between gap-1 py-1">
+      <ColorControl
+        label={role.advanced.label}
+        description={role.advanced.description}
+        value={resolvedColor(resolved)}
+        onChange={(color) => onOverride(role.id, { kind: "color", value: color })}
+        onRestore={() => onOverride(role.id, override ?? null)}
+        allowAlpha={false}
+      />
+      {warnings.length > 0 && (
+        <TriangleAlert
+          aria-label={warnings.length + " visual warnings"}
+          className="size-[length:var(--ui-icon)] text-[color:var(--ui-feedback-warning)]"
+        />
+      )}
       <HoverTip
-        tip={role.advanced.description}
-        side="right"
-        align="start"
-        className="flex items-center gap-2"
-        tipClassName="w-max max-w-64 whitespace-normal"
+        tip={<ModeTip role={role} override={override} values={values} />}
+        side="left"
+        tipClassName="w-max max-w-72 whitespace-normal"
       >
-        <ThemeEditorSwatch color={resolvedColor(resolved)} />
-        <div className="min-w-0 flex-1 truncate text-[length:var(--ui-font-m)] font-normal">
-          {role.advanced.label}
-        </div>
-        {warnings.length ? (
-          <HoverTip tip={warningText} side="top" tipClassName="w-max max-w-72 whitespace-normal">
-            <TriangleAlert
-              aria-label={`${warnings.length} visual warning${warnings.length === 1 ? "" : "s"}`}
-              className="size-[length:var(--ui-icon)] text-[color:var(--ui-feedback-warning)]"
-            />
-          </HoverTip>
-        ) : null}
         <Select
           value={mode}
           onValueChange={(value) => {
@@ -105,37 +131,22 @@ function AdvancedRole({ role, override, resolved, onOverride, warnings }) {
         >
           <SelectTrigger
             aria-label={`${role.advanced.label} mode`}
-            aria-describedby={descriptionId}
             variant="field"
             className="max-w-36"
           >
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper" variant="field">
-            <SelectItem value="auto">{automaticModeLabel(role)}</SelectItem>
-            {(role.advanced.editorReferences ?? role.advanced.references).map((reference) => (
+            <SelectItem value="auto">Auto</SelectItem>
+            {[...references].map((reference) => (
               <SelectItem key={reference} value={`reference:${reference}`}>
-                {REFERENCE_LABELS[reference] ?? `Follow ${reference}`}
+                Follow {roleLabel(reference)}
               </SelectItem>
             ))}
             <SelectItem value="custom">Custom</SelectItem>
           </SelectContent>
         </Select>
-        <span id={descriptionId} className="sr-only">
-          {role.advanced.description}
-        </span>
       </HoverTip>
-      {mode === "custom" ? (
-        <div className="ml-7 flex items-center gap-3">
-          <ColorControl
-            label={`${role.advanced.label} Color`}
-            description={role.advanced.description}
-            value={override?.value ?? resolvedColor(resolved)}
-            onChange={(color) => onOverride(role.id, { kind: "color", value: color })}
-            allowAlpha={false}
-          />
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -185,13 +196,19 @@ export function AdvancedPage({
   draft,
   onOverride,
   onResetOverrides,
+  memory = /** @type {Record<string,any>} */ ({}),
   warnings = [],
   focusRoleId,
   onFocusHandled,
 }) {
   const resolved = useMemo(() => compileTheme(draft), [draft]);
-  const [query, setQuery] = useState("");
-  const [expanded, setExpanded] = useState(() => new Set());
+  const [query, setQuery] = useState(memory.query ?? "");
+  const [expanded, setExpanded] = useState(() => memory.expanded ?? new Set());
+  const [modified, setModified] = useState(memory.modified ?? false);
+  const [collapsed, setCollapsed] = useState(memory.collapsed ?? new Set());
+  useEffect(() => {
+    Object.assign(memory, { query, expanded, modified, collapsed });
+  }, [memory, query, expanded, modified, collapsed]);
   const normalizedQuery = query.trim().toLowerCase();
 
   useEffect(() => {
@@ -199,6 +216,8 @@ export function AdvancedPage({
     const role = THEME_ROLE_REGISTRY.find((entry) => entry.id === focusRoleId);
     if (!role?.advanced) return;
     setQuery("");
+    setModified(false);
+    setCollapsed(new Set());
     setExpanded((current) => new Set([...current, role.advanced.section]));
     requestAnimationFrame(() => {
       document.querySelector(`[data-theme-target="${focusRoleId}"]`)?.scrollIntoView?.({
@@ -220,49 +239,67 @@ export function AdvancedPage({
     return map;
   }, [warnings]);
 
-  const hasMatches = ADVANCED_SECTIONS.some(([section, roles]) =>
-    roles.some((role) =>
-      [section, role.id, role.advanced.label, role.advanced.description]
-        .join(" ")
-        .toLowerCase()
-        .includes(normalizedQuery)
-    )
-  );
+  const filtering = modified || !!normalizedQuery;
+  const matches = (section, role) =>
+    (!modified || !!draft.overrides[role.id]) &&
+    [section, role.id, role.advanced.label, role.advanced.description]
+      .join(" ")
+      .toLowerCase()
+      .includes(normalizedQuery);
+  const total = ADVANCED_SECTIONS.flatMap(([, roles]) => roles).length;
+  const count = ADVANCED_SECTIONS.flatMap(([section, roles]) =>
+    roles.filter((role) => matches(section, role))
+  ).length;
 
   return (
     <div className="flex flex-col gap-2">
       <p className="text-[length:var(--ui-font-m)] text-muted-foreground">
         Keep roles on Auto unless one specific part of the app should differ from the theme.
       </p>
-      <label className="flex items-center gap-2 rounded-xs border border-input px-2 py-1 text-muted-foreground">
-        <Search className="size-[length:var(--ui-icon)]" aria-hidden="true" />
-        <input
-          type="search"
-          aria-label="Search Advanced roles"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search roles"
-          className="min-w-0 flex-1 bg-transparent text-[length:var(--ui-font-m)] text-foreground outline-none placeholder:text-muted-foreground"
-        />
-      </label>
+      <div className="flex items-center gap-2">
+        <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xs border border-input px-2 py-1 text-muted-foreground">
+          <Search className="size-[length:var(--ui-icon)]" aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="Search Advanced roles"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setCollapsed(new Set());
+            }}
+            placeholder="Search roles"
+            className="min-w-0 flex-1 bg-transparent text-[length:var(--ui-font-m)] text-foreground outline-none placeholder:text-muted-foreground"
+          />
+        </label>
+        <Button
+          variant={modified ? "secondary" : "ghost"}
+          aria-pressed={modified}
+          onClick={() => {
+            setModified(!modified);
+            setCollapsed(new Set());
+          }}
+        >
+          Modified
+        </Button>
+        <span className="text-[length:var(--ui-font-s)] text-muted-foreground">
+          {count} / {total}
+        </span>
+      </div>
       {ADVANCED_SECTIONS.map(([section, sectionRoles]) => {
-        const roles = normalizedQuery
-          ? sectionRoles.filter((role) =>
-              [section, role.id, role.advanced.label, role.advanced.description]
-                .join(" ")
-                .toLowerCase()
-                .includes(normalizedQuery)
-            )
-          : sectionRoles;
+        const roles = sectionRoles.filter((role) => matches(section, role));
         if (!roles.length) return null;
-        const isExpanded = normalizedQuery ? true : expanded.has(section);
-        const customized = sectionRoles.filter((role) => draft.overrides[role.id]).length;
+        const isExpanded = filtering ? !collapsed.has(section) : expanded.has(section);
+        const ids = roles.filter((role) => draft.overrides[role.id]).map((role) => role.id);
+        const customized = ids.length;
+        const resetLabel = filtering
+          ? section + " Matches (" + customized + ")"
+          : section + " section";
         const sectionWarnings = warnings.filter((item) =>
           item.roleIds.some((roleId) => sectionRoles.some((role) => role.id === roleId))
         ).length;
         const roleProps = (role) => ({
           override: draft.overrides[role.id],
-          resolved: resolved.roles[role.id],
+          values: resolved.roles,
           onOverride,
           warnings: warningsByRole.get(role.id) ?? [],
         });
@@ -273,7 +310,7 @@ export function AdvancedPage({
                 aria-label={section}
                 aria-expanded={isExpanded}
                 onClick={() =>
-                  setExpanded((current) => {
+                  (filtering ? setCollapsed : setExpanded)((current) => {
                     const next = new Set(current);
                     if (next.has(section)) next.delete(section);
                     else next.add(section);
@@ -288,7 +325,7 @@ export function AdvancedPage({
                 <span className="truncate">{section}</span>
                 {customized ? (
                   <span className="rounded-full bg-muted px-2 text-[length:var(--ui-font-s)] text-muted-foreground">
-                    {customized} Custom
+                    {customized} Modified
                   </span>
                 ) : null}
                 {sectionWarnings ? (
@@ -298,13 +335,16 @@ export function AdvancedPage({
                 ) : null}
               </RowAction>
               <ResetAction
-                label={`Reset ${section} section to Auto`}
-                tip="Reset Section to Auto"
+                key={JSON.stringify([query, modified, ids])}
+                label={`Reset ${resetLabel} to Auto`}
+                tip={
+                  filtering ? "Reset " + customized + " Matches to Auto" : "Reset Section to Auto"
+                }
                 defaultTip="Using Auto"
                 isDefault={!customized}
-                onReset={() => onResetOverrides(sectionRoles.map((role) => role.id))}
-                confirmLabel={`Confirm reset ${section} section to Auto`}
-                cancelLabel={`Cancel reset ${section} section to Auto`}
+                onReset={() => onResetOverrides(ids)}
+                confirmLabel={`Confirm reset ${resetLabel} to Auto`}
+                cancelLabel={`Cancel reset ${resetLabel} to Auto`}
               />
             </div>
             {isExpanded ? (
@@ -315,9 +355,9 @@ export function AdvancedPage({
           </section>
         );
       })}
-      {normalizedQuery && !hasMatches ? (
+      {!count ? (
         <p className="py-4 text-center text-[length:var(--ui-font-m)] text-muted-foreground">
-          No Advanced roles match “{query}”.
+          {query ? "No Advanced roles match “" + query + "”." : "No Modified Roles"}
         </p>
       ) : null}
     </div>

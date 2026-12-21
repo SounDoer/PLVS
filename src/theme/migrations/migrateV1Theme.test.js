@@ -129,7 +129,7 @@ describe("migrateV1Theme", () => {
 
     const migrated = migrateThemeDocument(semantics1);
     expect(migrated?.theme).toMatchObject({
-      semanticsVersion: 5,
+      semanticsVersion: 6,
       overrides: { "vectorscope.guides": { kind: "color", value: "#123456" } },
     });
     expect(migrated?.theme.overrides).not.toHaveProperty("vectorscope.grid");
@@ -151,7 +151,7 @@ describe("migrateV1Theme", () => {
 
     const migrated = migrateThemeDocument(semantics3);
     expect(migrated?.theme).toMatchObject({
-      semanticsVersion: 5,
+      semanticsVersion: 6,
       overrides: { "activity.live": { kind: "color", value: "#123456" } },
     });
     expect(migrated?.notes).toEqual([
@@ -174,7 +174,7 @@ describe("migrateV1Theme", () => {
 
     const migrated = migrateThemeDocument(semantics4);
     expect(migrated?.theme).toMatchObject({
-      semanticsVersion: 5,
+      semanticsVersion: 6,
       overrides: { "waveform.snapshot": { kind: "color", value: "#123456" } },
     });
     expect(migrated?.theme.overrides).not.toHaveProperty("level.safe");
@@ -207,7 +207,7 @@ describe("migrateV1Theme", () => {
 
     expect(migrateV2Theme(old)).toMatchObject({
       formatVersion: 2,
-      semanticsVersion: 5,
+      semanticsVersion: 6,
       palettes: {
         status: { safe: current.palettes.status.safe },
         interface: {

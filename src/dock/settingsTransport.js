@@ -44,6 +44,7 @@ export const SETTINGS_ACTIONS = Object.freeze({
   theme: [
     "onName",
     "onColorScheme",
+    "onGesture",
     "onCore",
     "onResetCore",
     "onPaletteColor",

@@ -497,6 +497,8 @@ export function AppSettingsOverlays({
     },
     theme: {
       draft: editor.draft,
+      original: editor.original,
+      onGesture: editor.setGesture,
       onName: editor.setName,
       onColorScheme: editor.updateColorScheme,
       onCore: editor.updateCore,

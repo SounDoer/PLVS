@@ -266,6 +266,22 @@ export function migrateThemeDocument(raw) {
   raw = stripRetiredSelectionOverrides(raw);
   const current = normalizeThemeDocumentShape(raw);
   if (current) return { theme: current, notes: [] };
+  if (raw?.formatVersion === 2 && raw.semanticsVersion === 5) {
+    const { appearanceMode: _mode, ...previous } = raw;
+    const theme = normalizeThemeDocumentShape({ ...previous, semanticsVersion: 6 });
+    return theme
+      ? {
+          theme,
+          notes: [
+            {
+              code: "shared-theme-recipes",
+              message:
+                "Preserved explicit appearance and overrides while updating automatic colors.",
+            },
+          ],
+        }
+      : null;
+  }
   const semantics4 = migrateThemeSemantics4(raw);
   if (semantics4) {
     return {

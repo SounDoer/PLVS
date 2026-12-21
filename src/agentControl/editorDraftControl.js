@@ -1,4 +1,5 @@
 import {
+  setThemeAppearance,
   CORE_COLOR_KEYS,
   FREQUENCY_COLOR_KEYS,
   INTERFACE_COLOR_KEYS,
@@ -89,7 +90,7 @@ function themeOperationSchemas() {
   return {
     setName: operationSchema("setName", { name: { type: "string" } }),
     setColorScheme: operationSchema("setColorScheme", {
-      colorScheme: { enum: ["dark", "light"] },
+      colorScheme: { enum: ["dark", "light", "auto"] },
     }),
     setCoreColor: operationSchema("setCoreColor", {
       key: { enum: CORE_COLOR_KEYS },
@@ -316,7 +317,7 @@ function applyThemeOperation(document, operation, index, issues) {
       return { ...document, name: operation.name };
     case "setColorScheme":
       unknownFields(operation, new Set(["op", "colorScheme"]), path, issues);
-      return { ...document, colorScheme: operation.colorScheme };
+      return setThemeAppearance(document, operation.colorScheme);
     case "setCoreColor":
       unknownFields(operation, new Set(["op", "key", "color"]), path, issues);
       if (!CORE_COLOR_KEYS.includes(operation.key)) {

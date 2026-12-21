@@ -41,7 +41,10 @@ describe("Theme Role Registry", () => {
   });
 
   it("keeps optional Grid roles distinct from always-visible Vectorscope Guides", () => {
-    expect(getThemeRole("data.grid").dependencies).toEqual(["interface.surface.panel"]);
+    expect(getThemeRole("data.grid").dependencies).toEqual([
+      "interface.surface.panel",
+      "interface.text.primary",
+    ]);
     expect(getThemeRole("vectorscope.guides")).toMatchObject({
       bindings: {
         css: ["--ui-vectorscope-guides-stroke"],
@@ -72,11 +75,11 @@ describe("Theme Role Registry", () => {
 
   it("models History as shared data roles with flat module exceptions", () => {
     expect(getThemeRole("data.history.primary")).toMatchObject({
-      dependencies: ["data.primary", "core.surface"],
+      dependencies: ["data.primary", "interface.surface.panel"],
       advanced: { section: "Live & Snapshot", label: "History Primary" },
     });
     expect(getThemeRole("data.history.secondary")).toMatchObject({
-      dependencies: ["data.secondary", "core.surface"],
+      dependencies: ["data.secondary", "interface.surface.panel"],
       advanced: { section: "Live & Snapshot", label: "History Secondary" },
     });
     expect(getThemeRole("waveform.snapshot")).toMatchObject({
@@ -180,9 +183,15 @@ describe("Theme Role Registry", () => {
 
   it("requires every direct authoring role to feed a registered consumer", () => {
     const errors = validateThemeRoleRegistry([
+      testRole("core.published", {
+        family: "core",
+        authoring: true,
+        bindings: { css: ["--background"] },
+      }),
       testRole("core.lonely", { family: "core", authoring: true }),
     ]);
 
+    expect(errors).not.toContain("Authoring role has no downstream consumer: core.published.");
     expect(errors).toContain("Authoring role has no downstream consumer: core.lonely.");
   });
 

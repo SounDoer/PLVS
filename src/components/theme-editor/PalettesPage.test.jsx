@@ -33,16 +33,20 @@ it("keeps a moving stop mounted and its progress aligned with the bounded track"
     );
   }
   render(<Harness />);
-  const slider = screen.getByRole("slider", { name: "Stop 2 position" });
-  act(() => slider.focus());
-  fireEvent.keyDown(slider, { key: "ArrowRight" });
-  fireEvent.change(slider, { target: { value: "0.6" } });
-  expect(screen.getByRole("slider", { name: "Stop 2 position" })).toBe(slider);
-  expect(document.activeElement).toBe(slider);
-  expect(slider.dataset.adjusting).toBe("true");
-  expect(parseFloat(slider.style.getPropertyValue("--range-pct"))).toBeCloseTo((0.59 / 0.98) * 100);
-  fireEvent.keyUp(slider, { key: "ArrowRight" });
-  expect(slider.dataset.adjusting).toBeUndefined();
+  const handle = screen.getByLabelText("Select stop 2");
+  act(() => handle.focus());
+  fireEvent.keyDown(handle, { key: "ArrowRight" });
+  expect(document.activeElement).toBe(handle);
+  expect(handle.style.left).toBe("51%");
+  const input = screen.getByLabelText("Stop 2 position");
+  fireEvent.change(input, { target: { value: "105" } });
+  fireEvent.blur(input);
+  expect(handle.style.left).toBe("99%");
+  fireEvent.keyDown(handle, { key: "Delete" });
+  expect(screen.queryByLabelText("Select stop 3")).toBeNull();
+  fireEvent.click(screen.getByLabelText("Add Stop"));
+  expect(screen.getByLabelText("Select stop 2").style.left).toBe("50%");
+  expect(screen.getByLabelText("Select stop 2").style.backgroundColor).toBe("rgb(128, 128, 128)");
 });
 
 it("keeps Custom intensity stops across preset comparisons until Reset Custom", () => {
@@ -75,7 +79,7 @@ it("keeps Custom intensity stops across preset comparisons until Reset Custom", 
   ).toBe(true);
 
   fireEvent.click(addStop);
-  expect(screen.getByRole("button", { name: "Stop 12" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Select stop 12" })).toBeTruthy();
   expect(screen.getByLabelText("intensity palette preset").textContent).toContain("Custom");
   expect(
     /** @type {HTMLButtonElement} */ (screen.getByLabelText("Reset Custom intensity palette"))
@@ -84,15 +88,15 @@ it("keeps Custom intensity stops across preset comparisons until Reset Custom", 
 
   fireEvent.click(screen.getByLabelText("intensity palette preset"));
   fireEvent.click(screen.getByRole("option", { name: "Viridis" }));
-  expect(screen.queryByRole("button", { name: "Stop 12" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Select stop 12" })).toBeNull();
 
   fireEvent.click(screen.getByLabelText("intensity palette preset"));
   fireEvent.click(screen.getByRole("option", { name: "Custom" }));
-  expect(screen.getByRole("button", { name: "Stop 12" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Select stop 12" })).toBeTruthy();
 
   fireEvent.click(screen.getByLabelText("Reset Custom intensity palette"));
   fireEvent.click(screen.getByLabelText("Confirm reset Custom intensity palette"));
-  expect(screen.queryByRole("button", { name: "Stop 12" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Select stop 12" })).toBeNull();
   expect(screen.getByLabelText("intensity palette preset").textContent).toContain("Viridis");
   expect(
     /** @type {HTMLButtonElement} */ (screen.getByLabelText("Reset Custom intensity palette"))

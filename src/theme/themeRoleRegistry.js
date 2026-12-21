@@ -79,7 +79,7 @@ const RAW_THEME_ROLE_REGISTRY = [
     kind: "color",
     family: "interface",
     recipe: "surface-panel",
-    dependencies: ["core.workspace", "core.surface"],
+    dependencies: ["core.surface"],
     bindings: { css: ["--card"] },
     advanced: colorOverride("Interface", "Panel Surface", "Main panels and content surfaces."),
   }),
@@ -87,7 +87,7 @@ const RAW_THEME_ROLE_REGISTRY = [
     kind: "color",
     family: "interface",
     recipe: "surface-raised",
-    dependencies: ["core.surface", "core.text"],
+    dependencies: ["interface.surface.panel", "interface.text.primary"],
     bindings: { css: ["--popover"] },
     advanced: colorOverride("Interface", "Raised Surface", "Menus, popovers, and raised layers."),
   }),
@@ -95,7 +95,7 @@ const RAW_THEME_ROLE_REGISTRY = [
     kind: "color",
     family: "interface",
     recipe: "surface-control",
-    dependencies: ["core.surface", "core.text"],
+    dependencies: ["interface.surface.panel", "interface.text.primary"],
     bindings: { css: ["--secondary"] },
     advanced: colorOverride("Interface", "Control Surface", "Buttons and neutral controls."),
   }),
@@ -103,7 +103,7 @@ const RAW_THEME_ROLE_REGISTRY = [
     kind: "color",
     family: "interface",
     recipe: "surface-muted",
-    dependencies: ["core.surface", "core.text"],
+    dependencies: ["interface.surface.panel", "interface.text.primary"],
     bindings: { css: ["--muted"] },
     advanced: colorOverride("Interface", "Muted Surface", "Subdued and inactive regions."),
   }),
@@ -112,7 +112,7 @@ const RAW_THEME_ROLE_REGISTRY = [
     kind: "color",
     family: "interface",
     recipe: "text-primary",
-    dependencies: ["core.text", "core.workspace", "core.surface"],
+    dependencies: ["core.text"],
     bindings: { css: ["--foreground"] },
     advanced: colorOverride("Interface", "Primary Text", "Headings and normal body text."),
   }),
@@ -120,7 +120,7 @@ const RAW_THEME_ROLE_REGISTRY = [
     kind: "color",
     family: "interface",
     recipe: "text-secondary",
-    dependencies: ["core.text", "core.surface"],
+    dependencies: ["interface.surface.panel", "interface.text.primary"],
     bindings: { css: ["--muted-foreground"] },
     advanced: colorOverride(
       "Interface",
@@ -132,7 +132,7 @@ const RAW_THEME_ROLE_REGISTRY = [
     kind: "color",
     family: "interface",
     recipe: "text-annotation",
-    dependencies: ["core.text", "core.surface"],
+    dependencies: ["interface.surface.panel", "interface.text.primary"],
     bindings: { css: ["--ui-text-annotation"] },
     advanced: colorOverride("Interface", "Secondary Text", "Units and compact annotations."),
   }),
@@ -140,7 +140,7 @@ const RAW_THEME_ROLE_REGISTRY = [
     kind: "color",
     family: "interface",
     recipe: "text-primary",
-    dependencies: ["core.text"],
+    dependencies: ["interface.text.primary"],
     bindings: { css: ["--primary-foreground"] },
     advanced: colorOverride(
       "Interface",
@@ -174,7 +174,7 @@ const RAW_THEME_ROLE_REGISTRY = [
     kind: "color",
     family: "interface",
     recipe: "text-primary",
-    dependencies: ["core.text"],
+    dependencies: ["interface.text.primary"],
     bindings: { css: ["--ui-content-on-success"] },
     advanced: colorOverride(
       "Interface",
@@ -186,7 +186,7 @@ const RAW_THEME_ROLE_REGISTRY = [
     kind: "color",
     family: "interface",
     recipe: "text-primary",
-    dependencies: ["core.text"],
+    dependencies: ["interface.text.primary"],
     bindings: { css: ["--ui-content-on-warning"] },
     advanced: colorOverride(
       "Interface",
@@ -198,7 +198,7 @@ const RAW_THEME_ROLE_REGISTRY = [
     kind: "color",
     family: "interface",
     recipe: "text-primary",
-    dependencies: ["core.text"],
+    dependencies: ["interface.text.primary"],
     bindings: { css: ["--destructive-foreground"] },
     advanced: colorOverride(
       "Interface",
@@ -210,7 +210,7 @@ const RAW_THEME_ROLE_REGISTRY = [
     kind: "color",
     family: "interface",
     recipe: "border",
-    dependencies: ["interface.surface.panel"],
+    dependencies: ["interface.surface.panel", "interface.text.primary"],
     bindings: { css: ["--border"] },
     advanced: colorOverride(
       "Interface",
@@ -229,7 +229,7 @@ const RAW_THEME_ROLE_REGISTRY = [
     kind: "color",
     family: "interface",
     recipe: "focus-ring",
-    dependencies: ["core.interfaceAccent", "core.surface"],
+    dependencies: ["core.interfaceAccent"],
     bindings: { css: ["--ring"] },
     advanced: colorOverride(
       "Interface",
@@ -241,7 +241,7 @@ const RAW_THEME_ROLE_REGISTRY = [
     kind: "effect",
     family: "interface",
     recipe: "shadow",
-    dependencies: ["core.workspace", "core.text"],
+    dependencies: [],
     bindings: { css: ["--ui-shadow-color"] },
     advanced: colorOverride("Interface", "Shadow Color", "Cast by floating panels and dialogs."),
   }),
@@ -344,7 +344,7 @@ const RAW_THEME_ROLE_REGISTRY = [
     kind: "color",
     family: "data",
     recipe: "history",
-    dependencies: ["data.primary", "core.surface"],
+    dependencies: ["data.primary", "interface.surface.panel"],
     advanced: dataOverride(
       "Live & Snapshot",
       "History Primary",
@@ -356,7 +356,7 @@ const RAW_THEME_ROLE_REGISTRY = [
     kind: "color",
     family: "data",
     recipe: "history",
-    dependencies: ["data.secondary", "core.surface"],
+    dependencies: ["data.secondary", "interface.surface.panel"],
     advanced: dataOverride(
       "Live & Snapshot",
       "History Secondary",
@@ -368,13 +368,13 @@ const RAW_THEME_ROLE_REGISTRY = [
     kind: "color",
     family: "data",
     recipe: "selection",
-    dependencies: ["data.primary", "core.surface"],
+    dependencies: ["core.interfaceAccent"],
   }),
   role("data.grid", {
     kind: "color",
     family: "data",
     recipe: "grid",
-    dependencies: ["interface.surface.panel"],
+    dependencies: ["interface.surface.panel", "interface.text.primary"],
   }),
   role("data.annotation", {
     kind: "color",
@@ -406,43 +406,43 @@ const RAW_THEME_ROLE_REGISTRY = [
     kind: "color",
     family: "history",
     recipe: "history-palette-color",
-    dependencies: ["palette.status.safe", "core.surface"],
+    dependencies: ["palette.status.safe", "interface.surface.panel"],
   }),
   role("history.status.warning", {
     kind: "color",
     family: "history",
     recipe: "history-palette-color",
-    dependencies: ["palette.status.warning", "core.surface"],
+    dependencies: ["palette.status.warning", "interface.surface.panel"],
   }),
   role("history.status.critical", {
     kind: "color",
     family: "history",
     recipe: "history-palette-color",
-    dependencies: ["palette.status.critical", "core.surface"],
+    dependencies: ["palette.status.critical", "interface.surface.panel"],
   }),
   role("history.frequency.low", {
     kind: "color",
     family: "history",
     recipe: "history-palette-color",
-    dependencies: ["palette.frequency.low", "core.surface"],
+    dependencies: ["palette.frequency.low", "interface.surface.panel"],
   }),
   role("history.frequency.mid", {
     kind: "color",
     family: "history",
     recipe: "history-palette-color",
-    dependencies: ["palette.frequency.mid", "core.surface"],
+    dependencies: ["palette.frequency.mid", "interface.surface.panel"],
   }),
   role("history.frequency.high", {
     kind: "color",
     family: "history",
     recipe: "history-palette-color",
-    dependencies: ["palette.frequency.high", "core.surface"],
+    dependencies: ["palette.frequency.high", "interface.surface.panel"],
   }),
   role("history.intensity", {
     kind: "palette",
     family: "history",
     recipe: "history-color-scale",
-    dependencies: ["palette.intensity.stops", "core.surface"],
+    dependencies: ["palette.intensity.stops", "interface.surface.panel"],
   }),
 
   ...moduleRoles(),
@@ -638,7 +638,7 @@ function moduleRoles() {
       "interface.text.secondary",
       "identity",
       { canvas: ["spectrogram.axisLabel"] },
-      ["interface.text.secondary", "core.text", ...primaryRefs]
+      ["interface.text.secondary", "interface.text.annotation", "core.text", ...primaryRefs]
     ),
     moduleColor(
       "spectrogram.selection",
@@ -978,7 +978,7 @@ function historyModuleColor(id, dependency, bindings, recipe = "history-palette-
     kind: "color",
     family: id.split(".")[0],
     recipe,
-    dependencies: recipe === "identity" ? [dependency] : [dependency, "core.surface"],
+    dependencies: recipe === "identity" ? [dependency] : [dependency, "interface.surface.panel"],
     bindings,
   });
 }
@@ -1181,6 +1181,8 @@ function validateCycles(byId, errors) {
 function validateAuthoringConsumers(byId, errors) {
   const consumed = new Set();
   for (const entry of byId.values()) {
+    // A published color such as Workspace can be consumed directly by the shell.
+    if (entry.bindings?.css?.length || entry.bindings?.canvas?.length) consumed.add(entry.id);
     for (const dependency of entry.dependencies ?? []) consumed.add(dependency);
   }
   for (const entry of byId.values()) {

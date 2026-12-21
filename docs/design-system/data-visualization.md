@@ -39,9 +39,11 @@ presentation locally until it fits again. Preserve the saved Views choice and th
 ## Grid lines
 
 Every optional panel Grid and every always-visible Vectorscope guide resolves from `data.grid`.
-The default recipe mixes the resolved Panel Surface 8% toward white in Dark or black in Light,
+The default recipe mixes the resolved Panel Surface 8% toward Primary Text,
 independently from interface Border. Render the resolved color directly at full opacity.
 [Theme contract tests](../../src/components/ui/themeColorContract.test.js) guard this separation.
+
+Crosshair and latest-time lines draw Primary Text at 40% opacity. Off-window selection lines draw the resolved Selection at 60%. These overlays let traces show through.
 
 Optional Grid is available in Loudness (Y axis), Spectrum (X and Y axes), Stereo Map (a separate
 choice for each mode), and the two 3D Spectrogram modes (one shared choice). It defaults off. The

@@ -1,10 +1,10 @@
 import { CHART_FILL_OPACITY } from "@/lib/chartFill.js";
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { Title as PreviewTitle, Description as PreviewDescription } from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { HoverTip } from "../HoverTip.jsx";
 import { compileTheme } from "../../theme/compileTheme.js";
-import { analyzeThemeVisuals } from "../../theme/themeVisualAnalysis.js";
+import { analyzeResolvedThemeVisuals } from "../../theme/themeVisualAnalysis.js";
 import { Button } from "../ui/button.jsx";
 import { Dialog, DialogContent } from "../ui/dialog.jsx";
 import { LAYER_PRIORITY } from "../ui/layers.js";
@@ -33,8 +33,11 @@ function OverviewScene() {
       </PreviewCard>
       <PreviewCard title="Text & Content">
         <p className="text-foreground">Primary value −14.2 LUFS</p>
-        <p className="text-[length:var(--ui-font-m)] text-muted-foreground">
-          Secondary description and metadata
+        <p className="text-[length:var(--ui-font-m)] text-[color:var(--ui-text-annotation)]">
+          Secondary label
+        </p>
+        <p className="text-[length:var(--ui-font-s)] text-muted-foreground">
+          Tertiary description and metadata
         </p>
         <div className="mt-2 flex flex-wrap gap-1 text-[length:var(--ui-font-s)]">
           <span className="rounded-xs bg-primary px-2 py-1 text-primary-foreground">Accent</span>
@@ -208,12 +211,42 @@ function ModulesScene({ intensityGradient, gridColors, resolved, history }) {
   );
 }
 
-/** @param {{ draft: import("../../theme/themeSchema.js").ThemeDocument, onClose: (...args: any[]) => any, onJump?: (...args: any[]) => any }} props */
-export function ThemePreview({ draft, onClose, onJump }) {
-  const [page, setPage] = useState("overview");
-  const [dataState, setDataState] = useState("live");
+function Switches({ label, options, value, onSelect, disabled = false }) {
+  return (
+    <div
+      role="tablist"
+      aria-label={label}
+      className="flex rounded-xs border border-border bg-muted p-1"
+    >
+      {options.map(([id, name]) => (
+        <Button
+          variant="ghost"
+          type="button"
+          key={id}
+          role="tab"
+          aria-selected={value === id}
+          disabled={disabled}
+          className="rounded-xs px-2 py-1 text-[length:var(--ui-font-m)] hover:bg-ui-hover aria-selected:bg-secondary aria-selected:font-semibold disabled:opacity-50"
+          onClick={() => onSelect(id)}
+        >
+          {name}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+/** @param {{ original?: import("../../theme/themeSchema.js").ThemeDocument,memory?:any,draft: import("../../theme/themeSchema.js").ThemeDocument, onClose: (...args: any[]) => any, onJump?: (...args: any[]) => any }} props */
+export function ThemePreview({ draft: current, original = current, memory = {}, onClose, onJump }) {
+  const [page, setPage] = useState(memory.page ?? "overview");
+  const [dataState, setDataState] = useState(memory.dataState ?? "live");
+  const [version, setVersion] = useState(memory.version ?? "draft");
+  const draft = version === "draft" ? current : original;
+  useLayoutEffect(() => {
+    Object.assign(memory, { page, dataState, version });
+  }, [memory, page, dataState, version]);
   const resolved = useMemo(() => compileTheme(draft), [draft]);
-  const visualWarnings = useMemo(() => analyzeThemeVisuals(draft).warnings, [draft]);
+  const visualWarnings = useMemo(() => analyzeResolvedThemeVisuals(resolved).warnings, [resolved]);
   const style = useMemo(() => ({ ...resolved.css, colorScheme: resolved.colorScheme }), [resolved]);
   const history = dataState === "snapshot";
   const intensityRole = history ? "history.intensity" : "palette.intensity.stops";
@@ -238,24 +271,7 @@ export function ThemePreview({ draft, onClose, onJump }) {
         <header className="flex items-center gap-2 border-b border-border px-4 py-3">
           <div className="min-w-0 flex-1">
             <PreviewTitle className="font-semibold">Theme Preview</PreviewTitle>
-            <PreviewDescription className="text-[length:var(--ui-font-s)] text-muted-foreground">
-              Controlled scenes from the current unsaved Draft
-            </PreviewDescription>
-          </div>
-          <div role="tablist" aria-label="Preview data state" className="flex">
-            {[
-              ["live", "Live"],
-              ["snapshot", "Snapshot"],
-            ].map(([id, label]) => (
-              <TabButton
-                key={id}
-                selected={dataState === id}
-                onClick={() => setDataState(id)}
-                className="px-2 py-1"
-              >
-                {label}
-              </TabButton>
-            ))}
+            <PreviewDescription className="sr-only">Compare Draft and Original</PreviewDescription>
           </div>
           <HoverTip tip="Close Theme Preview" align="end">
             <Button variant="ghost" size="icon" aria-label="Close theme preview" onClick={onClose}>
@@ -263,22 +279,47 @@ export function ThemePreview({ draft, onClose, onJump }) {
             </Button>
           </HoverTip>
         </header>
-        <div
-          role="tablist"
-          aria-label="Theme preview scenes"
-          className="flex border-b border-border px-3"
-        >
-          {[
-            ["overview", "Overview"],
-            ["modules", "Panels"],
-            ["review", "Visual Review"],
-          ].map(([id, label]) => (
-            <TabButton key={id} selected={page === id} onClick={() => setPage(id)} className="py-2">
-              {label}
-            </TabButton>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-1">
+          <div role="tablist" aria-label="Theme preview scenes" className="flex">
+            {[
+              ["overview", "Overview"],
+              ["modules", "Panels"],
+              ["review", "Visual Review"],
+            ].map(([id, label]) => (
+              <TabButton
+                key={id}
+                selected={page === id}
+                onClick={() => setPage(id)}
+                className="py-2"
+              >
+                {label}
+              </TabButton>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <Switches
+              label="Preview version"
+              options={[
+                ["draft", "Draft"],
+                ["original", "Original"],
+              ]}
+              value={version}
+              onSelect={setVersion}
+            />
+            <Switches
+              label="Preview data state"
+              options={[
+                ["live", "Live"],
+                ["snapshot", "Snapshot"],
+              ]}
+              value={dataState}
+              onSelect={setDataState}
+              disabled={page === "review"}
+            />
+          </div>
         </div>
         <div
+          key={page}
           data-history={history ? "" : undefined}
           data-ui-target="scroll:theme-preview"
           className="overflow-y-auto p-4"
@@ -293,7 +334,12 @@ export function ThemePreview({ draft, onClose, onJump }) {
               history={history}
             />
           ) : (
-            <ThemeVisualReview warnings={visualWarnings} onJump={onJump} />
+            <ThemeVisualReview
+              warnings={visualWarnings}
+              values={resolved.roles}
+              overrides={draft.overrides}
+              onJump={version === "draft" ? onJump : null}
+            />
           )}
         </div>
       </DialogContent>

@@ -1,3 +1,5 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select.jsx";
+import { ThemeEditingContext } from "./theme-editor/ThemeEditingContext.js";
 import { floatingPosition } from "../lib/dragClamp.js";
 import { FLOATING_EDITOR_CLASS } from "@/components/ui/surfaceStyles.js";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -54,36 +56,9 @@ const CORE_COLORS = [
 
 /**
  * @param {{
- *   draft: object,
- *   onName: (s: string) => void,
- *   onColorScheme: (scheme: "dark"|"light") => void,
- *   onCore: (key: string, css: string) => void,
- *   onResetCore: () => void,
- *   onPaletteColor: (palette: string, key: string, css: string) => void,
- *   previewOpen?: boolean,
- *   onPreviewOpenChange?: (...args: any[]) => any,
- *   onIntensityStop: (index: number, css: string) => void,
- *   onIntensityStops: (stops: object[]) => void,
- *   onApplyPreset: (palette: string, presetId: string) => void,
- *   onOverride: (roleId: string, override: object|null) => void,
- *   onResetOverrides: (roleIds: string[]) => void,
- *   onUndo: () => void,
- *   onRedo: () => void,
- *   canUndo?: boolean,
- *   canRedo?: boolean,
- *   canSave?: boolean,
- *   onSave: () => void,
- *   onCancel: () => void,
- *   onDelete?: () => void,
- *   dirty?: boolean,
- *   stale?: boolean,
- *   pos: {x:number,y:number},
- *   onMove: (p: {x:number,y:number}) => void,
- * }} props
- */
-/**
- * @param {{
  *   draft: import("../theme/themeSchema.js").ThemeDocument,
+ *   original?: import("../theme/themeSchema.js").ThemeDocument,
+ *   onGesture?: (active:boolean)=>void,
  *   onName: (...args: any[]) => any,
  *   onColorScheme?: (...args: any[]) => any,
  *   onCore: (...args: any[]) => any,
@@ -119,6 +94,8 @@ const CORE_COLORS = [
  */
 export function ThemeEditor({
   draft,
+  original,
+  onGesture,
   onName,
   onColorScheme = () => {},
   onCore,
@@ -151,6 +128,18 @@ export function ThemeEditor({
   pos,
   onMove,
 }) {
+  const [opening] = useState(() => original ?? draft);
+  const [session] = useState(() => ({ advanced: {}, preview: {}, intensity: {}, scroll: {} }));
+  const colors = [
+    ...CORE_COLORS.map(({ key, label }) => ({ label, value: draft.core[key] })),
+    ...Object.entries({
+      status: ["safe", "warning", "critical"],
+      frequency: ["low", "mid", "high"],
+      interface: ["success", "warning", "danger"],
+    }).flatMap(([group, keys]) =>
+      keys.map((key) => ({ label: group + " " + key, value: draft.palettes[group][key] }))
+    ),
+  ];
   const [localDiscardOpen, setLocalDiscardOpen] = useState(false);
   const [localPage, setLocalPage] = useState("core");
   const discardDialogOpen = controlledDiscardOpen ?? localDiscardOpen;
@@ -177,6 +166,7 @@ export function ThemeEditor({
     if (!focusTarget || focusTarget.page === "advanced" || focusTarget.page !== page) return;
     requestAnimationFrame(() => {
       const target = document.querySelector(`[data-theme-target="${focusTarget.id}"]`);
+      if (target?.matches("button")) target.focus({ preventScroll: true });
       target?.scrollIntoView?.({ block: "center" });
       setFocusTarget(null);
     });
@@ -236,6 +226,10 @@ export function ThemeEditor({
 
   const ref = useRef(null);
   const dragHandlers = useFloatingPanelDrag(ref, onMove);
+  useLayoutEffect(() => {
+    const body = ref.current?.querySelector("[data-settings-editor-body]");
+    if (body) body.scrollTop = session.scroll[page] ?? 0;
+  }, [page, session]);
   const previewScroll = useRef(null);
   useLayoutEffect(() => {
     const body = ref.current?.querySelector("[data-settings-editor-body]");
@@ -274,7 +268,7 @@ export function ThemeEditor({
   }, [previewOpen, page]);
 
   return (
-    <>
+    <ThemeEditingContext.Provider value={{ colors, onGesture }}>
       <div
         ref={ref}
         role="dialog"
@@ -340,23 +334,22 @@ export function ThemeEditor({
                   <span className="text-muted-foreground">Untitled</span>
                 )}
               </span>
-              <div
-                role="group"
-                aria-label="Theme appearance"
-                className="flex rounded-xs border border-border bg-muted p-1"
-                onPointerDown={(event) => event.stopPropagation()}
-              >
-                {["dark", "light"].map((scheme) => (
-                  <button
-                    key={scheme}
-                    type="button"
-                    aria-pressed={draft.colorScheme === scheme}
-                    onClick={() => onColorScheme(scheme)}
-                    className={`rounded-xs px-2 py-0 text-[length:var(--ui-font-s)] capitalize ${draft.colorScheme === scheme ? "bg-ui-hover text-foreground" : "text-muted-foreground hover:text-foreground"}`}
-                  >
-                    {scheme}
-                  </button>
-                ))}
+              <div onPointerDown={(event) => event.stopPropagation()}>
+                <Select
+                  value={draft.appearanceMode ?? draft.colorScheme}
+                  onValueChange={onColorScheme}
+                >
+                  <SelectTrigger aria-label="Theme appearance" variant="field">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent position="popper" variant="field">
+                    <SelectItem value="auto">
+                      Auto · {draft.colorScheme === "dark" ? "Dark" : "Light"}
+                    </SelectItem>
+                    <SelectItem value="dark">Dark</SelectItem>
+                    <SelectItem value="light">Light</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <HoverTip tip="Undo" className="shrink-0">
                 <IconAction
@@ -418,6 +411,9 @@ export function ThemeEditor({
         </div>
 
         <div
+          onScroll={(event) => {
+            if (!previewOpen) session.scroll[page] = event.currentTarget.scrollTop;
+          }}
           data-settings-editor-body
           data-ui-target="scroll:theme-editor"
           className="flex min-h-0 flex-col gap-3 overflow-y-auto px-3 py-2"
@@ -458,6 +454,7 @@ export function ThemeEditor({
             </section>
           ) : page === "palettes" ? (
             <PalettesPage
+              memory={session.intensity}
               draft={draft}
               onColor={onPaletteColor}
               onStop={onIntensityStop}
@@ -466,6 +463,7 @@ export function ThemeEditor({
             />
           ) : (
             <AdvancedPage
+              memory={session.advanced}
               draft={draft}
               onOverride={onOverride}
               onResetOverrides={onResetOverrides}
@@ -504,6 +502,8 @@ export function ThemeEditor({
       />
       {previewOpen ? (
         <ThemePreview
+          memory={session.preview}
+          original={opening}
           draft={draft}
           onClose={() => setPreviewOpen(false)}
           onJump={(target) => {
@@ -515,6 +515,6 @@ export function ThemeEditor({
           }}
         />
       ) : null}
-    </>
+    </ThemeEditingContext.Provider>
   );
 }

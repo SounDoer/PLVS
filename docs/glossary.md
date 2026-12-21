@@ -89,6 +89,10 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Reserve Space              | Keeps other windows from covering the Dock strip by reserving its screen edge                       | 预留屏幕空间       |                             |
 | Above Full Screen          | Keeps the Dock strip above full-screen windows instead of stepping aside like the taskbar           | 全屏时置顶         |                             |
 | Theme                      | The colours of the interface and of every meter                                                     | 主题               | skin                        |
+| Theme Colors               | Core and palette swatches available to copy in the color picker                                     | 主题色板           |                             |
+| Modified                   | Theme roles with a fixed color or an explicit reference                                             | 已修改             |                             |
+| Original                   | Theme as it was when the editor opened                                                              | 原始主题           |                             |
+| Visual Review              | Advisory checks for Theme readability and color separation                                          | 视觉检查           |                             |
 | Saved Items                | Settings for exporting and importing Loudness Profiles, Presets and Themes                          | 已保存条目         | library                     |
 | Sharesets                  | The website where users share Themes, Presets and Loudness Profiles                                 | Sharesets          |                             |
 | Item                       | One Loudness Profile, Preset or Theme, saved locally or shared on Sharesets                         | 条目               | project                     |

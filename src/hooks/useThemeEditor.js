@@ -3,7 +3,12 @@ import { makeCustomThemeV2FromBase } from "../theme/customTheme.js";
 import { BUILTIN_THEMES_V2 } from "../theme/builtinThemesV2.js";
 import { themeRuntime } from "../theme/themeRuntime.js";
 import { applyPalettePreset } from "../theme/palettePresets.js";
-import { normalizeThemeDocumentShape, normalizeThemeName } from "../theme/themeSchema.js";
+import {
+  setThemeAppearance,
+  resolveThemeAppearance,
+  normalizeThemeDocumentShape,
+  normalizeThemeName,
+} from "../theme/themeSchema.js";
 
 /** @typedef {import("../theme/themeSchema.js").ThemeDocument} ThemeDocument */
 
@@ -35,7 +40,9 @@ export function useThemeEditor(opts) {
   const staleRef = useRef(false);
   const wasNewRef = useRef(false);
   const restoreThemeRef = useRef(activeTheme);
+  const [original, setOriginal] = useState(null);
   const baselineRef = useRef(/** @type {ThemeDocument|null} */ (null));
+  const gesture = useRef(null);
   const historyRef = useRef({ past: [], future: [], lastKey: null, lastAt: 0 });
   const pendingPublicationRef = useRef(null);
   const publicationFrameRef = useRef(null);
@@ -84,7 +91,9 @@ export function useThemeEditor(opts) {
   }, []);
 
   const resetHistory = useCallback((baseline) => {
+    gesture.current = null;
     baselineRef.current = structuredClone(baseline);
+    setOriginal(baselineRef.current);
     historyRef.current = { past: [], future: [], lastKey: null, lastAt: 0 };
     setHistoryAvailability({ undo: false, redo: false });
   }, []);
@@ -149,7 +158,8 @@ export function useThemeEditor(opts) {
     ) => {
       wasNewRef.current = true;
       restoreThemeRef.current = activeTheme;
-      const d = makeCustomThemeV2FromBase(baseTheme, name, makeId);
+      const source = makeCustomThemeV2FromBase(baseTheme, name, makeId);
+      const d = origin.mode === "create" ? setThemeAppearance(source, "auto") : source;
       setDraftBoth(d);
       resetHistory(d);
       setDirtyBoth(false);
@@ -177,11 +187,19 @@ export function useThemeEditor(opts) {
     (mutate, actionKey) => {
       const d = draftRef.current;
       if (!d) return false;
-      const next = mutate(d);
+      const changed = mutate(d);
+      const next =
+        gesture.current && changed.appearanceMode === "auto"
+          ? { ...changed, colorScheme: gesture.current }
+          : resolveThemeAppearance(changed);
       if (JSON.stringify(next) === JSON.stringify(d)) return false;
       const history = historyRef.current;
       const now = Date.now();
-      if (history.lastKey !== actionKey || now - history.lastAt > 500) {
+      if (
+        (actionKey === "intensity-stops" && !gesture.current) ||
+        history.lastKey !== actionKey ||
+        (!gesture.current && now - history.lastAt > 500)
+      ) {
         history.past.push(structuredClone(d));
       }
       history.future = [];
@@ -190,9 +208,33 @@ export function useThemeEditor(opts) {
       setDraftBoth(next);
       advanceDraftGeneration();
       syncDirty(next);
-      scheduleDraftPublication(next);
+      // Compilation normalizes Auto again. Publish an explicit scheme only for the gesture.
+      scheduleDraftPublication(
+        gesture.current && next.appearanceMode === "auto"
+          ? setThemeAppearance(next, gesture.current)
+          : next
+      );
       setHistoryAvailability({ undo: history.past.length > 0, redo: false });
       return true;
+    },
+    [advanceDraftGeneration, scheduleDraftPublication, setDraftBoth, syncDirty]
+  );
+
+  const setGesture = useCallback(
+    (active) => {
+      const d = draftRef.current;
+      if (!d || !!gesture.current === active) return;
+      historyRef.current.lastKey = null;
+      gesture.current = active ? d.colorScheme : null;
+      if (!active && d.appearanceMode === "auto") {
+        const next = resolveThemeAppearance(d);
+        if (next.colorScheme !== d.colorScheme) {
+          setDraftBoth(next);
+          syncDirty(next);
+          advanceDraftGeneration();
+        }
+        scheduleDraftPublication(next);
+      }
     },
     [advanceDraftGeneration, scheduleDraftPublication, setDraftBoth, syncDirty]
   );
@@ -239,8 +281,8 @@ export function useThemeEditor(opts) {
 
   const updateColorScheme = useCallback(
     (/** @type {string} */ colorScheme) => {
-      if (colorScheme !== "dark" && colorScheme !== "light") return;
-      edit((draft) => ({ ...draft, colorScheme }), "colorScheme");
+      if (!["auto", "dark", "light"].includes(colorScheme)) return;
+      edit((draft) => setThemeAppearance(draft, colorScheme), "colorScheme");
     },
     [edit]
   );
@@ -429,6 +471,8 @@ export function useThemeEditor(opts) {
 
   return {
     isEditing: draft != null,
+    original,
+    setGesture,
     draft,
     dirty,
     stale,

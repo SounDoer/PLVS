@@ -1,9 +1,9 @@
-import { RangeInput } from "@/components/ui/range-input.jsx";
-import { Trash2 } from "lucide-react";
+import { IntensityGradient } from "./IntensityGradient.jsx";
+
 import { useEffect, useRef, useState } from "react";
-import { AddButton } from "../AddButton.jsx";
+
 import { ColorControl } from "../ColorControl.jsx";
-import { IconButton } from "../IconButton.jsx";
+
 import { ResetAction } from "../ResetAction.jsx";
 import { LABEL_TEXT_CLASS } from "../ui/controlStyles.js";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select.jsx";
@@ -129,25 +129,6 @@ function SimplePalette({ title, description, kind, palette, colors, onColor, onA
   );
 }
 
-function addIntensityStop(stops) {
-  let insertionIndex = 1;
-  let largestGap = -1;
-  for (let index = 1; index < stops.length; index += 1) {
-    const gap = stops[index].position - stops[index - 1].position;
-    if (gap > largestGap) {
-      largestGap = gap;
-      insertionIndex = index;
-    }
-  }
-  const before = stops[insertionIndex - 1];
-  const after = stops[insertionIndex];
-  return [
-    ...stops.slice(0, insertionIndex),
-    { position: (before.position + after.position) / 2, color: before.color },
-    ...stops.slice(insertionIndex),
-  ];
-}
-
 function cloneCustomIntensity(palette) {
   return {
     presetId: null,
@@ -155,31 +136,31 @@ function cloneCustomIntensity(palette) {
   };
 }
 
-function IntensityPalette({ palette, onStop, onStops, onApplyPreset }) {
+function IntensityPalette({ memory, palette, onStop, onStops, onApplyPreset }) {
   const matchingPresetId = findMatchingPalettePresetId("intensity", palette);
-  const customRef = useRef(matchingPresetId == null ? cloneCustomIntensity(palette) : null);
-  const lastPresetIdRef = useRef(matchingPresetId ?? "intensity-inferno");
-  const [customAvailable, setCustomAvailable] = useState(matchingPresetId == null);
+  const customRef = useRef(
+    matchingPresetId == null ? cloneCustomIntensity(palette) : memory.custom
+  );
+  const lastPresetIdRef = useRef(matchingPresetId ?? memory.lastPreset ?? "intensity-inferno");
+  const [customAvailable, setCustomAvailable] = useState(
+    matchingPresetId == null || !!memory.custom
+  );
   const [resetArmed, setResetArmed] = useState(false);
 
   useEffect(() => {
     if (matchingPresetId) {
-      lastPresetIdRef.current = matchingPresetId;
+      memory.lastPreset = lastPresetIdRef.current = matchingPresetId;
       return;
     }
-    customRef.current = cloneCustomIntensity(palette);
+    memory.custom = customRef.current = cloneCustomIntensity(palette);
     setCustomAvailable(true);
-  }, [matchingPresetId, palette]);
+  }, [matchingPresetId, palette, memory]);
 
   const resetCustom = () => {
-    customRef.current = null;
+    memory.custom = customRef.current = null;
     setCustomAvailable(false);
     if (!matchingPresetId) onApplyPreset("intensity", lastPresetIdRef.current);
   };
-
-  const gradient = palette.stops
-    .map((stop) => `${stop.color} ${Math.round(stop.position * 100)}%`)
-    .join(", ");
 
   return (
     <section className="flex flex-col gap-2">
@@ -216,79 +197,12 @@ function IntensityPalette({ palette, onStop, onStops, onApplyPreset }) {
       <p className="text-[length:var(--ui-font-m)] text-muted-foreground">
         Maps quiet-to-strong Spectrogram energy. Positions between stops blend automatically.
       </p>
-      <div
-        aria-label="Intensity palette preview"
-        className="h-5 rounded-xs border border-border"
-        style={{ background: `linear-gradient(to right, ${gradient})` }}
-      />
-      <div className="flex flex-col gap-2">
-        {palette.stops.map((stop, index) => {
-          const endpoint = index === 0 || index === palette.stops.length - 1;
-          const previous = palette.stops[index - 1]?.position ?? 0;
-          const next = palette.stops[index + 1]?.position ?? 1;
-          const minimum = endpoint ? 0 : previous + 0.01;
-          const maximum = endpoint ? 1 : next - 0.01;
-          const progress =
-            maximum > minimum
-              ? Math.max(0, Math.min(100, ((stop.position - minimum) / (maximum - minimum)) * 100))
-              : 0;
-          return (
-            <div
-              key={index}
-              data-theme-target={`palette.intensity.stops.${index}`}
-              className="flex items-center gap-2"
-            >
-              <ColorControl
-                label={`Stop ${index + 1}`}
-                value={stop.color}
-                onChange={(color) => onStop(index, color)}
-                allowAlpha={false}
-              />
-              <RangeInput
-                aria-label={`Stop ${index + 1} position`}
-                type="range"
-                min={minimum}
-                max={maximum}
-                step="0.01"
-                value={stop.position}
-                disabled={endpoint}
-                onChange={(event) =>
-                  onStops(
-                    palette.stops.map((item, stopIndex) =>
-                      stopIndex === index ? { ...item, position: Number(event.target.value) } : item
-                    )
-                  )
-                }
-                style={{
-                  "--range-pct": `${progress}%`,
-                }}
-                className="plvs-range min-w-0 flex-1"
-              />
-              <span className="w-[3em] text-right text-[length:var(--ui-font-m)] text-muted-foreground">
-                {Math.round(stop.position * 100)}%
-              </span>
-              {!endpoint ? (
-                <IconButton
-                  aria-label={`Remove stop ${index + 1}`}
-                  tip="Remove Stop"
-                  icon={<Trash2 className="size-[length:var(--ui-icon)]" />}
-                  onClick={() =>
-                    onStops(palette.stops.filter((_, itemIndex) => itemIndex !== index))
-                  }
-                />
-              ) : (
-                <span className="w-[var(--ui-height-s)]" />
-              )}
-            </div>
-          );
-        })}
-        <AddButton label="Add Stop" onClick={() => onStops(addIntensityStop(palette.stops))} />
-      </div>
+      <IntensityGradient stops={palette.stops} onStop={onStop} onStops={onStops} memory={memory} />
     </section>
   );
 }
 
-export function PalettesPage({ draft, onColor, onStop, onStops, onApplyPreset }) {
+export function PalettesPage({ memory = {}, draft, onColor, onStop, onStops, onApplyPreset }) {
   return (
     <div className="flex flex-col gap-5">
       <SimplePalette
@@ -301,6 +215,7 @@ export function PalettesPage({ draft, onColor, onStop, onStops, onApplyPreset })
         onApplyPreset={onApplyPreset}
       />
       <IntensityPalette
+        memory={memory}
         palette={draft.palettes.intensity}
         onStop={onStop}
         onStops={onStops}

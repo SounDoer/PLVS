@@ -16,7 +16,7 @@ import {
 
 export const PORTABLE_THEME_KIND = "plvs-theme";
 export const PORTABLE_THEME_FORMAT_VERSION = 1;
-export const PORTABLE_THEME_SEMANTICS_VERSION = 5;
+export const PORTABLE_THEME_SEMANTICS_VERSION = 6;
 
 const PORTABLE_FIELDS = new Set([
   "kind",
@@ -24,6 +24,7 @@ const PORTABLE_FIELDS = new Set([
   "semanticsVersion",
   "name",
   "colorScheme",
+  "appearanceMode",
   "core",
   "palettes",
   "overrides",
@@ -111,6 +112,7 @@ function portableFromAuthoring(document) {
     semanticsVersion: PORTABLE_THEME_SEMANTICS_VERSION,
     name: document.name,
     colorScheme: document.colorScheme,
+    ...(document.appearanceMode === "auto" ? { appearanceMode: "auto" } : {}),
     core: Object.fromEntries(CORE_COLOR_KEYS.map((key) => [key, document.core[key]])),
     palettes: {
       status: Object.fromEntries(
@@ -138,6 +140,10 @@ function portableFromAuthoring(document) {
 }
 
 function migrateReadablePortableTheme(raw) {
+  if (raw?.semanticsVersion === 5) {
+    const { appearanceMode: _mode, ...previous } = raw;
+    return previous;
+  }
   if (![1, 2, 3, 4].includes(raw?.semanticsVersion)) return raw;
   const migrated = normalizeThemeDocument({
     id: "custom-portable-migration",
@@ -182,7 +188,7 @@ export function validatePortableTheme(raw) {
       )
     );
   }
-  if (![1, 2, 3, 4, PORTABLE_THEME_SEMANTICS_VERSION].includes(raw.semanticsVersion)) {
+  if (![1, 2, 3, 4, 5, PORTABLE_THEME_SEMANTICS_VERSION].includes(raw.semanticsVersion)) {
     issues.push(
       issue(
         "unsupportedSemanticsVersion",

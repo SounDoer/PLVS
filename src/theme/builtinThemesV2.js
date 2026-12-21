@@ -13,10 +13,11 @@ export function isThemeId(id) {
 function makeBuiltin({ id, name, colorScheme, core, statusPresetId, frequencyPresetId }) {
   return {
     formatVersion: 2,
-    semanticsVersion: 5,
+    semanticsVersion: 6,
     id,
     name,
     colorScheme,
+    appearanceMode: "auto",
     core,
     palettes: {
       status: applyPalettePreset("status", statusPresetId),
@@ -56,7 +57,7 @@ export const BUILTIN_THEMES_V2 = deepFreeze({
     name: "Light",
     colorScheme: "light",
     core: {
-      workspace: "#efefef",
+      workspace: "#e7e7e7",
       surface: "#fdf9f6",
       text: "#282828",
       interfaceAccent: "#d97700",

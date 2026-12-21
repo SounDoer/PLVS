@@ -88,7 +88,7 @@ function getTipPosition(anchor, tip, side, align) {
  * anchor must be an existing element with its own positioning/layout (e.g. an
  * absolutely-positioned marker); otherwise prefer the `HoverTip` wrapper component below.
  *
- * @param {{ tip?: string, side?: "bottom" | "top" | "left" | "right", align?: "start" | "center" | "end", tipClassName?: string, immediate?: boolean }} [opts]
+ * @param {{ tip?: import("react").ReactNode, side?: "bottom" | "top" | "left" | "right", align?: "start" | "center" | "end", tipClassName?: string, immediate?: boolean }} [opts]
  */
 export function useHoverTip({
   tip,
@@ -250,7 +250,7 @@ export function useTruncationTip({ tip, side = "top", align = "start" }) {
  * affect scrollable ancestors or the children's accessible name.
  *
  * @param {{
- *   tip: string,
+ *   tip: import("react").ReactNode,
  *   side?: "bottom" | "top" | "left" | "right",
  *   align?: "start" | "center" | "end",
  *   children: import("react").ReactNode,

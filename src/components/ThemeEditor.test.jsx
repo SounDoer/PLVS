@@ -83,10 +83,10 @@ describe("ThemeEditor", () => {
     const onColorScheme = vi.fn();
     render(<ThemeEditor {...BASE_PROPS} onColorScheme={onColorScheme} />);
 
-    const group = screen.getByRole("group", { name: "Theme appearance" });
-    expect(group).toBeTruthy();
-    expect(screen.getByRole("button", { name: "dark" }).getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "light" }));
+    const group = screen.getByRole("combobox", { name: "Theme appearance" });
+    expect(group.textContent).toContain("Auto · Dark");
+    fireEvent.click(group);
+    fireEvent.click(screen.getByRole("option", { name: "Light" }));
     expect(onColorScheme).toHaveBeenCalledWith("light");
   });
 
@@ -253,12 +253,12 @@ describe("ThemeEditor", () => {
     const trace = screen.getByText("Trace");
     const history = screen.getByText("History");
     expect(trace.compareDocumentPosition(history) & 4).toBeTruthy();
-    expect(screen.getByLabelText("History mode").textContent).toContain("Follow History Primary");
+    expect(screen.getByLabelText("History mode").textContent).toContain("Auto");
 
     fireEvent.click(screen.getByRole("button", { name: "Loudness" }));
     fireEvent.click(screen.getByLabelText("Momentary History mode"));
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-      "Follow History Primary",
+      "Auto",
       "Follow History Secondary",
       "Custom",
     ]);
@@ -266,7 +266,7 @@ describe("ThemeEditor", () => {
 
     fireEvent.click(screen.getByLabelText("Short-term History mode"));
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-      "Follow History Secondary",
+      "Auto",
       "Follow History Primary",
       "Custom",
     ]);
@@ -287,18 +287,68 @@ describe("ThemeEditor", () => {
     expect(screen.queryByText("Panel Surface")).toBeNull();
   });
 
+  it("keeps search and Modified across pages and resets only matches", () => {
+    const draft = structuredClone(DRAFT);
+    draft.overrides["waveform.trace"] = { kind: "reference", source: "core.secondaryData" };
+    draft.overrides["waveform.snapshot"] = { kind: "color", value: "#112233" };
+    const onResetOverrides = vi.fn();
+    render(<ThemeEditor {...BASE_PROPS} draft={draft} onResetOverrides={onResetOverrides} />);
+    fireEvent.click(screen.getByText("Advanced"));
+    expect(screen.getByText("2 Modified")).toBeTruthy();
+    fireEvent.click(screen.getByText("Modified"));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "waveform.trace" } });
+    fireEvent.click(screen.getByText("Core"));
+    fireEvent.click(screen.getByText("Advanced"));
+    expect(screen.getByText("Modified").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("1 / 67")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Reset Waveform Matches (1) to Auto"));
+    fireEvent.click(screen.getByLabelText("Confirm reset Waveform Matches (1) to Auto"));
+    expect(onResetOverrides).toHaveBeenCalledWith(["waveform.trace"]);
+  });
+
+  it("restores a Follow link after copying a swatch and leaves opening alone", () => {
+    const draft = structuredClone(DRAFT);
+    const link = { kind: "reference", source: "core.secondaryData" };
+    draft.overrides["waveform.trace"] = link;
+    const onOverride = vi.fn();
+    render(<ThemeEditor {...BASE_PROPS} draft={draft} onOverride={onOverride} />);
+    fireEvent.click(screen.getByText("Advanced"));
+    fireEvent.click(screen.getByText("Waveform"));
+    fireEvent.click(screen.getByLabelText("Trace"));
+    expect(onOverride).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText("use Text"));
+    expect(onOverride).toHaveBeenCalledWith("waveform.trace", {
+      kind: "color",
+      value: draft.core.text,
+    });
+    fireEvent.click(screen.getByLabelText("restore opening color"));
+    expect(onOverride).toHaveBeenLastCalledWith("waveform.trace", link);
+  });
+
+  it("compares the opening palette and remembers the preview choices", () => {
+    render(<ThemeEditor {...BASE_PROPS} original={BUILTIN_THEMES_V2["plvs-light"]} />);
+    fireEvent.click(screen.getByText("Open Theme Preview"));
+    fireEvent.click(screen.getByText("Original"));
+    fireEvent.click(screen.getByText("Snapshot"));
+    fireEvent.click(screen.getByText("Visual Review"));
+    expect(screen.getByRole("tab", { name: "Live" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.queryByRole("button", { name: /Review / })).toBeNull();
+    fireEvent.click(screen.getByLabelText("Close theme preview"));
+    fireEvent.click(screen.getByText("Open Theme Preview"));
+    for (const name of ["Original", "Snapshot", "Visual Review"])
+      expect(screen.getByRole("tab", { name }).getAttribute("aria-selected")).toBe("true");
+  });
+
   it("shows customized counts and resets a whole section to Auto", () => {
     const draft = structuredClone(DRAFT);
     draft.overrides["waveform.trace"] = { kind: "color", value: "#123456" };
     const onResetOverrides = vi.fn();
     render(<ThemeEditor {...BASE_PROPS} draft={draft} onResetOverrides={onResetOverrides} />);
     fireEvent.click(screen.getByRole("tab", { name: "Advanced" }));
-    expect(screen.getByText("1 Custom")).toBeTruthy();
+    expect(screen.getByText("1 Modified")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Reset Waveform section to Auto" }));
     fireEvent.click(screen.getByLabelText("Confirm reset Waveform section to Auto"));
-    expect(onResetOverrides).toHaveBeenCalledWith(
-      expect.arrayContaining(["waveform.trace", "waveform.snapshot"])
-    );
+    expect(onResetOverrides).toHaveBeenCalledWith(["waveform.trace"]);
   });
 
   it("moves individual descriptions into a bounded HoverTip with an accessible equivalent", () => {
@@ -315,7 +365,8 @@ describe("ThemeEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open Theme Preview" }));
 
     expect(screen.getByRole("dialog", { name: "Theme Preview" })).toBeTruthy();
-    expect(screen.getByText("Controlled scenes from the current unsaved Draft")).toBeTruthy();
+    for (const name of ["Draft", "Live"])
+      expect(screen.getByRole("tab", { name }).getAttribute("aria-selected")).toBe("true");
     fireEvent.click(screen.getByRole("tab", { name: "Panels" }));
     expect(screen.getByText("Stereo Map")).toBeTruthy();
     expect(document.querySelectorAll("[data-theme-preview-grid]")).toHaveLength(4);
@@ -421,7 +472,7 @@ describe("ThemeEditor", () => {
       fireEvent.click(screen.getByRole("button", { name: "Open Theme Preview" }));
       body.scrollTop = 216;
       fireEvent.click(screen.getByRole("tab", { name: "Visual Review" }));
-      fireEvent.click(screen.getByRole("button", { name: "Review interface.surface.muted" }));
+      fireEvent.click(screen.getByRole("button", { name: "Review Muted Surface" }));
       expect(resizeObserver).not.toHaveBeenCalled();
       expect(body.scrollTop).toBe(216);
       expect(screen.getByRole("tab", { name: "Advanced" }).getAttribute("aria-selected")).toBe(
@@ -442,8 +493,8 @@ describe("ThemeEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open Theme Preview" }));
     fireEvent.click(screen.getByRole("tab", { name: "Visual Review" }));
     expect(screen.getByRole("heading", { name: "Visual Review" })).toBeTruthy();
-    expect(screen.getByText(/Roles: interface\.surface\.control/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Review interface.surface.muted" }));
+    expect(screen.getByText(/#222222 \/ #222222/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Review Muted Surface" }));
 
     expect(screen.queryByRole("dialog", { name: "Theme Preview" })).toBeNull();
     expect(screen.getByRole("tab", { name: "Advanced" }).getAttribute("aria-selected")).toBe(

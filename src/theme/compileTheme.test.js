@@ -8,7 +8,7 @@ import { THEME_ROLE_REGISTRY } from "./themeRoleRegistry.js";
 function authoringTheme(overrides = {}) {
   return {
     formatVersion: 2,
-    semanticsVersion: 5,
+    semanticsVersion: 6,
     id: "test-theme",
     name: "Test Theme",
     colorScheme: "dark",
@@ -37,7 +37,7 @@ function authoringTheme(overrides = {}) {
 }
 
 describe("compileTheme", () => {
-  it("propagates Primary Text to ordinary surfaces while preserving solid-action content", () => {
+  it("propagates Primary Text to ordinary surfaces while preserving explicit solid-action overrides", () => {
     const resolved = compileTheme(
       authoringTheme({
         overrides: {
@@ -55,7 +55,7 @@ describe("compileTheme", () => {
       expect(resolved.css[binding], binding).toBe("#123456");
     }
     expect(resolved.css["--primary-foreground"]).toBe("#abcdef");
-    expect(resolved.css["--destructive-foreground"]).toBe("#f2f2f2");
+    expect(resolved.css["--destructive-foreground"]).toBe("#123456");
   });
   it("resolves every registered role and publication binding", () => {
     const resolved = compileTheme(authoringTheme());
@@ -96,7 +96,7 @@ describe("compileTheme", () => {
     const resolved = compileTheme(authoringTheme());
 
     expect(resolved.css["--ui-loudness-grid"]).toBe(resolved.roles["loudness.grid"]);
-    expect(resolved.css["--ui-loudness-grid"]).toBe("#282828");
+    expect(resolved.css["--ui-loudness-grid"]).toBe("#272727");
   });
 
   it.each(["dark", "light"])(
@@ -112,7 +112,7 @@ describe("compileTheme", () => {
         })
       );
 
-      const expected = colorScheme === "dark" ? "#141414" : "#000000";
+      const expected = "#131313";
       for (const role of [
         "data.grid",
         "loudness.grid",
@@ -193,8 +193,8 @@ describe("compileTheme", () => {
   it("shares an opaque Border between ordinary and input controls", () => {
     const resolved = compileTheme(authoringTheme());
 
-    expect(resolved.roles["interface.border.default"]).toBe("#313131");
-    expect(resolved.css["--border"]).toBe("#313131");
+    expect(resolved.roles["interface.border.default"]).toBe("#383838");
+    expect(resolved.css["--border"]).toBe("#383838");
     expect(resolved.css["--input"]).toBe(resolved.css["--border"]);
   });
 
@@ -324,12 +324,26 @@ describe("compileTheme", () => {
     expect(css["--ui-meter-gradient-top-history"]).toBeUndefined();
   });
 
-  it("uses larger automatic surface steps for Dark than for Light", () => {
-    const dark = compileTheme(
-      authoringTheme({ core: { ...authoringTheme().core, surface: "#1c1c1c" } })
-    ).roles;
-    expect(dark["interface.surface.muted"]).toBe("#222222");
-    expect(dark["interface.surface.raised"]).toBe("#252525");
-    expect(dark["interface.surface.control"]).toBe("#323232");
+  it.each(["dark", "light"])("uses final Panel and Primary in %s", (colorScheme) => {
+    const { roles } = compileTheme(
+      authoringTheme({
+        colorScheme,
+        overrides: {
+          "interface.surface.panel": { kind: "color", value: "#000000" },
+          "interface.text.primary": { kind: "color", value: "#ffffff" },
+        },
+      })
+    );
+    expect(roles["interface.surface.muted"]).toBe("#0a0a0a");
+    expect(roles["interface.surface.raised"]).toBe("#141414");
+    expect(roles["interface.surface.control"]).toBe("#1f1f1f");
+    expect(roles["interface.border.default"]).toBe("#292929");
+    expect(roles["interface.text.annotation"]).toBe("#cccccc");
+    expect(roles["interface.text.secondary"]).toBe("#a6a6a6");
+    expect(roles["interface.shadow"]).toEqual({
+      color: "#000000",
+      opacity: colorScheme === "dark" ? 0.5 : 0.18,
+    });
+    expect(roles["data.selection"]).toBe(roles["core.interfaceAccent"]);
   });
 });

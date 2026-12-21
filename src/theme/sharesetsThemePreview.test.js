@@ -38,7 +38,7 @@ describe("sharesets Theme preview contract", () => {
         contentHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
         colorScheme: "dark",
         formatVersion: 1,
-        semanticsVersion: 5,
+        semanticsVersion: 6,
         document: expect.objectContaining({ kind: "plvs-theme", name: "Sharesets Preview" }),
       },
       sharesetsPublication: { eligible: true, blockers: [] },

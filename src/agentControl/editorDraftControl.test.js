@@ -64,6 +64,24 @@ describe("semantic editor draft control", () => {
     ).toMatchObject({ document: current, changed: false, issues: [expect.anything()] });
   });
 
+  it("edits automatic and explicit appearance through the same draft contract", () => {
+    const current = makeCustomThemeV2FromBase(
+      BUILTIN_THEMES_V2["plvs-dark"],
+      "Studio",
+      () => "custom-test"
+    );
+    const setScheme = (draft, colorScheme) =>
+      planEditorDraftPatch("theme", draft, { operations: [{ op: "setColorScheme", colorScheme }] });
+    const manual = setScheme(current, "light");
+    expect(manual.document.colorScheme).toBe("light");
+    expect(manual.document.appearanceMode).toBeUndefined();
+    expect(setScheme(manual.document, "auto").document).toMatchObject({
+      appearanceMode: "auto",
+      colorScheme: "dark",
+      core: current.core,
+    });
+  });
+
   it("plans one atomic Theme transaction from closed semantic operations", () => {
     const current = makeCustomThemeV2FromBase(
       BUILTIN_THEMES_V2["plvs-dark"],

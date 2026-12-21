@@ -149,3 +149,5 @@ Use `editor-draft describe feedback`, `editor-draft inspect feedback <surface-id
 `attachDiagnostics` boolean. Use an empty email string to omit it. Feedback offers Send and
 Cancel through UI Navigation. Send supports `--dry-run` and a real send uses the same endpoint
 as the Feedback dialog in every app identity.
+
+For Theme drafts, `setColorScheme` accepts `auto` to infer the effective scheme. Choosing `dark` or `light` clears Auto without changing the authored colors.

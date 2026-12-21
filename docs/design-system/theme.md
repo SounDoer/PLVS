@@ -19,6 +19,15 @@ Dark and Light share the same orange Accent and Primary Data, blue Secondary Dat
 red/orange/blue Frequency, green/amber/red Status, Interface semantic colours, and canonical
 Inferno Intensity stops. Their neutral shell and content colours remain scheme-specific.
 
+| Built-in | Workspace | Surface | Text    | Interface Accent | Primary Data | Secondary Data |
+| -------- | --------- | ------- | ------- | ---------------- | ------------ | -------------- |
+| Dark     | #070707   | #1C1C1C | #F2F2F2 | #D97700          | #D97700      | #008AD9        |
+| Light    | #E7E7E7   | #FDF9F6 | #282828 | #D97700          | #D97700      | #008AD9        |
+
+Workspace separates unframed panels. It feeds the shell directly. Changing it leaves
+the panel hierarchy intact. Accent and Primary Data share an initial value and remain
+independent when edited.
+
 ## Text contrast and stored keys
 
 Use opaque mixes of text and surface colors. The percentages give the text contribution
@@ -31,17 +40,34 @@ in both built-ins. Applying alpha to an entire element also weakens its children
 | Tertiary   |          65% | `interface.text.secondary`  | `--muted-foreground`   |
 
 Stored names predate these levels. Preserve the keys on import, export and reset.
-Light uses a darker neutral base for Tertiary on controls and panels. Retired
-Selected Surface and its foreground overrides are removed at theme ingress.
+Use the final Panel Surface and Primary Text as mix inputs, including explicit overrides.
+The first inherits Core Surface and the second inherits Core Text. Color on solid Accent,
+Success, Warning and Danger inherits Primary Text unless independently overridden.
+Both schemes use identical opaque sRGB recipes. Tertiary on Light Control measures
+3.69:1. This known tradeoff keeps a distinct third level without an extra Light correction.
+Retain 4.5:1 as a Visual Review target and verify enabled Primary and Secondary against
+panel, workspace, menu and control backgrounds. Keep essential labels legible. Do not
+silently change authored colors. Retired Selected Surface overrides are removed at ingress.
 
-Require at least 4.5:1 contrast for enabled ordinary text in the built-in
-themes on actual panel, menu and input backgrounds. Measure resolved colors
-in Dark and Light. Mixing percentages alone do not guarantee contrast.
-Check custom overrides separately without silently rewriting user colors. Test small
-captions and annotations first. Keep monitored metrics, warnings, critical
-readings and other semantic signals distinct. Check DOM and canvas bindings
-against the same resolved theme. Preserve structural transparency separately
-from text contrast, disabled controls, shadows and modal scrims.
+## Theme authoring
+
+- Auto derives each role from the resolved inputs. Follow is an explicit reference and
+  Custom is a fixed value. Retain existing explicit links even when Auto matches them.
+  Count both as Modified. Filtered reset only applies to matches. Show the role's purpose
+  on its name and its actual inputs and output on its mode. Editing a swatch makes one
+  undoable change including the transition to Custom. Theme Colors copies values.
+- Appearance Auto compares the relative luminance of resolved Panel Surface and Primary
+  Text. The darker panel implies Dark. At equality retain the previous scheme. Let color
+  gestures settle before switching. Explicit appearance never rewrites the palette.
+  Preserve the source mode on duplication and the stored scheme for older documents.
+- Within an editing session keep tab positions, Advanced filters and expansion, the
+  temporary Intensity palette, and preview choices. Keep confirmations transient.
+  Use a gradient with ordered handles. Insertion samples the gradient. Preserve original
+  precision until movement. Edit interior stops in one percentage point steps.
+- Theme Preview opens on Overview, Draft and Live. Keep both switches together after
+  page navigation. Original uses the opening document. Visual Review compares readable
+  color pairs, groups shared causes, and links back to the affected editable role.
+  Disable the data switch during review. Findings are advisory.
 
 The deterministic Semantic Gallery measures text and content contrast plus key data, snapshot,
 Status, and Frequency distances in normal color, protanopia, deuteranopia, tritanopia, and
@@ -51,14 +77,14 @@ do not gate a built-in Theme. These simulations are comparison aids. Review the 
 ## Surface effects
 
 - [Raised shadows](foundations.md#opacity-and-elevation) use `--ui-shadow-color`.
-  Default opacity is 50% in Dark and 18% in Light.
-- `--ui-neutral-hover` mixes Muted 6% toward Primary Text in [index.css](../../src/index.css).
-  See [control states](components.md#states-and-motion) for use.
+  Default color is black. Opacity is 50% in Dark and 18% in Light.
+- `--ui-neutral-hover` mixes Panel Surface 10% toward Primary Text in [index.css](../../src/index.css).
+  See [control states](components.md#states-and-motion) for use. Filled Primary, Secondary and Destructive buttons mix their own fill 10% toward Primary Text.
 - `interface.focusRing` supplies `--ring`. It follows Interface Accent unless overridden
   under **Advanced → Interface → Effects → Focus Ring**. See [Focus](components.md#focus).
 - `--border` is opaque and `--input` aliases it. Use these directly on boundaries,
   dividers, outlines, range tracks and unchecked switches. Auto mixes Panel Surface
-  12% toward white in Dark or 10% toward black in Light. Advanced Border Color sets
+  16% toward Primary Text. Muted, Raised and Control mix 4%, 8% and 12% respectively. Advanced Border Color sets
   the final color. [Grid lines](data-visualization.md#grid-lines) use a separate role.
 
 ## Structural surface opacity
@@ -135,6 +161,12 @@ hover at 36% and shell border at 50%. Use full activity color for text and icons
 Keep the action an edgeless oval. These mixes have no separate Theme Editor roles.
 
 ## Instrument colors
+
+Shared History Primary and Secondary derive from Core data, independently of local Live
+overrides. In OKLCH, move lightness 20% toward Panel Surface, retain 85% chroma and
+rotate hue 30 degrees when chroma is at least 0.02. Palette history moves only lightness
+10% toward Panel Surface. Selection follows Interface Accent. Use the final selection
+for off-window hints. Preserve existing module exceptions.
 
 Instrument traces are compiled from the V2 Primary Data, Secondary Data, Status, and Frequency
 authoring roles. Components consume only the resolved `--ui-*` tokens below (or the equivalent

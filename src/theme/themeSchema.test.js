@@ -10,7 +10,7 @@ import {
 function validTheme(overrides = {}) {
   return {
     formatVersion: 2,
-    semanticsVersion: 5,
+    semanticsVersion: 6,
     id: "custom.sunrise",
     name: "Sunrise",
     colorScheme: "light",
@@ -52,7 +52,7 @@ describe("normalizeThemeDocumentShape", () => {
 
     expect(normalizeThemeDocumentShape(raw)).toEqual({
       formatVersion: 2,
-      semanticsVersion: 5,
+      semanticsVersion: 6,
       id: "custom.sunrise",
       name: "Sunrise",
       colorScheme: "light",

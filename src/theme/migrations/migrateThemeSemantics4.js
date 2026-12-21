@@ -14,5 +14,5 @@ export function migrateThemeSemantics4(raw) {
       delete overrides[roleId];
     }
   }
-  return normalizeThemeDocumentShape({ ...raw, semanticsVersion: 5, overrides });
+  return normalizeThemeDocumentShape({ ...raw, semanticsVersion: 6, overrides });
 }

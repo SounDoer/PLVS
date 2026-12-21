@@ -5955,7 +5955,7 @@ describe("useAgentControlBridge", () => {
       });
       expect(builtin.result).toMatchObject({
         revision: 0,
-        theme: { id: "plvs-dark", formatVersion: 2, semanticsVersion: 5 },
+        theme: { id: "plvs-dark", formatVersion: 2, semanticsVersion: 6 },
         kind: "builtin",
         active: true,
         index: null,
@@ -5965,7 +5965,7 @@ describe("useAgentControlBridge", () => {
           id: "custom-studio",
           name: "Studio",
           formatVersion: 2,
-          semanticsVersion: 5,
+          semanticsVersion: 6,
         },
         kind: "custom",
         active: false,

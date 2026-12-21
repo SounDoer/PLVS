@@ -22,6 +22,7 @@ const DOCUMENT_FIELDS = new Set([
   "semanticsVersion",
   "name",
   "colorScheme",
+  "appearanceMode",
   "core",
   "palettes",
   "overrides",
@@ -264,6 +265,15 @@ export function validateThemeDocument(raw) {
         "invalidName",
         "$.name",
         `name must contain text and be at most ${THEME_NAME_MAX_LENGTH} characters.`
+      )
+    );
+  }
+  if (raw.appearanceMode !== undefined && raw.appearanceMode !== "auto") {
+    issues.push(
+      issue(
+        "invalidAppearanceMode",
+        "$.appearanceMode",
+        'appearanceMode must be "auto" when present.'
       )
     );
   }

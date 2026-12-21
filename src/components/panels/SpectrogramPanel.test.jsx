@@ -190,7 +190,7 @@ describe("SpectrogramPanel", () => {
       ink: "#a7a7a7",
       surfaceInk: "#f2f2f2",
       axisLabel: "#a7a7a7",
-      grid: "#2e2e2e",
+      grid: "#2d2d2d",
     });
   });
 

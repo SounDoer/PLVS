@@ -27,6 +27,7 @@ const CUSTOM_LIGHT = {
   id: "custom-light",
   ...validateThemeDocument({
     ...authoring({ name: "Light Custom" }),
+    appearanceMode: undefined,
     colorScheme: "light",
   }),
 };
@@ -48,7 +49,7 @@ describe("Theme Control authoring validation", () => {
     });
     expect(document).toMatchObject({
       formatVersion: 2,
-      semanticsVersion: 5,
+      semanticsVersion: 6,
       name: "Studio",
       colorScheme: "dark",
     });

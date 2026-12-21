@@ -23,6 +23,32 @@ function setup(publish, onChange = vi.fn(), onSave = vi.fn(() => true)) {
 }
 
 describe("useThemeEditor", () => {
+  it("keeps appearance stable while dragging and undoes a whole gesture", () => {
+    const { result } = setup(vi.fn());
+    act(() => result.current.beginCreate("Test"));
+    act(() => result.current.setGesture(true));
+    act(() => result.current.updateCore("surface", "#fdfdfd"));
+    act(() => result.current.updateCore("surface", "#ffffff"));
+    expect(result.current.draft.colorScheme).toBe("dark");
+    act(() => result.current.setGesture(false));
+    expect(result.current.draft.colorScheme).toBe("light");
+    expect(result.current.original.core.surface).toBe("#1c1c1c");
+    act(() => result.current.undo());
+    expect(result.current.dirty).toBe(false);
+    act(() =>
+      result.current.updateOverride("interface.text.primary", { kind: "color", value: "#070707" })
+    );
+    expect(result.current.draft.colorScheme).toBe("light");
+    act(() =>
+      result.current.updateOverride("interface.surface.panel", { kind: "color", value: "#070707" })
+    );
+    expect(result.current.draft.colorScheme).toBe("light");
+    act(() => result.current.updateColorScheme("dark"));
+    expect(result.current.draft.appearanceMode).toBeUndefined();
+    act(() => result.current.updateColorScheme("auto"));
+    expect(result.current.draft.colorScheme).toBe("dark");
+  });
+
   it("beginCreate publishes an unsaved draft without changing persistence or selection", () => {
     const publish = vi.fn();
     const { result, onSave } = setup(publish);

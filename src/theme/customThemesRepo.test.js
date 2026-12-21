@@ -57,7 +57,7 @@ describe("customThemesRepo", () => {
     const stored = JSON.parse(localStorage.getItem("plvs:themes"));
     expect(stored.themes["custom-old"]).toMatchObject({
       formatVersion: 2,
-      semanticsVersion: 5,
+      semanticsVersion: 6,
     });
     expect(stored.themes["custom-old"].name).toBe("Updated");
   });

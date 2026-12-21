@@ -129,11 +129,11 @@ describe("theme color contract", () => {
     expect(select.match(/hover:bg-ui-hover/g)).toHaveLength(6);
   });
 
-  it("derives neutral hover by moving Muted toward the scheme foreground", () => {
+  it("derives neutral hover by moving Panel toward the scheme foreground", () => {
     const css = readFileSync(new URL("../../index.css", import.meta.url), "utf8");
 
     expect(css).toMatch(
-      /--ui-neutral-hover:\s*color-mix\(in srgb, var\(--muted\) 94%, var\(--foreground\)\)/
+      /--ui-neutral-hover:\s*color-mix\(in srgb, var\(--card\) 90%, var\(--foreground\)\)/
     );
   });
 
