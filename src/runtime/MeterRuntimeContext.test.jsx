@@ -8,10 +8,16 @@ import {
   useMeterRuntimeAssembly,
 } from "./MeterRuntimeContext.jsx";
 
-const native = vi.hoisted(() => ({ enabled: false, clear: vi.fn(), stopped: vi.fn() }));
+const native = vi.hoisted(() => ({
+  enabled: false,
+  clear: vi.fn(),
+  stopped: vi.fn(),
+  register: vi.fn(async () => {}),
+}));
 vi.mock("../ipc/commands.js", async (original) => ({
   ...(await original()),
   clearStoppedHistory: native.stopped,
+  markDeferredLiveClear: native.register,
 }));
 vi.mock("../ipc/env.js", async (original) => ({
   ...(await original()),
@@ -294,6 +300,49 @@ describe("MeterRuntimeProvider", () => {
     }
   });
 
+  it("serializes an immediate return to Live with registration of the pending reset", async () => {
+    const { result } = renderHook(() => useMeterRuntime(), { wrapper });
+    let finish;
+    native.register.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
+    native.stopped.mockClear();
+    native.enabled = true;
+    try {
+      act(() => {
+        result.current.switchSource("file");
+        result.current.deferLiveClear();
+        result.current.switchSource("live");
+        result.current.startLive();
+      });
+      expect(result.current.running).toBe(false);
+      expect(native.stopped).not.toHaveBeenCalled();
+      await act(async () => finish());
+      expect(native.stopped).toHaveBeenCalledOnce();
+      expect(result.current.running).toBe(true);
+    } finally {
+      native.enabled = false;
+    }
+  });
+
+  it("does not clear Live if registering the File change fails", async () => {
+    const { result } = renderHook(() => useMeterRuntime(), { wrapper });
+    native.register.mockRejectedValueOnce(new Error("busy"));
+    native.stopped.mockClear();
+    native.enabled = true;
+    try {
+      act(() => result.current.switchSource("file"));
+      await expect(result.current.deferLiveClear()).rejects.toThrow("busy");
+      await act(async () => result.current.switchSource("live"));
+      expect(native.stopped).not.toHaveBeenCalled();
+    } finally {
+      native.enabled = false;
+    }
+  });
+
   it("waits for a deferred native clear before restarting Live from File", async () => {
     const { result } = renderHook(() => useMeterRuntime(), { wrapper });
     let finish;
@@ -306,8 +355,8 @@ describe("MeterRuntimeProvider", () => {
     native.enabled = true;
     try {
       act(() => result.current.switchSource("file"));
-      act(() => {
-        result.current.deferLiveClear();
+      await act(async () => {
+        await result.current.deferLiveClear();
         result.current.switchSource("live");
         result.current.startLive();
       });
@@ -345,9 +394,9 @@ describe("MeterRuntimeProvider", () => {
     native.stopped.mockClear().mockReturnValueOnce(first);
     native.enabled = true;
     try {
-      act(() => {
+      await act(async () => {
         result.current.switchSource("file");
-        result.current.deferLiveClear();
+        await result.current.deferLiveClear();
         result.current.switchSource("live");
         result.current.switchSource("file");
         result.current.switchSource("live");

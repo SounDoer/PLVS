@@ -48,7 +48,7 @@ export function useRuntimeBackendSync({
           resetLiveDisplayControls(target);
           reset = true;
         } else if (measurementChanged || resetForHistory) {
-          deferLiveClear();
+          await deferLiveClear();
         }
         scopeRef.current = { meter: current.meter, key: JSON.stringify(next) };
         channelRolesRef.current = next.channelRoles;

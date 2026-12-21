@@ -137,12 +137,57 @@ pub(crate) fn set_history_retention(
 }
 
 #[tauri::command]
+pub(crate) fn defer_live_clear(
+  state: tauri::State<'_, crate::state::AppState>,
+) -> Result<(), String> {
+  let _transition = state.begin_transition()?;
+  state
+    .live
+    .control
+    .lock()
+    .map_err(|_| "Live state unavailable")?
+    .defer_clear()
+}
+
+#[tauri::command]
 pub(crate) fn clear_stopped_history(
   app: tauri::AppHandle,
   state: tauri::State<'_, crate::state::AppState>,
 ) -> Result<(), String> {
-  use tauri::Manager;
   let _transition = state.begin_transition()?;
+  clear_paused_live(&app, &state, false)
+}
+
+// Both callers hold the source transition guard. A deferred reset must
+// retire carry, selection and pages together before exposing an attachment.
+pub(crate) fn clear_paused_live(
+  app: &tauri::AppHandle,
+  state: &crate::state::AppState,
+  only_deferred: bool,
+) -> Result<(), String> {
+  use tauri::{Emitter, Manager};
+  let session = app.try_state::<Session>();
+  if reset_paused_live(state, session.as_deref(), only_deferred)? && session.is_some() {
+    let _ = app.emit("live-history-status", Status::Ready);
+  }
+  Ok(())
+}
+
+fn reset_paused_live(
+  state: &crate::state::AppState,
+  session: Option<&Session>,
+  only_deferred: bool,
+) -> Result<bool, String> {
+  if only_deferred
+    && !state
+      .live
+      .control
+      .lock()
+      .map_err(|_| "Live state unavailable")?
+      .deferred_clear()
+  {
+    return Ok(false);
+  }
   let source = state.source.lock().map_err(|_| "source unavailable")?;
   if matches!(*source, crate::state::EngineSource::Live { .. }) {
     return Err("Live capture already restarted".into());
@@ -158,14 +203,12 @@ pub(crate) fn clear_stopped_history(
     .control
     .lock()
     .map_err(|_| "Live state unavailable")?;
-  if let Some(session) = app.try_state::<Session>() {
+  if let Some(session) = session {
     *session.views.lock().map_err(|_| "history unavailable")? = Arc::new(Mutex::new(new_views()));
     notify_readers(&session.subscribers, 0);
-    use tauri::Emitter;
-    let _ = app.emit("live-history-status", Status::Ready);
   }
   control.clear_stopped();
-  Ok(())
+  Ok(true)
 }
 
 // Register before the initial catch-up. Readers request pages independently
@@ -995,6 +1038,28 @@ mod replay;
 #[cfg(test)]
 mod tests {
   use super::*;
+  #[test]
+  fn reload_settles_a_file_rule_change_once_before_returning_stopped_history() {
+    let state = crate::state::AppState::default();
+    let session = Session::new(std::env::temp_dir());
+    let old = session.views.lock().unwrap().clone();
+    let control = &state.live.control;
+    control.lock().unwrap().open(7, false);
+    assert!(control.lock().unwrap().defer_clear().is_err());
+    control.lock().unwrap().close(7);
+    let before = control.lock().unwrap().inspect();
+    assert!(!reset_paused_live(&state, Some(&session), true).unwrap());
+    assert!(Arc::ptr_eq(&old, &session.views.lock().unwrap()));
+    control.lock().unwrap().defer_clear().unwrap();
+    assert!(reset_paused_live(&state, Some(&session), true).unwrap());
+    assert!(!Arc::ptr_eq(&old, &session.views.lock().unwrap()));
+    assert!(!reset_paused_live(&state, Some(&session), true).unwrap());
+    assert_eq!(
+      control.lock().unwrap().inspect().measurement_id,
+      before.measurement_id + 1
+    );
+  }
+
   #[test]
   fn stalled_followers_hold_only_one_wakeup_and_old_ids_cannot_rearm() {
     let clients = Subscribers::default();

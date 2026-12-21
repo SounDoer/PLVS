@@ -788,6 +788,10 @@ export async function readMeterRange(token, start, end) {
   }
 }
 
+export function markDeferredLiveClear() {
+  return invoke("defer_live_clear");
+}
+
 export function clearStoppedHistory() {
   return invoke("clear_stopped_history");
 }

@@ -247,7 +247,7 @@ export function SourceActionsProvider({ children }) {
             throw new Error("The Live source changed before the reset.");
           }
           // File owns its own selection and Clear action. Reset Live on return.
-          deferLiveClear();
+          await deferLiveClear();
         } else if (control) {
           await clearLiveForControl(target);
           resetLiveDisplayControls(target);

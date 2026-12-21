@@ -1,5 +1,6 @@
 import {
   clearStoppedHistory,
+  markDeferredLiveClear,
   readMeterRange,
   readSpectrumColumns,
   readWaveformColumns,
@@ -116,6 +117,7 @@ export function MeterRuntimeProvider({ children }) {
   const fileRequestInputsRef = useRef(null);
   const taskSessionRef = useRef(null);
   const liveClearPendingRef = useRef(false);
+  const registeringClearRef = useRef(/** @type {Promise<void> | null} */ (null));
   const returningClearRef = useRef(
     /** @type {{ selection: object, promise: Promise<boolean> } | null} */ (null)
   );
@@ -247,6 +249,13 @@ export function MeterRuntimeProvider({ children }) {
     // Serialize native resets, but never let a stale selection settle the new one.
     const run = async () => {
       if (previous) await previous.promise;
+      if (registeringClearRef.current) {
+        try {
+          await registeringClearRef.current;
+        } catch {
+          return false;
+        }
+      }
       if (selection !== sourceSelectionRef.current) return false;
       return !liveClearPendingRef.current || clearLiveSource();
     };
@@ -258,7 +267,21 @@ export function MeterRuntimeProvider({ children }) {
   };
   /** A measurement-method change while File is shown: clear Live once it is shown again. */
   const deferLiveClear = () => {
+    if (liveClearPendingRef.current) return registeringClearRef.current;
     liveClearPendingRef.current = true;
+    if (!isTauri()) return;
+    const registration = markDeferredLiveClear();
+    registeringClearRef.current = registration.then(
+      () => {
+        registeringClearRef.current = null;
+      },
+      (error) => {
+        registeringClearRef.current = null;
+        liveClearPendingRef.current = false;
+        throw error;
+      }
+    );
+    return registeringClearRef.current;
   };
   const clearLiveDisplay = (preserveChannelTopology = false) => {
     liveClearPendingRef.current = false;

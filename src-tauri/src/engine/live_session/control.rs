@@ -24,6 +24,7 @@ struct Outcome {
 #[derive(Default)]
 pub(crate) struct Control {
   current: Boundary,
+  deferred_clear: bool,
   last: Option<Outcome>,
 }
 
@@ -62,7 +63,22 @@ impl Control {
     }
   }
 
+  // A File document may disappear before React returns to Live. The
+  // Workbench must remember the reset for the lifetime of the paused meter.
+  pub fn defer_clear(&mut self) -> Result<(), String> {
+    if self.current.stream_id.is_some() {
+      return Err("Wait for Live capture to stop.".into());
+    }
+    self.deferred_clear = true;
+    Ok(())
+  }
+
+  pub fn deferred_clear(&self) -> bool {
+    self.deferred_clear
+  }
+
   pub fn clear_stopped(&mut self) {
+    self.deferred_clear = false;
     self.current = Boundary {
       measurement_id: self.current.measurement_id + 1,
       reset_version: self.current.reset_version + 1,

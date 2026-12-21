@@ -428,7 +428,7 @@ You cannot review the interval when recording was off.
 **Switching to or from Off clears the Live measurement and exits Live Snapshot.** The clock,
 cumulative readings and charts start together from zero. Capture continues if running and stays
 stopped otherwise. In File Mode, the file and its selection stay intact. PLVS clears Live when
-you return to it.
+you return to it. Reloading the window also applies any pending Live reset before restoring the measurement.
 
 Switching between time limits preserves the clock, cumulative readings and any open Snapshot.
 Shortening the window keeps the newest history. Increasing it lets more history accumulate

@@ -975,6 +975,7 @@ pub fn live_attachment(
   runtime: State<'_, crate::persistence::commands::PersistenceRuntime>,
 ) -> Result<serde_json::Value, String> {
   let _transition = state.begin_transition()?;
+  crate::engine::live_history::clear_paused_live(&app, &state, true)?;
   let boundary = state
     .live
     .control

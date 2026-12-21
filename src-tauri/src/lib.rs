@@ -320,6 +320,7 @@ pub fn run() {
       engine::live_history::spectrum_columns,
       engine::live_history::waveform_columns,
       engine::live_history::set_history_retention,
+      engine::live_history::defer_live_clear,
       engine::live_history::clear_stopped_history,
       engine::live_history::follow_history,
       engine::live_history::unfollow_history,

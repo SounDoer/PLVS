@@ -82,6 +82,23 @@ describe("useRuntimeBackendSync", () => {
     expect(props.clearLiveForControl).not.toHaveBeenCalled();
   });
 
+  it("does not commit File changes until the Workbench remembers the Live reset", async () => {
+    const { result, props, target } = renderSync();
+    target.selection.mode = "file";
+    let release;
+    const registered = new Promise((resolve) => {
+      release = resolve;
+    });
+    props.deferLiveClear.mockReturnValueOnce(registered);
+    const changed = result.current.applyMeasurementRules({ dialogueGating: false });
+    await Promise.resolve();
+    expect(props.deferLiveClear).toHaveBeenCalledOnce();
+    expect(result.current.dialogueGatingRef.current).toBe(true);
+    release();
+    await changed;
+    expect(result.current.dialogueGatingRef.current).toBe(false);
+  });
+
   it("applies combined edits at one boundary and exposes only acknowledged rules", async () => {
     const { result, props, target, rerender } = renderSync();
     const roles = ["L", "R"];
