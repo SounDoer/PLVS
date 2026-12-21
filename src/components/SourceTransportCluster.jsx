@@ -67,8 +67,8 @@ export function SourceTransportCluster({
         ? RotateCw
         : chrome.Icon;
   const vertical = presentation === "dock";
-  const isTimecode = /^\d+:\d{2}:\d{2}$/.test(state.statusLabel);
-  const clockDigits = isTimecode ? Math.max(9, state.statusLabel.length) : 9;
+  const hours = /^(\d+):\d{2}:\d{2}$/.exec(state.statusLabel)?.[1];
+  const hourDigits = Math.max(3, hours?.length ?? 0);
   const clockRef = useRef(null);
   const sizingRef = useRef(null);
   const layoutRef = useRef(null);
@@ -166,8 +166,8 @@ export function SourceTransportCluster({
           </span>
           <span
             ref={clockRef}
-            className="transport-clock-space px-1 font-normal"
-            data-label={"0".repeat(clockDigits)}
+            className="transport-clock-space px-1 font-normal tabular-nums"
+            data-label={"0".repeat(hourDigits) + ":00:00"}
           />
           <span className="ml-1 flex items-center gap-1 px-2 tracking-[0.06em]" data-label="CANCEL">
             <span className="size-[1em]" />
@@ -234,10 +234,7 @@ export function SourceTransportCluster({
           <TruncatingLabel
             text={state.statusLabel}
             side="bottom"
-            className={cn(
-              "transport-status min-w-0 flex-1 px-1 text-center font-normal tabular-nums",
-              isTimecode && "font-[family-name:var(--ui-font-mono)]"
-            )}
+            className="transport-status min-w-0 flex-1 px-1 text-center font-normal tabular-nums"
           />
         )}
 

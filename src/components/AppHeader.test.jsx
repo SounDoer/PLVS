@@ -371,6 +371,17 @@ describe("AppHeader", () => {
     expect(buttons.indexOf("Views")).toBeLessThan(buttons.indexOf("Presets"));
   });
 
+  it("dismisses a toolbar menu on header press even when native dragging consumes the click", () => {
+    const { container, props } = renderHeader();
+    fireEvent.click(screen.getByRole("button", { name: "Panels" }));
+    fireEvent.pointerDown(screen.getByText("Mock modules menu"), { button: 0 });
+    expect(screen.getByText("Mock modules menu")).toBeTruthy();
+    props.onPointerDown.mockClear();
+    fireEvent.pointerDown(container.querySelector("header"), { button: 0 });
+    expect(screen.queryByText("Mock modules menu")).toBeNull();
+    expect(props.onPointerDown).toHaveBeenCalledTimes(1);
+  });
+
   it("renders Modules and Presets popovers from toolbar triggers", () => {
     renderHeader();
 

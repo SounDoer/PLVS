@@ -183,7 +183,13 @@ export function AppHeader({
       className={autoHideControls ? SHELL_HEADER_OVERLAY : SHELL_HEADER}
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
-      onPointerDown={onPointerDown}
+      onPointerDown={(event) => {
+        // Native window dragging can consume the click Radix waits for to dismiss a popover.
+        if (event.target === event.currentTarget && event.button === 0 && openMenu) {
+          onMenuOpenChange(openMenu, false);
+        }
+        onPointerDown?.(event);
+      }}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
     >
@@ -194,7 +200,7 @@ export function AppHeader({
         onOpenChange={onSourceSelectorOpenChange}
         onPrimaryAction={handlePrimaryAction}
       />
-      <div className="flex-1" />
+      <div className="pointer-events-none flex-1" />
       <AppStatusPopover
         requestedOpen={statusOpen || openMenu === "status"}
         items={statusItems}

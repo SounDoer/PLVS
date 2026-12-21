@@ -25,7 +25,7 @@ describe("SourceTransportCluster", () => {
 
   it("uses Font M throughout the transport pill", () => {
     expect(source).toMatch(/transport-pill[^"]*var\(--ui-font-m\)/);
-    expect(source).toContain("var(--ui-font-mono)");
+    expect(source).not.toContain("var(--ui-font-mono)");
     expect(source).not.toContain("--ui-font-s");
     expect(source).not.toContain("text-[11px]");
     expect(source).not.toContain("text-[11.5px]");
@@ -130,7 +130,13 @@ describe("SourceTransportCluster", () => {
     ])) {
       rerender(pill(label));
       expect(container.querySelector('[data-label^="0"]').getAttribute("data-label")).toBe(
-        "0".repeat(digits)
+        "0".repeat(digits - 6) + ":00:00"
+      );
+      expect(
+        container.querySelector(".transport-clock-space").classList.contains("tabular-nums")
+      ).toBe(true);
+      expect(container.querySelector(".transport-status").classList.contains("tabular-nums")).toBe(
+        true
       );
       expect(screen.getByText(label)).toBeTruthy();
     }

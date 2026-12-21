@@ -531,9 +531,6 @@ html[data-surface="dock-authoring"] .floating-editor {
 .transport-pill {
   min-width: calc(2 * var(--ui-height-s) + 2px);
 }
-.transport-clock-space {
-  font-family: var(--ui-font-mono);
-}
 .transport-sizing [data-label]::before {
   content: attr(data-label);
 }
