@@ -77,6 +77,15 @@ describe("formatSpectrumFreq", () => {
 });
 
 describe("computeHistoryHoverPoint", () => {
+  it("keeps raw readings and falls back to the visible short-term trace", () => {
+    const read = (st) =>
+      computeHistoryHoverPoint(1, [{ m: -65, st }], 0, 1, 0.1, { min: -40, max: 0 }, [
+        "momentary",
+        "shortTerm",
+      ]);
+    expect(read(-20)).toMatchObject({ topPct: 50, momentary: -65 });
+    expect(read(1).topPct).toBeNull();
+  });
   it("uses the plotted checkpoint and its media time for File history", () => {
     const rows = [
       { timestampMs: 7100, m: -24, st: -24 },

@@ -1,5 +1,10 @@
 import { heatmapLevel } from "./heatmapProjection.js";
-import { loudnessFromTopFrac, rangedFreqToXFrac } from "../config/scales";
+import {
+  LOUDNESS_DB_MIN,
+  LOUDNESS_DB_MAX,
+  loudnessFromTopFrac,
+  rangedFreqToXFrac,
+} from "../config/scales";
 import { LOUDNESS_HISTORY_LAYER_OPTIONS } from "../lib/panelControls.js";
 import { hzFromFrac } from "./spectrogramMath.js";
 import { inWindowRange, spectrogramTimeWindow } from "./spectrogramTimeline.js";
@@ -51,14 +56,19 @@ const HISTORY_HOVER_Y_READERS = {
   shortTerm: (point) => point.st,
 };
 
-function resolveHistoryHoverYValue(point, visibleLayerIds) {
+function resolveHistoryHoverYValue(point, visibleLayerIds, yRange) {
   const visible = new Set(Array.isArray(visibleLayerIds) ? visibleLayerIds : []);
   for (const { id } of LOUDNESS_HISTORY_LAYER_OPTIONS) {
     if (!visible.has(id)) continue;
     const readValue = HISTORY_HOVER_Y_READERS[id];
     if (!readValue) continue;
     const value = readValue(point);
-    if (Number.isFinite(value)) return value;
+    if (
+      Number.isFinite(value) &&
+      value >= (yRange.min ?? LOUDNESS_DB_MIN) &&
+      value <= (yRange.max ?? LOUDNESS_DB_MAX)
+    )
+      return value;
   }
   return null;
 }
@@ -138,7 +148,7 @@ export function computeHistoryHoverPoint(
   }
   const point = rowAt(histSourceList, hoverIndex);
   if (!point) return null;
-  const yValue = resolveHistoryHoverYValue(point, visibleLayerIds);
+  const yValue = resolveHistoryHoverYValue(point, visibleLayerIds, yRange);
   return {
     leftPct: xFrac * 100,
     topPct: Number.isFinite(yValue) ? loudnessFromTopFrac(yValue, yRange) * 100 : null,

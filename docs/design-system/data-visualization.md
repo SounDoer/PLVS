@@ -102,8 +102,8 @@ Momentary (M) uses Primary Data and Short-term (ST) uses Secondary Data. Give
 them equal screen-space stroke widths. Preserve the widths through SVG viewBox
 scaling. Do not distinguish the pair with extra opacity or dashes.
 
-Reference LUFS drives an over-reference gradient on both traces. It adds no
-line, band or dedicated Y-axis tick.
+Draw a selected reference within the inclusive range. Replace a coincident grid line and keep the ordinary tick weight and label. Profile rules control trace gradients independently.
+Connect finite samples before clipping to the plot. Inspect enabled layers only. The value guide follows the first visible in-range trace (M then ST). Keep the time guide and readings when both values are outside the range.
 
 ### Vectorscope
 

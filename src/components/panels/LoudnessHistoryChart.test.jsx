@@ -347,3 +347,23 @@ describe("LoudnessHistoryChart", () => {
     expect(container.querySelectorAll('[style*="target-line"]')).toHaveLength(0);
   });
 });
+
+it.each([-40, 0, -16.5, -65, 2])(
+  "draws a selected reference only in range (%s)",
+  (referenceLufs) => {
+    render(
+      <LoudnessHistoryChart
+        {...baseProps}
+        loudnessYMinDb={-40}
+        referenceLufs={referenceLufs}
+        loudnessHistoryVisibleLayerIds={["ref"]}
+        hasHistoryData={false}
+      />
+    );
+    expect(!!screen.queryByTestId("loudness-reference-line")).toBe(
+      referenceLufs >= -40 && referenceLufs <= 0
+    );
+    expect(screen.queryByText("No layers selected")).toBeNull();
+    expect(screen.getByText("-23").className).not.toContain("font-semibold");
+  }
+);

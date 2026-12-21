@@ -245,9 +245,16 @@ export function buildHistoryPath(
   // Faithful per-sample path when the visible window fits within the pixel budget. Sub-column
   // detail is invisible anyway, so only decimate once samples outnumber columns.
   if (count <= cols) {
+    let startPath = true;
     let d = "";
     for (let i = start; i <= end; i++) {
-      d += `${i === start ? "M" : " L"} ${xOf(i)} ${toY(valueAt(histSourceList, i, key))}`;
+      const y = toY(valueAt(histSourceList, i, key));
+      if (!Number.isFinite(y)) {
+        startPath = true;
+        continue;
+      }
+      d += `${startPath ? "M" : " L"} ${xOf(i)} ${y}`;
+      startPath = false;
     }
     return d;
   }
@@ -269,6 +276,7 @@ export function buildHistoryPath(
   for (let i = start; i <= end; i++) {
     const b = grid.columnOf(i) - grid.firstColumn;
     const y = toY(valueAt(histSourceList, i, key));
+    if (!Number.isFinite(y)) continue;
     if (y < minY[b]) minY[b] = y;
     if (y > maxY[b]) maxY[b] = y;
   }
@@ -276,7 +284,10 @@ export function buildHistoryPath(
   let d = "";
   let first = true;
   for (let b = 0; b < columnCount; b++) {
-    if (minY[b] === Infinity) continue;
+    if (minY[b] === Infinity) {
+      first = true;
+      continue;
+    }
     const x = xOf(grid.centerOf(grid.firstColumn + b));
     d += `${first ? "M" : " L"} ${x} ${maxY[b]} L ${x} ${minY[b]}`;
     first = false;
@@ -348,12 +359,19 @@ export function buildHistoryPathFromIndex(
       retainedStartSequence + bucketEnd,
       rawRowAt
     );
-    if (!range) continue;
+    if (!range) {
+      first = true;
+      continue;
+    }
 
     // toY must be monotonic. Applying it to both source extrema and sorting in screen space
     // preserves the reference envelope for both increasing and decreasing chart scales.
     const firstY = toY(range.min);
     const secondY = toY(range.max);
+    if (!Number.isFinite(firstY) || !Number.isFinite(secondY)) {
+      first = true;
+      continue;
+    }
     const minY = Math.min(firstY, secondY);
     const maxY = Math.max(firstY, secondY);
     const x = xOf(grid.centerOf(column));
@@ -427,7 +445,7 @@ export function buildLoudnessHistoryPathsFromIndex(
     cols
   );
   const paths = { m: "", st: "" };
-  let first = true;
+  const pen = { m: false, st: false };
   for (let column = grid.firstColumn; column <= grid.lastColumn; column += 1) {
     const { first: bucketStart, last: bucketEnd } = grid.rangeOf(column);
     if (bucketEnd < bucketStart) continue;
@@ -436,22 +454,18 @@ export function buildLoudnessHistoryPathsFromIndex(
       retainedStartSequence + bucketEnd,
       rawRowAt
     );
-    if (!range) continue;
-
     const x = xOf(grid.centerOf(column));
-    // toY must be monotonic; sort transformed source extrema in screen space.
-    const mFirstY = toY(range.mins[0]);
-    const mSecondY = toY(range.maxes[0]);
-    const mMinY = Math.min(mFirstY, mSecondY);
-    const mMaxY = Math.max(mFirstY, mSecondY);
-    paths.m += `${first ? "M" : " L"} ${x} ${mMaxY} L ${x} ${mMinY}`;
-
-    const stFirstY = toY(range.mins[1]);
-    const stSecondY = toY(range.maxes[1]);
-    const stMinY = Math.min(stFirstY, stSecondY);
-    const stMaxY = Math.max(stFirstY, stSecondY);
-    paths.st += `${first ? "M" : " L"} ${x} ${stMaxY} L ${x} ${stMinY}`;
-    first = false;
+    for (const key of ["m", "st"]) {
+      const k = key === "m" ? 0 : 1;
+      const a = range ? toY(range.mins[k]) : NaN;
+      const b = range ? toY(range.maxes[k]) : NaN;
+      if (!Number.isFinite(a) || !Number.isFinite(b)) {
+        pen[key] = false;
+        continue;
+      }
+      paths[key] += `${pen[key] ? " L" : "M"} ${x} ${Math.max(a, b)} L ${x} ${Math.min(a, b)}`;
+      pen[key] = true;
+    }
   }
   return paths;
 }

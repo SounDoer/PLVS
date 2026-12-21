@@ -33,11 +33,11 @@ const METRIC_NUMERIC = "font-[family-name:var(--ui-font-mono)] tabular-nums";
  *   showAxes?: boolean,
  *   plotAreaRef: { current: any },
  *   historyYAxisTicks?: any[],
- *   targetLufs: number,
+
  *   loudnessYMinDb?: number,
  *   loudnessYMaxDb?: number,
  *   onLoudnessYRangeChange: (...args: any[]) => any,
- *   hasHistoryData: boolean,
+
  *   historyChartInteractive: boolean,
  *   setSelectedOffset: (...args: any[]) => any,
  *   holdHistoryHud: (...args: any[]) => any,
@@ -74,11 +74,11 @@ export function LoudnessHistoryChart({
   showAxes = true,
   plotAreaRef,
   historyYAxisTicks: historyYAxisTicksProp,
-  targetLufs,
+
   loudnessYMinDb = -64,
   loudnessYMaxDb = 0,
   onLoudnessYRangeChange,
-  hasHistoryData,
+
   historyChartInteractive,
   setSelectedOffset,
   holdHistoryHud,
@@ -97,7 +97,7 @@ export function LoudnessHistoryChart({
   showSelLine,
   selectionEdge,
   selLineX,
-  historyHover,
+  historyHover: hover,
   historyTimeTicks,
   historyClock,
   historyTickSteps,
@@ -118,8 +118,16 @@ export function LoudnessHistoryChart({
   const showShortTerm = visibleLayerIds.includes("shortTerm");
   // With no active profile there is no reference to draw, so a stale `ref` id must not count as
   // a selected layer -- otherwise the empty state hides behind a layer that renders nothing.
-  const showReference = visibleLayerIds.includes("ref") && Number.isFinite(referenceLufs);
-  const hasSelectedLayer = showMomentary || showShortTerm || showReference;
+  const referenceSelected = visibleLayerIds.includes("ref") && Number.isFinite(referenceLufs);
+  const hasSelectedLayer = showMomentary || showShortTerm || referenceSelected;
+  const showReference =
+    referenceSelected && referenceLufs >= loudnessYMinDb && referenceLufs <= loudnessYMaxDb;
+  const historyHover = showMomentary || showShortTerm ? hover : null;
+  const timePct = historyHover
+    ? geometry.timePosition(historyHover.leftPct / 100) * 100
+    : undefined;
+  const valuePct = historyHover?.topPct ?? undefined;
+  const plotId = useId();
   const loudnessYRange = useMemo(
     () => ({ min: loudnessYMinDb, max: loudnessYMaxDb }),
     [loudnessYMinDb, loudnessYMaxDb]
@@ -180,20 +188,15 @@ export function LoudnessHistoryChart({
   );
   const historyYAxisTicks = historyYAxisTicksProp ?? adaptiveHistoryYAxisTicks;
 
-  const historyYAxisTicksLabeled = useMemo(
-    () => historyYAxisTicks.filter((t) => !(t.v === targetLufs && !hasHistoryData)),
-    [historyYAxisTicks, targetLufs, hasHistoryData]
-  );
   const historyYAxisAxisTicks = useMemo(
     () =>
-      historyYAxisTicksLabeled.map(({ v, lb }) => ({
+      historyYAxisTicks.map(({ v, lb }) => ({
         key: v,
         value: v,
         label: lb,
         frac: loudnessFromTopFrac(v, loudnessYRange),
-        className: v === targetLufs ? "font-semibold" : "",
       })),
-    [historyYAxisTicksLabeled, loudnessYRange, targetLufs]
+    [historyYAxisTicks, loudnessYRange]
   );
   const historyGridTicks = useMemo(
     () =>
@@ -374,8 +377,14 @@ export function LoudnessHistoryChart({
             !vertical && "pt-[var(--ui-chart-inset-top)] pb-[var(--ui-space-0)]"
           )}
         >
-          <g transform={orientationSvgTransform(orientation, 600, 220)}>
+          <g
+            clipPath={`url(#${plotId})`}
+            transform={orientationSvgTransform(orientation, 600, 220)}
+          >
             <defs>
+              <clipPath id={plotId}>
+                <rect width="600" height="220" />
+              </clipPath>
               {mStops ? <RuleGradient id={mGradId} stops={mStops} /> : null}
               {stStops ? <RuleGradient id={stGradId} stops={stStops} /> : null}
             </defs>
@@ -462,40 +471,34 @@ export function LoudnessHistoryChart({
             </div>
           ) : null}
           <ChartCrosshair
-            leftPct={
-              historyHover
-                ? geometry.toScreen(historyHover.leftPct / 100, 1 - historyHover.topPct / 100).x *
-                  100
-                : undefined
-            }
-            topPct={
-              historyHover
-                ? geometry.toScreen(historyHover.leftPct / 100, 1 - historyHover.topPct / 100).y *
-                  100
-                : undefined
-            }
+            leftPct={vertical ? (valuePct == null ? undefined : 100 - valuePct) : timePct}
+            topPct={vertical ? timePct : valuePct}
           />
           {historyHover ? (
             <ChartHoverHud>
               <div>
                 <span className={METRIC_NUMERIC}>{historyHover.offsetLabel}</span>
               </div>
-              <div style={{ color: mStrokeNormal }}>
-                M{" "}
-                <span className={METRIC_NUMERIC}>
-                  {historyHover.momentary != null
-                    ? `${historyHover.momentary.toFixed(1)} LUFS`
-                    : "-"}
-                </span>
-              </div>
-              <div style={{ color: stStrokeNormal }}>
-                ST{" "}
-                <span className={METRIC_NUMERIC}>
-                  {historyHover.shortTerm != null
-                    ? `${historyHover.shortTerm.toFixed(1)} LUFS`
-                    : "-"}
-                </span>
-              </div>
+              {showMomentary && (
+                <div style={{ color: mStrokeNormal }}>
+                  M{" "}
+                  <span className={METRIC_NUMERIC}>
+                    {historyHover.momentary != null
+                      ? `${historyHover.momentary.toFixed(1)} LUFS`
+                      : "-"}
+                  </span>
+                </div>
+              )}
+              {showShortTerm && (
+                <div style={{ color: stStrokeNormal }}>
+                  ST{" "}
+                  <span className={METRIC_NUMERIC}>
+                    {historyHover.shortTerm != null
+                      ? `${historyHover.shortTerm.toFixed(1)} LUFS`
+                      : "-"}
+                  </span>
+                </div>
+              )}
             </ChartHoverHud>
           ) : null}
         </div>

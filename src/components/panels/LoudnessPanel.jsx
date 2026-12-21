@@ -18,7 +18,7 @@ import {
 import { useChartHover } from "../../hooks/useChartHover";
 import { computeHistoryHoverPoint } from "../../math/hoverMath";
 import { HIST_SAMPLE_SEC } from "../../hooks/useLoudnessHistory.js";
-import { loudnessHistY } from "../../config/scales";
+
 import { normalizePanelControls } from "../../lib/panelControls.js";
 import { historyTimestampAt } from "../../lib/historyTimestamps.js";
 
@@ -34,7 +34,7 @@ function LoudnessBody({ showAxes: axesOverride, className } = {}) {
   const historyTickSteps = HISTORY_TIME_TICK_STEPS;
   const {
     panelNotice,
-    hasHistoryData,
+
     historyChartInteractive,
     setSelectedOffset,
     holdHistoryHud,
@@ -73,9 +73,6 @@ function LoudnessBody({ showAxes: axesOverride, className } = {}) {
   const geometry = panelOrientation(orientation);
   const loudnessYMinDb = normalizedPanelControls.loudnessYMinDb;
   const loudnessYMaxDb = normalizedPanelControls.loudnessYMaxDb;
-  // Owned by the active Loudness Profile and delivered through the history context; null when
-  // the profile is Off, which is what keeps a phantom reference line off the chart.
-  const targetLufs = referenceLufs;
   const loudnessYRange = useMemo(
     () => ({ min: loudnessYMinDb, max: loudnessYMaxDb }),
     [loudnessYMinDb, loudnessYMaxDb]
@@ -115,7 +112,10 @@ function LoudnessBody({ showAxes: axesOverride, className } = {}) {
   // The combined indexed builder shares each display-column query across M and ST.
   const latestSampleTimestampMs = historyTimestampAt(histSourceList, totalSamples - 1);
   const displayHistoryPathsForRange = useMemo(() => {
-    const toY = (value) => loudnessHistY(value, 220, loudnessYRange);
+    const toY = (value) =>
+      Number.isFinite(value)
+        ? (220 * (loudnessYRange.max - value)) / (loudnessYRange.max - loudnessYRange.min)
+        : NaN;
     return loudnessDisplayIndex
       ? buildLoudnessHistoryPathsFromIndex(
           histSourceList,
@@ -210,11 +210,11 @@ function LoudnessBody({ showAxes: axesOverride, className } = {}) {
           orientation={orientation}
           showAxes={showAxes}
           plotAreaRef={plotAreaRef}
-          targetLufs={targetLufs}
+
           loudnessYMinDb={normalizedPanelControls.loudnessYMinDb}
           loudnessYMaxDb={normalizedPanelControls.loudnessYMaxDb}
           onLoudnessYRangeChange={onLoudnessYRangeChange}
-          hasHistoryData={hasHistoryData}
+
           historyChartInteractive={historyChartInteractive}
           setSelectedOffset={setSelectedOffset}
           holdHistoryHud={holdHistoryHud}
