@@ -208,3 +208,31 @@ it("retires an in-flight gap on Stop timeout without dropping delivered rows or 
     vi.useRealTimers();
   }
 });
+
+it("keeps the archived pair across a missed interval and the stopped tail", async () => {
+  const { intake, push, gate, readGap } = fixture();
+  const row = (timestampMs) => ({
+    frame: {
+      timestampMs,
+      peakDb: [-1, -1],
+      loudnessHistTick: {
+        timestampMs,
+        vectorscopePairX: 1,
+        vectorscopePairY: 0,
+        autoChannelRoles: ["L", "R"],
+      },
+    },
+  });
+  intake.setCurrentChannelMetadata({ vectorscopePairLabel: "L/R" });
+  push(1);
+  push(3);
+  gate.resolve({ through: 2, rows: [row(1080)] });
+  await gate.promise;
+  expect(intake.getChannelMetadataSnap().rowAt(1).vectorscopePairLabel).toBe("R/L");
+  expect(intake.getChannelMetadataSnap().rowAt(2).vectorscopePairLabel).toBe("L/R");
+  readGap
+    .mockResolvedValueOnce({ through: 4, rows: [row(1160)] })
+    .mockResolvedValueOnce({ through: 4, rows: [] });
+  await intake.finishHistory();
+  expect(intake.getChannelMetadataSnap().rowAt(3).vectorscopePairLabel).toBe("R/L");
+});

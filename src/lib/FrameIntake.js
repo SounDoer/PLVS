@@ -506,7 +506,8 @@ export class FrameIntake {
     const oldMeter = this._histTimestamp.offsetMs;
     const prior = this._currentChannelMetadata;
     const marker = this._pendingFrequencyMarker;
-    this._currentChannelMetadata = metadata ?? this._recordedLabels(frame);
+    // Repaired rows predate the channel selection on the frame that exposed the gap.
+    this._currentChannelMetadata = !recovered && metadata ? metadata : this._recordedLabels(frame);
     if (recovered) this._pendingFrequencyMarker = null;
     this._visualTimestamp.offsetMs = this._histTimestamp.offsetMs = offset;
     try {
@@ -580,7 +581,7 @@ export class FrameIntake {
       visualMaxSamples,
       defaultSampleRate,
       recovered: true,
-      metadata: this._recordedLabels(frame),
+      metadata: undefined,
     });
   }
 
