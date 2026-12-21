@@ -89,7 +89,7 @@ export function UpdatePreferencesSettings({
     }
   }
   return (
-    <div className="px-2">
+    <>
       <UpdatePreferencesControls
         preferences={preferences}
         onChange={change}
@@ -103,7 +103,7 @@ export function UpdatePreferencesSettings({
           {error}
         </p>
       ) : null}
-    </div>
+    </>
   );
 }
 

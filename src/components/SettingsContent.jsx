@@ -105,6 +105,7 @@ ${json}`;
 const AGENT_CONTROL_PROMPT_STARTER =
   "Use PLVS’s built-in Agent Control: the PLVS MCP tools if they are connected, otherwise the `plvs-cli` command. First inspect the available capabilities and current app state, then help me...";
 
+// Both Settings frames own the horizontal inset, including for messages and footer links.
 const BODY_CLASS = "flex flex-col gap-2 text-[length:var(--ui-font-m)]";
 
 const SECTION_CLASS = "flex flex-col gap-1";
@@ -191,7 +192,7 @@ function SettingsUpdateRow({ version, message, alert = false, tip = undefined, c
         {children}
       </SettingsRow>
       {tip && (
-        <details className="min-w-0 px-2 text-[length:var(--ui-font-m)]">
+        <details className="min-w-0 text-[length:var(--ui-font-m)]">
           <summary className="cursor-pointer">Download Error Details</summary>
           <p className="select-text whitespace-pre-wrap [overflow-wrap:anywhere]">{tip}</p>
         </details>
@@ -546,7 +547,7 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
               {screenFailure?.connectionId === screen.connectionId ? (
                 <div
                   role="alert"
-                  className="px-2 text-right text-[length:var(--ui-font-m)] text-destructive"
+                  className="text-right text-[length:var(--ui-font-m)] text-destructive"
                 >
                   {screenFailure.detail}
                 </div>
@@ -587,7 +588,7 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
           />
           <DisplayFirmwareSettings status={status} managed={!ownStatus} />
           {standIn ? (
-            <div className="px-2 text-right text-[length:var(--ui-font-m)] text-muted-foreground">
+            <div className="text-right text-[length:var(--ui-font-m)] text-muted-foreground">
               {`The chosen Workbench is not running; ${standIn} is shown meanwhile.`}
             </div>
           ) : null}
@@ -1069,7 +1070,7 @@ export function SettingsContent({
             />
           </SettingsRow>
           {autostartError ? (
-            <div className="flex items-center justify-end gap-2 px-2 text-right text-[length:var(--ui-font-m)]">
+            <div className="flex items-center justify-end gap-2 text-right text-[length:var(--ui-font-m)]">
               <span role="status" className="text-destructive">
                 {autostartError}
               </span>
@@ -1119,7 +1120,7 @@ export function SettingsContent({
             />
           </SettingsRow>
           {crashReportSettingError ? (
-            <span className="px-2 text-right text-[length:var(--ui-font-m)] text-destructive">
+            <span className="text-right text-[length:var(--ui-font-m)] text-destructive">
               Could not update crash-report settings.
             </span>
           ) : null}
@@ -1159,7 +1160,7 @@ export function SettingsContent({
             </Select>
           </SettingsRow>
           {themeControlsDisabled ? (
-            <span className="px-2 text-[length:var(--ui-font-m)] text-muted-foreground">
+            <span className="text-[length:var(--ui-font-m)] text-muted-foreground">
               Finish editing the current theme before changing theme settings.
             </span>
           ) : null}
@@ -1186,13 +1187,7 @@ export function SettingsContent({
           </SettingsRow>
           {appearance === "fixed" ? (
             <>
-              <div
-                role="group"
-                aria-label="Theme picker"
-                className="flex min-h-[var(--ui-height-s)] items-center gap-1 px-2"
-              >
-                <span className={ROW_LABEL_CLASS}>Theme</span>
-                <div className="flex-1" />
+              <SettingsRow role="group" aria-label="Theme picker" label="Theme">
                 <ThemePicker
                   value={fixedThemeSelectValue}
                   onSelect={setFixedThemeIdFromPicker}
@@ -1206,7 +1201,7 @@ export function SettingsContent({
                   disabled={themeControlsDisabled}
                   uiTarget="setting:appearance.theme"
                 />
-              </div>
+              </SettingsRow>
               <SettingsRow>
                 <SharesetsBrowseButton
                   category="themes"
@@ -1393,7 +1388,7 @@ export function SettingsContent({
                 />
               </SettingsRow>
               {agentControlSilent ? (
-                <div className="px-2 text-right text-[length:var(--ui-font-m)] text-destructive">
+                <div className="text-right text-[length:var(--ui-font-m)] text-destructive">
                   {agentControlStartError
                     ? `Enabled, but not listening: ${agentControlStartError}`
                     : "Enabled, but not listening."}
@@ -1473,7 +1468,7 @@ export function SettingsContent({
             </div>
           </SettingsRow>
           {packStatus ? (
-            <div className="px-2 text-right text-[length:var(--ui-font-m)] text-muted-foreground">
+            <div className="text-right text-[length:var(--ui-font-m)] text-muted-foreground">
               {packStatus}
             </div>
           ) : null}
@@ -1521,7 +1516,7 @@ export function SettingsContent({
           {configurationStatus ? (
             <div
               role="status"
-              className="px-2 text-right text-[length:var(--ui-font-m)] text-muted-foreground"
+              className="text-right text-[length:var(--ui-font-m)] text-muted-foreground"
             >
               {configurationStatus}
             </div>
@@ -1587,7 +1582,7 @@ export function SettingsContent({
         {appVersion ? (
           <>
             <SettingsDivider />
-            <div data-settings-footer-links className="flex flex-col gap-1 px-2">
+            <div data-settings-footer-links className="flex flex-col gap-1">
               <div className="settings-footer-link-row">
                 {onOpenQuickTour ? (
                   <LinkButton className={FOOTER_LINK_CLASS} onClick={onOpenQuickTour}>
