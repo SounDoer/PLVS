@@ -296,3 +296,34 @@ it.each(["clear", "timeout"])("bounds publication retries on %s", async (mode) =
     vi.useRealTimers();
   }
 });
+
+it("recovers a new gap after overflow retires a publication retry", async () => {
+  vi.useFakeTimers();
+  try {
+    const { intake, push, readGap, gate } = fixture();
+    for (let i = 0; i < 5; i++) readGap.mockResolvedValueOnce({ through: 1, rows: [] });
+    push(1);
+    push(3);
+    await vi.advanceTimersByTimeAsync(120);
+    expect(readGap).toHaveBeenCalledTimes(5);
+    for (let n = 4; n <= 15; n++) push(n);
+    push(17);
+    expect(readGap).toHaveBeenLastCalledWith({ generation: 7, after: 15, before: 17, keys: [] });
+    await vi.advanceTimersByTimeAsync(128);
+    push(18);
+    gate.resolve({
+      through: 16,
+      rows: [
+        { frame: { timestampMs: 1640, peakDb: [-1], loudnessHistTick: { timestampMs: 1640 } } },
+      ],
+    });
+    await gate.promise;
+    const history = intake.snapshotPlaybackHistory();
+    expect(history.length).toBe(17);
+    expect(history.timestampAt(14)).toBe(1640);
+    expect(history.timestampAt(16)).toBe(1720);
+    expect(readGap).toHaveBeenCalledTimes(6);
+  } finally {
+    vi.useRealTimers();
+  }
+});

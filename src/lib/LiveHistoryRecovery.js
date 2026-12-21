@@ -128,19 +128,22 @@ export class LiveHistoryRecovery {
   }
 
   async repair(pending) {
-    this.reading = pending;
     let waits = 0;
     try {
       while (this.pending === pending && pending.length) {
         const next = pending[0];
         const before = next.frame.historySequence;
         if (this.last + 1 < before) {
+          // Only an outstanding read owns the slot. A sleeping retry is
+          // guarded by pending identity and must not block a later gap.
+          this.reading = pending;
           const { through, rows } = await this.read({
             generation: this.generation,
             after: this.last,
             before,
           });
           if (this.pending !== pending) return;
+          this.reading = null;
           if (through <= this.last) {
             if (waits >= PUBLICATION_DELAYS_MS.length) break;
             const delay = PUBLICATION_DELAYS_MS[waits++];

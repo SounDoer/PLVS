@@ -431,7 +431,8 @@ stopped otherwise. In File Mode, the file and its selection stay intact. PLVS cl
 you return to it. Reloading the window also applies any pending Live reset before restoring the measurement.
 
 Switching between time limits preserves the clock, cumulative readings and any open Snapshot.
-PLVS continues loading any missing history that still fits the new limit.
+PLVS continues loading missing history that still fits the new limit. If an earlier gap
+cannot be filled, later gaps can still be recovered when the data becomes available.
 Shortening the window keeps the newest history. Increasing it lets more history accumulate
 from now on. Expired data cannot be recovered.
 
