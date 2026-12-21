@@ -2,6 +2,7 @@
 mod control;
 pub(crate) mod delivery;
 pub(crate) mod demand;
+pub(crate) mod readers;
 use super::meter_pipeline::LiveSessionCarry;
 
 pub use control::Boundary;
@@ -14,6 +15,7 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 pub(crate) struct LiveSession {
   pub control: Arc<Mutex<Control>>,
   tickets: Mutex<StreamTickets>,
+  pub readers: readers::Readers,
   progress: Mutex<Option<Arc<StreamProgress>>>,
   pub requests: Arc<Mutex<demand::Registry>>,
   pub identity: Mutex<Option<(String, String)>>,
@@ -38,7 +40,12 @@ pub struct StreamProgress {
   // Only the delivery worker and the reload command touch this lock.
   replacement: Mutex<Option<Channel<InvokeResponseBody>>>,
   resend_grid: std::sync::atomic::AtomicBool,
-  resumed: std::sync::atomic::AtomicBool,
+  measured: std::sync::atomic::AtomicBool,
+  revision: AtomicU64,
+  disconnected: std::sync::atomic::AtomicBool,
+  queued: AtomicU64,
+  reset_after: AtomicU64,
+  reset_version: AtomicU64,
   losses_sent: AtomicU64,
   losses_acked: AtomicU64,
   pub id: u32,
@@ -52,6 +59,16 @@ impl StreamProgress {
       id,
       ..Default::default()
     })
+  }
+
+  pub(crate) fn mark_measured(&self) {
+    self.measured.store(true, Ordering::Release);
+  }
+
+  fn acknowledge_loss(&self, id: u32, seq: u64) {
+    if self.id == id && seq <= self.losses_sent.load(Ordering::Acquire) {
+      self.losses_acked.fetch_max(seq, Ordering::Release);
+    }
   }
 
   pub fn issued(&self, sequence: u64) {
@@ -131,6 +148,8 @@ impl LiveSession {
     progress.losses_acked.fetch_max(losses, Ordering::Release);
     progress.resend_grid.store(true, Ordering::Release);
     *target = Some(channel);
+    progress.revision.fetch_add(1, Ordering::Relaxed);
+    progress.disconnected.store(false, Ordering::Release);
     Ok((frames + losses, control.last_request(), control.inspect()))
   }
 
@@ -152,9 +171,7 @@ impl LiveSession {
       .unwrap_or_else(|e| e.into_inner())
       .as_ref()
     {
-      if p.id == id && seq <= p.losses_sent.load(Ordering::Acquire) {
-        p.losses_acked.fetch_max(seq, Ordering::Release);
-      }
+      p.acknowledge_loss(id, seq);
     }
   }
 
@@ -166,10 +183,7 @@ impl LiveSession {
       .lock()
       .unwrap_or_else(|e| e.into_inner())
       .as_ref()
-      .is_some_and(|p| {
-        Some(p.id) == stream
-          && (p.resumed.load(Ordering::Acquire) || p.sent.load(Ordering::Acquire) > 0)
-      })
+      .is_some_and(|p| Some(p.id) == stream && p.measured.load(Ordering::Acquire))
   }
 
   pub fn acknowledged(&self) -> u64 {
@@ -191,11 +205,11 @@ mod tests {
     let session = LiveSession::default();
     let first = session.begin_delivery(1).unwrap();
     assert!(!session.has_measurement(Some(1)));
-    first.issued(1);
+    first.measured.store(true, Ordering::Release);
     assert!(session.has_measurement(Some(1)));
     let second = session.begin_delivery(2).unwrap();
     assert!(!session.has_measurement(Some(1)));
-    second.resumed.store(true, Ordering::Release);
+    second.measured.store(true, Ordering::Release);
     assert!(session.has_measurement(Some(2)));
     assert!(!session.has_measurement(None));
   }

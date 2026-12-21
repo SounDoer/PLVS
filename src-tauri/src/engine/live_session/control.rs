@@ -1,7 +1,17 @@
 //! The meter worker is the sole writer during capture. Stopped changes run under
 //! the source transition guard after the previous worker has joined.
+use super::delivery::Port;
 use crate::audio::capture::MeterResetKind;
 use serde::Serialize;
+use std::sync::{Arc, Weak};
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct InputFormat {
+  pub sample_rate: u32,
+  pub channels: u16,
+  pub roles: Option<Vec<String>>,
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,11 +34,46 @@ struct Outcome {
 #[derive(Default)]
 pub(crate) struct Control {
   current: Boundary,
+  pub(super) format: Option<InputFormat>,
+  listeners: Vec<Weak<Port>>,
   deferred_clear: bool,
   last: Option<Outcome>,
 }
 
 impl Control {
+  pub(super) fn listen(&mut self, port: &Arc<Port>) {
+    self.listeners.retain(|p| p.strong_count() != 0);
+    port.observe(self.current.stream_id);
+    self.listeners.push(Arc::downgrade(port));
+  }
+
+  fn changed(&mut self) {
+    self.listeners.retain(|p| {
+      let Some(port) = p.upgrade() else {
+        return false;
+      };
+      port.changed(self.current.stream_id);
+      true
+    });
+  }
+
+  pub fn open_input(
+    &mut self,
+    stream_id: u32,
+    resumed: bool,
+    sample_rate: u32,
+    channels: u16,
+    roles: Option<Vec<String>>,
+  ) -> Boundary {
+    let boundary = self.open(stream_id, resumed);
+    self.format = Some(InputFormat {
+      sample_rate,
+      channels,
+      roles,
+    });
+    boundary
+  }
+
   pub fn report_loss(&mut self, chunks: u64) -> Boundary {
     self.current.dropped_chunks = self.current.dropped_chunks.saturating_add(chunks);
     self.current
@@ -47,12 +92,13 @@ impl Control {
 
   pub fn open(&mut self, stream_id: u32, resumed: bool) -> Boundary {
     if !resumed || self.current.measurement_id == 0 {
-      self.clear_stopped();
+      self.clear_measurement();
     }
     self.current.stream_id = Some(stream_id);
     self.current.request_id = 0;
     self.current.after_messages = 0;
     self.last = None;
+    self.changed();
     self.current
   }
 
@@ -60,6 +106,7 @@ impl Control {
     if self.current.stream_id == Some(id) {
       self.current.stream_id = None;
       self.last = None;
+      self.changed();
     }
   }
 
@@ -78,6 +125,12 @@ impl Control {
   }
 
   pub fn clear_stopped(&mut self) {
+    self.clear_measurement();
+    self.changed();
+  }
+
+  fn clear_measurement(&mut self) {
+    self.format = None;
     self.deferred_clear = false;
     self.current = Boundary {
       measurement_id: self.current.measurement_id + 1,
@@ -116,6 +169,7 @@ impl Control {
       self.current.reset_version += 1;
       self.current.request_id = id;
       self.current.after_messages = after_messages;
+      self.changed();
       self.current
     });
     self.last = Some(Outcome {

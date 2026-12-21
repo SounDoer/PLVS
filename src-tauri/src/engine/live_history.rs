@@ -14,8 +14,10 @@ use std::{
 };
 
 pub(crate) use super::history_timeline::SessionClock;
+mod readers;
 pub(crate) mod recovery;
 pub(crate) mod selection;
+pub(crate) use readers::{ReaderHistory, ReaderPosition};
 type Rows = HashMap<String, SpectrumVisualEntry>;
 type Index = HashMap<String, Series>;
 
@@ -96,24 +98,42 @@ struct Follower {
   outstanding: bool,
 }
 
-type Subscribers = Arc<Mutex<HashMap<String, Follower>>>;
-fn acknowledge_wakeup(subscribers: &Subscribers, label: &str, id: u32) {
+type FollowerKey = (String, Option<u64>);
+type Subscribers = Arc<Mutex<HashMap<FollowerKey, Follower>>>;
+
+fn acknowledge_wakeup(subscribers: &Subscribers, key: &FollowerKey, id: u32) {
   if let Ok(mut clients) = subscribers.lock() {
-    if let Some(client) = clients.get_mut(label).filter(|c| c.updates.id() == id) {
+    if let Some(client) = clients.get_mut(key).filter(|c| c.updates.id() == id) {
       client.outstanding = false;
     }
   }
 }
 
 fn notify_readers(subscribers: &Subscribers, sequence: u64) {
+  let mut pending = Vec::new();
   if let Ok(mut clients) = subscribers.lock() {
-    clients.retain(|_, client| {
-      if client.outstanding {
-        return true;
+    for (key, client) in clients.iter_mut() {
+      if !client.outstanding {
+        client.outstanding = true;
+        pending.push((key.clone(), client.updates.clone()));
       }
-      client.outstanding = true;
-      client.updates.send(sequence).is_ok()
-    });
+    }
+  }
+  for (key, updates) in pending {
+    if updates.send(sequence).is_err() {
+      remove_follower(subscribers, &key, updates.id());
+    }
+  }
+}
+
+fn remove_follower(subscribers: &Subscribers, key: &FollowerKey, id: u32) {
+  if let Ok(mut clients) = subscribers.lock() {
+    if clients
+      .get(key)
+      .is_some_and(|client| client.updates.id() == id)
+    {
+      clients.remove(key);
+    }
   }
 }
 static NEXT_SESSION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -253,19 +273,30 @@ pub(crate) fn follow_history(
   window: tauri::WebviewWindow,
   session: tauri::State<'_, Session>,
   updates: tauri::ipc::Channel<u64>,
+  reader_id: Option<u64>,
+  state: tauri::State<'_, crate::state::AppState>,
 ) -> Result<(), String> {
-  let mut clients = session
-    .subscribers
-    .lock()
-    .map_err(|_| "history unavailable")?;
-  clients.insert(
-    window.label().to_owned(),
-    Follower {
-      updates,
-      outstanding: false,
-    },
-  );
-  Ok(())
+  let register = || {
+    session
+      .subscribers
+      .lock()
+      .map_err(|_| "history unavailable")?
+      .insert(
+        (window.label().into(), reader_id),
+        Follower {
+          updates,
+          outstanding: false,
+        },
+      );
+    Ok(())
+  };
+  match reader_id {
+    Some(id) => state
+      .live
+      .readers
+      .history(window.label(), id, |_| register()),
+    None => register(),
+  }
 }
 
 #[tauri::command]
@@ -273,17 +304,13 @@ pub(crate) fn unfollow_history(
   window: tauri::WebviewWindow,
   session: tauri::State<'_, Session>,
   id: u32,
+  reader_id: Option<u64>,
 ) -> Result<(), String> {
-  let mut clients = session
-    .subscribers
-    .lock()
-    .map_err(|_| "history unavailable")?;
-  if clients
-    .get(window.label())
-    .is_some_and(|client| client.updates.id() == id)
-  {
-    clients.remove(window.label());
-  }
+  remove_follower(
+    &session.subscribers,
+    &(window.label().into(), reader_id),
+    id,
+  );
   Ok(())
 }
 
@@ -365,7 +392,7 @@ impl Session {
 
   pub(crate) fn detach(&self, label: &str) {
     if let Ok(mut clients) = self.subscribers.lock() {
-      clients.remove(label);
+      clients.retain(|(owner, _), _| owner != label);
     }
   }
 
@@ -811,6 +838,7 @@ impl Sink<Observation> for Writer {
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn live_history_range(
   window: tauri::WebviewWindow,
+  reader_id: Option<u64>,
   token: Option<u64>,
   generation: Option<u64>,
   meters: Option<bool>,
@@ -821,18 +849,23 @@ pub(crate) async fn live_history_range(
 ) -> Result<tauri::ipc::Response, String> {
   use crate::ipc::wire::{FrameWire, FRAME_WIRE_VERSION};
   use tauri::Manager;
+  let permit = readers::permit(&window, reader_id)?;
   let session = window.try_state::<Session>().ok_or("history unavailable")?;
   // Re-arm before taking the cut. A racing publication is either in this
   // page or covered by the next (single) outstanding wakeup.
   if let Some(id) = wakeup {
-    acknowledge_wakeup(&session.subscribers, window.label(), id);
+    acknowledge_wakeup(
+      &session.subscribers,
+      &(window.label().into(), reader_id),
+      id,
+    );
   }
   let views = session
     .views
     .lock()
     .map_err(|_| "history unavailable")?
     .clone();
-  tauri::async_runtime::spawn_blocking(move || {
+  readers::read(permit, move || {
     let (cut, epoch) = {
       let state = views.lock().map_err(|_| "history unavailable")?;
       let selected = match token {
@@ -889,7 +922,6 @@ pub(crate) async fn live_history_range(
     )))
   })
   .await
-  .map_err(|e| e.to_string())?
 }
 
 fn encode_range(rows: &[(u64, Vec<u8>)], epoch: u64, cut: &Cut, more: bool) -> Vec<u8> {
@@ -921,6 +953,7 @@ fn encode_range(rows: &[(u64, Vec<u8>)], epoch: u64, cut: &Cut, more: bool) -> V
 #[tauri::command]
 pub(crate) async fn spectrum_page(
   window: tauri::WebviewWindow,
+  reader_id: Option<u64>,
   token: u64,
   time: u64,
   viewport: Option<[f64; 2]>,
@@ -928,13 +961,14 @@ pub(crate) async fn spectrum_page(
   keys: HashSet<String>,
 ) -> Result<tauri::ipc::Response, String> {
   use tauri::Manager;
+  let permit = readers::permit(&window, reader_id)?;
   let session = window.try_state::<Session>().ok_or("history unavailable")?;
   let views = session
     .views
     .lock()
     .map_err(|_| "history unavailable")?
     .clone();
-  tauri::async_runtime::spawn_blocking(move || {
+  readers::read(permit, move || {
     let cut = views
       .lock()
       .map_err(|_| "history unavailable")?
@@ -949,12 +983,12 @@ pub(crate) async fn spectrum_page(
     .map(tauri::ipc::Response::new)
   })
   .await
-  .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 pub(crate) async fn waveform_columns(
   window: tauri::WebviewWindow,
+  reader_id: Option<u64>,
   token: Option<u64>,
   channels: u16,
   times: Vec<[f64; 2]>,
@@ -971,13 +1005,14 @@ pub(crate) async fn waveform_columns(
   {
     return Err("invalid column selection".into());
   }
+  let permit = readers::permit(&window, reader_id)?;
   let session = window.try_state::<Session>().ok_or("history unavailable")?;
   let views = session
     .views
     .lock()
     .map_err(|_| "history unavailable")?
     .clone();
-  tauri::async_runtime::spawn_blocking(move || {
+  readers::read(permit, move || {
     let cut = {
       let views = views.lock().map_err(|_| "history unavailable")?;
       match token {
@@ -999,7 +1034,6 @@ pub(crate) async fn waveform_columns(
     Ok(tauri::ipc::Response::new(wire.encode(&meta.to_string())))
   })
   .await
-  .map_err(|e| e.to_string())?
 }
 
 // A wide spectrogram needs one row per sampled column. Group requests by
@@ -1007,6 +1041,7 @@ pub(crate) async fn waveform_columns(
 #[tauri::command]
 pub(crate) async fn spectrum_columns(
   window: tauri::WebviewWindow,
+  reader_id: Option<u64>,
   token: Option<u64>,
   key: String,
   times: Vec<u64>,
@@ -1016,13 +1051,14 @@ pub(crate) async fn spectrum_columns(
   if times.len() > 2048 || !times.is_sorted() {
     return Err("invalid column selection".into());
   }
+  let permit = readers::permit(&window, reader_id)?;
   let session = window.try_state::<Session>().ok_or("history unavailable")?;
   let views = session
     .views
     .lock()
     .map_err(|_| "history unavailable")?
     .clone();
-  tauri::async_runtime::spawn_blocking(move || {
+  readers::read(permit, move || {
     let cut = {
       let views = views.lock().map_err(|_| "history unavailable")?;
       match token {
@@ -1043,7 +1079,6 @@ pub(crate) async fn spectrum_columns(
     Ok(tauri::ipc::Response::new(wire.encode(&meta.to_string())))
   })
   .await
-  .map_err(|e| e.to_string())?
 }
 
 // Reuse live frame transport. Rows and prefix peaks stay in packed centi-dB.
@@ -1198,7 +1233,7 @@ mod tests {
     });
     let id = updates.id();
     clients.lock().unwrap().insert(
-      "main".into(),
+      ("main".into(), None),
       Follower {
         updates,
         outstanding: false,
@@ -1207,10 +1242,10 @@ mod tests {
     for n in 0..10000 {
       notify_readers(&clients, n);
     }
-    acknowledge_wakeup(&clients, "main", id.wrapping_add(1));
+    acknowledge_wakeup(&clients, &("main".into(), None), id.wrapping_add(1));
     notify_readers(&clients, 10000);
     assert_eq!(rx.try_iter().count(), 1);
-    acknowledge_wakeup(&clients, "main", id);
+    acknowledge_wakeup(&clients, &("main".into(), None), id);
     notify_readers(&clients, 10001);
     assert_eq!(rx.try_iter().count(), 1);
   }

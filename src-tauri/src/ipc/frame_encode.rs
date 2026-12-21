@@ -130,6 +130,8 @@ struct WireFrame<'a> {
   #[serde(skip_serializing_if = "Option::is_none")]
   live_boundary: Option<crate::engine::live_session::Boundary>,
   #[serde(skip_serializing_if = "Option::is_none")]
+  reader_version: Option<u64>,
+  #[serde(skip_serializing_if = "Option::is_none")]
   loudness_hist_tick: &'a Option<MeterHistoryEntry>,
   #[serde(skip_serializing_if = "Option::is_none")]
   visual_hist_tick: Option<WireVisualHistEntry<'a>>,
@@ -213,7 +215,7 @@ fn wire_visual_entry<'a>(
 /// Encodes one frame. Fails only if the envelope itself cannot be serialized, which would mean a
 /// non-finite value reached a field `serde_json` refuses -- not something a caller can recover from.
 pub fn encode_audio_frame(frame: &AudioFramePayload) -> Result<Vec<u8>, serde_json::Error> {
-  encode_live_frame(frame, None, None, frame.seq, false)
+  encode_live_frame(frame, None, None, frame.seq, false, None)
 }
 
 pub(crate) fn encode_live_frame(
@@ -222,6 +224,7 @@ pub(crate) fn encode_live_frame(
   live_boundary: Option<crate::engine::live_session::Boundary>,
   seq: u64,
   eager_ack: bool,
+  reader_version: Option<u64>,
 ) -> Result<Vec<u8>, serde_json::Error> {
   let mut wire = FrameWire::new();
 
@@ -302,6 +305,7 @@ pub(crate) fn encode_live_frame(
     history_generation: history.and_then(|h| h.generation),
     ack_requested: eager_ack.then_some(true),
     live_boundary,
+    reader_version,
     loudness_hist_tick: &frame.loudness_hist_tick,
     visual_hist_tick,
     waveform_blocks: frame

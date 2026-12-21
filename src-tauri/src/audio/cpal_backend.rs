@@ -1266,7 +1266,13 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       .lock()
       .unwrap_or_else(|e| e.into_inner())
   };
-  let boundary = std::cell::Cell::new(control().open(stream_id, resumed));
+  let boundary = std::cell::Cell::new(control().open_input(
+    stream_id,
+    resumed,
+    sample_rate,
+    channels,
+    plan.roles.clone(),
+  ));
   use crate::engine::live_session::delivery::Delivery;
   let (mut readers, desktop) = match Delivery::desktop(
     analysis_requests.clone(),
@@ -1413,8 +1419,8 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
         dropped_frames = 0;
       }
     }
-    let mut should_stop = false;
     if let Some(f) = frame {
+      frame_subscribers.progress.mark_measured();
       if let Some(publish) = pending_history.take() {
         history = publish();
       }
@@ -1427,19 +1433,13 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
           ..Default::default()
         },
       };
-      match readers.publish(f, history_progress, boundary.get(), &requests) {
-        Some(true) => {}
-        Some(false) => {
-          dropped_frames += 1;
-          ui_frame_diagnostics.record_dropped();
-        }
-        None => should_stop = true,
+      // Publication reports Desktop backlog only. The source owns capture lifetime.
+      if readers.publish(f, history_progress, boundary.get(), &requests) == Some(false) {
+        dropped_frames += 1;
+        ui_frame_diagnostics.record_dropped();
       }
     }
     pcm_pool.recycle(floats);
-    if should_stop {
-      break;
-    }
   }
   report_losses(&mut timing, &mut readers);
   if let Some(slot) = live_session_carry {

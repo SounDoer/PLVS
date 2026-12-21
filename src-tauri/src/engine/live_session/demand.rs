@@ -12,6 +12,7 @@ use std::{
 #[derive(Default)]
 pub(crate) struct Plan {
   pub union: AnalysisRequests,
+  pub(super) routes: BTreeMap<u64, (u64, Weak<super::delivery::Port>)>,
   projections: BTreeMap<u64, Option<Arc<AnalysisRequests>>>,
 }
 
@@ -31,6 +32,7 @@ impl Plan {
 #[derive(Default)]
 pub(crate) struct Registry {
   next: u64,
+  ports: BTreeMap<u64, Weak<super::delivery::Port>>,
   versions: BTreeMap<u64, u64>,
   slots: BTreeMap<u64, Arc<AnalysisRequests>>,
   pub plan: Arc<Plan>,
@@ -46,6 +48,11 @@ impl Registry {
 
   fn compile(&mut self) {
     let mut plan = Plan::default();
+    for (&id, port) in &self.ports {
+      if let Some(&version) = self.versions.get(&id) {
+        plan.routes.insert(id, (version, port.clone()));
+      }
+    }
     let union = &mut plan.union;
     // With no desktop pair the scalar measurement still defaults to L/R.
     // An observer requesting R/L must not silently become the primary pair.
@@ -137,6 +144,17 @@ impl Lease {
       registry: registry.clone(),
     }))
   }
+  // A route becomes visible together with its first accepted projection.
+  pub(super) fn bind(&self, port: &Arc<super::delivery::Port>) -> Result<(), String> {
+    self
+      .registry
+      .lock()
+      .map_err(|_| "analysis registry unavailable")?
+      .ports
+      .insert(self.id, Arc::downgrade(port));
+    Ok(())
+  }
+
   pub fn configuration(self: &Arc<Self>) -> Configuration {
     Configuration(Arc::downgrade(self))
   }
@@ -145,6 +163,7 @@ impl Lease {
 impl Drop for Lease {
   fn drop(&mut self) {
     if let Ok(mut registry) = self.registry.lock() {
+      registry.ports.remove(&self.id);
       registry.versions.remove(&self.id);
       registry.slots.remove(&self.id);
       registry.compile();

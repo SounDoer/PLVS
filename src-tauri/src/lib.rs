@@ -304,6 +304,11 @@ pub fn run() {
       ipc::commands::list_capture_applications,
       ipc::commands::preview_audio_device,
       ipc::commands::migrate_capture_device_id,
+      engine::live_session::readers::attach_live_reader,
+      engine::live_session::readers::inspect_live_reader,
+      engine::live_session::readers::configure_live_reader,
+      engine::live_session::readers::ack_live_reader,
+      engine::live_session::readers::detach_live_reader,
       ipc::commands::rejoin_audio_stream,
       ipc::commands::reserve_audio_stream,
       ipc::commands::live_attachment,
@@ -429,6 +434,13 @@ pub fn run() {
       ipc::commands::set_crash_prompt_enabled,
       ipc::commands::read_feedback_diagnostics,
     ])
+    .on_page_load(|webview, payload| {
+      if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+        if let Some(state) = webview.try_state::<AppState>() {
+          state.live.readers.detach_window(webview.label());
+        }
+      }
+    })
     .setup(|app| {
       #[cfg(target_os = "linux")]
       linux_dock::initialize();
@@ -1006,6 +1018,9 @@ pub fn run() {
         ..
       } = &event
       {
+        if let Some(state) = app.try_state::<AppState>() {
+          state.live.readers.detach_window(label);
+        }
         if let Some(session) = app.try_state::<engine::live_history::Session>() {
           session.detach(label);
         }

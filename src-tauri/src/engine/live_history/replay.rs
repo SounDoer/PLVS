@@ -109,9 +109,47 @@ fn export(name: &str, bytes: Vec<u8>) {
 // Both readers run the production transport loop. Hold one reader's credit for
 // 56 warm-up messages and the first 64 samples, then resume at observation 81.
 struct Probe {
-  output: Arc<LiveOutput>,
+  reader_id: Option<u64>,
   wire: Receiver<Vec<u8>>,
-  worker: JoinHandle<Result<(), String>>,
+  worker: Option<JoinHandle<Result<(), String>>>,
+}
+
+impl Probe {
+  fn attach(session: &LiveSession, requests: Option<crate::ipc::types::AnalysisRequests>) -> Self {
+    let (sender, wire) = channel();
+    let history = Session::new(std::env::temp_dir());
+    let state = session
+      .attach_reader("probe", &history, requests, move |body| {
+        let InvokeResponseBody::Raw(bytes) = body else {
+          panic!("unexpected marker")
+        };
+        sender.send(bytes).map_err(|e| e.to_string())
+      })
+      .unwrap();
+    Self {
+      reader_id: Some(state.reader_id),
+      wire,
+      worker: None,
+    }
+  }
+
+  fn ack(&self, session: &LiveSession, seq: u64) {
+    if let Some(id) = self.reader_id {
+      session.readers.ack("probe", id, 10, seq, None).unwrap();
+    } else {
+      session.acknowledge(10, seq);
+    }
+  }
+
+  fn finish(self, session: &LiveSession) {
+    if let Some(worker) = self.worker {
+      worker.join().unwrap().unwrap();
+    }
+    if let Some(id) = self.reader_id {
+      session.readers.detach("probe", id);
+    }
+    assert!(self.wire.try_recv().is_err());
+  }
 }
 
 fn output(
@@ -191,6 +229,8 @@ fn reloading_desktop_retires_old_credit_replays_grid_and_keeps_the_stream() {
 }
 
 struct Pair {
+  session: LiveSession,
+  boundary: Boundary,
   delivery: Delivery,
   readers: [Probe; 2],
   stalled: usize,
@@ -200,33 +240,20 @@ impl Pair {
   fn new(stalled: usize, frame: &AudioFramePayload) -> Self {
     let session = LiveSession::default();
     let (desktop, wire) = output(&session, session.begin_delivery(10).unwrap());
-    let (mut delivery, worker) = Delivery::desktop(
-      session.requests.clone(),
-      desktop.clone(),
-      Arc::default(),
-      true,
-    )
-    .unwrap();
+    let boundary = session.control.lock().unwrap().open(10, false);
+    let (delivery, worker) =
+      Delivery::desktop(session.requests.clone(), desktop, Arc::default(), true).unwrap();
     let first = Probe {
-      output: desktop,
+      reader_id: None,
       wire,
-      worker,
+      worker: Some(worker),
     };
-    let (second, wire) = output(&session, StreamProgress::new(11));
-    let reader = delivery.attach(second.progress.clone(), None).unwrap();
-    let worker_output = second.clone();
-    let worker =
-      std::thread::spawn(move || reader.serve(&worker_output, &Default::default(), true));
+    let second = Probe::attach(&session, None);
     let mut pair = Self {
+      session,
+      boundary,
       delivery,
-      readers: [
-        first,
-        Probe {
-          output: second,
-          wire,
-          worker,
-        },
-      ],
+      readers: [first, second],
       stalled,
     };
     for _ in 0..56 {
@@ -243,20 +270,17 @@ impl Pair {
 
   fn offer(&mut self, frame: &AudioFramePayload, progress: Progress) {
     let number = progress.sequence.unwrap();
-    let accepted = self.delivery.publish(
-      frame.clone(),
-      progress,
-      Boundary::default(),
-      &Default::default(),
-    );
+    let plan = self.session.requests.lock().unwrap().plan.clone();
+    let accepted = self
+      .delivery
+      .publish(frame.clone(), progress, self.boundary, &plan);
     let skipped = (65..=80).contains(&number);
     assert_eq!(accepted, Some(self.stalled != 0 || !skipped));
     for (i, probe) in self.readers.iter().enumerate() {
-      let p = &probe.output.progress;
       if i == self.stalled && skipped {
         assert!(probe.wire.try_recv().is_err());
         if number == 80 {
-          p.acknowledge(p.id, 120);
+          probe.ack(&self.session, 120);
         }
         continue;
       }
@@ -273,7 +297,7 @@ impl Pair {
       );
       let seq = header["seq"].as_u64().unwrap();
       if i != self.stalled || number > 80 {
-        p.acknowledge(p.id, seq);
+        probe.ack(&self.session, seq);
       }
       if number == 75 && self.stalled == 0 {
         export("healthy", bytes);
@@ -289,7 +313,7 @@ impl Pair {
   fn finish(self) {
     drop(self.delivery);
     for probe in self.readers {
-      probe.worker.join().unwrap().unwrap();
+      probe.finish(&self.session);
     }
   }
 }
@@ -488,33 +512,19 @@ fn reader_cost() {
     .desktop(request(0))
     .unwrap();
   let (first, wire) = output(&session, session.begin_delivery(10).unwrap());
-  let (mut delivery, worker) = Delivery::desktop(
-    session.requests.clone(),
-    first.clone(),
-    Arc::default(),
-    true,
-  )
-  .unwrap();
+  let boundary = session.control.lock().unwrap().open(10, false);
+  let (mut delivery, worker) =
+    Delivery::desktop(session.requests.clone(), first, Arc::default(), true).unwrap();
   let mut probes = vec![Probe {
-    output: first,
+    reader_id: None,
     wire,
-    worker,
+    worker: Some(worker),
   }];
   if mode != "single" {
-    let (second, wire) = output(&session, StreamProgress::new(11));
-    let reader = delivery
-      .attach(
-        second.progress.clone(),
-        Some(request(u16::from(mode == "different"))),
-      )
-      .unwrap();
-    let sink = second.clone();
-    let worker = std::thread::spawn(move || reader.serve(&sink, &Default::default(), true));
-    probes.push(Probe {
-      output: second,
-      wire,
-      worker,
-    });
+    probes.push(Probe::attach(
+      &session,
+      Some(request(u16::from(mode == "different"))),
+    ));
   }
   let plan = session.requests.lock().unwrap().plan.clone();
   let mut writer = fixture();
@@ -558,7 +568,7 @@ fn reader_cost() {
     let progress = capture.offer(&frame, 0);
     assert!(!progress.skipped);
     assert_eq!(
-      delivery.publish(frame, progress, Boundary::default(), &plan),
+      delivery.publish(frame, progress, boundary, &plan),
       Some(true)
     );
     for (i, probe) in probes.iter().enumerate() {
@@ -568,9 +578,8 @@ fn reader_cost() {
       let bytes = probe.wire.recv_timeout(Duration::from_secs(3)).unwrap();
       wire_bytes[i] += bytes.len();
       frames[i] += 1;
-      let p = &probe.output.progress;
       if i == 0 || mode != "stalled" {
-        p.acknowledge(p.id, seq);
+        probe.ack(&session, seq);
       }
     }
     if seq % 1500 == 0 {
@@ -624,8 +633,7 @@ fn reader_cost() {
   worker.join().unwrap();
   drop(delivery);
   for (i, probe) in probes.into_iter().enumerate() {
-    probe.worker.join().unwrap().unwrap();
-    assert!(probe.wire.try_recv().is_err());
+    probe.finish(&session);
     assert_eq!(
       frames[i],
       if i == 1 && mode == "stalled" {
@@ -639,4 +647,108 @@ fn reader_cost() {
     "mode={mode} keys={} frames={frames:?} wire={wire_bytes:?} file={sizes:?}",
     plan.union.vectorscope.len()
   );
+}
+
+#[test]
+fn archive_and_peak_survive_no_readers_and_late_join_in_snapshot() {
+  use crate::ipc::types::AnalysisRequests;
+  use std::time::Duration;
+  let session = LiveSession::default();
+  let history = Session::new(std::env::temp_dir());
+  let writer = fixture();
+  let views = writer.views.clone();
+  *history.views.lock().unwrap() = views.clone();
+  let availability = writer.availability.clone();
+  let app = writer.app.clone();
+  let (input, worker) = history_handoff::start(64, 2 * 1024 * 1024, writer);
+  let mut capture = Capture {
+    stop: Default::default(),
+    generation: views.lock().unwrap().generation,
+    input,
+    availability,
+    app,
+    recording: Arc::new(true.into()),
+  };
+  session
+    .requests
+    .lock()
+    .unwrap()
+    .desktop(AnalysisRequests {
+      spectral_waveform: true,
+      ..Default::default()
+    })
+    .unwrap();
+  let boundary = session
+    .control
+    .lock()
+    .unwrap()
+    .open_input(10, false, 48000, 2, None);
+  let mut delivery = Delivery::new(session.requests.clone());
+  let mut pipeline = MeterPipeline::new(48000, 2);
+  let mut clock = SessionClock::default();
+  let mut publish = |n: u64| {
+    let plan = session.requests.lock().unwrap().plan.clone();
+    assert!(plan.union.spectral_waveform);
+    pipeline.expire_frame_throttle();
+    let mut f = pipeline
+      .push_pcm_f32_with_requests(
+        &[if n == 3 { 0.75 } else { 0.125 }; 3840],
+        &plan.union,
+        None,
+        false,
+        Default::default(),
+      )
+      .unwrap();
+    f.timestamp_ms = n * 40;
+    f.visual_hist_tick.as_mut().unwrap().timestamp_ms = f.timestamp_ms;
+    let offset = clock.advance(f.timestamp_ms, &f.waveform_blocks);
+    let progress = capture.offer(&f, offset);
+    assert_eq!(progress.sequence, Some(n));
+    assert!(!progress.skipped);
+    assert_eq!(delivery.publish(f, progress, boundary, &plan), None);
+    capture
+      .input
+      .flush()
+      .recv_timeout(Duration::from_secs(2))
+      .unwrap();
+  };
+  let early = Probe::attach(&session, None);
+  publish(1);
+  early.wire.recv_timeout(Duration::from_secs(2)).unwrap();
+  early.finish(&session);
+
+  for n in 2..=5 {
+    publish(n);
+  }
+  let frozen = {
+    let mut v = views.lock().unwrap();
+    let stamp = v.snapshot().stamp;
+    v.select(stamp, Some(120.)).unwrap()
+  };
+  let (tx, rx) = channel();
+  let join = session
+    .attach_reader("late", &history, None, move |m| {
+      tx.send(m).map_err(|e| e.to_string())
+    })
+    .unwrap();
+  assert_eq!(join.history.snapshot, frozen);
+  assert_eq!(
+    serde_json::to_value(frozen).unwrap()["position"]["sequence"],
+    5
+  );
+  publish(6);
+  let InvokeResponseBody::Raw(bytes) = rx.recv_timeout(Duration::from_secs(2)).unwrap() else {
+    panic!()
+  };
+  let length = u32::from_le_bytes(bytes[..4].try_into().unwrap()) as usize;
+  let header: serde_json::Value = serde_json::from_slice(&bytes[4..4 + length]).unwrap();
+  assert_eq!(header["historySequence"], 6);
+  assert_eq!(header["seq"], 1);
+  let peak = header["samplePeakMaxByChannel"][0].as_f64().unwrap();
+  assert!((peak - 20. * 0.75_f64.log10()).abs() < 1e-4, "{peak}");
+  session.readers.detach("late", join.reader_id);
+  assert_eq!(history.reader_position().unwrap().snapshot, frozen);
+  assert_eq!(views.lock().unwrap().live.as_ref().unwrap().sequence, 6);
+  drop(capture);
+  worker.join().unwrap();
 }

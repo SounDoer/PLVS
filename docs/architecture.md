@@ -533,8 +533,8 @@ retires only the identified stream. User cancellation during discovery or channe
 replacement preserves its identity for continuation after Stop or a File visit.
 Keep this identity until capture commits and reconcile the final loss count even
 when discovery was cancelled. Stop checks application eligibility after the native
-worker and delivery thread have joined. A previous measurement or an issued frame
-permits continuation even if the replacement channel has yet to deliver PCM.
+worker and delivery thread have joined. A resumed measurement or a frame produced by the meter
+permits continuation even if no display has received a frame.
 If native topology validation rejects that continuation, the first message resets
 local history, selection and time before any new samples. Paused Live carry remains available even when
 the source slot holds a finished File worker. The next publication repeats the frequency grid. A relative seek
@@ -580,7 +580,9 @@ A Live frame carries the history observation sequence when recording is enabled.
 advances even on a rejected history write. Each reader's delivery sequence advances only
 for admitted frames. A skipped display frame may still have an archived observation.
 A reader joining midstream gets the cached frequency grid and its own reset message count.
-The desktop owns the runtime lifetime. A secondary reader can leave without stopping capture.
+The Workbench owns capture lifetime. When Desktop delivery fails, the worker suspends
+that channel until rejoin. The meter continues recording and accumulating with the last
+accepted Desktop demand even when no display is receiving frames.
 
 On a sequence gap, the desktop requests the missing interval from that archive generation.
 The writer indexes Spectrum by observation sequence alongside time to disambiguate ties.
@@ -613,6 +615,37 @@ reinterpreting an old field. Detector initialization and runtime failures travel
 codes beside the frame and whole-file summary. The frontend emits one persistent notice per
 failure episode, keeps programme measurements running, and records the code in File and CLI
 reports; it never falls back to another detector silently.
+
+#### Additional Live readers
+
+The native registration API in `engine/live_session/readers.rs` supports displays in
+the same Workbench. Desktop still uses its existing start and rejoin commands. The
+hardware bridge still consumes Desktop state until its own adapter migrates.
+
+- Install the frame handler before `attach_live_reader`. Omit `requests` to follow
+  Desktop or supply a complete set. Bind the returned `readerId` to that channel.
+  Attach and `inspect_live_reader` return the current input format, frequency grid,
+  configuration version, ordered boundary, history progress and shared Snapshot.
+  A stopped reader can attach before a stream exists.
+- A `readerStateChanged` notification asks the reader to inspect again. Inspection
+  rearms this coalesced notification. This covers Stop and resets without subsequent
+  audio. Continue to observe the shared Snapshot event. Reconcile early messages
+  against the returned stream and reset identities.
+- `configure_live_reader` replaces demand against `expectedVersion` and
+  `expectedStreamId` (null when stopped). FrameWire includes the `readerVersion`
+  accepted for that batch. Keep the original projection on already queued frames.
+- `ack_live_reader` takes the reader, stream and consumed sequence. Loss markers use
+  separate credit. Each stream starts fresh delivery counters. The same reset has a
+  reader-local `afterMessages` barrier because readers can skip different frames.
+- Pass `readerId` to history subscriptions, range, gap and chart reads. A registered
+  reader has an independent wakeup and up to four concurrent reads. Detach discards
+  pending results even if a disk read must finish. The existing Desktop path omits
+  the ID and keeps its own follower in that window.
+- Call `detach_live_reader` on disconnect. Failed sends, page replacement and window
+  destruction also retire the affected registrations. Demand disappears even on a
+  quiet source. A frozen cursor belongs to the Workbench and survives reader loss.
+  Attachment confers no transport control. Guarded actions still use the Workbench
+  frontend. Independent queues do not isolate JavaScript work in a shared WebView.
 
 ### Orchestration layer (`src-tauri/src/engine/meter_pipeline.rs`)
 

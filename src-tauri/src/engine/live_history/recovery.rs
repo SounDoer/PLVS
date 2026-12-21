@@ -6,7 +6,10 @@ use serde_json::json;
 use std::collections::HashSet;
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn live_history_gap(
+  window: tauri::WebviewWindow,
+  reader_id: Option<u64>,
   session: tauri::State<'_, Session>,
   generation: u64,
   after: u64,
@@ -15,6 +18,7 @@ pub(crate) async fn live_history_gap(
   frozen: Option<[u64; 3]>,
   stopped: Option<bool>,
 ) -> Result<tauri::ipc::Response, String> {
+  let permit = super::readers::permit(&window, reader_id)?;
   let views = session
     .views
     .lock()
@@ -29,7 +33,7 @@ pub(crate) async fn live_history_gap(
   } else {
     None
   };
-  tauri::async_runtime::spawn_blocking(move || {
+  super::readers::read(permit, move || {
     if let Some(completion) = barrier {
       completion.wait()?;
     }
@@ -54,7 +58,6 @@ pub(crate) async fn live_history_gap(
     .map(tauri::ipc::Response::new)
   })
   .await
-  .map_err(|e| e.to_string())?
 }
 
 pub(super) fn page(
