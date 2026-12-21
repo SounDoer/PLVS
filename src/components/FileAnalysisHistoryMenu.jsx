@@ -27,7 +27,7 @@ import { formatFileEntryName } from "../lib/fileAnalysisDisplay.js";
 const actionSize = "size-[length:var(--ui-icon)]";
 const fileActionsClass = cn(
   LIST_ACTIONS_CLASS,
-  "grid shrink-0 grid-cols-[auto_repeat(3,var(--list-action-size))] items-center justify-items-center pr-2"
+  "grid shrink-0 grid-cols-[auto_repeat(3,var(--compact-action-size))] items-center justify-items-center pr-2"
 );
 const fileNameClass = "block min-w-0 text-[length:var(--ui-font-m)] font-normal text-foreground";
 

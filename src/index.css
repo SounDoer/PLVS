@@ -577,8 +577,15 @@ html[data-surface="dock-authoring"] .floating-editor {
 [data-tab-pill]:not(:has(button)) {
   overflow: hidden;
 }
+.compact-actions {
+  --compact-action-size: calc(var(--ui-icon) + 2 * var(--ui-space-1));
+}
+.compact-actions [data-icon-action] {
+  width: var(--compact-action-size);
+  height: var(--compact-action-size);
+}
 .panel-actions > * {
-  flex: 0 1 var(--ui-height-s);
+  flex: 0 1 var(--compact-action-size);
   min-width: var(--ui-icon);
 }
 .panel-actions button {

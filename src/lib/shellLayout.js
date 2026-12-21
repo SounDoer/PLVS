@@ -36,7 +36,7 @@ export const SHELL_TOP_REVEAL_HOT_ZONE = "absolute left-0 right-0 top-0 z-20 h-3
 export const SHELL_BOTTOM_REVEAL_HOT_ZONE = "absolute bottom-0 left-0 right-0 z-20 h-3";
 
 export const PANEL_HEADER_BAR =
-  "@container relative flex h-[var(--ui-height-s)] shrink-0 items-center gap-0 px-1 text-[length:var(--ui-font-m)] font-normal";
+  "compact-actions @container relative flex h-[var(--ui-height-s)] shrink-0 items-center gap-0 px-1 text-[length:var(--ui-font-m)] font-normal";
 
 export const PANEL_HEADER_ACTIONS =
   "panel-actions ml-auto flex max-w-full shrink-0 items-center gap-0 pl-1";

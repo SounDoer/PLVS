@@ -147,8 +147,9 @@ Use this table as a component guide. Keep the actual choices in shared component
 - Use the shared Button, Select, Switch, Checkbox and RangeInput behaviors.
   Share visual defaults across IconButton, IconAction and the icon button
   variant. Preserve their tooltip, focus, reset and accessibility behavior.
-- In management lists, center each action icon in a square with 4px on each side.
-  The four target sizes are 22, 22, 24 and 26px. Keep the row height unchanged.
+- Use Compact icon buttons in panel headers and management lists. Center each
+  icon with 4px on every side for targets of 22, 22, 24 and 26px. Keep panel
+  header and row heights unchanged. The app toolbar retains Height S buttons.
 - Center other standalone icons inside a Height S square. The hover fill covers
   the full target. At Default a 14px icon sits inside a 26px button. Adjacent
   icon buttons in headers and management rows have zero gap. Leave 8px between
