@@ -5,8 +5,8 @@ import { join, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * Padding, margin and gap utilities stay on the 4px grid -- see Spacing Tokens in
- * design-system.md. Tailwind's half steps (`px-1.5` is 6px, `gap-0.5` is 2px) and one-pixel gaps
+ * Keep padding, margins and gaps on the 4px grid. See docs/design-system/foundations.md#spacing-and-shape.
+ * Tailwind's half steps (`px-1.5` is 6px, `gap-0.5` is 2px) and one-pixel gaps
  * had accumulated to about a hundred and fifty uses in two dozen spellings.
  *
  * The Dock strip is exempt: its spacing is the responsive set in `dock/dockTokens.css`, which

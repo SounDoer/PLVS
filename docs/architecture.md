@@ -2,7 +2,7 @@
 
 > **Purpose**: the technical map of PLVS — stack, directory layout, audio pipeline, frontend/backend communication, theme system.  
 > **Audience**: the project author and AI agents. The **implementation on `main`** is authoritative; when this document and the code disagree, the code wins.  
-> See [product scope](prd.md), [Design System](design-system.md), and the [documentation index](README.md).
+> See [product scope](prd.md), [Design System](design-system/README.md), and the [documentation index](README.md).
 
 ---
 
@@ -682,7 +682,7 @@ First-paint flow (`src/main.jsx`):
 4. `compileTheme` validates typed recipe inputs/outputs and compiles Core Colors, Palettes and sparse Advanced overrides into a complete Resolved Theme
 5. `themeRuntime` publishes that one result with an increasing revision: CSS is written to the DOM and Canvas subscribes through selectors; `applyLayoutToDocument` handles layout, font size, geometry, and non-Theme product tuning
 
-**Token layers** (see [`design-system.md`](design-system.md)):
+**Token layers** (see [Theme](design-system/theme.md) and [Foundations](design-system/foundations.md)):
 
 | Layer            | Output                                                                                                                      | Defined / published in                                                      |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |

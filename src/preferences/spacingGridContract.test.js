@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { UI_PREFERENCES } from "./data.js";
 
 /**
- * Shell and panel spacing sits on a 4px grid -- see Spacing and shape in design-system.md. A value
- * between the steps (the old 0.3, 0.35 and 0.4rem) is a whole number of device pixels at one
+ * See docs/design-system/foundations.md#spacing-and-shape for the 4px grid.
+ * A value between the steps (the old 0.3, 0.35 and 0.4rem) is a whole number of device pixels at one
  * display scale and a fraction at the others, where the browser rounds it differently from one
  * gap to the next.
  */

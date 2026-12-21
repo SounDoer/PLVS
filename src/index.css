@@ -194,7 +194,7 @@ html[data-surface="tray-workbench"] #root {
   );
 }
 
-/* PLVS suppresses the browser's own focus outline -- see the note in design-system.md.
+/* PLVS suppresses the browser's own focus outline -- see docs/design-system/components.md#focus.
    Chromium draws `outline: auto` on anything focusable that defines no focus style, in a fixed
    high-contrast color the theme cannot reach, and reveals it after any keydown, a bare modifier
    included. Suppressing it here holds for every control at once, including the ones added next;
@@ -482,7 +482,7 @@ html[data-keyboard-nav="true"] button:not(:disabled):focus-visible[class~="hover
   }
 }
 
-/* Motion rule -- see design-system.md. Reduced motion switches off CSS motion in one place.
+/* Motion rule -- see docs/design-system/foundations.md#motion. Reduced motion switches off CSS motion in one place.
    Radix waits for `animationend` to unmount closing layers, so the duration is nonzero. Canvas
    drawing and the Level Meter spring handle the preference separately. */
 @media (prefers-reduced-motion: reduce) {

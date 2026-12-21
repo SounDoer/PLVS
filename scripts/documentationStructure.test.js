@@ -65,6 +65,7 @@ describe("documentation structure", () => {
   it("resolves relative links in living documents and the root documents", () => {
     const documents = [
       ...collectMarkdown("docs", []),
+      "AGENTS.md",
       "README.md",
       "CONTRIBUTING.md",
       "sharesets/README.md",

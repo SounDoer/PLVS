@@ -1,0 +1,115 @@
+# Data visualization
+
+[Design System](README.md)
+
+Keep measurement cues and response in the instrument. Render positions, values
+and colors together. For example, correlation position and band color update without
+CSS interpolation in both the workspace and Dock. Share rendering with Theme Preview.
+
+Use [compiled instrument colors](theme.md#instrument-colors) for live and Snapshot data.
+Use [typography](foundations.md#typography) for type combinations and
+[layout](layout.md#dock) for native window dimensions.
+
+## Axes and readouts
+
+Use tabular figures and Tertiary for resting numeric ticks, including the default
+3D spectrogram axes. Highlight interactive rails with Primary. When changing fonts,
+update text measurement, axis reserves and native geometry together. Check the same
+signal at full width and at the narrowest supported size.
+
+For split plots with a bottom axis, reserve the measured row, gaps and panel insets.
+Vectorscope also reserves its correlation rail and, in Polar mode, the pair label.
+If less than one CSS pixel of plot height remains, use the panel's existing axes-hidden
+presentation locally until it fits again. Preserve the saved Views choice and the plot instance.
+
+- Level Meter uses M for readouts. When channels narrow, step down together
+  to S and then hide the optional readout if necessary. Keep the bars.
+- Preserve workspace Stats behavior for metrics with units. Use a full label,
+  number and unit while they fit. Then use the short label with the unit,
+  followed by the short label and full number without the unit. When even
+  the minimum identifying label and number cannot fit, show Panel Too Small.
+  Preserve the existing list-wide mode selection and vertical scrolling.
+
+- [Dock Stats](../../src/dock/modules/DockStats.jsx) uses compact labels and omits
+  units. Reserve measured label width and five Mono characters per value. Fit columns
+  to the measured width and fill left to right, then top to bottom. Recalculate
+  when width, labels or fonts change. Scroll vertically for additional rows.
+  Keep values complete. Ordinary numeric fields retain their units.
+
+## Grid lines
+
+Every optional panel Grid and every always-visible Vectorscope guide resolves from `data.grid`.
+The default recipe mixes the resolved Panel Surface 8% toward white in Dark or black in Light,
+independently from interface Border. Render the resolved color directly at full opacity.
+[Theme contract tests](../../src/components/ui/themeColorContract.test.js) guard this separation.
+
+Optional Grid is available in Loudness (Y axis), Spectrum (X and Y axes), Stereo Map (a separate
+choice for each mode), and the two 3D Spectrogram modes (one shared choice). It defaults off. The
+Vectorscope's orientation geometry is classified as Guides and stays visible. Waveform has neither
+a Grid nor a centre reference line. Stereo Map has no unconditional zero reference line.
+Dock's shared Loudness, Spectrum, and Stereo Map panels carry their Grid controls through
+[Dock module controls](../../src/dock/dockModuleControls.js).
+
+## Chart line widths
+
+Shared across panels, Dock and Theme Preview. All three values are unitless CSS pixel counts
+from [UI_PREFERENCES.chart](../../src/preferences/data.js) and stay fixed across Interface Size settings.
+
+```
+--ui-chart-trace-width      1.5   Main data curves, Spatial Scope outlines and Spectral Centroid
+--ui-chart-envelope-width   1     Waveform edges and held data contours
+--ui-chart-guide-width      1     Grids, reference lines and selection markers
+```
+
+Polar Level uses the trace width for the current outline. The single fan reaches the current,
+decaying or held boundary. Stereo Map draws Max Hold as a fill without a stroke. Spectrum uses
+it only when the area collapses to a line.
+
+SVG uses non-scaling strokes. Canvas converts the widths to its backing scale. The dense
+Spectrogram 3D Lines mesh retains its one-device-pixel performance exception.
+
+## Area fills
+
+[CHART_FILL_OPACITY](../../src/lib/chartFill.js) is 0.16 per series for Spectrum,
+Polar Level, Stereo Map and classic Waveform across live and Snapshot views, Dock
+and Theme Preview. Constant alpha keeps levels equally visible at different heights
+and preserves overlapping Spectrum curves without a separate history layer on
+each live fill. Spatial Scope keeps its 20% speaker field.
+
+## Instrument details
+
+### Loudness
+
+Momentary (M) uses Primary Data and Short-term (ST) uses Secondary Data. Give
+them equal screen-space stroke widths. Preserve the widths through SVG viewBox
+scaling. Do not distinguish the pair with extra opacity or dashes.
+
+Reference LUFS drives an over-reference gradient on both traces. It adds no
+line, band or dedicated Y-axis tick.
+
+### Vectorscope
+
+```
+--ui-vectorscope-grid-dash       "2.6 3.4"  Diagonal grid dash pattern
+```
+
+Polar Sample draws the newest samples at full Trace opacity and fades linearly
+to transparent over the panel's **Persistence** duration. A Snapshot uses the
+Snapshot color at full opacity. Persistence belongs to the display setting.
+Lissajous Hold Slow retains its fixed phosphor fade. Keep stroke width product-owned.
+See [Dock width limits](layout.md#vectorscope-readable-width).
+
+### Stereo Map
+
+All four modes share the area fill and trace width. Position blends the local
+Primary and Secondary data roles over **Color Blend**. Correlation and Mono Loss
+use Critical, Warning and Safe ranges. M/S Ratio uses Primary for Mid and Secondary
+for Side. **Energy Fade Strength** transforms each measured per-band opacity during
+drawing. Keep both display settings out of the analysis request key.
+
+### Waveform
+
+Use the envelope stroke on both maximum and minimum edges. A Snapshot colors
+the frozen window without adding a second trace over live data. Apply the shared
+fill only with **Frequency Color** off. Frequency Color is fully opaque because
+its palette defines the waveform body. Spectral Centroid is unaffected.

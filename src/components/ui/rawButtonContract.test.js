@@ -20,7 +20,7 @@ const KNOWN_RAW_BUTTONS = {
   "components/IconButton.jsx": 1,
   // Must render without the theme or any shared component.
   "components/AppCrashBoundary.jsx": 1,
-  // The Source Transport is a documented emphasis exception (design-system.md).
+  // The Source Transport is a documented emphasis exception (docs/design-system/theme.md#activity-and-feedback).
   "components/SourceTransportCluster.jsx": 3,
   // One-off controls, each the only one of its kind.
   "components/ColorControl.jsx": 1, // swatch that opens the colour picker

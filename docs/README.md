@@ -15,7 +15,7 @@ alone makes them wrong, so they are updated in the same commit as the change.
 | File                                               | Covers                                                                 |
 | -------------------------------------------------- | ---------------------------------------------------------------------- |
 | [architecture.md](architecture.md)                 | Tech stack, directory map, audio pipeline, IPC, theme system           |
-| [design-system.md](design-system.md)               | Desktop Design System, Theme structure and text casing                 |
+| [design-system/](design-system/README.md)          | Desktop foundations, components, layout, Theme and data visualization  |
 | [glossary.md](glossary.md)                         | User-facing terms and their Chinese forms for subtitles and voice-over |
 | [pitfalls.md](pitfalls.md)                         | Counter-intuitive behaviour and the incident context behind rules      |
 | [agent-control/](agent-control/)                   | Agent Control contract; `generated/` is produced by tooling            |
