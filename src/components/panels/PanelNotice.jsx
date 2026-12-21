@@ -16,7 +16,7 @@ export const PanelNotice = memo(function PanelNotice(
     <div className="pointer-events-none absolute inset-0 z-[45] grid place-items-center px-1 text-center">
       <span
         role="status"
-        className={`${message === HISTORY_OFF_MESSAGE ? "bg-[var(--ui-surface-panel)]/90 rounded-sm" : ""} text-[color:var(--ui-text-annotation)] min-w-0 max-w-full text-balance [overflow-wrap:anywhere] px-2 py-1 text-[length:var(--ui-font-m)] font-normal leading-normal`}
+        className={`${message === HISTORY_OFF_MESSAGE ? "bg-[var(--ui-surface-panel)]/90 rounded-xs" : ""} text-[color:var(--ui-text-annotation)] min-w-0 max-w-full text-balance [overflow-wrap:anywhere] px-2 py-1 text-[length:var(--ui-font-m)] font-normal leading-normal`}
       >
         {message}
       </span>

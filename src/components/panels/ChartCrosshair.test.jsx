@@ -6,12 +6,12 @@ import { describe, expect, it } from "vitest";
 import { ChartCrosshair } from "./ChartCrosshair";
 
 describe("ChartCrosshair", () => {
-  it("uses one dashed 40%-strength guide style for both axes", () => {
+  it("positions both guides at independent coordinates", () => {
     render(<ChartCrosshair leftPct={25} topPct={75} />);
 
     for (const axis of ["vertical", "horizontal"]) {
       const guide = document.querySelector(`[data-chart-crosshair="${axis}"]`);
-      expect(guide.classList.contains("chart-dash")).toBe(true);
+      expect(guide.getAttribute("style")).toContain(axis === "vertical" ? "25%" : "75%");
     }
   });
 

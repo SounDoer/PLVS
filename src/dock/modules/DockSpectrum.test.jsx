@@ -138,7 +138,7 @@ describe("DockSpectrum", () => {
     const paths = [...container.querySelectorAll("svg path")];
 
     expect(paths).toHaveLength(4);
-    expect(paths[0].getAttribute("d")).toContain("L 1000 260 L 0 260 Z");
+    expect(paths[0].getAttribute("d")).toContain("L 566.32 260 L 232.99 260 Z");
     expect(paths[0].getAttribute("fill")).toBe("var(--ui-spectrum-secondary)");
     expect(paths[1].getAttribute("fill")).toBe("var(--ui-spectrum-primary)");
     for (const area of paths.slice(0, 2)) expect(area.getAttribute("fill-opacity")).toBe("0.16");

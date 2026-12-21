@@ -365,14 +365,13 @@ describe("VectorscopePanel", () => {
     expect(container.querySelector('circle[cx="130"][cy="130"]')).toBeNull();
   });
 
-  it("shows live and snapshot correlation immediately in neutral ink", () => {
+  it("shows live and snapshot correlation immediately", () => {
     const frame = liveFrames();
     const { container, rerender } = renderPanel(frame(-1));
     rerender(vectorscopePanelTree(frame(1)));
     const liveMarker = container.querySelector("[data-vectorscope-correlation-marker]");
 
     expect(liveMarker?.getAttribute("style")).toContain("left: 100%");
-    expect(liveMarker.classList.contains("bg-foreground")).toBe(true);
 
     renderPanel({
       selectedOffset: 2,

@@ -190,7 +190,7 @@ it.each([
   [8000, -183.5, "-"],
 ])("matches Tilt at %s Hz in both hover paths", (hz, raw, label) => {
   const bands = grid(hz),
-    snap = { bands, dbList: [raw], timestampMs: 0 };
+    snap = { bands, dbList: [raw], dbListB: null, timestampMs: 0 };
   const view = { length: 1, rowAt: () => snap, timestampAt: (i) => (i === 0 ? 0 : NaN) };
   const projection = heatmapProjection(bands, 1, 20, 20000, 3);
   for (const cache of [null, { projection, paintedSnaps: view, W: 1, columnTimes: [0] }]) {

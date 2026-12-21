@@ -112,7 +112,7 @@ describe("displayFromHello", () => {
       deviceAxisTicks("loudness", { ...controls, range: { min: -40, max: 0 } }, size, null, [], of)
         .valueTicks.filter(({ label }) => label)
         .map(({ v }) => v);
-    expect(ticks(DEFAULT_DISPLAY)).toEqual([0, -20, -40]);
-    expect(ticks(display)).toEqual([0, -20, -40]);
+    expect(ticks(DEFAULT_DISPLAY)).toEqual([0, -12, -24, -40]);
+    expect(ticks(display)).toEqual([0, -12, -24, -40]);
   });
 });

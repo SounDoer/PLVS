@@ -74,9 +74,6 @@ const NO_AXIS_ACTIVE = { x: false, y: false };
 const HOLD_SMOOTHING_DELAY_MS = 300;
 const HOLD_SMOOTHING_CANCEL_PX = 4;
 const HOLD_DISPLAY_SMOOTHING_ALPHA = 0.06;
-/**
- * @param {string} path
- */
 function canSmoothSpectrumResult(result) {
   return Boolean(result?.bandCentersHz?.length && result?.smoothDb?.length);
 }
