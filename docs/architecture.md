@@ -585,7 +585,8 @@ The desktop owns the runtime lifetime. A secondary reader can leave without stop
 On a sequence gap, the desktop requests the missing interval from that archive generation.
 The writer indexes Spectrum by observation sequence alongside time to disambiguate ties.
 Recovery pages join only requested keys to the timeline. The review indexes buffer up to
-12 incoming frames during a read. The Live meter, acknowledgement loop and peak followers
+12 incoming frames during a read. Changing a positive retention limit updates
+queued rows in place. A compatible Start keeps any outstanding repair. The Live meter, acknowledgement loop and peak followers
 continue independently. A delayed page cannot cross Clear. If the buffer fills, the reader
 resumes from the delivered data and leaves a gap. A new observation after a stall is needed
 to detect a gap on this path.

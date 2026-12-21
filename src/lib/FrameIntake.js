@@ -260,11 +260,7 @@ export class FrameIntake {
       return;
     }
     if (histMaxSamples < 0 || visualMaxSamples <= 0) return;
-    this._recovery?.flush();
-    if (this._recovery?.context) {
-      // A pending Stop read owns this context until the final tail arrives.
-      Object.assign(this._recovery.context, { histMaxSamples, visualMaxSamples });
-    }
+    this._recovery?.resize(histMaxSamples, visualMaxSamples);
     // A timed resize must preserve the rolling view during a storage interruption.
     if (this._historyOff) this._displayOnly = null;
     this._historyOff = false;
@@ -307,7 +303,8 @@ export class FrameIntake {
   }
 
   beginCaptureSession() {
-    this._recovery?.flush();
+    // A compatible resume keeps queued history. A new archive generation
+    // invalidates pending reads when its first frame arrives.
     this._lastMeterMs = NaN;
     this.livePeakFrames?.clear();
     this._waveformResumeFloorMs = NaN;

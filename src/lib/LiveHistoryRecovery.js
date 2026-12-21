@@ -83,6 +83,14 @@ export class LiveHistoryRecovery {
     }
   }
 
+  resize(histMaxSamples, visualMaxSamples) {
+    // The active read owns these objects. Updating them in place preserves
+    // the tail identity and the request for the missing interval.
+    const limits = { histMaxSamples, visualMaxSamples };
+    if (this.context) Object.assign(this.context, limits);
+    for (const item of this.pending ?? []) Object.assign(item, limits);
+  }
+
   flush() {
     const pending = this.pending;
     if (!pending) return;

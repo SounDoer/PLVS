@@ -236,3 +236,17 @@ it("keeps the archived pair across a missed interval and the stopped tail", asyn
   await intake.finishHistory();
   expect(intake.getChannelMetadataSnap().rowAt(3).vectorscopePairLabel).toBe("R/L");
 });
+
+it.each(["resize", "resume"])("preserves the pending gap on %s", async (action) => {
+  const { intake, push, complete } = fixture();
+  push(1);
+  push(3);
+  if (action === "resize") intake.resizeLiveHistory(1200, 3000);
+  else intake.beginCaptureSession();
+  await complete();
+  const history = intake.snapshotPlaybackHistory();
+  expect(Array.from({ length: history.length }, (_, i) => history.timestampAt(i))).toEqual([
+    1040, 1080, 1120,
+  ]);
+  if (action === "resize") expect(intake.getLoudnessHistory().capacity).toBe(1200);
+});
