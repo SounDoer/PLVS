@@ -1609,6 +1609,8 @@ describe("useAudioEngine", () => {
         await waitFor(() => expect(props.transport.markStarted).toHaveBeenCalledOnce());
         view.rerender({ ...input, transport: transportFor(false) });
         await waitFor(() => expect(finishHistory).toHaveBeenCalledOnce());
+        const file = { mode: "file" };
+        view.result.current.audioRef.current = file;
         view.rerender({ ...input, transport: transportFor(true) });
         expect(startAudioCapture).toHaveBeenCalledOnce();
         await act(async () => release());
@@ -1724,6 +1726,13 @@ describe("useAudioEngine", () => {
           continuable: true,
           history: { generation: 5, sampleRate: 48000 },
         });
+        let releaseStart;
+        if (rebind)
+          vi.mocked(startAudioCapture).mockReturnValueOnce(
+            new Promise((resolve) => {
+              releaseStart = resolve;
+            })
+          );
         const view = renderHook((p) => useHarness(p), {
           initialProps: { ...input, captureApplicationUnavailable: rebind },
         });
@@ -1738,6 +1747,7 @@ describe("useAudioEngine", () => {
           transport: { ...input.transport, ...transportFor(false) },
           captureApplicationUnavailable: false,
         });
+        if (rebind) await act(async () => releaseStart());
         await waitFor(() => expect(props.continuationRef.current?.continuable).toBe(true));
         expect(vi.mocked(stopAudioCapture).mock.lastCall[1]).not.toBe(false);
         expect(intake.historyGeneration).toBe(5);
@@ -1956,10 +1966,15 @@ describe("useAudioEngine", () => {
         ...baseProps({ current: { deviceId, format: "2:48000", continuable: true } }),
         captureDeviceId: deviceId,
       };
-      renderHook(() => useHarness(props));
+      const restart = vi.fn();
+      const beginAudioDropStream = () => Object.assign(vi.fn(), { restart });
+      renderHook(() =>
+        useHarness({ ...props, transport: { ...props.transport, beginAudioDropStream } })
+      );
       await waitFor(() => expect(props.transport.markStarted).toHaveBeenCalledOnce());
       const stream = vi.mocked(startAudioCapture).mock.lastCall[0];
       act(() => stream.onSessionRestarted());
+      expect(restart).toHaveBeenCalledOnce();
       expect(props.intake.reset).not.toHaveBeenCalled();
       act(() => stream.onFrame({ seq: 0, peakDb: [-12], rmsDb: [-24] }));
       expect(props.intake.reset).toHaveBeenCalledOnce();

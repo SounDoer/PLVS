@@ -241,8 +241,10 @@ export function useAudioEngine({
       const generation = intake.historyGeneration;
       let mounted = true;
       const pause = stopResult.then((stoppedAt) => {
-        if (ended && audioRef.current === ended) {
-          audioRef.current = null;
+        // File may already own the display. Native Stop can also confirm a
+        // measurement before startup has installed the Live display reference.
+        if (ended && audioRef.current === ended) audioRef.current = null;
+        if (ended || (unclaimed == null && stoppedAt?.continuable === true)) {
           if (
             continuationRef &&
             (generation === intake.historyGeneration ||
@@ -252,7 +254,7 @@ export function useAudioEngine({
               deviceId: captureDeviceId,
               format: captureFormatSignature,
               continuable:
-                lifecycle !== "error" && (stoppedAt?.continuable ?? ended.continuable !== false),
+                lifecycle !== "error" && (stoppedAt?.continuable ?? ended?.continuable !== false),
             };
           }
         }
@@ -371,6 +373,7 @@ export function useAudioEngine({
       if (paused && transport.rejoinRef.current === paused) transport.rejoinRef.current = null;
     };
     let meter = null;
+    let reportDrop;
     const unsubs = [];
     const liveAudio = {
       mode: "tauri",
@@ -581,7 +584,6 @@ export function useAudioEngine({
                 { requiresAttention: true, helpTopic: "dialogue-detection" }
               ),
           });
-          let restartLoss;
           const applyFrame = (f) => {
             if (!mounted || disconnected || recoveryScheduled || waitingOnApplicationMember) return;
             if (restoreClock && Number.isFinite(f.timestampMs)) {
@@ -595,7 +597,6 @@ export function useAudioEngine({
             const firstFrameAfterSourceReset = pendingSourceReset;
             if (firstFrameAfterRecovery || firstFrameAfterSourceReset) {
               // Keep the previous measurement if reopening never produces a frame.
-              restartLoss?.();
               clearLocalMeterStateForRestart();
               pendingSourceReset = false;
               if (retrying) measurementOwner?.beginSession();
@@ -742,10 +743,7 @@ export function useAudioEngine({
           if (!retrying) measurementOwner?.beginSession();
           try {
             opening = true;
-            const reportDrop = beginAudioDropStream?.(
-              continueSession || rejoinId != null,
-              retrying
-            );
+            reportDrop = beginAudioDropStream?.(continueSession || rejoinId != null, retrying);
             if (transport.rejoinRef) transport.rejoinRef.current = paused;
             nativeStart = startAudioCapture({
               ...(rejoinId != null && { rejoinId }),
@@ -769,15 +767,15 @@ export function useAudioEngine({
               onSessionRestarted: () => {
                 restoreClock = false;
                 forgetPause();
+                // Loss reports for the new measurement precede its first frame.
+                reportDrop?.restart?.();
                 if (linuxApplication) {
                   // Refusing carry does not publish a new Linux App archive.
                   // Wait for measurement just as on a fresh App switch.
                   liveAudio.continuable = false;
                   pendingSourceReset = true;
-                  restartLoss = reportDrop?.restart;
                   return;
                 }
-                reportDrop?.restart?.();
                 // Native validates actual PCM topology after frontend preflight.
                 // Refused carry starts a new timeline before its first frame.
                 if (continueSession && mounted && !disconnected && !recoveryScheduled)
@@ -926,8 +924,10 @@ export function useAudioEngine({
               applicationWaitRef.current = false;
               transport.clearReplacedMeasurement?.();
               pendingSourceReset = false;
-            }
-            meter?.reconcileLoss?.(stoppedAt);
+              // Clearing the display also clears previously delivered losses.
+              // Restore the full Stop count even if IPC already sent that total.
+              reportDrop?.total?.(stoppedAt.droppedChunks);
+            } else meter?.reconcileLoss?.(stoppedAt);
             if (pendingSourceReset) return stoppedAt;
             // Stop can beat the first renderer frame, even on a fresh Start.
             // Use the producer's final generation, including any queued Clear.

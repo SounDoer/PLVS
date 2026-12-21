@@ -209,8 +209,8 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     report.total = (chunks) => {
       if (dropStreamRef.current !== stream || !(chunks > 0)) return;
       if (stream.recovering) {
-        stream.pending = Math.max(stream.pending, chunks);
-        stream.since ||= Date.now();
+        // Show new losses immediately, even if this retry never produces PCM.
+        report(chunks - stream.pending);
         return;
       }
       const version = ++audioDropVersionRef.current;
