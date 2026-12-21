@@ -2,7 +2,11 @@ import { useMemo, useState } from "react";
 import { Check, Download, Pencil, RefreshCw, Trash2, X } from "lucide-react";
 import { AddButton } from "@/components/AddButton";
 import { InlineConfirm } from "@/components/InlineConfirm.jsx";
-import { MANAGEMENT_ROW_ACTIONS_CLASS, ManagementIconAction } from "@/components/ManagementRow.jsx";
+import {
+  LIST_ACTIONS_CLASS,
+  MANAGEMENT_ROW_ACTIONS_CLASS,
+  ManagementIconAction,
+} from "@/components/ManagementRow.jsx";
 import { NamedOptionContent } from "@/components/NamedOptionContent.jsx";
 import { POPOVER_HEADER_CLASS, POPOVER_TITLE_CLASS } from "@/components/ui/surfaceStyles.js";
 import { cn } from "@/lib/utils";
@@ -113,7 +117,7 @@ export function PresetsPopoverContent({
             return (
               <div className="group">
                 {isEditing ? (
-                  <div className="flex items-center gap-1 rounded-xs px-2 py-1">
+                  <div className={cn(LIST_ACTIONS_CLASS, "flex items-center rounded-xs px-2 py-1")}>
                     <input
                       type="text"
                       value={drafts[preset.id] ?? preset.name ?? ""}
@@ -128,7 +132,7 @@ export function PresetsPopoverContent({
                       // pushing the shrink-0 confirm/cancel buttons off-panel.
                       size={1}
                       autoFocus
-                      className="plvs-input min-w-0 flex-1"
+                      className="plvs-input mr-1 min-w-0 flex-1"
                     />
                     <ManagementIconAction
                       label="Save rename"

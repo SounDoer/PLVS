@@ -40,6 +40,7 @@ const IconAction = React.forwardRef(function IconAction(
     <>
       <button
         ref={anchorRef}
+        data-icon-action=""
         type="button"
         className={cn(ICON_ACTION_CLASS, className)}
         onMouseEnter={withTip(onMouseEnter, showTip)}

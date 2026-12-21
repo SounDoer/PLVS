@@ -67,7 +67,7 @@ visual treatment.
 
 | Spacing step | Value | Typical use                                            |
 | ------------ | ----: | ------------------------------------------------------ |
-| 0            |     0 | Adjacent header icon buttons                           |
+| 0            |     0 | Adjacent header and management row icon buttons        |
 | 1            |     4 | Icon to label, panel gaps, compact row gaps            |
 | 2            |     8 | Field insets, text action gaps, surface safety margins |
 | 3            |    12 | Dialog, editor and Settings horizontal insets          |
@@ -147,9 +147,12 @@ Use this table as a component guide. Keep the actual choices in shared component
 - Use the shared Button, Select, Switch, Checkbox and RangeInput behaviors.
   Share visual defaults across IconButton, IconAction and the icon button
   variant. Preserve their tooltip, focus, reset and accessibility behavior.
-- Center standalone icons inside a Height S square. The hover fill covers
+- In management lists, center each action icon in a square with 4px on each side.
+  The four target sizes are 22, 22, 24 and 26px. Keep the row height unchanged.
+- Center other standalone icons inside a Height S square. The hover fill covers
   the full target. At Default a 14px icon sits inside a 26px button. Adjacent
-  header icon actions have zero gap. Leave 8px between text action buttons.
+  icon buttons in headers and management rows have zero gap. Leave 8px between
+  text action buttons.
 - Use 1em for an icon paired with text, including a module icon beside its
   panel title. Leave 4px between them. Use Lucide's stroke of 2 on a 24-unit
   canvas for ordinary glyphs. Preserve specialized marks such as checkmarks.

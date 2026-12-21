@@ -17,7 +17,7 @@ import { useDropdownNavigation } from "../uiNavigation/useDropdownNavigation.js"
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.jsx";
 import { POPOVER_TITLE_CLASS } from "./ui/surfaceStyles.js";
 import { getSuccessfulFileSession } from "../lib/fileAnalysisSessionRegistry.js";
-import { ManagementIconAction } from "./ManagementRow.jsx";
+import { LIST_ACTIONS_CLASS, ManagementIconAction } from "./ManagementRow.jsx";
 import { MenuRow, RowAction } from "./ui/row.jsx";
 import { Button } from "./ui/button.jsx";
 import { IconAction } from "./ui/icon-action.jsx";
@@ -25,8 +25,10 @@ import { cn } from "../lib/utils.js";
 import { formatFileEntryName } from "../lib/fileAnalysisDisplay.js";
 
 const actionSize = "size-[length:var(--ui-icon)]";
-const fileActionsClass =
-  "grid shrink-0 grid-cols-[auto_repeat(3,var(--ui-height-s))] items-center justify-items-center gap-1 pr-2";
+const fileActionsClass = cn(
+  LIST_ACTIONS_CLASS,
+  "grid shrink-0 grid-cols-[auto_repeat(3,var(--list-action-size))] items-center justify-items-center pr-2"
+);
 const fileNameClass = "block min-w-0 text-[length:var(--ui-font-m)] font-normal text-foreground";
 
 function FileRowName({ name, error = null }) {
