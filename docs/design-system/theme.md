@@ -77,7 +77,7 @@ do not gate a built-in Theme. These simulations are comparison aids. Review the 
 ## Surface effects
 
 - [Raised shadows](foundations.md#opacity-and-elevation) use `--ui-shadow-color`.
-  Default color is black. Opacity is 50% in Dark and 18% in Light.
+  Default color is black. Opacity is 50% in Dark and 20% in Light.
 - `--ui-neutral-hover` mixes Panel Surface 10% toward Primary Text in [index.css](../../src/index.css).
   See [control states](components.md#states-and-motion) for use. Filled Primary, Secondary and Destructive buttons mix their own fill 10% toward Primary Text.
 - `interface.focusRing` supplies `--ring`. It follows Interface Accent unless overridden

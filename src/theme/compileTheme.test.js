@@ -342,7 +342,7 @@ describe("compileTheme", () => {
     expect(roles["interface.text.secondary"]).toBe("#a6a6a6");
     expect(roles["interface.shadow"]).toEqual({
       color: "#000000",
-      opacity: colorScheme === "dark" ? 0.5 : 0.18,
+      opacity: colorScheme === "dark" ? 0.5 : 0.2,
     });
     expect(roles["data.selection"]).toBe(roles["core.interfaceAccent"]);
   });

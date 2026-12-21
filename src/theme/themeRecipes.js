@@ -83,7 +83,7 @@ export const THEME_RECIPES = Object.freeze({
   border: neutral("border"),
   "focus-ring": recipe([[SOLID]], SOLID, ([accent]) => accent),
   shadow: recipe([[]], EFFECT, (_, context) =>
-    effect("#000000", context.colorScheme === "dark" ? 0.5 : 0.18)
+    effect("#000000", context.colorScheme === "dark" ? 0.5 : 0.2)
   ),
   semantic: recipe([[SOLID]], SOLID, ([color]) => color),
   history: recipe([[SOLID, SOLID]], SOLID, ([source, surface]) => historyColor(source, surface)),

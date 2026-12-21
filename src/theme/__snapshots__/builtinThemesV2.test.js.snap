@@ -396,7 +396,7 @@ exports[`Theme V2 builtins > matches the reviewed current design for plvs-light 
     "--ui-meter-gradient-bottom": "#34d399",
     "--ui-meter-gradient-mid": "#fbbf24",
     "--ui-meter-gradient-top": "#f97373",
-    "--ui-shadow-color": "rgba(0, 0, 0, 0.18)",
+    "--ui-shadow-color": "rgba(0, 0, 0, 0.2)",
     "--ui-spectrum-grid": "#ece8e6",
     "--ui-spectrum-primary": "#d97700",
     "--ui-spectrum-primary-snap": "#caa22e",
