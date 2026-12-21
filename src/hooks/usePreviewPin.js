@@ -28,7 +28,17 @@ export function usePreviewPin() {
       }
     }, DELAY_MS);
   };
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    // An open popover handles its own blur. Before it mounts, cancel only the pending hover.
+    const cancelPendingPreview = () => {
+      if (modeRef.current === "closed") clearTimeout(timer.current);
+    };
+    window.addEventListener("blur", cancelPendingPreview);
+    return () => {
+      window.removeEventListener("blur", cancelPendingPreview);
+      clearTimeout(timer.current);
+    };
+  }, []);
   const onEscape = (event) => {
     if (event.key !== "Escape") return;
     cancelClose();

@@ -25,6 +25,8 @@ function useRevealBar(enabled) {
   }, [reveal]);
   const hide = useCallback(() => {
     if (menu.current || drag.current) return;
+    // Hiding unmounts the bar before a pointer leave can clear its hover state.
+    inside.current = false;
     window.clearTimeout(timer.current);
     setVisible(false);
   }, []);

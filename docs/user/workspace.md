@@ -193,7 +193,8 @@ Press Escape again to hide both. Editors, menus and dialogs handle Escape first.
 Hover over a control or use Tab to focus it for 300 ms to read its hint where available.
 Clipped footer names also reveal their full text on hover or keyboard focus.
 For panel gestures and file details, move into the preview within 300 ms to keep it open,
-or activate the trigger to pin it immediately. Slider feedback and chart readings are immediate.
+or activate the trigger to pin it immediately. Switching away from PLVS before the preview
+opens cancels it. Slider feedback and chart readings are immediate.
 
 When a split panel is too short to fit both the bottom axis and its plot, PLVS temporarily hides
 the axes and labels for that plot. Making the panel taller restores them without changing Views.

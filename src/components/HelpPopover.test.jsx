@@ -32,6 +32,21 @@ describe("HelpPopover", () => {
     expect(trigger().getAttribute("aria-pressed")).toBe("false");
   });
 
+  it("cancels a pending preview on window blur and allows a fresh hover", () => {
+    vi.useFakeTimers();
+    render(<HelpPopover items={spectrum()} />);
+    fireEvent.mouseEnter(trigger());
+    act(() => vi.advanceTimersByTime(299));
+    fireEvent.blur(window);
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.mouseLeave(trigger());
+    fireEvent.focus(window);
+    fireEvent.mouseEnter(trigger());
+    act(() => vi.advanceTimersByTime(300));
+    expect(help()).toBeTruthy();
+  });
+
   it("allows crossing the gap to read and scroll, then closes after pointer exit", () => {
     vi.useFakeTimers();
     render(<HelpPopover items={spectrum()} />);

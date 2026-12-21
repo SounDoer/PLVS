@@ -57,6 +57,19 @@ describe("useViewsChromeReveal", () => {
     advance(1);
     expect(result.current.controlsVisible).toBe(false);
   });
+  it("expires the next Esc preview after hiding a hovered bar without a leave event", () => {
+    const { result } = renderBars();
+    act(() => result.current.toggleControls());
+    act(() => result.current.showFooter());
+    act(() => result.current.toggleControls());
+    expect(result.current.footerVisible).toBe(false);
+    act(() => result.current.toggleControls());
+    expect(result.current.footerVisible).toBe(true);
+    act(() => vi.advanceTimersByTime(3000));
+    expect(result.current.footerVisible).toBe(false);
+    expect(result.current.controlsVisible).toBe(false);
+  });
+
   it("uses Esc for both bars and lets a menu outlive the preview", () => {
     const { result } = renderBars();
     act(() => result.current.toggleControls());
