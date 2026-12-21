@@ -429,9 +429,15 @@ export function createMultiInstanceBackend() {
     if (activeAppend || writesPaused) return null;
     if (!writableKeys().length) return activeDrain;
     if (activeDrain) return activeDrain;
-    const running = drain().catch((error) => {
-      unreportedFailure ??= error;
-    });
+    // Keep the outcome on the shared promise. The first flush can consume
+    // the background failure without hiding it from the other waiters.
+    const running = drain().then(
+      () => unreportedFailure,
+      (error) => {
+        unreportedFailure ??= error;
+        return unreportedFailure;
+      }
+    );
     activeDrain = running;
     running.then(() => {
       if (activeDrain !== running) return;
@@ -571,7 +577,13 @@ export function createMultiInstanceBackend() {
       flushTimer = null;
     }
     ensureDrain();
-    while (activeDrain) await activeDrain;
+    while (activeDrain) {
+      const failure = await activeDrain;
+      if (failure) {
+        if (failure === unreportedFailure) unreportedFailure = null;
+        throw failure;
+      }
+    }
     if (unreportedFailure) {
       const failure = unreportedFailure;
       unreportedFailure = null;

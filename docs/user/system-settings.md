@@ -454,6 +454,7 @@ starts a fresh Live measurement only when Live detection is enabled. File analys
 the detection settings they started with. If PLVS cannot apply a change, it keeps the
 previous setting and reports the failure in Status Notices. If saving fails after the
 change took effect, the new setting remains active but may be lost on reload.
+When several edits share a failed save, PLVS reports the failure for each pending edit.
 
 ## Import, export, and reset
 

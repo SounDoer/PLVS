@@ -238,6 +238,34 @@ describe("multiInstanceBackend", () => {
     seed();
   });
 
+  it("reports a shared Workspace save failure to every concurrent flush", async () => {
+    const { createMultiInstanceBackend } = await import("./multiInstanceBackend.js");
+    const backend = createMultiInstanceBackend();
+    const pending = deferred();
+    const failure = new Error("Workspace write failed");
+    invoke.mockImplementationOnce(async () => {
+      await pending.promise;
+      throw failure;
+    });
+    backend.set("plvs:settings", { ...backend.get("plvs:settings"), liveDialogueDetection: false });
+    const first = backend.flush();
+    backend.set("plvs:settings", { ...backend.get("plvs:settings"), dialogueVadEngine: "silero" });
+    const second = backend.flush();
+    pending.resolve();
+    const outcomes = await Promise.allSettled([first, second]);
+    await backend.flush();
+    expect(invoke).toHaveBeenLastCalledWith(
+      "persistence_save_domain",
+      expect.objectContaining({
+        value: expect.objectContaining({
+          liveDialogueDetection: false,
+          dialogueVadEngine: "silero",
+        }),
+      })
+    );
+    expect(outcomes).toEqual([1, 2].map(() => ({ status: "rejected", reason: failure })));
+  });
+
   it("follows a peer's Crash Report Prompt so a later save cannot revert it", async () => {
     window.__PLVS_INITIAL_STATE__["plvs:settings"].askToSendCrashReports = true;
     invoke.mockResolvedValueOnce({
