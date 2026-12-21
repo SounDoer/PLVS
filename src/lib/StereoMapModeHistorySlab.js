@@ -1,3 +1,4 @@
+import { projectStereoPoint } from "../math/stereoMapMath.js";
 import { DecayFollowers } from "../math/peakDecay.js";
 import { VISUAL_HISTORY_CHUNK_ROWS } from "./historyChunkConfig.js";
 import {
@@ -188,17 +189,6 @@ function decodeHold(mode, summary) {
   };
 }
 
-/**
- * @param {number} opacity
- */
-function projectPoint(value, opacity, { lowerBound, upperBound }) {
-  if (value === null || Number.isNaN(value)) return { state: "invalid" };
-  if (value < lowerBound) return { state: "belowRange", value: lowerBound, opacity };
-  if (value > upperBound) return { state: "aboveRange", value: upperBound, opacity };
-  if (!Number.isFinite(value)) return { state: "invalid" };
-  return { state: "finite", value, opacity };
-}
-
 function payloadBytes(chunk) {
   let total = chunk.timestamps.byteLength + (chunk.opacity?.byteLength ?? 0);
   for (const plane of Object.values(chunk.modePlanes)) total += stereoMapValuePlaneBytes(plane);
@@ -304,7 +294,12 @@ class StereoMapModeHistoryView {
             readStereoMapOpacityCode(chunk.opacity, first + band)
           );
           values[band] = value;
-          points[band] = projectPoint(value, stored === null ? undefined : stored, range);
+          points[band] = projectStereoPoint(
+            value,
+            stored === null ? undefined : stored,
+            range.lowerBound,
+            range.upperBound
+          );
         }
         return {
           mode,

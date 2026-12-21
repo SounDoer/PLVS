@@ -155,12 +155,12 @@ function deriveValueFromScalars(mode, pl, pr, c, scale, geometricMean) {
  * @param {number} lowerBound
  * @param {number} upperBound
  */
-function projectPoint(value, opacity, lowerBound, upperBound) {
+export function projectStereoPoint(value, opacity, lowerBound, upperBound) {
   if (value === null || Number.isNaN(value)) return { state: "invalid" };
-  if (value < lowerBound) {
+  if (value === -Infinity) {
     return { state: "belowRange", value: lowerBound, opacity };
   }
-  if (value > upperBound) {
+  if (value === Infinity) {
     return { state: "aboveRange", value: upperBound, opacity };
   }
   if (!Number.isFinite(value)) return { state: "invalid" };
@@ -168,7 +168,7 @@ function projectPoint(value, opacity, lowerBound, upperBound) {
 }
 
 /**
- * Derive and clip one primitive point. Primitive non-finites are invalid; formula infinities
+ * Derive one primitive point. Primitive non-finites are invalid; formula infinities
  * remain valid and project to an explicit range state.
  * @param {string} mode
  */
@@ -177,7 +177,7 @@ export function deriveStereoMapPoint(mode, primitive, range, opacity = 1) {
   const { lowerBound, upperBound } = validateRange(range);
   validateOpacity(opacity);
   const value = deriveValue(mode, normalizePrimitive(primitive));
-  return projectPoint(value, opacity, lowerBound, upperBound);
+  return projectStereoPoint(value, opacity, lowerBound, upperBound);
 }
 
 function isNumericRow(value) {
@@ -356,7 +356,7 @@ export function deriveStereoMapRow(mode, row, range) {
       points[index] =
         state === "invalid"
           ? { state: "invalid" }
-          : projectPoint(value, opacity, lowerBound, upperBound);
+          : projectStereoPoint(value, opacity, lowerBound, upperBound);
     },
     scratch
   );
@@ -398,7 +398,8 @@ export function stereoMapYTicks(mode, range, firstLabel, secondLabel, yAxisPx) {
   return buildAdaptiveDbTicks(range.lowerBound, range.upperBound, yAxisPx);
 }
 
-// Each signed Hold lobe is drawn from the baseline to its clipped extremum.
+// Each signed Hold lobe is drawn from the baseline to its extremum.
 export function projectStereoHold(raw, range, sign) {
-  return sign * raw > 0 ? Math.max(range.lowerBound, Math.min(range.upperBound, raw)) : 0;
+  if (!(sign * raw > 0)) return 0;
+  return Number.isFinite(raw) ? raw : sign > 0 ? range.upperBound : range.lowerBound;
 }

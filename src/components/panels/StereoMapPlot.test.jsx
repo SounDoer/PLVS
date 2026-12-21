@@ -558,6 +558,9 @@ describe("StereoMapPlot", () => {
     expect(hit(104, [0.2, 0.8, 0.2])).toBe(false);
     expect(hit(65, [0.2, null, 0.8])).toBe(false);
     expect(hit(130, [0, 0, 0])).toBe(false);
+    expect(hit(0, [2, 2, 2])).toBe(false);
+    expect(hit(0, [0, 2, 2])).toBe(true);
+    expect(hit(65, [0, 2, 2])).toBe(false);
   });
 
   it("redraws a gap when a measured zero disappears", () => {

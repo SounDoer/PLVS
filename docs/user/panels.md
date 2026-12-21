@@ -388,6 +388,8 @@ setting is hidden in the other modes, where it has no effect.
 
 All four modes use 16% fill opacity in Workspace and Dock, live and in Snapshot. The line
 shows the current reading with energy fade. Held areas have no extra outline.
+Hover retains finite dB readings outside the display range. Only infinite ratios show
+an inequality at the range boundary. Click within 5 px of a visible Hold edge to clear it.
 
 ## Waveform
 

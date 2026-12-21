@@ -75,8 +75,8 @@ from [UI_PREFERENCES.chart](../../src/preferences/data.js) and stay fixed across
 ```
 
 Polar Level uses the trace width for the current outline. The single fan reaches the current,
-decaying or held boundary. Stereo Map draws Max Hold as a fill without a stroke. Spectrum uses
-it only when the area collapses to a line.
+decaying or held boundary. Stereo Map and Spectrum draw Max Hold as a fill without a stroke.
+A collapsed area has no outline or clear target.
 
 SVG uses non-scaling strokes. Canvas converts the widths to its backing scale. The dense
 Spectrogram 3D Lines mesh retains its one-device-pixel performance exception.
@@ -119,6 +119,7 @@ See [Dock width limits](layout.md#vectorscope-readable-width).
 
 ### Stereo Map
 
+Connect finite dB values before clipping. Maintain separate signed Hold lobes, break at invalid samples and reserve boundary inequalities for true formula infinities. Apply the 5px hit tolerance on each side of visible Hold segments only.
 All four modes share the area fill and trace width. Position blends the local
 Primary and Secondary data roles over **Color Blend**. Correlation and Mono Loss
 use Critical, Warning and Safe ranges. M/S Ratio uses Primary for Mid and Secondary

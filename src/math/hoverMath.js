@@ -408,9 +408,7 @@ export function formatStereoMapCorrelationValue(value) {
 }
 
 /**
- * Formats a clipped dB-range point (Mono Loss / M/S Ratio). A point clipped to the plot's visible
- * range reports `<= lower bound` / `>= upper bound` rather than presenting the clip as an exact
- * measurement — this is how a valid formula infinity (or any out-of-range value) is surfaced.
+ * Preserve finite dB readings. Only formula infinities use inequalities.
  * @param {{ state: "finite"|"belowRange"|"aboveRange"|"invalid", value?: number }} point
  */
 export function formatStereoMapDbValue(point, unit = "dB") {
@@ -457,8 +455,8 @@ export function formatStereoMapValue(mode, point, { firstLabel, secondLabel } = 
  */
 export function clipStereoMapHoldValue(rawValue, range) {
   if (rawValue === null || rawValue === undefined || Number.isNaN(rawValue)) return null;
-  if (rawValue < range.lowerBound) return { state: "belowRange", value: range.lowerBound };
-  if (rawValue > range.upperBound) return { state: "aboveRange", value: range.upperBound };
+  if (rawValue === -Infinity) return { state: "belowRange", value: range.lowerBound };
+  if (rawValue === Infinity) return { state: "aboveRange", value: range.upperBound };
   return { state: "finite", value: rawValue };
 }
 
@@ -479,7 +477,7 @@ export function formatStereoMapHoldValue(mode, rawValue, range, labels = {}) {
 }
 
 // Interpolate along the same log-frequency axis as the displayed polyline.
-// A gap, a clipped point or a cancellation must never become a finite reading.
+// A gap or a cancellation must never become a finite reading.
 export function hoverSegment(x, centers, min, max) {
   const at = (i) => centers[i]?.fCenter ?? centers[i];
   const hz = min * (max / min) ** x;
@@ -536,11 +534,7 @@ export function stereoHoldHoverValue(values, segment, range, sign) {
   const { a, b, mix } = segment;
   const u = values?.[a],
     v = values?.[b];
-  if (
-    !Number.isFinite(u) ||
-    !Number.isFinite(v) ||
-    (!segment.clippedEdge && (mix === 0 || mix === 1))
-  )
+  if (!Number.isFinite(u) || !Number.isFinite(v) || mix === 0 || mix === 1)
     return hoverValue(values, segment);
   const start = projectStereoHold(u, range, sign);
   return start + (projectStereoHold(v, range, sign) - start) * mix;

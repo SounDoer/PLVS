@@ -10,7 +10,6 @@ import {
 } from "../../lib/stereoMapColors.js";
 import { useLayoutEffect, useRef } from "react";
 
-import { rangedFreqToXFrac, rangedHistY } from "../../config/scales";
 import { STEREO_MAP_MODES, projectStereoHold } from "../../math/stereoMapMath.js";
 import { selectStereoMapCanvasColors } from "../../theme/themeCanvasSelectors.js";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
@@ -31,14 +30,14 @@ const VIEW_H = 260;
  * @param {number} xMaxHz
  */
 function xFor(hz, xMinHz, xMaxHz) {
-  return rangedFreqToXFrac(hz, xMinHz, xMaxHz) * VIEW_W;
+  return (Math.log(hz / xMinHz) / Math.log(xMaxHz / xMinHz)) * VIEW_W;
 }
 
 /**
  * @param {number} value
  */
 function yFor(value, range) {
-  return rangedHistY(value, VIEW_H, range.lowerBound, range.upperBound);
+  return ((range.upperBound - value) / (range.upperBound - range.lowerBound)) * VIEW_H;
 }
 
 /**
@@ -323,8 +322,20 @@ export function hitsStereoMapEdge(event, mode, centers, hold, minHz, maxHz, rang
         ay = a.y * sy,
         dx = b.x * sx - ax,
         dy = b.y * sy - ay;
-      if (!dx || x < ax - 5 || x > ax + dx + 5) continue;
-      const t = clamp01(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy));
+      if (!(dx > 0) || x < ax - 5 || x > ax + dx + 5) continue;
+      // Intersect the original line with the plot before measuring CSS distance.
+      let lo = Math.max(0, -ax / dx),
+        hi = Math.min(1, (rect.width - ax) / dx);
+      if (dy === 0) {
+        if (ay < 0 || ay > rect.height) continue;
+      } else {
+        const top = -ay / dy,
+          bottom = (rect.height - ay) / dy;
+        lo = Math.max(lo, Math.min(top, bottom));
+        hi = Math.min(hi, Math.max(top, bottom));
+      }
+      if (hi <= lo) continue;
+      const t = Math.max(lo, Math.min(hi, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
       if (Math.hypot(x - ax - t * dx, y - ay - t * dy) <= 5) return true;
     }
   }

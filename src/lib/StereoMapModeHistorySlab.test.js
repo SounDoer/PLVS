@@ -182,3 +182,12 @@ it.each([true, false])(
     expect(delayed.state.values.maximum[0]).toBeCloseTo(expected, 4);
   }
 );
+
+it("keeps a finite low M/S ratio distinct from a zero Side in history", () => {
+  const slab = new StereoMapModeHistorySlab(10, ["msRatioDb"]);
+  append(slab, 1, { pl: [1, 1], pr: [1, 1], c: [0.9999994, 1] });
+  const { points } = slab.rowAt(0).derivedForMode("msRatioDb", { lowerBound: -48, upperBound: 24 });
+  expect(points[0].state).toBe("finite");
+  expect(points[0].value).toBeCloseTo(-65.25, 0);
+  expect(points[1]).toMatchObject({ state: "belowRange", value: -48 });
+});

@@ -245,7 +245,7 @@ describe("deriveStereoMapPoint", () => {
     ).toEqual({ state: "aboveRange", value: 24, opacity: 1 });
   });
 
-  it("returns only the clipped bound for finite out-of-range values", () => {
+  it("retains finite out-of-range values for clipping after connection", () => {
     expect(
       deriveStereoMapPoint(
         STEREO_MAP_MODES.MS_RATIO_DB,
@@ -253,7 +253,7 @@ describe("deriveStereoMapPoint", () => {
         { lowerBound: -3, upperBound: 3 },
         0.25
       )
-    ).toEqual({ state: "aboveRange", value: 3, opacity: 0.25 });
+    ).toEqual({ state: "finite", value: expect.closeTo(10 * Math.log10(3)), opacity: 0.25 });
   });
 
   it.each([

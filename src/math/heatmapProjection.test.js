@@ -173,15 +173,15 @@ it("interpolates the projected Stereo Map Hold lobes and keeps exact and nonfini
   const range = { lowerBound: -12, upperBound: 12 };
   const read = (values, sign, x = 0.5) =>
     stereoHoldHoverValue(values, spectrumHoverSegment(x, [100, 200], 100, 200), range, sign);
-  expect(read([0, 30], 1)).toBeCloseTo(6);
-  expect(read([0, -30], -1)).toBeCloseTo(-6);
-  expect(read([-6, 30], 1)).toBeCloseTo(6);
+  expect(read([0, 30], 1)).toBeCloseTo(15);
+  expect(read([0, -30], -1)).toBeCloseTo(-15);
+  expect(read([-6, 30], 1)).toBeCloseTo(15);
   expect(read([0, 30], 1, 1)).toBe(30);
   expect(read([null, 30], 1, 0.1)).toBeNull();
   expect(read([0, -Infinity], -1, 0.9)).toBe(-Infinity);
   expect(
     stereoHoldHoverValue([0, 30], spectrumHoverSegment(0.5, [100, 200], 150, 200), range, 1)
-  ).toBeCloseTo(12 * Math.log2(Math.sqrt(150 * 200) / 100));
+  ).toBeCloseTo(30 * Math.log2(Math.sqrt(150 * 200) / 100));
 });
 
 it.each([
