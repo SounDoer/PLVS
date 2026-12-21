@@ -2,7 +2,7 @@ import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
 import { VECTOR_CORRELATION_MIN_EM } from "../../lib/vectorscopeSizing.js";
 import { cn } from "@/lib/utils";
 import { AxisRail } from "./AxisRail.jsx";
-import { ANNOTATION_TEXT, CAPTION_TEXT, PANEL_MIN_SPECTRUM } from "@/lib/shellLayout";
+import { ANNOTATION_TEXT, PANEL_MIN_SPECTRUM } from "@/lib/shellLayout";
 import { VectorscopeLissajousGrid } from "./VectorscopeLissajousGrid.jsx";
 import { VectorscopePolarPlot, VectorscopePolarStage } from "./VectorscopePolarPlot.jsx";
 import { SnapshotReadState, SnapshotLoadingOverlay } from "./SnapshotEmptyState.jsx";
@@ -235,11 +235,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
               ]}
               aria-hidden
               data-vectorscope-correlation-axis
-              className={cn(
-                CAPTION_TEXT,
-                "font-[family-name:var(--ui-font-mono)] tabular-nums",
-                "mt-[var(--ui-space-1)] h-[var(--ui-chart-x-axis-row-h)] w-full shrink-0"
-              )}
+              className="mt-[var(--ui-space-1)] h-[var(--ui-chart-x-axis-row-h)] w-full shrink-0"
             />
           )}
         </div>

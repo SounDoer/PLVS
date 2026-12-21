@@ -61,7 +61,7 @@ describe("Theme Role Registry", () => {
       advanced: { label: "Secondary Text" },
     });
     expect(getThemeRole("spectrogram.axisLabel").dependencies).toEqual([
-      "interface.text.annotation",
+      "interface.text.secondary",
     ]);
     expect(getThemeRole("interface.focusRing").advanced).toMatchObject({
       section: "Interface",

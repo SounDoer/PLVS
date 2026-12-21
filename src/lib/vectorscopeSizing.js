@@ -1,7 +1,6 @@
-// Bundled JetBrains Mono 2.304: each glyph advances 600 / 1000 em.
-// Correlation ticks use this font: two 2-character endpoints, one center digit,
-// and two 1em gaps. Channel-pair labels require less space.
-export const VECTOR_CORRELATION_MIN_EM = 5 * 0.6 + 2;
+// Inter tabular digits and signs advance just under 0.65em each.
+// Reserve five glyphs for -1, 0 and +1, plus two 1em gaps.
+export const VECTOR_CORRELATION_MIN_EM = 5 * 0.65 + 2;
 // Reserve the largest Dock horizontal inset so the minimum never depends on height.
 export const VECTOR_DOCK_PAD_X_PX = 8;
 

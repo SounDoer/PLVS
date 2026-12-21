@@ -5,7 +5,7 @@ exports[`Theme V2 builtins > matches the reviewed current design for plvs-dark 1
   "canvas": {
     "loudness.momentary": "#d97700",
     "loudness.shortTerm": "#008ad9",
-    "spectrogram.axisLabel": "#c7c7c7",
+    "spectrogram.axisLabel": "#a7a7a7",
     "spectrogram.grid": "#2e2e2e",
     "spectrogram.ink": "#a7a7a7",
     "spectrogram.inkHistory": "#a7a7a7",
@@ -224,7 +224,7 @@ exports[`Theme V2 builtins > matches the reviewed current design for plvs-light 
   "canvas": {
     "loudness.momentary": "#d97700",
     "loudness.shortTerm": "#008ad9",
-    "spectrogram.axisLabel": "#535251",
+    "spectrogram.axisLabel": "#6a6867",
     "spectrogram.grid": "#e9e5e2",
     "spectrogram.ink": "#6a6867",
     "spectrogram.inkHistory": "#6a6867",

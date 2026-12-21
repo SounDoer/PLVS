@@ -75,10 +75,10 @@ describe("dock panel sizing", () => {
     ).toBe(5);
   });
   it.each([
-    ["small", 66],
-    ["default", 71],
-    ["large", 81],
-    ["extra-large", 91],
+    ["small", 69],
+    ["default", 74],
+    ["large", 85],
+    ["extra-large", 95],
   ])(
     "uses readable Vector widths for %s without changing the preferred width",
     (interfaceSize, minWidth) => {

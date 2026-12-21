@@ -119,9 +119,9 @@ describe("DockStrip", () => {
     const panel = /** @type {HTMLElement} */ (
       container.querySelector('[data-panel-id="vectorscope"]')
     );
-    expect(panel.style.minWidth).toBe("66px");
+    expect(panel.style.minWidth).toBe("69px");
     rerender(tree("extra-large"));
-    expect(panel.style.minWidth).toBe("91px");
+    expect(panel.style.minWidth).toBe("95px");
     expect(panel.style.flexBasis).toBe("190px");
   });
 

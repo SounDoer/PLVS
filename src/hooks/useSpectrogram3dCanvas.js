@@ -387,7 +387,7 @@ function drawFloor(ctx, proj, grid, guideWidth) {
  * @param {number} dpr
  */
 function drawAxisLabels(ctx, proj, ink, dpr) {
-  const fontFamily = cssVar(ctx.canvas, "--ui-font-mono", "monospace");
+  const fontFamily = cssVar(ctx.canvas, "--ui-font-sans", "Inter, sans-serif");
   // Same token the DOM axis labels on every other chart read, so these track
   // Interface Size with them instead of sitting at a fixed 10px.
   const fontPx = parseFloat(cssVar(ctx.canvas, "--ui-font-s", "11")) || 11;

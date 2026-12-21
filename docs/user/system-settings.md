@@ -306,7 +306,7 @@ accessible. Dock windows follow the same widths and remain
 bounded by their monitor; the Dock strip layout remains independent. **Appearance** follows the system theme by default or
 uses a fixed theme. Light and Dark use three levels of text emphasis. The theme editor lets you build and save
 your own themes. The first time you open the editor in a window, it may briefly show a loading message.
-PLVS bundles Inter for interface text and JetBrains Mono for changing numeric readouts,
+PLVS uses Inter with equal-width digits for chart ticks. It bundles Inter for interface text and JetBrains Mono for numeric readouts,
 so their layout does not depend on fonts installed on the computer. A custom theme keeps its Dark
 or Light appearance beside its name; **Core** holds the
 main identity colors, **Palettes** controls shared data scales, and **Advanced** contains optional

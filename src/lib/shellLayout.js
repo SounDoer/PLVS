@@ -60,9 +60,10 @@ export const FOOTER_VALUE = "min-w-0 truncate tabular-nums text-muted-foreground
 
 export const FOOTER_DIVIDER = "mx-2 h-3 w-px shrink-0 bg-border";
 
-/** Axis tick / caption text (replaces former `.ui-caption`). */
+/** Keep technical annotations separate from the quieter axis ticks. */
 export const ANNOTATION_TEXT = "text-[color:var(--ui-text-annotation)]";
-export const CAPTION_TEXT = `text-[length:var(--ui-font-s)] ${ANNOTATION_TEXT}`;
+export const CAPTION_TEXT =
+  "text-[length:var(--ui-font-s)] font-[family-name:var(--ui-font-sans)] font-normal tabular-nums leading-none text-muted-foreground";
 
 /**
  * Bottom metric line shared by panels whose chart area sits above an inline

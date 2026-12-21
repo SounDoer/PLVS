@@ -34,13 +34,16 @@ independently of weight, family and color.
 | Use                                                                  | Size | Family | Weight | Line height |
 | -------------------------------------------------------------------- | ---- | ------ | -----: | ----------: |
 | Compact captions and footer status                                   | S    | Sans   |    400 |         1.5 |
-| Numeric axis ticks                                                   | S    | Mono   |    400 |         1.0 |
+| Numeric axis ticks                                                   | S    | Sans   |    400 |         1.0 |
 | Panel titles, labels, controls, prose and ordinary tooltips          | M    | Sans   |    400 |         1.5 |
 | Dialog and editor titles, primary transport action, file drop prompt | M    | Sans   |    600 |         1.5 |
 | Metric names and units                                               | M    | Sans   |    400 |         1.5 |
 | Numeric input                                                        | M    | Mono   |    400 |         1.5 |
 | Level Meter readouts and markers                                     | M    | Mono   |    400 |         1.0 |
 | Primary Stats values                                                 | L    | Mono   |    600 |         1.0 |
+
+Use tabular figures for numeric ticks. Use Tertiary for resting chart ticks, including the default 3D spectrogram axes.
+Interactive rails use Primary when highlighted.
 
 The horizontal transport pill uses Height S and Font M. Size its three regions
 from LIVE, nine Mono characters and CANCEL, including icons and gaps. Reserve
@@ -830,9 +833,8 @@ WebView scale once. Stored window geometry remains in physical pixels.
 
 ### Vectorscope readable width
 
-With axes visible, the correlation rail reserves five mono glyph advances for `-1`, `0`, and
-`+1`, plus two 1em gaps. JetBrains Mono advances 0.6em per glyph, yielding a 5em floor at the
-Font S size. With axes hidden, the floor fits three 4px reference dots and two
+With axes visible, the correlation rail reserves 0.65em per Inter tabular digit or
+sign for `-1`, `0`, and `+1`, plus two 1em gaps. This gives a 5.25em floor at Font S. With axes hidden, the floor fits three 4px reference dots and two
 axis-font-sized gaps. Both calculations reserve 16 CSS px of horizontal clearance.
 [Dock panel sizing](../src/dock/dockPanelSizing.js) applies the current floor while preserving
 the saved preferred width.

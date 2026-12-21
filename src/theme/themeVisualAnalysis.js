@@ -90,7 +90,7 @@ export const THEME_CONTRAST_CHECKS = [
     targetRatio: 4.5,
     target: { page: "advanced", id: "interface.text.secondary" },
     section: "Interface",
-    consumers: ["descriptions", "metadata", "supporting labels"],
+    consumers: ["chart axes", "descriptions", "metadata", "supporting labels"],
     standard: WCAG_TEXT_CONTRAST,
   },
   {
@@ -100,7 +100,7 @@ export const THEME_CONTRAST_CHECKS = [
     targetRatio: 4.5,
     target: { page: "advanced", id: "interface.text.annotation" },
     section: "Interface",
-    consumers: ["chart axes", "units", "technical readouts"],
+    consumers: ["units", "technical readouts"],
     standard: WCAG_TEXT_CONTRAST,
   },
   {

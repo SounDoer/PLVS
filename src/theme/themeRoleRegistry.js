@@ -122,7 +122,11 @@ const RAW_THEME_ROLE_REGISTRY = [
     recipe: "text-secondary",
     dependencies: ["core.text", "core.surface"],
     bindings: { css: ["--muted-foreground"] },
-    advanced: colorOverride("Interface", "Tertiary Text", "Supporting labels and descriptions."),
+    advanced: colorOverride(
+      "Interface",
+      "Tertiary Text",
+      "Chart axes, supporting labels and descriptions."
+    ),
   }),
   role("interface.text.annotation", {
     kind: "color",
@@ -130,7 +134,7 @@ const RAW_THEME_ROLE_REGISTRY = [
     recipe: "text-annotation",
     dependencies: ["core.text", "core.surface"],
     bindings: { css: ["--ui-text-annotation"] },
-    advanced: colorOverride("Interface", "Secondary Text", "Units, axes, and compact annotations."),
+    advanced: colorOverride("Interface", "Secondary Text", "Units and compact annotations."),
   }),
   role("interface.content.onAccent", {
     kind: "color",
@@ -626,15 +630,15 @@ function moduleRoles() {
       { canvas: ["spectrogram.grid"] },
       primaryRefs
     ),
-    // Axis labels are annotations, matching the DOM axes on every other chart.
+    // Match the Tertiary text used by DOM axes unless the theme overrides this role.
     moduleColor(
       "spectrogram.axisLabel",
       "Spectrogram",
       "Axis Labels",
-      "interface.text.annotation",
+      "interface.text.secondary",
       "identity",
       { canvas: ["spectrogram.axisLabel"] },
-      ["interface.text.annotation", "core.text", ...primaryRefs]
+      ["interface.text.secondary", "core.text", ...primaryRefs]
     ),
     moduleColor(
       "spectrogram.selection",

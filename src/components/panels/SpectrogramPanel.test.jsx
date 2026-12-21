@@ -186,12 +186,10 @@ describe("SpectrogramPanel", () => {
     expect(Array.from(customLut)).not.toEqual(Array.from(darkLut));
     expect(Array.from(customLut.slice(-3))).toEqual([255, 255, 255]);
     expect(vi.mocked(useSpectrogram3dCanvas).mock.calls.at(-1)?.[0].themeColors).toMatchObject({
-      // Monochrome means neutral: ink follows the theme's secondary text, not
-      // its primary data color. Axis labels follow the dedicated annotation
-      // role, while the floor rules stay on the faint chart grid.
+      // Monochrome ink and axis labels default to Tertiary. The floor uses the chart grid.
       ink: "#a7a7a7",
       surfaceInk: "#f2f2f2",
-      axisLabel: "#c7c7c7",
+      axisLabel: "#a7a7a7",
       grid: "#2e2e2e",
     });
   });
