@@ -111,7 +111,7 @@ export function useViewsChromeReveal({ autoHideControls, frameless }) {
   const lastDragPressRef = useRef(null);
   const toggleControls = useCallback(() => {
     if (!autoHideControls) return;
-    if ((controlsVisible && footerVisible) || headerPreviewing() || footerPreviewing()) {
+    if (headerPreviewing() || footerPreviewing()) {
       hideControlsNow();
       hideFooter();
     } else {
@@ -120,8 +120,6 @@ export function useViewsChromeReveal({ autoHideControls, frameless }) {
     }
   }, [
     autoHideControls,
-    controlsVisible,
-    footerVisible,
     headerPreviewing,
     footerPreviewing,
     hideControlsNow,

@@ -72,6 +72,20 @@ describe("useViewsChromeReveal", () => {
     expect(result.current.controlsVisible).toBe(false);
   });
 
+  it("starts an Esc preview when both edge reveals briefly overlap", () => {
+    const { result } = renderBars();
+    act(() => result.current.showControls());
+    act(() => result.current.hideControlsLater());
+    act(() => result.current.showFooter());
+    act(() => result.current.toggleControls());
+    act(() => vi.advanceTimersByTime(300));
+    expect(result.current.controlsVisible).toBe(true);
+    expect(result.current.footerVisible).toBe(true);
+    act(() => result.current.toggleControls());
+    expect(result.current.controlsVisible).toBe(false);
+    expect(result.current.footerVisible).toBe(false);
+  });
+
   it("dismisses an Esc preview even after one bar has already hidden", () => {
     const { result } = renderBars();
     act(() => result.current.toggleControls());
