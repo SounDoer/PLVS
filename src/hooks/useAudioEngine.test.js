@@ -1645,9 +1645,13 @@ describe("useAudioEngine", () => {
       );
     });
 
-    it.each([false, true])(
-      "retires the old App history only when Stop confirms the replacement (%s)",
-      async (continuable) => {
+    it.each([
+      [false, false],
+      [true, true],
+      [true, false],
+    ])(
+      "retires the old App history when measured (%s), independent of continuation (%s)",
+      async (measured, continuable) => {
         vi.spyOn(platform, "isLinux").mockReturnValue(true);
         const props = baseProps({
           current: { deviceId: "lb-main", format: "2:48000", continuable: true },
@@ -1661,7 +1665,7 @@ describe("useAudioEngine", () => {
         });
         vi.mocked(stopAudioCapture).mockResolvedValueOnce({
           continuable,
-          history: { generation: 5, sampleRate: 48000 },
+          history: measured ? { generation: 5, sampleRate: 48000 } : null,
         });
         const input = {
           ...props,
@@ -1674,9 +1678,9 @@ describe("useAudioEngine", () => {
         expect(intake.historyGeneration).toBe(3);
         view.rerender({ ...input, transport: { ...input.transport, ...transportFor(false) } });
         await waitFor(() => expect(props.continuationRef.current?.continuable).toBe(continuable));
-        expect(intake.historyGeneration).toBe(continuable ? 5 : 3);
-        expect(clearReplacedMeasurement).toHaveBeenCalledTimes(continuable ? 1 : 0);
-        expect(restoreStoppedHistory).toHaveBeenCalledTimes(continuable ? 1 : 0);
+        expect(intake.historyGeneration).toBe(measured ? 5 : 3);
+        expect(clearReplacedMeasurement).toHaveBeenCalledTimes(measured ? 1 : 0);
+        expect(restoreStoppedHistory).toHaveBeenCalledTimes(measured ? 1 : 0);
       }
     );
 
@@ -1739,6 +1743,13 @@ describe("useAudioEngine", () => {
         expect(intake.historyGeneration).toBe(5);
         expect(clearReplacedMeasurement).toHaveBeenCalledOnce();
         expect(restoreStoppedHistory).toHaveBeenCalledOnce();
+        view.rerender({ ...input, captureApplicationUnavailable: false });
+        await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2));
+        const resumed = vi.mocked(startAudioCapture).mock.lastCall[0];
+        expect(resumed.continueSession).toBe(true);
+        act(() => resumed.onFrame({ seq: 0, timestampMs: 500, peakDb: [-12], rmsDb: [-24] }));
+        expect(intake.reset).not.toHaveBeenCalled();
+        expect(props.resetTimer).toHaveBeenLastCalledWith({ restart: true, elapsedMs: 500 });
       }
     );
 
@@ -1937,6 +1948,22 @@ describe("useAudioEngine", () => {
         expect(props.intake.reset).not.toHaveBeenCalled();
       }
     );
+
+    it("defers rejected Linux App continuation until a replacement frame arrives", async () => {
+      vi.spyOn(platform, "isLinux").mockReturnValue(true);
+      const deviceId = "app-" + "c".repeat(32);
+      const props = {
+        ...baseProps({ current: { deviceId, format: "2:48000", continuable: true } }),
+        captureDeviceId: deviceId,
+      };
+      renderHook(() => useHarness(props));
+      await waitFor(() => expect(props.transport.markStarted).toHaveBeenCalledOnce());
+      const stream = vi.mocked(startAudioCapture).mock.lastCall[0];
+      act(() => stream.onSessionRestarted());
+      expect(props.intake.reset).not.toHaveBeenCalled();
+      act(() => stream.onFrame({ seq: 0, peakDb: [-12], rmsDb: [-24] }));
+      expect(props.intake.reset).toHaveBeenCalledOnce();
+    });
 
     it("drops local history, selection and elapsed time when native refuses continuation", async () => {
       const props = baseProps({ current: null });

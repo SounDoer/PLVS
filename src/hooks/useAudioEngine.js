@@ -353,7 +353,7 @@ export function useAudioEngine({
           !continueSession &&
           (continuation || intake.historyGeneration != null)));
     const deferSourceReset = linuxApplication && clearAfterSourceCheck;
-    let pendingSourceReset = deferSourceReset;
+    let pendingSourceReset = deferSourceReset || (linuxApplication && rebindingApplication);
     let pendingApplicationMeasurement = linuxApplication;
     let mounted = true;
     let disconnected = false;
@@ -581,6 +581,7 @@ export function useAudioEngine({
                 { requiresAttention: true, helpTopic: "dialogue-detection" }
               ),
           });
+          let restartLoss;
           const applyFrame = (f) => {
             if (!mounted || disconnected || recoveryScheduled || waitingOnApplicationMember) return;
             if (restoreClock && Number.isFinite(f.timestampMs)) {
@@ -594,6 +595,7 @@ export function useAudioEngine({
             const firstFrameAfterSourceReset = pendingSourceReset;
             if (firstFrameAfterRecovery || firstFrameAfterSourceReset) {
               // Keep the previous measurement if reopening never produces a frame.
+              restartLoss?.();
               clearLocalMeterStateForRestart();
               pendingSourceReset = false;
               if (retrying) measurementOwner?.beginSession();
@@ -767,7 +769,14 @@ export function useAudioEngine({
               onSessionRestarted: () => {
                 restoreClock = false;
                 forgetPause();
-                if (linuxApplication) liveAudio.continuable = false;
+                if (linuxApplication) {
+                  // Refusing carry does not publish a new Linux App archive.
+                  // Wait for measurement just as on a fresh App switch.
+                  liveAudio.continuable = false;
+                  pendingSourceReset = true;
+                  restartLoss = reportDrop?.restart;
+                  return;
+                }
                 reportDrop?.restart?.();
                 // Native validates actual PCM topology after frontend preflight.
                 // Refused carry starts a new timeline before its first frame.
@@ -906,15 +915,15 @@ export function useAudioEngine({
             if (stoppedAt?.continuable === false) forgetPause();
             // A Linux App replacement defers retirement until it actually
             // measures. Stop may be the first proof that the worker did so.
-            const waitingForReplacement =
-              pendingSourceReset || (rebindingApplication && pendingApplicationMeasurement);
             // Native may also reject continuation for an incompatible layout.
             // Stop can close the channel before sessionRestarted is delivered.
             const changedArchive =
               stoppedAt?.history != null &&
-              intake.historyGeneration != null &&
+              (pendingSourceReset || intake.historyGeneration != null) &&
               stoppedAt.history.generation !== intake.historyGeneration;
-            if (waitingForReplacement ? stoppedAt?.continuable : changedArchive) {
+            // A measured archive survives even if the App is now unavailable.
+            if (changedArchive || (pendingSourceReset && stoppedAt?.continuable)) {
+              applicationWaitRef.current = false;
               transport.clearReplacedMeasurement?.();
               pendingSourceReset = false;
             }
