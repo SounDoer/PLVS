@@ -58,6 +58,7 @@ const METRIC_NUMERIC = "font-[family-name:var(--ui-font-mono)] tabular-nums";
  *   selLineX: number,
  *   historyHover: ReturnType<typeof import("../../math/hoverMath.js").computeHistoryHoverPoint>,
  *   historyTimeTicks: any[],
+ *   historyClock?: (fraction:number)=>number,
  *   historyTickSteps: number,
  *   showLatestEdgeHint?: boolean,
  *   referenceLufs: number,
@@ -98,6 +99,7 @@ export function LoudnessHistoryChart({
   selLineX,
   historyHover,
   historyTimeTicks,
+  historyClock,
   historyTickSteps,
   showLatestEdgeHint = false,
   referenceLufs,
@@ -503,6 +505,8 @@ export function LoudnessHistoryChart({
         <>
           <div style={{ gridColumn: 1, gridRow: 2 }} />
           <TimeAxisRail
+            clock={historyClock}
+            reverse={geometry.reversed}
             axis={vertical ? "y" : "x"}
             style={vertical ? { gridColumn: 1, gridRow: 1 } : { gridColumn: 2, gridRow: 2 }}
             className={vertical ? "min-h-0" : "h-[var(--ui-chart-x-axis-row-h)]"}

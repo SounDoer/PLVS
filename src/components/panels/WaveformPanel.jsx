@@ -342,6 +342,7 @@ function WaveformPanelContent({
     channelCount,
     peakLabelContext,
     historyTimeTicks,
+    historyClock,
     historyChartInteractive,
     historyTimeAxisHandlers,
     historyTimeAxisActive,
@@ -638,6 +639,8 @@ function WaveformPanelContent({
       {/* Channel lanes + interaction overlay */}
       {showAxes && vertical && (
         <TimeAxisRail
+          clock={historyClock}
+          reverse={geometry.reversed}
           axis="y"
           className="absolute left-[var(--ui-space-2)] top-[var(--ui-space-1)] w-[var(--ui-chart-y-axis-rail-w)]"
           style={{ bottom: `calc(var(--ui-space-1) + ${labelFooter})` }}
@@ -816,6 +819,8 @@ function WaveformPanelContent({
             <div data-waveform-x-axis-spacer className={cn(W_LOUDNESS_Y_AXIS, "shrink-0")} />
           )}
           <TimeAxisRail
+            clock={historyClock}
+            reverse={geometry.reversed}
             axis="x"
             className="h-full flex-1"
             interaction={timeAxisInteraction(historyTimeAxisHandlers)}

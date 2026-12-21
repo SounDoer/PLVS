@@ -118,6 +118,7 @@ import { createContext, use, useContext, useState, useSyncExternalStore } from "
  *   selLineX: number,
  *   isHistoryHudVisible: boolean,
  *   historyTimeTicks: string[],
+ *   historyClock?: (fraction: number) => number,
  *   fileTimeRange: { startSec: number, endSec: number } | null,
  *   holdHistoryHud: (...args: any[]) => any,
  *   showHistoryHud: (...args: any[]) => any,

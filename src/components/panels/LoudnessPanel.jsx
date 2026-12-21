@@ -50,6 +50,7 @@ function LoudnessBody({ showAxes: axesOverride, className } = {}) {
     selectionEdge,
     selLineX,
     historyTimeTicks,
+    historyClock,
     effectiveOffsetSec,
     histSourceList,
     sourceMode,
@@ -234,6 +235,7 @@ function LoudnessBody({ showAxes: axesOverride, className } = {}) {
           selLineX={selLineX}
           historyHover={historyHover}
           historyTimeTicks={historyTimeTicks}
+          historyClock={historyClock}
           historyTickSteps={historyTickSteps}
           showLatestEdgeHint={effectiveOffsetSec > 0}
           referenceLufs={referenceLufs}

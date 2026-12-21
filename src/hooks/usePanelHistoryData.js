@@ -2,6 +2,7 @@ import { chartTimestampMs } from "../lib/snapshotResolve.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { UI_PREFERENCES } from "../uiPreferences.js";
 import {
+  fileAxisClock,
   buildHistoryTimeAxisLabels,
   buildMediaTimeAxisLabels,
   buildFileHistoryTimeAxisLabels,
@@ -290,6 +291,16 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
     selLineX,
     isHistoryHudVisible: interactive && (historyHudHold || isHudTimerActive),
     historyTimeTicks,
+    historyClock: fileTimeRange
+      ? (t) => fileTimeRange.startSec + t * (fileTimeRange.endSec - fileTimeRange.startSec)
+      : fileHistory
+        ? fileAxisClock(
+            fileHistory,
+            viewport.effectiveOffsetSamples,
+            viewport.visibleSamples,
+            HIST_SAMPLE_SEC
+          )
+        : (t) => axisOffsetSec + (1 - t) * axisSpanSec,
     fileTimeRange,
     holdHistoryHud: interaction.holdHistoryHud,
     showHistoryHud: interaction.showHistoryHud,

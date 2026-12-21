@@ -1,3 +1,4 @@
+import { adaptiveTimeTicks } from "../../math/historyMath.js";
 import { cn } from "@/lib/utils";
 import { CAPTION_TEXT } from "@/lib/shellLayout";
 import { axisLabelClass } from "@/lib/axisLabelClasses.js";
@@ -43,11 +44,12 @@ function useAxisLabels(axis, ticks, policy, referenceKey) {
         return {
           key,
           frac,
-          position: axisTickPosition(index, frac, descriptors.length),
+          position: labelPosition(policy, index, frac, descriptors.length),
           size:
             axis === "x"
               ? (label?.getBoundingClientRect().width ?? 0)
-              : parseFloat(style.lineHeight) ||
+              : (policy === "time" ? label?.getBoundingClientRect().height : 0) ||
+                parseFloat(style.lineHeight) ||
                 parseFloat(style.fontSize) ||
                 parseFloat(trackStyle.fontSize) ||
                 0,
@@ -156,10 +158,11 @@ export function AxisRail({
         ref={trackRef}
       >
         {ticks.map(({ key, label, frac, className: tickClassName, opacity }, index) => {
-          const position = tickPosition(index, frac, ticks.length);
+          const position = labelPosition(labelPolicy, index, frac, ticks.length);
           const hidden = layout.hidden.has(key);
           const style = /** @type {import("react").CSSProperties} */ ({
             ...(position === "middle" ? { [isY ? "top" : "left"]: `${frac * 100}%` } : {}),
+            ...(labelPolicy === "time" && isY ? { whiteSpace: "pre" } : {}),
             ...(opacity !== undefined ? { opacity } : {}),
             ...(hidden ? { visibility: "hidden" } : {}),
           });
@@ -168,7 +171,11 @@ export function AxisRail({
               key={key}
               data-axis-tick=""
               aria-hidden={hidden || opacity === 0 ? true : undefined}
-              className={axisLabelClass(axis, position, tickClassName)}
+              className={axisLabelClass(
+                axis,
+                position,
+                cn(tickClassName, labelPolicy === "time" && isY && "text-right")
+              )}
               style={Object.keys(style).length > 0 ? style : undefined}
             >
               {label}
@@ -190,7 +197,32 @@ export function timeAxisInteraction(handlers, vertical = false) {
     : undefined;
 }
 
-/** @param {Parameters<typeof AxisRail>[0]} props */
-export function TimeAxisRail(props) {
-  return <AxisRail {...props} labelPolicy="time" />;
+function labelPosition(policy, index, frac, count) {
+  if (policy === "time" && frac > 0 && frac < 1) return "middle";
+  return tickPosition(index, frac, count);
+}
+
+/** @param {Parameters<typeof AxisRail>[0] & {clock?: (t:number)=>number,reverse?:boolean}} props */
+export function TimeAxisRail({ clock, reverse, ticks, ...props }) {
+  const [track, setTrack] = useState(null);
+  const [size, setSize] = useState({ extent: 0, font: 11 });
+  const vertical = props.axis === "y";
+  useLayoutEffect(() => {
+    if (!track || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const rect = track.getBoundingClientRect();
+      const extent = vertical ? rect.height : rect.width;
+      const font = parseFloat(getComputedStyle(track).fontSize) || 11;
+      setSize((prev) => (prev.extent === extent && prev.font === font ? prev : { extent, font }));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(track);
+    return () => observer.disconnect();
+  }, [track, vertical]);
+  const labels =
+    clock && size.extent > 0
+      ? adaptiveTimeTicks(clock, size.extent, vertical, size.font, reverse)
+      : ticks;
+  return <AxisRail {...props} scaleProps={{ ref: setTrack }} ticks={labels} labelPolicy="time" />;
 }

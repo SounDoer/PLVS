@@ -83,11 +83,15 @@ export function fileHistoryTimeAtFractionMs(history, offsetSamples, visibleSampl
 }
 
 export function buildFileHistoryTimeAxisLabels(history, offsetSamples, visibleSamples, sampleSec) {
-  return makeMediaTimeTicks((fraction) => {
+  return makeMediaTimeTicks(fileAxisClock(history, offsetSamples, visibleSamples, sampleSec));
+}
+
+export function fileAxisClock(history, offsetSamples, visibleSamples, sampleSec) {
+  return (fraction) => {
     const time = fileHistoryTimeAtFractionMs(history, offsetSamples, visibleSamples, fraction);
     const nominalIndex = history.length - 1 - offsetSamples - (1 - fraction) * (visibleSamples - 1);
     return Number.isFinite(time) ? time / 1000 : Math.max(0, nominalIndex * sampleSec);
-  });
+  };
 }
 
 /**
@@ -450,4 +454,53 @@ export function buildLoudnessHistoryPathsFromIndex(
     first = false;
   }
   return paths;
+}
+
+const TIME_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200];
+
+function timeLabel(sec, vertical) {
+  const minutes = Math.floor(sec / 60);
+  const parts = [];
+  if (vertical && minutes >= 60) parts.push(Math.floor(minutes / 60) + "h");
+  const m = vertical ? minutes % 60 : minutes;
+  if (m) parts.push(m + "m");
+  if (sec % 60 || !minutes) parts.push((sec % 60) + "s");
+  return parts.join(vertical ? "\n" : "");
+}
+
+/** Use the source clock in both directions. File rows can be irregularly spaced. */
+export function adaptiveTimeTicks(clock, extent, vertical, fontPx, reverse = false) {
+  const start = clock(0),
+    end = clock(1);
+  const lo = Math.max(0, Math.min(start, end)),
+    hi = Math.max(start, end);
+  const span = hi - lo;
+  if (!Number.isFinite(span) || span <= 0 || extent <= 0) return [];
+  const lines = hi >= 3600 ? 3 : hi >= 60 ? 2 : 1;
+  const budget = vertical ? Math.max(28, lines * fontPx + 10) : Math.max(56, fontPx * 5);
+  const count = Math.max(1, Math.floor(extent / budget));
+  const step = TIME_STEPS.find((s) => Math.ceil(span / s) <= count) ?? Math.ceil(span / count);
+  const ticks = [];
+  const first = Math.ceil(lo / step) * step;
+  for (let value = first; value <= hi; value += step) {
+    let t = (value - start) / (end - start);
+    if (t > 0 && t < 1 && Math.abs(clock(t) - value) > 0.0001) {
+      let a = 0,
+        b = 1;
+      for (let i = 0; i < 22; i++) {
+        const mid = (a + b) / 2;
+        if (clock(mid) < value === end > start) a = mid;
+        else b = mid;
+      }
+      t = (a + b) / 2;
+    }
+    const label = timeLabel(value, vertical);
+    const half = (vertical ? label.split("\n").length * fontPx : label.length * fontPx * 0.62) / 2;
+    if (t > 0 && t < 1 && Math.min(t, 1 - t) * extent < half) continue;
+    ticks.push({ label, frac: reverse ? 1 - t : t });
+  }
+  if (!ticks.length)
+    ticks.push({ label: timeLabel(Math.max(0, Math.round(end)), vertical), frac: reverse ? 0 : 1 });
+  if (start > end) ticks.reverse();
+  return ticks.map((tick, key) => ({ ...tick, key }));
 }

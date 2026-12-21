@@ -1,3 +1,4 @@
+import { adaptiveTimeTicks } from "./historyMath.js";
 import { describe, it, expect, vi } from "vitest";
 import {
   getHistoryViewport,
@@ -457,4 +458,17 @@ describe("anchored history decimation", () => {
     const at = (offset) => columnsOf(buildHistoryPath(slab, "m", 300, offset, toY, 600, 64));
     expectTranslatedOnly(at(41), at(40), rowWidth);
   });
+});
+
+it("keeps complete times at natural positions for vertical and reversed axes", () => {
+  const clock = (t) => 943 - 36 * t;
+  const ticks = adaptiveTimeTicks(clock, 198, true, 11);
+  expect(ticks.map((t) => t.label)).toEqual(["15m\n40s", "15m\n30s", "15m\n20s", "15m\n10s"]);
+  expect(ticks[0].frac).toBeCloseTo(3 / 36);
+  expect(adaptiveTimeTicks(clock, 198, true, 11, true)[0].frac).toBeCloseTo(33 / 36);
+  expect(adaptiveTimeTicks(clock, 78, true, 11).length).toBeLessThan(ticks.length);
+});
+it("places irregular file times by timestamp", () => {
+  const ticks = adaptiveTimeTicks((t) => 100 * t * t, 600, false, 11);
+  expect(ticks.find((t) => t.label === "50s").frac).toBeCloseTo(Math.sqrt(0.5));
 });

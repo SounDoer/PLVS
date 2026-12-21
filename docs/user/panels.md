@@ -192,6 +192,7 @@ Right to Left (default), Top to Bottom, or Bottom to Top. New data enters from t
 For example, Top to Bottom introduces new data at the top and moves older data downward. Hover
 over Orientation for this explanation.
 
+Time labels adapt to the space available. Vertical scales can split a complete time across lines.
 Horizontal time puts the time axis below the plot and loudness on the left, increasing upward.
 Vertical time puts time on the left and loudness below, increasing to the right. Reversing time
 keeps these rails in place. Drag along the time axis to move history; zoom stays anchored at the

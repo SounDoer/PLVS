@@ -84,6 +84,7 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
     historyTimeAxisHandlers,
     historyTimeAxisActive,
     historyTimeTicks,
+    historyClock,
     fileTimeRange,
     sourceMode,
     running,
@@ -758,6 +759,8 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
             <>
               <div style={{ gridColumn: 1, gridRow: 2 }} />
               <TimeAxisRail
+                clock={historyClock}
+                reverse={geometry.reversed}
                 axis={vertical ? "y" : "x"}
                 style={vertical ? { gridColumn: 1, gridRow: 1 } : { gridColumn: 2, gridRow: 2 }}
                 className={vertical ? "min-h-0" : "h-[var(--ui-chart-x-axis-row-h)] w-full"}

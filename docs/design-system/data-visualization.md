@@ -19,6 +19,8 @@ signal at full width and at the narrowest supported size.
 
 Leave 4px between ticks and plot. Prefer steps of 6 and 12 dB (6 LU for a 30 LU range) and adjust to available length. Keep the regular zero-based scale independent of the reference. See [panel alignment](layout.md#workspace-and-panels).
 
+Time rails choose natural time steps from the usable length. Place each label at its timestamp, including irregular file rows. Split complete vertical times into unit lines. Reduce density before abbreviating values.
+
 For split plots with a bottom axis, reserve the measured row, gaps and panel insets.
 Vectorscope also reserves its correlation rail and, in Polar mode, the pair label.
 If less than one CSS pixel of plot height remains, use the panel's existing axes-hidden
