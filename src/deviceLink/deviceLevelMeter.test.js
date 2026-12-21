@@ -40,27 +40,27 @@ describe("buildDeviceLevelMeter", () => {
     });
   });
 
-  it("marks TP Max in Peak, in the accent colour without a profile", () => {
+  it("marks TP Max in Peak, in the neutral colour without a profile", () => {
     const send = session({ levelMeterMode: "peak", levelMeterTpMaxMarker: true });
     const audio = { peakDb: [-6, -6], tpMax: -0.5 };
     expect(send(audio).data).toMatchObject({
       readouts: ["-6.0", "-6.0"],
       markerValue: -0.5,
       markerText: "-0.5",
-      markerColor: 0,
+      markerColor: 1,
     });
     expect(send(audio, profile).data.markerColor).toBe(3);
     expect(send({ ...audio, tpMax: -3 }, profile).data.markerColor).toBe(1);
     expect(send({ ...audio, tpMax: -Infinity }).data).not.toHaveProperty("markerValue");
   });
 
-  it.each(["peak", "rms"])("uses the Theme accent for the %s marker with Profiles off", (mode) => {
+  it.each(["peak", "rms"])("uses Primary Text for the %s marker with Profiles off", (mode) => {
     const send = session({
       levelMeterMode: mode,
       levelMeterAxisMarkerByMode: { [mode]: "readout" },
     });
     const audio = { peakDb: [-4, -8], rmsDb: [-13, -15] };
-    expect(send(audio).data.markerColor).toBe(0);
+    expect(send(audio).data.markerColor).toBe(1);
     expect(send(audio, profile).data.markerColor).toBe(1);
   });
 

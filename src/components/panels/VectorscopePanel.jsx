@@ -7,21 +7,12 @@ import { VectorscopeLissajousGrid } from "./VectorscopeLissajousGrid.jsx";
 import { VectorscopePolarPlot, VectorscopePolarStage } from "./VectorscopePolarPlot.jsx";
 import { SnapshotReadState, SnapshotLoadingOverlay } from "./SnapshotEmptyState.jsx";
 import { useVectorscopeDisplay } from "./useVectorscopeDisplay.js";
-import { clampCorrelation, correlationBand } from "../../math/vectorscopeMath.js";
+import { clampCorrelation } from "../../math/vectorscopeMath.js";
 
 function correlationMarkerLeft(value) {
   const corr = clampCorrelation(value);
   if (corr === null) return "50%";
   return `${((corr + 1) / 2) * 100}%`;
-}
-
-function correlationMarkerClass(value) {
-  const corr = clampCorrelation(value);
-  if (corr === null) return "bg-[color:var(--muted-foreground)]";
-  const band = correlationBand(corr);
-  if (band === 0) return "bg-[color:var(--ui-vectorscope-correlation-critical)]";
-  if (band === 1) return "bg-[color:var(--ui-vectorscope-correlation-warning)]";
-  return "bg-[color:var(--ui-vectorscope-correlation-safe)]";
 }
 
 /** @param {{ compact?: boolean, showAxes?: boolean, className?: string }} props */
@@ -217,7 +208,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
                   data-vectorscope-correlation-marker
                   className={cn(
                     "absolute top-1/2 h-3 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full",
-                    correlationMarkerClass(displayCorrelation)
+                    "bg-foreground"
                   )}
                   style={{ left: correlationMarkerLeft(displayCorrelation) }}
                 />

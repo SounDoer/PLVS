@@ -22,7 +22,7 @@ import { cn } from "../../lib/utils.js";
 // Only what the marks themselves overhang: half a stroke on the arc and baseline, a sample dot at
 // full scale. Room for pair labels belongs to whoever draws them, not to the plot.
 const PLOT_PADDING_CSS_PX = 2;
-const POINT_RADIUS_CSS_PX = 1.15;
+const POINT_RADIUS_CSS_PX = 1;
 
 /**
  * @param {number} width

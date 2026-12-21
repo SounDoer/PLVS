@@ -233,7 +233,7 @@ it("folds File holds and correlation from visual rows before either display moun
   expect(peaks.read("map", "pair").peaks.values.maximum[0]).toBe(1);
   expect(peaks.read("fan", "pair").held).toBeTruthy();
   expect(intake.liveSpectrumHolds.read("spec", "fft").primary[0]).toBe(-5);
-  expect(intake.fileCorrelations.get("pair")).toBe(0.75);
+  expect(intake.fileCorrelations.get("pair")).toBe(0);
   intake.reset();
   expect(intake.fileCorrelations.size).toBe(0);
   expect(peaks.read("map", "pair").peaks).toBeNull();

@@ -365,13 +365,14 @@ describe("VectorscopePanel", () => {
     expect(container.querySelector('circle[cx="130"][cy="130"]')).toBeNull();
   });
 
-  it("smooths the live marker position and color but leaves snapshot markers immediate", () => {
+  it("shows live and snapshot correlation immediately in neutral ink", () => {
     const frame = liveFrames();
     const { container, rerender } = renderPanel(frame(-1));
     rerender(vectorscopePanelTree(frame(1)));
     const liveMarker = container.querySelector("[data-vectorscope-correlation-marker]");
 
-    expect(liveMarker?.getAttribute("style")).toContain("left: 25%");
+    expect(liveMarker?.getAttribute("style")).toContain("left: 100%");
+    expect(liveMarker.classList.contains("bg-foreground")).toBe(true);
 
     renderPanel({
       selectedOffset: 2,
@@ -638,7 +639,7 @@ describe("VectorscopePanel hold slow mode", () => {
     expect(snapTrace?.getAttribute("d")).toBe("M 5 5 L 15 15");
   });
 
-  it("smooths the correlation marker while held", () => {
+  it("leaves correlation immediate during Hold Slow", () => {
     vi.useFakeTimers();
     const frame = liveFrames();
     const { container, rerender } = renderPanel(frame(-1));
@@ -646,9 +647,7 @@ describe("VectorscopePanel hold slow mode", () => {
 
     rerender(vectorscopePanelTree(frame(1)));
     const marker = container.querySelector("[data-vectorscope-correlation-marker]");
-    // Live display alpha 0.25 then hold alpha 0.06: -1 -> -0.97 -> left 1.5%
-    // (an unsmoothed jump to +1 would land at 25% through the live alpha alone).
-    expect(marker?.getAttribute("style")).toContain("left: 1.5");
+    expect(marker?.getAttribute("style")).toContain("left: 100%");
   });
 
   it("restores per-frame updates on pointer up", () => {

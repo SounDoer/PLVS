@@ -300,7 +300,7 @@ describe("ThemeEditor", () => {
     fireEvent.click(screen.getByText("Core"));
     fireEvent.click(screen.getByText("Advanced"));
     expect(screen.getByText("Modified").getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByText("1 / 67")).toBeTruthy();
+    expect(screen.getByText("1 / 64")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Reset Waveform Matches (1) to Auto"));
     fireEvent.click(screen.getByLabelText("Confirm reset Waveform Matches (1) to Auto"));
     expect(onResetOverrides).toHaveBeenCalledWith(["waveform.trace"]);

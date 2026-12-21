@@ -6,7 +6,7 @@ import { livePolarDecay } from "../math/maxHold.js";
  *
  * Lissajous: the engine's trace for the panel's effective pair, already auto-zoomed into the
  * 260-unit box, as one byte per coordinate. The correlation marker: the pair's correlation,
- * gated by signal and smoothed with the panel's display filter.
+ * gated by signal and displayed immediately.
  *
  * Polar Level: the panel's 64-direction envelope and Max hold (VectorscopePolarPlot), kept per
  * panel with the same functions and reset rules, as one radius byte per direction. Polar Sample:
@@ -55,9 +55,9 @@ export function vectorscopeDeviceControls(panelControls, resolveColor, snapshot)
     colors: {
       trace: resolveColor(`var(--ui-vectorscope-trace${snapshot ? "-snap" : ""})`),
       guides: resolveColor("var(--ui-vectorscope-guides-stroke)"),
-      correlationCritical: resolveColor("var(--ui-vectorscope-correlation-critical)"),
-      correlationWarning: resolveColor("var(--ui-vectorscope-correlation-warning)"),
-      correlationSafe: resolveColor("var(--ui-vectorscope-correlation-safe)"),
+      correlationCritical: resolveColor("var(--foreground)"),
+      correlationWarning: resolveColor("var(--foreground)"),
+      correlationSafe: resolveColor("var(--foreground)"),
     },
   };
 }

@@ -63,6 +63,9 @@ describe("computeWindowEffRadius", () => {
 });
 
 describe("persistenceAlpha", () => {
+  it("fades linearly from full strength to transparent", () => {
+    expect([0, 50, 100].map((age) => persistenceAlpha(age, 100))).toEqual([1, 0.5, 0]);
+  });
   it("maps age 0 to the max alpha and window edge to the min alpha", () => {
     expect(persistenceAlpha(0, 1500)).toBeCloseTo(PERSISTENCE_ALPHA_MAX, 9);
     expect(persistenceAlpha(1500, 1500)).toBeCloseTo(PERSISTENCE_ALPHA_MIN, 9);

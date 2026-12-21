@@ -16,7 +16,7 @@ import {
   drawPersistenceWindow,
 } from "../../math/vectorscopePersistence.js";
 import { POLAR_LEVEL_WINDOW_MS, selectPolarWindow } from "../../math/vectorscopePolarMath.js";
-import { clampCorrelation, hasPairSignal, smoothCorrelation } from "../../math/vectorscopeMath.js";
+import { clampCorrelation, hasPairSignal } from "../../math/vectorscopeMath.js";
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
 import { chartTraceWidth } from "../../theme/cssTokens.js";
 import { useCanvasBackingStoreSize } from "../../hooks/useCanvasBackingStore.js";
@@ -26,7 +26,6 @@ import { usePanelGestures } from "../../uiNavigation/usePanelGestures.js";
 
 const HOLD_SLOW_DELAY_MS = 300;
 const HOLD_SLOW_CANCEL_PX = 4;
-const HOLD_SLOW_SMOOTHING_ALPHA = 0.06;
 
 function selectVectorscopeColors(resolved) {
   return {
@@ -34,18 +33,6 @@ function selectVectorscopeColors(resolved) {
     snapshot: resolved.canvas["vectorscope.snapshot"],
     guides: resolved.canvas["vectorscope.guides"],
   };
-}
-
-// Advance the display filter only when its input changes. Render-state adjustment keeps the
-// result synchronous with the current frame without mutating a ref from a memo callback.
-function useSmoothedCorrelation(value, reset, alpha) {
-  const [sample, setSample] = useState({ value, reset, display: value });
-  if (!Object.is(sample.value, value) || sample.reset !== reset) {
-    const display = smoothCorrelation(sample.display, value, reset, alpha);
-    setSample({ value, reset, display });
-    return display;
-  }
-  return sample.display;
 }
 
 export function useVectorscopeDisplay() {
@@ -205,12 +192,6 @@ export function useVectorscopeDisplay() {
     panelPairX = controlPair.x;
     panelPairY = controlPair.y;
   }
-  // Hold slow mode: correlation low-pass (display-only).
-  const gatedCorrelation = useSmoothedCorrelation(
-    panelCorrelation,
-    isSnapshot || !!fileDisplayIntake || !holdSlowActive,
-    HOLD_SLOW_SMOOTHING_ALPHA
-  );
   // Hold slow mode: phosphor persistence window — real samples from the recent history slab,
   // drawn with age-based fading. Falls back to the live path when history is unavailable.
   // Display-only — frame intake and history writes are unaffected.
@@ -251,7 +232,7 @@ export function useVectorscopeDisplay() {
     ? snapResolved?.hasSignal === true
     : hasPairSignal(displayAudio?.peakDb, px, py);
   const canPlaceCorrelationMarker =
-    hasCorrelationSignal && clampCorrelation(gatedCorrelation) !== null;
+    hasCorrelationSignal && clampCorrelation(panelCorrelation) !== null;
   const persistenceCanvasRef = useRef(null);
   const persistenceCanvasSize = useCanvasBackingStoreSize(
     persistenceCanvasRef,
@@ -276,7 +257,7 @@ export function useVectorscopeDisplay() {
       windowMs: PERSISTENCE_WINDOW_MS,
     });
   }, [panelActive, persistenceActive, persistenceCanvasSize, persistenceRows, vectorscopeColors]);
-  const displayCorrelation = canPlaceCorrelationMarker ? clampCorrelation(gatedCorrelation) : null;
+  const displayCorrelation = canPlaceCorrelationMarker ? clampCorrelation(panelCorrelation) : null;
 
   return {
     snapshotMissing,

@@ -2,11 +2,7 @@ import { LIVE_DISPLAY_ONLY_SEC } from "../math/historyMath.js";
 import { MeterDetails } from "./MeterDetails.js";
 import { PlaybackHistory } from "./PlaybackHistory.js";
 import { createPeakRuntime } from "./peakRuntime.js";
-import {
-  clampCorrelation,
-  LIVE_CORRELATION_DISPLAY_ALPHA,
-  smoothCorrelation,
-} from "../math/vectorscopeMath.js";
+import { clampCorrelation } from "../math/vectorscopeMath.js";
 import { createLivePanelPeaks } from "./livePanelPeaks.js";
 import { createLiveSpectrumHolds } from "./liveSpectrumHolds.js";
 import { peakDbFromWaveformExtents } from "../math/peakChannelMath.js";
@@ -634,15 +630,7 @@ export class FrameIntake {
         const entry = vectorscopeByKey[key];
         if (this.fileCorrelations) {
           const marker = clampCorrelation(entry.correlation);
-          this.fileCorrelations.set(
-            key,
-            smoothCorrelation(
-              this.fileCorrelations.get(key),
-              marker,
-              false,
-              LIVE_CORRELATION_DISPLAY_ALPHA
-            )
-          );
+          this.fileCorrelations.set(key, marker);
         }
         const pairValueCount = entry.pairs?.length ?? 0;
         if (pairValueCount === 0) continue;

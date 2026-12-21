@@ -138,15 +138,15 @@ reuses Status Critical. Each instrument consumes Status through module-local res
 local override cannot recolor another module. Interface feedback inherits the Interface Palette
 directly. Transport Snapshot reuses the shared History Primary family.
 
-| Binding family                                                   | Role                                                |
-| ---------------------------------------------------------------- | --------------------------------------------------- |
-| `--ui-level-{safe,warning,critical}`                             | Level Meter Level Zones and profile markers         |
-| `--ui-stats-{warning,critical}-value`                            | Stats and Dock Stats profile values                 |
-| `--ui-vectorscope-correlation-*`                                 | Vectorscope and Dock Vectorscope correlation marker |
-| Stereo Map Canvas `safeRange` / `warningRange` / `criticalRange` | Stereo Map status-based modes                       |
-| `--ui-waveform-{warning,critical}-range`                         | Loudness Profile breach portions                    |
-| `--ui-feedback-{success,warning,danger}`                         | Application feedback on ordinary or tinted surfaces |
-| `--ui-activity-{live,snapshot}`                                  | Live capture, recording, and snapshot activity      |
+| Binding family                                                   | Role                                                                                          |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `--ui-level-{safe,warning,critical}`                             | Level Meter Level Zones and profile markers                                                   |
+| `--ui-stats-{warning,critical}-value`                            | Stats and Dock Stats profile values                                                           |
+| `--ui-vectorscope-correlation-*`                                 | Legacy correlation roles retained for theme round trips. The neutral marker uses Primary Text |
+| Stereo Map Canvas `safeRange` / `warningRange` / `criticalRange` | Stereo Map status-based modes                                                                 |
+| `--ui-waveform-{warning,critical}-range`                         | Loudness Profile breach portions                                                              |
+| `--ui-feedback-{success,warning,danger}`                         | Application feedback on ordinary or tinted surfaces                                           |
+| `--ui-activity-{live,snapshot}`                                  | Live capture, recording, and snapshot activity                                                |
 
 Feedback and activity tokens supply foreground colors. Visual Review reports insufficient
 contrast while preserving the authored relationships.

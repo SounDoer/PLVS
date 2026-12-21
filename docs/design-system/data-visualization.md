@@ -82,6 +82,14 @@ and Theme Preview. Constant alpha keeps levels equally visible at different heig
 and preserves overlapping Spectrum curves without a separate history layer on
 each live fill. Spatial Scope uses the same 16% for its speaker field.
 
+## Measurement markers
+
+Use Primary Text for unevaluated markers, including Sample Peak. A Profile can color
+an evaluated reading. Keep Level Zones independent. Level Meter peak lines are 1.5px.
+Use a 2px diameter for Polar Sample and lone Spatial Scope points, 6px solid data dots
+for Spectrum peaks and 8px outer diameters for Spatial Scope energy centers. Keep the
+main bed solid and the upper bed hollow with a 1.5px stroke.
+
 ## Instrument details
 
 ### Loudness
@@ -98,7 +106,8 @@ line, band or dedicated Y-axis tick.
 Polar Sample draws the newest samples at full Trace opacity and fades linearly
 to transparent over the panel's **Persistence** duration. A Snapshot uses the
 Snapshot color at full opacity. Persistence belongs to the display setting.
-Lissajous Hold Slow retains its fixed phosphor fade. Keep stroke width product-owned.
+Lissajous Hold Slow affects only the trail and fades linearly over its own duration.
+Display correlation immediately in Primary Text. Keep the signal gate and the 2px center and 4px endpoint dots. Stereo Map retains its independent color mapping. Keep stroke width product-owned.
 See [Dock width limits](layout.md#vectorscope-readable-width).
 
 ### Stereo Map

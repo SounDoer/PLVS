@@ -5,12 +5,7 @@ import {
   updateChannelPlaybackMax,
   updatePlaybackMax,
 } from "./levelMeterPlaybackMax.js";
-import {
-  clampCorrelation,
-  hasPairSignal,
-  LIVE_CORRELATION_DISPLAY_ALPHA,
-  smoothCorrelation,
-} from "../math/vectorscopeMath.js";
+import { clampCorrelation, hasPairSignal } from "../math/vectorscopeMath.js";
 import { polarDecay, stereoPeaks } from "../math/maxHold.js";
 import { deriveStereoMapRow } from "../math/stereoMapMath.js";
 import {
@@ -92,19 +87,8 @@ export function createLivePanelPeaks() {
       const value = hasPairSignal(frame.peakDb, row.pairX ?? 0, row.pairY ?? 1)
         ? clampCorrelation(row.correlation)
         : null;
-      const previous = correlations.get(key);
       if (value == null) correlations.delete(key);
-      else if (previous?.value !== value) {
-        correlations.set(key, {
-          value,
-          display: smoothCorrelation(
-            previous?.display,
-            value,
-            false,
-            LIVE_CORRELATION_DISPLAY_ALPHA
-          ),
-        });
-      }
+      else correlations.set(key, value);
     }
   }
   function reconcile(subscriptions) {
@@ -216,7 +200,7 @@ export function createLivePanelPeaks() {
     ingestPolar,
     playbackMax: (mode) => playback[mode]?.playbackMax,
     correlation(key) {
-      return correlations.get(key)?.display;
+      return correlations.get(key);
     },
     read,
     clear(panelId, key) {

@@ -30,7 +30,7 @@ const MARKER_COLORS = Object.freeze({ accent: 0, neutral: 1, warning: 2, critica
  * @param {boolean} profileActive
  */
 function markerColor(status, profileActive) {
-  if (!profileActive) return MARKER_COLORS.accent;
+  if (!profileActive) return MARKER_COLORS.neutral;
   if (status === "fail") return MARKER_COLORS.critical;
   if (status === "warn" || status === "pending") return MARKER_COLORS.warning;
   return MARKER_COLORS.neutral;

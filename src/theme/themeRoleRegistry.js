@@ -998,6 +998,9 @@ function moduleColor(id, section, label, dependency, recipe, bindings, reference
     `Color used for ${label.toLowerCase()}.`,
     references
   );
+  // Retain legacy overrides for theme round trips without offering inactive controls.
+  if (id.startsWith("vectorscope.correlation"))
+    Object.assign(advancedRole, { editorVisible: false });
   if (dependency.startsWith("data.history.")) {
     advancedRole.editorReferences = references.filter(
       (reference) => reference.startsWith("data.history.") && reference !== dependency

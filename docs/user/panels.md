@@ -107,8 +107,7 @@ preserves this panel’s peaks and any reset made there.
 and the number selection intact.
 
 The line appears above the bar and fades near a number. Hover over the number to reveal
-the line. A Decay line's tooltip follows its current position. The line uses the Theme accent
-without a Loudness Profile and the foreground with one.
+the line. A Decay line's tooltip follows its current position. The line uses the Theme foreground.
 
 **Readout** chooses the numbers independently of the bars and lines. Peak mode offers
 these choices in order.
@@ -135,8 +134,8 @@ when you switch modes.
 
 **Axis Marker** defaults to **Off**. **Readout** marks the highest of the displayed channel numbers
 in Peak and RMS and places the single reading on the scale in Momentary and Short-term.
-All axis markers use the Theme accent when no Loudness Profile is active. With a Profile active,
-Sample Peak and RMS markers use the Theme foreground color.
+Axis markers use the Theme foreground unless a Profile evaluates the reading.
+Sample Peak and RMS retain the foreground with any Profile.
 In Peak mode, **TP Max** shows the highest True Peak across all channels independently of the
 selected readout. The active [Loudness Profile](loudness-profiles.md) evaluates the True Peak
 marker. Hover to see its value and unit immediately. Click it during a Live measurement to reset both the all-channel and
@@ -330,7 +329,8 @@ Samples fade linearly from the Theme's full Trace colour to transparent over tha
 shows only the newest samples. A captured Snapshot uses the full Snapshot colour without an
 age-based fade. The setting is hidden in Lissajous and Polar Level, where it has no effect.
 
-Lissajous **Hold Slow** keeps its fixed phosphor-style trail. Persistence is a Polar Sample display
+The neutral correlation marker follows the current reading immediately. Lissajous **Hold Slow**
+affects only the trail, which fades linearly from full strength to transparent. Persistence is a Polar Sample display
 choice only: changing it does not restart analysis or create another history.
 
 ## Stereo Map

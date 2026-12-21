@@ -159,7 +159,6 @@ function LevelFill({
   lineOpacity = 1,
   peak = undefined,
   clear = undefined,
-  profileActive = false,
 }) {
   const fraction = (db) => Math.max(0, Math.min(1, (db - min) / (max - min)));
   const level = peak?.bar ?? value;
@@ -190,10 +189,7 @@ function LevelFill({
         <>
           <span
             aria-hidden="true"
-            className={cn(
-              "pointer-events-none absolute inset-0 z-10",
-              profileActive ? "bg-foreground" : "bg-primary"
-            )}
+            className="pointer-events-none absolute inset-0 z-10 bg-foreground"
             data-hold-line=""
             style={{ opacity: lineOpacity, clipPath: holdClip(position, horizontal, reversed) }}
           />
@@ -234,7 +230,6 @@ function ChannelBar({
   geometry,
   reading,
   readout,
-  profileActive,
   reversed,
   background,
   horizontal = false,
@@ -314,7 +309,6 @@ function ChannelBar({
           : undefined
       }
       lineOpacity={preview ? 1 : opacity}
-      profileActive={profileActive}
       horizontal={horizontal}
       reversed={reversed}
       value={channel.valueDb}
@@ -625,7 +619,7 @@ function AxisValueMarker({
           className={cn(
             tooltip && "pointer-events-auto",
             onReset && "cursor-pointer",
-            "absolute right-0 z-10 text-right text-primary",
+            "absolute right-0 z-10 text-right text-foreground",
             fit?.size === "axis" ? LEVEL_MARKER_AXIS : LEVEL_MARKER_DISPLAY,
             LEVEL_MARKER_TEXT,
             LEVEL_METER_VALUE_MARKER_POSITION[position],
@@ -677,8 +671,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
   } = useFrameData();
   const { panelId, panelControls, onPanelControlsChange, panelVisible } = usePanelInstanceData();
   const { document: loudnessProfileDocument } = useLoudnessProfile();
-  // With no profile the readout markers keep their accent colour; under one they follow the same
-  // status the Stats panel shows, so a metric never reads as fine here and hot there.
+  // Only evaluated readings can carry a Profile status color.
   const profileActive = Boolean(loudnessProfileDocument);
   const normalizedPanelControls = useMemo(
     () => normalizePanelControls(panelControls),
@@ -848,7 +841,8 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
       )
     : undefined;
   const markerUsesProfile = profileActive && markerFollowsProfile;
-  const markerClassName = loudnessMeterMarkerClass(markerStatus, profileActive) ?? "text-primary";
+  const markerClassName =
+    loudnessMeterMarkerClass(markerStatus, profileActive) ?? "text-foreground";
   const markerLoudnessStatus = markerUsesProfile ? (markerStatus ?? "neutral") : "off";
   const markerTooltip = truePeakMarker
     ? `True Peak Max: ${formatLevelValue(markerValue)} dBTP${onResetTpMaxClick ? " · Click to reset" : ""}`
@@ -866,7 +860,6 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
           channels,
           peakMotion,
           readout,
-          profileActive,
           readings,
           markerValue,
           markerClassName,
@@ -1066,7 +1059,6 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
                 overhang={verticalReadoutOverhang(verticalLayout.fit?.gap ?? 0)}
                 reading={readings[idx]}
                 readout={readout}
-                profileActive={profileActive}
                 reversed={reversed}
                 background={fillBackground}
               />
@@ -1104,7 +1096,6 @@ function HorizontalLevelMeter({
   normalizedPanelControls: controls,
   peakMotion,
   readout,
-  profileActive,
   onPanelControlsChange,
   channels,
   readings,
@@ -1230,7 +1221,6 @@ function HorizontalLevelMeter({
               size={channelFit?.readoutSize}
               reading={readings[i]}
               readout={readout}
-              profileActive={profileActive}
               reversed={reversed}
               background={fillBackground}
               replaced={replacesReadout}

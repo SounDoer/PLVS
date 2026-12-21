@@ -7,8 +7,8 @@ import {
 } from "./vectorscopeMath.js";
 
 export const PERSISTENCE_WINDOW_MS = 1000;
-export const PERSISTENCE_ALPHA_MAX = 0.9;
-export const PERSISTENCE_ALPHA_MIN = 0.05;
+export const PERSISTENCE_ALPHA_MAX = 1;
+export const PERSISTENCE_ALPHA_MIN = 0;
 
 const VS_VIEWBOX = VS_HALF * 2;
 

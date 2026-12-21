@@ -181,7 +181,7 @@ function SpatialPlot({
             : upper
               ? "var(--ui-spectrum-secondary)"
               : "var(--ui-spectrum-primary)";
-          const lone = vertices.length === 1 && vertices[0];
+
           return (
             <g key={String(upper)}>
               {group.map((ch) => {
@@ -234,17 +234,6 @@ function SpatialPlot({
                     )
                   );
                 })}
-              {lone && (
-                <circle
-                  cx={lone[0]}
-                  cy={lone[1]}
-                  r="0.1"
-                  stroke={stroke}
-                  fill={stroke}
-                  strokeWidth="2"
-                  vectorEffect="non-scaling-stroke"
-                />
-              )}
               {vertices.length === 2 && (
                 <line
                   x1={vertices[0][0]}
@@ -288,6 +277,19 @@ function SpatialPlot({
         className="pointer-events-none absolute inset-0 size-full select-none text-[length:var(--ui-font-s)]"
         aria-hidden="true"
       >
+        {scene.beds.map((bed, index) => {
+          if (bed?.hull.length !== 1) return null;
+          const [x, y] = bed.hull[0];
+          return (
+            <circle
+              key={index}
+              cx={x + "%"}
+              cy={y + "%"}
+              r="1"
+              fill={index ? upperColor : mainColor}
+            />
+          );
+        })}
         {energyCenters &&
           scene.centres.map((point, bed) => {
             if (!point) return null;

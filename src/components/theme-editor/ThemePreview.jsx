@@ -155,7 +155,7 @@ function ModulesScene({ intensityGradient, gridColors, resolved, history }) {
           className="relative mx-auto size-14 rounded-full border border-[color:var(--ui-vectorscope-guides-stroke)]"
         >
           <span className="absolute top-1/2 left-1/2 size-3 -translate-1/2 rounded-full bg-[color:var(--ui-vectorscope-trace)]" />
-          <span className="absolute right-0 bottom-0 size-2 rounded-full bg-[color:var(--ui-vectorscope-correlation-warning)]" />
+          <span className="absolute right-0 bottom-0 h-3 w-0.5 rounded-full bg-foreground" />
         </div>
       </PreviewCard>
       <PreviewCard title="Spectrum">

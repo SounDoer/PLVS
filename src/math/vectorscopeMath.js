@@ -6,13 +6,10 @@ export const BASE_PLOT_RADIUS = VS_HALF - VS_SAFE_INSET;
 
 /** The correlation marker shows only while the pair's peak is above this. */
 export const CORRELATION_SIGNAL_FLOOR_DB = -90;
-// Palette order on both surfaces: critical, warning, safe.
+// Preserve the device wire index. All three marker slots use the same neutral ink.
 export function correlationBand(value) {
   return value < 0 ? 0 : value < 0.35 ? 1 : 2;
 }
-
-/** The correlation marker's display filter, per new value. */
-export const LIVE_CORRELATION_DISPLAY_ALPHA = 0.25;
 
 /** A correlation within -1..+1, or null when there is none. */
 export function clampCorrelation(value) {
@@ -26,11 +23,6 @@ export function hasPairSignal(peakDb, x, y) {
   const lx = Number.isFinite(peakDb[x]) ? peakDb[x] : -Infinity;
   const ly = Number.isFinite(peakDb[y]) ? peakDb[y] : -Infinity;
   return Math.max(lx, ly) > CORRELATION_SIGNAL_FLOOR_DB;
-}
-
-/** One step of the marker's display filter: an EMA that restarts on reset or a missing value. */
-export function smoothCorrelation(previous, value, reset, alpha) {
-  return reset || value == null || previous == null ? value : previous + (value - previous) * alpha;
 }
 
 /**

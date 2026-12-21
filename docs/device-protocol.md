@@ -481,7 +481,7 @@ Level Meter data, sent in Snapshots too. The bars follow Measure.
 | `readouts`    | [text] | The number on each bar, as the desktop words it, Playback Max included; empty shows none    |
 | `markerValue` | float  | Where the marker stands on the scale (TP Max or the floating value); absent means no marker |
 | `markerText`  | text   | The marker's text                                                                           |
-| `markerColor` | uint   | Index into `markerColors`: accent (no Loudness Profile), neutral, warning, critical         |
+| `markerColor` | uint   | Index into `markerColors`: legacy accent, neutral (including no Profile), warning, critical |
 
 The desktop limits readouts and envelope triples to the smaller of `maxChannels` and
 `moduleChannels["levelMeter"]` when the display advertises both.
@@ -571,7 +571,7 @@ Vectorscope data, from what the desktop Vectorscope draws for the panel's effect
 | Name              | Type          | Meaning                                                                                                     |
 | ----------------- | ------------- | ----------------------------------------------------------------------------------------------------------- |
 | `points`          | bytes         | Lissajous: the engine's trace (already auto-zoomed), x and y per point, one byte each over the 260-unit box |
-| `correlation`     | float or null | The marker's value after the panel's signal gate and display filter; `null` hides it                        |
+| `correlation`     | float or null | The marker's value after the panel's signal gate; `null` hides it                                           |
 | `correlationBand` | uint          | Palette index for a visible marker (0 critical, 1 warning, 2 safe)                                          |
 | `labels`          | [text, text]  | The pair's channel names                                                                                    |
 | `level`           | bytes         | Polar Level: the envelope's radius per direction, 64 bytes over the plot radius                             |
@@ -582,7 +582,7 @@ Vectorscope data, from what the desktop Vectorscope draws for the panel's effect
 | `reset`           | bool          | Polar Sample: clear buffered rows before adding this frame's rows                                           |
 
 The display draws the trace in a square plot with the desktop's dashed corner-to-corner guides,
-and below it the correlation rail from −1 to +1. PLVS advances the Live marker once per changed input before USB pacing. The display uses the supplied palette index.
+and below it the correlation rail from −1 to +1. The marker follows the latest gated reading. All three palette slots carry the same neutral foreground.
 
 The polar modes draw on a half disc with the desktop's arc and baseline (`VectorscopePolarPlot`).
 Radii are on the panel's fixed dB scale (`polarRadiusFraction`: full scale of a clipped pair at

@@ -46,7 +46,7 @@ describe("buildDeviceVectorscope", () => {
     expect(build(result, { peakDb: [-120, -120] }).data.correlation).toBeNull();
   });
 
-  it("uses every input even when the link skips a frame, and resets after silence", () => {
+  it("uses the latest input even when the link skips a frame, and resets after silence", () => {
     const livePanelPeaks = createLivePanelPeaks();
     const key = vectorscopeRequestKeyFromControls(controls);
     const ingest = (correlation, peakDb = [-12, -14]) =>
@@ -56,7 +56,7 @@ describe("buildDeviceVectorscope", () => {
       );
     for (const value of [0, 1, 1, 0]) ingest(value);
     expect(build({ ...result, correlation: 0 }, { livePanelPeaks }).data).toMatchObject({
-      correlation: 0.1875,
+      correlation: 0,
       correlationBand: 1,
     });
     ingest(0, [-120, -120]);
