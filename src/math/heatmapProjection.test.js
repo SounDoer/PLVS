@@ -116,54 +116,57 @@ it("spaces mesh samples between both endpoints", () => {
   expect([0, 1, 2].map((row) => heatmapLevel(plan, snap, row))).toEqual([-10, -20, -30]);
 });
 
-it("tracks clipped Spectrum segments without raising hidden readings to the floor", () => {
+it("interpolates raw Spectrum measurements before clipping", () => {
   const read = (values, x = 0.5) =>
-    spectrumHoverValue(values, hoverSegment(x, [100, 200], 100, 200), { yMinDb: -60, yMaxDb: 0 });
-  expect(read([-30, -110])).toBeCloseTo(-45);
-  expect(read([-110, -30])).toBeCloseTo(-45);
-  expect(read([10, -20])).toBeCloseTo(-10);
-  expect(read([2, 8])).toBe(0);
+    spectrumHoverValue(values, hoverSegment(x, [100, 200], 100, 200));
+  expect(read([-30, -110])).toBeCloseTo(-70);
+  expect(read([-110, -30])).toBeCloseTo(-70);
+  expect(read([10, -20])).toBeCloseTo(-5);
+  expect(read([2, 8])).toBeCloseTo(5);
   expect(read([2, 8], 1)).toBe(8);
   expect(read([-100, -70])).toBeLessThan(-60);
   expect(read([-20, -30])).toBeCloseTo(-25);
   expect(read(undefined)).toBeUndefined();
+  const mid = hoverSegment(0.5, [100, 200], 100, 200);
+  expect(spectrumHoverValue([-160, -160], mid, [-183.5, -183.5])).toBeUndefined();
+  expect(spectrumHoverValue([-135, -135], mid, [-155, -155])).toBe(-135);
   expect(read([-30, -110], 1)).toBeLessThan(-60);
 });
 
 it("follows horizontal clipping at either end of a zoomed Spectrum", () => {
-  const range = { yMinDb: -60, yMaxDb: 0 };
-  expect(spectrumHoverValue([2, 8], spectrumHoverSegment(0, grid(100, 200), 150, 200), range)).toBe(
-    0
+  expect(spectrumHoverValue([2, 8], spectrumHoverSegment(0, grid(100, 200), 150, 200))).toBeCloseTo(
+    2 + 6 * Math.log2(1.5)
   );
   expect(
-    spectrumHoverValue([-30, -110], spectrumHoverSegment(1, grid(100, 200), 100, 175), range)
-  ).toBe(-60);
+    spectrumHoverValue([-30, -110], spectrumHoverSegment(1, grid(100, 200), 100, 175))
+  ).toBeCloseTo(-30 - 80 * Math.log2(1.75));
   for (const [min, max] of [
     [150, 200],
     [100, 175],
     [110, 180],
   ]) {
     const segment = spectrumHoverSegment(0.5, grid(100, 200), min, max);
-    expect(spectrumHoverValue([-110, -30], segment, range)).toBeCloseTo(-45);
+    expect(spectrumHoverValue([-110, -30], segment)).toBeCloseTo(
+      -110 + 80 * Math.log2(Math.sqrt(min * max) / 100)
+    );
     expect(segment.hz).toBeCloseTo(Math.sqrt(min * max));
   }
 });
 
 it("keeps the measured level at an exact interior sample after log-axis round trips", () => {
-  const range = { yMinDb: -60, yMaxDb: 0 };
   const bands = grid(390, 400, 410);
   for (const x of [0.5, 0.5 + Number.EPSILON, 0.5 - Number.EPSILON]) {
-    expect(spectrumHoverValue([2, 8, 3], spectrumHoverSegment(x, bands, 40, 4000), range)).toBe(8);
+    expect(spectrumHoverValue([2, 8, 3], spectrumHoverSegment(x, bands, 40, 4000))).toBe(8);
   }
   expect(
-    spectrumHoverValue([2, 8, 3], spectrumHoverSegment(0.500001, bands, 40, 4000), range)
-  ).toBe(0);
+    spectrumHoverValue([2, 8, 3], spectrumHoverSegment(0.500001, bands, 40, 4000))
+  ).toBeCloseTo(7.99907, 5);
 });
 
 it("keeps an exact high-frequency point after a screen coordinate round trip", () => {
   const x = (500 + 400 * rangedFreqToXFrac(18000, 20, 20000) - 500) / 400;
   const segment = spectrumHoverSegment(x, grid(17990, 18000, 18010), 20, 20000);
-  expect(spectrumHoverValue([2, 8, 3], segment, { yMinDb: -60, yMaxDb: 0 })).toBe(8);
+  expect(spectrumHoverValue([2, 8, 3], segment)).toBe(8);
 });
 
 it("interpolates the projected Stereo Map Hold lobes and keeps exact and nonfinite values", () => {
@@ -178,5 +181,5 @@ it("interpolates the projected Stereo Map Hold lobes and keeps exact and nonfini
   expect(read([0, -Infinity], -1, 0.9)).toBe(-Infinity);
   expect(
     stereoHoldHoverValue([0, 30], spectrumHoverSegment(0.5, [100, 200], 150, 200), range, 1)
-  ).toBeCloseTo(6);
+  ).toBeCloseTo(12 * Math.log2(Math.sqrt(150 * 200) / 100));
 });

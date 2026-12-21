@@ -66,9 +66,9 @@ describe("buildSpectrumSvgFromBandsAndDb", () => {
     expect(svg).toMatch(/^M /);
   });
 
-  it("dB values above 0 clamp to top", () => {
+  it("a hidden point does not leave a stroke", () => {
     const svg = buildSpectrumSvgFromBandsAndDb([1000], [10]);
-    expect(svg).toMatch(/^M /);
+    expect(svg).toBe("");
   });
 
   it("draws nothing when the whole row is below the range floor", () => {
@@ -101,7 +101,7 @@ it("reuses only baseline coordinates when the signal and display floor change", 
   const range = { minHz: 100, maxHz: 10000, yMinDb: -96, yMaxDb: -12 };
   const row = new Float32Array([-120, -54, -96]);
   expect(buildSpectrumContour(centers, row, range)?.path).toBe(
-    "M 0.00 260.00 L 500.00 130.00 L 1000.00 260.00"
+    "M 181.82 260.00 L 500.00 130.00 L 1000.00 260.00"
   );
 
   row.set([-54, -120, -33]);
@@ -113,8 +113,8 @@ it("reuses only baseline coordinates when the signal and display floor change", 
       includeHitEdge: true,
     }
   );
-  expect(contour?.path).toBe("M 0.00 260.00 L 500.00 260.00 L 1000.00 130.00");
-  expect(contour?.hitEdge).toBe("M 500.00 260.00 L 1000.00 130.00");
+  expect(contour?.path).toBe("M 879.31 260.00 L 1000.00 130.00");
+  expect(contour?.hitEdge).toBe("M 879.31 260.00 L 1000.00 130.00");
 });
 
 it("keeps separate Max Hold hit paths on either side of a blank stretch at the floor", () => {
@@ -125,7 +125,7 @@ it("keeps separate Max Hold hit paths on either side of a blank stretch at the f
   });
 
   expect(contour?.hitEdge).toBe(
-    "M 0.00 260.00 L 301.03 55.71 L 477.12 260.00 M 602.06 260.00 L 698.97 55.71 L 1000.00 260.00"
+    "M 0.00 260.00 L 301.03 55.71 L 474.49 260.00 M 603.51 260.00 L 698.97 55.71 L 1000.00 260.00"
   );
 });
 
@@ -370,4 +370,17 @@ it("invalidates Tilt when only interior grid centers change", () => {
   expect(next).not.toBe(first);
   expect(next[1]).toBeCloseTo(0);
   expect(spectrumTiltOffsets(Array.from(hz), 6)).toBe(next);
+});
+
+it("keeps the ceiling closure out of the Hold hit edge and breaks invalid spans", () => {
+  const contour = buildSpectrumContour(
+    [1, 2, 4, 8, 16, 32],
+    [-30, 30, -30, NaN, -30, -30],
+    { minHz: 1, maxHz: 32, yMinDb: -60, yMaxDb: 0 },
+    { includeHitEdge: true }
+  );
+  expect(contour.hitEdge).toBe(
+    "M 0.00 130.00 L 100.00 0.00 M 300.00 0.00 L 400.00 130.00 M 800.00 130.00 L 1000.00 130.00"
+  );
+  expect(contour.fillEdge.match(/Z/g)).toHaveLength(2);
 });

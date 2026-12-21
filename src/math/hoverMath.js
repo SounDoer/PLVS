@@ -1,3 +1,4 @@
+import { SPECTRUM_BANK_MIN_DB } from "./spectrumMath.js";
 import { heatmapLevel } from "./heatmapProjection.js";
 import {
   LOUDNESS_DB_MIN,
@@ -497,8 +498,6 @@ export function hoverValue(values, { a, b, mix, index }) {
   return Number.isFinite(u) && Number.isFinite(v) ? u + (v - u) * mix : values?.[index];
 }
 
-// Spectrum clips both coordinates before joining endpoints. Zoom may place
-// one or both frequencies outside the viewport, even for an interior cursor.
 export function spectrumHoverSegment(x, bands, min, max) {
   const segment = hoverSegment(x, bands, min, max);
   const { a, b } = segment;
@@ -516,28 +515,16 @@ export function spectrumHoverSegment(x, bands, min, max) {
   if (hi <= max && Math.abs(x - right) <= tolerance) {
     return { a: b, b, index: b, hz: hi, mix: 0 };
   }
-  if (right <= left) return segment;
-  const mix = Math.max(0, Math.min(1, (x - left) / (right - left)));
-  const clippedEdge = (mix === 0 && lo < min) || (mix === 1 && hi > max);
-  return { ...segment, mix, index: mix < 0.5 ? a : b, clippedEdge };
+  return segment;
 }
 
-// SVG joins projected endpoints. Keep exact samples and wholly hidden spans
-// at their measured levels so the HUD can still suppress readings below the floor.
-export function spectrumHoverValue(values, segment, { yMinDb, yMaxDb }) {
+export function spectrumHoverValue(values, segment, raw = values) {
+  if (!(hoverValue(raw, segment) > SPECTRUM_BANK_MIN_DB)) return undefined;
   const { a, b, mix } = segment;
-  const u = values?.[a],
-    v = values?.[b];
-  if (
-    !Number.isFinite(u) ||
-    !Number.isFinite(v) ||
-    (!segment.clippedEdge && (mix === 0 || mix === 1)) ||
-    Math.max(u, v) <= yMinDb
-  )
-    return hoverValue(values, segment);
-  const start = Math.max(yMinDb, Math.min(yMaxDb, u));
-  const end = Math.max(yMinDb, Math.min(yMaxDb, v));
-  return start + (end - start) * mix;
+  if (mix === 0) return values?.[a];
+  if (mix === 1) return values?.[b];
+  if (!Number.isFinite(values?.[a]) || !Number.isFinite(values?.[b])) return undefined;
+  return hoverValue(values, segment);
 }
 
 export function stereoHoldHoverValue(values, segment, range, sign) {

@@ -12,7 +12,7 @@ import { SpectrumStateProvider } from "./SpectrumState.jsx";
 import { SpectrumPanel } from "./SpectrumPanel.jsx";
 import { UiSurfaceRegistryProvider } from "../../uiNavigation/UiNavigationContext.jsx";
 import { spectrumRequestKeyFromControls } from "../../analysis/analysisRequests.js";
-import { buildSpectrumSvgFromBandsAndDb } from "../../math/spectrumMath.js";
+import { buildSpectrumContour, buildSpectrumSvgFromBandsAndDb } from "../../math/spectrumMath.js";
 import { DEFAULT_PANEL_CONTROLS } from "../../lib/panelControls.js";
 import {
   resetPanelCpuProfiler,
@@ -59,7 +59,7 @@ function contour(db, range) {
 
 /** A contour closed into the filled area the panel draws under it. */
 function area(path) {
-  return `${path} L 1000 260 L 0 260 Z`;
+  return `${path} L 1000.00 260 L 0.00 260 Z`;
 }
 
 function liveResult(over = {}) {
@@ -318,7 +318,7 @@ describe("SpectrumPanel", () => {
     );
 
     const primary = container.querySelector('path[stroke="var(--ui-spectrum-primary)"]');
-    expect(primary?.getAttribute("d")).toBe("M 0.00 0.00 L 1000.00 260.00");
+    expect(primary?.getAttribute("d")).toBe("M 125.00 0.00 L 1000.00 260.00");
   });
 
   it("uses the panel Y-axis controls when rebuilding the live curve", () => {
@@ -349,7 +349,7 @@ describe("SpectrumPanel", () => {
     );
 
     const fill = container.querySelector('[data-spectrum-max-fill="primary"]');
-    expect(fill?.getAttribute("d")).toBe("M 0.00 0.00 L 1000.00 260.00 L 1000 260 L 0 260 Z");
+    expect(fill?.getAttribute("d")).toBe("M 0.00 0.00 L 1000.00 260.00 L 1000.00 260 L 0.00 260 Z");
   });
 
   it("does not render the curve legend inside the chart area", () => {
@@ -872,7 +872,7 @@ describe("SpectrumPanel", () => {
       )
     );
 
-    expect(primaryPath(container)).toBe("M 0.00 0.00 L 1000.00 0.00");
+    expect(primaryPath(container)).toBeUndefined();
   });
 
   it("cancels pending hold smoothing when the pointer moves before the hold delay", () => {
@@ -1049,7 +1049,7 @@ describe("SpectrumPanel Max", () => {
   }
 
   function contourFor(dbList) {
-    return buildSpectrumSvgFromBandsAndDb(BANDS, dbList, RANGE);
+    return buildSpectrumContour(BANDS, dbList, RANGE)?.fillEdge;
   }
 
   function workspaceFrame(
@@ -1255,33 +1255,21 @@ describe("SpectrumPanel Max", () => {
     expect(fillEdge(container)).toContain(contourFor([-60, -60]));
   });
 
-  it.each([0, 0.001])(
-    "keeps a Max Hold contour %s dB above the floor until cleared",
-    (offsetDb) => {
-      const frame = (smoothDb) =>
-        liveAudioData(liveResult({ bandCentersHz: BANDS, smoothDb }), {
-          panelControls: { spectrumMaxHold: "hold" },
-        });
-      const { container, rerender } = renderPanel(frame([RANGE.yMinDb - 1, RANGE.yMinDb - 2]));
-      expect(fillEdge(container)).toBeUndefined();
+  it.each([0, 0.001])("omits a collapsed Max Hold area %s dB above the floor", (offsetDb) => {
+    const frame = (smoothDb) =>
+      liveAudioData(liveResult({ bandCentersHz: BANDS, smoothDb }), {
+        panelControls: { spectrumMaxHold: "hold" },
+      });
+    const { container, rerender } = renderPanel(frame([RANGE.yMinDb - 1, RANGE.yMinDb - 2]));
+    expect(fillEdge(container)).toBeUndefined();
 
-      const floorLevels = [RANGE.yMinDb + offsetDb, RANGE.yMinDb - 1];
-      rerender(spectrumPanelTree(frame(floorLevels)));
-      const contour = container.querySelector('[data-spectrum-max-fill="primary"]');
-      expect(contour?.getAttribute("d")).toBe(contourFor(floorLevels));
-      expect(contour?.getAttribute("fill")).toBe("none");
-      expect(contour?.getAttribute("stroke")).toBe("var(--ui-spectrum-primary)");
+    const floorLevels = [RANGE.yMinDb + offsetDb, RANGE.yMinDb - 1];
+    rerender(spectrumPanelTree(frame(floorLevels)));
+    expect(fillEdge(container)).toBeUndefined();
+    expect(container.querySelector("[data-spectrum-max-hold-hit]")).toBeNull();
+  });
 
-      rerender(spectrumPanelTree(frame([RANGE.yMinDb - 1, RANGE.yMinDb - 2])));
-      expect(container.querySelector('[data-spectrum-live="primary"]')).toBeNull();
-      expect(fillEdge(container)).toBe(contourFor(floorLevels));
-
-      fireEvent.click(container.querySelector('[data-spectrum-max-hold-hit="primary"]'));
-      expect(fillEdge(container)).toBeUndefined();
-    }
-  );
-
-  it("uses the visible floor for the Max Hold stroke and clear target after frequency zoom", () => {
+  it("omits the collapsed Max Hold stroke and clear target after frequency zoom", () => {
     const frame = (smoothDb) =>
       liveAudioData(liveResult({ bandCentersHz: [100, 500, 1000, 10000], smoothDb }), {
         panelControls: {
@@ -1295,9 +1283,8 @@ describe("SpectrumPanel Max", () => {
 
     const hold = container.querySelector('[data-spectrum-max-fill="primary"]');
     const clear = container.querySelector('[data-spectrum-max-hold-hit="primary"]');
-    expect(hold?.getAttribute("d")).toBe("M 0.00 260.00 L 1000.00 260.00");
-    expect(hold?.getAttribute("stroke")).toBe("var(--ui-spectrum-primary)");
-    expect(clear?.getAttribute("d")).toBe(hold?.getAttribute("d"));
+    expect(hold).toBeNull();
+    expect(clear).toBeNull();
   });
 
   it("does not draw a floor-level Max Hold stroke for a peak entirely outside the frequency range", () => {
@@ -1333,10 +1320,9 @@ describe("SpectrumPanel Max", () => {
     const { container, rerender } = renderPanel(frame([-96, -40, -96, -30, -96, -96, -55, -96]));
     rerender(spectrumPanelTree(frame(bandCentersHz.map(() => -97))));
 
-    // The fill still uses the original contour. Its retraced segments at x=0 and x=1000
-    // enclose no fill and must not contribute to the clickable stroke.
-    expect(fillEdge(container)).toContain("M 0.00 260.00 L 0.00 86.67 L 0.00 260.00");
-    expect(fillEdge(container)).toContain("L 1000.00 260.00 L 1000.00 133.10 L 1000.00 260.00");
+    expect(fillEdge(container)).toBe(
+      "M 0.00 260.00 L 397.94 55.71 L 602.06 260.00 L 602.06 260 L 0.00 260 Z"
+    );
     const clear = container.querySelector('[data-spectrum-max-hold-hit="primary"]');
     expect(clear?.getAttribute("d")).toBe("M 0.00 260.00 L 397.94 55.71 L 602.06 260.00");
 

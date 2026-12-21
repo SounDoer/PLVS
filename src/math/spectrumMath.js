@@ -1,142 +1,103 @@
-import {
-  SPEC_VIEW_H,
-  SPECTRUM_SETTINGS,
-  rangedFreqToXFrac,
-  spectrumDbToYProjector,
-  spectrumFloorDb,
-} from "../config/scales.js";
+import { SPEC_VIEW_H as H, SPECTRUM_SETTINGS, normalizeSpectrumRange } from "../config/scales.js";
 
-const SPECTRUM_VIEW_W = 1000.0;
-const FLOOR_Y = SPEC_VIEW_H.toFixed(2);
-const FLOOR_POINT_SUFFIX = ` ${FLOOR_Y}`;
-
-/**
- * Reconstruct spectrum SVG path from band centers and dB values.
- * @param {number[]} centers - band center frequencies in Hz
- * @param {number[]} db - smoothed dB per band
- * @param {{ minHz?: number, maxHz?: number, yMaxDb?: number, yMinDb?: number }} range - optional display range
- * @returns {string} SVG path d attribute
- */
-/**
- * The x of every point on the curve depends only on the grid and the frequency range, never on the
- * dB row -- so one frame's four to six paths, and every frame after it, project the same grid
- * values and format the same grid strings. Caching them is where most of a path build's cost went:
- * measured at 0.20 ms per path before, 0.08 ms after, for byte-identical output.
- *
- * Keyed on the grid's shape rather than its identity, because the grid arrives as a fresh array.
- * Small and cleared whole: the entries in play are one per (panel range, sample rate).
- */
-const X_STRING_CACHE_LIMIT = 8;
-const xStringCache = new Map();
-
-function spectrumGridStrings(centers, range) {
-  const count = centers.length;
-  const key = `${count}:${centers[0]}:${centers[count - 1]}:${range.minHz}:${range.maxHz}`;
-  const cached = xStringCache.get(key);
-  if (cached && cached.centers.every((hz, i) => hz === centers[i])) return cached;
-  const xs = new Array(count);
-  for (let i = 0; i < count; i += 1) {
-    xs[i] = (rangedFreqToXFrac(centers[i], range.minHz, range.maxHz) * SPECTRUM_VIEW_W).toFixed(2);
-  }
-  if (xStringCache.size >= X_STRING_CACHE_LIMIT) xStringCache.clear();
-  // A narrow signal can leave most points pinned to the baseline. Keep their exact SVG
-  // coordinates in the same bounded cache as x, independent of the selected dB range.
-  const grid = {
-    centers: Array.from(centers),
-    xs,
-    floorPoints: xs.map((x) => x + FLOOR_POINT_SUFFIX),
-  };
-  xStringCache.set(key, grid);
-  return grid;
+// The calibrated PSD bank saturates at this value. A saturated sample
+// cannot distinguish digital silence from a signal below its resolution.
+export const SPECTRUM_BANK_MIN_DB = 10 * Math.log10(1e-20) + 16.5;
+const W = 1000;
+const grids = new Map();
+function spectrumGrid(
+  centers,
+  { minHz = SPECTRUM_SETTINGS.minHz, maxHz = SPECTRUM_SETTINGS.maxHz }
+) {
+  const key = `${centers.length}:${minHz}:${maxHz}`;
+  const cached = grids.get(key);
+  if (cached?.centers.every((hz, i) => hz === centers[i])) return cached.x;
+  const x = Array.from(centers, (hz) => (W * Math.log(hz / minHz)) / Math.log(maxHz / minHz));
+  if (grids.size >= 8) grids.clear();
+  grids.set(key, { centers: Array.from(centers), x });
+  return x;
 }
 
 export function buildSpectrumSvgFromBandsAndDb(centers, db, range = {}) {
   return buildSpectrumContour(centers, db, range)?.path ?? "";
 }
 
-function spectrumVisiblePoints(xs, points) {
-  if (!xs.some((x, index) => x === xs[index - 1])) return points;
-
-  const visible = [];
-  for (let first = 0; first < xs.length;) {
-    let last = first;
-    while (xs[last + 1] === xs[first]) last += 1;
-
-    // At an edge only the point that joins the visible span matters. Inside the plot, keep the
-    // two ends of a vertical step and omit excursions that retrace it without adding fill.
-    if (first === last || first > 0) visible.push(points[first]);
-    if (last > first && last < xs.length - 1 && (first === 0 || points[last] !== points[first])) {
-      visible.push(points[last]);
-    }
-    first = last + 1;
-  }
-  return visible;
-}
-
-function buildSpectrumHitEdge(xs, points, path) {
-  const visible = spectrumVisiblePoints(xs, points);
-  const runs = [];
-  let start = 0;
-  for (let i = 1; i < visible.length; i += 1) {
-    if (visible[i - 1].endsWith(FLOOR_POINT_SUFFIX) && visible[i].endsWith(FLOOR_POINT_SUFFIX)) {
-      // The upper edge coincides with the baseline here, leaving the plot blank.
-      if (i - start > 1) runs.push(`M ${visible.slice(start, i).join(" L ")}`);
-      start = i;
-    }
-  }
-  if (start === 0 && visible === points) return path;
-  if (visible.length - start > 1) runs.push(`M ${visible.slice(start).join(" L ")}`);
-  return runs.join(" ");
-}
-
-// The SVG grid has only 26,001 possible ordinates at two decimal places.
-// Cache on demand. At a half step the multiplication can round a value
-// from just below the tie up to it, so let toFixed resolve those cases.
-const yStrings = new Array(SPEC_VIEW_H * 100 + 1);
-function spectrumYString(y) {
-  const scaled = y * 100;
-  const index = Math.round(scaled);
-  if (index - scaled === 0.5 || !(y >= 0 && y <= SPEC_VIEW_H)) return y.toFixed(2);
-  return (yStrings[index] ??= y.toFixed(2));
-}
-
+// Split each segment where it crosses the plot. Only the area can follow the
+// upper frame while both endpoints are above it. Never stroke that closure.
 export function buildSpectrumContour(centers, db, range = {}, { includeHitEdge = false } = {}) {
   if (!centers.length || centers.length !== db?.length) return null;
-  // Silence arrives as the bank's numerical floor (about -187 dB); drawn, it would clamp into a
-  // flat line along the bottom edge that reads as a measurement. A row wholly off the chart is
-  // not drawn at all.
-  const floorDb = spectrumFloorDb(range);
-  if (!db.some((value) => value >= floorDb)) return null;
-  const { xs, floorPoints } = spectrumGridStrings(centers, range);
-  const projectY = spectrumDbToYProjector(range);
-  const pts = new Array(centers.length);
-  let hasArea = false;
-  let previousY = FLOOR_Y;
-  for (let i = 0; i < centers.length; i += 1) {
-    const onFloor = db[i] <= floorDb;
-    const y = onFloor ? FLOOR_Y : spectrumYString(projectY(db[i]));
-    // Clamping and rounding can collapse a segment to a single x coordinate or to the floor.
-    hasArea ||= i > 0 && xs[i] !== xs[i - 1] && (y !== FLOOR_Y || previousY !== FLOOR_Y);
-    pts[i] = onFloor ? floorPoints[i] : `${xs[i]} ${y}`;
-    previousY = y;
+  const xs = spectrumGrid(centers, range);
+  const { yMinDb, yRangeDb } = normalizeSpectrumRange(range);
+  const project = (d) => (Number.isFinite(d) ? H - ((d - yMinDb) / yRangeDb) * H : NaN);
+  let path = "",
+    fillEdge = "",
+    hitEdge = "",
+    last = "",
+    lastHit = "",
+    startX = "",
+    endX = "";
+  function close() {
+    if (endX) {
+      fillEdge += ` L ${endX} 260 L ${startX} 260 Z`;
+      endX = "";
+    }
+    last = lastHit = "";
   }
-  if (!hasArea) {
-    const { minHz = SPECTRUM_SETTINGS.minHz, maxHz = SPECTRUM_SETTINGS.maxHz } = range;
-    const hasVisibleLevel = db.some(
-      (value, index) =>
-        Number.isFinite(value) &&
-        value >= floorDb &&
-        centers[index] >= minHz &&
-        centers[index] <= maxHz
-    );
-    if (!hasVisibleLevel) return null;
+  let y = project(db[0]);
+  for (let i = 1; i < xs.length; i++) {
+    const x0 = xs[i - 1],
+      x1 = xs[i],
+      y0 = y,
+      y1 = project(db[i]);
+    y = y1;
+    if (
+      !Number.isFinite(y0 + y1 + x0 + x1) ||
+      x1 <= 0 ||
+      x0 >= W ||
+      x1 <= x0 ||
+      Math.min(y0, y1) > H
+    ) {
+      close();
+      continue;
+    }
+    const left = Math.max(0, x0),
+      right = Math.min(W, x1);
+    const a = left === x0 ? y0 : y0 + ((y1 - y0) * (left - x0)) / (x1 - x0);
+    const b = right === x1 ? y1 : y0 + ((y1 - y0) * (right - x0)) / (x1 - x0);
+    if (Math.min(a, b) > H) {
+      close();
+      continue;
+    }
+    const cross = (bound) => left + ((right - left) * (bound - a)) / (b - a);
+    const l = (a > H ? cross(H) : left).toFixed(2),
+      r = (b > H ? cross(H) : right).toFixed(2);
+    const u = Math.min(H, Math.max(0, a)).toFixed(2),
+      v = Math.min(H, Math.max(0, b)).toFixed(2);
+    const p = `${a < 0 && b >= 0 ? cross(0).toFixed(2) : l} ${u}`;
+    const q = `${b < 0 && a >= 0 ? cross(0).toFixed(2) : r} ${v}`;
+    const visible = Math.max(a, b) >= 0 && p !== q;
+    if (visible) path += (p === last ? "" : `${path ? " " : ""}M ${p}`) + ` L ${q}`;
+    last = visible ? q : "";
+    if (l === r || (u === "260.00" && v === "260.00")) {
+      close();
+      continue;
+    }
+    if (!endX) {
+      startX = l;
+      fillEdge += `${fillEdge ? " " : ""}M ${l} ${u}`;
+    }
+    if (a < 0 && b >= 0) fillEdge += ` L ${p}`;
+    if (b < 0 && a >= 0) fillEdge += ` L ${q}`;
+    fillEdge += ` L ${r} ${v}`;
+    endX = r;
+    if (includeHitEdge && visible) {
+      hitEdge += (lastHit === p ? "" : `${hitEdge ? " " : ""}M ${p}`) + ` L ${q}`;
+      lastHit = q;
+    } else lastHit = "";
+    if (b > H) close();
   }
-  const path = `M ${pts.join(" L ")}`;
-  const lastX = xs.at(-1);
-  const floorPath =
-    !hasArea && xs[0] !== lastX ? `M ${xs[0]} ${FLOOR_Y} L ${lastX} ${FLOOR_Y}` : "";
-  const hitEdge = includeHitEdge ? (hasArea ? buildSpectrumHitEdge(xs, pts, path) : floorPath) : "";
-  return { path, hasArea, fillEdge: hasArea ? path : floorPath, hitEdge };
+  close();
+  return path || fillEdge ? { path, hasArea: !!fillEdge, fillEdge, hitEdge } : null;
 }
 
 /**
@@ -410,6 +371,7 @@ export function spectrumTiltOffsets(centers, tiltDbPerOctave) {
 export function applySpectrumTilt(values, offsets) {
   if (!offsets || !values?.length || values.length !== offsets.length) return values;
   const out = new Array(values.length);
-  for (let i = 0; i < values.length; i += 1) out[i] = values[i] + offsets[i];
+  for (let i = 0; i < values.length; i += 1)
+    out[i] = Number.isFinite(values[i]) ? values[i] + offsets[i] : NaN;
   return out;
 }

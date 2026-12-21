@@ -49,6 +49,9 @@ independently from interface Border. Render the resolved color directly at full 
 
 Use 4px dashes and 4px gaps for every dashed measurement guide, including events,
 selection, crosshairs, spatial guides and timeline edge hints. Keep ordinary grid lines solid.
+Connect samples in log frequency and displayed dB before clipping. Hide the peak dot and label together outside the plot. Anchor dots to the current curve at the tracked frequency and displace labels only.
+Keep a 10px click target on visible Spectrum Hold edges. Exclude clipped closures and zero-area fills. Hover retains measured post-Tilt values beyond the plot. Use a dash for unavailable values, including readings at the calibrated bank floor.
+
 Spectrum peak labels share the hover HUD's 40% Control surface and 2px backdrop blur.
 
 Crosshair and latest-time lines draw Primary Text at 40% opacity. Off-window selection lines draw the resolved Selection at 60%. These overlays let traces show through.

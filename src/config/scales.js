@@ -92,7 +92,7 @@ export const SPECTRUM_SETTINGS = {
   maxHz: 20000,
 };
 
-function normalizeSpectrumRange(range = {}) {
+export function normalizeSpectrumRange(range = {}) {
   const yMaxDb = Number.isFinite(range.yMaxDb) ? range.yMaxDb : SPEC_DB_MAX;
   const yMinDb = Number.isFinite(range.yMinDb)
     ? range.yMinDb

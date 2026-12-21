@@ -17,7 +17,6 @@ import { useSpectrumState } from "./SpectrumState.jsx";
 import {
   applySpectrumTilt,
   buildSpectrumContour,
-  buildSpectrumSvgFromBandsAndDb,
   spectrumTiltOffsets,
 } from "../../math/spectrumMath.js";
 import {
@@ -51,7 +50,6 @@ import {
   buildAdaptiveFreqTicks,
   rangedFreqToXFrac,
   spectrumDbToTopFrac,
-  spectrumFloorDb,
 } from "../../config/scales";
 import {
   anchorFromPointer,
@@ -79,28 +77,6 @@ const HOLD_DISPLAY_SMOOTHING_ALPHA = 0.06;
 /**
  * @param {string} path
  */
-function buildSpectrumAreaPath(path) {
-  if (!path) return "";
-  return `${path} L 1000 260 L 0 260 Z`;
-}
-
-function spectrumPeakFill(contour, ink) {
-  if (!contour?.fillEdge) return null;
-  if (contour.hasArea) return { d: buildSpectrumAreaPath(contour.fillEdge) };
-  return {
-    d: contour.fillEdge,
-    fill: "none",
-    stroke: ink,
-    strokeOpacity: CHART_FILL_OPACITY,
-    strokeWidth: "var(--ui-chart-envelope-width)",
-    vectorEffect: "non-scaling-stroke",
-  };
-}
-
-function buildSpectrumPathFromData(centers, dbList, range) {
-  return buildSpectrumSvgFromBandsAndDb(centers, dbList ?? [], range);
-}
-
 function canSmoothSpectrumResult(result) {
   return Boolean(result?.bandCentersHz?.length && result?.smoothDb?.length);
 }
@@ -426,15 +402,24 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
             maxHz: spectrumRange.maxHz,
           }
         );
-    return tracked.map((peak) => ({
-      key: peak.index,
-      left: rangedFreqToXFrac(peak.freq, spectrumRange.minHz, spectrumRange.maxHz),
-      // Height off the live curve, not the slow one the peak was found on, so the dot rides the
-      // line the user can actually see. It bobs with the music while its frequency holds still,
-      // which is the split being drawn here: where a peak is, versus how loud it is right now.
-      top: spectrumDbToTopFrac(liveDb[peak.index] ?? peak.db, spectrumRange),
-      freqLabel: formatSpectrumFreq(peak.freq),
-    }));
+    const { minHz, maxHz, yMinDb, yMaxDb } = spectrumRange;
+    return tracked.flatMap((peak) => {
+      if (peak.freq < minHz || peak.freq > maxHz) return [];
+      const left = rangedFreqToXFrac(peak.freq, minHz, maxHz);
+      const db = spectrumHoverValue(
+        liveDb,
+        spectrumHoverSegment(left, panelSpectrumData.bands, minHz, maxHz)
+      );
+      if (!Number.isFinite(db) || db < yMinDb || db > yMaxDb) return [];
+      return [
+        {
+          key: peak.index,
+          left,
+          top: spectrumDbToTopFrac(db, spectrumRange),
+          freqLabel: formatSpectrumFreq(peak.freq),
+        },
+      ];
+    });
   }, [
     spectrumPeakMarkers,
     normalizedPanelControls.spectrumOctaveSmoothing,
@@ -726,20 +711,27 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
       spectrumRange.minHz,
       spectrumRange.maxHz
     );
-    const db = spectrumHoverValue(data.dbList, segment, spectrumRange);
-    if (!Number.isFinite(db)) return null;
-    const dbB = spectrumHoverValue(data.dbListB, segment, spectrumRange);
-    // Below the display range is off the chart -- in silence, the bank's numerical floor --
-    // so it reads "-" and has no point to mark, like a curve that is not drawn there.
-    const floorDb = spectrumFloorDb(spectrumRange);
-    const onChart = db >= floorDb;
+    const db = spectrumHoverValue(
+      data.dbList,
+      segment,
+      isSnapshot ? snapResolved?.data?.dbList : liveSpectrumResult?.smoothDb
+    );
+    const dbB = spectrumHoverValue(
+      data.dbListB,
+      segment,
+      isSnapshot ? snapResolved?.data?.dbListB : liveSpectrumResult?.smoothDbB
+    );
+    const guide = [db, dbB].find(
+      (v) => Number.isFinite(v) && v >= spectrumRange.yMinDb && v <= spectrumRange.yMaxDb
+    );
+    const label = (v) => (Number.isFinite(v) ? `${v.toFixed(1)} dB` : "-");
     return {
       segment,
       leftPct: rangedFreqToXFrac(segment.hz, spectrumRange.minHz, spectrumRange.maxHz) * 100,
-      topPct: onChart ? spectrumDbToTopFrac(db, spectrumRange) * 100 : null,
+      topPct: guide == null ? null : spectrumDbToTopFrac(guide, spectrumRange) * 100,
       freqLabel: formatSpectrumFreq(segment.hz),
-      dbLabel: onChart ? `${db.toFixed(1)} dB` : "-",
-      dbLabelB: Number.isFinite(dbB) ? (dbB >= floorDb ? `${dbB.toFixed(1)} dB` : "-") : null,
+      dbLabel: label(db),
+      dbLabelB: data.dbListB?.length ? label(dbB) : null,
       noteLabel: freqToNote(segment.hz),
     };
   }, hoverKey);
@@ -807,16 +799,8 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     if (panelVisible === false) return null;
     const startedAt = beginPanelCpuSample();
     const paths = {
-      curve: buildSpectrumPathFromData(
-        panelSpectrumCenters,
-        panelSpectrumData?.dbList,
-        spectrumRange
-      ),
-      curveB: buildSpectrumPathFromData(
-        panelSpectrumCenters,
-        panelSpectrumData?.dbListB,
-        spectrumRange
-      ),
+      curve: buildSpectrumContour(panelSpectrumCenters, panelSpectrumData?.dbList, spectrumRange),
+      curveB: buildSpectrumContour(panelSpectrumCenters, panelSpectrumData?.dbListB, spectrumRange),
       maxHold: readoutMaxDb
         ? buildSpectrumContour(panelSpectrumCenters, readoutMaxDb, spectrumRange, {
             includeHitEdge: clearMaxHoldOnClick,
@@ -847,8 +831,8 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     spectrumXAxis.axisPx,
     spectrumYAxis.axisPx
   );
-  const displayPanelSpectrumPath = displayPaths.curve;
-  const displayPanelSpectrumPathB = displayPaths.curveB;
+  const displayPanelSpectrumPath = displayPaths.curve?.path;
+  const displayPanelSpectrumPathB = displayPaths.curveB?.path;
   const maxHoldHitEdge = displayPaths.maxHold?.hitEdge;
   const maxHoldHitEdgeB = displayPaths.maxHoldB?.hitEdge;
   // One fill, and the Max mode decides what its upper edge is: the decaying peak, the
@@ -863,8 +847,12 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     if (spectrumMaxHold === "off" || !readoutMaxDb?.length) return null;
     const pair = Boolean(hoverLegend && readoutMaxDbB?.length);
     const reading = (values, channel, color) => {
-      const db = spectrumHoverValue(values, spectrumHover.segment, spectrumRange);
-      if (!Number.isFinite(db) || db < spectrumFloorDb(spectrumRange)) return null;
+      const db = spectrumHoverValue(
+        values,
+        spectrumHover.segment,
+        channel ? envelope.dbListB : envelope.dbList
+      );
+      if (!Number.isFinite(db)) return null;
       const label = pair ? hoverLegend[channel].label + " " : "";
       return { text: label + db.toFixed(1) + (pair ? "" : " dB"), color };
     };
@@ -872,18 +860,13 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     if (pair) readings.push(reading(readoutMaxDbB, 1, secondaryInk));
     return maxHoldHudField(spectrumMaxHold, readings, pair ? "dB" : "");
   };
-  const primaryPeakFill =
-    spectrumMaxHold !== "off" ? spectrumPeakFill(displayPaths.maxHold, primaryInk) : null;
-  const primaryFill =
-    primaryPeakFill ??
-    (displayPanelSpectrumPath ? { d: buildSpectrumAreaPath(displayPanelSpectrumPath) } : null);
-  const secondaryPeakFill =
-    spectrumMaxHold !== "off" ? spectrumPeakFill(displayPaths.maxHoldB, secondaryInk) : null;
-  const secondaryFill =
-    secondaryPeakFill ??
-    (displayPanelSpectrumPathB ? { d: buildSpectrumAreaPath(displayPanelSpectrumPathB) } : null);
+  const fill = (held, current) => {
+    const edge = (spectrumMaxHold === "off" ? current : (held ?? current))?.fillEdge;
+    return edge ? { d: edge } : null;
+  };
+  const primaryFill = fill(displayPaths.maxHold, displayPaths.curve);
+  const secondaryFill = fill(displayPaths.maxHoldB, displayPaths.curveB);
   const canCaptureCurrentSnapshot = historyChartInteractive && totalSamples > 0;
-
   if (snapshotMissing || snapResolved?.readState) {
     return (
       <div
@@ -984,7 +967,10 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
                     stroke="var(--ui-spectrum-grid)"
                     name="spectrum"
                   />
-                  {primaryFill || secondaryFill || displayPanelSpectrumPathB ? (
+                  {primaryFill ||
+                  secondaryFill ||
+                  displayPanelSpectrumPath ||
+                  displayPanelSpectrumPathB ? (
                     <g>
                       {/* Secondary is painted first so primary stays on top where the two
                             coincide (mono in L/R, a one-sided pair in M/S). */}

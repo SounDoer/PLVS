@@ -243,9 +243,10 @@ also affect the displayed levels. Use Level Meter in Peak mode to check sample p
 At 88.2 and 96 kHz the analyzer doubles its FFT lengths. At 176.4 and 192 kHz it quadruples them.
 This keeps bass separation and response time close to those at 44.1 and 48 kHz respectively.
 Brief changes can now appear slower at high rates, including moving stereo positions and
-Waveform frequency colors. Hover follows the visible line between measured frequencies, including where it meets the
-display limits. At an exact sample above the ceiling, Hover retains its measured value.
-A segment entirely below the display floor has no reading.
+Waveform frequency colors. Hover reports levels after Tilt, including readings outside the display
+range. The guide follows the first in-range curve. Unavailable readings show a dash.
+A peak outside the plot loses both its dot and label. Only the visible upper edge of a Live
+Max Hold fill can be clicked to clear it.
 
 View the spectrum **Combined**,
 as **L / R**, or as **M / S**; set **Max Hold** to **Off**, **Decay** or **Hold**; adjust tilt, octave
