@@ -264,21 +264,6 @@ fn normalize_process_capture_format(sample_rate: u32, channels: u16) -> (u32, u1
   (sample_rate, channels)
 }
 
-/// Replace a reloaded desktop's channel without reopening the device.
-#[tauri::command]
-pub fn rejoin_audio_stream(
-  state: State<'_, AppState>,
-  stream_id: u32,
-  on_frame: tauri::ipc::Channel<tauri::ipc::InvokeResponseBody>,
-) -> Result<(u64, u32, crate::engine::live_session::Boundary), String> {
-  let _transition = state.begin_transition()?;
-  let source = state.source.lock().map_err(|_| "source unavailable")?;
-  if !matches!(&*source,EngineSource::Live{id,..} if *id==stream_id) {
-    return Err("Live source changed".into());
-  }
-  state.live.rejoin(stream_id, on_frame)
-}
-
 #[tauri::command]
 pub fn reserve_audio_stream(state: State<'_, AppState>) -> Result<u32, String> {
   state.live.reserve()
@@ -301,7 +286,6 @@ pub fn audio_start(
   mix_routing: Option<crate::audio::capture::MixRouting>,
   continue_session: Option<bool>,
   continuation_key: Option<(String, String)>,
-  on_frame: tauri::ipc::Channel<tauri::ipc::InvokeResponseBody>,
   state: State<'_, AppState>,
 ) -> Result<(), String> {
   if usize::from(process_id.is_some())
@@ -364,8 +348,7 @@ pub fn audio_start(
   let pool: FrameSubscribers = Arc::new(crate::engine::live_session::LiveOutput {
     defer_history: cfg!(target_os = "linux") && application_id.is_some(),
     control: state.live.control.clone(),
-    main: on_frame,
-    progress: state.live.begin_delivery(stream_id)?,
+    progress: state.live.begin_capture(stream_id)?,
   });
   if let Some(attempt) = recovery_attempt {
     log::info!("Opening replacement capture (stream={stream_id}, attempt={attempt})");
@@ -842,33 +825,15 @@ pub fn set_dialogue_vad_engine(engine: String, state: State<'_, AppState>) -> Re
   apply_dialogue_vad_engine(&state.inner().dialogue_vad_engine, &engine)
 }
 
-/// UI heartbeat: records the highest frame `seq` the webview has finished processing. The capture
-/// bridge reads it to bound how many frames it sends ahead of a possibly-stalled UI. Monotonic:
-/// out-of-order or stale acks are ignored.
-#[tauri::command]
-pub fn ack_frames(
-  stream_id: u32,
-  seq: u64,
-  loss_seq: Option<u64>,
-  state: State<'_, AppState>,
-) -> Result<(), String> {
-  if let Some(loss) = loss_seq {
-    state.live.acknowledge_loss(stream_id, loss);
-  } else {
-    state.live.acknowledge(stream_id, seq);
-  }
-  Ok(())
-}
-
 /// Hidden, read-only performance diagnostic. It is intentionally not wired to React or normal UI.
 #[tauri::command]
 pub fn get_ui_frame_diagnostics(state: State<'_, AppState>) -> Result<UiFrameDiagnostics, String> {
-  let acked_frames = state.live.acknowledged();
+  let inflight = state.live.readers.desktop_inflight();
   Ok(
     state
       .inner()
       .ui_frame_diagnostics
-      .snapshot(acked_frames, cpal_backend::MAX_FRAMES_INFLIGHT),
+      .snapshot(inflight, cpal_backend::MAX_FRAMES_INFLIGHT),
   )
 }
 

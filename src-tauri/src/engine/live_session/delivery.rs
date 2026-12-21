@@ -1,7 +1,7 @@
 //! One meter producer. Every attachment owns its own queue and cumulative credit.
 //! No encoder, transport call or wait for a reader runs on the meter worker.
 use super::demand::{self, Plan, Registry};
-use super::{Boundary, LiveOutput, StreamProgress};
+use super::{Boundary, StreamProgress};
 use crate::ipc::types::AnalysisRequests;
 use crate::{
   audio::cpal_backend::{frame_inflight_exceeds, MAX_FRAMES_INFLIGHT},
@@ -13,10 +13,10 @@ use std::{
   collections::VecDeque,
   sync::{
     atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering},
-    mpsc::{sync_channel, Receiver, SyncSender},
+    mpsc::{sync_channel, SyncSender},
     Arc, Mutex,
   },
-  thread::{self, JoinHandle},
+  thread,
 };
 use tauri::ipc::InvokeResponseBody;
 
@@ -109,7 +109,7 @@ enum Message {
   Frame {
     seq: u64,
     frame: Arc<AudioFramePayload>,
-    _queued: Option<Queued>,
+    _queued: Queued,
     projection: Option<Arc<AnalysisRequests>>,
     version: Option<u64>,
     history: Progress,
@@ -120,7 +120,7 @@ enum Message {
   Loss {
     seq: u64,
     chunks: u64,
-    _queued: Option<Queued>,
+    _queued: Queued,
     boundary: Boundary,
   },
 }
@@ -207,65 +207,6 @@ impl Message {
   }
 }
 
-struct DesktopReader {
-  incoming: Receiver<Message>,
-  progress: Arc<StreamProgress>,
-}
-
-impl DesktopReader {
-  // Keep the worker available for a channel replacement even if the old
-  // WebView has gone away. Never hold the replacement lock during a send.
-  pub(crate) fn serve(
-    self,
-    output: &LiveOutput,
-    diagnostics: &UiFrameDiagnosticsCounters,
-    resumed: bool,
-  ) -> Result<(), String> {
-    let send = |message: Encoded| -> Result<(), String> {
-      let (channel, revision) = {
-        let target = self
-          .progress
-          .replacement
-          .lock()
-          .map_err(|_| "delivery unavailable")?;
-        message.issue(&self.progress);
-        if self.progress.disconnected.load(Ordering::Acquire) {
-          return Ok(());
-        }
-        (
-          target.as_ref().unwrap_or(&output.main).clone(),
-          self.progress.revision.load(Ordering::Relaxed),
-        )
-      };
-      if let Err(error) = channel.send(message.body) {
-        let _guard = self
-          .progress
-          .replacement
-          .lock()
-          .map_err(|_| "delivery unavailable")?;
-        if revision == self.progress.revision.load(Ordering::Relaxed) {
-          self.progress.disconnected.store(true, Ordering::Release);
-          log::warn!("Desktop delivery suspended until rejoin: {error}");
-        }
-      } else if let Some(seq) = message.frame {
-        diagnostics.record_sent(seq, self.progress.acknowledged.load(Ordering::Relaxed));
-      }
-      Ok(())
-    };
-    if !resumed {
-      send(Encoded {
-        body: InvokeResponseBody::Json(r#"{"sessionRestarted":true}"#.into()),
-        frame: None,
-        loss: None,
-      })?;
-    }
-    while let Ok(message) = self.incoming.recv() {
-      send(message.encode()?)?;
-    }
-    Ok(())
-  }
-}
-
 struct Subscription {
   display: u64,
   outgoing: SyncSender<Message>,
@@ -273,7 +214,7 @@ struct Subscription {
   frames: u64,
   losses: u64,
   pending_loss: Option<(u64, u64)>,
-  backlog: Option<Arc<Backlog>>,
+  backlog: Arc<Backlog>,
   charged: VecDeque<(u64, usize)>,
   bytes: usize,
   skipped: u64,
@@ -289,7 +230,7 @@ impl Subscription {
       frames: 0,
       losses: 0,
       pending_loss: None,
-      backlog: None,
+      backlog: Arc::default(),
       charged: VecDeque::with_capacity(MAX_FRAMES_INFLIGHT as usize),
       bytes: 0,
       skipped: 0,
@@ -351,13 +292,9 @@ impl Subscription {
     }
   }
 
-  fn enqueue(&self, bytes: usize, build: impl FnOnce(Option<Queued>) -> Message) -> bool {
-    let charge = match &self.backlog {
-      Some(backlog) => match backlog.reserve(bytes) {
-        Some(charge) => Some(charge),
-        None => return false,
-      },
-      None => None,
+  fn enqueue(&self, bytes: usize, build: impl FnOnce(Queued) -> Message) -> bool {
+    let Some(charge) = self.backlog.reserve(bytes) else {
+      return false;
     };
     self.outgoing.try_send(build(charge)).is_ok()
   }
@@ -412,6 +349,7 @@ impl Subscription {
 // producer state. IPC callers take a copy of the current stream's credit
 // handle and never hold it across a transport call.
 pub(super) struct Port {
+  pub(super) desktop_stream: Option<u32>,
   producer: Mutex<Subscription>,
   current: Mutex<Arc<StreamProgress>>,
   grid_stream: AtomicU32,
@@ -424,6 +362,7 @@ pub(super) struct Port {
 impl Port {
   pub(super) fn start(
     id: u64,
+    desktop: Option<(u32, Arc<UiFrameDiagnosticsCounters>)>,
     send: impl Fn(InvokeResponseBody) -> Result<(), String> + Send + 'static,
     failed: impl FnOnce() + Send + 'static,
   ) -> Result<Arc<Self>, String> {
@@ -431,6 +370,7 @@ impl Port {
     let (tx, rx) = sync_channel((MAX_FRAMES_INFLIGHT + LOSS_LIMIT + 1) as usize);
     let initial = StreamProgress::new(0);
     let port = Arc::new(Self {
+      desktop_stream: desktop.as_ref().map(|(id, _)| *id),
       wake: tx.clone(),
       notified: Default::default(),
       wake_queued: Default::default(),
@@ -465,6 +405,11 @@ impl Port {
             }
             drop(port);
             send(encoded.body)?;
+            if let (Some(seq), Some((_, diagnostics)), Some(port)) =
+              (encoded.frame, &desktop, target.upgrade())
+            {
+              diagnostics.record_sent(seq, port.progress().acknowledged.load(Ordering::Relaxed));
+            }
           }
           Ok(())
         };
@@ -502,13 +447,16 @@ impl Port {
     let Some(stream) = boundary.stream_id else {
       return;
     };
+    if self.desktop_stream.is_some_and(|id| id != stream) {
+      return;
+    }
     let mut sub = self.producer.lock().unwrap_or_else(|e| e.into_inner());
     if sub.progress.id != stream {
       let fresh = StreamProgress::new(stream);
       *self.current.lock().unwrap_or_else(|e| e.into_inner()) = fresh.clone();
-      let backlog = sub.backlog.take().unwrap_or_default();
+      let backlog = sub.backlog.clone();
       *sub = Subscription::new(sub.display, sub.outgoing.clone(), fresh);
-      sub.backlog = Some(backlog);
+      sub.backlog = backlog;
     }
     publish(&mut sub);
   }
@@ -516,7 +464,6 @@ impl Port {
 
 #[derive(Default)]
 pub(crate) struct Delivery {
-  desktop: Option<Subscription>,
   registry: Arc<Mutex<Registry>>,
   grid: Vec<f64>,
   grid_id: u64,
@@ -530,29 +477,19 @@ impl Delivery {
     }
   }
 
-  pub fn desktop(
-    registry: Arc<Mutex<Registry>>,
-    output: Arc<LiveOutput>,
-    diagnostics: Arc<UiFrameDiagnosticsCounters>,
-    resumed: bool,
-  ) -> std::io::Result<(Self, JoinHandle<Result<(), String>>)> {
-    output.progress.measured.store(resumed, Ordering::Release);
-    let mut delivery = Self::new(registry);
-    let reader = delivery.subscribe(output.progress.clone());
-    let worker = thread::Builder::new()
-      .name("live-desktop".into())
-      .spawn(move || reader.serve(&output, &diagnostics, resumed))?;
-    Ok((delivery, worker))
-  }
-
-  fn subscribe(&mut self, progress: Arc<StreamProgress>) -> DesktopReader {
-    let (outgoing, incoming) = sync_channel((MAX_FRAMES_INFLIGHT + LOSS_LIMIT) as usize);
-    self.desktop = Some(Subscription::new(0, outgoing, progress.clone()));
-    DesktopReader { incoming, progress }
-  }
-
-  pub fn desktop_messages(&self) -> u64 {
-    self.desktop.as_ref().map_or(0, |r| r.frames + r.losses)
+  pub fn desktop_messages(&self, stream: u32) -> u64 {
+    let plan = self
+      .registry
+      .lock()
+      .unwrap_or_else(|e| e.into_inner())
+      .plan
+      .clone();
+    plan
+      .routes
+      .values()
+      .filter_map(|(_, port)| port.upgrade())
+      .find(|port| port.desktop_stream == Some(stream))
+      .map_or(0, |port| port.progress().queued.load(Ordering::Acquire))
   }
 
   pub fn losses(&mut self, chunks: u64, boundary: Boundary) {
@@ -565,11 +502,6 @@ impl Delivery {
     for port in plan.routes.values().filter_map(|(_, port)| port.upgrade()) {
       port.offer(boundary, |reader| reader.report(chunks, boundary));
     }
-    if let Some(reader) = &mut self.desktop {
-      if !reader.progress.disconnected.load(Ordering::Acquire) {
-        reader.report(chunks, boundary);
-      }
-    }
   }
 
   // None means there was no Desktop sink. Measurement continues even with no sinks.
@@ -580,41 +512,28 @@ impl Delivery {
     boundary: Boundary,
     plan: &Plan,
   ) -> Option<bool> {
-    let desktop = self
-      .desktop
-      .as_mut()
-      .filter(|r| !r.progress.disconnected.load(Ordering::Acquire));
-    let resend = desktop
-      .as_ref()
-      .is_some_and(|r| r.progress.resend_grid.swap(false, Ordering::AcqRel));
     if !frame.band_grid_centers_hz.is_empty() {
       self.grid.clone_from(&frame.band_grid_centers_hz);
       self.grid_id = frame.band_grid_id;
     } else if self.grid_id == frame.band_grid_id
-      && (resend
-        || desktop.as_ref().is_some_and(|r| r.frames == 0)
-        || plan
-          .routes
-          .values()
-          .filter_map(|(_, port)| port.upgrade())
-          .any(|p| Some(p.grid_stream.load(Ordering::Relaxed)) != boundary.stream_id))
+      && plan
+        .routes
+        .values()
+        .filter_map(|(_, port)| port.upgrade())
+        .any(|p| Some(p.grid_stream.load(Ordering::Relaxed)) != boundary.stream_id)
     {
       frame.band_grid_centers_hz.clone_from(&self.grid);
     }
     let bytes = reservation(&frame);
     let frame = Arc::new(frame);
-    let desktop = desktop.map(|reader| {
-      let accepted = reader.frame(&frame, history, boundary, bytes, plan);
-      if resend && (!accepted || frame.band_grid_centers_hz.is_empty()) {
-        reader.progress.resend_grid.store(true, Ordering::Release);
-      }
-      accepted
-    });
+    let mut desktop = None;
     for port in plan.routes.values().filter_map(|(_, port)| port.upgrade()) {
       port.offer(boundary, |reader| {
-        if reader.frame(&frame, history, boundary, bytes, plan)
-          && !frame.band_grid_centers_hz.is_empty()
-        {
+        let accepted = reader.frame(&frame, history, boundary, bytes, plan);
+        if port.desktop_stream.is_some() {
+          desktop = Some(accepted);
+        }
+        if accepted && !frame.band_grid_centers_hz.is_empty() {
           port
             .grid_stream
             .store(reader.progress.id, Ordering::Relaxed);
@@ -647,6 +566,7 @@ mod tests {
     let (release, go) = sync_channel(1);
     let port = Port::start(
       1,
+      None,
       move |_| {
         started.try_send(()).ok();
         go.recv().map_err(|e| e.to_string())
@@ -684,29 +604,35 @@ mod tests {
   }
 
   #[test]
-  fn desktop_send_failure_suspends_only_that_channel_until_rejoin() {
+  fn desktop_send_failure_retires_only_that_reader_until_rejoin() {
     use crate::engine::{live_history::Session, live_session::LiveSession};
     use std::time::{Duration, Instant};
     let live = LiveSession::default();
     let history = Session::new(std::env::temp_dir());
     let boundary = live.control.lock().unwrap().open(10, false);
-    let progress = live.begin_delivery(10).unwrap();
-    let output = Arc::new(LiveOutput {
-      defer_history: false,
-      control: live.control.clone(),
-      progress: progress.clone(),
-      main: tauri::ipc::Channel::new(|_| Err(std::io::Error::other("retired").into())),
-    });
-    let (mut delivery, worker) =
-      Delivery::desktop(live.requests.clone(), output, Arc::default(), false).unwrap();
+    let mut delivery = Delivery::new(live.requests.clone());
+    let first = live
+      .attach_reader("main", &history, None, Some((10, Arc::default())), |_| {
+        Err("retired".into())
+      })
+      .unwrap();
+    let plan = live.requests.lock().unwrap().plan.clone();
+    assert_eq!(
+      delivery.publish(frame(), Progress::default(), boundary, &plan),
+      Some(true)
+    );
     let deadline = Instant::now() + Duration::from_secs(2);
-    while !progress.disconnected.load(Ordering::Acquire) {
+    while live
+      .readers
+      .ack("main", first.reader_id, 10, 0, None)
+      .is_ok()
+    {
       assert!(Instant::now() < deadline);
       thread::yield_now();
     }
     let (tx, rx) = sync_channel(2);
     let joined = live
-      .attach_reader("main", &history, None, move |m| {
+      .attach_reader("main", &history, None, None, move |m| {
         tx.send(m).map_err(|e| e.to_string())
       })
       .unwrap();
@@ -718,11 +644,16 @@ mod tests {
     );
     assert!(rx.recv_timeout(Duration::from_secs(2)).is_ok());
     let (tx, desktop) = sync_channel(1);
-    let next = tauri::ipc::Channel::new(move |m| {
-      tx.send(m).unwrap();
-      Ok(())
-    });
-    assert_eq!(live.rejoin(10, next).unwrap().2, boundary);
+    live
+      .attach_reader(
+        "main",
+        &history,
+        None,
+        Some((10, Arc::default())),
+        move |m| tx.send(m).map_err(|e| e.to_string()),
+      )
+      .unwrap();
+    let plan = live.requests.lock().unwrap().plan.clone();
     assert_eq!(
       delivery.publish(f, Progress::default(), boundary, &plan),
       Some(true)
@@ -731,18 +662,15 @@ mod tests {
     assert!(rx.recv_timeout(Duration::from_secs(2)).is_ok());
     live.readers.detach("main", joined.reader_id);
     drop(delivery);
-    worker.join().unwrap().unwrap();
   }
 
   #[test]
   fn byte_pressure_releases_only_issued_credit_and_losses_have_a_separate_limit() {
-    let mut delivery = Delivery::default();
-    let session = super::super::LiveSession::default();
-    let progress = session.begin_delivery(1).unwrap();
-    let desktop = delivery.subscribe(progress.clone());
+    let progress = StreamProgress::new(1);
+    let (tx, incoming) = sync_channel(240);
     let frame = Arc::new(frame());
     let boundary = Boundary::default();
-    let reader = delivery.desktop.as_mut().unwrap();
+    let reader = &mut Subscription::new(0, tx, progress.clone());
     let send = |r: &mut Subscription| {
       r.frame(
         &frame,
@@ -758,7 +686,7 @@ mod tests {
     assert!(!send(reader));
     assert_eq!(reader.bytes, BYTE_LIMIT);
     assert!(matches!(
-      desktop.incoming.try_recv(),
+      incoming.try_recv(),
       Ok(Message::Frame {
         seq: 1,
         eager_ack: true,
@@ -770,23 +698,33 @@ mod tests {
     assert!(send(reader));
     assert_eq!(reader.skipped, 1);
     for _ in 0..=LOSS_LIMIT {
-      delivery.losses(3, boundary);
+      reader.report(3, boundary);
     }
-    assert_eq!(delivery.desktop_messages(), 3 + LOSS_LIMIT);
+    assert_eq!(reader.frames + reader.losses, 3 + LOSS_LIMIT);
+    // The worker must dequeue a loss before the client can return its credit.
+    assert!(matches!(
+      incoming.try_recv(),
+      Ok(Message::Frame { seq: 2, .. })
+    ));
+    assert!(matches!(
+      incoming.try_recv(),
+      Ok(Message::Frame { seq: 3, .. })
+    ));
+    assert!(matches!(
+      incoming.try_recv(),
+      Ok(Message::Loss { seq: 1, .. })
+    ));
     progress.losses_sent.store(1, Ordering::Release);
-    session.acknowledge_loss(2, 1);
-    session.acknowledge_loss(1, 2);
-    delivery.losses(3, boundary);
-    assert_eq!(delivery.desktop_messages(), 3 + LOSS_LIMIT);
-    assert_eq!(
-      delivery.desktop.as_ref().unwrap().pending_loss,
-      Some((0, 6))
-    );
-    session.acknowledge_loss(1, 1);
-    delivery.losses(3, boundary);
-    assert_eq!(delivery.desktop.as_ref().unwrap().pending_loss, None);
-    assert_eq!(delivery.desktop_messages(), 4 + LOSS_LIMIT);
-    assert_eq!(session.acknowledged(), 1);
+    progress.acknowledge_loss(2, 1);
+    progress.acknowledge_loss(1, 2);
+    reader.report(3, boundary);
+    assert_eq!(reader.frames + reader.losses, 3 + LOSS_LIMIT);
+    assert_eq!(reader.pending_loss, Some((0, 6)));
+    progress.acknowledge_loss(1, 1);
+    reader.report(3, boundary);
+    assert_eq!(reader.pending_loss, None);
+    assert_eq!(reader.frames + reader.losses, 4 + LOSS_LIMIT);
+    assert_eq!(progress.acknowledged.load(Ordering::Relaxed), 1);
   }
 
   #[test]
@@ -867,7 +805,7 @@ mod tests {
     for version in 3..60 {
       let (tx, rx) = sync_channel(1);
       let id = session
-        .attach_reader("probe", &history, None, move |message| {
+        .attach_reader("probe", &history, None, None, move |message| {
           tx.send(message).map_err(|e| e.to_string())
         })
         .unwrap()
@@ -902,6 +840,6 @@ mod tests {
       assert!(plan.routes[&id].1.upgrade().is_none());
       retired = id;
     }
-    assert_eq!(delivery.desktop_messages(), 0);
+    assert_eq!(delivery.desktop_messages(10), 0);
   }
 }

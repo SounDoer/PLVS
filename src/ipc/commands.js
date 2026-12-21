@@ -4,20 +4,9 @@ import { interfaceScale } from "../preferences/interfaceScale.js";
  */
 import { Channel, invoke } from "@tauri-apps/api/core";
 
-import { decodeFrameWire } from "./frameWire.js";
-
-/**
- * Frames arrive as one binary message: a JSON envelope with Spectrum's band rows moved into typed
- * sections behind it (`src-tauri/src/ipc/frame_encode.rs`). Tauri hands a `Raw` body to the channel
- * as an ArrayBuffer, so what reaches `onFrame` is the same frame shape as before, with those rows
- * as typed array views.
- */
-export function frameFromChannelMessage(message) {
-  const body =
-    message && typeof message === "object" && "message" in message ? message.message : message;
-  if (body instanceof ArrayBuffer) return decodeFrameWire(body);
-  return body && typeof body === "object" ? body : null;
-}
+import { decodeFrameWire, frameFromChannelMessage } from "./frameWire.js";
+import { attachLiveChannel } from "./liveChannel.js";
+import { createLiveDelivery } from "../lib/liveDelivery.js";
 
 export async function listAudioDevices() {
   return invoke("list_audio_devices");
@@ -43,11 +32,12 @@ export function migrateCaptureDeviceId(deviceId) {
 /**
  * `continueSession` resumes the statistics of the last stopped Live session (Stop then Start of
  * the same Source); otherwise the engine starts a fresh measurement.
- * @param {{ deviceId: string; rejoinId?: number; continuationKey?: string[]; onLossTotal?: (chunks:number)=>void; endpointKey?: string; recoveryAttempt?: number; onStreamId?: (id: number) => void; shouldOpen?: () => boolean; processId?: number | null; applicationId?: string | null; mixApplicationIds?: string[]; mixOutputId?: string; mixInputs?: { id: string, channels: number[] }[]; mixRouting?: { roles: string[], routes: Record<string, any>, outputRoles?: string[], applicationChannels?: number, applicationRoles?: Record<string, string[]> }; mixInput?: { id: string, channels: number[] }; continueSession?: boolean; onSessionRestarted?: () => void; onDroppedChunks?: (count: number) => void; onFrame: (payload: Partial<import("./types.js").AudioFramePayload>) => void }} opts
+ * @param {{ deviceId: string; rejoinId?: number; onReader?: (state: { readerId: number, history: {processedSequence: number, snapshot: {stamp: {generation: number}}}, format?: {sampleRate: number} | null }) => (() => void); continuationKey?: string[]; onLossTotal?: (chunks:number)=>void; endpointKey?: string; recoveryAttempt?: number; onStreamId?: (id: number) => void; shouldOpen?: () => boolean; processId?: number | null; applicationId?: string | null; mixApplicationIds?: string[]; mixOutputId?: string; mixInputs?: { id: string, channels: number[] }[]; mixRouting?: { roles: string[], routes: Record<string, any>, outputRoles?: string[], applicationChannels?: number, applicationRoles?: Record<string, string[]> }; mixInput?: { id: string, channels: number[] }; continueSession?: boolean; onSessionRestarted?: () => void; onDroppedChunks?: (count: number) => void; onFrame: (payload: Partial<import("./types.js").AudioFramePayload>) => void }} opts
  */
 export async function startAudioCapture({
   deviceId,
   rejoinId,
+  onReader,
   continuationKey,
   onLossTotal,
   endpointKey,
@@ -70,7 +60,6 @@ export async function startAudioCapture({
   if (!Number.isInteger(streamId) || streamId < 1 || streamId > 0xffffffff)
     throw new Error("Invalid native stream ID.");
   if (shouldOpen && !shouldOpen()) throw new Error("Live start cancelled.");
-  const onAudio = new Channel();
   onStreamId?.(streamId);
   let nextResetId = 0;
   let pendingReset = null;
@@ -116,70 +105,84 @@ export async function startAudioCapture({
     }
     return true;
   };
-  const deliver = (msg) => {
+  const deliver = (frame) => {
     if (stopping) return;
-    const frame = frameFromChannelMessage(msg);
-    if (!frame) return;
-    if ("sessionRestarted" in frame) {
-      if (continueSession) onSessionRestarted?.();
-      return;
-    }
     const boundary = frame.liveBoundary;
-    if (boundary && boundary.streamId !== streamId) return;
     acceptBoundary(boundary);
     received++;
     if (boundary && boundary.resetVersion < appliedVersion) {
       // Discard stale content without withholding credit or a reset barrier.
-      if (frame.seq) void ackFrames(frame.seq, streamId);
-      if (frame.lossSeq) void invoke("ack_frames", { streamId, seq: 0, lossSeq: frame.lossSeq });
       acceptBoundary(pendingReset?.boundary);
-      return;
+      return false;
     }
     const cumulative = reconcileLoss(boundary);
     if ("droppedChunks" in frame) {
       // Closing reset requests precedes the native stop and its final loss report.
       if (!cumulative) onDroppedChunks?.(frame.droppedChunks);
-      if (frame.lossSeq) void invoke("ack_frames", { streamId, seq: 0, lossSeq: frame.lossSeq });
     } else {
       onFrame(frame);
-      if (frame.ackRequested) void ackFrames(frame.seq, streamId);
     }
     acceptBoundary(pendingReset?.boundary);
   };
-  onAudio.onmessage = deliver;
-  if (rejoinId != null) {
-    // Withhold acknowledgements until the atomic channel swap returns its
-    // committed boundary. Native reader credit bounds the early messages.
-    const early = [];
-    onAudio.onmessage = (msg) => early.push(msg);
-    const [priorMessages, priorRequest, committed] = await invoke("rejoin_audio_stream", {
-      streamId,
-      onFrame: onAudio,
-    });
-    received = priorMessages;
-    nextResetId = priorRequest;
-    appliedVersion = committed.resetVersion;
-    reconcileLoss(committed);
-    onAudio.onmessage = deliver;
-    for (const message of early) deliver(message);
-  } else
-    await invoke("audio_start", {
-      streamId,
-      deviceId,
-      ...(endpointKey && { endpointKey }),
-      ...(recoveryAttempt && { recoveryAttempt }),
-      processId,
-      applicationId,
-      ...(mixApplicationIds && { mixApplicationIds }),
-      ...(mixInput && { mixInput }),
-      ...(mixOutputId && { mixOutputId }),
-      ...(mixInputs && { mixInputs }),
-      ...(mixRouting && { mixRouting }),
-      continueSession,
-      ...(continuationKey && { continuationKey }),
-      onFrame: onAudio,
-    });
-  return Object.assign(onAudio, {
+  let opened = false;
+  const delivery = createLiveDelivery({
+    stream: () => streamId,
+    deliver,
+    install(state) {
+      const { boundary } = state;
+      if (stopping || boundary.streamId !== streamId) return;
+      if (!opened) {
+        opened = true;
+        if (rejoinId != null) {
+          // The new registration starts at zero credit. Only the source's
+          // request counter and the committed measurement survive reload.
+          nextResetId = state.lastRequest;
+          appliedVersion = boundary.resetVersion;
+          reconcileLoss(boundary);
+        } else if (continueSession && !state.resumed) onSessionRestarted?.();
+      }
+      acceptBoundary(boundary);
+    },
+  });
+  const registration = await attachLiveChannel(null, delivery.receive, streamId);
+  let releaseHistory;
+  let detached = false;
+  function detach() {
+    if (detached) return;
+    detached = true;
+    delivery.close();
+    releaseHistory?.();
+    void registration.detach().catch(console.error);
+  }
+  try {
+    // A rejoin already owns a running source. Cancellation during registration
+    // must still let the controller finish the ordinary, continuable Stop.
+    if (rejoinId != null && registration.state.boundary.streamId !== streamId)
+      throw new Error("Live stream changed");
+    releaseHistory = onReader?.(registration.state);
+    await delivery.start(registration);
+    if (rejoinId == null && shouldOpen && !shouldOpen()) throw new Error("Live start cancelled.");
+    if (rejoinId == null)
+      await invoke("audio_start", {
+        streamId,
+        deviceId,
+        ...(endpointKey && { endpointKey }),
+        ...(recoveryAttempt && { recoveryAttempt }),
+        processId,
+        applicationId,
+        ...(mixApplicationIds && { mixApplicationIds }),
+        ...(mixInput && { mixInput }),
+        ...(mixOutputId && { mixOutputId }),
+        ...(mixInputs && { mixInputs }),
+        ...(mixRouting && { mixRouting }),
+        continueSession,
+        ...(continuationKey && { continuationKey }),
+      });
+  } catch (error) {
+    detach();
+    throw error;
+  }
+  return {
     streamId,
     reconcileLoss,
     /** @param {"history" | "truePeakMax" | "samplePeakMax"} kind @param {(fromStop: boolean) => void} apply @param {object} [rules] */
@@ -223,8 +226,9 @@ export async function startAudioCapture({
       if (stopping && finalBoundary) acceptBoundary(finalBoundary, true);
       pendingReset?.reject(new Error("The Live source stopped before the reset."));
       pendingReset = null;
+      detach();
     },
-  });
+  };
 }
 
 export function liveAttachment() {
@@ -238,16 +242,6 @@ export function inspectLiveBoundary() {
 /** @param {number} streamId */
 export function stopAudioCapture(streamId, continuable = true) {
   return invoke("audio_stop", { streamId, ...(!continuable && { continuable }) });
-}
-
-/**
- * Heartbeat ack: tells the native engine the highest frame `seq` the UI has processed, so the
- * capture bridge can bound how far ahead it sends and drop frames if the UI stalls. Fire-and-forget.
- * @param {number} seq
- * @param {number} streamId
- */
-export function ackFrames(seq, streamId) {
-  return invoke("ack_frames", { streamId, seq });
 }
 
 /**

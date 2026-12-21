@@ -7,8 +7,8 @@ import {
   setChannelRoles,
   setDialogueGating,
   setDialogueVadEngine,
-  ackFrames,
 } from "../ipc/commands.js";
+import { readHistoryGap } from "../ipc/historyGap.js";
 import { HIST_SAMPLE_SEC } from "./useLoudnessHistory.js";
 import { isMacOS, isLinux } from "../lib/platform.js";
 import { isTauri } from "../ipc/env.js";
@@ -541,9 +541,6 @@ export function useAudioEngine({
             setAudio,
             latestAudioRef,
             shouldPublishDisplay: () => selectedOffsetRef.current < 0,
-            ackFrames: (seq) => {
-              void ackFrames(seq, streamId);
-            },
             onReducedFrame: (frame, nextAudio) =>
               measurementOwner?.capture(frame, nextAudio, {
                 dialogueActive: dialogueGatingRef?.current === true,
@@ -721,6 +718,21 @@ export function useAudioEngine({
               ...(rejoinId != null && { rejoinId }),
               deviceId: engineDeviceId,
               continuationKey: [captureDeviceId, captureFormatSignature],
+              onReader: ({ readerId, history, format }) => {
+                const release = intake.bindGapReader((request) =>
+                  readHistoryGap({ ...request, readerId })
+                );
+                if (rejoinId != null && history.processedSequence) {
+                  intake.joinHistory(
+                    history.snapshot.stamp.generation,
+                    history.processedSequence,
+                    format?.sampleRate ?? defaultSampleRateRef.current,
+                    histMaxSamplesRef.current,
+                    visualMaxSamplesRef.current
+                  );
+                }
+                return release;
+              },
               onLossTotal: reportDrop?.total,
               ...(exactDevice?.endpointKey && { endpointKey: exactDevice.endpointKey }),
               ...(retrying && { recoveryAttempt: recoveryAttemptsRef.current }),
@@ -756,7 +768,7 @@ export function useAudioEngine({
               onFrame: applyFrame,
             });
             if (rejoinId != null) {
-              // Once the swap starts it owns retirement, including cancellation
+              // Once registration starts it owns retirement, including cancellation
               // during the IPC round trip. Keep the Stop barrier until it settles.
               nativeStart = nativeStart.catch(async (error) => {
                 forgetPause();
@@ -886,7 +898,7 @@ export function useAudioEngine({
             // A Linux App replacement defers retirement until it actually
             // measures. Stop may be the first proof that the worker did so.
             // Native may also reject continuation for an incompatible layout.
-            // Stop can close the channel before sessionRestarted is delivered.
+            // Stop can close the channel before the initial state is inspected.
             const changedArchive =
               stoppedAt?.history != null &&
               (pendingSourceReset || intake.historyGeneration != null) &&

@@ -85,7 +85,6 @@ vi.mock("./ipc/commands.js", () => ({
   setChannelRoles: vi.fn().mockResolvedValue(undefined),
   setDialogueGating: vi.fn().mockResolvedValue(undefined),
   setDialogueVadEngine: vi.fn().mockResolvedValue(undefined),
-  ackFrames: vi.fn().mockResolvedValue(undefined),
   setAnalysisRequests: vi.fn().mockResolvedValue(undefined),
   startFileAnalysis: vi.fn().mockResolvedValue(undefined),
   stopFileAnalysis: vi.fn().mockResolvedValue(undefined),

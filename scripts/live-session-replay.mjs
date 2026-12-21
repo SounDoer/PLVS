@@ -50,8 +50,9 @@ try {
   const healthy = read("healthy");
   assert.equal(healthy.historySequence, 75);
   assert.equal(healthy.peakDb[0], -1);
-  for (const name of ["desktop", "observer"]) {
+  for (const name of ["desktop", "observer", "third"]) {
     const recovered = read(name);
+    assert.equal(recovered.readerVersion, 1);
     assert.equal(recovered.seq, 121);
     assert.equal(recovered.historySequence, 81);
     assert.equal(recovered.peakDb[0], -32);
@@ -191,7 +192,7 @@ try {
   assert.deepEqual([...sample.values], [-3200, -4000, -6000, -6400]);
   assert.deepEqual(selectHistoryPage(pages, 4041, 4041), []);
   console.log(
-    "Production archive replay passed: two readers, 159 records, one internal gap and three trailing losses."
+    "Production archive replay passed: three readers, 159 records, one internal gap and three trailing losses."
   );
 } finally {
   rmSync(dir, { recursive: true, force: true });

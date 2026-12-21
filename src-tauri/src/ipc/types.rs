@@ -374,7 +374,7 @@ pub struct AudioFramePayload {
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub band_grid_centers_hz: Vec<f64>,
   /// Monotonic per-session sequence number, assigned by the capture bridge as each frame is sent.
-  /// The UI echoes the latest value back via `ack_frames` so the bridge can bound its send backlog.
+  /// The UI echoes the latest value back via `ack_live_reader` so the bridge can bound its send backlog.
   pub seq: u64,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub loudness_hist_tick: Option<MeterHistoryEntry>,

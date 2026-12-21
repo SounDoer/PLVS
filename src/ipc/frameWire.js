@@ -127,3 +127,16 @@ export function decodeFrameWire(buffer) {
 
   return frame;
 }
+
+/**
+ * Frames arrive as one binary message: a JSON envelope with Spectrum's band rows moved into typed
+ * sections behind it (`src-tauri/src/ipc/frame_encode.rs`). Tauri hands a `Raw` body to the channel
+ * as an ArrayBuffer, so what reaches `onFrame` is the same frame shape as before, with those rows
+ * as typed array views.
+ */
+export function frameFromChannelMessage(message) {
+  const body =
+    message && typeof message === "object" && "message" in message ? message.message : message;
+  if (body instanceof ArrayBuffer) return decodeFrameWire(body);
+  return body && typeof body === "object" ? body : null;
+}

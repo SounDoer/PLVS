@@ -1,3 +1,6 @@
+import { startAudioCapture } from "./commands.js";
+import { buildTauriFrameApply, CLEARED_AUDIO_STATE } from "../lib/tauriFrameApply.js";
+import { FrameIntake } from "../lib/FrameIntake.js";
 import { expect, it, vi } from "vitest";
 import { attachLiveReader } from "./liveReader.js";
 import { openLiveReader } from "../runtime/liveReader.js";
@@ -105,4 +108,138 @@ it("releases the cursor subscription on a failed registration", async () => {
   invoke.mockRejectedValueOnce(new Error("registration failed"));
   await expect(attachLiveReader(null, vi.fn(), vi.fn())).rejects.toThrow("registration failed");
   expect(unlisten).toHaveBeenCalledOnce();
+});
+
+it("runs Desktop and two paced readers through one registration API across reload and silent Clear", async () => {
+  invoke.mockReset();
+  listen.mockResolvedValue(() => {});
+  const channels = new Map();
+  let boundary = { streamId: null, measurementId: 1, resetVersion: 1, afterMessages: 0 };
+  const state = (readerId) => ({
+    readerId,
+    version: 1,
+    boundary,
+    lastRequest: 0,
+    resumed: false,
+    history: {
+      processedSequence: 0,
+      snapshot: { stamp: { generation: boundary.measurementId, revision: 1 }, position: null },
+    },
+    format: { sampleRate: 48000, channels: 2 },
+  });
+  const wake = () => {
+    for (const channel of channels.values()) channel.onmessage({ readerStateChanged: true });
+  };
+  let nextId = 0;
+  invoke.mockImplementation(async (command, args) => {
+    switch (command) {
+      case "reserve_audio_stream":
+        return 7;
+      case "attach_live_reader": {
+        const id = ++nextId;
+        channels.set(id, args.onFrame);
+        return state(id);
+      }
+      case "audio_start":
+        expect(args).not.toHaveProperty("onFrame");
+        boundary = { ...boundary, streamId: args.streamId };
+        wake();
+        return;
+      case "inspect_live_reader":
+        return state(args.readerId);
+      case "detach_live_reader":
+        channels.delete(args.readerId);
+        return;
+      case "ack_live_reader":
+        return;
+      case "clear_audio_history":
+        boundary = {
+          ...boundary,
+          resetVersion: 2,
+          measurementId: 2,
+          requestId: args.requestId,
+          afterMessages: 1,
+        };
+        wake();
+        return boundary;
+      default:
+        throw new Error(command);
+    }
+  });
+  const paint = [];
+  const open = () =>
+    openLiveReader({
+      attach: attachLiveReader,
+      settings: {
+        workspace: { tree: null, panelsById: {}, panelOrder: [] },
+        followDesktop: true,
+        historyRetentionSec: 0,
+      },
+      schedule: (fn) => paint.push(fn),
+      publish: vi.fn(),
+    });
+  const first = await open();
+  const latestAudioRef = { current: { ...CLEARED_AUDIO_STATE } };
+  const setAudio = vi.fn();
+  let visible = false;
+  const { applyFrame } = buildTauriFrameApply({
+    frameRef: { current: 0 },
+    histMaxSamples: 0,
+    visualMaxSamples: 0,
+    defaultSampleRateRef: { current: 48000 },
+    intake: new FrameIntake({ live: true }),
+    latestAudioRef,
+    setAudio,
+    shouldPublishDisplay: () => visible,
+  });
+  const options = { deviceId: "default", onFrame: applyFrame };
+  const desktop = await startAudioCapture(options);
+  const second = await open();
+  const send = (id, seq, time) =>
+    channels.get(id).onmessage(
+      wire({
+        seq,
+        liveBoundary: boundary,
+        readerVersion: 1,
+        ackRequested: true,
+        timestampMs: time,
+        integrated: -19,
+        sampleLDb: -32,
+        samplePeakMaxByChannel: [-4, -8],
+        peakDb: [-32, -34],
+      })
+    );
+  for (let seq = 1; seq <= 6; seq++) {
+    send(2, seq, seq * 40);
+    if (seq % 2 === 0) send(1, seq / 2, seq * 40);
+    if (seq % 3 === 0) send(3, seq / 3, seq * 40);
+  }
+  expect(setAudio).not.toHaveBeenCalled();
+  for (const value of [
+    latestAudioRef.current,
+    first.read().displayAudio,
+    second.read().displayAudio,
+  ]) {
+    expect(value).toMatchObject({ frameElapsedMs: 240, integrated: -19, samplePeakMaxL: -4 });
+  }
+  expect(paint).toHaveLength(2);
+  expect(invoke.mock.calls.filter(([name]) => name === "ack_live_reader")).toHaveLength(11);
+  const retired = channels.get(2);
+  desktop.closeMeterResets();
+  const replacement = await startAudioCapture({ ...options, rejoinId: 7 });
+  visible = true;
+  retired.onmessage({ liveBoundary: boundary, seq: 7 });
+  expect(setAudio).not.toHaveBeenCalled();
+  send(4, 1, 280);
+  expect(setAudio).toHaveBeenCalledOnce();
+  expect(invoke.mock.calls.filter(([name]) => name === "audio_start")).toHaveLength(1);
+  const clear = vi.fn();
+  await replacement.resetMeter("history", clear);
+  await vi.waitFor(() => expect(first.read().boundary.measurementId).toBe(2));
+  expect(second.read().displayAudio.peakDb).toEqual([]);
+  expect(clear).toHaveBeenCalledOnce();
+  replacement.closeMeterResets();
+  await first.detach();
+  await second.detach();
+  expect(channels.size).toBe(0);
 });

@@ -162,10 +162,15 @@ export class FrameIntake {
     readColumns = null,
   } = {}) {
     this._live = live;
+    this._activeGap = null;
     this._recovery =
       live && readGap
         ? new LiveHistoryRecovery(
-            (request) => readGap({ ...request, keys: Array.from(this.spectrumKeys() ?? []) }),
+            (request) =>
+              (this._activeGap ?? readGap)({
+                ...request,
+                keys: Array.from(this.spectrumKeys() ?? []),
+              }),
             (item) => this._appendReview(item),
             onRecovered
           )
@@ -596,6 +601,15 @@ export class FrameIntake {
       this._recovery?.last === position.sequence &&
       this._playbackHistory?.length === position.sequence
     );
+  }
+
+  // Desktop retains its intake across Stop. Scope active repairs to the
+  // channel, then restore the stopped archive reader for the final tail.
+  bindGapReader(read) {
+    this._activeGap = read;
+    return () => {
+      if (this._activeGap === read) this._activeGap = null;
+    };
   }
 
   joinHistory(generation, through, defaultSampleRate, histMaxSamples, visualMaxSamples) {

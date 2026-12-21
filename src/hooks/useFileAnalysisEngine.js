@@ -277,7 +277,6 @@ export function useFileAnalysisEngine({
           defaultSampleRateRef,
           setAudio: queueDisplay,
           latestAudioRef: attemptAudioRef,
-          ackFrames: () => {},
           shouldDriveDisplay: () => true,
           onDialogueDetectionError: (code, message) => {
             updateFileSession(sessionId, (current) => ({

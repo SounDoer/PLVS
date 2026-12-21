@@ -4,7 +4,7 @@ use super::{delivery::Port, demand, Boundary, LiveSession};
 use crate::{
   engine::live_history::{self, ReaderHistory},
   ipc::types::AnalysisRequests,
-  state::AppState,
+  state::{AppState, UiFrameDiagnosticsCounters},
 };
 use serde::Serialize;
 use std::{
@@ -29,13 +29,31 @@ pub(crate) struct Readers(Arc<Mutex<BTreeMap<u64, Registration>>>);
 pub(crate) struct ReaderState {
   pub(crate) reader_id: u64,
   version: u64,
-  boundary: Boundary,
+  pub(crate) boundary: Boundary,
+  pub(crate) last_request: u32,
+  resumed: bool,
   pub(crate) history: live_history::ReaderPosition,
   format: Option<super::control::InputFormat>,
   band_grid_centers_hz: Option<Vec<f64>>,
 }
 
 impl Readers {
+  pub(crate) fn desktop_inflight(&self) -> u64 {
+    self
+      .0
+      .lock()
+      .unwrap_or_else(|e| e.into_inner())
+      .values()
+      .rev()
+      .find(|r| r.port.desktop_stream.is_some())
+      .map_or(0, |r| {
+        let p = r.port.progress();
+        p.sent
+          .load(Ordering::Acquire)
+          .saturating_sub(p.acknowledged.load(Ordering::Acquire))
+      })
+  }
+
   fn with<T>(
     &self,
     owner: &str,
@@ -82,6 +100,9 @@ impl Readers {
     requests: Option<AnalysisRequests>,
   ) -> Result<u64, String> {
     self.with(owner, id, |r| {
+      if r.port.desktop_stream.is_some() {
+        return Err("Desktop requests belong to the Workbench".into());
+      }
       r.version = r.lease.configuration().replace(expected, requests)?;
       Ok(r.version)
     })
@@ -113,12 +134,13 @@ impl LiveSession {
     owner: &str,
     history: &live_history::Session,
     requests: Option<AnalysisRequests>,
+    desktop: Option<(u32, Arc<UiFrameDiagnosticsCounters>)>,
     send: impl Fn(InvokeResponseBody) -> Result<(), String> + Send + 'static,
   ) -> Result<ReaderState, String> {
     let lease = demand::Lease::new(&self.requests)?;
     let id = lease.id;
     let directory = Arc::downgrade(&self.readers.0);
-    let port = Port::start(id, send, move || {
+    let port = Port::start(id, desktop, send, move || {
       if let Some(entries) = directory.upgrade() {
         entries
           .lock()
@@ -129,10 +151,34 @@ impl LiveSession {
     lease.bind(&port)?;
     {
       let mut control = self.control.lock().map_err(|_| "Live state unavailable")?;
+      if let Some(stream) = port.desktop_stream {
+        let pending = self
+          .tickets
+          .lock()
+          .map_err(|_| "stream state unavailable")?
+          .pending;
+        if requests.is_some()
+          || (control.inspect().stream_id != Some(stream) && pending != Some(stream))
+        {
+          return Err("Live stream changed".into());
+        }
+      }
       control.listen(&port);
       // Serialize the first publication against cleanup from a failed send.
       let mut entries = self.readers.0.lock().map_err(|_| "readers unavailable")?;
+      if let Some(stream) = port.desktop_stream {
+        if entries.iter().any(|(&other_id, r)| {
+          r.port.desktop_stream == Some(stream) && (r.owner != owner || other_id > id)
+        }) {
+          return Err("Desktop registration changed".into());
+        }
+      }
       let version = lease.configuration().replace(0, requests)?;
+      // Reload renews the transport identity without touching the source or
+      // the Workbench demand slot. Retire credit only for the same stream.
+      if let Some(stream) = port.desktop_stream {
+        entries.retain(|_, r| r.port.desktop_stream != Some(stream));
+      }
       entries.insert(
         id,
         Registration {
@@ -173,6 +219,8 @@ impl LiveSession {
       };
       Ok(r.version)
     })?;
+    let last_request = control.last_request();
+    let resumed = control.resumed;
     let format = control.format.clone();
     let history = history.reader_position()?;
     drop(control);
@@ -183,6 +231,8 @@ impl LiveSession {
       reader_id: id,
       version,
       boundary,
+      last_request,
+      resumed,
       history,
       format,
       band_grid_centers_hz,
@@ -196,13 +246,16 @@ pub(crate) fn attach_live_reader(
   state: tauri::State<'_, AppState>,
   history: tauri::State<'_, live_history::Session>,
   requests: Option<AnalysisRequests>,
+  desktop_stream_id: Option<u32>,
   on_frame: Channel<InvokeResponseBody>,
 ) -> Result<ReaderState, String> {
-  state
-    .live
-    .attach_reader(window.label(), &history, requests, move |body| {
-      on_frame.send(body).map_err(|e| e.to_string())
-    })
+  state.live.attach_reader(
+    window.label(),
+    &history,
+    requests,
+    desktop_stream_id.map(|id| (id, state.ui_frame_diagnostics.clone())),
+    move |body| on_frame.send(body).map_err(|e| e.to_string()),
+  )
 }
 
 #[tauri::command]
@@ -289,12 +342,77 @@ mod tests {
   }
 
   #[test]
+  fn desktop_binds_before_start_and_rejoins_with_only_its_own_reset_barrier() {
+    let live = LiveSession::default();
+    let history = live_history::Session::new(std::env::temp_dir());
+    let stream = live.reserve().unwrap();
+    let attach = |id| {
+      live.attach_reader("main", &history, None, Some((id, Arc::default())), |_| {
+        Ok(())
+      })
+    };
+    assert!(attach(stream + 1).is_err());
+    let desktop = attach(stream).unwrap();
+    assert!(live
+      .attach_reader(
+        "other",
+        &history,
+        None,
+        Some((stream, Arc::default())),
+        |_| Ok(())
+      )
+      .is_err());
+    assert!(desktop.boundary.stream_id.is_none());
+    live.consume(stream).unwrap();
+    let boundary = live.control.lock().unwrap().open(stream, false);
+    let id = desktop.reader_id;
+    assert!(live.readers.configure("main", id, 1, None).is_err());
+    let mut delivery = Delivery::new(live.requests.clone());
+    delivery.losses(1, boundary);
+    let other = live
+      .attach_reader("main", &history, None, None, |_| Ok(()))
+      .unwrap();
+    delivery.losses(2, boundary);
+    assert_eq!(delivery.desktop_messages(stream), 2);
+    let mut control = live.control.lock().unwrap();
+    let reset = control
+      .reset(
+        stream,
+        1,
+        MeterResetKind::History,
+        delivery.desktop_messages(stream),
+        |_| Ok(()),
+      )
+      .unwrap();
+    assert!(control
+      .reset(stream, 2, MeterResetKind::History, 2, |_| Err(
+        "failed".into()
+      ))
+      .is_err());
+    drop(control);
+    let inspect = |id| live.inspect_reader("main", id, &history).unwrap();
+    assert_eq!(inspect(id).boundary.after_messages, 2);
+    assert_eq!(inspect(other.reader_id).boundary.after_messages, 1);
+    let joined = attach(stream).unwrap();
+    assert_eq!(joined.last_request, 2);
+    assert_eq!(joined.boundary.reset_version, reset.reset_version);
+    assert_eq!(joined.boundary.after_messages, 0);
+    live.readers.detach("main", id);
+    assert_eq!(inspect(joined.reader_id).boundary.stream_id, Some(stream));
+    assert_eq!(inspect(other.reader_id).boundary.after_messages, 1);
+    live.control.lock().unwrap().close(stream);
+    assert!(attach(stream).is_err());
+    live.readers.detach_window("main");
+    assert!(live.requests.lock().unwrap().plan.routes.is_empty());
+  }
+
+  #[test]
   fn registration_survives_stop_and_reset_but_never_reuses_stream_credit() {
     let live = LiveSession::default();
     let history = live_history::Session::new(std::env::temp_dir());
     let (tx, rx) = channel();
     let start = live
-      .attach_reader("main", &history, None, move |m| {
+      .attach_reader("main", &history, None, None, move |m| {
         tx.send(m).map_err(|e| e.to_string())
       })
       .unwrap();
@@ -394,7 +512,7 @@ mod tests {
     };
     let (tx, rx) = channel();
     let id = live
-      .attach_reader("main", &history, Some(extra), move |_| {
+      .attach_reader("main", &history, Some(extra), None, move |_| {
         tx.send(()).unwrap();
         Err("disconnected".into())
       })

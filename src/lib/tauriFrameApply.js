@@ -33,6 +33,18 @@ function currentValue(value) {
   return value && typeof value === "object" && "current" in value ? value.current : value;
 }
 
+// A skipped delivery can contain the peak. Live has authoritative channel
+// maxima even when a reader has just joined or missed the loudest frame.
+export function reduceLiveAudioFrame(previous, frame) {
+  const audio = reduceMeterAudioFrame(previous, frame);
+  const peaks = frame.samplePeakMaxByChannel;
+  if (peaks?.length) {
+    audio.samplePeakMaxL = peaks[0] ?? -Infinity;
+    audio.samplePeakMaxR = peaks[1] ?? -Infinity;
+  }
+  return audio;
+}
+
 export function reduceMeterAudioFrame(previous, frame) {
   const m = Number.isFinite(frame.lufsMomentary) ? frame.lufsMomentary : -Infinity;
   const st = Number.isFinite(frame.lufsShortTerm) ? frame.lufsShortTerm : -Infinity;
@@ -157,7 +169,6 @@ export function applyBandGrid(frame, cache) {
  * @param {import("react").MutableRefObject<number | undefined>} opts.defaultSampleRateRef
  * @param {(audio: any) => void} opts.setAudio
  * @param {import("react").MutableRefObject<any>} opts.latestAudioRef
- * @param {(...args: any[]) => any} opts.ackFrames
  * @param {() => boolean} [opts.shouldDriveDisplay]
  * @param {() => boolean} [opts.shouldPublishDisplay]
  * @param {(frame: Partial<import("../ipc/types.js").AudioFramePayload>, audio: ReturnType<typeof reduceMeterAudioFrame>) => void} [opts.onReducedFrame]
@@ -171,9 +182,8 @@ export function buildTauriFrameApply({
   defaultSampleRateRef,
   setAudio,
   latestAudioRef,
-  ackFrames,
   // Gate the shared live-display write so a background analysis (one whose session is not the
-  // active/displayed one) keeps filling its own intake and acking the bridge without hijacking the
+  // active/displayed one) keeps filling its own intake without hijacking the
   // shared `audio` state that the non-scrub panels render from. Defaults to always-on for live mode.
   shouldDriveDisplay = () => true,
   shouldPublishDisplay = () => true,
@@ -198,12 +208,6 @@ export function buildTauriFrameApply({
         );
       }
     }
-    // Heartbeat the native engine ~10Hz with the latest processed seq so it can bound its send
-    // backlog. Reaching this line proves the UI thread is draining frames; if it stalls, acks stop
-    // and the bridge drops frames instead of letting the host process grow unboundedly.
-    if (ackFrames && frameRef.current % 6 === 0 && Number.isFinite(f.seq)) {
-      ackFrames(f.seq);
-    }
     const defaultSampleRate = defaultSampleRateRef.current ?? 48000;
 
     intake.pushFrame(
@@ -216,7 +220,8 @@ export function buildTauriFrameApply({
 
     if (!shouldDriveDisplay()) return;
 
-    const next = reduceMeterAudioFrame(latestAudioRef.current, f);
+    const reduce = f.liveBoundary ? reduceLiveAudioFrame : reduceMeterAudioFrame;
+    const next = reduce(latestAudioRef.current, f);
     next.frameReceivedAtMs = Date.now();
     latestAudioRef.current = next;
     onReducedFrame?.(f, next);

@@ -41,7 +41,6 @@ describe("buildTauriFrameApply", () => {
       ...makeOptions(),
       intake,
       setAudio,
-      ackFrames: vi.fn(),
       shouldPublishDisplay: () => !frozen,
     });
     applyFrame({
@@ -220,28 +219,8 @@ describe("buildTauriFrameApply", () => {
     });
   });
 
-  it("acks the latest seq every 6th frame so the bridge can bound its backlog", () => {
-    const ackFrames = vi.fn();
-    const { applyFrame } = buildTauriFrameApply(standIn(makeOptions({ ackFrames })));
-    for (let i = 1; i <= 12; i++) {
-      applyFrame({ peakDb: [], seq: i });
-    }
-    // frameRef hits 6 and 12 → two acks, each carrying that frame's seq.
-    expect(ackFrames.mock.calls).toEqual([[6], [12]]);
-  });
-
-  it("does not ack when the frame carries no seq", () => {
-    const ackFrames = vi.fn();
-    const { applyFrame } = buildTauriFrameApply(standIn(makeOptions({ ackFrames })));
-    for (let i = 1; i <= 6; i++) {
-      applyFrame({ peakDb: [] });
-    }
-    expect(ackFrames).not.toHaveBeenCalled();
-  });
-
-  it("freezes the live display when shouldDriveDisplay is false but still ingests and acks", () => {
+  it("freezes the live display when shouldDriveDisplay is false but still ingests", () => {
     const setAudio = vi.fn();
-    const ackFrames = vi.fn();
     const pushFrame = vi.fn();
     const latest = { marker: "active-source" };
     const latestAudioRef = { current: latest };
@@ -249,7 +228,6 @@ describe("buildTauriFrameApply", () => {
       standIn(
         makeOptions({
           setAudio,
-          ackFrames,
           latestAudioRef,
           intake: { pushFrame, pushVisualHistRow() {} },
           shouldDriveDisplay: () => false,
@@ -265,13 +243,11 @@ describe("buildTauriFrameApply", () => {
     expect(setAudio).not.toHaveBeenCalled();
     // ...but the analyzing session's intake keeps filling and the bridge keeps draining.
     expect(pushFrame).toHaveBeenCalledTimes(6);
-    expect(ackFrames).toHaveBeenCalledWith(6);
     expect(latestAudioRef.current).toBe(latest);
   });
 
-  it("reduces active frames while snapshot publication is paused and keeps ingesting and acking", () => {
+  it("reduces active frames while snapshot publication is paused and keeps ingesting", () => {
     const setAudio = vi.fn();
-    const ackFrames = vi.fn();
     const pushFrame = vi.fn();
     const latestAudioRef = {
       current: makeOptions().latestAudioRef.current,
@@ -280,7 +256,6 @@ describe("buildTauriFrameApply", () => {
       standIn(
         makeOptions({
           setAudio,
-          ackFrames,
           latestAudioRef,
           intake: { pushFrame, pushVisualHistRow() {} },
           shouldPublishDisplay: () => false,
@@ -299,7 +274,6 @@ describe("buildTauriFrameApply", () => {
 
     expect(setAudio).not.toHaveBeenCalled();
     expect(pushFrame).toHaveBeenCalledTimes(6);
-    expect(ackFrames).toHaveBeenCalledWith(6);
     expect(latestAudioRef.current).toMatchObject({
       peakDb: [-14],
       samplePeakMaxL: -3,

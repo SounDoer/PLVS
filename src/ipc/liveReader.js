@@ -1,7 +1,6 @@
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { attachLiveChannel } from "./liveChannel.js";
 import {
   followLiveHistory,
-  frameFromChannelMessage,
   readLiveHistoryRange,
   readMeterRange,
   readSpectrumColumns,
@@ -15,23 +14,16 @@ import { onLiveSnapshot } from "./liveSnapshot.js";
 // cursor so a selection during attach cannot disappear between the two.
 export async function attachLiveReader(requests, receive, observe) {
   const unlisten = await onLiveSnapshot(observe);
-  const onFrame = new Channel();
-  onFrame.onmessage = (message) => receive(frameFromChannelMessage(message));
-  let state;
+  let channel;
   try {
-    state = await invoke("attach_live_reader", { requests, onFrame });
+    channel = await attachLiveChannel(requests, receive);
   } catch (error) {
     unlisten();
     throw error;
   }
-  const { readerId } = state;
+  const { readerId } = channel.state;
   return {
-    state,
-    inspect: () => invoke("inspect_live_reader", { readerId }),
-    configure: (requests, expectedVersion, expectedStreamId) =>
-      invoke("configure_live_reader", { readerId, requests, expectedVersion, expectedStreamId }),
-    ack: (streamId, seq, lossSeq) =>
-      invoke("ack_live_reader", { readerId, streamId, seq, lossSeq }),
+    ...channel,
     readGap: (request) => readHistoryGap({ ...request, readerId }),
     readMeters: (token, start, end) => readMeterRange(token, start, end, readerId),
     readColumns: (token, key, times) => readSpectrumColumns(token, key, times, readerId),
@@ -42,8 +34,7 @@ export async function attachLiveReader(requests, receive, observe) {
     follow: (options) => followLiveHistory({ ...options, readerId }),
     detach() {
       unlisten();
-      onFrame.onmessage = () => {};
-      return invoke("detach_live_reader", { readerId });
+      return channel.detach();
     },
   };
 }

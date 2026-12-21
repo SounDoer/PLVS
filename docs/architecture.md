@@ -523,12 +523,12 @@ or reloading clears the paused history and carry together before reuse.
 Recovered history uses the pair recorded on each row, since a later display
 frame may already have switched channels.
 
-On WebView reload, Desktop inspects the current stream and replaces only its delivery
-channel under the source transition guard. The delivery worker transfers the issued
-message count and releases old credit, leaving queued frames, reset numbering, DSP
-and history intact. The swap returns the committed reset boundary. Older queued
-messages count toward delivery and return their credit without publishing stale
-frames or loss warnings. If inspection succeeds but reattachment fails, Desktop
+On WebView reload, Desktop registers a fresh reader for the inspected Live stream.
+It keeps the Workbench measurement, DSP, history and reset numbering, including
+the last failed request ID. The new queue starts at zero. Late acknowledgements
+and cleanup from the old registration cannot advance or retire the replacement.
+Early messages wait for the attach reply. Pre-reset frames and loss warnings
+return credit without restoring stale data. If inspection succeeds but reattachment fails, Desktop
 retires only the identified stream. User cancellation during discovery or channel
 replacement preserves its identity for continuation after Stop or a File visit.
 Keep this identity until capture commits and reconcile the final loss count even
@@ -569,7 +569,7 @@ the reset. Each stream remembers the last reset outcome and rejects older or con
 
 The meter offers each observation to history before publishing one immutable frame to the
 display queues. Each reader has independent sequence numbers and a transport worker. The
-desktop worker encodes FrameWire and sends on its ordered Tauri channel. A stalled reader
+worker encodes FrameWire and sends on its ordered Tauri channel. A stalled reader
 can hold at most 120 frames and 64 MiB of frame reservations, including messages already
 sent but awaiting acknowledgement. An individual reservation is limited to half the budget.
 At half capacity the encoder requests immediate acknowledgement so the normal six-frame
@@ -580,9 +580,8 @@ A Live frame carries the history observation sequence when recording is enabled.
 advances even on a rejected history write. Each reader's delivery sequence advances only
 for admitted frames. A skipped display frame may still have an archived observation.
 A reader joining midstream gets the cached frequency grid and its own reset message count.
-The Workbench owns capture lifetime. When Desktop delivery fails, the worker suspends
-that channel until rejoin. The meter continues recording and accumulating with the last
-accepted Desktop demand even when no display is receiving frames.
+The Workbench owns capture lifetime. A failed send retires just that registration.
+The meter continues recording and accumulating with the last accepted Desktop demand even when no display is receiving frames.
 
 On a sequence gap, the desktop requests the missing interval from that archive generation.
 The writer indexes Spectrum by observation sequence alongside time to disambiguate ties.
@@ -616,11 +615,14 @@ codes beside the frame and whole-file summary. The frontend emits one persistent
 failure episode, keeps programme measurements running, and records the code in File and CLI
 reports; it never falls back to another detector silently.
 
-#### Additional Live readers
+#### Live reader registration
 
-The native registration API in `engine/live_session/readers.rs` supports displays in
-the same Workbench. Desktop still uses its existing start and rejoin commands. The
-hardware bridge still consumes Desktop state until its own adapter migrates.
+Desktop and other displays use the same native registrations in
+`engine/live_session/readers.rs`. Desktop passes `desktopStreamId` for a reserved
+stream before `audio_start` or for an active stream during reload. That role binds
+diagnostics and guarded reset receipts to one channel. The Desktop demand slot
+belongs to the Workbench and survives transport loss. Other readers can stay
+attached across capture opens. The hardware bridge still consumes Desktop state.
 
 - Install the frame handler before `attach_live_reader`. Omit `requests` to follow
   Desktop or supply a complete set. Bind the returned `readerId` to that channel.
@@ -639,8 +641,9 @@ hardware bridge still consumes Desktop state until its own adapter migrates.
   reader-local `afterMessages` barrier because readers can skip different frames.
 - Pass `readerId` to history subscriptions, range, gap and chart reads. A registered
   reader has an independent wakeup and up to four concurrent reads. Detach discards
-  pending results even if a disk read must finish. The existing Desktop path omits
-  the ID and keeps its own follower in that window.
+  pending results even if a disk read must finish. Desktop scopes Live gap repair
+  to the registration. Its stopped tail and window-owned Snapshot queries retain
+  their window lifetime so they remain available after the stream closes.
 - Call `detach_live_reader` on disconnect. Failed sends, page replacement and window
   destruction also retire the affected registrations. Demand disappears even on a
   quiet source. A frozen cursor belongs to the Workbench and survives reader loss.
@@ -653,8 +656,12 @@ hardware bridge still consumes Desktop state until its own adapter migrates.
 resolved Workbench settings, a publication callback and optional scheduling,
 clock and cancellation adapters. `attachLiveReader` in `src/ipc/liveReader.js`
 binds one native channel and scopes all reads and acknowledgements to its registration.
-The reader has no React, USB or network lifecycle. Desktop uses the shared analysis
-and Snapshot helpers while its capture hook still owns the original channel.
+Desktop and these readers use `src/ipc/liveChannel.js` and
+`src/lib/liveDelivery.js` for registration, early messages, state changes and
+credit. Desktop retains its existing intake across Stop, uses the same Live
+reducer and Snapshot helpers and applies ordered resets through its guarded
+controller. Source commands carry no frame channel. Neither painting nor
+asynchronous history reads hold delivery credit.
 
 - Supply the workspace, history retention in seconds, optional Dock panels and state,
   channel overrides and resolved Profile document (null for Off). A Follow Desktop

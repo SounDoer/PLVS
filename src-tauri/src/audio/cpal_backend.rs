@@ -1274,19 +1274,10 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
     plan.roles.clone(),
   ));
   use crate::engine::live_session::delivery::Delivery;
-  let (mut readers, desktop) = match Delivery::desktop(
-    analysis_requests.clone(),
-    frame_subscribers.clone(),
-    ui_frame_diagnostics.clone(),
-    resumed,
-  ) {
-    Ok(pair) => pair,
-    Err(error) => {
-      log::error!("Unable to start desktop delivery: {error}");
-      control().close(stream_id);
-      return;
-    }
-  };
+  if resumed {
+    frame_subscribers.progress.mark_measured();
+  }
+  let mut readers = Delivery::new(analysis_requests.clone());
   let mut timing = super::performance::MeterWindow::default();
   let mut last_report = Instant::now();
   let mut measurement_start = None;
@@ -1332,7 +1323,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
           stream_id,
           request.request_id,
           request.kind,
-          readers.desktop_messages(),
+          readers.desktop_messages(stream_id),
           |kind| {
             apply_meter_reset(
               &mut pipeline,
@@ -1450,12 +1441,6 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
         session.history = history.map(|capture| capture.suspend(sample_rate));
       }
     }
-  }
-  drop(readers);
-  match desktop.join() {
-    Ok(Ok(())) => {}
-    Ok(Err(error)) => log::warn!("Live desktop disconnected: {error}"),
-    Err(_) => log::error!("Live desktop delivery worker panicked"),
   }
   control().close(stream_id);
 }
@@ -1881,7 +1866,7 @@ mod backpressure_tests {
       }
     }
 
-    let snapshot = counters.snapshot(acked_seq, MAX_FRAMES_INFLIGHT);
+    let snapshot = counters.snapshot(sent_seq - acked_seq, MAX_FRAMES_INFLIGHT);
     assert_eq!(snapshot.sent_frames, 120);
     assert_eq!(snapshot.dropped_frames, 5);
     assert_eq!(snapshot.current_inflight_frames, 120);

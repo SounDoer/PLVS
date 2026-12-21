@@ -53,7 +53,8 @@ impl UiFrameDiagnosticsCounters {
   }
 
   pub fn record_sent(&self, sent_frames: u64, acked_frames: u64) {
-    self.sent_frames.store(sent_frames, Ordering::Relaxed);
+    // A reload restarts delivery sequence numbers within the same capture.
+    self.sent_frames.fetch_add(1, Ordering::Relaxed);
     self
       .max_inflight_frames
       .fetch_max(sent_frames.saturating_sub(acked_frames), Ordering::Relaxed);
@@ -71,7 +72,7 @@ impl UiFrameDiagnosticsCounters {
 
   pub fn snapshot(
     &self,
-    acked_frames: u64,
+    current_inflight_frames: u64,
     inflight_limit: u64,
   ) -> crate::ipc::types::UiFrameDiagnostics {
     let sent_frames = self.sent_frames.load(Ordering::Relaxed);
@@ -79,7 +80,7 @@ impl UiFrameDiagnosticsCounters {
       sent_frames,
       dropped_frames: self.dropped_frames.load(Ordering::Relaxed),
       audio_dropped_chunks: self.audio_dropped_chunks.load(Ordering::Relaxed),
-      current_inflight_frames: sent_frames.saturating_sub(acked_frames),
+      current_inflight_frames,
       max_inflight_frames: self.max_inflight_frames.load(Ordering::Relaxed),
       inflight_limit,
       mix_drops: self.mix_active.load(Ordering::Relaxed).then(|| {
@@ -269,12 +270,14 @@ mod tests {
   #[test]
   fn diagnostics_distinguish_sent_dropped_and_acknowledged_frames() {
     let counters = UiFrameDiagnosticsCounters::default();
-    counters.record_sent(120, 0);
+    for seq in 1..=120 {
+      counters.record_sent(seq, 0);
+    }
     counters.record_dropped();
     counters.record_dropped();
     counters.record_audio_dropped_chunks(3);
 
-    let stalled = counters.snapshot(0, 120);
+    let stalled = counters.snapshot(120, 120);
     assert_eq!(stalled.sent_frames, 120);
     assert_eq!(stalled.dropped_frames, 2);
     assert_eq!(stalled.audio_dropped_chunks, 3);
@@ -282,9 +285,13 @@ mod tests {
     assert_eq!(stalled.max_inflight_frames, 120);
     assert_eq!(stalled.inflight_limit, 120);
 
-    let caught_up = counters.snapshot(120, 120);
+    let caught_up = counters.snapshot(0, 120);
     assert_eq!(caught_up.current_inflight_frames, 0);
     assert_eq!(caught_up.max_inflight_frames, 120);
+    counters.record_sent(1, 0);
+    let reloaded = counters.snapshot(1, 120);
+    assert_eq!(reloaded.sent_frames, 121);
+    assert_eq!(reloaded.current_inflight_frames, 1);
   }
 
   #[test]

@@ -1,8 +1,9 @@
+import { createLiveDelivery } from "../lib/liveDelivery.js";
 import { FrameIntake } from "../lib/FrameIntake.js";
 import {
   applyBandGrid,
   CLEARED_AUDIO_STATE,
-  reduceMeterAudioFrame,
+  reduceLiveAudioFrame,
 } from "../lib/tauriFrameApply.js";
 import { HIST_SAMPLE_SEC, VISUAL_HIST_SAMPLE_SEC } from "../lib/historyCadence.js";
 import { loudnessProfileEvaluate } from "../lib/loudnessProfileEvaluate.js";
@@ -67,12 +68,17 @@ export async function openLiveReader({
   let display = resolveDisplayConfig(settings, null);
   let requests = demand(settings, display);
   let audio = clearedAudio();
-  let lastSequence = 0;
-  let lastLoss = 0;
   let scalarCapacity, visualCapacity;
-  let observing = true;
-  let dirty = false;
-  let waiting = [];
+  const delivery = createLiveDelivery({
+    stream: () => boundary.streamId,
+    install,
+    deliver,
+    ready() {
+      snapshot.select(scalarCapacity ? cursor : null);
+      changed();
+    },
+    failed,
+  });
 
   function read() {
     const frozen = snapshot.read();
@@ -95,11 +101,11 @@ export async function openLiveReader({
   }
 
   function changed() {
-    if (closed || scheduled || observing) return;
+    if (closed || scheduled || delivery.observing) return;
     scheduled = true;
     schedule(() => {
       scheduled = false;
-      if (!closed && !observing) {
+      if (!closed && !delivery.observing) {
         try {
           publish(read());
         } catch (error) {
@@ -112,7 +118,7 @@ export async function openLiveReader({
   function observe(update) {
     if (!closed && newerSnapshot(update, cursor)) {
       cursor = update;
-      if (!observing) {
+      if (!delivery.observing) {
         snapshot.select(settings.historyRetentionSec ? cursor : null);
         changed();
       }
@@ -148,21 +154,9 @@ export async function openLiveReader({
     return true;
   }
 
-  function deliver(message) {
-    const next = message.liveBoundary;
-    if (!next || next.streamId !== boundary.streamId || next.streamId == null) return;
-    const { seq, lossSeq } = message;
-    if (lossSeq ? lossSeq <= lastLoss : seq <= lastSequence) return;
-    if (lossSeq) lastLoss = lossSeq;
-    else lastSequence = seq;
-    // A silent reset may have been observed before pre-reset messages
-    // already queued for this reader. Drain them without restoring old data.
-    const obsolete =
-      lastSequence + lastLoss <= boundary.afterMessages ||
-      next.resetVersion < boundary.resetVersion;
-    if (lossSeq || obsolete || message.ackRequested || seq % 6 === 0)
-      void connection.ack(next.streamId, seq ?? 0, lossSeq).catch(failed);
-    if (obsolete || !acceptBoundary(next)) return;
+  function deliver(message, received) {
+    const { liveBoundary: next, lossSeq } = message;
+    if (received <= boundary.afterMessages || !acceptBoundary(next)) return false;
     if (lossSeq) return changed();
     if (message.readerVersion !== version) return;
     if (message.historyGeneration < generation) return;
@@ -173,13 +167,7 @@ export async function openLiveReader({
     }
     const frame = withGrid(message, grid);
     intake.pushFrame(frame, scalarCapacity, format?.sampleRate ?? 48000, false, visualCapacity);
-    audio = reduceMeterAudioFrame(audio, frame);
-    // A delivery skip must not reduce the Workbench maximum.
-    const peaks = frame.samplePeakMaxByChannel;
-    if (peaks?.length) {
-      audio.samplePeakMaxL = peaks[0] ?? -Infinity;
-      audio.samplePeakMaxR = peaks[1] ?? -Infinity;
-    }
+    audio = reduceLiveAudioFrame(audio, frame);
     measurementTimeMs = frame.timestampMs + (frame.historyOffsetMs ?? 0);
     if (!scalarCapacity || !cursor?.position) changed();
   }
@@ -207,7 +195,6 @@ export async function openLiveReader({
     const previous = boundary;
     if (!acceptBoundary(next)) return;
     if (!previous || previous.streamId !== next.streamId) {
-      lastSequence = lastLoss = 0;
       grid = { id: 0, centers: null };
       if (next.streamId != null) intake.beginCaptureSession();
     }
@@ -247,39 +234,6 @@ export async function openLiveReader({
     }
   }
 
-  // Withhold credit during transitions. Only the native bounded window
-  // can be in flight. A coalesced wakeup always causes another inspection.
-  async function settle() {
-    try {
-      while (!closed && dirty) {
-        dirty = false;
-        const state = await connection.inspect();
-        if (!closed) await install(state);
-      }
-    } finally {
-      observing = false;
-      if (!closed) {
-        snapshot.select(scalarCapacity ? cursor : null);
-        const batch = waiting;
-        waiting = [];
-        for (const message of batch) deliver(message);
-        changed();
-      }
-    }
-  }
-
-  function receive(message) {
-    if (closed || !message) return;
-    if (message.readerStateChanged) {
-      dirty = true;
-      if (!observing) {
-        observing = true;
-        void settle().catch(failed);
-      }
-    } else if (observing) waiting.push(message);
-    else deliver(message);
-  }
-
   function cancel() {
     void detach().catch(failed);
   }
@@ -288,7 +242,7 @@ export async function openLiveReader({
     if (closed) return;
     closed = true;
     signal?.removeEventListener("abort", cancel);
-    waiting = [];
+    delivery.close();
     snapshot?.release();
     intake?.reset();
     return connection?.detach();
@@ -296,7 +250,7 @@ export async function openLiveReader({
 
   try {
     signal?.throwIfAborted();
-    connection = await attach(requests, receive, observe);
+    connection = await attach(requests, delivery.receive, observe);
     signal?.throwIfAborted();
     signal?.addEventListener("abort", cancel, { once: true });
     intake = new FrameIntake({
@@ -311,8 +265,7 @@ export async function openLiveReader({
       readWaveform: connection.readWaveform,
     });
     snapshot = createSnapshotReader(intake, connection, changed, failed);
-    await install(connection.state);
-    await settle();
+    await delivery.start(connection);
     signal?.throwIfAborted();
   } catch (error) {
     await detach();
@@ -322,14 +275,8 @@ export async function openLiveReader({
   return {
     read,
     detach,
-    async configure(next) {
-      if (closed || observing) throw new Error("Live reader unavailable");
-      observing = true;
-      try {
-        await configure(next, format, boundary.streamId);
-      } finally {
-        await settle();
-      }
+    configure(next) {
+      return delivery.configure(() => configure(next, format, boundary.streamId));
     },
     clearHold(panelId, key, mode) {
       if (closed) return;

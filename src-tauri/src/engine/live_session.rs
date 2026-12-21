@@ -9,14 +9,13 @@ pub use control::Boundary;
 use control::Control;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use tauri::ipc::{Channel, InvokeResponseBody};
 
 #[derive(Default)]
 pub(crate) struct LiveSession {
   pub control: Arc<Mutex<Control>>,
   tickets: Mutex<StreamTickets>,
   pub readers: readers::Readers,
-  progress: Mutex<Option<Arc<StreamProgress>>>,
+  progress: Mutex<Option<Arc<CaptureProgress>>>,
   pub requests: Arc<Mutex<demand::Registry>>,
   pub identity: Mutex<Option<(String, String)>>,
   pub carry: Arc<Mutex<Option<LiveSessionCarry>>>,
@@ -31,18 +30,23 @@ struct StreamTickets {
 pub struct LiveOutput {
   pub(crate) defer_history: bool,
   pub(crate) control: Arc<Mutex<Control>>,
-  pub main: Channel<InvokeResponseBody>,
-  pub progress: Arc<StreamProgress>,
+  pub progress: Arc<CaptureProgress>,
+}
+
+// The source retains measurement eligibility even with no delivery ports.
+pub struct CaptureProgress {
+  pub id: u32,
+  measured: std::sync::atomic::AtomicBool,
+}
+
+impl CaptureProgress {
+  pub(crate) fn mark_measured(&self) {
+    self.measured.store(true, Ordering::Release);
+  }
 }
 
 #[derive(Default)]
-pub struct StreamProgress {
-  // Only the delivery worker and the reload command touch this lock.
-  replacement: Mutex<Option<Channel<InvokeResponseBody>>>,
-  resend_grid: std::sync::atomic::AtomicBool,
-  measured: std::sync::atomic::AtomicBool,
-  revision: AtomicU64,
-  disconnected: std::sync::atomic::AtomicBool,
+struct StreamProgress {
   queued: AtomicU64,
   reset_after: AtomicU64,
   reset_version: AtomicU64,
@@ -59,10 +63,6 @@ impl StreamProgress {
       id,
       ..Default::default()
     })
-  }
-
-  pub(crate) fn mark_measured(&self) {
-    self.measured.store(true, Ordering::Release);
   }
 
   fn acknowledge_loss(&self, id: u32, seq: u64) {
@@ -116,63 +116,13 @@ impl LiveSession {
     Ok(())
   }
 
-  pub fn begin_delivery(&self, id: u32) -> Result<Arc<StreamProgress>, String> {
-    let progress = StreamProgress::new(id);
+  pub fn begin_capture(&self, id: u32) -> Result<Arc<CaptureProgress>, String> {
+    let progress = Arc::new(CaptureProgress {
+      id,
+      measured: Default::default(),
+    });
     *self.progress.lock().map_err(|_| "delivery unavailable")? = Some(progress.clone());
     Ok(progress)
-  }
-
-  pub fn rejoin(
-    &self,
-    id: u32,
-    channel: Channel<InvokeResponseBody>,
-  ) -> Result<(u64, u32, Boundary), String> {
-    let current = self.progress.lock().map_err(|_| "delivery unavailable")?;
-    let progress = current
-      .as_ref()
-      .filter(|p| p.id == id)
-      .ok_or("Live stream changed")?;
-    let control = self.control.lock().map_err(|_| "Live state unavailable")?;
-    if control.inspect().stream_id != Some(id) {
-      return Err("Live stream changed".into());
-    }
-    let mut target = progress
-      .replacement
-      .lock()
-      .map_err(|_| "delivery unavailable")?;
-    let frames = progress.sent.load(Ordering::Acquire);
-    let losses = progress.losses_sent.load(Ordering::Acquire);
-    // Retire only credit issued to the old channel. Queued messages are
-    // still delivered in order. Keep stream, measurement and reset IDs.
-    progress.acknowledged.fetch_max(frames, Ordering::Release);
-    progress.losses_acked.fetch_max(losses, Ordering::Release);
-    progress.resend_grid.store(true, Ordering::Release);
-    *target = Some(channel);
-    progress.revision.fetch_add(1, Ordering::Relaxed);
-    progress.disconnected.store(false, Ordering::Release);
-    Ok((frames + losses, control.last_request(), control.inspect()))
-  }
-
-  pub fn acknowledge(&self, id: u32, seq: u64) {
-    if let Some(p) = self
-      .progress
-      .lock()
-      .unwrap_or_else(|e| e.into_inner())
-      .as_ref()
-    {
-      p.acknowledge(id, seq);
-    }
-  }
-
-  pub fn acknowledge_loss(&self, id: u32, seq: u64) {
-    if let Some(p) = self
-      .progress
-      .lock()
-      .unwrap_or_else(|e| e.into_inner())
-      .as_ref()
-    {
-      p.acknowledge_loss(id, seq);
-    }
   }
 
   // A new application stream may still be waiting for its first PCM.
@@ -185,15 +135,6 @@ impl LiveSession {
       .as_ref()
       .is_some_and(|p| Some(p.id) == stream && p.measured.load(Ordering::Acquire))
   }
-
-  pub fn acknowledged(&self) -> u64 {
-    self
-      .progress
-      .lock()
-      .unwrap_or_else(|e| e.into_inner())
-      .as_ref()
-      .map_or(0, |p| p.acknowledged.load(Ordering::Relaxed))
-  }
 }
 
 #[cfg(test)]
@@ -203,11 +144,11 @@ mod tests {
   #[test]
   fn attachment_distinguishes_an_empty_application_from_a_measured_stream() {
     let session = LiveSession::default();
-    let first = session.begin_delivery(1).unwrap();
+    let first = session.begin_capture(1).unwrap();
     assert!(!session.has_measurement(Some(1)));
     first.measured.store(true, Ordering::Release);
     assert!(session.has_measurement(Some(1)));
-    let second = session.begin_delivery(2).unwrap();
+    let second = session.begin_capture(2).unwrap();
     assert!(!session.has_measurement(Some(1)));
     second.measured.store(true, Ordering::Release);
     assert!(session.has_measurement(Some(2)));
@@ -229,18 +170,17 @@ mod tests {
 
   #[test]
   fn delayed_or_impossible_acknowledgements_do_not_give_the_next_stream_credit() {
-    let session = LiveSession::default();
-    let first = session.begin_delivery(1).unwrap();
+    let first = StreamProgress::new(1);
     first.issued(90);
-    session.acknowledge(1, 60);
-    let next = session.begin_delivery(2).unwrap();
+    first.acknowledge(1, 60);
+    let next = StreamProgress::new(2);
     next.issued(12);
-    session.acknowledge(1, 12);
-    session.acknowledge(2, 13);
-    assert_eq!(session.acknowledged(), 0);
-    session.acknowledge(2, 12);
-    session.acknowledge(2, 6);
-    assert_eq!(session.acknowledged(), 12);
+    next.acknowledge(1, 12);
+    next.acknowledge(2, 13);
+    assert_eq!(next.acknowledged.load(Ordering::Relaxed), 0);
+    next.acknowledge(2, 12);
+    next.acknowledge(2, 6);
+    assert_eq!(next.acknowledged.load(Ordering::Relaxed), 12);
     assert_eq!(first.acknowledged.load(Ordering::Relaxed), 60);
   }
 }

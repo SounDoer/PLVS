@@ -40,6 +40,7 @@ struct Outcome {
 #[derive(Default)]
 pub(crate) struct Control {
   current: Boundary,
+  pub(super) resumed: bool,
   pub(super) format: Option<InputFormat>,
   listeners: Vec<Weak<Port>>,
   deferred_clear: bool,
@@ -97,6 +98,7 @@ impl Control {
   }
 
   pub fn open(&mut self, stream_id: u32, resumed: bool) -> Boundary {
+    self.resumed = resumed;
     if !resumed || self.current.measurement_id == 0 {
       self.clear_measurement();
     }

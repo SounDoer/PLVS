@@ -72,6 +72,8 @@
  * @property {boolean} loudnessLayoutKnown
  * @property {boolean} [historySkipped] Live delivery continues across unavailable archive rows.
  * @property {number} [historyFloorMs] Earliest surviving measurement after a storage eviction.
+ * @property {{ streamId: number | null, measurementId: number, resetVersion: number, afterMessages: number, requestId: number, droppedChunks: number }} [liveBoundary]
+ * @property {number} [readerVersion] Accepted configuration for this delivery.
  * @property {number} [historyGeneration] Archive identity, renewed on Clear.
  * @property {number} [historySequence] Observation sequence before archive admission.
  * @property {boolean} [ackRequested] Release byte credit before the next regular heartbeat.

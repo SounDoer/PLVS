@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { FrameIntake } from "../lib/FrameIntake.js";
 import { usePeakEnvelope } from "./usePeakEnvelope.js";
 import * as platform from "../lib/platform.js";
+import { readHistoryGap } from "../ipc/historyGap.js";
 import { useAudioEngine } from "./useAudioEngine.js";
 import { useRuntimeBackendSync } from "../runtime/useRuntimeBackendSync.js";
 import { useCaptureTransport } from "./useCaptureTransport.js";
@@ -27,6 +28,8 @@ vi.mock("../ipc/events.js", () => ({
   }),
 }));
 
+vi.mock("../ipc/historyGap.js", () => ({ readHistoryGap: vi.fn() }));
+
 vi.mock("../ipc/commands.js", () => ({
   listAudioDevices: vi.fn(),
   previewAudioDevice: vi.fn(),
@@ -36,7 +39,6 @@ vi.mock("../ipc/commands.js", () => ({
   setChannelRoles: vi.fn(),
   setDialogueGating: vi.fn(),
   setDialogueVadEngine: vi.fn(),
-  ackFrames: vi.fn(),
 }));
 
 import {
@@ -183,6 +185,8 @@ describe("useAudioEngine", () => {
 
   it.each([42, null])("reclaims native roles across reload with stream %s", async (streamId) => {
     const resetTimer = vi.fn();
+    const stopped = vi.fn(async () => ({ through: 1, rows: [] }));
+    const intake = new FrameIntake({ live: true, readGap: stopped });
     const roles = ["R", "L"];
     const channelRolesRef = { current: null };
     const rejoinRef = {
@@ -198,7 +202,7 @@ describe("useAudioEngine", () => {
         captureDeviceId: "default",
         captureFormatSignature: "2:48000",
         channelRolesRef,
-        intake: new FrameIntake({ live: true }),
+        intake,
         transport: { running: true, lifecycle: "running", rejoinRef, halt: vi.fn() },
         halt: vi.fn(),
         setAudio: vi.fn(),
@@ -214,7 +218,21 @@ describe("useAudioEngine", () => {
     );
     expect(setChannelRoles).not.toHaveBeenCalled();
     expect(channelRolesRef.current).toEqual(roles);
-    const { onFrame } = vi.mocked(startAudioCapture).mock.lastCall[0];
+    const { onFrame, onReader } = vi.mocked(startAudioCapture).mock.lastCall[0];
+    vi.mocked(readHistoryGap).mockResolvedValue({ through: 1, rows: [] });
+    const release = onReader({
+      readerId: 13,
+      history: { processedSequence: 1, snapshot: { stamp: { generation: 5 } } },
+    });
+    if (streamId != null) {
+      expect(readHistoryGap).toHaveBeenCalledWith(
+        expect.objectContaining({ readerId: 13, generation: 5, before: 2 })
+      );
+    } else expect(readHistoryGap).not.toHaveBeenCalled();
+    release();
+    intake.reset();
+    await intake.restoreStoppedHistory(5, 48000, 600, 1500);
+    expect(stopped).toHaveBeenCalledOnce();
     act(() => onFrame({ seq: 1, timestampMs: 40, historyOffsetMs: 5000, peakDb: [-2] }));
     expect(resetTimer).toHaveBeenCalledWith({ restart: true, elapsedMs: 5040 });
   });
