@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   applyLayoutToDocument,
   interfaceScale,
@@ -27,4 +27,14 @@ it("republishes the complete scale across size changes and fallback", () => {
       keys.map((key) => document.documentElement.style.getPropertyValue("--ui-" + key))
     ).toEqual(expected[size ?? "default"].map((n) => n + "px"));
   }
+});
+
+describe("icon sizing", () => {
+  it("keeps standalone icons legible and inside a square target", () => {
+    for (const profile of ["small", "default", "large", "extra-large"]) {
+      const { icon, heightS, fontM } = interfaceScale(profile);
+      expect(icon).toBeGreaterThanOrEqual(Math.max(14, fontM));
+      expect(heightS - icon).toBeGreaterThanOrEqual(10);
+    }
+  });
 });

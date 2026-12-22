@@ -6,7 +6,7 @@
  * is what lets a menu opened inside a dialog cover it without a layer of its own.
  *
  * Panels and the shell keep small local z values (below 50) for their own internal stacking; those
- * never compete with these layers and are not listed here. `layersContract.test.js` rejects a
+ * never compete with these layers and are not listed here. `designRules.test.js` rejects a
  * z-index of 50 or more written anywhere else.
  */
 

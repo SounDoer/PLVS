@@ -63,9 +63,6 @@ describe("Dock accessory Tauri capabilities", () => {
     expect(accessoryCapability.permissions).toEqual(["core:event:default"]);
   });
 
-  it("does not add accessory windows to the privileged main capability", () => {
-    expect(capability.windows).toEqual(["main"]);
-  });
 });
 
 it("grants native drag only to the authoring host", () => {

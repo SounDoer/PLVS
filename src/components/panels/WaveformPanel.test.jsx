@@ -831,8 +831,8 @@ describe("WaveformPanel", () => {
     expect(/** @type {HTMLElement} */ (chart)?.style.cursor).toBe("grab");
   });
 
-  it("hides the gestures help button in compact mode", () => {
-    renderPanel({}, { compact: true });
+  it("leaves gesture help outside the panel", () => {
+    renderPanel({});
 
     expect(screen.queryByRole("button", { name: "Shortcuts and gestures" })).toBeNull();
   });

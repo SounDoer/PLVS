@@ -428,8 +428,8 @@ describe("SpectrogramPanel", () => {
     expect(container.querySelector('line[stroke-dasharray="1 5"]')).toBeNull();
   });
 
-  it("hides the gestures help button in compact mode", () => {
-    renderPanel({}, { compact: true });
+  it("leaves gesture help outside the panel", () => {
+    renderPanel({});
 
     expect(screen.queryByRole("button", { name: "Shortcuts and gestures" })).toBeNull();
   });

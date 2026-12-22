@@ -14,6 +14,16 @@ const generatedPath = join(
 );
 
 describe("buildThemeFallbackCssV2", () => {
+  it("emits :root only with plvs-dark primary accent", () => {
+    const css = buildThemeFallbackCssV2(
+      compileTheme(BUILTIN_THEMES_V2["plvs-dark"]).css,
+      UI_PREFERENCES.radii.card
+    );
+    expect(css).toContain(":root {");
+    expect(css).not.toContain(".dark {");
+    expect(css).toContain("--primary: #d97700;");
+  });
+
   it("matches the checked-in generated first-paint CSS", () => {
     const dark = compileTheme(BUILTIN_THEMES_V2["plvs-dark"]);
     const expected = buildThemeFallbackCssV2(dark.css, UI_PREFERENCES.radii.card);

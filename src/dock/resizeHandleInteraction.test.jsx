@@ -93,7 +93,7 @@ describe.each(["width", "height"])("Dock %s resize feedback", (kind) => {
     }
   );
 
-  it("ignores disabled handles and secondary mouse buttons", () => {
+  it("ignores disabled handles", () => {
     const { handle, commit } = setup(true);
     pointer(handle, "pointerdown");
     expect(handle.dataset.dragging).toBeUndefined();
