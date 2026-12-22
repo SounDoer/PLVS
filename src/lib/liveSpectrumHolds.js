@@ -7,6 +7,9 @@ export function createSpectrumHold(mode = "hold") {
   const hold = {
     primary: null,
     secondary: null,
+    get bandCentersHz() {
+      return centers;
+    },
     clear() {
       centers = null;
       decay = null;
@@ -69,6 +72,32 @@ export function createLiveSpectrumHolds() {
     read(panelId, key, mode = "hold") {
       const entry = panels.get(panelId);
       return entry?.key === key && entry.mode === mode ? entry.hold : null;
+    },
+    saveHolds() {
+      const saved = new Map();
+      for (const [id, { key, mode, hold }] of panels) {
+        if (mode === "hold" && hold.primary && hold.bandCentersHz?.length)
+          saved.set(id, {
+            key,
+            grid: hold.bandCentersHz,
+            primary: hold.primary,
+            secondary: hold.secondary,
+          });
+      }
+      return saved;
+    },
+    restoreHolds(saved, centers) {
+      for (const [id, { key, grid, primary, secondary }] of saved) {
+        const entry = panels.get(id);
+        if (
+          entry?.mode === "hold" &&
+          entry.key === key &&
+          primary.length === centers?.length &&
+          grid.length === centers.length &&
+          grid.every((hz, i) => hz === centers[i])
+        )
+          entry.hold.ingest({ bandCentersHz: centers, smoothDb: primary, smoothDbB: secondary });
+      }
     },
     reset() {
       for (const { hold } of panels.values()) hold.clear();

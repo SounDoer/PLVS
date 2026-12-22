@@ -5,7 +5,7 @@ import { useMeterRuntime } from "./MeterRuntimeContext.jsx";
 import { openLiveReader } from "./liveReader.js";
 // One subscription per connection, including while the Workbench reviews a File.
 // A replacement connection must never consume the previous reader's last publication.
-export function useDisplayReader(connection, settings) {
+export function useDisplayReader(connection, settings, holdMemory = null) {
   const [publication, setPublication] = useState(null);
   const [subscription, setSubscription] = useState(null);
   const { liveIntakeRef } = useMeterRuntime();
@@ -23,12 +23,13 @@ export function useDisplayReader(connection, settings) {
         const reader = await openLiveReader({
           attach: attachLiveReader,
           settings: initial,
+          holdMemory,
           desktopInstruments: liveIntakeRef.current,
           readStopped: () => readStopped(),
           signal,
-          publish: (view) => setPublication({ connection, view }),
+          publish: (view) => setPublication({ connection, holdMemory, view }),
         });
-        if (!signal.aborted) setSubscription({ connection, reader, applied: initial });
+        if (!signal.aborted) setSubscription({ connection, holdMemory, reader, applied: initial });
       } catch (error) {
         if (signal.aborted) return;
         console.error("Cannot attach display reader", error);
@@ -42,12 +43,13 @@ export function useDisplayReader(connection, settings) {
       setPublication(null);
       setSubscription(null);
     };
-  }, [connection, liveIntakeRef]);
+  }, [connection, liveIntakeRef, holdMemory]);
 
   useEffect(() => {
     if (
       !subscription ||
       subscription.connection !== connection ||
+      subscription.holdMemory !== holdMemory ||
       subscription.applied === settings
     )
       return;
@@ -77,10 +79,16 @@ export function useDisplayReader(connection, settings) {
       cancelled = true;
       clearTimeout(retry);
     };
-  }, [subscription, connection, settings]);
+  }, [subscription, connection, holdMemory, settings]);
 
   return {
-    view: publication?.connection === connection ? publication.view : null,
-    reader: subscription?.connection === connection ? subscription.reader : null,
+    view:
+      publication?.connection === connection && publication?.holdMemory === holdMemory
+        ? publication.view
+        : null,
+    reader:
+      subscription?.connection === connection && subscription?.holdMemory === holdMemory
+        ? subscription.reader
+        : null,
   };
 }

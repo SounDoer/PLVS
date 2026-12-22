@@ -63,6 +63,7 @@ export function resolveDisplayConfig(
     docked = false,
     channelLabelOverrides = {},
     profileDocument = null,
+    panelPresentation = undefined,
   },
   format
 ) {
@@ -76,6 +77,8 @@ export function resolveDisplayConfig(
   const live = deriveDisplayAnalysis(workspace, topology, dockPanels, docked);
   return {
     ...live,
+    requestedWorkspace: workspace,
+    panelPresentation,
     topology,
     profileDocument,
     retained: retainedDisplayKeys(workspace, dockPanels, live),

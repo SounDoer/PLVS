@@ -1,3 +1,4 @@
+import { captureDisplayHolds, restoreDisplayHolds } from "./displayHoldMemory.js";
 import { createLiveDelivery } from "../lib/liveDelivery.js";
 import { FrameIntake } from "../lib/FrameIntake.js";
 import {
@@ -29,6 +30,19 @@ function demand(settings, display) {
   return settings.followDesktop ? null : display.requests;
 }
 
+// A Preset can change while stopped. Keep the original observation available
+// for the next selection, but expose only curves measured for this view's keys.
+function stoppedAudio(audio, derived) {
+  const matching = (rows, keys) =>
+    Object.fromEntries(keys.filter(({ key }) => rows?.[key]).map(({ key }) => [key, rows[key]]));
+  return {
+    ...audio,
+    spectrumResultsByKey: matching(audio.spectrumResultsByKey, derived.spectrumRequests),
+    stereoMapResultsByKey: matching(audio.stereoMapResultsByKey, derived.stereoMapRequests),
+    vectorscopeResultsByKey: matching(audio.vectorscopeResultsByKey, derived.vectorscopeRequests),
+  };
+}
+
 // A channel normally transfers ownership. Replay and local adapters can
 // fan out the same object, so stamp the grid on reader-owned rows only.
 function withGrid(frame, grid) {
@@ -57,6 +71,7 @@ export async function openLiveReader({
   attach,
   settings,
   desktopInstruments = null,
+  holdMemory = null,
   readStopped = () => null,
   schedule = queueMicrotask,
   clock = () => performance.now(),
@@ -64,6 +79,7 @@ export async function openLiveReader({
   failed = console.error,
   signal = undefined,
 }) {
+  const reservation = holdMemory?.reserve();
   let closed = false;
   let scheduled = false;
   let connection;
@@ -102,7 +118,11 @@ export async function openLiveReader({
 
   function read() {
     const frozen = snapshot.read();
-    const displayAudio = frozen ? frozen.displayAudio : audio;
+    const displayAudio = frozen
+      ? frozen.displayAudio
+      : boundary.streamId == null && !settings.followDesktop
+        ? stoppedAudio(audio, display.derived)
+        : audio;
     const values = displayAudio ? buildStatsValues(displayAudio) : {};
     return {
       readerId: connection.state.readerId,
@@ -241,17 +261,27 @@ export async function openLiveReader({
     await configure(settings, format, next.streamId);
     if (closed) return;
     historyPending = !!state.historyPending;
+    if (!previous && reservation) {
+      const saved = reservation.install(() =>
+        settings.followDesktop || historyPending
+          ? null
+          : captureDisplayHolds(intake, boundary, format)
+      );
+      if (!settings.followDesktop && !historyPending)
+        restoreDisplayHolds(saved, intake, next, format);
+    }
     // The stopped meter archive has no keyed Live curves. Seed them once
     // alongside the Workbench holds, even with History enabled. The archive
     // still owns scalar readings and time whenever available.
-    if (!previous && !historyPending && settings.followDesktop && next.streamId == null) {
+    if (!previous && !historyPending && next.streamId == null) {
       const stopped = readStopped();
-      if (stopped && !scalarCapacity) {
-        audio = { ...audio, ...stopped.displayAudio };
-        measurementTimeMs = stopped.getElapsedMs();
-      } else if (stopped) {
-        const { spectrumResultsByKey, stereoMapResultsByKey, vectorscopeResultsByKey } =
-          stopped.displayAudio;
+      if (stopped) {
+        const seed = stopped.displayAudio;
+        if (!scalarCapacity) {
+          audio = { ...audio, ...seed };
+          measurementTimeMs = stopped.getElapsedMs();
+        }
+        const { spectrumResultsByKey, stereoMapResultsByKey, vectorscopeResultsByKey } = seed;
         audio = { ...audio, spectrumResultsByKey, stereoMapResultsByKey, vectorscopeResultsByKey };
       }
     }
@@ -312,6 +342,12 @@ export async function openLiveReader({
     closed = true;
     signal?.removeEventListener("abort", cancel);
     delivery.close();
+    try {
+      reservation?.release();
+    } catch (error) {
+      // A failed optional checkpoint must never strand a native demand lease.
+      failed(error);
+    }
     snapshot?.release();
     intake?.reset();
     return connection?.detach();

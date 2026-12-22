@@ -169,7 +169,8 @@ export function createLivePanelPeaks() {
       const config = entry.config;
       if (config.kind !== "polar" || config.key !== key) continue;
       if (entry.history !== history) {
-        Object.assign(entry, createEntry(config));
+        // A restored Hold has no history slab until the first new row.
+        if (entry.history) Object.assign(entry, createEntry(config));
         entry.history = history;
       }
       target ??= aggregatePolarLevel(selectPolarWindow(history, POLAR_LEVEL_WINDOW_MS));
@@ -206,6 +207,32 @@ export function createLivePanelPeaks() {
     clear(panelId, key) {
       const entry = read(panelId, key);
       if (entry) entry.peaks = entry.held = null;
+    },
+    saveHolds() {
+      const saved = new Map();
+      for (const [id, { config, grid, peaks }] of panels) {
+        // Exclude history, current envelopes, Decay timers and marker trackers.
+        if (config.choice === "hold" && peaks) saved.set(id, { config, grid, peaks });
+      }
+      return saved;
+    },
+    restoreHolds(saved, centers) {
+      for (const [id, { config, grid, peaks }] of saved) {
+        const entry = read(id, config.key);
+        if (
+          entry?.config.choice !== "hold" ||
+          entry.config.kind !== config.kind ||
+          entry.config.mode !== config.mode
+        )
+          continue;
+        if (config.kind === "polar") {
+          entry.held = entry.peaks = peaks;
+        } else if (centers && sameGrid(grid, centers)) {
+          entry.grid = centers;
+          // A resumed stream can restart its local timestamps at zero.
+          entry.peaks = { ...peaks, time: -Infinity };
+        }
+      }
     },
     reset() {
       playback = createPlaybackTrackers();

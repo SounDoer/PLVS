@@ -738,13 +738,33 @@ asynchronous history reads hold delivery credit.
   `src/lib/snapshotReader.js` restores the pinned prefix in pages and reuses it on
   seek. `src/lib/snapshotView.js` supplies the same meter, Playback Max and keyed
   visual lookups as the desktop hook. Missing observations stay missing.
-- A stopped Follow Desktop attachment seeds the last Live curves once, including
-  behind Snapshot. Archived meter rows lack the keyed curves. With History Off
-  the same seed supplies readings and elapsed time. A new measurement retires it.
+- A stopped attachment can seed the last Live curves once, including behind
+  Snapshot. Archived meter rows lack the keyed curves. With History Off the same
+  seed supplies readings and elapsed time. A new measurement retires it. An
+  independent reader exposes only matching analysis keys on each stopped view.
 - Call `detach()` or abort the supplied signal to release the registration. A follower
   refreshes after the host clears a Hold. Only independent readers can clear their
   local trackers through `clearHold`. Measurement controls, File jobs and
   Preset reconciliation remain with their existing owners.
+
+For an independent view, `src/runtime/displayPreset.js` projects a saved Library
+Preset onto a Workspace, panel presentation and committed Loudness Profile. A
+null view follows Desktop. Deletion clears the association and keeps the current
+independent layout. Compare local edits against the previously applied version.
+Recheck the latest Library and guards after a blocking editor closes. The host
+adapter owns the selection and should commit a candidate only after the reader
+accepts it and the choice is still current. Window placement and Dock stay local
+to Desktop. `displayReaderInputs.js` uses the accepted layout and resolves stored
+channel requests against the selected Snapshot or File without changing Live
+demand or starting another File job.
+
+An adapter can keep one `createDisplayHoldMemory()` per independent view and
+Workbench across attachment changes. Discard it when the view or Workbench is
+retired. The same Preset may serve unrelated views. Detach saves only indefinite
+panel peaks and their compatibility metadata. Reconnect checks measurement,
+reset boundaries, format and panel subscriptions before the first frame. No
+history pages, timers, native registrations or analysis demand stay alive for
+a disconnected view. Follow Desktop continues to use host instruments.
 
 Run `node scripts/live-session-replay.mjs` to check the native observer wire and
 archive against the frontend intake without starting the app. The in-memory

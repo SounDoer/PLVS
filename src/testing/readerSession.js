@@ -53,13 +53,13 @@ export function readerSession() {
     const readerId = clients.length + 1;
     let version = 1;
     const inspect = () => ({
-      ...state,
       readerId,
       version,
       boundary,
       history: { snapshot, processedSequence },
       format: { channels: 4, sampleRate: 48000 },
       bandGridCentersHz: [1000],
+      ...state,
     });
     const client = {
       state: inspect(),

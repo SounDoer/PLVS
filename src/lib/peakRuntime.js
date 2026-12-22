@@ -141,6 +141,36 @@ export function createPeakRuntime(clock = () => performance.now()) {
     sample: (id) => panels.get(id)?.envelope.sample(clock()) ?? [],
     checkpoint: (id, decayAgeMs = undefined) =>
       panels.get(id)?.envelope.checkpoint(clock(), decayAgeMs),
+    saveHolds() {
+      const saved = new Map();
+      for (const [id, panel] of panels) {
+        if (panel.hold !== "hold") continue;
+        const values = panel.envelope.sample(clock());
+        if (values.some(({ line }) => Number.isFinite(line)))
+          saved.set(
+            id,
+            values.map(({ line }) => line)
+          );
+      }
+      return saved;
+    },
+    restoreHolds(saved) {
+      for (const [id, peaks] of saved) {
+        const panel = panels.get(id);
+        if (panel?.hold !== "hold") continue;
+        // Restore only the authoritative line. No measurement or current bar
+        // can be inferred from the earlier peak.
+        panel.samplePeaks = peaks;
+        panel.envelope.advance(
+          peaks.map(() => -Infinity),
+          panel.release,
+          panel.hold,
+          clock(),
+          false,
+          peaks
+        );
+      }
+    },
     resetSamplePeakMax() {
       for (const panel of panels.values()) {
         if (panel.hold === "hold") {
