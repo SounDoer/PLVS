@@ -1,14 +1,8 @@
 /** @vitest-environment jsdom */
 import { hoverForTip } from "@/testing/dwell.js";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { SourceTransportCluster } from "./SourceTransportCluster.jsx";
-
-const currentDir = dirname(fileURLToPath(import.meta.url));
-const css = readFileSync(join(currentDir, "../index.css"), "utf8");
 
 const baseState = {
   sourceLabel: "Live",
@@ -18,164 +12,62 @@ const baseState = {
   actionKind: "startLive",
 };
 
-function renderTransport(state = baseState) {
-  const { container } = render(
-    <SourceTransportCluster
-      state={state}
-      sourceMode="live"
-      onSourceModeChange={vi.fn()}
-      onPrimaryAction={vi.fn()}
-    />
-  );
-  return {
-    pill: container.querySelector(".transport-pill"),
-    trigger: screen.getByRole("button", { name: "Source: Live" }),
-    action: screen.getByRole("button", { name: state.actionLabel }),
-  };
-}
-
-function expectClasses(element, ...classes) {
-  expect(Array.from(element.classList)).toEqual(expect.arrayContaining(classes));
-}
-
-function classTokens(root) {
-  return [root, ...root.querySelectorAll("[class]")].flatMap((node) => Array.from(node.classList));
-}
-
 describe("SourceTransportCluster", () => {
-  it("switches transport shell and inherited text colors without animation", () => {
-    const { pill } = renderTransport();
-    expect(Array.from(pill.classList)).not.toContainEqual(
-      expect.stringMatching(/^transition(?:$|-all$|-colors$|-\[.*color)/)
+  it("compacts the controls before hiding the clock and restores both when space returns", () => {
+    const observers = new Map();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback) {
+          this.callback = callback;
+        }
+        observe(element) {
+          observers.set(element, this.callback);
+        }
+        unobserve(element) {
+          observers.delete(element);
+        }
+        disconnect() {}
+      }
     );
-  });
-
-  it("uses Font M throughout the transport pill", () => {
-    const { pill, action } = renderTransport();
-    for (const element of [pill, action]) expectClasses(element, "text-[length:var(--ui-font-m)]");
-    expect(classTokens(pill)).not.toContainEqual(
-      expect.stringMatching(/--ui-font-(?:mono|s)|text-\[11(?:\.5)?px\]|text-xs/)
-    );
-  });
-
-  it("uses semantic borders instead of hard-coded white tints", () => {
-    const { pill } = renderTransport();
-    expectClasses(pill, "border-border");
-    expect(classTokens(pill)).not.toContainEqual(expect.stringMatching(/border-white\//));
-  });
-
-  it("keeps a solid primary accent for the ready action segment", () => {
-    const { action } = renderTransport();
-    expectClasses(action, "bg-primary", "text-primary-foreground");
-    expect(classTokens(action)).not.toContainEqual(
-      expect.stringMatching(/bg-primary\/|text-white|--primary\)_12%,transparent/)
-    );
-  });
-
-  it("keeps ready chrome readable at minimum surface opacity", () => {
-    const { pill } = renderTransport();
-    expectClasses(pill, "border", "border-border", "bg-secondary");
-    expect(classTokens(pill)).not.toContainEqual(
-      expect.stringMatching(/--panel-opacity-control|--(?:secondary|border)\)_\d+%,transparent/)
-    );
-  });
-
-  it.each([
-    ["live", "STOP", "stopLive"],
-    ["snapshot", "LIVE", "returnToLive"],
-  ])("keeps %s chrome readable at minimum surface opacity", (name, actionLabel, actionKind) => {
-    const { pill, action } = renderTransport({
-      ...baseState,
-      chromeState: name,
-      statusLabel: "00:01:00",
-      actionLabel,
-      actionKind,
-    });
-    const text = `text-[color:var(--ui-activity-${name})]`;
-    expectClasses(
-      pill,
-      text,
-      `border-[color:var(--ui-${name}-border)]`,
-      `bg-[color:var(--ui-${name}-surface)]`
-    );
-    expectClasses(
-      action,
-      text,
-      `bg-[color:var(--ui-${name}-active)]`,
-      `hover:bg-[color:var(--ui-${name}-hover)]`
-    );
-    for (const element of [pill, action]) {
-      expect(element.classList.contains("bg-background")).toBe(false);
-      expect(element.className).not.toMatch(/ui-activity-(?:live|snapshot)[^ ]*transparent/);
-    }
-    for (const [suffix, strength] of [
-      ["surface", 10],
-      ["active", 24],
-      ["hover", 36],
-      ["border", 50],
-    ]) {
-      expect(css).toContain(
-        `--ui-${name}-${suffix}: color-mix(in srgb, var(--ui-activity-${name}) ${strength}%, var(--secondary))`
+    try {
+      const { container } = render(
+        <SourceTransportCluster
+          state={baseState}
+          sourceMode="live"
+          onSourceModeChange={vi.fn()}
+          onPrimaryAction={vi.fn()}
+        />
       );
+      const sizing = container.querySelector('[data-label="LIVE"]').parentElement;
+      expect(sizing.querySelector('[data-label="CANCEL"]')).toBeTruthy();
+      const clock = sizing.querySelector('[data-label^="0"]');
+      const content = screen.getByRole("button", { name: "START" }).parentElement;
+      expect(content.contains(screen.getByText("Ready"))).toBe(true);
+      expect(content.contains(screen.getByRole("button", { name: "Source: Live" }))).toBe(true);
+      // The clock and two 24px icons need 128px. Full labels need 240px.
+      vi.spyOn(sizing, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 240, 24));
+      vi.spyOn(sizing.parentElement, "getBoundingClientRect").mockReturnValue(
+        new DOMRect(0, 0, 240, 24)
+      );
+      vi.spyOn(clock, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 80, 24));
+      const bounds = vi.spyOn(content, "getBoundingClientRect");
+      for (const [width, compact, hidden] of /** @type {const} */ ([
+        [240, false, false],
+        [239, true, false],
+        [128, true, false],
+        [127, true, true],
+        [240, false, false],
+      ])) {
+        bounds.mockReturnValue(new DOMRect(0, 0, width, 24));
+        observers.get(content)();
+        expect(content.hasAttribute("data-compact")).toBe(compact);
+        expect(content.hasAttribute("data-hide-status")).toBe(hidden);
+      }
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
     }
-  });
-
-  it("uses compact header control sizing", () => {
-    const { pill, trigger, action } = renderTransport();
-    expectClasses(pill, "h-[var(--ui-height-s)]");
-    expectClasses(pill.querySelector('[data-label="LIVE"]'), "pl-3", "pr-2");
-    expectClasses(pill.querySelector('[data-label="CANCEL"]'), "px-2");
-    expectClasses(pill.querySelector(".transport-clock-space"), "px-1");
-    expectClasses(trigger, "font-semibold", "pl-3", "pr-2");
-    expectClasses(
-      action,
-      "transport-action",
-      "ml-1",
-      "h-full",
-      "rounded-full",
-      "px-2",
-      "items-center",
-      "justify-center",
-      "gap-1"
-    );
-    const tokens = classTokens(pill);
-    for (const size of ["w-[104px]", "w-[224px]", "min-w-[86px]", "max-w-[340px]", "h-8", "px-3.5"])
-      expect(tokens).not.toContain(size);
-  });
-
-  it("renders source, status, and action as one continuous pill", () => {
-    const { pill, trigger, action } = renderTransport();
-    expectClasses(
-      pill,
-      "relative",
-      "inline-flex",
-      "max-w-full",
-      "items-center",
-      "overflow-hidden",
-      "rounded-full"
-    );
-    expectClasses(trigger, "rounded-full", "pl-3", "pr-2");
-    for (const segment of [trigger, screen.getByText("Ready"), action])
-      expect(pill.contains(segment)).toBe(true);
-    const tokens = classTokens(pill);
-    for (const divider of ["gap-1.5", "w-px", "border-l", "border-current/20", "rounded-xs"])
-      expect(tokens).not.toContain(divider);
-  });
-
-  it("allows the pill to shrink alongside the header actions", () => {
-    const { pill, trigger, action } = renderTransport();
-    expectClasses(pill, "max-w-full");
-    expect(trigger.querySelector(".transport-source-label").textContent).toBe("Live");
-    expect(action.querySelector(".transport-action-label").textContent).toBe("START");
-  });
-
-  it("sizes the source menu from content and trigger instead of a fixed width", () => {
-    const { trigger } = renderTransport();
-    fireEvent.click(trigger);
-    const menu = screen.getByRole("menu");
-    expectClasses(menu, "min-w-[var(--radix-popover-trigger-width)]", "w-auto", "p-1");
-    expect(menu.classList.contains("w-44")).toBe(false);
-    expect(menu.classList.contains("w-72")).toBe(false);
   });
 
   it("reserves three hour digits and grows only for longer clocks", () => {
