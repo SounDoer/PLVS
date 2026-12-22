@@ -55,6 +55,10 @@ describe("ordinary CI lanes", () => {
     expect(workflow.jobs.contracts.if).toBe("needs.scope.outputs.contracts == 'true'");
     expect(workflow.jobs.frontend.if).toBe("needs.scope.outputs.frontend == 'true'");
     for (const name of ["rust", "rust-windows", "rust-macos"]) {
+      const native = commands(workflow.jobs[name]);
+      const fetch = native.indexOf("node scripts/fetch-ffmpeg-sidecar.mjs");
+      expect(fetch, name).toBeGreaterThanOrEqual(0);
+      expect(native.indexOf("cargo test --workspace"), name).toBeGreaterThan(fetch);
       expect(workflow.jobs[name].if).toBe("needs.scope.outputs.native == 'true'");
     }
     expect(workflow.jobs["package-check"].uses).toBe("./.github/workflows/package-check.yml");

@@ -54,6 +54,10 @@ fn emit_binary_names(preview: bool) {
 }
 
 fn main() {
+  println!(
+    "cargo:rustc-env=PLVS_TARGET={}",
+    std::env::var("TARGET").unwrap()
+  );
   emit_app_identity();
   emit_build_revision();
 

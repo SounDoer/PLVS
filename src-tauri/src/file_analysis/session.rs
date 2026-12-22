@@ -1630,12 +1630,20 @@ mod tests {
     }
   }
 
+  fn require_file_sidecars() {
+    for stem in ["ffmpeg", "ffprobe"] {
+      let path = locate_sidecar(stem);
+      assert!(
+        path.is_file(),
+        "Missing {}. Run npm run ffmpeg:fetch or set PLVS_FFMPEG_DIR",
+        path.display()
+      );
+    }
+  }
+
   #[test]
   fn analyzes_wav_fixture_end_to_end() {
-    if !crate::file_analysis::ffmpeg::locate::locate_sidecar("ffmpeg").exists() {
-      eprintln!("skipping: ffmpeg sidecar not present");
-      return;
-    }
+    require_file_sidecars();
 
     let sr = 48_000_u32;
     let frames = sr as usize; // one second
@@ -1675,9 +1683,7 @@ mod tests {
 
   #[test]
   fn completed_duration_uses_decoded_audio_instead_of_declared_container_duration() {
-    if !crate::file_analysis::ffmpeg::locate::locate_sidecar("ffmpeg").exists() {
-      return;
-    }
+    require_file_sidecars();
     let fixture = TempWav::new(
       "declared-duration",
       48_000,
@@ -1702,10 +1708,7 @@ mod tests {
 
   #[test]
   fn analyzes_wav_fixture_to_summary() {
-    if !crate::file_analysis::ffmpeg::locate::locate_sidecar("ffmpeg").exists() {
-      eprintln!("skipping: ffmpeg sidecar not present");
-      return;
-    }
+    require_file_sidecars();
 
     let sr = 48_000_u32;
     let frames = sr as usize; // one second
@@ -1726,10 +1729,7 @@ mod tests {
 
   #[test]
   fn multichannel_wav_completion_preserves_channel_peaks_on_both_decode_paths() {
-    if !crate::file_analysis::ffmpeg::locate::locate_sidecar("ffmpeg").exists() {
-      eprintln!("skipping: ffmpeg sidecar not present");
-      return;
-    }
+    require_file_sidecars();
     let channels = 8_u16;
     let mut pcm = vec![0_i16; 50_401 * usize::from(channels)];
     // A late final-channel impulse must survive decoding and both completion mappings.
@@ -1780,10 +1780,7 @@ mod tests {
 
   #[test]
   fn wav_layouts_preserve_speaker_roles_and_channel_peaks_on_both_decode_paths() {
-    if !crate::file_analysis::ffmpeg::locate::locate_sidecar("ffmpeg").exists() {
-      eprintln!("skipping: ffmpeg sidecar not present");
-      return;
-    }
+    require_file_sidecars();
 
     // Native masks in WAVEFORMATEXTENSIBLE order, plus a 16-channel file with an explicit
     // PLVS selection. The WAV mask cannot express the complete 9.1.6 speaker set.
@@ -1919,10 +1916,7 @@ mod tests {
 
   #[test]
   fn cancellation_returns_without_summary() {
-    if !crate::file_analysis::ffmpeg::locate::locate_sidecar("ffmpeg").exists() {
-      eprintln!("skipping: ffmpeg sidecar not present");
-      return;
-    }
+    require_file_sidecars();
 
     let sr = 48_000_u32;
     let fixture = TempWav::new("cancel", sr, 2, &sine_stereo(sr, sr as usize, 0.5, 1_000.0));
@@ -1945,10 +1939,7 @@ mod tests {
 
   #[test]
   fn missing_file_reports_visible_error() {
-    if !crate::file_analysis::ffmpeg::locate::locate_sidecar("ffmpeg").exists() {
-      eprintln!("skipping: ffmpeg sidecar not present");
-      return;
-    }
+    require_file_sidecars();
 
     let err = analyze_file_core(
       "definitely/not/a/real/path.wav",

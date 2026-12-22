@@ -177,6 +177,9 @@ jobs:
             librsvg2-dev \
             patchelf
 
+      - name: Fetch FFmpeg sidecar binaries
+        run: node scripts/fetch-ffmpeg-sidecar.mjs
+
       - name: Format (rustfmt)
         working-directory: src-tauri
         run: cargo fmt --all -- --check

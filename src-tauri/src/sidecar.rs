@@ -43,9 +43,24 @@ fn packaged_sidecar_path(stem: &str, executable: Option<PathBuf>) -> PathBuf {
 /// Packaged Linux builds use an identity-private directory instead of distribution-owned
 /// `/usr/bin/ffmpeg`; Windows and macOS keep Tauri's adjacent `externalBin` layout.
 pub fn locate_sidecar(stem: &str) -> PathBuf {
-  let name = sidecar_binary_name(stem);
-  if let Ok(dir) = std::env::var("PLVS_FFMPEG_DIR") {
-    return PathBuf::from(dir).join(name);
+  resolve_sidecar(
+    stem,
+    std::env::var("PLVS_FFMPEG_DIR").ok().map(PathBuf::from),
+  )
+}
+
+fn resolve_sidecar(stem: &str, directory: Option<PathBuf>) -> PathBuf {
+  if let Some(dir) = directory {
+    return dir.join(sidecar_binary_name(stem));
+  }
+  // Cargo test executables are not installed next to the packaged binaries.
+  if cfg!(test) {
+    return PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+      .join("binaries")
+      .join(sidecar_binary_name(&format!(
+        "{stem}-{}",
+        env!("PLVS_TARGET")
+      )));
   }
   packaged_sidecar_path(stem, std::env::current_exe().ok())
 }
@@ -65,11 +80,9 @@ mod tests {
 
   #[test]
   fn env_override_takes_precedence() {
-    std::env::set_var("PLVS_FFMPEG_DIR", "/custom/dir");
-    let path = locate_sidecar("ffmpeg");
+    let path = resolve_sidecar("ffmpeg", Some(PathBuf::from("/custom/dir")));
     assert!(path.ends_with(sidecar_binary_name("ffmpeg")));
     assert!(path.to_string_lossy().contains("custom"));
-    std::env::remove_var("PLVS_FFMPEG_DIR");
   }
 
   #[cfg(target_os = "linux")]
