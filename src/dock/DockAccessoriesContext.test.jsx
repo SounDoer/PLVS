@@ -1,9 +1,10 @@
 /** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
+import { DEFAULT_WORKSPACE_STATE } from "../workspace/constants.js";
 import { WorkspaceProvider } from "../workspace/WorkspaceContext.jsx";
 import { MeterRuntimeProvider } from "../runtime/MeterRuntimeContext.jsx";
-import { BlockingEditorsProvider } from "../hooks/BlockingEditorsContext.jsx";
+import { BlockingEditorsProvider, useBlockingEditor } from "../hooks/BlockingEditorsContext.jsx";
 import { UiNavigationProvider, useUiNavigation } from "../uiNavigation/UiNavigationContext.jsx";
 import { LoudnessProfileProvider } from "../hooks/LoudnessProfileContext.jsx";
 import { SettingsProvider } from "../settings/SettingsContext.jsx";
@@ -118,6 +119,41 @@ describe("DockAccessoriesProvider", () => {
       result.current.navigation.showDockToolbar({ expectedRevision: null, expectedUiGeneration: 0 })
     ).rejects.toMatchObject({ reason: "surfaceUnavailable" });
     expect(result.current.navigation.inspectUi().surfaces).toEqual([]);
+  });
+
+  it("reports a blocked Dock save without writing and allows the same save after closing the editor", async () => {
+    // An existing workspace avoids the independent first-run starter Preset write.
+    const { tree, panelsById, panelOrder } = DEFAULT_WORKSPACE_STATE;
+    workspaceStore.patch({ tree, panelsById, panelOrder });
+    dockFixture.docked = true;
+    const { result, rerender } = renderHook(
+      (open) => {
+        useBlockingEditor("theme", open);
+        return useDockAccessories();
+      },
+      { wrapper, initialProps: true }
+    );
+    const save = () =>
+      vi.mocked(useDockAccessoryBridge).mock.lastCall[0].onAction({
+        surface: "dock-editor",
+        type: "save-preset",
+        payload: { name: "Mix" },
+      });
+    const original = structuredClone(presetsStore.read());
+    const patch = vi.spyOn(presetsStore, "patch");
+    try {
+      await act(async () => save());
+      expect(patch).not.toHaveBeenCalled();
+    } finally {
+      patch.mockRestore();
+    }
+    expect(result.current.statusItems).toContainEqual(
+      expect.objectContaining({ kind: "error", text: "Editor Open" })
+    );
+    expect(presetsStore.read()).toEqual(original);
+    rerender(false);
+    await act(async () => save());
+    expect(presetsStore.read().list).toContainEqual(expect.objectContaining({ name: "Mix" }));
   });
 
   it("resets Dock Views only with confirmation from the armed editor session", async () => {
