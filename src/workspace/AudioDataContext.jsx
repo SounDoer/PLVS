@@ -41,6 +41,7 @@ import { createContext, use, useContext, useState, useSyncExternalStore } from "
  * @typedef {{
  *   selectedOffset: any,
  *   selectedMediaTimestampMs?: number | null,
+ *   fileCursor?: { index: number, delta: number },
  *   visualTimestampMs?: number | null,
  *   setSelectedOffset: any,
  *   selectSnapshot: any,

@@ -1,3 +1,8 @@
+/** @vitest-environment jsdom */
+import { renderHook, cleanup } from "@testing-library/react";
+import { createElement } from "react";
+import { HistoryDataProvider } from "../workspace/AudioDataContext.jsx";
+import { usePanelHistoryData } from "../hooks/usePanelHistoryData.js";
 import { expect, it, vi, afterEach } from "vitest";
 import { displayLayout } from "../workspace/displayLayout.js";
 import { projectConfig, projectView } from "./projectView.js";
@@ -321,4 +326,60 @@ it("keeps visible Spectrogram channel markers at their original indices on rollo
   Object.assign(f.rows, { retainedStartSequence: 1 });
   const next = receive(publish(f, first.next).wire);
   expect(next.historyData.frequencyMarkerIndex.query(0, 999)[0].logicalIndex).toBe(904);
+});
+
+it("places a File cursor between visible timestamps without searching gaps in the guest timeline", () => {
+  const f = fixture(["loudness"]);
+  Object.assign(f.data.historyData, {
+    sourceMode: "file",
+    selectedMediaTimestampMs: 95025,
+    selectedOffset: 4.875,
+    running: false,
+    historyWindowSec: 10,
+  });
+  const guest = createViewReceiver()(publish(f).wire).historyData;
+  expect(guest.histSourceList.timestampAt(500)).toBeUndefined();
+  const panel = (value) =>
+    renderHook(() => usePanelHistoryData("loudness"), {
+      wrapper: ({ children }) => createElement(HistoryDataProvider, { value }, children),
+    }).result.current;
+  const desktop = panel(f.data.historyData);
+  const viewer = panel(guest);
+  expect(desktop.showSelLine).toBe(true);
+  expect(viewer.selLineX).toBeCloseTo(desktop.selLineX);
+  expect(viewer.showSelLine).toBe(true);
+  cleanup();
+});
+
+it("continues each viewer's own recovery until both have caught up", async () => {
+  vi.useFakeTimers();
+  const f = fixture();
+  f.state.panelControlsById.tab0.historyWindowSec = 60;
+  f.setup = projectConfig(f.state, f.data, {});
+  let ids = [1];
+  const guests = [null, createViewReceiver(), createViewReceiver()];
+  const views = [];
+  const publisher = createPublisher(
+    async (to, text) => {
+      for (const id of to) views[id] = guests[id](decodePacket(text));
+      return ids;
+    },
+    () => f.setup
+  );
+  publisher.update(f);
+  await vi.advanceTimersByTimeAsync(5);
+  ids = [1, 2];
+  await vi.advanceTimersByTimeAsync(30);
+  const row = (id, i) => views[id].historyData.histSourceList.rowAt(i).m;
+  expect(row(1, 800)).toBe(800);
+  expect(row(2, 800)).toBeUndefined();
+  f.rows.push({ ...f.rows[0], m: 1000, timestampMs: 100000 });
+  publisher.update(f);
+  await vi.advanceTimersByTimeAsync(150);
+  for (const id of ids) {
+    expect(row(id, 401)).toBe(401);
+    expect(row(id, 1000)).toBe(1000);
+    expect(row(id, 400)).toBeUndefined();
+  }
+  publisher.close();
 });

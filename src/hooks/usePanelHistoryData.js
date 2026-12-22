@@ -147,7 +147,8 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
   const waveformEndMs = waveformTime?.endMs;
   const waveformStartMs = waveformTime?.startMs;
   const selectedFileIndex = fileHistory
-    ? nearestTimestampIndex(fileHistory, historyData.selectedMediaTimestampMs)
+    ? (historyData.fileCursor?.index ??
+      nearestTimestampIndex(fileHistory, historyData.selectedMediaTimestampMs))
     : -1;
   const selectedHistSteps =
     selectedFileIndex >= 0
@@ -225,6 +226,7 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
     fileTimeRange,
     fileHistory,
     selectedFileIndex,
+    fileStepDelta: historyData?.fileCursor?.delta,
   });
   const selLineX = 600 * Math.max(0, Math.min(1, selectionFraction));
 

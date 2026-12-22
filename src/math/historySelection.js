@@ -1,3 +1,4 @@
+import { nearestTimestampIndex } from "../lib/snapshotResolve.js";
 import { historyTimestampAt } from "../lib/historyTimestamps.js";
 
 // Inverse of fileHistoryTimeAtFractionMs. Retain the fractional position
@@ -12,6 +13,13 @@ function fileSteps(history, index, targetMs, fallback) {
   return fallback - direction * Math.min(1, Math.max(0, (targetMs - time) / (other - time)));
 }
 
+// A sparse viewer cannot binary-search missing intervals. Resolve the
+// position against complete File timestamps without sending hidden rows.
+export function fileCursor(history, targetMs) {
+  const index = nearestTimestampIndex(history, targetMs);
+  return { index, delta: fileSteps(history, index, targetMs, 0) };
+}
+
 // Both displays project the same selection onto the panel's own time axis.
 export function historySelection({
   active,
@@ -24,8 +32,12 @@ export function historySelection({
   viewport,
   fileTimeRange,
   selectedFileIndex,
+  fileStepDelta = undefined,
 }) {
-  const selectedHistSteps = fileSteps(fileHistory, selectedFileIndex, targetMs, steps);
+  const selectedHistSteps =
+    fileStepDelta == null
+      ? fileSteps(fileHistory, selectedFileIndex, targetMs, steps)
+      : steps + fileStepDelta;
   const timedSelection = endMs > startMs && Number.isFinite(targetMs);
   const hasValidSelection =
     active &&

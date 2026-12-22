@@ -1,3 +1,4 @@
+import { fileCursor } from "../math/historySelection.js";
 import { spatialScopeBandRow } from "../math/spatialScopeScene.js";
 import { resolveEffectiveChannelControls } from "../analysis/effectiveChannels.js";
 import {
@@ -156,10 +157,16 @@ export function projectView({ config, panels }, data) {
         stereoMapResultsByKey: maps,
       },
       ...fields(f, "peakFrozen hasTpMaxValue measurementResetEpoch correlation"),
-      history: fields(
-        h,
-        "selectedOffset selectedMediaTimestampMs visualTimestampMs sourceMode historyOff historyMaxWindowSec historyWindowSec historyOffsetSec running referenceLufs hasHistoryData totalSamples vectorscopeResetEpoch stereoMapResetEpoch"
-      ),
+      history: {
+        fileCursor:
+          h.sourceMode === "file" && snapshot
+            ? fileCursor(h.histSourceList, h.selectedMediaTimestampMs)
+            : undefined,
+        ...fields(
+          h,
+          "selectedOffset selectedMediaTimestampMs visualTimestampMs sourceMode historyOff historyMaxWindowSec historyWindowSec historyOffsetSec running referenceLufs hasHistoryData totalSamples vectorscopeResetEpoch stereoMapResetEpoch"
+        ),
+      },
       dialogueOffHint: data.metricsData.dialogueOffHint,
       spatialBands,
       meters,
