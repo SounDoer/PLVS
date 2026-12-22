@@ -131,7 +131,7 @@
   },
   "simple-git-hooks": {
     "pre-commit": "node scripts/pre-commit.mjs",
-    "pre-push": "node scripts/pre-push.mjs"
+    "pre-push": "while read -r src oid dest old; do if [ \"$dest\" = refs/heads/main ]; then printf \"%s %s %s %s\\n\" \"$src\" \"$oid\" \"$dest\" \"$old\" | node scripts/pre-push.mjs || exit 1; fi; done"
   },
   "lint-staged": {
     "src/**/*.{js,jsx,css,json}": "prettier --write",

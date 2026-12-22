@@ -210,11 +210,18 @@ export function classifyPaths(paths, { versionOnlyFiles = new Set() } = {}) {
 
 export function inspectChanges({ base, head = "HEAD", working = true, cwd = process.cwd() }) {
   const git = (...args) =>
-    execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    execFileSync("git", args, {
+      cwd,
+      maxBuffer: 64 * 1024 * 1024,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  let range = {};
   try {
     const headSha = git("rev-parse", "--verify", `${head}^{commit}`).trim();
     const baseSha = git("rev-parse", "--verify", base + "^{commit}").trim();
     git("merge-base", "--is-ancestor", baseSha, headSha);
+    range = { head: headSha, base: baseSha };
     const files = new Set();
     const packageInputsChanged = new Set();
     const recordChanges = (...args) => {
@@ -273,6 +280,7 @@ export function inspectChanges({ base, head = "HEAD", working = true, cwd = proc
       files: [],
       unknown: [],
       lanes: { ...fullLanes },
+      ...range,
       reason: `Cannot establish change range: ${error.message}`,
     };
   }
@@ -339,6 +347,8 @@ function main(args) {
     if (child.error) throw child.error;
     process.exitCode = child.status ?? 1;
     if (before && process.exitCode === 0) {
+      if (result.head && result.head !== before.head)
+        throw new Error("Checkout changed before classification.");
       if (result.base) finishCheck(process.cwd(), before, result.base);
       else
         console.warn(

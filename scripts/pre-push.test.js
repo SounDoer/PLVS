@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, copyFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { expect, it, onTestFinished } from "vitest";
 import { beginCheck, finishCheck, verifyPush } from "./pre-push.mjs";
 
@@ -27,9 +27,14 @@ function fixture() {
   write(
     "package.json",
     JSON.stringify({
+      "simple-git-hooks": {
+        "pre-push": JSON.parse(readFileSync("package.json", "utf8"))["simple-git-hooks"][
+          "pre-push"
+        ],
+      },
       scripts: {
         "check:contracts": 'node -e "process.exit(Number(process.env.PLVS_FIXTURE_EXIT))"',
-        check: 'node -e "process.exit(2)"',
+        check: 'node -e "process.exit(Number(process.env.PLVS_FIXTURE_EXIT)||0)"',
       },
     })
   );
@@ -53,8 +58,10 @@ function fixture() {
 
 it("blocks a real main push until the current range passes and invalidates a failed recheck", () => {
   const { cwd, git, write, head, base } = fixture();
-  const hook = JSON.parse(readFileSync("package.json", "utf8"))["simple-git-hooks"]["pre-push"];
-  writeFileSync(join(cwd, ".git/hooks/pre-push"), "#!/bin/sh\n" + hook + "\n", { mode: 0o755 });
+  execFileSync(process.execPath, [resolve("node_modules/simple-git-hooks/cli.js")], {
+    cwd,
+    stdio: "pipe",
+  });
   const check = (exit, ...args) =>
     spawnSync(process.execPath, ["scripts/check-changes.mjs", "--run", ...args], {
       cwd,
@@ -68,13 +75,21 @@ it("blocks a real main push until the current range passes and invalidates a fai
   expect(check(0).status).toBe(0);
   expect(check(1).status).toBe(1);
   expect(push).toThrow(/check:changes/);
-  expect(check(0, "--full").status).toBe(2);
+  expect(check(2, "--full").status).toBe(2);
+  write("README.md", "uncommitted fix");
   expect(check(0).status).toBe(0);
+  expect(push).toThrow(/check:changes/);
+  git("restore", "README.md");
+  expect(push).toThrow(/check:changes/);
+  expect(check(0, "--full").status).toBe(0);
   write("scratch", "new");
   expect(push).toThrow(/check:changes/);
   expect(git("ls-remote", "origin", "refs/heads/main")).toContain(base);
   rmSync(join(cwd, "scratch"));
   push();
+  rmSync(join(cwd, "scripts/pre-push.mjs"));
+  git("tag", "fixture");
+  git("push", "origin", "refs/tags/fixture");
   expect(git("ls-remote", "origin", "refs/heads/main")).toContain(head);
 }, 60000);
 
@@ -82,26 +97,22 @@ it("binds a receipt to exact file contents, index, checkout and advertised remot
   const { cwd, input, write, git, base, head } = fixture();
   const verify = () => verifyPush(cwd, input);
   const record = () => finishCheck(cwd, beginCheck(cwd), base);
-  write("README.md", "draft");
   record();
   verify();
-  write("README.md", "another draft");
+  write("README.md", "draft");
   expect(verify).toThrow(/check:changes/);
-  record();
   git("add", "README.md");
   expect(verify).toThrow(/check:changes/);
-  write("extra", "one");
-  record();
-  write("extra", "two");
-  expect(verify).toThrow(/check:changes/);
+  git("restore", "--staged", "--worktree", "README.md");
   const before = beginCheck(cwd);
   write("extra", "three");
   expect(() => finishCheck(cwd, before, base)).toThrow(/changed/);
   expect(verify).toThrow(/check:changes/);
+  rmSync(join(cwd, "extra"));
   record();
   expect(() => verifyPush(cwd, input.replace(base, head))).toThrow(/check:changes/);
   expect(() => verifyPush(cwd, input.replace(head, base))).toThrow(/check:changes/);
   expect(() => verifyPush(cwd, input.replace(" refs/heads/main ", " refs/tags/v1 "))).not.toThrow();
-  git("commit", "-m", "new head");
+  git("commit", "--allow-empty", "-m", "new head");
   expect(verify).toThrow(/check:changes/);
 });

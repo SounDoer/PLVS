@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -12,28 +11,19 @@ function receipt(cwd) {
   return resolve(cwd, git(cwd, "rev-parse", "--git-path", "plvs-check.json").trim());
 }
 
-// Git owns the index object IDs. Also hash unstaged and new files, even when
-// their paths and porcelain status have not changed since the last check.
-export function state(cwd) {
-  const hash = createHash("sha256");
-  hash.update(git(cwd, "ls-files", "--stage", "-z"));
-  const paths = git(cwd, "ls-files", "--modified", "--others", "--exclude-standard", "-z")
-    .split("\0")
-    .filter(Boolean)
-    .sort();
-  for (const name of paths) {
-    const file = resolve(cwd, name);
-    const stat = lstatSync(file, { throwIfNoEntry: false });
-    const content = stat?.isSymbolicLink()
-      ? readlinkSync(file)
-      : stat?.isFile()
-        ? readFileSync(file)
-        : "";
-    hash.update(
-      JSON.stringify([name, stat?.mode, createHash("sha256").update(content).digest("hex")])
-    );
-  }
-  return { head: git(cwd, "rev-parse", "HEAD").trim(), fingerprint: hash.digest("hex") };
+// A dirty checkout can mask a failure in the commit being pushed.
+function state(cwd) {
+  return {
+    head: git(cwd, "rev-parse", "HEAD").trim(),
+    clean:
+      git(
+        cwd,
+        "status",
+        "--porcelain=v1",
+        "--untracked-files=normal",
+        "--ignore-submodules=none"
+      ) === "",
+  };
 }
 
 export function beginCheck(cwd) {
@@ -42,8 +32,14 @@ export function beginCheck(cwd) {
 }
 
 export function finishCheck(cwd, before, base) {
+  if (!before.clean) {
+    console.warn(
+      "Dirty checkout checked. No main push authorized. Run npm run check:changes on the clean committed tree."
+    );
+    return;
+  }
   const after = state(cwd);
-  if (after.head !== before.head || after.fingerprint !== before.fingerprint)
+  if (after.head !== before.head || !after.clean)
     throw new Error("Checkout changed during validation. Run npm run check:changes again.");
   writeFileSync(receipt(cwd), JSON.stringify({ ...after, base }));
 }
@@ -60,7 +56,8 @@ export function verifyPush(cwd, input) {
       checked.base !== remote ||
       checked.head !== local ||
       current.head !== local ||
-      checked.fingerprint !== current.fingerprint
+      !current.clean ||
+      checked.clean !== true
     )
       throw new Error(
         "No passing check for this main update. Reconcile origin/main and run npm run check:changes on the final checkout."
