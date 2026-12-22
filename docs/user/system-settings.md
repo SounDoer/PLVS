@@ -641,6 +641,12 @@ while its detail page remains available.
 If the terminal that launched PLVS disconnects its output, PLVS continues running and keeps
 writing its local log files.
 
+At startup, PLVS automatically cleans up older logs, including logs from earlier
+versions. Each app identity keeps up to 14 days of history, 50 runs and 50 MB,
+whichever limit is reached first. Logs from running instances and logs still
+needed to complete pending crash reports are protected and may exceed these
+limits. PLVS keeps up to five local crash reports separately.
+
 **Ask to Send Crash Reports** follows **Close Behavior** near the top of Settings.
 PLVS saves crash reports locally. With this option enabled, it asks before sending
 one after a crash; with it off, PLVS never asks and sends nothing. Turning it on does not ask about reports

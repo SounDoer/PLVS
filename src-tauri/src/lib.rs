@@ -35,6 +35,7 @@ mod ipc;
 mod linux_dock;
 #[cfg(target_os = "linux")]
 mod linux_update;
+mod log_retention;
 #[cfg(target_os = "macos")]
 mod macos_dock;
 #[cfg(target_os = "macos")]
@@ -118,10 +119,6 @@ fn runtime_open_workbench(context: tauri::State<'_, AppLaunchContext>) -> Result
   coordinator::spawn_ordinary_workbench(context.isolated_app_data.as_deref())
 }
 
-fn runtime_log_file_name() -> String {
-  format!("{}-{}", env!("PLVS_APP_NAME"), std::process::id())
-}
-
 const TEST_APP_DATA_ROOT_ARG: &str = "--plvs-test-app-data-root";
 
 pub(crate) fn test_app_data_root(args: &[String]) -> Result<Option<PathBuf>, String> {
@@ -201,13 +198,19 @@ pub fn run() {
   let startup_args: Vec<String> = std::env::args().skip(1).collect();
   let startup_test_root =
     test_app_data_root(&startup_args).unwrap_or_else(|error| panic!("{error}"));
+  let session_id = format!("session-{:016x}", getrandom::u64().expect("log session ID"));
+  let log_name = format!(
+    "{}-{}-{session_id}",
+    env!("PLVS_APP_NAME"),
+    std::process::id()
+  );
   let log_target = match startup_test_root.as_ref() {
     Some(path) => tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Folder {
       path: path.join("logs"),
-      file_name: Some(runtime_log_file_name()),
+      file_name: Some(log_name.clone()),
     }),
     None => tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir {
-      file_name: Some(runtime_log_file_name()),
+      file_name: Some(log_name.clone()),
     }),
   };
   let builder = tauri::Builder::default()
@@ -439,7 +442,7 @@ pub fn run() {
         }
       }
     })
-    .setup(|app| {
+    .setup(move |app| {
       #[cfg(target_os = "linux")]
       linux_dock::initialize();
       audio::system_power::observe(Some(app.handle().clone()));
@@ -581,7 +584,8 @@ pub fn run() {
       let reporter = std::sync::Arc::new(
         crash_report::CrashReporterState::new(
           log_dir,
-          runtime_log_file_name(),
+          log_name,
+          session_id,
           home,
           crash_report::prompt_enabled_from_settings(&settings),
           crash_report::CrashApp {
@@ -614,7 +618,18 @@ pub fn run() {
         reporter.session_id(),
       ));
       crash_report::install_panic_hook(reporter.clone());
+      let cleanup = reporter.clone();
       app.manage(reporter);
+      if let Err(error) = std::thread::Builder::new()
+        .name("log-retention".into())
+        .spawn(move || {
+          if let Err(error) = cleanup.clean_logs() {
+            log::warn!("Unable to clean historical logs: {error}");
+          }
+        })
+      {
+        log::warn!("Unable to schedule log cleanup: {error}");
+      }
 
       #[cfg(feature = "crash-test")]
       match std::env::var("PLVS_TEST_PANIC").as_deref() {

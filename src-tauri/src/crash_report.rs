@@ -168,12 +168,12 @@ impl CrashReporterState {
   pub fn new(
     log_dir: PathBuf,
     log_file_name: impl Into<String>,
+    session_id: String,
     home: impl Into<String>,
     prompt_enabled: bool,
     app: CrashApp,
   ) -> io::Result<Self> {
     fs::create_dir_all(&log_dir)?;
-    let session_id = format!("session-{}", generate_report_id(OffsetDateTime::now_utc())?);
     Ok(Self {
       store: CrashStore::new(&log_dir, home, cfg!(target_os = "windows")),
       log_dir,
@@ -244,7 +244,26 @@ impl CrashReporterState {
   pub fn enrich_pending(&self, line_limit: usize) -> io::Result<()> {
     self
       .store
-      .enrich_pending(&self.log_dir, &self.log_file_name, line_limit)
+      .enrich_pending(&self.log_dir, env!("PLVS_APP_NAME"), line_limit)
+  }
+
+  pub fn clean_logs(&self) -> io::Result<()> {
+    let product = env!("PLVS_APP_NAME");
+    crate::log_retention::clean(&self.log_dir, product, || {
+      let mut pinned = std::collections::HashSet::new();
+      for path in json_files_in(&self.store.pending_dir)? {
+        let report: CrashReport =
+          serde_json::from_slice(&fs::read(path)?).map_err(io::Error::other)?;
+        if report.logs.is_empty() || report.schema_version != CRASH_REPORT_SCHEMA_VERSION {
+          pinned.insert(
+            report
+              .runtime
+              .map_or_else(|| product.to_owned(), |r| r.log_file_name),
+          );
+        }
+      }
+      Ok(pinned)
+    })
   }
 
   pub fn feedback_diagnostics(&self) -> Value {
@@ -293,7 +312,8 @@ fn feedback_log_tail(directory: &Path, name: &str, session: &str) -> Value {
   }
   paths.sort_by(|a, b| (a.0 == active).cmp(&(b.0 == active)).then(a.0.cmp(&b.0)));
   let marker = session_start_marker(session);
-  let mut found = false;
+  // New runs have unique names, so rotation can safely evict their start marker.
+  let mut found = name.ends_with(&format!("-{session}"));
   let mut lines = VecDeque::new();
   let mut dropped = 0;
   let mut shortened = 0;
@@ -605,7 +625,7 @@ pub fn extract_session_log_tail(
   });
 
   let target_marker = session_start_marker(session_id);
-  let mut in_target_session = false;
+  let mut in_target_session = log_file_name.ends_with(&format!("-{session_id}"));
   let mut lines = VecDeque::with_capacity(limit);
   for path in files {
     let content = fs::read_to_string(path)?;
@@ -1062,6 +1082,7 @@ mod tests {
     let reporter = CrashReporterState::new(
       directory.0.clone(),
       "PLVS",
+      "session-a".into(),
       "",
       true,
       CrashApp {
@@ -1132,5 +1153,77 @@ mod tests {
     })
     .unwrap_err();
     assert!(error.contains("error message"));
+  }
+
+  #[test]
+  fn rotated_session_without_start_marker_still_supports_feedback_and_crash_reports() {
+    let directory = TestDirectory::new();
+    let session = "session-123456789abcdef0";
+    let name = format!("PLVS-42-{session}");
+    fs::write(
+      directory.0.join(format!("{name}_2026-12-15_07-02-00.log")),
+      "first",
+    )
+    .unwrap();
+    fs::write(directory.0.join(format!("{name}.log")), "last").unwrap();
+    assert_eq!(
+      extract_session_log_tail(&directory.0, &name, session, 200).unwrap(),
+      ["first", "last"]
+    );
+    assert_eq!(
+      feedback_log_tail(&directory.0, &name, session)["lines"],
+      serde_json::json!(["first", "last"])
+    );
+    assert!(
+      extract_session_log_tail(&directory.0, &name, "another", 200)
+        .unwrap()
+        .is_empty()
+    );
+  }
+
+  #[test]
+  fn upgrade_protects_pending_logs_until_enriched() {
+    let directory = TestDirectory::new();
+    let product = env!("PLVS_APP_NAME");
+    let reporter = CrashReporterState::new(
+      directory.0.clone(),
+      format!("{product}-42"),
+      "session-new".into(),
+      "",
+      true,
+      CrashApp {
+        version: "1".into(),
+        os: "windows".into(),
+        arch: "x86_64".into(),
+      },
+    )
+    .unwrap();
+    let path = directory.0.join(format!("{product}.log"));
+    let report = sample_report("20260916T120002Z-01234567");
+    reporter.save_report(&report).unwrap();
+    let write_old = |content: &str| {
+      fs::write(&path, content).unwrap();
+      fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000))
+        .unwrap();
+    };
+    write_old("no marker");
+    reporter.enrich_pending(200).unwrap();
+    reporter.clean_logs().unwrap();
+    assert!(path.exists());
+    write_old(&format!(
+      "{}\noriginal crash",
+      session_start_marker(&report.session_id)
+    ));
+    reporter.enrich_pending(200).unwrap();
+    reporter.clean_logs().unwrap();
+    assert!(!path.exists());
+    assert_eq!(
+      reporter.newest_pending().unwrap().unwrap().logs,
+      ["original crash"]
+    );
   }
 }
