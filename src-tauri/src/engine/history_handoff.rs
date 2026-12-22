@@ -118,6 +118,9 @@ pub(super) trait Sink<T> {
   fn append(&mut self, at: Cursor, row: &T) -> bool;
   fn gap(&mut self, first: u64, last: u64);
   fn flushed(&mut self) {}
+  fn maintenance_pending(&mut self) -> bool {
+    false
+  }
 }
 
 pub(super) fn start<T: Send + 'static, S: Sink<T> + Send + 'static>(
@@ -212,7 +215,11 @@ pub(super) fn start<T: Send + 'static, S: Sink<T> + Send + 'static>(
           continue;
         }
         drop(request);
-        thread::park();
+        if sink.maintenance_pending() {
+          thread::park_timeout(std::time::Duration::from_millis(100));
+        } else {
+          thread::park();
+        }
       }
     }
   });

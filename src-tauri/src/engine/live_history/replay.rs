@@ -14,6 +14,8 @@ fn fixture() -> Writer {
     sample_rate: 48000,
     availability: Arc::default(),
     reader: Arc::new(file.file.try_clone().unwrap()),
+    archive_pin: Arc::default(),
+    retiring: None,
     file,
     grid: vec![100., 200.],
     app: Arc::new(Mutex::new(Notice {
@@ -81,12 +83,65 @@ fn clear_with_unavailable_cache_only_truncates_after_readers_leave() {
   writer.cache = invalid.path().to_owned();
   let old = writer.file.seal(&[1; 8192], write_at).unwrap();
   let cut = writer.published(&mut writer.views.lock().unwrap()).clone();
-  writer.reset(2);
+  let reader = writer.reader.clone();
+  let (mut input, worker) = history_handoff::start(2, 1024, writer);
+  input.clear();
+  input
+    .flush()
+    .recv_timeout(std::time::Duration::from_secs(3))
+    .unwrap();
   assert_eq!(read_at(&cut.file, &old).unwrap(), [1; 8192]);
   drop(cut);
-  writer.reset(3);
-  assert_eq!(writer.reader.metadata().unwrap().len(), 0);
+  let deadline = Instant::now() + std::time::Duration::from_secs(3);
+  while reader.metadata().unwrap().len() != 0 {
+    assert!(
+      Instant::now() < deadline,
+      "idle writer did not release the retired archive"
+    );
+    std::thread::sleep(std::time::Duration::from_millis(10));
+  }
+  drop(input);
+  let mut writer = worker.join().unwrap();
   assert_eq!(writer.file.end, 0);
+  let new = writer.file.seal(&[2; 4096], write_at).unwrap();
+  assert!(!writer.maintenance_pending());
+  assert_eq!(read_at(&writer.reader, &new).unwrap(), [2; 4096]);
+}
+
+#[test]
+fn repeated_clear_waits_for_old_reads_but_not_new_gap_cuts() {
+  use crate::engine::history_file::{read_at, write_at};
+  let invalid = tempfile::NamedTempFile::new().unwrap();
+  let mut writer = fixture();
+  writer.cache = invalid.path().to_owned();
+  let old = writer.file.seal(&[1; 8192], write_at).unwrap();
+  let cut = writer.published(&mut writer.views.lock().unwrap()).clone();
+  writer.reset(2);
+  writer.reset(3);
+  writer.gap(1, 1);
+  let frame = MeterPipeline::new(48000, 2)
+    .push_pcm_f32_with_requests(
+      &[0.1; 9600],
+      &Default::default(),
+      None,
+      false,
+      Default::default(),
+    )
+    .unwrap();
+  let row = Observation::capture(&frame, 0);
+  let at = Cursor {
+    generation: 3,
+    sequence: 2,
+  };
+  assert!(!writer.append(at, &row));
+  assert_eq!(read_at(&cut.file, &old).unwrap(), [1; 8192]);
+  drop(cut);
+  assert!(writer.append(at, &row));
+  assert_eq!(
+    writer.views.lock().unwrap().live.as_ref().unwrap().sequence,
+    2
+  );
+  assert!(!writer.maintenance_pending());
 }
 
 #[test]

@@ -27,6 +27,7 @@ struct Cut {
   grid: Arc<[f64]>,
   timeline: Timeline,
   file: Arc<File>,
+  _archive_pin: Arc<()>,
   keys: Index,
   sequence: u64,
 }
@@ -338,6 +339,8 @@ struct Writer {
   availability: Arc<Availability>,
   file: Blocks,
   reader: Arc<File>,
+  archive_pin: Arc<()>,
+  retiring: Option<std::sync::Weak<()>>,
   grid: Vec<f64>,
   app: Arc<Mutex<Notice>>,
   cache: std::path::PathBuf,
@@ -451,6 +454,8 @@ impl Session {
       availability: availability.clone(),
       file,
       reader,
+      archive_pin: Arc::default(),
+      retiring: None,
       grid: crate::dsp::spectrum_band_centers(sample_rate as f64),
       app: events.clone(),
       status: Status::Ready,
@@ -660,6 +665,7 @@ impl Writer {
         grid: self.grid.clone().into(),
         timeline: Timeline::default(),
         file: self.reader.clone(),
+        _archive_pin: self.archive_pin.clone(),
         keys: Index::new(),
         sequence: 0,
       })
@@ -733,6 +739,8 @@ impl Sink<Observation> for Writer {
       match open_archive(&self.cache) {
         Ok(pair) => {
           (self.file, self.reader) = pair;
+          self.archive_pin = Arc::default();
+          self.retiring = None;
         }
         Err(error) => log::warn!("Could not replace Live history file on Clear: {error}"),
       }
@@ -743,12 +751,11 @@ impl Sink<Observation> for Writer {
       .ok()
       .map(|mut state| std::mem::replace(&mut *state, initial));
     drop(retired);
-    // If creation failed, truncate only when no cut can still read the file.
-    // Otherwise keep using the existing leases and their pin protections.
-    if self.file.end != 0 && Arc::get_mut(&mut self.reader).is_some() {
-      if let Err(error) = self.file.truncate() {
-        log::warn!("Could not truncate Live history file on Clear: {error}");
-      }
+    // Gap-only cuts can appear before the next write. Track just the old
+    // generation, retaining its pin across repeated Clears until it drains.
+    if self.file.end != 0 && self.retiring.is_none() {
+      self.retiring = Some(Arc::downgrade(&std::mem::take(&mut self.archive_pin)));
+      self.maintenance_pending();
     }
     self.next_space_check = Instant::now();
     self.constrained = false;
@@ -762,7 +769,26 @@ impl Sink<Observation> for Writer {
     }
     notify_readers(&self.subscribers, 0);
   }
+  fn maintenance_pending(&mut self) -> bool {
+    let Some(pin) = &self.retiring else {
+      return false;
+    };
+    if pin.upgrade().is_some() {
+      return true;
+    }
+    self.retiring = None;
+    if let Err(error) = self.file.truncate() {
+      log::warn!("Could not truncate Live history file on Clear: {error}");
+    }
+    false
+  }
   fn append(&mut self, at: Cursor, observation: &Observation) -> bool {
+    // Keep this observation in the bounded handoff until it is safe to
+    // truncate. Never truncate after admitting a new generation's data.
+    if self.maintenance_pending() {
+      self.notify(Status::Paused);
+      return false;
+    }
     let now = Instant::now();
     if now >= self.next_space_check {
       // Keep a reserve for the rest of the system. Reclaimed slots are
@@ -1297,6 +1323,7 @@ mod tests {
       grid: Arc::default(),
       timeline: Timeline::default(),
       file: Arc::new(file.file.try_clone().unwrap()),
+      _archive_pin: Arc::default(),
       keys: Index::new(),
       sequence: 0,
     };
@@ -1421,6 +1448,7 @@ mod tests {
         grid: Arc::default(),
         timeline: Timeline::default(),
         file: Arc::new(file.file.try_clone().unwrap()),
+        _archive_pin: Arc::default(),
         keys: Index::from([("key".into(), series)]),
         sequence: 3,
       })),
@@ -1443,6 +1471,7 @@ mod tests {
       grid: Arc::default(),
       timeline: Timeline::default(),
       file: Arc::new(file.file.try_clone().unwrap()),
+      _archive_pin: Arc::default(),
       keys: Index::new(),
       sequence: 0,
     };
@@ -1523,6 +1552,7 @@ mod tests {
       grid: Arc::default(),
       timeline: Timeline::default(),
       file: Arc::new(file.file.try_clone().unwrap()),
+      _archive_pin: Arc::default(),
       keys,
       sequence: 3200,
     };

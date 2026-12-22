@@ -170,6 +170,7 @@ mod tests {
       sample_rate: 48000,
       grid: Arc::default(),
       file: Arc::new(tempfile::tempfile().unwrap()),
+      _archive_pin: Arc::default(),
       keys: Default::default(),
     })
   }

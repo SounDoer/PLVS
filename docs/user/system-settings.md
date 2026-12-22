@@ -449,7 +449,8 @@ With history enabled, PLVS keeps Live measurements and waveform summaries in a t
 The file contains no audio recording. PLVS reuses space as history expires, so the file may
 stay the same size even after you shorten History Length. Stop and Start keep the session available.
 Clear discards the old history and releases its disk space once any reads in progress finish.
-If Live is running, new history starts accumulating immediately. Quitting PLVS also releases the file.
+If Live is running, new history normally starts accumulating immediately. If PLVS cannot create
+a replacement file, history recording may pause until the old reads finish. Quitting PLVS also releases the file.
 On low disk space PLVS may shorten the available history or pause history recording.
 A status notice tells you when this happens. Live metering continues.
 
