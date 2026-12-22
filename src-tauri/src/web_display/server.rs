@@ -1,4 +1,4 @@
-//! One port, two jobs: plain HTTP for the Remote Display bundle and a WebSocket at `/ws` for
+//! One port, two jobs: plain HTTP for the Web Display bundle and a WebSocket at `/ws` for
 //! state and frames. Independent of Tauri, so it can be exercised over real sockets in tests;
 //! `super` supplies the bundle, the Workspace state and the frames.
 //!
@@ -28,9 +28,9 @@ const IO_TIMEOUT: Duration = Duration::from_secs(5);
 const ACCEPT_POLL: Duration = Duration::from_millis(50);
 const MAX_REQUEST_BYTES: usize = 8 * 1024;
 pub const SOCKET_PATH: &str = "/ws";
-/// The bundle's page, which Tauri embeds under `dist/remote-display/`.
-const PAGE: &str = "remote-display.html";
-const BUNDLE_DIR: &str = "remote-display";
+/// The bundle's page, which Tauri embeds under `dist/web-display/`.
+const PAGE: &str = "web-display.html";
+const BUNDLE_DIR: &str = "web-display";
 
 pub struct Asset {
   pub bytes: Vec<u8>,
@@ -159,13 +159,13 @@ impl Server {
 
     let accept_shared = shared.clone();
     let accept = std::thread::Builder::new()
-      .name("remote-display-accept".into())
+      .name("web-display-accept".into())
       .spawn(move || accept_loop(listener, accept_shared, assets))?;
 
     let state_shared = shared.clone();
     let interval = config.state_interval;
     let follow = std::thread::Builder::new()
-      .name("remote-display-state".into())
+      .name("web-display-state".into())
       .spawn(move || follow_state(state_shared, state, interval))?;
 
     Ok(Self {
@@ -227,16 +227,16 @@ fn accept_loop(listener: TcpListener, shared: Arc<Shared>, assets: AssetSource) 
         let shared = shared.clone();
         let assets = assets.clone();
         let _ = std::thread::Builder::new()
-          .name("remote-display-connection".into())
+          .name("web-display-connection".into())
           .spawn(move || {
             if let Err(error) = serve_connection(stream, &shared, &assets) {
-              log::debug!("Remote Display connection ended: {error}");
+              log::debug!("Web Display connection ended: {error}");
             }
           });
       }
       Err(error) if error.kind() == io::ErrorKind::WouldBlock => std::thread::sleep(ACCEPT_POLL),
       Err(error) => {
-        log::warn!("Remote Display accept failed: {error}");
+        log::warn!("Web Display accept failed: {error}");
         std::thread::sleep(ACCEPT_POLL);
       }
     }
@@ -256,7 +256,7 @@ fn follow_state(shared: Arc<Shared>, state: StateSource, interval: Duration) {
     let next = match state() {
       Ok(next) => next,
       Err(error) => {
-        log::debug!("Remote Display could not read the Workspace: {error}");
+        log::debug!("Web Display could not read the Workspace: {error}");
         continue;
       }
     };
@@ -446,7 +446,7 @@ fn serve_socket(mut stream: TcpStream, shared: &Arc<Shared>, request: &Request) 
   reader.set_read_timeout(None)?;
   let reader_shared = shared.clone();
   std::thread::Builder::new()
-    .name("remote-display-reader".into())
+    .name("web-display-reader".into())
     .spawn(move || {
       loop {
         match websocket::read_client_frame(&mut reader) {
@@ -485,7 +485,7 @@ fn page_report(id: u64, peer: &str, queued: u64, dropped: u64, payload: &[u8]) -
   let field = |name: &str| stats.get(name).and_then(Value::as_u64).unwrap_or(0);
   let seconds = (field("windowMs") as f64 / 1000.0).max(0.001);
   Some(format!(
-    "Remote Display page {id} ({peer}) over {:.1} s: PLVS queued {queued}, dropped {dropped} | page received {} ({:.0} kB/s), late arrivals {}, longest gap {} ms | painted {} ({:.0}/s), long paints {}, longest paint gap {} ms",
+    "Web Display page {id} ({peer}) over {:.1} s: PLVS queued {queued}, dropped {dropped} | page received {} ({:.0} kB/s), late arrivals {}, longest gap {} ms | painted {} ({:.0}/s), long paints {}, longest paint gap {} ms",
     seconds,
     field("frames"),
     field("bytes") as f64 / 1000.0 / seconds,
@@ -537,11 +537,11 @@ mod tests {
 
   fn start(state: Arc<Mutex<Map<String, Value>>>, max_clients: usize) -> Server {
     let assets: AssetSource = Arc::new(|path: &str| match path {
-      "remote-display/remote-display.html" => Some(Asset {
+      "web-display/web-display.html" => Some(Asset {
         bytes: b"<html>page</html>".to_vec(),
         mime_type: "text/html".into(),
       }),
-      "remote-display/assets/app.js" => Some(Asset {
+      "web-display/assets/app.js" => Some(Asset {
         bytes: b"js".to_vec(),
         mime_type: "text/javascript".into(),
       }),
@@ -639,7 +639,7 @@ mod tests {
     let stats = br#"{"type":"stats","windowMs":5000,"frames":240,"bytes":5000000,"lateArrivals":2,"maxArrivalGapMs":180,"paints":300,"longPaints":1,"maxPaintGapMs":67}"#;
     assert_eq!(
       page_report(3, "192.168.1.9", 250, 10, stats).unwrap(),
-      "Remote Display page 3 (192.168.1.9) over 5.0 s: PLVS queued 250, dropped 10 | page received 240 (1000 kB/s), late arrivals 2, longest gap 180 ms | painted 300 (60/s), long paints 1, longest paint gap 67 ms"
+      "Web Display page 3 (192.168.1.9) over 5.0 s: PLVS queued 250, dropped 10 | page received 240 (1000 kB/s), late arrivals 2, longest gap 180 ms | painted 300 (60/s), long paints 1, longest paint gap 67 ms"
     );
     assert!(page_report(3, "x", 0, 0, br#"{"type":"hello"}"#).is_none());
     assert!(page_report(3, "x", 0, 0, b"not json").is_none());

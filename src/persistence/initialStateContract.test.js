@@ -39,10 +39,10 @@ const READERS = {
   "lib/platform.js": ["agentControl"],
   "persistence/starterItemsSeed.js": ["globalPreferences", "multiInstancePersistence"],
   "persistence/index.js": ["multiInstancePersistence"],
-  // The Remote Display page installs PLVS's `snapshot` here (src-tauri/src/remote_display).
-  "remoteDisplay/main.jsx": [],
-  "ipc/remoteDisplayConnection.js": [],
-  "persistence/remoteDisplayBackend.js": [
+  // The Web Display page installs PLVS's `snapshot` here (src-tauri/src/web_display).
+  "webDisplay/main.jsx": [],
+  "ipc/webDisplayConnection.js": [],
+  "persistence/webDisplayBackend.js": [
     "plvs:settings",
     "plvs:workspace",
     "plvs:presets",

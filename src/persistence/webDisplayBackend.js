@@ -1,11 +1,10 @@
 /**
- * Persistence backend of the Remote Display page: a read-only mirror of the Workbench that
+ * Persistence backend of the Web Display page: a read-only mirror of the Workbench that
  * serves it. The cache starts from PLVS's `snapshot` (installed as `window.__PLVS_INITIAL_STATE__`
- * by the Remote Display entry) and follows each `changed` message, notifying subscribers the
+ * by the Web Display entry) and follows each `changed` message, notifying subscribers the
  * way the multi-instance backend does when another Workbench writes.
  *
- * Writes are dropped: the page owns no Workspace or Library data, and editing waits for
- * revisions and TLS (design.md, "Operation layers"). A dropped write leaves the writer's React
+ * Web Display owns no Workspace or Library data. Dropping a write can leave local React
  * state ahead of the mirror until PLVS next sends that key.
  */
 const MIRRORED_KEYS = [
@@ -28,7 +27,7 @@ function isDocument(value) {
  * @param {Record<string, any>} seed the snapshot state
  * @param {{ subscribeChanges: (fn: (key: string, value: any) => void) => () => void } | null} connection
  */
-export function createRemoteDisplayBackend(seed, connection) {
+export function createWebDisplayBackend(seed, connection) {
   const cache = new Map(
     MIRRORED_KEYS.filter((key) => isDocument(seed?.[key])).map((key) => [key, clone(seed[key])])
   );
@@ -38,7 +37,7 @@ export function createRemoteDisplayBackend(seed, connection) {
   function dropWrite(key) {
     if (import.meta.env?.DEV && !warned.has(key)) {
       warned.add(key);
-      console.warn(`[PLVS] Remote Display is read-only; a write to "${key}" was dropped.`);
+      console.warn(`[PLVS] Web Display is read-only; a write to "${key}" was dropped.`);
     }
   }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { FRAME_WIRE_VERSION } from "./frameWire.js";
-import { openRemoteDisplayConnection, remoteDisplaySocketUrl } from "./remoteDisplayConnection.js";
+import { openWebDisplayConnection, webDisplaySocketUrl } from "./webDisplayConnection.js";
 
 /** A frame with an envelope and no sections, as `wire.rs` lays it out. */
 function frame(envelope) {
@@ -26,27 +26,27 @@ class FakeSocket {
 }
 
 function open() {
-  const connection = openRemoteDisplayConnection("ws://plvs.test/ws", {
+  const connection = openWebDisplayConnection("ws://plvs.test/ws", {
     WebSocketImpl: /** @type {typeof WebSocket} */ (/** @type {unknown} */ (FakeSocket)),
   });
   return { connection, socket: FakeSocket.last };
 }
 
-describe("remoteDisplaySocketUrl", () => {
+describe("webDisplaySocketUrl", () => {
   it("uses the page's own host and port", () => {
-    expect(remoteDisplaySocketUrl({ protocol: "http:", host: "192.168.1.20:1499" })).toBe(
+    expect(webDisplaySocketUrl({ protocol: "http:", host: "192.168.1.20:1499" })).toBe(
       "ws://192.168.1.20:1499/ws"
     );
   });
 
   it("follows the page to a secure socket", () => {
-    expect(remoteDisplaySocketUrl({ protocol: "https:", host: "plvs.local" })).toBe(
+    expect(webDisplaySocketUrl({ protocol: "https:", host: "plvs.local" })).toBe(
       "wss://plvs.local/ws"
     );
   });
 });
 
-describe("openRemoteDisplayConnection", () => {
+describe("openWebDisplayConnection", () => {
   it("asks for binary messages as ArrayBuffers", () => {
     const { socket } = open();
     expect(socket.url).toBe("ws://plvs.test/ws");

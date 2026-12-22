@@ -43,7 +43,6 @@ mod macos_dock_window;
 pub mod persistence;
 mod pointer;
 mod profile;
-mod remote_display;
 pub mod runtime_diagnostics;
 pub mod runtime_identity;
 mod runtime_logging;
@@ -58,6 +57,7 @@ mod update_runtime;
 pub mod update_worker;
 pub mod vad;
 pub mod visual_capture;
+mod web_display;
 mod window_chrome;
 mod window_reveal;
 mod window_state;
@@ -269,7 +269,7 @@ pub fn run() {
         .build(),
     )
     .manage(AppState::default())
-    .manage(remote_display::RemoteDisplay::default())
+    .manage(web_display::WebDisplay::default())
     .manage(device_link::DeviceLinkState::default())
     .manage(file_analysis::probe::FileProbes::default())
     .manage(persistence::commands::PersistenceRuntime::default())
@@ -573,7 +573,7 @@ pub fn run() {
         .state::<persistence::commands::PersistenceRuntime>()
         .install(session)?;
       #[cfg(feature = "dev-identity")]
-      remote_display::start_from_environment(app.handle());
+      web_display::start_from_environment(app.handle());
 
       let settings = hydrated.settings;
       let workspace = hydrated.workspace;

@@ -2,7 +2,7 @@
  * Random version 4 UUID for identifiers the app creates (Presets, Themes, drafts, operations).
  *
  * Browsers expose `crypto.randomUUID` only in secure contexts. A page served over plain http from
- * a LAN address, such as the Remote Display page on an iPad, is not one, while
+ * a LAN address, such as the Web Display page on an iPad, is not one, while
  * `crypto.getRandomValues` stays available everywhere. Use this instead of calling
  * `crypto.randomUUID` directly; ESLint rejects direct calls under `src/`.
  *

@@ -1,8 +1,8 @@
-//! The persisted state a Remote Display page mirrors, and the messages that carry it.
+//! The persisted state a Web Display page mirrors, and the messages that carry it.
 //!
 //! Keys are named as in `window.__PLVS_INITIAL_STATE__`, so the page installs a snapshot where
 //! the desktop's injected boot state lives and its persistence layer reads it unchanged
-//! (`src/persistence/remoteDisplayBackend.js`). The mirror follows the Workspace by comparing
+//! (`src/persistence/webDisplayBackend.js`). The mirror follows the Workspace by comparing
 //! successive hydrations, which also catches Library writes made by other Workbenches.
 
 use serde_json::{json, Map, Value};

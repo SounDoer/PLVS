@@ -12,7 +12,7 @@ import { readHistoryGap } from "../ipc/historyGap.js";
 import { HIST_SAMPLE_SEC } from "./useLoudnessHistory.js";
 import { isMacOS, isLinux } from "../lib/platform.js";
 import { isTauri } from "../ipc/env.js";
-import { getRemoteDisplayConnection } from "../ipc/remoteDisplayConnection.js";
+import { getWebDisplayConnection } from "../ipc/webDisplayConnection.js";
 import { onEngineStateChanged, onMixCaptureStatus } from "../ipc/events.js";
 import { buildTauriFrameApply, CLEARED_AUDIO_STATE } from "../lib/tauriFrameApply.js";
 import { resolveDevice } from "../lib/audioEngineCommands.js";
@@ -805,13 +805,13 @@ export function useAudioEngine({
           return;
         }
 
-        const connection = getRemoteDisplayConnection();
+        const connection = getWebDisplayConnection();
         if (connection) {
           // The desktop captures and analyses; this page renders the frames it forwards, through
           // the same intake and reducer as the desktop window. It owns no measurement session.
           if (clearAfterSourceCheck) clearLocalMeterStateForRestart();
           defaultSampleRateRef.current = 48_000;
-          const { applyFrame: remoteApply } = buildTauriFrameApply({
+          const { applyFrame: webDisplayApply } = buildTauriFrameApply({
             histMaxSamples: histMaxSamplesRef,
             visualMaxSamples: visualMaxSamplesRef,
             intake,
@@ -823,7 +823,7 @@ export function useAudioEngine({
           });
           const lost = () => {
             if (mounted && !disconnected) {
-              stopForCaptureFailure("Remote Display lost its connection to PLVS.", undefined);
+              stopForCaptureFailure("Web Display lost its connection to PLVS.", undefined);
             }
           };
           if (connection.isClosed()) {
@@ -832,11 +832,11 @@ export function useAudioEngine({
           }
           unsubs.push(
             connection.subscribeFrames((frame) => {
-              if (mounted && !disconnected) remoteApply(frame);
+              if (mounted && !disconnected) webDisplayApply(frame);
             }),
             connection.subscribeClose(lost)
           );
-          liveAudio.mode = "remote";
+          liveAudio.mode = "web-display";
           audioRef.current = liveAudio;
           markStarted?.({ resolvedDeviceId: "default" });
           return;

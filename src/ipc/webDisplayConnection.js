@@ -1,5 +1,5 @@
 /**
- * The Remote Display page's one connection to PLVS: a WebSocket at `/ws` on the page's own
+ * The Web Display page's one connection to PLVS: a WebSocket at `/ws` on the page's own
  * origin, so the page needs one address and one open port.
  *
  * - Binary messages are frames, byte for byte what the desktop's Tauri Channel carries
@@ -7,20 +7,19 @@
  * - Text messages are JSON. `snapshot` carries the selected Workbench's persisted state, named
  *   like `window.__PLVS_INITIAL_STATE__`; `changed` carries one persisted key's new value.
  *
- * The page renders state and frames; it owns neither. Automatic reconnection and pairing come
- * later (PLVS-Notebook `projects/2026-12-16-ios-display/design.md`).
+ * The page renders state and frames. The Workbench owns both.
  */
 import { decodeFrameWire } from "./frameWire.js";
 
-export const REMOTE_DISPLAY_SOCKET_PATH = "/ws";
+export const WEB_DISPLAY_SOCKET_PATH = "/ws";
 
 /**
  * @param {{ protocol: string, host: string }} location
  * @returns {string}
  */
-export function remoteDisplaySocketUrl(location) {
+export function webDisplaySocketUrl(location) {
   const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-  return `${scheme}//${location.host}${REMOTE_DISPLAY_SOCKET_PATH}`;
+  return `${scheme}//${location.host}${WEB_DISPLAY_SOCKET_PATH}`;
 }
 
 /**
@@ -33,7 +32,7 @@ export function remoteDisplaySocketUrl(location) {
  *   subscribeClose: (fn: (event: { code: number, reason: string }) => void) => () => void,
  *   isClosed: () => boolean,
  *   close: () => void,
- * }} RemoteDisplayConnection
+ * }} WebDisplayConnection
  */
 
 /**
@@ -43,9 +42,9 @@ export function remoteDisplaySocketUrl(location) {
  *
  * @param {string} url
  * @param {{ WebSocketImpl?: typeof WebSocket }} [options]
- * @returns {RemoteDisplayConnection}
+ * @returns {WebDisplayConnection}
  */
-export function openRemoteDisplayConnection(url, { WebSocketImpl = globalThis.WebSocket } = {}) {
+export function openWebDisplayConnection(url, { WebSocketImpl = globalThis.WebSocket } = {}) {
   const socket = new WebSocketImpl(url);
   socket.binaryType = "arraybuffer";
   const frameListeners = new Set();
@@ -66,7 +65,7 @@ export function openRemoteDisplayConnection(url, { WebSocketImpl = globalThis.We
   function finish(event) {
     if (closed) return;
     closed = true;
-    rejectSnapshot(new Error("Remote Display closed before PLVS sent its state."));
+    rejectSnapshot(new Error("Web Display closed before PLVS sent its state."));
     for (const listener of closeListeners) listener(event);
   }
 
@@ -120,15 +119,15 @@ export function openRemoteDisplayConnection(url, { WebSocketImpl = globalThis.We
   };
 }
 
-/** @type {RemoteDisplayConnection | null} */
+/** @type {WebDisplayConnection | null} */
 let current = null;
 
-/** The page's connection, set once by the Remote Display entry before the app loads. */
-export function setRemoteDisplayConnection(connection) {
+/** The page's connection, set once by the Web Display entry before the app loads. */
+export function setWebDisplayConnection(connection) {
   current = connection;
 }
 
-/** @returns {RemoteDisplayConnection | null} */
-export function getRemoteDisplayConnection() {
+/** @returns {WebDisplayConnection | null} */
+export function getWebDisplayConnection() {
   return current;
 }

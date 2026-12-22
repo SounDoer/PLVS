@@ -55,7 +55,7 @@ export default [
     rules: { "plvs-ui/desktop-controls": "error" },
   },
   {
-    // crypto.randomUUID exists only in secure contexts; the Remote Display page is served over
+    // crypto.randomUUID exists only in secure contexts; the Web Display page is served over
     // plain http on the LAN. src/lib/randomUuid.js falls back to getRandomValues.
     files: ["src/**/*.{js,jsx}"],
     ignores: ["**/*.test.*", "src/lib/randomUuid.js"],

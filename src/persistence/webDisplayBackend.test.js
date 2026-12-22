@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createRemoteDisplayBackend } from "./remoteDisplayBackend.js";
+import { createWebDisplayBackend } from "./webDisplayBackend.js";
 import { createDomainStore } from "./createDomainStore.js";
 
 function fakeConnection() {
@@ -15,9 +15,9 @@ function fakeConnection() {
   };
 }
 
-describe("createRemoteDisplayBackend", () => {
+describe("createWebDisplayBackend", () => {
   it("serves the snapshot's persisted domains and nothing else", () => {
-    const backend = createRemoteDisplayBackend(
+    const backend = createWebDisplayBackend(
       { "plvs:workspace": { panels: ["loudness"] }, instanceId: "a", "plvs:themes": "bad" },
       null
     );
@@ -27,13 +27,13 @@ describe("createRemoteDisplayBackend", () => {
   });
 
   it("hands out copies, so a reader cannot edit the mirror", () => {
-    const backend = createRemoteDisplayBackend({ "plvs:settings": { nested: { a: 1 } } }, null);
+    const backend = createWebDisplayBackend({ "plvs:settings": { nested: { a: 1 } } }, null);
     backend.get("plvs:settings").nested.a = 2;
     expect(backend.get("plvs:settings")).toEqual({ nested: { a: 1 } });
   });
 
   it("drops writes and removals", () => {
-    const backend = createRemoteDisplayBackend({ "plvs:settings": { a: 1 } }, null);
+    const backend = createWebDisplayBackend({ "plvs:settings": { a: 1 } }, null);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     backend.set("plvs:settings");
     backend.remove("plvs:settings");
@@ -43,7 +43,7 @@ describe("createRemoteDisplayBackend", () => {
 
   it("follows PLVS's changes and tells that key's subscribers", () => {
     const connection = fakeConnection();
-    const backend = createRemoteDisplayBackend({ "plvs:workspace": { a: 1 } }, connection);
+    const backend = createWebDisplayBackend({ "plvs:workspace": { a: 1 } }, connection);
     const onWorkspace = vi.fn();
     const onThemes = vi.fn();
     backend.subscribe("plvs:workspace", onWorkspace);
@@ -60,17 +60,14 @@ describe("createRemoteDisplayBackend", () => {
 
   it("ignores keys it does not mirror", () => {
     const connection = fakeConnection();
-    const backend = createRemoteDisplayBackend({}, connection);
+    const backend = createWebDisplayBackend({}, connection);
     connection.send("captureDeviceId", { id: "x" });
     expect(backend.get("captureDeviceId")).toBeNull();
   });
 
   it("lets a domain store read the mirror and see PLVS's change", () => {
     const connection = fakeConnection();
-    const backend = createRemoteDisplayBackend(
-      { "plvs:workspace": { version: 1, a: 1 } },
-      connection
-    );
+    const backend = createWebDisplayBackend({ "plvs:workspace": { version: 1, a: 1 } }, connection);
     const store = createDomainStore({ name: "plvs:workspace", backend });
     const onChange = vi.fn();
     store.subscribe(onChange);

@@ -1,18 +1,18 @@
-import { isRemoteDisplay } from "../ipc/env.js";
+import { isWebDisplay } from "../ipc/env.js";
 import {
-  openRemoteDisplayConnection,
-  remoteDisplaySocketUrl,
-  setRemoteDisplayConnection,
-} from "../ipc/remoteDisplayConnection.js";
-import { startRemoteDisplayStats } from "../ipc/remoteDisplayStats.js";
+  openWebDisplayConnection,
+  webDisplaySocketUrl,
+  setWebDisplayConnection,
+} from "../ipc/webDisplayConnection.js";
+import { startWebDisplayStats } from "../ipc/webDisplayStats.js";
 
-// Entry of the Remote Display build (`vite.remote-display.config.js`). The app is the desktop
+// Entry of the Web Display build (`vite.web-display.config.js`). The app is the desktop
 // React app. Persistence reads its boot state synchronously when its module loads, so the page
 // first waits for PLVS's `snapshot`, installs it where the desktop's injected boot state lives,
 // and only then loads the app. Unlike `src/main.jsx` it runs no persistence migration: the page
 // does not own Workspace data.
-if (!isRemoteDisplay()) {
-  throw new Error("The Remote Display entry was built without VITE_PLVS_REMOTE_DISPLAY=1.");
+if (!isWebDisplay()) {
+  throw new Error("The Web Display entry was built without VITE_PLVS_WEB_DISPLAY=1.");
 }
 
 function showStartupFailure(message) {
@@ -24,7 +24,7 @@ function showStartupFailure(message) {
 }
 
 async function start() {
-  const connection = openRemoteDisplayConnection(remoteDisplaySocketUrl(window.location));
+  const connection = openWebDisplayConnection(webDisplaySocketUrl(window.location));
   const state = await connection.snapshot;
   // The page never coordinates Workbenches and never drives a hardware display.
   window.__PLVS_INITIAL_STATE__ = {
@@ -32,8 +32,8 @@ async function start() {
     isCoordinator: false,
     hardwareDisplayAvailable: false,
   };
-  setRemoteDisplayConnection(connection);
-  startRemoteDisplayStats(connection);
+  setWebDisplayConnection(connection);
+  startWebDisplayStats(connection);
 
   const [{ default: React }, { createRoot }, { default: App }, { AppCrashBoundary }, bootstrap] =
     await Promise.all([
@@ -57,7 +57,5 @@ async function start() {
 
 start().catch((error) => {
   console.error(error);
-  showStartupFailure(
-    "Remote Display could not reach PLVS. Check that PLVS is running, then reload."
-  );
+  showStartupFailure("Web Display could not reach PLVS. Check that PLVS is running, then reload.");
 });

@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  createStatsWindow,
-  startRemoteDisplayStats,
-  STATS_INTERVAL_MS,
-} from "./remoteDisplayStats.js";
+import { createStatsWindow, startWebDisplayStats, STATS_INTERVAL_MS } from "./webDisplayStats.js";
 
 describe("createStatsWindow", () => {
   it("counts arrivals, bytes and the gaps between them", () => {
@@ -43,7 +39,7 @@ describe("createStatsWindow", () => {
   });
 });
 
-describe("startRemoteDisplayStats", () => {
+describe("startWebDisplayStats", () => {
   function harness() {
     let time = 0;
     let arrivals = null;
@@ -58,7 +54,7 @@ describe("startRemoteDisplayStats", () => {
       },
       send: (message) => sent.push(message),
     };
-    const stop = startRemoteDisplayStats(connection, {
+    const stop = startWebDisplayStats(connection, {
       now: () => time,
       requestFrame: (fn) => {
         paint = fn;

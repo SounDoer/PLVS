@@ -1,4 +1,4 @@
-//! The part of WebSocket (RFC 6455) a Remote Display server needs: the opening handshake, server
+//! The part of WebSocket (RFC 6455) a Web Display server needs: the opening handshake, server
 //! frames (unmasked, never fragmented), and reading the page's control frames to notice a close.
 //!
 //! Written here rather than taken from a WebSocket crate: the server only pushes messages and

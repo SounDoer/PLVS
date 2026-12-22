@@ -257,7 +257,7 @@ pub(crate) fn attach_live_reader(
   let on_frame = if desktop_stream_id.is_some() {
     use tauri::Manager;
     window
-      .state::<crate::remote_display::RemoteDisplay>()
+      .state::<crate::web_display::WebDisplay>()
       .attach(on_frame)
   } else {
     on_frame

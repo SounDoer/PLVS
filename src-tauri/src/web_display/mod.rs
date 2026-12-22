@@ -1,14 +1,11 @@
-//! Remote Display: a Workbench serving its view to a browser on the LAN (an iPad or a phone).
-//! The page is the desktop React app built by `vite.remote-display.config.js`; it mirrors this
+//! Web Display: a Workbench serving its view to a browser on the LAN (an iPad or a phone).
+//! The page is the desktop React app built by `vite.web-display.config.js`; it mirrors this
 //! Workbench's persisted state read-only and renders the frames this Workbench forwards.
 //!
 //! The prototype mirrors the desktop Live channel at the IPC boundary. It shares the desktop
-//! delivery rate and analysis selection. Milestone 1 starts the server only
-//! from the dev identity's environment (`start_from_environment`); the Settings switch, pairing
-//! and the choice of Workbench come with milestone 2 (PLVS-Notebook
-//! `projects/2026-12-16-ios-display/design.md`).
+//! delivery rate and analysis selection. Only the dev identity starts the server,
+//! through the environment variables read by `start_from_environment`.
 
-// Only the dev identity can start it in milestone 1.
 #![cfg_attr(not(feature = "dev-identity"), allow(dead_code))]
 
 pub mod server;
@@ -30,11 +27,11 @@ const MAX_PAGES: usize = 4;
 
 /// Managed state: the running server, if any.
 #[derive(Default)]
-pub struct RemoteDisplay {
+pub struct WebDisplay {
   running: Mutex<Option<Server>>,
 }
 
-impl RemoteDisplay {
+impl WebDisplay {
   /// Wrap both the initial desktop channel and its replacement after a webview reload.
   pub fn attach(&self, desktop: Channel<InvokeResponseBody>) -> Channel<InvokeResponseBody> {
     let Some(sink) = self
@@ -56,11 +53,11 @@ impl RemoteDisplay {
 
 /// Starts serving on `bind`, returning the bound address.
 pub fn start<R: Runtime>(app: &AppHandle<R>, bind: SocketAddr) -> Result<SocketAddr, String> {
-  let remote = app.state::<RemoteDisplay>();
-  let mut running = remote
+  let display = app.state::<WebDisplay>();
+  let mut running = display
     .running
     .lock()
-    .map_err(|_| "Remote Display state is unavailable.".to_string())?;
+    .map_err(|_| "Web Display state is unavailable.".to_string())?;
   if let Some(current) = running.as_ref() {
     return Ok(current.address());
   }
@@ -82,18 +79,18 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, bind: SocketAddr) -> Result<SocketA
     asset_source(app.clone()),
     state_source(identity_root, workspace_id),
   )
-  .map_err(|error| format!("Remote Display could not listen on {bind}: {error}"))?;
+  .map_err(|error| format!("Web Display could not listen on {bind}: {error}"))?;
 
   let address = server.address();
   *running = Some(server);
-  log::info!("Remote Display is serving on http://{address}/");
+  log::info!("Web Display is serving on http://{address}/");
   Ok(address)
 }
 
-#[allow(dead_code)] // The Settings switch that stops it arrives with milestone 2.
+#[allow(dead_code)] // The dev prototype has no stop control yet.
 pub fn stop<R: Runtime>(app: &AppHandle<R>) {
   let Some(running) = app
-    .state::<RemoteDisplay>()
+    .state::<WebDisplay>()
     .running
     .lock()
     .ok()
@@ -102,21 +99,21 @@ pub fn stop<R: Runtime>(app: &AppHandle<R>) {
     return;
   };
   running.stop();
-  log::info!("Remote Display stopped.");
+  log::info!("Web Display stopped.");
 }
 
-/// Development only: `PLVS_REMOTE_DISPLAY_PORT=<port>` serves on loopback, and
-/// `PLVS_REMOTE_DISPLAY_LAN=1` on every interface, which is how a phone reaches it. Nothing is
+/// Development only: `PLVS_WEB_DISPLAY_PORT=<port>` serves on loopback, and
+/// `PLVS_WEB_DISPLAY_LAN=1` on every interface, which is how a phone reaches it. Nothing is
 /// encrypted or paired yet, so this never runs in a stable or preview build.
 #[cfg(feature = "dev-identity")]
 pub fn start_from_environment<R: Runtime>(app: &AppHandle<R>) {
-  let Some(port) = std::env::var("PLVS_REMOTE_DISPLAY_PORT")
+  let Some(port) = std::env::var("PLVS_WEB_DISPLAY_PORT")
     .ok()
     .and_then(|value| value.parse::<u16>().ok())
   else {
     return;
   };
-  let lan = std::env::var("PLVS_REMOTE_DISPLAY_LAN").as_deref() == Ok("1");
+  let lan = std::env::var("PLVS_WEB_DISPLAY_LAN").as_deref() == Ok("1");
   let host: std::net::IpAddr = if lan {
     std::net::Ipv4Addr::UNSPECIFIED.into()
   } else {
@@ -131,7 +128,7 @@ pub fn start_from_environment<R: Runtime>(app: &AppHandle<R>) {
 fn asset_source<R: Runtime>(app: AppHandle<R>) -> AssetSource {
   Arc::new(move |path: &str| {
     // Tauri reads the embedded `dist/` in a bundle and the `dist/` folder in development, where
-    // `npm run build:remote-display` must have run.
+    // `npm run build:web-display` must have run.
     let asset = app.asset_resolver().get(path.to_string())?;
     // An unknown path resolves to the desktop's index.html; never serve that page here.
     let served_page = path.ends_with(".html");

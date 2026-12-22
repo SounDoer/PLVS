@@ -1,9 +1,8 @@
 /**
- * The Remote Display page's own measurements, sent to PLVS as a `stats` message every few
+ * The Web Display page's own measurements, sent to PLVS as a `stats` message every few
  * seconds. PLVS logs them beside the frames it had to drop for the page, so smoothness can be
  * read from numbers: frames lost before sending, late arrivals (the network), and late paints
- * (the device). The same figures will drive automatic frame-rate reduction (design.md,
- * "Transport, bandwidth and gaps").
+ * (the device).
  */
 
 export const STATS_INTERVAL_MS = 5000;
@@ -91,7 +90,7 @@ export function createStatsWindow() {
  *   clearInterval?: typeof globalThis.clearInterval,
  * }} [env]
  */
-export function startRemoteDisplayStats(connection, env = {}) {
+export function startWebDisplayStats(connection, env = {}) {
   const now = env.now ?? (() => performance.now());
   const requestFrame = env.requestFrame ?? ((fn) => requestAnimationFrame(fn));
   const cancelFrame = env.cancelFrame ?? ((id) => cancelAnimationFrame(id));

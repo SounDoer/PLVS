@@ -14,11 +14,11 @@ const frontendFiles = new Set([
   "eslint.config.js",
   "scripts/eslint-desktop-controls.mjs",
   "index.html",
-  "remote-display.html",
+  "web-display.html",
   "jsconfig.json",
   "sharesets-preview.html",
   "vite.config.js",
-  "vite.remote-display.config.js",
+  "vite.web-display.config.js",
   "vitest.setup.js",
 ]);
 // npm supplies both build toolchains. The frontend imports the same manifest that

@@ -1,7 +1,7 @@
 /**
  * Domain stores for settings, workspace, presets and themes. Desktop boot normally
  * selects transactional Workspace and shared Library storage. The plugin-store
- * fallback serves desktop boots without that metadata. The Remote Display page mirrors its
+ * fallback serves desktop boots without that metadata. The Web Display page mirrors its
  * Workbench read-only. Other browser builds use localStorage.
  */
 import { createLocalStorageBackend } from "./localStorageBackend.js";
@@ -9,8 +9,8 @@ import { createPluginStoreBackend } from "./pluginStoreBackend.js";
 import { createMultiInstanceBackend } from "./multiInstanceBackend.js";
 import { createDomainStore } from "./createDomainStore.js";
 import { isTauri } from "../ipc/env.js";
-import { getRemoteDisplayConnection } from "../ipc/remoteDisplayConnection.js";
-import { createRemoteDisplayBackend } from "./remoteDisplayBackend.js";
+import { getWebDisplayConnection } from "../ipc/webDisplayConnection.js";
+import { createWebDisplayBackend } from "./webDisplayBackend.js";
 import { normalizeDialogueVadEngine, normalizeSurfaceOpacity } from "../settings/defaults.js";
 
 const transactionalBoot =
@@ -21,11 +21,11 @@ const backend =
   transactionalBackend ??
   (isTauri()
     ? createPluginStoreBackend()
-    : // Installed only by the Remote Display entry, before this module loads.
-      getRemoteDisplayConnection()
-      ? createRemoteDisplayBackend(
+    : // Installed only by the Web Display entry, before this module loads.
+      getWebDisplayConnection()
+      ? createWebDisplayBackend(
           (typeof window !== "undefined" && window.__PLVS_INITIAL_STATE__) || {},
-          getRemoteDisplayConnection()
+          getWebDisplayConnection()
         )
       : createLocalStorageBackend());
 
