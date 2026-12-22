@@ -245,6 +245,11 @@ An unavailable update feed does not mean installation failed. With no known upda
 update remains available when a later check fails. Download and installation failures retain their
 own recovery status.
 
+At startup, PLVS may remove downloaded update packages from other installation
+locations after 90 days of inactivity, including packages from earlier versions.
+The current installation and running copies keep their downloads. If you reopen
+an inactive copy, you may need to download its update again.
+
 The startup offer never stops another workbench to gain permission: if a peer starts before you
 confirm, installation is deferred. A manual update still uses the workbench-wide save and editor
 guards described above. New workbenches are prevented from opening while the confirmed installer
@@ -645,7 +650,9 @@ At startup, PLVS automatically cleans up older logs, including logs from earlier
 versions. Each app identity keeps up to 14 days of history, 50 runs and 50 MB,
 whichever limit is reached first. Logs from running instances and logs still
 needed to complete pending crash reports are protected and may exceed these
-limits. PLVS keeps up to five local crash reports separately.
+limits. PLVS keeps up to five local crash reports separately. Startup also
+removes diagnostic journals left behind by retired workspaces, including
+those retired by earlier versions.
 
 **Ask to Send Crash Reports** follows **Close Behavior** near the top of Settings.
 PLVS saves crash reports locally. With this option enabled, it asks before sending

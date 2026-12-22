@@ -48,6 +48,8 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
   file.commit().map_err(io_error)
 }
 
+mod retention;
+
 impl UpdateCache {
   pub fn root(&self) -> &Path {
     &self.root

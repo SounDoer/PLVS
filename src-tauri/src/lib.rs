@@ -545,6 +545,18 @@ pub fn run() {
           tray_state: None,
         },
       )?;
+      // Snapshot both owners under the lifecycle lock. Never assume an unreadable
+      // restore set or registry means there are no workspaces to protect.
+      let journal_cleanup = is_coordinator.then(|| -> Result<_, String> {
+        let mut keep: std::collections::HashSet<_> = catalog.restore_set()?.into_iter().collect();
+        keep.extend(registry.list()?.into_iter().map(|entry| entry.workspace_id));
+        keep.insert(workspace_id.clone());
+        Ok((
+          app_data_dir.join("diagnostics"),
+          prepared.root.join("workspaces"),
+          keep,
+        ))
+      });
       drop(launch_admission);
       drop(workspace_lifecycle);
       if let Err(error) = coordinator::RuntimeCommandWatch::start(
@@ -621,14 +633,22 @@ pub fn run() {
       let cleanup = reporter.clone();
       app.manage(reporter);
       if let Err(error) = std::thread::Builder::new()
-        .name("log-retention".into())
+        .name("startup-cleanup".into())
         .spawn(move || {
+          if let Some(result) = journal_cleanup {
+            if let Err(error) = result.and_then(|(dir, workspaces, keep)| {
+              feedback_diagnostics::retention::clean(&dir, &workspaces, &keep)
+                .map_err(|error| error.to_string())
+            }) {
+              log::warn!("Unable to clean retired workspace diagnostics: {error}");
+            }
+          }
           if let Err(error) = cleanup.clean_logs() {
             log::warn!("Unable to clean historical logs: {error}");
           }
         })
       {
-        log::warn!("Unable to schedule log cleanup: {error}");
+        log::warn!("Unable to schedule startup cleanup: {error}");
       }
 
       #[cfg(feature = "crash-test")]

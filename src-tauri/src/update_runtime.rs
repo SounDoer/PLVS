@@ -81,6 +81,20 @@ impl UpdateRuntime {
       crate::update_worker::remove_helper_files(cache.root());
     }
     cache.reconcile()?;
+    if running.fresh_session {
+      let current = cache.clone();
+      let data = app_data.clone();
+      if let Err(error) = std::thread::Builder::new()
+        .name("update-cache-cleanup".into())
+        .spawn(move || {
+          if let Err(error) = current.clean_inactive_packages(&data) {
+            log::warn!("Unable to clean inactive update packages: {error}");
+          }
+        })
+      {
+        log::warn!("Unable to schedule update cache cleanup: {error}");
+      }
+    }
     Ok(Self {
       cache,
       candidates: Mutex::new(Vec::new()),

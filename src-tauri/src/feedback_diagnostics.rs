@@ -178,6 +178,8 @@ struct Journal {
   dropped: u64,
 }
 
+pub(crate) mod retention;
+
 struct Inner {
   journal: Journal,
   resize: Option<u64>,
