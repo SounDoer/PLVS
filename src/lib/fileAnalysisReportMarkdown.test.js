@@ -37,6 +37,14 @@ const cells = (line) =>
     .map((cell) => cell.trim());
 
 describe("renderFileAnalysisReportMarkdown", () => {
+  it("uses the Stats rounding boundary for the reading and the editor precision for the limit", () => {
+    const session = { ...SESSION, summary: { ...SESSION.summary, integratedLufs: -23.05 } };
+    const rules = [{ metricId: "integrated", op: ">", value: -23.01, severity: "fail" }];
+    const text = render(session, profile(rules));
+    expect(text).toContain("- Integrated: -23.0 LUFS");
+    expect(text).toMatch(/fail if > -23\.0 LUFS\s*\|\s*-23\.0 LUFS\s*\|\s*OK/);
+  });
+
   beforeAll(() => {
     globalThis.process.env.TZ = "Asia/Shanghai";
   });

@@ -21,7 +21,7 @@ import { getSuccessfulFileSession } from "../lib/fileAnalysisSessionRegistry.js"
 import { buildFileAnalysisReport } from "../lib/fileAnalysisReport.js";
 import { FILE_METRICS, FILE_UNAVAILABLE_EXPLANATIONS } from "../lib/fileAnalysisMeasurements.js";
 import { fitFileMetrics, normalizeFileSummaryMetrics } from "../lib/fileSummaryPreferences.js";
-import { statDecimals } from "../lib/statsCatalog.js";
+import { statDecimals, statReadingValue } from "../lib/statsCatalog.js";
 import { formatClock } from "../hooks/useSessionTimer.js";
 import { cn } from "../lib/utils.js";
 import { DIALOGUE_VAD_ENGINE_OPTIONS } from "../lib/dialogueVadEngines.js";
@@ -152,7 +152,8 @@ const NO_MEASUREMENT = "-";
 const METRIC_ANNOTATION = "text-[length:var(--ui-font-m)] text-muted-foreground";
 
 function metricNumber(metric, value) {
-  return value.toFixed(metric.id === "samplePeakMax" ? 1 : statDecimals(metric.id));
+  if (metric.id === "samplePeakMax") return value.toFixed(1);
+  return statReadingValue(metric.id, value).toFixed(statDecimals(metric.id));
 }
 
 function DetailReading({ value, unit }) {

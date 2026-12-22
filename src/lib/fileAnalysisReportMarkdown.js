@@ -2,7 +2,7 @@ import { formatClock } from "../hooks/useSessionTimer.js";
 import { formatContainer, formatTrackLabel } from "./fileAnalysisDisplay.js";
 import { REPORT_PROFILE_METRIC_FIELDS } from "./fileAnalysisReport.js";
 import { dialogueDetectionErrorMessage } from "./dialogueDetectionError.js";
-import { STATS_META, statDecimals } from "./statsCatalog.js";
+import { STATS_META, statDecimals, statReadingValue } from "./statsCatalog.js";
 import { FILE_METRICS, FILE_UNAVAILABLE_EXPLANATIONS } from "./fileAnalysisMeasurements.js";
 
 /// Renders a `fileAnalysis` report as Markdown that also reads cleanly unrendered: headed lists for
@@ -71,7 +71,9 @@ function formatExportedAt(iso) {
  */
 function metricValue(metricId, summary) {
   const field = REPORT_PROFILE_METRIC_FIELDS[metricId];
-  const text = field ? fixed(summary[field], statDecimals(metricId)) : null;
+  const text = field
+    ? fixed(statReadingValue(metricId, summary[field]), statDecimals(metricId))
+    : null;
   return withUnit(text, STATS_META[metricId]?.unit ?? "");
 }
 
@@ -117,9 +119,7 @@ function ruleText(metricId, rules) {
       groups.push(group);
     }
     const formatted = rule.value.toFixed(decimals);
-    group.conditions.push(
-      `${rule.op} ${Number(formatted) === rule.value ? formatted : rule.value}`
-    );
+    group.conditions.push(`${rule.op} ${formatted}`);
   }
   const text = groups
     .map(({ severity, conditions }) => `${severity} if ${conditions.join(" or ")}`)

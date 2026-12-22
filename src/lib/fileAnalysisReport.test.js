@@ -52,10 +52,10 @@ describe("fileAnalysisReport", () => {
         { metricId: "integrated", op: ">", value: -24, severity: "warn" },
         { metricId: "integrated", op: ">", value: -23.11, severity: "fail" },
       ],
-      "fail",
-      { ok: 0, warn: 0, fail: 1, notEvaluated: 0 },
+      "warn",
+      { ok: 0, warn: 1, fail: 0, notEvaluated: 0 },
     ],
-  ])("counts configured metrics once at raw precision (%#)", (rules, overall, counts) => {
+  ])("counts configured metrics once at display precision (%#)", (rules, overall, counts) => {
     const report = buildFileAnalysisReport(COMPLETE_SESSION, {
       loudnessProfile: { ...BROADCAST, document: { ...BROADCAST.document, rules } },
     });

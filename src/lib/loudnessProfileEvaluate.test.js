@@ -10,6 +10,23 @@ function sample(values, extra = {}) {
 }
 
 describe("loudnessProfileEvaluate", () => {
+  it.each([
+    ["integrated", -23, -22.999, -22.94],
+    ["integrated", -23, -23.05, -23.06],
+    ["lra", 5, 5.049, 5.051],
+    ["dialogueRange", 4, 3.96, 3.94],
+    ["correlation", -0.13, -0.125, -0.124],
+    ["dialogueCoverage", 30, 30.49, 30.5],
+    ["sideToMid", -1.3, -1.25, -1.24],
+    ["loudnessToDialogueRatio", -1.3, -1.25, -1.24],
+  ])("judges %s at the precision shown in Stats (%#)", (metricId, value, equal, outside) => {
+    const profile = doc([">", "<"].map((op) => ({ metricId, op, value, severity: "fail" })));
+    const status = (reading) =>
+      loudnessProfileEvaluate(profile, sample({ [metricId]: reading }))[metricId];
+    expect(status(equal)).toBe("ok");
+    expect(status(outside)).toBe("fail");
+  });
+
   it("judges nothing when the profile is Off", () => {
     expect(loudnessProfileEvaluate(null, sample({ integrated: -20 }))).toEqual({});
   });

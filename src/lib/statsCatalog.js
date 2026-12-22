@@ -144,6 +144,20 @@ export function roundToStatPrecision(metricId, value) {
   return Math.round(value * factor) / factor;
 }
 
+/// Match the Stats readout, including metrics formatted directly with toFixed.
+export function statReadingValue(metricId, value) {
+  if (!Number.isFinite(value)) return value;
+  if (
+    metricId === "correlation" ||
+    metricId === "dialogueCoverage" ||
+    metricId === "sideToMid" ||
+    metricId === "loudnessToDialogueRatio"
+  ) {
+    return Number(value.toFixed(statDecimals(metricId)));
+  }
+  return roundToStatPrecision(metricId, value);
+}
+
 export const STATS_OPTIONS = STATS_CANONICAL_ORDER.map((id) => ({
   id,
   label: STATS_META[id].label,

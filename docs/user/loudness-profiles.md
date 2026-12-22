@@ -12,6 +12,10 @@ linked sources against the requirements for your work.
 - **Rules** — each rule picks a Stats metric, a side (`>` or `<`), a threshold, and a severity,
   **Warn** or **Fail**. One metric can carry several rules, so a target range is two rules.
 
+Profile alerts compare the reading shown in Stats with the threshold shown in the editor.
+For example, a rule of `> -23.0 LUFS` first fires at **-22.9 LUFS**. A reading of **-23.0 LUFS**
+does not trigger it. File reports use the same comparison. JSON retains the underlying measurements.
+
 Integrated loudness is not judged until the measurement has settled.
 
 Dialogue Coverage and Dialogue Range are PLVS auxiliary metrics. A Custom Profile may judge them,

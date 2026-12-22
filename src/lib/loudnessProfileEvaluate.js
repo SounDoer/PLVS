@@ -12,6 +12,7 @@
 /// must not be judged at all.
 
 import { READINESS_GATED_METRIC_IDS, isRuleEmpty } from "./loudnessProfileCatalog.js";
+import { statDecimals, statReadingValue } from "./statsCatalog.js";
 
 const SEVERITY_RANK = { warn: 1, fail: 2 };
 
@@ -19,8 +20,10 @@ const SEVERITY_RANK = { warn: 1, fail: 2 };
  * @param {number} value
  */
 function ruleFires(rule, value) {
-  if (rule.op === ">") return value > rule.value;
-  if (rule.op === "<") return value < rule.value;
+  // Imported rules can have more digits than the editor shows.
+  const threshold = Number(rule.value.toFixed(statDecimals(rule.metricId)));
+  if (rule.op === ">") return value > threshold;
+  if (rule.op === "<") return value < threshold;
   return false;
 }
 
@@ -31,7 +34,7 @@ function evaluateMetric(metricId, rules, sample) {
   // Integrated-family readouts are meaningless until the engine says they are ready.
   if (READINESS_GATED_METRIC_IDS.has(metricId) && !sample.integratedReady) return "pending";
 
-  const value = sample.values?.[metricId];
+  const value = statReadingValue(metricId, sample.values?.[metricId]);
   if (!Number.isFinite(value)) return "pending";
 
   let worst = null;
