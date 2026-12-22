@@ -130,7 +130,17 @@ impl UpdateCache {
         .checked_add(1)
         .ok_or("Update generation exhausted.")?;
       state.ready = None;
+      // Invalidating a stale package is maintenance, not a new startup. Preserve
+      // inactivity under the same leases so interrupted deletions can retry.
+      let inactive_since = fs::metadata(&state_path)
+        .and_then(|m| m.modified())
+        .map_err(io_error)?;
       self.save(&state)?;
+      fs::OpenOptions::new()
+        .write(true)
+        .open(&state_path)
+        .and_then(|file| file.set_modified(inactive_since))
+        .map_err(io_error)?;
     }
     for path in packages {
       if let Err(error) = fs::remove_file(path) {
@@ -198,6 +208,22 @@ mod tests {
     assert!(old.ready().unwrap().is_none());
     assert!(current.ready().unwrap().is_some());
     assert!(old.root.join("entry.lock").exists());
+  }
+
+  #[test]
+  fn invalidating_ready_does_not_postpone_retry_for_leftover_packages() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let (current, _) = installation(root, "current.exe");
+    let (other, path) = installation(root, "old.exe");
+    current.clean_inactive_packages(root).unwrap();
+    assert!(!path.exists());
+    // Recreate the state left by a blocked deletion after metadata was saved.
+    fs::write(&path, b"leftover").unwrap();
+    age(&path);
+    current.clean_inactive_packages(root).unwrap();
+    assert!(!path.exists());
+    assert_eq!(other.generation().unwrap(), 1);
   }
 
   #[test]

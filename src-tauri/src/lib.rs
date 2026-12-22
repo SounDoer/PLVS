@@ -199,11 +199,7 @@ pub fn run() {
   let startup_test_root =
     test_app_data_root(&startup_args).unwrap_or_else(|error| panic!("{error}"));
   let session_id = format!("session-{:016x}", getrandom::u64().expect("log session ID"));
-  let log_name = format!(
-    "{}-{}-{session_id}",
-    env!("PLVS_APP_NAME"),
-    std::process::id()
-  );
+  let log_name = log_retention::session_name(env!("PLVS_APP_NAME"), &session_id);
   let log_target = match startup_test_root.as_ref() {
     Some(path) => tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Folder {
       path: path.join("logs"),

@@ -1,4 +1,5 @@
 use crate::agent_control::discovery::is_process_alive;
+use crate::coordinator::registry::process_start_identity;
 use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, File};
 use std::io;
@@ -9,8 +10,21 @@ const MAX_AGE: Duration = Duration::from_secs(14 * 86400);
 const MAX_RUNS: usize = 50;
 const MAX_BYTES: u64 = 50_000_000;
 
+pub fn session_name(product: &str, session: &str) -> String {
+  let pid = std::process::id();
+  let start = process_start_identity(pid)
+    .map(|id| format!("-start-{id:016x}"))
+    .unwrap_or_default();
+  format!("{product}-{pid}{start}-{session}")
+}
+
+struct Writer {
+  pid: u32,
+  start: Option<u64>,
+}
+
 struct Run {
-  pid: Option<u32>,
+  writer: Option<Writer>,
   modified: SystemTime,
   bytes: u64,
   files: Vec<PathBuf>,
@@ -43,7 +57,7 @@ fn archive_stamp(stamp: &str) -> bool {
   shape(date, "YYYY-MM-DD") && shape(clock, "HH-MM-SS")
 }
 
-fn parse<'a>(name: &'a str, product: &str) -> Option<(&'a str, Option<u32>)> {
+fn parse<'a>(name: &'a str, product: &str) -> Option<(&'a str, Option<Writer>)> {
   let stem = name
     .strip_suffix(".log")
     .or_else(|| name.strip_suffix(".log.bak"))?;
@@ -56,13 +70,22 @@ fn parse<'a>(name: &'a str, product: &str) -> Option<(&'a str, Option<u32>)> {
     return Some((base, None));
   }
   let tail = base.strip_prefix(product)?.strip_prefix('-')?;
-  let pid = match tail.split_once("-session-") {
-    Some((pid, id)) if id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit()) => pid,
+  let (pid, start) = match tail.split_once("-session-") {
+    Some((owner, id)) if id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit()) => {
+      match owner.split_once("-start-") {
+        Some((pid, start)) if start.len() == 16 && start.bytes().all(|b| b.is_ascii_hexdigit()) => {
+          (pid, Some(u64::from_str_radix(start, 16).ok()?))
+        }
+        Some(_) => return None,
+        None => (owner, None),
+      }
+    }
     Some(_) => return None,
-    None => tail,
+    None => (tail, None),
   };
   let number = pid.parse::<u32>().ok()?;
-  (digits(pid) && (1..=i32::MAX as u32).contains(&number)).then_some((base, Some(number)))
+  (digits(pid) && (1..=i32::MAX as u32).contains(&number))
+    .then_some((base, Some(Writer { pid: number, start })))
 }
 
 pub fn clean(
@@ -96,7 +119,7 @@ fn clean_with(
   for entry in fs::read_dir(dir)? {
     let entry = entry?;
     let name = entry.file_name();
-    let Some((base, pid)) = name.to_str().and_then(|s| parse(s, product)) else {
+    let Some((base, writer)) = name.to_str().and_then(|s| parse(s, product)) else {
       continue;
     };
     let meta = entry.metadata()?;
@@ -105,7 +128,7 @@ fn clean_with(
     }
     let modified = meta.modified()?;
     let run = groups.entry(base.to_owned()).or_insert_with(|| Run {
-      pid,
+      writer,
       modified,
       bytes: 0,
       files: Vec::new(),
@@ -115,7 +138,16 @@ fn clean_with(
     run.files.push(entry.path());
   }
   // Check pending reports after excluding live writers. A writer can crash during the scan.
-  groups.retain(|_, run| !run.pid.is_some_and(&alive));
+  groups.retain(|_, run| {
+    let Some(writer) = &run.writer else {
+      return true;
+    };
+    // Older names and inaccessible process identities cannot prove PID reuse.
+    !alive(writer.pid)
+      || writer
+        .start
+        .is_some_and(|start| process_start_identity(writer.pid).is_some_and(|live| live != start))
+  });
   let pinned = protected()?;
   let mut runs: Vec<_> = groups
     .into_iter()
@@ -136,7 +168,7 @@ fn clean_with(
     // The oldest Windows releases wrote a shared file without a PID. Deny
     // concurrent writers while removing that group, including its rotations.
     #[cfg(windows)]
-    let _legacy_guard = if run.pid.is_none() {
+    let _legacy_guard = if run.writer.is_none() {
       use std::os::windows::fs::OpenOptionsExt;
       use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_DELETE;
       let guards = run
@@ -270,6 +302,24 @@ mod tests {
     lock.try_lock().unwrap();
     clean(dir, "PLVS", || Ok(HashSet::new())).unwrap();
     assert!(old.exists());
+  }
+
+  #[test]
+  fn reused_pid_protects_only_the_current_writer_and_pending_reports() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let pid = std::process::id();
+    let old = process_start_identity(pid).unwrap() ^ 1;
+    let age = MAX_AGE + Duration::from_secs(60);
+    let active = session_name("PLVS", "session-1111111111111111");
+    let stale = format!("PLVS-{pid}-start-{old:016x}-session-2222222222222222");
+    let pinned = format!("PLVS-{pid}-start-{old:016x}-session-3333333333333333");
+    let active_file = log(dir, &format!("{active}.log"), age, 1);
+    let archive = log(dir, &format!("{stale}_2026-12-15_08-45-58.log"), age, 1);
+    let pending = log(dir, &format!("{pinned}.log"), age, 1);
+    clean(dir, "PLVS", || Ok(HashSet::from([pinned]))).unwrap();
+    assert!(active_file.exists() && pending.exists());
+    assert!(!archive.exists());
   }
 
   #[test]
