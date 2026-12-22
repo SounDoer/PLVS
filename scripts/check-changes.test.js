@@ -60,6 +60,15 @@ describe("change scope", () => {
     });
   });
 
+  it.each([
+    "src-tauri/native/macos/dock_window_policy.h",
+    "src-tauri/native/macos/dock_window_bridge.m",
+    "scripts/macosDockPolicy.test.js",
+    "scripts/macos/check-dock-policy.mjs",
+  ])("selects the macOS native job for %s alone", (path) => {
+    expect(classifyPaths([path]).lanes.native).toBe(true);
+  });
+
   it("exercises native jobs when the owning CI workflow changes", () => {
     expect(classifyPaths([".github/workflows/ci.yml"])).toMatchObject({
       scope: "native",

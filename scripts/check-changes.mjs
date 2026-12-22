@@ -1,3 +1,4 @@
+import process from "node:process";
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -17,8 +18,13 @@ const frontendFiles = new Set([
   "vitest.setup.js",
 ]);
 const sharedDependencyFiles = new Set(["package.json", "package-lock.json"]);
-// Exercise the native jobs when their owning CI workflow changes.
-const nativeFiles = new Set(["rust-toolchain.toml", ".github/workflows/ci.yml"]);
+// The Dock check needs AppKit even when only its test or runner changes.
+const nativeFiles = new Set([
+  "rust-toolchain.toml",
+  ".github/workflows/ci.yml",
+  "scripts/macosDockPolicy.test.js",
+  "scripts/macos/check-dock-policy.mjs",
+]);
 const classifierFiles = new Set(["scripts/check-changes.mjs", "scripts/check-changes.test.js"]);
 const sharedPackageFiles = new Set([
   "package.json",

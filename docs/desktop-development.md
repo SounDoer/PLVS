@@ -151,6 +151,11 @@ storage with the full commit SHA, platform, run attempt, and Actions link.
 
 ### macOS Dock lifecycle verification
 
+On macOS, run `node scripts/macos/check-dock-policy.mjs` for the AppKit frame and visibility
+rules. The macOS native CI job runs this same check, including on changes limited to the
+test or its runner. It compiles and executes assertions against the policy header without
+opening windows. Actual window lifecycle and Spaces behavior need a desktop session.
+
 After macOS Dock window-lifecycle changes, build the packaged dev app with
 `npm run desktop:dev-optimized -- --bundles app`, then run
 `node scripts/smoke-macos-dock-lifecycle.mjs [app-executable] [evidence-directory]` in an unlocked

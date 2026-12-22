@@ -226,6 +226,9 @@ jobs:
       - name: Rust toolchain
         run: rustup toolchain install --no-self-update
 
+      - name: Check macOS Dock geometry and visibility
+        run: node scripts/macos/check-dock-policy.mjs
+
       # The macOS config declares the ffmpeg/ffprobe externalBin, so the crate will not compile
       # without the architecture-matched sidecars present. Node is preinstalled on GitHub runners.
       - name: Fetch ffmpeg sidecar binaries

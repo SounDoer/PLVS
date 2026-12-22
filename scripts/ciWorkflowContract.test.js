@@ -65,6 +65,16 @@ describe("ordinary CI lanes", () => {
     });
   });
 
+  it("executes the Dock policy check on macOS even without the frontend lane", () => {
+    const job = workflow.jobs["rust-macos"];
+    expect(job["runs-on"]).toMatch(/^macos-/);
+    const step = job.steps.find((step) => step.run === "node scripts/macos/check-dock-policy.mjs");
+    expect(step).toBeDefined();
+    expect(step.if).toBeUndefined();
+    expect(step["continue-on-error"]).toBeFalsy();
+    expect(job["continue-on-error"]).toBeFalsy();
+  });
+
   it("checks product publication inputs in the contracts lane", () => {
     expect(commands(workflow.jobs.contracts)).toContain("node scripts/privacy-review.mjs check");
     expect(commands(workflow.jobs.contracts)).toContain("npm run sharesets:source:check");
