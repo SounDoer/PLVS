@@ -695,7 +695,12 @@ mod tests {
     assert!(!head.contains(token));
     read_json(&mut viewer);
     server.stop();
-    assert!(!matches!(viewer.read(&mut [0; 1]), Ok(1)));
+    // The Close frame races the socket shutdown, so it may or may not arrive. Nothing else may.
+    let mut rest = Vec::new();
+    if let Err(error) = viewer.read_to_end(&mut rest) {
+      assert_eq!(error.kind(), io::ErrorKind::ConnectionReset);
+    }
+    assert!(rest.is_empty() || rest == [0x88, 0], "{rest:?}");
     let next = make_server(4, true);
     assert!(invited_socket(&next, origin, token).1.contains("403"));
     assert_ne!(next.invitation().split_once('#').unwrap().1, token);
