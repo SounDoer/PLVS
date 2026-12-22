@@ -3,7 +3,20 @@ import { developmentStatusItems, STATUS_FIXTURE_NAMES } from "./developmentStatu
 
 describe("read-only status review inputs", () => {
   it("provides all eight bounded walkthrough scenes without changing measurement state", () => {
-    for (const phase of Object.keys(STATUS_FIXTURE_NAMES)) {
+    const scenes = [
+      "layout",
+      "summary",
+      "details",
+      "speaker-layout",
+      "capture-failed",
+      "update",
+      "update-ready",
+      "update-failed",
+    ];
+    expect(STATUS_FIXTURE_NAMES).toEqual(
+      Object.fromEntries(scenes.map((name) => [name, "status." + name]))
+    );
+    for (const phase of scenes) {
       const items = developmentStatusItems(phase);
       expect(items.length).toBeGreaterThan(0);
       expect(items.some((item) => item.requiresAttention)).toBe(

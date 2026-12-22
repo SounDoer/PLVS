@@ -879,8 +879,12 @@ describe("multiInstanceBackend", () => {
     });
     backend.set("plvs:workspace", { panelOrder: ["spectrum"] });
 
+    const updates = () =>
+      invoke.mock.calls.filter(([method]) => method === "persistence_library_update");
     await expect(backend.flush()).rejects.toBe(conflict);
+    expect(updates()).toHaveLength(1);
     await expect(backend.flush()).resolves.toBeUndefined();
+    expect(updates()).toHaveLength(2);
 
     expect(invoke).toHaveBeenCalledWith("persistence_save_domain", {
       domain: "workspace",

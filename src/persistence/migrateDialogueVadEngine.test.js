@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { migrateDialogueVadEngine } from "./migrateDialogueVadEngine.js";
 import { settingsStore, workspaceStore } from "./index.js";
 
@@ -70,6 +70,13 @@ describe("migrateDialogueVadEngine", () => {
   it("is a no-op on a second run", () => {
     workspaceStore.patch(workspaceWith([{ id: "p1", moduleId: "stats", engine: "ten" }]));
     migrateDialogueVadEngine();
+    const spy = vi.spyOn(settingsStore, "patch");
+    try {
+      migrateDialogueVadEngine();
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
     settingsStore.patch({ dialogueVadEngine: "silero" });
     migrateDialogueVadEngine();
     expect(settingsStore.read().dialogueVadEngine).toBe("silero");

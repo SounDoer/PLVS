@@ -13,6 +13,7 @@ import {
   entryGain,
   filtfilt,
   limitPeaks,
+  masterStereoBed,
   mixBed,
   panGains,
   widenStereo,
@@ -225,9 +226,9 @@ describe("arrangement", () => {
       Object.values(BED_714_PLACEMENT).flatMap((terms) => terms.map(([stem]) => stem))
     );
     expect(arranged).toEqual([...placed].sort());
-    expect(BED_STEREO_PLACEMENT.L.map(([stem]) => stem).sort()).toEqual(arranged);
-    expect(BED_STEREO_PLACEMENT.R.every(([, side]) => side === "R")).toBe(true);
     for (const side of ["L", "R"]) {
+      expect(BED_STEREO_PLACEMENT[side].map(([stem]) => stem).sort()).toEqual(arranged);
+      expect(BED_STEREO_PLACEMENT[side].every(([, channel]) => channel === side)).toBe(true);
       const gains = Object.fromEntries(
         BED_STEREO_PLACEMENT[side].map(([stem, , gain]) => [stem, gain])
       );
@@ -269,7 +270,7 @@ describe("limitPeaks", () => {
   });
 
   it("has the documented master settings", () => {
-    expect(STEREO_MASTER).toMatchObject({ ceilingDbfs: -1 });
+    expect(STEREO_MASTER).toMatchObject({ ceilingDbfs: -1, sideGain: 1.5, makeupGainDb: 3 });
   });
 });
 
@@ -281,8 +282,15 @@ describe("widenStereo", () => {
     samples.forEach((value, index) => expect(value).toBeCloseTo(expected[index], 6));
   });
 
-  it("is applied by the stereo master", () => {
-    expect(STEREO_MASTER.sideGain).toBe(1.5);
+  it("widens the stereo mix before limiting its transient", () => {
+    const samples = new Float32Array(2048);
+    samples[0] = 0.1;
+    samples[1800] = 2;
+    masterStereoBed(samples, 48000);
+    const gain = 10 ** (3 / 20);
+    expect(samples[0]).toBeCloseTo(0.125 * gain, 6);
+    expect(samples[1]).toBeCloseTo(-0.025 * gain, 6);
+    expect(samples[1800]).toBeCloseTo(10 ** (-1 / 20), 6);
   });
 });
 

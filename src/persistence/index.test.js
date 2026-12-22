@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   settingsStore,
+  sourceMixesStore,
   workspaceStore,
   presetsStore,
   themesStore,
@@ -127,6 +128,17 @@ describe("persistence index", () => {
     });
   });
 
+  it("lands pending workspace writes on pagehide", () => {
+    try {
+      workspaceStore.patchCoalesced({ zoom: 42 });
+      expect(localStorage.getItem("plvs:workspace")).toBeNull();
+      window.dispatchEvent(new Event("pagehide"));
+      expect(JSON.parse(localStorage.getItem("plvs:workspace")).zoom).toBe(42);
+    } finally {
+      workspaceStore.reset();
+    }
+  });
+
   it("flushPersistence lands pending domain writes before it resolves", async () => {
     workspaceStore.patchCoalesced({ visibleModules: ["spectrum"] });
     expect(localStorage.getItem("plvs:workspace")).toBeNull();
@@ -205,7 +217,10 @@ describe("persistence index", () => {
     workspaceStore.patch({ visibleModules: ["levelMeter"] });
     presetsStore.patch({ list: [], activeId: null });
     themesStore.patch({ themes: {}, order: [] });
+    sourceMixesStore.patch({ list: [{ id: "mix" }] });
+    expect(localStorage.getItem("plvs:sourceMixes")).not.toBeNull();
     resetAll();
+    expect(localStorage.getItem("plvs:sourceMixes")).toBeNull();
     expect(localStorage.getItem("plvs:settings")).toBeNull();
     expect(localStorage.getItem("plvs:workspace")).toBeNull();
     expect(localStorage.getItem("plvs:presets")).toBeNull();

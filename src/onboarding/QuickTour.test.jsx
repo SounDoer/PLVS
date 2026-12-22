@@ -335,6 +335,7 @@ describe("Quick Tour", () => {
     await start();
     act(() => setEditor(true));
     await sample();
+    expect(screen.queryByRole("region")).toBeNull();
     expect(screen.queryByText("Resume Tour")).toBeNull();
     act(() => setEditor(false));
     await settle();

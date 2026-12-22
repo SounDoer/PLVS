@@ -100,6 +100,13 @@ describe("publication", () => {
       png: "website/assets/raw/landing-hero.png",
       webp: "website/assets/landing-hero.webp",
     });
+    for (const name of ["landing-dock", "landing-dock-custom"]) {
+      expect(publicationTarget(recipe, name)).toMatchObject({
+        kind: "own",
+        png: "website/assets/raw/" + name + ".png",
+        webp: "website/assets/" + name + ".webp",
+      });
+    }
     expect(publicationTarget(recipe, "rules-editor")).toEqual({
       kind: "feature",
       png: "website/assets/raw/homepage-rendered/rules-editor.png",

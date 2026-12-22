@@ -7,6 +7,14 @@ import {
 } from "./keyboardShortcutActions.js";
 
 describe("KEYBOARD_SHORTCUT_ACTIONS", () => {
+  it("leaves a conflicting default unassigned when an earlier action owns it", () => {
+    expect(
+      normalizeKeyboardShortcuts({
+        toggleLiveCapture: { accelerator: "CmdOrCtrl+2", global: false },
+      }).toggleLiveSnapshot
+    ).toEqual({ accelerator: null, global: false });
+  });
+
   it("owns the configurable action order and defaults", () => {
     expect(KEYBOARD_SHORTCUT_ACTIONS).toEqual([
       {

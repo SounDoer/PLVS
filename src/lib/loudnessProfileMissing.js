@@ -6,9 +6,7 @@
 
 import { watchedMetricIds } from "./loudnessProfileCatalog.js";
 
-/// Watched metrics the profile needs that are not visible in Stats, in the profile's own order. A
-/// rule the user has added but not yet filled in is not watched, so it is skipped -- fulfilling it
-/// would push a row on screen for a metric nothing is judging yet.
+/// Keep profile order. A rule can request a row before it has a threshold to evaluate.
 /**
  * @param {string[]} statsVisibleIds
  */

@@ -4,6 +4,26 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { CloseConfirmDialog } from "./CloseConfirmDialog.jsx";
 
 describe("CloseConfirmDialog", () => {
+  it.each([null, "Save failed"])("blocks all actions while saving with error %s", (error) => {
+    const confirm = vi.fn(),
+      cancel = vi.fn(),
+      retry = vi.fn();
+    render(
+      <CloseConfirmDialog
+        open
+        busy
+        error={error}
+        onRetry={retry}
+        onConfirm={confirm}
+        onCancel={cancel}
+      />
+    );
+    fireEvent.click(screen.getByText("Saving…"));
+    fireEvent.click(screen.getByText("Cancel"));
+    expect(confirm).not.toHaveBeenCalled();
+    expect(cancel).not.toHaveBeenCalled();
+    expect(retry).not.toHaveBeenCalled();
+  });
   it("renders nothing when open=false", () => {
     render(
       <CloseConfirmDialog open={false} onConfirm={vi.fn()} onCancel={vi.fn()} onRetry={undefined} />

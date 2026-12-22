@@ -357,17 +357,28 @@ describe("PresetsPopoverContent", () => {
     expect(screen.getByRole("button", { name: "Reorder Mix" })).toBeTruthy();
   });
 
-  it("hides row-tail action icons until hover (opacity-0 group-hover class)", () => {
+  it("keeps preset actions keyboard reachable inside their own row", () => {
     render(
       <PresetsPopoverContent
         presets={{
           ...NOOP_PRESETS,
-          list: [{ id: "a", name: "Focus" }],
+          list: [
+            { id: "a", name: "Focus" },
+            { id: "b", name: "Mix" },
+          ],
         }}
       />
     );
-    const iconsSpan = screen.getByLabelText("Update preset Focus").closest("span.flex.shrink-0");
-    expect(iconsSpan).toBeTruthy();
+    const row = screen
+      .getByRole("button", { name: "Apply preset Focus" })
+      .closest("[data-ui-target]");
+    expect(row).toBeTruthy();
+    for (const action of ["Update", "Export", "Rename", "Delete"]) {
+      const button = screen.getByRole("button", { name: action + " preset Focus" });
+      expect(row.contains(button)).toBe(true);
+      button.focus();
+      expect(document.activeElement).toBe(button);
+    }
   });
 
   it("shows themed tips for preset actions and the reorder handle", () => {
@@ -388,19 +399,6 @@ describe("PresetsPopoverContent", () => {
       fireEvent.mouseLeave(button);
       expect(screen.queryByRole("tooltip")).toBeNull();
     }
-  });
-
-  it("shows row-tail action icons while keyboard focus is inside the preset row", () => {
-    render(
-      <PresetsPopoverContent
-        presets={{
-          ...NOOP_PRESETS,
-          list: [{ id: "a", name: "Focus" }],
-        }}
-      />
-    );
-    const iconsSpan = screen.getByLabelText("Update preset Focus").closest("span.flex.shrink-0");
-    expect(iconsSpan).toBeTruthy();
   });
 });
 

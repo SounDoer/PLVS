@@ -497,6 +497,11 @@ export function parseFixtureArgs(args, usage) {
   return { write: args.includes("--write"), archiveDir: archiveDir || null };
 }
 
+export function masterStereoBed(samples, sampleRateHz) {
+  widenStereo(samples, STEREO_MASTER.sideGain);
+  limitPeaks(samples, BED_STEREO_CHANNELS.length, sampleRateHz, STEREO_MASTER);
+}
+
 /**
  * The arranged stems from the archive and the mastered stereo bed mixed from them, as 24-bit WAV
  * bytes. The bed is refused unless it matches `source.arranged.sha256`; after an intentional
@@ -512,8 +517,7 @@ export async function readArchivedBeds(archiveDir, source) {
     channels: BED_STEREO_CHANNELS,
     sampleRateHz,
   });
-  widenStereo(samples, STEREO_MASTER.sideGain);
-  limitPeaks(samples, BED_STEREO_CHANNELS.length, sampleRateHz, STEREO_MASTER);
+  masterStereoBed(samples, sampleRateHz);
   const stereoWav = pcm24Wav(samples, BED_STEREO_CHANNELS.length, sampleRateHz);
   const hash = sha256Hex(stereoWav);
   if (hash !== source.arranged.sha256) {

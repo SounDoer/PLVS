@@ -6,6 +6,8 @@ describe("workspaceReducer RESET_WORKSPACE", () => {
   it("restores tree, panels, order, and panel controls to defaults", () => {
     const mutated = {
       ...DEFAULT_WORKSPACE_STATE,
+      fullscreenId: "levelMeter",
+      panelControlsById: { levelMeter: { foo: 1 } },
       panelOrder: ["levelMeter"],
       panelsById: {
         levelMeter: { id: "levelMeter", moduleId: "levelMeter", customTitle: "My Peak" },

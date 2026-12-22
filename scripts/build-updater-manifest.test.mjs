@@ -1,12 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 
 describe("build-updater-manifest", () => {
   it("merges platform descriptors into one manifest", () => {
     const dir = mkdtempSync(join(tmpdir(), "updater-manifest-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
     const notesFile = join(dir, "notes.md");
     const winFile = join(dir, "windows.json");
     const macFile = join(dir, "macos.json");

@@ -117,6 +117,7 @@ describe("profile API", () => {
 
   it("imports a browser/dev profile by replacing stores", async () => {
     const { importProfile } = await importProfileModule({ tauri: false });
+    localStorage.setItem("plvs:workspace", JSON.stringify({ stale: true }));
     await importProfile({
       app: "PLVS",
       kind: "configuration-profile",
@@ -179,7 +180,9 @@ describe("profile API", () => {
     });
     const { resetProfile } = await importProfileModule({ tauri: false });
 
+    localStorage.setItem("plvs.captureDeviceId", "stale");
     await resetProfile();
+    expect(localStorage.getItem("plvs.captureDeviceId")).toBeNull();
 
     expect(settingsStore.read()).toEqual({});
     expect(workspaceStore.read()).toEqual({});
@@ -227,7 +230,14 @@ describe("profile API", () => {
       persistenceMocks,
     });
 
-    await exportProfile();
+    const gate = Promise.withResolvers();
+    persistenceMocks.flushPersistence.mockReturnValueOnce(gate.promise);
+    const exporting = exportProfile();
+    await Promise.resolve();
+    const early = commandMocks.exportProfileCommand.mock.calls.length;
+    gate.resolve();
+    await exporting;
+    expect(early).toBe(0);
 
     expect(persistenceMocks.flushPersistence).toHaveBeenCalledBefore(
       commandMocks.exportProfileCommand

@@ -1,8 +1,8 @@
-import { mkdtemp, mkdir } from "node:fs/promises";
+import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { comparePngDirectories } from "./ui-visual-compare-lib.mjs";
 
 async function pixel(path, rgba) {
@@ -14,6 +14,7 @@ async function pixel(path, rgba) {
 describe("UI visual comparison", () => {
   it("reports exact pixel changes and writes a visible diff", async () => {
     const root = await mkdtemp(join(tmpdir(), "plvs-ui-compare-"));
+    onTestFinished(() => rm(root, { recursive: true, force: true }));
     const beforeDir = join(root, "before");
     const afterDir = join(root, "after");
     const diffDir = join(root, "diff");
@@ -25,6 +26,8 @@ describe("UI visual comparison", () => {
 
     const report = await comparePngDirectories({ beforeDir, afterDir, diffDir });
 
+    const diff = await sharp(join(diffDir, "changed.png")).raw().toBuffer();
+    expect([...diff]).toEqual([255, 0, 255, 255]);
     expect(report.passed).toBe(false);
     expect(report.summary).toMatchObject({ compared: 2, identical: 1, changed: 1 });
     expect(report.results.find(({ path }) => path === "changed.png")).toMatchObject({

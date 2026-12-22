@@ -159,6 +159,8 @@ describe("createDomainStore coalesced writes", () => {
 
   it("notifies same-context listeners when the value lands, not before", () => {
     const backend = countingBackend();
+    // A browser storage event only reaches other windows.
+    backend.subscribe = () => () => {};
     const store = createDomainStore({ name: "d", backend, notifySameContext: true });
     const seen = [];
     store.subscribe(() => seen.push(store.read().opacity));
@@ -167,20 +169,17 @@ describe("createDomainStore coalesced writes", () => {
     expect(seen).toEqual([]);
 
     vi.advanceTimersByTime(250);
-    // The stub backend also fans out on `set`, standing in for a cross-context storage event, so
-    // assert on what every listener saw rather than on how many times they were called.
-    expect(seen.length).toBeGreaterThan(0);
-    expect(seen.every((value) => value === 5)).toBe(true);
+    expect(seen).toEqual([5]);
   });
 
   it("a synchronous patch carries pending values with it and cancels the timer", () => {
     const backend = countingBackend();
     const store = createDomainStore({ name: "d", backend });
 
-    store.patchCoalesced({ opacity: 7 });
-    store.patch({ other: true });
+    store.patchCoalesced({ opacity: 7, kept: 1 });
+    store.patch({ other: true, opacity: 8 });
 
-    expect(store.read()).toEqual({ opacity: 7, other: true });
+    expect(store.read()).toEqual({ opacity: 8, kept: 1, other: true });
     const writesAfterPatch = backend.writes;
     vi.advanceTimersByTime(250);
     expect(backend.writes).toBe(writesAfterPatch);

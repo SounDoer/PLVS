@@ -107,22 +107,13 @@ describe("LevelMeterPanel", () => {
     expect(channelGrid.style.columnGap).toBe("var(--ui-space-1)");
   });
 
-  it("does not reserve a bottom metric footer", () => {
+  it("keeps the bar region and labels in the grid without a separate footer", () => {
     const { container } = renderPanel();
-
-    const footer = container.querySelector("[data-level-meter-footer]");
-
-    expect(footer).toBeNull();
-  });
-
-  it("lets the meter grid fill full height without a metric line", () => {
-    const { container } = renderPanel();
-
-    const footer = container.querySelector("[data-level-meter-footer]");
-
-    // The remaining height belongs to the bars; the separate label row is not a metric footer.
-
-    expect(footer).toBeNull();
+    const grid = container.querySelector("[data-level-meter-grid]");
+    expect(grid.querySelector("[data-level-meter-bar-region]")).toBeTruthy();
+    expect(grid.querySelector("[data-level-meter-channel-axis]")).toBeTruthy();
+    expect(grid.parentElement.children).toHaveLength(1);
+    expect(container.querySelector("[data-level-meter-footer]")).toBeNull();
   });
 
   it.each([

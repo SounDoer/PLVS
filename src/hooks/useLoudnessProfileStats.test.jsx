@@ -1,5 +1,8 @@
 /** @vitest-environment jsdom */
-import { beforeEach, describe, expect, it } from "vitest";
+import * as workspace from "../workspace/WorkspaceContext.jsx";
+import * as dockContext from "../dock/DockContext.jsx";
+import * as profile from "./LoudnessProfileContext.jsx";
+import { vi, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { WorkspaceProvider, useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
 import { MeterRuntimeProvider } from "../runtime/MeterRuntimeContext.jsx";
@@ -42,7 +45,49 @@ describe("useLoudnessProfileStats", () => {
     presetsStore.reset();
   });
 
-  it("unions the visible stats of every Stats surface in the default layout", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("combines Workspace and Dock visibility and adds missing rows to each panel", () => {
+    const work = vi.fn(),
+      dock = vi.fn();
+    vi.spyOn(workspace, "useWorkspaceStore").mockReturnValue(
+      /** @type {any} */ ({
+        setPanelControlsForPanel: work,
+        state: {
+          panelOrder: ["w"],
+          panelsById: { w: { moduleId: "stats" } },
+          panelControlsById: { w: { statsVisibleIds: ["integrated"] } },
+        },
+      })
+    );
+    vi.spyOn(dockContext, "useDock").mockReturnValue(
+      /** @type {any} */ ({
+        layout: {
+          setPanelControls: dock,
+          panelsById: { d: { id: "d", moduleId: "stats" } },
+          controlsByPanelId: { d: { statsVisibleIds: ["truePeak"] } },
+        },
+      })
+    );
+    vi.spyOn(profile, "useLoudnessProfile").mockReturnValue(
+      /** @type {any} */ ({
+        document: { rules: [{ metricId: "lra", op: ">", value: 8, severity: "warn" }] },
+      })
+    );
+    const { result } = renderHook(() => useLoudnessProfileStats());
+    expect(new Set(result.current.visibleIds)).toEqual(new Set(["integrated", "truePeak"]));
+    result.current.onShowMissing();
+    expect(work).toHaveBeenCalledWith(
+      "w",
+      expect.objectContaining({ statsVisibleIds: ["integrated", "lra"] })
+    );
+    expect(dock).toHaveBeenCalledWith(
+      "d",
+      expect.objectContaining({ statsVisibleIds: ["truePeak", "lra"] })
+    );
+  });
+
+  it("connects to the default Stats panel through the application providers", () => {
     const { result } = renderHook(
       () => ({ stats: useLoudnessProfileStats(), workspace: useWorkspaceStore().state }),
       { wrapper }

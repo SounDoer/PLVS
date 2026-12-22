@@ -75,6 +75,7 @@ describe("settings defaults", () => {
   it("normalizes history retention seconds", () => {
     expect(DEFAULT_HISTORY_RETENTION_SEC).toBe(600);
     expect(HISTORY_RETENTION_OPTIONS_SEC).toEqual([0, 600, 1800, 3600, 7200, 14400]);
+    expect(normalizeHistoryRetentionSec(0)).toBe(0);
     expect(normalizeHistoryRetentionSec(1800)).toBe(1800);
     expect(normalizeHistoryRetentionSec(7200)).toBe(7200);
     expect(normalizeHistoryRetentionSec(14400)).toBe(14400);
