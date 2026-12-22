@@ -5,7 +5,8 @@ import {
   panelRowBoundary,
   retainDrawableStreams,
 } from "./panelRowEpoch.js";
-import { useHardwareReader, hardwareLiveView } from "./useHardwareReader.js";
+import { useDisplayReader } from "../runtime/useDisplayReader.js";
+import { liveDisplayView } from "../runtime/liveDisplayView.js";
 import { subscribePanelHoldClear } from "../lib/panelHoldClear.js";
 import { clearDeviceHold } from "./deviceHoldClear.js";
 import { useEffectEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -203,7 +204,7 @@ export function DeviceLinkBridge() {
     [workspace, profileDocument, configuredHistorySec, overrides]
   );
   const [connection, setConnection] = useState(null);
-  const { reader, view } = useHardwareReader(connection, settings);
+  const { reader, view } = useDisplayReader(connection, settings);
   const file = useFileDisplay();
   const ready = sourceMode === "file" ? !!file : !!view?.displayAudio;
   const {
@@ -234,7 +235,7 @@ export function DeviceLinkBridge() {
         spectrumChannelOptions: analysis.spectrumChannelOptions,
         measurementResetEpoch: fileResetEpoch,
       }
-    : hardwareLiveView(view, overrides);
+    : liveDisplayView(view, overrides);
   const themeVersion = useThemeVersion();
   // The Stereo Map's canvas colours, resolved as its panel resolves them.
   const stereoMapThemeColors = useResolvedTheme(selectStereoMapCanvasColors);

@@ -255,6 +255,20 @@ reads `usePanelRuntimeData` to publish frame, history, metrics and chrome data. 
 can reach subscribed panels while React reuses the shell children. The ShareSets preview supplies
 its fixture through the same `PanelDataProviders` without mounting the desktop runtime.
 
+The Desktop adapter keeps channel metadata writes, File selection, guarded operations and
+the performance harness in `usePanelRuntimeData`. The presentation hook `useDisplayData`
+accepts resolved input and optional operations. The read-only path can instead adapt an
+`openLiveReader` publication through `displayReaderInputs`. The reader owns its delivery
+and history, while a follower can supply the host's instrument state separately. Attaching a
+new reader cannot reconstruct an older Hold from the current frame alone.
+
+`DisplayWorkspace` uses the same recursive `SplitView`, panel body, axis lookup, Profile
+document and nine renderers as Desktop. Only Desktop supplies the draggable divider and
+editable leaf. `displayLayout` converts pins to proportions in host pixels and keeps all
+shared tabs. Selection and enlargement belong to each viewer. They leave analysis demand,
+Preset comparison and the Workbench cursor alone. The display data objects contain local
+functions and history indexes. They are not a network payload or an access control boundary.
+
 Only Loudness, Waveform and
 Spectrogram subscribe to history at the panel scope to resolve a time viewport shared by the
 chart and its settings. Other panels read shared history directly when needed. The scope stays
@@ -634,7 +648,11 @@ Desktop and other displays use the same native registrations in
 stream before `audio_start` or for an active stream during reload. That role binds
 diagnostics and guarded reset receipts to one channel. The Desktop demand slot
 belongs to the Workbench and survives transport loss. Other readers can stay
-attached across capture opens. The hardware bridge still consumes Desktop state.
+attached across capture opens. Hardware opens an independent
+Follow Desktop reader after Hello. The React subscription in `runtime/useDisplayReader.js`
+handles late attachment, replacement and configuration changes. `liveDisplayView` resolves
+the current history and shared cursor for USB and React consumers. A pending Snapshot
+has no Live fallback. File selection and guarded Header actions stay with Device Link.
 
 - Install the frame handler before `attach_live_reader`. Omit `requests` to follow
   Desktop or supply a complete set. Bind the returned `readerId` to that channel.

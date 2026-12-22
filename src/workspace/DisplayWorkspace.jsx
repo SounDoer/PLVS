@@ -1,3 +1,5 @@
+import { TabButton } from "@/components/ui/tab-button.jsx";
+import { IconAction } from "@/components/ui/icon-action.jsx";
 import { createContext, memo, useContext, useState, useMemo } from "react";
 import { Maximize2, Minimize2 } from "lucide-react";
 import { PANEL_SURFACE_CLASS } from "@/components/ui/surfaceStyles.js";
@@ -69,36 +71,36 @@ function DisplayLeaf({ node, state, style }) {
       )}
     >
       <div data-leaf-tabs className={PANEL_HEADER_BAR}>
-        {tabs.map((id) => (
-          <button
-            type="button"
-            key={id}
-            aria-pressed={id === panelId}
-            className={cn(
-              "flex min-w-0 items-center",
-              id !== panelId && "text-muted-foreground hover:text-foreground"
-            )}
-            onClick={() => {
-              const next = { id, moduleId: state.panelsById[id].moduleId };
-              select(next);
-              if (expanded) setEnlarged(next);
-            }}
-          >
-            <PanelTitleGroup
-              title={resolvePanelDisplayName(state, id)}
-              icon={resolvePanelDefinition(state, id)?.Icon}
-            />
-          </button>
-        ))}
+        <div className="flex min-w-0" role="tablist">
+          {tabs.map((id) => (
+            <TabButton
+              key={id}
+              selected={id === panelId}
+              className={cn(
+                "flex min-w-0 items-center",
+                id !== panelId && "text-muted-foreground hover:text-foreground"
+              )}
+              onClick={() => {
+                const next = { id, moduleId: state.panelsById[id].moduleId };
+                select(next);
+                if (expanded) setEnlarged(next);
+              }}
+            >
+              <PanelTitleGroup
+                title={resolvePanelDisplayName(state, id)}
+                icon={resolvePanelDefinition(state, id)?.Icon}
+              />
+            </TabButton>
+          ))}
+        </div>
         <div className={PANEL_HEADER_ACTIONS}>
-          <button
-            type="button"
+          <IconAction
             aria-label={expanded ? "restore layout" : "enlarge panel"}
             className={PANEL_HEADER_ACTION_BUTTON}
             onClick={() => setEnlarged(expanded ? null : { id: panelId, moduleId })}
           >
             <Icon className="size-[1em]" />
-          </button>
+          </IconAction>
         </div>
       </div>
       <PanelHistoryScope moduleId={moduleId} axisViewportData={instance} controls={controls}>

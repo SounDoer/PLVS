@@ -49,10 +49,10 @@ it("isolates viewer choices, keeps pin proportions and drops removed tabs", () =
   const viewer = () => render(<DisplayWorkspace {...data} state={state} />);
   const a = viewer(),
     b = viewer();
-  const tab = (view, name) => within(view.container).getByRole("button", { name });
+  const tab = (view, name) => within(view.container).getByRole("tab", { name });
   fireEvent.click(tab(a, "b"));
-  expect(tab(a, "b").getAttribute("aria-pressed")).toBe("true");
-  expect(tab(b, "a").getAttribute("aria-pressed")).toBe("true");
+  expect(tab(a, "b").getAttribute("aria-selected")).toBe("true");
+  expect(tab(b, "a").getAttribute("aria-selected")).toBe("true");
   fireEvent.click(within(a.container).getAllByLabelText("enlarge panel")[0]);
   expect(a.container.querySelector("[inert]")).toBeTruthy();
   expect(b.container.querySelector("[inert]")).toBeNull();
