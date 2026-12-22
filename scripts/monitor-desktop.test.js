@@ -1,6 +1,47 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, it } from "vitest";
-import { monitorOptions, sampleDesktop } from "./monitor-desktop.mjs";
-import { monitorRows, renderMonitorReport } from "./monitor-report.mjs";
+import { historyStorage, monitorOptions, sampleDesktop } from "./monitor-desktop.mjs";
+import { monitorRows, renderMonitorReport, storageSummary } from "./monitor-report.mjs";
+
+it("measures only temporary files and distinguishes an empty cache from an unavailable one", () => {
+  const dir = mkdtempSync(join(tmpdir(), "plvs-monitor-"));
+  try {
+    expect(historyStorage(dir)).toEqual({ historyFiles: 0, historyBytes: 0 });
+    writeFileSync(join(dir, ".tmpA"), "abc");
+    writeFileSync(join(dir, ".tmpB"), "xy");
+    writeFileSync(join(dir, "ignored"), "abc");
+    expect(historyStorage(dir)).toEqual({ historyFiles: 2, historyBytes: 5 });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  expect(historyStorage(dir).historyBytes).toBeNull();
+});
+
+it("measures writes independently of file growth and excludes activity before sampling", () => {
+  const capture = (t, n) =>
+    sampleDesktop(
+      { hostWriteBytes: n, volumeWriteBytes: n * 3 },
+      () => null,
+      t,
+      new Date(t * 1000).toISOString(),
+      { historyBytes: 1048576, historyFiles: 1 }
+    );
+  const samples = [capture(0, 4096), capture(10, 14336), capture(20, 24576)];
+  const rows = monitorRows(samples, 10);
+  expect(rows[0].hostRate).toBeNull();
+  expect(rows[1]).toMatchObject({ history: 1, hostRate: 1, volumeRate: 3 });
+  expect(storageSummary(samples)).toMatchObject({
+    peakHistoryBytes: 1048576,
+    hostWrittenBytes: 20480,
+    volumeWrittenBytes: 61440,
+  });
+  expect(renderMonitorReport(samples, { interval: 10 })).toContain("Entire volume writes");
+  expect(monitorRows([samples[0], capture(40, 20480)], 10)[1].hostRate).toBeNull();
+  expect(storageSummary([samples[0], capture(11, 1)]).hostWrittenBytes).toBeNull();
+  expect(capture(12, -1).storage.volumeWriteBytes).toBeNull();
+});
 
 const renderer = {
   ProcessId: 3,

@@ -4,10 +4,37 @@ function escapeText(text) {
   return String(text).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
+const mib = (bytes) => (Number.isFinite(bytes) ? bytes / 1048576 : null);
+
+function written(start, end, key) {
+  const a = start?.storage?.[key];
+  const b = end.storage?.[key];
+  return Number.isFinite(a) && Number.isFinite(b) && b >= a ? b - a : null;
+}
+
+export function storageSummary(samples) {
+  const last = samples.at(-1);
+  let peakHistoryBytes = null;
+  for (const s of samples) {
+    const size = s.storage?.historyBytes;
+    if (Number.isFinite(size)) peakHistoryBytes = Math.max(peakHistoryBytes ?? 0, size);
+  }
+  return {
+    peakHistoryBytes,
+    endHistoryBytes: last.storage?.historyBytes ?? null,
+    hostWrittenBytes: written(samples[0], last, "hostWriteBytes"),
+    volumeWrittenBytes: written(samples[0], last, "volumeWriteBytes"),
+  };
+}
+
 export function monitorRows(samples, every) {
   return samples.map((s, i) => {
     const prev = samples[i - 1];
     const gap = prev && s.t - prev.t > every * 1.6;
+    const writeRate = (key) => {
+      const bytes = written(prev, s, key);
+      return bytes === null || gap || s.t <= prev.t ? null : bytes / 1024 / (s.t - prev.t);
+    };
     const selected = (kind) => s.processes.filter((p) => p.kind === kind);
     const sum = (kind, key) => {
       const group = selected(kind);
@@ -47,6 +74,11 @@ export function monitorRows(samples, every) {
       candidate: s.candidateMiB,
       appCpu: cpu("host"),
       webCpu: cpu("renderer"),
+      history: mib(s.storage?.historyBytes),
+      hostWritten: mib(written(samples[0], s, "hostWriteBytes")),
+      volumeWritten: mib(written(samples[0], s, "volumeWriteBytes")),
+      hostRate: writeRate("hostWriteBytes"),
+      volumeRate: writeRate("volumeWriteBytes"),
     };
   });
 }
@@ -54,6 +86,7 @@ export function monitorRows(samples, every) {
 export function renderMonitorReport(samples, result) {
   const rows = monitorRows(samples, result.interval);
   const last = rows.at(-1);
+  const storage = storageSummary(samples);
   const startMs = Date.parse(rows[0].s.at) - rows[0].s.t * 1000;
   const events = rows.filter(
     (r, i) =>
@@ -116,12 +149,30 @@ export function renderMonitorReport(samples, result) {
    ["appCpu", "Host"],
  ])}
  <small>RAM is the working set. Commit can stay high when pages leave RAM. The possible Oilpan region is an estimate within renderer commit. Do not add these lines together. Dashed lines mark events below. Missing values appear as gaps.</small>
+ <section><h2>Storage during recording</h2>
+ <p>Peak history size <strong>${fmt(mib(storage.peakHistoryBytes))} MiB</strong> · Host writes <strong>${fmt(last.hostWritten)} MiB</strong> · Entire volume writes <strong>${fmt(last.volumeWritten)} MiB</strong></p>
+ <small>History size includes all dev sessions in the cache. Reusing a block can write data without increasing file size. Host I/O includes pipes and other files. Volume writes include every app on the drive. Neither counter isolates history writes.</small></section>
+ ${chart("Live history · MiB", [["history", "Temporary file size"]])}
+ ${chart("PLVS host writes · KiB/s", [["hostRate", "All write I/O"]])}
+ ${chart("Cache volume writes · KiB/s", [["volumeRate", "All applications"]])}
  <section><h2>Checkpoints · MiB</h2>${table(
-   ["Local time", "Hours", "Renderer RAM", "Private commit", "Host RAM", "Possible Oilpan"],
+   [
+     "Local time",
+     "Hours",
+     "Renderer RAM",
+     "Private commit",
+     "Host RAM",
+     "Possible Oilpan",
+     "History size",
+     "Host writes",
+     "Volume writes",
+   ],
    points.map((r) => [
      clock(r.s),
      (r.s.t / 3600).toFixed(3),
-     ...[r.renderer, r.commit, r.host, r.candidate].map(fmt),
+     ...[r.renderer, r.commit, r.host, r.candidate, r.history, r.hostWritten, r.volumeWritten].map(
+       fmt
+     ),
    ])
  )}</section>
  <section><h2>Changes and cumulative counters</h2>${table(

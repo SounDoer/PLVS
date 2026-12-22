@@ -24,6 +24,15 @@ The initial drop counters can include earlier activity. Missing readings are unk
 CPU percentages use one logical core as 100%. Renderer values sum the renderer
 descendants of the selected host. Shared working set pages can count more than once.
 
+The storage charts use three independent measurements. History size sums logical
+lengths of temporary files in the default dev cache across all instances. Reused
+blocks can leave the size flat while writes continue. Host writes use the selected
+PLVS process's Windows WriteTransferCount, including pipes and unrelated files.
+The cache volume's disk counter includes every application on that volume. Neither
+counter measures physical SSD wear or writes attributable only to Live history.
+Totals start at the first sample. Rates use elapsed time between samples and omit
+gaps. An inaccessible cache or unsupported counter gives an unknown value.
+
 The optional Oilpan estimate uses Windows virtual memory region metadata only.
 It reports private committed bytes for the largest matching 32 GiB reservation
 with a 32 MiB initial gap observed on WebView2 159. Samples keep each renderer's

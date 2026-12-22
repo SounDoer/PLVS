@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { mkdir, open, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
@@ -9,7 +9,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { windowsProcessSamples } from "./webview-observability.mjs";
 import { desktopMemorySummary } from "./soak-desktop.mjs";
-import { renderMonitorReport } from "./monitor-report.mjs";
+import { renderMonitorReport, storageSummary } from "./monitor-report.mjs";
 
 export function monitorOptions(args) {
   const { values } = parseArgs({
@@ -77,7 +77,25 @@ async function target(instance) {
   return { pid, read: (...args) => control(cli, ["--instance", id, ...args]) };
 }
 
-export function sampleDesktop(os, read, t, at) {
+// Directory entries can report stale lengths while Windows holds a delete-on-close file.
+// Query each path separately without reading any payload or recording file names.
+export function historyStorage(directory) {
+  try {
+    const files = readdirSync(directory, { withFileTypes: true }).filter(
+      (entry) => entry.isFile() && entry.name.startsWith(".tmp")
+    );
+    const bytes = files.reduce((sum, file) => sum + statSync(join(directory, file.name)).size, 0);
+    return { historyBytes: bytes, historyFiles: files.length };
+  } catch {
+    return { historyBytes: null, historyFiles: null };
+  }
+}
+
+function counter(value) {
+  return Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+export function sampleDesktop(os, read, t, at, history) {
   const app = read("inspect");
   const win = read("window", "inspect");
   const native = read("dev", "performance", "inspect")?.native;
@@ -94,6 +112,12 @@ export function sampleDesktop(os, read, t, at) {
     t,
     at,
     processes,
+    storage: {
+      historyBytes: counter(history?.historyBytes),
+      historyFiles: counter(history?.historyFiles),
+      hostWriteBytes: counter(os.hostWriteBytes),
+      volumeWriteBytes: counter(os.volumeWriteBytes),
+    },
     candidateMiB,
     session:
       os.state === 4
@@ -124,6 +148,7 @@ export function sampleDesktop(os, read, t, at) {
 async function record(options) {
   if (process.platform !== "win32") throw new Error("This monitor currently requires Windows.");
   const { pid, read } = await target(options.instance);
+  const historyDir = join(process.env.LOCALAPPDATA, "com.soundoer.plvs.dev", "live-history");
   const directory = join("artifacts", "desktop-monitor", String(Date.now()));
   await mkdir(directory, { recursive: true });
   const stream = await open(join(directory, "samples.jsonl"), "wx");
@@ -170,7 +195,13 @@ async function record(options) {
         break;
       }
       const t = (performance.now() - start) / 1000;
-      const sample = sampleDesktop(os, read, t, new Date().toISOString());
+      const sample = sampleDesktop(
+        os,
+        read,
+        t,
+        new Date().toISOString(),
+        historyStorage(historyDir)
+      );
       samples.push(sample);
       await stream.write(JSON.stringify(sample) + "\n");
       if (t >= options.seconds) {
@@ -199,6 +230,7 @@ async function record(options) {
         interval: options.every,
         requestedSeconds: options.seconds,
         count: samples.length,
+        storage: storageSummary(samples),
         ...desktopMemorySummary(samples, samples.at(-1).t),
       };
       await writeFile(join(directory, "result.json"), JSON.stringify(result, null, 2) + "\n");

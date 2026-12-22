@@ -29,6 +29,27 @@ public static class DesktopObservation {
     }
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode)]
+    static extern IntPtr CreateFile(string name, uint access, uint share, IntPtr security,
+        uint disposition, uint flags, IntPtr template);
+    [DllImport("kernel32.dll")]
+    static extern bool DeviceIoControl(IntPtr handle, uint code, IntPtr input, int inputSize,
+        [Out] byte[] output, int outputSize, out int returned, IntPtr overlapped);
+
+    // IOCTL_DISK_PERFORMANCE returns DISK_PERFORMANCE, beginning with two LARGE_INTEGERs
+    // (BytesRead, BytesWritten). This counter includes all applications on the volume.
+    public static long VolumeWrites(string drive) {
+        if (drive.Length != 2 || drive[1] != ':') return -1;
+        IntPtr h = CreateFile(@"\\.\" + drive, 0, 7, IntPtr.Zero, 3, 0, IntPtr.Zero);
+        if (h == new IntPtr(-1)) return -1;
+        try {
+            byte[] data = new byte[256];
+            int count;
+            if (!DeviceIoControl(h, 0x70020, IntPtr.Zero, 0, data, data.Length, out count,
+                IntPtr.Zero) || count < 16) return -1;
+            return BitConverter.ToInt64(data, 8);
+        } finally { CloseHandle(h); }
+    }
     [DllImport("kernel32.dll")] static extern UIntPtr VirtualQueryEx(
         IntPtr process, IntPtr address, out Region region, UIntPtr length);
 
@@ -62,6 +83,7 @@ public static class DesktopObservation {
 }
 '@
 
+$drive = [IO.Path]::GetPathRoot($env:LOCALAPPDATA).TrimEnd('\')
 while ($null -ne [Console]::ReadLine()) {
     try {
         $root = Get-Process -Id $AppPid -ErrorAction SilentlyContinue
@@ -90,6 +112,8 @@ while ($null -ne [Console]::ReadLine()) {
         }
         $data = @{
             rows = @($samples)
+            hostWriteBytes = ($rows | Where-Object ProcessId -eq $AppPid).WriteTransferCount
+            volumeWriteBytes = [DesktopObservation]::VolumeWrites($drive)
             state = [DesktopObservation]::SessionField($root.SessionId, 8)
             protocol = [DesktopObservation]::SessionField($root.SessionId, 16)
         }
