@@ -118,6 +118,9 @@ pub(super) trait Sink<T> {
   fn append(&mut self, at: Cursor, row: &T) -> bool;
   fn gap(&mut self, first: u64, last: u64);
   fn flushed(&mut self) {}
+  fn waiting_for_readers(&self) -> bool {
+    false
+  }
   fn maintenance_pending(&mut self) -> bool {
     false
   }
@@ -162,16 +165,23 @@ pub(super) fn start<T: Send + 'static, S: Sink<T> + Send + 'static>(
           // An admitted observation stays charged to the same bounded queue
           // until committed. Only the writer waits. Clear and shutdown wake it.
           while !sink.append(cursor, &item.row) {
-            input.paused.store(true, Ordering::Release);
-            if input.closed.load(Ordering::Acquire)
-              || input.generation.load(Ordering::Acquire) != generation
-            {
+            // Keep accepting into the bounded queue during short replay reads.
+            // Disk pressure still uses the normal backoff and producer pause.
+            let waiting = sink.waiting_for_readers();
+            input.paused.store(!waiting, Ordering::Release);
+            if input.generation.load(Ordering::Acquire) != generation {
               break;
             }
-            thread::park_timeout(std::time::Duration::from_secs(1));
-            if input.closed.load(Ordering::Acquire)
-              || input.generation.load(Ordering::Acquire) != generation
-            {
+            if input.closed.load(Ordering::Acquire) {
+              sink.gap(cursor.sequence, cursor.sequence);
+              break;
+            }
+            thread::park_timeout(if waiting {
+              std::time::Duration::from_millis(10)
+            } else {
+              std::time::Duration::from_secs(1)
+            });
+            if input.generation.load(Ordering::Acquire) != generation {
               break;
             }
           }
@@ -295,6 +305,40 @@ fn rejected_write_retries_the_same_observation_before_accepting_more() {
   }
   drop(input);
   worker.join().unwrap();
+}
+
+#[test]
+fn reader_retirement_keeps_queue_credit_and_accounts_for_shutdown_loss() {
+  use std::sync::mpsc;
+  struct Waiting(mpsc::Sender<()>, Vec<u64>);
+  impl Sink<()> for Waiting {
+    fn reset(&mut self, _: u64) {}
+    fn append(&mut self, _: Cursor, _: &()) -> bool {
+      self.0.send(()).unwrap();
+      false
+    }
+    fn waiting_for_readers(&self) -> bool {
+      true
+    }
+    fn gap(&mut self, first: u64, last: u64) {
+      self.1.extend(first..=last);
+    }
+  }
+  let (tx, rx) = mpsc::channel();
+  let (mut producer, worker) = start(4, 4, Waiting(tx, Vec::new()));
+  assert!(producer.offer(1, || ()));
+  // A retry must happen without a new offer or a Stop waking the worker.
+  for _ in 0..3 {
+    rx.recv_timeout(std::time::Duration::from_millis(800))
+      .unwrap();
+  }
+  assert!(producer.offer(1, || ()));
+  let published = producer.flush();
+  drop(producer);
+  published
+    .recv_timeout(std::time::Duration::from_secs(3))
+    .unwrap();
+  assert_eq!(worker.join().unwrap().1, [1, 2]);
 }
 
 #[test]

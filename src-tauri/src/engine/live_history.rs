@@ -769,6 +769,9 @@ impl Sink<Observation> for Writer {
     }
     notify_readers(&self.subscribers, 0);
   }
+  fn waiting_for_readers(&self) -> bool {
+    self.retiring.is_some()
+  }
   fn maintenance_pending(&mut self) -> bool {
     let Some(pin) = &self.retiring else {
       return false;
