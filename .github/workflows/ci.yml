@@ -102,6 +102,9 @@ jobs:
         env:
           PLVS_FFMPEG: ${{ github.workspace }}/src-tauri/binaries/ffmpeg-x86_64-unknown-linux-gnu
 
+      - name: Check critical regression detectors
+        run: npm run test:mutations
+
       - name: Find previous successful main metrics
         env:
           GH_TOKEN: ${{ github.token }}
