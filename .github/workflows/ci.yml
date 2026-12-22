@@ -47,12 +47,16 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - name: Classify the complete push or pull request
+      - name: Classify every change since the last passing main CI or the pull request base
         id: changes
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.sha }}
-        run: node scripts/check-changes.mjs --base "$BASE_SHA" --head "$HEAD_SHA" --committed-only
+        # A push also covers earlier pushes whose CI failed, was cancelled or never got a runner.
+        run: |
+          base="${PR_BASE_SHA:-$(node scripts/ci-base.mjs "$HEAD_SHA")}"
+          node scripts/check-changes.mjs --base "$base" --head "$HEAD_SHA" --committed-only
 
   contracts:
     needs: [scope, licenses]

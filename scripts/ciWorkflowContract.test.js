@@ -39,6 +39,14 @@ describe("ordinary CI lanes", () => {
     });
   });
 
+  it("ranges a main push from the last passing CI run", () => {
+    const step = workflow.jobs.scope.steps.find((step) => step.id === "changes");
+    expect(step.env.PR_BASE_SHA).toBe("${{ github.event.pull_request.base.sha }}");
+    expect(step.env.GH_TOKEN).toBe("${{ github.token }}");
+    expect(step.run).toContain('${PR_BASE_SHA:-$(node scripts/ci-base.mjs "$HEAD_SHA")}');
+    expect(source).not.toContain("github.event.before");
+  });
+
   it("puts the cheap license gate ahead of every expensive lane", () => {
     expect(workflow.jobs.licenses.needs).toBe("scope");
     expect(workflow.jobs.licenses.if).toBeUndefined();
