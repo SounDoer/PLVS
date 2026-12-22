@@ -158,9 +158,8 @@ describe("createDomainStore coalesced writes", () => {
   });
 
   it("notifies same-context listeners when the value lands, not before", () => {
-    const backend = countingBackend();
     // A browser storage event only reaches other windows.
-    backend.subscribe = () => () => {};
+    const backend = { ...countingBackend(), subscribe: () => () => {} };
     const store = createDomainStore({ name: "d", backend, notifySameContext: true });
     const seen = [];
     store.subscribe(() => seen.push(store.read().opacity));

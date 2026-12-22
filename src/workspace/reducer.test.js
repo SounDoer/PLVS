@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_PANEL_CONTROLS } from "../lib/panelControls.js";
 import { workspaceReducer } from "./reducer.js";
 import { DEFAULT_WORKSPACE_STATE } from "./constants.js";
 
@@ -7,7 +8,7 @@ describe("workspaceReducer RESET_WORKSPACE", () => {
     const mutated = {
       ...DEFAULT_WORKSPACE_STATE,
       fullscreenId: "levelMeter",
-      panelControlsById: { levelMeter: { foo: 1 } },
+      panelControlsById: { levelMeter: { ...DEFAULT_PANEL_CONTROLS, levelMeterMode: "rms" } },
       panelOrder: ["levelMeter"],
       panelsById: {
         levelMeter: { id: "levelMeter", moduleId: "levelMeter", customTitle: "My Peak" },

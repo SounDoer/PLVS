@@ -230,12 +230,15 @@ describe("profile API", () => {
       persistenceMocks,
     });
 
-    const gate = Promise.withResolvers();
-    persistenceMocks.flushPersistence.mockReturnValueOnce(gate.promise);
+    let release = () => {};
+    const pending = new Promise((resolve) => {
+      release = () => resolve(undefined);
+    });
+    persistenceMocks.flushPersistence.mockReturnValueOnce(pending);
     const exporting = exportProfile();
     await Promise.resolve();
     const early = commandMocks.exportProfileCommand.mock.calls.length;
-    gate.resolve();
+    release();
     await exporting;
     expect(early).toBe(0);
 
