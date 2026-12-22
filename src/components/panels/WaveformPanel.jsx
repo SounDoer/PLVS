@@ -31,7 +31,7 @@ import {
   sliceWaveformViewport,
   waveformBlockViewport,
 } from "../../math/waveformMath.js";
-import { useChartHover } from "../../hooks/useChartHover";
+import { inspectChart, useChartHover } from "../../hooks/useChartHover";
 import { usePanelFrames } from "../../hooks/usePanelFrames.js";
 import {
   applyCanvasBackingSize,
@@ -343,6 +343,7 @@ function WaveformPanelContent({
     peakLabelContext,
     historyTimeTicks,
     historyClock,
+    readOnly,
     historyChartInteractive,
     historyTimeAxisHandlers,
     historyTimeAxisActive,
@@ -548,7 +549,7 @@ function WaveformPanelContent({
     onLeave: onWaveformHoverLeave,
   } = useChartHover(
     (xFrac, yFrac) =>
-      historyChartInteractive
+      readOnly || historyChartInteractive
         ? computeWaveformHoverPoint(
             geometry.fromScreen(xFrac, yFrac).time,
             mins,
@@ -778,7 +779,7 @@ function WaveformPanelContent({
                   ? "grab"
                   : "crosshair"
               : "default",
-            pointerEvents: historyChartInteractive ? "auto" : "none",
+            pointerEvents: readOnly || historyChartInteractive ? "auto" : "none",
           }}
           onContextMenu={(e) => e.preventDefault()}
           onDoubleClick={() => {
@@ -791,6 +792,7 @@ function WaveformPanelContent({
             if (historyChartInteractive && !event.ctrlKey) onHistoryWheel?.(event);
           }}
           onPointerDown={(e) => {
+            if (readOnly) return inspectChart(onWaveformHoverMove)(e);
             if (e.ctrlKey && e.button === 0) setChartDragging(orientation);
             onHistoryPointerDown(e);
           }}

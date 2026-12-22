@@ -37,7 +37,7 @@ import {
   spectrogramRenderTimeWindow,
   resolveStableSpectrogramSampleMs,
 } from "../../math/spectrogramTimeline";
-import { useChartHover } from "../../hooks/useChartHover";
+import { inspectChart, useChartHover } from "../../hooks/useChartHover";
 import { useCtrlHoverState } from "../../hooks/useCtrlHoverState";
 import { computeSpectrogramHoverPoint } from "../../math/hoverMath";
 import { TimelineLatestEdgeHint } from "./TimelineLatestEdgeHint.jsx";
@@ -76,6 +76,7 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
     selLineX,
     totalSamples,
     histSourceList,
+    readOnly,
     historyChartInteractive,
     onHistoryPointerDown,
     onHistoryPointerMove,
@@ -411,7 +412,7 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
     onLeave: onSpectrogramHoverLeave,
   } = useChartHover((xFrac, yFrac) => {
     if (is3d) return null;
-    if (!historyChartInteractive) return null;
+    if (!readOnly && !historyChartInteractive) return null;
     const markerNotes = [
       ...visibleFrequencyMarkers.map(({ marker, x }) => ({
         xFrac: x / 1000,
@@ -646,18 +647,22 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
                 }}
                 className={cn(
                   "absolute inset-0 h-full w-full",
-                  !historyChartInteractive && "pointer-events-none"
+                  !readOnly && !historyChartInteractive && "pointer-events-none"
                 )}
                 onContextMenu={(e) => e.preventDefault()}
-                onPointerDown={onSpectrogramChartPointerDown}
-                onPointerMove={onSpectrogramChartPointerMove}
+                onPointerDown={
+                  readOnly ? inspectChart(onSpectrogramHoverMove) : onSpectrogramChartPointerDown
+                }
+                onPointerMove={
+                  readOnly ? inspectChart(onSpectrogramHoverMove) : onSpectrogramChartPointerMove
+                }
                 onPointerLeave={() => {
                   notePointerLeave();
                   onSpectrogramHoverLeave?.();
                 }}
-                onPointerUp={onSpectrogramChartPointerUp}
-                onPointerCancel={onSpectrogramChartPointerUp}
-                onWheel={onSpectrogramChartWheel}
+                onPointerUp={readOnly ? undefined : onSpectrogramChartPointerUp}
+                onPointerCancel={readOnly ? undefined : onSpectrogramChartPointerUp}
+                onWheel={readOnly ? undefined : onSpectrogramChartWheel}
                 onDoubleClick={() => {
                   if (!historyChartInteractive) return;
                   setSelectedOffset(-1);

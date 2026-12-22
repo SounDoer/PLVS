@@ -31,7 +31,7 @@ import { AxisRail } from "./AxisRail.jsx";
 import { ChartGrid } from "./ChartGrid.jsx";
 import { ChartCrosshair } from "./ChartCrosshair.jsx";
 import { useAxisViewport } from "../../workspace/axisViewportHooks.js";
-import { useChartHover } from "../../hooks/useChartHover";
+import { inspectChart, useChartHover } from "../../hooks/useChartHover";
 import { useAxisActivePulse } from "../../hooks/useAxisActivePulse";
 import { useAxisInteraction } from "../../hooks/useAxisInteraction";
 import {
@@ -945,8 +945,10 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
                 if (!historyChartInteractive) return;
                 setSelectedOffset?.(-1);
               }}
-              onWheel={onSpectrumChartWheel}
-              onPointerDown={onSpectrumChartPointerDown}
+              onWheel={readOnly ? undefined : onSpectrumChartWheel}
+              onPointerDown={
+                readOnly ? inspectChart(onMove, spectrumSvgRef) : onSpectrumChartPointerDown
+              }
               onPointerMove={(e) => {
                 if (onSpectrumChartPointerMove(e)) return;
                 const r = spectrumSvgRef.current?.getBoundingClientRect();

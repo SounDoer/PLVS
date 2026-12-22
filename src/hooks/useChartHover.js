@@ -73,3 +73,11 @@ export function useChartHover(computeFn, refreshKey) {
   }, []);
   return { hover: probe.hover, onMove, onLeave, refresh };
 }
+
+// A tap in a viewer should work without starting a drag or moving the shared cursor.
+export function inspectChart(onMove, ref = null) {
+  return (event) => {
+    const rect = (ref?.current ?? event.currentTarget).getBoundingClientRect();
+    onMove?.(event.clientX, event.clientY, rect);
+  };
+}

@@ -1,3 +1,4 @@
+import { inspectChart } from "../../hooks/useChartHover.js";
 import { ChartHoverHud } from "./ChartHoverHud.jsx";
 import { panelOrientation, orientationSvgTransform } from "../../math/panelOrientation.js";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -37,6 +38,7 @@ const METRIC_NUMERIC = "font-[family-name:var(--ui-font-mono)] tabular-nums";
  *   loudnessYMinDb?: number,
  *   loudnessYMaxDb?: number,
  *   onLoudnessYRangeChange: (...args: any[]) => any,
+ *   readOnly?:boolean,
  *   historyChartInteractive: boolean,
  *   setSelectedOffset: (...args: any[]) => any,
  *   holdHistoryHud: (...args: any[]) => any,
@@ -79,6 +81,7 @@ export function LoudnessHistoryChart({
   loudnessYMaxDb = 0,
   onLoudnessYRangeChange,
 
+  readOnly,
   historyChartInteractive,
   setSelectedOffset,
   holdHistoryHud,
@@ -338,7 +341,7 @@ export function LoudnessHistoryChart({
         }}
         className={cn(
           "relative flex min-h-0 min-w-0 flex-1",
-          !historyChartInteractive && "pointer-events-none"
+          !readOnly && !historyChartInteractive && "pointer-events-none"
         )}
         style={{
           gridColumn: showAxes ? 2 : 1,
@@ -358,11 +361,11 @@ export function LoudnessHistoryChart({
           holdHistoryHud(false);
           showHistoryHud(1200);
         }}
-        onWheel={onChartWheel}
-        onPointerDown={onChartPointerDown}
-        onPointerMove={onChartPointerMove}
-        onPointerUp={onChartPointerUp}
-        onPointerCancel={onChartPointerUp}
+        onWheel={readOnly ? undefined : onChartWheel}
+        onPointerDown={readOnly ? inspectChart(onHistoryHoverMove) : onChartPointerDown}
+        onPointerMove={readOnly ? inspectChart(onHistoryHoverMove) : onChartPointerMove}
+        onPointerUp={readOnly ? undefined : onChartPointerUp}
+        onPointerCancel={readOnly ? undefined : onChartPointerUp}
         onPointerLeave={() => {
           notePointerLeave();
           onHistoryHoverLeave?.();

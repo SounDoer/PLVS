@@ -388,3 +388,26 @@ it.each(["top-to-bottom", "bottom-to-top", "left-to-right", "right-to-left"])(
     expect(container.querySelector("[data-timeline-latest-edge-hint]")).toBeTruthy();
   }
 );
+
+it("inspects a read-only chart by touch without moving its cursor or viewport", () => {
+  const inspect = vi.fn(),
+    mutate = vi.fn();
+  const { container } = renderChart(["momentary"], {
+    readOnly: true,
+    historyChartInteractive: false,
+    onHistoryHoverMove: inspect,
+    onHistoryPointerDown: mutate,
+    onHistoryPointerMove: mutate,
+    onHistoryPointerUp: mutate,
+    onHistoryWheel: mutate,
+    setSelectedOffset: mutate,
+  });
+  const chart = container.querySelector('[data-ui-part="history"]');
+  fireEvent.pointerDown(chart, { pointerType: "touch", clientX: 8, clientY: 12 });
+  fireEvent.pointerMove(chart, { pointerType: "touch", clientX: 10, clientY: 13 });
+  fireEvent.pointerUp(chart);
+  fireEvent.wheel(chart, { deltaY: 5 });
+  fireEvent.doubleClick(chart);
+  expect(inspect).toHaveBeenCalledTimes(2);
+  expect(mutate).not.toHaveBeenCalled();
+});

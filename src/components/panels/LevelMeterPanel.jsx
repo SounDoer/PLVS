@@ -764,7 +764,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     history,
     panelId,
     epoch: measurementResetEpoch,
-    enabled: isPeak,
+    enabled: isPeak && !readOnly,
     runtime: peakRuntime,
     visible: panelVisible !== false,
     frozen: peakFrozen,
@@ -789,7 +789,8 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
   // The runtime reports failures to the user. Agent Control receives the original rejection.
   const click = (action) => (action ? () => void Promise.resolve(action()).catch(() => {}) : null);
   const peakMotion = {
-    levels: motion.levels,
+    levels:
+      readOnly && !peakFrozen && isPeak ? (peakRuntime?.sample(panelId) ?? []) : motion.levels,
     holdMode,
     clear: click(clearLine),
     resetReading: click(

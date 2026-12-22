@@ -35,6 +35,7 @@ function LoudnessBody({ showAxes: axesOverride, className } = {}) {
   const {
     panelNotice,
 
+    readOnly,
     historyChartInteractive,
     setSelectedOffset,
     holdHistoryHud,
@@ -179,7 +180,7 @@ function LoudnessBody({ showAxes: axesOverride, className } = {}) {
     onLeave: onHistoryHoverLeave,
   } = useChartHover(
     (xFrac, yFrac) =>
-      historyChartInteractive
+      readOnly || historyChartInteractive
         ? computeHistoryHoverPoint(
             geometry.fromScreen(xFrac, yFrac).time,
             histSourceList,
@@ -214,6 +215,7 @@ function LoudnessBody({ showAxes: axesOverride, className } = {}) {
           loudnessYMinDb={normalizedPanelControls.loudnessYMinDb}
           loudnessYMaxDb={normalizedPanelControls.loudnessYMaxDb}
           onLoudnessYRangeChange={onLoudnessYRangeChange}
+          readOnly={readOnly}
           historyChartInteractive={historyChartInteractive}
           setSelectedOffset={setSelectedOffset}
           holdHistoryHud={holdHistoryHud}

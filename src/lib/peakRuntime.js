@@ -138,6 +138,7 @@ export function createPeakRuntime(clock = () => performance.now()) {
     ingest,
     sync,
     reconcile,
+    sample: (id) => panels.get(id)?.envelope.sample(clock()) ?? [],
     checkpoint: (id, decayAgeMs = undefined) =>
       panels.get(id)?.envelope.checkpoint(clock(), decayAgeMs),
     resetSamplePeakMax() {

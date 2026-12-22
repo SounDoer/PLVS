@@ -32,7 +32,7 @@ import {
   SnapshotReadState,
   SnapshotLoadingOverlay,
 } from "./SnapshotEmptyState.jsx";
-import { useChartHover } from "../../hooks/useChartHover";
+import { inspectChart, useChartHover } from "../../hooks/useChartHover";
 import { useAxisActivePulse } from "../../hooks/useAxisActivePulse";
 import { useAxisInteraction } from "../../hooks/useAxisInteraction";
 import { useAxisSize } from "../../hooks/useAxisSize";
@@ -616,8 +616,8 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
                 if (!historyChartInteractive) return;
                 setSelectedOffset?.(-1);
               }}
-              onWheel={onChartWheel}
-              onPointerDown={onChartPointerDown}
+              onWheel={readOnly ? undefined : onChartWheel}
+              onPointerDown={readOnly ? inspectChart(onMove, chartSvgRef) : onChartPointerDown}
               onPointerMove={(e) => {
                 if (onChartPointerMove(e)) return;
                 const r = chartSvgRef.current?.getBoundingClientRect();
