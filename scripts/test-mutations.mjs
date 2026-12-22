@@ -41,7 +41,11 @@ export function verdict(report, code, detector, control) {
     code === 1 &&
     !report.success &&
     target[0].status === "failed" &&
-    failures.every((t) => t.failureMessages.some((message) => message.includes("AssertionError:")))
+    failures.every(
+      (t) =>
+        t.failureMessages.length > 0 &&
+        t.failureMessages.every((message) => message.startsWith("AssertionError:"))
+    )
   )
     return "detected";
   return "inconclusive";

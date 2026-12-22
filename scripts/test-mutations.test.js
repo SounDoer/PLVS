@@ -24,6 +24,13 @@ it.each([
   ["skipped", report({ ...failure, status: "skipped" })],
   ["unrelated", report({ ...failure, title: "other" })],
   ["timeout", report({ ...failure, failureMessages: ["Test timed out"] })],
+  [
+    "mixed",
+    report({
+      ...failure,
+      failureMessages: ["AssertionError: values differ", "ReferenceError: failure"],
+    }),
+  ],
   ["ambiguous", report(failure, failure)],
   [
     "other errors",

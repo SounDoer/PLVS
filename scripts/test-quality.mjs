@@ -1,14 +1,24 @@
-import { globSync, readFileSync } from "node:fs";
+import { globSync } from "tinyglobby";
+import { configDefaults } from "vitest/config";
+import app from "../vite.config.js";
+import marketing from "./marketing/vitest.config.js";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse } from "espree";
 
-function walk(node, visit) {
+function walk(node, visit, scope, parent) {
   if (!node?.type) return;
-  visit(node);
+  if (
+    node.type === "Program" ||
+    node.type === "BlockStatement" ||
+    node.type === "ArrowFunctionExpression"
+  )
+    scope = new Map();
+  if (visit(node, scope, parent) === false) return;
   for (const value of Object.values(node)) {
-    if (Array.isArray(value)) for (const child of value) walk(child, visit);
-    else if (value?.type) walk(value, visit);
+    if (Array.isArray(value)) for (const child of value) walk(child, visit, scope, node);
+    else if (value?.type) walk(value, visit, scope, node);
   }
 }
 
@@ -43,95 +53,103 @@ export function inspectTests(source, file = "fixture.test.js") {
   const findings = [];
   const report = (node, message) => findings.push(file + ":" + node.loc.start.line + " " + message);
   const tokens = new Map(ast.tokens.map((token, index) => [token.range[0], index]));
-  walk(ast, (block) => {
-    if (block.type !== "BlockStatement" && block.type !== "Program") return;
-    const seen = new Map();
-    for (const statement of block.body) {
-      const call = statement.expression;
-      if (call?.type !== "CallExpression") continue;
-      const definition = registration(call);
-      if (!definition) continue;
-      const { modifiers, suite } = definition;
-      if (modifiers.includes("only") || modifiers.includes("skip") || modifiers.includes("todo"))
-        report(call, "Unconditional focus or skip");
-      if (suite) continue;
-      const callback = call.arguments.find((arg) =>
-        ["ArrowFunctionExpression", "FunctionExpression"].includes(arg.type)
-      );
-      if (!callback) {
-        if (call.arguments.length === 1 && call.arguments[0].type === "Literal")
-          report(call, "Missing test body");
-        continue;
-      }
-      const body = callback.body;
-      const steps =
-        body.type === "BlockStatement" ? body.body.filter((s) => s.type !== "EmptyStatement") : [];
-      if (body.type === "BlockStatement" && !steps.length) report(call, "Empty test");
-      let canCheck = false;
-      if (
-        unusedExpect(body) ||
-        steps.some((step) => unusedExpect(step.expression ?? step.argument))
-      )
-        report(call, "expect has no matcher");
-      const first = steps[0];
-      if (first?.type === "ReturnStatement" && !first.argument) report(call, "Immediate return");
-      if (first?.type === "IfStatement") {
-        const guard = first.consequent;
-        const exit = guard.type === "BlockStatement" ? guard.body.at(-1) : guard;
-        if (exit?.type === "ReturnStatement" && !exit.argument)
-          report(call, "Silent early return before checks");
-      }
-      walk(body, (node) => {
-        if (["ThrowStatement", "NewExpression", "TaggedTemplateExpression"].includes(node.type))
-          canCheck = true;
-        if (node.type !== "CallExpression") return;
-        canCheck = true;
-        const { object, property } = node.callee;
-        if (
-          object?.callee?.name === "expect" &&
-          object.arguments[0]?.type === "Literal" &&
-          ["toBeTruthy", "toBeFalsy", "toBeDefined", "toBeNull"].includes(property?.name)
-        )
-          report(node, "Constant assertion");
-        if (
-          object?.callee?.name !== "expect" ||
-          !["toBe", "toStrictEqual", "toEqual"].includes(property?.name)
-        )
-          return;
-        const actual = object.arguments[0],
-          expected = node.arguments[0];
-        if (
-          ["Identifier", "Literal"].includes(actual?.type) &&
-          expected?.type === actual.type &&
-          source.slice(actual.start, actual.end) === source.slice(expected.start, expected.end)
-        )
-          report(node, "Self comparison");
-      });
-      if (!canCheck && (steps.length || body.type !== "BlockStatement"))
-        report(call, "No call or assertion in test");
-      // Parameter tables and conditional registrations carry distinct inputs.
-      if (modifiers.length) continue;
-
-      const start = tokens.get(callback.start);
-      if (start === undefined) continue;
-      const parts = [];
-      for (let i = start; i < ast.tokens.length && ast.tokens[i].range[0] < callback.end; i++)
-        parts.push(ast.tokens[i].value);
-      const signature = JSON.stringify(parts);
-      if (seen.has(signature))
-        report(call, "Duplicate callback in the same block as line " + seen.get(signature));
-      else seen.set(signature, call.loc.start.line);
+  walk(ast, (call, seen, parent) => {
+    if (call.type !== "CallExpression" || parent?.callee === call) return;
+    const definition = registration(call);
+    if (!definition) return;
+    const { modifiers, suite } = definition;
+    if (modifiers.includes("only") || modifiers.includes("skip") || modifiers.includes("todo"))
+      report(call, "Unconditional focus or skip");
+    if (suite) return;
+    const callback = call.arguments.find((arg) =>
+      ["ArrowFunctionExpression", "FunctionExpression"].includes(arg.type)
+    );
+    if (!callback) {
+      if (call.arguments.length === 1 && call.arguments[0].type === "Literal")
+        report(call, "Missing test body");
+      return;
     }
+    const body = callback.body;
+    const steps =
+      body.type === "BlockStatement" ? body.body.filter((s) => s.type !== "EmptyStatement") : [];
+    if (body.type === "BlockStatement" && !steps.length) report(call, "Empty test");
+    let canCheck = false;
+    if (unusedExpect(body) || steps.some((step) => unusedExpect(step.expression ?? step.argument)))
+      report(call, "expect has no matcher");
+    let checked = false;
+    for (const step of steps) {
+      walk(step, (node) => {
+        if (
+          ["ArrowFunctionExpression", "FunctionExpression", "FunctionDeclaration"].includes(
+            node.type
+          )
+        )
+          return false;
+        if (node.type === "CallExpression" && ["expect", "assert"].includes(node.callee.name))
+          checked = true;
+        if (!checked && node.type === "ReturnStatement" && !node.argument)
+          report(node, "Silent early return before checks");
+      });
+    }
+    walk(body, (node) => {
+      if (["ThrowStatement", "NewExpression", "TaggedTemplateExpression"].includes(node.type))
+        canCheck = true;
+      if (node.type !== "CallExpression") return;
+      canCheck = true;
+      const { object, property } = node.callee;
+      if (
+        object?.callee?.name === "expect" &&
+        object.arguments[0]?.type === "Literal" &&
+        ["toBeTruthy", "toBeFalsy", "toBeDefined", "toBeNull"].includes(property?.name)
+      )
+        report(node, "Constant assertion");
+      if (
+        object?.callee?.name !== "expect" ||
+        !["toBe", "toStrictEqual", "toEqual"].includes(property?.name)
+      )
+        return;
+      const actual = object.arguments[0],
+        expected = node.arguments[0];
+      if (
+        ["Identifier", "Literal"].includes(actual?.type) &&
+        expected?.type === actual.type &&
+        source.slice(actual.start, actual.end) === source.slice(expected.start, expected.end)
+      )
+        report(node, "Self comparison");
+    });
+    if (!canCheck && (steps.length || body.type !== "BlockStatement"))
+      report(call, "No call or assertion in test");
+    // Parameter tables and conditional registrations carry distinct inputs.
+    if (modifiers.length) return;
+
+    const start = tokens.get(callback.start);
+    if (start === undefined) return;
+    const parts = [];
+    for (let i = start; i < ast.tokens.length && ast.tokens[i].range[0] < callback.end; i++)
+      parts.push(ast.tokens[i].value);
+    const signature = JSON.stringify(parts);
+    if (seen.has(signature))
+      report(call, "Duplicate callback in the same block as line " + seen.get(signature));
+    else seen.set(signature, call.loc.start.line);
   });
   return findings;
 }
 
-export function auditTests() {
-  return globSync("{src,src-tauri,scripts}/**/*.test.{js,jsx,mjs}", {
-    exclude: ["**/node_modules/**", "**/target/**", "**/vendor/**", "**/artifacts/**"],
-  })
+export function auditTests(cwd = process.cwd()) {
+  const paths = new Set();
+  for (const { test } of [app, marketing]) {
+    for (const file of globSync(test.include ?? configDefaults.include, {
+      cwd,
+      dot: true,
+      followSymbolicLinks: false,
+      ignore: test.exclude ?? configDefaults.exclude,
+    })) {
+      paths.add(file);
+    }
+  }
+  return [...paths]
     .sort()
-    .flatMap((file) => inspectTests(readFileSync(file, "utf8"), file));
+    .flatMap((file) => inspectTests(readFileSync(resolve(cwd, file), "utf8"), file));
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
