@@ -1,0 +1,60 @@
+import { getPanelControls } from "./panelControlInstances.js";
+import { isNodeEmpty, pinnedSize, resolveSplitPixels } from "./splitPixels.js";
+import { normalizeAxisViewport, AXIS_VIEWPORTS } from "./axisViewports.js";
+
+// Resolve locks in host pixels once. Clients apply these ratios after their local gaps.
+// Traverse the shared tree only. Closed panels and Dock slots never enter the view.
+export function displayLayout(state, { width, height, dividerPx }) {
+  const instances = new Map();
+  function visit(node, w, h) {
+    if (!node || isNodeEmpty(node, state.panelsById)) return null;
+    if (node.type === "leaf") {
+      const tabs = node.tabs.filter((id) => state.panelsById[id]);
+      for (const id of tabs) {
+        const { moduleId, customTitle } = state.panelsById[id];
+        instances.set(id, { id, moduleId, customTitle });
+      }
+      return {
+        type: "leaf",
+        tabs,
+        activeTab: tabs.includes(node.activeTab) ? node.activeTab : tabs[0],
+      };
+    }
+    const horizontal = node.direction === "h";
+    const indices = node.children
+      .map((_, i) => i)
+      .filter((i) => !isNodeEmpty(node.children[i], state.panelsById));
+    const children = indices.map((i) => node.children[i]);
+    if (children.length === 1) return visit(children[0], w, h);
+    const pixels = resolveSplitPixels({
+      sizes: indices.map((i) => node.sizes[i] ?? null),
+      pinnedPx: children.map((child) => pinnedSize(child, state, horizontal ? "width" : "height")),
+      containerPx: horizontal ? w : h,
+      dividerPx,
+    });
+    const sum = pixels.reduce((a, b) => a + b, 0);
+    return {
+      type: "split",
+      direction: node.direction,
+      sizes: pixels.map((px) => (sum > 0 ? px / sum : 1 / pixels.length)),
+      children: children.map((child, i) =>
+        horizontal ? visit(child, pixels[i], h) : visit(child, w, pixels[i])
+      ),
+    };
+  }
+  const tree = visit(state.tree, width, height);
+  return {
+    tree,
+    panelsById: Object.fromEntries(instances),
+    panelOrder: state.panelOrder.filter((id) => instances.has(id)),
+    panelControlsById: Object.fromEntries(
+      [...instances.keys()].map((id) => [id, getPanelControls(state, id)])
+    ),
+    axisViewports: Object.fromEntries(
+      Object.keys(AXIS_VIEWPORTS).map((kind) => [
+        kind,
+        normalizeAxisViewport(kind, state.axisViewports?.[kind]),
+      ])
+    ),
+  };
+}
