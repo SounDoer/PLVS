@@ -594,7 +594,8 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
                     }
               }
               className="relative min-h-0 h-full"
-              onPointerLeave={() => {
+              onPointerLeave={(event) => {
+                if (readOnly && event.pointerType === "touch") return;
                 onLeave();
               }}
               onClick={(event) => {

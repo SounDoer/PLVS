@@ -75,3 +75,36 @@ it("uses the host size and theme without loading viewer preferences", () => {
   );
   expect(document.documentElement.dataset.theme).toBe(theme.id);
 });
+
+it("resolves each cross-axis pin within its parent, including a tab hidden on the host", () => {
+  const state = displayLayout(
+    {
+      ...host,
+      tree: {
+        ...host.tree,
+        children: [
+          leaf("a"),
+          {
+            type: "split",
+            direction: "v",
+            sizes: [null, null],
+            children: [leaf("c", "b"), leaf("private")],
+          },
+        ],
+      },
+      pinnedPanelsById: {
+        a: { width: 100, height: 150 },
+        b: { width: 120, height: 80 },
+        private: { width: 300 },
+      },
+    },
+    measure
+  );
+  const viewer = render(<DisplayWorkspace {...data} state={state} />);
+  const style = (id) =>
+    viewer.container.querySelector('[data-ui-panel="' + id + '"]').getAttribute("style");
+  expect(style("a")).toContain("height: 75%");
+  expect(style("c")).toContain("width: 40%");
+  fireEvent.click(within(viewer.container).getByRole("tab", { name: "b" }));
+  expect(style("b")).toContain("width: 40%");
+});

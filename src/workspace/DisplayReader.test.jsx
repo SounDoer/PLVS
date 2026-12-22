@@ -25,7 +25,17 @@ it("renders every shared tab from one reader and follows the Workbench cursor", 
     panelOrder: tabs,
     panelControlsById: {},
   };
-  const settings = { workspace, historyRetentionSec: 60, running: true, followDesktop: true };
+  const profileDocument = {
+    referenceLufs: -23,
+    rules: [{ metricId: "integrated", op: ">", value: -18, severity: "fail" }],
+  };
+  const settings = {
+    profileDocument,
+    workspace,
+    historyRetentionSec: 60,
+    running: true,
+    followDesktop: true,
+  };
   const reader = await openLiveReader({ attach: session.attach, settings, publish: vi.fn() });
   try {
     vi.stubGlobal(
@@ -44,6 +54,7 @@ it("renders every shared tab from one reader and follows the Workbench cursor", 
     );
     const state = displayLayout(workspace, { width: 800, height: 480, dividerPx: 4 });
     expect(result.current.data.frameData.displayAudio.integrated).toBe(-16);
+    expect(result.current.data.profile).toBe(profileDocument);
     expect(result.current.data.historyData.totalSamples).toBe(4);
     expect(result.current.data.historyData.selectSnapshot).toBeUndefined();
     const root = render(<DisplayWorkspace state={state} {...result.current.data} />);

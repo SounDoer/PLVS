@@ -225,7 +225,13 @@ export function useDisplayData({
     [statsMetrics, dialogueActiveNow, dialogueOffHint]
   );
   return {
-    data: { frameData, historyData, metricsData, panelChromeData },
+    data: {
+      frameData,
+      historyData,
+      metricsData,
+      panelChromeData,
+      profile: loudnessProfile.document ?? null,
+    },
     spectrumLiveLabel,
     vectorscopeLiveLabel,
   };

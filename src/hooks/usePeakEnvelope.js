@@ -7,6 +7,7 @@ import { createPeakRuntime } from "../lib/peakRuntime.js";
 export function usePeakEnvelope({
   panelId,
   epoch,
+  readOnly = false,
   enabled,
   frozen = false,
   visible = true,
@@ -26,30 +27,32 @@ export function usePeakEnvelope({
   const [levels, setLevels] = useState([]);
 
   useLayoutEffect(() => {
-    if (!enabled) return;
+    if (!enabled || readOnly) return;
     const { panel, detach } = owner.attach(panelId);
     ref.current = panel;
     return () => {
       ref.current = null;
       detach();
     };
-  }, [owner, panelId, enabled]);
+  }, [owner, panelId, enabled, readOnly]);
 
   useLayoutEffect(() => {
     if (!enabled) return;
     const panel = ref.current;
     const now = performance.now();
-    owner.sync(
-      panel,
-      { panelId, epoch, release, hold, frozen, measurement, values, history, samplePeaks },
-      now
-    );
+    if (!readOnly)
+      owner.sync(
+        panel,
+        { panelId, epoch, release, hold, frozen, measurement, values, history, samplePeaks },
+        now
+      );
     if (frozen || !visible) return;
     let timer;
     let nextExpiry = Infinity;
     function paint(at) {
-      const bars = panel.envelope.sample(at);
-      if (at >= nextExpiry) notifyPeakChange(panelId);
+      const bars = readOnly ? owner.sample(panelId) : panel.envelope.sample(at);
+      const input = readOnly ? values : panel.input;
+      if (!readOnly && at >= nextExpiry) notifyPeakChange(panelId);
       nextExpiry = Infinity;
       for (const channel of bars) {
         if (channel.held !== undefined) nextExpiry = Math.min(nextExpiry, channel.until);
@@ -69,7 +72,7 @@ export function usePeakEnvelope({
       if (
         bars.some(
           ({ bar, line, until }, i) =>
-            bar > (Number.isFinite(panel.input[i]) ? Math.max(panel.input[i], min) : min) ||
+            bar > (Number.isFinite(input[i]) ? Math.max(input[i], min) : min) ||
             (Number.isFinite(until) && line > Math.max(bar, min))
         )
       )
@@ -93,6 +96,7 @@ export function usePeakEnvelope({
     samplePeaks,
     epoch,
     panelId,
+    readOnly,
     enabled,
     frozen,
     visible,
@@ -101,6 +105,7 @@ export function usePeakEnvelope({
     min,
   ]);
   const clear = () => {
+    if (readOnly) return;
     if (ref.current) {
       ref.current.cursor = history ? { history, version: history.version } : null;
       ref.current.envelope.resetHold();

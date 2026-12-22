@@ -366,7 +366,8 @@ export function LoudnessHistoryChart({
         onPointerMove={readOnly ? inspectChart(onHistoryHoverMove) : onChartPointerMove}
         onPointerUp={readOnly ? undefined : onChartPointerUp}
         onPointerCancel={readOnly ? undefined : onChartPointerUp}
-        onPointerLeave={() => {
+        onPointerLeave={(event) => {
+          if (readOnly && event.pointerType === "touch") return;
           notePointerLeave();
           onHistoryHoverLeave?.();
         }}

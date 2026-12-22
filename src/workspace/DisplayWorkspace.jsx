@@ -57,12 +57,16 @@ function DisplayLeaf({ node, state, style }) {
     panelVisible: !enlarged || expanded,
     panelInFullscreen: expanded,
   };
+  const slot =
+    node.crossRatio == null
+      ? style
+      : { ...style, alignSelf: "flex-start", [node.cross]: String(node.crossRatio * 100) + "%" };
   const Icon = expanded ? Minimize2 : Maximize2;
   return (
     <div
       data-leaf
       data-ui-panel={panelId}
-      style={expanded ? { position: "absolute", inset: 0, zIndex: 1 } : style}
+      style={expanded ? { position: "absolute", inset: 0, zIndex: 1 } : slot}
       inert={Boolean(enlarged && !expanded)}
       className={cn(
         "flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md",

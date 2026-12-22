@@ -344,3 +344,23 @@ it.each([60, 90, 120, 144, 165, 240])(
     }
   }
 );
+
+it("samples the host envelope after Stop without acquiring it or changing its Hold", () => {
+  vi.useFakeTimers();
+  const runtime = createPeakRuntime();
+  runtime.reconcile([{ panelId: "meter", release: "medium", hold: "decay" }], 0);
+  runtime.ingest([-5], [], null);
+  vi.advanceTimersByTime(50);
+  runtime.ingest([-40], [], null);
+  const attach = vi.spyOn(runtime, "attach");
+  const sync = vi.spyOn(runtime, "sync");
+  const { result } = renderHook(() => usePeakEnvelope({ ...base, runtime, readOnly: true }));
+  expect(result.current.levels[0].held).toBe(-5);
+  act(() => result.current.clear());
+  expect(runtime.sample("meter")[0].held).toBe(-5);
+  act(() => vi.advanceTimersByTime(1500));
+  expect(result.current.levels[0].bar).toBeLessThan(-30);
+  expect(result.current.levels[0].held).toBeUndefined();
+  expect(attach).not.toHaveBeenCalled();
+  expect(sync).not.toHaveBeenCalled();
+});

@@ -656,7 +656,8 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
                 onPointerMove={
                   readOnly ? inspectChart(onSpectrogramHoverMove) : onSpectrogramChartPointerMove
                 }
-                onPointerLeave={() => {
+                onPointerLeave={(event) => {
+                  if (readOnly && event.pointerType === "touch") return;
                   notePointerLeave();
                   onSpectrogramHoverLeave?.();
                 }}

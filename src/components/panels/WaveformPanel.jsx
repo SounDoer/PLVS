@@ -801,7 +801,8 @@ function WaveformPanelContent({
             onHistoryPointerMove(e);
             onWaveformHoverMove(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect());
           }}
-          onPointerLeave={() => {
+          onPointerLeave={(event) => {
+            if (readOnly && event.pointerType === "touch") return;
             notePointerLeave();
             onWaveformHoverLeave();
           }}

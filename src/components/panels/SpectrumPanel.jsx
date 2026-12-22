@@ -927,7 +927,8 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
               style={{
                 cursor: chartDragging ? "grabbing" : chartCtrlHover ? "grab" : "crosshair",
               }}
-              onPointerLeave={() => {
+              onPointerLeave={(event) => {
+                if (readOnly && event.pointerType === "touch") return;
                 chartHoverRef.current = false;
                 setChartCtrlHover(false);
                 releaseHoldSmoothing();
