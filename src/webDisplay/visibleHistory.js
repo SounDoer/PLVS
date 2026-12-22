@@ -29,7 +29,7 @@ export function visibleHistory(state, history, panels) {
     if (i >= 0 && i < length) times.set(i, historyTimestampAt(rows, i));
   };
   const tracks = [];
-  for (const { id, moduleId, key } of panels) {
+  for (const { id, moduleId, key, controls } of panels) {
     if (!["loudness", "waveform", "spectrogram"].includes(moduleId)) continue;
     if (history.historyOff) break;
     const blocks = moduleId === "waveform" ? history.waveformBlocks : null;
@@ -49,7 +49,40 @@ export function visibleHistory(state, history, panels) {
     remember(length - 1);
     remember(first);
     remember(last);
+    if (moduleId === "waveform" && (controls.waveformFrequencyColor || controls.waveformCentroid)) {
+      const visual = history.visualWaveformHist;
+      const range = blocks?.length
+        ? waveformBlockViewport(blocks, width, offset, sampleMs)
+        : { startMs: historyTimestampAt(rows, first), endMs: historyTimestampAt(rows, last) };
+      if (visual?.length && Number.isFinite(range.startMs) && Number.isFinite(range.endMs)) {
+        const { startIdx, endIdx } = inWindowRange(visual, range.startMs, range.endMs);
+        const origin = historyStartSequence(visual);
+        tracks.push({
+          id,
+          kind: "overlay",
+          source: visual,
+          first: origin + startIdx,
+          last: origin + endIdx,
+          read: (n) =>
+            fields(
+              rowAt(visual, n - origin),
+              "timestampMs dominantFrequencyHz spectralCentroidHz tonality"
+            ),
+        });
+      }
+    }
     if (moduleId === "spectrogram") {
+      const markers = history.frequencyMarkerIndex;
+      if (markers && last >= first) {
+        tracks.push({
+          id,
+          kind: "markers",
+          source: rows,
+          first: base + first,
+          last: base + last,
+          read: (n) => fields(markers.query(n - base, n - base)[0]?.marker, "from to"),
+        });
+      }
       const slab =
         history.selectedOffset >= 0
           ? history.snapshotSpectrumByKey?.[key]
@@ -126,7 +159,8 @@ export function historyPage({ timeline, tracks }, previous) {
   const next = new Map();
   let more = false;
   const pages = tracks.map(({ id, kind, key, source, first, last, read, step, bands }) => {
-    const prior = previous.get(id);
+    const trackId = JSON.stringify([kind, id]);
+    const prior = previous.get(trackId);
     const limit =
       kind === "spectrum"
         ? Math.max(1, Math.min(32, Math.floor(8192 / (bands?.length || 256))))
@@ -149,7 +183,7 @@ export function historyPage({ timeline, tracks }, previous) {
     function append(n) {
       const row = read(n);
       if (source.columns?.pending?.size && (!row || kind === "blocks")) retry.add(n);
-      if (row || kind !== "spectrum") changes.set(n, row);
+      if (row || (kind !== "spectrum" && kind !== "markers")) changes.set(n, row);
     }
     if (!reset) for (const n of prior.retry) if (n >= first && n <= last) append(n);
     const add = (from, to) => {
@@ -164,9 +198,10 @@ export function historyPage({ timeline, tracks }, previous) {
       if (last !== prior.last) add(last, last);
     }
     if (start > first || retry.size) more = true;
-    next.set(id, { source, step, start, last, retry });
+    next.set(trackId, { source, step, start, last, retry });
     return {
       id,
+      trackId,
       kind,
       key,
       first,

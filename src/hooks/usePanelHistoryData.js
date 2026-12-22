@@ -33,6 +33,8 @@ const TIMELINE_MODULE_IDS = new Set(["loudness", "spectrogram", "waveform"]);
 export function usePanelHistoryData(moduleId, axisViewportData = null, controls = {}) {
   const isTimelinePanel = TIMELINE_MODULE_IDS.has(moduleId);
   const historyData = usePanelSnapshotHistory(isTimelinePanel);
+  const waveform =
+    moduleId === "waveform" ? historyData?.getWaveformView?.(axisViewportData?.panelId) : null;
   const timeViewport = axisViewportData?.axisViewports?.time ?? null;
   const timeViewportRef = useRef(timeViewport);
   useEffect(() => {
@@ -52,7 +54,7 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
 
   useEffect(() => () => clearTimeout(hudTimerRef.current), []);
 
-  const waveformBlocks = moduleId === "waveform" ? historyData?.waveformBlocks : null;
+  const waveformBlocks = moduleId === "waveform" ? (waveform ?? historyData)?.waveformBlocks : null;
   const interactive =
     !historyData?.readOnly &&
     !!(historyData?.running || historyData?.hasHistoryData || waveformBlocks?.length);
@@ -275,6 +277,7 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
       : liveTimeTicks;
   return {
     ...historyData,
+    ...waveform,
     historyMaxWindowSec,
     historyWindowSec,
     historyOffsetSec,

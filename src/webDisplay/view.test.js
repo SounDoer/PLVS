@@ -150,8 +150,10 @@ it("clips block queries to the waveform viewport", () => {
   const v = createViewReceiver()(publish(f).wire);
   expect(queryRange.mock.calls[0][0]).toBe(90000);
   expect(queryRange.mock.calls.at(-1)[1]).toBe(100000);
-  expect(v.historyData.waveformBlocks.queryRange(89900, 90000)).toBeNull();
-  expect(v.historyData.waveformBlocks.queryRange(90100, 90200).maxes).toEqual([1]);
+  expect(v.historyData.getWaveformView("tab0").waveformBlocks.queryRange(89900, 90000)).toBeNull();
+  expect(
+    v.historyData.getWaveformView("tab0").waveformBlocks.queryRange(90100, 90200).maxes
+  ).toEqual([1]);
 });
 afterEach(() => vi.useRealTimers());
 it("initializes late arrivals separately, publishes silent Hold clears, stops work after disconnect", async () => {
@@ -260,4 +262,63 @@ it("reuses an unchanged Hold, detects an in-place reset and starts a new baselin
   expect(packets.at(-1).config).toBeTruthy();
   expect(packets.at(-1).sections.holds).toBeDefined();
   publisher.close();
+});
+
+it("keeps per-panel waveform resolution and transmits only visible overlay metrics", () => {
+  const f = fixture(["waveform", "waveform"]);
+  const h = f.data.historyData;
+  Object.assign(f.setup.panels[0].controls, { historyWindowSec: 100, historyOffsetSec: 0 });
+  Object.assign(f.setup.panels[1].controls, {
+    historyWindowSec: 10,
+    historyOffsetSec: 0,
+    waveformCentroid: true,
+  });
+  h.waveformBlocks = {
+    length: 100000,
+    firstMs: 0,
+    latestMs: 100000,
+    period: 1,
+    channels: 1,
+    queryRange: (a, b) => ({ mins: [0], maxes: [a <= 99992 && b > 99992 ? 1 : 0] }),
+  };
+  h.visualWaveformHist = {
+    length: 1000,
+    timestampAt: (i) => i * 100,
+    rowAt: (i) => ({
+      timestampMs: i * 100,
+      dominantFrequencyHz: [1000],
+      spectralCentroidHz: [1200],
+      tonality: [0.9],
+      unrelated: "private",
+    }),
+  };
+  const view = createViewReceiver()(publish(f).wire);
+  const fine = view.historyData.getWaveformView("tab1");
+  expect(fine.waveformBlocks.queryRange(99991, 99993).maxes).toEqual([1]);
+  expect(fine.waveformBlocks.queryRange(99996, 99998).maxes).toEqual([0]);
+  expect(fine.visualWaveformHist.length).toBe(100);
+  expect(fine.visualWaveformHist.rowAt(0)).toEqual({
+    timestampMs: 90000,
+    dominantFrequencyHz: [1000],
+    spectralCentroidHz: [1200],
+    tonality: [0.9],
+  });
+});
+it("keeps visible Spectrogram channel markers at their original indices on rollover", () => {
+  const f = fixture(["spectrogram"]);
+  f.data.historyData.frequencyMarkerIndex = {
+    query: (from, to) =>
+      [899, 905]
+        .filter((i) => i >= from && i <= to)
+        .map((i) => ({ logicalIndex: i, marker: { from: i === 899 ? "private" : "L", to: "C" } })),
+  };
+  const receive = createViewReceiver();
+  const first = publish(f);
+  const view = receive(first.wire);
+  expect(view.historyData.frequencyMarkerIndex.query(0, 999)).toEqual([
+    { logicalIndex: 905, marker: { from: "L", to: "C" } },
+  ]);
+  Object.assign(f.rows, { retainedStartSequence: 1 });
+  const next = receive(publish(f, first.next).wire);
+  expect(next.historyData.frequencyMarkerIndex.query(0, 999)[0].logicalIndex).toBe(904);
 });

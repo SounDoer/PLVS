@@ -6,13 +6,14 @@ import { decayToward } from "../math/peakDecay.js";
 function applyPages(previous, pages) {
   const tracks = new Map();
   for (const page of pages) {
-    const old = page.reset ? null : previous.get(page.id);
+    const old = page.reset ? null : previous.get(page.trackId);
     const rows = old?.rows ?? new Map();
     if (old) {
       for (let n = old.first; n < page.first; n++) rows.delete(n);
     }
     for (const [seq, row] of page.changes) rows.set(seq, row);
-    tracks.set(page.id, {
+    tracks.set(page.trackId, {
+      id: page.id,
       first: page.first,
       last: page.last,
       kind: page.kind,
@@ -36,12 +37,19 @@ function slab(length, rowAt, version) {
 function chartInputs({ length, base, times, blocks }, tracks, version) {
   const clocks = new Map(times);
   const scalar = [],
-    wave = [],
+    wave = new Map(),
+    overlays = new Map(),
+    markers = new Map(),
     spectra = {},
     byKey = new Map();
   for (const track of tracks.values()) {
     const { kind, key, rows, start, last, bands } = track;
-    if (kind === "blocks") wave.push(track);
+    if (kind === "markers") {
+      for (const [seq, marker] of rows) markers.set(seq, marker);
+    } else if (kind === "overlay") {
+      const history = slab(last - start + 1, (i) => rows.get(start + i), version);
+      overlays.set(track.id, history);
+    } else if (kind === "blocks") wave.set(track.id, track);
     else if (kind === "spectrum") {
       if (!byKey.has(key)) byKey.set(key, []);
       byKey.get(key).push({ start, last, rows, bands });
@@ -87,11 +95,15 @@ function chartInputs({ length, base, times, blocks }, tracks, version) {
       return clocks.get(i) ?? this.rowAt(i)?.timestampMs;
     },
   };
-  const waveformBlocks = blocks && {
-    ...blocks,
-    queryRange(start, end, channels = blocks.channels) {
-      let extrema = null;
-      for (const { step, rows, first, last } of wave) {
+  // Block widths can differ between unlinked time axes. Never fold a
+  // coarse panel's extrema into another panel's fine query.
+  function getWaveformView(id) {
+    const track = wave.get(id);
+    const waveformBlocks = track && {
+      ...blocks,
+      queryRange(start, end, channels = blocks.channels) {
+        let extrema = null;
+        const { step, rows, first, last } = track;
         const to = Math.min(last, Math.ceil(end / step) - 1);
         for (let i = Math.max(first, Math.floor(start / step)); i <= to; i++) {
           const row = rows.get(i);
@@ -106,13 +118,22 @@ function chartInputs({ length, base, times, blocks }, tracks, version) {
             extrema.maxes[c] = Math.max(extrema.maxes[c], row.maxes[c]);
           }
         }
-      }
-      return extrema;
-    },
-  };
+        return extrema;
+      },
+    };
+    return { waveformBlocks, visualWaveformHist: overlays.get(id) };
+  }
   return {
     histSourceList,
-    waveformBlocks,
+    getWaveformView,
+    frequencyMarkerIndex: {
+      query(from, to) {
+        return [...markers]
+          .filter(([seq]) => seq - base >= from && seq - base <= to)
+          .map(([seq, marker]) => ({ logicalIndex: seq - base, marker }))
+          .sort((a, b) => a.logicalIndex - b.logicalIndex);
+      },
+    },
     snapshotSpectrumByKey: spectra,
     getSpectrogramSnapsForKey: (key) => spectra[key],
   };

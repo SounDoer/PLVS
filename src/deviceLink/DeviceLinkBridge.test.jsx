@@ -35,6 +35,7 @@ vi.mock("../lib/runtimeRole.js", () => ({ useCoordinatorRole: () => true }));
 
 // A stopped workbench with an empty layout still sends a Config on connection.
 vi.mock("../runtime/DisplaySnapshotContext.jsx", () => ({
+  useStoppedDisplay: () => null,
   useFileDisplay: () => null,
 }));
 vi.mock("../runtime/MeterRuntimeContext.jsx", () => ({

@@ -52,7 +52,7 @@ import { HIST_SAMPLE_SEC } from "../hooks/useLoudnessHistory.js";
 import { nearestTimestampIndex } from "../lib/snapshotResolve.js";
 import { getPeakMeterChannelLabels } from "../math/peakMeterChannelLabels.js";
 import { useAnalysisSession } from "../runtime/AnalysisSessionContext.jsx";
-import { useFileDisplay } from "../runtime/DisplaySnapshotContext.jsx";
+import { useFileDisplay, useStoppedDisplay } from "../runtime/DisplaySnapshotContext.jsx";
 import { useMeterRuntime } from "../runtime/MeterRuntimeContext.jsx";
 import { useSourceActions } from "../runtime/SourceActionsContext.jsx";
 import {
@@ -206,6 +206,15 @@ export function DeviceLinkBridge() {
   const [connection, setConnection] = useState(null);
   const { reader, view } = useDisplayReader(connection, settings);
   const file = useFileDisplay();
+  const stopped = useStoppedDisplay();
+  const liveView = sourceMode === "live" ? liveDisplayView(view, overrides) : null;
+  const restoreStopped =
+    !running &&
+    configuredHistorySec === 0 &&
+    stopped &&
+    view &&
+    !view.snapshot &&
+    view.measurementTimeMs == null;
   const ready = sourceMode === "file" ? !!file : !!view?.displayAudio;
   const {
     displayAudio,
@@ -235,7 +244,9 @@ export function DeviceLinkBridge() {
         spectrumChannelOptions: analysis.spectrumChannelOptions,
         measurementResetEpoch: fileResetEpoch,
       }
-    : liveDisplayView(view, overrides);
+    : restoreStopped
+      ? { ...liveView, ...stopped }
+      : liveView;
   const themeVersion = useThemeVersion();
   // The Stereo Map's canvas colours, resolved as its panel resolves them.
   const stereoMapThemeColors = useResolvedTheme(selectStereoMapCanvasColors);

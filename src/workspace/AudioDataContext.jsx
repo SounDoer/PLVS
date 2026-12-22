@@ -66,6 +66,7 @@ import { createContext, use, useContext, useState, useSyncExternalStore } from "
  *   histSourceList: any,
  *   loudnessDisplayIndex: any,
  *   waveformHistoryIndex: any,
+ *   getWaveformView?: (panelId: string) => any,
  *   waveformBlocks?: import("../lib/WaveformBlockHistory.js").WaveformBlockHistory | null,
  *   livePeakFrames?: import("../lib/RingBuffer.js").RingBuffer | null,
  *   visualWaveformHist: any,

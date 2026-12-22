@@ -13,6 +13,7 @@ const host = vi.hoisted(() => ({
   sourceMode: "live",
   target: "main",
   retention: 60,
+  stopped: false,
 }));
 const workspace = {
   tree: {
@@ -50,10 +51,16 @@ vi.mock("./useHardwareDisplay.js", () => ({
   }),
 }));
 vi.mock("../runtime/DisplaySnapshotContext.jsx", () => ({
+  useStoppedDisplay: () =>
+    host.stopped ? { displayAudio: { peakDb: [-12, -13] }, getElapsedMs: () => 3456 } : null,
   useFileDisplay: () => (host.sourceMode === "file" ? file : null),
 }));
 vi.mock("../runtime/MeterRuntimeContext.jsx", () => ({
-  useMeterRuntime: () => ({ sourceMode: host.sourceMode, running: true, liveLifecycle: "running" }),
+  useMeterRuntime: () => ({
+    sourceMode: host.sourceMode,
+    running: !host.stopped,
+    liveLifecycle: host.stopped ? "stopped" : "running",
+  }),
 }));
 vi.mock("../runtime/SourceActionsContext.jsx", () => ({
   useSourceActions: () => ({
@@ -86,6 +93,7 @@ beforeEach(() => {
   host.target = "main";
   host.sourceMode = "live";
   host.retention = 60;
+  host.stopped = false;
   host.device.mockResolvedValue(null);
   host.listen.mockResolvedValue(() => {});
   native = readerSession();
@@ -271,4 +279,23 @@ it("sends current rows while joining and replaces them once the archive is compl
   expect(latest("history").momentary).toEqual([-20, -20, -20, -20, -9]);
   expect(latest("history").generation).toBeGreaterThan(edge.generation);
   expect(latest("state").generation).toBe(latest("history").generation);
+});
+
+it("restores the Workbench reading and elapsed time on a stopped History Off reconnect", async () => {
+  host.stopped = true;
+  host.retention = 0;
+  native.control({ streamId: null });
+  const mount = render(<DeviceLinkBridge />);
+  await hello();
+  expect(latest("measure").peak).toEqual([-12, -13]);
+  expect(latest("state").elapsedMs).toBe(3456);
+  await emit({ state: "disconnected" });
+  await hello(2);
+  expect(latest("measure", 2).peak).toEqual([-12, -13]);
+  expect(latest("state", 2).elapsedMs).toBe(3456);
+  host.stopped = false;
+  mount.rerender(<DeviceLinkBridge />);
+  await act(async () => native.control({ streamId: 2 }));
+  await frame(1);
+  expect(latest("measure", 2).peak).toEqual([-24, -24]);
 });
