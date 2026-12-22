@@ -409,7 +409,7 @@ async fn install(
   .map_err(|error| error.to_string())?
 }
 
-#[cfg(all(test, feature = "dev-identity"))]
+#[cfg(test)]
 mod tests {
   use super::*;
 
@@ -418,6 +418,7 @@ mod tests {
     release_key().expect("valid PLVS signing key");
   }
 
+  #[cfg(feature = "dev-identity")]
   #[tokio::test]
   #[ignore = "writes a locally prepared package to the explicitly named development board"]
   async fn usb_firmware_package_updates_physical_display() {
