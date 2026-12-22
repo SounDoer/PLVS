@@ -21,12 +21,14 @@ export function liveChannelTopology(input, channelLabelOverrides = {}) {
 }
 
 export function reconcileLivePanels(intake, live, measurementResetEpoch) {
-  const { workspace: liveWorkspace, derived: liveRequests } = live;
-  const { peaks, levels } = livePanelSubscriptions(liveWorkspace, liveRequests);
+  // Release local subscriptions when a reader starts following host instruments.
+  const { peaks, levels } = live
+    ? livePanelSubscriptions(live.workspace, live.derived)
+    : { peaks: [], levels: [] };
   intake?.livePanelPeaks?.reconcile(peaks);
   intake?.peakRuntime?.reconcile(levels, measurementResetEpoch);
   intake?.liveSpectrumHolds?.reconcile(
-    spectrumHoldSubscriptions(liveWorkspace, liveRequests.spectrumRequests)
+    live ? spectrumHoldSubscriptions(live.workspace, live.derived.spectrumRequests) : []
   );
 }
 

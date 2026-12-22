@@ -204,7 +204,7 @@ export function DeviceLinkBridge() {
     [workspace, profileDocument, configuredHistorySec, overrides]
   );
   const [connection, setConnection] = useState(null);
-  const { reader, view } = useDisplayReader(connection, settings);
+  const { view } = useDisplayReader(connection, settings);
   const file = useFileDisplay();
   const ready = sourceMode === "file" ? !!file : !!view?.displayAudio;
   const {
@@ -236,6 +236,7 @@ export function DeviceLinkBridge() {
         measurementResetEpoch: fileResetEpoch,
       }
     : liveDisplayView(view, overrides);
+  const instruments = sourceMode === "file" ? intake : view?.instruments;
   const themeVersion = useThemeVersion();
   // The Stereo Map's canvas colours, resolved as its panel resolves them.
   const stereoMapThemeColors = useResolvedTheme(selectStereoMapCanvasColors);
@@ -365,8 +366,7 @@ export function DeviceLinkBridge() {
     connection,
     ready,
     intake,
-    liveSpectrumHolds: intake?.liveSpectrumHolds ?? null,
-    livePanelPeaks: intake?.livePanelPeaks ?? null,
+    instruments,
     histSourceList,
     // What the panels resolve their channels against (useEffectiveChannelControls).
     stereoMapThemeColors,
@@ -752,7 +752,7 @@ export function DeviceLinkBridge() {
           peakLabelContext: now.channelTopology.peakLabelContext,
           trackers: levelMeterTrackersRef.current.get(panelId),
           snapshotPlaybackMax: now.snapshotPlaybackMax,
-          livePlayback: now.livePanelPeaks?.playbackMax,
+          livePlayback: now.instruments?.livePanelPeaks?.playbackMax,
         });
         return { id, panelId, panelControls, readings };
       });
@@ -776,7 +776,7 @@ export function DeviceLinkBridge() {
           envelope:
             now.snapshotActive || now.sourceMode === "file"
               ? []
-              : now.intake.peakRuntime.checkpoint(panelId, decayAgeMs),
+              : now.instruments.peakRuntime.checkpoint(panelId, decayAgeMs),
           decayAgeMs,
           displayAudio: now.displayAudio,
           profileDocument: now.profileDocument,
@@ -849,7 +849,7 @@ export function DeviceLinkBridge() {
           // The panel's 40 ms history rows, as the panel reads them (getVectorscopeHistoryForKey).
           getHistory: (key) => now.intake?.getVisualVectorscopeHistByKey?.(key),
           polarStates: polarStatesRef.current,
-          livePanelPeaks: now.livePanelPeaks,
+          livePanelPeaks: now.instruments?.livePanelPeaks,
           resolveSnapshot: now.resolveVectorscopeSnapshot,
         });
         for (const message of messages) {
@@ -878,7 +878,7 @@ export function DeviceLinkBridge() {
             // The panel's 40 ms history, which keeps its Max Hold (getStereoMapHistoryForKey).
             getHistory: (key) => now.intake?.getVisualStereoMapHistByKey?.(key),
             holds: stereoMapHoldsRef.current,
-            livePanelPeaks: now.livePanelPeaks,
+            livePanelPeaks: now.instruments?.livePanelPeaks,
             nowMs: at,
           });
           if (hold) send(hold);
@@ -931,8 +931,8 @@ export function DeviceLinkBridge() {
         getHistory: (key) => now.intake?.getSpectrogramSnapsForKey?.(key),
         frameMs: now.displayAudio?.frameElapsedMs,
         holds: spectrumHoldsRef.current,
-        liveSpectrumHolds: now.liveSpectrumHolds,
-        livePanelPeaks: now.livePanelPeaks,
+        liveSpectrumHolds: now.instruments?.liveSpectrumHolds,
+        livePanelPeaks: now.instruments?.livePanelPeaks,
         peaks: spectrumPeaksRef.current,
         resolveSnapshot: now.resolveSpectrumSnapshot,
         trackOnly: !sending,
@@ -1307,18 +1307,10 @@ export function DeviceLinkBridge() {
   }, []);
 
   const clearPanelHold = useEffectEvent((panelId) => {
-    if (sourceMode === "live" && reader && view && !snapshotActive) {
-      const { spectrumRequests, vectorscopeRequests, stereoMapRequests } = view.display.derived;
-      const request = [...spectrumRequests, ...vectorscopeRequests, ...stereoMapRequests].find(
-        ({ panelIds }) => panelIds.includes(panelId)
-      );
-      reader.clearHold(
-        panelId,
-        request?.key,
-        devicePanelControls(latest.current, panelId).spectrumMaxHold
-      );
-      updateLevelMeters({ immediately: true });
-    }
+    // The Workbench already cleared its panel. Refresh the wire caches
+    // immediately, even when stopped, without changing any reader's trackers.
+    if (!settings.followDesktop) return;
+    if (sourceMode === "live" && !snapshotActive) updateLevelMeters({ immediately: true });
     clearDeviceHold(
       panelId,
       layoutPanelsRef.current,

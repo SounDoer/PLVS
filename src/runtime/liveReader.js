@@ -15,7 +15,14 @@ import { createSnapshotReader } from "../lib/snapshotReader.js";
 import { reconcileLivePanels, resolveDisplayConfig } from "./displayConfig.js";
 
 function clearedAudio() {
-  return { ...CLEARED_AUDIO_STATE, samplePeakMaxByChannel: [], truePeakMaxByChannel: [] };
+  return {
+    ...CLEARED_AUDIO_STATE,
+    samplePeakMaxByChannel: [],
+    truePeakMaxByChannel: [],
+    spectrumResultsByKey: {},
+    stereoMapResultsByKey: {},
+    vectorscopeResultsByKey: {},
+  };
 }
 
 function demand(settings, display) {
@@ -49,6 +56,7 @@ function withGrid(frame, grid) {
 export async function openLiveReader({
   attach,
   settings,
+  desktopInstruments = null,
   readStopped = () => null,
   schedule = queueMicrotask,
   clock = () => performance.now(),
@@ -86,6 +94,12 @@ export async function openLiveReader({
     failed,
   });
 
+  // A local follower reads the Workbench's existing instruments, including
+  // peaks older than the retained archive. Its own delivery and history stay independent.
+  function followsInstruments() {
+    return settings.followDesktop && desktopInstruments != null;
+  }
+
   function read() {
     const frozen = snapshot.read();
     const displayAudio = frozen ? frozen.displayAudio : audio;
@@ -97,6 +111,7 @@ export async function openLiveReader({
       boundary,
       display,
       intake,
+      instruments: followsInstruments() ? desktopInstruments : intake,
       displayAudio,
       snapshot: frozen,
       statuses: loudnessProfileEvaluate(display.profileDocument, {
@@ -210,7 +225,7 @@ export async function openLiveReader({
     intake.setRetainedVisualKeys(display.retained, settings.historyRetentionSec * 1000);
     const { channelCount, peakLabelContext } = display.topology;
     channelLabels = getPeakMeterChannelLabels(Math.max(2, channelCount), peakLabelContext);
-    reconcileLivePanels(intake, display, boundary.measurementId);
+    reconcileLivePanels(intake, followsInstruments() ? null : display, boundary.measurementId);
   }
 
   async function install(state) {
@@ -226,14 +241,18 @@ export async function openLiveReader({
     await configure(settings, format, next.streamId);
     if (closed) return;
     historyPending = !!state.historyPending;
-    // Without an archive a stopped Follow Desktop attachment has no next
-    // frame. Seed this measurement once. Resume changes streamId only, so
-    // normal delivery, peak resets and measurementId changes own it from here.
-    if (!previous && !scalarCapacity && settings.followDesktop && next.streamId == null) {
+    // The stopped meter archive has no keyed Live curves. Seed them once
+    // alongside the Workbench holds, even with History enabled. The archive
+    // still owns scalar readings and time whenever available.
+    if (!previous && !historyPending && settings.followDesktop && next.streamId == null) {
       const stopped = readStopped();
-      if (stopped) {
+      if (stopped && !scalarCapacity) {
         audio = { ...audio, ...stopped.displayAudio };
         measurementTimeMs = stopped.getElapsedMs();
+      } else if (stopped) {
+        const { spectrumResultsByKey, stereoMapResultsByKey, vectorscopeResultsByKey } =
+          stopped.displayAudio;
+        audio = { ...audio, spectrumResultsByKey, stereoMapResultsByKey, vectorscopeResultsByKey };
       }
     }
     if (historyPending) return;
@@ -329,7 +348,7 @@ export async function openLiveReader({
       return delivery.configure(() => configure(next, format, boundary.streamId));
     },
     clearHold(panelId, key, mode) {
-      if (closed) return;
+      if (closed || followsInstruments()) return;
       intake.liveSpectrumHolds.read(panelId, key, mode)?.clear();
       intake.livePanelPeaks.clear(panelId, key);
       intake.peakRuntime.clearHold(panelId);

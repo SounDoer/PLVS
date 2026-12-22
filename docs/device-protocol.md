@@ -12,9 +12,12 @@ is `src-tauri/src/device_link/` (port, framing, CBOR, handshake, heartbeats) and
 PLVS-Hardware project.
 
 After a verified Hello, the selected Workbench attaches a Follow Desktop reader to its
-Live session. The reader owns its delivery credit, history cursors, peak envelopes and
-Snapshot reads. The host prepares USB messages from that reader and the Workbench's
-layout, Profile and Theme. File review follows the desktop's selected file and cursor.
+Live session. The reader owns its delivery credit, history cursors and Snapshot
+reads. The host prepares USB messages from that reader and the Workbench's
+layout, Profile, Theme and Live panel instruments. Spectrum, Stereo Map, Polar
+Level and Level Meter use the Workbench's existing peak state on connection.
+A desktop panel clear triggers an immediate refresh even without another audio frame.
+File review follows the desktop's selected file and cursor.
 Header actions still use the Workbench's guarded transport functions. The host scopes
 each request and reply to its USB connection. Disconnecting releases the reader.
 
@@ -537,9 +540,9 @@ The display places band `i` of `n` at
 frequency range to its edges. Levels map onto the full plot height. PLVS leaves out each curve or
 fill the desktop would not draw (`buildSpectrumContour`), each on its own, so a Max fill stays
 while the live curve lies below the range. The display marks a Max fill that lies wholly on the
-bottom row with a thin line at the fill's top opacity. Hold accumulates on the link's side from the same
-function as the panel (`accumulateSpectrumMaxHold`) and resets with the panel's analysis key and
-each generation; clearing the hold by clicking the desktop chart does not reach the display.
+bottom row with a thin line at the fill's top opacity. In Live, Follow Desktop reads
+the panel's Hold by panel ID, analysis key and mode. The held edge can predate the USB
+connection and the retained history. Snapshot uses only the selected history prefix.
 
 Stereo Map data, prepared by the desktop Stereo Map's own functions from the engine's PL, PR and
 C rows: the mode's value per band (`deriveStereoMapRow`), its colour (`segmentColor`, with the

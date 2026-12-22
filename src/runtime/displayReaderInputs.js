@@ -6,7 +6,7 @@ const defaultPresentation = normalizePanelPresentation(null);
 
 // Translate an openLiveReader publication without owning its clock, history or cursor.
 // Followers may supply the host's panel state separately from the reader's own intake.
-export function displayReaderInputs(view, settings, instruments = view.intake) {
+export function displayReaderInputs(view, settings, instruments = view.instruments ?? view.intake) {
   const { snapshot, intake, display } = view;
   const source = snapshot?.source;
   const history = intake.displayHistory ?? intake;

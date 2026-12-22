@@ -32,8 +32,8 @@ export function useDisplaySummary() {
   return summary;
 }
 
-// With History Off a new reader has no archive to recover after Stop.
-// Expose only the stopped reading and clock, never subscribe USB to Live frames.
+// Seed late followers with the last Live curves and, with History Off, the
+// stopped reading and clock. A frozen cursor must never become the Live seed.
 const StoppedDisplayContext = createContext(null);
 export function useStoppedDisplay() {
   return useContext(StoppedDisplayContext);
@@ -176,7 +176,9 @@ export function DisplaySnapshotProvider({ children }) {
   );
   const value = { ...snapshot, channelCount };
   const stopped =
-    sourceMode === "live" && !running && selectedOffset < 0 ? { displayAudio, getElapsedMs } : null;
+    sourceMode === "live" && !running
+      ? { displayAudio: display.latestAudioRef.current, getElapsedMs }
+      : null;
   const file =
     sourceMode === "file"
       ? { ...value, intake: routing.intakeRef.current, getElapsedMs, selectedOffset }

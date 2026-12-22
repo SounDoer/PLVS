@@ -2,6 +2,9 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readerSession, observation, selection } from "../testing/readerSession.js";
+import { FrameIntake } from "../lib/FrameIntake.js";
+import { notifyPanelHoldClear } from "../lib/panelHoldClear.js";
+import { reconcileLivePanels, resolveDisplayConfig } from "../runtime/displayConfig.js";
 import { DeviceLinkBridge } from "./DeviceLinkBridge.jsx";
 
 const host = vi.hoisted(() => ({
@@ -14,6 +17,9 @@ const host = vi.hoisted(() => ({
   target: "main",
   retention: 60,
   stopped: false,
+  liveIntakeRef: { current: null },
+  workspace: null,
+  lastFrame: null,
 }));
 const workspace = {
   tree: {
@@ -52,12 +58,15 @@ vi.mock("./useHardwareDisplay.js", () => ({
 }));
 vi.mock("../runtime/DisplaySnapshotContext.jsx", () => ({
   useStoppedDisplay: () =>
-    host.stopped ? { displayAudio: { peakDb: [-12, -13] }, getElapsedMs: () => 3456 } : null,
+    host.stopped
+      ? { displayAudio: { peakDb: [-12, -13], ...host.lastFrame }, getElapsedMs: () => 3456 }
+      : null,
   useFileDisplay: () => (host.sourceMode === "file" ? file : null),
 }));
 vi.mock("../runtime/MeterRuntimeContext.jsx", () => ({
   useMeterRuntime: () => ({
     sourceMode: host.sourceMode,
+    liveIntakeRef: host.liveIntakeRef,
     running: !host.stopped,
     liveLifecycle: host.stopped ? "stopped" : "running",
   }),
@@ -77,13 +86,13 @@ vi.mock("../hooks/LoudnessProfileContext.jsx", () => ({
   useLoudnessProfile: () => ({ document: null }),
 }));
 vi.mock("../workspace/WorkspaceContext.jsx", () => ({
-  useWorkspaceStore: () => ({ state: workspace }),
+  useWorkspaceStore: () => ({ state: host.workspace }),
 }));
 vi.mock("../hooks/WindowChromeContext.jsx", () => ({ useWindowChrome: () => ({}) }));
 vi.mock("../settings/SettingsContext.jsx", () => ({
   useAppSettings: () => ({ historyRetentionSec: host.retention }),
 }));
-vi.mock("../theme/useResolvedTheme.js", () => ({ useResolvedTheme: () => null }));
+vi.mock("../theme/useResolvedTheme.js", () => ({ useResolvedTheme: () => ({}) }));
 vi.mock("./themeColor.js", () => ({ createThemeColorResolver: () => () => 0 }));
 
 let native;
@@ -91,6 +100,9 @@ let now;
 beforeEach(() => {
   vi.clearAllMocks();
   host.target = "main";
+  host.workspace = workspace;
+  host.liveIntakeRef.current = null;
+  host.lastFrame = null;
   host.sourceMode = "live";
   host.retention = 60;
   host.stopped = false;
@@ -299,4 +311,176 @@ it("restores the Workbench reading and elapsed time on a stopped History Off rec
   expect(latest("state", 2).elapsedMs).toBe(3456);
   await frame(1);
   expect(latest("measure", 2).peak).toEqual([-24, -24]);
+});
+
+it("sends the stopped Workbench Level Meter checkpoint and its clear without new audio", async () => {
+  host.retention = 0;
+  host.stopped = true;
+  native.control({ streamId: null });
+  const intake = new FrameIntake({ live: true });
+  host.liveIntakeRef.current = intake;
+  reconcileLivePanels(intake, resolveDisplayConfig({ workspace }, { channels: 2 }), 1);
+  intake.peakRuntime.ingest([-12, -13], [-4, -5]);
+  render(<DeviceLinkBridge />);
+  await hello();
+  expect(latest("panelData").data.peakEnvelope).toEqual([-12, -4, -1, -13, -5, -1]);
+  await act(async () => {
+    intake.peakRuntime.clearHold("meter");
+    notifyPanelHoldClear("meter");
+  });
+  expect(latest("panelData").data.peakEnvelope).toEqual([-12, null, 0, -13, null, 0]);
+});
+
+function holdPanels() {
+  const ids = ["spec", "map", "polar"];
+  host.workspace = {
+    tree: {
+      type: "split",
+      direction: "h",
+      sizes: [0.3, 0.3, 0.4],
+      children: ids.map((id) => ({ type: "leaf", tabs: [id], activeTab: id })),
+    },
+    panelsById: {
+      spec: { moduleId: "spectrum" },
+      map: { moduleId: "stereo-map" },
+      polar: { moduleId: "vectorscope" },
+    },
+    panelOrder: ids,
+    panelControlsById: {
+      spec: {
+        spectrumMaxHold: "hold",
+        spectrumTiltDbPerOctave: 0,
+        spectrumYMinDb: -96,
+        spectrumYMaxDb: -12,
+      },
+      map: { stereoMapMode: "position", stereoMapSpeedPercent: 50, stereoMapMaxHold: "hold" },
+      polar: { vectorscopeMode: "polarLevel", vectorscopePolarLevelMaxHold: "hold" },
+    },
+  };
+  const live = resolveDisplayConfig({ workspace: host.workspace }, { channels: 2 });
+  const { spectrumRequests, stereoMapRequests, vectorscopeRequests } = live.derived;
+  const spec = spectrumRequests[0].key;
+  const map = stereoMapRequests[0].key;
+  const polar = vectorscopeRequests[0].key;
+  const intake = new FrameIntake({ live: true });
+  host.liveIntakeRef.current = intake;
+  reconcileLivePanels(intake, live, 1);
+  const bandCentersHz = [250, 500, 1000, 2000];
+  function capture(timestampMs, loud) {
+    const bands = (v) => bandCentersHz.map(() => v);
+    const pair = { correlation: 1, sideToMidDb: -20, midEnergy: 1, sideEnergy: 0 };
+    const data = {
+      timestampMs,
+      bandGridId: 1,
+      bandGridCentersHz: bandCentersHz,
+      spectrumResultsByKey: {
+        [spec]: {
+          bandCentersHz,
+          smoothDb: bands(loud ? -15 : -65),
+          peakDb: [],
+          peakDbB: [],
+          smoothDbB: [],
+        },
+      },
+      stereoMapResultsByKey: {
+        [map]: { bandCentersHz, pl: bands(1), pr: bands(loud ? 0 : 1), c: bands(0) },
+      },
+      vectorscopeResultsByKey: { [polar]: { pairX: 0, pairY: 1, path: "", ...pair } },
+      visualHistTick: {
+        timestampMs,
+        waveformMin: [],
+        waveformMax: [],
+        dominantFrequencyHz: [],
+        spectralCentroidHz: [],
+        tonality: [],
+        correlation: 1,
+        sideToMidDb: -20,
+        spectrumByKey: {},
+        stereoMapByKey: {},
+        vectorscopeByKey: { [polar]: { pairs: Array(200).fill(loud ? 1 : 0.125), ...pair } },
+      },
+    };
+    intake.pushFrame(data, host.retention * 10, 48000, false, host.retention * 25);
+    return data;
+  }
+  capture(100, true);
+  host.lastFrame = capture(1100, false);
+  return { intake, spec, map, polar };
+}
+
+function panelCurves(connectionId, field) {
+  return messages(connectionId)
+    .reverse()
+    .find((m) => m.curves?.[field])?.curves;
+}
+
+function expectEarlierHolds(id) {
+  const spectrum = panelCurves(id, "line");
+  expect(spectrum.line).toEqual([94, 94, 94, 94]);
+  expect.soft(spectrum.fill).toEqual([245, 245, 245, 245]);
+  expect.soft(panelCurves(id, "holdA").holdA).toEqual([254, 254, 254, 254]);
+  expect.soft(Math.max(...panelCurves(id, "level").hold)).toBe(254);
+}
+
+it("follows pre-attachment Workbench holds and panel clears without another USB frame", async () => {
+  host.retention = 0;
+  const { intake, spec, map, polar } = holdPanels();
+  render(<DeviceLinkBridge />);
+  await hello();
+  await frame(1, host.lastFrame);
+  expectEarlierHolds(1);
+  await emit({ state: "disconnected" });
+  await hello(2);
+  await frame(2, host.lastFrame);
+  expectEarlierHolds(2);
+  await act(async () => {
+    intake.liveSpectrumHolds.read("spec", spec).clear();
+    notifyPanelHoldClear("spec");
+  });
+  expect(panelCurves(2, "line").fill).toBeUndefined();
+  expect(panelCurves(2, "holdA").holdA[0]).toBe(254);
+  await act(async () => {
+    intake.livePanelPeaks.clear("map", map);
+    notifyPanelHoldClear("map");
+    intake.livePanelPeaks.clear("polar", polar);
+    notifyPanelHoldClear("polar");
+  });
+  expect(panelCurves(2, "holdA").holdA).toEqual([255, 255, 255, 255]);
+  expect(panelCurves(2, "level").hold).toBeUndefined();
+  await emit({ state: "disconnected" });
+  await hello(3);
+  await frame(3, host.lastFrame);
+  expect(panelCurves(3, "line").fill).toBeUndefined();
+  expect(panelCurves(3, "holdA").holdA).toEqual([255, 255, 255, 255]);
+  expect(panelCurves(3, "level").hold).toBeUndefined();
+});
+
+it.each([0, 60])("restores holds after Stop with History set to %i seconds", async (seconds) => {
+  host.retention = seconds;
+  host.stopped = true;
+  native.control({ streamId: null });
+  holdPanels();
+  if (seconds) native.record(observation(1, 1100, -20));
+  render(<DeviceLinkBridge />);
+  await hello();
+  expectEarlierHolds(1);
+  expect(latest("state").elapsedMs).toBe(seconds ? 1100 : 3456);
+});
+
+it("keeps missing Snapshot curves empty and restores the stopped Live holds on return", async () => {
+  host.stopped = true;
+  native.control({ streamId: null });
+  holdPanels();
+  native.record(observation(1), observation(2), observation(4, 800));
+  native.select(selection(1, 100));
+  render(<DeviceLinkBridge />);
+  await hello();
+  expect(latest("state").view).toBe(1);
+  expect(panelCurves(1, "line")).toBeUndefined();
+  expect(panelCurves(1, "holdA").holdA).toEqual([]);
+  expect(panelCurves(1, "level")).toBeUndefined();
+  now += 100;
+  await act(async () => native.select(selection(2)));
+  expect(latest("state").view).toBe(0);
+  expectEarlierHolds(1);
 });

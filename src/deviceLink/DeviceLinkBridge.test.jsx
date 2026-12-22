@@ -38,9 +38,10 @@ vi.mock("../runtime/DisplaySnapshotContext.jsx", () => ({
   useStoppedDisplay: () => null,
   useFileDisplay: () => null,
 }));
-vi.mock("../runtime/MeterRuntimeContext.jsx", () => ({
-  useMeterRuntime: () => ({ running: false, sourceMode: "live" }),
-}));
+vi.mock("../runtime/MeterRuntimeContext.jsx", () => {
+  const liveIntakeRef = { current: null };
+  return { useMeterRuntime: () => ({ running: false, sourceMode: "live", liveIntakeRef }) };
+});
 vi.mock("../runtime/SourceActionsContext.jsx", () => ({
   useSourceActions: () => ({ fileImport: { importBusy: false } }),
 }));

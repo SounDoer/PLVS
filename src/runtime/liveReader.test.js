@@ -31,7 +31,7 @@ function session() {
   const { attach, clients } = native;
   return {
     ...native,
-    async open(options = settings(), readStopped = undefined) {
+    async open(options = settings(), readStopped = undefined, desktopInstruments = null) {
       const paints = [];
       let now = 0;
       const publish = vi.fn();
@@ -39,6 +39,7 @@ function session() {
       const reader = await openLiveReader({
         attach,
         settings: options,
+        desktopInstruments,
         readStopped,
         publish,
         failed,
@@ -91,6 +92,39 @@ it("paces identical panel IDs independently, sharing keys and measuring once per
   b.channel.send(3, 3, { readerVersion: 1, integrated: 0 });
   expect(b.read().displayAudio.integrated).toBe(-16);
   expect(b.read().version).toBe(2);
+});
+
+it("shares only the host instruments while following, even for identical panel IDs and keys", async () => {
+  const s = session();
+  const desktop = await s.open();
+  const host = desktop.read().intake;
+  const key = desktop.channel.requests.spectrum[0].key;
+  const row = (db) => ({ spectrumResultsByKey: { [key]: { smoothDb: [db] } } });
+  desktop.channel.send(1, 1, row(-5));
+  const follow = { ...settings(), followDesktop: true };
+  const follower = await s.open(follow, undefined, host);
+  const local = follower.read().intake;
+  const held = () => follower.read().instruments.liveSpectrumHolds.read("spec", key)?.primary;
+  expect(local).not.toBe(host);
+  expect(local.liveSpectrumHolds.read("spec", key)).toBeNull();
+  follower.channel.send(1, 2, row(-30));
+  follower.clearHold("spec", key, "hold");
+  expect(held()[0]).toBe(-5);
+  expect(follower.read().displayAudio.spectrumResultsByKey[key].smoothDb).toEqual([-30]);
+
+  await follower.configure(settings());
+  expect(follower.read().instruments).toBe(local);
+  expect(held()).toBeNull();
+  follower.channel.send(2, 3, row(-20));
+  expect(held()[0]).toBe(-20);
+  follower.clearHold("spec", key, "hold");
+  expect(held()).toBeNull();
+  await follower.configure(follow);
+  expect(held()[0]).toBe(-5);
+  expect(local.liveSpectrumHolds.read("spec", key)).toBeNull();
+  await follower.detach();
+  expect(host.liveSpectrumHolds.read("spec", key).primary[0]).toBe(-5);
+  await desktop.detach();
 });
 
 it("keeps a stalled reader current, restores a peak at tied times and leaves a real gap", async () => {

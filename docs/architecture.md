@@ -725,7 +725,10 @@ asynchronous history reads hold delivery credit.
   reader receives the current desktop settings and passes null demand. Other readers
   submit canonical requests resolved against the input format. Only a demand change
   requires a native configuration revision. Await `configure` before the next edit.
-- Each attachment owns a `FrameIntake`, panel trackers, band grid and Snapshot caches.
+- Each attachment owns a `FrameIntake`, band grid and Snapshot caches. Local Follow
+  Desktop readers receive the Workbench's `desktopInstruments` handle and expose it
+  as `view.instruments`. They release their local panel subscriptions. Readers with
+  independent settings keep their own trackers even for the same panel IDs and keys.
   The scheduler coalesces paints. The measurement time comes from the frame and
   session offset. Peak-only resets carry separate last-reset versions so a coalesced
   wakeup can clear either or both maxima even in silence. A measurement reset retires
@@ -735,8 +738,12 @@ asynchronous history reads hold delivery credit.
   `src/lib/snapshotReader.js` restores the pinned prefix in pages and reuses it on
   seek. `src/lib/snapshotView.js` supplies the same meter, Playback Max and keyed
   visual lookups as the desktop hook. Missing observations stay missing.
-- Call `detach()` or abort the supplied signal to release the registration. Local
-  Hold clearing affects only that reader. Measurement controls, File jobs and
+- A stopped Follow Desktop attachment seeds the last Live curves once, including
+  behind Snapshot. Archived meter rows lack the keyed curves. With History Off
+  the same seed supplies readings and elapsed time. A new measurement retires it.
+- Call `detach()` or abort the supplied signal to release the registration. A follower
+  refreshes after the host clears a Hold. Only independent readers can clear their
+  local trackers through `clearHold`. Measurement controls, File jobs and
   Preset reconciliation remain with their existing owners.
 
 Run `node scripts/live-session-replay.mjs` to check the native observer wire and

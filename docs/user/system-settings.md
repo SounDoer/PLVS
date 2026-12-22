@@ -86,6 +86,10 @@ connection follows the Main Workbench. The screen follows that Workbench's layou
 Live measurement and Snapshot position. In File mode it shows the selected file.
 Choose files and move through them on the desktop.
 
+When you connect or reconnect, the screen shows the peaks already held on the
+Workbench's Live panels. Clearing a panel's Hold on the desktop also clears it
+on the screen, even after Stop.
+
 PLVS remembers your choice when the screen reconnects. Closing the selected
 Workbench leaves the display waiting. Choose a running Workbench in Settings to
 resume. Hiding or minimizing the window keeps the Workbench running.

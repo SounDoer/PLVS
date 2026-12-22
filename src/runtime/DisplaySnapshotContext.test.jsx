@@ -18,6 +18,7 @@ import {
   DisplaySnapshotProvider,
   useDisplaySnapshot,
   useDisplaySummary,
+  useStoppedDisplay,
 } from "./DisplaySnapshotContext.jsx";
 
 function mount() {
@@ -25,6 +26,7 @@ function mount() {
     assembly: /** @type {ReturnType<typeof useMeterRuntimeAssembly>} */ (null),
     runtime: /** @type {ReturnType<typeof useMeterRuntime>} */ (null),
     summary: /** @type {ReturnType<typeof useDisplaySummary>} */ (null),
+    stopped: null,
     snapshot: /** @type {ReturnType<typeof useDisplaySnapshot>} */ (null),
   };
   function Probe() {
@@ -32,6 +34,7 @@ function mount() {
     seen.runtime = useMeterRuntime();
     seen.summary = useDisplaySummary();
     seen.snapshot = useDisplaySnapshot();
+    seen.stopped = useStoppedDisplay();
     return null;
   }
   render(
@@ -143,6 +146,20 @@ describe("DisplaySnapshotProvider", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("seeds a stopped follower from the Live edge behind the frozen selection", () => {
+    const seen = mount();
+    const { display, routing } = seen.assembly;
+    routing.intakeRef.current.pushHistRow({ timestampMs: 100, peakDb: [-25, -25] }, 10);
+    act(() => display.selectSnapshot(0, { timestampMs: 100 }));
+    const latest = { ...display.latestAudioRef.current, peakDb: [-4, -5] };
+    display.latestAudioRef.current = latest;
+    act(() => display.selectSnapshot(0, { timestampMs: 101 }));
+    expect(seen.stopped.displayAudio).toBe(latest);
+    expect(seen.snapshot.displayAudio).not.toBe(latest);
+    act(() => seen.runtime.startLive());
+    expect(seen.stopped).toBeNull();
   });
 
   it("describes the transport pill: ready, then running", () => {
