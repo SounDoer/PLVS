@@ -97,7 +97,9 @@ the executable end-to-end release sequence.
 - **Pull requests / pushes to `main`**: [`.github/workflows/ci.yml`](.github/workflows/ci.yml) uses
   the same change classifier. Documentation and tooling run contracts; frontend changes add the
   frontend lane; native changes add Rust checks on Ubuntu, Windows and macOS; unknown paths run all
-  lanes. The website lane still runs on every push and pull request.
+  lanes. The [command manifest](src/agentControl/commandManifest.json) selects both frontend and
+  native checks plus all three package checks because the frontend imports it and Rust embeds it
+  in the CLI.
 - **Ordinary package checks**: [`.github/workflows/package-check.yml`](.github/workflows/package-check.yml)
   builds only affected platforms on GitHub-hosted runners. Shared package inputs select Windows,
   macOS and Ubuntu together; platform-only inputs select one. Changes limited to application

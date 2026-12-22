@@ -17,7 +17,13 @@ const frontendFiles = new Set([
   "vite.config.js",
   "vitest.setup.js",
 ]);
-const sharedDependencyFiles = new Set(["package.json", "package-lock.json"]);
+// npm supplies both build toolchains. The frontend imports the same manifest that
+// cli_manifest.rs embeds in every packaged CLI.
+const sharedBuildInputs = new Set([
+  "package.json",
+  "package-lock.json",
+  "src/agentControl/commandManifest.json",
+]);
 // The Dock check needs AppKit even when only its test or runner changes.
 const nativeFiles = new Set([
   "rust-toolchain.toml",
@@ -27,8 +33,7 @@ const nativeFiles = new Set([
 ]);
 const classifierFiles = new Set(["scripts/check-changes.mjs", "scripts/check-changes.test.js"]);
 const sharedPackageFiles = new Set([
-  "package.json",
-  "package-lock.json",
+  ...sharedBuildInputs,
   "src-tauri/Cargo.toml",
   "src-tauri/Cargo.lock",
   "src-tauri/build.rs",
@@ -118,7 +123,8 @@ const contractFiles = new Set([
 ]);
 
 function laneForPath(path) {
-  if (classifierFiles.has(path)) return { frontend: true, native: true, known: true };
+  if (classifierFiles.has(path) || sharedBuildInputs.has(path))
+    return { frontend: true, native: true, known: true };
   if (path.startsWith("src-tauri/") || nativeFiles.has(path)) {
     return { frontend: false, native: true, known: true };
   }
@@ -126,9 +132,6 @@ function laneForPath(path) {
   if (path.startsWith("src/") || path.startsWith("public/") || frontendFiles.has(path)) {
     return { frontend: true, native: false, known: true };
   }
-  // npm dependencies include the Tauri build CLI as well as frontend packages. Keep dependency
-  // changes on the full lane until package checks provide a narrower independent safety net.
-  if (sharedDependencyFiles.has(path)) return { frontend: true, native: true, known: true };
   if (contractFiles.has(path) || contractRoots.some((root) => path.startsWith(root))) {
     return { frontend: false, native: false, known: true };
   }

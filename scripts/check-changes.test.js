@@ -60,6 +60,28 @@ describe("change scope", () => {
     });
   });
 
+  it("checks both consumers and packaged CLIs when only the command manifest changes", () => {
+    expect(classifyPaths(["src/agentControl/commandManifest.json"])).toMatchObject({
+      scope: "native",
+      unknown: [],
+      lanes: {
+        contracts: true,
+        frontend: true,
+        native: true,
+        package_windows: true,
+        package_macos: true,
+        package_linux: true,
+      },
+    });
+    expect(classifyPaths(["src/agentControl/commandManifest.js"]).lanes).toMatchObject({
+      frontend: true,
+      native: false,
+      package_windows: false,
+      package_macos: false,
+      package_linux: false,
+    });
+  });
+
   it.each([
     "src-tauri/native/macos/dock_window_policy.h",
     "src-tauri/native/macos/dock_window_bridge.m",
