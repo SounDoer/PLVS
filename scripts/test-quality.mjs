@@ -1,11 +1,11 @@
 import { globSync } from "tinyglobby";
 import { configDefaults } from "vitest/config";
 import app from "../vite.config.js";
-import marketing from "./marketing/vitest.config.js";
+
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { parse } from "espree";
+import { parse } from "@babel/parser";
 
 function walk(node, visit, scope, parent) {
   if (!node?.type) return;
@@ -41,19 +41,47 @@ function unusedExpect(expression) {
   return expression?.type === "CallExpression" && expression.callee.name === "expect";
 }
 
+// Only carry an assertion past a branch when every continuing path checked it.
+// Deliberately limit this analysis to straight-line statements and if/else.
+function checkExits(steps, report) {
+  for (const step of steps) {
+    if (step.type === "ReturnStatement") {
+      if (!step.argument) report(step, "Silent early return before checks");
+      return true;
+    }
+    if (step.type === "ThrowStatement") return true;
+    if (step.type === "BlockStatement" && checkExits(step.body, report)) return true;
+    if (step.type === "IfStatement") {
+      const yes = checkExits([step.consequent], report);
+      const no = step.alternate && checkExits([step.alternate], report);
+      if (yes && no) return true;
+    }
+    if (step.type === "ExpressionStatement") {
+      let expr = step.expression;
+      while (["CallExpression", "MemberExpression", "AwaitExpression"].includes(expr.type))
+        expr = expr.callee ?? expr.object ?? expr.argument;
+      if (expr.name === "expect" || expr.name === "assert") return true;
+    }
+  }
+  return false;
+}
+
 export function inspectTests(source, file = "fixture.test.js") {
+  const ts = /\.[cm]?tsx?$/.test(file);
   const ast = parse(source, {
-    ecmaVersion: "latest",
-    sourceType: "module",
-    ecmaFeatures: { jsx: true },
-    loc: true,
-    range: true,
+    sourceType: "unambiguous",
     tokens: true,
+    plugins: [
+      "estree",
+      ...(ts ? ["typescript"] : []),
+      ...(!ts || file.endsWith("x") ? ["jsx"] : []),
+    ],
   });
+  const codeTokens = ast.tokens.filter((token) => typeof token.type !== "string");
   const findings = [];
   const report = (node, message) => findings.push(file + ":" + node.loc.start.line + " " + message);
-  const tokens = new Map(ast.tokens.map((token, index) => [token.range[0], index]));
-  walk(ast, (call, seen, parent) => {
+  const tokens = new Map(codeTokens.map((token, index) => [token.start, index]));
+  walk(ast.program, (call, seen, parent) => {
     if (call.type !== "CallExpression" || parent?.callee === call) return;
     const definition = registration(call);
     if (!definition) return;
@@ -76,21 +104,7 @@ export function inspectTests(source, file = "fixture.test.js") {
     let canCheck = false;
     if (unusedExpect(body) || steps.some((step) => unusedExpect(step.expression ?? step.argument)))
       report(call, "expect has no matcher");
-    let checked = false;
-    for (const step of steps) {
-      walk(step, (node) => {
-        if (
-          ["ArrowFunctionExpression", "FunctionExpression", "FunctionDeclaration"].includes(
-            node.type
-          )
-        )
-          return false;
-        if (node.type === "CallExpression" && ["expect", "assert"].includes(node.callee.name))
-          checked = true;
-        if (!checked && node.type === "ReturnStatement" && !node.argument)
-          report(node, "Silent early return before checks");
-      });
-    }
+    checkExits(steps, report);
     walk(body, (node) => {
       if (["ThrowStatement", "NewExpression", "TaggedTemplateExpression"].includes(node.type))
         canCheck = true;
@@ -125,8 +139,8 @@ export function inspectTests(source, file = "fixture.test.js") {
     const start = tokens.get(callback.start);
     if (start === undefined) return;
     const parts = [];
-    for (let i = start; i < ast.tokens.length && ast.tokens[i].range[0] < callback.end; i++)
-      parts.push(ast.tokens[i].value);
+    for (let i = start; i < codeTokens.length && codeTokens[i].start < callback.end; i++)
+      parts.push(source.slice(codeTokens[i].start, codeTokens[i].end));
     const signature = JSON.stringify(parts);
     if (seen.has(signature))
       report(call, "Duplicate callback in the same block as line " + seen.get(signature));
@@ -135,9 +149,9 @@ export function inspectTests(source, file = "fixture.test.js") {
   return findings;
 }
 
-export function auditTests(cwd = process.cwd()) {
+export function auditTests(cwd = process.cwd(), configs = [app]) {
   const paths = new Set();
-  for (const { test } of [app, marketing]) {
+  for (const { test } of configs) {
     for (const file of globSync(test.include ?? configDefaults.include, {
       cwd,
       dot: true,
@@ -153,7 +167,11 @@ export function auditTests(cwd = process.cwd()) {
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-  const failures = auditTests();
+  const marketing = (await import("./marketing/vitest.config.js")).default;
+  const failures = auditTests(
+    process.cwd(),
+    process.argv.includes("--marketing") ? [marketing] : [app, marketing]
+  );
   if (failures.length) {
     console.error(failures.join("\n"));
     process.exitCode = 1;

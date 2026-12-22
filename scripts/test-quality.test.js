@@ -4,11 +4,12 @@ import { join } from "node:path";
 import { expect, it, onTestFinished } from "vitest";
 import { inspectTests, auditTests } from "./test-quality.mjs";
 
-it("checks all repository Vitest suites including marketing", () => {
+it("checks the default suite without loading marketing tooling", () => {
   expect(auditTests()).toEqual([]);
 });
 
 it.each([
+  ['it("path",()=>{if(ready){expect(value).toBe(1)}else{return}})', "Silent"],
   ["items.forEach(item=>it.skip(item.name,()=>{}))", "skip"],
   ['describe("nested",()=>it("empty",()=>{}))', "Empty test"],
   [
@@ -44,7 +45,7 @@ it("allows distinct tables, templates, setup scopes and explicit platform condit
   expect(inspectTests(code)).toEqual([]);
 });
 
-it("includes root, spec and marketing cases and excludes generated outputs", () => {
+it("includes root and spec cases and excludes separate suites and generated outputs", () => {
   const dir = mkdtempSync(join(tmpdir(), "plvs-quality-"));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   for (const folder of ["src", "scripts/marketing", "artifacts"])
@@ -56,9 +57,20 @@ it("includes root, spec and marketing cases and excludes generated outputs", () 
     "artifacts/y.test.js",
   ])
     writeFileSync(join(dir, file), 'test("empty",()=>{})');
-  expect(auditTests(dir)).toEqual([
-    "root.test.js:1 Empty test",
-    "scripts/marketing/x.test.mjs:1 Empty test",
-    "src/x.spec.jsx:1 Empty test",
-  ]);
+  expect(auditTests(dir)).toEqual(["root.test.js:1 Empty test", "src/x.spec.jsx:1 Empty test"]);
+});
+
+it("accepts branch-local assertion methods and parses typed suites", () => {
+  expect(
+    inspectTests(
+      'it("typed",()=>{const x:number=1;if(!x){assert.fail("missing");return}assert.equal(x,1)})',
+      "typed.spec.ts"
+    )
+  ).toEqual([]);
+  expect(
+    inspectTests(
+      'test("typed",()=>{const x:number=1;if(!x)return;expect(x).toBe(1)})',
+      "typed.spec.tsx"
+    )
+  ).toContainEqual(expect.stringContaining("Silent"));
 });
