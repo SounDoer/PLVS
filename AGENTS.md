@@ -12,6 +12,7 @@ This file records only what an agent cannot infer from the code. Details live in
 | Agent Control implementation contract        | `docs/agent-control/README.md` |
 | Product scope and boundaries                 | `docs/prd.md`                  |
 | Design System                                | `docs/design-system/README.md` |
+| Testing, regression coverage and QA          | `docs/testing/README.md`       |
 | User-facing terms, Chinese subtitle forms    | `docs/glossary.md`             |
 | Local dev, CI, versioning                    | `CONTRIBUTING.md`              |
 | Specialized maintainer workflows             | `docs/README.md`               |

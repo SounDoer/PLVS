@@ -41,6 +41,7 @@ The contributor path stays short; use the dedicated living guide when a change r
 specialized areas:
 
 - [Desktop development and platform packages](docs/desktop-development.md)
+- [Testing and QA](docs/testing/README.md)
 - [Visual and capture validation](docs/visual-and-capture-validation.md)
 - [Website and Sharesets maintenance](docs/website-and-sharesets.md)
 - [Stable release operations](docs/release-operations.md)
