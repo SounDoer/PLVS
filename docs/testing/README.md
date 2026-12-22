@@ -5,6 +5,12 @@ it, then check any boundary that the test substitutes or cannot observe. For exa
 a correct loudness reading in Rust still needs to reach the right panel with the right
 units. A simulated device cannot establish whether a physical input delivers audio.
 
+For test maintenance, see how to [check UI behavior and design rules](maintenance.md#check-ui-behavior-and-design-rules),
+[consolidate regression cases](maintenance.md#preserve-regressions-during-cleanup),
+[reproduce an order-dependent failure](maintenance.md#reproduce-an-order-dependent-failure),
+[measure a speedup](maintenance.md#measure-a-speedup) or
+[probe a blind spot](maintenance.md#check-the-strength-of-the-evidence).
+
 ## Find the check
 
 | What changes           | What could go wrong                                          | Evidence to collect                                                                                                                                                                                                                                                                                   |
@@ -30,7 +36,9 @@ units. A simulated device cannot establish whether a physical input delivers aud
    owns release acceptance.
 4. Report what ran, the revision and environment, what passed or failed and anything
    still unverified. For platform-specific checks, confirm the job selected the test
-   and the case actually ran. A skip leaves that platform unverified.
+   and the case actually ran. A skip leaves that platform unverified. When changing
+   test discovery or CI selection, exercise the relevant paths in the classifier and
+   check the job log for the expected case or assertion on the exact commit.
 
 For example, when a Theme editor is open with an unchanged draft, try applying a Preset.
 Check that the operation is refused, that the editor and original scene remain intact,

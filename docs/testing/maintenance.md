@@ -20,6 +20,24 @@ Use the [risk and evidence map](README.md#find-the-check) to choose the boundary
   installer setting. Parse structured data when possible. Assert the absence of a write
   when the guarantee is that refusal has no side effects.
 
+## Check UI behavior and design rules
+
+Component tests should exercise input and observe accessible roles, labels, state
+and effects. The [component test guard](../../src/testing/componentStyleAssertionContract.test.js)
+rejects assertions on rendered class strings. Include it when editing component tests.
+
+For example, the transport control should compact before hiding its clock and recover
+when space returns. [Simulate the available widths](../../src/components/SourceTransportCluster.test.jsx)
+on both sides of each boundary. Keep shared styling requirements in a separate
+[design rule test](../../src/components/ui/transportStyleContract.test.js). When utilities
+must appear together, check membership within one declaration. Reordering independent
+utilities should pass and changing the required accent should fail. Use the
+[visual acceptance checks](../design-system/README.md#acceptance-checks) for actual pixels.
+
+```sh
+npm test -- SourceTransportCluster.test.jsx transportStyleContract.test.js componentStyleAssertionContract.test.js
+```
+
 ## Preserve regressions during cleanup
 
 A regression test records the conditions that once caused a failure. Keep enough context
@@ -37,10 +55,54 @@ For example, importing a legacy Dock document containing the removed Timecode mo
 exercises compatibility that a round trip through today's exporter cannot reproduce.
 Keep that input in the [portable Preset suite](../../src/transfer/portablePreset.test.js).
 
-When splitting a suite, compare the scenarios and run the pieces independently and
-together. Investigate order dependencies. Compare elapsed time over repeated runs with
-the same worker settings and machine load. Parallel case durations overlap. Record
-intermittent failures with the input, order, platform and logs before changing timeouts.
+Split by behavior when unrelated scenarios obscure which setup matters. Run each
+piece alone and all pieces together. For example, `npm test -- useAgentControlBridge`
+selects the whole bridge family. Compare full scenario names, occurrence counts and
+skip status across the old and new files. Review any renamed cases and changed
+assertions. Equal totals can hide a lost case and a duplicate.
+
+## Reproduce an order-dependent failure
+
+If a case passes alone, rerun its whole file in the usual order and then shuffle it.
+Keep the failing seed, revision, platform, worker count and first failing assertion.
+For a wider investigation, remove the file filter to shuffle the default suite.
+
+```sh
+npm test -- src/tray/TrayWorkbenchPanel.test.jsx --maxWorkers=4
+npm test -- src/tray/TrayWorkbenchPanel.test.jsx --maxWorkers=4 --sequence.shuffle --sequence.seed=20261222
+```
+
+Find the earlier case that leaves state behind. Keep the failing order while working,
+then try another seed and the usual order. Check the following sources of interference
+before extending a timeout or adding a retry.
+
+- **Mocks.** Clearing calls leaves implementations in place. Limit a simulated failure
+  to the intended call. [Unregister dynamic mocks](../../src/persistence/profile.test.js)
+  when restoring real modules. Resetting the module cache alone leaves registrations active.
+- **Cached work.** Give a [first-load scenario](../../src/components/UpdateDialog.loading.test.jsx)
+  its own file when an earlier render can warm a lazy import.
+- **Clocks.** When testing a deadline, advance to just before it and then across it.
+  Restore real timers even on failure. If jsdom has scheduled rendering, unmount and
+  [drain pending work](../../src/tray/TrayWorkbenchPanel.test.jsx) before restoring the clock.
+- **Shared fixtures.** Build fresh mutable state for each case. For expensive setup,
+  [copy a clean Git repository](../../scripts/release-content-review.test.js) so each
+  case can change tags, history and files independently.
+
+## Measure a speedup
+
+Compare revisions on the same machine with matching dependencies, filters, worker
+limits and coverage settings. Run one suite at a time. Repeat each version several
+times, alternate versions when practical and note cold starts or competing work.
+For a focused comparison, save a distinct report per run.
+
+```sh
+npm test -- useAgentControlBridge --maxWorkers=4 --reporter=json --outputFile=artifacts/bridge-run-1.json
+```
+
+Use elapsed time for the whole command. Parallel case durations overlap. Report the
+median and range, including any failures separately. If timings overlap, describe
+the observed difference and its uncertainty. Measure the default suite separately
+before claiming a repository-wide gain. Extra jsdom environments add startup work.
 
 ## Check the strength of the evidence
 
@@ -55,3 +117,10 @@ same tests and check which assertion detects it. Restore the original between tr
 If a fault survives, distinguish an equivalent change, an unexecuted path and a missing
 assertion. A timeout or build failure is inconclusive. Repeat the same faults after
 cleanup. Matching results on a finite sample do not prove two tests interchangeable.
+
+For example, run `npm test -- src/transfer/portablePreset.test.js -t panelOpacityPercent`.
+Confirm the filter selects the boundary cases. In a disposable copy, make the validator
+reject zero and check that the valid import fails. Restore it, allow a value of 101
+and check that the rejection case fails. Record the input, changed condition and
+detecting assertion for each trial. Use these findings to choose a missing case
+without imposing a mutation score on unrelated work.
