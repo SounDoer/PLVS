@@ -107,7 +107,7 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Ask to Send Crash Reports  | The option to ask for permission to send a saved report after a crash                               | 发送崩溃报告前询问 |                             |
 | MCP Setup                  | The Agent Control entry a chat app needs to use PLVS through MCP, shown for copying                 | MCP 设置           | connector, plugin           |
 | Web Display                | The experimental read-only browser view of a Workbench served by the dev app                        | 网页显示屏         |                             |
-| Share Display              | Starts a temporary Web Display link for the current Workbench                                       | 分享显示屏         |                             |
+| Show QR Code               | Opens the QR code for the current Web Display invitation                                            | 显示二维码         |                             |
 | Stop Sharing               | Disconnects all Web Display viewers and invalidates the current link                                | 停止分享           |                             |
 | Hardware Display           | The experimental metering screen PLVS drives over USB, and the Settings section that turns it on    | 硬件显示屏         | device, monitor, screen     |
 | Display                    | The Hardware Display Settings row for controlling the backlight                                     | 显示屏             | Screen                      |

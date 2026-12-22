@@ -1,6 +1,5 @@
-import { WebDisplaySharing } from "./WebDisplaySharing.jsx";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { CircleHelp, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,6 +27,8 @@ import {
 import { ThemePicker } from "./ThemePicker.jsx";
 import { SharesetsBrowseButton } from "./SharesetsBrowseButton.jsx";
 import { DOCS_URL, RELEASES_INDEX_URL, SHARESETS_URL } from "../ipc/openExternal.js";
+import { WebDisplaySharing } from "./WebDisplaySharing.jsx";
+import { ROW_CLASS, SettingsLabelWithTip, SettingsRow } from "./settings/SettingsRow.jsx";
 import { CopyTextButton } from "./CopyTextButton.jsx";
 import { McpUsageStatus } from "./McpUsageStatus.jsx";
 import { UpdatePreferencesSettings } from "./UpdatePreferencesControls.jsx";
@@ -113,13 +114,6 @@ const BODY_CLASS = "flex flex-col gap-2 text-[length:var(--ui-font-m)]";
 
 const SECTION_CLASS = "flex flex-col gap-1";
 
-const ROW_CLASS =
-  "flex min-h-[var(--ui-height-m)] flex-wrap items-center gap-x-2 gap-y-1 rounded-xs";
-
-const ROW_LABEL_CLASS = "min-w-0 text-[length:var(--ui-font-m)] text-muted-foreground";
-
-const ROW_VALUE_CLASS = "ml-auto flex min-w-0 max-w-full items-center justify-end";
-
 const FOOTER_LINK_CLASS =
   "inline-flex items-center gap-1 whitespace-nowrap text-[length:var(--ui-font-m)] cursor-pointer outline-none disabled:cursor-default disabled:opacity-50";
 
@@ -143,26 +137,6 @@ function SettingsSection({ children, className, sectionId, sectionRef }) {
       className={cn(SECTION_CLASS, className)}
     >
       {children}
-    </div>
-  );
-}
-
-/**
- * @param {{
- *   children: import("react").ReactNode,
- *   label?: string,
- *   labelNode?: import("react").ReactNode,
- *   className?: string,
- *   [key: string]: any,
- * }} props
- */
-function SettingsRow({ children, label, labelNode, className, uiTarget, ...props }) {
-  return (
-    <div data-settings-row className={cn(ROW_CLASS, className)} {...props}>
-      {labelNode ?? (label ? <span className={ROW_LABEL_CLASS}>{label}</span> : null)}
-      <div data-settings-row-value data-ui-target={uiTarget} className={ROW_VALUE_CLASS}>
-        {children}
-      </div>
     </div>
   );
 }
@@ -201,25 +175,6 @@ function SettingsUpdateRow({ version, message, alert = false, tip = undefined, c
         </details>
       )}
     </>
-  );
-}
-
-function SettingsLabelWithTip({ label, tip }) {
-  return (
-    <div className="flex min-w-0 items-center gap-1">
-      <span className={ROW_LABEL_CLASS}>{label}</span>
-      <HoverTip
-        tip={tip}
-        side="bottom"
-        align="start"
-        className="inline-flex shrink-0"
-        tipClassName="w-max max-w-[18rem] whitespace-normal"
-      >
-        <IconAction aria-label={`${label} help: ${tip}`} className="p-1">
-          <CircleHelp className="size-[1em]" aria-hidden />
-        </IconAction>
-      </HoverTip>
-    </div>
   );
 }
 
@@ -1572,15 +1527,12 @@ export function SettingsContent({
           </>
         ) : null}
 
-        {hardwareDisplayAvailable() ? (
-          <>
-            <SettingsDivider />
-
+        <div className={cn(SECTION_CLASS, "border-t border-border pt-2 empty:hidden")}>
+          {settingsOpen ? <WebDisplaySharing /> : null}
+          {hardwareDisplayAvailable() ? (
             <HardwareDisplaySection bindSection={bindSection} settingsOpen={settingsOpen} />
-          </>
-        ) : null}
-
-        {settingsOpen ? <WebDisplaySharing /> : null}
+          ) : null}
+        </div>
         {/* Footer */}
         {appVersion ? (
           <>

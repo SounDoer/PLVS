@@ -60,8 +60,9 @@ when adjustment finishes.
 
 ## Web Display
 
-In the dev app, open **Settings** in the Workbench you want to show. Choose **Share Display**.
-Scan the QR code or copy the link to open the read-only view in a browser. Up to four browsers
+In the dev app, open **Settings** in the Workbench you want to show and turn on **Web Display**.
+Select the QR icon to scan the code or use the copy icon to share the browser link. Press Esc
+or click outside the code to hide it while sharing continues. Up to four browsers
 can watch at once. The computer and browser need a route to each other on a private IPv4 network.
 
 **Use a trusted network only.** The link and readings travel unencrypted. Anyone on the network
@@ -73,7 +74,7 @@ Hold values and the history covered by each chart. Switching tabs, inspecting a 
 enlarging a panel stays local to that browser. If you enter Snapshot, move through history,
 change the layout or switch to File, viewers follow. They cannot control the Workbench.
 
-Choose **Stop Sharing** to disconnect everyone and retire the link. Sharing continues when you
+Turn off **Web Display** to disconnect everyone and retire the link. Sharing continues when you
 hide the window. It ends when the Workbench exits. Start again for a fresh link if the old one
 was forwarded or the network changed. Stopping cannot remove copies a viewer already saved.
 

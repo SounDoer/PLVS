@@ -1,10 +1,19 @@
 import { useState, useEffect } from "react";
-import { Button } from "./ui/button.jsx";
+import { QrCode } from "lucide-react";
+import { SettingsLabelWithTip, SettingsRow } from "./settings/SettingsRow.jsx";
+import { HoverTip } from "./HoverTip.jsx";
+import { Switch } from "./ui/switch.jsx";
+import { IconAction } from "./ui/icon-action.jsx";
+import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.jsx";
 import { CopyTextButton } from "./CopyTextButton.jsx";
 import { writeClipboardText } from "../ipc/clipboard.js";
 import { observeWebDisplay, webDisplaySharing } from "../ipc/webDisplayProbe.js";
 
-function Invitation({ url }) {
+const WEB_DISPLAY_TIP =
+  "Anyone with the link can view all tabs and visible history. Sharing is unencrypted.";
+const SHARE_WARNING = "Unencrypted. Use a trusted network.";
+
+function InvitationCode({ url }) {
   const [code, setCode] = useState(null);
   useEffect(() => {
     let disposed = false;
@@ -14,28 +23,50 @@ function Invitation({ url }) {
         if (!disposed) setCode(value);
       })
       .catch(() => {
-        if (!disposed) setCode(null);
+        if (!disposed) setCode("");
       });
     return () => {
       disposed = true;
     };
   }, [url]);
+  if (code === "") {
+    return (
+      <p role="alert" className="w-36 text-[length:var(--ui-font-m)]">
+        QR code unavailable. Copy the link instead.
+      </p>
+    );
+  }
   return (
-    <div className="flex flex-col items-center gap-2">
-      {code ? (
-        <img className="w-36 max-w-full rounded-xs" src={code} alt="Web Display QR code" />
-      ) : null}
-      <div className="flex w-full min-w-0 items-center gap-1">
-        <span className="min-w-0 flex-1 select-text break-all font-mono text-[length:var(--ui-font-s)]">
-          {url}
-        </span>
-        <CopyTextButton
-          value={url}
-          ariaLabel="copy web display link"
-          writeText={writeClipboardText}
-        />
-      </div>
+    <div className="aspect-square w-36 max-w-full">
+      {code ? <img className="size-full rounded-xs" src={code} alt="Web Display QR code" /> : null}
     </div>
+  );
+}
+
+function Invitation({ url }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <IconAction aria-label="web display qr code" tip={open ? undefined : "Show QR Code"}>
+            <QrCode aria-hidden />
+          </IconAction>
+        </PopoverTrigger>
+        <PopoverContent
+          side="top"
+          aria-label="web display qr code"
+          className="w-max max-w-[min(calc(100vw-1rem),var(--radix-popover-content-available-height))]"
+        >
+          <InvitationCode url={url} />
+        </PopoverContent>
+      </Popover>
+      <CopyTextButton
+        value={url}
+        ariaLabel="copy web display link"
+        writeText={writeClipboardText}
+      />
+    </>
   );
 }
 
@@ -59,23 +90,31 @@ export function WebDisplaySharing() {
     }
   }
   return (
-    <section className="flex flex-col gap-2" aria-label="web display">
-      <div className="flex items-center justify-between gap-2">
-        <span>Web Display</span>
-        <Button variant={running ? "secondary" : "outline"} disabled={pending} onClick={change}>
-          {running ? "Stop Sharing" : "Share Display"}
-        </Button>
-      </div>
-      <p className="text-[length:var(--ui-font-s)] text-muted-foreground">
-        Anyone with the link on your network can view this Workbench, including all tabs and visible
-        history. Sharing is unencrypted. Use a trusted network only.
-      </p>
+    <>
+      <SettingsRow labelNode={<SettingsLabelWithTip label="Web Display" tip={WEB_DISPLAY_TIP} />}>
+        <div className="flex items-center gap-1">
+          {running && url ? <Invitation key={url} url={url} /> : null}
+          <HoverTip
+            tip={running ? "Stop Sharing" : SHARE_WARNING}
+            side="top"
+            align="end"
+            className="inline-flex"
+          >
+            <Switch
+              aria-label="web display"
+              aria-description={running ? "Stop Sharing" : SHARE_WARNING}
+              checked={running}
+              disabled={pending}
+              onCheckedChange={change}
+            />
+          </HoverTip>
+        </div>
+      </SettingsRow>
       {error ? (
-        <p role="alert" className="text-[length:var(--ui-font-s)] text-destructive">
+        <p role="alert" className="break-words text-[length:var(--ui-font-m)] text-destructive">
           {error}
         </p>
       ) : null}
-      {running && url ? <Invitation key={url} url={url} /> : null}
-    </section>
+    </>
   );
 }

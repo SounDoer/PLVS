@@ -282,7 +282,7 @@ alongside bounded history pages. A new measurement, source, frozen view or confi
 replaces the baseline. The server addresses bounded socket queues separately. On overflow
 only that socket must rejoin with a fresh baseline. Reconnect checks the listener session
 to avoid following another Workbench on the same port. This identifier is for continuity
-only. An explicit Share Display action binds one private IPv4 address. The link contains a
+only. Turning on Web Display in Settings binds one private IPv4 address. The link contains a
 fresh invitation in its fragment. The browser sends it during the WebSocket upgrade and
 the host checks the invitation, Host and Origin before adding a viewer. Only the protocol
 name is echoed. No viewer operation is routed to a Workbench command. Stopping drops the

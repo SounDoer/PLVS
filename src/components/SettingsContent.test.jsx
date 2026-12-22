@@ -3,6 +3,7 @@ import { hoverForTip } from "@/testing/dwell.js";
 import { useState } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as webDisplay from "../ipc/webDisplayProbe.js";
 import { SettingsContent } from "./SettingsContent.jsx";
 import { SettingsSheetFrame, SettingsWindowFrame } from "./settings/SettingsFrames.jsx";
 import { BlockingEditorsProvider } from "../hooks/BlockingEditorsContext.jsx";
@@ -76,6 +77,36 @@ describe("shared Settings content", () => {
     expect(summary.parentElement.hasAttribute("open")).toBe(true);
     expect(summary.parentElement.textContent).toContain("Disk full");
   });
+
+  it.each([
+    ["normal", SettingsSheetFrame],
+    ["Dock", SettingsWindowFrame],
+  ])(
+    "places Web above Hardware and dismisses the QR code before the %s frame",
+    async (_name, Frame) => {
+      const observe = vi.spyOn(webDisplay, "observeWebDisplay").mockImplementation((notify) => {
+        notify({ available: true, running: true, url: "http://localhost/" });
+        return () => {};
+      });
+      try {
+        const values = props();
+        render(<SettingsContent {...values} Frame={Frame} />);
+        const web = screen.getByRole("switch", { name: "web display" });
+        const hardware = screen.getByRole("switch", { name: "hardware display" });
+        expect(
+          web.compareDocumentPosition(hardware) & Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy();
+        const qr = screen.getByRole("button", { name: "web display qr code" });
+        fireEvent.click(qr);
+        await screen.findByRole("dialog", { name: "web display qr code" });
+        fireEvent.keyDown(qr, { key: "Escape" });
+        expect(screen.queryByRole("dialog", { name: "web display qr code" })).toBeNull();
+        expect(values.setSettingsOpen).not.toHaveBeenCalled();
+      } finally {
+        observe.mockRestore();
+      }
+    }
+  );
 
   it("renders identical settings sections and controls through both frames", () => {
     const values = props();
