@@ -1,5 +1,7 @@
 //! DSP: PCM → meters (Peak, LUFS, FFT, correlation).
 
+#[cfg(test)]
+mod bounded_loudness;
 pub(crate) mod channel_layouts;
 pub mod channel_sel;
 pub(crate) mod channel_weights;
