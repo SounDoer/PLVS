@@ -165,6 +165,20 @@ one-minute Settings and toolbar/panel retirement intervals, and verifies recreat
 owned process and retains commands, native logs, build fingerprints, and results. Preview pixels,
 dirty-draft behavior, focus, full-screen Spaces, and restart persistence still require native UI review.
 
+### macOS Dock reservation diagnostics
+
+These interactive checks use a disposable host window and write results under
+`artifacts/macos-dock-reservation/`. Use a dedicated desktop session. The integration
+check temporarily changes Dock settings.
+
+- For the isolated Accessibility probe, run `node scripts/verify-macos-dock-reservation.mjs`
+  with Accessibility permission already granted to PLVS Dock Probe.
+- For the app path, start an undocked dev workbench with Accessibility access, set
+  `PLVS_INSTANCE_ID` to its instance ID and run
+  `node scripts/smoke-macos-dock-reservation.mjs <path-to-dev-cli>`. Set
+  `PLVS_SECOND_INSTANCE_ID` to a second undocked dev workbench to exercise display
+  ownership on both edges. Without it, that scenario remains unverified.
+
 ## Linux Dock verification
 
 After building the dev app, run `node scripts/smoke-linux-dock.mjs [dev-executable] [output-directory]`
