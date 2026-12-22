@@ -1,14 +1,18 @@
 /** @vitest-environment jsdom */
 import { act, render } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
+import { readerSession } from "../testing/readerSession.js";
 import { DeviceLinkBridge } from "./DeviceLinkBridge.jsx";
 
 const link = vi.hoisted(() => ({
+  attach: vi.fn(),
   listen: vi.fn(async (_handler) => () => {}),
   adopt: vi.fn(),
   send: vi.fn(),
 }));
 
+vi.mock("../ipc/liveReader.js", () => ({ attachLiveReader: link.attach }));
+vi.mock("./themeColor.js", () => ({ createThemeColorResolver: () => () => 0 }));
 vi.mock("../ipc/env.js", () => ({ isTauri: () => true }));
 vi.mock("../ipc/deviceLink.js", () => ({
   onDeviceLinkEvent: link.listen,
@@ -31,30 +35,29 @@ vi.mock("../lib/runtimeRole.js", () => ({ useCoordinatorRole: () => true }));
 
 // A stopped workbench with an empty layout still sends a Config on connection.
 vi.mock("../runtime/DisplaySnapshotContext.jsx", () => ({
-  useDisplaySnapshot: () => ({ histSourceList: [] }),
+  useFileDisplay: () => null,
 }));
 vi.mock("../runtime/MeterRuntimeContext.jsx", () => ({
-  useMeterRuntimeAssembly: () => ({
-    display: { clock: { getElapsedMs: () => 0 } },
-    routing: { intakeRef: { current: null } },
-  }),
   useMeterRuntime: () => ({ running: false, sourceMode: "live" }),
-  useMeterDisplayState: () => ({ selectedOffset: -1 }),
 }));
 vi.mock("../runtime/SourceActionsContext.jsx", () => ({
   useSourceActions: () => ({ fileImport: { importBusy: false } }),
 }));
+const workspace = { tree: null, panelsById: {}, panelControlsById: {}, panelOrder: [] };
 vi.mock("../workspace/WorkspaceContext.jsx", () => ({
-  useWorkspaceStore: () => ({ state: { tree: null, panelsById: {}, panelControlsById: {} } }),
+  useWorkspaceStore: () => ({ state: workspace }),
 }));
 vi.mock("../hooks/LoudnessProfileContext.jsx", () => ({ useLoudnessProfile: () => ({}) }));
 vi.mock("../hooks/WindowChromeContext.jsx", () => ({ useWindowChrome: () => ({}) }));
 vi.mock("../runtime/AnalysisSessionContext.jsx", () => ({ useAnalysisSession: () => ({}) }));
-vi.mock("../settings/SettingsContext.jsx", () => ({ useAppSettings: () => ({}) }));
+vi.mock("../settings/SettingsContext.jsx", () => ({
+  useAppSettings: () => ({ historyRetentionSec: 60 }),
+}));
 vi.mock("../theme/useResolvedTheme.js", () => ({ useResolvedTheme: () => ({}) }));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  link.attach.mockImplementation(readerSession().attach);
 });
 
 function pendingTrial() {
@@ -73,7 +76,8 @@ function pendingTrial() {
       act(async () => {
         confirm();
       }),
-    clear: () => receive({ state: "action", action: { request: 7, action: "liveClear" } }),
+    clear: () =>
+      receive({ state: "action", connectionId: 2, action: { request: 7, action: "liveClear" } }),
     disconnect: () => receive({ state: "disconnected" }),
     reconnect: () => receive({ ...connected, connectionId: 2 }),
   };
@@ -91,13 +95,13 @@ it("ignores a delayed trial confirmation after disconnect and accepts a fresh co
   trial.disconnect();
   await trial.confirm();
   expect(link.send).not.toHaveBeenCalled();
-  trial.reconnect();
+  await act(async () => trial.reconnect());
   expect(link.send).toHaveBeenCalledWith(2, expect.objectContaining({ type: "config" }));
 });
 
 it("keeps the newer connection when the first trial resolves last", async () => {
   const trial = pendingTrial();
-  trial.reconnect();
+  await act(async () => trial.reconnect());
   await trial.confirm();
   expect(link.send).toHaveBeenCalledWith(2, expect.objectContaining({ type: "config" }));
   expect(link.send).not.toHaveBeenCalledWith(1, expect.anything());
