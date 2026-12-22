@@ -3093,6 +3093,136 @@
     "rust:windows-link@0.101.0": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "95d05cdbaab5a527a9072d2771cedbbbf79705354f2fa9094bcfe140f977d592"
+    },
+    "npm:ansi-regex@5.0.1": {
+      "license": "MIT",
+      "noticeSha256": "e1ab4619d2805e479d3f39b172f9eb967fcb7ed895f95bc7e79a64589a7bc2f4"
+    },
+    "npm:ansi-styles@4.3.0": {
+      "license": "MIT",
+      "noticeSha256": "e1ab4619d2805e479d3f39b172f9eb967fcb7ed895f95bc7e79a64589a7bc2f4"
+    },
+    "npm:camelcase@5.3.1": {
+      "license": "MIT",
+      "noticeSha256": "e1ab4619d2805e479d3f39b172f9eb967fcb7ed895f95bc7e79a64589a7bc2f4"
+    },
+    "npm:cliui@6.0.0": {
+      "license": "ISC",
+      "noticeSha256": "78c184d08d1a8499f32c936fdcd0564889c3d1acb1c3be8378b2aeb7dbf06188"
+    },
+    "npm:color-convert@2.0.1": {
+      "license": "MIT",
+      "noticeSha256": "fff6b5110172e1be25602da5181feaed2b55838708047a6378e53d0b1900a120"
+    },
+    "npm:color-name@1.1.4": {
+      "license": "MIT",
+      "noticeSha256": "704703ada608157a313d5614e380208896b8b0effd60437b3bf24850639f64e2"
+    },
+    "npm:decamelize@1.2.0": {
+      "license": "MIT",
+      "noticeSha256": "8e5b271081f65374a079378b9c3bdbfc8303e613edcfbea71df271e7a585cd39"
+    },
+    "npm:dijkstrajs@1.0.3": {
+      "license": "MIT",
+      "noticeSha256": "24fd2052ec1568c5cae0e23852b4de89e7e386dd1fc22c0b3f826f9f5a375150",
+      "supplements": [
+        {
+          "file": "licenses/license-texts/MIT.txt",
+          "url": "https://opensource.org/license/mit/",
+          "sha256": "9f420f8e43bbd65bddb84463a5f96db1f030fc7ecd4f0b35523b9610e8c3fa21"
+        }
+      ]
+    },
+    "npm:emoji-regex@8.0.0": {
+      "license": "MIT",
+      "noticeSha256": "25ab22ac48b0645ce8789ee97019b3e85793ce0fdb0de8e1d224bbfa8d3d8403"
+    },
+    "npm:find-up@4.1.0": {
+      "license": "MIT",
+      "noticeSha256": "e1ab4619d2805e479d3f39b172f9eb967fcb7ed895f95bc7e79a64589a7bc2f4"
+    },
+    "npm:get-caller-file@2.0.5": {
+      "license": "ISC",
+      "noticeSha256": "08ef6ce226b1aad844ae6e7e6aadc3394f68e6564226a7da761ccddf610835d6"
+    },
+    "npm:is-fullwidth-code-point@3.0.0": {
+      "license": "MIT",
+      "noticeSha256": "e1ab4619d2805e479d3f39b172f9eb967fcb7ed895f95bc7e79a64589a7bc2f4"
+    },
+    "npm:locate-path@5.0.0": {
+      "license": "MIT",
+      "noticeSha256": "e1ab4619d2805e479d3f39b172f9eb967fcb7ed895f95bc7e79a64589a7bc2f4"
+    },
+    "npm:p-limit@2.3.0": {
+      "license": "MIT",
+      "noticeSha256": "e1ab4619d2805e479d3f39b172f9eb967fcb7ed895f95bc7e79a64589a7bc2f4"
+    },
+    "npm:p-locate@4.1.0": {
+      "license": "MIT",
+      "noticeSha256": "e1ab4619d2805e479d3f39b172f9eb967fcb7ed895f95bc7e79a64589a7bc2f4"
+    },
+    "npm:p-try@2.2.0": {
+      "license": "MIT",
+      "noticeSha256": "e1ab4619d2805e479d3f39b172f9eb967fcb7ed895f95bc7e79a64589a7bc2f4"
+    },
+    "npm:path-exists@4.0.0": {
+      "license": "MIT",
+      "noticeSha256": "e1ab4619d2805e479d3f39b172f9eb967fcb7ed895f95bc7e79a64589a7bc2f4"
+    },
+    "npm:pngjs@5.0.0": {
+      "license": "MIT",
+      "noticeSha256": "5e40c80f4ce480b6f5afb81a65d632f1354e9aef291176de5623c2d94016ff41"
+    },
+    "npm:qrcode@1.5.4": {
+      "license": "MIT",
+      "noticeSha256": "54de5204ff18d087fa92c84f7cda70d9b0f353d10ab1de7e1a5d4e16f795900c",
+      "supplements": [
+        {
+          "file": "licenses/upstream/qrcode-1.5.4-core-header.txt",
+          "url": "https://registry.npmjs.org/qrcode/-/qrcode-1.5.4.tgz#package/lib/core/qrcode.js",
+          "sha256": "746098406af06d2bed157818aed05b43c823f757a650b8bed4b8d2b6797ee8c7"
+        }
+      ]
+    },
+    "npm:require-directory@2.1.1": {
+      "license": "MIT",
+      "noticeSha256": "df7d81b43cb7f60e4920b258893ad662289730db0298053cbfdf449dc08c6e07"
+    },
+    "npm:require-main-filename@2.0.0": {
+      "license": "ISC",
+      "noticeSha256": "48db5d2b1aeab5cec2cfedf51ab5dde766a5cb90e9bf88701ae95af4f3ba58cf"
+    },
+    "npm:set-blocking@2.0.0": {
+      "license": "ISC",
+      "noticeSha256": "48db5d2b1aeab5cec2cfedf51ab5dde766a5cb90e9bf88701ae95af4f3ba58cf"
+    },
+    "npm:string-width@4.2.3": {
+      "license": "MIT",
+      "noticeSha256": "e1ab4619d2805e479d3f39b172f9eb967fcb7ed895f95bc7e79a64589a7bc2f4"
+    },
+    "npm:strip-ansi@6.0.1": {
+      "license": "MIT",
+      "noticeSha256": "e1ab4619d2805e479d3f39b172f9eb967fcb7ed895f95bc7e79a64589a7bc2f4"
+    },
+    "npm:which-module@2.0.1": {
+      "license": "ISC",
+      "noticeSha256": "666b2b1e7cc2b99d85dd4548f6e2b79a83708bc253326c7abeabed432c0a0ca5"
+    },
+    "npm:wrap-ansi@6.2.0": {
+      "license": "MIT",
+      "noticeSha256": "e1ab4619d2805e479d3f39b172f9eb967fcb7ed895f95bc7e79a64589a7bc2f4"
+    },
+    "npm:y18n@4.0.3": {
+      "license": "ISC",
+      "noticeSha256": "4f3d5dfc50ae0bde7c46c8f985a102b21087d9550a5aa3fa3ae435dd2e8a481c"
+    },
+    "npm:yargs-parser@18.1.3": {
+      "license": "ISC",
+      "noticeSha256": "48db5d2b1aeab5cec2cfedf51ab5dde766a5cb90e9bf88701ae95af4f3ba58cf"
+    },
+    "npm:yargs@15.4.1": {
+      "license": "MIT",
+      "noticeSha256": "fea82f148534ca2f32805c5a5196b6b1678ff4003f0e86527814276727cd1b82"
     }
   },
   "tools": {
@@ -3252,8 +3382,6 @@
     "npm:acorn-jsx@5.3.2": "MIT",
     "npm:acorn@8.16.0": "MIT",
     "npm:ajv@6.15.0": "MIT",
-    "npm:ansi-regex@5.0.1": "MIT",
-    "npm:ansi-styles@4.3.0": "MIT",
     "npm:ansi-styles@5.2.0": "MIT",
     "npm:aria-query@5.3.0": "Apache-2.0",
     "npm:assertion-error@2.0.1": "MIT",
@@ -3265,26 +3393,19 @@
     "npm:brace-expansion@5.1.2": "MIT",
     "npm:browserslist@4.29.6": "MIT",
     "npm:cacheable@2.5.0": "MIT",
-    "npm:camelcase@5.3.1": "MIT",
     "npm:caniuse-lite@1.0.30001827": "CC-BY-4.0",
     "npm:chai@6.3.0": "MIT",
     "npm:character-entities@2.0.2": "MIT",
-    "npm:cliui@6.0.0": "ISC",
-    "npm:color-convert@2.0.1": "MIT",
-    "npm:color-name@1.1.4": "MIT",
     "npm:convert-source-map@2.0.0": "MIT",
     "npm:cross-spawn@7.1.2": "MIT",
     "npm:data-urls@8.0.0": "MIT",
     "npm:debug@4.4.3": "MIT",
-    "npm:decamelize@1.2.0": "MIT",
     "npm:decimal.js@10.6.0": "MIT",
     "npm:deep-is@0.1.4": "MIT",
     "npm:dequal@2.0.3": "MIT",
     "npm:detect-libc@2.1.2": "Apache-2.0",
-    "npm:dijkstrajs@1.0.3": "MIT",
     "npm:dom-accessibility-api@0.5.16": "MIT",
     "npm:electron-to-chromium@1.5.492": "ISC",
-    "npm:emoji-regex@8.0.0": "MIT",
     "npm:enhanced-resolve@5.26.1": "MIT",
     "npm:entities@9.0.0": "BSD-2-Clause",
     "npm:es-module-lexer@2.3.2": "MIT",
@@ -3307,13 +3428,11 @@
     "npm:fdir@6.5.0": "MIT",
     "npm:fflate@0.8.4": "MIT",
     "npm:file-entry-cache@11.1.5": "MIT",
-    "npm:find-up@4.1.0": "MIT",
     "npm:find-up@5.0.0": "MIT",
     "npm:flat-cache@6.1.23": "MIT",
     "npm:flatted@3.4.4": "ISC",
     "npm:fsevents@2.3.3": "MIT",
     "npm:gensync@1.0.0-beta.2": "MIT",
-    "npm:get-caller-file@2.0.5": "ISC",
     "npm:glob-parent@6.0.2": "ISC",
     "npm:globals@17.15.0": "MIT",
     "npm:graceful-fs@4.2.11": "ISC",
@@ -3329,7 +3448,6 @@
     "npm:is-alphanumerical@2.0.1": "MIT",
     "npm:is-decimal@2.0.1": "MIT",
     "npm:is-extglob@2.1.1": "MIT",
-    "npm:is-fullwidth-code-point@3.0.0": "MIT",
     "npm:is-glob@4.0.3": "MIT",
     "npm:is-potential-custom-element-name@1.0.1": "MIT",
     "npm:isexe@2.0.0": "ISC",
@@ -3357,7 +3475,6 @@
     "npm:lightningcss-win32-x64-msvc@1.33.0": "MPL-2.0",
     "npm:lightningcss@1.33.0": "MPL-2.0",
     "npm:lint-staged@17.7.0": "MIT",
-    "npm:locate-path@5.0.0": "MIT",
     "npm:locate-path@6.0.0": "MIT",
     "npm:lru-cache@11.6.0": "BlueOak-1.0.0",
     "npm:lru-cache@5.1.1": "ISC",
@@ -3372,35 +3489,26 @@
     "npm:node-releases@2.0.65": "MIT",
     "npm:obug@3.0.0": "MIT",
     "npm:optionator@0.9.4": "MIT",
-    "npm:p-limit@2.3.0": "MIT",
     "npm:p-limit@3.1.0": "MIT",
-    "npm:p-locate@4.1.0": "MIT",
     "npm:p-locate@5.0.0": "MIT",
-    "npm:p-try@2.2.0": "MIT",
     "npm:parse5-parser-stream@8.1.1": "MIT",
     "npm:parse5@8.1.1": "MIT",
-    "npm:path-exists@4.0.0": "MIT",
     "npm:path-key@3.1.1": "MIT",
     "npm:picocolors@1.1.1": "ISC",
     "npm:picomatch@4.0.7": "MIT",
     "npm:playwright-core@1.66.0": "Apache-2.0",
     "npm:playwright@1.66.0": "Apache-2.0",
-    "npm:pngjs@5.0.0": "MIT",
     "npm:postcss@8.5.35": "MIT",
     "npm:prelude-ls@1.2.1": "MIT",
     "npm:prettier@3.10.3": "MIT",
     "npm:pretty-format@27.5.1": "MIT",
     "npm:punycode@2.3.1": "MIT",
     "npm:qified@0.10.1": "MIT",
-    "npm:qrcode@1.5.4": "MIT",
     "npm:react-is@17.0.2": "MIT",
-    "npm:require-directory@2.1.1": "MIT",
-    "npm:require-main-filename@2.0.0": "ISC",
     "npm:rolldown@1.4.0": "MIT",
     "npm:saxes@6.0.0": "ISC",
     "npm:semver@6.3.2": "ISC",
     "npm:semver@7.8.6": "ISC",
-    "npm:set-blocking@2.0.0": "ISC",
     "npm:sharp@0.35.6": "Apache-2.0",
     "npm:shebang-command@2.0.0": "MIT",
     "npm:shebang-regex@3.0.0": "MIT",
@@ -3408,8 +3516,6 @@
     "npm:source-map-js@1.3.0": "BSD-3-Clause",
     "npm:std-env@4.3.0": "MIT",
     "npm:string-argv@0.4.0": "MIT",
-    "npm:string-width@4.2.3": "MIT",
-    "npm:strip-ansi@6.0.1": "MIT",
     "npm:tailwindcss@4.3.5": "MIT",
     "npm:tapable@2.3.3": "MIT",
     "npm:tinybench@6.2.4": "MIT",
@@ -3433,18 +3539,13 @@
     "npm:webidl-conversions@8.0.1": "BSD-2-Clause",
     "npm:whatwg-mimetype@5.0.0": "MIT",
     "npm:whatwg-url@17.3.2": "MIT",
-    "npm:which-module@2.0.1": "ISC",
     "npm:which@2.0.2": "ISC",
     "npm:why-is-node-running@3.2.1": "MIT",
     "npm:word-wrap@1.2.5": "MIT",
-    "npm:wrap-ansi@6.2.0": "MIT",
     "npm:xml-name-validator@5.0.0": "Apache-2.0",
     "npm:xmlchars@2.2.0": "MIT",
-    "npm:y18n@4.0.3": "ISC",
     "npm:yallist@3.1.1": "ISC",
     "npm:yaml@2.9.1": "ISC",
-    "npm:yargs-parser@18.1.3": "ISC",
-    "npm:yargs@15.4.1": "MIT",
     "npm:yocto-queue@0.1.0": "MIT",
     "npm:zod-validation-error@4.0.2": "MIT",
     "npm:zod@4.6.7": "MIT",

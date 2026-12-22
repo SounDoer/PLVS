@@ -282,7 +282,12 @@ alongside bounded history pages. A new measurement, source, frozen view or confi
 replaces the baseline. The server addresses bounded socket queues separately. On overflow
 only that socket must rejoin with a fresh baseline. Reconnect checks the listener session
 to avoid following another Workbench on the same port. This identifier is for continuity
-only. The dev listener provides no guest authorization or encryption.
+only. An explicit Share Display action binds one private IPv4 address. The link contains a
+fresh invitation in its fragment. The browser sends it during the WebSocket upgrade and
+the host checks the invitation, Host and Origin before adding a viewer. Only the protocol
+name is echoed. No viewer operation is routed to a Workbench command. Stopping drops the
+listener, all clients and the invitation. HTTP and WebSocket traffic is unencrypted. The
+dev diagnostic port is loopback-only and has no invitation requirement.
 
 Only Loudness, Waveform and
 Spectrogram subscribe to history at the panel scope to resolve a time viewport shared by the

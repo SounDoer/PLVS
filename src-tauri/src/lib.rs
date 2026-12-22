@@ -293,6 +293,7 @@ pub fn run() {
     })
     .invoke_handler(tauri::generate_handler![
       web_display::web_display_publish,
+      web_display::web_display_sharing,
       device_link::device_link_info,
       device_link::device_link_displays,
       device_link::device_link_start,

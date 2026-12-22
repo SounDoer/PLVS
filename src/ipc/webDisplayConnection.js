@@ -5,7 +5,10 @@ export function webDisplaySocketUrl(location) {
   return (location.protocol === "https:" ? "wss:" : "ws:") + "//" + location.host + "/ws";
 }
 
-export function openWebDisplayConnection(url, { WebSocketImpl = WebSocket, show }) {
+export function openWebDisplayConnection(
+  url,
+  { WebSocketImpl = WebSocket, show, invitation = "" }
+) {
   let socket,
     session,
     timer,
@@ -17,7 +20,9 @@ export function openWebDisplayConnection(url, { WebSocketImpl = WebSocket, show 
   const decoder = new TextDecoder();
   function connect() {
     if (stopped || suspended) return;
-    const current = new WebSocketImpl(url);
+    const current = invitation
+      ? new WebSocketImpl(url, ["plvs-view", invitation])
+      : new WebSocketImpl(url);
     socket = current;
     current.binaryType = "arraybuffer";
     function watch() {
@@ -57,7 +62,12 @@ export function openWebDisplayConnection(url, { WebSocketImpl = WebSocket, show 
       if (stopped || socket !== current) return;
       clearTimeout(timeout);
       socket = null;
-      show(null, "Reconnecting to PLVS…");
+      show(
+        null,
+        session
+          ? "Reconnecting to PLVS…"
+          : "Unable to join. Check that sharing is on, the link is current and a viewer slot is available."
+      );
       timer = setTimeout(connect, delay);
       delay = Math.min(8000, delay * 2);
     };

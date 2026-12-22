@@ -58,6 +58,25 @@ Profile rule fields retain their special empty value, meaning the bound is not j
 picker gestures and sliders still preview immediately, except analysis parameters that commit
 when adjustment finishes.
 
+## Web Display
+
+In the dev app, open **Settings** in the Workbench you want to show. Choose **Share Display**.
+Scan the QR code or copy the link to open the read-only view in a browser. Up to four browsers
+can watch at once. The computer and browser need a route to each other on a private IPv4 network.
+
+**Use a trusted network only.** The link and readings travel unencrypted. Anyone on the network
+with the link can view this Workbench and forward the link. A person monitoring the traffic could
+also see it. Only share material you have permission to show.
+
+Viewers see all tabs in the shared layout, including custom titles, channel labels, readings,
+Hold values and the history covered by each chart. Switching tabs, inspecting a reading or
+enlarging a panel stays local to that browser. If you enter Snapshot, move through history,
+change the layout or switch to File, viewers follow. They cannot control the Workbench.
+
+Choose **Stop Sharing** to disconnect everyone and retire the link. Sharing continues when you
+hide the window. It ends when the Workbench exits. Start again for a fresh link if the old one
+was forwarded or the network changed. Stopping cannot remove copies a viewer already saved.
+
 ## Hardware Display
 
 In dev and preview builds, **Hardware Display** connects a compatible USB screen

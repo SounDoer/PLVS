@@ -43,9 +43,14 @@ pub fn accept_key(client_key: &str) -> String {
 }
 
 /// The response that completes the handshake.
-pub fn handshake_response(client_key: &str) -> String {
+pub fn handshake_response(client_key: &str, invited: bool) -> String {
+  let protocol = if invited {
+    "Sec-WebSocket-Protocol: plvs-view\r\n"
+  } else {
+    ""
+  };
   format!(
-    "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {}\r\n\r\n",
+    "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {}\r\n{protocol}\r\n",
     accept_key(client_key)
   )
 }

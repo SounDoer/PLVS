@@ -36,6 +36,7 @@ pub type AssetSource = Arc<dyn Fn(&str) -> Option<Asset> + Send + Sync>;
 pub struct ServerConfig {
   pub bind: SocketAddr,
   pub max_clients: usize,
+  pub require_invite: bool,
 }
 
 enum Outgoing {
@@ -61,6 +62,9 @@ struct PageCounters {
 struct Shared {
   stop: AtomicBool,
   session: String,
+  invitation: Option<String>,
+  host: String,
+  connections: AtomicU64,
   clients: Mutex<HashMap<u64, Client>>,
   next_client: AtomicU64,
   dropped_frames: AtomicU64,
@@ -87,19 +91,23 @@ impl Server {
     let listener = TcpListener::bind(config.bind)?;
     listener.set_nonblocking(true)?;
     let address = listener.local_addr()?;
+    let invitation = if config.require_invite {
+      let mut bytes = [0u8; 16];
+      getrandom::fill(&mut bytes).map_err(io::Error::other)?;
+      Some(format!("{:032x}", u128::from_le_bytes(bytes)))
+    } else if cfg!(any(test, feature = "dev-identity")) && address.ip().is_loopback() {
+      None
+    } else {
+      return Err(io::ErrorKind::PermissionDenied.into());
+    };
     let shared = Arc::new(Shared {
       stop: AtomicBool::new(false),
-      // Distinguish a new Workbench reusing the port. This is not an access token.
-      session: format!(
-        "{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-          .duration_since(std::time::UNIX_EPOCH)
-          .unwrap_or_default()
-          .as_nanos()
-      ),
+      session: format!("{:016x}", getrandom::u64().map_err(io::Error::other)?),
+      host: address.to_string(),
+      invitation,
+      connections: AtomicU64::new(0),
       clients: Mutex::new(HashMap::new()),
-      next_client: AtomicU64::new(1),
+      next_client: AtomicU64::new(getrandom::u64().map_err(io::Error::other)? >> 12),
       dropped_frames: AtomicU64::new(0),
       max_clients: config.max_clients,
     });
@@ -114,6 +122,15 @@ impl Server {
       shared,
       threads: vec![accept],
     })
+  }
+
+  pub fn invitation(&self) -> String {
+    let mut url = format!("http://{}/", self.address());
+    if let Some(token) = &self.shared.invitation {
+      url.push('#');
+      url.push_str(token);
+    }
+    url
   }
 
   pub fn address(&self) -> SocketAddr {
@@ -187,15 +204,31 @@ impl Drop for Server {
   }
 }
 
+struct Connection(Arc<Shared>);
+impl Drop for Connection {
+  fn drop(&mut self) {
+    self.0.connections.fetch_sub(1, Ordering::Relaxed);
+  }
+}
+
 fn accept_loop(listener: TcpListener, shared: Arc<Shared>, assets: AssetSource) {
   while !shared.stop.load(Ordering::Relaxed) {
     match listener.accept() {
-      Ok((stream, _)) => {
+      Ok((stream, peer)) => {
+        if !matches!(peer.ip(),std::net::IpAddr::V4(ip) if ip.is_private()||ip.is_loopback()) {
+          continue;
+        }
+        if shared.connections.load(Ordering::Relaxed) >= 32 {
+          continue;
+        }
+        shared.connections.fetch_add(1, Ordering::Relaxed);
+        let permit = Connection(shared.clone());
         let shared = shared.clone();
         let assets = assets.clone();
         let _ = std::thread::Builder::new()
           .name("web-display-connection".into())
           .spawn(move || {
+            let _permit = permit;
             if let Err(error) = serve_connection(stream, &shared, &assets) {
               log::debug!("Web Display connection ended: {error}");
             }
@@ -258,7 +291,7 @@ fn respond(
   head: bool,
 ) -> io::Result<()> {
   let header = format!(
-    "HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
+    "HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nReferrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
     body.len()
   );
   stream.write_all(header.as_bytes())?;
@@ -284,6 +317,9 @@ fn serve_connection(
     .unwrap_or("/")
     .to_string();
 
+  if shared.invitation.is_some() && request.headers.get("host") != Some(&shared.host) {
+    return respond(&mut stream, "403 Forbidden", "text/plain", b"", false);
+  }
   if path == SOCKET_PATH {
     return serve_socket(stream, shared, &request);
   }
@@ -339,7 +375,18 @@ fn serve_socket(mut stream: TcpStream, shared: &Arc<Shared>, request: &Request) 
   let Some(key) = request.headers.get("sec-websocket-key").filter(|_| upgrade) else {
     return respond(&mut stream, "400 Bad Request", "text/plain", b"", false);
   };
-  if !same_origin(request) {
+  // The fragment never enters a page request. Check the invitation before
+  // allocating a viewer ID or making this socket discoverable by Desktop.
+  let authorized = shared.invitation.as_ref().is_none_or(|invite| {
+    let Some(protocols) = request.headers.get("sec-websocket-protocol") else {
+      return false;
+    };
+    let mut values = protocols.split(',').map(str::trim);
+    values.next() == Some("plvs-view")
+      && values.next() == Some(invite.as_str())
+      && values.next().is_none()
+  });
+  if !authorized || !same_origin(request) || request.method != "GET" {
     return respond(&mut stream, "403 Forbidden", "text/plain", b"", false);
   }
 
@@ -355,7 +402,7 @@ fn serve_socket(mut stream: TcpStream, shared: &Arc<Shared>, request: &Request) 
       .clients
       .lock()
       .map_err(|_| io::Error::other("client list poisoned"))?;
-    if clients.len() >= shared.max_clients {
+    if shared.stop.load(Ordering::Acquire) || clients.len() >= shared.max_clients {
       drop(clients);
       return respond(
         &mut stream,
@@ -377,7 +424,9 @@ fn serve_socket(mut stream: TcpStream, shared: &Arc<Shared>, request: &Request) 
     );
   }
 
-  if let Err(error) = stream.write_all(websocket::handshake_response(key).as_bytes()) {
+  if let Err(error) =
+    stream.write_all(websocket::handshake_response(key, shared.invitation.is_some()).as_bytes())
+  {
     shared.close_client(id);
     return Err(error);
   }
@@ -396,8 +445,10 @@ fn serve_socket(mut stream: TcpStream, shared: &Arc<Shared>, request: &Request) 
           Ok(frame) if frame.opcode == Opcode::Text => {
             let queued = counters.queued.swap(0, Ordering::Relaxed);
             let dropped = counters.dropped.swap(0, Ordering::Relaxed);
-            if let Some(line) = page_report(id, &peer, queued, dropped, &frame.payload) {
-              log::info!("{line}");
+            if reader_shared.invitation.is_none() {
+              if let Some(line) = page_report(id, &peer, queued, dropped, &frame.payload) {
+                log::info!("{line}");
+              }
             }
           }
           Ok(_) => {}
@@ -475,6 +526,9 @@ mod tests {
   use std::net::Ipv4Addr;
 
   fn start(max_clients: usize) -> Server {
+    make_server(max_clients, false)
+  }
+  fn make_server(max_clients: usize, require_invite: bool) -> Server {
     let assets: AssetSource = Arc::new(|path: &str| match path {
       "web-display/web-display.html" => Some(Asset {
         bytes: b"<html>page</html>".to_vec(),
@@ -490,6 +544,7 @@ mod tests {
       ServerConfig {
         bind: (Ipv4Addr::LOCALHOST, 0).into(),
         max_clients,
+        require_invite,
       },
       assets,
     )
@@ -505,6 +560,9 @@ mod tests {
   }
 
   fn open_socket(server: &Server, origin: &str) -> (TcpStream, String) {
+    invited_socket(server, origin, "")
+  }
+  fn invited_socket(server: &Server, origin: &str, token: &str) -> (TcpStream, String) {
     let mut stream = TcpStream::connect(server.address()).unwrap();
     stream
       .set_read_timeout(Some(Duration::from_secs(5)))
@@ -512,7 +570,7 @@ mod tests {
     let host = server.address().to_string();
     write!(
       stream,
-      "GET /ws HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nOrigin: {}\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n",
+      "GET /ws HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nOrigin: {}\r\nSec-WebSocket-Protocol: plvs-view, {token}\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n",
       origin.replace("{host}", &host)
     )
     .unwrap();
@@ -616,6 +674,31 @@ mod tests {
     assert_eq!(read_frame(&mut first), (2, b"two".to_vec()));
     assert_eq!(read_frame(&mut second), (2, b"two".to_vec()));
     server.stop();
+  }
+
+  #[test]
+  fn only_current_invitation_grants_access_and_stop_disconnects_existing_viewers() {
+    let server = make_server(4, true);
+    let url = server.invitation();
+    let token = url.split_once('#').unwrap().1;
+    assert_eq!(token.len(), 32);
+    let origin = "http://{host}";
+    assert!(open_socket(&server, origin).1.contains("403"));
+    assert!(invited_socket(&server, origin, "wrong").1.contains("403"));
+    assert!(invited_socket(&server, "http://elsewhere", token)
+      .1
+      .contains("403"));
+    assert_eq!(server.client_count(), 0);
+    let (mut viewer, head) = invited_socket(&server, origin, token);
+    assert!(head.contains("101 Switching"));
+    assert!(head.contains("Sec-WebSocket-Protocol: plvs-view"));
+    assert!(!head.contains(token));
+    read_json(&mut viewer);
+    server.stop();
+    assert!(!matches!(viewer.read(&mut [0; 1]), Ok(1)));
+    let next = make_server(4, true);
+    assert!(invited_socket(&next, origin, token).1.contains("403"));
+    assert_ne!(next.invitation().split_once('#').unwrap().1, token);
   }
 
   #[test]

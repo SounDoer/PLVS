@@ -1,3 +1,4 @@
+import { WebDisplaySharing } from "./WebDisplaySharing.jsx";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { CircleHelp, ExternalLink } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
@@ -1579,6 +1580,7 @@ export function SettingsContent({
           </>
         ) : null}
 
+        {settingsOpen ? <WebDisplaySharing /> : null}
         {/* Footer */}
         {appVersion ? (
           <>

@@ -42,3 +42,21 @@ it("rejoins only the same Workbench, ignores late events and cancels retries", (
   expect(sockets).toHaveLength(3);
   connection.close();
 });
+
+it("presents the invitation as a protocol header, never in a request URL", () => {
+  const construct = vi.fn();
+  class Socket {
+    constructor(...args) {
+      construct(...args);
+    }
+    close() {}
+  }
+  const token = "a".repeat(32);
+  const client = openWebDisplayConnection("ws://host/ws", {
+    WebSocketImpl: /** @type {typeof WebSocket} */ (/** @type {unknown} */ (Socket)),
+    show: vi.fn(),
+    invitation: token,
+  });
+  expect(construct).toHaveBeenCalledWith("ws://host/ws", ["plvs-view", token]);
+  client.close();
+});

@@ -37,14 +37,21 @@ function show(view, message) {
 applyLayoutToDocument();
 applyThemeToDocument("plvs-dark");
 show(null, "Connecting to PLVS…");
-const connection = openWebDisplayConnection(webDisplaySocketUrl(window.location), { show });
-let stopStats = startWebDisplayStats(connection);
-window.addEventListener("pagehide", () => {
-  stopStats();
-  connection.suspend();
-});
-window.addEventListener("pageshow", (event) => {
-  if (!event.persisted) return;
-  connection.resume();
-  stopStats = startWebDisplayStats(connection);
-});
+const invitation = window.location.hash.slice(1);
+const local = window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost";
+if (/^[a-f0-9]{32}$/.test(invitation) || (local && !invitation)) {
+  const connection = openWebDisplayConnection(webDisplaySocketUrl(window.location), {
+    show,
+    invitation,
+  });
+  let stopStats = invitation ? null : startWebDisplayStats(connection);
+  window.addEventListener("pagehide", () => {
+    stopStats?.();
+    connection.suspend();
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted) return;
+    connection.resume();
+    if (!invitation) stopStats = startWebDisplayStats(connection);
+  });
+} else show(null, "Open the link or scan the QR code in PLVS Settings.");
