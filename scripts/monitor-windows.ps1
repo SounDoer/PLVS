@@ -71,7 +71,11 @@ public static class DesktopObservation {
                     matches = false;
                 }
                 if (r.State == 0x1000 && r.Type == 0x20000) {
-                    if (committed == 0) matches = r.Base - start == (32L << 20);
+                    // Windows can place the cage in either half of the reservation.
+                    if (committed == 0) {
+                        long offset = r.Base - start;
+                        matches = offset == (32L << 20) || offset == (16L << 30) + (32L << 20);
+                    }
                     committed += r.Size;
                 }
                 if (r.Size <= 0 || r.Base + r.Size <= cursor) break;

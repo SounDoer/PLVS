@@ -35,7 +35,8 @@ gaps. An inaccessible cache or unsupported counter gives an unknown value.
 
 The optional Oilpan estimate uses Windows virtual memory region metadata only.
 It reports private committed bytes for the largest matching 32 GiB reservation
-with a 32 MiB initial gap observed on WebView2 159. Samples keep each renderer's
+whose first private commit starts 32 MiB into either half, as observed on WebView2 159.
+Samples keep each renderer's
 estimate and the chart shows the largest available estimate across renderers.
 Other runtime versions may have different layouts. This heuristic cannot establish
 ownership or live object size. Use [Desktop Soak](release-operations.md#desktop-soak)
