@@ -8,7 +8,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { SourceTransportCluster } from "./SourceTransportCluster.jsx";
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
-const source = readFileSync(join(currentDir, "SourceTransportCluster.jsx"), "utf8");
+const css = readFileSync(join(currentDir, "../index.css"), "utf8");
 
 const baseState = {
   sourceLabel: "Live",
@@ -18,97 +18,164 @@ const baseState = {
   actionKind: "startLive",
 };
 
+function renderTransport(state = baseState) {
+  const { container } = render(
+    <SourceTransportCluster
+      state={state}
+      sourceMode="live"
+      onSourceModeChange={vi.fn()}
+      onPrimaryAction={vi.fn()}
+    />
+  );
+  return {
+    pill: container.querySelector(".transport-pill"),
+    trigger: screen.getByRole("button", { name: "Source: Live" }),
+    action: screen.getByRole("button", { name: state.actionLabel }),
+  };
+}
+
+function expectClasses(element, ...classes) {
+  expect(Array.from(element.classList)).toEqual(expect.arrayContaining(classes));
+}
+
+function classTokens(root) {
+  return [root, ...root.querySelectorAll("[class]")].flatMap((node) => Array.from(node.classList));
+}
+
 describe("SourceTransportCluster", () => {
   it("switches transport shell and inherited text colors without animation", () => {
-    expect(source).not.toMatch(/rounded-full p-0\.5 transition-/);
+    const { pill } = renderTransport();
+    expect(Array.from(pill.classList)).not.toContainEqual(
+      expect.stringMatching(/^transition(?:$|-all$|-colors$|-\[.*color)/)
+    );
   });
 
   it("uses Font M throughout the transport pill", () => {
-    expect(source).toMatch(/transport-pill[^"]*var\(--ui-font-m\)/);
-    expect(source).not.toContain("var(--ui-font-mono)");
-    expect(source).not.toContain("--ui-font-s");
-    expect(source).not.toContain("text-[11px]");
-    expect(source).not.toContain("text-[11.5px]");
-    expect(source).not.toContain("text-xs");
+    const { pill, action } = renderTransport();
+    for (const element of [pill, action]) expectClasses(element, "text-[length:var(--ui-font-m)]");
+    expect(classTokens(pill)).not.toContainEqual(
+      expect.stringMatching(/--ui-font-(?:mono|s)|text-\[11(?:\.5)?px\]|text-xs/)
+    );
   });
 
   it("uses semantic borders instead of hard-coded white tints", () => {
-    expect(source).toContain("border-border");
-    expect(source).not.toContain("border-white/");
+    const { pill } = renderTransport();
+    expectClasses(pill, "border-border");
+    expect(classTokens(pill)).not.toContainEqual(expect.stringMatching(/border-white\//));
   });
 
   it("keeps a solid primary accent for the ready action segment", () => {
-    expect(source).toContain("bg-primary text-primary-foreground");
-    expect(source).not.toContain("bg-primary/15 text-primary");
-    expect(source).not.toContain("text-white");
-    expect(source).not.toContain("var(--primary)_12%,transparent");
+    const { action } = renderTransport();
+    expectClasses(action, "bg-primary", "text-primary-foreground");
+    expect(classTokens(action)).not.toContainEqual(
+      expect.stringMatching(/bg-primary\/|text-white|--primary\)_12%,transparent/)
+    );
   });
 
   it("keeps ready chrome readable at minimum surface opacity", () => {
-    expect(source).toContain("border border-border bg-secondary");
-    expect(source).not.toContain("var(--secondary)_55%,transparent");
-    expect(source).not.toContain("var(--border)_70%,transparent");
-    expect(source).not.toContain("var(--primary)_var(--panel-opacity-control)");
-    expect(source).not.toContain("var(--secondary)_var(--panel-opacity-control)");
+    const { pill } = renderTransport();
+    expectClasses(pill, "border", "border-border", "bg-secondary");
+    expect(classTokens(pill)).not.toContainEqual(
+      expect.stringMatching(/--panel-opacity-control|--(?:secondary|border)\)_\d+%,transparent/)
+    );
   });
 
-  it("keeps live and snapshot chrome readable at minimum surface opacity", () => {
-    const css = readFileSync(join(currentDir, "../index.css"), "utf8");
-    for (const name of ["live", "snapshot"]) {
-      for (const [suffix, strength] of [
-        ["surface", 10],
-        ["active", 24],
-        ["hover", 36],
-        ["border", 50],
-      ]) {
-        expect(source).toContain(`var(--ui-${name}-${suffix})`);
-        expect(css).toContain(
-          `--ui-${name}-${suffix}: color-mix(in srgb, var(--ui-activity-${name}) ${strength}%, var(--secondary))`
-        );
-      }
+  it.each([
+    ["live", "STOP", "stopLive"],
+    ["snapshot", "LIVE", "returnToLive"],
+  ])("keeps %s chrome readable at minimum surface opacity", (name, actionLabel, actionKind) => {
+    const { pill, action } = renderTransport({
+      ...baseState,
+      chromeState: name,
+      statusLabel: "00:01:00",
+      actionLabel,
+      actionKind,
+    });
+    const text = `text-[color:var(--ui-activity-${name})]`;
+    expectClasses(
+      pill,
+      text,
+      `border-[color:var(--ui-${name}-border)]`,
+      `bg-[color:var(--ui-${name}-surface)]`
+    );
+    expectClasses(
+      action,
+      text,
+      `bg-[color:var(--ui-${name}-active)]`,
+      `hover:bg-[color:var(--ui-${name}-hover)]`
+    );
+    for (const element of [pill, action]) {
+      expect(element.classList.contains("bg-background")).toBe(false);
+      expect(element.className).not.toMatch(/ui-activity-(?:live|snapshot)[^ ]*transparent/);
     }
-    expect(source).not.toMatch(/ui-activity-(?:live|snapshot)[^\n]*transparent/);
-    expect(source).not.toContain("bg-background text-[color:var(--ui-activity-live)]");
-    expect(source).not.toContain("bg-background text-[color:var(--ui-activity-snapshot)]");
+    for (const [suffix, strength] of [
+      ["surface", 10],
+      ["active", 24],
+      ["hover", 36],
+      ["border", 50],
+    ]) {
+      expect(css).toContain(
+        `--ui-${name}-${suffix}: color-mix(in srgb, var(--ui-activity-${name}) ${strength}%, var(--secondary))`
+      );
+    }
   });
 
   it("uses compact header control sizing", () => {
-    expect(source).toContain("h-[var(--ui-height-s)]");
-    expect(source).toContain('data-label="LIVE"');
-    expect(source).toContain('data-label="CANCEL"');
-    expect(source).toContain("transport-clock-space");
-    expect(source).toContain("font-semibold");
-    expect(source).toContain("pl-3 pr-2");
-    expect(source).toContain("px-1");
-    expect(source).toContain("transport-action ml-1 h-full rounded-full px-2");
-    expect(source).toContain("items-center justify-center gap-1");
-    expect(source).not.toContain("w-[104px]");
-    expect(source).not.toContain("w-[224px]");
-    expect(source).not.toContain("min-w-[86px]");
-    expect(source).not.toContain("max-w-[340px]");
-    expect(source).not.toContain("h-8");
-    expect(source).not.toContain("px-3.5");
+    const { pill, trigger, action } = renderTransport();
+    expectClasses(pill, "h-[var(--ui-height-s)]");
+    expectClasses(pill.querySelector('[data-label="LIVE"]'), "pl-3", "pr-2");
+    expectClasses(pill.querySelector('[data-label="CANCEL"]'), "px-2");
+    expectClasses(pill.querySelector(".transport-clock-space"), "px-1");
+    expectClasses(trigger, "font-semibold", "pl-3", "pr-2");
+    expectClasses(
+      action,
+      "transport-action",
+      "ml-1",
+      "h-full",
+      "rounded-full",
+      "px-2",
+      "items-center",
+      "justify-center",
+      "gap-1"
+    );
+    const tokens = classTokens(pill);
+    for (const size of ["w-[104px]", "w-[224px]", "min-w-[86px]", "max-w-[340px]", "h-8", "px-3.5"])
+      expect(tokens).not.toContain(size);
   });
 
   it("renders source, status, and action as one continuous pill", () => {
-    expect(source).toContain("relative inline-flex max-w-full items-center overflow-hidden");
-    expect(source).toContain("h-[var(--ui-height-s)] rounded-full");
-    expect(source).toContain("p-1");
-    expect(source).toContain("rounded-full pl-3 pr-2");
-    expect(source).not.toContain("relative inline-flex items-center gap-1.5");
-    expect(source).not.toContain("h-[1em] w-px bg-current opacity-30");
-    expect(source).not.toContain("border-l border-current/20");
-    expect(source).not.toContain("rounded-xs px-3 text-[length:var(--ui-font-s)]");
+    const { pill, trigger, action } = renderTransport();
+    expectClasses(
+      pill,
+      "relative",
+      "inline-flex",
+      "max-w-full",
+      "items-center",
+      "overflow-hidden",
+      "rounded-full"
+    );
+    expectClasses(trigger, "rounded-full", "pl-3", "pr-2");
+    for (const segment of [trigger, screen.getByText("Ready"), action])
+      expect(pill.contains(segment)).toBe(true);
+    const tokens = classTokens(pill);
+    for (const divider of ["gap-1.5", "w-px", "border-l", "border-current/20", "rounded-xs"])
+      expect(tokens).not.toContain(divider);
   });
 
   it("allows the pill to shrink alongside the header actions", () => {
-    expect(source).toContain("transport-pill");
-    expect(source).toContain("transport-action-label");
+    const { pill, trigger, action } = renderTransport();
+    expectClasses(pill, "max-w-full");
+    expect(trigger.querySelector(".transport-source-label").textContent).toBe("Live");
+    expect(action.querySelector(".transport-action-label").textContent).toBe("START");
   });
+
   it("sizes the source menu from content and trigger instead of a fixed width", () => {
-    expect(source).toContain("min-w-[var(--radix-popover-trigger-width)]");
-    expect(source).not.toContain("w-44");
-    expect(source).not.toContain("w-72");
+    const { trigger } = renderTransport();
+    fireEvent.click(trigger);
+    const menu = screen.getByRole("menu");
+    expectClasses(menu, "min-w-[var(--radix-popover-trigger-width)]", "w-auto", "p-1");
+    expect(menu.classList.contains("w-44")).toBe(false);
+    expect(menu.classList.contains("w-72")).toBe(false);
   });
 
   it("reserves three hour digits and grows only for longer clocks", () => {

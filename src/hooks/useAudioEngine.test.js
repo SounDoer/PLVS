@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { standIn } from "../testing/standIn.js";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { useRef, useState } from "react";
 import { FrameIntake } from "../lib/FrameIntake.js";
 import { usePeakEnvelope } from "./usePeakEnvelope.js";
@@ -119,6 +119,25 @@ function useHarness({
   });
 
   return { audioRef, frameRef, latestAudioRef, selectedOffsetRef };
+}
+
+function controlAppRetryClock() {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+}
+
+// A queued frame or readiness notification must not bypass the two-second retry.
+async function expectAppRetry(previousStarts) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1999);
+  });
+  expect(startAudioCapture).toHaveBeenCalledTimes(previousStarts);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1);
+  });
+  expect(startAudioCapture).toHaveBeenCalledTimes(previousStarts + 1);
 }
 
 describe("useAudioEngine", () => {
@@ -1100,17 +1119,20 @@ describe("useAudioEngine", () => {
       };
       const { rerender } = renderHook((current) => useHarness(current), { initialProps: props });
       await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());
+      controlAppRetryClock();
       vi.mocked(startAudioCapture).mockRejectedValueOnce(
         kind === "native string" ? unavailable : new Error(unavailable)
       );
-      rerender({ ...props, captureDeviceId: applicationId });
-      await waitFor(() => expect(transport.markSourceWaiting).toHaveBeenCalledOnce());
+      await act(async () => {
+        rerender({ ...props, captureDeviceId: applicationId });
+      });
+      expect(transport.markSourceWaiting).toHaveBeenCalledOnce();
       expect(transport.halt).not.toHaveBeenCalled();
       expect(props.intake.reset).not.toHaveBeenCalled();
       expect(props.resetTimer).not.toHaveBeenCalled();
       expect(measurementOwner.commitSession).toHaveBeenCalledOnce();
       expect(measurementOwner.abortSession).toHaveBeenCalledOnce();
-      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(3), { timeout: 4000 });
+      await expectAppRetry(2);
       expect(props.intake.reset).not.toHaveBeenCalled();
       const { onFrame } = vi.mocked(startAudioCapture).mock.lastCall[0];
       act(() => onFrame({ seq: 0, peakDb: [-12], rmsDb: [-24] }));
@@ -1190,6 +1212,7 @@ describe("useAudioEngine", () => {
       };
       renderHook(() => useHarness(props));
       await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());
+      controlAppRetryClock();
       act(() => engineEvents.mixStatus({ unavailable: ["another-app"] }));
       expect(transport.markSourceWaiting).not.toHaveBeenCalled();
       const initialFrame = vi.mocked(startAudioCapture).mock.lastCall[0].onFrame;
@@ -1202,7 +1225,7 @@ describe("useAudioEngine", () => {
       expect(props.intake.pushFrame).toHaveBeenCalledOnce();
       expect(props.intake.reset).not.toHaveBeenCalled();
       if (becomesReady) act(() => engineEvents.mixStatus({ unavailable: [] }));
-      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2), { timeout: 4000 });
+      await expectAppRetry(1);
       expect(startAudioCapture).toHaveBeenLastCalledWith(
         expect.objectContaining({ continueSession: false })
       );
@@ -1239,6 +1262,7 @@ describe("useAudioEngine", () => {
       };
       renderHook(() => useHarness(props));
       await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());
+      controlAppRetryClock();
       act(() => engineEvents.mixStatus({ unavailable: [id] }));
       expect(transport.markSourceWaiting).toHaveBeenCalledOnce();
       const queuedFrame = vi.mocked(startAudioCapture).mock.lastCall[0].onFrame;
@@ -1246,7 +1270,7 @@ describe("useAudioEngine", () => {
       expect(props.intake.pushFrame).not.toHaveBeenCalled();
       expect(props.intake.reset).not.toHaveBeenCalled();
       if (ready) act(() => engineEvents.mixStatus({ unavailable: [] }));
-      await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2), { timeout: 4000 });
+      await expectAppRetry(1);
       const { onFrame } = vi.mocked(startAudioCapture).mock.lastCall[0];
       act(() => onFrame({ seq: 0, peakDb: [-12], rmsDb: [-24] }));
       expect(props.intake.pushFrame).toHaveBeenCalledOnce();

@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   checkContentReview,
   contentSnapshot,
@@ -37,8 +37,12 @@ function review() {
   return record;
 }
 
-beforeEach(() => {
-  cwd = mkdtempSync(join(tmpdir(), "plvs-content-review-"));
+// Copy the committed history, including tags and index. Each case can still
+// change or delete files and tags without affecting any other case.
+let template;
+beforeAll(() => {
+  template = mkdtempSync(join(tmpdir(), "plvs-review-template-"));
+  cwd = template;
   git("init", "-q");
   git("config", "user.email", "test@example.com");
   git("config", "user.name", "Test");
@@ -51,11 +55,17 @@ beforeEach(() => {
   write("package.json", JSON.stringify({ version: "1.0.1" }));
   commit();
 });
+afterAll(() => rmSync(template, { recursive: true, force: true }));
+
+beforeEach(() => {
+  cwd = mkdtempSync(join(tmpdir(), "plvs-content-review-"));
+  cpSync(template, cwd, { recursive: true });
+});
 afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 
 describe("release content review", () => {
   it("requires a review but allows committing the review without a circular fingerprint", () => {
-    expect(() => checkContentReview(cwd)).toThrow();
+    expect(() => checkContentReview(cwd)).toThrow(/ENOENT/);
     const record = review();
     expect(checkContentReview(cwd).contentSha256).toBe(record.contentSha256);
     commit();
@@ -75,7 +85,7 @@ describe("release content review", () => {
       ]) {
         record.reviews[area] = decision;
         write(REVIEW_PATH, JSON.stringify(record));
-        expect(() => checkContentReview(cwd)).toThrow();
+        expect(() => checkContentReview(cwd)).toThrow(new RegExp(area));
       }
     }
   );
