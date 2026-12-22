@@ -16,10 +16,13 @@ export function lastPassingAncestor(shas, head, cwd = process.cwd()) {
   });
 }
 
-function passingRuns() {
+// Stay well inside the scope job's five minutes: a stalled lookup must still select every lane.
+export function passingRuns({ timeout = 60_000, env = process.env } = {}) {
   const args = "run list --workflow ci.yml --branch main --event push --status success --limit 50";
   const output = execFileSync("gh", [...args.split(" "), "--json", "headSha"], {
     encoding: "utf8",
+    timeout,
+    env,
   });
   return JSON.parse(output).map((run) => run.headSha);
 }
