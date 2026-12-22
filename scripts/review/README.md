@@ -54,7 +54,9 @@ Set `PLVS_CLAUDE_BIN` to override the `claude` executable. Each CLI needs workin
 | `review.md`, `result.schema.json` | Provider-independent reviewer instructions and output schema                                                                        |
 | `result.json`, `adapter.log`      | Validated review output and adapter diagnostics                                                                                     |
 
-`request.json` uses version `2`. `base` and `head` are full commit IDs, and `intent` is the expected
+New requests use version `2`. Manual validation also accepts version `1` requests with the
+original ungraded findings. The runner selects its bundled schema by request version.
+`base` and `head` are full commit IDs, and `intent` is the expected
 behavior. `changedFiles` lists Git paths in the patch, and `snapshotFiles` lists paths relative to
 `source/`. `context`, `evidence`, and `prior` list paths relative to the request directory. The snapshot contains committed content
 and has no repository history. If more source is needed, repeat the request with `--include`.

@@ -57,6 +57,7 @@ describe("independent change review", () => {
     writeFileSync(join(repo, "run.log"), "observed intended behavior\n");
     writeFileSync(join(repo, "dependency.txt"), "related dependency excerpt\n");
     writeFileSync(join(repo, "decisions.md"), "Example: accept\n");
+    writeFileSync(join(repo, "followup.md"), "Follow-up: fix\n");
     writeFileSync(
       adapter,
       `
@@ -73,6 +74,7 @@ describe("independent change review", () => {
       assert.equal(readFileSync(request.context[0], 'utf8'), 'related dependency excerpt\\n');
       assert.equal(readFileSync(request.evidence[0], 'utf8'), 'observed intended behavior\\n');
       assert.equal(readFileSync(request.prior[0], 'utf8'), 'Example: accept\\n');
+      assert.equal(readFileSync(request.prior[1], 'utf8'), 'Follow-up: fix\\n');
       assert.deepEqual(request.snapshotFiles, ['original.txt', 'neighbor.txt']);
       console.error('reviewer diagnostic');
       console.log(JSON.stringify({head: request.head, findings: [{path: 'original.txt', line: 1,
@@ -89,6 +91,8 @@ describe("independent change review", () => {
       "run.log",
       "--prior",
       "decisions.md",
+      "--prior",
+      "followup.md",
       "--",
       process.execPath,
       adapter
@@ -136,6 +140,25 @@ describe("independent change review", () => {
       /severity must be one of/
     );
     expect(validate({ ...clean, findings: [], extra: true }).stderr).toMatch(/unexpected fields/);
+    expect(validate({ ...clean, findings: [{ ...finding, origin: "unknown" }] }).stderr).toMatch(
+      /origin must be one of/
+    );
+    const legacy = { ...finding };
+    delete legacy.origin;
+    expect(validate({ ...clean, findings: [legacy] }).status).toBe(1);
+    delete legacy.severity;
+    expect(validate({ ...clean, findings: [legacy] }).status).toBe(1);
+
+    const requestFile = join(directory, "request.json");
+    const request = JSON.parse(readFileSync(requestFile, "utf8"));
+    writeFileSync(requestFile, JSON.stringify({ ...request, version: 1 }));
+    expect(validate({ ...clean, findings: [legacy] }).status).toBe(0);
+    expect(validate({ ...clean, findings: [finding] }).status).toBe(1);
+    expect(validate({ ...clean, findings: [{ ...legacy, line: 2 }] }).stderr).toMatch(
+      /Invalid snapshot line/
+    );
+    writeFileSync(requestFile, JSON.stringify({ ...request, version: 3 }));
+    expect(validate(clean).stderr).toMatch(/Unsupported review request version/);
   });
 
   it("keeps the diagnostics when the adapter fails and omits a result", () => {

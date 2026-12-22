@@ -16,6 +16,9 @@ import { fileURLToPath } from "node:url";
 
 const schemaFile = fileURLToPath(new URL("result.schema.json", import.meta.url));
 const resultSchema = JSON.parse(readFileSync(schemaFile, "utf8"));
+const legacyResultSchema = JSON.parse(
+  readFileSync(new URL("result.v1.schema.json", import.meta.url), "utf8")
+);
 const maxBuffer = 32 * 1024 * 1024;
 const usage = `Usage: npm run review:change -- --base <ref> [--head <ref>] --intent <text>
   [--include <repo-file>]... [--context <file>]... [--evidence <file>]... [--prior <file>]...
@@ -223,8 +226,11 @@ function validateShape(value, schema, label) {
 }
 
 function validateResult(directory, result) {
-  validateShape(result, resultSchema, "result");
   const request = JSON.parse(readFileSync(join(directory, "request.json"), "utf8"));
+  if (request.version !== 1 && request.version !== 2) {
+    throw new Error(`Unsupported review request version: ${request.version}`);
+  }
+  validateShape(result, request.version === 1 ? legacyResultSchema : resultSchema, "result");
   if (result.head !== request.head) throw new Error("Result head does not match the request");
   const files = new Set(request.snapshotFiles);
   for (const { path, line } of result.findings) {
