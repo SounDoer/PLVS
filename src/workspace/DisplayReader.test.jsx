@@ -80,3 +80,57 @@ it("renders every shared tab from one reader and follows the Workbench cursor", 
     await reader.detach();
   }
 });
+
+it("updates both read-only meters when a stopped reader publishes a Hold reset", async () => {
+  const session = readerSession();
+  const workspace = {
+    tree: { type: "leaf", tabs: ["level"], activeTab: "level" },
+    panelOrder: ["level"],
+    panelsById: { level: { id: "level", moduleId: "levelMeter" } },
+    panelControlsById: { level: { levelMeterMode: "peak", levelMeterMaxHold: "hold" } },
+  };
+  const settings = { workspace, historyRetentionSec: 60, running: false, followDesktop: true };
+  const state = displayLayout(workspace, { width: 800, height: 480, dividerPx: 4 });
+  const publish = vi.fn();
+  const reader = await openLiveReader({ attach: session.attach, settings, publish });
+  try {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+        unobserve() {}
+      }
+    );
+    session.record(observation(1));
+    session.clients[0].send(1);
+    await Promise.resolve();
+    function Pair({ view }) {
+      const { data } = useDisplayData(displayReaderInputs(view, settings));
+      return (
+        <>
+          <DisplayWorkspace state={state} {...data} />
+          <DisplayWorkspace state={state} {...data} />
+        </>
+      );
+    }
+    const before = publish.mock.lastCall[0];
+    const root = render(<Pair view={before} />);
+    const holds = () => root.container.querySelectorAll("[data-hold-line]");
+    expect(holds()).toHaveLength(4);
+    expect(within(root.container).queryByRole("button", { name: "reset max hold" })).toBeNull();
+    fireEvent.click(holds()[0]);
+    expect(holds()).toHaveLength(4);
+    reader.clearHold("level", null, null);
+    await Promise.resolve();
+    const after = publish.mock.lastCall[0];
+    expect(after).not.toBe(before);
+    expect(after.displayAudio.peakDb).toBe(before.displayAudio.peakDb);
+    root.rerender(<Pair view={after} />);
+    expect(holds()).toHaveLength(0);
+    root.unmount();
+  } finally {
+    vi.unstubAllGlobals();
+    await reader.detach();
+  }
+});
