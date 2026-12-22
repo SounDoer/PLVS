@@ -55,7 +55,7 @@ export function useVectorscopeDisplay() {
     vectorscopeResetEpoch = 0,
     fileDisplayIntake = null,
   } = useHistoryData();
-  const { panelId, panelControls, panelVisible } = usePanelInstanceData();
+  const { panelId, readOnly, panelControls, panelVisible } = usePanelInstanceData();
   const panelActive = panelVisible !== false;
   const normalizedPanelControls = displayPeakControls(
     normalizePanelControls(panelControls),
@@ -69,8 +69,8 @@ export function useVectorscopeDisplay() {
   const vectorscopeKey = vectorscopeRequestKeyFromControls(effectivePanelControls);
   const isSnapshot = selectedOffset >= 0;
   const gestureAvailability = vectorscopeGestureAvailability(normalizedPanelControls, isSnapshot);
-  const canHoldSlow = gestureAvailability.holdSlow === true;
-  const canResetMaxHold = gestureAvailability.resetMaxHold === true;
+  const canHoldSlow = !readOnly && gestureAvailability.holdSlow === true;
+  const canResetMaxHold = !readOnly && gestureAvailability.resetMaxHold === true;
   const [holdSlowActive, setHoldSlowActive] = useState(false);
   const holdSlowTimerRef = useRef(null);
   const holdSlowPointerRef = useRef(null);

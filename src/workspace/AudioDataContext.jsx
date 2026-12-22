@@ -47,6 +47,7 @@ import { createContext, use, useContext, useState, useSyncExternalStore } from "
  *   sourceMode: any,
  *   fileDisplayIntake?: import("../lib/FrameIntake.js").FrameIntake | null,
  *   panelNotice?: string,
+ *   readOnly?: boolean,
  *   historyOff?: boolean,
  *   historyMaxWindowSec: any,
  *   historyWindowSec: number,

@@ -1,5 +1,5 @@
 import { usePanelInstanceData } from "../workspace/AudioDataContext.jsx";
-import { useUiNavigationTarget } from "./UiNavigationContext.jsx";
+import { useUiNavigationTarget } from "./uiTargetRegistry.js";
 
 /**
  * Exposes the numbers behind what a panel last drew to Agent Control's read-only measurement

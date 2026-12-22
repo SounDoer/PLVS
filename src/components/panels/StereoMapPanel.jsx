@@ -135,7 +135,8 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
     setSelectedOffset,
     captureCurrentSnapshot,
   } = usePanelSnapshotHistory();
-  const { panelId, panelControls, onPanelControlsChange, panelVisible } = usePanelInstanceData();
+  const { panelId, readOnly, panelControls, onPanelControlsChange, panelVisible } =
+    usePanelInstanceData();
   const normalizedPanelControls = useMemo(
     () => normalizePanelControls(panelControls),
     [panelControls]
@@ -287,7 +288,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
   const peakRef = useRef(null);
   const [reset, setReset] = useState(0);
   const clearHeld =
-    !isSnapshot && holdVisible
+    !readOnly && !isSnapshot && holdVisible
       ? () => {
           if (managed) livePanelPeaks.clear(panelId, stereoMapKey);
           peakRef.current = null;

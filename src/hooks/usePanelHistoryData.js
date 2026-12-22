@@ -1,6 +1,6 @@
 import { chartTimestampMs } from "../lib/snapshotResolve.js";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { UI_PREFERENCES } from "../uiPreferences.js";
+import { UI_PREFERENCES } from "../preferences/data.js";
 import {
   fileAxisClock,
   buildHistoryTimeAxisLabels,
@@ -53,11 +53,9 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
   useEffect(() => () => clearTimeout(hudTimerRef.current), []);
 
   const waveformBlocks = moduleId === "waveform" ? historyData?.waveformBlocks : null;
-  const interactive = !!(
-    historyData?.running ||
-    historyData?.hasHistoryData ||
-    waveformBlocks?.length
-  );
+  const interactive =
+    !historyData?.readOnly &&
+    !!(historyData?.running || historyData?.hasHistoryData || waveformBlocks?.length);
   const totalSamples = historySampleCount(
     historyData?.histSourceList,
     waveformBlocks,

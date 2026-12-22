@@ -1,3 +1,5 @@
+import { UiSurfaceRegistryContext } from "./uiTargetRegistry.js";
+export { useUiNavigationTarget } from "./uiTargetRegistry.js";
 import { declaredTargets } from "./uiTargets.js";
 import { scrollUiTarget } from "./uiScroll.js";
 import { flushSync } from "react-dom";
@@ -25,7 +27,6 @@ import {
 } from "./uiNavigationModel.js";
 
 const UiNavigationContext = createContext(null);
-const UiSurfaceRegistryContext = createContext(null);
 
 export function UiNavigationProvider({
   children,
@@ -892,18 +893,6 @@ export function useUiSurface({
   }, [active, descriptorKey, registry, surfaceId]);
 
   return active ? surfaceId : null;
-}
-
-export function useUiNavigationTarget(kind, targetOrController, maybeController = undefined) {
-  const registry = useContext(UiSurfaceRegistryContext);
-  const key = maybeController === undefined ? kind : `${kind}:${targetOrController}`;
-  const controller = maybeController ?? targetOrController;
-  const controllerRef = useRef(controller);
-  controllerRef.current = controller;
-  useEffect(() => {
-    if (!registry || !key) return undefined;
-    return registry.registerUiTarget(key, controllerRef);
-  }, [key, registry]);
 }
 
 /** Internal adapter boundary for Settings rendered in its accessory WebView. */

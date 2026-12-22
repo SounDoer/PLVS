@@ -28,7 +28,7 @@ import {
   useLevelMeterPlaybackMax,
   useLevelMeterPlaybackMaxChannels,
 } from "../../hooks/useLevelMeterPlaybackMax.js";
-import { useLoudnessProfile } from "../../hooks/LoudnessProfileContext.jsx";
+import { usePanelProfile } from "../../hooks/PanelProfile.jsx";
 import { levelMeterBackground, levelMeterMarkerStatus } from "../../lib/levelMeterColors.js";
 import { loudnessMeterMarkerClass } from "../../lib/loudnessProfileStatusClasses.js";
 import {
@@ -657,8 +657,9 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     snapshotPlaybackMax,
     measurementResetEpoch,
   } = useFrameData();
-  const { panelId, panelControls, onPanelControlsChange, panelVisible } = usePanelInstanceData();
-  const { document: loudnessProfileDocument } = useLoudnessProfile();
+  const { panelId, readOnly, panelControls, onPanelControlsChange, panelVisible } =
+    usePanelInstanceData();
+  const loudnessProfileDocument = usePanelProfile();
   // Only evaluated readings can carry a Profile status color.
   const profileActive = Boolean(loudnessProfileDocument);
   const normalizedPanelControls = useMemo(
@@ -774,7 +775,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     hold: normalizedPanelControls.levelMeterMaxHold,
     min: levelMeterYRange.min,
   });
-  const livePeak = isPeak && !peakFrozen;
+  const livePeak = !readOnly && isPeak && !peakFrozen;
   const resetSample =
     livePeak && (holdMode === "hold" || readout === "samplePeakMax") ? onResetSamplePeakMax : null;
   const resetTrue = livePeak && (truePeakMarker || readout === "truePeakMax") ? onResetTpMax : null;

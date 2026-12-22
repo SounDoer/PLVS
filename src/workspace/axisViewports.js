@@ -1,7 +1,7 @@
 /** @import { AxisViewports } from "./types.js" */
 import { FREQUENCY_VIEWPORT } from "../math/axisInteractionMath.js";
 import { HISTORY_MIN_WINDOW_SEC } from "../math/historyMath.js";
-import { UI_PREFERENCES } from "../uiPreferences.js";
+import { UI_PREFERENCES } from "../preferences/data.js";
 import { isNumber, normalizeRange } from "../lib/rangeNormalization.js";
 
 /**
@@ -235,4 +235,14 @@ export function axisKindForRangeRow(moduleId, minKey) {
       (kindId) => AXIS_VIEWPORTS[kindId].members[moduleId]?.minKey === minKey
     ) ?? null
   );
+}
+
+export function resolvePanelAxes(state, panelId) {
+  if (!panelId) return null;
+  const resolved = {};
+  for (const kindId of Object.keys(AXIS_VIEWPORTS)) {
+    const viewport = resolveAxisViewport(state, panelId, kindId);
+    if (viewport) resolved[kindId] = viewport;
+  }
+  return Object.keys(resolved).length > 0 ? resolved : null;
 }

@@ -3,14 +3,14 @@ import { cn } from "@/lib/utils";
 import { memo, useLayoutEffect, useRef, useState } from "react";
 import { StatsOff } from "../StatsOff.jsx";
 import { DialogueActivityDot } from "../DialogueActivityDot.jsx";
-import { UI_PREFERENCES } from "../../uiPreferences";
+import { UI_PREFERENCES } from "../../preferences/data.js";
 import {
   useFrameData,
   useMetricsData,
   usePanelInstanceData,
 } from "../../workspace/AudioDataContext.jsx";
 import { HoverTip } from "@/components/HoverTip";
-import { useLoudnessProfile } from "../../hooks/LoudnessProfileContext.jsx";
+import { usePanelProfile } from "../../hooks/PanelProfile.jsx";
 import { loudnessProfileEvaluate } from "../../lib/loudnessProfileEvaluate.js";
 import { watchedMetricIds } from "../../lib/loudnessProfileCatalog.js";
 import { buildStatsValues, DIALOGUE_STAT_IDS } from "../../lib/statsCatalog.js";
@@ -202,7 +202,7 @@ export function StatsPanel() {
   const { statsMetrics, dialogueActiveNow, dialogueOffHint } = useMetricsData();
   const { displayAudio } = useFrameData() ?? {};
   const { panelControls, panelId, panelVisible } = usePanelInstanceData();
-  const { document: loudnessProfileDocument } = useLoudnessProfile();
+  const loudnessProfileDocument = usePanelProfile();
   const statsVisibleIds = panelControls?.statsVisibleIds;
   const statsOrder = panelControls?.statsOrder;
   const visibleIds = Array.isArray(statsVisibleIds) ? statsVisibleIds : [];

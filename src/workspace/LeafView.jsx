@@ -30,7 +30,7 @@ import {
   useSnapshotMode,
 } from "./AudioDataContext.jsx";
 import { PanelHistoryScope } from "./PanelHistoryScope.jsx";
-import { usePanelAxisViewports } from "./axisViewportHooks.js";
+import { usePanelAxisViewports } from "./usePanelAxisViewports.js";
 import { HelpPopover } from "../components/HelpPopover.jsx";
 import { HoverTip } from "@/components/HoverTip";
 import { PanelSettingsMenu } from "../components/PanelSettingsMenu.jsx";

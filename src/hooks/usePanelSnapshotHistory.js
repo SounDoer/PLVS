@@ -7,7 +7,7 @@ export function usePanelSnapshotHistory(enabled = true) {
   const history = useHistoryData(enabled);
   // Allow 100 ms for entry and 1.5 s to read before PanelNotice fades out.
   const [notice, showNotice] = useTransientStatus(1600);
-  if (!history?.historyOff) return history;
+  if (history?.readOnly || !history?.historyOff) return history;
   const refuse = () => showNotice(HISTORY_OFF_MESSAGE);
   return {
     ...history,

@@ -1,5 +1,5 @@
 import { usePanelInstanceData } from "../workspace/AudioDataContext.jsx";
-import { useUiNavigationTarget } from "./UiNavigationContext.jsx";
+import { useUiNavigationTarget } from "./uiTargetRegistry.js";
 
 /**
  * Exposes a panel's chart gestures that have no other command to Agent Control, through the same

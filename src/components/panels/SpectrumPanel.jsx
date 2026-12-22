@@ -126,7 +126,8 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     fileDisplayIntake = null,
     sourceMode,
   } = usePanelSnapshotHistory();
-  const { panelId, panelVisible, panelControls, onPanelControlsChange } = usePanelInstanceData();
+  const { panelId, readOnly, panelVisible, panelControls, onPanelControlsChange } =
+    usePanelInstanceData();
   const normalizedPanelControls = useMemo(
     () => normalizePanelControls(panelControls),
     [panelControls]
@@ -356,10 +357,9 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
 
   // Live only: in a snapshot the fill is reconstructed from history, so there is nothing here to
   // clear.
-  const { clearMaxHold: clearMaxHoldOnClick, holdSlow: canHoldSlow } = spectrumGestureAvailability(
-    normalizedPanelControls,
-    isSnapshot
-  );
+  const { clearMaxHold: clearMaxHoldOnClick, holdSlow: canHoldSlow } = readOnly
+    ? { clearMaxHold: false, holdSlow: false }
+    : spectrumGestureAvailability(normalizedPanelControls, isSnapshot);
   const clearHeld = useCallback(() => {
     if (managed) managed.clear();
     else spectrumState.clear();

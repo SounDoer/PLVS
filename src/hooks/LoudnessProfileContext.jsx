@@ -1,3 +1,4 @@
+import { PanelProfile } from "./PanelProfile.jsx";
 import {
   createContext,
   useCallback,
@@ -768,7 +769,9 @@ export function LoudnessProfileProvider({ children, seedColdStart = true }) {
   );
 
   return (
-    <LoudnessProfileContext.Provider value={value}>{children}</LoudnessProfileContext.Provider>
+    <LoudnessProfileContext.Provider value={value}>
+      <PanelProfile value={value.document ?? null}>{children}</PanelProfile>
+    </LoudnessProfileContext.Provider>
   );
 }
 
@@ -790,7 +793,9 @@ export function LoudnessProfilePreviewProvider({ document, children }) {
     [document]
   );
   return (
-    <LoudnessProfileContext.Provider value={value}>{children}</LoudnessProfileContext.Provider>
+    <LoudnessProfileContext.Provider value={value}>
+      <PanelProfile value={value.document ?? null}>{children}</PanelProfile>
+    </LoudnessProfileContext.Provider>
   );
 }
 
