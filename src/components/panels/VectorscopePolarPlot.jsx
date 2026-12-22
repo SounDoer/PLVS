@@ -267,7 +267,10 @@ export function VectorscopePolarPlot({
     // 1 CSS px, the same grid weight as every other chart; it does not follow the trace token.
     drawGrid(ctx, geometry, guideColor, chartGuideWidth(canvas) * dpr);
 
-    if (effectiveRows.length === 0) return;
+    // A remote follower receives the already accumulated fan without its source rows.
+    const preparedFan =
+      !snapshot && mode === "polarLevel" && livePolar?.prepared && livePolar.envelope;
+    if (effectiveRows.length === 0 && !preparedFan) return;
     if (mode === "polarSample") {
       drawPolarSample(ctx, effectiveRows, geometry, traceColor, dpr, snapshot, persistenceMs);
       return;

@@ -253,15 +253,6 @@ pub(crate) fn attach_live_reader(
   desktop_stream_id: Option<u32>,
   on_frame: Channel<InvokeResponseBody>,
 ) -> Result<ReaderState, String> {
-  #[cfg(feature = "dev-identity")]
-  let on_frame = if desktop_stream_id.is_some() {
-    use tauri::Manager;
-    window
-      .state::<crate::web_display::WebDisplay>()
-      .attach(on_frame)
-  } else {
-    on_frame
-  };
   state.live.attach_reader(
     window.label(),
     &history,

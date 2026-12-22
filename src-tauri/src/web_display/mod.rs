@@ -1,28 +1,17 @@
-//! Web Display: a Workbench serving its view to a browser on the LAN (an iPad or a phone).
-//! The page is the desktop React app built by `vite.web-display.config.js`; it mirrors this
-//! Workbench's persisted state read-only and renders the frames this Workbench forwards.
-//!
-//! The prototype mirrors the desktop Live channel at the IPC boundary. It shares the desktop
-//! delivery rate and analysis selection. Only the dev identity starts the server,
-//! through the environment variables read by `start_from_environment`.
+//! Dev-only browser delivery of the active Workbench presentation.
 
 #![cfg_attr(not(feature = "dev-identity"), allow(dead_code))]
 
 pub mod server;
-pub mod state;
 pub mod websocket;
 
 use std::net::SocketAddr;
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
-use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Manager, Runtime};
 
-use server::{Asset, AssetSource, Server, ServerConfig, StateSource};
+use server::{Asset, AssetSource, Server, ServerConfig};
 
-const STATE_INTERVAL: Duration = Duration::from_secs(1);
 const MAX_PAGES: usize = 4;
 
 /// Managed state: the running server, if any.
@@ -31,24 +20,27 @@ pub struct WebDisplay {
   running: Mutex<Option<Server>>,
 }
 
-impl WebDisplay {
-  /// Wrap both the initial desktop channel and its replacement after a webview reload.
-  pub fn attach(&self, desktop: Channel<InvokeResponseBody>) -> Channel<InvokeResponseBody> {
-    let Some(sink) = self
-      .running
-      .lock()
-      .ok()
-      .and_then(|r| r.as_ref().map(Server::frame_sink))
-    else {
-      return desktop;
-    };
-    Channel::new(move |body| {
-      if let InvokeResponseBody::Raw(message) = &body {
-        sink.publish(message.clone());
-      }
-      desktop.send(body)
-    })
+/// Polling with an empty audience also discovers joins during silence. No listener
+/// returns None, so a normal desktop launch never needs a polling loop.
+#[tauri::command]
+pub fn web_display_publish(
+  window: tauri::WebviewWindow,
+  state: tauri::State<'_, WebDisplay>,
+  clients: Vec<u64>,
+  packet: Option<String>,
+) -> Result<Option<Vec<u64>>, String> {
+  if window.label() != "main" || !cfg!(feature = "dev-identity") {
+    return Ok(None);
   }
+  let running = state
+    .running
+    .lock()
+    .map_err(|_| "Web Display unavailable")?;
+  Ok(
+    running
+      .as_ref()
+      .map(|server| server.publish(&clients, packet)),
+  )
 }
 
 /// Starts serving on `bind`, returning the bound address.
@@ -62,22 +54,12 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, bind: SocketAddr) -> Result<SocketA
     return Ok(current.address());
   }
 
-  let (identity_root, workspace_id) = app
-    .state::<crate::persistence::commands::PersistenceRuntime>()
-    .with_session_raw(|session| {
-      Ok((
-        session.identity_root().to_path_buf(),
-        session.workspace_id().to_string(),
-      ))
-    })?;
   let server = Server::start(
     ServerConfig {
       bind,
-      state_interval: STATE_INTERVAL,
       max_clients: MAX_PAGES,
     },
     asset_source(app.clone()),
-    state_source(identity_root, workspace_id),
   )
   .map_err(|error| format!("Web Display could not listen on {bind}: {error}"))?;
 
@@ -139,13 +121,5 @@ fn asset_source<R: Runtime>(app: AppHandle<R>) -> AssetSource {
       bytes: asset.bytes,
       mime_type: asset.mime_type,
     })
-  })
-}
-
-fn state_source(identity_root: PathBuf, workspace_id: String) -> StateSource {
-  // Reads files without the persistence session lock, as a peer Workbench's refresh does.
-  Arc::new(move || {
-    let hydrated = crate::persistence::hydrate_workspace(&identity_root, &workspace_id)?;
-    Ok(state::mirrored_state(&hydrated, &workspace_id))
   })
 }

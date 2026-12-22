@@ -269,6 +269,21 @@ shared tabs. Selection and enlargement belong to each viewer. They leave analysi
 Preset comparison and the Workbench cursor alone. The display data objects contain local
 functions and history indexes. They are not a network payload or an access control boundary.
 
+The dev-only Web Display listener serves a separate browser entry. All viewers follow the
+same prepared desktop view, so they reuse its reader, instrument trackers and Snapshot
+without registering new analysis demand. The browser never boots the desktop app or a
+persistence backend. The host projects open tabs and resolved presentation inputs in
+`webDisplay/projectView.js`. Each time axis grants its visible range, including inactive
+tabs. Disjoint ranges do not grant intervening rows. Workbench totals and panel Hold
+remain authoritative even when their contributing readings precede those ranges.
+
+`webDisplay/publisher.js` coalesces pending React publications and sends current readings
+alongside bounded history pages. A new measurement, source, frozen view or configuration
+replaces the baseline. The server addresses bounded socket queues separately. On overflow
+only that socket must rejoin with a fresh baseline. Reconnect checks the listener session
+to avoid following another Workbench on the same port. This identifier is for continuity
+only. The dev listener provides no guest authorization or encryption.
+
 Only Loudness, Waveform and
 Spectrogram subscribe to history at the panel scope to resolve a time viewport shared by the
 chart and its settings. Other panels read shared history directly when needed. The scope stays

@@ -81,6 +81,19 @@ describe("VectorscopePolarPlot", () => {
 
   afterEach(() => vi.restoreAllMocks());
 
+  it("draws an authoritative follower fan without transferring its original rows", () => {
+    const ctx = contextStub();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
+    render(
+      <VectorscopePolarPlot
+        mode="polarLevel"
+        rows={[]}
+        livePolar={{ prepared: true, envelope: [-21, -18, -31] }}
+      />
+    );
+    expect(ctx.fill).toHaveBeenCalledTimes(1);
+  });
+
   it("draws Polar Sample as points", () => {
     const ctx = contextStub();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));

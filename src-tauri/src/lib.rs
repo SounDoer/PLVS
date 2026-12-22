@@ -292,6 +292,7 @@ pub fn run() {
       isolated_app_data: startup_test_root.clone(),
     })
     .invoke_handler(tauri::generate_handler![
+      web_display::web_display_publish,
       device_link::device_link_info,
       device_link::device_link_displays,
       device_link::device_link_start,

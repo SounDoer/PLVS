@@ -1,0 +1,181 @@
+import { HIST_SAMPLE_SEC } from "../lib/historyCadence.js";
+import { historyStartSequence, rowAt } from "../lib/historyRow.js";
+import { historyTimestampAt } from "../lib/historyTimestamps.js";
+import {
+  getHistoryViewport,
+  historySampleCount,
+  mediaTimeAxisRangeSec,
+} from "../math/historyMath.js";
+import {
+  inWindowRange,
+  spectrogramTimeWindow,
+  spectrogramRenderTimeWindow,
+} from "../math/spectrogramTimeline.js";
+import { waveformBlockViewport } from "../math/waveformMath.js";
+import { resolveAxisViewport } from "../workspace/axisViewports.js";
+import { fields } from "./wire.js";
+
+const sampleMs = HIST_SAMPLE_SEC * 1000;
+
+// Closed intervals of lifetime row numbers. A rolling history retains the
+// identity of the overlap even when its logical index zero changes.
+export function visibleHistory(state, history, panels) {
+  const rows = history.historyOff ? [] : history.histSourceList;
+  const length = rows.length;
+  const base = historyStartSequence(rows);
+  const file = history.sourceMode === "file";
+  const times = new Map();
+  const remember = (i) => {
+    if (i >= 0 && i < length) times.set(i, historyTimestampAt(rows, i));
+  };
+  const tracks = [];
+  for (const { id, moduleId, key } of panels) {
+    if (!["loudness", "waveform", "spectrogram"].includes(moduleId)) continue;
+    if (history.historyOff) break;
+    const blocks = moduleId === "waveform" ? history.waveformBlocks : null;
+    const count = historySampleCount(rows, blocks, sampleMs);
+    const time = resolveAxisViewport(state, id, "time");
+    if (!time || !("windowSec" in time)) continue;
+    const { visibleSamples: width, effectiveOffsetSamples: offset } = getHistoryViewport(
+      count,
+      time.windowSec,
+      time.offsetSec,
+      HIST_SAMPLE_SEC,
+      file ? count * HIST_SAMPLE_SEC : history.historyMaxWindowSec
+    );
+    const last = length - 1 - offset;
+    const first = Math.max(0, last - width + 1);
+    remember(0);
+    remember(length - 1);
+    remember(first);
+    remember(last);
+    if (moduleId === "spectrogram") {
+      const slab =
+        history.selectedOffset >= 0
+          ? history.snapshotSpectrumByKey?.[key]
+          : history.getSpectrogramSnapsForKey?.(key);
+      if (!slab?.length || !length) continue;
+      let window = spectrogramTimeWindow(rows, offset, width, sampleMs);
+      if (file) {
+        const range = mediaTimeAxisRangeSec(length, offset, width, HIST_SAMPLE_SEC, rows);
+        window = { oldestMs: range.startSec * 1000, newestMs: range.endSec * 1000 };
+      } else if (history.running && history.selectedOffset < 0 && offset === 0) {
+        window = spectrogramRenderTimeWindow(window, slab, sampleMs);
+      }
+      if (!window) continue;
+      const { startIdx, endIdx } = inWindowRange(slab, window.oldestMs, window.newestMs);
+      const origin = historyStartSequence(slab);
+      tracks.push({
+        id,
+        key,
+        kind: "spectrum",
+        source: slab,
+        first: origin + startIdx,
+        last: origin + endIdx,
+        bands: slab.bands ?? rowAt(slab, startIdx)?.bands,
+        read: (seq) => fields(rowAt(slab, seq - origin), "timestampMs dbList dbListB"),
+      });
+    } else if (blocks?.length) {
+      const { startMs, endMs } = waveformBlockViewport(blocks, width, offset, sampleMs);
+      const left = Math.max(blocks.firstMs, startMs);
+      // Preserve the native extrema for short windows. For a long window
+      // aggregate on an absolute grid, with at most 4096 columns per panel.
+      const step = Math.max(blocks.period || 1, (endMs - startMs) / 4096);
+      tracks.push({
+        id,
+        kind: "blocks",
+        source: blocks,
+        step,
+        first: Math.floor(left / step),
+        last: Math.ceil(endMs / step) - 1,
+        read: (seq) =>
+          blocks.queryRange(Math.max(left, seq * step), Math.min(endMs, (seq + 1) * step)),
+      });
+    } else {
+      const names =
+        moduleId === "loudness"
+          ? "timestampMs m st"
+          : "timestampMs waveformMin waveformMax waveformSubCount waveformSubPairs";
+      tracks.push({
+        id,
+        kind: moduleId,
+        source: rows,
+        first: base + first,
+        last: base + last,
+        read: (seq) => fields(rowAt(rows, seq - base), names),
+      });
+    }
+  }
+  return {
+    timeline: {
+      base,
+      length,
+      times: [...times],
+      blocks: tracks.some((t) => t.kind === "blocks")
+        ? fields(history.waveformBlocks, "length firstMs latestMs channels")
+        : null,
+    },
+    tracks: tracks.filter((t) => t.last >= t.first),
+  };
+}
+
+// New tail and one bounded slice of older rows per publication. A page and
+// its current readings travel together. No snapshot or source is retained by
+// a viewer cursor beyond its lifetime.
+export function historyPage({ timeline, tracks }, previous) {
+  const next = new Map();
+  let more = false;
+  const pages = tracks.map(({ id, kind, key, source, first, last, read, step, bands }) => {
+    const prior = previous.get(id);
+    const limit =
+      kind === "spectrum"
+        ? Math.max(1, Math.min(32, Math.floor(8192 / (bands?.length || 256))))
+        : 128;
+    const reset =
+      !prior ||
+      source !== prior.source ||
+      step !== prior.step ||
+      last < prior.last ||
+      first > prior.last + 1 ||
+      last - prior.last >= limit;
+    const tail = reset ? last + 1 : Math.max(first, prior.last + 1);
+    const edge = reset ? last + 1 : Math.max(first, prior.start);
+    const start =
+      !reset && prior.retry.size ? edge : Math.max(first, edge - (limit - (last - tail + 1)));
+    // Cold columns are read asynchronously by the existing reader. Keep the
+    // oldest unfinished slice pending, while continuing to send the new tail.
+    const changes = new Map();
+    const retry = new Set();
+    function append(n) {
+      const row = read(n);
+      if (source.columns?.pending?.size && (!row || kind === "blocks")) retry.add(n);
+      if (row || kind !== "spectrum") changes.set(n, row);
+    }
+    if (!reset) for (const n of prior.retry) if (n >= first && n <= last) append(n);
+    const add = (from, to) => {
+      for (let n = from; n <= to; n++) append(n);
+    };
+    add(start, edge - 1);
+    add(tail, last);
+    if (kind === "blocks" && !reset) {
+      // A previously partial tail may now be a whole column.
+      add(Math.max(start, prior.last), Math.min(last, prior.last));
+      if (start === first) add(first, first);
+      if (last !== prior.last) add(last, last);
+    }
+    if (start > first || retry.size) more = true;
+    next.set(id, { source, step, start, last, retry });
+    return {
+      id,
+      kind,
+      key,
+      first,
+      last,
+      step,
+      reset,
+      bands: reset ? bands : undefined,
+      changes: [...changes].sort(([a], [b]) => a - b),
+    };
+  });
+  return { packet: { timeline, pages }, next, more };
+}

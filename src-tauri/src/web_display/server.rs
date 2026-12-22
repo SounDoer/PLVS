@@ -1,24 +1,17 @@
-//! One port, two jobs: plain HTTP for the Web Display bundle and a WebSocket at `/ws` for
-//! state and frames. Independent of Tauri, so it can be exercised over real sockets in tests;
-//! `super` supplies the bundle, the Workspace state and the frames.
-//!
-//! Threads: one accepts, one follows the Workspace, and each page has a writer and a reader.
-//! Nothing here runs on the audio callback. Frames arrive on the capture bridge thread, which
-//! only offers each page a shared buffer through a bounded queue: a slow page loses frames, and
-//! never delays capture, the desktop window or another page.
+//! One accept thread, one reader and writer per browser. Only the Workbench
+//! presentation adapter publishes. No engine channels or persisted state here.
 
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{self, RecvTimeoutError, SyncSender, TrySendError};
+use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use serde_json::{Map, Value};
+use serde_json::Value;
 
-use super::state::{changed_message, snapshot_message, StateMirror};
 use super::websocket::{self, Opcode};
 
 /// Frames a page may have waiting. At 50 frames a second this is 160 ms of backlog.
@@ -39,13 +32,9 @@ pub struct Asset {
 
 /// Reads a file of the bundle by its path inside `dist/`.
 pub type AssetSource = Arc<dyn Fn(&str) -> Option<Asset> + Send + Sync>;
-/// Reads the Workspace state the pages mirror (`state::mirrored_state`).
-pub type StateSource = Arc<dyn Fn() -> Result<Map<String, Value>, String> + Send + Sync>;
-
 #[derive(Debug, Clone)]
 pub struct ServerConfig {
   pub bind: SocketAddr,
-  pub state_interval: Duration,
   pub max_clients: usize,
 }
 
@@ -71,9 +60,7 @@ struct PageCounters {
 
 struct Shared {
   stop: AtomicBool,
-  // Held while a page joins and while changes go out, so a page gets either the old snapshot and
-  // the change, or the new snapshot alone.
-  mirror: Mutex<StateMirror>,
+  session: String,
   clients: Mutex<HashMap<u64, Client>>,
   next_client: AtomicU64,
   dropped_frames: AtomicU64,
@@ -87,53 +74,6 @@ impl Shared {
       let _ = client.stream.shutdown(Shutdown::Both);
     }
   }
-
-  /// State must reach a page in order and complete. A page too far behind to take it is
-  /// disconnected; reconnecting gives it a fresh snapshot.
-  fn send_state(&self, message: &str) {
-    let Ok(mut clients) = self.clients.lock() else {
-      return;
-    };
-    clients.retain(
-      |_, client| match client.queue.try_send(Outgoing::Text(message.to_string())) {
-        Ok(()) => true,
-        Err(_) => {
-          let _ = client.stream.shutdown(Shutdown::Both);
-          false
-        }
-      },
-    );
-  }
-}
-
-/// Hands the capture bridge's encoded frames to every page.
-#[derive(Clone)]
-pub struct FrameSink(Arc<Shared>);
-
-impl FrameSink {
-  pub fn publish(&self, message: Vec<u8>) {
-    let Ok(mut clients) = self.0.clients.lock() else {
-      return;
-    };
-    if clients.is_empty() {
-      return;
-    }
-    let message = Arc::new(message);
-    clients.retain(
-      |_, client| match client.queue.try_send(Outgoing::Frame(message.clone())) {
-        Ok(()) => {
-          client.counters.queued.fetch_add(1, Ordering::Relaxed);
-          true
-        }
-        Err(TrySendError::Full(_)) => {
-          self.0.dropped_frames.fetch_add(1, Ordering::Relaxed);
-          client.counters.dropped.fetch_add(1, Ordering::Relaxed);
-          true
-        }
-        Err(TrySendError::Disconnected(_)) => false,
-      },
-    );
-  }
 }
 
 pub struct Server {
@@ -143,14 +83,21 @@ pub struct Server {
 }
 
 impl Server {
-  pub fn start(config: ServerConfig, assets: AssetSource, state: StateSource) -> io::Result<Self> {
-    let initial = state().map_err(io::Error::other)?;
+  pub fn start(config: ServerConfig, assets: AssetSource) -> io::Result<Self> {
     let listener = TcpListener::bind(config.bind)?;
     listener.set_nonblocking(true)?;
     let address = listener.local_addr()?;
     let shared = Arc::new(Shared {
       stop: AtomicBool::new(false),
-      mirror: Mutex::new(StateMirror::new(initial)),
+      // Distinguish a new Workbench reusing the port. This is not an access token.
+      session: format!(
+        "{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+          .duration_since(std::time::UNIX_EPOCH)
+          .unwrap_or_default()
+          .as_nanos()
+      ),
       clients: Mutex::new(HashMap::new()),
       next_client: AtomicU64::new(1),
       dropped_frames: AtomicU64::new(0),
@@ -162,16 +109,10 @@ impl Server {
       .name("web-display-accept".into())
       .spawn(move || accept_loop(listener, accept_shared, assets))?;
 
-    let state_shared = shared.clone();
-    let interval = config.state_interval;
-    let follow = std::thread::Builder::new()
-      .name("web-display-state".into())
-      .spawn(move || follow_state(state_shared, state, interval))?;
-
     Ok(Self {
       address,
       shared,
-      threads: vec![accept, follow],
+      threads: vec![accept],
     })
   }
 
@@ -179,8 +120,34 @@ impl Server {
     self.address
   }
 
-  pub fn frame_sink(&self) -> FrameSink {
-    FrameSink(self.shared.clone())
+  /// Only explicitly addressed sockets get a delta. On overflow invalidate that
+  /// socket's baseline. It must rejoin with a fresh view before accepting deltas.
+  pub fn publish(&self, audience: &[u64], packet: Option<String>) -> Vec<u64> {
+    let Ok(mut clients) = self.shared.clients.lock() else {
+      return vec![];
+    };
+    if let Some(packet) = packet {
+      let bytes = Arc::new(packet.into_bytes());
+      clients.retain(|id, client| {
+        if !audience.contains(id) {
+          return true;
+        }
+        if bytes.len() <= 8 * 1024 * 1024
+          && client
+            .queue
+            .try_send(Outgoing::Frame(bytes.clone()))
+            .is_ok()
+        {
+          client.counters.queued.fetch_add(1, Ordering::Relaxed);
+          true
+        } else {
+          self.shared.dropped_frames.fetch_add(1, Ordering::Relaxed);
+          let _ = client.stream.shutdown(Shutdown::Both);
+          false
+        }
+      });
+    }
+    clients.keys().copied().collect()
   }
 
   #[allow(dead_code)] // Diagnostics: read by tests until page statistics reach Settings.
@@ -239,32 +206,6 @@ fn accept_loop(listener: TcpListener, shared: Arc<Shared>, assets: AssetSource) 
         log::warn!("Web Display accept failed: {error}");
         std::thread::sleep(ACCEPT_POLL);
       }
-    }
-  }
-}
-
-fn follow_state(shared: Arc<Shared>, state: StateSource, interval: Duration) {
-  let step = ACCEPT_POLL.min(interval);
-  let mut waited = Duration::ZERO;
-  while !shared.stop.load(Ordering::Relaxed) {
-    std::thread::sleep(step);
-    waited += step;
-    if waited < interval {
-      continue;
-    }
-    waited = Duration::ZERO;
-    let next = match state() {
-      Ok(next) => next,
-      Err(error) => {
-        log::debug!("Web Display could not read the Workspace: {error}");
-        continue;
-      }
-    };
-    let Ok(mut mirror) = shared.mirror.lock() else {
-      return;
-    };
-    for (key, value) in mirror.update(next) {
-      shared.send_state(&changed_message(&key, &value));
     }
   }
 }
@@ -410,10 +351,6 @@ fn serve_socket(mut stream: TcpStream, shared: &Arc<Shared>, request: &Request) 
     .map(|address| address.ip().to_string())
     .unwrap_or_default();
   {
-    let mirror = shared
-      .mirror
-      .lock()
-      .map_err(|_| io::Error::other("mirror lock poisoned"))?;
     let mut clients = shared
       .clients
       .lock()
@@ -428,9 +365,8 @@ fn serve_socket(mut stream: TcpStream, shared: &Arc<Shared>, request: &Request) 
         false,
       );
     }
-    stream.write_all(websocket::handshake_response(key).as_bytes())?;
-    // The queue is new and empty, so the snapshot always fits.
-    let _ = queue.try_send(Outgoing::Text(snapshot_message(mirror.state())));
+    let hello = serde_json::json!({"type":"hello","session":shared.session});
+    let _ = queue.try_send(Outgoing::Text(hello.to_string()));
     clients.insert(
       id,
       Client {
@@ -441,7 +377,10 @@ fn serve_socket(mut stream: TcpStream, shared: &Arc<Shared>, request: &Request) 
     );
   }
 
-  // The page sends only control frames for now: answer pings, notice a close.
+  if let Err(error) = stream.write_all(websocket::handshake_response(key).as_bytes()) {
+    shared.close_client(id);
+    return Err(error);
+  }
   let mut reader = stream.try_clone()?;
   reader.set_read_timeout(None)?;
   let reader_shared = shared.clone();
@@ -535,7 +474,7 @@ mod tests {
   use serde_json::json;
   use std::net::Ipv4Addr;
 
-  fn start(state: Arc<Mutex<Map<String, Value>>>, max_clients: usize) -> Server {
+  fn start(max_clients: usize) -> Server {
     let assets: AssetSource = Arc::new(|path: &str| match path {
       "web-display/web-display.html" => Some(Asset {
         bytes: b"<html>page</html>".to_vec(),
@@ -547,21 +486,14 @@ mod tests {
       }),
       _ => None,
     });
-    let source: StateSource = Arc::new(move || Ok(state.lock().unwrap().clone()));
     Server::start(
       ServerConfig {
         bind: (Ipv4Addr::LOCALHOST, 0).into(),
-        state_interval: Duration::from_millis(50),
         max_clients,
       },
       assets,
-      source,
     )
     .unwrap()
-  }
-
-  fn state(theme: &str) -> Map<String, Value> {
-    Map::from_iter([("plvs:themes".to_string(), json!({ "order": [theme] }))])
   }
 
   fn get(server: &Server, path: &str) -> String {
@@ -647,7 +579,7 @@ mod tests {
 
   #[test]
   fn serves_the_bundle_and_nothing_outside_it() {
-    let server = start(Arc::new(Mutex::new(state("a"))), 4);
+    let server = start(4);
     let page = get(&server, "/");
     assert!(page.starts_with("HTTP/1.1 200 OK"));
     assert!(page.contains("Content-Type: text/html"));
@@ -666,32 +598,29 @@ mod tests {
   }
 
   #[test]
-  fn sends_the_snapshot_then_changes_then_frames() {
-    let source = Arc::new(Mutex::new(state("a")));
-    let server = start(source.clone(), 4);
-    let (mut socket, head) = open_socket(&server, "http://{host}");
+  fn joins_with_only_a_session_and_receives_addressed_packets_in_order() {
+    let server = start(4);
+    let (mut first, head) = open_socket(&server, "http://{host}");
     assert!(head.starts_with("HTTP/1.1 101"));
-    assert!(head.contains("Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo="));
-
-    let snapshot = read_json(&mut socket);
-    assert_eq!(snapshot["type"], "snapshot");
-    assert_eq!(snapshot["state"]["plvs:themes"]["order"], json!(["a"]));
-
-    *source.lock().unwrap() = state("b");
-    let changed = read_json(&mut socket);
+    let hello = read_json(&mut first);
     assert_eq!(
-      changed,
-      json!({ "type": "changed", "key": "plvs:themes", "value": { "order": ["b"] } })
+      hello,
+      json!({"type":"hello", "session": server.shared.session})
     );
-
-    server.frame_sink().publish(vec![1, 2, 3]);
-    assert_eq!(read_frame(&mut socket), (0x2, vec![1, 2, 3]));
+    let ids = server.publish(&[], None);
+    let (mut second, _) = open_socket(&server, "http://{host}");
+    assert_eq!(read_json(&mut second), hello);
+    let both = server.publish(&ids, Some("one".into()));
+    server.publish(&both, Some("two".into()));
+    assert_eq!(read_frame(&mut first), (2, b"one".to_vec()));
+    assert_eq!(read_frame(&mut first), (2, b"two".to_vec()));
+    assert_eq!(read_frame(&mut second), (2, b"two".to_vec()));
     server.stop();
   }
 
   #[test]
   fn refuses_another_origin_and_extra_pages() {
-    let server = start(Arc::new(Mutex::new(state("a"))), 1);
+    let server = start(1);
     let (_, head) = open_socket(&server, "http://evil.example");
     assert!(head.starts_with("HTTP/1.1 403"));
     let (_first, head) = open_socket(&server, "http://{host}");
@@ -703,7 +632,7 @@ mod tests {
 
   #[test]
   fn forgets_a_page_that_closes() {
-    let server = start(Arc::new(Mutex::new(state("a"))), 4);
+    let server = start(4);
     let (mut socket, _) = open_socket(&server, "http://{host}");
     read_json(&mut socket);
     assert_eq!(server.client_count(), 1);
@@ -715,16 +644,23 @@ mod tests {
 
   #[test]
   fn drops_frames_for_a_page_that_falls_behind() {
-    let server = start(Arc::new(Mutex::new(state("a"))), 4);
+    let server = start(4);
     let (_socket, _) = open_socket(&server, "http://{host}");
     wait_for(|| server.client_count() == 1);
     // Large frames fill the socket buffers, then the queue, while the page reads nothing.
-    let sink = server.frame_sink();
+    let ids = server.publish(&[], None);
+    let (mut healthy, _) = open_socket(&server, "http://{host}");
+    read_json(&mut healthy);
     for _ in 0..400 {
-      sink.publish(vec![0u8; 256 * 1024]);
+      if server.publish(&ids, Some("x".repeat(256 * 1024))).len() == 1 {
+        break;
+      }
     }
-    assert!(server.dropped_frames() > 0);
-    assert_eq!(server.client_count(), 1);
+    assert_eq!(server.dropped_frames(), 1);
+    let ids = server.publish(&[], None);
+    assert_eq!(ids.len(), 1);
+    server.publish(&ids, Some("new".into()));
+    assert_eq!(read_frame(&mut healthy), (2, b"new".to_vec()));
     server.stop();
   }
 }

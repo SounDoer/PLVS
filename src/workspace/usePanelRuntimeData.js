@@ -1,3 +1,4 @@
+import { useWebDisplayHost } from "../hooks/useWebDisplayHost.js";
 import { useEffect } from "react";
 import { useWorkspaceStore } from "./WorkspaceContext.jsx";
 import { useSharedTimeViewport } from "./useSharedTimeViewport.js";
@@ -23,7 +24,7 @@ export function usePanelRuntimeData(panelPresentation) {
   const { state: workspaceState } = useWorkspaceStore();
   const { sharedTimeViewport, setHistoryWindowSec, setHistoryOffsetSec } = useSharedTimeViewport();
   const { docked } = useDock();
-  const { resolvedThemeId, historyRetentionSec } = useAppSettings();
+  const { resolvedThemeId, historyRetentionSec, interfaceSize } = useAppSettings();
   const loudnessProfile = useLoudnessProfile();
   const {
     vectorscopeResetEpoch,
@@ -91,5 +92,6 @@ export function usePanelRuntimeData(panelPresentation) {
     });
   }, [intakeRef, spectrumLiveLabel, vectorscopeLiveLabel]);
 
+  useWebDisplayHost(data, workspaceState, interfaceSize);
   return data;
 }

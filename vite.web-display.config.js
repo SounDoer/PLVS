@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import { fileURLToPath, URL } from "node:url";
 import base from "./vite.config.js";
 
-// The Web Display build: the desktop React app as a plain browser page that PLVS serves to a
+// The Web Display build: the read-only Workspace as a browser page that PLVS serves to a
 // tablet or phone on the LAN. It shares sources, plugins and aliases with `vite.config.js`, but
 // - exposes only VITE_ variables, so `isTauri()` stays false even inside `tauri build`, where
 //   TAURI_ENV_* is set;
@@ -19,7 +19,7 @@ export default defineConfig({
   server: {
     port: Number(process.env.PLVS_WEB_DISPLAY_DEV_PORT ?? 1499),
     strictPort: true,
-    // Developing against a running desktop: forward the frame socket to its Web Display port.
+    // Developing against a running desktop: forward the display socket to its Web Display port.
     proxy: {
       "/ws": {
         target: `ws://127.0.0.1:${process.env.PLVS_WEB_DISPLAY_PORT ?? 8799}`,

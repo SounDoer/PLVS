@@ -1,117 +1,44 @@
-import { describe, expect, it, vi } from "vitest";
-import { FRAME_WIRE_VERSION } from "./frameWire.js";
+import { afterEach, expect, it, vi } from "vitest";
 import { openWebDisplayConnection, webDisplaySocketUrl } from "./webDisplayConnection.js";
 
-/** A frame with an envelope and no sections, as `wire.rs` lays it out. */
-function frame(envelope) {
-  const json = new TextEncoder().encode(
-    JSON.stringify({ wireVersion: FRAME_WIRE_VERSION, ...envelope })
-  );
-  const buffer = new ArrayBuffer(4 + json.length);
-  new DataView(buffer).setUint32(0, json.length, true);
-  new Uint8Array(buffer).set(json, 4);
-  return buffer;
-}
-
-const text = (message) => ({ data: JSON.stringify(message) });
-
-class FakeSocket {
-  static last = null;
-  constructor(url) {
-    this.url = url;
-    this.binaryType = "blob";
-    this.close = vi.fn();
-    FakeSocket.last = this;
-  }
-}
-
-function open() {
-  const connection = openWebDisplayConnection("ws://plvs.test/ws", {
-    WebSocketImpl: /** @type {typeof WebSocket} */ (/** @type {unknown} */ (FakeSocket)),
-  });
-  return { connection, socket: FakeSocket.last };
-}
-
-describe("webDisplaySocketUrl", () => {
-  it("uses the page's own host and port", () => {
-    expect(webDisplaySocketUrl({ protocol: "http:", host: "192.168.1.20:1499" })).toBe(
-      "ws://192.168.1.20:1499/ws"
-    );
-  });
-
-  it("follows the page to a secure socket", () => {
-    expect(webDisplaySocketUrl({ protocol: "https:", host: "plvs.local" })).toBe(
-      "wss://plvs.local/ws"
-    );
-  });
+afterEach(() => vi.useRealTimers());
+it("uses the serving origin", () => {
+  expect(webDisplaySocketUrl({ protocol: "https:", host: "host:123" })).toBe("wss://host:123/ws");
+  expect(webDisplaySocketUrl({ protocol: "http:", host: "[::1]:8799" })).toBe("ws://[::1]:8799/ws");
 });
-
-describe("openWebDisplayConnection", () => {
-  it("asks for binary messages as ArrayBuffers", () => {
-    const { socket } = open();
-    expect(socket.url).toBe("ws://plvs.test/ws");
-    expect(socket.binaryType).toBe("arraybuffer");
+it("rejoins only the same Workbench, ignores late events and cancels retries", () => {
+  vi.useFakeTimers();
+  const sockets = [];
+  class Socket {
+    onmessage;
+    constructor() {
+      sockets.push(this);
+    }
+    close = vi.fn();
+    hello(session) {
+      this.onmessage({ data: JSON.stringify({ type: "hello", session }) });
+    }
+  }
+  const show = vi.fn();
+  const connection = openWebDisplayConnection("ws://host/ws", {
+    WebSocketImpl: /** @type {typeof WebSocket} */ (/** @type {unknown} */ (Socket)),
+    show,
   });
-
-  it("settles the snapshot with the first state PLVS sends", async () => {
-    const { connection, socket } = open();
-    socket.onmessage(text({ type: "snapshot", state: { "plvs:themes": { order: ["a"] } } }));
-    socket.onmessage(text({ type: "snapshot", state: { "plvs:themes": { order: ["b"] } } }));
-    await expect(connection.snapshot).resolves.toEqual({ "plvs:themes": { order: ["a"] } });
-  });
-
-  it("rejects the snapshot when the socket closes first", async () => {
-    const { connection, socket } = open();
-    socket.onclose({ code: 1006, reason: "" });
-    await expect(connection.snapshot).rejects.toThrow(/closed before PLVS sent its state/);
-  });
-
-  it("hands each changed key to change subscribers", () => {
-    const { connection, socket } = open();
-    const onChange = vi.fn();
-    connection.subscribeChanges(onChange);
-    socket.onmessage(text({ type: "changed", key: "plvs:workspace", value: { a: 1 } }));
-    socket.onmessage({ data: "not json" });
-    socket.onmessage(text({ type: "unknown" }));
-    expect(onChange.mock.calls).toEqual([["plvs:workspace", { a: 1 }]]);
-  });
-
-  it("decodes frames in order for current subscribers only", () => {
-    const { connection, socket } = open();
-    const onFrame = vi.fn();
-    socket.onmessage({ data: frame({ seq: 1 }) });
-    const unsubscribe = connection.subscribeFrames(onFrame);
-    socket.onmessage({ data: frame({ seq: 2 }) });
-    socket.onmessage({ data: frame({ seq: 3 }) });
-    socket.onmessage({ data: frame({ meterReset: { epoch: 3 } }) });
-    unsubscribe();
-    socket.onmessage({ data: frame({ seq: 4 }) });
-    expect(onFrame.mock.calls.map(([decoded]) => decoded.seq)).toEqual([2, 3]);
-  });
-
-  it("reports the close once with its code and reason", () => {
-    const { connection, socket } = open();
-    const onClose = vi.fn();
-    connection.subscribeClose(onClose);
-    socket.onclose({ code: 1006, reason: "" });
-    socket.onclose({ code: 1006, reason: "" });
-    expect(onClose).toHaveBeenCalledOnce();
-    expect(onClose).toHaveBeenCalledWith({ code: 1006, reason: "" });
-    expect(connection.isClosed()).toBe(true);
-  });
-
-  it("closes the socket and delivers nothing more after the page closes it", () => {
-    const { connection, socket } = open();
-    const onFrame = vi.fn();
-    const onChange = vi.fn();
-    connection.subscribeFrames(onFrame);
-    connection.subscribeChanges(onChange);
-    connection.close();
-    connection.close();
-    expect(socket.close).toHaveBeenCalledOnce();
-    socket.onmessage({ data: frame({ seq: 1 }) });
-    socket.onmessage(text({ type: "changed", key: "plvs:workspace", value: {} }));
-    expect(onFrame).not.toHaveBeenCalled();
-    expect(onChange).not.toHaveBeenCalled();
-  });
+  sockets[0].hello("first");
+  sockets[0].onclose();
+  vi.advanceTimersByTime(500);
+  sockets[0].hello("wrong");
+  sockets[1].hello("first");
+  expect(sockets[1].close).not.toHaveBeenCalled();
+  connection.suspend();
+  vi.advanceTimersByTime(10000);
+  expect(sockets).toHaveLength(2);
+  connection.resume();
+  sockets[2].hello("another");
+  expect(show).toHaveBeenLastCalledWith(null, expect.stringContaining("no longer sharing"));
+  expect(sockets[2].close).toHaveBeenCalled();
+  sockets[2].onclose();
+  vi.runAllTimers();
+  expect(sockets).toHaveLength(3);
+  connection.close();
 });
