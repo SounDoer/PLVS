@@ -376,6 +376,7 @@ describe("PresetsPopoverContent", () => {
     for (const action of ["Update", "Export", "Rename", "Delete"]) {
       const button = screen.getByRole("button", { name: action + " preset Focus" });
       expect(row.contains(button)).toBe(true);
+      expect(button.tabIndex).toBeGreaterThanOrEqual(0);
       button.focus();
       expect(document.activeElement).toBe(button);
     }

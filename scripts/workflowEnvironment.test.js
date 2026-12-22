@@ -9,16 +9,38 @@ const workflows = readdirSync(".github/workflows")
     jobs: parse(readFileSync(".github/workflows/" + file, "utf8")).jobs,
   }));
 
+// Resolve only the matrix keys used by runs-on, including labels from include rows.
+function runnerSelections(job) {
+  const runner = JSON.stringify(job["runs-on"] ?? "");
+  const matrix = job.strategy?.matrix ?? {};
+  const values = [runner];
+  for (const [, dot, bracket] of runner.matchAll(/\bmatrix(?:\.([\w-]+)|\['([^']+)'\])/g)) {
+    const key = dot ?? bracket;
+    values.push(matrix[key], ...(matrix.include ?? []).map((row) => row[key]));
+  }
+  return JSON.stringify(values);
+}
+
+it("separates runner labels from unrelated versions in the same matrix", () => {
+  const job = {
+    "runs-on": "${{ matrix.os }}",
+    strategy: {
+      matrix: {
+        os: ["ubuntu-24.04"],
+        node: ["node-latest"],
+        include: [{ os: "macos-26", tool: "tool-latest" }],
+      },
+    },
+  };
+  expect(runnerSelections(job)).not.toMatch(/-latest\b/);
+  job.strategy.matrix.include[0].os = "macos-latest";
+  expect(runnerSelections(job)).toContain("macos-latest");
+});
+
 it("pins hosted images including matrix selections", () => {
   for (const { file, jobs } of workflows) {
     for (const [name, job] of Object.entries(jobs)) {
-      const runner = JSON.stringify(job["runs-on"] ?? "");
-      expect(runner, file + " / " + name).not.toMatch(/-latest\b/);
-      if (/\bmatrix(?:\.|\[)/.test(runner)) {
-        expect(JSON.stringify(job.strategy?.matrix ?? {}), file + " / " + name).not.toMatch(
-          /-latest\b/
-        );
-      }
+      expect(runnerSelections(job), file + " / " + name).not.toMatch(/-latest\b/);
     }
   }
 });
