@@ -73,7 +73,7 @@ export default defineConfig({
     ],
     coverage: {
       provider: "v8",
-      reporter: ["text", "lcov"],
+      reporter: ["text", "lcov", "json-summary"],
       include: ["src/**/*.{js,jsx}"],
       exclude: ["src/generated/**", "src/components/ui/**"],
     },

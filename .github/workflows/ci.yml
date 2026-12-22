@@ -92,15 +92,42 @@ jobs:
 
       - name: Test repository contracts
         if: needs.scope.outputs.frontend != 'true'
-        run: npm test
+        run: npm test -- --reporter=default --reporter=json --outputFile.json=artifacts/vitest.json
         env:
           PLVS_FFMPEG: ${{ github.workspace }}/src-tauri/binaries/ffmpeg-x86_64-unknown-linux-gnu
 
       - name: Test frontend and repository contracts (with coverage)
         if: needs.scope.outputs.frontend == 'true'
-        run: npm run test:coverage
+        run: npm run test:coverage -- --reporter=default --reporter=json --outputFile.json=artifacts/vitest.json
         env:
           PLVS_FFMPEG: ${{ github.workspace }}/src-tauri/binaries/ffmpeg-x86_64-unknown-linux-gnu
+
+      - name: Find previous successful main metrics
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT: test-metrics-${{ needs.scope.outputs.frontend }}
+        run: |
+          set -o pipefail
+          ids=$(gh run list --workflow ci.yml --branch main --event push --status success --limit 30 --json databaseId --jq '.[].databaseId')
+          available=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$REPORT&per_page=100" --jq '.artifacts[] | select(.expired == false) | .workflow_run.id')
+          for id in $ids; do
+            if grep -qx "$id" <<< "$available"; then
+              gh run download "$id" --name "$REPORT" --dir artifacts/prior
+              break
+            fi
+          done
+        continue-on-error: true
+
+      - name: Report Vitest trends
+        run: node scripts/test-metrics.mjs ${{ needs.scope.outputs.frontend == 'true' && '--coverage' || '' }}
+
+      - name: Keep Vitest measurements
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-metrics-${{ needs.scope.outputs.frontend }}
+          path: artifacts/metrics.json
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload coverage report
         if: needs.scope.outputs.frontend == 'true'
