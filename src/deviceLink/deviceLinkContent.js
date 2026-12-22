@@ -12,6 +12,9 @@ import { readLevelMeterChoices } from "../lib/levelMeterReadouts.js";
 import {
   buildStatsValues,
   isStatReadingVisible,
+  limitedStats,
+  statDecimals,
+  statReadingValue,
   STATS_CANONICAL_ORDER,
 } from "../lib/statsCatalog.js";
 import { watchedMetricIds } from "../lib/loudnessProfileCatalog.js";
@@ -553,6 +556,15 @@ function channelSeries(displayAudio, field, fallback, maxChannels) {
     : fallback.slice(0, maxChannels);
 }
 
+// The board formats a float32 and caches its scaled, rounded integer. Keep the
+// raw signal for meter bars unless either step can land on a rounding boundary.
+function deviceStatReading(metricId, value) {
+  const scale = 10 ** statDecimals(metricId);
+  const shown = statReadingValue(metricId, value);
+  const scaled = Math.fround(Math.fround(value) * scale);
+  return Math.abs(scaled - Math.round(shown * scale)) >= 0.5 ? shown : value;
+}
+
 /**
  * Readings and Profile statuses for one frame of what PLVS displays.
  * @param {{ generation: number, displayAudio: Record<string, any> | null, profileDocument?: object | null, maxChannels?: number }} input
@@ -565,11 +577,14 @@ export function buildDeviceMeasure({
   maxChannels = DEFAULT_DISPLAY.limits.maxChannels,
 }) {
   const values = displayAudio ? buildStatsValues(displayAudio) : {};
+  const limited = limitedStats(displayAudio);
   const stats = {};
   let hiddenStats = 0;
   for (const [metricId, id] of Object.entries(STAT_IDS)) {
     const value = reading(values[metricId]);
-    stats[id] = value;
+    // Current firmware can draw a dash but no approximation mark. Profile
+    // colours still use the same reading and rules as Desktop.
+    stats[id] = value === null || limited.has(metricId) ? null : deviceStatReading(metricId, value);
     if (value !== null && !isStatReadingVisible(metricId, value, displayAudio)) {
       hiddenStats |= 1 << id;
     }

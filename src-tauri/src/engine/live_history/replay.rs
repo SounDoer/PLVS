@@ -381,6 +381,7 @@ impl Trio {
       let length = u32::from_le_bytes(bytes[..4].try_into().unwrap()) as usize;
       let header: serde_json::Value = serde_json::from_slice(&bytes[4..4 + length]).unwrap();
       assert_eq!(header["historySequence"], number);
+      assert_eq!(header["precisionLimited"], frame.precision_limited);
       let values = [
         "timestampMs",
         "integrated",
@@ -459,7 +460,7 @@ fn production_reader_replay() {
     .unwrap();
   frame.auto_channel_roles = Some(vec!["L".to_owned(), "R".to_owned()]);
   frame.waveform_blocks.clear();
-  frame.loudness_hist_tick = None;
+  let meter = frame.loudness_hist_tick.take().unwrap();
   let history = Session::new(std::env::temp_dir());
   *history.views.lock().unwrap() = views.clone();
   let mut trios = [0, 1, 2].map(|i| Trio::new(i, &frame, &history));
@@ -477,6 +478,18 @@ fn production_reader_replay() {
     let offset = clock.advance(frame.timestamp_ms, &[]);
     let level = if seq == 75 { -1. } else { -32. };
     frame.peak_db = vec![level, -48.];
+    // A stalled reader misses the first flag and resumes with a different one.
+    frame.precision_limited = match seq {
+      75 => 1,
+      81 => 2,
+      _ => 0,
+    };
+    frame.loudness_hist_tick = matches!(seq, 75 | 81 | 90).then(|| {
+      let mut row = meter.clone();
+      row.timestamp_ms = frame.timestamp_ms;
+      row.precision_limited = frame.precision_limited;
+      row
+    });
     let tick = frame.visual_hist_tick.as_mut().unwrap();
     tick.timestamp_ms = frame.timestamp_ms;
     tick.spectrum_by_key = HashMap::from([(

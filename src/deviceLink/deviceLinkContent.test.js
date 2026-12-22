@@ -370,6 +370,45 @@ describe("buildDeviceMeasure", () => {
     ).toBe(1 << STAT_IDS.momentary);
   });
 
+  it("withholds only uncertain numbers on a screen without an approximation mark", () => {
+    const measure = buildDeviceMeasure({
+      generation: 1,
+      displayAudio: {
+        ...displayAudio,
+        precisionLimited: 7,
+        dialogueIntegrated: -25,
+        dialogueLra: 3,
+      },
+      profileDocument: {
+        rules: [{ metricId: "integrated", op: ">", value: -24, severity: "warn" }],
+      },
+    });
+    expect(measure.stats).toMatchObject({
+      [STAT_IDS.integrated]: null,
+      [STAT_IDS.plr]: null,
+      [STAT_IDS.loudnessToDialogueRatio]: null,
+      [STAT_IDS.lra]: null,
+      [STAT_IDS.dialogueRange]: null,
+      [STAT_IDS.dialogueIntegrated]: -25,
+      [STAT_IDS.truePeak]: -0.5,
+    });
+    expect(measure.status[STAT_IDS.integrated]).toBe(2);
+  });
+
+  it("keeps USB float rounding on the same side of a rule as the displayed reading", () => {
+    const { stats, status } = buildDeviceMeasure({
+      generation: 1,
+      displayAudio: { ...displayAudio, integrated: -16.35, momentary: -21.123, correlation: 0.125 },
+      profileDocument: {
+        rules: [{ metricId: "integrated", op: "<", value: -16.31, severity: "fail" }],
+      },
+    });
+    expect(status[STAT_IDS.integrated]).toBe(1);
+    expect(Math.fround(stats[STAT_IDS.integrated]).toFixed(1)).toBe("-16.3");
+    expect(stats[STAT_IDS.correlation]).toBe(0.13);
+    expect(stats[STAT_IDS.momentary]).toBe(-21.123);
+  });
+
   it("sends Profile statuses for judged metrics only", () => {
     const profileDocument = {
       id: "p",

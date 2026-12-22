@@ -15,6 +15,7 @@ import { historyPage } from "../webDisplay/visibleHistory.js";
 import { encodePacket, decodePacket } from "../webDisplay/wire.js";
 import { createViewReceiver } from "../webDisplay/receiveView.js";
 import { DeviceLinkBridge } from "./DeviceLinkBridge.jsx";
+import { STAT_IDS } from "./deviceLinkContent.js";
 
 const host = vi.hoisted(() => ({
   transport: vi.fn(),
@@ -313,6 +314,7 @@ it("sends current rows while joining and replaces them once the archive is compl
 
 it("restores the Workbench reading and elapsed time on a stopped History Off reconnect", async () => {
   host.stopped = true;
+  host.lastFrame = { integrated: -17, precisionLimited: 1 };
   host.retention = 0;
   native.control({ streamId: null });
   const mount = render(<DeviceLinkBridge />);
@@ -322,6 +324,7 @@ it("restores the Workbench reading and elapsed time on a stopped History Off rec
   await emit({ state: "disconnected" });
   await hello(2);
   expect(latest("measure", 2).peak).toEqual([-12, -13]);
+  expect(latest("measure", 2).stats[STAT_IDS.integrated]).toBeNull();
   expect(latest("state", 2).elapsedMs).toBe(3456);
   host.stopped = false;
   mount.rerender(<DeviceLinkBridge />);
@@ -329,6 +332,7 @@ it("restores the Workbench reading and elapsed time on a stopped History Off rec
   expect(latest("state", 2).elapsedMs).toBe(3456);
   await frame(1);
   expect(latest("measure", 2).peak).toEqual([-24, -24]);
+  expect(latest("measure", 2).stats[STAT_IDS.integrated]).toBe(-16);
 });
 
 it("sends the stopped Workbench Level Meter checkpoint and its clear without new audio", async () => {
@@ -613,12 +617,10 @@ it("keeps Desktop and its read-only Web guest together while USB uses another Pr
     host.liveIntakeRef.current = reader.read().intake;
     const mount = render(<DeviceLinkBridge presets={presets} />);
     await hello();
-    native.record(
-      observation(1, 100, -6),
-      observation(2),
-      observation(3),
-      observation(4, 800, -16)
-    );
+    const first = observation(1, 100, -6);
+    first.frame.precisionLimited = 1;
+    first.frame.loudnessHistTick.precisionLimited = 1;
+    native.record(first, observation(2), observation(3), observation(4, 800, -16));
     native.clients[0].send(1, 4);
     await frame(4);
     const hook = renderHook(() => useDisplayData(displayReaderInputs(reader.read(), settings)));
@@ -641,6 +643,9 @@ it("keeps Desktop and its read-only Web guest together while USB uses another Pr
       );
     };
     const web = readWeb(1);
+    const integrated = (view) =>
+      view.metricsData.statsMetrics.find((m) => m.id === "integrated").value;
+    expect(integrated(web)).toBe("-16.0");
     expect(web.state.panelOrder).toEqual(["meter", "graph"]);
     expect(web.historyData.selectSnapshot).toBeUndefined();
     expect(web.frameData.displayAudio.peakDb).toEqual([-16, -16]);
@@ -654,6 +659,12 @@ it("keeps Desktop and its read-only Web guest together while USB uses another Pr
     // Seek inside the 14 ms Measure budget. No later Live frame will wake USB.
     await vi.waitFor(() => expect(latest("measure").peak).toEqual([-6, -6]), { timeout: 300 });
     expect(frozen.frameData.displayAudio.peakDb).toEqual([-6, -6]);
+    expect(integrated(hook.result.current.data)).toBe("≈-16.0");
+    expect(integrated(frozen)).toBe("≈-16.0");
+    expect(latest("measure").stats[STAT_IDS.integrated]).toBeNull();
+    await act(async () => native.select(selection(2)));
+    expect(integrated(readWeb(3))).toBe("-16.0");
+    await vi.waitFor(() => expect(latest("measure").stats[STAT_IDS.integrated]).toBe(-16));
     expect(native.clients).toHaveLength(2);
     mount.unmount();
     expect(native.clients[1].detach).toHaveBeenCalledOnce();

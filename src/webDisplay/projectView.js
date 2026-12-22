@@ -56,7 +56,7 @@ export function projectConfig(state, data, appearance) {
 }
 
 const readings =
-  "peakDb rmsDb momentary shortTerm mMax stMax integrated lra truePeakL truePeakR tpMax truePeakMaxByChannel samplePeakMaxByChannel tpL tpR sampleL sampleR samplePeakMaxL samplePeakMaxR samplePeak correlation sideToMidDb dialogueIntegrated dialogueLra dialoguePercent dialogueActiveNow loudnessLayoutKnown frameElapsedMs frameSequence";
+  "peakDb rmsDb momentary shortTerm mMax stMax integrated lra precisionLimited truePeakL truePeakR tpMax truePeakMaxByChannel samplePeakMaxByChannel tpL tpR sampleL sampleR samplePeakMaxL samplePeakMaxR samplePeak correlation sideToMidDb dialogueIntegrated dialogueLra dialoguePercent dialogueActiveNow loudnessLayoutKnown frameElapsedMs frameSequence";
 
 // The host resolves every open tab against its own current channel topology.
 // Never serialize a FrameIntake, snapshot source, tracker, or arbitrary result map.

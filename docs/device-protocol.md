@@ -804,4 +804,12 @@ Fixed for good; a new stat takes a new number.
 | 4   | `momentaryMax` | 9   | `dialogueCoverage`   | 14  | `correlation`             |
 | 5   | `shortTermMax` | 10  | `dialogueIntegrated` | 15  | `sideToMid`               |
 
-Values are those of `buildStatsValues`; non-finite values are sent as `null`.
+PLVS starts with `buildStatsValues`. Non-finite readings and those marked by
+`limitedStats` travel as `null`, since the display cannot mark an estimate with
+**≈**. The Profile status still comes from the original reading. This applies
+to Live and its Snapshot, including values derived from Integrated.
+
+The host keeps the raw values used by the meter bars except at rounding
+boundaries. If float32 conversion or the display's scaled integer cache could
+change the last digit, PLVS sends the same rounded value used to judge the
+Profile rule.

@@ -30,6 +30,9 @@ function verify(rows) {
     const time =
       sequence <= 80 ? (sequence === 65 ? 63 : sequence - 1) * 40 : 3161 + (sequence - 81) * 40;
     assert.equal(frame.timestampMs, time);
+    if (sequence === 75) assert.equal(frame.loudnessHistTick.precisionLimited, 1);
+    if (sequence === 81) assert.equal(frame.loudnessHistTick.precisionLimited, 2);
+    if (sequence === 90) assert.equal(frame.loudnessHistTick.precisionLimited, 0);
     assert.equal(frame.visualHistTick.timestampMs, time);
     assert.equal(skipped, sequence === 104 ? 1 : 0);
     assert.deepEqual(frame.autoChannelRoles, ["L", "R"]);
@@ -49,12 +52,14 @@ try {
   );
   const healthy = read("healthy");
   assert.equal(healthy.historySequence, 75);
+  assert.equal(healthy.precisionLimited, 1);
   assert.equal(healthy.peakDb[0], -1);
   for (const name of ["desktop", "observer", "third"]) {
     const recovered = read(name);
     assert.equal(recovered.readerVersion, 1);
     assert.equal(recovered.seq, 121);
     assert.equal(recovered.historySequence, 81);
+    assert.equal(recovered.precisionLimited, 2);
     assert.equal(recovered.peakDb[0], -32);
   }
   const early = read("early");
@@ -114,6 +119,8 @@ try {
   await setImmediate();
   const resumedView = reader.read();
   assert.equal(resumedView.measurementTimeMs, 3161);
+  assert.equal(resumedView.displayAudio.precisionLimited, 2);
+  assert.equal(resumedView.intake.getAudioSnap().rowAt(0).precisionLimited, 1);
   assert.equal(resumedView.displayAudio.peakDb[0], -32);
   assert.equal(resumedView.intake.livePeakFrames.length, 1);
   const prefix = resumedView.intake.snapshotPlaybackHistory();

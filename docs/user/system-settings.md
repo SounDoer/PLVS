@@ -98,6 +98,10 @@ Both choices share the Workbench's measurement, Transport and Snapshot position.
 In File mode, choose the file and move through it on Desktop. Changing the screen
 layout keeps the current analysis. Missing data stays blank.
 
+When Desktop and Web Display mark a Live Stats reading with **≈**, the USB
+screen shows **—** for that reading. It keeps the selected Loudness Profile's
+status color. The number returns automatically when the estimate settles.
+
 An independent screen keeps compatible Hold peaks through a USB reconnect during
 the same measurement. PLVS stops work needed only by that screen while it is
 disconnected. A measurement reset or a different Workbench clears the old peaks.
