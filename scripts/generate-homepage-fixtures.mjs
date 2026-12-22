@@ -11,7 +11,6 @@ import { floatWav } from "./marketing/homepage-audio.mjs";
 import {
   BED_714_CHANNELS,
   BED_714_PLACEMENT,
-  BED_PEAK_DBFS,
   HOMEPAGE_ARRANGEMENT,
   mixBed,
   parseFixtureArgs,
@@ -36,6 +35,8 @@ const HOMEPAGE_STEREO = Object.freeze({
   output: "homepageStereoV1.json",
 });
 const HOMEPAGE_714 = Object.freeze({
+  // Keep the hero above the -1.0 dBTP limit after rounding to display precision.
+  peakDbfs: -0.9,
   layout: "homepage-7.1.4",
   output: "homepageMultichannel714V1.json",
 });
@@ -98,6 +99,7 @@ try {
 
   const bed = mixBed(stems, {
     placement: BED_714_PLACEMENT,
+    peakDbfs: HOMEPAGE_714.peakDbfs,
     channels: BED_714_CHANNELS,
     sampleRateHz,
   });
@@ -120,7 +122,7 @@ try {
     recipe: "plvs-homepage-arranged-stems-7-1-4",
     recipeVersion: 1,
     songStartMs: HOMEPAGE_ARRANGEMENT.songStartMs,
-    peakDbfs: BED_PEAK_DBFS,
+    peakDbfs: HOMEPAGE_714.peakDbfs,
   };
   await writeOrCheckFixture(multichannel, join(fixturesDir, HOMEPAGE_714.output), {
     write,
