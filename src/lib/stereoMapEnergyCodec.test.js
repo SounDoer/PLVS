@@ -17,6 +17,7 @@ describe("Stereo Map relative-energy codec", () => {
   });
 
   it("preserves gate and fully-opaque classifications for every centi-dB row peak", () => {
+    let comparisons = 0;
     for (let peakCentiDb = -12_000; peakCentiDb <= 2400; peakCentiDb += 1) {
       const peakDb = peakCentiDb / 100;
       const gateDb = Math.max(-96, peakDb - 60);
@@ -29,10 +30,23 @@ describe("Stereo Map relative-energy codec", () => {
             peakDb,
             encodeStereoMapRelativeEnergy(peakDb, energyDb)
           );
-          expect(decoded >= boundaryDb).toBe(packedEnergyDb >= boundaryDb);
+          comparisons++;
+          if (decoded >= boundaryDb !== packedEnergyDb >= boundaryDb) {
+            throw new Error(
+              "Classification mismatch at " +
+                JSON.stringify({
+                  peakDb,
+                  energyDb,
+                  boundaryDb,
+                  decoded: String(decoded),
+                  packedEnergyDb,
+                })
+            );
+          }
         }
       }
     }
+    expect(comparisons).toBe(114_010);
   });
 
   it("uses the same centi-dB anchored approximation for live display", () => {

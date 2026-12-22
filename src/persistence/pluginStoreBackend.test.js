@@ -32,6 +32,7 @@ describe("pluginStoreBackend", () => {
     };
   });
   afterEach(() => {
+    vi.useRealTimers();
     delete window.__PLVS_INITIAL_STATE__;
     delete document.documentElement.dataset.surface;
     vi.clearAllMocks();
@@ -90,6 +91,7 @@ describe("pluginStoreBackend", () => {
   });
 
   it("set updates the cache synchronously and schedules an async persist", async () => {
+    vi.useFakeTimers();
     const { createPluginStoreBackend } = await import("./pluginStoreBackend.js");
     const backend = createPluginStoreBackend();
     backend.set("plvs:presets", { list: [{ id: "p1", name: "Preset" }], activeId: "p1" });
@@ -97,7 +99,7 @@ describe("pluginStoreBackend", () => {
       list: [{ id: "p1", name: "Preset" }],
       activeId: "p1",
     }); // sync
-    await new Promise((r) => setTimeout(r, 250)); // let the trailing flush run
+    await vi.advanceTimersByTimeAsync(250); // let the trailing flush run
     expect(saved).toContainEqual([
       "plvs:presets",
       { list: [{ id: "p1", name: "Preset" }], activeId: "p1" },
@@ -105,37 +107,41 @@ describe("pluginStoreBackend", () => {
   });
 
   it("coalesces a burst of set() calls into a single save", async () => {
+    vi.useFakeTimers();
     const { createPluginStoreBackend } = await import("./pluginStoreBackend.js");
     const backend = createPluginStoreBackend();
     for (let i = 0; i < 20; i++) {
       backend.set("plvs:settings", { referenceLufs: -20 + i });
     }
-    await new Promise((r) => setTimeout(r, 250));
+    await vi.advanceTimersByTimeAsync(250);
+    expect(storeSave).toHaveBeenCalledTimes(1);
     const settingsWrites = saved.filter(([k]) => k === "plvs:settings");
     expect(settingsWrites).toEqual([["plvs:settings", { referenceLufs: -1 }]]);
   });
 
   it("remove clears the cache and schedules a delete", async () => {
+    vi.useFakeTimers();
     const { createPluginStoreBackend } = await import("./pluginStoreBackend.js");
     const backend = createPluginStoreBackend();
     backend.remove("plvs:settings");
     expect(backend.get("plvs:settings")).toBeNull();
-    await new Promise((r) => setTimeout(r, 250));
+    await vi.advanceTimersByTimeAsync(250);
     expect(saved).toContainEqual(["__delete__", "plvs:settings"]);
   });
 
   it("can suspend queued persistence before profile import/reset", async () => {
+    vi.useFakeTimers();
     const { createPluginStoreBackend, suspendPluginStorePersistence } =
       await import("./pluginStoreBackend.js");
     const backend = createPluginStoreBackend();
     backend.set("plvs:settings", { referenceLufs: -18 });
     suspendPluginStorePersistence();
 
-    await new Promise((r) => setTimeout(r, 250));
+    await vi.advanceTimersByTimeAsync(250);
     expect(saved).not.toContainEqual(["plvs:settings", { referenceLufs: -18 }]);
 
     backend.set("plvs:settings", { referenceLufs: -12 });
-    await new Promise((r) => setTimeout(r, 250));
+    await vi.advanceTimersByTimeAsync(250);
     expect(saved).not.toContainEqual(["plvs:settings", { referenceLufs: -12 }]);
   });
 

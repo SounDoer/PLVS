@@ -57,6 +57,7 @@ describe("Stereo Map relative-energy codec experiment", () => {
   });
 
   it("preserves gate classification for every centi-dB peak near the boundary", () => {
+    let comparisons = 0;
     for (let peakCentiDb = -12_000; peakCentiDb <= 2400; peakCentiDb += 1) {
       const peakDb = peakCentiDb / 100;
       const gateDb = Math.max(-96, peakDb - 60);
@@ -67,8 +68,15 @@ describe("Stereo Map relative-energy codec experiment", () => {
           peakDb,
           encodeRelativeEnergy(peakDb, energyDb, "gateSafe")
         );
-        expect(decoded >= gateDb).toBe(energyDb >= gateDb);
+        comparisons++;
+        if (decoded >= gateDb !== energyDb >= gateDb) {
+          throw new Error(
+            "Classification mismatch at " +
+              JSON.stringify({ peakDb, energyDb, gateDb, decoded: String(decoded) })
+          );
+        }
       }
     }
+    expect(comparisons).toBe(60_005);
   });
 });
