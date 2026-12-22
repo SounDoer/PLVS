@@ -421,6 +421,37 @@ the peak, first-hour and fourth-hour values. Use `--wait` to queue for a busy ca
 Raw JSONL, screenshots, app and console logs and the result land under `artifacts/desktop-soak/`.
 UI or audio drops and loss of visible rendering invalidate the run. Memory comparisons are advisory.
 
+### Shared Live reader soak
+
+Build the capture harness and check device enumeration as for Desktop Soak. Use an
+unlocked console with no other dev app. The following commands build a separate
+optimized dev app in `artifacts/reader-soak/target` and run it under the rig lease.
+
+```sh
+npm run soak:readers:build
+npm run soak:readers -- --seconds 20 --every 2 --wait
+npm run soak:readers -- --wait
+```
+
+The diagnostic frontend adds two simulated readers to the default Desktop's
+Workbench. Both use the real Live channel and history API. They share a WebView
+and follow Desktop demand with minimal panel layouts. They send no USB or network
+traffic. This checks reader delivery and recovery independently of board and
+browser rendering. The visibility check needs Hide and Minimize support.
+
+Both runs first stall one reader, reconnect it, hide and minimize the window
+without querying it for 12 seconds each, then Stop, resume and Clear twice.
+The continuous phase defaults to 15,300 seconds, with a slow reader every 30
+minutes and a reconnect every hour. Confirm the first retained timestamp
+advances and the retained interval still spans four hours. Only runs of at
+least 14,460 continuous seconds check rollover. Inspect `samples.jsonl` and
+`result.json` in the printed directory for the build hash, source revision,
+fault events, delivery counters, signal and process samples. A dirty build
+records its working tree status. Keep these results separate from the
+single-reader Desktop and Capture baselines.
+
+### Agent Control acceptance
+
 Agent Control Acceptance runs on the desktop rigs against an exact commit reachable from
 `main`. It includes a fresh Welcome profile, File and Live-history Spectrum readings, immediate
 UI navigation and dialog acknowledgment checks, and window recording. The window summary

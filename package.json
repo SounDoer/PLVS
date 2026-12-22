@@ -106,6 +106,8 @@
     "verify:loudness-reference": "npm run ffmpeg:fetch && cargo test --manifest-path src-tauri/Cargo.toml --lib ffmpeg_reference -- --ignored --nocapture",
     "verify:official-audio": "npm run ffmpeg:fetch && node scripts/verify-official-audio.mjs",
     "verify:ui-backpressure": "node scripts/verify-ui-frame-backpressure.mjs",
+    "soak:readers:build": "node scripts/reader-soak/build.mjs",
+    "soak:readers": "node scripts/reader-soak/run.mjs",
     "soak:desktop": "node scripts/soak-desktop.mjs",
     "monitor:desktop": "node scripts/monitor-desktop.mjs",
     "tauri": "tauri",

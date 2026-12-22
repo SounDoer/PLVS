@@ -73,7 +73,7 @@ export function stereoCaptureFailure(reading, generation) {
   return null;
 }
 
-async function configureStereoSoak(session, directory) {
+export async function configureStereoSoak(session, directory) {
   const mutate = (args) =>
     session.control([...args, "--expected-revision", String(session.inspect().revision), "--json"]);
   mutate(["workspace", "reset"]);
