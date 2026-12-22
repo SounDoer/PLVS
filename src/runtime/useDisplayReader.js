@@ -1,11 +1,14 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { attachLiveReader } from "../ipc/liveReader.js";
+import { useStoppedDisplay } from "./DisplaySnapshotContext.jsx";
 import { openLiveReader } from "./liveReader.js";
 // One subscription per connection, including while the Workbench reviews a File.
 // A replacement connection must never consume the previous reader's last publication.
 export function useDisplayReader(connection, settings) {
   const [publication, setPublication] = useState(null);
   const [subscription, setSubscription] = useState(null);
+  const stopped = useStoppedDisplay();
+  const readStopped = useEffectEvent(() => stopped);
   const currentSettings = useEffectEvent(() => settings);
   useEffect(() => {
     if (!connection) return;
@@ -18,6 +21,7 @@ export function useDisplayReader(connection, settings) {
         const reader = await openLiveReader({
           attach: attachLiveReader,
           settings: initial,
+          readStopped: () => readStopped(),
           signal,
           publish: (view) => setPublication({ connection, view }),
         });

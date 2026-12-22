@@ -49,6 +49,7 @@ function withGrid(frame, grid) {
 export async function openLiveReader({
   attach,
   settings,
+  readStopped = () => null,
   schedule = queueMicrotask,
   clock = () => performance.now(),
   publish,
@@ -225,6 +226,16 @@ export async function openLiveReader({
     await configure(settings, format, next.streamId);
     if (closed) return;
     historyPending = !!state.historyPending;
+    // Without an archive a stopped Follow Desktop attachment has no next
+    // frame. Seed this measurement once. Resume changes streamId only, so
+    // normal delivery, peak resets and measurementId changes own it from here.
+    if (!previous && !scalarCapacity && settings.followDesktop && next.streamId == null) {
+      const stopped = readStopped();
+      if (stopped) {
+        audio = { ...audio, ...stopped.displayAudio };
+        measurementTimeMs = stopped.getElapsedMs();
+      }
+    }
     if (historyPending) return;
     observe(history.snapshot);
     generation = history.snapshot.stamp.generation;

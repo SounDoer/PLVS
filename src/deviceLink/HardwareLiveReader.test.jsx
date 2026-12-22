@@ -296,6 +296,7 @@ it("restores the Workbench reading and elapsed time on a stopped History Off rec
   host.stopped = false;
   mount.rerender(<DeviceLinkBridge />);
   await act(async () => native.control({ streamId: 2 }));
+  expect(latest("state", 2).elapsedMs).toBe(3456);
   await frame(1);
   expect(latest("measure", 2).peak).toEqual([-24, -24]);
 });

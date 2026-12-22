@@ -31,7 +31,7 @@ function session() {
   const { attach, clients } = native;
   return {
     ...native,
-    async open(options = settings()) {
+    async open(options = settings(), readStopped = undefined) {
       const paints = [];
       let now = 0;
       const publish = vi.fn();
@@ -39,6 +39,7 @@ function session() {
       const reader = await openLiveReader({
         attach,
         settings: options,
+        readStopped,
         publish,
         failed,
         clock: () => now,
@@ -385,4 +386,28 @@ it("records local and followed pairs separately when rebuilding a Snapshot", asy
     "L/R",
     "R/Ls",
   ]);
+});
+
+it("seeds a stopped reader once and retains it through a silent resume only for that measurement", async () => {
+  const s = session();
+  s.control({ streamId: null });
+  const stopped = vi.fn(() => ({
+    displayAudio: { peakDb: [-12, -13], tpMax: -4 },
+    getElapsedMs: () => 3456,
+  }));
+  const options = { ...settings(), followDesktop: true, historyRetentionSec: 0 };
+  const r = await s.open(options, stopped);
+  expect(r.read().measurementTimeMs).toBe(3456);
+  s.control({ streamId: 2 });
+  await vi.waitFor(() => expect(r.read().boundary.streamId).toBe(2));
+  expect(r.read().measurementTimeMs).toBe(3456);
+  expect(r.read().displayAudio.peakDb).toEqual([-12, -13]);
+  s.control({ resetVersion: 2, truePeakReset: 2 });
+  await vi.waitFor(() => expect(r.read().displayAudio.tpMax).toBe(-Infinity));
+  expect(r.read().measurementTimeMs).toBe(3456);
+  s.control({ streamId: null, measurementId: 2, resetVersion: 3 });
+  await vi.waitFor(() => expect(r.read().measurementTimeMs).toBeNull());
+  expect(r.read().displayAudio.peakDb).toEqual([]);
+  expect(stopped).toHaveBeenCalledOnce();
+  await r.detach();
 });
