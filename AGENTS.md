@@ -109,6 +109,13 @@ The three app identities are `stable`, `dev` and `preview`. "Release" names the 
 
 ## Testing
 
+Before adding, editing or removing tests, read [Testing and QA](docs/testing/README.md)
+and [test maintenance](docs/testing/maintenance.md). Name the user-visible failure,
+look for an existing case at that boundary and extend it when possible. Before removing
+a regression, demonstrate which remaining case detects the same fault. Never turn a
+missing prerequisite into a passing test. Report the checks run, revision, environment,
+skips and unverified risks. Run the separate marketing suite for marketing changes.
+
 Tests sit next to the source file they cover, named `*.test.js` / `*.test.jsx` (Vitest). Rust tests run via `npm run rust:test`.
 
 **The capture layer is not covered by CI.** After changing `src-tauri/src/audio`, `dsp` or `engine`: neither `npm run check` nor CI touches that code, because the runners have no sound card. A bug there ships with an all-green board.
