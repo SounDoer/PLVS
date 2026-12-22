@@ -2,69 +2,48 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { listRuntimeInstances } from "../ipc/commands.js";
-import {
-  clearRetiredDisplayWorkbench,
-  getDeviceLinkInfo,
-  onDeviceLinkEvent,
-} from "../ipc/deviceLink.js";
-import { ownsCoordinatorResources } from "../lib/runtimeRole.js";
-import { readHardwareDisplay } from "./hardwareDisplayStore.js";
-import {
-  useDeviceLinkInfo,
-  useHardwareDisplayOverview,
-  useRuntimeInstances,
-} from "./useHardwareDisplay.js";
+import { getDeviceLinkInfo, onDeviceLinkEvent } from "../ipc/deviceLink.js";
+import { useDeviceLinkInfo, useHardwareDisplayOverview } from "./useHardwareDisplay.js";
 
 vi.mock("../ipc/env.js", () => ({ isTauri: () => true }));
 vi.mock("../ipc/commands.js", () => ({ listRuntimeInstances: vi.fn() }));
 vi.mock("../ipc/deviceLink.js", () => ({
-  clearRetiredDisplayWorkbench: vi.fn(),
   getDeviceLinkInfo: vi.fn(),
   onDeviceLinkEvent: vi.fn(),
 }));
-vi.mock("../lib/runtimeRole.js", () => ({ ownsCoordinatorResources: vi.fn() }));
 vi.mock("../persistence/index.js", () => ({ settingsStore: {} }));
 vi.mock("./hardwareDisplayStore.js", () => ({ readHardwareDisplay: vi.fn() }));
 
-it("asks the runtime to reconcile a missing choice only from the Main Workbench", async () => {
-  vi.mocked(readHardwareDisplay).mockReturnValue({
-    enabled: true,
-    workbenchId: "original",
-    workbenchName: null,
-    displayId: null,
-    displayModel: null,
-  });
-  vi.mocked(clearRetiredDisplayWorkbench).mockResolvedValue(undefined);
+it("does not substitute a same-name Workbench when a selected ID disappears", async () => {
   const selected = { workspaceId: "original", displayName: "Playback (2)" };
   const replacement = { workspaceId: "new-id", displayName: "Playback (2)" };
   const main = { workspaceId: "default", displayName: "Playback" };
-  vi.mocked(ownsCoordinatorResources).mockReturnValue(true);
   vi.mocked(listRuntimeInstances).mockResolvedValue([main, selected]);
-  const { result, rerender } = renderHook((active) => useRuntimeInstances(active), {
-    initialProps: true,
-  });
-  await waitFor(() => expect(result.current).toEqual([main, selected]));
-  expect(clearRetiredDisplayWorkbench).not.toHaveBeenCalled();
+  const setting = {
+    workbenchId: "original",
+    workbenchName: "Playback (2)",
+    displayId: null,
+    displayModel: null,
+  };
+  const { result, rerender } = renderHook(
+    (enabled) => useHardwareDisplayOverview({ ...setting, enabled }),
+    {
+      initialProps: true,
+    }
+  );
+  await waitFor(() => expect(result.current.instances).toEqual([main, selected]));
 
   rerender(false);
   vi.mocked(listRuntimeInstances).mockResolvedValue([main, replacement]);
-  vi.mocked(ownsCoordinatorResources).mockReturnValue(false);
   rerender(true);
-  await waitFor(() => expect(result.current).toEqual([main, replacement]));
-  expect(clearRetiredDisplayWorkbench).not.toHaveBeenCalled();
-
-  rerender(false);
-  vi.mocked(ownsCoordinatorResources).mockReturnValue(true);
-  rerender(true);
-  await waitFor(() =>
-    expect(clearRetiredDisplayWorkbench).toHaveBeenCalledExactlyOnceWith("original")
-  );
+  await waitFor(() => expect(result.current.instances).toEqual([main, replacement]));
+  expect(result.current.status.id).toBe("unavailable");
+  expect(result.current.drivingWorkbench).toBeNull();
 
   rerender(false);
   vi.mocked(listRuntimeInstances).mockRejectedValue(new Error("Runtime inventory unavailable"));
   await act(async () => rerender(true));
-  expect(result.current).toBeNull();
-  expect(clearRetiredDisplayWorkbench).toHaveBeenCalledTimes(1);
+  expect(result.current.instances).toBeNull();
 });
 
 it("recovers a missed Connected event and follows the board's reported screen state", async () => {
@@ -106,8 +85,6 @@ it("leaves a saved choice alone in a build without Hardware Display", async () =
   window.__PLVS_INITIAL_STATE__ = { hardwareDisplayAvailable: false };
   try {
     vi.mocked(listRuntimeInstances).mockClear();
-    vi.mocked(clearRetiredDisplayWorkbench).mockClear();
-    vi.mocked(ownsCoordinatorResources).mockReturnValue(true);
     const setting = {
       enabled: true,
       workbenchId: "retired",
@@ -119,7 +96,6 @@ it("leaves a saved choice alone in a build without Hardware Display", async () =
     await act(async () => {});
     expect(result.current.instances).toBeNull();
     expect(listRuntimeInstances).not.toHaveBeenCalled();
-    expect(clearRetiredDisplayWorkbench).not.toHaveBeenCalled();
   } finally {
     delete window.__PLVS_INITIAL_STATE__;
   }

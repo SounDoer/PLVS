@@ -7,7 +7,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } f
 import { VISUAL_HIST_SAMPLE_SEC } from "../lib/historyCadence.js";
 import { resolveSnapshot } from "../lib/snapshotResolve.js";
 import { frozenPlaybackMax } from "../lib/levelMeterPlaybackMax.js";
-import { latestHistoryTimestampMs } from "../lib/historyTimestamps.js";
+import { liveSnapshotTime } from "../lib/historyTimestamps.js";
 import {
   bindSnapshot,
   releaseSnapshot,
@@ -109,15 +109,15 @@ export function useSnapshot({
   // Live target from the same frozen edge, including waveform samples past the last row.
   let selectedSnapshotTimeMs = null;
   if (snapSource && Number.isFinite(snapshotBaseElapsedMs)) {
-    let ageMs = selectedOffset * 1000;
-    if (!isFile && Number.isFinite(resolved.targetTimestampMs)) {
-      const edgeMs = Math.max(
-        latestHistoryTimestampMs(histSourceList) ?? -Infinity,
-        waveformBlocks?.length ? waveformBlocks.latestMs : -Infinity
-      );
-      if (Number.isFinite(edgeMs)) ageMs = Math.max(0, edgeMs - resolved.targetTimestampMs);
-    }
-    selectedSnapshotTimeMs = Math.max(0, snapshotBaseElapsedMs - ageMs);
+    selectedSnapshotTimeMs = isFile
+      ? Math.max(0, snapshotBaseElapsedMs - selectedOffset * 1000)
+      : liveSnapshotTime(
+          snapshotBaseElapsedMs,
+          selectedOffset,
+          resolved.targetTimestampMs,
+          histSourceList,
+          waveformBlocks
+        );
   }
 
   const meterRows = snapSource?.playback;

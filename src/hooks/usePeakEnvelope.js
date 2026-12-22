@@ -1,5 +1,6 @@
 import { usePanelFrames } from "./usePanelFrames.js";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { notifyPanelHoldClear } from "../lib/panelHoldClear.js";
 import { notifyPeakChange } from "../lib/levelMeterPeak.js";
 import { createPeakRuntime } from "../lib/peakRuntime.js";
 
@@ -106,6 +107,7 @@ export function usePeakEnvelope({
     }
     setLevels((previous) => previous.map(({ bar }) => ({ bar, line: -Infinity })));
     notifyPeakChange(panelId);
+    notifyPanelHoldClear(panelId);
   };
   return { levels: enabled && !frozen ? levels : [], clear };
 }

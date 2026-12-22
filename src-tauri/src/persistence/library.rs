@@ -907,9 +907,13 @@ impl LibraryRepository {
       .get(HARDWARE_DISPLAY_KEY)
       .and_then(|setting| setting["workbenchId"].as_str())
     {
+      // A retired target remains selectable only as the unchanged preference.
+      // Keep the revision check above and reject a late selection of a closed ID.
       let saved = transaction.query_row(
-        "SELECT EXISTS(SELECT 1 FROM workspace_restore_set WHERE workspace_id = ?1)",
-        [workspace_id],
+        "SELECT EXISTS(SELECT 1 FROM workspace_restore_set WHERE workspace_id = ?1)
+             OR EXISTS(SELECT 1 FROM global_preferences
+                        WHERE preference_key = ?2 AND json_extract(value_json, '$.workbenchId') = ?1)",
+        [workspace_id, HARDWARE_DISPLAY_KEY],
         |row| row.get::<_, bool>(0),
       )?;
       if !saved {

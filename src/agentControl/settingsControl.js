@@ -516,12 +516,15 @@ export function planSettingsUpdate(current, patch, context, options = {}) {
           );
         }
       }
-      // As the switch does, turning the display on shows the Workbench it was turned on in.
+      // First enable defaults to Main. Preserve a saved choice even while it is closed.
       const turningOn = value.enabled === true && current.hardwareDisplay?.enabled !== true;
       nextHardwareDisplay = {
         ...current.hardwareDisplay,
-        ...(turningOn && !("workbenchId" in value) && context.ownWorkspaceId
-          ? { workbenchId: context.ownWorkspaceId }
+        ...(turningOn &&
+        !current.hardwareDisplay?.workbenchId &&
+        !("workbenchId" in value) &&
+        context.mainWorkspaceId
+          ? { workbenchId: context.mainWorkspaceId }
           : null),
         ...value,
       };

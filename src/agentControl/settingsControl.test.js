@@ -262,14 +262,21 @@ describe("Settings Control", () => {
       displayId: "94:A9:90:F3:F7:78",
       workbenchId: null,
     });
-    // As the switch does, turning it on shows the Workbench it was turned on in.
+    // Match the first selection and preserve an existing choice on re-enable.
     expect(
       planSettingsUpdate(
         current,
         { hardwareDisplay: { enabled: true } },
-        { ...context, ownWorkspaceId: "workspace-a" }
+        { ...context, mainWorkspaceId: "workspace-a" }
       ).settings.hardwareDisplay
     ).toEqual({ enabled: true, displayId: null, workbenchId: "workspace-a" });
+    expect(
+      planSettingsUpdate(
+        { ...current, hardwareDisplay: { ...current.hardwareDisplay, workbenchId: "closed" } },
+        { hardwareDisplay: { enabled: true } },
+        { ...context, mainWorkspaceId: "workspace-a" }
+      ).settings.hardwareDisplay.workbenchId
+    ).toBe("closed");
     expect(
       planSettingsUpdate(current, { hardwareDisplay: { workbenchId: "" } }, context).issues.map(
         ({ path }) => path

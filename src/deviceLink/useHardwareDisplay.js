@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { listRuntimeInstances } from "../ipc/commands.js";
 import { isTauri } from "../ipc/env.js";
-import { ownsCoordinatorResources } from "../lib/runtimeRole.js";
+import { useCoordinatorRole } from "../lib/runtimeRole.js";
 import { settingsStore } from "../persistence/index.js";
+import { getDeviceLinkInfo, listDeviceLinkDisplays, onDeviceLinkEvent } from "../ipc/deviceLink.js";
 import {
-  clearRetiredDisplayWorkbench,
-  getDeviceLinkInfo,
-  listDeviceLinkDisplays,
-  onDeviceLinkEvent,
-} from "../ipc/deviceLink.js";
-import { readHardwareDisplay, updateHardwareDisplay } from "./hardwareDisplayStore.js";
+  ownWorkspaceId,
+  readHardwareDisplay,
+  updateHardwareDisplay,
+} from "./hardwareDisplayStore.js";
 import {
+  drivesHardwareDisplay,
   describeHardwareDisplayStatus,
   hardwareDisplayAvailable,
   hardwareDisplayOverview,
@@ -139,17 +139,6 @@ const instancesFeed = (() => {
     listRuntimeInstances()
       .then((list) => {
         if (!Array.isArray(list)) return;
-        const { enabled, workbenchId } = readHardwareDisplay();
-        if (
-          enabled &&
-          ownsCoordinatorResources() &&
-          workbenchId !== null &&
-          !list.some((instance) => instance.workspaceId === workbenchId)
-        ) {
-          // Rust rechecks liveness and restore eligibility. The shared settings refresh publishes
-          // a successful write to the Settings, Tray and Agent Control owners.
-          void clearRetiredDisplayWorkbench(workbenchId).catch(() => {});
-        }
         if (JSON.stringify(list) === JSON.stringify(instances)) return;
         instances = list;
         listeners.forEach((listener) => listener());
@@ -198,7 +187,7 @@ export function useRuntimeInstances(active) {
  * @param {import("./hardwareDisplay.js").HardwareDisplaySetting} setting
  */
 export function useHardwareDisplayOverview(setting) {
-  // A build without Hardware Display never polls or reconciles a saved choice, even if one is on.
+  // A build without Hardware Display never polls for a saved choice, even if one is on.
   const instances = useRuntimeInstances(setting.enabled && hardwareDisplayAvailable());
   const overview = useMemo(() => hardwareDisplayOverview(setting, instances), [setting, instances]);
   return { ...overview, instances };
@@ -211,9 +200,12 @@ export function useHardwareDisplayOverview(setting) {
 export function useOwnHardwareDisplayStatus() {
   const { hardwareDisplay } = useHardwareDisplaySetting();
   const info = useDeviceLinkInfo(hardwareDisplay);
+  const driver = drivesHardwareDisplay(hardwareDisplay, {
+    ownWorkspaceId: ownWorkspaceId(),
+    isMain: useCoordinatorRole(),
+  });
   return useMemo(
-    () =>
-      hardwareDisplay.enabled && info?.running ? describeHardwareDisplayStatus(true, info) : null,
-    [hardwareDisplay.enabled, info]
+    () => (driver && info?.running ? describeHardwareDisplayStatus(true, info) : null),
+    [driver, info]
   );
 }

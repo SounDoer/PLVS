@@ -68,10 +68,10 @@ available while a draft editor is open.
 chosen Workbench of Settings' **Hardware Display**, shared by every Workbench. `displayId` is the
 display's USB serial number. With a null selection, PLVS lists candidates without opening a serial
 port. `workbenchId` is the `workspaceId` of the Workbench the
-display shows (`instances` lists them); turning `enabled` on without one chooses the Workbench
-that receives the command, as the switch chooses the Workbench it is turned on in. Any non-empty
-string is accepted for either, so a display or a Workbench can be chosen before it runs. While the
-chosen Workbench is not running, the Main Workbench drives the display without changing the choice.
+display shows. Use `instances` to find running Workbenches. First enable defaults to Main,
+and re-enabling preserves an existing choice. A closed Workbench stays selected and the
+runtime reports `unavailable` with no driver. Select a running Workbench to resume. A write
+that selects a newly retired ID can conflict with retirement even at the expected revision.
 
 The connection is read-only runtime state, not a setting, and does not advance the revision:
 `runtime.hardwareDisplay` reports `status` (`off`, `starting`, `searching`, `connecting`,

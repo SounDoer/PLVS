@@ -57,6 +57,7 @@ import {
   shortDisplayId,
 } from "../deviceLink/hardwareDisplay.js";
 import {
+  mainWorkspaceId,
   ownWorkspaceId,
   readHardwareDisplay,
   startHardwareDisplayTrial,
@@ -225,7 +226,7 @@ function SettingsDivider() {
 }
 
 const HARDWARE_DISPLAY_TIP =
-  "Experimental. Choose a USB display under Device. The display shows this Workbench unless you choose another under Workbench.";
+  "Experimental. Choose a USB display under Device. The display follows the Main Workbench by default. Choose another under Workbench.";
 
 export function DisplayFirmwareSettings({ status, managed = false }) {
   const [candidate, setCandidate] = useState(null);
@@ -498,13 +499,8 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
   const nameOf = (workspaceId) =>
     instances?.find((instance) => instance.workspaceId === workspaceId)?.displayName ?? null;
   const showWorkbench = workbenches.length > 1 || workbenches.some(({ running }) => !running);
-  const standIn =
-    hardwareDisplay.workbenchId !== null &&
-    !overview.chosenRunning &&
-    overview.drivingWorkbench &&
-    overview.drivingWorkbench.workspaceId !== hardwareDisplay.workbenchId
-      ? overview.drivingWorkbench.displayName
-      : null;
+  const waiting =
+    hardwareDisplay.workbenchId !== null && overview.instances !== null && !overview.chosenRunning;
   return (
     <SettingsSection sectionId="hardware-display" sectionRef={bindSection("hardware-display")}>
       <SettingsRow
@@ -516,15 +512,19 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
           checked={hardwareDisplay.enabled}
           onCheckedChange={(enabled) => {
             const current = readHardwareDisplay();
+            const workbenchId = current.workbenchId ?? mainWorkspaceId(instances);
             const trialId =
               enabled &&
               !current.enabled &&
               current.displayId === null &&
+              workbenchId === ownWorkspaceId() &&
               usesTransactionalPersistence
                 ? crypto.randomUUID()
                 : undefined;
             setHardwareDisplay(
-              enabled ? { enabled, workbenchName: nameOf(ownWorkspaceId()) } : { enabled },
+              enabled && !current.workbenchId
+                ? { enabled, workbenchId, workbenchName: nameOf(workbenchId) }
+                : { enabled },
               trialId
             );
             if (trialId) void startHardwareDisplayTrial(trialId).catch(() => {});
@@ -572,7 +572,7 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
                 </SelectTrigger>
                 <SelectContent position="popper" variant="flush">
                   {workbenches.map((choice) => (
-                    <SelectItem key={choice.id} value={choice.id}>
+                    <SelectItem key={choice.id} value={choice.id} disabled={!choice.running}>
                       {choice.label}
                     </SelectItem>
                   ))}
@@ -587,9 +587,9 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
             onSelect={(displayId) => setHardwareDisplay({ displayId })}
           />
           <DisplayFirmwareSettings status={status} managed={!ownStatus} />
-          {standIn ? (
+          {waiting ? (
             <div className="text-right text-[length:var(--ui-font-m)] text-muted-foreground">
-              {`The chosen Workbench is not running; ${standIn} is shown meanwhile.`}
+              The selected Workbench is closed. Choose a running Workbench.
             </div>
           ) : null}
         </>

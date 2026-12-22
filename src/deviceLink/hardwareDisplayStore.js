@@ -1,4 +1,5 @@
 /** Reads and writes the Hardware Display setting (`hardwareDisplay.js`) in the settings domain. */
+import { ownsCoordinatorResources } from "../lib/runtimeRole.js";
 import { flushPersistence, refreshSharedPersistence, settingsStore } from "../persistence/index.js";
 import {
   HARDWARE_DISPLAY_KEY,
@@ -18,16 +19,22 @@ export function ownWorkspaceId() {
   return typeof id === "string" && id !== "" ? id : null;
 }
 
+/** The selected ID stays fixed if a different instance later becomes Main. */
+export function mainWorkspaceId(instances = null) {
+  return ownsCoordinatorResources()
+    ? ownWorkspaceId()
+    : (instances?.find((instance) => instance.trayState?.isCoordinator)?.workspaceId ?? null);
+}
+
 /**
  * Writes the setting for Settings, the Tray, Agent Control and connected model updates.
  * Every Workbench and surface hears it through the settings store.
- * Turning the display on chooses this Workbench unless the patch chooses one.
  * @param {Partial<import("./hardwareDisplay.js").HardwareDisplaySetting>} patch
  * @param {string} [explicitTrial]
  */
 export function updateHardwareDisplay(patch, explicitTrial) {
   const current = readHardwareDisplay();
-  const next = patchHardwareDisplay(current, patch, ownWorkspaceId(), explicitTrial);
+  const next = patchHardwareDisplay(current, patch, mainWorkspaceId(), explicitTrial);
   if (JSON.stringify(next) === JSON.stringify(current)) return current;
   settingsStore.patch({ [HARDWARE_DISPLAY_KEY]: next });
   settingsStore.notifyLocal();
@@ -47,7 +54,9 @@ export function rememberDisplayModel(hello) {
   const id = text(hello?.deviceId);
   const current = readHardwareDisplay();
   if (id === null || !current.enabled || current.displayId !== id) return false;
-  updateHardwareDisplay({ displayModel: text(hello?.model) });
+  const driver = current.workbenchId ?? mainWorkspaceId();
+  if (driver !== ownWorkspaceId()) return false;
+  updateHardwareDisplay({ displayModel: text(hello?.model), workbenchId: driver });
   return true;
 }
 

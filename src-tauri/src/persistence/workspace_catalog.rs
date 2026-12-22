@@ -5,9 +5,8 @@ use std::{
 };
 
 use atomic_write_file::AtomicWriteFile;
-use rusqlite::{Connection, TransactionBehavior};
+use rusqlite::TransactionBehavior;
 
-use super::library::HARDWARE_DISPLAY_KEY;
 use super::{LibraryRepository, WorkspacePersistenceSession, WorkspaceStore};
 
 fn deferred_quits_directory(identity_root: &Path) -> PathBuf {
@@ -96,37 +95,6 @@ impl WorkspaceCatalog {
       .collect::<Result<Vec<_>, _>>()
       .map_err(|error| format!("Unable to decode workspace restore set: {error}"))?;
     Ok(restore_set)
-  }
-
-  /// Clear a display choice only after its Workbench has exited and cannot be restored.
-  /// The committed retirement can precede removal of the exiting instance from the registry.
-  pub(crate) fn clear_retired_display_workbench(
-    &self,
-    workspace_id: &str,
-    is_running: bool,
-  ) -> Result<(), String> {
-    if is_running {
-      return Ok(());
-    }
-    let connection = self
-      .repository
-      .connection()
-      .map_err(|error| error.to_string())?;
-    Self::clear_display_choice(&connection, workspace_id)
-  }
-
-  fn clear_display_choice(connection: &Connection, workspace_id: &str) -> Result<(), String> {
-    connection
-      .execute(
-        "UPDATE global_preferences
-         SET revision = revision + 1,
-             value_json = json_set(value_json, '$.workbenchId', NULL, '$.workbenchName', NULL)
-         WHERE preference_key = ?1 AND json_extract(value_json, '$.workbenchId') = ?2
-           AND NOT EXISTS (SELECT 1 FROM workspace_restore_set WHERE workspace_id = ?2)",
-        [HARDWARE_DISPLAY_KEY, workspace_id],
-      )
-      .map(|_| ())
-      .map_err(|error| error.to_string())
   }
 
   pub fn allocate_blank_workbench(&self) -> Result<(String, WorkspacePersistenceSession), String> {
@@ -240,7 +208,8 @@ impl WorkspaceCatalog {
     if removed == 0 {
       return Ok(false);
     }
-    Self::clear_display_choice(&tx, workspace_id)?;
+    // Keep Hardware Display pinned to the saved ID. Retiring a Workbench
+    // must never transfer its display to the next coordinator.
     // Gaps in the restore order are fine: launches read it in position order.
     tx.execute(
       "INSERT INTO retired_workspace_cleanup (workspace_id) VALUES (?1)",
@@ -312,6 +281,7 @@ fn random_uuid() -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
+  use super::super::library::HARDWARE_DISPLAY_KEY;
   use super::*;
 
   #[test]
@@ -421,7 +391,7 @@ mod tests {
   }
 
   #[test]
-  fn display_forgets_only_an_exited_workbench_that_cannot_be_restored() {
+  fn display_waits_for_reselection_after_retirement_and_reopen() {
     let root = tempfile::tempdir().unwrap();
     let catalog = WorkspaceCatalog::open(root.path()).unwrap();
     let (chosen, _) = catalog.allocate_blank_workbench().unwrap();
@@ -443,11 +413,6 @@ mod tests {
         .unwrap()
     };
 
-    // An offline Workbench in the restore set can still reopen with its original ID.
-    catalog
-      .clear_retired_display_workbench(&chosen, false)
-      .unwrap();
-    assert_eq!(read(), selected);
     assert!(!catalog.retire_after_exit(&chosen, |_| Ok(false)).unwrap());
     assert_eq!(read(), selected);
 
@@ -455,36 +420,36 @@ mod tests {
     assert!(catalog
       .retire_after_exit(&chosen, |peers| Ok(peers.contains(&replacement_id)))
       .unwrap());
-    // Retirement clears the saved choice without a frontend inventory poll.
-    let cleared = read();
-    assert_eq!(cleared.revision, selected.revision + 1);
-    assert_eq!(
-      cleared.value,
-      serde_json::json!({
-        "enabled": false,
-        "displayId": "screen",
-        "displayModel": "Display",
-        "workbenchId": null,
-        "workbenchName": null,
-      })
-    );
+    assert_eq!(read(), selected);
     let reopened = WorkspaceCatalog::open(root.path()).unwrap();
     assert_eq!(
       reopened
         .repository
         .read_global_preference(HARDWARE_DISPLAY_KEY)
         .unwrap(),
-      Some(cleared.clone())
+      Some(selected.clone())
     );
 
-    let mut replacement = original;
+    // Toggling the screen while waiting is still a valid shared settings write.
+    let key = HARDWARE_DISPLAY_KEY.to_string();
+    let mut updated = original.clone();
+    updated["enabled"] = serde_json::json!(true);
+    let write = |revision, value| {
+      repository.set_global_preferences(
+        &[(key.clone(), revision)].into(),
+        &[(key.clone(), value)].into(),
+      )
+    };
+    write(selected.revision, updated.clone()).unwrap();
+    let waiting = read();
+    assert_eq!(waiting.value, updated);
+    let mut replacement = original.clone();
     replacement["workbenchId"] = serde_json::json!(replacement_id);
-    let reselected = repository
-      .set_global_preference(HARDWARE_DISPLAY_KEY, cleared.revision, &replacement)
-      .unwrap();
-    catalog
-      .clear_retired_display_workbench(&chosen, false)
-      .unwrap();
+    write(waiting.revision, replacement.clone()).unwrap();
+    let reselected = read();
+    assert_eq!(reselected.value, replacement);
+    assert!(write(waiting.revision, original.clone()).is_err());
+    assert!(write(reselected.revision, original).is_err());
     assert_eq!(read(), reselected);
   }
 

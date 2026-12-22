@@ -11,10 +11,16 @@ is `src-tauri/src/device_link/` (port, framing, CBOR, handshake, heartbeats) and
 `src/deviceLink/` (content and actions). The display firmware lives in the separate
 PLVS-Hardware project.
 
-Readings, statuses and colours come from the same functions as the desktop panels:
-`buildStatsValues`, `loudnessProfileEvaluate`, `levelMeterFillStops` and the Theme's CSS colours.
-The display never reimplements PLVS display logic, so the two surfaces cannot disagree about a
-reading.
+After a verified Hello, the selected Workbench attaches a Follow Desktop reader to its
+Live session. The reader owns its delivery credit, history cursors, peak envelopes and
+Snapshot reads. The host prepares USB messages from that reader and the Workbench's
+layout, Profile and Theme. File review follows the desktop's selected file and cursor.
+Header actions still use the Workbench's guarded transport functions. The host scopes
+each request and reply to its USB connection. Disconnecting releases the reader.
+
+The desktop and the bridge share `buildStatsValues`, `loudnessProfileEvaluate`,
+`levelMeterFillStops` and the Theme's CSS colours. The bridge runs in the Workbench
+WebView, so a blocked WebView can still delay updates.
 
 ## Transport
 

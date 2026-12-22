@@ -309,7 +309,7 @@ function hardwareDisplayDefinition(cfg, ownerId) {
       )
     );
   }
-  if (setting.enabled && cfg.instances.length > 1) {
+  if (setting.enabled && (cfg.instances.length > 1 || status.id === "unavailable")) {
     items.push(separator(`${key}:workbench-separator`));
     for (const instance of cfg.instances) {
       items.push({
@@ -888,10 +888,12 @@ export function useTray({
       updateHardwareDisplay({ enabled: false });
       return;
     }
-    const own = ownWorkspaceId();
+    const own = current.workbenchId ?? ownWorkspaceId();
     updateHardwareDisplay({
       enabled: true,
-      workbenchName: running.find((instance) => instance.workspaceId === own)?.displayName ?? null,
+      workbenchName:
+        running.find((instance) => instance.workspaceId === own)?.displayName ??
+        current.workbenchName,
     });
   }, []);
   const showOnHardwareDisplay = useCallback((instance) => {

@@ -25,7 +25,7 @@ import {
   DEFAULT_HARDWARE_DISPLAY,
   hardwareDisplayAvailable,
 } from "../deviceLink/hardwareDisplay.js";
-import { ownWorkspaceId } from "../deviceLink/hardwareDisplayStore.js";
+import { mainWorkspaceId, ownWorkspaceId } from "../deviceLink/hardwareDisplayStore.js";
 import {
   useHardwareDisplayOverview,
   useOwnHardwareDisplayStatus,
@@ -576,7 +576,7 @@ export function AgentControlBridge() {
       autostartReady: settings.autostartReady,
       hardwareDisplayStatus,
       hardwareDisplayWorkbench,
-      ownWorkspaceId: ownWorkspaceId(),
+      mainWorkspaceId: mainWorkspaceId(hardwareDisplayInstances),
       updatesAvailable: updateControls.enabled === true,
       hardwareDisplayAvailable: hardwareDisplayAvailable(),
       updateInstallationSupported: updateControls.installationSupported === true,
@@ -609,6 +609,7 @@ export function AgentControlBridge() {
       crashReportSetting.enabled,
       hardwareDisplayStatus,
       hardwareDisplayWorkbench,
+      hardwareDisplayInstances,
       settings.shortcutCapturing,
       settings.shortcutRegistrationErrors,
       settings.shortcutsReady,
@@ -717,7 +718,10 @@ export function AgentControlBridge() {
           workbenchName:
             hardwareDisplayInstances?.find(
               (instance) => instance.workspaceId === next.hardwareDisplay.workbenchId
-            )?.displayName ?? null,
+            )?.displayName ??
+            (next.hardwareDisplay.workbenchId === settings.hardwareDisplay?.workbenchId
+              ? settings.hardwareDisplay.workbenchName
+              : null),
         });
       }
       if (changed.includes("settings.fileSummaryMetrics")) {

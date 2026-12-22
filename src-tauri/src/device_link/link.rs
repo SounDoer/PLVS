@@ -211,6 +211,7 @@ pub enum LinkEvent {
     serial: u32,
   },
   Action {
+    connection_id: u64,
     action: message::Action,
   },
   /// Rows of these panels were dropped because they fell behind; their streams start again.
@@ -920,7 +921,10 @@ impl Session {
             }
           }
         } else if let Some(action) = message::parse_action(&envelope.body) {
-          sink.emit(LinkEvent::Action { action });
+          sink.emit(LinkEvent::Action {
+            connection_id: conn,
+            action,
+          });
         }
       }
       _ => {}

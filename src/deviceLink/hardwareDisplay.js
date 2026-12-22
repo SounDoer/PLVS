@@ -2,11 +2,9 @@
  * The Hardware Display setting: whether PLVS drives a hardware display, and which one.
  *
  * Stored app-wide in the settings domain, so every Workbench reads the same choice. One Workbench
- * drives the display, chosen by its `workspaceId` (stable across launches): turning the display on
- * chooses the Workbench it was turned on in, and the choice can move to any running Workbench. While
- * the chosen one is not running, the Main Workbench (the coordinator) stands in without changing the
- * choice. A display is remembered by its USB serial number (the Hello's `deviceId`), which PLVS
- * can read without opening a port. Opening one can reset a board, so PLVS only opens the selected
+ * drives the display, chosen by its stable workspaceId. The first selection is Main.
+ * A closed Workbench waits for explicit reselection. PLVS remembers the USB serial number
+ * (the Hello's `deviceId`), which it can read without opening a port. Opening one can reset a board, so PLVS only opens the selected
  * port, or makes one trial when the user enables Hardware Display in Settings.
  *
  * Pure: reading and writing the setting is `hardwareDisplayStore.js`.
@@ -65,21 +63,21 @@ export function normalizeHardwareDisplay(raw) {
 }
 
 /**
- * The setting after `patch`. Turning the display on chooses `ownWorkspaceId` unless the patch
+ * The setting after `patch`. The first enable chooses Main unless the patch
  * chooses a Workbench itself. A newly chosen display's model, and a newly chosen Workbench's name,
  * are known only once given.
  * @param {HardwareDisplaySetting} current
  * @param {Partial<HardwareDisplaySetting>} patch
- * @param {string | null} ownWorkspaceId
+ * @param {string | null} mainWorkspaceId
  * @param {string} [explicitTrial]
  */
-export function patchHardwareDisplay(current, patch, ownWorkspaceId, explicitTrial) {
+export function patchHardwareDisplay(current, patch, mainWorkspaceId, explicitTrial) {
   const turningOn = patch.enabled === true && !current.enabled;
   const choosing =
     "workbenchId" in patch
       ? patch.workbenchId
-      : turningOn && ownWorkspaceId !== null
-        ? ownWorkspaceId
+      : turningOn && current.workbenchId === null && mainWorkspaceId != null
+        ? mainWorkspaceId
         : undefined;
   return normalizeHardwareDisplay({
     ...current,
@@ -106,20 +104,12 @@ export function patchHardwareDisplay(current, patch, ownWorkspaceId, explicitTri
   });
 }
 
-/**
- * Whether this Workbench drives the display: the chosen one does; while the chosen one is not
- * running (or none is chosen), the Main Workbench does. `runningWorkspaceIds` is null until known,
- * and then only the chosen Workbench drives. Without a Workbench identity (a single-instance boot),
- * the one Workbench drives.
- * @param {HardwareDisplaySetting} setting
- * @param {{ ownWorkspaceId: string | null, isMain: boolean, runningWorkspaceIds: string[] | null }} workbench
- */
-export function drivesHardwareDisplay(setting, { ownWorkspaceId, isMain, runningWorkspaceIds }) {
-  if (!setting.enabled) return false;
-  if (ownWorkspaceId === null) return true;
-  if (setting.workbenchId === ownWorkspaceId) return true;
-  if (!isMain || runningWorkspaceIds === null) return false;
-  return setting.workbenchId === null || !runningWorkspaceIds.includes(setting.workbenchId);
+/** An explicit choice is never replaced by role promotion or a missing inventory entry. */
+export function drivesHardwareDisplay(setting, { ownWorkspaceId, isMain }) {
+  return (
+    setting.enabled &&
+    (setting.workbenchId === null ? isMain : setting.workbenchId === ownWorkspaceId)
+  );
 }
 
 /**
@@ -131,15 +121,22 @@ export function drivesHardwareDisplay(setting, { ownWorkspaceId, isMain, running
  */
 export function hardwareDisplayOverview(setting, instances) {
   const running = Array.isArray(instances) ? instances : [];
-  const driver = setting.enabled
-    ? (running.find((instance) => instance?.trayState?.hardwareDisplay) ?? null)
-    : null;
   const chosen = running.find((instance) => instance.workspaceId === setting.workbenchId) ?? null;
-  const status = !setting.enabled
-    ? describeHardwareDisplayStatus(false, null)
-    : driver
-      ? driver.trayState.hardwareDisplay
-      : describeHardwareDisplayStatus(true, null);
+  const target =
+    setting.workbenchId === null
+      ? running.find((instance) => instance?.trayState?.hardwareDisplay)
+      : chosen;
+  const driver = setting.enabled && target?.trayState?.hardwareDisplay ? target : null;
+  const waiting =
+    setting.enabled && Array.isArray(instances) && setting.workbenchId !== null && !chosen;
+  const status = waiting
+    ? {
+        id: "unavailable",
+        label: "Workbench Not Running",
+        detail: "Choose a running Workbench.",
+        display: null,
+      }
+    : (driver?.trayState.hardwareDisplay ?? describeHardwareDisplayStatus(setting.enabled, null));
   return {
     status,
     drivingWorkbench: driver

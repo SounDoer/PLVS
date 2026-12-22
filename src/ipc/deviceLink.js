@@ -48,11 +48,6 @@ export function onDisplayFirmwareProgress(handler) {
   return listen("device-firmware-progress", ({ payload }) => handler(payload));
 }
 
-/** Clears the saved choice if this Workbench has exited and will not be restored. */
-export function clearRetiredDisplayWorkbench(workspaceId) {
-  return invoke("runtime_clear_retired_display_workbench", { workspaceId });
-}
-
 /**
  * Starts the link for this USB serial number. Only an explicit switch action can request a trial.
  * @param {string | null} displayId

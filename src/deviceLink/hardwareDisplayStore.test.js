@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as persistence from "../persistence/index.js";
 import {
+  mainWorkspaceId,
   readHardwareDisplay,
   rememberDisplayModel,
   rememberDisplayTrial,
@@ -96,4 +97,22 @@ describe("Hardware Display store", () => {
     });
     expect(heard).toBeGreaterThan(0);
   });
+});
+
+it("uses Main for the first connection from a secondary Workbench and rejects its stale Hello", () => {
+  window.__PLVS_INITIAL_STATE__ = { workspaceId: "secondary", isCoordinator: false };
+  try {
+    persistence.settingsStore.reset();
+    const main = mainWorkspaceId([
+      { workspaceId: "secondary", trayState: { isCoordinator: false } },
+      { workspaceId: "main", trayState: { isCoordinator: true } },
+    ]);
+    expect(main).toBe("main");
+    updateHardwareDisplay({ enabled: true, displayId: "board", workbenchId: main });
+    expect(rememberDisplayModel({ deviceId: "board", model: "old" })).toBe(false);
+    expect(readHardwareDisplay()).toMatchObject({ workbenchId: "main", displayModel: null });
+  } finally {
+    delete window.__PLVS_INITIAL_STATE__;
+    persistence.settingsStore.reset();
+  }
 });

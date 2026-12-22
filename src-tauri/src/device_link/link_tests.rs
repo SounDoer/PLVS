@@ -567,8 +567,13 @@ fn messages_of_an_earlier_connection_do_nothing() {
   rig.conn = rig.session.conn;
   rig.say(kind::ACTION, action());
   rig.tick();
+  let expected = rig.conn;
   match &rig.events()[..] {
-    [LinkEvent::Action { action }] => {
+    [LinkEvent::Action {
+      connection_id,
+      action,
+    }] => {
+      assert_eq!(Some(*connection_id), expected);
       assert_eq!((action.request, action.action), (9, Some("liveStart")))
     }
     other => panic!("{other:?}"),

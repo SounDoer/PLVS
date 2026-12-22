@@ -239,8 +239,10 @@ Waveshare S3, Waveshare P4 or Guition P4 boards. It is off until **Hardware Disp
 The setting (`src/deviceLink/hardwareDisplay.js`) is a global preference shared by every Workbench, like
 the update preferences: Rust hydrates it into each Workbench's settings and strips it from the
 per-Workbench settings domain, so the dev app keeps its own in `.dev-data`. It names the Workbench that drives the display by `workspaceId`; only that
-Workbench's bridge starts the link, and the Main Workbench (the coordinator) stands in while it is
-not running. A serial port opens in one process only, so a switch is a handover: the old
+Workbench's bridge starts the link. The first selection defaults to Main. Even after retirement,
+the saved ID and name stay in the shared setting until the user chooses again. This prevents
+an unrelated source from appearing on a connected display. A serial port opens in one process
+only. During handover the old
 Workbench stops when it reads the changed setting (about a second, through the multi-instance
 settings refresh), and the new one retries every second until the port is free. Each Workbench
 publishes its link status in its instance `trayState` (`hardwareDisplay`), which Settings, the Tray

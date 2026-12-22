@@ -148,7 +148,7 @@ describe("Hardware Display status", () => {
 describe("Which Workbench shows on the Hardware Display", () => {
   const on = { ...DEFAULT_HARDWARE_DISPLAY, enabled: true, workbenchId: "a", workbenchName: "A" };
 
-  it("is the Workbench it was turned on in, until another is chosen", () => {
+  it("defaults to Main once and preserves the chosen Workbench across re-enables", () => {
     const turnedOn = patchHardwareDisplay(DEFAULT_HARDWARE_DISPLAY, { enabled: true }, "b");
     expect(turnedOn).toMatchObject({ enabled: true, workbenchId: "b", workbenchName: null });
     expect(patchHardwareDisplay(on, { workbenchId: "c", workbenchName: "C" }, "b")).toMatchObject({
@@ -162,17 +162,18 @@ describe("Which Workbench shows on the Hardware Display", () => {
     ).toBeNull();
   });
 
-  it("is driven by the chosen Workbench, or by the Main Workbench while it is not running", () => {
-    const drives = (setting, ownWorkspaceId, isMain, runningWorkspaceIds) =>
-      drivesHardwareDisplay(setting, { ownWorkspaceId, isMain, runningWorkspaceIds });
-    expect(drives(on, "a", false, null)).toBe(true);
-    expect(drives(on, "main", true, ["main", "a"])).toBe(false);
-    expect(drives(on, "main", true, ["main"])).toBe(true);
-    expect(drives(on, "main", true, null)).toBe(false);
-    expect(drives(on, "b", false, ["main", "b"])).toBe(false);
-    expect(drives({ ...on, workbenchId: null }, "main", true, ["main"])).toBe(true);
-    expect(drives({ ...on, enabled: false }, "a", true, ["a"])).toBe(false);
-    expect(drives(on, null, false, null)).toBe(true);
+  it("waits for the chosen Workbench through role changes and missing inventories", () => {
+    const drives = (setting, ownWorkspaceId, isMain) =>
+      drivesHardwareDisplay(setting, { ownWorkspaceId, isMain });
+    expect(drives(on, "a", false)).toBe(true);
+    expect(drives(on, "main", true)).toBe(false);
+    expect(drives(on, "b", false)).toBe(false);
+    expect(drives({ ...on, workbenchId: null }, "main", true)).toBe(true);
+    expect(drives({ ...on, workbenchId: null }, "b", false)).toBe(false);
+    expect(drives({ ...on, enabled: false }, "a", true)).toBe(false);
+    expect(drives(on, null, true)).toBe(false);
+    const off = patchHardwareDisplay(on, { enabled: false }, "b");
+    expect(patchHardwareDisplay(off, { enabled: true }, "b")).toEqual(on);
   });
 
   it("reports the driving Workbench's published status and lists the choices", () => {
@@ -181,10 +182,18 @@ describe("Which Workbench shows on the Hardware Display", () => {
       { workspaceId: "main", displayName: "Speakers", trayState: { hardwareDisplay: connected } },
       { workspaceId: "b", displayName: "Spotify", trayState: { hardwareDisplay: null } },
     ];
-    expect(hardwareDisplayOverview(on, instances)).toEqual({
+    expect(hardwareDisplayOverview(on, instances)).toMatchObject({
+      status: { id: "unavailable", display: null },
+      drivingWorkbench: null,
+      chosenRunning: false,
+    });
+    expect(hardwareDisplayOverview({ ...on, workbenchId: "b" }, instances).status.id).toBe(
+      "starting"
+    );
+    expect(hardwareDisplayOverview({ ...on, workbenchId: "main" }, instances)).toEqual({
       status: connected,
       drivingWorkbench: { workspaceId: "main", displayName: "Speakers" },
-      chosenRunning: false,
+      chosenRunning: true,
     });
     expect(hardwareDisplayOverview({ ...on, enabled: false }, instances).status.id).toBe("off");
     expect(hardwareDisplayWorkbenchChoices(on, instances)).toEqual([

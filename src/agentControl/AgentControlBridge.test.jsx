@@ -172,7 +172,6 @@ vi.mock("../dock/DockAccessoriesContext.jsx", () => ({
 vi.mock("./useVisualCaptureSurfaces.js", () => ({
   useVisualCaptureSurfaces: () => ({ settle: async () => "surface", subscribe: () => () => {} }),
 }));
-vi.mock("../lib/runtimeRole.js", () => ({ isParticipantInstance: () => false }));
 vi.mock("../hooks/AppLifecycleContext.jsx", () => ({
   useAppLifecycle: () => ({
     updateBusy: false,

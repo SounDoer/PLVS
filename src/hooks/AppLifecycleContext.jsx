@@ -13,6 +13,7 @@ import { DEVELOPMENT_CRASH_REPORT } from "../dev/developmentEventFixtureData.js"
 import { hideAppWindow, showAppWindow, toggleAppWindow } from "../lib/windowVisibility.js";
 import { applicationSourceName } from "../lib/audioDeviceLabels.js";
 import { mixSourceDetail } from "../lib/sourceMixes.js";
+import { useCoordinatorRole } from "../lib/runtimeRole.js";
 import { isTauri } from "../ipc/env.js";
 import { useResolvedTheme } from "../theme/useResolvedTheme.js";
 import { useSceneGuard } from "./SceneGuardContext.jsx";
@@ -169,10 +170,12 @@ export function AppLifecycleProvider({ children }) {
       }))
     : [];
   const hardwareDisplay = useOwnHardwareDisplayStatus();
+  const isCoordinator = useCoordinatorRole();
   const publishInstanceState = useInstanceIdentity({
     sourceLabel: sourceDisplayName,
     running,
     trayState: {
+      isCoordinator,
       audioOutputs: audioOutputs.map(({ id, label }) => ({ id, label })),
       audioInputs: audioInputs.map(({ id, label }) => ({ id, label })),
       captureApplications: captureApplications.map((application) => ({

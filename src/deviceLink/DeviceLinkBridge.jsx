@@ -5,7 +5,7 @@ import {
   panelRowBoundary,
   retainDrawableStreams,
 } from "./panelRowEpoch.js";
-import { peakCheckpoint, subscribePeakChange } from "../lib/levelMeterPeak.js";
+import { useHardwareReader, hardwareLiveView } from "./useHardwareReader.js";
 import { subscribePanelHoldClear } from "../lib/panelHoldClear.js";
 import { clearDeviceHold } from "./deviceHoldClear.js";
 import { useEffectEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -37,7 +37,7 @@ import {
   rememberDisplayTrial,
 } from "./hardwareDisplayStore.js";
 import { drivesHardwareDisplay } from "./hardwareDisplay.js";
-import { useHardwareDisplaySetting, useRuntimeInstances } from "./useHardwareDisplay.js";
+import { useHardwareDisplaySetting } from "./useHardwareDisplay.js";
 import { useCoordinatorRole } from "../lib/runtimeRole.js";
 import { normalizePanelControls } from "../lib/panelControls.js";
 import {
@@ -51,12 +51,8 @@ import { HIST_SAMPLE_SEC } from "../hooks/useLoudnessHistory.js";
 import { nearestTimestampIndex } from "../lib/snapshotResolve.js";
 import { getPeakMeterChannelLabels } from "../math/peakMeterChannelLabels.js";
 import { useAnalysisSession } from "../runtime/AnalysisSessionContext.jsx";
-import { useDisplaySnapshot } from "../runtime/DisplaySnapshotContext.jsx";
-import {
-  useMeterDisplayState,
-  useMeterRuntime,
-  useMeterRuntimeAssembly,
-} from "../runtime/MeterRuntimeContext.jsx";
+import { useFileDisplay } from "../runtime/DisplaySnapshotContext.jsx";
+import { useMeterRuntime } from "../runtime/MeterRuntimeContext.jsx";
 import { useSourceActions } from "../runtime/SourceActionsContext.jsx";
 import {
   buildDeviceConfig,
@@ -177,6 +173,39 @@ function deviceTimeViewport(now, panelId, moduleId) {
  * as the desktop Header. Inert unless the Hardware Display setting is on.
  */
 export function DeviceLinkBridge() {
+  const { running, sourceMode, liveLifecycle, preparingFileId } = useMeterRuntime();
+  const {
+    onSourceTransportAction,
+    clearAll,
+    canClear,
+    measurementResetEpoch: fileResetEpoch,
+    fileSession,
+    fileImport,
+  } = useSourceActions();
+  const { document: profileDocument } = useLoudnessProfile();
+  const analysis = useAnalysisSession();
+  const { state: workspace } = useWorkspaceStore();
+  const {
+    focusView,
+    interfaceSize,
+    historyRetentionSec: configuredHistorySec,
+    channelLabelOverrides,
+  } = useAppSettings();
+  const overrides = analysis.channelLayoutLocked ? undefined : channelLabelOverrides;
+  const settings = useMemo(
+    () => ({
+      followDesktop: true,
+      workspace,
+      profileDocument,
+      historyRetentionSec: configuredHistorySec,
+      channelLabelOverrides: overrides,
+    }),
+    [workspace, profileDocument, configuredHistorySec, overrides]
+  );
+  const [connection, setConnection] = useState(null);
+  const { reader, view } = useHardwareReader(connection, settings);
+  const file = useFileDisplay();
+  const ready = sourceMode === "file" ? !!file : !!view?.displayAudio;
   const {
     displayAudio,
     snapshotPlaybackMax,
@@ -192,21 +221,20 @@ export function DeviceLinkBridge() {
     resolveSpectrumSnapshotForKey,
     resolveVectorscopeSnapshotForKey,
     resolveStereoMapSnapshotForKey,
-  } = useDisplaySnapshot();
-  const { display, routing } = useMeterRuntimeAssembly();
-  const { running, sourceMode, liveLifecycle, preparingFileId } = useMeterRuntime();
-  const { selectedOffset } = useMeterDisplayState();
-  const {
-    onSourceTransportAction,
-    clearAll,
-    canClear,
+    peakLabelContext,
+    spectrumChannelOptions,
+    selectedOffset,
     measurementResetEpoch,
-    fileSession,
-    fileImport,
-  } = useSourceActions();
-  const { document: profileDocument } = useLoudnessProfile();
-  const { peakLabelContext, spectrumChannelOptions } = useAnalysisSession();
-  const { state: workspace } = useWorkspaceStore();
+    intake,
+    getElapsedMs,
+  } = sourceMode === "file"
+    ? {
+        ...file,
+        peakLabelContext: analysis.peakLabelContext,
+        spectrumChannelOptions: analysis.spectrumChannelOptions,
+        measurementResetEpoch: fileResetEpoch,
+      }
+    : hardwareLiveView(view, overrides);
   const themeVersion = useThemeVersion();
   // The Stereo Map's canvas colours, resolved as its panel resolves them.
   const stereoMapThemeColors = useResolvedTheme(selectStereoMapCanvasColors);
@@ -304,7 +332,6 @@ export function DeviceLinkBridge() {
 
   // The display follows the Workbench's Hide Axes & Labels; it shows no panel headers at all.
   const { view: chromeView } = useWindowChrome();
-  const { focusView, interfaceSize, historyRetentionSec: configuredHistorySec } = useAppSettings();
   const historyRetentionSec = liveHistoryWindowSec(configuredHistorySec, frozenHistorySec);
   const axes = !normalizePanelPresentation(chromeView?.panelPresentation, focusView).workspace
     .hideAxesAndLabels;
@@ -334,8 +361,11 @@ export function DeviceLinkBridge() {
     generation,
     displayAudio,
     snapshotPlaybackMax,
-    liveSpectrumHolds: routing.intakeRef.current?.liveSpectrumHolds ?? null,
-    livePanelPeaks: routing.intakeRef.current?.livePanelPeaks ?? null,
+    connection,
+    ready,
+    intake,
+    liveSpectrumHolds: intake?.liveSpectrumHolds ?? null,
+    livePanelPeaks: intake?.livePanelPeaks ?? null,
     histSourceList,
     // What the panels resolve their channels against (useEffectiveChannelControls).
     stereoMapThemeColors,
@@ -392,14 +422,18 @@ export function DeviceLinkBridge() {
     canClear,
     header,
     fileName,
-    getElapsedMs: display.clock.getElapsedMs,
+    getElapsedMs,
     onSourceTransportAction,
     clearAll,
   };
 
   // Content is built only while a display is connected: with the link off (the normal case)
   // the bridge does no work per frame.
-  const live = () => enabledRef.current && connectedRef.current;
+  const connected = () =>
+    enabledRef.current &&
+    connectedRef.current &&
+    latest.current.connection?.sender === senderRef.current;
+  const live = () => connected() && latest.current.ready;
   const send = (message) => {
     const sender = senderRef.current;
     if (message.type === "panelRows")
@@ -470,7 +504,7 @@ export function DeviceLinkBridge() {
         getHistory: (key) =>
           now.snapshotActive
             ? now.snapshotSpectrumByKey?.[key]
-            : routing.intakeRef.current?.getSpectrogramSnapsForKey?.(key),
+            : now.intake?.getSpectrogramSnapsForKey?.(key),
         // The meter history whose rows end the window when scrolled back.
         masterHistory: now.histSourceList,
         paletteStops: now.spectrogramPaletteStops,
@@ -741,7 +775,7 @@ export function DeviceLinkBridge() {
           envelope:
             now.snapshotActive || now.sourceMode === "file"
               ? []
-              : peakCheckpoint(panelId, decayAgeMs),
+              : now.intake.peakRuntime.checkpoint(panelId, decayAgeMs),
           decayAgeMs,
           displayAudio: now.displayAudio,
           profileDocument: now.profileDocument,
@@ -810,9 +844,9 @@ export function DeviceLinkBridge() {
           vectorscopeResultsByKey: now.displayAudio?.vectorscopeResultsByKey,
           peakDb: now.displayAudio?.peakDb,
           channelLabels: now.channelLabels,
-          fileCorrelations: routing.intakeRef.current?.fileCorrelations,
+          fileCorrelations: now.intake?.fileCorrelations,
           // The panel's 40 ms history rows, as the panel reads them (getVectorscopeHistoryForKey).
-          getHistory: (key) => routing.intakeRef.current?.getVisualVectorscopeHistByKey?.(key),
+          getHistory: (key) => now.intake?.getVisualVectorscopeHistByKey?.(key),
           polarStates: polarStatesRef.current,
           livePanelPeaks: now.livePanelPeaks,
           resolveSnapshot: now.resolveVectorscopeSnapshot,
@@ -841,7 +875,7 @@ export function DeviceLinkBridge() {
             panelId,
             ...input,
             // The panel's 40 ms history, which keeps its Max Hold (getStereoMapHistoryForKey).
-            getHistory: (key) => routing.intakeRef.current?.getVisualStereoMapHistByKey?.(key),
+            getHistory: (key) => now.intake?.getVisualStereoMapHistByKey?.(key),
             holds: stereoMapHoldsRef.current,
             livePanelPeaks: now.livePanelPeaks,
             nowMs: at,
@@ -893,7 +927,7 @@ export function DeviceLinkBridge() {
         ).controls,
         frequencyViewport: resolveAxisViewport(now.workspace, panelId, "frequency"),
         spectrumResultsByKey: now.displayAudio?.spectrumResultsByKey,
-        getHistory: (key) => routing.intakeRef.current?.getSpectrogramSnapsForKey?.(key),
+        getHistory: (key) => now.intake?.getSpectrogramSnapsForKey?.(key),
         frameMs: now.displayAudio?.frameElapsedMs,
         holds: spectrumHoldsRef.current,
         liveSpectrumHolds: now.liveSpectrumHolds,
@@ -925,7 +959,7 @@ export function DeviceLinkBridge() {
       }
     }
     // Request numbers are scoped to the connection that initiated the action.
-    if (live() && sender === senderRef.current)
+    if (connected() && sender === senderRef.current)
       send({ type: "actionResult", request, outcome, message });
   };
 
@@ -959,7 +993,7 @@ export function DeviceLinkBridge() {
         connectedRef.current = true;
         const sender = createDeviceLinkSender(
           event.connectionId,
-          () => live() && senderRef.current === sender
+          () => connected() && senderRef.current === sender
         );
         senderRef.current = sender;
         connectedDisplayRef.current = event.hello.deviceId;
@@ -977,22 +1011,20 @@ export function DeviceLinkBridge() {
           id: 0,
           image: null,
         };
-        // Reset wire cursors before the first replay. Keep panel-owned extrema and
-        // correlation across reconnects. Identity and generation changes reset them.
+        // The new reader and sender both start with fresh delivery cursors.
         rowRecoveryRef.current = createRowConfigRecovery();
         historySentRef.current = createHistoryDelivery();
         spectrogramStreamsRef.current = createSpectrogramStreams();
         waveformStreamsRef.current = createWaveformStreams();
         restartStereoMapDelivery(stereoMapHoldsRef.current);
         spatialScopeScenesRef.current = createSpatialScopeScenes();
-        sendConfig(true);
-        sendMeasure();
-        sendHistory();
+        setConnection({ sender });
       } else if (
         ["disconnected", "searching", "opened", "incompatible", "stopped"].includes(event.state)
       ) {
         linkEventRevisionRef.current++;
         connectedRef.current = false;
+        setConnection(null);
         connectedDisplayRef.current = null;
       } else if (event.state === "statsScroll" && live()) {
         const panelId = statsScrollTarget(
@@ -1010,7 +1042,11 @@ export function DeviceLinkBridge() {
         scrollStatsFromDisplay(panelId, event.progress);
         // Changed viewports publish via the store subscription. An unchanged position still needs an echo.
         if (before === statsViewportVersion()) sendStatsViewports();
-      } else if (event.state === "action" && live()) {
+      } else if (
+        event.state === "action" &&
+        connected() &&
+        event.connectionId === activeConnectionRef.current
+      ) {
         void runAction(event.action);
       } else if (
         event.state === "deviceStatus" &&
@@ -1066,26 +1102,21 @@ export function DeviceLinkBridge() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount; handlers read `latest`.
   }, []);
 
-  // The Hardware Display setting starts, restarts and stops the link: in the Workbench chosen to
-  // drive the display, or in the Main Workbench while the chosen one is not running.
+  // Only the chosen Workbench can start the link.
   const { hardwareDisplay } = useHardwareDisplaySetting();
   const { displayId, trialId } = hardwareDisplay;
   const isMain = useCoordinatorRole();
   const workspaceId = ownWorkspaceId();
-  // Only the Main Workbench needs to know which Workbenches run, to stand in for a closed one.
-  const instances = useRuntimeInstances(
-    hardwareDisplay.enabled && isMain && hardwareDisplay.workbenchId !== workspaceId
-  );
   const linkEnabled = drivesHardwareDisplay(hardwareDisplay, {
     ownWorkspaceId: workspaceId,
     isMain,
-    runningWorkspaceIds: instances ? instances.map((instance) => instance.workspaceId) : null,
   });
   useEffect(() => {
     if (!isTauri()) return;
     if (!linkEnabled) {
       enabledRef.current = false;
       connectedRef.current = false;
+      setConnection(null);
       connectedDisplayRef.current = null;
       if (levelMeterTimerRef.current !== null) clearTimeout(levelMeterTimerRef.current);
       if (panelDataTimerRef.current !== null) clearTimeout(panelDataTimerRef.current);
@@ -1095,6 +1126,7 @@ export function DeviceLinkBridge() {
     enabledRef.current = true;
     if (displayId !== connectedDisplayRef.current) {
       connectedRef.current = false;
+      setConnection(null);
     }
     let cancelled = false;
     startDeviceLink(displayId)
@@ -1114,7 +1146,11 @@ export function DeviceLinkBridge() {
         }
       })
       .catch(() => {
-        if (!cancelled) enabledRef.current = false;
+        if (!cancelled) {
+          enabledRef.current = false;
+          connectedRef.current = false;
+          setConnection(null);
+        }
       });
     return () => {
       cancelled = true;
@@ -1132,13 +1168,48 @@ export function DeviceLinkBridge() {
     []
   );
 
+  const initialized = useRef(null);
+  // A Hello can arrive before the initial history or a frozen page. Never
+  // seed the new connection with a previous reader's data.
+  useEffect(() => {
+    if (!connection) initialized.current = null;
+    if (!live()) return;
+    if (
+      initialized.current?.sender === connection.sender &&
+      initialized.current.sourceMode === sourceMode
+    )
+      return;
+    initialized.current = { sender: connection.sender, sourceMode };
+    sendConfig(true);
+    sendMeasure();
+    sendHistory();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- senders read latest.
+  }, [connection, ready, sourceMode]);
+
   // State on every change that the Header shows; the device runs the clock between States.
   const snapshotMs = snapshotActive ? selectedSnapshotTimeMs : null;
+  // The device extrapolates between States. An attachment can publish its
+  // configuration before the first timestamp, or recover a stopped tail later.
+  const clockAnchor =
+    sourceMode === "file"
+      ? null
+      : running
+        ? view?.measurementTimeMs != null
+        : view?.measurementTimeMs;
   useEffect(() => {
     sendState();
     sendStatsViewports();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sendState` reads `latest`.
-  }, [generation, running, snapshotMs, selectedHistSteps, targetTimestampMs, headerKey, fileName]);
+  }, [
+    generation,
+    running,
+    clockAnchor,
+    snapshotMs,
+    selectedHistSteps,
+    targetTimestampMs,
+    headerKey,
+    fileName,
+  ]);
 
   const statsVersion = useSyncExternalStore(subscribeStatsViewport, statsViewportVersion);
   useEffect(() => {
@@ -1190,6 +1261,7 @@ export function DeviceLinkBridge() {
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sendConfig` reads `latest`.
   }, [
+    ready,
     workspace.tree,
     workspace.panelsById,
     workspace.panelControlsById,
@@ -1233,13 +1305,19 @@ export function DeviceLinkBridge() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the senders read `latest` and refs.
   }, []);
 
-  const sendPeakChange = useEffectEvent((id) => {
-    if (layoutPanelsRef.current.some(({ panelId }) => panelId === id))
-      updateLevelMeters({ immediately: true });
-  });
-  useEffect(() => subscribePeakChange((id) => sendPeakChange(id)), []);
-
   const clearPanelHold = useEffectEvent((panelId) => {
+    if (sourceMode === "live" && reader && view && !snapshotActive) {
+      const { spectrumRequests, vectorscopeRequests, stereoMapRequests } = view.display.derived;
+      const request = [...spectrumRequests, ...vectorscopeRequests, ...stereoMapRequests].find(
+        ({ panelIds }) => panelIds.includes(panelId)
+      );
+      reader.clearHold(
+        panelId,
+        request?.key,
+        devicePanelControls(latest.current, panelId).spectrumMaxHold
+      );
+      updateLevelMeters({ immediately: true });
+    }
     clearDeviceHold(
       panelId,
       layoutPanelsRef.current,

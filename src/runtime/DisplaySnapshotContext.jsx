@@ -32,6 +32,13 @@ export function useDisplaySummary() {
   return summary;
 }
 
+// File review follows the selected media and cursor. Independent Live readers
+// must not subscribe to Desktop's meter publications to follow a File.
+const FileDisplayContext = createContext(null);
+export function useFileDisplay() {
+  return useContext(FileDisplayContext);
+}
+
 const DisplayChannelsContext = createContext(
   /** @type {{channelCount: number, autoChannelRoles: string[] | null, hasCustomLayout: boolean, loudnessLayoutKnown: boolean | undefined} | null} */ (
     null
@@ -160,11 +167,16 @@ export function DisplaySnapshotProvider({ children }) {
     }),
     [frozenHistorySec, histSourceList, historyVersion, hasHistoryData, sourceTransportState]
   );
+  const value = { ...snapshot, channelCount };
+  const file =
+    sourceMode === "file"
+      ? { ...value, intake: routing.intakeRef.current, getElapsedMs, selectedOffset }
+      : null;
   return (
-    <DisplaySnapshotContext.Provider value={{ ...snapshot, channelCount }}>
+    <DisplaySnapshotContext.Provider value={value}>
       <DisplaySummaryContext.Provider value={summary}>
         <DisplayChannelsContext.Provider value={channels}>
-          {children}
+          <FileDisplayContext.Provider value={file}>{children}</FileDisplayContext.Provider>
         </DisplayChannelsContext.Provider>
       </DisplaySummaryContext.Provider>
     </DisplaySnapshotContext.Provider>

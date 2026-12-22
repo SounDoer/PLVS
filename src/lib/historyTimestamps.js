@@ -29,3 +29,16 @@ export function firstHistoryTimestampMs(list) {
 export function latestHistoryTimestampMs(list) {
   return historyTimestampAt(list, (list?.length ?? 0) - 1);
 }
+
+// Measure Live targets from the frozen edge, including waveform samples past the last meter row.
+export function liveSnapshotTime(baseMs, offsetSec, targetMs, history, blocks) {
+  const edgeMs = Math.max(
+    latestHistoryTimestampMs(history) ?? -Infinity,
+    blocks?.length ? blocks.latestMs : -Infinity
+  );
+  const ageMs =
+    Number.isFinite(targetMs) && Number.isFinite(edgeMs)
+      ? Math.max(0, edgeMs - targetMs)
+      : offsetSec * 1000;
+  return Math.max(0, baseMs - ageMs);
+}
