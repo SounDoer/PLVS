@@ -110,6 +110,27 @@ it("sums renderer memory and preserves each estimate when another renderer appea
   expect(sample(2, [{ ...renderer, Candidate: -1 }]).candidateMiB).toBeNull();
 });
 
+it("distinguishes failed observations from a confirmed missing renderer", () => {
+  const failed = sampleDesktop({ failed: true }, () => null, 10, new Date(10000).toISOString());
+  const rows = monitorRows([sample(0), failed, sample(20, [])], 10);
+  expect(rows.map((row) => row.state.at(-1))).toEqual(["3", "Observer unavailable", "No renderer"]);
+});
+
+it("dates multi-day events and draws isolated rates without connecting gaps", () => {
+  const samples = [
+    sample(0),
+    sample(10, [{ ...renderer, UserModeTime: 5000000 }]),
+    sample(86400, []),
+  ];
+  const html = renderMonitorReport(samples, { interval: 10 });
+  for (const row of [samples[0], samples[2]]) {
+    const day = new Date(row.at).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit" });
+    expect(html).toContain(day + " ");
+  }
+  const cpu = html.split("CPU · 100% per logical core</h2>")[1].split("</section>")[0];
+  expect(cpu).toMatch(/stroke-linecap="round" d="M[0-9. ]+h0"/);
+});
+
 it("renders gaps, counters and escaped labels offline", () => {
   const s = sample(40, []);
   s.capture = "<script>";

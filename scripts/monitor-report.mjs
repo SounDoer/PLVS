@@ -1,5 +1,5 @@
 const fmt = (n) => (Number.isFinite(n) ? n.toFixed(1) : "—");
-const clock = (s) => new Date(s.at).toLocaleTimeString("en-GB", { hour12: false });
+
 function escapeText(text) {
   return String(text).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
@@ -59,10 +59,12 @@ export function monitorRows(samples, every) {
       s.session,
       s.window,
       s.capture,
-      selected("renderer")
-        .map((p) => p.pid)
-        .sort()
-        .join("+") || "No renderer",
+      s.observerFailed
+        ? "Observer unavailable"
+        : selected("renderer")
+            .map((p) => p.pid)
+            .sort()
+            .join("+") || "No renderer",
     ];
     return {
       s,
@@ -88,6 +90,14 @@ export function renderMonitorReport(samples, result) {
   const last = rows.at(-1);
   const storage = storageSummary(samples);
   const startMs = Date.parse(rows[0].s.at) - rows[0].s.t * 1000;
+  const showDay = new Date(startMs).toDateString() !== new Date(last.s.at).toDateString();
+  const clock = ({ at }) => {
+    const date = new Date(at);
+    const day = showDay
+      ? date.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit" }) + " "
+      : "";
+    return day + date.toLocaleTimeString("en-GB", { hour12: false });
+  };
   const events = rows.filter(
     (r, i) =>
       !i ||
@@ -111,10 +121,18 @@ export function renderMonitorReport(samples, result) {
           down = false;
           continue;
         }
-        path += (down && !r.gap ? "L" : "M") + x(r).toFixed(1) + " " + y(r[key]).toFixed(1);
+        // A zero-length segment with a round cap keeps an isolated observation visible.
+        const point = x(r).toFixed(1) + " " + y(r[key]).toFixed(1);
+        path += down && !r.gap ? "L" + point : "M" + point + "h0";
         down = true;
       }
-      return '<path fill="none" stroke="' + colors[i] + '" stroke-width="2" d="' + path + '"/>';
+      return (
+        '<path fill="none" stroke="' +
+        colors[i] +
+        '" stroke-width="2" stroke-linecap="round" d="' +
+        path +
+        '"/>'
+      );
     });
     return `<section><h2>${title}</h2>${series.map(([, name], i) => `<b style="color:${colors[i]}">● ${name}</b>`).join("")}
  <svg viewBox="0 0 1000 211" role="img" aria-label="${title}">

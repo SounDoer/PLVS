@@ -111,6 +111,7 @@ export function sampleDesktop(os, read, t, at, history) {
     type: "sample",
     t,
     at,
+    observerFailed: os.failed === true,
     processes,
     storage: {
       historyBytes: counter(history?.historyBytes),
@@ -158,6 +159,8 @@ async function record(options) {
     [
       "-NoProfile",
       "-NonInteractive",
+      "-ExecutionPolicy",
+      "RemoteSigned",
       "-File",
       "scripts/monitor-windows.ps1",
       "-AppPid",
