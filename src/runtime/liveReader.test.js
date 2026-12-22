@@ -406,25 +406,30 @@ it("retires an attachment that completes after cancellation without publishing i
   expect(publish).not.toHaveBeenCalled();
 });
 
-it("withholds the previous archive while a replacement App waits for PCM", async () => {
-  const s = session();
-  s.record(observation(1, 800));
-  s.select(selection(1, 800));
-  s.state({ historyPending: true });
-  const r = await s.open();
-  expect(r.channel.readGap).not.toHaveBeenCalled();
-  expect(r.read().snapshot).toBeNull();
-  s.control({ streamId: null });
-  await vi.waitFor(() => expect(r.read().boundary.streamId).toBeNull());
-  expect(r.channel.readGap).not.toHaveBeenCalled();
-  s.replaceArchive();
-  s.state({ historyPending: false });
-  s.record(observation(1, 100));
-  s.control({ streamId: 2, measurementId: 2, resetVersion: 2 });
-  await vi.waitFor(() => expect(r.read().intake.getLoudnessHistory().length).toBe(1));
-  expect(r.read().intake.getLoudnessHistory().timestampAt(0)).toBe(100);
-  expect(r.read().snapshot).toBeNull();
-});
+it.each([true, false])(
+  "withholds the old archive until App publication (restart %s)",
+  async (restart) => {
+    const s = session();
+    s.record(observation(1, 800));
+    s.select(selection(1, 800));
+    s.state({ historyPending: true });
+    const r = await s.open();
+    expect(r.channel.readGap).not.toHaveBeenCalled();
+    expect(r.read().snapshot).toBeNull();
+    if (restart) {
+      s.control({ streamId: null });
+      await vi.waitFor(() => expect(r.read().boundary.streamId).toBeNull());
+      expect(r.channel.readGap).not.toHaveBeenCalled();
+    }
+    s.replaceArchive();
+    s.state({ historyPending: false });
+    s.record(observation(1, 100));
+    s.control(restart ? { streamId: 2, measurementId: 2, resetVersion: 2 } : {});
+    await vi.waitFor(() => expect(r.read().intake.getLoudnessHistory().length).toBe(1));
+    expect(r.read().intake.getLoudnessHistory().timestampAt(0)).toBe(100);
+    expect(r.read().snapshot).toBeNull();
+  }
+);
 
 it("returns the final partial batch and acknowledges retired stream messages without painting", async () => {
   const s = session();
@@ -466,14 +471,30 @@ it.each([false, true])(
   }
 );
 
-it("keeps the reader's multichannel pair label when rebuilding its Snapshot", async () => {
+it("records local and followed pairs separately when rebuilding a Snapshot", async () => {
   const s = session();
-  const options = settings();
-  options.workspace.panelControlsById.pair.vectorscopePair = { x: 2, y: 3 };
-  const r = await s.open(options);
+  const r = await s.open(settings(2));
   r.channel.send(1);
+  await r.configure({ ...settings(2), followDesktop: true });
+  expect(r.channel.requests).toBeNull();
+  for (const [seq, x, y] of [
+    [2, 0, 1],
+    [3, 1, 2],
+  ]) {
+    r.channel.send(seq, seq, {
+      loudnessHistTick: {
+        ...observation(seq).frame.loudnessHistTick,
+        vectorscopePairX: x,
+        vectorscopePairY: y,
+      },
+    });
+  }
   const intake = r.read().intake;
   const review = intake.createReviewIndex();
-  review.appendFrozenRow(observation(1).frame, 100, 100, 48000);
-  expect(review.getChannelMetadataSnap().rowAt(0).vectorscopePairLabel).toBe("Ls/Rs");
+  for (const seq of [1, 2, 3]) review.appendFrozenRow(observation(seq).frame, 100, 100, 48000);
+  expect(Array.from(review.getChannelMetadataSnap(), (row) => row.vectorscopePairLabel)).toEqual([
+    "Ls/Rs",
+    "L/R",
+    "R/Ls",
+  ]);
 });

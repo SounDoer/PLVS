@@ -24,6 +24,8 @@
  * @property {number} samplePeakMaxR
  * @property {number} correlation
  * @property {number} sideToMidDb
+ * @property {number} [vectorscopePairX]
+ * @property {number} [vectorscopePairY]
  * @property {number[]} waveformMin
  * @property {number[]} waveformMax
  * @property {number[]} dominantFrequencyHz

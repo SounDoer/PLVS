@@ -69,6 +69,7 @@ export async function openLiveReader({
   let version;
   let format;
   let grid;
+  let channelLabels;
   let display = resolveDisplayConfig(settings, null);
   let requests = demand(settings, display);
   let audio = clearedAudio();
@@ -171,6 +172,19 @@ export async function openLiveReader({
       grid.centers = format.centers;
     }
     const frame = withGrid(message, grid);
+    // A Desktop change can cross a settings update in flight. The meter tick
+    // identifies the pair that was actually in effect for this observation.
+    const tick = frame.loudnessHistTick;
+    if (tick) {
+      const pair = !settings.followDesktop && display.derived.vectorscopeRequests[0]?.pair;
+      intake.setCurrentChannelMetadata({
+        vectorscopePairLabel: formatVectorscopePairLabel({
+          x: pair ? pair.x : (tick.vectorscopePairX ?? frame.vectorscopePairX),
+          y: pair ? pair.y : (tick.vectorscopePairY ?? frame.vectorscopePairY),
+          channelLabels,
+        }),
+      });
+    }
     intake.pushFrame(frame, scalarCapacity, format?.sampleRate ?? 48000, false, visualCapacity);
     audio = reduceLiveAudioFrame(audio, frame);
     liveSequence = frame.historySequence ?? 0;
@@ -193,16 +207,8 @@ export async function openLiveReader({
     visualCapacity = Math.round(settings.historyRetentionSec / VISUAL_HIST_SAMPLE_SEC);
     intake.resizeLiveHistory(scalarCapacity, visualCapacity);
     intake.setRetainedVisualKeys(display.retained, settings.historyRetentionSec * 1000);
-    const pair = display.derived.vectorscopeRequests[0]?.pair;
     const { channelCount, peakLabelContext } = display.topology;
-    if (pair) {
-      intake.setCurrentChannelMetadata({
-        vectorscopePairLabel: formatVectorscopePairLabel({
-          ...pair,
-          channelLabels: getPeakMeterChannelLabels(Math.max(2, channelCount), peakLabelContext),
-        }),
-      });
-    }
+    channelLabels = getPeakMeterChannelLabels(Math.max(2, channelCount), peakLabelContext);
     reconcileLivePanels(intake, display, boundary.measurementId);
   }
 
