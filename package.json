@@ -105,6 +105,7 @@
     "verify:official-audio": "npm run ffmpeg:fetch && node scripts/verify-official-audio.mjs",
     "verify:ui-backpressure": "node scripts/verify-ui-frame-backpressure.mjs",
     "soak:desktop": "node scripts/soak-desktop.mjs",
+    "monitor:desktop": "node scripts/monitor-desktop.mjs",
     "tauri": "tauri",
     "ffmpeg:fetch": "node scripts/fetch-ffmpeg-sidecar.mjs",
     "cli:build": "node scripts/build-plvs-cli.mjs",

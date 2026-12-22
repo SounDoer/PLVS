@@ -235,7 +235,11 @@ async function readWindowsProcessTree(appPid) {
   const stdout = await powershell(script);
   if (!stdout) return [];
   const rows = JSON.parse(stdout);
-  return (Array.isArray(rows) ? rows : [rows]).map((row) => ({
+  return windowsProcessSamples(Array.isArray(rows) ? rows : [rows]);
+}
+
+export function windowsProcessSamples(rows) {
+  return rows.map((row) => ({
     pid: row.ProcessId,
     parentPid: row.ParentProcessId,
     kind: row.Name.toLowerCase() === "plvs.exe" ? "host" : classifyWebViewProcess(row.CommandLine),

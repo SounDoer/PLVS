@@ -6,6 +6,32 @@ capture, and Ubuntu Preview packaging. Environment setup and everyday commands r
 
 ## Desktop development
 
+### Observe a running Windows dev app
+
+Run `npm run monitor:desktop` from the checkout with the dev CLI built and Agent Control
+enabled. It observes a running dev app in the default Windows profile for 12 hours at
+10-second intervals. With multiple instances, pass `-- --instance <id>`. For a short
+check use `-- --seconds 60 --every 5`. Use `--hours` or `--seconds` for the duration.
+Keep the recorder in the same Windows session through Remote Desktop disconnects.
+Signing out ends the session. Ctrl+C ends recording without closing PLVS.
+
+Open `report.html` under `artifacts/desktop-monitor/<timestamp>/` after recording.
+`samples.jsonl` contains one row per observation and `result.json` summarizes memory.
+The monitor does not start capture, change settings, read audio or trim memory.
+It continues across hidden windows, stopped capture and missing counters. Session,
+window and capture changes are sampled, so short transitions may be missed.
+The initial drop counters can include earlier activity. Missing readings are unknown.
+CPU percentages use one logical core as 100%. Renderer values sum the renderer
+descendants of the selected host. Shared working set pages can count more than once.
+
+The optional Oilpan estimate uses Windows virtual memory region metadata only.
+It reports private committed bytes for the largest matching 32 GiB reservation
+with a 32 MiB initial gap observed on WebView2 159. Samples keep each renderer's
+estimate and the chart shows the largest available estimate across renderers.
+Other runtime versions may have different layouts. This heuristic cannot establish
+ownership or live object size. Use [Desktop Soak](release-operations.md#desktop-soak)
+for controlled comparisons with a known signal and visible window.
+
 ### Rust toolchain and voice activity detection
 
 FireRedVAD pins `ort` to 2.0.0-rc.12, which PLVS also uses for Silero. Cargo 1.100 moved

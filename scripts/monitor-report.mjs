@@ -1,0 +1,137 @@
+const fmt = (n) => (Number.isFinite(n) ? n.toFixed(1) : "—");
+const clock = (s) => new Date(s.at).toLocaleTimeString("en-GB", { hour12: false });
+function escapeText(text) {
+  return String(text).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+export function monitorRows(samples, every) {
+  return samples.map((s, i) => {
+    const prev = samples[i - 1];
+    const gap = prev && s.t - prev.t > every * 1.6;
+    const selected = (kind) => s.processes.filter((p) => p.kind === kind);
+    const sum = (kind, key) => {
+      const group = selected(kind);
+      return group.length && group.every((p) => Number.isFinite(p[key]))
+        ? group.reduce((a, p) => a + p[key], 0)
+        : null;
+    };
+    const cpu = (kind) => {
+      const group = selected(kind);
+      const prior = prev?.processes.filter((p) => p.kind === kind);
+      if (gap || !prior || !group.length || prior.length !== group.length || s.t <= prev.t)
+        return null;
+      let delta = 0;
+      for (const p of group) {
+        const before = prior.find((old) => old.pid === p.pid)?.cpuMs;
+        if (!Number.isFinite(before) || !Number.isFinite(p.cpuMs) || p.cpuMs < before) return null;
+        delta += p.cpuMs - before;
+      }
+      return delta / 10 / (s.t - prev.t);
+    };
+    const state = [
+      s.session,
+      s.window,
+      s.capture,
+      selected("renderer")
+        .map((p) => p.pid)
+        .sort()
+        .join("+") || "No renderer",
+    ];
+    return {
+      s,
+      gap,
+      state,
+      host: sum("host", "workingSetMb"),
+      renderer: sum("renderer", "workingSetMb"),
+      commit: sum("renderer", "privateMb"),
+      candidate: s.candidateMiB,
+      appCpu: cpu("host"),
+      webCpu: cpu("renderer"),
+    };
+  });
+}
+
+export function renderMonitorReport(samples, result) {
+  const rows = monitorRows(samples, result.interval);
+  const last = rows.at(-1);
+  const startMs = Date.parse(rows[0].s.at) - rows[0].s.t * 1000;
+  const events = rows.filter(
+    (r, i) =>
+      !i ||
+      r.gap ||
+      r.state.join() !== rows[i - 1].state.join() ||
+      r.s.startedAt !== rows[i - 1].s.startedAt ||
+      r.s.ui.droppedFrames !== rows[i - 1].s.ui.droppedFrames ||
+      r.s.ui.audioDroppedChunks !== rows[i - 1].s.ui.audioDroppedChunks
+  );
+  const x = (r) => 60 + (920 * r.s.t) / Math.max(last.s.t, 1);
+  const colors = ["#13756c", "#b84b24", "#4356ae", "#9261a3"];
+  function chart(title, series) {
+    let max = 1;
+    for (const r of rows) for (const [key] of series) max = Math.max(max, r[key] ?? 0);
+    const y = (v) => 180 - (155 * v) / max;
+    const paths = series.map(([key], i) => {
+      let path = "",
+        down = false;
+      for (const r of rows) {
+        if (!Number.isFinite(r[key])) {
+          down = false;
+          continue;
+        }
+        path += (down && !r.gap ? "L" : "M") + x(r).toFixed(1) + " " + y(r[key]).toFixed(1);
+        down = true;
+      }
+      return '<path fill="none" stroke="' + colors[i] + '" stroke-width="2" d="' + path + '"/>';
+    });
+    return `<section><h2>${title}</h2>${series.map(([, name], i) => `<b style="color:${colors[i]}">● ${name}</b>`).join("")}
+ <svg viewBox="0 0 1000 211" role="img" aria-label="${title}">
+ ${[0, 0.5, 1].map((f) => `<text x="52" y="${y(f * max) + 5}" text-anchor="end">${fmt(f * max)}</text><path stroke="#dfe5e9" d="M60 ${y(f * max)}H980"/>`).join("")}
+ ${events.map((r) => `<path stroke="#98a2b5" stroke-dasharray="3 4" d="M${x(r)} 20V180"/>`).join("")}
+ ${paths.join("")}
+ ${[0, 0.25, 0.5, 0.75, 1].map((f) => `<text x="${60 + 920 * f}" y="204" text-anchor="${f === 1 ? "end" : "middle"}">${clock({ at: startMs + last.s.t * f * 1000 })}</text>`).join("")}
+ </svg></section>`;
+  }
+  const points = [
+    ...new Set(
+      [rows[0], ...[1, 4, 8, 12].map((h) => rows.find((r) => r.s.t >= h * 3600)), last].filter(
+        Boolean
+      )
+    ),
+  ];
+  const table = (heads, values) =>
+    `<table><tr>${heads.map((h) => "<th>" + h + "</th>").join("")}</tr>${values.map((row) => "<tr>" + row.map((v) => "<td>" + escapeText(v ?? "—") + "</td>").join("") + "</tr>").join("")}</table>`;
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><title>PLVS Desktop Monitor</title>
+ <style>body{font:15px/1.5 system-ui;color:#203348;background:#f2f5f8;margin:3% auto;padding:0 3%;max-width:1100px;font-variant-numeric:tabular-nums}
+ section{background:white;border-radius:14px;padding:20px;margin:18px 0;overflow:auto}h1,h2{margin:0 0 8px;letter-spacing:-.03em}h2{font-size:19px}b{margin-right:24px}svg{display:block;width:100%;min-width:600px;fill:#526278;font-size:13px}table{width:100%;border-collapse:collapse}td,th{padding:7px;text-align:left;border-bottom:1px solid #e6ebef;white-space:nowrap}small{color:#536780}</style>
+ <h1>PLVS Desktop Monitor</h1>${escapeText(result.reason)} · ${new Date(rows[0].s.at).toLocaleString("en-GB")} · ${rows.length} samples · ${Math.round(last.s.t)} seconds
+ <p>Peak renderer working set <strong>${fmt(result.peak?.rendererRssMiB)} MiB</strong> · Latest <strong>${fmt(last.renderer)} MiB</strong> · Missing renderer samples ${result.missingRendererSamples}</p>
+ ${chart("Memory · MiB", [
+   ["renderer", "Renderer RAM"],
+   ["commit", "Renderer private commit"],
+   ["host", "Host RAM"],
+   ["candidate", "Possible Oilpan commit"],
+ ])}
+ ${chart("CPU · 100% per logical core", [
+   ["webCpu", "Renderer"],
+   ["appCpu", "Host"],
+ ])}
+ <small>RAM is the working set. Commit can stay high when pages leave RAM. The possible Oilpan region is an estimate within renderer commit. Do not add these lines together. Dashed lines mark events below. Missing values appear as gaps.</small>
+ <section><h2>Checkpoints · MiB</h2>${table(
+   ["Local time", "Hours", "Renderer RAM", "Private commit", "Host RAM", "Possible Oilpan"],
+   points.map((r) => [
+     clock(r.s),
+     (r.s.t / 3600).toFixed(3),
+     ...[r.renderer, r.commit, r.host, r.candidate].map(fmt),
+   ])
+ )}</section>
+ <section><h2>Changes and cumulative counters</h2>${table(
+   ["Local time", "Session", "Window", "Source state", "Renderer PID", "UI drops", "Audio drops"],
+   events.map((r) => [
+     clock(r.s) + (r.gap ? " · gap" : ""),
+     ...r.state,
+     r.s.ui.droppedFrames,
+     r.s.ui.audioDroppedChunks,
+   ])
+ )}
+ <small>First row is the baseline. Counts may include drops before recording. Times reflect first observation.</small></section></html>`;
+}
