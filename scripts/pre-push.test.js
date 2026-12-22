@@ -1,0 +1,107 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, copyFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, it, onTestFinished } from "vitest";
+import { beginCheck, finishCheck, verifyPush } from "./pre-push.mjs";
+
+function fixture() {
+  const dir = mkdtempSync(join(tmpdir(), "plvs-push-"));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  const cwd = join(dir, "client");
+  const remote = join(dir, "remote.git");
+  const git = (...args) =>
+    execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
+  const write = (file, content) => writeFileSync(join(cwd, file), content);
+  mkdirSync(cwd);
+  git("init", "--bare", "-b", "main", remote);
+  git("init", "-b", "main");
+  git("config", "user.name", "Test");
+  git("config", "user.email", "test@example.invalid");
+  git("config", "commit.gpgsign", "false");
+  git("config", "core.hooksPath", ".git/hooks");
+  git("remote", "add", "origin", remote);
+  mkdirSync(join(cwd, "scripts"));
+  for (const file of ["check-changes.mjs", "pre-push.mjs"])
+    copyFileSync(new URL("./" + file, import.meta.url), join(cwd, "scripts", file));
+  write(
+    "package.json",
+    JSON.stringify({
+      scripts: {
+        "check:contracts": 'node -e "process.exit(Number(process.env.PLVS_FIXTURE_EXIT))"',
+        check: 'node -e "process.exit(2)"',
+      },
+    })
+  );
+  write("README.md", "initial\n");
+  git("add", ".");
+  git("commit", "-m", "base");
+  git("push", "origin", "main");
+  const base = git("rev-parse", "HEAD");
+  write("README.md", "changed\n");
+  git("commit", "-am", "update");
+  const head = git("rev-parse", "HEAD");
+  return {
+    cwd,
+    git,
+    write,
+    base,
+    head,
+    input: "refs/heads/main " + head + " refs/heads/main " + base + "\n",
+  };
+}
+
+it("blocks a real main push until the current range passes and invalidates a failed recheck", () => {
+  const { cwd, git, write, head, base } = fixture();
+  const hook = JSON.parse(readFileSync("package.json", "utf8"))["simple-git-hooks"]["pre-push"];
+  writeFileSync(join(cwd, ".git/hooks/pre-push"), "#!/bin/sh\n" + hook + "\n", { mode: 0o755 });
+  const check = (exit, ...args) =>
+    spawnSync(process.execPath, ["scripts/check-changes.mjs", "--run", ...args], {
+      cwd,
+      encoding: "utf8",
+      env: { ...process.env, PLVS_FIXTURE_EXIT: String(exit), GITHUB_OUTPUT: "" },
+    });
+  const push = () => git("push", "origin", "main");
+  expect(push).toThrow(/check:changes/);
+  expect(check(0, "--base", base).status).toBe(0);
+  expect(push).toThrow(/check:changes/);
+  expect(check(0).status).toBe(0);
+  expect(check(1).status).toBe(1);
+  expect(push).toThrow(/check:changes/);
+  expect(check(0, "--full").status).toBe(2);
+  expect(check(0).status).toBe(0);
+  write("scratch", "new");
+  expect(push).toThrow(/check:changes/);
+  expect(git("ls-remote", "origin", "refs/heads/main")).toContain(base);
+  rmSync(join(cwd, "scratch"));
+  push();
+  expect(git("ls-remote", "origin", "refs/heads/main")).toContain(head);
+}, 60000);
+
+it("binds a receipt to exact file contents, index, checkout and advertised remote commit", () => {
+  const { cwd, input, write, git, base, head } = fixture();
+  const verify = () => verifyPush(cwd, input);
+  const record = () => finishCheck(cwd, beginCheck(cwd), base);
+  write("README.md", "draft");
+  record();
+  verify();
+  write("README.md", "another draft");
+  expect(verify).toThrow(/check:changes/);
+  record();
+  git("add", "README.md");
+  expect(verify).toThrow(/check:changes/);
+  write("extra", "one");
+  record();
+  write("extra", "two");
+  expect(verify).toThrow(/check:changes/);
+  const before = beginCheck(cwd);
+  write("extra", "three");
+  expect(() => finishCheck(cwd, before, base)).toThrow(/changed/);
+  expect(verify).toThrow(/check:changes/);
+  record();
+  expect(() => verifyPush(cwd, input.replace(base, head))).toThrow(/check:changes/);
+  expect(() => verifyPush(cwd, input.replace(head, base))).toThrow(/check:changes/);
+  expect(() => verifyPush(cwd, input.replace(" refs/heads/main ", " refs/tags/v1 "))).not.toThrow();
+  git("commit", "-m", "new head");
+  expect(verify).toThrow(/check:changes/);
+});

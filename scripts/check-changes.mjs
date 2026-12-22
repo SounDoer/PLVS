@@ -4,6 +4,8 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { beginCheck, finishCheck } from "./pre-push.mjs";
+
 const frontendFiles = new Set([
   ".nvmrc",
   ".prettierrc",
@@ -281,13 +283,18 @@ function main(args) {
   let head = "HEAD";
   let working = true;
   let run = false;
+  let full = false;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--base") base = args[++i];
     else if (args[i] === "--head") head = args[++i];
     else if (args[i] === "--committed-only") working = false;
+    else if (args[i] === "--full") full = true;
     else if (args[i] === "--run") run = true;
     else throw new Error(`Unknown argument: ${args[i]}`);
   }
+  // A custom comparison must never authorize a push of a wider range.
+  const before =
+    run && working && base === undefined && head === "HEAD" ? beginCheck(process.cwd()) : null;
   let result;
   if (!base) {
     try {
@@ -317,8 +324,9 @@ function main(args) {
     }
   }
   if (run) {
-    const command =
-      result.scope === "contracts"
+    const command = full
+      ? "check"
+      : result.scope === "contracts"
         ? "check:contracts"
         : result.scope === "frontend"
           ? "check:frontend"
@@ -330,6 +338,13 @@ function main(args) {
         : spawnSync("npm", ["run", command], { stdio: "inherit" });
     if (child.error) throw child.error;
     process.exitCode = child.status ?? 1;
+    if (before && process.exitCode === 0) {
+      if (result.base) finishCheck(process.cwd(), before, result.base);
+      else
+        console.warn(
+          "Full validation completed without a push receipt. Refresh origin/main and rerun npm run check:changes before pushing."
+        );
+    }
   }
 }
 

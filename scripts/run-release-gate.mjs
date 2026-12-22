@@ -32,7 +32,7 @@ function run(label, command, args) {
 run("Release state", "node", ["scripts/check-release-state.mjs"]);
 run("Public content review", "node", ["scripts/release-content-review.mjs", "check"]);
 run("Fork pull request approval", "node", ["scripts/check-fork-pr-approval.mjs"]);
-run("Full repository check", npm, ["run", "check"]);
+run("Full repository check", npm, ["run", "check:changes", "--", "--full"]);
 run("Corresponding-source availability", npm, ["run", "licenses:sources"]);
 const updateAcceptanceChanges = updateAcceptanceChangesSinceLastTag({ cwd: root });
 if (updateAcceptanceChanges.paths.length > 0) {

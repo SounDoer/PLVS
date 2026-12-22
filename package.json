@@ -130,7 +130,8 @@
     "presskit": "node scripts/marketing/build-presskit.mjs"
   },
   "simple-git-hooks": {
-    "pre-commit": "node scripts/pre-commit.mjs"
+    "pre-commit": "node scripts/pre-commit.mjs",
+    "pre-push": "node scripts/pre-push.mjs"
   },
   "lint-staged": {
     "src/**/*.{js,jsx,css,json}": "prettier --write",
