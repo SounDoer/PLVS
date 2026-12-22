@@ -413,6 +413,27 @@ describe("Portable Preset", () => {
     });
   });
 
+  it.each([0, 100])("preserves panelOpacityPercent at %i on import", (value) => {
+    const portable = presetToPortable(storedPreset());
+    portable.presentation.panelOpacityPercent = value;
+    expect(portableToStoredPreset(portable, "imported").surfaceOpacity).toBe(value);
+  });
+
+  it.each([-1, 101, 40.5, "40"])("rejects panelOpacityPercent %j", (value) => {
+    const portable = presetToPortable(storedPreset());
+    portable.presentation.panelOpacityPercent = value;
+    expect(() => validatePortablePreset(portable)).toThrowError(
+      expect.objectContaining({
+        issues: expect.arrayContaining([
+          expect.objectContaining({
+            code: "invalidOpacity",
+            path: "$.presentation.panelOpacityPercent",
+          }),
+        ]),
+      })
+    );
+  });
+
   describe("Dock surface opacity", () => {
     const dockedPreset = (dock = {}) =>
       storedPreset({
@@ -434,6 +455,12 @@ describe("Portable Preset", () => {
       expect(presetToPortable(dockedPreset({ surfaceOpacity: 100 })).dock).not.toHaveProperty(
         "surfaceOpacityPercent"
       );
+    });
+
+    it.each([0, 100])("preserves explicit surfaceOpacityPercent at %i on import", (value) => {
+      const portable = presetToPortable(dockedPreset());
+      portable.dock.surfaceOpacityPercent = value;
+      expect(portableToStoredPreset(portable, "imported").dock.surfaceOpacity).toBe(value);
     });
 
     it("round-trips a faded Dock", () => {
