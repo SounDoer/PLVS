@@ -259,7 +259,7 @@ export function renderFileAnalysisReportMarkdown(report) {
     lines.push(
       item(
         `Ch${peak.channelIndex + 1}${peak.label && peak.label !== `Ch ${peak.channelIndex + 1}` ? ` (${plainText(peak.label)})` : ""}`,
-        `Sample Peak Max ${withUnit(fixed(peak.samplePeakMaxDb), "dBFS")} · True Peak Max ${withUnit(fixed(peak.truePeakMaxDbtp), "dBTP")}`
+        `Sample Peak Max ${withUnit(fixed(peak.samplePeakMaxDb), "dBFS")} · True Peak Max ${metricValue("truePeak", peak)}`
       )
     );
   }

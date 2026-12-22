@@ -219,19 +219,20 @@ it("renders per-channel peaks without inventing speaker roles", () => {
       ...SESSION.summary,
       channels: 3,
       samplePeakMaxDb: -2,
-      truePeakMaxDbtp: -0.5,
+      truePeakMaxDbtp: -1.25,
       loudnessLayoutKnown: false,
       channelPeaks: [
         { channelIndex: 0, samplePeakMaxDb: null, truePeakMaxDbtp: null },
         { channelIndex: 1, samplePeakMaxDb: null, truePeakMaxDbtp: null },
-        { channelIndex: 2, samplePeakMaxDb: -2, truePeakMaxDbtp: -0.5 },
+        { channelIndex: 2, samplePeakMaxDb: -2, truePeakMaxDbtp: -1.25 },
       ],
     },
   });
   expect(text).toContain("- Sample Peak Max: -2.0 dBFS\n");
   expect(text).toContain("- Ch1: Sample Peak Max — · True Peak Max —\n");
-  expect(text).toContain("- Ch3: Sample Peak Max -2.0 dBFS · True Peak Max -0.5 dBTP\n");
+  expect(text).toContain("- Ch3: Sample Peak Max -2.0 dBFS · True Peak Max -1.2 dBTP\n");
   expect(text).not.toContain("(L ");
+  expect(text).toContain("- True Peak Max: -1.2 dBTP\n");
 });
 
 it("renders exact peak positions, corrected padding coordinates and explicit unavailable window ends", () => {

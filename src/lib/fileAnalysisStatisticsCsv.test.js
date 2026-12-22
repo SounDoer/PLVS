@@ -104,7 +104,7 @@ describe("File statistics CSV", () => {
 
   it("keeps a row self-contained with every rule, severity, unit and metric verdict", () => {
     const rules = [
-      { metricId: "integrated", op: ">", value: -23.02, severity: "fail" },
+      { metricId: "integrated", op: ">", value: -23.1, severity: "fail" },
       { metricId: "integrated", op: "<", value: -24, severity: "warn" },
       { metricId: "psr", op: "<", value: 8, severity: "warn" },
     ];
@@ -112,7 +112,9 @@ describe("File statistics CSV", () => {
       exportedAt: "2026-11-11T00:00:00Z",
       loudnessProfile: { mode: "preview", name: "Broadcast", document: { rules } },
     });
-    for (const row of records(csv)) {
+    const rows = records(csv);
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
       expect(row).toMatchObject({
         profile_mode: "preview",
         profile_name: "Broadcast",
@@ -132,14 +134,27 @@ describe("File statistics CSV", () => {
     }
   });
 
+  it("retains raw values and evaluates at display precision", () => {
+    const rules = [{ metricId: "integrated", op: ">", value: -23.02, severity: "fail" }];
+    const [row] = records(
+      buildFileAnalysisStatisticsCsv([REPORT(2)], {
+        loudnessProfile: { mode: "preview", document: { rules } },
+      })
+    );
+    expect(row.integrated_lufs).toBe("-23.01234");
+    expect(JSON.parse(row.profile_rules_json)[0].value).toBe(-23.02);
+    expect(row.profile_overall).toBe("ok");
+  });
   it("exports only successful results and protects spreadsheet cells without altering numbers", () => {
     const success = REPORT(2, "held", { fileName: '=HYPERLINK("bad")\n混音.wav' });
-    const [row] = records(
+    const rows = records(
       buildFileAnalysisStatisticsCsv([
         { id: "pending", state: "analyzing", summary: null },
         { ...success, state: "analyzing", summary: null, successfulResult: success },
       ])
     );
+    expect(rows).toHaveLength(1);
+    const [row] = rows;
     expect(row.file_name).toBe("'" + success.fileName);
     expect(row.source_sha256).toBe("held");
     expect(row.integrated_lufs).toBe("-23.01234");

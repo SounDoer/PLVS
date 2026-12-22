@@ -374,8 +374,12 @@ describe("StatsPanel profile status colours", () => {
       expect(screen.getByText("-21.0")).toBeTruthy();
       rows.mockClear();
       rerender(frame(-22.49, -21));
-      expect(rows).toHaveBeenCalledTimes(1);
+      expect(rows).not.toHaveBeenCalled();
       expect(screen.getByText("-22.5")).toBeTruthy();
+      expect(valueStatusFor("Integrated")).toBe("ok");
+      rerender(frame(-22.4, -21));
+      expect(rows).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("-22.4")).toBeTruthy();
       expect(valueStatusFor("Integrated")).toBe("fail");
     } finally {
       rows.mockRestore();

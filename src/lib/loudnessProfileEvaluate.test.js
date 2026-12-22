@@ -13,6 +13,7 @@ describe("loudnessProfileEvaluate", () => {
   it.each([
     ["integrated", -23, -22.999, -22.94],
     ["integrated", -23, -23.05, -23.06],
+    ["truePeak", -1, -0.994, -0.94],
     ["lra", 5, 5.049, 5.051],
     ["dialogueRange", 4, 3.96, 3.94],
     ["correlation", -0.13, -0.125, -0.124],
