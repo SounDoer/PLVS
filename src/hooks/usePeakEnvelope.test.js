@@ -364,3 +364,30 @@ it("samples the host envelope after Stop without acquiring it or changing its Ho
   expect(attach).not.toHaveBeenCalled();
   expect(sync).not.toHaveBeenCalled();
 });
+
+it("samples a reset publication even when no new measurements arrive", () => {
+  const runtime = createPeakRuntime();
+  runtime.reconcile([{ panelId: "meter", release: "medium", hold: "hold" }], 0);
+  const samplePeaks = [-3],
+    values = [-40];
+  runtime.ingest(values, samplePeaks, null);
+  const publication = { peakDb: values, samplePeakMaxByChannel: samplePeaks };
+  const { result, rerender } = renderHook(
+    (measurement) =>
+      usePeakEnvelope({
+        ...base,
+        hold: "hold",
+        runtime,
+        readOnly: true,
+        values,
+        samplePeaks,
+        measurement,
+      }),
+    { initialProps: publication }
+  );
+  expect(result.current.levels[0].held).toBe(-3);
+  runtime.resetSamplePeakMax();
+  rerender({ ...publication });
+  expect(result.current.levels[0].held).toBeUndefined();
+  expect(result.current.levels[0].line).toBe(-Infinity);
+});

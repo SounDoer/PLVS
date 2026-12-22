@@ -645,6 +645,7 @@ function AxisValueMarker({
 /** @param {{compact?: boolean, showAxes?: boolean, className?: string}} props */
 export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
   const { showAxes } = usePanelPresentation(axesOverride);
+  const publication = useFrameData();
   const {
     displayAudio,
     peakLabelContext,
@@ -656,7 +657,7 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     peakFrozen,
     snapshotPlaybackMax,
     measurementResetEpoch,
-  } = useFrameData();
+  } = publication;
   const { panelId, readOnly, panelControls, onPanelControlsChange, panelVisible } =
     usePanelInstanceData();
   const loudnessProfileDocument = usePanelProfile();
@@ -770,7 +771,9 @@ export function LevelMeterPanel({ showAxes: axesOverride, className } = {}) {
     visible: panelVisible !== false,
     frozen: peakFrozen,
     values: channelValues,
-    measurement: displayAudio?.peakDb ?? displayAudio,
+    // A reader also publishes silent resets with the same measurement arrays.
+    // Only the owning meter uses measurement identity to deduplicate ingestion.
+    measurement: readOnly ? publication : (displayAudio?.peakDb ?? displayAudio),
     samplePeaks: holdMode === "hold" ? displayAudio?.samplePeakMaxByChannel : undefined,
     release: normalizedPanelControls.levelMeterRelease,
     hold: normalizedPanelControls.levelMeterMaxHold,
