@@ -179,7 +179,13 @@ export class FrameIntake {
               });
             },
             (item) => this._appendReview(item),
-            onRecovered
+            () => {
+              if (this._joiningLive && !this._recovery.joining) {
+                this._joiningLive = false;
+                if (!this._historyOff && !this._lastSkipped) this._displayOnly = null;
+              }
+              onRecovered?.();
+            }
           )
         : null;
     this._archiveVisual = live && !!readColumns;
@@ -200,6 +206,8 @@ export class FrameIntake {
     this._waveformBlocks = null;
     this._waveformResumeFloorMs = NaN;
     this._displayOnly = null;
+    this._joiningLive = false;
+    this._lastSkipped = false;
     this._historyOff = false;
     this._historyFloor = 0;
     this._histCapacity = 1;
@@ -466,16 +474,12 @@ export class FrameIntake {
           defaultSampleRate,
           metadata: this._currentChannelMetadata,
         });
-      if (historyOff || frame.historySkipped) {
-        // Off and skipped intervals both need Live graphics without review data.
-        // Reuse the panel intake, with no archive, for at most one minute.
-        // The review snapshot still freezes this intake's committed series.
-        if (!this._displayOnly) {
-          this._displayOnly = new FrameIntake({ live: true });
-          this._displayOnly.livePanelPeaks = this.livePanelPeaks;
-          this._displayOnly._pendingFrequencyMarker = this._pendingFrequencyMarker;
-        }
-        const display = this._displayOnly;
+      this._lastSkipped = Boolean(frame.historySkipped);
+      if (!this._recovery?.joining) this._joiningLive = false;
+      if (historyOff || frame.historySkipped || this._joiningLive) {
+        // Keep only the recent Live window while review is off, skipped or
+        // still replaying the prefix. Snapshots use the committed series.
+        const display = this._ensureDisplayOnly();
         display._currentChannelMetadata = this._currentChannelMetadata;
         display._histTimestamp.offsetMs = this._histTimestamp.offsetMs;
         display._visualTimestamp.offsetMs = this._visualTimestamp.offsetMs;
@@ -619,13 +623,35 @@ export class FrameIntake {
     };
   }
 
-  joinHistory(generation, through, defaultSampleRate, histMaxSamples, visualMaxSamples) {
+  _ensureDisplayOnly() {
+    if (!this._displayOnly) {
+      this._displayOnly = new FrameIntake({ live: true });
+      this._displayOnly.livePanelPeaks = this.livePanelPeaks;
+      this._displayOnly._pendingFrequencyMarker = this._pendingFrequencyMarker;
+    }
+    return this._displayOnly;
+  }
+
+  joinHistory(
+    generation,
+    through,
+    defaultSampleRate,
+    histMaxSamples,
+    visualMaxSamples,
+    { liveEdge = false } = {}
+  ) {
     if (!this._historyOff && histMaxSamples)
       this._recovery?.prime(generation, through, {
         histMaxSamples,
         visualMaxSamples,
         defaultSampleRate,
       });
+    // A late reader can receive hours of archive pages before reaching
+    // the current observation. Never present those pages as the Live edge.
+    if (liveEdge && this._recovery?.joining) {
+      this._joiningLive = true;
+      this._ensureDisplayOnly();
+    }
   }
 
   restoreStoppedHistory(generation, defaultSampleRate, histMaxSamples, visualMaxSamples) {
@@ -1089,6 +1115,8 @@ export class FrameIntake {
   }
 
   _clearReviewHistory() {
+    this._joiningLive = false;
+    this._lastSkipped = false;
     this._recovery?.reset();
     this._playbackHistory = null;
     this._scalarHistory.clear();

@@ -237,7 +237,8 @@ export async function openLiveReader({
         history.processedSequence,
         rate,
         scalarCapacity,
-        visualCapacity
+        visualCapacity,
+        { liveEdge: true }
       );
     } else if (!previous || previous.streamId != null) {
       const stoppedGeneration = generation;

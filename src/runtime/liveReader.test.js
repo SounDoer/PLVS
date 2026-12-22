@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { readerSession, observation, selection } from "../testing/readerSession.js";
 import { openLiveReader } from "./liveReader.js";
 
 function settings(x = 0, threshold = -15) {
@@ -25,130 +26,11 @@ function settings(x = 0, threshold = -15) {
   };
 }
 
-function selection(revision, targetMs = null, generation = 10) {
-  return {
-    stamp: { generation, revision },
-    position:
-      targetMs == null
-        ? null
-        : {
-            token: 22,
-            firstSequence: 1,
-            sequence: 4,
-            startMs: 100,
-            endMs: 800,
-            sampleRate: 48000,
-            targetMs,
-          },
-  };
-}
-function observation(sequence, timestampMs = sequence * 100, peak = -24) {
-  return {
-    sequence,
-    frame: {
-      timestampMs,
-      peakDb: [peak, peak],
-      rmsDb: [peak, peak],
-      integrated: -16,
-      lufsMomentary: -20,
-      truePeakMaxDbtp: -1,
-      samplePeakMaxByChannel: [-2, -2],
-      truePeakMaxByChannel: [-1, -1],
-      loudnessHistTick: { timestampMs, integrated: -16, lufsMomentary: -20 },
-      visualHistTick: { timestampMs },
-    },
-  };
-}
-
 function session() {
-  const frames = new Map();
-  const clients = [];
-  let boundary = {
-    streamId: 1,
-    measurementId: 1,
-    resetVersion: 1,
-    afterMessages: 0,
-    droppedChunks: 0,
-  };
-  let snapshot = selection(0);
-  let processedSequence = 0;
-  let state = {};
-  const attach = vi.fn(async (requests, receive, observe) => {
-    const readerId = clients.length + 1;
-    let version = 1;
-    const inspect = () => ({
-      ...state,
-      readerId,
-      version,
-      boundary,
-      history: { snapshot, processedSequence },
-      format: { channels: 4, sampleRate: 48000 },
-      bandGridCentersHz: [1000],
-    });
-    const client = {
-      state: inspect(),
-      receive,
-      observe,
-      requests,
-      inspect: vi.fn(async () => inspect()),
-      configure: vi.fn(async (replacement, expected, stream) => {
-        if (expected !== version || stream !== boundary.streamId) throw new Error("Stale version");
-        client.requests = replacement;
-        return ++version;
-      }),
-      ack: vi.fn(async () => {}),
-      detach: vi.fn(async () => {}),
-      readGap: vi.fn(async ({ after, before }) => {
-        const through = Math.min(processedSequence, before - 1, after + 2);
-        return {
-          through,
-          rows: [...frames.values()].filter(
-            (row) => row.sequence > after && row.sequence <= through
-          ),
-        };
-      }),
-      send(seq, index = seq, extra = {}) {
-        const { frame } = frames.get(index) ?? observation(index);
-        receive({
-          ...frame,
-          seq,
-          historyGeneration: snapshot.stamp.generation,
-          historySequence: index,
-          liveBoundary: boundary,
-          readerVersion: version,
-          ackRequested: true,
-          ...extra,
-        });
-      },
-    };
-    clients.push(client);
-    return client;
-  });
+  const native = readerSession();
+  const { attach, clients } = native;
   return {
-    clients,
-    attach,
-    state(update) {
-      state = update;
-    },
-    replaceArchive() {
-      frames.clear();
-      processedSequence = 0;
-      snapshot = selection(0, null, snapshot.stamp.generation + 1);
-    },
-    record(...rows) {
-      for (const row of rows) {
-        processedSequence = Math.max(processedSequence, row.sequence);
-        frames.set(row.sequence, row);
-      }
-    },
-    select(next) {
-      snapshot = next;
-      for (const c of clients) c.observe(snapshot);
-    },
-    control(changes) {
-      boundary = { ...boundary, ...changes };
-      for (const c of clients) c.receive({ readerStateChanged: true });
-    },
+    ...native,
     async open(options = settings()) {
       const paints = [];
       let now = 0;
@@ -340,11 +222,17 @@ it("keeps the latest Live frame during a long prefix read and stops at the retai
   }
   expect(r.read().measurementTimeMs).toBe(3000);
   expect(c.ack).toHaveBeenCalledTimes(28);
+  const intake = r.read().intake;
+  const edge = intake.displayHistory.getLoudnessHistory();
+  expect(edge.timestampAt(0)).toBe(300);
+  expect(edge.timestampAt(edge.length - 1)).toBe(3000);
+  expect(intake.getLoudnessHistory().length).toBe(0);
   release({ through: 2, rows: [observation(2)] });
   const history = r.read().intake.getLoudnessHistory();
   await vi.waitFor(() => expect(history.length).toBe(29));
   expect(history.timestampAt(0)).toBe(200);
   expect(history.timestampAt(28)).toBe(3000);
+  expect(intake.displayHistory).toBe(intake);
   await r.detach();
 });
 
