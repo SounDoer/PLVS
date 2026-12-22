@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { FrameDataProvider, HistoryDataProvider } from "../../workspace/AudioDataContext.jsx";
 import { STEREO_MAP_MODES } from "../../math/stereoMapMath.js";
@@ -8,9 +8,13 @@ import { DOCK_MODULE_REGISTRY } from "../registry.jsx";
 import { DEFAULT_DOCK_MODULES, DOCK_PANEL_MODULE_IDS } from "../dockLayout.js";
 import { dockStereoMapKey } from "../dockAnalysisRequest.js";
 import { DockStereoMap } from "./DockStereoMap.jsx";
-import { BUILTIN_THEMES_V2 } from "../../theme/builtinThemesV2.js";
-import { compileTheme } from "../../theme/compileTheme.js";
-
+import {
+  mockCanvas,
+  mockCanvasPerElement,
+  mockStereoMapColors,
+  STEREO_MAP_PRIMARY_CSS,
+  sizeStereoMapCanvas,
+} from "../../testing/stereoMapCanvas.js";
 import { standIn } from "../../testing/standIn.js";
 const controls = {
   stereoMapPair: { x: 0, y: 1 },
@@ -18,108 +22,6 @@ const controls = {
   stereoMapMaxHold: "off",
 };
 const key = dockStereoMapKey(controls);
-
-// StereoMapPlot renders on <canvas> (see StereoMapPlot.jsx); jsdom has no real canvas
-// implementation, so getContext() returns null and it silently skips drawing unless mocked.
-// StereoMapPlot's continuous modes (Position/Correlation/Mono Loss) color a run with a canvas
-// gradient rather than per-segment solid colors; this stub records each gradient's stops.
-function gradientStub() {
-  const stops = [];
-  return {
-    stops,
-    addColorStop: vi.fn((offset, color) => {
-      stops.push({ offset, color });
-    }),
-  };
-}
-
-function contextStub() {
-  let currentPath = [];
-  const filledPaths = [];
-  const strokedPaths = [];
-  const strokedColors = [];
-  const gradients = [];
-  const ctx = {
-    filledPaths,
-    strokedPaths,
-    strokedColors,
-    gradients,
-    fillStyle: "",
-    strokeStyle: "",
-    globalAlpha: 1,
-    lineWidth: 1,
-    lineCap: "butt",
-    save: vi.fn(),
-    restore: vi.fn(),
-    clearRect: vi.fn(),
-    createLinearGradient: vi.fn(() => {
-      const gradient = gradientStub();
-      gradients.push(gradient);
-      return gradient;
-    }),
-    beginPath: vi.fn(() => {
-      currentPath = [];
-    }),
-    closePath: vi.fn(() => {
-      currentPath.push({ command: "closePath" });
-    }),
-    moveTo: vi.fn((x, y) => {
-      currentPath.push({ command: "moveTo", x, y });
-    }),
-    lineTo: vi.fn((x, y) => {
-      currentPath.push({ command: "lineTo", x, y });
-    }),
-    fill: vi.fn(() => {
-      filledPaths.push(currentPath.map((entry) => ({ ...entry })));
-    }),
-    stroke: vi.fn(() => {
-      strokedPaths.push(currentPath.map((entry) => ({ ...entry })));
-      strokedColors.push(ctx.strokeStyle);
-    }),
-  };
-  return ctx;
-}
-
-function mockCanvas() {
-  const ctx = contextStub();
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
-  return ctx;
-}
-
-function mockCanvasPerElement() {
-  const ctxByCanvas = new WeakMap();
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function () {
-    if (!ctxByCanvas.has(this)) ctxByCanvas.set(this, contextStub());
-    return ctxByCanvas.get(this);
-  });
-  return ctxByCanvas;
-}
-
-function mockStereoMapColors() {
-  return vi.spyOn(window, "getComputedStyle").mockReturnValue(
-    /** @type {ReturnType<typeof window.getComputedStyle>} */ ({
-      getPropertyValue: (name) =>
-        ({
-          "--ui-stereo-map-primary": "#111111",
-          "--ui-stereo-map-primary-snap": "#111111",
-          "--ui-stereo-map-secondary": "#222222",
-          "--ui-stereo-map-secondary-snap": "#222222",
-          "--ui-stereo-map-critical-range": "#444444",
-          "--ui-stereo-map-warning-range": "#333333",
-          "--ui-stereo-map-safe-range": "#555555",
-          "--border": "#666666",
-        })[name] ?? "",
-    })
-  );
-}
-function hexToRgb(hex) {
-  const value = Number.parseInt(hex.slice(1), 16);
-  return `rgb(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255})`;
-}
-
-const STEREO_MAP_PRIMARY_CSS = hexToRgb(
-  compileTheme(BUILTIN_THEMES_V2["plvs-dark"]).canvas["stereoMap.primary"]
-);
 
 function primitiveRow() {
   return {
@@ -260,16 +162,10 @@ describe("DockStereoMap", () => {
     expect(document.querySelector("canvas")).toBeNull();
   });
 
-  beforeEach(() => {
-    // Canvas sizing reads clientWidth/clientHeight, which jsdom does not implement.
-    Object.defineProperty(HTMLCanvasElement.prototype, "clientWidth", {
-      configurable: true,
-      get: () => 1000,
-    });
-    Object.defineProperty(HTMLCanvasElement.prototype, "clientHeight", {
-      configurable: true,
-      get: () => 260,
-    });
+  beforeEach(sizeStereoMapCanvas);
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("renders the current curve and fill for the keyed live result", () => {

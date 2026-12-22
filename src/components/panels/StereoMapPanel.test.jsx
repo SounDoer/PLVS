@@ -18,10 +18,14 @@ import {
   setPanelCpuProfilerEnabled,
   snapshotPanelCpuProfiler,
 } from "../../dev/panelCpuProfiler.js";
-import { BUILTIN_THEMES_V2 } from "../../theme/builtinThemesV2.js";
-import { compileTheme } from "../../theme/compileTheme.js";
+import {
+  mockCanvas,
+  mockCanvasPerElement,
+  mockStereoMapColors,
+  STEREO_MAP_PRIMARY_CSS,
+  sizeStereoMapCanvas,
+} from "../../testing/stereoMapCanvas.js";
 
-import { standIn } from "../../testing/standIn.js";
 const KEY = "stereoMap:pair:0:1:sp25:sm12";
 
 function primitiveRow() {
@@ -77,99 +81,6 @@ function baseAudioData(overrides = {}) {
   };
 }
 
-// StereoMapPlot renders its curve on <canvas> (see StereoMapPlot.jsx). jsdom has no real canvas
-// implementation, so `getContext` returns null and the plot silently skips drawing unless a test
-// mocks it — fine for tests that only check panel-level DOM (axis labels, empty states, hover
-// text), but tests that need to know what the curve/Hold outlines actually drew must opt in via
-// `mockCanvas()`.
-// StereoMapPlot's continuous modes (Position/Correlation/Mono Loss) color a run with a canvas
-// gradient rather than per-segment solid colors; this stub records each gradient's stops so tests
-// can assert on the colors/alphas it carried without caring how the browser interpolates them.
-function gradientStub() {
-  const stops = [];
-  return {
-    stops,
-    addColorStop: vi.fn((offset, color) => {
-      stops.push({ offset, color });
-    }),
-  };
-}
-
-function contextStub() {
-  let currentPath = [];
-  const filledPaths = [];
-  const strokedPaths = [];
-  const strokedColors = [];
-  const gradients = [];
-  const ctx = {
-    filledPaths,
-    strokedPaths,
-    strokedColors,
-    gradients,
-    fillStyle: "",
-    strokeStyle: "",
-    globalAlpha: 1,
-    lineWidth: 1,
-    lineCap: "butt",
-    save: vi.fn(),
-    restore: vi.fn(),
-    clearRect: vi.fn(),
-    createLinearGradient: vi.fn(() => {
-      const gradient = gradientStub();
-      gradients.push(gradient);
-      return gradient;
-    }),
-    beginPath: vi.fn(() => {
-      currentPath = [];
-    }),
-    closePath: vi.fn(() => {
-      currentPath.push({ command: "closePath" });
-    }),
-    moveTo: vi.fn((x, y) => {
-      currentPath.push({ command: "moveTo", x, y });
-    }),
-    lineTo: vi.fn((x, y) => {
-      currentPath.push({ command: "lineTo", x, y });
-    }),
-    fill: vi.fn(() => {
-      filledPaths.push(currentPath.map((entry) => ({ ...entry })));
-    }),
-    stroke: vi.fn(() => {
-      strokedPaths.push(currentPath.map((entry) => ({ ...entry })));
-      strokedColors.push(ctx.strokeStyle);
-    }),
-  };
-  return ctx;
-}
-
-// Distinct resolved colors per token so a stroke's color unambiguously identifies whether it came
-// from the Hold outline (always the primary token) or the curve itself (signal/blend tokens).
-function mockStereoMapColors() {
-  return vi.spyOn(window, "getComputedStyle").mockReturnValue(
-    /** @type {ReturnType<typeof window.getComputedStyle>} */ ({
-      getPropertyValue: (name) =>
-        ({
-          "--ui-stereo-map-primary": "#111111",
-          "--ui-stereo-map-primary-snap": "#111111",
-          "--ui-stereo-map-secondary": "#222222",
-          "--ui-stereo-map-secondary-snap": "#222222",
-          "--ui-stereo-map-critical-range": "#444444",
-          "--ui-stereo-map-warning-range": "#333333",
-          "--ui-stereo-map-safe-range": "#555555",
-          "--border": "#666666",
-        })[name] ?? "",
-    })
-  );
-}
-function hexToRgb(hex) {
-  const value = Number.parseInt(hex.slice(1), 16);
-  return `rgb(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255})`;
-}
-
-const STEREO_MAP_PRIMARY_CSS = hexToRgb(
-  compileTheme(BUILTIN_THEMES_V2["plvs-dark"]).canvas["stereoMap.primary"]
-);
-
 describe("StereoMapPanel", () => {
   it.each([
     [STEREO_MAP_MODES.POSITION, "fixed", false],
@@ -184,23 +95,6 @@ describe("StereoMapPanel", () => {
     expect(rail).not.toBeNull();
     expect(rail.getAttribute("data-axis-reference-key")).toBe(reference ? "0" : null);
   });
-
-  function mockCanvas() {
-    const ctx = contextStub();
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
-    return ctx;
-  }
-
-  // One stub canvas per <canvas> element, for tests that render more than one panel and need to
-  // tell their draws apart.
-  function mockCanvasPerElement() {
-    const ctxByCanvas = new WeakMap();
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function () {
-      if (!ctxByCanvas.has(this)) ctxByCanvas.set(this, contextStub());
-      return ctxByCanvas.get(this);
-    });
-    return ctxByCanvas;
-  }
 
   beforeEach(() => {
     // Hover's raf-scheduled state update needs to run synchronously in jsdom for assertions to
@@ -225,17 +119,7 @@ describe("StereoMapPanel", () => {
       y: 0,
       toJSON: () => ({}),
     });
-    // Canvas sizing reads clientWidth/clientHeight (not getBoundingClientRect); match the chart's
-    // assumed 1000x260 above so tests that mock the canvas see the same coordinate space the old
-    // SVG viewBox used.
-    Object.defineProperty(HTMLCanvasElement.prototype, "clientWidth", {
-      configurable: true,
-      get: () => 1000,
-    });
-    Object.defineProperty(HTMLCanvasElement.prototype, "clientHeight", {
-      configurable: true,
-      get: () => 260,
-    });
+    sizeStereoMapCanvas();
   });
 
   afterEach(() => {
