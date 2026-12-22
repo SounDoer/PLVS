@@ -36,7 +36,7 @@ function fixture() {
       scripts: {
         "check:contracts": 'node -e "process.exit(Number(process.env.PLVS_FIXTURE_EXIT))"',
         check:
-          'node -e "console.log(process.env.npm_lifecycle_event);process.exit(Number(process.env.PLVS_FIXTURE_EXIT)||0)"',
+          "node -e \"console.log('fixture-full-gate');process.exit(Number(process.env.PLVS_FIXTURE_EXIT)||0)\"",
       },
     })
   );
@@ -85,7 +85,7 @@ it("blocks a real main push until the current range passes and invalidates a fai
   expect(push).toThrow(/check:changes/);
   const release = check(0, "--full");
   expect(release.status, release.stderr).toBe(0);
-  expect(release.stdout).toMatch(/^check\r?$/m);
+  expect(release.stdout).toMatch(/^fixture-full-gate\r?$/m);
   write("scratch", "new");
   expect(push).toThrow(/check:changes/);
   expect(git("ls-remote", "origin", "refs/heads/main")).toContain(base);
