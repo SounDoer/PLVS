@@ -189,7 +189,7 @@ fn reloading_desktop_retires_old_credit_replays_grid_and_keeps_the_stream() {
       1,
       crate::audio::capture::MeterResetKind::History,
       1,
-      |_| Ok(()),
+      |_| Ok(0),
     )
     .unwrap();
   let new = Probe::attach(&session, &history, true, None);
@@ -680,7 +680,7 @@ fn archive_and_peak_survive_no_readers_and_late_join_in_snapshot() {
     .control
     .lock()
     .unwrap()
-    .open_input(10, false, 48000, 2, None);
+    .open_input(10, false, 48000, 2, None, false);
   let mut delivery = Delivery::new(session.requests.clone());
   let mut pipeline = MeterPipeline::new(48000, 2);
   let mut clock = SessionClock::default();

@@ -72,10 +72,12 @@ function session() {
   };
   let snapshot = selection(0);
   let processedSequence = 0;
+  let state = {};
   const attach = vi.fn(async (requests, receive, observe) => {
     const readerId = clients.length + 1;
     let version = 1;
     const inspect = () => ({
+      ...state,
       readerId,
       version,
       boundary,
@@ -125,6 +127,14 @@ function session() {
   return {
     clients,
     attach,
+    state(update) {
+      state = update;
+    },
+    replaceArchive() {
+      frames.clear();
+      processedSequence = 0;
+      snapshot = selection(0, null, snapshot.stamp.generation + 1);
+    },
     record(...rows) {
       for (const row of rows) {
         processedSequence = Math.max(processedSequence, row.sequence);
@@ -394,4 +404,76 @@ it("retires an attachment that completes after cancellation without publishing i
   await expect(pending).rejects.toThrow();
   expect(s.clients[0].detach).toHaveBeenCalledOnce();
   expect(publish).not.toHaveBeenCalled();
+});
+
+it("withholds the previous archive while a replacement App waits for PCM", async () => {
+  const s = session();
+  s.record(observation(1, 800));
+  s.select(selection(1, 800));
+  s.state({ historyPending: true });
+  const r = await s.open();
+  expect(r.channel.readGap).not.toHaveBeenCalled();
+  expect(r.read().snapshot).toBeNull();
+  s.control({ streamId: null });
+  await vi.waitFor(() => expect(r.read().boundary.streamId).toBeNull());
+  expect(r.channel.readGap).not.toHaveBeenCalled();
+  s.replaceArchive();
+  s.state({ historyPending: false });
+  s.record(observation(1, 100));
+  s.control({ streamId: 2, measurementId: 2, resetVersion: 2 });
+  await vi.waitFor(() => expect(r.read().intake.getLoudnessHistory().length).toBe(1));
+  expect(r.read().intake.getLoudnessHistory().timestampAt(0)).toBe(100);
+  expect(r.read().snapshot).toBeNull();
+});
+
+it("returns the final partial batch and acknowledges retired stream messages without painting", async () => {
+  const s = session();
+  const r = await s.open();
+  r.channel.send(1, 1, { ackRequested: false });
+  expect(r.channel.ack).not.toHaveBeenCalled();
+  const first = r.read().boundary;
+  s.control({ streamId: 2 });
+  r.channel.send(2, 2, { liveBoundary: first, ackRequested: false });
+  await vi.waitFor(() => expect(r.channel.ack).toHaveBeenCalledWith(1, 2, undefined));
+  expect(r.channel.ack).toHaveBeenCalledWith(1, 1, undefined);
+  expect(r.read().measurementTimeMs).toBe(100);
+  r.channel.send(1, 3);
+  expect(r.read().measurementTimeMs).toBe(300);
+});
+
+it.each([false, true])(
+  "uses the recovered Stop edge without reviving cleared peaks (reset %s)",
+  async (reset) => {
+    const s = session();
+    const r = await s.open();
+    r.channel.send(1);
+    const last = observation(2, 300);
+    Object.assign(last.frame.loudnessHistTick, {
+      integrated: -12,
+      truePeakMaxDbtp: 1,
+      samplePeakMaxL: -0.5,
+      samplePeakMaxR: -1,
+      samplePeakMaxByChannel: [-0.5, -1],
+      truePeakMaxByChannel: [1, 0],
+    });
+    s.record(observation(1), last);
+    s.state({ truePeakAfter: reset ? 2 : 1, samplePeakAfter: reset ? 2 : 1 });
+    s.control({ streamId: null, resetVersion: 3, truePeakReset: 2, samplePeakReset: 3 });
+    await vi.waitFor(() => expect(r.read().measurementTimeMs).toBe(300));
+    expect(r.read().displayAudio.integrated).toBe(-12);
+    expect(r.read().displayAudio.tpMax).toBe(reset ? -Infinity : 1);
+    expect(r.read().displayAudio.samplePeakMaxL).toBe(reset ? -Infinity : -0.5);
+  }
+);
+
+it("keeps the reader's multichannel pair label when rebuilding its Snapshot", async () => {
+  const s = session();
+  const options = settings();
+  options.workspace.panelControlsById.pair.vectorscopePair = { x: 2, y: 3 };
+  const r = await s.open(options);
+  r.channel.send(1);
+  const intake = r.read().intake;
+  const review = intake.createReviewIndex();
+  review.appendFrozenRow(observation(1).frame, 100, 100, 48000);
+  expect(review.getChannelMetadataSnap().rowAt(0).vectorscopePairLabel).toBe("Ls/Rs");
 });

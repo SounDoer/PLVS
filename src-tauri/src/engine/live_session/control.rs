@@ -41,6 +41,9 @@ struct Outcome {
 pub(crate) struct Control {
   current: Boundary,
   pub(super) resumed: bool,
+  pub(super) history_pending: bool,
+  pub(super) sample_peak_after: u64,
+  pub(super) true_peak_after: u64,
   pub(super) format: Option<InputFormat>,
   listeners: Vec<Weak<Port>>,
   deferred_clear: bool,
@@ -71,14 +74,25 @@ impl Control {
     sample_rate: u32,
     channels: u16,
     roles: Option<Vec<String>>,
+    history_pending: bool,
   ) -> Boundary {
     let boundary = self.open(stream_id, resumed);
+    self.history_pending = history_pending;
     self.format = Some(InputFormat {
       sample_rate,
       channels,
       roles,
     });
     boundary
+  }
+
+  // A quiet Linux App keeps the old archive available to its original
+  // owner. Readers of the new measurement must wait for publication.
+  pub fn history_published(&mut self) {
+    if self.history_pending {
+      self.history_pending = false;
+      self.changed();
+    }
   }
 
   pub fn report_loss(&mut self, chunks: u64) -> Boundary {
@@ -138,6 +152,9 @@ impl Control {
   }
 
   fn clear_measurement(&mut self) {
+    self.history_pending = false;
+    self.sample_peak_after = 0;
+    self.true_peak_after = 0;
     self.format = None;
     self.deferred_clear = false;
     self.current = Boundary {
@@ -156,7 +173,7 @@ impl Control {
     id: u32,
     kind: MeterResetKind,
     after_messages: u64,
-    apply: impl FnOnce(&MeterResetKind) -> Result<(), String>,
+    apply: impl FnOnce(&MeterResetKind) -> Result<u64, String>,
   ) -> Result<Boundary, String> {
     if self.current.stream_id != Some(stream) || id == 0 {
       return Err("Invalid Live reset target".into());
@@ -169,19 +186,24 @@ impl Control {
         return Err("Stale or conflicting Live reset".into());
       }
     }
-    let result = apply(&kind).map(|()| {
+    let result = apply(&kind).map(|history_sequence| {
       self.current.reset_version += 1;
       match kind {
         MeterResetKind::History | MeterResetKind::Rules { .. } => {
+          self.history_pending = false;
+          self.sample_peak_after = 0;
+          self.true_peak_after = 0;
           self.current.measurement_id += 1;
           self.current.dropped_chunks = 0;
           self.current.true_peak_reset = None;
           self.current.sample_peak_reset = None;
         }
         MeterResetKind::TruePeakMax => {
+          self.true_peak_after = history_sequence;
           self.current.true_peak_reset = Some(self.current.reset_version)
         }
         MeterResetKind::SamplePeakMax => {
+          self.sample_peak_after = history_sequence;
           self.current.sample_peak_reset = Some(self.current.reset_version)
         }
       }
@@ -213,7 +235,7 @@ mod tests {
     assert_eq!(state.open(2, true).dropped_chunks, 7);
     assert_eq!(
       state
-        .reset(2, 1, History, 0, |_| Ok(()))
+        .reset(2, 1, History, 0, |_| Ok(0))
         .unwrap()
         .dropped_chunks,
       0
@@ -224,12 +246,12 @@ mod tests {
   fn silent_clear_is_observable_and_cannot_be_reapplied() {
     let mut control = Control::default();
     let initial = control.open(7, false);
-    let receipt = control.reset(7, 1, History, 0, |_| Ok(())).unwrap();
+    let receipt = control.reset(7, 1, History, 0, |_| Ok(0)).unwrap();
     assert_ne!(initial.measurement_id, receipt.measurement_id);
     assert_eq!(control.inspect(), receipt);
     assert_eq!(control.reset(7, 1, History, 19, |_| panic!()), Ok(receipt));
     assert!(control.reset(7, 1, SamplePeakMax, 0, |_| panic!()).is_err());
-    let peak = control.reset(7, 2, TruePeakMax, 5, |_| Ok(())).unwrap();
+    let peak = control.reset(7, 2, TruePeakMax, 5, |_| Ok(0)).unwrap();
     assert_eq!(peak.measurement_id, receipt.measurement_id);
     assert_eq!(peak.reset_version, receipt.reset_version + 1);
     assert_eq!(peak.after_messages, 5);
@@ -240,11 +262,16 @@ mod tests {
   fn coalesced_resets_preserve_both_peak_boundaries_until_clear() {
     let mut control = Control::default();
     control.open(7, false);
-    let first = control.reset(7, 1, TruePeakMax, 0, |_| Ok(())).unwrap();
-    let second = control.reset(7, 2, SamplePeakMax, 0, |_| Ok(())).unwrap();
+    let first = control.reset(7, 1, TruePeakMax, 0, |_| Ok(9)).unwrap();
+    let second = control.reset(7, 2, SamplePeakMax, 0, |_| Ok(12)).unwrap();
+    assert_eq!(
+      (control.true_peak_after, control.sample_peak_after),
+      (9, 12)
+    );
     assert_eq!(second.true_peak_reset, Some(first.reset_version));
     assert_eq!(second.sample_peak_reset, Some(second.reset_version));
-    let clear = control.reset(7, 3, History, 0, |_| Ok(())).unwrap();
+    let clear = control.reset(7, 3, History, 0, |_| Ok(0)).unwrap();
+    assert_eq!((control.true_peak_after, control.sample_peak_after), (0, 0));
     assert_eq!(clear.true_peak_reset, None);
     assert_eq!(clear.sample_peak_reset, None);
   }

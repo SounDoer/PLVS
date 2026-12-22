@@ -8,6 +8,8 @@ import {
 import { HIST_SAMPLE_SEC, VISUAL_HIST_SAMPLE_SEC } from "../lib/historyCadence.js";
 import { loudnessProfileEvaluate } from "../lib/loudnessProfileEvaluate.js";
 import { buildStatsValues } from "../lib/statsCatalog.js";
+import { getPeakMeterChannelLabels } from "../math/peakMeterChannelLabels.js";
+import { formatVectorscopePairLabel } from "../math/vectorscopePairMath.js";
 import { newerSnapshot } from "../lib/snapshotController.js";
 import { createSnapshotReader } from "../lib/snapshotReader.js";
 import { reconcileLivePanels, resolveDisplayConfig } from "./displayConfig.js";
@@ -61,6 +63,8 @@ export async function openLiveReader({
   let snapshot;
   let cursor;
   let generation;
+  let historyPending = false;
+  let liveSequence = 0;
   let boundary;
   let version;
   let format;
@@ -74,7 +78,7 @@ export async function openLiveReader({
     install,
     deliver,
     ready() {
-      snapshot.select(scalarCapacity ? cursor : null);
+      snapshot.select(scalarCapacity && !historyPending ? cursor : null);
       changed();
     },
     failed,
@@ -118,7 +122,7 @@ export async function openLiveReader({
   function observe(update) {
     if (!closed && newerSnapshot(update, cursor)) {
       cursor = update;
-      if (!delivery.observing) {
+      if (!delivery.observing && !historyPending) {
         snapshot.select(settings.historyRetentionSec ? cursor : null);
         changed();
       }
@@ -131,6 +135,7 @@ export async function openLiveReader({
       intake.reset();
       audio = clearedAudio();
       measurementTimeMs = null;
+      liveSequence = 0;
       if (boundary) {
         snapshot.release();
         if (cursor?.position && cursor.stamp.generation === generation)
@@ -168,6 +173,7 @@ export async function openLiveReader({
     const frame = withGrid(message, grid);
     intake.pushFrame(frame, scalarCapacity, format?.sampleRate ?? 48000, false, visualCapacity);
     audio = reduceLiveAudioFrame(audio, frame);
+    liveSequence = frame.historySequence ?? 0;
     measurementTimeMs = frame.timestampMs + (frame.historyOffsetMs ?? 0);
     if (!scalarCapacity || !cursor?.position) changed();
   }
@@ -187,6 +193,16 @@ export async function openLiveReader({
     visualCapacity = Math.round(settings.historyRetentionSec / VISUAL_HIST_SAMPLE_SEC);
     intake.resizeLiveHistory(scalarCapacity, visualCapacity);
     intake.setRetainedVisualKeys(display.retained, settings.historyRetentionSec * 1000);
+    const pair = display.derived.vectorscopeRequests[0]?.pair;
+    const { channelCount, peakLabelContext } = display.topology;
+    if (pair) {
+      intake.setCurrentChannelMetadata({
+        vectorscopePairLabel: formatVectorscopePairLabel({
+          ...pair,
+          channelLabels: getPeakMeterChannelLabels(Math.max(2, channelCount), peakLabelContext),
+        }),
+      });
+    }
     reconcileLivePanels(intake, display, boundary.measurementId);
   }
 
@@ -202,6 +218,8 @@ export async function openLiveReader({
     format = state.format && { ...state.format, centers: state.bandGridCentersHz };
     await configure(settings, format, next.streamId);
     if (closed) return;
+    historyPending = !!state.historyPending;
+    if (historyPending) return;
     observe(history.snapshot);
     generation = history.snapshot.stamp.generation;
     if (!scalarCapacity) return;
@@ -224,10 +242,24 @@ export async function openLiveReader({
       void tail.then(() => {
         if (closed || boundary !== next || stoppedGeneration !== intake.historyGeneration) return;
         const rows = intake.getAudioSnap();
-        if (rows.length && measurementTimeMs == null) {
+        const sequence = intake.lastMeterSequence;
+        if (rows.length && (measurementTimeMs == null || sequence > liveSequence)) {
           const last = rows.length - 1;
-          audio = { ...audio, ...rows.rowAt(last) };
-          measurementTimeMs = rows.timestampAt(last);
+          const time = rows.timestampAt(last);
+          if (measurementTimeMs != null && time < measurementTimeMs) return;
+          const recovered = { ...rows.rowAt(last) };
+          if (sequence <= state.samplePeakAfter) {
+            delete recovered.samplePeakMaxL;
+            delete recovered.samplePeakMaxR;
+            delete recovered.samplePeakMaxByChannel;
+          }
+          if (sequence <= state.truePeakAfter) {
+            delete recovered.tpMax;
+            delete recovered.samplePeak;
+            delete recovered.truePeakMaxByChannel;
+          }
+          audio = { ...audio, ...recovered, frameElapsedMs: time };
+          measurementTimeMs = time;
         }
         changed();
       });

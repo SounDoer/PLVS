@@ -32,6 +32,9 @@ pub(crate) struct ReaderState {
   pub(crate) boundary: Boundary,
   pub(crate) last_request: u32,
   resumed: bool,
+  history_pending: bool,
+  sample_peak_after: u64,
+  true_peak_after: u64,
   pub(crate) history: live_history::ReaderPosition,
   format: Option<super::control::InputFormat>,
   band_grid_centers_hz: Option<Vec<f64>>,
@@ -117,12 +120,7 @@ impl Readers {
     loss: Option<u64>,
   ) -> Result<(), String> {
     self.with(owner, id, |r| {
-      let p = r.port.progress();
-      if let Some(loss) = loss {
-        p.acknowledge_loss(stream, loss);
-      } else {
-        p.acknowledge(stream, seq);
-      }
+      r.port.acknowledge(stream, seq, loss);
       Ok(())
     })
   }
@@ -221,6 +219,9 @@ impl LiveSession {
     })?;
     let last_request = control.last_request();
     let resumed = control.resumed;
+    let history_pending = control.history_pending;
+    let sample_peak_after = control.sample_peak_after;
+    let true_peak_after = control.true_peak_after;
     let format = control.format.clone();
     let history = history.reader_position()?;
     drop(control);
@@ -233,6 +234,9 @@ impl LiveSession {
       boundary,
       last_request,
       resumed,
+      history_pending,
+      sample_peak_after,
+      true_peak_after,
       history,
       format,
       band_grid_centers_hz,
@@ -381,7 +385,7 @@ mod tests {
         1,
         MeterResetKind::History,
         delivery.desktop_messages(stream),
-        |_| Ok(()),
+        |_| Ok(0),
       )
       .unwrap();
     assert!(control
@@ -432,9 +436,18 @@ mod tests {
       .control
       .lock()
       .unwrap()
-      .open_input(12, false, 48000, 2, None);
+      .open_input(12, false, 48000, 2, None, true);
+    assert_eq!(receive(&rx)["readerStateChanged"], true);
+    assert!(
+      live
+        .inspect_reader("main", id, &history)
+        .unwrap()
+        .history_pending
+    );
+    live.control.lock().unwrap().history_published();
     assert_eq!(receive(&rx)["readerStateChanged"], true);
     let attached = live.inspect_reader("main", id, &history).unwrap();
+    assert!(!attached.history_pending);
     assert_eq!(attached.format.unwrap().channels, 2);
     assert!(!attached.band_grid_centers_hz.unwrap().is_empty());
     let mut delivery = Delivery::new(live.requests.clone());
@@ -461,7 +474,7 @@ mod tests {
       .control
       .lock()
       .unwrap()
-      .reset(12, 1, MeterResetKind::History, 50, |_| Ok(()))
+      .reset(12, 1, MeterResetKind::History, 50, |_| Ok(0))
       .unwrap();
     assert_eq!(receive(&rx)["readerStateChanged"], true);
     let state = live.inspect_reader("main", id, &history).unwrap();

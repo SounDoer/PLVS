@@ -628,7 +628,11 @@ attached across capture opens. The hardware bridge still consumes Desktop state.
   Desktop or supply a complete set. Bind the returned `readerId` to that channel.
   Attach and `inspect_live_reader` return the current input format, frequency grid,
   configuration version, ordered boundary, history progress and shared Snapshot.
-  A stopped reader can attach before a stream exists.
+  A stopped reader can attach before a stream exists. While `historyPending` is
+  true, a Linux App replacement is waiting for its first measurement. Defer
+  archive and Snapshot restoration until publication wakes the reader. Use
+  `samplePeakAfter` and `truePeakAfter` as exclusive history sequence cutoffs
+  when restoring maxima from a stopped meter tick.
 - A `readerStateChanged` notification asks the reader to inspect again. Inspection
   rearms this coalesced notification. This covers Stop and resets without subsequent
   audio. Continue to observe the shared Snapshot event. Reconcile early messages
@@ -637,12 +641,15 @@ attached across capture opens. The hardware bridge still consumes Desktop state.
   `expectedStreamId` (null when stopped). FrameWire includes the `readerVersion`
   accepted for that batch. Keep the original projection on already queued frames.
 - `ack_live_reader` takes the reader, stream and consumed sequence. Loss markers use
-  separate credit. Each stream starts fresh delivery counters. The same reset has a
+  separate credit. Each stream starts fresh delivery counters. The registration
+  keeps outstanding bytes and slots charged across restarts. Acknowledge retired
+  messages and the last partial batch with their original stream ID. The same reset has a
   reader-local `afterMessages` barrier because readers can skip different frames.
 - Pass `readerId` to history subscriptions, range, gap and chart reads. A registered
   reader has an independent wakeup and up to four concurrent reads. Detach discards
   pending results even if a disk read must finish. Desktop scopes Live gap repair
-  to the registration. Its stopped tail and window-owned Snapshot queries retain
+  to the registration. If Stop interrupts a page, retry that interval through
+  the stopped reader before appending newer observations. The stopped tail and window-owned Snapshot queries retain
   their window lifetime so they remain available after the stream closes.
 - Call `detach_live_reader` on disconnect. Failed sends, page replacement and window
   destruction also retire the affected registrations. Demand disappears even on a

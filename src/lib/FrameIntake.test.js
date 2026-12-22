@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FrameIntake, buildSpectrumDataSnapshot } from "./FrameIntake.js";
 import { VISUAL_HISTORY_CHUNK_ROWS } from "./historyChunkConfig.js";
 import { deriveRetainedAnalysisKeys } from "../analysis/analysisRequests.js";
@@ -2074,4 +2074,42 @@ it("bounds sparse Live charts by elapsed time during a storage pause", () => {
   expect(intake.displayHistory.getLoudnessHistory().length).toBe(2);
   expect(intake.displayHistory.getLoudnessHistory().timestampAt(0)).toBe(40100);
   expect(intake.snapshotScalarHistory().loudness.length).toBe(0);
+});
+
+it("retries a detached Desktop prefix before committing buffered observations on Stop", async () => {
+  const observation = (sequence) => {
+    const timestampMs = sequence * 100;
+    return {
+      sequence,
+      frame: makeFrame({
+        timestampMs,
+        loudnessHistTick: makeRow({ timestampMs }),
+        historyGeneration: 10,
+        historySequence: sequence,
+      }),
+    };
+  };
+  let reject;
+  const active = new Promise((_, fail) => {
+    reject = fail;
+  });
+  const stopped = vi.fn(async ({ after }) =>
+    after === 0
+      ? { through: 2, rows: [observation(1), observation(2)] }
+      : { through: after, rows: [] }
+  );
+  const intake = new FrameIntake({ live: true, readGap: stopped });
+  const release = intake.bindGapReader(() => active);
+  intake.joinHistory(10, 2, 48000, 100, 100);
+  intake.pushFrame(observation(3).frame, 100, 48000, false, 100);
+  release();
+  reject(new Error("Display detached"));
+  await intake.finishHistory();
+  expect(stopped).toHaveBeenCalledWith(
+    expect.objectContaining({ generation: 10, after: 0, before: 3, stopped: true })
+  );
+  const list = intake.getLoudnessHistory();
+  expect(Array.from({ length: list.length }, (_, i) => list.timestampAt(i))).toEqual([
+    100, 200, 300,
+  ]);
 });

@@ -718,11 +718,11 @@ export function useAudioEngine({
               ...(rejoinId != null && { rejoinId }),
               deviceId: engineDeviceId,
               continuationKey: [captureDeviceId, captureFormatSignature],
-              onReader: ({ readerId, history, format }) => {
+              onReader: ({ readerId, history, format, historyPending }) => {
                 const release = intake.bindGapReader((request) =>
                   readHistoryGap({ ...request, readerId })
                 );
-                if (rejoinId != null && history.processedSequence) {
+                if (rejoinId != null && !historyPending && history.processedSequence) {
                   intake.joinHistory(
                     history.snapshot.stamp.generation,
                     history.processedSequence,

@@ -477,6 +477,10 @@ impl Session {
 }
 
 impl Capture {
+  pub(crate) fn sequence(&self) -> u64 {
+    self.input.sequence()
+  }
+
   pub(crate) fn suspend(self, sample_rate: u32) -> Self {
     self
       .app

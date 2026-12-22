@@ -166,11 +166,17 @@ export class FrameIntake {
     this._recovery =
       live && readGap
         ? new LiveHistoryRecovery(
-            (request) =>
-              (this._activeGap ?? readGap)({
-                ...request,
-                keys: Array.from(this.spectrumKeys() ?? []),
-              }),
+            (request) => {
+              const page = { ...request, keys: Array.from(this.spectrumKeys() ?? []) };
+              const active = this._activeGap;
+              if (!active) return readGap(page);
+              return active(page).catch((error) => {
+                // Stop retires the registration while a page may still be in flight.
+                // Retry that same interval before committing any pending live rows.
+                if (this._activeGap || request.generation !== this.historyGeneration) throw error;
+                return readGap({ ...page, stopped: true });
+              });
+            },
             (item) => this._appendReview(item),
             onRecovered
           )
@@ -636,6 +642,10 @@ export class FrameIntake {
 
   get historyGeneration() {
     return this._recovery?.generation ?? null;
+  }
+
+  get lastMeterSequence() {
+    return this._recovery?.lastMeterSequence ?? 0;
   }
 
   get displayHistory() {

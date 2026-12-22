@@ -55,8 +55,8 @@ fn reservation(f: &AudioFramePayload) -> usize {
   bytes
 }
 
-// Credit is stream-local. Queue storage belongs to the registration and can
-// still contain the previous stream when a slow transport sees a restart.
+// Sequence numbers are stream-local. Storage stays charged to the registration
+// from enqueue through acknowledgement, even across a capture restart.
 #[derive(Default)]
 struct Backlog {
   bytes: AtomicUsize,
@@ -129,6 +129,7 @@ struct Encoded {
   body: InvokeResponseBody,
   frame: Option<u64>,
   loss: Option<u64>,
+  charge: Option<Queued>,
 }
 
 impl Encoded {
@@ -156,6 +157,7 @@ impl Message {
         body: InvokeResponseBody::Json(r#"{"readerStateChanged":true}"#.into()),
         frame: None,
         loss: None,
+        charge: None,
       }),
       Self::Frame {
         seq,
@@ -166,7 +168,7 @@ impl Message {
         boundary,
         eager_ack,
         bytes,
-        ..
+        _queued,
       } => {
         if let Some(r) = projection {
           demand::project(Arc::make_mut(&mut frame), &r);
@@ -187,13 +189,14 @@ impl Message {
           body: InvokeResponseBody::Raw(body),
           frame: Some(seq),
           loss: None,
+          charge: Some(_queued),
         })
       }
       Self::Loss {
         seq,
         chunks,
         boundary,
-        ..
+        _queued,
       } => {
         let marker =
           serde_json::json!({"droppedChunks":chunks,"lossSeq":seq,"liveBoundary":boundary});
@@ -201,6 +204,7 @@ impl Message {
           body: InvokeResponseBody::Json(marker.to_string()),
           frame: None,
           loss: Some(seq),
+          charge: Some(_queued),
         })
       }
     }
@@ -352,6 +356,7 @@ pub(super) struct Port {
   pub(super) desktop_stream: Option<u32>,
   producer: Mutex<Subscription>,
   current: Mutex<Arc<StreamProgress>>,
+  outstanding: Mutex<VecDeque<(u32, u64, Queued)>>,
   grid_stream: AtomicU32,
   stream: AtomicU32,
   notified: AtomicBool,
@@ -377,6 +382,7 @@ impl Port {
       stream: Default::default(),
       producer: Mutex::new(Subscription::new(id, tx, initial.clone())),
       current: Mutex::new(initial),
+      outstanding: Default::default(),
       grid_stream: Default::default(),
     });
     let target = Arc::downgrade(&port);
@@ -394,14 +400,18 @@ impl Port {
               continue;
             }
             drop(port);
-            let encoded = message.encode()?;
+            let mut encoded = message.encode()?;
             let Some(port) = target.upgrade() else { break };
             if let Some(id) = stream {
               let progress = port.progress();
               if progress.id != id || id != port.stream.load(Ordering::Acquire) {
                 continue;
               }
+              let mut outstanding = port.outstanding.lock().unwrap_or_else(|e| e.into_inner());
               encoded.issue(&progress);
+              if let Some(charge) = encoded.charge.take() {
+                outstanding.push_back((id, encoded.frame.or(encoded.loss).unwrap(), charge));
+              }
             }
             drop(port);
             send(encoded.body)?;
@@ -441,6 +451,27 @@ impl Port {
       .lock()
       .unwrap_or_else(|e| e.into_inner())
       .clone()
+  }
+
+  pub(super) fn acknowledge(&self, stream: u32, seq: u64, loss: Option<u64>) {
+    let number = loss.unwrap_or(seq);
+    let mut outstanding = self.outstanding.lock().unwrap_or_else(|e| e.into_inner());
+    let same = |id: u32, charge: &Queued| id == stream && (charge.bytes == 0) == loss.is_some();
+    // An old stream may return its own issued credit, never a future
+    // reservation or the same sequence number on a replacement stream.
+    if !outstanding
+      .iter()
+      .any(|(id, n, q)| same(*id, q) && *n == number)
+    {
+      return;
+    }
+    outstanding.retain(|(id, n, q)| !same(*id, q) || *n > number);
+    let p = self.progress();
+    if let Some(loss) = loss {
+      p.acknowledge_loss(stream, loss);
+    } else {
+      p.acknowledge(stream, seq);
+    }
   }
 
   fn offer(&self, boundary: Boundary, publish: impl FnOnce(&mut Subscription)) {
@@ -601,6 +632,54 @@ mod tests {
     }
     drop(port);
     release.send(()).unwrap();
+  }
+
+  #[test]
+  fn sent_credit_survives_restart_until_the_original_stream_acknowledges() {
+    let (sent, received) = sync_channel(4);
+    let port = Port::start(
+      1,
+      None,
+      move |_| sent.send(()).map_err(|e| e.to_string()),
+      || {},
+    )
+    .unwrap();
+    let f = Arc::new(frame());
+    let send = |stream, expected| {
+      let boundary = Boundary {
+        stream_id: Some(stream),
+        ..Default::default()
+      };
+      port.observe(Some(stream));
+      port.offer(boundary, |r| {
+        assert_eq!(
+          r.frame(
+            &f,
+            Progress::default(),
+            boundary,
+            BYTE_LIMIT / 2,
+            &Plan::default()
+          ),
+          expected
+        );
+      });
+      if expected {
+        received
+          .recv_timeout(std::time::Duration::from_secs(2))
+          .unwrap();
+      }
+    };
+    send(10, true);
+    send(11, true);
+    port.acknowledge(10, 2, None);
+    port.acknowledge(11, 0, Some(1));
+    send(12, false);
+    port.acknowledge(10, 1, None);
+    send(12, true);
+    port.acknowledge(10, 1, None);
+    send(12, false);
+    port.acknowledge(11, 1, None);
+    send(12, true);
   }
 
   #[test]

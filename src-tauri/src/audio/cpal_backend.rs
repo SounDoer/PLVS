@@ -1272,6 +1272,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
     sample_rate,
     channels,
     plan.roles.clone(),
+    pending_history.is_some(),
   ));
   use crate::engine::live_session::delivery::Delivery;
   if resumed {
@@ -1342,7 +1343,8 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
                 session.clear();
               }
             }
-            Ok(())
+            // A stopped reader can recover a meter tick that predates a peak reset.
+            Ok(history.as_ref().map_or(0, |session| session.sequence()))
           },
         );
         if let Ok(committed) = result.as_ref() {
@@ -1414,6 +1416,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
       frame_subscribers.progress.mark_measured();
       if let Some(publish) = pending_history.take() {
         history = publish();
+        control().history_published();
       }
       let offset = history_clock.advance(f.timestamp_ms, &f.waveform_blocks);
       let history_progress = match history.as_mut() {

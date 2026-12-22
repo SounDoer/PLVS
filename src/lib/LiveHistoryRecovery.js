@@ -11,7 +11,11 @@ export class LiveHistoryRecovery {
     this.onRecovered = onRecovered;
     this.joining = false;
     this.read = read;
-    this.append = append;
+    this.lastMeterSequence = 0;
+    this.append = (item, sequence = item.frame.historySequence) => {
+      append(item);
+      if (item.frame.loudnessHistTick) this.lastMeterSequence = sequence;
+    };
     this.reading = null;
     this.last = 0;
     this.context = null;
@@ -20,6 +24,7 @@ export class LiveHistoryRecovery {
   }
 
   reset() {
+    this.lastMeterSequence = 0;
     this.joining = false;
     this.pending = null;
     this.reading = null;
@@ -91,7 +96,8 @@ export class LiveHistoryRecovery {
           stopped: true,
         });
         if (!current() || this.last !== after || through <= after) break;
-        for (const { frame } of rows) this.append({ ...context, frame, recovered: true });
+        for (const { frame, sequence } of rows)
+          this.append({ ...context, frame, recovered: true }, sequence);
         this.last = through;
         if (!rows.length) break;
       }
@@ -173,7 +179,8 @@ export class LiveHistoryRecovery {
             // The loop checks the pending identity again after Clear or overflow.
             continue;
           }
-          for (const { frame } of rows) this.append({ ...next, frame, recovered: true });
+          for (const { frame, sequence } of rows)
+            this.append({ ...next, frame, recovered: true }, sequence);
           this.last = through;
           this.onRecovered?.();
           continue;
