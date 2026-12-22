@@ -207,3 +207,12 @@ it("retains native role mappings per historical sample and frozen snapshot", () 
   expect(frozen.at(1).autoChannelRoles).toEqual(["C", "R", "generic", "LFE"]);
   expect(slab.at(2).autoChannelRoles).toBeNull();
 });
+
+it("freezes each precision flag with the corresponding session value", () => {
+  const slab = new AudioSnapHistorySlab(8);
+  slab.push(snap({ precisionLimited: 5, integrated: -Infinity }), 100);
+  const frozen = slab.freeze();
+  slab.push(snap(), 200);
+  expect(frozen.at(0)).toMatchObject({ precisionLimited: 5, integrated: -Infinity });
+  expect(slab.at(1).precisionLimited ?? 0).toBe(0);
+});

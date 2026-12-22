@@ -5,6 +5,7 @@ const AUDIO_FIELDS = Object.freeze([
   "momentary",
   "shortTerm",
   "integrated",
+  "precisionLimited",
   "mMax",
   "stMax",
   "lra",

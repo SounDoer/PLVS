@@ -320,7 +320,8 @@ impl MeterPipeline {
 
   /// Live capture: dialogue detection runs on its own thread so it cannot delay metering or the
   /// measured PCM published from the same thread (see `dsp::dialogue_worker`).
-  pub fn enable_async_dialogue(&mut self) {
+  pub fn enable_live(&mut self) {
+    self.loudness.enable_live_statistics();
     self.loudness.enable_async_dialogue();
   }
 
@@ -1169,6 +1170,7 @@ impl MeterPipeline {
 
     // --- Assemble frame ---
     let lb = self.last_loudness.clone();
+    let precision_limited = lb.as_ref().map_or(0, |l| l.precision_limited);
     let (lm, lst, integ, lra, tpl, tpr, _tpg) = match &lb {
       Some(l) => (
         l.momentary,
@@ -1247,6 +1249,7 @@ impl MeterPipeline {
         lufs_m_max: self.m_max,
         lufs_st_max: self.st_max,
         integrated: integ,
+        precision_limited,
         lra,
         dialogue_integrated,
         dialogue_percent,
@@ -1336,6 +1339,7 @@ impl MeterPipeline {
             lufs_m_max: checkpoint.m_max,
             lufs_st_max: checkpoint.st_max,
             integrated: checkpoint.integrated,
+            precision_limited: 0,
             lra: checkpoint.lra,
             dialogue_integrated: checkpoint.dialogue_integrated,
             dialogue_percent: checkpoint.dialogue_percent,
@@ -1389,6 +1393,7 @@ impl MeterPipeline {
       lufs_m_max: self.m_max,
       lufs_st_max: self.st_max,
       integrated: integ,
+      precision_limited,
       lra,
       true_peak_l: tpl,
       true_peak_r: tpr,
@@ -4758,6 +4763,7 @@ mod tests {
   #[test]
   fn resumed_live_session_continues_statistics_but_restarts_windows() {
     let mut stopped = MeterPipeline::new(48_000, 2);
+    stopped.enable_live();
     let tone = stereo_tone(4_800, 0.25);
     for _ in 0..40 {
       push_pcm_no_requests(&mut stopped, &tone, None, false);
@@ -4767,6 +4773,7 @@ mod tests {
     let carry = stopped.into_live_session_carry(48_000);
 
     let mut resumed = MeterPipeline::new(48_000, 2);
+    resumed.enable_live();
     assert!(resumed.resume_live_session(carry, 48_000));
     let silence = vec![0.0_f32; 9_600];
     for _ in 0..10 {

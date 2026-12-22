@@ -202,7 +202,7 @@ export function DockStats({ controls }) {
               label={label}
               accessibleLabel={meta?.label ?? label}
               value={value}
-              hint={meta?.hint}
+              hint={metric?.hint ?? meta?.hint}
               offHint={DIALOGUE_STAT_IDS.has(id) ? dialogueOffHint : undefined}
               dialogueActive={dialogueActive}
               position={position}

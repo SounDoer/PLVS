@@ -1,6 +1,5 @@
 //! BS.1770 / EBU R128 gating math shared by the live meter (`loudness.rs`) and
-//! the file-analysis summary meter (`summary_meter.rs`). Pure functions only —
-//! any correction here applies to both paths at once.
+//! the capture and file summary meter (`summary_meter.rs`).
 
 pub(crate) fn lufs_from_mean_squares(m0: f64, m1: f64) -> f64 {
   let s = m0 + m1;
@@ -8,6 +7,47 @@ pub(crate) fn lufs_from_mean_squares(m0: f64, m1: f64) -> f64 {
     f64::NEG_INFINITY
   } else {
     -0.691 + 10.0 * s.log10()
+  }
+}
+
+pub(super) enum Programme {
+  Exact(IntegratedAccumulator, LraAccumulator),
+  // Allocate only after the opportunity to restore a previous session.
+  Live(Option<Box<super::bounded_loudness::Programme>>),
+}
+
+impl Programme {
+  pub(super) fn exact() -> Self {
+    Self::Exact(IntegratedAccumulator::new(), LraAccumulator::new())
+  }
+
+  pub(super) fn fresh(&self) -> Self {
+    match self {
+      Self::Exact(..) => Self::exact(),
+      Self::Live(_) => Self::Live(None),
+    }
+  }
+
+  pub(super) fn push(&mut self, block: [f64; 2], m: Option<f64>, s: Option<f64>) {
+    match self {
+      Self::Live(live) => live
+        .get_or_insert_with(|| Box::new(super::bounded_loudness::Programme::new()))
+        .push(m, s),
+      Self::Exact(integrated, range) => {
+        integrated.push(block);
+        if let Some(x) = s {
+          range.push(x);
+        }
+      }
+    }
+  }
+
+  pub(super) fn read(&self) -> (f64, f64, u8) {
+    match self {
+      Self::Live(Some(live)) => live.read(),
+      Self::Live(None) => (f64::NEG_INFINITY, 0.0, 0),
+      Self::Exact(integrated, range) => (integrated.value(), range.value(), 0),
+    }
   }
 }
 

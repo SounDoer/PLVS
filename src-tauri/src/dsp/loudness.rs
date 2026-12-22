@@ -6,7 +6,7 @@ use super::dialogue_worker::{
   DialogueOutcome, DialogueSession, DialogueWorker, DETECTOR_OVERLOADED,
 };
 use super::filters::{init_true_peak_filters, KWeightMono, KWeightStereo};
-use super::gating::{lufs_from_mean_squares, IntegratedAccumulator, LraAccumulator};
+use super::gating::{lufs_from_mean_squares, Programme};
 use super::meter::{Meter, PcmContext};
 use super::sliding_window::{SlidingWindowMax, M_BLOCKS, S_BLOCKS};
 use super::speech::VadEngineKind;
@@ -22,8 +22,7 @@ pub struct LoudnessMeter {
   ring: Vec<f64>,
   rh: usize,
   rc: usize,
-  integrated_accumulator: IntegratedAccumulator,
-  lra_accumulator: LraAccumulator,
+  programme: Programme,
   last_mean_square: [f64; 2],
   tp_block: f64,
   tp_block_ch: [f64; 2],
@@ -50,7 +49,7 @@ pub struct LoudnessMeter {
   /// UI while programme loudness continues normally.
   dialogue_detection_error: Option<&'static str>,
   /// The latest settled dialogue values; `None` keeps a block's dialogue-off values.
-  dialogue_values: Option<(f64, f64, f64)>,
+  dialogue_values: Option<(f64, f64, f64, u8)>,
   /// Whether the most recently settled 100ms block was classified as speech.
   speech_now: bool,
 }
@@ -60,25 +59,21 @@ pub struct LoudnessMeter {
 /// Window state (K-weighting, the M/S rings, true-peak history) is not carried, so Momentary and
 /// Short-term restart after the gap instead of spanning it.
 pub(crate) struct LoudnessSessionCarry {
-  integrated_accumulator: IntegratedAccumulator,
-  lra_accumulator: LraAccumulator,
+  programme: Programme,
   sample_peaks: Vec<f64>,
   true_peaks: Vec<f64>,
   dialogue_worker: Option<DialogueWorker>,
   speech_kind: VadEngineKind,
   dialogue_detection_error: Option<&'static str>,
-  dialogue_values: Option<(f64, f64, f64)>,
+  dialogue_values: Option<(f64, f64, f64, u8)>,
 }
 
 impl LoudnessMeter {
   /// Move the session statistics out, leaving this meter as a fresh one would start.
   pub(crate) fn take_session_carry(&mut self) -> LoudnessSessionCarry {
+    let fresh = self.programme.fresh();
     LoudnessSessionCarry {
-      integrated_accumulator: std::mem::replace(
-        &mut self.integrated_accumulator,
-        IntegratedAccumulator::new(),
-      ),
-      lra_accumulator: std::mem::replace(&mut self.lra_accumulator, LraAccumulator::new()),
+      programme: std::mem::replace(&mut self.programme, fresh),
       sample_peaks: std::mem::replace(&mut self.sample_peaks, vec![0.0; 2]),
       true_peaks: std::mem::replace(&mut self.true_peaks, vec![0.0; 2]),
       dialogue_worker: self.dialogue_worker.take(),
@@ -91,10 +86,10 @@ impl LoudnessMeter {
   /// Continue the statistics of a previous Live session on this freshly built meter. Live uses
   /// the asynchronous dialogue path, so the inline detector is never part of a carry.
   pub(crate) fn resume_session(&mut self, carry: LoudnessSessionCarry) {
-    self.integrated_accumulator = carry.integrated_accumulator;
-    self.integrated_accumulator.restart_window();
-    // LRA needs no restart: it reads complete 3 s windows from the M/S ring, which starts empty.
-    self.lra_accumulator = carry.lra_accumulator;
+    self.programme = carry.programme;
+    if let Programme::Exact(integrated, _) = &mut self.programme {
+      integrated.restart_window();
+    }
     self.sample_peaks = carry.sample_peaks;
     self.true_peaks = carry.true_peaks;
     self.dialogue = None;
@@ -125,8 +120,7 @@ impl LoudnessMeter {
       ring: vec![0.0_f64; rn * 2],
       rh: 0,
       rc: 0,
-      integrated_accumulator: IntegratedAccumulator::new(),
-      lra_accumulator: LraAccumulator::new(),
+      programme: Programme::exact(),
       last_mean_square: [0.0, 0.0],
       tp_block: 0.0,
       tp_block_ch: [0.0, 0.0],
@@ -150,8 +144,8 @@ impl LoudnessMeter {
     }
   }
 
-  /// Runs dialogue detection on its own thread, for Live capture. Values are identical to the
-  /// inline path; they arrive a block or two later. File and CLI analysis stay inline.
+  /// Runs dialogue detection on its own thread, for Live capture. Results can arrive
+  /// a block or two later. File and CLI analysis stay inline.
   pub fn enable_async_dialogue(&mut self) {
     if !self.async_dialogue {
       self.async_dialogue = true;
@@ -167,6 +161,7 @@ impl LoudnessMeter {
   /// Full meter state reset (UI Clear): K-weighting blocks, gating buffers, true-peak accumulators.
   pub fn reset(&mut self) {
     let sr = self.sample_rate;
+    let programme = self.programme.fresh();
     let async_dialogue = self.async_dialogue;
     let file_channels = self
       .file_locations
@@ -176,6 +171,7 @@ impl LoudnessMeter {
     if let Some(channels) = file_channels {
       self.enable_file_locations(channels);
     }
+    self.programme = programme;
     self.async_dialogue = async_dialogue;
   }
 
@@ -303,12 +299,17 @@ impl LoudnessMeter {
     lufs_from_mean_squares(a0 / blocks as f64, a1 / blocks as f64)
   }
 
-  fn integrated(&self) -> f64 {
-    self.integrated_accumulator.value()
+  pub(crate) fn enable_live_statistics(&mut self) {
+    self.programme = Programme::Live(None);
   }
 
-  fn lra(&self) -> f64 {
-    self.lra_accumulator.value()
+  fn programme(&mut self, block: [f64; 2], m: f64, s: f64) -> (f64, f64, u8) {
+    self.programme.push(
+      block,
+      (self.rc >= M_BLOCKS).then_some(m),
+      (self.rc >= S_BLOCKS).then_some(s),
+    );
+    self.programme.read()
   }
 
   /// Stereo samples interleaved L,R,... Returns `Some` each ~100ms with block loudness.
@@ -362,14 +363,9 @@ impl LoudnessMeter {
         self.ring[idx + 1] = m1;
         self.rh = (self.rh + 1) % self.rn;
         self.rc = (self.rc + 1).min(self.rn);
-        self.integrated_accumulator.push([m0, m1]);
         let momentary = self.window_lufs(M_BLOCKS);
         let short_term = self.window_lufs(S_BLOCKS);
-        // LRA takes only complete 3 s windows; the silence-padded readings before that would
-        // widen it.
-        if self.rc >= S_BLOCKS && short_term.is_finite() {
-          self.lra_accumulator.push(short_term);
-        }
+        let (integrated, lra, precision_limited) = self.programme([m0, m1], momentary, short_term);
         let tp_now = if self.tp_block > 0.0 {
           20.0 * self.tp_block.log10()
         } else {
@@ -391,8 +387,9 @@ impl LoudnessMeter {
           short_term,
           momentary_max,
           short_term_max,
-          integrated: self.integrated(),
-          lra: self.lra(),
+          integrated,
+          lra,
+          precision_limited,
           true_peak: tp_now,
           true_peak_l: tp_now_l,
           true_peak_r: tp_now_r,
@@ -487,14 +484,9 @@ impl LoudnessMeter {
         self.ring[idx + 1] = m1;
         self.rh = (self.rh + 1) % self.rn;
         self.rc = (self.rc + 1).min(self.rn);
-        self.integrated_accumulator.push([m0, m1]);
         let momentary = self.window_lufs(M_BLOCKS);
         let short_term = self.window_lufs(S_BLOCKS);
-        // LRA takes only complete 3 s windows; the silence-padded readings before that would
-        // widen it.
-        if self.rc >= S_BLOCKS && short_term.is_finite() {
-          self.lra_accumulator.push(short_term);
-        }
+        let (integrated, lra, precision_limited) = self.programme([m0, m1], momentary, short_term);
         let tp_now = if self.tp_block > 0.0 {
           20.0 * self.tp_block.log10()
         } else {
@@ -516,8 +508,9 @@ impl LoudnessMeter {
           short_term,
           momentary_max,
           short_term_max,
-          integrated: self.integrated(),
-          lra: self.lra(),
+          integrated,
+          lra,
+          precision_limited,
           true_peak: tp_now,
           true_peak_l: tp_now_l,
           true_peak_r: tp_now_r,
@@ -585,6 +578,7 @@ pub struct LoudnessBlock {
   /// As `momentary_max`, for the 3 s window.
   pub short_term_max: f64,
   pub integrated: f64,
+  pub precision_limited: u8,
   pub lra: f64,
   pub true_peak: f64,
   pub true_peak_l: f64,
@@ -603,9 +597,9 @@ impl LoudnessBlock {
 }
 
 /// Dialogue values of a measurement that has not settled a block yet.
-fn empty_dialogue_values() -> (f64, f64, f64) {
+fn empty_dialogue_values() -> (f64, f64, f64, u8) {
   let empty = DialogueIntegrator::new();
-  (empty.integrated(), empty.lra(), empty.percent())
+  (empty.integrated(), empty.lra(), empty.percent(), 0)
 }
 
 impl Meter for LoudnessMeter {
@@ -694,6 +688,7 @@ impl LoudnessMeter {
           self.speech_kind,
           ctx.channels,
           ctx.dialogue_channel_roles.map(<[String]>::to_vec),
+          matches!(self.programme, Programme::Live(_)),
         );
         if self.dialogue_worker.is_none() {
           self.fail_dialogue("initializationFailed");
@@ -747,7 +742,8 @@ impl LoudnessMeter {
       self.apply_dialogue_outcome(outcome);
     }
     if self.dialogue_detection_error.is_none() {
-      if let Some((integrated, lra, percent)) = self.dialogue_values {
+      if let Some((integrated, lra, percent, precision)) = self.dialogue_values {
+        block.precision_limited |= precision;
         block.dialogue_integrated = integrated;
         block.dialogue_lra = lra;
         block.dialogue_percent = percent;
@@ -1074,6 +1070,35 @@ mod tests {
       overall.abs() < 0.25,
       "channel 10 peak should reach 0 dBTP, got {overall}"
     );
+  }
+
+  #[test]
+  fn live_and_file_use_distinct_session_storage_through_clear() {
+    let mut live = LoudnessMeter::new(48000.0);
+    live.enable_live_statistics();
+    let mut file = LoudnessMeter::new(48000.0);
+    for j in 0..100 {
+      let pcm: Vec<_> = (0..4800)
+        .flat_map(|k| {
+          let x = (k as f32 * 0.12).sin() * (j % 17 + 1) as f32 / 20.0;
+          [x, x]
+        })
+        .collect();
+      let a = live.push_interleaved(&pcm).unwrap();
+      let b = file.push_interleaved(&pcm).unwrap();
+      assert_eq!((a.precision_limited, b.precision_limited), (0, 0));
+      assert!(a.integrated == b.integrated || (a.integrated - b.integrated).abs() < 0.01);
+      assert!((a.lra - b.lra).abs() < 0.01);
+    }
+    assert!(matches!(live.programme, super::Programme::Live(Some(_))));
+    assert!(matches!(file.programme, super::Programme::Exact(..)));
+    live.reset();
+    assert!(matches!(live.programme, super::Programme::Live(None)));
+    assert!(!live
+      .push_interleaved(&vec![0.0; 9600])
+      .unwrap()
+      .integrated
+      .is_finite());
   }
 
   /// Integrated loudness of a steady 1 kHz sine, `amp` in the left channel and optionally the

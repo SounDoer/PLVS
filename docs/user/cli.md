@@ -295,6 +295,9 @@ The two resets and Slow Trace reproduce chart clicks and press-and-hold on a pan
 that panel last drew in Live, Live history, or File mode, with its Max curve and most prominent peaks. See
 [Measurement Control](../agent-control/measurements.md#spectrum-readout).
 
+Live results can include a `precisionLimited` list of metric paths. A listed number is an estimate.
+A listed null value is too uncertain to display. Profile comparisons use the displayed precision.
+
 The aggregate reads and waits measure Live capture. Use the `displaySource` field of
 `measurement inspect` to see what is on screen. Use `transport file report` for whole-file results. See
 [Measurement Control](../agent-control/measurements.md) for freshness, null reasons, profile

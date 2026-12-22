@@ -310,3 +310,30 @@ describe("Measurement Control", () => {
     expect(result.unavailable["levels.channels[0].peakDbfs"]).toBe("notReady");
   });
 });
+
+it("judges the displayed estimate and leaves an unavailable reading pending independently", () => {
+  const profile = {
+    document: {
+      rules: [
+        { metricId: "integrated", op: ">", value: -23, severity: "fail" },
+        { metricId: "lra", op: ">", value: 5, severity: "warn" },
+      ],
+    },
+  };
+  const at = (integrated) =>
+    inspect({
+      profile,
+      record: record({ audio: { precisionLimited: 1, integrated } }),
+    });
+  expect(at(-22.96).profile.byMetric.integrated).toBe("ok");
+  expect(at(-22.94).profile.byMetric.integrated).toBe("fail");
+  const missing = at(-Infinity);
+  expect(missing.profile.byMetric).toEqual({ integrated: "pending", lra: "warn" });
+  expect(missing.loudness.rangeLu).toBe(5.75);
+  expect(missing.precisionLimited).toEqual([
+    "loudness.integratedLufs",
+    "loudness.plrDb",
+    "dialogue.loudnessToDialogueRatioLu",
+  ]);
+  expect(missing.unavailable["loudness.integratedLufs"]).toBe("precisionLimited");
+});

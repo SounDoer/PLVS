@@ -42,6 +42,7 @@ function createChunk(sequenceStart) {
   for (const field of SCALAR_FIELDS) chunk[field] = new Float32Array(VISUAL_HISTORY_CHUNK_ROWS);
   // Absent reads back as null rather than 0, so it needs a NaN-carrying column of its own.
   chunk.dialoguePercent = new Float32Array(VISUAL_HISTORY_CHUNK_ROWS);
+  chunk.precisionLimited = new Uint8Array(VISUAL_HISTORY_CHUNK_ROWS);
   chunk.dialogueActiveNow = new Uint8Array(VISUAL_HISTORY_CHUNK_ROWS);
   chunk.loudnessLayoutKnown = new Uint8Array(VISUAL_HISTORY_CHUNK_ROWS);
   chunk.autoChannelRoles = new RaggedFloatColumn(VISUAL_HISTORY_CHUNK_ROWS, 2, 0);
@@ -59,6 +60,7 @@ function cloneChunk(chunk) {
     sealed: true,
     timestamps: chunk.timestamps.slice(0, chunk.rowCount),
     dialoguePercent: chunk.dialoguePercent.slice(0, chunk.rowCount),
+    precisionLimited: chunk.precisionLimited.slice(0, chunk.rowCount),
     dialogueActiveNow: chunk.dialogueActiveNow.slice(0, chunk.rowCount),
     loudnessLayoutKnown: chunk.loudnessLayoutKnown.slice(0, chunk.rowCount),
     autoChannelRoles: chunk.autoChannelRoles.clone(),
@@ -73,6 +75,7 @@ function payloadBytes(chunk) {
   let bytes =
     chunk.timestamps.byteLength +
     chunk.dialoguePercent.byteLength +
+    chunk.precisionLimited.byteLength +
     chunk.dialogueActiveNow.byteLength +
     chunk.loudnessLayoutKnown.byteLength +
     chunk.autoChannelRoles.byteLength;
@@ -92,6 +95,7 @@ function rowFrom(chunk, row) {
   for (const field of SCALAR_FIELDS) result[field] = chunk[field][row];
   const percent = chunk.dialoguePercent[row];
   result.dialoguePercent = Number.isNaN(percent) ? null : percent;
+  if (chunk.precisionLimited[row]) result.precisionLimited = chunk.precisionLimited[row];
   result.dialogueActiveNow = chunk.dialogueActiveNow[row] === 1;
   result.loudnessLayoutKnown = chunk.loudnessLayoutKnown[row] === 1;
   const roles = chunk.autoChannelRoles.at(row);
@@ -135,7 +139,7 @@ export class AudioSnapHistorySlab extends ChunkedHistorySlab {
     this.appendRow(
       timestampMs,
       (
-        /** @type {Record<(typeof SCALAR_FIELDS)[number], Float32Array> & Record<(typeof CHANNEL_FIELDS)[number] | "autoChannelRoles", RaggedFloatColumn> & {dialoguePercent: Float32Array, dialogueActiveNow: Uint8Array, loudnessLayoutKnown: Uint8Array}} */ chunk,
+        /** @type {Record<(typeof SCALAR_FIELDS)[number], Float32Array> & Record<(typeof CHANNEL_FIELDS)[number] | "autoChannelRoles", RaggedFloatColumn> & {dialoguePercent: Float32Array, dialogueActiveNow: Uint8Array, precisionLimited: Uint8Array, loudnessLayoutKnown: Uint8Array}} */ chunk,
         row
       ) => {
         for (const field of SCALAR_FIELDS) {
@@ -145,6 +149,7 @@ export class AudioSnapHistorySlab extends ChunkedHistorySlab {
         chunk.dialoguePercent[row] = Number.isFinite(snap?.dialoguePercent)
           ? snap.dialoguePercent
           : Number.NaN;
+        chunk.precisionLimited[row] = snap?.precisionLimited ?? 0;
         chunk.dialogueActiveNow[row] = snap?.dialogueActiveNow ? 1 : 0;
         chunk.loudnessLayoutKnown[row] = snap?.loudnessLayoutKnown === false ? 0 : 1;
         chunk.autoChannelRoles.append(

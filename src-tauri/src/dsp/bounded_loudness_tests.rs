@@ -256,3 +256,27 @@ fn update_and_query_cost() {
     }
   }
 }
+
+#[test]
+fn precision_flags_follow_the_current_interval() {
+  let check = |lo, hi| reading(Some(Bounds { lo, hi }), 0.0, LRA);
+  assert_eq!(check(3.041, 3.059).1, 0);
+  assert_eq!(check(3.01, 3.04).1, 0);
+  assert_eq!(check(3.01, 3.09).1, LRA);
+  assert_eq!(check(3.01, 3.13), (f64::NEG_INFINITY, LRA));
+  assert_eq!(check(3.11, 3.12).1, 0);
+  assert_eq!(reading(None, 0.0, LRA), (0.0, 0));
+}
+
+#[test]
+fn overflow_preserves_extrema_without_indexing_outside_storage() {
+  let mut dialogue = Dialogue::new();
+  dialogue.push(-23.0, 30);
+  dialogue.push(95.0, 30);
+  assert_eq!(dialogue.value(), (f64::NEG_INFINITY, DIALOGUE));
+  let mut integrated = Gated::new(true, 0);
+  for x in [31.0, 60.0] {
+    integrated.push(x, power(x), 1);
+  }
+  assert_eq!(reading(integrated.read(), 0.0, INTEGRATED).1, INTEGRATED);
+}

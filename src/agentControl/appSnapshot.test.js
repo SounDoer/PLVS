@@ -204,6 +204,7 @@ describe("agent-control app snapshots", () => {
         "editorDraft.discard",
       ],
       features: {
+        measurementPrecisionLimited: true,
         measurementSpectrum: {
           modules: ["spectrum"],
           displaySources: ["live", "snapshot", "file"],

@@ -7,7 +7,7 @@
 //! back as they finish.
 //!
 //! The worker sees the same blocks in the same order as the inline path and runs the same
-//! detector, fusion and integrator, so every dialogue value is identical; Live readings only arrive
+//! detector and fusion. Live uses bounded storage for Dialogue Range. Readings usually arrive
 //! a block or two later. When the worker falls more than [`DIALOGUE_WORKER_BACKLOG_BLOCKS`] behind,
 //! blocks are never skipped: the measurement stops with `detectorOverloaded` until the next coherent
 //! dialogue reset, because a skipped block would silently change the result.
@@ -30,7 +30,7 @@ pub(crate) const DETECTOR_OVERLOADED: &str = "detectorOverloaded";
 pub(crate) struct DialogueOutcome {
   /// `(integrated, lra, percent)` for the block, or `None` when the block keeps the dialogue-off
   /// values because detection is unavailable.
-  pub values: Option<(f64, f64, f64)>,
+  pub values: Option<(f64, f64, f64, u8)>,
   pub speech_now: bool,
   pub error: Option<&'static str>,
 }
@@ -118,11 +118,13 @@ impl DialogueSession {
     }
   }
 
-  fn values(&self) -> (f64, f64, f64) {
+  fn values(&self) -> (f64, f64, f64, u8) {
+    let (range, precision) = self.integrator.range_reading();
     (
       self.integrator.integrated(),
-      self.integrator.lra(),
+      range,
       self.integrator.percent(),
+      precision,
     )
   }
 
@@ -154,8 +156,9 @@ impl DialogueWorker {
     kind: VadEngineKind,
     channels: u16,
     roles: Option<Vec<String>>,
+    live: bool,
   ) -> Option<Self> {
-    Self::spawn_gated(sample_rate, kind, channels, roles, None)
+    Self::spawn_gated(sample_rate, kind, channels, roles, live, None)
   }
 
   /// As `spawn`; with `start`, the worker takes no job until that channel yields or closes.
@@ -164,6 +167,7 @@ impl DialogueWorker {
     kind: VadEngineKind,
     channels: u16,
     roles: Option<Vec<String>>,
+    live: bool,
     start: Option<Receiver<()>>,
   ) -> Option<Self> {
     let (jobs, job_rx) = mpsc::sync_channel::<DialogueJob>(DIALOGUE_WORKER_BACKLOG_BLOCKS);
@@ -182,6 +186,9 @@ impl DialogueWorker {
           crate::audio::scheduling::reset_inherited_boost();
         }
         let mut session = DialogueSession::new(sample_rate, kind, channels, roles.as_deref());
+        if live {
+          session.integrator.enable_live();
+        }
         if let Some(start) = start {
           let _ = start.recv();
         }
@@ -234,7 +241,7 @@ impl DialogueWorker {
     channels: u16,
   ) -> Option<(Self, SyncSender<()>)> {
     let (release, start) = mpsc::sync_channel(1);
-    Self::spawn_gated(sample_rate, kind, channels, None, Some(start))
+    Self::spawn_gated(sample_rate, kind, channels, None, false, Some(start))
       .map(|worker| (worker, release))
   }
 

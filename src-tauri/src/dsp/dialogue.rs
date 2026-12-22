@@ -15,6 +15,7 @@ struct DialogueRangeAccumulator {
   recent_head: usize,
   block_count: usize,
   observations: WeightedRangeAccumulator,
+  live: Option<super::bounded_loudness::Dialogue>,
 }
 
 impl DialogueRangeAccumulator {
@@ -24,6 +25,7 @@ impl DialogueRangeAccumulator {
       recent_head: 0,
       block_count: 0,
       observations: WeightedRangeAccumulator::new(),
+      live: None,
     }
   }
 
@@ -48,11 +50,18 @@ impl DialogueRangeAccumulator {
       return;
     }
     let loudness = lufs_from_mean_squares(sum0 / count as f64, sum1 / count as f64);
-    self.observations.push(loudness, count);
+    if let Some(live) = &mut self.live {
+      live.push(loudness, count as u64);
+    } else {
+      self.observations.push(loudness, count);
+    }
   }
 
-  fn value(&self) -> f64 {
-    self.observations.value()
+  fn value(&self) -> (f64, u8) {
+    self
+      .live
+      .as_ref()
+      .map_or_else(|| (self.observations.value(), 0), |live| live.value())
   }
 
   /// Keep every observation, but build no 3 s window from blocks on both sides of a capture gap.
@@ -130,6 +139,14 @@ impl DialogueIntegrator {
 
   /// PLVS Dialogue Range over three-second, dialogue-masked observations.
   pub fn lra(&self) -> f64 {
+    self.range.value().0
+  }
+
+  pub(super) fn enable_live(&mut self) {
+    self.range.live = Some(super::bounded_loudness::Dialogue::new());
+  }
+
+  pub(super) fn range_reading(&self) -> (f64, u8) {
     self.range.value()
   }
 
@@ -243,6 +260,32 @@ mod tests {
       (range - 10.0).abs() < 0.1,
       "dialogue range should ignore intervening non-dialogue, got {range}"
     );
+  }
+
+  #[test]
+  fn live_range_preserves_dialogue_selection_and_weights_across_a_gap() {
+    let mut live = DialogueIntegrator::new();
+    live.enable_live();
+    let mut exact = DialogueIntegrator::new();
+    for j in 0..300 {
+      for meter in [&mut live, &mut exact] {
+        if j == 111 {
+          meter.restart_window();
+        }
+        let x = if j < 30 {
+          -23.0
+        } else if j % 7 == 0 {
+          -80.0
+        } else {
+          -50.0 + (j % 33) as f64 * 0.9997
+        };
+        meter.push_block(ms_for_lufs(x), j % 4 != 0);
+      }
+      assert_eq!(live.integrated(), exact.integrated());
+      assert_eq!(live.percent(), exact.percent());
+      assert_eq!(live.range_reading().1, 0);
+      assert!(live.lra() == exact.lra() || (live.lra() - exact.lra()).abs() <= 0.00101);
+    }
   }
 
   #[test]

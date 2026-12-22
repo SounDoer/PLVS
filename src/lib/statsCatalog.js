@@ -241,6 +241,22 @@ export function buildStatsValues(displayAudio, dialogueEnabled = true) {
 }
 
 /**
+ * The same bit follows Integrated into its two derived readings.
+ */
+export function limitedStats(audio) {
+  const bits = audio?.precisionLimited ?? 0;
+  const ids = new Set();
+  if (bits & 1) {
+    ids.add("integrated");
+    if (Number.isFinite(audio.tpMax)) ids.add("plr");
+    if (Number.isFinite(audio.dialogueIntegrated)) ids.add("loudnessToDialogueRatio");
+  }
+  if (bits & 2) ids.add("lra");
+  if (bits & 4) ids.add("dialogueRange");
+  return ids;
+}
+
+/**
  * Assemble the full ordered list of stat readouts from the live/display audio object.
  * @param {Partial<ReturnType<typeof import("./tauriFrameApply.js").reduceMeterAudioFrame>>} displayAudio
  * @returns {{ id: string, label: string, value: string, unit: string, hint: string }[]}
@@ -272,9 +288,14 @@ export function buildStatsMetrics(displayAudio) {
       : "-",
   };
 
-  return STATS_CANONICAL_ORDER.map((id) => ({
-    id,
-    ...STATS_META[id],
-    value: value[id],
-  }));
+  const limited = limitedStats(displayAudio);
+  return STATS_CANONICAL_ORDER.map((id) => {
+    const metric = { id, ...STATS_META[id], value: value[id] };
+    if (limited.has(id)) {
+      metric.value = Number.isFinite(raw[id]) ? "≈" + value[id] : "≈ —";
+      metric.hint =
+        "Limited precision for this Live reading. PLVS rechecks it as more audio arrives.";
+    }
+    return metric;
+  });
 }

@@ -1,9 +1,9 @@
 use crate::dsp::channel_layouts::{layout_id_for_roles, roles_for_layout, weights_for_roles};
 use crate::dsp::channel_weights::{standard_layout_name, standard_loudness_weights};
 use crate::dsp::filters::{init_true_peak_filters, KWeightMono, KWeightStereo};
-use crate::dsp::gating::{lufs_from_mean_squares, IntegratedAccumulator, LraAccumulator};
+use crate::dsp::gating::{lufs_from_mean_squares, Programme};
 use crate::dsp::max_locations::{MaximaLocations, MetricLocation, PeakLocationTracker};
-use crate::dsp::sliding_window::{SlidingWindowMax, S_BLOCKS};
+use crate::dsp::sliding_window::{SlidingWindowMax, M_BLOCKS, S_BLOCKS};
 
 fn db_from_linear(value: f64) -> f64 {
   if value > 0.0 {
@@ -71,8 +71,7 @@ pub struct SummaryMeter {
   ring: Vec<f64>,
   ring_head: usize,
   ring_count: usize,
-  integrated_accumulator: IntegratedAccumulator,
-  lra_accumulator: LraAccumulator,
+  programme: Programme,
   /// Sample-accurate M/S maxima; `m_max_lufs`/`st_max_lufs` hold those of completed blocks.
   sliding: SlidingWindowMax,
   m_max_lufs: f64,
@@ -173,8 +172,7 @@ impl SummaryMeter {
       ring: vec![0.0_f64; 60 * 2],
       ring_head: 0,
       ring_count: 0,
-      integrated_accumulator: IntegratedAccumulator::new(),
-      lra_accumulator: LraAccumulator::new(),
+      programme: Programme::exact(),
       sliding: SlidingWindowMax::new(block_size),
       m_max_lufs: f64::NEG_INFINITY,
       st_max_lufs: f64::NEG_INFINITY,
@@ -255,7 +253,12 @@ impl SummaryMeter {
     db_from_linear(self.true_peak_max)
   }
 
+  pub(crate) fn enable_live_statistics(&mut self) {
+    self.programme = Programme::Live(None);
+  }
+
   pub fn finish(&self) -> SummaryMetrics {
+    let (integrated_lufs, lra, _) = self.programme.read();
     // Windows ending in the last, partial block are complete windows too.
     let (tail_m, tail_s) = self.sliding.peek_block_max();
     let mut channel_peaks = channel_peak_maxima(&self.sample_peaks, &self.true_peaks);
@@ -263,8 +266,8 @@ impl SummaryMeter {
       locations.annotate(&mut channel_peaks, self.sample_rate);
     }
     SummaryMetrics {
-      integrated_lufs: self.integrated_accumulator.value(),
-      lra: self.lra_accumulator.value(),
+      integrated_lufs,
+      lra,
       m_max_lufs: self.m_max_lufs.max(tail_m),
       st_max_lufs: self.st_max_lufs.max(tail_s),
       true_peak_max_dbtp: db_from_linear(self.true_peak_max),
@@ -357,17 +360,16 @@ impl SummaryMeter {
     self.ring[ring_index + 1] = mean[1];
     self.ring_head = (self.ring_head + 1) % 60;
     self.ring_count = (self.ring_count + 1).min(60);
-    self.integrated_accumulator.push(mean);
 
     let (momentary_max, short_term_max) = self.sliding.take_block_max();
     self.m_max_lufs = self.m_max_lufs.max(momentary_max);
     self.st_max_lufs = self.st_max_lufs.max(short_term_max);
     // LRA takes S at the 10 Hz block rate, as EBU Tech 3342 specifies, and only complete 3 s
     // windows; the silence-padded readings before that would widen it.
-    let short_term = self.window_lufs(S_BLOCKS);
-    if self.ring_count >= S_BLOCKS && short_term.is_finite() {
-      self.lra_accumulator.push(short_term);
-    }
+    let m = (self.ring_count >= M_BLOCKS && matches!(self.programme, Programme::Live(_)))
+      .then(|| self.window_lufs(M_BLOCKS));
+    let s = (self.ring_count >= S_BLOCKS).then(|| self.window_lufs(S_BLOCKS));
+    self.programme.push(mean, m, s);
 
     self.block_sum = [0.0, 0.0];
     self.block_frames = 0;
@@ -388,6 +390,31 @@ impl SummaryMeter {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn eight_channel_capture_summary_matches_live_and_tracks_file() {
+    let mut capture = SummaryMeter::new(48000, 8);
+    capture.enable_live_statistics();
+    let mut live = crate::dsp::loudness::LoudnessMeter::new(48000.0);
+    live.enable_live_statistics();
+    let mut file = SummaryMeter::new(48000, 8);
+    for j in 0..60 {
+      let pcm: Vec<_> = (0..4800 * 8)
+        .map(|n| (n as f32 * 0.0123).sin() * (j % 11 + 1) as f32 / 20.0)
+        .collect();
+      capture.push_interleaved(&pcm);
+      file.push_interleaved(&pcm);
+      let a = capture.finish();
+      let b = live.push_interleaved_multichannel(&pcm, 8).unwrap();
+      let c = file.finish();
+      assert_eq!((a.integrated_lufs, a.lra), (b.integrated, b.lra));
+      assert!(
+        a.integrated_lufs == c.integrated_lufs
+          || (a.integrated_lufs - c.integrated_lufs).abs() < 0.01
+      );
+      assert!((a.lra - c.lra).abs() < 0.01);
+    }
+  }
 
   fn run(channels: u16, pcm: &[f32]) -> SummaryMetrics {
     let mut meter = SummaryMeter::new(48_000, channels);

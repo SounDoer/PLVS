@@ -91,6 +91,7 @@ function buildAudioSnap(row, livePeaks) {
     shortTerm: Number.isFinite(row.lufsShortTerm) ? row.lufsShortTerm : -Infinity,
     mMax: Number.isFinite(row.lufsMMax) ? row.lufsMMax : -Infinity,
     stMax: Number.isFinite(row.lufsStMax) ? row.lufsStMax : -Infinity,
+    precisionLimited: row.precisionLimited ?? 0,
     integrated: Number.isFinite(row.integrated) ? row.integrated : -Infinity,
     lra: Number.isFinite(row.lra) ? row.lra : -Infinity,
     dialogueIntegrated: Number.isFinite(row.dialogueIntegrated)

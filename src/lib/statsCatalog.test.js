@@ -148,3 +148,26 @@ describe("statsCatalog", () => {
     );
   });
 });
+
+it("marks only affected Live readings and keeps the same hint during recovery", () => {
+  const metrics = (precisionLimited, integrated) =>
+    Object.fromEntries(
+      buildStatsMetrics({
+        integrated,
+        tpMax: -1,
+        dialogueIntegrated: -24,
+        lra: 5,
+        precisionLimited,
+      }).map((metric) => [metric.id, metric])
+    );
+  const estimate = metrics(1, -23.02);
+  expect(estimate.integrated.value).toBe("≈-23.0");
+  expect(estimate.plr.value).toBe("≈22.0");
+  expect(estimate.loudnessToDialogueRatio.value).toBe("≈+1.0");
+  expect(estimate.lra.value).toBe("5.0");
+  const missing = metrics(1, -Infinity);
+  expect(missing.integrated.value).toBe("≈ —");
+  expect(missing.integrated.hint).toBe(estimate.integrated.hint);
+  expect(metrics(2, -23).lra.value).toBe("≈5.0");
+  expect(metrics(0, -23).integrated.value).toBe("-23.0");
+});

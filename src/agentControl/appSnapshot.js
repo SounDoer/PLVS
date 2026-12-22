@@ -218,6 +218,7 @@ export function buildAgentControlCapabilities(runtime, revision) {
             },
           }
         : {}),
+      ...(hasMethod("measurement.inspect") ? { measurementPrecisionLimited: true } : {}),
       ...(hasMethod("measurement.spectrum")
         ? {
             measurementSpectrum: {

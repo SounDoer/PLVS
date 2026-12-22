@@ -1,7 +1,8 @@
-//! Offline experiment only. No production meter selects this implementation.
+//! Fixed-storage Live session statistics. File analysis keeps the exact order trees.
 //! Counts use Fenwick trees. A bin keeps its extrema even if its sorted list of
 //! intervals is reclaimed. Disjoint pools let I and LRA run without shared state.
 use super::gating::lufs_from_mean_squares;
+#[cfg(test)]
 use std::mem::{size_of, size_of_val};
 
 const BINS: usize = 100_001;
@@ -12,11 +13,7 @@ const EPS: f64 = 1e-9;
 const LOST: u32 = u32::MAX;
 
 fn bin(x: f64) -> usize {
-  assert!(
-    x.is_finite() && (-70.0..=30.0).contains(&x),
-    "outside experiment range: {x}"
-  );
-  ((x * 1000.0).round() as i32 + 70_000) as usize
+  ((x.clamp(-70.0, 30.0) * 1000.0).round() as i32 + 70_000) as usize
 }
 
 fn add<T: Copy + std::ops::AddAssign>(tree: &mut [T], mut i: usize, delta: T) {
@@ -62,6 +59,7 @@ impl Bounds {
     Self { lo: x, hi: x }
   }
 
+  #[cfg(test)]
   fn estimate(self) -> Option<f64> {
     (self.lo <= self.hi && self.hi - self.lo <= 0.02).then_some((self.lo + self.hi) * 0.5)
   }
@@ -71,7 +69,6 @@ impl Bounds {
 struct Bin {
   span: Bounds,
   count: u64,
-  energy: f64,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -291,6 +288,7 @@ impl Gated {
     }
   }
 
+  #[cfg(test)]
   fn bytes(&self) -> usize {
     size_of::<Self>()
       + size_of_val(&*self.bins)
@@ -302,7 +300,7 @@ impl Gated {
   }
 
   fn push(&mut self, x: f64, e: f64, w: u64) {
-    if x <= -70.0 || w == 0 {
+    if !x.is_finite() || x <= -70.0 || w == 0 {
       return;
     }
     let i = bin(x);
@@ -315,7 +313,6 @@ impl Gated {
     b.span.hi = b.span.hi.max(x);
     b.count += w;
     let energy = e * w as f64;
-    b.energy += energy;
     self.sum += energy;
     self.total += w;
     add(&mut self.counts, i, w);
@@ -346,7 +343,16 @@ impl Gated {
       }
       let mut p = self.pool.heads[i];
       if p == 0 || p == LOST || b.span.lo > gate + EPS || b.span.hi < gate - EPS {
-        accepted.include(b.span, b.count, Bounds::point(b.energy), gate);
+        accepted.include(
+          b.span,
+          b.count,
+          Bounds::point(if integrated {
+            prefix(&self.powers, i + 1) - prefix(&self.powers, i)
+          } else {
+            0.0
+          }),
+          gate,
+        );
       } else {
         while p != 0 {
           let d = self.pool.entries[p as usize];
@@ -365,8 +371,13 @@ impl Gated {
     }
     let n = accepted.n;
     let m = n + accepted.uncertain;
-    // The loudest accepted observation always exceeds a relative gate.
-    assert!(n > 0);
+    // A saturated overflow bin can straddle the gate after detail reclamation.
+    if n == 0 {
+      return Some(Bounds {
+        lo: 0.0,
+        hi: f64::INFINITY,
+      });
+    }
     if integrated {
       return Some(Bounds {
         lo: level((accepted.energy.lo + accepted.uncertain as f64 * power(gate - EPS)) / m as f64),
@@ -392,33 +403,113 @@ impl Gated {
   }
 }
 
-struct Dialogue {
-  counts: Box<[u64]>,
-  total: u64,
+// Bits shared with the Live history and frame wire format. A flagged finite
+// value is approximate. A flagged non-finite value has no reliable reading.
+pub(super) const INTEGRATED: u8 = 1;
+pub(super) const LRA: u8 = 2;
+pub(super) const DIALOGUE: u8 = 4;
+
+fn reading(bounds: Option<Bounds>, empty: f64, bit: u8) -> (f64, u8) {
+  let Some(Bounds { lo, hi }) = bounds else {
+    return (empty, 0);
+  };
+  let width = hi - lo;
+  let midpoint = (lo + hi) * 0.5;
+  let tenth = |x: f64| (x * 10.0 + 0.5).floor();
+  if !midpoint.is_finite() || !(0.0..=0.1 + 1e-12).contains(&width) {
+    (f64::NEG_INFINITY, bit)
+  } else if width <= 0.02 + 1e-12 || tenth(lo) == tenth(hi) {
+    (midpoint, 0)
+  } else {
+    (midpoint, bit)
+  }
 }
-impl Dialogue {
-  fn new() -> Self {
+
+pub(super) struct Programme {
+  integrated: Gated,
+  range: Gated,
+}
+
+impl Programme {
+  pub(super) fn new() -> Self {
     Self {
-      counts: vec![0; BINS].into_boxed_slice(),
-      total: 0,
+      integrated: Gated::new(true, SLOTS),
+      range: Gated::new(false, SLOTS),
     }
   }
-  fn push(&mut self, x: f64, w: u64) {
-    add(&mut self.counts, bin(x), w);
+
+  pub(super) fn push(&mut self, m: Option<f64>, s: Option<f64>) {
+    if let Some(x) = m {
+      self.integrated.push(x, power(x), 1);
+    }
+    if let Some(x) = s {
+      self.range.push(x, power(x), 1);
+    }
+  }
+
+  pub(super) fn read(&self) -> (f64, f64, u8) {
+    let (i, a) = reading(self.integrated.read(), f64::NEG_INFINITY, INTEGRATED);
+    let (r, b) = reading(self.range.read(), 0.0, LRA);
+    (i, r, a | b)
+  }
+}
+
+// Dialogue blocks already passed the absolute gate. Preserve extrema outside the
+// grid so an outlier never silently clips a weighted percentile.
+const OFFSET: i32 = 70_000;
+const D_BINS: usize = 150_001;
+pub(super) struct Dialogue {
+  counts: Box<[u64]>,
+  total: u64,
+  min: f64,
+  max: f64,
+}
+impl Dialogue {
+  pub(super) fn new() -> Self {
+    Self {
+      counts: vec![0; D_BINS].into_boxed_slice(),
+      total: 0,
+      min: f64::INFINITY,
+      max: f64::NEG_INFINITY,
+    }
+  }
+  pub(super) fn push(&mut self, x: f64, w: u64) {
+    if !x.is_finite() || w == 0 {
+      return;
+    }
+    self.min = self.min.min(x);
+    self.max = self.max.max(x);
+    let i = ((x * 1000.0).round() + OFFSET as f64) as usize;
+    add(&mut self.counts, i.min(D_BINS - 1), w);
     self.total += w;
   }
   fn read(&self) -> Option<Bounds> {
     if self.total == 0 {
       return None;
     }
-    let q = |p: f64| select(&self.counts, (p * self.total as f64).floor() as u64).0;
-    let range = (q(0.95) - q(0.1)) as f64 / 1000.0;
+    if self.min == self.max {
+      return Some(Bounds::point(0.0));
+    }
+    let q = |p: f64| {
+      let i = select(&self.counts, (p * self.total as f64).floor() as u64).0;
+      let x = (i as i32 - OFFSET) as f64 / 1000.0;
+      Bounds {
+        lo: if i == 0 { self.min } else { x - HALF },
+        hi: if i == D_BINS - 1 { self.max } else { x + HALF },
+      }
+    };
+    let a = q(0.1);
+    let b = q(0.95);
     Some(Bounds {
-      lo: (range - 2.0 * HALF).max(0.0),
-      hi: range + 2.0 * HALF,
+      lo: (b.lo - a.hi).max(0.0),
+      hi: (b.hi - a.lo).max(0.0),
     })
+  }
+  pub(super) fn value(&self) -> (f64, u8) {
+    reading(self.read(), f64::NEG_INFINITY, DIALOGUE)
   }
 }
 
+#[cfg(test)]
 #[path = "bounded_loudness_tests.rs"]
 mod tests;

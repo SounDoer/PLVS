@@ -93,6 +93,7 @@ pub fn capture_device_to_summary_with_layout(
   let consumer =
     move |delivery: PcmDeliveryQueue, pool: PcmBufferPool, _sample_rate: u32, _channels: u16| {
       let mut meter = meter;
+      meter.enable_live_statistics();
       let mut projected = Vec::new();
       #[cfg(feature = "capture-harness")]
       let mut evidence = evidence;

@@ -9,6 +9,7 @@
  * @property {number} lufsMMax
  * @property {number} lufsStMax
  * @property {number} integrated
+ * @property {number} [precisionLimited] Live uncertainty bits for I (1), LRA (2), Dialogue Range (4).
  * @property {number} lra
  * @property {number} dialogueIntegrated
  * @property {number} dialogueLra
@@ -58,6 +59,7 @@
  * @property {number} lufsMMax
  * @property {number} lufsStMax
  * @property {number} integrated
+ * @property {number} [precisionLimited] Live uncertainty bits for I (1), LRA (2), Dialogue Range (4).
  * @property {number} lra
  * @property {number} truePeakL
  * @property {number} truePeakR

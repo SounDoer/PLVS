@@ -387,6 +387,7 @@ it("keeps the later sampled point but never borrows its cumulative measurements"
     audioList: [-30, -5].map((value) => ({
       momentary: value,
       integrated: value,
+      precisionLimited: value === -30 ? 1 : 2,
       mMax: value,
       tpMax: value,
       truePeakMaxByChannel: [value],
@@ -398,12 +399,15 @@ it("keeps the later sampled point but never borrows its cumulative measurements"
   expect(at(950)).toMatchObject({
     momentary: -5,
     integrated: -30,
+    precisionLimited: 1,
     mMax: -30,
     tpMax: -30,
     truePeakMaxByChannel: [-30],
     dialoguePercent: 30,
   });
   expect(at(1000).tpMax).toBe(-5);
+  expect(at(1000).precisionLimited).toBe(2);
+  expect(at(899).precisionLimited).toBe(0);
   expect(at(899)).toMatchObject({
     momentary: -30,
     integrated: -Infinity,

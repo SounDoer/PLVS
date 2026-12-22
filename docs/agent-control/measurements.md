@@ -60,12 +60,19 @@ present when values are unavailable. `unavailable` maps each null metric path to
 ```text
 noSample
 notReady
+precisionLimited
 dialogueInactive
 detectorError
 noDialogue
 insufficientChannels
 belowSignalFloor
 ```
+
+When `features.measurementPrecisionLimited` is true, Live inspection and wait results can
+include an optional `precisionLimited` array of affected metric paths. A finite value on that
+list is an estimate. A null value with that reason has no reliable estimate. The list is
+omitted when empty. Numeric predicates still compare the returned number. Profile rules use
+Stats precision and stay pending for unavailable readings.
 
 Channel peak and RMS rows use the same resolved auto/custom labels as the GUI. Loudness, dynamics,
 Dialogue, and True Peak Max use the same canonical Stats mapping. Stereo values describe the same

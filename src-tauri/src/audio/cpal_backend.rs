@@ -1229,7 +1229,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   let mut history = None;
   let mut pipeline = MeterPipeline::new(sample_rate, channels);
   pipeline.set_source_channel_roles(plan.roles.clone());
-  pipeline.enable_async_dialogue();
+  pipeline.enable_live();
   // Stop/Start continues the session statistics; `audio_start` empties the slot when the WebView
   // asks for a fresh measurement. Taking it also guarantees a carry is never resumed twice.
   let live_session_carry = app

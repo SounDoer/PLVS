@@ -232,6 +232,12 @@ as silence. A one-second sound therefore reads lower on Short-term than on Momen
 follows BS.1770, which discards an incomplete 400 ms gating block: it has no value until 400 ms have
 been measured, so a file shorter than that has no Integrated reading.
 
+Live keeps Integrated, Loudness Range and Dialogue Range in a fixed amount of memory.
+It keeps counting the whole measurement, even after old chart history expires. In rare cases
+**≈** marks a less certain reading, including a value derived from Integrated. **≈ —** means
+the estimate is too uncertain to show a number. Hover for an explanation. The mark clears
+automatically when the estimate settles. File analysis retains exact statistics.
+
 ## Spectrum
 
 Spectrum shows a multi-resolution FFT in **dB**. Level Range, hover and Max Hold use the same

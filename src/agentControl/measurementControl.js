@@ -1,5 +1,10 @@
 import { loudnessProfileEvaluate } from "../lib/loudnessProfileEvaluate.js";
-import { buildStatsValues, hasCorrelationSignal, STATS_META } from "../lib/statsCatalog.js";
+import {
+  buildStatsValues,
+  limitedStats,
+  hasCorrelationSignal,
+  STATS_META,
+} from "../lib/statsCatalog.js";
 import { METRIC_NEGATIVE_INFINITY_FLOOR } from "../math/formatMath.js";
 
 export const MEASUREMENT_SCHEMA_VERSION = 2;
@@ -7,6 +12,7 @@ export const MEASUREMENT_FRESHNESS_THRESHOLD_MS = 2000;
 export const MEASUREMENT_AVAILABILITY_REASONS = Object.freeze([
   "noSample",
   "notReady",
+  "precisionLimited",
   "dialogueInactive",
   "detectorError",
   "noDialogue",
@@ -172,6 +178,7 @@ export function buildMeasurementInspection({
   const noSample = !record;
   const { audio, fields: flooredFields } = floorSilence(record?.audio ?? {});
   const stats = buildStatsValues(audio);
+  const limited = limitedStats(audio);
   const labels = Array.isArray(channelLabels) ? channelLabels : [];
   const peaks = Array.isArray(audio.peakDb) ? audio.peakDb : [];
   const rms = Array.isArray(audio.rmsDb) ? audio.rmsDb : [];
@@ -230,7 +237,7 @@ export function buildMeasurementInspection({
     momentaryMaxLufs: scalar(stats.momentaryMax, "loudness.momentaryMaxLufs", ["mMax"]),
     shortTermMaxLufs: scalar(stats.shortTermMax, "loudness.shortTermMaxLufs", ["stMax"]),
     rangeLu:
-      Number.isFinite(stats.integrated) && Number.isFinite(stats.lra)
+      (Number.isFinite(stats.integrated) || limited.has("integrated")) && Number.isFinite(stats.lra)
         ? stats.lra
         : nullWithReason("loudness.rangeLu", missingReason, unavailable),
     psrDb: scalar(stats.psr, "loudness.psrDb", ["tpMax", "shortTerm"]),
@@ -314,6 +321,23 @@ export function buildMeasurementInspection({
           ),
   };
 
+  const precisionLimited = [];
+  for (const [id, path] of Object.entries({
+    integrated: "loudness.integratedLufs",
+    lra: "loudness.rangeLu",
+    plr: "loudness.plrDb",
+    ...(dialogueReason === null
+      ? {
+          dialogueRange: "dialogue.rangeLu",
+          loudnessToDialogueRatio: "dialogue.loudnessToDialogueRatioLu",
+        }
+      : {}),
+  })) {
+    if (!limited.has(id)) continue;
+    precisionLimited.push(path);
+    if (path in unavailable) unavailable[path] = "precisionLimited";
+  }
+
   const receivedAtMs = Number.isFinite(record?.receivedAtMs) ? record.receivedAtMs : null;
   const ageMs = receivedAtMs === null ? null : Math.max(0, observed - receivedAtMs);
   const state = sourceState(liveState);
@@ -350,6 +374,7 @@ export function buildMeasurementInspection({
     stereo,
     dialogue,
     profile: profileResult(profile, stats),
+    ...(precisionLimited.length ? { precisionLimited } : {}),
     unavailable,
   };
 }

@@ -386,6 +386,31 @@ describe("StatsPanel profile status colours", () => {
     }
   });
 
+  it("judges the visible approximate number and waits when Live has no reliable number", () => {
+    settingsStore.patch({
+      loudnessProfiles: { active: profileSelectionId(TEST_PROFILE.id), profiles: [TEST_PROFILE] },
+    });
+    const frame = (integrated, precisionLimited) => {
+      const displayAudio = { ...inRange, integrated, precisionLimited };
+      return statsPanelTree({
+        shared: { statsMetrics: buildStatsMetrics(displayAudio) },
+        panelControls: { statsVisibleIds: ["integrated"] },
+        displayAudio,
+      });
+    };
+    const { rerender } = render(frame(-22.49, 1));
+    expect(screen.getByText("≈-22.5")).toBeTruthy();
+    expect(valueStatusFor("Integrated")).toBe("ok");
+    rerender(frame(-22.4, 1));
+    expect(valueStatusFor("Integrated")).toBe("fail");
+    rerender(frame(-Infinity, 1));
+    expect(screen.getByText("≈ —")).toBeTruthy();
+    expect(valueStatusFor("Integrated")).toBe("pending");
+    rerender(frame(-23, 0));
+    expect(screen.getByText("-23.0")).toBeTruthy();
+    expect(valueStatusFor("Integrated")).toBe("ok");
+  });
+
   it("colours nothing while the profile is Off", () => {
     settingsStore.patch({ loudnessProfiles: { active: "off", profiles: [TEST_PROFILE] } });
     renderWithProfile({ displayAudio: inRange, visibleIds: ["integrated"] });

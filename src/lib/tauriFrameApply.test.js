@@ -203,7 +203,7 @@ describe("buildTauriFrameApply", () => {
   it("publishes the raw frame and complete reduced audio in the same handler turn", () => {
     const onReducedFrame = vi.fn();
     const latestAudioRef = makeOptions().latestAudioRef;
-    const frame = { seq: 8, peakDb: [-7], rmsDb: [-20], integrated: -23 };
+    const frame = { seq: 8, peakDb: [-7], rmsDb: [-20], integrated: -23, precisionLimited: 1 };
     const { applyFrame } = buildTauriFrameApply(
       standIn(makeOptions({ latestAudioRef, onReducedFrame, shouldPublishDisplay: () => false }))
     );
@@ -216,7 +216,10 @@ describe("buildTauriFrameApply", () => {
       peakDb: [-7],
       rmsDb: [-20],
       integrated: -23,
+      precisionLimited: 1,
     });
+    applyFrame({ ...frame, seq: 9, precisionLimited: 0 });
+    expect(latestAudioRef.current.precisionLimited).toBe(0);
   });
 
   it("freezes the live display when shouldDriveDisplay is false but still ingests", () => {

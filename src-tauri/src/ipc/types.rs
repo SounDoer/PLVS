@@ -213,6 +213,8 @@ pub struct MeterHistoryEntry {
   pub lufs_m_max: f64,
   pub lufs_st_max: f64,
   pub integrated: f64,
+  #[serde(default)]
+  pub precision_limited: u8,
   pub lra: f64,
   /// Dialogue Loudness (LUFS) as of this tick; non-finite until detector evidence exists.
   pub dialogue_integrated: f64,
@@ -340,6 +342,8 @@ pub struct AudioFramePayload {
   pub lufs_m_max: f64,
   pub lufs_st_max: f64,
   pub integrated: f64,
+  #[serde(default)]
+  pub precision_limited: u8,
   pub lra: f64,
   pub true_peak_l: f64,
   pub true_peak_r: f64,

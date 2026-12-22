@@ -426,8 +426,20 @@ Live and File loudness. `speech.rs` owns detector-specific framing and resamplin
 `dialogue.rs` owns the detector-independent metric definitions. Dialogue Loudness applies only the
 −70 LUFS absolute gate to dialogue-selected programme energy. Dialogue Coverage counts selected
 valid duration without a loudness gate. Dialogue Range forms masked three-second observations at a
-one-second hop and computes an exact duration-weighted P95−P10 without the EBU LRA relative gate.
+one-second hop and computes a duration-weighted P95−P10 without the EBU LRA relative gate.
 The detector never replaces programme audio in the loudness path.
+
+Live uses fixed 0.001 LU bins and prefix sums for whole-session Integrated, LRA and Dialogue
+Range. Two bounded pools retain finer information around the moving programme gates. A simple
+histogram alone can move a percentile across a large gap when the gate splits a dense bin.
+Reclaiming detail preserves counts, energy sums and extrema. Stop/Start carries the statistics
+across a gap and restarts the input windows. History Length controls replay only.
+File and offline analysis retain the exact order trees.
+
+Live reports the midpoint of the possible interval. A radius above 0.01 LU that can change
+the displayed tenth marks the reading as approximate. Above 0.05 LU the reading is unavailable.
+The frame and history `precisionLimited` mask identifies Integrated (1), LRA (2) and Dialogue
+Range (4). Derived values follow Integrated. Profile comparisons use the displayed number.
 
 M and S are reported on the 100 ms block grid, and LRA takes S at that rate, as EBU Tech 3342
 specifies; the Integrated gate uses 400 ms blocks at a 100 ms step and discards an incomplete block,

@@ -17,6 +17,8 @@ For example, a rule of `> -23.0 LUFS` first fires at **-22.9 LUFS**. A reading o
 does not trigger it. File reports use the same comparison. JSON retains the underlying measurements.
 
 Integrated loudness is not judged until the measurement has settled.
+For an approximate Live reading (≈), the profile uses the displayed number as usual.
+When Stats shows **≈ —**, that metric stays pending until a number returns.
 
 Dialogue Coverage and Dialogue Range are PLVS auxiliary metrics. A Custom Profile may judge them,
 but a profile claiming a published standard should use only metrics and limits supported by that

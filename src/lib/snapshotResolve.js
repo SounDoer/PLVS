@@ -222,6 +222,8 @@ export function resolveSnapshot(view) {
       for (const field of CUMULATIVE_FIELDS) {
         if (field in snapAudio) displayAudio[field] = prior?.[field] ?? -Infinity;
       }
+      if (prior?.precisionLimited || snapAudio.precisionLimited)
+        displayAudio.precisionLimited = prior?.precisionLimited ?? 0;
       if ("dialoguePercent" in snapAudio)
         displayAudio.dialoguePercent = prior?.dialoguePercent ?? null;
       for (const field of ["truePeakMaxByChannel", "samplePeakMaxByChannel"]) {
