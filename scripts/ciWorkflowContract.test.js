@@ -103,6 +103,27 @@ describe("ordinary CI lanes", () => {
     expect(source).not.toContain("name: Install ffmpeg");
   });
 
+  it("collects metrics in either test lane and keeps mutation failures blocking", () => {
+    const steps = workflow.jobs.contracts.steps;
+    const tests = steps.filter((step) => /^npm (test|run test:coverage)\b/.test(step.run ?? ""));
+    expect(tests).toHaveLength(2);
+    for (const step of tests) expect(step.run).toContain("--outputFile.json=artifacts/vitest.json");
+    const mutation = steps.find((step) => step.run === "npm run test:mutations");
+    expect(mutation).toBeDefined();
+    expect(mutation.if).toBeUndefined();
+    expect(mutation["continue-on-error"]).toBeFalsy();
+    expect(steps.some((step) => step.run?.startsWith("node scripts/test-metrics.mjs "))).toBe(true);
+    expect(
+      steps.some(
+        (step) =>
+          step.with?.path === "artifacts/metrics.json" && step.with["if-no-files-found"] === "error"
+      )
+    ).toBe(true);
+    const scripts = JSON.parse(readFileSync("package.json", "utf8")).scripts;
+    for (const command of ["check", "check:contracts"])
+      expect(scripts[command]).toContain("&& npm run test:mutations");
+  });
+
   it("runs platform-independent Rust formatting once and bounds network work", () => {
     expect(commands(workflow.jobs.rust)).toContain("cargo fmt --all -- --check");
     expect(commands(workflow.jobs["rust-windows"])).not.toContain("cargo fmt");

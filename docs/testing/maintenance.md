@@ -111,7 +111,7 @@ before interpreting a percentage. For a missed branch, identify a reachable inpu
 the consequence of getting it wrong. A line can execute without any assertion checking
 its output. A high percentage alone cannot justify deleting a case.
 
-Mutation testing is an optional diagnostic. In an isolated copy, start with passing
+Additional mutation testing beyond the automated checks is optional. In an isolated copy, start with passing
 tests and introduce one plausible fault, such as accepting an invalid Preset. Run the
 same tests and check which assertion detects it. Restore the original between trials.
 If a fault survives, distinguish an equivalent change, an unexecuted path and a missing
@@ -124,3 +124,33 @@ reject zero and check that the valid import fails. Restore it, allow a value of 
 and check that the rejection case fails. Record the input, changed condition and
 detecting assertion for each trial. Use these findings to choose a missing case
 without imposing a mutation score on unrelated work.
+
+## Automated test checks
+
+- Run `npm run test:quality` for a fast scan of both Vitest configurations.
+  The default suite runs the application scan. Marketing checks run separately
+  with `npm run test:marketing`. The scanner flags unconditional focus or skips,
+  missing or empty inline cases, simple self-comparisons, unused expectations
+  and unchecked returns in straight-line statements and if/else branches.
+  It compares literal callback tokens in the same block, ignoring comments
+  and spacing. Preserve distinct fixtures, setup scopes and parameter tables.
+  A separate guard rejects the old file-analysis pattern that returned early\n when a decoder was missing. Other native cases, shared helpers and equivalent
+  implementation needs human review. A call by itself cannot prove a result.
+- Run `npm run test:mutations` for Preset opacity, displayed Stats precision and
+  conflict retries. The local change gate and the CI contracts job run these
+  three probes. Each runs the real suite in a clean process, then transforms
+  one module in memory with the Vitest disk cache disabled. The specific test
+  must pass first and then fail with an assertion. If a target moves, update
+  its anchor and detector in [the probe list](../../scripts/test-mutations.mjs).
+  Check the replacement control and fault. Do not count an empty filter, stale
+  anchor, timeout or unrelated error as detection.
+- Read the CI job summary and the 30-day metrics artifact. Only default Vitest
+  runs enter these totals. Coverage runs and ordinary runs have separate
+  baselines. CI looks for the most recent matching artifact among 30 successful
+  main pushes and the latest 100 artifacts of that mode. A first run or missing
+  baseline shows current values alone. Coverage decreases, new skips, changes
+  over 5% in file or case counts and elapsed time growth over 25% produce
+  advisory warnings. Investigate the affected branches and repeated timings
+  before deciding whether a change needs correction. Coverage excludes
+  generated sources and shared UI primitives. Rust, physical acceptance and
+  marketing remain separate evidence.

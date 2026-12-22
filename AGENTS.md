@@ -152,6 +152,10 @@ bump and group the CHANGELOG, so an unprefixed commit silently drops out of the 
 - A successful `check:changes` remains valid while `HEAD`, the index, and the worktree are unchanged.
   Do not repeat it before the same push. Any rebase, commit amendment, generated-file update, or
   working-tree edit invalidates it.
+- For a push to main, validate a clean checkout. The pre-push hook checks the successful
+  result against both ends of the update. If unrelated edits belong to someone else,
+  validate the intended commits separately and leave those edits in place. Never bypass
+  the hook. Verify the exact push in CI, including skips and the test trend summary.
 - Stable desktop releases always run the full gate.
 
 **Website:** edit presentation in [PLVS-Website](https://github.com/SounDoer/PLVS-Website). For publication, use `.agents/skills/plvs-website-publish/SKILL.md`; durable maintainer

@@ -5,6 +5,10 @@ it, then check any boundary that the test substitutes or cannot observe. For exa
 a correct loudness reading in Rust still needs to reach the right panel with the right
 units. A simulated device cannot establish whether a physical input delivers audio.
 
+Before editing a suite, read [the maintenance rules](maintenance.md) and check which
+[automated checks](maintenance.md#automated-test-checks) apply. Report the failure
+the test detects, the evidence from the current revision and remaining gaps.
+
 For test maintenance, see how to [check UI behavior and design rules](maintenance.md#check-ui-behavior-and-design-rules),
 [consolidate regression cases](maintenance.md#preserve-regressions-during-cleanup),
 [reproduce an order-dependent failure](maintenance.md#reproduce-an-order-dependent-failure),

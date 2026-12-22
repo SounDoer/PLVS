@@ -149,6 +149,20 @@ export function inspectTests(source, file = "fixture.test.js") {
   return findings;
 }
 
+// Detect the known native decoder false pass. Do not infer arbitrary Rust control flow.
+export function silentDecoderSkips(source, file) {
+  const guards =
+    /\bif\s+!\s*(?:\w+::)*locate_sidecar\(\s*"ff(?:mpeg|probe)"\s*\)\s*\.(?:exists|is_file)\(\)\s*\{\s*(?:e?println!\([^;]*\);\s*)?return\s*;\s*\}/g;
+  return Array.from(
+    source.matchAll(guards),
+    (match) =>
+      file +
+      ":" +
+      source.slice(0, match.index).split("\n").length +
+      " Missing decoder silently passes"
+  );
+}
+
 export function auditTests(cwd = process.cwd(), configs = [app]) {
   const paths = new Set();
   for (const { test } of configs) {
@@ -161,9 +175,15 @@ export function auditTests(cwd = process.cwd(), configs = [app]) {
       paths.add(file);
     }
   }
+  const native = configs.includes(app)
+    ? globSync("src-tauri/src/file_analysis/**/*.rs", { cwd }).flatMap((file) =>
+        silentDecoderSkips(readFileSync(resolve(cwd, file), "utf8"), file)
+      )
+    : [];
   return [...paths]
     .sort()
-    .flatMap((file) => inspectTests(readFileSync(resolve(cwd, file), "utf8"), file));
+    .flatMap((file) => inspectTests(readFileSync(resolve(cwd, file), "utf8"), file))
+    .concat(native);
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {

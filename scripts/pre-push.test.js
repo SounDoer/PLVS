@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, copyFileSy
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, it, onTestFinished } from "vitest";
+import { inspectChanges } from "./check-changes.mjs";
 import { beginCheck, finishCheck, verifyPush } from "./pre-push.mjs";
 
 function fixture() {
@@ -34,7 +35,8 @@ function fixture() {
       },
       scripts: {
         "check:contracts": 'node -e "process.exit(Number(process.env.PLVS_FIXTURE_EXIT))"',
-        check: 'node -e "process.exit(Number(process.env.PLVS_FIXTURE_EXIT)||0)"',
+        check:
+          'node -e "console.log(process.env.npm_lifecycle_event);process.exit(Number(process.env.PLVS_FIXTURE_EXIT)||0)"',
       },
     })
   );
@@ -81,7 +83,9 @@ it("blocks a real main push until the current range passes and invalidates a fai
   expect(push).toThrow(/check:changes/);
   git("restore", "README.md");
   expect(push).toThrow(/check:changes/);
-  expect(check(0, "--full").status).toBe(0);
+  const release = check(0, "--full");
+  expect(release.status, release.stderr).toBe(0);
+  expect(release.stdout).toMatch(/^check\r?$/m);
   write("scratch", "new");
   expect(push).toThrow(/check:changes/);
   expect(git("ls-remote", "origin", "refs/heads/main")).toContain(base);
@@ -115,4 +119,20 @@ it("binds a receipt to exact file contents, index, checkout and advertised remot
   expect(() => verifyPush(cwd, input.replace(" refs/heads/main ", " refs/tags/v1 "))).not.toThrow();
   git("commit", "--allow-empty", "-m", "new head");
   expect(verify).toThrow(/check:changes/);
+});
+
+it("keeps the verified range for a full fallback after a Git diff error", () => {
+  const { cwd, git, base, head, input } = fixture();
+  const before = beginCheck(cwd);
+  git("config", "diff.algorithm", "invalid");
+  const result = inspectChanges({ base, cwd });
+  git("config", "--unset", "diff.algorithm");
+  expect(result).toMatchObject({
+    base,
+    head,
+    scope: "native",
+    reason: expect.stringContaining("Cannot establish"),
+  });
+  finishCheck(cwd, before, result.base);
+  expect(() => verifyPush(cwd, input)).not.toThrow();
 });

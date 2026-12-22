@@ -79,6 +79,20 @@ Checks happen in three phases:
 A successful `check:changes` remains valid while `HEAD`, the index and the worktree are unchanged.
 A rebase, amended commit, generated-file update or edit invalidates it; otherwise do not repeat it.
 
+The pre-push hook installed by `npm ci` checks updates to main. Existing checkouts can
+refresh hooks with `npm run prepare`. Run `npm run check:changes` from a clean checkout
+after committing. A successful run stores a local record in the Git directory.
+The hook checks that HEAD, the pushed commit, remote base and clean tree still match.
+A dirty checkout can be checked during development but cannot certify a push.
+A custom comparison or missing base cannot certify a push either. If another task owns
+local edits, use a separate clean checkout of the intended commits. Never discard those
+edits to satisfy the gate. Release preflight uses `npm run check:changes -- --full` to run the full
+repository gate. A tag alone does not require a main update record.
+
+GitHub protects main against deletion, force pushes and merge commits. Maintainers can
+push linear updates directly. Local hooks can be missing on another client, so verify
+the push workflow on the exact commit. See [automated test checks](docs/testing/maintenance.md#automated-test-checks).
+
 Website presentation is developed and tested in [PLVS-Website](https://github.com/SounDoer/PLVS-Website).
 Use [Website and Sharesets maintenance](docs/website-and-sharesets.md) for the product inputs
 and deployment.

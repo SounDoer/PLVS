@@ -2,10 +2,22 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, onTestFinished } from "vitest";
-import { inspectTests, auditTests } from "./test-quality.mjs";
+import { inspectTests, auditTests, silentDecoderSkips } from "./test-quality.mjs";
 
 it("checks the default suite without loading marketing tooling", () => {
   expect(auditTests()).toEqual([]);
+}, 60000);
+
+it("rejects missing decoder returns with or without a skip message", () => {
+  const source =
+    'if !crate::locate_sidecar("ffmpeg").exists() { eprintln!("missing"); return; }\nif !locate_sidecar("ffprobe").is_file() { return; }';
+  expect(silentDecoderSkips(source, "session.rs")).toEqual([
+    "session.rs:1 Missing decoder silently passes",
+    "session.rs:2 Missing decoder silently passes",
+  ]);
+  expect(silentDecoderSkips('assert!(locate_sidecar("ffmpeg").is_file());', "session.rs")).toEqual(
+    []
+  );
 });
 
 it.each([
