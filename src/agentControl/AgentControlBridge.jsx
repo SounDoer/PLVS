@@ -1,3 +1,4 @@
+import { hardwarePresetPatch } from "../deviceLink/hardwarePreset.js";
 import { liveHistoryWindowSec } from "../math/historyMath.js";
 import { useCallback, useMemo, useRef } from "react";
 import { readMonitorInventory } from "./monitorInventory.js";
@@ -23,6 +24,8 @@ import { seedTokensFromLabels } from "../math/channelRoles.js";
 import { buildPublicSettings } from "./settingsControl.js";
 import {
   DEFAULT_HARDWARE_DISPLAY,
+  hardwarePresetValue,
+  patchHardwareDisplay,
   hardwareDisplayAvailable,
 } from "../deviceLink/hardwareDisplay.js";
 import { mainWorkspaceId, ownWorkspaceId } from "../deviceLink/hardwareDisplayStore.js";
@@ -576,6 +579,9 @@ export function AgentControlBridge() {
       autostartReady: settings.autostartReady,
       hardwareDisplayStatus,
       hardwareDisplayWorkbench,
+      hardwareRouting: settings.hardwareDisplay,
+      hardwarePresetIds: presets.list.map(({ id }) => id),
+      hardwarePresetsBlocked: presets.blocked,
       mainWorkspaceId: mainWorkspaceId(hardwareDisplayInstances),
       updatesAvailable: updateControls.enabled === true,
       hardwareDisplayAvailable: hardwareDisplayAvailable(),
@@ -610,6 +616,9 @@ export function AgentControlBridge() {
       hardwareDisplayStatus,
       hardwareDisplayWorkbench,
       hardwareDisplayInstances,
+      presets.list,
+      presets.blocked,
+      settings.hardwareDisplay,
       settings.shortcutCapturing,
       settings.shortcutRegistrationErrors,
       settings.shortcutsReady,
@@ -625,6 +634,32 @@ export function AgentControlBridge() {
   const applyAgentControlSettings = useCallback(
     async (next, { changed }) => {
       const compensation = [];
+      let displayPatch;
+      if (changed.includes("settings.hardwareDisplay")) {
+        const { preset, ...route } = next.hardwareDisplay;
+        const routed = patchHardwareDisplay(
+          settings.hardwareDisplay ?? DEFAULT_HARDWARE_DISPLAY,
+          route,
+          mainWorkspaceId(hardwareDisplayInstances)
+        );
+        const choice =
+          preset === hardwarePresetValue(routed)
+            ? {}
+            : hardwarePresetPatch(
+                routed,
+                preset === "follow" ? null : preset.slice("preset:".length),
+                presets,
+                loudnessProfile.profiles
+              );
+        if (!choice) throw new Error("Hardware Preset unavailable");
+        displayPatch = {
+          ...route,
+          ...choice,
+          workbenchName:
+            hardwareDisplayInstances?.find(({ workspaceId }) => workspaceId === route.workbenchId)
+              ?.displayName ?? routed.workbenchName,
+        };
+      }
       const target = liveClearTarget();
       const changesRules =
         changed.includes("settings.liveDialogueDetection") ||
@@ -712,18 +747,7 @@ export function AgentControlBridge() {
       if (changed.includes("settings.fileDialogueDetection")) {
         settings.setFileDialogueDetection(next.fileDialogueDetection);
       }
-      if (changed.includes("settings.hardwareDisplay")) {
-        settings.setHardwareDisplay({
-          ...next.hardwareDisplay,
-          workbenchName:
-            hardwareDisplayInstances?.find(
-              (instance) => instance.workspaceId === next.hardwareDisplay.workbenchId
-            )?.displayName ??
-            (next.hardwareDisplay.workbenchId === settings.hardwareDisplay?.workbenchId
-              ? settings.hardwareDisplay.workbenchName
-              : null),
-        });
-      }
+      if (displayPatch) settings.setHardwareDisplay(displayPatch);
       if (changed.includes("settings.fileSummaryMetrics")) {
         settings.setFileSummaryMetrics(next.fileSummaryMetrics);
       }
@@ -746,6 +770,8 @@ export function AgentControlBridge() {
       applyMeasurementRules,
       liveClearTarget,
       settings,
+      presets,
+      loudnessProfile.profiles,
       hardwareDisplayInstances,
     ]
   );

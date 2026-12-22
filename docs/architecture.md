@@ -668,8 +668,12 @@ Desktop and other displays use the same native registrations in
 stream before `audio_start` or for an active stream during reload. That role binds
 diagnostics and guarded reset receipts to one channel. The Desktop demand slot
 belongs to the Workbench and survives transport loss. Other readers can stay
-attached across capture opens. Hardware opens an independent
-Follow Desktop reader after Hello. The React subscription in `runtime/useDisplayReader.js`
+attached across capture opens. After a verified Hello, `deviceLink/useHardwareReader.js`
+attaches the selected USB view. The global Hardware Display preference remembers
+Workbench and view by serial number. Existing settings follow Desktop. An independent
+choice stores a normalized projection so deleting its Library entry leaves the layout
+available. The Workbench retains compatible Hold state in memory across USB reconnects.
+Settings and Dock send choices through the host's Library guards. The React subscription in `runtime/useDisplayReader.js`
 handles late attachment, replacement and configuration changes. `liveDisplayView` resolves
 the current history and shared cursor for USB and React consumers. A pending Snapshot
 has no Live fallback. File selection and guarded Header actions stay with Device Link.

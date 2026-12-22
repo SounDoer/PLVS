@@ -24,7 +24,11 @@ import {
   HISTORY_RETENTION_OPTIONS_SEC,
   INTERFACE_SIZE_OPTIONS,
 } from "../settings/defaults.js";
-import { DEFAULT_HARDWARE_DISPLAY } from "../deviceLink/hardwareDisplay.js";
+import {
+  DEFAULT_HARDWARE_DISPLAY,
+  hardwarePresetValue,
+  patchHardwareDisplay,
+} from "../deviceLink/hardwareDisplay.js";
 import { PUBLIC_SETTINGS_FIELDS } from "./settingsSurfaceCatalog.js";
 
 export const PUBLIC_FIELDS = PUBLIC_SETTINGS_FIELDS;
@@ -74,6 +78,7 @@ export function buildPublicSettings(settings, context) {
       enabled: settings.hardwareDisplay?.enabled === true,
       displayId: settings.hardwareDisplay?.displayId ?? null,
       workbenchId: settings.hardwareDisplay?.workbenchId ?? null,
+      preset: hardwarePresetValue(settings.hardwareDisplay ?? DEFAULT_HARDWARE_DISPLAY),
     },
     // The update preferences exist only where Settings shows them: in the workbench that updates
     // this identity. Elsewhere they are another workbench's, or there are none.
@@ -189,6 +194,16 @@ export function buildSettingsSchema(settings, context) {
           type: ["string", "null"],
           default: DEFAULT_HARDWARE_DISPLAY.displayId,
           current: settings.hardwareDisplay?.displayId ?? DEFAULT_HARDWARE_DISPLAY.displayId,
+        },
+        preset: {
+          type: "string",
+          default: "follow",
+          current: settings.hardwareDisplay?.preset ?? "follow",
+          options: ["follow", ...(context.hardwarePresetIds ?? []).map((id) => "preset:" + id)],
+          writable:
+            !context.hardwarePresetsBlocked &&
+            !!settings.hardwareDisplay?.displayId &&
+            context.hardwareDisplayAvailable !== false,
         },
         workbenchId: {
           type: ["string", "null"],
@@ -494,6 +509,18 @@ export function planSettingsUpdate(current, patch, context, options = {}) {
               issue("invalidType", "$.hardwareDisplay.enabled", "enabled must be a boolean.")
             );
           }
+        } else if (key === "preset") {
+          if (
+            value.preset !== "follow" &&
+            !(context.hardwarePresetIds ?? []).some((id) => value.preset === "preset:" + id)
+          )
+            issues.push(
+              issue(
+                "invalidValue",
+                "$.hardwareDisplay.preset",
+                "Choose follow or an existing preset:<id>."
+              )
+            );
         } else if (key === "displayId" || key === "workbenchId") {
           if (value[key] !== null && (typeof value[key] !== "string" || value[key].trim() === "")) {
             issues.push(
@@ -516,17 +543,25 @@ export function planSettingsUpdate(current, patch, context, options = {}) {
           );
         }
       }
-      // First enable defaults to Main. Preserve a saved choice even while it is closed.
-      const turningOn = value.enabled === true && current.hardwareDisplay?.enabled !== true;
+      const routed = patchHardwareDisplay(
+        context.hardwareRouting ?? current.hardwareDisplay,
+        value,
+        context.mainWorkspaceId ?? null
+      );
+      const restored = context.hardwareRouting
+        ? hardwarePresetValue(routed)
+        : routed.displayId === current.hardwareDisplay.displayId
+          ? (current.hardwareDisplay.preset ?? "follow")
+          : "follow";
+      if ("preset" in value && !routed.displayId && value.preset !== "follow")
+        issues.push(
+          issue("invalidValue", "$.hardwareDisplay.preset", "Choose a USB display first.")
+        );
       nextHardwareDisplay = {
-        ...current.hardwareDisplay,
-        ...(turningOn &&
-        !current.hardwareDisplay?.workbenchId &&
-        !("workbenchId" in value) &&
-        context.mainWorkspaceId
-          ? { workbenchId: context.mainWorkspaceId }
-          : null),
-        ...value,
+        enabled: routed.enabled,
+        displayId: routed.displayId,
+        workbenchId: routed.workbenchId,
+        preset: value.preset ?? restored,
       };
     }
   }
@@ -673,6 +708,20 @@ export function planSettingsUpdate(current, patch, context, options = {}) {
       warnings: [],
       issues: [],
       refusal: { code: "controlUnavailable", reason: "hardwareDisplayUnavailable" },
+    };
+  }
+  if (
+    patch.hardwareDisplay &&
+    "preset" in patch.hardwareDisplay &&
+    context.hardwarePresetsBlocked
+  ) {
+    return {
+      settings: current,
+      changed: [],
+      effects: [],
+      warnings: [],
+      issues: [],
+      refusal: { code: "controlUnavailable", reason: "editorOpen" },
     };
   }
   if ("updates" in patch && context.updatesAvailable !== true) {

@@ -55,6 +55,7 @@ import {
   displayModelName,
   hardwareDisplayAvailable,
   hardwareDisplayChoices,
+  hardwareViewRecord,
   hardwareDisplayWorkbenchChoices,
   shortDisplayId,
 } from "../deviceLink/hardwareDisplay.js";
@@ -421,7 +422,13 @@ function HardwareDisplayDeviceRow({ setting, candidates, status, onSelect }) {
  * Hardware Display: the switch, the Workbench shown, the display to use and the connection's status.
  * Reads and writes the app-wide setting directly, so the Dock's Settings window shows the same.
  */
-function HardwareDisplaySection({ bindSection, settingsOpen }) {
+function HardwareDisplaySection({
+  bindSection,
+  settingsOpen,
+  hardwarePresets,
+  hardwarePresetBlocked,
+  onHardwarePreset,
+}) {
   const { hardwareDisplay, setHardwareDisplay } = useHardwareDisplaySetting();
   const ownStatus = useOwnHardwareDisplayStatus();
   const overview = useHardwareDisplayOverview(hardwareDisplay);
@@ -429,6 +436,10 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
   const runtimeInstances = useRuntimeInstances(settingsOpen);
   const instances = overview.instances ?? runtimeInstances;
   const candidates = useHardwareDisplayCandidates(hardwareDisplay.enabled && settingsOpen);
+  const presetDropdown = useDropdownNavigation("setting:hardwareDisplay.preset");
+  const view = hardwareViewRecord(hardwareDisplay);
+  const saved = view && hardwarePresets.find(({ id }) => id === view.presetId);
+  const presetValue = !view ? "follow" : saved ? "preset:" + saved.id : "detached";
   const workbenchDropdown = useDropdownNavigation("setting:hardwareDisplay.workbench");
   // This Workbench's own status is current; another's arrives with its published state.
   const status = ownStatus ?? overview.status;
@@ -537,6 +548,47 @@ function HardwareDisplaySection({ bindSection, settingsOpen }) {
               </Select>
             </SettingsRow>
           ) : null}
+          <SettingsRow
+            labelNode={
+              <SettingsLabelWithTip
+                label="Preset"
+                tip="Follow Desktop mirrors this Workbench. Choose a saved Preset to keep a separate layout and Loudness Profile on this device."
+              />
+            }
+          >
+            <Select
+              disabled={!hardwareDisplay.displayId || hardwarePresetBlocked}
+              value={presetValue}
+              onValueChange={(value) =>
+                onHardwarePreset(
+                  hardwareDisplay.displayId,
+                  value === "follow" ? null : value.slice("preset:".length)
+                )
+              }
+              {...presetDropdown.rootProps}
+            >
+              <SelectTrigger
+                aria-label="hardware display preset"
+                variant="flush"
+                {...presetDropdown.triggerProps}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper" variant="flush">
+                <SelectItem value="follow">Follow Desktop</SelectItem>
+                {presetValue === "detached" ? (
+                  <SelectItem disabled value="detached">
+                    Unsaved Layout
+                  </SelectItem>
+                ) : null}
+                {hardwarePresets.map(({ id, name }) => (
+                  <SelectItem key={id} value={"preset:" + id}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </SettingsRow>
           <HardwareDisplayDeviceRow
             setting={hardwareDisplay}
             candidates={candidates}
@@ -652,6 +704,9 @@ export function visibleSettingsSection(scroller, nodes) {
  *   crashReportSettingError?: string,
  *   onAskToSendCrashReports?: (...args: any[]) => any,
  *   onOpenFeedback?: (...args: any[]) => any,
+ *   hardwarePresets?: Array<{id:string, name:string}>,
+ *   hardwarePresetBlocked?: boolean,
+ *   onHardwarePreset?: (displayId:string, presetId:string | null) => any,
  *   onOpenQuickTour?: () => void,
  * }} props
  */
@@ -660,6 +715,9 @@ export function SettingsContent({
   Frame,
   settingsOpen,
   sectionRequest = null,
+  hardwarePresets = [],
+  hardwarePresetBlocked = false,
+  onHardwarePreset = () => {},
   setSettingsOpen,
   appearance,
   setAppearanceMode,
@@ -1530,7 +1588,13 @@ export function SettingsContent({
         <div className={cn(SECTION_CLASS, "border-t border-border pt-2 empty:hidden")}>
           {settingsOpen ? <WebDisplaySharing /> : null}
           {hardwareDisplayAvailable() ? (
-            <HardwareDisplaySection bindSection={bindSection} settingsOpen={settingsOpen} />
+            <HardwareDisplaySection
+              bindSection={bindSection}
+              settingsOpen={settingsOpen}
+              hardwarePresets={hardwarePresets}
+              hardwarePresetBlocked={hardwarePresetBlocked}
+              onHardwarePreset={onHardwarePreset}
+            />
           ) : null}
         </div>
         {/* Footer */}

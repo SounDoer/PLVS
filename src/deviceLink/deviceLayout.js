@@ -2,8 +2,8 @@
  * Translates a PLVS workspace layout into the hardware display's layout tree (device protocol,
  * Config). Pure, so the rules are tested without a device or a rendered workspace.
  *
- * The display mirrors what the desktop shows: each leaf's active tab, the fullscreen panel when
- * there is one, and the split proportions the desktop renders. Those proportions are computed
+ * The display uses each leaf's active tab in the chosen view, honoring fullscreen when
+ * following Desktop and the saved split proportions for an independent Preset. Those proportions are computed
  * with the desktop's own rules (`getSplitSizingContext` / `getSplitChildStyle` in
  * `src/workspace/SplitLayout.jsx`) in the pixel space of the current window, because pinned
  * panels are sized in pixels and the rest share what is left.

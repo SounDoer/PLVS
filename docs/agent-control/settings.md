@@ -64,14 +64,20 @@ available while a draft editor is open.
 
 ## Hardware Display
 
-`hardwareDisplay` is `{ enabled, displayId, workbenchId }`, the switch, the chosen display and the
-chosen Workbench of Settings' **Hardware Display**, shared by every Workbench. `displayId` is the
+`hardwareDisplay` is `{ enabled, displayId, workbenchId, preset }` and is shared by every Workbench. `displayId` is the
 display's USB serial number. With a null selection, PLVS lists candidates without opening a serial
 port. `workbenchId` is the `workspaceId` of the Workbench the
 display shows. Use `instances` to find running Workbenches. First enable defaults to Main,
 and re-enabling preserves an existing choice. A closed Workbench stays selected and the
 runtime reports `unavailable` with no driver. Select a running Workbench to resume. A write
 that selects a newly retired ID can conflict with retirement even at the expected revision.
+
+Set `hardwareDisplay.preset` to `"follow"` or `"preset:<id>"` using a saved Preset ID
+from `preset list`. The schema lists the available values. Select a USB serial before
+choosing a Preset or include both in one patch. Switching devices restores the
+remembered Workbench and view unless the patch overrides them. An open blocking
+editor prevents a Preset change. Deletion leaves the current layout in place
+with the read-only value `"detached"`. The device never applies a Desktop scene.
 
 The connection is read-only runtime state, not a setting, and does not advance the revision:
 `runtime.hardwareDisplay` reports `status` (`off`, `starting`, `searching`, `connecting`,

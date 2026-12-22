@@ -11,12 +11,13 @@ is `src-tauri/src/device_link/` (port, framing, CBOR, handshake, heartbeats) and
 `src/deviceLink/` (content and actions). The display firmware lives in the separate
 PLVS-Hardware project.
 
-After a verified Hello, the selected Workbench attaches a Follow Desktop reader to its
-Live session. The reader owns its delivery credit, history cursors and Snapshot
-reads. The host prepares USB messages from that reader and the Workbench's
-layout, Profile, Theme and Live panel instruments. Spectrum, Stereo Map, Polar
-Level and Level Meter use the Workbench's existing peak state on connection.
-A desktop panel clear triggers an immediate refresh even without another audio frame.
+After a verified Hello, the selected Workbench attaches a reader to its Live
+session. The reader owns its delivery credit, history cursors and Snapshot reads.
+Follow Desktop shares the Workbench's layout, Profile and Live instruments.
+Desktop panel clears refresh that screen even without another audio frame.
+With an independent Preset the host instead resolves layout, controls, Profile
+and instruments for the selected device. Only compatible indefinite Hold values
+can survive a disconnect. The wire format and the board renderer are unchanged.
 File review follows the desktop's selected file and cursor.
 Header actions still use the Workbench's guarded transport functions. The host scopes
 each request and reply to its USB connection. Disconnecting releases the reader.
@@ -249,11 +250,13 @@ Stats controls: `metrics`, the visible stat ids in display order, `columns`, a c
 or `null` for automatic, and optional `watched`, the displayed stat ids with rules in the
 active Loudness Profile. Labels, units and decimals come from the stat table, which the display
 embeds.
-Stats PanelData carries `statsViewport: [configRevision, firstRow, rowCount, progress, extent]`.
+In Follow Desktop, Stats PanelData carries `statsViewport: [configRevision, firstRow, rowCount, progress, extent]`.
 Each screen maps the shared progress (0–1000) onto its own overflow. Even if the desktop shows
 every row (extent 1000), retain progress so the display can still reach the last metric and the
 desktop can restore the same position after resizing. The other row fields describe the desktop
 for older displays.
+
+Independent views omit the desktop viewport and ignore StatsScroll.
 
 The optional unsigned `statsTouch` field in the same map enables touch scrolling. It starts at
 zero and echoes the last accepted StatsScroll serial for that panel and Config. Without the field
@@ -373,12 +376,12 @@ when at least two columns fit and the newest row when only one fits. A change in
 starts a fresh backfill even when the panel size stays fixed. An empty selection starts a new epoch
 with a palette and zero rows so the display clears the previous image.
 
-PLVS mirrors this Workbench's main workspace layout (`src/deviceLink/deviceLayout.js`), not the
-Dock layout: each leaf's active tab, the fullscreen panel alone when there is one, each panel's own
-controls and title, and the split proportions the desktop renders, computed with the desktop's
-sizing rules in the window's pixel space so that pinned panels keep their share. Config is resent
-about 0.25 s after the layout, a panel's settings, the Theme or the Profile changes, so a divider
-drag becomes one update.
+PLVS uses the chosen Workspace layout (`src/deviceLink/deviceLayout.js`). Each leaf
+shows its active tab with its own controls and title. Follow Desktop respects
+fullscreen. A saved Preset uses its saved layout, independent of Desktop's Dock
+and temporary fullscreen state. Both use desktop split sizing in the window's
+pixel space for pinned panels. A view switch installs Config before new panel
+data. Desktop edits are coalesced for about 0.25 s during a divider drag.
 
 ### Part
 

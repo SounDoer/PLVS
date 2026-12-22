@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_WORKSPACE_STATE } from "../workspace/constants.js";
 import { normalizeFileSummaryMetrics } from "../lib/fileSummaryPreferences.js";
 import {
   buildPublicSettings,
@@ -22,7 +23,7 @@ const current = {
   fileDialogueDetection: false,
   fileSummaryMetrics: normalizeFileSummaryMetrics(null),
   channelLabels: { channelCount: 2, mode: "auto", layout: "stereo", roles: ["L", "R"] },
-  hardwareDisplay: { enabled: false, displayId: null, workbenchId: null },
+  hardwareDisplay: { enabled: false, displayId: null, workbenchId: null, preset: "follow" },
 };
 
 const context = {
@@ -108,7 +109,7 @@ describe("Settings Control", () => {
       liveDialogueDetection: true,
       fileDialogueDetection: false,
       fileSummaryMetrics: normalizeFileSummaryMetrics(null),
-      hardwareDisplay: { enabled: false, displayId: null, workbenchId: null },
+      hardwareDisplay: { enabled: false, displayId: null, workbenchId: null, preset: "follow" },
       updates: null,
       askToSendCrashReports: false,
       channelLabels: {
@@ -261,6 +262,7 @@ describe("Settings Control", () => {
       enabled: true,
       displayId: "94:A9:90:F3:F7:78",
       workbenchId: null,
+      preset: "follow",
     });
     // Match the first selection and preserve an existing choice on re-enable.
     expect(
@@ -269,7 +271,7 @@ describe("Settings Control", () => {
         { hardwareDisplay: { enabled: true } },
         { ...context, mainWorkspaceId: "workspace-a" }
       ).settings.hardwareDisplay
-    ).toEqual({ enabled: true, displayId: null, workbenchId: "workspace-a" });
+    ).toEqual({ enabled: true, displayId: null, workbenchId: "workspace-a", preset: "follow" });
     expect(
       planSettingsUpdate(
         { ...current, hardwareDisplay: { ...current.hardwareDisplay, workbenchId: "closed" } },
@@ -652,4 +654,35 @@ describe("Settings Control", () => {
       expect(planned.changed).toEqual(["settings.askToSendCrashReports"]);
     });
   });
+});
+
+it("plans hardware Presets against the selected serial and the guarded Library", () => {
+  const context = { hardwarePresetIds: ["mobile"], mainWorkspaceId: "main" };
+  const plan = (patch, extra = {}) =>
+    planSettingsUpdate(current, { hardwareDisplay: patch }, { ...context, ...extra });
+  const patch = { enabled: true, displayId: "serial", preset: "preset:mobile" };
+  expect(plan(patch).settings.hardwareDisplay).toEqual({ ...patch, workbenchId: "main" });
+  expect(plan({ ...patch, preset: "preset:unknown" }).issues[0].path).toBe(
+    "$.hardwareDisplay.preset"
+  );
+  expect(plan({ ...patch, displayId: null }).issues[0].path).toBe("$.hardwareDisplay.preset");
+  expect(plan(patch, { hardwarePresetsBlocked: true }).refusal).toMatchObject({
+    code: "controlUnavailable",
+  });
+  const hardwareRouting = {
+    ...patch,
+    devices: [
+      {
+        displayId: "second",
+        workbenchId: "other",
+        view: {
+          presetId: "mobile",
+          current: { workspace: DEFAULT_WORKSPACE_STATE, panelPresentation: { workspace: {} } },
+        },
+      },
+    ],
+  };
+  expect(plan({ displayId: "second" }, { hardwareRouting }).settings.hardwareDisplay).toMatchObject(
+    { workbenchId: "other", preset: "preset:mobile" }
+  );
 });

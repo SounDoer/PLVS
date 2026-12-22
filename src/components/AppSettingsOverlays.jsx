@@ -1,3 +1,4 @@
+import { chooseHardwarePreset } from "../deviceLink/hardwarePreset.js";
 import { useCallback, useMemo, useEffect, useState } from "react";
 import { useDockSettingsWindow } from "../dock/useDockSettingsWindow.js";
 import { openExternalUrl, PRIVACY_POLICY_URL } from "../ipc/openExternal.js";
@@ -409,6 +410,11 @@ export function AppSettingsOverlays({
     closeConfirmation,
     settings: {
       sectionRequest: settings.settingsSectionRequest,
+      hardwarePresets: presets?.list?.map(({ id, name }) => ({ id, name })) ?? [],
+      hardwarePresetBlocked: !presets?.list || presets.blocked,
+      onHardwarePreset: (displayId, presetId) =>
+        presets?.list &&
+        chooseHardwarePreset(displayId, presetId, presets, loudnessProfile.profiles),
       settingsOpen: settings.settingsOpen,
       setSettingsOpen: settings.setSettingsOpen,
       appearance: settings.appearance,

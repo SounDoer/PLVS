@@ -32,6 +32,7 @@ export function hardwareDisplayAvailable() {
  *   workbenchId: string | null,
  *   workbenchName: string | null,
  *   trialId?: string,
+ *   devices?: Array<{displayId: string, workbenchId: string | null, workbenchName: string | null, view: any}>,
  * }} HardwareDisplaySetting
  */
 
@@ -46,11 +47,37 @@ export const DEFAULT_HARDWARE_DISPLAY = Object.freeze({
 
 export const text = (value) => (typeof value === "string" && value.trim() !== "" ? value : null);
 
+// A malformed remembered layout must not prevent the next boot or USB Hello.
+// Validate the tree before either the analysis resolver or the USB layout walks it.
+function validNode(node) {
+  if (node?.type === "leaf") return Array.isArray(node.tabs);
+  return node?.type === "split" && Array.isArray(node.children) && node.children.every(validNode);
+}
+
+function normalizeDevice(device) {
+  const { view } = device;
+  const workspace = view?.current?.workspace;
+  const usable =
+    workspace?.panelsById &&
+    Array.isArray(workspace.panelOrder) &&
+    (workspace.tree === null ? workspace.panelOrder.length === 0 : validNode(workspace.tree)) &&
+    view.current.panelPresentation?.workspace;
+  return {
+    displayId: device.displayId,
+    workbenchId: text(device.workbenchId),
+    workbenchName: text(device.workbenchName),
+    view: usable ? { presetId: text(view.presetId), current: view.current } : null,
+  };
+}
+
 /** @returns {HardwareDisplaySetting} */
 export function normalizeHardwareDisplay(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return DEFAULT_HARDWARE_DISPLAY;
   const displayId = text(raw.displayId);
   const workbenchId = text(raw.workbenchId);
+  const devices = Array.isArray(raw.devices)
+    ? raw.devices.filter((device) => text(device?.displayId)).map(normalizeDevice)
+    : [];
   const trialId = raw.enabled === true && displayId === null ? text(raw.trialId) : null;
   return {
     enabled: raw.enabled === true,
@@ -58,6 +85,7 @@ export function normalizeHardwareDisplay(raw) {
     displayModel: displayId === null ? null : text(raw.displayModel),
     workbenchId,
     workbenchName: workbenchId === null ? null : text(raw.workbenchName),
+    ...(devices.length ? { devices } : null),
     ...(trialId ? { trialId } : null),
   };
 }
@@ -73,15 +101,28 @@ export function normalizeHardwareDisplay(raw) {
  */
 export function patchHardwareDisplay(current, patch, mainWorkspaceId, explicitTrial) {
   const turningOn = patch.enabled === true && !current.enabled;
+  // Keep the active routing fields at the top level for native trial adoption.
+  // Remember each board's route when leaving it. A trial has no durable identity.
+  const switching = "displayId" in patch && patch.displayId !== current.displayId;
+  let devices = patch.devices ?? current.devices ?? [];
+  if (switching && current.displayId && !patch.devices) {
+    devices = withDeviceView(current, hardwareViewRecord(current));
+  }
+  const remembered = switching && devices.find((item) => item.displayId === patch.displayId);
   const choosing =
     "workbenchId" in patch
       ? patch.workbenchId
-      : turningOn && current.workbenchId === null && mainWorkspaceId != null
-        ? mainWorkspaceId
-        : undefined;
+      : remembered
+        ? remembered.workbenchId
+        : switching && current.displayId
+          ? mainWorkspaceId
+          : turningOn && current.workbenchId === null && mainWorkspaceId != null
+            ? mainWorkspaceId
+            : undefined;
   return normalizeHardwareDisplay({
     ...current,
     ...patch,
+    devices,
     trialId: turningOn
       ? explicitTrial
       : choosing !== undefined && choosing !== current.workbenchId
@@ -96,12 +137,39 @@ export function patchHardwareDisplay(current, patch, mainWorkspaceId, explicitTr
           workbenchName:
             "workbenchName" in patch
               ? patch.workbenchName
-              : choosing === current.workbenchId
-                ? current.workbenchName
-                : null,
+              : remembered
+                ? remembered.workbenchName
+                : choosing === current.workbenchId
+                  ? current.workbenchName
+                  : null,
         }
       : null),
   });
+}
+
+export function hardwareViewRecord(setting) {
+  return setting.devices?.find((item) => item.displayId === setting.displayId)?.view ?? null;
+}
+
+export function hardwarePresetValue(setting) {
+  const record = hardwareViewRecord(setting);
+  return !record ? "follow" : record.presetId ? "preset:" + record.presetId : "detached";
+}
+
+// The first version has no view-local editor. One saved projection suffices
+// both as the applied baseline and as the fallback if its Preset disappears.
+export function withDeviceView(setting, view) {
+  const { displayId, workbenchId, workbenchName } = setting;
+  if (!displayId) return setting.devices;
+  return [
+    ...(setting.devices ?? []).filter((item) => item.displayId !== displayId),
+    {
+      displayId,
+      workbenchId,
+      workbenchName,
+      view: view ? { presetId: view.presetId, current: view.current } : null,
+    },
+  ];
 }
 
 /** An explicit choice is never replaced by role promotion or a missing inventory entry. */

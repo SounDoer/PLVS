@@ -5,7 +5,7 @@ import {
   panelRowBoundary,
   retainDrawableStreams,
 } from "./panelRowEpoch.js";
-import { useDisplayReader } from "../runtime/useDisplayReader.js";
+import { useHardwareReader } from "./useHardwareReader.js";
 import { liveDisplayView } from "../runtime/liveDisplayView.js";
 import { subscribePanelHoldClear } from "../lib/panelHoldClear.js";
 import { clearDeviceHold } from "./deviceHoldClear.js";
@@ -169,11 +169,11 @@ function deviceTimeViewport(now, panelId, moduleId) {
 }
 
 /**
- * Experimental hardware display (PLVS-Hardware). Renders nothing: it mirrors what this Workbench
- * shows to the display and runs the display's Header buttons through the same transport functions
+ * Experimental hardware display (PLVS-Hardware). Sends the chosen Workbench view
+ * to the display and runs its Header buttons through the same transport functions
  * as the desktop Header. Inert unless the Hardware Display setting is on.
  */
-export function DeviceLinkBridge() {
+export function DeviceLinkBridge({ presets = undefined } = {}) {
   const { running, sourceMode, liveLifecycle, preparingFileId } = useMeterRuntime();
   const {
     onSourceTransportAction,
@@ -183,9 +183,19 @@ export function DeviceLinkBridge() {
     fileSession,
     fileImport,
   } = useSourceActions();
-  const { document: profileDocument } = useLoudnessProfile();
+  // Only the chosen Workbench can start the link.
+  const { hardwareDisplay } = useHardwareDisplaySetting();
+  const { displayId, trialId } = hardwareDisplay;
+  const isMain = useCoordinatorRole();
+  const workspaceId = ownWorkspaceId();
+  const linkEnabled = drivesHardwareDisplay(hardwareDisplay, {
+    ownWorkspaceId: workspaceId,
+    isMain,
+  });
+  const { document: desktopProfile, profiles } = useLoudnessProfile();
   const analysis = useAnalysisSession();
-  const { state: workspace } = useWorkspaceStore();
+  const { state: desktopWorkspace } = useWorkspaceStore();
+  const { view: chromeView } = useWindowChrome();
   const {
     focusView,
     interfaceSize,
@@ -193,20 +203,40 @@ export function DeviceLinkBridge() {
     channelLabelOverrides,
   } = useAppSettings();
   const overrides = analysis.channelLayoutLocked ? undefined : channelLabelOverrides;
-  const settings = useMemo(
+  const desktop = useMemo(
     () => ({
-      followDesktop: true,
-      workspace,
-      profileDocument,
+      workspace: desktopWorkspace,
+      profileDocument: desktopProfile,
+      panelPresentation: normalizePanelPresentation(chromeView?.panelPresentation, focusView),
       historyRetentionSec: configuredHistorySec,
       channelLabelOverrides: overrides,
     }),
-    [workspace, profileDocument, configuredHistorySec, overrides]
+    [
+      desktopWorkspace,
+      desktopProfile,
+      chromeView?.panelPresentation,
+      focusView,
+      configuredHistorySec,
+      overrides,
+    ]
   );
   const [connection, setConnection] = useState(null);
-  const { view } = useDisplayReader(connection, settings);
+  const view = useHardwareReader({
+    connection,
+    setting: hardwareDisplay,
+    enabled: linkEnabled,
+    desktop,
+    presets,
+    profiles,
+  });
+  // Publish the layout, axes, Profile and instruments from one accepted revision.
+  // The USB panel builders resolve requested channels against File or Snapshot.
+  const followsDesktop = view?.display.followDesktop ?? true;
+  const workspace = view?.display.requestedWorkspace ?? desktopWorkspace;
+  const profileDocument = view ? view.display.profileDocument : desktopProfile;
+  const presentation = view?.display.panelPresentation ?? desktop.panelPresentation;
   const file = useFileDisplay();
-  const ready = sourceMode === "file" ? !!file : !!view?.displayAudio;
+  const ready = !!view && (sourceMode === "file" ? !!file : !!view.displayAudio);
   const {
     displayAudio,
     snapshotPlaybackMax,
@@ -258,6 +288,7 @@ export function DeviceLinkBridge() {
   const senderRef = useRef(null);
   const fileNameImageRef = useRef({ maxWidth: 0, name: null, fontPx: 0, id: 0, image: null });
   const receiveLinkEventRef = useRef(null);
+  const listenerReady = useRef(null);
   const linkEventRevisionRef = useRef(0);
   const configRevisionRef = useRef(0);
   const rowRecoveryRef = useRef(createRowConfigRecovery());
@@ -332,11 +363,8 @@ export function DeviceLinkBridge() {
       ? histSourceList.length - 1 - selectedRow
       : Math.max(0, Math.round(selectedOffset / HIST_SAMPLE_SEC));
 
-  // The display follows the Workbench's Hide Axes & Labels; it shows no panel headers at all.
-  const { view: chromeView } = useWindowChrome();
   const historyRetentionSec = liveHistoryWindowSec(configuredHistorySec, frozenHistorySec);
-  const axes = !normalizePanelPresentation(chromeView?.panelPresentation, focusView).workspace
-    .hideAxesAndLabels;
+  const axes = !presentation.workspace.hideAxesAndLabels;
   const headerPositionMs = snapshotActive && sourceMode === "file" ? targetTimestampMs : null;
   const importing = fileImport.importBusy;
   const fileName = sourceMode === "file" ? fileSession?.fileName : null;
@@ -358,6 +386,7 @@ export function DeviceLinkBridge() {
   // Latest values for the event listener, which outlives renders.
   const latest = useRef(null);
   latest.current = {
+    followsDesktop,
     axes,
     interfaceSize,
     generation,
@@ -453,7 +482,7 @@ export function DeviceLinkBridge() {
   };
 
   const sendStatsViewports = () => {
-    if (!live()) return;
+    if (!live() || !latest.current.followsDesktop) return;
     for (const { id, panelId, moduleId } of layoutPanelsRef.current) {
       if (moduleId !== "stats") continue;
       const message = buildDeviceStatsViewport({
@@ -1019,7 +1048,7 @@ export function DeviceLinkBridge() {
         waveformStreamsRef.current = createWaveformStreams();
         restartStereoMapDelivery(stereoMapHoldsRef.current);
         spatialScopeScenesRef.current = createSpatialScopeScenes();
-        setConnection({ sender });
+        setConnection({ sender, displayId: event.hello.deviceId });
       } else if (
         ["disconnected", "searching", "opened", "incompatible", "stopped"].includes(event.state)
       ) {
@@ -1027,7 +1056,7 @@ export function DeviceLinkBridge() {
         connectedRef.current = false;
         setConnection(null);
         connectedDisplayRef.current = null;
-      } else if (event.state === "statsScroll" && live()) {
+      } else if (event.state === "statsScroll" && live() && latest.current.followsDesktop) {
         const panelId = statsScrollTarget(
           event,
           activeConnectionRef.current,
@@ -1085,16 +1114,17 @@ export function DeviceLinkBridge() {
       }
     };
     const handleEvent = (event) => {
-      void receive(event).catch(() => {});
+      if (!disposed) void receive(event).catch(() => {});
     };
     receiveLinkEventRef.current = handleEvent;
     const listenToLink = async () => {
       const stop = await onDeviceLinkEvent(handleEvent);
       if (disposed) stop();
       else unlisten = stop;
+      return !disposed;
     };
     // An experiment must never disturb the app: a failure leaves the display without content.
-    listenToLink().catch(() => {});
+    listenerReady.current = listenToLink().catch(() => false);
     return () => {
       disposed = true;
       receiveLinkEventRef.current = null;
@@ -1103,15 +1133,6 @@ export function DeviceLinkBridge() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount; handlers read `latest`.
   }, []);
 
-  // Only the chosen Workbench can start the link.
-  const { hardwareDisplay } = useHardwareDisplaySetting();
-  const { displayId, trialId } = hardwareDisplay;
-  const isMain = useCoordinatorRole();
-  const workspaceId = ownWorkspaceId();
-  const linkEnabled = drivesHardwareDisplay(hardwareDisplay, {
-    ownWorkspaceId: workspaceId,
-    isMain,
-  });
   useEffect(() => {
     if (!isTauri()) return;
     if (!linkEnabled) {
@@ -1130,8 +1151,12 @@ export function DeviceLinkBridge() {
       setConnection(null);
     }
     let cancelled = false;
-    startDeviceLink(displayId)
-      .then(async () => {
+    // A Strict Mode mount can retire before its native listener is ready.
+    // Do not open a port or emit startup events for that abandoned mount.
+    listenerReady.current
+      .then(async (listening) => {
+        if (!listening || cancelled) return;
+        await startDeviceLink(displayId);
         if (cancelled || !displayId || connectedRef.current) return;
         // The current Hello can precede the preference refresh after adoption or reconnect.
         const observed = linkEventRevisionRef.current;
@@ -1170,6 +1195,10 @@ export function DeviceLinkBridge() {
   );
 
   const initialized = useRef(null);
+  // A Preset switch can reuse USB slots and panel IDs. Install its Config before
+  // any data for the new view, including while stopped or reviewing a File.
+  const independentWorkspace = followsDesktop ? null : workspace;
+  const independentProfile = followsDesktop ? null : profileDocument;
   // A Hello can arrive before the initial history or a frozen page. Never
   // seed the new connection with a previous reader's data.
   useEffect(() => {
@@ -1177,15 +1206,22 @@ export function DeviceLinkBridge() {
     if (!live()) return;
     if (
       initialized.current?.sender === connection.sender &&
-      initialized.current.sourceMode === sourceMode
+      initialized.current.sourceMode === sourceMode &&
+      initialized.current.independentWorkspace === independentWorkspace &&
+      initialized.current.independentProfile === independentProfile
     )
       return;
-    initialized.current = { sender: connection.sender, sourceMode };
+    initialized.current = {
+      sender: connection.sender,
+      sourceMode,
+      independentWorkspace,
+      independentProfile,
+    };
     sendConfig(true);
     sendMeasure();
     sendHistory();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- senders read latest.
-  }, [connection, ready, sourceMode]);
+  }, [connection, ready, sourceMode, independentWorkspace, independentProfile]);
 
   // State on every change that the Header shows; the device runs the clock between States.
   const snapshotMs = snapshotActive ? selectedSnapshotTimeMs : null;
@@ -1309,7 +1345,7 @@ export function DeviceLinkBridge() {
   const clearPanelHold = useEffectEvent((panelId) => {
     // The Workbench already cleared its panel. Refresh the wire caches
     // immediately, even when stopped, without changing any reader's trackers.
-    if (!settings.followDesktop) return;
+    if (!followsDesktop) return;
     if (sourceMode === "live" && !snapshotActive) updateLevelMeters({ immediately: true });
     clearDeviceHold(
       panelId,
@@ -1338,10 +1374,18 @@ export function DeviceLinkBridge() {
     sendHistory();
     sendPanelData();
     updateLevelMeters();
-    if (performance.now() - lastMeasureAtRef.current < MIN_MEASURE_INTERVAL_MS) return;
-    sendMeasure();
+    if (!live()) return;
+    const remaining = lastMeasureAtRef.current + MIN_MEASURE_INTERVAL_MS - performance.now();
+    if (remaining <= 0) {
+      sendMeasure();
+      return;
+    }
+    // The last change in a burst may be a seek or Return to Live. Deliver it
+    // within one frame budget instead of waiting for the one-second retry.
+    const timer = setTimeout(sendMeasure, remaining);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sendMeasure` reads `latest`.
-  }, [displayAudio, generation, snapshotActive, targetTimestampMs, visualTimestampMs]);
+  }, [connection, displayAudio, generation, snapshotActive, targetTimestampMs, visualTimestampMs]);
 
   return null;
 }

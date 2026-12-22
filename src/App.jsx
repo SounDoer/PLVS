@@ -552,7 +552,7 @@ function AppContent() {
   return (
     <>
       <AgentControlBridge />
-      {hardwareDisplayAvailable() ? <DeviceLinkBridge /> : null}
+      {hardwareDisplayAvailable() ? <DeviceLinkBridge presets={presets} /> : null}
       <UpdateSurfaces currentVersion={APP_VERSION} />
       <QuickTour
         requestId={quickTourRequest}

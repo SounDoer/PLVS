@@ -81,14 +81,26 @@ was forwarded or the network changed. Stopping cannot remove copies a viewer alr
 ## Hardware Display
 
 In dev and preview builds, **Hardware Display** connects a compatible USB screen
-running PLVS firmware. Select the device and the Workbench to display. The first
-connection follows the Main Workbench. The screen follows that Workbench's layout,
-Live measurement and Snapshot position. In File mode it shows the selected file.
-Choose files and move through them on the desktop.
+running PLVS firmware. Choose a **Device** and, when several are running, a
+**Workbench**. The first connection uses Main and **Follow Desktop**.
 
-When you connect or reconnect, the screen shows the peaks already held on the
-Workbench's Live panels. Clearing a panel's Hold on the desktop also clears it
-on the screen, even after Stop.
+Use **Preset** to choose what this screen shows.
+
+- **Follow Desktop** mirrors the Workbench's current layout, Loudness Profile and
+  panel Holds. Clearing a panel's Hold on Desktop clears it on the screen too.
+- A saved **Preset** gives the device its own layout, active tabs, supported axis
+  ranges and Loudness Profile. Theme and Interface Size still follow Desktop.
+  Edit the Preset on Desktop and save it to update the screen. Deleting the
+  Preset leaves the last layout on the screen as **Unsaved Layout**. Choose
+  another Preset or Follow Desktop to replace it.
+
+Both choices share the Workbench's measurement, Transport and Snapshot position.
+In File mode, choose the file and move through it on Desktop. Changing the screen
+layout keeps the current analysis. Missing data stays blank.
+
+An independent screen keeps compatible Hold peaks through a USB reconnect during
+the same measurement. PLVS stops work needed only by that screen while it is
+disconnected. A measurement reset or a different Workbench clears the old peaks.
 
 PLVS remembers your choice when the screen reconnects. Closing the selected
 Workbench leaves the display waiting. Choose a running Workbench in Settings to

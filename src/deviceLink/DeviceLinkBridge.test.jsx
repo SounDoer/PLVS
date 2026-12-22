@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { StrictMode } from "react";
 import { act, render } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { readerSession } from "../testing/readerSession.js";
@@ -6,6 +7,7 @@ import { DeviceLinkBridge } from "./DeviceLinkBridge.jsx";
 
 const link = vi.hoisted(() => ({
   attach: vi.fn(),
+  start: vi.fn(async () => {}),
   listen: vi.fn(async (_handler) => () => {}),
   adopt: vi.fn(),
   send: vi.fn(),
@@ -16,7 +18,7 @@ vi.mock("./themeColor.js", () => ({ createThemeColorResolver: () => () => 0 }));
 vi.mock("../ipc/env.js", () => ({ isTauri: () => true }));
 vi.mock("../ipc/deviceLink.js", () => ({
   onDeviceLinkEvent: link.listen,
-  startDeviceLink: async () => {},
+  startDeviceLink: link.start,
   stopDeviceLink: async () => {},
   createDeviceLinkSender: (id) => async (message) => link.send(id, message),
 }));
@@ -117,4 +119,31 @@ it("keeps the newer connection when the first trial resolves last", async () => 
       message: "Nothing to clear",
     })
   );
+});
+
+it("starts the link only once after the surviving Strict Mode listener is ready", async () => {
+  let release;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  const retired = vi.fn();
+  const current = vi.fn();
+  link.listen
+    .mockImplementationOnce(async () => retired)
+    .mockImplementationOnce(async () => {
+      await pending;
+      return current;
+    });
+  const mounted = render(
+    <StrictMode>
+      <DeviceLinkBridge />
+    </StrictMode>
+  );
+  await act(async () => {});
+  expect(retired).toHaveBeenCalledOnce();
+  expect(link.start).not.toHaveBeenCalled();
+  await act(async () => release());
+  expect(link.start).toHaveBeenCalledOnce();
+  mounted.unmount();
+  expect(current).toHaveBeenCalledOnce();
 });

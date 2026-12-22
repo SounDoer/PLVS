@@ -1,10 +1,19 @@
 /** @vitest-environment jsdom */
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readerSession, observation, selection } from "../testing/readerSession.js";
 import { FrameIntake } from "../lib/FrameIntake.js";
 import { notifyPanelHoldClear } from "../lib/panelHoldClear.js";
 import { reconcileLivePanels, resolveDisplayConfig } from "../runtime/displayConfig.js";
+import { selectDisplayPreset } from "../runtime/displayPreset.js";
+import { openLiveReader } from "../runtime/liveReader.js";
+import { displayReaderInputs } from "../runtime/displayReaderInputs.js";
+import { useDisplayData } from "../workspace/useDisplayData.js";
+import { displayLayout } from "../workspace/displayLayout.js";
+import { projectConfig, projectView } from "../webDisplay/projectView.js";
+import { historyPage } from "../webDisplay/visibleHistory.js";
+import { encodePacket, decodePacket } from "../webDisplay/wire.js";
+import { createViewReceiver } from "../webDisplay/receiveView.js";
 import { DeviceLinkBridge } from "./DeviceLinkBridge.jsx";
 
 const host = vi.hoisted(() => ({
@@ -15,6 +24,8 @@ const host = vi.hoisted(() => ({
   listen: vi.fn(),
   sourceMode: "live",
   target: "main",
+  devices: [],
+  profiles: [],
   retention: 60,
   stopped: false,
   liveIntakeRef: { current: null },
@@ -53,7 +64,12 @@ vi.mock("./hardwareDisplayStore.js", () => ({
 }));
 vi.mock("./useHardwareDisplay.js", () => ({
   useHardwareDisplaySetting: () => ({
-    hardwareDisplay: { enabled: true, workbenchId: host.target, displayId: "usb" },
+    hardwareDisplay: {
+      enabled: true,
+      workbenchId: host.target,
+      displayId: "usb",
+      devices: host.devices,
+    },
   }),
 }));
 vi.mock("../runtime/DisplaySnapshotContext.jsx", () => ({
@@ -83,7 +99,7 @@ vi.mock("../runtime/SourceActionsContext.jsx", () => ({
 }));
 vi.mock("../runtime/AnalysisSessionContext.jsx", () => ({ useAnalysisSession: () => ({}) }));
 vi.mock("../hooks/LoudnessProfileContext.jsx", () => ({
-  useLoudnessProfile: () => ({ document: null }),
+  useLoudnessProfile: () => ({ document: null, profiles: host.profiles }),
 }));
 vi.mock("../workspace/WorkspaceContext.jsx", () => ({
   useWorkspaceStore: () => ({ state: host.workspace }),
@@ -100,6 +116,8 @@ let now;
 beforeEach(() => {
   vi.clearAllMocks();
   host.target = "main";
+  host.devices = [];
+  host.profiles = [];
   host.workspace = workspace;
   host.liveIntakeRef.current = null;
   host.lastFrame = null;
@@ -403,9 +421,9 @@ function holdPanels() {
     intake.pushFrame(data, host.retention * 10, 48000, false, host.retention * 25);
     return data;
   }
-  capture(100, true);
+  const loudFrame = capture(100, true);
   host.lastFrame = capture(1100, false);
-  return { intake, spec, map, polar };
+  return { intake, spec, map, polar, loudFrame };
 }
 
 function panelCurves(connectionId, field) {
@@ -483,4 +501,164 @@ it("keeps missing Snapshot curves empty and restores the stopped Live holds on r
   await act(async () => native.select(selection(2)));
   expect(latest("state").view).toBe(0);
   expectEarlierHolds(1);
+});
+
+function chooseScreenPreset(layout) {
+  const preset = {
+    ...layout,
+    id: "screen",
+    name: "Monitor",
+    panelPresentation: { workspace: { hideAxesAndLabels: true } },
+    loudnessProfileActive: "profile:reference",
+  };
+  const presets = { list: [preset], blocked: false };
+  host.profiles = [{ id: "reference", referenceLufs: -20, rules: [] }];
+  const { presetId, current } = selectDisplayPreset(preset.id, {
+    ...presets,
+    profiles: host.profiles,
+  });
+  host.devices = [{ displayId: "usb", view: { presetId, current } }];
+  return presets;
+}
+
+it("sends the saved active tab, keeps hidden analysis and follows the shared File and Snapshot", async () => {
+  const presets = chooseScreenPreset({
+    ...workspace,
+    tree: { type: "leaf", tabs: ["meter", "spec"], activeTab: "meter" },
+    panelOrder: ["meter", "spec"],
+    panelsById: { meter: { moduleId: "levelMeter" }, spec: { moduleId: "spectrum" } },
+  });
+  const mount = render(<DeviceLinkBridge presets={presets} />);
+  native.record(observation(1, 100, -3), observation(2, 200), observation(4, 800));
+  native.select(selection(1, 100));
+  await hello();
+  const client = native.clients[0];
+  expect(client.requests.spectrum).toHaveLength(1);
+  expect(latest("config").axes).toBe(false);
+  expect(latest("config").panels[0].controls.holdNeutral).toBe(true);
+  expect(latest("config").panels.map((p) => p.module)).toEqual(["levelMeter"]);
+  expect(latest("measure").peak).toEqual([-3, -3]);
+  expect(latest("state").snapshotMs).toBe(100);
+  await act(async () => native.select(selection(2)));
+  host.sourceMode = "file";
+  host.workspace = { ...workspace, fullscreenId: "graph" };
+  await act(async () => mount.rerender(<DeviceLinkBridge presets={presets} />));
+  expect(latest("config").panels.map((p) => p.module)).toEqual(["levelMeter"]);
+  expect(latest("measure").peak).toEqual([-42, -43]);
+  await action(1, "liveClear");
+  expect(host.clear).not.toHaveBeenCalled();
+  host.sourceMode = "live";
+  await act(async () => mount.rerender(<DeviceLinkBridge presets={presets} />));
+  await frame(5);
+  await action(1, "liveStop");
+  expect(host.transport).toHaveBeenCalledWith("stopLive");
+  host.devices = [];
+  await act(async () => mount.rerender(<DeviceLinkBridge presets={presets} />));
+  expect(client.requests).toBeNull();
+  expect(latest("config").axes).toBe(true);
+  expect(latest("config").panels.map((p) => p.module)).toEqual(["loudness"]);
+  expect(host.attach).toHaveBeenCalledOnce();
+});
+
+it("restores an independent board's own Holds without borrowing or clearing Desktop's", async () => {
+  host.retention = 0;
+  const { loudFrame } = holdPanels();
+  const quietFrame = {
+    ...host.lastFrame,
+    timestampMs: 1,
+    visualHistTick: { ...host.lastFrame.visualHistTick, timestampMs: 1 },
+  };
+  const presets = chooseScreenPreset(host.workspace);
+  native.state({ bandGridCentersHz: loudFrame.bandGridCentersHz });
+  render(<DeviceLinkBridge presets={presets} />);
+  await hello();
+  await frame(1, quietFrame);
+  expect(panelCurves(1, "line").fill).toEqual([94, 94, 94, 94]);
+  await frame(2, {
+    ...loudFrame,
+    timestampMs: 900,
+    visualHistTick: { ...loudFrame.visualHistTick, timestampMs: 900 },
+  });
+  await frame(3, host.lastFrame);
+  expectEarlierHolds(1);
+  await emit({ state: "disconnected" });
+  expect(native.clients[0].detach).toHaveBeenCalledOnce();
+  await hello(2);
+  await frame(4, host.lastFrame);
+  expectEarlierHolds(2);
+  await act(async () => notifyPanelHoldClear("spec"));
+  expectEarlierHolds(2);
+  await emit({ state: "disconnected" });
+  native.control({ measurementId: 2, resetVersion: 2 });
+  await hello(3);
+  await frame(1, host.lastFrame);
+  expect(panelCurves(3, "line").fill).toEqual([94, 94, 94, 94]);
+});
+
+it("keeps Desktop and its read-only Web guest together while USB uses another Preset", async () => {
+  const presets = chooseScreenPreset({
+    ...workspace,
+    tree: { type: "leaf", tabs: ["meter", "graph"], activeTab: "meter" },
+  });
+  const desktop = {
+    ...workspace,
+    panelsById: {
+      meter: { id: "meter", moduleId: "levelMeter" },
+      graph: { id: "graph", moduleId: "loudness" },
+    },
+  };
+  const settings = { workspace: desktop, historyRetentionSec: 60, running: true };
+  const reader = await openLiveReader({ attach: native.attach, settings, publish: vi.fn() });
+  try {
+    host.liveIntakeRef.current = reader.read().intake;
+    const mount = render(<DeviceLinkBridge presets={presets} />);
+    await hello();
+    native.record(
+      observation(1, 100, -6),
+      observation(2),
+      observation(3),
+      observation(4, 800, -16)
+    );
+    native.clients[0].send(1, 4);
+    await frame(4);
+    const hook = renderHook(() => useDisplayData(displayReaderInputs(reader.read(), settings)));
+    const guest = createViewReceiver();
+    const state = displayLayout(desktop, { width: 800, height: 480, dividerPx: 4 });
+    const readWeb = (generation) => {
+      hook.rerender();
+      const { data } = hook.result.current;
+      const setup = projectConfig(state, data, {});
+      const { frame, history } = projectView(setup, data);
+      return guest(
+        decodePacket(
+          encodePacket({
+            generation,
+            config: setup.config,
+            frame,
+            ...historyPage(history, new Map()).packet,
+          })
+        )
+      );
+    };
+    const web = readWeb(1);
+    expect(web.state.panelOrder).toEqual(["meter", "graph"]);
+    expect(web.historyData.selectSnapshot).toBeUndefined();
+    expect(web.frameData.displayAudio.peakDb).toEqual([-16, -16]);
+    expect(latest("config").panels).toHaveLength(1);
+    expect(latest("measure").peak).toEqual(web.frameData.displayAudio.peakDb);
+    expect(latest("state").elapsedMs).toBe(800);
+    await act(async () => native.select(selection(1, 100)));
+    const frozen = readWeb(2);
+    expect(frozen.historyData.selectedMediaTimestampMs).toBe(100);
+    expect(latest("state").snapshotMs).toBe(100);
+    // Seek inside the 14 ms Measure budget. No later Live frame will wake USB.
+    await vi.waitFor(() => expect(latest("measure").peak).toEqual([-6, -6]), { timeout: 300 });
+    expect(frozen.frameData.displayAudio.peakDb).toEqual([-6, -6]);
+    expect(native.clients).toHaveLength(2);
+    mount.unmount();
+    expect(native.clients[1].detach).toHaveBeenCalledOnce();
+    expect(native.clients[0].detach).not.toHaveBeenCalled();
+  } finally {
+    await reader.detach();
+  }
 });

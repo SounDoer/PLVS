@@ -46,7 +46,7 @@ export function useHardwareDisplaySetting() {
  */
 export function useDeviceLinkInfo(setting) {
   const [info, setInfo] = useState(null);
-  const settingKey = JSON.stringify(setting ?? null);
+  const settingKey = useMemo(() => JSON.stringify(setting ?? null), [setting]);
   useEffect(() => {
     let disposed = false;
     let unlisten = null;

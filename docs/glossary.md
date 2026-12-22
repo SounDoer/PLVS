@@ -109,6 +109,8 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Web Display                | The experimental read-only browser view of a Workbench served by the dev app                        | 网页显示屏         |                             |
 | Show QR Code               | Opens the QR code for the current Web Display invitation                                            | 显示二维码         |                             |
 | Stop Sharing               | Disconnects all Web Display viewers and invalidates the current link                                | 停止分享           |                             |
+| Follow Desktop             | Mirrors the selected Workbench's layout, Loudness Profile and panel Holds on Hardware Display       | 跟随桌面           |                             |
+| Unsaved Layout             | Layout retained on the hardware screen after its saved Preset was deleted                           | 未保存的布局       |                             |
 | Hardware Display           | The experimental metering screen PLVS drives over USB, and the Settings section that turns it on    | 硬件显示屏         | device, monitor, screen     |
 | Display                    | The Hardware Display Settings row for controlling the backlight                                     | 显示屏             | Screen                      |
 | Turn Display Off           | Switches off the Hardware Display backlight while the USB connection stays active                   | 熄灭显示屏         | Turn Screen Off             |

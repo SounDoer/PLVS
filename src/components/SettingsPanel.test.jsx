@@ -275,11 +275,13 @@ describe("SettingsPanel", () => {
     // several are running.
     expect(missing).toEqual([
       "hardwareDisplay.workbench",
+      "hardwareDisplay.preset",
       "hardwareDisplay.display",
       "about.checkForUpdates",
     ]);
     fireEvent.click(screen.getByRole("switch", { name: "hardware display" }));
     expect(visible("hardwareDisplay.display")).toBeTruthy();
+    expect(visible("hardwareDisplay.preset")?.textContent).toContain("Follow Desktop");
     fireEvent.click(screen.getByRole("switch", { name: "hardware display" }));
     rerender(<SettingsPanel {...props} updateStatus="idle" />);
     expect(visible("about.checkForUpdates")).toBeTruthy();
