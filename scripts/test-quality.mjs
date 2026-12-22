@@ -152,7 +152,7 @@ export function inspectTests(source, file = "fixture.test.js") {
 // Detect the known native decoder false pass. Do not infer arbitrary Rust control flow.
 export function silentDecoderSkips(source, file) {
   const guards =
-    /\bif\s+!\s*(?:\w+::)*locate_sidecar\(\s*"ff(?:mpeg|probe)"\s*\)\s*\.(?:exists|is_file)\(\)\s*\{\s*(?:e?println!\([^;]*\);\s*)?return\s*;\s*\}/g;
+    /\bif\s+!\s*(?:\w+::)*locate_sidecar\(\s*"ff(?:mpeg|probe)"\s*\)\s*\.(?:exists|is_file)\(\)\s*\{\s*(?:e?println!\([^\n]*?\);\s*)?return\s*;\s*\}/g;
   return Array.from(
     source.matchAll(guards),
     (match) =>

@@ -112,13 +112,17 @@ describe("ordinary CI lanes", () => {
     expect(mutation).toBeDefined();
     expect(mutation.if).toBeUndefined();
     expect(mutation["continue-on-error"]).toBeFalsy();
-    expect(steps.some((step) => step.run?.startsWith("node scripts/test-metrics.mjs "))).toBe(true);
-    expect(
-      steps.some(
-        (step) =>
-          step.with?.path === "artifacts/metrics.json" && step.with["if-no-files-found"] === "error"
-      )
-    ).toBe(true);
+    const metrics = steps.find((step) => step.run?.startsWith("node scripts/test-metrics.mjs "));
+    const upload = steps.find((step) => step.with?.path === "artifacts/metrics.json");
+    for (const step of [metrics, upload]) {
+      expect(step).toBeDefined();
+      expect(step.if).toBeUndefined();
+      expect(step["continue-on-error"]).toBeFalsy();
+    }
+    expect(upload.uses).toMatch(/^actions\/upload-artifact@/);
+    expect(upload.with["if-no-files-found"]).toBe("error");
+    expect(steps.indexOf(metrics)).toBeGreaterThan(steps.indexOf(tests[1]));
+    expect(steps.indexOf(upload)).toBeGreaterThan(steps.indexOf(metrics));
     const scripts = JSON.parse(readFileSync("package.json", "utf8")).scripts;
     for (const command of ["check", "check:contracts"])
       expect(scripts[command]).toContain("&& npm run test:mutations");

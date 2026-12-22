@@ -134,8 +134,9 @@ without imposing a mutation score on unrelated work.
   and unchecked returns in straight-line statements and if/else branches.
   It compares literal callback tokens in the same block, ignoring comments
   and spacing. Preserve distinct fixtures, setup scopes and parameter tables.
-  A separate guard rejects the old file-analysis pattern that returned early\n when a decoder was missing. Other native cases, shared helpers and equivalent
-  implementation needs human review. A call by itself cannot prove a result.
+  A separate guard rejects the old file-analysis pattern that returned early
+  when a decoder was missing. Other native tests, shared helpers and equivalent
+  implementations need human review. A call by itself cannot prove a result.
 - Run `npm run test:mutations` for Preset opacity, displayed Stats precision and
   conflict retries. The local change gate and the CI contracts job run these
   three probes. Each runs the real suite in a clean process, then transforms

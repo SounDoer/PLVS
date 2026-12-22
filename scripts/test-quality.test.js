@@ -10,7 +10,7 @@ it("checks the default suite without loading marketing tooling", () => {
 
 it("rejects missing decoder returns with or without a skip message", () => {
   const source =
-    'if !crate::locate_sidecar("ffmpeg").exists() { eprintln!("missing"); return; }\nif !locate_sidecar("ffprobe").is_file() { return; }';
+    'if !crate::locate_sidecar("ffmpeg").exists() { eprintln!("missing; skipping test"); return; }\nif !locate_sidecar("ffprobe").is_file() { return; }';
   expect(silentDecoderSkips(source, "session.rs")).toEqual([
     "session.rs:1 Missing decoder silently passes",
     "session.rs:2 Missing decoder silently passes",
