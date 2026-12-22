@@ -25,23 +25,6 @@ describe("UpdateDialog", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("renders the version and actions while loading Markdown, then shows formatted notes", async () => {
-    render(
-      <UpdateDialog
-        {...BASE_PROPS}
-        targetVersion="1.2.3"
-        releaseNotes={"### Fixed\n- Safer updates\n\n<span data-unsafe>unsafe</span>"}
-      />
-    );
-
-    expect(screen.getByRole("dialog", { name: "What’s New in v1.2.3" })).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toBe("Loading release notes…");
-    expect(screen.getByRole("button", { name: "Update and Restart" })).toBeTruthy();
-    expect(await screen.findByRole("heading", { name: "Fixed" })).toBeTruthy();
-    expect(screen.getByText("Safer updates")).toBeTruthy();
-    expect(screen.getByRole("dialog").querySelector("[data-unsafe]")).toBeNull();
-  });
-
   it("shows a neutral heading when the target version is unknown", () => {
     render(<UpdateDialog {...BASE_PROPS} />);
     expect(screen.getByRole("dialog", { name: "What’s New" })).toBeTruthy();

@@ -263,7 +263,7 @@ describe("usePackTransfer export outcome", () => {
 
   it("reports a failed write", async () => {
     savePackFile.mockResolvedValue("C:/out.plvsloudness");
-    writeProfileFile.mockRejectedValue(new Error("disk full"));
+    writeProfileFile.mockRejectedValueOnce(new Error("disk full"));
     const { result } = renderHook(() => usePackTransfer());
     let outcome;
     await act(async () => {

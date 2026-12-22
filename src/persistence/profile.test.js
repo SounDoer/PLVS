@@ -82,6 +82,13 @@ describe("profile API", () => {
   afterEach(() => {
     localStorage.clear();
     vi.restoreAllMocks();
+    // Resetting the module cache alone leaves doMock registrations active.
+    vi.doUnmock("./index.js");
+    vi.doUnmock("./pluginStoreBackend.js");
+    vi.doUnmock("../ipc/env.js");
+    vi.doUnmock("../ipc/commands.js");
+    vi.doUnmock("@tauri-apps/plugin-process");
+    vi.doUnmock("../runtime/coordination.js");
     vi.resetModules();
   });
 

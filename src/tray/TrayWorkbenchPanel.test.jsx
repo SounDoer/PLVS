@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
@@ -13,7 +13,11 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: vi.fn() }));
 
-afterEach(() => {
+afterEach(async () => {
+  cleanup();
+  // jsdom schedules rendering with a timeout. Dropping that timeout while
+  // restoring the real clock can leave subsequent animation frames pending.
+  if (vi.isFakeTimers()) await vi.runOnlyPendingTimersAsync();
   vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();

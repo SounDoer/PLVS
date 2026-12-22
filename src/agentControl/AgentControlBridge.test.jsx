@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
 
 import { createRevisionClock } from "./bridge/revisionClock.js";
@@ -194,6 +194,11 @@ vi.mock("./EditorDraftContext.jsx", () => ({
 import { AgentControlBridge } from "./AgentControlBridge.jsx";
 
 describe("AgentControlBridge", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    transport.lifecycle = "stopped";
+  });
+
   it("renders nothing and builds every area from its owner", async () => {
     const { container } = render(<AgentControlBridge />);
 
