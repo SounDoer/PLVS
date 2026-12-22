@@ -38,6 +38,58 @@ fn fixture() -> Writer {
 }
 
 #[test]
+fn clear_releases_the_archive_after_the_last_read_and_restarts_at_zero() {
+  use crate::engine::history_file::{read_at, write_at};
+  let cache = tempfile::tempdir().unwrap();
+  let mut writer = fixture();
+  writer.cache = cache.path().to_owned();
+  (writer.file, writer.reader) = open_archive(&writer.cache).unwrap();
+  let old = writer.file.seal(&[1; 8192], write_at).unwrap();
+  let files = || {
+    cache
+      .path()
+      .join("live-history")
+      .read_dir()
+      .unwrap()
+      .count()
+  };
+  let baseline = files();
+  let cut = writer.published(&mut writer.views.lock().unwrap()).clone();
+  let reader = Arc::downgrade(&cut.file);
+  writer.reset(2);
+  assert!(writer.views.lock().unwrap().live.is_none());
+  assert_eq!(writer.file.end, 0);
+  assert_eq!(writer.reader.metadata().unwrap().len(), 0);
+  let new = writer.file.seal(&[2; 4096], write_at).unwrap();
+  assert_eq!(read_at(&cut.file, &old).unwrap(), [1; 8192]);
+  drop(cut);
+  assert!(reader.upgrade().is_none());
+  assert_eq!(files(), baseline);
+  assert_eq!(read_at(&writer.reader, &new).unwrap(), [2; 4096]);
+  writer.reset(3);
+  assert_eq!(writer.reader.metadata().unwrap().len(), 0);
+  assert_eq!(files(), baseline);
+  drop(writer);
+  assert_eq!(files(), 0);
+}
+
+#[test]
+fn clear_with_unavailable_cache_only_truncates_after_readers_leave() {
+  use crate::engine::history_file::{read_at, write_at};
+  let invalid = tempfile::NamedTempFile::new().unwrap();
+  let mut writer = fixture();
+  writer.cache = invalid.path().to_owned();
+  let old = writer.file.seal(&[1; 8192], write_at).unwrap();
+  let cut = writer.published(&mut writer.views.lock().unwrap()).clone();
+  writer.reset(2);
+  assert_eq!(read_at(&cut.file, &old).unwrap(), [1; 8192]);
+  drop(cut);
+  writer.reset(3);
+  assert_eq!(writer.reader.metadata().unwrap().len(), 0);
+  assert_eq!(writer.file.end, 0);
+}
+
+#[test]
 fn stop_keeps_retirement_pending_until_the_last_queued_clear_is_visible() {
   let mut writer = fixture();
   let generation = writer.views.lock().unwrap().generation;

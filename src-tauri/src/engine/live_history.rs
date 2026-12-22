@@ -438,8 +438,7 @@ impl Session {
     views: Arc<Mutex<Views>>,
     generation: u64,
   ) -> Option<Capture> {
-    let file = Blocks::create(&self.cache).ok()?;
-    let reader = Arc::new(file.file.try_clone().ok()?);
+    let (file, reader) = open_archive(&self.cache).ok()?;
     let events = Arc::new(Mutex::new(Notice {
       generation,
       detach_after: None,
@@ -647,6 +646,12 @@ impl Notice {
   }
 }
 
+fn open_archive(cache: &std::path::Path) -> std::io::Result<(Blocks, Arc<File>)> {
+  let file = Blocks::create(cache)?;
+  let reader = Arc::new(file.file.try_clone()?);
+  Ok((file, reader))
+}
+
 impl Writer {
   fn published<'a>(&self, state: &'a mut Views) -> &'a mut Arc<Cut> {
     state.live.get_or_insert_with(|| {
@@ -722,9 +727,31 @@ impl Sink<Observation> for Writer {
       ..Default::default()
     };
     let snapshot = initial.snapshot();
-    if let Ok(mut state) = self.views.lock() {
-      *state = initial;
+    // Retire the old allocator before dropping its indexes. In-flight cuts
+    // keep their own file handle until the last read finishes.
+    if self.file.end != 0 {
+      match open_archive(&self.cache) {
+        Ok(pair) => {
+          (self.file, self.reader) = pair;
+        }
+        Err(error) => log::warn!("Could not replace Live history file on Clear: {error}"),
+      }
     }
+    let retired = self
+      .views
+      .lock()
+      .ok()
+      .map(|mut state| std::mem::replace(&mut *state, initial));
+    drop(retired);
+    // If creation failed, truncate only when no cut can still read the file.
+    // Otherwise keep using the existing leases and their pin protections.
+    if self.file.end != 0 && Arc::get_mut(&mut self.reader).is_some() {
+      if let Err(error) = self.file.truncate() {
+        log::warn!("Could not truncate Live history file on Clear: {error}");
+      }
+    }
+    self.next_space_check = Instant::now();
+    self.constrained = false;
     let app = self
       .app
       .lock()

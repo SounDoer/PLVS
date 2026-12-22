@@ -446,8 +446,11 @@ expire. Switch back to the original settings to review those readings. If no pan
 those settings for part of the recording, that interval stays empty.
 
 With history enabled, PLVS keeps Live measurements and waveform summaries in a temporary file in its local cache.
-The file contains no audio recording. Stop and Start keep the session available. Quitting PLVS
-releases it. On low disk space PLVS may shorten the available history or pause history recording.
+The file contains no audio recording. PLVS reuses space as history expires, so the file may
+stay the same size even after you shorten History Length. Stop and Start keep the session available.
+Clear discards the old history and releases its disk space once any reads in progress finish.
+If Live is running, new history starts accumulating immediately. Quitting PLVS also releases the file.
+On low disk space PLVS may shorten the available history or pause history recording.
 A status notice tells you when this happens. Live metering continues.
 
 **Live Dialogue Detection** is on by default. Turn it off to reduce processing load when you
