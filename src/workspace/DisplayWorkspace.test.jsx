@@ -3,6 +3,8 @@ import { fireEvent, render, within } from "@testing-library/react";
 import { it, expect, vi } from "vitest";
 import { DisplayWorkspace } from "./DisplayWorkspace.jsx";
 import { displayLayout } from "./displayLayout.js";
+import { resolveInterfacePreferences, UI_PREFERENCES } from "../preferences/data.js";
+import { applyLayoutToDocument, applyThemeToDocument } from "../preferences/applyDocumentTheme.js";
 import { buildStatsMetrics } from "../lib/statsCatalog.js";
 
 // Fail even on transitive imports. No desktop provider or boot globals are installed.
@@ -62,4 +64,14 @@ it("isolates viewer choices, keeps pin proportions and drops removed tabs", () =
   expect(a.container.querySelector("[data-ui-panel]").getAttribute("data-ui-panel")).toBe("a");
   expect(a.container.querySelector("[inert]")).toBeNull();
   expect(a.container.querySelector('[aria-label="restore layout"]')).toBeNull();
+});
+
+it("uses the host size and theme without loading viewer preferences", () => {
+  const prefs = resolveInterfacePreferences(UI_PREFERENCES, "large");
+  applyLayoutToDocument(prefs);
+  const theme = applyThemeToDocument("plvs-dark");
+  expect(document.documentElement.style.getPropertyValue("--ui-font-m")).toBe(
+    prefs.scale.fontM + "px"
+  );
+  expect(document.documentElement.dataset.theme).toBe(theme.id);
 });

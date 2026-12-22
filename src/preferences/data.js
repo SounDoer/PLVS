@@ -45,3 +45,11 @@ export const UI_PREFERENCES = {
     },
   },
 };
+
+/**
+ * @param {string} rawSize
+ */
+export function resolveInterfacePreferences(prefs = UI_PREFERENCES, rawSize) {
+  const scale = interfaceScale(rawSize);
+  return prefs.scale === scale ? prefs : { ...prefs, scale };
+}
