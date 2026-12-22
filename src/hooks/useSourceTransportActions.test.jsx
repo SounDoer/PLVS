@@ -158,7 +158,7 @@ describe("useSourceTransportActions", () => {
     ["stopLive", { running: true, selectedOffset: 0 }],
     ["startLive", { sourceMode: "file" }],
     ["startLive", { liveLifecycle: "restarting" }],
-  ])("never turns stale %s into another action", async (action, options) => {
+  ])("never turns stale %s into another action with %j", async (action, options) => {
     const clearSnapshot = vi.fn();
     const { result, props } = renderActions({ ...options, clearSnapshot });
     await act(() => result.current.onSourceTransportAction(action));

@@ -166,7 +166,7 @@ describe("UI visual walkthrough manifest", () => {
       },
       "UI target",
     ],
-  ])("rejects executable, escaping, undeclared, or confirmation-shaped input", (value, message) => {
+  ])("rejects unsafe walkthrough input (case %#)", (value, message) => {
     expect(validateWalkthroughManifest(value).join("\n")).toMatch(message);
   });
 

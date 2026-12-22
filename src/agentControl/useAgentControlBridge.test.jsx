@@ -1104,7 +1104,7 @@ describe("useAgentControlBridge", () => {
     [{ expectedUiGeneration: 9 }, {}, "uiGenerationConflict"],
     [{ expectedDraftGeneration: 9 }, {}, "draftGenerationConflict"],
     [{}, { stale: true }, "draftStale"],
-  ])("refuses stale Save tokens or sources before mutation", async (overrides, draft, reason) => {
+  ])("refuses Save before mutation for %j and draft %j (%s)", async (overrides, draft, reason) => {
     const surfaceId = `ui-${"a".repeat(16)}`;
     const save = vi.fn();
     const flush = vi.fn();

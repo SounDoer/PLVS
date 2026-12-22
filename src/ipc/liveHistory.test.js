@@ -71,17 +71,18 @@ describe("Live history range", () => {
       after: 3,
     });
   });
-  it.each([page([], true), page([3]), page([4], false, 10)])(
-    "rejects a stale or non-advancing continuation",
-    async (next) => {
-      vi.mocked(invoke)
-        .mockResolvedValueOnce(page([3], true))
-        .mockResolvedValueOnce(next);
-      const reader = readLiveHistoryRange(1, 0, 11, new AbortController().signal);
-      await reader.next();
-      await expect(reader.next()).rejects.toThrow(/history/);
-    }
-  );
+  it.each([
+    ["an empty page with more data", page([], true)],
+    ["a repeated frame", page([3])],
+    ["a changed sequence", page([4], false, 10)],
+  ])("rejects a continuation with %s", async (_reason, next) => {
+    vi.mocked(invoke)
+      .mockResolvedValueOnce(page([3], true))
+      .mockResolvedValueOnce(next);
+    const reader = readLiveHistoryRange(1, 0, 11, new AbortController().signal);
+    await reader.next();
+    await expect(reader.next()).rejects.toThrow(/history/);
+  });
   it("discards a reply after release", async () => {
     const controller = new AbortController();
     vi.mocked(invoke).mockResolvedValueOnce(page([1]));

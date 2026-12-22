@@ -170,7 +170,7 @@ describe("normalizeAgentControlRequest", () => {
       ["editorDraft.describe", { kind: "profile" }, "kind"],
       ["editorDraft.describe", { kind: "theme", state: {} }, "state"],
       ["editorDraft.inspect", { kind: "theme", surfaceId: "old" }, "surfaceId"],
-    ])("rejects invalid %s params", (method, params, path) => {
+    ])("rejects invalid %s params %j (case %#)", (method, params, path) => {
       expect(normalizeAgentControlRequest(request(method, params))).toMatchObject({
         ok: false,
         error: { reason: "invalidParams", path: `$.params.${path}` },
@@ -322,7 +322,7 @@ describe("normalizeAgentControlRequest", () => {
       ["ui.show.themeEditor", { mode: "customize", themeId: "plvs-light", page: "review" }, "page"],
       ["ui.show.loudnessProfileEditor", { mode: "create", profileId: "profile-1" }, "profileId"],
       ["ui.show.loudnessProfileEditor", { mode: "edit" }, "profileId"],
-    ])("rejects invalid authoring combination for %s", (method, params, field) => {
+    ])("rejects invalid authoring combination for %s %j", (method, params, field) => {
       expect(
         normalizeAgentControlRequest(
           request(method, { ...params, expectedRevision: 4, expectedUiGeneration: 7 })
@@ -974,7 +974,7 @@ describe("normalizeAgentControlRequest", () => {
     [{ offsetSec: -0.1, expectedRevision: 1 }, "$.params.offsetSec"],
     [{ offsetSec: Number.NaN, expectedRevision: 1 }, "$.params.offsetSec"],
     [{ offsetSec: Number.POSITIVE_INFINITY, expectedRevision: 1 }, "$.params.offsetSec"],
-  ])("rejects invalid snapshot selection params %j", (params, path) => {
+  ])("rejects invalid snapshot selection params %o (case %#)", (params, path) => {
     expect(
       normalizeAgentControlRequest(request("transport.snapshot.select", params))
     ).toMatchObject({ ok: false, error: { reason: "invalidParams", path, code: -32602 } });
@@ -988,7 +988,7 @@ describe("normalizeAgentControlRequest", () => {
     ["transport.file.reanalyze", { sessionId: "file-1", expectedRevision: 1 }],
     ["transport.file.restore", { sessionId: "file-1", expectedRevision: 1 }],
     ["transport.file.stop", { sessionId: "file-1", expectedRevision: 1 }],
-  ])("normalizes %s action options without dry-run", (method, params) => {
+  ])("normalizes %s action options %j without dry-run", (method, params) => {
     expect(normalizeAgentControlRequest(request(method, params))).toEqual({
       ok: true,
       request: { id: "req-1", method, params },

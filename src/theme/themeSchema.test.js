@@ -149,7 +149,7 @@ describe("normalizeThemeDocumentShape", () => {
       ],
     ],
     [[{ position: 0, color: "#000" }]],
-  ])("rejects invalid Intensity stops", (stops) => {
+  ])("rejects invalid Intensity stops %j", (stops) => {
     const raw = validTheme();
     raw.palettes.intensity.stops = stops;
     expect(normalizeThemeDocumentShape(raw)).toBeNull();

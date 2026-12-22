@@ -18,7 +18,7 @@ describe("display-owned label layout", () => {
     ["stereo-map", { mode: "correlation", range: { min: -1, max: 1 }, freqRange }],
     ["spectrogram", { mode: "heatmap", orientation: "right-to-left", freqRange }],
     ["spectrogram", { mode: "heatmap", orientation: "bottom-to-top", freqRange }],
-  ])("does not estimate label collisions for %s", (moduleId, controls) => {
+  ])("does not estimate label collisions for %s %j", (moduleId, controls) => {
     const ticks = (device) => deviceAxisTicks(moduleId, controls, frame, {}, ["L", "R"], device);
     const large = displayFromHello({ label: [100, 100] });
     expect(ticks(large)).toEqual(ticks(display));

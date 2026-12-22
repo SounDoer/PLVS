@@ -11,7 +11,7 @@ import stereoMapFixtures from "../../shared/stereo-map-request-key-fixtures.json
 // shared fixture. The Rust validator (src-tauri/src/ipc/commands.rs) asserts the same fixture,
 // so the key grammar cannot drift on one side without failing a test.
 describe("analysis request key format (shared fixture)", () => {
-  it.each(fixtures.spectrum)("spectrum %o derives its fixture key", (entry) => {
+  it.each(fixtures.spectrum)("spectrum derives $key", (entry) => {
     const spectrumChannel =
       entry.type === "single"
         ? { type: "single", ch: entry.ch }

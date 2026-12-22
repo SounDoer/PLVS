@@ -52,7 +52,7 @@ describe("panel presentation", () => {
       panelPresentation: { workspace: { hidePanelHeaders: false } },
       focusView: { compactPanels: true },
     },
-  ])("rejects unsupported or conflicting controls before mutation", (patch) => {
+  ])("rejects unsupported or conflicting controls %j before mutation", (patch) => {
     const result = planViewUpdate({}, { pinned: true, ...patch });
     expect(result.issues.length).toBeGreaterThan(0);
     expect(result.changed).toEqual([]);

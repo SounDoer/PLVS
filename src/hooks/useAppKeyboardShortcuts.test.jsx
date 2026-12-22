@@ -52,7 +52,7 @@ describe("useAppKeyboardShortcuts", () => {
   it.each([
     [{ key: "1", ctrlKey: true }, "toggleLiveCapture"],
     [{ key: "2", ctrlKey: true }, "toggleLiveSnapshot"],
-  ])("dispatches a configured toggle", (eventInit, actionId) => {
+  ])("dispatches %j as %s", (eventInit, actionId) => {
     const dispatchShortcutAction = vi.fn();
     renderHook(() =>
       useAppKeyboardShortcuts({

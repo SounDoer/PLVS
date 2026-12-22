@@ -101,7 +101,7 @@ describe("preview fixture comparison", () => {
     ["visuals", "waveform", 0, "min", 0],
     ["visuals", "spectrogramByKey", "pair", 0, "atMs"],
     ["visuals", "vectorscopeResultsByKey", "pair", "correlation"],
-  ])("keeps %j exact even for tiny changes", (...path) => {
+  ])("keeps %j exact even for tiny changes (path %#)", (...path) => {
     const expected = fixture();
     expect(comparePreviewFixtures(expected, change(expected, path, 1e-9))).toMatchObject({
       matches: false,

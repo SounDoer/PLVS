@@ -7,7 +7,7 @@ describe("dock accessory visibility", () => {
     [{ userOpen: false, editorOpen: true }, true],
     [{ userOpen: false, editorOpen: false, forceVisible: true }, true],
     [{ userOpen: false, editorOpen: false }, false],
-  ])("shows the header only on request, for an editor, or for an error", (input, expected) => {
+  ])("evaluates Dock header visibility for %j as %s", (input, expected) => {
     expect(shouldShowDockHeader(input)).toBe(expected);
   });
 });

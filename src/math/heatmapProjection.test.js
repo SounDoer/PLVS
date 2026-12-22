@@ -188,7 +188,7 @@ it.each([
   [1000, -40, "-40.0 dB"],
   [8000, -40, "-31.0 dB"],
   [8000, -183.5, "-"],
-])("matches Tilt at %s Hz in both hover paths", (hz, raw, label) => {
+])("matches Tilt at %s Hz and %s dB in both hover paths", (hz, raw, label) => {
   const bands = grid(hz),
     snap = { bands, dbList: [raw], dbListB: null, timestampMs: 0 };
   const view = { length: 1, rowAt: () => snap, timestampAt: (i) => (i === 0 ? 0 : NaN) };
