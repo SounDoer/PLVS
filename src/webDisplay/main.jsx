@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import { flushSync } from "react-dom";
 import { isWebDisplay } from "../ipc/env.js";
 import { openWebDisplayConnection, webDisplaySocketUrl } from "../ipc/webDisplayConnection.js";
 import { startWebDisplayStats } from "../ipc/webDisplayStats.js";
@@ -47,7 +48,8 @@ if (/^[a-f0-9]{32}$/.test(invitation) || (local && !invitation)) {
   let stopStats = invitation ? null : startWebDisplayStats(connection);
   window.addEventListener("pagehide", () => {
     stopStats?.();
-    connection.suspend();
+    // The page can be cached as soon as this handler returns.
+    flushSync(() => connection.suspend());
   });
   window.addEventListener("pageshow", (event) => {
     if (!event.persisted) return;

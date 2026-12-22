@@ -72,7 +72,7 @@ export function openWebDisplayConnection(
       delay = Math.min(8000, delay * 2);
     };
   }
-  function suspend() {
+  function disconnect() {
     suspended = true;
     clearTimeout(timeout);
     clearTimeout(timer);
@@ -82,7 +82,13 @@ export function openWebDisplayConnection(
   }
   function stop() {
     stopped = true;
-    suspend();
+    disconnect();
+  }
+  // The browser can cache the page as it stands and show it again after sharing has ended.
+  function suspend() {
+    if (stopped) return;
+    disconnect();
+    show(null, "Reconnecting to PLVS…");
   }
   connect();
   return {

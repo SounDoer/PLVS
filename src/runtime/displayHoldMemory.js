@@ -31,7 +31,7 @@ export function createDisplayHoldMemory() {
   };
 }
 
-export function captureDisplayHolds(intake, boundary, format) {
+export function captureDisplayHolds(intake, boundary, format, stopped = null) {
   if (!format || boundary.measurementId == null) return null;
   // Tracker arrays are mutable, and replacement connections can briefly overlap.
   // Copy only the held values. No slab, delivery channel or page survives here.
@@ -44,9 +44,11 @@ export function captureDisplayHolds(intake, boundary, format) {
     spectrum: intake.liveSpectrumHolds.saveHolds(),
     panels: intake.livePanelPeaks.saveHolds(),
     levels: intake.peakRuntime.saveHolds(),
+    stopped,
   });
 }
 
+// Returns the checkpoint's stopped curves, null when nothing compatible was saved.
 export function restoreDisplayHolds(saved, intake, boundary, format) {
   if (
     !saved ||
@@ -57,11 +59,12 @@ export function restoreDisplayHolds(saved, intake, boundary, format) {
     saved.sampleRate !== format.sampleRate ||
     JSON.stringify(saved.roles) !== JSON.stringify(format.roles)
   )
-    return;
+    return null;
 
   const centers = format.centers;
   intake.liveSpectrumHolds.restoreHolds(saved.spectrum, centers);
   intake.livePanelPeaks.restoreHolds(saved.panels, centers);
   if (!(boundary.samplePeakReset > saved.resetVersion))
     intake.peakRuntime.restoreHolds(saved.levels);
+  return saved.stopped;
 }

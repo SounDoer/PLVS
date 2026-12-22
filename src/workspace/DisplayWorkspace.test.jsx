@@ -108,3 +108,32 @@ it("resolves each cross-axis pin within its parent, including a tab hidden on th
   fireEvent.click(within(viewer.container).getByRole("tab", { name: "b" }));
   expect(style("b")).toContain("width: 40%");
 });
+
+it("keeps the host's unused space when every panel of a split is pinned", () => {
+  const pinned = { a: { width: 200 }, c: { width: 200 } };
+  const flex = (width) => {
+    const state = displayLayout(
+      { ...host, pinnedPanelsById: pinned },
+      { width, height: 200, dividerPx: 4 }
+    );
+    const { container } = render(<DisplayWorkspace {...data} state={state} />);
+    return ["a", "c"].map((id) =>
+      container.querySelector(`[data-ui-panel="${id}"]`).getAttribute("style")
+    );
+  };
+  for (const style of flex(804)) expect(style).toContain("calc(25% ");
+  for (const style of flex(404)) expect(style).toContain("calc(50% ");
+});
+
+it("keeps drawing a Spectrum panel while it is enlarged", () => {
+  const state = displayLayout(
+    { tree: leaf("s"), panelOrder: ["s"], panelsById: { s: { id: "s", moduleId: "spectrum" } } },
+    measure
+  );
+  const { container } = render(<DisplayWorkspace {...data} state={state} />);
+  const before = container.querySelectorAll("svg").length;
+  expect(before).toBeGreaterThan(1);
+  fireEvent.click(within(container).getByLabelText("enlarge panel"));
+  expect(within(container).getByLabelText("restore layout")).toBeTruthy();
+  expect(container.querySelectorAll("svg")).toHaveLength(before);
+});

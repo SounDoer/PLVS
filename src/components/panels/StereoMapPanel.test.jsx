@@ -632,6 +632,42 @@ describe("StereoMapPanel", () => {
     expect(ctx.fill).toHaveBeenCalled();
   });
 
+  it("refreshes a resting readout when the requested Snapshot arrives", () => {
+    const snapshot = (pr) => ({
+      derived: deriveStereoMapRow(
+        "position",
+        { ...primitiveRow(), pr },
+        {
+          lowerBound: -1,
+          upperBound: 1,
+        }
+      ),
+    });
+    // The same controls on every render, as in the app, so only the Snapshot can refresh it.
+    const panelControls = {
+      stereoMapPair: { x: 0, y: 1 },
+      stereoMapMode: STEREO_MAP_MODES.POSITION,
+    };
+    const tree = (offset, result) =>
+      stereoMapPanelTree(
+        baseAudioData({
+          selectedOffset: offset,
+          panelControls,
+          resolveStereoMapSnapshotForKey: () => result,
+        })
+      );
+    const { container, rerender } = render(tree(1, snapshot(primitiveRow().pr)));
+    const chart = screen.getByTestId("stereo-map-chart");
+    fireEvent.pointerMove(chart, { clientX: 0, clientY: 130 });
+    const hud = () => container.querySelector("[data-chart-hover-hud]")?.textContent;
+    const before = hud();
+    expect(before).toBeTruthy();
+    rerender(tree(80, { readState: "pending" }));
+    rerender(tree(80, snapshot(primitiveRow().pr.map((value) => value / 4))));
+    expect(hud()).toBeTruthy();
+    expect(hud()).not.toBe(before);
+  });
+
   it("keeps the canvas mounted only until a pending read resolves or fails", () => {
     const tree = (offset, result) =>
       stereoMapPanelTree(

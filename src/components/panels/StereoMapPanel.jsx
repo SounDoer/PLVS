@@ -332,10 +332,13 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
     // frame arrives, matching Spectrum/Vectorscope — never fall back to another request's data.
   }
 
+  // A held drawing gives way to the requested row without the cursor moving again.
+  const snapshotRead = holding ? "held" : snapResolved?.readState;
   const hoverKey = useMemo(
     () => ({
       liveRow,
       selectedOffset,
+      snapshotRead,
       mode,
       maxHold,
       reset,
@@ -349,6 +352,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
     [
       liveRow,
       selectedOffset,
+      snapshotRead,
       mode,
       maxHold,
       reset,

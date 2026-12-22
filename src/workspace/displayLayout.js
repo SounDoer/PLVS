@@ -6,6 +6,7 @@ import { normalizeAxisViewport, AXIS_VIEWPORTS } from "./axisViewports.js";
 // Traverse the shared tree only. Closed panels and Dock slots never enter the view.
 export function displayLayout(state, { width, height, dividerPx }) {
   const instances = new Map();
+  /** @returns {any} */
   function visit(node, w, h, direction = "h") {
     if (!node || isNodeEmpty(node, state.panelsById)) return null;
     if (node.type === "leaf") {
@@ -42,7 +43,10 @@ export function displayLayout(state, { width, height, dividerPx }) {
       dividerPx,
     });
     const sum = pixels.reduce((a, b) => a + b, 0);
+    const available = (horizontal ? w : h) - dividerPx * (children.length - 1);
     return {
+      // Only a split whose children are all pinned leaves host space unused.
+      ...(sum > 0 && sum < available - 0.5 ? { occupied: sum / available } : {}),
       type: "split",
       direction: node.direction,
       sizes: pixels.map((px) => (sum > 0 ? px / sum : 1 / pixels.length)),

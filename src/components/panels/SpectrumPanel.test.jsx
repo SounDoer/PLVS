@@ -405,6 +405,25 @@ describe("SpectrumPanel", () => {
     }
   });
 
+  it("refreshes a resting readout when the requested Snapshot arrives", () => {
+    stubHoverLayout();
+    const tree = (selectedOffset, dbList) =>
+      spectrumPanelTree({
+        selectedOffset,
+        resolveSpectrumSnapshotForKey: () =>
+          dbList
+            ? { data: { bands: BANDS.map((fCenter) => ({ fCenter })), dbList, dbListB: [] } }
+            : { readState: "pending" },
+      });
+    const { container, rerender } = render(tree(1, [-30, -30]));
+    fireEvent.pointerMove(screen.getByTestId("spectrum-chart"), { clientX: 0, clientY: 120 });
+    expect(container.textContent).toContain("-30.0 dB");
+    rerender(tree(80));
+    rerender(tree(80, [-70, -70]));
+    expect(container.textContent).toContain("-70.0 dB");
+    expect(container.textContent).not.toContain("-30.0 dB");
+  });
+
   it.each([
     ["pending", "Loading history…"],
     ["failed", "Could not read history"],

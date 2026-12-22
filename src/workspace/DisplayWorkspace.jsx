@@ -55,7 +55,6 @@ function DisplayLeaf({ node, state, style }) {
     axisViewports: axes,
     axesCollapsed: fit.axesCollapsed,
     panelVisible: !enlarged || expanded,
-    panelInFullscreen: expanded,
   };
   const slot =
     node.crossRatio == null

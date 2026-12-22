@@ -30,7 +30,9 @@ it("rejoins only the same Workbench, ignores late events and cancels retries", (
   sockets[0].hello("wrong");
   sockets[1].hello("first");
   expect(sockets[1].close).not.toHaveBeenCalled();
+  show.mockClear();
   connection.suspend();
+  expect(show).toHaveBeenLastCalledWith(null, "Reconnecting to PLVS…");
   vi.advanceTimersByTime(10000);
   expect(sockets).toHaveLength(2);
   connection.resume();

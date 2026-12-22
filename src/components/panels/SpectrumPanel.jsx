@@ -695,9 +695,18 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     },
     [releaseHoldSmoothing]
   );
+  // A held drawing gives way to the requested row without the cursor moving again.
+  const snapshotRead = holding ? "held" : snapResolved?.readState;
   const hoverKey = useMemo(
-    () => ({ liveSpectrumResult, selectedOffset, spectrumKey, tiltDbPerOctave, spectrumRange }),
-    [liveSpectrumResult, selectedOffset, spectrumKey, tiltDbPerOctave, spectrumRange]
+    () => ({
+      liveSpectrumResult,
+      selectedOffset,
+      snapshotRead,
+      spectrumKey,
+      tiltDbPerOctave,
+      spectrumRange,
+    }),
+    [liveSpectrumResult, selectedOffset, snapshotRead, spectrumKey, tiltDbPerOctave, spectrumRange]
   );
   const {
     hover: spectrumHover,

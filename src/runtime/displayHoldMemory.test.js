@@ -18,11 +18,17 @@ function setup() {
       levelMeter: { levelMeterMode: "peak", levelMeterMaxHold: "hold" },
     },
   };
-  async function open({ holdMemory = memory, signal = undefined, settings = {} } = {}) {
+  async function open({
+    holdMemory = memory,
+    signal = undefined,
+    settings = {},
+    readStopped = undefined,
+  } = {}) {
     const reader = await openLiveReader({
       attach: native.attach,
       signal,
       holdMemory,
+      readStopped,
       publish: vi.fn(),
       settings: { workspace, historyRetentionSec: 0, ...settings },
     });
@@ -160,4 +166,46 @@ it("does not let a delayed attach replace a newer view's checkpoint", () => {
   current.release();
   expect(memory.reserve().install(() => null)).toBe("current");
   expect(stale).not.toHaveBeenCalled();
+});
+
+it("restores its own stopped curves on reconnect until Live has run again", async () => {
+  const { native, open } = setup();
+  let elapsed = 100;
+  const readStopped = () => ({
+    displayAudio: { spectrumResultsByKey: { desktop: { smoothDb: [-9] } } },
+    getElapsedMs: () => elapsed,
+  });
+  const curves = (reader) => reader.read().displayAudio;
+  const a = await open({ readStopped });
+  a.send(1);
+  native.control({ streamId: null });
+  await vi.waitFor(() => expect(a.read().boundary.streamId).toBeNull());
+  const before = structuredClone(curves(a));
+  expect(before.spectrumResultsByKey[a.spec].smoothDb).toEqual([-4]);
+  await a.detach();
+
+  const b = await open({ readStopped });
+  for (const name of ["spectrumResultsByKey", "stereoMapResultsByKey"])
+    expect(curves(b)[name], name).toEqual(before[name]);
+  await b.detach();
+
+  // The display missed audio while it was away, so its last curve is no longer the stopped one.
+  elapsed = 900;
+  const c = await open({ readStopped });
+  expect(curves(c).spectrumResultsByKey).toEqual({});
+  await c.detach();
+});
+
+it("never restores stopped curves into another measurement", async () => {
+  const { native, open } = setup();
+  const readStopped = () => ({ displayAudio: {}, getElapsedMs: () => 100 });
+  const a = await open({ readStopped });
+  a.send(1);
+  native.control({ streamId: null });
+  await vi.waitFor(() => expect(a.read().boundary.streamId).toBeNull());
+  await a.detach();
+  native.control({ measurementId: 2, resetVersion: 2 });
+  const b = await open({ readStopped });
+  expect(b.read().displayAudio.spectrumResultsByKey).toEqual({});
+  await b.detach();
 });

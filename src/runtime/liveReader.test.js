@@ -445,3 +445,20 @@ it("seeds a stopped reader once and retains it through a silent resume only for 
   expect(stopped).toHaveBeenCalledOnce();
   await r.detach();
 });
+
+it("shows Desktop's stopped curves after switching to Follow Desktop, and its own on return", async () => {
+  const s = session();
+  const desktop = { displayAudio: { spectrumResultsByKey: { desktop: { smoothDb: [-9] } } } };
+  const r = await s.open(settings(), () => ({ ...desktop, getElapsedMs: () => 100 }));
+  const key = r.channel.requests.spectrum[0].key;
+  r.channel.send(1, 1, { bandGridId: 1, spectrumResultsByKey: { [key]: { smoothDb: [-4] } } });
+  s.control({ streamId: null });
+  await vi.waitFor(() => expect(r.read().boundary.streamId).toBeNull());
+  await r.configure({ ...settings(), followDesktop: true });
+  expect(r.read().displayAudio.spectrumResultsByKey.desktop.smoothDb).toEqual([-9]);
+  await r.configure(settings());
+  expect(r.read().displayAudio.spectrumResultsByKey).toEqual({
+    [key]: expect.objectContaining({ smoothDb: [-4] }),
+  });
+  await r.detach();
+});

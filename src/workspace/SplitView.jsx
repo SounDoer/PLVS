@@ -94,6 +94,8 @@ export function SplitView({ node, path, style, state, Leaf, Divider }) {
   );
   const dividerCount = Math.max(0, visibleChildIndices.length - 1);
   const sizingContext = getSplitSizingContext(visibleSizes, dividerCount, visiblePinnedPixels);
+  // A shared display's layout can leave part of a split unused (displayLayout.js).
+  if (node.occupied) sizingContext.fixedTotal /= node.occupied;
 
   return (
     <div

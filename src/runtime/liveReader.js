@@ -30,6 +30,16 @@ function demand(settings, display) {
   return settings.followDesktop ? null : display.requests;
 }
 
+function keyedCurves({ spectrumResultsByKey, stereoMapResultsByKey, vectorscopeResultsByKey }) {
+  return { spectrumResultsByKey, stereoMapResultsByKey, vectorscopeResultsByKey };
+}
+
+function addCurves(audio, curves) {
+  const added = keyedCurves(curves);
+  for (const name of Object.keys(added)) added[name] = { ...audio[name], ...added[name] };
+  return { ...audio, ...added };
+}
+
 // A Preset can change while stopped. Keep the original observation available
 // for the next selection, but expose only curves measured for this view's keys.
 function stoppedAudio(audio, derived) {
@@ -228,6 +238,13 @@ export async function openLiveReader({
     if (!scalarCapacity || !cursor?.position) changed();
   }
 
+  // Desktop never holds curves for this view's own keys. Its stopped clock tells a later
+  // connection whether Live has run since, which would make these curves out of date.
+  function stoppedCurves() {
+    const elapsedMs = boundary.streamId == null ? readStopped()?.getElapsedMs() : null;
+    return elapsedMs == null ? null : { elapsedMs, curves: keyedCurves(audio) };
+  }
+
   async function configure(next, input, streamId) {
     const resolved = resolveDisplayConfig(next, input);
     const replacement = demand(next, resolved);
@@ -236,6 +253,11 @@ export async function openLiveReader({
       if (closed) return;
       version = accepted;
       requests = replacement;
+    }
+    // No frame will bring Desktop's keys while stopped. Keep this view's own for its return.
+    if (next.followDesktop && !settings.followDesktop && streamId == null) {
+      const stopped = readStopped();
+      if (stopped) audio = addCurves(audio, stopped.displayAudio);
     }
     settings = next;
     display = resolved;
@@ -261,14 +283,15 @@ export async function openLiveReader({
     await configure(settings, format, next.streamId);
     if (closed) return;
     historyPending = !!state.historyPending;
+    let own = null;
     if (!previous && reservation) {
       const saved = reservation.install(() =>
         settings.followDesktop || historyPending
           ? null
-          : captureDisplayHolds(intake, boundary, format)
+          : captureDisplayHolds(intake, boundary, format, stoppedCurves())
       );
       if (!settings.followDesktop && !historyPending)
-        restoreDisplayHolds(saved, intake, next, format);
+        own = restoreDisplayHolds(saved, intake, next, format);
     }
     // The stopped meter archive has no keyed Live curves. Seed them once
     // alongside the Workbench holds, even with History enabled. The archive
@@ -281,8 +304,10 @@ export async function openLiveReader({
           audio = { ...audio, ...seed };
           measurementTimeMs = stopped.getElapsedMs();
         }
-        const { spectrumResultsByKey, stereoMapResultsByKey, vectorscopeResultsByKey } = seed;
-        audio = { ...audio, spectrumResultsByKey, stereoMapResultsByKey, vectorscopeResultsByKey };
+        audio = { ...audio, ...keyedCurves(seed) };
+        if (own?.elapsedMs === stopped.getElapsedMs()) {
+          audio = addCurves({ ...audio, ...own.curves }, seed);
+        }
       }
     }
     if (historyPending) return;
