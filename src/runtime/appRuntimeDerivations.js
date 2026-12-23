@@ -66,7 +66,7 @@ export function deriveDisplayAnalysis(state, topology, panels = [], docked = fal
     deriveAnalysisRequests(workspace, { channelCount: topology.channelCount }),
     docked ? dock : false
   );
-  return { workspace, dock, derived, requests: deriveBackendAnalysisRequests(derived) };
+  return { workspace, dock, docked, derived, requests: deriveBackendAnalysisRequests(derived) };
 }
 
 export function resolveFileAnalysisSettings(settings, requestInputs, selectedTrack) {

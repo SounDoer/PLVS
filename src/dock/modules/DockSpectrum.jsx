@@ -1,3 +1,4 @@
+import { dockPanelIdentity } from "../../analysis/analysisRequests.js";
 import { dockFrequencyViewport } from "../dockFrequencyViewport.js";
 import { usePanelChromeData } from "../../workspace/AudioDataContext.jsx";
 import { SpectrumPanel } from "../../components/panels/SpectrumPanel.jsx";
@@ -14,6 +15,7 @@ export function DockSpectrum({ controls }) {
     <div className="flex h-full min-h-0 min-w-0" data-testid="dock-spectrum">
       <PanelInstanceProvider
         value={{
+          panelId: controls?.panelId ? dockPanelIdentity(controls.panelId) : undefined,
           ...dockFrequencyViewport(
             "spectrum",
             panelControls,

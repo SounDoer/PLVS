@@ -61,7 +61,8 @@ reads `0%`).
 In the Workbench, switching tabs, opening a panel fullscreen or minimizing the window
 keeps Live measurements running while capture is active. You can inspect a Snapshot
 and return to the peaks measured in the meantime. Clearing a panel's local trace
-leaves other panels and Snapshot history intact. Level Meter **Hold** follows the
+leaves other panels and Snapshot history intact. Dock and Workspace panels keep separate
+traces even when they use the same channels and settings. Level Meter **Hold** follows the
 shared **Sample Peak Max**, so clearing that measurement affects all its displays.
 
 In File mode, **Hold** on Spectrum, Stereo Map and Polar Level includes peaks

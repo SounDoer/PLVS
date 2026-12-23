@@ -1,3 +1,4 @@
+import { readPanelPeaks, readSpectrumHold } from "../lib/displayPeakControls.js";
 import { deviceBandGrid } from "./deviceBandGrid.js";
 /**
  * The Spectrum panel's frames for the hardware display (device protocol, PanelData): what the
@@ -229,7 +230,7 @@ export function buildDeviceSpectrum({
   // As the panel keys its result: from the channels the source has, not only those requested.
   const key = spectrumRequestKeyFromControls(effectivePanelControls);
   const mode = controls.spectrumMaxHold;
-  const managed = resolveSnapshot ? null : liveSpectrumHolds?.read(panelId, key, mode);
+  const managed = resolveSnapshot ? null : readSpectrumHold(liveSpectrumHolds, panelId, key, mode);
   const liveHold = mode === "hold" && !resolveSnapshot && !managed;
   const trackLabels = peaks && controls.spectrumPeakMarkers;
   const liveDecay = mode === "decay" && !resolveSnapshot && !managed;
@@ -273,7 +274,7 @@ export function buildDeviceSpectrum({
   const panelKey = `${panelId}|${key}|${generation}`;
   const held = liveHold ? holds.fold(panel, panelKey, smooth, result.smoothDbB) : null;
   const decay = liveDecay ? holds.decay(panel, panelKey, getHistory?.(key), result, frameMs) : null;
-  const markers = resolveSnapshot ? null : livePanelPeaks?.read(panelId, key);
+  const markers = resolveSnapshot ? null : readPanelPeaks(livePanelPeaks, panelId, key);
   if (trackLabels && line && !markers) {
     const labelKey = `${panelKey}|${range.min}|${range.max}|${controls.spectrumTiltDbPerOctave}|${Boolean(resolveSnapshot)}`;
     trackPeaks(

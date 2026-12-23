@@ -9,3 +9,18 @@ export function displayPeakControls(controls, sourceMode, isSnapshot) {
     vectorscopePolarLevelMaxHold: visible(controls.vectorscopePolarLevelMaxHold),
   };
 }
+
+// A registered reader can be between revisions. Only standalone panels
+// without an owner may accumulate their own peaks during that interval.
+const waitingPeaks = Object.freeze({ config: {}, tracker: null, envelope: null, held: null });
+const waitingHold = Object.freeze({ primary: null, secondary: null, clear() {} });
+
+export function readPanelPeaks(owner, panelId, key) {
+  return owner && panelId ? (owner.read(panelId, key) ?? waitingPeaks) : null;
+}
+
+export function readSpectrumHold(owner, panelId, key, mode) {
+  return owner && panelId && mode !== "off"
+    ? (owner.read(panelId, key, mode) ?? waitingHold)
+    : null;
+}

@@ -1,3 +1,4 @@
+import { dockPanelIdentity } from "../../analysis/analysisRequests.js";
 import { dockFrequencyViewport } from "../dockFrequencyViewport.js";
 import { usePanelChromeData } from "../../workspace/AudioDataContext.jsx";
 import { StereoMapPanel } from "../../components/panels/StereoMapPanel.jsx";
@@ -14,6 +15,7 @@ export function DockStereoMap({ controls }) {
     <div className="flex h-full min-h-0 min-w-0" data-testid="dock-stereo-map">
       <PanelInstanceProvider
         value={{
+          panelId: controls?.panelId ? dockPanelIdentity(controls.panelId) : undefined,
           ...dockFrequencyViewport(
             "stereo-map",
             panelControls,

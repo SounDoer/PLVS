@@ -1204,10 +1204,15 @@ describe("SpectrumPanel Max", () => {
     expect(fillEdge(container, "secondary")).toContain(contourFor([-60, -15]));
   });
 
-  it("keeps a local hold for a Dock instance outside the Workbench subscriptions", () => {
-    const options = { id: "dock-spectrum", liveSpectrumHolds: createLiveSpectrumHolds() };
+  it("keeps the shared Dock hold and never seeds it from a pending frame", () => {
+    const liveSpectrumHolds = createLiveSpectrumHolds();
+    const options = { id: "dock:spectrum", liveSpectrumHolds };
     const { container, rerender } = render(workspaceFrame(-12, options));
     rerender(workspaceFrame(-50, options));
+    expect(fillEdge(container)).toContain(contourFor([-50, -65]));
+    liveSpectrumHolds.reconcile([{ panelId: options.id, key: LR_KEY }]);
+    liveSpectrumHolds.ingest({ [LR_KEY]: { smoothDb: [-12, -65], smoothDbB: [-60, -15] } });
+    rerender(workspaceFrame(-51, options));
     expect(fillEdge(container)).toContain(contourFor([-12, -65]));
   });
 

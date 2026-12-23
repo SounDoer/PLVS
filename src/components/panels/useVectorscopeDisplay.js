@@ -1,4 +1,4 @@
-import { displayPeakControls } from "../../lib/displayPeakControls.js";
+import { readPanelPeaks, displayPeakControls } from "../../lib/displayPeakControls.js";
 import { useSnapshotFrame } from "./useSnapshotFrame.js";
 import { notifyPanelHoldClear } from "../../lib/panelHoldClear.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -287,7 +287,7 @@ export function useVectorscopeDisplay() {
     snapResolved,
     liveVectorscopeResult,
     normalizedPanelControls,
-    livePolar: !isSnapshot ? livePanelPeaks?.read(panelId, vectorscopeKey) : null,
+    livePolar: !isSnapshot ? readPanelPeaks(livePanelPeaks, panelId, vectorscopeKey) : null,
     maxHoldResetKey,
     vectorscopeResetEpoch,
     fileDisplayIntake,

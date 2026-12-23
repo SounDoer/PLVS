@@ -1,3 +1,4 @@
+import { readPanelPeaks } from "../lib/displayPeakControls.js";
 import { CHART_FILL_OPACITY } from "../lib/chartFill.js";
 import { livePolarDecay } from "../math/maxHold.js";
 /**
@@ -347,7 +348,7 @@ export function buildDeviceVectorscope({
   } else {
     const history = getHistory(key);
     if (mode === "polarLevel") {
-      const live = livePanelPeaks?.read(panelId, key);
+      const live = readPanelPeaks(livePanelPeaks, panelId, key);
       const choice = controls.vectorscopePolarLevelMaxHold;
       if (live) {
         if (live.envelope) curves.level = Array.from(live.envelope, radiusByte);

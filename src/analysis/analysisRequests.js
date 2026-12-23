@@ -103,7 +103,7 @@ function pushRequest(map, key, panelId, payload) {
 /**
  * @param {string} panelId
  */
-function dockPanelIdentity(panelId) {
+export function dockPanelIdentity(panelId) {
   return `dock:${panelId}`;
 }
 

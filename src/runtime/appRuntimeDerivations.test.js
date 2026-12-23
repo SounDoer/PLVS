@@ -1,3 +1,7 @@
+import { reconcileLivePanels, resolveDisplayConfig } from "./displayConfig.js";
+import { createLivePanelPeaks } from "../lib/livePanelPeaks.js";
+import { createLiveSpectrumHolds } from "../lib/liveSpectrumHolds.js";
+import { readSpectrumHold, readPanelPeaks } from "../lib/displayPeakControls.js";
 import { describe, expect, it } from "vitest";
 import { deriveAnalysisRequests } from "../analysis/analysisRequests.js";
 import fixtures from "../../shared/analysis-request-key-fixtures.json";
@@ -256,4 +260,54 @@ it("keeps equal panel IDs local and resolves channel fallback per display", () =
   expect(get(other, wide)).toBe("vectorscope:pair:4:5");
   expect(get(other, narrow)).toBe("vectorscope:pair:0:1");
   expect(get(other, wide)).toBe("vectorscope:pair:4:5");
+});
+
+it("keeps Dock peaks independent even with the same panel ID and measurement", () => {
+  const controls = {
+    spectrumMaxHold: "hold",
+    spectrumPeakMarkers: true,
+    linkFrequencyViewport: false,
+    spectrumXMinFreq: 20,
+    spectrumXMaxFreq: 20000,
+  };
+  const state = workspace({
+    panelsById: { a: { moduleId: "spectrum" } },
+    panelControlsById: { a: controls },
+  });
+  const dockPanels = [
+    { panelId: "a", moduleId: "spectrum", controls },
+    {
+      panelId: "b",
+      moduleId: "vectorscope",
+      controls: { vectorscopeMode: "polarLevel", vectorscopePolarLevelMaxHold: "hold" },
+    },
+    { panelId: "c", moduleId: "stereo-map", controls: { stereoMapMaxHold: "hold" } },
+  ];
+  const view = resolveDisplayConfig(
+    { workspace: state, dockPanels, docked: true },
+    { channels: 2 }
+  );
+  const livePanelPeaks = createLivePanelPeaks(),
+    liveSpectrumHolds = createLiveSpectrumHolds();
+  const intake = { livePanelPeaks, liveSpectrumHolds };
+  reconcileLivePanels(intake, view, 1);
+  expect(view.requests.spectrum).toHaveLength(1);
+  const key = view.requests.spectrum[0].key;
+  liveSpectrumHolds.ingest({ [key]: { bandCentersHz: [100], smoothDb: [-15] } }, 100);
+  expect(livePanelPeaks.read("dock:a", key)?.config.kind).toBe("markers");
+  expect(livePanelPeaks.read("dock:b", view.derived.vectorscopeRequests[0].key)?.config.kind).toBe(
+    "polar"
+  );
+  expect(livePanelPeaks.read("dock:c", view.derived.stereoMapRequests[0].key)?.config.kind).toBe(
+    "stereo"
+  );
+  const hold = liveSpectrumHolds.read("dock:a", key);
+  expect(hold.primary[0]).toBe(-15);
+  hold.clear();
+  expect(liveSpectrumHolds.read("a", key).primary[0]).toBe(-15);
+  reconcileLivePanels(intake, { ...view, docked: false }, 1);
+  expect(liveSpectrumHolds.read("dock:a", key)).toBeNull();
+  expect(readSpectrumHold(liveSpectrumHolds, "dock:a", key, "hold").primary).toBeNull();
+  expect(readPanelPeaks(livePanelPeaks, "dock:a", key).tracker).toBeNull();
+  expect(readPanelPeaks(null, "a", key)).toBeNull();
 });

@@ -1,3 +1,4 @@
+import { dockPanelIdentity } from "../../analysis/analysisRequests.js";
 import { usePanelChromeData } from "../../workspace/AudioDataContext.jsx";
 import { LevelMeterPanel } from "../../components/panels/LevelMeterPanel.jsx";
 import { normalizeDockModuleControls } from "../dockModuleControls.js";
@@ -13,6 +14,7 @@ export function DockLevel({ controls }) {
     <div className="flex h-full min-h-0 min-w-0" data-testid="dock-level">
       <PanelInstanceProvider
         value={{
+          panelId: controls?.panelId ? dockPanelIdentity(controls.panelId) : undefined,
           panelControls,
           onPanelControlsChange: (next) =>
             controls?.onDockPanelControlsChange?.(controls.panelId, next),

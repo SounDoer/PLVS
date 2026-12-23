@@ -1,5 +1,10 @@
+import { dockModuleIdForPanelModuleId, panelModuleIdForDockModuleId } from "../dock/dockLayout.js";
+import { normalizeDockModuleControls } from "../dock/dockModuleControls.js";
+
 import { mergeDockRetainedKeys } from "../dock/dockAnalysisRequest.js";
 import {
+  deriveAnalysisRequests,
+  dockPanelIdentity,
   spectrumHoldSubscriptions,
   livePanelSubscriptions,
   deriveRetainedAnalysisKeys,
@@ -20,16 +25,54 @@ export function liveChannelTopology(input, channelLabelOverrides = {}) {
   };
 }
 
+// A native request can serve multiple panels. Derive subscriptions before
+// deduplication so a shared key never removes a Dock panel's own Hold.
+function dockSubscriptions(live) {
+  const panelsById = {};
+  const panelControlsById = {};
+  for (const panel of live.dock) {
+    const id = dockPanelIdentity(panel.panelId);
+    const moduleId = panelModuleIdForDockModuleId(panel.moduleId);
+    const dockId = dockModuleIdForPanelModuleId(moduleId);
+    if (!dockId) continue;
+    panelsById[id] = { moduleId };
+    panelControlsById[id] = normalizeDockModuleControls(dockId, panel.controls);
+  }
+  const panelOrder = Object.keys(panelsById);
+  /** @type {import("../workspace/types.js").WorkspaceState} */
+  const state = {
+    fullscreenId: null,
+    pinnedPanelsById: {},
+    panelsById,
+    panelControlsById,
+    panelOrder,
+    tree: { type: "leaf", tabs: panelOrder, activeTab: panelOrder[0] },
+    axisViewports: live.workspace.axisViewports,
+  };
+  const requests = deriveAnalysisRequests(state);
+  return {
+    ...livePanelSubscriptions(state, requests),
+    holds: spectrumHoldSubscriptions(state, requests.spectrumRequests),
+  };
+}
+
 export function reconcileLivePanels(intake, live, measurementResetEpoch) {
   // Release local subscriptions when a reader starts following host instruments.
   const { peaks, levels } = live
     ? livePanelSubscriptions(live.workspace, live.derived)
     : { peaks: [], levels: [] };
+  const holds = live
+    ? spectrumHoldSubscriptions(live.workspace, live.derived.spectrumRequests)
+    : [];
+  if (live?.docked && live.dock.length) {
+    const dock = dockSubscriptions(live);
+    levels.push(...dock.levels);
+    peaks.push(...dock.peaks);
+    holds.push(...dock.holds);
+  }
   intake?.livePanelPeaks?.reconcile(peaks);
   intake?.peakRuntime?.reconcile(levels, measurementResetEpoch);
-  intake?.liveSpectrumHolds?.reconcile(
-    live ? spectrumHoldSubscriptions(live.workspace, live.derived.spectrumRequests) : []
-  );
+  intake?.liveSpectrumHolds?.reconcile(holds);
 }
 
 // Live and the visible view can have different channel fallbacks during review.

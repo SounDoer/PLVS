@@ -1,4 +1,8 @@
-import { displayPeakControls } from "../../lib/displayPeakControls.js";
+import {
+  readPanelPeaks,
+  readSpectrumHold,
+  displayPeakControls,
+} from "../../lib/displayPeakControls.js";
 import { usePanelSnapshotHistory } from "../../hooks/usePanelSnapshotHistory.js";
 import { SpectrumPeakOverlay } from "./SpectrumPeakOverlay.jsx";
 import { PanelNotice } from "./PanelNotice.jsx";
@@ -290,7 +294,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     finishPanelCpuSample("spectrum", "buildDisplayData", startedAt);
     return data;
   }, [liveSpectrumResult, tiltDbPerOctave]);
-  const managed = liveSpectrumHolds?.read(panelId, spectrumKey, spectrumMaxHold);
+  const managed = readSpectrumHold(liveSpectrumHolds, panelId, spectrumKey, spectrumMaxHold);
   const decayRef = spectrumState.decay;
   const history =
     !managed && !isSnapshot && spectrumMaxHold === "decay"
@@ -391,7 +395,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     const liveDb = panelSpectrumData.dbList;
     // A frozen selection is independent of the navigation path and cannot
     // advance the Live frequency tracker or seed it with a historical peak.
-    const markers = !isSnapshot && livePanelPeaks?.read(panelId, spectrumKey);
+    const markers = !isSnapshot && readPanelPeaks(livePanelPeaks, panelId, spectrumKey);
     const tracked = markers
       ? (markers.tracker?.peaks ?? [])
       : updateSpectrumPeakTracker(
