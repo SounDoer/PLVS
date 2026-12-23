@@ -402,6 +402,7 @@ Loudness chart ends its window `offsetSec` before the newest History row. Spectr
 rows are chosen by PLVS for that window: Spectrogram rows up to the meter-history row the window
 ends at (`spectrogramTimeWindow`), Waveform buckets from the same time viewport as the desktop.
 File Mode uses clamped windows and absolute media labels from the desktop history functions.
+Loudness uses the optional `fileSpanMs` to scale actual row times over the selected File window.
 A Spectrogram with optional `fileSpanMs` in Config places its rows at milliseconds relative to the
 start of that fixed window. Without it, the window advances as new rows arrive.
 File windows include both millisecond endpoints. A reduced backfill preserves both ends

@@ -106,7 +106,7 @@ it.each([false, true])(
 );
 
 it("only resolves timeline viewports on history ticks and preserves the tab strip across switches", () => {
-  const viewport = vi.spyOn(historyMath, "getHistoryViewport");
+  const viewport = vi.spyOn(historyMath, "panelHistoryWindow");
   const readings = [];
   function Reader() {
     readings.push([useHistoryData(), useSnapshotMode()]);
@@ -138,7 +138,11 @@ it("only resolves timeline viewports on history ticks and preserves the tab stri
     viewport.mockClear();
     readings.length = 0;
     rerender(view(snapshot, panels));
-    expect(viewport).toHaveBeenCalledTimes(3);
+    expect(viewport.mock.calls.map(([id]) => id).sort()).toEqual([
+      "loudness",
+      "spectrogram",
+      "waveform",
+    ]);
     expect(readings).toHaveLength(9);
     expect(readings.filter(([data]) => data === snapshot)).toHaveLength(6);
     expect(readings.every(([, selected]) => selected)).toBe(true);

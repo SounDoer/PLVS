@@ -121,6 +121,7 @@ function messages() {
       generation,
       history: {
         length: 2,
+        timestampAt: (i) => (i === 0 ? 100 : 143),
         valueAt: (i, field) => (field === "st" ? -21 : i === 0 ? -20 : -Infinity),
       },
       fromSequence: 0,

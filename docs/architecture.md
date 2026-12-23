@@ -1021,6 +1021,8 @@ First-paint flow (`src/main.jsx`):
 | UI layout        | Product-owned `--ui-*`: font size, spacing, radius, line width, and non-Theme tuning                                        | `interfaceScale.js` + `data.js` → `applyLayoutToDocument`                   |
 
 First-paint placeholder variables are written by `npm run theme:generate` to `src/generated/theme-fallbacks.css` (from the same source as the default dark semantics).
+The generator also emits the per-surface `[data-history]` aliases. Hardware resolves the same map
+when encoding Snapshot colors so changing a role cannot leave the USB palette behind.
 
 The Theme settings owner distinguishes the shared Library, the workbench's applied document
 snapshot, and a temporary editor preview. Peer Library refreshes update the list without replacing

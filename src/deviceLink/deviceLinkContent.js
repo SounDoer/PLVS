@@ -668,9 +668,9 @@ export function createHistoryDelivery() {
 /**
  * Loudness history rows not yet sent, as one `history` message, or null when there are none.
  * Rows are numbered by the history's lifetime sequence (`retainedStartSequence`), which keeps
- * counting as old rows expire, so the display anchors its drawing to rows.
+ * counting as rows expire. Timestamps position the samples independently of ring storage.
  * @param {{ generation: number, history: { length: number, retainedStartSequence?: number,
- *   valueAt: (index: number, key: string) => number } | null, fromSequence: number }} input
+ *   timestampAt?: (index: number) => number, valueAt: (index: number, key: string) => number } | null, fromSequence: number }} input
  * @returns {{ message: object, nextSequence: number } | null}
  */
 export function buildDeviceHistory({ generation, history, fromSequence }) {

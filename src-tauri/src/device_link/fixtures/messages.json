@@ -6,7 +6,7 @@
 {"type":"state","generation":3,"running":false,"elapsedMs":0,"view":0,"snapshotMs":null,"header":{"file":true,"name":"Mix.wav","namePlaceholder":false,"status":"Duration","value":"00:01:36","busy":false,"canClear":false,"warning":false}},
 {"type":"state","generation":3,"running":false,"elapsedMs":0,"view":1,"snapshotMs":5000,"selectionPositions":[[0,3],[1,450001]]},
 {"type":"measure","generation":3,"peak":[-6,null],"rms":[-12,-18],"stats":{"1":-20,"2":null,"3":null,"4":null,"5":null,"6":null,"7":null,"8":null,"9":null,"10":null,"11":null,"12":null,"13":null,"14":null,"15":null},"status":{},"dialogueActive":false},
-{"type":"history","generation":3,"start":0,"momentary":[-20,null],"shortTerm":[-21,-21]},
+{"type":"history","generation":3,"start":0,"momentary":[-20,null],"shortTerm":[-21,-21],"times":[100,143]},
 {"type":"panelData","generation":3,"panel":2,"data":{"statsViewport":[1,1,2,500,600],"statsTouch":0},"curves":{}},
 {"type":"panelData","generation":3,"panel":1,"data":{"peakEnvelope":[-6,-3,1500,-6,null,0],"readouts":["-6.0","-"],"markerValue":-0.5,"markerText":"-0.5","markerColor":1},"curves":{}},
 {"type":"panelData","generation":3,"panel":4,"data":{"x":[0.36563667100268543,0.6666666666666666],"range":[-96,-12]},"curves":{"line":[0,118,200,118]}},
