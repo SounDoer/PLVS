@@ -95,6 +95,7 @@ vi.mock("../runtime/SourceActionsContext.jsx", () => ({
     clearAll: host.clear,
     canClear: true,
     measurementResetEpoch: 0,
+    displayDialogueDetection: host.sourceMode !== "file",
     fileSession: { fileName: "Review.wav", state: "complete" },
     fileImport: {},
   }),
@@ -224,6 +225,7 @@ it("joins the frozen cursor, follows File read-only, and returns to the same Liv
   await act(async () => mount.rerender(<DeviceLinkBridge />));
   await frame(6, { peakDb: [-15, -16] });
   expect(latest("measure").peak).toEqual([-42, -43]);
+  expect(latest("measure")).toHaveProperty("dialogueOff", true);
   expect(latest("state").header).toMatchObject({ file: true, name: "Review.wav" });
   await action(1, "liveClear");
   expect(host.clear).not.toHaveBeenCalled();
@@ -231,6 +233,7 @@ it("joins the frozen cursor, follows File read-only, and returns to the same Liv
   host.sourceMode = "live";
   await act(async () => mount.rerender(<DeviceLinkBridge />));
   expect(latest("measure").peak).toEqual([-15, -16]);
+  expect(latest("measure")).not.toHaveProperty("dialogueOff");
   expect(host.attach).toHaveBeenCalledTimes(1);
   mount.unmount();
   expect(native.clients[0].detach).toHaveBeenCalledTimes(1);

@@ -226,6 +226,8 @@ pub enum Outgoing {
     dialogue_active: Option<bool>,
     #[serde(default)]
     hidden_stats: Option<u16>,
+    #[serde(default)]
+    dialogue_off: bool,
   },
   ActionResult {
     request: u64,
@@ -555,6 +557,7 @@ impl Outgoing {
         status,
         dialogue_active,
         hidden_stats,
+        dialogue_off,
       } => {
         let series =
           |values: &[Option<f64>]| Value::Array(values.iter().map(|v| reading(*v)).collect());
@@ -584,6 +587,9 @@ impl Outgoing {
         }
         if let Some(mask) = hidden_stats {
           body.push((7, int(u64::from(*mask))));
+        }
+        if *dialogue_off {
+          body.push((8, Value::Bool(true)));
         }
         (kind::MEASURE, int_map(body))
       }
@@ -980,6 +986,15 @@ mod tests {
     assert_eq!(peak[1], Value::Null);
     assert_eq!(field(&envelope.body, 6), Some(&Value::Bool(true)));
     assert_eq!(field(&envelope.body, 7), Some(&int(16386)));
+    assert_eq!(field(&envelope.body, 8), None);
+    let off: Outgoing = serde_json::from_value(serde_json::json!({
+      "type": "measure", "generation": 3, "peak": [], "rms": [],
+      "stats": {"9": null}, "status": {}, "dialogueOff": true, "dialogueActive": false
+    }))
+    .unwrap();
+    let (_, off_body) = off.to_message();
+    assert_eq!(field(&off_body, 8), Some(&Value::Bool(true)));
+    assert_eq!(field(&off_body, 6), Some(&Value::Bool(false)));
     let stats = field(&envelope.body, 3).unwrap();
     assert_eq!(field(stats, 1), Some(&Value::Float((-23.4f32) as f64)));
     assert_eq!(field(stats, 3), Some(&Value::Null));

@@ -434,6 +434,13 @@ before a Clear never reappear, even when a frame was already on its way.
 | 5   | panels         | map uint → map           | Reserved, empty: per-panel values travel as PanelData                         |
 | 6   | dialogueActive | bool                     | Speech activity in the displayed frame; omitted means inactive                |
 | 7   | hiddenStats    | uint                     | Optional 16-bit mask, one bit per stat id, for values hidden in Stats only    |
+| 8   | dialogueOff    | bool                     | Optional. True when Dialogue Detection is disabled for the displayed source.  |
+
+When disabled, PLVS sends null for Stats IDs 9–12, omits their Profile statuses
+and sends false for activity. Updated displays show **Off** without units or
+an activity dot. Older displays ignore key 8 and show dashes. An absent key
+keeps the previous behaviour, including when connected to an older host.
+Neither inactivity nor a missing reading implies disabled detection.
 
 PLVS sends what this Workbench displays, so a Snapshot sends the Snapshot's readings, and PanelData
 from the frozen history. A Snapshot sends no new rows; on return to Live the rows since follow. History

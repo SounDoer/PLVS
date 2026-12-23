@@ -185,6 +185,7 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
     canClear,
     measurementResetEpoch: fileResetEpoch,
     fileSession,
+    displayDialogueDetection,
     fileImport,
   } = useSourceActions();
   // Only the chosen Workbench can start the link.
@@ -395,6 +396,7 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
     interfaceSize,
     generation,
     displayAudio,
+    displayDialogueDetection,
     snapshotPlaybackMax,
     connection,
     ready,
@@ -754,6 +756,7 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
     send(
       buildDeviceMeasure({
         generation: now.generation,
+        dialogueOff: now.displayDialogueDetection === false,
         displayAudio: now.displayAudio,
         profileDocument: now.profileDocument,
         maxChannels: displayRef.current.limits.maxChannels,
@@ -1393,7 +1396,15 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
     const timer = setTimeout(sendMeasure, remaining);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sendMeasure` reads `latest`.
-  }, [connection, displayAudio, generation, snapshotActive, targetTimestampMs, visualTimestampMs]);
+  }, [
+    connection,
+    displayAudio,
+    displayDialogueDetection,
+    generation,
+    snapshotActive,
+    targetTimestampMs,
+    visualTimestampMs,
+  ]);
 
   return null;
 }

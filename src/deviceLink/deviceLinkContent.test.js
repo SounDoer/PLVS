@@ -299,6 +299,31 @@ describe("buildDeviceMeasure", () => {
       buildDeviceMeasure({ generation: 1, displayAudio: { dialoguePercent: 80 } }).dialogueActive
     ).toBe(false);
   });
+  it("distinguishes disabled detection from inactivity and unavailable readings", () => {
+    const displayAudio = {
+      dialoguePercent: 0,
+      dialogueIntegrated: -25,
+      dialogueLra: 2,
+      integrated: -20,
+    };
+    const live = buildDeviceMeasure({ generation: 1, displayAudio });
+    expect(live.dialogueActive).toBe(false);
+    expect(live).not.toHaveProperty("dialogueOff");
+    expect(live.stats).toMatchObject({ 9: 0, 10: -25, 11: 2, 12: 5 });
+    expect(buildDeviceMeasure({ generation: 1, displayAudio: null })).not.toHaveProperty(
+      "dialogueOff"
+    );
+    const off = buildDeviceMeasure({
+      generation: 1,
+      dialogueOff: true,
+      displayAudio: { ...displayAudio, dialogueActiveNow: true },
+    });
+    expect(off).toMatchObject({
+      dialogueActive: false,
+      dialogueOff: true,
+      stats: { 3: -20, 9: null, 10: null, 11: null, 12: null },
+    });
+  });
   it("sends as many channels as the display reported it draws", () => {
     const peakDb = Array.from({ length: 20 }, (_, i) => -(i + 1));
     const displayAudio = { peakDb, rmsDb: peakDb };

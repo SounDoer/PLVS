@@ -11,6 +11,7 @@ import { PEAK_RELEASE } from "../lib/levelMeterPeak.js";
 import { readLevelMeterChoices } from "../lib/levelMeterReadouts.js";
 import {
   buildStatsValues,
+  DIALOGUE_STAT_IDS,
   isStatReadingVisible,
   limitedStats,
   statDecimals,
@@ -567,16 +568,17 @@ function deviceStatReading(metricId, value) {
 
 /**
  * Readings and Profile statuses for one frame of what PLVS displays.
- * @param {{ generation: number, displayAudio: Record<string, any> | null, profileDocument?: object | null, maxChannels?: number }} input
+ * @param {{ generation: number, displayAudio: Record<string, any> | null, dialogueOff?: boolean, profileDocument?: object | null, maxChannels?: number }} input
  *   `maxChannels`: the channels the display reported it draws, as the config's channel names are cut.
  */
 export function buildDeviceMeasure({
   generation,
+  dialogueOff = false,
   displayAudio,
   profileDocument = null,
   maxChannels = DEFAULT_DISPLAY.limits.maxChannels,
 }) {
-  const values = displayAudio ? buildStatsValues(displayAudio) : {};
+  const values = displayAudio ? buildStatsValues(displayAudio, !dialogueOff) : {};
   const limited = limitedStats(displayAudio);
   const stats = {};
   let hiddenStats = 0;
@@ -595,6 +597,7 @@ export function buildDeviceMeasure({
     integratedReady: Number.isFinite(values.integrated),
   });
   for (const [metricId, value] of Object.entries(statuses)) {
+    if (dialogueOff && DIALOGUE_STAT_IDS.has(metricId)) continue;
     if (STAT_IDS[metricId] && value in STATUS_CODES)
       status[STAT_IDS[metricId]] = STATUS_CODES[value];
   }
@@ -614,7 +617,8 @@ export function buildDeviceMeasure({
     stats,
     ...(hiddenStats ? { hiddenStats } : {}),
     status,
-    dialogueActive: Boolean(displayAudio?.dialogueActiveNow),
+    dialogueActive: !dialogueOff && Boolean(displayAudio?.dialogueActiveNow),
+    ...(dialogueOff ? { dialogueOff: true } : {}),
   };
 }
 
