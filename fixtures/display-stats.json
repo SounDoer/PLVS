@@ -1,0 +1,17 @@
+[
+  [1, "Momentary", "M", "LUFS", 1],
+  [2, "Short-term", "ST", "LUFS", 1],
+  [3, "Integrated", "I", "LUFS", 1],
+  [4, "Momentary Max", "M Max", "LUFS", 1],
+  [5, "Short-term Max", "ST Max", "LUFS", 1],
+  [6, "Loudness Range", "LRA", "LU", 1],
+  [7, "Short-term Dynamics", "PSR", "dB", 1],
+  [8, "Integrated Dynamics", "PLR", "dB", 1],
+  [9, "Dialogue Coverage", "Dlg Cov", "%", 0],
+  [10, "Dialogue Loudness", "DL", "LUFS", 1],
+  [11, "Dialogue Range", "Dlg Rng", "LU", 1],
+  [12, "Loudness-to-Dialogue Ratio", "LDR", "LU", 1],
+  [13, "True Peak Max", "TP Max", "dBTP", 1],
+  [14, "Correlation", "Corr", "", 2],
+  [15, "Side/Mid", "S/M", "dB", 1]
+]

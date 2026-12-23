@@ -1,3 +1,5 @@
+import displayStatsFixture from "../../fixtures/display-stats.json";
+import { STATS_META, statDecimals } from "../lib/statsCatalog.js";
 import { describe, expect, it } from "vitest";
 import {
   STAT_IDS,
@@ -15,6 +17,16 @@ import {
 } from "./deviceLinkContent.js";
 import { displayFromHello } from "./deviceDisplay.js";
 import { LEVEL_METER_GRADIENT_COLORS } from "../lib/levelMeterColors.js";
+
+it("matches the firmware Stats IDs, labels, units and precision", () => {
+  const rows = Object.entries(STAT_IDS)
+    .sort((a, b) => a[1] - b[1])
+    .map(([key, id]) => {
+      const { label, shortLabel, unit } = STATS_META[key];
+      return [id, label, shortLabel, unit, statDecimals(key)];
+    });
+  expect(rows).toEqual(displayStatsFixture);
+});
 
 // Stands in for reading the Theme: each CSS value maps to a distinct, recognisable number.
 const palette = new Map();

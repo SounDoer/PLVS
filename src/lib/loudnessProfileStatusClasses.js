@@ -27,20 +27,18 @@ export function loudnessLabelClass(watched) {
 }
 
 const MARKER_CLASS = {
-  ok: "text-foreground",
-  warn: "text-[color:var(--ui-level-warning)]",
-  pending: "text-[color:var(--ui-level-warning)]",
-  fail: "text-[color:var(--ui-level-critical)]",
+  neutral: "text-foreground",
+  warning: "text-[color:var(--ui-level-warning)]",
+  critical: "text-[color:var(--ui-level-critical)]",
 };
 
-/// Level-meter readout marker colour. With no profile the marker keeps its accent readout colour
-/// (returns undefined, so the caller's `text-primary` shows through); under a profile it follows
-/// the status, and anything not warning or failing -- including an unwatched metric -- stays white,
-/// so only an actual breach pulls the eye.
-/**
- * @param {boolean} profileActive
- */
+export function loudnessMeterMarkerRole(status, profileActive) {
+  if (profileActive && status === "fail") return "critical";
+  if (profileActive && (status === "warn" || status === "pending")) return "warning";
+  return "neutral";
+}
+
 export function loudnessMeterMarkerClass(status, profileActive) {
   if (!profileActive) return undefined;
-  return MARKER_CLASS[status] ?? "text-foreground";
+  return MARKER_CLASS[loudnessMeterMarkerRole(status, profileActive)];
 }

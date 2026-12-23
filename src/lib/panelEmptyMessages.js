@@ -8,6 +8,8 @@ export function waitingForLiveBands(liveElapsedMs) {
   return Number.isFinite(liveElapsedMs) && liveElapsedMs < 1000;
 }
 
+export const SPATIAL_SCOPE_NO_READINGS = "No channel readings";
+export const SPATIAL_SCOPE_NO_DIRECTIONS = "Speaker directions unavailable";
 export const SPATIAL_SCOPE_NO_BANDS = "No frequency data at this time";
 
 export function spatialBandNotice(enabled, bands, liveElapsedMs) {

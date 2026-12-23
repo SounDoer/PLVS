@@ -1,5 +1,9 @@
 import { usePanelSnapshotHistory } from "../../hooks/usePanelSnapshotHistory.js";
-import { spatialBandNotice } from "../../lib/panelEmptyMessages.js";
+import {
+  spatialBandNotice,
+  SPATIAL_SCOPE_NO_READINGS,
+  SPATIAL_SCOPE_NO_DIRECTIONS,
+} from "../../lib/panelEmptyMessages.js";
 import { PanelNotice } from "./PanelNotice.jsx";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../../lib/panelControls.js";
@@ -349,7 +353,7 @@ export function SpatialScopePanel() {
     return panelNotice ? (
       <PanelNotice>{panelNotice}</PanelNotice>
     ) : (
-      <SnapshotEmptyState message="No channel readings" />
+      <SnapshotEmptyState message={SPATIAL_SCOPE_NO_READINGS} />
     );
   const labels = getPeakMeterChannelLabels(rms.length, peakLabelContext);
   const directions =
@@ -371,7 +375,7 @@ export function SpatialScopePanel() {
     return panelNotice ? (
       <PanelNotice>{panelNotice}</PanelNotice>
     ) : (
-      <SnapshotEmptyState message="Speaker directions unavailable" />
+      <SnapshotEmptyState message={SPATIAL_SCOPE_NO_DIRECTIONS} />
     );
   const bands = frequency
     ? spatialScopeBandRow(

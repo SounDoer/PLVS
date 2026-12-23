@@ -1,3 +1,4 @@
+import { HISTORY_COLOR_ALIASES } from "../theme/themeFallbackCssV2.js";
 import { historyTimestampAt } from "../lib/historyTimestamps.js";
 import { resolveEffectiveChannelControls } from "../analysis/effectiveChannels.js";
 /**
@@ -85,28 +86,9 @@ export const THEME_ROLE_COLORS = Object.freeze({
   headerClearPressed: "var(--ui-neutral-hover)",
 });
 
-/** The variables `[data-history]` in index.css replaces for a Snapshot, beyond the `-snap` traces. */
-const HISTORY_VARIABLE =
-  /--ui-(level-(?:safe|warning|critical)|stats-(?:warning|critical)-value|vectorscope-correlation-(?:safe|warning|critical)|waveform-(?:warning|critical)-range)\b(?!-)/;
-const GRADIENT_VARIABLE = /--ui-meter-gradient-(bottom|mid|top)\b(?!-)/;
-const GRADIENT_LEVELS = Object.freeze({ bottom: "safe", mid: "warning", top: "critical" });
-
-/**
- * A resolver that takes the history colours, as the desktop's Snapshot surface does.
- * @param {(css: string) => number} resolveColor
- * @returns {(css: string) => number}
- */
 export function historyColorResolver(resolveColor) {
   return (css) =>
-    resolveColor(
-      css
-        .replace(HISTORY_VARIABLE, "--ui-$1-history")
-        .replace(
-          GRADIENT_VARIABLE,
-          (/** @type {string} */ _match, /** @type {string} */ stop) =>
-            `--ui-level-${GRADIENT_LEVELS[stop]}-history`
-        )
-    );
+    resolveColor(css.replace(/--[\w-]+/g, (token) => HISTORY_COLOR_ALIASES[token] ?? token));
 }
 
 function reading(value) {

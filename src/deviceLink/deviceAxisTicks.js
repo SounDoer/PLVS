@@ -2,7 +2,11 @@
  * The Workbench supplies the range. Choose ticks and grid lines for the device's own plot,
  * using the reported insets. The display measures and fits the labels.
  */
-import { buildAdaptiveDbTicks, buildAdaptiveFreqTicks } from "../config/scales.js";
+import {
+  isInteriorGridFraction,
+  buildAdaptiveDbTicks,
+  buildAdaptiveFreqTicks,
+} from "../config/scales.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import { adaptiveTimeTicks } from "../math/historyMath.js";
 import { panelOrientation } from "../math/panelOrientation.js";
@@ -162,14 +166,8 @@ const GRID_CONTROL = Object.freeze({
   spectrum: "spectrumGrid",
   "stereo-map": "stereoMapGrid",
 });
-/** As `interiorGridTicks`: ticks on the plot's edges draw no line. */
-const EDGE_EPSILON = 1e-6;
-
 function interior(values, min, max, toFrac) {
-  return values.filter((v) => {
-    const frac = toFrac(v, min, max);
-    return frac > EDGE_EPSILON && frac < 1 - EDGE_EPSILON;
-  });
+  return values.filter((v) => isInteriorGridFraction(toFrac(v, min, max)));
 }
 const linearFrac = (v, min, max) => (v - min) / (max - min || 1);
 const logFrac = (f, min, max) =>

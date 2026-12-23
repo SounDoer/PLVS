@@ -10,7 +10,11 @@
  */
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import { getPeakMeterChannelLabels } from "../math/peakMeterChannelLabels.js";
-import { spatialBandNotice } from "../lib/panelEmptyMessages.js";
+import {
+  spatialBandNotice,
+  SPATIAL_SCOPE_NO_READINGS,
+  SPATIAL_SCOPE_NO_DIRECTIONS,
+} from "../lib/panelEmptyMessages.js";
 import { CHART_FILL_OPACITY } from "../lib/chartFill.js";
 import {
   SPATIAL_BAND_POSITIONS,
@@ -29,10 +33,12 @@ const NONE = 0xffff;
 const SCENE_CHANGE_MS = 100;
 const SCENE_REPEAT_MS = 1000;
 
-export const SPATIAL_SCOPE_NO_READINGS = "No channel readings";
-export const SPATIAL_SCOPE_NO_DIRECTIONS = "Speaker directions unavailable";
 export const SPATIAL_SCOPE_TOO_MANY = "More speakers than this display shows";
-export { SPATIAL_SCOPE_NO_BANDS } from "../lib/panelEmptyMessages.js";
+export {
+  SPATIAL_SCOPE_NO_BANDS,
+  SPATIAL_SCOPE_NO_READINGS,
+  SPATIAL_SCOPE_NO_DIRECTIONS,
+} from "../lib/panelEmptyMessages.js";
 
 /**
  * A Spatial Scope panel's controls for the display: the colours it draws with, and Frequency

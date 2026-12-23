@@ -3,6 +3,7 @@
  * number on each bar, and the marker on the scale (TP Max in Peak, the floating value in Momentary
  * and Short-term), as the desktop panel derives and words them. The bars themselves follow Measure.
  */
+import { loudnessMeterMarkerRole } from "../lib/loudnessProfileStatusClasses.js";
 import { displayChannels, DEFAULT_DISPLAY } from "./deviceDisplay.js";
 import {
   levelMeterAxisValue,
@@ -16,18 +17,6 @@ import { getPeakChannels } from "../math/peakChannelMath.js";
 
 /** `markerColor`: which of the panel's `markerColors` the marker takes. */
 const MARKER_COLORS = Object.freeze({ accent: 0, neutral: 1, warning: 2, critical: 3 });
-
-/**
- * As `loudnessMeterMarkerClass`.
- * @param {string | undefined} status
- * @param {boolean} profileActive
- */
-function markerColor(status, profileActive) {
-  if (!profileActive) return MARKER_COLORS.neutral;
-  if (status === "fail") return MARKER_COLORS.critical;
-  if (status === "warn" || status === "pending") return MARKER_COLORS.warning;
-  return MARKER_COLORS.neutral;
-}
 
 /**
  * Use the reader maximum even if no USB frame saw the peak.
@@ -113,7 +102,7 @@ export function buildDeviceLevelMeter({
         ? {
             markerValue: value,
             markerText: fmtMetric(value),
-            markerColor: markerColor(status, Boolean(profileDocument)),
+            markerColor: MARKER_COLORS[loudnessMeterMarkerRole(status, Boolean(profileDocument))],
           }
         : {}),
     },

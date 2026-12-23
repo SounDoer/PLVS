@@ -1,12 +1,7 @@
-const BOUNDARY_EPSILON = 1e-6;
+import { isInteriorGridFraction } from "../../config/scales.js";
 
 export function interiorGridTicks(ticks = []) {
-  return ticks.filter(
-    (tick) =>
-      Number.isFinite(tick?.frac) &&
-      tick.frac > BOUNDARY_EPSILON &&
-      tick.frac < 1 - BOUNDARY_EPSILON
-  );
+  return ticks.filter((tick) => isInteriorGridFraction(tick?.frac));
 }
 
 export function ChartGrid({

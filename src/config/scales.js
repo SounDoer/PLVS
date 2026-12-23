@@ -461,3 +461,8 @@ function filterTicksByPixelGap(
   kept.push(last);
   return kept;
 }
+
+/** Boundary ticks label the plot frame, never a second grid line. */
+export function isInteriorGridFraction(frac) {
+  return Number.isFinite(frac) && frac > 1e-6 && frac < 1 - 1e-6;
+}

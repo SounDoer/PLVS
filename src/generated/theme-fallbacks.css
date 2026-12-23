@@ -82,3 +82,25 @@
   --ui-stats-warning-value-history: #e6ab00;
   --ui-stats-critical-value-history: #e86365;
 }
+
+[data-history] {
+  --ui-loudness-momentary: var(--ui-loudness-momentary-snap);
+  --ui-loudness-shortterm: var(--ui-loudness-shortterm-snap);
+  --ui-spectrum-primary: var(--ui-spectrum-primary-snap);
+  --ui-spectrum-secondary: var(--ui-spectrum-secondary-snap);
+  --ui-vectorscope-trace: var(--ui-vectorscope-trace-snap);
+  --ui-waveform-trace: var(--ui-waveform-trace-snap);
+  --ui-level-safe: var(--ui-level-safe-history);
+  --ui-level-warning: var(--ui-level-warning-history);
+  --ui-level-critical: var(--ui-level-critical-history);
+  --ui-meter-gradient-bottom: var(--ui-level-safe-history);
+  --ui-meter-gradient-mid: var(--ui-level-warning-history);
+  --ui-meter-gradient-top: var(--ui-level-critical-history);
+  --ui-stats-warning-value: var(--ui-stats-warning-value-history);
+  --ui-stats-critical-value: var(--ui-stats-critical-value-history);
+  --ui-vectorscope-correlation-safe: var(--ui-vectorscope-correlation-safe-history);
+  --ui-vectorscope-correlation-warning: var(--ui-vectorscope-correlation-warning-history);
+  --ui-vectorscope-correlation-critical: var(--ui-vectorscope-correlation-critical-history);
+  --ui-waveform-warning-range: var(--ui-waveform-warning-range-history);
+  --ui-waveform-critical-range: var(--ui-waveform-critical-range-history);
+}
