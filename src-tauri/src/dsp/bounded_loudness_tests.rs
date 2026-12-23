@@ -64,6 +64,27 @@ fn replay(ticks: &[f64], speech: Option<&[bool]>) {
 }
 
 #[test]
+fn live_gate_preserves_the_exact_result_near_the_threshold() {
+  let floor = -70.0_f64;
+  let mut absolute = Gated::new(true, 4);
+  for x in [floor.next_down(), floor, floor.next_up()] {
+    absolute.push(x, power(x), 1);
+  }
+  assert_eq!(absolute.total, 1);
+  // The quiet block's level straddles the relative gate. Within the rounding
+  // uncertainty the Live interval must contain either possible exact result.
+  let gate = -10.691_f64;
+  for x in [gate.next_down(), gate, gate.next_up()] {
+    let mut live = Gated::new(true, 4);
+    live.push(x, 0.1, 1);
+    live.push(level(1.9), 1.9, 1);
+    let bounds = live.read().unwrap();
+    assert!(bounds.lo <= level(1.0) + 1e-8 && bounds.hi >= level(1.9) - 1e-8);
+    assert!(bounds.estimate().is_none());
+  }
+}
+
+#[test]
 fn every_tick_matches_exact_during_silence_and_level_changes() {
   let ticks: Vec<_> = (0..900)
     .map(|i| {

@@ -154,6 +154,40 @@ mod tests {
   use super::*;
 
   #[test]
+  fn k_weighting_gain_matches_published_48khz_response() {
+    // Independent anchors from BS.1770-5 Annex 1 Tables 1 and 2. Evaluate the product
+    // of both biquad transfer functions at z = exp(j*2*pi*f/48000), then 20 log10 |H|.
+    for (hz, expected_db) in [
+      (20, -13.275368),
+      (40, -5.566930),
+      (100, -1.133498),
+      (1000, 0.697704),
+      (1600, 2.290370),
+      (2000, 3.071257),
+      (4000, 3.967997),
+      (10000, 4.041882),
+      (18000, 4.043098),
+    ] {
+      let mut filter = KWeightMono::new(48000.0);
+      let mut power = 0.0;
+      // Discard startup, then integrate whole periods. 0.00001 dB covers rounded
+      // anchors and double-precision accumulation, including the low-frequency pole.
+      for n in 0..48000 {
+        let x = (std::f64::consts::TAU * f64::from(hz) * f64::from(n) / 48000.0).sin();
+        let y = filter.tick(x);
+        if n >= 24000 {
+          power += y * y;
+        }
+      }
+      let gain = 10.0 * (power / 12000.0).log10();
+      assert!(
+        (gain - expected_db).abs() < 0.00001,
+        "{hz} Hz: {gain} dB vs {expected_db} dB"
+      );
+    }
+  }
+
+  #[test]
   fn biquad_silence_in_silence_out() {
     let c = BiquadCoeffs {
       b0: 1.0,

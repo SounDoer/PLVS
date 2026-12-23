@@ -2,7 +2,9 @@
 //! The independent expectations and verdicts live in the report runner.
 use super::ebu_conformance::{file_metrics, live_blocks};
 use super::peak::RmsWindow;
-use super::{Meter, PcmContext, VectorscopeMeter};
+use super::{LoudnessMeter, Meter, PcmContext, VectorscopeMeter};
+use crate::engine::MeterPipeline;
+use crate::ipc::types::AnalysisRequests;
 use serde_json::json;
 use std::f64::consts::TAU;
 
@@ -49,7 +51,29 @@ fn write_generated_observations() {
   assert_eq!(live.len(), 10);
   let mut rms = RmsWindow::new(RATE, 2, 400);
   rms.push_interleaved(&tone, 2);
+  let mono: Vec<_> = tone.iter().step_by(2).copied().collect();
+  let mono_file = file_metrics(RATE, 1, &mono);
+  let mut explicit = super::summary_meter::SummaryMeter::new_with_layout(RATE, 1, "mono").unwrap();
+  explicit.push_interleaved(&mono);
+  let explicit_i = explicit.finish().integrated_lufs;
+  assert!(explicit_i.is_finite());
+  let mut mono_live = LoudnessMeter::new(RATE.into());
+  mono_live.enable_live_statistics();
+  let mono_last = mono_live.push_interleaved_multichannel(&mono, 1).unwrap();
+  let mut weighted_live = LoudnessMeter::new(RATE.into());
+  weighted_live.enable_live_statistics();
+  let weighted = weighted_live
+    .push_interleaved_weighted(&mono, 1, &[1.0])
+    .unwrap();
   let values = json!({
+    "mono/summary-layout": { "integratedLufs": explicit_i },
+    "mono": {
+      "fileIntegrated": mono_file.integrated_lufs,
+      "liveIntegrated": mono_last.integrated,
+      "liveWeightedIntegrated": weighted.integrated,
+      "sameStereoPeakDelta": mono_file.sample_peak_max_db - file.sample_peak_max_db,
+      "sameStereoTruePeakDelta": mono_file.true_peak_max_dbtp - file.true_peak_max_dbtp,
+    },
     "tone": {
       "fileIntegrated": file.integrated_lufs,
       "liveIntegrated": live.last().unwrap().1.integrated,
@@ -63,4 +87,75 @@ fn write_generated_observations() {
     }
   });
   std::fs::write(path, values.to_string()).expect("write generated observations");
+}
+
+// Both paths receive identical decoded samples. Preserve native File timestamps, including
+// checkpoints delivered together by the worker, so missing or shifted blocks remain visible.
+fn replay(bytes: &[u8]) -> serde_json::Value {
+  let mut live = LoudnessMeter::new(RATE.into());
+  live.enable_live_statistics();
+  let mut file = MeterPipeline::new_for_file(RATE, 2);
+  let requests = AnalysisRequests::default();
+  let mut blocks = Vec::new();
+  let mut history = Vec::new();
+  let mut m_max = f64::NEG_INFINITY;
+  let mut s_max = f64::NEG_INFINITY;
+  let stride = RATE as usize / 10 * 2 * size_of::<f32>();
+  assert!(!bytes.is_empty() && bytes.len().is_multiple_of(stride));
+  for (index, chunk) in bytes.chunks_exact(stride).enumerate() {
+    let pcm: Vec<_> = chunk
+      .as_chunks::<4>()
+      .0
+      .iter()
+      .copied()
+      .map(f32::from_le_bytes)
+      .collect();
+    let ms = (index as u64 + 1) * 100;
+    if let Some(b) = live.push_interleaved(&pcm) {
+      m_max = m_max.max(b.momentary_max);
+      s_max = s_max.max(b.short_term_max);
+      blocks.push(json!([ms, b.momentary, b.short_term, m_max, s_max]));
+    }
+    if let Some(frame) = file.push_pcm_f32_with_requests_at_media_time(
+      &pcm,
+      &requests,
+      None,
+      false,
+      Default::default(),
+      ms,
+    ) {
+      history.extend(frame.loudness_hist_batch);
+    }
+  }
+  if let Some(frame) = file.flush_file_batch(&requests) {
+    history.extend(frame.loudness_hist_batch);
+  }
+  let checkpoints: Vec<_> = history
+    .iter()
+    .map(|b| {
+      json!([
+        b.timestamp_ms,
+        b.lufs_momentary,
+        b.lufs_short_term,
+        b.lufs_m_max,
+        b.lufs_st_max
+      ])
+    })
+    .collect();
+  json!({"live":blocks,"file":checkpoints})
+}
+
+#[test]
+#[ignore = "requires the four temporal EBU WAVs via npm run verify:metering -- --suite timing"]
+fn write_timing_observations() {
+  let path = std::path::PathBuf::from(
+    std::env::var_os("PLVS_METERING_OUTPUT").expect("missing PLVS_METERING_OUTPUT"),
+  );
+  let mut results = serde_json::Map::new();
+  for case in ["9", "11", "12", "14"] {
+    let bytes =
+      std::fs::read(path.with_file_name(format!("{case}.f32"))).expect("decoded EBU samples");
+    results.insert(case.into(), replay(&bytes));
+  }
+  std::fs::write(path, serde_json::to_vec(&results).unwrap()).expect("write replay observations");
 }

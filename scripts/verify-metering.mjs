@@ -2,17 +2,21 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import process from "node:process";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { coreCases, officialCases, media } from "./metering/cases.mjs";
 import { measureOfficial } from "./metering/official.mjs";
+import { decodeTiming, judgeTiming, timingCases } from "./metering/timing.mjs";
 import { main as ensureSidecars, TAG as decoder } from "./fetch-ffmpeg-sidecar.mjs";
 import { compareBaseline, evaluate, markdown, summarize } from "./metering/report.mjs";
 
-async function core() {
+async function observe(suite, directory) {
   const tmp = await mkdtemp(join(tmpdir(), "plvs-metering-"));
   try {
     const file = join(tmp, "observations.json");
+    const timing = suite === "timing";
+    if (timing) await decodeTiming(resolve(directory), tmp);
     execFileSync(
       "cargo",
       [
@@ -20,7 +24,9 @@ async function core() {
         "--manifest-path",
         "src-tauri/Cargo.toml",
         "--lib",
-        "dsp::metering_observations::write_generated_observations",
+        timing
+          ? "dsp::metering_observations::write_timing_observations"
+          : "dsp::metering_observations::write_generated_observations",
         "--",
         "--exact",
         "--ignored",
@@ -32,6 +38,7 @@ async function core() {
     );
     // No matching test also exits successfully. Only accept fresh observations.
     const data = JSON.parse(await readFile(file, "utf8"));
+    if (timing) return timingCases.map((item) => judgeTiming(item, data[item.number][item.path]));
     return coreCases.map((item) => evaluate(item, data[item.id]));
   } finally {
     await rm(tmp, { recursive: true, force: true });
@@ -52,33 +59,38 @@ async function main() {
       baseline: { type: "string" },
     },
   });
-  if (!["core", "official"].includes(suite) || (suite === "core" && directory !== undefined))
+  const suites = { core: coreCases, official: officialCases, timing: timingCases };
+  if (!Object.hasOwn(suites, suite) || (suite === "core" && directory !== undefined))
     throw new Error(
-      "Usage: npm run verify:metering -- --suite core | --suite official --media <directory> [--baseline <report.json>]"
+      "Usage: npm run verify:metering -- --suite core | --suite <official|timing> --media <directory> [--baseline <report.json>]"
     );
-  const cases = suite === "core" ? coreCases : officialCases;
+  const cases = suites[suite];
   const revision = output("git", "rev-parse", "HEAD");
   const run = {
     schemaVersion: 1,
-    caseSetVersion: 1,
+    caseSetVersion: suite === "core" ? 2 : 1,
     suite,
     revision,
     dirty: Boolean(output("git", "status", "--porcelain")),
     started: new Date().toISOString(),
     platform: process.platform + "-" + process.arch,
     node: process.version,
-    build: suite === "core" ? "cargo test --lib" : "harness + capture-harness",
+    build: suite === "official" ? "harness + capture-harness" : "cargo test --lib",
     selected: cases.map((item) => item.id),
     ...(suite === "official" ? { media, decoder } : {}),
+    ...(suite === "timing" ? { media: { ebu: media.ebu }, decoder } : {}),
   };
   const dir = join("artifacts", "metering", revision, randomUUID());
   await mkdir(dir, { recursive: true });
   try {
-    if (suite === "official" && !directory)
+    if (suite !== "core" && !directory)
       throw new Error("Provide the publisher media root with --media <directory>.");
     run.rust = output("rustc", "--version");
     await ensureSidecars();
-    run.rows = suite === "core" ? await core() : await measureOfficial(resolve(directory));
+    run.rows =
+      suite === "official"
+        ? await measureOfficial(resolve(directory))
+        : await observe(suite, directory);
   } catch (error) {
     console.error(error.message);
     // Keep local paths and child diagnostics in the terminal only.
@@ -86,7 +98,9 @@ async function main() {
       suite === "core"
         ? "Generated observations unavailable"
         : directory
-          ? "Check the harness and decoder prerequisites"
+          ? suite === "timing"
+            ? "Check the EBU archive, decoder and replay test"
+            : "Check the harness and decoder prerequisites"
           : "Missing --media directory";
     run.rows = cases.map(({ id, source }) => ({
       id,

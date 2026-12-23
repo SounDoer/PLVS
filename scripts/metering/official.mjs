@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import process from "node:process";
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -45,7 +46,7 @@ export function analyze(harness, path, decoderDir, run = spawnSync) {
   };
 }
 
-async function loadMembers(mediaDir, asset, items, quick) {
+export async function loadMembers(mediaDir, asset, items, quick = false) {
   const bytes = await readFile(join(mediaDir, asset.file));
   if (!quick) checkHash(bytes, asset);
   if (asset.file.endsWith(".wav")) return { [items[0].name]: bytes };

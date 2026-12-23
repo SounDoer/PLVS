@@ -753,6 +753,47 @@ mod tests {
   }
 
   #[test]
+  fn a_final_one_sample_over_reaches_the_wire_and_file_location() {
+    let mut pipeline = crate::engine::MeterPipeline::new_for_file(48000, 2);
+    let requests = crate::ipc::types::AnalysisRequests::default();
+    let quiet = vec![0.0; 9600];
+    for tick in 1..=10 {
+      pipeline.push_pcm_f32_with_requests_at_media_time(
+        &quiet,
+        &requests,
+        None,
+        false,
+        Default::default(),
+        tick * 100,
+      );
+    }
+    // The final frame is the only nonzero sample, beyond the last complete block.
+    pipeline.expire_frame_throttle();
+    let frame = pipeline
+      .push_pcm_f32_with_requests_at_media_time(
+        &[-1.25, 0.0],
+        &requests,
+        None,
+        false,
+        Default::default(),
+        1000,
+      )
+      .expect("last PCM frame");
+    let envelope = envelope_of(&encode_audio_frame(&frame).unwrap());
+    let expected = 20.0 * 1.25_f64.log10();
+    // Exact Float32 amplitude. Only double precision log and JSON roundoff remain.
+    let peaks = &envelope["samplePeakMaxByChannel"];
+    assert!((peaks[0].as_f64().unwrap() - expected).abs() < 1e-10);
+    assert!(peaks[1].is_null());
+    let summary = pipeline.summary_metrics();
+    let peak = summary.maxima_locations.unwrap().sample_peak_max.unwrap();
+    assert_eq!(peak.channel_index, 0);
+    assert_eq!(peak.location.frame_position, 48000.0);
+    assert_eq!(peak.location.time_seconds, 1.0);
+    assert!((summary.sample_peak_max_db - expected).abs() < 1e-10);
+  }
+
+  #[test]
   fn the_scalar_half_is_untouched() {
     let frame = frame_with_spectrum();
     let envelope = envelope_of(&encode_audio_frame(&frame).unwrap());

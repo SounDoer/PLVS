@@ -136,13 +136,16 @@ struct Reference {
 
 /// Runs `ebur128` and reads the final frame's full-precision metadata (the printed summary rounds
 /// to 0.1).
-fn measure_with_ffmpeg(ffmpeg: &Path, wav: &Path) -> Reference {
+fn measure_with_ffmpeg(ffmpeg: &Path, wav: &Path, dual_mono: bool) -> Reference {
   let out = Command::new(ffmpeg)
     .args(["-hide_banner", "-nostats", "-i"])
     .arg(wav)
     .args([
       "-af",
-      "ebur128=metadata=1:peak=true+sample,ametadata=mode=print",
+      &format!(
+        "ebur128=metadata=1:peak=true+sample:dualmono={},ametadata=mode=print",
+        u8::from(dual_mono)
+      ),
       "-f",
       "null",
       "-",
@@ -192,7 +195,7 @@ fn plvs_meters_agree_with_ffmpeg_ebur128() {
       std::process::id()
     ));
     write_f32_wav(&wav, sr, channels, &pcm);
-    let reference = measure_with_ffmpeg(&ffmpeg, &wav);
+    let reference = measure_with_ffmpeg(&ffmpeg, &wav, false);
     let _ = std::fs::remove_file(&wav);
 
     let file = file_metrics(sr, channels, &pcm);
@@ -254,4 +257,61 @@ fn plvs_meters_agree_with_ffmpeg_ebur128() {
     "PLVS disagrees with ffmpeg ebur128:\n  {}",
     failures.join("\n  ")
   );
+}
+
+#[test]
+#[ignore = "requires a full FFmpeg with ebur128"]
+fn compare_mono_reproduction_and_peaks_with_ffmpeg() {
+  let ffmpeg = reference_ffmpeg();
+  let sr = 48_000;
+  // Steady and well above the gate, so both references include the same blocks.
+  let pcm: Vec<_> = (0..4 * sr)
+    .map(|n| (0.5 * (2.0 * PI * 1000.0 * f64::from(n) / f64::from(sr)).sin()) as f32)
+    .collect();
+  let wav = std::env::temp_dir().join(format!("plvs_mono_reference_{}.wav", std::process::id()));
+  write_f32_wav(&wav, sr, 1, &pcm);
+  let native = measure_with_ffmpeg(&ffmpeg, &wav, false);
+  let dual = measure_with_ffmpeg(&ffmpeg, &wav, true);
+  std::fs::remove_file(wav).unwrap();
+  let file = file_metrics(sr, 1, &pcm);
+  let mut explicit = super::summary_meter::SummaryMeter::new_with_layout(sr, 1, "mono").unwrap();
+  let mut recognized =
+    super::summary_meter::SummaryMeter::new_with_roles(sr, 1, &["M".into()]).unwrap();
+  explicit.push_interleaved(&pcm);
+  recognized.push_interleaved(&pcm);
+  let layout = explicit.finish();
+  let roles = recognized.finish();
+  // Compare the two ways of assigning M without blessing their difference
+  // from the channel-count fallback as an accuracy target.
+  assert!(layout.integrated_lufs.is_finite());
+  assert_eq!(layout.integrated_lufs, roles.integrated_lufs);
+  for summary in [&layout, &roles] {
+    assert_eq!(summary.sample_peak_max_db, file.sample_peak_max_db);
+    assert_eq!(summary.true_peak_max_dbtp, file.true_peak_max_dbtp);
+  }
+  println!(
+    "mono summary I: layout {:.3}, roles {:.3}",
+    layout.integrated_lufs, roles.integrated_lufs
+  );
+  let live = live_blocks(sr, 1, &pcm);
+  let live_i = live.last().unwrap().1.integrated;
+  let live_tp = live
+    .iter()
+    .map(|(_, b)| b.true_peak)
+    .fold(f64::NEG_INFINITY, f64::max);
+  println!(
+    "mono I: native {:.3}, dual {:.3}, File by count {:.3}, Live {live_i:.3}",
+    native.integrated, dual.integrated, file.integrated_lufs
+  );
+  // FFmpeg's metadata rounds to 0.001 LU.
+  assert!((dual.integrated - native.integrated - 10.0 * 2_f64.log10()).abs() < 0.002);
+  for value in [file.integrated_lufs, live_i] {
+    assert!((value - dual.integrated).abs() <= TOL_INTEGRATED);
+  }
+  for reference in [native, dual] {
+    assert!((file.sample_peak_max_db - reference.sample_peak_db).abs() <= TOL_SAMPLE_PEAK);
+    for tp in [file.true_peak_max_dbtp, live_tp] {
+      assert!((tp - reference.true_peak_db).abs() <= TOL_TRUE_PEAK);
+    }
+  }
 }

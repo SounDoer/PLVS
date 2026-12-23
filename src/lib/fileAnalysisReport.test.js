@@ -496,6 +496,12 @@ it("preserves exact source positions, fractional negative True Peak positions an
     },
   });
   expect(report.summary.channelPeaks[0].samplePeakMaxLocation).toEqual(sample);
+  expect(
+    JSON.parse(stringifyFileAnalysisReport(report)).summary.maximaLocations.samplePeakMax
+  ).toEqual({
+    channelIndex: 0,
+    ...sample,
+  });
   expect(report.summary.channelPeaks[0].truePeakMaxLocation).toEqual(tp);
   expect(report.summary.maximaLocations.stMaxWindowEnd).toBeNull();
   expect(report.summary.maximaLocations.truePeakMax).toEqual({ channelIndex: 0, ...tp });

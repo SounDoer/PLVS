@@ -83,6 +83,19 @@ describe("baseline compatibility", () => {
     changed.rows[0].checks[0].max = 0;
     expect(() => compareBaseline([tp], baseline, changed)).toThrow(/Inconsistent/);
   });
+  it("reports a mono layout switch without treating the old value as a target", () => {
+    const mono = coreCases.find((item) => item.id === "mono/summary-layout");
+    const cases = [tp, mono];
+    function report(integratedLufs) {
+      const rows = [peak(-6), evaluate(mono, { integratedLufs })];
+      return { ...baseline, rows, totals: summarize(cases, rows) };
+    }
+    const current = report(-23);
+    expect(current.totals).toMatchObject({ pass: 1, "observed only": 1 });
+    expect(compareBaseline(cases, current, report(-26.01)).changes).toMatchObject([
+      { id: mono.id, metric: "integratedLufs", before: -26.01, observed: -23 },
+    ]);
+  });
 });
 
 describe("metering verdicts", () => {

@@ -526,6 +526,36 @@ mod tests {
   }
 
   #[test]
+  fn exact_gates_exclude_values_on_the_boundary() {
+    // LRA receives levels directly. The nearest representable value on either side
+    // must remain distinguishable even when its linear power would round differently.
+    let mut range = LraAccumulator::new();
+    let floor = -70.0_f64;
+    for level in [floor.next_down(), floor, floor.next_up()] {
+      range.push(level);
+    }
+    assert_eq!(range.tree.totals().0, 1);
+
+    // Powers 0.1 and 1.9 have mean 1. The quiet block lies exactly 10 LU below it.
+    let mut integrated = IntegratedAccumulator::new();
+    for energy in [0.1, 1.9] {
+      integrated.restart_window();
+      for _ in 0..4 {
+        integrated.push([energy, 0.0]);
+      }
+    }
+    let boundary = -10.691_f64;
+    assert_eq!(integrated.value(), lufs_from_mean_squares(1.9, 0.0));
+    for (threshold, count) in [
+      (boundary.next_down(), 2),
+      (boundary, 1),
+      (boundary.next_up(), 1),
+    ] {
+      assert_eq!(integrated.tree.totals_above(threshold).0, count);
+    }
+  }
+
+  #[test]
   fn no_gating_block_and_no_integrated_before_400ms() {
     let sub = [[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]];
     let mut blocks = Vec::new();

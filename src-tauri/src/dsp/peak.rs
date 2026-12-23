@@ -228,7 +228,14 @@ mod tests {
   fn rms_window_slides_over_recent_frames() {
     let mut rms = RmsWindow::new(10, 1, 400);
     rms.push_interleaved(&[1.0, 1.0, 1.0, 1.0], 1);
-    rms.push_interleaved(&[0.0, 0.0, 0.0, 0.0], 1);
+    // The step is instantaneous for sample peak but takes exactly four frames to
+    // replace this RMS window. Each exact unit sample contributes one quarter power.
+    for remaining in (1..=3).rev() {
+      rms.push_interleaved(&[0.0], 1);
+      let expected = 10.0 * (f64::from(remaining) / 4.0).log10();
+      assert!((rms.db_per_channel()[0] - expected).abs() < 1e-10);
+    }
+    rms.push_interleaved(&[0.0], 1);
     assert_eq!(rms.db_per_channel()[0], f64::NEG_INFINITY);
   }
 }

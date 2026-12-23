@@ -108,15 +108,17 @@ export function compareBaseline(cases, run, previous) {
       if (!isDeepStrictEqual(row[key], old[key]))
         throw new Error("Incompatible baseline input " + row.id);
     }
-    for (const [index, check] of row.checks.entries()) {
-      const before = old.checks[index].observed;
-      if (before !== check.observed) {
+    const record = (metric, before, observed) => {
+      if (before !== observed) {
         const delta =
-          Number.isFinite(before) && Number.isFinite(check.observed)
-            ? check.observed - before
-            : null;
-        changes.push({ id: row.id, metric: check.metric, before, observed: check.observed, delta });
+          Number.isFinite(before) && Number.isFinite(observed) ? observed - before : null;
+        changes.push({ id: row.id, metric, before, observed, delta });
       }
+    };
+    if (row.status === "observed only")
+      record("integratedLufs", old.integratedLufs, row.integratedLufs);
+    for (const [index, check] of row.checks.entries()) {
+      record(check.metric, old.checks[index].observed, check.observed);
     }
   }
   return { revision: previous.revision, dirty: previous.dirty, changes };
@@ -146,7 +148,7 @@ export function markdown(run) {
   if (run.baseline) {
     const { revision, dirty, changes } = run.baseline;
     lines.push(
-      `Baseline · ${revision}${dirty ? " (working changes)" : ""} · ${changes.length} changed comparisons`,
+      `Baseline · ${revision}${dirty ? " (working changes)" : ""} · ${changes.length} changed readings`,
       ""
     );
     for (const { id, metric, before, observed, delta } of changes)
@@ -163,9 +165,30 @@ export function markdown(run) {
     lines.push(
       `EBU · ${ebu.filter((row) => row.checks.length).length} files compared · ${ebu.flatMap((row) => row.checks).length} summary comparisons.`,
       "",
-      "File summaries only. Continuous readings and successive maxima remain unverified. EBU test sequences © EBU.",
+      "File summaries only. Run the timing suite for continuous readings and successive maxima. EBU test sequences © EBU.",
       ""
     );
+  }
+  if (run.suite === "timing") {
+    lines.push(
+      "EBU Tech 3341 · 100 ms PCM replay through the Live meter and File history. Cases 11 and 14 specify Live maxima. File checks on those signals are additional regression evidence. EBU test sequences © EBU.",
+      ""
+    );
+    for (const row of rows.filter((row) => row.checks.length)) {
+      const values = row.checks.filter((check) => Number.isFinite(check.delta));
+      const worst = values.reduce(
+        (a, b) => (!a || Math.abs(a.delta) < Math.abs(b.delta) ? b : a),
+        null
+      );
+      const first = row.checks.find((check) => check.status === "fail");
+      lines.push(
+        `- ${row.id} · ${row.status} · ${values.length} readings` +
+          (worst
+            ? ` · largest absolute error ${display(Math.abs(worst.delta))} LU at ${worst.metric}`
+            : "") +
+          (first ? ` · first failure ${first.metric} (${display(first.observed)})` : "")
+      );
+    }
   }
   const blocked = new Map();
   for (const row of rows) {

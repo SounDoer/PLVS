@@ -473,7 +473,8 @@ fn check_true_peak(failures: &mut Vec<String>, case: &str, sr: u32, pcm: &[f32],
 #[test]
 fn tech3341_cases_15_to_19_true_peak_of_sines_between_samples() {
   let mut failures = Vec::new();
-  for sr in [44_100, 48_000, 96_000] {
+  // Additional rates exercise the same normalized frequencies as engineering checks.
+  for sr in [44_100, 48_000, 88_200, 96_000, 176_400, 192_000] {
     for (case, divisor, amplitude, phase, expected) in [
       ("3341#15", 4.0, 0.5, 0.0, -6.0),
       ("3341#16", 4.0, 0.5, 45.0, -6.0),
@@ -491,7 +492,7 @@ fn tech3341_cases_15_to_19_true_peak_of_sines_between_samples() {
 #[test]
 fn tech3341_cases_20_to_23_true_peak_of_a_single_period_burst() {
   let mut failures = Vec::new();
-  for sr in [44_100, 48_000, 96_000] {
+  for sr in [44_100, 48_000, 88_200, 96_000, 176_400, 192_000] {
     for offset in 0..4 {
       let pcm = true_peak_burst(sr, offset);
       check_true_peak(

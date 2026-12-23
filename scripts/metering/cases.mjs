@@ -39,6 +39,25 @@ export const coreCases = [
     ],
   },
   {
+    id: "mono",
+    reference:
+      "One channel of the core tone. Live and the File summary by channel count use two equal, unattenuated copies",
+    checks: [
+      loudness("fileIntegrated"),
+      loudness("liveIntegrated"),
+      loudness("liveWeightedIntegrated"),
+      // Both inputs carry exactly the same PCM and use identical peak filters.
+      numeric("sameStereoPeakDelta", "dB", 0, 0),
+      numeric("sameStereoTruePeakDelta", "dB", 0, 0),
+    ],
+  },
+  {
+    id: "mono/summary-layout",
+    reason:
+      "Same tone with an explicit Mono layout in SummaryMeter. Compare with mono fileIntegrated",
+    checks: [],
+  },
+  {
     id: "phase",
     reference: "48 kHz stereo, 4032 frames at 1500 Hz, amplitude 0.5, correlation = cos(phase)",
     // 126 coherent periods. Allow rounding in the products and normalized sum.
