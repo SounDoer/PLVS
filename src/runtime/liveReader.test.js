@@ -178,32 +178,57 @@ it.each([1, 3])(
   }
 );
 
-it.each([true, false])(
-  "keeps the display pair when Snapshot beats Live (follow %s)",
-  async (followDesktop) => {
+it.each([
+  [true, false],
+  [true, true],
+  [false, false],
+  [false, true],
+])(
+  "keeps the display pair when Snapshot beats Live (follow %s, stop %s)",
+  async (followDesktop, stop) => {
     const s = session();
     const r = await s.open({ ...settings(2), followDesktop });
     const last = observation(4, 800);
     Object.assign(last.frame.loudnessHistTick, { vectorscopePairX: 1, vectorscopePairY: 0 });
     s.record(observation(1), observation(2), observation(3), last);
     for (const n of [1, 2, 3]) r.channel.send(n);
+    let release;
+    if (stop)
+      r.channel.readGap.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            release = resolve;
+          })
+      );
     s.select(selection(1, 800));
+    if (stop) {
+      await vi.waitFor(() =>
+        expect(r.channel.readGap).toHaveBeenCalledWith(
+          expect.objectContaining({ frozen: [22, 100, 800] })
+        )
+      );
+      s.control({ streamId: null });
+    }
     await vi.waitFor(() => expect(r.read().snapshot?.displayAudio?.peakDb).toEqual([-24, -24]));
-    r.channel.send(4);
-    expect(r.read().intake.getChannelMetadataSnap().rowAt(3).vectorscopePairLabel).toBe(
-      followDesktop ? "R/L" : "Ls/Rs"
-    );
+    const expected = followDesktop ? "R/L" : "Ls/Rs";
+    expect(r.read().snapshot.channelMetadata.vectorscopePairLabel).toBe(expected);
+    if (stop) release({ through: 4, rows: [last] });
+    else r.channel.send(4);
+    expect(r.read().intake.getChannelMetadataSnap().rowAt(3).vectorscopePairLabel).toBe(expected);
     await r.detach();
   }
 );
 
-it("updates Live Polar Level only when delayed visual ticks arrive after Snapshot", async () => {
+it.each([
+  [300, "hold"],
+  [200, "decay"],
+])("updates Live Polar Level only on delayed delivery at %i ms (%s)", async (time, choice) => {
   const s = session();
   const r = await s.open();
   const key = r.channel.requests.vectorscope[0].key;
   const intake = r.read().intake;
   const peaks = intake.livePanelPeaks;
-  peaks.reconcile([{ kind: "polar", panelId: "pair", key, choice: "hold" }]);
+  peaks.reconcile([{ kind: "polar", panelId: "pair", key, choice }]);
   const row = (n, time, value) => {
     const item = observation(n, time);
     Object.assign(item.frame.visualHistTick, {
@@ -211,7 +236,7 @@ it("updates Live Polar Level only when delayed visual ticks arrive after Snapsho
     });
     return item;
   };
-  s.record(row(1, 100, 0), row(2, 200, 0), row(3, 300, 0.75), row(4, 800, 0));
+  s.record(row(1, 100, 0), row(2, 200, 0), row(3, time, 0.75), row(4, 800, 0));
   r.channel.send(1);
   s.select(selection(1, 800));
   await vi.waitFor(() => expect(r.read().snapshot?.displayAudio?.peakDb).toEqual([-24, -24]));
@@ -394,11 +419,14 @@ it("keeps the latest Live frame during a long prefix read and stops at the retai
 
 it("restores a stopped reader, keeps the shared selection through rollover and ignores an expired seek", async () => {
   const s = session();
-  s.record(observation(1), observation(2), observation(3), observation(4, 800));
+  const first = observation(1);
+  Object.assign(first.frame.loudnessHistTick, { vectorscopePairX: 1, vectorscopePairY: 0 });
+  s.record(first, observation(2), observation(3), observation(4, 800));
   s.control({ streamId: null });
   s.select(selection(1, 100));
   const r = await s.open();
   await vi.waitFor(() => expect(r.read().snapshot?.displayAudio?.integrated).toBe(-16));
+  expect(r.read().snapshot.channelMetadata.vectorscopePairLabel).toBe("R/L");
   s.record(observation(5, 900));
   s.select(selection(2, 800));
   await vi.waitFor(() => expect(r.read().snapshot?.targetTimestampMs).toBe(800));

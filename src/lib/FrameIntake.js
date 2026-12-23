@@ -541,7 +541,6 @@ export class FrameIntake {
     defaultSampleRate,
     metadata,
     recovered,
-    snapshotTail = false,
   }) {
     const offset = recovered ? 0 : (frame.historyOffsetMs ?? 0);
     if (frame.timestampMs + offset < this._historyFloor) return;
@@ -549,13 +548,7 @@ export class FrameIntake {
     const oldMeter = this._histTimestamp.offsetMs;
     const prior = this._currentChannelMetadata;
     const marker = this._pendingFrequencyMarker;
-    // Repaired rows predate the channel selection on the frame that exposed the gap.
     this._currentChannelMetadata = !recovered && metadata ? metadata : this._recordedLabels(frame);
-    if (snapshotTail && frame.loudnessHistTick && this._snapshotPairLabel)
-      this._currentChannelMetadata = {
-        ...prior,
-        vectorscopePairLabel: this._snapshotPairLabel(frame),
-      };
     if (recovered) this._pendingFrequencyMarker = null;
     this._visualTimestamp.offsetMs = this._histTimestamp.offsetMs = offset;
     try {
@@ -609,6 +602,13 @@ export class FrameIntake {
   _recordedLabels(frame) {
     const tick = frame.loudnessHistTick;
     if (!tick) return {};
+    // A pending Snapshot belongs to this display regardless of whether
+    // Stop, a Live repair or the pinned read supplies its missing rows.
+    if (this._recovery?.awaitingSnapshot && this._snapshotPairLabel)
+      return {
+        ...this._currentChannelMetadata,
+        vectorscopePairLabel: this._snapshotPairLabel(frame),
+      };
     const local = this._localLabels?.(tick.timestampMs);
     if (local) return local;
     const { vectorscopePairX: x, vectorscopePairY: y } = tick;

@@ -36,6 +36,10 @@ export class LiveHistoryRecovery {
     this.generation = null;
   }
 
+  get awaitingSnapshot() {
+    return this.onAppend != null;
+  }
+
   // The Snapshot reply can overtake the same observation on the Live channel.
   // Freeze inside append, even in the middle of a batch of repaired rows.
   atSequence(target, signal, freeze, readPage) {
@@ -82,7 +86,7 @@ export class LiveHistoryRecovery {
         break;
       for (const { frame, sequence } of rows) {
         if (sequence <= this.last) continue;
-        this.append({ ...this.context, frame, recovered: true, snapshotTail: true }, sequence);
+        this.append({ ...this.context, frame, recovered: true }, sequence);
         this.last = sequence;
       }
       this.onRecovered?.();
