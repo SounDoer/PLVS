@@ -2,6 +2,8 @@
  * Spectrum Peak Markers: which peaks are labelled, and which labels have room. Pure, so any surface
  * that shows a Spectrum (the panel, a device sender) can drive it from its own frames.
  */
+import { rangedFreqToXFrac, spectrumDbToTopFrac } from "../config/scales.js";
+import { formatSpectrumFreq, spectrumHoverSegment, spectrumHoverValue } from "./hoverMath.js";
 import { findSpectrumPeakCandidates, trackSpectrumPeaks } from "./spectrumMath.js";
 
 // A label costs more to win than to keep: without the gap, a peak sitting near the bar blinks.
@@ -14,10 +16,6 @@ const PEAK_LABEL_EXIT_PROMINENCE_DB = 5;
 // label with a sluggish curve. Same value as the panel's press-and-hold smoothing, which settles
 // the curve about as far as Speed 100 does — the setting where these were already steady.
 const PEAK_LABEL_DETECT_SMOOTHING_ALPHA = 0.06;
-// Two labels nearer than this, in px, would cover each other.
-const PEAK_LABEL_MIN_GAP_X = 72;
-const PEAK_LABEL_MIN_GAP_Y = 24;
-
 /**
  * One frame of an exponential average over a dB row; a row of another length starts it afresh.
  * @param {number[] | null} previous
@@ -70,22 +68,59 @@ export function updateSpectrumPeakTracker(tracker, { bands, db, minHz, maxHz, oc
   return tracker.peaks;
 }
 
-/**
- * The labels that do not crowd an earlier one in a plot of this size. `left` and `top` are
- * fractions of the plot.
- * @param {Array<{ left: number, top: number } & Record<string, any>>} labels
- * @param {number} widthPx
- * @param {number} heightPx
- */
-export function uncrowdedPeakMarkers(labels, widthPx, heightPx) {
-  return labels.filter(
-    (label, index) =>
-      !labels
-        .slice(0, index)
-        .some(
-          (previous) =>
-            Math.abs(previous.left - label.left) * widthPx < PEAK_LABEL_MIN_GAP_X &&
-            Math.abs(previous.top - label.top) * heightPx < PEAK_LABEL_MIN_GAP_Y
-        )
-  );
+// Use the same interpolation as the hover readout. A fitted peak can sit between
+// two bands, and a tracked frequency can leave the visible plot before it expires.
+export function spectrumPeakLabels(peaks, bands, db, range) {
+  const { minHz, maxHz, yMinDb, yMaxDb } = range;
+  return peaks.flatMap((peak) => {
+    if (peak.freq < minHz || peak.freq > maxHz) return [];
+    const left = rangedFreqToXFrac(peak.freq, minHz, maxHz);
+    const level = spectrumHoverValue(db, spectrumHoverSegment(left, bands, minHz, maxHz));
+    if (!Number.isFinite(level) || level < yMinDb || level > yMaxDb) return [];
+    return [
+      {
+        key: peak.index,
+        left,
+        top: spectrumDbToTopFrac(level, range),
+        freqLabel: formatSpectrumFreq(peak.freq),
+      },
+    ];
+  });
+}
+
+function overlaps(a, b) {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+// Match panel_layout::Peak::place in the firmware. Only accepted markers
+// reserve space. Keep dots on the curve even when the text must move.
+export function placeSpectrumPeakMarkers(
+  labels,
+  { width, height, charWidth, padding, lineHeight, dotSize }
+) {
+  const accepted = [];
+  for (const peak of labels) {
+    const w = charWidth * peak.freqLabel.length + padding;
+    const h = lineHeight;
+    if (w > width || h > height) continue;
+    const x = peak.left * width;
+    const y = peak.top * height;
+    const left = Math.max(0, Math.min(width - w, x - w / 2));
+    const top = y - 7 - h < 0 ? y + 7 : y - 7 - h;
+    if (top + h > height) continue;
+    const label = { x: left, y: top, w, h };
+    const dot = { x: x - dotSize / 2, y: y - dotSize / 2, w: dotSize, h: dotSize };
+    if (
+      accepted.some(
+        (p) =>
+          overlaps(label, p.label) ||
+          overlaps(label, p.dot) ||
+          overlaps(dot, p.label) ||
+          overlaps(dot, p.dot)
+      )
+    )
+      continue;
+    accepted.push({ peak, label, dot });
+  }
+  return accepted;
 }

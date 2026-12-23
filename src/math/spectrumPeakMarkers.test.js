@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createSpectrumPeakTracker,
   resetSpectrumPeakTracker,
-  uncrowdedPeakMarkers,
+  placeSpectrumPeakMarkers,
   updateSpectrumPeakTracker,
 } from "./spectrumPeakMarkers.js";
 
@@ -27,14 +27,25 @@ describe("updateSpectrumPeakTracker", () => {
   });
 });
 
-describe("uncrowdedPeakMarkers", () => {
+describe("placeSpectrumPeakMarkers", () => {
+  const metrics = { width: 100, height: 80, charWidth: 5, padding: 8, lineHeight: 18, dotSize: 6 };
+  const marker = (x, y) => ({ left: x / 100, top: y / 80, freqLabel: "400 Hz" });
+
   it("drops a label that would cover an earlier one, by the plot's size", () => {
-    const labels = [
-      { left: 0.5, top: 0.5 },
-      { left: 0.6, top: 0.5 },
-      { left: 0.6, top: 0.9 },
-    ];
-    expect(uncrowdedPeakMarkers(labels, 400, 200)).toEqual([labels[0], labels[2]]);
-    expect(uncrowdedPeakMarkers(labels, 1000, 200)).toEqual(labels);
+    const labels = [marker(50, 40), marker(60, 40), marker(60, 72)];
+    const fit = (width) =>
+      placeSpectrumPeakMarkers(labels, { ...metrics, width }).map((p) => p.peak);
+    expect(fit(300)).toEqual([labels[0], labels[2]]);
+    expect(fit(1000)).toEqual(labels);
+  });
+
+  it("matches the board's edge, dot and accepted-label collision cases", () => {
+    // Same boxes as PLVS-Hardware/tools/test_panel_layout.py.
+    const labels = [marker(3, 60), marker(52, 60), marker(60, 60), marker(60, 41), marker(99, 2)];
+    const placed = placeSpectrumPeakMarkers(labels, metrics);
+    expect(placed.map((p) => p.peak)).toEqual([labels[0], labels[2], labels[4]]);
+    expect(placed[0].label.x).toBe(0);
+    expect(placed[2].label).toMatchObject({ x: 62, y: 9 });
+    expect(placeSpectrumPeakMarkers(labels, { ...metrics, width: 30 })).toEqual([]);
   });
 });

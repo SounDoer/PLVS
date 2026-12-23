@@ -16,11 +16,10 @@ import {
   buildSpectrumContour,
   spectrumTiltOffsets,
 } from "../math/spectrumMath.js";
-import { rangedFreqToXFrac } from "../config/scales.js";
 import { SNAPSHOT_NO_DATA_MESSAGE } from "../lib/panelEmptyMessages.js";
-import { formatSpectrumFreq } from "../math/hoverMath.js";
 import {
   createSpectrumPeakTracker,
+  spectrumPeakLabels,
   updateSpectrumPeakTracker,
 } from "../math/spectrumPeakMarkers.js";
 import { liveSpectrumDecay } from "../math/spectrumDecay.js";
@@ -139,7 +138,17 @@ function spectrumSource(key, spectrumResultsByKey, resolveSnapshot, mode) {
 }
 
 /** Advances one displayed frame, or recomputes the labels when its viewing range changes. */
-function trackPeaks(peaks, panel, settingsKey, identity, centers, line, range) {
+function trackPeaks(
+  peaks,
+  panel,
+  settingsKey,
+  identity,
+  centers,
+  line,
+  range,
+  octaveSmoothing,
+  snapshot
+) {
   const previous = peaks.get(panel);
   const state =
     previous?.settingsKey === settingsKey
@@ -151,8 +160,11 @@ function trackPeaks(peaks, panel, settingsKey, identity, centers, line, range) {
     state.bands = Array.from(centers, (fCenter) => ({ fCenter }));
   }
   state.result = identity;
+  // Reuse a repeated frozen row, but never smooth across different selections.
+  if (snapshot) state.tracker = createSpectrumPeakTracker();
   updateSpectrumPeakTracker(state.tracker, {
     bands: state.bands,
+    octaveSmoothing,
     db: line,
     minHz: range.min,
     maxHz: range.max,
@@ -161,23 +173,19 @@ function trackPeaks(peaks, panel, settingsKey, identity, centers, line, range) {
 }
 
 /** Candidates in tracker priority order: 3 bytes each (x over 65535, then the level). */
-function peakLabelFields(state, line, range, min, max) {
-  if (!state || !line) return null;
-  const labels = state.tracker.peaks.map((peak) => {
-    // At the live curve's level, so the dot rides the line; its place is the tracked frequency's.
-    const level = quantiseLevels([line[peak.index] ?? peak.db], min, max)[0];
-    return {
-      left: rangedFreqToXFrac(peak.freq, range.min, range.max),
-      level,
-      text: formatSpectrumFreq(peak.freq),
-    };
+function peakLabelFields(state, centers, line, range, min, max) {
+  const labels = spectrumPeakLabels(state.tracker.peaks, centers, line, {
+    minHz: range.min,
+    maxHz: range.max,
+    yMinDb: min,
+    yMaxDb: max,
   });
   return {
-    bytes: labels.flatMap(({ left, level }) => {
+    bytes: labels.flatMap(({ left, top }) => {
       const x = Math.round(Math.max(0, Math.min(1, left)) * 65535);
-      return [x & 0xff, x >> 8, level];
+      return [x & 0xff, x >> 8, Math.round((1 - top) * TOP)];
     }),
-    text: labels.map(({ text }) => text),
+    text: labels.map(({ freqLabel }) => freqLabel),
   };
 }
 
@@ -268,7 +276,17 @@ export function buildDeviceSpectrum({
   const markers = resolveSnapshot ? null : livePanelPeaks?.read(panelId, key);
   if (trackLabels && line && !markers) {
     const labelKey = `${panelKey}|${range.min}|${range.max}|${controls.spectrumTiltDbPerOctave}|${Boolean(resolveSnapshot)}`;
-    trackPeaks(peaks, panel, labelKey, identity, centers, line, range);
+    trackPeaks(
+      peaks,
+      panel,
+      labelKey,
+      identity,
+      centers,
+      line,
+      range,
+      controls.spectrumOctaveSmoothing,
+      Boolean(resolveSnapshot)
+    );
   }
   if (trackOnly) return null;
 
@@ -311,8 +329,8 @@ export function buildDeviceSpectrum({
   // Only the primary line has an implicit fill on existing displays.
   if (!curves.fillB && curves.lineB) curves.fillB = curves.lineB;
   const labelState = trackLabels && markers ? markers : peaks?.get(panel);
-  const labels = peakLabelFields(labelState?.tracker ? labelState : null, line, range, min, max);
-  if (labels) {
+  if (trackLabels && labelState?.tracker && line) {
+    const labels = peakLabelFields(labelState, centers, line, range, min, max);
     curves.peaks = labels.bytes;
     data.peakText = labels.text;
   }

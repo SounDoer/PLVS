@@ -286,6 +286,10 @@ one second, then accelerates smoothly toward 18 dB/s until it meets the current 
 
 **Peak Markers** shows the frequencies of prominent peaks on the current curve. You can
 turn it on with **Max Hold** off. The dots follow the current curve in all three modes.
+In Snapshot, markers reflect the selected time even when you jump backward. Only peaks inside
+the visible frequency and level ranges can appear. Higher-priority peaks get space first.
+Labels sit above the dots or below them near the top edge. Each display skips markers that
+would overlap, so a smaller panel may show fewer labels.
 
 **Grid** adds horizontal level guides and vertical frequency guides at the visible axis ticks. It
 is off by default and follows the same pan and zoom ranges as the axes.

@@ -1158,6 +1158,11 @@ describe("SpectrumPanel Max", () => {
   });
 
   it("keeps a tracked label when a prominent hidden peak is followed by a flat frame", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+      if (this.tagName === "SPAN") return new DOMRect(0, 0, 8, 18);
+      if (this.getAttribute("aria-hidden") === "true") return new DOMRect(0, 0, 16, 18);
+      return new DOMRect(0, 0, 400, 240);
+    });
     const frame = (level, visible) => (
       <FrameDataProvider
         value={liveAudioData(

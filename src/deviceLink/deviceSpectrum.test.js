@@ -303,6 +303,33 @@ describe("Peak Markers", () => {
     expect(sent.curves.peaks).toHaveLength(6);
   });
 
+  it("filters tracked dots outside the plot instead of pinning them to its edges", () => {
+    const config = controls({ spectrumPeakMarkers: true, spectrumYMinDb: -48 });
+    const sent = buildDeviceSpectrum({
+      generation: 1,
+      panel: 7,
+      panelId: "spectrum",
+      effectivePanelControls: config,
+      spectrumResultsByKey: results(config, { smoothDb: [-80, -60, -20, -4] }),
+      holds: createSpectrumHolds(),
+      peaks: createSpectrumPeaks(),
+      livePanelPeaks: {
+        read: () => ({
+          tracker: {
+            peaks: [
+              { index: 1, freq: 500 },
+              { index: 2, freq: Math.sqrt(500 * 1000) },
+              { index: 3, freq: 2000 },
+            ],
+          },
+        }),
+      },
+    });
+    expect(sent.data.peakText).toHaveLength(1);
+    // Halfway in log frequency, the plotted level is -40 dB, not the -20 dB bin.
+    expect(sent.curves.peaks[2]).toBe(Math.round((8 / 36) * 254));
+  });
+
   it("updates labels after zooming the same frozen result", () => {
     const panelControls = controls({ spectrumPeakMarkers: true });
     const input = {
@@ -329,12 +356,17 @@ describe("Peak Markers", () => {
     const x = (lo | (hi << 8)) / 65535;
     expect(x).toBeGreaterThan(0.5);
     expect(x).toBeLessThan(0.8);
-    expect(level).toBe(sent.curves.line[2]);
+    // The fitted dot lies on the segment between the 500 Hz and 1 kHz samples.
+    const db = -54 + (x * 3 - 1) * 24;
+    expect(level).toBe(Math.round(((db + 96) / 84) * 254));
   });
 
   it("keeps a label on the averaged curve while its dot follows the live one", () => {
     const sent = send(controls({ spectrumPeakMarkers: true }), [smoothDb, [-90, -54, -40, -60]]);
-    expect(sent.curves.peaks[2]).toBe(sent.curves.line[2]);
+    const [lo, hi, level] = sent.curves.peaks;
+    const x = (lo | (hi << 8)) / 65535;
+    const db = -54 + (x * 3 - 1) * 14;
+    expect(level).toBe(Math.round(((db + 96) / 84) * 254));
   });
 
   it("sends none with Peak Markers off", () => {
@@ -356,6 +388,27 @@ describe("buildDeviceSpectrum in a Snapshot", () => {
       resolveSnapshot: () => resolved,
     });
   const data = { bands, dbList: [-90, -54, -30, -60], dbListB: [] };
+
+  it("labels the selected row independently of earlier seeks and filters hidden peaks", () => {
+    const peaks = createSpectrumPeaks();
+    const seek = (dbList) =>
+      buildDeviceSpectrum({
+        generation: 1,
+        panel: 7,
+        panelId: "spectrum",
+        effectivePanelControls: controls({ spectrumPeakMarkers: true, spectrumYMinDb: -60 }),
+        holds: createSpectrumHolds(),
+        peaks,
+        resolveSnapshot: () => ({ data: { bands, dbList } }),
+      });
+    const a = [-90, -30, -90, -90];
+    const b = [-90, -90, -30, -90];
+    const first = seek(a);
+    expect(first.data.peakText).toEqual(["500 Hz"]);
+    expect(seek(b).data.peakText).toEqual(["1.00 kHz"]);
+    expect(seek(a)).toEqual(first);
+    expect(seek([-90, -70, -90, -90]).data.peakText).toEqual([]);
+  });
 
   it("uses only the current curve for Snapshot Decay", () => {
     const result = { missing: false, data, maxHold: { dbList: [-10, -10, -10, -10] } };

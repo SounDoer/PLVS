@@ -1,11 +1,12 @@
 import { displayPeakControls } from "../../lib/displayPeakControls.js";
 import { usePanelSnapshotHistory } from "../../hooks/usePanelSnapshotHistory.js";
+import { SpectrumPeakOverlay } from "./SpectrumPeakOverlay.jsx";
 import { PanelNotice } from "./PanelNotice.jsx";
 import { useSnapshotFrame } from "./useSnapshotFrame.js";
 import { ChartHoverHud, hudReading, maxHoldHudField } from "./ChartHoverHud.jsx";
 import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
 import { CHART_FILL_OPACITY } from "@/lib/chartFill.js";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFrameData, usePanelInstanceData } from "../../workspace/AudioDataContext.jsx";
 import { spectrumRequestKeyFromControls } from "../../analysis/analysisRequests.js";
 import { buildSpectrumDataSnapshot } from "../../lib/FrameIntake.js";
@@ -23,7 +24,7 @@ import {
   createSpectrumPeakTracker,
   resetSpectrumPeakTracker,
   smoothDbList,
-  uncrowdedPeakMarkers,
+  spectrumPeakLabels,
   updateSpectrumPeakTracker,
 } from "../../math/spectrumPeakMarkers.js";
 import { SnapshotReadState, SnapshotLoadingOverlay } from "./SnapshotEmptyState.jsx";
@@ -403,24 +404,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
             maxHz: spectrumRange.maxHz,
           }
         );
-    const { minHz, maxHz, yMinDb, yMaxDb } = spectrumRange;
-    return tracked.flatMap((peak) => {
-      if (peak.freq < minHz || peak.freq > maxHz) return [];
-      const left = rangedFreqToXFrac(peak.freq, minHz, maxHz);
-      const db = spectrumHoverValue(
-        liveDb,
-        spectrumHoverSegment(left, panelSpectrumData.bands, minHz, maxHz)
-      );
-      if (!Number.isFinite(db) || db < yMinDb || db > yMaxDb) return [];
-      return [
-        {
-          key: peak.index,
-          left,
-          top: spectrumDbToTopFrac(db, spectrumRange),
-          freqLabel: formatSpectrumFreq(peak.freq),
-        },
-      ];
-    });
+    return spectrumPeakLabels(tracked, panelSpectrumData.bands, liveDb, spectrumRange);
   }, [
     spectrumPeakMarkers,
     normalizedPanelControls.spectrumOctaveSmoothing,
@@ -834,13 +818,6 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     spectrumRange,
   ]);
   if (!displayPaths) return null;
-  // Keep labels readable using the measured plot budget, independent of Dock height tiers.
-  // The dots retain their exact data positions even when a label must move inward.
-  const visiblePeakMarkers = uncrowdedPeakMarkers(
-    spectrumPeakLabelList,
-    spectrumXAxis.axisPx,
-    spectrumYAxis.axisPx
-  );
   const displayPanelSpectrumPath = displayPaths.curve?.path;
   const displayPanelSpectrumPathB = displayPaths.curveB?.path;
   const maxHoldHitEdge = displayPaths.maxHold?.hitEdge;
@@ -1062,35 +1039,9 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
                   ) : null}
                 </svg>
               </div>
-              {spectrumPeakLabelList.length ? (
-                <div className="pointer-events-none absolute inset-x-0 top-[var(--ui-chart-inset-top)] bottom-[var(--ui-space-0)] z-[9]">
-                  {visiblePeakMarkers.map((peak) => (
-                    <Fragment key={peak.key}>
-                      <div
-                        className="absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full"
-                        style={{
-                          left: `${peak.left * 100}%`,
-                          top: `${peak.top * 100}%`,
-                          backgroundColor:
-                            selectedOffset >= 0
-                              ? "var(--ui-spectrum-primary-snap)"
-                              : "var(--ui-spectrum-primary)",
-                        }}
-                      />
-                      <div
-                        data-spectrum-peak-marker
-                        className="absolute -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-xs bg-secondary/40 backdrop-blur-[2px] px-1 py-0 font-[family-name:var(--ui-font-mono)] text-[length:var(--ui-font-s)] tabular-nums text-[color:var(--ui-text-annotation)]"
-                        style={{
-                          left: `clamp(4ch, ${peak.left * 100}%, calc(100% - 4ch))`,
-                          top: `max(1.6em, calc(${peak.top * 100}% - 7px))`,
-                        }}
-                      >
-                        {peak.freqLabel}
-                      </div>
-                    </Fragment>
-                  ))}
-                </div>
-              ) : null}
+              {spectrumPeakMarkers && (
+                <SpectrumPeakOverlay labels={spectrumPeakLabelList} snapshot={isSnapshot} />
+              )}
               {!holding && spectrumHover && !chartDragging ? (
                 <div className="pointer-events-none absolute inset-x-0 top-[var(--ui-chart-inset-top)] bottom-[var(--ui-space-0)] z-10">
                   <ChartCrosshair leftPct={spectrumHover.leftPct} topPct={spectrumHover.topPct} />
