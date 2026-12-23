@@ -128,7 +128,14 @@ Momentary (M) uses Primary Data and Short-term (ST) uses Secondary Data. Give
 them equal screen-space stroke widths. Preserve the widths through SVG viewBox
 scaling. Do not distinguish the pair with extra opacity or dashes.
 
-Draw a selected reference within the inclusive range. Replace a coincident grid line and keep the ordinary tick weight and label. Profile rules control trace gradients independently.
+Draw the selected Profile reference only within the inclusive range. Label the
+dashed guide on the value axis in its own color, using the ordinary tick font
+and weight. Preserve meaningful decimals and keep the complete number inside
+the rail. Reserve its measured box first, then the range endpoints, then the
+ordinary ticks. Leave at least 4px between boxes along the axis. Omit the grid
+line with each suppressed label. At equality show just the reference label and
+guide. Hiding the axes leaves the grid independent, still excluding the exact
+reference value. Profile rules control trace gradients independently.
 Connect finite samples before clipping to the plot. Inspect enabled layers only. The value guide follows the first visible in-range trace (M then ST). Keep the time guide and readings when both values are outside the range.
 
 ### Vectorscope

@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
-import { renderHook, cleanup } from "@testing-library/react";
+import { render, renderHook, cleanup } from "@testing-library/react";
 import { createElement } from "react";
 import { HistoryDataProvider } from "../workspace/AudioDataContext.jsx";
 import { usePanelHistoryData } from "../hooks/usePanelHistoryData.js";
 import { expect, it, vi, afterEach } from "vitest";
 import { displayLayout } from "../workspace/displayLayout.js";
+import { DisplayWorkspace } from "../workspace/DisplayWorkspace.jsx";
 import { projectConfig, projectView } from "./projectView.js";
 import { historyPage } from "./visibleHistory.js";
 import { createViewReceiver } from "./receiveView.js";
@@ -327,6 +328,45 @@ it("keeps visible Spectrogram channel markers at their original indices on rollo
   Object.assign(f.rows, { retainedStartSequence: 1 });
   const next = receive(publish(f, first.next).wire);
   expect(next.historyData.frequencyMarkerIndex.query(0, 999)[0].logicalIndex).toBe(904);
+});
+
+it("fits a Web Display's Loudness grid to its own labels after receiving the Profile", () => {
+  const f = fixture();
+  Object.assign(f.state.panelControlsById.tab0, {
+    loudnessYMinDb: -36,
+    loudnessYMaxDb: -6,
+    loudnessGrid: true,
+    loudnessHistoryVisibleLayerIds: ["ref"],
+  });
+  f.data.historyData.referenceLufs = f.data.profile.referenceLufs;
+  const receive = createViewReceiver();
+  const rect = vi
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(0, 0, 400, 150));
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    }
+  );
+  try {
+    const display = () => createElement(DisplayWorkspace, receive(publish(f).wire));
+    const viewer = render(display());
+    const grid = () => viewer.container.querySelectorAll("[data-loudness-grid] line");
+    expect(viewer.getByText("-23").getAttribute("aria-hidden")).toBeNull();
+    expect(viewer.getByText("-24").getAttribute("aria-hidden")).toBe("true");
+    expect(grid()).toHaveLength(1);
+    f.state.panelControlsById.tab0.loudnessHistoryVisibleLayerIds = ["momentary"];
+    viewer.rerender(display());
+    expect(viewer.queryByText("-23")).toBeNull();
+    expect(viewer.getByText("-24").getAttribute("aria-hidden")).toBeNull();
+    expect(grid()).toHaveLength(2);
+  } finally {
+    cleanup();
+    rect.mockRestore();
+    vi.unstubAllGlobals();
+  }
 });
 
 it("places a File cursor between visible timestamps without searching gaps in the guest timeline", () => {

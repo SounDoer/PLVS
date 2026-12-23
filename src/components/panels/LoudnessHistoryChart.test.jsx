@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 import { LoudnessHistoryChart } from "./LoudnessHistoryChart.jsx";
@@ -11,8 +11,16 @@ beforeEach(() => {
     unobserve() {}
   }
 
-  window.ResizeObserver = ResizeObserverStub;
-  globalThis.ResizeObserver = ResizeObserverStub;
+  vi.stubGlobal("ResizeObserver", ResizeObserverStub);
+  // Grid visibility depends on the measured label boxes. jsdom has no layout.
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 0, 600, 220)
+  );
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const baseProps = {
@@ -95,7 +103,62 @@ describe("LoudnessHistoryChart", () => {
       0
     );
     expect(container.querySelector("[data-testid='loudness-reference-line']")).toBeTruthy();
+    expect(screen.getAllByText("-23")).toHaveLength(1);
+    expect(screen.getByText("-23").closest("[data-axis-reference-key]")).toBeTruthy();
   });
+
+  it.each([
+    ["right-to-left", 120, true],
+    ["left-to-right", 480, false],
+    ["top-to-bottom", 480, true],
+    ["bottom-to-top", 780, false],
+  ])(
+    "fits the -24 label and grid together with a -23 reference (%s, %i px)",
+    (orientation, extent, crowded) => {
+      // One LU is 4, 16 or 26 px. The horizontal label is 22 px wide, the vertical one 12 px tall.
+      vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(function () {
+        return this.hasAttribute("data-axis-tick")
+          ? new DOMRect(0, 0, 22, 12)
+          : new DOMRect(0, 0, extent, extent);
+      });
+      const props = {
+        ...baseProps,
+        orientation,
+        loudnessYMinDb: -36,
+        loudnessYMaxDb: -6,
+        historyYAxisTicks: [-6, -12, -24, -36].map((v) => ({ v, lb: String(v) })),
+      };
+      const chart = (layers, gridVisible = true, referenceLufs = -23) => (
+        <>
+          <style>{"[data-axis-tick] { line-height: 12px; }"}</style>
+          <LoudnessHistoryChart
+            {...props}
+            loudnessHistoryVisibleLayerIds={layers}
+            gridVisible={gridVisible}
+            referenceLufs={referenceLufs}
+          />
+        </>
+      );
+      const { container, rerender } = render(chart(["ref"]));
+      const grid = () => container.querySelectorAll("[data-loudness-grid] line");
+      const hidden = (text) => screen.getByText(text).getAttribute("aria-hidden") === "true";
+      expect(hidden("-23")).toBe(false);
+      expect(hidden("-24")).toBe(crowded);
+      expect(grid()).toHaveLength(crowded ? 1 : 2);
+      rerender(chart(["ref"], false));
+      expect(grid()).toHaveLength(0);
+      expect(hidden("-24")).toBe(crowded);
+      rerender(chart(["ref"], true, -35.9));
+      expect(hidden("-35.9")).toBe(false);
+      expect(hidden("-36")).toBe(true);
+      expect(grid()).toHaveLength(2);
+      rerender(chart(["momentary"]));
+      expect(screen.queryByText("-35.9")).toBeNull();
+      expect(hidden("-36")).toBe(false);
+      expect(hidden("-24")).toBe(false);
+      expect(grid()).toHaveLength(2);
+    }
+  );
 
   it("keeps an enabled Grid in the no-data chart", () => {
     const { container } = renderChart(["momentary"], {
@@ -146,7 +209,7 @@ describe("LoudnessHistoryChart", () => {
   });
 
   it("renders adaptive y-axis ticks without a measurement update loop", () => {
-    const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+    vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue({
       width: 64,
       height: 220,
       top: 0,
@@ -174,7 +237,6 @@ describe("LoudnessHistoryChart", () => {
 
     expect(screen.getByText("0")).toBeTruthy();
     expect(screen.getByText("-64")).toBeTruthy();
-    rectSpy.mockRestore();
   });
 
   it("hides reference layer when ref is not selected", () => {
@@ -360,6 +422,9 @@ it.each([-40, 0, -16.5, -65, 2])(
       />
     );
     expect(!!screen.queryByTestId("loudness-reference-line")).toBe(
+      referenceLufs >= -40 && referenceLufs <= 0
+    );
+    expect(!!screen.queryByText(String(referenceLufs))).toBe(
       referenceLufs >= -40 && referenceLufs <= 0
     );
     expect(screen.queryByText("No layers selected")).toBeNull();

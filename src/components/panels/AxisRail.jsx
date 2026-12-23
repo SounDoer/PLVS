@@ -27,6 +27,7 @@ export const tickPosition = axisTickPosition;
 function useAxisLabels(axis, ticks, policy, referenceKey) {
   const [track, setTrack] = useState(null);
   const [hidden, setHidden] = useState(/** @type {(string|number)[]} */ ([]));
+  const [referenceEdge, setReferenceEdge] = useState(null);
   // Meter frames change marker opacity, but not the tick geometry. Do not remeasure on each frame.
   const key = JSON.stringify(ticks.map(({ key, frac, label }) => [key, frac, String(label)]));
   const descriptors = useMemo(() => JSON.parse(key), [key]);
@@ -35,6 +36,7 @@ function useAxisLabels(axis, ticks, policy, referenceKey) {
     const labels = [...track.querySelectorAll("[data-axis-tick]")];
     const measure = () => {
       const rect = track.getBoundingClientRect();
+      const extent = axis === "x" ? rect.width : rect.height;
       const trackStyle = getComputedStyle(track);
       const measured = descriptors.flatMap(([key, frac, text], index) => {
         // An empty label marks a tick that pins its edge without being named; it takes no room.
@@ -55,8 +57,19 @@ function useAxisLabels(axis, ticks, policy, referenceKey) {
                 0,
         };
       });
-      const next = layoutAxisLabels(measured, axis === "x" ? rect.width : rect.height, {
-        policy,
+      // A Profile can sit arbitrarily close to either edge. Tuck its text into
+      // the track like an endpoint, and reserve the same box that we paint.
+      if (policy === "loudness") {
+        const ref = measured.find((tick) => tick.key === referenceKey);
+        let edge = null;
+        if (ref && Math.min(ref.frac, 1 - ref.frac) * extent < ref.size / 2) {
+          edge = ref.frac < 0.5 ? "start" : "end";
+          ref.position = edge;
+        }
+        setReferenceEdge(edge);
+      }
+      const next = layoutAxisLabels(measured, extent, {
+        policy: policy === "loudness" ? "range" : policy,
         referenceKey,
       });
       const nextHidden = [...next.hidden];
@@ -74,7 +87,8 @@ function useAxisLabels(axis, ticks, policy, referenceKey) {
       document.fonts?.removeEventListener("loadingdone", measure);
     };
   }, [track, axis, descriptors, policy, referenceKey]);
-  return { trackRef: setTrack, hidden: new Set(hidden) };
+  const hiddenKeys = useMemo(() => new Set(hidden), [hidden]);
+  return { trackRef: setTrack, hidden: hiddenKeys, referenceEdge };
 }
 
 /**
@@ -97,8 +111,9 @@ function useAxisLabels(axis, ticks, policy, referenceKey) {
  * @param {import("react").ReactNode} [props.children]
  * @param {Record<string, unknown> & {ref?: import("react").Ref<HTMLDivElement>}} [props.scaleProps] Extra props for the tick track, for panels that hang test or
  *   layout hooks off it.
- * @param {"range"|"time"|"fixed"} [props.labelPolicy] Semantic label-selection policy.
+ * @param {"range"|"time"|"fixed"|"loudness"} [props.labelPolicy] Semantic label-selection policy.
  * @param {string|number} [props.referenceKey] Optional reference tick that outranks endpoints.
+ * @param {(keys: Set<string|number>) => void} [props.onHiddenChange] Keep an optional grid in sync with fitted labels.
  */
 export function AxisRail({
   axis,
@@ -112,6 +127,7 @@ export function AxisRail({
   scaleProps,
   labelPolicy = "range",
   referenceKey,
+  onHiddenChange,
   children,
   ...rest
 }) {
@@ -119,6 +135,9 @@ export function AxisRail({
   const interactive = Boolean(interaction);
   const highlighted = (interaction?.isActive ?? false) || active;
   const layout = useAxisLabels(axis, ticks, labelPolicy, referenceKey);
+  useLayoutEffect(() => {
+    onHiddenChange?.(layout.hidden);
+  }, [onHiddenChange, layout.hidden]);
   const setTrackRef = layout.trackRef;
   const suppliedTrackRef = scaleProps?.ref;
   const trackRef = useCallback(
@@ -158,7 +177,10 @@ export function AxisRail({
         ref={trackRef}
       >
         {ticks.map(({ key, label, frac, className: tickClassName, opacity }, index) => {
-          const position = labelPosition(labelPolicy, index, frac, ticks.length);
+          const position =
+            key === referenceKey && layout.referenceEdge
+              ? layout.referenceEdge
+              : labelPosition(labelPolicy, index, frac, ticks.length);
           const hidden = layout.hidden.has(key);
           const style = /** @type {import("react").CSSProperties} */ ({
             ...(position === "middle" ? { [isY ? "top" : "left"]: `${frac * 100}%` } : {}),

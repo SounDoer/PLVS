@@ -379,8 +379,10 @@ display fits them to the plot it draws.
 
 Grid: while a Loudness, Spectrum or Stereo Map panel's Grid is on, its controls carry `grid`,
 `{values: [float…], freqs: [float…]}`, and `colors.grid`. Lines sit at interior device ticks,
-including ticks with hidden labels. Loudness omits its reference value while its own reference
-line is shown. The display draws the grid under the fills.
+including ticks with hidden labels. Loudness omits the exact value of a visible reference.
+With axes shown, the display also drops each Loudness grid line whose label does not fit
+after reserving the in-range reference label first, followed by the endpoints. The display
+draws the grid under the fills.
 
 History panels (Loudness, Spectrogram, Waveform) follow the desktop's window, including a
 scroll-back from the live end (`src/deviceLink/deviceHistoryWindow.js`). The window and offset are

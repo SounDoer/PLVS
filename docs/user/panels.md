@@ -189,7 +189,11 @@ Momentary and Short-term LUFS curves over time, following ITU-R BS.1770 measurem
 gating conventions. The two curves use equal line weights and are distinguished by the Theme's
 Primary and Secondary Data colours. Where layers overlap, Momentary is drawn above Short-term,
 which is drawn above the reference line. The reference line comes from the active Loudness Profile.
-The reference disappears outside the range and leaves ordinary tick labels unchanged.
+The dashed line and its number on the loudness axis share a colour. If the number
+would crowd another label, even a range endpoint, the reference takes priority.
+The other label and its grid line return when there is room or you turn off the
+reference. A reference outside the range disappears. Turning off **Grid** leaves
+the reference visible.
 Hover shows enabled traces, including values beyond the range. The guide follows Momentary,
 then Short-term when only that trace is visible at the pointer.
 **Grid** adds guides at the visible loudness-axis ticks and is off by default.

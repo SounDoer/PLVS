@@ -3,7 +3,6 @@ import { ChartHoverHud } from "./ChartHoverHud.jsx";
 import { panelOrientation, orientationSvgTransform } from "../../math/panelOrientation.js";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { W_LOUDNESS_Y_AXIS } from "@/lib/shellLayout";
 import { loudnessTraceGradientStops } from "@/lib/loudnessTraceColor.js";
 import { RuleGradient } from "./LoudnessRuleGradient.jsx";
 import { buildAdaptiveDbTicks, loudnessFromTopFrac } from "../../config/scales";
@@ -191,22 +190,25 @@ export function LoudnessHistoryChart({
   );
   const historyYAxisTicks = historyYAxisTicksProp ?? adaptiveHistoryYAxisTicks;
 
-  const historyYAxisAxisTicks = useMemo(
-    () =>
-      historyYAxisTicks.map(({ v, lb }) => ({
-        key: v,
-        value: v,
-        label: lb,
-        frac: loudnessFromTopFrac(v, loudnessYRange),
-      })),
-    [historyYAxisTicks, loudnessYRange]
-  );
+  const referenceKey = showReference ? referenceLufs : undefined;
+  const [hiddenTicks, setHiddenTicks] = useState(() => new Set());
+  const valueTicks = useMemo(() => {
+    const ticks = historyYAxisTicks.filter(({ v }) => v !== referenceKey);
+    if (referenceKey !== undefined) {
+      ticks.push({ v: referenceKey, lb: String(referenceKey) });
+      ticks.sort((a, b) => b.v - a.v);
+    }
+    return ticks.map(({ v, lb }) => ({
+      key: v,
+      label: lb,
+      frac: loudnessFromTopFrac(v, loudnessYRange),
+      className: v === referenceKey ? "text-[color:var(--ui-loudness-reference)]" : undefined,
+    }));
+  }, [historyYAxisTicks, loudnessYRange, referenceKey]);
   const historyGridTicks = useMemo(
     () =>
-      showReference
-        ? historyYAxisAxisTicks.filter((tick) => tick.value !== referenceLufs)
-        : historyYAxisAxisTicks,
-    [historyYAxisAxisTicks, referenceLufs, showReference]
+      valueTicks.filter(({ key }) => key !== referenceKey && (!showAxes || !hiddenTicks.has(key))),
+    [valueTicks, referenceKey, showAxes, hiddenTicks]
   );
 
   const isSnap = selectedOffset >= 0;
@@ -311,22 +313,28 @@ export function LoudnessHistoryChart({
       data-chart-hud-boundary
       className={cn(
         !showAxes && "!grid-cols-1 !grid-rows-[minmax(0,1fr)]",
-        "relative grid min-h-0 h-full grid-cols-[var(--ui-chart-y-axis-rail-w)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_var(--ui-chart-x-axis-row-h)] gap-x-[var(--ui-space-1)] gap-y-[var(--ui-space-1)] items-stretch"
+        "relative grid min-h-0 h-full grid-cols-[minmax(var(--ui-chart-y-axis-rail-w),max-content)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_var(--ui-chart-x-axis-row-h)] gap-x-[var(--ui-space-1)] gap-y-[var(--ui-space-1)] items-stretch"
       )}
     >
-      {/* Y-axis labels */}
+      {/* The invisible copy sizes the left rail for fractional references. */}
       {showAxes && (
         <AxisRail
           axis={vertical ? "x" : "y"}
           style={vertical ? { gridColumn: 2, gridRow: 2 } : undefined}
           inset={!vertical}
-          className={cn(!vertical && W_LOUDNESS_Y_AXIS, "min-h-0 shrink-0")}
+          className={cn(
+            !vertical &&
+              showReference &&
+              "before:invisible before:content-[attr(data-axis-reference-key)]",
+            "min-h-0 shrink-0"
+          )}
+          labelPolicy="loudness"
+          referenceKey={referenceKey}
+          onHiddenChange={setHiddenTicks}
           interaction={loudnessYAxis}
           active={chartYAxisActive}
           ticks={
-            vertical
-              ? historyYAxisAxisTicks.map((tick) => ({ ...tick, frac: 1 - tick.frac }))
-              : historyYAxisAxisTicks
+            vertical ? valueTicks.map((tick) => ({ ...tick, frac: 1 - tick.frac })) : valueTicks
           }
         />
       )}
