@@ -82,7 +82,7 @@ export class LiveHistoryRecovery {
         break;
       for (const { frame, sequence } of rows) {
         if (sequence <= this.last) continue;
-        this.append({ ...this.context, frame, recovered: true }, sequence);
+        this.append({ ...this.context, frame, recovered: true, snapshotTail: true }, sequence);
         this.last = sequence;
       }
       this.onRecovered?.();

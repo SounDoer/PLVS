@@ -223,6 +223,16 @@ export async function openLiveReader({
     return true;
   }
 
+  function pairLabel(frame) {
+    const tick = frame.loudnessHistTick;
+    const pair = !settings.followDesktop && display.derived.vectorscopeRequests[0]?.pair;
+    return formatVectorscopePairLabel({
+      x: pair ? pair.x : (tick.vectorscopePairX ?? frame.vectorscopePairX),
+      y: pair ? pair.y : (tick.vectorscopePairY ?? frame.vectorscopePairY),
+      channelLabels,
+    });
+  }
+
   function deliver(message, received) {
     const { liveBoundary: next, lossSeq } = message;
     if (received <= boundary.afterMessages || !acceptBoundary(next)) return false;
@@ -237,17 +247,8 @@ export async function openLiveReader({
     const frame = withGrid(message, grid);
     // A Desktop change can cross a settings update in flight. The meter tick
     // identifies the pair that was actually in effect for this observation.
-    const tick = frame.loudnessHistTick;
-    if (tick) {
-      const pair = !settings.followDesktop && display.derived.vectorscopeRequests[0]?.pair;
-      intake.setCurrentChannelMetadata({
-        vectorscopePairLabel: formatVectorscopePairLabel({
-          x: pair ? pair.x : (tick.vectorscopePairX ?? frame.vectorscopePairX),
-          y: pair ? pair.y : (tick.vectorscopePairY ?? frame.vectorscopePairY),
-          channelLabels,
-        }),
-      });
-    }
+    if (frame.loudnessHistTick)
+      intake.setCurrentChannelMetadata({ vectorscopePairLabel: pairLabel(frame) });
     intake.pushFrame(frame, scalarCapacity, format?.sampleRate ?? 48000, false, visualCapacity);
     audio = reduceLiveAudioFrame(audio, frame);
     if (pendingBands) pendingBands = advanceResumeBands(pendingBands, audio);
@@ -430,6 +431,7 @@ export async function openLiveReader({
     signal?.addEventListener("abort", cancel, { once: true });
     intake = new FrameIntake({
       live: true,
+      snapshotPairLabel: pairLabel,
       clock,
       onRecovered: () => {
         if (!cursor?.position) changed();

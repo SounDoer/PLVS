@@ -45,6 +45,8 @@ export async function restoreSnapshot(
     const page = await readPage(state, keys, read, after);
     if (signal.aborted) return null;
     if (page.through <= after) throw new Error("Missing Snapshot continuation");
+    if (page.through === sequence && page.rows.at(-1)?.sequence !== sequence)
+      throw new Error("Missing final Snapshot observation");
     for (const { frame } of page.rows) {
       intake.appendFrozenRow(frame, scalarCapacity, visualCapacity, sampleRate);
     }

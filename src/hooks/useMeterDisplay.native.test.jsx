@@ -89,7 +89,7 @@ it("joins an existing selection and finishes the same pages at the most recent p
   expect(readHistoryGap).toHaveBeenCalledTimes(1);
   expect(result.current.snapshotToken).toBeNull();
   await act(async () => {
-    resolve({ through: 3, rows: [{ frame: { timestampMs: 500, peakDb: [-2] } }] });
+    resolve({ through: 3, rows: [{ sequence: 3, frame: { timestampMs: 500, peakDb: [-2] } }] });
   });
   expect(result.current.snapshotToken).toBe(20);
   expect(result.current.snapshotTargetMs).toBe(1000);
@@ -146,7 +146,7 @@ it.each([1, 2, 3])(
       .mockClear()
       .mockResolvedValue({
         through: 2,
-        rows: [1, 2].map((n) => ({ frame: { timestampMs: n * 100, peakDb: [-n] } })),
+        rows: [1, 2].map((n) => ({ sequence: n, frame: { timestampMs: n * 100, peakDb: [-n] } })),
       });
     const { result } = renderHook(() => {
       const display = useMeterDisplay(live, source);

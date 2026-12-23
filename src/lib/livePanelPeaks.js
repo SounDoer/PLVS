@@ -5,6 +5,7 @@ import {
   updateChannelPlaybackMax,
   updatePlaybackMax,
 } from "./levelMeterPlaybackMax.js";
+import { atOrBeforeTimestampIndex } from "./snapshotResolve.js";
 import { clampCorrelation, hasPairSignal } from "../math/vectorscopeMath.js";
 import { polarDecay, stereoPeaks } from "../math/maxHold.js";
 import { deriveStereoMapRow } from "../math/stereoMapMath.js";
@@ -163,7 +164,18 @@ export function createLivePanelPeaks() {
     }
   }
 
-  function ingestPolar(key, history, time) {
+  function ingestPolar(key, history, time, delayed = null) {
+    // The review slab may extend past this delivery. End the fan at the
+    // actual tick, excluding later observations even on a tied millisecond.
+    let window = history;
+    if (delayed) {
+      const index = atOrBeforeTimestampIndex(history, time - 1) + 1;
+      window = {
+        length: index + 1,
+        timestampAt: (i) => (i === index ? time : history.timestampAt(i)),
+        rowAt: (i) => (i === index ? delayed : history.rowAt(i)),
+      };
+    }
     let target, instant;
     for (const entry of panels.values()) {
       const config = entry.config;
@@ -173,13 +185,13 @@ export function createLivePanelPeaks() {
         if (entry.history) Object.assign(entry, createEntry(config));
         entry.history = history;
       }
-      target ??= aggregatePolarLevel(selectPolarWindow(history, POLAR_LEVEL_WINDOW_MS));
+      target ??= aggregatePolarLevel(selectPolarWindow(window, POLAR_LEVEL_WINDOW_MS));
       const elapsed = entry.time === null ? 0 : Math.max(0, time - entry.time);
       entry.time = time;
       entry.envelope = updatePolarLevelEnvelope(entry.envelope, target, elapsed);
       if (config.choice === "decay") {
         // Only the current row starts timers. The wider fan window is visual.
-        instant ??= aggregatePolarLevel([history.rowAt(history.length - 1)]);
+        instant ??= aggregatePolarLevel([window.rowAt(window.length - 1)]);
         entry.peaks = polarDecay(entry.peaks, instant, time);
         entry.held = entry.peaks.values.map((value, i) => Math.max(value, entry.envelope[i]));
       } else {

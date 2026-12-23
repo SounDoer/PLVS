@@ -178,6 +178,56 @@ it.each([1, 3])(
   }
 );
 
+it.each([true, false])(
+  "keeps the display pair when Snapshot beats Live (follow %s)",
+  async (followDesktop) => {
+    const s = session();
+    const r = await s.open({ ...settings(2), followDesktop });
+    const last = observation(4, 800);
+    Object.assign(last.frame.loudnessHistTick, { vectorscopePairX: 1, vectorscopePairY: 0 });
+    s.record(observation(1), observation(2), observation(3), last);
+    for (const n of [1, 2, 3]) r.channel.send(n);
+    s.select(selection(1, 800));
+    await vi.waitFor(() => expect(r.read().snapshot?.displayAudio?.peakDb).toEqual([-24, -24]));
+    r.channel.send(4);
+    expect(r.read().intake.getChannelMetadataSnap().rowAt(3).vectorscopePairLabel).toBe(
+      followDesktop ? "R/L" : "Ls/Rs"
+    );
+    await r.detach();
+  }
+);
+
+it("updates Live Polar Level only when delayed visual ticks arrive after Snapshot", async () => {
+  const s = session();
+  const r = await s.open();
+  const key = r.channel.requests.vectorscope[0].key;
+  const intake = r.read().intake;
+  const peaks = intake.livePanelPeaks;
+  peaks.reconcile([{ kind: "polar", panelId: "pair", key, choice: "hold" }]);
+  const row = (n, time, value) => {
+    const item = observation(n, time);
+    Object.assign(item.frame.visualHistTick, {
+      vectorscopeByKey: { [key]: { pairs: [value, value], correlation: 1 } },
+    });
+    return item;
+  };
+  s.record(row(1, 100, 0), row(2, 200, 0), row(3, 300, 0.75), row(4, 800, 0));
+  r.channel.send(1);
+  s.select(selection(1, 800));
+  await vi.waitFor(() => expect(r.read().snapshot?.displayAudio?.peakDb).toEqual([-24, -24]));
+  const polar = () => peaks.read("pair", key);
+  expect(polar().time).toBe(100);
+  r.channel.send(2);
+  expect(polar().time).toBe(200);
+  expect(Math.max(...polar().held)).toBe(0);
+  r.channel.send(3);
+  expect(Math.max(...polar().held)).toBeGreaterThan(0);
+  r.channel.send(4);
+  expect(polar().time).toBe(800);
+  expect(intake.getVisualVectorscopeHistByKey(key).length).toBe(4);
+  await r.detach();
+});
+
 it("freezes a repaired observation before the next Live frame in the same batch", async () => {
   const s = session();
   const r = await s.open();

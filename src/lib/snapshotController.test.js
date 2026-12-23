@@ -142,12 +142,27 @@ it.each(["stalled", "cancelled", "trimmed", "skipped"])(
   }
 );
 
+it("rejects a rebuilt Snapshot if the archive skipped its final observation", async () => {
+  const read = async () => ({
+    through: 4,
+    rows: [{ sequence: 3, frame: { timestampMs: 60, peakDb: [-1] } }],
+  });
+  await expect(
+    restoreSnapshot(state(2, 80), [], read, new AbortController().signal)
+  ).rejects.toThrow("Missing final Snapshot observation");
+});
+
 it("rebuilds the retained prefix in bounded pages and drops a released read", async () => {
   const selected = state(2, 80000);
   const abort = new AbortController();
   const read = vi.fn(async ({ after }) => ({
     through: after + 2,
-    rows: [{ frame: { timestampMs: after ? 80000 : 50, peakDb: [after ? -22 : -1] } }],
+    rows: [
+      {
+        sequence: after + 2,
+        frame: { timestampMs: after ? 80000 : 50, peakDb: [after ? -22 : -1] },
+      },
+    ],
   }));
   const restored = await restoreSnapshot(selected, ["key"], read, abort.signal);
   expect(read.mock.calls[1][0]).toEqual({
@@ -187,6 +202,7 @@ it("carries an early peak through compacted pages when a reader joins near the e
     const rows = Array.from({ length: through - after }, (_, i) => {
       const n = after + i;
       return {
+        sequence: n + 1,
         frame: {
           timestampMs: Math.floor((n * 1000) / 60),
           peakDb: [n === 12 ? -1 : -32, -48],

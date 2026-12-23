@@ -161,8 +161,10 @@ export class FrameIntake {
     readMeters = null,
     readWaveform = null,
     readColumns = null,
+    snapshotPairLabel = null,
   } = {}) {
     this._live = live;
+    this._snapshotPairLabel = snapshotPairLabel;
     this._activeGap = null;
     this._recovery =
       live && readGap
@@ -466,7 +468,28 @@ export class FrameIntake {
         this._recovery &&
         Number.isSafeInteger(frame.historyGeneration) &&
         Number.isSafeInteger(frame.historySequence);
-      if (ordered)
+      if (ordered) {
+        // Snapshot may already own these review rows. Only actual delivery
+        // drives Live Polar Level, without appending a second row.
+        if (
+          !frame.historySkipped &&
+          !this._joiningLive &&
+          frame.historyGeneration === this._recovery.generation &&
+          frame.historySequence <= this._recovery.last
+        ) {
+          const tick = frame.visualHistTick;
+          for (const key in tick?.vectorscopeByKey) {
+            const slab = this._visualVectorscopeHistByKey.get(key);
+            const row = tick.vectorscopeByKey[key];
+            if (slab && row.pairs?.length)
+              this.livePanelPeaks.ingestPolar(
+                key,
+                slab,
+                tick.timestampMs + this._visualTimestamp.offsetMs,
+                row
+              );
+          }
+        }
         this._recovery.offer({
           frame,
           histMaxSamples,
@@ -474,6 +497,7 @@ export class FrameIntake {
           defaultSampleRate,
           metadata: this._currentChannelMetadata,
         });
+      }
       this._lastSkipped = Boolean(frame.historySkipped);
       if (!this._recovery?.joining) this._joiningLive = false;
       if (historyOff || frame.historySkipped || this._joiningLive) {
@@ -517,6 +541,7 @@ export class FrameIntake {
     defaultSampleRate,
     metadata,
     recovered,
+    snapshotTail = false,
   }) {
     const offset = recovered ? 0 : (frame.historyOffsetMs ?? 0);
     if (frame.timestampMs + offset < this._historyFloor) return;
@@ -526,6 +551,11 @@ export class FrameIntake {
     const marker = this._pendingFrequencyMarker;
     // Repaired rows predate the channel selection on the frame that exposed the gap.
     this._currentChannelMetadata = !recovered && metadata ? metadata : this._recordedLabels(frame);
+    if (snapshotTail && frame.loudnessHistTick && this._snapshotPairLabel)
+      this._currentChannelMetadata = {
+        ...prior,
+        vectorscopePairLabel: this._snapshotPairLabel(frame),
+      };
     if (recovered) this._pendingFrequencyMarker = null;
     this._visualTimestamp.offsetMs = this._histTimestamp.offsetMs = offset;
     try {
