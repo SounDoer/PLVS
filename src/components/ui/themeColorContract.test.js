@@ -78,7 +78,7 @@ describe("theme color contract", () => {
     );
     const consumers = [
       "../panels/ChartHoverHud.jsx",
-      "../panels/SpectrumPanel.jsx",
+      "../panels/SpectrumPeakOverlay.jsx",
       "../panels/ChannelLabel.jsx",
       "../panels/LevelMeterPanel.jsx",
       "../../lib/shellLayout.js",
