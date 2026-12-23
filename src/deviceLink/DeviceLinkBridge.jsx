@@ -7,6 +7,7 @@ import {
 } from "./panelRowEpoch.js";
 import { useHardwareReader } from "./useHardwareReader.js";
 import { useFileViewInstruments } from "../runtime/useFileViewInstruments.js";
+import { fileDisplayView } from "../runtime/displayReaderInputs.js";
 import { liveDisplayView } from "../runtime/liveDisplayView.js";
 import { subscribePanelHoldClear } from "../lib/panelHoldClear.js";
 import { clearDeviceHold } from "./deviceHoldClear.js";
@@ -265,12 +266,7 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
     intake,
     getElapsedMs,
   } = sourceMode === "file"
-    ? {
-        ...file,
-        peakLabelContext: analysis.peakLabelContext,
-        spectrumChannelOptions: analysis.spectrumChannelOptions,
-        measurementResetEpoch: fileResetEpoch,
-      }
+    ? fileDisplayView(file, analysis, fileResetEpoch)
     : liveDisplayView(view, overrides);
   const fileView = useFileViewInstruments(file, view?.display, analysis);
   const instruments = sourceMode === "file" ? fileView : view?.instruments;
@@ -353,7 +349,7 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
   }
   const generation = generationRef.current.value;
 
-  const channelCount = Array.isArray(displayAudio?.peakDb) ? displayAudio.peakDb.length : 2;
+  const channelCount = topologyChannelCount || displayAudio?.peakDb?.length;
   const channelLabels = getPeakMeterChannelLabels(channelCount || 2, peakLabelContext || {});
 
   // The Snapshot surface's colours; a File result keeps the live ones (AppShell's `data-history`).

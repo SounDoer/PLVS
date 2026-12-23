@@ -8,17 +8,14 @@ import {
   buildMediaTimeAxisLabels,
   buildFileHistoryTimeAxisLabels,
   fileHistoryTimeAtFractionMs,
-  getHistoryViewport,
-  historySampleCount,
+  panelHistoryWindow,
   HISTORY_MAX_WINDOW_SEC,
   HISTORY_MIN_WINDOW_SEC,
-  filePanelRange,
 } from "../math/historyMath.js";
 import { usePanelSnapshotHistory } from "./usePanelSnapshotHistory.js";
 import { HIST_SAMPLE_SEC } from "./useLoudnessHistory.js";
 import { useHistoryInteraction } from "./useHistoryInteraction.js";
 import { historySelection } from "../math/historySelection.js";
-import { waveformBlockViewport } from "../math/waveformMath.js";
 import { nearestTimestampIndex } from "../lib/snapshotResolve.js";
 import { historyTimestampAt, latestHistoryTimestampMs } from "../lib/historyTimestamps.js";
 
@@ -58,15 +55,7 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
   const interactive =
     !historyData?.readOnly &&
     !!(historyData?.running || historyData?.hasHistoryData || waveformBlocks?.length);
-  const totalSamples = historySampleCount(
-    historyData?.histSourceList,
-    waveformBlocks,
-    HIST_SAMPLE_SEC * 1000
-  );
   const fileHistory = historyData?.sourceMode === "file" ? historyData.histSourceList : null;
-  const historyMaxWindowSec = fileHistory
-    ? Math.max(HISTORY_MIN_WINDOW_SEC, totalSamples * HIST_SAMPLE_SEC)
-    : (historyData?.historyMaxWindowSec ?? HISTORY_MAX_WINDOW_SEC);
   const historyWindowSec =
     timeViewport?.windowSec ??
     historyData?.historyWindowSec ??
@@ -113,27 +102,15 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
     },
     [axisViewportData, historyData]
   );
-  const viewport = getHistoryViewport(
-    totalSamples,
-    historyWindowSec,
-    historyOffsetSec,
-    HIST_SAMPLE_SEC,
-    historyMaxWindowSec
-  );
-  const fileTimeRange = filePanelRange(
-    fileHistory,
-    viewport.visibleSamples,
-    viewport.effectiveOffsetSamples,
-    HIST_SAMPLE_SEC,
-    moduleId === "waveform"
-  );
-
-  const waveformTime = waveformBlockViewport(
-    waveformBlocks,
-    viewport.visibleSamples,
-    viewport.effectiveOffsetSamples,
-    HIST_SAMPLE_SEC * 1000
-  );
+  const { totalSamples, historyMaxWindowSec, viewport, waveformTime, fileTimeRange } =
+    panelHistoryWindow(
+      moduleId,
+      historyData?.histSourceList,
+      waveformBlocks,
+      { windowSec: historyWindowSec, offsetSec: historyOffsetSec },
+      !!fileHistory,
+      historyData?.historyMaxWindowSec ?? HISTORY_MAX_WINDOW_SEC
+    );
   const selectedFileIndex = fileHistory
     ? (historyData.fileCursor?.index ??
       nearestTimestampIndex(fileHistory, historyData.selectedMediaTimestampMs))

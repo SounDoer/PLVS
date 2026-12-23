@@ -1,3 +1,5 @@
+import { HIST_SAMPLE_SEC } from "../lib/historyCadence.js";
+import { waveformBlockViewport } from "./waveformMath.js";
 import { historyStartSequence, rowAt } from "../lib/historyRow.js";
 import { historyTimestampAt, latestHistoryTimestampMs } from "../lib/historyTimestamps.js";
 import { spectrogramTimeWindow } from "./spectrogramTimeline.js";
@@ -608,4 +610,46 @@ export function adaptiveTimeTicks(clock, extent, vertical, fontPx, reverse = fal
     ticks.push({ label: timeLabel(Math.max(0, Math.round(end)), vertical), frac: reverse ? 0 : 1 });
   if (start > end) ticks.reverse();
   return ticks.map((tick, key) => ({ ...tick, key }));
+}
+
+// Resolve one panel against the selected source. Only Waveform may extend
+// beyond scalar history. A File owns its duration even in a short viewport.
+export function panelHistoryWindow(
+  moduleId,
+  history,
+  waveformBlocks,
+  time,
+  file,
+  retentionSec = HISTORY_MAX_WINDOW_SEC
+) {
+  const blocks = moduleId === "waveform" ? waveformBlocks : null;
+  const sampleMs = HIST_SAMPLE_SEC * 1000;
+  const totalSamples = historySampleCount(history, blocks, sampleMs);
+  const historyMaxWindowSec = file
+    ? Math.max(HISTORY_MIN_WINDOW_SEC, totalSamples * HIST_SAMPLE_SEC)
+    : retentionSec;
+  const viewport = getHistoryViewport(
+    totalSamples,
+    time.windowSec,
+    time.offsetSec,
+    HIST_SAMPLE_SEC,
+    historyMaxWindowSec
+  );
+  const { visibleSamples, effectiveOffsetSamples } = viewport;
+  const waveformTime = waveformBlockViewport(
+    blocks,
+    visibleSamples,
+    effectiveOffsetSamples,
+    sampleMs
+  );
+  const fileTimeRange = file
+    ? filePanelRange(
+        history,
+        visibleSamples,
+        effectiveOffsetSamples,
+        HIST_SAMPLE_SEC,
+        moduleId === "waveform"
+      )
+    : null;
+  return { totalSamples, historyMaxWindowSec, viewport, waveformTime, fileTimeRange };
 }

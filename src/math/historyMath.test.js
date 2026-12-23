@@ -2,6 +2,7 @@ import { adaptiveTimeTicks } from "./historyMath.js";
 import { describe, it, expect, vi } from "vitest";
 import {
   getHistoryViewport,
+  panelHistoryWindow,
   buildHistoryPath,
   buildHistoryPathFromIndex,
   buildLoudnessHistoryPathsFromIndex,
@@ -481,4 +482,22 @@ it("keeps complete times at natural positions for vertical and reversed axes", (
 it("places irregular file times by timestamp", () => {
   const ticks = adaptiveTimeTicks((t) => 100 * t * t, 600, false, 11);
   expect(ticks.find((t) => t.label === "50s").frac).toBeCloseTo(Math.sqrt(0.5));
+});
+
+it("keeps a partial File interval and ignores unrelated Waveform blocks on scalar panels", () => {
+  const rows = Array.from({ length: 61 }, (_, i) => ({
+    timestampMs: i === 60 ? 6043 : (i + 1) * 100,
+  }));
+  for (const id of ["loudness", "spectrogram"]) {
+    const window = panelHistoryWindow(
+      id,
+      rows,
+      { length: 700, firstMs: 0, latestMs: 70000 },
+      { windowSec: 5, offsetSec: 0 },
+      true
+    );
+    expect(window.totalSamples).toBe(61);
+    expect(window.fileTimeRange).toMatchObject({ startSec: 1.043, endSec: 6.043 });
+    expect(window.waveformTime).toBeNull();
+  }
 });

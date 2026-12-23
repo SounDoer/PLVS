@@ -30,12 +30,23 @@ function presentation(display, settings, workspace, current, instruments) {
   };
 }
 
+// File and Snapshot keep their own channel count while the active input can change.
+export function fileDisplayView(file, topology, measurementResetEpoch) {
+  return {
+    ...file,
+    channelCount: file?.channelCount,
+    peakLabelContext: topology.peakLabelContext,
+    spectrumChannelOptions: topology.spectrumChannelOptions,
+    measurementResetEpoch,
+  };
+}
+
 // File uses the host's already selected result and cursor. Project the accepted
 // configuration against File channels without sending any analysis request.
 export function fileDisplayInputs(display, settings, file, topology, measurementResetEpoch) {
   if (!file?.intake) return null;
   const { intake } = file;
-  const current = { ...topology, channelCount: file.channelCount, measurementResetEpoch };
+  const current = fileDisplayView(file, topology, measurementResetEpoch);
   const workspace = effectiveWorkspaceState(display.requestedWorkspace, current);
   return {
     ...presentation(display, settings, workspace, current, file.instruments),

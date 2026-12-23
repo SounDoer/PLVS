@@ -19,7 +19,7 @@ import {
   buildMediaTimeAxisLabels,
   getHistoryViewport,
   historySampleCount,
-  filePanelRange,
+  panelHistoryWindow,
 } from "../math/historyMath.js";
 
 /**
@@ -61,29 +61,20 @@ export function liveDeviceTimeViewport(
   waveformBlocks,
   retentionSec
 ) {
-  const total = historySampleCount(
+  const { viewport, waveformTime: waveform } = panelHistoryWindow(
+    moduleId,
     history,
-    moduleId === "waveform" ? waveformBlocks : null,
-    HIST_SAMPLE_SEC * 1000
-  );
-  const viewport = getHistoryViewport(
-    total,
-    requested?.windowSec ??
-      normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS).historyWindowSec,
-    requested?.offsetSec ?? 0,
-    HIST_SAMPLE_SEC,
+    waveformBlocks,
+    {
+      windowSec:
+        requested?.windowSec ??
+        normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS).historyWindowSec,
+      offsetSec: requested?.offsetSec ?? 0,
+    },
+    false,
     retentionSec
   );
   const { visibleSamples, effectiveOffsetSamples } = viewport;
-  const waveform =
-    moduleId === "waveform"
-      ? waveformBlockViewport(
-          waveformBlocks,
-          visibleSamples,
-          effectiveOffsetSamples,
-          HIST_SAMPLE_SEC * 1000
-        )
-      : null;
   return {
     clock: liveHistoryAxis(history, waveform, viewport, HIST_SAMPLE_SEC).clock,
     windowSec: visibleSamples * HIST_SAMPLE_SEC,
@@ -101,23 +92,18 @@ export function fileDeviceTimeViewport(
 ) {
   const requested = deviceHistoryWindow(panelControls, timeViewport);
   const blocks = moduleId === "waveform" ? waveformBlocks : null;
-  const totalSamples = historySampleCount(history, blocks, HIST_SAMPLE_SEC * 1000);
-  const { visibleSamples, effectiveOffsetSamples: offsetSamples } = getHistoryViewport(
-    totalSamples,
-    timeViewport?.windowSec ?? requested.windowSec,
-    timeViewport?.offsetSec ?? requested.offsetSec,
-    HIST_SAMPLE_SEC,
-    totalSamples * HIST_SAMPLE_SEC
+  const { viewport, fileTimeRange } = panelHistoryWindow(
+    moduleId,
+    history,
+    blocks,
+    {
+      windowSec: timeViewport?.windowSec ?? requested.windowSec,
+      offsetSec: timeViewport?.offsetSec ?? requested.offsetSec,
+    },
+    true
   );
-  const mediaRange = blocks?.length
-    ? null
-    : filePanelRange(
-        history,
-        visibleSamples,
-        offsetSamples,
-        HIST_SAMPLE_SEC,
-        moduleId === "waveform"
-      );
+  const { visibleSamples, effectiveOffsetSamples: offsetSamples } = viewport;
+  const mediaRange = blocks?.length ? null : fileTimeRange;
   const timeTicks = mediaRange
     ? buildMediaTimeAxisLabels(mediaRange.startSec, mediaRange.endSec)
     : history?.length

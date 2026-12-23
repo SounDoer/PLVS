@@ -1,17 +1,12 @@
 import { HIST_SAMPLE_SEC } from "../lib/historyCadence.js";
 import { historyStartSequence, rowAt } from "../lib/historyRow.js";
 import { historyTimestampAt } from "../lib/historyTimestamps.js";
-import {
-  getHistoryViewport,
-  historySampleCount,
-  mediaTimeAxisRangeSec,
-} from "../math/historyMath.js";
+import { panelHistoryWindow } from "../math/historyMath.js";
 import {
   inWindowRange,
   spectrogramTimeWindow,
   spectrogramRenderTimeWindow,
 } from "../math/spectrogramTimeline.js";
-import { waveformBlockViewport } from "../math/waveformMath.js";
 import { resolveAxisViewport } from "../workspace/axisViewports.js";
 import { fields } from "./wire.js";
 
@@ -33,22 +28,20 @@ export function visibleHistory(state, history, panels) {
     if (!["loudness", "waveform", "spectrogram"].includes(moduleId)) continue;
     if (history.historyOff) break;
     const blocks = moduleId === "waveform" ? history.waveformBlocks : null;
-    const count = historySampleCount(rows, blocks, sampleMs);
     const time = resolveAxisViewport(state, id, "time");
     if (!time || !("windowSec" in time)) continue;
-    const { visibleSamples: width, effectiveOffsetSamples: offset } = getHistoryViewport(
-      count,
-      time.windowSec,
-      time.offsetSec,
-      HIST_SAMPLE_SEC,
-      file ? count * HIST_SAMPLE_SEC : history.historyMaxWindowSec
+    const { viewport, waveformTime, fileTimeRange } = panelHistoryWindow(
+      moduleId,
+      rows,
+      blocks,
+      time,
+      file,
+      history.historyMaxWindowSec
     );
+    const { visibleSamples: width, effectiveOffsetSamples: offset } = viewport;
     const last = length - 1 - offset;
     // The partial final interval can expose part of one more Waveform row.
-    const media =
-      file && !blocks?.length && length
-        ? mediaTimeAxisRangeSec(length, offset, width, HIST_SAMPLE_SEC, rows)
-        : null;
+    const media = blocks?.length ? null : fileTimeRange;
     const first = Math.max(0, last - width + 1);
     const includePrevious =
       moduleId === "waveform" &&
@@ -64,7 +57,7 @@ export function visibleHistory(state, history, panels) {
     if (moduleId === "waveform" && (controls.waveformFrequencyColor || controls.waveformCentroid)) {
       const visual = history.visualWaveformHist;
       const range = blocks?.length
-        ? waveformBlockViewport(blocks, width, offset, sampleMs)
+        ? waveformTime
         : media
           ? { startMs: media.startSec * 1000, endMs: media.endSec * 1000 }
           : { startMs: historyTimestampAt(rows, first), endMs: historyTimestampAt(rows, last) };
@@ -122,7 +115,7 @@ export function visibleHistory(state, history, panels) {
         read: (seq) => fields(rowAt(slab, seq - origin), "timestampMs dbList dbListB"),
       });
     } else if (blocks?.length) {
-      const { startMs, endMs } = waveformBlockViewport(blocks, width, offset, sampleMs);
+      const { startMs, endMs } = waveformTime;
       const left = Math.max(blocks.firstMs, startMs);
       // Preserve the native extrema for short windows. For a long window
       // aggregate on an absolute grid, with at most 4096 columns per panel.
