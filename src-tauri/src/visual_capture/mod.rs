@@ -171,6 +171,21 @@ fn display_rgb(bytes: &[u8]) -> Vec<u8> {
     .collect()
 }
 
+fn display_image(frame: crate::device_link::DisplayFrame) -> Option<image::RgbImage> {
+  let fmt = frame.format;
+  let native = image::RgbImage::from_raw(
+    fmt.native_width,
+    fmt.native_height,
+    display_rgb(&frame.bytes),
+  )?;
+  match fmt.clockwise {
+    0 => Some(native),
+    180 => Some(image::imageops::rotate180(&native)),
+    270 => Some(image::imageops::rotate270(&native)),
+    _ => None,
+  }
+}
+
 #[tauri::command]
 pub async fn visual_capture_display(
   app: AppHandle,
@@ -190,26 +205,22 @@ pub async fn visual_capture_display(
   let pending = store.begin(ArtifactKind::Screenshot).map_err(|_| {
     NativeCaptureError::artifact("The screenshot staging file could not be created.")
   })?;
-  let pending = tauri::async_runtime::spawn_blocking(move || {
-    let bytes = app
+  let (pending, width, height) = tauri::async_runtime::spawn_blocking(move || {
+    let frame = app
       .state::<crate::device_link::DeviceLinkState>()
       .screenshot(connection_id)
       .map_err(|e| NativeCaptureError::new("captureFailed", e))?;
-    image::save_buffer_with_format(
-      pending.path(),
-      &display_rgb(&bytes),
-      1024,
-      600,
-      image::ColorType::Rgb8,
-      image::ImageFormat::Png,
-    )
-    .map_err(|e| NativeCaptureError::artifact(e.to_string()))?;
-    Ok::<_, NativeCaptureError>(pending)
+    let image = display_image(frame)
+      .ok_or_else(|| NativeCaptureError::new("captureFailed", "Invalid display frame."))?;
+    image
+      .save_with_format(pending.path(), image::ImageFormat::Png)
+      .map_err(|e| NativeCaptureError::artifact(e.to_string()))?;
+    Ok::<_, NativeCaptureError>((pending, image.width(), image.height()))
   })
   .await
   .map_err(|e| NativeCaptureError::new("captureFailed", e.to_string()))??;
   store
-    .publish(pending, 1024, 600, SystemTime::now())
+    .publish(pending, width, height, SystemTime::now())
     .await
     .map_err(|_| NativeCaptureError::artifact("The screenshot artifact could not be published."))
 }
@@ -751,6 +762,31 @@ pub async fn visual_recording_stop(
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn scanout_pixels_are_restored_to_the_logical_orientation() {
+    use crate::device_link::{DisplayFrame, ScreenshotFormat};
+    for (clockwise, size, expected) in [
+      (0, (2, 3), [1, 2, 3, 4, 5, 6]),
+      (180, (2, 3), [6, 5, 4, 3, 2, 1]),
+      (270, (3, 2), [2, 4, 6, 1, 3, 5]),
+    ] {
+      let image = display_image(DisplayFrame {
+        format: ScreenshotFormat {
+          native_width: 2,
+          native_height: 3,
+          clockwise,
+        },
+        bytes: (1..=6).flat_map(|blue| [blue, 0]).collect(),
+      })
+      .unwrap();
+      assert_eq!(image.dimensions(), size);
+      assert_eq!(
+        image.pixels().map(|p| p[2] >> 3).collect::<Vec<_>>(),
+        expected
+      );
+    }
+  }
 
   #[test]
   fn display_preserves_rgb565_primaries_and_bit_replication() {

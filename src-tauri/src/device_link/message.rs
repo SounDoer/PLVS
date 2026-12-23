@@ -65,6 +65,8 @@ pub struct Envelope {
 pub struct Hello {
   #[serde(skip_serializing_if = "Option::is_none")]
   pub screenshot: Option<bool>,
+  #[serde(skip)]
+  pub(super) screenshot_format: Option<super::ScreenshotFormat>,
   pub protocol: u64,
   pub firmware: String,
   pub model: String,
@@ -808,13 +810,36 @@ impl Hello {
   }
 }
 
+fn screenshot_format(body: &Value) -> Option<super::ScreenshotFormat> {
+  if !field(body, 28)?.as_bool()? {
+    return None;
+  }
+  let model = field(body, 2)?.as_text()?;
+  let [w, h] = field(body, 4)?.as_array()?.as_slice() else {
+    return None;
+  };
+  let rotation = uint(field(body, 29))?;
+  // Bound frame allocations to known panel configurations before sending a request.
+  let (native_width, native_height) = match (model, uint(Some(w))?, uint(Some(h))?, rotation) {
+    ("guition-p4-7", 1024, 600, 0) | ("waveshare-esp32-p4-wifi6-touch-lcd-7b", 1024, 600, 180) => {
+      (1024, 600)
+    }
+    ("guition-p4-10", 1280, 800, 270) => (800, 1280),
+    ("waveshare-esp32-s3-touch-lcd-5", 800, 480, 0) => (800, 480),
+    _ => return None,
+  };
+  Some(super::ScreenshotFormat {
+    native_width,
+    native_height,
+    clockwise: rotation as u16,
+  })
+}
+
 pub fn parse_hello(body: &Value) -> Hello {
+  let screenshot_format = screenshot_format(body);
   Hello {
-    screenshot: field(body, 28).and_then(Value::as_bool).filter(|enabled| {
-      *enabled
-        && field(body, 2).and_then(Value::as_text) == Some("guition-p4-7")
-        && uints(field(body, 4)) == Some([1024, 600])
-    }),
+    screenshot: screenshot_format.map(|_| true),
+    screenshot_format,
     reset_reason: uint(field(body, 23)),
     protocol: uint(field(body, 0)).unwrap_or(0),
     firmware: text(field(body, 1)),

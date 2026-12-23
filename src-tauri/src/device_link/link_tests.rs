@@ -116,84 +116,83 @@ struct Rig {
   conn: Option<u64>,
 }
 
+fn request_shot(rig: &Rig) -> Receiver<Result<super::super::DisplayFrame, String>> {
+  let (result, rx) = mpsc::channel();
+  rig
+    .commands
+    .send(Command::Screenshot {
+      connection_id: rig.conn.unwrap(),
+      deadline: Instant::now() + Duration::from_secs(5),
+      result,
+    })
+    .unwrap();
+  rx
+}
+
+fn shot_hello(
+  model: &str,
+  width: u64,
+  height: u64,
+  enabled: bool,
+  rotation: u64,
+) -> Vec<(u64, Value)> {
+  vec![
+    (2, Value::Text(model.into())),
+    (4, Value::Array(vec![int(width), int(height)])),
+    (28, Value::Bool(enabled)),
+    (29, int(rotation)),
+  ]
+}
+
+fn shot_chunk(seq: u64, offset: u64, byte: u8, len: usize) -> Value {
+  int_map(vec![
+    (0, int(seq)),
+    (1, int(offset)),
+    (2, Value::Bytes(vec![byte; len])),
+  ])
+}
+
 #[test]
-fn display_shot_requires_a_matching_hello_and_an_unbroken_frame() {
-  let ask = |rig: &Rig| {
-    let (result, rx) = mpsc::channel();
-    rig
-      .commands
-      .send(Command::Screenshot {
-        connection_id: rig.conn.unwrap(),
-        deadline: Instant::now() + Duration::from_secs(5),
-        result,
-      })
-      .unwrap();
-    rx
-  };
-  let hello = |model: &str, width, height, enabled| {
-    vec![
-      (2, Value::Text(model.into())),
-      (4, Value::Array(vec![int(width), int(height)])),
-      (28, Value::Bool(enabled)),
-    ]
-  };
+fn display_shot_requires_the_matching_model_resolution_and_rotation() {
+  let mut missing_rotation = shot_hello("guition-p4-7", 1024, 600, true, 0);
+  missing_rotation.pop();
   for fields in [
     vec![],
-    hello("guition-p4-7", 1024, 600, false),
-    hello("guition-p4-7", 600, 1024, true),
-    hello("guition-p4-10", 1024, 600, true),
+    missing_rotation,
+    shot_hello("guition-p4-7", 1024, 600, true, 180),
+    shot_hello("guition-p4-7", 1024, 600, false, 0),
+    shot_hello("guition-p4-7", 600, 1024, true, 0),
+    shot_hello("guition-p4-10", 1024, 600, true, 270),
   ] {
     let mut unsupported = Rig::connected(fields);
-    let refused = ask(&unsupported);
+    let refused = request_shot(&unsupported);
     assert!(unsupported.tick().is_empty());
     assert!(refused.try_recv().unwrap().is_err());
   }
+}
 
-  let mut rig = Rig::connected(hello("guition-p4-7", 1024, 600, true));
-  let rx = ask(&rig);
+#[test]
+fn display_shot_rejects_gaps_timeouts_and_reconnections() {
+  let mut rig = Rig::connected(shot_hello("guition-p4-7", 1024, 600, true, 0));
+  let rx = request_shot(&rig);
   let sent = rig.tick();
   assert_eq!(kinds(&sent), [kind::SCREENSHOT]);
-  let chunk = |seq, offset, byte| {
-    int_map(vec![
-      (0, int(seq)),
-      (1, int(offset)),
-      (2, Value::Bytes(vec![byte; 3072])),
-    ])
-  };
   let request = sent[0].seq;
-  rig.say(kind::SCREENSHOT_CHUNK, chunk(request + 1, 0, 55));
+  rig.say(kind::SCREENSHOT_CHUNK, shot_chunk(request + 1, 0, 55, 3072));
   rig.tick();
-  rig.say(kind::SCREENSHOT_CHUNK, chunk(request, 3072, 1));
+  rig.say(kind::SCREENSHOT_CHUNK, shot_chunk(request, 3072, 1, 3072));
   rig.tick();
   assert!(rx.try_recv().unwrap().is_err());
 
-  let timed_out = ask(&rig);
+  let timed_out = request_shot(&rig);
   assert_eq!(kinds(&rig.tick()), [kind::SCREENSHOT]);
   rig.session.screenshot.as_mut().unwrap().deadline = Instant::now();
   rig.tick();
   assert_eq!(timed_out.try_recv(), Err(mpsc::TryRecvError::Disconnected));
 
-  let rx = ask(&rig);
+  let interrupted = request_shot(&rig);
   let request = rig.tick()[0].seq;
-  for i in 0..400 {
-    rig.say(kind::SCREENSHOT_CHUNK, chunk(request, 3072 * i, i as u8));
-    if i == 20 {
-      rig.idle(250);
-    }
-    let sent = rig.tick();
-    if i == 20 {
-      assert_eq!(kinds(&sent), [kind::KEEP_ALIVE]);
-    }
-  }
-  let frame = rx.try_recv().unwrap().unwrap();
-  assert_eq!(frame.len(), 1_228_800);
-  for (i, bytes) in frame.as_chunks::<3072>().0.iter().enumerate() {
-    assert!(bytes.iter().all(|&byte| byte == i as u8));
-  }
-
-  let interrupted = ask(&rig);
-  let request = rig.tick()[0].seq;
-  rig.say(kind::SCREENSHOT_CHUNK, chunk(request, 0, 77));
+  rig.say(kind::SCREENSHOT_CHUNK, shot_chunk(request, 0, 77, 3072));
   rig.tick();
   rig.later(500);
   rig.hello(vec![]);
@@ -202,9 +201,72 @@ fn display_shot_requires_a_matching_hello_and_an_unbroken_frame() {
     interrupted.try_recv(),
     Err(mpsc::TryRecvError::Disconnected)
   );
-  let refused = ask(&rig);
+  let refused = request_shot(&rig);
   assert!(rig.tick().is_empty());
   assert!(refused.try_recv().unwrap().is_err());
+}
+
+#[test]
+fn display_shot_assembles_each_native_frame_while_sending_keepalives() {
+  for (model, width, height, rotation) in [
+    ("guition-p4-7", 1024, 600, 0),
+    ("waveshare-esp32-p4-wifi6-touch-lcd-7b", 1024, 600, 180),
+    ("waveshare-esp32-s3-touch-lcd-5", 800, 480, 0),
+    ("guition-p4-10", 1280, 800, 270),
+  ] {
+    let mut board = Rig::connected(shot_hello(model, width, height, true, rotation));
+    let rx = request_shot(&board);
+    let request = board.tick()[0].seq;
+    let total = width * height * 2;
+    for (i, offset) in (0..total).step_by(3072).enumerate() {
+      board.say(
+        kind::SCREENSHOT_CHUNK,
+        shot_chunk(
+          request,
+          offset,
+          i as u8,
+          (total - offset).min(3072) as usize,
+        ),
+      );
+      if i == 20 {
+        board.idle(250);
+      }
+      let sent = board.tick();
+      if i == 20 {
+        assert_eq!(kinds(&sent), [kind::KEEP_ALIVE]);
+      }
+    }
+    let frame = rx.try_recv().unwrap().unwrap();
+    assert_eq!(frame.bytes.len(), total as usize);
+    assert_eq!(u64::from(frame.format.clockwise), rotation);
+    let native = if rotation == 270 {
+      (height, width)
+    } else {
+      (width, height)
+    };
+    assert_eq!(
+      (
+        u64::from(frame.format.native_width),
+        u64::from(frame.format.native_height)
+      ),
+      native
+    );
+    for (i, bytes) in frame.bytes.chunks(3072).enumerate() {
+      assert!(bytes.iter().all(|&byte| byte == i as u8));
+    }
+  }
+}
+
+#[test]
+fn guition_10_rejects_padding_on_the_short_final_chunk() {
+  let mut rig = Rig::connected(shot_hello("guition-p4-10", 1280, 800, true, 270));
+  let rx = request_shot(&rig);
+  let request = rig.tick()[0].seq;
+  for offset in (0..2_048_000).step_by(3072) {
+    rig.say(kind::SCREENSHOT_CHUNK, shot_chunk(request, offset, 0, 3072));
+    rig.tick();
+  }
+  assert!(rx.try_recv().unwrap().is_err());
 }
 
 impl Rig {

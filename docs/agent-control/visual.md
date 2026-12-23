@@ -33,7 +33,8 @@ artifact. `recording.unavailable` is `null` while recording is available; otherw
   are screenshot-only and must currently exist, be ready, and be visible.
 - `tray` is the visible Tray panel and its picker on Windows and macOS. Use the revision and UI
   generation from `tray inspect` for optional guards. See [Tray Control](tray.md).
-- `hardware-display` (wire kind `hardwareDisplay`) captures a connected Guition 7 scanout.
+- `hardware-display` (wire kind `hardwareDisplay`) captures the connected display’s scanout.
+  PLVS rotates the pixels into viewing orientation and reports the logical PNG dimensions.
   This screenshot-only target follows Hardware Display availability. The owning Workbench
   lists it in `visual.describe` under `runtime.availableScreenshotTargets` only after the
   link is confirmed and Hello advertises [screenshot support](../device-protocol.md#screenshot-and-screenshotchunk).

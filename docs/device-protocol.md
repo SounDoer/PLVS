@@ -145,7 +145,8 @@ side resumes a previous connection.
 | 23  | resetReason         | uint         | Optional ESP-IDF `esp_reset_reason_t` code for the current boot. Older hosts ignore it.                                    |
 | 26  | positionedTimeTicks | bool         | Accepts time labels with explicit positions for all three history panels.                                                  |
 | 27  | approximateStats    | bool         | Renders the Measure estimate mask as an approximation mark.                                                                |
-| 28  | screenshot          | bool         | Optional support for Screenshot on Guition 7 firmware.                                                                     |
+| 28  | screenshot          | bool         | Optional support for a single RGB565 scanout request.                                                                      |
+| 29  | screenshotRotation  | uint         | Clockwise degrees from native scanout to logical orientation, required with key 28 true.                                   |
 
 PLVS logs the reset reason alongside the frame counters on each connection. The same boot
 can span several USB connections, so a repeated reason alone cannot explain a disconnect.
@@ -820,19 +821,29 @@ confirms the new application with its bootloader after the display has initializ
 
 ### Screenshot and ScreenshotChunk
 
-The connected Workbench sends type 19 with an empty map only on explicit request and only for
-`guition-p4-7` with Hello key 28 true and resolution [1024, 600]. Older hosts ignore
-this capability. Without it, hosts send no requests. There is no automatic capture.
+The connected Workbench sends type 19 with an empty map only on explicit request,
+with Hello key 28 true and a matching model, logical resolution and rotation.
+A missing or invalid capability leaves the rest of the link usable.
 
-Copy the single scanout buffer once between completed LVGL refreshes. Return 400
-type 20 messages with key 0 the request envelope sequence, key 1 the byte offset
-from zero and key 2 a byte string of 3,072 bytes. Empty data indicates refusal or
-copy failure. Pixels are little-endian RGB565, top row first, left to right, no
-padding. Apply the usual framing and CRC to each message. Status, actions and Live
-traffic continue. The display tries at most one chunk per idle tick for up to 4 s.
-The host accepts one contiguous 1,228,800-byte frame within 5 s on the requesting
-connection. Discard incomplete frames, old requests and transfers interrupted by
-reconnection or firmware update. A retry always requests a fresh frame.
+| Hello model                             | Logical PNG | Native scanout | Key 29 | Frame bytes | Chunks |
+| --------------------------------------- | ----------- | -------------- | ------ | ----------- | ------ |
+| `waveshare-esp32-s3-touch-lcd-5`        | 800 × 480   | 800 × 480      | 0      | 768,000     | 250    |
+| `guition-p4-7`                          | 1024 × 600  | 1024 × 600     | 0      | 1,228,800   | 400    |
+| `waveshare-esp32-p4-wifi6-touch-lcd-7b` | 1024 × 600  | 1024 × 600     | 180    | 1,228,800   | 400    |
+| `guition-p4-10`                         | 1280 × 800  | 800 × 1280     | 270    | 2,048,000   | 667    |
+
+Copy the single scanout buffer once between completed LVGL refreshes. Return type 20
+messages with key 0 the request envelope sequence, key 1 the byte offset from zero and
+key 2 a byte string of exactly 3,072 bytes or the remaining bytes if fewer. The last
+Guition 10.1 chunk has 2,048 bytes. Empty data indicates refusal or copy failure.
+Pixels are little-endian RGB565 in native orientation, top row first, left to right,
+without padding. The host applies key 29 after reassembly.
+
+Apply the usual framing and CRC to each message. Status, actions and Live traffic
+continue. The display tries at most one chunk per idle tick for up to 4 s. The host
+accepts one contiguous frame within 5 s on the requesting connection. Discard
+incomplete frames, old requests and transfers interrupted by reconnection or
+firmware update. A retry always requests a fresh frame.
 
 ### DeviceStatus
 

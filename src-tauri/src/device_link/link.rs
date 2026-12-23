@@ -158,7 +158,7 @@ pub enum Command {
   Screenshot {
     connection_id: u64,
     deadline: Instant,
-    result: Sender<Result<Vec<u8>, String>>,
+    result: Sender<Result<super::DisplayFrame, String>>,
   },
   ScreenPower {
     connection_id: u64,
@@ -653,15 +653,16 @@ impl PolarStream {
 }
 
 struct Screenshot {
+  format: super::ScreenshotFormat,
   request: u64,
   deadline: Instant,
   bytes: Vec<u8>,
-  result: Sender<Result<Vec<u8>, String>>,
+  result: Sender<Result<super::DisplayFrame, String>>,
 }
 
 struct Session {
   screenshot: Option<Screenshot>,
-  supports_screenshot: bool,
+  screenshot_format: Option<super::ScreenshotFormat>,
   port: Box<dyn Wire>,
   port_name: String,
   serial: String,
@@ -723,7 +724,7 @@ impl Session {
   ) -> Self {
     Session {
       screenshot: None,
-      supports_screenshot: false,
+      screenshot_format: None,
       port,
       port_name,
       serial,
@@ -836,7 +837,7 @@ impl Session {
       self.conn = Some(conn);
       self.seq = 0;
       self.screenshot = None;
-      self.supports_screenshot = hello.screenshot == Some(true);
+      self.screenshot_format = hello.screenshot_format;
       self.firmware_pending = None;
       self.firmware_paused = false;
       self.firmware_reconnect = false;
@@ -891,12 +892,16 @@ impl Session {
           }
           let offset = message::uint(message::field(body, 1));
           let data = message::field(body, 2).and_then(ciborium::Value::as_bytes);
-          if let Some(bytes) =
-            data.filter(|bytes| bytes.len() == 3072 && offset == Some(shot.bytes.len() as u64))
-          {
+          if let Some(bytes) = data.filter(|bytes| {
+            bytes.len() == (shot.format.byte_len() - shot.bytes.len()).min(3072)
+              && offset == Some(shot.bytes.len() as u64)
+          }) {
             shot.bytes.extend_from_slice(bytes);
-            if shot.bytes.len() == super::SCREEN_BYTES {
-              let _ = shot.result.send(Ok(shot.bytes));
+            if shot.bytes.len() == shot.format.byte_len() {
+              let _ = shot.result.send(Ok(super::DisplayFrame {
+                format: shot.format,
+                bytes: shot.bytes,
+              }));
             } else {
               self.screenshot = Some(shot);
             }
@@ -1560,25 +1565,26 @@ impl Session {
           deadline,
           result,
         }) => {
-          if self.conn != Some(connection_id)
-            || !self.supports_screenshot
-            || self.firmware_paused
-            || self.screenshot.is_some()
-            || Instant::now() >= deadline
-            || self
-              .trial
-              .as_ref()
-              .is_some_and(|trial| !trial.accepts_actions())
-          {
-            let _ = result.send(Err("Display screenshot unavailable.".into()));
-          } else {
+          if let Some(format) = self.screenshot_format.filter(|_| {
+            self.conn == Some(connection_id)
+              && !self.firmware_paused
+              && self.screenshot.is_none()
+              && Instant::now() < deadline
+              && self
+                .trial
+                .as_ref()
+                .is_none_or(|trial| trial.accepts_actions())
+          }) {
             self.screenshot = Some(Screenshot {
               request: self.seq,
               deadline,
-              bytes: Vec::with_capacity(super::SCREEN_BYTES),
+              format,
+              bytes: Vec::with_capacity(format.byte_len()),
               result,
             });
             self.write(kind::SCREENSHOT, self.conn, ciborium::Value::Map(vec![]))?;
+          } else {
+            let _ = result.send(Err("Display screenshot unavailable.".into()));
           }
         }
         Ok(Command::ScreenPower { connection_id, on }) => {

@@ -463,10 +463,27 @@ pub fn device_link_send(connection_id: u64, message: Outgoing, state: State<'_, 
   }
 }
 
-pub(crate) const SCREEN_BYTES: usize = 1024 * 600 * 2;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ScreenshotFormat {
+  pub native_width: u32,
+  pub native_height: u32,
+  pub clockwise: u16,
+}
+
+impl ScreenshotFormat {
+  fn byte_len(self) -> usize {
+    (self.native_width * self.native_height * 2) as usize
+  }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct DisplayFrame {
+  pub format: ScreenshotFormat,
+  pub bytes: Vec<u8>,
+}
 
 impl DeviceLinkState {
-  pub(crate) fn screenshot(&self, connection_id: u64) -> Result<Vec<u8>, String> {
+  pub(crate) fn screenshot(&self, connection_id: u64) -> Result<DisplayFrame, String> {
     ensure_available()?;
     let timeout = Duration::from_secs(5);
     let (result, reply) = mpsc::channel();

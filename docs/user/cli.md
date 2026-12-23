@@ -497,7 +497,9 @@ control or region, use
 To capture a Hardware Display, run `plvs-cli visual describe --json` on the Workbench
 driving it. When `runtime.availableScreenshotTargets` includes `hardwareDisplay`, run
 `plvs-cli visual screenshot --target hardware-display --out board.png --json`.
-This saves the Guition 7’s 1024 × 600 frame as a lossless PNG over the existing link.
+This saves one frame over the existing link as a lossless PNG in the display’s viewing
+orientation. Supported sizes are 800 × 480 on Waveshare S3 5, 1024 × 600 on Guition 7
+and Waveshare P4 7B, and 1280 × 800 on Guition 10.1.
 The same target is available through MCP with `params.target.kind` set to `hardwareDisplay`.
 
 Hardware Display is currently available in dev and preview builds. With no compatible
