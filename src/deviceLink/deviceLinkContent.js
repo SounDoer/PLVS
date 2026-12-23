@@ -1,3 +1,4 @@
+import { historyTimestampAt } from "../lib/historyTimestamps.js";
 import { resolveEffectiveChannelControls } from "../analysis/effectiveChannels.js";
 /**
  * What PLVS sends to the hardware display (device protocol draft 1). Pure builders, so the
@@ -272,6 +273,7 @@ export function loudnessDeviceControls(
   const shortTerm = `var(--ui-loudness-shortterm${suffix})`;
   const momentaryBands = traceBands(profileDocument, "momentary", range, momentary, resolveColor);
   const shortTermBands = traceBands(profileDocument, "shortTerm", range, shortTerm, resolveColor);
+  const mediaRange = timeViewport?.fileWindow?.mediaRange;
   const { windowSec, offsetSec, timeTicks } = deviceHistoryWindow(panelControls, timeViewport);
   return {
     orientation: controls.loudnessOrientation,
@@ -280,6 +282,9 @@ export function loudnessDeviceControls(
     ...(shortTermBands && { shortTermBands }),
     layers: [...(controls.loudnessHistoryVisibleLayerIds ?? [])],
     windowSec,
+    ...(mediaRange && {
+      fileSpanMs: Math.max(1, Math.round((mediaRange.endSec - mediaRange.startSec) * 1000)),
+    }),
     // How far the desktop is scrolled back from the live end; the display ends its window there.
     offsetSec,
     timeTicks,
@@ -694,12 +699,22 @@ export function buildDeviceHistory({ generation, history, fromSequence }) {
   if (start >= end) return null;
   const momentary = [];
   const shortTerm = [];
+  const times = [];
   for (let sequence = start; sequence < end; sequence++) {
+    const ms = historyTimestampAt(history, sequence - first);
+    if (ms != null && ms >= 0) times.push(Math.round(ms));
     momentary.push(reading(history.valueAt(sequence - first, "m")));
     shortTerm.push(reading(history.valueAt(sequence - first, "st")));
   }
   return {
-    message: { type: "history", generation, start, momentary, shortTerm },
+    message: {
+      type: "history",
+      generation,
+      start,
+      momentary,
+      shortTerm,
+      ...(times.length === momentary.length ? { times } : {}),
+    },
     nextSequence: end,
   };
 }

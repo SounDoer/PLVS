@@ -260,6 +260,8 @@ pub enum Outgoing {
     start: u64,
     momentary: Vec<Option<f64>>,
     short_term: Vec<Option<f64>>,
+    #[serde(default)]
+    times: Vec<u64>,
   },
   /// One heavy panel's frame: `data` keeps its text-keyed shape, and each of `curves` (one byte
   /// per value) becomes a CBOR byte string in the same map.
@@ -375,12 +377,24 @@ pub fn history_chunks(
   start: u64,
   momentary: &[Option<f64>],
   short_term: &[Option<f64>],
+  times: &[u64],
 ) -> Vec<Value> {
   let rows = momentary.len().min(short_term.len());
+  // Irregular rows need four extra bytes each. Keep the whole frame below 4096 bytes.
+  let timed = times.len() == rows;
+  let limit = if timed
+    && times
+      .windows(2)
+      .any(|p| p[0].checked_add(100) != Some(p[1]))
+  {
+    480
+  } else {
+    HISTORY_CHUNK_ROWS
+  };
   (0..rows)
-    .step_by(HISTORY_CHUNK_ROWS)
+    .step_by(limit)
     .map(|from| {
-      let to = (from + HISTORY_CHUNK_ROWS).min(rows);
+      let to = (from + limit).min(rows);
       let m: Vec<i16> = momentary[from..to]
         .iter()
         .map(|v| history_value(*v))
@@ -389,12 +403,31 @@ pub fn history_chunks(
         .iter()
         .map(|v| history_value(*v))
         .collect();
-      int_map(vec![
+      let mut fields = vec![
         (0, int(u64::from(generation))),
         (1, int(start + from as u64)),
         (2, packed(&m)),
         (3, packed(&st)),
-      ])
+      ];
+      if timed {
+        let chunk = &times[from..to];
+        fields.push((4, int(u64::from(chunk[0] as u32))));
+        if chunk
+          .windows(2)
+          .any(|p| p[0].checked_add(100) != Some(p[1]))
+        {
+          fields.push((
+            5,
+            Value::Bytes(
+              chunk
+                .iter()
+                .flat_map(|&t| (t as u32).to_le_bytes())
+                .collect(),
+            ),
+          ));
+        }
+      }
+      int_map(fields)
     })
     .collect()
 }
@@ -624,9 +657,10 @@ impl Outgoing {
         start,
         momentary,
         short_term,
+        times,
       } => {
         // Callers send History through `history_chunks`; this is the single-message form.
-        let body = history_chunks(*generation, *start, momentary, short_term)
+        let body = history_chunks(*generation, *start, momentary, short_term, times)
           .into_iter()
           .next()
           .unwrap_or_else(|| int_map(vec![(0, int(u64::from(*generation))), (1, int(*start))]));
@@ -1074,7 +1108,17 @@ mod tests {
     momentary[1] = None;
     momentary[2] = Some(f64::NEG_INFINITY);
     let short_term = vec![Some(-18.0); rows];
-    let chunks = history_chunks(4, 1000, &momentary, &short_term);
+    let mut times: Vec<_> = (1..=rows as u64).map(|i| i * 100).collect();
+    let chunks = history_chunks(4, 1000, &momentary, &short_term, &times);
+    assert_eq!(uint(field(&chunks[1], 4)), Some(80100));
+    assert!(field(&chunks[0], 5).is_none());
+    times[rows - 1] -= 57;
+    let irregular = history_chunks(4, 1000, &momentary, &short_term, &times);
+    let packed = field(irregular.last().unwrap(), 5)
+      .unwrap()
+      .as_bytes()
+      .unwrap();
+    assert!(packed.ends_with(&80143u32.to_le_bytes()));
     assert_eq!(chunks.len(), 2);
     assert_eq!(uint(field(&chunks[0], 0)), Some(4));
     assert_eq!(uint(field(&chunks[0], 1)), Some(1000));

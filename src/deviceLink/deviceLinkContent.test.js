@@ -268,6 +268,13 @@ describe("buildDeviceHistory", () => {
     expect(sent.nextSequence).toBe(43);
   });
 
+  it("keeps actual timestamps for incremental rows including a partial File tail", () => {
+    const timed = { ...history, timestampAt: (i) => [4100, 4200, 4243][i] };
+    expect(
+      buildDeviceHistory({ generation: 3, history: timed, fromSequence: 41 }).message
+    ).toMatchObject({ times: [4200, 4243] });
+  });
+
   it("sends only rows not sent yet, and nothing when up to date", () => {
     expect(buildDeviceHistory({ generation: 3, history, fromSequence: 42 }).message).toMatchObject({
       start: 42,

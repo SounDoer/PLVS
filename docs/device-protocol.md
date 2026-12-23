@@ -487,17 +487,19 @@ stopped, or in a Snapshot, PLVS repeats the last Measure and PanelData every sec
 
 Loudness history rows, the same 10 Hz rows the desktop Loudness panel draws (`HIST_SAMPLE_SEC`).
 
-| Key | Name       | Type  | Meaning                                                                       |
-| --- | ---------- | ----- | ----------------------------------------------------------------------------- |
-| 0   | generation | uint  | The display drops History of any other generation                             |
-| 1   | start      | uint  | Sequence number of the first row                                              |
-| 2   | momentary  | bytes | One little-endian int16 per row: hundredths of an LU; `-32768` is unavailable |
-| 3   | shortTerm  | bytes | The same for Short-term; as many rows as `momentary`                          |
+| Key | Name       | Type  | Meaning                                                                                                              |
+| --- | ---------- | ----- | -------------------------------------------------------------------------------------------------------------------- |
+| 0   | generation | uint  | The display drops History of any other generation                                                                    |
+| 1   | start      | uint  | Sequence number of the first row                                                                                     |
+| 2   | momentary  | bytes | One little-endian int16 per row: hundredths of an LU; `-32768` is unavailable                                        |
+| 3   | shortTerm  | bytes | The same for Short-term; as many rows as `momentary`                                                                 |
+| 4   | firstMs    | uint  | Optional first row timestamp in milliseconds, modulo 2³². Subsequent rows advance by 100 ms unless key 5 is present. |
+| 5   | times      | bytes | For irregular chunks, one little-endian uint32 millisecond timestamp per row, including the first.                   |
 
 Sequence numbers are the history's lifetime row numbers (`retainedStartSequence`), which keep
-counting as old rows expire. The display anchors its drawing to rows and advances in whole columns.
+counting as old rows expire. The display advances in whole columns by timestamp. Without key 4 the first timestamp defaults to (start + 1) × 100 ms.
 After Welcome and whenever the generation changes, PLVS sends every retained row this Workbench displays,
-then each new row as it arrives. The link splits rows into messages of at most 800 and sends
+then each new row as it arrives. The link splits rows into messages of at most 800 rows (480 for irregular batches) and sends
 them, with PanelRows, whenever the byte budget holds 4 KB, below what the display reliably
 receives, because its USB receive path drops overflow silently. Four hours of history arrive in
 about three seconds. Pacing by bytes rather than by message lets short rows go out together: one

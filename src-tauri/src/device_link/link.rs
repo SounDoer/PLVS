@@ -1004,9 +1004,10 @@ impl Session {
       start,
       momentary,
       short_term,
+      times,
     } = &outgoing
     {
-      for body in message::history_chunks(*generation, *start, momentary, short_term) {
+      for body in message::history_chunks(*generation, *start, momentary, short_term, times) {
         self.history.push_back(Paced {
           generation: *generation,
           kind: kind::HISTORY,

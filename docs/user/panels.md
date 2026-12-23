@@ -53,6 +53,8 @@ Line traces, reference guides and event markers use their resolved Theme
 colours directly. Filled areas and time-, level-, or energy-based fades can still use transparency
 when it carries measurement meaning.
 
+File Loudness on a hardware display uses the recorded sample times, including a partial final interval.
+
 Hovering Loudness, Spectrum, Spectrogram, Stereo Map, or Waveform shows the readings under the
 pointer in a translucent box in the plot's top-left corner, in the window and in the Dock. When the
 pointer comes near that corner, the box moves to the top-right one so it never covers what you
