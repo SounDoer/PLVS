@@ -59,6 +59,7 @@ export const SCREENSHOT_TARGETS = new Set([
   "dock-update",
   "dock-settings",
   "tray",
+  "hardware-display",
 ]);
 export const EVENT_FIXTURES = Object.freeze({
   "status.layout": { surfaceKind: "status", phase: "layout", action: "reset" },
