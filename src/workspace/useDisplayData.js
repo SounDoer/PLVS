@@ -1,4 +1,5 @@
 import { useMemo, useCallback } from "react";
+import { useFileViewInstruments } from "../runtime/useFileViewInstruments.js";
 import { liveHistoryWindowSec } from "../math/historyMath.js";
 import { getPanelControls } from "./panelControlInstances.js";
 import { useLoudnessHistory } from "../hooks/useLoudnessHistory.js";
@@ -27,7 +28,8 @@ export function useDisplayData({
   peakLabelContext,
   vectorscopePairOptions,
   spectrumChannelOptions,
-  instruments,
+  instruments: hostInstruments,
+  independentFileDisplay = null,
   peakRuntime,
   fileDisplayIntake,
   getSpectrogramSnapsForKey,
@@ -43,6 +45,12 @@ export function useDisplayData({
     onResetTpMax,
     onResetSamplePeakMax,
   } = operations ?? {};
+  const fileView = useFileViewInstruments(
+    independentFileDisplay ? snapshot : null,
+    independentFileDisplay,
+    { spectrumChannelOptions, peakLabelContext }
+  );
+  const instruments = fileView.instruments ?? hostInstruments;
   const normalizedPanelControls = useMemo(() => {
     const firstPanelId = workspaceState.panelOrder.find((id) => workspaceState.panelsById[id]);
     return normalizePanelControls(

@@ -3,7 +3,9 @@ import { render, renderHook, fireEvent, within } from "@testing-library/react";
 import { it, vi, expect } from "vitest";
 import { openLiveReader } from "../runtime/liveReader.js";
 import { readerSession, observation, selection } from "../testing/readerSession.js";
-import { displayReaderInputs } from "../runtime/displayReaderInputs.js";
+import { FrameIntake } from "../lib/FrameIntake.js";
+import { resolveDisplayConfig } from "../runtime/displayConfig.js";
+import { displayReaderInputs, fileDisplayInputs } from "../runtime/displayReaderInputs.js";
 import { displayLayout } from "./displayLayout.js";
 import { DisplayWorkspace } from "./DisplayWorkspace.jsx";
 import { useDisplayData } from "./useDisplayData.js";
@@ -18,6 +20,56 @@ vi.mock("../persistence/index.js", () => {
 });
 vi.mock("../ipc/env.js", () => {
   throw Error("reader imported platform");
+});
+
+it("uses the File view's own range after a preset change and restores Follow Desktop", () => {
+  const intake = new FrameIntake();
+  const settings = { historyRetentionSec: 60 };
+  const displayFor = (max, followDesktop = false) =>
+    resolveDisplayConfig(
+      {
+        workspace: {
+          tree: { type: "leaf", tabs: ["spec"], activeTab: "spec" },
+          panelOrder: ["spec"],
+          panelsById: { spec: { id: "spec", moduleId: "spectrum" } },
+          panelControlsById: {
+            spec: {
+              spectrumPeakMarkers: true,
+              linkFrequencyViewport: false,
+              spectrumXMinFreq: 250,
+              spectrumXMaxFreq: max,
+              spectrumTiltDbPerOctave: 0,
+            },
+          },
+        },
+        followDesktop,
+      },
+      { channels: 2 }
+    );
+  const wide = displayFor(2000);
+  const key = wide.derived.spectrumRequests[0].key;
+  const row = { bandCentersHz: [250, 500, 1000, 2000], smoothDb: [-90, -90, -25, -90] };
+  intake.pushVisualHistRow({ timestampMs: 40, spectrumByKey: { [key]: row } }, 100, 48000);
+  const file = {
+    channelCount: 2,
+    selectedOffset: -1,
+    displayAudio: { spectrumResultsByKey: { [key]: row } },
+    histSourceList: [],
+    intake,
+  };
+  const { result, rerender, unmount } = renderHook(
+    (display) => useDisplayData(fileDisplayInputs(display, settings, file, display.topology, 1)),
+    { initialProps: wide }
+  );
+  const owner = () => result.current.data.frameData.livePanelPeaks;
+  const peaks = () => owner().read("spec", key).tracker.peaks;
+  expect(peaks().map((p) => p.freq)).toEqual([1000]);
+  rerender(displayFor(600));
+  expect(peaks()).toEqual([]);
+  rerender(displayFor(2000, true));
+  expect(owner()).toBe(intake.livePanelPeaks);
+  expect(owner().read("spec", key)).toBeNull();
+  unmount();
 });
 
 it.each(["local", "browser"])(

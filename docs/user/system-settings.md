@@ -100,7 +100,10 @@ Use **Preset** to choose what this screen shows.
 
 Both choices share the Workbench's measurement, Transport and Snapshot position.
 In File mode, choose the file and move through it on Desktop. Changing the screen
-layout keeps the current analysis. Missing data stays blank.
+layout keeps the current analysis. An independent Preset uses its own Spectrum
+range and tilt for Peak Markers. Spectrum, Stereo Map and Polar Level Max Hold
+include earlier recorded peaks even when you connect after analysis. Selecting
+a time shows Hold through that point. Missing data stays blank.
 
 When Dialogue Detection is off for the displayed Live source or file, compatible
 USB displays show **Off** for the four dialogue metrics in Stats. Older firmware

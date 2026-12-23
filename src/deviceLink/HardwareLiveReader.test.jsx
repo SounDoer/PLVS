@@ -2,6 +2,7 @@
 import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readerSession, observation, selection } from "../testing/readerSession.js";
+import { reconcileFilePanels } from "../analysis/analysisRequests.js";
 import { FrameIntake } from "../lib/FrameIntake.js";
 import { notifyPanelHoldClear } from "../lib/panelHoldClear.js";
 import { reconcileLivePanels, resolveDisplayConfig } from "../runtime/displayConfig.js";
@@ -33,6 +34,7 @@ const host = vi.hoisted(() => ({
   liveIntakeRef: { current: null },
   workspace: null,
   lastFrame: null,
+  file: null,
 }));
 const workspace = {
   tree: {
@@ -79,7 +81,7 @@ vi.mock("../runtime/DisplaySnapshotContext.jsx", () => ({
     host.stopped
       ? { displayAudio: { peakDb: [-12, -13], ...host.lastFrame }, getElapsedMs: () => 3456 }
       : null,
-  useFileDisplay: () => (host.sourceMode === "file" ? file : null),
+  useFileDisplay: () => (host.sourceMode === "file" ? (host.file ?? file) : null),
 }));
 vi.mock("../runtime/MeterRuntimeContext.jsx", () => ({
   useMeterRuntime: () => ({
@@ -125,6 +127,7 @@ beforeEach(() => {
   host.workspace = workspace;
   host.liveIntakeRef.current = null;
   host.lastFrame = null;
+  host.file = null;
   host.sourceMode = "live";
   host.retention = 60;
   host.stopped = false;
@@ -536,6 +539,58 @@ function expectEarlierHolds(id) {
   expect.soft(panelCurves(id, "holdA").holdA).toEqual([254, 254, 254, 254]);
   expect.soft(Math.max(...panelCurves(id, "level").hold)).toBe(254);
 }
+
+it("restores independent File peaks at late USB attachment without borrowing Desktop panel IDs", async () => {
+  const { spec, map, polar, loudFrame } = holdPanels();
+  const screen = host.workspace;
+  Object.assign(screen.panelControlsById.spec, {
+    spectrumPeakMarkers: true,
+    spectrumXMinFreq: 250,
+    spectrumXMaxFreq: 2000,
+    linkFrequencyViewport: false,
+  });
+  const presets = chooseScreenPreset(screen);
+  host.workspace = {
+    ...screen,
+    panelControlsById: {
+      spec: { ...screen.panelControlsById.spec, spectrumXMaxFreq: 600, spectrumMaxHold: "off" },
+      map: { ...screen.panelControlsById.map, stereoMapMaxHold: "off" },
+      polar: { ...screen.panelControlsById.polar, vectorscopePolarLevelMaxHold: "off" },
+    },
+  };
+  const desktop = resolveDisplayConfig({ workspace: host.workspace }, { channels: 2 });
+  const intake = new FrameIntake();
+  reconcileFilePanels(intake, desktop.workspace, desktop.derived);
+  const finalFrame = host.lastFrame;
+  for (const frame of [loudFrame, finalFrame]) {
+    const spectrum = frame.spectrumResultsByKey[spec];
+    spectrum.smoothDb = [-90, -90, frame === loudFrame ? -15 : -65, -90];
+    intake.pushVisualHistRow(
+      {
+        ...frame.visualHistTick,
+        spectrumByKey: frame.spectrumResultsByKey,
+        stereoMapByKey: frame.stereoMapResultsByKey,
+      },
+      100,
+      48000
+    );
+  }
+  host.sourceMode = "file";
+  host.file = { ...file, intake, displayAudio: { ...file.displayAudio, ...finalFrame } };
+  render(<DeviceLinkBridge presets={presets} />);
+  await hello();
+  const trace = messages()
+    .reverse()
+    .find((m) => m.curves?.line && m.data?.peakText);
+  expect.soft(trace?.data.peakText).toEqual(["1.00 kHz"]);
+  expect.soft(panelCurves(1, "fill")?.fill?.[2]).toBe(245);
+  expect.soft(panelCurves(1, "holdA")?.holdA).toEqual([254, 254, 254, 254]);
+  expect.soft(Math.max(...(panelCurves(1, "level")?.hold ?? []))).toBe(254);
+  expect(intake.livePanelPeaks.read("spec", spec).tracker.peaks).toEqual([]);
+  expect(intake.livePanelPeaks.read("map", map)).toBeNull();
+  expect(intake.livePanelPeaks.read("polar", polar).held).toBeNull();
+  expect(intake.liveSpectrumHolds.read("spec", spec)).toBeNull();
+});
 
 it("follows pre-attachment Workbench holds and panel clears without another USB frame", async () => {
   host.retention = 0;

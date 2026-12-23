@@ -1,5 +1,8 @@
 import { expect, it, vi } from "vitest";
 import { DEFAULT_WORKSPACE_STATE } from "../workspace/constants.js";
+import { FrameIntake } from "../lib/FrameIntake.js";
+import { reconcileFilePanels } from "../analysis/analysisRequests.js";
+import { createFileViewInstruments } from "./fileViewInstruments.js";
 import { openLiveReader } from "./liveReader.js";
 import { displayReaderInputs, fileDisplayInputs } from "./displayReaderInputs.js";
 import { readerSession, observation, selection } from "../testing/readerSession.js";
@@ -269,6 +272,81 @@ it("shares stopped readings with History Off and only matching keyed analyses, n
   await reader.configure(settings);
   expect(Object.keys(reader.read().displayAudio.spectrumResultsByKey)).toEqual([key]);
   await reader.detach();
+});
+
+it("replays a late File view in batches, follows new rows and retires a replaced file", () => {
+  const workspace = {
+    ...preset,
+    panelControlsById: {
+      spec: { spectrumPeakMarkers: true, spectrumMaxHold: "hold", spectrumTiltDbPerOctave: 0 },
+      scope: { vectorscopeMode: "polarLevel", vectorscopePolarLevelMaxHold: "hold" },
+      map: { stereoMapMode: "position", stereoMapMaxHold: "hold" },
+    },
+  };
+  const { derived } = resolveDisplayConfig({ workspace }, { channels: 2 });
+  const spec = derived.spectrumRequests[0].key;
+  const map = derived.stereoMapRequests[0].key;
+  const polar = derived.vectorscopeRequests[0].key;
+  const intake = new FrameIntake();
+  // Compare to an uninterrupted subscriber that watched the file from row zero.
+  reconcileFilePanels(intake, workspace, derived);
+  const bandCentersHz = [250, 500, 1000, 2000];
+  function add(index, loud) {
+    intake.pushVisualHistRow(
+      {
+        timestampMs: 40 * (index + 1),
+        spectrumByKey: {
+          [spec]: {
+            bandCentersHz,
+            smoothDb: [-90, -90, loud ? -15 : -65, -90],
+            smoothDbB: [-90, loud ? -14 : -64, -90, -90],
+          },
+        },
+        stereoMapByKey: {
+          [map]: {
+            bandCentersHz,
+            pl: [1, 1, 1, 1],
+            pr: Array(4).fill(loud ? 0 : 1),
+            c: [0, 0, 0, 0],
+          },
+        },
+        vectorscopeByKey: { [polar]: { pairs: Array(200).fill(loud ? 1 : 0.125), correlation: 1 } },
+      },
+      200,
+      48000
+    );
+  }
+  for (let i = 0; i < 60; i++) add(i, i < 3);
+  const late = createFileViewInstruments(intake, workspace, 2);
+  const peak = (id, key) => late.livePanelPeaks.read(id, key);
+  expect(late.advance(() => true)).toBe(false);
+  expect(peak("spec", spec).tracker).toBeUndefined();
+  expect(peak("scope", polar).held).toBeUndefined();
+  expect(late.advance()).toBe(true);
+  const fan = () => peak("scope", polar);
+  const curve = () => late.liveSpectrumHolds.read("spec", spec, "hold");
+  expect(fan().held).toEqual(intake.livePanelPeaks.read("scope", polar).held);
+  expect(fan().envelope).toEqual(intake.livePanelPeaks.read("scope", polar).envelope);
+  expect(peak("spec", spec).tracker.peaks).toEqual(
+    intake.livePanelPeaks.read("spec", spec).tracker.peaks
+  );
+  expect(curve().primary[2]).toBe(-15);
+  expect(curve().secondary[1]).toBe(-14);
+  expect(peak("map", map).peaks.values.maximum[0]).toBe(1);
+  expect(peak("map", "unavailable")).toBeNull();
+  expect(late.pending()).toBe(false);
+  add(60, true);
+  expect(late.pending()).toBe(true);
+  late.advance();
+  expect(fan().envelope).toEqual(intake.livePanelPeaks.read("scope", polar).envelope);
+  // Reusing the intake for another analysis must not expose the previous peaks.
+  intake.reset();
+  add(0, false);
+  late.advance();
+  expect(curve().primary[2]).toBe(-65);
+  expect(curve().secondary[1]).toBe(-64);
+  expect(peak("map", map).peaks.values.maximum[0]).toBe(0);
+  expect(Math.max(...fan().held)).toBeLessThan(0.2);
 });
 
 it("uses the selected File's own channels and cursor without replacing its recorded analyses", () => {

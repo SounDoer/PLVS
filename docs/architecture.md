@@ -897,7 +897,12 @@ Measurement intake and history updates keep their own cadence.
 Each File analysis intake owns its Spectrum holds and markers, Stereo Map peaks,
 Vectorscope polar envelope, holds and correlation smoothing. Update these from the
 ordered visual rows on the media timeline before coalescing progress notifications.
-The Workbench and Device Link read the same state even on first attachment after EOF.
+Follow Desktop reads that state even on first attachment after EOF. An independent
+File view shares the recorded analysis and cursor. Its panel IDs are local to the view.
+`runtime/fileViewInstruments.js` reads Spectrum and Stereo Map Hold summaries and
+advances the existing marker and Polar Level trackers over ordered File rows in
+bounded batches. Replacing the view or file retires its cursors without changing
+the analysis request set.
 Snapshot still resolves retained data at the selected time. Project the selection
 through each plot's time axis, including fractional row positions on index-based
 File plots. Only orientation and pixel placement depend on the display.

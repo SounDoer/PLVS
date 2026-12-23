@@ -6,6 +6,7 @@ import {
   retainDrawableStreams,
 } from "./panelRowEpoch.js";
 import { useHardwareReader } from "./useHardwareReader.js";
+import { useFileViewInstruments } from "../runtime/useFileViewInstruments.js";
 import { liveDisplayView } from "../runtime/liveDisplayView.js";
 import { subscribePanelHoldClear } from "../lib/panelHoldClear.js";
 import { clearDeviceHold } from "./deviceHoldClear.js";
@@ -271,7 +272,8 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
         measurementResetEpoch: fileResetEpoch,
       }
     : liveDisplayView(view, overrides);
-  const instruments = sourceMode === "file" ? intake : view?.instruments;
+  const fileView = useFileViewInstruments(file, view?.display, analysis);
+  const instruments = sourceMode === "file" ? fileView.instruments : view?.instruments;
   const themeVersion = useThemeVersion();
   // The Stereo Map's canvas colours, resolved as its panel resolves them.
   const stereoMapThemeColors = useResolvedTheme(selectStereoMapCanvasColors);
@@ -1405,6 +1407,7 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sendMeasure` reads `latest`.
   }, [
     connection,
+    fileView.version,
     displayAudio,
     displayDialogueDetection,
     generation,

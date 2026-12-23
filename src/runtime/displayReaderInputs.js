@@ -39,6 +39,7 @@ export function fileDisplayInputs(display, settings, file, topology, measurement
   const workspace = effectiveWorkspaceState(display.requestedWorkspace, current);
   return {
     ...presentation(display, settings, workspace, current, intake),
+    independentFileDisplay: display.followDesktop ? null : display,
     snapshot: file,
     selectedOffset: file.selectedOffset,
     sourceMode: "file",
