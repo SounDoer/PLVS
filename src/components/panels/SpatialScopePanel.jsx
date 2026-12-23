@@ -1,4 +1,5 @@
 import { usePanelSnapshotHistory } from "../../hooks/usePanelSnapshotHistory.js";
+import { spatialBandNotice } from "../../lib/panelEmptyMessages.js";
 import { PanelNotice } from "./PanelNotice.jsx";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../../lib/panelControls.js";
@@ -330,6 +331,8 @@ export function SpatialScopePanel() {
   const { panelControls, onPanelControlsChange, panelVisible } = usePanelInstanceData();
   const {
     panelNotice,
+    running,
+    sourceMode,
     visualWaveformHist,
     selectedMediaTimestampMs,
     visualTimestampMs,
@@ -377,9 +380,13 @@ export function SpatialScopePanel() {
         rms.length
       )
     : null;
+  const liveElapsedMs =
+    sourceMode === "live" && running && selectedOffset < 0 ? displayAudio?.frameElapsedMs : null;
   return (
     <div className="relative flex h-full min-h-0 flex-1 flex-col">
-      <PanelNotice>{panelNotice}</PanelNotice>
+      <PanelNotice unavailable={spatialBandNotice(frequency, bands, liveElapsedMs)}>
+        {panelNotice}
+      </PanelNotice>
       <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
         <SpatialPlot
           layered={layered}
@@ -414,11 +421,6 @@ export function SpatialScopePanel() {
           showAxes={showAxes}
         />
       </div>
-      {frequency && !bands && (
-        <div className="text-center text-[length:var(--ui-font-m)] text-muted-foreground">
-          No frequency data at this time
-        </div>
-      )}
     </div>
   );
 }

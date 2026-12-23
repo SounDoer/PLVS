@@ -497,6 +497,37 @@ it.each([false, true])(
   }
 );
 
+it.each(["timeout", "clear", "ready"])("retires a resumed Spectrum drawing on %s", async (end) => {
+  const s = session();
+  const r = await s.open();
+  const key = r.channel.requests.spectrum[0].key;
+  const row = (timestampMs, smoothDb) => ({
+    timestampMs,
+    bandGridId: 1,
+    spectrumResultsByKey: { [key]: { smoothDb } },
+  });
+  r.channel.send(1, 1, row(100, [-6]));
+  s.control({ streamId: null });
+  await vi.waitFor(() => expect(r.read().boundary.streamId).toBeNull());
+  s.state({ resumed: true, bandGridCentersHz: [1000] });
+  s.control({ streamId: 2 });
+  await vi.waitFor(() => expect(r.read().boundary.streamId).toBe(2));
+  const curve = () => r.read().displayAudio.spectrumResultsByKey[key]?.smoothDb;
+  r.channel.send(1, 2, row(20, []));
+  expect(curve()).toEqual([-6]);
+  if (end === "clear") {
+    s.control({ measurementId: 2, resetVersion: 2 });
+    await vi.waitFor(() => expect(r.read().boundary.measurementId).toBe(2));
+    expect(curve()).toBeUndefined();
+  } else if (end === "ready") {
+    r.channel.send(2, 3, row(100, [-Infinity]));
+    expect(curve()).toEqual([-Infinity]);
+  }
+  r.channel.send(3, 4, row(end === "timeout" ? 1000 : 200, []));
+  expect(curve()).toEqual([]);
+  await r.detach();
+});
+
 it("never seeds stopped levels or Loudness from a different archive generation", async () => {
   const s = session();
   const desktop = await session().open();

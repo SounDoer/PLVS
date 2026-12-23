@@ -222,6 +222,7 @@ pub(crate) struct LiveSessionCarry {
   channels: u16,
   source_channel_roles: Option<Vec<String>>,
   loudness: crate::dsp::loudness::LoudnessSessionCarry,
+  last_loudness: Option<LoudnessBlock>,
   m_max: f64,
   st_max: f64,
   tp_max_db: f64,
@@ -335,6 +336,7 @@ impl MeterPipeline {
       channels: self.channels,
       source_channel_roles: self.source_channel_roles.take(),
       loudness: self.loudness.take_session_carry(),
+      last_loudness: self.last_loudness.take(),
       m_max: self.m_max,
       st_max: self.st_max,
       tp_max_db: self.tp_max_db,
@@ -358,6 +360,9 @@ impl MeterPipeline {
       return false;
     }
     self.loudness.resume_session(carry.loudness);
+    // Publish the last completed block until the next 100 ms block replaces it.
+    // The new PCM windows start empty. Never enqueue the old block as a history tick.
+    self.last_loudness = carry.last_loudness;
     self.m_max = carry.m_max;
     self.st_max = carry.st_max;
     self.tp_max_db = carry.tp_max_db;
@@ -1089,13 +1094,15 @@ impl MeterPipeline {
       .map(|(x, y, _, _)| (x, y))
       .unwrap_or((0, 1));
 
-    if dialogue_gating != self.last_dialogue_gating {
+    if dialogue_gating != self.last_dialogue_gating
+      || dialogue_vad_engine != self.last_dialogue_vad_engine
+    {
       self.loudness.reset_dialogue();
       self.last_dialogue_gating = dialogue_gating;
-    }
-    if dialogue_vad_engine != self.last_dialogue_vad_engine {
-      self.loudness.reset_dialogue();
       self.last_dialogue_vad_engine = dialogue_vad_engine;
+      if let Some(block) = self.last_loudness.as_mut() {
+        block.clear_dialogue();
+      }
     }
 
     if channel_selection != self.last_channel_selection {
@@ -4768,15 +4775,30 @@ mod tests {
     for _ in 0..40 {
       push_pcm_no_requests(&mut stopped, &tone, None, false);
     }
+    let quieter = stereo_tone(4_800, 0.1);
+    for _ in 0..40 {
+      push_pcm_no_requests(&mut stopped, &quieter, None, false);
+    }
     let before = stopped.summary_metrics();
     assert!(before.integrated_lufs.is_finite());
+    assert!(before.lra > 0.0);
     let carry = stopped.into_live_session_carry(48_000);
 
     let mut resumed = MeterPipeline::new(48_000, 2);
     resumed.enable_live();
     assert!(resumed.resume_live_session(carry, 48_000));
     let silence = vec![0.0_f32; 9_600];
-    for _ in 0..10 {
+    // Frames can reach Stats before the first 100 ms block is complete.
+    resumed.last_frame_emit = instant_ago(Duration::from_millis(FRAME_EMIT_MS as u64 + 1));
+    let first = push_pcm_no_requests(&mut resumed, &silence[..960], None, false).unwrap();
+    assert_eq!(first.integrated, before.integrated_lufs);
+    assert_eq!(first.lra, before.lra);
+    assert!(first.lufs_momentary.is_finite() && first.lufs_short_term.is_finite());
+    assert!(first.loudness_hist_tick.is_none());
+    let fresh = push_pcm_no_requests(&mut resumed, &silence[960..], None, false).unwrap();
+    assert!(fresh.loudness_hist_tick.is_some());
+    assert!(!fresh.lufs_momentary.is_finite());
+    for _ in 1..10 {
       push_pcm_no_requests(&mut resumed, &silence, None, false);
     }
     let after = resumed.summary_metrics();
@@ -4792,6 +4814,33 @@ mod tests {
       .map(|block| block.momentary)
       .unwrap();
     assert!(!momentary.is_finite() || momentary < -70.0);
+  }
+
+  #[test]
+  fn resumed_live_session_drops_dialogue_readings_when_disabled_before_the_first_block() {
+    let mut stopped = MeterPipeline::new(48_000, 2);
+    let tone = stereo_tone(4_800, 0.25);
+    for _ in 0..10 {
+      push_pcm_no_requests(&mut stopped, &tone, None, false);
+    }
+    assert!(stopped.summary_metrics().integrated_lufs.is_finite());
+    stopped.last_dialogue_gating = true;
+    let block = stopped.last_loudness.as_mut().unwrap();
+    block.dialogue_integrated = -18.0;
+    block.dialogue_percent = 50.0;
+    block.dialogue_lra = 3.0;
+    block.precision_limited = 7;
+    let mut resumed = MeterPipeline::new(48_000, 2);
+    assert!(resumed.resume_live_session(stopped.into_live_session_carry(48_000), 48_000));
+    resumed.last_frame_emit = instant_ago(Duration::from_millis(FRAME_EMIT_MS as u64 + 1));
+    let first = push_pcm_no_requests(&mut resumed, &[0.0; 960], None, false).unwrap();
+    assert!(first.integrated.is_finite());
+    assert_eq!(first.precision_limited, 3);
+    assert!(!first.dialogue_integrated.is_finite());
+    assert!(!first.dialogue_percent.is_finite());
+    assert!(!first.dialogue_lra.is_finite());
+    resumed.clear_peak_and_history();
+    assert!(resumed.last_loudness.is_none());
   }
 
   #[test]

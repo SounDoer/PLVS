@@ -217,6 +217,11 @@ In the window and Dock, **Channels** at the top of **Sources** shows the current
 layout. Expand it to see the roles in channel order. The expanded or collapsed state follows you
 when switching sources. See [Multichannel](multichannel.md#manual-layouts) for editing and reset.
 
+When you resume the same Live measurement, Stats keeps the last completed
+loudness readings until the first 100 ms of new audio has been measured.
+Momentary and Short-term start fresh windows. Integrated and Loudness Range
+continue across the pause.
+
 ## When capture is interrupted
 
 If you select **Stop** while capture is starting, Live shows **Stopping…** until the native

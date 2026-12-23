@@ -943,6 +943,10 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
         send(
           buildDeviceSpatialScope({
             ...input,
+            liveElapsedMs:
+              now.sourceMode === "live" && now.running && !now.snapshotActive
+                ? now.displayAudio?.frameElapsedMs
+                : null,
             visualWaveformHist: now.visualWaveformHist,
             selectedMediaTimestampMs: now.visualTimestampMs,
           })

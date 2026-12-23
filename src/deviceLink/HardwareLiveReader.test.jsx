@@ -314,6 +314,61 @@ it("sends current rows while joining and replaces them once the archive is compl
   expect(latest("state").generation).toBe(latest("history").generation);
 });
 
+it.each([false, true])(
+  "keeps USB panels visible across Stop and resume (independent %s)",
+  async (independent) => {
+    const channel = await native.attach(null, vi.fn(), vi.fn());
+    const { intake, loudFrame, spec } = holdPanels(channel.readGap);
+    const presets = independent ? chooseScreenPreset(host.workspace) : undefined;
+    const mount = render(<DeviceLinkBridge presets={presets} />);
+    await hello();
+    for (const [index, data] of [
+      [1, loudFrame],
+      [2, host.lastFrame],
+    ]) {
+      native.record(observation(index, data.timestampMs));
+      await frame(index, data);
+    }
+    await intake.restoreStoppedHistory(10, 48000, 600, 1500);
+    expect(intake.getLoudnessHistory().length).toBe(2);
+    expectEarlierHolds(1);
+    const before = latest("state").generation;
+    const count = messages().length;
+    for (const streamId of [null, 2]) {
+      host.stopped = streamId == null;
+      native.state({ resumed: !host.stopped });
+      now += 50;
+      await act(async () => mount.rerender(<DeviceLinkBridge presets={presets} />));
+      await act(async () => native.control({ streamId }));
+      expect(latest("state").running).toBe(!host.stopped);
+      expectEarlierHolds(1);
+    }
+    const transition = messages().slice(count);
+    const states = transition.filter((m) => m.type === "state");
+    expect(new Set(states.map((m) => m.generation))).toEqual(new Set([before]));
+    expect(transition.filter((m) => m.type === "history")).toHaveLength(0);
+    // The first PCM batches resume levels before the spectral window fills.
+    const initial = messages().length;
+    await frame(3, {
+      timestampMs: 20,
+      historyOffsetMs: 1100,
+      peakDb: [-8, -9],
+      bandGridId: 1,
+      spectrumResultsByKey: { [spec]: { smoothDb: [] } },
+      stereoMapResultsByKey: {},
+    });
+    expect(latest("measure").peak).toEqual([-8, -9]);
+    const first = messages().slice(initial);
+    expect.soft(first.some((m) => m.curves?.line?.[0] === 94)).toBe(true);
+    expect.soft(first.some((m) => m.curves?.value?.length)).toBe(true);
+    await frame(4, { ...loudFrame, historyOffsetMs: 1100 });
+    expect(panelCurves(1, "line").line[0]).toBe(245);
+    native.replaceArchive();
+    await act(async () => native.control({ measurementId: 2, resetVersion: 2 }));
+    expect(latest("state").generation).toBeGreaterThan(before);
+  }
+);
+
 it("sends stopped multichannel levels and the final loudness window before USB archive replay", async () => {
   host.stopped = true;
   const peakDb = [-12, -13, -18, -20, -21, -22, -23, -24];
@@ -388,7 +443,7 @@ it("sends the stopped Workbench Level Meter checkpoint and its clear without new
   expect(latest("panelData").data.peakEnvelope).toEqual([-12, null, 0, -13, null, 0]);
 });
 
-function holdPanels() {
+function holdPanels(readGap = null) {
   const ids = ["spec", "map", "polar"];
   host.workspace = {
     tree: {
@@ -419,7 +474,7 @@ function holdPanels() {
   const spec = spectrumRequests[0].key;
   const map = stereoMapRequests[0].key;
   const polar = vectorscopeRequests[0].key;
-  const intake = new FrameIntake({ live: true });
+  const intake = new FrameIntake({ live: true, readGap });
   host.liveIntakeRef.current = intake;
   reconcileLivePanels(intake, live, 1);
   const bandCentersHz = [250, 500, 1000, 2000];

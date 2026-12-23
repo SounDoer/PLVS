@@ -243,14 +243,18 @@ describe("Spatial Scope on the hardware display", () => {
     // A band too faint to round to a byte still has width.
     expect(live.curves.bands).toContain(1);
 
-    const none = buildDeviceSpatialScope({
+    const missing = {
       generation: 1,
       panel: 2,
       panelControls: on,
       rmsDb,
       peakLabelContext: context(ROLES_51),
       visualWaveformHist: [],
-    });
+    };
+    const warming = buildDeviceSpatialScope({ ...missing, liveElapsedMs: 40 });
+    expect(warming.data.note).toBeUndefined();
+    expect(warming.curves.tips.length).toBeGreaterThan(0);
+    const none = buildDeviceSpatialScope(missing);
     expect(none.data.note).toBe(SPATIAL_SCOPE_NO_BANDS);
     expect(none.curves.bands).toBeUndefined();
   });

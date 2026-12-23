@@ -86,6 +86,10 @@ Enable **Energy Centers** to see each bed's marker. The main bed uses the theme 
 
 **Frequency Bands** adds a uniformly shaded frequency profile along each speaker's full spoke. Distance from the centre runs from 20 Hz to 20 kHz across 30 bands spaced at one-third-octave intervals. At low frequencies, adjacent bands can share energy from the same FFT bin. The width of the fill indicates band RMS on a fixed -84 to -12 dBFS scale, reaching its maximum width of 9% of the outer ring diameter at -12 dBFS. The contour continues to show broadband RMS. Both overlays start off and can be toggled independently in either view. An open Spatial Scope collects bands even with the overlay off. For a file previously analyzed without Spatial Scope, open the panel and reanalyze to see its bands.
 
+During Live startup, the speaker plot stays in place while the first frequency
+bands arrive. If bands are unavailable at a selected time, the panel shows
+a message over the plot and keeps the broadband contour visible.
+
 ## Level Meter
 
 **Mode** selects what the live bars measure. Peak and RMS show one bar per channel. Momentary

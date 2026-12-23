@@ -197,6 +197,10 @@ Draggable, non-modal windows (the Theme and Loudness Profile editors, the feedba
 - Keep PanelNotice local to the full panel, including the header. Preserve
   its status announcement, click-through behavior and wrapping. Show and dismiss it immediately.
   Show a single central message. Temporary action feedback takes priority over unavailable features, then ordinary empty states. Restore the underlying state on dismissal. Use 90% Panel Surface behind History Is Off.
+- If an optional layer is unavailable, keep the plot at full size and
+  pass the message to PanelNotice as `unavailable`. Spatial Scope waits for
+  the first Live frequency bands before reporting missing data. File and
+  Snapshot report missing bands at the selected time immediately.
 - Use Font M Regular and Secondary Text for empty, loading and failure messages. Preserve
   Snapshot's 150ms delay before showing a loading overlay to avoid flicker
   on short reads. It is a wait threshold, independent of motion duration.

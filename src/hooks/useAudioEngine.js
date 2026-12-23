@@ -13,6 +13,7 @@ import { HIST_SAMPLE_SEC } from "./useLoudnessHistory.js";
 import { isMacOS, isLinux } from "../lib/platform.js";
 import { isTauri } from "../ipc/env.js";
 import { onEngineStateChanged, onMixCaptureStatus } from "../ipc/events.js";
+import { advanceResumeBands, displayWithResumeBands, resumeBands } from "../lib/liveResumeBands.js";
 import { buildTauriFrameApply, CLEARED_AUDIO_STATE } from "../lib/tauriFrameApply.js";
 import { resolveDevice } from "../lib/audioEngineCommands.js";
 import { DEFAULT_DIALOGUE_VAD_ENGINE } from "../settings/defaults.js";
@@ -532,19 +533,25 @@ export function useAudioEngine({
             });
           };
 
+          let pendingBands = continueSession ? resumeBands(latestAudioRef.current) : null;
           const { applyFrame: baseApply } = buildTauriFrameApply({
             histMaxSamples: histMaxSamplesRef,
             visualMaxSamples: visualMaxSamplesRef,
             intake,
             frameRef,
             defaultSampleRateRef,
-            setAudio,
+            setAudio: (next) => {
+              if (pendingBands) setAudio(next, displayWithResumeBands(next, pendingBands));
+              else setAudio(next);
+            },
             latestAudioRef,
             shouldPublishDisplay: () => selectedOffsetRef.current < 0,
-            onReducedFrame: (frame, nextAudio) =>
+            onReducedFrame: (frame, nextAudio) => {
+              if (pendingBands) pendingBands = advanceResumeBands(pendingBands, nextAudio);
               measurementOwner?.capture(frame, nextAudio, {
                 dialogueActive: dialogueGatingRef?.current === true,
-              }),
+              });
+            },
             onDialogueDetectionError: (code, message) =>
               raiseNotice(
                 "error",
@@ -749,6 +756,7 @@ export function useAudioEngine({
               continueSession,
               onDroppedChunks: reportDrop,
               onSessionRestarted: () => {
+                pendingBands = null;
                 restoreClock = false;
                 forgetPause();
                 // Loss reports for the new measurement precede its first frame.

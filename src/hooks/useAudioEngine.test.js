@@ -1625,6 +1625,53 @@ describe("useAudioEngine", () => {
       );
     });
 
+    it.each([true, false])(
+      "keeps Desktop curves only for accepted resume (%s)",
+      async (accepted) => {
+        const props = baseProps({ current: null });
+        const view = renderHook((p) => useHarness(p), { initialProps: props });
+        await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());
+        const spectrum = (db) => ({ smoothDb: [db], peakDb: [db], smoothDbB: [], peakDbB: [] });
+        const curves = {
+          spectrumResultsByKey: { a: spectrum(-22) },
+          stereoMapResultsByKey: { b: { pl: [0.2], pr: [0.1], c: [0] } },
+        };
+        act(() =>
+          vi
+            .mocked(startAudioCapture)
+            .mock.lastCall[0].onFrame({ ...curves, bandGridCentersHz: [1000], timestampMs: 1200 })
+        );
+        view.rerender({ ...props, transport: transportFor(false) });
+        await waitFor(() => expect(props.continuationRef.current?.continuable).toBe(true));
+        view.rerender({ ...props, transport: transportFor(true) });
+        await waitFor(() => expect(startAudioCapture).toHaveBeenCalledTimes(2));
+        const resume = vi.mocked(startAudioCapture).mock.lastCall[0];
+        expect(resume.continueSession).toBe(true);
+        const empty = { spectrumResultsByKey: {}, stereoMapResultsByKey: {} };
+        act(() => {
+          if (!accepted) resume.onSessionRestarted();
+          resume.onFrame({ ...empty, bandGridCentersHz: [1000], timestampMs: 20 });
+        });
+        const visible = () => props.setAudio.mock.lastCall.at(-1);
+        expect(visible().spectrumResultsByKey).toEqual(accepted ? curves.spectrumResultsByKey : {});
+        expect(visible().stereoMapResultsByKey).toEqual(
+          accepted ? curves.stereoMapResultsByKey : {}
+        );
+        for (const raw of [
+          view.result.current.latestAudioRef.current,
+          props.intake.pushFrame.mock.lastCall[0],
+        ]) {
+          expect(raw.spectrumResultsByKey).toEqual({});
+          expect(raw.stereoMapResultsByKey).toEqual({});
+        }
+        const fresh = { spectrumResultsByKey: { a: spectrum(-90) } };
+        act(() => resume.onFrame({ ...empty, ...fresh, timestampMs: 50 }));
+        expect(visible()).toMatchObject({ ...(accepted ? curves : empty), ...fresh });
+        act(() => resume.onFrame({ ...empty, timestampMs: 1000 }));
+        expect(visible().stereoMapResultsByKey).toEqual({});
+      }
+    );
+
     async function runThenStop(props, stoppedLifecycle = "stopped") {
       const view = renderHook((p) => useHarness(p), { initialProps: props });
       await waitFor(() => expect(startAudioCapture).toHaveBeenCalledOnce());

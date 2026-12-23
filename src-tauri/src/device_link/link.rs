@@ -1325,6 +1325,7 @@ impl Session {
       "status",
       json!({
         "uptimeMs": status.uptime_ms,
+        "hostGeneration": self.shown,
         "ok": status.frames_ok,
         "bad": status.frames_bad,
         "stale": status.stale_measures,

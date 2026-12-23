@@ -1,5 +1,6 @@
 import { captureDisplayHolds, restoreDisplayHolds } from "./displayHoldMemory.js";
 import { createLiveDelivery } from "../lib/liveDelivery.js";
+import { advanceResumeBands, displayWithResumeBands, resumeBands } from "../lib/liveResumeBands.js";
 import { FrameIntake } from "../lib/FrameIntake.js";
 import {
   applyBandGrid,
@@ -100,6 +101,7 @@ export async function openLiveReader({
   let generation;
   let historyPending = false;
   let stoppedGeneration = null;
+  let pendingBands = null;
   let liveSequence = 0;
   let boundary;
   let version;
@@ -133,7 +135,7 @@ export async function openLiveReader({
       ? frozen.displayAudio
       : boundary.streamId == null && !settings.followDesktop
         ? stoppedAudio(audio, display.derived)
-        : audio;
+        : displayWithResumeBands(audio, pendingBands);
     const values = displayAudio ? buildStatsValues(displayAudio) : {};
     return {
       readerId: connection.state.readerId,
@@ -191,6 +193,7 @@ export async function openLiveReader({
   function acceptBoundary(next) {
     if (boundary && next.resetVersion < boundary.resetVersion) return false;
     if (next.measurementId !== boundary?.measurementId) {
+      pendingBands = null;
       intake.reset();
       audio = clearedAudio();
       measurementTimeMs = null;
@@ -247,6 +250,7 @@ export async function openLiveReader({
     }
     intake.pushFrame(frame, scalarCapacity, format?.sampleRate ?? 48000, false, visualCapacity);
     audio = reduceLiveAudioFrame(audio, frame);
+    if (pendingBands) pendingBands = advanceResumeBands(pendingBands, audio);
     liveSequence = frame.historySequence ?? 0;
     measurementTimeMs = frame.timestampMs + (frame.historyOffsetMs ?? 0);
     if (!scalarCapacity || !cursor?.position) changed();
@@ -295,6 +299,13 @@ export async function openLiveReader({
     const previous = boundary;
     if (!acceptBoundary(next)) return;
     if (!previous || previous.streamId !== next.streamId) {
+      pendingBands =
+        next.streamId != null &&
+        state.resumed &&
+        !state.historyPending &&
+        previous?.measurementId === next.measurementId
+          ? resumeBands(stoppedAudio(audio, display.derived))
+          : null;
       grid = { id: 0, centers: null };
       if (next.streamId != null) intake.beginCaptureSession();
     }
@@ -321,12 +332,13 @@ export async function openLiveReader({
       const stopped = readStopped();
       if (stopped) {
         const seed = stopped.displayAudio;
-        if (
-          scalarCapacity &&
-          desktopInstruments?.historyGeneration === history.snapshot.stamp.generation
-        )
+        const sameHistory =
+          desktopInstruments?.historyGeneration === history.snapshot.stamp.generation;
+        // Only a new attachment needs a borrowed plot during archive replay.
+        // Switching a running reader's history on Stop resets USB panel data.
+        if (!previous && scalarCapacity && sameHistory)
           stoppedGeneration = history.snapshot.stamp.generation;
-        sharedReadings = (!scalarCapacity || stoppedGeneration != null) && !!seed.peakDb?.length;
+        sharedReadings = (!scalarCapacity || sameHistory) && !!seed.peakDb?.length;
         if (sharedReadings) {
           audio = { ...audio, ...seed, ...(previous ? keyedCurves(audio) : {}) };
           measurementTimeMs = stopped.getElapsedMs();

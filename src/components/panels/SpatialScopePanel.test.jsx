@@ -104,6 +104,53 @@ it("uses a complete manual standard layout only when all automatic directions ar
   }
 });
 
+it("keeps Spatial Scope in place while Live starts and reports unavailable bands in review", () => {
+  const tree = (elapsed, history = {}) => (
+    <div data-ui-panel="spatial-scope" data-testid="panel">
+      <FrameDataProvider
+        value={{
+          displayAudio: { rmsDb: [-18, -30], frameElapsedMs: elapsed },
+          peakLabelContext: { formatId: "stereo" },
+        }}
+      >
+        <HistoryDataProvider
+          value={{
+            sourceMode: "live",
+            running: true,
+            selectedOffset: -1,
+            visualWaveformHist: [],
+            ...history,
+          }}
+        >
+          <PanelInstanceProvider value={{ panelControls: { spatialScopeFrequencyBands: true } }}>
+            <SpatialScopePanel />
+          </PanelInstanceProvider>
+        </HistoryDataProvider>
+      </FrameDataProvider>
+    </div>
+  );
+  const view = render(tree(40));
+  const plot = view.getByRole("img");
+  expect(view.queryByText("No frequency data at this time")).toBeNull();
+  for (const [ms, state] of [
+    [40, { selectedOffset: 0 }],
+    [40, { sourceMode: "file" }],
+    [1200, {}],
+  ]) {
+    view.rerender(tree(ms, state));
+    const notice = view.getByRole("status");
+    expect(notice.textContent).toBe("No frequency data at this time");
+    expect(notice.parentElement.parentElement).toBe(view.getByTestId("panel"));
+    expect(view.getByRole("img")).toBe(plot);
+  }
+  view.rerender(tree(1200, { panelNotice: "History Is Off" }));
+  expect(view.getByRole("status").textContent).toBe("History Is Off");
+  view.rerender(
+    tree(1200, { visualWaveformHist: [{ timestampMs: 1200, spatialBands: new Uint8Array(60) }] })
+  );
+  expect(view.queryByRole("status")).toBeNull();
+});
+
 it("separates the overlays, planar rotation and Snapshot gestures", () => {
   const captureCurrentSnapshot = vi.fn();
   const setSelectedOffset = vi.fn();

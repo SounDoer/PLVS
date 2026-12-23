@@ -592,6 +592,15 @@ pub struct LoudnessBlock {
 }
 
 impl LoudnessBlock {
+  pub(crate) fn clear_dialogue(&mut self) {
+    (
+      self.dialogue_integrated,
+      self.dialogue_lra,
+      self.dialogue_percent,
+    ) = Self::DIALOGUE_OFF;
+    self.precision_limited &= !super::bounded_loudness::DIALOGUE;
+  }
+
   /// Default dialogue fields for blocks produced with gating off.
   const DIALOGUE_OFF: (f64, f64, f64) = (f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
 }

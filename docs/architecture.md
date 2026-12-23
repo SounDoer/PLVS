@@ -467,7 +467,10 @@ Live uses fixed 0.001 LU bins and prefix sums for whole-session Integrated, LRA 
 Range. Two bounded pools retain finer information around the moving programme gates. A simple
 histogram alone can move a percentile across a large gap when the gate splits a dense bin.
 Reclaiming detail preserves counts, energy sums and extrema. Stop/Start carries the statistics
-across a gap and restarts the input windows. History Length controls replay only.
+across a gap and restarts the input windows. A compatible resume keeps the
+last published loudness block for display until a new 100 ms block completes.
+It never pushes that block back into the meter or appends it to history.
+History Length controls replay only.
 File and offline analysis retain the exact order trees.
 
 Live reports the midpoint of the possible interval. A radius above 0.01 LU that can change
@@ -682,7 +685,14 @@ archive replay finishes. The shared view uses the Workbench's Loudness rows
 and drawing index together while they cover at least as many rows and end
 no earlier than the reader's history. This prevents an older partial replay
 from scrolling a stopped chart or temporarily reducing multichannel meters
-to stereo. The reader retains its own archive, other indexes and instrument
+to stereo. A connected reader keeps its own Loudness history across Stop
+and compatible resume. Replacing that history would make USB invalidate
+the panel data for an unchanged measurement. During a compatible resume,
+Desktop and the other Live readers share a drawing fallback. Each matching
+Spectrum and Stereo Map curve stays visible until its
+first new result, for at most the first second of stream timestamps. Only
+incoming measurements feed history and Hold trackers. Snapshot never uses
+this fallback. The reader retains its own archive, other indexes and instrument
 state. File selection and guarded Header actions stay with Device Link.
 
 - Install the frame handler before `attach_live_reader`. Omit `requests` to follow

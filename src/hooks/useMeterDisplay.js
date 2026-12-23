@@ -99,7 +99,7 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
   const { getElapsedMs } = clock;
 
   const setAudio = useCallback(
-    (nextAudio) => {
+    (nextAudio, drawing = undefined) => {
       const next = typeof nextAudio === "function" ? nextAudio(latestAudioRef.current) : nextAudio;
       if (
         liveIntakeRef &&
@@ -110,7 +110,8 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
         liveIntakeRef.current?.observeLiveTopology?.(next);
       }
       latestAudioRef.current = next;
-      setAudioState(next);
+      // Snapshot and measurement consumers must never capture a carried drawing.
+      setAudioState(drawing ?? next);
     },
     [liveIntakeRef, sourceSelectionRef]
   );

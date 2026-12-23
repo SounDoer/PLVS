@@ -10,6 +10,7 @@
  */
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import { getPeakMeterChannelLabels } from "../math/peakMeterChannelLabels.js";
+import { spatialBandNotice } from "../lib/panelEmptyMessages.js";
 import { CHART_FILL_OPACITY } from "../lib/chartFill.js";
 import {
   SPATIAL_BAND_POSITIONS,
@@ -31,7 +32,7 @@ const SCENE_REPEAT_MS = 1000;
 export const SPATIAL_SCOPE_NO_READINGS = "No channel readings";
 export const SPATIAL_SCOPE_NO_DIRECTIONS = "Speaker directions unavailable";
 export const SPATIAL_SCOPE_TOO_MANY = "More speakers than this display shows";
-export const SPATIAL_SCOPE_NO_BANDS = "No frequency data at this time";
+export { SPATIAL_SCOPE_NO_BANDS } from "../lib/panelEmptyMessages.js";
 
 /**
  * A Spatial Scope panel's controls for the display: the colours it draws with, and Frequency
@@ -155,6 +156,7 @@ function panelScene({ panelControls, rmsDb, peakLabelContext, showAxes }) {
  *   peakLabelContext: any,
  *   showAxes?: boolean,
  *   display?: import("./deviceDisplay.js").DeviceDisplay,
+ *   liveElapsedMs?: number | null,
  *   visualWaveformHist?: any,
  *   selectedMediaTimestampMs?: number | null,
  * }} input `rmsDb` what this Workbench displays, a Snapshot's readings in a Snapshot;
@@ -175,6 +177,7 @@ export function buildDeviceSpatialScope({
   peakLabelContext,
   showAxes = true,
   display = DEFAULT_DISPLAY,
+  liveElapsedMs = null,
   visualWaveformHist = null,
   selectedMediaTimestampMs = null,
 }) {
@@ -189,9 +192,10 @@ export function buildDeviceSpatialScope({
   const row = controls.spatialScopeFrequencyBands
     ? spatialScopeBandRow(visualWaveformHist, selectedMediaTimestampMs, rmsDb?.length ?? 0)
     : null;
+  const note = spatialBandNotice(controls.spatialScopeFrequencyBands, row, liveElapsedMs);
   return {
     ...base,
-    data: controls.spatialScopeFrequencyBands && !row ? { note: SPATIAL_SCOPE_NO_BANDS } : {},
+    data: note ? { note } : {},
     curves: {
       tips: pointBytes(scene.channels.map((ch) => ch.tip)),
       active: scene.channels.map((ch) => (ch.active ? 1 : 0)),

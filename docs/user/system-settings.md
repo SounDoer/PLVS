@@ -105,7 +105,8 @@ status color. The number returns automatically when the estimate settles.
 An independent screen keeps compatible Hold peaks when you reconnect USB or
 turn Hardware Display off and on during the same measurement. At Stop, the screen
 and Desktop share the same Live Stats readings. Each keeps its own Loudness
-Profile for warnings. When you reconnect after Stop, PLVS can show the Workbench's
+Profile for warnings. Stopping and resuming the same measurement keeps
+the charts visible. When you reconnect after Stop, PLVS can show the Workbench's
 last levels, elapsed time and Loudness chart while the screen's history loads.
 PLVS stops work needed only by that screen while it is disconnected. A measurement
 reset or a different Workbench clears the old peaks.
