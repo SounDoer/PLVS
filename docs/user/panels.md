@@ -218,8 +218,9 @@ Side/Mid, and the dialogue readouts described in
 that breach its rules. Correlation and Side/Mid measure the channel pair of the first open
 Vectorscope, or channels 1 and 2 when no Vectorscope is open; a mono source shows `-`.
 
-Stats keeps the number column steady. When the selected metric names no longer fit, it abbreviates
-them together. If the abbreviations and units still do not fit, it hides the units. A panel without
+Stats keeps the number column steady and abbreviates only names that do not fit. If the
+abbreviations and units still do not fit, Stats hides the unit column and checks each name
+again. **Off** uses the same text size as the units. A panel without
 room for a readable row shows **Panel Too Small** at the centre of the entire panel, including
 the title bar, until the rows fit again.
 

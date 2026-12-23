@@ -223,7 +223,7 @@ describe("StatsPanel", () => {
     expect(screen.getByText("Momentary")).toBeTruthy();
   });
 
-  it("fits the whole label column before removing units and protects the number in very narrow panels", () => {
+  it("fits names independently before and after removing the shared unit column and protects the number in very narrow panels", () => {
     let width = 170;
     let frame;
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(170);
@@ -232,7 +232,8 @@ describe("StatsPanel", () => {
       if (this.hasAttribute("data-stats-label-box")) return new DOMRect(4, 0, 0, 24);
       if (this.hasAttribute("data-stat-value")) return new DOMRect(0, 0, 60, 24);
       if (this.hasAttribute("data-stats-unit-text")) return new DOMRect(0, 0, 40, 24);
-      if (this.hasAttribute("data-stats-full")) return new DOMRect(0, 0, 65, 24);
+      if (this.hasAttribute("data-stats-full"))
+        return new DOMRect(0, 0, this.textContent === "Integrated" ? 50 : 65, 24);
       if (this.hasAttribute("data-stats-short")) return new DOMRect(0, 0, 22, 24);
       return new DOMRect();
     });
@@ -254,8 +255,14 @@ describe("StatsPanel", () => {
         act(() => frame());
         expect(list.getAttribute("data-stats-mode")).toBe(expected);
       };
+      const labels = () =>
+        [...list.querySelectorAll("[data-stats-label]")].map((node) => node.textContent);
       check(155, "short");
+      expect(labels()).toEqual(["M", "Integrated"]);
+      check(150, "short");
+      expect(labels()).toEqual(["M", "I"]);
       check(115, "no-unit");
+      expect(labels()).toEqual(["M", "Integrated"]);
       check(70, "too-small");
       expect(screen.getByRole("status").textContent).toBe("Panel Too Small");
       expect(list.getAttribute("aria-hidden")).toBe("true");

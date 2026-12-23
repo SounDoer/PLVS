@@ -576,7 +576,7 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
     const now = latest.current;
     configRevisionRef.current += 1;
     statsTouchRef.current.clear();
-    const sizes = deviceInterfaceSize(now.interfaceSize);
+    const sizes = deviceInterfaceSize(now.interfaceSize, helloDisplayRef.current.sharedTypography);
     displayRef.current = displayWithAxes(
       displayWithInterfaceSize(helloDisplayRef.current, now.interfaceSize),
       now.axes
@@ -710,7 +710,7 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
     let header = now.header;
     if (imageState.maxWidth && now.fileName) {
       const fontPx = displayRef.current.followsInterfaceSize
-        ? deviceInterfaceSize(now.interfaceSize)[2]
+        ? deviceInterfaceSize(now.interfaceSize, displayRef.current.sharedTypography)[2]
         : 16;
       if (imageState.name !== now.fileName || imageState.fontPx !== fontPx) {
         imageState.name = now.fileName;

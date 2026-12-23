@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { interfaceScale } from "../preferences/interfaceScale.js";
 import { buildDeviceConfig } from "./deviceLinkContent.js";
 import { displayFromHello, displayWithAxes } from "./deviceDisplay.js";
 import { deviceInterfaceSize, displayWithInterfaceSize } from "./deviceInterface.js";
@@ -41,6 +42,24 @@ describe("display Interface Size", () => {
     for (const inset of Object.values(scaled.insets)) expect(inset[0]).toBe(left);
     expect(displayWithAxes(scaled, false).insets.chart[0]).toBe(8);
   });
+
+  it.each(["small", "default", "large", "extra-large"])(
+    "uses desktop font roles and control height for %s",
+    (size) => {
+      const display = displayFromHello({
+        ...hello,
+        interfaceSizing: true,
+        chartStart: true,
+        sharedTypography: true,
+      });
+      const { fontS: s, fontM: m, fontL: l, heightS: h, chartStart } = interfaceScale(size);
+      expect(deviceInterfaceSize(size, display.sharedTypography)).toEqual([s, s, m, m, m, l, h]);
+      const scaled = displayWithInterfaceSize(display, size);
+      expect(scaled.body.height).toBe(540 - (h - 24));
+      expect(scaled.insets.chart[0]).toBe(chartStart);
+      expect(scaled.insets.meterVertical[3]).toBe(20 + s - 12);
+    }
+  );
 
   it("sends the negotiated chart start only for labelled plots", () => {
     const config = (chartStart, axes) => {

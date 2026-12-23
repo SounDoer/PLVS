@@ -102,6 +102,8 @@ pub struct Hello {
   pub interface_sizing: Option<bool>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub chart_start: Option<bool>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub shared_typography: Option<bool>,
 }
 
 /// The device's once-a-second DeviceStatus, passed to the frontend for diagnostics.
@@ -799,6 +801,7 @@ pub fn parse_hello(body: &Value) -> Hello {
     firmware: text(field(body, 1)),
     interface_sizing: field(body, 22).and_then(Value::as_bool),
     chart_start: field(body, 24).and_then(Value::as_bool),
+    shared_typography: field(body, 25).and_then(Value::as_bool),
     firmware_chunk_bytes: uint(field(body, 20)).filter(|n| (1..=2048).contains(n)),
     file_name_image_width: uint(field(body, 21))
       .filter(|n| (1..=FILE_NAME_IMAGE_MAX_WIDTH).contains(n)),
@@ -1235,10 +1238,12 @@ mod tests {
       (19, Value::Map(vec![entry("chart", ints(&[8, 8, 8, 8]))])),
       (22, Value::Bool(true)),
       (24, Value::Bool(true)),
+      (25, Value::Bool(true)),
     ]));
     assert_eq!(parsed.body, Some([784, 416]));
     assert_eq!(parsed.interface_sizing, Some(true));
     assert_eq!(parsed.chart_start, Some(true));
+    assert_eq!(parsed.shared_typography, Some(true));
     assert_eq!(parsed.gap, Some(4));
     assert_eq!(
       parsed.insets,

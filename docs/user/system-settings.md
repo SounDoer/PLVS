@@ -90,8 +90,10 @@ Use **Preset** to choose what this screen shows.
   panel Holds. Clearing a panel's Hold on Desktop clears it on the screen too.
 - A saved **Preset** gives the device its own layout, active tabs, supported axis
   ranges and Loudness Profile. Theme and Interface Size still follow Desktop.
-  On supported P4 displays, Interface Size also adjusts the space for axis labels. The Header
-  pairs Start, Stop and Live with their desktop icons.
+  Supported P4 displays use the desktop text sizes in display pixels. Interface Size
+  also adjusts the space for axis labels. The Header
+  pairs Start, Stop and Live with their desktop icons. Channel names use the Theme’s annotation
+  color. Axis ticks and Stats units use the secondary text color.
   Edit the Preset on Desktop and save it to update the screen. Deleting the
   Preset leaves the last layout on the screen as **Unsaved Layout**. Choose
   another Preset or Follow Desktop to replace it.

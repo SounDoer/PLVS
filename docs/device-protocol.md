@@ -195,11 +195,15 @@ where one exists.
 A display that reports Hello key 22 (`interfaceSizing`, true) accepts optional Config key 8
 (`interfaceSizes`). It is an array of seven pixel sizes from the selected Workbench's Interface
 Size profile, in order: Axis, Status, Control, Dynamic Display, Metric Annotation, Metric Value,
-and Control Height. Hello continues to report the base geometry. For P4, that geometry uses the
-display's Default profile. The seven sizes are fixed by the display mapping in
-`src/deviceLink/deviceInterface.js` so desktop CSS changes do not alter the board geometry. Header and touch controls gain the difference from the base 24 px Control
-Height, while the axis rails and label spacing fit the requested Axis size. Older peers fall
-back to the display's built-in sizes.
+and Control Height. Hello continues to report base geometry with a 12 px axis and 24 px
+Control Height. The Header and its touch targets gain the difference from that base height.
+Axis rails and tick spacing follow the requested Axis size.
+
+With Hello key 25 (`sharedTypography`, true) and key 22, PLVS maps the desktop Interface Size
+directly to [S, S, M, M, M, L, heightS]. For example, Default sends [11, 11, 14, 14, 14, 18, 26].
+This selects the same text sizes in display pixels, independent of the monitor's pixel ratio.
+Older displays that only support key 22 use the legacy bitmap sizes in
+`src/deviceLink/deviceInterface.js`. Without key 22 the display uses its built-in sizes.
 
 With Hello keys 22 and 24 (`chartStart`) both true, PLVS also sends Config key 9 for plots
 with axes. This unsigned value is the absolute left inset in display pixels, including panel
@@ -209,7 +213,8 @@ an inset in the range 28–40, the display keeps the font-based rail. Hidden axe
 the bare insets from Hello key 19.
 
 Theme roles and the desktop colour PLVS resolves for each: `background` (`--background`), `panel`
-(`--card`), `text` (`--foreground`), `mutedText` (`--muted-foreground`), `accent` (`--primary`),
+(`--card`), `text` (`--foreground`), `mutedText` (`--muted-foreground` for ordinary ticks and secondary labels),
+`annotation` (`--ui-text-annotation` for channel names, falling back to `mutedText`), `accent` (`--primary`),
 `accentText` (`--primary-foreground`, falling back to `text` when omitted),
 `activityLive` and `activitySnapshot` (the Live and Snapshot Indicators), `statusOk`
 (`--foreground`), `statusWarn` (`--ui-stats-warning-value`) and `statusFail`

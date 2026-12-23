@@ -160,6 +160,8 @@ describe("buildDeviceConfig", () => {
 
   it("resolves every device colour role from the Theme", () => {
     expect(Object.keys(config.theme)).toEqual(Object.keys(THEME_ROLE_COLORS));
+    expect(config.theme.annotation).toBe(resolveColor("var(--ui-text-annotation)"));
+    expect(config.theme.annotation).not.toBe(config.theme.mutedText);
     expect(config.theme.accent).toBe(resolveColor("var(--primary)"));
     expect(config.theme.accentText).toBe(resolveColor("var(--primary-foreground)"));
     // Profile ok stays at the foreground colour, as in the desktop Stats panel.

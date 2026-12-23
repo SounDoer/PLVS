@@ -65,6 +65,7 @@ export const THEME_ROLE_COLORS = Object.freeze({
   panel: "var(--card)",
   text: "var(--foreground)",
   mutedText: "var(--muted-foreground)",
+  annotation: "var(--ui-text-annotation)",
   accent: "var(--primary)",
   accentText: "var(--primary-foreground)",
   activityLive: "var(--ui-activity-live)",

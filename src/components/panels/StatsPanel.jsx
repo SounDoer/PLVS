@@ -41,7 +41,7 @@ export const LAYOUT_DEPENDENT_STAT_IDS = new Set([
 ]);
 
 function measureLabelMode(list) {
-  let fullFits = true;
+  const widths = [];
   let shortFits = true;
   const rows = [...list.querySelectorAll("[data-stats-row]")];
   const unitWidth = Math.ceil(
@@ -73,18 +73,28 @@ function measureLabelMode(list) {
       gap;
     const markerWidth = marker ? marker.getBoundingClientRect().width : 0;
     const shortWidth = short.getBoundingClientRect().width;
-    if (withoutUnit < Math.min(12, shortWidth) + markerWidth) return "too-small";
+    if (withoutUnit < Math.min(12, shortWidth) + markerWidth)
+      return { mode: "too-small", shortIds: [] };
     const withUnit = withoutUnit - (unitWidth > 0 ? unitWidth + gap : 0);
-    fullFits &&= full.getBoundingClientRect().width + markerWidth <= withUnit;
+    widths.push({
+      id: row.dataset.statsRow,
+      full: full.getBoundingClientRect().width + markerWidth,
+      withUnit,
+      withoutUnit,
+    });
     shortFits &&= shortWidth + markerWidth <= withUnit;
   }
-  return fullFits ? "full" : shortFits ? "short" : "no-unit";
+  // The unit column is shared. Refit every name after deciding whether it stays.
+  const shortIds = widths
+    .filter((row) => row.full > (shortFits ? row.withUnit : row.withoutUnit))
+    .map((row) => row.id);
+  return { mode: !shortFits ? "no-unit" : shortIds.length ? "short" : "full", shortIds };
 }
 
 /**
  * @typedef {ReturnType<typeof import("../../lib/statsCatalog.js").buildStatsMetrics>[number] & {
  *   shortLabel?: string, active?: boolean, status?: string, watched: boolean,
- *   offHint?: string, mode: string, hasUnits: boolean, panelId?: string
+ *   offHint?: string, full: boolean, mode: string, hasUnits: boolean, panelId?: string
  * }} MetricRowProps
  */
 
@@ -104,6 +114,7 @@ const MetricRow = memo(function MetricRow(
     status,
     watched,
     mode,
+    full,
     hasUnits,
   }
 ) {
@@ -117,7 +128,6 @@ const MetricRow = memo(function MetricRow(
     "shrink-0 text-right text-[length:var(--ui-font-l)] font-semibold leading-none",
     offHint ? "text-muted-foreground" : loudnessStatusValueClass(status)
   );
-  const full = mode === "full";
   const tooSmall = mode === "too-small";
   const hideUnit = !hasUnits || mode === "no-unit" || tooSmall;
   const measureOnly = "invisible pointer-events-none absolute left-0 top-0";
@@ -133,7 +143,7 @@ const MetricRow = memo(function MetricRow(
           >
             <span
               data-stats-full
-              data-stats-label={full ? "" : undefined}
+              data-stats-label={full && !tooSmall ? "" : undefined}
               aria-hidden={!full}
               className={!full ? cn("w-max", measureOnly) : undefined}
             >
@@ -212,7 +222,9 @@ export function StatsPanel() {
     ? statsOrder.map((id) => metricById.get(id)).filter(Boolean)
     : allMetrics;
   const visibleMetrics = orderedMetrics.filter((metric) => visibleIds.includes(metric.id));
-  const [mode, setMode] = useState("full");
+  const [{ mode, shortIds }, setLayout] = useState(
+    /** @type {{mode: string, shortIds: string[]}} */ ({ mode: "full", shortIds: [] })
+  );
   const showTooSmall = mode === "too-small" && visibleMetrics.length > 0;
   const hasUnits = visibleMetrics.some(({ unit }) => Boolean(unit));
   const rowOrder = visibleMetrics.map(({ id }) => id).join("|");
@@ -223,7 +235,16 @@ export function StatsPanel() {
     let frame = 0;
     const publish = () => {
       frame = 0;
-      if (list.clientWidth > 0) setMode(measureLabelMode(list));
+      if (list.clientWidth > 0) {
+        const next = measureLabelMode(list);
+        setLayout((prev) =>
+          prev.mode === next.mode &&
+          prev.shortIds.length === next.shortIds.length &&
+          prev.shortIds.every((id, i) => id === next.shortIds[i])
+            ? prev
+            : next
+        );
+      }
       publishStatsViewport(panelId, list);
     };
     const schedule = () => {
@@ -285,6 +306,7 @@ export function StatsPanel() {
                 {...metric}
                 panelId={panelId}
                 offHint={DIALOGUE_STAT_IDS.has(metric.id) ? dialogueOffHint : undefined}
+                full={!shortIds.includes(metric.id)}
                 mode={mode}
                 hasUnits={hasUnits}
                 status={statuses[metric.id]}

@@ -1,17 +1,19 @@
 import { interfaceScale } from "../preferences/interfaceScale.js";
 import { normalizeInterfaceSize } from "../settings/defaults.js";
 
-// P4 Hello assumes a 24px base control and 12px axis. These are display
-// protocol values, independent of the desktop's CSS sizing and density.
+// Historic firmware only carries the bitmap faces in this table.
 /** @type {Record<string, [number, number, number, number, number, number, number]>} */
-const DISPLAY_SIZES = {
+const LEGACY_SIZES = {
   small: [11, 11, 12, 13, 12, 16, 24],
   default: [12, 12, 13, 14, 13, 18, 24],
   large: [14, 14, 15, 16, 15, 21, 28],
   "extra-large": [16, 16, 17, 18, 17, 24, 32],
 };
-export function deviceInterfaceSize(size) {
-  return DISPLAY_SIZES[normalizeInterfaceSize(size)];
+/** @returns {[number,number,number,number,number,number,number]} */
+export function deviceInterfaceSize(size, shared = false) {
+  if (!shared) return LEGACY_SIZES[normalizeInterfaceSize(size)];
+  const { fontS, fontM, fontL, heightS } = interfaceScale(size);
+  return [fontS, fontS, fontM, fontM, fontM, fontL, heightS];
 }
 
 /**
@@ -23,7 +25,7 @@ export function deviceInterfaceSize(size) {
  */
 export function displayWithInterfaceSize(display, size) {
   if (!display.followsInterfaceSize) return display;
-  const [axis, , , , , , controlHeight] = deviceInterfaceSize(size);
+  const [axis, , , , , , controlHeight] = deviceInterfaceSize(size, display.sharedTypography);
   const chartRail = (size) => Math.max(20, Math.round(size * 1.65));
   const rowSize = (size) => Math.max(13, Math.round(size * 1.15));
   // A negotiated plot start is absolute. Earlier displays size the rail from the axis font.
