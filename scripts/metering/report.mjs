@@ -22,6 +22,14 @@ export function evaluate(item, values, input) {
   const { checks, ...info } = item;
   if (!checks.length) {
     if (!item.reason) throw new Error("Missing comparisons for " + item.id);
+    if (!Number.isFinite(values.integratedLufs))
+      return {
+        ...info,
+        input,
+        status: "blocked",
+        reason: "Missing finite Integrated reading",
+        checks: [],
+      };
     return {
       ...info,
       input,
@@ -55,7 +63,10 @@ export function summarize(cases, rows) {
       totals.blocked++;
       continue;
     }
-    if (row.checks.length !== item.checks.length || (!row.checks.length && !item.reason))
+    if (
+      row.checks.length !== item.checks.length ||
+      (!row.checks.length && (!item.reason || !Number.isFinite(row.integratedLufs)))
+    )
       throw new Error("Incomplete observations for " + row.id);
     let failures = 0;
     for (const [index, check] of row.checks.entries()) {

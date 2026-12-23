@@ -57,7 +57,7 @@ Keep capture smoke, long-run drift, Source Mix, UI backpressure and hardware dis
 
 ## Official File signals
 
-Prepare the [original publisher inputs](../visual-and-capture-validation.md#file-layouts-and-official-audio-references) under a local media root. The full report verifies four SHA-256 hashes before decoding. Keep the source files outside Git and follow the publishers' terms. Build the current harness first.
+Prepare the [original publisher inputs](../visual-and-capture-validation.md#file-layouts-and-official-audio-references) under a local media root. The full report verifies four SHA-256 hashes before decoding. Official case set 2 requires the decoded duration to match the probed WAV duration to the nearest millisecond. It also blocks missing or nonfinite Integrated readings in observation-only cases. Keep the source files outside Git and follow the publishers' terms. Build the current harness first.
 
 ```sh
 npm run ffmpeg:fetch

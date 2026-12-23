@@ -83,6 +83,21 @@ describe("baseline compatibility", () => {
     changed.rows[0].checks[0].max = 0;
     expect(() => compareBaseline([tp], baseline, changed)).toThrow(/Inconsistent/);
   });
+  it.each([undefined, null, NaN, Infinity, "-23"])(
+    "blocks a missing or nonnumeric listening observation %s and refuses it in a baseline",
+    (integratedLufs) => {
+      const mono = officialCases.find((item) => item.id === "listening/mono");
+      const cases = [tp, mono];
+      const blocked = evaluate(mono, { integratedLufs });
+      expect(summarize(cases, [peak(-6), blocked]).blocked).toBe(1);
+      const rows = [peak(-6), evaluate(mono, { integratedLufs: -23 })];
+      const report = { ...baseline, rows, totals: summarize(cases, rows) };
+      rows[1].integratedLufs = integratedLufs;
+      expect(() => compareBaseline(cases, report, JSON.parse(JSON.stringify(report)))).toThrow(
+        /Incomplete observations/
+      );
+    }
+  );
   it("reports changes in the mono listening signal without treating the old value as a target", () => {
     const mono = officialCases.find((item) => item.id === "listening/mono");
     const cases = [tp, mono];

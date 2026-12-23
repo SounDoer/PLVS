@@ -61,6 +61,13 @@ describe("dialogue benchmark report", () => {
     ]);
   });
 
+  it("scores zero when every predicted speech block is wrong and all speech is missed", () => {
+    const run = structuredClone(report.runs[0]);
+    run.confusion.truePositiveBlocks = 0;
+    const [group] = aggregateDialogueBenchmark({ ...report, runs: [run] });
+    expect(group).toMatchObject({ precision: 0, recall: 0, f1: 0 });
+  });
+
   it("accepts an explicit local manifest path", () => {
     expect(parseDialogueBenchmarkArgs(["--manifest", "D:/private/manifest.json"])).toEqual({
       manifestPath: resolve("D:/private/manifest.json"),

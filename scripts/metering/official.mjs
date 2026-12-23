@@ -24,8 +24,17 @@ export function analyze(harness, path, decoderDir, run = spawnSync) {
     throw new Error(`Could not analyze ${path}: ${result.stderr.trim() || result.stdout.trim()}`);
   }
   const { summary, source } = JSON.parse(result.stdout);
-  if (!source.durationMs || source.durationMs < 0 || !summary.channelPeaks.length)
+  if (
+    !Number.isSafeInteger(source.durationMs) ||
+    source.durationMs <= 0 ||
+    !summary.channelPeaks.length
+  )
     throw new Error("Empty decoded audio window");
+  // The probe and File summary both round to the nearest millisecond for these WAVs.
+  if (summary.durationMs !== source.durationMs)
+    throw new Error(
+      `Unexpected decoded duration ${summary.durationMs} ms, expected ${source.durationMs} ms`
+    );
   const active = summary.channelPeaks.filter((peak) => Number.isFinite(peak.samplePeakMaxDb));
   const { sampleRateHz, channels, channelLayout, sampleFormat, bitsPerSample } =
     source.selectedTrack;
@@ -37,6 +46,7 @@ export function analyze(harness, path, decoderDir, run = spawnSync) {
       sampleFormat,
       bitsPerSample,
       durationMs: source.durationMs,
+      decodedDurationMs: summary.durationMs,
     },
     values: {
       ...summary,

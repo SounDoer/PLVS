@@ -73,7 +73,7 @@ export function aggregateDialogueBenchmark(report) {
       fusion: group.fusion,
       precision,
       recall,
-      f1: (2 * precision * recall) / (precision + recall),
+      f1: precision === 0 && recall === 0 ? 0 : (2 * precision * recall) / (precision + recall),
       falsePositiveDurationMs: group.falsePositiveBlocks * report.blockDurationMs,
       falseNegativeDurationMs: group.falseNegativeBlocks * report.blockDurationMs,
       meanBoundaryErrorMs: mean(group.boundaryErrors),

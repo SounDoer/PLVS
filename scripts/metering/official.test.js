@@ -23,6 +23,18 @@ it("rejects an empty observation window even if the decoder exited successfully"
   );
 });
 
+it.each([undefined, null, 0, 1500, 2100])(
+  "rejects decoded duration %s for a 2000 ms publisher signal",
+  (durationMs) => {
+    const source = { durationMs: 2000, selectedTrack: { channels: 1 } };
+    const summary = { durationMs, channelPeaks: [{ samplePeakMaxDb: 0 }] };
+    const stdout = JSON.stringify({ source, summary });
+    expect(() => analyze("plvs", "input.wav", "bin", () => ({ status: 0, stdout }))).toThrow(
+      /decoded duration/
+    );
+  }
+);
+
 it("treats digital zero dB as a real peak and records only measurement metadata", () => {
   const payload = {
     source: {
@@ -31,6 +43,7 @@ it("treats digital zero dB as a real peak and records only measurement metadata"
       selectedTrack: { channels: 2, sampleRateHz: 48000, title: "private" },
     },
     summary: {
+      durationMs: 2000,
       channelPeaks: [
         { label: "L", samplePeakMaxDb: null },
         { label: "R", samplePeakMaxDb: 0 },
@@ -42,6 +55,11 @@ it("treats digital zero dB as a real peak and records only measurement metadata"
     stdout: JSON.stringify(payload),
   }));
   expect(result.values).toMatchObject({ active: "R", audible: 1 });
-  expect(result.input).toMatchObject({ sampleRateHz: 48000, channels: 2, durationMs: 2000 });
+  expect(result.input).toMatchObject({
+    sampleRateHz: 48000,
+    channels: 2,
+    durationMs: 2000,
+    decodedDurationMs: 2000,
+  });
   expect(JSON.stringify(result)).not.toContain("private");
 });
