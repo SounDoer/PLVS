@@ -603,14 +603,21 @@ export class FrameIntake {
     });
   }
 
-  matchesPublication({ stamp, position }) {
+  freezePublication({ stamp, position }, signal, freeze) {
     // Only a complete prefix can be proven identical without a native read.
     // Once retention has advanced, rebuild from the exact pinned boundary.
-    return (
-      this.historyGeneration === stamp.generation &&
-      position.firstSequence === 1 &&
-      this._recovery?.last === position.sequence &&
-      this._playbackHistory?.length === position.sequence
+    const recovery = this._recovery;
+    if (
+      !recovery ||
+      recovery.generation !== stamp.generation ||
+      position.firstSequence !== 1 ||
+      recovery.last > position.sequence ||
+      this._playbackHistory?.length !== recovery.last
+    )
+      return null;
+    if (recovery.last === position.sequence) return freeze();
+    return recovery.atSequence(position.sequence, signal, () =>
+      this._playbackHistory?.length === position.sequence ? freeze() : null
     );
   }
 

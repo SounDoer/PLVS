@@ -15,6 +15,7 @@ export class LiveHistoryRecovery {
     this.append = (item, sequence = item.frame.historySequence) => {
       append(item);
       if (item.frame.loudnessHistTick) this.lastMeterSequence = sequence;
+      this.onAppend?.(sequence);
     };
     this.reading = null;
     this.last = 0;
@@ -24,6 +25,7 @@ export class LiveHistoryRecovery {
   }
 
   reset() {
+    this.onAppend?.(null);
     this.lastMeterSequence = 0;
     this.joining = false;
     this.pending = null;
@@ -32,6 +34,31 @@ export class LiveHistoryRecovery {
     this.last = 0;
     this.context = null;
     this.generation = null;
+  }
+
+  // The Snapshot reply can overtake the same observation on the Live channel.
+  // Freeze inside append, even in the middle of a batch of repaired rows.
+  // A stopped or stalled channel must still fall back to the pinned archive.
+  atSequence(target, signal, freeze) {
+    this.onAppend?.(null);
+    if (signal.aborted) return Promise.resolve(null);
+    return new Promise((resolve, reject) => {
+      const cancel = () => finish(null);
+      const timer = setTimeout(cancel, 100);
+      const finish = (sequence) => {
+        if (sequence != null && sequence < target) return;
+        clearTimeout(timer);
+        signal.removeEventListener("abort", cancel);
+        this.onAppend = null;
+        try {
+          resolve(sequence === target ? freeze() : null);
+        } catch (error) {
+          reject(error);
+        }
+      };
+      signal.addEventListener("abort", cancel, { once: true });
+      this.onAppend = finish;
+    });
   }
 
   // Attach can land in a quiet interval. Read the published prefix once,

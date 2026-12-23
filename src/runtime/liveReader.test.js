@@ -129,6 +129,38 @@ it("shares only the host instruments while following, even for identical panel I
   await desktop.detach();
 });
 
+it.each([3, 4])(
+  "freezes delivery at row four with %i rows already local and a later tied row",
+  async (count) => {
+    const s = session();
+    const r = await s.open();
+    s.record(observation(1, 100, -2), observation(2), observation(3), observation(4, 800));
+    for (let i = 1; i <= count; i++) r.channel.send(i);
+    s.select(selection(1, 800));
+    if (count === 3) r.channel.send(4);
+    r.channel.send(5, 5, { timestampMs: 800, peakDb: [-1, -1] });
+    await vi.waitFor(() => expect(r.read().snapshot?.displayAudio?.peakDb).toEqual([-24, -24]));
+    expect(r.read().snapshot.snapshotPlaybackMax("peak")).toEqual([-2, -2]);
+    expect(r.channel.readGap).not.toHaveBeenCalled();
+    s.select(selection(2));
+    expect(r.read().displayAudio.peakDb).toEqual([-1, -1]);
+    await r.detach();
+  }
+);
+
+it("freezes a repaired observation before the next Live frame in the same batch", async () => {
+  const s = session();
+  const r = await s.open();
+  s.record(observation(1), observation(2), observation(3), observation(4, 800, -3));
+  for (let i = 1; i <= 3; i++) r.channel.send(i);
+  s.select(selection(1, 800));
+  r.channel.send(4, 5, { timestampMs: 800, peakDb: [-1, -1] });
+  await vi.waitFor(() => expect(r.read().snapshot?.displayAudio?.peakDb).toEqual([-3, -3]));
+  expect(r.channel.readGap.mock.calls.map(([request]) => request.after)).toEqual([3]);
+  expect(r.read().intake.snapshotPlaybackHistory().length).toBe(5);
+  await r.detach();
+});
+
 it("keeps a stalled reader current, restores a peak at tied times and leaves a real gap", async () => {
   const s = session();
   const a = await s.open();
@@ -309,6 +341,7 @@ it("drops a retired frozen page after Return to Live and preserves settings afte
   r.channel.readGap.mockImplementationOnce(() => gate);
   s.select(selection(1, 100));
   expect(r.read().snapshot.readState).toBe("pending");
+  await vi.waitFor(() => expect(r.channel.readGap).toHaveBeenCalledOnce());
   s.select(selection(2));
   r.channel.send(2, 2, { integrated: -11 });
   release({ through: 4, rows: [observation(1)] });

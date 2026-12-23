@@ -1,5 +1,5 @@
 import { freezeSnapshot } from "./freezeSnapshot.js";
-import { restoreSnapshot } from "./restoreSnapshot.js";
+import { loadSnapshot } from "./restoreSnapshot.js";
 import { resolveSnapshot } from "./snapshotResolve.js";
 import { frozenPlaybackMax } from "./levelMeterPlaybackMax.js";
 import { HIST_SAMPLE_SEC, VISUAL_HIST_SAMPLE_SEC } from "./historyCadence.js";
@@ -55,15 +55,15 @@ export function createSnapshotReader(intake, connection, changed, failed) {
     const { token } = current;
     try {
       if (!current.source) {
-        const restored = await restoreSnapshot(
+        const restored = await loadSnapshot(
+          intake,
           selected,
           current.keys,
           connection.readGap,
-          signal,
-          intake.createReviewIndex()
+          signal
         );
         if (!restored || signal.aborted) return;
-        const source = bindSnapshot(freezeSnapshot(restored.intake, {}), token);
+        const source = bindSnapshot(restored.source ?? freezeSnapshot(restored.intake, {}), token);
         current.source = source;
         source.details?.columns.subscribe(changed);
         attachSnapshotColumns(source);

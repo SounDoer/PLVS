@@ -1,4 +1,12 @@
 import { FrameIntake } from "./FrameIntake.js";
+import { freezeSnapshot } from "./freezeSnapshot.js";
+
+export async function loadSnapshot(live, state, keys, read, signal, audio = {}) {
+  const source = await live.freezePublication(state, signal, () => freezeSnapshot(live, audio));
+  if (signal.aborted) return null;
+  if (source) return { token: state.position.token, source, intake: null };
+  return restoreSnapshot(state, keys, read, signal, live.createReviewIndex());
+}
 
 // Build the whole retained index in bounded pages. A short window around
 // the target loses earlier Playback Max and Hold observations. The caller

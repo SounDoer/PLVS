@@ -2,7 +2,7 @@ import { FrameIntake } from "./FrameIntake.js";
 import { frozenPlaybackMax } from "./levelMeterPlaybackMax.js";
 import { expect, it, vi } from "vitest";
 import { createSnapshotController } from "./snapshotController.js";
-import { restoreSnapshot } from "./restoreSnapshot.js";
+import { loadSnapshot, restoreSnapshot } from "./restoreSnapshot.js";
 
 function state(revision, targetMs = null, token = 20) {
   return {
@@ -87,6 +87,53 @@ it("inspects a lost reply and detaches without releasing the Workbench cut", asy
   expect(request).toHaveBeenCalledTimes(2);
   expect(publish).toHaveBeenCalledExactlyOnceWith(state(1, 100), move(100));
 });
+
+it.each(["stalled", "cancelled", "trimmed", "skipped"])(
+  "protects the pinned boundary when Live delivery is %s",
+  async (mode) => {
+    vi.useFakeTimers();
+    try {
+      const live = new FrameIntake({ live: true, readGap: vi.fn() });
+      const abort = new AbortController();
+      const selected = state(2, 80);
+      selected.position.firstSequence = mode === "trimmed" ? 2 : 1;
+      const push = (n) =>
+        live.pushFrame(
+          {
+            historyGeneration: 3,
+            historySequence: n,
+            historySkipped: mode === "skipped" && n === 3,
+            peakDb: [-n],
+            timestampMs: n * 20,
+          },
+          600
+        );
+      push(1);
+      push(2);
+      const read = vi.fn(async () => ({
+        through: 4,
+        rows: [{ frame: { timestampMs: 80, peakDb: [-9] } }],
+      }));
+      const loading = loadSnapshot(live, selected, [], read, abort.signal);
+      if (mode === "cancelled") abort.abort();
+      if (mode !== "stalled") {
+        push(3);
+        push(4);
+      }
+      await vi.advanceTimersByTimeAsync(150);
+      const view = await loading;
+      if (mode === "cancelled") {
+        expect(view).toBeNull();
+        expect(read).not.toHaveBeenCalled();
+      } else {
+        expect(view.intake.snapshotPlaybackHistory().rowAt(0).peakDb).toEqual([-9]);
+        expect(read).toHaveBeenCalledWith(expect.objectContaining({ frozen: [20, 0, 100000] }));
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+);
 
 it("rebuilds the retained prefix in bounded pages and drops a released read", async () => {
   const selected = state(2, 80000);

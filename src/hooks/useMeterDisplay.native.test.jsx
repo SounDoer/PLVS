@@ -20,7 +20,8 @@ it("anchors reverse seeks to the accepted cut and keeps File local", async () =>
   const live = {
     current: {
       historyGeneration: 3,
-      matchesPublication: () => true,
+      freezePublication: (_state, _signal, freeze) => freeze(),
+      spectrumKeys: () => [],
       getCorrSnap: () => [],
       getAudioSnap: () => [],
       getLoudnessHistory: () => [{ timestampMs: 40 }, { timestampMs: edge }],
@@ -166,9 +167,10 @@ it.each([1, 2, 3])(
     await act(async () => {
       await result.current.selectSnapshot(0, { timestampMs: 100 });
       push(count + 1);
+      push(count + 2);
     });
     expect(result.current.limit).toBe(600);
-    expect(readHistoryGap).toHaveBeenCalledTimes(count === 2 ? 0 : 1);
+    expect(readHistoryGap).toHaveBeenCalledTimes(count > 2 ? 1 : 0);
     const rows =
       result.current.acceptedSource?.playback ??
       result.current.snapshotIntake.snapshotPlaybackHistory();
@@ -178,7 +180,7 @@ it.each([1, 2, 3])(
     act(() => result.current.changeDisplayedSource());
     expect(result.current.snapshotToken).toBeNull();
     await act(async () => result.current.clearSnapshot());
-    push(count + 2);
+    push(count + 3);
     source.current.mode = "live";
     await act(async () => result.current.changeDisplayedSource());
     expect(result.current.snapshotToken).toBe(90);

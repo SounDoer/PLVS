@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { freezeSnapshot } from "../lib/freezeSnapshot.js";
 import { isTauri } from "../ipc/env.js";
 import { readHistoryGap } from "../ipc/historyGap.js";
-import { restoreSnapshot } from "../lib/restoreSnapshot.js";
+import { loadSnapshot } from "../lib/restoreSnapshot.js";
 import { liveSnapshot, onLiveSnapshot } from "../ipc/liveSnapshot.js";
 import { createSnapshotController } from "../lib/snapshotController.js";
 import { historyTimestampAt, latestHistoryTimestampMs } from "../lib/historyTimestamps.js";
@@ -292,24 +291,16 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
           loading.selection = state;
           return;
         }
-        if (intent && live.matchesPublication(state)) {
-          // No render or await between checking the sequence and freezing.
-          restored.current = {
-            token,
-            intake: null,
-            source: freezeSnapshot(live, latestAudioRef.current),
-          };
-          return show(null);
-        }
         const abort = new AbortController();
         restore.current = abort;
         loading = { token, show, abort, selection: state };
-        void restoreSnapshot(
+        void loadSnapshot(
+          live,
           state,
           Array.from(live.spectrumKeys() ?? []),
           readHistoryGap,
           abort.signal,
-          live.createReviewIndex()
+          latestAudioRef.current
         )
           .then((view) => {
             if (!view || abort.signal.aborted || controller.current !== instance) return;

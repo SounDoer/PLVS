@@ -760,8 +760,13 @@ asynchronous history reads hold delivery credit.
   pending pages and the old cursor before the writer finishes clearing its archive.
 - `read()` exposes the current view. During Snapshot loading the selected position
   stays visible and display audio is unavailable. Live continues ingesting behind it.
-  `src/lib/snapshotReader.js` restores the pinned prefix in pages and reuses it on
-  seek. `src/lib/snapshotView.js` supplies the same meter, Playback Max and keyed
+  Desktop and followers each freeze their own complete index at the exact native
+  observation sequence. The cursor can arrive before the last Live frame. Allow
+  up to 100 ms for delivery and freeze synchronously on append, before a later
+  row in the same batch can change the index. A stalled, incomplete, trimmed or
+  already advanced index falls back to paging the pinned archive. Both paths
+  keep the whole prefix for Playback Max and Hold and reuse it on seek.
+  `src/lib/snapshotView.js` supplies the same meter, Playback Max and keyed
   visual lookups as the desktop hook. Missing observations stay missing.
 - A stopped attachment can seed the last Live curves once, including behind
   Snapshot. Archived meter rows lack the keyed curves. On Stop and reattachment,
